@@ -83,7 +83,7 @@ The `if` style is the one to continue (see proposal).
 **Not advertised**, so what they add is ES 3.0-only here: `GL_OES_depth24`,
 `GL_OES_depth32`, `GL_OES_texture_float`, `GL_EXT_color_buffer_float`,
 `GL_EXT_sRGB`, `GL_EXT_sRGB_write_control`, `GL_NV_packed_float`,
-`GL_EXT_texture_type_2_10_10_10_REV`, `GL_OES_element_index_uint`,
+`GL_EXT_texture_type_2_10_10_10_REV`,
 `GL_EXT_blend_minmax`, `GL_EXT_draw_buffers`, `GL_NV_draw_buffers`,
 `GL_EXT_instanced_arrays` / `GL_ANGLE_instanced_arrays`,
 `GL_OES_vertex_half_float`, `GL_OES_vertex_type_10_10_10_2`,
@@ -374,7 +374,7 @@ integration results of old PRs #35 and #64.)
 | 35 | done: `GL_DEPTH_STENCIL_ATTACHMENT` is refused (`is_public_attachment_point`) | `src/gl/framebuffer.rs` |
 | 36 | done: `renderbuffer_format_advertised` is an allowlist under `report-es2`: the ES 2.0 five plus the formats of the advertised extensions. `GL_BGRA8_EXT` stays accepted (`GL_EXT_texture_format_BGRA8888` is advertised) | `src/gl/framebuffer.rs` |
 | 24-27 | done (texture tranche, a14f341): under `report-es2` `GL_TEXTURE_3D` and `GL_TEXTURE_2D_ARRAY` (`glBindTexture`, `glGenerateMipmap`, `glTexParameter*`, `glGetTexParameter*` via `binding_for`), the names outside Table 3.10 (`WRAP_R`, `BASE/MAX_LEVEL`, `MIN/MAX_LOD`, `COMPARE_MODE/FUNC`, `SWIZZLE_*`; getting `TEXTURE_IMMUTABLE_FORMAT/LEVELS`) and the ES 3.0-only pixel types (`BYTE`, `SHORT`, `INT`, `GL_HALF_FLOAT` 0x140B, the packed 2_10_10_10 / 10F_11F_11F / 5_9_9_9 / `FLOAT_32_UNSIGNED_INT_24_8` types) give `GL_INVALID_ENUM`. Stay accepted: `GL_MIRRORED_REPEAT`, `GL_HALF_FLOAT_OES` (0x8D61), the `GL_OES_depth_texture` depth types. Two spec-based choices: `GL_UNSIGNED_INT`/`GL_UNSIGNED_SHORT` with a colour format stays `GL_INVALID_OPERATION` (`GL_OES_depth_texture` is claimed); `GL_FLOAT` is refused (`GL_OES_texture_float` is not claimed). Predicates `es3_only_texture_target`, `es3_only_tex_param`, `es3_only_pixel_type`. Pinned by `tests/es2_error_rules_texture.rs`; the `tests/es2_report_guard.rs` pin `es3_only_pixel_types_are_invalid_enum` runs (no longer ignored) | `src/gl/texture.rs` |
-| 11 | done (draw tranche): `glDrawElements`, `glDrawElementsInstanced` and `glDrawRangeElements` give `GL_INVALID_ENUM` for `GL_UNSIGNED_INT` under `report-es2` (`GL_OES_element_index_uint` is not advertised); row 12 follows row 14. Pinned by `tests/es2_error_rules_draw.rs`; the board `gl_test` u32 block runs only on an ES 3 report | `src/gl/draw.rs` |
+| 11 | done (draw tranche), then reversed (work/element-index-uint): `glDrawElements`, `glDrawElementsInstanced` and `glDrawRangeElements` first gave `GL_INVALID_ENUM` for `GL_UNSIGNED_INT` under `report-es2`. Qt Quick Shapes' curve renderer (Qt Graphs 2D line series) draws 32-bit indices without asking for the extension, so on the Pi 4 none of those draws ran; `report-es2` now advertises `GL_OES_element_index_uint` and takes the type (an index above 0xffff stays `GL_INVALID_OPERATION`). Whether the dEQP-GLES2 `NegativeVertexArray` draw_elements case still passes was not run; row 12 follows row 14. Pinned by `tests/es2_error_rules_draw.rs` (`unsigned_int_index_type_is_accepted`) and `gl::state::tests::element_index_uint_is_claimed_on_the_es2_surface`; the board `gl_test` u32 block runs only on an ES 3 report | `src/gl/draw.rs` |
 
 ### Remaining
 

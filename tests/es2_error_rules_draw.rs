@@ -5,9 +5,9 @@
 //!
 //! ES 2.0 2.8 takes `GL_UNSIGNED_BYTE` and `GL_UNSIGNED_SHORT` as the index
 //! type of `glDrawElements`. `GL_UNSIGNED_INT` is `GL_OES_element_index_uint`,
-//! which a `report-es2` build does not advertise, so there `glDrawElements`,
-//! `glDrawElementsInstanced` and `glDrawRangeElements` give `GL_INVALID_ENUM`
-//! for it. An ES 3.0 build takes it. The type is checked before the program,
+//! which a `report-es2` build advertises, so `glDrawElements`,
+//! `glDrawElementsInstanced` and `glDrawRangeElements` take it there as in an
+//! ES 3.0 build. The type is checked before the program,
 //! so no program is needed to see the answer: with no program bound, a type
 //! that passes ends in `GL_INVALID_OPERATION`.
 //!
@@ -185,14 +185,16 @@ fn es2_index_types_are_accepted() {
     }
 }
 
-/// Row 11: `GL_UNSIGNED_INT` is `GL_INVALID_ENUM` in `report-es2` and passes the
-/// type check in an ES 3.0 build.
+/// Row 11: `GL_UNSIGNED_INT` passes the type check in both builds. `report-es2`
+/// advertises `GL_OES_element_index_uint` (Qt Quick Shapes' curve renderer
+/// builds 32-bit index geometry without asking for the extension), and ES 3.0
+/// has it in core.
 #[test]
-fn unsigned_int_index_type_by_build() {
+fn unsigned_int_index_type_is_accepted() {
     let _g = context();
     for (name, draw) in calls() {
         draw(GL_UNSIGNED_INT);
-        assert_eq!(passes_type_check(err()), !ES2, "{name}");
+        assert!(passes_type_check(err()), "{name}");
     }
 }
 

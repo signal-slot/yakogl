@@ -4713,13 +4713,11 @@ struct HeapCopy(*mut u8);
 
 /// The index types glDrawElements takes. ES 2.0 2.8 has `UNSIGNED_BYTE` and
 /// `UNSIGNED_SHORT`; `UNSIGNED_INT` needs GL_OES_element_index_uint, which a
-/// `report-es2` build does not advertise.
+/// `report-es2` build advertises (state.rs), and ES 3.0 has it in core. An
+/// index above 0xffff is refused further down (the vertex-fetch path is
+/// 16-bit).
 fn is_index_type(type_: GLenum) -> bool {
-    match type_ {
-        GL_UNSIGNED_SHORT | GL_UNSIGNED_BYTE => true,
-        GL_UNSIGNED_INT => !crate::REPORT_ES2,
-        _ => false,
-    }
+    matches!(type_, GL_UNSIGNED_SHORT | GL_UNSIGNED_BYTE | GL_UNSIGNED_INT)
 }
 
 /// ES 3.0 2.8.1, primitive restart with a fixed index: `get(k)` is index k

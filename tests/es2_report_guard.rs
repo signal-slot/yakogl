@@ -302,9 +302,11 @@ fn version_strings_say_es2() {
 
 /// The extension list of the ES 2.0 surface, exactly and in order. Every
 /// name is something the library does (state.rs ALL_EXTENSION_NAMES says
-/// what, name by name) and nothing ES 2.0 has in core; the last three are
+/// what, name by name) and nothing ES 2.0 has in core; the last four are
 /// ES 3.0 core features that ES 2.0 can only have as extensions, so they
-/// are claimed on this surface alone. The refusals pinned below rest on the
+/// are claimed on this surface alone (GL_OES_element_index_uint is the
+/// last: Qt Quick Shapes' curve renderer draws 32-bit indices without
+/// asking for it). The refusals pinned below rest on the
 /// names that are NOT here: GL_OES_texture_float, GL_EXT_sRGB,
 /// GL_OES_depth24, GL_OES_texture_3D, GL_EXT_draw_buffers / GL_NV_draw_buffers,
 /// GL_EXT_color_buffer_float, GL_EXT_occlusion_query_boolean,
@@ -335,6 +337,7 @@ fn extension_list_is_exact() {
         "GL_OES_texture_npot",
         "GL_OES_depth_texture",
         "GL_OES_packed_depth_stencil",
+        "GL_OES_element_index_uint",
     ];
     assert_eq!(listed, want, "GL_EXTENSIONS");
 }

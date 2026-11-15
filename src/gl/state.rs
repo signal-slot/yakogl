@@ -181,10 +181,17 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
      * backend's buffer, which keeps what the last render left there. */
     b"GL_OES_depth_texture\0",
     b"GL_OES_packed_depth_stencil\0",
+    /* GL_OES_element_index_uint: glDrawElements takes GL_UNSIGNED_INT indices
+     * (draw.rs is_index_type; an index above 0xffff is refused, the
+     * vertex-fetch path is 16-bit). Qt Quick Shapes' curve renderer builds
+     * 32-bit index geometry without asking for it, so a report-es2 build
+     * that refused the type drew none of Qt Graphs' line series. ES 3.0 has
+     * it in core. */
+    b"GL_OES_element_index_uint\0",
 ];
 /// How many names at the end of the list are the ES 2.0 surface's own:
-/// GL_OES_texture_npot and the depth-texture pair.
-const ES2_ONLY_NAMES: usize = 3;
+/// GL_OES_texture_npot, the depth-texture pair and GL_OES_element_index_uint.
+const ES2_ONLY_NAMES: usize = 4;
 /// GL_OES_texture_npot is claimed on the ES 2.0 surface of every GPU (the
 /// list above says how each backend holds the chain); ES 3.0 has it in core.
 /// On the GC7000 the claim is the part's: it holds only while the hardware's
@@ -254,7 +261,7 @@ GL_EXT_debug_marker"
     };
 }
 const EXTENSION_STRING: &[u8] = if DEPTH_TEXTURE_EXTENSIONS {
-    concat!(base_extension_string!(), " GL_OES_texture_npot GL_OES_depth_texture GL_OES_packed_depth_stencil\0")
+    concat!(base_extension_string!(), " GL_OES_texture_npot GL_OES_depth_texture GL_OES_packed_depth_stencil GL_OES_element_index_uint\0")
         .as_bytes()
 } else {
     concat!(base_extension_string!(), "\0").as_bytes()
@@ -1599,6 +1606,16 @@ mod tests {
             assert_eq!(listed.contains(&name), want, "{name}");
         }
         assert_eq!(listed.len() + if want { 0 } else { ES2_ONLY_NAMES }, ALL_EXTENSION_NAMES.len());
+    }
+
+    /// GL_OES_element_index_uint is claimed on the ES 2.0 surface, where the
+    /// core lacks it, and not on ES 3.0, which has it in core. glDrawElements
+    /// takes GL_UNSIGNED_INT in both (tests/es2_error_rules_draw.rs).
+    #[test]
+    fn element_index_uint_is_claimed_on_the_es2_surface() {
+        let s = core::str::from_utf8(EXTENSION_STRING.strip_suffix(b"\0").expect("NUL-terminated")).unwrap();
+        let listed: std::vec::Vec<&str> = s.split(' ').collect();
+        assert_eq!(listed.contains(&"GL_OES_element_index_uint"), crate::REPORT_ES2);
     }
 
     /// GL_OES_texture_npot is claimed on the ES 2.0 surface of every GPU
