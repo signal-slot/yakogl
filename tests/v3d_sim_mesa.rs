@@ -3742,7 +3742,10 @@ fn back_to_back_loop_exits_are_counted() {
 /// allocated again is kept, the order already has the operations where
 /// hoist would move them, so fewer moves and fewer cuts are counted
 /// ([1153, 2412, 260] with 59 cuts -> [880, 2365, 226] with 12; ES 2 build
-/// [1074, 2227, 166] with 48 -> [817, 2192, 222] with 1).
+/// [1074, 2227, 166] with 48 -> [817, 2192, 222] with 1). 2026-11-29,
+/// #7104: the fragment programs that lose a kept loop's dead copies
+/// (our_instruction_counts_are_pinned) hoist fs 880 -> 881 with one cut
+/// fewer (9 -> 8) in the ES 3 build; the ES 2 build's counts do not move.
 /// Pinned: a change to hoist or to what reaches it moves these.
 #[test]
 fn the_hoist_windows_cuts_are_counted() {
@@ -3773,7 +3776,7 @@ fn the_hoist_windows_cuts_are_counted() {
     }
     assert_eq!(
         (hoists, cuts),
-        if es2 { ([817, 2192, 222], [1, 0, 0]) } else { ([880, 2365, 226], [9, 3, 0]) },
+        if es2 { ([817, 2192, 222], [1, 0, 0]) } else { ([881, 2365, 226], [8, 3, 0]) },
         "the hoist counts moved"
     );
 }
@@ -4179,8 +4182,12 @@ const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
 /// list order): [10577, 5394, 4369] / ES2 [9384, 4654, 3801], no stage of any
 /// program longer (the choice keeps the packing before when it is as
 /// short); all agree with the IR.
-const OURS_TOTALS: (usize, [usize; 3]) = (198, [10577, 5394, 4369]);
-const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9384, 4654, 3801]);
+/// 2026-11-29, #7104: a kept loop carries only the local lanes live at its
+/// head or after it (prepare.rs counted_loop), and the fragment programs
+/// with a kept loop lose the copies of the others: fs 10577 -> 10548, and
+/// 9384 -> 9377 in the ES 2 build; no vertex or coordinate total moves.
+const OURS_TOTALS: (usize, [usize; 3]) = (198, [10548, 5394, 4369]);
+const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9377, 4654, 3801]);
 
 // ---------------------------------------------------------------------------
 // Four colour targets (RC14).

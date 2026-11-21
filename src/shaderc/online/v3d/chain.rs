@@ -1985,11 +1985,17 @@ mod tests {
          * 2026-11-27 (plan #419 sched-pair, `PAIRING`): the shorter of the
          * packing before and the one with the accumulators kept for short
          * values, 989 words fewer (21_329 to 20_340; report-es2 18_686 to
-         * 17_839), no stage of any program longer. */
+         * 17_839), no stage of any program longer.
+         * 2026-11-29 (#7104): a counted loop makes a phi only of the lanes
+         * live at its head or after it, not of every lane its body writes;
+         * the fragment programs with a kept loop lose the copies of the
+         * others, 29 words fewer (20_340 to 20_311; the report-es2 build,
+         * without the ES 3.00 sources, 17_839 to 17_832), the vertex and
+         * coordinate totals as before (tests/v3d_sim_mesa.rs OURS_TOTALS). */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_839, 0x25af_2696_e5c5_fd7a)
+            (17_832, 0x68e8_a031_3ff8_faf6)
         } else {
-            (20_340, 0xa520_306c_9ab3_b5b6)
+            (20_311, 0x12fb_e34c_0e90_6ce4)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }
