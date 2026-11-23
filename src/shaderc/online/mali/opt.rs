@@ -2419,8 +2419,12 @@ mod early {
                         let mut layout = m::fau::Layout::EMPTY;
                         let mut marks = m::Marks([0; m::Table::ALL.len()]);
                         let out = s.alloc_filled(m::MAX_CODE_WORDS, 0u64).ok()?;
+                        /* the shader NIR path's tail but for `bi_iterator_schedule`,
+                         * which the walks' kept loops do not run (mod.rs
+                         * `finish_tail`): only the early passes compared */
                         let c = if nir {
-                            m::finish_passes_nir(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
+                            m::early_passes_nir(&mut p, &mut layout, false, &ubo, s)
+                                .and_then(|()| m::finish_tail(&mut p, &mut layout, false, false, s, out, &mut marks))
                         } else {
                             m::finish_passes(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
                         };

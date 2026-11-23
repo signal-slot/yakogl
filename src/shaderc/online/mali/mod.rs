@@ -970,17 +970,12 @@ fn finish_passes(
     opt::mod_prop_forward(p);
     opt::mod_prop_backward(p);
     opt::dce(p);
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    finish_tail(p, fau_layout, fragment, false, scratch, out, marks)
 }
 
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
-/// section 6.2 item 4): first the passes Mesa runs between selection and
-/// the modifier propagation, which the walks' BIR does not need
-/// (bifrost_compile.c:4443-4471, [`opt::lower_swizzle`], [`opt::copy_prop`]
-/// and [`opt::constant_fold`]), and its first `bi_opt_cse` with a DCE on
-/// each side; then the same tail. Mesa's `optimize` is on, its
-/// `pushable_ubos` set, and the arch-7 preload block does not run (arch
-/// 10).
+/// section 6.2 item 4): first [`early_passes_nir`], then the same tail
+/// with `bi_iterator_schedule` ([`finish_tail`]'s `iterators`).
 #[cfg(any(test, feature = "host-test"))]
 #[cfg_attr(not(test), expect(dead_code, reason = "the shader NIR selector (snir/select.rs) calls it"))]
 fn finish_passes_nir(
@@ -992,6 +987,24 @@ fn finish_passes_nir(
     out: &mut [u64],
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
+    early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    finish_tail(p, fau_layout, fragment, true, scratch, out, marks)
+}
+
+/// The passes Mesa runs between selection and the modifier propagation,
+/// which the walks' BIR does not need (bifrost_compile.c:4443-4471,
+/// [`opt::lower_swizzle`], [`opt::copy_prop`] and [`opt::constant_fold`]),
+/// the propagation, and its first `bi_opt_cse` with a DCE on each side.
+/// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
+/// preload block does not run (arch 10).
+#[cfg(any(test, feature = "host-test"))]
+fn early_passes_nir(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    ubo: &select::UboLayout,
+    scratch: &Arena<'_>,
+) -> Result<(), MaliError> {
     opt::lower_swizzle(p)?;
     fau::push_ubo(p, fau_layout, fragment, ubo)?;
     opt::copy_prop(p, scratch, true)?;
@@ -1003,15 +1016,20 @@ fn finish_passes_nir(
     opt::dce(p);
     opt::cse(p);
     opt::dce(p);
-    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+    Ok(())
 }
 
 /// The passes from `bi_opt_reorder_push` on (bifrost_compile.c:4472 to
-/// the packing), the same for both paths.
+/// the packing), the same for both paths but one: `bi_iterator_schedule`
+/// (:4561) runs on the shader NIR path (`iterators`) only. The walks'
+/// kept loops carry a pass counter Mesa has not (nir_fs.rs
+/// `loop_cap_limit`, a deliberate deviation), itself an iterator, whose
+/// words tests.rs pins (`CapEdit`) as the walks place it.
 fn finish_tail(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
+    iterators: bool,
     scratch: &Arena<'_>,
     out: &mut [u64],
     marks: &mut Marks,
@@ -1026,6 +1044,9 @@ fn finish_tail(
     opt::lower_branch(p);
     if fragment {
         flow::analyze_helper_requirements(p);
+    }
+    if iterators {
+        sched::iterator_schedule(p)?;
     }
     sched::pressure_schedule(p, scratch)?;
     if p.n == 0 {
