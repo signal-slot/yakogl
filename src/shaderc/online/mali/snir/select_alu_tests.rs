@@ -129,6 +129,14 @@ fn the_16bit_fclamp_pos_of_a_pair_selects_as_mesa() {
     rows_select_as_mesa(&FCLAMP_16);
 }
 
+/// `u2u32` of a 16-bit lane, `U16_TO_U32` of the half `bi_alu_src_index`
+/// names (bifrost_compile.c:3216-3226): intuni_intrt's `uint` of
+/// `gl_FragCoord.x`'s pixel coordinate.
+#[test]
+fn u2u32_of_a_16bit_lane_selects_as_mesa() {
+    rows_select_as_mesa(&[("intuni_intrt", row(Alu::U2u32, 32, 1))]);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
