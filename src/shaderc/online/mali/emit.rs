@@ -328,7 +328,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 102] = [
+pub const ROWS: [(Row, &str); 104] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -519,6 +519,10 @@ pub const ROWS: [(Row, &str); 102] = [
     /* a mediump `step(0.5, x)` of a pair (tools/mali/testdata/gm2_fsmisc_8:
      * `FCMP_OR.v2f16.ge.m1 r0, r0^, 0x38000000.h11, 0x0`) */
     (row(Alu::Fcmp(Cmpf::Ge), 16, 2), "nir_op_fge_pan of two 16-bit lanes: FCMP.v2f16.ge.m1"),
+    /* a highp `!=` (tools/mali/testdata/deqp_misc_cmp_fne_hp:
+     * `FCMP_OR.f32.ne.m1`; deqp_misc_cmp_ine0_hp: `ICMP_OR.u32.ne.m1`) */
+    (row(Alu::Fcmp(Cmpf::Ne), 32, 1), "nir_op_fneu_pan: FCMP.f32.ne.m1"),
+    (row(Alu::Icmp(Cmpf::Ne), 32, 1), "nir_op_ine_pan: ICMP.i32.ne.m1, ICMP_OR.u32 after va_lower_isel"),
     /* `!bvec4(v)` of mediump lanes (tools/mali/testdata/
      * deqp_fsint3_fn_arr_local_bool: `FCMP_OR.v2f16.ne.m1 r1, r1^, 0x0,
      * 0x0`, `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`; the pair the other
