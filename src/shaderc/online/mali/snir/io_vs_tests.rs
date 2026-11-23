@@ -12,30 +12,12 @@
 //! rest is renumbered and spaced as `nir_print_shader` does.
 
 extern crate std;
-use std::string::String;
 use std::vec;
 
 use super::io_vs::*;
-use super::parse;
-use super::print;
+use super::parse::{self, impl_of, printed};
 use super::*;
 use crate::shaderc::online::arena::Arena;
-
-/// The printed impl of `sh`, numbered as `nir_print_shader` numbers it.
-fn printed(sh: &mut Shader) -> String {
-    let mut out = String::new();
-    print::print_shader(sh, &mut out).unwrap();
-    out
-}
-
-/// The `impl main { ... }` part of a dump, as the printer writes it.
-fn impl_of(dump: &str) -> String {
-    let at = dump.find("impl main {").unwrap();
-    let mut s = String::from("\n");
-    s.push_str(&dump[at..]);
-    s.push('\n');
-    s
-}
 
 /// Run `pass` on the shader `before` shows and compare with `after`.
 fn check(before: &'static str, after: &'static str, pass: &mut dyn FnMut(&mut Shader) -> Result<bool, IoVsError>) {
