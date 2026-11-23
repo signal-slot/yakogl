@@ -991,7 +991,11 @@ pub(super) const VARYING_SLOT_NAMES: [&str; 32] = [
     "VARYING_SLOT_VIEWPORT_MASK",
 ];
 
-const FRAG_RESULT_NAMES: [&str; 13] = [
+/// `glsl_interp_mode_name` (shader_enums.c) by `glsl_interp_mode`.
+pub(super) const INTERP_MODE_NAMES: [&str; 5] =
+    ["INTERP_MODE_NONE", "INTERP_MODE_SMOOTH", "INTERP_MODE_FLAT", "INTERP_MODE_NOPERSPECTIVE", "INTERP_MODE_EXPLICIT"];
+
+pub(super) const FRAG_RESULT_NAMES: [&str; 13] = [
     "FRAG_RESULT_DEPTH",
     "FRAG_RESULT_STENCIL",
     "FRAG_RESULT_COLOR",
@@ -1237,14 +1241,7 @@ fn print_intrinsic(sh: &Shader, st: &mut State, i: InstrId) -> R {
                 })?;
             }
             NirIndex::InterpMode => {
-                const MODES: [&str; 5] = [
-                    "INTERP_MODE_NONE",
-                    "INTERP_MODE_SMOOTH",
-                    "INTERP_MODE_FLAT",
-                    "INTERP_MODE_NOPERSPECTIVE",
-                    "INTERP_MODE_EXPLICIT",
-                ];
-                write!(st.out, "interp_mode={}", MODES.get(v as usize).copied().unwrap_or("UNKNOWN"))?;
+                write!(st.out, "interp_mode={}", INTERP_MODE_NAMES.get(v as usize).copied().unwrap_or("UNKNOWN"))?;
             }
             NirIndex::PreambleClass => {
                 st.out.write_str(match v {
