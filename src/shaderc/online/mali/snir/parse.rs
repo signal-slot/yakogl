@@ -102,7 +102,7 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
             continue;
         }
         if let Some(rest) = t.strip_prefix("decl_var ") {
-            rd.decl_var(rest);
+            rd.decl_var(rest, in_impl);
         } else if t.starts_with("impl ") {
             in_impl = true;
         } else if let Some(rest) = t.strip_prefix("if %") {
@@ -348,14 +348,16 @@ fn location(s: &str) -> i32 {
 
 impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     /// `<mode> <interpolation> none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
-    /// a function temporary has an empty mode.
-    fn decl_var(&mut self, rest: &'static str) {
+    /// a temporary has an empty mode: a shader temporary before the impl,
+    /// a function temporary in it.
+    fn decl_var(&mut self, rest: &'static str, in_impl: bool) {
         let (mode_name, rest) = match rest.strip_prefix(' ') {
             Some(r) => ("", r),
             None => rest.split_once(' ').unwrap(),
         };
         let m = match mode_name {
-            "" => mode::FUNCTION_TEMP,
+            "" if in_impl => mode::FUNCTION_TEMP,
+            "" => mode::SHADER_TEMP,
             "shader_in" => mode::SHADER_IN,
             "shader_out" => mode::SHADER_OUT,
             "uniform" => mode::UNIFORM,
