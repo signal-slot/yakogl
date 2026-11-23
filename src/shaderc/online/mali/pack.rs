@@ -50,7 +50,7 @@ fn wrmask(s: Swz) -> Result<u32, MaliError> {
         Swz::H00 => Ok(1),
         Swz::H11 => Ok(2),
         Swz::H01 => Ok(3),
-        Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -69,7 +69,7 @@ fn widen(s: Swz) -> Result<u32, MaliError> {
         Swz::H01 => Ok(0),
         Swz::H00 => Ok(1),
         Swz::H11 => Ok(2),
-        Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -84,7 +84,7 @@ fn widen_int(s: Swz) -> Result<u32, MaliError> {
         Swz::B1 => Ok(5),
         Swz::B2 => Ok(6),
         Swz::B3 => Ok(7),
-        Swz::H10 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -96,7 +96,7 @@ fn swz16(s: Swz) -> Result<u32, MaliError> {
         Swz::H10 => Ok(1),
         Swz::H01 => Ok(2),
         Swz::H11 => Ok(3),
-        Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -129,7 +129,7 @@ fn lane(s: Swz) -> Result<u32, MaliError> {
     match s {
         Swz::H00 => Ok(0),
         Swz::H11 => Ok(1),
-        Swz::H01 | Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -924,6 +924,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
         Op::FabsnegF32 | Op::FabsnegV2f16 | Op::FclampF32 | Op::FclampV2f16 => {
             return Err(MaliError::Defect(Defect::PseudoOp))
         }
+        /* `bi_lower_mkvec_swz` lowers them, on the shader NIR path only */
+        Op::SwzV2i16 | Op::SwzV4i8 | Op::MkvecV4i8 => return Err(MaliError::Defect(Defect::PseudoOp)),
     }
     /* after the match, which refuses the pseudo-ops by name */
     check_sources(i)?;
