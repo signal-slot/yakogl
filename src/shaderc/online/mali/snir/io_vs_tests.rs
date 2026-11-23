@@ -262,6 +262,57 @@ fn vs_outputs_refusals() {
     );
 }
 
+/// nir_lower_mem_access_bit_sizes: each vec4 load_ubo of the mat4 column
+/// becomes four 32-bit loads and a vec4, and the position's vec4
+/// store_global four 32-bit stores (uniload_vs_mat4col).
+#[test]
+fn mem_access_mat4_uniform() {
+    check(MAT4COL_MEM_IN, MAT4COL_MEM, &mut lower_mem_access_bit_sizes);
+}
+
+/// The stores in three ifs; the 16-bit point size store is no
+/// store_global and stays (psiz_copy_attr). Cut as the
+/// pan_nir_lower_vs_outputs cases: the noperspective lines go.
+#[test]
+fn mem_access_with_point_size() {
+    check(PSIZ_MEM_IN, PSIZ_MEM, &mut lower_mem_access_bit_sizes);
+}
+
+/// A vec2 uniform load (two 32-bit loads) and a uint32 varying store
+/// (fvg_fill_color).
+#[test]
+fn mem_access_vec2_uniform_packed_varying() {
+    check(FVG_MEM_IN, FVG_MEM, &mut lower_mem_access_bit_sizes);
+}
+
+/// Three varying stores at offsets 0, 16, 32, no uniform
+/// (sel_v_sum_times).
+#[test]
+fn mem_access_three_varyings() {
+    check(SUM3_MEM_IN, SUM3_MEM, &mut lower_mem_access_bit_sizes);
+}
+
+/// A 32-bit store on a 2-byte alignment splits into 16-bit halves, which
+/// needs nir_unpack_32_2x16 in nir_extract_bits: refused by name. (The
+/// atomics branch is not reachable with Bifrost's callback, which never
+/// asks for more than the chunk's alignment and size.)
+#[test]
+fn mem_access_refuses_a_split_across_bit_sizes() {
+    const BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32x2   %0 = load_const (0x00000000, 0x00000000)
+    64     %1 = load_const (0x0000000000000000)
+               @store_global (%0, %1) (wrmask=xy, access=none, align_mul=2, align_offset=0)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Vertex, BEFORE);
+    assert_eq!(lower_mem_access_bit_sizes(&mut sh), Err(IoVsError::Refused("nir_extract_bits across bit sizes")));
+}
+
 const MAT4COL_VS_OUTPUTS: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
 decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
@@ -2102,6 +2153,865 @@ impl main {
         64    %80 = iadd %78, %79 (0x20)
                     @store_global (%74, %80) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
                     // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+";
+const MAT4COL_MEM_IN: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[4] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_position
+    32     %2 = load_const (0x00000000)
+    32     %3 = load_const (0x00000020 = 32)
+    32x4   %4 = @load_ubo (%2 (0x0), %3 (0x20)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %5 = fmul %4.x, %1.x
+    32     %6 = fmul %4.y, %1.x
+    32     %7 = fmul %4.z, %1.x
+    32     %8 = fmul %4.w, %1.x
+    32x4   %9 = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %10 = fadd %5, %9.x
+    32    %11 = fadd %6, %9.x
+    32    %12 = fadd %7, %9.x
+    32    %13 = fadd %8, %9.x
+    32x4  %14 = vec4 %10, %11, %12, %13
+    32x3  %15 = @load_viewport_scale
+    32x3  %16 = @load_viewport_offset
+    32    %17 = mov %14.w
+    32    %18 = frcp %17
+    32    %19 = load_const (0x47000000 = 32768.000000)
+    32    %20 = load_const (0xc7000000 = -32768.000000)
+    32    %21 = fmax %18, %20 (-32768.000000)
+    32    %22 = fmin %21, %19 (32768.000000)
+    32x3  %23 = mov %14.xyz
+    32x3  %24 = fmul %23, %22.xxx
+    32x3  %25 = fmul %24, %15
+    32x3  %26 = fadd %25, %16
+    32    %27 = mov %26.z
+    32    %28 = mov %26.y
+    32    %29 = mov %26.x
+    32x4  %30 = vec4 %29, %28, %27, %22
+    32    %31 = @load_shader_output_pan
+    32    %32 = load_const (0x00000001)
+    32    %33 = iand %31, %32 (0x1)
+    32    %34 = load_const (0x00000000)
+    1     %35 = ine %33, %34 (0x0)
+                // succs: b1 b2
+    if %35 {
+        block b1:   // preds: b0
+        32x4  %36 = mov %30
+        32    %37 = @load_idvs_output_buf_index_pan
+        32    %38 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %39 = @lea_buf_pan (%38 (0x3d000000), %37)
+        64    %40 = pack_64_2x32 %39
+        64    %41 = load_const (0x0000000000000000)
+        64    %42 = iadd %40, %41 (0x0)
+                    @store_global (%36, %42) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+const MAT4COL_MEM: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[4] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_position
+    32     %2 = load_const (0x00000000)
+    32     %3 = load_const (0x00000020 = 32)
+    32     %4 = @load_ubo (%2 (0x0), %3 (0x20)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %5 = load_const (0x00000004)
+    32     %6 = iadd %3 (0x20), %5 (0x4)
+    32     %7 = @load_ubo (%2 (0x0), %6) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %8 = load_const (0x00000008)
+    32     %9 = iadd %3 (0x20), %8 (0x8)
+    32    %10 = @load_ubo (%2 (0x0), %9) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %11 = load_const (0x0000000c = 12)
+    32    %12 = iadd %3 (0x20), %11 (0xc)
+    32    %13 = @load_ubo (%2 (0x0), %12) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32x4  %14 = vec4 %4, %7, %10, %13
+    32    %15 = fmul %14.x, %1.x
+    32    %16 = fmul %14.y, %1.x
+    32    %17 = fmul %14.z, %1.x
+    32    %18 = fmul %14.w, %1.x
+    32    %19 = @load_ubo (%2 (0x0), %2 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %20 = load_const (0x00000004)
+    32    %21 = iadd %2 (0x0), %20 (0x4)
+    32    %22 = @load_ubo (%2 (0x0), %21) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %23 = load_const (0x00000008)
+    32    %24 = iadd %2 (0x0), %23 (0x8)
+    32    %25 = @load_ubo (%2 (0x0), %24) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %26 = load_const (0x0000000c = 12)
+    32    %27 = iadd %2 (0x0), %26 (0xc)
+    32    %28 = @load_ubo (%2 (0x0), %27) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32x4  %29 = vec4 %19, %22, %25, %28
+    32    %30 = fadd %15, %29.x
+    32    %31 = fadd %16, %29.x
+    32    %32 = fadd %17, %29.x
+    32    %33 = fadd %18, %29.x
+    32x4  %34 = vec4 %30, %31, %32, %33
+    32x3  %35 = @load_viewport_scale
+    32x3  %36 = @load_viewport_offset
+    32    %37 = mov %34.w
+    32    %38 = frcp %37
+    32    %39 = load_const (0x47000000 = 32768.000000)
+    32    %40 = load_const (0xc7000000 = -32768.000000)
+    32    %41 = fmax %38, %40 (-32768.000000)
+    32    %42 = fmin %41, %39 (32768.000000)
+    32x3  %43 = mov %34.xyz
+    32x3  %44 = fmul %43, %42.xxx
+    32x3  %45 = fmul %44, %35
+    32x3  %46 = fadd %45, %36
+    32    %47 = mov %46.z
+    32    %48 = mov %46.y
+    32    %49 = mov %46.x
+    32x4  %50 = vec4 %49, %48, %47, %42
+    32    %51 = @load_shader_output_pan
+    32    %52 = load_const (0x00000001)
+    32    %53 = iand %51, %52 (0x1)
+    32    %54 = load_const (0x00000000)
+    1     %55 = ine %53, %54 (0x0)
+                // succs: b1 b2
+    if %55 {
+        block b1:   // preds: b0
+        32x4  %56 = mov %50
+        32    %57 = @load_idvs_output_buf_index_pan
+        32    %58 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %59 = @lea_buf_pan (%58 (0x3d000000), %57)
+        64    %60 = pack_64_2x32 %59
+        64    %61 = load_const (0x0000000000000000)
+        64    %62 = iadd %60, %61 (0x0)
+        32    %63 = mov %56.x
+        32    %64 = mov %63
+                    @store_global (%64, %62) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %65 = mov %56.y
+        32    %66 = mov %65
+        64    %67 = load_const (0x0000000000000004)
+        64    %68 = iadd %62, %67 (0x4)
+                    @store_global (%66, %68) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %69 = mov %56.z
+        32    %70 = mov %69
+        64    %71 = load_const (0x0000000000000008)
+        64    %72 = iadd %62, %71 (0x8)
+                    @store_global (%70, %72) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %73 = mov %56.w
+        32    %74 = mov %73
+        64    %75 = load_const (0x000000000000000c = 12)
+        64    %76 = iadd %62, %75 (0xc)
+                    @store_global (%74, %76) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+const PSIZ_MEM_IN: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 d (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float gl_PointSize (VARYING_SLOT_PSIZ.x, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 2, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+    32     %2 = load_const (0x00000000)
+    32x4   %3 = @load_input (%2 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // d
+    32     %4 = load_const (0x3f800000 = 1.000000)
+    32     %5 = fadd %3.y, %4 (1.000000)
+    32x3   %6 = @load_viewport_scale
+    32x3   %7 = @load_viewport_offset
+    32     %8 = mov %1.w
+    32     %9 = frcp %8
+    32    %10 = load_const (0x47000000 = 32768.000000)
+    32    %11 = load_const (0xc7000000 = -32768.000000)
+    32    %12 = fmax %9, %11 (-32768.000000)
+    32    %13 = fmin %12, %10 (32768.000000)
+    32x3  %14 = mov %1.xyz
+    32x3  %15 = fmul %14, %13.xxx
+    32x3  %16 = fmul %15, %6
+    32x3  %17 = fadd %16, %7
+    32    %18 = mov %17.z
+    32    %19 = mov %17.y
+    32    %20 = mov %17.x
+    32x4  %21 = vec4 %20, %19, %18, %13
+    16    %22 = f2f16 %5
+    16    %23 = load_const (0x3c00 = 1.000000)
+    16    %24 = fmax %22, %23 (1.000000)
+    32    %25 = @load_shader_output_pan
+    32    %26 = load_const (0x00000001)
+    32    %27 = iand %25, %26 (0x1)
+    32    %28 = load_const (0x00000000)
+    1     %29 = ine %27, %28 (0x0)
+                // succs: b1 b2
+    if %29 {
+        block b1:   // preds: b0
+        32x4  %30 = mov %21
+        32    %31 = @load_idvs_output_buf_index_pan
+        32    %32 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %33 = @lea_buf_pan (%32 (0x3d000000), %31)
+        64    %34 = pack_64_2x32 %33
+        64    %35 = load_const (0x0000000000000000)
+        64    %36 = iadd %34, %35 (0x0)
+                    @store_global (%30, %36) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %37 = load_const (0x00000002)
+    32    %38 = iand %25, %37 (0x2)
+    32    %39 = load_const (0x00000000)
+    1     %40 = ine %38, %39 (0x0)
+                // succs: b4 b5
+    if %40 {
+        block b4:   // preds: b3
+        16    %41 = mov %24
+        32    %42 = @load_idvs_output_buf_index_pan
+        32    %43 = load_const (0x00000004)
+        32    %44 = iadd %42, %43 (0x4)
+        32    %45 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %46 = @lea_buf_pan (%45 (0x3d000000), %44)
+        64    %47 = pack_64_2x32 %46
+        64    %48 = load_const (0x0000000000000000)
+        64    %49 = iadd %47, %48 (0x0)
+                    @store_global_psiz_pan (%41, %49) (wrmask=x, access=istream-pan)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:   // preds: b4 b5
+    32    %50 = load_const (0x00000004)
+    32    %51 = iand %25, %50 (0x4)
+    32    %52 = load_const (0x00000000)
+    1     %53 = ine %51, %52 (0x0)
+                // succs: b7 b8
+    if %53 {
+        block b7:   // preds: b6
+        32x4  %54 = mov %3
+        32    %55 = @load_idvs_output_buf_index_pan
+        32    %56 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %57 = @lea_buf_pan (%56 (0x3d000000), %55)
+        64    %58 = pack_64_2x32 %57
+        64    %59 = load_const (0x0000000000000000)
+        64    %60 = iadd %58, %59 (0x0)
+                    @store_global (%54, %60) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b9
+    } else {
+        block b8:  // preds: b6, succs: b9
+    }
+    block b9:  // preds: b7 b8, succs: b10
+    block b10:
+}
+";
+const PSIZ_MEM: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 d (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float gl_PointSize (VARYING_SLOT_PSIZ.x, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 2, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+    32     %2 = load_const (0x00000000)
+    32x4   %3 = @load_input (%2 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // d
+    32     %4 = load_const (0x3f800000 = 1.000000)
+    32     %5 = fadd %3.y, %4 (1.000000)
+    32x3   %6 = @load_viewport_scale
+    32x3   %7 = @load_viewport_offset
+    32     %8 = mov %1.w
+    32     %9 = frcp %8
+    32    %10 = load_const (0x47000000 = 32768.000000)
+    32    %11 = load_const (0xc7000000 = -32768.000000)
+    32    %12 = fmax %9, %11 (-32768.000000)
+    32    %13 = fmin %12, %10 (32768.000000)
+    32x3  %14 = mov %1.xyz
+    32x3  %15 = fmul %14, %13.xxx
+    32x3  %16 = fmul %15, %6
+    32x3  %17 = fadd %16, %7
+    32    %18 = mov %17.z
+    32    %19 = mov %17.y
+    32    %20 = mov %17.x
+    32x4  %21 = vec4 %20, %19, %18, %13
+    16    %22 = f2f16 %5
+    16    %23 = load_const (0x3c00 = 1.000000)
+    16    %24 = fmax %22, %23 (1.000000)
+    32    %25 = @load_shader_output_pan
+    32    %26 = load_const (0x00000001)
+    32    %27 = iand %25, %26 (0x1)
+    32    %28 = load_const (0x00000000)
+    1     %29 = ine %27, %28 (0x0)
+                // succs: b1 b2
+    if %29 {
+        block b1:   // preds: b0
+        32x4  %30 = mov %21
+        32    %31 = @load_idvs_output_buf_index_pan
+        32    %32 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %33 = @lea_buf_pan (%32 (0x3d000000), %31)
+        64    %34 = pack_64_2x32 %33
+        64    %35 = load_const (0x0000000000000000)
+        64    %36 = iadd %34, %35 (0x0)
+        32    %37 = mov %30.x
+        32    %38 = mov %37
+                    @store_global (%38, %36) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %39 = mov %30.y
+        32    %40 = mov %39
+        64    %41 = load_const (0x0000000000000004)
+        64    %42 = iadd %36, %41 (0x4)
+                    @store_global (%40, %42) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %43 = mov %30.z
+        32    %44 = mov %43
+        64    %45 = load_const (0x0000000000000008)
+        64    %46 = iadd %36, %45 (0x8)
+                    @store_global (%44, %46) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %47 = mov %30.w
+        32    %48 = mov %47
+        64    %49 = load_const (0x000000000000000c = 12)
+        64    %50 = iadd %36, %49 (0xc)
+                    @store_global (%48, %50) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %51 = load_const (0x00000002)
+    32    %52 = iand %25, %51 (0x2)
+    32    %53 = load_const (0x00000000)
+    1     %54 = ine %52, %53 (0x0)
+                // succs: b4 b5
+    if %54 {
+        block b4:   // preds: b3
+        16    %55 = mov %24
+        32    %56 = @load_idvs_output_buf_index_pan
+        32    %57 = load_const (0x00000004)
+        32    %58 = iadd %56, %57 (0x4)
+        32    %59 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %60 = @lea_buf_pan (%59 (0x3d000000), %58)
+        64    %61 = pack_64_2x32 %60
+        64    %62 = load_const (0x0000000000000000)
+        64    %63 = iadd %61, %62 (0x0)
+                    @store_global_psiz_pan (%55, %63) (wrmask=x, access=istream-pan)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:   // preds: b4 b5
+    32    %64 = load_const (0x00000004)
+    32    %65 = iand %25, %64 (0x4)
+    32    %66 = load_const (0x00000000)
+    1     %67 = ine %65, %66 (0x0)
+                // succs: b7 b8
+    if %67 {
+        block b7:   // preds: b6
+        32x4  %68 = mov %3
+        32    %69 = @load_idvs_output_buf_index_pan
+        32    %70 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %71 = @lea_buf_pan (%70 (0x3d000000), %69)
+        64    %72 = pack_64_2x32 %71
+        64    %73 = load_const (0x0000000000000000)
+        64    %74 = iadd %72, %73 (0x0)
+        32    %75 = mov %68.x
+        32    %76 = mov %75
+                    @store_global (%76, %74) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %77 = mov %68.y
+        32    %78 = mov %77
+        64    %79 = load_const (0x0000000000000004)
+        64    %80 = iadd %74, %79 (0x4)
+                    @store_global (%78, %80) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %81 = mov %68.z
+        32    %82 = mov %81
+        64    %83 = load_const (0x0000000000000008)
+        64    %84 = iadd %74, %83 (0x8)
+                    @store_global (%82, %84) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %85 = mov %68.w
+        32    %86 = mov %85
+        64    %87 = load_const (0x000000000000000c = 12)
+        64    %88 = iadd %74, %87 (0xc)
+                    @store_global (%86, %88) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b9
+    } else {
+        block b8:  // preds: b6, succs: b9
+    }
+    block b9:  // preds: b7 b8, succs: b10
+    block b10:
+}
+";
+const FVG_MEM_IN: &str = r"decl_var uniform INTERP_MODE_NONE none highp vec2 viewSize (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 vertex (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 tcoord (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 ftcoord (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[1] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // tcoord
+    32     %2 = load_const (0x00000000)
+    32x4   %3 = @load_input (%2 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // vertex
+    32     %4 = load_const (0x40000000 = 2.000000)
+    32     %5 = fmul %4 (2.000000), %3.x
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32x2   %7 = @load_ubo (%6 (0x0), %6 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+    32     %8 = frcp %7.x
+    32     %9 = fmul %5, %8
+    32    %10 = load_const (0xbf800000 = -1.000000)
+    32    %11 = fadd %9, %10 (-1.000000)
+    32    %12 = fmul %4 (2.000000), %3.y
+    32    %13 = frcp %7.y
+    32    %14 = fmul %12, %13
+    32    %15 = fneg %14
+    32    %16 = load_const (0x3f800000 = 1.000000)
+    32    %17 = fadd %16 (1.000000), %15
+    32x4  %18 = vec4 %11, %17, %6 (0x0), %16 (0x3f800000)
+    32x3  %19 = @load_viewport_scale
+    32x3  %20 = @load_viewport_offset
+    32    %21 = mov %18.w
+    32    %22 = frcp %21
+    32    %23 = load_const (0x47000000 = 32768.000000)
+    32    %24 = load_const (0xc7000000 = -32768.000000)
+    32    %25 = fmax %22, %24 (-32768.000000)
+    32    %26 = fmin %25, %23 (32768.000000)
+    32x3  %27 = mov %18.xyz
+    32x3  %28 = fmul %27, %26.xxx
+    32x3  %29 = fmul %28, %19
+    32x3  %30 = fadd %29, %20
+    32    %31 = mov %30.z
+    32    %32 = mov %30.y
+    32    %33 = mov %30.x
+    32x4  %34 = vec4 %33, %32, %31, %26
+    32    %35 = fmul %1.x, %4 (2.000000)
+    32    %36 = fadd %35, %10 (-1.000000)
+    32x4  %37 = vec4 %36, %1.y, %3.x, %3.y
+    32    %38 = @load_shader_output_pan
+    32    %39 = load_const (0x00000001)
+    32    %40 = iand %38, %39 (0x1)
+    32    %41 = load_const (0x00000000)
+    1     %42 = ine %40, %41 (0x0)
+                // succs: b1 b2
+    if %42 {
+        block b1:   // preds: b0
+        32x4  %43 = mov %34
+        32    %44 = @load_idvs_output_buf_index_pan
+        32    %45 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %46 = @lea_buf_pan (%45 (0x3d000000), %44)
+        64    %47 = pack_64_2x32 %46
+        64    %48 = load_const (0x0000000000000000)
+        64    %49 = iadd %47, %48 (0x0)
+                    @store_global (%43, %49) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %50 = load_const (0x00000004)
+    32    %51 = iand %38, %50 (0x4)
+    32    %52 = load_const (0x00000000)
+    1     %53 = ine %51, %52 (0x0)
+                // succs: b4 b5
+    if %53 {
+        block b4:   // preds: b3
+        32x4  %54 = mov %37
+        32    %55 = @load_idvs_output_buf_index_pan
+        32    %56 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %57 = @lea_buf_pan (%56 (0x3d000000), %55)
+        64    %58 = pack_64_2x32 %57
+        64    %59 = load_const (0x0000000000000000)
+        64    %60 = iadd %58, %59 (0x0)
+                    @store_global (%54, %60) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+";
+const FVG_MEM: &str = r"decl_var uniform INTERP_MODE_NONE none highp vec2 viewSize (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 vertex (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 tcoord (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 ftcoord (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[1] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // tcoord
+    32     %2 = load_const (0x00000000)
+    32x4   %3 = @load_input (%2 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // vertex
+    32     %4 = load_const (0x40000000 = 2.000000)
+    32     %5 = fmul %4 (2.000000), %3.x
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32x2   %7 = @load_ubo (%6 (0x0), %6 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+    32     %8 = frcp %7.x
+    32     %9 = fmul %5, %8
+    32    %10 = load_const (0xbf800000 = -1.000000)
+    32    %11 = fadd %9, %10 (-1.000000)
+    32    %12 = fmul %4 (2.000000), %3.y
+    32    %13 = frcp %7.y
+    32    %14 = fmul %12, %13
+    32    %15 = fneg %14
+    32    %16 = load_const (0x3f800000 = 1.000000)
+    32    %17 = fadd %16 (1.000000), %15
+    32x4  %18 = vec4 %11, %17, %6 (0x0), %16 (0x3f800000)
+    32x3  %19 = @load_viewport_scale
+    32x3  %20 = @load_viewport_offset
+    32    %21 = mov %18.w
+    32    %22 = frcp %21
+    32    %23 = load_const (0x47000000 = 32768.000000)
+    32    %24 = load_const (0xc7000000 = -32768.000000)
+    32    %25 = fmax %22, %24 (-32768.000000)
+    32    %26 = fmin %25, %23 (32768.000000)
+    32x3  %27 = mov %18.xyz
+    32x3  %28 = fmul %27, %26.xxx
+    32x3  %29 = fmul %28, %19
+    32x3  %30 = fadd %29, %20
+    32    %31 = mov %30.z
+    32    %32 = mov %30.y
+    32    %33 = mov %30.x
+    32x4  %34 = vec4 %33, %32, %31, %26
+    32    %35 = fmul %1.x, %4 (2.000000)
+    32    %36 = fadd %35, %10 (-1.000000)
+    32x4  %37 = vec4 %36, %1.y, %3.x, %3.y
+    32    %38 = @load_shader_output_pan
+    32    %39 = load_const (0x00000001)
+    32    %40 = iand %38, %39 (0x1)
+    32    %41 = load_const (0x00000000)
+    1     %42 = ine %40, %41 (0x0)
+                // succs: b1 b2
+    if %42 {
+        block b1:   // preds: b0
+        32x4  %43 = mov %34
+        32    %44 = @load_idvs_output_buf_index_pan
+        32    %45 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %46 = @lea_buf_pan (%45 (0x3d000000), %44)
+        64    %47 = pack_64_2x32 %46
+        64    %48 = load_const (0x0000000000000000)
+        64    %49 = iadd %47, %48 (0x0)
+        32    %50 = mov %43.x
+        32    %51 = mov %50
+                    @store_global (%51, %49) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %52 = mov %43.y
+        32    %53 = mov %52
+        64    %54 = load_const (0x0000000000000004)
+        64    %55 = iadd %49, %54 (0x4)
+                    @store_global (%53, %55) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %56 = mov %43.z
+        32    %57 = mov %56
+        64    %58 = load_const (0x0000000000000008)
+        64    %59 = iadd %49, %58 (0x8)
+                    @store_global (%57, %59) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %60 = mov %43.w
+        32    %61 = mov %60
+        64    %62 = load_const (0x000000000000000c = 12)
+        64    %63 = iadd %49, %62 (0xc)
+                    @store_global (%61, %63) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %64 = load_const (0x00000004)
+    32    %65 = iand %38, %64 (0x4)
+    32    %66 = load_const (0x00000000)
+    1     %67 = ine %65, %66 (0x0)
+                // succs: b4 b5
+    if %67 {
+        block b4:   // preds: b3
+        32x4  %68 = mov %37
+        32    %69 = @load_idvs_output_buf_index_pan
+        32    %70 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %71 = @lea_buf_pan (%70 (0x3d000000), %69)
+        64    %72 = pack_64_2x32 %71
+        64    %73 = load_const (0x0000000000000000)
+        64    %74 = iadd %72, %73 (0x0)
+        32    %75 = mov %68.x
+        32    %76 = mov %75
+                    @store_global (%76, %74) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %77 = mov %68.y
+        32    %78 = mov %77
+        64    %79 = load_const (0x0000000000000004)
+        64    %80 = iadd %74, %79 (0x4)
+                    @store_global (%78, %80) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %81 = mov %68.z
+        32    %82 = mov %81
+        64    %83 = load_const (0x0000000000000008)
+        64    %84 = iadd %74, %83 (0x8)
+                    @store_global (%82, %84) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %85 = mov %68.w
+        32    %86 = mov %85
+        64    %87 = load_const (0x000000000000000c = 12)
+        64    %88 = iadd %74, %87 (0xc)
+                    @store_global (%86, %88) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+";
+const SUM3_MEM_IN: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_c (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_d (VERT_ATTRIB_GENERIC2.xyzw, 2, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_c (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_d (VARYING_SLOT_VAR1.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_e (VARYING_SLOT_VAR2.xyzw, 3, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = load_const (0x00000000)
+    32x4   %3 = @load_input (%2 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // a_c
+    32     %4 = load_const (0x00000000)
+    32x4   %5 = @load_input (%4 (0x0)) (base=16777218, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // a_d
+    32     %6 = load_const (0x00000000)
+    32x4   %7 = @load_input (%6 (0x0)) (base=16777219, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC3 slots=1)  // a_e
+    32x3   %8 = @load_viewport_scale
+    32x3   %9 = @load_viewport_offset
+    32    %10 = mov %1.w
+    32    %11 = frcp %10
+    32    %12 = load_const (0x47000000 = 32768.000000)
+    32    %13 = load_const (0xc7000000 = -32768.000000)
+    32    %14 = fmax %11, %13 (-32768.000000)
+    32    %15 = fmin %14, %12 (32768.000000)
+    32x3  %16 = mov %1.xyz
+    32x3  %17 = fmul %16, %15.xxx
+    32x3  %18 = fmul %17, %8
+    32x3  %19 = fadd %18, %9
+    32    %20 = mov %19.z
+    32    %21 = mov %19.y
+    32    %22 = mov %19.x
+    32x4  %23 = vec4 %22, %21, %20, %15
+    32    %24 = @load_shader_output_pan
+    32    %25 = load_const (0x00000001)
+    32    %26 = iand %24, %25 (0x1)
+    32    %27 = load_const (0x00000000)
+    1     %28 = ine %26, %27 (0x0)
+                // succs: b1 b2
+    if %28 {
+        block b1:   // preds: b0
+        32x4  %29 = mov %23
+        32    %30 = @load_idvs_output_buf_index_pan
+        32    %31 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %32 = @lea_buf_pan (%31 (0x3d000000), %30)
+        64    %33 = pack_64_2x32 %32
+        64    %34 = load_const (0x0000000000000000)
+        64    %35 = iadd %33, %34 (0x0)
+                    @store_global (%29, %35) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %36 = load_const (0x00000004)
+    32    %37 = iand %24, %36 (0x4)
+    32    %38 = load_const (0x00000000)
+    1     %39 = ine %37, %38 (0x0)
+                // succs: b4 b5
+    if %39 {
+        block b4:   // preds: b3
+        32x4  %40 = mov %3
+        32    %41 = @load_idvs_output_buf_index_pan
+        32    %42 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %43 = @lea_buf_pan (%42 (0x3d000000), %41)
+        64    %44 = pack_64_2x32 %43
+        64    %45 = load_const (0x0000000000000000)
+        64    %46 = iadd %44, %45 (0x0)
+                    @store_global (%40, %46) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+        32x4  %47 = mov %5
+        32    %48 = @load_idvs_output_buf_index_pan
+        32    %49 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %50 = @lea_buf_pan (%49 (0x3d000000), %48)
+        64    %51 = pack_64_2x32 %50
+        64    %52 = load_const (0x0000000000000010 = 16)
+        64    %53 = iadd %51, %52 (0x10)
+                    @store_global (%47, %53) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+        32x4  %54 = mov %7
+        32    %55 = @load_idvs_output_buf_index_pan
+        32    %56 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %57 = @lea_buf_pan (%56 (0x3d000000), %55)
+        64    %58 = pack_64_2x32 %57
+        64    %59 = load_const (0x0000000000000020 = 32)
+        64    %60 = iadd %58, %59 (0x20)
+                    @store_global (%54, %60) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+";
+const SUM3_MEM: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_c (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_d (VERT_ATTRIB_GENERIC2.xyzw, 2, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_c (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_d (VARYING_SLOT_VAR1.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_e (VARYING_SLOT_VAR2.xyzw, 3, 0)
+impl main {
+    block b0:    // preds:
+    32      %0 = load_const (0x00000000)
+    32x4    %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32      %2 = load_const (0x00000000)
+    32x4    %3 = @load_input (%2 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // a_c
+    32      %4 = load_const (0x00000000)
+    32x4    %5 = @load_input (%4 (0x0)) (base=16777218, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // a_d
+    32      %6 = load_const (0x00000000)
+    32x4    %7 = @load_input (%6 (0x0)) (base=16777219, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC3 slots=1)  // a_e
+    32x3    %8 = @load_viewport_scale
+    32x3    %9 = @load_viewport_offset
+    32     %10 = mov %1.w
+    32     %11 = frcp %10
+    32     %12 = load_const (0x47000000 = 32768.000000)
+    32     %13 = load_const (0xc7000000 = -32768.000000)
+    32     %14 = fmax %11, %13 (-32768.000000)
+    32     %15 = fmin %14, %12 (32768.000000)
+    32x3   %16 = mov %1.xyz
+    32x3   %17 = fmul %16, %15.xxx
+    32x3   %18 = fmul %17, %8
+    32x3   %19 = fadd %18, %9
+    32     %20 = mov %19.z
+    32     %21 = mov %19.y
+    32     %22 = mov %19.x
+    32x4   %23 = vec4 %22, %21, %20, %15
+    32     %24 = @load_shader_output_pan
+    32     %25 = load_const (0x00000001)
+    32     %26 = iand %24, %25 (0x1)
+    32     %27 = load_const (0x00000000)
+    1      %28 = ine %26, %27 (0x0)
+                 // succs: b1 b2
+    if %28 {
+        block b1:    // preds: b0
+        32x4   %29 = mov %23
+        32     %30 = @load_idvs_output_buf_index_pan
+        32     %31 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %32 = @lea_buf_pan (%31 (0x3d000000), %30)
+        64     %33 = pack_64_2x32 %32
+        64     %34 = load_const (0x0000000000000000)
+        64     %35 = iadd %33, %34 (0x0)
+        32     %36 = mov %29.x
+        32     %37 = mov %36
+                     @store_global (%37, %35) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32     %38 = mov %29.y
+        32     %39 = mov %38
+        64     %40 = load_const (0x0000000000000004)
+        64     %41 = iadd %35, %40 (0x4)
+                     @store_global (%39, %41) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32     %42 = mov %29.z
+        32     %43 = mov %42
+        64     %44 = load_const (0x0000000000000008)
+        64     %45 = iadd %35, %44 (0x8)
+                     @store_global (%43, %45) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32     %46 = mov %29.w
+        32     %47 = mov %46
+        64     %48 = load_const (0x000000000000000c = 12)
+        64     %49 = iadd %35, %48 (0xc)
+                     @store_global (%47, %49) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                     // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:    // preds: b1 b2
+    32     %50 = load_const (0x00000004)
+    32     %51 = iand %24, %50 (0x4)
+    32     %52 = load_const (0x00000000)
+    1      %53 = ine %51, %52 (0x0)
+                 // succs: b4 b5
+    if %53 {
+        block b4:    // preds: b3
+        32x4   %54 = mov %3
+        32     %55 = @load_idvs_output_buf_index_pan
+        32     %56 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %57 = @lea_buf_pan (%56 (0x3d000000), %55)
+        64     %58 = pack_64_2x32 %57
+        64     %59 = load_const (0x0000000000000000)
+        64     %60 = iadd %58, %59 (0x0)
+        32     %61 = mov %54.x
+        32     %62 = mov %61
+                     @store_global (%62, %60) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %63 = mov %54.y
+        32     %64 = mov %63
+        64     %65 = load_const (0x0000000000000004)
+        64     %66 = iadd %60, %65 (0x4)
+                     @store_global (%64, %66) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %67 = mov %54.z
+        32     %68 = mov %67
+        64     %69 = load_const (0x0000000000000008)
+        64     %70 = iadd %60, %69 (0x8)
+                     @store_global (%68, %70) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %71 = mov %54.w
+        32     %72 = mov %71
+        64     %73 = load_const (0x000000000000000c = 12)
+        64     %74 = iadd %60, %73 (0xc)
+                     @store_global (%72, %74) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32x4   %75 = mov %5
+        32     %76 = @load_idvs_output_buf_index_pan
+        32     %77 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %78 = @lea_buf_pan (%77 (0x3d000000), %76)
+        64     %79 = pack_64_2x32 %78
+        64     %80 = load_const (0x0000000000000010 = 16)
+        64     %81 = iadd %79, %80 (0x10)
+        32     %82 = mov %75.x
+        32     %83 = mov %82
+                     @store_global (%83, %81) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %84 = mov %75.y
+        32     %85 = mov %84
+        64     %86 = load_const (0x0000000000000004)
+        64     %87 = iadd %81, %86 (0x4)
+                     @store_global (%85, %87) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %88 = mov %75.z
+        32     %89 = mov %88
+        64     %90 = load_const (0x0000000000000008)
+        64     %91 = iadd %81, %90 (0x8)
+                     @store_global (%89, %91) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32     %92 = mov %75.w
+        32     %93 = mov %92
+        64     %94 = load_const (0x000000000000000c = 12)
+        64     %95 = iadd %81, %94 (0xc)
+                     @store_global (%93, %95) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32x4   %96 = mov %7
+        32     %97 = @load_idvs_output_buf_index_pan
+        32     %98 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %99 = @lea_buf_pan (%98 (0x3d000000), %97)
+        64    %100 = pack_64_2x32 %99
+        64    %101 = load_const (0x0000000000000020 = 32)
+        64    %102 = iadd %100, %101 (0x20)
+        32    %103 = mov %96.x
+        32    %104 = mov %103
+                     @store_global (%104, %102) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %105 = mov %96.y
+        32    %106 = mov %105
+        64    %107 = load_const (0x0000000000000004)
+        64    %108 = iadd %102, %107 (0x4)
+                     @store_global (%106, %108) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %109 = mov %96.z
+        32    %110 = mov %109
+        64    %111 = load_const (0x0000000000000008)
+        64    %112 = iadd %102, %111 (0x8)
+                     @store_global (%110, %112) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+        32    %113 = mov %96.w
+        32    %114 = mov %113
+        64    %115 = load_const (0x000000000000000c = 12)
+        64    %116 = iadd %102, %115 (0xc)
+                     @store_global (%114, %116) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+                     // succs: b6
     } else {
         block b5:  // preds: b3, succs: b6
     }
