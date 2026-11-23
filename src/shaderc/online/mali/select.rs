@@ -621,12 +621,15 @@ impl UboLayout {
     /// at selection (docs/notes/mali-shader-nir.md, section 6.2 item 2),
     /// in place of [`UboLayout::vs`]'s walk:
     ///
-    /// * `uniforms`: the block's variables, (name, first word), the word
-    ///   being the variable's `driver_location` (the packed storage counts
-    ///   it in dwords: deqp_unitype_vsmat3_light's mat4 at 12 after a
-    ///   12-word struct, its mat3 at 28). Each takes the rows
+    /// * `uniforms`: the block's variables, (name, first word, fp16), the
+    ///   word being the variable's `driver_location` (the packed storage
+    ///   counts it in dwords: deqp_unitype_vsmat3_light's mat4 at 12 after
+    ///   a 12-word struct, its mat3 at 28). Each takes the rows
     ///   [`UboLayout::push_uniform`] gives the module's uniform of that
-    ///   name (fp32 words), from that word. A name the module does not
+    ///   name, from that word: fp32 words, or two fp16 components a word
+    ///   for a variable of a 16-bit type (a mediump fragment shader's,
+    ///   `LowerPrecisionFloat16Uniforms`; alu_boolany's `f16vec4 u_v` at
+    ///   word 4, two words). A name the module does not
     ///   declare, or a uniform in a word an earlier one's rows take, is
     ///   [`MaliError::UniformType`]: the block is not the one the module
     ///   describes.
@@ -639,16 +642,20 @@ impl UboLayout {
     ///   (`nir_opt_load_store_vectorize`) and shrunk
     ///   (`nir_opt_shrink_vectors`).
     #[cfg(any(test, feature = "host-test"))]
-    pub fn from_loads(m: &Module<'_>, uniforms: &[(&str, u16)], loads: &[(u16, u16)]) -> Result<UboLayout, MaliError> {
+    pub fn from_loads(
+        m: &Module<'_>,
+        uniforms: &[(&str, u16, bool)],
+        loads: &[(u16, u16)],
+    ) -> Result<UboLayout, MaliError> {
         let mut l = UboLayout::NONE;
-        for &(name, word) in uniforms {
+        for &(name, word, halves) in uniforms {
             let u = m.uniforms.iter().find(|u| u.name == name).ok_or(MaliError::UniformType)?;
             if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
                 return Err(MaliError::UniformType);
             }
             let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
             l.words = word;
-            l.push_uniform(u, comps, false)?;
+            l.push_uniform(u, comps, halves)?;
         }
         let mut end = 0;
         for &(first, words) in loads {
