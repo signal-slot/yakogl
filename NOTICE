@@ -159,11 +159,13 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
 
    e4. Panfrost Bifrost/Valhall compiler passes
       (src/panfrost/compiler/bifrost/: bi_ra.c, bi_pressure_schedule.c,
-      bi_opt_push_ubo.c, bir.c, bifrost_compile.c, the generated
-      bi_opcodes.c; valhall/: va_insert_flow.c, va_merge_flow.c,
-      va_mark_last.c, va_lower_constants.c, va_lower_split_64bit.c,
-      va_validate.c, va_pack.c, valhall.c.py; src/util/dag.c)
-      Copyright (C) 2020-2025 Collabora Ltd.; Copyright (C) 2025-2026 Arm Ltd.
+      bi_iterator_schedule.c, bi_opt_push_ubo.c, bir.c, bifrost_compile.c,
+      the generated bi_opcodes.c; valhall/: va_insert_flow.c,
+      va_merge_flow.c, va_mark_last.c, va_lower_constants.c,
+      va_lower_split_64bit.c, va_validate.c, va_pack.c, valhall.c.py;
+      src/util/dag.c)
+      Copyright (C) 2020-2025 Collabora Ltd.; Copyright (C) 2025-2026 Arm Ltd.;
+      Copyright (C) 2025 Google LLC (bi_iterator_schedule.c)
       src/shaderc/online/mali/{bir,fau,sched,ra,flow,pack}.rs: transcribed
       for the ops this back end selects, so Apache-2.0 AND MIT; each file
       names the passes it follows.
