@@ -536,7 +536,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 4] = [
+pub const NIR_ROWS: [(Row, &str); 6] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -545,6 +545,10 @@ pub const NIR_ROWS: [(Row, &str); 4] = [
     (row(Alu::Fcmp(Cmpf::Eq), 16, 2), "nir_op_feq_pan of two 16-bit lanes: FCMP.v2f16.eq.m1"),
     (row(Alu::Fcmp(Cmpf::Ne), 16, 1), "nir_op_fneu_pan of one 16-bit lane: FCMP.v2f16.ne.m1 a.hN, b.hN"),
     (row(Alu::Fcmp(Cmpf::Ne), 16, 2), "nir_op_fneu_pan of two 16-bit lanes: FCMP.v2f16.ne.m1"),
+    /* mediump `==` and `!=` of a bvec4 (tools/mali/testdata/
+     * deqp_intval4_bvec4_cmp_fs) */
+    (row(Alu::Icmp(Cmpf::Eq), 16, 2), "nir_op_ieq_pan of two 16-bit lanes: ICMP_OR.v2u16.eq.m1"),
+    (row(Alu::Icmp(Cmpf::Ne), 16, 2), "nir_op_ine_pan of two 16-bit lanes: ICMP_OR.v2u16.ne.m1"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -844,6 +848,10 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
          * r0.h11, u2.w1.h00, 0x0` of `bvec3(v_in0).y == ref.y`) */
         (Alu::Icmp(cmpf @ (Cmpf::Eq | Cmpf::Ne)), 16, 1) => {
             ins(p, Op::IcmpOrV2u16 { cmpf, result: ResultType::M1 }, &[lone(s[0]), s[1], ZERO])?
+        }
+        /* two lanes: each source's halves as the caller's swizzle names them */
+        (Alu::Icmp(cmpf @ (Cmpf::Eq | Cmpf::Ne)), 16, 2) => {
+            ins(p, Op::IcmpOrV2u16 { cmpf, result: ResultType::M1 }, &[s[0], s[1], ZERO])?
         }
         /* `bi_make_vec_to` of one 16-bit component (bifrost_compile.c:
          * 836-848): the lane's half (the caller's swizzle) and `bi_imm_u16(0)`,
