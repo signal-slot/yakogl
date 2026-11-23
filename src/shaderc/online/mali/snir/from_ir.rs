@@ -69,17 +69,27 @@
 //!   local stored whole with a constant or never read ([`named_locals`]).
 //!
 //! The front end has lowered some operations early (the note's section
-//! 4.2); without the origin table (step S10b) the translation cannot tell
-//! them from the same operations written in the source, so it refuses each
-//! shape by name: an `fadd` of an `fneg` (`a - b`, Mesa's `fsub`), an
-//! `fmul` of an `frcp` (`a / b`, Mesa's `fdiv`), an `fmul` by a constant
-//! that is another constant's reciprocal (`a / literal`, folded), `fexp2`
-//! of a product with
-//! an `flog2` (`pow`), `ftrunc` (no such built-in in ES 1.00) and every
-//! `ffma` (ES 1.00 has no `fma()`) except one shape: a matrix times a
-//! vector in `MatOrder::MesaGlsl` order whose columns are a uniform
-//! matrix's. That recognition is the note's fallback R2 and stays until the
-//! origin table replaces it.
+//! 4.2); its origin table (`ir::Module::origin`, section 4.4) says where,
+//! and a module without one is refused:
+//!
+//! - `Origin::Sub`: the `fadd` of an `fneg` is GLSL's `a - b`, Mesa's
+//!   `fsub` (glsl_to_nir.cpp:2382-2384); the `fneg` is not made.
+//! - `Origin::Div`: the `fmul` of an `frcp` is `a / b`, Mesa's `fdiv`
+//!   (:2423-2425); the `frcp` is not made. By a literal the front end
+//!   folded the reciprocal; the `fdiv` reads the literal the table kept.
+//! - `Origin::MatVec`: the terms of a matrix times a vector, rebuilt as
+//!   GLSL IR has them ([`mat_vec_chains`], [`Tx::mat_vec`]) where the
+//!   matrix is a uniform's; any other product is refused.
+//! - `Origin::IncDec`: `++` and `--`, refused by name: GLSL adds a scalar
+//!   `1.0` where the IR has a vector constant, and copies the old value
+//!   of a post form read as a value.
+//! - `Origin::Builtin`: a built-in whose expansion is one opcode, the same
+//!   one Mesa's body has ([`ONE_OPCODE`]), is that opcode; every other
+//!   built-in is refused by its name until its Mesa body is translated
+//!   (step S10c, [`origins`]).
+//!
+//! An `ffma` the table does not call a matrix term is refused (ES 1.00 has
+//! no `fma()`), and so is `ftrunc` (no such built-in in ES 1.00).
 //!
 //! One shape the IR does not tell apart is refused for the same reason: a
 //! value read in one lane into several lanes of an operation, which is
@@ -92,7 +102,8 @@
 //! drops (the note's section 7.2), and no pass of section 5 reads it.
 
 use crate::shaderc::online::arena::Arena;
-use crate::shaderc::online::ir::{AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Src, ValueId};
+use crate::shaderc::online::builtin_call;
+use crate::shaderc::online::ir::{AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, Src, ValueId};
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 use super::super::{glsl, MaliError};
@@ -114,6 +125,8 @@ pub fn shader_of<'r, 'a>(
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     scope::owns(m, link, fp16)?;
+    /* before the GLSL passes, which read the table too */
+    origins(m)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
@@ -139,7 +152,10 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
     let uniforms = arena.alloc_filled(m.uniforms.len(), VarId::NONE).map_err(oom)?;
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
     let outputs = arena.alloc_filled(m.outputs.len(), VarId::NONE).map_err(oom)?;
+    let absorbed = arena.alloc_filled(n, false).map_err(oom)?;
+    origins(m)?;
     count_uses(m, uses);
+    operators(m, uses, absorbed)?;
     named_locals(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain)?;
@@ -156,6 +172,7 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
             vals,
             chain,
             uses,
+            absorbed,
             flat,
             first,
             holder,
@@ -240,6 +257,9 @@ struct Tx<'m, 's, 'r, 'a> {
     chain: &'a mut [Chain],
     /// Each IR value's readers.
     uses: &'a [u16],
+    /// The `fneg` of a subtraction and the `frcp` of a division
+    /// ([`operators`]): not made, their user reads their operand.
+    absorbed: &'a [bool],
     /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]).
     flat: &'a mut [VarId],
     /// The first NIR instruction of each IR value's own tree, once made:
@@ -297,6 +317,129 @@ fn count_uses(m: &Module<'_>, uses: &mut [u16]) {
     }
 }
 
+/// The built-ins whose front-end expansion is one opcode, the opcode of
+/// Mesa's body (builtin_functions.cpp: `sin(x)` is `ir_unop_sin`, ...),
+/// which glsl_to_nir makes as this translation does. A one-lane `dot` is
+/// an `fmul` in both (`_dot`, and builtin_call.rs `dot_of`).
+const ONE_OPCODE: &[&str] = &[
+    "sin",
+    "cos",
+    "exp2",
+    "log2",
+    "sqrt",
+    "inversesqrt",
+    "abs",
+    "sign",
+    "floor",
+    "ceil",
+    "fract",
+    "min",
+    "max",
+    "dot",
+];
+
+/// The module has its origin table, and no call to a built-in whose Mesa
+/// body the translation does not build yet (step S10c), refused by the
+/// built-in's name: its result's value in the table.
+fn origins(m: &Module<'_>) -> Result<(), PassError> {
+    if m.origin.len() != m.instrs.len() {
+        return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
+    }
+    for o in m.origin {
+        let Origin::Builtin { id, .. } = *o else { continue };
+        let name = builtin_call::builtin_name(id).unwrap_or("");
+        if !ONE_OPCODE.contains(&name) {
+            return Err(shape(builtin_shape(name)));
+        }
+    }
+    Ok(())
+}
+
+/// The refusal of a call to the built-in `name` whose body is not built.
+fn builtin_shape(name: &str) -> &'static str {
+    macro_rules! named {
+        ($($n:literal),* $(,)?) => {
+            match name {
+                $($n => concat!("a call to ", $n, " (Mesa's body is not translated yet, S10c)"),)*
+                _ => "a call to a built-in outside GLSL ES 1.00's float library (S10c)",
+            }
+        };
+    }
+    named!(
+        "radians",
+        "degrees",
+        "tan",
+        "asin",
+        "acos",
+        "atan",
+        "pow",
+        "exp",
+        "log",
+        "mod",
+        "clamp",
+        "mix",
+        "step",
+        "smoothstep",
+        "length",
+        "distance",
+        "cross",
+        "normalize",
+        "faceforward",
+        "reflect",
+        "refract",
+        "matrixCompMult",
+        "lessThan",
+        "lessThanEqual",
+        "greaterThan",
+        "greaterThanEqual",
+        "equal",
+        "notEqual",
+        "any",
+        "all",
+        "not",
+        "dFdx",
+        "dFdy",
+        "fwidth",
+        "texture2D",
+        "texture2DProj",
+        "texture2DLod",
+        "texture2DProjLod",
+        "textureCube",
+        "textureCubeLod",
+    )
+}
+
+/// The operations the origin table says the front end lowered: the `fneg`
+/// of a subtraction and the `frcp` of a division, each read by that
+/// operation alone, are absorbed (their user reads their operand,
+/// [`through`]).
+fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        let inner = match (m.origin_of(ValueId(i as u32)), *op) {
+            (Some(Origin::Sub), Op::Alu(AluOp::Fadd, s)) => (s[1], AluOp::Fneg),
+            (Some(Origin::Div { literal: None }), Op::Alu(AluOp::Fmul, s)) => (s[1], AluOp::Frcp),
+            (Some(Origin::Sub | Origin::Div { literal: None }), _) => {
+                return Err(shape("a subtraction or division of another form than the front end's"))
+            }
+            _ => continue,
+        };
+        let (s, want) = inner;
+        let k = s.val.0 as usize;
+        if !matches!(m.def(s.val), Some(&Op::Alu(a, _)) if a == want) || uses.get(k) != Some(&1) {
+            return Err(shape("a subtraction or division whose negation or reciprocal is shared"));
+        }
+        absorbed[k] = true;
+    }
+    Ok(())
+}
+
+/// The source `s`, which reads an absorbed `fneg` or `frcp` ([`operators`]),
+/// as a read of that operation's own operand.
+fn through(m: &Module<'_>, s: Src) -> Src {
+    let Some(&Op::Alu(_, [x, ..])) = m.def(s.val) else { return s };
+    Src { val: x.val, swizzle: s.swizzle.map(|c| x.swizzle[c as usize & 3]) }
+}
+
 /// What GLSL does to a variable of the source that the IR does not keep,
 /// refused by name:
 ///
@@ -349,11 +492,13 @@ fn column_of(m: &Module<'_>, v: ValueId) -> Option<(usize, u16, u8)> {
 
 /// Mark each `m * v` of the front end's `MatOrder::MesaGlsl` order
 /// (`fmul(m[1], v.y)`, `ffma(m[0], v.x, _)`, then `ffma(m[j], v[j], _)` for
-/// j = 2 up: ir.rs `MatOrder`) whose columns are one uniform matrix's and
-/// whose terms have no other reader.
+/// j = 2 up: ir.rs `MatOrder`), its terms `Origin::MatVec` in the table,
+/// whose columns are one uniform matrix's and whose terms have no other
+/// reader. A term left unmarked is refused ([`Tx::alu`]).
 fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
+    let term = |v: ValueId| m.origin_of(v) == Some(Origin::MatVec);
     for i in (0..m.instrs.len()).rev() {
-        if chain[i] != Chain::No || !matches!(m.instrs[i], Op::Alu(AluOp::Ffma, _)) {
+        if chain[i] != Chain::No || !matches!(m.instrs[i], Op::Alu(AluOp::Ffma, _)) || !term(ValueId(i as u32)) {
             continue;
         }
         /* the terms from the root down: (column, vector source) */
@@ -363,7 +508,7 @@ fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
         let width = width(m, at);
         let ok = loop {
             match m.def(at) {
-                Some(&Op::Alu(AluOp::Ffma, [c, v, acc])) if n < 3 => {
+                Some(&Op::Alu(AluOp::Ffma, [c, v, acc])) if n < 3 && term(at) => {
                     terms[n] = (c.val, v);
                     n += 1;
                     if uses[acc.val.0 as usize] != 1 || acc.swizzle != [0, 1, 2, 3] || self::width(m, acc.val) != width
@@ -372,7 +517,7 @@ fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
                     }
                     at = acc.val;
                 }
-                Some(&Op::Alu(AluOp::Fmul, [c, v, _])) if n >= 1 => {
+                Some(&Op::Alu(AluOp::Fmul, [c, v, _])) if n >= 1 && term(at) => {
                     terms[n] = (c.val, v);
                     n += 1;
                     break true;
@@ -972,7 +1117,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* at its first use */
             Op::ConstF32(_) => {}
             Op::Alu(a, s) => {
-                if self.chain[i] == Chain::Inner {
+                if self.chain[i] == Chain::Inner || self.absorbed[i] {
                     return Ok(());
                 }
                 let made = self.alu(v, a, s)?;
@@ -984,11 +1129,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 /* GLSL reads a variable at each dereference, and so does
                  * glsl_to_nir; the front end reads it once for several users
-                 * only inside a built-in's expansion (`length(v)` is
-                 * `sqrt(dot(v, v))` of one read), which Mesa inlines with a
-                 * read per use */
+                 * inside a built-in's expansion (`length(v)` is `sqrt(dot(v,
+                 * v))` of one read; refused by name before, [`origins`])
+                 * and in `v * m` (one read for each column's dot product,
+                 * lower.rs `vec_times_mat`) */
                 if self.uses[i] > 1 {
-                    return Err(shape("a variable read once for several users (a built-in's expansion; S10c)"));
+                    return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
                 self.vals[i] = self.load(op)?;
                 self.first[i] = self.made_since(mark);
@@ -1289,6 +1435,36 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
         let m = self.m;
+        /* the operation GLSL had (the origin table): `a - b` and `a / b`
+         * read `b` itself, not the front end's `fneg` or `frcp` of it */
+        let mut s = s;
+        let lost = match (m.origin_of(v), a) {
+            (Some(Origin::Sub), AluOp::Fadd) => {
+                s[1] = through(m, s[1]);
+                Some(NirOp::Fsub)
+            }
+            (Some(Origin::Div { literal: None }), AluOp::Fmul) => {
+                s[1] = through(m, s[1]);
+                Some(NirOp::Fdiv)
+            }
+            (Some(Origin::Div { literal: Some(k) }), AluOp::Fmul) => {
+                let d = *m.origin_args.get(k as usize).ok_or(shape("a division whose literal is not kept"))?;
+                s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
+                Some(NirOp::Fdiv)
+            }
+            (Some(Origin::IncDec), _) => {
+                return Err(shape(
+                    "an increment or decrement (Mesa's scalar 1.0 and post-increment copy are not built yet)",
+                ))
+            }
+            (Some(Origin::MatVec), _) => {
+                return Err(shape(
+                    "a matrix product the translation does not build (its matrix is no uniform's, or a column or \
+                     the vector has another reader)",
+                ))
+            }
+            _ => None,
+        };
         let src_op = |k: usize| m.def(s[k].val).copied();
         if (0..a.arity()).all(|k| matches!(src_op(k), Some(Op::ConstF32(_)))) {
             /* GLSL folds a constant expression before glsl_to_nir (the
@@ -1296,57 +1472,34 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * do_constant_folding); the front end leaves some (Q1) */
             return Err(shape("an operation of constants alone (GLSL folds it before NIR; the front end did not)"));
         }
-        let (op, ctrl) = match a {
-            AluOp::Fadd => {
-                if (0..2).any(|k| matches!(src_op(k), Some(Op::Alu(AluOp::Fneg, _)))) {
-                    return Err(shape("an fadd of an fneg (a - b: Mesa's fsub; needs the origin table, S10b)"));
-                }
-                (NirOp::Fadd, 0)
-            }
-            AluOp::Fmul => {
-                if (0..2).any(|k| matches!(src_op(k), Some(Op::Alu(AluOp::Frcp, _)))) {
-                    return Err(shape("an fmul of an frcp (a / b: Mesa's fdiv; needs the origin table, S10b)"));
-                }
-                if (0..2).any(|k| self.folded_reciprocal(s[k], src_width(a, width(m, v)))) {
-                    return Err(shape(
-                        "an fmul by a constant that is another constant's reciprocal (a / literal, folded: \
-                         Mesa's fdiv; needs the origin table, S10b)",
-                    ));
-                }
-                (NirOp::Fmul, 0)
-            }
-            AluOp::Ffma => return Err(shape("an ffma other than a matrix product (a front-end fusion; S10b)")),
-            AluOp::Fmin | AluOp::Fmax if self.min_of_max(a, s) => {
+        let (op, ctrl) = match (lost, a) {
+            /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
+            (Some(op), _) => (op, 0),
+            (_, AluOp::Fadd) => (NirOp::Fadd, 0),
+            (_, AluOp::Fmul) => (NirOp::Fmul, 0),
+            (_, AluOp::Ffma) => return Err(shape("an ffma other than a matrix product (ES 1.00 has no fma())")),
+            (_, AluOp::Fmin | AluOp::Fmax) if self.min_of_max(a, s) => {
                 return Err(shape("a min of a max with constants (GLSL's opt_algebraic may make it a saturate)"));
             }
-            AluOp::Fmin => (NirOp::Fmin, fp::PRESERVE_NAN | fp::PRESERVE_INF),
-            AluOp::Fmax => (NirOp::Fmax, fp::PRESERVE_NAN | fp::PRESERVE_INF),
-            AluOp::Fneg => (NirOp::Fneg, fp::PRESERVE_INF),
-            AluOp::Fabs => (NirOp::Fabs, fp::PRESERVE_INF),
-            AluOp::Fsign => (NirOp::Fsign, 0),
-            AluOp::Frcp => (NirOp::Frcp, 0),
-            AluOp::Frsq => (NirOp::Frsq, 0),
-            AluOp::Fsqrt => (NirOp::Fsqrt, 0),
-            AluOp::Fexp2 => {
-                let pow = |op: Option<Op>| {
-                    let Some(Op::Alu(AluOp::Fmul, p)) = op else { return false };
-                    p[..2].iter().any(|x| matches!(m.def(x.val), Some(Op::Alu(AluOp::Flog2, _))))
-                };
-                if pow(src_op(0)) {
-                    return Err(shape("fexp2 of a product with an flog2 (pow: Mesa's fpow; S10c)"));
-                }
-                (NirOp::Fexp2, 0)
-            }
-            AluOp::Flog2 => (NirOp::Flog2, 0),
-            AluOp::Fsin => (NirOp::Fsin, 0),
-            AluOp::Fcos => (NirOp::Fcos, 0),
-            AluOp::Ffloor => (NirOp::Ffloor, 0),
-            AluOp::Fceil => (NirOp::Fceil, 0),
-            AluOp::Ffract => (NirOp::Ffract, 0),
-            AluOp::Ftrunc => return Err(shape("an ftrunc (a front-end expansion; ES 1.00 has no trunc)")),
-            AluOp::Fdot2 => (NirOp::Fdot2, 0),
-            AluOp::Fdot3 => (NirOp::Fdot3, 0),
-            AluOp::Fdot4 => (NirOp::Fdot4, 0),
+            (_, AluOp::Fmin) => (NirOp::Fmin, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            (_, AluOp::Fmax) => (NirOp::Fmax, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            (_, AluOp::Fneg) => (NirOp::Fneg, fp::PRESERVE_INF),
+            (_, AluOp::Fabs) => (NirOp::Fabs, fp::PRESERVE_INF),
+            (_, AluOp::Fsign) => (NirOp::Fsign, 0),
+            (_, AluOp::Frcp) => (NirOp::Frcp, 0),
+            (_, AluOp::Frsq) => (NirOp::Frsq, 0),
+            (_, AluOp::Fsqrt) => (NirOp::Fsqrt, 0),
+            (_, AluOp::Fexp2) => (NirOp::Fexp2, 0),
+            (_, AluOp::Flog2) => (NirOp::Flog2, 0),
+            (_, AluOp::Fsin) => (NirOp::Fsin, 0),
+            (_, AluOp::Fcos) => (NirOp::Fcos, 0),
+            (_, AluOp::Ffloor) => (NirOp::Ffloor, 0),
+            (_, AluOp::Fceil) => (NirOp::Fceil, 0),
+            (_, AluOp::Ffract) => (NirOp::Ffract, 0),
+            (_, AluOp::Ftrunc) => return Err(shape("an ftrunc (a front-end expansion; ES 1.00 has no trunc)")),
+            (_, AluOp::Fdot2) => (NirOp::Fdot2, 0),
+            (_, AluOp::Fdot3) => (NirOp::Fdot3, 0),
+            (_, AluOp::Fdot4) => (NirOp::Fdot4, 0),
             _ => return Err(shape("an operation outside the step-1 class")),
         };
         let comps = width(m, v);
@@ -1392,19 +1545,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = out?;
         self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
         Ok(out)
-    }
-
-    /// Whether `s`, over `width` lanes, reads a constant of which a lane
-    /// is the f32 reciprocal of a lane of a constant of the module: what
-    /// the front end leaves of `a / literal` (lower.rs `reciprocal`, which
-    /// keeps the divisor's constant), not told from `a * literal`.
-    fn folded_reciprocal(&self, s: Src, width: u8) -> bool {
-        let Some(&Op::ConstF32(c)) = self.m.def(s.val) else { return false };
-        let read = |x: u32| s.swizzle[..width as usize].iter().any(|&l| c[l as usize & 3] == x);
-        self.m.instrs.iter().any(|op| match *op {
-            Op::ConstF32(d) => d.iter().any(|&x| read((1.0f32 / f32::from_bits(x)).to_bits())),
-            _ => false,
-        })
     }
 
     /// GLSL's opt_algebraic turns `min(max(x, a), b)` and `max(min(x, a),
