@@ -79,7 +79,9 @@
 
 use super::ast::BaseType;
 use super::ast::{SamplerDim, SamplerRet, SamplerType};
-use super::ir::{AluOp, Es100Tex as TexKind, Op, ScalarType, Src, TexDim, TexLod, ValueId, SWIZZLE_IDENTITY};
+use super::ir::{
+    AluOp, BuiltinId, Es100Tex as TexKind, Op, ScalarType, Src, TexDim, TexLod, ValueId, SWIZZLE_IDENTITY,
+};
 use super::{Error, R};
 
 /// Somewhere to put the instructions a built-in expands to.
@@ -183,6 +185,35 @@ const COMPONENTWISE: &[Componentwise] = &[
     Componentwise { name: "min", op: AluOp::Fmin, args: 2 },
     Componentwise { name: "max", op: AluOp::Fmax, args: 2 },
 ];
+
+/// The built-ins `lower.rs` lowers itself, because they take or give a
+/// matrix (section 8.5, ES 3.00 section 8.6) or an out parameter (`modf`).
+const OWN_BUILTINS: &[&str] = &["matrixCompMult", "transpose", "inverse", "outerProduct", "determinant", "modf"];
+
+/// Every built-in name, in one order: the tables of this file, then ES
+/// 3.00's of `sema`, then [`OWN_BUILTINS`]. A [`BuiltinId`] is a position in
+/// it, so no second list of the names can drift from the tables.
+fn builtin_names() -> impl Iterator<Item = &'static str> {
+    COMPONENTWISE
+        .iter()
+        .map(|b| b.name)
+        .chain(SEQUENCES.iter().copied())
+        .chain(TEXTURES.iter().map(|t| t.name))
+        .chain(super::sema::ES300_TEXTURES.iter().copied())
+        .chain(super::sema::COMMON_ES3.iter().copied())
+        .chain(OWN_BUILTINS.iter().copied())
+}
+
+/// The id of the built-in `name` (ir.rs `Origin::Builtin`), or `None` for
+/// a name that is no built-in.
+pub fn builtin_id(name: &str) -> Option<BuiltinId> {
+    builtin_names().position(|n| n == name).and_then(|i| u8::try_from(i).ok()).map(BuiltinId)
+}
+
+/// The name of the built-in `id`.
+pub fn builtin_name(id: BuiltinId) -> Option<&'static str> {
+    builtin_names().nth(usize::from(id.0))
+}
 
 /// Lower a call to `name`.
 ///
@@ -1575,6 +1606,21 @@ mod tests {
         let mut log = Log::new();
         assert!(lower_call(&mut log, "vec3", &[v(0, 1)], 3).is_none(), "a constructor is the caller's job");
         assert!(lower_call(&mut log, "my_helper", &[], 1).is_none(), "and so is a user function");
+    }
+
+    /// Every built-in name has an id and the id gives the name back (the
+    /// first of a name listed twice); a name that is no built-in has none.
+    #[test]
+    fn every_built_in_has_an_id() {
+        let mut n = 0;
+        for name in builtin_names() {
+            let id = builtin_id(name).expect("an id");
+            assert_eq!(builtin_name(id), Some(name));
+            n += 1;
+        }
+        assert!(n > 60 && n < 256, "{n} names");
+        assert_eq!(builtin_id("my_helper"), None);
+        assert_eq!(builtin_id("vec3"), None);
     }
 
     fn samp(binding: u8) -> Operand<'static> {
