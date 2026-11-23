@@ -1144,15 +1144,19 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     /// `nir_deref_instr_create` of an array element: the parent, then the
-    /// index (`nir_foreach_src` order). The element type is
-    /// `glsl_get_array_element`'s: the parent's without the array, or a
-    /// matrix's column.
+    /// index (`nir_foreach_src` order). The element type is the parent's
+    /// without the array; of a matrix, its column; of a vector, its scalar
+    /// (`glsl_get_array_element`, glsl_types.c:3475-3482).
     pub fn deref_array_create(&mut self, parent: DefId, index: DefId) -> Result<InstrId, MaliError> {
         let pi = self.def_instr(parent);
         let Kind::Deref(p) = self.instr(pi).kind else {
             return Err(MaliError::Defect(super::Defect::IrIndex));
         };
-        let ty = if p.ty.array == 0 && p.ty.cols > 1 { Type { cols: 1, ..p.ty } } else { Type { array: 0, ..p.ty } };
+        let ty = match p.ty {
+            Type { array: 0, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, .. } => Type::vec(p.ty.base, 1),
+            _ => Type { array: 0, ..p.ty },
+        };
         let i =
             self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Array, modes: p.modes, var: p.var, ty }))?;
         self.src_append(i, parent, IDENTITY)?;
