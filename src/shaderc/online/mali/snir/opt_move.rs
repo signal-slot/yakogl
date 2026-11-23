@@ -17,10 +17,10 @@
 //! ([`Shader::exec_node_move`]): use lists do not change.
 //!
 //! Panfrost's two calls and their options are `opt_sink`'s
-//! ([`super::opt_sink`]). One block here: more are refused by name (the
-//! pass is per block, but the core builds no control flow to test it on,
-//! and the late call runs on a vertex shader with the IDVS `if`, see
-//! `opt_sink`). With one block there is no jump and no following `if`.
+//! ([`super::opt_sink`]). The pass is per block; the control flow is the
+//! vertex shader's IDVS `if`s at most ([`Shader::flat_ifs`]), so no block
+//! ends in a jump, and the condition of the `if` after a block is not
+//! moved past what it already precedes (:57-59, :91).
 
 use super::opt_sink::{can_move_instr, check_options};
 use super::{metadata, BlockId, Cursor, InstrId, Kind, Parent, PassError, Shader};
@@ -32,6 +32,14 @@ const PASS: &str = "nir_opt_move";
 fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool, PassError> {
     let mut progress = false;
     let mut last_instr = InstrId::NONE;
+    /* the condition of the `if` after the block stays last (:57-59) */
+    let iff = sh.block_following_if(block);
+    let mut if_cond_instr = InstrId::NONE;
+    if !iff.is_none() {
+        if let super::CfKind::If { cond, .. } = sh.cf(iff).kind {
+            if_cond_instr = sh.def_instr(sh.src_def(cond));
+        }
+    }
     let mut index = 1;
     let mut i = sh.block_last_instr(block);
     while !i.is_none() {
@@ -47,7 +55,7 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
         }
 
         /* The first user in this block. */
-        let mut first_user = last_instr;
+        let mut first_user = if i == if_cond_instr { InstrId::NONE } else { last_instr };
         for s in sh.foreach_use(sh.instr(i).def) {
             let Parent::Instr(user) = sh.src_parent(s) else { continue };
             if matches!(sh.instr(user).kind, Kind::Phi) || sh.instr(user).block != block {
@@ -92,12 +100,21 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
 /// `nir_opt_move` (:130-160): true when an instruction moved.
 pub fn opt_move(sh: &mut Shader, options: u32) -> Result<bool, PassError> {
     check_options(PASS, options)?;
-    let block = sh.one_block(PASS)?;
+    sh.flat_ifs(PASS)?;
     /* Every refusal of can_move_instr before the first move. */
-    for i in sh.block_instrs(block) {
-        can_move_instr(sh, i, options)?;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        for i in sh.block_instrs(block) {
+            can_move_instr(sh, i, options)?;
+        }
+        block = sh.block_cf_tree_next(block);
     }
-    let progress = opt_move_block(sh, block, options)?;
+    let mut progress = false;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        progress |= opt_move_block(sh, block, options)?;
+        block = sh.block_cf_tree_next(block);
+    }
     if progress {
         sh.progress(true, metadata::CONTROL_FLOW | metadata::LIVE_DEFS);
     } else {
@@ -108,6 +125,7 @@ pub fn opt_move(sh: &mut Shader, options: u32) -> Result<bool, PassError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::parse::check;
     extern crate std;
     use std::vec;
 
@@ -181,4 +199,95 @@ impl main {
         );
         assert_eq!(printed(&mut sh), before);
     }
+
+    /// Each block moves its own instructions; the condition of the `if`
+    /// after a block stays where it is. deqp_cfold2_zero_operand_rcp_inf
+    /// (vertex), the nir_opt_move of bi_optimize_late (bifrost_nir.c:381).
+    #[test]
+    fn each_block_of_the_idvs_ifs_moves() {
+        check(
+            Stage::Vertex,
+            EACH_BLOCK_OF_THE_IDVS_IFS_MOVES_BEFORE,
+            Some(EACH_BLOCK_OF_THE_IDVS_IFS_MOVES_AFTER),
+            &mut |sh: &mut Shader| opt_move(sh, move_options::PAN_LATE),
+        );
+    }
+
+    const EACH_BLOCK_OF_THE_IDVS_IFS_MOVES_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = @load_shader_output_pan
+    32     %3 = iand %2, %1 (0x1)
+    32     %4 = ine_pan %3, %0 (0x0)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        32x3   %5 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+        32     %6 = load_const (0x47000000 = 32768.000000 = 1191182336)
+        32     %7 = mov %5.x
+        32     %8 = mov %5.y
+        32     %9 = mov %5.z
+        32    %10 = @load_idvs_output_buf_index_pan
+        32    %11 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %12 = @lea_buf_pan (%11 (0x3d000000), %10)
+        64    %13 = pack_64_2x32 %12
+                    @store_global (%7, %13) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %14 = load_const (0x0000000000000004)
+        64    %15 = iadd %14 (0x4), %13
+                    @store_global (%8, %15) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %16 = load_const (0x0000000000000008)
+        64    %17 = iadd %16 (0x8), %13
+                    @store_global (%9, %17) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %18 = load_const (0x000000000000000c = 12)
+        64    %19 = iadd %18 (0xc), %13
+                    @store_global (%6 (0x47000000), %19) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const EACH_BLOCK_OF_THE_IDVS_IFS_MOVES_AFTER: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = @load_shader_output_pan
+    32     %1 = load_const (0x00000001)
+    32     %2 = iand %0, %1 (0x1)
+    32     %3 = load_const (0x00000000)
+    32     %4 = ine_pan %2, %3 (0x0)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        32     %5 = @load_idvs_output_buf_index_pan
+        32     %6 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %7 = @lea_buf_pan (%6 (0x3d000000), %5)
+        64     %8 = pack_64_2x32 %7
+        32x3   %9 = @load_ubo (%1 (0x1), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+        32    %10 = mov %9.x
+                    @store_global (%10, %8) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %11 = load_const (0x0000000000000004)
+        64    %12 = iadd %11 (0x4), %8
+        32    %13 = mov %9.y
+                    @store_global (%13, %12) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %14 = load_const (0x0000000000000008)
+        64    %15 = iadd %14 (0x8), %8
+        32    %16 = mov %9.z
+                    @store_global (%16, %15) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %17 = load_const (0x000000000000000c = 12)
+        64    %18 = iadd %17 (0xc), %8
+        32    %19 = load_const (0x47000000 = 32768.000000 = 1191182336)
+                    @store_global (%19 (0x47000000), %18) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
