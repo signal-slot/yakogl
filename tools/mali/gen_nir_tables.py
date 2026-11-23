@@ -52,6 +52,9 @@ INTRINSICS = [
     'load_viewport_scale', 'load_viewport_offset', 'load_attribute_pan',
     'load_idvs_output_buf_index_pan', 'lea_buf_pan', 'store_global',
     'store_global_psiz_pan', 'load_shader_output_pan',
+    # pan_nir_lower_noperspective_vs and its nir_inline_sysval (the
+    # pipeline, step S7)
+    'load_noperspective_varyings_pan',
     # fragment passes: pan_nir_lower_fs_inputs, pan_nir_lower_fs_outputs
     'load_var_pan', 'load_var_buf_pan', 'load_cumulative_coverage_pan',
     'atest_pan', 'load_blend_descriptor_pan', 'blend_pan',
