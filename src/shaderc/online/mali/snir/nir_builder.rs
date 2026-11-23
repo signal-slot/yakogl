@@ -59,13 +59,11 @@ pub fn trim_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliErro
 
 /// `nir_vec` (nir_builder.h:728-731): `nir_op_vec(n)`, a `mov` for one.
 pub fn vec(b: &mut Builder, comps: &[DefId]) -> Result<DefId, MaliError> {
-    let op = match comps.len() {
-        1 => NirOp::Mov,
-        2 => NirOp::Vec2,
-        3 => NirOp::Vec3,
-        4 => NirOp::Vec4,
-        _ => return Err(MaliError::Arithmetic),
-    };
+    /* Up to a vec4: the sources below are an array of four. */
+    if comps.len() > 4 {
+        return Err(MaliError::Arithmetic);
+    }
+    let op = op_vec(comps.len() as u32).ok_or(MaliError::Arithmetic)?;
     let mut srcs = [AluSrc::from(comps[0]); 4];
     for (k, &d) in comps.iter().enumerate() {
         srcs[k] = d.into();
