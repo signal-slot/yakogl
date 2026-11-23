@@ -25,6 +25,7 @@ use std::vec::Vec;
 
 use super::super::tests::{region, Region};
 use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, Marks, MAX_CODE_WORDS};
+use super::io_fs::FsInfo;
 use super::select::{fs_variant, ubo_layout, vs_variant, FsLoad, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
 use crate::shaderc::online::arena::Arena;
@@ -332,19 +333,24 @@ pub(super) fn fragment_dump(stderr: &str) -> Option<&str> {
     Some(&r[..end + 3])
 }
 
-/// The print's `outputs_written` (nir_print.c `print_bitset`'s ranges:
-/// `4`, `4-11`, `4,6`).
-fn outputs_written(dump: &str) -> u64 {
-    let Some(line) = dump.lines().find_map(|l| l.strip_prefix("outputs_written: ")) else { return 0 };
-    let mut bits = 0u64;
-    for part in line.trim().split(',') {
-        let (a, b) = part.split_once('-').unwrap_or((part, part));
-        let (a, b): (u32, u32) = (a.trim().parse().unwrap(), b.trim().parse().unwrap());
-        for k in a..=b {
-            bits |= 1 << k;
+/// The shader info a print's header shows (`print_shader_info`,
+/// nir_print.c): `outputs_written` as `print_bitset` writes it (`4`,
+/// `4-11`, `4,6`), and the `info.fs` facts a line names when true.
+fn fs_info(dump: &str) -> FsInfo {
+    let header = || dump.lines().take_while(|l| !l.starts_with("decl_"));
+    let mut info = FsInfo::default();
+    if let Some(line) = header().find_map(|l| l.strip_prefix("outputs_written: ")) {
+        for part in line.trim().split(',') {
+            let (a, b) = part.split_once('-').unwrap_or((part, part));
+            let (a, b): (u32, u32) = (a.trim().parse().unwrap(), b.trim().parse().unwrap());
+            for k in a..=b {
+                info.outputs_written |= 1 << k;
+            }
         }
     }
-    bits
+    info.uses_discard = header().any(|l| l == "uses_discard: true");
+    info.needs_coarse_quad_helper_invocations = header().any(|l| l == "needs_coarse_quad_helper_invocations: true");
+    info
 }
 
 /// The fragment program selected and finished: its words, work registers,
@@ -365,7 +371,7 @@ fn fs_program(
     let mut sh = parse::shader(scratch, Stage::Fragment, dump);
     let ubo = ubo_layout(m, &sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
-    let rec = fs_variant(&mut p, &mut sh, outputs_written(dump), scratch).map_err(refusal)?;
+    let rec = fs_variant(&mut p, &mut sh, &fs_info(dump), scratch).map_err(refusal)?;
     let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
     let mut marks = Marks::default();
     let mut layout = fau::Layout::EMPTY;
@@ -493,6 +499,7 @@ fn explore_the_fragment_shaders_of_all_pairs() {
 /// colour; deqp_audit_o_fragdata_valid_dynamic_index's eight targets.
 #[test]
 fn the_record_of_a_fragment_shader_is_its_nir() {
+    const F32: u8 = super::AluType::FLOAT32.0;
     let read = |name: &str| {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
         let r = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
@@ -510,14 +517,107 @@ fn the_record_of_a_fragment_shader_is_its_nir() {
         .unwrap()
     };
     let r = record("gm2_fsarith_1");
-    assert_eq!(&r.loads[..r.nload], &[FsLoad { slot: 0, offset: 0, comps: 3, read: 0b111 }]);
+    assert_eq!(
+        &r.loads[..r.nload],
+        &[FsLoad { slot: 0, offset: 0, comps: 3, read: 0b111, flat: false, src_type: F32 }]
+    );
     assert_eq!((r.colour_outputs, r.colour_f16), (1, true));
     assert_ne!(r.rows, 0);
     let r = record("fsarith_layersunused");
     assert_eq!((r.colour_outputs, r.colour_f16), (1, false));
     let r = record("deqp_audit_o_fragdata_valid_dynamic_index");
-    assert_eq!(&r.loads[..r.nload], &[FsLoad { slot: 0, offset: 0, comps: 4, read: 0b1111 }]);
+    assert_eq!(
+        &r.loads[..r.nload],
+        &[FsLoad { slot: 0, offset: 0, comps: 4, read: 0b1111, flat: false, src_type: F32 }]
+    );
     assert_eq!((r.colour_outputs, r.colour_f16), (0xff, true));
+}
+
+/// The references of the fragment intrinsics of step S11d, each a shim
+/// draw (tools/mali/drm_shim_ref.sh run --uniform-values, as S11c's) whose
+/// words equal its expect.json in every region, and the facts its record
+/// must have, as the draw's pandecode trace showed them (the trace is not
+/// committed; intbool_89_flatlast.trace is): `can_discard` is the draw's
+/// "Shader Modifies Coverage", `helper_threads` the fragment shader's
+/// "Requires helper threads", `uses_flat_shading` the draw's "Allow
+/// rotating primitives" false (pan_cmdstream.h:311-317). Each selects to
+/// Mesa's words.
+#[test]
+fn the_fragment_intrinsics_select_as_mesa() {
+    /* (name, what it covers, can_discard, helper_threads, uses_flat_shading) */
+    const REFS: [(&str, &str, bool, bool, bool); 13] = [
+        ("intbool_89_flatlast", "a flat vec4 (load_var_buf_flat_pan)", false, false, true),
+        ("fsload_qual1", "a flat vec2 at byte 8 beside a smooth vec2", false, false, true),
+        ("deqp_misc_fragcoord_xyz", "load_pixel_coord x, y; frag_z; a noperspective barycentric", false, false, false),
+        ("alu_deriv", "ddx and ddy of 16-bit lanes; load_pixel_coord", false, true, false),
+        ("builtin_49", "load_front_face", false, false, false),
+        ("discard16_two_lanes", "demote_if of a 32-bit condition, last", true, false, false),
+        ("s6_discloop", "two demote_if of 32-bit conditions, code between", true, false, false),
+        ("fsload_discard", "demote_if of a 16-bit condition, last", true, false, false),
+        ("negzero_discard_uniform", "demote_if of a 16-bit condition, code after", true, false, false),
+        ("deqp_ctrlflow_disc_basic_always", "demote", true, false, false),
+        ("route_if_condition", "uses_discard with its demote folded away", true, false, false),
+        ("cmp_fne", "fneu_pan of 32 bits", false, false, false),
+        ("deqp_misc_cmp_ine0_hp", "ine_pan of 32 bits", false, false, false),
+    ];
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    for (name, what, can_discard, helper_threads, flat) in REFS {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        let (frag, stderr) = (read("frag"), read("stderr"));
+        assert_eq!(fs_reference(&frag, &stderr, &read("expect.json")), Verdict::Equal, "{name}: {what}");
+        let dump: &'static str =
+            Box::leak(fragment_dump(&stderr).expect("a fragment print").to_string().into_boxed_str());
+        let _k = store::test_keep();
+        let rec = store::with_scratch(|scratch| {
+            let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
+            fs_program(&l.module, dump, scratch).unwrap().rec
+        })
+        .unwrap();
+        assert_eq!(
+            (rec.can_discard, rec.helper_threads, rec.uses_flat_shading),
+            (can_discard, helper_threads, flat),
+            "{name}"
+        );
+    }
+}
+
+/// The varying loads of the flat references: each flat load's slot, byte
+/// offset and components, and its `src_type` (`uint32`: the vertex
+/// shader's flat output, pan_varying_collect_formats).
+#[test]
+fn the_record_of_a_flat_varying_is_its_load() {
+    const F32: u8 = super::AluType::FLOAT32.0;
+    const U32: u8 = super::AluType::UINT32.0;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let record = |name: &str| {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        let (frag, stderr) = (read("frag"), read("stderr"));
+        let dump: &'static str =
+            Box::leak(fragment_dump(&stderr).expect("a fragment print").to_string().into_boxed_str());
+        let _k = store::test_keep();
+        store::with_scratch(|scratch| {
+            let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
+            fs_program(&l.module, dump, scratch).unwrap().rec
+        })
+        .unwrap()
+    };
+    let flat = |comps, read| FsLoad { slot: 0, offset: 0, comps, read, flat: true, src_type: U32 };
+    let r = record("intbool_89_flatlast");
+    assert_eq!(&r.loads[..r.nload], &[flat(4, 0b1111)]);
+    let r = record("deqp_audit_m1_matrix_mul_uniform_highp_mat2_vs");
+    assert_eq!(&r.loads[..r.nload], &[flat(3, 0b111)]);
+    let r = record("deqp_intval_uniapi_bool_vs");
+    assert_eq!(&r.loads[..r.nload], &[flat(1, 0b1)]);
+    /* the smooth `p` at byte 0 of slot 0, the flat `q` at byte 8 of slot 1 */
+    let r = record("fsload_qual1");
+    let smooth = FsLoad { slot: 0, offset: 0, comps: 2, read: 0b01, flat: false, src_type: F32 };
+    let q = FsLoad { slot: 1, offset: 8, comps: 2, read: 0b10, flat: true, src_type: U32 };
+    assert_eq!(&r.loads[..r.nload], &[smooth, q]);
+}
+
+/// The shader info of a shader that writes colour target 0 alone.
+fn target0() -> FsInfo {
+    FsInfo { outputs_written: 1 << super::io_fs::FRAG_RESULT_DATA0, ..FsInfo::default() }
 }
 
 /// The fragment selection's verdict on the hand-cut NIR `text`, with
@@ -527,7 +627,7 @@ fn fs_text(text: &'static str) -> Result<FsRecord, PassError> {
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Fragment, text);
     let mut p = prog(&arena).unwrap();
-    fs_variant(&mut p, &mut sh, 1 << super::io_fs::FRAG_RESULT_DATA0, &arena)
+    fs_variant(&mut p, &mut sh, &target0(), &arena)
 }
 
 /// A refusal of the selection's.
@@ -553,15 +653,13 @@ fn each_fragment_refusal_is_by_name() {
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, fs_shader("    32     %0 = load_const (0x00000000)\n"));
     let mut p = prog(&arena).unwrap();
-    assert_eq!(fs_variant(&mut p, &mut sh, 0, &arena), refused("a stage other than the fragment shader"));
+    assert_eq!(
+        fs_variant(&mut p, &mut sh, &FsInfo::default(), &arena),
+        refused("a stage other than the fragment shader")
+    );
     let bary = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)\n";
     let zero = "    32     %1 = load_const (0x00000000)\n";
-    let cases: [(String, &'static str); 10] = [
-        /* a noperspective varying (2 of the committed pairs) */
-        (
-            "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_NOPERSPECTIVE)\n".into(),
-            "a barycentric other than a smooth one",
-        ),
+    let cases: [(String, &'static str); 9] = [
         /* the varying loads */
         (
             format!("{bary}{zero}    16x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float16, io location=32 slots=1)\n"),
@@ -613,6 +711,90 @@ fn each_fragment_refusal_is_by_name() {
         ));
     }
     assert_eq!(fs_text(fs_shader(&body)), refused("more than 16 varying loads"));
+}
+
+/// The refusals of the fragment intrinsics of step S11d, each on the few
+/// instructions that make it: a flat load of 16 bits (no committed print
+/// has one), a special varying other than gl_FragCoord.z (`frag_w`, flags
+/// 2: deqp_arith_other_frcp_fs_none's `1.0 / gl_FragCoord.w`) or at a
+/// barycentric other than `load_barycentric_pixel`, a `demote_if` of an
+/// 8-bit condition, a derivative of 32 bits (fsarith_derivs_es300) or of
+/// a pair, a derivative whose one use is an `fabs` (Mesa leaves out the
+/// sign fix: no reference), and scratch memory
+/// (deqp_arith_indexing_dynamic_select_fs_none's `store_scratch`).
+#[test]
+fn each_fragment_intrinsic_refusal_is_by_name() {
+    let bary = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)\n";
+    let zero = "    32     %1 = load_const (0x00000000)\n";
+    let half = "    16     %1 = load_const (0x3c00)\n";
+    let cases: [(String, &'static str); 8] = [
+        (
+            format!("{zero}    16x2   %2 = @load_var_buf_flat_pan (%1 (0x0)) (src_type=float16, io location=32 slots=1)\n"),
+            "a load_var_buf_flat_pan other than of 32 bits into 32 bits",
+        ),
+        (
+            format!("{bary}    32     %1 = @load_var_special_pan (%0) (flags=2)\n"),
+            "a load_var_special_pan of a varying other than frag_z",
+        ),
+        (
+            "    32x2   %0 = load_const (0x00000000, 0x00000000)\n    32     %1 = @load_var_special_pan (%0) (flags=3)\n".into(),
+            "a load_var_special_pan of a barycentric other than load_barycentric_pixel",
+        ),
+        ("    8      %0 = load_const (0x01)\n                @demote_if (%0 (0x1))\n".into(), "a demote_if of a 1-bit or 8-bit condition"),
+        (
+            format!("{bary}{zero}    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)\n    32     %3 = @ddx (%2.x) (fp-fast-math)\n"),
+            "a derivative of other than one 16-bit lane",
+        ),
+        (
+            format!("{half}    16x2   %2 = vec2 %1 (0x3c00), %1 (0x3c00)\n    16x2   %3 = @ddy (%2) (fp-fast-math)\n    16x2   %4 = fadd %3, %3\n"),
+            "a derivative of other than one 16-bit lane",
+        ),
+        (
+            format!("{half}    16     %2 = @ddx (%1 (0x3c00)) (fp-fast-math)\n    16     %3 = fabs %2\n"),
+            "a derivative whose every use ignores its sign (Mesa leaves out the sign fix)",
+        ),
+        (
+            "    32     %0 = load_const (0x00000000)\n                @store_scratch (%0 (0x0), %0 (0x0)) (align_mul=4, align_offset=0, wrmask=x)\n".into(),
+            "scratch memory (load_scratch, store_scratch: the BIR has no thread-local load or store)",
+        ),
+    ];
+    for (body, shape) in cases {
+        assert_eq!(fs_text(fs_shader(&body)), refused(shape), "{body}");
+    }
+}
+
+/// `nir_def_all_uses_ignore_sign_bit` (nir.c:1893-1918) on the uses of a
+/// derivative: an `fabs`, `a * a` and `ffma(a, a, c)` ignore the sign, `a *
+/// b`, `ffma(c, d, a)` and any other use do not; a def with no use ignores
+/// it.
+#[test]
+fn a_derivative_s_uses_ignore_its_sign_as_mesa_says() {
+    let ignores = |uses: &str| {
+        let text = fs_shader(&format!(
+            "    16     %0 = load_const (0x3c00)\n    16     %1 = @ddx (%0 (0x3c00)) (fp-fast-math)\n{uses}"
+        ));
+        let mut buf = std::vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let sh = parse::shader(&arena, Stage::Fragment, text);
+        let ddx = sh.block_instrs(sh.one_block("test").unwrap()).nth(1).unwrap();
+        super::select::all_uses_ignore_sign_bit(&sh, sh.instr(ddx).def)
+    };
+    assert!(ignores(""));
+    assert!(ignores("    16     %2 = fabs %1\n"));
+    assert!(ignores("    16     %2 = fmul %1, %1\n    16     %3 = fabs %1\n"));
+    assert!(ignores("    16     %2 = ffma %1, %1, %0 (0x3c00)\n"));
+    assert!(!ignores("    16     %2 = fmul %1, %0 (0x3c00)\n"));
+    assert!(!ignores("    16     %2 = ffma %0 (0x3c00), %0 (0x3c00), %1\n"));
+    assert!(!ignores("    16     %2 = fabs %1\n    16     %3 = fneg %1\n"));
+}
+
+/// `load_barycentric_pixel` is no instruction of its own (bifrost_compile.c:
+/// 1587-1592): a noperspective one, which deqp_misc_fragcoord_xyz's
+/// `load_var_special_pan` reads, selects as a smooth one.
+#[test]
+fn a_barycentric_of_any_mode_selects() {
+    let body = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_NOPERSPECTIVE)\n    32     %1 = @load_var_special_pan (%0) (flags=3)\n";
+    assert!(fs_text(fs_shader(body)).is_ok());
 }
 
 /// The ALU refusals of the 16-bit forms: an `f2f16` of four lanes, a
@@ -675,7 +857,7 @@ fn a_form_the_bir_lacks_is_refused_after_selection() {
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Fragment, text);
     let mut p = prog(&arena).unwrap();
-    fs_variant(&mut p, &mut sh, 1 << super::io_fs::FRAG_RESULT_DATA0, &arena).unwrap();
+    fs_variant(&mut p, &mut sh, &target0(), &arena).unwrap();
     let ubo = super::super::select::UboLayout::NONE;
     let out = arena.alloc_filled(MAX_CODE_WORDS, 0u64).unwrap();
     let mut layout = fau::Layout::EMPTY;

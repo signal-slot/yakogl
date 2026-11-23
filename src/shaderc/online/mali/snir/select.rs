@@ -3,8 +3,11 @@
 // SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// SPDX-FileCopyrightText: 2014 Connor Abbott
 // Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c
-// and compiler.h (MIT; holders from those files' headers). The upstream
+// and compiler.h, and src/compiler/nir/nir.c and nir_instr_set.c (MIT;
+// holders from those files' headers). The upstream
 // part stays under its licence (LICENSES/MIT.txt); our changes are
 // Apache-2.0. See NOTICE.
 //! Instruction selection from the shader NIR: `bi_emit_instr`
@@ -22,12 +25,12 @@
 //!   `load_input`, `load_ubo`, `load_idvs_output_buf_index_pan`,
 //!   `lea_buf_pan`, `store_global` and `store_global_psiz_pan`;
 //! - its fragment intrinsics ([`emit_fs_intrinsic`]): `load_ubo`,
-//!   `load_barycentric_pixel`, `load_var_buf_pan`,
+//!   `load_barycentric_pixel`, `load_var_buf_pan` and
+//!   `load_var_buf_flat_pan`, `load_var_special_pan`, `load_pixel_coord`,
+//!   `load_front_face`, `demote` and `demote_if`, `ddx` and `ddy`,
 //!   `load_cumulative_coverage_pan`, `load_blend_descriptor_pan`,
-//!   `atest_pan` and `blend_pan`. A texture look-up is step S14's; the
-//!   intrinsics the generated table does not hold (`load_var_buf_flat_pan`,
-//!   `load_pixel_coord`, `load_front_face`, `demote_if`, ...) cannot reach
-//!   the selection.
+//!   `atest_pan` and `blend_pan`. A texture look-up is step S14's; scratch
+//!   memory (`load_scratch`, `store_scratch`) is refused.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -52,15 +55,17 @@
 //! Anything else is refused by name ([`PassError::Refused`]): more than one
 //! block, a texture, a phi or a jump, an `undef`, a 1-bit constant, a 1-bit
 //! or 8-bit ALU source, an opcode with no row ([`super::rows`]), an
-//! intrinsic outside the list, and the forms of the listed ones that need
-//! a register handle, a run-time offset, a component offset, an
-//! interpolation other than smooth or a colour type the BIR's `BLEND` has
-//! no register format for.
+//! intrinsic outside the list, scratch memory, and the forms of the listed
+//! ones that need a register handle, a run-time offset, a component
+//! offset, a 16-bit varying, a special varying other than gl_FragCoord.z,
+//! a derivative other than of one 16-bit lane or with no sign fix, or a
+//! colour type the BIR's `BLEND` has no register format for.
 
-use super::super::bir::{Access, Dest, Idx, Ins, Op, Prog, Special, Src, Swz, Sysval, MAX_NODES};
+use super::super::bir::{Access, Cmpf, Dest, Idx, Ins, Op, Prog, Special, Src, Swz, Sysval, VaryingName, MAX_NODES};
 use super::super::emit;
 use super::super::select::{self, UboLayout};
 use super::super::{Defect, MaliError};
+use super::io_fs::FsInfo;
 use super::{rows, BaseType, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, SrcId, Stage};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::Module;
@@ -684,8 +689,15 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
     }
 }
 
-/// `INTERP_MODE_SMOOTH` (shader_enums.h `glsl_interp_mode`).
-const INTERP_MODE_SMOOTH: i32 = 1;
+/// `bi_preload_reg` of a fragment shader (compiler.h:1202-1208): the
+/// primitive flags (front facing in bit 0) and the pixel's integer
+/// position, two 16-bit halves.
+const PRELOAD_PRIMITIVE_FLAGS: u8 = 58;
+const PRELOAD_POSITION_XY: u8 = 59;
+/// `BI_PRELOAD_CENTROID_ID` (compiler.h:1218-1220): the source of a
+/// varying load at the pixel's centre on v9+ (`bi_varying_src0_for_barycentric`,
+/// bifrost_compile.c:351-353).
+const PRELOAD_CENTROID_ID: u8 = 61;
 
 /// `bi_emit_intrinsic` (:1579-2225), the fragment intrinsics of step 1's
 /// class: the varyings (`load_var_buf_pan` at a constant offset, with
@@ -702,14 +714,55 @@ fn emit_fs_intrinsic(
     let index = |x: NirIndex| sh.index(i, x).map_or(defect(), Ok);
     match op {
         /* "handled later via load_fs_input" (:1587-1592): the varying load
-         * reads it ([`emit_load_var_buf`]) */
-        NirIntrinsic::LoadBarycentricPixel => {
-            if index(NirIndex::InterpMode)? != INTERP_MODE_SMOOTH {
-                return refuse("a barycentric other than a smooth one");
-            }
+         * reads it ([`emit_load_var_buf`], [`emit_load_var_special`]),
+         * whatever its interpolation mode (`bi_interp_for_intrinsic` and
+         * `bi_varying_src0_for_barycentric` look at the intrinsic only,
+         * :277-374; pan_nir_lower_noperspective_fs has done the rest) */
+        NirIntrinsic::LoadBarycentricPixel => Ok(()),
+        NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarBufFlatPan => emit_load_var_buf(p, cx, sh, i, op, ncomp),
+        NirIntrinsic::LoadVarSpecialPan => emit_load_var_special(p, cx, sh, i, ncomp),
+        /* "Vectorized load of the preloaded i16vec2" (:1945-1948): r59 */
+        NirIntrinsic::LoadPixelCoord => {
+            let dst = def_index(sh, sh.instr(i).def)?;
+            mov_to(p, dst, Src::of(Idx::Reg(PRELOAD_POSITION_XY)))
+        }
+        /* `bi_icmp_i32_to(b, dst, primitive_flags, bi_zero(), BI_CMPF_EQ,
+         * BI_RESULT_TYPE_M1)` (:2017-2029), the flags word whole on arch
+         * 10: the row of `ieq_pan` (`ICMP_OR.u32.eq.m1 r58, 0, 0` after
+         * va_lower_isel) */
+        NirIntrinsic::LoadFrontFace => {
+            let dst = def_index(sh, sh.instr(i).def)?;
+            let row = emit::Row { op: emit::Alu::Icmp(Cmpf::Eq), bits: 32, width: 1 };
+            let t = emit::emit(p, row, &[Src::of(Idx::Reg(PRELOAD_PRIMITIVE_FLAGS)), Src::of(Idx::Const(0))])?;
+            rename(p, t, dst)?;
+            cx.rec.rows |= emit::bit(row);
             Ok(())
         }
-        NirIntrinsic::LoadVarBufPan => emit_load_var_buf(p, cx, sh, i, ncomp),
+        /* `bi_discard_b32(b, src0)`, a 16-bit condition's low half
+         * (:1979-1988) */
+        NirIntrinsic::DemoteIf => {
+            let c = sh.instr_src(i, 0);
+            let cond = match sh.def(sh.src_def(c)).bits {
+                32 => src_index(sh, c)?,
+                16 => half(src_index(sh, c)?, false),
+                _ => return refuse("a demote_if of a 1-bit or 8-bit condition"),
+            };
+            p.push(Ins::new(Op::DiscardB32, &[], &[cond])).map_err(full)?;
+            Ok(())
+        }
+        /* `bi_discard_f32(b, bi_zero(), bi_zero(), BI_CMPF_EQ)` (:1990-1992) */
+        NirIntrinsic::Demote => {
+            let zero = Src::of(Idx::Const(0));
+            p.push(Ins::new(Op::DiscardF32 { cmpf: Cmpf::Eq }, &[], &[zero, zero])).map_err(full)?;
+            Ok(())
+        }
+        NirIntrinsic::Ddx | NirIntrinsic::Ddy => emit_derivative(p, cx, sh, i, op),
+        /* `bi_emit_load` / `bi_emit_store` of the thread-local segment
+         * (`BI_SEG_TL`, :1744-1750): the BIR has no thread-local load or
+         * store */
+        NirIntrinsic::LoadScratch | NirIntrinsic::StoreScratch => {
+            refuse("scratch memory (load_scratch, store_scratch: the BIR has no thread-local load or store)")
+        }
         /* `bi_mov_i32_to(b, dst, bi_preload(b, BI_PRELOAD_CUMULATIVE_COVERAGE))`
          * (:1622-1624): r60 */
         NirIntrinsic::LoadCumulativeCoveragePan => {
@@ -747,21 +800,42 @@ fn emit_fs_intrinsic(
     }
 }
 
-/// `bi_emit_load_var_buf` (:719-811), the immediate form: `LD_VAR_BUF_IMM`
-/// of the fp32 varying at the constant byte offset, sampled at the centre
-/// through the preloaded r61 (`bi_varying_src0_for_barycentric` of
-/// `load_barycentric_pixel` on v9+, :350-353), `.store`, then split
-/// (`bi_split_def`, :195-199).
-fn emit_load_var_buf(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, ncomp: u8) -> R<()> {
+/// `bi_emit_load_var_buf` (:719-811), the immediate form:
+/// `LD_VAR_BUF_IMM` at the constant byte offset into 32-bit registers
+/// (register format F32), `.store`, then split (`bi_split_def`,
+/// :195-199). A smooth load (`load_var_buf_pan`) reads an fp32 varying
+/// (`.src_f32`) at the centre through the preloaded r61; a flat one
+/// (`load_var_buf_flat_pan`) reads a 32-bit varying as it is stored
+/// (`.src_flat32`, whatever its base type: "the conversion is a no-op"),
+/// its first source `bi_zero()`, and sets `uses_flat_shading`.
+fn emit_load_var_buf(
+    p: &mut Prog<'_>,
+    cx: &mut Ctx<'_>,
+    sh: &Shader,
+    i: InstrId,
+    op: NirIntrinsic,
+    ncomp: u8,
+) -> R<()> {
     let d = sh.instr(i).def;
-    let float32 = i32::from(super::alu_type::FLOAT | 32);
-    if sh.def(d).bits != 32 || sh.index(i, NirIndex::SrcType) != Some(float32) {
-        return refuse("a load_var_buf_pan other than of fp32 into fp32");
-    }
-    let bary = sh.def_instr(sh.src_def(sh.instr_src(i, 1)));
-    if !matches!(sh.instr(bary).kind, Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }) {
-        return refuse("a load_var_buf_pan of a barycentric other than load_barycentric_pixel");
-    }
+    let flat = op == NirIntrinsic::LoadVarBufFlatPan;
+    let src_type = sh.index(i, NirIndex::SrcType).map_or(defect(), Ok)?;
+    let ty = super::AluType(src_type as u8);
+    let src0 = if flat {
+        /* `assert(base_type == nir_type_float || src_sz == sz)` (:758) */
+        if sh.def(d).bits != 32 || ty.size() != 32 {
+            return refuse("a load_var_buf_flat_pan other than of 32 bits into 32 bits");
+        }
+        Src::of(Idx::Const(0))
+    } else {
+        if sh.def(d).bits != 32 || ty != super::AluType::FLOAT32 {
+            return refuse("a load_var_buf_pan other than of fp32 into fp32");
+        }
+        let bary = sh.def_instr(sh.src_def(sh.instr_src(i, 1)));
+        if !matches!(sh.instr(bary).kind, Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }) {
+            return refuse("a load_var_buf_pan of a barycentric other than load_barycentric_pixel");
+        }
+        Src::of(Idx::Reg(PRELOAD_CENTROID_ID))
+    };
     let Some(_) = src_const(sh, sh.instr_src(i, 0)) else {
         return refuse("a load_var_buf_pan at a run-time offset");
     };
@@ -775,14 +849,107 @@ fn emit_load_var_buf(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId
         return refuse("a load_var_buf_pan of a slot before VARYING_SLOT_VAR0");
     };
     let dst = def_index(sh, d)?;
-    let ld = Op::LdVarBufImmF32 { index: offset, vecsize: ncomp, flat: false };
-    p.push(Ins::new(ld, &[Dest::ssa(dst)], &[Src::of(Idx::Reg(61))])).map_err(full)?;
+    let ld = Op::LdVarBufImmF32 { index: offset, vecsize: ncomp, flat };
+    p.push(Ins::new(ld, &[Dest::ssa(dst)], &[src0])).map_err(full)?;
     cached_split_i32(p, cx, dst, usize::from(ncomp))?;
     let rec = &mut cx.fs;
-    let load = FsLoad { slot, offset: u16::from(offset), comps: ncomp, read: sh.def_components_read(d) as u8 };
+    let load = FsLoad {
+        slot,
+        offset: u16::from(offset),
+        comps: ncomp,
+        read: sh.def_components_read(d) as u8,
+        flat,
+        src_type: ty.0,
+    };
     *rec.loads.get_mut(rec.nload).map_or(refuse("more than 16 varying loads"), Ok)? = load;
     rec.nload += 1;
+    rec.uses_flat_shading |= flat;
     Ok(())
+}
+
+/// `BI_VARYING_NAME_FRAG_Z` (`enum bi_varying_name`, the generated
+/// bi_opcodes.h), gl_FragCoord.z (pan_nir_lower_var_special.c:17-20); the
+/// one special varying a committed print selects (gl_PointCoord's `point`
+/// has none, so it is refused).
+const VARYING_NAME_FRAG_Z: i32 = 3;
+
+/// `bi_emit_load_var_special_pan` (:1419-1441): `LD_VAR_SPECIAL` of the
+/// varying `flags` names, at the centre through r61 (its barycentric a
+/// `load_barycentric_pixel`), register format F32, `.clobber`, then
+/// `bi_emit_cached_split_i32`.
+fn emit_load_var_special(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, ncomp: u8) -> R<()> {
+    let d = sh.instr(i).def;
+    let bary = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+    if !matches!(sh.instr(bary).kind, Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }) {
+        return refuse("a load_var_special_pan of a barycentric other than load_barycentric_pixel");
+    }
+    let name = match sh.index(i, NirIndex::Flags) {
+        Some(VARYING_NAME_FRAG_Z) => VaryingName::FragZ,
+        Some(_) => return refuse("a load_var_special_pan of a varying other than frag_z"),
+        None => return defect(),
+    };
+    if sh.def(d).bits != 32 {
+        return defect();
+    }
+    let dst = def_index(sh, d)?;
+    let ld = Op::LdVarSpecialF32 { name, vecsize: ncomp };
+    p.push(Ins::new(ld, &[Dest::ssa(dst)], &[Src::of(Idx::Reg(PRELOAD_CENTROID_ID))])).map_err(full)?;
+    cached_split_i32(p, cx, dst, usize::from(ncomp))
+}
+
+/// `bi_emit_derivative` (:1506-1550) of `ddx` (axis 1) or `ddy` (axis 2),
+/// the fine form ("plain ddx/ddy", :2140-2152) of one 16-bit lane: the
+/// row of emit.rs the walks select for `dFdx` / `dFdy` (`CLPER.i32.xor`,
+/// `FADD.v2f16`, the sign fix by `LSHIFT_XOR.v2i16`). Mesa leaves the
+/// sign fix out when every use ignores the sign
+/// (`nir_def_all_uses_ignore_sign_bit`): no reference has that form, so it
+/// is refused. That the shader then needs its helper invocations is the
+/// shader info's ([`FsInfo`]), not the selection's.
+fn emit_derivative(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic) -> R<()> {
+    let d = sh.instr(i).def;
+    if sh.def(d).bits != 16 || sh.def(d).comps != 1 {
+        return refuse("a derivative of other than one 16-bit lane");
+    }
+    if all_uses_ignore_sign_bit(sh, d) {
+        return refuse("a derivative whose every use ignores its sign (Mesa leaves out the sign fix)");
+    }
+    let alu = if op == NirIntrinsic::Ddx { emit::Alu::Fddx } else { emit::Alu::Fddy };
+    let row = emit::Row { op: alu, bits: 16, width: 1 };
+    let dst = def_index(sh, d)?;
+    let t = emit::emit(p, row, &[src_index(sh, sh.instr_src(i, 0))?])?;
+    rename(p, t, dst)?;
+    cx.rec.rows |= emit::bit(row);
+    Ok(())
+}
+
+/// `nir_def_all_uses_ignore_sign_bit` (nir.c:1893-1918): every use is an
+/// `fabs`, or a multiplication's (`fmul`, `nir_alu_instr_is_mul_add`)
+/// factor where both factors are the same (`a * a`).
+pub(super) fn all_uses_ignore_sign_bit(sh: &Shader, d: DefId) -> bool {
+    for u in sh.foreach_use_including_if(d) {
+        let super::Parent::Instr(user) = sh.src_parent(u) else { return false };
+        let Kind::Alu { op, .. } = sh.instr(user).kind else { return false };
+        match op {
+            NirOp::Fabs => continue,
+            NirOp::Fmul | NirOp::Ffma | NirOp::FfmaWeak | NirOp::Fmad => {
+                let factor = (0..2).any(|n| sh.instr_src(user, n) == u);
+                if factor && alu_srcs_equal(sh, user, 0, 1) {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        return false;
+    }
+    true
+}
+
+/// `nir_alu_srcs_equal` (nir_instr_set.c) of two sources of one ALU
+/// instruction: the same def, the same swizzle over the components read.
+fn alu_srcs_equal(sh: &Shader, alu: InstrId, a: u32, b: u32) -> bool {
+    let (sa, sb) = (sh.instr_src(alu, a), sh.instr_src(alu, b));
+    let n = sh.ssa_alu_instr_src_components(alu, a) as usize;
+    sh.src_def(sa) == sh.src_def(sb) && sh.src(sa).swizzle[..n] == sh.src(sb).swizzle[..n]
 }
 
 /// `blend_pan` (:1658-1709): `BLEND` of the colour, the coverage `ATEST`
@@ -915,39 +1082,67 @@ pub struct FsRecord {
     pub colour_f16: bool,
     /// The rows of emit.rs the shader selected ([`emit::bit`]).
     pub rows: u128,
+    /// The program may discard: `info.fs.can_discard`, the shader info's
+    /// `uses_discard` (pan_compiler.c:255; `MaliShader::can_discard`).
+    pub can_discard: bool,
+    /// The quads need their helper invocations: `contains_barrier`, which
+    /// takes the shader info's `needs_coarse_quad_helper_invocations`
+    /// (pan_compiler.c:276; the descriptor's "Requires helper threads",
+    /// `MaliShader::helper_threads`).
+    pub helper_threads: bool,
+    /// A varying is loaded flat (`info.bifrost->uses_flat_shading`,
+    /// bifrost_compile.c:745-747; the driver then allows no rotating
+    /// primitives, pan_cmdstream.h:311-317).
+    pub uses_flat_shading: bool,
 }
 
 /// The varying loads a fragment shader's record holds.
 pub const MAX_FS_LOADS: usize = 16;
 
-/// One `load_var_buf_pan`: its slot (`io location` past
-/// `VARYING_SLOT_VAR0`), its byte offset in the varying buffer, the fp32
-/// components it loads and those the program reads (bit k: component k).
+/// One `load_var_buf_pan` or `load_var_buf_flat_pan`: its slot (`io
+/// location` past `VARYING_SLOT_VAR0`), its byte offset in the varying
+/// buffer, the 32-bit components it loads and those the program reads
+/// (bit k: component k), whether it is flat, and its `src_type` (the
+/// `nir_alu_type` the varying layout's format gives the slot,
+/// `pan_varying_collect_formats` before pan_nir_lower_fs_inputs: `float32`
+/// for a smooth load, the varying's own type for a flat one).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FsLoad {
     pub slot: u8,
     pub offset: u16,
     pub comps: u8,
     pub read: u8,
+    pub flat: bool,
+    pub src_type: u8,
 }
 
 impl FsLoad {
-    pub const NONE: FsLoad = FsLoad { slot: 0, offset: 0, comps: 0, read: 0 };
+    pub const NONE: FsLoad = FsLoad { slot: 0, offset: 0, comps: 0, read: 0, flat: false, src_type: 0 };
 }
 
 impl FsRecord {
-    pub const NONE: FsRecord =
-        FsRecord { loads: [FsLoad::NONE; MAX_FS_LOADS], nload: 0, colour_outputs: 0, colour_f16: false, rows: 0 };
+    pub const NONE: FsRecord = FsRecord {
+        loads: [FsLoad::NONE; MAX_FS_LOADS],
+        nload: 0,
+        colour_outputs: 0,
+        colour_f16: false,
+        rows: 0,
+        can_discard: false,
+        helper_threads: false,
+        uses_flat_shading: false,
+    };
 }
 
 /// Select a fragment shader (bifrost_compile.c:4409-4423, then
-/// `emit_block`): `sh` is its NIR at selection, one block, and
-/// `outputs_written` its `info.outputs_written` (bit `FRAG_RESULT_DATAi`
-/// for each target the shader writes; `nir_lower_fragcolor` sets all eight
-/// for gl_FragColor). The BIR goes into `p`, which must be empty; the
-/// record is returned. The uniform block is [`ubo_layout`]'s, which
-/// `finish_passes_nir` takes with `p` (`fragment` true).
-pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, outputs_written: u64, scratch: &Arena<'_>) -> R<FsRecord> {
+/// `emit_block`): `sh` is its NIR at selection, one block, and `info` its
+/// shader info: `outputs_written` (bit `FRAG_RESULT_DATAi` for each target
+/// the shader writes; `nir_lower_fragcolor` sets all eight for
+/// gl_FragColor), and the two facts the record takes as they are
+/// (`uses_discard`, `needs_coarse_quad_helper_invocations`). The BIR goes
+/// into `p`, which must be empty; the record is returned. The uniform
+/// block is [`ubo_layout`]'s, which `finish_passes_nir` takes with `p`
+/// (`fragment` true).
+pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Arena<'_>) -> R<FsRecord> {
     if sh.stage != Stage::Fragment {
         return refuse("a stage other than the fragment shader");
     }
@@ -955,11 +1150,13 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, outputs_written: u64, scrat
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
-    let copy_colour = outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
+    let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
     let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour };
     emit_block(p, &mut cx, sh, b)?;
     select::preloads(p)?;
     cx.fs.rows = cx.rec.rows;
+    cx.fs.can_discard = info.uses_discard;
+    cx.fs.helper_threads = info.needs_coarse_quad_helper_invocations;
     Ok(cx.fs)
 }
 
