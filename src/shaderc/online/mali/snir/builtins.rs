@@ -14,8 +14,8 @@
 //! of Mesa 26.2.1):
 //!
 //! - A call whose arguments are all constant expressions is evaluated
-//!   (ast_function.cpp:656-665): the call is a constant. Refused here, with
-//!   GLSL's other constant folding (the note's question Q1).
+//!   (ast_function.cpp:656-665): the call is a constant, made one before
+//!   the translation (glsl_const.rs), with GLSL's other constant folding.
 //! - Any other call is a call to the body of `builtin_functions.cpp`,
 //!   whose return value goes to a `<name>_retval` temporary
 //!   (ast_function.cpp:667-687). `lower_builtins` inlines it at compile
