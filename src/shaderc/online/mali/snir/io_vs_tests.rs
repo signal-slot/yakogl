@@ -23,9 +23,8 @@ use crate::shaderc::online::arena::Arena;
 
 /// The printed impl of `sh`, numbered as `nir_print_shader` numbers it.
 fn printed(sh: &mut Shader) -> String {
-    sh.index_ssa_defs();
     let mut out = String::new();
-    print::function_impl(sh, "main", &mut out).unwrap();
+    print::print_shader(sh, &mut out).unwrap();
     out
 }
 

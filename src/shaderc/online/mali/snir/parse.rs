@@ -8,8 +8,9 @@
 //! `decl_var` lines of the variables, the impl's body with `if`s, and
 //! instructions of the kinds ALU, `load_const`, `undefined`, intrinsic and
 //! `deref_var`. Sources are read by their `%n`; a def gets its `%n` from the
-//! text and the core's own index when it is inserted, so a test calls
-//! [`Shader::index_ssa_defs`] first when it compares with Mesa's numbering.
+//! text and the core's own index when it is inserted, so a test prints
+//! through [`super::print::print_shader`], which numbers the defs as Mesa's
+//! `nir_print_shader` does.
 //! Anything else panics (a test input that does not parse is a bad test).
 
 extern crate std;

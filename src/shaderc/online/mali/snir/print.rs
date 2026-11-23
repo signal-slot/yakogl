@@ -67,6 +67,15 @@ fn bit(set: &[u64], i: u32) -> bool {
     set.get(i as usize / 64).is_some_and(|w| w >> (i % 64) & 1 != 0)
 }
 
+/// `nir_print_shader` (nir_print.c:3173-3180) for the impl `main`: the
+/// defs numbered again (`nir_index_ssa_defs`), then [`function_impl`]. A
+/// NIR Mesa prints is numbered this way, so a test compares with Mesa's
+/// text through this entry.
+pub fn print_shader(sh: &mut Shader, out: &mut dyn Write) -> R {
+    sh.index_ssa_defs();
+    function_impl(sh, "main", out)
+}
+
 /// `print_function_impl` (nir_print.c:2625-2675) with `print_name`: from
 /// the empty line before `impl <name> {` to the empty line after its `}`.
 /// Takes the shader mutably because Mesa's printer indexes the blocks
