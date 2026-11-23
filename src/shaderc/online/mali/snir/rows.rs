@@ -10,10 +10,20 @@
 //! An instruction with no entry is refused by its opcode's name, never
 //! given a near row.
 //!
+//! The 16-bit rows (a mediump fragment shader's arithmetic) take their
+//! sources as `bi_alu_src_index` gives them: one lane's half in both
+//! halves (`.h00`, `.h11`) for a scalar, the lanes' halves for a pair; the
+//! rows' `lone` keeps such a source as it is. The selector writes a
+//! 16-bit scalar into the low half (`dst.swizzle = BI_SWIZZLE_H00`,
+//! bifrost_compile.c:2629-2631), which the rows do not do.
+//!
 //! Left out on purpose:
-//! - every 16-bit row: emit.rs takes their sources with the swizzles the
-//!   walks give them (`lone`, a pair's halves), which are not
-//!   `bi_alu_src_index`'s; they come with milestone M3;
+//! - the 16-bit `ieq_pan` and `ine_pan`: no committed reference whose
+//!   other shapes the selection takes reads one, so their rows are not
+//!   checked against Mesa's words;
+//! - the 16-bit `ior`, `iand` and `ixor`: emit.rs lowers their second
+//!   source's swizzle itself (the walks run no `bi_lower_swizzle`), which
+//!   the shader NIR path's own `bi_lower_swizzle` would do a second time;
 //! - `u2u32` of a 16-bit source: emit.rs reads the low half whatever the
 //!   source's swizzle, where Mesa reads the lane the swizzle names;
 //! - the rows of a fused form or an intrinsic (`U8f32`: `u2f32` of an
@@ -25,7 +35,8 @@ use super::super::emit::{Alu, Row};
 use super::{NirOp, PassError};
 
 /// One entry: the opcode, its bit size, its source's bit size (0: any;
-/// only a conversion and a compare name one) and the row.
+/// only a conversion and a compare name one) and the row, whose width is
+/// the instruction's.
 struct Entry {
     op: NirOp,
     bits: u8,
@@ -34,12 +45,16 @@ struct Entry {
 }
 
 const fn e(op: NirOp, bits: u8, src_bits: u8, alu: Alu) -> Entry {
-    Entry { op, bits, src_bits, row: Row { op: alu, bits, width: 1 } }
+    w(op, bits, 1, src_bits, alu)
+}
+
+const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
+    Entry { op, bits, src_bits, row: Row { op: alu, bits, width } }
 }
 
 /// The entries, one per row of [`super::super::emit::ROWS`] that a NIR
 /// opcode is.
-const ENTRIES: [Entry; 48] = [
+const ENTRIES: [Entry; 76] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -88,6 +103,35 @@ const ENTRIES: [Entry; 48] = [
     e(NirOp::Ishr, 32, 0, Alu::Ishr),
     e(NirOp::Ushr, 32, 0, Alu::Ushr),
     e(NirOp::BitfieldSelect, 32, 0, Alu::BitfieldSelect),
+    /* 16 bits, one lane or a pair (`.v2f16`, `.v2i16`) */
+    w(NirOp::Fadd, 16, 1, 0, Alu::Fadd),
+    w(NirOp::Fadd, 16, 2, 0, Alu::Fadd),
+    w(NirOp::Fmul, 16, 1, 0, Alu::Fmul),
+    w(NirOp::Fmul, 16, 2, 0, Alu::Fmul),
+    w(NirOp::Ffma, 16, 1, 0, Alu::Ffma),
+    w(NirOp::Ffma, 16, 2, 0, Alu::Ffma),
+    w(NirOp::Fmax, 16, 1, 0, Alu::Fmax),
+    w(NirOp::Fmax, 16, 2, 0, Alu::Fmax),
+    w(NirOp::Fmin, 16, 1, 0, Alu::Fmin),
+    w(NirOp::Fmin, 16, 2, 0, Alu::Fmin),
+    w(NirOp::Fneg, 16, 1, 0, Alu::Fneg),
+    w(NirOp::Fneg, 16, 2, 0, Alu::Fneg),
+    w(NirOp::Fabs, 16, 1, 0, Alu::Fabs),
+    w(NirOp::Fabs, 16, 2, 0, Alu::Fabs),
+    w(NirOp::Fsat, 16, 1, 0, Alu::Fclamp(clamp::ZERO_ONE)),
+    w(NirOp::Fsat, 16, 2, 0, Alu::Fclamp(clamp::ZERO_ONE)),
+    w(NirOp::FclampPos, 16, 1, 0, Alu::Fclamp(clamp::ZERO_INF)),
+    w(NirOp::Frsq, 16, 1, 0, Alu::Frsq),
+    w(NirOp::Frcp, 16, 1, 0, Alu::Frcp),
+    w(NirOp::Ffloor, 16, 1, 0, Alu::Ffloor),
+    w(NirOp::Ffloor, 16, 2, 0, Alu::Ffloor),
+    w(NirOp::Fceil, 16, 1, 0, Alu::Fceil),
+    w(NirOp::FltPan, 16, 1, 16, Alu::Fcmp(Cmpf::Lt)),
+    w(NirOp::FltPan, 16, 2, 16, Alu::Fcmp(Cmpf::Lt)),
+    w(NirOp::FgePan, 16, 1, 16, Alu::Fcmp(Cmpf::Ge)),
+    w(NirOp::FgePan, 16, 2, 16, Alu::Fcmp(Cmpf::Ge)),
+    w(NirOp::BcselPan, 16, 1, 0, Alu::Bcsel),
+    w(NirOp::BcselPan, 16, 2, 0, Alu::Bcsel),
 ];
 
 /// The row of `op` at `bits` and `width` whose source is `src_bits` wide,
@@ -95,7 +139,7 @@ const ENTRIES: [Entry; 48] = [
 pub fn row(op: NirOp, bits: u8, width: u8, src_bits: u8) -> Result<Row, PassError> {
     ENTRIES
         .iter()
-        .find(|x| x.op == op && x.bits == bits && width == 1 && (x.src_bits == 0 || x.src_bits == src_bits))
+        .find(|x| x.op == op && x.bits == bits && x.row.width == width && (x.src_bits == 0 || x.src_bits == src_bits))
         .map(|x| x.row)
         .ok_or(refused(op))
 }
@@ -137,7 +181,9 @@ mod tests {
         let r = |op, bits, width, src| row(op, bits, width, src);
         assert_eq!(r(NirOp::Fadd, 32, 1, 32).map(|x| x.op), Ok(Alu::Fadd));
         assert_eq!(r(NirOp::Fsin, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
-        assert_eq!(r(NirOp::Fadd, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
+        assert_eq!(r(NirOp::Fadd, 16, 2, 16).map(|x| x.op), Ok(Alu::Fadd));
+        assert_eq!(r(NirOp::Fadd, 16, 3, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
+        assert_eq!(r(NirOp::Ior, 16, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ior" }));
         assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::U2u32, 32, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
         assert_eq!(r(NirOp::U2f32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2f32));
