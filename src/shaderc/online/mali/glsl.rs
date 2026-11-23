@@ -110,6 +110,10 @@ struct Tree<'m, 'a, 'f> {
     /// A uniform of this name is stored at 16 bits (nir.rs
     /// `fp16_uniform`'s test: mediump or lowp).
     fp16: &'f dyn Fn(&str) -> bool,
+    /// [`Tree::reassociate_constant`] folds the two constants it brings
+    /// together; false for the shader NIR's entry ([`passes_nir`]), whose
+    /// constant folding is NIR's own, at Mesa's time.
+    fold: bool,
 }
 
 /// A child of an expression record in [`dsw`]: an expression or a leaf.
@@ -187,9 +191,36 @@ pub(super) fn passes<'s>(
     fp16: &dyn Fn(&str) -> bool,
     scratch: &Arena<'s>,
 ) -> Result<Option<Rewritten<'s>>, MaliError> {
+    run(m, highp_fragment, fp16, scratch, true)
+}
+
+/// The entry of the shader NIR (docs/notes/mali-shader-nir.md, section
+/// 4.5): GLSL's two passes alone, as `do_common_optimization` runs them,
+/// and `reassociate_constant` without its fold. The NIR rules [`passes`]
+/// runs ahead of their time ([`ilt_trees`], `negneg`, the three rules on
+/// a negated constant, the compares of a sum) are left to the shader NIR's
+/// own `nir_opt_algebraic` and `nir_opt_constant_folding`.
+#[cfg(any(test, feature = "host-test"))]
+pub(super) fn passes_nir<'s>(
+    m: &Module<'_>,
+    highp_fragment: bool,
+    fp16: &dyn Fn(&str) -> bool,
+    scratch: &Arena<'s>,
+) -> Result<Option<Rewritten<'s>>, MaliError> {
+    run(m, highp_fragment, fp16, scratch, false)
+}
+
+/// [`passes`] (`walks`) or [`passes_nir`].
+fn run<'s>(
+    m: &Module<'_>,
+    highp_fragment: bool,
+    fp16: &dyn Fn(&str) -> bool,
+    scratch: &Arena<'s>,
+    walks: bool,
+) -> Result<Option<Rewritten<'s>>, MaliError> {
     let oom = |_| MaliError::OutOfScratch;
     let local_prec = scratch.alloc_copy(if m.has_prec() { m.local_prec } else { &[] }).map_err(oom)?;
-    let trees = ilt_trees(m, scratch)?;
+    let trees = if walks { ilt_trees(m, scratch)? } else { None };
     let shaped;
     let m = match trees {
         Some(t) => {
@@ -219,7 +250,7 @@ pub(super) fn passes<'s>(
     /* the folds of the -0.0 compare rules ([`Tree::neg_zero_compares`]),
      * for a stage with a compare */
     let compares =
-        instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _)));
+        walks && instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _)));
     let folds = scratch.alloc_filled(if compares { n } else { 0 }, None).map_err(oom)?;
     let folds = Cell::from_mut(folds).as_slice_of_cells();
     let varying = scratch.alloc_filled(if compares { n + m.locals.len() } else { 0 }, false).map_err(oom)?;
@@ -227,16 +258,31 @@ pub(super) fn passes<'s>(
     for (i, p) in prec.iter_mut().enumerate() {
         *p = m.prec_of(ValueId(i as u32));
     }
-    let mut t =
-        Tree { m, instrs, comps, uses, locals, pos, changed: false, highp_fragment, folds, varying, prec, fp16 };
+    let mut t = Tree {
+        m,
+        instrs,
+        comps,
+        uses,
+        locals,
+        pos,
+        changed: false,
+        highp_fragment,
+        folds,
+        varying,
+        prec,
+        fp16,
+        fold: walks,
+    };
     t.count();
     t.rebalance()?;
     t.reassociate()?;
-    t.negneg();
-    t.neg_products()?;
-    t.neg_compares()?;
-    t.neg_zero_compares()?;
-    t.sum_compares();
+    if walks {
+        t.negneg();
+        t.neg_products()?;
+        t.neg_compares()?;
+        t.neg_zero_compares()?;
+        t.sum_compares();
+    }
     if !t.changed && trees.is_none() {
         return Ok(None);
     }
@@ -1663,6 +1709,16 @@ impl Tree<'_, '_, '_> {
             core::mem::swap(&mut s1[at], &mut s2[k2]);
             s1[2] = s1[1];
             self.instrs[ir1.0 as usize] = IrOp::Alu(a1, s1);
+            if !self.fold {
+                /* the swap alone (opt_algebraic.cpp:148-166): `ir2` is now
+                 * the operation of the two constants, for NIR to fold */
+                let Some(IrOp::Alu(a2, _)) = self.op(ir2) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                s2[2] = s2[1];
+                self.instrs[ir2.0 as usize] = IrOp::Alu(a2, s2);
+                self.changed = true;
+                self.count();
+                return Ok(true);
+            }
             /* the two constants meet: nir_opt_constant_folding */
             let lane = |s: Src, i: usize| match self.op(s.val) {
                 Some(IrOp::ConstF32(b)) => f32::from_bits(b[s.swizzle[i] as usize & 3]),
