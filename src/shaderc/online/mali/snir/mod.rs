@@ -4,10 +4,11 @@
 // SPDX-FileCopyrightText: 2014 Connor Abbott
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2021 Google
+// SPDX-FileCopyrightText: 2015 Red Hat
 // Derived from Mesa 26.2.1 src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h,
-// nir_builder.c and nir_control_flow.c (MIT; holders from those files'
-// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
-// our changes are Apache-2.0. See NOTICE.
+// nir_builder.c, nir_control_flow.c, nir_clone.c and nir_opt_dead_cf.c
+// (MIT; holders from those files' headers). The upstream part stays under
+// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The shader NIR: Mesa's NIR data structure, in the scratch arena.
 //!
 //! The design is docs/notes/mali-shader-nir.md, section 2.2. This is the

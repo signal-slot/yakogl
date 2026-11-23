@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2019 Valve Corporation
+// SPDX-FileCopyrightText: 2018 Intel Corporation
+// SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
+// SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
+// SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_load_store_vectorize.c,
 // nir_range_analysis.c (`nir_def_num_lsb_zero`) and
 // src/panfrost/compiler/bifrost/bifrost_nir.c (`mem_vectorize_cb`) (MIT;
