@@ -781,3 +781,28 @@ impl main {
     assert!(got.starts_with(want_head), "{got}");
     assert!(got.ends_with(want_tail), "{got}");
 }
+
+/// `exec_node_move` moves an instruction in its block's list and leaves
+/// the use lists as they were (nir_opt_move.c:96-114).
+#[test]
+fn exec_node_move_keeps_the_use_lists() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let c = build(&mut sh);
+    let (ai, bi, xi, yi, zi) =
+        (sh.def_instr(c.a), sh.def_instr(c.b), sh.def_instr(c.x), sh.def_instr(c.y), sh.def_instr(c.z));
+    let uses_a = uses(&sh, c.a);
+    sh.exec_node_move(Cursor::BeforeInstr(zi), yi).unwrap();
+    assert_eq!(order(&sh, sh.start_block()), [ai, bi, xi, yi, zi]);
+    sh.exec_node_move(Cursor::BeforeInstr(xi), bi).unwrap();
+    sh.exec_node_move(Cursor::BeforeInstr(ai), zi).unwrap();
+    assert_eq!(order(&sh, sh.start_block()), [zi, ai, bi, xi, yi]);
+    let b = sh.start_block();
+    sh.exec_node_move(Cursor::AfterBlock(b), zi).unwrap();
+    sh.exec_node_move(Cursor::AfterBlock(b), xi).unwrap();
+    assert_eq!(order(&sh, sh.start_block()), [ai, bi, yi, zi, xi]);
+    assert_eq!(uses(&sh, c.a), uses_a);
+    assert_eq!(sh.block_last_instr(b), xi);
+    assert_eq!(sh.block_first_instr(b), ai);
+}
