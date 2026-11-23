@@ -753,6 +753,45 @@ fn try_remove_simple(p: &mut Prog<'_>, prev: Option<u8>, block: Option<u8>, next
     }
 }
 
+/// `bi_is_terminal_block` (compiler.h:1719-1725): no block, or an empty
+/// one whose successors are terminal. `depth` bounds the walk (a cycle of
+/// empty blocks is no program).
+fn is_terminal(p: &Prog<'_>, b: Option<u8>, depth: usize) -> bool {
+    let Some(b) = b else { return true };
+    if depth > bir::MAX_BLOCKS || p.block_end(b) > p.block_start(b) {
+        return false;
+    }
+    let blk = p.blocks[b as usize];
+    blk.succ.iter().all(|&s| is_terminal(p, s, depth + 1))
+}
+
+/// `bi_lower_branch` (bifrost_compile.c:4217-4242) of each block, for
+/// Valhall (`cull_terminal` false): a branch after the block's first one
+/// goes (a `break`'s jump, then the jump `emit_if` puts at the end of the
+/// then side, :3724-3727); a branch to a terminal block marks it
+/// `needs_nop`.
+pub fn lower_branch(p: &mut Prog<'_>) {
+    for b in 0..p.nblocks {
+        let mut branched = false;
+        let mut k = p.block_start(b);
+        while k < p.block_end(b) {
+            let Op::Branchz { target, .. } = p.ins[k].op else {
+                k += 1;
+                continue;
+            };
+            if branched {
+                p.remove(k);
+                continue;
+            }
+            branched = true;
+            if is_terminal(p, Some(target), 0) {
+                p.blocks[target as usize].needs_nop = true;
+            }
+            k += 1;
+        }
+    }
+}
+
 /// `bi_opt_control_flow` (bi_opt_control_flow.c:148-191), after register
 /// allocation: the simple blocks go until none is left
 /// (`try_remove_simple_blocks`: each block tried when its successor in the
@@ -825,13 +864,14 @@ mod arrayvec_blocks {
 
 /// `bi_opt_dce` (bi_opt_dce.c): an instruction without side effects whose
 /// values nothing reads is removed. A reader may stand before the writer:
-/// a loop header's phi of the body's value.
+/// a loop header's phi of the body's value. A loop header's phis stay
+/// (:19-38, "no loop header phis are dead").
 pub fn dce(p: &mut Prog<'_>) {
     let mut k = p.n;
     while k > 0 {
         k -= 1;
         let i = p.ins[k];
-        if i.side_effects() || i.nd == 0 {
+        if i.side_effects() || i.nd == 0 || (i.op == Op::Phi && p.blocks[i.block as usize].loop_header) {
             continue;
         }
         let read = i.dests().iter().any(|d| match d.idx {
@@ -2279,6 +2319,37 @@ mod early {
                 cse(p);
             });
             assert_eq!(out[2].src[..2], [v(1), v(2)]);
+        }
+
+        /// A loop header's phi stays though nothing reads it
+        /// (bi_opt_dce.c:19-38); another block's goes.
+        #[test]
+        fn dce_keeps_a_loop_header_phi() {
+            let prog = [i(Op::Phi, &[5], &[v(1), v(2)])];
+            let out = run(&prog, 10, |p, _| {
+                p.blocks[0].loop_header = true;
+                dce(p);
+            });
+            assert_eq!(out, prog);
+            assert_eq!(run(&prog, 10, |p, _| dce(p)), []);
+        }
+
+        /// `bi_lower_branch`: a block's second branch goes (a `break`'s
+        /// jump, then the one `emit_if` adds to the then side), and the
+        /// branch kept, to an empty block with no successor, marks that
+        /// block `needs_nop` (bifrost_compile.c:4217-4242).
+        #[test]
+        fn lower_branch_keeps_the_first_branch_of_a_block() {
+            let jump = |t| i(Op::Branchz { target: t, eq: true }, &[], &[k(0)]);
+            let prog = [jump(2), jump(1)];
+            let mut needs_nop = false;
+            let out = run(&prog, 1, |p, _| {
+                p.nblocks = 3;
+                super::super::lower_branch(p);
+                needs_nop = p.blocks[2].needs_nop;
+            });
+            assert_eq!(out, [jump(2)]);
+            assert!(needs_nop);
         }
 
         /// The walks' BIR of every committed vertex shader (both IDVS
