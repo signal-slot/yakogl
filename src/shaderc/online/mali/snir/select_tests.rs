@@ -25,11 +25,11 @@ use std::vec::Vec;
 
 use super::super::tests::{region, Region};
 use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, Marks, MAX_CODE_WORDS};
-use super::select::{ubo_layout, vs_variant, VsRecord};
+use super::select::{fs_variant, ubo_layout, vs_variant, FsLoad, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::store;
-use crate::shaderc::SHC_STAGE_VERTEX;
+use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// What one reference gives.
 #[derive(Debug, PartialEq)]
@@ -318,4 +318,367 @@ fn more_than_one_block_is_refused() {
 ",
     );
     assert_eq!(r, Err(PassError::Refused { pass: "emit_block", shape: "control flow (more than one block)" }));
+}
+
+/* ---- the fragment stage (S11c) ------------------------------------- */
+
+/// The fragment dump of a shim draw's stderr: the `shader:
+/// MESA_SHADER_FRAGMENT` print to the end of its `impl main`. A draw
+/// compiles one fragment shader; a second print is not expected.
+pub(super) fn fragment_dump(stderr: &str) -> Option<&str> {
+    let at = stderr.find("shader: MESA_SHADER_FRAGMENT\n")?;
+    let r = &stderr[at..];
+    let end = r.find("\n}\n")?;
+    Some(&r[..end + 3])
+}
+
+/// The print's `outputs_written` (nir_print.c `print_bitset`'s ranges:
+/// `4`, `4-11`, `4,6`).
+fn outputs_written(dump: &str) -> u64 {
+    let Some(line) = dump.lines().find_map(|l| l.strip_prefix("outputs_written: ")) else { return 0 };
+    let mut bits = 0u64;
+    for part in line.trim().split(',') {
+        let (a, b) = part.split_once('-').unwrap_or((part, part));
+        let (a, b): (u32, u32) = (a.trim().parse().unwrap(), b.trim().parse().unwrap());
+        for k in a..=b {
+            bits |= 1 << k;
+        }
+    }
+    bits
+}
+
+/// The fragment program selected and finished: its words, work registers,
+/// preload and record.
+struct FsProgram {
+    words: Vec<u64>,
+    work_reg_count: u8,
+    preload: u64,
+    rec: FsRecord,
+}
+
+/// Select and finish the fragment shader `dump` shows.
+fn fs_program(
+    m: &crate::shaderc::online::ir::Module<'_>,
+    dump: &'static str,
+    scratch: &Arena<'_>,
+) -> Result<FsProgram, String> {
+    let mut sh = parse::shader(scratch, Stage::Fragment, dump);
+    let ubo = ubo_layout(m, &sh).map_err(refusal)?;
+    let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
+    let rec = fs_variant(&mut p, &mut sh, outputs_written(dump), scratch).map_err(refusal)?;
+    let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
+    let mut marks = Marks::default();
+    let mut layout = fau::Layout::EMPTY;
+    let c =
+        finish_passes_nir(&mut p, &mut layout, true, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
+    Ok(FsProgram { words: trim(&out[..c.words]), work_reg_count: c.work_reg_count, preload: c.preload, rec })
+}
+
+/// One reference's fragment shader: its GLSL (for the module the uniform
+/// block's words map to), its shim stderr (or the select print of
+/// tools/mali/nir_refs.sh) and its expect.json (region `fs.fragment`).
+pub(super) fn fs_reference(frag: &str, stderr: &str, json: &str) -> Verdict {
+    let Some(dump) = fragment_dump(stderr) else { return Verdict::Refused("no fragment print".into()) };
+    if let Some(why) = unread(dump) {
+        return Verdict::Refused(format!("the test's reader: {why}"));
+    }
+    let _k = store::test_keep();
+    store::with_scratch(|scratch| {
+        let l = match super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch) {
+            Ok(l) => l,
+            Err(e) => return Verdict::Refused(format!("the front end: {e:?}")),
+        };
+        let d: &'static str = Box::leak(dump.to_string().into_boxed_str());
+        let ours = match fs_program(&l.module, d, scratch) {
+            Ok(p) => p,
+            Err(e) => return Verdict::Refused(e),
+        };
+        let Some(r) = region(json, "fs.fragment") else { return Verdict::Refused("no fs.fragment".into()) };
+        if ours.words != r.words {
+            let first = ours.words.iter().zip(&r.words).position(|(a, b)| a != b).unwrap_or(ours.words.len());
+            return Verdict::Differ(format!(
+                "words differ from word {first} ({} ours, {} reference)",
+                ours.words.len(),
+                r.words.len()
+            ));
+        }
+        if ours.work_reg_count != r.work_reg_count {
+            return Verdict::Differ(format!(
+                "work_reg_count {} ours, {} reference",
+                ours.work_reg_count, r.work_reg_count
+            ));
+        }
+        if ours.preload != r.preload {
+            return Verdict::Differ(format!("preload {:#x} ours, {:#x} reference", ours.preload, r.preload));
+        }
+        Verdict::Equal
+    })
+    .expect("the scratch arena is free")
+}
+
+/// Every committed reference with a shim stderr: its fragment shader
+/// through the selection, `equal` or `refused`, never `differ`.
+#[test]
+fn the_fragment_shaders_of_the_shim_dumps_select_as_mesa() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the testdata")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".stderr").map(String::from))
+        .filter(|n| dir.join(format!("{n}.expect.json")).is_file() && dir.join(format!("{n}.frag")).is_file())
+        .collect();
+    names.sort();
+    let (mut equal, mut refused, mut differ) = (0, Vec::new(), Vec::new());
+    for name in &names {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        match fs_reference(&read("frag"), &read("stderr"), &read("expect.json")) {
+            Verdict::Equal => equal += 1,
+            Verdict::Refused(why) => refused.push(format!("{name}: {why}")),
+            Verdict::Differ(why) => differ.push(format!("{name}: {why}")),
+        }
+    }
+    std::println!("{} references: {equal} equal, {} refused, {} differ", names.len(), refused.len(), differ.len());
+    for r in &refused {
+        std::println!("refused {r}");
+    }
+    assert!(differ.is_empty(), "the selection differs from Mesa:\n{}", differ.join("\n"));
+}
+
+/// The exploration over every committed pair: `SNIR_FS_TEXTS=<dir>` names
+/// the select prints of tools/mali/nir_refs.sh (`<dir>/<pair>/fs.select.raw`);
+/// prints the counts, each refusal's reason with its count, and every
+/// difference. Not a gate: the prints are not in the tree, so without the
+/// variable it does nothing (the gate's row takes no ignored test).
+#[test]
+fn explore_the_fragment_shaders_of_all_pairs() {
+    let Some(texts) = std::env::var_os("SNIR_FS_TEXTS") else { return };
+    let texts = std::path::PathBuf::from(texts);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&texts)
+        .expect("the texts")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| texts.join(n).join("fs.select.raw").is_file())
+        .collect();
+    names.sort();
+    let (mut equal, mut refused, mut differ) = (Vec::new(), Vec::new(), Vec::new());
+    for name in &names {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap_or_default();
+        let raw = std::fs::read_to_string(texts.join(name).join("fs.select.raw")).unwrap();
+        let v = std::panic::catch_unwind(|| fs_reference(&read("frag"), &raw, &read("expect.json")))
+            .unwrap_or_else(|_| Verdict::Refused("the test's reader panicked".into()));
+        match v {
+            Verdict::Equal => equal.push(name.clone()),
+            Verdict::Refused(why) => refused.push((why, name.clone())),
+            Verdict::Differ(why) => differ.push(format!("{name}: {why}")),
+        }
+    }
+    std::println!("{} pairs: {} equal, {} refused, {} differ", names.len(), equal.len(), refused.len(), differ.len());
+    refused.sort();
+    let mut k = 0;
+    while k < refused.len() {
+        let n = refused[k..].iter().take_while(|r| r.0 == refused[k].0).count();
+        std::println!("refused {n:5} {} (e.g. {})", refused[k].0, refused[k].1);
+        k += n;
+    }
+    for d in &differ {
+        std::println!("differ {d}");
+    }
+    if let Some(out) = std::env::var_os("SNIR_FS_EQUAL") {
+        std::fs::write(out, equal.join("\n")).unwrap();
+    }
+}
+
+/// The record of three fragment shaders the selection makes Mesa's words
+/// of: gm2_fsarith_1's varying load (slot 0, three components from byte 0,
+/// all read) and its fp16 colour to target 0; fsarith_layersunused's fp32
+/// colour; deqp_audit_o_fragdata_valid_dynamic_index's eight targets.
+#[test]
+fn the_record_of_a_fragment_shader_is_its_nir() {
+    let read = |name: &str| {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+        let r = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        (r("frag"), r("stderr"))
+    };
+    let record = |name: &str| {
+        let (frag, stderr) = read(name);
+        let dump: &'static str =
+            Box::leak(fragment_dump(&stderr).expect("a fragment print").to_string().into_boxed_str());
+        let _k = store::test_keep();
+        store::with_scratch(|scratch| {
+            let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
+            fs_program(&l.module, dump, scratch).unwrap().rec
+        })
+        .unwrap()
+    };
+    let r = record("gm2_fsarith_1");
+    assert_eq!(&r.loads[..r.nload], &[FsLoad { slot: 0, offset: 0, comps: 3, read: 0b111 }]);
+    assert_eq!((r.colour_outputs, r.colour_f16), (1, true));
+    assert_ne!(r.rows, 0);
+    let r = record("fsarith_layersunused");
+    assert_eq!((r.colour_outputs, r.colour_f16), (1, false));
+    let r = record("deqp_audit_o_fragdata_valid_dynamic_index");
+    assert_eq!(&r.loads[..r.nload], &[FsLoad { slot: 0, offset: 0, comps: 4, read: 0b1111 }]);
+    assert_eq!((r.colour_outputs, r.colour_f16), (0xff, true));
+}
+
+/// The fragment selection's verdict on the hand-cut NIR `text`, with
+/// `outputs_written` the colour target 0 alone.
+fn fs_text(text: &'static str) -> Result<FsRecord, PassError> {
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, text);
+    let mut p = prog(&arena).unwrap();
+    fs_variant(&mut p, &mut sh, 1 << super::io_fs::FRAG_RESULT_DATA0, &arena)
+}
+
+/// A refusal of the selection's.
+fn refused(shape: &'static str) -> Result<FsRecord, PassError> {
+    Err(PassError::Refused { pass: "bi_emit_instr", shape })
+}
+
+/// A shader around `body`: the instructions of block b0 (the `%n` from 0).
+fn fs_shader(body: &str) -> &'static str {
+    Box::leak(
+        format!("impl main {{\n    block b0:  // preds:\n{body}               // succs: b1\n    block b1:\n}}\n")
+            .into_boxed_str(),
+    )
+}
+
+/// Each of the fragment selection's refusals, on the few instructions that
+/// make it (cut from the shapes of the exploration over the committed
+/// pairs).
+#[test]
+fn each_fragment_refusal_is_by_name() {
+    /* the stage */
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Vertex, fs_shader("    32     %0 = load_const (0x00000000)\n"));
+    let mut p = prog(&arena).unwrap();
+    assert_eq!(fs_variant(&mut p, &mut sh, 0, &arena), refused("a stage other than the fragment shader"));
+    let bary = "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)\n";
+    let zero = "    32     %1 = load_const (0x00000000)\n";
+    let cases: [(String, &'static str); 10] = [
+        /* a noperspective varying (2 of the committed pairs) */
+        (
+            "    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_NOPERSPECTIVE)\n".into(),
+            "a barycentric other than a smooth one",
+        ),
+        /* the varying loads */
+        (
+            format!("{bary}{zero}    16x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float16, io location=32 slots=1)\n"),
+            "a load_var_buf_pan other than of fp32 into fp32",
+        ),
+        (
+            format!("{zero}    32x2   %0 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)\n    32x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)\n"),
+            "a load_var_buf_pan of a barycentric other than load_barycentric_pixel",
+        ),
+        (
+            format!("{bary}{zero}    32     %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)\n    32x4   %3 = @load_var_buf_pan (%2, %0) (src_type=float32, io location=32 slots=1)\n"),
+            "a load_var_buf_pan at a run-time offset",
+        ),
+        (
+            format!("{bary}    32     %1 = load_const (0x00000100)\n    32x4   %2 = @load_var_buf_pan (%1 (0x100), %0) (src_type=float32, io location=48 slots=1)\n"),
+            "a load_var_buf_pan at an offset past 255",
+        ),
+        (
+            format!("{bary}{zero}    32x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=VARYING_SLOT_COL0 slots=1)\n"),
+            "a load_var_buf_pan of a slot before VARYING_SLOT_VAR0",
+        ),
+        /* the colour */
+        (
+            format!("{zero}    32     %2 = @load_cumulative_coverage_pan\n    64     %3 = @load_blend_descriptor_pan (base=0)\n    32x4   %4 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000)\n                @blend_pan (%2, %3, %4) (io location=FRAG_RESULT_DATA0 slots=1, src_type=int32)\n"),
+            "a blend_pan of a colour other than fp16, fp32 or uint32",
+        ),
+        (
+            format!("{zero}    32     %2 = @load_cumulative_coverage_pan\n    64     %3 = @load_blend_descriptor_pan (base=0)\n    32x4   %4 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000)\n                @blend_pan (%2, %3, %4) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)\n"),
+            "a blend_pan of other than four components of its type's size",
+        ),
+        /* an intrinsic outside the list (a vertex one) */
+        ("    32     %0 = @load_idvs_output_buf_index_pan\n".into(), "an intrinsic other than the fragment ones of step 1"),
+        /* a 64-bit uniform load (alu_armselect's `64x2 load_ubo`) */
+        (
+            format!("{zero}    64x2   %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)\n"),
+            "a load_ubo of 1, 8 or 64 bits",
+        ),
+    ];
+    for (body, shape) in cases {
+        assert_eq!(fs_text(fs_shader(&body)), refused(shape), "{body}");
+    }
+    /* more varying loads than the record holds */
+    let mut body = String::from(bary);
+    body.push_str(zero);
+    for n in 0..17 {
+        body.push_str(&format!(
+            "    32     %{} = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)\n",
+            n + 2
+        ));
+    }
+    assert_eq!(fs_text(fs_shader(&body)), refused("more than 16 varying loads"));
+}
+
+/// The ALU refusals of the 16-bit forms: an `f2f16` of four lanes, a
+/// vector or a move of 8-bit lanes, and an opcode with no 16-bit row (the
+/// 16-bit `ior`, whose second source emit.rs's row lowers itself;
+/// intbool_76_boolany).
+#[test]
+fn each_16_bit_alu_refusal_is_by_name() {
+    let alu = |shape| Err(PassError::Refused { pass: "bi_emit_alu", shape });
+    let zero = "    32x4   %0 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000)\n";
+    assert_eq!(
+        fs_text(fs_shader(&format!("{zero}    16x4   %1 = f2f16 %0\n"))),
+        refused("an f2f16 of other than one or two 32-bit lanes")
+    );
+    let byte = "    8      %0 = load_const (0x00)\n";
+    assert_eq!(
+        fs_text(fs_shader(&format!("{byte}    8x2    %1 = vec2 %0 (0x0), %0 (0x0)\n"))),
+        refused("a vector of 1-bit or 8-bit components")
+    );
+    assert_eq!(
+        fs_text(fs_shader(&format!("{byte}    8      %1 = mov %0 (0x0)\n"))),
+        refused("a mov of 1, 8 or 64 bits")
+    );
+    let half = "    16     %0 = load_const (0x0001)\n";
+    assert_eq!(fs_text(fs_shader(&format!("{half}    16     %1 = ior %0 (0x1), %0 (0x1)\n"))), alu("ior"));
+}
+
+/// A form Mesa lowers to an instruction the BIR has not is refused by the
+/// passes after selection ([`super::super::MaliError::BirLacksOp`]): a
+/// 16-bit select of a pair whose condition is a whole word, which
+/// `va_lower_isel` makes `CSEL.v2u16` (deqp_intval3_idx_tmp_vec3_dynwrite_fs's
+/// `bcsel_pan` of a `vec2` of the `i2i16` of two equal `iand`s, which
+/// `bi_opt_cse` makes one only after copy propagation has left their
+/// `MKVEC.v2i16` a word; here of two varying lanes' compares).
+#[test]
+fn a_form_the_bir_lacks_is_refused_after_selection() {
+    let text = fs_shader(
+        "    32x2   %20 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_var_buf_pan (%0 (0x0), %20) (src_type=float32, io location=32 slots=1)
+    32     %2 = flt_pan %1.x, %1.y
+    32     %21 = flt_pan %1.y, %1.x
+    32     %22 = iand %2, %21
+    32     %23 = iand %2, %21
+    16     %3 = i2i16 %22
+    16     %4 = i2i16 %23
+    16x2   %5 = vec2 %3, %4
+    16x2   %6 = load_const (0x3c00, 0x3800)
+    16x2   %7 = load_const (0x3400, 0x3000)
+    16x2   %8 = bcsel_pan %5, %6 (0x3c00, 0x3800), %7 (0x3400, 0x3000)
+    32     %9 = @load_cumulative_coverage_pan
+    16     %10 = load_const (0x3c00)
+    32     %11 = @atest_pan (%9, %10 (0x3c00))
+    64     %12 = @load_blend_descriptor_pan (base=0)
+    16x4   %13 = vec4 %8.x, %8.y, %10 (0x3c00), %10 (0x3c00)
+                @blend_pan (%11, %12, %13) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+",
+    );
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, text);
+    let mut p = prog(&arena).unwrap();
+    fs_variant(&mut p, &mut sh, 1 << super::io_fs::FRAG_RESULT_DATA0, &arena).unwrap();
+    let ubo = super::super::select::UboLayout::NONE;
+    let out = arena.alloc_filled(MAX_CODE_WORDS, 0u64).unwrap();
+    let mut layout = fau::Layout::EMPTY;
+    let r = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default());
+    assert_eq!(r.err(), Some(super::super::MaliError::BirLacksOp));
 }

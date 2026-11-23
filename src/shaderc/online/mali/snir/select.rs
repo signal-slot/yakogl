@@ -8,18 +8,26 @@
 // part stays under its licence (LICENSES/MIT.txt); our changes are
 // Apache-2.0. See NOTICE.
 //! Instruction selection from the shader NIR: `bi_emit_instr`
-//! (bifrost_compile.c:3626-3659) over a vertex shader's NIR as Mesa has it
-//! at selection, one block (`emit_block`, :3672-3695). The design is
-//! docs/notes/mali-shader-nir.md, section 6.2.
+//! (bifrost_compile.c:3626-3659) over a vertex or a fragment shader's NIR
+//! as Mesa has it at selection, one block (`emit_block`, :3672-3695). The
+//! design is docs/notes/mali-shader-nir.md, section 6.2.
 //!
 //! - `load_const`: `bi_emit_load_const` (:2227-2256);
-//! - ALU: the vector moves and packs of `bi_emit_alu` (:2621-2858), a
-//!   64-bit `iadd` (:3306-3317), and every other opcode through its row
-//!   ([`super::rows`]) and `emit::emit`, its sources as `bi_alu_src_index`
-//!   (:2260-2345) gives them;
+//! - ALU: the vector moves and packs of `bi_emit_alu` (:2621-2858), 32-bit
+//!   or 16-bit lanes, `f2f16` and the 16-bit downcasts, a 64-bit `iadd`
+//!   (:3306-3317), and every other opcode through its row ([`super::rows`])
+//!   and `emit::emit`, its sources as `bi_alu_src_index` (:2260-2345) gives
+//!   them; a 16-bit scalar is written into its low half (:2629-2631);
 //! - the vertex intrinsics of `bi_emit_intrinsic` (:1579-2225):
 //!   `load_input`, `load_ubo`, `load_idvs_output_buf_index_pan`,
-//!   `lea_buf_pan`, `store_global` and `store_global_psiz_pan`.
+//!   `lea_buf_pan`, `store_global` and `store_global_psiz_pan`;
+//! - its fragment intrinsics ([`emit_fs_intrinsic`]): `load_ubo`,
+//!   `load_barycentric_pixel`, `load_var_buf_pan`,
+//!   `load_cumulative_coverage_pan`, `load_blend_descriptor_pan`,
+//!   `atest_pan` and `blend_pan`. A texture look-up is step S14's; the
+//!   intrinsics the generated table does not hold (`load_var_buf_flat_pan`,
+//!   `load_pixel_coord`, `load_front_face`, `demote_if`, ...) cannot reach
+//!   the selection.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -43,12 +51,13 @@
 //!
 //! Anything else is refused by name ([`PassError::Refused`]): more than one
 //! block, a texture, a phi or a jump, an `undef`, a 1-bit constant, a 1-bit
-//! or 8-bit ALU source, an opcode with no row (every 16-bit one,
-//! [`super::rows`]; milestones M2 and M3), an intrinsic outside the list,
-//! and the forms of the listed ones that need a register handle, a
-//! run-time offset or a component offset.
+//! or 8-bit ALU source, an opcode with no row ([`super::rows`]), an
+//! intrinsic outside the list, and the forms of the listed ones that need
+//! a register handle, a run-time offset, a component offset, an
+//! interpolation other than smooth or a colour type the BIR's `BLEND` has
+//! no register format for.
 
-use super::super::bir::{Access, Dest, Idx, Ins, Op, Prog, Src, Swz, Sysval, MAX_NODES};
+use super::super::bir::{Access, Dest, Idx, Ins, Op, Prog, Special, Src, Swz, Sysval, MAX_NODES};
 use super::super::emit;
 use super::super::select::{self, UboLayout};
 use super::super::{Defect, MaliError};
@@ -128,6 +137,11 @@ impl VsRecord {
 struct Ctx<'c> {
     vec: &'c mut [([Src; 4], u8)],
     rec: VsRecord,
+    fs: FsRecord,
+    /// The fragment shader writes a colour target past the first
+    /// (`info.outputs_written >> FRAG_RESULT_DATA1`): each `blend_pan`
+    /// copies its colour first (bifrost_compile.c:1675-1684).
+    copy_colour: bool,
 }
 
 /// `bi_def_index` (compiler.h:1421-1424).
@@ -253,14 +267,62 @@ fn collect_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, dst: u16, words: &[Src]) -> R<
 /// `bi_make_vec_to` (:813-866) of 32-bit components: word `channel[i]` of
 /// `src[i]` each, collected.
 fn make_vec_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, dst: u16, src: &[Src], channel: &[u8]) -> R<()> {
+    make_vec_bits_to(p, cx, dst, src, channel, 32)
+}
+
+/// `bi_make_vec_to` (:813-866) of `bits`-bit components: a 64-bit one's
+/// two words, a 32-bit one's word, two 16-bit ones' halves made one word
+/// by `MKVEC.v2i16` (an odd last one beside `bi_imm_u16(0)`), collected.
+fn make_vec_bits_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, dst: u16, src: &[Src], channel: &[u8], bits: u32) -> R<()> {
     let mut words = [Src::NULL; 4];
-    if src.len() > words.len() {
-        return refuse("a vector of more than four 32-bit words");
-    }
-    for (k, (&s, &c)) in src.iter().zip(channel).enumerate() {
-        words[k] = cx.extract(s, usize::from(c))?;
-    }
-    collect_to(p, cx, dst, &words[..src.len()])
+    let n = match bits {
+        64 => {
+            if 2 * src.len() > words.len() {
+                return refuse("a vector of more than four 32-bit words");
+            }
+            for (k, (&s, &c)) in src.iter().zip(channel).enumerate() {
+                words[2 * k] = cx.extract(s, 2 * usize::from(c))?;
+                words[2 * k + 1] = cx.extract(s, 2 * usize::from(c) + 1)?;
+            }
+            2 * src.len()
+        }
+        32 => {
+            if src.len() > words.len() {
+                return refuse("a vector of more than four 32-bit words");
+            }
+            for (k, (&s, &c)) in src.iter().zip(channel).enumerate() {
+                words[k] = cx.extract(s, usize::from(c))?;
+            }
+            src.len()
+        }
+        16 => {
+            if src.len() > 2 * words.len() {
+                return refuse("a vector of more than four 32-bit words");
+            }
+            let mut halves = [Src::NULL; 8];
+            for (k, (&s, &c)) in src.iter().zip(channel).enumerate() {
+                halves[k] = half(cx.extract(s, usize::from(c >> 1))?, c & 1 != 0);
+            }
+            /* `bi_imm_u16(0)` */
+            for h in halves.iter_mut().take(src.len().next_multiple_of(2)).skip(src.len()) {
+                *h = half(Src::of(Idx::Const(0)), false);
+            }
+            for (k, w) in words.iter_mut().enumerate().take(src.len().div_ceil(2)) {
+                let t = p.temp().map_err(full)?;
+                p.push(Ins::new(Op::MkvecV2i16, &[Dest::ssa(t)], &halves[2 * k..2 * k + 2])).map_err(full)?;
+                *w = Src::ssa(t);
+            }
+            src.len().div_ceil(2)
+        }
+        _ => return refuse("a vector of 1-bit or 8-bit components"),
+    };
+    collect_to(p, cx, dst, &words[..n])
+}
+
+/// `bi_half` (compiler.h): the low or the high half of a word, in both
+/// halves.
+fn half(s: Src, upper: bool) -> Src {
+    s.swz(if upper { Swz::H11 } else { Swz::H00 })
 }
 
 /// `bi_emit_load_const` (:2227-2256): each 32-bit word a `MOV.i32` of its
@@ -331,8 +393,33 @@ fn alu_src_index(cx: &Ctx<'_>, sh: &Shader, i: InstrId, n: u32, comps: usize) ->
     Ok(idx)
 }
 
-/// `bi_emit_alu` (:2621-3500).
+/// `bi_emit_alu` (:2621-3500). A 16-bit scalar is written into its
+/// value's low half (`dst.swizzle = BI_SWIZZLE_H00`, :2629-2631) by
+/// whichever instruction writes the value; `bi_lower_swizzle` reads that
+/// (bi_lower_swizzle.c:138-145).
 fn emit_alu(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirOp) -> R<()> {
+    let d = sh.instr(i).def;
+    let dst = def_index(sh, d)?;
+    let first = p.n;
+    emit_alu_to(p, cx, sh, i, op)?;
+    if sh.def(d).bits == 16 && sh.def(d).comps == 1 {
+        let mut found = false;
+        for ins in p.ins[first..p.n].iter_mut() {
+            for k in 0..ins.nd as usize {
+                if ins.dest[k].idx == Idx::Ssa(dst, 0) {
+                    ins.dest[k].swz = Swz::H00;
+                    found = true;
+                }
+            }
+        }
+        if !found {
+            return defect();
+        }
+    }
+    Ok(())
+}
+
+fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirOp) -> R<()> {
     let d = sh.instr(i).def;
     let dst = def_index(sh, d)?;
     let (sz, comps) = (sh.def(d).bits, usize::from(sh.def(d).comps));
@@ -343,16 +430,16 @@ fn emit_alu(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: Nir
         /* the moves and packs, which read their source's words themselves
          * (:2642-2700) */
         NirOp::Mov => {
-            if src_sz != 32 {
-                return refuse("a mov of 1, 8, 16 or 64 bits");
+            if !matches!(src_sz, 16 | 32) {
+                return refuse("a mov of 1, 8 or 64 bits");
             }
             let idx = src_index(sh, sh.instr_src(i, 0))?;
             let channels = swizzle(0);
-            make_vec_to(p, cx, dst, &[idx; 4][..comps], &channels[..comps])
+            make_vec_bits_to(p, cx, dst, &[idx; 4][..comps], &channels[..comps], u32::from(src_sz))
         }
         NirOp::Vec2 | NirOp::Vec3 | NirOp::Vec4 => {
-            if src_sz != 32 {
-                return refuse("a vector of 1, 8 or 16-bit components");
+            if !matches!(src_sz, 16 | 32) {
+                return refuse("a vector of 1-bit or 8-bit components");
             }
             let mut srcs = [Src::NULL; 4];
             let mut channels = [0u8; 4];
@@ -360,12 +447,55 @@ fn emit_alu(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: Nir
                 srcs[n as usize] = src_index(sh, sh.instr_src(i, n))?;
                 channels[n as usize] = swizzle(n)[0];
             }
-            make_vec_to(p, cx, dst, &srcs[..nsrc as usize], &channels[..nsrc as usize])
+            make_vec_bits_to(p, cx, dst, &srcs[..nsrc as usize], &channels[..nsrc as usize], u32::from(src_sz))
         }
         NirOp::Pack64_2x32 => {
             let idx = src_index(sh, sh.instr_src(i, 0))?;
             let channels = swizzle(0);
             make_vec_to(p, cx, dst, &[idx, idx], &channels[..2])
+        }
+        /* `pack_32_2x16`: the two halves made one word (:2683-2697) */
+        NirOp::Pack32_2x16 => {
+            let idx = src_index(sh, sh.instr_src(i, 0))?;
+            let channels = swizzle(0);
+            make_vec_bits_to(p, cx, dst, &[idx, idx], &channels[..2], 16)
+        }
+        /* `unpack_32_2x16`, `unpack_64_4x16`: the source's word (words)
+         * whole (:2699-2708) */
+        NirOp::Unpack32_2x16 | NirOp::Unpack64_4x16 => {
+            let idx = src_index(sh, sh.instr_src(i, 0))?;
+            make_vec_bits_to(p, cx, dst, &[idx], &swizzle(0)[..1], u32::from(src_sz))
+        }
+        /* `f2f16` (:2785-2822): `V2F32_TO_V2F16` of a pair, `FADD.f32 a,
+         * -0.0` into the low half of a scalar (`bi_f32_to_f16_to`,
+         * :255-272), each source word as `bi_extract` gives it */
+        NirOp::F2f16 => {
+            if src_sz != 32 || comps > 2 {
+                return refuse("an f2f16 of other than one or two 32-bit lanes");
+            }
+            let idx = src_index(sh, sh.instr_src(i, 0))?;
+            let mut s = [Src::NULL; 2];
+            for (c, x) in s.iter_mut().enumerate().take(comps) {
+                *x = cx.extract(idx, usize::from(swizzle(0)[c]))?;
+            }
+            let row = emit::Row { op: emit::Alu::F2f16, bits: 16, width: comps as u8 };
+            let t = emit::emit(p, row, &s)?;
+            rename(p, t, dst)?;
+            cx.rec.rows |= emit::bit(row);
+            Ok(())
+        }
+        /* the vectorised downcast of two 32-bit words (:2824-2836), and
+         * a 32-bit word's low half moved whole (:3221-3236) */
+        NirOp::I2i16 | NirOp::U2u16 if src_sz == 32 => {
+            if comps == 2 {
+                let idx = src_index(sh, sh.instr_src(i, 0))?;
+                let s0 = half(cx.extract(idx, usize::from(swizzle(0)[0]))?, false);
+                let s1 = half(cx.extract(idx, usize::from(swizzle(0)[1]))?, false);
+                p.push(Ins::new(Op::MkvecV2i16, &[Dest::ssa(dst)], &[s0, s1])).map_err(full)?;
+                return Ok(());
+            }
+            let s0 = alu_src_index(cx, sh, i, 0, comps)?;
+            mov_to(p, dst, s0)
         }
         /* a 64-bit address: `bi_materialize_i64_for_shadd` of each source
          * (:238-254), `SHADDX.s64` by 0, the sum split and cached */
@@ -434,9 +564,13 @@ fn valid_const_table(t: u32) -> bool {
     t <= 11 || (60..=63).contains(&t)
 }
 
-/// `bi_emit_intrinsic` (:1579-2225), the vertex intrinsics.
+/// `bi_emit_intrinsic` (:1579-2225): `load_ubo`, then the vertex
+/// intrinsics or the fragment ones ([`emit_fs_intrinsic`]).
 fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic, ncomp: u8) -> R<()> {
     let index = |x: NirIndex| sh.index(i, x).map_or(defect(), Ok);
+    if sh.stage == Stage::Fragment && op != NirIntrinsic::LoadUbo {
+        return emit_fs_intrinsic(p, cx, sh, i, op, ncomp);
+    }
     match op {
         /* `bi_emit_load_attr` (:488-557), immediate form: the handle is
          * the base plus the constant offset (`bi_is_imm_desc_handle`,
@@ -476,8 +610,9 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
          * split of `bi_load_ubo_to` (:869-884) */
         NirIntrinsic::LoadUbo => {
             let d = sh.instr(i).def;
-            if sh.def(d).bits != 32 {
-                return refuse("a load_ubo of 1, 8, 16 or 64 bits");
+            let bits = sh.def(d).bits;
+            if bits != 32 && bits != 16 {
+                return refuse("a load_ubo of 1, 8 or 64 bits");
             }
             let block = const_comp(sh, sh.instr_src(i, 0), 0)?;
             let offset = match src_const(sh, sh.instr_src(i, 1)) {
@@ -487,7 +622,9 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
             if offset % 4 != 0 {
                 return refuse("a load_ubo at an offset not of a word");
             }
-            let n = usize::from(sh.def(d).comps);
+            /* `bi_load_ubo_to` of `num_components * bit_size` bits, split
+             * into its words (:869-884): two fp16 components a word */
+            let n = (usize::from(sh.def(d).comps) * usize::from(bits)).div_ceil(32);
             let mut words = [Src::NULL; 4];
             for (c, w) in words.iter_mut().enumerate().take(n) {
                 *w = match (block, offset) {
@@ -545,6 +682,151 @@ fn emit_intrinsic(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, o
         }
         _ => refuse("an intrinsic other than the vertex ones of step 1"),
     }
+}
+
+/// `INTERP_MODE_SMOOTH` (shader_enums.h `glsl_interp_mode`).
+const INTERP_MODE_SMOOTH: i32 = 1;
+
+/// `bi_emit_intrinsic` (:1579-2225), the fragment intrinsics of step 1's
+/// class: the varyings (`load_var_buf_pan` at a constant offset, with
+/// its `load_barycentric_pixel`), the coverage, `ATEST` and the `BLEND`
+/// of each colour target. `load_ubo` is [`emit_intrinsic`]'s.
+fn emit_fs_intrinsic(
+    p: &mut Prog<'_>,
+    cx: &mut Ctx<'_>,
+    sh: &Shader,
+    i: InstrId,
+    op: NirIntrinsic,
+    ncomp: u8,
+) -> R<()> {
+    let index = |x: NirIndex| sh.index(i, x).map_or(defect(), Ok);
+    match op {
+        /* "handled later via load_fs_input" (:1587-1592): the varying load
+         * reads it ([`emit_load_var_buf`]) */
+        NirIntrinsic::LoadBarycentricPixel => {
+            if index(NirIndex::InterpMode)? != INTERP_MODE_SMOOTH {
+                return refuse("a barycentric other than a smooth one");
+            }
+            Ok(())
+        }
+        NirIntrinsic::LoadVarBufPan => emit_load_var_buf(p, cx, sh, i, ncomp),
+        /* `bi_mov_i32_to(b, dst, bi_preload(b, BI_PRELOAD_CUMULATIVE_COVERAGE))`
+         * (:1622-1624): r60 */
+        NirIntrinsic::LoadCumulativeCoveragePan => {
+            let dst = def_index(sh, sh.instr(i).def)?;
+            mov_to(p, dst, Src::of(Idx::Reg(60)))
+        }
+        /* the two words of `blend_descriptor_<rt>` collected (:1626-1631) */
+        NirIntrinsic::LoadBlendDescriptorPan => {
+            let rt = u8::try_from(index(NirIndex::Base)?).ok().filter(|&rt| rt < 8);
+            let Some(rt) = rt else { return defect() };
+            let dst = def_index(sh, sh.instr(i).def)?;
+            let words = [
+                Src::of(Idx::Special(Special::BlendDescriptor(rt), false)),
+                Src::of(Idx::Special(Special::BlendDescriptor(rt), true)),
+            ];
+            collect_to(p, cx, dst, &words)
+        }
+        /* `bi_atest_to(b, dst, coverage, alpha, atest_datum)` (:1633-1645),
+         * a 16-bit alpha's low half */
+        NirIntrinsic::AtestPan => {
+            let dst = def_index(sh, sh.instr(i).def)?;
+            let coverage = src_index(sh, sh.instr_src(i, 0))?;
+            let a = sh.instr_src(i, 1);
+            let alpha = match sh.def(sh.src_def(a)).bits {
+                16 => half(src_index(sh, a)?, false),
+                32 => src_index(sh, a)?,
+                _ => return defect(),
+            };
+            let datum = Src::of(Idx::Special(Special::AtestDatum, false));
+            p.push(Ins::new(Op::Atest, &[Dest::ssa(dst)], &[coverage, alpha, datum])).map_err(full)?;
+            Ok(())
+        }
+        NirIntrinsic::BlendPan => emit_blend(p, cx, sh, i),
+        _ => refuse("an intrinsic other than the fragment ones of step 1"),
+    }
+}
+
+/// `bi_emit_load_var_buf` (:719-811), the immediate form: `LD_VAR_BUF_IMM`
+/// of the fp32 varying at the constant byte offset, sampled at the centre
+/// through the preloaded r61 (`bi_varying_src0_for_barycentric` of
+/// `load_barycentric_pixel` on v9+, :350-353), `.store`, then split
+/// (`bi_split_def`, :195-199).
+fn emit_load_var_buf(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, ncomp: u8) -> R<()> {
+    let d = sh.instr(i).def;
+    let float32 = i32::from(super::alu_type::FLOAT | 32);
+    if sh.def(d).bits != 32 || sh.index(i, NirIndex::SrcType) != Some(float32) {
+        return refuse("a load_var_buf_pan other than of fp32 into fp32");
+    }
+    let bary = sh.def_instr(sh.src_def(sh.instr_src(i, 1)));
+    if !matches!(sh.instr(bary).kind, Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }) {
+        return refuse("a load_var_buf_pan of a barycentric other than load_barycentric_pixel");
+    }
+    let Some(_) = src_const(sh, sh.instr_src(i, 0)) else {
+        return refuse("a load_var_buf_pan at a run-time offset");
+    };
+    let offset = const_comp(sh, sh.instr_src(i, 0), 0)?;
+    /* the BIR's `LD_VAR_BUF_IMM` takes a byte offset below 256 */
+    let Ok(offset) = u8::try_from(offset) else {
+        return refuse("a load_var_buf_pan at an offset past 255");
+    };
+    let sem = sh.io_semantics(i).map_or(defect(), Ok)?;
+    let Some(slot) = sem.location.checked_sub(super::io_vs::slot::VAR0) else {
+        return refuse("a load_var_buf_pan of a slot before VARYING_SLOT_VAR0");
+    };
+    let dst = def_index(sh, d)?;
+    let ld = Op::LdVarBufImmF32 { index: offset, vecsize: ncomp, flat: false };
+    p.push(Ins::new(ld, &[Dest::ssa(dst)], &[Src::of(Idx::Reg(61))])).map_err(full)?;
+    cached_split_i32(p, cx, dst, usize::from(ncomp))?;
+    let rec = &mut cx.fs;
+    let load = FsLoad { slot, offset: u16::from(offset), comps: ncomp, read: sh.def_components_read(d) as u8 };
+    *rec.loads.get_mut(rec.nload).map_or(refuse("more than 16 varying loads"), Ok)? = load;
+    rec.nload += 1;
+    Ok(())
+}
+
+/// `blend_pan` (:1658-1709): `BLEND` of the colour, the coverage `ATEST`
+/// wrote and the target's descriptor words, the register format the
+/// colour's type's (`bi_reg_fmt_for_nir`, :384-401), two staging
+/// registers for 16 bits a component and four for 32. With a colour target
+/// past the first written, the colour is copied first ("BLEND inputs are
+/// precoloured to R0-R3").
+fn emit_blend(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<()> {
+    let coverage = src_index(sh, sh.instr_src(i, 0))?;
+    let desc = src_index(sh, sh.instr_src(i, 1))?;
+    let rgba_src = sh.instr_src(i, 2);
+    let mut rgba = src_index(sh, rgba_src)?;
+    let ty = sh.index(i, NirIndex::SrcType).map_or(defect(), Ok)?;
+    let (f32, u32, size) = match ty {
+        t if t == i32::from(super::alu_type::FLOAT | 16) => (false, false, 16),
+        t if t == i32::from(super::alu_type::FLOAT | 32) => (true, false, 32),
+        t if t == i32::from(super::alu_type::UINT | 32) => (false, true, 32),
+        _ => return refuse("a blend_pan of a colour other than fp16, fp32 or uint32"),
+    };
+    if sh.def(sh.src_def(rgba_src)).comps != 4 || u32::from(sh.def(sh.src_def(rgba_src)).bits) != size {
+        return refuse("a blend_pan of other than four components of its type's size");
+    }
+    let sem = sh.io_semantics(i).map_or(defect(), Ok)?;
+    let rt = sem.location.wrapping_sub(super::io_fs::FRAG_RESULT_DATA0);
+    if rt >= 8 {
+        return defect();
+    }
+    if cx.copy_colour {
+        let t = p.temp().map_err(full)?;
+        make_vec_bits_to(p, cx, t, &[rgba; 4], &[0, 1, 2, 3], size)?;
+        rgba = Src::ssa(t);
+    }
+    let (lo, hi) = (cx.extract(desc, 0)?, cx.extract(desc, 1)?);
+    let sr_count = if size <= 16 { 2 } else { 4 };
+    let t = p.temp().map_err(full)?;
+    let blend = Op::Blend { sr_count, f32, u32 };
+    p.push(Ins::new(blend, &[Dest::ssa(t)], &[rgba, coverage, lo, hi, Src::NULL])).map_err(full)?;
+    let rec = &mut cx.fs;
+    rec.colour_outputs |= 1 << rt;
+    if rt == 0 {
+        rec.colour_f16 = size == 16;
+    }
+    Ok(())
 }
 
 /// `va_memory_access_from_nir` (:1567-1576): the stream of a store; a
@@ -608,15 +890,90 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE };
+    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false };
+    emit_block(p, &mut cx, sh, b)?;
+    select::preloads(p)?;
+    Ok(cx.rec)
+}
+
+/// The record of a fragment shader, from its NIR at selection
+/// (docs/notes/mali-shader-nir.md, section 6.2 item 5): what the old
+/// path's `MaliShader` takes for a fragment stage (`varyings`,
+/// `colour_outputs`, `colour_f16`, `rows`), as the NIR has it. The NIR
+/// names a varying by its slot after the link's compaction
+/// (`nir_opt_varyings`), not by its GL location: which location a slot
+/// holds is the link's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FsRecord {
+    /// The varying loads, in program order.
+    pub loads: [FsLoad; MAX_FS_LOADS],
+    pub nload: usize,
+    /// The colour targets written, bit i = target i (`blend_pan`'s
+    /// `FRAG_RESULT_DATA0 + i`; `MaliShader::colour_outputs`).
+    pub colour_outputs: u32,
+    /// Target 0 is written as fp16 (`blend[0].type`; `MaliShader::colour_f16`).
+    pub colour_f16: bool,
+    /// The rows of emit.rs the shader selected ([`emit::bit`]).
+    pub rows: u128,
+}
+
+/// The varying loads a fragment shader's record holds.
+pub const MAX_FS_LOADS: usize = 16;
+
+/// One `load_var_buf_pan`: its slot (`io location` past
+/// `VARYING_SLOT_VAR0`), its byte offset in the varying buffer, the fp32
+/// components it loads and those the program reads (bit k: component k).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FsLoad {
+    pub slot: u8,
+    pub offset: u16,
+    pub comps: u8,
+    pub read: u8,
+}
+
+impl FsLoad {
+    pub const NONE: FsLoad = FsLoad { slot: 0, offset: 0, comps: 0, read: 0 };
+}
+
+impl FsRecord {
+    pub const NONE: FsRecord =
+        FsRecord { loads: [FsLoad::NONE; MAX_FS_LOADS], nload: 0, colour_outputs: 0, colour_f16: false, rows: 0 };
+}
+
+/// Select a fragment shader (bifrost_compile.c:4409-4423, then
+/// `emit_block`): `sh` is its NIR at selection, one block, and
+/// `outputs_written` its `info.outputs_written` (bit `FRAG_RESULT_DATAi`
+/// for each target the shader writes; `nir_lower_fragcolor` sets all eight
+/// for gl_FragColor). The BIR goes into `p`, which must be empty; the
+/// record is returned. The uniform block is [`ubo_layout`]'s, which
+/// `finish_passes_nir` takes with `p` (`fragment` true).
+pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, outputs_written: u64, scratch: &Arena<'_>) -> R<FsRecord> {
+    if sh.stage != Stage::Fragment {
+        return refuse("a stage other than the fragment shader");
+    }
+    let b = sh.one_block("emit_block")?;
+    sh.index_ssa_defs();
+    p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
+    let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
+    let copy_colour = outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
+    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour };
+    emit_block(p, &mut cx, sh, b)?;
+    select::preloads(p)?;
+    cx.fs.rows = cx.rec.rows;
+    Ok(cx.fs)
+}
+
+/// `emit_block` (bifrost_compile.c:3672-3695) of the one block `b`:
+/// `bi_emit_instr` (:3626-3659) of each instruction.
+fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId) -> R<()> {
     let mut at = sh.block_first_instr(b);
     while !at.is_none() {
         let i = at;
         at = sh.instr_next(i);
         match sh.instr(i).kind {
-            Kind::LoadConst { .. } => emit_load_const(p, &mut cx, sh, i)?,
-            Kind::Alu { op, .. } => emit_alu(p, &mut cx, sh, i, op)?,
-            Kind::Intrinsic { op, num_components, .. } => emit_intrinsic(p, &mut cx, sh, i, op, num_components)?,
+            Kind::LoadConst { .. } => emit_load_const(p, cx, sh, i)?,
+            Kind::Alu { op, .. } => emit_alu(p, cx, sh, i, op)?,
+            Kind::Intrinsic { op, num_components, .. } => emit_intrinsic(p, cx, sh, i, op, num_components)?,
             Kind::Undef => return refuse("an undef (nir_lower_undef_to_zero leaves none)"),
             Kind::Tex(_) => return refuse("a texture look-up"),
             Kind::Phi => return refuse("a phi"),
@@ -624,8 +981,7 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
             Kind::Deref(_) => return refuse("a deref"),
         }
     }
-    select::preloads(p)?;
-    Ok(cx.rec)
+    Ok(())
 }
 
 /// The uniform block layout of one variant ([`UboLayout::from_loads`]):
