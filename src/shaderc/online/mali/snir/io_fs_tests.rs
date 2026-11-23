@@ -947,3 +947,368 @@ fn fs_inputs_refusals() {
     assert_eq!(inputs_refusal(var0, Some(&[generic(slot::VAR0, 256)])), "LD_VAR (an offset past LD_VAR_BUF's range)");
     assert_eq!(inputs_refusal(SYSVAL, Some(&LAYOUT)), "load_sample_id");
 }
+
+// ---- pan_nir_lower_fs_outputs (bifrost_nir.c:940, skip_atest false) ----
+
+/// fvgtest_green, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_GREEN_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x4  %1 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    16x4  %2 = f2fmp %1 (0.000000, 1.000000, 0.000000, 1.000000)
+               @store_output (%2, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_green, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_GREEN_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32x4   %3 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    16x4   %4 = f2fmp %3 (0.000000, 1.000000, 0.000000, 1.000000)
+    32     %5 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%5, %4) (wrmask=xyzw, access=none)
+    32     %6 = @load_cumulative_coverage_pan
+    32     %7 = deref_var &data_tmp (function_temp f16vec4)
+    16x4   %8 = @load_deref (%7) (access=none)
+    16     %9 = mov %8.w
+    32    %10 = @atest_pan (%6, %9)
+    32    %11 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %12 = @load_deref (%11) (access=none)
+    64    %13 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%10, %13, %12) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_FTCOORD_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:  // preds:
+    32x2  %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32x2  %3 = @load_var_buf_pan (%2 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32    %4 = load_const (0x00000000)
+    32x2  %5 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4  %6 = vec4 %3.x, %3.y, %5 (0x0, 0x3f800000).x, %5 (0x0, 0x3f800000).y
+    16x4  %7 = f2fmp %6
+               @store_output (%7, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_FTCOORD_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32x2   %5 = @load_var_buf_pan (%4 (0x0), %2) (src_type=float32, io location=32 slots=1)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32x2   %7 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4   %8 = vec4 %5.x, %5.y, %7 (0x0, 0x3f800000).x, %7 (0x0, 0x3f800000).y
+    16x4   %9 = f2fmp %8
+    32    %10 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%10, %9) (wrmask=xyzw, access=none)
+    32    %11 = @load_cumulative_coverage_pan
+    32    %12 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %13 = @load_deref (%12) (access=none)
+    16    %14 = mov %13.w
+    32    %15 = @atest_pan (%11, %14)
+    32    %16 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %17 = @load_deref (%16) (access=none)
+    64    %18 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%15, %18, %17) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_ALPHA2_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec3 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xyz, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = load_const (0x00000010 = 0.000000 = 16)
+    32x3   %3 = @load_var_buf_pan (%2 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    32x2   %4 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32x4   %7 = @load_var_buf_pan (%6 (0x0), %4) (src_type=float32, io location=32 slots=1)
+    32     %8 = load_const (0x00000000)
+    32x4   %9 = vec4 %3.x, %7.w, %7.x, %3.z
+    16x4  %10 = f2fmp %9
+                @store_output (%10, %8 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_ALPHA2_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x00000010 = 0.000000 = 16)
+    32x3   %5 = @load_var_buf_pan (%4 (0x10), %2) (src_type=float32, io location=33 slots=1)
+    32x2   %6 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32x4   %9 = @load_var_buf_pan (%8 (0x0), %6) (src_type=float32, io location=32 slots=1)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32x4  %11 = vec4 %5.x, %9.w, %9.x, %5.z
+    16x4  %12 = f2fmp %11
+    32    %13 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%13, %12) (wrmask=xyzw, access=none)
+    32    %14 = @load_cumulative_coverage_pan
+    32    %15 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %16 = @load_deref (%15) (access=none)
+    16    %17 = mov %16.w
+    32    %18 = @atest_pan (%14, %17)
+    32    %19 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %20 = @load_deref (%19) (access=none)
+    64    %21 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%18, %21, %20) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_NEGMUL_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:  // preds:
+    32x2  %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32x2  %3 = @load_var_buf_pan (%2 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32    %4 = load_const (0x00000000)
+    32    %5 = load_const (0x00000000 = 0.000000)
+    32    %6 = load_const (0x3f800000 = 1.000000)
+    32x4  %7 = vec4 %3.x, %3.y, %5 (0x0), %6 (0x3f800000)
+    16x4  %8 = f2fmp %7
+               @store_output (%8, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+               // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_NEGMUL_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32x2   %5 = @load_var_buf_pan (%4 (0x0), %2) (src_type=float32, io location=32 slots=1)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x3f800000 = 1.000000)
+    32x4   %9 = vec4 %5.x, %5.y, %7 (0x0), %8 (0x3f800000)
+    16x4  %10 = f2fmp %9
+    32    %11 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%11, %10) (wrmask=xyzw, access=none)
+    32    %12 = @load_cumulative_coverage_pan
+    32    %13 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %14 = @load_deref (%13) (access=none)
+    16    %15 = mov %14.w
+    32    %16 = @atest_pan (%12, %15)
+    32    %17 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %18 = @load_deref (%17) (access=none)
+    64    %19 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%16, %19, %18) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+/// case114_v, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_CASE114_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x2  %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32x4  %3 = @load_var_buf_pan (%2 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32    %4 = load_const (0x00000000)
+               @store_output (%3, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // fragColor
+               // succs: b1
+    block b1:
+}
+";
+/// case114_v, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_CASE114_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none vec4 data_tmp
+    block b0:   // preds:
+    32x4   %0 = load_const (0x00000000, 0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32x4   %5 = @load_var_buf_pan (%4 (0x0), %2) (src_type=float32, io location=32 slots=1)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = deref_var &data_tmp (function_temp vec4)
+                @store_deref (%7, %5) (wrmask=xyzw, access=none)
+    32     %8 = @load_cumulative_coverage_pan
+    32     %9 = deref_var &data_tmp (function_temp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32    %11 = mov %10.w
+    32    %12 = @atest_pan (%8, %11)
+    32    %13 = deref_var &data_tmp (function_temp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+    64    %15 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%12, %15, %14) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+                // succs: b1
+    block b1:
+}
+";
+
+fn outputs(before: &'static str, after: &'static str) {
+    let (progress, text) = run(before, |sh| pan_nir_lower_fs_outputs(sh, false));
+    assert!(progress);
+    assert_eq!(text, impl_of(after));
+}
+
+/// A mediump constant colour: an f16vec4 local (fvgtest_green).
+#[test]
+fn fs_outputs_of_a_constant() {
+    outputs(OUTPUTS_GREEN_BEFORE, OUTPUTS_GREEN_AFTER);
+}
+
+/// The colour of a highp varying (fvgtest_ftcoord).
+#[test]
+fn fs_outputs_of_a_highp_varying() {
+    outputs(OUTPUTS_FTCOORD_BEFORE, OUTPUTS_FTCOORD_AFTER);
+}
+
+/// Of two varyings of different widths (fsconv_alpha2).
+#[test]
+fn fs_outputs_of_varyings_of_two_widths() {
+    outputs(OUTPUTS_ALPHA2_BEFORE, OUTPUTS_ALPHA2_AFTER);
+}
+
+/// Of a mediump varying (negmul_vs_varying).
+#[test]
+fn fs_outputs_of_a_mediump_varying() {
+    outputs(OUTPUTS_NEGMUL_BEFORE, OUTPUTS_NEGMUL_AFTER);
+}
+
+/// A highp output of a GLSL ES 3.00 shader: a 32-bit vec4 local and a
+/// 32-bit alpha (case114_v).
+#[test]
+fn fs_outputs_of_a_highp_output() {
+    outputs(OUTPUTS_CASE114_BEFORE, OUTPUTS_CASE114_AFTER);
+}
+
+/// One store of a constant (a vec4 unless `comps` is 3) to `location`
+/// with `src_type`, as Mesa writes it.
+fn one_store(location: &str, src_type: &str, comps: u8) -> &'static str {
+    let (size, values) = match comps {
+        3 => ("32x3", "(0x00000000, 0x00000000, 0x00000000)"),
+        _ => ("32x4", "(0x00000000, 0x00000000, 0x00000000, 0x3f800000)"),
+    };
+    std::format!(
+        "impl main {{
+    block b0:  // preds:
+    {}  %0 = load_const {}
+    32    %1 = load_const (0x00000000)
+               @store_output (%0, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type={}, io location={} slots=1, xfb())
+               // succs: b1
+    block b1:
+}}
+",
+        size, values, src_type, location
+    )
+    .leak()
+}
+
+fn outputs_refusal(before: &'static str, skip_atest: bool) -> &'static str {
+    match refused(before, |sh| pan_nir_lower_fs_outputs(sh, skip_atest)) {
+        IoFsError::Refused { pass: "pan_nir_lower_fs_outputs", shape } => shape,
+        e => panic!("{:?}", e),
+    }
+}
+
+/// Each shape the port refuses, by name; the shader stays as it was.
+#[test]
+fn fs_outputs_refusals() {
+    let ok = one_store("FRAG_RESULT_DATA0", "float32", 4);
+    assert_eq!(outputs_refusal(ok, true), "skip_atest (a blit shader)");
+    assert_eq!(
+        outputs_refusal(one_store("FRAG_RESULT_DEPTH", "float32", 4), false),
+        "a depth, stencil or sample mask output"
+    );
+    assert_eq!(
+        outputs_refusal(one_store("FRAG_RESULT_COLOR", "float32", 4), false),
+        "FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"
+    );
+    assert_eq!(
+        outputs_refusal(one_store("FRAG_RESULT_DATA1", "float32", 4), false),
+        "a colour output other than the first (gl_FragData[n], n > 0)"
+    );
+    assert_eq!(
+        outputs_refusal(one_store("FRAG_RESULT_DATA0", "int32", 4), false),
+        "a colour output that is not a 16- or 32-bit float"
+    );
+    assert_eq!(
+        outputs_refusal(one_store("FRAG_RESULT_DATA0", "float32", 3), false),
+        "a colour store of fewer than 4 components or not at x"
+    );
+    const NOTHING: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+               // succs: b1
+    block b1:
+}
+";
+    assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour store");
+    assert_eq!(outputs_refusal(SYSVAL, false), "load_sample_id");
+}

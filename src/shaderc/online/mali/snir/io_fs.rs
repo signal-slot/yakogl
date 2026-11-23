@@ -37,9 +37,10 @@
 
 use super::super::MaliError;
 use super::io_vs::{slot, VaryingSlot};
-use super::nir_builder::{intrinsics_pass, src_as_const, store_var};
+use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var};
 use super::{
-    metadata, mode, AluType, BlockId, Builder, Cursor, InstrId, Ix, Kind, NirIndex, NirIntrinsic, Shader, Stage, Var,
+    metadata, mode, AluType, BaseType, BlockId, Builder, Cursor, InstrId, IoSemantics, Ix, Kind, NirIndex,
+    NirIntrinsic, Shader, Stage, Type, Var, VarId,
 };
 
 /// `gl_frag_result` (shader_enums.h).
@@ -353,5 +354,142 @@ fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingS
     /* nir_def_replace */
     sh.def_rewrite_uses(def, res);
     sh.instr_remove(load);
+    Ok(true)
+}
+
+// ---- pan_nir_lower_fs_outputs ----
+
+/// `pan_nir_lower_fs_outputs` (pan_nir_lower_fs_outputs.c:18-203) for one
+/// colour output: each `store_output` to `FRAG_RESULT_DATA0` becomes a
+/// store of the value to a local `data_tmp` (a vec4 of the store's type)
+/// and is removed; at the start the local's alpha is set to 1.0; at the
+/// end come the coverage (`load_cumulative_coverage_pan`), the local's
+/// alpha into `atest_pan`, and `blend_pan` of the local with render
+/// target 0's blend descriptor.
+///
+/// Refused: depth, stencil and sample-mask outputs (gl_FragDepth); more
+/// than one colour output (gl_FragData[n], n > 0) or a dual-source one;
+/// `FRAG_RESULT_COLOR` (a shader `nir_lower_fragcolor` has not run on); an
+/// integer colour; a store of fewer than four components or at a component
+/// other than x; an indirect store; a shader without a colour store; one
+/// that already has the Panfrost output intrinsics; `skip_atest` (a blit
+/// shader).
+pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
+    const PASS: &str = "pan_nir_lower_fs_outputs";
+    known_instructions(sh, PASS)?;
+    let refuse = |shape| Err(IoFsError::Refused { pass: PASS, shape });
+    if skip_atest {
+        return refuse("skip_atest (a blit shader)");
+    }
+    let mut has_store = false;
+    let mut has_pan_ops = false;
+    intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
+        match intrinsic_op(sh, i) {
+            Some(NirIntrinsic::AtestPan | NirIntrinsic::BlendPan) => {
+                has_pan_ops = true;
+                return Ok(false);
+            }
+            Some(NirIntrinsic::StoreOutput) => has_store = true,
+            _ => return Ok(false),
+        }
+        let io = sh.io_semantics(i).unwrap_or_default();
+        let src_type = AluType(index(sh, i, NirIndex::SrcType) as u8);
+        let value = sh.src_def(sh.instr_src(i, 0));
+        if !src_is_zero(sh, i, 1) {
+            return refuse("an indirect output store");
+        }
+        match io.location {
+            FRAG_RESULT_DEPTH | FRAG_RESULT_STENCIL | FRAG_RESULT_SAMPLE_MASK => {
+                return refuse("a depth, stencil or sample mask output")
+            }
+            FRAG_RESULT_COLOR => return refuse("FRAG_RESULT_COLOR (nir_lower_fragcolor has not run)"),
+            FRAG_RESULT_DATA0 => {}
+            _ => return refuse("a colour output other than the first (gl_FragData[n], n > 0)"),
+        }
+        if io.dual_source_blend_index {
+            return refuse("a dual-source colour output");
+        }
+        if src_type.base() != AluType::FLOAT || !matches!(src_type.size(), 16 | 32) {
+            return refuse("a colour output that is not a 16- or 32-bit float");
+        }
+        if index(sh, i, NirIndex::Component) != 0 || sh.def(value).comps != 4 {
+            return refuse("a colour store of fewer than 4 components or not at x");
+        }
+        Ok(false)
+    })?;
+    if !has_store {
+        return refuse("a fragment shader without a colour store");
+    }
+    if has_pan_ops {
+        return refuse("a shader with both store_output and the Panfrost output intrinsics");
+    }
+
+    /* gather_output_intrin, for FRAG_RESULT_DATA0 only (checked above) */
+    let mut data0: Option<VarId> = None;
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| gather_output_intrin(sh, i, &mut data0))?;
+    let Some(color0) = data0 else { return Ok(false) };
+
+    /* Default alpha to 1.0 for the sake of atest */
+    let at = sh.before_impl();
+    let mut b = Builder::at(sh, at);
+    let ty = b.sh.var(color0).ty;
+    let one = if ty.base == BaseType::Float16 {
+        b.load_const(16, &[0, 0, 0, 0x3c00])?
+    } else {
+        b.load_const(32, &[0, 0, 0, 0x3f80_0000])?
+    };
+    store_var(&mut b, color0, one, 0b1000)?;
+
+    b.cursor = b.sh.after_impl();
+    let coverage = b.intrinsic(NirIntrinsic::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
+    let whole = load_var(&mut b, color0)?;
+    let alpha = channel(&mut b, whole, 3)?;
+    let coverage = b.intrinsic(NirIntrinsic::AtestPan, 0, 32, &[coverage, alpha], &[])?;
+
+    /* The loop over the 8 render targets: only target 0 has a colour. */
+    let color = load_var(&mut b, color0)?;
+    let color_type = ty.alu_type();
+    let desc = b.intrinsic(NirIntrinsic::LoadBlendDescriptorPan, 0, 64, &[], &[Ix::Set(NirIndex::Base, 0)])?;
+    let io = IoSemantics { location: FRAG_RESULT_DATA0, num_slots: 1, ..Default::default() };
+    let ix = [Ix::Set(NirIndex::SrcType, color_type.0 as i32), Ix::Io(io)];
+    b.intrinsic(NirIntrinsic::BlendPan, 0, 0, &[coverage, desc, color], &ix)?;
+
+    /* nir_progress(true, impl, nir_metadata_control_flow) */
+    sh.metadata_preserve(metadata::CONTROL_FLOW);
+    Ok(true)
+}
+
+/// `gather_output_intrin` (pan_nir_lower_fs_outputs.c:18-88) for a
+/// `store_output` to `FRAG_RESULT_DATA0` at component 0 of a vec4.
+fn gather_output_intrin(sh: &mut Shader, intrin: InstrId, data0: &mut Option<VarId>) -> R<bool> {
+    if intrinsic_op(sh, intrin) != Some(NirIntrinsic::StoreOutput) {
+        return Ok(false);
+    }
+    let data = sh.src_def(sh.instr_src(intrin, 0));
+    let src_type = AluType(index(sh, intrin, NirIndex::SrcType) as u8);
+    let var = match *data0 {
+        Some(v) => v,
+        None => {
+            /* nir_get_glsl_base_type_for_nir_type, glsl_vector_type, 4 */
+            let base = if src_type.size() == 16 { BaseType::Float16 } else { BaseType::Float };
+            let v = sh.var_create(Var {
+                mode: mode::FUNCTION_TEMP,
+                ty: Type::vec(base, 4),
+                precision: 0,
+                location: 0,
+                location_frac: 0,
+                driver_location: 0,
+                name: "data_tmp",
+            })?;
+            *data0 = Some(v);
+            v
+        }
+    };
+    /* nir_shift_channels by 0 to 4 components is the value itself
+     * (nir_resize_vector of a vec4). */
+    let write_mask = index(sh, intrin, NirIndex::WriteMask) as u32;
+    let mut b = Builder::at(sh, Cursor::AfterInstr(intrin));
+    store_var(&mut b, var, data, write_mask)?;
+    sh.instr_remove(intrin);
     Ok(true)
 }
