@@ -13,7 +13,7 @@ extern crate std;
 use std::boxed::Box;
 use std::string::ToString;
 
-use super::super::bir::Cmpf;
+use super::super::bir::{clamp, Cmpf};
 use super::super::emit::{self, Alu, Row};
 use super::select_tests::{fragment_dump, fs_program, fs_reference, Verdict};
 use crate::shaderc::online::store;
@@ -119,10 +119,20 @@ fn the_fp32_transcendental_rows_select_as_mesa() {
     rows_select_as_mesa(&TRANSC_32);
 }
 
+/// `fclamp_pos` of a mediump pair (`bi_fclamp_to(b, 16, ..)` with
+/// `BI_CLAMP_CLAMP_0_INF`, bifrost_compile.c:2893-2897), folded into the
+/// pair's producer (gm2_nonfin_3's `max(v, 0.0)`).
+const FCLAMP_16: [(&str, Row); 1] = [("gm2_nonfin_3", row(Alu::Fclamp(clamp::ZERO_INF), 16, 2))];
+
+#[test]
+fn the_16bit_fclamp_pos_of_a_pair_selects_as_mesa() {
+    rows_select_as_mesa(&FCLAMP_16);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 4] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32];
+    let lists: [&[(&str, Row)]; 5] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
