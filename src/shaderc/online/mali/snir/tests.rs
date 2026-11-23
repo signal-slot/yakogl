@@ -12,6 +12,7 @@ use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
+use super::parse::printed;
 use super::print;
 use super::*;
 use crate::shaderc::online::arena::Arena;
@@ -553,4 +554,230 @@ fn alu_create_keeps_a_swizzle_inside_the_source() {
     let swz = |sh: &Shader, d: DefId| sh.src(sh.instr_src(sh.def_instr(d), 0)).swizzle;
     assert_eq!(swz(&sh, m)[..4], [0, 1, 0, 0]);
     assert_eq!(swz(&sh, n)[..4], [0, 1, 1, 1]);
+}
+
+/// A variable of `mode` for the drawn cases.
+pub(super) fn var<'a>(sh: &mut Shader<'_, 'a>, mode: u32, vec: u8, precision: u8, name: &'a str) -> VarId {
+    let location = if mode == mode::FUNCTION_TEMP { 0 } else { -1 };
+    sh.var_create(Var {
+        mode,
+        ty: Type::vec(BaseType::Float, vec),
+        precision,
+        location,
+        location_frac: 0,
+        driver_location: 0,
+        name,
+    })
+    .unwrap()
+}
+
+/// `store_deref` with Mesa's indices.
+pub(super) fn store(b: &mut Builder, deref: DefId, value: DefId, comps: u8, wrmask: i32) {
+    let ix = [Ix::Set(NirIndex::WriteMask, wrmask), Ix::Set(NirIndex::Access, 0)];
+    b.intrinsic(NirIntrinsic::StoreDeref, comps, 0, &[deref, value], &ix).unwrap();
+}
+
+/// `load_deref` with Mesa's indices.
+pub(super) fn load(b: &mut Builder, deref: DefId, comps: u8) -> DefId {
+    b.intrinsic(NirIntrinsic::LoadDeref, comps, 32, &[deref], &[Ix::Set(NirIndex::Access, 0)]).unwrap()
+}
+
+/// The vertex shader `gl_Position = vec4(a_pos.xy, u_w, 1.0);` (a_pos a
+/// vec3 attribute, u_w a float uniform) as Mesa 26.2.1 has it after
+/// `nir_lower_var_copies` in the linker (the dump drawn with
+/// `NIR_DEBUG=print_vs` on the drm-shim): the constructor `vec_ctor` and
+/// the constant `const_temp` are function temporaries, written by masked
+/// stores.
+pub(super) fn vec_ctor(sh: &mut Shader) {
+    let a_pos = var(sh, mode::SHADER_IN, 3, 1, "a_pos");
+    let pos = var(sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+    let u_w = var(sh, mode::UNIFORM, 1, 1, "u_w");
+    let vec_ctor = var(sh, mode::FUNCTION_TEMP, 4, 1, "vec_ctor");
+    let const_temp = var(sh, mode::FUNCTION_TEMP, 1, 0, "const_temp");
+    let at = sh.after_impl();
+    let mut b = Builder::at(sh, at);
+    let d0 = b.deref_var(const_temp).unwrap();
+    let d1 = b.imm_f32(1.0).unwrap();
+    store(&mut b, d0, d1, 1, 0x1);
+    let d2 = b.deref_var(vec_ctor).unwrap();
+    let d3 = b.deref_var(const_temp).unwrap();
+    let d4 = load(&mut b, d3, 1);
+    let d5 = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(d4, &[0, 0, 0, 0])]).unwrap();
+    store(&mut b, d2, d5, 4, 0x8);
+    let d6 = b.deref_var(vec_ctor).unwrap();
+    let d7 = b.deref_var(a_pos).unwrap();
+    let d8 = load(&mut b, d7, 3);
+    let d9 = b.alu_comps(NirOp::Mov, 2, &[AluSrc::swz(d8, &[0, 1])]).unwrap();
+    let d10 = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(d9, &[0, 1, 0, 0])]).unwrap();
+    store(&mut b, d6, d10, 4, 0x3);
+    let d11 = b.deref_var(vec_ctor).unwrap();
+    let d12 = b.deref_var(u_w).unwrap();
+    let d13 = load(&mut b, d12, 1);
+    let d14 = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(d13, &[0, 0, 0, 0])]).unwrap();
+    store(&mut b, d11, d14, 4, 0x4);
+    let d15 = b.deref_var(pos).unwrap();
+    let d16 = b.deref_var(vec_ctor).unwrap();
+    let d17 = load(&mut b, d16, 4);
+    store(&mut b, d15, d17, 4, 0xf);
+}
+
+/// The printer writes the function temporaries' `decl_var` lines and the
+/// derefs, loads and stores as Mesa printed [`vec_ctor`].
+#[test]
+fn the_printer_writes_locals_as_mesa_printed_them() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    vec_ctor(&mut sh);
+    let want = "
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %3 = deref_var &const_temp (function_temp float)
+    32     %4 = @load_deref (%3) (access=none)
+    32x4   %5 = mov %4.xxxx
+                @store_deref (%2, %5) (wrmask=w, access=none)
+    32     %6 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %7 = deref_var &a_pos (shader_in highp vec3)
+    32x3   %8 = @load_deref (%7) (access=none)
+    32x2   %9 = mov %8.xy
+    32x4  %10 = mov %9.xyxx
+                @store_deref (%6, %10) (wrmask=xy, access=none)
+    32    %11 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %12 = deref_var &u_w (uniform highp float)
+    32    %13 = @load_deref (%12) (access=none)
+    32x4  %14 = mov %13.xxxx
+                @store_deref (%11, %14) (wrmask=z, access=none)
+    32    %15 = deref_var &gl_Position (shader_out highp vec4)
+    32    %16 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+                @store_deref (%15, %17) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+    assert_eq!(printed(&mut sh), want);
+}
+
+/// The vertex shader `gl_Position = vec4(a_pos.xy, u_w, 1.0);
+/// v = vec4(u_w, a_pos.z, a_pos.y, 2.0);` after `nir_lower_var_copies` in
+/// the linker (drawn as [`vec_ctor`]): two constructors, so two locals of
+/// each name, which Mesa's printer names `vec_ctor#0` and `const_temp#1`.
+pub(super) fn two_vec_ctors(sh: &mut Shader) {
+    let a_pos = var(sh, mode::SHADER_IN, 3, 1, "a_pos");
+    let pos = var(sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+    let v = var(sh, mode::SHADER_OUT, 4, 1, "v");
+    let u_w = var(sh, mode::UNIFORM, 1, 1, "u_w");
+    let ctor0 = var(sh, mode::FUNCTION_TEMP, 4, 1, "vec_ctor");
+    let temp0 = var(sh, mode::FUNCTION_TEMP, 1, 0, "const_temp");
+    let ctor1 = var(sh, mode::FUNCTION_TEMP, 4, 1, "vec_ctor");
+    let temp1 = var(sh, mode::FUNCTION_TEMP, 1, 0, "const_temp");
+    let at = sh.after_impl();
+    let mut b = Builder::at(sh, at);
+    let splat = |b: &mut Builder, d: DefId| b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(d, &[0, 0, 0, 0])]).unwrap();
+    let d = b.deref_var(temp0).unwrap();
+    let c = b.imm_f32(1.0).unwrap();
+    store(&mut b, d, c, 1, 0x1);
+    let d = b.deref_var(temp1).unwrap();
+    let c = b.imm_f32(2.0).unwrap();
+    store(&mut b, d, c, 1, 0x1);
+    /* gl_Position */
+    let d = b.deref_var(ctor0).unwrap();
+    let t = b.deref_var(temp0).unwrap();
+    let t = load(&mut b, t, 1);
+    let t = splat(&mut b, t);
+    store(&mut b, d, t, 4, 0x8);
+    let d = b.deref_var(ctor0).unwrap();
+    let a = b.deref_var(a_pos).unwrap();
+    let a = load(&mut b, a, 3);
+    let a = b.alu_comps(NirOp::Mov, 2, &[AluSrc::swz(a, &[0, 1])]).unwrap();
+    let a = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(a, &[0, 1, 0, 0])]).unwrap();
+    store(&mut b, d, a, 4, 0x3);
+    let d = b.deref_var(ctor0).unwrap();
+    let u = b.deref_var(u_w).unwrap();
+    let u = load(&mut b, u, 1);
+    let u = splat(&mut b, u);
+    store(&mut b, d, u, 4, 0x4);
+    let o = b.deref_var(pos).unwrap();
+    let d = b.deref_var(ctor0).unwrap();
+    let l = load(&mut b, d, 4);
+    store(&mut b, o, l, 4, 0xf);
+    /* v */
+    let d = b.deref_var(ctor1).unwrap();
+    let t = b.deref_var(temp1).unwrap();
+    let t = load(&mut b, t, 1);
+    let t = splat(&mut b, t);
+    store(&mut b, d, t, 4, 0x8);
+    let d = b.deref_var(ctor1).unwrap();
+    let u = b.deref_var(u_w).unwrap();
+    let u = load(&mut b, u, 1);
+    let u = splat(&mut b, u);
+    store(&mut b, d, u, 4, 0x1);
+    for (lane, mask) in [(2u8, 0x2), (1, 0x4)] {
+        let d = b.deref_var(ctor1).unwrap();
+        let a = b.deref_var(a_pos).unwrap();
+        let a = load(&mut b, a, 3);
+        let a = b.alu_comps(NirOp::Mov, 1, &[AluSrc::swz(a, &[lane])]).unwrap();
+        let a = splat(&mut b, a);
+        store(&mut b, d, a, 4, mask);
+    }
+    let o = b.deref_var(v).unwrap();
+    let d = b.deref_var(ctor1).unwrap();
+    let l = load(&mut b, d, 4);
+    store(&mut b, o, l, 4, 0xf);
+}
+
+/// Two locals of one name print as `get_name` names them: the second
+/// gets `#0`, the next such one `#1` (one counter).
+#[test]
+fn the_printer_names_locals_as_mesa_does() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    two_vec_ctors(&mut sh);
+    let got = printed(&mut sh);
+    let want_head = "
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor#0
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#1 (function_temp float)
+    32     %3 = load_const (0x40000000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+";
+    let want_tail = "
+    32    %28 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %29 = deref_var &a_pos (shader_in highp vec3)
+    32x3  %30 = @load_deref (%29) (access=none)
+    32    %31 = mov %30.z
+    32x4  %32 = mov %31.xxxx
+                @store_deref (%28, %32) (wrmask=y, access=none)
+    32    %33 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %34 = deref_var &a_pos (shader_in highp vec3)
+    32x3  %35 = @load_deref (%34) (access=none)
+    32    %36 = mov %35.y
+    32x4  %37 = mov %36.xxxx
+                @store_deref (%33, %37) (wrmask=z, access=none)
+    32    %38 = deref_var &v (shader_out highp vec4)
+    32    %39 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32x4  %40 = @load_deref (%39) (access=none)
+                @store_deref (%38, %40) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+    assert!(got.starts_with(want_head), "{got}");
+    assert!(got.ends_with(want_tail), "{got}");
 }
