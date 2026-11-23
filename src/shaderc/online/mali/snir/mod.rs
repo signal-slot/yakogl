@@ -57,6 +57,7 @@ pub mod nir_builder;
 pub mod opcodes;
 pub mod opt_move;
 pub mod opt_sink;
+pub mod opt_vectorize;
 #[cfg(test)]
 mod parse;
 pub mod print;
