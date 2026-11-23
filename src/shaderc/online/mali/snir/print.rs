@@ -61,6 +61,7 @@ struct State<'o, 't> {
     divergence_valid: bool,
     float_types: &'t [u64],
     int_types: &'t [u64],
+    var_suffix: &'t [u32],
 }
 
 fn bit(set: &[u64], i: u32) -> bool {
@@ -88,6 +89,7 @@ pub fn function_impl(sh: &mut Shader, name: &str, out: &mut dyn Write) -> R {
     let float_types = arena.alloc_filled::<u64>(words, 0).map_err(|_| PrintError::OutOfScratch)?;
     let int_types = arena.alloc_filled::<u64>(words, 0).map_err(|_| PrintError::OutOfScratch)?;
     gather_types(sh, float_types, int_types);
+    let var_suffix = var_suffixes(sh)?;
     let mut st = State {
         out,
         max_dest_index: sh.imp.ssa_alloc,
@@ -95,6 +97,7 @@ pub fn function_impl(sh: &mut Shader, name: &str, out: &mut dyn Write) -> R {
         divergence_valid: sh.imp.valid_metadata & metadata::DIVERGENCE != 0,
         float_types,
         int_types,
+        var_suffix,
     };
     write!(st.out, "\nimpl {} {{\n", name)?;
     for v in 0..sh.num_vars() {
@@ -1458,50 +1461,50 @@ fn for_each_declared_var(sh: &Shader, f: &mut dyn FnMut(VarId) -> bool) -> bool 
 /// `<name>#<n>` with `n` counting such renames from 0. Mesa's set of taken
 /// names also holds the type names printed before; a GLSL ES variable
 /// cannot be named like a type (they are keywords) and the passes name
-/// theirs otherwise, so the types are not tracked.
-fn print_var_name(sh: &Shader, st: &mut State, target: VarId) -> R {
-    let mut index = 0u32;
-    let mut found: Option<Option<u32>> = None;
-    let mut earlier = [VarId::NONE; 64];
+/// theirs otherwise, so the types are not tracked. Each variable's suffix
+/// is [`NO_SUFFIX`], the rename's number, or [`NOT_DECLARED`].
+fn var_suffixes<'t>(sh: &Shader<'_, 't>) -> Result<&'t [u32], PrintError> {
+    let n = sh.num_vars() as usize;
+    let suffix = sh.arena.alloc_filled::<u32>(n, NOT_DECLARED).map_err(|_| PrintError::OutOfScratch)?;
+    let named = sh.arena.alloc_filled::<VarId>(n, VarId::NONE).map_err(|_| PrintError::OutOfScratch)?;
     let mut count = 0usize;
-    let mut overflow = false;
+    let mut index = 0u32;
     for_each_declared_var(sh, &mut |v| {
         let name = sh.var(v).name;
-        let taken = name.is_empty() || earlier[..count].iter().any(|&e| sh.var(e).name == name);
-        let suffix = if taken {
+        if name.is_empty() || named[..count].iter().any(|&e| sh.var(e).name == name) {
+            suffix[v.0 as usize] = index;
             index += 1;
-            Some(index - 1)
         } else {
-            if count == earlier.len() {
-                overflow = true;
-                return true;
-            }
-            earlier[count] = v;
+            suffix[v.0 as usize] = NO_SUFFIX;
+            named[count] = v;
             count += 1;
-            None
-        };
-        if v == target {
-            found = Some(suffix);
-            return true;
         }
         false
     });
-    if overflow {
-        return Err(PrintError::Unsupported("more than 64 variable names"));
-    }
-    let Some(suffix) = found else {
-        /* Not declared (an output without a location): Mesa names it at
-         * its first deref. Its own name when no declared variable has it. */
-        let name = sh.var(target).name;
-        if name.is_empty() || earlier[..count].iter().any(|&e| sh.var(e).name == name) {
-            return Err(PrintError::Unsupported("an undeclared variable whose name is taken"));
+    Ok(suffix)
+}
+
+/// [`var_suffixes`]: printed without a suffix.
+const NO_SUFFIX: u32 = u32::MAX;
+/// [`var_suffixes`]: not declared.
+const NOT_DECLARED: u32 = u32::MAX - 1;
+
+fn print_var_name(sh: &Shader, st: &mut State, target: VarId) -> R {
+    let name = sh.var(target).name;
+    match st.var_suffix[target.0 as usize] {
+        NOT_DECLARED => {
+            /* Not declared (an output without a location): Mesa names it
+             * at its first deref. Its own name when no declared variable
+             * has it. */
+            let taken =
+                (0..sh.num_vars()).any(|w| st.var_suffix[w as usize] == NO_SUFFIX && sh.var(VarId(w)).name == name);
+            if name.is_empty() || taken {
+                return Err(PrintError::Unsupported("an undeclared variable whose name is taken"));
+            }
+            st.out.write_str(name)?;
         }
-        st.out.write_str(name)?;
-        return Ok(());
-    };
-    st.out.write_str(sh.var(target).name)?;
-    if let Some(n) = suffix {
-        write!(st.out, "#{}", n)?;
+        NO_SUFFIX => st.out.write_str(name)?,
+        n => write!(st.out, "{}#{}", name, n)?,
     }
     Ok(())
 }
