@@ -44,7 +44,11 @@
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
 pub mod intrinsics;
+#[cfg(test)]
+mod io_vs_tests;
 pub mod opcodes;
+#[cfg(test)]
+mod parse;
 pub mod print;
 #[cfg(test)]
 mod tables_tests;

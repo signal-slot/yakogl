@@ -22,9 +22,8 @@
 //! "nan", "-inf").
 //!
 //! Not printed yet, refused with [`PrintError::Unsupported`]: texture
-//! instructions (step S14), function-temp declarations (`decl_var` inside
-//! the body; they live only until `nir_lower_vars_to_ssa`), a variable
-//! name that is empty or shared (Mesa renames those), and the intrinsic
+//! instructions (step S14), a variable Mesa's printer would not declare
+//! (an input or output hidden by another of the same slot), and the intrinsic
 //! indices whose names need tables no ES 2 shader reaches (formats,
 //! descriptor and resource types, cooperative matrices, ray queries).
 //! Debug info and annotations are not modelled (Mesa prints neither
@@ -34,7 +33,7 @@ use core::fmt::{self, Write};
 
 use super::{
     fp, metadata, mode, AluType, BaseType, BlockId, CfId, CfKind, CfList, DefId, DerefType, InstrId, JumpKind, Kind,
-    NirIndex, Shader, SrcId, Stage, Type,
+    NirIndex, Shader, SrcId, Stage, Type, VarId,
 };
 
 /// Why printing stopped.
@@ -90,8 +89,9 @@ pub fn function_impl(sh: &mut Shader, name: &str, out: &mut dyn Write) -> R {
     };
     write!(st.out, "\nimpl {} {{\n", name)?;
     for v in 0..sh.num_vars() {
-        if sh.var(super::VarId(v)).mode == mode::FUNCTION_TEMP {
-            return Err(PrintError::Unsupported("decl_var of a function temporary"));
+        if sh.var(VarId(v)).mode == mode::FUNCTION_TEMP {
+            indent(&mut st, 1)?;
+            print_local_var_decl(sh, &mut st, VarId(v))?;
         }
     }
     print_cf_list(sh, &mut st, sh.imp.body, 1)?;
@@ -836,35 +836,36 @@ fn print_alu_type(st: &mut State, t: AluType) -> R {
     Ok(())
 }
 
+/// The `print_access` names by bit: ACCESS_COHERENT is bit 0 ...
+/// ACCESS_ESTREAM_PAN bit 22 (shader_enums.h:1091-1292).
+pub(super) const ACCESS_NAMES: [&str; 23] = [
+    "coherent",
+    "restrict",
+    "volatile",
+    "writeonly",
+    "readonly",
+    "non-uniform",
+    "reorderable",
+    "non-temporal",
+    "include-helpers",
+    "is-swizzled-amd",
+    "uses-format-amd",
+    "fmask-lowered-amd",
+    "speculatable",
+    "cp-ge-coherent-amd",
+    "in-bounds",
+    "keep-scalar",
+    "smem-amd",
+    "skip-helpers",
+    "atomic",
+    "fused-eu-disable-intel",
+    "sparse",
+    "istream-pan",
+    "estream-pan",
+];
+
 /// `print_access`.
 fn print_access(st: &mut State, access: u32, sep: &str) -> R {
-    /* By bit: ACCESS_COHERENT is bit 0 ... ACCESS_ESTREAM_PAN bit 22
-     * (shader_enums.h:1091-1292). */
-    const NAMES: [&str; 23] = [
-        "coherent",
-        "restrict",
-        "volatile",
-        "writeonly",
-        "readonly",
-        "non-uniform",
-        "reorderable",
-        "non-temporal",
-        "include-helpers",
-        "is-swizzled-amd",
-        "uses-format-amd",
-        "fmask-lowered-amd",
-        "speculatable",
-        "cp-ge-coherent-amd",
-        "in-bounds",
-        "keep-scalar",
-        "smem-amd",
-        "skip-helpers",
-        "atomic",
-        "fused-eu-disable-intel",
-        "sparse",
-        "istream-pan",
-        "estream-pan",
-    ];
     if access == 0 {
         st.out.write_str("none")?;
         return Ok(());
@@ -874,7 +875,7 @@ fn print_access(st: &mut State, access: u32, sep: &str) -> R {
     let mut first = true;
     for b in ORDER {
         if access & (1 << b) != 0 {
-            write!(st.out, "{}{}", if first { "" } else { sep }, NAMES[b as usize])?;
+            write!(st.out, "{}{}", if first { "" } else { sep }, ACCESS_NAMES[b as usize])?;
             first = false;
         }
     }
@@ -911,7 +912,7 @@ fn mode_str(bit: u32) -> &'static str {
     }
 }
 
-const VERT_ATTRIB_NAMES: [&str; 32] = [
+pub(super) const VERT_ATTRIB_NAMES: [&str; 32] = [
     "VERT_ATTRIB_POS",
     "VERT_ATTRIB_NORMAL",
     "VERT_ATTRIB_COLOR0",
@@ -946,7 +947,7 @@ const VERT_ATTRIB_NAMES: [&str; 32] = [
     "VERT_ATTRIB_EDGEFLAG",
 ];
 
-const VARYING_SLOT_NAMES: [&str; 32] = [
+pub(super) const VARYING_SLOT_NAMES: [&str; 32] = [
     "VARYING_SLOT_POS",
     "VARYING_SLOT_COL0",
     "VARYING_SLOT_COL1",
@@ -1371,13 +1372,7 @@ fn print_deref(sh: &Shader, st: &mut State, i: InstrId) -> R {
 fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) -> R {
     let Kind::Deref(dr) = sh.instr(i).kind else { return Ok(()) };
     if dr.deref_type == DerefType::Var {
-        let var = sh.var(dr.var);
-        let unique = (0..sh.num_vars()).filter(|&v| sh.var(super::VarId(v)).name == var.name).count() == 1;
-        if var.name.is_empty() || !unique {
-            return Err(PrintError::Unsupported("a variable without a unique name"));
-        }
-        st.out.write_str(var.name)?;
-        return Ok(());
+        return print_var_name(sh, st, dr.var);
     }
     let parent = sh.instr_src(i, 0);
     let index = sh.instr_src(i, 1);
@@ -1404,6 +1399,111 @@ fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) 
         print_src(sh, st, index, AluType::INVALID)?;
         st.out.write_str("]")?;
     }
+    Ok(())
+}
+
+// ---- variable declarations and names ----
+
+/// The variables in the order `nir_print_shader` declares them
+/// (nir_print.c:3134-3155, then `print_function_impl` :2653-2656): the
+/// shader's by mode bit, inputs and outputs by location and then
+/// `location_frac` (the last variable of a slot wins, as `vars[]` is
+/// overwritten), the others in list order; then the function temporaries.
+/// `f` returns true to stop; the result is whether it did.
+fn for_each_declared_var(sh: &Shader, f: &mut dyn FnMut(VarId) -> bool) -> bool {
+    let n = sh.num_vars();
+    for bit in 0..32u32 {
+        let m = 1u32 << bit;
+        if m == mode::FUNCTION_TEMP {
+            continue;
+        }
+        if m == mode::SHADER_IN || m == mode::SHADER_OUT {
+            for loc in 0..128 {
+                for frac in 0..4u8 {
+                    let last = (0..n).rev().map(VarId).find(|&v| {
+                        let var = sh.var(v);
+                        var.mode == m && var.location == loc && var.location_frac == frac
+                    });
+                    if let Some(v) = last {
+                        if f(v) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } else {
+            for v in (0..n).map(VarId) {
+                if sh.var(v).mode == m && f(v) {
+                    return true;
+                }
+            }
+        }
+    }
+    for v in (0..n).map(VarId) {
+        if sh.var(v).mode == mode::FUNCTION_TEMP && f(v) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `get_var_name` (nir_print.c:552-595) as the declarations leave it: in
+/// declaration order, a name already taken (or an empty one) becomes
+/// `<name>#<n>` with `n` counting such renames from 0. Mesa's set of taken
+/// names also holds the type names printed before; a GLSL ES variable
+/// cannot be named like a type (they are keywords) and the passes name
+/// theirs otherwise, so the types are not tracked.
+fn print_var_name(sh: &Shader, st: &mut State, target: VarId) -> R {
+    let mut index = 0u32;
+    let mut found: Option<Option<u32>> = None;
+    let mut earlier = [VarId::NONE; 64];
+    let mut count = 0usize;
+    let mut overflow = false;
+    for_each_declared_var(sh, &mut |v| {
+        let name = sh.var(v).name;
+        let taken = name.is_empty() || earlier[..count].iter().any(|&e| sh.var(e).name == name);
+        let suffix = if taken {
+            index += 1;
+            Some(index - 1)
+        } else {
+            if count == earlier.len() {
+                overflow = true;
+                return true;
+            }
+            earlier[count] = v;
+            count += 1;
+            None
+        };
+        if v == target {
+            found = Some(suffix);
+            return true;
+        }
+        false
+    });
+    if overflow {
+        return Err(PrintError::Unsupported("more than 64 variable names"));
+    }
+    let Some(suffix) = found else {
+        return Err(PrintError::Unsupported("a variable nir_print_shader does not declare"));
+    };
+    st.out.write_str(sh.var(target).name)?;
+    if let Some(n) = suffix {
+        write!(st.out, "#{}", n)?;
+    }
+    Ok(())
+}
+
+/// `print_var_decl` (nir_print.c:956-1063) of a function temporary: no
+/// mode name, no location; the interpolation and access of a variable a
+/// pass makes are NONE and none.
+fn print_local_var_decl(sh: &Shader, st: &mut State, v: VarId) -> R {
+    let var = sh.var(v);
+    st.out.write_str("decl_var  INTERP_MODE_NONE none ")?;
+    st.out.write_str(["", "highp ", "mediump ", "lowp "][var.precision as usize & 3])?;
+    print_type_name(st, var.ty)?;
+    st.out.write_str(" ")?;
+    print_var_name(sh, st, v)?;
+    st.out.write_str("\n")?;
     Ok(())
 }
 
