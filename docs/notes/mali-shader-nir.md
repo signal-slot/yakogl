@@ -354,11 +354,11 @@ transition tables. That decides the next points.
 row replaces `tools/check.sh:3186-3190` and runs on `MESA_PAN_TREE`:
 `python3 -I tools/mali/gen_nir_tables.py "$MESA_PAN_TREE" --out <dir>`, then
 `cmp` of each output with the committed file. A second check proves the
-folds: a C file `tools/mali/nir_fold_vectors.c` (not in the tree: removed or never committed), built inside the Mesa tree
+folds: a C file `tools/mali/nir_fold_vectors.c`, built inside the Mesa tree
 like `pan_shc.c`, calls Mesa's `nir_eval_const_opcode` for every reachable
 op on a fixed grid of inputs (zeros, signed zeros, ones, denormals, NaN,
 infinities, a seeded random set) and prints `op bits inputs -> output`. The
-committed `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed) must equal its output,
+committed `tools/mali/testdata/nir_fold_vectors.txt` must equal its output,
 and a Rust test (`snir/fold.rs` tests) must give the same outputs. The
 existing pattern for both is the blend reference row (`check.sh:3170-3185`).
 
@@ -720,7 +720,7 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
   gets (`compile_pair` in `tests/mali_ref/mod.rs:189`, the GL program's
   relink and link). The old path runs as today.
 - **In `snir/` unit tests:** the printer, the passes and the folds against
-  hand cases and `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed).
+  hand cases and `tools/mali/testdata/nir_fold_vectors.txt`.
 
 ### 7.2 How results are compared
 
@@ -840,7 +840,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S1** snir core | `snir/mod.rs` (section 2.2: defs, srcs, instrs, blocks, cf tree, vars, linked use lists, cursors, builder), `snir/print.rs` | 1,800 | 5 | unit tests: use-list order after insert/rewrite/rewrite-all/remove equals the order `nir.c:1231-1262`, `:1739-1745` and `nir.h:4873-4880` give on hand cases; the printer reproduces `fbload_fbload.stderr:21-50` from a hand-built NIR | none |
 | **S2** generator, ops | `tools/mali/gen_nir_tables.py` (loader, condition evaluator, `NirOp` + info, `NirIntrinsic` subset), `snir/opcodes.rs`, `snir/intrinsics.rs`, check.sh row (regenerate + cmp), `tools/mali/snir_ops.txt` | 450 | 3 | the gate row; a test that the evaluator gives the old table's 18 known strings the old values | none |
 | **S3** generator, rules | `gen_nir_tables.py` rules part; `snir/rules_{opt,late,bifrost}.rs` | 350 | 3 | the gate row; the blend subset of the new tables lists the same 207 transforms in the same order as `blend_nir_rules.rs` | S2 |
-| **S4** generator, folds | `gen_nir_tables.py` fold part (C subset to Rust); `snir/fold.rs`, `snir/fold_helpers.rs`; `tools/mali/nir_fold_vectors.c` (not in the tree: removed or never committed), `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed) | 1,250 | 5 | Rust folds equal Mesa's vectors bit for bit; gate row rebuilds the vectors | S2 |
+| **S4** generator, folds | `gen_nir_tables.py` fold part (C subset to Rust); `snir/fold.rs`, `snir/fold_helpers.rs`; `tools/mali/nir_fold_vectors.c`, `tools/mali/testdata/nir_fold_vectors.txt` | 1,250 | 5 | Rust folds equal Mesa's vectors bit for bit; gate row rebuilds the vectors | S2 |
 | **S5** nir_search | `snir/search.rs` (from `blend_nir.rs:2102-2655`: automaton with item bitsets, matching with comm orders and Mesa's limits, `fp_math_ctrl`, conditions, replacement with bit sizes), `snir/fp_class.rs` (from `:1566-2048`) | 1,200 | 5 | unit cases from `nir_search.c`; then S8 | S1, S3, S4 |
 | **S6a** passes, basic | `snir/opt_copy_prop.rs`, `opt_dce.rs`, `opt_cse.rs` (`nir_instr_set.c` semantics), `opt_constant_folding.rs`, `lower_load_const_to_scalar.rs`, `opt_undef.rs`, `lower_undef_to_zero` | 900 | 4 | unit cases; S8 | S1, S4 |
 | **S6b** passes, shape | `lower_alu_width.rs`, `opt_vectorize.rs`, `opt_shrink_vectors.rs`, `opt_move.rs`, `opt_sink.rs`, `lower_flrp.rs`, `lower_vars_to_ssa.rs` (one block, masked stores as `nir_lower_vars_to_ssa.c:710-750`) | 1,600 | 5 | unit cases; S8 for the blend-shared ones | S1 |
