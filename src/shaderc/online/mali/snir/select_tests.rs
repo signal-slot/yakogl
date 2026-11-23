@@ -892,7 +892,7 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
 /// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
 /// texture descriptors, the sampler descriptors and the cube maps its
 /// record names).
-const TEX_REFS: [(&str, &str, u64, u64, u64); 7] = [
+const TEX_REFS: [(&str, &str, u64, u64, u64); 8] = [
     ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
     ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
     ("deqp_fmaloc_tk_rnd_bias", "a 2D look-up with a bias (txb)", 1, 1, 0),
@@ -900,6 +900,7 @@ const TEX_REFS: [(&str, &str, u64, u64, u64); 7] = [
     ("fstex_cubebias_uni", "a cube look-up with a bias", 1, 1, 1),
     ("case114_f", "a cube look-up at a given level (txl, explicit)", 1, 1, 1),
     ("cube_fau_es3lod", "a cube look-up at level 0 (txl, zero_lod)", 1, 1, 1),
+    ("deqp_fmaloc_tk_proj_vec4", "a projected 2D look-up (the division before the look-up)", 1, 1, 0),
 ];
 
 /// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
