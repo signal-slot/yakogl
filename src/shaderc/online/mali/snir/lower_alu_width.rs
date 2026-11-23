@@ -30,8 +30,8 @@
 //! (bifrost_compile.h:128-133), so `fdot` takes `lower_fdot`'s ffma chain,
 //! in reverse lane order unless the operation is exact.
 //!
-//! Refused by name, before the shader changes: more than one block (the
-//! late calls run on the vertex shader's IDVS `if`, see `opt_sink`), and
+//! Refused by name, before the shader changes: control flow other than
+//! the vertex shader's IDVS `if`s ([`Shader::flat_ifs`]), and
 //! the operations whose lowering needs the shader's options or a builder
 //! this port does not have (`pack_half_2x16`, `unpack_half_2x16`,
 //! `pack_uvec2_to_uint`, `pack_uvec4_to_uint`, `fdph`, `pack_64_4x16`,
@@ -216,8 +216,26 @@ fn lower_split(b: &mut Builder, alu: InstrId, op: NirOp, ctrl: u8, width: u8) ->
 /// `nir_lower_alu_width(shader, bi_vectorize_filter, &gpu_id)` for v10:
 /// true when an operation was split.
 pub fn lower_alu_width(sh: &mut Shader) -> Result<bool, PassError> {
-    let block = sh.one_block(PASS)?;
+    sh.flat_ifs(PASS)?;
     /* Every refusal before the first change. */
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        refuse_block(sh, block)?;
+        block = sh.block_cf_tree_next(block);
+    }
+    /* nir_shader_lower_instructions: nir_foreach_block_safe */
+    let mut progress = false;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let next_block = sh.block_cf_tree_next(block);
+        progress |= lower_block(sh, block)?;
+        block = next_block;
+    }
+    Ok(sh.progress(progress, metadata::CONTROL_FLOW))
+}
+
+/// The refusals of one block's instructions.
+fn refuse_block(sh: &Shader, block: super::BlockId) -> Result<(), PassError> {
     for i in sh.block_instrs(block) {
         let width = bi_vectorize_filter(sh, i);
         if inst_is_vector_alu(sh, i) && width != 0 {
@@ -235,7 +253,11 @@ pub fn lower_alu_width(sh: &mut Shader) -> Result<bool, PassError> {
             }
         }
     }
+    Ok(())
+}
 
+/// One block's lowering: true when an operation was split.
+fn lower_block(sh: &mut Shader, block: super::BlockId) -> Result<bool, PassError> {
     let mut progress = false;
     let mut i = sh.block_first_instr(block);
     while !i.is_none() {
@@ -265,11 +287,12 @@ pub fn lower_alu_width(sh: &mut Shader) -> Result<bool, PassError> {
         progress = true;
         i = next;
     }
-    Ok(sh.progress(progress, metadata::CONTROL_FLOW))
+    Ok(progress)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::parse::check;
     extern crate std;
     use std::vec;
 
@@ -430,4 +453,132 @@ impl main {
         assert_eq!(switch_case(NirOp::Fadd), Ok(Some(false)));
         assert_eq!(switch_case(NirOp::Pack32_4x8), Ok(Some(false)));
     }
+
+    /// Every block is walked, the IDVS `if`s' included.
+    /// deqp_cfold2_zero_operand_rcp_inf (vertex), the nir_lower_alu_width of
+    /// bifrost_postprocess_nir (bifrost_nir.c:1088).
+    #[test]
+    fn the_idvs_ifs_are_walked() {
+        check(Stage::Vertex, THE_IDVS_IFS_ARE_WALKED_BEFORE, Some(THE_IDVS_IFS_ARE_WALKED_AFTER), &mut lower_alu_width);
+    }
+
+    const THE_IDVS_IFS_ARE_WALKED_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32x3   %0 = @load_viewport_scale
+    32x3   %1 = @load_viewport_offset
+    32     %2 = load_const (0x47000000 = 32768.000000)
+    32x3   %3 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32x3   %4 = fmul %3 (0.000000, 0.000000, 0.000000), %0
+    32x3   %5 = fadd %4, %1
+    32     %6 = mov %5.z
+    32     %7 = mov %5.y
+    32     %8 = mov %5.x
+    32x4   %9 = vec4 %8, %7, %6, %2 (0x47000000)
+    32    %10 = @load_shader_output_pan
+    32    %11 = load_const (0x00000001)
+    32    %12 = iand %10, %11 (0x1)
+    32    %13 = load_const (0x00000000)
+    1     %14 = ine %12, %13 (0x0)
+                // succs: b1 b2
+    if %14 {
+        block b1:   // preds: b0
+        32x4  %15 = mov %9
+        32    %16 = @load_idvs_output_buf_index_pan
+        32    %17 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %18 = @lea_buf_pan (%17 (0x3d000000), %16)
+        64    %19 = pack_64_2x32 %18
+        64    %20 = load_const (0x0000000000000000)
+        64    %21 = iadd %19, %20 (0x0)
+        32    %22 = mov %15.x
+        32    %23 = mov %22
+                    @store_global (%23, %21) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %24 = mov %15.y
+        32    %25 = mov %24
+        64    %26 = load_const (0x0000000000000004)
+        64    %27 = iadd %21, %26 (0x4)
+                    @store_global (%25, %27) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %28 = mov %15.z
+        32    %29 = mov %28
+        64    %30 = load_const (0x0000000000000008)
+        64    %31 = iadd %21, %30 (0x8)
+                    @store_global (%29, %31) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %32 = mov %15.w
+        32    %33 = mov %32
+        64    %34 = load_const (0x000000000000000c = 12)
+        64    %35 = iadd %21, %34 (0xc)
+                    @store_global (%33, %35) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const THE_IDVS_IFS_ARE_WALKED_AFTER: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32x3   %0 = @load_viewport_scale
+    32x3   %1 = @load_viewport_offset
+    32     %2 = load_const (0x47000000 = 32768.000000)
+    32x3   %3 = load_const (0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000)
+    32     %4 = fmul %3 (0.000000, 0.000000, 0.000000).x, %0.x
+    32     %5 = fmul %3 (0.000000, 0.000000, 0.000000).y, %0.y
+    32     %6 = fmul %3 (0.000000, 0.000000, 0.000000).z, %0.z
+    32x3   %7 = vec3 %4, %5, %6
+    32     %8 = fadd %7.x, %1.x
+    32     %9 = fadd %7.y, %1.y
+    32    %10 = fadd %7.z, %1.z
+    32x3  %11 = vec3 %8, %9, %10
+    32    %12 = mov %11.z
+    32    %13 = mov %11.y
+    32    %14 = mov %11.x
+    32x4  %15 = vec4 %14, %13, %12, %2 (0x47000000)
+    32    %16 = @load_shader_output_pan
+    32    %17 = load_const (0x00000001)
+    32    %18 = iand %16, %17 (0x1)
+    32    %19 = load_const (0x00000000)
+    1     %20 = ine %18, %19 (0x0)
+                // succs: b1 b2
+    if %20 {
+        block b1:   // preds: b0
+        32    %21 = mov %15.x
+        32    %22 = mov %15.y
+        32    %23 = mov %15.z
+        32    %24 = mov %15.w
+        32x4  %25 = vec4 %21, %22, %23, %24
+        32    %26 = @load_idvs_output_buf_index_pan
+        32    %27 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %28 = @lea_buf_pan (%27 (0x3d000000), %26)
+        64    %29 = pack_64_2x32 %28
+        64    %30 = load_const (0x0000000000000000)
+        64    %31 = iadd %29, %30 (0x0)
+        32    %32 = mov %25.x
+        32    %33 = mov %32
+                    @store_global (%33, %31) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %34 = mov %25.y
+        32    %35 = mov %34
+        64    %36 = load_const (0x0000000000000004)
+        64    %37 = iadd %31, %36 (0x4)
+                    @store_global (%35, %37) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %38 = mov %25.z
+        32    %39 = mov %38
+        64    %40 = load_const (0x0000000000000008)
+        64    %41 = iadd %31, %40 (0x8)
+                    @store_global (%39, %41) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        32    %42 = mov %25.w
+        32    %43 = mov %42
+        64    %44 = load_const (0x000000000000000c = 12)
+        64    %45 = iadd %31, %44 (0xc)
+                    @store_global (%43, %45) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
