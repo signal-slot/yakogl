@@ -3397,7 +3397,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::LdPka { .. } => "LD_PKA_I128",
         O::LdTile { .. } => "LD_TILE",
         O::Branchz { .. } => "BRANCHZ_I16",
-        O::Phi | O::Collect | O::Split | O::DiscardB32 => return None,
+        O::Phi | O::Collect | O::Split | O::DiscardB32 | O::SwzV2i16 | O::SwzV4i8 | O::MkvecV4i8 => return None,
         O::DiscardF32 { .. } => "DISCARD_F32",
         O::TexSingle { .. } => "TEX_SINGLE",
     })
@@ -3405,7 +3405,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
 
 /// Every op of [`bir::Op`], one value per variant (each width of LD_PKA);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 102] = {
+const ALL_OPS: [bir::Op; 105] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3519,6 +3519,9 @@ const ALL_OPS: [bir::Op; 102] = {
         },
         O::Collect,
         O::Split,
+        O::SwzV2i16,
+        O::SwzV4i8,
+        O::MkvecV4i8,
     ]
 };
 
