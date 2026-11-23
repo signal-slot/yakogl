@@ -375,3 +375,284 @@ fn fragcolor_refuses_a_look_up_and_a_system_value() {
     let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 9, &mut info));
     assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "more than 8 draw buffers" });
 }
+
+// ---- panfrost_nir_remove_fragcolor_stores (pan_shader.c:139-142) ----
+
+/// fvgtest_green, panfrost_nir_remove_fragcolor_stores: before.
+const REMOVE_GREEN_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    32    %1 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %2 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %2 (0x0)) (base=1, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA1 slots=1, xfb())  // gl_FragData[1]
+    32    %3 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %3 (0x0)) (base=2, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA2 slots=1, xfb())  // gl_FragData[2]
+    32    %4 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %4 (0x0)) (base=3, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA3 slots=1, xfb())  // gl_FragData[3]
+    32    %5 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %5 (0x0)) (base=4, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA4 slots=1, xfb())  // gl_FragData[4]
+    32    %6 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %6 (0x0)) (base=5, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA5 slots=1, xfb())  // gl_FragData[5]
+    32    %7 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %7 (0x0)) (base=6, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA6 slots=1, xfb())  // gl_FragData[6]
+    32    %8 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %8 (0x0)) (base=7, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA7 slots=1, xfb())  // gl_FragData[7]
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_green, panfrost_nir_remove_fragcolor_stores: after.
+const REMOVE_GREEN_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    32    %1 = load_const (0x00000000)
+               @store_output (%0 (0.000000, 1.000000, 0.000000, 1.000000), %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32    %3 = load_const (0x00000000 = 0.000000)
+    32    %4 = load_const (0x00000000 = 0.000000)
+    32    %5 = load_const (0x00000000 = 0.000000)
+    32    %6 = load_const (0x00000000 = 0.000000)
+    32    %7 = load_const (0x00000000 = 0.000000)
+    32    %8 = load_const (0x00000000 = 0.000000)
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, panfrost_nir_remove_fragcolor_stores: before.
+const REMOVE_FTCOORD_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = load_const (0x00000000)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    32x4   %4 = vec4 %3.x, %3.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %5 = load_const (0x00000000)
+                @store_output (%4, %5 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %6 = load_const (0x00000000)
+                @store_output (%4, %6 (0x0)) (base=1, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA1 slots=1, xfb())  // gl_FragData[1]
+    32     %7 = load_const (0x00000000)
+                @store_output (%4, %7 (0x0)) (base=2, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA2 slots=1, xfb())  // gl_FragData[2]
+    32     %8 = load_const (0x00000000)
+                @store_output (%4, %8 (0x0)) (base=3, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA3 slots=1, xfb())  // gl_FragData[3]
+    32     %9 = load_const (0x00000000)
+                @store_output (%4, %9 (0x0)) (base=4, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA4 slots=1, xfb())  // gl_FragData[4]
+    32    %10 = load_const (0x00000000)
+                @store_output (%4, %10 (0x0)) (base=5, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA5 slots=1, xfb())  // gl_FragData[5]
+    32    %11 = load_const (0x00000000)
+                @store_output (%4, %11 (0x0)) (base=6, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA6 slots=1, xfb())  // gl_FragData[6]
+    32    %12 = load_const (0x00000000)
+                @store_output (%4, %12 (0x0)) (base=7, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA7 slots=1, xfb())  // gl_FragData[7]
+                // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, panfrost_nir_remove_fragcolor_stores: after.
+const REMOVE_FTCOORD_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = load_const (0x00000000)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    32x4   %4 = vec4 %3.x, %3.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %5 = load_const (0x00000000)
+                @store_output (%4, %5 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32    %11 = load_const (0x00000000 = 0.000000)
+    32    %12 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, panfrost_nir_remove_fragcolor_stores: before.
+const REMOVE_ALPHA2_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec3 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xyz, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x3   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // VARYING_SLOT_VAR1
+    32     %3 = load_const (0x00000000)
+    32x2   %4 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x4   %5 = @load_interpolated_input (%4, %3 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // VARYING_SLOT_VAR0
+    32x4   %6 = vec4 %2.x, %5.w, %5.x, %2.z
+    32     %7 = load_const (0x00000000)
+                @store_output (%6, %7 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %8 = load_const (0x00000000)
+                @store_output (%6, %8 (0x0)) (base=1, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA1 slots=1, xfb())  // gl_FragData[1]
+    32     %9 = load_const (0x00000000)
+                @store_output (%6, %9 (0x0)) (base=2, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA2 slots=1, xfb())  // gl_FragData[2]
+    32    %10 = load_const (0x00000000)
+                @store_output (%6, %10 (0x0)) (base=3, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA3 slots=1, xfb())  // gl_FragData[3]
+    32    %11 = load_const (0x00000000)
+                @store_output (%6, %11 (0x0)) (base=4, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA4 slots=1, xfb())  // gl_FragData[4]
+    32    %12 = load_const (0x00000000)
+                @store_output (%6, %12 (0x0)) (base=5, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA5 slots=1, xfb())  // gl_FragData[5]
+    32    %13 = load_const (0x00000000)
+                @store_output (%6, %13 (0x0)) (base=6, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA6 slots=1, xfb())  // gl_FragData[6]
+    32    %14 = load_const (0x00000000)
+                @store_output (%6, %14 (0x0)) (base=7, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA7 slots=1, xfb())  // gl_FragData[7]
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, panfrost_nir_remove_fragcolor_stores: after.
+const REMOVE_ALPHA2_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x3   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // VARYING_SLOT_VAR1
+    32     %3 = load_const (0x00000000)
+    32x2   %4 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x4   %5 = @load_interpolated_input (%4, %3 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // VARYING_SLOT_VAR0
+    32x4   %6 = vec4 %2.x, %5.w, %5.x, %2.z
+    32     %7 = load_const (0x00000000)
+                @store_output (%6, %7 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32    %11 = load_const (0x00000000 = 0.000000)
+    32    %12 = load_const (0x00000000 = 0.000000)
+    32    %13 = load_const (0x00000000 = 0.000000)
+    32    %14 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, panfrost_nir_remove_fragcolor_stores: before.
+const REMOVE_NEGMUL_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // VARYING_SLOT_VAR0
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x3f800000 = 1.000000)
+    32x4   %5 = vec4 %2.x, %2.y, %3 (0x0), %4 (0x3f800000)
+    32     %6 = load_const (0x00000000)
+                @store_output (%5, %6 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %7 = load_const (0x00000000)
+                @store_output (%5, %7 (0x0)) (base=1, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA1 slots=1, xfb())  // gl_FragData[1]
+    32     %8 = load_const (0x00000000)
+                @store_output (%5, %8 (0x0)) (base=2, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA2 slots=1, xfb())  // gl_FragData[2]
+    32     %9 = load_const (0x00000000)
+                @store_output (%5, %9 (0x0)) (base=3, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA3 slots=1, xfb())  // gl_FragData[3]
+    32    %10 = load_const (0x00000000)
+                @store_output (%5, %10 (0x0)) (base=4, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA4 slots=1, xfb())  // gl_FragData[4]
+    32    %11 = load_const (0x00000000)
+                @store_output (%5, %11 (0x0)) (base=5, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA5 slots=1, xfb())  // gl_FragData[5]
+    32    %12 = load_const (0x00000000)
+                @store_output (%5, %12 (0x0)) (base=6, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA6 slots=1, xfb())  // gl_FragData[6]
+    32    %13 = load_const (0x00000000)
+                @store_output (%5, %13 (0x0)) (base=7, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA7 slots=1, xfb())  // gl_FragData[7]
+                // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, panfrost_nir_remove_fragcolor_stores: after.
+const REMOVE_NEGMUL_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // VARYING_SLOT_VAR0
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = load_const (0x3f800000 = 1.000000)
+    32x4   %5 = vec4 %2.x, %2.y, %3 (0x0), %4 (0x3f800000)
+    32     %6 = load_const (0x00000000)
+                @store_output (%5, %6 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32    %11 = load_const (0x00000000 = 0.000000)
+    32    %12 = load_const (0x00000000 = 0.000000)
+    32    %13 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+
+/// The cases' framebuffer has one colour buffer: the key's
+/// `nr_cbufs_for_fragcolor` is 1.
+fn remove(before: &'static str, after: &'static str) {
+    let (progress, text) = run(before, |sh| panfrost_nir_remove_fragcolor_stores(sh, 1));
+    assert!(progress);
+    assert_eq!(text, impl_of(after));
+}
+
+/// The stores of a constant to gl_FragData[1..8] go (fvgtest_green).
+#[test]
+fn remove_stores_of_a_constant() {
+    remove(REMOVE_GREEN_BEFORE, REMOVE_GREEN_AFTER);
+}
+
+/// Of a highp varying (fvgtest_ftcoord).
+#[test]
+fn remove_stores_of_a_highp_varying() {
+    remove(REMOVE_FTCOORD_BEFORE, REMOVE_FTCOORD_AFTER);
+}
+
+/// Of two varyings of different widths (fsconv_alpha2).
+#[test]
+fn remove_stores_of_varyings_of_two_widths() {
+    remove(REMOVE_ALPHA2_BEFORE, REMOVE_ALPHA2_AFTER);
+}
+
+/// Of a mediump varying (negmul_vs_varying).
+#[test]
+fn remove_stores_of_a_mediump_varying() {
+    remove(REMOVE_NEGMUL_BEFORE, REMOVE_NEGMUL_AFTER);
+}
+
+/// With 8 colour buffers every store stays (`location - DATA0 >=
+/// nr_cbufs` holds for none).
+#[test]
+fn remove_stores_keeps_the_stores_of_bound_buffers() {
+    let (progress, text) = run(REMOVE_GREEN_BEFORE, |sh| panfrost_nir_remove_fragcolor_stores(sh, 8));
+    assert!(!progress);
+    assert_eq!(text, impl_of(REMOVE_GREEN_BEFORE));
+}
+
+/// An intrinsic outside `KNOWN` is refused here too.
+#[test]
+fn remove_stores_refuses_a_system_value() {
+    let err = refused(SYSVAL, |sh| panfrost_nir_remove_fragcolor_stores(sh, 1));
+    assert_eq!(err, IoFsError::Refused { pass: "panfrost_nir_remove_fragcolor_stores", shape: "load_sample_id" });
+}
