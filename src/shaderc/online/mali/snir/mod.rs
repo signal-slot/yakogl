@@ -145,6 +145,25 @@ impl AluType {
     }
 }
 
+/// Why a ported pass stopped: every pass of `snir/` returns it.
+///
+/// A shape the pass does not port is [`PassError::Refused`], named by the
+/// pass (Mesa's function name) and the shape, never a different result
+/// (docs/notes/mali-shader-nir.md, section 0, item 8). A core error (out of
+/// scratch, an opcode outside [`REACHABLE`], a defect) passes through as
+/// [`PassError::Mali`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PassError {
+    Refused { pass: &'static str, shape: &'static str },
+    Mali(MaliError),
+}
+
+impl From<MaliError> for PassError {
+    fn from(e: MaliError) -> PassError {
+        PassError::Mali(e)
+    }
+}
+
 /// `nir_metadata` bits (nir.h:3795-3880) that the core clears.
 pub mod metadata {
     pub const NONE: u32 = 0;
