@@ -315,13 +315,18 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with
       bi_emit_load_var_buf, bi_emit_load_var_special_pan and
-      bi_emit_derivative, bi_emit_alu's moves, packs and source handling),
-      compiler.h (bi_src_index, bi_def_index), src/compiler/nir/nir.c
+      bi_emit_derivative, bi_emit_alu's moves, packs and source handling,
+      bi_emit_tex_valhall and valhall_tex_dimension),
+      compiler.h (bi_src_index, bi_def_index), src/panfrost/compiler/
+      pan_nir.h (struct pan_va_tex_flags) and pan_nir_lower_tex.c
+      (va_tex_handle's packing), src/compiler/nir/nir.c
       (nir_def_all_uses_ignore_sign_bit) and nir_instr_set.c
       (nir_alu_srcs_equal). Copyright (C) 2020,
       2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig and
       Copyright (C) 2025 Arm Ltd. (bifrost_compile.c); Copyright (C) 2020
-      Collabora Ltd. (compiler.h); Copyright (C) 2014 Intel Corporation
+      Collabora Ltd. (compiler.h); Copyright (C) 2025 Collabora Ltd.
+      (pan_nir.h); Copyright (C) 2026 Collabora Ltd.
+      (pan_nir_lower_tex.c); Copyright (C) 2014 Intel Corporation
       (nir.c); Copyright (C) 2014 Connor Abbott (nir_instr_set.c);
       Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/io_link.rs: transcribed from
