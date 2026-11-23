@@ -894,6 +894,14 @@ pub enum Origin {
     /// that rebuilds the body from the arguments makes none of these, and
     /// a pass that rewrites GLSL's operations leaves them alone.
     Step,
+    /// This `StoreLocal` is the initializer of a local variable's
+    /// declaration (`float x = e;`), not an assignment; `konst`: the
+    /// variable is `const`. GLSL keeps a declaration's initializer that is
+    /// a constant expression as the variable's constant initializer too
+    /// (Mesa 26.2.1 ast_to_hir.cpp:4904, stored at the top of the function
+    /// before NIR), and a `const` variable's is the folded constant itself
+    /// (:4841-4873). Recorded for a local declared in a function body only.
+    Init { konst: bool },
 }
 
 /// How the source read a value that an operation reads in one lane into

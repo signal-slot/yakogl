@@ -1857,8 +1857,9 @@ fn the_classifier_counts_the_committed_pairs() {
                 let mut kinds = [0u32; 6];
                 for o in l.module.origin {
                     let k = match o {
-                        /* a built-in's step is no GLSL operation */
-                        Origin::Plain | Origin::Step => continue,
+                        /* a built-in's step is no GLSL operation, an
+                         * initializer no operation at all */
+                        Origin::Plain | Origin::Step | Origin::Init { .. } => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,
