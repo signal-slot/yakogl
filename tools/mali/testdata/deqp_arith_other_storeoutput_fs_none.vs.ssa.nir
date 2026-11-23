@@ -1,0 +1,48 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x9870646a, 0xdfb76178, 0xa85e8c5c, 0xe4c4ce90, 0xddc20a88, 0x55f25376, 0x19f550e7, 0x1d063399}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x10
+decl_var shader_in INTERP_MODE_NONE none mediump vec2 a_0 (VERT_ATTRIB_GENERIC0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    16x4   %1 = load_const (0x0000, 0x0000, 0x0000, 0x0000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32x4   %2 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+    32x4   %3 = mov %2 (0x0, 0x0, 0x0, 0x0)
+    16x4   %4 = f2fmp %3
+    32     %5 = deref_var &a_0 (shader_in mediump vec2)
+    32x2   %6 = @load_deref (%5) (access=none)
+    16x2   %7 = f2fmp %6
+    16x4   %8 = mov %7.xyxx
+    16x4   %9 = vec4 %8.x, %8.y, %0.z, %0.w
+    32    %10 = deref_var &a_0 (shader_in mediump vec2)
+    32x2  %11 = @load_deref (%10) (access=none)
+    16x2  %12 = f2fmp %11
+    16x2  %13 = mov %12.yx
+    16x4  %14 = mov %13.xxxy
+    16x4  %15 = vec4 %9.x, %9.y, %14.z, %14.w
+    16x4  %16 = mov %4
+    16x4  %17 = mov %15
+    16x4  %18 = fadd %16, %17
+    32    %19 = deref_var &v_color (shader_out mediump vec4)
+    16x4  %20 = mov %18
+    32x4  %21 = f2f32 %20
+                @store_deref (%19, %21) (wrmask=xyzw, access=none)
+    32    %22 = deref_var &gl_Position (shader_out highp vec4)
+    16x4  %23 = mov %18
+    32x4  %24 = f2f32 %23
+                @store_deref (%22, %24) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
