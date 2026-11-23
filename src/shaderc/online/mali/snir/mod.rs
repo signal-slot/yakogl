@@ -84,6 +84,9 @@ pub mod opt_undef;
 pub mod opt_vectorize;
 #[cfg(test)]
 mod parse;
+pub mod pipeline;
+#[cfg(test)]
+mod pipeline_tests;
 pub mod print;
 pub mod remove_dead_variables;
 pub mod rows;

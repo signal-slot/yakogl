@@ -59,7 +59,7 @@ fn nir_text(stage: u32, src: &str, link: &Link) -> Result<String, PassError> {
 }
 
 /// The reference script's normalisation of one function body.
-fn normalise(text: &str) -> String {
+pub(super) fn normalise(text: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut temps: Vec<String> = Vec::new();
     for line in text.lines() {
