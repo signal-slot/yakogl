@@ -123,16 +123,13 @@ fn differ(name: &str, ours: &Program, r: &Region) -> Option<String> {
 }
 
 /// What the test's reader ([`super::parse`]) does not read, and the
-/// selection would refuse anyway: a texture look-up (step S14), a loop and
-/// a phi (milestone M4), an intrinsic the generated table does not hold,
-/// and a uniform of a struct type (the type holds no struct).
+/// selection would refuse anyway: a loop and a phi (milestone M4), an
+/// intrinsic the generated table does not hold, and a uniform of a struct
+/// type (the type holds no struct).
 fn unread(dump: &str) -> Option<&'static str> {
     const TYPES: [&str; 11] = ["float", "int", "uint", "bool", "vec", "ivec", "uvec", "bvec", "mat", "f16", "sampler"];
     for line in dump.lines() {
         let t = line.trim();
-        if t.contains(" = (") && t.contains(")tx") || t.contains(")tex ") {
-            return Some("a texture look-up");
-        }
         if t.starts_with("loop {") || t.contains(" = phi ") {
             return Some("a loop or a phi");
         }
@@ -885,4 +882,94 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
         assert_eq!(UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &[(0, 1)]).err(), Some(MaliError::UniformType));
     })
     .unwrap();
+}
+
+/* ---- the texture look-ups (S14) ------------------------------------ */
+
+/// The look-up references of step S14, each a shim draw
+/// (tools/mali/drm_shim_ref.sh run --uniform-values, as S11d's) whose words
+/// equal its expect.json in every region and whose fragment print equals
+/// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
+/// texture descriptors, the sampler descriptors and the cube maps its
+/// record names).
+const TEX_REFS: [(&str, &str, u64, u64, u64); 2] = [
+    ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
+    ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
+];
+
+/// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
+/// descriptors it reads.
+#[test]
+fn the_texture_look_ups_select_as_mesa() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    for (name, what, textures, samplers, cube) in TEX_REFS {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        let (frag, stderr) = (read("frag"), read("stderr"));
+        assert_eq!(fs_reference(&frag, &stderr, &read("expect.json")), Verdict::Equal, "{name}: {what}");
+        let dump: &'static str =
+            Box::leak(fragment_dump(&stderr).expect("a fragment print").to_string().into_boxed_str());
+        let _k = store::test_keep();
+        let rec = store::with_scratch(|scratch| {
+            let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
+            fs_program(&l.module, dump, scratch).unwrap().rec
+        })
+        .unwrap();
+        assert_eq!((rec.textures, rec.samplers, rec.cube_textures), (textures, samplers, cube), "{name}");
+    }
+}
+
+/// A look-up as `va_lower_tex` leaves it: the handle `%1` of texture and
+/// sampler 0, the staging words `%0`, the texel `.x` read.
+fn tex_body(op: &str, flags: &str, dim: &str) -> String {
+    format!(
+        "    32x2   %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)\n    32x2   %1 = load_const (0x20001800, 0x00000000) = (536877056, 0)\n    16x4   %2 = (float16){op} %1 (0x20001800, 0x0) (texture_handle), %0 (0.500000, 0.500000) (backend1), 67108864 (texture), 50331648 (sampler){flags}, {dim}\n    16     %3 = mov %2.x\n"
+    )
+}
+
+/// Each refusal of the texture selection, on one look-up made from the
+/// lines of a select print (deqp_unitype_fsivec4's) with the field the
+/// refusal names changed.
+#[test]
+fn each_texture_refusal_is_by_name() {
+    let computed = ", backend_flags=0x20";
+    let cases: [(String, &'static str); 12] = [
+        (tex_body("tex", ", backend_flags=0x22", "2D"), "a texture look-up with wide indices (a handle at run time)"),
+        (tex_body("tex", ", backend_flags=0x28", "2D"), "a texture look-up with a texel offset"),
+        (tex_body("tex", ", backend_flags=0x80", "2D"), "a texture look-up at a gradient descriptor's level (grdesc)"),
+        (
+            tex_body("tg4", computed, "2D").replace("(sampler)", "(sampler), 0 (gather_component)"),
+            "a texture gather (tg4: TEX_GATHER)",
+        ),
+        (tex_body("tex", ", backend_flags=0x24", "2D"), "a 2D array or 3D look-up (no reference checks it yet)"),
+        (tex_body("tex", computed, "3D"), "a 2D array or 3D look-up (no reference checks it yet)"),
+        (tex_body("tex", computed, "1D"), "a texture look-up of a dimension other than 2D, 2D array, 3D and cube"),
+        (
+            tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x20001800, 0x00001000"),
+            "a texture handle with a narrow level or offset",
+        ),
+        (
+            tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x18001800, 0x00000000"),
+            "a texture handle of other than the texture and sampler tables",
+        ),
+        (tex_body("txb", ", backend_flags=0x60", "2D"), "a texture op other than tex"),
+        (tex_body("tex", computed, "Cube"), "a cube look-up"),
+        (tex_body("tex", ", backend_flags=0x30", "2D"), "a shadow compare"),
+    ];
+    for (body, shape) in cases {
+        assert_eq!(fs_text(fs_shader(&body)), refused(shape), "{body}");
+    }
+    /* the texels not read, a destination type the BIR has no register
+     * format for, and a vertex shader's look-up */
+    let unread = tex_body("tex", computed, "2D").replace("    16     %3 = mov %2.x\n", "");
+    assert_eq!(fs_text(fs_shader(&unread)), refused("a texture look-up whose texels are not read"));
+    let int16 = tex_body("tex", computed, "2D").replace("(float16)tex", "(int16)tex");
+    assert_eq!(fs_text(fs_shader(&int16)), refused("a texture look-up into other than float16 or float32"));
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Vertex, fs_shader(&tex_body("txl", "", "2D")));
+    let mut p = prog(&arena).unwrap();
+    assert_eq!(
+        vs_variant(&mut p, &mut sh, &arena),
+        Err(PassError::Refused { pass: "bi_emit_instr", shape: "a texture look-up in a vertex shader" })
+    );
 }
