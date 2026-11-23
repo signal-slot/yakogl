@@ -5,8 +5,9 @@
 //! its source (docs/notes/mali-shader-nir.md, section 6.2 item 1).
 //!
 //! Each entry is a `case` of `bi_emit_alu` (bifrost_compile.c:2621-3500)
-//! that emit.rs makes as it is, with the instruction's sources in NIR's
-//! order: the row's text in [`super::super::emit::ROWS`] names the case.
+//! that emit.rs makes (`emit::emit_nir`), with the instruction's sources
+//! in NIR's order: the row's text in [`super::super::emit::ROWS`] names
+//! the case.
 //! An instruction with no entry is refused by its opcode's name, never
 //! given a near row.
 //!
@@ -21,9 +22,6 @@
 //! - the 16-bit `ieq_pan` and `ine_pan`: no committed reference whose
 //!   other shapes the selection takes reads one, so their rows are not
 //!   checked against Mesa's words;
-//! - the 16-bit `ior`, `iand` and `ixor`: emit.rs lowers their second
-//!   source's swizzle itself (the walks run no `bi_lower_swizzle`), which
-//!   the shader NIR path's own `bi_lower_swizzle` would do a second time;
 //! - `u2u32` of a 16-bit source: emit.rs reads the low half whatever the
 //!   source's swizzle, where Mesa reads the lane the swizzle names;
 //! - the rows of a fused form or an intrinsic (`U8f32`: `u2f32` of an
@@ -54,7 +52,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] that a NIR
 /// opcode is.
-const ENTRIES: [Entry; 78] = [
+const ENTRIES: [Entry; 81] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -134,6 +132,9 @@ const ENTRIES: [Entry; 78] = [
     w(NirOp::FgePan, 16, 2, 16, Alu::Fcmp(Cmpf::Ge)),
     w(NirOp::BcselPan, 16, 1, 0, Alu::Bcsel),
     w(NirOp::BcselPan, 16, 2, 0, Alu::Bcsel),
+    w(NirOp::Iand, 16, 1, 0, Alu::Iand),
+    w(NirOp::Ior, 16, 1, 0, Alu::Ior),
+    w(NirOp::Ixor, 16, 1, 0, Alu::Ixor),
 ];
 
 /// The row of `op` at `bits` and `width` whose source is `src_bits` wide,
@@ -185,7 +186,8 @@ mod tests {
         assert_eq!(r(NirOp::Fsin, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
         assert_eq!(r(NirOp::Fadd, 16, 2, 16).map(|x| x.op), Ok(Alu::Fadd));
         assert_eq!(r(NirOp::Fadd, 16, 3, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
-        assert_eq!(r(NirOp::Ior, 16, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ior" }));
+        assert_eq!(r(NirOp::Ior, 16, 1, 16).map(|x| x.op), Ok(Alu::Ior));
+        assert_eq!(r(NirOp::Ior, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ior" }));
         assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::U2u32, 32, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
         assert_eq!(r(NirOp::U2f32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2f32));
