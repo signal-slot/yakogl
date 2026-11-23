@@ -1009,8 +1009,11 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     /* the link moves a fragment shader's uniform-only expression into the
      * vertex shader (nir_opt_varyings), whose block then holds a uniform
      * its source does not declare (gm2_texcoord_2's `t`); the class keeps
-     * the link facts trivial (docs/notes/mali-shader-nir.md, section 1) */
-    if uniforms[..nu].iter().any(|u| !m.uniforms.iter().any(|d| d.name == u.0)) {
+     * the link facts trivial (docs/notes/mali-shader-nir.md, section 1).
+     * gl_FragCoord's state uniform is the block's own
+     * ([`UboLayout::from_loads`]) */
+    let declared = |name: &str| name == select::FB_WPOS_Y_TRANSFORM_NAME || m.uniforms.iter().any(|d| d.name == name);
+    if uniforms[..nu].iter().any(|u| !declared(u.0)) {
         return refuse_layout("a uniform the shader does not declare (moved by the link)");
     }
     let mut loads = [(0u16, 0u16); MAX];
