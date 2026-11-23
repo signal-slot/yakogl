@@ -904,6 +904,12 @@ pub struct Module<'a> {
     pub uniform_dwords: u16,
     pub uses_discard: bool,
     pub uses_front_facing: bool,
+    /// The body holds a user-defined function call, inlined. No back end
+    /// needs it to compile the module; the Mali shader NIR refuses such a
+    /// stage, because Mesa keeps the call's parameter and return variables
+    /// until its first optimisation round and the inlined module cannot say
+    /// where they were.
+    pub inlined_calls: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared
     /// precision. Read it through [`Module::prec_of`].
@@ -943,6 +949,7 @@ impl<'a> Module<'a> {
             uniform_dwords: 0,
             uses_discard: false,
             uses_front_facing: false,
+            inlined_calls: false,
             prec: &[],
             local_prec: &[],
         }
