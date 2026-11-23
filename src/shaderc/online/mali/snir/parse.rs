@@ -5,14 +5,18 @@
 //! and [`super::print`] against the dump after it.
 //!
 //! It reads what the printer writes for the vertex and fragment IO
-//! passes: the `decl_var` lines of the variables, the impl's body with
+//! passes, after the header of a whole shader's print (skipped): the
+//! `decl_var` lines of the variables, the impl's body with
 //! `if`s, and instructions of the kinds ALU, `load_const`, `undefined`,
-//! intrinsic and `deref_var`. A variable's interpolation mode is read and
-//! dropped ([`Var`] has none). An ALU conversion outside `REACHABLE`
-//! (`f2fmp` and `f2f32` until milestone M3, the note's section 4.6), which
-//! the builder refuses, is made as a `mov` of the printed size and then
-//! given its opcode; the IO passes only carry such values along. Sources are read by their `%n`; a def gets its `%n` from the
-//! text and the core's own index when it is inserted, so a test prints
+//! intrinsic and `deref_var`, an ALU instruction's `fp_math_ctrl`
+//! comment too. A variable's interpolation mode is read and dropped
+//! ([`Var`] has none). An ALU opcode outside `REACHABLE` (`f2fmp` and
+//! `f2f32` until milestone M3, the note's section 4.6; the `_pan` compares
+//! of the NIR at selection), which the builder refuses, is made as a `mov`
+//! of the printed size and then given its opcode: the IO passes only carry
+//! such values along, and the selector reads the opcode as it is. Sources
+//! are read by their `%n`; a def gets its `%n` from the text and the
+//! core's own index when it is inserted, so a test prints
 //! through [`super::print::print_shader`], which numbers the defs as Mesa's
 //! `nir_print_shader` does.
 //! Anything else panics (a test input that does not parse is a bad test).
@@ -26,7 +30,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-const INTRINSICS: [NirIntrinsic; 25] = [
+pub(super) const INTRINSICS: [NirIntrinsic; 25] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
@@ -71,8 +75,18 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
     let cursor = sh.after_impl();
     let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, ifs: Vec::new(), comment: None };
     let mut in_impl = false;
+    /* `nir_print_shader`'s header (`shader: MESA_SHADER_VERTEX`, the
+     * `shader_info` lines, nir_print.c:2625-2690) runs to the first
+     * variable or function */
+    let mut in_header = true;
     for line in text.lines() {
         let t = line.trim();
+        if in_header {
+            in_header = !(t.starts_with("decl_var ") || t.starts_with("decl_function") || t.starts_with("impl "));
+            if in_header {
+                continue;
+            }
+        }
         if t.is_empty() || t.starts_with("block ") || t.starts_with("// succs") || t.starts_with("decl_function") {
             continue;
         }
@@ -213,32 +227,30 @@ fn swizzle_of(s: &str) -> [u8; 16] {
     swz
 }
 
-/// An ALU instruction's `fp_math_ctrl` as `print_fp_math_ctrl` writes it:
-/// `exact`, `no-contract`, `no-reassoc` or `no-transform`, then
-/// `preserve:` and `sz`, `inf`, `nan`. The printer names only the first
-/// of the three exact bits that is set, so `no-contract` reads as that
-/// bit alone.
+/// An ALU instruction's `fp_math_ctrl` as `print_fp_math_ctrl` writes it
+/// (nir_print.c:485-530): `exact` or one of its parts, then
+/// `preserve:` and the kept classes. A part of `exact` is printed by its
+/// first name only, so `no-contract` reads as that bit alone.
 fn fp_math_ctrl(s: &str) -> u8 {
     let mut c = 0;
     for part in s.split(", ") {
-        if let Some(p) = part.strip_prefix("preserve:") {
-            for b in p.split(',') {
-                c |= match b {
-                    "sz" => fp::PRESERVE_SIGNED_ZERO,
-                    "inf" => fp::PRESERVE_INF,
-                    "nan" => fp::PRESERVE_NAN,
-                    _ => panic!("preserve {}", b),
-                };
+        c |= match part {
+            "exact" => fp::EXACT,
+            "no-contract" => fp::NO_CONTRACT,
+            "no-reassoc" => fp::NO_REASSOC,
+            "no-transform" => fp::NO_TRANSFORM,
+            _ => {
+                let kept = part.strip_prefix("preserve:").unwrap_or_else(|| panic!("fp_math_ctrl {}", part));
+                kept.split(',')
+                    .map(|k| match k {
+                        "sz" => fp::PRESERVE_SIGNED_ZERO,
+                        "inf" => fp::PRESERVE_INF,
+                        "nan" => fp::PRESERVE_NAN,
+                        _ => panic!("preserve {}", k),
+                    })
+                    .fold(0, |a, b| a | b)
             }
-        } else {
-            c |= match part {
-                "exact" => fp::EXACT,
-                "no-contract" => fp::NO_CONTRACT,
-                "no-reassoc" => fp::NO_REASSOC,
-                "no-transform" => fp::NO_TRANSFORM,
-                _ => panic!("fp_math_ctrl {}", part),
-            };
-        }
+        };
     }
     c
 }
@@ -259,6 +271,9 @@ fn alu_type(s: &str) -> AluType {
 
 /// A GLSL type name as `glsl_get_type_name` writes it.
 fn glsl_type(s: &str) -> Type {
+    /* a printed `type#n` is Mesa's rename of a shared type name (the
+     * uniform block's interface, `vec4[2]#0 uniform_0`) */
+    let s = s.split('#').next().unwrap();
     let (s, array) = match s.find('[') {
         Some(k) => (&s[..k], s[k + 1..s.len() - 1].parse().unwrap()),
         None => (s, 0),
@@ -270,6 +285,7 @@ fn glsl_type(s: &str) -> Type {
         "int" => scalar(BaseType::Int),
         "uint" => scalar(BaseType::Uint),
         "bool" => scalar(BaseType::Bool),
+        "sampler2D" | "samplerCube" => scalar(BaseType::Sampler),
         _ => {
             let (base, rest) = if let Some(r) = s.strip_prefix("f16vec") {
                 (BaseType::Float16, r)
@@ -281,6 +297,9 @@ fn glsl_type(s: &str) -> Type {
                 (BaseType::Bool, r)
             } else if let Some(r) = s.strip_prefix("vec") {
                 (BaseType::Float, r)
+            } else if let Some(r) = s.strip_prefix("f16mat") {
+                let n: u8 = r.parse().unwrap();
+                return Type { base: BaseType::Float16, vec: n, cols: n, array };
             } else if let Some(r) = s.strip_prefix("mat") {
                 let n: u8 = r.parse().unwrap();
                 return Type { base: BaseType::Float, vec: n, cols: n, array };
@@ -477,14 +496,15 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let v = self.var_by_name(name);
             self.sh.deref_var_create(v).unwrap()
         } else {
-            /* `print_fp_math_ctrl` after ` // ` */
+            /* `<op>[.nsw][.nuw] <srcs>[ // <fp_math_ctrl>]` */
             let (rest, ctrl) = match rest.split_once(" // ") {
                 Some((r, c)) => (r, fp_math_ctrl(c)),
                 None => (rest, 0),
             };
             let (op_name, srcs) = rest.split_once(' ').unwrap();
             let mut parts = op_name.split('.');
-            let op = NirOp::from_name(parts.next().unwrap()).unwrap();
+            let name = parts.next().unwrap();
+            let op = NirOp::from_name(name).unwrap_or_else(|| panic!("opcode {}", name));
             let (mut nsw, mut nuw) = (false, false);
             for f in parts {
                 match f {
@@ -497,18 +517,17 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let i = if op.is_reachable() {
                 self.sh.alu_create(op, &srcs, comps, bits).unwrap()
             } else {
-                assert!(op.info().is_conversion, "unreachable opcode {}", op.name());
                 let i = self.sh.alu_create(NirOp::Mov, &srcs, comps, bits).unwrap();
                 if let Kind::Alu { op: ref mut o, .. } = self.sh.instr_mut(i).kind {
                     *o = op;
                 }
                 i
             };
-            if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, fp_math_ctrl: ref mut c, .. } = self.sh.instr_mut(i).kind
+            if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, fp_math_ctrl: ref mut f, .. } = self.sh.instr_mut(i).kind
             {
                 *s = nsw;
                 *u = nuw;
-                *c = ctrl;
+                *f = ctrl;
             }
             i
         };
@@ -633,4 +652,42 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         };
         self.sh.set_index(i, idx, v);
     }
+}
+
+/// A whole shader's print, as the shim's `BIFROST_MESA_DEBUG=shaders`
+/// gives it at selection: the header is skipped, a sampler and the
+/// uniform block's renamed type (`vec4[2]#0`) are read, and an ALU line's
+/// `fp_math_ctrl` and an opcode outside `REACHABLE` (`flt_pan`) print back
+/// as they were. The lines are cut from tools/mali/testdata/
+/// alu_fsat.stderr (vs.varying), deqp_constop_nz_shared_vs (vs.position,
+/// `flt_pan`), uniload_vs_array_z (the block) and gm2_texvert_2 (the
+/// sampler), and padded as Mesa pads a print of five defs.
+#[test]
+fn a_print_at_selection_reads_back() {
+    const TEXT: &str = "shader: MESA_SHADER_VERTEX
+name: GLSL1
+num_ubos: 2
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_s0 (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp vec4[2] u (0, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[2]#0 uniform_0 (0, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000 = 0.000000)
+    32x3  %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=12)
+    32    %2 = fclamp_pos %1.y // preserve:inf,nan
+    32    %3 = ffma %2, %0 (0.000000), %2 // exact, preserve:inf,nan
+    32    %4 = flt_pan %3, %0 (0.000000) // preserve:inf
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Vertex, TEXT);
+    assert_eq!(sh.num_vars(), 3);
+    assert_eq!(sh.var(VarId(0)).ty.base, BaseType::Sampler);
+    assert_eq!(sh.var(VarId(2)).ty.array, 2);
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
