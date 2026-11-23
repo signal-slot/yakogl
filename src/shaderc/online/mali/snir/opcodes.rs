@@ -1086,9 +1086,9 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "f2f16_rtne", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
     NirOpInfo { name: "f2f16_rtz", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
     NirOpInfo { name: "f2f16_ru", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
-    NirOpInfo { name: "f2f32", num_inputs: 1, output_size: 0, output_type: 160, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
+    NirOpInfo { name: "f2f32", num_inputs: 1, output_size: 0, output_type: 160, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: true },
     NirOpInfo { name: "f2f64", num_inputs: 1, output_size: 0, output_type: 192, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
-    NirOpInfo { name: "f2fmp", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
+    NirOpInfo { name: "f2fmp", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[160], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: true },
     NirOpInfo { name: "f2i1", num_inputs: 1, output_size: 0, output_type: 3, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
     NirOpInfo { name: "f2i16", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 56, reachable: false },
     NirOpInfo { name: "f2i16_sat", num_inputs: 1, output_size: 0, output_type: 18, input_sizes: &[0], input_types: &[128], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 62, reachable: false },
@@ -1422,7 +1422,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 96] = [
+pub static REACHABLE: [NirOp; 98] = [
     NirOp::B2f16,
     NirOp::B2f32,
     NirOp::B2f64,
@@ -1439,6 +1439,8 @@ pub static REACHABLE: [NirOp; 96] = [
     NirOp::ExtractU16,
     NirOp::ExtractU8,
     NirOp::F2f16,
+    NirOp::F2f32,
+    NirOp::F2fmp,
     NirOp::Fabs,
     NirOp::Fadd,
     NirOp::Fcanonicalize,
