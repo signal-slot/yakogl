@@ -107,6 +107,8 @@ pub mod search;
 mod search_tests;
 pub mod select;
 #[cfg(test)]
+mod select_alu_tests;
+#[cfg(test)]
 mod select_tests;
 #[cfg(test)]
 mod tables_tests;
