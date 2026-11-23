@@ -30,11 +30,12 @@
 //!   `load_var_buf_flat_pan`, `load_var_special_pan`, `load_pixel_coord`,
 //!   `load_front_face`, `demote` and `demote_if`, `ddx` and `ddy`,
 //!   `load_cumulative_coverage_pan`, `load_blend_descriptor_pan`,
-//!   `atest_pan` and `blend_pan`; scratch memory (`load_scratch`,
-//!   `store_scratch`) is refused;
+//!   `atest_pan` and `blend_pan`, and a cube look-up's `cubeface_pan`,
+//!   `cube_ssel_pan` and `cube_tsel_pan` ([`emit_cube`]); scratch memory
+//!   (`load_scratch`, `store_scratch`) is refused;
 //! - a fragment shader's texture look-up as `va_lower_tex` leaves it
-//!   ([`emit_tex`], `bi_emit_tex_valhall`): 2D, at the computed level
-//!   or with a bias.
+//!   ([`emit_tex`], `bi_emit_tex_valhall`): 2D and cube, at the computed
+//!   level or with a bias.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -784,6 +785,9 @@ fn emit_fs_intrinsic(
             Ok(())
         }
         NirIntrinsic::Ddx | NirIntrinsic::Ddy => emit_derivative(p, cx, sh, i, op),
+        NirIntrinsic::CubefacePan | NirIntrinsic::CubeSselPan | NirIntrinsic::CubeTselPan => {
+            emit_cube(p, cx, sh, i, op)
+        }
         /* `bi_emit_load` / `bi_emit_store` of the thread-local segment
          * (`BI_SEG_TL`, :1744-1750): the BIR has no thread-local load or
          * store */
@@ -1023,6 +1027,40 @@ fn emit_blend(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<
     Ok(())
 }
 
+/// A cube look-up's coordinate intrinsics (bifrost_compile.c:2109-2137),
+/// each source as `bi_src_index` gives it: `cubeface_pan`'s
+/// `CUBEFACE1` (the largest coordinate) and `CUBEFACE2_V9` (the face) on
+/// arch 9 and later, collected (`bi_collect_v2i32_to`); `cube_ssel_pan`'s
+/// `CUBE_SSEL` and `cube_tsel_pan`'s `CUBE_TSEL`. Their rows are emit.rs's.
+fn emit_cube(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: NirIntrinsic) -> R<()> {
+    let dst = def_index(sh, sh.instr(i).def)?;
+    let mut s = [Src::NULL; 3];
+    for (n, x) in s.iter_mut().enumerate() {
+        *x = src_index(sh, sh.instr_src(i, n as u32))?;
+    }
+    let mut one = |p: &mut Prog<'_>, alu| -> R<u16> {
+        let row = emit::Row { op: alu, bits: 32, width: 1 };
+        cx.rec.rows |= emit::bit(row);
+        Ok(emit::emit(p, row, &s)?)
+    };
+    match op {
+        NirIntrinsic::CubefacePan => {
+            let max_xyz = one(p, emit::Alu::Cubeface1)?;
+            let inf_face = one(p, emit::Alu::Cubeface2)?;
+            collect_to(p, cx, dst, &[Src::ssa(max_xyz), Src::ssa(inf_face)])
+        }
+        NirIntrinsic::CubeSselPan => {
+            let t = one(p, emit::Alu::CubeSsel)?;
+            rename(p, t, dst)
+        }
+        NirIntrinsic::CubeTselPan => {
+            let t = one(p, emit::Alu::CubeTsel)?;
+            rename(p, t, dst)
+        }
+        _ => defect(),
+    }
+}
+
 /// `struct pan_va_tex_flags` (pan_nir.h:236-248), the look-up's
 /// `backend_flags` as `va_lower_tex` sets them. Its `skip` bit is not read
 /// at selection (`bi_tex_single_to` takes none; the BIR's helper analysis
@@ -1071,7 +1109,7 @@ fn tex_handle_indices(h: u32) -> Option<(u32, u32)> {
 /// The BIR's `TEX_SINGLE` has no gradient, gather or offset form and
 /// takes the handle's narrow word only: a look-up in another form is
 /// refused by name, as a 2D array or 3D one (no reference yet), one in a
-/// vertex shader and, until a reference checks them, a cube, a given level, a fetch and a shadow compare are.
+/// vertex shader and, until a reference checks them, a given level, a fetch and a shadow compare are.
 fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32) -> R<()> {
     if sh.stage != Stage::Fragment {
         return refuse("a texture look-up in a vertex shader");
@@ -1126,7 +1164,7 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     let array = flags & tex_flags::ARRAY_ENABLE != 0;
     let dim = match (tex.dim, array) {
         (SamplerDim::D2, false) => TexDim::D2,
-        (SamplerDim::Cube, false) => return refuse("a cube look-up"),
+        (SamplerDim::Cube, false) => TexDim::Cube,
         (SamplerDim::D2, true) | (SamplerDim::D3, false) => {
             return refuse("a 2D array or 3D look-up (no reference checks it yet)")
         }
