@@ -642,15 +642,18 @@ pub fn cse(p: &mut Prog<'_>) {
             continue;
         };
         let keep = p.ins[j];
-        let mut staged = false;
+        let mut kept = false;
         for d in 0..a.nd as usize {
             let (Idx::Ssa(from, 0), Idx::Ssa(to, 0)) = (a.dest[d].idx, keep.dest[d].idx) else { continue };
-            /* every reader: a loop header's phi stands before the writer */
+            /* the readers after the writer, as Mesa's walk in layout order
+             * meets them (:148-158); a loop header's phi stands before the
+             * writer and keeps reading it, so the writer stays (bi_opt_dce
+             * keeps what a header's phi reads) */
             for i in (0..p.n).filter(|&i| i != k) {
                 for s in 0..p.ins[i].ns as usize {
                     if let Idx::Ssa(v, off) = p.ins[i].src[s].idx {
-                        if v == from && p.ins[i].is_staging_src(s) {
-                            staged = true;
+                        if v == from && (i < k || p.ins[i].is_staging_src(s)) {
+                            kept = true;
                         } else if v == from {
                             p.ins[i].src[s].idx = Idx::Ssa(to, off);
                         }
@@ -658,7 +661,7 @@ pub fn cse(p: &mut Prog<'_>) {
                 }
             }
         }
-        if staged {
+        if kept {
             k += 1;
             continue;
         }
@@ -2319,6 +2322,34 @@ mod early {
                 cse(p);
             });
             assert_eq!(out[2].src[..2], [v(1), v(2)]);
+        }
+
+        /// A loop header's phi that reads a value an equal instruction of
+        /// the body already made keeps reading it: Mesa's walk rewrites the
+        /// readers it meets after the writer (bi_opt_cse.c:148-158), and
+        /// the header's phi stands before. The later reader takes the first
+        /// value; the second instruction stays for the phi
+        /// (intloop_loop_nested's last loop, `%68` and `%69`).
+        #[test]
+        fn cse_leaves_a_loop_header_phi_its_value() {
+            let prog = [
+                i(Op::Phi, &[5], &[v(1), v(4)]),
+                i(Op::IaddS32, &[3], &[v(1), v(2)]),
+                i(Op::IaddS32, &[4], &[v(1), v(2)]),
+                i(Op::IaddS32, &[6], &[v(4), v(4)]),
+            ];
+            let out = run(&prog, 10, |p, _| {
+                p.ins[0].block = 1;
+                for k in 1..4 {
+                    p.ins[k].block = 2;
+                }
+                p.nblocks = 3;
+                p.blocks[1].loop_header = true;
+                cse(p);
+            });
+            assert_eq!(out.len(), 4);
+            assert_eq!((out[0].srcs(), out[2].dests()), (prog[0].srcs(), prog[2].dests()));
+            assert_eq!(out[3].srcs(), [v(3), v(3)]);
         }
 
         /// A loop header's phi stays though nothing reads it
