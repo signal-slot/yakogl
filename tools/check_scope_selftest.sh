@@ -231,6 +231,7 @@ expect "mali: the snir tables row, a gap without MESA_PAN_TREE" '^gap   mali sni
 expect "mali: the pan_ref_diff self-test needs no Mesa tree" '^plan  run     mali pan_ref_diff and ref_cases self-test' "$out"
 expect "mali: the route_cells self-test" '^plan  run     mali route_cells self-test$' "$out"
 expect "mali: route.sh measure runs" '^plan  run     mali route.sh measure on tools/mali/testdata' "$out"
+expect "mali: the snir fold vectors row, a gap without MESA_PAN_TREE" '^gap   mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE' "$out"
 expect "mali: not every row" '^check.sh: .*\(--changed HEAD, scopes: mali \)' "$out"
 out=$(plan driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c)
 expect "nanopc_t6 glue: its image" '^plan  zephyr  nanopc_t6 t6_hello image' "$out"
