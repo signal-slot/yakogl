@@ -344,3 +344,30 @@ fn the_passes_carry_the_precision_tables() {
         }
     }
 }
+
+/// The shader NIR's entry (`passes_nir`) makes `reassociate_constant`'s swap
+/// (opt_algebraic.cpp:148-166) and leaves the two constants that meet for
+/// NIR's constant folding; `passes` folds them in place.
+#[test]
+fn the_shader_nir_entry_swaps_a_constant_without_folding_it() {
+    let src = "attribute vec4 a; void main() { gl_Position = vec4(2.0 * (a.x * 3.0)); }";
+    let _k = store::test_keep();
+    let (walks, nir) = store::with_scratch(|s| {
+        let l = codegen::lower_source(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
+        let run =
+            |r: Result<Option<super::Rewritten<'_>>, MaliError>| r.expect("no refusal").expect("a rewrite").0.to_vec();
+        (run(super::passes(&l.module, false, &|_| false, s)), run(super::passes_nir(&l.module, false, &|_| false, s)))
+    })
+    .expect("the scratch arena is free");
+    let six = Op::ConstF32([6.0f32.to_bits(); 4]);
+    assert!(walks.contains(&six), "{walks:?}");
+    assert!(!nir.contains(&six), "{nir:?}");
+    let consts = |s: &[Src; 3]| s[..2].iter().map(|x| nir[x.val.0 as usize]).collect::<Vec<_>>();
+    let k = |v: f32| Op::ConstF32([v.to_bits(); 4]);
+    assert!(
+        nir.iter().any(
+            |op| matches!(op, Op::Alu(AluOp::Fmul, s) if consts(s) == [k(3.0), k(2.0)] || consts(s) == [k(2.0), k(3.0)])
+        ),
+        "{nir:?}"
+    );
+}
