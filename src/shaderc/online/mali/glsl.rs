@@ -65,7 +65,8 @@
 use super::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Prec, Range, Src, ValueId, VarDecl, SWIZZLE_IDENTITY,
+    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
+    SWIZZLE_IDENTITY,
 };
 use core::cell::Cell;
 
@@ -147,6 +148,11 @@ pub(super) struct Shape<'s> {
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
+    /// The module keeps its origin table (ir.rs `Module::origin`): the
+    /// shader NIR's entry ([`passes_nir`]), whose rewrites take only
+    /// `Plain` additions and products ([`Tree::tree_op`]) and give them
+    /// back as `Plain` ones. [`passes`] gives the table up.
+    pub keeps_origin: bool,
 }
 
 impl<'s> Shape<'s> {
@@ -169,6 +175,8 @@ impl<'s> Shape<'s> {
             lanes: &[],
             prec: self.prec,
             local_prec: self.local_prec,
+            origin: if self.keeps_origin { m.origin } else { &[] },
+            origin_args: if self.keeps_origin { m.origin_args } else { &[] },
             ..*m
         }
     }
@@ -225,6 +233,8 @@ fn run<'s>(
                 lanes: &[],
                 prec: t.prec,
                 local_prec,
+                origin: &[],
+                origin_args: &[],
                 ..*m
             };
             &shaped
@@ -281,7 +291,14 @@ fn run<'s>(
     }
     let Tree { instrs, comps, prec, .. } = t;
     let local_prec = if prec.is_empty() { &[] } else { &*local_prec };
-    Ok(Some((&*instrs, Shape { comps: &*comps, nodes: trees.map(|t| (t.nodes, t.body)), prec: &*prec, local_prec })))
+    let shape = Shape {
+        comps: &*comps,
+        nodes: trees.map(|t| (t.nodes, t.body)),
+        prec: &*prec,
+        local_prec,
+        keeps_origin: !walks,
+    };
+    Ok(Some((&*instrs, shape)))
 }
 
 /// Locals `a` and `b` (`a < b`) are slots of one variable: the front end
@@ -1160,8 +1177,20 @@ impl Tree<'_, '_, '_> {
 
     /// The operation of a tree node: `fadd` or `fmul`, not a subtraction
     /// (`a - b` is the front end's `fadd(a, fneg(b))`, GLSL's
-    /// `ir_binop_sub`, no reduction).
+    /// `ir_binop_sub`, no reduction). For the shader NIR's entry the
+    /// origin table says it (ir.rs `Origin`): only a `Plain` one is GLSL's
+    /// addition or product, not a subtraction, a division (`fmul(a,
+    /// frcp(b))`), a matrix product's term or a built-in's result; and
+    /// `a + (-b)` is an addition. The walks' entry keeps its reading.
     fn tree_op(&self, v: ValueId) -> Option<AluOp> {
+        if !self.fold {
+            if let Some(o) = self.m.origin_of(v) {
+                return match self.op(v)? {
+                    IrOp::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) if o == Origin::Plain => Some(a),
+                    _ => None,
+                };
+            }
+        }
         match self.op(v)? {
             IrOp::Alu(AluOp::Fadd, s)
                 if s[..2].iter().any(|s| matches!(self.op(s.val), Some(IrOp::Alu(AluOp::Fneg, _)))) =>

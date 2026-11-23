@@ -24,6 +24,7 @@ use super::from_ir;
 use super::scope::{self, Link};
 use super::PassError;
 use crate::shaderc::online::codegen;
+use crate::shaderc::online::ir::Origin;
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -50,7 +51,7 @@ fn nir_text(stage: u32, src: &str, link: &Link) -> Result<String, PassError> {
     let fp16 = fp16_names(stage, src);
     let _k = store::test_keep();
     store::with_scratch(|s| {
-        let l = codegen::lower_source(stage, src.as_bytes(), &[], s).expect("the front end takes it");
+        let l = codegen::lower_source_nir(stage, src.as_bytes(), &[], s).expect("the front end takes it");
         let mut sh = from_ir::shader_of(&l.module, link, &|n: &str| fp16.iter().any(|x| x == n), s)?;
         Ok(super::parse::printed(&mut sh))
     })
@@ -871,6 +872,194 @@ impl main {
 }
 ",
     },
+    /* a subtraction (Mesa's fsub; the front end's fadd of an fneg); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform vec4 u; void main() { gl_Position = a_pos - u; }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u (uniform highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32x4  %5 = fsub %2, %4
+               @store_deref (%0, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* an addition of a negation written in the source (fadd, fneg); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform vec4 u; void main() { gl_Position = a_pos + (-u); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u (uniform highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32x4  %5 = fneg %4 // preserve:inf
+    32x4  %6 = fadd %2, %5
+               @store_deref (%0, %6) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* a division (Mesa's fdiv; the front end's fmul of an frcp); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform vec4 u; void main() { gl_Position = a_pos / u; }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u (uniform highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32x4  %5 = fdiv %2, %4
+               @store_deref (%0, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* a division by a scalar literal (the front end folded its reciprocal); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; void main() { gl_Position = a_pos / 2.0; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp float)
+    32    %1 = load_const (0x40000000 = 2.000000)
+               @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp float)
+    32    %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fdiv %4, %6.xxxx
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* a division by a vector literal; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; void main() { gl_Position = a_pos / vec4(2.0, 4.0, 8.0, 16.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 const_temp
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x40000000, 0x40800000, 0x41000000, 0x41800000) = (2.000000, 4.000000, 8.000000, 16.000000)
+               @store_deref (%0, %1 (2.000000, 4.000000, 8.000000, 16.000000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fdiv %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* 1.0 / u: an fdiv of a constant; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform vec4 u; void main() { gl_Position = 1.0 / u + a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_Position (shader_out highp vec4)
+    32     %3 = deref_var &const_temp (function_temp float)
+    32     %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &u (uniform highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32x4   %7 = fdiv %4.xxxx, %6
+    32     %8 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32x4  %10 = fadd %7, %9
+                @store_deref (%2, %10) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a division of two subtractions in a fragment shader; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; varying vec4 v; uniform vec4 u; void main() { gl_FragColor = (v - u) / (u - 3.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40400000 = 3.000000)
+                @store_deref (%0, %1 (3.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &u (uniform highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32x4   %7 = fsub %4, %6
+    32     %8 = deref_var &u (uniform highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32    %10 = deref_var &const_temp (function_temp float)
+    32    %11 = @load_deref (%10) (access=none)
+    32x4  %12 = fsub %9, %11.xxxx
+    32x4  %13 = fdiv %7, %12
+                @store_deref (%2, %13) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* `t -= u` on a local; Mesa's last dump: after nir_lower_var_copies */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; varying vec4 v; uniform vec4 u; void main() { vec4 t = v; t -= u; gl_FragColor = t; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 t
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    block b0:   // preds:
+    32     %0 = deref_var &t (function_temp highp vec4)
+    32     %1 = deref_var &v (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &t (function_temp highp vec4)
+    32     %4 = deref_var &t (function_temp highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &u (uniform highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = fsub %5, %7
+                @store_deref (%3, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %10 = deref_var &t (function_temp highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The hand cases: the translation is Mesa's NIR before
@@ -906,13 +1095,9 @@ fn the_translation_declares_the_locals_as_mesa_does() {
 fn shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| format!("attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() {{ {body} }}");
     let cases: &[(u32, String, &str)] = &[
-        (SHC_STAGE_VERTEX, vs("gl_Position = a - u;"), "an fadd of an fneg"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a / u;"), "an fmul of an frcp"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = pow(a, u);"), "pow"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = pow(a, u);"), "a call to pow"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * u.x;"), "a value read in one lane into several"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(u.xyz + vec3(a.x * a.y), 1.0);"), "a value read in one lane into several"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a / 2.0;"), "another constant's reciprocal"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * 1.0;"), "another constant's reciprocal"),
         (SHC_STAGE_VERTEX, vs("vec4 c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
         (SHC_STAGE_VERTEX, vs("float x = 1.0; gl_Position = vec4(x);"), "a local stored whole with a constant"),
         (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
@@ -923,9 +1108,21 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a user-defined function call",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = (u_m * u_m) * a;"), "a matrix product outside an assignment's tree"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a));"), "a variable read once for several users"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a));"), "a call to length"),
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
+            "a variable read once for several users",
+        ),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "an operation of constants alone"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 1.0);"), "a min of a max"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 1.0);"), "a call to clamp"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = min(max(a, 0.0), 1.0);"), "a min of a max"),
+        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = vec4(mat3(vec3(u.x, a.y, 0.0), u.xyz, a.xyz) * vec3(0.5), 1.0);"),
+            "a matrix product the translation does not build",
+        ),
         (SHC_STAGE_VERTEX, vs("gl_Position = a; if (a.x > u.x) gl_Position = u;"), "control flow: an if"),
         (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "several slots"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * float(int(u.x));"), "int"),
@@ -970,6 +1167,18 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             other => panic!("{other:?}"),
         }
     }
+    /* a module without the origin table: the product's front end */
+    let _k = store::test_keep();
+    let refused = store::with_scratch(|s| {
+        let l = codegen::lower_source(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
+        match from_ir::shader_of(&l.module, &Link::default(), &|_: &str| false, s) {
+            Err(PassError::Refused { shape: what, .. }) => what,
+            Ok(_) => "translated",
+            Err(PassError::Mali(_)) => "the translation's own error",
+        }
+    })
+    .expect("the scratch arena is free");
+    assert!(refused.starts_with("no origin table"), "{refused}");
 }
 
 /// The committed reference pairs through the classifier (section 1 of the
@@ -1004,6 +1213,10 @@ fn the_classifier_counts_the_committed_pairs() {
     /* [link facts known, unknown]: stages in the class, pairs with both,
      * stages translated */
     let (mut pairs, mut unknown) = (0, 0);
+    /* risk R2 of the note (section 9): the values of the in-class stages
+     * whose origin is not Plain, by kind (Sub, Div, Div by a literal,
+     * MatVec, IncDec, Builtin), and of how many values */
+    let (mut origins, mut values) = ([0u32; 6], 0u32);
     let (mut vs_in, mut fs_in, mut both, mut vs_ok, mut fs_ok) = ([0; 2], [0; 2], [0; 2], [0; 2], [0; 2]);
     for n in &names {
         let vs = std::fs::read_to_string(format!("{dir}/{n}.vert")).expect("the vertex shader");
@@ -1018,17 +1231,37 @@ fn the_classifier_counts_the_committed_pairs() {
             let fp16 = fp16_names(stage, src);
             let _k = store::test_keep();
             let verdict = store::with_scratch(|s| {
-                let Ok(l) = codegen::lower_source(stage, src.as_bytes(), &[], s) else {
+                let Ok(l) = codegen::lower_source_nir(stage, src.as_bytes(), &[], s) else {
                     return Err("the front end refuses");
                 };
                 scope::owns(&l.module, &link, &|x: &str| fp16.iter().any(|y| y == x)).map_err(|e| match e {
                     PassError::Refused { shape: w, .. } => w,
                     PassError::Mali(_) => "the classifier's own error",
-                })
+                })?;
+                let mut kinds = [0u32; 6];
+                for o in l.module.origin {
+                    let k = match o {
+                        Origin::Plain => continue,
+                        Origin::Sub => 0,
+                        Origin::Div { literal: None } => 1,
+                        Origin::Div { literal: Some(_) } => 2,
+                        Origin::MatVec => 3,
+                        Origin::IncDec => 4,
+                        Origin::Builtin { .. } => 5,
+                    };
+                    kinds[k] += 1;
+                }
+                Ok((kinds, l.module.instrs.len() as u32))
             })
             .expect("the scratch arena is free");
             match verdict {
-                Ok(()) => ins[k] = true,
+                Ok((kinds, n)) => {
+                    ins[k] = true;
+                    for (a, b) in origins.iter_mut().zip(kinds) {
+                        *a += b;
+                    }
+                    values += n;
+                }
                 Err(w) if u == 0 => count(w),
                 Err(_) => {}
             }
@@ -1077,6 +1310,17 @@ fn the_classifier_counts_the_committed_pairs() {
             fs_ok[u]
         );
     }
+    std::println!(
+        "origin table of the in-class stages: {} of {values} values not Plain: Sub {}, Div {} (by a literal {}), \
+         MatVec {}, IncDec {}, Builtin {}",
+        origins.iter().sum::<u32>(),
+        origins[0],
+        origins[1] + origins[2],
+        origins[2],
+        origins[3],
+        origins[4],
+        origins[5]
+    );
     std::println!("refusals of the pairs with link facts (classifier, then translation), by name:");
     for (what, k) in &out {
         std::println!("{k:6}  {what}");
