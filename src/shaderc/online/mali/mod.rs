@@ -67,6 +67,8 @@ pub mod preload;
 pub mod ra;
 pub mod sched;
 pub mod select;
+/// The shader NIR (docs/notes/mali-shader-nir.md): built for tests and
+/// `host-test` only until a stage class moves to it (its section 7.4).
 #[cfg(any(test, feature = "host-test"))]
 pub mod snir;
 pub mod vec16;
