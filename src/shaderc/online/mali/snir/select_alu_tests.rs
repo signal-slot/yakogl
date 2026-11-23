@@ -71,10 +71,25 @@ fn the_16bit_float_compare_rows_select_as_mesa() {
     rows_select_as_mesa(&FCMP_16);
 }
 
+/// A mediump `==` and `!=` of booleans, one lane and two: `bi_icmp_to(b,
+/// nir_type_int, 16, ..)` (bifrost_compile.c:3253-3259), `ICMP.v2i16`,
+/// which va_lower_isel makes `ICMP_OR.v2u16`.
+const ICMP_16: [(&str, Row); 4] = [
+    ("deqp_intval4_bvec3_cmp_fs", row(Alu::Icmp(Cmpf::Eq), 16, 1)),
+    ("deqp_intval4_bvec3_cmp_fs", row(Alu::Icmp(Cmpf::Ne), 16, 1)),
+    ("deqp_intval4_bvec4_cmp_fs", row(Alu::Icmp(Cmpf::Eq), 16, 2)),
+    ("deqp_intval4_bvec4_cmp_fs", row(Alu::Icmp(Cmpf::Ne), 16, 2)),
+];
+
+#[test]
+fn the_16bit_integer_compare_rows_select_as_mesa() {
+    rows_select_as_mesa(&ICMP_16);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 2] = [&LOGIC_16, &FCMP_16];
+    let lists: [&[(&str, Row)]; 3] = [&LOGIC_16, &FCMP_16, &ICMP_16];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
