@@ -25,9 +25,9 @@
 //! order, `nir_foreach_instr_safe`); a combined instruction goes after the
 //! first one, the uses move as `rewrite_uses` (:310-375) moves them.
 //!
-//! One block here: more are refused by name (phis, dominance). Every
-//! instruction of one block dominates the ones after it, so an entry is
-//! never replaced for dominance.
+//! The control flow is the vertex shader's IDVS `if`s at most
+//! ([`Shader::flat_ifs`]), whose dominance [`Shader::flat_block_dominates`]
+//! gives; an entry that does not dominate is replaced (:663-672).
 
 use super::super::MaliError;
 use super::lower_alu_width::bi_vectorize_filter;
@@ -263,6 +263,11 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     }
     if let Some(k) = set.search(sh, i) {
         let old = set.entries[k];
+        /* An entry that does not dominate is replaced (:663-672). */
+        if !sh.flat_block_dominates(sh.instr(old).block, sh.instr(i).block) {
+            set.entries[k] = i;
+            return Ok(false);
+        }
         set.remove(k);
         if let Some(new) = instr_try_combine_alu(sh, set, old, i)? {
             if instr_can_rewrite(sh, new) {
@@ -278,18 +283,28 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
 /// `nir_opt_vectorize(shader, bi_vectorize_filter, &gpu_id)` for v10: true
 /// when two operations were combined.
 pub fn opt_vectorize(sh: &mut Shader) -> Result<bool, PassError> {
-    let block = sh.one_block("nir_opt_vectorize")?;
-    let n = sh.block_instrs(block).count();
-    /* At most one entry per instruction of the block: a combined one takes
-     * the place of two. */
+    sh.flat_ifs("nir_opt_vectorize")?;
+    sh.index_blocks();
+    let mut n = 0;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        n += sh.block_instrs(block).count();
+        block = sh.block_cf_tree_next(block);
+    }
+    /* At most one entry per instruction: a combined one takes the place
+     * of two. */
     let entries = sh.arena.alloc_filled(n.max(1), InstrId::NONE).map_err(|_| MaliError::OutOfScratch)?;
     let mut set = InstrSet { entries, len: 0 };
     let mut progress = false;
-    let mut i = sh.block_first_instr(block);
-    while !i.is_none() {
-        let next = sh.instr_next(i);
-        progress |= vec_instr_set_add_or_rewrite(sh, &mut set, i)?;
-        i = next;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let mut i = sh.block_first_instr(block);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            progress |= vec_instr_set_add_or_rewrite(sh, &mut set, i)?;
+            i = next;
+        }
+        block = sh.block_cf_tree_next(block);
     }
     Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }
@@ -466,4 +481,40 @@ impl main {
         assert_eq!(opt_vectorize(&mut sh), Ok(false));
         assert_eq!(printed(&mut sh), before);
     }
+
+    /// No 32-bit operation is a candidate (`bi_vectorize_filter` width 1):
+    /// a shader with the IDVS `if` is walked and left as it is. The
+    /// shader is opt_cse's IDVS case after the pass.
+    #[test]
+    fn the_idvs_if_is_walked_and_left() {
+        super::super::parse::check(super::super::Stage::Vertex, IDVS_IF, None, &mut opt_vectorize);
+    }
+
+    const IDVS_IF: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // dEQP_Position
+    32     %2 = @load_shader_output_pan
+    32     %3 = load_const (0x00000001)
+    32     %4 = iand %2, %3 (0x1)
+    1      %5 = ine %4, %0 (0x0)
+                // succs: b1 b2
+    if %5 {
+        block b1:   // preds: b0
+        32     %6 = @load_idvs_output_buf_index_pan
+        32     %7 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %8 = @lea_buf_pan (%7 (0x3d000000), %6)
+        64     %9 = pack_64_2x32 %8
+        64    %10 = load_const (0x0000000000000000)
+        64    %11 = iadd %9, %10 (0x0)
+                    @store_global (%1, %11) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
