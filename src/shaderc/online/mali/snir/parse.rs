@@ -141,6 +141,18 @@ pub fn check(
     assert_eq!(got, want);
 }
 
+/// What `pass` gives on the shader `text` shows.
+pub fn run(
+    stage: Stage,
+    text: &'static str,
+    pass: &mut dyn FnMut(&mut Shader) -> Result<bool, PassError>,
+) -> Result<bool, PassError> {
+    let mut buf = std::vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, stage, text);
+    pass(&mut sh)
+}
+
 /// `s` without the `// ...` comment at its end.
 fn strip_comment(s: &str) -> &str {
     match s.find("  //") {
