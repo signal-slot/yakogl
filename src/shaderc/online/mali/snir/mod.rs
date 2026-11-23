@@ -496,10 +496,15 @@ pub enum Kind {
     },
     Undef,
     /// `const_index` slots in `nir_intrinsic_infos[op].index_map` order.
+    /// `name` is `nir_intrinsic_instr::name` (nir.h:2078): the variable
+    /// whose name `nir_lower_io` gave the access (nir_lower_io.c:421,
+    /// :583), which the printer writes after an IO intrinsic in place of
+    /// a variable it finds by location; `NONE` when unset.
     Intrinsic {
         op: NirIntrinsic,
         num_components: u8,
         const_index: [i32; MAX_CONST_INDEX],
+        name: VarId,
     },
     /// Its fields are `Shader::texs[n]`.
     Tex(u32),
@@ -1084,7 +1089,12 @@ impl<'r, 'a> Shader<'r, 'a> {
         srcs: &[DefId],
         dest: Option<(u8, u8)>,
     ) -> Result<InstrId, MaliError> {
-        let i = self.instr_create(Kind::Intrinsic { op, num_components, const_index: [0; MAX_CONST_INDEX] })?;
+        let i = self.instr_create(Kind::Intrinsic {
+            op,
+            num_components,
+            const_index: [0; MAX_CONST_INDEX],
+            name: VarId::NONE,
+        })?;
         for &s in srcs {
             self.src_append(i, s, IDENTITY)?;
         }
@@ -1105,6 +1115,13 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         false
+    }
+
+    /// `intrin->name = var->name`, as `nir_lower_io` sets it.
+    pub fn set_intrinsic_name(&mut self, i: InstrId, var: VarId) {
+        if let Kind::Intrinsic { ref mut name, .. } = self.instrs[i.ix()].kind {
+            *name = var;
+        }
     }
 
     /// `nir_intrinsic_set_io_semantics`.

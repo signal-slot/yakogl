@@ -61,13 +61,15 @@ struct Reader<'s, 'r, 'a> {
     cursor: Cursor,
     /// The open `if`s.
     ifs: Vec<CfId>,
+    /// The `// ...` comment of the line being read.
+    comment: Option<&'static str>,
 }
 
 /// The shader `text` shows: its `decl_var` lines and its `impl main`.
 pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Shader<'r, 'a> {
     let mut sh = Shader::new(arena, stage).unwrap();
     let cursor = sh.after_impl();
-    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, ifs: Vec::new() };
+    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, ifs: Vec::new(), comment: None };
     let mut in_impl = false;
     for line in text.lines() {
         let t = line.trim();
@@ -381,6 +383,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     }
 
     fn instr(&mut self, t: &'static str) {
+        self.comment = t.find("  // ").map(|k| t[k + 5..].trim_end());
         let t = strip_comment(t);
         if let Some(rest) = t.strip_prefix('@') {
             self.intrinsic(rest, None);
@@ -510,11 +513,41 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 self.index(i, op, idx, item);
             }
         }
+        self.name(i, name);
         self.insert(i);
         if let Some((n, _, _)) = def {
             let d = self.sh.instr(i).def;
             self.set_def(n, d);
         }
+    }
+
+    /// An IO intrinsic's `// name` is its `nir_intrinsic_instr::name`: the
+    /// variable of that name, or a variable no longer declared (mode 0, as
+    /// `nir_remove_dead_variables` leaves one) that only carries it.
+    fn name(&mut self, i: InstrId, op_name: &str) {
+        let io = matches!(
+            op_name,
+            "load_uniform"
+                | "load_input"
+                | "load_per_primitive_input"
+                | "load_interpolated_input"
+                | "load_per_vertex_input"
+                | "load_output"
+                | "store_output"
+                | "store_per_vertex_output"
+                | "store_per_view_output"
+        );
+        let Some(c) = self.comment.filter(|_| io) else { return };
+        let v = match (0..self.sh.num_vars()).map(VarId).find(|&v| self.sh.var(v).name == c) {
+            Some(v) => v,
+            None => {
+                let ty = Type::vec(BaseType::Float, 1);
+                let var =
+                    Var { mode: 0, ty, precision: 0, location: -1, location_frac: 0, driver_location: 0, name: c };
+                self.sh.var_create(var).unwrap()
+            }
+        };
+        self.sh.set_intrinsic_name(i, v);
     }
 
     fn index(&mut self, i: InstrId, op: NirIntrinsic, idx: NirIndex, item: &str) {
