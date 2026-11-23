@@ -682,3 +682,25 @@ fn a_form_the_bir_lacks_is_refused_after_selection() {
     let r = finish_passes_nir(&mut p, &mut layout, true, &ubo, &arena, out, &mut Marks::default());
     assert_eq!(r.err(), Some(super::super::MaliError::BirLacksOp));
 }
+
+/// gl_FragCoord's state uniform `gl_FbWposYTransform` takes four fp32
+/// words of the uniform block at its `driver_location`, pushed as the
+/// draw's transform (`FauWord::FbWposYTransform`), as the old path's
+/// `UboLayout::fs32` places it; an fp16 one is refused.
+#[test]
+fn the_frag_coord_state_uniform_is_in_the_block() {
+    use super::super::fau::FauWord;
+    use super::super::select::UboLayout;
+    use super::super::MaliError;
+    let frag = "precision mediump float;\nuniform vec4 u;\nvoid main() { gl_FragColor = u * gl_FragCoord.y; }\n";
+    let _k = store::test_keep();
+    store::with_scratch(|scratch| {
+        let l = super::super::lower_source(SHC_STAGE_FRAGMENT, frag.as_bytes(), &[], scratch).unwrap();
+        let wpos = super::super::select::FB_WPOS_Y_TRANSFORM_NAME;
+        let ubo = UboLayout::from_loads(&l.module, &[("u", 0, true), (wpos, 4, false)], &[(0, 2), (4, 2)]).unwrap();
+        assert_eq!(ubo.fau(4), Some(FauWord::FbWposYTransform(0)));
+        assert_eq!(ubo.fau(5), Some(FauWord::FbWposYTransform(1)));
+        assert_eq!(UboLayout::from_loads(&l.module, &[(wpos, 0, true)], &[(0, 1)]).err(), Some(MaliError::UniformType));
+    })
+    .unwrap();
+}
