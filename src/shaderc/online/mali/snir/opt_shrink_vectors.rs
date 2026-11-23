@@ -18,9 +18,9 @@
 //! not `_safe`: the `vec`s a split inserts before the instruction are
 //! visited next).
 //!
-//! One block here; more are refused by name (and the vertex shader has the
-//! IDVS `if` at that point, see `opt_sink`, so the call is refused for it
-//! until control flow is in). A sparse texture result is refused by name.
+//! The control flow is the vertex shader's IDVS `if`s at most
+//! ([`Shader::flat_ifs`]); other control flow and a sparse texture
+//! result are refused by name.
 
 use super::super::MaliError;
 use super::{
@@ -374,27 +374,43 @@ fn opt_shrink_vectors_instr(sh: &mut Shader, i: InstrId) -> Result<bool, PassErr
 /// `nir_opt_shrink_vectors(shader, false)` (:612-634): true when a def
 /// lost a lane or a vec split.
 pub fn opt_shrink_vectors(sh: &mut Shader) -> Result<bool, PassError> {
-    let block = sh.one_block(PASS)?;
-    /* The refusal before any change. */
-    for i in sh.block_instrs(block) {
-        if let Kind::Tex(n) = sh.instr(i).kind {
-            if sh.tex(n).is_sparse {
-                return Err(PassError::Refused { pass: PASS, shape: "a sparse texture result" });
+    sh.flat_ifs(PASS)?;
+    /* The blocks, for nir_foreach_block_reverse; the refusal before any
+     * change. */
+    let mut n = 0;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        for i in sh.block_instrs(block) {
+            if let Kind::Tex(t) = sh.instr(i).kind {
+                if sh.tex(t).is_sparse {
+                    return Err(PassError::Refused { pass: PASS, shape: "a sparse texture result" });
+                }
             }
         }
+        n += 1;
+        block = sh.block_cf_tree_next(block);
+    }
+    let blocks = sh.arena.alloc_filled(n, super::BlockId::NONE).map_err(|_| MaliError::OutOfScratch)?;
+    let mut block = sh.start_block();
+    for b in blocks.iter_mut() {
+        *b = block;
+        block = sh.block_cf_tree_next(block);
     }
     let mut progress = false;
-    let mut i = sh.block_last_instr(block);
-    while !i.is_none() {
-        progress |= opt_shrink_vectors_instr(sh, i)?;
-        /* After the instruction: the vecs a split put before it come next. */
-        i = sh.instr_prev(i);
+    for &block in blocks.iter().rev() {
+        let mut i = sh.block_last_instr(block);
+        while !i.is_none() {
+            progress |= opt_shrink_vectors_instr(sh, i)?;
+            /* After the instruction: the vecs a split put before it come next. */
+            i = sh.instr_prev(i);
+        }
     }
     Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::parse::check;
     extern crate std;
     use std::string::String;
     use std::vec;
@@ -603,4 +619,107 @@ impl main {
         /* Nothing more to drop. */
         assert_eq!(opt_shrink_vectors(&mut sh), Ok(false));
     }
+
+    /// The blocks are walked last to first, the IDVS `if`s' included.
+    /// fsarith_218_shadowcmp (vertex), the nir_opt_shrink_vectors of
+    /// bi_optimize_late (bifrost_nir.c:286).
+    #[test]
+    fn the_idvs_ifs_are_walked_backwards() {
+        check(
+            Stage::Vertex,
+            THE_IDVS_IFS_ARE_WALKED_BACKWARDS_BEFORE,
+            Some(THE_IDVS_IFS_ARE_WALKED_BACKWARDS_AFTER),
+            &mut opt_shrink_vectors,
+        );
+    }
+
+    const THE_IDVS_IFS_ARE_WALKED_BACKWARDS_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = load_const (0x00000001)
+    32x3   %3 = @load_ubo (%2 (0x1), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32     %4 = load_const (0x00000010 = 16)
+    32x3   %5 = @load_ubo (%2 (0x1), %4 (0x10)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32     %6 = load_const (0x3f800000 = 1.000000 = 1065353216)
+    32     %7 = fmul %1.x, %3.x
+    32     %8 = fmul %1.y, %3.y
+    32     %9 = fadd %7, %5.x
+    32    %10 = fadd %8, %5.y
+    32    %11 = mov %5.z
+    32    %12 = @load_shader_output_pan
+    32    %13 = iand %12, %2 (0x1)
+    1     %14 = ine %13, %0 (0x0)
+                // succs: b1 b2
+    if %14 {
+        block b1:   // preds: b0
+        32    %15 = @load_idvs_output_buf_index_pan
+        32    %16 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %17 = @lea_buf_pan (%16 (0x3d000000), %15)
+        64    %18 = pack_64_2x32 %17
+                    @store_global (%9, %18) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %19 = load_const (0x0000000000000004)
+        64    %20 = iadd %19 (0x4), %18
+                    @store_global (%10, %20) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %21 = load_const (0x0000000000000008)
+        64    %22 = iadd %21 (0x8), %18
+                    @store_global (%11, %22) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %23 = load_const (0x000000000000000c = 12)
+        64    %24 = iadd %23 (0xc), %18
+                    @store_global (%6 (0x3f800000), %24) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const THE_IDVS_IFS_ARE_WALKED_BACKWARDS_AFTER: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x2   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = load_const (0x00000001)
+    32x2   %3 = @load_ubo (%2 (0x1), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32     %4 = load_const (0x00000010 = 16)
+    32x3   %5 = @load_ubo (%2 (0x1), %4 (0x10)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32     %6 = load_const (0x3f800000 = 1.000000 = 1065353216)
+    32     %7 = fmul %1.x, %3.x
+    32     %8 = fmul %1.y, %3.y
+    32     %9 = fadd %7, %5.x
+    32    %10 = fadd %8, %5.y
+    32    %11 = mov %5.z
+    32    %12 = @load_shader_output_pan
+    32    %13 = iand %12, %2 (0x1)
+    1     %14 = ine %13, %0 (0x0)
+                // succs: b1 b2
+    if %14 {
+        block b1:   // preds: b0
+        32    %15 = @load_idvs_output_buf_index_pan
+        32    %16 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %17 = @lea_buf_pan (%16 (0x3d000000), %15)
+        64    %18 = pack_64_2x32 %17
+                    @store_global (%9, %18) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %19 = load_const (0x0000000000000004)
+        64    %20 = iadd %19 (0x4), %18
+                    @store_global (%10, %20) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %21 = load_const (0x0000000000000008)
+        64    %22 = iadd %21 (0x8), %18
+                    @store_global (%11, %22) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %23 = load_const (0x000000000000000c = 12)
+        64    %24 = iadd %23 (0xc), %18
+                    @store_global (%6 (0x3f800000), %24) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
