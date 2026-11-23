@@ -65,6 +65,7 @@ pub mod io_vs;
 mod io_vs_tests;
 pub mod lower_alu_width;
 pub mod lower_flrp;
+pub mod lower_load_const_to_scalar;
 pub mod lower_vars_to_ssa;
 pub mod nir_builder;
 pub mod opcodes;
