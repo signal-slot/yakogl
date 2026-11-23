@@ -413,7 +413,7 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "gl_nir_lower_buffers", no_deref_left_but_uniform)?;
     run.guard(sh, "nir_lower_system_values", no_system_value)?;
     run.guard(sh, "nir_lower_compute_system_values", no_system_value)?;
-    run.guard(sh, "gl_nir_lower_atomics", |_, _| Ok(()))?;
+    run.guard(sh, "gl_nir_lower_atomics", not_in_the_table)?;
     /* the 64-bit lowering (:270-330): no 64-bit value yet */
     run.guard(sh, "nir_lower_alu_to_scalar", no_64bit_value)?;
     run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
@@ -421,8 +421,8 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "nir_lower_doubles", no_64bit_value)?;
     run.guard(sh, "nir_lower_int64", no_64bit_value)?;
     run.silent(sh, |sh| remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP))?;
-    run.guard(sh, "nir_lower_atomics_to_ssbo", |_, _| Ok(()))?;
-    run.guard(sh, "nir_opt_intrinsics", |_, _| Ok(()))?;
+    run.guard(sh, "nir_lower_atomics_to_ssbo", not_in_the_table)?;
+    run.guard(sh, "nir_opt_intrinsics", not_in_the_table)?;
     /* st_finalize_nir in the variant (st_program.c:854) */
     run.guard(sh, "nir_lower_tex", no_tex)?;
     let (io, ubo) = io_link::lower_uniforms(sh)?;
@@ -472,9 +472,9 @@ fn vs_compile(
     run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
 
     /* bifrost_postprocess_nir (bifrost_nir.c:864-1093) */
-    run.guard(sh, "pan_nir_lower_image_64bit", |_, _| Ok(()))?;
-    run.guard(sh, "nir_lower_image_atomics_to_global", |_, _| Ok(()))?;
-    run.guard(sh, "pan_nir_lower_buf_image_access", |_, _| Ok(()))?;
+    run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
+    run.guard(sh, "nir_lower_image_atomics_to_global", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_buf_image_access", not_in_the_table)?;
     let move_all = mv::CONST_UNDEF | mv::LOAD_UBO | mv::COMPARISONS | mv::COPIES | mv::LOAD_SSBO;
     run.pass(sh, "nir_opt_sink", |sh| opt_sink::opt_sink(sh, move_all))?;
     run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
@@ -482,7 +482,7 @@ fn vs_compile(
     run.pass(sh, "nir_lower_viewport_transform", io_vs::lower_viewport_transform)?;
     run.pass(sh, "nir_lower_point_size", |sh| io_vs::lower_point_size(sh, 1.0, 0.0))?;
     /* bi_should_idvs: IDVS on v10 for a shader that writes a position */
-    run.guard(sh, "bifrost_nir_lower_vs_atomics", |_, _| Ok(()))?;
+    run.guard(sh, "bifrost_nir_lower_vs_atomics", not_in_the_table)?;
     run.pass(sh, "pan_nir_lower_noperspective_vs", lower_noperspective_vs)?;
     run.pass(sh, "pan_nir_lower_vs_outputs", |sh| {
         let any = has_intrinsic(sh, NirIntrinsic::StoreOutput);
@@ -490,8 +490,8 @@ fn vs_compile(
         Ok(any)
     })?;
     run.guard(sh, "pan_nir_lower_tex", no_tex)?;
-    run.guard(sh, "pan_nir_lower_image", |_, _| Ok(()))?;
-    run.guard(sh, "nir_lower_scratch_to_var", |_, _| Ok(()))?;
+    run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
+    run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
     if has_local_variables(sh) {
         run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
         run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
@@ -504,9 +504,9 @@ fn vs_compile(
         run.guard(sh, "nir_lower_explicit_io", no_local_variables)?;
     }
     run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
-    run.guard(sh, "nir_lower_ssbo", |_, _| Ok(()))?;
-    run.guard(sh, "nir_lower_subgroups", |_, _| Ok(()))?;
-    run.guard(sh, "nir_shader_intrinsics_pass", |_, _| Ok(()))?;
+    run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
+    run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
+    run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
     run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
     run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
     run.guard(sh, "nir_lower_int64", int64_native)?;
@@ -1244,6 +1244,17 @@ fn any_constant_if(sh: &Shader) -> bool {
         c = sh.cf(c).next;
     }
     false
+}
+
+/// A pass whose triggers are intrinsics outside the generated table
+/// (atomics, images, SSBO, scratch, subgroup and the intrinsics
+/// `nir_opt_intrinsics` rewrites; `bi_lower_subgroups` is the
+/// `nir_shader_intrinsics_pass` of bifrost_nir.c:1068): the core cannot
+/// make one ([`NirIntrinsic`] has 26), so no shader here holds one, and
+/// the pass finds nothing. A widened table must give each such pass a
+/// real guard.
+fn not_in_the_table(_sh: &Shader, _pass: &'static str) -> R<()> {
+    Ok(())
 }
 
 fn no_copy_deref(_sh: &Shader, _pass: &'static str) -> R<()> {
