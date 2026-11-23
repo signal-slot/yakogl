@@ -176,6 +176,36 @@ fn swizzle_of(s: &str) -> [u8; 16] {
     swz
 }
 
+/// An ALU instruction's `fp_math_ctrl` as `print_fp_math_ctrl` writes it:
+/// `exact`, `no-contract`, `no-reassoc` or `no-transform`, then
+/// `preserve:` and `sz`, `inf`, `nan`. The printer names only the first
+/// of the three exact bits that is set, so `no-contract` reads as that
+/// bit alone.
+fn fp_math_ctrl(s: &str) -> u8 {
+    let mut c = 0;
+    for part in s.split(", ") {
+        if let Some(p) = part.strip_prefix("preserve:") {
+            for b in p.split(',') {
+                c |= match b {
+                    "sz" => fp::PRESERVE_SIGNED_ZERO,
+                    "inf" => fp::PRESERVE_INF,
+                    "nan" => fp::PRESERVE_NAN,
+                    _ => panic!("preserve {}", b),
+                };
+            }
+        } else {
+            c |= match part {
+                "exact" => fp::EXACT,
+                "no-contract" => fp::NO_CONTRACT,
+                "no-reassoc" => fp::NO_REASSOC,
+                "no-transform" => fp::NO_TRANSFORM,
+                _ => panic!("fp_math_ctrl {}", part),
+            };
+        }
+    }
+    c
+}
+
 /// `float32`, `int32`, ... as `print_alu_type` writes them.
 fn alu_type(s: &str) -> AluType {
     let digits = s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len());
@@ -409,6 +439,11 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let v = self.var_by_name(name);
             self.sh.deref_var_create(v).unwrap()
         } else {
+            /* `print_fp_math_ctrl` after ` // ` */
+            let (rest, ctrl) = match rest.split_once(" // ") {
+                Some((r, c)) => (r, fp_math_ctrl(c)),
+                None => (rest, 0),
+            };
             let (op_name, srcs) = rest.split_once(' ').unwrap();
             let mut parts = op_name.split('.');
             let op = NirOp::from_name(parts.next().unwrap()).unwrap();
@@ -431,9 +466,11 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 }
                 i
             };
-            if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, .. } = self.sh.instr_mut(i).kind {
+            if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, fp_math_ctrl: ref mut c, .. } = self.sh.instr_mut(i).kind
+            {
                 *s = nsw;
                 *u = nuw;
+                *c = ctrl;
             }
             i
         };
