@@ -118,6 +118,29 @@ pub fn impl_of(dump: &str) -> String {
     s
 }
 
+/// A pass's test on Mesa's text: the shader `before` shows reads back as
+/// printed, `pass` runs, and the impl is `after`'s byte for byte (with
+/// progress), or `before`'s unchanged (no progress) when `after` is `None`.
+pub fn check(
+    stage: Stage,
+    before: &'static str,
+    after: Option<&'static str>,
+    pass: &mut dyn FnMut(&mut Shader) -> Result<bool, PassError>,
+) {
+    let mut buf = std::vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, stage, before);
+    assert_eq!(printed(&mut sh), impl_of(before), "the case does not read back");
+    let progress = pass(&mut sh).unwrap();
+    assert_eq!(progress, after.is_some(), "progress");
+    let got = printed(&mut sh);
+    let want = impl_of(after.unwrap_or(before));
+    for (k, (g, w)) in got.lines().zip(want.lines()).enumerate() {
+        assert_eq!(g, w, "line {}:\n{}", k, got);
+    }
+    assert_eq!(got, want);
+}
+
 /// `s` without the `// ...` comment at its end.
 fn strip_comment(s: &str) -> &str {
     match s.find("  //") {
