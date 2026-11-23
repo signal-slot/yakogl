@@ -690,6 +690,9 @@ pub struct Shader<'r, 'a> {
     pub arena: &'r Arena<'a>,
     pub stage: Stage,
     pub imp: Impl,
+    /// `shader_info::flrp_lowered` (shader_info.h:260): set by the first
+    /// `nir_lower_flrp`, which makes every later call do nothing.
+    pub flrp_lowered: bool,
     defs: AVec<'a, Def>,
     instrs: AVec<'a, Instr>,
     srcs: AVec<'a, Src>,
@@ -711,6 +714,7 @@ impl<'r, 'a> Shader<'r, 'a> {
         let mut sh = Shader {
             arena,
             stage,
+            flrp_lowered: false,
             imp: Impl {
                 body: CfList { first: CfId::NONE, last: CfId::NONE },
                 end_block: BlockId::NONE,
