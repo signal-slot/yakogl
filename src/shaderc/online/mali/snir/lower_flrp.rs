@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2018 Intel Corporation
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_flrp.c and
+// nir_builder.c (nir_ssa_for_alu_src) (MIT; holders from those files'
+// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
+// our changes are Apache-2.0. See NOTICE.
+//! `nir_lower_flrp`: each `flrp(x, y, t)` becomes `ffma_weak`, `fmul`,
+//! `fadd` and `fneg` forms, the form chosen per instruction from its
+//! sources and the other `flrp`s that share `t` (`convert_flrp_instruction`,
+//! :325-555).
+//!
+//! On panfrost the pass runs at the end of `gl_nir_opts`
+//! (gl_nir_linker.c:117-125) and in `bifrost_postprocess_nir`
+//! (bifrost_nir.c:1083), both with the mask 16 | 32 | 64 and
+//! `always_precise` false; the first sets `flrp_lowered`, so the second
+//! does nothing (:592). The GPU has `ffma` and does not prefer split
+//! multiply-adds (bifrost_compile.h:128-133, `nir_prefers_fmad`), so the
+//! `have_ffma` branches are the ones taken.
+//!
+//! Mesa's builder here folds constants (`b.constant_fold_alu`, :563): an
+//! operation whose sources are all constants becomes a `load_const`. The
+//! constant folding of the shader NIR is step S4 of the note, not on this
+//! base, so a `flrp` whose lowering would fold is refused by name before
+//! the shader changes (the form is decided first; it does not depend on
+//! the other lowerings). A constant source read through a swizzle is
+//! folded here (`nir_mov_alu`, nir_builder.h:749-758): that is a copy of
+//! values, not arithmetic. A 16- or 64-bit `flrp` is refused (milestone
+//! M3 for 16 bits; ES 2 has no 64-bit float).
+
+use super::super::MaliError;
+use super::nir_builder::mov_alu;
+use super::{metadata, AluSrc, Builder, Cursor, DefId, InstrId, Kind, NirOp, Parent, PassError, Shader};
+
+const PASS: &str = "nir_lower_flrp";
+
+type R<T> = Result<T, PassError>;
+
+/// The forms of :45-197.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Form {
+    /// `ffma(b, c, ffma(-a, c, a))`
+    StrictFfma,
+    /// `ffma(a, (1 - c), bc)`
+    SingleFfma,
+    /// `a(1 - c) + bc`
+    Strict,
+    /// `a + c(b - a)`
+    Fast,
+    /// `bc + (a - c)` for a = 1, `bc + (a + c)` for a = -1.
+    ExpandedFfmaAndAdd { subtract_c: bool },
+}
+
+/// The values of a source whose def is a `load_const`
+/// (`nir_src_as_const_value`).
+fn const_value<'s>(sh: &'s Shader, alu: InstrId, n: u32) -> Option<&'s [u64]> {
+    let d = sh.src_def(sh.instr_src(alu, n));
+    let i = sh.def_instr(d);
+    matches!(sh.instr(i).kind, Kind::LoadConst { .. }).then(|| sh.const_values(i))
+}
+
+fn f32_of(v: u64) -> f32 {
+    f32::from_bits(v as u32)
+}
+
+/// `all_same_constant` (:209-240) for 32 bits.
+fn all_same_constant(sh: &Shader, alu: InstrId, n: u32) -> Option<f32> {
+    let val = const_value(sh, alu, n)?;
+    let swizzle = sh.src(sh.instr_src(alu, n)).swizzle;
+    let first = f32_of(val[swizzle[0] as usize]);
+    for &s in swizzle.iter().take(sh.def(sh.instr(alu).def).comps as usize).skip(1) {
+        if f32_of(val[s as usize]) != first {
+            return None;
+        }
+    }
+    Some(first)
+}
+
+/// glibc's `frexpf` exponent: 0 for zero, infinity and NaN.
+fn frexpf_exp(x: f32) -> i32 {
+    let bits = x.to_bits();
+    let e = ((bits >> 23) & 0xff) as i32;
+    let m = bits & 0x7f_ffff;
+    match e {
+        0xff => 0,
+        0 if m == 0 => 0,
+        /* A subnormal: the exponent of its leading bit. */
+        0 => -126 - (m.leading_zeros() as i32 - 9),
+        _ => e - 126,
+    }
+}
+
+/// `sources_are_constants_with_similar_magnitudes` (:242-293) for 32 bits.
+fn sources_are_constants_with_similar_magnitudes(sh: &Shader, alu: InstrId) -> bool {
+    let (Some(val0), Some(val1)) = (const_value(sh, alu, 0), const_value(sh, alu, 1)) else {
+        return false;
+    };
+    let swizzle0 = sh.src(sh.instr_src(alu, 0)).swizzle;
+    let swizzle1 = sh.src(sh.instr_src(alu, 1)).swizzle;
+    for i in 0..sh.def(sh.instr(alu).def).comps as usize {
+        let exp0 = frexpf_exp(f32_of(val0[swizzle0[i] as usize]));
+        let exp1 = frexpf_exp(f32_of(val1[swizzle1[i] as usize]));
+        if (exp0 - exp1).abs() > 23 / 2 {
+            return false;
+        }
+    }
+    true
+}
+
+/// `nir_alu_srcs_equal` (nir_instr_set.c:571-580).
+fn alu_srcs_equal(sh: &Shader, alu1: InstrId, alu2: InstrId, src1: u32, src2: u32) -> bool {
+    let s1 = sh.src(sh.instr_src(alu1, src1));
+    let s2 = sh.src(sh.instr_src(alu2, src2));
+    let n = sh.ssa_alu_instr_src_components(alu1, src1) as usize;
+    s1.swizzle[..n] == s2.swizzle[..n] && sh.src_def(sh.instr_src(alu1, src1)) == sh.src_def(sh.instr_src(alu2, src2))
+}
+
+/// `similar_flrp_stats` (:295-307).
+#[derive(Default)]
+struct SimilarFlrpStats {
+    src2: u32,
+    src0_and_src2: u32,
+    src1_and_src2: u32,
+}
+
+/// `get_similar_flrp_stats` (:315-352): the other `flrp`s that read the
+/// same source 2, in the use list's order.
+fn get_similar_flrp_stats(sh: &Shader, alu: InstrId) -> SimilarFlrpStats {
+    let mut st = SimilarFlrpStats::default();
+    for other_use in sh.foreach_use(sh.src_def(sh.instr_src(alu, 2))) {
+        let Parent::Instr(other) = sh.src_parent(other_use) else { continue };
+        if other == alu {
+            continue;
+        }
+        if !matches!(sh.instr(other).kind, Kind::Alu { op: NirOp::Flrp, .. }) {
+            continue;
+        }
+        if !alu_srcs_equal(sh, alu, other, 2, 2) {
+            continue;
+        }
+        if alu_srcs_equal(sh, alu, other, 0, 0) {
+            st.src0_and_src2 += 1;
+        } else if alu_srcs_equal(sh, alu, other, 1, 1) {
+            st.src1_and_src2 += 1;
+        } else {
+            st.src2 += 1;
+        }
+    }
+    st
+}
+
+/// The choice of `convert_flrp_instruction` (:325-555) with `have_ffma`
+/// and `always_precise` false.
+fn choose(sh: &Shader, alu: InstrId) -> Form {
+    let Kind::Alu { fp_math_ctrl, .. } = sh.instr(alu).kind else { unreachable!("a flrp") };
+    /* nir_alu_instr_is_exact */
+    if fp_math_ctrl & super::fp::EXACT != 0 {
+        return Form::StrictFfma;
+    }
+    if sources_are_constants_with_similar_magnitudes(sh, alu) {
+        return Form::Fast;
+    }
+    if let Some(x) = all_same_constant(sh, alu, 0) {
+        if x == 1.0 {
+            return Form::ExpandedFfmaAndAdd { subtract_c: true };
+        } else if x == -1.0 {
+            return Form::ExpandedFfmaAndAdd { subtract_c: false };
+        }
+    }
+    if matches!(all_same_constant(sh, alu, 1), Some(y) if y == -1.0 || y == 1.0) {
+        return Form::Strict;
+    }
+    let st = get_similar_flrp_stats(sh, alu);
+    if st.src0_and_src2 > 0 {
+        return Form::StrictFfma;
+    }
+    if st.src1_and_src2 > 0 {
+        return Form::SingleFfma;
+    }
+    if const_value(sh, alu, 2).is_some() {
+        return Form::Strict;
+    }
+    Form::Fast
+}
+
+/// Whether the builder would fold an operation of `form`: the first one
+/// built from sources that are all constants. Each form's first operation
+/// reads `a` (strict ffma, fast) or `c` (the others) alone, and every
+/// later all-constant operation needs that source constant too.
+fn folds(sh: &Shader, alu: InstrId, form: Form) -> bool {
+    match form {
+        Form::StrictFfma | Form::Fast => const_value(sh, alu, 0).is_some(),
+        Form::SingleFfma | Form::Strict | Form::ExpandedFfmaAndAdd { .. } => const_value(sh, alu, 2).is_some(),
+    }
+}
+
+/// `nir_ssa_for_alu_src` (nir_builder.c:462-470) with `constant_fold_alu`:
+/// the source's def when its swizzle is trivial, else a `mov` of it, or
+/// for a constant the swizzled constant.
+fn ssa_for_alu_src(b: &mut Builder, alu: InstrId, n: u32) -> R<DefId> {
+    let s = *b.sh.src(b.sh.instr_src(alu, n));
+    let d = b.sh.src_def(b.sh.instr_src(alu, n));
+    let comps = b.sh.ssa_alu_instr_src_components(alu, n) as usize;
+    let trivial = b.sh.def(d).comps as usize == comps && (0..comps).all(|k| s.swizzle[k] as usize == k);
+    if trivial {
+        return Ok(d);
+    }
+    let di = b.sh.def_instr(d);
+    if matches!(b.sh.instr(di).kind, Kind::LoadConst { .. }) {
+        let mut vals = [0u64; 16];
+        for (k, v) in vals.iter_mut().enumerate().take(comps) {
+            *v = b.sh.const_values(di)[s.swizzle[k] as usize];
+        }
+        let bits = b.sh.def(d).bits;
+        return Ok(b.load_const(bits, &vals[..comps])?);
+    }
+    Ok(mov_alu(b, AluSrc { def: d, swizzle: s.swizzle }, comps as u8)?)
+}
+
+/// The replacements of :45-197; the `flrp` stays until the end (its
+/// sources decide the forms of the `flrp`s after it).
+fn replace(sh: &mut Shader, alu: InstrId, form: Form) -> R<()> {
+    let Kind::Alu { fp_math_ctrl, .. } = sh.instr(alu).kind else { unreachable!("a flrp") };
+    let bits = sh.def(sh.instr(alu).def).bits;
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(alu));
+    b.fp_math_ctrl = fp_math_ctrl;
+    let a = ssa_for_alu_src(&mut b, alu, 0)?;
+    let y = ssa_for_alu_src(&mut b, alu, 1)?;
+    let c = ssa_for_alu_src(&mut b, alu, 2)?;
+    let one = |b: &mut Builder| b.load_const(bits, &[(1.0f32).to_bits() as u64]);
+    let result = match form {
+        Form::StrictFfma => {
+            let neg_a = b.alu(NirOp::Fneg, &[a.into()])?;
+            let inner = b.alu(NirOp::FfmaWeak, &[neg_a.into(), c.into(), a.into()])?;
+            b.alu(NirOp::FfmaWeak, &[y.into(), c.into(), inner.into()])?
+        }
+        Form::SingleFfma => {
+            let neg_c = b.alu(NirOp::Fneg, &[c.into()])?;
+            let k = one(&mut b)?;
+            let one_minus_c = b.alu(NirOp::Fadd, &[k.into(), neg_c.into()])?;
+            let b_times_c = b.alu(NirOp::Fmul, &[y.into(), c.into()])?;
+            b.alu(NirOp::FfmaWeak, &[a.into(), one_minus_c.into(), b_times_c.into()])?
+        }
+        Form::Strict => {
+            let neg_c = b.alu(NirOp::Fneg, &[c.into()])?;
+            let k = one(&mut b)?;
+            let one_minus_c = b.alu(NirOp::Fadd, &[k.into(), neg_c.into()])?;
+            let first = b.alu(NirOp::Fmul, &[a.into(), one_minus_c.into()])?;
+            let second = b.alu(NirOp::Fmul, &[y.into(), c.into()])?;
+            b.alu(NirOp::Fadd, &[first.into(), second.into()])?
+        }
+        Form::Fast => {
+            let neg_a = b.alu(NirOp::Fneg, &[a.into()])?;
+            let b_minus_a = b.alu(NirOp::Fadd, &[y.into(), neg_a.into()])?;
+            let product = b.alu(NirOp::Fmul, &[c.into(), b_minus_a.into()])?;
+            b.alu(NirOp::Fadd, &[a.into(), product.into()])?
+        }
+        Form::ExpandedFfmaAndAdd { subtract_c } => {
+            let b_times_c = b.alu(NirOp::Fmul, &[y.into(), c.into()])?;
+            let inner = if subtract_c {
+                let neg_c = b.alu(NirOp::Fneg, &[c.into()])?;
+                b.alu(NirOp::Fadd, &[a.into(), neg_c.into()])?
+            } else {
+                b.alu(NirOp::Fadd, &[a.into(), c.into()])?
+            };
+            b.alu(NirOp::Fadd, &[inner.into(), b_times_c.into()])?
+        }
+    };
+    let old = sh.instr(alu).def;
+    sh.def_rewrite_uses(old, result);
+    Ok(())
+}
+
+/// Whether `i` is a `flrp` of a bit size in `mask`; a size this port does
+/// not lower is refused.
+fn is_lowered_flrp(sh: &Shader, i: InstrId, mask: u32) -> R<bool> {
+    if !matches!(sh.instr(i).kind, Kind::Alu { op: NirOp::Flrp, .. }) {
+        return Ok(false);
+    }
+    let bits = sh.def(sh.instr(i).def).bits as u32;
+    if bits & mask == 0 {
+        return Ok(false);
+    }
+    if bits != 32 {
+        return Err(PassError::Refused { pass: PASS, shape: "a flrp of 16 or 64 bits" });
+    }
+    Ok(true)
+}
+
+/// `nir_lower_flrp` (:589-618) with `always_precise` false: true when a
+/// `flrp` was lowered. `lowering_mask` is the bit sizes to lower.
+pub fn lower_flrp(sh: &mut Shader, lowering_mask: u32) -> R<bool> {
+    if sh.flrp_lowered || lowering_mask == 0 {
+        return Ok(false);
+    }
+    let block = sh.one_block(PASS)?;
+
+    /* Every refusal before the first change: the form of each flrp reads
+     * only its sources, constants and the other flrps, which stay. */
+    for i in sh.block_instrs(block) {
+        if is_lowered_flrp(sh, i, lowering_mask)? {
+            let d = |n| sh.def_instr(sh.src_def(sh.instr_src(i, n)));
+            if (0..3).any(|n| matches!(sh.instr(d(n)).kind, Kind::Alu { op: NirOp::Bcsel, .. })) {
+                return Err(PassError::Refused { pass: PASS, shape: "a flrp of a bcsel (the builder's bcsel fold)" });
+            }
+            if folds(sh, i, choose(sh, i)) {
+                return Err(PassError::Refused {
+                    pass: PASS,
+                    shape: "a lowering the builder would constant-fold (step S4's folds)",
+                });
+            }
+        }
+    }
+
+    /* lower_flrp_impl (:557-581): nir_foreach_instr_safe. The dead list
+     * is the lowered flrps in order (at most one per instruction of the
+     * block, so the block's length bounds it). */
+    let n = sh.block_instrs(block).count();
+    let dead = sh.arena.alloc_filled(n, InstrId::NONE).map_err(|_| MaliError::OutOfScratch)?;
+    let mut num_dead = 0;
+    let mut i = sh.block_first_instr(block);
+    while !i.is_none() {
+        let next = sh.instr_next(i);
+        if is_lowered_flrp(sh, i, lowering_mask)? {
+            let form = choose(sh, i);
+            replace(sh, i, form)?;
+            dead[num_dead] = i;
+            num_dead += 1;
+        }
+        i = next;
+    }
+    sh.progress(true, metadata::CONTROL_FLOW);
+
+    let progress = num_dead != 0;
+    for &i in &dead[..num_dead] {
+        sh.instr_remove(i);
+    }
+    sh.flrp_lowered = true;
+    Ok(progress)
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec;
+
+    use super::super::parse::printed;
+    use super::super::tests::{load, store, var};
+    use super::super::{mode, AluSrc, Builder, DefId, NirOp, PassError, Shader, Stage};
+    use super::lower_flrp;
+    use crate::shaderc::online::arena::Arena;
+
+    const MASK: u32 = 16 | 32 | 64;
+
+    /// `gl_Position = mix(a, b, t); v = mix(a, c, t); w = mix(vec4(1.0),
+    /// c, s);` (a, b, c vec4 attributes, t, s float uniforms) as Mesa
+    /// 26.2.1 has it before `nir_lower_flrp` in `gl_nir_opts` (drawn with
+    /// `NIR_DEBUG=print_vs` on the drm-shim).
+    fn three_mixes(sh: &mut Shader) {
+        let a = var(sh, mode::SHADER_IN, 4, 1, "a");
+        let bv = var(sh, mode::SHADER_IN, 4, 1, "b");
+        let c = var(sh, mode::SHADER_IN, 4, 1, "c");
+        let pos = var(sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+        let v = var(sh, mode::SHADER_OUT, 4, 1, "v");
+        let w = var(sh, mode::SHADER_OUT, 4, 1, "w");
+        let t = var(sh, mode::UNIFORM, 1, 1, "t");
+        let s = var(sh, mode::UNIFORM, 1, 1, "s");
+        let at = sh.after_impl();
+        let mut b = Builder::at(sh, at);
+        let x4 = |d: DefId| AluSrc::swz(d, &[0, 0, 0, 0]);
+        let one = (1.0f32).to_bits() as u64;
+        let k = b.load_const(32, &[one; 4]).unwrap();
+        let o = b.deref_var(pos).unwrap();
+        let ad = b.deref_var(a).unwrap();
+        let al = load(&mut b, ad, 4);
+        let bd = b.deref_var(bv).unwrap();
+        let bl = load(&mut b, bd, 4);
+        let td = b.deref_var(t).unwrap();
+        let tl = load(&mut b, td, 1);
+        let f = b.alu(NirOp::Flrp, &[al.into(), bl.into(), x4(tl)]).unwrap();
+        store(&mut b, o, f, 4, 0xf);
+        let o = b.deref_var(v).unwrap();
+        let cd = b.deref_var(c).unwrap();
+        let cl = load(&mut b, cd, 4);
+        let f = b.alu(NirOp::Flrp, &[al.into(), cl.into(), x4(tl)]).unwrap();
+        store(&mut b, o, f, 4, 0xf);
+        let o = b.deref_var(w).unwrap();
+        let sd = b.deref_var(s).unwrap();
+        let sl = load(&mut b, sd, 1);
+        let f = b.alu(NirOp::Flrp, &[k.into(), cl.into(), x4(sl)]).unwrap();
+        store(&mut b, o, f, 4, 0xf);
+    }
+
+    /// Two flrps that share x and t take two `ffma_weak`s each
+    /// (`replace_with_strict_ffma`); x = 1.0 takes `bt + (1 - t)`
+    /// (`replace_with_expanded_ffma_and_add`). Mesa's dump after the pass.
+    #[test]
+    fn shared_and_constant_flrps_lower_as_mesa_lowers_them() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        three_mixes(&mut sh);
+        let before = printed(&mut sh);
+        assert!(before.contains("    32x4  %16 = flrp %0 (1.000000, 1.000000, 1.000000, 1.000000), %11, %15.xxxx\n"));
+        assert_eq!(lower_flrp(&mut sh, MASK), Ok(true));
+        let want = "
+impl main {
+    block b0:   // preds:
+    32x4   %0 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+    32     %1 = deref_var &gl_Position (shader_out highp vec4)
+    32     %2 = deref_var &a (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = deref_var &b (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &t (uniform highp float)
+    32     %7 = @load_deref (%6) (access=none)
+    32x4   %8 = mov %7.xxxx
+    32x4   %9 = fneg %3
+    32x4  %10 = ffma_weak %9, %8, %3
+    32x4  %11 = ffma_weak %5, %8, %10
+                @store_deref (%1, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &v (shader_out highp vec4)
+    32    %13 = deref_var &c (shader_in highp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+    32x4  %15 = mov %7.xxxx
+    32x4  %16 = fneg %3
+    32x4  %17 = ffma_weak %16, %15, %3
+    32x4  %18 = ffma_weak %14, %15, %17
+                @store_deref (%12, %18) (wrmask=xyzw, access=none)
+    32    %19 = deref_var &w (shader_out highp vec4)
+    32    %20 = deref_var &s (uniform highp float)
+    32    %21 = @load_deref (%20) (access=none)
+    32x4  %22 = mov %21.xxxx
+    32x4  %23 = fmul %14, %22
+    32x4  %24 = fneg %22
+    32x4  %25 = fadd %0 (1.000000, 1.000000, 1.000000, 1.000000), %24
+    32x4  %26 = fadd %25, %23
+                @store_deref (%19, %26) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+        assert_eq!(printed(&mut sh), want);
+        /* flrp_lowered: a second call does nothing (:592). */
+        assert_eq!(lower_flrp(&mut sh, MASK), Ok(false));
+    }
+
+    /// `gl_Position = mix(a, b, t);` alone: `a + t(b - a)`
+    /// (`replace_with_fast`). Mesa's dump after the pass.
+    #[test]
+    fn a_lone_flrp_takes_the_fast_form() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let a = var(&mut sh, mode::SHADER_IN, 4, 1, "a");
+        let bv = var(&mut sh, mode::SHADER_IN, 4, 1, "b");
+        let pos = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+        let t = var(&mut sh, mode::UNIFORM, 1, 1, "t");
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let o = b.deref_var(pos).unwrap();
+        let ad = b.deref_var(a).unwrap();
+        let al = load(&mut b, ad, 4);
+        let bd = b.deref_var(bv).unwrap();
+        let bl = load(&mut b, bd, 4);
+        let td = b.deref_var(t).unwrap();
+        let tl = load(&mut b, td, 1);
+        let f = b.alu(NirOp::Flrp, &[al.into(), bl.into(), AluSrc::swz(tl, &[0, 0, 0, 0])]).unwrap();
+        store(&mut b, o, f, 4, 0xf);
+        assert_eq!(lower_flrp(&mut sh, MASK), Ok(true));
+        let want = "
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &b (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &t (uniform highp float)
+    32     %6 = @load_deref (%5) (access=none)
+    32x4   %7 = mov %6.xxxx
+    32x4   %8 = fneg %2
+    32x4   %9 = fadd %4, %8
+    32x4  %10 = fmul %7, %9
+    32x4  %11 = fadd %2, %10
+                @store_deref (%0, %11) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+        assert_eq!(printed(&mut sh), want);
+    }
+
+    /// A constant t: the strict form's `fneg(t)` and `1 - t` are folded by
+    /// Mesa's builder; until the folds of step S4 are here, a refusal by
+    /// name, with nothing changed and `flrp_lowered` not set. No flrp at
+    /// all is no progress.
+    #[test]
+    fn a_lowering_that_folds_is_refused() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let x = b.undef(1, 32).unwrap();
+        let y = b.undef(1, 32).unwrap();
+        let t = b.imm_f32(0.25).unwrap();
+        b.alu(NirOp::Flrp, &[x.into(), y.into(), t.into()]).unwrap();
+        let before = printed(&mut sh);
+        assert_eq!(
+            lower_flrp(&mut sh, MASK),
+            Err(PassError::Refused {
+                pass: "nir_lower_flrp",
+                shape: "a lowering the builder would constant-fold (step S4's folds)"
+            })
+        );
+        assert_eq!(printed(&mut sh), before);
+        assert!(!sh.flrp_lowered);
+
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let at = sh.after_impl();
+        Builder::at(&mut sh, at).imm_f32(0.25).unwrap();
+        assert_eq!(lower_flrp(&mut sh, MASK), Ok(false));
+        assert!(sh.flrp_lowered);
+    }
+
+    /// glibc's frexpf exponents.
+    #[test]
+    fn frexpf_exponents() {
+        use super::frexpf_exp;
+        assert_eq!(frexpf_exp(1.0), 1);
+        assert_eq!(frexpf_exp(0.5), 0);
+        assert_eq!(frexpf_exp(3.0), 2);
+        assert_eq!(frexpf_exp(0.0), 0);
+        assert_eq!(frexpf_exp(f32::MIN_POSITIVE), -125);
+        assert_eq!(frexpf_exp(f32::from_bits(1)), -148);
+        assert_eq!(frexpf_exp(f32::INFINITY), 0);
+    }
+}
