@@ -488,9 +488,7 @@ fn resolve(s: &Src, info: bir::SrcInfo, value: u32) -> Result<u32, MaliError> {
                 Swz::H01 => value,
                 /* a 32-bit source has no swapped halves; a byte lane is
                  * what this pass gives, never what it is handed */
-                Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => {
-                    return Err(MaliError::Defect(super::Defect::Operand))
-                }
+                _ => return Err(MaliError::Defect(super::Defect::Operand)),
             };
             if info.swizzle && s.swz != Swz::H01 {
                 half_to_float(v as u16)
@@ -504,7 +502,7 @@ fn resolve(s: &Src, info: bir::SrcInfo, value: u32) -> Result<u32, MaliError> {
             Swz::H00 => (value & 0xffff) | (value << 16),
             Swz::H11 => (value >> 16) | (value & 0xffff_0000),
             Swz::H10 => value.rotate_left(16),
-            Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => return Err(MaliError::Defect(super::Defect::Operand)),
+            _ => return Err(MaliError::Defect(super::Defect::Operand)),
         },
     })
 }
