@@ -344,6 +344,32 @@ fn outputs_at_the_end_three_varyings() {
     check(SUM3_GLSL, SUM3_TEMPS, &mut lower_outputs_to_temporaries);
 }
 
+/// The load_ubo form of a uniform: the first load of the mat4 column of
+/// uniload_vs_mat4col as Mesa has it after the create-time nir_lower_io
+/// (its first three lines; the rest of the shader is cut). In the dump
+/// `%0` is also the offset of the second load (after nir_opt_cse), which
+/// makes it an integer for nir_gather_types; alone it is only a UBO index
+/// and prints with its float reading too.
+#[test]
+fn load_ubo_form_of_a_uniform() {
+    const WANT: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000 = 0.000000)
+    32    %1 = load_const (0x00000020 = 32)
+    32x4  %2 = @load_ubo (%0 (0x0), %1 (0x20)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    load_uniform_ubo(&mut b, 4, 32, 32, 0, 64).unwrap();
+    assert_eq!(printed(&mut sh), impl_of(WANT));
+}
+
 const MAT4COL_VS_OUTPUTS: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
 decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)

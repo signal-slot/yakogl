@@ -1102,3 +1102,39 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
     sh.metadata_preserve(metadata::CONTROL_FLOW);
     Ok(true)
 }
+
+// ---- the load_ubo form of a uniform ----
+
+/// A uniform read as `st_nir_lower_uniforms` (st_glsl_to_nir.cpp:701-720:
+/// `nir_lower_io` of the uniforms with the packed layout,
+/// `PackedDriverUniformStorage`) and `nir_lower_uniforms_to_ubo`
+/// (nir_lower_uniforms_to_ubo.c:45-110, dword packed) leave it once the
+/// offset is folded: `load_ubo` of UBO 0 at `offset` bytes, `align_mul`
+/// of the dword multiplier (the offset was not a constant then), the
+/// variable's range in bytes. The index constant comes first, as
+/// `nir_lower_uniforms_to_ubo` builds it before the offset. The translation
+/// (step S10a) places these, and gives `offset` from its own layout.
+pub fn load_uniform_ubo(
+    b: &mut Builder,
+    comps: u8,
+    bits: u8,
+    offset: u32,
+    range_base: u32,
+    range: u32,
+) -> Result<DefId, MaliError> {
+    let index = b.imm(32, 0)?;
+    let offset = b.imm(32, offset as u64)?;
+    b.intrinsic(
+        NirIntrinsic::LoadUbo,
+        comps,
+        bits,
+        &[index, offset],
+        &[
+            Ix::Set(NirIndex::Access, 0),
+            Ix::Set(NirIndex::AlignMul, 4.max(bits as i32 / 8)),
+            Ix::Set(NirIndex::AlignOffset, 0),
+            Ix::Set(NirIndex::RangeBase, range_base as i32),
+            Ix::Set(NirIndex::Range, range as i32),
+        ],
+    )
+}
