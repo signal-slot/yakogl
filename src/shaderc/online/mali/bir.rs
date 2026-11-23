@@ -51,7 +51,8 @@ pub const MAX_DESTS: usize = 4;
 /// the `if`s it flattens). At most 128: `bi_opt_control_flow`'s set of
 /// seen blocks is a `u128` (opt.rs).
 pub const MAX_BLOCKS: usize = 128;
-/// The predecessors one block may have (an `if`'s join has two; no loop).
+/// The predecessors one block may have (an `if`'s join has two, a loop's
+/// header its entry and its back edge, a loop's exit one per `break`).
 pub const MAX_PREDS: usize = 4;
 
 /// A special FAU value (valhall/ISA.xml "FAU special page 0"), each 64 bits:
@@ -1334,13 +1335,29 @@ pub struct Block {
     /// then ends with an explicit `NOP.end` (bifrost_compile.c
     /// `bi_lower_branch`, va_insert_flow.c:485-489).
     pub needs_nop: bool,
+    /// `bi_block::unconditional_jumps`: the block ends in a `break`'s jump
+    /// (`bi_emit_jump`, bifrost_compile.c:85-102), so no other edge leaves
+    /// it ([`Prog::add_successor`] adds none).
+    pub unconditional_jumps: bool,
+    /// `bi_block::loop_header`: the first block of a loop's body
+    /// (`emit_loop`, bifrost_compile.c:3751), whose phis `bi_opt_dce`
+    /// keeps (bi_opt_dce.c:19-38).
+    pub loop_header: bool,
     /// Removed by `bi_opt_control_flow` (opt.rs `control_flow`): no
     /// instruction, no edge, not laid out.
     pub dead: bool,
 }
 
 impl Block {
-    pub const NONE: Block = Block { succ: [None; 2], pred: [0; MAX_PREDS], npred: 0, needs_nop: false, dead: false };
+    pub const NONE: Block = Block {
+        succ: [None; 2],
+        pred: [0; MAX_PREDS],
+        npred: 0,
+        needs_nop: false,
+        unconditional_jumps: false,
+        loop_header: false,
+        dead: false,
+    };
 
     pub fn preds(&self) -> &[u8] {
         &self.pred[..self.npred as usize]
@@ -1430,11 +1447,12 @@ impl<'s> Prog<'s> {
         Ok(self.nblocks - 1)
     }
 
-    /// `bi_block_add_successor`: `to` after `from`'s successors, `from`
-    /// appended to `to`'s predecessors (once).
+    /// `bi_block_add_successor` (compiler.h:1064-1087): `to` after
+    /// `from`'s successors, `from` appended to `to`'s predecessors (once);
+    /// nothing when `from` ends in an unconditional jump.
     pub fn add_successor(&mut self, from: u8, to: u8) -> Result<(), Full> {
         let f = &mut self.blocks[from as usize];
-        if f.succ.contains(&Some(to)) {
+        if f.unconditional_jumps || f.succ.contains(&Some(to)) {
             return Ok(());
         }
         let Some(slot) = f.succ.iter_mut().find(|s| s.is_none()) else { return Err(Full::Blocks) };

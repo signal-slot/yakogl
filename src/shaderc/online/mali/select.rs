@@ -1578,8 +1578,10 @@ pub(super) fn vec4_fetch(p: &mut Prog<'_>, off: u16, lo: u8, n: u8, rows: &mut u
 }
 
 /// `bi_preload` (bifrost_compile.c): each preloaded register is read once,
-/// through a `MOV.i32` inserted at the start of the program when it is
-/// first used, so the moves stand in the reverse order of first use.
+/// through a `MOV.i32` inserted at the start of the program's first block
+/// (`bi_before_block(bi_start_block(..))`, even when that block is
+/// otherwise empty) when it is first used, so the moves stand in the
+/// reverse order of first use.
 pub(super) fn preloads(p: &mut Prog<'_>) -> Result<(), MaliError> {
     let mut made: [(u8, u16); 8] = [(0, 0); 8];
     let mut n = 0usize;
@@ -1599,7 +1601,7 @@ pub(super) fn preloads(p: &mut Prog<'_>) -> Result<(), MaliError> {
         }
     }
     for &(r, v) in &made[..n] {
-        p.insert(0, Ins::new(Op::MovI32, &[Dest::ssa(v)], &[Src::of(Idx::Reg(r))]))?;
+        p.insert_in(0, Ins::new(Op::MovI32, &[Dest::ssa(v)], &[Src::of(Idx::Reg(r))]), 0)?;
     }
     Ok(())
 }
