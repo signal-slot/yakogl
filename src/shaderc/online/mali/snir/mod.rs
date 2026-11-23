@@ -494,6 +494,9 @@ pub struct Instr {
     next: InstrId,
     linked: bool,
     pub pass_flags: u8,
+    /// `nir_instr::index` (nir.h:1004-1022): a number a pass gives
+    /// (`nir_index_instrs`, or `nir_opt_move`'s own walk); 0 when made.
+    pub index: u32,
     pub kind: Kind,
     first_src: SrcId,
     last_src: SrcId,
@@ -928,6 +931,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                     next: InstrId::NONE,
                     linked: false,
                     pass_flags: 0,
+                    index: 0,
                     kind,
                     first_src: SrcId::NONE,
                     last_src: SrcId::NONE,
