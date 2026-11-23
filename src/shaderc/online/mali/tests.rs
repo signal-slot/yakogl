@@ -1105,6 +1105,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "the front end makes every if condition a comparison's value or a bool value it refuses first \
              (IntValue for a constant, Arithmetic for a boolean operator, UniformType for a bool uniform)",
         ),
+        E::BirLacksOp => Some(
+            "only the shader NIR path (snir/, tests only) makes these forms; the walks' BIR has no MKVEC.v4i8 \
+             or SWZ.v4i8, and no 16-bit MUX of whole words",
+        ),
         E::UniformPrecision => Some(
             "every struct member is fp32 in the block whatever its precision, an array on its path or not, its \
              mediump reads narrowed where read (plan #402 lower-vsuniarr: mod.rs, nir.rs `vs_is_member32`; the \
