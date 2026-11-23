@@ -90,7 +90,7 @@ fn is_comparison(op: NirOp) -> bool {
 /// `nir_intrinsic_can_reorder` (nir.c:2913-2952). A `load_deref` of a
 /// system value names an intrinsic per value; that is refused (none in
 /// step 1, its variables are lowered before these passes).
-fn intrinsic_can_reorder(sh: &Shader, i: InstrId) -> R<bool> {
+pub(super) fn intrinsic_can_reorder(sh: &Shader, i: InstrId) -> R<bool> {
     let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
     let info = op.info();
     if info.flags & (flags::SUBGROUP | flags::QUADGROUP) != 0 {
