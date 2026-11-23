@@ -312,6 +312,11 @@ pub struct UboLayout {
     /// ([`UboLayout::vectorized`]): (first word, words).
     joined: [(u16, u16); MAX_JOINED],
     njoined: usize,
+    /// The block's loads as the shader NIR keeps them at selection
+    /// ([`UboLayout::from_loads`]): (first word, words), in word order.
+    /// Empty in the walks' layouts.
+    loads: [(u16, u16); MAX_LOADS],
+    nloads: usize,
     /// Bit k % 32 of word k / 32: row k is a struct member's (a vertex
     /// shader's layout, [`UboLayout::vs`]); its split loads join.
     member: [u32; MAX_LAYOUT_ROWS / 32],
@@ -336,6 +341,11 @@ const MAX_JOINED: usize = JOIN_LOADS / 2;
 /// joins.
 const JOIN_LOADS: usize = 256;
 
+/// The block's `load_ubo`s one variant of the shader NIR keeps
+/// ([`UboLayout::from_loads`]): a load is a word or more, and more words
+/// than the FAU's 128 are not pushed.
+const MAX_LOADS: usize = 128;
+
 /// The rows one stage's layout holds: a mediump fragment shader's array
 /// takes one row an element ([`UboLayout::fs16`]) and the front end's
 /// `array_len` is a `u8`, so one array of up to 255 elements fits (case
@@ -356,6 +366,8 @@ impl UboLayout {
         split: [0; MAX_LAYOUT_ROWS / 32],
         joined: [(0, 0); MAX_JOINED],
         njoined: 0,
+        loads: [(0, 0); MAX_LOADS],
+        nloads: 0,
         member: [0; MAX_LAYOUT_ROWS / 32],
     };
 
@@ -594,10 +606,60 @@ impl UboLayout {
 
     /// The load `nir_opt_load_store_vectorize` made of the loads around
     /// Mesa's word `w` ([`UboLayout::join_loads`]): its first word and its
-    /// words, pushed whole. None: the word's load is its own
-    /// ([`UboLayout::load_of`]).
+    /// words, pushed whole; in a layout of the shader NIR, the NIR's own
+    /// load that holds `w` ([`UboLayout::from_loads`]). None: the word's
+    /// load is its own ([`UboLayout::load_of`]).
     pub fn vectorized(&self, w: u16) -> Option<(u16, u16)> {
-        self.joined[..self.njoined].iter().copied().find(|j| w >= j.0 && w < j.0 + j.1)
+        self.joined[..self.njoined]
+            .iter()
+            .chain(&self.loads[..self.nloads])
+            .copied()
+            .find(|j| w >= j.0 && w < j.0 + j.1)
+    }
+
+    /// The layout of Mesa's default uniform block as the shader NIR has it
+    /// at selection (docs/notes/mali-shader-nir.md, section 6.2 item 2),
+    /// in place of [`UboLayout::vs`]'s walk:
+    ///
+    /// * `uniforms`: the block's variables, (name, first word), the word
+    ///   being the variable's `driver_location` (the packed storage counts
+    ///   it in dwords: deqp_unitype_vsmat3_light's mat4 at 12 after a
+    ///   12-word struct, its mat3 at 28). Each takes the rows
+    ///   [`UboLayout::push_uniform`] gives the module's uniform of that
+    ///   name (fp32 words), from that word. A name the module does not
+    ///   declare, or a uniform in a word an earlier one's rows take, is
+    ///   [`MaliError::UniformType`]: the block is not the one the module
+    ///   describes.
+    /// * `loads`: the block's `load_ubo`s the variant keeps, (first word,
+    ///   words), in word order, none reaching into the next. Each is
+    ///   pushed whole ([`UboLayout::vectorized`]): `bi_opt_push_ubo` pushes
+    ///   the `sr_count` words of each load from its offset
+    ///   (bi_opt_push_ubo.c:51-84 `bi_analyze_ranges`, :118-147
+    ///   `bi_pick_ubo`), and the NIR's loads are already joined
+    ///   (`nir_opt_load_store_vectorize`) and shrunk
+    ///   (`nir_opt_shrink_vectors`).
+    #[cfg(any(test, feature = "host-test"))]
+    pub fn from_loads(m: &Module<'_>, uniforms: &[(&str, u16)], loads: &[(u16, u16)]) -> Result<UboLayout, MaliError> {
+        let mut l = UboLayout::NONE;
+        for &(name, word) in uniforms {
+            let u = m.uniforms.iter().find(|u| u.name == name).ok_or(MaliError::UniformType)?;
+            if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
+                return Err(MaliError::UniformType);
+            }
+            let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
+            l.words = word;
+            l.push_uniform(u, comps, false)?;
+        }
+        let mut end = 0;
+        for &(first, words) in loads {
+            if words == 0 || first < end {
+                return Err(MaliError::Defect(super::Defect::IrIndex));
+            }
+            *l.loads.get_mut(l.nloads).ok_or(MaliError::UboRowsFull)? = (first, words);
+            l.nloads += 1;
+            end = first + words;
+        }
+        Ok(l)
     }
 
     /// The program reads the block from memory (a [`nir::Kind::UniformIdx`]
