@@ -83,6 +83,7 @@ pub mod opt_vectorize;
 mod parse;
 pub mod print;
 pub mod remove_dead_variables;
+pub mod rows;
 pub mod rules;
 pub mod rules_bifrost;
 pub mod rules_late;
