@@ -264,6 +264,19 @@ fn late_algebraic_round(run: &mut Run, sh: &mut Shader) -> R<bool> {
 /// The most varyings a fragment shader reads here.
 pub const MAX_READS: usize = 32;
 
+/// What the link's `nir_opt_varyings` reads of a fragment shader
+/// ([`fragment_reads`]).
+#[derive(Clone, Copy, Debug)]
+pub struct FragmentReads {
+    /// The components of each varying it loads: (`VARYING_SLOT_*`, mask),
+    /// the first `n`.
+    pub reads: [(u8, u8); MAX_READS],
+    pub n: usize,
+    /// Whether the link may move one of its instructions into the vertex
+    /// shader ([`io_link::may_move_backward`]).
+    pub may_move: bool,
+}
+
 /// What the link's `nir_opt_varyings` reads of the fragment shader `sh`
 /// (at the `ssa` point), for the vertex shader's [`VaryingLink::reads`]:
 /// the fragment shader's link passes up to `nir_opt_varyings` as far as
@@ -275,11 +288,12 @@ pub const MAX_READS: usize = 32;
 /// `nir_lower_io_vars_to_temporaries` of the colour output and
 /// `nir_opt_move_to_top` of the input loads, which move instructions but
 /// keep or drop none. The reads are the components of the
-/// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs. `sh`
-/// is changed. Refused: an operation outside `REACHABLE` (an int
-/// conversion, a mediump `f2fmp`), whose transforms the tables leave out
-/// ([`reachable_only`]).
-pub fn fragment_reads(sh: &mut Shader) -> R<([(u8, u8); MAX_READS], usize)> {
+/// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs, and
+/// whether the link may move an instruction of it into the vertex shader
+/// (`backward_inter_shader_code_motion`). `sh` is changed. Refused: an
+/// operation outside `REACHABLE` (an int conversion), whose transforms
+/// the tables leave out ([`reachable_only`]).
+pub fn fragment_reads(sh: &mut Shader) -> R<FragmentReads> {
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment_reads", "a vertex shader");
     }
@@ -316,7 +330,8 @@ pub fn fragment_reads(sh: &mut Shader) -> R<([(u8, u8); MAX_READS], usize)> {
     if full {
         return refuse("pipeline::fragment_reads", "more than 32 varyings");
     }
-    Ok((out, n))
+    let may_move = io_link::may_move_backward(sh)?;
+    Ok(FragmentReads { reads: out, n, may_move })
 }
 
 // ---- the vertex shader ----
