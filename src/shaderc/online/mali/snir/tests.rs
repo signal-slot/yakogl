@@ -535,3 +535,22 @@ fn index_ssa_defs_numbers_in_program_order() {
     assert_eq!([c.a, c.b, c.x, w, c.y].map(|d| sh.def(d).index), [0, 1, 2, 3, 4]);
     assert_eq!(sh.imp.ssa_alloc, 5);
 }
+
+/// A swizzle channel past the source's components is clamped only when it
+/// reads past them (nir_builder.c:112-120 on the identity channels); one
+/// the caller set inside the source is kept, as `nir_mov_alu` keeps it
+/// (glsl_to_nir's `mov %9.xyxx` of a vec2).
+#[test]
+fn alu_create_keeps_a_swizzle_inside_the_source() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let v = b.load_const(32, &[0, 1]).unwrap();
+    let m = b.alu_comps(NirOp::Mov, 4, &[AluSrc::swz(v, &[0, 1, 0, 0])]).unwrap();
+    let n = b.alu_comps(NirOp::Mov, 4, &[v.into()]).unwrap();
+    let swz = |sh: &Shader, d: DefId| sh.src(sh.instr_src(sh.def_instr(d), 0)).swizzle;
+    assert_eq!(swz(&sh, m)[..4], [0, 1, 0, 0]);
+    assert_eq!(swz(&sh, n)[..4], [0, 1, 1, 1]);
+}
