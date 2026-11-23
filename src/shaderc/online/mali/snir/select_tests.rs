@@ -892,10 +892,12 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
 /// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
 /// texture descriptors, the sampler descriptors and the cube maps its
 /// record names).
-const TEX_REFS: [(&str, &str, u64, u64, u64); 3] = [
+const TEX_REFS: [(&str, &str, u64, u64, u64); 5] = [
     ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
     ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
     ("deqp_fmaloc_tk_rnd_bias", "a 2D look-up with a bias (txb)", 1, 1, 0),
+    ("fstex_cubedir_rawhalf", "a cube look-up: cubeface_pan, cube_ssel_pan, cube_tsel_pan", 1, 1, 1),
+    ("fstex_cubebias_uni", "a cube look-up with a bias", 1, 1, 1),
 ];
 
 /// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
@@ -933,7 +935,7 @@ fn tex_body(op: &str, flags: &str, dim: &str) -> String {
 #[test]
 fn each_texture_refusal_is_by_name() {
     let computed = ", backend_flags=0x20";
-    let cases: [(String, &'static str); 12] = [
+    let cases: [(String, &'static str); 11] = [
         (tex_body("tex", ", backend_flags=0x22", "2D"), "a texture look-up with wide indices (a handle at run time)"),
         (tex_body("tex", ", backend_flags=0x28", "2D"), "a texture look-up with a texel offset"),
         (tex_body("tex", ", backend_flags=0x80", "2D"), "a texture look-up at a gradient descriptor's level (grdesc)"),
@@ -953,7 +955,6 @@ fn each_texture_refusal_is_by_name() {
             "a texture handle of other than the texture and sampler tables",
         ),
         (tex_body("txl", "", "2D"), "a texture op other than tex and txb"),
-        (tex_body("tex", computed, "Cube"), "a cube look-up"),
         (tex_body("tex", ", backend_flags=0x30", "2D"), "a shadow compare"),
     ];
     for (body, shape) in cases {
