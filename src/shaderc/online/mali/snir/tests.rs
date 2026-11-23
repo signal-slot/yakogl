@@ -806,3 +806,83 @@ fn exec_node_move_keeps_the_use_lists() {
     assert_eq!(sh.block_last_instr(b), xi);
     assert_eq!(sh.block_first_instr(b), ai);
 }
+
+/// The vertex shader `gl_Position = vec4(a_pos.xy, u_w, 1.0);` as Mesa
+/// 26.2.1 has it before `nir_opt_sink` and `nir_opt_move` in
+/// `bifrost_postprocess_nir` (bifrost_nir.c:889-890; the dump drawn with
+/// `NIR_DEBUG=print_vs` on the drm-shim): IO lowered, the uniform a
+/// `load_ubo`, the dead derefs still there.
+pub(super) fn c4_before(sh: &mut Shader) {
+    let float32 = AluType::FLOAT32.0 as i32;
+    let mk = |sh: &mut Shader, mode, location, name| {
+        sh.var_create(Var {
+            mode,
+            ty: Type::vec(BaseType::Float, 4),
+            precision: 1,
+            location,
+            location_frac: 0,
+            driver_location: 0,
+            name,
+        })
+        .unwrap()
+    };
+    /* VERT_ATTRIB_GENERIC0 and VARYING_SLOT_POS (shader_enums.h). */
+    let a_pos = mk(sh, mode::SHADER_IN, 15, "a_pos");
+    let pos = mk(sh, mode::SHADER_OUT, 0, "gl_Position");
+    let at = sh.after_impl();
+    let mut b = Builder::at(sh, at);
+    let one = b.imm_f32(1.0).unwrap();
+    b.deref_var(a_pos).unwrap();
+    let z = b.imm(32, 0).unwrap();
+    let input = b
+        .intrinsic(
+            NirIntrinsic::LoadInput,
+            4,
+            32,
+            &[z],
+            &[
+                Ix::Set(NirIndex::Base, 16777216),
+                Ix::Set(NirIndex::Range, 1),
+                Ix::Set(NirIndex::Component, 0),
+                Ix::Set(NirIndex::DestType, float32),
+                Ix::Io(IoSemantics { location: 15, num_slots: 1, ..Default::default() }),
+            ],
+        )
+        .unwrap();
+    let z = b.imm(32, 0).unwrap();
+    let ubo = b
+        .intrinsic(
+            NirIntrinsic::LoadUbo,
+            1,
+            32,
+            &[z, z],
+            &[
+                Ix::Set(NirIndex::Access, 0),
+                Ix::Set(NirIndex::AlignMul, 1073741824),
+                Ix::Set(NirIndex::AlignOffset, 0),
+                Ix::Set(NirIndex::RangeBase, 0),
+                Ix::Set(NirIndex::Range, 4),
+            ],
+        )
+        .unwrap();
+    let v = b
+        .alu_comps(NirOp::Vec4, 4, &[AluSrc::swz(input, &[0]), AluSrc::swz(input, &[1]), ubo.into(), one.into()])
+        .unwrap();
+    b.deref_var(pos).unwrap();
+    let z = b.imm(32, 0).unwrap();
+    b.intrinsic(
+        NirIntrinsic::StoreOutput,
+        4,
+        0,
+        &[v, z],
+        &[
+            Ix::Set(NirIndex::Base, 0),
+            Ix::Set(NirIndex::Range, 1),
+            Ix::Set(NirIndex::WriteMask, 0xf),
+            Ix::Set(NirIndex::Component, 0),
+            Ix::Set(NirIndex::SrcType, float32),
+            Ix::Io(IoSemantics { location: 0, num_slots: 1, ..Default::default() }),
+        ],
+    )
+    .unwrap();
+}
