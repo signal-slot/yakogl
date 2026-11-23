@@ -96,10 +96,33 @@ fn b2i32_of_a_16bit_mask_selects_as_mesa() {
     assert_eq!(r, Ok(row(Alu::B2i, 32, 1)));
 }
 
+/// The fp32 transcendentals: `bi_lower_fsincos_32`, `bi_fexp_32` by 1.0
+/// and `bi_flog2_32` (bifrost_compile.c:2907-2933), of a highp operand
+/// and of a mediump lane `bi_lower_bit_size` widened (alu_transc: `sin`,
+/// `cos`, `log2`, `exp2` of an fp16 uniform's lanes). fsarith_fmods reads
+/// `exp2(-x)` and `log2(abs(x))`, the negation and the absolute value
+/// folded into the scale and the add.
+const TRANSC_32: [(&str, Row); 9] = [
+    ("alu_transc", row(Alu::Fsin, 32, 1)),
+    ("alu_transc", row(Alu::Fcos, 32, 1)),
+    ("alu_transc", row(Alu::Fexp2, 32, 1)),
+    ("alu_transc", row(Alu::Flog2, 32, 1)),
+    ("deqp_arith_op_angle_sin_fs_highp", row(Alu::Fsin, 32, 1)),
+    ("deqp_arith_op_angle_cos_fs_highp", row(Alu::Fcos, 32, 1)),
+    ("deqp_arith_op_exponential_exp2_fs_highp", row(Alu::Fexp2, 32, 1)),
+    ("deqp_arith_op_exponential_log2_fs_highp", row(Alu::Flog2, 32, 1)),
+    ("fsarith_fmods", row(Alu::Fexp2, 32, 1)),
+];
+
+#[test]
+fn the_fp32_transcendental_rows_select_as_mesa() {
+    rows_select_as_mesa(&TRANSC_32);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 3] = [&LOGIC_16, &FCMP_16, &ICMP_16];
+    let lists: [&[(&str, Row)]; 4] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
