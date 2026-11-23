@@ -30,10 +30,13 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub(super) const INTRINSICS: [NirIntrinsic; 36] = [
+pub(super) const INTRINSICS: [NirIntrinsic; 39] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
+    NirIntrinsic::CubeSselPan,
+    NirIntrinsic::CubeTselPan,
+    NirIntrinsic::CubefacePan,
     NirIntrinsic::Ddx,
     NirIntrinsic::Ddy,
     NirIntrinsic::Demote,
