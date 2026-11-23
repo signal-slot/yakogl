@@ -4069,6 +4069,7 @@ if command -v cc >/dev/null 2>&1; then
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -3
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
+    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
   # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
   # two points, cut from the shim's prints and normalised) on fbload_fbload's
