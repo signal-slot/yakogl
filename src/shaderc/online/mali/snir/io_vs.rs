@@ -32,7 +32,7 @@
 //! `nir_fclamp`'s two constants and `nir_vec4`'s channels in
 //! nir_lower_viewport_transform; `nir_load_ubo`'s offset before its index
 //! in panfrost_nir_lower_sysvals). A shape a pass does not port is a
-//! refusal by name ([`IoVsError`]), never a different result. A pass that
+//! refusal by name ([`PassError::Refused`]), never a different result. A pass that
 //! refuses may have changed the shader already; the caller drops it.
 //!
 //! The nir_builder.h helpers both IO steps use (`nir_swizzle`,
@@ -41,23 +41,7 @@
 use super::nir_builder::*;
 use super::*;
 
-/// Why a vertex IO pass refused the shader: the Mesa shape it does not
-/// port, by name. A core error (out of scratch, a refused opcode) passes
-/// through as [`IoVsError::Core`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum IoVsError {
-    Core(MaliError),
-    /// What the pass met that it does not port.
-    Refused(&'static str),
-}
-
-impl From<MaliError> for IoVsError {
-    fn from(e: MaliError) -> IoVsError {
-        IoVsError::Core(e)
-    }
-}
-
-type R<T> = Result<T, IoVsError>;
+type R<T> = Result<T, PassError>;
 
 /// `gl_varying_slot` values the passes name (shader_enums.h).
 pub mod slot {
@@ -109,7 +93,7 @@ pub fn imm_float_n(b: &mut Builder, v: f32, bits: u8) -> R<DefId> {
     match bits {
         16 => Ok(b.imm(16, float_to_half(v) as u64)?),
         32 => Ok(b.imm_f32(v)?),
-        _ => Err(IoVsError::Refused("a float constant of 64 bits")),
+        _ => Err(PassError::Refused { pass: "nir_imm_floatN_t", shape: "a float constant of 64 bits" }),
     }
 }
 
@@ -155,7 +139,10 @@ pub fn lower_viewport_transform(sh: &mut Shader) -> R<bool> {
         }
         let input_point = sh.src_def(pos_src);
         if sh.def(input_point).comps != 4 {
-            return Err(IoVsError::Refused("a position of other than four components"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_viewport_transform",
+                shape: "a position of other than four components",
+            });
         }
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
         let scale = b.intrinsic(NirIntrinsic::LoadViewportScale, 0, 32, &[], &[])?;
@@ -195,7 +182,10 @@ pub fn lower_point_size(sh: &mut Shader, min: f32, max: f32) -> R<bool> {
         }
         let mut psiz = sh.src_def(psiz_src);
         if sh.def(psiz).comps != 1 {
-            return Err(IoVsError::Refused("a point size of more than one component"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_point_size",
+                shape: "a point size of more than one component",
+            });
         }
         let bits = sh.def(psiz).bits;
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
@@ -239,7 +229,10 @@ impl Sysvals {
             return Ok(k);
         }
         if self.count == MAX_SYSVAL_COUNT {
-            return Err(IoVsError::Refused("more than MAX_SYSVAL_COUNT sysvals"));
+            return Err(PassError::Refused {
+                pass: "panfrost_nir_lower_sysvals",
+                shape: "more than MAX_SYSVAL_COUNT sysvals",
+            });
         }
         self.sysvals[self.count] = sysval;
         self.count += 1;
@@ -272,7 +265,10 @@ fn sysval_for_intrinsic(op: NirIntrinsic) -> Option<u32> {
 /// fragment IO step's.
 pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
     if sh.stage != Stage::Vertex {
-        return Err(IoVsError::Refused("panfrost_nir_lower_sysvals on a fragment shader"));
+        return Err(PassError::Refused {
+            pass: "panfrost_nir_lower_sysvals",
+            shape: "panfrost_nir_lower_sysvals on a fragment shader",
+        });
     }
     *sysvals = Sysvals { sysvals: [0; MAX_SYSVAL_COUNT], count: 0 };
     let mut uses = false;
@@ -282,7 +278,10 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
             match sh.instr(i).kind {
                 Kind::Intrinsic { op, .. } => uses |= sysval_for_intrinsic(op).is_some(),
                 Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
-                    return Err(IoVsError::Refused("a texture size query (the TEXTURE_SIZE sysval)"))
+                    return Err(PassError::Refused {
+                        pass: "panfrost_nir_lower_sysvals",
+                        shape: "a texture size query (the TEXTURE_SIZE sysval)",
+                    })
                 }
                 _ => {}
             }
@@ -459,10 +458,16 @@ fn build_attr_buf_write(b: &mut Builder, data: DefId, s: &VaryingSlot, arch: u32
 /// type than the slot's first one.
 pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot>], has_idvs: bool) -> R<VsOutputs> {
     if sh.stage != Stage::Vertex {
-        return Err(IoVsError::Refused("pan_nir_lower_vs_outputs on a fragment shader"));
+        return Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "pan_nir_lower_vs_outputs on a fragment shader",
+        });
     }
     if arch < 9 || !has_idvs {
-        return Err(IoVsError::Refused("a vertex shader without IDVS (build_attr_desc_write)"));
+        return Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "a vertex shader without IDVS (build_attr_desc_write)",
+        });
     }
     let mut variables = [VarId::NONE; PAN_MAX_VARYINGS];
     let mut used_buckets = 0u32;
@@ -489,28 +494,45 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
 
         /* get_or_create_var */
         if sem.num_slots != 1 {
-            return Err(IoVsError::Refused("an output of several slots"));
+            return Err(PassError::Refused { pass: "pan_nir_lower_vs_outputs", shape: "an output of several slots" });
         }
         if !offset_is_zero {
-            return Err(IoVsError::Refused("an output at an indirect offset"));
+            return Err(PassError::Refused {
+                pass: "pan_nir_lower_vs_outputs",
+                shape: "an output at an indirect offset",
+            });
         }
         let base = match src_type.base() {
             AluType::FLOAT if src_type.size() == 16 => BaseType::Float16,
             AluType::FLOAT => BaseType::Float,
             AluType::INT => BaseType::Int,
             AluType::UINT => BaseType::Uint,
-            _ => return Err(IoVsError::Refused("an output of a type pan_nir_lower_vs_outputs does not store")),
+            _ => {
+                return Err(PassError::Refused {
+                    pass: "pan_nir_lower_vs_outputs",
+                    shape: "an output of a type pan_nir_lower_vs_outputs does not store",
+                })
+            }
         };
         if slot_idx >= PAN_MAX_VARYINGS {
-            return Err(IoVsError::Refused("an output the varying layout does not hold"));
+            return Err(PassError::Refused {
+                pass: "pan_nir_lower_vs_outputs",
+                shape: "an output the varying layout does not hold",
+            });
         }
         let mut var = variables[slot_idx];
         if var.is_none() {
             let Some(Some(s)) = layout.get(slot_idx) else {
-                return Err(IoVsError::Refused("an output the varying layout does not hold"));
+                return Err(PassError::Refused {
+                    pass: "pan_nir_lower_vs_outputs",
+                    shape: "an output the varying layout does not hold",
+                });
             };
             if s.section == VaryingSection::Special || s.location != sem.location {
-                return Err(IoVsError::Refused("an output the varying layout does not hold"));
+                return Err(PassError::Refused {
+                    pass: "pan_nir_lower_vs_outputs",
+                    shape: "an output the varying layout does not hold",
+                });
             }
             var = sh.var_create(Var {
                 mode: mode::FUNCTION_TEMP,
@@ -523,7 +545,10 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             })?;
             variables[slot_idx] = var;
         } else if sh.var(var).ty.base != base {
-            return Err(IoVsError::Refused("stores of two base types to one output"));
+            return Err(PassError::Refused {
+                pass: "pan_nir_lower_vs_outputs",
+                shape: "stores of two base types to one output",
+            });
         }
         let ncomps = sh.var(var).ty.vec;
 
@@ -537,7 +562,10 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             let undef = b.undef(1, bits)?;
             let mut channels = [undef; 4];
             if ncomps > 4 || component + n as u32 > 4 {
-                return Err(IoVsError::Refused("an output wider than four components"));
+                return Err(PassError::Refused {
+                    pass: "pan_nir_lower_vs_outputs",
+                    shape: "an output wider than four components",
+                });
             }
             for k in 0..n {
                 channels[(component + k as u32) as usize] = channel(&mut b, stored, k)?;
@@ -545,7 +573,10 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
             stored = vec(&mut b, &channels[..ncomps as usize])?;
             mask <<= component;
         } else if component != 0 {
-            return Err(IoVsError::Refused("a whole-slot output store at a component other than 0"));
+            return Err(PassError::Refused {
+                pass: "pan_nir_lower_vs_outputs",
+                shape: "a whole-slot output store at a component other than 0",
+            });
         }
         store_var(&mut b, var, stored, mask)?;
         Ok(true)
@@ -638,7 +669,10 @@ fn extract_bits(b: &mut Builder, srcs: &[DefId], first_bit: u32, n: u32, bits: u
         common = common.min(1 << first_bit.trailing_zeros());
     }
     if common != bits || srcs.iter().any(|&s| b.sh.def(s).bits as u32 != bits) {
-        return Err(IoVsError::Refused("nir_extract_bits across bit sizes"));
+        return Err(PassError::Refused {
+            pass: "nir_lower_mem_access_bit_sizes",
+            shape: "nir_extract_bits across bit sizes",
+        });
     }
     let mut comps = [DefId::NONE; 16];
     let (mut src_idx, mut src_start, mut src_end) = (usize::MAX, 0u32, 0u32);
@@ -671,11 +705,16 @@ fn dup_mem_intrinsic(
 ) -> R<InstrId> {
     let ((align_mul, align_offset), (num_components, bit_size)) = (align, size);
     let Kind::Intrinsic { op, const_index, .. } = b.sh.instr(intrin).kind else {
-        return Err(IoVsError::Refused("a memory access that is no intrinsic"));
+        return Err(PassError::Refused {
+            pass: "nir_lower_mem_access_bit_sizes",
+            shape: "a memory access that is no intrinsic",
+        });
     };
     let info = op.info();
-    let off_n =
-        print::io_offset_src_number(info.name).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let off_n = print::io_offset_src_number(info.name).ok_or(PassError::Refused {
+        pass: "nir_lower_mem_access_bit_sizes",
+        shape: "a memory access without an offset",
+    })?;
     let mut srcs = [DefId::NONE; 4];
     let num_srcs = info.src_components.len();
     for (k, s) in srcs.iter_mut().enumerate().take(num_srcs) {
@@ -710,8 +749,10 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     let whole_align_offset = sh.index(intrin, NirIndex::AlignOffset).unwrap_or(0) as u32;
     let whole_align = combined_align(align_mul, whole_align_offset);
     let Kind::Intrinsic { op, .. } = sh.instr(intrin).kind else { return Ok(false) };
-    let off_n =
-        print::io_offset_src_number(op.name()).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let off_n = print::io_offset_src_number(op.name()).ok_or(PassError::Refused {
+        pass: "nir_lower_mem_access_bit_sizes",
+        shape: "a memory access without an offset",
+    })?;
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
 
     let requested = mem_access_size_align(bytes_read, bit_size, align_mul, whole_align_offset);
@@ -727,10 +768,16 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
         let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
         let requested = mem_access_size_align(bytes_left, bit_size, align_mul, chunk_align_offset);
         if align_mul < requested.align {
-            return Err(IoVsError::Refused("a load that needs shifting (align_mul below the access size)"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_mem_access_bit_sizes",
+                shape: "a load that needs shifting (align_mul below the access size)",
+            });
         }
         if !chunk_align_offset.is_multiple_of(requested.align) {
-            return Err(IoVsError::Refused("a load chunk at a misaligned offset"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_mem_access_bit_sizes",
+                shape: "a load chunk at a misaligned offset",
+            });
         }
         /* nir_io_offset_iadd without offset_shift: nir_iadd_imm */
         let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
@@ -743,7 +790,10 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
             (requested.num_components, requested.bit_size),
         )?;
         if num_chunks == chunks.len() {
-            return Err(IoVsError::Refused("a load of more than 16 chunks"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_mem_access_bit_sizes",
+                shape: "a load of more than 16 chunks",
+            });
         }
         chunks[num_chunks] = b.sh.instr(load).def;
         num_chunks += 1;
@@ -769,8 +819,10 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
     let align_mul = sh.index(intrin, NirIndex::AlignMul).unwrap_or(0) as u32;
     let whole_align_offset = sh.index(intrin, NirIndex::AlignOffset).unwrap_or(0) as u32;
     let whole_align = combined_align(align_mul, whole_align_offset);
-    let off_n =
-        print::io_offset_src_number(op.name()).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let off_n = print::io_offset_src_number(op.name()).ok_or(PassError::Refused {
+        pass: "nir_lower_mem_access_bit_sizes",
+        shape: "a memory access without an offset",
+    })?;
     let offset = sh.src_def(sh.instr_src(intrin, off_n));
     let writemask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
 
@@ -802,7 +854,10 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
         let requested = mem_access_size_align(max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
         let chunk_bytes = requested.num_components * (requested.bit_size / 8);
         if chunk_align < requested.align || chunk_bytes > max_chunk_bytes {
-            return Err(IoVsError::Refused("an unaligned store (lowered to atomics)"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_mem_access_bit_sizes",
+                shape: "an unaligned store (lowered to atomics)",
+            });
         }
         let packed = extract_bits(&mut b, &[value], chunk_start * 8, requested.num_components, requested.bit_size)?;
         let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
@@ -860,7 +915,10 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 /// passes split those per element).
 pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
     if sh.stage != Stage::Vertex {
-        return Err(IoVsError::Refused("the vertex output model on a fragment shader"));
+        return Err(PassError::Refused {
+            pass: "nir_lower_io_vars_to_temporaries",
+            shape: "the vertex output model on a fragment shader",
+        });
     }
     let n = sh.num_vars();
     let mut pairs = [(VarId::NONE, VarId::NONE); PAN_MAX_VARYINGS];
@@ -871,21 +929,33 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
             continue;
         }
         if var.ty.array != 0 || var.ty.cols != 1 {
-            return Err(IoVsError::Refused("an output of an array or matrix type"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_io_vars_to_temporaries",
+                shape: "an output of an array or matrix type",
+            });
         }
         if count == pairs.len() {
-            return Err(IoVsError::Refused("more than PAN_MAX_VARYINGS outputs"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_io_vars_to_temporaries",
+                shape: "more than PAN_MAX_VARYINGS outputs",
+            });
         }
         /* create_shadow_temp: the original becomes the temporary */
         let mut buf = [0u8; 128];
         let len = 4 + var.name.len() + 5;
         if len > buf.len() {
-            return Err(IoVsError::Refused("an output name longer than 119 bytes"));
+            return Err(PassError::Refused {
+                pass: "nir_lower_io_vars_to_temporaries",
+                shape: "an output name longer than 119 bytes",
+            });
         }
         buf[..4].copy_from_slice(b"out@");
         buf[4..4 + var.name.len()].copy_from_slice(var.name.as_bytes());
         buf[4 + var.name.len()..len].copy_from_slice(b"-temp");
-        let name = core::str::from_utf8(&buf[..len]).map_err(|_| IoVsError::Refused("an output name not in UTF-8"))?;
+        let name = core::str::from_utf8(&buf[..len]).map_err(|_| PassError::Refused {
+            pass: "nir_lower_io_vars_to_temporaries",
+            shape: "an output name not in UTF-8",
+        })?;
         let temp_name = sh.arena.alloc_str(name).map_err(|_| MaliError::OutOfScratch)?;
         let output = sh.var_create(var)?;
         let t = sh.var_mut(v);

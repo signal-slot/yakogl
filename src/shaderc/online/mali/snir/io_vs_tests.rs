@@ -20,7 +20,7 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Run `pass` on the shader `before` shows and compare with `after`.
-fn check(before: &'static str, after: &'static str, pass: &mut dyn FnMut(&mut Shader) -> Result<bool, IoVsError>) {
+fn check(before: &'static str, after: &'static str, pass: &mut dyn FnMut(&mut Shader) -> Result<bool, PassError>) {
     let mut buf = vec![0u8; 1 << 20];
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, before);
@@ -112,7 +112,13 @@ impl main {
     let mut buf = vec![0u8; 1 << 20];
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, BEFORE);
-    assert_eq!(lower_viewport_transform(&mut sh), Err(IoVsError::Refused("a position of other than four components")));
+    assert_eq!(
+        lower_viewport_transform(&mut sh),
+        Err(PassError::Refused {
+            pass: "nir_lower_viewport_transform",
+            shape: "a position of other than four components"
+        })
+    );
 }
 
 /// panfrost_nir_lower_sysvals after its clean-up loop (the dump after the
@@ -161,7 +167,10 @@ fn sysvals_refuse_a_fragment_shader() {
     let mut table = Sysvals { sysvals: [0; MAX_SYSVAL_COUNT], count: 0 };
     assert_eq!(
         lower_sysvals(&mut sh, &mut table),
-        Err(IoVsError::Refused("panfrost_nir_lower_sysvals on a fragment shader"))
+        Err(PassError::Refused {
+            pass: "panfrost_nir_lower_sysvals",
+            shape: "panfrost_nir_lower_sysvals on a fragment shader"
+        })
     );
 }
 
@@ -234,12 +243,18 @@ fn vs_outputs_refusals() {
     let mut sh = parse::shader(&arena, Stage::Vertex, MAT4COL_NOPERSP);
     assert_eq!(
         lower_vs_outputs(&mut sh, 10, &[], true),
-        Err(IoVsError::Refused("an output the varying layout does not hold"))
+        Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "an output the varying layout does not hold"
+        })
     );
     let mut sh = parse::shader(&arena, Stage::Vertex, MAT4COL_NOPERSP);
     assert_eq!(
         lower_vs_outputs(&mut sh, 10, &[POS_SLOT], false),
-        Err(IoVsError::Refused("a vertex shader without IDVS (build_attr_desc_write)"))
+        Err(PassError::Refused {
+            pass: "pan_nir_lower_vs_outputs",
+            shape: "a vertex shader without IDVS (build_attr_desc_write)"
+        })
     );
 }
 
@@ -291,7 +306,10 @@ fn mem_access_refuses_a_split_across_bit_sizes() {
     let mut buf = vec![0u8; 1 << 16];
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, BEFORE);
-    assert_eq!(lower_mem_access_bit_sizes(&mut sh), Err(IoVsError::Refused("nir_extract_bits across bit sizes")));
+    assert_eq!(
+        lower_mem_access_bit_sizes(&mut sh),
+        Err(PassError::Refused { pass: "nir_lower_mem_access_bit_sizes", shape: "nir_extract_bits across bit sizes" })
+    );
 }
 
 /// The outputs written at the end: nir_lower_io_vars_to_temporaries of
