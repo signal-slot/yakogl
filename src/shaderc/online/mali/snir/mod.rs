@@ -75,6 +75,7 @@ pub mod opt_constant_folding;
 pub mod opt_copy_prop;
 pub mod opt_cse;
 pub mod opt_dce;
+pub mod opt_load_store_vectorize;
 pub mod opt_move;
 pub mod opt_shrink_vectors;
 pub mod opt_sink;
