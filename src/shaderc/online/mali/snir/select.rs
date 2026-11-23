@@ -637,14 +637,16 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
 /// does not model.
 pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     const MAX: usize = 128;
-    let mut uniforms = [("", 0u16); MAX];
+    let mut uniforms = [("", 0u16, false); MAX];
     let mut nu = 0;
     for k in 0..sh.num_vars() {
         let v = sh.var(super::VarId(k));
         if v.mode != super::mode::UNIFORM || v.ty.base == BaseType::Sampler {
             continue;
         }
-        *uniforms.get_mut(nu).map_or(refuse_layout("more than 128 uniforms"), Ok)? = (v.name, v.driver_location as u16);
+        let halves = v.ty.base == BaseType::Float16;
+        *uniforms.get_mut(nu).map_or(refuse_layout("more than 128 uniforms"), Ok)? =
+            (v.name, v.driver_location as u16, halves);
         nu += 1;
     }
     uniforms[..nu].sort_unstable_by_key(|u| u.1);
@@ -653,7 +655,7 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
      * its source does not declare (gm2_texcoord_2's `t`); the class keeps
      * the link facts trivial (docs/notes/mali-shader-nir.md, section 1) */
     if uniforms[..nu].iter().any(|u| !m.uniforms.iter().any(|d| d.name == u.0)) {
-        return refuse_layout("a uniform the vertex shader does not declare (moved by the link)");
+        return refuse_layout("a uniform the shader does not declare (moved by the link)");
     }
     let mut loads = [(0u16, 0u16); MAX];
     let mut nl = 0;
@@ -667,7 +669,9 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
             return refuse_layout("a load_ubo at a run-time offset");
         };
         let first = (const_comp(sh, sh.instr_src(i, 1), 0)? / 4) as u16;
-        let words = u16::from(sh.def(sh.instr(i).def).comps);
+        /* the load's words: two fp16 components a word */
+        let def = sh.def(sh.instr(i).def);
+        let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
         match loads[..nl].iter_mut().find(|l| l.0 == first) {
             Some(l) => l.1 = l.1.max(words),
             None => {
