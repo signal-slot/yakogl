@@ -1091,7 +1091,7 @@ fn print_location(st: &mut State, loc: u32, stage: Stage, m: u32) -> R {
 
 /// `print_intrinsic_instr` (nir_print.c:1310-1920).
 fn print_intrinsic(sh: &Shader, st: &mut State, i: InstrId) -> R {
-    let Kind::Intrinsic { op, num_components, const_index } = sh.instr(i).kind else { return Ok(()) };
+    let Kind::Intrinsic { op, num_components, const_index, .. } = sh.instr(i).kind else { return Ok(()) };
     let info = op.info();
     if info.has_dest {
         print_def(sh, st, sh.instr(i).def)?;
@@ -1282,10 +1282,11 @@ fn print_intrinsic(sh: &Shader, st: &mut State, i: InstrId) -> R {
     print_intrinsic_var_comment(sh, st, i)
 }
 
-/// The `  // <name>` after an IO or uniform intrinsic: the first variable
-/// of its mode that it reads or writes.
+/// The `  // <name>` after an IO or uniform intrinsic (nir_print.c:
+/// 1871-1918): the name `nir_lower_io` gave it, else the first variable of
+/// its mode that it reads or writes.
 fn print_intrinsic_var_comment(sh: &Shader, st: &mut State, i: InstrId) -> R {
-    let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(()) };
+    let Kind::Intrinsic { op, name: named, .. } = sh.instr(i).kind else { return Ok(()) };
     let name = op.info().name;
     let var_mode = match name {
         "load_uniform" => mode::UNIFORM,
@@ -1295,6 +1296,10 @@ fn print_intrinsic_var_comment(sh: &Shader, st: &mut State, i: InstrId) -> R {
         "load_output" | "store_output" | "store_per_vertex_output" | "store_per_view_output" => mode::SHADER_OUT,
         _ => return Ok(()),
     };
+    if !named.is_none() {
+        write!(st.out, "  // {}", sh.var(named).name)?;
+        return Ok(());
+    }
     for v in 0..sh.num_vars() {
         let var = sh.var(super::VarId(v));
         if var.mode != var_mode || var.name.is_empty() {
