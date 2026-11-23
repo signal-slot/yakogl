@@ -94,6 +94,16 @@ const fn mods(op: Op) -> (u8, u8) {
          * `absneg` on each coordinate, none on the face index) */
         Op::Cubeface1 | Op::Cubeface2 => (0b111, 0b111),
         Op::CubeSsel | Op::CubeTsel => (0b11, 0b11),
+        /* `bi_fexp_32`'s and `bi_lower_fsincos_32`'s scale (`abs0`, `neg0`
+         * to `neg2`, bifrost/ISA.xml:1102-1191) and `bi_flog2_32`'s add
+         * (`abs0`, `abs1`, `neg0`, `neg1`, :751-758): a highp `exp2(-x)`
+         * reads the operand's negation in the scale (fsarith_fmods'
+         * `FMA_RSCALE.f32 r7, r1.neg, ..`), a `log2(abs(x))` its absolute
+         * value in the add (`FADD_LSCALE.f32 r6, 0x3F800000.neg, r3.abs`).
+         * `FLOGD`, `FEXP`, `FREXPE` (`bi_takes_fneg`'s exception,
+         * bi_opt_mod_props.c:50-63) and the tables take none */
+        Op::FmaRscaleF32 => (0b1, 0b111),
+        Op::FaddLscaleF32 => (0b11, 0b11),
         Op::FrcpF32
         | Op::FrsqF32
         | Op::FrcpF16
@@ -1892,6 +1902,29 @@ mod early {
 
         fn prop(prog: &[Ins], values: u16, after_push: bool) -> Vec<Ins> {
             run(prog, values, |p, a| copy_prop(p, a, after_push).expect("propagates"))
+        }
+
+        /* ---- bi_opt_mod_prop_forward ---- */
+
+        /// An fneg folds into `FMA_RSCALE.f32`'s operand and an fabs into
+        /// `FADD_LSCALE.f32`'s (their Bifrost entries' `neg0`, `abs1`); not
+        /// into `FLOGD.f32` or `FREXPE.f32`, whose entries take none.
+        #[test]
+        fn a_modifier_folds_into_the_transcendental_scales() {
+            let neg = |x: Src| Src { neg: true, ..x };
+            let abs = |x: Src| Src { abs: true, ..x };
+            let prog = [
+                i(Op::FabsnegF32, &[1], &[neg(reg(0))]),
+                i(Op::FmaRscaleF32, &[2], &[v(1), k(0x3f80_0000), neg(k(0)), k(24)]),
+                i(Op::FabsnegF32, &[3], &[abs(reg(1))]),
+                i(Op::FaddLscaleF32, &[4], &[neg(k(0x3f80_0000)), v(3)]),
+                i(Op::FlogdF32, &[5], &[v(3)]),
+                i(Op::FrexpeF32 { log: true }, &[6], &[v(1)]),
+            ];
+            let out = run(&prog, 7, |p, _| super::super::mod_prop_forward(p));
+            assert_eq!(out[1].src[0], neg(reg(0)));
+            assert_eq!(out[3].src[1], abs(reg(1)));
+            assert_eq!((out[4].src[0], out[5].src[0]), (v(3), v(1)));
         }
 
         /* ---- bi_lower_mkvec_swz's byte forms, va_lower_mov_imm ---- */
