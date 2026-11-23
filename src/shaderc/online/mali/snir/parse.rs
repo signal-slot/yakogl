@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! A reader of `nir_print_shader`'s text, for tests: it builds the shader a
+//! Mesa dump shows, so a pass's test is the dump before the pass, the pass,
+//! and [`super::print`] against the dump after it.
+//!
+//! It reads what the printer writes for the vertex IO passes: the
+//! `decl_var` lines of the variables, the impl's body with `if`s, and
+//! instructions of the kinds ALU, `load_const`, `undefined`, intrinsic and
+//! `deref_var`. Sources are read by their `%n`; a def gets its `%n` from the
+//! text and the core's own index when it is inserted, so a test calls
+//! [`Shader::index_ssa_defs`] first when it compares with Mesa's numbering.
+//! Anything else panics (a test input that does not parse is a bad test).
+
+extern crate std;
+use std::vec::Vec;
+
+use super::print::{ACCESS_NAMES, VARYING_SLOT_NAMES, VERT_ATTRIB_NAMES};
+use super::*;
+use crate::shaderc::online::arena::Arena;
+
+/// Every intrinsic of the generated table, to find one by Mesa's name.
+const INTRINSICS: [NirIntrinsic; 25] = [
+    NirIntrinsic::AtestPan,
+    NirIntrinsic::BlendPan,
+    NirIntrinsic::BlendReturnPan,
+    NirIntrinsic::LeaBufPan,
+    NirIntrinsic::LoadAttributePan,
+    NirIntrinsic::LoadBarycentricPixel,
+    NirIntrinsic::LoadBlendDescriptorPan,
+    NirIntrinsic::LoadBlendInputPan,
+    NirIntrinsic::LoadCumulativeCoveragePan,
+    NirIntrinsic::LoadDeref,
+    NirIntrinsic::LoadIdvsOutputBufIndexPan,
+    NirIntrinsic::LoadInput,
+    NirIntrinsic::LoadInterpolatedInput,
+    NirIntrinsic::LoadSampleId,
+    NirIntrinsic::LoadShaderOutputPan,
+    NirIntrinsic::LoadTilePan,
+    NirIntrinsic::LoadUbo,
+    NirIntrinsic::LoadVarBufPan,
+    NirIntrinsic::LoadVarPan,
+    NirIntrinsic::LoadViewportOffset,
+    NirIntrinsic::LoadViewportScale,
+    NirIntrinsic::StoreDeref,
+    NirIntrinsic::StoreGlobal,
+    NirIntrinsic::StoreGlobalPsizPan,
+    NirIntrinsic::StoreOutput,
+];
+
+struct Reader<'s, 'r, 'a> {
+    sh: &'s mut Shader<'r, 'a>,
+    /// The def of each `%n` of the text.
+    defs: Vec<DefId>,
+    cursor: Cursor,
+    /// The open `if`s.
+    ifs: Vec<CfId>,
+}
+
+/// The shader `text` shows: its `decl_var` lines and its `impl main`.
+pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Shader<'r, 'a> {
+    let mut sh = Shader::new(arena, stage).unwrap();
+    let cursor = sh.after_impl();
+    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, ifs: Vec::new() };
+    let mut in_impl = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with("block ") || t.starts_with("// succs") || t.starts_with("decl_function") {
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("decl_var ") {
+            rd.decl_var(rest);
+        } else if t.starts_with("impl ") {
+            in_impl = true;
+        } else if let Some(rest) = t.strip_prefix("if %") {
+            let n: usize = rest.trim_end_matches(" {").parse().unwrap();
+            let mut b = Builder::at(rd.sh, rd.cursor);
+            let nif = b.push_if(rd.defs[n]).unwrap();
+            rd.cursor = b.cursor;
+            rd.ifs.push(nif);
+        } else if t == "} else {" {
+            let nif = *rd.ifs.last().unwrap();
+            rd.cursor = Cursor::BeforeBlock(rd.sh.if_blocks(nif).first_else);
+        } else if t == "}" {
+            match rd.ifs.pop() {
+                Some(nif) => rd.cursor = rd.sh.after_cf_node(nif),
+                None => in_impl = false,
+            }
+        } else {
+            assert!(in_impl, "not in the impl: {}", t);
+            rd.instr(t);
+        }
+    }
+    sh
+}
+
+/// `s` without the `// ...` comment at its end.
+fn strip_comment(s: &str) -> &str {
+    match s.find("  //") {
+        Some(k) => s[..k].trim_end(),
+        None => s.trim_end(),
+    }
+}
+
+/// The text up to the `)` that closes the `(` at `s[0]`, and the rest.
+fn paren(s: &str) -> (&str, &str) {
+    assert!(s.starts_with('('), "no ( at {}", s);
+    let mut depth = 0;
+    for (k, c) in s.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return (&s[1..k], &s[k + 1..]);
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("unbalanced: {}", s)
+}
+
+/// `s` split at the `, ` that are outside parentheses.
+fn split_top(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0, 0);
+    let b = s.as_bytes();
+    let mut k = 0;
+    while k < b.len() {
+        match b[k] {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b',' if depth == 0 && b.get(k + 1) == Some(&b' ') => {
+                out.push(&s[start..k]);
+                start = k + 2;
+                k += 1;
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    if start < s.len() {
+        out.push(&s[start..]);
+    }
+    out
+}
+
+fn swizzle_of(s: &str) -> [u8; 16] {
+    let mut swz = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    for (k, c) in s.chars().enumerate() {
+        swz[k] = "xyzw".find(c).unwrap() as u8;
+    }
+    swz
+}
+
+/// `float32`, `int32`, ... as `print_alu_type` writes them.
+fn alu_type(s: &str) -> AluType {
+    let digits = s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len());
+    let base = match &s[..digits] {
+        "int" => AluType::INT,
+        "uint" => AluType::UINT,
+        "bool" => AluType::BOOL,
+        "float" => AluType::FLOAT,
+        _ => AluType::INVALID,
+    };
+    let size: u8 = if digits < s.len() { s[digits..].parse().unwrap() } else { 0 };
+    AluType(base.0 | size)
+}
+
+/// A GLSL type name as `glsl_get_type_name` writes it.
+fn glsl_type(s: &str) -> Type {
+    let (s, array) = match s.find('[') {
+        Some(k) => (&s[..k], s[k + 1..s.len() - 1].parse().unwrap()),
+        None => (s, 0),
+    };
+    let scalar = |base| Type { base, vec: 1, cols: 1, array };
+    let t = match s {
+        "float" => scalar(BaseType::Float),
+        "float16_t" => scalar(BaseType::Float16),
+        "int" => scalar(BaseType::Int),
+        "uint" => scalar(BaseType::Uint),
+        "bool" => scalar(BaseType::Bool),
+        _ => {
+            let (base, rest) = if let Some(r) = s.strip_prefix("f16vec") {
+                (BaseType::Float16, r)
+            } else if let Some(r) = s.strip_prefix("ivec") {
+                (BaseType::Int, r)
+            } else if let Some(r) = s.strip_prefix("uvec") {
+                (BaseType::Uint, r)
+            } else if let Some(r) = s.strip_prefix("bvec") {
+                (BaseType::Bool, r)
+            } else if let Some(r) = s.strip_prefix("vec") {
+                (BaseType::Float, r)
+            } else if let Some(r) = s.strip_prefix("mat") {
+                let n: u8 = r.parse().unwrap();
+                return Type { base: BaseType::Float, vec: n, cols: n, array };
+            } else {
+                panic!("type {}", s)
+            };
+            Type { base, vec: rest.parse().unwrap(), cols: 1, array }
+        }
+    };
+    t
+}
+
+/// A location as `get_location_str` writes it for a vertex shader.
+fn location(s: &str) -> i32 {
+    if let Some(k) = VERT_ATTRIB_NAMES.iter().position(|&n| n == s) {
+        return k as i32;
+    }
+    if let Some(k) = VARYING_SLOT_NAMES.iter().position(|&n| n == s) {
+        return k as i32;
+    }
+    if let Some(r) = s.strip_prefix("VARYING_SLOT_VAR") {
+        return 32 + r.parse::<i32>().unwrap();
+    }
+    s.parse().unwrap()
+}
+
+impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
+    /// `<mode> INTERP_MODE_NONE none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
+    /// a function temporary has an empty mode.
+    fn decl_var(&mut self, rest: &'static str) {
+        let (mode_name, rest) = match rest.strip_prefix(' ') {
+            Some(r) => ("", r),
+            None => rest.split_once(' ').unwrap(),
+        };
+        let m = match mode_name {
+            "" => mode::FUNCTION_TEMP,
+            "shader_in" => mode::SHADER_IN,
+            "shader_out" => mode::SHADER_OUT,
+            "uniform" => mode::UNIFORM,
+            "ubo" => mode::MEM_UBO,
+            "system" => mode::SYSTEM_VALUE,
+            _ => panic!("mode {}", mode_name),
+        };
+        let rest = rest.strip_prefix("INTERP_MODE_NONE none ").unwrap();
+        let mut words = rest.split(' ');
+        let mut w = words.next().unwrap();
+        let precision = match w {
+            "highp" => 1,
+            "mediump" => 2,
+            "lowp" => 3,
+            _ => 0,
+        };
+        if precision != 0 {
+            w = words.next().unwrap();
+        }
+        let ty = glsl_type(w);
+        let name = words.next().unwrap();
+        /* A printed `name#n` is Mesa's rename of a shared name. */
+        let name = name.split('#').next().unwrap();
+        let (mut loc, mut frac, mut driver_location) = (-1, 0, 0);
+        let tail: Vec<&str> = words.collect();
+        if !tail.is_empty() {
+            let t = tail.join(" ");
+            let (inner, _) = paren(t.trim());
+            let parts = split_top(inner);
+            let (l, comps) = parts[0].split_once('.').unwrap_or((parts[0], ""));
+            loc = location(l);
+            frac = comps.chars().next().map_or(0, |c| "xyzw".find(c).unwrap() as u8);
+            driver_location = parts[1].parse().unwrap();
+        }
+        self.sh
+            .var_create(Var { mode: m, ty, precision, location: loc, location_frac: frac, driver_location, name })
+            .unwrap();
+    }
+
+    fn var_by_name(&self, name: &str) -> VarId {
+        let base = name.split('#').next().unwrap();
+        let suffix: Option<u32> = name.split_once('#').map(|(_, n)| n.parse().unwrap());
+        /* `name#n` is the (n+1)-th rename; with one shared name it is the
+         * (n+2)-th variable of that name. */
+        let mut seen = 0;
+        let want = suffix.map_or(0, |n| n + 1);
+        for v in 0..self.sh.num_vars() {
+            if self.sh.var(VarId(v)).name == base {
+                if seen == want {
+                    return VarId(v);
+                }
+                seen += 1;
+            }
+        }
+        panic!("no variable {}", name)
+    }
+
+    /// The sources of an ALU or intrinsic: `%n[.swz] [(annotation)]`, ...
+    fn srcs(&self, s: &str) -> Vec<AluSrc> {
+        split_top(s)
+            .into_iter()
+            .map(|p| {
+                let p = p.trim();
+                let p = p.strip_prefix('%').unwrap_or_else(|| panic!("source {}", p));
+                let end = p.find(' ').unwrap_or(p.len());
+                let (n, swz) = p[..end].split_once('.').unwrap_or((&p[..end], ""));
+                AluSrc { def: self.defs[n.parse::<usize>().unwrap()], swizzle: swizzle_of(swz) }
+            })
+            .collect()
+    }
+
+    fn set_def(&mut self, n: usize, d: DefId) {
+        if self.defs.len() <= n {
+            self.defs.resize(n + 1, DefId::NONE);
+        }
+        self.defs[n] = d;
+    }
+
+    fn insert(&mut self, i: InstrId) {
+        let mut b = Builder::at(self.sh, self.cursor);
+        b.insert(i).unwrap();
+        self.cursor = b.cursor;
+    }
+
+    fn instr(&mut self, t: &'static str) {
+        let t = strip_comment(t);
+        if let Some(rest) = t.strip_prefix('@') {
+            self.intrinsic(rest, None);
+            return;
+        }
+        /* `<bits>[x<n>] %<n> = <rest>` */
+        let (size, rest) = t.split_once(' ').unwrap();
+        let (bits, comps) = match size.split_once('x') {
+            Some((b, c)) => (b.parse::<u8>().unwrap(), c.parse::<u8>().unwrap()),
+            None => (size.parse::<u8>().unwrap(), 1),
+        };
+        let rest = rest.trim_start();
+        let (name, rest) = rest.split_once(" = ").unwrap();
+        let n: usize = name.strip_prefix('%').unwrap().parse().unwrap();
+        let i = if let Some(r) = rest.strip_prefix("load_const ") {
+            let (inner, _) = paren(r);
+            let values: Vec<u64> = split_top(inner)
+                .into_iter()
+                .map(|v| {
+                    let h = v.split(' ').next().unwrap().strip_prefix("0x").unwrap();
+                    u64::from_str_radix(h, 16).unwrap()
+                })
+                .collect();
+            assert_eq!(values.len(), comps as usize);
+            self.sh.load_const_create(bits, &values).unwrap()
+        } else if rest == "undefined" {
+            self.sh.undef_create(comps, bits).unwrap()
+        } else if let Some(r) = rest.strip_prefix('@') {
+            self.intrinsic(r, Some((n, comps, bits)));
+            return;
+        } else if let Some(r) = rest.strip_prefix("deref_var &") {
+            let name = r.split(' ').next().unwrap();
+            let v = self.var_by_name(name);
+            self.sh.deref_var_create(v).unwrap()
+        } else {
+            let (op_name, srcs) = rest.split_once(' ').unwrap();
+            let mut parts = op_name.split('.');
+            let op = NirOp::from_name(parts.next().unwrap()).unwrap();
+            let (mut nsw, mut nuw) = (false, false);
+            for f in parts {
+                match f {
+                    "nsw" => nsw = true,
+                    "nuw" => nuw = true,
+                    _ => panic!("flag {}", f),
+                }
+            }
+            let srcs = self.srcs(srcs);
+            let i = self.sh.alu_create(op, &srcs, comps, bits).unwrap();
+            if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, .. } = self.sh.instr_mut(i).kind {
+                *s = nsw;
+                *u = nuw;
+            }
+            i
+        };
+        self.insert(i);
+        let d = self.sh.instr(i).def;
+        self.set_def(n, d);
+    }
+
+    /// `name [(srcs)] [(indices)]`, with the def's `%n`, components and
+    /// bits when it has one.
+    fn intrinsic(&mut self, t: &'static str, def: Option<(usize, u8, u8)>) {
+        let (name, mut rest) = t.split_once(' ').unwrap_or((t, ""));
+        let op = INTRINSICS.into_iter().find(|o| o.name() == name).unwrap_or_else(|| panic!("intrinsic {}", name));
+        let info = op.info();
+        let mut srcs = Vec::new();
+        if !info.src_components.is_empty() {
+            let (inner, r) = paren(rest.trim_start());
+            srcs = self.srcs(inner).into_iter().map(|s| s.def).collect();
+            rest = r;
+        }
+        /* num_components: the def's for a load of variable size, else the
+         * variable-size source's (nir_intrinsic_instr::num_components). */
+        let num_components = if info.has_dest && info.dest_components == 0 {
+            def.unwrap().1
+        } else if let Some(k) = info.src_components.iter().position(|&c| c == 0) {
+            self.sh.def(srcs[k]).comps
+        } else {
+            0
+        };
+        let dest = def.map(|(_, c, b)| (c, b));
+        let i = self.sh.intrinsic_create(op, num_components, &srcs, dest).unwrap();
+        if !info.indices.is_empty() {
+            let (inner, _) = paren(rest.trim_start());
+            let items = split_top(inner);
+            assert_eq!(items.len(), info.indices.len(), "{}: {}", name, inner);
+            for (&(idx, _), item) in info.indices.iter().zip(items) {
+                self.index(i, op, idx, item);
+            }
+        }
+        self.insert(i);
+        if let Some((n, _, _)) = def {
+            let d = self.sh.instr(i).def;
+            self.set_def(n, d);
+        }
+    }
+
+    fn index(&mut self, i: InstrId, op: NirIntrinsic, idx: NirIndex, item: &str) {
+        if idx == NirIndex::IoSemantics {
+            let r = item.strip_prefix("io location=").unwrap();
+            let mut words = r.split(' ');
+            let loc = location(words.next().unwrap());
+            let mut io = IoSemantics { location: loc as u8, ..IoSemantics::default() };
+            for w in words {
+                if let Some(n) = w.strip_prefix("slots=") {
+                    io.num_slots = n.parse().unwrap();
+                } else {
+                    match w {
+                        "mediump" => io.medium_precision = true,
+                        "no_signed_zero" => io.no_signed_zero = true,
+                        "no_varying" => io.no_varying = true,
+                        "no_sysval_output" => io.no_sysval_output = true,
+                        _ => panic!("io flag {}", w),
+                    }
+                }
+            }
+            self.sh.set_io_semantics(i, io);
+            return;
+        }
+        if idx == NirIndex::IoXfb {
+            assert_eq!(item, "xfb()");
+            return;
+        }
+        let (key, value) = item.split_once('=').unwrap();
+        let v: i32 = match idx {
+            NirIndex::WriteMask => {
+                assert_eq!(key, "wrmask");
+                value.chars().map(|c| 1 << "xyzw".find(c).unwrap()).sum()
+            }
+            NirIndex::SrcType | NirIndex::DestType => alu_type(value).0 as i32,
+            NirIndex::Access => {
+                if value == "none" {
+                    0
+                } else {
+                    value.split('|').map(|a| 1 << ACCESS_NAMES.iter().position(|&n| n == a).unwrap()).sum()
+                }
+            }
+            _ => {
+                assert_eq!(key, idx.info().name, "{}", op.name());
+                value.parse().unwrap()
+            }
+        };
+        self.sh.set_index(i, idx, v);
+    }
+}
