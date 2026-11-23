@@ -213,3 +213,26 @@ fn lower_fragcolor_intrin(sh: &mut Shader, instr: InstrId, max_draw_buffers: u32
     }
     Ok(true)
 }
+
+// ---- panfrost_nir_remove_fragcolor_stores ----
+
+/// `panfrost_nir_remove_fragcolor_stores`
+/// (pan_nir_remove_fragcolor_stores.c:9-32): removes each `store_output`
+/// to `FRAG_RESULT_DATA0 + n` with `n >= nr_cbufs`. Panfrost calls it with
+/// the framebuffer's `nr_cbufs_for_fragcolor` when that is not 0
+/// (pan_shader.c:139-142).
+pub fn panfrost_nir_remove_fragcolor_stores(sh: &mut Shader, nr_cbufs: u32) -> R<bool> {
+    known_instructions(sh, "panfrost_nir_remove_fragcolor_stores")?;
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        if intrinsic_op(sh, i) != Some(NirIntrinsic::StoreOutput) {
+            return Ok(false);
+        }
+        let location = sh.io_semantics(i).unwrap_or_default().location as u32;
+        if location >= FRAG_RESULT_DATA0 as u32 && location - FRAG_RESULT_DATA0 as u32 >= nr_cbufs {
+            sh.instr_remove(i);
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    })
+}
