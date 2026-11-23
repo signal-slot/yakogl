@@ -85,6 +85,25 @@ fn insert_appends_uses_in_source_order() {
     assert_eq!(sh.imp.ssa_alloc, 6);
 }
 
+/// `nir_shader_clone` (nir_clone.c) links each source as it inserts the
+/// copy of its instruction, so the copy's use lists are in program order
+/// whatever rewrites made the original's: [`Shader::clone_uses_order`].
+#[test]
+fn a_clone_has_its_uses_in_program_order() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let c = build(&mut sh);
+    let (xi, yi, zi) = (sh.def_instr(c.x), sh.def_instr(c.y), sh.def_instr(c.z));
+    /* y.0 leaves a's list and comes back at its tail */
+    sh.src_rewrite(sh.instr_src(yi, 0), c.b);
+    sh.src_rewrite(sh.instr_src(yi, 0), c.a);
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 1), (zi, 1), (yi, 0)]);
+    sh.clone_uses_order();
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1)]);
+    assert_eq!(uses(&sh, c.b), [(xi, 1), (zi, 0)]);
+}
+
 /// `nir_src_rewrite` (nir.h:4873-4880): `list_del`, then `list_addtail` on
 /// the new def. The source leaves its place in the old list and joins the
 /// new list's tail.

@@ -1783,6 +1783,96 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
     }
 
+    /// The control flow `pan_nir_lower_vs_outputs` gives a vertex shader
+    /// until its IDVS variants drop it (pan_nir_lower_vs_outputs.c:
+    /// 316-340): the body's nodes are blocks and `if`s whose then and
+    /// else lists are one block each, no loop, no `if` inside another.
+    /// A pass ported on this shape walks the blocks in program order and
+    /// takes dominance from [`Shader::flat_block_dominates`]; any other
+    /// control flow is refused by name until milestone M4.
+    pub fn flat_ifs(&self, pass: &'static str) -> Result<(), PassError> {
+        let mut c = self.imp.body.first;
+        while !c.is_none() {
+            match self.cf(c).kind {
+                CfKind::Block(_) => {}
+                CfKind::If { then_list, else_list, .. } => {
+                    for l in [then_list, else_list] {
+                        if l.first != l.last || !matches!(self.cf(l.first).kind, CfKind::Block(_)) {
+                            return Err(PassError::Refused { pass, shape: "an if with control flow inside" });
+                        }
+                    }
+                }
+                CfKind::Loop { .. } => return Err(PassError::Refused { pass, shape: "a loop" }),
+            }
+            c = self.cf(c).next;
+        }
+        Ok(())
+    }
+
+    /// `nir_block_dominates` on the shape of [`Shader::flat_ifs`], the
+    /// block indices valid ([`Shader::index_blocks`]): a block dominates
+    /// itself, and a block of the function body every block after it; a
+    /// block inside an `if` dominates no other.
+    pub fn flat_block_dominates(&self, a: BlockId, b: BlockId) -> bool {
+        a == b || (self.cf(self.block(a).cf).parent.is_none() && self.block(a).index < self.block(b).index)
+    }
+
+    /// `nir_dominance_lca` on the shape of [`Shader::flat_ifs`], the block
+    /// indices valid: a block itself, else the earlier of the two blocks'
+    /// body blocks (a block inside an `if` is dominated by the body block
+    /// right before the `if`, the body blocks by every one before them).
+    pub fn flat_dominance_lca(&self, a: BlockId, b: BlockId) -> BlockId {
+        if a == b {
+            return a;
+        }
+        let (ta, tb) = (self.body_block_of(a), self.body_block_of(b));
+        if self.block(ta).index <= self.block(tb).index {
+            ta
+        } else {
+            tb
+        }
+    }
+
+    /// The block of the function body a block is in or after: itself, or
+    /// for a block inside an `if` the block before that `if`.
+    pub fn body_block_of(&self, b: BlockId) -> BlockId {
+        let parent = self.cf(self.block(b).cf).parent;
+        if parent.is_none() {
+            return b;
+        }
+        match self.cf(self.cf(parent).prev).kind {
+            CfKind::Block(p) => p,
+            _ => b,
+        }
+    }
+
+    /// `nir_src_get_block`: an instruction source's block, or for an `if`
+    /// condition the block before the `if`.
+    pub fn src_block(&self, s: SrcId) -> BlockId {
+        match self.src(s).parent {
+            Parent::Instr(i) => self.instr(i).block,
+            Parent::If(c) => match self.cf(self.cf(c).prev).kind {
+                CfKind::Block(p) => p,
+                _ => BlockId::NONE,
+            },
+        }
+    }
+
+    /// `nir_block_get_following_if`: the `if` right after a block.
+    pub fn block_following_if(&self, b: BlockId) -> CfId {
+        let next = self.cf(self.block(b).cf).next;
+        if !next.is_none() && matches!(self.cf(next).kind, CfKind::If { .. }) {
+            next
+        } else {
+            CfId::NONE
+        }
+    }
+
+    /// Whether a block is inside an `if` (not in the function body).
+    pub fn block_in_if(&self, b: BlockId) -> bool {
+        !self.cf(self.block(b).cf).parent.is_none()
+    }
+
     /// `nir_index_ssa_defs` (nir.c:2205-2219): number the defs top to
     /// bottom. `nir_print_shader` calls it before printing (nir_print.c:
     /// 3173-3178), so every NIR Mesa prints is numbered this way.
@@ -1803,6 +1893,65 @@ impl<'r, 'a> Shader<'r, 'a> {
             b = self.block_cf_tree_next(b);
         }
         self.imp.ssa_alloc = index;
+    }
+
+    /// The use lists `nir_shader_clone` (nir_clone.c) gives the copy: it
+    /// clones the control-flow tree in order, inserting each instruction
+    /// (its sources linked at their defs' tails, nir.c:1265-1310) and each
+    /// `if` (its condition linked) before the nodes inside it, and the phi
+    /// sources last (`fixup_phi_srcs`). So every list is in program order,
+    /// whatever edits made the original's. Mesa compiles from a clone
+    /// twice on panfrost (pan_shader.c:105, bifrost_compile.c:4379-4380);
+    /// a pass that walks a use list sees this order there.
+    pub fn clone_uses_order(&mut self) {
+        let body = self.imp.body;
+        let mut phis = AVec::new();
+        self.relink_cf_list(body, &mut phis);
+        for k in 0..phis.len() {
+            let s = phis[k];
+            self.use_unlink(s);
+            self.use_link(s);
+        }
+    }
+
+    fn relink_cf_list(&mut self, list: CfList, phis: &mut AVec<'a, SrcId>) {
+        let mut c = list.first;
+        while !c.is_none() {
+            match self.cf(c).kind {
+                CfKind::Block(b) => {
+                    let mut i = self.block(b).first;
+                    while !i.is_none() {
+                        let is_phi = matches!(self.instr(i).kind, Kind::Phi);
+                        let mut s = self.instr(i).first_src;
+                        while !s.is_none() {
+                            if self.srcs[s.ix()].linked {
+                                if is_phi {
+                                    /* an arena push fails only out of scratch; the
+                                     * phi source then keeps its place */
+                                    let _ = phis.push(self.arena, s);
+                                } else {
+                                    self.use_unlink(s);
+                                    self.use_link(s);
+                                }
+                            }
+                            s = self.srcs[s.ix()].next_src;
+                        }
+                        i = self.instr(i).next;
+                    }
+                }
+                CfKind::If { cond, then_list, else_list, .. } => {
+                    self.use_unlink(cond);
+                    self.use_link(cond);
+                    self.relink_cf_list(then_list, phis);
+                    self.relink_cf_list(else_list, phis);
+                }
+                CfKind::Loop { body, cont, .. } => {
+                    self.relink_cf_list(body, phis);
+                    self.relink_cf_list(cont, phis);
+                }
+            }
+            c = self.cf(c).next;
+        }
     }
 
     /// `nir_cf_node_cf_tree_first`: the first block in a cf node.
@@ -2156,6 +2305,88 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
         }
         Ok(())
+    }
+
+    /// `opt_constant_if` (nir_opt_dead_cf.c:71-117) of an `if` in the
+    /// function body of the shape of [`Shader::flat_ifs`], whose block
+    /// after it holds no phi: the side the condition takes is pasted after
+    /// the `if` and the `if` is removed (`nir_cf_list_extract`,
+    /// `nir_cf_reinsert`, `nir_cf_node_remove`). The blocks before and
+    /// after the `if` and the taken side become one block (the stitching
+    /// of nir_control_flow.c), in that order; the other side's
+    /// instructions leave with their sources, and the condition leaves its
+    /// def's uses. Use lists do not change otherwise.
+    pub fn opt_constant_if(&mut self, nif: CfId, condition: bool) -> Result<(), MaliError> {
+        let CfKind::If { cond, .. } = self.cf(nif).kind else { return Err(MaliError::ControlFlow) };
+        let (prev, next) = (self.cf(nif).prev, self.cf(nif).next);
+        let (CfKind::Block(before), CfKind::Block(after)) = (self.cf(prev).kind, self.cf(next).kind) else {
+            return Err(MaliError::ControlFlow);
+        };
+        if !self.cf(nif).parent.is_none() || self.block_has_phi(after) {
+            return Err(MaliError::ControlFlow);
+        }
+        let ib = self.if_blocks(nif);
+        if ib.first_then != ib.last_then || ib.first_else != ib.last_else {
+            return Err(MaliError::ControlFlow);
+        }
+        let (taken, other) = if condition { (ib.first_then, ib.first_else) } else { (ib.first_else, ib.first_then) };
+        /* the other side's instructions (cleanup_cf_node) */
+        let mut i = self.block(other).first;
+        while !i.is_none() {
+            let n = self.instr(i).next;
+            self.instr_remove(i);
+            i = n;
+        }
+        if self.srcs[cond.ix()].linked {
+            self.use_unlink(cond);
+        }
+        /* the successors: before -> sides -> after -> after's successors
+         * becomes before -> after's successors */
+        self.unlink_block_successors(before);
+        self.unlink_block_successors(taken);
+        self.unlink_block_successors(other);
+        let [s0, s1] = self.block(after).succ;
+        self.unlink_block_successors(after);
+        self.link_blocks(before, s0, s1)?;
+        /* the instructions, in order, into the block before */
+        for b in [taken, after] {
+            let mut i = self.block(b).first;
+            while !i.is_none() {
+                let n = self.instr(i).next;
+                self.instr_append_to(before, i);
+                i = n;
+            }
+            self.blocks[b.ix()].first = InstrId::NONE;
+            self.blocks[b.ix()].last = InstrId::NONE;
+        }
+        /* the cf list: the if and the block after it go */
+        let after_next = self.cf(next).next;
+        self.cfs[prev.ix()].next = after_next;
+        if after_next.is_none() {
+            self.imp.body.last = prev;
+        } else {
+            self.cfs[after_next.ix()].prev = prev;
+        }
+        self.imp.valid_metadata = metadata::NONE;
+        Ok(())
+    }
+
+    /// Moves an instruction already out of its block's list (or the last
+    /// of the walk above) to the end of `b`, its sources unchanged.
+    fn instr_append_to(&mut self, b: BlockId, i: InstrId) {
+        let last = self.block(b).last;
+        {
+            let ins = &mut self.instrs[i.ix()];
+            ins.block = b;
+            ins.prev = last;
+            ins.next = InstrId::NONE;
+        }
+        if last.is_none() {
+            self.blocks[b.ix()].first = i;
+        } else {
+            self.instrs[last.ix()].next = i;
+        }
+        self.blocks[b.ix()].last = i;
     }
 
     /// `nir_index_blocks` (nir.c:2176-2190): blocks in program order, the
