@@ -1031,6 +1031,12 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
         let mut tree = [ValueId(0); 64];
         let mut n = 0;
         let mut roots = 0;
+        /* a grafted local's read, which is made at its own place
+         * ([`Chain::GraftRead`]), there ahead of the previous store */
+        let graft_ahead = |chain: &[Chain], v: ValueId| {
+            matches!(chain[v.0 as usize], Chain::GraftRead(_)) && prev.is_some_and(|prev| at(v.0) < prev)
+        };
+        let mut grafted = graft_ahead(chain, src.val);
         if own(chain, src.val) {
             tree[0] = src.val;
             n = 1;
@@ -1042,6 +1048,7 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
         while k < n {
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                    grafted |= graft_ahead(chain, x.val);
                     if root(chain, x.val) && holder[x.val.0 as usize].0 == NO_HOLDER {
                         holder[x.val.0 as usize] = (id.0, tree[k].0 << 2 | o as u32);
                         roots += 1;
@@ -1057,6 +1064,12 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
             k += 1;
         }
         let ahead = prev.is_some_and(|prev| tree[..n].iter().any(|v| at(v.0) < prev));
+        if grafted {
+            return Err(shape(
+                "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment (a \
+                 constructor's argument: the read is not moved to its store)",
+            ));
+        }
         if ahead || roots > 0 {
             for v in &tree[..n] {
                 chain[v.0 as usize] = Chain::Defer(id.0);
