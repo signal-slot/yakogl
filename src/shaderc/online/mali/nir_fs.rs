@@ -15061,43 +15061,17 @@ fn exp2_rows(p: &mut Prog<'_>, x: Src, log2_base: Src) -> Result<u16, MaliError>
     super::emit::fexp2(p, x, log2_base)
 }
 
-/// `bi_lower_fsincos_32`'s constants (bifrost_compile.c:2547-2549): the f32
-/// roundings of `2.0f / 3.14159f`, `-3.14159f / 2.0` and the bias that puts
-/// the argument's sixty-fourths of a quarter turn in the low bits.
-const TWO_OVER_PI: u32 = 0x3f22_f98c;
-const MPI_OVER_TWO: u32 = 0xbfc9_0fd0;
-const SINCOS_BIAS: u32 = 0x4940_0000;
-
 /// `sin`, `cos` or `log2` of the 16-bit lane `x`, as `bi_lower_bit_size`
 /// and `bi_emit_alu` make it: `F16_TO_F32`, the 32-bit expansion, then the
 /// narrowing to the low half (`FADD.f32 r.h0, r, -0.0`). The expansions are
-/// `bi_lower_fsincos_32` (bifrost_compile.c:2552) and `bi_flog2_32` (:2499),
-/// in their call order (fsarith_77_transc.expect.json words 0-28;
+/// `bi_lower_fsincos_32` (bifrost_compile.c:2552, [`super::emit::fsincos`])
+/// and `bi_flog2_32` (:2499), in their call order (fsarith_77_transc.expect.json words 0-28;
 /// docs/notes/mali-transcendentals.md).
 fn transc_rows(p: &mut Prog<'_>, rows: &mut u128, a: Alu, x: Src, k: Src) -> Result<u16, MaliError> {
     let c = |bits: u32| Src::of(Idx::Const(bits));
-    let neg = |s: Src| Src { neg: !s.neg, ..s };
-    let neg_zero = neg(c(0));
     let x = Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[x])?);
-    let mut ins = |op: Op, s: &[Src]| -> Result<Src, MaliError> { Ok(Src::ssa(alu(p, op, s)?)) };
     let r = match a {
-        Alu::Fsin | Alu::Fcos => {
-            let cos = a == Alu::Fcos;
-            let x_u6 = ins(Op::FmaF32, &[x, c(TWO_OVER_PI), c(SINCOS_BIAS)])?;
-            /* `FADD_IMM` once fused (opt.rs `fuse_add_imm`) */
-            let t = ins(Op::FaddF32, &[x_u6, neg(c(SINCOS_BIAS))])?;
-            let e = ins(Op::FmaF32, &[t, c(MPI_OVER_TWO), x])?;
-            let sinx = ins(Op::FsinTableU6, &[x_u6])?;
-            let cosx = ins(Op::FcosTableU6, &[x_u6])?;
-            /* e * e * 2^-1, the scale an integer source */
-            let e2h = ins(Op::FmaRscaleF32, &[e, e, neg_zero, c(0xffff_ffff)])?;
-            let quad = ins(Op::FmaF32, &[neg(e2h), if cos { cosx } else { sinx }, neg_zero])?;
-            let t = p.temp()?;
-            let mut i = Ins::new(Op::FmaF32, &[Dest::ssa(t)], &[e, if cos { neg(sinx) } else { cosx }, quad]);
-            i.clamp = clamp::M1_1;
-            p.push(i)?;
-            Src::ssa(alu(p, Op::FaddF32, &[Src::ssa(t), if cos { cosx } else { sinx }])?)
-        }
+        Alu::Fsin | Alu::Fcos => Src::ssa(super::emit::fsincos(p, x, a == Alu::Fcos)?),
         Alu::Fexp2 => Src::ssa(exp2_rows(p, x, c(F32_ONE))?),
         _ => {
             let l = Src::ssa(super::emit::flog2(p, x)?);

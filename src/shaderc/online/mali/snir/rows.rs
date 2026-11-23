@@ -50,7 +50,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 90] = [
+const ENTRIES: [Entry; 94] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -67,6 +67,10 @@ const ENTRIES: [Entry; 90] = [
     e(NirOp::Fceil, 32, 0, Alu::Fceil),
     e(NirOp::Ftrunc, 32, 0, Alu::Ftrunc),
     e(NirOp::Fpow, 32, 0, Alu::Fpow),
+    e(NirOp::Fsin, 32, 0, Alu::Fsin),
+    e(NirOp::Fcos, 32, 0, Alu::Fcos),
+    e(NirOp::Fexp2, 32, 0, Alu::Fexp2),
+    e(NirOp::Flog2, 32, 0, Alu::Flog2),
     e(NirOp::FltPan, 32, 32, Alu::Fcmp(Cmpf::Lt)),
     e(NirOp::FgePan, 32, 32, Alu::Fcmp(Cmpf::Ge)),
     e(NirOp::FeqPan, 32, 32, Alu::Fcmp(Cmpf::Eq)),
@@ -192,7 +196,8 @@ mod tests {
     fn no_row_is_a_refusal_by_name() {
         let r = |op, bits, width, src| row(op, bits, width, src);
         assert_eq!(r(NirOp::Fadd, 32, 1, 32).map(|x| x.op), Ok(Alu::Fadd));
-        assert_eq!(r(NirOp::Fsin, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
+        assert_eq!(r(NirOp::Fsin, 32, 1, 32).map(|x| x.op), Ok(Alu::Fsin));
+        assert_eq!(r(NirOp::Fsin, 16, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
         assert_eq!(r(NirOp::Fadd, 16, 2, 16).map(|x| x.op), Ok(Alu::Fadd));
         assert_eq!(r(NirOp::Fadd, 16, 3, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::Ior, 16, 1, 16).map(|x| x.op), Ok(Alu::Ior));

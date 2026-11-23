@@ -170,7 +170,8 @@ pub enum Alu {
     /// as `bi_lower_bit_size` leaves them (bifrost_nir.c:42-49):
     /// `f2f16(op(f2f32(a)))`, one 16-bit node that `bi_emit_alu`'s 32-bit
     /// expansion stands for at selection (nir_fs.rs `transc_rows`;
-    /// docs/notes/mali-transcendentals.md).
+    /// docs/notes/mali-transcendentals.md). At 32 bits, the shader NIR's
+    /// fp32 operation itself ([`NIR_ROWS`]).
     Fsin,
     Fcos,
     Flog2,
@@ -178,7 +179,7 @@ pub enum Alu {
     /// `F16_TO_F32`, `bi_fexp_32`, `FADD.f32 .h0`); of a varying's lane at
     /// fp32, its `f2fmp` gone at the link (`f2f32(f2fmp(a))` is `a`),
     /// paired by its narrowing (gm2_fsmisc_5; nir_fs.rs `exp2_rows`,
-    /// docs/notes/mali-fs-arith.md).
+    /// docs/notes/mali-fs-arith.md). At 32 bits, as the three above.
     Fexp2,
     /// `fpow(a, #b)` of a mediump fragment lane and a constant exponent, as
     /// `bi_lower_bit_size` leaves it (`bi_fpow_32`: `bi_flog2_32` of `a`,
@@ -523,7 +524,7 @@ pub const ROWS: [(Row, &str); 101] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 6] = [
+pub const NIR_ROWS: [(Row, &str); 10] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -536,6 +537,15 @@ pub const NIR_ROWS: [(Row, &str); 6] = [
      * deqp_intval4_bvec4_cmp_fs) */
     (row(Alu::Icmp(Cmpf::Eq), 16, 2), "nir_op_ieq_pan of two 16-bit lanes: ICMP_OR.v2u16.eq.m1"),
     (row(Alu::Icmp(Cmpf::Ne), 16, 2), "nir_op_ine_pan of two 16-bit lanes: ICMP_OR.v2u16.ne.m1"),
+    /* the fp32 transcendentals, a highp shader's or a mediump lane's
+     * widened by `bi_lower_bit_size` (tools/mali/testdata/alu_transc,
+     * deqp_arith_op_angle_sin_fs_highp, deqp_arith_op_angle_cos_fs_highp,
+     * deqp_arith_op_exponential_exp2_fs_highp,
+     * deqp_arith_op_exponential_log2_fs_highp) */
+    (row(Alu::Fsin, 32, 1), "nir_op_fsin: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
+    (row(Alu::Fcos, 32, 1), "nir_op_fcos: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
+    (row(Alu::Fexp2, 32, 1), "nir_op_fexp2: bi_fexp_32 of the operand by 1.0"),
+    (row(Alu::Flog2, 32, 1), "nir_op_flog2: bi_flog2_32"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -575,6 +585,38 @@ pub fn fexp2(p: &mut Prog<'_>, x: Src, log2_base: Src) -> Result<u16, MaliError>
 
 /// The fraction bits of `bi_fexp_32`'s fixed point (`bi_imm_u32(24)`).
 const EXP2_FIXED_BITS: u32 = 24;
+
+/// `bi_lower_fsincos_32`'s constants (bifrost_compile.c:2547-2549): the f32
+/// roundings of `2.0f / 3.14159f`, `-3.14159f / 2.0` and the bias that puts
+/// the argument's sixty-fourths of a quarter turn in the low bits.
+const TWO_OVER_PI: u32 = 0x3f22_f98c;
+const MPI_OVER_TWO: u32 = 0xbfc9_0fd0;
+const SINCOS_BIAS: u32 = 0x4940_0000;
+
+/// `bi_lower_fsincos_32(b, dst, x, cos)` (bifrost_compile.c:2551-2580) of
+/// the fp32 value `x`: the table argument `FMA.f32 x, 2/pi, bias`, the
+/// domain error `e`, `FSIN_TABLE.u6` and `FCOS_TABLE.u6` of the argument,
+/// `e^2 / 2` (`FMA_RSCALE.f32 e, e, -0.0, -1`), then the Taylor terms, the
+/// last but one clamped to [-1, 1], in the call order (fsarith_77_transc
+/// words 0-22; docs/notes/mali-transcendentals.md).
+pub fn fsincos(p: &mut Prog<'_>, x: Src, cos: bool) -> Result<u16, MaliError> {
+    let c = |bits: u32| Src::of(Idx::Const(bits));
+    let neg = |s: Src| Src { neg: !s.neg, ..s };
+    let x_u6 = Src::ssa(ins(p, Op::FmaF32, &[x, c(TWO_OVER_PI), c(SINCOS_BIAS)])?);
+    /* `FADD_IMM` once fused (opt.rs `fuse_add_imm`) */
+    let t = Src::ssa(ins(p, Op::FaddF32, &[x_u6, neg(c(SINCOS_BIAS))])?);
+    let e = Src::ssa(ins(p, Op::FmaF32, &[t, c(MPI_OVER_TWO), x])?);
+    let sinx = Src::ssa(ins(p, Op::FsinTableU6, &[x_u6])?);
+    let cosx = Src::ssa(ins(p, Op::FcosTableU6, &[x_u6])?);
+    /* e * e * 2^-1, the scale an integer source (`bi_imm_u32(-1)`) */
+    let e2h = Src::ssa(ins(p, Op::FmaRscaleF32, &[e, e, NEG_ZERO, c(0xffff_ffff)])?);
+    let quad = Src::ssa(ins(p, Op::FmaF32, &[neg(e2h), if cos { cosx } else { sinx }, NEG_ZERO])?);
+    let t = p.temp()?;
+    let mut i = Ins::new(Op::FmaF32, &[Dest::ssa(t)], &[e, if cos { neg(sinx) } else { cosx }, quad]);
+    i.clamp = clamp::M1_1;
+    p.push(i)?;
+    ins(p, Op::FaddF32, &[Src::ssa(t), if cos { cosx } else { sinx }])
+}
 
 /// `row`'s bit in a set of [`ROWS`] and then [`NIR_ROWS`] (a program's
 /// rows drawn).
@@ -668,6 +710,13 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
             let l = Src::ssa(flog2(p, s[0])?);
             fexp2(p, s[1], l)?
         }
+        /* `bi_lower_fsincos_32`, `bi_fexp_32(b, dst, s0, bi_imm_f32(1.0f))`
+         * and `bi_flog2_32` (bifrost_compile.c:2907-2933; arch 10 has no
+         * BIFROST_NO_FP32_TRANSCENDENTALS quirk, bi_quirks.h:28-42) */
+        (Alu::Fsin, 32, 1) => fsincos(p, s[0], false)?,
+        (Alu::Fcos, 32, 1) => fsincos(p, s[0], true)?,
+        (Alu::Fexp2, 32, 1) => fexp2(p, s[0], ONE)?,
+        (Alu::Flog2, 32, 1) => flog2(p, s[0])?,
         (Alu::Fmin, 16, 2) => ins(p, Op::FminV2f16, &s[..2])?,
         (Alu::Frsq, 16, 1) => ins(p, Op::FrsqF16, &[lone(s[0])])?,
         (Alu::Frcp, 16, 1) => ins(p, Op::FrcpF16, &[lone(s[0])])?,
