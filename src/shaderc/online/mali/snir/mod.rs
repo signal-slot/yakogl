@@ -50,11 +50,13 @@ mod io_fs_tests;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod lower_vars_to_ssa;
 pub mod nir_builder;
 pub mod opcodes;
 #[cfg(test)]
 mod parse;
 pub mod print;
+pub mod remove_dead_variables;
 #[cfg(test)]
 mod tables_tests;
 #[cfg(test)]
