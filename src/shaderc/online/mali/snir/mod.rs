@@ -94,6 +94,7 @@ pub mod scope;
 pub mod search;
 #[cfg(test)]
 mod search_tests;
+pub mod select;
 #[cfg(test)]
 mod tables_tests;
 #[cfg(test)]
