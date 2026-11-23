@@ -209,6 +209,19 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       tools/mali/pan_shc.c's lower_blend_constants: pan_blend_cso.c,
       Copyright (C) 2018 Alyssa Rosenzweig, Copyright (C) 2019-2025
       Collabora, Ltd.
+      src/shaderc/online/mali/snir/mod.rs and print.rs: transcribed from
+      src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h, nir_builder.c,
+      nir_control_flow.c, nir_print.c, nir_gather_types.c, nir_lower_io.c
+      (nir_get_io_offset_src_number) and src/compiler/shader_enums.c (the
+      location names); snir/opcodes.rs and intrinsics.rs: generated from
+      nir_opcodes.py, nir_intrinsics.py and the constants of nir.h,
+      nir_defines.h and nir_search.c by our tools/mali/gen_nir_tables.py.
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_print.c,
+      nir_control_flow.c, nir_lower_io.c, nir_gather_types.c, nir_search.c,
+      nir_intrinsics.py); Copyright (C) 2014 Connor Abbott (nir.h,
+      nir_opcodes.py); Copyright (C) 2014-2015 Broadcom and Copyright (C)
+      2021 Google (nir_builder.c); Copyright (C) 2015, 2018 Red Hat
+      (shader_enums.c, nir_intrinsics.py); Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
