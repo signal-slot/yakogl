@@ -423,7 +423,7 @@ pub fn recompute_io_bases(sh: &mut Shader, modes: u32, counts: &mut IoCounts) ->
             }
             /* mediump IO takes half the slots (:94-95) */
             let num_slots = if sem.medium_precision {
-                (sem.num_slots as u32 + sem.high_16bits as u32 + 1) / 2
+                (sem.num_slots as u32 + sem.high_16bits as u32).div_ceil(2)
             } else {
                 sem.num_slots as u32
             };
@@ -599,13 +599,7 @@ fn not_vectorizable(sh: &Shader, a: InstrId, b: InstrId) -> core::cmp::Ordering 
         return (oa as u32).cmp(&(ob as u32));
     }
     let off = |i: InstrId| {
-        let n = if oa == NirIntrinsic::LoadInterpolatedInput {
-            1
-        } else if oa == NirIntrinsic::StoreOutput {
-            1
-        } else {
-            0
-        };
+        let n = if matches!(oa, NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::StoreOutput) { 1 } else { 0 };
         sh.def(sh.src_def(sh.instr_src(i, n))).index
     };
     if off(a) != off(b) {
