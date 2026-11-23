@@ -252,11 +252,11 @@ impl main {
 /// and checks Mesa's header facts after it: `outputs_written` 4-11 and
 /// `outputs` 8.
 fn fragcolor(before: &'static str, after: &'static str) {
-    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_COLOR, num_outputs: 1 };
+    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_COLOR, num_outputs: 1, ..FsInfo::default() };
     let (progress, text) = run(before, |sh| nir_lower_fragcolor(sh, 8, &mut info));
     assert!(progress);
     assert_eq!(text, impl_of(after));
-    assert_eq!(info, FsInfo { outputs_written: 0xff << FRAG_RESULT_DATA0, num_outputs: 8 });
+    assert_eq!(info, FsInfo { outputs_written: 0xff << FRAG_RESULT_DATA0, num_outputs: 8, ..FsInfo::default() });
 }
 
 /// gl_FragColor from a constant (fvgtest_green).
@@ -289,11 +289,11 @@ fn fragcolor_of_a_mediump_varying() {
 /// the text is the NIR at its place, case114_v).
 #[test]
 fn fragcolor_leaves_another_output() {
-    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1 };
+    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1, ..FsInfo::default() };
     let (progress, text) = run(FRAGCOLOR_CASE114_BEFORE, |sh| nir_lower_fragcolor(sh, 8, &mut info));
     assert!(!progress);
     assert_eq!(text, impl_of(FRAGCOLOR_CASE114_BEFORE));
-    assert_eq!(info, FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1 });
+    assert_eq!(info, FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1, ..FsInfo::default() });
 }
 
 /// gl_FragData: a store through an element of the output array.
