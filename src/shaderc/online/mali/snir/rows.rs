@@ -6,8 +6,9 @@
 //!
 //! Each entry is a `case` of `bi_emit_alu` (bifrost_compile.c:2621-3500)
 //! that emit.rs makes (`emit::emit_nir`), with the instruction's sources
-//! in NIR's order: the row's text in [`super::super::emit::ROWS`] names
-//! the case.
+//! in NIR's order: the row's text in [`super::super::emit::ROWS`] (the
+//! walks' rows) or [`super::super::emit::NIR_ROWS`] (the rows only this
+//! selection makes) names the case.
 //! An instruction with no entry is refused by its opcode's name, never
 //! given a near row.
 //!
@@ -50,9 +51,9 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
     Entry { op, bits, src_bits, row: Row { op: alu, bits, width } }
 }
 
-/// The entries, one per row of [`super::super::emit::ROWS`] that a NIR
-/// opcode is.
-const ENTRIES: [Entry; 81] = [
+/// The entries, one per row of [`super::super::emit::ROWS`] or
+/// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
+const ENTRIES: [Entry; 85] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -130,6 +131,10 @@ const ENTRIES: [Entry; 81] = [
     w(NirOp::FltPan, 16, 2, 16, Alu::Fcmp(Cmpf::Lt)),
     w(NirOp::FgePan, 16, 1, 16, Alu::Fcmp(Cmpf::Ge)),
     w(NirOp::FgePan, 16, 2, 16, Alu::Fcmp(Cmpf::Ge)),
+    w(NirOp::FeqPan, 16, 1, 16, Alu::Fcmp(Cmpf::Eq)),
+    w(NirOp::FeqPan, 16, 2, 16, Alu::Fcmp(Cmpf::Eq)),
+    w(NirOp::FneuPan, 16, 1, 16, Alu::Fcmp(Cmpf::Ne)),
+    w(NirOp::FneuPan, 16, 2, 16, Alu::Fcmp(Cmpf::Ne)),
     w(NirOp::BcselPan, 16, 1, 0, Alu::Bcsel),
     w(NirOp::BcselPan, 16, 2, 0, Alu::Bcsel),
     w(NirOp::Iand, 16, 1, 0, Alu::Iand),
@@ -166,11 +171,13 @@ mod tests {
     use super::super::super::emit;
     use super::*;
 
-    /// Every entry is a row emit.rs makes (one of [`super::super::emit::ROWS`]).
+    /// Every entry is a row emit.rs makes (one of [`super::super::emit::ROWS`]
+    /// or [`super::super::emit::NIR_ROWS`]).
     #[test]
     fn every_entry_is_a_row_of_emit() {
         for x in ENTRIES.iter() {
-            assert!(emit::ROWS.iter().any(|(r, _)| *r == x.row), "{} {:?}", x.op.name(), x.row);
+            let made = emit::ROWS.iter().chain(emit::NIR_ROWS.iter()).any(|(r, _)| *r == x.row);
+            assert!(made, "{} {:?}", x.op.name(), x.row);
         }
         for k in 0..2 {
             let x = row_of_extract_u16(32, 1, k).unwrap();

@@ -530,6 +530,26 @@ pub const ROWS: [(Row, &str); 104] = [
     (row(Alu::Inot, 16, 2), "nir_op_inot of two 16-bit lanes: LSHIFT_OR.v2i16 #0, a.not, #0"),
 ];
 
+/// The rows only the shader NIR selection makes (snir/select.rs): the
+/// walks never draw them, so `the_selection_rows_are_the_references` does
+/// not either. Each is checked against Mesa's words by a committed shim
+/// reference that selects equal through the shader NIR and draws it
+/// (snir/select_alu_tests.rs). Their bits in a set of rows follow
+/// [`ROWS`]' ([`bit`]).
+pub const NIR_ROWS: [(Row, &str); 4] = [
+    /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
+     * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
+     * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
+     * deqp_arith_other_storeoutput_fs_mediump) */
+    (row(Alu::Fcmp(Cmpf::Eq), 16, 1), "nir_op_feq_pan of one 16-bit lane: FCMP.v2f16.eq.m1 a.hN, b.hN"),
+    (row(Alu::Fcmp(Cmpf::Eq), 16, 2), "nir_op_feq_pan of two 16-bit lanes: FCMP.v2f16.eq.m1"),
+    (row(Alu::Fcmp(Cmpf::Ne), 16, 1), "nir_op_fneu_pan of one 16-bit lane: FCMP.v2f16.ne.m1 a.hN, b.hN"),
+    (row(Alu::Fcmp(Cmpf::Ne), 16, 2), "nir_op_fneu_pan of two 16-bit lanes: FCMP.v2f16.ne.m1"),
+];
+
+/* a set of rows is one `u128` ([`bit`]) */
+const _: () = assert!(ROWS.len() + NIR_ROWS.len() <= 128);
+
 /// A source of a one-lane 16-bit operation: its lane's half in both
 /// (`bi_alu_src_index` replicates the lane read): the high half kept where
 /// the caller selects it (a uniform's odd component, `u2.w0.h11`), else
@@ -611,9 +631,13 @@ pub fn fsincos(p: &mut Prog<'_>, x: Src, cos: bool) -> Result<u16, MaliError> {
 /// The fraction bits of `bi_fexp_32`'s fixed point (`bi_imm_u32(24)`).
 const EXP2_FIXED_BITS: u32 = 24;
 
-/// `row`'s bit in a set of [`ROWS`] (a program's rows drawn).
+/// `row`'s bit in a set of [`ROWS`] and then [`NIR_ROWS`] (a program's
+/// rows drawn).
 pub fn bit(row: Row) -> u128 {
-    ROWS.iter().position(|r| r.0 == row).map_or(0, |i| 1 << i)
+    match ROWS.iter().position(|r| r.0 == row) {
+        Some(i) => 1 << i,
+        None => NIR_ROWS.iter().position(|r| r.0 == row).map_or(0, |i| 1 << (ROWS.len() + i)),
+    }
 }
 
 /// [`emit`] as the shader NIR selection takes it: where the walks lower a
