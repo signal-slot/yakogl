@@ -64,6 +64,10 @@ INTRINSICS = [
     'load_var_buf_flat_pan', 'load_var_special_pan', 'load_pixel_coord',
     'load_front_face', 'demote', 'demote_if', 'ddx', 'ddy',
     'load_scratch', 'store_scratch',
+    # the texture look-ups of the fragment selection (step S14): a cube
+    # look-up's coordinate (pan_nir_lower_tex.c:67-104 build_cube_coord2_face,
+    # bi_emit_intrinsic, bifrost_compile.c:2109-2137)
+    'cubeface_pan', 'cube_ssel_pan', 'cube_tsel_pan',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
