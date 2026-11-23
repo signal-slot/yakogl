@@ -76,6 +76,7 @@ pub mod opt_dce;
 pub mod opt_move;
 pub mod opt_shrink_vectors;
 pub mod opt_sink;
+pub mod opt_undef;
 pub mod opt_vectorize;
 #[cfg(test)]
 mod parse;
