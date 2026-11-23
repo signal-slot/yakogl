@@ -69,6 +69,7 @@ pub mod lower_vars_to_ssa;
 pub mod nir_builder;
 pub mod opcodes;
 pub mod opt_copy_prop;
+pub mod opt_cse;
 pub mod opt_dce;
 pub mod opt_move;
 pub mod opt_shrink_vectors;
