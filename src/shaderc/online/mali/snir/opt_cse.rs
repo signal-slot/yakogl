@@ -308,7 +308,7 @@ struct InstrSet<'b> {
 impl InstrSet<'_> {
     /// `_mesa_set_search_or_add`: the equal instruction already in the set,
     /// or `i` once added.
-    fn search_or_add(&mut self, sh: &Shader, i: InstrId) -> InstrId {
+    fn search_or_add(&mut self, sh: &Shader, i: InstrId) -> (InstrId, usize) {
         let h = hash_instr(sh, i);
         let mask = self.entries.len() - 1;
         let mut k = h as usize & mask;
@@ -316,25 +316,31 @@ impl InstrSet<'_> {
             let (e, eh) = self.entries[k];
             if e.is_none() {
                 self.entries[k] = (i, h);
-                return i;
+                return (i, k);
             }
             if eh == h && instrs_equal(sh, e, i) {
-                return e;
+                return (e, k);
             }
             k = (k + 1) & mask;
         }
     }
 }
 
-/// `nir_instr_set_add_or_rewrite` (:828-877) with `dominates` always true
-/// (one block): the match takes `i`'s uses and the union of the flags
-/// that do not decide equality.
+/// `nir_instr_set_add_or_rewrite` (:828-877) with nir_opt_cse's
+/// `dominates` (nir_opt_cse.c:72-76, [`Shader::flat_block_dominates`]):
+/// a match that dominates `i` takes `i`'s uses and the union of the flags
+/// that do not decide equality; one that does not is replaced in the set
+/// by `i`.
 fn add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> R<bool> {
     if !instr_can_rewrite(sh, i)? {
         return Ok(false);
     }
-    let found = set.search_or_add(sh, i);
+    let (found, slot) = set.search_or_add(sh, i);
     if found == i {
+        return Ok(false);
+    }
+    if !sh.flat_block_dominates(sh.instr(found).block, sh.instr(i).block) {
+        set.entries[slot].0 = i;
         return Ok(false);
     }
     match (sh.instr(i).kind, sh.instr(found).kind) {
@@ -366,30 +372,39 @@ fn add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> R<bool> {
 
 /// `nir_opt_cse` (nir_opt_cse.c:79-115): true when an instruction went.
 pub fn opt_cse(sh: &mut Shader) -> R<bool> {
-    let block = sh.one_block(PASS)?;
+    sh.flat_ifs(PASS)?;
+    sh.index_blocks();
     let mut n = 0usize;
-    for i in sh.block_instrs(block) {
-        if let Kind::Deref(dr) = sh.instr(i).kind {
-            if matches!(dr.deref_type, DerefType::Cast | DerefType::PtrAsArray) {
-                return Err(PassError::Refused { pass: PASS, shape: "a cast or ptr_as_array deref" });
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        for i in sh.block_instrs(block) {
+            if let Kind::Deref(dr) = sh.instr(i).kind {
+                if matches!(dr.deref_type, DerefType::Cast | DerefType::PtrAsArray) {
+                    return Err(PassError::Refused { pass: PASS, shape: "a cast or ptr_as_array deref" });
+                }
             }
+            /* intrinsic_can_reorder's refusal, before any change. */
+            instr_can_rewrite(sh, i)?;
+            n += 1;
         }
-        /* intrinsic_can_reorder's refusal, before any change. */
-        instr_can_rewrite(sh, i)?;
-        n += 1;
+        block = sh.block_cf_tree_next(block);
     }
     let cap = (2 * n + 2).next_power_of_two();
     let entries = sh.arena.alloc_filled(cap, (InstrId::NONE, 0u64)).map_err(|_| MaliError::OutOfScratch)?;
     let mut set = InstrSet { entries };
     let mut progress = false;
-    let mut i = sh.block_first_instr(block);
-    while !i.is_none() {
-        let next = sh.instr_next(i);
-        if add_or_rewrite(sh, &mut set, i)? {
-            progress = true;
-            sh.instr_remove(i);
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let mut i = sh.block_first_instr(block);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            if add_or_rewrite(sh, &mut set, i)? {
+                progress = true;
+                sh.instr_remove(i);
+            }
+            i = next;
         }
-        i = next;
+        block = sh.block_cf_tree_next(block);
     }
     Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }
@@ -434,13 +449,24 @@ mod tests {
         check(Stage::Fragment, MULONE_SAME, None, &mut opt_cse);
     }
 
-    /// A shader with an `if` (deqp_ctrlflow_vs_varying_one_side, vertex) is
-    /// refused: a match must dominate, and the core has no dominance.
+    /// Across the IDVS `if`: the constant 0 before the `if` takes the uses
+    /// of an equal one after it in the same block, and the constant inside
+    /// the `if` stays (its block is dominated, the 64-bit one is another
+    /// value). deqp_ctrlflow_vs_varying_one_side (vertex), the nir_opt_cse
+    /// of `bi_optimize_loop` in `bifrost_postprocess_nir`, cut to the
+    /// position's last store.
     #[test]
-    fn more_than_one_block_is_refused() {
+    fn a_constant_before_the_if_takes_its_equals() {
+        check(Stage::Vertex, IF_BEFORE, Some(IF_AFTER), &mut opt_cse);
+    }
+
+    /// An `if` inside an `if` is refused: the dominance here is the one of
+    /// the IDVS `if`s ([`super::super::Shader::flat_ifs`]).
+    #[test]
+    fn a_nested_if_is_refused() {
         assert_eq!(
-            run(Stage::Vertex, ONE_SIDE, &mut opt_cse),
-            Err(PassError::Refused { pass: "nir_opt_cse", shape: "control flow (more than one block)" })
+            run(Stage::Vertex, NESTED, &mut opt_cse),
+            Err(PassError::Refused { pass: "nir_opt_cse", shape: "an if with control flow inside" })
         );
     }
 
@@ -576,34 +602,81 @@ impl main {
     block b1:
 }
 ";
-    const ONE_SIDE: &str = r"decl_var uniform INTERP_MODE_NONE none bool u_false (~0, 0, 0)
-decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+    const IF_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
 impl main {
     block b0:   // preds:
-    32     %0 = deref_var &u_false (uniform bool)
-    1      %1 = @load_deref (%0) (access=none)
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // dEQP_Position
+    32     %2 = @load_shader_output_pan
+    32     %3 = load_const (0x00000001)
+    32     %4 = iand %2, %3 (0x1)
+    32     %5 = load_const (0x00000000)
+    1      %6 = ine %4, %5 (0x0)
                 // succs: b1 b2
-    if %1 {
-        block b1:  // preds: b0, succs: b3
+    if %6 {
+        block b1:   // preds: b0
+        32     %7 = @load_idvs_output_buf_index_pan
+        32     %8 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %9 = @lea_buf_pan (%8 (0x3d000000), %7)
+        64    %10 = pack_64_2x32 %9
+        64    %11 = load_const (0x0000000000000000)
+        64    %12 = iadd %10, %11 (0x0)
+                    @store_global (%1, %12) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
     } else {
         block b2:  // preds: b0, succs: b3
     }
-    block b3:   // preds: b1 b2
-    32     %2 = load_const (0x00000000)
-    32x4   %3 = @load_input (%2 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // dEQP_Position
-    32x4   %4 = mov %3
-    32     %5 = load_const (0x00000000)
-    32     %6 = mov %4.x
-                @store_output (%6, %5 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
-    32     %7 = mov %4.y
-                @store_output (%7, %5 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
-    32     %8 = mov %4.z
-                @store_output (%8, %5 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
-    32     %9 = mov %4.w
-                @store_output (%9, %5 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
-                // succs: b4
+    block b3:  // preds: b1 b2, succs: b4
     block b4:
+}
+";
+
+    const IF_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // dEQP_Position
+    32     %2 = @load_shader_output_pan
+    32     %3 = load_const (0x00000001)
+    32     %4 = iand %2, %3 (0x1)
+    1      %5 = ine %4, %0 (0x0)
+                // succs: b1 b2
+    if %5 {
+        block b1:   // preds: b0
+        32     %6 = @load_idvs_output_buf_index_pan
+        32     %7 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2   %8 = @lea_buf_pan (%7 (0x3d000000), %6)
+        64     %9 = pack_64_2x32 %8
+        64    %10 = load_const (0x0000000000000000)
+        64    %11 = iadd %9, %10 (0x0)
+                    @store_global (%1, %11) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const NESTED: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = @load_shader_output_pan
+    1      %1 = ine %0, %0
+                // succs: b1 b2
+    if %1 {
+        block b1:   // preds: b0
+                    // succs: b2 b3
+        if %1 {
+            block b2:  // preds: b1, succs: b4
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b2 b3, succs: b6
+    } else {
+        block b5:  // preds: b0, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
 }
 ";
 }
