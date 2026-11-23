@@ -112,11 +112,12 @@ pub fn ine_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
     b.alu(NirOp::Ine, &[x.into(), c.into()])
 }
 
-/// `nir_shader_intrinsics_pass` (nir_builder.h:154-172): every intrinsic,
-/// blocks in program order (`nir_foreach_block_safe`), the next
-/// instruction saved before the callback (`nir_foreach_instr_safe`); on
-/// progress only `preserved` metadata stays (`nir_progress`).
-pub fn intrinsics_pass<E>(
+/// `nir_shader_instructions_pass` (`nir_function_instructions_pass`,
+/// nir_builder.h:100-116, for each impl :128-152): every
+/// instruction, blocks in program order (`nir_foreach_block_safe`), the
+/// next instruction saved before the callback (`nir_foreach_instr_safe`);
+/// on progress only `preserved` metadata stays (`nir_progress`).
+pub fn instructions_pass<E>(
     sh: &mut Shader,
     preserved: u32,
     f: &mut dyn FnMut(&mut Shader, InstrId) -> Result<bool, E>,
@@ -128,9 +129,7 @@ pub fn intrinsics_pass<E>(
         let mut i = sh.block_first_instr(b);
         while !i.is_none() {
             let next = sh.instr_next(i);
-            if let Kind::Intrinsic { .. } = sh.instr(i).kind {
-                progress |= f(sh, i)?;
-            }
+            progress |= f(sh, i)?;
             i = next;
         }
         b = next_block;
@@ -139,6 +138,19 @@ pub fn intrinsics_pass<E>(
         sh.metadata_preserve(preserved);
     }
     Ok(progress)
+}
+
+/// `nir_shader_intrinsics_pass` (nir_builder.h:154-172): as
+/// [`instructions_pass`], on the intrinsics only.
+pub fn intrinsics_pass<E>(
+    sh: &mut Shader,
+    preserved: u32,
+    f: &mut dyn FnMut(&mut Shader, InstrId) -> Result<bool, E>,
+) -> Result<bool, E> {
+    instructions_pass(sh, preserved, &mut |sh, i| match sh.instr(i).kind {
+        Kind::Intrinsic { .. } => f(sh, i),
+        _ => Ok(false),
+    })
 }
 
 /// The constant value of a scalar source, when its def is a load_const
