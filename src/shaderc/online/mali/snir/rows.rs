@@ -20,8 +20,6 @@
 //! bifrost_compile.c:2629-2631), which the rows do not do.
 //!
 //! Left out on purpose:
-//! - `u2u32` of a 16-bit source: emit.rs reads the low half whatever the
-//!   source's swizzle, where Mesa reads the lane the swizzle names;
 //! - the rows of a fused form or an intrinsic (`U8f32`: `u2f32` of an
 //!   `extract_u8`; `B2f`: `b2f32` as `bcsel_pan`, which panfrost lowers
 //!   before selection; the cube intrinsics): no one NIR opcode is them.
@@ -50,7 +48,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 95] = [
+const ENTRIES: [Entry; 96] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -91,6 +89,7 @@ const ENTRIES: [Entry; 95] = [
     e(NirOp::U2f32, 32, 16, Alu::U2f32),
     e(NirOp::F2f32, 32, 16, Alu::F2f32),
     e(NirOp::I2i32, 32, 16, Alu::I2i32),
+    e(NirOp::U2u32, 32, 16, Alu::U2u32),
     e(NirOp::Iadd, 32, 0, Alu::Iadd),
     e(NirOp::Isub, 32, 0, Alu::Isub),
     e(NirOp::Ineg, 32, 0, Alu::Ineg),
@@ -204,7 +203,8 @@ mod tests {
         assert_eq!(r(NirOp::Ior, 16, 1, 16).map(|x| x.op), Ok(Alu::Ior));
         assert_eq!(r(NirOp::Ior, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "ior" }));
         assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
-        assert_eq!(r(NirOp::U2u32, 32, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
+        assert_eq!(r(NirOp::U2u32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2u32));
+        assert_eq!(r(NirOp::U2u32, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
         assert_eq!(r(NirOp::U2f32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2f32));
         assert_eq!(r(NirOp::U2f32, 32, 1, 32).map(|x| x.op), Ok(Alu::U2f));
         assert_eq!(row_of_extract_u16(32, 1, 1).map(|x| x.op), Ok(Alu::Extract16(1)));

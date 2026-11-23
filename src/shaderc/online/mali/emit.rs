@@ -672,6 +672,10 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
             };
             ins(p, o, &[s[0], s[1], ZERO])?
         }
+        /* `bi_u16_to_u32_to(b, dst, s0)` (bifrost_compile.c:3216-3226): the
+         * half `bi_alu_src_index` names, where the walks' row reads the
+         * low half */
+        (Alu::U2u32, 32, 1) => ins(p, Op::U16ToU32, &s[..1])?,
         _ => emit(p, row, s)?,
     })
 }
