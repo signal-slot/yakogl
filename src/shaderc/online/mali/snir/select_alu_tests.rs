@@ -86,6 +86,16 @@ fn the_16bit_integer_compare_rows_select_as_mesa() {
     rows_select_as_mesa(&ICMP_16);
 }
 
+/// `b2i32` of a 16-bit mask, the bvec's lane `bi_alu_src_index` names
+/// (`MUX.i32.int_zero 0, 1, c.hN`, bifrost_compile.c:3246-3251): the row
+/// of a 32-bit mask with another source.
+#[test]
+fn b2i32_of_a_16bit_mask_selects_as_mesa() {
+    rows_select_as_mesa(&[("deqp_audit_d1_conv_bool_bool_to_ivec2_fs", row(Alu::B2i, 32, 1))]);
+    let r = super::rows::row(super::NirOp::B2i32, 32, 1, 16);
+    assert_eq!(r, Ok(row(Alu::B2i, 32, 1)));
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
