@@ -944,9 +944,12 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(s)
     }
 
-    /// `nir_alu_instr_create` with its sources and def. The swizzle of
-    /// each source is clamped to the def's components as
-    /// `nir_builder_alu_instr_finish_and_insert` does (nir_builder.c).
+    /// `nir_alu_instr_create` with its sources and def. A swizzle channel
+    /// that reads past its source's components becomes the last one, as
+    /// `nir_builder_alu_instr_finish_and_insert` does with the identity
+    /// channels past them (nir_builder.c:112-120); a channel the caller
+    /// set inside the source is kept (`nir_mov_alu` and `nir_vec_scalars`
+    /// clamp nothing, so `mov %9.xyxx` of a vec2 stays `.xyxx`).
     ///
     /// An opcode outside [`REACHABLE`] is refused: the algebraic tables
     /// keep only the items built of reachable opcodes, so an instruction of
@@ -961,7 +964,9 @@ impl<'r, 'a> Shader<'r, 'a> {
             let n = self.def(s.def).comps;
             let mut swz = s.swizzle;
             for c in swz.iter_mut().skip(n as usize) {
-                *c = n - 1;
+                if *c >= n {
+                    *c = n - 1;
+                }
             }
             self.src_append(i, s.def, swz)?;
         }
