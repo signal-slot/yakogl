@@ -887,6 +887,41 @@ pub enum Origin {
     /// listed). The values between the arguments and the result are the
     /// front end's expansion of the built-in.
     Builtin { id: BuiltinId, args: (u32, u8) },
+    /// A value of a built-in's expansion short of its result (the values
+    /// between the arguments and the [`Origin::Builtin`] one): the front
+    /// end's own step, no operation of GLSL's. GLSL inlines the built-in's
+    /// body instead (Mesa 26.2.1 lower_builtins.cpp:53-65, opt_function_inlining.cpp:102-125), so a reader
+    /// that rebuilds the body from the arguments makes none of these, and
+    /// a pass that rewrites GLSL's operations leaves them alone.
+    Step,
+}
+
+/// How the source read a value that an operation reads in one lane into
+/// several, recorded in [`Module::splat`] beside [`Module::origin`]: the IR
+/// keeps only the operand's swizzle (`v * u.z`, `v * vec4(u.z)` and
+/// `v * u.zzzz` all read `u` as `zzzz`), and Mesa's GLSL front end builds
+/// each differently (glsl_to_nir.cpp:2623-2628 makes a `mov` of each
+/// `ir_swizzle`; nir_build_alu broadcasts a scalar operand,
+/// nir_builder.c:115-120). The fact belongs to the read, not to the
+/// value's operation, which may have an origin of its own (`v * dot(a, b)`,
+/// `v / w.w`), so it is a table of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Splat {
+    /// Not read in one lane into several by a form recorded here.
+    #[default]
+    None,
+    /// A scalar operand the operation applies to every lane: `v * s`,
+    /// `v * u.z`, a scalar argument of a built-in (`mix(a, b, k)`).
+    Scalar,
+    /// A constructor of one scalar, an `ir_swizzle` of it to the
+    /// constructor's width (ast_function.cpp:1526-1530): `vec4(s)`,
+    /// `vec4(u.z)`.
+    Ctor,
+    /// A swizzle that names one lane more than once: `u.zz`, `u.zzzz`.
+    Swizzle,
+    /// Read in two of these forms, or through a swizzle of a swizzle: the
+    /// reader cannot tell which read is which.
+    Mixed,
 }
 
 /// A built-in function, by its index in the front end's tables
@@ -984,6 +1019,11 @@ pub struct Module<'a> {
     /// The operands [`Origin::Div`] and [`Origin::Builtin`] name, in the
     /// order recorded.
     pub origin_args: &'a [Src],
+    /// The [`Splat`] of each instruction's value, by the same `ValueId` as
+    /// [`Module::origin`], recorded and kept with it (the same rule for a
+    /// pass that rebuilds the module). Read it through
+    /// [`Module::splat_of`].
+    pub splat: &'a [Splat],
 }
 
 impl<'a> Module<'a> {
@@ -1008,6 +1048,7 @@ impl<'a> Module<'a> {
             local_prec: &[],
             origin: &[],
             origin_args: &[],
+            splat: &[],
         }
     }
 
@@ -1019,6 +1060,15 @@ impl<'a> Module<'a> {
             return None;
         }
         self.origin.get(id.0 as usize).copied()
+    }
+
+    /// The [`Splat`] of the value `id`; `None` when the module has no
+    /// table in step with its instructions ([`Module::splat`]).
+    pub fn splat_of(&self, id: ValueId) -> Option<Splat> {
+        if self.splat.len() != self.instrs.len() {
+            return None;
+        }
+        self.splat.get(id.0 as usize).copied()
     }
 
     /// The operands `(first, count)` names in [`Module::origin_args`]
