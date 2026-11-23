@@ -55,6 +55,12 @@ INTRINSICS = [
     # fragment passes: pan_nir_lower_fs_inputs, pan_nir_lower_fs_outputs
     'load_var_pan', 'load_var_buf_pan', 'load_cumulative_coverage_pan',
     'atest_pan', 'load_blend_descriptor_pan', 'blend_pan',
+    # the fragment selection (section 6.2, step S11d): what the fragment
+    # NIR at selection holds besides the above (bi_emit_intrinsic,
+    # bifrost_compile.c:1579-2225)
+    'load_var_buf_flat_pan', 'load_var_special_pan', 'load_pixel_coord',
+    'load_front_face', 'demote', 'demote_if', 'ddx', 'ddy',
+    'load_scratch', 'store_scratch',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
