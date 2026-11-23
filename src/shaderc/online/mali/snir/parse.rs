@@ -18,6 +18,7 @@
 //! Anything else panics (a test input that does not parse is a bad test).
 
 extern crate std;
+use std::string::String;
 use std::vec::Vec;
 
 use super::print::{ACCESS_NAMES, FRAG_RESULT_NAMES, INTERP_MODE_NAMES, VARYING_SLOT_NAMES, VERT_ATTRIB_NAMES};
@@ -97,6 +98,22 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
         }
     }
     sh
+}
+
+/// The printed impl of `sh`, numbered as `nir_print_shader` numbers it.
+pub fn printed(sh: &mut Shader) -> String {
+    let mut out = String::new();
+    super::print::print_shader(sh, &mut out).unwrap();
+    out
+}
+
+/// The `impl main { ... }` part of a dump, as the printer writes it.
+pub fn impl_of(dump: &str) -> String {
+    let at = dump.find("impl main {").unwrap();
+    let mut s = String::from("\n");
+    s.push_str(&dump[at..]);
+    s.push('\n');
+    s
 }
 
 /// `s` without the `// ...` comment at its end.
