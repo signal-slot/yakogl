@@ -43,6 +43,9 @@
 //! The opcode and intrinsic tables ([`opcodes`], [`intrinsics`]) are
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
+pub mod from_ir;
+#[cfg(test)]
+mod from_ir_tests;
 pub mod intrinsics;
 pub mod io_fs;
 #[cfg(test)]
@@ -63,6 +66,7 @@ pub mod opt_vectorize;
 mod parse;
 pub mod print;
 pub mod remove_dead_variables;
+pub mod scope;
 #[cfg(test)]
 mod tables_tests;
 #[cfg(test)]
