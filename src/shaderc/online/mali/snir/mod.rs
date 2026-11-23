@@ -49,6 +49,9 @@ mod fold_helpers;
 mod fold_libm;
 #[cfg(test)]
 mod fold_tests;
+pub mod fp_class;
+#[cfg(test)]
+mod fp_class_tests;
 pub mod from_ir;
 #[cfg(test)]
 mod from_ir_tests;
@@ -80,6 +83,9 @@ pub mod rules_opt;
 #[cfg(test)]
 mod rules_tests;
 pub mod scope;
+pub mod search;
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod tables_tests;
 #[cfg(test)]
