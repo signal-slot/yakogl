@@ -1,0 +1,41 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x0ac632c1, 0x2d371bc9, 0xf11f5344, 0x1a00a60c, 0x64a86cae, 0x3722e0b8, 0x4871637d, 0xddc05e3d}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 m (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &gl_Position (shader_out highp vec4)
+    32     %2 = deref_var &a_position (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = mov %0 (0x1)
+    32     %5 = deref_var &m (uniform highp mat4)
+    32     %6 = deref_array &(*%5)[%4] (uniform highp vec4)  // &m[%4]
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.z
+    32x4   %9 = fmul %3, %8.xxxx
+                @store_deref (%1, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
