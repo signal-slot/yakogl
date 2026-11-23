@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The row of `bi_emit_alu` (emit.rs) a NIR ALU instruction is: its
+//! opcode, its bit size and its width, and for a conversion the bit size of
+//! its source (docs/notes/mali-shader-nir.md, section 6.2 item 1).
+//!
+//! Each entry is a `case` of `bi_emit_alu` (bifrost_compile.c:2621-3500)
+//! that emit.rs makes as it is, with the instruction's sources in NIR's
+//! order: the row's text in [`super::super::emit::ROWS`] names the case.
+//! An instruction with no entry is refused by its opcode's name, never
+//! given a near row.
+//!
+//! Left out on purpose:
+//! - every 16-bit row: emit.rs takes their sources with the swizzles the
+//!   walks give them (`lone`, a pair's halves), which are not
+//!   `bi_alu_src_index`'s; they come with milestone M3;
+//! - `u2u32` of a 16-bit source: emit.rs reads the low half whatever the
+//!   source's swizzle, where Mesa reads the lane the swizzle names;
+//! - the rows of a fused form or an intrinsic (`U8f32`: `u2f32` of an
+//!   `extract_u8`; `B2f`: `b2f32` as `bcsel_pan`, which panfrost lowers
+//!   before selection; the cube intrinsics): no one NIR opcode is them.
+
+use super::super::bir::{clamp, Cmpf};
+use super::super::emit::{Alu, Row};
+use super::{NirOp, PassError};
+
+/// One entry: the opcode, its bit size, its source's bit size (0: any;
+/// only a conversion and a compare name one) and the row.
+struct Entry {
+    op: NirOp,
+    bits: u8,
+    src_bits: u8,
+    row: Row,
+}
+
+const fn e(op: NirOp, bits: u8, src_bits: u8, alu: Alu) -> Entry {
+    Entry { op, bits, src_bits, row: Row { op: alu, bits, width: 1 } }
+}
+
+/// The entries, one per row of [`super::super::emit::ROWS`] that a NIR
+/// opcode is.
+const ENTRIES: [Entry; 48] = [
+    e(NirOp::Fadd, 32, 0, Alu::Fadd),
+    e(NirOp::Fmul, 32, 0, Alu::Fmul),
+    e(NirOp::Ffma, 32, 0, Alu::Ffma),
+    e(NirOp::Frcp, 32, 0, Alu::Frcp),
+    e(NirOp::Fmax, 32, 0, Alu::Fmax),
+    e(NirOp::Fmin, 32, 0, Alu::Fmin),
+    e(NirOp::Fneg, 32, 0, Alu::Fneg),
+    e(NirOp::Fabs, 32, 0, Alu::Fabs),
+    e(NirOp::Fsat, 32, 0, Alu::Fclamp(clamp::ZERO_ONE)),
+    e(NirOp::FsatSigned, 32, 0, Alu::Fclamp(clamp::M1_1)),
+    e(NirOp::FclampPos, 32, 0, Alu::Fclamp(clamp::ZERO_INF)),
+    e(NirOp::Frsq, 32, 0, Alu::Frsq),
+    e(NirOp::Ffloor, 32, 0, Alu::Ffloor),
+    e(NirOp::Fceil, 32, 0, Alu::Fceil),
+    e(NirOp::Ftrunc, 32, 0, Alu::Ftrunc),
+    e(NirOp::Fpow, 32, 0, Alu::Fpow),
+    e(NirOp::FltPan, 32, 32, Alu::Fcmp(Cmpf::Lt)),
+    e(NirOp::FgePan, 32, 32, Alu::Fcmp(Cmpf::Ge)),
+    e(NirOp::FeqPan, 32, 32, Alu::Fcmp(Cmpf::Eq)),
+    e(NirOp::IltPan, 32, 32, Alu::Icmp(Cmpf::Lt)),
+    e(NirOp::IgePan, 32, 32, Alu::Icmp(Cmpf::Ge)),
+    e(NirOp::IeqPan, 32, 32, Alu::Icmp(Cmpf::Eq)),
+    e(NirOp::UgePan, 32, 32, Alu::Ucmp(Cmpf::Ge)),
+    e(NirOp::BcselPan, 32, 0, Alu::Bcsel),
+    e(NirOp::B2i32, 32, 32, Alu::B2i),
+    e(NirOp::F2i32, 32, 32, Alu::F2i),
+    e(NirOp::F2i32, 32, 16, Alu::F2i32),
+    e(NirOp::F2u32, 32, 32, Alu::F2u),
+    e(NirOp::I2f32, 32, 32, Alu::I2f),
+    e(NirOp::U2f32, 32, 32, Alu::U2f),
+    e(NirOp::U2f32, 32, 16, Alu::U2f32),
+    e(NirOp::F2f32, 32, 16, Alu::F2f32),
+    e(NirOp::I2i32, 32, 16, Alu::I2i32),
+    e(NirOp::Iadd, 32, 0, Alu::Iadd),
+    e(NirOp::Isub, 32, 0, Alu::Isub),
+    e(NirOp::Ineg, 32, 0, Alu::Ineg),
+    e(NirOp::Imul, 32, 0, Alu::Imul),
+    e(NirOp::Iabs, 32, 0, Alu::Iabs),
+    e(NirOp::Imax, 32, 0, Alu::Imax),
+    e(NirOp::Imin, 32, 0, Alu::Imin),
+    e(NirOp::Iand, 32, 0, Alu::Iand),
+    e(NirOp::Ior, 32, 0, Alu::Ior),
+    e(NirOp::Ixor, 32, 0, Alu::Ixor),
+    e(NirOp::Inot, 32, 0, Alu::Inot),
+    e(NirOp::Ishl, 32, 0, Alu::Ishl),
+    e(NirOp::Ishr, 32, 0, Alu::Ishr),
+    e(NirOp::Ushr, 32, 0, Alu::Ushr),
+    e(NirOp::BitfieldSelect, 32, 0, Alu::BitfieldSelect),
+];
+
+/// The row of `op` at `bits` and `width` whose source is `src_bits` wide,
+/// or the refusal that names `op`.
+pub fn row(op: NirOp, bits: u8, width: u8, src_bits: u8) -> Result<Row, PassError> {
+    ENTRIES
+        .iter()
+        .find(|x| x.op == op && x.bits == bits && width == 1 && (x.src_bits == 0 || x.src_bits == src_bits))
+        .map(|x| x.row)
+        .ok_or(refused(op))
+}
+
+/// `extract_u16(a, k)`'s row (`bi_u16_to_u32_to(b, dst, bi_half(s0, k))`,
+/// bifrost_compile.c:3013-3025): the half `k` is the constant of its second
+/// source, so the row is not [`row`]'s.
+pub fn row_of_extract_u16(bits: u8, width: u8, k: u64) -> Result<Row, PassError> {
+    match (bits, width, k) {
+        (32, 1, 0 | 1) => Ok(Row { op: Alu::Extract16(k as u8), bits, width }),
+        _ => Err(refused(NirOp::ExtractU16)),
+    }
+}
+
+fn refused(op: NirOp) -> PassError {
+    PassError::Refused { pass: "bi_emit_alu", shape: op.name() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::emit;
+    use super::*;
+
+    /// Every entry is a row emit.rs makes (one of [`super::super::emit::ROWS`]).
+    #[test]
+    fn every_entry_is_a_row_of_emit() {
+        for x in ENTRIES.iter() {
+            assert!(emit::ROWS.iter().any(|(r, _)| *r == x.row), "{} {:?}", x.op.name(), x.row);
+        }
+        for k in 0..2 {
+            let x = row_of_extract_u16(32, 1, k).unwrap();
+            assert!(emit::ROWS.iter().any(|(r, _)| *r == x), "{:?}", x);
+        }
+    }
+
+    /// An opcode, size or width with no row is refused by its name.
+    #[test]
+    fn no_row_is_a_refusal_by_name() {
+        let r = |op, bits, width, src| row(op, bits, width, src);
+        assert_eq!(r(NirOp::Fadd, 32, 1, 32).map(|x| x.op), Ok(Alu::Fadd));
+        assert_eq!(r(NirOp::Fsin, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
+        assert_eq!(r(NirOp::Fadd, 16, 2, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
+        assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
+        assert_eq!(r(NirOp::U2u32, 32, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
+        assert_eq!(r(NirOp::U2f32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2f32));
+        assert_eq!(r(NirOp::U2f32, 32, 1, 32).map(|x| x.op), Ok(Alu::U2f));
+        assert_eq!(row_of_extract_u16(32, 1, 1).map(|x| x.op), Ok(Alu::Extract16(1)));
+        assert!(row_of_extract_u16(32, 1, 2).is_err());
+    }
+}
