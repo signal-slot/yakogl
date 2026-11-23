@@ -2766,6 +2766,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
     srcs.extend(HIGHP_POPULATION.iter().map(|c| c.2));
     srcs.extend(S4_POPULATION.iter().map(|c| c.2));
     srcs.extend(S5_POPULATION.iter().map(|c| c.2));
+    /* a highp `!=` of floats and of an int (the 32-bit `fneu_pan` and
+     * `ine_pan` rows, [`the_highp_not_equal_compares_are_byte_equal_to_mesa_26_2_1`]) */
+    srcs.extend([td!("deqp_misc_cmp_fne_hp.frag"), td!("deqp_misc_cmp_ine0_hp.frag")]);
     /* the constant coordinate and the run-time index (#32 (b)) */
     srcs.extend([td!("tex_coord_const.frag"), td!("vtl_fs.frag"), td!("uniidx_d.frag"), td!("uniidx_i.frag")]);
     /* a mediump computed coordinate (plan #153 texcoord) */
@@ -3770,6 +3773,19 @@ fn deqp_cube_faces_are_byte_equal_to_mesa_26_2_1() {
     ] {
         check_linked(vs, fs, json);
     }
+}
+
+/// A highp `!=` of two varyings and of an int uniform against 0: the
+/// 32-bit compares `FCMP_OR.f32.ne.m1` and `ICMP_OR.u32.ne.m1` (emit.rs
+/// rows `fneu_pan` and `ine_pan`), both programs the Mesa 26.2.1
+/// drm-shim's to the byte.
+#[test]
+fn the_highp_not_equal_compares_are_byte_equal_to_mesa_26_2_1() {
+    let (vs, fs) = (td!("deqp_misc_cmp_fne_hp.vert"), td!("deqp_misc_cmp_fne_hp.frag"));
+    check_linked(vs, fs, td!("deqp_misc_cmp_fne_hp.expect.json"));
+    /* its int uniform is gl_ref.py's integer 16 ([`check_deqp_loop`]'s values) */
+    let (vs, fs) = (td!("deqp_misc_cmp_ine0_hp.vert"), td!("deqp_misc_cmp_ine0_hp.frag"));
+    check_deqp_loop(vs, fs, td!("deqp_misc_cmp_ine0_hp.expect.json"), &[]);
 }
 
 /// A negated pair of a varying's lanes in the other order, `-a2.yx`: the
