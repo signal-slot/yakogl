@@ -629,7 +629,11 @@ impl UboLayout {
     ///   name, from that word: fp32 words, or two fp16 components a word
     ///   for a variable of a 16-bit type (a mediump fragment shader's,
     ///   `LowerPrecisionFloat16Uniforms`; alu_boolany's `f16vec4 u_v` at
-    ///   word 4, two words). A name the module does not
+    ///   word 4, two words). `gl_FbWposYTransform`, the state uniform
+    ///   `st_nir_lower_wpos_ytransform` adds for gl_FragCoord's y
+    ///   (`STATE_FB_WPOS_Y_TRANSFORM`), is no declared uniform: it takes
+    ///   the four fp32 words [`UboLayout::fs32`] gives it, at its own
+    ///   `driver_location`. Any other name the module does not
     ///   declare, or a uniform in a word an earlier one's rows take, is
     ///   [`MaliError::UniformType`]: the block is not the one the module
     ///   describes.
@@ -649,6 +653,14 @@ impl UboLayout {
     ) -> Result<UboLayout, MaliError> {
         let mut l = UboLayout::NONE;
         for &(name, word, halves) in uniforms {
+            if name == FB_WPOS_Y_TRANSFORM_NAME {
+                if halves || word < l.words {
+                    return Err(MaliError::UniformType);
+                }
+                l.words = word;
+                l.push(super::nir_fs::FB_WPOS_Y_TRANSFORM, 4, false)?;
+                continue;
+            }
             let u = m.uniforms.iter().find(|u| u.name == name).ok_or(MaliError::UniformType)?;
             if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
                 return Err(MaliError::UniformType);
@@ -913,6 +925,12 @@ impl UboLayout {
         Some(FauWord::Uniform { dword: r.dword + (w - r.word) })
     }
 }
+
+/// The name of the state uniform of gl_FragCoord's y transform
+/// (`STATE_FB_WPOS_Y_TRANSFORM`, st_glsl_to_nir.cpp:395-435), as the
+/// shader NIR's `decl_var` names it ([`UboLayout::from_loads`]).
+#[cfg(any(test, feature = "host-test"))]
+pub const FB_WPOS_Y_TRANSFORM_NAME: &str = "gl_FbWposYTransform";
 
 /// A GL matrix type: st loads it a column at a time ([`UboLayout::load_of`]).
 fn is_matrix(gl_type: u16) -> bool {
