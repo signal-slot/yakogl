@@ -4,10 +4,14 @@
 //! Mesa dump shows, so a pass's test is the dump before the pass, the pass,
 //! and [`super::print`] against the dump after it.
 //!
-//! It reads what the printer writes for the vertex IO passes: the
-//! `decl_var` lines of the variables, the impl's body with `if`s, and
-//! instructions of the kinds ALU, `load_const`, `undefined`, intrinsic and
-//! `deref_var`. Sources are read by their `%n`; a def gets its `%n` from the
+//! It reads what the printer writes for the vertex and fragment IO
+//! passes: the `decl_var` lines of the variables, the impl's body with
+//! `if`s, and instructions of the kinds ALU, `load_const`, `undefined`,
+//! intrinsic and `deref_var`. A variable's interpolation mode is read and
+//! dropped ([`Var`] has none). An ALU conversion outside `REACHABLE`
+//! (`f2fmp` and `f2f32` until milestone M3, the note's section 4.6), which
+//! the builder refuses, is made as a `mov` of the printed size and then
+//! given its opcode; the IO passes only carry such values along. Sources are read by their `%n`; a def gets its `%n` from the
 //! text and the core's own index when it is inserted, so a test prints
 //! through [`super::print::print_shader`], which numbers the defs as Mesa's
 //! `nir_print_shader` does.
@@ -16,7 +20,7 @@
 extern crate std;
 use std::vec::Vec;
 
-use super::print::{ACCESS_NAMES, VARYING_SLOT_NAMES, VERT_ATTRIB_NAMES};
+use super::print::{ACCESS_NAMES, FRAG_RESULT_NAMES, INTERP_MODE_NAMES, VARYING_SLOT_NAMES, VERT_ATTRIB_NAMES};
 use super::*;
 use crate::shaderc::online::arena::Arena;
 
@@ -205,9 +209,13 @@ fn glsl_type(s: &str) -> Type {
     t
 }
 
-/// A location as `get_location_str` writes it for a vertex shader.
+/// A location as `get_location_str` writes it for a vertex or fragment
+/// shader.
 fn location(s: &str) -> i32 {
     if let Some(k) = VERT_ATTRIB_NAMES.iter().position(|&n| n == s) {
+        return k as i32;
+    }
+    if let Some(k) = FRAG_RESULT_NAMES.iter().position(|&n| n == s) {
         return k as i32;
     }
     if let Some(k) = VARYING_SLOT_NAMES.iter().position(|&n| n == s) {
@@ -224,7 +232,7 @@ fn location(s: &str) -> i32 {
 }
 
 impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
-    /// `<mode> INTERP_MODE_NONE none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
+    /// `<mode> <interpolation> none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
     /// a function temporary has an empty mode.
     fn decl_var(&mut self, rest: &'static str) {
         let (mode_name, rest) = match rest.strip_prefix(' ') {
@@ -240,7 +248,9 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             "system" => mode::SYSTEM_VALUE,
             _ => panic!("mode {}", mode_name),
         };
-        let rest = rest.strip_prefix("INTERP_MODE_NONE none ").unwrap();
+        let (interp, rest) = rest.split_once(' ').unwrap();
+        assert!(INTERP_MODE_NAMES.contains(&interp), "interpolation {}", interp);
+        let rest = rest.strip_prefix("none ").unwrap();
         let mut words = rest.split(' ');
         let mut w = words.next().unwrap();
         let precision = match w {
@@ -394,7 +404,16 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 }
             }
             let srcs = self.srcs(srcs);
-            let i = self.sh.alu_create(op, &srcs, comps, bits).unwrap();
+            let i = if op.is_reachable() {
+                self.sh.alu_create(op, &srcs, comps, bits).unwrap()
+            } else {
+                assert!(op.info().is_conversion, "unreachable opcode {}", op.name());
+                let i = self.sh.alu_create(NirOp::Mov, &srcs, comps, bits).unwrap();
+                if let Kind::Alu { op: ref mut o, .. } = self.sh.instr_mut(i).kind {
+                    *o = op;
+                }
+                i
+            };
             if let Kind::Alu { nsw: ref mut s, nuw: ref mut u, .. } = self.sh.instr_mut(i).kind {
                 *s = nsw;
                 *u = nuw;
@@ -477,6 +496,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 value.chars().map(|c| 1 << "xyzw".find(c).unwrap()).sum()
             }
             NirIndex::SrcType | NirIndex::DestType => alu_type(value).0 as i32,
+            NirIndex::InterpMode => INTERP_MODE_NAMES.iter().position(|&n| n == value).unwrap() as i32,
             NirIndex::Access => {
                 if value == "none" {
                     0
