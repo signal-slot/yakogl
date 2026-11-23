@@ -102,21 +102,20 @@ fn num_lsb_zero(sh: &Shader, def: DefId, comp: u8) -> R<u32> {
             let v = sh.const_values(i)[comp as usize];
             Ok(if v == 0 { sh.def(def).bits as u32 } else { v.trailing_zeros() })
         }
-        Kind::Alu { op, .. } => match op {
-            NirOp::Ior
-            | NirOp::Ixor
-            | NirOp::Iadd
-            | NirOp::Iand
-            | NirOp::Imul
-            | NirOp::Pack64_2x32Split
-            | NirOp::Ishl
-            | NirOp::U2u64
-            | NirOp::Ushr
-            | NirOp::Bcsel => {
-                Err(PassError::Refused { pass: PASS, shape: "an address computed by an op nir_def_num_lsb_zero reads" })
-            }
-            _ => Ok(0),
-        },
+        Kind::Alu {
+            op:
+                NirOp::Ior
+                | NirOp::Ixor
+                | NirOp::Iadd
+                | NirOp::Iand
+                | NirOp::Imul
+                | NirOp::Pack64_2x32Split
+                | NirOp::Ishl
+                | NirOp::U2u64
+                | NirOp::Ushr
+                | NirOp::Bcsel,
+            ..
+        } => Err(PassError::Refused { pass: PASS, shape: "an address computed by an op nir_def_num_lsb_zero reads" }),
         _ => Ok(0),
     }
 }
@@ -284,7 +283,7 @@ fn mem_vectorize_cb(align_mul: u32, align_offset: u32, bit_size: u32, num_compon
 /// `new_bitsize_acceptable` (:876-933) up to the callback, the store
 /// checks included.
 fn new_bitsize_acceptable(new_bit_size: u32, low: &Entry, high: &Entry, size: u32, low_ncomps: u32) -> bool {
-    if size % new_bit_size != 0 {
+    if !size.is_multiple_of(new_bit_size) {
         return false;
     }
     let mut n = (size / new_bit_size).max(1);
@@ -304,8 +303,8 @@ fn new_bitsize_acceptable(new_bit_size: u32, low: &Entry, high: &Entry, size: u3
         return false;
     }
     if low.is_store
-        && (low.num_components * low.bit_size % new_bit_size != 0
-            || high.num_components * high.bit_size % new_bit_size != 0)
+        && (!(low.num_components * low.bit_size).is_multiple_of(new_bit_size)
+            || !(high.num_components * high.bit_size).is_multiple_of(new_bit_size))
     {
         return false;
     }

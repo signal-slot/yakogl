@@ -312,7 +312,7 @@ fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<Vec<(u8, u8)>> {
         for &(loc, mask) in &reads[..n] {
             let v = (0..sh.num_vars())
                 .map(super::VarId)
-                .find(|&v| sh.var(v).name != "" && fs_decl_slot(fs_ssa, sh.var(v).name) == Some(loc))?;
+                .find(|&v| !sh.var(v).name.is_empty() && fs_decl_slot(fs_ssa, sh.var(v).name) == Some(loc))?;
             let name = sh.var(v).name;
             let frac = sh.var(v).location_frac;
             let (_, slot, comp) = vs.iter().find(|x| x.0 == name)?;
