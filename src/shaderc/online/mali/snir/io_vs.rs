@@ -895,7 +895,9 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 // ---- outputs written at the end: nir_lower_io_vars_to_temporaries ----
 
 /// `nir_lower_io_vars_to_temporaries(shader, main, nir_var_shader_out)`
-/// (nir_lower_io_vars_to_temporaries.c:388-470) for a vertex shader, with
+/// (nir_lower_io_vars_to_temporaries.c:388-470) for a vertex or fragment
+/// shader (the two take the same path: no output here is an
+/// `fb_fetch_output`, which would be copied in at the start), with
 /// the `nir_split_var_copies` and `nir_lower_var_copies` that follow it
 /// (nir_lower_io.c:1453-1459, the note's section 4.5): every output
 /// variable becomes a shader temporary named `out@<name>-temp`, which the
@@ -914,12 +916,6 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 /// Refused by name: an output of an array or matrix type (the copy
 /// passes split those per element).
 pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
-    if sh.stage != Stage::Vertex {
-        return Err(PassError::Refused {
-            pass: "nir_lower_io_vars_to_temporaries",
-            shape: "the vertex output model on a fragment shader",
-        });
-    }
     let n = sh.num_vars();
     let mut pairs = [(VarId::NONE, VarId::NONE); PAN_MAX_VARYINGS];
     let mut count = 0;
