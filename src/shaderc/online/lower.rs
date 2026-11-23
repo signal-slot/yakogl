@@ -972,6 +972,7 @@ fn lower_ordered<'a>(
         shadows: AVec::new(),
         uniform_params: AVec::new(),
         inline_depth: 0,
+        inlined_calls: false,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1013,6 +1014,7 @@ fn lower_ordered<'a>(
         uniform_dwords: reflection.uniform_dwords,
         uses_discard: l.uses_discard,
         uses_front_facing: l.uses_front_facing,
+        inlined_calls: l.inlined_calls,
     })
 }
 
@@ -1113,6 +1115,8 @@ struct Lower<'x, 'a> {
     /// being lowered. GLSL ES forbids recursion, so this bounds the arena
     /// rather than the language.
     inline_depth: u32,
+    /// A user-defined call was inlined ([`ir::Module::inlined_calls`]).
+    inlined_calls: bool,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -4940,6 +4944,7 @@ impl<'a> Lower<'_, 'a> {
          * call. */
         let caller_ret = self.ret.take();
         self.inline_depth += 1;
+        self.inlined_calls = true;
         let r = self.inline_body(name, body, want, ret, out);
         self.inline_depth -= 1;
         while self.var_params.len() > marks {
