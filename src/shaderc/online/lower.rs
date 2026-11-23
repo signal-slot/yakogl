@@ -8081,7 +8081,14 @@ impl<'a> Lower<'_, 'a> {
             }
             let src = self.value(e, comps, out)?;
             self.bind(l, global)?;
-            return self.store_local(l, src, out);
+            self.store_local(l, src, out)?;
+            /* the store is a declaration's initializer, which GLSL keeps
+             * apart from an assignment ([`ir::Origin::Init`]) */
+            if !global {
+                let v = ValueId(self.instrs.len() as u32 - 1);
+                self.set_origin(v, ir::Origin::Init { konst: storage == StorageQualifier::Const });
+            }
+            return Ok(());
         }
         self.bind(l, global)?;
         Ok(())
@@ -17029,13 +17036,59 @@ mod origin_tests {
         }
     }
 
-    /// Each origin but `Plain` and a built-in's `Step`, as (value,
-    /// origin), in value order.
+    /// Each origin of an operation but `Plain` and a built-in's `Step`, as
+    /// (value, origin), in value order (a store's `Init` is no
+    /// operation's: [`initializers`]).
     fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
         (0..m.instrs.len() as u32)
             .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
-            .filter(|(_, o)| !matches!(*o, ir::Origin::Plain | ir::Origin::Step))
+            .filter(|(_, o)| !matches!(*o, ir::Origin::Plain | ir::Origin::Step | ir::Origin::Init { .. }))
             .collect()
+    }
+
+    /// Each store recorded as a declaration's initializer: (local, konst).
+    fn initializers(m: &ir::Module<'_>) -> Vec<(u32, bool)> {
+        (0..m.instrs.len())
+            .filter_map(|i| match (m.origin_of(ValueId(i as u32))?, m.instrs[i]) {
+                (ir::Origin::Init { konst }, Op::StoreLocal { local, .. }) => Some((local.0, konst)),
+                (ir::Origin::Init { .. }, _) => panic!("an initializer that is no store"),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A local's declaration with an initializer stores it, recorded as
+    /// the initializer (`const` or not); an assignment, a declaration
+    /// without one and a global's initializer are not.
+    #[test]
+    fn a_declaration_s_initializer_is_recorded_on_its_store() {
+        for (src, want) in [
+            ("void main() { float x = a.x; gl_Position = vec4(x); }", &[(0, false)][..]),
+            ("void main() { const float k = 2.0; gl_Position = a * k; }", &[(0, true)]),
+            (
+                "void main() { const vec2 k = vec2(1.0, -2.0); float y = a.y; gl_Position = a * k.y * y; }",
+                &[(0, true), (1, false)],
+            ),
+            ("void main() { float x; x = a.x; gl_Position = vec4(x); }", &[]),
+            ("float g = 2.0; void main() { gl_Position = a * g; }", &[]),
+        ] {
+            let src = format!("{VS}{src}");
+            let mut buf = std::vec![0u8; 1 << 18];
+            let l = with_origins(&mut buf, &src, Stage::Vertex);
+            let m = &l.module;
+            let got: Vec<(u32, bool)> = initializers(m);
+            let named: Vec<(u32, bool)> =
+                got.iter().copied().filter(|&(l, _)| !m.locals[l as usize].name.is_empty()).collect();
+            assert_eq!(got, named, "{src}: an initializer of a compiler temporary");
+            let want: Vec<(u32, bool)> = want
+                .iter()
+                .map(|&(k, c)| {
+                    let l = m.locals.iter().enumerate().filter(|(_, d)| !d.name.is_empty()).nth(k).expect("a local").0;
+                    (l as u32, c)
+                })
+                .collect();
+            assert_eq!(got, want, "{src}");
+        }
     }
 
     const VS: &str = "attribute vec4 a; uniform vec4 u; uniform mat4 m; uniform mat2 n;\n";
