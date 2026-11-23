@@ -294,9 +294,10 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
 }
 
 /// The fragment shader's reads ([`pipeline::fragment_reads`] on its `ssa`
-/// print) at the vertex outputs' slots, by name; `None` when the print
-/// does not read back or the pipeline refuses it.
-fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<Vec<(u8, u8)>> {
+/// print) at the vertex outputs' slots, by name, and whether the link may
+/// move one of its instructions into the vertex shader; `None` when the
+/// print does not read back or the pipeline refuses it.
+fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<(Vec<(u8, u8)>, bool)> {
     if fs_ssa.is_empty() {
         return None;
     }
@@ -305,11 +306,11 @@ fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<Vec<(u8, u8)>> {
         let mut buf = std::vec![0u8; 16 << 20];
         let arena = Arena::new(&mut buf);
         let mut sh = parse::shader(&arena, Stage::Fragment, text);
-        let (reads, n) = pipeline::fragment_reads(&mut sh).ok()?;
+        let r = pipeline::fragment_reads(&mut sh).ok()?;
         /* the fragment shader's slots are its print's; the vertex outputs
          * are found by the name of the input at the slot */
         let mut out = Vec::new();
-        for &(loc, mask) in &reads[..n] {
+        for &(loc, mask) in &r.reads[..r.n] {
             let v = (0..sh.num_vars())
                 .map(super::VarId)
                 .find(|&v| !sh.var(v).name.is_empty() && fs_decl_slot(fs_ssa, sh.var(v).name) == Some(loc))?;
@@ -318,10 +319,25 @@ fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<Vec<(u8, u8)>> {
             let (_, slot, comp) = vs.iter().find(|x| x.0 == name)?;
             out.push((*slot, (mask >> frac) << comp));
         }
-        Some(out)
+        Some((out, r.may_move))
     })
     .ok()
     .flatten()
+}
+
+/// `link` with the fragment shader's reads: the link moves an expression
+/// when the old path's analysis says so or the fragment shader has one
+/// the link may move.
+fn set_reads(link: &mut Link, r: Option<(Vec<(u8, u8)>, bool)>) {
+    match r {
+        Some((reads, may_move)) => {
+            link.reads = Some(reads);
+            if may_move {
+                link.moved = link.moved.max(1);
+            }
+        }
+        None => link.reads = None,
+    }
 }
 
 /// The slot a fragment input's `decl_var` line gives it in the print.
@@ -384,7 +400,7 @@ fn pair_verdicts(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str, position: &st
     }
     let mut link = link_of(vs, fs);
     place(&mut link, fsv.as_deref(), &vs_slots(&ssa));
-    link.reads = fs_reads(fs_ssa, &vs_slots(&ssa));
+    set_reads(&mut link, fs_reads(fs_ssa, &vs_slots(&ssa)));
     vertex_verdicts(leak(ssa), position, varying, &link)
 }
 
@@ -508,7 +524,7 @@ fn the_pipeline_follows_a_stream() {
     let ssa =
         if undeclared_outputs(&ssa).is_empty() { ssa } else { link_decls(&ssa, &vs, fsv.as_deref().unwrap()).unwrap() };
     place(&mut link, fsv.as_deref(), &vs_slots(&ssa));
-    link.reads = fs_reads(&fs_ssa, &vs_slots(&ssa));
+    set_reads(&mut link, fs_reads(&fs_ssa, &vs_slots(&ssa)));
     std::eprintln!("link: reads {:?} moved {} constants {}", link.reads, link.moved, link.vs_constants);
     let opts = Options {
         arch: 10,
