@@ -706,6 +706,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.local_prec);
     blk!(m.origin);
     blk!(m.origin_args);
+    blk!(m.splat);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -843,6 +844,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         local_prec: moved_slice(m.local_prec, &map),
         origin: moved_slice(m.origin, &map),
         origin_args: moved_slice(m.origin_args, &map),
+        splat: moved_slice(m.splat, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -977,6 +979,7 @@ fn lower_ordered<'a>(
         origins,
         origin: AVec::new(),
         origin_args: AVec::new(),
+        splat: AVec::new(),
         cur: Prec::High,
         cur_class: Prec::None,
         slot_prec: None,
@@ -1016,7 +1019,7 @@ fn lower_ordered<'a>(
     if l.prec.len() != l.instrs.len() || l.lanes.len() != l.instrs.len() || l.local_prec.len() != l.locals.len() {
         return Err(Error::new(l.line, "precision", "the precision tables are out of step with the IR"));
     }
-    if origins && l.origin.len() != l.instrs.len() {
+    if origins && (l.origin.len() != l.instrs.len() || l.splat.len() != l.instrs.len()) {
         return Err(Error::new(l.line, "origin", "the origin table is out of step with the IR"));
     }
     Ok(ir::Module {
@@ -1026,6 +1029,7 @@ fn lower_ordered<'a>(
         local_prec: a.alloc_copy(l.local_prec.as_slice())?,
         origin: l.origin.into_slice(),
         origin_args: l.origin_args.into_slice(),
+        splat: l.splat.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1083,6 +1087,9 @@ struct Lower<'x, 'a> {
     origin: AVec<'a, ir::Origin>,
     /// See [`ir::Module::origin_args`].
     origin_args: AVec<'a, Src>,
+    /// The [`ir::Splat`] of each instruction, in step with
+    /// [`Lower::origin`].
+    splat: AVec<'a, ir::Splat>,
     /// The [`Prec`] the instructions of the expression being lowered
     /// record ([`Precs::instr`]); High outside any expression (a copy the
     /// lowering makes is read at full width).
@@ -3546,7 +3553,16 @@ impl<'a> Lower<'_, 'a> {
                     }
                 }
                 let inner = self.value(base, 4, out)?;
-                self.swizzle(inner, field)
+                let s = self.swizzle(inner, field)?;
+                /* `u.zz`: one lane named more than once. Of a value read
+                 * through a swizzle already (`v.xy.yy`) GLSL has two
+                 * `ir_swizzle`s, which the composed swizzle hides. */
+                let n = field.len().min(4);
+                if n > 1 && s.swizzle[..n].iter().all(|&c| c == s.swizzle[0]) {
+                    let k = if inner.swizzle == [0, 1, 2, 3] { ir::Splat::Swizzle } else { ir::Splat::Mixed };
+                    self.set_splat(s.val, k);
+                }
+                Ok(s)
             }
             Expr::Select(cond, t, f) => {
                 /* `c ? a : b` is a component-wise select with both arms
@@ -5727,7 +5743,12 @@ impl<'a> Lower<'_, 'a> {
          * came until 2026-09-23, so `max(vec3(-5.0), f)` gave lanes y and z
          * of max(-5.0, <unwritten>) -- 0.0 in the evaluator, whatever the
          * register held on the GPU. */
-        let src = if comps == 1 { Src { val: src.val, swizzle: [src.swizzle[0]; 4] } } else { src };
+        let src = if comps == 1 {
+            self.set_splat(src.val, ir::Splat::Scalar);
+            Src { val: src.val, swizzle: [src.swizzle[0]; 4] }
+        } else {
+            src
+        };
         Ok(Operand::Value { src, comps, ty: ty.base })
     }
 
@@ -5924,6 +5945,7 @@ impl<'a> Lower<'_, 'a> {
         let v = self.value(e, have, out)?;
         let from = self.scalar_kind(e)?;
         let v = if have == 1 && want > 1 {
+            self.set_splat(v.val, ir::Splat::Ctor);
             Src { val: v.val, swizzle: [v.swizzle[0]; 4] }
         } else if have >= want {
             v
@@ -7813,6 +7835,7 @@ impl<'a> Lower<'_, 'a> {
         let have = self.width(e)?;
         let v = self.value(e, have, out)?;
         if have == 1 && want > 1 {
+            self.set_splat(v.val, ir::Splat::Scalar);
             return Ok(Src { val: v.val, swizzle: [v.swizzle[0]; 4] });
         }
         Ok(v)
@@ -9180,6 +9203,7 @@ impl<'a> Lower<'_, 'a> {
         self.kinds.push(self.a, kind)?;
         if self.origins {
             self.origin.push(self.a, ir::Origin::Plain)?;
+            self.splat.push(self.a, ir::Splat::None)?;
         }
         Ok(id)
     }
@@ -9189,6 +9213,20 @@ impl<'a> Lower<'_, 'a> {
     fn set_origin(&mut self, v: ValueId, o: ir::Origin) {
         if let Some(x) = self.origin.as_mut_slice().get_mut(v.0 as usize) {
             *x = o;
+        }
+    }
+
+    /// Record that the source reads `v` in one lane into several in the
+    /// form `k` ([`ir::Module::splat`]); a second form makes it
+    /// [`ir::Splat::Mixed`]. A constant is not recorded: the reader makes
+    /// each read of one as wide as the read, which tells the forms apart
+    /// already.
+    fn set_splat(&mut self, v: ValueId, k: ir::Splat) {
+        if matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
+            return;
+        }
+        if let Some(x) = self.splat.as_mut_slice().get_mut(v.0 as usize) {
+            *x = if *x == ir::Splat::None || *x == k { k } else { ir::Splat::Mixed };
         }
     }
 
@@ -9205,13 +9243,20 @@ impl<'a> Lower<'_, 'a> {
 
     /// The value `r` is the result of the built-in `name`, called with
     /// `args`, when its expansion made it: an instruction at or past
-    /// `start`, where the call's own instructions begin.
+    /// `start`, where the call's own instructions begin. The expansion's
+    /// other values, from `start` on, are its steps ([`ir::Origin::Step`];
+    /// a constant is no step: a later reader may share it).
     fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], start: u32) -> R<'a, ()> {
         if !self.origins || r.val.0 < start {
             return Ok(());
         }
         let Some(id) = builtin_call::builtin_id(name) else { return Ok(()) };
         let args = self.origin_args(args)?;
+        for v in start..r.val.0 {
+            if !matches!(self.instrs.as_slice().get(v as usize), Some(Op::ConstF32(_))) {
+                self.set_origin(ValueId(v), ir::Origin::Step);
+            }
+        }
         self.set_origin(r.val, ir::Origin::Builtin { id, args });
         Ok(())
     }
@@ -16984,11 +17029,12 @@ mod origin_tests {
         }
     }
 
-    /// Each non-`Plain` origin, as (value, origin), in value order.
+    /// Each origin but `Plain` and a built-in's `Step`, as (value,
+    /// origin), in value order.
     fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
         (0..m.instrs.len() as u32)
             .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
-            .filter(|(_, o)| *o != ir::Origin::Plain)
+            .filter(|(_, o)| !matches!(*o, ir::Origin::Plain | ir::Origin::Step))
             .collect()
     }
 
@@ -17000,7 +17046,7 @@ mod origin_tests {
         let mut buf = std::vec![0u8; 1 << 18];
         let a = Arena::new(&mut buf);
         let l = compile_to_ir(&a, Stage::Vertex, src).expect("lowers");
-        assert!(l.module.origin.is_empty() && l.module.origin_args.is_empty());
+        assert!(l.module.origin.is_empty() && l.module.origin_args.is_empty() && l.module.splat.is_empty());
         assert_eq!(l.module.origin_of(ValueId(0)), None, "no table is unknown, not Plain");
         let mut buf = std::vec![0u8; 1 << 18];
         let l = with_origins(&mut buf, src, Stage::Vertex);
@@ -17108,7 +17154,8 @@ mod origin_tests {
     }
 
     /// A built-in's result names the built-in and its value arguments; the
-    /// steps of its expansion stay `Plain`.
+    /// other values of its expansion, past the arguments, are `Step`s (a
+    /// constant stays `Plain`).
     #[test]
     fn a_built_in_s_result_is_recorded_with_its_arguments() {
         for (body, name, args) in [
@@ -17130,10 +17177,58 @@ mod origin_tests {
                 let a = m.origin_args_of(a);
                 assert_eq!(a.len(), args, "{body}");
                 assert!(a.iter().all(|s| s.val.0 < *v), "{body}: an argument after its call");
+                /* a matrix built-in's columns record no steps */
+                let last = a.iter().map(|s| s.val.0).max().unwrap_or(0);
+                let first = if name == "matrixCompMult" { *v } else { last + 1 };
+                for k in first..*v {
+                    let want = match m.instrs[k as usize] {
+                        Op::ConstF32(_) => ir::Origin::Plain,
+                        _ => ir::Origin::Step,
+                    };
+                    assert_eq!(m.origin_of(ValueId(k)), Some(want), "{body}: value {k}");
+                }
             }
             /* one result, or one per column of a matrix */
             assert_eq!(got.len(), if name == "matrixCompMult" { 2 } else { 1 }, "{body}: {got:?}");
         }
+    }
+
+    /// A value read in one lane into several is recorded with the form the
+    /// source wrote ([`ir::Splat`]): a scalar operand, a constructor of one
+    /// scalar, a swizzle naming one lane twice; two forms, or a swizzle of
+    /// a swizzle, are `Mixed`. A constant is not recorded.
+    #[test]
+    fn a_value_read_in_one_lane_into_several_is_recorded_with_its_form() {
+        let fs = "precision highp float; uniform vec4 u; uniform float f; varying vec4 v;\n";
+        for (body, want) in [
+            ("gl_FragColor = v * u.z;", ir::Splat::Scalar),
+            ("gl_FragColor = v * f;", ir::Splat::Scalar),
+            ("gl_FragColor = mix(v, v.wzyx, f);", ir::Splat::Scalar),
+            ("gl_FragColor = v * vec4(u.z);", ir::Splat::Ctor),
+            ("gl_FragColor = v * vec4(f);", ir::Splat::Ctor),
+            ("gl_FragColor = vec4(v.xy * u.zz, 0.0, 1.0);", ir::Splat::Swizzle),
+            ("gl_FragColor = v + u.zzzz;", ir::Splat::Swizzle),
+            ("gl_FragColor = vec4(v.xy * u.zw.xx, 0.0, 1.0);", ir::Splat::Mixed),
+        ] {
+            let src = format!("{fs}void main() {{ {body} }}");
+            let mut buf = std::vec![0u8; 1 << 18];
+            let l = with_origins(&mut buf, &src, Stage::Fragment);
+            let m = &l.module;
+            assert_eq!(m.splat.len(), m.instrs.len(), "{body}");
+            let got: Vec<(u32, ir::Splat)> = (0..m.instrs.len() as u32)
+                .filter_map(|i| Some((i, m.splat_of(ValueId(i))?)))
+                .filter(|(_, k)| *k != ir::Splat::None)
+                .collect();
+            assert_eq!(got.len(), 1, "{body}: {got:?}");
+            let (v, k) = got[0];
+            assert_eq!(k, want, "{body}");
+            assert!(matches!(m.instrs[v as usize], Op::LoadUniform { .. }), "{body}: {:?}", m.instrs[v as usize]);
+        }
+        /* a constant is not recorded */
+        let src = format!("{fs}void main() {{ gl_FragColor = v * 2.0 + vec4(3.0); }}");
+        let mut buf = std::vec![0u8; 1 << 18];
+        let l = with_origins(&mut buf, &src, Stage::Fragment);
+        assert!(l.module.splat.iter().all(|k| *k == ir::Splat::None));
     }
 
     /// Recording the table changes nothing else of the module, the
@@ -17160,11 +17255,13 @@ mod origin_tests {
                     let l = compile_to_ir_with(&a, stage, text, ir::MatOrder::MesaGlsl, origins)
                         .map_err(|e| format!("{}: {}", e.tok, e.msg))?;
                     let before: Vec<ir::Origin> = l.module.origin.to_vec();
+                    let splat: Vec<ir::Splat> = l.module.splat.to_vec();
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
+                    assert_eq!(l.module.splat, &splat[..], "{n}.{ext}: relocate keeps the splat table");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
-                    let rest = ir::Module { origin: &[], origin_args: &[], ..l.module };
+                    let rest = ir::Module { origin: &[], origin_args: &[], splat: &[], ..l.module };
                     Ok((format!("{rest:?}"), before, args))
                 };
                 let without = lower(&mut buf, false);

@@ -154,10 +154,12 @@ pub(super) struct Shape<'s> {
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
-    /// The module keeps its origin table (ir.rs `Module::origin`): the
-    /// shader NIR's entry ([`passes_nir`]), whose rewrites take only
-    /// `Plain` additions and products ([`Tree::tree_op`]) and give them
-    /// back as `Plain` ones. [`passes`] gives the table up.
+    /// The module keeps its origin table (ir.rs `Module::origin`, with
+    /// `origin_args` and `splat`): the shader NIR's entry
+    /// ([`passes_nir`]), whose rewrites take only `Plain` additions and
+    /// products ([`Tree::tree_op`]) and give them back as `Plain` ones,
+    /// and move an operand with its value, so a value's `Splat` stays its
+    /// own. [`passes`] gives the tables up.
     pub keeps_origin: bool,
 }
 
@@ -184,6 +186,7 @@ impl<'s> Shape<'s> {
             local_prec: self.local_prec,
             origin: if self.keeps_origin { m.origin } else { &[] },
             origin_args: if self.keeps_origin { m.origin_args } else { &[] },
+            splat: if self.keeps_origin { m.splat } else { &[] },
             ..*m
         }
     }
@@ -242,6 +245,7 @@ fn run<'s>(
                 local_prec,
                 origin: &[],
                 origin_args: &[],
+                splat: &[],
                 ..*m
             };
             &shaped
