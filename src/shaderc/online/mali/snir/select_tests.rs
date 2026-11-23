@@ -326,22 +326,22 @@ fn select_text(text: &'static str) -> Result<VsRecord, PassError> {
     vs_variant(&mut p, &mut sh, &arena)
 }
 
-/// An opcode with no row is refused by its name: `fsin` at 32 bits
-/// (`bi_lower_fsincos_32`, bifrost_compile.c:2907-2909, a sequence emit.rs
-/// has no row for; deqp_arith_op_angle_sin_vs_highp's varying variant).
+/// An opcode with no row is refused by its name: `bitfield_reverse` at 32
+/// bits (`bi_bitrev_i32_to`, bifrost_compile.c:3414-3416, an op the BIR
+/// has not).
 #[test]
 fn an_opcode_with_no_row_is_refused_by_name() {
     let r = select_text(
         "impl main {
     block b0:  // preds:
-    32    %0 = load_const (0x3f800000 = 1.000000)
-    32    %1 = fsin %0 (1.000000)
+    32    %0 = load_const (0x00000001)
+    32    %1 = bitfield_reverse %0 (0x1)
                // succs: b1
     block b1:
 }
 ",
     );
-    assert_eq!(r, Err(PassError::Refused { pass: "bi_emit_alu", shape: "fsin" }));
+    assert_eq!(r, Err(PassError::Refused { pass: "bi_emit_alu", shape: "bitfield_reverse" }));
 }
 
 /// An intrinsic outside the vertex list is refused: `load_viewport_scale`,
