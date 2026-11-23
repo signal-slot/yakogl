@@ -1023,6 +1023,7 @@ fn finish_tail(
     opt::fuse_add_imm(p);
     opt::fuse_cmp(p);
     marks.note(Table::Constants, fau::lower_constants(p, fau_layout, true)?);
+    opt::lower_branch(p);
     if fragment {
         flow::analyze_helper_requirements(p);
     }
