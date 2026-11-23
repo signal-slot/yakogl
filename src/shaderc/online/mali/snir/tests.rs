@@ -421,3 +421,71 @@ impl main {
 ";
     assert_eq!(got, want);
 }
+
+/// `nir_push_if` at the end of the impl and again after the `if`: the
+/// block at the cursor is split (`split_block_end`), the `if` sits between
+/// the halves, its condition joins the def's use list at the tail
+/// (`update_if_uses`), and the blocks link as `insert_non_block` does
+/// (nir_control_flow.c:399-408, :546-557, :603-627). The text is the shape
+/// pan_nir_lower_vs_outputs leaves (the psiz_copy_attr pair's vertex shader
+/// after that pass, NIR_DEBUG=print_vs on Mesa 26.2.1's drm-shim), cut down
+/// to the tests and one load in each `if`.
+#[test]
+fn push_if_splits_the_block_and_links_both_sides() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let out = b.intrinsic(NirIntrinsic::LoadShaderOutputPan, 1, 32, &[], &[]).unwrap();
+    for bit in [1u64, 2] {
+        let m = b.imm(32, bit).unwrap();
+        let t = b.alu(NirOp::Iand, &[out.into(), m.into()]).unwrap();
+        let z = b.imm(32, 0).unwrap();
+        let c = b.alu(NirOp::Ine, &[t.into(), z.into()]).unwrap();
+        let nif = b.push_if(c).unwrap();
+        b.intrinsic(NirIntrinsic::LoadIdvsOutputBufIndexPan, 1, 32, &[], &[]).unwrap();
+        b.pop_if(nif);
+        let ib = b.sh.if_blocks(nif);
+        assert_eq!(b.sh.foreach_use_including_if(c).collect::<Vec<_>>().len(), 1);
+        assert!(b.sh.src_is_if(b.sh.first_use(c)));
+        assert_eq!(b.sh.block(ib.last_then).succ, b.sh.block(ib.last_else).succ);
+    }
+    let mut text = String::new();
+    print::function_impl(&mut sh, "main", &mut text).unwrap();
+    let want = "
+impl main {
+    block b0:   // preds:
+    32     %0 = @load_shader_output_pan
+    32     %1 = load_const (0x00000001)
+    32     %2 = iand %0, %1 (0x1)
+    32     %3 = load_const (0x00000000)
+    1      %4 = ine %2, %3 (0x0)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        32     %5 = @load_idvs_output_buf_index_pan
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32     %6 = load_const (0x00000002)
+    32     %7 = iand %0, %6 (0x2)
+    32     %8 = load_const (0x00000000)
+    1      %9 = ine %7, %8 (0x0)
+                // succs: b4 b5
+    if %9 {
+        block b4:   // preds: b3
+        32    %10 = @load_idvs_output_buf_index_pan
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+
+";
+    assert_eq!(text, want);
+}
