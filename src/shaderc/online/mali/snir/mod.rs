@@ -138,10 +138,14 @@ impl AluType {
 
 /// `nir_metadata` bits (nir.h:3795-3880) that the core clears.
 pub mod metadata {
+    pub const NONE: u32 = 0;
     pub const BLOCK_INDEX: u32 = 0x1;
+    pub const DOMINANCE: u32 = 0x2;
     pub const LIVE_DEFS: u32 = 0x4;
     pub const INSTR_INDEX: u32 = 0x20;
     pub const DIVERGENCE: u32 = 0x40;
+    /// `nir_metadata_control_flow` (nir.h:3894).
+    pub const CONTROL_FLOW: u32 = BLOCK_INDEX | DOMINANCE;
 }
 
 /// `nir_variable_mode` bits (nir_defines.h:60-100) of the modes ES 2
@@ -1439,6 +1443,387 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     // ---- blocks ----
 
+    /// `nir_metadata_preserve` (what `nir_progress(true, impl, preserved)`
+    /// does): keep only the `preserved` metadata.
+    pub fn metadata_preserve(&mut self, preserved: u32) {
+        self.imp.valid_metadata &= preserved;
+    }
+
+    /// `nir_index_ssa_defs` (nir.c:2205-2219): number the defs top to
+    /// bottom. `nir_print_shader` calls it before printing (nir_print.c:
+    /// 3173-3178), so every NIR Mesa prints is numbered this way.
+    pub fn index_ssa_defs(&mut self) {
+        let mut index = 0;
+        self.imp.valid_metadata &= !metadata::LIVE_DEFS;
+        let mut b = self.start_block();
+        while !b.is_none() {
+            let mut i = self.block(b).first;
+            while !i.is_none() {
+                let d = self.instr(i).def;
+                if !d.is_none() {
+                    self.defs[d.ix()].index = index;
+                    index += 1;
+                }
+                i = self.instr(i).next;
+            }
+            b = self.block_cf_tree_next(b);
+        }
+        self.imp.ssa_alloc = index;
+    }
+
+    /// `nir_cf_node_cf_tree_first`: the first block in a cf node.
+    pub fn cf_tree_first(&self, c: CfId) -> BlockId {
+        match self.cf(c).kind {
+            CfKind::Block(b) => b,
+            CfKind::If { then_list, .. } => self.cf_tree_first(then_list.first),
+            CfKind::Loop { body, .. } => self.cf_tree_first(body.first),
+        }
+    }
+
+    /// `nir_cf_node_cf_tree_last`: the last block in a cf node.
+    fn cf_tree_last(&self, c: CfId) -> BlockId {
+        match self.cf(c).kind {
+            CfKind::Block(b) => b,
+            CfKind::If { else_list, .. } => self.cf_tree_last(else_list.last),
+            CfKind::Loop { body, cont, .. } => {
+                self.cf_tree_last(if cont.last.is_none() { body.last } else { cont.last })
+            }
+        }
+    }
+
+    /// `nir_block_cf_tree_next` (nir.c:1948-1992): the next block in
+    /// program order (`nir_foreach_block`), `NONE` after the last one; the
+    /// end block is not in the walk.
+    pub fn block_cf_tree_next(&self, b: BlockId) -> BlockId {
+        let c = self.block(b).cf;
+        let next = self.cf(c).next;
+        if !next.is_none() {
+            return self.cf_tree_first(next);
+        }
+        let parent = self.cf(c).parent;
+        if parent.is_none() {
+            return BlockId::NONE;
+        }
+        if b == self.cf_tree_last(parent) {
+            return match self.cf(self.cf(parent).next).kind {
+                CfKind::Block(n) => n,
+                _ => BlockId::NONE,
+            };
+        }
+        match self.cf(parent).kind {
+            CfKind::If { else_list, .. } => self.cf_tree_first(else_list.first),
+            CfKind::Loop { cont, .. } => self.cf_tree_first(cont.first),
+            CfKind::Block(_) => BlockId::NONE,
+        }
+    }
+
+    /// `nir_if_first_then_block` and the like: the blocks at the ends of
+    /// an `if`'s two lists.
+    pub fn if_blocks(&self, nif: CfId) -> IfBlocks {
+        let CfKind::If { then_list, else_list, .. } = self.cf(nif).kind else {
+            return IfBlocks {
+                first_then: BlockId::NONE,
+                last_then: BlockId::NONE,
+                first_else: BlockId::NONE,
+                last_else: BlockId::NONE,
+            };
+        };
+        IfBlocks {
+            first_then: self.cf_tree_first(then_list.first),
+            last_then: self.cf_tree_last(then_list.last),
+            first_else: self.cf_tree_first(else_list.first),
+            last_else: self.cf_tree_last(else_list.last),
+        }
+    }
+
+    /// `nir_block_ends_in_jump`.
+    fn block_ends_in_jump(&self, b: BlockId) -> bool {
+        let last = self.block(b).last;
+        !last.is_none() && matches!(self.instr(last).kind, Kind::Jump { .. })
+    }
+
+    // ---- control-flow editing (nir_control_flow.c), `if` only ----
+
+    /// `nir_if_create` (nir.c:756-776) with its condition (`nif->condition
+    /// = nir_src_for_ssa(condition)`): an empty block in each list; the
+    /// condition joins its def's use list when the `if` is inserted
+    /// (`update_if_uses`).
+    pub fn if_create(&mut self, condition: DefId) -> Result<CfId, MaliError> {
+        let nif = CfId(self.cfs.len() as u32);
+        let s = SrcId(self.srcs.len() as u32);
+        self.srcs
+            .push(
+                self.arena,
+                Src {
+                    def: condition,
+                    parent: Parent::If(nif),
+                    prev_use: SrcId::NONE,
+                    next_use: SrcId::NONE,
+                    linked: false,
+                    next_src: SrcId::NONE,
+                    swizzle: IDENTITY,
+                    pred: BlockId::NONE,
+                    tex_src_type: TexSrcType::None,
+                },
+            )
+            .map_err(oos)?;
+        let empty = CfList { first: CfId::NONE, last: CfId::NONE };
+        self.cfs
+            .push(
+                self.arena,
+                Cf {
+                    kind: CfKind::If { cond: s, then_list: empty, else_list: empty, control: 0 },
+                    parent: CfId::NONE,
+                    prev: CfId::NONE,
+                    next: CfId::NONE,
+                },
+            )
+            .map_err(oos)?;
+        let then_block = self.block_create(nif)?;
+        let else_block = self.block_create(nif)?;
+        let (tc, ec) = (self.block(then_block).cf, self.block(else_block).cf);
+        if let CfKind::If { ref mut then_list, ref mut else_list, .. } = self.cfs[nif.ix()].kind {
+            *then_list = CfList { first: tc, last: tc };
+            *else_list = CfList { first: ec, last: ec };
+        }
+        Ok(nif)
+    }
+
+    /// The list that holds `c`: the impl body, an `if` side or a loop part.
+    fn cf_list_of(&mut self, c: CfId) -> &mut CfList {
+        let parent = self.cf(c).parent;
+        if parent.is_none() {
+            return &mut self.imp.body;
+        }
+        let mut first = c;
+        while !self.cf(first).prev.is_none() {
+            first = self.cf(first).prev;
+        }
+        match self.cfs[parent.ix()].kind {
+            CfKind::If { ref mut then_list, ref mut else_list, .. } => {
+                if then_list.first == first {
+                    then_list
+                } else {
+                    else_list
+                }
+            }
+            CfKind::Loop { ref mut body, ref mut cont, .. } => {
+                if body.first == first {
+                    body
+                } else {
+                    cont
+                }
+            }
+            CfKind::Block(_) => unreachable!("a block is no parent"),
+        }
+    }
+
+    /// `exec_node_insert_after(&before->node, &node->node)` in the cf tree,
+    /// with `node`'s parent set to `before`'s.
+    fn cf_insert_after(&mut self, before: CfId, node: CfId) {
+        let next = self.cf(before).next;
+        let parent = self.cf(before).parent;
+        let n = &mut self.cfs[node.ix()];
+        n.parent = parent;
+        n.prev = before;
+        n.next = next;
+        self.cfs[before.ix()].next = node;
+        if next.is_none() {
+            self.cf_list_of(before).last = node;
+        } else {
+            self.cfs[next.ix()].prev = node;
+        }
+    }
+
+    /// `exec_node_insert_node_before(&after->node, &node->node)`.
+    fn cf_insert_before(&mut self, after: CfId, node: CfId) {
+        let prev = self.cf(after).prev;
+        let parent = self.cf(after).parent;
+        let n = &mut self.cfs[node.ix()];
+        n.parent = parent;
+        n.prev = prev;
+        n.next = after;
+        if prev.is_none() {
+            /* The list's first node becomes `node`; find the list by
+             * `after`, which is still linked as its first. */
+            self.cf_list_of(after).first = node;
+        } else {
+            self.cfs[prev.ix()].next = node;
+        }
+        self.cfs[after.ix()].prev = node;
+    }
+
+    /// `link_blocks` (nir_control_flow.c:49-59).
+    fn link_blocks(&mut self, pred: BlockId, succ1: BlockId, succ2: BlockId) -> Result<(), MaliError> {
+        self.blocks[pred.ix()].succ = [succ1, succ2];
+        if !succ1.is_none() {
+            self.block_add_pred(succ1, pred)?;
+        }
+        if !succ2.is_none() {
+            self.block_add_pred(succ2, pred)?;
+        }
+        Ok(())
+    }
+
+    /// `unlink_blocks` (:61-73).
+    fn unlink_blocks(&mut self, pred: BlockId, succ: BlockId) {
+        let p = &mut self.blocks[pred.ix()];
+        if p.succ[0] == succ {
+            p.succ[0] = p.succ[1];
+            p.succ[1] = BlockId::NONE;
+        } else {
+            p.succ[1] = BlockId::NONE;
+        }
+        self.block_remove_pred(succ, pred);
+    }
+
+    /// `unlink_block_successors` (:75-82).
+    fn unlink_block_successors(&mut self, b: BlockId) {
+        let [s0, s1] = self.block(b).succ;
+        if !s1.is_none() {
+            self.unlink_blocks(b, s1);
+        }
+        if !s0.is_none() {
+            self.unlink_blocks(b, s0);
+        }
+    }
+
+    /// Whether the block holds a phi; the splits below refuse one (moving
+    /// phis is the M4 part of `split_block_beginning`, :186-193, and
+    /// `rewrite_phi_preds`, :200-211).
+    fn block_has_phi(&self, b: BlockId) -> bool {
+        self.block_instrs(b).any(|i| matches!(self.instr(i).kind, Kind::Phi))
+    }
+
+    /// `split_block_end` (:307-324) of a block that does not end in a jump:
+    /// a new block after it takes its successors (`move_successors`,
+    /// :233-251, without phis).
+    fn split_block_end(&mut self, b: BlockId) -> Result<BlockId, MaliError> {
+        if self.block_ends_in_jump(b) {
+            return Err(MaliError::ControlFlow);
+        }
+        let parent = self.cf(self.block(b).cf).parent;
+        let new = self.block_create(parent)?;
+        let (bc, nc) = (self.block(b).cf, self.block(new).cf);
+        self.cf_insert_after(bc, nc);
+        let [s1, s2] = self.block(b).succ;
+        for s in [s1, s2] {
+            if !s.is_none() {
+                if self.block_has_phi(s) {
+                    return Err(MaliError::ControlFlow);
+                }
+                self.unlink_blocks(b, s);
+            }
+        }
+        self.unlink_block_successors(new);
+        self.link_blocks(new, s1, s2)?;
+        Ok(new)
+    }
+
+    /// `split_block_beginning` (:179-198) of a block without phis: a new
+    /// empty block before it takes its predecessors (`replace_pred_succs`,
+    /// :147-171).
+    fn split_block_beginning(&mut self, b: BlockId) -> Result<BlockId, MaliError> {
+        if self.block_has_phi(b) {
+            return Err(MaliError::ControlFlow);
+        }
+        let parent = self.cf(self.block(b).cf).parent;
+        let new = self.block_create(parent)?;
+        let (bc, nc) = (self.block(b).cf, self.block(new).cf);
+        self.cf_insert_before(bc, nc);
+        let n = self.block(b).num_preds;
+        for k in 0..n {
+            let pred = self.preds[(self.block(b).preds_at + k) as usize];
+            let p = &mut self.blocks[pred.ix()];
+            if p.succ[0] == b {
+                p.succ[0] = new;
+            } else {
+                p.succ[1] = new;
+            }
+            self.block_add_pred(new, pred)?;
+        }
+        self.blocks[b.ix()].num_preds = 0;
+        Ok(new)
+    }
+
+    /// `split_block_before_instr` (:326-343): the instructions before
+    /// `i` move to a new block in front.
+    fn split_block_before_instr(&mut self, i: InstrId) -> Result<BlockId, MaliError> {
+        let block = self.instr(i).block;
+        let new = self.split_block_beginning(block)?;
+        let mut cur = self.block(block).first;
+        while cur != i {
+            let next = self.instr(cur).next;
+            /* exec_node_remove, then exec_list_push_tail on the new block */
+            self.blocks[block.ix()].first = next;
+            self.instrs[next.ix()].prev = InstrId::NONE;
+            let last = self.block(new).last;
+            {
+                let c = &mut self.instrs[cur.ix()];
+                c.block = new;
+                c.prev = last;
+                c.next = InstrId::NONE;
+            }
+            if last.is_none() {
+                self.blocks[new.ix()].first = cur;
+            } else {
+                self.instrs[last.ix()].next = cur;
+            }
+            self.blocks[new.ix()].last = cur;
+            cur = next;
+        }
+        Ok(new)
+    }
+
+    /// `split_block_cursor` (:351-397).
+    fn split_block_cursor(&mut self, cursor: Cursor) -> Result<(BlockId, BlockId), MaliError> {
+        Ok(match cursor {
+            Cursor::BeforeBlock(b) => (self.split_block_beginning(b)?, b),
+            Cursor::AfterBlock(b) => (b, self.split_block_end(b)?),
+            Cursor::BeforeInstr(i) => {
+                let after = self.instr(i).block;
+                (self.split_block_before_instr(i)?, after)
+            }
+            Cursor::AfterInstr(i) => {
+                let block = self.instr(i).block;
+                let next = self.instr_next(i);
+                if next.is_none() {
+                    (block, self.split_block_end(block)?)
+                } else {
+                    (self.split_block_before_instr(next)?, block)
+                }
+            }
+        })
+    }
+
+    /// `nir_cf_node_insert` (:603-627) of an `if` made by
+    /// [`Shader::if_create`]: split the block at the cursor, link the
+    /// condition (`update_if_uses`, :546-557), put the `if` between the two
+    /// halves and link the blocks (`insert_non_block`, :399-408, with
+    /// `link_block_to_non_block` :112-145 and `link_non_block_to_block`
+    /// :84-110). Inserting a block or a loop is the M4 part and refused.
+    pub fn cf_node_insert(&mut self, cursor: Cursor, node: CfId) -> Result<(), MaliError> {
+        let CfKind::If { cond, .. } = self.cf(node).kind else {
+            return Err(MaliError::ControlFlow);
+        };
+        let (before, after) = self.split_block_cursor(cursor)?;
+        self.use_link(cond);
+        let bc = self.block(before).cf;
+        self.cf_insert_after(bc, node);
+        let ib = self.if_blocks(node);
+        if !self.block_ends_in_jump(before) {
+            self.unlink_block_successors(before);
+            self.link_blocks(before, ib.first_then, ib.first_else)?;
+        }
+        for last in [ib.last_then, ib.last_else] {
+            if !self.block_ends_in_jump(last) {
+                self.unlink_block_successors(last);
+                self.link_blocks(last, after, BlockId::NONE)?;
+            }
+        }
+        Ok(())
+    }
+
     /// `nir_index_blocks` (nir.c:2176-2190): blocks in program order, the
     /// end block last.
     pub fn index_blocks(&mut self) {
@@ -1472,6 +1857,15 @@ impl<'r, 'a> Shader<'r, 'a> {
             c = self.cf(c).next;
         }
     }
+}
+
+/// The blocks at the ends of an `if`'s lists.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IfBlocks {
+    pub first_then: BlockId,
+    pub last_then: BlockId,
+    pub first_else: BlockId,
+    pub last_else: BlockId,
 }
 
 /// Over an instruction's sources.
@@ -1669,5 +2063,24 @@ impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
         let i = self.sh.deref_var_create(var)?;
         self.insert(i)?;
         Ok(self.sh.instr(i).def)
+    }
+
+    /// `nir_push_if` (nir_builder.c:545-552): an `if` at the cursor, the
+    /// cursor then at the start of its then list.
+    pub fn push_if(&mut self, condition: DefId) -> Result<CfId, MaliError> {
+        let nif = self.sh.if_create(condition)?;
+        self.sh.cf_node_insert(self.cursor, nif)?;
+        self.cursor = Cursor::BeforeBlock(self.sh.if_blocks(nif).first_then);
+        Ok(nif)
+    }
+
+    /// `nir_push_else` (:555-565) of a given `if`.
+    pub fn push_else(&mut self, nif: CfId) {
+        self.cursor = Cursor::BeforeBlock(self.sh.if_blocks(nif).first_else);
+    }
+
+    /// `nir_pop_if` (:568-577) of a given `if`: the cursor after it.
+    pub fn pop_if(&mut self, nif: CfId) {
+        self.cursor = self.sh.after_cf_node(nif);
     }
 }
