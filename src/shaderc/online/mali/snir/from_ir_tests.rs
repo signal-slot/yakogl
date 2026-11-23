@@ -1658,6 +1658,443 @@ impl main {
 }
 ",
     },
+    /* S10d: the constants GLSL hands to glsl_to_nir (glsl_const.rs) */
+    /* a product by a negated literal: GLSL keeps `fneg` of the literal (an operand is not folded,
+     * ast_to_hir.cpp:1504-1513); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * -2.0; }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp float)
+    32    %1 = load_const (0x40000000 = 2.000000)
+               @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp float)
+    32    %6 = @load_deref (%5) (access=none)
+    32    %7 = fneg %6 // preserve:inf
+    32x4  %8 = fmul %4, %7.xxxx
+               @store_deref (%2, %8) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* a call's constant argument `-1.0` folded (ast_function.cpp:60-64), read broadcast; Mesa's last dump:
+     * after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = min(a, -1.0); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp float)
+    32    %1 = load_const (0xbf800000 = -1.000000)
+               @store_deref (%0, %1 (-1.000000)) (wrmask=x, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp float)
+    32    %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmin %4, %6.xxxx // preserve:inf,nan
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* calls of constants evaluated (ast_function.cpp:656-665): floor, fract, sqrt, inversesqrt; the
+     * constructor of them one constant; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(floor(-2.5), fract(-2.25), sqrt(2.0), inversesqrt(3.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0xc0400000, 0x3f400000, 0x3fb504f3, 0x3f13cd3a) = (-3.000000, 0.750000, 1.414214, 0.577350)
+               @store_deref (%0, %1 (-3.000000, 0.750000, 1.414214, 0.577350)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* calls of constants: abs and sign of -0.0, ceil(-0.5) (-0.0), mod's `x - y * floorf(x / y)`; Mesa's
+     * last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(abs(-0.0), sign(-0.0), ceil(-0.5), mod(-7.5, 2.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x00000000, 0x00000000, 0x80000000, 0x3f000000) = (0.000000, 0.000000, -0.000000, 0.500000)
+               @store_deref (%0, %1 (0.000000, 0.000000, -0.000000, 0.500000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* calls of constants: MIN2 and MAX2 on signed zeros, clamp, dot_f from +0.0; Mesa's last dump: after
+     * nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(min(1.0, -0.0), max(-0.0, 0.0), clamp(3.0, 0.0, 1.0), dot(vec2(-0.0, 1.0), vec2(1.0, 0.0))); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x80000000, 0x00000000, 0x3f800000, 0x00000000) = (-0.000000, 0.000000, 1.000000, 0.000000)
+               @store_deref (%0, %1 (-0.000000, 0.000000, 1.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* calls of constants: length, normalize, reflect of floats; Mesa's last dump: after
+     * nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(length(vec3(1.0, 2.0, 2.0)), normalize(vec2(3.0, 4.0)), reflect(0.5, 2.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x40400000, 0x3f19999a, 0x3f4ccccd, 0xc0600000) = (3.000000, 0.600000, 0.800000, -3.500000)
+               @store_deref (%0, %1 (3.000000, 0.600000, 0.800000, -3.500000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* calls of constants at the values C11 Annex F fixes (sin, cos, exp2, log2, acos); a constructor of
+     * one folded scalar is a vec4 constant; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(sin(0.0), cos(-0.0), exp2(0.0), log2(1.0)) + vec4(acos(1.0)); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec4)
+    32x4   %1 = load_const (0x00000000, 0x3f800000, 0x3f800000, 0x00000000) = (0.000000, 1.000000, 1.000000, 0.000000)
+                @store_deref (%0, %1 (0.000000, 1.000000, 1.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp vec4)
+    32x4   %3 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+                @store_deref (%2, %3 (0.000000, 0.000000, 0.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &gl_Position (shader_out highp vec4)
+    32     %5 = deref_var &a (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &const_temp (function_temp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32x4   %9 = fmul %6, %8
+    32    %10 = deref_var &const_temp#0 (function_temp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32x4  %12 = fadd %9, %11
+                @store_deref (%4, %12) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a constructor's folded arguments `-1.0` and `2.0 * 3.0` are constant lanes, stored first; Mesa's
+     * last dump: after nir_lower_var_copies */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = vec4(-1.0, a.y, 2.0 * 3.0, 1.0); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec3)
+    32x3   %1 = load_const (0xbf800000, 0x40c00000, 0x3f800000) = (-1.000000, 6.000000, 1.000000)
+                @store_deref (%0, %1 (-1.000000, 6.000000, 1.000000)) (wrmask=xyz, access=none)
+    32     %2 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %3 = deref_var &const_temp (function_temp vec3)
+    32x3   %4 = @load_deref (%3) (access=none)
+    32x4   %5 = mov %4.xxyz
+                @store_deref (%2, %5) (wrmask=xzw, access=none)
+    32     %6 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %7 = deref_var &a (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32     %9 = mov %8.y
+    32x4  %10 = mov %9.xxxx
+                @store_deref (%6, %10) (wrmask=y, access=none)
+    32    %11 = deref_var &gl_Position (shader_out highp vec4)
+    32    %12 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+                @store_deref (%11, %13) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a const local's folded initializer and a local's constant initializer (`3.0 * 0.5`, its assignment
+     * unfolded) stored at the top, the last declared first; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { const float k = -2.0; float y = 3.0 * 0.5; gl_Position = a * k * y + u * y; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &y (function_temp highp float)
+    32     %1 = load_const (0x3fc00000 = 1.500000)
+                @store_deref (%0, %1 (1.500000)) (wrmask=x, access=none)
+    32     %2 = deref_var &k (function_temp highp float)
+    32     %3 = load_const (0xc0000000 = -2.000000)
+                @store_deref (%2, %3 (-2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp (function_temp float)
+    32     %5 = load_const (0x40400000 = 3.000000)
+                @store_deref (%4, %5 (3.000000)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#1 (function_temp float)
+    32     %7 = load_const (0x3f000000 = 0.500000)
+                @store_deref (%6, %7 (0.500000)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#2 (function_temp float)
+    32     %9 = load_const (0xc0000000 = -2.000000)
+                @store_deref (%8, %9 (-2.000000)) (wrmask=x, access=none)
+    32    %10 = deref_var &y (function_temp highp float)
+    32    %11 = deref_var &const_temp (function_temp float)
+    32    %12 = @load_deref (%11) (access=none)
+    32    %13 = deref_var &const_temp#1 (function_temp float)
+    32    %14 = @load_deref (%13) (access=none)
+    32    %15 = fmul %12, %14
+                @store_deref (%10, %15) (wrmask=x, access=none)
+    32    %16 = deref_var &gl_Position (shader_out highp vec4)
+    32    %17 = deref_var &a (shader_in highp vec4)
+    32x4  %18 = @load_deref (%17) (access=none)
+    32    %19 = deref_var &const_temp#2 (function_temp float)
+    32    %20 = @load_deref (%19) (access=none)
+    32x4  %21 = fmul %18, %20.xxxx
+    32    %22 = deref_var &y (function_temp highp float)
+    32    %23 = @load_deref (%22) (access=none)
+    32x4  %24 = fmul %21, %23.xxxx
+    32    %25 = deref_var &u (uniform highp vec4)
+    32x4  %26 = @load_deref (%25) (access=none)
+    32    %27 = deref_var &y (function_temp highp float)
+    32    %28 = @load_deref (%27) (access=none)
+    32x4  %29 = fmul %26, %28.xxxx
+    32x4  %30 = fadd %24, %29
+                @store_deref (%16, %30) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a division of constants is an fdiv of two const_temps (an operand is not folded); Mesa's last dump:
+     * after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * (vec4(1.0, 2.0, 3.0, 4.0) / 8.0); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec4)
+    32x4   %1 = load_const (0x3f800000, 0x40000000, 0x40400000, 0x40800000) = (1.000000, 2.000000, 3.000000, 4.000000)
+                @store_deref (%0, %1 (1.000000, 2.000000, 3.000000, 4.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x41000000 = 8.000000)
+                @store_deref (%2, %3 (8.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_Position (shader_out highp vec4)
+    32     %5 = deref_var &a (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &const_temp (function_temp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32     %9 = deref_var &const_temp#0 (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+    32x4  %11 = fdiv %8, %10.xxxx
+    32x4  %12 = fmul %6, %11
+                @store_deref (%4, %12) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* reassociate_constant moves u_b's read behind the constants' product (glsl::passes_nir): read where
+     * glsl_to_nir visits it; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * ((u_b * 1.0) * u_q * 8.0); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x41000000 = 8.000000)
+                @store_deref (%0, %1 (8.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_Position (shader_out highp vec4)
+    32     %5 = deref_var &a (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &const_temp (function_temp float)
+    32     %8 = @load_deref (%7) (access=none)
+    32     %9 = deref_var &const_temp#0 (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+    32    %11 = fmul %8, %10
+    32    %12 = deref_var &u_q (uniform highp float)
+    32    %13 = @load_deref (%12) (access=none)
+    32    %14 = fmul %11, %13
+    32    %15 = deref_var &u_b (uniform highp float)
+    32    %16 = @load_deref (%15) (access=none)
+    32    %17 = fmul %14, %16
+    32x4  %18 = fmul %6, %17.xxxx
+                @store_deref (%4, %18) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a const local read in a call's argument is its value; its other read grafted; Mesa's last dump:
+     * after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { const float k = 2.0; gl_Position = min(a, k) + a * k; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &k (function_temp highp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp (function_temp float)
+    32     %3 = load_const (0x40000000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#0 (function_temp float)
+    32     %5 = load_const (0x40000000 = 2.000000)
+                @store_deref (%4, %5 (2.000000)) (wrmask=x, access=none)
+    32     %6 = deref_var &gl_Position (shader_out highp vec4)
+    32     %7 = deref_var &a (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32     %9 = deref_var &const_temp (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+    32x4  %11 = fmin %8, %10.xxxx // preserve:inf,nan
+    32    %12 = deref_var &a (shader_in highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    32    %14 = deref_var &const_temp#0 (function_temp float)
+    32    %15 = @load_deref (%14) (access=none)
+    32x4  %16 = fmul %13, %15.xxxx
+    32x4  %17 = fadd %11, %16
+                @store_deref (%6, %17) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* constant initializers of a vector and of a negated literal, the reads grafted; Mesa's last dump:
+     * after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { vec4 c = vec4(1.0); float x = -1.5; gl_Position = a + c * x; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &x (function_temp highp float)
+    32     %1 = load_const (0xbfc00000 = -1.500000)
+                @store_deref (%0, %1 (-1.500000)) (wrmask=x, access=none)
+    32     %2 = deref_var &c (function_temp highp vec4)
+    32x4   %3 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%2, %3 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &const_temp (function_temp vec4)
+    32x4   %5 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%4, %5 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &const_temp#1 (function_temp float)
+    32     %7 = load_const (0x3fc00000 = 1.500000)
+                @store_deref (%6, %7 (1.500000)) (wrmask=x, access=none)
+    32     %8 = deref_var &gl_Position (shader_out highp vec4)
+    32     %9 = deref_var &a (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32    %11 = deref_var &const_temp (function_temp vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    32    %13 = deref_var &const_temp#1 (function_temp float)
+    32    %14 = @load_deref (%13) (access=none)
+    32    %15 = fneg %14 // preserve:inf
+    32x4  %16 = fmul %12, %15.xxxx
+    32x4  %17 = fadd %10, %16
+                @store_deref (%8, %17) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a const vector local: its constructor's folded argument makes it a
+     * constant; its read as a constructor's argument is its value, its other
+     * read grafted; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { const vec2 k = vec2(1.0, -2.0); gl_Position = vec4(min(a.xy, vec2(0.5, -0.5)), k) + a * k.y; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &k (function_temp highp vec2)
+    32x2   %1 = load_const (0x3f800000, 0xc0000000) = (1.000000, -2.000000)
+                @store_deref (%0, %1 (1.000000, -2.000000)) (wrmask=xy, access=none)
+    32     %2 = deref_var &const_temp (function_temp vec2)
+    32x2   %3 = load_const (0x3f800000, 0xc0000000) = (1.000000, -2.000000)
+                @store_deref (%2, %3 (1.000000, -2.000000)) (wrmask=xy, access=none)
+    32     %4 = deref_var &const_temp#0 (function_temp vec2)
+    32x2   %5 = load_const (0x3f000000, 0xbf000000) = (0.500000, -0.500000)
+                @store_deref (%4, %5 (0.500000, -0.500000)) (wrmask=xy, access=none)
+    32     %6 = deref_var &const_temp#1 (function_temp vec2)
+    32x2   %7 = load_const (0x3f800000, 0xc0000000) = (1.000000, -2.000000)
+                @store_deref (%6, %7 (1.000000, -2.000000)) (wrmask=xy, access=none)
+    32     %8 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %9 = deref_var &const_temp (function_temp vec2)
+    32x2  %10 = @load_deref (%9) (access=none)
+    32x4  %11 = mov %10.xxxy
+                @store_deref (%8, %11) (wrmask=zw, access=none)
+    32    %12 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %13 = deref_var &a (shader_in highp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+    32x2  %15 = mov %14.xy
+    32    %16 = deref_var &const_temp#0 (function_temp vec2)
+    32x2  %17 = @load_deref (%16) (access=none)
+    32x2  %18 = fmin %15, %17 // preserve:inf,nan
+    32x4  %19 = mov %18.xyxx
+                @store_deref (%12, %19) (wrmask=xy, access=none)
+    32    %20 = deref_var &gl_Position (shader_out highp vec4)
+    32    %21 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %22 = @load_deref (%21) (access=none)
+    32    %23 = deref_var &a (shader_in highp vec4)
+    32x4  %24 = @load_deref (%23) (access=none)
+    32    %25 = deref_var &const_temp#1 (function_temp vec2)
+    32x2  %26 = @load_deref (%25) (access=none)
+    32    %27 = mov %26.y
+    32x4  %28 = fmul %24, %27.xxxx
+    32x4  %29 = fadd %22, %28
+                @store_deref (%20, %29) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The hand cases: the translation is Mesa's NIR before
@@ -1695,7 +2132,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(u32, String, &str)] = &[
         (SHC_STAGE_VERTEX, vs("gl_Position = acos(a);"), "a call to acos"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"), "a value read in one lane into several"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(pow(2.0, 3.0));"), "a call of constant arguments alone"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(pow(2.0, 3.0));"), "a constant call to pow (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a.x));"), "a call to length of a float"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * normalize(a.x);"), "a call to normalize of a float"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(reflect(a.x, u.x));"), "a call to reflect of floats"),
@@ -1715,8 +2152,12 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max"),
         (SHC_STAGE_VERTEX, vs("vec4 t = a * u; gl_Position = pow(t, u);"), "a local read once, inside a built-in's argument"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"), "a built-in's argument with a shared value"),
-        (SHC_STAGE_VERTEX, vs("vec4 c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
-        (SHC_STAGE_VERTEX, vs("float x = 1.0; gl_Position = vec4(x);"), "a local stored whole with a constant"),
+        (SHC_STAGE_VERTEX, vs("vec4 c; c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; float g = 1.0; void main() { gl_Position = a * g; }".into(),
+            "a local stored whole with a constant other than its declaration's initializer",
+        ),
         (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
         (
             SHC_STAGE_VERTEX,
@@ -1730,10 +2171,34 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
             "a variable read once for several users",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "an operation of constants alone"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "a constant call to sin (Mesa folds it with the host's sinf"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * acos(0.5);"), "a constant call to acos (Mesa folds it with the host's acosf"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * mix(1.0, 2.0, 0.5);"), "a constant call to mix (Mesa evaluates it"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = min(a, (-vec2(1.0, 2.0)).yxyx);"),
+            "a folded constant read through a swizzle",
+        ),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = (a * 2.0) * -3.0;"),
+            "a constant expression that is no literal in a sum or product with a constant",
+        ),
+        (
+            SHC_STAGE_VERTEX,
+            vs("const float k = 2.0; gl_Position = (a * 2.0) * k;"),
+            "a constant expression that is no literal in a sum or product with a constant",
+        ),
+        (SHC_STAGE_VERTEX, vs("const float k = 2.0; gl_Position = min(a, k);"), "a local never read"),
         (
             SHC_STAGE_VERTEX,
             vs("float s = a.x + a.y; float r = a.z * a.w; gl_Position = vec4(s, r, 0.0, 1.0);"),
+            "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment",
+        ),
+        (
+            SHC_STAGE_VERTEX,
+            vs("const vec2 k = vec2(1.0, -2.0); gl_Position = a * k.y + vec4(min(a.xy, vec2(0.5, -0.5)), k);"),
             "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 2.0);"), "a call to clamp with constant bounds other"),

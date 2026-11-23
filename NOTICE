@@ -279,6 +279,12 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       length, reflect, mix, smoothstep, pow, cross and clamp) and
       ir_builder.cpp (clamp, lrp). Copyright (C) 2012-2013 Intel
       Corporation; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/glsl_const.rs: transcribed from
+      src/compiler/glsl/ir_expression_operation.py (the C expressions of
+      the float operations), ir_constant_expression.cpp (dot_f) and
+      builtin_functions.cpp (the bodies of mod, clamp, dot, length,
+      normalize and reflect). Copyright (C) 2010-2015 Intel Corporation;
+      Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
