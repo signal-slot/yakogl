@@ -1316,6 +1316,26 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.after_cf_list(self.imp.body)
     }
 
+    /// `reduce_cursor` (nir.c:1176-1218): after rather than before, and the
+    /// block rather than its first or last instruction.
+    fn reduce_cursor(&self, c: Cursor) -> Cursor {
+        match c {
+            Cursor::BeforeBlock(b) if self.block(b).first.is_none() => Cursor::AfterBlock(b),
+            Cursor::BeforeBlock(_) | Cursor::AfterBlock(_) => c,
+            Cursor::BeforeInstr(i) => match self.instr_prev(i) {
+                p if p.is_none() => self.reduce_cursor(Cursor::BeforeBlock(self.instr(i).block)),
+                p => self.reduce_cursor(Cursor::AfterInstr(p)),
+            },
+            Cursor::AfterInstr(i) if self.instr_next(i).is_none() => Cursor::AfterBlock(self.instr(i).block),
+            Cursor::AfterInstr(_) => c,
+        }
+    }
+
+    /// `nir_cursors_equal` (nir.c:1220-1228).
+    pub fn cursors_equal(&self, a: Cursor, b: Cursor) -> bool {
+        self.reduce_cursor(a) == self.reduce_cursor(b)
+    }
+
     // ---- use lists ----
 
     /// `list_addtail(&src->use_link, &src->ssa->uses)`.
@@ -2307,10 +2327,18 @@ impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
         self.load_const(32, &[v.to_bits() as u64])
     }
 
-    /// `nir_undef`.
+    /// `nir_undef` (nir_builder.h:359-370): the `undef` goes at the top of
+    /// the impl, not at the cursor (`nir_builder_instr_insert_at_top`,
+    /// nir_builder.c:514-525); the cursor moves after it only when it was
+    /// at the top.
     pub fn undef(&mut self, comps: u8, bits: u8) -> Result<DefId, MaliError> {
         let i = self.sh.undef_create(comps, bits)?;
-        self.insert(i)?;
+        let top = self.sh.before_impl();
+        let at_top = self.sh.cursors_equal(self.cursor, top);
+        self.sh.instr_insert(top, i)?;
+        if at_top {
+            self.cursor = Cursor::AfterInstr(i);
+        }
         Ok(self.sh.instr(i).def)
     }
 
