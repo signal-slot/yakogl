@@ -68,6 +68,12 @@ pub mod opt_vectorize;
 mod parse;
 pub mod print;
 pub mod remove_dead_variables;
+pub mod rules;
+pub mod rules_bifrost;
+pub mod rules_late;
+pub mod rules_opt;
+#[cfg(test)]
+mod rules_tests;
 pub mod scope;
 #[cfg(test)]
 mod tables_tests;
