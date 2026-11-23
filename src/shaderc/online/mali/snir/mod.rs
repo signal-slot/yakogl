@@ -1517,6 +1517,53 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(true)
     }
 
+    /// `exec_node_remove` and `exec_node_insert_node_before` (or
+    /// `exec_list_push_tail`) on the instruction list alone: the
+    /// instruction moves within its block and its sources stay where they
+    /// are in their use lists. `nir_opt_move` moves this way
+    /// (nir_opt_move.c:96-114), not by `nir_instr_move`. The cursor is
+    /// before an instruction or after the block, in the same block.
+    pub fn exec_node_move(&mut self, cursor: Cursor, i: InstrId) -> Result<(), MaliError> {
+        let block = self.instr(i).block;
+        let (prev, next) = match cursor {
+            Cursor::BeforeInstr(c) if self.instr(c).block == block && c != i => (self.instr(c).prev, c),
+            Cursor::AfterBlock(b) if b == block => (self.block(b).last, InstrId::NONE),
+            _ => return Err(MaliError::Defect(super::Defect::IrIndex)),
+        };
+        if prev == i {
+            return Ok(());
+        }
+        let Instr { prev: old_prev, next: old_next, .. } = *self.instr(i);
+        if old_prev.is_none() {
+            self.blocks[block.ix()].first = old_next;
+        } else {
+            self.instrs[old_prev.ix()].next = old_next;
+        }
+        if old_next.is_none() {
+            self.blocks[block.ix()].last = old_prev;
+        } else {
+            self.instrs[old_next.ix()].prev = old_prev;
+        }
+        /* The neighbours again, now that `i` is out of the list. */
+        let (prev, next) = match cursor {
+            Cursor::BeforeInstr(c) => (self.instr(c).prev, c),
+            _ => (self.block(block).last, next),
+        };
+        self.instrs[i.ix()].prev = prev;
+        self.instrs[i.ix()].next = next;
+        if prev.is_none() {
+            self.blocks[block.ix()].first = i;
+        } else {
+            self.instrs[prev.ix()].next = i;
+        }
+        if next.is_none() {
+            self.blocks[block.ix()].last = i;
+        } else {
+            self.instrs[next.ix()].prev = i;
+        }
+        Ok(())
+    }
+
     // ---- blocks ----
 
     /// `nir_metadata_preserve` (what `nir_progress(true, impl, preserved)`
