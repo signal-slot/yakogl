@@ -753,6 +753,13 @@ impl<'r, 'a> Shader<'r, 'a> {
         &self.defs[d.ix()]
     }
 
+    /// A def's own fields, for a pass that changes them in place as Mesa
+    /// writes `def->num_components` (nir_opt_shrink_vectors.c:126, :356);
+    /// the use list is not reachable through it.
+    pub fn def_mut(&mut self, d: DefId) -> &mut Def {
+        &mut self.defs[d.ix()]
+    }
+
     pub fn instr(&self, i: InstrId) -> &Instr {
         &self.instrs[i.ix()]
     }
@@ -826,6 +833,19 @@ impl<'r, 'a> Shader<'r, 'a> {
                 &self.consts.as_slice()[first as usize..first as usize + n]
             }
             _ => &[],
+        }
+    }
+
+    /// A load_const's values, to change in place as Mesa writes
+    /// `instr->value[]` (nir_opt_shrink_vectors.c:441); as many as the def
+    /// had components when the instruction was made.
+    pub fn const_values_mut(&mut self, i: InstrId) -> &mut [u64] {
+        match self.instr(i).kind {
+            Kind::LoadConst { first } => {
+                let n = self.def(self.instr(i).def).comps as usize;
+                &mut self.consts.as_mut_slice()[first as usize..first as usize + n]
+            }
+            _ => &mut [],
         }
     }
 
