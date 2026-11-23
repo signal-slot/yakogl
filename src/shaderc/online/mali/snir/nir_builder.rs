@@ -13,22 +13,30 @@ use super::*;
 
 /// `nir_mov_alu` (nir_builder.h:737-768) without `constant_fold_alu` (off
 /// in the passes' builders): the def itself when the swizzle is the
-/// identity over all its components.
+/// identity over all its components. The `mov` takes `src` as it is
+/// (`mov->src[0] = src`), its swizzle past the source's components
+/// included, without the clamp of `nir_build_alu`.
 pub fn mov_alu(b: &mut Builder, src: AluSrc, num_components: u8) -> Result<DefId, MaliError> {
     if b.sh.def(src.def).comps == num_components && (0..num_components).all(|i| src.swizzle[i as usize] == i) {
         return Ok(src.def);
     }
-    b.alu_comps(NirOp::Mov, num_components, &[src])
+    let d = b.alu_comps(NirOp::Mov, num_components, &[src])?;
+    let s = b.sh.instr_src(b.sh.def_instr(d), 0);
+    b.sh.src_mut(s).swizzle = src.swizzle;
+    Ok(d)
 }
 
-/// `nir_swizzle` (nir_builder.h:780-797).
+/// `nir_swizzle` (nir_builder.h:780-797): the swizzle past `swiz` is 0
+/// (`NIR_SRC_INIT`).
 pub fn swizzle(b: &mut Builder, src: DefId, swiz: &[u8]) -> Result<DefId, MaliError> {
     let n = swiz.len() as u8;
     let identity = swiz.iter().enumerate().all(|(i, &s)| s == i as u8);
     if n == b.sh.def(src).comps && identity {
         return Ok(src);
     }
-    mov_alu(b, AluSrc::swz(src, swiz), n)
+    let mut alu_src = AluSrc { def: src, swizzle: [0; 16] };
+    alu_src.swizzle[..swiz.len()].copy_from_slice(swiz);
+    mov_alu(b, alu_src, n)
 }
 
 /// `nir_channel`.
