@@ -5,11 +5,17 @@
 // SPDX-FileCopyrightText: 2019 Raspberry Pi Ltd
 // SPDX-FileCopyrightText: 2020-2023 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2025-2026 Collabora, Ltd.
+// SPDX-FileCopyrightText: 2014, 2018 Intel Corporation
+// SPDX-FileCopyrightText: 2023 Collabora, Ltd.
+// SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
+// SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
+// SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h,
 // nir_lower_viewport_transform.c, nir_lower_point_size.c,
-// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c and
-// src/panfrost/compiler/pan_nir_lower_vs_outputs.c (MIT; holders from those
-// files' headers). The upstream part stays under its licence
+// nir_lower_mem_access_bit_sizes.c, nir_lower_io.c (nir_io_offset_iadd),
+// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
+// src/panfrost/compiler/pan_nir_lower_vs_outputs.c and bifrost/bifrost_nir.c
+// (mem_access_size_align_cb) (MIT; holders from those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The vertex shader's IO lowering on the shader NIR: step S9a of
 //! docs/notes/mali-shader-nir.md (sections 5.1 to 5.3).
@@ -23,7 +29,8 @@
 //! `nir_fclamp`'s two constants and `nir_vec4`'s channels in
 //! nir_lower_viewport_transform; `nir_load_ubo`'s offset before its index
 //! in panfrost_nir_lower_sysvals). A shape a pass does not port is a
-//! refusal by name ([`IoVsError`]), never a different result.
+//! refusal by name ([`IoVsError`]), never a different result. A pass that
+//! refuses may have changed the shader already; the caller drops it.
 //!
 //! The builder helpers at the top (`nir_swizzle`, `nir_channel`,
 //! `nir_vec`, ...) are nir_builder.h's; the fragment IO step may need the
@@ -740,4 +747,258 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
     }
     sh.metadata_preserve(metadata::NONE);
     Ok(out)
+}
+
+// ---- nir_lower_mem_access_bit_sizes ----
+
+/// `nir_mem_access_size_align`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct SizeAlign {
+    num_components: u32,
+    bit_size: u32,
+    align: u32,
+}
+
+/// `nir_combined_align` (nir.h): the largest power of two dividing both.
+fn combined_align(align_mul: u32, align_offset: u32) -> u32 {
+    if align_offset != 0 {
+        align_mul.min(1 << align_offset.trailing_zeros())
+    } else {
+        align_mul
+    }
+}
+
+/// `mem_access_size_align_cb` (bifrost_nir.c:775-845) for what is not
+/// scratch or push constants: at most 16 bytes, split to the alignment,
+/// 32-bit components when the size and alignment allow.
+fn mem_access_size_align(bytes: u32, bit_size: u32, align_mul: u32, align_offset: u32) -> SizeAlign {
+    let align = combined_align(align_mul, align_offset);
+    let mut bytes = bytes.min(16);
+    let mut required_align = bytes.next_power_of_two();
+    if align < required_align {
+        bytes = align;
+        required_align = bytes;
+    }
+    let bit_size = if bytes & 1 != 0 || align == 1 {
+        8
+    } else if bytes & 2 != 0 || align == 2 {
+        16
+    } else if bit_size >= 32 {
+        32
+    } else {
+        bit_size
+    };
+    SizeAlign { num_components: (bytes / (bit_size / 8)).min(4), bit_size, align: required_align }
+}
+
+/// `nir_extract_bits` (nir_builder.h:1533-1600) where every source and the
+/// destination have one bit size and the first bit is a whole component:
+/// the components taken with `nir_channel` and put together by `nir_vec`.
+/// Other forms need the pack and unpack opcodes and are refused.
+fn extract_bits(b: &mut Builder, srcs: &[DefId], first_bit: u32, n: u32, bits: u32) -> R<DefId> {
+    let mut common = bits;
+    for &s in srcs {
+        common = common.min(b.sh.def(s).bits as u32);
+    }
+    if first_bit > 0 {
+        common = common.min(1 << first_bit.trailing_zeros());
+    }
+    if common != bits || srcs.iter().any(|&s| b.sh.def(s).bits as u32 != bits) {
+        return Err(IoVsError::Refused("nir_extract_bits across bit sizes"));
+    }
+    let mut comps = [DefId::NONE; 16];
+    let (mut src_idx, mut src_start, mut src_end) = (usize::MAX, 0u32, 0u32);
+    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
+        let bit = first_bit + i as u32 * common;
+        while bit >= src_end {
+            src_idx = src_idx.wrapping_add(1);
+            let s = srcs[src_idx];
+            src_start = src_end;
+            src_end += b.sh.def(s).bits as u32 * b.sh.def(s).comps as u32;
+        }
+        let rel = bit - src_start;
+        *c = channel(b, srcs[src_idx], (rel / bits) as u8)?;
+    }
+    Ok(vec(b, &comps[..n as usize])?)
+}
+
+/// `dup_mem_intrinsic` (nir_lower_mem_access_bit_sizes.c:28-68): a copy
+/// of `intrin` with the offset source `offset`, the alignment, the data
+/// (for a store) and the size given, inserted at the cursor.
+/// `align` is (align_mul, align_offset), `size` (num_components,
+/// bit_size).
+fn dup_mem_intrinsic(
+    b: &mut Builder,
+    intrin: InstrId,
+    offset: DefId,
+    align: (u32, u32),
+    data: Option<DefId>,
+    size: (u32, u32),
+) -> R<InstrId> {
+    let ((align_mul, align_offset), (num_components, bit_size)) = (align, size);
+    let Kind::Intrinsic { op, const_index, .. } = b.sh.instr(intrin).kind else {
+        return Err(IoVsError::Refused("a memory access that is no intrinsic"));
+    };
+    let info = op.info();
+    let off_n =
+        print::io_offset_src_number(info.name).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let mut srcs = [DefId::NONE; 4];
+    let num_srcs = info.src_components.len();
+    for (k, s) in srcs.iter_mut().enumerate().take(num_srcs) {
+        *s = match data {
+            Some(d) if k == 0 => d,
+            _ if k as u32 == off_n => offset,
+            _ => b.sh.src_def(b.sh.instr_src(intrin, k as u32)),
+        };
+    }
+    let dest = if info.has_dest { Some((num_components as u8, bit_size as u8)) } else { None };
+    let dup = b.sh.intrinsic_create(op, num_components as u8, &srcs[..num_srcs], dest)?;
+    if let Kind::Intrinsic { const_index: ref mut ci, .. } = b.sh.instr_mut(dup).kind {
+        *ci = const_index;
+    }
+    b.sh.set_index(dup, NirIndex::AlignMul, align_mul as i32);
+    b.sh.set_index(dup, NirIndex::AlignOffset, align_offset as i32);
+    if !info.has_dest {
+        b.sh.set_index(dup, NirIndex::WriteMask, (1 << num_components) - 1);
+    }
+    b.insert(dup)?;
+    Ok(dup)
+}
+
+/// `lower_mem_load` (:152-292) for loads whose chunks keep the alignment
+/// (the last branch, :265-280); the shifted and the misaligned chunks are
+/// refused.
+fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
+    let def = sh.instr(intrin).def;
+    let (bit_size, num_components) = (sh.def(def).bits as u32, sh.def(def).comps as u32);
+    let bytes_read = num_components * (bit_size / 8);
+    let align_mul = sh.index(intrin, NirIndex::AlignMul).unwrap_or(0) as u32;
+    let whole_align_offset = sh.index(intrin, NirIndex::AlignOffset).unwrap_or(0) as u32;
+    let whole_align = combined_align(align_mul, whole_align_offset);
+    let Kind::Intrinsic { op, .. } = sh.instr(intrin).kind else { return Ok(false) };
+    let off_n =
+        print::io_offset_src_number(op.name()).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let offset = sh.src_def(sh.instr_src(intrin, off_n));
+
+    let requested = mem_access_size_align(bytes_read, bit_size, align_mul, whole_align_offset);
+    if requested.num_components == num_components && requested.bit_size == bit_size && requested.align <= whole_align {
+        return Ok(false);
+    }
+    let mut b = Builder::at(sh, Cursor::AfterInstr(intrin));
+    let mut chunks = [DefId::NONE; 16];
+    let mut num_chunks = 0;
+    let mut chunk_start = 0;
+    while chunk_start < bytes_read {
+        let bytes_left = bytes_read - chunk_start;
+        let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
+        let requested = mem_access_size_align(bytes_left, bit_size, align_mul, chunk_align_offset);
+        if align_mul < requested.align {
+            return Err(IoVsError::Refused("a load that needs shifting (align_mul below the access size)"));
+        }
+        if !chunk_align_offset.is_multiple_of(requested.align) {
+            return Err(IoVsError::Refused("a load chunk at a misaligned offset"));
+        }
+        /* nir_io_offset_iadd without offset_shift: nir_iadd_imm */
+        let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
+        let load = dup_mem_intrinsic(
+            &mut b,
+            intrin,
+            chunk_offset,
+            (align_mul, chunk_align_offset),
+            None,
+            (requested.num_components, requested.bit_size),
+        )?;
+        if num_chunks == chunks.len() {
+            return Err(IoVsError::Refused("a load of more than 16 chunks"));
+        }
+        chunks[num_chunks] = b.sh.instr(load).def;
+        num_chunks += 1;
+        chunk_start += requested.num_components * (requested.bit_size / 8);
+    }
+    let result = extract_bits(&mut b, &chunks[..num_chunks], 0, num_components, bit_size)?;
+    /* nir_def_replace */
+    sh.def_rewrite_uses(def, result);
+    sh.instr_remove(intrin);
+    Ok(true)
+}
+
+/// `lower_mem_store` (:294-477) for stores whose chunks keep the
+/// alignment (the last branch, :455-468); a chunk that would need the
+/// atomics of :386-453 is refused.
+fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
+    let value = sh.src_def(sh.instr_src(intrin, 0));
+    let Kind::Intrinsic { op, num_components, .. } = sh.instr(intrin).kind else { return Ok(false) };
+    let bit_size = sh.def(value).bits as u32;
+    let byte_size = bit_size / 8;
+    let num_components = num_components as u32;
+    let bytes_written = num_components * byte_size;
+    let align_mul = sh.index(intrin, NirIndex::AlignMul).unwrap_or(0) as u32;
+    let whole_align_offset = sh.index(intrin, NirIndex::AlignOffset).unwrap_or(0) as u32;
+    let whole_align = combined_align(align_mul, whole_align_offset);
+    let off_n =
+        print::io_offset_src_number(op.name()).ok_or(IoVsError::Refused("a memory access without an offset"))?;
+    let offset = sh.src_def(sh.instr_src(intrin, off_n));
+    let writemask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
+
+    let requested = mem_access_size_align(bytes_written, bit_size, align_mul, whole_align_offset);
+    if requested.num_components == num_components
+        && requested.bit_size == bit_size
+        && requested.align <= whole_align
+        && writemask == (1 << num_components) - 1
+    {
+        return Ok(false);
+    }
+    /* the byte mask of the written components */
+    let mut mask = 0u128;
+    for i in 0..num_components {
+        if writemask & (1 << i) != 0 {
+            mask |= ((1u128 << byte_size) - 1) << (i * byte_size);
+        }
+    }
+    let mut b = Builder::at(sh, Cursor::AfterInstr(intrin));
+    while mask != 0 {
+        let chunk_start = mask.trailing_zeros();
+        let mut end = chunk_start + 1;
+        while end < bytes_written && mask & (1 << end) != 0 {
+            end += 1;
+        }
+        let max_chunk_bytes = end - chunk_start;
+        let chunk_align_offset = (whole_align_offset + chunk_start) % align_mul;
+        let chunk_align = combined_align(align_mul, chunk_align_offset);
+        let requested = mem_access_size_align(max_chunk_bytes, bit_size, align_mul, chunk_align_offset);
+        let chunk_bytes = requested.num_components * (requested.bit_size / 8);
+        if chunk_align < requested.align || chunk_bytes > max_chunk_bytes {
+            return Err(IoVsError::Refused("an unaligned store (lowered to atomics)"));
+        }
+        let packed = extract_bits(&mut b, &[value], chunk_start * 8, requested.num_components, requested.bit_size)?;
+        let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
+        dup_mem_intrinsic(
+            &mut b,
+            intrin,
+            chunk_offset,
+            (align_mul, chunk_align_offset),
+            Some(packed),
+            (requested.num_components, requested.bit_size),
+        )?;
+        mask &= !(((1u128 << chunk_bytes) - 1) << chunk_start);
+    }
+    sh.instr_remove(intrin);
+    Ok(true)
+}
+
+/// `nir_lower_mem_access_bit_sizes` (:540-586) with Bifrost's options
+/// (bifrost_nir.c:1009-1017) on the memory intrinsics the generated table
+/// has: `load_ubo` and `store_global` (`store_global_psiz_pan` is no
+/// memory access of the pass's modes). Each is split into the accesses
+/// `mem_access_size_align_cb` allows: on a 4-byte alignment, one 32-bit
+/// component at a time.
+pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+        match op {
+            NirIntrinsic::LoadUbo => lower_mem_load(sh, i),
+            NirIntrinsic::StoreGlobal => lower_mem_store(sh, i),
+            _ => Ok(false),
+        }
+    })
 }
