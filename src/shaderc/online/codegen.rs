@@ -275,6 +275,29 @@ pub(super) fn lower_source<'a>(
     zero: &[&str],
     scratch: &Arena<'a>,
 ) -> Result<super::lower::Lowered<'a>, CompileError> {
+    lower_source_with(stage, glsl, zero, scratch, false)
+}
+
+/// [`lower_source`] with the origin table the Mali shader NIR reads
+/// (`ir::Module::origin`); its tests are the one reader yet.
+#[cfg(all(feature = "gpu-mali", test))]
+pub(super) fn lower_source_nir<'a>(
+    stage: u32,
+    glsl: &[u8],
+    zero: &[&str],
+    scratch: &Arena<'a>,
+) -> Result<super::lower::Lowered<'a>, CompileError> {
+    lower_source_with(stage, glsl, zero, scratch, true)
+}
+
+#[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
+fn lower_source_with<'a>(
+    stage: u32,
+    glsl: &[u8],
+    zero: &[&str],
+    scratch: &Arena<'a>,
+    origins: bool,
+) -> Result<super::lower::Lowered<'a>, CompileError> {
     let st = match stage {
         crate::shaderc::SHC_STAGE_VERTEX => super::sema::Stage::Vertex,
         crate::shaderc::SHC_STAGE_FRAGMENT => super::sema::Stage::Fragment,
@@ -287,7 +310,7 @@ pub(super) fn lower_source<'a>(
     })?;
     let src = scratch.alloc_str(src)?;
     let mark = scratch.used();
-    super::lower::compile_to_ir(scratch, st, src)
+    super::lower::compile_to_ir_with(scratch, st, src, super::MAT_TIMES_VEC_ORDER, origins)
         .and_then(|l| super::lower::zero_varyings(scratch, l, zero))
         .and_then(|l| super::lower::relocate(scratch, l, src, mark))
         .map_err(|e| CompileError::Rejected { line: e.line, tok: Token::new(e.tok), msg: e.msg })
