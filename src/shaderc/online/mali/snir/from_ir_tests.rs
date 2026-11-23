@@ -1731,6 +1731,11 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a variable read once for several users",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "an operation of constants alone"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("float s = a.x + a.y; float r = a.z * a.w; gl_Position = vec4(s, r, 0.0, 1.0);"),
+            "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment",
+        ),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 2.0);"), "a call to clamp with constant bounds other"),
         (SHC_STAGE_VERTEX, vs("gl_Position = min(max(a, 0.0), 1.0);"), "a min of a max"),
         (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
