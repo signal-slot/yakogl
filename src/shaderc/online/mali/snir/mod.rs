@@ -47,6 +47,7 @@ pub mod intrinsics;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod nir_builder;
 pub mod opcodes;
 #[cfg(test)]
 mod parse;
