@@ -40,8 +40,9 @@ use super::{fp, metadata, op_vec, AluSrc, Builder, Cursor, DefId, InstrId, Kind,
 const PASS: &str = "nir_lower_alu_width";
 
 /// `bi_vectorize_filter` (bifrost_nir.c:106-179) on an ALU instruction, for
-/// `pan_arch` 10.
-fn bi_vectorize_filter(sh: &Shader, i: InstrId) -> u8 {
+/// `pan_arch` 10; 0 for any other instruction (phis are not in one
+/// block).
+pub(super) fn bi_vectorize_filter(sh: &Shader, i: InstrId) -> u8 {
     let Kind::Alu { op, .. } = sh.instr(i).kind else { return 0 };
     let name = op.info().name;
     if (name.starts_with("ball_") || name.starts_with("bany_")) && name.ends_with(['2', '3', '4']) {
