@@ -1286,6 +1286,1052 @@ def gen_rules_bifrost(mesa):
     return gen_rule_pass(mesa, 2)
 
 
+# ---------------------------------------------------------------------------
+# The constant folds (fold.rs): nir_opcodes.py's const_expr, a small subset
+# of C, translated to Rust the way nir_constant_expressions.py renders it to
+# C (per bit size, per component or as a whole vector, typed sources, the
+# store of each destination type), with C's typing made explicit: integer
+# promotions and the usual arithmetic conversions, wrapping integer
+# arithmetic and masked shift counts (what x86-64 does at -O0 where C leaves
+# it undefined), and every float operation, conversion and library call a
+# function of fold_helpers.rs, which gives the reference build's bits (NaN
+# payloads included). GL's execution mode 0 is folded in: the
+# nir_is_rounding_mode_* and nir_is_denorm_* tests are false.
+#
+# An expression the translator cannot read or a function fold_helpers.rs
+# does not have leaves that opcode at that bit size out (`eval` gives None,
+# the shader is refused); FOLD_REFUSED lists each with its reason.
+
+class FoldUnsupported(Exception):
+    pass
+
+
+_C_TOKEN = re.compile(r'\s*(?:(0[xX][0-9a-fA-F]+[uUlL]*|(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?[fFuUlL]*)|'
+                      r'([A-Za-z_]\w*)|'
+                      r'(<<=|>>=|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%&|^]=|[-+*/%&|^~!<>=?:;,.(){}\[\]]))')
+
+# C type names of the const expressions and the template, as Rust types
+# ('cv' is a nir_const_value, its raw bits)
+C_TYPES = {
+    'bool': 'bool', 'bool1_t': 'bool', 'bool32_t': 'bool',
+    'int1_t': 'i8', 'uint1_t': 'u8', 'int8_t': 'i8', 'uint8_t': 'u8',
+    'int16_t': 'i16', 'uint16_t': 'u16', 'int': 'i32', 'int32_t': 'i32',
+    'unsigned': 'u32', 'uint32_t': 'u32', 'int64_t': 'i64', 'uint64_t': 'u64',
+    'size_t': 'u64', 'float': 'f32', 'float16_t': 'f32', 'float32_t': 'f32',
+    'double': 'f64', 'float64_t': 'f64', 'nir_const_value': 'cv',
+}
+_INT_BITS = {'i8': 8, 'u8': 8, 'i16': 16, 'u16': 16, 'i32': 32, 'u32': 32, 'i64': 64, 'u64': 64}
+_RUST_KEYWORDS = {'ref', 'type', 'match', 'loop', 'in', 'fn', 'mod', 'move', 'box', 'use', 'where',
+                  'self', 'super', 'let', 'mut', 'impl', 'trait', 'pub', 'crate', 'as', 'dyn', 'priv'}
+C_CONSTANTS = {
+    'INT32_MAX': ('i32', 0x7fffffff), 'INT32_MIN': ('i32', -0x80000000),
+    'UINT32_MAX': ('u32', 0xffffffff), 'INT64_MAX': ('i64', 0x7fffffffffffffff),
+    'UINT64_MAX': ('u64', 0xffffffffffffffff),
+}
+
+# The functions the expressions call: C name -> (Rust function in
+# fold_helpers.rs, parameter types, result type). The arguments are
+# converted to the parameter types as C converts them.
+FOLD_HELPERS = {
+    # libm (glibc, x86-64)
+    'fabs': ('fabs64', ['f64'], 'f64'), 'fabsf': ('fabs32', ['f32'], 'f32'),
+    'copysign': ('copysign64', ['f64', 'f64'], 'f64'), 'copysignf': ('copysign32', ['f32', 'f32'], 'f32'),
+    'floor': ('floor64', ['f64'], 'f64'), 'floorf': ('floor32', ['f32'], 'f32'),
+    'ceil': ('ceil64', ['f64'], 'f64'), 'ceilf': ('ceil32', ['f32'], 'f32'),
+    'trunc': ('trunc64', ['f64'], 'f64'), 'truncf': ('trunc32', ['f32'], 'f32'),
+    'sqrt': ('sqrt64', ['f64'], 'f64'), 'sqrtf': ('sqrt32', ['f32'], 'f32'),
+    'fma': ('fma64', ['f64', 'f64', 'f64'], 'f64'), 'fmaf': ('fma32', ['f32', 'f32', 'f32'], 'f32'),
+    'fmin': ('fmin64', ['f64', 'f64'], 'f64'), 'fmax': ('fmax64', ['f64', 'f64'], 'f64'),
+    'ldexp': ('ldexp64', ['f64', 'i32'], 'f64'), 'ldexpf': ('ldexp32', ['f32', 'i32'], 'f32'),
+    'frexp': ('frexp64', ['f64', '&i32'], 'f64'),
+    'sinf': ('sinf', ['f32'], 'f32'), 'cosf': ('cosf', ['f32'], 'f32'),
+    'exp2f': ('exp2f', ['f32'], 'f32'), 'log2f': ('log2f', ['f32'], 'f32'),
+    'powf': ('powf', ['f32', 'f32'], 'f32'),
+    # glibc's double sin, cos and pow are not ported: their callers' 64-bit
+    # cases are refused (the 16- and 32-bit ones call the float functions)
+    'sin': ('sin64', ['f64'], 'f64'), 'cos': ('cos64', ['f64'], 'f64'),
+    'pow': ('pow64', ['f64', 'f64'], 'f64'),
+    # util/
+    'util_min_num': ('util_min_num', ['f64', 'f64'], 'f64'),
+    'util_max_num': ('util_max_num', ['f64', 'f64'], 'f64'),
+    'u_intN_min': ('u_intn_min', ['u32'], 'i64'), 'u_intN_max': ('u_intn_max', ['u32'], 'i64'),
+    'u_uintN_max': ('u_uintn_max', ['u32'], 'u64'),
+    'util_mask_sign_extend': ('util_mask_sign_extend', ['u64', 'u32'], 'i64'),
+    '_mesa_roundevenf': ('roundeven32', ['f32'], 'f32'), '_mesa_roundeven': ('roundeven64', ['f64'], 'f64'),
+    '_mesa_half_to_float': ('half_to_float', ['u16'], 'f32'),
+    '_mesa_float_to_half': ('float_to_half', ['f32'], 'u16'),
+    '_mesa_float_to_float16_rtne': ('float_to_half', ['f32'], 'u16'),
+    '_mesa_float_to_float16_rtz': ('float_to_half_rtz', ['f32'], 'u16'),
+    '_mesa_float_to_float16_ru': ('float_to_half_ru', ['f32'], 'u16'),
+    '_mesa_float_to_float16_rd': ('float_to_half_rd', ['f32'], 'u16'),
+    '_mesa_double_to_float16_rtne': ('double_to_half', ['f64'], 'u16'),
+    '_mesa_double_to_float16_rtz': ('double_to_half_rtz', ['f64'], 'u16'),
+    '_mesa_double_to_float_rtz': ('double_to_float_rtz', ['f64'], 'f32'),
+    '_mesa_signed_to_signed': ('signed_to_signed', ['i32', 'u32'], 'i32'),
+    '_mesa_unsigned_to_unsigned': ('unsigned_to_unsigned', ['u32', 'u32'], 'u32'),
+    '_mesa_snorm_to_float': ('snorm_to_float', ['i32', 'u32'], 'f32'),
+    '_mesa_unorm_to_float': ('unorm_to_float', ['u32', 'u32'], 'f32'),
+    '_mesa_half_to_snorm': ('half_to_snorm', ['u16', 'u32'], 'i32'),
+    '_mesa_half_to_unorm': ('half_to_unorm', ['u16', 'u32'], 'u32'),
+    # nir_constant_expressions.py's template and nir.h
+    'pack_snorm_1x8': ('pack_snorm_1x8', ['f32'], 'u8'), 'pack_snorm_1x16': ('pack_snorm_1x16', ['f32'], 'u16'),
+    'pack_unorm_1x8': ('pack_unorm_1x8', ['f32'], 'u8'), 'pack_unorm_1x16': ('pack_unorm_1x16', ['f32'], 'u16'),
+    'unpack_snorm_1x8': ('unpack_snorm_1x8', ['u8'], 'f32'),
+    'unpack_snorm_1x16': ('unpack_snorm_1x16', ['u16'], 'f32'),
+    'unpack_unorm_1x8': ('unpack_unorm_1x8', ['u8'], 'f32'),
+    'unpack_unorm_1x16': ('unpack_unorm_1x16', ['u16'], 'f32'),
+    'pack_half_1x16': ('float_to_half', ['f32'], 'u16'),
+    'pack_half_1x16_rtz': ('float_to_half_rtz', ['f32'], 'u16'),
+    'unpack_half_1x16': ('unpack_half_1x16', ['u16', 'bool'], 'f32'),
+    '_mesa_float_to_snorm16': ('float_bits_to_snorm16', ['u32'], 'u16'),
+    '_mesa_float_to_unorm16': ('float_bits_to_unorm16', ['u32'], 'u16'),
+    'msad': ('msad', ['u32', 'u32', 'u32'], 'u32'),
+    'nir_const_value_for_raw_uint': ('const_value_for_raw_uint', ['u64', 'u32'], 'cv'),
+    'get_float_source': ('get_float_source', ['cv', 'u32', 'u32'], 'f64'),
+    'handle_intermediate_float_result': ('handle_intermediate_float_result', ['f64', 'u32', 'u32'], 'f64'),
+    '_mesa_bfloat16_bits_to_float': ('bfloat16_bits_to_float', ['u16'], 'f32'),
+    '_mesa_float_to_bfloat16_bits_rte': ('float_to_bfloat16_bits_rte', ['f32'], 'u16'),
+}
+# type-generic macros of math.h: a float or double argument, an int result
+FOLD_CLASSIFY = {'isnan': 'is_nan', 'isinf': 'is_inf', 'isfinite': 'is_finite', 'isnormal': 'is_normal'}
+# the execution mode is 0 (GL): every float control test is false
+FOLD_FALSE = {'nir_is_rounding_mode_rtz', 'nir_is_rounding_mode_rtne', 'nir_is_denorm_flush_to_zero',
+              'nir_is_denorm_preserve'}
+
+
+def _c_tokens(text):
+    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+    text = re.sub(r'//[^\n]*', '', text)
+    out, pos = [], 0
+    text = text.rstrip()
+    while pos < len(text):
+        m = _C_TOKEN.match(text, pos)
+        if not m or m.end() == pos:
+            raise FoldUnsupported('cannot read %r' % text[pos:pos + 20])
+        num, name, op = m.groups()
+        out.append(('num', num) if num else ('name', name) if name else ('op', op))
+        pos = m.end()
+    return out
+
+
+class _CParser:
+    """Statements and expressions of the C subset, as tuples."""
+
+    def __init__(self, text):
+        self.toks = _c_tokens(text)
+        self.k = 0
+
+    def peek(self, d=0):
+        k = self.k + d
+        return self.toks[k] if k < len(self.toks) else (None, None)
+
+    def take(self, op=None):
+        t = self.peek()
+        if op is not None and t != ('op', op):
+            raise FoldUnsupported('expected %r, found %r' % (op, t[1]))
+        self.k += 1
+        return t
+
+    def at(self, op):
+        return self.peek() == ('op', op)
+
+    def is_type(self, d=0):
+        t = self.peek(d)
+        return t[0] == 'name' and (t[1] in C_TYPES or t[1] == 'const')
+
+    def program(self):
+        out = []
+        while self.k < len(self.toks):
+            out.append(self.statement())
+        return ('block', out)
+
+    def ctype(self):
+        while self.peek() == ('name', 'const'):
+            self.k += 1
+        t = self.take()[1]
+        if t == 'unsigned' and self.peek() == ('name', 'int'):
+            self.k += 1
+        return C_TYPES[t]
+
+    def declaration(self):
+        t = self.ctype()
+        decls = []
+        while True:
+            kind, name = self.take()
+            if kind != 'name':
+                raise FoldUnsupported('a declaration of %r' % name)
+            array = False
+            if self.at('['):
+                # read, refused when translated (a dead branch may hold one)
+                self.k += 1
+                self.expr()
+                self.take(']')
+                array = True
+            init = None
+            if self.at('=') and array:
+                self.k += 1
+                self.take('{')
+                while not self.at('}'):
+                    self.assign()
+                    if self.at(','):
+                        self.k += 1
+                self.k += 1
+            elif self.at('='):
+                self.k += 1
+                init = self.assign()
+            decls.append((name, ('array',) if array else init))
+            if not self.at(','):
+                break
+            self.k += 1
+        return ('decl', t, decls)
+
+    def statement(self):
+        kind, val = self.peek()
+        if (kind, val) == ('op', '{'):
+            self.k += 1
+            body = []
+            while not self.at('}'):
+                body.append(self.statement())
+            self.k += 1
+            return ('block', body)
+        if (kind, val) == ('op', ';'):
+            self.k += 1
+            return ('block', [])
+        if kind == 'name' and val == 'if':
+            self.k += 1
+            self.take('(')
+            c = self.expr()
+            self.take(')')
+            a = self.statement()
+            b = None
+            if self.peek() == ('name', 'else'):
+                self.k += 1
+                b = self.statement()
+            return ('if', c, a, b)
+        if kind == 'name' and val == 'for':
+            self.k += 1
+            self.take('(')
+            init = None
+            if self.is_type():
+                init = self.declaration()
+            elif not self.at(';'):
+                init = ('expr', self.expr())
+            self.take(';')
+            cond = None if self.at(';') else self.expr()
+            self.take(';')
+            step = None if self.at(')') else self.expr()
+            self.take(')')
+            return ('for', init, cond, step, self.statement())
+        if kind == 'name' and val == 'while':
+            self.k += 1
+            self.take('(')
+            c = self.expr()
+            self.take(')')
+            return ('while', c, self.statement())
+        if kind == 'name' and val == 'break':
+            self.k += 1
+            self.take(';')
+            return ('break',)
+        if kind == 'name' and val in ('continue', 'return', 'goto', 'switch', 'do'):
+            raise FoldUnsupported('the statement %s' % val)
+        if self.is_type():
+            d = self.declaration()
+            self.take(';')
+            return d
+        e = self.expr()
+        self.take(';')
+        return ('expr', e)
+
+    def expr(self):
+        e = self.assign()
+        if self.at(','):
+            raise FoldUnsupported('the comma operator')
+        return e
+
+    def assign(self):
+        lhs = self.ternary()
+        t = self.peek()
+        if t[0] == 'op' and t[1] in ('=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='):
+            self.k += 1
+            return ('assign', t[1], lhs, self.assign())
+        return lhs
+
+    def ternary(self):
+        c = self.binary(0)
+        if self.at('?'):
+            self.k += 1
+            a = self.assign()
+            self.take(':')
+            b = self.ternary()
+            return ('cond', c, a, b)
+        return c
+
+    _LEVELS = [('||',), ('&&',), ('|',), ('^',), ('&',), ('==', '!='), ('<', '<=', '>', '>='),
+               ('<<', '>>'), ('+', '-'), ('*', '/', '%')]
+
+    def binary(self, level):
+        if level == len(self._LEVELS):
+            return self.unary()
+        v = self.binary(level + 1)
+        while self.peek()[0] == 'op' and self.peek()[1] in self._LEVELS[level]:
+            op = self.take()[1]
+            v = ('bin', op, v, self.binary(level + 1))
+        return v
+
+    def unary(self):
+        kind, val = self.peek()
+        if kind == 'op' and val in ('-', '+', '!', '~'):
+            self.k += 1
+            return ('un', val, self.unary())
+        if kind == 'op' and val in ('++', '--'):
+            self.k += 1
+            return ('inc', val, self.unary())
+        if kind == 'op' and val == '&':
+            self.k += 1
+            return ('addr', self.unary())
+        if kind == 'op' and val == '(' and self.is_type(1):
+            self.k += 1
+            t = self.ctype()
+            self.take(')')
+            return ('cast', t, self.unary())
+        return self.postfix()
+
+    def postfix(self):
+        e = self.primary()
+        while True:
+            if self.at('.'):
+                self.k += 1
+                e = ('member', e, self.take()[1])
+            elif self.at('++') or self.at('--'):
+                e = ('inc', self.take()[1], e)
+            elif self.at('['):
+                self.k += 1
+                e = ('index', e, self.expr())
+                self.take(']')
+            elif self.at('->'):
+                raise FoldUnsupported('a pointer')
+            else:
+                return e
+
+    def primary(self):
+        kind, val = self.take()
+        if kind == 'num':
+            return ('num', val)
+        if (kind, val) == ('op', '('):
+            e = self.expr()
+            self.take(')')
+            return e
+        if kind != 'name':
+            raise FoldUnsupported('unexpected %r' % val)
+        if self.at('('):
+            self.k += 1
+            args = []
+            while not self.at(')'):
+                if self.is_type() and self.peek(1) == ('op', ','):
+                    args.append(('type', self.ctype()))
+                else:
+                    args.append(self.assign())
+                if self.at(','):
+                    self.k += 1
+            self.k += 1
+            return ('call', val, args)
+        return ('name', val)
+
+
+def _is_int(t):
+    return t in _INT_BITS
+
+
+def _is_float(t):
+    return t in ('f32', 'f64')
+
+
+def _promote(t):
+    if t in ('bool', 'cmp', 'i8', 'u8', 'i16', 'u16'):
+        return 'i32'
+    return t
+
+
+def _common(a, b):
+    """C's usual arithmetic conversions."""
+    if 'f64' in (a, b):
+        return 'f64'
+    if 'f32' in (a, b):
+        return 'f32'
+    a, b = _promote(a), _promote(b)
+    if a == b:
+        return a
+    sa, sb = a[0] == 'i', b[0] == 'i'
+    ra, rb = _INT_BITS[a], _INT_BITS[b]
+    if sa == sb:
+        return a if ra >= rb else b
+    u, s = (a, b) if not sa else (b, a)
+    if _INT_BITS[u] >= _INT_BITS[s]:
+        return u
+    return s  # the signed type holds every value of the unsigned one
+
+
+def _int_range(t):
+    bits = _INT_BITS[t]
+    return (-(1 << (bits - 1)), (1 << (bits - 1)) - 1) if t[0] == 'i' else (0, (1 << bits) - 1)
+
+
+def _float_literal(value, t):
+    import struct
+    if t == 'f32':
+        bits = struct.unpack('<I', struct.pack('<f', value))[0]
+        if struct.unpack('<f', struct.pack('<I', bits))[0] == value and value == int(value) and abs(value) < 2 ** 24:
+            return '%d.0_f32' % value
+        return 'f32::from_bits(0x%08x)' % bits
+    if value == int(value) and abs(value) < 2 ** 53:
+        return '%d.0_f64' % value
+    return 'f64::from_bits(0x%016x)' % struct.unpack('<Q', struct.pack('<d', value))[0]
+
+
+class FoldEmitter:
+    """One (opcode, bit size): the Rust statements of its body."""
+
+    def __init__(self, bit_size, scalars, vectors):
+        self.bit_size = bit_size
+        self.scopes = [dict(scalars)]
+        self.vectors = dict(vectors)
+        self.lines = []
+        self.depth = 3
+        # the value being made is the final one of its expression (GCC's
+        # operand order, `commutative_first`)
+        self.final = True
+
+    # names
+
+    def lookup(self, name):
+        for s in reversed(self.scopes):
+            if name in s:
+                return s[name]
+        return None
+
+    @staticmethod
+    def rust_var(name):
+        return name + '_' if name in _RUST_KEYWORDS else name
+
+    def out(self, line):
+        self.lines.append('    ' * self.depth + line)
+
+    # constants known when translating (bit_size, the float controls)
+
+    def const(self, e):
+        k = e[0]
+        if k == 'num':
+            t, v = self.int_literal(e[1])
+            return v
+        if k == 'name' and e[1] == 'bit_size':
+            return self.bit_size
+        if k == 'call' and e[1] in FOLD_FALSE:
+            return 0
+        if k == 'un' and e[1] == '!':
+            v = self.const(e[2])
+            return None if v is None else int(not v)
+        if k == 'bin' and e[1] in ('==', '!=', '<', '>', '<=', '>=', '&&', '||'):
+            a, b = self.const(e[2]), self.const(e[3])
+            if e[1] == '&&' and (a == 0 or b == 0):
+                return 0
+            if e[1] == '||' and ((a is not None and a != 0) or (b is not None and b != 0)):
+                return 1
+            if a is None or b is None:
+                return None
+            return int({'==': a == b, '!=': a != b, '<': a < b, '>': a > b, '<=': a <= b,
+                        '>=': a >= b, '&&': bool(a and b), '||': bool(a or b)}[e[1]])
+        return None
+
+    @staticmethod
+    def int_literal(text):
+        if not text.lower().startswith('0x') and (re.search(r'[.eE]', text) or text[-1] in 'fF'):
+            return None, None
+        m = re.match(r'(0[xX][0-9a-fA-F]+|\d+)([uUlL]*)$', text)
+        if not m:
+            raise FoldUnsupported('the literal %s' % text)
+        v = int(m.group(1), 16) if m.group(1)[:2] in ('0x', '0X') else int(m.group(1), 8 if m.group(1)[0] == '0' and len(m.group(1)) > 1 else 10)
+        suf = m.group(2).lower()
+        hexoct = m.group(1)[0] == '0' and len(m.group(1)) > 1
+        if 'u' in suf:
+            cands = ['u32', 'u64'] if 'l' not in suf else ['u64']
+        elif 'l' in suf:
+            cands = ['i64', 'u64'] if hexoct else ['i64']
+        else:
+            cands = ['i32', 'u32', 'i64', 'u64'] if hexoct else ['i32', 'i64']
+        for c in cands:
+            lo, hi = _int_range(c)
+            if lo <= v <= hi:
+                return c, v
+        raise FoldUnsupported('the literal %s' % text)
+
+    # conversions
+
+    def conv(self, code, f, t):
+        if f == t or (f == 'cmp' and t == 'bool'):
+            return code
+        if t == 'bool':
+            if f in ('cmp', 'bool'):
+                return code
+            return '(%s != %s)' % (code, '0.0' if _is_float(f) else '0')
+        if t == 'cmp':
+            return self.conv(code, f, 'bool')
+        if f in ('bool', 'cmp'):
+            if _is_float(t):
+                return '(%s as i32 as %s)' % (code, t)
+            return '(%s as %s)' % (code, t)
+        if _is_int(f) and _is_int(t):
+            return '(%s as %s)' % (code, t)
+        if _is_int(f) and _is_float(t):
+            return '(%s as %s)' % (code, t)
+        if _is_float(f) and _is_float(t):
+            return 'h::%s_to_%s(%s)' % (f, t, code)
+        if _is_float(f) and _is_int(t):
+            return 'h::%s_to_%s(%s)' % (f, t, code)
+        if f == 'cv' or t == 'cv':
+            raise FoldUnsupported('a nir_const_value converted to %s' % t)
+        raise FoldUnsupported('a conversion of %s to %s' % (f, t))
+
+    def truth(self, e):
+        code, t = self.expr(e)
+        return self.conv(code, t, 'bool')
+
+    # expressions: (Rust code, C type); 'cmp' is a C int that is 0 or 1,
+    # held as a Rust bool
+
+    def expr(self, e, emit=True):
+        k = e[0]
+        if k == 'num':
+            t, v = self.int_literal(e[1])
+            if t is None:
+                text = e[1]
+                ft = 'f32' if text[-1] in 'fF' else 'f64'
+                return _float_literal(float(text.rstrip('fF')), ft), ft
+            return ('%d_%s' % (v, t) if v >= 0 else '(%d_%s)' % (v, t)), t
+        if k == 'name':
+            n = e[1]
+            if n == 'bit_size':
+                return '%d_u32' % self.bit_size, 'u32'
+            if n == 'execution_mode':
+                return '0_u32', 'u32'
+            if n in ('true', 'false'):
+                return n, 'cmp'
+            if n in C_CONSTANTS:
+                t, v = C_CONSTANTS[n]
+                return ('%d_%s' % (v, t) if v >= 0 else '(%d_%s)' % (v, t)), t
+            t = self.lookup(n)
+            if t is None:
+                raise FoldUnsupported('the name %s' % n)
+            return self.rust_var(n), t
+        if k == 'member':
+            base = e[1]
+            if base[0] != 'name' or base[1] not in self.vectors:
+                raise FoldUnsupported('a member of %r' % (base,))
+            idx = 'xyzwefghijklmnop'.index(e[2])
+            return '%s[%d]' % (self.rust_var(base[1]), idx), self.vectors[base[1]]
+        if k == 'un':
+            op = e[1]
+            if op == '!':
+                return '(!%s)' % self.truth(e[2]), 'cmp'
+            code, t = self.expr(e[2], emit)
+            if t.startswith('vec') or t == 'cv':
+                raise FoldUnsupported('%s of a %s' % (op, t))
+            if _is_float(t):
+                if op == '~':
+                    raise FoldUnsupported('~ of a float')
+                return ('(-%s)' % code if op == '-' else code), t
+            p = _promote(t)
+            code = self.conv(code, t, p)
+            if op == '-':
+                return '%s.wrapping_neg()' % code, p
+            if op == '~':
+                return '(!%s)' % code, p
+            return code, p
+        if k == 'cast':
+            code, t = self.expr(e[2], emit)
+            return self.conv(code, t, e[1]), e[1]
+        if k == 'bin':
+            return self.binary(e[1], e[2], e[3], emit)
+        if k == 'cond':
+            c = self.const(e[1])
+            ca, ta = self.expr(e[2], emit and c != 0)
+            cb, tb = self.expr(e[3], emit and c != 1)
+            if ta == tb:
+                t = ta
+            elif all(x in _INT_BITS or x in ('f32', 'f64', 'bool', 'cmp') for x in (ta, tb)):
+                t = _common(ta, tb)
+            else:
+                raise FoldUnsupported('?: of %s and %s' % (ta, tb))
+            if c is not None:
+                return (self.conv(ca, ta, t) if c else self.conv(cb, tb, t)), t
+            return 'if %s { %s } else { %s }' % (self.truth(e[1]), self.conv(ca, ta, t), self.conv(cb, tb, t)), t
+        if k == 'call':
+            return self.call(e[1], e[2], emit)
+        if k in ('assign', 'inc'):
+            raise FoldUnsupported('an assignment inside an expression')
+        if k == 'index':
+            raise FoldUnsupported('an array')
+        raise FoldUnsupported('the expression %r' % (k,))
+
+    def binary(self, op, a, b, emit):
+        if op in ('&&', '||'):
+            c = self.const(('bin', op, a, b))
+            if c is not None:
+                return ('true' if c else 'false'), 'cmp'
+            return '(%s %s %s)' % (self.truth(a), op, self.truth(b)), 'cmp'
+        # GCC -O0's operand order, which decides the NaN of two NaN operands
+        # (SSE gives the first one's): see `commutative_first`
+        # (a left operand is kept in a register unless the right one is a
+        # memory operand; the right one is evaluated last)
+        final = self.final
+        self.final = self.is_mem(b)
+        ca, ta = self.expr(a, emit)
+        self.final = True
+        cb, tb = self.expr(b, emit)
+        self.final = final
+        for t in (ta, tb):
+            if t.startswith('vec') or t == 'cv':
+                raise FoldUnsupported('%s on a %s' % (op, t))
+        if op in ('<<', '>>'):
+            if not (_is_int(_promote(ta)) and _is_int(_promote(tb))):
+                raise FoldUnsupported('a shift of a float')
+            t = _promote(ta)
+            amount = self.conv(cb, tb, _promote(tb))
+            return '%s.wrapping_%s(%s as u32)' % (self.conv(ca, ta, t), 'shl' if op == '<<' else 'shr', amount), t
+        t = _common(ta, tb)
+        x, y = self.conv(ca, ta, t), self.conv(cb, tb, t)
+        if op in ('==', '!=', '<', '>', '<=', '>='):
+            return '(%s %s %s)' % (x, op, y), 'cmp'
+        if _is_float(t):
+            if op not in ('+', '-', '*', '/'):
+                raise FoldUnsupported('%s on a float' % op)
+            name = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div'}[op]
+            if op in ('+', '*') and not self.commutative_first(a, ta, b, tb, t, final):
+                x, y = y, x
+            return 'h::%s%s(%s, %s)' % (name, t[1:], x, y), t
+        if op in ('&', '|', '^'):
+            return '(%s %s %s)' % (x, op, y), t
+        name = {'+': 'wrapping_add', '-': 'wrapping_sub', '*': 'wrapping_mul', '/': 'wrapping_div',
+                '%': 'wrapping_rem'}[op]
+        return '%s.%s(%s)' % (x, name, y), t
+
+    def is_mem(self, e):
+        """A scalar variable, which GCC -O0 reads as a memory operand."""
+        return e[0] == 'name' and self.lookup(e[1]) in ('f32', 'f64')
+
+    def commutative_first(self, a, ta, b, tb, t, final):
+        """Is `a` the destination (first) operand of the SSE instruction GCC
+        -O0 makes for the float `a + b` or `a * b`? Read from the
+        disassembly of Mesa's nir_constant_expressions.c.o (evaluate_fadd,
+        evaluate_flrp, evaluate_fdot*): a variable `b` of the type is a
+        memory operand, so `a` is in the register; a variable `a` with a
+        computed `b` is swapped to the same form; with both in registers the
+        destination is the register the result goes to: the left one when
+        the result is kept for a later operation or is a call's argument,
+        the right one (evaluated last, in xmm0) when it is the final value or
+        a right operand."""
+        if self.is_mem(b) and tb == t:
+            return True
+        if self.is_mem(a) and ta == t:
+            return False
+        return not final
+
+    def call(self, name, args, emit):
+        if name in FOLD_FALSE:
+            return 'false', 'cmp'
+        if name in FOLD_CLASSIFY:
+            if len(args) != 1:
+                raise FoldUnsupported('%s with %d arguments' % (name, len(args)))
+            code, t = self.expr(args[0], emit)
+            if not _is_float(t):
+                raise FoldUnsupported('%s of a %s' % (name, t))
+            if emit and FOLD_CLASSIFY[name] not in FOLD_HELPER_FNS:
+                raise FoldUnsupported('%s (fold_helpers.rs has no %s)' % (name, FOLD_CLASSIFY[name]))
+            return 'h::%s(%s)' % (FOLD_CLASSIFY[name], code), 'cmp'
+        if name in ('MIN2', 'MAX2'):
+            return self.expr(('cond', ('bin', '<' if name == 'MIN2' else '>', args[0], args[1]),
+                              args[0], args[1]), emit)
+        if name == 'BITFIELD_MASK':
+            b = args[0]
+            return self.expr(('cond', ('bin', '==', b, ('num', '32')), ('un', '~', ('num', '0u')),
+                              ('bin', '-', ('bin', '<<', ('num', '1u'), ('bin', '&', b, ('num', '31'))),
+                               ('num', '1'))), emit)
+        if name == 'sizeof':
+            if len(args) != 1 or args[0][0] != 'name':
+                raise FoldUnsupported('sizeof of an expression')
+            t = self.lookup(args[0][1])
+            if t not in _INT_BITS and t not in ('f32', 'f64'):
+                raise FoldUnsupported('sizeof of a %s' % t)
+            return '%d_u64' % ((_INT_BITS.get(t) or int(t[1:])) // 8), 'u64'
+        if name in ('util_add_check_overflow', 'util_sub_check_overflow'):
+            # __builtin_add_overflow_p / __builtin_sub_overflow_p
+            # (HAVE___BUILTIN_*_OVERFLOW_P): does the exact sum fit the type?
+            if len(args) != 3 or args[0][0] != 'type' or not _is_int(args[0][1]):
+                raise FoldUnsupported('%s without an integer type' % name)
+            lo, hi = _int_range(args[0][1])
+            ca, ta = self.expr(args[1], emit)
+            cb, tb = self.expr(args[2], emit)
+            if not (_is_int(_promote(ta)) and _is_int(_promote(tb))):
+                raise FoldUnsupported('%s of a float' % name)
+            op = '+' if 'add' in name else '-'
+            return '!(%d..=%d).contains(&(%s as i128 %s %s as i128))' % (
+                lo, hi, self.conv(ca, ta, _promote(ta)), op, self.conv(cb, tb, _promote(tb))), 'cmp'
+        if name not in FOLD_HELPERS:
+            raise FoldUnsupported('the function %s' % name)
+        fn, params, ret = FOLD_HELPERS[name]
+        if emit and fn not in FOLD_HELPER_FNS:
+            raise FoldUnsupported('the function %s (fold_helpers.rs has no %s)' % (name, fn))
+        if len(args) != len(params):
+            raise FoldUnsupported('%s with %d arguments' % (name, len(args)))
+        codes = []
+        for a, p in zip(args, params):
+            if p.startswith('&'):
+                if a[0] != 'addr' or a[1][0] != 'name' or self.lookup(a[1][1]) != p[1:]:
+                    raise FoldUnsupported('%s: the address of a %s' % (name, p[1:]))
+                codes.append('&mut %s' % self.rust_var(a[1][1]))
+                continue
+            # an argument is made in a register and moved (GCC -O0)
+            final, self.final = self.final, False
+            code, t = self.expr(a, emit)
+            self.final = final
+            if p == 'cv' or t == 'cv':
+                if t != p:
+                    raise FoldUnsupported('%s: a %s for a %s' % (name, t, p))
+                codes.append(code)
+                continue
+            codes.append(self.conv(code, t, p))
+        return 'h::%s(%s)' % (fn, ', '.join(codes)), ret
+
+    # statements
+
+    def lvalue(self, e):
+        if e[0] == 'name':
+            t = self.lookup(e[1])
+            if t is None or t.startswith('vec'):
+                raise FoldUnsupported('an assignment to %s' % e[1])
+            return self.rust_var(e[1]), t
+        if e[0] == 'member':
+            return self.expr(e)
+        raise FoldUnsupported('an assignment to %r' % (e[0],))
+
+    def assign(self, e):
+        """An assignment (or a chain a = b = c) or ++/-- as a statement."""
+        if e[0] == 'inc':
+            return self.assign(('assign', '+=' if e[1] == '++' else '-=', e[2], ('num', '1')))
+        op, lhs, rhs = e[1], e[2], e[3]
+        code, t = self.lvalue(lhs)
+        if rhs[0] == 'assign':
+            self.assign(rhs)
+            rhs = rhs[2]
+        if op == '=':
+            rc, rt = self.expr(rhs)
+            if t == 'cv' or rt == 'cv':
+                if t != rt:
+                    raise FoldUnsupported('a %s assigned to a %s' % (rt, t))
+                self.out('%s = %s;' % (code, rc))
+                return
+            self.out('%s = %s;' % (code, self.conv(rc, rt, t)))
+            return
+        vc, vt = self.binary(op[:-1], lhs, rhs, True)
+        self.out('%s = %s;' % (code, self.conv(vc, vt, t)))
+
+    def statement(self, s):
+        k = s[0]
+        if k == 'block':
+            self.scopes.append({})
+            for x in s[1]:
+                self.statement(x)
+            self.scopes.pop()
+        elif k == 'expr':
+            e = s[1]
+            if e[0] in ('assign', 'inc'):
+                self.assign(e)
+            elif e[0] == 'call':
+                code, _ = self.expr(e)
+                self.out('%s;' % code)
+            else:
+                raise FoldUnsupported('an expression statement %r' % (e[0],))
+        elif k == 'decl':
+            t = s[1]
+            for name, init in s[2]:
+                if init == ('array',):
+                    raise FoldUnsupported('an array')
+                if init is None:
+                    self.out('let mut %s: %s = %s;' % (self.rust_var(name), self.rust_type(t), self.zero(t)))
+                else:
+                    c, it = self.expr(init)
+                    if t == 'cv' or it == 'cv':
+                        if t != it:
+                            raise FoldUnsupported('a %s initialised by a %s' % (t, it))
+                    else:
+                        c = self.conv(c, it, t)
+                    self.out('let mut %s: %s = %s;' % (self.rust_var(name), self.rust_type(t), c))
+                self.scopes[-1][name] = t
+        elif k == 'if':
+            c = self.const(s[1])
+            if c is not None:
+                if c:
+                    self.statement(s[2])
+                elif s[3] is not None:
+                    self.statement(s[3])
+                return
+            self.out('if %s {' % self.truth(s[1]))
+            self.nested(s[2])
+            if s[3] is not None:
+                self.out('} else {')
+                self.nested(s[3])
+            self.out('}')
+        elif k in ('for', 'while'):
+            if k == 'for':
+                init, cond, step, body = s[1], s[2], s[3], s[4]
+            else:
+                init, cond, step, body = None, s[1], None, s[2]
+            self.out('{')
+            self.depth += 1
+            self.scopes.append({})
+            if init is not None:
+                self.statement(init)
+            self.out('while %s {' % (self.truth(cond) if cond is not None else 'true'))
+            self.nested(body)
+            if step is not None:
+                self.depth += 1
+                if step[0] not in ('assign', 'inc'):
+                    raise FoldUnsupported('a for step %r' % (step[0],))
+                self.assign(step)
+                self.depth -= 1
+            self.out('}')
+            self.scopes.pop()
+            self.depth -= 1
+            self.out('}')
+        elif k == 'break':
+            self.out('break;')
+        else:
+            raise FoldUnsupported('the statement %r' % (k,))
+
+    def nested(self, s):
+        self.depth += 1
+        self.statement(s if s[0] == 'block' else ('block', [s]))
+        self.depth -= 1
+
+    @staticmethod
+    def rust_type(t):
+        return 'u64' if t == 'cv' else t
+
+    @staticmethod
+    def zero(t):
+        return {'bool': 'false', 'f32': '0.0', 'f64': '0.0'}.get(t, '0')
+
+
+def _type_add_size(t, bit_size):
+    return t if re.search(r'\d', t) else t + str(bit_size)
+
+
+def _c_type_of(t):
+    """A nir_constant_expressions.py type name (float32, int1, bool1, ...)
+    as its C type, here the Rust one."""
+    m = re.match(r'(int|uint|float|bool)(\d+)$', t)
+    base, bits = m.group(1), int(m.group(2))
+    if base == 'bool':
+        return 'bool'
+    if base == 'float':
+        return 'f64' if bits == 64 else 'f32'
+    if bits == 1:
+        return 'i8' if base == 'int' else 'u8'
+    return ('i' if base == 'int' else 'u') + str(bits)
+
+
+def _load(t, raw):
+    """The template's read of one source component of type t from its raw
+    bits (`_src[j][k]`, get_float_source for a float)."""
+    m = re.match(r'(int|uint|float|bool)(\d+)$', t)
+    base, bits = m.group(1), int(m.group(2))
+    if base == 'float':
+        if bits == 64:
+            return 'h::get_float_source_64(%s)' % raw
+        return 'h::f64_to_f32(h::get_float_source_%d(%s))' % (bits, raw)
+    if base == 'bool':
+        return '(%s & 1 != 0)' % raw if bits == 1 else '(%s as u32 != 0)' % raw
+    if bits == 1:
+        return '(-((%s & 1) as i8))' % raw if base == 'int' else '((%s & 1) as u8)' % raw
+    return '(%s as %s)' % (raw, _c_type_of(t))
+
+
+def _store(t, val):
+    """The template's store of one destination component of type t, as raw
+    bits."""
+    m = re.match(r'(int|uint|float|bool)(\d+)$', t)
+    base, bits = m.group(1), int(m.group(2))
+    if base == 'float':
+        if bits == 16:
+            return 'u64::from(h::float_to_half(%s))' % val
+        return 'u64::from(%s.to_bits())' % val
+    if base == 'bool':
+        return 'u64::from(%s)' % val if bits == 1 else 'u64::from((%s as i32).wrapping_neg() as u32)' % val
+    if bits == 1:
+        return 'u64::from(%s & 1 != 0)' % val
+    return 'u64::from(%s as u%d)' % (val, bits)
+
+
+def fold_op_bit_sizes(op):
+    """nir_constant_expressions.py op_bit_sizes, None when every type is
+    sized (the generated code then gets 32, nir_try_constant_fold_alu's
+    default)."""
+    na = sys.modules['nir_opcodes']
+    sizes = None
+    for t in [op.output_type] + list(op.input_types):
+        if not na.type_has_size(t):
+            s = set(na.type_sizes(t))
+            sizes = s if sizes is None else sizes & s
+    return sorted(sizes) if sizes is not None else None
+
+
+def fold_case(op, bit_size):
+    """The Rust body of evaluate_<op> for one bit size (the template's
+    evaluate_op), or FoldUnsupported."""
+    output_type = _type_add_size(op.output_type, bit_size)
+    input_types = [_type_add_size(t, bit_size) for t in op.input_types]
+    scalars, vectors = {}, {}
+    for j, t in enumerate(input_types):
+        if op.input_sizes[j]:
+            vectors['src%d' % j] = _c_type_of(t)
+        else:
+            scalars['src%d' % j] = _c_type_of(t)
+    ot = _c_type_of(output_type)
+    expr = op.render(output_type + '_t')
+    writes_dst = 'dst' in op.const_expr
+    if op.output_size:
+        vectors['dst'] = ot
+    else:
+        scalars['dst'] = ot
+    scalars['poison'] = 'bool'
+    em = FoldEmitter(bit_size, scalars, vectors)
+    for j, t in enumerate(input_types):
+        if op.input_sizes[j]:
+            # the template's struct: 16 members, those past the size 0
+            ct = _c_type_of(t)
+            vals = [_load(t, '_src[%d][%d]' % (j, k)) for k in range(op.input_sizes[j])]
+            vals += [FoldEmitter.zero(ct)] * (16 - len(vals))
+            em.out('let src%d: [%s; 16] = [%s];' % (j, ct, ', '.join(vals)))
+    if op.output_size == 0:
+        em.out('for _i in 0..num_components {')
+        em.depth += 1
+        em.out('let mut poison = false;')
+        for j, t in enumerate(input_types):
+            if not op.input_sizes[j]:
+                em.out('let src%d: %s = %s;' % (j, _c_type_of(t), _load(t, '_src[%d][_i]' % j)))
+        em.out('let mut dst: %s = %s;' % (ot, em.zero(ot)))
+        if writes_dst:
+            em.statement(_CParser(expr).program())
+        else:
+            em.statement(('expr', ('assign', '=', ('name', 'dst'), _CParser(expr).expr())))
+        em.out('_dst[_i] = %s;' % _store(output_type, 'dst'))
+        em.out('if poison {')
+        em.out('    poison_mask |= 1 << _i;')
+        em.out('}')
+        em.depth -= 1
+        em.out('}')
+    else:
+        em.out('let mut dst: [%s; 16] = [%s; 16];' % (ot, em.zero(ot)))
+        em.out('let mut poison = false;')
+        if writes_dst:
+            em.statement(_CParser(expr).program())
+        else:
+            e = _CParser(expr).expr()
+            for f in 'wzyx':
+                e = ('assign', '=', ('member', ('name', 'dst'), f), e)
+            em.statement(('expr', e))
+        for k in range(op.output_size):
+            em.out('_dst[%d] = %s;' % (k, _store(output_type, 'dst[%d]' % k)))
+    return em.lines
+
+
+# The functions fold_helpers.rs defines (read from the file, so a call of a
+# function it lacks is a refusal, not a build failure).
+FOLD_HELPERS_FILE = os.path.join(HERE, '..', '..', 'src', 'shaderc', 'online', 'mali', 'snir', 'fold_helpers.rs')
+FOLD_HELPER_FNS = set()
+
+
+def _fold_helper_fns():
+    if not FOLD_HELPER_FNS:
+        FOLD_HELPER_FNS.update(re.findall(r'^pub\(super\) fn (\w+)', _read(FOLD_HELPERS_FILE), re.M))
+    return FOLD_HELPER_FNS
+
+
+def gen_folds(mesa):
+    _fold_helper_fns()
+    names = sorted(mesa.opcodes)
+    rn = rust_names(names, 'opcodes')
+    out = header('fold.rs', [
+        'src/compiler/nir/nir_opcodes.py (the const_expr of each opcode), rendered',
+        'as src/compiler/nir/nir_constant_expressions.py renders them in C',
+    ], ['2014 Connor Abbott', '2014 Intel Corporation'], [
+        'The constant folds: `eval` is Mesa\'s `nir_eval_const_opcode` with the',
+        'float controls of a GL shader (execution mode 0). Each opcode\'s C',
+        'expression is translated per bit size with C\'s types made explicit;',
+        'the float operations, conversions and library calls are the functions',
+        'of fold_helpers.rs, which give the bits of Mesa\'s x86-64 build.',
+        '`REFUSED` lists what the translator left out: there `eval` gives None.',
+    ])
+    out.insert(out.index('#![cfg_attr(rustfmt, rustfmt_skip)]') + 1,
+               '#![allow(unused_mut, unused_variables, unused_assignments, unused_parens, unreachable_code, non_snake_case, '
+               'clippy::all)]')
+    out.append('use super::fold_helpers as h;')
+    out.append('use super::opcodes::NirOp;')
+    out.append('')
+    refused = []
+    bodies = []
+    for n in names:
+        op = mesa.opcodes[n]
+        sizes = fold_op_bit_sizes(op)
+        fixed = sizes is None
+        arms = []
+        for bs in (sizes or [32]):
+            try:
+                arms.append((bs, fold_case(op, bs)))
+            except FoldUnsupported as e:
+                refused.append((n, bs, str(e)))
+        if not arms:
+            continue
+        bodies.append((n, fixed, arms))
+    out.append('/// `nir_eval_const_opcode`: the `num_components` components of `op` at')
+    out.append('/// `bit_size` from the sources\' raw bits (`_src[j][k]`, as')
+    out.append('/// `nir_const_value`: the value in the low bits, a 1-bit value 0 or 1)')
+    out.append('/// into `_dst`; the poison mask. `bit_size` is the one')
+    out.append('/// `nir_try_constant_fold_alu` passes (an opcode whose types are all sized')
+    out.append('/// ignores it). None: `op` at `bit_size` is not translated (`REFUSED`).')
+    out.append('pub fn eval(op: NirOp, num_components: usize, bit_size: u32, _src: &[[u64; 16]], _dst: &mut [u64; 16]) -> Option<u16> {')
+    out.append('    match op {')
+    for n, _, _ in bodies:
+        out.append('        NirOp::%s => %s(num_components, bit_size, _src, _dst),' % (rn[n], 'evaluate_' + n))
+    out.append('        _ => None,')
+    out.append('    }')
+    out.append('}')
+    for n, fixed, arms in bodies:
+        out.append('')
+        out.append('fn evaluate_%s(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _dst: &mut [u64; 16]) -> Option<u16> {' % n)
+        out.append('    let mut poison_mask = 0u16;')
+        if fixed:
+            out.append('    {')
+            out.extend(arms[0][1])
+            out.append('    }')
+        else:
+            out.append('    match bit_size {')
+            for bs, lines in arms:
+                out.append('        %d => {' % bs)
+                out.extend(lines)
+                out.append('        }')
+            out.append('        _ => return None,')
+            out.append('    }')
+        out.append('    Some(poison_mask)')
+        out.append('}')
+    out.append('')
+    out.append('/// The opcodes and bit sizes `eval` refuses, with the translator\'s reason.')
+    out.append('pub static REFUSED: [(NirOp, u32, &str); %d] = [' % len(refused))
+    for n, bs, why in refused:
+        out.append('    (NirOp::%s, %d, "%s"),' % (rn[n], bs, why.replace('\\', '\\\\').replace('"', '\\"')))
+    out.append('];')
+    return out
+
+
 # One entry per generated file: its name in snir/ and the function that
 # makes its lines.
 OUTPUTS = [
@@ -1295,6 +2341,7 @@ OUTPUTS = [
     ('rules_opt.rs', gen_rules_opt),
     ('rules_late.rs', gen_rules_late),
     ('rules_bifrost.rs', gen_rules_bifrost),
+    ('fold.rs', gen_folds),
 ]
 
 
