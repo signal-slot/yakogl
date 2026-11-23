@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018-2022 Alyssa Rosenzweig, Collabora Ltd.
+// SPDX-FileCopyrightText: 2026 Collabora Ltd.
 // Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_mod_props.c,
 // bi_opt_dce.c, bi_opt_cse.c, bi_lower_swizzle.c, bi_opt_copy_prop.c,
-// bi_opt_constant_fold.c, compiler.h and valhall/va_optimize.c (MIT). The
+// bi_opt_constant_fold.c, bi_lower_mkvec_swz.c, compiler.h and
+// valhall/va_optimize.c (MIT). The
 // upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. See NOTICE.
 //! The BIR passes Mesa runs between selection and the Valhall lowering
@@ -381,8 +383,26 @@ pub fn lower_opt_instructions(p: &mut Prog<'_>) {
 /// `IADD.v2u16 x.hNN, 0` (`build_swz_v2i16_to` on Valhall, :92-102; the
 /// two halves in order a `MOV.i32`). varyconst_185_kindcost_fmul.expect.json:
 /// `IADD.v2u16 r1, r0.h00, 0x0` for the word `(x, x)`.
+///
+/// The byte vectors and swizzles only the shader NIR path makes
+/// (`MKVEC.v4i8` from `bi_opt_copy_prop`, `SWZ.v4i8` and `SWZ.v2i16` from
+/// `bi_lower_swizzle`) are lowered by [`early::lower_byte_vector`]; an
+/// instruction inserted for one is not visited again (Mesa inserts before
+/// the instruction it removes, `bi_foreach_instr_global_safe`).
 pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
-    for i in p.ins[..p.n].iter_mut() {
+    let mut k = 0;
+    while k < p.n {
+        if matches!(p.ins[k].op, Op::MkvecV4i8 | Op::SwzV4i8 | Op::SwzV2i16) {
+            #[cfg(any(test, feature = "host-test"))]
+            {
+                k = early::lower_byte_vector(p, k)?;
+                continue;
+            }
+            #[cfg(not(any(test, feature = "host-test")))]
+            return Err(MaliError::Defect(super::Defect::PseudoOp));
+        }
+        let i = &mut p.ins[k];
+        k += 1;
         if i.op != Op::MkvecV2i16 {
             continue;
         }
@@ -412,7 +432,10 @@ pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
 /// `va_lower_isel` (va_lower_isel.c:112-116) for the ops here: a `MUX`
 /// whose three sources are unswizzled is a `CSEL` (`bi_csel_from_mux`:
 /// `CSEL.u32.eq mask, 0, a, b`, the signed form since `.int_zero` compares
-/// with zero). The 16-bit form's CSEL (`CSEL.v2u16`) has no reference.
+/// with zero). The 16-bit form's CSEL (`CSEL.v2u16`) has no reference and
+/// no BIR op: refused ([`MaliError::BirLacksOp`]; the walks select no such
+/// MUX, the shader NIR path does, a 16-bit `bcsel_pan` of a pair whose
+/// condition is a whole word).
 pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
     for i in p.ins[..p.n].iter_mut() {
         if !matches!(i.op, Op::MuxI32 | Op::MuxV2i16) {
@@ -422,7 +445,7 @@ pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
             continue;
         }
         if i.op == Op::MuxV2i16 {
-            return Err(MaliError::Defect(super::Defect::Operand));
+            return Err(MaliError::BirLacksOp);
         }
         let srcs = [i.src[2], Src::of(Idx::Const(0)), i.src[0], i.src[1]];
         *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32, i.dests(), &srcs) };
@@ -438,8 +461,24 @@ pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
 /// swizzle (`va_op_dest_modifier_does_convert`: FADD.f32). An `IADD.s32`
 /// with a constant is `IADD_IMM.i32` (`va_op_add_imm`; case108_uniidx's
 /// `IADD_IMM.i32 r1, r1^, #0x10`, the array's byte offset).
+///
+/// A `MOV.i32` of a constant is `IADD_IMM.i32 0x0, #constant`
+/// (`va_lower_mov_imm`, va_optimize.c:53-63: the value as it is, its
+/// swizzle not applied).
 pub fn fuse_add_imm(p: &mut Prog<'_>) {
     for i in p.ins[..p.n].iter_mut() {
+        if i.op == Op::MovI32 {
+            if let Idx::Const(c) = i.src[0].idx {
+                let zero = Src::of(Idx::Const(0));
+                *i = Ins {
+                    flow: i.flow,
+                    slot: i.slot,
+                    block: i.block,
+                    ..Ins::new(Op::IaddImmI32(c), i.dests(), &[zero])
+                };
+            }
+            continue;
+        }
         if i.op == Op::IaddS32 {
             let Some(s) = (0..2).find(|&s| matches!(i.src[s].idx, Idx::Const(_))) else { continue };
             let other = i.src[1 - s];
@@ -830,6 +869,126 @@ mod early {
     use super::bir::{self, Dest, Idx, Ins, Msg, Op, Prog, Src, Swz, MAX_NODES};
     use super::size;
     use crate::shaderc::online::arena::Arena;
+
+    /* ---- bi_lower_mkvec_swz (bi_lower_mkvec_swz.c), the byte forms ---- */
+
+    /// `bi_is_zero` (compiler.h:533-537): the constant 0, whatever its
+    /// swizzle.
+    fn is_zero(s: &Src) -> bool {
+        s.idx == Idx::Const(0)
+    }
+
+    /// `bi_imm_u16(v)`: the constant's low half.
+    fn imm_u16(v: u32) -> Src {
+        Src::of(Idx::Const(v)).swz(Swz::H00)
+    }
+
+    /// `bi_i8_pair_as_i16` (bi_lower_mkvec_swz.c:11-34): two bytes as one
+    /// 16-bit lane, when they are one constant's or the two bytes of one
+    /// half in order.
+    fn i8_pair_as_i16(lo: Src, hi: Src) -> Option<Src> {
+        if let (Idx::Const(a), Idx::Const(b)) = (lo.idx, hi.idx) {
+            let lo_val = apply_swz(a, lo.swz) & 0xff;
+            let hi_val = apply_swz(b, hi.swz) & 0xff;
+            return Some(imm_u16(lo_val | hi_val << 8));
+        }
+        if lo.idx != hi.idx {
+            return None;
+        }
+        let (l, h) = (lane_of(lo.swz)?, lane_of(hi.swz)?);
+        (l & 1 == 0 && h == l + 1).then(|| lo.swz(if l == 0 { Swz::H00 } else { Swz::H11 }))
+    }
+
+    /// `build_swz_v2i16_to` (:92-102) on Valhall: a `MOV.i32` of the word
+    /// read in order, else `IADD.v2u16 x.swz, 0`.
+    fn swz_v2i16(dst: Dest, x: Src) -> Ins {
+        if x.swz == Swz::H01 {
+            Ins::new(Op::MovI32, &[dst], &[x])
+        } else {
+            Ins::new(Op::IaddV2u16, &[dst], &[x, Src::of(Idx::Const(0))])
+        }
+    }
+
+    /// `build_mkvec_v4i8_to` (:104-207) on Valhall (arch 10): the
+    /// instructions that make the four bytes `src` (each a byte lane) into
+    /// `dst`, in program order (the last form takes a temporary of `p`). A
+    /// form whose instruction the BIR does not have (`U8_TO_U32`,
+    /// `V2U8_TO_V2U16`, `LSHIFT_OR.v4i8`) is refused
+    /// ([`MaliError::BirLacksOp`]); so is a swizzle of one word's bytes
+    /// that is no 16-bit one, where Mesa asks whether `LSHIFT_OR.v4i8`
+    /// takes it.
+    fn mkvec_v4i8(p: &mut Prog<'_>, dst: Dest, src: [Src; 4]) -> Result<([Ins; 2], usize), MaliError> {
+        let nop = Ins::NOP;
+        let mut bytes = [0u8; 4];
+        for (b, s) in bytes.iter_mut().zip(&src) {
+            *b = lane_of(s.swz).ok_or(MaliError::Defect(super::super::Defect::Operand))?;
+        }
+        let consts = src.map(|s| match s.idx {
+            Idx::Const(c) => Some(c),
+            _ => None,
+        });
+        if consts.iter().all(Option::is_some) {
+            let mut v32 = 0u32;
+            for (k, (c, s)) in consts.iter().zip(&src).enumerate() {
+                v32 |= (apply_swz(c.unwrap_or(0), s.swz) & 0xff) << (8 * k);
+            }
+            return Ok(([Ins::new(Op::MovI32, &[dst], &[Src::of(Idx::Const(v32))]), nop], 1));
+        }
+        /* U8_TO_U32, V2U8_TO_V2U16 (:131-148) */
+        let zero = |k: usize| is_zero(&src[k]);
+        if (zero(1) && zero(2) && zero(3)) || (src[0].idx == src[2].idx && zero(1) && zero(3)) {
+            return Err(MaliError::BirLacksOp);
+        }
+        if src.iter().all(|s| s.idx == src[0].idx) {
+            if let Some(swz) = swz_from_bytes(bytes) {
+                if matches!(swz, Swz::H00 | Swz::H01 | Swz::H10 | Swz::H11) {
+                    return Ok(([swz_v2i16(dst, src[0].swz(swz)), nop], 1));
+                }
+                /* LSHIFT_OR.v4i8 when its swizzle takes it (:160-166) */
+                return Err(MaliError::BirLacksOp);
+            }
+        }
+        if let (Some(lo), Some(hi)) = (i8_pair_as_i16(src[0], src[1]), i8_pair_as_i16(src[2], src[3])) {
+            if is_zero(&hi) {
+                return Ok(([Ins::new(Op::U16ToU32, &[dst], &[lo]), nop], 1));
+            }
+            return Ok(([Ins::new(Op::MkvecV2i16, &[dst], &[lo, hi]), nop], 1));
+        }
+        let zero_src = Src::of(Idx::Const(0));
+        if zero(2) && zero(3) {
+            return Ok(([Ins::new(Op::MkvecV2i8, &[dst], &[src[0], src[1], zero_src]), nop], 1));
+        }
+        if src[2].idx == src[3].idx && bytes[2] == 0 && bytes[3] == 1 {
+            /* "src2 is implicitly read as .b01 by MKVEC.v2i8" */
+            let hi = src[2].swz(Swz::H01);
+            return Ok(([Ins::new(Op::MkvecV2i8, &[dst], &[src[0], src[1], hi]), nop], 1));
+        }
+        let t = p.temp()?;
+        let acc = Ins::new(Op::MkvecV2i8, &[Dest::ssa(t)], &[src[2], src[3], zero_src]);
+        Ok(([acc, Ins::new(Op::MkvecV2i8, &[dst], &[src[0], src[1], Src::ssa(t)])], 2))
+    }
+
+    /// `lower` (bi_lower_mkvec_swz.c:220-240) of the `MKVEC.v4i8`,
+    /// `SWZ.v4i8` or `SWZ.v2i16` at `k`: its instructions in its place.
+    /// The index past them.
+    pub(super) fn lower_byte_vector(p: &mut Prog<'_>, k: usize) -> Result<usize, MaliError> {
+        let i = p.ins[k];
+        let dst = i.dest[0];
+        let (new, n) = match i.op {
+            Op::MkvecV4i8 => mkvec_v4i8(p, dst, [i.src[0], i.src[1], i.src[2], i.src[3]])?,
+            /* `lower_swz_v4i8` (:209-222): each byte of the swizzle */
+            Op::SwzV4i8 => {
+                let b = swz_bytes(i.src[0].swz);
+                mkvec_v4i8(p, dst, b.map(|x| i.src[0].swz(lane(x))))?
+            }
+            _ => ([swz_v2i16(dst, i.src[0]), Ins::NOP], 1),
+        };
+        p.remove(k);
+        for (j, x) in new[..n].iter().enumerate() {
+            p.insert(k + j, Ins { flow: i.flow, block: i.block, ..*x })?;
+        }
+        Ok(k + n)
+    }
 
     /* ---- the swizzles of `enum bi_swizzle` (compiler.h:31-302) ---- */
 
@@ -1690,6 +1849,60 @@ mod early {
 
         fn prop(prog: &[Ins], values: u16, after_push: bool) -> Vec<Ins> {
             run(prog, values, |p, a| copy_prop(p, a, after_push).expect("propagates"))
+        }
+
+        /* ---- bi_lower_mkvec_swz's byte forms, va_lower_mov_imm ---- */
+
+        fn lower_mkvec(prog: &[Ins], values: u16) -> Result<Vec<Ins>, MaliError> {
+            let mut r = Ok(());
+            let out = run(prog, values, |p, _| r = super::super::lower_mkvec_swz(p));
+            r.map(|()| out)
+        }
+
+        /// Two halves' bytes in order are a `MKVEC.v2i16` of the halves
+        /// (`bi_i8_pair_as_i16`; the copy of a two-word fp16 colour that
+        /// `bi_opt_copy_prop` makes a `MKVEC.v4i8`, algfold_192_predlive).
+        #[test]
+        fn a_byte_vector_of_two_halves_is_a_mkvec_of_them() {
+            let prog =
+                [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B0), v(1).swz(Swz::B1), v(2).swz(Swz::B0), v(2).swz(Swz::B1)])];
+            let out = lower_mkvec(&prog, 4).unwrap();
+            assert_eq!(out, [i(Op::MkvecV2i16, &[3], &[v(1).swz(Swz::H00), v(2).swz(Swz::H00)])]);
+        }
+
+        /// Four constant bytes are one `MOV.i32`; a word's bytes in a
+        /// 16-bit order are its `SWZ.v2i16` (`IADD.v2u16 x.h10, 0`).
+        #[test]
+        fn constant_and_half_swizzled_byte_vectors_are_one_move() {
+            let prog = [i(
+                Op::MkvecV4i8,
+                &[3],
+                &[k(1).swz(Swz::B0), k(2).swz(Swz::B0), k(0x300).swz(Swz::B1), k(4).swz(Swz::B0)],
+            )];
+            assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::MovI32, &[3], &[k(0x0403_0201)])]);
+            let prog = [i(Op::SwzV4i8, &[3], &[v(1).swz(Swz::B2233)])];
+            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
+            let prog = [i(Op::SwzV2i16, &[3], &[v(1).swz(Swz::H10)])];
+            assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::IaddV2u16, &[3], &[v(1).swz(Swz::H10), k(0)])]);
+        }
+
+        /// A byte with three zero bytes above it is `U8_TO_U32`, which the
+        /// BIR does not have: refused, never another form.
+        #[test]
+        fn a_byte_vector_of_a_form_the_bir_lacks_is_refused() {
+            let prog =
+                [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), k(0).swz(Swz::B0), k(0).swz(Swz::B0)])];
+            assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
+        }
+
+        /// `va_lower_mov_imm`: a `MOV.i32` of a constant is `IADD_IMM.i32
+        /// 0x0, #c` (deqp_colourpair_rnd_fs_ck_madd's fp16 constant pairs,
+        /// `IADD_IMM.i32 r1, 0x0, #0x3C003400`).
+        #[test]
+        fn a_move_of_a_constant_is_an_add_immediate() {
+            let prog = [i(Op::MovI32, &[1], &[k(0x3c00_3400)])];
+            let out = run(&prog, 2, |p, _| super::super::fuse_add_imm(p));
+            assert_eq!(out, [i(Op::IaddImmI32(0x3c00_3400), &[1], &[k(0)])]);
         }
 
         /* ---- compiler.h's swizzle helpers ---- */

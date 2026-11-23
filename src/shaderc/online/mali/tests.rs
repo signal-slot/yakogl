@@ -1078,6 +1078,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "the front end makes every if condition a comparison's value or a bool value it refuses first \
              (IntValue for a constant, Arithmetic for a boolean operator, UniformType for a bool uniform)",
         ),
+        E::BirLacksOp => Some(
+            "only the shader NIR path (snir/, tests only) makes these forms; the walks' BIR has no MKVEC.v4i8 \
+             or SWZ.v4i8, and no 16-bit MUX of whole words",
+        ),
         E::IndexedLocal => Some(
             "the front end reads and writes a local at a run-time index by a select ladder over its slots or \
              lanes (lower.rs), which glsl.rs rewrites into Mesa's ilt trees; it emits no indexed LoadLocal or \
