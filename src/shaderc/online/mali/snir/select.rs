@@ -35,7 +35,7 @@
 //!   (`load_scratch`, `store_scratch`) is refused;
 //! - a fragment shader's texture look-up as `va_lower_tex` leaves it
 //!   ([`emit_tex`], `bi_emit_tex_valhall`): 2D and cube, at the computed
-//!   level, a bias or a given level.
+//!   level, a bias or a given level, a fetch, a shadow compare.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -1119,8 +1119,8 @@ fn tex_handle_indices(h: u32) -> Option<(u32, u32)> {
 ///
 /// The BIR's `TEX_SINGLE` has no gradient, gather or offset form and
 /// takes the handle's narrow word only: a look-up in another form is
-/// refused by name, as a 2D array or 3D one (no reference yet), one in a
-/// vertex shader and, until a reference checks them, a fetch and a shadow compare are.
+/// refused by name, as a 2D array or 3D one (no reference yet) and one in
+/// a vertex shader are.
 fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32) -> R<()> {
     if sh.stage != Stage::Fragment {
         return refuse("a texture look-up in a vertex shader");
@@ -1153,9 +1153,10 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     }
     /* the op and the level mode (:3526-3540) */
     let fetch = match tex.op {
-        TexOp::Tex | TexOp::Txb | TexOp::Txl => false,
+        TexOp::Tex | TexOp::Txb | TexOp::Txl | TexOp::Txd => false,
+        TexOp::Txf | TexOp::TxfMs => true,
         TexOp::Tg4 => return refuse("a texture gather (tg4: TEX_GATHER)"),
-        _ => return refuse("a texture op other than tex, txb and txl"),
+        _ => return refuse("a texture op other than tex, txb, txl, txd, txf and txf_ms"),
     };
     let lod = match (fetch, lod_mode) {
         (true, _) => LodMode::Fetch,
@@ -1166,8 +1167,8 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
         (false, _) => return refuse("a texture look-up at a gradient descriptor's level (grdesc)"),
     };
     let shadow = flags & tex_flags::COMPARE_ENABLE != 0;
-    if shadow {
-        return refuse("a shadow compare");
+    if shadow && fetch {
+        return defect();
     }
     /* `valhall_tex_dimension` (:3461-3486); the BIR has 2D arrays and 3D
      * textures, but no reference the selection reads has one (texmore_48
@@ -1183,8 +1184,8 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     };
     let (f16, bits) = match tex.dest_type {
         AluType::FLOAT16 => (true, 16u32),
-        AluType::FLOAT32 => (false, 32),
-        _ => return refuse("a texture look-up into other than float16 or float32"),
+        AluType::FLOAT32 | AluType::INT32 | AluType::UINT32 => (false, 32),
+        _ => return refuse("a texture look-up into other than float16, float32, int32 or uint32"),
     };
     let d = sh.instr(i).def;
     if u32::from(sh.def(d).bits) != bits {
