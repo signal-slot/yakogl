@@ -580,6 +580,19 @@ pub(crate) fn compile_to_ir_ordered<'a>(
     src: &'a str,
     mat_order: ir::MatOrder,
 ) -> R<'a, Lowered<'a>> {
+    compile_to_ir_with(a, stage, src, mat_order, false)
+}
+
+/// [`compile_to_ir_ordered`], and with `origins` the origin table
+/// ([`ir::Module::origin`]) recorded: what the Mali shader NIR reads. No
+/// other instruction or table changes with it.
+pub(crate) fn compile_to_ir_with<'a>(
+    a: &Arena<'a>,
+    stage: Stage,
+    src: &'a str,
+    mat_order: ir::MatOrder,
+    origins: bool,
+) -> R<'a, Lowered<'a>> {
     let pre = pp::preprocess(a, src)?;
     let ast = parser::resolve_io(a, parser::parse(a, pre.tokens)?, stage)?;
     /* The parser's input is consumed: the tree borrows the source's text
@@ -594,7 +607,7 @@ pub(crate) fn compile_to_ir_ordered<'a>(
         reflection.blocks = t.blocks;
         reflection.block_members = t.members;
     }
-    let mut module = lower_ordered(a, &ast, stage, &reflection, types, mat_order)?;
+    let mut module = lower_ordered(a, &ast, stage, &reflection, types, mat_order, origins)?;
     if pre.all_invariant {
         /* Section 4.6.1: "To force all output variables to be invariant,
          * use the pragma `#pragma STDGL invariant(all)`". Every output,
@@ -691,6 +704,8 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.lanes);
     blk!(m.prec);
     blk!(m.local_prec);
+    blk!(m.origin);
+    blk!(m.origin_args);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -826,6 +841,8 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         lanes: moved_slice(m.lanes, &map),
         prec: moved_slice(m.prec, &map),
         local_prec: moved_slice(m.local_prec, &map),
+        origin: moved_slice(m.origin, &map),
+        origin_args: moved_slice(m.origin_args, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -929,7 +946,7 @@ pub fn lower<'a>(
     reflection: &reflect::Reflection<'a>,
     types: ExprTypes<'a>,
 ) -> R<'a, ir::Module<'a>> {
-    lower_ordered(a, ast, stage, reflection, types, super::MAT_TIMES_VEC_ORDER)
+    lower_ordered(a, ast, stage, reflection, types, super::MAT_TIMES_VEC_ORDER, false)
 }
 
 /// [`lower`] with the matrix-product order given.
@@ -940,6 +957,7 @@ fn lower_ordered<'a>(
     reflection: &reflect::Reflection<'a>,
     types: ExprTypes<'a>,
     mat_order: ir::MatOrder,
+    origins: bool,
 ) -> R<'a, ir::Module<'a>> {
     let precs = precision::classify(a, ast, &types, stage)?;
     let mut l = Lower {
@@ -956,6 +974,9 @@ fn lower_ordered<'a>(
         prec: AVec::new(),
         kinds: AVec::new(),
         local_prec: AVec::new(),
+        origins,
+        origin: AVec::new(),
+        origin_args: AVec::new(),
         cur: Prec::High,
         cur_class: Prec::None,
         slot_prec: None,
@@ -995,11 +1016,16 @@ fn lower_ordered<'a>(
     if l.prec.len() != l.instrs.len() || l.lanes.len() != l.instrs.len() || l.local_prec.len() != l.locals.len() {
         return Err(Error::new(l.line, "precision", "the precision tables are out of step with the IR"));
     }
+    if origins && l.origin.len() != l.instrs.len() {
+        return Err(Error::new(l.line, "origin", "the origin table is out of step with the IR"));
+    }
     Ok(ir::Module {
         comps: a.alloc_copy(l.comps.as_slice())?,
         lanes: a.alloc_copy(l.lanes.as_slice())?,
         prec: a.alloc_copy(l.prec.as_slice())?,
         local_prec: a.alloc_copy(l.local_prec.as_slice())?,
+        origin: l.origin.into_slice(),
+        origin_args: l.origin_args.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1050,6 +1076,13 @@ struct Lower<'x, 'a> {
     /// The [`Prec`] of each local's storage, in step with
     /// [`Lower::locals`]. See [`ir::Module::local_prec`].
     local_prec: AVec<'a, Prec>,
+    /// The caller asked for the origin table ([`ir::Module::origin`]).
+    origins: bool,
+    /// The [`ir::Origin`] of each instruction, in step with
+    /// [`Lower::instrs`] when [`Lower::origins`], else empty.
+    origin: AVec<'a, ir::Origin>,
+    /// See [`ir::Module::origin_args`].
+    origin_args: AVec<'a, Src>,
     /// The [`Prec`] the instructions of the expression being lowered
     /// record ([`Precs::instr`]); High outside any expression (a copy the
     /// lowering makes is read at full width).
@@ -4321,14 +4354,21 @@ impl<'a> Lower<'_, 'a> {
                 return Err(self.err(name, "the type of this expression is not known"));
             };
             let m = self.matrix_value(arg, n, out)?;
-            return self.determinant(&m, n, out);
+            let start = self.instrs.len() as u32;
+            let d = self.determinant(&m, n, out)?;
+            self.builtin_origin(name, d, &m[..usize::from(n)], start)?;
+            return Ok(d);
         }
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
         if ids.len() > MAX_BUILTIN_ARGS {
             return Err(self.err(name, "this function call is not lowered yet"));
         }
         if self.ast.es3 && name == "modf" && ids.len() == 2 {
-            return self.modf(name, ids[0], ids[1], out);
+            /* the arguments are lowered inside: none recorded */
+            let start = self.instrs.len() as u32;
+            let f = self.modf(name, ids[0], ids[1], out)?;
+            self.builtin_origin(name, f, &[], start)?;
+            return Ok(f);
         }
         /* A matrix argument arrives as its N COLUMNS, one operand each, with
          * the column's own component count. That is not a convenience: a
@@ -4419,6 +4459,17 @@ impl<'a> Lower<'_, 'a> {
             r => r,
         };
         self.cur = outer;
+        if let Some(&Ok(r)) = lowered.as_ref() {
+            let mut vals = [Src::id(ValueId(0)); MAX_BUILTIN_OPERANDS];
+            let mut k = 0;
+            for o in ops {
+                if let Operand::Value { src, .. } = *o {
+                    vals[k] = src;
+                    k += 1;
+                }
+            }
+            self.builtin_origin(name, r, &vals[..k], start)?;
+        }
         match lowered {
             Some(r) => r,
             /* Not a built-in: a user-defined function, which needs inlining
@@ -5554,6 +5605,7 @@ impl<'a> Lower<'_, 'a> {
             _ => self.alu_l(ir::AluOp::Ineg, [one, one, one], w, out)?,
         };
         let new = self.alu_w(add, [old, step, step], w, out)?;
+        self.set_origin(new.val, ir::Origin::IncDec);
         self.store_lref(r, new, out)?;
         Ok((old, new))
     }
@@ -5584,6 +5636,7 @@ impl<'a> Lower<'_, 'a> {
                 let v = self.push_instr(Op::LoadLocal { local: col.id, index: None, comps: l.comps })?;
                 out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
                 let s2 = self.alu_w(ir::AluOp::Fadd, [Src::id(v), step, step], l.comps, out)?;
+                self.set_origin(s2.val, ir::Origin::IncDec);
                 self.store_local(col, s2, out)?;
             }
             return Ok(());
@@ -5608,6 +5661,7 @@ impl<'a> Lower<'_, 'a> {
             (UnOp::PreDec | UnOp::PostDec, ir::ScalarType::F32) => {
                 let neg = self.alu_l(ir::AluOp::Fneg, [one, one, one], l.comps, out)?;
                 let v = self.alu_l(ir::AluOp::Fadd, [Src::id(old), neg, neg], l.comps, out)?;
+                self.set_origin(v.val, ir::Origin::IncDec);
                 return self.store_local(l, v, out);
             }
             (UnOp::PreInc | UnOp::PostInc, ir::ScalarType::I32 | ir::ScalarType::U32) => ir::AluOp::Iadd,
@@ -5621,6 +5675,7 @@ impl<'a> Lower<'_, 'a> {
         /* The sum has the variable's width: `alu` records none, which
          * `Module::comps_of` answered as 4 for `r--` of a `vec2`. */
         let v = self.alu_l(add, [Src::id(old), one, one], l.comps, out)?;
+        self.set_origin(v.val, ir::Origin::IncDec);
         self.store_local(l, v, out)
     }
 
@@ -6218,14 +6273,10 @@ impl<'a> Lower<'_, 'a> {
             (BinOp::Add, ir::ScalarType::I32 | ir::ScalarType::U32) => {
                 self.alu_w(ir::AluOp::Iadd, [lv, rv, rv], want, out)
             }
-            (BinOp::Sub, ir::ScalarType::F32) => {
-                /* There is no `Fsub` in the kernel, on purpose: the ISA
-                 * carries negate as a source modifier, so `a + (-b)` costs
-                 * the same instruction and the back end folds the negate
-                 * into it. */
-                let neg = self.alu_w(ir::AluOp::Fneg, [rv, rv, rv], want, out)?;
-                self.alu_w(ir::AluOp::Fadd, [lv, neg, neg], want, out)
-            }
+            /* There is no `Fsub` in the kernel, on purpose: the ISA
+             * carries negate as a source modifier, so `a + (-b)` costs the
+             * same instruction and the back end folds the negate into it. */
+            (BinOp::Sub, ir::ScalarType::F32) => self.subtract(lv, rv, want, out),
             (BinOp::Sub, ir::ScalarType::I32 | ir::ScalarType::U32) => {
                 let neg = self.alu_w(ir::AluOp::Ineg, [rv, rv, rv], want, out)?;
                 self.alu_w(ir::AluOp::Iadd, [lv, neg, neg], want, out)
@@ -6234,14 +6285,11 @@ impl<'a> Lower<'_, 'a> {
             (BinOp::Mul, ir::ScalarType::I32 | ir::ScalarType::U32) => {
                 self.alu_w(ir::AluOp::Imul, [lv, rv, rv], want, out)
             }
-            (BinOp::Div, ir::ScalarType::F32) => {
-                /* Likewise no `Fdiv`: reciprocal then multiply. ES 1.00
-                 * section 4.5.1 does not require division to be correctly
-                 * rounded at any precision, which is what makes this the
-                 * standard lowering rather than a shortcut. */
-                let r = self.reciprocal(rv, want, out)?;
-                self.alu_w(ir::AluOp::Fmul, [lv, r, r], want, out)
-            }
+            /* Likewise no `Fdiv`: reciprocal then multiply. ES 1.00 section
+             * 4.5.1 does not require division to be correctly rounded at
+             * any precision, which is what makes this the standard lowering
+             * rather than a shortcut. */
+            (BinOp::Div, ir::ScalarType::F32) => self.divide(lv, rv, want, out),
             (BinOp::Div, ir::ScalarType::I32) => self.alu_w(ir::AluOp::Idiv, [lv, rv, rv], want, out),
             (BinOp::Div, ir::ScalarType::U32) => self.alu_w(ir::AluOp::Udiv, [lv, rv, rv], want, out),
             /* ES 3.00 section 5.9's integer operators. */
@@ -6665,8 +6713,10 @@ impl<'a> Lower<'_, 'a> {
         let scale = |j: usize| Src { val: vec.val, swizzle: [vec.swizzle[j]; 4] };
         let first = order[0];
         let mut acc = self.alu(ir::AluOp::Fmul, [cols[first], scale(first), scale(first)], out)?;
+        self.set_origin(acc.val, ir::Origin::MatVec);
         for &j in &order[1..n as usize] {
             acc = self.alu(ir::AluOp::Ffma, [cols[j], scale(j), acc], out)?;
+            self.set_origin(acc.val, ir::Origin::MatVec);
         }
         Ok(acc)
     }
@@ -6795,15 +6845,21 @@ impl<'a> Lower<'_, 'a> {
             let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
             /* ES 3.00 section 8.6's matrix functions (the checker admits
              * them only in an ES 3.00 source). */
+            let start = self.instrs.len() as u32;
             match (name, ids.len()) {
                 /* transpose(matCxR) is a matRxC: this value's n columns are
                  * the argument's rows. */
                 ("transpose", 1) => {
                     let ac = r;
                     let m_cols = self.matrix_value(ids[0], ac, out)?;
-                    return self.transpose_columns(&m_cols, ac, n, out);
+                    let cols = self.transpose_columns(&m_cols, ac, n, out)?;
+                    return self.builtin_columns(name, cols, n, &m_cols[..usize::from(ac)], start);
                 }
-                ("inverse", 1) => return self.matrix_inverse(ids[0], n, out),
+                /* the argument is lowered inside: none recorded */
+                ("inverse", 1) => {
+                    let cols = self.matrix_inverse(ids[0], n, out)?;
+                    return self.builtin_columns(name, cols, n, &[], start);
+                }
                 /* outerProduct(c, rv): column j is c scaled by rv[j]; c has
                  * the rows, rv the columns. */
                 ("outerProduct", 2) => {
@@ -6814,7 +6870,7 @@ impl<'a> Lower<'_, 'a> {
                         let k = lane_of(rv, j as u8);
                         *col = self.alu_w(ir::AluOp::Fmul, [c, k, k], r, out)?;
                     }
-                    return Ok(cols);
+                    return self.builtin_columns(name, cols, n, &[c, rv], start);
                 }
                 _ => {}
             }
@@ -6825,7 +6881,10 @@ impl<'a> Lower<'_, 'a> {
                 for (j, c) in cols.iter_mut().enumerate().take(n as usize) {
                     *c = self.alu_w(ir::AluOp::Fmul, [a[j], b[j], b[j]], r, out)?;
                 }
-                return Ok(cols);
+                let mut args = [Src::id(ValueId(0)); 8];
+                args[..n as usize].copy_from_slice(&a[..n as usize]);
+                args[n as usize..2 * n as usize].copy_from_slice(&b[..n as usize]);
+                return self.builtin_columns(name, cols, n, &args[..2 * n as usize], start);
             }
             return Err(self.err(name, "this matrix expression is not lowered yet"));
         }
@@ -7196,15 +7255,9 @@ impl<'a> Lower<'_, 'a> {
     fn columnwise(&mut self, op: BinOp, a: Src, b: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
         match op {
             BinOp::Add => self.alu_w(ir::AluOp::Fadd, [a, b, b], n, out),
-            BinOp::Sub => {
-                let nb = self.alu_w(ir::AluOp::Fneg, [b, b, b], n, out)?;
-                self.alu_w(ir::AluOp::Fadd, [a, nb, nb], n, out)
-            }
+            BinOp::Sub => self.subtract(a, b, n, out),
             BinOp::Mul => self.alu_w(ir::AluOp::Fmul, [a, b, b], n, out),
-            BinOp::Div => {
-                let r = self.reciprocal(b, n, out)?;
-                self.alu_w(ir::AluOp::Fmul, [a, r, r], n, out)
-            }
+            BinOp::Div => self.divide(a, b, n, out),
             _ => Err(self.err(op.text(), "this matrix expression is not lowered yet")),
         }
     }
@@ -9125,7 +9178,76 @@ impl<'a> Lower<'_, 'a> {
         self.lanes.push(self.a, lanes)?;
         self.prec.push(self.a, p)?;
         self.kinds.push(self.a, kind)?;
+        if self.origins {
+            self.origin.push(self.a, ir::Origin::Plain)?;
+        }
         Ok(id)
+    }
+
+    /// Record `o` as the origin of `v` ([`ir::Module::origin`]); nothing
+    /// when the caller did not ask for the table.
+    fn set_origin(&mut self, v: ValueId, o: ir::Origin) {
+        if let Some(x) = self.origin.as_mut_slice().get_mut(v.0 as usize) {
+            *x = o;
+        }
+    }
+
+    /// Keep `args` in [`ir::Module::origin_args`]: (first, count), or
+    /// (0, 0) when the caller did not ask for the table.
+    fn origin_args(&mut self, args: &[Src]) -> R<'a, (u32, u8)> {
+        if !self.origins {
+            return Ok((0, 0));
+        }
+        let first = self.origin_args.len() as u32;
+        self.origin_args.extend_from_slice(self.a, args)?;
+        Ok((first, args.len() as u8))
+    }
+
+    /// The value `r` is the result of the built-in `name`, called with
+    /// `args`, when its expansion made it: an instruction at or past
+    /// `start`, where the call's own instructions begin.
+    fn builtin_origin(&mut self, name: &str, r: Src, args: &[Src], start: u32) -> R<'a, ()> {
+        if !self.origins || r.val.0 < start {
+            return Ok(());
+        }
+        let Some(id) = builtin_call::builtin_id(name) else { return Ok(()) };
+        let args = self.origin_args(args)?;
+        self.set_origin(r.val, ir::Origin::Builtin { id, args });
+        Ok(())
+    }
+
+    /// The columns `cols` (`n` of them) of a call to the matrix built-in
+    /// `name`, each recorded as its result ([`Lower::builtin_origin`]).
+    fn builtin_columns(&mut self, name: &str, cols: [Src; 4], n: u8, args: &[Src], start: u32) -> R<'a, [Src; 4]> {
+        let Some(id) = builtin_call::builtin_id(name).filter(|_| self.origins) else { return Ok(cols) };
+        let args = self.origin_args(args)?;
+        for c in &cols[..usize::from(n.min(4))] {
+            if c.val.0 >= start {
+                self.set_origin(c.val, ir::Origin::Builtin { id, args });
+            }
+        }
+        Ok(cols)
+    }
+
+    /// `a - b`: the front end's `fadd(a, fneg(b))`, recorded as a
+    /// subtraction ([`ir::Origin::Sub`]).
+    fn subtract(&mut self, a: Src, b: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let nb = self.alu_w(ir::AluOp::Fneg, [b, b, b], n, out)?;
+        let d = self.alu_w(ir::AluOp::Fadd, [a, nb, nb], n, out)?;
+        self.set_origin(d.val, ir::Origin::Sub);
+        Ok(d)
+    }
+
+    /// `a / b`: a reciprocal and a multiply ([`Lower::reciprocal`]),
+    /// recorded as a division ([`ir::Origin::Div`]), with the divisor when
+    /// its reciprocal was folded.
+    fn divide(&mut self, a: Src, b: Src, n: u8, out: &mut AVec<'a, Node>) -> R<'a, Src> {
+        let r = self.reciprocal(b, n, out)?;
+        let q = self.alu_w(ir::AluOp::Fmul, [a, r, r], n, out)?;
+        let folded = !matches!(self.instrs.as_slice().get(r.val.0 as usize), Some(Op::Alu(ir::AluOp::Frcp, _)));
+        let literal = if folded { Some(self.origin_args(&[b])?.0) } else { None };
+        self.set_origin(q.val, ir::Origin::Div { literal });
+        Ok(q)
     }
 
     /// The [`ir::ValueKind`] of `op` ([`ir::Op::value_kind`]), over the
@@ -16840,5 +16962,226 @@ mod powervr_word_pins {
              08000043368200c0c1440840000044ff368200c0c2440843000040ff34820087000000413582008780010000004255a0\
              060800800400003055a0000804c40000003057a0040805c000000030f2ffffff44a08005000000ff050001080000"
         );
+    }
+}
+
+/// The origin table ([`ir::Module::origin`]): one test per kind, and the
+/// proof that recording it moves nothing else.
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+    extern crate std;
+    use std::format;
+    use std::string::String;
+    use std::vec::Vec;
+
+    /// The stage `src` with the table (Mesa's matrix order, the Mali's).
+    fn with_origins<'a>(buf: &'a mut [u8], src: &'a str, stage: Stage) -> Lowered<'a> {
+        let a = Arena::new(buf);
+        match compile_to_ir_with(&a, stage, src, ir::MatOrder::MesaGlsl, true) {
+            Ok(l) => l,
+            Err(e) => panic!("expected success, got line {} at {:?}: {}", e.line, e.tok, e.msg),
+        }
+    }
+
+    /// Each non-`Plain` origin, as (value, origin), in value order.
+    fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
+        (0..m.instrs.len() as u32)
+            .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
+            .filter(|(_, o)| *o != ir::Origin::Plain)
+            .collect()
+    }
+
+    const VS: &str = "attribute vec4 a; uniform vec4 u; uniform mat4 m; uniform mat2 n;\n";
+
+    #[test]
+    fn the_table_is_recorded_only_when_asked() {
+        let src = "attribute vec4 a; uniform vec4 u; void main() { gl_Position = a - u; }";
+        let mut buf = std::vec![0u8; 1 << 18];
+        let a = Arena::new(&mut buf);
+        let l = compile_to_ir(&a, Stage::Vertex, src).expect("lowers");
+        assert!(l.module.origin.is_empty() && l.module.origin_args.is_empty());
+        assert_eq!(l.module.origin_of(ValueId(0)), None, "no table is unknown, not Plain");
+        let mut buf = std::vec![0u8; 1 << 18];
+        let l = with_origins(&mut buf, src, Stage::Vertex);
+        assert_eq!(l.module.origin.len(), l.module.instrs.len());
+    }
+
+    /// `a - b` is an `Fadd` of an `Fneg`; the add is the subtraction. A
+    /// negation the source wrote stays `Plain`, and so does its add.
+    #[test]
+    fn a_subtraction_is_recorded_on_its_add() {
+        for (body, subs) in [
+            ("gl_Position = a - u;", 1),
+            ("gl_Position = a + (-u);", 0),
+            ("vec4 t = a; t -= u; gl_Position = t;", 1),
+            ("mat2 k = n - mat2(a.x); gl_Position = vec4(k[0], k[1]);", 2),
+        ] {
+            let src = format!("{VS}void main() {{ {body} }}");
+            let mut buf = std::vec![0u8; 1 << 18];
+            let l = with_origins(&mut buf, &src, Stage::Vertex);
+            let m = &l.module;
+            let got = marked(m);
+            assert_eq!(got.len(), subs, "{body}: {got:?}");
+            for (v, o) in got {
+                assert_eq!(o, ir::Origin::Sub, "{body}");
+                let Op::Alu(ir::AluOp::Fadd, s) = m.instrs[v as usize] else { panic!("{body}: not an add") };
+                assert!(matches!(m.instrs[s[1].val.0 as usize], Op::Alu(ir::AluOp::Fneg, _)), "{body}");
+            }
+        }
+    }
+
+    /// `a / b` is an `Fmul` of an `Frcp`; by a literal, of the folded
+    /// reciprocal, and the divisor is kept. A product the source wrote
+    /// stays `Plain`, by the same constant too.
+    #[test]
+    fn a_division_is_recorded_on_its_multiply() {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let src = format!("{VS}void main() {{ gl_Position = a / u; }}");
+        let l = with_origins(&mut buf, &src, Stage::Vertex);
+        let m = &l.module;
+        let [(v, o)] = marked(m)[..] else { panic!("{:?}", marked(m)) };
+        assert_eq!(o, ir::Origin::Div { literal: None });
+        let Op::Alu(ir::AluOp::Fmul, s) = m.instrs[v as usize] else { panic!("not a multiply") };
+        assert!(matches!(m.instrs[s[1].val.0 as usize], Op::Alu(ir::AluOp::Frcp, _)));
+
+        let mut buf = std::vec![0u8; 1 << 18];
+        let src = format!("{VS}void main() {{ gl_Position = a / vec4(2.0, 4.0, 8.0, 16.0); }}");
+        let l = with_origins(&mut buf, &src, Stage::Vertex);
+        let m = &l.module;
+        let [(_, ir::Origin::Div { literal: Some(k) })] = marked(m)[..] else { panic!("{:?}", marked(m)) };
+        let d = m.origin_args[k as usize];
+        let Op::ConstF32(bits) = m.instrs[d.val.0 as usize] else { panic!("the divisor is no constant") };
+        let lanes: Vec<f32> = d.swizzle.iter().map(|&c| f32::from_bits(bits[c as usize])).collect();
+        assert_eq!(lanes, [2.0, 4.0, 8.0, 16.0], "the divisor, not its reciprocal");
+
+        for body in ["gl_Position = a * 0.5;", "gl_Position = a * u;"] {
+            let mut buf = std::vec![0u8; 1 << 18];
+            let src = format!("{VS}void main() {{ {body} }}");
+            let l = with_origins(&mut buf, &src, Stage::Vertex);
+            assert_eq!(marked(&l.module), [], "{body}");
+        }
+    }
+
+    /// The add of each `++` and `--`, of a whole variable, a lane or a
+    /// matrix column; not a subtraction.
+    #[test]
+    fn an_increment_or_decrement_is_recorded_on_its_add() {
+        for (body, adds) in [
+            ("float x = a.x; x--; gl_Position = vec4(x);", 1),
+            ("vec4 t = a; t++; gl_Position = t;", 1),
+            ("float x = a.x; gl_Position = vec4(--x, x++, 0.0, 1.0);", 2),
+            ("vec4 t = a; t.y--; gl_Position = t;", 1),
+            ("mat2 k = n; k--; gl_Position = vec4(k[0], k[1]);", 2),
+        ] {
+            let src = format!("{VS}void main() {{ {body} }}");
+            let mut buf = std::vec![0u8; 1 << 18];
+            let l = with_origins(&mut buf, &src, Stage::Vertex);
+            let m = &l.module;
+            let got = marked(m);
+            assert_eq!(got.len(), adds, "{body}: {got:?}");
+            for (v, o) in got {
+                assert_eq!(o, ir::Origin::IncDec, "{body}");
+                assert!(matches!(m.instrs[v as usize], Op::Alu(ir::AluOp::Fadd, _)), "{body}");
+            }
+        }
+    }
+
+    /// Each term of `m * v` (the `Fmul` and the `Ffma`s), and nothing else.
+    #[test]
+    fn a_matrix_product_s_terms_are_recorded() {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let src = format!("{VS}void main() {{ gl_Position = m * a + u; }}");
+        let l = with_origins(&mut buf, &src, Stage::Vertex);
+        let m = &l.module;
+        let got = marked(m);
+        let ops: Vec<ir::AluOp> = got
+            .iter()
+            .map(|&(v, o)| {
+                assert_eq!(o, ir::Origin::MatVec);
+                let Op::Alu(a, _) = m.instrs[v as usize] else { panic!("not an ALU value") };
+                a
+            })
+            .collect();
+        use ir::AluOp::{Ffma, Fmul};
+        assert_eq!(ops, [Fmul, Ffma, Ffma, Ffma]);
+    }
+
+    /// A built-in's result names the built-in and its value arguments; the
+    /// steps of its expansion stay `Plain`.
+    #[test]
+    fn a_built_in_s_result_is_recorded_with_its_arguments() {
+        for (body, name, args) in [
+            ("gl_Position = vec4(normalize(a.xyz), 1.0);", "normalize", 1),
+            ("gl_Position = clamp(a, 0.0, 1.0);", "clamp", 3),
+            ("gl_Position = vec4(distance(a, u));", "distance", 2),
+            ("gl_Position = sin(a);", "sin", 1),
+            ("mat2 k = matrixCompMult(n, n); gl_Position = vec4(k[0], k[1]);", "matrixCompMult", 4),
+        ] {
+            let src = format!("{VS}void main() {{ {body} }}");
+            let mut buf = std::vec![0u8; 1 << 18];
+            let l = with_origins(&mut buf, &src, Stage::Vertex);
+            let m = &l.module;
+            let got = marked(m);
+            assert!(!got.is_empty(), "{body}");
+            for (v, o) in &got {
+                let ir::Origin::Builtin { id, args: a } = *o else { panic!("{body}: {o:?}") };
+                assert_eq!(builtin_call::builtin_name(id), Some(name), "{body}");
+                let a = m.origin_args_of(a);
+                assert_eq!(a.len(), args, "{body}");
+                assert!(a.iter().all(|s| s.val.0 < *v), "{body}: an argument after its call");
+            }
+            /* one result, or one per column of a matrix */
+            assert_eq!(got.len(), if name == "matrixCompMult" { 2 } else { 1 }, "{body}: {got:?}");
+        }
+    }
+
+    /// Recording the table changes nothing else of the module, the
+    /// precision tables included (docs/notes/mali-shader-nir.md, section
+    /// 4.4), on every stage of every committed Mali reference pair; and
+    /// `relocate` moves the table with the module.
+    #[test]
+    fn the_table_moves_nothing_else_on_the_reference_pairs() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .expect("the reference directory")
+            .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
+            .collect();
+        names.sort();
+        let (mut stages, mut marked_values) = (0usize, 0usize);
+        let mut buf = std::vec![0u8; 4 << 20];
+        for n in &names {
+            for (ext, stage) in [("vert", Stage::Vertex), ("frag", Stage::Fragment)] {
+                let Ok(src) = std::fs::read_to_string(format!("{dir}/{n}.{ext}")) else { continue };
+                let lower = |buf: &mut [u8], origins: bool| -> Result<(String, Vec<ir::Origin>, usize), String> {
+                    let a = Arena::new(buf);
+                    let text = a.alloc_str(&src).map_err(|_| String::from("scratch"))?;
+                    let mark = a.used();
+                    let l = compile_to_ir_with(&a, stage, text, ir::MatOrder::MesaGlsl, origins)
+                        .map_err(|e| format!("{}: {}", e.tok, e.msg))?;
+                    let before: Vec<ir::Origin> = l.module.origin.to_vec();
+                    let args = l.module.origin_args.len();
+                    let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
+                    assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
+                    assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
+                    let rest = ir::Module { origin: &[], origin_args: &[], ..l.module };
+                    Ok((format!("{rest:?}"), before, args))
+                };
+                let without = lower(&mut buf, false);
+                let with = lower(&mut buf, true);
+                match (without, with) {
+                    (Ok((a, none, _)), Ok((b, table, _))) => {
+                        assert!(none.is_empty(), "{n}.{ext}: a table nobody asked for");
+                        assert_eq!(a, b, "{n}.{ext}: the module moved with the table");
+                        stages += 1;
+                        marked_values += table.iter().filter(|o| **o != ir::Origin::Plain).count();
+                    }
+                    (Err(a), Err(b)) => assert_eq!(a, b, "{n}.{ext}"),
+                    (a, b) => panic!("{n}.{ext}: {:?} against {:?}", a.err(), b.err()),
+                }
+            }
+        }
+        std::println!("{stages} stages lowered alike with and without the table; {marked_values} values not Plain");
+        assert!(stages > 2000, "the reference pairs are read");
     }
 }
