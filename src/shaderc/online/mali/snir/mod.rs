@@ -44,6 +44,11 @@
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
 pub mod builtins;
+pub mod fold;
+mod fold_helpers;
+mod fold_libm;
+#[cfg(test)]
+mod fold_tests;
 pub mod from_ir;
 #[cfg(test)]
 mod from_ir_tests;
