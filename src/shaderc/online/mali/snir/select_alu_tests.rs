@@ -137,10 +137,20 @@ fn u2u32_of_a_16bit_lane_selects_as_mesa() {
     rows_select_as_mesa(&[("intuni_intrt", row(Alu::U2u32, 32, 1))]);
 }
 
+/// `umax` of two 32-bit integers, `bi_csel_to(b, nir_type_uint, 32, dst,
+/// s0, s1, s0, s1, BI_CMPF_GT)` (bifrost_compile.c:3066-3071): `CSEL.u32.gt`
+/// (deqp_fclane_bcast_compare_float's bvec2 `==` of two bool uniforms).
+const UMAX: [(&str, Row); 1] = [("deqp_fclane_bcast_compare_float", row(Alu::Umax, 32, 1))];
+
+#[test]
+fn umax_selects_as_mesa() {
+    rows_select_as_mesa(&UMAX);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 5] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16];
+    let lists: [&[(&str, Row)]; 6] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
