@@ -1,11 +1,1673 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//
-//! The shader NIR (docs/notes/mali-shader-nir.md): Mesa's NIR for the Mali
-//! back end's front half. Compiled only for tests and `host-test` until a
-//! stage class moves to it (the note's section 7.4).
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// SPDX-FileCopyrightText: 2014 Connor Abbott
+// SPDX-FileCopyrightText: 2014-2015 Broadcom
+// SPDX-FileCopyrightText: 2021 Google
+// Derived from Mesa 26.2.1 src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h,
+// nir_builder.c and nir_control_flow.c (MIT; holders from those files'
+// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
+// our changes are Apache-2.0. See NOTICE.
+//! The shader NIR: Mesa's NIR data structure, in the scratch arena.
+//!
+//! The design is docs/notes/mali-shader-nir.md, section 2.2. This is the
+//! structure every later step of that note builds on: SSA defs with a bit
+//! size and a component count, sources linked into their def's use list,
+//! instructions in blocks, blocks in a control-flow tree, variables, and a
+//! builder. The words the back end emits depend on the order of use lists
+//! (nir_search, copy_prop, the vectoriser and `opt_move` walk them), so the
+//! lists are intrusive doubly linked lists kept in Mesa's order:
+//!
+//! - inserting an instruction appends each of its sources, in source order,
+//!   at the tail of its def's list (`add_defs_uses`, nir.c:1258-1262,
+//!   `add_use_cb` :1231-1238), then numbers its def (`ssa_alloc++`,
+//!   :1241-1256);
+//! - rewriting a source unlinks it and appends it at the tail of the new
+//!   def's list (`nir_src_rewrite`, nir.h:4873-4880);
+//! - rewriting all uses walks the old list in order, `if` uses included, so
+//!   they arrive at the new list's tail in the old order
+//!   (`nir_def_rewrite_uses`, nir.c:1739-1745);
+//! - removing an instruction unlinks its sources (`nir_instr_remove_v`,
+//!   nir.c:1363-1376); its def keeps its index.
+//!
+//! The crate's rules hold (arena.rs): no heap, indices instead of pointers,
+//! and running out of scratch is a refusal ([`MaliError::OutOfScratch`]).
+//! The ids are `u32` indices into the [`Shader`]'s arena vectors; `NONE`
+//! is Mesa's NULL. Nothing is freed: a removed instruction stays in its
+//! vector, unlinked, as a `nir_instr_remove` without `nir_instr_free`.
+//!
+//! What is not here yet: the control-flow editing of nir_control_flow.c
+//! (splitting blocks, inserting `if`s and loops, jumps). The types hold
+//! them (an `if` condition is a use in its def's list, [`Parent::If`]), but
+//! only milestone M4 builds them; inserting a jump is refused until then.
+//! The opcode and intrinsic tables ([`opcodes`], [`intrinsics`]) are
+//! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
 pub mod intrinsics;
 pub mod opcodes;
+pub mod print;
 #[cfg(test)]
 mod tables_tests;
+#[cfg(test)]
+mod tests;
+
+pub use intrinsics::{NirIndex, NirIndexInfo, NirIntrinsic, NirIntrinsicInfo, MAX_CONST_INDEX};
+pub use opcodes::{alu_type, fp, NirOp, NirOpInfo, REACHABLE};
+
+use super::MaliError;
+use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
+
+macro_rules! id {
+    ($(#[$m:meta])* $name:ident) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+        pub struct $name(pub u32);
+
+        impl $name {
+            /// Mesa's NULL.
+            pub const NONE: $name = $name(u32::MAX);
+
+            pub fn is_none(self) -> bool {
+                self.0 == u32::MAX
+            }
+
+            fn ix(self) -> usize {
+                self.0 as usize
+            }
+        }
+    };
+}
+
+id!(
+    /// A `nir_def`.
+    DefId
+);
+id!(
+    /// A `nir_instr`.
+    InstrId
+);
+id!(
+    /// A `nir_src` (an instruction's source or an `if` condition).
+    SrcId
+);
+id!(
+    /// A `nir_block`.
+    BlockId
+);
+id!(
+    /// A `nir_cf_node` (a block, an `if` or a loop).
+    CfId
+);
+id!(
+    /// A `nir_variable`.
+    VarId
+);
+
+fn oos(_: ArenaError) -> MaliError {
+    MaliError::OutOfScratch
+}
+
+/// `nir_alu_type` (nir_defines.h:131-160): a base type ORed with a bit size.
+/// The generated tables hold it as a bare `u8` ([`alu_type`]); this wraps it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct AluType(pub u8);
+
+impl AluType {
+    pub const INVALID: AluType = AluType(alu_type::INVALID);
+    pub const INT: AluType = AluType(alu_type::INT);
+    pub const UINT: AluType = AluType(alu_type::UINT);
+    pub const BOOL: AluType = AluType(alu_type::BOOL);
+    pub const FLOAT: AluType = AluType(alu_type::FLOAT);
+    pub const BOOL1: AluType = AluType(alu_type::BOOL | 1);
+    pub const INT32: AluType = AluType(alu_type::INT | 32);
+    pub const UINT32: AluType = AluType(alu_type::UINT | 32);
+    pub const UINT64: AluType = AluType(alu_type::UINT | 64);
+    pub const FLOAT16: AluType = AluType(alu_type::FLOAT | 16);
+    pub const FLOAT32: AluType = AluType(alu_type::FLOAT | 32);
+
+    /// `nir_alu_type_get_base_type` (`NIR_ALU_TYPE_BASE_TYPE_MASK`).
+    pub fn base(self) -> AluType {
+        AluType(self.0 & alu_type::BASE_TYPE_MASK)
+    }
+
+    /// `nir_alu_type_get_type_size` (`NIR_ALU_TYPE_SIZE_MASK`); 0 unsized.
+    pub fn size(self) -> u8 {
+        self.0 & alu_type::SIZE_MASK
+    }
+}
+
+/// `nir_metadata` bits (nir.h:3795-3880) that the core clears.
+pub mod metadata {
+    pub const BLOCK_INDEX: u32 = 0x1;
+    pub const LIVE_DEFS: u32 = 0x4;
+    pub const INSTR_INDEX: u32 = 0x20;
+    pub const DIVERGENCE: u32 = 0x40;
+}
+
+/// `nir_variable_mode` bits (nir_defines.h:60-100) of the modes ES 2
+/// shaders have.
+pub mod mode {
+    pub const SYSTEM_VALUE: u32 = 1 << 0;
+    pub const UNIFORM: u32 = 1 << 1;
+    pub const SHADER_IN: u32 = 1 << 2;
+    pub const SHADER_OUT: u32 = 1 << 3;
+    pub const MEM_UBO: u32 = 1 << 7;
+    pub const SHADER_TEMP: u32 = 1 << 22;
+    pub const FUNCTION_TEMP: u32 = 1 << 23;
+}
+
+/// `mesa_shader_stage`, the stages an ES 2 program has.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stage {
+    Vertex,
+    Fragment,
+}
+
+/// A `nir_def`. `index` is given when its instruction is inserted, from
+/// [`Shader::ssa_alloc`], and kept when it is removed (nir.c:1241-1256).
+#[derive(Clone, Copy, Debug)]
+pub struct Def {
+    pub instr: InstrId,
+    pub index: u32,
+    pub comps: u8,
+    /// 1, 8, 16, 32 or 64; booleans are 1 (M2).
+    pub bits: u8,
+    pub divergent: bool,
+    first_use: SrcId,
+    last_use: SrcId,
+}
+
+/// What reads a source: an instruction, or an `if` as its condition.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Parent {
+    Instr(InstrId),
+    If(CfId),
+}
+
+/// A `nir_src`, with the fields of the structures that wrap it: an ALU
+/// source's swizzle (`nir_alu_src`), a phi source's predecessor
+/// (`nir_phi_src`), a texture source's type (`nir_tex_src`).
+#[derive(Clone, Copy, Debug)]
+pub struct Src {
+    def: DefId,
+    parent: Parent,
+    prev_use: SrcId,
+    next_use: SrcId,
+    /// Whether the source is in its def's use list.
+    linked: bool,
+    /// The next source of the same parent, in `nir_foreach_src` order.
+    next_src: SrcId,
+    pub swizzle: [u8; 16],
+    pub pred: BlockId,
+    pub tex_src_type: TexSrcType,
+}
+
+/// The jump kinds of `nir_jump_type`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum JumpKind {
+    Return,
+    Halt,
+    Break,
+    Continue,
+    Goto,
+    GotoIf,
+    Abort,
+}
+
+/// `nir_deref_type`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DerefType {
+    Var,
+    Array,
+    ArrayWildcard,
+    PtrAsArray,
+    /// The member index.
+    Struct(u32),
+    Cast,
+}
+
+/// The base types of the GLSL types an ES 2 shader declares.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BaseType {
+    Float,
+    Float16,
+    Int,
+    Uint,
+    Bool,
+    Sampler,
+}
+
+/// A `glsl_type`, the part ES 2 uses: a scalar, vector or matrix, or an
+/// array of one (`array` elements, 0 for none).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Type {
+    pub base: BaseType,
+    pub vec: u8,
+    pub cols: u8,
+    pub array: u32,
+}
+
+impl Type {
+    pub const fn vec(base: BaseType, n: u8) -> Type {
+        Type { base, vec: n, cols: 1, array: 0 }
+    }
+
+    /// `glsl_get_components`: 0 for an array.
+    pub fn components(&self) -> u32 {
+        if self.array != 0 {
+            0
+        } else {
+            self.vec as u32 * self.cols as u32
+        }
+    }
+
+    /// `nir_get_nir_type_for_glsl_type`.
+    pub fn alu_type(&self) -> AluType {
+        if self.array != 0 {
+            return AluType::INVALID;
+        }
+        match self.base {
+            BaseType::Float => AluType(AluType::FLOAT.0 | 32),
+            BaseType::Float16 => AluType::FLOAT16,
+            BaseType::Int => AluType::INT32,
+            BaseType::Uint => AluType::UINT32,
+            BaseType::Bool => AluType::BOOL1,
+            BaseType::Sampler => AluType::INVALID,
+        }
+    }
+}
+
+/// A `nir_deref_instr`'s own fields; its parent and array index are its
+/// sources, in that order (`nir_foreach_src`).
+#[derive(Clone, Copy, Debug)]
+pub struct Deref {
+    pub deref_type: DerefType,
+    /// [`mode`] bits.
+    pub modes: u32,
+    pub var: VarId,
+    pub ty: Type,
+}
+
+/// `nir_texop`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TexOp {
+    Tex,
+    Txb,
+    Txl,
+    Txd,
+    Txf,
+    TxfMs,
+    TxfMsFb,
+    TxfMsMcsIntel,
+    Txs,
+    Lod,
+    Tg4,
+    QueryLevels,
+    TextureSamples,
+    SamplesIdentical,
+    TexPrefetch,
+    LodBias,
+    FragmentFetchAmd,
+    FragmentMaskFetchAmd,
+    DescriptorAmd,
+    SamplerDescriptorAmd,
+    ImageMinLodAgx,
+    HasCustomBorderColorAgx,
+    CustomBorderColorAgx,
+    HdrDimNv,
+    TexTypeNv,
+    SamplePosNv,
+    GradientPan,
+    SampleWeightedQcom,
+    BoxFilterQcom,
+    BlockMatchSadQcom,
+    BlockMatchSsdQcom,
+    ResinfoIntel,
+    SparseResidencyIntel,
+    SparseResidencyTxfIntel,
+}
+
+/// `nir_tex_src_type`, the sources an ES 2 look-up and Panfrost's lowering
+/// make; [`TexSrcType::None`] on every source that is not a texture's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TexSrcType {
+    None,
+    Coord,
+    Projector,
+    Comparator,
+    Offset,
+    Bias,
+    Lod,
+    MinLod,
+    MsIndex,
+    Ddx,
+    Ddy,
+    TextureDeref,
+    SamplerDeref,
+    TextureOffset,
+    SamplerOffset,
+    TextureHandle,
+    SamplerHandle,
+    Plane,
+    Backend1,
+    Backend2,
+}
+
+/// `glsl_sampler_dim`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SamplerDim {
+    D1,
+    D2,
+    D3,
+    Cube,
+    Rect,
+    Buf,
+    External,
+    Ms,
+    Subpass,
+    SubpassMs,
+}
+
+/// A `nir_tex_instr`'s own fields; its sources carry their
+/// [`TexSrcType`].
+#[derive(Clone, Copy, Debug)]
+pub struct Tex {
+    pub op: TexOp,
+    pub dim: SamplerDim,
+    pub dest_type: AluType,
+    pub coord_components: u8,
+    pub is_array: bool,
+    pub is_shadow: bool,
+    pub is_new_style_shadow: bool,
+    pub is_sparse: bool,
+    pub component: u8,
+    pub array_is_lowered_cube: bool,
+    pub is_gather_implicit_lod: bool,
+    pub skip_helpers: bool,
+    pub tg4_offsets: [[i8; 2]; 4],
+    pub texture_non_uniform: bool,
+    pub sampler_non_uniform: bool,
+    pub embedded_sampler: bool,
+    pub offset_non_uniform: bool,
+    pub can_speculate: bool,
+    pub texture_index: u32,
+    pub sampler_index: u32,
+    pub backend_flags: u32,
+}
+
+/// What an instruction is, with the fields of its `nir_*_instr`.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Alu {
+        op: NirOp,
+        fp_math_ctrl: u8,
+        nsw: bool,
+        nuw: bool,
+    },
+    /// The def's components are `Shader::consts[first..first + comps]`, one
+    /// `nir_const_value` each, zero above the bit size.
+    LoadConst {
+        first: u32,
+    },
+    Undef,
+    /// `const_index` slots in `nir_intrinsic_infos[op].index_map` order.
+    Intrinsic {
+        op: NirIntrinsic,
+        num_components: u8,
+        const_index: [i32; MAX_CONST_INDEX],
+    },
+    /// Its fields are `Shader::texs[n]`.
+    Tex(u32),
+    /// The sources are the phi's, each with its `pred`, in list order.
+    Phi,
+    Jump {
+        kind: JumpKind,
+        target: BlockId,
+        else_target: BlockId,
+    },
+    Deref(Deref),
+}
+
+/// A `nir_instr`. `block` stays set after a removal, as in Mesa; `linked`
+/// says whether the instruction is in its block's list.
+#[derive(Clone, Copy, Debug)]
+pub struct Instr {
+    pub block: BlockId,
+    prev: InstrId,
+    next: InstrId,
+    linked: bool,
+    pub pass_flags: u8,
+    pub kind: Kind,
+    first_src: SrcId,
+    last_src: SrcId,
+    num_srcs: u32,
+    pub def: DefId,
+}
+
+/// A `nir_block`. The predecessors are an ordered array, as Mesa's
+/// `util_dynarray` (`Shader::preds[preds_at..preds_at + num_preds]`).
+#[derive(Clone, Copy, Debug)]
+pub struct Block {
+    pub cf: CfId,
+    first: InstrId,
+    last: InstrId,
+    pub succ: [BlockId; 2],
+    preds_at: u32,
+    num_preds: u32,
+    preds_cap: u32,
+    pub idom: BlockId,
+    pub index: u32,
+    pub divergent: bool,
+}
+
+/// A list of control-flow nodes: a function body, an `if` side, a loop body.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CfList {
+    pub first: CfId,
+    pub last: CfId,
+}
+
+/// What a control-flow node is.
+#[derive(Clone, Copy, Debug)]
+pub enum CfKind {
+    Block(BlockId),
+    /// `control` is `nir_selection_control`.
+    If {
+        cond: SrcId,
+        then_list: CfList,
+        else_list: CfList,
+        control: u8,
+    },
+    /// `control` is `nir_loop_control`; `cont` is empty without a continue
+    /// construct.
+    Loop {
+        body: CfList,
+        cont: CfList,
+        control: u8,
+        divergent_break: bool,
+    },
+}
+
+/// A `nir_cf_node`. `parent` is `NONE` for the function body's nodes.
+#[derive(Clone, Copy, Debug)]
+pub struct Cf {
+    pub kind: CfKind,
+    pub parent: CfId,
+    pub prev: CfId,
+    pub next: CfId,
+}
+
+/// A `nir_variable`, the fields ES 2 shaders use. `precision` is
+/// `glsl_precision`: 0 none, 1 highp, 2 mediump, 3 lowp.
+#[derive(Clone, Copy, Debug)]
+pub struct Var<'a> {
+    pub mode: u32,
+    pub ty: Type,
+    pub precision: u8,
+    pub location: i32,
+    pub location_frac: u8,
+    pub driver_location: u32,
+    pub name: &'a str,
+}
+
+/// `nir_function_impl`.
+#[derive(Clone, Copy, Debug)]
+pub struct Impl {
+    pub body: CfList,
+    pub end_block: BlockId,
+    pub ssa_alloc: u32,
+    pub valid_metadata: u32,
+}
+
+/// `nir_cursor`, reduced to its four options; the cf-node forms are the
+/// helpers [`Shader::before_cf_node`] and the like, as in nir.h.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cursor {
+    BeforeBlock(BlockId),
+    AfterBlock(BlockId),
+    BeforeInstr(InstrId),
+    AfterInstr(InstrId),
+}
+
+/// An ALU source as the builder takes it: a def and a swizzle, identity by
+/// default (`alu_src_init`).
+#[derive(Clone, Copy, Debug)]
+pub struct AluSrc {
+    pub def: DefId,
+    pub swizzle: [u8; 16],
+}
+
+const IDENTITY: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+impl AluSrc {
+    /// `def` read through `swz` (its first channels; the rest identity).
+    pub fn swz(def: DefId, swz: &[u8]) -> AluSrc {
+        let mut swizzle = IDENTITY;
+        swizzle[..swz.len()].copy_from_slice(swz);
+        AluSrc { def, swizzle }
+    }
+}
+
+impl From<DefId> for AluSrc {
+    fn from(def: DefId) -> AluSrc {
+        AluSrc { def, swizzle: IDENTITY }
+    }
+}
+
+/// `nir_io_semantics` (nir.h:2147-2176), two `const_index` slots.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct IoSemantics {
+    pub location: u8,
+    pub num_slots: u8,
+    pub dual_source_blend_index: bool,
+    pub fb_fetch_output: bool,
+    pub fb_fetch_output_coherent: bool,
+    pub gs_streams: u8,
+    pub medium_precision: bool,
+    pub per_view: bool,
+    pub high_16bits: bool,
+    pub high_dvec2: bool,
+    pub no_varying: bool,
+    pub no_sysval_output: bool,
+    pub interp_explicit_strict: bool,
+    pub no_validate: bool,
+    pub no_signed_zero: bool,
+    pub clamp: bool,
+}
+
+impl IoSemantics {
+    /// The two slots, as the C bit-field lays them out.
+    pub fn pack(&self) -> [i32; 2] {
+        let b = |v: bool, at: u32| (v as u32) << at;
+        let lo = (self.location as u32 & 0x7f)
+            | (self.num_slots as u32 & 0x3f) << 7
+            | b(self.dual_source_blend_index, 13)
+            | b(self.fb_fetch_output, 14)
+            | b(self.fb_fetch_output_coherent, 15)
+            | (self.gs_streams as u32) << 16
+            | b(self.medium_precision, 24)
+            | b(self.per_view, 25)
+            | b(self.high_16bits, 26)
+            | b(self.high_dvec2, 27)
+            | b(self.no_varying, 28)
+            | b(self.no_sysval_output, 29)
+            | b(self.interp_explicit_strict, 30)
+            | b(self.no_validate, 31);
+        let hi = b(self.no_signed_zero, 0) | b(self.clamp, 1);
+        [lo as i32, hi as i32]
+    }
+
+    pub fn unpack(s: [i32; 2]) -> IoSemantics {
+        let (lo, hi) = (s[0] as u32, s[1] as u32);
+        let b = |w: u32, at: u32| (w >> at) & 1 != 0;
+        IoSemantics {
+            location: (lo & 0x7f) as u8,
+            num_slots: ((lo >> 7) & 0x3f) as u8,
+            dual_source_blend_index: b(lo, 13),
+            fb_fetch_output: b(lo, 14),
+            fb_fetch_output_coherent: b(lo, 15),
+            gs_streams: (lo >> 16) as u8,
+            medium_precision: b(lo, 24),
+            per_view: b(lo, 25),
+            high_16bits: b(lo, 26),
+            high_dvec2: b(lo, 27),
+            no_varying: b(lo, 28),
+            no_sysval_output: b(lo, 29),
+            interp_explicit_strict: b(lo, 30),
+            no_validate: b(lo, 31),
+            no_signed_zero: b(hi, 0),
+            clamp: b(hi, 1),
+        }
+    }
+}
+
+/// A const index the builder sets on an intrinsic.
+#[derive(Clone, Copy, Debug)]
+pub enum Ix {
+    Set(NirIndex, i32),
+    Io(IoSemantics),
+}
+
+/// `nir_shader` with its one `nir_function_impl` (`main`), every node in
+/// the scratch arena.
+pub struct Shader<'r, 'a> {
+    pub arena: &'r Arena<'a>,
+    pub stage: Stage,
+    pub imp: Impl,
+    defs: AVec<'a, Def>,
+    instrs: AVec<'a, Instr>,
+    srcs: AVec<'a, Src>,
+    blocks: AVec<'a, Block>,
+    cfs: AVec<'a, Cf>,
+    preds: AVec<'a, BlockId>,
+    consts: AVec<'a, u64>,
+    texs: AVec<'a, Tex>,
+    /// Shader variables and the impl's function-temp locals, in the order
+    /// they were added (Mesa keeps two lists; each is in this order).
+    vars: AVec<'a, Var<'a>>,
+}
+
+impl<'r, 'a> Shader<'r, 'a> {
+    /// `nir_shader_create` and `nir_function_impl_create_bare`
+    /// (nir.c:679-709): the start block in the body, linked to the end
+    /// block.
+    pub fn new(arena: &'r Arena<'a>, stage: Stage) -> Result<Shader<'r, 'a>, MaliError> {
+        let mut sh = Shader {
+            arena,
+            stage,
+            imp: Impl {
+                body: CfList { first: CfId::NONE, last: CfId::NONE },
+                end_block: BlockId::NONE,
+                ssa_alloc: 0,
+                valid_metadata: 0,
+            },
+            defs: AVec::new(),
+            instrs: AVec::new(),
+            srcs: AVec::new(),
+            blocks: AVec::new(),
+            cfs: AVec::new(),
+            preds: AVec::new(),
+            consts: AVec::new(),
+            texs: AVec::new(),
+            vars: AVec::new(),
+        };
+        let start = sh.block_create(CfId::NONE)?;
+        let end = sh.block_create(CfId::NONE)?;
+        sh.imp.end_block = end;
+        let cf = sh.block(start).cf;
+        sh.imp.body = CfList { first: cf, last: cf };
+        sh.blocks[start.ix()].succ[0] = end;
+        sh.block_add_pred(end, start)?;
+        Ok(sh)
+    }
+
+    pub fn def(&self, d: DefId) -> &Def {
+        &self.defs[d.ix()]
+    }
+
+    pub fn instr(&self, i: InstrId) -> &Instr {
+        &self.instrs[i.ix()]
+    }
+
+    pub fn instr_mut(&mut self, i: InstrId) -> &mut Instr {
+        &mut self.instrs[i.ix()]
+    }
+
+    pub fn src(&self, s: SrcId) -> &Src {
+        &self.srcs[s.ix()]
+    }
+
+    /// The swizzle and the other per-source fields; the def and the use
+    /// links change only through [`Shader::src_rewrite`].
+    pub fn src_mut(&mut self, s: SrcId) -> &mut Src {
+        &mut self.srcs[s.ix()]
+    }
+
+    /// The def a source reads (`src->ssa`).
+    pub fn src_def(&self, s: SrcId) -> DefId {
+        self.srcs[s.ix()].def
+    }
+
+    pub fn src_parent(&self, s: SrcId) -> Parent {
+        self.srcs[s.ix()].parent
+    }
+
+    /// `nir_src_is_if`.
+    pub fn src_is_if(&self, s: SrcId) -> bool {
+        matches!(self.srcs[s.ix()].parent, Parent::If(_))
+    }
+
+    pub fn block(&self, b: BlockId) -> &Block {
+        &self.blocks[b.ix()]
+    }
+
+    pub fn cf(&self, c: CfId) -> &Cf {
+        &self.cfs[c.ix()]
+    }
+
+    pub fn var(&self, v: VarId) -> &Var<'a> {
+        &self.vars[v.ix()]
+    }
+
+    pub fn num_vars(&self) -> u32 {
+        self.vars.len() as u32
+    }
+
+    pub fn tex(&self, n: u32) -> &Tex {
+        &self.texs[n as usize]
+    }
+
+    /// A load_const's values, one per component.
+    pub fn const_values(&self, i: InstrId) -> &[u64] {
+        match self.instr(i).kind {
+            Kind::LoadConst { first } => {
+                let n = self.def(self.instr(i).def).comps as usize;
+                &self.consts.as_slice()[first as usize..first as usize + n]
+            }
+            _ => &[],
+        }
+    }
+
+    /// The instruction that defines `d` (`nir_def_instr`).
+    pub fn def_instr(&self, d: DefId) -> InstrId {
+        self.def(d).instr
+    }
+
+    /// `nir_block_num_preds` and the predecessors in their array's order.
+    pub fn block_preds(&self, b: BlockId) -> &[BlockId] {
+        let bl = self.block(b);
+        &self.preds.as_slice()[bl.preds_at as usize..(bl.preds_at + bl.num_preds) as usize]
+    }
+
+    // ---- creation (instructions not yet inserted) ----
+
+    fn block_create(&mut self, parent: CfId) -> Result<BlockId, MaliError> {
+        let b = BlockId(self.blocks.len() as u32);
+        let cf = CfId(self.cfs.len() as u32);
+        self.cfs
+            .push(self.arena, Cf { kind: CfKind::Block(b), parent, prev: CfId::NONE, next: CfId::NONE })
+            .map_err(oos)?;
+        self.blocks
+            .push(
+                self.arena,
+                Block {
+                    cf,
+                    first: InstrId::NONE,
+                    last: InstrId::NONE,
+                    succ: [BlockId::NONE; 2],
+                    preds_at: 0,
+                    num_preds: 0,
+                    preds_cap: 0,
+                    idom: BlockId::NONE,
+                    index: 0,
+                    divergent: false,
+                },
+            )
+            .map_err(oos)?;
+        Ok(b)
+    }
+
+    /// `nir_block_add_pred` (nir.h:3507): append to the array, growing it
+    /// by a copy at the pool's end when full.
+    pub fn block_add_pred(&mut self, b: BlockId, pred: BlockId) -> Result<(), MaliError> {
+        let bl = self.blocks[b.ix()];
+        if bl.num_preds == bl.preds_cap {
+            let cap = (bl.preds_cap * 2).max(2);
+            let at = self.preds.len() as u32;
+            for k in 0..cap {
+                let v = if k < bl.num_preds { self.preds[(bl.preds_at + k) as usize] } else { BlockId::NONE };
+                self.preds.push(self.arena, v).map_err(oos)?;
+            }
+            let m = &mut self.blocks[b.ix()];
+            m.preds_at = at;
+            m.preds_cap = cap;
+        }
+        let m = self.blocks[b.ix()];
+        self.preds[(m.preds_at + m.num_preds) as usize] = pred;
+        self.blocks[b.ix()].num_preds += 1;
+        Ok(())
+    }
+
+    /// `nir_block_remove_pred` (nir.h:3513): `util_dynarray_delete_unordered`,
+    /// the first equal entry takes the last one's place.
+    pub fn block_remove_pred(&mut self, b: BlockId, pred: BlockId) {
+        let bl = self.blocks[b.ix()];
+        for k in 0..bl.num_preds {
+            if self.preds[(bl.preds_at + k) as usize] == pred {
+                let last = self.preds[(bl.preds_at + bl.num_preds - 1) as usize];
+                self.preds[(bl.preds_at + k) as usize] = last;
+                self.blocks[b.ix()].num_preds -= 1;
+                return;
+            }
+        }
+    }
+
+    fn def_create(&mut self, instr: InstrId, comps: u8, bits: u8) -> Result<DefId, MaliError> {
+        let d = DefId(self.defs.len() as u32);
+        /* nir_def_init on an instruction not in a block: index UINT_MAX
+         * until the insertion numbers it. Divergent is the safe default. */
+        self.defs
+            .push(
+                self.arena,
+                Def {
+                    instr,
+                    index: u32::MAX,
+                    comps,
+                    bits,
+                    divergent: true,
+                    first_use: SrcId::NONE,
+                    last_use: SrcId::NONE,
+                },
+            )
+            .map_err(oos)?;
+        Ok(d)
+    }
+
+    fn instr_create(&mut self, kind: Kind) -> Result<InstrId, MaliError> {
+        let i = InstrId(self.instrs.len() as u32);
+        self.instrs
+            .push(
+                self.arena,
+                Instr {
+                    block: BlockId::NONE,
+                    prev: InstrId::NONE,
+                    next: InstrId::NONE,
+                    linked: false,
+                    pass_flags: 0,
+                    kind,
+                    first_src: SrcId::NONE,
+                    last_src: SrcId::NONE,
+                    num_srcs: 0,
+                    def: DefId::NONE,
+                },
+            )
+            .map_err(oos)?;
+        Ok(i)
+    }
+
+    /// Append a source to `parent`'s source list (not to a use list).
+    fn src_append(&mut self, parent: InstrId, def: DefId, swizzle: [u8; 16]) -> Result<SrcId, MaliError> {
+        let s = SrcId(self.srcs.len() as u32);
+        self.srcs
+            .push(
+                self.arena,
+                Src {
+                    def,
+                    parent: Parent::Instr(parent),
+                    prev_use: SrcId::NONE,
+                    next_use: SrcId::NONE,
+                    linked: false,
+                    next_src: SrcId::NONE,
+                    swizzle,
+                    pred: BlockId::NONE,
+                    tex_src_type: TexSrcType::None,
+                },
+            )
+            .map_err(oos)?;
+        let p = &mut self.instrs[parent.ix()];
+        if p.last_src.is_none() {
+            p.first_src = s;
+        } else {
+            let last = p.last_src;
+            self.srcs[last.ix()].next_src = s;
+        }
+        let p = &mut self.instrs[parent.ix()];
+        p.last_src = s;
+        p.num_srcs += 1;
+        Ok(s)
+    }
+
+    /// `nir_alu_instr_create` with its sources and def. The swizzle of
+    /// each source is clamped to the def's components as
+    /// `nir_builder_alu_instr_finish_and_insert` does (nir_builder.c).
+    ///
+    /// An opcode outside [`REACHABLE`] is refused: the algebraic tables
+    /// keep only the items built of reachable opcodes, so an instruction of
+    /// another one could miss a rule Mesa applies (the note's section 3.3,
+    /// rule 2).
+    pub fn alu_create(&mut self, op: NirOp, srcs: &[AluSrc], comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        if !op.is_reachable() {
+            return Err(MaliError::Arithmetic);
+        }
+        let i = self.instr_create(Kind::Alu { op, fp_math_ctrl: 0, nsw: false, nuw: false })?;
+        for s in srcs {
+            let n = self.def(s.def).comps;
+            let mut swz = s.swizzle;
+            for c in swz.iter_mut().skip(n as usize) {
+                *c = n - 1;
+            }
+            self.src_append(i, s.def, swz)?;
+        }
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_load_const_instr_create` with its values (masked to `bits`).
+    pub fn load_const_create(&mut self, bits: u8, values: &[u64]) -> Result<InstrId, MaliError> {
+        let first = self.consts.len() as u32;
+        let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
+        for &v in values {
+            self.consts.push(self.arena, v & mask).map_err(oos)?;
+        }
+        let i = self.instr_create(Kind::LoadConst { first })?;
+        let d = self.def_create(i, values.len() as u8, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_undef_instr_create`.
+    pub fn undef_create(&mut self, comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Undef)?;
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_intrinsic_instr_create` with its sources; the def is made when
+    /// the intrinsic has one (`dest`: components and bit size).
+    pub fn intrinsic_create(
+        &mut self,
+        op: NirIntrinsic,
+        num_components: u8,
+        srcs: &[DefId],
+        dest: Option<(u8, u8)>,
+    ) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Intrinsic { op, num_components, const_index: [0; MAX_CONST_INDEX] })?;
+        for &s in srcs {
+            self.src_append(i, s, IDENTITY)?;
+        }
+        if let Some((comps, bits)) = dest {
+            let d = self.def_create(i, comps, bits)?;
+            self.instrs[i.ix()].def = d;
+        }
+        Ok(i)
+    }
+
+    /// `nir_intrinsic_set_<idx>`; false when the intrinsic has no such
+    /// index.
+    pub fn set_index(&mut self, i: InstrId, idx: NirIndex, v: i32) -> bool {
+        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+            if let Some(slot) = op.slot(idx) {
+                const_index[slot] = v;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// `nir_intrinsic_set_io_semantics`.
+    pub fn set_io_semantics(&mut self, i: InstrId, io: IoSemantics) -> bool {
+        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+            if let Some(slot) = op.slot(NirIndex::IoSemantics) {
+                const_index[slot..slot + 2].copy_from_slice(&io.pack());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The value of `idx` on an intrinsic, `None` when it has none.
+    pub fn index(&self, i: InstrId, idx: NirIndex) -> Option<i32> {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => op.slot(idx).map(|s| const_index[s]),
+            _ => None,
+        }
+    }
+
+    pub fn io_semantics(&self, i: InstrId) -> Option<IoSemantics> {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => {
+                op.slot(NirIndex::IoSemantics).map(|s| IoSemantics::unpack([const_index[s], const_index[s + 1]]))
+            }
+            _ => None,
+        }
+    }
+
+    /// `nir_phi_instr_create`: no sources yet.
+    pub fn phi_create(&mut self, comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Phi)?;
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_phi_instr_add_src` (nir.c:1052): append to the phi's list. On a
+    /// phi already in a block the use is linked too, which is what Mesa's
+    /// callers do next (nir_control_flow.c:222-223).
+    pub fn phi_add_src(&mut self, phi: InstrId, pred: BlockId, def: DefId) -> Result<SrcId, MaliError> {
+        let s = self.src_append(phi, def, IDENTITY)?;
+        self.srcs[s.ix()].pred = pred;
+        if self.instr(phi).linked {
+            self.use_link(s);
+        }
+        Ok(s)
+    }
+
+    /// `nir_deref_instr_create` of a variable.
+    pub fn deref_var_create(&mut self, var: VarId) -> Result<InstrId, MaliError> {
+        let v = *self.var(var);
+        let i = self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Var, modes: v.mode, var, ty: v.ty }))?;
+        /* nir_build_deref_var: the pointer's size is the shader's (32 for
+         * function temporaries in GL), one component. */
+        let d = self.def_create(i, 1, 32)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_deref_instr_create` of an array element: the parent, then the
+    /// index (`nir_foreach_src` order). The element type is the parent's
+    /// without the array.
+    pub fn deref_array_create(&mut self, parent: DefId, index: DefId) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let ty = Type { array: 0, ..p.ty };
+        let i =
+            self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Array, modes: p.modes, var: p.var, ty }))?;
+        self.src_append(i, parent, IDENTITY)?;
+        self.src_append(i, index, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_tex_instr_create` with its sources.
+    pub fn tex_create(
+        &mut self,
+        tex: Tex,
+        srcs: &[(TexSrcType, DefId)],
+        comps: u8,
+        bits: u8,
+    ) -> Result<InstrId, MaliError> {
+        let n = self.texs.len() as u32;
+        self.texs.push(self.arena, tex).map_err(oos)?;
+        let i = self.instr_create(Kind::Tex(n))?;
+        for &(t, d) in srcs {
+            let s = self.src_append(i, d, IDENTITY)?;
+            self.srcs[s.ix()].tex_src_type = t;
+        }
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_jump_instr_create`. Inserting it is refused until M4.
+    pub fn jump_create(&mut self, kind: JumpKind) -> Result<InstrId, MaliError> {
+        self.instr_create(Kind::Jump { kind, target: BlockId::NONE, else_target: BlockId::NONE })
+    }
+
+    /// `nir_variable_create` (a shader variable, or with `FUNCTION_TEMP`
+    /// `nir_local_variable_create`): added at the end of its list.
+    pub fn var_create(&mut self, var: Var<'a>) -> Result<VarId, MaliError> {
+        let v = VarId(self.vars.len() as u32);
+        self.vars.push(self.arena, var).map_err(oos)?;
+        Ok(v)
+    }
+
+    // ---- the instruction list ----
+
+    /// `nir_foreach_src` order: the instruction's sources.
+    pub fn instr_srcs(&self, i: InstrId) -> SrcIter<'_, 'r, 'a> {
+        SrcIter { sh: self, next: self.instr(i).first_src }
+    }
+
+    pub fn instr_num_srcs(&self, i: InstrId) -> u32 {
+        self.instr(i).num_srcs
+    }
+
+    /// Source `n` of an ALU, intrinsic, deref or texture instruction (their
+    /// sources are made together, so they are consecutive).
+    pub fn instr_src(&self, i: InstrId, n: u32) -> SrcId {
+        debug_assert!(n < self.instr(i).num_srcs && !matches!(self.instr(i).kind, Kind::Phi));
+        SrcId(self.instr(i).first_src.0 + n)
+    }
+
+    /// `nir_instr_next`.
+    pub fn instr_next(&self, i: InstrId) -> InstrId {
+        self.instr(i).next
+    }
+
+    /// `nir_instr_prev`.
+    pub fn instr_prev(&self, i: InstrId) -> InstrId {
+        self.instr(i).prev
+    }
+
+    pub fn block_first_instr(&self, b: BlockId) -> InstrId {
+        self.block(b).first
+    }
+
+    pub fn block_last_instr(&self, b: BlockId) -> InstrId {
+        self.block(b).last
+    }
+
+    /// `nir_foreach_instr`.
+    pub fn block_instrs(&self, b: BlockId) -> InstrIter<'_, 'r, 'a> {
+        InstrIter { sh: self, next: self.block(b).first }
+    }
+
+    /// The impl's start block, the first node of its body.
+    pub fn start_block(&self) -> BlockId {
+        match self.cf(self.imp.body.first).kind {
+            CfKind::Block(b) => b,
+            _ => BlockId::NONE,
+        }
+    }
+
+    // ---- cursors (nir.h) ----
+
+    /// `nir_before_cf_node`.
+    pub fn before_cf_node(&self, c: CfId) -> Cursor {
+        match self.cf(c).kind {
+            CfKind::Block(b) => Cursor::BeforeBlock(b),
+            _ => match self.cf(self.cf(c).prev).kind {
+                CfKind::Block(b) => Cursor::AfterBlock(b),
+                _ => unreachable!("a non-block cf node follows a block"),
+            },
+        }
+    }
+
+    /// `nir_after_cf_node`.
+    pub fn after_cf_node(&self, c: CfId) -> Cursor {
+        match self.cf(c).kind {
+            CfKind::Block(b) => Cursor::AfterBlock(b),
+            _ => match self.cf(self.cf(c).next).kind {
+                CfKind::Block(b) => Cursor::BeforeBlock(b),
+                _ => unreachable!("a non-block cf node is followed by a block"),
+            },
+        }
+    }
+
+    /// `nir_before_cf_list`.
+    pub fn before_cf_list(&self, l: CfList) -> Cursor {
+        self.before_cf_node(l.first)
+    }
+
+    /// `nir_after_cf_list`.
+    pub fn after_cf_list(&self, l: CfList) -> Cursor {
+        self.after_cf_node(l.last)
+    }
+
+    /// `nir_before_impl`.
+    pub fn before_impl(&self) -> Cursor {
+        self.before_cf_list(self.imp.body)
+    }
+
+    /// `nir_after_impl`.
+    pub fn after_impl(&self) -> Cursor {
+        self.after_cf_list(self.imp.body)
+    }
+
+    // ---- use lists ----
+
+    /// `list_addtail(&src->use_link, &src->ssa->uses)`.
+    fn use_link(&mut self, s: SrcId) {
+        let d = self.srcs[s.ix()].def;
+        let last = self.defs[d.ix()].last_use;
+        {
+            let src = &mut self.srcs[s.ix()];
+            src.prev_use = last;
+            src.next_use = SrcId::NONE;
+            src.linked = true;
+        }
+        if last.is_none() {
+            self.defs[d.ix()].first_use = s;
+        } else {
+            self.srcs[last.ix()].next_use = s;
+        }
+        self.defs[d.ix()].last_use = s;
+    }
+
+    /// `list_del(&src->use_link)`.
+    fn use_unlink(&mut self, s: SrcId) {
+        let Src { def, prev_use, next_use, .. } = self.srcs[s.ix()];
+        if prev_use.is_none() {
+            self.defs[def.ix()].first_use = next_use;
+        } else {
+            self.srcs[prev_use.ix()].next_use = next_use;
+        }
+        if next_use.is_none() {
+            self.defs[def.ix()].last_use = prev_use;
+        } else {
+            self.srcs[next_use.ix()].prev_use = prev_use;
+        }
+        let src = &mut self.srcs[s.ix()];
+        src.prev_use = SrcId::NONE;
+        src.next_use = SrcId::NONE;
+        src.linked = false;
+    }
+
+    /// The first use in `d`'s list, `NONE` when it has none; with
+    /// [`Shader::next_use`] this is the `_safe` walk (save the next before
+    /// changing the current one).
+    pub fn first_use(&self, d: DefId) -> SrcId {
+        self.def(d).first_use
+    }
+
+    pub fn next_use(&self, s: SrcId) -> SrcId {
+        self.src(s).next_use
+    }
+
+    /// `nir_foreach_use_including_if`: every use, in list order.
+    pub fn foreach_use_including_if(&self, d: DefId) -> UseIter<'_, 'r, 'a> {
+        UseIter { sh: self, next: self.def(d).first_use, filter: UseFilter::All }
+    }
+
+    /// `nir_foreach_use`: the instruction uses, in list order.
+    pub fn foreach_use(&self, d: DefId) -> UseIter<'_, 'r, 'a> {
+        UseIter { sh: self, next: self.def(d).first_use, filter: UseFilter::Instr }
+    }
+
+    /// `nir_foreach_if_use`: the `if` uses, in list order.
+    pub fn foreach_if_use(&self, d: DefId) -> UseIter<'_, 'r, 'a> {
+        UseIter { sh: self, next: self.def(d).first_use, filter: UseFilter::If }
+    }
+
+    /// `nir_def_is_unused` (nir.h:4966).
+    pub fn def_is_unused(&self, d: DefId) -> bool {
+        self.def(d).first_use.is_none()
+    }
+
+    /// `nir_src_rewrite` (nir.h:4873-4880): unlink, then append at the tail
+    /// of the new def's list. A source of an instruction not in a block is
+    /// in no list and only changes its def (Mesa's passes assign
+    /// `nir_src_for_ssa` there).
+    pub fn src_rewrite(&mut self, s: SrcId, new: DefId) {
+        if !self.src(s).linked {
+            self.srcs[s.ix()].def = new;
+            return;
+        }
+        self.use_unlink(s);
+        self.srcs[s.ix()].def = new;
+        self.use_link(s);
+    }
+
+    /// `nir_def_rewrite_uses` (nir.c:1739-1745): every use of `old`, `if`
+    /// uses included, in list order (the `_safe` walk).
+    pub fn def_rewrite_uses(&mut self, old: DefId, new: DefId) {
+        /* Mesa asserts; the walk would not end. */
+        debug_assert!(old != new);
+        if old == new {
+            return;
+        }
+        let mut s = self.first_use(old);
+        while !s.is_none() {
+            let next = self.next_use(s);
+            self.src_rewrite(s, new);
+            s = next;
+        }
+    }
+
+    /// `nir_def_rewrite_uses_after` (nir.h:4936): after the instruction
+    /// that defines `new`.
+    pub fn def_rewrite_uses_after(&mut self, old: DefId, new: DefId) {
+        let after = self.def_instr(new);
+        self.def_rewrite_uses_after_instr(old, new, after);
+    }
+
+    /// `nir_def_rewrite_uses_after_instr` (nir.c:1802-1823): the uses not
+    /// between `old`'s instruction and `after_me` (inclusive of
+    /// `after_me`); `if` uses always.
+    pub fn def_rewrite_uses_after_instr(&mut self, old: DefId, new: DefId, after_me: InstrId) {
+        if old == new {
+            return;
+        }
+        let start = self.def_instr(old);
+        let mut s = self.first_use(old);
+        while !s.is_none() {
+            let next = self.next_use(s);
+            if let Parent::Instr(user) = self.src(s).parent {
+                if self.is_instr_between(start, after_me, user) {
+                    s = next;
+                    continue;
+                }
+            }
+            self.src_rewrite(s, new);
+            s = next;
+        }
+    }
+
+    /// `is_instr_between` (nir.c:1770-1789): `between` is in (start, end],
+    /// searched backwards from `end`.
+    fn is_instr_between(&self, start: InstrId, end: InstrId, between: InstrId) -> bool {
+        if self.instr(between).block != self.instr(start).block {
+            return false;
+        }
+        let mut end = end;
+        while start != end {
+            if between == end {
+                return true;
+            }
+            end = self.instr_prev(end);
+            debug_assert!(!end.is_none());
+        }
+        false
+    }
+
+    // ---- insertion and removal ----
+
+    /// `nir_instr_insert` (nir.c:1265-1310): link the sources in source
+    /// order at their defs' tails, number the def, then put the
+    /// instruction in the block's list. A jump is refused: its effect on
+    /// the successors is the control-flow editing of M4.
+    pub fn instr_insert(&mut self, cursor: Cursor, i: InstrId) -> Result<(), MaliError> {
+        if matches!(self.instr(i).kind, Kind::Jump { .. }) {
+            return Err(MaliError::ControlFlow);
+        }
+        if self.instr(i).linked {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        }
+        let block = match cursor {
+            Cursor::BeforeBlock(b) | Cursor::AfterBlock(b) => b,
+            Cursor::BeforeInstr(c) | Cursor::AfterInstr(c) => self.instr(c).block,
+        };
+        self.instrs[i.ix()].block = block;
+        self.add_defs_uses(i);
+        let (prev, next) = match cursor {
+            Cursor::BeforeBlock(b) => (InstrId::NONE, self.block(b).first),
+            Cursor::AfterBlock(b) => (self.block(b).last, InstrId::NONE),
+            Cursor::BeforeInstr(c) => (self.instr(c).prev, c),
+            Cursor::AfterInstr(c) => (c, self.instr(c).next),
+        };
+        {
+            let ins = &mut self.instrs[i.ix()];
+            ins.prev = prev;
+            ins.next = next;
+            ins.linked = true;
+        }
+        if prev.is_none() {
+            self.blocks[block.ix()].first = i;
+        } else {
+            self.instrs[prev.ix()].next = i;
+        }
+        if next.is_none() {
+            self.blocks[block.ix()].last = i;
+        } else {
+            self.instrs[next.ix()].prev = i;
+        }
+        self.imp.valid_metadata &= !metadata::INSTR_INDEX;
+        Ok(())
+    }
+
+    /// `add_defs_uses` (nir.c:1258-1262).
+    fn add_defs_uses(&mut self, i: InstrId) {
+        let mut s = self.instr(i).first_src;
+        while !s.is_none() {
+            self.srcs[s.ix()].parent = Parent::Instr(i);
+            self.use_link(s);
+            s = self.src(s).next_src;
+        }
+        let d = self.instr(i).def;
+        if !d.is_none() && self.def(d).index == u32::MAX {
+            self.defs[d.ix()].index = self.imp.ssa_alloc;
+            self.imp.ssa_alloc += 1;
+            self.imp.valid_metadata &= !metadata::LIVE_DEFS;
+        }
+    }
+
+    /// `nir_instr_remove` (nir.c:1363-1376): unlink the sources and take
+    /// the instruction out of its block's list. Its def keeps its index
+    /// and its uses (the caller rewrites them first, as in Mesa).
+    pub fn instr_remove(&mut self, i: InstrId) {
+        debug_assert!(self.instr(i).linked);
+        if !self.instr(i).linked {
+            return;
+        }
+        let mut s = self.instr(i).first_src;
+        while !s.is_none() {
+            if self.src(s).linked {
+                self.use_unlink(s);
+            }
+            s = self.src(s).next_src;
+        }
+        let Instr { block, prev, next, .. } = *self.instr(i);
+        if prev.is_none() {
+            self.blocks[block.ix()].first = next;
+        } else {
+            self.instrs[prev.ix()].next = next;
+        }
+        if next.is_none() {
+            self.blocks[block.ix()].last = prev;
+        } else {
+            self.instrs[next.ix()].prev = prev;
+        }
+        let ins = &mut self.instrs[i.ix()];
+        ins.prev = InstrId::NONE;
+        ins.next = InstrId::NONE;
+        ins.linked = false;
+    }
+
+    /// `nir_instr_move` (nir.c:1312-1342): remove and insert again, so the
+    /// sources go to their lists' tails; false when the cursor is already
+    /// at the instruction.
+    pub fn instr_move(&mut self, cursor: Cursor, i: InstrId) -> Result<bool, MaliError> {
+        let same = match cursor {
+            Cursor::BeforeInstr(c) => c == i || self.instr_prev(c) == i,
+            Cursor::AfterInstr(c) => c == i || self.instr_next(c) == i,
+            Cursor::BeforeBlock(b) => self.instr(i).block == b && self.instr_prev(i).is_none(),
+            Cursor::AfterBlock(b) => self.instr(i).block == b && self.instr_next(i).is_none(),
+        };
+        if same {
+            return Ok(false);
+        }
+        self.instr_remove(i);
+        self.instr_insert(cursor, i)?;
+        Ok(true)
+    }
+
+    // ---- blocks ----
+
+    /// `nir_index_blocks` (nir.c:2176-2190): blocks in program order, the
+    /// end block last.
+    pub fn index_blocks(&mut self) {
+        if self.imp.valid_metadata & metadata::BLOCK_INDEX != 0 {
+            return;
+        }
+        let mut index = 0;
+        self.index_cf_list(self.imp.body, &mut index);
+        let end = self.imp.end_block;
+        self.blocks[end.ix()].index = index;
+        self.imp.valid_metadata |= metadata::BLOCK_INDEX;
+    }
+
+    fn index_cf_list(&mut self, l: CfList, index: &mut u32) {
+        let mut c = l.first;
+        while !c.is_none() {
+            match self.cf(c).kind {
+                CfKind::Block(b) => {
+                    self.blocks[b.ix()].index = *index;
+                    *index += 1;
+                }
+                CfKind::If { then_list, else_list, .. } => {
+                    self.index_cf_list(then_list, index);
+                    self.index_cf_list(else_list, index);
+                }
+                CfKind::Loop { body, cont, .. } => {
+                    self.index_cf_list(body, index);
+                    self.index_cf_list(cont, index);
+                }
+            }
+            c = self.cf(c).next;
+        }
+    }
+}
+
+/// Over an instruction's sources.
+pub struct SrcIter<'s, 'r, 'a> {
+    sh: &'s Shader<'r, 'a>,
+    next: SrcId,
+}
+
+impl Iterator for SrcIter<'_, '_, '_> {
+    type Item = SrcId;
+
+    fn next(&mut self) -> Option<SrcId> {
+        if self.next.is_none() {
+            return None;
+        }
+        let s = self.next;
+        self.next = self.sh.src(s).next_src;
+        Some(s)
+    }
+}
+
+/// Over a block's instructions.
+pub struct InstrIter<'s, 'r, 'a> {
+    sh: &'s Shader<'r, 'a>,
+    next: InstrId,
+}
+
+impl Iterator for InstrIter<'_, '_, '_> {
+    type Item = InstrId;
+
+    fn next(&mut self) -> Option<InstrId> {
+        if self.next.is_none() {
+            return None;
+        }
+        let i = self.next;
+        self.next = self.sh.instr(i).next;
+        Some(i)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UseFilter {
+    All,
+    Instr,
+    If,
+}
+
+/// Over a def's uses, in list order.
+pub struct UseIter<'s, 'r, 'a> {
+    sh: &'s Shader<'r, 'a>,
+    next: SrcId,
+    filter: UseFilter,
+}
+
+impl Iterator for UseIter<'_, '_, '_> {
+    type Item = SrcId;
+
+    fn next(&mut self) -> Option<SrcId> {
+        while !self.next.is_none() {
+            let s = self.next;
+            self.next = self.sh.next_use(s);
+            let is_if = self.sh.src_is_if(s);
+            match self.filter {
+                UseFilter::All => return Some(s),
+                UseFilter::Instr if !is_if => return Some(s),
+                UseFilter::If if is_if => return Some(s),
+                _ => {}
+            }
+        }
+        None
+    }
+}
+
+/// `nir_builder`: a cursor, the `fp_math_ctrl` it gives ALU instructions,
+/// and constructors that insert at the cursor and move it after the new
+/// instruction (`nir_builder_instr_insert`, nir_builder.c:490-512).
+pub struct Builder<'s, 'r, 'a> {
+    pub sh: &'s mut Shader<'r, 'a>,
+    pub cursor: Cursor,
+    pub fp_math_ctrl: u8,
+}
+
+impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
+    /// `nir_builder_at`.
+    pub fn at(sh: &'s mut Shader<'r, 'a>, cursor: Cursor) -> Builder<'s, 'r, 'a> {
+        Builder { sh, cursor, fp_math_ctrl: 0 }
+    }
+
+    /// `nir_builder_instr_insert`.
+    pub fn insert(&mut self, i: InstrId) -> Result<(), MaliError> {
+        self.sh.instr_insert(self.cursor, i)?;
+        self.cursor = Cursor::AfterInstr(i);
+        Ok(())
+    }
+
+    /// `nir_build_alu` and `nir_builder_alu_instr_finish_and_insert`
+    /// (nir_builder.c): the def's components from the unsized inputs, its
+    /// bit size from the output type or the first unsized input, 32 when
+    /// neither says.
+    pub fn alu(&mut self, op: NirOp, srcs: &[AluSrc]) -> Result<DefId, MaliError> {
+        self.alu_comps(op, 0, srcs)
+    }
+
+    /// [`Builder::alu`] with the def's component count given (0: from the
+    /// sources): what a pass that builds `nir_alu_instr` itself and reads
+    /// through swizzles makes (a scalar `fmul` of `%1.x`, `%6`).
+    pub fn alu_comps(&mut self, op: NirOp, comps: u8, srcs: &[AluSrc]) -> Result<DefId, MaliError> {
+        let info = op.info();
+        debug_assert_eq!(srcs.len(), info.num_inputs as usize);
+        let mut comps = if comps != 0 { comps } else { info.output_size };
+        if comps == 0 {
+            for (k, s) in srcs.iter().enumerate() {
+                if info.input_sizes[k] == 0 {
+                    comps = comps.max(self.sh.def(s.def).comps);
+                }
+            }
+        }
+        let mut bits = AluType(info.output_type).size();
+        if bits == 0 {
+            for (k, s) in srcs.iter().enumerate() {
+                if AluType(info.input_types[k]).size() == 0 {
+                    bits = self.sh.def(s.def).bits;
+                    break;
+                }
+            }
+        }
+        if bits == 0 {
+            bits = 32;
+        }
+        let i = self.sh.alu_create(op, srcs, comps, bits)?;
+        if let Kind::Alu { ref mut fp_math_ctrl, .. } = self.sh.instrs[i.ix()].kind {
+            /* nir_op_valid_fp_math_ctrl */
+            *fp_math_ctrl = self.fp_math_ctrl & info.valid_fp_math_ctrl;
+        }
+        self.insert(i)?;
+        Ok(self.sh.instr(i).def)
+    }
+
+    /// `nir_build_imm`: a load_const of `values`, one per component.
+    pub fn load_const(&mut self, bits: u8, values: &[u64]) -> Result<DefId, MaliError> {
+        let i = self.sh.load_const_create(bits, values)?;
+        self.insert(i)?;
+        Ok(self.sh.instr(i).def)
+    }
+
+    /// `nir_imm_int` / `nir_imm_intN_t` of one component.
+    pub fn imm(&mut self, bits: u8, v: u64) -> Result<DefId, MaliError> {
+        self.load_const(bits, &[v])
+    }
+
+    /// `nir_imm_float`.
+    pub fn imm_f32(&mut self, v: f32) -> Result<DefId, MaliError> {
+        self.load_const(32, &[v.to_bits() as u64])
+    }
+
+    /// `nir_undef`.
+    pub fn undef(&mut self, comps: u8, bits: u8) -> Result<DefId, MaliError> {
+        let i = self.sh.undef_create(comps, bits)?;
+        self.insert(i)?;
+        Ok(self.sh.instr(i).def)
+    }
+
+    /// An intrinsic with its sources and indices; the def (`NONE` without
+    /// one) has `dest_components` components, or `num_components` when
+    /// that is 0, of `bits`.
+    pub fn intrinsic(
+        &mut self,
+        op: NirIntrinsic,
+        num_components: u8,
+        bits: u8,
+        srcs: &[DefId],
+        indices: &[Ix],
+    ) -> Result<DefId, MaliError> {
+        let info = op.info();
+        let dest = if info.has_dest {
+            let n = if info.dest_components == 0 { num_components } else { info.dest_components };
+            Some((n, bits))
+        } else {
+            None
+        };
+        let i = self.sh.intrinsic_create(op, num_components, srcs, dest)?;
+        for ix in indices {
+            let ok = match *ix {
+                Ix::Set(idx, v) => self.sh.set_index(i, idx, v),
+                Ix::Io(io) => self.sh.set_io_semantics(i, io),
+            };
+            debug_assert!(ok, "{:?} has no index {:?}", op, ix);
+        }
+        self.insert(i)?;
+        Ok(self.sh.instr(i).def)
+    }
+
+    /// `nir_build_deref_var`.
+    pub fn deref_var(&mut self, var: VarId) -> Result<DefId, MaliError> {
+        let i = self.sh.deref_var_create(var)?;
+        self.insert(i)?;
+        Ok(self.sh.instr(i).def)
+    }
+}
