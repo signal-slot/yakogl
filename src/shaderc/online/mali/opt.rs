@@ -458,7 +458,7 @@ pub fn lower_isel(p: &mut Prog<'_>) -> Result<(), MaliError> {
             return Err(MaliError::BirLacksOp);
         }
         let srcs = [i.src[2], Src::of(Idx::Const(0)), i.src[0], i.src[1]];
-        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32, i.dests(), &srcs) };
+        *i = Ins { flow: i.flow, block: i.block, ..Ins::new(Op::CselU32 { cmpf: bir::Cmpf::Eq }, i.dests(), &srcs) };
     }
     Ok(())
 }

@@ -2092,6 +2092,7 @@ impl<'s> Nir<'s> {
                 | Alu::Ior
                 | Alu::Imax
                 | Alu::Imin
+                | Alu::Umax
                 | Alu::Iabs
                 | Alu::Ushr
                 | Alu::Imul
