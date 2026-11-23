@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-// SPDX-FileCopyrightText: 2014 Intel Corporation
-// SPDX-FileCopyrightText: 2015 Intel Corporation
-// SPDX-FileCopyrightText: 2016 Intel Corporation
-// SPDX-FileCopyrightText: 2017 Advanced Micro Devices, Inc.
-// SPDX-FileCopyrightText: 2019 Advanced Micro Devices, Inc.
-// SPDX-FileCopyrightText: 2023 Advanced Micro Devices, Inc.
+// SPDX-FileCopyrightText: 2014, 2015 Intel Corporation
+// SPDX-FileCopyrightText: 2015 Red Hat
+// SPDX-FileCopyrightText: 2016 Broadcom
+// SPDX-FileCopyrightText: 2017, 2021, 2023, 2024 Advanced Micro Devices, Inc.
+// SPDX-FileCopyrightText: 2020 Google, Inc.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_io.c,
 // nir_lower_global_vars_to_local.c, nir_lower_uniforms_to_ubo.c,
 // nir_recompute_io_bases.c, nir_lower_io_to_scalar.c,
-// nir_opt_vectorize_io.c, nir_unlower_io_to_vars.c and nir_opt_varyings.c
+// nir_opt_vectorize_io.c, nir_unlower_io_to_vars.c, nir_opt_varyings.c,
+// nir_linking_helpers.c and src/mesa/state_tracker/st_glsl_to_nir.cpp
 // (MIT; holders from those files' headers). The upstream part stays under
 // its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The IO passes of the GLSL link and of the state tracker on the shader
