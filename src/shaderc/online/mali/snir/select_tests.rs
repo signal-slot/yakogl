@@ -892,9 +892,10 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
 /// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
 /// texture descriptors, the sampler descriptors and the cube maps its
 /// record names).
-const TEX_REFS: [(&str, &str, u64, u64, u64); 2] = [
+const TEX_REFS: [(&str, &str, u64, u64, u64); 3] = [
     ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
     ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
+    ("deqp_fmaloc_tk_rnd_bias", "a 2D look-up with a bias (txb)", 1, 1, 0),
 ];
 
 /// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
@@ -951,7 +952,7 @@ fn each_texture_refusal_is_by_name() {
             tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x18001800, 0x00000000"),
             "a texture handle of other than the texture and sampler tables",
         ),
-        (tex_body("txb", ", backend_flags=0x60", "2D"), "a texture op other than tex"),
+        (tex_body("txl", "", "2D"), "a texture op other than tex and txb"),
         (tex_body("tex", computed, "Cube"), "a cube look-up"),
         (tex_body("tex", ", backend_flags=0x30", "2D"), "a shadow compare"),
     ];
