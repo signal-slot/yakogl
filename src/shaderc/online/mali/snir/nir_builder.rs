@@ -155,18 +155,25 @@ pub fn load_var(b: &mut Builder, var: VarId) -> Result<DefId, MaliError> {
     b.intrinsic(NirIntrinsic::LoadDeref, ty.components() as u8, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])
 }
 
-/// `nir_store_var` (nir_builder.h, `nir_store_deref_with_access`): a
-/// deref of `var` and a `store_deref` with the mask cut to the value's
-/// components, access none.
+/// `nir_store_var` (nir_builder.h:2084-2088, `nir_store_deref_with_access`
+/// :1990-1997): a deref of `var` and a `store_deref` with the mask cut to
+/// the value's components, access none. A mask the cut leaves empty
+/// becomes all the components, as the generated `_nir_build_store_deref`
+/// sets it (nir_builder_opcodes_h.py:139-141).
 pub fn store_var(b: &mut Builder, var: VarId, value: DefId, writemask: u32) -> Result<(), MaliError> {
     let comps = b.sh.def(value).comps;
+    let all = (1u32 << comps) - 1;
+    let mask = match writemask & all {
+        0 => all,
+        m => m,
+    };
     let deref = b.deref_var(var)?;
     b.intrinsic(
         NirIntrinsic::StoreDeref,
         comps,
         0,
         &[deref, value],
-        &[Ix::Set(NirIndex::WriteMask, (writemask & ((1 << comps) - 1)) as i32), Ix::Set(NirIndex::Access, 0)],
+        &[Ix::Set(NirIndex::WriteMask, mask as i32), Ix::Set(NirIndex::Access, 0)],
     )?;
     Ok(())
 }

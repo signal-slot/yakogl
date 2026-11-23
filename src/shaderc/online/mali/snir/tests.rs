@@ -489,3 +489,31 @@ impl main {
 ";
     assert_eq!(text, want);
 }
+
+/// `nir_store_var` cuts the write mask to the value's components; when
+/// nothing is left, `_nir_build_store_deref` writes them all
+/// (nir_builder_opcodes_h.py:139-141).
+#[test]
+fn store_var_masks_as_the_generated_builder() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    let v = sh
+        .var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(BaseType::Float, 2),
+            precision: 0,
+            location: 0,
+            location_frac: 0,
+            driver_location: 0,
+            name: "t",
+        })
+        .unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let value = b.load_const(32, &[0, 0]).unwrap();
+    super::nir_builder::store_var(&mut b, v, value, 0b1010).unwrap();
+    super::nir_builder::store_var(&mut b, v, value, 0b1000).unwrap();
+    let stores: Vec<i32> = sh.block_instrs(sh.start_block()).filter_map(|i| sh.index(i, NirIndex::WriteMask)).collect();
+    assert_eq!(stores, [0b10, 0b11]);
+}
