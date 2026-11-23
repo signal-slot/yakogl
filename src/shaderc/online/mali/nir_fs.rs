@@ -789,9 +789,9 @@ fn kept_local(m: &Module<'_>, s: ir::Src) -> bool {
 /// function and loop scenes. GLSL's lower_precision narrows no bare
 /// dereference (`handle_rvalue`, lower_precision.cpp:835-843), so Mesa's
 /// local takes the fp32 read. A read any other instruction takes stays the
-/// mediump one ([`Fs::frag_coord16`]); a module without precision tables
-/// has no highp local.
-fn highp_copy(m: &Module<'_>, id: u32) -> bool {
+/// mediump one ([`Fs::frag_coord16`]); a local of no known class is
+/// refused ([`super::nir::local_class_of`]).
+fn highp_copy(m: &Module<'_>, id: u32) -> Result<bool, MaliError> {
     let mut users = 0usize;
     let mut highp = true;
     for op in m.instrs.iter() {
@@ -801,33 +801,42 @@ fn highp_copy(m: &Module<'_>, id: u32) -> bool {
             continue;
         }
         users += 1;
-        highp &=
-            matches!(op, ir::Op::StoreLocal { local, index: None, .. } if m.local_prec_of(*local) == ir::Prec::High);
+        highp &= match *op {
+            ir::Op::StoreLocal { local, index: None, .. } => super::nir::local_class_of(m, local)? == ir::Prec::High,
+            _ => false,
+        };
     }
-    users > 0 && highp
+    Ok(users > 0 && highp)
 }
 
 /// Every local the mediump ES 1.00 shader declares highp
 /// ([`FsPrecision::highp_locals`]) is a copy of gl_FragCoord: each store to
 /// it stores a read [`highp_copy`] gives to highp locals alone. Any other
 /// highp local has no reference (the shader is mixed).
-fn highp_locals_copy(m: &Module<'_>, prec: &FsPrecision, vals: &[[Val; 4]]) -> bool {
+fn highp_locals_copy(m: &Module<'_>, prec: &FsPrecision, vals: &[[Val; 4]]) -> Result<bool, MaliError> {
     let named = |h: u64| prec.highp_locals.contains(&h) && h != 0;
-    m.locals.iter().enumerate().filter(|(_, d)| named(super::name_hash(d.name))).all(|(l, _)| {
+    for (l, _) in m.locals.iter().enumerate().filter(|(_, d)| named(super::name_hash(d.name))) {
         if folded_counter(m, l, vals) {
-            return true;
+            continue;
         }
         let mut stores = 0usize;
-        let all = m.instrs.iter().all(|op| match *op {
-            ir::Op::StoreLocal { local, src, .. } if local.0 as usize == l => {
-                stores += 1;
-                matches!(m.def(src.val), Some(ir::Op::LoadInput { slot: IoSlot::FragCoord, .. }))
-                    && highp_copy(m, src.val.0)
+        for op in m.instrs.iter() {
+            let ir::Op::StoreLocal { local, src, .. } = *op else { continue };
+            if local.0 as usize != l {
+                continue;
             }
-            _ => true,
-        });
-        all && stores > 0
-    })
+            stores += 1;
+            if !matches!(m.def(src.val), Some(ir::Op::LoadInput { slot: IoSlot::FragCoord, .. }))
+                || !highp_copy(m, src.val.0)?
+            {
+                return Ok(false);
+            }
+        }
+        if stores == 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Highp local `l` is a loop counter the walk folded away: every value it
@@ -4495,7 +4504,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
     /* the highp locals copy gl_FragCoord alone; a read beside the copy
      * that the walk narrowed ([`Fs::frag_coord16`]) may meet the fp32 copy
      * in a highp tree, where Mesa reads it at fp32: no reference */
-    f.mixed |= !highp_locals_copy(m, &prec, vals) || (f.fc_copy && f.frag16.is_some());
+    f.mixed |= !highp_locals_copy(m, &prec, vals)? || (f.fc_copy && f.frag16.is_some());
     f.ir_vals = vals;
     f.mark_live();
     lone_negations(&mut f, m);
@@ -6149,7 +6158,7 @@ fn walk_nodes(
              * variable takes the result (gm2_cf_ifelse_fs.expect.json:
              * `FMA.f32` x2, `FROUND.f32.rtn`, `FADD.f32`, then `FADD.f32
              * r0.h0, r0^, 0x0.neg`) */
-            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp && highp_copy(m, id.0) => {
+            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp && highp_copy(m, id.0)? => {
                 f.fc_copy = true;
                 out = f.frag_coord(at)?;
             }
@@ -6214,8 +6223,7 @@ fn walk_nodes(
                 let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
                 /* a local declared highp keeps the fp32 lanes (glmark2's
                  * `highp vec2 FragCoord`, [`highp_copy`]) */
-                let highp_local = m.local_prec_of(local) == ir::Prec::High;
-                if !prec.highp && !temporary && !highp_local {
+                if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
                     for (i, t) in lanes.iter_mut().enumerate() {
                         if write_mask & (1 << i) != 0 && (f.fc32_float(*t) || f.int_float(*t)) {
                             *t = f.narrow_stored(*t, at)?;
@@ -6452,7 +6460,7 @@ fn walk_nodes(
              * r0.h0`) */
             ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
                 if !prec.highp
-                    && m.prec_of(ir::ValueId(id.0)) == ir::Prec::High
+                    && super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High
                     && (0..width_of(m, ir::ValueId(id.0))).all(|i| {
                         let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
                         let wide = |v: Val| f.narrowed_uniform(v).is_some() || f.fp32_lane(v);
