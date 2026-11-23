@@ -24,7 +24,7 @@
 //! - ALU: the vector moves and packs of `bi_emit_alu` (:2621-2858), 32-bit
 //!   or 16-bit lanes, `f2f16` and the 16-bit downcasts, a 64-bit `iadd`
 //!   (:3306-3317), and every other opcode through its row ([`super::rows`])
-//!   and `emit::emit`, its sources as `bi_alu_src_index` (:2260-2345) gives
+//!   and `emit::emit_nir`, its sources as `bi_alu_src_index` (:2260-2345) gives
 //!   them; a 16-bit scalar is written into its low half (:2629-2631);
 //! - the vertex intrinsics of `bi_emit_intrinsic` (:1579-2225):
 //!   `load_input`, `load_ubo`, `load_idvs_output_buf_index_pan`,
@@ -563,7 +563,7 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
             for (n, x) in s.iter_mut().enumerate().take(nsrc as usize) {
                 *x = alu_src_index(cx, sh, i, n as u32, comps)?;
             }
-            let t = emit::emit(p, row, &s)?;
+            let t = emit::emit_nir(p, row, &s)?;
             rename(p, t, dst)?;
             cx.rec.rows |= emit::bit(row);
             Ok(())
