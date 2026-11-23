@@ -331,9 +331,13 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let (inner, _) = paren(r);
             let values: Vec<u64> = split_top(inner)
                 .into_iter()
-                .map(|v| {
-                    let h = v.split(' ').next().unwrap().strip_prefix("0x").unwrap();
-                    u64::from_str_radix(h, 16).unwrap()
+                .map(|v| match v {
+                    "true" => 1,
+                    "false" => 0,
+                    _ => {
+                        let h = v.split(' ').next().unwrap().strip_prefix("0x").unwrap();
+                        u64::from_str_radix(h, 16).unwrap()
+                    }
                 })
                 .collect();
             assert_eq!(values.len(), comps as usize);

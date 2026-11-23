@@ -3,9 +3,11 @@
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2019 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2019 Raspberry Pi Ltd
+// SPDX-FileCopyrightText: 2020-2023 Collabora, Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h,
-// nir_lower_viewport_transform.c and nir_lower_point_size.c (MIT; holders
-// from those files' headers). The upstream part stays under its licence
+// nir_lower_viewport_transform.c, nir_lower_point_size.c and
+// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c (MIT; holders from
+// those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The vertex shader's IO lowering on the shader NIR: step S9a of
 //! docs/notes/mali-shader-nir.md (sections 5.1 to 5.3).
@@ -17,7 +19,8 @@
 //! C evaluates two builder calls as arguments of one call, the order is the
 //! one the drm-shim build shows (GCC evaluates such arguments right to left:
 //! `nir_fclamp`'s two constants and `nir_vec4`'s channels in
-//! nir_lower_viewport_transform). A shape a pass does not port is a
+//! nir_lower_viewport_transform; `nir_load_ubo`'s offset before its index
+//! in panfrost_nir_lower_sysvals). A shape a pass does not port is a
 //! refusal by name ([`IoVsError`]), never a different result.
 //!
 //! The builder helpers at the top (`nir_swizzle`, `nir_channel`,
@@ -315,6 +318,138 @@ pub fn lower_point_size(sh: &mut Shader, min: f32, max: f32) -> R<bool> {
             psiz = b.alu(NirOp::Fmin, &[psiz.into(), c.into()])?;
         }
         sh.src_rewrite(psiz_src, psiz);
+        Ok(true)
+    })
+}
+
+// ---- panfrost_nir_lower_sysvals ----
+
+/// `PAN_UBO_SYSVALS` (pan_context.h:320): the UBO the sysvals are in.
+pub const PAN_UBO_SYSVALS: u32 = 1;
+/// `MAX_SYSVAL_COUNT` (pan_context.h:278).
+pub const MAX_SYSVAL_COUNT: usize = 32;
+/// `PAN_SYSVAL_VIEWPORT_SCALE`, `PAN_SYSVAL_VIEWPORT_OFFSET`
+/// (pan_context.h:291-292); `PAN_SYSVAL(type, 0)` is the type itself.
+pub const PAN_SYSVAL_VIEWPORT_SCALE: u32 = 1;
+pub const PAN_SYSVAL_VIEWPORT_OFFSET: u32 = 2;
+
+/// `struct panfrost_sysvals`: the sysval of each vec4 of UBO 1, in the
+/// order the pass met them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Sysvals {
+    pub sysvals: [u32; MAX_SYSVAL_COUNT],
+    pub count: usize,
+}
+
+impl Sysvals {
+    /// `lookup_sysval` (pan_nir_lower_sysvals.c:15-36): the vec4 index of
+    /// `sysval`, given at its first use.
+    fn lookup(&mut self, sysval: u32) -> R<usize> {
+        if let Some(k) = self.sysvals[..self.count].iter().position(|&s| s == sysval) {
+            return Ok(k);
+        }
+        if self.count == MAX_SYSVAL_COUNT {
+            return Err(IoVsError::Refused("more than MAX_SYSVAL_COUNT sysvals"));
+        }
+        self.sysvals[self.count] = sysval;
+        self.count += 1;
+        Ok(self.count - 1)
+    }
+}
+
+/// `sysval_for_intrinsic` (pan_nir_lower_sysvals.c:38-133) for the
+/// intrinsics the generated table has: the viewport ones. The others are
+/// not in [`NirIntrinsic`], so no shader here holds them.
+fn sysval_for_intrinsic(op: NirIntrinsic) -> Option<u32> {
+    match op {
+        NirIntrinsic::LoadViewportScale => Some(PAN_SYSVAL_VIEWPORT_SCALE),
+        NirIntrinsic::LoadViewportOffset => Some(PAN_SYSVAL_VIEWPORT_OFFSET),
+        _ => None,
+    }
+}
+
+/// The constant value of a scalar source, when its def is a load_const
+/// (`nir_src_is_const` and `nir_src_as_uint`).
+pub fn src_as_const(sh: &Shader, s: SrcId) -> Option<u64> {
+    let d = sh.src_def(s);
+    let i = sh.def_instr(d);
+    match sh.instr(i).kind {
+        Kind::LoadConst { .. } if sh.def(d).comps == 1 => Some(sh.const_values(i)[0]),
+        _ => None,
+    }
+}
+
+/// The part of `panfrost_nir_lower_sysvals` (pan_nir_lower_sysvals.c:
+/// 223-268) after its clean-up loop: each sysval load gets a `load_ubo` of
+/// UBO 1 after it, which takes its uses (the old load stays for
+/// `nir_opt_dce`), and an indexed `load_ubo` of UBO 1 or above moves up by
+/// one (`remap_load_ubo`, :161-181).
+///
+/// Mesa first runs `nir_opt_copy_prop`, `nir_opt_constant_folding` and
+/// `nir_opt_dce` until none progresses (:226-235); those passes are step
+/// S6a's, so the pipeline (step S7) runs that loop and then this. A vertex
+/// shader without a sysval is left as it is (`uses_sysvals`, :135-159).
+/// A fragment shader is refused: its blend constants sysval is the
+/// fragment IO step's.
+pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
+    if sh.stage != Stage::Vertex {
+        return Err(IoVsError::Refused("panfrost_nir_lower_sysvals on a fragment shader"));
+    }
+    *sysvals = Sysvals { sysvals: [0; MAX_SYSVAL_COUNT], count: 0 };
+    let mut uses = false;
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            match sh.instr(i).kind {
+                Kind::Intrinsic { op, .. } => uses |= sysval_for_intrinsic(op).is_some(),
+                Kind::Tex(n) if sh.tex(n).op == TexOp::Txs => {
+                    return Err(IoVsError::Refused("a texture size query (the TEXTURE_SIZE sysval)"))
+                }
+                _ => {}
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    if !uses {
+        return Ok(false);
+    }
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+        if op == NirIntrinsic::LoadUbo {
+            /* remap_load_ubo */
+            let old_idx = sh.instr_src(i, 0);
+            if src_as_const(sh, old_idx).is_some_and(|v| v < PAN_UBO_SYSVALS as u64) {
+                return Ok(false);
+            }
+            let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+            let idx = b.sh.src_def(old_idx);
+            let new = iadd_imm(&mut b, idx, 1)?;
+            sh.src_rewrite(old_idx, new);
+            return Ok(true);
+        }
+        let Some(sysval) = sysval_for_intrinsic(op) else { return Ok(false) };
+        let old = sh.instr(i).def;
+        let (comps, bits) = (sh.def(old).comps, sh.def(old).bits);
+        let vec4_index = sysvals.lookup(sysval)?;
+        let ubo_offset = (vec4_index * 16) as u64;
+        let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+        /* nir_load_ubo's arguments, right to left: the offset first. */
+        let offset = b.imm(32, ubo_offset)?;
+        let index = b.imm(32, PAN_UBO_SYSVALS as u64)?;
+        let val = b.intrinsic(
+            NirIntrinsic::LoadUbo,
+            comps,
+            bits,
+            &[index, offset],
+            &[
+                Ix::Set(NirIndex::Access, 0),
+                Ix::Set(NirIndex::AlignMul, bits as i32 / 8),
+                Ix::Set(NirIndex::AlignOffset, 0),
+                Ix::Set(NirIndex::RangeBase, 0),
+                Ix::Set(NirIndex::Range, bits as i32 / 8),
+            ],
+        )?;
+        sh.def_rewrite_uses(old, val);
         Ok(true)
     })
 }
