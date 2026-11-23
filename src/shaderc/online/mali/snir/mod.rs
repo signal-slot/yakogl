@@ -44,6 +44,7 @@
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
 pub mod intrinsics;
+pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
 pub mod opcodes;
