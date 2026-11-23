@@ -215,6 +215,10 @@ fn location(s: &str) -> i32 {
     if let Some(r) = s.strip_prefix("VARYING_SLOT_VAR") {
         return 32 + r.parse::<i32>().unwrap();
     }
+    /* `~0`: no location (-1) */
+    if s == "~0" {
+        return -1;
+    }
     s.parse().unwrap()
 }
 
@@ -292,9 +296,15 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             .map(|p| {
                 let p = p.trim();
                 let p = p.strip_prefix('%').unwrap_or_else(|| panic!("source {}", p));
-                let end = p.find(' ').unwrap_or(p.len());
-                let (n, swz) = p[..end].split_once('.').unwrap_or((&p[..end], ""));
-                AluSrc { def: self.defs[n.parse::<usize>().unwrap()], swizzle: swizzle_of(swz) }
+                /* `%n`, then a constant's ` (values)`, then `.swz` */
+                let end = p.find(|c: char| !c.is_ascii_digit()).unwrap_or(p.len());
+                let n: usize = p[..end].parse().unwrap();
+                let mut rest = &p[end..];
+                if let Some(r) = rest.strip_prefix(' ') {
+                    rest = paren(r).1;
+                }
+                let swz = rest.strip_prefix('.').unwrap_or("");
+                AluSrc { def: self.defs[n], swizzle: swizzle_of(swz) }
             })
             .collect()
     }
@@ -347,6 +357,25 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         } else if let Some(r) = rest.strip_prefix('@') {
             self.intrinsic(r, Some((n, comps, bits)));
             return;
+        } else if let Some(r) = rest.strip_prefix("deref_array &(*%") {
+            /* `&(*%p)[c]`: a constant index is printed by value; the case's
+             * first 32-bit load_const of that value is taken as the index. */
+            let (p, r) = r.split_once(")[").unwrap();
+            let c: u64 = r.split(']').next().unwrap().parse().unwrap();
+            let parent = self.defs[p.parse::<usize>().unwrap()];
+            let index = *self
+                .defs
+                .iter()
+                .find(|&&d| {
+                    !d.is_none() && {
+                        let i = self.sh.def_instr(d);
+                        matches!(self.sh.instr(i).kind, Kind::LoadConst { .. })
+                            && self.sh.def(d).bits == 32
+                            && self.sh.const_values(i) == [c]
+                    }
+                })
+                .unwrap();
+            self.sh.deref_array_create(parent, index).unwrap()
         } else if let Some(r) = rest.strip_prefix("deref_var &") {
             let name = r.split(' ').next().unwrap();
             let v = self.var_by_name(name);

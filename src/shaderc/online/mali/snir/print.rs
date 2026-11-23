@@ -23,7 +23,7 @@
 //!
 //! Not printed yet, refused with [`PrintError::Unsupported`]: texture
 //! instructions (step S14), a variable Mesa's printer would not declare
-//! (an input or output hidden by another of the same slot), and the intrinsic
+//! whose name another one has, and the intrinsic
 //! indices whose names need tables no ES 2 shader reaches (formats,
 //! descriptor and resource types, cooperative matrices, ray queries).
 //! Debug info and annotations are not modelled (Mesa prints neither
@@ -1484,7 +1484,14 @@ fn print_var_name(sh: &Shader, st: &mut State, target: VarId) -> R {
         return Err(PrintError::Unsupported("more than 64 variable names"));
     }
     let Some(suffix) = found else {
-        return Err(PrintError::Unsupported("a variable nir_print_shader does not declare"));
+        /* Not declared (an output without a location): Mesa names it at
+         * its first deref. Its own name when no declared variable has it. */
+        let name = sh.var(target).name;
+        if name.is_empty() || earlier[..count].iter().any(|&e| sh.var(e).name == name) {
+            return Err(PrintError::Unsupported("an undeclared variable whose name is taken"));
+        }
+        st.out.write_str(name)?;
+        return Ok(());
     };
     st.out.write_str(sh.var(target).name)?;
     if let Some(n) = suffix {
