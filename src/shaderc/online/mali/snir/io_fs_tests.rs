@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The fragment IO passes (io_fs.rs) against Mesa's NIR text.
+//!
+//! Each case is Mesa 26.2.1's NIR of a committed reference pair's fragment
+//! shader (tools/mali/testdata/<pair>.vert/.frag, drawn on the drm-shim
+//! with NIR_DEBUG=print_fs): the dump before the pass (the last one before
+//! the pass's name, with its `decl_var` lines) and the one after it (the
+//! dump that follows the name). The cases of the last three passes are
+//! cut down: the `deref_var` lines of shader variables (dead since
+//! `nir_lower_io`) and, for the last two, the seven dead zero constants
+//! that `panfrost_nir_remove_fragcolor_stores` leaves are taken out of
+//! both texts, and the rest is numbered and padded again as
+//! nir_print_shader does. None of these passes reads or makes such a line.
+//! The test reads the "before" text ([`parse::shader`]), checks that the
+//! printer gives it back, runs the pass and compares the printer's text
+//! with "after", byte for byte.
+
+extern crate std;
+use std::string::String;
+
+use super::io_fs::*;
+use super::parse::{self, impl_of, printed};
+use super::*;
+use crate::shaderc::online::arena::Arena;
+
+/// Reads `before`, checks the printer gives it back, runs `pass` and
+/// returns its progress and the printer's text.
+fn run<F>(before: &'static str, pass: F) -> (bool, String)
+where
+    F: FnOnce(&mut Shader) -> Result<bool, IoFsError>,
+{
+    let mut buf = std::vec![0u8; 1 << 18];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, before);
+    assert_eq!(printed(&mut sh), impl_of(before), "the case does not read back");
+    let progress = pass(&mut sh).unwrap();
+    (progress, printed(&mut sh))
+}
+
+/// Reads `before` and runs `pass`, which must refuse; the shader must
+/// print as it did before.
+fn refused<F>(before: &'static str, pass: F) -> IoFsError
+where
+    F: FnOnce(&mut Shader) -> Result<bool, IoFsError>,
+{
+    let mut buf = std::vec![0u8; 1 << 18];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, before);
+    let was = printed(&mut sh);
+    let err = pass(&mut sh).unwrap_err();
+    assert_eq!(printed(&mut sh), was, "a refusal changed the shader");
+    err
+}
+
+// ---- nir_lower_fragcolor (pan_shader.c:555-562, max_draw_buffers 8) ----
+
+/// fvgtest_green, nir_lower_fragcolor: before.
+const FRAGCOLOR_GREEN_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    32    %1 = deref_var &gl_FragColor (shader_out mediump vec4)
+               @store_deref (%1, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_green, nir_lower_fragcolor: after.
+const FRAGCOLOR_GREEN_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x00000000, 0x3f800000, 0x00000000, 0x3f800000) = (0.000000, 1.000000, 0.000000, 1.000000)
+    32    %1 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+               @store_deref (%1, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_FragData[1] (shader_out vec4)
+               @store_deref (%2, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %3 = deref_var &gl_FragData[2] (shader_out vec4)
+               @store_deref (%3, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %4 = deref_var &gl_FragData[3] (shader_out vec4)
+               @store_deref (%4, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %5 = deref_var &gl_FragData[4] (shader_out vec4)
+               @store_deref (%5, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %6 = deref_var &gl_FragData[5] (shader_out vec4)
+               @store_deref (%6, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %7 = deref_var &gl_FragData[6] (shader_out vec4)
+               @store_deref (%7, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %8 = deref_var &gl_FragData[7] (shader_out vec4)
+               @store_deref (%8, %0 (0.000000, 1.000000, 0.000000, 1.000000)) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, nir_lower_fragcolor: before.
+const FRAGCOLOR_FTCOORD_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32    %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2  %2 = @load_deref (%1) (access=none)
+    32x4  %3 = vec4 %2.x, %2.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32    %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+               @store_deref (%4, %3) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+/// fvgtest_ftcoord, nir_lower_fragcolor: after.
+const FRAGCOLOR_FTCOORD_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %2 = @load_deref (%1) (access=none)
+    32x4   %3 = vec4 %2.x, %2.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %4 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+                @store_deref (%4, %3) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &gl_FragData[1] (shader_out vec4)
+                @store_deref (%5, %3) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &gl_FragData[2] (shader_out vec4)
+                @store_deref (%6, %3) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &gl_FragData[3] (shader_out vec4)
+                @store_deref (%7, %3) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &gl_FragData[4] (shader_out vec4)
+                @store_deref (%8, %3) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &gl_FragData[5] (shader_out vec4)
+                @store_deref (%9, %3) (wrmask=xyzw, access=none)
+    32    %10 = deref_var &gl_FragData[6] (shader_out vec4)
+                @store_deref (%10, %3) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &gl_FragData[7] (shader_out vec4)
+                @store_deref (%11, %3) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, nir_lower_fragcolor: before.
+const FRAGCOLOR_ALPHA2_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec3 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xyz, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR1 (shader_in mediump vec3)
+    32x3   %1 = @load_deref (%0) (access=none)
+    16x2   %2 = f2fmp %1.xy
+    32     %3 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x2   %5 = f2fmp %4.zw
+    16x2   %6 = f2fmp %4.xy
+    16     %7 = f2fmp %1.z
+    16x4   %8 = vec4 %2.x, %5.y, %6.x, %7
+    32x4   %9 = f2f32 %8
+    32    %10 = deref_var &gl_FragColor (shader_out mediump vec4)
+                @store_deref (%10, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+/// fsconv_alpha2, nir_lower_fragcolor: after.
+const FRAGCOLOR_ALPHA2_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR1 (shader_in mediump vec3)
+    32x3   %1 = @load_deref (%0) (access=none)
+    16x2   %2 = f2fmp %1.xy
+    32     %3 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x2   %5 = f2fmp %4.zw
+    16x2   %6 = f2fmp %4.xy
+    16     %7 = f2fmp %1.z
+    16x4   %8 = vec4 %2.x, %5.y, %6.x, %7
+    32x4   %9 = f2f32 %8
+    32    %10 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+                @store_deref (%10, %9) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &gl_FragData[1] (shader_out vec4)
+                @store_deref (%11, %9) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &gl_FragData[2] (shader_out vec4)
+                @store_deref (%12, %9) (wrmask=xyzw, access=none)
+    32    %13 = deref_var &gl_FragData[3] (shader_out vec4)
+                @store_deref (%13, %9) (wrmask=xyzw, access=none)
+    32    %14 = deref_var &gl_FragData[4] (shader_out vec4)
+                @store_deref (%14, %9) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &gl_FragData[5] (shader_out vec4)
+                @store_deref (%15, %9) (wrmask=xyzw, access=none)
+    32    %16 = deref_var &gl_FragData[6] (shader_out vec4)
+                @store_deref (%16, %9) (wrmask=xyzw, access=none)
+    32    %17 = deref_var &gl_FragData[7] (shader_out vec4)
+                @store_deref (%17, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, nir_lower_fragcolor: before.
+const FRAGCOLOR_NEGMUL_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    16x2  %0 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32    %1 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2  %2 = @load_deref (%1) (access=none)
+    16x2  %3 = f2fmp %2
+    16x4  %4 = vec4 %3.x, %3.y, %0 (0x0, 0x3c00).x, %0 (0x0, 0x3c00).y
+    32x4  %5 = f2f32 %4
+    32    %6 = deref_var &gl_FragColor (shader_out mediump vec4)
+               @store_deref (%6, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+/// negmul_vs_varying, nir_lower_fragcolor: after.
+const FRAGCOLOR_NEGMUL_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    16x2   %0 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32     %1 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2   %2 = @load_deref (%1) (access=none)
+    16x2   %3 = f2fmp %2
+    16x4   %4 = vec4 %3.x, %3.y, %0 (0x0, 0x3c00).x, %0 (0x0, 0x3c00).y
+    32x4   %5 = f2f32 %4
+    32     %6 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+                @store_deref (%6, %5) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &gl_FragData[1] (shader_out vec4)
+                @store_deref (%7, %5) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &gl_FragData[2] (shader_out vec4)
+                @store_deref (%8, %5) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &gl_FragData[3] (shader_out vec4)
+                @store_deref (%9, %5) (wrmask=xyzw, access=none)
+    32    %10 = deref_var &gl_FragData[4] (shader_out vec4)
+                @store_deref (%10, %5) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &gl_FragData[5] (shader_out vec4)
+                @store_deref (%11, %5) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &gl_FragData[6] (shader_out vec4)
+                @store_deref (%12, %5) (wrmask=xyzw, access=none)
+    32    %13 = deref_var &gl_FragData[7] (shader_out vec4)
+                @store_deref (%13, %5) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+/// case114_v, nir_lower_fragcolor: before.
+const FRAGCOLOR_CASE114_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+    32    %2 = deref_var &fragColor (shader_out highp vec4)
+               @store_deref (%2, %1) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+
+/// Runs `nir_lower_fragcolor` with 8 draw buffers on a GLSL ES 1.00
+/// shader's gl_FragColor store (`outputs_written` COLOR, `num_outputs` 1)
+/// and checks Mesa's header facts after it: `outputs_written` 4-11 and
+/// `outputs` 8.
+fn fragcolor(before: &'static str, after: &'static str) {
+    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_COLOR, num_outputs: 1 };
+    let (progress, text) = run(before, |sh| nir_lower_fragcolor(sh, 8, &mut info));
+    assert!(progress);
+    assert_eq!(text, impl_of(after));
+    assert_eq!(info, FsInfo { outputs_written: 0xff << FRAG_RESULT_DATA0, num_outputs: 8 });
+}
+
+/// gl_FragColor from a constant (fvgtest_green).
+#[test]
+fn fragcolor_of_a_constant() {
+    fragcolor(FRAGCOLOR_GREEN_BEFORE, FRAGCOLOR_GREEN_AFTER);
+}
+
+/// gl_FragColor from one highp varying (fvgtest_ftcoord).
+#[test]
+fn fragcolor_of_a_highp_varying() {
+    fragcolor(FRAGCOLOR_FTCOORD_BEFORE, FRAGCOLOR_FTCOORD_AFTER);
+}
+
+/// gl_FragColor from two varyings of different widths, mediump
+/// (fsconv_alpha2).
+#[test]
+fn fragcolor_of_varyings_of_two_widths() {
+    fragcolor(FRAGCOLOR_ALPHA2_BEFORE, FRAGCOLOR_ALPHA2_AFTER);
+}
+
+/// gl_FragColor from one mediump varying (negmul_vs_varying).
+#[test]
+fn fragcolor_of_a_mediump_varying() {
+    fragcolor(FRAGCOLOR_NEGMUL_BEFORE, FRAGCOLOR_NEGMUL_AFTER);
+}
+
+/// A GLSL ES 3.00 shader's own output at location 0 is not gl_FragColor:
+/// no progress (Panfrost does not even call the pass, pan_shader.c:555-557;
+/// the text is the NIR at its place, case114_v).
+#[test]
+fn fragcolor_leaves_another_output() {
+    let mut info = FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1 };
+    let (progress, text) = run(FRAGCOLOR_CASE114_BEFORE, |sh| nir_lower_fragcolor(sh, 8, &mut info));
+    assert!(!progress);
+    assert_eq!(text, impl_of(FRAGCOLOR_CASE114_BEFORE));
+    assert_eq!(info, FsInfo { outputs_written: 1 << FRAG_RESULT_DATA0, num_outputs: 1 });
+}
+
+/// gl_FragData: a store through an element of the output array.
+#[test]
+fn fragcolor_refuses_gl_fragdata() {
+    const BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none mediump vec4[8] gl_FragData (FRAG_RESULT_DATA0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x00000000, 0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32    %1 = load_const (0x00000000)
+    32    %2 = deref_var &gl_FragData (shader_out mediump vec4[8])
+    32    %3 = deref_array &(*%2)[0] (shader_out mediump vec4)  // &gl_FragData[0]
+               @store_deref (%3, %0) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+    let mut info = FsInfo::default();
+    assert_eq!(
+        refused(BEFORE, |sh| nir_lower_fragcolor(sh, 8, &mut info)),
+        IoFsError::Refused {
+            pass: "nir_lower_fragcolor",
+            shape: "an output stored through an array element (gl_FragData)"
+        }
+    );
+}
+
+/// A shader with only a system value (gl_FragCoord is one; discard's
+/// intrinsics are not in snir's table yet).
+const SYSVAL: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = @load_sample_id
+               // succs: b1
+    block b1:
+}
+";
+
+/// A texture look-up is an instruction these passes were not checked
+/// with; so is an intrinsic outside `KNOWN`.
+#[test]
+fn fragcolor_refuses_a_look_up_and_a_system_value() {
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let coord = b.load_const(32, &[0, 0]).unwrap();
+    let tex = Tex {
+        op: TexOp::Tex,
+        dim: SamplerDim::D2,
+        dest_type: AluType::FLOAT32,
+        coord_components: 2,
+        is_array: false,
+        is_shadow: false,
+        is_new_style_shadow: false,
+        is_sparse: false,
+        component: 0,
+        array_is_lowered_cube: false,
+        is_gather_implicit_lod: false,
+        skip_helpers: false,
+        tg4_offsets: [[0; 2]; 4],
+        texture_non_uniform: false,
+        sampler_non_uniform: false,
+        embedded_sampler: false,
+        offset_non_uniform: false,
+        can_speculate: false,
+        texture_index: 0,
+        sampler_index: 0,
+        backend_flags: 0,
+    };
+    let i = b.sh.tex_create(tex, &[(TexSrcType::Coord, coord)], 4, 32).unwrap();
+    b.insert(i).unwrap();
+    let mut info = FsInfo::default();
+    let err = nir_lower_fragcolor(&mut sh, 8, &mut info).unwrap_err();
+    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "a texture look-up" });
+
+    let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 8, &mut info));
+    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "load_sample_id" });
+    let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 9, &mut info));
+    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "more than 8 draw buffers" });
+}
