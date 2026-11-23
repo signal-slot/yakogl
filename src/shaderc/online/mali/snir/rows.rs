@@ -20,9 +20,6 @@
 //! bifrost_compile.c:2629-2631), which the rows do not do.
 //!
 //! Left out on purpose:
-//! - the 16-bit `ieq_pan` and `ine_pan`: no committed reference whose
-//!   other shapes the selection takes reads one, so their rows are not
-//!   checked against Mesa's words;
 //! - `u2u32` of a 16-bit source: emit.rs reads the low half whatever the
 //!   source's swizzle, where Mesa reads the lane the swizzle names;
 //! - the rows of a fused form or an intrinsic (`U8f32`: `u2f32` of an
@@ -53,7 +50,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 85] = [
+const ENTRIES: [Entry; 89] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -135,6 +132,10 @@ const ENTRIES: [Entry; 85] = [
     w(NirOp::FeqPan, 16, 2, 16, Alu::Fcmp(Cmpf::Eq)),
     w(NirOp::FneuPan, 16, 1, 16, Alu::Fcmp(Cmpf::Ne)),
     w(NirOp::FneuPan, 16, 2, 16, Alu::Fcmp(Cmpf::Ne)),
+    w(NirOp::IeqPan, 16, 1, 16, Alu::Icmp(Cmpf::Eq)),
+    w(NirOp::IeqPan, 16, 2, 16, Alu::Icmp(Cmpf::Eq)),
+    w(NirOp::InePan, 16, 1, 16, Alu::Icmp(Cmpf::Ne)),
+    w(NirOp::InePan, 16, 2, 16, Alu::Icmp(Cmpf::Ne)),
     w(NirOp::BcselPan, 16, 1, 0, Alu::Bcsel),
     w(NirOp::BcselPan, 16, 2, 0, Alu::Bcsel),
     w(NirOp::Iand, 16, 1, 0, Alu::Iand),
