@@ -886,3 +886,64 @@ pub(super) fn c4_before(sh: &mut Shader) {
     )
     .unwrap();
 }
+
+/// A function temporary's `decl_var` line and the deref of a matrix's
+/// column, as Mesa printed them: the lines of the vertex shader
+/// `uniform mat4 u_mvp; void main() { vec4 t = u_mvp[2]; gl_Position = t; }`
+/// before `nir_lower_vars_to_ssa` (drawn on the drm-shim with
+/// NIR_DEBUG=print_vs: `decl_var  INTERP_MODE_NONE none highp vec4 t`, the
+/// int `const_temp`, and `deref_array &(*%5)[%4] (uniform highp vec4)  //
+/// &u_mvp[%4]` after the index's read), the column stored to `t` instead of
+/// `gl_Position`, the defs numbered as `nir_print_shader` numbers them
+/// (`index_ssa_defs`).
+#[test]
+fn the_printer_writes_function_temporaries_and_a_matrix_column() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let var = |mode, base, vec, cols, precision, name| Var {
+        mode,
+        ty: Type { base, vec, cols, array: 0 },
+        precision,
+        location: -1,
+        location_frac: 0,
+        driver_location: 0,
+        name,
+    };
+    let t = sh.var_create(var(mode::FUNCTION_TEMP, BaseType::Float, 4, 1, 1, "t")).unwrap();
+    let k = sh.var_create(var(mode::FUNCTION_TEMP, BaseType::Int, 1, 1, 0, "const_temp")).unwrap();
+    let u = sh.var_create(var(mode::UNIFORM, BaseType::Float, 4, 4, 1, "u_mvp")).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let dt = b.deref_var(t).unwrap();
+    let dk = b.deref_var(k).unwrap();
+    let i = b.intrinsic(NirIntrinsic::LoadDeref, 1, 32, &[dk], &[Ix::Set(NirIndex::Access, 0)]).unwrap();
+    let du = b.deref_var(u).unwrap();
+    let col = b.sh.deref_array_create(du, i).unwrap();
+    b.insert(col).unwrap();
+    let dc = b.sh.instr(col).def;
+    let v = b.intrinsic(NirIntrinsic::LoadDeref, 4, 32, &[dc], &[Ix::Set(NirIndex::Access, 0)]).unwrap();
+    let wr = [Ix::Set(NirIndex::WriteMask, 0xf), Ix::Set(NirIndex::Access, 0)];
+    b.intrinsic(NirIntrinsic::StoreDeref, 4, 32, &[dt, v], &wr).unwrap();
+    sh.index_ssa_defs();
+    let mut got = String::new();
+    print::function_impl(&mut sh, "main", &mut got).unwrap();
+    let want = "
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 t
+    decl_var  INTERP_MODE_NONE none int const_temp
+    block b0:  // preds:
+    32    %0 = deref_var &t (function_temp highp vec4)
+    32    %1 = deref_var &const_temp (function_temp int)
+    32    %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u_mvp (uniform highp mat4)
+    32    %4 = deref_array &(*%3)[%2] (uniform highp vec4)  // &u_mvp[%2]
+    32x4  %5 = @load_deref (%4) (access=none)
+               @store_deref (%0, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+
+";
+    assert_eq!(got, want);
+}
