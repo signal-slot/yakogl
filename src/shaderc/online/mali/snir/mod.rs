@@ -150,8 +150,9 @@ pub mod metadata {
     pub const LIVE_DEFS: u32 = 0x4;
     pub const INSTR_INDEX: u32 = 0x20;
     pub const DIVERGENCE: u32 = 0x40;
-    /// `nir_metadata_control_flow` (nir.h:3894).
-    pub const CONTROL_FLOW: u32 = BLOCK_INDEX | DOMINANCE;
+    pub const DOMINANCE_LCA: u32 = 0x80;
+    /// `nir_metadata_control_flow` (nir.h:3894-3896).
+    pub const CONTROL_FLOW: u32 = BLOCK_INDEX | DOMINANCE | DOMINANCE_LCA;
 }
 
 /// `nir_variable_mode` bits (nir_defines.h:60-100) of the modes ES 2
