@@ -876,11 +876,425 @@ def gen_intrinsics(mesa):
     return out
 
 
+# ---------------------------------------------------------------------------
+# The algebraic rule tables (the note's section 3.3): rules.rs holds their
+# types and the names of the search conditions, rules_<pass>.rs one pass each.
+
+# Mesa's pass, its file and the name of its table.
+RULE_PASSES = [
+    ('nir_opt_algebraic', 'rules_opt.rs', 'OPT'),
+    ('nir_opt_algebraic_late', 'rules_late.rs', 'LATE'),
+    ('bifrost_nir_lower_algebraic_late', 'rules_bifrost.rs', 'BIFROST'),
+]
+RULE_SOURCES = [
+    'src/compiler/nir/nir_opt_algebraic.py and',
+    'src/panfrost/compiler/bifrost/bifrost_nir_algebraic.py, read with nir_algebraic.py',
+]
+RULE_COPYRIGHTS = ['2014, 2016 Intel Corporation', '2021 Collabora, Ltd.']
+
+
+class RuleTable:
+    """One algebraic pass as rules_<pass>.rs writes it.
+
+    `kept` are the automaton items (nir_algebraic.py TreeAutomaton
+    `_compute_items`) built only of opcodes snir can hold (REACHABLE, an
+    unsized conversion when one of its sized opcodes is): an item with
+    another opcode never matches. Item 0 is the wildcard, 1 a constant.
+    `keys` are Mesa's (opcode, children) keys of the kept items, a
+    commutative item under both source orders. Items stay whatever the
+    conditions say: an instruction's state is the set of items it matches,
+    and Mesa revisits the uses when that set changes, condition or not.
+
+    `rules` are the transforms whose root is a kept item and whose condition
+    holds on a stage, in Mesa's order (the index in the pass's list), each
+    with its stage mask. `nodes` are their search and replace values, equal
+    ones shared, as nir_algebraic.py's render cache shares them."""
+
+    def __init__(self, mesa, name, max_vars):
+        na = mesa.na
+        self.name = name
+        self.max_vars = max_vars
+        p = dict(mesa.passes)[name]
+        self.n_xforms = len(p.xforms)
+        ta = na.TreeAutomaton.__new__(na.TreeAutomaton)
+        ta.patterns = [x.search for x in p.xforms]
+        ta._compute_items()
+        convs = dict(mesa.search_convs)
+
+        def matchable(op):
+            return any(s in mesa.reachable for s in convs[op]) if op in convs else op in mesa.reachable
+
+        kept = [ta.wildcard, ta.const]
+        for it in dict.fromkeys(ta.items.values()):
+            # an item comes after its children in the automaton's order
+            if it not in kept and matchable(it.opcode) and all(c in kept for c in it.children):
+                kept.append(it)
+        if len(kept) > 0xffff:
+            raise GenError('%s: %d items' % (name, len(kept)))
+        self.kept = kept
+        ids = {it: k for k, it in enumerate(kept)}
+        self.keys = [(self._op(mesa, op), [ids[c] for c in ch], ids[it]) for (op, ch), it in ta.items.items()
+                     if it in ids and op not in ('__wildcard', '__const')]
+        self.dropped_cond = sum(1 for x in p.xforms if not mesa.cond.mask(x.condition))
+        roots = sorted(pt for it in kept for pt in it.patterns)
+        self.nodes = []
+        self.node_index = {}
+        self.rules = []
+        self.dead = 0
+        for pt in roots:
+            x = p.xforms[pt]
+            stages = mesa.cond.mask(x.condition)
+            if not stages:
+                continue
+            if x.search.comm_exprs > 0xff:
+                raise GenError('%s: %s has %d commutative expressions' % (name, x.search, x.search.comm_exprs))
+            # An item holds a sized conversion as its unsized one (f2f32 as
+            # f2f), so a kept root can be a search that never matches: no
+            # instruction has f2f32 when it is not REACHABLE. The replacement
+            # of such a rule may build what snir does not.
+            live = all(matchable(e.opcode) for e in mesa._expr_ops(x.search))
+            self.dead += not live
+            s = self._node(mesa, x.search, True, live)
+            r = self._node(mesa, x.replace, False, live)
+            self.rules.append((pt, x, s, r, stages))
+        # of the transforms whose condition holds, those whose root item is
+        # not kept
+        self.unmatchable = self.n_xforms - self.dropped_cond - len(self.rules)
+        rule_of = {pt: k for k, (pt, _, _, _, _) in enumerate(self.rules)}
+        self.item_rules = [[rule_of[pt] for pt in sorted(it.patterns) if pt in rule_of] for it in kept]
+        if len(self.nodes) > 0xffff:
+            raise GenError('%s: %d nodes' % (name, len(self.nodes)))
+
+    def _add(self, node):
+        if node not in self.node_index:
+            self.node_index[node] = len(self.nodes)
+            self.nodes.append(node)
+        return self.node_index[node]
+
+    def _op(self, mesa, op):
+        if op in dict(mesa.search_convs):
+            return ('conv', op)
+        if op not in mesa.opcodes:
+            raise GenError('%s: %s is no opcode' % (self.name, op))
+        return ('op', op)
+
+    def _node(self, mesa, v, search, live):
+        """The index of the node of `v` (its sources first); the node is a
+        tuple, rule_node_rust renders it."""
+        na = mesa.na
+        if isinstance(v, na.Expression):
+            if len(v.sources) > 4:
+                raise GenError('%s: %s has %d sources' % (self.name, v, len(v.sources)))
+            exclude = _flags(mesa, '', v.fp_math_ctrl_exclude().replace('|', ' '))
+            add = _flags(mesa, '', v.fp_math_ctrl_add().replace('|', ' '))
+            if search and add:
+                raise GenError('%s: the search %s adds fp_math_ctrl' % (self.name, v))
+            if not search and v.cond is not None:
+                raise GenError('%s: the replacement %s has a condition' % (self.name, v))
+            if not search and live:
+                convs = dict(mesa.search_convs)
+                built = [v.opcode]
+                if v.opcode in convs:
+                    built = ['%s%d' % (v.opcode, v.c_bit_size)] if v.c_bit_size > 0 else convs[v.opcode]
+                for op in built:
+                    if op not in mesa.reachable:
+                        raise GenError('%s: a replacement builds %s, outside REACHABLE' % (self.name, op))
+            srcs = tuple(self._node(mesa, s, search, live) for s in v.sources)
+            src1c = len(v.sources) > 1 and isinstance(v.sources[1], na.Constant)
+            return self._add(('expr', self._op(mesa, v.opcode), v.c_bit_size, v.swizzle, v.comm_expr_idx,
+                              src1c, v.cond, exclude, add, srcs))
+        if isinstance(v, na.Variable):
+            if v.index >= self.max_vars:
+                raise GenError('%s: the variable index %d' % (self.name, v.index))
+            if search and v.swiz:
+                raise GenError('%s: the search variable %s has a swizzle' % (self.name, v))
+            if not search and (v.cond or v.is_constant):
+                raise GenError('%s: the replacement variable %s has a condition' % (self.name, v))
+            swz = tuple(na.swizzles[c] for c in v.swiz[1:]) if v.swiz else ()
+            cond = v.cond[1:-1] if v.cond else None
+            return self._add(('var', v.index, v.is_constant, cond, v.c_bit_size, swz))
+        if isinstance(v, na.Constant):
+            import struct
+            val = v.value
+            if isinstance(val, bool):
+                return self._add(('bool', v.c_bit_size, val))
+            if isinstance(val, float):
+                # by its bits: 0.0 and -0.0 are two nodes
+                return self._add(('float', v.c_bit_size, struct.unpack('<Q', struct.pack('<d', val))[0]))
+            if isinstance(val, int):
+                # Mesa's data.i: 64 bits, a value of 2^63 or more wraps
+                if not -(1 << 63) <= val < (1 << 64):
+                    raise GenError('%s: the constant %d' % (self.name, val))
+                return self._add(('int', v.c_bit_size, val - (1 << 64) if val >= (1 << 63) else val))
+        raise GenError('%s: the value %r' % (self.name, v))
+
+
+def _search_define(mesa, name, header):
+    """An integer #define of nir_search.h or nir_search.c."""
+    nir = os.path.dirname(os.path.abspath(mesa.na.__file__))
+    m = re.search(r'^#define %s\s+(\d+)$' % name, _read(nir, header), re.M)
+    if not m:
+        raise GenError('%s: no #define %s' % (header, name))
+    return int(m.group(1))
+
+
+def rule_tables(mesa):
+    """The RuleTable of each pass of RULE_PASSES, made once per `mesa`."""
+    if getattr(mesa, 'rule_tables', None) is None:
+        max_vars = _search_define(mesa, 'NIR_SEARCH_MAX_VARIABLES', 'nir_search.h')
+        mesa.rule_tables = [RuleTable(mesa, name, max_vars) for name, _, _ in RULE_PASSES]
+    return mesa.rule_tables
+
+
+def _rule_conds(mesa):
+    """The expression and the variable condition names the rules use, sorted."""
+    ec, vc = set(), set()
+    for t in rule_tables(mesa):
+        for n in t.nodes:
+            if n[0] == 'expr' and n[6]:
+                ec.add(n[6])
+            elif n[0] == 'var' and n[3]:
+                vc.add(n[3])
+    return sorted(ec), sorted(vc)
+
+
+def _search_op_rust(op):
+    kind, name = op
+    return 'SearchOp::Op(NirOp::%s)' % rust_name(name) if kind == 'op' else 'SearchOp::Conv(SearchConv::%s)' % rust_name(name)
+
+
+def _float_rust(bits):
+    import math
+    import struct
+    v = struct.unpack('<d', struct.pack('<Q', bits))[0]
+    if math.isnan(v):
+        if bits != 0x7ff8000000000000:
+            raise GenError('a NaN constant with the bits %#x' % bits)
+        return 'f64::NAN'
+    if math.isinf(v):
+        return 'f64::INFINITY' if v > 0 else 'f64::NEG_INFINITY'
+    return repr(v)
+
+
+def rule_node_rust(n):
+    kind = n[0]
+    if kind == 'expr':
+        _, op, bits, swizzle, comm, src1c, cond, exclude, add, srcs = n
+        return ('Node::Expr { op: %s, bits: %d, swizzle: %d, comm: %d, src1_const: %s, cond: %s, '
+                'exclude: %d, add: %d, n: %d, srcs: [%s] }' % (
+                    _search_op_rust(op), bits, swizzle, comm, 'true' if src1c else 'false',
+                    'Some(ExprCond::%s)' % rust_name(cond) if cond else 'None', exclude, add, len(srcs),
+                    ', '.join(str(s) for s in list(srcs) + [0] * (4 - len(srcs)))))
+    if kind == 'var':
+        _, var, is_const, cond, bits, swz = n
+        return 'Node::Var { var: %d, is_const: %s, cond: %s, bits: %d, swizzle: &[%s] }' % (
+            var, 'true' if is_const else 'false', 'Some(VarCond::%s)' % rust_name(cond) if cond else 'None',
+            bits, ', '.join(str(c) for c in swz))
+    if kind == 'float':
+        return 'Node::Float { bits: %d, value: %s }' % (n[1], _float_rust(n[2]))
+    if kind == 'int':
+        return 'Node::Int { bits: %d, value: %d }' % (n[1], n[2])
+    return 'Node::Bool { bits: %d, value: %s }' % (n[1], 'true' if n[2] else 'false')
+
+
+def gen_rule_types(mesa):
+    ec, vc = _rule_conds(mesa)
+    rust_names(ec, 'expression conditions')
+    rust_names(vc, 'variable conditions')
+    max_vars = _search_define(mesa, 'NIR_SEARCH_MAX_VARIABLES', 'nir_search.h')
+    max_comm = _search_define(mesa, 'NIR_SEARCH_MAX_COMM_OPS', 'nir_search.c')
+    if max_comm != mesa.na.nir_search_max_comm_ops:
+        raise GenError('nir_search.c and nir_algebraic.py give two NIR_SEARCH_MAX_COMM_OPS')
+    out = header('rules.rs', RULE_SOURCES + ['and the constants of src/compiler/nir/nir_search.h and nir_search.c'],
+                 RULE_COPYRIGHTS, [
+                     'The types of the algebraic rule tables (rules_opt.rs, rules_late.rs,',
+                     'rules_bifrost.rs, one per pass), as nir_search.h holds a pass, and',
+                     'the search conditions the rules name (nir_search_helpers.h, by name).',
+                 ])
+    out.append('use super::opcodes::{NirOp, SearchConv};')
+    out.append('')
+    out.append('/// `NIR_SEARCH_MAX_VARIABLES` (nir_search.h): every `Node::Var::var` is less.')
+    out.append('pub const MAX_VARIABLES: usize = %d;' % max_vars)
+    out.append('/// `NIR_SEARCH_MAX_COMM_OPS` (nir_search.c): a search tries')
+    out.append('/// `1 << min(comm_exprs, MAX_COMM_OPS)` source orders, and an expression')
+    out.append('/// whose `comm` is this or more is never swapped.')
+    out.append('pub const MAX_COMM_OPS: u8 = %d;' % max_comm)
+    out.append('')
+    out.append('/// The bits of `Rule::stages`: the stages on which the rule\'s condition holds.')
+    out.append('pub mod stage {')
+    for name, bit in STAGES:
+        out.append('    pub const %s: u8 = %d;' % (name[len('MESA_SHADER_'):], bit))
+    out.append('}')
+    out.append('')
+    out.append('/// `nir_op` or `nir_search_op`: a sized opcode, or an unsized conversion')
+    out.append('/// that matches each of its sized opcodes (built at the bit size the')
+    out.append('/// replacement gives).')
+    out.append('#[derive(Clone, Copy, PartialEq, Eq, Debug)]')
+    out.append('pub enum SearchOp {')
+    out.append('    Op(NirOp),')
+    out.append('    Conv(SearchConv),')
+    out.append('}')
+    out.append('')
+    for what, enum, names, doc in (
+            ('expression', 'ExprCond', ec, ['`nir_search_expression_cond`: a function of the instruction.']),
+            ('variable', 'VarCond', vc, ['`nir_search_variable_cond`: a function of the instruction, the',
+                                         'source, its component count and swizzle (and the fp class analysis).'])):
+        out.append('/// The %s conditions the rules name (nir_search_helpers.h),' % what)
+        out.extend('/// %s' % d for d in doc)
+        out.append('#[derive(Clone, Copy, PartialEq, Eq, Debug)]')
+        out.append('pub enum %s {' % enum)
+        out.extend('    %s,' % rust_name(n) for n in names)
+        out.append('}')
+        out.append('')
+        out.append('impl %s {' % enum)
+        out.append('    /// The function\'s name in nir_search_helpers.h.')
+        out.append('    pub fn name(self) -> &\'static str {')
+        out.append('        match self {')
+        out.extend('            %s::%s => "%s",' % (enum, rust_name(n), n) for n in names)
+        out.append('        }')
+        out.append('    }')
+        out.append('}')
+        out.append('')
+    out.extend([
+        '/// An automaton item (nir_algebraic.py `TreeAutomaton.Item`): an opcode',
+        '/// and the items its sources match (`n` of `children`). A commutative',
+        '/// item is listed under both source orders with one `id`.',
+        'pub struct Item {',
+        '    pub op: SearchOp,',
+        '    pub n: u8,',
+        '    pub children: [u16; 4],',
+        '    pub id: u16,',
+        '}',
+        '',
+        '/// A search or replace value (`nir_search_value`). `bits` > 0 is a bit',
+        '/// size; 0 any size (search) or the search root\'s (replace); < 0 the',
+        '/// size of variable `-bits - 1` (replace).',
+        'pub enum Node {',
+        '    /// `nir_search_expression`: `swizzle` -1 or the one component the use',
+        '    /// reads; `comm` the commutative expression index (-1 none);',
+        '    /// `src1_const` the second source is a constant; `exclude` the',
+        '    /// `fp` bits an instruction must not have to match; `add` the `fp`',
+        '    /// bits a replacement adds; `srcs` the first `n` are the sources.',
+        '    Expr {',
+        '        op: SearchOp,',
+        '        bits: i8,',
+        '        swizzle: i8,',
+        '        comm: i8,',
+        '        src1_const: bool,',
+        '        cond: Option<ExprCond>,',
+        '        exclude: u8,',
+        '        add: u8,',
+        '        n: u8,',
+        '        srcs: [u16; 4],',
+        '    },',
+        '    /// `nir_search_variable`: `is_const` matches only a constant. In a',
+        '    /// replacement, `swizzle` lists the components read (Mesa\'s array,',
+        '    /// zero after the list); empty is the identity.',
+        '    Var { var: u8, is_const: bool, cond: Option<VarCond>, bits: i8, swizzle: &\'static [u8] },',
+        '    /// `nir_search_constant` of `nir_type_float`.',
+        '    Float { bits: i8, value: f64 },',
+        '    /// `nir_search_constant` of `nir_type_int`: Mesa\'s 64-bit `data.i`.',
+        '    Int { bits: i8, value: i64 },',
+        '    /// `nir_search_constant` of `nir_type_bool` (NIR_TRUE or NIR_FALSE).',
+        '    Bool { bits: i8, value: bool },',
+        '}',
+        '',
+        '/// A transform (`struct transform`): `xform` is its index in Mesa\'s list,',
+        '/// `stages` the `stage` bits on which its condition holds.',
+        'pub struct Rule {',
+        '    pub xform: u16,',
+        '    pub search: u16,',
+        '    pub replace: u16,',
+        '    pub comm_exprs: u8,',
+        '    pub stages: u8,',
+        '}',
+        '',
+        '/// One algebraic pass. `item_rules[id]` are the rules whose search root',
+        '/// is item `id`, in Mesa\'s order; the rules a state tries are those of',
+        '/// its items, sorted (nir_algebraic.py `process_new_states`).',
+        'pub struct Pass {',
+        '    pub name: &\'static str,',
+        '    pub n_items: usize,',
+        '    pub items: &\'static [Item],',
+        '    pub item_rules: &\'static [&\'static [u16]],',
+        '    pub rules: &\'static [Rule],',
+        '    pub nodes: &\'static [Node],',
+        '}',
+    ])
+    return out
+
+
+def gen_rule_pass(mesa, k):
+    name, fname, static = RULE_PASSES[k]
+    t = rule_tables(mesa)[k]
+    lines = [rule_node_rust(n) for n in t.nodes]
+    body = '\n'.join(lines)
+    used = ['Item', 'Node', 'Pass', 'Rule', 'SearchOp']
+    used += [u for u in ('ExprCond', 'VarCond') if u + '::' in body]
+    out = header(fname, RULE_SOURCES, RULE_COPYRIGHTS, [
+        'The algebraic pass %s on the Mali-G610 (rules.rs has the' % name,
+        'types): the automaton items built of REACHABLE opcodes (item 0 the',
+        'wildcard, 1 a constant), the transforms whose root is one of them and',
+        'whose condition holds on a stage, in Mesa\'s order, and their values.',
+        '',
+        'Of Mesa\'s %d transforms, %d have a condition false on both stages. Of' % (t.n_xforms, t.dropped_cond),
+        'the other %d, %d are left out (an item of their search has an opcode' % (
+            t.n_xforms - t.dropped_cond, t.unmatchable),
+        'outside REACHABLE) and %d are here. %d of these never match either: a' % (len(t.rules), t.dead),
+        'sized conversion outside REACHABLE (an item holds it as its unsized',
+        'one). Their replacements may build opcodes outside REACHABLE.',
+    ])
+    out.append('use super::opcodes::{NirOp%s};' % (', SearchConv' if 'SearchConv::' in body or
+                                                     any(op[0] == 'conv' for op, _, _ in t.keys) else ''))
+    out.append('use super::rules::{%s};' % ', '.join(sorted(used)))
+    out.append('')
+    out.append('/// %s: %d items, %d transforms, %d nodes.' % (name, len(t.kept), len(t.rules), len(t.nodes)))
+    out.append('pub static %s: Pass = Pass {' % static)
+    out.append('    name: "%s",' % name)
+    out.append('    n_items: %d,' % len(t.kept))
+    out.append('    items: &[')
+    for op, ch, i in t.keys:
+        out.append('        Item { op: %s, n: %d, children: [%s], id: %d },' % (
+            _search_op_rust(op), len(ch), ', '.join(str(c) for c in ch + [0] * (4 - len(ch))), i))
+    out.append('    ],')
+    out.append('    item_rules: &[')
+    out.extend('        &[%s],' % ', '.join(str(r) for r in rs) for rs in t.item_rules)
+    out.append('    ],')
+    out.append('    rules: &[')
+    for pt, x, s, r, stages in t.rules:
+        out.append('        /* %d: %s -> %s */' % (pt, str(x.search).replace('*/', '* /'),
+                                                   str(x.replace).replace('*/', '* /')))
+        out.append('        Rule { xform: %d, search: %d, replace: %d, comm_exprs: %d, stages: %d },' % (
+            pt, s, r, x.search.comm_exprs, stages))
+    out.append('    ],')
+    out.append('    nodes: &[')
+    out.extend('        %s,' % ln for ln in lines)
+    out.append('    ],')
+    out.append('};')
+    return out
+
+
+def gen_rules_opt(mesa):
+    return gen_rule_pass(mesa, 0)
+
+
+def gen_rules_late(mesa):
+    return gen_rule_pass(mesa, 1)
+
+
+def gen_rules_bifrost(mesa):
+    return gen_rule_pass(mesa, 2)
+
+
 # One entry per generated file: its name in snir/ and the function that
 # makes its lines.
 OUTPUTS = [
     ('opcodes.rs', gen_opcodes),
     ('intrinsics.rs', gen_intrinsics),
+    ('rules.rs', gen_rule_types),
+    ('rules_opt.rs', gen_rules_opt),
+    ('rules_late.rs', gen_rules_late),
+    ('rules_bifrost.rs', gen_rules_bifrost),
 ]
 
 

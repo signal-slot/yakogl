@@ -3252,6 +3252,7 @@ if command -v cc >/dev/null 2>&1; then
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -3
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
+    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
   step "run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)" pan_ref_diff_selftest
   step "run     mali route_cells self-test" route_cells_selftest
