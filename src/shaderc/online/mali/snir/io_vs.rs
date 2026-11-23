@@ -4,10 +4,12 @@
 // SPDX-FileCopyrightText: 2019 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2019 Raspberry Pi Ltd
 // SPDX-FileCopyrightText: 2020-2023 Collabora, Ltd.
+// SPDX-FileCopyrightText: 2025-2026 Collabora, Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h,
-// nir_lower_viewport_transform.c, nir_lower_point_size.c and
-// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c (MIT; holders from
-// those files' headers). The upstream part stays under its licence
+// nir_lower_viewport_transform.c, nir_lower_point_size.c,
+// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c and
+// src/panfrost/compiler/pan_nir_lower_vs_outputs.c (MIT; holders from those
+// files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The vertex shader's IO lowering on the shader NIR: step S9a of
 //! docs/notes/mali-shader-nir.md (sections 5.1 to 5.3).
@@ -452,4 +454,290 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         sh.def_rewrite_uses(old, val);
         Ok(true)
     })
+}
+
+// ---- variables: nir_load_var, nir_store_var ----
+
+/// `nir_load_var` (nir_builder.h): a deref of `var` and a `load_deref` of
+/// all its components, access none.
+pub fn load_var(b: &mut Builder, var: VarId) -> Result<DefId, MaliError> {
+    let ty = b.sh.var(var).ty;
+    let bits = ty_bits(ty);
+    let deref = b.deref_var(var)?;
+    b.intrinsic(NirIntrinsic::LoadDeref, ty.components() as u8, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])
+}
+
+/// `nir_store_var` (nir_builder.h, `nir_store_deref_with_access`): a
+/// deref of `var` and a `store_deref` with the mask cut to the value's
+/// components, access none.
+pub fn store_var(b: &mut Builder, var: VarId, value: DefId, writemask: u32) -> Result<(), MaliError> {
+    let comps = b.sh.def(value).comps;
+    let deref = b.deref_var(var)?;
+    b.intrinsic(
+        NirIntrinsic::StoreDeref,
+        comps,
+        0,
+        &[deref, value],
+        &[Ix::Set(NirIndex::WriteMask, (writemask & ((1 << comps) - 1)) as i32), Ix::Set(NirIndex::Access, 0)],
+    )?;
+    Ok(())
+}
+
+/// The bit size of a scalar or vector type's components.
+fn ty_bits(ty: Type) -> u8 {
+    match ty.base {
+        BaseType::Float16 => 16,
+        BaseType::Bool => 1,
+        _ => 32,
+    }
+}
+
+// ---- pan_nir_lower_vs_outputs ----
+
+/// `enum pan_varying_section` (pan_compiler.h:216-222).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VaryingSection {
+    Position,
+    Attribs,
+    Special,
+    Generic,
+}
+
+/// `struct pan_varying_slot` (pan_compiler.h:237-255): what the vertex
+/// varying layout says of one output, by its driver location.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VaryingSlot {
+    /// `gl_varying_slot`.
+    pub location: u8,
+    pub alu_type: AluType,
+    pub ncomps: u8,
+    pub section: VaryingSection,
+    /// Bytes into the section (into the position header for the
+    /// attribute section).
+    pub offset: i32,
+}
+
+/// `ACCESS_ISTREAM_PAN`, `ACCESS_ESTREAM_PAN` (shader_enums.h).
+pub const ACCESS_ISTREAM_PAN: i32 = 1 << 21;
+pub const ACCESS_ESTREAM_PAN: i32 = 1 << 22;
+
+/// `va_shader_output_from_loc` (valhall.h:197-210): position 0, the
+/// attribute FIFO 1, varyings 2.
+fn shader_output_bucket(location: u8) -> u32 {
+    match location {
+        slot::POS => 0,
+        slot::PSIZ | slot::LAYER | slot::PRIMITIVE_ID => 1,
+        _ => 2,
+    }
+}
+
+/// `VA_SHADER_OUTPUT_COUNT`.
+const SHADER_OUTPUT_COUNT: u32 = 3;
+/// `PAN_MAX_VARYINGS`.
+pub const PAN_MAX_VARYINGS: usize = 32;
+
+/// What pan_nir_lower_vs_outputs gives back besides the shader.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct VsOutputs {
+    /// `*needs_extended_fifo` (pan_nir_lower_vs_outputs.c:313-314).
+    pub needs_extended_fifo: bool,
+}
+
+/// `valhal_writes_extended_fifo` (pan_nir_lower_vs_outputs.c:27-47)
+/// without multiview.
+fn writes_extended_fifo(outputs_written: u64, no_psiz: bool) -> bool {
+    let bits = 1u64 << slot::PSIZ | 1u64 << slot::LAYER | 1u64 << slot::PRIMITIVE_ID;
+    let mut ex = outputs_written & bits;
+    if no_psiz {
+        ex &= !(1u64 << slot::PSIZ);
+    }
+    ex != 0
+}
+
+/// `pan_res_handle` (pan_compiler.h:627-634).
+fn pan_res_handle(table: u32, index: u32) -> u32 {
+    (table << 24) | index
+}
+
+/// `build_attr_buf_write` (pan_nir_lower_vs_outputs.c:49-99) for view 0.
+fn build_attr_buf_write(b: &mut Builder, data: DefId, s: &VaryingSlot, arch: u32) -> R<()> {
+    let index = b.intrinsic(NirIntrinsic::LoadIdvsOutputBufIndexPan, 0, 32, &[], &[])?;
+    let res = if s.section == VaryingSection::Generic {
+        /* The varying buffer is bound at index 1 on v12+ */
+        pan_res_handle(61, if arch >= 12 { 1 } else { 0 })
+    } else {
+        pan_res_handle(61, 0)
+    };
+    let index_offset = if s.section == VaryingSection::Attribs { 4 } else { 0 };
+    let access = if s.section == VaryingSection::Generic { ACCESS_ESTREAM_PAN } else { ACCESS_ISTREAM_PAN };
+    let index = iadd_imm(b, index, index_offset)?;
+    let res = b.imm(32, res as u64)?;
+    let addr = b.intrinsic(NirIntrinsic::LeaBufPan, 0, 32, &[res, index], &[])?;
+    let addr = b.alu(NirOp::Pack64_2x32, &[addr.into()])?;
+    let off = b.imm(64, s.offset as i64 as u64)?;
+    let addr = b.alu(NirOp::Iadd, &[addr.into(), off.into()])?;
+    let comps = b.sh.def(data).comps;
+    let mask = Ix::Set(NirIndex::WriteMask, (1 << comps) - 1);
+    if s.location == slot::PSIZ {
+        b.intrinsic(
+            NirIntrinsic::StoreGlobalPsizPan,
+            comps,
+            0,
+            &[data, addr],
+            &[mask, Ix::Set(NirIndex::Access, access)],
+        )?;
+    } else {
+        let bits = b.sh.def(data).bits;
+        b.intrinsic(
+            NirIntrinsic::StoreGlobal,
+            comps,
+            0,
+            &[data, addr],
+            &[mask, Ix::Set(NirIndex::Access, access), Ix::Set(NirIndex::AlignMul, bits as i32 / 8)],
+        )?;
+    }
+    Ok(())
+}
+
+/// `pan_nir_lower_vs_outputs` (pan_nir_lower_vs_outputs.c:271-345) on
+/// Valhall with IDVS (arch 9 and up): each `store_output` becomes a store
+/// to a function temporary `vs_out_tmp` per output (`gather_vs_outputs`,
+/// :204-269), and at the end of the impl, per output bucket used
+/// (position, attribute FIFO, varyings), an `if` on
+/// `load_shader_output_pan` holds the buffer stores of its outputs in
+/// layout order (`lower_vs_output_store`, :136-160, `build_attr_buf_write`).
+///
+/// `layout[i]` is the varying layout's slot at driver location `i`
+/// (`pan_varying_layout_slot_at`), `None` for an empty one.
+///
+/// Refused by name: no IDVS or an arch before 9 (`build_attr_desc_write`
+/// and `build_store_output` make intrinsics the generated table does not
+/// have), an output of several slots or at an offset other than a
+/// constant 0, an output the layout does not hold, a partial store with a
+/// component other than 0 that fills the slot, a store of another base
+/// type than the slot's first one.
+pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot>], has_idvs: bool) -> R<VsOutputs> {
+    if sh.stage != Stage::Vertex {
+        return Err(IoVsError::Refused("pan_nir_lower_vs_outputs on a fragment shader"));
+    }
+    if arch < 9 || !has_idvs {
+        return Err(IoVsError::Refused("a vertex shader without IDVS (build_attr_desc_write)"));
+    }
+    let mut variables = [VarId::NONE; PAN_MAX_VARYINGS];
+    let mut used_buckets = 0u32;
+    let mut outputs_written = 0u64;
+    let progress = intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. } = sh.instr(i).kind else {
+            return Ok(false);
+        };
+        /* gather_vs_outputs */
+        let mask = sh.index(i, NirIndex::WriteMask).unwrap_or(0) as u32;
+        let slot_idx = sh.index(i, NirIndex::Base).unwrap_or(0) as usize;
+        let component = sh.index(i, NirIndex::Component).unwrap_or(0) as u32;
+        let sem = sh.io_semantics(i).unwrap_or_default();
+        let src_type = AluType(sh.index(i, NirIndex::SrcType).unwrap_or(0) as u8);
+        used_buckets |= 1 << shader_output_bucket(sem.location);
+        outputs_written |= 1u64 << (sem.location as u64 & 63);
+
+        let stored = sh.src_def(sh.instr_src(i, 0));
+        let offset_is_zero = src_as_const(sh, sh.instr_src(i, 1)) == Some(0);
+        /* b->cursor = nir_instr_remove(&intr->instr) */
+        let prev = sh.instr_prev(i);
+        let cursor = if prev.is_none() { Cursor::BeforeBlock(sh.instr(i).block) } else { Cursor::AfterInstr(prev) };
+        sh.instr_remove(i);
+
+        /* get_or_create_var */
+        if sem.num_slots != 1 {
+            return Err(IoVsError::Refused("an output of several slots"));
+        }
+        if !offset_is_zero {
+            return Err(IoVsError::Refused("an output at an indirect offset"));
+        }
+        let base = match src_type.base() {
+            AluType::FLOAT if src_type.size() == 16 => BaseType::Float16,
+            AluType::FLOAT => BaseType::Float,
+            AluType::INT => BaseType::Int,
+            AluType::UINT => BaseType::Uint,
+            _ => return Err(IoVsError::Refused("an output of a type pan_nir_lower_vs_outputs does not store")),
+        };
+        if slot_idx >= PAN_MAX_VARYINGS {
+            return Err(IoVsError::Refused("an output the varying layout does not hold"));
+        }
+        let mut var = variables[slot_idx];
+        if var.is_none() {
+            let Some(Some(s)) = layout.get(slot_idx) else {
+                return Err(IoVsError::Refused("an output the varying layout does not hold"));
+            };
+            if s.section == VaryingSection::Special || s.location != sem.location {
+                return Err(IoVsError::Refused("an output the varying layout does not hold"));
+            }
+            var = sh.var_create(Var {
+                mode: mode::FUNCTION_TEMP,
+                ty: Type::vec(base, s.ncomps),
+                precision: 0,
+                location: 0,
+                location_frac: 0,
+                driver_location: 0,
+                name: "vs_out_tmp",
+            })?;
+            variables[slot_idx] = var;
+        } else if sh.var(var).ty.base != base {
+            return Err(IoVsError::Refused("stores of two base types to one output"));
+        }
+        let ncomps = sh.var(var).ty.vec;
+
+        let mut b = Builder::at(sh, cursor);
+        let mut stored = stored;
+        let mut mask = mask;
+        let n = b.sh.def(stored).comps;
+        if n != ncomps {
+            /* store_output writes a subset of the components: re-swizzle */
+            let bits = b.sh.def(stored).bits;
+            let undef = b.undef(1, bits)?;
+            let mut channels = [undef; 4];
+            if ncomps > 4 || component + n as u32 > 4 {
+                return Err(IoVsError::Refused("an output wider than four components"));
+            }
+            for k in 0..n {
+                channels[(component + k as u32) as usize] = channel(&mut b, stored, k)?;
+            }
+            stored = vec(&mut b, &channels[..ncomps as usize])?;
+            mask <<= component;
+        } else if component != 0 {
+            return Err(IoVsError::Refused("a whole-slot output store at a component other than 0"));
+        }
+        store_var(&mut b, var, stored, mask)?;
+        Ok(true)
+    })?;
+    if !progress {
+        return Ok(VsOutputs::default());
+    }
+    let out = VsOutputs { needs_extended_fifo: writes_extended_fifo(outputs_written, true) };
+
+    let at = sh.after_impl();
+    let mut b = Builder::at(sh, at);
+    let shader_output = b.intrinsic(NirIntrinsic::LoadShaderOutputPan, 0, 32, &[], &[])?;
+    for bucket in 0..SHADER_OUTPUT_COUNT {
+        if used_buckets & (1 << bucket) == 0 {
+            continue;
+        }
+        let bit = iand_imm(&mut b, shader_output, 1 << bucket)?;
+        let should_write = ine_imm(&mut b, bit, 0)?;
+        let nif = b.push_if(should_write)?;
+        for (idx, &var) in variables.iter().enumerate() {
+            if var.is_none() {
+                continue;
+            }
+            let Some(Some(s)) = layout.get(idx) else { continue };
+            if shader_output_bucket(s.location) != bucket {
+                continue;
+            }
+            /* lower_vs_output_store for view 0 */
+            let data = load_var(&mut b, var)?;
+            build_attr_buf_write(&mut b, data, s, arch)?;
+        }
+        b.pop_if(nif);
+    }
+    sh.metadata_preserve(metadata::NONE);
+    Ok(out)
 }
