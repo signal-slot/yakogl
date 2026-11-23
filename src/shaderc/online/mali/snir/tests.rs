@@ -986,3 +986,28 @@ fn undef_goes_to_the_top_of_the_impl() {
     let start2 = sh2.start_block();
     assert_eq!(order(&sh2, start2), [sh2.def_instr(p), sh2.def_instr(q)]);
 }
+
+/// An IO intrinsic's comment is the name `nir_lower_io` gave it
+/// (`nir_intrinsic_instr::name`, printed first, nir_print.c:1895-1898),
+/// not a variable found by location. Mesa's NIR of vsattr_matcol (vertex)
+/// after its 4th nir_opt_constant_folding, cut to two loads: the second
+/// column of the mat2 `m` moved to VERT_ATTRIB_GENERIC2, where `b` is
+/// declared, and is still `m`.
+#[test]
+fn an_intrinsic_keeps_the_name_lower_io_gave_it() {
+    const MATCOL: &str = r"decl_var shader_in INTERP_MODE_NONE none highp mat2 m (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x2  %1 = @load_input (%0 (0x0)) (base=1, range=2, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // m
+    32x4  %2 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // b
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = super::parse::shader(&arena, Stage::Vertex, MATCOL);
+    assert_eq!(printed(&mut sh), super::parse::impl_of(MATCOL));
+}
