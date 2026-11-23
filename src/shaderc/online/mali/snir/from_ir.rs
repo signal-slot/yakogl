@@ -62,11 +62,17 @@
 //!   its statement, in the flattening visitor's order, its vector in
 //!   `mat_op_to_vec` when not a variable's read, then `do_mul_mat_vec`
 //!   ([`defer_rhs`], [`Tx::mat_vec`]).
-//! - Refused: an operation of constants alone (GLSL folds it), a min of a
-//!   max with constants (GLSL's opt_algebraic may make it a saturate,
-//!   opt_algebraic.cpp:286-356), a variable read once for several users (a
-//!   built-in's expansion, which Mesa inlines with a read per use), a
-//!   local stored whole with a constant or never read ([`named_locals`]).
+//! - What `ast_to_hir` evaluates (a call's or a constructor's constant
+//!   argument, a call of constants, a `const` initializer) is a constant
+//!   before the GLSL passes ([`glsl_const::fold`], in [`shader_of`]); a
+//!   declaration's constant initializer is stored at the top
+//!   ([`Tx::initializers`]). Any other operation of constants is GLSL's
+//!   operation, built as any other (`x * -2.0` is `fneg` of the literal).
+//! - Refused: a min of a max with constants (GLSL's opt_algebraic may make
+//!   it a saturate, opt_algebraic.cpp:286-356), a variable read once for
+//!   several users (a built-in's expansion, which Mesa inlines with a read
+//!   per use), a local stored whole with a constant other than by its
+//!   declaration, or never read ([`named_locals`]).
 //!
 //! The front end has lowered some operations early (the note's section
 //! 4.2); its origin table (`ir::Module::origin`, section 4.4) says where,
@@ -117,6 +123,7 @@ use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 use super::super::{glsl, MaliError};
 use super::builtins::{self, Body, Site};
+use super::glsl_const;
 use super::scope::{self, Link};
 use super::{
     fp, mode, nir_builder, AluSrc, BaseType, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex,
@@ -135,8 +142,12 @@ pub fn shader_of<'r, 'a>(
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     scope::owns(m, link, fp16)?;
+    /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
+    let folded = glsl_const::fold(m, arena)?;
+    let m = folded.as_ref().unwrap_or(m);
     /* before the GLSL passes, which read the table too */
     origins(m)?;
+    glsl_const::reassociation(m, glsl_const::evaluate(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
@@ -174,6 +185,19 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
     grafts(m, uses, chain, call_list)?;
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder)?;
+    /* the constant initializers of the source's locals, last declared
+     * first ([`Tx::initializers`]) */
+    let k = glsl_const::evaluate(m, arena)?;
+    let mut inits = AVec::new();
+    for i in (0..n).rev() {
+        let v = ValueId(i as u32);
+        let (Some(Origin::Init { .. }), Op::StoreLocal { local, .. }) = (m.origin_of(v), m.instrs[i]) else { continue };
+        if let Some(b) = glsl_const::initializer(m, k, v)? {
+            inits.push(arena, (local.0, b)).map_err(oom)?;
+        }
+    }
+    inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
+    let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -194,6 +218,7 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
             inputs,
             outputs,
             consts: AVec::new(),
+            inits,
             calls: call_list,
             start,
             last_store: InstrId::NONE,
@@ -300,6 +325,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// Each `const_temp` and its value, in the order made: their
     /// initializers are stored at the end ([`Tx::initializers`]).
     consts: AVec<'a, Const>,
+    /// The source's locals that have a constant initializer, and its value
+    /// ([`glsl_const::initializer`]), last declared first.
+    inits: &'a [(u32, [u32; 4])],
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
     start: BlockId,
@@ -347,7 +375,7 @@ fn count_uses(m: &Module<'_>, uses: &mut [u16]) {
 /// Mesa's body (builtin_functions.cpp: `sin(x)` is `ir_unop_sin`, ...),
 /// which glsl_to_nir makes as this translation does. A one-lane `dot` is
 /// an `fmul` in both (`_dot`, and builtin_call.rs `dot_of`).
-const ONE_OPCODE: &[&str] = &[
+pub(super) const ONE_OPCODE: &[&str] = &[
     "sin",
     "cos",
     "exp2",
@@ -394,8 +422,10 @@ fn origins(m: &Module<'_>) -> Result<(), PassError> {
     Ok(())
 }
 
-/// The refusal of a call of constant arguments alone.
-const CONSTANT_CALL: &str = "a call of constant arguments alone (GLSL evaluates it before NIR; the front end did not)";
+/// The refusal of a call of constant arguments alone: GLSL evaluates it
+/// (ast_function.cpp:656-665), which [`glsl_const::fold`] does before the
+/// translation ([`shader_of`]); a module it did not see is refused.
+const CONSTANT_CALL: &str = "a call of constant arguments alone (GLSL evaluates it; glsl_const::fold did not run)";
 
 /// A call whose body is built ([`calls`]): its result `r`, the body, the
 /// result's width, its arguments in `Module::origin_args` and the GLSL
@@ -707,8 +737,10 @@ fn through(m: &Module<'_>, s: Src) -> Src {
 /// - A declaration's initializer that is a constant expression becomes the
 ///   variable's constant initializer (ast_to_hir.cpp:4904), stored at the
 ///   top of main by nir_lower_variable_initializers, beside the
-///   assignment; `x = 1.0;` is the assignment alone. The IR has a store of
-///   a constant for both.
+///   assignment ([`Tx::initializers`]); `x = 1.0;` is the assignment
+///   alone. The origin table tells the initializer (`Origin::Init`); a
+///   store of a constant it does not call one (an assignment, a global's
+///   initializer) is refused.
 /// - A local that is never read loses its assignments and its declaration
 ///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
 ///   `do_dead_code` :46); the IR keeps the stores.
@@ -719,17 +751,18 @@ fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
         }
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
         let mut read = false;
-        for op in m.instrs {
+        for (i, op) in m.instrs.iter().enumerate() {
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
                 Op::StoreLocal { local, src, write_mask, .. }
                     if local.0 as usize == l
                         && write_mask & full == full
-                        && matches!(m.def(src.val), Some(Op::ConstF32(_))) =>
+                        && matches!(m.def(src.val), Some(Op::ConstF32(_)))
+                        && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. })) =>
                 {
                     return Err(shape(
-                        "a local stored whole with a constant (an initializer is a constant initializer in \
-                         Mesa; the IR does not say which)",
+                        "a local stored whole with a constant other than its declaration's initializer (an \
+                         assignment, or a global's initializer: not built)",
                     ));
                 }
                 _ => {}
@@ -1289,10 +1322,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// `nir_lower_variable_initializers` (nir_lower_variable_initializers
     /// .c:68-96): the initializers stored at the top of main in the order of
-    /// the variables. glsl_to_nir makes a `const_temp` where it visits the
+    /// the variables. The source's locals come first: ast_to_hir puts each
+    /// declaration at the head of the body (ast_to_hir.cpp:6090-6096), so
+    /// glsl_to_nir declares them first, the last declared first
+    /// (glsl_to_nir.cpp:676-679 keeps each one's constant initializer).
+    /// Then the `const_temp`s: glsl_to_nir makes one where it visits the
     /// `ir_constant` and reads it there (glsl_to_nir.cpp:2833-2847), each
-    /// read of its own, so the order of the variables is the order of
-    /// their reads in the body.
+    /// read of its own, so their order is the order of their reads in the
+    /// body.
     fn initializers(&mut self) -> Result<(), PassError> {
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
@@ -1313,6 +1350,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             i = self.b.sh.instr_next(i);
         }
         self.b.cursor = Cursor::BeforeBlock(self.start);
+        for &(l, b) in self.inits {
+            let var = self.local_var(l as usize)?;
+            let comps = self.b.sh.var(var).ty.vec;
+            let deref = self.b.deref_var(var)?;
+            let value = self.b.load_const(32, &b.map(u64::from)[..comps as usize])?;
+            self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        }
         for &k in order.as_slice() {
             let c = self.consts[k as usize];
             let deref = self.b.deref_var(c.var)?;
@@ -1816,12 +1860,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             _ => None,
         };
         let src_op = |k: usize| m.def(s[k].val).copied();
-        if (0..a.arity()).all(|k| matches!(src_op(k), Some(Op::ConstF32(_)))) {
-            /* GLSL folds a constant expression before glsl_to_nir (the
-             * constant_expression_value of ast_to_hir and the GLSL IR
-             * do_constant_folding); the front end leaves some (Q1) */
-            return Err(shape("an operation of constants alone (GLSL folds it before NIR; the front end did not)"));
-        }
         let (op, ctrl) = match (lost, a) {
             /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
             (Some(op), _) => (op, 0),
@@ -1874,6 +1912,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.made_since(before)
                 }
                 _ => {
+                    if !is_const {
+                        self.reread(s, k)?;
+                    }
                     let before = self.mark(self.b.cursor);
                     srcs[k] = self.src(s[k], width)?;
                     if is_const {
@@ -1895,6 +1936,58 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = out?;
         self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
         Ok(out)
+    }
+
+    /// glsl_to_nir reads a variable where it visits the operand that reads
+    /// it, after the operands before it. GLSL's `reassociate_constant`
+    /// (opt_algebraic.cpp:148-166, in `glsl::passes_nir`) can move a
+    /// variable's read behind an operand the IR makes after it
+    /// (`(u * 1.0) * v * 8.0` is `((8.0 * 1.0) * v) * u`): operand `k`, a
+    /// variable's read of one reader made ahead of an earlier operand's
+    /// first instruction, has its instructions moved to the builder's
+    /// place.
+    fn reread(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
+        let i = s[k].val.0 as usize;
+        let load = matches!(
+            self.m.def(s[k].val),
+            Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+        );
+        if !load || self.uses[i] != 1 || self.chain[i] != Chain::No || self.first[i].is_none() {
+            return Ok(());
+        }
+        let last = self.b.sh.def_instr(self.vals[i].def);
+        let behind = (0..k).any(|j| {
+            let y = s[j].val.0 as usize;
+            self.uses.get(y) == Some(&1) && !self.first[y].is_none() && self.follows(self.first[y], last)
+        });
+        if !behind {
+            return Ok(());
+        }
+        let mut at = self.b.cursor;
+        let mut x = self.first[i];
+        loop {
+            let next = self.b.sh.instr_next(x);
+            self.b.sh.instr_move(at, x)?;
+            at = Cursor::AfterInstr(x);
+            if x == last {
+                break;
+            }
+            x = next;
+        }
+        self.b.cursor = at;
+        Ok(())
+    }
+
+    /// The instruction `a` comes after `b` in the block.
+    fn follows(&self, a: InstrId, b: InstrId) -> bool {
+        let mut x = self.b.sh.instr_next(b);
+        while !x.is_none() {
+            if x == a {
+                return true;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        false
     }
 
     /// The body of the call `c` (builtins.rs), built here: its value. Where
