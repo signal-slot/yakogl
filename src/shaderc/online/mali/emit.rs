@@ -616,6 +616,26 @@ pub fn bit(row: Row) -> u128 {
     ROWS.iter().position(|r| r.0 == row).map_or(0, |i| 1 << i)
 }
 
+/// [`emit`] as the shader NIR selection takes it: where the walks lower a
+/// row's source swizzles themselves (they run no `bi_lower_swizzle`), the
+/// instruction Mesa's `bi_emit_alu` makes, its swizzles left for
+/// `opt::lower_swizzle` as Mesa leaves them for `bi_lower_swizzle`.
+pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
+    Ok(match (row.op, row.bits, row.width) {
+        /* `bi_lshift_and_to` / `bi_lshift_or_to` / `bi_lshift_xor_to(b,
+         * sz, dst, s0, s1, bi_imm_u8(0))` (bifrost_compile.c:3375-3385) */
+        (op @ (Alu::Ior | Alu::Iand | Alu::Ixor), 16, 1) => {
+            let o = match op {
+                Alu::Ior => Op::LshiftOrV2i16,
+                Alu::Iand => Op::LshiftAndV2i16,
+                _ => Op::LshiftXorV2i16,
+            };
+            ins(p, o, &[s[0], s[1], ZERO])?
+        }
+        _ => emit(p, row, s)?,
+    })
+}
+
 /// The value of `row` over sources `s` (its arity read), appended to `p`.
 pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
     Ok(match (row.op, row.bits, row.width) {
