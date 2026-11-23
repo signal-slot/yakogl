@@ -103,9 +103,9 @@ pub enum Alu {
     /// `imin(imax(a, -1), 1)` (nir_opt_algebraic.py:2812, `lower_isign`).
     Imax,
     Imin,
-    /// `umax` of two 32-bit words (`CSEL.u32.gt a, b, a, b`): Mesa's
-    /// `iand(ieq(a, 0), ieq(b, 0))` -> `ieq(umax(a, b), 0)`
-    /// (deqp_vs16ref_uapi_ivec3).
+    /// `umax` of two 32-bit unsigned integers (`CSEL.u32.gt a, b, a, b`,
+    /// bifrost_compile.c:3066-3071): Mesa's `iand(ieq(a, 0), ieq(b, 0))`
+    /// -> `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
     Umax,
     /// `iabs` of a 32-bit signed integer (`IABS.s32`).
     Iabs,
@@ -265,6 +265,7 @@ impl Alu {
             | Alu::Ior
             | Alu::Imax
             | Alu::Imin
+            | Alu::Umax
             | Alu::Imul
             | Alu::Ixor => true,
             Alu::Fcmp(c) | Alu::Icmp(c) => matches!(c, Cmpf::Eq | Cmpf::Ne),
@@ -288,6 +289,7 @@ impl Alu {
                 | Alu::Ior
                 | Alu::Imax
                 | Alu::Imin
+                | Alu::Umax
                 | Alu::Iabs
                 | Alu::Ushr
                 | Alu::Imul
@@ -805,8 +807,8 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         /* `bi_csel_to(.., s0, s1, s0, s1, BI_CMPF_GT / _LT)`
          * (bifrost_compile.c:3061-3071) */
         (Alu::Imax, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
-        (Alu::Umax, 32, 1) => ins(p, Op::CselU32Gt, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Imin, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::Umax, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Iabs, 32, 1) => ins(p, Op::IabsS32, &s[..1])?,
         /* `bi_rshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0), false)`
          * (:3050-3052), the shift's byte lane as `Ishl`'s */
