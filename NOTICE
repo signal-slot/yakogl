@@ -225,13 +225,16 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       src/shaderc/online/mali/snir/io_vs.rs: transcribed from
       src/compiler/nir/nir_builder.h, nir_lower_viewport_transform.c,
       nir_lower_point_size.c, nir_lower_mem_access_bit_sizes.c,
-      nir_lower_io.c, src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
+      nir_lower_io.c, nir_lower_io_vars_to_temporaries.c,
+      nir_split_var_copies.c, nir_lower_var_copies.c, src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
       src/panfrost/compiler/pan_nir_lower_vs_outputs.c and
       bifrost/bifrost_nir.c. Copyright (C) 2014-2015 Broadcom
       (nir_builder.h); Copyright (C) 2019 Alyssa Rosenzweig
       (nir_lower_viewport_transform.c); Copyright (C) 2019 Raspberry Pi Ltd
-      (nir_lower_point_size.c); Copyright (C) 2014, 2018 Intel Corporation
-      (nir_lower_io.c, nir_lower_mem_access_bit_sizes.c); Copyright (C)
+      (nir_lower_point_size.c); Copyright (C) 2014, 2015, 2018 Intel
+      Corporation (nir_lower_io.c, nir_lower_io_vars_to_temporaries.c,
+      nir_split_var_copies.c, nir_lower_var_copies.c,
+      nir_lower_mem_access_bit_sizes.c); Copyright (C)
       2020-2023, 2025-2026 Collabora, Ltd. (pan_nir_lower_sysvals.c,
       nir_lower_mem_access_bit_sizes.c, pan_nir_lower_vs_outputs.c,
       bifrost_nir.c); Copyright (C) 2022 Alyssa Rosenzweig and Copyright

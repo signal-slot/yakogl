@@ -10,8 +10,11 @@
 // SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
+// SPDX-FileCopyrightText: 2015 Intel Corporation
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h,
 // nir_lower_viewport_transform.c, nir_lower_point_size.c,
+// nir_lower_io_vars_to_temporaries.c, nir_split_var_copies.c,
+// nir_lower_var_copies.c,
 // nir_lower_mem_access_bit_sizes.c, nir_lower_io.c (nir_io_offset_iadd),
 // src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
 // src/panfrost/compiler/pan_nir_lower_vs_outputs.c and bifrost/bifrost_nir.c
@@ -1001,4 +1004,101 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
             _ => Ok(false),
         }
     })
+}
+
+// ---- outputs written at the end: nir_lower_io_vars_to_temporaries ----
+
+/// `nir_lower_io_vars_to_temporaries(shader, main, nir_var_shader_out)`
+/// (nir_lower_io_vars_to_temporaries.c:388-470) for a vertex shader, with
+/// the `nir_split_var_copies` and `nir_lower_var_copies` that follow it
+/// (nir_lower_io.c:1453-1459, the note's section 4.5): every output
+/// variable becomes a shader temporary named `out@<name>-temp`, which the
+/// shader's derefs now point to (`create_shadow_temp`, :348-373, and
+/// `nir_fixup_deref_modes`), a new output variable takes the name, and at
+/// the end of the impl each temporary is copied to its output in the
+/// variable list's order (`emit_output_copies_impl`, :113-147; the copy
+/// at the start, from the output into the temporary, is skipped for an
+/// output, :62-64). Mesa's copy is a `copy_deref` that the two copy passes
+/// turn into a `load_deref` of the temporary and a `store_deref` to the
+/// output, after the two derefs (`nir_copy_var` builds the source's deref
+/// first); `copy_deref` is not in the generated table, so this makes that
+/// form directly. The outputs' list order is the order the translation
+/// created them in, which must be glsl_to_nir's.
+///
+/// Refused by name: an output of an array or matrix type (the copy
+/// passes split those per element).
+pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
+    if sh.stage != Stage::Vertex {
+        return Err(IoVsError::Refused("the vertex output model on a fragment shader"));
+    }
+    let n = sh.num_vars();
+    let mut pairs = [(VarId::NONE, VarId::NONE); PAN_MAX_VARYINGS];
+    let mut count = 0;
+    for v in (0..n).map(VarId) {
+        let var = *sh.var(v);
+        if var.mode != mode::SHADER_OUT {
+            continue;
+        }
+        if var.ty.array != 0 || var.ty.cols != 1 {
+            return Err(IoVsError::Refused("an output of an array or matrix type"));
+        }
+        if count == pairs.len() {
+            return Err(IoVsError::Refused("more than PAN_MAX_VARYINGS outputs"));
+        }
+        /* create_shadow_temp: the original becomes the temporary */
+        let mut buf = [0u8; 128];
+        let len = 4 + var.name.len() + 5;
+        if len > buf.len() {
+            return Err(IoVsError::Refused("an output name longer than 119 bytes"));
+        }
+        buf[..4].copy_from_slice(b"out@");
+        buf[4..4 + var.name.len()].copy_from_slice(var.name.as_bytes());
+        buf[4 + var.name.len()..len].copy_from_slice(b"-temp");
+        let name = core::str::from_utf8(&buf[..len]).map_err(|_| IoVsError::Refused("an output name not in UTF-8"))?;
+        let temp_name = sh.arena.alloc_str(name).map_err(|_| MaliError::OutOfScratch)?;
+        let output = sh.var_create(var)?;
+        let t = sh.var_mut(v);
+        t.name = temp_name;
+        t.mode = mode::SHADER_TEMP;
+        pairs[count] = (output, v);
+        count += 1;
+    }
+    if count == 0 {
+        return Ok(false);
+    }
+    /* nir_fixup_deref_modes */
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            if let Kind::Deref(Deref { deref_type: DerefType::Var, var, .. }) = sh.instr(i).kind {
+                let m = sh.var(var).mode;
+                if let Kind::Deref(ref mut dr) = sh.instr_mut(i).kind {
+                    dr.modes = m;
+                }
+            }
+            i = sh.instr_next(i);
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    /* the copies before the end block's one predecessor (no jumps here) */
+    let at = sh.after_impl();
+    let mut bld = Builder::at(sh, at);
+    for &(output, temp) in &pairs[..count] {
+        let src = bld.deref_var(temp)?;
+        let dst = bld.deref_var(output)?;
+        let ty = bld.sh.var(temp).ty;
+        let comps = ty.components() as u8;
+        let value =
+            bld.intrinsic(NirIntrinsic::LoadDeref, comps, ty_bits(ty), &[src], &[Ix::Set(NirIndex::Access, 0)])?;
+        bld.intrinsic(
+            NirIntrinsic::StoreDeref,
+            comps,
+            0,
+            &[dst, value],
+            &[Ix::Set(NirIndex::WriteMask, (1 << comps) - 1), Ix::Set(NirIndex::Access, 0)],
+        )?;
+    }
+    sh.metadata_preserve(metadata::CONTROL_FLOW);
+    Ok(true)
 }
