@@ -68,7 +68,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    let block = sh.one_block(PASS)?;
+    sh.flat_ifs(PASS)?;
     let nodes = sh
         .arena
         .alloc_filled(
@@ -77,7 +77,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
         )
         .map_err(|_| MaliError::OutOfScratch)?;
 
-    register_variable_uses(sh, block, nodes)?;
+    register_variable_uses(sh, nodes)?;
 
     /* :837-857: every direct node that cannot be aliased is lowered. A var
      * deref has no path to alias it; only a complex use stops it. */
@@ -91,7 +91,7 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !progress {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    rename_variables(sh, block, nodes)?;
+    rename_variables(sh, nodes)?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
 }
 
@@ -120,8 +120,18 @@ fn local_deref(sh: &Shader, intrin: InstrId) -> R<Option<VarId>> {
 }
 
 /// `register_variable_uses` (:470-516): mark each variable read or
-/// written, and each with a complex use.
-fn register_variable_uses(sh: &Shader, block: BlockId, nodes: &mut [Node]) -> R<()> {
+/// written, and each with a complex use; every block in order
+/// (`nir_foreach_block`).
+fn register_variable_uses(sh: &Shader, nodes: &mut [Node]) -> R<()> {
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        register_block(sh, block, nodes)?;
+        block = sh.block_cf_tree_next(block);
+    }
+    Ok(())
+}
+
+fn register_block(sh: &Shader, block: BlockId, nodes: &mut [Node]) -> R<()> {
     for i in sh.block_instrs(block) {
         match sh.instr(i).kind {
             Kind::Deref(dr) => {
@@ -134,6 +144,15 @@ fn register_variable_uses(sh: &Shader, block: BlockId, nodes: &mut [Node]) -> R<
             } => {
                 if let Some(v) = local_deref(sh, i)? {
                     nodes[v.0 as usize].direct = true;
+                    /* A store inside an if needs a phi where the branches
+                     * meet (nir_phi_builder.c:100-185); checked here so
+                     * that a refusal leaves the shader as it was. */
+                    if op == NirIntrinsic::StoreDeref && sh.block_in_if(block) {
+                        return Err(PassError::Refused {
+                            pass: PASS,
+                            shape: "a store to a local inside an if (a phi)",
+                        });
+                    }
                     /* What rename_variables builds for a masked store is a
                      * vec2 to vec4; checked here so that a refusal leaves
                      * the shader as it was. */
@@ -201,8 +220,22 @@ fn value_shape(sh: &Shader, v: VarId) -> (u8, u8) {
     (ty.vec, ty_bits(ty))
 }
 
-/// `rename_variables` (:614-762) on the one block.
-fn rename_variables(sh: &mut Shader, block: BlockId, nodes: &mut [Node]) -> R<()> {
+/// `rename_variables` (:614-762), every block in order. With no store
+/// inside an `if` (refused by `register_block`), the value a block reads
+/// is the last store before it in program order: the stores are in blocks
+/// of the function body, each dominating every block after it, and the
+/// phi builder's walk up the dominance tree (nir_phi_builder.c:187-273)
+/// finds that store's block first.
+fn rename_variables(sh: &mut Shader, nodes: &mut [Node]) -> R<()> {
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        rename_block(sh, block, nodes)?;
+        block = sh.block_cf_tree_next(block);
+    }
+    Ok(())
+}
+
+fn rename_block(sh: &mut Shader, block: BlockId, nodes: &mut [Node]) -> R<()> {
     let mut i = sh.block_first_instr(block);
     while !i.is_none() {
         let next = sh.instr_next(i);
@@ -263,6 +296,7 @@ fn rename_variables(sh: &mut Shader, block: BlockId, nodes: &mut [Node]) -> R<()
 
 #[cfg(test)]
 mod tests {
+    use super::super::parse::check;
     extern crate std;
     use std::vec;
 
@@ -454,4 +488,132 @@ impl main {
         );
         assert_eq!(printed(&mut sh), before);
     }
+
+    /// The IDVS `if`s of pan_nir_lower_vs_outputs: each `vs_out_tmp` is stored
+    /// before the `if`s and loaded inside one, so the load takes the stored
+    /// value (no phi). algfold_189_half (vertex), the nir_lower_vars_to_ssa after
+    /// pan_nir_lower_vs_outputs
+    /// (bifrost_nir.c:986).
+    #[test]
+    fn the_idvs_ifs_read_the_stores_before_them() {
+        check(
+            Stage::Vertex,
+            THE_IDVS_IFS_READ_THE_STORES_BEFORE_THEM_BEFORE,
+            Some(THE_IDVS_IFS_READ_THE_STORES_BEFORE_THEM_AFTER),
+            &mut lower_vars_to_ssa,
+        );
+    }
+
+    const THE_IDVS_IFS_READ_THE_STORES_BEFORE_THEM_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp
+    block b0:   // preds:
+    32     %0 = deref_var &a_pos (shader_in highp vec4)
+    32     %1 = load_const (0x00000000)
+    32x4   %2 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %3 = deref_var &gl_Position (shader_out highp vec4)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32x3   %5 = @load_viewport_scale
+    32x3   %6 = @load_viewport_offset
+    32     %7 = mov %2.w
+    32     %8 = frcp %7
+    32     %9 = load_const (0x47000000 = 32768.000000)
+    32    %10 = load_const (0xc7000000 = -32768.000000)
+    32    %11 = fmax %8, %10 (-32768.000000)
+    32    %12 = fmin %11, %9 (32768.000000)
+    32x3  %13 = mov %2.xyz
+    32x3  %14 = fmul %13, %12.xxx
+    32x3  %15 = fmul %14, %5
+    32x3  %16 = fadd %15, %6
+    32    %17 = mov %16.z
+    32    %18 = mov %16.y
+    32    %19 = mov %16.x
+    32x4  %20 = vec4 %19, %18, %17, %12
+    32    %21 = mov %20.w
+    32    %22 = frcp %21
+    32    %23 = @load_noperspective_varyings_pan
+    32    %24 = deref_var &vs_out_tmp (function_temp vec4)
+                @store_deref (%24, %20) (wrmask=xyzw, access=none)
+    32    %25 = @load_shader_output_pan
+    32    %26 = load_const (0x00000001)
+    32    %27 = iand %25, %26 (0x1)
+    32    %28 = load_const (0x00000000)
+    1     %29 = ine %27, %28 (0x0)
+                // succs: b1 b2
+    if %29 {
+        block b1:   // preds: b0
+        32    %30 = deref_var &vs_out_tmp (function_temp vec4)
+        32x4  %31 = @load_deref (%30) (access=none)
+        32    %32 = @load_idvs_output_buf_index_pan
+        32    %33 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %34 = @lea_buf_pan (%33 (0x3d000000), %32)
+        64    %35 = pack_64_2x32 %34
+        64    %36 = load_const (0x0000000000000000)
+        64    %37 = iadd %35, %36 (0x0)
+                    @store_global (%31, %37) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const THE_IDVS_IFS_READ_THE_STORES_BEFORE_THEM_AFTER: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp
+    block b0:   // preds:
+    32     %0 = deref_var &a_pos (shader_in highp vec4)
+    32     %1 = load_const (0x00000000)
+    32x4   %2 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %3 = deref_var &gl_Position (shader_out highp vec4)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32x3   %5 = @load_viewport_scale
+    32x3   %6 = @load_viewport_offset
+    32     %7 = mov %2.w
+    32     %8 = frcp %7
+    32     %9 = load_const (0x47000000 = 32768.000000)
+    32    %10 = load_const (0xc7000000 = -32768.000000)
+    32    %11 = fmax %8, %10 (-32768.000000)
+    32    %12 = fmin %11, %9 (32768.000000)
+    32x3  %13 = mov %2.xyz
+    32x3  %14 = fmul %13, %12.xxx
+    32x3  %15 = fmul %14, %5
+    32x3  %16 = fadd %15, %6
+    32    %17 = mov %16.z
+    32    %18 = mov %16.y
+    32    %19 = mov %16.x
+    32x4  %20 = vec4 %19, %18, %17, %12
+    32    %21 = mov %20.w
+    32    %22 = frcp %21
+    32    %23 = @load_noperspective_varyings_pan
+    32    %24 = deref_var &vs_out_tmp (function_temp vec4)
+    32    %25 = @load_shader_output_pan
+    32    %26 = load_const (0x00000001)
+    32    %27 = iand %25, %26 (0x1)
+    32    %28 = load_const (0x00000000)
+    1     %29 = ine %27, %28 (0x0)
+                // succs: b1 b2
+    if %29 {
+        block b1:   // preds: b0
+        32    %30 = deref_var &vs_out_tmp (function_temp vec4)
+        32x4  %31 = mov %20
+        32    %32 = @load_idvs_output_buf_index_pan
+        32    %33 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %34 = @lea_buf_pan (%33 (0x3d000000), %32)
+        64    %35 = pack_64_2x32 %34
+        64    %36 = load_const (0x0000000000000000)
+        64    %37 = iadd %35, %36 (0x0)
+                    @store_global (%31, %37) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
