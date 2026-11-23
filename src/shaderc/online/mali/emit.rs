@@ -537,7 +537,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 10] = [
+pub const NIR_ROWS: [(Row, &str); 11] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -559,6 +559,8 @@ pub const NIR_ROWS: [(Row, &str); 10] = [
     (row(Alu::Fcos, 32, 1), "nir_op_fcos: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
     (row(Alu::Fexp2, 32, 1), "nir_op_fexp2: bi_fexp_32 of the operand by 1.0"),
     (row(Alu::Flog2, 32, 1), "nir_op_flog2: bi_flog2_32"),
+    /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
+    (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
 ];
 
 /* a set of rows is one `u128` ([`bit`]) */
@@ -711,7 +713,7 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
             p.push(i)?;
             t
         }
-        (Alu::Fclamp(c @ clamp::ZERO_ONE), 16, 1 | 2) | (Alu::Fclamp(c @ clamp::ZERO_INF), 16, 1) => {
+        (Alu::Fclamp(c @ (clamp::ZERO_ONE | clamp::ZERO_INF)), 16, 1 | 2) => {
             let t = p.temp()?;
             let mut i = Ins::new(Op::FclampV2f16, &[Dest::ssa(t)], &s[..1]);
             i.clamp = c;
