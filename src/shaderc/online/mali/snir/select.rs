@@ -35,7 +35,7 @@
 //!   (`load_scratch`, `store_scratch`) is refused;
 //! - a fragment shader's texture look-up as `va_lower_tex` leaves it
 //!   ([`emit_tex`], `bi_emit_tex_valhall`): 2D and cube, at the computed
-//!   level or with a bias.
+//!   level, a bias or a given level.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -518,6 +518,17 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
          * into the low half (:3127-3135), emit.rs's row */
         NirOp::F2i16 if src_sz == 32 && comps == 1 => {
             let row = emit::Row { op: emit::Alu::F2i, bits: 16, width: 1 };
+            emit_row(p, cx, sh, i, row, dst)
+        }
+        /* `U16_TO_U32` of a 16-bit lane (:3216-3226): a look-up's level
+         * word (`nir_u2u32(build_sfixed_8_8(lod))`, pan_nir_lower_tex.c:
+         * 927-931) or a fetch's coordinate. emit.rs's row reads the low
+         * half whatever the source's swizzle, so a high lane is refused */
+        NirOp::U2u32 if src_sz == 16 && comps == 1 => {
+            if swizzle(0)[0] & 1 != 0 {
+                return refuse("a u2u32 of a 16-bit high lane");
+            }
+            let row = emit::Row { op: emit::Alu::U2u32, bits: 32, width: 1 };
             emit_row(p, cx, sh, i, row, dst)
         }
         /* a 64-bit address: `bi_materialize_i64_for_shadd` of each source
@@ -1109,7 +1120,7 @@ fn tex_handle_indices(h: u32) -> Option<(u32, u32)> {
 /// The BIR's `TEX_SINGLE` has no gradient, gather or offset form and
 /// takes the handle's narrow word only: a look-up in another form is
 /// refused by name, as a 2D array or 3D one (no reference yet), one in a
-/// vertex shader and, until a reference checks them, a given level, a fetch and a shadow compare are.
+/// vertex shader and, until a reference checks them, a fetch and a shadow compare are.
 fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32) -> R<()> {
     if sh.stage != Stage::Fragment {
         return refuse("a texture look-up in a vertex shader");
@@ -1142,9 +1153,9 @@ fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32)
     }
     /* the op and the level mode (:3526-3540) */
     let fetch = match tex.op {
-        TexOp::Tex | TexOp::Txb => false,
+        TexOp::Tex | TexOp::Txb | TexOp::Txl => false,
         TexOp::Tg4 => return refuse("a texture gather (tg4: TEX_GATHER)"),
-        _ => return refuse("a texture op other than tex and txb"),
+        _ => return refuse("a texture op other than tex, txb and txl"),
     };
     let lod = match (fetch, lod_mode) {
         (true, _) => LodMode::Fetch,
