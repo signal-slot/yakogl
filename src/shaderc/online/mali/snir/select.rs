@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-// SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
+// SPDX-FileCopyrightText: 2020, 2025, 2026 Collabora Ltd.
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2014 Connor Abbott
 // Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c
-// and compiler.h, and src/compiler/nir/nir.c and nir_instr_set.c (MIT;
+// and compiler.h, src/panfrost/compiler/pan_nir.h and pan_nir_lower_tex.c,
+// and src/compiler/nir/nir.c and nir_instr_set.c (MIT;
 // holders from those files' headers). The upstream
 // part stays under its licence (LICENSES/MIT.txt); our changes are
 // Apache-2.0. See NOTICE.
@@ -29,8 +30,10 @@
 //!   `load_var_buf_flat_pan`, `load_var_special_pan`, `load_pixel_coord`,
 //!   `load_front_face`, `demote` and `demote_if`, `ddx` and `ddy`,
 //!   `load_cumulative_coverage_pan`, `load_blend_descriptor_pan`,
-//!   `atest_pan` and `blend_pan`. A texture look-up is step S14's; scratch
-//!   memory (`load_scratch`, `store_scratch`) is refused.
+//!   `atest_pan` and `blend_pan`; scratch memory (`load_scratch`,
+//!   `store_scratch`) is refused;
+//! - a fragment shader's texture look-up as `va_lower_tex` leaves it
+//!   ([`emit_tex`], `bi_emit_tex_valhall`): 2D, at the computed level.
 //!
 //! A def's BIR value is `bi_def_index`, its NIR index (compiler.h:1421-1424;
 //! Mesa numbers the defs first, bifrost_compile.c:4419-4423); temporaries
@@ -53,20 +56,26 @@
 //! order (:36-49).
 //!
 //! Anything else is refused by name ([`PassError::Refused`]): more than one
-//! block, a texture, a phi or a jump, an `undef`, a 1-bit constant, a 1-bit
+//! block, a phi or a jump, an `undef`, a 1-bit constant, a 1-bit
 //! or 8-bit ALU source, an opcode with no row ([`super::rows`]), an
 //! intrinsic outside the list, scratch memory, and the forms of the listed
 //! ones that need a register handle, a run-time offset, a component
 //! offset, a 16-bit varying, a special varying other than gl_FragCoord.z,
-//! a derivative other than of one 16-bit lane or with no sign fix, or a
-//! colour type the BIR's `BLEND` has no register format for.
+//! a derivative other than of one 16-bit lane or with no sign fix, a
+//! colour type the BIR's `BLEND` has no register format for, or a texture
+//! look-up in a form [`emit_tex`] names.
 
-use super::super::bir::{Access, Cmpf, Dest, Idx, Ins, Op, Prog, Special, Src, Swz, Sysval, VaryingName, MAX_NODES};
+use super::super::bir::{
+    Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
+};
 use super::super::emit;
 use super::super::select::{self, UboLayout};
 use super::super::{Defect, MaliError};
 use super::io_fs::FsInfo;
-use super::{rows, BaseType, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, SrcId, Stage};
+use super::{
+    rows, AluType, BaseType, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, SamplerDim, Shader, SrcId,
+    Stage, TexOp, TexSrcType,
+};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::Module;
 
@@ -996,6 +1005,196 @@ fn emit_blend(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId) -> R<
     Ok(())
 }
 
+/// `struct pan_va_tex_flags` (pan_nir.h:236-248), the look-up's
+/// `backend_flags` as `va_lower_tex` sets them. Its `skip` bit is not read
+/// at selection (`bi_tex_single_to` takes none; the BIR's helper analysis
+/// sets the instruction's).
+mod tex_flags {
+    pub const WIDE_INDICES: u32 = 1 << 1;
+    pub const ARRAY_ENABLE: u32 = 1 << 2;
+    pub const TEXEL_OFFSET: u32 = 1 << 3;
+    pub const COMPARE_ENABLE: u32 = 1 << 4;
+    pub const LOD_MODE_SHIFT: u32 = 5;
+    pub const LOD_MODE_MASK: u32 = 7;
+}
+
+/// `enum bi_va_lod_mode` (bifrost/ISA.xml:8542-8548 `va_lod_mode`).
+const VA_LOD_MODE_ZERO_LOD: u32 = 0;
+const VA_LOD_MODE_COMPUTED_LOD: u32 = 1;
+const VA_LOD_MODE_EXPLICIT: u32 = 2;
+const VA_LOD_MODE_COMPUTED_BIAS: u32 = 3;
+
+/// `PAN_TABLE_SAMPLER` and `PAN_TABLE_TEXTURE`, the descriptor tables of a
+/// look-up's handle (`va_tex_handle`, pan_nir_lower_tex.c:723-745).
+const PAN_TABLE_SAMPLER: u32 = 3;
+const PAN_TABLE_TEXTURE: u32 = 4;
+
+/// The texture and sampler of a narrow handle word (`va_tex_handle`:
+/// `tex_table << 27 | tex_index << 16 | samp_table << 11 | samp_index`),
+/// each a descriptor index of the stage's table; None for a handle of
+/// other tables.
+fn tex_handle_indices(h: u32) -> Option<(u32, u32)> {
+    let (tex_table, tex_index) = (h >> 27, (h >> 16) & 0x7ff);
+    let (samp_table, samp_index) = ((h >> 11) & 0x1f, h & 0x7ff);
+    (tex_table == PAN_TABLE_TEXTURE && samp_table == PAN_TABLE_SAMPLER).then_some((tex_index, samp_index))
+}
+
+/// `bi_emit_tex_valhall` (bifrost_compile.c:3488-3574) of a look-up as
+/// `va_lower_tex` leaves it (pan_nir_lower_tex.c:801-952): the handle's
+/// two words, the staging words of `backend1` and `backend2` collected,
+/// `TEX_SINGLE` (`tex`, `txb`, `txl`, `txd`) or `TEX_FETCH` (`txf`,
+/// `txf_ms`; [`LodMode::Fetch`]) at the flags' level mode and the
+/// dimension `valhall_tex_dimension` gives (:3461-3486), the texels read
+/// (`nir_def_components_read`) split into their words and made the def's
+/// vector by `bi_make_vec_to`. The register format is the dest type's
+/// (`bi_reg_fmt_for_nir`): 16 bits wide for `float16`, 32 for `float32`,
+/// `int32` and `uint32` (va_pack.c:1046-1047 packs only the width).
+///
+/// The BIR's `TEX_SINGLE` has no gradient, gather or offset form and
+/// takes the handle's narrow word only: a look-up in another form is
+/// refused by name, as a 2D array or 3D one (no reference yet), one in a
+/// vertex shader and, until a reference checks them, a cube, a bias, a given level, a fetch and a shadow compare are.
+fn emit_tex(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, n: u32) -> R<()> {
+    if sh.stage != Stage::Fragment {
+        return refuse("a texture look-up in a vertex shader");
+    }
+    let tex = *sh.tex(n);
+    let (mut tex_h, mut sr0, mut sr1) = (None, None, None);
+    for s in sh.instr_srcs(i) {
+        let d = sh.src_def(s);
+        match sh.src(s).tex_src_type {
+            TexSrcType::TextureHandle => tex_h = Some(d),
+            TexSrcType::Backend1 => sr0 = Some(d),
+            TexSrcType::Backend2 => sr1 = Some(d),
+            _ => {
+                return refuse(
+                    "a texture source other than the handle and the staging words (va_lower_tex leaves none)",
+                )
+            }
+        }
+    }
+    let (Some(tex_h), Some(sr0)) = (tex_h, sr0) else {
+        return refuse("a texture look-up without its handle or its staging words");
+    };
+    let flags = tex.backend_flags;
+    let lod_mode = flags >> tex_flags::LOD_MODE_SHIFT & tex_flags::LOD_MODE_MASK;
+    if flags & tex_flags::WIDE_INDICES != 0 {
+        return refuse("a texture look-up with wide indices (a handle at run time)");
+    }
+    if flags & tex_flags::TEXEL_OFFSET != 0 {
+        return refuse("a texture look-up with a texel offset");
+    }
+    /* the op and the level mode (:3526-3540) */
+    let fetch = match tex.op {
+        TexOp::Tex => false,
+        TexOp::Tg4 => return refuse("a texture gather (tg4: TEX_GATHER)"),
+        _ => return refuse("a texture op other than tex"),
+    };
+    let lod = match (fetch, lod_mode) {
+        (true, _) => LodMode::Fetch,
+        (false, VA_LOD_MODE_ZERO_LOD) => LodMode::Zero,
+        (false, VA_LOD_MODE_COMPUTED_LOD) => LodMode::Computed,
+        (false, VA_LOD_MODE_EXPLICIT) => LodMode::Explicit,
+        (false, VA_LOD_MODE_COMPUTED_BIAS) => LodMode::ComputedBias,
+        (false, _) => return refuse("a texture look-up at a gradient descriptor's level (grdesc)"),
+    };
+    let shadow = flags & tex_flags::COMPARE_ENABLE != 0;
+    if shadow {
+        return refuse("a shadow compare");
+    }
+    /* `valhall_tex_dimension` (:3461-3486); the BIR has 2D arrays and 3D
+     * textures, but no reference the selection reads has one (texmore_48
+     * and texmore_206_* stop at their load_ssbo), so they are refused */
+    let array = flags & tex_flags::ARRAY_ENABLE != 0;
+    let dim = match (tex.dim, array) {
+        (SamplerDim::D2, false) => TexDim::D2,
+        (SamplerDim::Cube, false) => return refuse("a cube look-up"),
+        (SamplerDim::D2, true) | (SamplerDim::D3, false) => {
+            return refuse("a 2D array or 3D look-up (no reference checks it yet)")
+        }
+        _ => return refuse("a texture look-up of a dimension other than 2D, 2D array, 3D and cube"),
+    };
+    let (f16, bits) = match tex.dest_type {
+        AluType::FLOAT16 => (true, 16u32),
+        AluType::FLOAT32 => (false, 32),
+        _ => return refuse("a texture look-up into other than float16 or float32"),
+    };
+    let d = sh.instr(i).def;
+    if u32::from(sh.def(d).bits) != bits {
+        return defect();
+    }
+    /* the handle: a constant pair, its narrow word 0 */
+    let h = src_handle(sh, tex_h)?;
+    let Some((texture, sampler)) = tex_handle_indices(h.0) else {
+        return refuse("a texture handle of other than the texture and sampler tables");
+    };
+    if h.1 != 0 {
+        return refuse("a texture handle with a narrow level or offset");
+    }
+    if texture >= 64 || sampler >= 64 {
+        return refuse("a texture or sampler descriptor index past 63");
+    }
+    let mask = sh.def_components_read(d) as u8;
+    if mask == 0 {
+        return refuse("a texture look-up whose texels are not read");
+    }
+    let handle = Src::ssa(def_index(sh, tex_h)?);
+    let (src0, src1) = (cx.extract(handle, 0)?, cx.extract(handle, 1)?);
+    /* the staging words (:3510-3519) */
+    let mut sr_comps = [Src::NULL; 8];
+    let mut sr_count = 0;
+    for v in [Some(sr0), sr1].into_iter().flatten() {
+        if sh.def(v).bits != 32 {
+            return refuse("texture staging words of other than 32 bits");
+        }
+        let idx = Src::ssa(def_index(sh, v)?);
+        for c in 0..usize::from(sh.def(v).comps) {
+            *sr_comps.get_mut(sr_count).map_or(defect(), Ok)? = cx.extract(idx, c)?;
+            sr_count += 1;
+        }
+    }
+    if sr_count > 4 {
+        return refuse("more than four texture staging words");
+    }
+    let sr = p.temp().map_err(full)?;
+    collect_to(p, cx, sr, &sr_comps[..sr_count])?;
+    let dest = p.temp().map_err(full)?;
+    let op = Op::TexSingle { sr_count: sr_count as u8, mask, f16, skip: false, lod, dim, shadow };
+    p.push(Ins::new(op, &[Dest::ssa(dest)], &[Src::ssa(sr), src0, src1])).map_err(full)?;
+    /* `bi_emit_cached_split` of the texels read, then the def's vector
+     * from them (:3561-3573) */
+    let words = (mask.count_ones() * bits).div_ceil(32);
+    cached_split_i32(p, cx, dest, words as usize)?;
+    let comps = usize::from(sh.def(d).comps);
+    let mut channel = [0u8; 4];
+    for (c, ch) in channel.iter_mut().enumerate().take(comps) {
+        if mask & (1 << c) != 0 {
+            *ch = (mask & ((1 << c) - 1)).count_ones() as u8;
+        }
+    }
+    make_vec_bits_to(p, cx, def_index(sh, d)?, &[Src::ssa(dest); 4][..comps], &channel[..comps], bits)?;
+    let rec = &mut cx.fs;
+    rec.textures |= 1 << texture;
+    if dim == TexDim::Cube {
+        rec.cube_textures |= 1 << texture;
+    }
+    if !fetch {
+        rec.samplers |= 1 << sampler;
+    }
+    Ok(())
+}
+
+/// The two words of a look-up's handle, which must be a `load_const` of
+/// two 32-bit components (`va_tex_handle`'s narrow handle).
+fn src_handle(sh: &Shader, d: DefId) -> R<(u32, u32)> {
+    let i = sh.def_instr(d);
+    if !matches!(sh.instr(i).kind, Kind::LoadConst { .. }) || sh.def(d).bits != 32 || sh.def(d).comps != 2 {
+        return refuse("a texture handle at run time");
+    }
+    let v = sh.const_values(i);
+    Ok((v[0] as u32, v[1] as u32))
+}
+
 /// `va_memory_access_from_nir` (:1567-1576): the stream of a store; a
 /// store with neither is not a vertex output.
 fn access(a: i32) -> R<Access> {
@@ -1094,6 +1293,21 @@ pub struct FsRecord {
     /// bifrost_compile.c:745-747; the driver then allows no rotating
     /// primitives, pan_cmdstream.h:311-317).
     pub uses_flat_shading: bool,
+    /// The texture descriptors the look-ups read, bit i = index i of the
+    /// stage's texture table (each look-up's handle, `va_tex_handle`,
+    /// pan_nir_lower_tex.c:723-745). The index is Mesa's sampler index,
+    /// which numbers the samplers the linked program reads; which sampler
+    /// uniform (and so which unit) it is, is the link's, as a varying's
+    /// slot is ([`FsLoad::slot`]).
+    pub textures: u64,
+    /// The sampler descriptors the look-ups read, bit i = index i of the
+    /// stage's sampler table (a fetch, `txf`, reads none:
+    /// `nir_tex_instr_need_sampler`).
+    pub samplers: u64,
+    /// The textures read as a cube map (`TEX_SINGLE ... .cube`), bit i =
+    /// texture descriptor i: the draw must bind a cube map there
+    /// (`MaliShader::cube_samplers`).
+    pub cube_textures: u64,
 }
 
 /// The varying loads a fragment shader's record holds.
@@ -1130,6 +1344,9 @@ impl FsRecord {
         can_discard: false,
         helper_threads: false,
         uses_flat_shading: false,
+        textures: 0,
+        samplers: 0,
+        cube_textures: 0,
     };
 }
 
@@ -1172,7 +1389,7 @@ fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId
             Kind::Alu { op, .. } => emit_alu(p, cx, sh, i, op)?,
             Kind::Intrinsic { op, num_components, .. } => emit_intrinsic(p, cx, sh, i, op, num_components)?,
             Kind::Undef => return refuse("an undef (nir_lower_undef_to_zero leaves none)"),
-            Kind::Tex(_) => return refuse("a texture look-up"),
+            Kind::Tex(n) => emit_tex(p, cx, sh, i, n)?,
             Kind::Phi => return refuse("a phi"),
             Kind::Jump { .. } => return refuse("a jump"),
             Kind::Deref(_) => return refuse("a deref"),
