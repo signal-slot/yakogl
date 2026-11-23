@@ -35,10 +35,10 @@
 //! refusal by name ([`IoVsError`]), never a different result. A pass that
 //! refuses may have changed the shader already; the caller drops it.
 //!
-//! The builder helpers at the top (`nir_swizzle`, `nir_channel`,
-//! `nir_vec`, ...) are nir_builder.h's; the fragment IO step may need the
-//! same ones.
+//! The nir_builder.h helpers both IO steps use (`nir_swizzle`,
+//! `nir_channel`, `nir_vec`, `nir_load_var`, ...) are in nir_builder.rs.
 
+use super::nir_builder::*;
 use super::*;
 
 /// Why a vertex IO pass refused the shader: the Mesa shape it does not
@@ -67,70 +67,6 @@ pub mod slot {
     pub const LAYER: u8 = 22;
     pub const VIEWPORT: u8 = 23;
     pub const VAR0: u8 = 32;
-}
-
-// ---- nir_builder.h helpers ----
-
-/// `nir_mov_alu` (nir_builder.h:737-768) without `constant_fold_alu` (off
-/// in the passes' builders): the def itself when the swizzle is the
-/// identity over all its components.
-pub fn mov_alu(b: &mut Builder, src: AluSrc, num_components: u8) -> Result<DefId, MaliError> {
-    if b.sh.def(src.def).comps == num_components && (0..num_components).all(|i| src.swizzle[i as usize] == i) {
-        return Ok(src.def);
-    }
-    b.alu_comps(NirOp::Mov, num_components, &[src])
-}
-
-/// `nir_swizzle` (nir_builder.h:780-797).
-pub fn swizzle(b: &mut Builder, src: DefId, swiz: &[u8]) -> Result<DefId, MaliError> {
-    let n = swiz.len() as u8;
-    let identity = swiz.iter().enumerate().all(|(i, &s)| s == i as u8);
-    if n == b.sh.def(src).comps && identity {
-        return Ok(src);
-    }
-    mov_alu(b, AluSrc::swz(src, swiz), n)
-}
-
-/// `nir_channel`.
-pub fn channel(b: &mut Builder, src: DefId, c: u8) -> Result<DefId, MaliError> {
-    swizzle(b, src, &[c])
-}
-
-/// `nir_channels`: the components of `mask`, in order.
-pub fn channels(b: &mut Builder, src: DefId, mask: u32) -> Result<DefId, MaliError> {
-    let mut swz = [0u8; 16];
-    let mut n = 0;
-    for i in 0..16u8 {
-        if mask & (1 << i) != 0 {
-            swz[n] = i;
-            n += 1;
-        }
-    }
-    swizzle(b, src, &swz[..n])
-}
-
-/// `nir_trim_vector` (nir_builder.h:1609-1616).
-pub fn trim_vector(b: &mut Builder, src: DefId, n: u8) -> Result<DefId, MaliError> {
-    if b.sh.def(src).comps == n {
-        return Ok(src);
-    }
-    channels(b, src, (1 << n) - 1)
-}
-
-/// `nir_vec` (nir_builder.h:728-731): `nir_op_vec(n)`, a `mov` for one.
-pub fn vec(b: &mut Builder, comps: &[DefId]) -> Result<DefId, MaliError> {
-    let op = match comps.len() {
-        1 => NirOp::Mov,
-        2 => NirOp::Vec2,
-        3 => NirOp::Vec3,
-        4 => NirOp::Vec4,
-        _ => return Err(MaliError::Arithmetic),
-    };
-    let mut srcs = [AluSrc::from(comps[0]); 4];
-    for (k, &d) in comps.iter().enumerate() {
-        srcs[k] = d.into();
-    }
-    b.alu(op, &srcs[..comps.len()])
 }
 
 /// `_mesa_float_to_half` (util/half_float.c): round to nearest even.
@@ -177,70 +113,12 @@ pub fn imm_float_n(b: &mut Builder, v: f32, bits: u8) -> R<DefId> {
     }
 }
 
-/// `nir_iadd_imm` (nir_builder.h:1055-1065): `x` itself for 0.
-pub fn iadd_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
-    let bits = b.sh.def(x).bits;
-    let y = if bits >= 64 { y } else { y & ((1u64 << bits) - 1) };
-    if y == 0 {
-        return Ok(x);
-    }
-    let c = b.imm(bits, y)?;
-    b.alu(NirOp::Iadd, &[x.into(), c.into()])
-}
-
-/// `nir_iand_imm` (nir_builder.h:1213-1225).
-pub fn iand_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
-    let bits = b.sh.def(x).bits;
-    let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
-    let y = y & mask;
-    if y == 0 {
-        return b.imm(bits, 0);
-    }
-    if y == mask {
-        return Ok(x);
-    }
-    let c = b.imm(bits, y)?;
-    b.alu(NirOp::Iand, &[x.into(), c.into()])
-}
-
-/// `nir_ine_imm` and so `nir_i2b`: `ine(x, 0)` for `y` 0.
-pub fn ine_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
-    let bits = b.sh.def(x).bits;
-    let c = b.imm(bits, y)?;
-    b.alu(NirOp::Ine, &[x.into(), c.into()])
-}
-
 /// The instruction that defines a source's def, if it is a variable deref.
 fn deref_of(sh: &Shader, d: DefId) -> Option<Deref> {
     match sh.instr(sh.def_instr(d)).kind {
         Kind::Deref(dr) => Some(dr),
         _ => None,
     }
-}
-
-/// `nir_shader_intrinsics_pass` (nir_builder.h:154-172): every intrinsic,
-/// blocks in program order (`nir_foreach_block_safe`), the next
-/// instruction saved before the callback (`nir_foreach_instr_safe`); on
-/// progress only `preserved` metadata stays (`nir_progress`).
-pub fn intrinsics_pass(sh: &mut Shader, preserved: u32, f: &mut dyn FnMut(&mut Shader, InstrId) -> R<bool>) -> R<bool> {
-    let mut progress = false;
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        let next_block = sh.block_cf_tree_next(b);
-        let mut i = sh.block_first_instr(b);
-        while !i.is_none() {
-            let next = sh.instr_next(i);
-            if let Kind::Intrinsic { .. } = sh.instr(i).kind {
-                progress |= f(sh, i)?;
-            }
-            i = next;
-        }
-        b = next_block;
-    }
-    if progress {
-        sh.metadata_preserve(preserved);
-    }
-    Ok(progress)
 }
 
 /// The output a store writes and its value source, for the two forms
@@ -380,17 +258,6 @@ fn sysval_for_intrinsic(op: NirIntrinsic) -> Option<u32> {
     }
 }
 
-/// The constant value of a scalar source, when its def is a load_const
-/// (`nir_src_is_const` and `nir_src_as_uint`).
-pub fn src_as_const(sh: &Shader, s: SrcId) -> Option<u64> {
-    let d = sh.src_def(s);
-    let i = sh.def_instr(d);
-    match sh.instr(i).kind {
-        Kind::LoadConst { .. } if sh.def(d).comps == 1 => Some(sh.const_values(i)[0]),
-        _ => None,
-    }
-}
-
 /// The part of `panfrost_nir_lower_sysvals` (pan_nir_lower_sysvals.c:
 /// 223-268) after its clean-up loop: each sysval load gets a `load_ubo` of
 /// UBO 1 after it, which takes its uses (the old load stays for
@@ -464,42 +331,6 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         sh.def_rewrite_uses(old, val);
         Ok(true)
     })
-}
-
-// ---- variables: nir_load_var, nir_store_var ----
-
-/// `nir_load_var` (nir_builder.h): a deref of `var` and a `load_deref` of
-/// all its components, access none.
-pub fn load_var(b: &mut Builder, var: VarId) -> Result<DefId, MaliError> {
-    let ty = b.sh.var(var).ty;
-    let bits = ty_bits(ty);
-    let deref = b.deref_var(var)?;
-    b.intrinsic(NirIntrinsic::LoadDeref, ty.components() as u8, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])
-}
-
-/// `nir_store_var` (nir_builder.h, `nir_store_deref_with_access`): a
-/// deref of `var` and a `store_deref` with the mask cut to the value's
-/// components, access none.
-pub fn store_var(b: &mut Builder, var: VarId, value: DefId, writemask: u32) -> Result<(), MaliError> {
-    let comps = b.sh.def(value).comps;
-    let deref = b.deref_var(var)?;
-    b.intrinsic(
-        NirIntrinsic::StoreDeref,
-        comps,
-        0,
-        &[deref, value],
-        &[Ix::Set(NirIndex::WriteMask, (writemask & ((1 << comps) - 1)) as i32), Ix::Set(NirIndex::Access, 0)],
-    )?;
-    Ok(())
-}
-
-/// The bit size of a scalar or vector type's components.
-fn ty_bits(ty: Type) -> u8 {
-    match ty.base {
-        BaseType::Float16 => 16,
-        BaseType::Bool => 1,
-        _ => 32,
-    }
 }
 
 // ---- pan_nir_lower_vs_outputs ----
