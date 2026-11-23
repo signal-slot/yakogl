@@ -853,6 +853,47 @@ pub enum Prec {
     Unknown,
 }
 
+/// What the front end's lowering lost of one value, recorded in
+/// [`Module::origin`] for the Mali shader NIR (docs/notes/mali-shader-nir.md,
+/// section 4.4). Mesa's GLSL front end keeps each of these as its own
+/// operation until NIR; the IR has the same arithmetic in other words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Origin {
+    /// The operation the source wrote, or a value the front end made with
+    /// no other meaning.
+    #[default]
+    Plain,
+    /// This `Fadd` is `a - b` (GLSL's `ir_binop_sub`): `srcs[0]` is `a`,
+    /// `srcs[1]` the `Fneg` of `b` the front end made for it.
+    Sub,
+    /// This `Fmul` is `a / b` (GLSL's `ir_binop_div`): `srcs[0]` is `a`,
+    /// `srcs[1]` the `Frcp` of `b`, or, where `b` was a constant, its
+    /// reciprocal folded by the front end. `literal` is then the divisor
+    /// as the source had it: the constant before the reciprocal, an index
+    /// into [`Module::origin_args`].
+    Div { literal: Option<u32> },
+    /// This `Ffma` or `Fmul` is a term of a matrix times a vector
+    /// ([`MatOrder`]).
+    MatVec,
+    /// This `Fadd` is `++` or `--`: `srcs[1]` is the constant one, or
+    /// its `Fneg`. GLSL adds or subtracts a scalar `1.0` (Mesa 26.2.1
+    /// ast_to_hir.cpp:1358-1373, `constant_one_for_inc_dec`) where the IR
+    /// has a constant as wide as the variable, and a post form read as a
+    /// value first copies the variable (`_post_incdec_tmp`, :1107-1112).
+    IncDec,
+    /// This value is the result of a call to the built-in `id`; `args` is
+    /// (first, count) in [`Module::origin_args`]: the value arguments in
+    /// order, a matrix as its columns (a sampler is no value and is not
+    /// listed). The values between the arguments and the result are the
+    /// front end's expansion of the built-in.
+    Builtin { id: BuiltinId, args: (u32, u8) },
+}
+
+/// A built-in function, by its index in the front end's tables
+/// (`builtin_call::builtin_name`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BuiltinId(pub u8);
+
 /// One stage's IR: what the front end hands the code generator.
 ///
 /// Every field borrows the scratch arena of the compile that built it.
@@ -930,6 +971,19 @@ pub struct Module<'a> {
     /// full width, by [`LocalId`]. Read it through
     /// [`Module::local_prec_of`].
     pub local_prec: &'a [Prec],
+    /// The [`Origin`] of each instruction, by the same `ValueId` as
+    /// [`Module::comps`]. Read it through [`Module::origin_of`].
+    ///
+    /// Recorded only when the caller asks for it
+    /// (`lower::compile_to_ir_with`): only the Mali shader NIR reads it,
+    /// and no back end compiles from it. Empty otherwise, which costs the
+    /// other compiles no scratch. The rule for passes that rebuild a
+    /// module is [`Module::prec`]'s: an empty table, or one not as long as
+    /// `instrs`, is unknown, and the reader refuses the stage.
+    pub origin: &'a [Origin],
+    /// The operands [`Origin::Div`] and [`Origin::Builtin`] name, in the
+    /// order recorded.
+    pub origin_args: &'a [Src],
 }
 
 impl<'a> Module<'a> {
@@ -952,7 +1006,26 @@ impl<'a> Module<'a> {
             inlined_calls: false,
             prec: &[],
             local_prec: &[],
+            origin: &[],
+            origin_args: &[],
         }
+    }
+
+    /// The [`Origin`] of the value `id`; `None` when the module has no
+    /// origin table in step with its instructions ([`Module::origin`]),
+    /// or no such value.
+    pub fn origin_of(&self, id: ValueId) -> Option<Origin> {
+        if self.origin.len() != self.instrs.len() {
+            return None;
+        }
+        self.origin.get(id.0 as usize).copied()
+    }
+
+    /// The operands `(first, count)` names in [`Module::origin_args`]
+    /// (an [`Origin::Builtin`]'s arguments), or `&[]` past the table.
+    pub fn origin_args_of(&self, (first, count): (u32, u8)) -> &'a [Src] {
+        let first = first as usize;
+        self.origin_args.get(first..first + usize::from(count)).unwrap_or(&[])
     }
 
     /// The exact width of the value `id` ([`Module::lanes`]): 1 to 4.
