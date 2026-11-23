@@ -30,10 +30,14 @@ use super::*;
 use crate::shaderc::online::arena::Arena;
 
 /// Every intrinsic of the generated table, to find one by Mesa's name.
-pub(super) const INTRINSICS: [NirIntrinsic; 25] = [
+pub(super) const INTRINSICS: [NirIntrinsic; 35] = [
     NirIntrinsic::AtestPan,
     NirIntrinsic::BlendPan,
     NirIntrinsic::BlendReturnPan,
+    NirIntrinsic::Ddx,
+    NirIntrinsic::Ddy,
+    NirIntrinsic::Demote,
+    NirIntrinsic::DemoteIf,
     NirIntrinsic::LeaBufPan,
     NirIntrinsic::LoadAttributePan,
     NirIntrinsic::LoadBarycentricPixel,
@@ -41,21 +45,27 @@ pub(super) const INTRINSICS: [NirIntrinsic; 25] = [
     NirIntrinsic::LoadBlendInputPan,
     NirIntrinsic::LoadCumulativeCoveragePan,
     NirIntrinsic::LoadDeref,
+    NirIntrinsic::LoadFrontFace,
     NirIntrinsic::LoadIdvsOutputBufIndexPan,
     NirIntrinsic::LoadInput,
     NirIntrinsic::LoadInterpolatedInput,
+    NirIntrinsic::LoadPixelCoord,
     NirIntrinsic::LoadSampleId,
+    NirIntrinsic::LoadScratch,
     NirIntrinsic::LoadShaderOutputPan,
     NirIntrinsic::LoadTilePan,
     NirIntrinsic::LoadUbo,
+    NirIntrinsic::LoadVarBufFlatPan,
     NirIntrinsic::LoadVarBufPan,
     NirIntrinsic::LoadVarPan,
+    NirIntrinsic::LoadVarSpecialPan,
     NirIntrinsic::LoadViewportOffset,
     NirIntrinsic::LoadViewportScale,
     NirIntrinsic::StoreDeref,
     NirIntrinsic::StoreGlobal,
     NirIntrinsic::StoreGlobalPsizPan,
     NirIntrinsic::StoreOutput,
+    NirIntrinsic::StoreScratch,
 ];
 
 struct Reader<'s, 'r, 'a> {
@@ -561,7 +571,15 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         let i = self.sh.intrinsic_create(op, num_components, &srcs, dest).unwrap();
         if !info.indices.is_empty() {
             let (inner, _) = paren(rest.trim_start());
-            let items = split_top(inner);
+            let mut items = split_top(inner);
+            /* an `fp_math_ctrl` index prints its parts with `, ` between
+             * them (nir_print.c:1852-1859); it is the last index of the
+             * intrinsics that have it (`ddx`, `ddy`) */
+            if info.indices.last().map(|x| x.0) == Some(NirIndex::FpMathCtrl) && items.len() > info.indices.len() {
+                let at = items[info.indices.len() - 1].as_ptr() as usize - inner.as_ptr() as usize;
+                items.truncate(info.indices.len() - 1);
+                items.push(&inner[at..]);
+            }
             assert_eq!(items.len(), info.indices.len(), "{}: {}", name, inner);
             for (&(idx, _), item) in info.indices.iter().zip(items) {
                 self.index(i, op, idx, item);
@@ -630,6 +648,11 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             assert_eq!(item, "xfb()");
             return;
         }
+        if idx == NirIndex::FpMathCtrl {
+            let v = if item == "fp-fast-math" { 0 } else { fp_math_ctrl(item) };
+            self.sh.set_index(i, idx, i32::from(v));
+            return;
+        }
         let (key, value) = item.split_once('=').unwrap();
         let v: i32 = match idx {
             NirIndex::WriteMask => {
@@ -689,5 +712,55 @@ impl main {
     assert_eq!(sh.num_vars(), 3);
     assert_eq!(sh.var(VarId(0)).ty.base, BaseType::Sampler);
     assert_eq!(sh.var(VarId(2)).ty.array, 2);
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// [`INTRINSICS`] is the generated table, in its order: an intrinsic
+/// gen_nir_tables.py adds is read once it is added here.
+#[test]
+fn the_reader_knows_every_intrinsic_of_the_table() {
+    assert_eq!(INTRINSICS.len(), super::intrinsics::NIR_INTRINSIC_INFOS.len());
+    for (k, op) in INTRINSICS.iter().enumerate() {
+        assert_eq!(*op as usize, k, "{}", op.name());
+    }
+}
+
+/// The fragment intrinsics of step S11d read back as Mesa prints them:
+/// `load_var_buf_flat_pan` (intbool_89_flatlast), `load_pixel_coord` and
+/// `load_var_special_pan`'s `flags` (deqp_misc_fragcoord_xyz), `ddx` and
+/// `ddy` with their `fp_math_ctrl` (alu_deriv's `fp-fast-math`; a kept
+/// class as print_fp_math_ctrl writes it), `load_front_face`
+/// (builtin_49), `demote_if` and `demote`, and `load_scratch` /
+/// `store_scratch` (deqp_arith_indexing_dynamic_select_fs_none), cut
+/// and renumbered.
+#[test]
+fn the_fragment_intrinsics_read_back() {
+    const TEXT: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32x4   %1 = @load_var_buf_flat_pan (%0 (0x0)) (src_type=uint32, io location=32 slots=1)
+    16x2   %2 = @load_pixel_coord
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_NOPERSPECTIVE)
+    32     %4 = @load_var_special_pan (%3) (flags=3)
+    16     %5 = f2f16 %4
+    16     %6 = @ddx (%5) (fp-fast-math)
+    16     %7 = @ddy (%6) (preserve:sz,inf,nan)
+    32     %8 = @load_front_face
+    32     %9 = flt_pan %4, %0 (0.000000) // preserve:inf
+                @demote_if (%9)
+                @demote
+                @store_scratch (%4, %0 (0x0)) (align_mul=256, align_offset=0, wrmask=x)
+    16    %10 = @load_scratch (%0 (0x0)) (access=none, align_mul=2, align_offset=0)
+                // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Fragment, TEXT);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
