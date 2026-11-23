@@ -67,13 +67,25 @@ pub const KNOWN: [NirIntrinsic; 12] = [
     NirIntrinsic::BlendPan,
 ];
 
-/// The `shader_info` fields [`nir_lower_fragcolor`] keeps up to date.
+/// The `shader_info` fields of a fragment shader the passes and the
+/// selection read: those [`nir_lower_fragcolor`] keeps up to date, and the
+/// two `info.fs` facts `nir_shader_gather_info` sets from the instructions
+/// (nir_gather_info.c:483-493, 918-933) that pan_compiler.c:255, 276 turn
+/// into `can_discard` and `contains_barrier`. Mesa reads them as last
+/// gathered: a `demote` folded away after the last gather leaves
+/// `uses_discard` set (route_if_condition's print).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct FsInfo {
     /// `outputs_written`: bit `FRAG_RESULT_*` per output.
     pub outputs_written: u64,
     /// `num_outputs`: the next output's `driver_location`.
     pub num_outputs: u32,
+    /// `fs.uses_discard`: a `demote`, `demote_if`, `terminate` or
+    /// `terminate_if`.
+    pub uses_discard: bool,
+    /// `fs.needs_coarse_quad_helper_invocations`: a derivative or a
+    /// look-up with an implicit derivative.
+    pub needs_coarse_quad_helper_invocations: bool,
 }
 
 // ---- helpers ----
