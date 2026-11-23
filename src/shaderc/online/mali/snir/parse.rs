@@ -7,9 +7,11 @@
 //! It reads what the printer writes for the vertex and fragment IO
 //! passes, after the header of a whole shader's print (skipped): the
 //! `decl_var` lines of the variables, the impl's body with
-//! `if`s, and instructions of the kinds ALU, `load_const`, `undefined`,
-//! intrinsic, texture and `deref_var`, an ALU instruction's `fp_math_ctrl`
-//! comment too. A texture instruction's fields that `print_tex_instr` does
+//! `if`s, loops, `break` and `continue`, and instructions of the kinds
+//! ALU, `load_const`, `undefined`, phi, intrinsic, texture and `deref_var`,
+//! an ALU instruction's `fp_math_ctrl` comment too. A phi's sources are
+//! added when the whole body is read (a loop header's come from later
+//! blocks). A texture instruction's fields that `print_tex_instr` does
 //! not write (`coord_components`, `is_array`, `is_shadow`, ...) are read
 //! as `nir_tex_instr_create` leaves them. A variable's interpolation mode is read and dropped
 //! ([`Var`] has none). An ALU opcode outside `REACHABLE` (`f2fmp` and
@@ -129,8 +131,12 @@ struct Reader<'s, 'r, 'a> {
     /// The def of each `%n` of the text.
     defs: Vec<DefId>,
     cursor: Cursor,
-    /// The open `if`s.
-    ifs: Vec<CfId>,
+    /// The open `if`s and loops, innermost last.
+    open: Vec<CfId>,
+    /// Each phi and its sources as printed, (`b<k>`, `%n`): a source may
+    /// be defined after the phi (a loop header's), so they are added
+    /// when the whole impl is read.
+    phis: Vec<(InstrId, Vec<(u32, usize)>)>,
     /// The `// ...` comment of the line being read.
     comment: Option<&'static str>,
 }
@@ -139,7 +145,7 @@ struct Reader<'s, 'r, 'a> {
 pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Shader<'r, 'a> {
     let mut sh = Shader::new(arena, stage).unwrap();
     let cursor = sh.after_impl();
-    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, ifs: Vec::new(), comment: None };
+    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, open: Vec::new(), phis: Vec::new(), comment: None };
     let mut in_impl = false;
     /* `nir_print_shader`'s header (`shader: MESA_SHADER_VERTEX`, the
      * `shader_info` lines, nir_print.c:2625-2690) runs to the first
@@ -166,20 +172,32 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
             let mut b = Builder::at(rd.sh, rd.cursor);
             let nif = b.push_if(rd.defs[n]).unwrap();
             rd.cursor = b.cursor;
-            rd.ifs.push(nif);
+            rd.open.push(nif);
         } else if t == "} else {" {
-            let nif = *rd.ifs.last().unwrap();
+            let nif = *rd.open.last().unwrap();
+            assert!(matches!(rd.sh.cf(nif).kind, CfKind::If { .. }), "else of a loop");
             rd.cursor = Cursor::BeforeBlock(rd.sh.if_blocks(nif).first_else);
+        } else if t == "loop {" {
+            let mut b = Builder::at(rd.sh, rd.cursor);
+            let lp = b.push_loop().unwrap();
+            rd.cursor = b.cursor;
+            rd.open.push(lp);
         } else if t == "}" {
-            match rd.ifs.pop() {
-                Some(nif) => rd.cursor = rd.sh.after_cf_node(nif),
+            match rd.open.pop() {
+                Some(c) => rd.cursor = rd.sh.after_cf_node(c),
                 None => in_impl = false,
             }
+        } else if t == "break" || t == "continue" {
+            let kind = if t == "break" { JumpKind::Break } else { JumpKind::Continue };
+            let mut b = Builder::at(rd.sh, rd.cursor);
+            b.jump(kind).unwrap();
+            rd.cursor = b.cursor;
         } else {
             assert!(in_impl, "not in the impl: {}", t);
             rd.instr(t);
         }
     }
+    rd.phi_srcs();
     sh
 }
 
@@ -506,6 +524,42 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         self.cursor = b.cursor;
     }
 
+    /// The phis' sources, once every block and def is read: `b<k>` is the
+    /// block `nir_index_blocks` numbers `k`, as the printer numbers it.
+    fn phi_srcs(&mut self) {
+        self.sh.index_blocks();
+        let mut blocks = Vec::new();
+        let mut b = self.sh.start_block();
+        while !b.is_none() {
+            blocks.push(b);
+            b = self.sh.block_cf_tree_next(b);
+        }
+        for (phi, srcs) in core::mem::take(&mut self.phis) {
+            for (k, n) in srcs {
+                let pred = *blocks.iter().find(|&&b| self.sh.block(b).index == k).unwrap();
+                self.sh.phi_add_src(phi, pred, self.defs[n]).unwrap();
+            }
+        }
+    }
+
+    /// `phi b<k>: %n[ (value)], ...`, the def's `%n`, components and bits.
+    fn phi(&mut self, srcs: &str, n: usize, comps: u8, bits: u8) {
+        let i = self.sh.phi_create(comps, bits).unwrap();
+        let srcs = split_top(srcs)
+            .into_iter()
+            .map(|p| {
+                let (b, d) = p.split_once(": %").unwrap();
+                let k: u32 = b.strip_prefix('b').unwrap().parse().unwrap();
+                let d = d.split(' ').next().unwrap();
+                (k, d.parse().unwrap())
+            })
+            .collect();
+        self.phis.push((i, srcs));
+        self.insert(i);
+        let d = self.sh.instr(i).def;
+        self.set_def(n, d);
+    }
+
     fn instr(&mut self, t: &'static str) {
         self.comment = t.find("  // ").map(|k| t[k + 5..].trim_end());
         let t = strip_comment(t);
@@ -522,6 +576,10 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         let rest = rest.trim_start();
         let (name, rest) = rest.split_once(" = ").unwrap();
         let n: usize = name.strip_prefix('%').unwrap().parse().unwrap();
+        if let Some(r) = rest.strip_prefix("phi ") {
+            self.phi(r, n, comps, bits);
+            return;
+        }
         let i = if let Some(r) = rest.strip_prefix("load_const ") {
             let (inner, _) = paren(r);
             let values: Vec<u64> = split_top(inner)
@@ -1051,6 +1109,111 @@ impl main {
 ";
     for text in [T0, T1, T2, T3] {
         let mut buf = std::vec![0u8; 1 << 18];
+        let arena = Arena::new(&mut buf);
+        let mut sh = shader(&arena, Stage::Fragment, text);
+        assert_eq!(printed(&mut sh), impl_of(text));
+    }
+}
+
+/// A phi after an `if` and a loop with a `break` and phis in its header
+/// read back as Mesa prints them. The `if` is fvgtest_cover's fragment
+/// shader at selection, cut to one value on each side and their join
+/// (renumbered, still more than ten defs, so padded as Mesa padded it;
+/// `%1` keeps a use as an offset, so Mesa prints it as an integer in the
+/// intrinsics' sources);
+/// the loop is deqp_loops_fs_cond_continue's whole impl: three header
+/// phis whose sources from b4 are defined after them.
+#[test]
+fn ifs_loops_and_phis_read_back() {
+    const IF_PHI: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32     %3 = load_const (0x000000cc = 204)
+    32     %4 = @load_ubo (%1 (0x0), %3 (0xcc)) (access=none, align_mul=1073741824, align_offset=204, range_base=0, range=208)
+    32     %5 = flt_pan %1 (0.000000), %4 // preserve:inf
+                // succs: b1 b2
+    if %5 {
+        block b1:   // preds: b0
+        32     %6 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=208)
+        32     %7 = fneg %4
+        32     %8 = fadd %6, %7
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32     %9 = fabs %2.w // preserve:inf
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %10 = phi b1: %8, b2: %9
+    16    %11 = f2f16 %10
+                // succs: b4
+    block b4:
+}
+";
+    const LOOP: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000)
+    32x4   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    16x2   %3 = f2f16 %2.xy
+    16x2   %4 = f2f16 %2.zw
+    32     %5 = load_const (0x00000001)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16x2   %6 = phi b0: %3, b4: %24
+        16x2   %7 = phi b0: %4, b4: %23
+        32     %8 = phi b0: %1 (0x0), b4: %22
+        32     %9 = load_const (0x00000004)
+        32    %10 = @load_ubo (%1 (0x0), %9 (0x4)) (access=none, align_mul=1073741824, align_offset=4, range_base=4, range=4)
+        32    %11 = ige_pan %8, %10
+                    // succs: b2 b3
+        if %11 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %12 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+        32    %13 = ieq_pan %8, %12
+        16    %14 = i2i16 %13
+        16    %15 = bcsel_pan %14, %6.x, %6.y
+        16    %16 = i2i16 %13
+        16    %17 = bcsel_pan %16, %6.y, %7.x
+        16    %18 = i2i16 %13
+        16    %19 = bcsel_pan %18, %7.x, %7.y
+        16    %20 = i2i16 %13
+        16    %21 = bcsel_pan %20, %7.y, %6.x
+        32    %22 = iadd %8, %5 (0x1)
+        16x2  %23 = vec2 %19, %21
+        16x2  %24 = vec2 %15, %17
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %25 = @load_cumulative_coverage_pan
+    16    %26 = load_const (0x3c00 = 1.000000 = 15360)
+    32    %27 = @atest_pan (%25, %26 (0x3c00))
+    64    %28 = @load_blend_descriptor_pan (base=0)
+    16x4  %29 = vec4 %6.x, %6.y, %7.x, %26 (0x3c00)
+                @blend_pan (%27, %28, %29) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b6
+    block b6:
+}
+";
+    for text in [IF_PHI, LOOP] {
+        let mut buf = std::vec![0u8; 1 << 17];
         let arena = Arena::new(&mut buf);
         let mut sh = shader(&arena, Stage::Fragment, text);
         assert_eq!(printed(&mut sh), impl_of(text));
