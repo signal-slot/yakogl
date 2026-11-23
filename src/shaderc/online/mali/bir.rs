@@ -134,6 +134,12 @@ pub enum Idx {
 /// 32-bit integer source the byte, zero- or sign-extended; the form
 /// `va_lower_constants` gives a small integer constant the table holds a
 /// byte of, `0x1000000.b3` for 1).
+///
+/// The other byte swizzles of `enum bi_swizzle` (compiler.h:31-100, named
+/// by the source byte each result byte reads, `B1032` the bytes 1, 0, 3, 2)
+/// exist only for the early passes of the shader NIR path
+/// (opt.rs `copy_prop`, `lower_swizzle`); the walks never make them, and
+/// the packer refuses them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Swz {
     H01,
@@ -144,6 +150,20 @@ pub enum Swz {
     B1,
     B2,
     B3,
+    B0011,
+    B2233,
+    B1032,
+    B3210,
+    B0022,
+    B1100,
+    B2200,
+    B3300,
+    B2211,
+    B3311,
+    B1122,
+    B3322,
+    B0033,
+    B1133,
 }
 
 /// A source operand.
@@ -733,6 +753,16 @@ pub enum Op {
     },
     Collect,
     Split,
+    /// `SWZ.v2i16 dest, x.hNN` and `SWZ.v4i8 dest, x.bNNNN`: a word
+    /// swizzled (pseudo-ops on Valhall, lowered by `bi_lower_mkvec_swz`).
+    /// Only the early passes of the shader NIR path make them
+    /// (`bi_lower_swizzle`, `bi_opt_copy_prop`); the walks never do.
+    SwzV2i16,
+    SwzV4i8,
+    /// `MKVEC.v4i8 dest, a.bN, b.bN, c.bN, d.bN`: four byte lanes in one
+    /// word (`bi_opt_byte_prop`'s rewrite of a vector construction), as
+    /// [`Op::SwzV2i16`] only on the shader NIR path.
+    MkvecV4i8,
 }
 
 /// The message class of an op (`enum bifrost_message_type`).
@@ -1039,7 +1069,9 @@ pub const fn nr_staging_srcs(op: Op) -> usize {
 /// `valhall_opcodes[op].nr_srcs` (the sources after the staging ones).
 pub const fn nr_srcs(op: Op) -> usize {
     match op {
-        Op::Nop | Op::Collect | Op::Split | Op::Phi => 0,
+        /* no Valhall entry (a pseudo-op, or one `bi_lower_mkvec_swz`
+         * lowers): a zeroed `valhall_opcodes[]` entry */
+        Op::Nop | Op::Collect | Op::Split | Op::Phi | Op::SwzV2i16 | Op::SwzV4i8 | Op::MkvecV4i8 => 0,
         /* the value compared (Mesa's second source, the zero, is not
          * packed: the offset takes its place) */
         Op::Branchz { .. } => 1,

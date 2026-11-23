@@ -959,6 +959,52 @@ fn finish_passes(
     opt::mod_prop_forward(p);
     opt::mod_prop_backward(p);
     opt::dce(p);
+    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+}
+
+/// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
+/// section 6.2 item 4): first the passes Mesa runs between selection and
+/// the modifier propagation, which the walks' BIR does not need
+/// (bifrost_compile.c:4443-4471, [`opt::lower_swizzle`], [`opt::copy_prop`]
+/// and [`opt::constant_fold`]), and its first `bi_opt_cse` with a DCE on
+/// each side; then the same tail. Mesa's `optimize` is on, its
+/// `pushable_ubos` set, and the arch-7 preload block does not run (arch
+/// 10).
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "the shader NIR selector (snir/select.rs) calls it"))]
+fn finish_passes_nir(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    ubo: &select::UboLayout,
+    scratch: &Arena<'_>,
+    out: &mut [u64],
+    marks: &mut Marks,
+) -> Result<Compiled, MaliError> {
+    opt::lower_swizzle(p)?;
+    fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    opt::copy_prop(p, scratch, true)?;
+    while opt::constant_fold(p)? {
+        opt::copy_prop(p, scratch, false)?;
+    }
+    opt::mod_prop_forward(p);
+    opt::mod_prop_backward(p);
+    opt::dce(p);
+    opt::cse(p);
+    opt::dce(p);
+    finish_tail(p, fau_layout, fragment, scratch, out, marks)
+}
+
+/// The passes from `bi_opt_reorder_push` on (bifrost_compile.c:4472 to
+/// the packing), the same for both paths.
+fn finish_tail(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    scratch: &Arena<'_>,
+    out: &mut [u64],
+    marks: &mut Marks,
+) -> Result<Compiled, MaliError> {
     fau::reorder_push(p, fau_layout)?;
     opt::lower_opt_instructions(p);
     opt::lower_mkvec_swz(p)?;
