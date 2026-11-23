@@ -313,6 +313,37 @@ fn mem_access_refuses_a_split_across_bit_sizes() {
     assert_eq!(lower_mem_access_bit_sizes(&mut sh), Err(IoVsError::Refused("nir_extract_bits across bit sizes")));
 }
 
+/// The outputs written at the end: nir_lower_io_vars_to_temporaries of
+/// the outputs, with nir_split_var_copies and nir_lower_var_copies after
+/// it (the dump of nir_lower_var_copies is the output), on the position
+/// alone (uniload_vs_mat4col).
+#[test]
+fn outputs_at_the_end_position_only() {
+    check(MAT4COL_GLSL, MAT4COL_TEMPS, &mut lower_outputs_to_temporaries);
+}
+
+/// gl_PointSize and a varying, written in the order position, varying,
+/// point size and copied in the variable order (psiz_copy_attr).
+#[test]
+fn outputs_at_the_end_with_point_size() {
+    check(PSIZ_GLSL, PSIZ_TEMPS, &mut lower_outputs_to_temporaries);
+}
+
+/// Two vec2 varyings and a vec2 uniform (fvg_fill_color).
+#[test]
+fn outputs_at_the_end_vec2_uniform_two_varyings() {
+    check(FVG_GLSL, FVG_TEMPS, &mut lower_outputs_to_temporaries);
+}
+
+/// Three varyings (sel_v_sum_times). The varyings have no location yet,
+/// so Mesa prints no `decl_var` of them, and between the two dumps the
+/// linker gives them the fragment shader's precision (mediump) outside a
+/// NIR_PASS; the case declares them, mediump.
+#[test]
+fn outputs_at_the_end_three_varyings() {
+    check(SUM3_GLSL, SUM3_TEMPS, &mut lower_outputs_to_temporaries);
+}
+
 const MAT4COL_VS_OUTPUTS: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
 decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
@@ -3017,5 +3048,340 @@ impl main {
     }
     block b6:  // preds: b4 b5, succs: b7
     block b7:
+}
+";
+const MAT4COL_GLSL: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 m (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000002 = 0.000000)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = deref_var &gl_Position (shader_out highp vec4)
+    32     %3 = deref_var &m (uniform highp mat4)
+    32     %4 = deref_array &(*%3)[2] (uniform highp vec4)  // &m[2]
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &a_position (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = fmul %5, %7.xxxx
+    32     %9 = deref_array &(*%3)[0] (uniform highp vec4)  // &m[0]
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x4  %11 = fadd %8, %10.xxxx
+                @store_deref (%2, %11) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const MAT4COL_TEMPS: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 m (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000002 = 0.000000)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32     %3 = deref_var &m (uniform highp mat4)
+    32     %4 = deref_array &(*%3)[2] (uniform highp vec4)  // &m[2]
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &a_position (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = fmul %5, %7.xxxx
+    32     %9 = deref_array &(*%3)[0] (uniform highp vec4)  // &m[0]
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x4  %11 = fadd %8, %10.xxxx
+                @store_deref (%2, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %13 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %14 = @load_deref (%12) (access=none)
+                @store_deref (%13, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const PSIZ_GLSL: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 d (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x3f800000 = 1.000000)
+    32    %1 = deref_var &gl_Position (shader_out highp vec4)
+    32    %2 = deref_var &p (shader_in highp vec4)
+    32x4  %3 = @load_deref (%2) (access=none)
+               @store_deref (%1, %3) (wrmask=xyzw, access=none)
+    32    %4 = deref_var &v (shader_out mediump vec4)
+    32    %5 = deref_var &d (shader_in highp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+               @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32    %7 = deref_var &gl_PointSize (shader_out mediump float)
+    32    %8 = fadd %6.y, %0 (1.000000)
+               @store_deref (%7, %8) (wrmask=x, access=none)
+               // succs: b1
+    block b1:
+}
+";
+const PSIZ_TEMPS: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 d (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+decl_var  INTERP_MODE_NONE none mediump float out@gl_PointSize-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@v-temp
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x3f800000 = 1.000000)
+    32     %1 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32     %2 = deref_var &p (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+                @store_deref (%1, %3) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &out@v-temp (shader_temp mediump vec4)
+    32     %5 = deref_var &d (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+                @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &out@gl_PointSize-temp (shader_temp mediump float)
+    32     %8 = fadd %6.y, %0 (1.000000)
+                @store_deref (%7, %8) (wrmask=x, access=none)
+    32     %9 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %10 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %11 = @load_deref (%9) (access=none)
+                @store_deref (%10, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &out@gl_PointSize-temp (shader_temp mediump float)
+    32    %13 = deref_var &gl_PointSize (shader_out mediump float)
+    32    %14 = @load_deref (%12) (access=none)
+                @store_deref (%13, %14) (wrmask=x, access=none)
+    32    %15 = deref_var &out@v-temp (shader_temp mediump vec4)
+    32    %16 = deref_var &v (shader_out mediump vec4)
+    32x4  %17 = @load_deref (%15) (access=none)
+                @store_deref (%16, %17) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const FVG_GLSL: &str = r"decl_var uniform INTERP_MODE_NONE none highp vec2 viewSize (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 vertex (VERT_ATTRIB_GENERIC0.xy, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 tcoord (VERT_ATTRIB_GENERIC1.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 ftcoord (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 fpos (VARYING_SLOT_VAR1.xy, 0, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = load_const (0x3f800000 = 1.000000)
+    32     %3 = deref_var &ftcoord (shader_out highp vec2)
+    32     %4 = deref_var &tcoord (shader_in highp vec2)
+    32x2   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xy, access=none)
+    32     %6 = deref_var &fpos (shader_out highp vec2)
+    32     %7 = deref_var &vertex (shader_in highp vec2)
+    32x2   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xy, access=none)
+    32     %9 = fmul %1 (2.000000), %8.x
+    32    %10 = deref_var &viewSize (uniform highp vec2)
+    32x2  %11 = @load_deref (%10) (access=none)
+    32    %12 = frcp %11.x
+    32    %13 = fmul %9, %12
+    32    %14 = load_const (0xbf800000 = -1.000000)
+    32    %15 = fadd %13, %14 (-1.000000)
+    32    %16 = fmul %1 (2.000000), %8.y
+    32    %17 = frcp %11.y
+    32    %18 = fmul %16, %17
+    32    %19 = fneg %18
+    32    %20 = fadd %2 (1.000000), %19
+    32    %21 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %22 = vec4 %15, %20, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+                @store_deref (%21, %22) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const FVG_TEMPS: &str = r"decl_var uniform INTERP_MODE_NONE none highp vec2 viewSize (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 vertex (VERT_ATTRIB_GENERIC0.xy, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 tcoord (VERT_ATTRIB_GENERIC1.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 ftcoord (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 fpos (VARYING_SLOT_VAR0.zw, 0, 0)
+decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+decl_var  INTERP_MODE_NONE none highp vec2 out@ftcoord-temp
+decl_var  INTERP_MODE_NONE none highp vec2 out@fpos-temp
+impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = load_const (0x3f800000 = 1.000000)
+    32     %3 = deref_var &out@ftcoord-temp (shader_temp highp vec2)
+    32     %4 = deref_var &tcoord (shader_in highp vec2)
+    32x2   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xy, access=none)
+    32     %6 = deref_var &out@fpos-temp (shader_temp highp vec2)
+    32     %7 = deref_var &vertex (shader_in highp vec2)
+    32x2   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xy, access=none)
+    32     %9 = fmul %1 (2.000000), %8.x
+    32    %10 = deref_var &viewSize (uniform highp vec2)
+    32x2  %11 = @load_deref (%10) (access=none)
+    32    %12 = frcp %11.x
+    32    %13 = fmul %9, %12
+    32    %14 = load_const (0xbf800000 = -1.000000)
+    32    %15 = fadd %13, %14 (-1.000000)
+    32    %16 = fmul %1 (2.000000), %8.y
+    32    %17 = frcp %11.y
+    32    %18 = fmul %16, %17
+    32    %19 = fneg %18
+    32    %20 = fadd %2 (1.000000), %19
+    32    %21 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32x4  %22 = vec4 %15, %20, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+                @store_deref (%21, %22) (wrmask=xyzw, access=none)
+    32    %23 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %24 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %25 = @load_deref (%23) (access=none)
+                @store_deref (%24, %25) (wrmask=xyzw, access=none)
+    32    %26 = deref_var &out@ftcoord-temp (shader_temp highp vec2)
+    32    %27 = deref_var &ftcoord (shader_out highp vec2)
+    32x2  %28 = @load_deref (%26) (access=none)
+                @store_deref (%27, %28) (wrmask=xy, access=none)
+    32    %29 = deref_var &out@fpos-temp (shader_temp highp vec2)
+    32    %30 = deref_var &fpos (shader_out highp vec2)
+    32x2  %31 = @load_deref (%29) (access=none)
+                @store_deref (%30, %31) (wrmask=xy, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const SUM3_GLSL: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_c (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_d (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC3.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_c
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_d
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_e
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &v_c (shader_out mediump vec4)
+    32     %4 = deref_var &a_c (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &v_d (shader_out mediump vec4)
+    32     %7 = deref_var &a_d (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &v_e (shader_out mediump vec4)
+    32    %10 = deref_var &a_e (shader_in highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+const SUM3_TEMPS: &str = r"decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_c (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_d (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC3.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_c (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_d (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v_e (VARYING_SLOT_VAR2.xyzw, 0, 0)
+decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@v_c-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@v_d-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@v_e-temp
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32     %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &out@v_c-temp (shader_temp mediump vec4)
+    32     %4 = deref_var &a_c (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &out@v_d-temp (shader_temp mediump vec4)
+    32     %7 = deref_var &a_d (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &out@v_e-temp (shader_temp mediump vec4)
+    32    %10 = deref_var &a_e (shader_in highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %13 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %14 = @load_deref (%12) (access=none)
+                @store_deref (%13, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &out@v_c-temp (shader_temp mediump vec4)
+    32    %16 = deref_var &v_c (shader_out mediump vec4)
+    32x4  %17 = @load_deref (%15) (access=none)
+                @store_deref (%16, %17) (wrmask=xyzw, access=none)
+    32    %18 = deref_var &out@v_d-temp (shader_temp mediump vec4)
+    32    %19 = deref_var &v_d (shader_out mediump vec4)
+    32x4  %20 = @load_deref (%18) (access=none)
+                @store_deref (%19, %20) (wrmask=xyzw, access=none)
+    32    %21 = deref_var &out@v_e-temp (shader_temp mediump vec4)
+    32    %22 = deref_var &v_e (shader_out mediump vec4)
+    32x4  %23 = @load_deref (%21) (access=none)
+                @store_deref (%22, %23) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
 }
 ";
