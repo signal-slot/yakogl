@@ -268,6 +268,12 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (nir_opt_shrink_vectors.c); Copyright (C) 2020, 2026 Collabora,
       Ltd., Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025
       Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/from_ir.rs and scope.rs: our own code,
+      no upstream text; they build the NIR that src/compiler/glsl/
+      glsl_to_nir.cpp, ast_to_hir.cpp, ast_function.cpp,
+      ir_expression_flattening.cpp, lower_mat_op_to_vec.cpp,
+      opt_tree_grafting.cpp and src/compiler/nir/
+      nir_lower_variable_initializers.c make, cited by line; Apache-2.0.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
