@@ -236,6 +236,9 @@ pub enum NirIntrinsic {
     AtestPan,
     BlendPan,
     BlendReturnPan,
+    CubeSselPan,
+    CubeTselPan,
+    CubefacePan,
     Ddx,
     Ddy,
     Demote,
@@ -291,10 +294,13 @@ pub struct NirIntrinsicInfo {
     pub sysval: bool,
 }
 
-pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 36] = [
+pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 39] = [
     NirIntrinsicInfo { name: "atest_pan", src_components: &[1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_pan", src_components: &[1, 1, 4], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::SrcType, 2)], num_index_slots: 3, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_return_pan", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
+    NirIntrinsicInfo { name: "cube_ssel_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
+    NirIntrinsicInfo { name: "cube_tsel_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
+    NirIntrinsicInfo { name: "cubeface_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 2, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "ddx", src_components: &[0], has_dest: true, dest_components: 0, dest_bit_sizes: 48, bit_size_src: -1, indices: &[(NirIndex::FpMathCtrl, 0)], num_index_slots: 1, flags: 13, sysval: false },
     NirIntrinsicInfo { name: "ddy", src_components: &[0], has_dest: true, dest_components: 0, dest_bit_sizes: 48, bit_size_src: -1, indices: &[(NirIndex::FpMathCtrl, 0)], num_index_slots: 1, flags: 13, sysval: false },
     NirIntrinsicInfo { name: "demote", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
