@@ -16,19 +16,17 @@
 //! copies and SSBO loads (bifrost_nir.c:885-889), `bi_optimize_late` with
 //! inputs and fragment coordinates too (:375-380).
 //!
-//! On one block the least common ancestor of the uses is the block itself
-//! (or there is no use), so the pass moves nothing; the port keeps Mesa's
-//! walk (`nir_foreach_block_reverse`, `nir_foreach_instr_reverse_safe`) and
-//! its choice of instructions ([`can_sink_instr`], which `nir_opt_move`
-//! reads too). More than one block is refused by name: dominance is not in
-//! the core. Note that the second call runs on a vertex shader that has an
-//! `if` (pan_nir_lower_vs_outputs puts the output stores under
-//! `load_shader_output_pan & 1` until the IDVS variants inline it), so that
-//! call is refused until control flow is in.
+//! The walk is Mesa's (`nir_foreach_block_reverse`,
+//! `nir_foreach_instr_reverse_safe`), with its choice of instructions
+//! ([`can_sink_instr`], which `nir_opt_move` reads too). The control flow
+//! is the vertex shader's IDVS `if`s at most ([`Shader::flat_ifs`]: the
+//! second call runs while pan_nir_lower_vs_outputs's stores are under
+//! `load_shader_output_pan` bits), whose dominance the core gives
+//! ([`Shader::flat_dominance_lca`]); other control flow is refused.
 
 use super::{
-    intrinsics::flags, metadata, mode, op_is_vec, BlockId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, Parent,
-    PassError, Shader, TexOp,
+    intrinsics::flags, metadata, mode, op_is_vec, BlockId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, TexOp,
 };
 
 type R<T> = Result<T, PassError>;
@@ -186,13 +184,17 @@ pub fn can_move_instr(sh: &Shader, i: InstrId, options: u32) -> R<bool> {
     can_sink_instr(sh, i, options)
 }
 
-/// `get_preferred_block` (:359-383) on one block: the block of the uses,
-/// or none without a use.
+/// `get_preferred_block` (:359-383): the dominance tree's least common
+/// ancestor of the uses' blocks ([`Shader::flat_dominance_lca`]), none
+/// without a use. With no loop, `adjust_block_for_loops` keeps it.
 fn get_preferred_block(sh: &Shader, i: InstrId) -> Option<BlockId> {
-    let mut lca = None;
+    let mut lca: Option<BlockId> = None;
     for s in sh.foreach_use_including_if(sh.instr(i).def) {
-        let Parent::Instr(user) = sh.src_parent(s) else { unreachable!("no if in one block") };
-        lca = Some(sh.instr(user).block);
+        let b = sh.src_block(s);
+        lca = Some(match lca {
+            None => b,
+            Some(l) => sh.flat_dominance_lca(l, b),
+        });
     }
     lca
 }
@@ -200,26 +202,53 @@ fn get_preferred_block(sh: &Shader, i: InstrId) -> Option<BlockId> {
 /// `nir_opt_sink` (:385-436): true when an instruction moved.
 pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
     check_options("nir_opt_sink", options)?;
-    let block = sh.one_block("nir_opt_sink")?;
-    let mut i = sh.block_last_instr(block);
-    while !i.is_none() {
-        let prev = sh.instr_prev(i);
-        if can_sink_instr(sh, i, options)? {
-            /* Mesa moves the instruction when the block differs
-             * (nir_instr_remove, nir_instr_insert(nir_after_phis)); in one
-             * block it never does. */
-            if let Some(use_block) = get_preferred_block(sh, i) {
-                debug_assert_eq!(use_block, sh.instr(i).block);
+    sh.flat_ifs("nir_opt_sink")?;
+    sh.index_blocks();
+    /* nir_foreach_block_reverse */
+    let mut last = sh.start_block();
+    while !sh.block_cf_tree_next(last).is_none() {
+        last = sh.block_cf_tree_next(last);
+    }
+    let mut progress = false;
+    let mut block = last;
+    while !block.is_none() {
+        let mut i = sh.block_last_instr(block);
+        while !i.is_none() {
+            let prev = sh.instr_prev(i);
+            if can_sink_instr(sh, i, options)? {
+                if let Some(use_block) = get_preferred_block(sh, i) {
+                    if use_block != sh.instr(i).block {
+                        /* nir_instr_remove, nir_instr_insert(nir_after_phis):
+                         * the sources leave their use lists and come back
+                         * at the tails; no phis here */
+                        sh.instr_remove(i);
+                        sh.instr_insert(super::Cursor::BeforeBlock(use_block), i)?;
+                        progress = true;
+                    }
+                }
             }
+            i = prev;
         }
-        i = prev;
+        block = block_cf_tree_prev(sh, block);
     }
     sh.progress(true, metadata::CONTROL_FLOW);
-    Ok(false)
+    Ok(progress)
+}
+
+/// `nir_block_cf_tree_prev` on the shape of [`Shader::flat_ifs`].
+fn block_cf_tree_prev(sh: &Shader, b: BlockId) -> BlockId {
+    let mut prev = BlockId::NONE;
+    let mut x = sh.start_block();
+    while !x.is_none() && x != b {
+        prev = x;
+        x = sh.block_cf_tree_next(x);
+    }
+    prev
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::parse::check;
     extern crate std;
     use std::vec;
 
@@ -257,4 +286,96 @@ mod tests {
             assert!(!is_comparison(NirOp::from_name(name).unwrap()), "{name}");
         }
     }
+
+    /// A constant read only inside an IDVS `if` moves to the start of the
+    /// `if`'s block (the dominance tree's least common ancestor of its
+    /// uses). deqp_cfold2_zero_operand_rcp_inf (vertex), the nir_opt_sink of
+    /// bi_optimize_late (bifrost_nir.c:380).
+    #[test]
+    fn a_constant_sinks_into_the_if_that_uses_it() {
+        check(
+            Stage::Vertex,
+            A_CONSTANT_SINKS_INTO_THE_IF_THAT_USES_IT_BEFORE,
+            Some(A_CONSTANT_SINKS_INTO_THE_IF_THAT_USES_IT_AFTER),
+            &mut |sh: &mut Shader| opt_sink(sh, move_options::PAN_LATE),
+        );
+    }
+
+    const A_CONSTANT_SINKS_INTO_THE_IF_THAT_USES_IT_BEFORE: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32x3   %2 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32     %3 = load_const (0x47000000 = 32768.000000 = 1191182336)
+    32     %4 = mov %2.x
+    32     %5 = mov %2.y
+    32     %6 = mov %2.z
+    32     %7 = @load_shader_output_pan
+    32     %8 = iand %7, %1 (0x1)
+    32     %9 = ine_pan %8, %0 (0x0)
+                // succs: b1 b2
+    if %9 {
+        block b1:   // preds: b0
+        32    %10 = @load_idvs_output_buf_index_pan
+        32    %11 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %12 = @lea_buf_pan (%11 (0x3d000000), %10)
+        64    %13 = pack_64_2x32 %12
+                    @store_global (%4, %13) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %14 = load_const (0x0000000000000004)
+        64    %15 = iadd %14 (0x4), %13
+                    @store_global (%5, %15) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %16 = load_const (0x0000000000000008)
+        64    %17 = iadd %16 (0x8), %13
+                    @store_global (%6, %17) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %18 = load_const (0x000000000000000c = 12)
+        64    %19 = iadd %18 (0xc), %13
+                    @store_global (%3 (0x47000000), %19) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const A_CONSTANT_SINKS_INTO_THE_IF_THAT_USES_IT_AFTER: &str = r"decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = @load_shader_output_pan
+    32     %3 = iand %2, %1 (0x1)
+    32     %4 = ine_pan %3, %0 (0x0)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        32x3   %5 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+        32     %6 = load_const (0x47000000 = 32768.000000 = 1191182336)
+        32     %7 = mov %5.x
+        32     %8 = mov %5.y
+        32     %9 = mov %5.z
+        32    %10 = @load_idvs_output_buf_index_pan
+        32    %11 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %12 = @lea_buf_pan (%11 (0x3d000000), %10)
+        64    %13 = pack_64_2x32 %12
+                    @store_global (%7, %13) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %14 = load_const (0x0000000000000004)
+        64    %15 = iadd %14 (0x4), %13
+                    @store_global (%8, %15) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %16 = load_const (0x0000000000000008)
+        64    %17 = iadd %16 (0x8), %13
+                    @store_global (%9, %17) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %18 = load_const (0x000000000000000c = 12)
+        64    %19 = iadd %18 (0xc), %13
+                    @store_global (%6 (0x47000000), %19) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
 }
