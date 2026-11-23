@@ -749,6 +749,22 @@ impl<'p, 'a> Search<'p, 'a> {
                         _ => false,
                     })
             }
+            VarCond::IsRepresentableAsF16 => {
+                /* nir_search_helpers.h:359-376 with _mesa_float_is_half
+                 * (util/half_float.h:133-146): the value through
+                 * float and half back is itself, and not a half denormal */
+                let Some(k) = konst else { return Ok(false) };
+                let mut all = true;
+                for &c in comps {
+                    let Some(v) = const_as_float(bits, k[c as usize]) else {
+                        return Err(self.refused("an f16 test of a constant without a float size"));
+                    };
+                    let h = super::fold_helpers::float_to_half(v as f32);
+                    let denorm = h & 0x7fff != 0 && h & 0x7fff <= 0x3ff;
+                    all &= v == super::fold_helpers::half_to_float(h) as f64 && !denorm;
+                }
+                all
+            }
             VarCond::IsUlt32 => konst.is_some() && comps.iter().all(|&c| as_uint(c) < 32),
             VarCond::IsNotConst => konst.is_none(),
             VarCond::IsNotConstAndNotFsign => konst.is_none() && !is_fsign(sh, d),
