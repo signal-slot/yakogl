@@ -47,6 +47,7 @@ pub mod builtins;
 pub mod from_ir;
 #[cfg(test)]
 mod from_ir_tests;
+pub mod glsl_const;
 pub mod intrinsics;
 pub mod io_fs;
 #[cfg(test)]
