@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2022 Collabora Ltd.
+// SPDX-FileCopyrightText: 2025 Google LLC
 // Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_pressure_schedule.c,
-// bi_liveness.c and src/util/dag.c (MIT). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// bi_iterator_schedule.c, bi_liveness.c and src/util/dag.c (MIT). The
+// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
+// Apache-2.0. See NOTICE.
 //! The pre-RA scheduler: `bi_pressure_schedule`, a bottom-up list scheduler
 //! per block that takes, among the instructions whose users are all
 //! scheduled, the one that lowers register pressure most, and keeps the
@@ -513,6 +515,48 @@ fn place_caps(
     }
 }
 
+/// `bi_iterator_schedule` (bi_iterator_schedule.c:44-97), before the
+/// pressure scheduler: a loop's iterator, the one-destination non-phi
+/// instruction that writes a phi's source and reads the phi
+/// (`phi_src_is_simple_iterator`, :13-27), moves down its block to just
+/// before its first reader or the block's branch, whichever comes first
+/// (`get_new_iterator_position`, :29-42). The iterators are collected
+/// first, phi by phi in program order and source by source, then moved
+/// in that order.
+pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
+    const MAX_ITERATORS: usize = 64;
+    let mut iterators = [0u16; MAX_ITERATORS];
+    let mut n = 0;
+    for phi in p.as_slice().iter().filter(|i| i.op == Op::Phi && i.nd == 1) {
+        let Idx::Ssa(dest, _) = phi.dest[0].idx else { continue };
+        for (_, v) in ssa_srcs(phi) {
+            let Some(w) = p.as_slice().iter().find(|i| ssa_dests(i).any(|(_, d)| d == v)) else { continue };
+            if w.nd != 1 || w.op == Op::Phi || !ssa_srcs(w).any(|(_, s)| s == dest) {
+                continue;
+            }
+            *iterators.get_mut(n).ok_or(MaliError::TooManyValues)? = v;
+            n += 1;
+        }
+    }
+    for &v in &iterators[..n] {
+        let Some(k) = (0..p.n).find(|&k| ssa_dests(&p.ins[k]).any(|(_, d)| d == v)) else { continue };
+        let block = p.ins[k].block;
+        let mut prev = k;
+        for j in k + 1..p.block_end(block) {
+            if props(p.ins[j].op).branch || ssa_srcs(&p.ins[j]).any(|(_, s)| s == v) {
+                break;
+            }
+            prev = j;
+        }
+        if prev != k {
+            let i = p.ins[k];
+            p.remove(k);
+            p.insert_in(prev, i, block)?;
+        }
+    }
+    Ok(())
+}
+
 /// `bi_pressure_schedule` (:278-293): each block, with its live-out set.
 pub fn pressure_schedule(p: &mut Prog<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
     if p.n > MAX_INSTRS {
@@ -595,6 +639,35 @@ mod tests {
         }
         let want: Vec<u16> = (0..N as u16).rev().collect();
         assert_eq!(order, want);
+    }
+
+    /// `bi_iterator_schedule`: the loop counter's `IADD_IMM`, which writes
+    /// the header phi's source and reads the phi, moves down to just
+    /// before the branch; the moves after it stay in order
+    /// (deqp_loops_fs_for_uni's latch: Mesa 26.2.1's words have it after
+    /// both `MKVEC`s).
+    #[test]
+    fn a_loop_counter_moves_to_the_branch() {
+        use super::super::bir::{Dest, Src};
+        let ins = |op, d: &[u16], s: &[Src]| {
+            let d: Vec<Dest> = d.iter().map(|&x| Dest::ssa(x)).collect();
+            Ins::new(op, &d, s)
+        };
+        let prog = [
+            ins(Op::Phi, &[8], &[Src::of(Idx::Const(0)), Src::ssa(11)]),
+            ins(Op::IaddImmI32(1), &[11], &[Src::ssa(8)]),
+            ins(Op::MkvecV2i16, &[12], &[Src::ssa(7), Src::ssa(6)]),
+            ins(Op::MovI32, &[13], &[Src::ssa(12)]),
+            ins(Op::Branchz { target: 0, eq: true }, &[], &[Src::of(Idx::Const(0))]),
+        ];
+        let mut buf = vec![Ins::NOP; 8];
+        let mut p = Prog::new(&mut buf);
+        p.ssa_alloc = 14;
+        for x in prog {
+            p.push(x).unwrap();
+        }
+        iterator_schedule(&mut p).unwrap();
+        assert_eq!(p.as_slice(), [prog[0], prog[2], prog[3], prog[1], prog[4]]);
     }
 
     /// `create_dag` over 300 instructions that touch nothing: all heads.
