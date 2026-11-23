@@ -29,18 +29,17 @@
 //! - `pan_nir_lower_fs_outputs` (`bifrost_nir.c:940`): the colour store
 //!   goes through a local and ends in `atest_pan` and `blend_pan`.
 //!
-//! What a pass does not port is a refusal by name ([`IoFsError::Refused`]),
+//! What a pass does not port is a refusal by name ([`PassError::Refused`]),
 //! checked before the pass changes anything, so a refused shader is left
 //! as it was. Each pass also refuses an instruction it does not know
 //! (a texture look-up, an intrinsic outside [`KNOWN`]: discard, a system
 //! value), since no Mesa dump of this step has checked the pass with one.
 
-use super::super::MaliError;
 use super::io_vs::{slot, VaryingSlot};
 use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var};
 use super::{
     metadata, mode, AluType, BaseType, BlockId, Builder, Cursor, InstrId, IoSemantics, Ix, Kind, NirIndex,
-    NirIntrinsic, Shader, Stage, Type, Var, VarId,
+    NirIntrinsic, PassError, Shader, Stage, Type, Var, VarId,
 };
 
 /// `gl_frag_result` (shader_enums.h).
@@ -49,24 +48,8 @@ pub const FRAG_RESULT_STENCIL: u8 = 1;
 pub const FRAG_RESULT_COLOR: u8 = 2;
 pub const FRAG_RESULT_SAMPLE_MASK: u8 = 3;
 pub const FRAG_RESULT_DATA0: u8 = 4;
-/// Why a pass stopped.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum IoFsError {
-    /// A shape `pass` (Mesa's name) does not port. The shader is unchanged.
-    Refused {
-        pass: &'static str,
-        shape: &'static str,
-    },
-    Mali(MaliError),
-}
 
-impl From<MaliError> for IoFsError {
-    fn from(e: MaliError) -> IoFsError {
-        IoFsError::Mali(e)
-    }
-}
-
-type R<T> = Result<T, IoFsError>;
+type R<T> = Result<T, PassError>;
 
 /// The intrinsics these passes find or make. Any other one is refused.
 pub const KNOWN: [NirIntrinsic; 12] = [
@@ -111,9 +94,9 @@ fn known_instructions(sh: &Shader, pass: &'static str) -> R<()> {
     while !b.is_none() {
         for i in sh.block_instrs(b) {
             match sh.instr(i).kind {
-                Kind::Tex(_) => return Err(IoFsError::Refused { pass, shape: "a texture look-up" }),
+                Kind::Tex(_) => return Err(PassError::Refused { pass, shape: "a texture look-up" }),
                 Kind::Intrinsic { op, .. } if !KNOWN.contains(&op) => {
-                    return Err(IoFsError::Refused { pass, shape: op.name() })
+                    return Err(PassError::Refused { pass, shape: op.name() })
                 }
                 _ => {}
             }
@@ -158,7 +141,7 @@ pub fn nir_lower_fragcolor(sh: &mut Shader, max_draw_buffers: u32, info: &mut Fs
         return Ok(false);
     }
     if max_draw_buffers as usize > FRAG_DATA_NAMES.len() {
-        return Err(IoFsError::Refused { pass: PASS, shape: "more than 8 draw buffers" });
+        return Err(PassError::Refused { pass: PASS, shape: "more than 8 draw buffers" });
     }
     known_instructions(sh, PASS)?;
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
@@ -168,7 +151,7 @@ pub fn nir_lower_fragcolor(sh: &mut Shader, max_draw_buffers: u32, info: &mut Fs
         let di = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
         match sh.instr(di).kind {
             Kind::Deref(d) if d.deref_type != super::DerefType::Var && d.modes & mode::SHADER_OUT != 0 => {
-                Err(IoFsError::Refused { pass: PASS, shape: "an output stored through an array element (gl_FragData)" })
+                Err(PassError::Refused { pass: PASS, shape: "an output stored through an array element (gl_FragData)" })
             }
             _ => Ok(false),
         }
@@ -292,7 +275,7 @@ fn ld_var_buf_off_size(arch: u32) -> i32 {
 pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Option<&[Option<VaryingSlot>]>) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_inputs";
     known_instructions(sh, PASS)?;
-    let refuse = |shape| Err(IoFsError::Refused { pass: PASS, shape });
+    let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
         match intrinsic_op(sh, i) {
             Some(NirIntrinsic::LoadInput) => return refuse("a flat varying (load_var_buf_flat_pan)"),
@@ -377,7 +360,7 @@ fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingS
 pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_outputs";
     known_instructions(sh, PASS)?;
-    let refuse = |shape| Err(IoFsError::Refused { pass: PASS, shape });
+    let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     if skip_atest {
         return refuse("skip_atest (a blit shader)");
     }

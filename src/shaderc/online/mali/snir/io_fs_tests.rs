@@ -28,7 +28,7 @@ use crate::shaderc::online::arena::Arena;
 /// returns its progress and the printer's text.
 fn run<F>(before: &'static str, pass: F) -> (bool, String)
 where
-    F: FnOnce(&mut Shader) -> Result<bool, IoFsError>,
+    F: FnOnce(&mut Shader) -> Result<bool, PassError>,
 {
     let mut buf = std::vec![0u8; 1 << 18];
     let arena = Arena::new(&mut buf);
@@ -40,9 +40,9 @@ where
 
 /// Reads `before` and runs `pass`, which must refuse; the shader must
 /// print as it did before.
-fn refused<F>(before: &'static str, pass: F) -> IoFsError
+fn refused<F>(before: &'static str, pass: F) -> PassError
 where
-    F: FnOnce(&mut Shader) -> Result<bool, IoFsError>,
+    F: FnOnce(&mut Shader) -> Result<bool, PassError>,
 {
     let mut buf = std::vec![0u8; 1 << 18];
     let arena = Arena::new(&mut buf);
@@ -314,7 +314,7 @@ impl main {
     let mut info = FsInfo::default();
     assert_eq!(
         refused(BEFORE, |sh| nir_lower_fragcolor(sh, 8, &mut info)),
-        IoFsError::Refused {
+        PassError::Refused {
             pass: "nir_lower_fragcolor",
             shape: "an output stored through an array element (gl_FragData)"
         }
@@ -368,12 +368,12 @@ fn fragcolor_refuses_a_look_up_and_a_system_value() {
     b.insert(i).unwrap();
     let mut info = FsInfo::default();
     let err = nir_lower_fragcolor(&mut sh, 8, &mut info).unwrap_err();
-    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "a texture look-up" });
+    assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "a texture look-up" });
 
     let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 8, &mut info));
-    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "load_sample_id" });
+    assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "load_sample_id" });
     let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 9, &mut info));
-    assert_eq!(err, IoFsError::Refused { pass: "nir_lower_fragcolor", shape: "more than 8 draw buffers" });
+    assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "more than 8 draw buffers" });
 }
 
 // ---- panfrost_nir_remove_fragcolor_stores (pan_shader.c:139-142) ----
@@ -654,7 +654,7 @@ fn remove_stores_keeps_the_stores_of_bound_buffers() {
 #[test]
 fn remove_stores_refuses_a_system_value() {
     let err = refused(SYSVAL, |sh| panfrost_nir_remove_fragcolor_stores(sh, 1));
-    assert_eq!(err, IoFsError::Refused { pass: "panfrost_nir_remove_fragcolor_stores", shape: "load_sample_id" });
+    assert_eq!(err, PassError::Refused { pass: "panfrost_nir_remove_fragcolor_stores", shape: "load_sample_id" });
 }
 
 // ---- pan_nir_lower_fs_inputs (bifrost_nir.c:927-928, arch 10) ----
@@ -907,7 +907,7 @@ impl main {
 
 fn inputs_refusal(before: &'static str, layout: Option<&[Option<VaryingSlot>]>) -> &'static str {
     match refused(before, |sh| pan_nir_lower_fs_inputs(sh, ARCH, layout)) {
-        IoFsError::Refused { pass: "pan_nir_lower_fs_inputs", shape } => shape,
+        PassError::Refused { pass: "pan_nir_lower_fs_inputs", shape } => shape,
         e => panic!("{:?}", e),
     }
 }
@@ -1272,7 +1272,7 @@ fn one_store(location: &str, src_type: &str, comps: u8) -> &'static str {
 
 fn outputs_refusal(before: &'static str, skip_atest: bool) -> &'static str {
     match refused(before, |sh| pan_nir_lower_fs_outputs(sh, skip_atest)) {
-        IoFsError::Refused { pass: "pan_nir_lower_fs_outputs", shape } => shape,
+        PassError::Refused { pass: "pan_nir_lower_fs_outputs", shape } => shape,
         e => panic!("{:?}", e),
     }
 }
