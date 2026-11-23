@@ -127,7 +127,9 @@ fn differ(name: &str, ours: &Program, r: &Region) -> Option<String> {
 /// intrinsic the generated table does not hold, and a uniform of a struct
 /// type (the type holds no struct).
 fn unread(dump: &str) -> Option<&'static str> {
-    const TYPES: [&str; 11] = ["float", "int", "uint", "bool", "vec", "ivec", "uvec", "bvec", "mat", "f16", "sampler"];
+    const TYPES: [&str; 13] = [
+        "float", "int", "uint", "bool", "vec", "ivec", "uvec", "bvec", "mat", "f16", "sampler", "isampler", "usampler",
+    ];
     for line in dump.lines() {
         let t = line.trim();
         if t.starts_with("loop {") || t.contains(" = phi ") {
@@ -892,7 +894,7 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
 /// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
 /// texture descriptors, the sampler descriptors and the cube maps its
 /// record names).
-const TEX_REFS: [(&str, &str, u64, u64, u64); 8] = [
+const TEX_REFS: [(&str, &str, u64, u64, u64); 11] = [
     ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
     ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
     ("deqp_fmaloc_tk_rnd_bias", "a 2D look-up with a bias (txb)", 1, 1, 0),
@@ -901,6 +903,9 @@ const TEX_REFS: [(&str, &str, u64, u64, u64); 8] = [
     ("case114_f", "a cube look-up at a given level (txl, explicit)", 1, 1, 1),
     ("cube_fau_es3lod", "a cube look-up at level 0 (txl, zero_lod)", 1, 1, 1),
     ("deqp_fmaloc_tk_proj_vec4", "a projected 2D look-up (the division before the look-up)", 1, 1, 0),
+    ("fbload_fbload", "a fetch (txf) into fp32, no sampler", 1, 0, 0),
+    ("fbload_fbload_int", "a fetch (txf) into int32", 1, 0, 0),
+    ("fsarith_218_shadowcmp", "two 2D shadow compares into fp16", 0b11, 0b11, 0),
 ];
 
 /// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
@@ -938,7 +943,7 @@ fn tex_body(op: &str, flags: &str, dim: &str) -> String {
 #[test]
 fn each_texture_refusal_is_by_name() {
     let computed = ", backend_flags=0x20";
-    let cases: [(String, &'static str); 12] = [
+    let cases: [(String, &'static str); 13] = [
         (tex_body("tex", ", backend_flags=0x22", "2D"), "a texture look-up with wide indices (a handle at run time)"),
         (tex_body("tex", ", backend_flags=0x28", "2D"), "a texture look-up with a texel offset"),
         (tex_body("tex", ", backend_flags=0x80", "2D"), "a texture look-up at a gradient descriptor's level (grdesc)"),
@@ -957,8 +962,18 @@ fn each_texture_refusal_is_by_name() {
             tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x18001800, 0x00000000"),
             "a texture handle of other than the texture and sampler tables",
         ),
-        (tex_body("txf", "", "2D"), "a texture op other than tex, txb and txl"),
-        (tex_body("tex", ", backend_flags=0x30", "2D"), "a shadow compare"),
+        (
+            tex_body("tex", computed, "2D").replace("(backend1)", "(coord)"),
+            "a texture source other than the handle and the staging words (va_lower_tex leaves none)",
+        ),
+        (
+            tex_body("tex", computed, "2D").replace("%1 (0x20001800, 0x0) (texture_handle), ", ""),
+            "a texture look-up without its handle or its staging words",
+        ),
+        (
+            tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x20401800, 0x00000000"),
+            "a texture or sampler descriptor index past 63",
+        ),
         ("    16x2   %0 = @load_pixel_coord\n    32     %1 = u2u32 %0.y\n".into(), "a u2u32 of a 16-bit high lane"),
     ];
     for (body, shape) in cases {
@@ -969,7 +984,10 @@ fn each_texture_refusal_is_by_name() {
     let unread = tex_body("tex", computed, "2D").replace("    16     %3 = mov %2.x\n", "");
     assert_eq!(fs_text(fs_shader(&unread)), refused("a texture look-up whose texels are not read"));
     let int16 = tex_body("tex", computed, "2D").replace("(float16)tex", "(int16)tex");
-    assert_eq!(fs_text(fs_shader(&int16)), refused("a texture look-up into other than float16 or float32"));
+    assert_eq!(
+        fs_text(fs_shader(&int16)),
+        refused("a texture look-up into other than float16, float32, int32 or uint32")
+    );
     let mut buf = std::vec![0u8; 1 << 22];
     let arena = Arena::new(&mut buf);
     let mut sh = parse::shader(&arena, Stage::Vertex, fs_shader(&tex_body("txl", "", "2D")));
