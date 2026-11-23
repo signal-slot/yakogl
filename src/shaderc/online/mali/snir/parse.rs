@@ -8,8 +8,10 @@
 //! passes, after the header of a whole shader's print (skipped): the
 //! `decl_var` lines of the variables, the impl's body with
 //! `if`s, and instructions of the kinds ALU, `load_const`, `undefined`,
-//! intrinsic and `deref_var`, an ALU instruction's `fp_math_ctrl`
-//! comment too. A variable's interpolation mode is read and dropped
+//! intrinsic, texture and `deref_var`, an ALU instruction's `fp_math_ctrl`
+//! comment too. A texture instruction's fields that `print_tex_instr` does
+//! not write (`coord_components`, `is_array`, `is_shadow`, ...) are read
+//! as `nir_tex_instr_create` leaves them. A variable's interpolation mode is read and dropped
 //! ([`Var`] has none). An ALU opcode outside `REACHABLE` (`f2fmp` and
 //! `f2f32` until milestone M3, the note's section 4.6; the `_pan` compares
 //! of the NIR at selection), which the builder refuses, is made as a `mov`
@@ -70,6 +72,56 @@ pub(super) const INTRINSICS: [NirIntrinsic; 39] = [
     NirIntrinsic::StoreGlobalPsizPan,
     NirIntrinsic::StoreOutput,
     NirIntrinsic::StoreScratch,
+];
+
+/// The texture ops a print names, as `print_tex_instr` writes them.
+const TEXOPS: [(&str, TexOp); 9] = [
+    ("tex", TexOp::Tex),
+    ("txb", TexOp::Txb),
+    ("txl", TexOp::Txl),
+    ("txd", TexOp::Txd),
+    ("txf", TexOp::Txf),
+    ("txf_ms", TexOp::TxfMs),
+    ("txs", TexOp::Txs),
+    ("lod", TexOp::Lod),
+    ("tg4", TexOp::Tg4),
+];
+
+/// `sampler_dim_name` (nir_print.c:1288-1299).
+const DIMS: [(&str, SamplerDim); 10] = [
+    ("1D", SamplerDim::D1),
+    ("2D", SamplerDim::D2),
+    ("3D", SamplerDim::D3),
+    ("Cube", SamplerDim::Cube),
+    ("Rect", SamplerDim::Rect),
+    ("Buf", SamplerDim::Buf),
+    ("External", SamplerDim::External),
+    ("2D-MSAA", SamplerDim::Ms),
+    ("Subpass", SamplerDim::Subpass),
+    ("Subpass-MSAA", SamplerDim::SubpassMs),
+];
+
+/// The texture source types a print names (nir_print.c:2055-2154).
+const TEX_SRCS: [(&str, TexSrcType); 19] = [
+    ("coord", TexSrcType::Coord),
+    ("projector", TexSrcType::Projector),
+    ("comparator", TexSrcType::Comparator),
+    ("offset", TexSrcType::Offset),
+    ("bias", TexSrcType::Bias),
+    ("lod", TexSrcType::Lod),
+    ("min_lod", TexSrcType::MinLod),
+    ("ms_index", TexSrcType::MsIndex),
+    ("ddx", TexSrcType::Ddx),
+    ("ddy", TexSrcType::Ddy),
+    ("texture_deref", TexSrcType::TextureDeref),
+    ("sampler_deref", TexSrcType::SamplerDeref),
+    ("texture_offset", TexSrcType::TextureOffset),
+    ("sampler_offset", TexSrcType::SamplerOffset),
+    ("texture_handle", TexSrcType::TextureHandle),
+    ("sampler_handle", TexSrcType::SamplerHandle),
+    ("plane", TexSrcType::Plane),
+    ("backend1", TexSrcType::Backend1),
+    ("backend2", TexSrcType::Backend2),
 ];
 
 struct Reader<'s, 'r, 'a> {
@@ -300,7 +352,8 @@ fn glsl_type(s: &str) -> Type {
         "int" => scalar(BaseType::Int),
         "uint" => scalar(BaseType::Uint),
         "bool" => scalar(BaseType::Bool),
-        "sampler2D" | "samplerCube" => scalar(BaseType::Sampler),
+        "sampler2D" | "samplerCube" | "sampler3D" | "sampler2DArray" | "sampler2DShadow" | "isampler2D"
+        | "usampler2D" => scalar(BaseType::Sampler),
         _ => {
             let (base, rest) = if let Some(r) = s.strip_prefix("f16vec") {
                 (BaseType::Float16, r)
@@ -489,6 +542,8 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         } else if let Some(r) = rest.strip_prefix('@') {
             self.intrinsic(r, Some((n, comps, bits)));
             return;
+        } else if let Some(r) = rest.strip_prefix('(') {
+            self.tex(r, comps, bits)
         } else if let Some(r) = rest.strip_prefix("deref_array &(*%") {
             /* `&(*%p)[c]`: a constant index is printed by value; the case's
              * first 32-bit load_const of that value is taken as the index.
@@ -635,6 +690,69 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         self.sh.set_intrinsic_name(i, v);
     }
 
+    /// `(<dest type>)<op> <src> (<type>), ..., [<field>, ...] <dim>` as
+    /// `print_tex_instr` writes it (nir_print.c:1922-2186), after the `(`.
+    fn tex(&mut self, t: &str, comps: u8, bits: u8) -> InstrId {
+        let (ty, rest) = t.split_once(')').unwrap();
+        let (op_name, rest) = rest.split_once(' ').unwrap();
+        let op = TEXOPS.iter().find(|o| o.0 == op_name).unwrap_or_else(|| panic!("texture op {}", op_name)).1;
+        let mut tex = Tex {
+            op,
+            dim: SamplerDim::D1,
+            dest_type: alu_type(ty),
+            coord_components: 0,
+            is_array: false,
+            is_shadow: false,
+            is_new_style_shadow: false,
+            is_sparse: false,
+            component: 0,
+            array_is_lowered_cube: false,
+            is_gather_implicit_lod: false,
+            skip_helpers: false,
+            /* `default_tg4_offsets` (nir.c:953-958) */
+            tg4_offsets: [[0, 1], [1, 1], [1, 0], [0, 0]],
+            texture_non_uniform: false,
+            sampler_non_uniform: false,
+            embedded_sampler: false,
+            offset_non_uniform: false,
+            can_speculate: false,
+            texture_index: 0,
+            sampler_index: 0,
+            backend_flags: 0,
+        };
+        let mut srcs = Vec::new();
+        let items = split_top(rest);
+        let (dim, fields) = items.split_last().unwrap();
+        tex.dim = DIMS.iter().find(|d| d.0 == *dim).unwrap_or_else(|| panic!("sampler dim {}", dim)).1;
+        for item in fields {
+            if item.starts_with('%') {
+                /* `%n [(constant)] (<source type>)` */
+                let at = item.rfind(" (").unwrap();
+                let name = item[at + 2..].strip_suffix(')').unwrap();
+                let src_type = TEX_SRCS.iter().find(|x| x.0 == name).unwrap_or_else(|| panic!("source {}", name)).1;
+                srcs.push((src_type, self.srcs(&item[..at])[0].def));
+            } else if let Some(v) = item.strip_suffix(" (texture)") {
+                tex.texture_index = v.parse().unwrap();
+            } else if let Some(v) = item.strip_suffix(" (sampler)") {
+                tex.sampler_index = v.parse().unwrap();
+            } else if let Some(v) = item.strip_suffix(" (gather_component)") {
+                tex.component = v.parse().unwrap();
+            } else if let Some(v) = item.strip_prefix("backend_flags=0x") {
+                tex.backend_flags = u32::from_str_radix(v, 16).unwrap();
+            } else {
+                match *item {
+                    "implicit lod" => tex.is_gather_implicit_lod = true,
+                    "texture non-uniform" => tex.texture_non_uniform = true,
+                    "sampler non-uniform" => tex.sampler_non_uniform = true,
+                    "sparse" => tex.is_sparse = true,
+                    "skip_helpers" => tex.skip_helpers = true,
+                    _ => panic!("texture field {}", item),
+                }
+            }
+        }
+        self.sh.tex_create(tex, &srcs, comps, bits).unwrap()
+    }
+
     fn index(&mut self, i: InstrId, op: NirIntrinsic, idx: NirIndex, item: &str) {
         if idx == NirIndex::IoSemantics {
             let r = item.strip_prefix("io location=").unwrap();
@@ -776,4 +894,165 @@ impl main {
     let arena = Arena::new(&mut buf);
     let mut sh = shader(&arena, Stage::Fragment, TEXT);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// Texture instructions read back as `print_tex_instr` writes them, each a
+/// whole fragment print at selection (tools/mali/nir_refs.sh's
+/// `fs.select.raw` of the pair named): case114_f (a cube look-up at an
+/// explicit level, `txl` with `backend_flags=0x40`, and its
+/// `cubeface_pan`, `cube_ssel_pan` and `cube_tsel_pan`),
+/// deqp_arith_random_frcp_fs_mediump (a biased `txb` into fp16, flags
+/// 0x60), fbload_fbload (a `txf`, which prints no sampler and no flags)
+/// and deqp_unitype_fsivec4 (a constant coordinate, printed as floats).
+#[test]
+fn the_texture_instructions_read_back() {
+    /* case114_f */
+    const T0: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000)
+    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32     %3 = mov %2.y
+    32     %4 = load_const (0x3f800000 = 1.000000 = 1065353216)
+    32     %5 = mov %2.x
+    32x2   %6 = @cubeface_pan (%4 (0x3f800000), %5, %3)
+    32     %7 = mov %6.y
+    32     %8 = @cube_ssel_pan (%3, %4 (0x3f800000), %7)
+    32     %9 = @cube_tsel_pan (%5, %3, %7)
+    32    %10 = frcp %6.x
+    32    %11 = load_const (0x3f000000 = 0.500000)
+    32    %12 = fmul %11 (0.500000), %10
+    32    %13 = ffma %8, %12, %11 (0.500000)
+    32    %14 = fsat %13
+    32    %15 = ffma %9, %12, %11 (0.500000)
+    32    %16 = fsat %15
+    32    %17 = load_const (0x1fffffff = 536870911)
+    32    %18 = bitfield_select %17 (0x1fffffff), %14, %6.y
+    32    %19 = load_const (0x3d800000 = 0.062500)
+    32    %20 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %21 = fmul %20, %19 (0.062500)
+    32    %22 = fsat_signed %21
+    32    %23 = load_const (0x45800000 = 4096.000000)
+    32    %24 = fmul %22, %23 (4096.000000)
+    16    %25 = f2i16 %24
+    32    %26 = u2u32 %25
+    32x3  %27 = vec3 %18, %16, %26
+    32x2  %28 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    32x4  %29 = (float32)txl %28 (0x20001800, 0x0) (texture_handle), %27 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x40, Cube
+    32    %30 = @load_cumulative_coverage_pan
+    32    %31 = mov %29.w
+    32    %32 = @atest_pan (%30, %31)
+    64    %33 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%32, %33, %29) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+                // succs: b1
+    block b1:
+}
+";
+    /* deqp_arith_random_frcp_fs_mediump */
+    const T1: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    16     %3 = f2f16 %2.x
+    32     %4 = load_const (0xc1400000 = -12.000000)
+    32     %5 = fmul %4 (-12.000000), %2.x
+    32     %6 = fneg %2.y
+    16     %7 = load_const (0x3c00 = 1.000000)
+    16     %8 = fadd %7 (1.000000), %3
+    32     %9 = f2f32 %8
+    32    %10 = frcp %6
+    32    %11 = fmul %5, %10
+    32    %12 = load_const (0x3d800000 = 0.062500)
+    32    %13 = fmul %9, %12 (0.062500)
+    32    %14 = fsat_signed %13
+    32    %15 = load_const (0x45800000 = 4096.000000)
+    32    %16 = fmul %14, %15 (4096.000000)
+    16    %17 = f2i16 %16
+    16    %18 = load_const (0x0000)
+    16x2  %19 = vec2 %17, %18 (0x0)
+    32    %20 = pack_32_2x16 %19
+    32x3  %21 = vec3 %11, %1 (0x0), %20
+    32x2  %22 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    16x4  %23 = (float16)txb %22 (0x20001800, 0x0) (texture_handle), %21 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x60, 2D
+    32    %24 = @load_cumulative_coverage_pan
+    16    %25 = mov %23.w
+    32    %26 = @atest_pan (%24, %25)
+    64    %27 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%26, %27, %23) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    /* fbload_fbload */
+    const T2: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x2   %0 = @load_pixel_coord
+    32     %1 = u2f32 %0.y
+    32     %2 = load_const (0x3f000000 = 0.500000)
+    32     %3 = fadd %1, %2 (0.500000)
+    32     %4 = load_const (0x00000010 = 16)
+    32     %5 = load_const (0x00000000)
+    32x2   %6 = @load_ubo (%5 (0x0), %4 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=16, range=16)
+    32     %7 = ffma %3, %6.x, %6.y
+    32     %8 = u2u32 %0.x
+    32x2   %9 = @load_ubo (%5 (0x0), %5 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+    32    %10 = ffma %7, %9.x, %9.y
+    32    %11 = f2i32 %10
+    32x2  %12 = vec2 %8, %11
+    32x2  %13 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    32x4  %14 = (float32)txf %13 (0x20001800, 0x0) (texture_handle), %12 (backend1), 67108864 (texture), 2D
+    32    %15 = @load_cumulative_coverage_pan
+    32    %16 = mov %14.w
+    32    %17 = @atest_pan (%15, %16)
+    64    %18 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%17, %18, %14) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+                // succs: b1
+    block b1:
+}
+";
+    /* deqp_unitype_fsivec4 */
+    const T3: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x00000000) = (0.000000, 0.000000)
+    32x2   %1 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    16x4   %2 = (float16)tex %1 (0x20001800, 0x0) (texture_handle), %0 (0.000000, 0.000000) (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x20, 2D
+    32     %3 = load_const (0x00000000)
+    32x2   %4 = @load_ubo (%3 (0x0), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)
+    32     %5 = i2f32 %4.x
+    32     %6 = i2f32 %4.y
+    32x2   %7 = vec2 %5, %6
+    16x2   %8 = f2f16 %7
+    32     %9 = @load_cumulative_coverage_pan
+    16    %10 = mov %2.w
+    32    %11 = @atest_pan (%9, %10)
+    64    %12 = @load_blend_descriptor_pan (base=0)
+    16x4  %13 = vec4 %8.x, %8.y, %2.z, %2.w
+                @blend_pan (%11, %12, %13) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    for text in [T0, T1, T2, T3] {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let arena = Arena::new(&mut buf);
+        let mut sh = shader(&arena, Stage::Fragment, text);
+        assert_eq!(printed(&mut sh), impl_of(text));
+    }
 }

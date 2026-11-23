@@ -4,7 +4,9 @@
 // SPDX-FileCopyrightText: 2019 Intel Corporation
 // SPDX-FileCopyrightText: 2015 Red Hat
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_print.c, nir_gather_types.c,
-// nir.c (nir_intrinsic_instr_src_type, nir_intrinsic_instr_dest_type),
+// nir.c (nir_intrinsic_instr_src_type, nir_intrinsic_instr_dest_type,
+// nir_tex_instr_src_type, nir_tex_instr_need_sampler,
+// nir_tex_instr_has_explicit_tg4_offsets),
 // nir_lower_io.c (nir_get_io_offset_src_number) and src/compiler/
 // shader_enums.c (the location names) (MIT; holders from those files'
 // headers). The upstream part stays under its licence (LICENSES/MIT.txt);
@@ -21,8 +23,9 @@
 //! order. Numbers are written as glibc's `printf` writes them (`%f`, `%e`,
 //! "nan", "-inf").
 //!
-//! Not printed yet, refused with [`PrintError::Unsupported`]: texture
-//! instructions (step S14), a variable Mesa's printer would not declare
+//! A texture instruction is printed with the source types the core models
+//! ([`super::TexSrcType`]). Not printed yet, refused with
+//! [`PrintError::Unsupported`]: a variable Mesa's printer would not declare
 //! whose name another one has, and the intrinsic
 //! indices whose names need tables no ES 2 shader reaches (formats,
 //! descriptor and resource types, cooperative matrices, ray queries).
@@ -33,7 +36,7 @@ use core::fmt::{self, Write};
 
 use super::{
     fp, metadata, mode, AluType, BaseType, BlockId, CfId, CfKind, CfList, DefId, DerefType, InstrId, JumpKind, Kind,
-    NirIndex, Shader, SrcId, Stage, Type, VarId,
+    NirIndex, Shader, SrcId, Stage, TexOp, TexSrcType, Type, VarId,
 };
 
 /// Why printing stopped.
@@ -332,7 +335,7 @@ fn print_instr(sh: &Shader, st: &mut State, i: InstrId) -> R {
             Ok(())
         }
         Kind::Intrinsic { .. } => print_intrinsic(sh, st, i),
-        Kind::Tex(_) => Err(PrintError::Unsupported("a texture instruction")),
+        Kind::Tex(_) => print_tex(sh, st, i),
         Kind::Phi => {
             print_def(sh, st, sh.instr(i).def)?;
             st.out.write_str(" = phi ")?;
@@ -358,6 +361,202 @@ fn print_instr(sh: &Shader, st: &mut State, i: InstrId) -> R {
         }
         Kind::Deref(_) => print_deref(sh, st, i),
     }
+}
+
+/// `nir_texop`'s names as `print_tex_instr` writes them
+/// (nir_print.c:1931-2039), in [`TexOp`]'s order.
+const TEXOP_NAMES: [&str; 34] = [
+    "tex",
+    "txb",
+    "txl",
+    "txd",
+    "txf",
+    "txf_ms",
+    "txf_ms_fb",
+    "txf_ms_mcs_intel",
+    "txs",
+    "lod",
+    "tg4",
+    "query_levels",
+    "texture_samples",
+    "samples_identical",
+    "tex (pre-dispatchable)",
+    "lod_bias",
+    "fragment_fetch_amd",
+    "fragment_mask_fetch_amd",
+    "descriptor_amd",
+    "sampler_descriptor_amd",
+    "image_min_lod_agx",
+    "has_custom_border_color_agx",
+    "custom_border_color_agx",
+    "hdr_dim_nv",
+    "tex_type_nv",
+    "sample_pos_nv",
+    "gradient_pan",
+    "sample_weighted_qcom",
+    "box_filter_qcom",
+    "block_match_sad_qcom",
+    "block_match_ssd_qcom",
+    "resinfo_intel",
+    "sparse_residency_intel",
+    "sparse_residency_txf_intel",
+];
+
+/// `sampler_dim_name` (nir_print.c:1288-1299), in [`super::SamplerDim`]'s
+/// order.
+const SAMPLER_DIM_NAMES: [&str; 10] =
+    ["1D", "2D", "3D", "Cube", "Rect", "Buf", "External", "2D-MSAA", "Subpass", "Subpass-MSAA"];
+
+/// `default_tg4_offsets` (nir.c:953-958).
+const DEFAULT_TG4_OFFSETS: [[i8; 2]; 4] = [[0, 1], [1, 1], [1, 0], [0, 0]];
+
+/// A texture source's name as `print_tex_instr` writes it
+/// (nir_print.c:2055-2154).
+fn tex_src_name(t: TexSrcType) -> Result<&'static str, PrintError> {
+    Ok(match t {
+        TexSrcType::Backend1 => "backend1",
+        TexSrcType::Backend2 => "backend2",
+        TexSrcType::Coord => "coord",
+        TexSrcType::Projector => "projector",
+        TexSrcType::Comparator => "comparator",
+        TexSrcType::Offset => "offset",
+        TexSrcType::Bias => "bias",
+        TexSrcType::Lod => "lod",
+        TexSrcType::MinLod => "min_lod",
+        TexSrcType::MsIndex => "ms_index",
+        TexSrcType::Ddx => "ddx",
+        TexSrcType::Ddy => "ddy",
+        TexSrcType::TextureDeref => "texture_deref",
+        TexSrcType::SamplerDeref => "sampler_deref",
+        TexSrcType::TextureOffset => "texture_offset",
+        TexSrcType::SamplerOffset => "sampler_offset",
+        TexSrcType::TextureHandle => "texture_handle",
+        TexSrcType::SamplerHandle => "sampler_handle",
+        TexSrcType::Plane => "plane",
+        TexSrcType::None => return Err(PrintError::Unsupported("a texture source without a type")),
+    })
+}
+
+/// `nir_tex_instr_src_type` (nir.c:3602-3677): how a texture source's
+/// constant is read, the coordinate and the level an integer for a fetch.
+fn tex_src_type(op: TexOp, t: TexSrcType) -> AluType {
+    let fetch = matches!(
+        op,
+        TexOp::Txf
+            | TexOp::TxfMs
+            | TexOp::TxfMsFb
+            | TexOp::TxfMsMcsIntel
+            | TexOp::SamplesIdentical
+            | TexOp::FragmentFetchAmd
+            | TexOp::FragmentMaskFetchAmd
+            | TexOp::BlockMatchSadQcom
+            | TexOp::BlockMatchSsdQcom
+    );
+    match t {
+        TexSrcType::Coord if fetch => AluType::INT,
+        TexSrcType::Coord => AluType::FLOAT,
+        TexSrcType::Lod => match op {
+            TexOp::Txs | TexOp::Txf | TexOp::TxfMs | TexOp::FragmentFetchAmd | TexOp::FragmentMaskFetchAmd => {
+                AluType::INT
+            }
+            _ => AluType::FLOAT,
+        },
+        TexSrcType::Projector
+        | TexSrcType::Comparator
+        | TexSrcType::Bias
+        | TexSrcType::MinLod
+        | TexSrcType::Ddx
+        | TexSrcType::Ddy
+        | TexSrcType::Backend1
+        | TexSrcType::Backend2 => AluType::FLOAT,
+        TexSrcType::Offset | TexSrcType::MsIndex | TexSrcType::Plane => AluType::INT,
+        TexSrcType::TextureDeref
+        | TexSrcType::SamplerDeref
+        | TexSrcType::TextureOffset
+        | TexSrcType::SamplerOffset
+        | TexSrcType::TextureHandle
+        | TexSrcType::SamplerHandle => AluType::UINT,
+        TexSrcType::None => AluType::INVALID,
+    }
+}
+
+/// `nir_tex_instr_need_sampler` (nir.c:3441-3461).
+fn tex_need_sampler(op: TexOp) -> bool {
+    !matches!(
+        op,
+        TexOp::Txf
+            | TexOp::TxfMs
+            | TexOp::Txs
+            | TexOp::QueryLevels
+            | TexOp::TextureSamples
+            | TexOp::SamplesIdentical
+            | TexOp::DescriptorAmd
+            | TexOp::ImageMinLodAgx
+            | TexOp::FragmentMaskFetchAmd
+            | TexOp::FragmentFetchAmd
+            | TexOp::ResinfoIntel
+            | TexOp::SparseResidencyTxfIntel
+    )
+}
+
+/// `print_tex_instr` (nir_print.c:1922-2186): the def, `(<dest type>)`
+/// and the op's name, each source with its constant and its type's name,
+/// then the fields that are set and the sampler dimension.
+fn print_tex(sh: &Shader, st: &mut State, i: InstrId) -> R {
+    let Kind::Tex(n) = sh.instr(i).kind else { return Err(PrintError::Fmt) };
+    let tex = *sh.tex(n);
+    print_def(sh, st, sh.instr(i).def)?;
+    st.out.write_str(" = (")?;
+    print_alu_type(st, tex.dest_type)?;
+    write!(st.out, "){} ", TEXOP_NAMES[tex.op as usize])?;
+    let (mut has_texture_deref, mut has_sampler_deref) = (false, false);
+    for (k, s) in sh.instr_srcs(i).enumerate() {
+        if k > 0 {
+            st.out.write_str(", ")?;
+        }
+        let t = sh.src(s).tex_src_type;
+        print_src(sh, st, s, tex_src_type(tex.op, t))?;
+        write!(st.out, " ({})", tex_src_name(t)?)?;
+        has_texture_deref |= t == TexSrcType::TextureDeref;
+        has_sampler_deref |= t == TexSrcType::SamplerDeref;
+    }
+    if tex.is_gather_implicit_lod {
+        st.out.write_str(", implicit lod")?;
+    }
+    if tex.op == TexOp::Tg4 {
+        write!(st.out, ", {} (gather_component)", tex.component)?;
+    }
+    if tex.op == TexOp::Tg4 && tex.tg4_offsets != DEFAULT_TG4_OFFSETS {
+        let o = tex.tg4_offsets;
+        write!(st.out, ", {{ ({}, {})", o[0][0], o[0][1])?;
+        for x in &o[1..] {
+            write!(st.out, ", ({}, {})", x[0], x[1])?;
+        }
+        st.out.write_str(" } (offsets)")?;
+    }
+    if tex.op != TexOp::TxfMsFb && !has_texture_deref {
+        write!(st.out, ", {} (texture)", tex.texture_index)?;
+    }
+    if tex_need_sampler(tex.op) && !has_sampler_deref {
+        write!(st.out, ", {} (sampler)", tex.sampler_index)?;
+    }
+    if tex.texture_non_uniform {
+        st.out.write_str(", texture non-uniform")?;
+    }
+    if tex.sampler_non_uniform {
+        st.out.write_str(", sampler non-uniform")?;
+    }
+    if tex.is_sparse {
+        st.out.write_str(", sparse")?;
+    }
+    if tex.skip_helpers {
+        st.out.write_str(", skip_helpers")?;
+    }
+    if tex.backend_flags != 0 {
+        write!(st.out, ", backend_flags=0x{:X}", tex.backend_flags)?;
+    }
+    write!(st.out, ", {}", SAMPLER_DIM_NAMES[tex.dim as usize])?;
+    Ok(())
 }
 
 /// `print_phi_instr`: the sources in predecessor-index order.
@@ -1630,8 +1829,14 @@ fn gather_block(sh: &Shader, b: BlockId, ft: &mut [u64], it: &mut [u64], progres
                     copy_types(sh, s, ins.def, ft, it, progress);
                 }
             }
-            /* A texture instruction refuses the print; its types are not
-             * gathered. */
+            Kind::Tex(n) => {
+                let tex = sh.tex(n);
+                for s in sh.instr_srcs(i) {
+                    let si = sh.def(sh.src_def(s)).index;
+                    set_type(si, tex_src_type(tex.op, sh.src(s).tex_src_type), ft, it, progress);
+                }
+                set_type(sh.def(ins.def).index, tex.dest_type, ft, it, progress);
+            }
             _ => {}
         }
     }
