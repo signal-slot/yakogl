@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014-2015 Broadcom
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_alu_width.c, nir.c
+// (nir_function_impl_lower_instructions) and
+// src/panfrost/compiler/bifrost/bifrost_nir.c (bi_vectorize_filter) (MIT;
+// holders from those files' headers). The upstream part stays under its
+// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+//! `nir_lower_alu_width` with panfrost's `bi_vectorize_filter`: an ALU
+//! operation wider than the width the filter gives splits into operations
+//! of that width joined by a `vecN`; `fdotN` becomes a chain of `fmul` and
+//! `ffma_weak`.
+//!
+//! Panfrost calls it with `bi_vectorize_filter` in `bi_optimize_loop`
+//! (bifrost_nir.c:228), `bi_optimize_late` (:339, :351, :366) and
+//! `bifrost_postprocess_nir` (:1088) (docs/notes/mali-shader-nir.md 5.3
+//! C21, 5.4, 5.5). The filter is ported for v10 (the Mali-G610 and G310,
+//! `pan_arch` 10): 32-bit operations get width 1, 16-bit 2, 8-bit 4,
+//! 1-bit none.
+//!
+//! The walk is `nir_shader_lower_instructions` (nir.c:2316-2380): the
+//! replacement goes after the instruction, the old uses move to it in
+//! their order, the instruction goes with the sources that die with it
+//! ([`Shader::instr_free_and_dce`]), and the walk goes on with the first new
+//! instruction. The GPU has `ffma` and does not prefer a split
+//! (bifrost_compile.h:128-133), so `fdot` takes `lower_fdot`'s ffma chain,
+//! in reverse lane order unless the operation is exact.
+//!
+//! Refused by name, before the shader changes: more than one block (the
+//! late calls run on the vertex shader's IDVS `if`, see `opt_sink`), and
+//! the operations whose lowering needs the shader's options or a builder
+//! this port does not have (`pack_half_2x16`, `unpack_half_2x16`,
+//! `pack_uvec2_to_uint`, `pack_uvec4_to_uint`, `fdph`, `pack_64_4x16`,
+//! `bfdot*`, the `ball`/`bany`/`b32all`/`b32any` reductions).
+
+use super::super::MaliError;
+use super::{fp, metadata, op_vec, AluSrc, Builder, Cursor, DefId, InstrId, Kind, NirOp, PassError, Shader};
+
+const PASS: &str = "nir_lower_alu_width";
+
+/// `bi_vectorize_filter` (bifrost_nir.c:106-179) on an ALU instruction, for
+/// `pan_arch` 10.
+fn bi_vectorize_filter(sh: &Shader, i: InstrId) -> u8 {
+    let Kind::Alu { op, .. } = sh.instr(i).kind else { return 0 };
+    let name = op.info().name;
+    if (name.starts_with("ball_") || name.starts_with("bany_")) && name.ends_with(['2', '3', '4']) {
+        return 1;
+    }
+    match name {
+        "pack_uvec2_to_uint" | "pack_uvec4_to_uint" => return 0,
+        "frcp" | "frsq" | "ishl" | "ishr" | "ushr" | "extract_u16" | "extract_i16" | "insert_u16" => return 1,
+        /* Packed F16 conversions on v10 and earlier. */
+        "f2f16" | "f2f16_rtz" | "f2f16_rtne" | "u2f16" | "i2f16" => return 2,
+        _ => {}
+    }
+    let src0 = sh.src_def(sh.instr_src(i, 0));
+    let bit_size = sh.def(sh.instr(i).def).bits.max(sh.def(src0).bits);
+    if bit_size == 1 {
+        0
+    } else {
+        (32 / bit_size).max(1)
+    }
+}
+
+/// `inst_is_vector_alu` (:43-55).
+fn inst_is_vector_alu(sh: &Shader, i: InstrId) -> bool {
+    let Kind::Alu { op, .. } = sh.instr(i).kind else { return false };
+    sh.def(sh.instr(i).def).comps > 1 || op.info().input_sizes[0] > 1
+}
+
+/// The operations of `lower_alu_instr_width`'s switch (:230-399) and what
+/// the port does with each: `None` to leave it, `Some(true)` for the
+/// `fdot` chain, `Some(false)` for the default split; refused by name for
+/// the cases not ported.
+fn switch_case(op: NirOp) -> Result<Option<bool>, PassError> {
+    let name = op.info().name;
+    match name {
+        "vec16" | "vec8" | "vec5" | "vec4" | "vec3" | "vec2" | "cube_amd" => Ok(None),
+        "unpack_unorm_4x8" | "unpack_snorm_4x8" | "unpack_unorm_2x16" | "unpack_snorm_2x16" | "mqsad_4x8"
+        | "uadd64_32" | "umad64_32" => Ok(None),
+        /* lower_pack_64_2x32 and lower_pack_32_2x16 are not set for
+         * panfrost (bifrost_compile.h:100-136). */
+        "pack_64_2x32" | "pack_32_2x16" => Ok(None),
+        "unpack_64_2x32" | "unpack_64_4x16" | "unpack_32_2x16" | "unpack_32_4x8" | "unpack_double_2x32_dxil" => {
+            Ok(None)
+        }
+        "fdot2" | "fdot3" | "fdot4" | "fdot8" | "fdot16" => Ok(Some(true)),
+        "pack_half_2x16" | "unpack_half_2x16" | "pack_uvec2_to_uint" | "pack_uvec4_to_uint" | "fdph"
+        | "pack_64_4x16" => Err(PassError::Refused { pass: PASS, shape: "a pack, unpack or fdph lowering" }),
+        _ if name.starts_with("bfdot")
+            || name.starts_with("ball_")
+            || name.starts_with("bany_")
+            || name.starts_with("b32all_")
+            || name.starts_with("b32any_") =>
+        {
+            Err(PassError::Refused { pass: PASS, shape: "a bfdot or boolean reduction" })
+        }
+        _ => Ok(Some(false)),
+    }
+}
+
+/// `alu_is_swizzled_in_bounds` (:70-86).
+fn alu_is_swizzled_in_bounds(sh: &Shader, alu: InstrId, width: u32) -> bool {
+    let Kind::Alu { op, .. } = sh.instr(alu).kind else { return false };
+    let info = op.info();
+    let comps = sh.def(sh.instr(alu).def).comps as usize;
+    for i in 0..info.num_inputs as u32 {
+        if info.input_sizes[i as usize] == 1 {
+            continue;
+        }
+        let mask = !(width - 1);
+        let swz = sh.src(sh.instr_src(alu, i)).swizzle;
+        for j in 1..comps {
+            if (swz[0] as u32 & mask) != (swz[j] as u32 & mask) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Create an ALU instruction with the given sources and swizzles, set its
+/// `fp_math_ctrl` as the C sets the field, and insert it at the builder.
+fn insert_alu(b: &mut Builder, op: NirOp, srcs: &[AluSrc], comps: u8, bits: u8, ctrl: u8) -> Result<DefId, MaliError> {
+    let i = b.sh.alu_create(op, srcs, comps, bits)?;
+    if let Kind::Alu { ref mut fp_math_ctrl, .. } = b.sh.instr_mut(i).kind {
+        *fp_math_ctrl = ctrl;
+    }
+    b.insert(i)?;
+    Ok(b.sh.instr(i).def)
+}
+
+/// The source `n` of `alu` with its swizzle (`nir_alu_src_copy`).
+fn alu_src(sh: &Shader, alu: InstrId, n: u32) -> AluSrc {
+    let s = sh.instr_src(alu, n);
+    AluSrc { def: sh.src_def(s), swizzle: sh.src(s).swizzle }
+}
+
+/// `lower_fdot` (:153-197) with `ffma` preferred: a chain over the lanes,
+/// reversed unless exact.
+fn lower_fdot(b: &mut Builder, alu: InstrId, op: NirOp, ctrl: u8) -> Result<DefId, MaliError> {
+    let reverse_order = ctrl & fp::EXACT == 0;
+    let n = op.info().input_sizes[0] as usize;
+    let bits = b.sh.def(b.sh.instr(alu).def).bits;
+    let mut prev = DefId::NONE;
+    for i in 0..n {
+        let channel = if reverse_order { n - 1 - i } else { i };
+        let mut s = [alu_src(b.sh, alu, 0), alu_src(b.sh, alu, 1), AluSrc::from(prev)];
+        for src in s.iter_mut().take(2) {
+            src.swizzle[0] = src.swizzle[channel];
+        }
+        prev = if prev.is_none() {
+            insert_alu(b, NirOp::Fmul, &s[..2], 1, bits, ctrl)?
+        } else {
+            insert_alu(b, NirOp::FfmaWeak, &s, 1, bits, ctrl)?
+        };
+    }
+    Ok(prev)
+}
+
+/// Whether the default split of `lower_alu_instr_width` (:403-416) splits
+/// `alu` at `width`.
+fn split_happens(sh: &Shader, alu: InstrId, width: u8) -> bool {
+    let n = sh.def(sh.instr(alu).def).comps;
+    n != 1 && !(n <= width && alu_is_swizzled_in_bounds(sh, alu, width as u32))
+}
+
+/// The default split of `lower_alu_instr_width` (:403-445): `None` when
+/// the operation fits the width.
+fn lower_split(b: &mut Builder, alu: InstrId, op: NirOp, ctrl: u8, width: u8) -> Result<Option<DefId>, MaliError> {
+    let num_components = b.sh.def(b.sh.instr(alu).def).comps;
+    let bits = b.sh.def(b.sh.instr(alu).def).bits;
+    if num_components == 1 {
+        return Ok(None);
+    }
+    let mut target_width = width;
+    if num_components <= target_width {
+        if alu_is_swizzled_in_bounds(b.sh, alu, target_width as u32) {
+            return Ok(None);
+        }
+        target_width = num_components.div_ceil(2);
+    }
+    let info = op.info();
+    let num_src = info.num_inputs as usize;
+    let mut vec_srcs = [AluSrc::from(DefId::NONE); 16];
+    let mut chan = 0;
+    while chan < num_components {
+        let components = target_width.min(num_components - chan);
+        let mut srcs = [AluSrc::from(DefId::NONE); 4];
+        for (i, s) in srcs.iter_mut().enumerate().take(num_src) {
+            let orig = alu_src(b.sh, alu, i as u32);
+            *s = orig;
+            for j in 0..components as usize {
+                let src_chan = if info.input_sizes[i] == 1 { 0 } else { chan as usize + j };
+                s.swizzle[j] = orig.swizzle[src_chan];
+            }
+        }
+        let lower = insert_alu(b, op, &srcs[..num_src], components, bits, ctrl)?;
+        for k in 0..components {
+            vec_srcs[(chan + k) as usize] = AluSrc::swz(lower, &[k]);
+        }
+        chan += target_width;
+    }
+    let vec = op_vec(num_components as u32).ok_or(MaliError::Defect(super::super::Defect::IrIndex))?;
+    /* nir_builder_alu_instr_finish_and_insert: fp_math_ctrl masked by
+     * the vec's valid bits (none). */
+    let ctrl = b.fp_math_ctrl & vec.info().valid_fp_math_ctrl;
+    insert_alu(b, vec, &vec_srcs[..num_components as usize], num_components, bits, ctrl).map(Some)
+}
+
+/// `nir_lower_alu_width(shader, bi_vectorize_filter, &gpu_id)` for v10:
+/// true when an operation was split.
+pub fn lower_alu_width(sh: &mut Shader) -> Result<bool, PassError> {
+    let block = sh.one_block(PASS)?;
+    /* Every refusal before the first change. */
+    for i in sh.block_instrs(block) {
+        let width = bi_vectorize_filter(sh, i);
+        if inst_is_vector_alu(sh, i) && width != 0 {
+            let Kind::Alu { op, .. } = sh.instr(i).kind else { continue };
+            if switch_case(op)? == Some(false) && split_happens(sh, i, width) {
+                let info = op.info();
+                if info.input_sizes[..info.num_inputs as usize].iter().any(|&n| n >= 2) {
+                    /* The split handles sources of the def's size or
+                     * scalars only (:418-420). */
+                    return Err(PassError::Refused {
+                        pass: PASS,
+                        shape: "a split of an operation with a vector source",
+                    });
+                }
+            }
+        }
+    }
+
+    let mut progress = false;
+    let mut i = sh.block_first_instr(block);
+    while !i.is_none() {
+        if !inst_is_vector_alu(sh, i) {
+            i = sh.instr_next(i);
+            continue;
+        }
+        let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(i).kind else { unreachable!("an ALU") };
+        let width = bi_vectorize_filter(sh, i);
+        let lowering = if width == 0 { None } else { switch_case(op)? };
+        let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+        b.fp_math_ctrl = fp_math_ctrl;
+        let new_def = match lowering {
+            None => None,
+            Some(true) => Some(lower_fdot(&mut b, i, op, fp_math_ctrl)?),
+            Some(false) => lower_split(&mut b, i, op, fp_math_ctrl, width)?,
+        };
+        let Some(new_def) = new_def else {
+            i = sh.instr_next(i);
+            continue;
+        };
+        let old = sh.instr(i).def;
+        sh.def_rewrite_uses(old, new_def);
+        /* The walk goes on with the first new instruction. */
+        let next = sh.instr_next(i);
+        sh.instr_free_and_dce(i);
+        progress = true;
+        i = next;
+    }
+    Ok(sh.progress(progress, metadata::CONTROL_FLOW))
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec;
+
+    use super::super::parse::printed;
+    use super::super::tests::{load, store, var};
+    use super::super::{mode, AluSrc, Builder, Ix, NirIndex, NirIntrinsic, NirOp, Shader, Stage};
+    use super::lower_alu_width;
+    use crate::shaderc::online::arena::Arena;
+
+    /// `gl_Position = mix(a, b, t);` (a, b vec4 attributes, t a float
+    /// uniform) as Mesa 26.2.1 has it before the `nir_lower_alu_width` of
+    /// `bi_optimize_loop` in `bifrost_preprocess_nir` (drawn with
+    /// `NIR_DEBUG=print_vs` on the drm-shim).
+    fn mix_before(sh: &mut Shader) {
+        let a = var(sh, mode::SHADER_IN, 4, 1, "a");
+        let bv = var(sh, mode::SHADER_IN, 4, 1, "b");
+        let pos = var(sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+        let at = sh.after_impl();
+        let mut b = Builder::at(sh, at);
+        let ad = b.deref_var(a).unwrap();
+        let al = load(&mut b, ad, 4);
+        let bd = b.deref_var(bv).unwrap();
+        let bl = load(&mut b, bd, 4);
+        let z = b.imm(32, 0).unwrap();
+        let ubo = [
+            Ix::Set(NirIndex::Access, 0),
+            Ix::Set(NirIndex::AlignMul, 1073741824),
+            Ix::Set(NirIndex::AlignOffset, 0),
+            Ix::Set(NirIndex::RangeBase, 0),
+            Ix::Set(NirIndex::Range, 4),
+        ];
+        let t = b.intrinsic(NirIntrinsic::LoadUbo, 1, 32, &[z, z], &ubo).unwrap();
+        let n = b.alu(NirOp::Fneg, &[al.into()]).unwrap();
+        let d = b.alu(NirOp::Fadd, &[bl.into(), n.into()]).unwrap();
+        let m = b.alu_comps(NirOp::Fmul, 4, &[AluSrc::swz(t, &[0, 0, 0, 0]), d.into()]).unwrap();
+        let s = b.alu(NirOp::Fadd, &[al.into(), m.into()]).unwrap();
+        let o = b.deref_var(pos).unwrap();
+        store(&mut b, o, s, 4, 0xf);
+    }
+
+    /// Each vec4 operation splits into four scalars and a `vec4`; the next
+    /// operation reads the `vec4`. Mesa's dump after the pass.
+    #[test]
+    fn vector_operations_split_as_mesa_splits_them() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        mix_before(&mut sh);
+        assert!(printed(&mut sh).contains("    32x4   %8 = fmul %5.xxxx, %7\n"));
+        assert_eq!(lower_alu_width(&mut sh), Ok(true));
+        let want = "
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &a (shader_in highp vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    32     %2 = deref_var &b (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = load_const (0x00000000)
+    32     %5 = @load_ubo (%4 (0x0), %4 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32     %6 = fneg %1.x
+    32     %7 = fneg %1.y
+    32     %8 = fneg %1.z
+    32     %9 = fneg %1.w
+    32x4  %10 = vec4 %6, %7, %8, %9
+    32    %11 = fadd %3.x, %10.x
+    32    %12 = fadd %3.y, %10.y
+    32    %13 = fadd %3.z, %10.z
+    32    %14 = fadd %3.w, %10.w
+    32x4  %15 = vec4 %11, %12, %13, %14
+    32    %16 = fmul %5, %15.x
+    32    %17 = fmul %5, %15.y
+    32    %18 = fmul %5, %15.z
+    32    %19 = fmul %5, %15.w
+    32x4  %20 = vec4 %16, %17, %18, %19
+    32    %21 = fadd %1.x, %20.x
+    32    %22 = fadd %1.y, %20.y
+    32    %23 = fadd %1.z, %20.z
+    32    %24 = fadd %1.w, %20.w
+    32x4  %25 = vec4 %21, %22, %23, %24
+    32    %26 = deref_var &gl_Position (shader_out highp vec4)
+                @store_deref (%26, %25) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+        assert_eq!(printed(&mut sh), want);
+        /* Everything is scalar or a vec now. */
+        assert_eq!(lower_alu_width(&mut sh), Ok(false));
+    }
+
+    /// `gl_Position = vec4(dot(a, b), dot(a.xy, b.zw), 0.0, 1.0);`: each
+    /// `fdot` becomes an `fmul` and `ffma_weak`s from the last lane down.
+    /// Mesa's dumps before and after the pass (as above).
+    #[test]
+    fn fdot_becomes_an_ffma_chain_from_the_last_lane() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let a = var(&mut sh, mode::SHADER_IN, 4, 1, "a");
+        let bv = var(&mut sh, mode::SHADER_IN, 4, 1, "b");
+        let pos = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let zero = b.imm_f32(0.0).unwrap();
+        let ad = b.deref_var(a).unwrap();
+        let al = load(&mut b, ad, 4);
+        let bd = b.deref_var(bv).unwrap();
+        let bl = load(&mut b, bd, 4);
+        let d4 = b.alu(NirOp::Fdot4, &[al.into(), bl.into()]).unwrap();
+        let d2 = b.alu(NirOp::Fdot2, &[AluSrc::swz(al, &[0, 1]), AluSrc::swz(bl, &[2, 3])]).unwrap();
+        let one = b.imm_f32(1.0).unwrap();
+        let v = b.alu(NirOp::Vec4, &[d4.into(), d2.into(), zero.into(), one.into()]).unwrap();
+        let o = b.deref_var(pos).unwrap();
+        store(&mut b, o, v, 4, 0xf);
+        let before = printed(&mut sh);
+        assert!(before.contains("    32     %6 = fdot2 %2.xy, %4.zw\n"), "{before}");
+        assert_eq!(lower_alu_width(&mut sh), Ok(true));
+        let want = "
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &b (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = fmul %2.w, %4.w
+    32     %6 = ffma_weak %2.z, %4.z, %5
+    32     %7 = ffma_weak %2.y, %4.y, %6
+    32     %8 = ffma_weak %2.x, %4.x, %7
+    32     %9 = fmul %2.y, %4.w
+    32    %10 = ffma_weak %2.x, %4.z, %9
+    32    %11 = load_const (0x3f800000 = 1.000000)
+    32x4  %12 = vec4 %8, %10, %0 (0x0), %11 (0x3f800000)
+    32    %13 = deref_var &gl_Position (shader_out highp vec4)
+                @store_deref (%13, %12) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+        assert_eq!(printed(&mut sh), want);
+    }
+
+    /// A lowering this port lacks is a refusal by name. None of these
+    /// opcodes is in `REACHABLE`, so the builder cannot make them; the
+    /// choice itself is checked.
+    #[test]
+    fn an_unported_lowering_is_refused() {
+        use super::super::PassError;
+        use super::switch_case;
+        for op in [NirOp::Fdph, NirOp::PackHalf2x16, NirOp::BallFequal4, NirOp::Bfdot2] {
+            assert!(matches!(switch_case(op), Err(PassError::Refused { pass: "nir_lower_alu_width", .. })), "{op:?}");
+        }
+        assert_eq!(switch_case(NirOp::Vec4), Ok(None));
+        assert_eq!(switch_case(NirOp::Pack64_2x32), Ok(None));
+        assert_eq!(switch_case(NirOp::Fdot3), Ok(Some(true)));
+        assert_eq!(switch_case(NirOp::Fadd), Ok(Some(false)));
+        assert_eq!(switch_case(NirOp::Pack32_4x8), Ok(Some(false)));
+    }
+}

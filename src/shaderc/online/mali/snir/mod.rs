@@ -50,6 +50,7 @@ mod io_fs_tests;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod lower_alu_width;
 pub mod lower_flrp;
 pub mod lower_vars_to_ssa;
 pub mod nir_builder;
