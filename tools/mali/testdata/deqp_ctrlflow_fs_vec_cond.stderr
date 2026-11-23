@@ -1,0 +1,541 @@
+MESA: debug: pandecode: dump command stream to file tools/mali/testdata/deqp_ctrlflow_fs_vec_cond.trace.python3.ctx-0.0000
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x592be909, 0xd942739b, 0x048ce883, 0x6bb65ea7, 0xf08ce0df, 0x28a3ccdd, 0x13c83f0e, 0x511da579}
+name: GLSL1
+next_stage: MESA_SHADER_FRAGMENT
+num_ubos: 2
+inputs_read: 15-17
+outputs_written: 0,32-33
+perspective_varyings: 32-33
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_int: 0x20
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 3
+outputs: 3
+decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_a (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 a (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec3 e (VARYING_SLOT_VAR1.xyz, 2, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // dEQP_Position
+    32     %2 = frcp %1.w
+    32     %3 = load_const (0xc7000000 = -32768.000000)
+    32     %4 = fmax %2, %3 (-32768.000000)
+    32     %5 = load_const (0x47000000 = 32768.000000)
+    32     %6 = fmin %4, %5 (32768.000000)
+    32     %7 = fmul %1.x, %6
+    32     %8 = fmul %1.y, %6
+    32     %9 = fmul %1.z, %6
+    32    %10 = load_const (0x00000001 = 0.000000)
+    32x3  %11 = @load_ubo (%10 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %12 = load_const (0x00000010 = 16)
+    32x3  %13 = @load_ubo (%10 (0x1), %12 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+    32    %14 = ffma %7, %11.x, %13.x
+    32    %15 = ffma %8, %11.y, %13.y
+    32    %16 = ffma %9, %11.z, %13.z
+    32    %17 = @load_idvs_output_buf_index_pan
+    32    %18 = load_const (0x3d000000 = 0.031250 = 1023410176)
+    32x2  %19 = @lea_buf_pan (%18 (0x3d000000), %17)
+    64    %20 = pack_64_2x32 %19
+                @store_global (%14, %20) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %21 = load_const (0x0000000000000004)
+    64    %22 = iadd %21 (0x4), %20
+                @store_global (%15, %22) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %23 = load_const (0x0000000000000008)
+    64    %24 = iadd %23 (0x8), %20
+                @store_global (%16, %24) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %25 = load_const (0x000000000000000c = 12)
+    64    %26 = iadd %25 (0xc), %20
+                @store_global (%6, %26) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                // succs: b1
+    block b1:
+}
+
+block0 {
+32      %44 = MOV.i32 r59
+32      %29 = MOV.i32 r61
+32      %28 = MOV.i32 r60
+32x4    %1 = LD_ATTR_IMM.table1.f32.v4 %28^, %29^, attribute_index:0
+32      %30, %31, %32, %33 = SPLIT.i32 %1^
+32      %2 = FRCP.f32 %33^
+32      %4 = FMAX.f32.nan_suppress %2^, u3
+32      %6 = FMIN.f32.nan_suppress %4^, u3[1]
+32      %7 = FMA.f32 %30^, %6, u256.neg
+32      %8 = FMA.f32 %31^, %6, u256.neg
+32      %9 = FMA.f32 %32^, %6, u256.neg
+32      %14 = FMA.f32 %7^, u0, u0[1]
+32      %15 = FMA.f32 %8^, u1, u1[1]
+32      %16 = FMA.f32 %9^, u2, u2[1]
+32x2    %19 = LEA_BUF_IMM.table13 %44^
+32      %46, %47 = SPLIT.i32 %19^
+        STORE.i32 %14^, %46, %47, byte_offset:0
+32x2    %52 = COLLECT.i32 u4, u256 
+32x2    %55 = COLLECT.i32 %46^, %47^ 
+32x2    %22 = SHADDX.s64 %52^, %55, shift:0
+32      %56, %57 = SPLIT.i32 %22^
+        STORE.i32 %15^, %56^, %57^, byte_offset:0
+32x2    %62 = COLLECT.i32 u4[1], u256 
+32x2    %24 = SHADDX.s64 %62^, %55, shift:0
+32      %66, %67 = SPLIT.i32 %24^
+        STORE.i32 %16^, %66^, %67^, byte_offset:0
+32x2    %72 = COLLECT.i32 u5, u256 
+32x2    %26 = SHADDX.s64 %72^, %55^, shift:0
+32      %76, %77 = SPLIT.i32 %26^
+        STORE.i32 %6^, %76^, %77^, byte_offset:0
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.table1.f32.v4 r60, r61, attribute_index:0
+        r3 = FRCP.f32 r3
+        r3 = FMAX.f32.nan_suppress r3, u3
+        r3 = FMIN.f32.nan_suppress r3, u3[1]
+        r0 = FMA.f32 r0, r3, u256.neg
+        r1 = FMA.f32 r1, r3, u256.neg
+        r2 = FMA.f32 r2, r3, u256.neg
+        r0 = FMA.f32 r0, u0, u0[1]
+        r1 = FMA.f32 r1, u1, u1[1]
+        r2 = FMA.f32 r2, u2, u2[1]
+        r4:r5 = LEA_BUF_IMM.table13 r59
+        STORE.i32 r0, r4, r5, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64 r6:r7, r4:r5, shift:0
+        STORE.i32 r1, r6, r7, byte_offset:0
+        r0 = MOV.i32 u4[1]
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r0:r1, r4:r5, shift:0
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r0 = MOV.i32 u5
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r0:r1, r4:r5, shift:0
+        STORE.i32 r3, r0, r1, byte_offset:0
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.table1.flow1.f32.v4 r60^, r61^, attribute_index:0
+        r3 = FRCP.f32 r3^
+        r3 = FMAX.f32.nan_suppress r3^, u3
+        r3 = FMIN.f32.nan_suppress r3^, u3[1]
+        r0 = FMA.f32 r0^, r3, u256.neg
+        r1 = FMA.f32 r1^, r3, u256.neg
+        r2 = FMA.f32 r2^, r3, u256.neg
+        r0 = FMA.f32 r0^, u0, u0[1]
+        r1 = FMA.f32 r1^, u1, u1[1]
+        r2 = FMA.f32 r2^, u2, u2[1]
+        r4:r5 = LEA_BUF_IMM.table13.flow2 r59^
+        STORE.i32 r0, r4, r5, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64.flow4 r6:r7^, r4:r5, shift:0
+        STORE.i32 r1, r6^, r7^, byte_offset:0
+        r0 = MOV.i32 u4[1]
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow1 r0:r1^, r4:r5, shift:0
+        STORE.i32 r2, r0^, r1^, byte_offset:0
+        r0 = MOV.i32 u5
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow2 r0:r1^, r4:r5^, shift:0
+        STORE.i32.flow15 r3, r0^, r1^, byte_offset:0
+}
+
+   LD_ATTR_IMM.v4.f32.slot0.wait0 @r0:r1:r2:r3, r60^, r61^, index:0x0, table:0x1
+   FRCP.f32 r3, r3^
+   FMAX.f32 r3, r3^, u3.w0
+   FMIN.f32 r3, r3^, u3.w1
+   FMA.f32 r0, r0^, r3, 0x0.neg
+   FMA.f32 r1, r1^, r3, 0x0.neg
+   FMA.f32 r2, r2^, r3, 0x0.neg
+   FMA.f32 r0, r0^, u0.w0, u0.w1
+   FMA.f32 r1, r1^, u1.w0, u1.w1
+   FMA.f32 r2, r2^, u2.w0, u2.w1
+   LEA_BUF_IMM.slot1.wait1 @r4:r5, r59^, table:0xD, index:0x0
+   STORE.i32.istream.slot2 @r0, [r4:r5], offset:0
+   MOV.i32 r6, u4.w0
+   MOV.i32 r7, 0x0
+   SHADDX.s64.wait2 [r6:r7], [r6^:r7^], [r4:r5], shift:0x0
+   STORE.i32.istream.slot0 @r1, [r6^:r7^], offset:0
+   MOV.i32 r0, u4.w1
+   MOV.i32 r1, 0x0
+   SHADDX.s64.wait0 [r0:r1], [r0^:r1^], [r4:r5], shift:0x0
+   STORE.i32.istream.slot1 @r2, [r0^:r1^], offset:0
+   MOV.i32 r0, u5.w0
+   MOV.i32 r1, 0x0
+   SHADDX.s64.wait1 [r0:r1], [r0^:r1^], [r4^:r5^], shift:0x0
+   STORE.i32.istream.slot2.end @r3, [r0^:r1^], offset:0
+
+MESA_SHADER_POSITION shader: 24 instrs, 6.000000 cycles, 0.093750 fma, 0.218750 cvt, 0.062500 sfu, 0.328125 alu, 0.000000 v, 0.000000 t, 6.000000 ls, 256 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 11 registers used, 6 uniforms used
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x592be909, 0xd942739b, 0x048ce883, 0x6bb65ea7, 0xf08ce0df, 0x28a3ccdd, 0x13c83f0e, 0x511da579}
+name: GLSL1
+next_stage: MESA_SHADER_FRAGMENT
+num_ubos: 2
+inputs_read: 15-17
+outputs_written: 0,32-33
+perspective_varyings: 32-33
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_int: 0x20
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 3
+outputs: 3
+decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_a (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_e (VERT_ATTRIB_GENERIC2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 a (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec3 e (VARYING_SLOT_VAR1.xyz, 2, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = @load_idvs_output_buf_index_pan
+    32     %2 = load_const (0x3d000000 = 0.031250 = 1023410176)
+    32x2   %3 = @lea_buf_pan (%2 (0x3d000000), %1)
+    64     %4 = pack_64_2x32 %3
+    32x4   %5 = @load_input (%0 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // a_a
+    32     %6 = mov %5.x
+                @store_global (%6, %4) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64     %7 = load_const (0x0000000000000004)
+    64     %8 = iadd %7 (0x4), %4
+    32     %9 = mov %5.y
+                @store_global (%9, %8) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %10 = load_const (0x0000000000000008)
+    64    %11 = iadd %10 (0x8), %4
+    32    %12 = mov %5.z
+                @store_global (%12, %11) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %13 = load_const (0x000000000000000c = 12)
+    64    %14 = iadd %13 (0xc), %4
+    32    %15 = mov %5.w
+                @store_global (%15, %14) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %16 = load_const (0x0000000000000010 = 16)
+    64    %17 = iadd %4, %16 (0x10)
+    32x3  %18 = @load_input (%0 (0x0)) (base=16777218, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // a_e
+    32    %19 = mov %18.x
+                @store_global (%19, %17) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %20 = load_const (0x0000000000000014 = 20)
+    64    %21 = iadd %20 (0x14), %4
+    32    %22 = mov %18.y
+                @store_global (%22, %21) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %23 = load_const (0x0000000000000018 = 24)
+    64    %24 = iadd %23 (0x18), %4
+    32    %25 = mov %18.z
+                @store_global (%25, %24) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+                // succs: b1
+    block b1:
+}
+
+block0 {
+32      %32 = MOV.i32 r61
+32      %31 = MOV.i32 r60
+32      %27 = MOV.i32 r59
+32x2    %3 = LEA_BUF_IMM.table13 %27^
+32      %29, %30 = SPLIT.i32 %3^
+32x4    %5 = LD_ATTR_IMM.table1.f32.v4 %31, %32, attribute_index:1
+32      %33, %34, %35, %36 = SPLIT.i32 %5^
+        STORE.i32 %33^, %29, %30, byte_offset:0
+32x2    %41 = COLLECT.i32 u4, u256 
+32x2    %44 = COLLECT.i32 %29^, %30^ 
+32x2    %8 = SHADDX.s64 %41^, %44, shift:0
+32      %45, %46 = SPLIT.i32 %8^
+        STORE.i32 %34^, %45^, %46^, byte_offset:0
+32x2    %51 = COLLECT.i32 u4[1], u256 
+32x2    %11 = SHADDX.s64 %51^, %44, shift:0
+32      %55, %56 = SPLIT.i32 %11^
+        STORE.i32 %35^, %55^, %56^, byte_offset:0
+32x2    %61 = COLLECT.i32 u5, u256 
+32x2    %14 = SHADDX.s64 %61^, %44, shift:0
+32      %65, %66 = SPLIT.i32 %14^
+        STORE.i32 %36^, %65^, %66^, byte_offset:0
+32x2    %74 = COLLECT.i32 u5[1], u256 
+32x2    %17 = SHADDX.s64 %44, %74^, shift:0
+32      %75, %76 = SPLIT.i32 %17^
+32x3    %18 = LD_ATTR_IMM.table1.f32.v3 %31^, %32^, attribute_index:2
+32      %77, %78, %79 = SPLIT.i32 %18^
+        STORE.i32 %77^, %75^, %76^, byte_offset:0
+32x2    %84 = COLLECT.i32 u6, u256 
+32x2    %21 = SHADDX.s64 %84^, %44, shift:0
+32      %88, %89 = SPLIT.i32 %21^
+        STORE.i32 %78^, %88^, %89^, byte_offset:0
+32x2    %94 = COLLECT.i32 u6[1], u256 
+32x2    %24 = SHADDX.s64 %94^, %44^, shift:0
+32      %98, %99 = SPLIT.i32 %24^
+        STORE.i32 %79^, %98^, %99^, byte_offset:0
+}
+
+block0 {
+        r0:r1 = LEA_BUF_IMM.table13 r59
+        r2:r3:r4:r5 = LD_ATTR_IMM.table1.f32.v4 r60, r61, attribute_index:1
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64 r6:r7, r0:r1, shift:0
+        STORE.i32 r3, r6, r7, byte_offset:0
+        r2 = MOV.i32 u4[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r4, r2, r3, byte_offset:0
+        r2 = MOV.i32 u5
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r5, r2, r3, byte_offset:0
+        r2 = MOV.i32 u5[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r0:r1, r2:r3, shift:0
+        r4:r5:r6 = LD_ATTR_IMM.table1.f32.v3 r60, r61, attribute_index:2
+        STORE.i32 r4, r2, r3, byte_offset:0
+        r2 = MOV.i32 u6
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r5, r2, r3, byte_offset:0
+        r2 = MOV.i32 u6[1]
+        r3 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r6, r0, r1, byte_offset:0
+}
+
+block0 {
+        r0:r1 = LEA_BUF_IMM.table13 r59^
+        r2:r3:r4:r5 = LD_ATTR_IMM.table1.flow3.f32.v4 r60, r61, attribute_index:1
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64.flow4 r6:r7^, r0:r1, shift:0
+        STORE.i32 r3, r6^, r7^, byte_offset:0
+        r2 = MOV.i32 u4[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64.flow1 r2:r3^, r0:r1, shift:0
+        STORE.i32 r4, r2^, r3^, byte_offset:0
+        r2 = MOV.i32 u5
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64.flow2 r2:r3^, r0:r1, shift:0
+        STORE.i32 r5, r2^, r3^, byte_offset:0
+        r2 = MOV.i32 u5[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r0:r1, r2:r3^, shift:0
+        r4:r5:r6 = LD_ATTR_IMM.table1.flow5.f32.v3 r60^, r61^, attribute_index:2
+        STORE.i32 r4, r2^, r3^, byte_offset:0
+        r2 = MOV.i32 u6
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64.flow2 r2:r3^, r0:r1, shift:0
+        STORE.i32 r5, r2^, r3^, byte_offset:0
+        r2 = MOV.i32 u6[1]
+        r3 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow4 r2:r3^, r0:r1^, shift:0
+        STORE.i32.flow15 r6, r0^, r1^, byte_offset:0
+}
+
+   LEA_BUF_IMM.slot0 @r0:r1, r59^, table:0xD, index:0x0
+   LD_ATTR_IMM.v4.f32.slot1.wait01 @r2:r3:r4:r5, r60, r61, index:0x1, table:0x1
+   STORE.i32.estream.slot2 @r2, [r0:r1], offset:0
+   MOV.i32 r6, u4.w0
+   MOV.i32 r7, 0x0
+   SHADDX.s64.wait2 [r6:r7], [r6^:r7^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot0 @r3, [r6^:r7^], offset:0
+   MOV.i32 r2, u4.w1
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait0 [r2:r3], [r2^:r3^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot1 @r4, [r2^:r3^], offset:0
+   MOV.i32 r2, u5.w0
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait1 [r2:r3], [r2^:r3^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot2 @r5, [r2^:r3^], offset:0
+   MOV.i32 r2, u5.w1
+   MOV.i32 r3, 0x0
+   SHADDX.s64 [r2:r3], [r0:r1], [r2^:r3^], shift:0x0
+   LD_ATTR_IMM.v3.f32.slot0.wait02 @r4:r5:r6, r60^, r61^, index:0x2, table:0x1
+   STORE.i32.estream.slot1 @r4, [r2^:r3^], offset:0
+   MOV.i32 r2, u6.w0
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait1 [r2:r3], [r2^:r3^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot2 @r5, [r2^:r3^], offset:0
+   MOV.i32 r2, u6.w1
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait2 [r0:r1], [r2^:r3^], [r0^:r1^], shift:0x0
+   STORE.i32.estream.slot0.end @r6, [r0^:r1^], offset:0
+
+MESA_SHADER_VARYING shader: 28 instrs, 10.000000 cycles, 0.000000 fma, 0.375000 cvt, 0.000000 sfu, 0.375000 alu, 0.000000 v, 0.000000 t, 10.000000 ls, 256 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 11 registers used, 7 uniforms used
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x86dccaf8, 0x20e1d497, 0x1f9465d4, 0x5369f2dc, 0x5a21a97f, 0x6834e3d1, 0x97675732, 0x8791161a}
+name: GLSL1
+prev_stage: MESA_SHADER_VERTEX
+num_ubos: 2
+inputs_read: 32-33
+outputs_written: 4-11
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+bit_sizes_int: 0x21
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 2
+outputs: 8
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec3 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xyz, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000010 = 0.000000 = 16)
+    32x3   %2 = @load_var_buf_pan (%1 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    16x2   %3 = f2f16 %2.xy
+    16x2   %4 = feq_pan %3.yx, %3.yx // preserve:inf,nan
+    32     %5 = i2i32 %4.x
+    32     %6 = feq_pan %2.z, %2.z // preserve:inf,nan
+    32     %7 = iand %6, %5
+    32     %8 = i2i32 %4.y
+    32     %9 = iand %7, %8
+    32    %10 = load_const (0x3f800000 = 1065353216)
+    32    %11 = load_const (0x00000000)
+    32x4  %12 = @load_var_buf_pan (%11 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32    %13 = bcsel_pan %9, %10 (0x3f800000), %12.w
+    32    %14 = bcsel_pan %9, %11 (0x0), %12.z
+    32    %15 = load_const (0x3f400000 = 1061158912)
+    32    %16 = bcsel_pan %9, %15 (0x3f400000), %12.x
+    32    %17 = bcsel_pan %9, %11 (0x0), %12.y
+    16    %18 = f2f16 %13
+    16    %19 = f2f16 %14
+    16    %20 = f2f16 %16
+    16    %21 = f2f16 %17
+    32    %22 = @load_cumulative_coverage_pan
+    32    %23 = @atest_pan (%22, %21)
+    64    %24 = @load_blend_descriptor_pan (base=0)
+    16x4  %25 = vec4 %18, %19, %20, %21
+                @blend_pan (%23, %24, %25) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+
+block0 {
+32      %38 = MOV.i32 r60
+32      %27 = MOV.i32 r61
+32x3    %2 = LD_VAR_BUF_IMM.f32.v3.f32.f32.center.store %27, index:16
+32      %28, %29, %30 = SPLIT.i32 %2^
+32      %3 = V2F32_TO_V2F16 %28^, %29^
+32      %4 = FCMP_OR.v2f16.eq.m1 %3^.h10, %3.h10, u256
+32      %5 = S16_TO_S32 %4.h00
+32      %6 = FCMP_OR.f32.eq.m1 %30^, %30, u256
+32      %7 = LSHIFT_AND.i32 %6^, %5^, u256.b0
+32      %8 = S16_TO_S32 %4^.h11
+32      %9 = LSHIFT_AND.i32 %7^, %8^, u256.b0
+32x4    %12 = LD_VAR_BUF_IMM.f32.v4.f32.f32.center.store %27^, index:0
+32      %33, %34, %35, %36 = SPLIT.i32 %12^
+32      %13 = CSEL.u32.eq %9, u256, %36^, u264
+32      %14 = CSEL.u32.eq %9, u256, %35^, u256
+32      %16 = CSEL.u32.eq %9, u256, %33^, u2
+32      %17 = CSEL.u32.eq %9^, u256, %34^, u256
+32      %18.h00 = FADD.f32 %13^, u256.neg
+32      %19.h00 = FADD.f32 %14^, u256.neg
+32      %20.h00 = FADD.f32 %16^, u256.neg
+32      %21.h00 = FADD.f32 %17^, u256.neg
+32      %23 = ATEST %38^, %21.h00, atest-param
+32      %42 = MKVEC.v2i16 %18^.h00, %19^.h00
+32      %43 = MKVEC.v2i16 %20^.h00, %21^.h00
+32x2    %41 = COLLECT.i32 %42^, %43^ 
+32      %44 = BLEND.f16 %41^, %23^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
+block0 {
+        r0:r1:r2 = LD_VAR_BUF_IMM.f32.v3.f32.f32.center.store r61, index:16
+        r0 = V2F32_TO_V2F16 r0, r1
+        r0 = FCMP_OR.v2f16.eq.m1 r0.h10, r0.h10, u256
+        r1 = S16_TO_S32 r0.h00
+        r2 = FCMP_OR.f32.eq.m1 r2, r2, u256
+        r1 = LSHIFT_AND.i32 r2, r1, u256.b0
+        r0 = S16_TO_S32 r0.h11
+        r0 = LSHIFT_AND.i32 r1, r0, u256.b0
+        r2:r3:r4:r5 = LD_VAR_BUF_IMM.f32.v4.f32.f32.center.store r61, index:0
+        r1 = CSEL.u32.eq r0, u256, r5, u264
+        r4 = CSEL.u32.eq r0, u256, r4, u256
+        r2 = CSEL.u32.eq r0, u256, r2, u2
+        r0 = CSEL.u32.eq r0, u256, r3, u256
+        r1.h00 = FADD.f32 r1, u256.neg
+        r3.h00 = FADD.f32 r4, u256.neg
+        r2.h00 = FADD.f32 r2, u256.neg
+        r0.h00 = FADD.f32 r0, u256.neg
+        r60 = ATEST r60, r0.h00, atest-param
+        r1 = MKVEC.v2i16 r1.h00, r3.h00
+        r2 = MKVEC.v2i16 r2.h00, r0.h00
+        r0 = MOV.i32 r1
+        r1 = MOV.i32 r2
+        r48 = BLEND.f16 r0:r1, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
+block0 {
+        r0:r1:r2 = LD_VAR_BUF_IMM.f32.flow1.v3.f32.f32.center.store r61, index:16
+        r0 = V2F32_TO_V2F16.flow13 r0^, r1^
+        r0 = FCMP_OR.v2f16.eq.m1 r0^.h10, r0^.h10, u256
+        r1 = S16_TO_S32 r0.h00
+        r2 = FCMP_OR.f32.eq.m1 r2^, r2^, u256
+        r1 = LSHIFT_AND.i32 r2^, r1^, u256.b0
+        r0 = S16_TO_S32 r0^.h11
+        r0 = LSHIFT_AND.i32 r1^, r0^, u256.b0
+        r2:r3:r4:r5 = LD_VAR_BUF_IMM.f32.flow2.v4.f32.f32.center.store r61^, index:0
+        r1 = CSEL.u32.eq r0, u256, r5^, u264
+        r4 = CSEL.u32.eq r0, u256, r4^, u256
+        r2 = CSEL.u32.eq r0, u256, r2^, u2
+        r0 = CSEL.u32.eq r0^, u256, r3^, u256
+        r1.h00 = FADD.f32 r1^, u256.neg
+        r3.h00 = FADD.f32 r4^, u256.neg
+        r2.h00 = FADD.f32 r2^, u256.neg
+        r0.h00 = FADD.f32.flow8 r0^, u256.neg
+        r60 = ATEST.flow1 r60^, r0.h00, atest-param
+        r1 = MKVEC.v2i16 r1^.h00, r3^.h00
+        r2 = MKVEC.v2i16 r2^.h00, r0^.h00
+        r0 = MOV.i32 r1^
+        r1 = MOV.i32.flow9 r2^
+        r48 = BLEND.flow15.f16 r0:r1, r60^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:2, sr_count_2:2
+}
+
+   LD_VAR_BUF_IMM.f32.slot0.v3.src_f32.center.store.wait0 @r0:r1:r2, r61, index:0x10
+   V2F32_TO_V2F16.discard r0, r0^, r1^
+   FCMP_OR.v2f16.eq.m1 r0, r0^.h10, r0^.h10, 0x0
+   S16_TO_S32 r1, r0.h0
+   FCMP_OR.f32.eq.m1 r2, r2^, r2^, 0x0
+   LSHIFT_AND.i32 r1, r2^, 0x0.b00, r1^
+   S16_TO_S32 r0, r0^.h1
+   LSHIFT_AND.i32 r0, r1^, 0x0.b00, r0^
+   LD_VAR_BUF_IMM.f32.slot1.v4.src_f32.center.store.wait1 @r2:r3:r4:r5, r61^, index:0x0
+   CSEL.u32.eq r1, r0, 0x0, r5^, 0x3F800000
+   CSEL.u32.eq r4, r0, 0x0, r4^, 0x0
+   CSEL.u32.eq r2, r0, 0x0, r2^, u2.w0
+   CSEL.u32.eq r0, r0^, 0x0, r3^, 0x0
+   FADD.f32 r1.h0, r1^, 0x0.neg
+   FADD.f32 r3.h0, r4^, 0x0.neg
+   FADD.f32 r2.h0, r2^, 0x0.neg
+   FADD.f32.wait0126 r0.h0, r0^, 0x0.neg
+   ATEST.wait0 @r60, r60^, r0.h0, atest_datum.w0
+   MKVEC.v2i16 r1, r1^.h0, r3^.h0
+   MKVEC.v2i16 r2, r2^.h0, r0^.h0
+   MOV.i32 r0, r1^
+   MOV.i32.wait r1, r2^
+   BLEND.slot2.v4.f16.end @r0:r1, blend_descriptor_0.w0, r60, target:0x0
+   IADD_IMM.i32 r48, 0x0, #0x0
+   BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1
+
+
+MESA_SHADER_FRAGMENT shader: 25 instrs, 0.875000 cycles, 0.062500 fma, 0.234375 cvt, 0.125000 sfu, 0.328125 alu, 0.875000 v, 0.000000 t, 0.000000 ls, 256 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 9 registers used, 3 uniforms used

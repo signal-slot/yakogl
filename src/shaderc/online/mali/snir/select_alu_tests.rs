@@ -6,12 +6,14 @@
 //! --uniform-values, as S11c's and S11d's) whose draw's words equal its
 //! expect.json in every region and whose fragment print is Mesa's select
 //! print; the reference selects to Mesa's words and its record names the
-//! row.
+//! row. Every row of [`emit::NIR_ROWS`], which the walks never draw, is
+//! drawn here.
 
 extern crate std;
 use std::boxed::Box;
 use std::string::ToString;
 
+use super::super::bir::Cmpf;
 use super::super::emit::{self, Alu, Row};
 use super::select_tests::{fragment_dump, fs_program, fs_reference, Verdict};
 use crate::shaderc::online::store;
@@ -44,11 +46,36 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 /// A mediump `&&`, `||` and `^^` of one lane: `LSHIFT_AND.v2i16`,
 /// `LSHIFT_OR.v2i16`, `LSHIFT_XOR.v2i16` with the second source's swizzle
 /// left to `bi_lower_swizzle` (bifrost_compile.c:3375-3385).
+const LOGIC_16: [(&str, Row); 3] = [
+    ("intbool_76_boolany", row(Alu::Iand, 16, 1)),
+    ("intbool_76_boolany", row(Alu::Ior, 16, 1)),
+    ("deqp_intval_opfs_logical_xor", row(Alu::Ixor, 16, 1)),
+];
+
 #[test]
 fn the_16bit_logic_rows_select_as_mesa() {
-    rows_select_as_mesa(&[
-        ("intbool_76_boolany", row(Alu::Iand, 16, 1)),
-        ("intbool_76_boolany", row(Alu::Ior, 16, 1)),
-        ("deqp_intval_opfs_logical_xor", row(Alu::Ixor, 16, 1)),
-    ]);
+    rows_select_as_mesa(&LOGIC_16);
+}
+
+/// A mediump `==` and `!=` of floats, one lane and two: `FCMP_OR.v2f16`
+/// `.eq` / `.ne` (`bi_fcmp_to(b, 16, ..)`, bifrost_compile.c:3267-3272).
+const FCMP_16: [(&str, Row); 4] = [
+    ("deqp_arith_op_angle_atan2_fs_mediump", row(Alu::Fcmp(Cmpf::Eq), 16, 1)),
+    ("deqp_ctrlflow_fs_vec_cond", row(Alu::Fcmp(Cmpf::Eq), 16, 2)),
+    ("deqp_arith_other_storeoutput_fs_mediump", row(Alu::Fcmp(Cmpf::Ne), 16, 1)),
+    ("deqp_arith_other_storeoutput_fs_mediump", row(Alu::Fcmp(Cmpf::Ne), 16, 2)),
+];
+
+#[test]
+fn the_16bit_float_compare_rows_select_as_mesa() {
+    rows_select_as_mesa(&FCMP_16);
+}
+
+/// Every row of [`emit::NIR_ROWS`] is one of the lists above.
+#[test]
+fn every_nir_row_is_drawn_by_an_equal_reference() {
+    let lists: [&[(&str, Row)]; 2] = [&LOGIC_16, &FCMP_16];
+    for (r, what) in emit::NIR_ROWS {
+        assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
+    }
 }
