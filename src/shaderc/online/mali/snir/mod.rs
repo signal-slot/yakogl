@@ -170,6 +170,7 @@ pub mod metadata {
     pub const BLOCK_INDEX: u32 = 0x1;
     pub const DOMINANCE: u32 = 0x2;
     pub const LIVE_DEFS: u32 = 0x4;
+    pub const LOOP_ANALYSIS: u32 = 0x10;
     pub const INSTR_INDEX: u32 = 0x20;
     pub const DIVERGENCE: u32 = 0x40;
     pub const DOMINANCE_LCA: u32 = 0x80;
@@ -766,6 +767,13 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// mode).
     pub fn var_mut(&mut self, v: VarId) -> &mut Var<'a> {
         &mut self.vars[v.ix()]
+    }
+
+    /// Take a variable out of its list, as `nir_remove_dead_variables`
+    /// does (nir_remove_dead_variables.c:155-157): its mode becomes 0, the
+    /// mark Mesa reads for "dead", and no walk of a mode finds it again.
+    pub fn var_remove(&mut self, v: VarId) {
+        self.vars[v.ix()].mode = 0;
     }
 
     pub fn num_vars(&self) -> u32 {
@@ -1483,6 +1491,26 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// does): keep only the `preserved` metadata.
     pub fn metadata_preserve(&mut self, preserved: u32) {
         self.imp.valid_metadata &= preserved;
+    }
+
+    /// `nir_progress` (nir_metadata.c:72-96): on progress keep only the
+    /// `preserved` metadata, else keep all; returns `progress`.
+    pub fn progress(&mut self, progress: bool, preserved: u32) -> bool {
+        if progress {
+            self.metadata_preserve(preserved);
+        }
+        progress
+    }
+
+    /// The impl's one block: a pass ported on step 1's shape
+    /// (docs/notes/mali-shader-nir.md, section 2.3) refuses more blocks by
+    /// name until it walks control flow (milestone M4).
+    pub fn one_block(&self, pass: &'static str) -> Result<BlockId, PassError> {
+        let body = self.imp.body;
+        match self.cf(body.first).kind {
+            CfKind::Block(b) if body.first == body.last => Ok(b),
+            _ => Err(PassError::Refused { pass, shape: "control flow (more than one block)" }),
+        }
     }
 
     /// `nir_index_ssa_defs` (nir.c:2205-2219): number the defs top to

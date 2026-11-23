@@ -517,3 +517,21 @@ fn store_var_masks_as_the_generated_builder() {
     let stores: Vec<i32> = sh.block_instrs(sh.start_block()).filter_map(|i| sh.index(i, NirIndex::WriteMask)).collect();
     assert_eq!(stores, [0b10, 0b11]);
 }
+
+/// `nir_index_ssa_defs` (nir.c:2205-2219) numbers the defs in block order,
+/// whatever order they were inserted in, and sets `ssa_alloc` to the count.
+#[test]
+fn index_ssa_defs_numbers_in_program_order() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let c = build(&mut sh);
+    let yi = sh.def_instr(c.y);
+    let mut bld = Builder::at(&mut sh, Cursor::BeforeInstr(yi));
+    let w = bld.alu(NirOp::Fneg, &[c.a.into()]).unwrap();
+    assert_eq!(sh.def(w).index, 5);
+    sh.instr_remove(sh.def_instr(c.z));
+    sh.index_ssa_defs();
+    assert_eq!([c.a, c.b, c.x, w, c.y].map(|d| sh.def(d).index), [0, 1, 2, 3, 4]);
+    assert_eq!(sh.imp.ssa_alloc, 5);
+}
