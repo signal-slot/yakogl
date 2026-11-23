@@ -249,6 +249,25 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       nir_lower_mem_access_bit_sizes.c, pan_nir_lower_vs_outputs.c,
       bifrost_nir.c); Copyright (C) 2022 Alyssa Rosenzweig and Copyright
       (C) 2025 Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_alu_width.rs, lower_flrp.rs,
+      lower_vars_to_ssa.rs, opt_move.rs, opt_shrink_vectors.rs,
+      opt_sink.rs, opt_vectorize.rs and remove_dead_variables.rs:
+      transcribed from src/compiler/nir/nir_lower_alu_width.c,
+      nir_lower_flrp.c, nir_lower_vars_to_ssa.c, nir_phi_builder.c,
+      nir_deref.c, nir_opt_move.c, nir_opt_shrink_vectors.c,
+      nir_opt_sink.c, nir_opt_vectorize.c, nir_remove_dead_variables.c,
+      nir.c, nir_builder.c and src/panfrost/compiler/bifrost/bifrost_nir.c
+      (bi_vectorize_filter). Copyright (C) 2014-2015 Broadcom
+      (nir_lower_alu_width.c, nir_builder.c); Copyright (C) 2014, 2016,
+      2018 Intel Corporation (nir_lower_flrp.c, nir_lower_vars_to_ssa.c,
+      nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+      nir_remove_dead_variables.c, nir.c); Copyright (C) 2015 Connor
+      Abbott (nir_opt_vectorize.c); Copyright (C) 2018 Red Hat
+      (nir_opt_sink.c); Copyright (C) 2019 Valve Corporation
+      (nir_opt_move.c, nir_opt_sink.c); Copyright (C) 2020 Google LLC
+      (nir_opt_shrink_vectors.c); Copyright (C) 2020, 2026 Collabora,
+      Ltd., Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025
+      Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014

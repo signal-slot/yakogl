@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2014 Intel Corporation
+// SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
+// SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
+// SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_alu_width.c, nir.c
 // (nir_function_impl_lower_instructions) and
 // src/panfrost/compiler/bifrost/bifrost_nir.c (bi_vectorize_filter) (MIT;

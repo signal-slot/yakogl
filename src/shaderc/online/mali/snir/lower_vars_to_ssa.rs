@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2016 Intel Corporation
+// SPDX-FileCopyrightText: 2018 Intel Corporation
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_vars_to_ssa.c,
 // nir_phi_builder.c and nir_deref.c (nir_deref_instr_has_complex_use)
 // (MIT; holders from those files' headers). The upstream part stays under
