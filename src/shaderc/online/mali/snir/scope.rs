@@ -6,7 +6,7 @@
 //! A stage is in the class when its body is one block of float values, all
 //! at full precision, with no look-up, no discard, no system value, no
 //! invariant output and nothing the link moves. Every other stage is a
-//! [`Refusal`] that names the first condition it breaks, so a count over
+//! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
 //! Three conditions are not in the note's table; they come from Mesa's NIR
@@ -28,23 +28,10 @@
 use crate::shaderc::online::ir::{AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ValueId, ValueKind};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
-use super::super::MaliError;
+use super::PassError;
 
-/// Why the shader NIR does not take a stage, or could not build it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Refusal {
-    /// A shape outside the step-1 class or outside the translation's
-    /// rules, by name.
-    Shape(&'static str),
-    /// The compiler's own refusal (out of scratch, an unreachable opcode).
-    Error(MaliError),
-}
-
-impl From<MaliError> for Refusal {
-    fn from(e: MaliError) -> Refusal {
-        Refusal::Error(e)
-    }
-}
+/// The pass name of the classifier's refusals.
+pub const PASS: &str = "scope::owns";
 
 /// What the program's link does to the stage (the facts the old path takes
 /// from `tests/mali_ref/mod.rs` `compile_pair`): step 1 takes only a stage
@@ -63,8 +50,8 @@ pub struct Link {
 /// Whether step 1 takes the stage `m` (the front end's module, before
 /// `glsl::passes_nir`), under the link facts `link`; `fp16` says whether a
 /// uniform is declared mediump or lowp.
-pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<(), Refusal> {
-    let out = |what| Err(Refusal::Shape(what));
+pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError> {
+    let out = |what| Err(PassError::Refused { pass: PASS, shape: what });
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return out("a stage other than vertex or fragment");
     }
@@ -120,6 +107,12 @@ pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<
     if m.uses_front_facing {
         return out("gl_FrontFacing");
     }
+    /* glsl_to_nir makes a call's parameters and return value variables,
+     * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until
+     * nir_lower_vars_to_ssa; the inlined IR has no trace of them */
+    if m.inlined_calls {
+        return out("a user-defined function call (Mesa's parameter and return variables)");
+    }
     /* a varying or an attribute declared mediump or lowp: its store or
      * read becomes 16-bit in nir_lower_mediump_io (bifrost_nir.c:914-916),
      * which is M3 (the note's section 5, row L4); the built-ins keep
@@ -144,8 +137,8 @@ pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<
 }
 
 /// The conditions of section 1 on one instruction.
-fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), Refusal> {
-    let out = |what| Err(Refusal::Shape(what));
+fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
+    let out = |what| Err(PassError::Refused { pass: PASS, shape: what });
     match *op {
         Op::ConstF32(_) | Op::StoreOutput { .. } => {}
         Op::LoadUniform { dword_off, .. } => {
