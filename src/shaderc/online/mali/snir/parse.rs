@@ -106,7 +106,8 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
         } else if t.starts_with("impl ") {
             in_impl = true;
         } else if let Some(rest) = t.strip_prefix("if %") {
-            let n: usize = rest.trim_end_matches(" {").parse().unwrap();
+            /* `if %n {`, or `if %n (0x..) {` for a constant condition */
+            let n: usize = rest.trim_end_matches(" {").split(' ').next().unwrap().parse().unwrap();
             let mut b = Builder::at(rd.sh, rd.cursor);
             let nif = b.push_if(rd.defs[n]).unwrap();
             rd.cursor = b.cursor;
@@ -485,22 +486,28 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             return;
         } else if let Some(r) = rest.strip_prefix("deref_array &(*%") {
             /* `&(*%p)[c]`: a constant index is printed by value; the case's
-             * first 32-bit load_const of that value is taken as the index. */
+             * first 32-bit load_const of that value is taken as the index.
+             * `&(*%p)[%i]`: the index is the def `%i`. */
             let (p, r) = r.split_once(")[").unwrap();
-            let c: u64 = r.split(']').next().unwrap().parse().unwrap();
             let parent = self.defs[p.parse::<usize>().unwrap()];
-            let index = *self
-                .defs
-                .iter()
-                .find(|&&d| {
-                    !d.is_none() && {
-                        let i = self.sh.def_instr(d);
-                        matches!(self.sh.instr(i).kind, Kind::LoadConst { .. })
-                            && self.sh.def(d).bits == 32
-                            && self.sh.const_values(i) == [c]
-                    }
-                })
-                .unwrap();
+            let idx = r.split(']').next().unwrap();
+            let index = if let Some(i) = idx.strip_prefix('%') {
+                self.defs[i.parse::<usize>().unwrap()]
+            } else {
+                let c: u64 = idx.parse().unwrap();
+                *self
+                    .defs
+                    .iter()
+                    .find(|&&d| {
+                        !d.is_none() && {
+                            let i = self.sh.def_instr(d);
+                            matches!(self.sh.instr(i).kind, Kind::LoadConst { .. })
+                                && self.sh.def(d).bits == 32
+                                && self.sh.const_values(i) == [c]
+                        }
+                    })
+                    .unwrap()
+            };
             self.sh.deref_array_create(parent, index).unwrap()
         } else if let Some(r) = rest.strip_prefix("deref_var &") {
             let name = r.split(' ').next().unwrap();
