@@ -947,3 +947,42 @@ impl main {
 ";
     assert_eq!(got, want);
 }
+
+/// `nir_undef` (nir_builder.h:359-370) puts the `undef` at the top of the
+/// impl, wherever the cursor is (`nir_builder_instr_insert_at_top`,
+/// nir_builder.c:514-525); the cursor moves after it only when it was at
+/// the top (`nir_cursors_equal`, so the start of an empty block is its
+/// end).
+#[test]
+fn undef_goes_to_the_top_of_the_impl() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+    let start = sh.start_block();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let x = b.imm_f32(1.0).unwrap();
+    let u = b.undef(4, 32).unwrap();
+    let y = b.alu(NirOp::Fadd, &[x.into(), AluSrc::swz(u, &[0])]).unwrap();
+    let (xi, ui, yi) = (sh.def_instr(x), sh.def_instr(u), sh.def_instr(y));
+    assert_eq!(order(&sh, start), [ui, xi, yi]);
+
+    /* At the top, the cursor follows the new undef. */
+    let top = sh.before_impl();
+    let mut b = Builder::at(&mut sh, top);
+    let v = b.undef(1, 32).unwrap();
+    let w = b.imm_f32(2.0).unwrap();
+    let (vi, wi) = (sh.def_instr(v), sh.def_instr(w));
+    assert_eq!(order(&sh, start), [vi, wi, ui, xi, yi]);
+
+    /* An empty block's start is its end: the cursor follows too. */
+    let mut buf2 = vec![0u8; 1 << 16];
+    let arena2 = Arena::new(&mut buf2);
+    let mut sh2 = Shader::new(&arena2, Stage::Vertex).unwrap();
+    let at = sh2.after_impl();
+    let mut b = Builder::at(&mut sh2, at);
+    let p = b.undef(1, 32).unwrap();
+    let q = b.imm_f32(3.0).unwrap();
+    let start2 = sh2.start_block();
+    assert_eq!(order(&sh2, start2), [sh2.def_instr(p), sh2.def_instr(q)]);
+}
