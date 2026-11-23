@@ -309,6 +309,13 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (nir_lower_load_const_to_scalar.c, nir_opt_undef.c); Copyright (C)
       2019 Collabora, Ltd. (nir_lower_undef_to_zero.c); Apache-2.0 AND
       MIT.
+      src/shaderc/online/mali/snir/select.rs: transcribed from
+      src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
+      vertex cases of bi_emit_intrinsic and bi_emit_alu's source handling)
+      and compiler.h (bi_src_index, bi_def_index). Copyright (C) 2020,
+      2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig and
+      Copyright (C) 2025 Arm Ltd. (bifrost_compile.c); Copyright (C) 2020
+      Collabora Ltd. (compiler.h); Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
