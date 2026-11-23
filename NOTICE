@@ -312,7 +312,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
-      vertex cases of bi_emit_intrinsic and bi_emit_alu's source handling)
+      vertex and fragment cases of bi_emit_intrinsic, bi_emit_alu's moves,
+      packs and source handling)
       and compiler.h (bi_src_index, bi_def_index). Copyright (C) 2020,
       2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig and
       Copyright (C) 2025 Arm Ltd. (bifrost_compile.c); Copyright (C) 2020
