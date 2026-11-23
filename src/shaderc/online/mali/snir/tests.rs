@@ -510,6 +510,75 @@ impl main {
     assert_eq!(text, want);
 }
 
+/// A loop with a `break` under an `if` and a phi in its header, built as
+/// `nir_push_loop`, `nir_push_if` and `nir_jump` build it: the block
+/// before enters the header (`link_block_to_non_block`), the body's last
+/// block goes back to it (the loop's own edge, moved by `split_block_end`
+/// to the block after the `if`), and the `break` leaves the then side for
+/// the block after the loop (`nir_handle_add_jump`, nir_control_flow.c:
+/// 467-517), so the else side alone enters the block after the `if`. The
+/// phi's sources are added last, as a pass that builds one does. The
+/// text is the loop of deqp_loops_fs_cond_continue's fragment shader at
+/// selection (Mesa 26.2.1 drm-shim, `BIFROST_MESA_DEBUG=shaders`), cut
+/// to the counter, its test and the `break`, with `ilt` for `ige_pan`,
+/// and padded as Mesa pads a print of five defs.
+#[test]
+fn a_loop_with_a_break_links_as_mesa() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    let at = sh.after_impl();
+    let mut b = Builder::at(&mut sh, at);
+    let zero = b.imm(32, 0).unwrap();
+    let one = b.imm(32, 1).unwrap();
+    let lp = b.push_loop().unwrap();
+    let phi = b.sh.phi_create(1, 32).unwrap();
+    b.insert(phi).unwrap();
+    let counter = b.sh.instr(phi).def;
+    let c = b.alu(NirOp::Ilt, &[one.into(), counter.into()]).unwrap();
+    let nif = b.push_if(c).unwrap();
+    b.jump(JumpKind::Break).unwrap();
+    b.push_else(nif);
+    b.pop_if(nif);
+    let next = b.alu(NirOp::Iadd, &[counter.into(), one.into()]).unwrap();
+    b.pop_loop(lp);
+    let latch = sh.instr(sh.def_instr(next)).block;
+    let start = sh.start_block();
+    sh.phi_add_src(phi, start, zero).unwrap();
+    sh.phi_add_src(phi, latch, next).unwrap();
+    assert_eq!(uses(&sh, counter), vec![(sh.def_instr(c), 1), (sh.def_instr(next), 0)]);
+    let mut text = String::new();
+    print::function_impl(&mut sh, "main", &mut text).unwrap();
+    let want = "
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %2 = phi b0: %0 (0x0), b4: %4
+        1     %3 = ilt %1 (0x1), %2
+                   // succs: b2 b3
+        if %3 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %4 = iadd %2, %1 (0x1)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+
+";
+    assert_eq!(text, want);
+}
+
 /// `nir_store_var` cuts the write mask to the value's components; when
 /// nothing is left, `_nir_build_store_deref` writes them all
 /// (nir_builder_opcodes_h.py:139-141).
