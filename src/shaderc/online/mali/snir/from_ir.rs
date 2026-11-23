@@ -25,17 +25,19 @@
 //!   `const_temp` variable with a constant initializer, read through a
 //!   deref (glsl_to_nir.cpp:2833-2847); nir_lower_variable_initializers
 //!   stores the initializers at the top of main in the order of the
-//!   variables (nir_lower_variable_initializers.c:68-96). One `const_temp`
-//!   per read, of the lanes that read takes. This replaces the note's
-//!   "load_const at the first use": Mesa's NIR at this point has no other
-//!   form of a constant.
+//!   variables (nir_lower_variable_initializers.c:68-96), which is the
+//!   order glsl_to_nir visits the constants, so the order of their reads
+//!   ([`Tx::initializers`]). One `const_temp` per read, of the lanes that
+//!   read takes. This replaces the note's "load_const at the first use":
+//!   Mesa's NIR at this point has no other form of a constant.
 //! - `Alu`: the `nir_op` of glsl_to_nir.cpp's case (:2145-2614), with
 //!   `fp_math_ctrl` as that case sets it: `preserve_inf` for `fneg` and
 //!   `fabs` (:2152-2160), `preserve_nan | preserve_inf` for `fmin` and
 //!   `fmax` (:2496-2516); fast math for the rest (:1901). A source read
 //!   through a swizzle is GLSL's `ir_swizzle`, a `mov` (:2623-2628), made
-//!   right after its operand's own instructions; a scalar into a vector
-//!   operation is broadcast by the builder (nir_builder.c:115-120).
+//!   right after its operand's own instructions. glsl_to_nir visits the
+//!   operands in order, a whole subtree each: a constant operand is read
+//!   before the instructions of the operands after it ([`Tx::alu`]).
 //! - `LoadInput`, `LoadUniform`, `LoadLocal`: `deref_var` (and, for a
 //!   matrix column or an array element, the index read first, then
 //!   `deref_array`: :2916-2929) then `load_deref` of the whole variable or
@@ -56,42 +58,50 @@
 //! - A constructor's constant arguments are one assignment, made first
 //!   (ast_function.cpp:1534-1597, [`Tx::ctor_constants`]), and each
 //!   argument is evaluated in its own assignment ([`defer_rhs`]).
-//! - A matrix times a vector: flattened into `flattening_tmp`, its vector
-//!   in `mat_op_to_vec` when not a variable's read, then `do_mul_mat_vec`
-//!   ([`Tx::mat_vec`]).
+//! - A matrix times a vector: flattened into `flattening_tmp` right before
+//!   its statement, in the flattening visitor's order, its vector in
+//!   `mat_op_to_vec` when not a variable's read, then `do_mul_mat_vec`
+//!   ([`defer_rhs`], [`Tx::mat_vec`]).
 //! - Refused: an operation of constants alone (GLSL folds it), a min of a
 //!   max with constants (GLSL's opt_algebraic may make it a saturate,
 //!   opt_algebraic.cpp:286-356), a variable read once for several users (a
-//!   built-in's expansion, which Mesa inlines with a read per use).
+//!   built-in's expansion, which Mesa inlines with a read per use), a
+//!   local stored whole with a constant or never read ([`named_locals`]).
 //!
 //! The front end has lowered some operations early (the note's section
 //! 4.2); without the origin table (step S10b) the translation cannot tell
 //! them from the same operations written in the source, so it refuses each
 //! shape by name: an `fadd` of an `fneg` (`a - b`, Mesa's `fsub`), an
-//! `fmul` of an `frcp` (`a / b`, Mesa's `fdiv`), `fexp2` of a product with
+//! `fmul` of an `frcp` (`a / b`, Mesa's `fdiv`), an `fmul` by a constant
+//! that is another constant's reciprocal (`a / literal`, folded), `fexp2`
+//! of a product with
 //! an `flog2` (`pow`), `ftrunc` (no such built-in in ES 1.00) and every
 //! `ffma` (ES 1.00 has no `fma()`) except one shape: a matrix times a
 //! vector in `MatOrder::MesaGlsl` order whose columns are a uniform
 //! matrix's. That recognition is the note's fallback R2 and stays until the
 //! origin table replaces it.
 //!
-//! Not modelled, and so a `differ` where it applies (measured on the
-//! committed pairs): GLSL's other opt_algebraic and constant-propagation
-//! rewrites (`x * 1.0`, a local holding a constant), the order of
-//! `const_temp`s when an expression's constants are visited in another
-//! order than the IR's, and `vec3(s)` of a scalar (a `mov`), which the IR
-//! does not tell from a broadcast `s`.
+//! One shape the IR does not tell apart is refused for the same reason: a
+//! value read in one lane into several lanes of an operation, which is
+//! `v * s` (a broadcast source) or `v * vecN(s)` (a constructor of one
+//! scalar, a `mov`) in GLSL.
+//!
+//! Not modelled: the order of the variables' declarations (Mesa declares
+//! the source's locals first, last to first, ast_to_hir.cpp:6090-6096).
+//! It shows only in the `decl_var` lines, which the comparison with Mesa
+//! drops (the note's section 7.2), and no pass of section 5 reads it.
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Src, ValueId};
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 use super::super::{glsl, MaliError};
-use super::scope::{self, Link, Refusal};
+use super::scope::{self, Link};
 use super::{
-    fp, mode, AluSrc, BaseType, BlockId, Builder, Cursor, DefId, InstrId, Ix, NirIndex, NirIntrinsic, NirOp, Shader,
-    Stage, Type, Var, VarId,
+    fp, mode, nir_builder, AluSrc, BaseType, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex,
+    NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
 };
+use crate::shaderc::online::arena::AVec;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
@@ -102,7 +112,7 @@ pub fn shader_of<'r, 'a>(
     link: &Link,
     fp16: &dyn Fn(&str) -> bool,
     arena: &'r Arena<'a>,
-) -> Result<Shader<'r, 'a>, Refusal> {
+) -> Result<Shader<'r, 'a>, PassError> {
     scope::owns(m, link, fp16)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
@@ -114,24 +124,27 @@ pub fn shader_of<'r, 'a>(
 }
 
 /// The translation alone, of a module in the class.
-pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<'r, 'a>, Refusal> {
+pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
     let mut sh = Shader::new(arena, stage)?;
     let n = m.instrs.len();
-    let oom = |_| Refusal::Error(MaliError::OutOfScratch);
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let vals = arena.alloc_filled(n, Val::NONE).map_err(oom)?;
     let uses = arena.alloc_filled(n, 0u16).map_err(oom)?;
     let chain = arena.alloc_filled(n, Chain::No).map_err(oom)?;
     let flat = arena.alloc_filled(n, VarId::NONE).map_err(oom)?;
+    let first = arena.alloc_filled(n, InstrId::NONE).map_err(oom)?;
+    let holder = arena.alloc_filled(n, (NO_HOLDER, 0u32)).map_err(oom)?;
     let locals = arena.alloc_filled(m.locals.len(), VarId::NONE).map_err(oom)?;
     let uniforms = arena.alloc_filled(m.uniforms.len(), VarId::NONE).map_err(oom)?;
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
     let outputs = arena.alloc_filled(m.outputs.len(), VarId::NONE).map_err(oom)?;
     count_uses(m, uses);
+    named_locals(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain)?;
     ctors(m, chain);
-    defer_rhs(m, uses, chain);
+    defer_rhs(m, uses, chain, holder)?;
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -144,24 +157,25 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
             chain,
             uses,
             flat,
+            first,
+            holder,
             locals,
             uniforms,
             inputs,
             outputs,
-            temps: 0,
+            consts: AVec::new(),
             start,
-            last_init: InstrId::NONE,
             last_store: InstrId::NONE,
-            stmt_init: InstrId::NONE,
         };
         for node in m.nodes_of(m.body) {
             match *node {
                 Node::Instr(id) => t.instr(ValueId(id.0))?,
                 /* the last node of main (scope::owns): nir_lower_returns */
                 Node::Return => {}
-                _ => return Err(Refusal::Shape("control flow")),
+                _ => return Err(shape("control flow")),
             }
         }
+        t.initializers()?;
     }
     Ok(sh)
 }
@@ -205,10 +219,18 @@ enum Chain {
     /// the other constant lanes, by [`Chain::CtorFirst`].
     CtorConst,
     /// A value of an assignment's right-hand side that the IR computes
-    /// ahead of an earlier assignment: made at its own store (the value id
-    /// of that store), [`defer_rhs`].
+    /// ahead of an earlier assignment, or of one that holds a matrix
+    /// product: made at its own store (the value id of that store),
+    /// [`defer_rhs`].
     Defer(u32),
+    /// A value of the vector of a matrix product that is not a variable's
+    /// read: made in the product's `mat_op_to_vec` assignment (the value
+    /// id of the product's root), [`defer_rhs`].
+    DeferVec(u32),
 }
+
+/// [`Tx::holder`] of a value that is no matrix product's root.
+const NO_HOLDER: u32 = u32::MAX;
 
 struct Tx<'m, 's, 'r, 'a> {
     m: &'m Module<'a>,
@@ -220,20 +242,32 @@ struct Tx<'m, 's, 'r, 'a> {
     uses: &'a [u16],
     /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]).
     flat: &'a mut [VarId],
+    /// The first NIR instruction of each IR value's own tree, once made:
+    /// where an operand's instructions start ([`Tx::alu`]).
+    first: &'a mut [InstrId],
+    /// The store whose right-hand side holds each matrix product's root
+    /// (its value id, or [`NO_HOLDER`]) and the root's place in it, the
+    /// order GLSL flattens the products in ([`defer_rhs`]).
+    holder: &'a mut [(u32, u32)],
     locals: &'a mut [VarId],
     uniforms: &'a mut [VarId],
     inputs: &'a mut [VarId],
     outputs: &'a mut [VarId],
-    /// Compiler temporaries named so far.
-    temps: u32,
+    /// Each `const_temp` and its value, in the order made: their
+    /// initializers are stored at the end ([`Tx::initializers`]).
+    consts: AVec<'a, Const>,
     start: BlockId,
-    /// The last store of a `const_temp`'s initializer, at the top of main.
-    last_init: InstrId,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,
-    /// The last initializer stored before the current assignment began.
-    stmt_init: InstrId,
+}
+
+/// A `const_temp` and the constant it is initialised with.
+#[derive(Clone, Copy)]
+struct Const {
+    var: VarId,
+    values: [u64; 4],
+    n: u8,
 }
 
 /// How many lanes of its sources an operation of `comps` lanes reads.
@@ -261,6 +295,47 @@ fn count_uses(m: &Module<'_>, uses: &mut [u16]) {
             }
         });
     }
+}
+
+/// What GLSL does to a variable of the source that the IR does not keep,
+/// refused by name:
+///
+/// - A declaration's initializer that is a constant expression becomes the
+///   variable's constant initializer (ast_to_hir.cpp:4904), stored at the
+///   top of main by nir_lower_variable_initializers, beside the
+///   assignment; `x = 1.0;` is the assignment alone. The IR has a store of
+///   a constant for both.
+/// - A local that is never read loses its assignments and its declaration
+///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
+///   `do_dead_code` :46); the IR keeps the stores.
+fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
+    for (l, d) in m.locals.iter().enumerate() {
+        if d.name.is_empty() {
+            continue;
+        }
+        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+        let mut read = false;
+        for op in m.instrs {
+            match *op {
+                Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
+                Op::StoreLocal { local, src, write_mask, .. }
+                    if local.0 as usize == l
+                        && write_mask & full == full
+                        && matches!(m.def(src.val), Some(Op::ConstF32(_))) =>
+                {
+                    return Err(shape(
+                        "a local stored whole with a constant (an initializer is a constant initializer in \
+                         Mesa; the IR does not say which)",
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if !read {
+            return Err(shape("a local never read (GLSL's dead code removes its assignments)"));
+        }
+    }
+    Ok(())
 }
 
 /// A matrix column the IR reads: `LoadUniform` of column `col` of the
@@ -359,7 +434,7 @@ fn mat_vec_chains(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
 /// between them writes a variable that right-hand side reads (:154-186).
 /// Mark the store, the read and the values of the right-hand side, each of
 /// which must have no other reader (a GLSL right-hand side is a tree).
-fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), Refusal> {
+fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
     let nodes = m.nodes_of(m.body);
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 as usize == id));
     for (l, d) in m.locals.iter().enumerate() {
@@ -486,9 +561,33 @@ fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
 /// come ahead of an earlier argument's store. The right-hand side of a
 /// store (its value and what that is made of, each read by it alone) that
 /// starts ahead of the previous store is made at its store, in its order.
-fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
+///
+/// A matrix product in a right-hand side is flattened into its own
+/// assignment right before the statement (`do_expression_flattening`,
+/// lower_mat_op_to_vec.cpp:96, ir_expression_flattening.cpp:62-79), so
+/// after the assignments the IR puts between the product and its store (a
+/// constructor's): the store is its holder, and a store that holds one has
+/// its whole right-hand side made at it. The flattening visitor handles an
+/// expression's operands when it leaves the expression, in operand order
+/// (ir_rvalue_visitor.cpp `visit_leave`), so the products of one statement
+/// are flattened in the order of (their parent's place in the tree, their
+/// operand), the parent being the operation that reads the product or the
+/// assignment. A product's vector that is not a variable's read is made in
+/// the product's own `mat_op_to_vec` assignment ([`Chain::DeferVec`]).
+fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u32, u32)]) -> Result<(), PassError> {
     let nodes = m.nodes_of(m.body);
     let at = |id: u32| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 == id)).unwrap_or(usize::MAX);
+    let own = |chain: &[Chain], v: ValueId| {
+        uses.get(v.0 as usize) == Some(&1)
+            && chain[v.0 as usize] == Chain::No
+            && matches!(
+                m.def(v),
+                Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+            )
+    };
+    let root = |chain: &[Chain], v: ValueId| {
+        uses.get(v.0 as usize) == Some(&1) && matches!(chain[v.0 as usize], Chain::Root(_))
+    };
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
         let Node::Instr(id) = *node else { continue };
@@ -501,25 +600,25 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
         }
         let mut tree = [ValueId(0); 64];
         let mut n = 0;
-        let own = |v: ValueId| {
-            uses.get(v.0 as usize) == Some(&1)
-                && chain[v.0 as usize] == Chain::No
-                && matches!(
-                    m.def(v),
-                    Some(
-                        Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }
-                    )
-                )
-        };
-        if own(src.val) {
+        let mut roots = 0;
+        if own(chain, src.val) {
             tree[0] = src.val;
             n = 1;
+        } else if root(chain, src.val) {
+            holder[src.val.0 as usize] = (id.0, id.0 << 2);
+            roots += 1;
         }
         let mut k = 0;
         while k < n {
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-                for x in &srcs[..a.arity()] {
-                    if own(x.val) && !tree[..n].contains(&x.val) && n < tree.len() {
+                for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                    if root(chain, x.val) && holder[x.val.0 as usize].0 == NO_HOLDER {
+                        holder[x.val.0 as usize] = (id.0, tree[k].0 << 2 | o as u32);
+                        roots += 1;
+                    } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                        if n == tree.len() {
+                            return Err(shape("a right-hand side of more than 64 values"));
+                        }
                         tree[n] = x.val;
                         n += 1;
                     }
@@ -527,15 +626,50 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) {
             }
             k += 1;
         }
-        if let Some(prev) = prev {
-            if tree[..n].iter().any(|v| at(v.0) < prev) {
-                for v in &tree[..n] {
-                    chain[v.0 as usize] = Chain::Defer(id.0);
-                }
+        let ahead = prev.is_some_and(|prev| tree[..n].iter().any(|v| at(v.0) < prev));
+        if ahead || roots > 0 {
+            for v in &tree[..n] {
+                chain[v.0 as usize] = Chain::Defer(id.0);
             }
         }
         prev = Some(p);
     }
+    /* each product's vector, when it is not read again per term */
+    for r in 0..chain.len() {
+        if !matches!(chain[r], Chain::Root(_)) {
+            continue;
+        }
+        if holder[r].0 == NO_HOLDER {
+            return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
+        }
+        let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };
+        /* read by the product's terms alone (mat_vec_chains) */
+        if chain[v.val.0 as usize] != Chain::No || !matches!(m.def(v.val), Some(Op::Alu(..))) {
+            continue;
+        }
+        let mut tree = [ValueId(0); 64];
+        tree[0] = v.val;
+        let mut n = 1;
+        let mut k = 0;
+        while k < n {
+            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
+                for x in &srcs[..a.arity()] {
+                    if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                        if n == tree.len() {
+                            return Err(shape("a right-hand side of more than 64 values"));
+                        }
+                        tree[n] = x.val;
+                        n += 1;
+                    }
+                }
+            }
+            k += 1;
+        }
+        for v in &tree[..n] {
+            chain[v.0 as usize] = Chain::DeferVec(r as u32);
+        }
+    }
+    Ok(())
 }
 
 /// Where a uniform dword is: element, column and lane of its declaration.
@@ -590,15 +724,18 @@ const VARYING_SLOT_PSIZ: i32 = 12;
 const VARYING_SLOT_VAR0: i32 = 32;
 const FRAG_RESULT_COLOR: i32 = 2;
 
-fn shape(what: &'static str) -> Refusal {
-    Refusal::Shape(what)
+/// The pass name of the translation's refusals.
+pub const PASS: &str = "glsl_to_nir";
+
+fn shape(what: &'static str) -> PassError {
+    PassError::Refused { pass: PASS, shape: what }
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The def the IR source `s` reads and the lanes of it, over `width`
     /// lanes, of which those of `read` are read (a constant is made of
     /// those).
-    fn lanes(&mut self, s: Src, width: u8, read: u8) -> Result<(DefId, [u8; 4]), Refusal> {
+    fn lanes(&mut self, s: Src, width: u8, read: u8) -> Result<(DefId, [u8; 4]), PassError> {
         let n = (0..width as usize).filter(|&i| read >> i & 1 != 0).map(|i| s.swizzle[i] + 1).max().unwrap_or(1);
         let v = self.value(s.val, n)?;
         let mut swz = [0u8; 4];
@@ -614,9 +751,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// GLSL's `ir_swizzle`, a `mov` (glsl_to_nir.cpp:2623-2628), and a read
     /// of one lane into every lane is taken as the swizzle of that lane,
     /// broadcast (`v * a.x`; the IR does not tell it from `v * a.xxxx`).
-    fn src(&mut self, s: Src, width: u8) -> Result<AluSrc, Refusal> {
+    fn src(&mut self, s: Src, width: u8) -> Result<AluSrc, PassError> {
         let (def, swz) = self.lanes(s, width, (1 << width) - 1)?;
         let comps = self.b.sh.def(def).comps;
+        let broadcast = width > 1 && (comps == 1 || swz[..width as usize].iter().all(|&l| l == swz[0]));
+        if broadcast && !matches!(self.m.def(s.val), Some(Op::ConstF32(_))) {
+            /* `v * s` reads `s` broadcast; `v * vecN(s)` is a constructor
+             * of one scalar, an `ir_swizzle` and so a `mov` (as `v * a.y`
+             * against `v * vecN(a.y)`): the IR is the same for both */
+            return Err(shape("a value read in one lane into several (s or vecN(s): the IR does not tell them apart)"));
+        }
         if comps == 1 {
             return Ok(AluSrc::swz(def, &[0; 4][..width as usize]));
         }
@@ -637,7 +781,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// the `ir_swizzle` on top of its subtree). An IR value read once is
     /// one operand's subtree, ending at its def; a value read more than
     /// once is swizzled where it is read.
-    fn operand_swizzle(&mut self, v: ValueId, s: AluSrc, comps: u8) -> Result<DefId, Refusal> {
+    fn operand_swizzle(&mut self, v: ValueId, s: AluSrc, comps: u8) -> Result<DefId, PassError> {
         if self.uses.get(v.0 as usize) != Some(&1) || matches!(self.m.def(v), Some(Op::ConstF32(_))) {
             return self.swizzle(s, comps);
         }
@@ -653,17 +797,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// top of main, in the order of the variables). The front end makes one
     /// constant of equal literals; GLSL has one `ir_constant` per literal,
     /// so each read is a `const_temp` of its own.
-    fn value(&mut self, v: ValueId, n: u8) -> Result<Val, Refusal> {
+    fn value(&mut self, v: ValueId, n: u8) -> Result<Val, PassError> {
         let i = v.0 as usize;
         let have = *self.vals.get(i).ok_or(shape("a source after its user"))?;
         if !have.def.is_none() {
             return Ok(have);
-        }
-        if let Some(&var) = self.flat.get(i).filter(|f| !f.is_none()) {
-            /* a matrix product: its flattening temporary, read here */
-            let comps = self.b.sh.var(var).ty.vec;
-            let d = self.b.deref_var(var)?;
-            return Ok(Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] });
         }
         let Some(&Op::ConstF32(bits)) = self.m.def(v) else { return Err(shape("a source not made before its user")) };
         let n = n.clamp(1, 4);
@@ -678,18 +816,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
-    /// declares it), its initializer stored after the earlier ones.
-    fn const_temp(&mut self, base: BaseType, values: &[u64]) -> Result<VarId, Refusal> {
-        self.const_temp_after(base, values, self.last_init)
-    }
-
-    /// [`Tx::const_temp`] with its initializer stored after `after` (an
-    /// earlier initializer, or `NONE` for the top of main).
-    fn const_temp_after(&mut self, base: BaseType, values: &[u64], after: InstrId) -> Result<VarId, Refusal> {
-        let mut buf = [0u8; 24];
-        let s = number_name(&mut buf, b"const_temp", self.temps);
-        self.temps += 1;
-        let name = self.arena.alloc_str(s).map_err(|_| Refusal::Error(MaliError::OutOfScratch))?;
+    /// declares it); its initializer is stored at the end
+    /// ([`Tx::initializers`]).
+    fn const_temp(&mut self, base: BaseType, values: &[u64]) -> Result<VarId, PassError> {
         let n = values.len() as u8;
         let var = self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
@@ -698,26 +827,60 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location: -1,
             location_frac: 0,
             driver_location: 0,
-            name,
+            name: "const_temp",
         })?;
-        let at = if after.is_none() { Cursor::BeforeBlock(self.start) } else { Cursor::AfterInstr(after) };
-        let ((), store) = self.at(at, |t| {
-            let deref = t.b.deref_var(var)?;
-            let k = t.b.load_const(32, values)?;
-            t.store_deref(deref, k, n, (1 << n) - 1)
-        })?;
-        if after == self.last_init {
-            self.last_init = store;
-        }
-        if after == self.stmt_init {
-            self.stmt_init = store;
-        }
+        let mut c = Const { var, values: [0; 4], n };
+        c.values[..values.len()].copy_from_slice(values);
+        self.consts.push(self.arena, c).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         Ok(var)
+    }
+
+    /// `nir_lower_variable_initializers` (nir_lower_variable_initializers
+    /// .c:68-96): the initializers stored at the top of main in the order of
+    /// the variables. glsl_to_nir makes a `const_temp` where it visits the
+    /// `ir_constant` and reads it there (glsl_to_nir.cpp:2833-2847), each
+    /// read of its own, so the order of the variables is the order of
+    /// their reads in the body.
+    fn initializers(&mut self) -> Result<(), PassError> {
+        let n = self.b.sh.num_vars() as usize;
+        let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+        let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
+        for (k, c) in self.consts.as_slice().iter().enumerate() {
+            slot[c.var.0 as usize] = k as u32;
+        }
+        let mut order = AVec::<'a, u32>::new();
+        let mut i = self.b.sh.block_first_instr(self.start);
+        while !i.is_none() {
+            if let Kind::Deref(d) = self.b.sh.instr(i).kind {
+                let k = slot[d.var.0 as usize];
+                if d.deref_type == DerefType::Var && k != u32::MAX {
+                    order.push(self.arena, k).map_err(oom)?;
+                    slot[d.var.0 as usize] = u32::MAX;
+                }
+            }
+            i = self.b.sh.instr_next(i);
+        }
+        self.b.cursor = Cursor::BeforeBlock(self.start);
+        for &k in order.as_slice() {
+            let c = self.consts[k as usize];
+            let deref = self.b.deref_var(c.var)?;
+            /* ES 2's int and float are both 32-bit */
+            let value = self.b.load_const(32, &c.values[..c.n as usize])?;
+            self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
+        }
+        if order.len() != self.consts.len() {
+            return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
+        }
+        Ok(())
     }
 
     /// Build with `f` at `at`, then go on where the builder was (after what
     /// `f` made when that was the same place). The last instruction made.
-    fn at<R>(&mut self, at: Cursor, f: impl FnOnce(&mut Self) -> Result<R, Refusal>) -> Result<(R, InstrId), Refusal> {
+    fn at<R>(
+        &mut self,
+        at: Cursor,
+        f: impl FnOnce(&mut Self) -> Result<R, PassError>,
+    ) -> Result<(R, InstrId), PassError> {
         let was = self.b.cursor;
         self.b.cursor = at;
         let r = f(self)?;
@@ -726,28 +889,36 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok((r, last))
     }
 
-    /// `nir_swizzle` (nir_builder.h:780-798): `s` itself when the swizzle is
-    /// the identity of its width, else a `mov`.
-    fn swizzle(&mut self, s: AluSrc, comps: u8) -> Result<DefId, Refusal> {
-        let identity = (0..comps as usize).all(|i| s.swizzle[i] as usize == i);
-        if identity && self.b.sh.def(s.def).comps == comps {
-            return Ok(s.def);
+    /// The instruction before `at`, [`InstrId::NONE`] at the block's top:
+    /// with [`Tx::made_since`], the first instruction built at `at`.
+    fn mark(&self, at: Cursor) -> InstrId {
+        match at {
+            Cursor::AfterInstr(i) => i,
+            Cursor::BeforeInstr(i) => self.b.sh.instr_prev(i),
+            _ => InstrId::NONE,
         }
-        /* nir_mov_alu (nir_builder.h:737-767) inserts the mov itself,
-         * without the source clamp of the other builders: the swizzle is
-         * nir_swizzle's, 0 past `comps` */
-        let d = self.b.alu_comps(NirOp::Mov, comps, &[s])?;
-        let src = self.b.sh.instr_src(self.b.sh.def_instr(d), 0);
-        let mut swz = [0u8; 16];
-        swz[..comps as usize].copy_from_slice(&s.swizzle[..comps as usize]);
-        self.b.sh.src_mut(src).swizzle = swz;
-        Ok(d)
     }
 
-    fn instr(&mut self, v: ValueId) -> Result<(), Refusal> {
+    fn made_since(&self, mark: InstrId) -> InstrId {
+        if mark.is_none() {
+            self.b.sh.block_first_instr(self.start)
+        } else {
+            self.b.sh.instr_next(mark)
+        }
+    }
+
+    /// `nir_swizzle` (nir_builder.h:780-797) of `s` over `comps` lanes.
+    fn swizzle(&mut self, s: AluSrc, comps: u8) -> Result<DefId, PassError> {
+        Ok(nir_builder::swizzle(&mut self.b, s.def, &s.swizzle[..comps as usize])?)
+    }
+
+    fn instr(&mut self, v: ValueId) -> Result<(), PassError> {
         let i = v.0 as usize;
+        let mark = self.mark(self.b.cursor);
         match self.chain[i] {
-            Chain::Graft(_) | Chain::GraftStore | Chain::CtorConst | Chain::Defer(_) => return Ok(()),
+            Chain::Graft(_) | Chain::GraftStore | Chain::CtorConst | Chain::Defer(_) | Chain::DeferVec(_) => {
+                return Ok(())
+            }
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
                 if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if matches!(self.m.def(src.val), Some(Op::ConstF32(_))))
@@ -770,18 +941,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let w = self.value(src.val, src.swizzle[..comps as usize].iter().map(|&c| c + 1).max().unwrap_or(1))?;
                 let swz = src.swizzle.map(|c| w.swz[c as usize & 3]);
                 self.vals[i] = Val { def: w.def, swz };
+                self.first[i] = self.made_since(mark);
                 return Ok(());
             }
+            /* flattened before its holder's statement, read in it */
+            Chain::Root(_) => return Ok(()),
             _ => {}
         }
         let m = self.m;
-        let Some(&op) = m.def(v) else { return Err(Refusal::Error(MaliError::Defect(super::super::Defect::IrIndex))) };
+        let Some(&op) = m.def(v) else { return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex))) };
         if matches!(op, Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
-            /* the right-hand side deferred to this store ([`defer_rhs`]) */
+            self.held_products(v)?;
+            /* the right-hand side deferred to this store ([`defer_rhs`]),
+             * a matrix product's root read from its flattening_tmp */
             for k in 0..i {
                 if self.chain[k] == Chain::Defer(v.0) {
                     self.chain[k] = Chain::No;
                     self.instr(ValueId(k as u32))?;
+                } else if matches!(self.chain[k], Chain::Root(_)) && self.holder[k].0 == v.0 {
+                    let var = self.flat[k];
+                    let comps = self.b.sh.var(var).ty.vec;
+                    let at = self.mark(self.b.cursor);
+                    let d = self.b.deref_var(var)?;
+                    self.vals[k] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
+                    self.first[k] = self.made_since(at);
                 }
             }
         }
@@ -789,14 +972,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* at its first use */
             Op::ConstF32(_) => {}
             Op::Alu(a, s) => {
-                let made = match self.chain[i] {
-                    Chain::Inner => return Ok(()),
-                    Chain::Root(n) => {
-                        self.flat[i] = self.mat_vec(v, n)?;
-                        return Ok(());
-                    }
-                    _ => self.alu(v, a, s)?,
-                };
+                if self.chain[i] == Chain::Inner {
+                    return Ok(());
+                }
+                let made = self.alu(v, a, s)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
             Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. } => {
@@ -812,6 +991,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Err(shape("a variable read once for several users (a built-in's expansion; S10c)"));
                 }
                 self.vals[i] = self.load(op)?;
+                self.first[i] = self.made_since(mark);
             }
             Op::StoreLocal { local, index: None, src, write_mask } => {
                 let var = self.local_var(local.0 as usize)?;
@@ -832,9 +1012,31 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
+    /// The matrix products the store `v` holds, each flattened into its
+    /// own assignment, in the order of their place ([`defer_rhs`]).
+    fn held_products(&mut self, v: ValueId) -> Result<(), PassError> {
+        let mut roots = [(0u32, 0u32); 16];
+        let mut n = 0;
+        for (k, &(store, place)) in self.holder.iter().enumerate().take(v.0 as usize) {
+            if store == v.0 {
+                if n == roots.len() {
+                    return Err(shape("more than 16 matrix products in one statement"));
+                }
+                roots[n] = (place, k as u32);
+                n += 1;
+            }
+        }
+        roots[..n].sort_unstable();
+        for &(_, r) in &roots[..n] {
+            let Chain::Root(cols) = self.chain[r as usize] else { continue };
+            self.flat[r as usize] = self.mat_vec(ValueId(r), cols)?;
+        }
+        Ok(())
+    }
+
     /// A read of a variable: `deref_var` (and the derefs of a column or an
     /// element), then `load_deref` of the whole variable or column.
-    fn load(&mut self, op: Op) -> Result<Val, Refusal> {
+    fn load(&mut self, op: Op) -> Result<Val, PassError> {
         let m = self.m;
         match op {
             Op::LoadUniform { dword_off, comps } => {
@@ -895,7 +1097,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The variable of output `slot`.
-    fn output_var(&mut self, slot: IoSlot) -> Result<VarId, Refusal> {
+    fn output_var(&mut self, slot: IoSlot) -> Result<VarId, PassError> {
         let m = self.m;
         let k = m.outputs.iter().position(|d| d.slot() == slot).ok_or(shape("an output with no declaration"))?;
         let d = m.outputs[k];
@@ -922,7 +1124,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `deref_var`, then the value (glsl_to_nir.cpp:1921-1947: the
     /// right-hand side, packed, then spread over the written lanes), then
     /// `store_deref`.
-    fn store(&mut self, var: VarId, comps: u8, src: Src, mask: u8, swizzled: bool) -> Result<(), Refusal> {
+    fn store(&mut self, var: VarId, comps: u8, src: Src, mask: u8, swizzled: bool) -> Result<(), PassError> {
         let deref = self.lhs(var)?;
         let full = (1u8 << comps) - 1;
         let (def, swz) = self.lanes(src, comps, mask)?;
@@ -977,7 +1179,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// nir_lower_var_copies builds a copy's destination deref first too):
     /// before the instructions of this assignment, which are those since
     /// the previous one.
-    fn lhs(&mut self, var: VarId) -> Result<DefId, Refusal> {
+    fn lhs(&mut self, var: VarId) -> Result<DefId, PassError> {
         let at = self.statement_start();
         let (deref, _) = self.at(at, |t| Ok(t.b.deref_var(var)?))?;
         Ok(deref)
@@ -986,19 +1188,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// Where the current assignment starts: after the previous one, or
     /// after the initializers.
     fn statement_start(&self) -> Cursor {
-        match (self.last_store.is_none(), self.last_init.is_none()) {
-            (false, _) => Cursor::AfterInstr(self.last_store),
-            (true, false) => Cursor::AfterInstr(self.last_init),
-            (true, true) => Cursor::BeforeBlock(self.start),
+        if self.last_store.is_none() {
+            Cursor::BeforeBlock(self.start)
+        } else {
+            Cursor::AfterInstr(self.last_store)
         }
     }
 
     /// A constructor's constant lanes, as emit_inline_vector_constructor
     /// (ast_function.cpp:1534-1597) assigns them: one constant of all the
     /// constant lanes, in lane order, stored first, ahead of the
-    /// constructor's other arguments; its `const_temp` is made then too,
+    /// constructor's other arguments, and so its `const_temp` is read
     /// before the constants those arguments read.
-    fn ctor_constants(&mut self, l: usize) -> Result<(), Refusal> {
+    fn ctor_constants(&mut self, l: usize) -> Result<(), PassError> {
         let m = self.m;
         let mut values = [0u64; 4];
         let mut lanes = [None; 4];
@@ -1025,7 +1227,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let var = self.local_var(l)?;
         let comps = self.b.sh.var(var).ty.vec;
-        let k = self.const_temp_after(BaseType::Float, &values[..n], self.stmt_init)?;
+        let k = self.const_temp(BaseType::Float, &values[..n])?;
         let at = self.statement_start();
         let ((), store) = self.at(at, |t| {
             let deref = t.b.deref_var(var)?;
@@ -1043,29 +1245,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             t.store_deref(deref, value, comps, mask)
         })?;
         self.last_store = store;
-        self.stmt_init = self.last_init;
         Ok(())
     }
 
     /// The assignment just stored ends: the next one starts after it.
-    fn end_statement(&mut self) -> Result<(), Refusal> {
+    fn end_statement(&mut self) -> Result<(), PassError> {
         let Cursor::AfterInstr(store) = self.b.cursor else { return Err(shape("nothing built")) };
         self.last_store = store;
-        self.stmt_init = self.last_init;
         Ok(())
     }
 
     /// A GLSL IR temporary (`ir_var_temporary`, no precision) of `comps`
-    /// floats, named `prefix<n>`.
-    fn temp(&mut self, prefix: &[u8], comps: u8, precision: u8) -> Result<VarId, Refusal> {
-        let mut buf = [0u8; 24];
-        let s = number_name(&mut buf, prefix, self.temps);
-        self.temps += 1;
-        let name = self.arena.alloc_str(s).map_err(|_| Refusal::Error(MaliError::OutOfScratch))?;
+    /// floats; the printer numbers a second one of a name (`get_var_name`).
+    fn temp(&mut self, name: &'a str, comps: u8, precision: u8) -> Result<VarId, PassError> {
         self.var(mode::FUNCTION_TEMP, comps, 1, 0, precision, -1, name)
     }
 
-    fn store_deref(&mut self, deref: DefId, value: DefId, comps: u8, mask: u8) -> Result<(), Refusal> {
+    fn store_deref(&mut self, deref: DefId, value: DefId, comps: u8, mask: u8) -> Result<(), PassError> {
         self.b.intrinsic(
             NirIntrinsic::StoreDeref,
             comps,
@@ -1076,7 +1272,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    fn load_deref(&mut self, deref: DefId, comps: u8) -> Result<DefId, Refusal> {
+    fn load_deref(&mut self, deref: DefId, comps: u8) -> Result<DefId, PassError> {
         Ok(self.b.intrinsic(NirIntrinsic::LoadDeref, comps, 32, &[deref], &[Ix::Set(NirIndex::Access, 0)])?)
     }
 
@@ -1085,13 +1281,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// constant). glsl_to_nir evaluates an `ir_dereference_array`'s index
     /// before its array (:2916-2929), so the index is read before the
     /// parent deref.
-    fn index(&mut self, index: u32) -> Result<DefId, Refusal> {
+    fn index(&mut self, index: u32) -> Result<DefId, PassError> {
         let var = self.const_temp(BaseType::Int, &[u64::from(index)])?;
         let d = self.b.deref_var(var)?;
         self.load_deref(d, 1)
     }
 
-    fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, Refusal> {
+    fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
         let m = self.m;
         let src_op = |k: usize| m.def(s[k].val).copied();
         if (0..a.arity()).all(|k| matches!(src_op(k), Some(Op::ConstF32(_)))) {
@@ -1110,6 +1306,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             AluOp::Fmul => {
                 if (0..2).any(|k| matches!(src_op(k), Some(Op::Alu(AluOp::Frcp, _)))) {
                     return Err(shape("an fmul of an frcp (a / b: Mesa's fdiv; needs the origin table, S10b)"));
+                }
+                if (0..2).any(|k| self.folded_reciprocal(s[k], src_width(a, width(m, v)))) {
+                    return Err(shape(
+                        "an fmul by a constant that is another constant's reciprocal (a / literal, folded: \
+                         Mesa's fdiv; needs the origin table, S10b)",
+                    ));
                 }
                 (NirOp::Fmul, 0)
             }
@@ -1151,13 +1353,58 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let width = src_width(a, comps);
         let mut srcs = [AluSrc::from(DefId::NONE); 3];
         let n = a.arity();
+        let mark = self.mark(self.b.cursor);
+        let mut first = InstrId::NONE;
         for k in 0..n {
-            srcs[k] = self.src(s[k], width)?;
+            let is_const = matches!(src_op(k), Some(Op::ConstF32(_)));
+            /* glsl_to_nir visits the operands in order, each a whole
+             * subtree: a constant's read comes before the instructions of
+             * the operands after it, which the IR made already */
+            let later = (k + 1..n)
+                .filter(|&j| self.uses.get(s[j].val.0 as usize) == Some(&1))
+                .map(|j| self.first[s[j].val.0 as usize])
+                .find(|f| !f.is_none());
+            let made = match later {
+                Some(at) if is_const => {
+                    let before = self.b.sh.instr_prev(at);
+                    srcs[k] = self.at(Cursor::BeforeInstr(at), |t| t.src(s[k], width))?.0;
+                    self.made_since(before)
+                }
+                _ => {
+                    let before = self.mark(self.b.cursor);
+                    srcs[k] = self.src(s[k], width)?;
+                    if is_const {
+                        self.made_since(before)
+                    } else if self.uses.get(s[k].val.0 as usize) == Some(&1) {
+                        self.first[s[k].val.0 as usize]
+                    } else {
+                        InstrId::NONE
+                    }
+                }
+            };
+            if first.is_none() {
+                first = made;
+            }
         }
         self.b.fp_math_ctrl = ctrl;
         let out = self.b.alu_comps(op, if op.info().output_size == 0 { comps } else { 0 }, &srcs[..n]);
         self.b.fp_math_ctrl = fp::FAST_MATH;
-        Ok(out?)
+        let out = out?;
+        self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
+        Ok(out)
+    }
+
+    /// Whether `s`, over `width` lanes, reads a constant of which a lane
+    /// is the f32 reciprocal of a lane of a constant of the module: what
+    /// the front end leaves of `a / literal` (lower.rs `reciprocal`, which
+    /// keeps the divisor's constant), not told from `a * literal`.
+    fn folded_reciprocal(&self, s: Src, width: u8) -> bool {
+        let Some(&Op::ConstF32(c)) = self.m.def(s.val) else { return false };
+        let read = |x: u32| s.swizzle[..width as usize].iter().any(|&l| c[l as usize & 3] == x);
+        self.m.instrs.iter().any(|op| match *op {
+            Op::ConstF32(d) => d.iter().any(|&x| read((1.0f32 / f32::from_bits(x)).to_bits())),
+            _ => false,
+        })
     }
 
     /// GLSL's opt_algebraic turns `min(max(x, a), b)` and `max(min(x, a),
@@ -1186,7 +1433,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// that reads the product reads `flattening_tmp` where it reads the
     /// product ([`Tx::value`]), after every product it holds is
     /// flattened.
-    fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, Refusal> {
+    fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
         let m = self.m;
         let width = width(m, root);
         /* the columns, by walking the chain again (mat_vec_chains checked it) */
@@ -1216,12 +1463,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let vec_var = if reread {
             VarId::NONE
         } else {
-            let t = self.temp(b"mat_op_to_vec", self::width(m, vec.val), 0)?;
+            /* the vector's own values, made in its mat_op_to_vec
+             * assignment ([`Chain::DeferVec`]) */
+            for k in 0..root.0 as usize {
+                if self.chain[k] == Chain::DeferVec(root.0) {
+                    self.chain[k] = Chain::No;
+                    self.instr(ValueId(k as u32))?;
+                }
+            }
+            let t = self.temp("mat_op_to_vec", self::width(m, vec.val), 0)?;
             let comps = self.b.sh.var(t).ty.vec;
             self.store(t, comps, Src::id(vec.val), (1 << comps) - 1, false)?;
             t
         };
-        let result = self.temp(b"flattening_tmp", width, 0)?;
+        let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;
         let mut acc = DefId::NONE;
         for (j, &c) in cols.iter().enumerate().take(n as usize) {
@@ -1244,7 +1499,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(result)
     }
 
-    fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, Refusal> {
+    fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let d = self.m.uniforms[u];
             let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
@@ -1257,17 +1512,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// A local's function temporary. A compiler temporary (no name) is
     /// `tmp<n>`: the reference's normaliser renames every temporary.
-    fn local_var(&mut self, l: usize) -> Result<VarId, Refusal> {
+    fn local_var(&mut self, l: usize) -> Result<VarId, PassError> {
         if self.locals.get(l).is_some_and(|v| v.is_none()) {
             let d = self.m.locals[l];
-            let name = if d.name.is_empty() {
-                let mut buf = [0u8; 24];
-                let s = number_name(&mut buf, b"tmp", self.temps);
-                self.temps += 1;
-                self.arena.alloc_str(s).map_err(|_| Refusal::Error(MaliError::OutOfScratch))?
-            } else {
-                d.name
-            };
+            let name = if d.name.is_empty() { "tmp" } else { d.name };
             /* the front end reads an output back through a local of its
              * name; glsl_to_nir reads the output variable itself */
             if self.m.outputs.iter().any(|o| o.name == name) {
@@ -1288,39 +1536,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         precision: u8,
         location: i32,
         name: &'a str,
-    ) -> Result<VarId, Refusal> {
-        /* nir_print names a second variable of a name `name#n`, which the
-         * core's printer does not */
-        if (0..self.b.sh.num_vars()).any(|w| self.b.sh.var(VarId(w)).name == name) {
-            return Err(shape("two variables of one name"));
-        }
+    ) -> Result<VarId, PassError> {
         let ty = Type { base: BaseType::Float, vec: if cols > 1 { vec } else { vec.max(1) }, cols, array };
         Ok(self.b.sh.var_create(Var { mode, ty, precision, location, location_frac: 0, driver_location: 0, name })?)
     }
-}
-
-/// `prefix#n`, in `buf`: the name of a compiler temporary, which no GLSL
-/// identifier can take.
-fn number_name<'b>(buf: &'b mut [u8; 24], prefix: &[u8], n: u32) -> &'b str {
-    let mut len = prefix.len();
-    buf[..len].copy_from_slice(prefix);
-    buf[len] = b'#';
-    len += 1;
-    let mut digits = [0u8; 10];
-    let mut k = 0;
-    let mut x = n;
-    loop {
-        digits[k] = b'0' + (x % 10) as u8;
-        k += 1;
-        x /= 10;
-        if x == 0 {
-            break;
-        }
-    }
-    while k > 0 {
-        k -= 1;
-        buf[len] = digits[k];
-        len += 1;
-    }
-    core::str::from_utf8(&buf[..len]).unwrap_or("tmp#")
 }

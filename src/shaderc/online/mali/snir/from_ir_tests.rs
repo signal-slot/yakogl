@@ -21,8 +21,8 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::from_ir;
-use super::print;
-use super::scope::{self, Link, Refusal};
+use super::scope::{self, Link};
+use super::PassError;
 use crate::shaderc::online::codegen;
 use crate::shaderc::online::store;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -46,16 +46,13 @@ fn fp16_names(stage: u32, src: &str) -> Vec<String> {
 
 /// The translation of one stage, printed as `nir_print_shader` prints it
 /// (the defs numbered first), or its refusal.
-fn nir_text(stage: u32, src: &str, link: &Link) -> Result<String, Refusal> {
+fn nir_text(stage: u32, src: &str, link: &Link) -> Result<String, PassError> {
     let fp16 = fp16_names(stage, src);
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let l = codegen::lower_source(stage, src.as_bytes(), &[], s).expect("the front end takes it");
         let mut sh = from_ir::shader_of(&l.module, link, &|n: &str| fp16.iter().any(|x| x == n), s)?;
-        sh.index_ssa_defs();
-        let mut out = String::new();
-        print::function_impl(&mut sh, "main", &mut out).unwrap_or_else(|e| panic!("{src}: {e:?}"));
-        Ok(out)
+        Ok(super::parse::printed(&mut sh))
     })
     .expect("the scratch arena is free")
 }
@@ -386,10 +383,10 @@ impl main {
 }
 ",
     },
-    /* a dot product into a grafted local; Mesa's last dump: after nir_inline_functions */
+    /* a dot product into a grafted local, its value stored as vec4(d) (a mov); Mesa's last dump: after nir_inline_functions */
     Case {
         stage: SHC_STAGE_VERTEX,
-        src: "attribute vec4 a_pos; attribute vec3 a_n; uniform vec3 u_l; void main() { float d = dot(a_n, u_l); gl_Position = a_pos * d; }",
+        src: "attribute vec4 a_pos; attribute vec3 a_n; uniform vec3 u_l; void main() { float d = dot(a_n, u_l); gl_Position = vec4(d); }",
         mesa: "\
 impl main {
     decl_var  INTERP_MODE_NONE none highp float d
@@ -397,15 +394,13 @@ impl main {
     decl_var  INTERP_MODE_NONE none highp float assignment_tmp
     block b0:  // preds:
     32    %0 = deref_var &gl_Position (shader_out highp vec4)
-    32    %1 = deref_var &a_pos (shader_in highp vec4)
-    32x4  %2 = @load_deref (%1) (access=none)
-    32    %3 = deref_var &a_n (shader_in highp vec3)
+    32    %1 = deref_var &a_n (shader_in highp vec3)
+    32x3  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u_l (uniform highp vec3)
     32x3  %4 = @load_deref (%3) (access=none)
-    32    %5 = deref_var &u_l (uniform highp vec3)
-    32x3  %6 = @load_deref (%5) (access=none)
-    32    %7 = fdot3 %4, %6
-    32x4  %8 = fmul %2, %7.xxxx
-               @store_deref (%0, %8) (wrmask=xyzw, access=none)
+    32    %5 = fdot3 %2, %4
+    32x4  %6 = mov %5.xxxx
+               @store_deref (%0, %6) (wrmask=xyzw, access=none)
                // succs: b1
     block b1:
 }
@@ -518,13 +513,13 @@ impl main {
 }
 ",
     },
-    /* inversesqrt of a lane, sqrt; Mesa's last dump: after nir_inline_functions */
+    /* inversesqrt of a swizzle, sqrt; Mesa's last dump: after nir_inline_functions */
     Case {
         stage: SHC_STAGE_VERTEX,
-        src: "attribute vec4 a_pos; void main() { gl_Position = a_pos * inversesqrt(a_pos.w) + sqrt(a_pos); }",
+        src: "attribute vec4 a_pos; void main() { gl_Position = a_pos * inversesqrt(a_pos.wzyx) + sqrt(a_pos); }",
         mesa: "\
 impl main {
-    decl_var  INTERP_MODE_NONE none highp float inversesqrt_retval
+    decl_var  INTERP_MODE_NONE none highp vec4 inversesqrt_retval
     decl_var  INTERP_MODE_NONE none highp vec4 sqrt_retval
     block b0:   // preds:
     32     %0 = deref_var &gl_Position (shader_out highp vec4)
@@ -532,15 +527,346 @@ impl main {
     32x4   %2 = @load_deref (%1) (access=none)
     32     %3 = deref_var &a_pos (shader_in highp vec4)
     32x4   %4 = @load_deref (%3) (access=none)
-    32     %5 = mov %4.w
-    32     %6 = frsq %5
-    32x4   %7 = fmul %2, %6.xxxx
+    32x4   %5 = mov %4.wzyx
+    32x4   %6 = frsq %5
+    32x4   %7 = fmul %2, %6
     32     %8 = deref_var &a_pos (shader_in highp vec4)
     32x4   %9 = @load_deref (%8) (access=none)
     32x4  %10 = fsqrt %9
     32x4  %11 = fadd %7, %10
                 @store_deref (%0, %11) (wrmask=xyzw, access=none)
                 // succs: b1
+    block b1:
+}
+",
+    },
+    /* the constants' initializers in the order of their reads: a constructor's constant lanes first (pair algfold_constfma_ctl); Mesa's last dump: after nir_lower_var_copies */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform float u_x, u_q, u_a, u_b; void main() { gl_FragColor = vec4(u_q * u_a + 0.5, u_x * u_b + 0.25, 0.0, 1.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none vec2 const_temp
+    decl_var  INTERP_MODE_NONE none float const_temp#0
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec2)
+    32x2   %1 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+                @store_deref (%0, %1 (0.000000, 1.000000)) (wrmask=xy, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x3f000000 = 0.500000)
+                @store_deref (%2, %3 (0.500000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp float)
+    32     %5 = load_const (0x3e800000 = 0.250000)
+                @store_deref (%4, %5 (0.250000)) (wrmask=x, access=none)
+    32     %6 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %7 = deref_var &const_temp (function_temp vec2)
+    32x2   %8 = @load_deref (%7) (access=none)
+    32x4   %9 = mov %8.xxxy
+                @store_deref (%6, %9) (wrmask=zw, access=none)
+    32    %10 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %11 = deref_var &u_q (uniform highp float)
+    32    %12 = @load_deref (%11) (access=none)
+    32    %13 = deref_var &u_a (uniform highp float)
+    32    %14 = @load_deref (%13) (access=none)
+    32    %15 = fmul %12, %14
+    32    %16 = deref_var &const_temp#0 (function_temp float)
+    32    %17 = @load_deref (%16) (access=none)
+    32    %18 = fadd %15, %17
+    32x4  %19 = mov %18.xxxx
+                @store_deref (%10, %19) (wrmask=x, access=none)
+    32    %20 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %21 = deref_var &u_x (uniform highp float)
+    32    %22 = @load_deref (%21) (access=none)
+    32    %23 = deref_var &u_b (uniform highp float)
+    32    %24 = @load_deref (%23) (access=none)
+    32    %25 = fmul %22, %24
+    32    %26 = deref_var &const_temp#1 (function_temp float)
+    32    %27 = @load_deref (%26) (access=none)
+    32    %28 = fadd %25, %27
+    32x4  %29 = mov %28.xxxx
+                @store_deref (%20, %29) (wrmask=y, access=none)
+    32    %30 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %31 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %32 = @load_deref (%31) (access=none)
+                @store_deref (%30, %32) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a constant operand read before the operand after it (pair chain_min_reassoc); Mesa's last dump: after nir_lower_var_copies */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform float u_q, u_b; void main() { gl_FragColor = vec4(8.0 * u_q * u_b, 0.0, 0.0, 1.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none vec3 const_temp
+    decl_var  INTERP_MODE_NONE none float const_temp#0
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec3)
+    32x3   %1 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
+                @store_deref (%0, %1 (0.000000, 0.000000, 1.000000)) (wrmask=xyz, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x41000000 = 8.000000)
+                @store_deref (%2, %3 (8.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %5 = deref_var &const_temp (function_temp vec3)
+    32x3   %6 = @load_deref (%5) (access=none)
+    32x4   %7 = mov %6.xxyz
+                @store_deref (%4, %7) (wrmask=yzw, access=none)
+    32     %8 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %9 = deref_var &const_temp#0 (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+    32    %11 = deref_var &u_q (uniform highp float)
+    32    %12 = @load_deref (%11) (access=none)
+    32    %13 = fmul %10, %12
+    32    %14 = deref_var &u_b (uniform highp float)
+    32    %15 = @load_deref (%14) (access=none)
+    32    %16 = fmul %13, %15
+    32x4  %17 = mov %16.xxxx
+                @store_deref (%8, %17) (wrmask=x, access=none)
+    32    %18 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %19 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %20 = @load_deref (%19) (access=none)
+                @store_deref (%18, %20) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* a matrix product flattened after the constructor of its statement; Mesa's last dump: after nir_lower_var_copies */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform mat4 u_m1; uniform vec2 u_w; varying vec4 v_a; void main() { v_a = u_m1 * a_pos + vec4(u_w, 1.0, 1.0); gl_Position = a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none vec2 const_temp
+    decl_var  INTERP_MODE_NONE none vec4 flattening_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp#0
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none int const_temp#2
+    decl_var  INTERP_MODE_NONE none int const_temp#3
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec2)
+    32x2   %1 = load_const (0x3f800000, 0x3f800000) = (1.000000, 1.000000)
+                @store_deref (%0, %1 (1.000000, 1.000000)) (wrmask=xy, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp int)
+    32     %5 = load_const (0x00000001)
+                @store_deref (%4, %5 (0x1)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp int)
+    32     %7 = load_const (0x00000002)
+                @store_deref (%6, %7 (0x2)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#3 (function_temp int)
+    32     %9 = load_const (0x00000003)
+                @store_deref (%8, %9 (0x3)) (wrmask=x, access=none)
+    32    %10 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %11 = deref_var &const_temp (function_temp vec2)
+    32x2  %12 = @load_deref (%11) (access=none)
+    32x4  %13 = mov %12.xxxy
+                @store_deref (%10, %13) (wrmask=zw, access=none)
+    32    %14 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %15 = deref_var &u_w (uniform highp vec2)
+    32x2  %16 = @load_deref (%15) (access=none)
+    32x4  %17 = mov %16.xyxx
+                @store_deref (%14, %17) (wrmask=xy, access=none)
+    32    %18 = deref_var &flattening_tmp (function_temp vec4)
+    32    %19 = deref_var &const_temp#0 (function_temp int)
+    32    %20 = @load_deref (%19) (access=none)
+    32    %21 = deref_var &u_m1 (uniform highp mat4)
+    32    %22 = deref_array &(*%21)[%20] (uniform highp vec4)  // &u_m1[%20]
+    32x4  %23 = @load_deref (%22) (access=none)
+    32    %24 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %25 = @load_deref (%24) (access=none)
+    32    %26 = mov %25.x
+    32x4  %27 = fmul %23, %26.xxxx
+    32    %28 = deref_var &const_temp#1 (function_temp int)
+    32    %29 = @load_deref (%28) (access=none)
+    32    %30 = deref_var &u_m1 (uniform highp mat4)
+    32    %31 = deref_array &(*%30)[%29] (uniform highp vec4)  // &u_m1[%29]
+    32x4  %32 = @load_deref (%31) (access=none)
+    32    %33 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %34 = @load_deref (%33) (access=none)
+    32    %35 = mov %34.y
+    32x4  %36 = fmul %32, %35.xxxx
+    32x4  %37 = fadd %27, %36
+    32    %38 = deref_var &const_temp#2 (function_temp int)
+    32    %39 = @load_deref (%38) (access=none)
+    32    %40 = deref_var &u_m1 (uniform highp mat4)
+    32    %41 = deref_array &(*%40)[%39] (uniform highp vec4)  // &u_m1[%39]
+    32x4  %42 = @load_deref (%41) (access=none)
+    32    %43 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %44 = @load_deref (%43) (access=none)
+    32    %45 = mov %44.z
+    32x4  %46 = fmul %42, %45.xxxx
+    32x4  %47 = fadd %37, %46
+    32    %48 = deref_var &const_temp#3 (function_temp int)
+    32    %49 = @load_deref (%48) (access=none)
+    32    %50 = deref_var &u_m1 (uniform highp mat4)
+    32    %51 = deref_array &(*%50)[%49] (uniform highp vec4)  // &u_m1[%49]
+    32x4  %52 = @load_deref (%51) (access=none)
+    32    %53 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %54 = @load_deref (%53) (access=none)
+    32    %55 = mov %54.w
+    32x4  %56 = fmul %52, %55.xxxx
+    32x4  %57 = fadd %47, %56
+                @store_deref (%18, %57) (wrmask=xyzw, access=none)
+    32    %58 = deref_var &v_a (shader_out highp vec4)
+    32    %59 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %60 = @load_deref (%59) (access=none)
+    32    %61 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %62 = @load_deref (%61) (access=none)
+    32x4  %63 = fadd %60, %62
+                @store_deref (%58, %63) (wrmask=xyzw, access=none)
+    32    %64 = deref_var &gl_Position (shader_out highp vec4)
+    32    %65 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %66 = @load_deref (%65) (access=none)
+                @store_deref (%64, %66) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* two matrix products, flattened in the order their parents are left (u_m3's first); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform mat4 u_m0; uniform mat4 u_m3; uniform vec4 u_v; void main() { gl_Position = u_m0 * a_pos + (u_m3 * a_pos) * u_v; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 flattening_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_temp#0
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none int const_temp#2
+    decl_var  INTERP_MODE_NONE none vec4 flattening_tmp#3
+    decl_var  INTERP_MODE_NONE none int const_temp#4
+    decl_var  INTERP_MODE_NONE none int const_temp#5
+    decl_var  INTERP_MODE_NONE none int const_temp#6
+    decl_var  INTERP_MODE_NONE none int const_temp#7
+    block b0:    // preds:
+    32      %0 = deref_var &const_temp (function_temp int)
+    32      %1 = load_const (0x00000000)
+                 @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32      %2 = deref_var &const_temp#0 (function_temp int)
+    32      %3 = load_const (0x00000001)
+                 @store_deref (%2, %3 (0x1)) (wrmask=x, access=none)
+    32      %4 = deref_var &const_temp#1 (function_temp int)
+    32      %5 = load_const (0x00000002)
+                 @store_deref (%4, %5 (0x2)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp#2 (function_temp int)
+    32      %7 = load_const (0x00000003)
+                 @store_deref (%6, %7 (0x3)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#4 (function_temp int)
+    32      %9 = load_const (0x00000000)
+                 @store_deref (%8, %9 (0x0)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#5 (function_temp int)
+    32     %11 = load_const (0x00000001)
+                 @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32     %12 = deref_var &const_temp#6 (function_temp int)
+    32     %13 = load_const (0x00000002)
+                 @store_deref (%12, %13 (0x2)) (wrmask=x, access=none)
+    32     %14 = deref_var &const_temp#7 (function_temp int)
+    32     %15 = load_const (0x00000003)
+                 @store_deref (%14, %15 (0x3)) (wrmask=x, access=none)
+    32     %16 = deref_var &flattening_tmp (function_temp vec4)
+    32     %17 = deref_var &const_temp (function_temp int)
+    32     %18 = @load_deref (%17) (access=none)
+    32     %19 = deref_var &u_m3 (uniform highp mat4)
+    32     %20 = deref_array &(*%19)[%18] (uniform highp vec4)  // &u_m3[%18]
+    32x4   %21 = @load_deref (%20) (access=none)
+    32     %22 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %23 = @load_deref (%22) (access=none)
+    32     %24 = mov %23.x
+    32x4   %25 = fmul %21, %24.xxxx
+    32     %26 = deref_var &const_temp#0 (function_temp int)
+    32     %27 = @load_deref (%26) (access=none)
+    32     %28 = deref_var &u_m3 (uniform highp mat4)
+    32     %29 = deref_array &(*%28)[%27] (uniform highp vec4)  // &u_m3[%27]
+    32x4   %30 = @load_deref (%29) (access=none)
+    32     %31 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %32 = @load_deref (%31) (access=none)
+    32     %33 = mov %32.y
+    32x4   %34 = fmul %30, %33.xxxx
+    32x4   %35 = fadd %25, %34
+    32     %36 = deref_var &const_temp#1 (function_temp int)
+    32     %37 = @load_deref (%36) (access=none)
+    32     %38 = deref_var &u_m3 (uniform highp mat4)
+    32     %39 = deref_array &(*%38)[%37] (uniform highp vec4)  // &u_m3[%37]
+    32x4   %40 = @load_deref (%39) (access=none)
+    32     %41 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %42 = @load_deref (%41) (access=none)
+    32     %43 = mov %42.z
+    32x4   %44 = fmul %40, %43.xxxx
+    32x4   %45 = fadd %35, %44
+    32     %46 = deref_var &const_temp#2 (function_temp int)
+    32     %47 = @load_deref (%46) (access=none)
+    32     %48 = deref_var &u_m3 (uniform highp mat4)
+    32     %49 = deref_array &(*%48)[%47] (uniform highp vec4)  // &u_m3[%47]
+    32x4   %50 = @load_deref (%49) (access=none)
+    32     %51 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %52 = @load_deref (%51) (access=none)
+    32     %53 = mov %52.w
+    32x4   %54 = fmul %50, %53.xxxx
+    32x4   %55 = fadd %45, %54
+                 @store_deref (%16, %55) (wrmask=xyzw, access=none)
+    32     %56 = deref_var &flattening_tmp#3 (function_temp vec4)
+    32     %57 = deref_var &const_temp#4 (function_temp int)
+    32     %58 = @load_deref (%57) (access=none)
+    32     %59 = deref_var &u_m0 (uniform highp mat4)
+    32     %60 = deref_array &(*%59)[%58] (uniform highp vec4)  // &u_m0[%58]
+    32x4   %61 = @load_deref (%60) (access=none)
+    32     %62 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %63 = @load_deref (%62) (access=none)
+    32     %64 = mov %63.x
+    32x4   %65 = fmul %61, %64.xxxx
+    32     %66 = deref_var &const_temp#5 (function_temp int)
+    32     %67 = @load_deref (%66) (access=none)
+    32     %68 = deref_var &u_m0 (uniform highp mat4)
+    32     %69 = deref_array &(*%68)[%67] (uniform highp vec4)  // &u_m0[%67]
+    32x4   %70 = @load_deref (%69) (access=none)
+    32     %71 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %72 = @load_deref (%71) (access=none)
+    32     %73 = mov %72.y
+    32x4   %74 = fmul %70, %73.xxxx
+    32x4   %75 = fadd %65, %74
+    32     %76 = deref_var &const_temp#6 (function_temp int)
+    32     %77 = @load_deref (%76) (access=none)
+    32     %78 = deref_var &u_m0 (uniform highp mat4)
+    32     %79 = deref_array &(*%78)[%77] (uniform highp vec4)  // &u_m0[%77]
+    32x4   %80 = @load_deref (%79) (access=none)
+    32     %81 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %82 = @load_deref (%81) (access=none)
+    32     %83 = mov %82.z
+    32x4   %84 = fmul %80, %83.xxxx
+    32x4   %85 = fadd %75, %84
+    32     %86 = deref_var &const_temp#7 (function_temp int)
+    32     %87 = @load_deref (%86) (access=none)
+    32     %88 = deref_var &u_m0 (uniform highp mat4)
+    32     %89 = deref_array &(*%88)[%87] (uniform highp vec4)  // &u_m0[%87]
+    32x4   %90 = @load_deref (%89) (access=none)
+    32     %91 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %92 = @load_deref (%91) (access=none)
+    32     %93 = mov %92.w
+    32x4   %94 = fmul %90, %93.xxxx
+    32x4   %95 = fadd %85, %94
+                 @store_deref (%56, %95) (wrmask=xyzw, access=none)
+    32     %96 = deref_var &gl_Position (shader_out highp vec4)
+    32     %97 = deref_var &flattening_tmp#3 (function_temp vec4)
+    32x4   %98 = @load_deref (%97) (access=none)
+    32     %99 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %100 = @load_deref (%99) (access=none)
+    32    %101 = deref_var &u_v (uniform highp vec4)
+    32x4  %102 = @load_deref (%101) (access=none)
+    32x4  %103 = fmul %100, %102
+    32x4  %104 = fadd %98, %103
+                 @store_deref (%96, %104) (wrmask=xyzw, access=none)
+                 // succs: b1
     block b1:
 }
 ",
@@ -583,8 +909,20 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = a - u;"), "an fadd of an fneg"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a / u;"), "an fmul of an frcp"),
         (SHC_STAGE_VERTEX, vs("gl_Position = pow(a, u);"), "pow"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = u_m * (a * u).wzyx;"), "an ffma other than a matrix product"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = (u_m * u_m) * a;"), "a matrix product of a matrix product"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * u.x;"), "a value read in one lane into several"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(u.xyz + vec3(a.x * a.y), 1.0);"), "a value read in one lane into several"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a / 2.0;"), "another constant's reciprocal"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * 1.0;"), "another constant's reciprocal"),
+        (SHC_STAGE_VERTEX, vs("vec4 c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
+        (SHC_STAGE_VERTEX, vs("float x = 1.0; gl_Position = vec4(x);"), "a local stored whole with a constant"),
+        (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; uniform vec4 u; vec4 f(vec4 x) { return x + u; } void main() { gl_Position = f(a); }"
+                .into(),
+            "a user-defined function call",
+        ),
+        (SHC_STAGE_VERTEX, vs("gl_Position = (u_m * u_m) * a;"), "a matrix product outside an assignment's tree"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a));"), "a variable read once for several users"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "an operation of constants alone"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 1.0);"), "a min of a max"),
@@ -615,7 +953,9 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     ];
     for (stage, src, want) in cases {
         match nir_text(*stage, src, &Link::default()) {
-            Err(Refusal::Shape(what)) => assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}"),
+            Err(PassError::Refused { shape: what, .. }) => {
+                assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
+            }
             other => panic!("{src}: {other:?}, not a refusal for {want:?}"),
         }
     }
@@ -626,7 +966,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (Link { moved: 0, vs_constants: true }, "vertex constant"),
     ] {
         match nir_text(SHC_STAGE_VERTEX, src, &link) {
-            Err(Refusal::Shape(what)) => assert!(what.contains(want), "{what}"),
+            Err(PassError::Refused { shape: what, .. }) => assert!(what.contains(want), "{what}"),
             other => panic!("{other:?}"),
         }
     }
@@ -645,6 +985,10 @@ fn shapes_outside_the_rules_are_refused_by_name() {
 #[test]
 fn the_classifier_counts_the_committed_pairs() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    /* SNIR_FROM_IR_DUMP=<dir> writes each in-class stage's text (or its
+     * refusal) to <dir>/<pair>.<vs|fs>.ours, for a comparison with Mesa's
+     * dumps outside the tree */
+    let dump = std::env::var("SNIR_FROM_IR_DUMP").ok();
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("the reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
@@ -678,8 +1022,8 @@ fn the_classifier_counts_the_committed_pairs() {
                     return Err("the front end refuses");
                 };
                 scope::owns(&l.module, &link, &|x: &str| fp16.iter().any(|y| y == x)).map_err(|e| match e {
-                    Refusal::Shape(w) => w,
-                    Refusal::Error(_) => "the classifier's own error",
+                    PassError::Refused { shape: w, .. } => w,
+                    PassError::Mali(_) => "the classifier's own error",
                 })
             })
             .expect("the scratch arena is free");
@@ -696,7 +1040,16 @@ fn the_classifier_counts_the_committed_pairs() {
             if !ins[k] {
                 continue;
             }
-            match nir_text(stage, src, &link) {
+            let text = nir_text(stage, src, &link);
+            if let Some(dir) = &dump {
+                let ours = match &text {
+                    Ok(t) => t.clone(),
+                    Err(e) => format!("refused: {e:?}\n"),
+                };
+                let st = if k == 0 { "vs" } else { "fs" };
+                std::fs::write(format!("{dir}/{n}.{st}.ours"), ours).expect("the dump directory");
+            }
+            match text {
                 Ok(_) => {
                     if k == 0 {
                         vs_ok[u] += 1
@@ -704,9 +1057,9 @@ fn the_classifier_counts_the_committed_pairs() {
                         fs_ok[u] += 1
                     }
                 }
-                Err(Refusal::Shape(w)) if u == 0 => count(w),
-                Err(Refusal::Shape(_)) => {}
-                Err(Refusal::Error(e)) => panic!("{n}: the translation's own error {e:?}"),
+                Err(PassError::Refused { shape: w, .. }) if u == 0 => count(w),
+                Err(PassError::Refused { .. }) => {}
+                Err(PassError::Mali(e)) => panic!("{n}: the translation's own error {e:?}"),
             }
         }
     }
