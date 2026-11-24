@@ -1834,7 +1834,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let d = m.inputs[k];
                 let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
                 if cols > 1 {
-                    return Err(shape("a matrix attribute"));
+                    return Err(shape(match slot {
+                        IoSlot::Attrib(_) => "a matrix attribute",
+                        _ => "a matrix input varying",
+                    }));
                 }
                 if self.inputs[k].is_none() {
                     let location = match slot {

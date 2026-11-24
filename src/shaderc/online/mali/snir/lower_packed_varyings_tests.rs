@@ -21,6 +21,11 @@
 //! which [`io_vs::lower_outputs_to_temporaries`] makes in the same step.
 //! The unused built-in uniforms are left out of both texts (they print
 //! outside the impl).
+//!
+//! The matrix case is the pair fsload_mat3, drawn the same way: its one
+//! varying, a mat3, takes nine components from VAR0 on, so its columns are
+//! packed as m[0] and m[1].x in VAR0, m[1].yz and m[2].xy in VAR1 and
+//! m[2].z in VAR2.
 
 extern crate std;
 use std::string::String;
@@ -47,25 +52,28 @@ const fn place(temp: i32, slot: i32, frac: u8, comps: u8) -> Place {
     }
 }
 
-/// The passes between the two prints, as the pipeline runs them.
-fn link(sh: &mut Shader) -> Result<bool, PassError> {
-    let placed = link_varyings::assign_final_varying_locations(sh, Some(&PLACES))?;
-    let packed = gl_nir_lower_packed_varyings(sh, &PLACES)?;
+/// The passes between the two prints, as the pipeline runs them, the
+/// varyings at `places`: whether a place changed, and whether a varying
+/// was packed.
+fn link(sh: &mut Shader, places: &[Place]) -> Result<(bool, bool), PassError> {
+    let placed = link_varyings::assign_final_varying_locations(sh, Some(places))?;
+    let packed = gl_nir_lower_packed_varyings(sh, places)?;
     io_link::lower_global_vars_to_local(sh)?;
     let m = if sh.stage == Stage::Vertex { mode::SHADER_OUT } else { mode::SHADER_IN };
     io_link::sort_variables_by_location(sh, m)?;
     io_vs::lower_outputs_to_temporaries(sh)?;
-    Ok(placed && packed)
+    Ok((placed, packed))
 }
 
-/// The shader `before` shows, through [`link`], prints as `after` does:
-/// its impl byte for byte, and its shader inputs and outputs.
-fn check(stage: Stage, before: &'static str, after: &'static str) {
+/// The shader `before` shows, through [`link`] with `places`, prints as
+/// `after` does: its impl byte for byte, and its shader inputs and
+/// outputs. `moved`: whether a varying's place changes.
+fn check(stage: Stage, before: &'static str, after: &'static str, places: &[Place], moved: bool) {
     let mut buf = std::vec![0u8; 1 << 20];
     let arena = Arena::new(&mut buf);
     let mut sh = shader(&arena, stage, before);
     assert_eq!(printed(&mut sh), impl_of(before), "the case does not read back");
-    assert_eq!(link(&mut sh), Ok(true));
+    assert_eq!(link(&mut sh, places), Ok((moved, true)));
     let got = printed(&mut sh);
     let want = impl_of(after);
     for (k, (g, w)) in got.lines().zip(want.lines()).enumerate() {
@@ -87,7 +95,7 @@ fn check(stage: Stage, before: &'static str, after: &'static str) {
 /// top of the impl, the last made first.
 #[test]
 fn the_vertex_shader_packs_its_outputs() {
-    check(Stage::Vertex, VS_BEFORE, VS_AFTER);
+    check(Stage::Vertex, VS_BEFORE, VS_AFTER, &PLACES, true);
 }
 
 /// The fragment shader: each input is copied out of its slots at the
@@ -95,7 +103,27 @@ fn the_vertex_shader_packs_its_outputs() {
 /// double-parked one stored with its lanes' write mask.
 #[test]
 fn the_fragment_shader_unpacks_its_inputs() {
-    check(Stage::Fragment, FS_BEFORE, FS_AFTER);
+    check(Stage::Fragment, FS_BEFORE, FS_AFTER, &PLACES, true);
+}
+
+/// fsload_mat3's mat3 at VAR0, its nine components packed.
+const MAT3: [Place; 1] = [place(0, 0, 0, 9)];
+
+/// A matrix output is copied into its slots column by column, each column
+/// of the variable through a `deref_array` of a constant index made just
+/// before it; the column m[1] crosses from VAR0 into VAR1 and m[2] from
+/// VAR1 into VAR2, each part with its own load of the column.
+#[test]
+fn the_vertex_shader_packs_a_matrix() {
+    check(Stage::Vertex, MAT3_VS_BEFORE, MAT3_VS_AFTER, &MAT3, false);
+}
+
+/// A matrix input is copied out of its slots column by column, a column
+/// that crosses a slot boundary stored in two parts with their lanes'
+/// write masks.
+#[test]
+fn the_fragment_shader_unpacks_a_matrix() {
+    check(Stage::Fragment, MAT3_FS_BEFORE, MAT3_FS_AFTER, &MAT3, false);
 }
 
 /// A varying the link does not pack (a vec4 alone in its slot) is left as
@@ -482,6 +510,239 @@ impl main {
     32    %65 = deref_var &gl_FragColor (shader_out mediump vec4)
     32x4  %66 = @load_deref (%64) (access=none)
                 @store_deref (%65, %66) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#;
+
+/// fsload_mat3's vertex shader after the link's last `gl_nir_opts` print,
+/// its varying made mediump.
+const MAT3_VS_BEFORE: &str = r#"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_a (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump mat3 m (VARYING_SLOT_VAR0.abcdefghi, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32     %1 = load_const (0x00000001 = 0.000000)
+    32     %2 = load_const (0x00000002 = 0.000000)
+    32     %3 = deref_var &gl_Position (shader_out highp vec4)
+    32     %4 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+                @store_deref (%3, %5) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &a_b (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = deref_var &a_a (shader_in highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32    %10 = deref_var &m (shader_out mediump mat3)
+    32    %11 = deref_array &(*%10)[0] (shader_out mediump vec3)  // &m[0]
+    32x3  %12 = mov %7.xyz
+                @store_deref (%11, %12) (wrmask=xyz, access=none)
+    32    %13 = deref_array &(*%10)[1] (shader_out mediump vec3)  // &m[1]
+    32x3  %14 = mov %9.xyz
+                @store_deref (%13, %14) (wrmask=xyz, access=none)
+    32    %15 = deref_array &(*%10)[2] (shader_out mediump vec3)  // &m[2]
+    32x3  %16 = mov %7.yzw
+                @store_deref (%15, %16) (wrmask=xyz, access=none)
+                // succs: b1
+    block b1:
+}
+"#;
+
+/// fsload_mat3's vertex shader after `nir_lower_var_copies`.
+const MAT3_VS_AFTER: &str = r#"decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_a (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:m[0],m[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:m[1].yz,m[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float packed:m[2].z (VARYING_SLOT_VAR2.x, 0, 0)
+decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@packed:m[0],m[1].x-temp
+decl_var  INTERP_MODE_NONE none mediump vec4 out@packed:m[1].yz,m[2].xy-temp
+decl_var  INTERP_MODE_NONE none mediump float out@packed:m[2].z-temp
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump mat3 m
+    block b0:   // preds:
+    32     %0 = undefined
+    32     %1 = undefined
+    32     %2 = undefined
+    32     %3 = undefined
+    32     %4 = undefined
+    32     %5 = undefined
+    32     %6 = undefined
+    32     %7 = undefined
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32     %9 = load_const (0x00000001 = 0.000000)
+    32    %10 = load_const (0x00000002 = 0.000000)
+    32    %11 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %12 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+                @store_deref (%11, %13) (wrmask=xyzw, access=none)
+    32    %14 = deref_var &a_b (shader_in highp vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+    32    %16 = deref_var &a_a (shader_in highp vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    32    %18 = deref_var &m (function_temp mediump mat3)
+    32    %19 = deref_array &(*%18)[0] (function_temp mediump vec3)  // &m[0]
+    32x3  %20 = mov %15.xyz
+                @store_deref (%19, %20) (wrmask=xyz, access=none)
+    32    %21 = deref_array &(*%18)[1] (function_temp mediump vec3)  // &m[1]
+    32x3  %22 = mov %17.xyz
+                @store_deref (%21, %22) (wrmask=xyz, access=none)
+    32    %23 = deref_array &(*%18)[2] (function_temp mediump vec3)  // &m[2]
+    32x3  %24 = mov %15.yzw
+                @store_deref (%23, %24) (wrmask=xyz, access=none)
+    32    %25 = deref_var &m (function_temp mediump mat3)
+    32    %26 = load_const (0x00000000 = 0.000000)
+    32    %27 = deref_array &(*%25)[0] (function_temp mediump vec3)  // &m[0]
+    32    %28 = deref_var &out@packed:m[0],m[1].x-temp (shader_temp mediump vec4)
+    32x3  %29 = @load_deref (%27) (access=none)
+    32    %30 = mov %29.x
+    32    %31 = mov %29.y
+    32    %32 = mov %29.z
+    32x4  %33 = vec4 %30, %31, %32, %7
+                @store_deref (%28, %33) (wrmask=xyz, access=none)
+    32    %34 = load_const (0x00000001 = 0.000000)
+    32    %35 = deref_array &(*%25)[1] (function_temp mediump vec3)  // &m[1]
+    32x3  %36 = @load_deref (%35) (access=none)
+    32    %37 = mov %36.x
+    32    %38 = deref_var &out@packed:m[0],m[1].x-temp (shader_temp mediump vec4)
+    32x4  %39 = vec4 %6, %5, %4, %37
+                @store_deref (%38, %39) (wrmask=w, access=none)
+    32x3  %40 = @load_deref (%35) (access=none)
+    32x2  %41 = mov %40.yz
+    32    %42 = deref_var &out@packed:m[1].yz,m[2].xy-temp (shader_temp mediump vec4)
+    32    %43 = mov %41.x
+    32    %44 = mov %41.y
+    32x4  %45 = vec4 %43, %44, %3, %2
+                @store_deref (%42, %45) (wrmask=xy, access=none)
+    32    %46 = load_const (0x00000002 = 0.000000)
+    32    %47 = deref_array &(*%25)[2] (function_temp mediump vec3)  // &m[2]
+    32x3  %48 = @load_deref (%47) (access=none)
+    32x2  %49 = mov %48.xy
+    32    %50 = deref_var &out@packed:m[1].yz,m[2].xy-temp (shader_temp mediump vec4)
+    32    %51 = mov %49.x
+    32    %52 = mov %49.y
+    32x4  %53 = vec4 %1, %0, %51, %52
+                @store_deref (%50, %53) (wrmask=zw, access=none)
+    32x3  %54 = @load_deref (%47) (access=none)
+    32    %55 = mov %54.z
+    32    %56 = deref_var &out@packed:m[2].z-temp (shader_temp mediump float)
+                @store_deref (%56, %55) (wrmask=x, access=none)
+    32    %57 = deref_var &out@gl_Position-temp (shader_temp highp vec4)
+    32    %58 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %59 = @load_deref (%57) (access=none)
+                @store_deref (%58, %59) (wrmask=xyzw, access=none)
+    32    %60 = deref_var &out@packed:m[0],m[1].x-temp (shader_temp mediump vec4)
+    32    %61 = deref_var &packed:m[0],m[1].x (shader_out mediump vec4)
+    32x4  %62 = @load_deref (%60) (access=none)
+                @store_deref (%61, %62) (wrmask=xyzw, access=none)
+    32    %63 = deref_var &out@packed:m[1].yz,m[2].xy-temp (shader_temp mediump vec4)
+    32    %64 = deref_var &packed:m[1].yz,m[2].xy (shader_out mediump vec4)
+    32x4  %65 = @load_deref (%63) (access=none)
+                @store_deref (%64, %65) (wrmask=xyzw, access=none)
+    32    %66 = deref_var &out@packed:m[2].z-temp (shader_temp mediump float)
+    32    %67 = deref_var &packed:m[2].z (shader_out mediump float)
+    32    %68 = @load_deref (%66) (access=none)
+                @store_deref (%67, %68) (wrmask=x, access=none)
+                // succs: b1
+    block b1:
+}
+"#;
+
+/// fsload_mat3's fragment shader after the link's last `gl_nir_opts` print.
+const MAT3_FS_BEFORE: &str = r#"decl_var shader_in INTERP_MODE_NONE none mediump mat3 m (VARYING_SLOT_VAR0.abcdefghi, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000001 = 0.000000)
+    16x3  %1 = load_const (0x3800, 0x3400, 0x3c00) = (0.500000, 0.250000, 1.000000)
+    32    %2 = deref_var &m (shader_in mediump mat3)
+    32    %3 = deref_array &(*%2)[1] (shader_in mediump vec3)  // &m[1]
+    32x3  %4 = @load_deref (%3) (access=none)
+    16x3  %5 = f2fmp %4
+    32    %6 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %7 = vec4 %5.y, %1 (0x3800, 0x3400, 0x3c00).x, %1 (0x3800, 0x3400, 0x3c00).y, %1 (0x3800, 0x3400, 0x3c00).z
+    32x4  %8 = f2f32 %7
+               @store_deref (%6, %8) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+"#;
+
+/// fsload_mat3's fragment shader after `nir_lower_var_copies`.
+const MAT3_FS_AFTER: &str = r#"decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:m[0],m[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:m[1].yz,m[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float packed:m[2].z (VARYING_SLOT_VAR2.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_var  INTERP_MODE_NONE none mediump vec4 out@gl_FragColor-temp
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump mat3 m
+    block b0:   // preds:
+    32     %0 = undefined
+    32     %1 = undefined
+    32     %2 = undefined
+    32     %3 = undefined
+    32     %4 = undefined
+    32     %5 = undefined
+    32     %6 = deref_var &m (function_temp mediump mat3)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = deref_array &(*%6)[0] (function_temp mediump vec3)  // &m[0]
+    32     %9 = deref_var &packed:m[0],m[1].x (shader_in mediump vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x3  %11 = mov %10.xyz
+                @store_deref (%8, %11) (wrmask=xyz, access=none)
+    32    %12 = load_const (0x00000001 = 0.000000)
+    32    %13 = deref_array &(*%6)[1] (function_temp mediump vec3)  // &m[1]
+    32    %14 = deref_var &packed:m[0],m[1].x (shader_in mediump vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+    32    %16 = mov %15.w
+    32x3  %17 = vec3 %16, %5, %4
+                @store_deref (%13, %17) (wrmask=x, access=none)
+    32    %18 = deref_var &packed:m[1].yz,m[2].xy (shader_in mediump vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+    32x2  %20 = mov %19.xy
+    32    %21 = mov %20.x
+    32    %22 = mov %20.y
+    32x3  %23 = vec3 %3, %21, %22
+                @store_deref (%13, %23) (wrmask=yz, access=none)
+    32    %24 = load_const (0x00000002 = 0.000000)
+    32    %25 = deref_array &(*%6)[2] (function_temp mediump vec3)  // &m[2]
+    32    %26 = deref_var &packed:m[1].yz,m[2].xy (shader_in mediump vec4)
+    32x4  %27 = @load_deref (%26) (access=none)
+    32x2  %28 = mov %27.zw
+    32    %29 = mov %28.x
+    32    %30 = mov %28.y
+    32x3  %31 = vec3 %29, %30, %2
+                @store_deref (%25, %31) (wrmask=xy, access=none)
+    32    %32 = deref_var &packed:m[2].z (shader_in mediump float)
+    32    %33 = @load_deref (%32) (access=none)
+    32x3  %34 = vec3 %1, %0, %33
+                @store_deref (%25, %34) (wrmask=z, access=none)
+    32    %35 = load_const (0x00000001 = 0.000000)
+    16x3  %36 = load_const (0x3800, 0x3400, 0x3c00) = (0.500000, 0.250000, 1.000000)
+    32    %37 = deref_var &m (function_temp mediump mat3)
+    32    %38 = deref_array &(*%37)[1] (function_temp mediump vec3)  // &m[1]
+    32x3  %39 = @load_deref (%38) (access=none)
+    16x3  %40 = f2fmp %39
+    32    %41 = deref_var &out@gl_FragColor-temp (shader_temp mediump vec4)
+    16x4  %42 = vec4 %40.y, %36 (0x3800, 0x3400, 0x3c00).x, %36 (0x3800, 0x3400, 0x3c00).y, %36 (0x3800, 0x3400, 0x3c00).z
+    32x4  %43 = f2f32 %42
+                @store_deref (%41, %43) (wrmask=xyzw, access=none)
+    32    %44 = deref_var &out@gl_FragColor-temp (shader_temp mediump vec4)
+    32    %45 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %46 = @load_deref (%44) (access=none)
+                @store_deref (%45, %46) (wrmask=xyzw, access=none)
                 // succs: b1
     block b1:
 }
