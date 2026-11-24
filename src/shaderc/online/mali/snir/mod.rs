@@ -49,6 +49,7 @@
 pub mod builtins;
 #[cfg(test)]
 mod cf_tests;
+pub mod deref;
 pub mod fold;
 mod fold_helpers;
 pub(crate) mod fold_libm;
@@ -88,9 +89,11 @@ pub mod nir_builder;
 pub mod opcodes;
 pub mod opt_constant_folding;
 pub mod opt_copy_prop;
+pub mod opt_copy_prop_vars;
 pub mod opt_cse;
 pub mod opt_dce;
 pub mod opt_dead_cf;
+pub mod opt_dead_write_vars;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
 pub mod opt_move;
