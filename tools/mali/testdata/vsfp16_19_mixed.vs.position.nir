@@ -1,0 +1,49 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=24)
+16x2 %2 = unpack_32_2x16 %1.x
+16x2 %3 = unpack_32_2x16 %1.y
+32 %4 = f2f32 %2.x
+32 %5 = f2f32 %2.y
+32 %6 = f2f32 %3.x
+32 %7 = f2f32 %3.y
+32x4 %8 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %9 = ffma %8.x, %1.z, %4
+32 %10 = ffma %8.y, %1.w, %5
+32 %11 = load_const (0x00000010 = 16)
+32x2 %12 = @load_ubo (%0 (0x0), %11 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=8, range=16)
+32 %13 = ffma %8.z, %12.x, %6
+32 %14 = ffma %8.w, %12.y, %7
+32 %15 = frcp %14
+32 %16 = load_const (0xc7000000 = -32768.000000)
+32 %17 = fmax %15, %16 (-32768.000000)
+32 %18 = load_const (0x47000000 = 32768.000000)
+32 %19 = fmin %17, %18 (32768.000000)
+32 %20 = fmul %9, %19
+32 %21 = fmul %10, %19
+32 %22 = fmul %13, %19
+32 %23 = load_const (0x00000001 = 0.000000)
+32x3 %24 = @load_ubo (%23 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32x3 %25 = @load_ubo (%23 (0x1), %11 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+32 %26 = ffma %20, %24.x, %25.x
+32 %27 = ffma %21, %24.y, %25.y
+32 %28 = ffma %22, %24.z, %25.z
+32 %29 = @load_idvs_output_buf_index_pan
+32 %30 = load_const (0x3d000000 = 0.031250 = 1023410176)
+32x2 %31 = @lea_buf_pan (%30 (0x3d000000), %29)
+64 %32 = pack_64_2x32 %31
+@store_global (%26, %32) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %33 = load_const (0x0000000000000004)
+64 %34 = iadd %33 (0x4), %32
+@store_global (%27, %34) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %35 = load_const (0x0000000000000008)
+64 %36 = iadd %35 (0x8), %32
+@store_global (%28, %36) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %37 = load_const (0x000000000000000c = 12)
+64 %38 = iadd %37 (0xc), %32
+@store_global (%19, %38) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+// succs: b1
+block b1:
+}

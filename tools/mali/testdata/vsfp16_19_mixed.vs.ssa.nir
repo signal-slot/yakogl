@@ -1,0 +1,41 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x370122c4, 0x26400ebc, 0x4c5ca785, 0x6e8a92a7, 0x4745e9e6, 0xc11f4831, 0xd7c2b54a, 0x28549e5f}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x30
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump f16vec4 offs (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp vec4 scale (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &pos (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &scale (uniform highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x4   %5 = fmul %2, %4
+    32     %6 = deref_var &offs (uniform mediump f16vec4)
+    16x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = f2f32 %7
+    32x4   %9 = fadd %5, %8
+                @store_deref (%0, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
