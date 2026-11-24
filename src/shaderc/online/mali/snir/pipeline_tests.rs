@@ -46,15 +46,17 @@ fn refusal(e: PassError) -> String {
 
 /// The link facts of a pair: the varyings the fragment shader reads (at
 /// the final places), the precisions of its inputs (at the temporary
-/// places), each varying's two places, and from the old path's analysis
+/// places), each varying's two places, from the old path's analysis
 /// of the fragment shader (the facts `tests/mali_ref` gives the vertex
-/// shader) whether the link moves expressions or takes a vertex constant.
+/// shader) whether the link moves expressions or takes a vertex constant,
+/// and the fragment shader's references of its uniform arrays.
 struct Link {
     reads: Option<Vec<(u8, u8)>>,
     precisions: Option<Vec<(u8, u8)>>,
     places: Vec<Place>,
     moved: usize,
     vs_constants: bool,
+    fs_uniforms: Option<Vec<(&'static str, u32)>>,
 }
 
 /// The old path's facts of a pair: the expressions the link moves and
@@ -314,9 +316,10 @@ struct PairLink {
 /// The link of a pair from its sources and Mesa's `ssa` prints: the
 /// varyings' places as the link makes them ([`link_places`]), the prints
 /// with the varyings at their temporary places ([`at_temporary_places`]),
-/// the fragment shader's reads ([`fs_reads`]) and its precisions, and the
+/// the fragment shader's reads ([`fs_reads`]) and its precisions, the
 /// old path's facts of the link's code motion and constants
-/// ([`moved_and_constants`]). `Err`: the refusal of both stages.
+/// ([`moved_and_constants`]), and the fragment shader's references of its
+/// uniform arrays ([`fs_uniforms`]). `Err`: the refusal of both stages.
 fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
     let named = link_places(vs, fs)?;
     let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
@@ -324,14 +327,37 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
     let places: Vec<Place> = named.iter().map(|n| n.1).collect();
     let (moved, vs_constants) = moved_and_constants(vs, fs);
     let precisions = Some(io_precisions(&fs_ssa, "shader_in").iter().map(|p| (p.0, p.2)).collect());
-    let mut link = Link { reads: None, precisions, places, moved, vs_constants };
+    let mut link = Link { reads: None, precisions, places, moved, vs_constants, fs_uniforms: None };
     if let Some((reads, may_move)) = fs_reads(&fs_ssa, &link.places) {
         link.reads = Some(reads);
         if may_move {
             link.moved = link.moved.max(1);
         }
+        link.fs_uniforms = fs_uniforms(&vs_ssa, &fs_ssa, &link);
     }
     Ok(PairLink { vs_ssa, fs_ssa, link })
+}
+
+/// The fragment shader's references of its uniform arrays at the link
+/// ([`pipeline::fragment_uniforms`], after the vertex shader's
+/// [`pipeline::vertex_link`] it needs), for the vertex shader's
+/// `update_array_sizes`; `None` when a stage does not read back or is
+/// refused before.
+fn fs_uniforms(vs_ssa: &str, fs_ssa: &str, link: &Link) -> Option<Vec<(&'static str, u32)>> {
+    let (vs_text, fs_text) = (leak(vs_ssa.to_string()), leak(fs_ssa.to_string()));
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut buf = std::vec![0u8; 16 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut vsh = parse::shader(&arena, Stage::Vertex, vs_text);
+        let vl = pipeline::vertex_link(&mut vsh, &vertex_options(link)).ok()?;
+        let precisions = io_precisions(vs_ssa, "shader_out");
+        let opts = fragment_options(link, &vl, &precisions);
+        let mut fsh = parse::shader(&arena, Stage::Fragment, fs_text);
+        let u = pipeline::fragment_uniforms(&mut fsh, &opts).ok()?;
+        Some(u.as_slice().iter().map(|a| (leak(a.0.to_string()), a.1)).collect())
+    }))
+    .ok()
+    .flatten()
 }
 
 /// One pair's vertex verdicts from its sources and Mesa's texts: the
@@ -354,7 +380,30 @@ fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
             places: Some(&link.places),
             moved: link.moved,
             vs_constants: link.vs_constants,
+            uniforms: link.fs_uniforms.as_deref(),
         },
+    }
+}
+
+/// The fragment shader's options from a pair's link facts and the vertex
+/// shader's ([`pipeline::vertex_link`], its output `precisions`).
+fn fragment_options<'o>(
+    link: &'o Link,
+    vl: &'o pipeline::VertexLink<'o>,
+    precisions: &'o [(u8, u8, u8)],
+) -> pipeline::FragmentOptions<'o> {
+    pipeline::FragmentOptions {
+        arch: 10,
+        link: FragmentLink {
+            writes: Some(&vl.writes[..vl.n]),
+            vs_precision: Some(precisions),
+            places: Some(&link.places),
+            moved: link.moved,
+            vs_constants: link.vs_constants,
+            uniforms: Some(vl.uniforms.as_slice()),
+        },
+        varying_layout: Some(&vl.layout),
+        nr_cbufs_for_fragcolor: 1,
     }
 }
 
@@ -379,18 +428,7 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
     let vl = pipeline::vertex_link(&mut vsh, &vertex_options(&p.link))
         .map_err(|e| format!("the vertex shader: {}", refusal(e)))?;
     let precisions = io_precisions(&p.vs_ssa, "shader_out");
-    let opts = pipeline::FragmentOptions {
-        arch: 10,
-        link: FragmentLink {
-            writes: Some(&vl.writes[..vl.n]),
-            vs_precision: Some(&precisions),
-            places: Some(&p.link.places),
-            moved: p.link.moved,
-            vs_constants: p.link.vs_constants,
-        },
-        varying_layout: Some(&vl.layout),
-        nr_cbufs_for_fragcolor: 1,
-    };
+    let opts = fragment_options(&p.link, &vl, &precisions);
     let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
     let info = pipeline::fragment(&mut fsh, &opts, trace).map_err(refusal)?;
     Ok((normalise(&parse::printed(&mut fsh)), info.outputs_written))
@@ -511,6 +549,41 @@ fn the_pipeline_on_the_committed_references() {
         results.push((n.clone(), v));
     }
     report(&results);
+}
+
+/// `update_array_sizes` over both stages (gl_nir_link_uniforms.c:197-268)
+/// on the committed pairs drawn for it, each `vec4 u_arr[N]` followed by
+/// `vec4 u_after`: unishrink_vs (the vertex shader reads `u_arr[2]` of 6:
+/// 3 elements), unishrink_fs (the fragment shader `u_arr[3]` of 6: 4),
+/// unishrink_shared (the vertex shader `u_arr[1]`, the fragment shader
+/// `u_arr[4]` of 8: 5 in both) and unishrink_keep (`u_arr[5]` and
+/// `u_arr[1]` of 6: kept). Both vertex variants and the fragment shader
+/// are Mesa's, `u_after` at the array's new end (its dword and the load
+/// ranges).
+#[test]
+fn uniform_arrays_take_the_programs_last_element() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    for n in ["unishrink_vs", "unishrink_fs", "unishrink_shared", "unishrink_keep"] {
+        let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
+        let v = pair_verdicts(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("vs.position.nir"),
+            &read("vs.varying.nir"),
+        );
+        assert_eq!(v, [Verdict::Equal, Verdict::Equal], "{n}");
+        let f = fragment_verdict(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("fs.nir"),
+            None,
+        );
+        assert_eq!(f, Verdict::Equal, "{n}");
+    }
 }
 
 /// All pairs of a directory of Mesa's texts (`nir_refs.sh --texts`:

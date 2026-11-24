@@ -68,6 +68,7 @@ pub mod io_offset;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod link_uniforms;
 pub mod link_varyings;
 #[cfg(test)]
 mod link_varyings_tests;
