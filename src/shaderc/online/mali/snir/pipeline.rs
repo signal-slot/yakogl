@@ -474,6 +474,8 @@ fn vs_link(
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
+    /* gl_nir_link_uniforms (gl_nir_linker.c:4177) */
+    run.guard(sh, "gl_nir_link_uniforms", uniform_arrays_referenced_to_the_end)?;
     Ok(())
 }
 
@@ -826,6 +828,8 @@ fn fs_link(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
+    /* gl_nir_link_uniforms (gl_nir_linker.c:4177) */
+    run.guard(sh, "gl_nir_link_uniforms", uniform_arrays_referenced_to_the_end)?;
     Ok(())
 }
 
@@ -1753,6 +1757,53 @@ fn inputs_sorted(sh: &Shader, pass: &'static str) -> R<()> {
     Ok(())
 }
 
+/// `gl_nir_link_uniforms` (gl_nir_link_uniforms.c:1624-1662) leaves each
+/// uniform array its size: `update_array_sizes` (:197-268) shrinks a 1D
+/// uniform array to the last element the program's stages reference
+/// (`add_var_use_shader`, :490-660: a `load_deref` or `store_deref` through
+/// the array's own index, a constant one element, any other all of
+/// them; a deref of the whole array marks none). The other stage's
+/// references are not known here, so an array this stage does not
+/// reference up to its last element is refused (another stage may, then
+/// nothing changes; else Mesa shrinks it).
+fn uniform_arrays_referenced_to_the_end(sh: &Shader, pass: &'static str) -> R<()> {
+    let n = sh.num_vars() as usize;
+    let last = sh.arena.alloc_filled(n, 0u32).map_err(|_| PassError::Mali(super::MaliError::OutOfScratch))?;
+    each(sh, &mut |i| {
+        let Kind::Intrinsic { op: NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind else {
+            return Ok(());
+        };
+        /* the array deref right under the variable's */
+        let mut d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+        loop {
+            let Kind::Deref(dr) = sh.instr(d).kind else { return Ok(()) };
+            if dr.modes != mode::UNIFORM || dr.deref_type != DerefType::Array {
+                return Ok(());
+            }
+            let parent = sh.def_instr(sh.src_def(sh.instr_src(d, 0)));
+            if matches!(sh.instr(parent).kind, Kind::Deref(p) if p.deref_type == DerefType::Var) {
+                let size = sh.var(dr.var).ty.array;
+                let index = sh.src_def(sh.instr_src(d, 1));
+                let end = match super::io_offset::as_const(sh, index) {
+                    Some(c) if c < u64::from(size) => c as u32 + 1,
+                    _ => size,
+                };
+                let l = &mut last[dr.var.0 as usize];
+                *l = (*l).max(end);
+                return Ok(());
+            }
+            d = parent;
+        }
+    })?;
+    for v in (0..n as u32).map(super::VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::UNIFORM && var.ty.array > 0 && last[v.0 as usize] != var.ty.array {
+            return refuse(pass, "a uniform array not referenced up to its last element (update_array_sizes)");
+        }
+    }
+    Ok(())
+}
+
 /// `nir_opt_move_to_top` with `nir_move_to_entry_block_only` moves no load
 /// that is in the start block already (nir_opt_move_to_top.c:133-135).
 fn input_loads_in_the_start_block(sh: &Shader, pass: &'static str) -> R<()> {
@@ -2066,6 +2117,50 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
         f(&mut sh);
+    }
+
+    /// fvgtest_inner's `frag[6]` of a `vec4 frag[14]` (its fragment `ssa`
+    /// print): Mesa's link shrinks the array to 7 (its UBO range is 112
+    /// bytes at selection), which is refused; an index known only at run
+    /// time references the whole array, which stays.
+    #[test]
+    fn a_uniform_array_short_of_its_end_is_refused() {
+        let text = |index: &str| {
+            let t = std::format!(
+                "decl_var uniform INTERP_MODE_NONE none highp vec4[14] frag (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {{
+    block b0:  // preds:
+    32    %0 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+{index}    32    %3 = deref_var &frag (uniform highp vec4[14])
+    32    %4 = deref_array &(*%3)[%2] (uniform highp vec4)  // &frag[%2]
+    32x4  %5 = @load_deref (%4) (access=none)
+    32    %6 = deref_var &gl_Position (shader_out highp vec4)
+               @store_deref (%6, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}}
+"
+            );
+            std::boxed::Box::leak(t.into_boxed_str())
+        };
+        let guard = |t: &'static str| {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let sh = parse::shader(&arena, Stage::Vertex, t);
+            uniform_arrays_referenced_to_the_end(&sh, "gl_nir_link_uniforms")
+        };
+        assert_eq!(
+            guard(text("    32    %2 = load_const (0x00000006 = 0.000000)\n")),
+            refused(
+                "gl_nir_link_uniforms",
+                "a uniform array not referenced up to its last element (update_array_sizes)"
+            )
+        );
+        assert_eq!(guard(text("    32    %2 = f2i32 %1.x\n")), Ok(()));
+        assert_eq!(guard(text("    32    %2 = load_const (0x0000000d = 0.000000)\n")), Ok(()));
     }
 
     #[test]
