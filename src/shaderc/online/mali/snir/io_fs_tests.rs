@@ -1095,16 +1095,18 @@ fn explore_the_fs_inputs_of_the_drawn_pairs() {
         let before: &'static str = std::fs::read_to_string(texts.join(std::format!("{name}.before"))).unwrap().leak();
         let after = std::fs::read_to_string(texts.join(std::format!("{name}.after"))).ok();
         let layout = layout_of(after.as_deref().unwrap_or(""));
-        let got = std::panic::catch_unwind(|| {
-            let mut buf = std::vec![0u8; 1 << 20];
-            let arena = Arena::new(&mut buf);
-            let mut sh = parse::shader(&arena, Stage::Fragment, before);
-            pan_nir_lower_fs_inputs(&mut sh, ARCH, Some(&layout)).map(|p| (p, printed(&mut sh)))
-        });
-        match got {
-            Err(_) => refused.push(std::format!("{name}: the test's reader panicked")),
-            Ok(Err(e)) => refused.push(std::format!("{name}: {e:?}")),
-            Ok(Ok((progress, text))) => {
+        let mut buf = std::vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = match parse::try_shader(&arena, Stage::Fragment, before) {
+            Ok(sh) => sh,
+            Err(form) => {
+                refused.push(std::format!("{name}: the test reader: {form}"));
+                continue;
+            }
+        };
+        match pan_nir_lower_fs_inputs(&mut sh, ARCH, Some(&layout)).map(|p| (p, printed(&mut sh))) {
+            Err(e) => refused.push(std::format!("{name}: {e:?}")),
+            Ok((progress, text)) => {
                 let want = impl_of(after.as_deref().unwrap_or(before));
                 if progress == after.is_some() && text == want {
                     equal += 1;
