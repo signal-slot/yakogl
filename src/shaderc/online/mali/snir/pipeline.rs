@@ -2285,10 +2285,11 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw,
         assert!(!text.contains("VARYING_SLOT_VAR0"), "{text}");
     }
 
-    /// A varying of a uniform is the same in every vertex: it may become
-    /// flat (`tidy_up_convergent_varyings`, `compact_varyings`).
+    /// A varying of a uniform is the same in every vertex: it becomes
+    /// flat (`tidy_up_convergent_varyings`, `compact_varyings`), which
+    /// leaves the vertex shader's store as it is.
     #[test]
-    fn a_varying_the_same_in_every_vertex_is_refused() {
+    fn a_varying_the_same_in_every_vertex_goes_through() {
         let t = vs(
             "decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
 decl_var uniform INTERP_MODE_NONE none highp vec4 u (~0, 0, 0)\n",
@@ -2297,10 +2298,7 @@ decl_var uniform INTERP_MODE_NONE none highp vec4 u (~0, 0, 0)\n",
     32x4  %5 = @load_deref (%4) (access=none)
                @store_deref (%3, %5) (wrmask=xyzw, access=none)\n",
         );
-        assert_eq!(
-            run(t, Some(fs_v()), &opts(HIGHP)),
-            refused("nir_opt_varyings", "a varying that is the same in every vertex")
-        );
+        assert_eq!(run(t, Some(fs_v()), &opts(HIGHP)), Ok(()));
     }
 
     /// Two varyings of the same value (`deduplicate_outputs`).
