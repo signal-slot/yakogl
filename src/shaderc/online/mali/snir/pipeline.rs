@@ -161,7 +161,8 @@ fn bifrost_algebraic_late(sh: &mut Shader) -> R<bool> {
 // ---- the loops ----
 
 /// `gl_nir_opts` (gl_nir_linker.c:46-130) on panfrost (`lower_to_scalar`
-/// off, `max_unroll_iterations` 32, `lower_flrp32`), from the pass `from`
+/// off, `max_unroll_iterations` 32, `lower_flrp16`, `lower_flrp32` and
+/// `lower_flrp64`, bifrost_compile.h:83-85), from the pass `from`
 /// on in its first round: 0 is the whole round, 3 starts at
 /// `nir_opt_find_array_copies` (the `ssa` point).
 fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
@@ -199,7 +200,7 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
             break;
         }
     }
-    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 32))?;
+    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
     run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
     Ok(())
 }
@@ -528,7 +529,7 @@ fn vs_compile(
     run.guard(sh, "nir_lower_idiv", no_int_division)?;
     run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
     run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
-    run.guard(sh, "nir_lower_bit_size", no_small_alu)?;
+    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
     run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
     run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
@@ -596,10 +597,10 @@ fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     bi_optimize_loop(run, sh, false)?;
     run.pass(sh, "nir_opt_shrink_vectors", opt_shrink_vectors::opt_shrink_vectors)?;
     run.pass(sh, "nir_opt_load_store_vectorize", opt_load_store_vectorize::opt_load_store_vectorize)?;
-    run.guard(sh, "pan_nir_fuse_io_cvt", no_small_alu)?;
+    run.guard(sh, "pan_nir_fuse_io_cvt", no_fusable_io_cvt)?;
     while run.pass(sh, "nir_opt_algebraic", algebraic)? {}
     run.guard(sh, "nir_lower_int64", int64_native)?;
-    run.guard(sh, "nir_lower_bit_size", no_small_alu)?;
+    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
     let mut late = true;
     while late {
         late = late_algebraic_round(run, sh)?;
@@ -1361,7 +1362,10 @@ fn no_64bit_value(sh: &Shader, pass: &'static str) -> R<()> {
 
 /// `nir_lower_int64` with `~nir_lower_iadd64` on v10
 /// (bifrost_compile.h:119): the 64-bit ops here are the store address's
-/// `pack_64_2x32` and `iadd`, which stay.
+/// `pack_64_2x32` and `iadd`, which stay. The pass looks at ALU
+/// instructions and at subgroup intrinsics (none in the table); a 64-bit
+/// intrinsic such as the fragment shader's `load_blend_descriptor_pan`
+/// is no concern of it.
 fn int64_native(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| {
         let d = sh.instr(i).def;
@@ -1369,8 +1373,9 @@ fn int64_native(sh: &Shader, pass: &'static str) -> R<()> {
             return Ok(());
         }
         match sh.instr(i).kind {
-            Kind::Alu { op: NirOp::Iadd | NirOp::Pack64_2x32, .. } | Kind::LoadConst { .. } => Ok(()),
-            _ => refuse(pass, "a 64-bit operation other than iadd and pack_64_2x32"),
+            Kind::Alu { op: NirOp::Iadd | NirOp::Pack64_2x32, .. } => Ok(()),
+            Kind::Alu { .. } => refuse(pass, "a 64-bit operation other than iadd and pack_64_2x32"),
+            _ => Ok(()),
         }
     })
 }
@@ -1397,24 +1402,38 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `nir_lower_bit_size` (`bi_lower_bit_size`) and `pan_nir_fuse_io_cvt`
-/// act on 8- and 16-bit ALU operations.
-fn no_small_alu(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| {
-        if alu_op(sh, i).is_none() {
-            return Ok(());
+/// `nir_lower_bit_size` with `bi_lower_bit_size` (bifrost_nir.c:34-98) on
+/// v10 finds nothing: it widens the transcendental and bit-count
+/// operations of a source other than 32-bit.
+fn no_bit_size_lowering(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match alu_op(sh, i) {
+        Some(
+            NirOp::Fexp2
+            | NirOp::Flog2
+            | NirOp::Fpow
+            | NirOp::Fsin
+            | NirOp::Fcos
+            | NirOp::BitCount
+            | NirOp::BitfieldReverse,
+        ) if sh.def(sh.src_def(sh.instr_src(i, 0))).bits != 32 => {
+            refuse(pass, "a transcendental or bit-count operation of other than 32 bits")
         }
-        let d = sh.instr(i).def;
-        if sh.def(d).bits == 8 || sh.def(d).bits == 16 {
-            return refuse(pass, "an 8- or 16-bit operation");
+        _ => Ok(()),
+    })
+}
+
+/// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:72-110) finds nothing: it
+/// acts on a mediump `load_var_buf_pan` (`pan_nir_resize_varying_io`
+/// clears the mark of every load the layout has) and on textures.
+fn no_fusable_io_cvt(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarPan, .. }
+            if sh.io_semantics(i).unwrap_or_default().medium_precision =>
+        {
+            refuse(pass, "a mediump varying load")
         }
-        for s in sh.instr_srcs(i) {
-            let b = sh.def(sh.src_def(s)).bits;
-            if b == 8 || b == 16 {
-                return refuse(pass, "an 8- or 16-bit operation");
-            }
-        }
-        Ok(())
+        Kind::Tex(_) => refuse(pass, "a texture look-up"),
+        _ => Ok(()),
     })
 }
 
@@ -1728,9 +1747,14 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
             let mut b = Builder::at(sh, at);
             let x = b.imm(16, 1).unwrap();
             b.alu(NirOp::Iadd, &[x.into(), x.into()]).unwrap();
+            assert_eq!(no_bit_size_lowering(sh, "nir_lower_bit_size"), Ok(()), "a 16-bit iadd stays on v10");
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let x = b.imm(16, 0x3c00).unwrap();
+            b.alu(NirOp::Fexp2, &[x.into()]).unwrap();
             assert_eq!(
-                no_small_alu(sh, "nir_lower_bit_size"),
-                refused("nir_lower_bit_size", "an 8- or 16-bit operation")
+                no_bit_size_lowering(sh, "nir_lower_bit_size"),
+                refused("nir_lower_bit_size", "a transcendental or bit-count operation of other than 32 bits")
             );
         });
         with_shader(&mut |sh| {
@@ -1741,6 +1765,23 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
             assert_eq!(
                 no_lower_alu_op(sh, "nir_lower_alu"),
                 refused("nir_lower_alu", "a bit-count or bit-reverse operation")
+            );
+        });
+    }
+
+    #[test]
+    fn a_mediump_varying_load_is_refused_by_the_fusion_guard() {
+        with_shader(&mut |sh| {
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let off = b.imm(32, 0).unwrap();
+            let bary = b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[]).unwrap();
+            let io =
+                super::super::IoSemantics { location: 32, num_slots: 1, medium_precision: true, ..Default::default() };
+            b.intrinsic(NirIntrinsic::LoadVarBufPan, 4, 32, &[off, bary], &[Ix::Io(io)]).unwrap();
+            assert_eq!(
+                no_fusable_io_cvt(sh, "pan_nir_fuse_io_cvt"),
+                refused("pan_nir_fuse_io_cvt", "a mediump varying load")
             );
         });
     }
