@@ -591,6 +591,26 @@ fn tex_fields_from_srcs(tex: &mut Tex, srcs: &[(TexSrcType, DefId)], comps: u8, 
     tex.is_new_style_shadow = tex.is_shadow && comps == 1;
 }
 
+/// A sampler type's name (`[iu]sampler<dim>[Array][Shadow]`).
+fn sampler_type(s: &str) -> Option<SamplerType> {
+    let (sampled, rest) = match s.as_bytes().first()? {
+        b'i' => (SampledType::Int, &s[1..]),
+        b'u' => (SampledType::Uint, &s[1..]),
+        _ => (SampledType::Float, s),
+    };
+    let rest = rest.strip_prefix("sampler")?;
+    let (rest, shadow) = match rest.strip_suffix("Shadow") {
+        Some(r) => (r, true),
+        None => (rest, false),
+    };
+    let (rest, array) = match rest.strip_suffix("Array") {
+        Some(r) => (r, true),
+        None => (rest, false),
+    };
+    let dim = DIMS.iter().map(|d| d.1).find(|&d| SamplerType::dim_name(d) == Some(rest))?;
+    Some(SamplerType { dim, array, shadow, sampled })
+}
+
 /// A GLSL type name as `glsl_get_type_name` writes it.
 fn glsl_type(s: &str) -> Rd<Type> {
     /* a printed `type#n` is Mesa's rename of a shared type name (the
@@ -611,8 +631,7 @@ fn glsl_type(s: &str) -> Rd<Type> {
         "int" => scalar(BaseType::Int),
         "uint" => scalar(BaseType::Uint),
         "bool" => scalar(BaseType::Bool),
-        "sampler2D" | "samplerCube" | "sampler3D" | "sampler2DArray" | "sampler2DShadow" | "isampler2D"
-        | "usampler2D" => scalar(BaseType::Sampler),
+        _ if sampler_type(s).is_some() => scalar(BaseType::Sampler(sampler_type(s).unwrap())),
         _ => {
             let (base, rest) = if let Some(r) = s.strip_prefix("f16vec") {
                 (BaseType::Float16, r)
@@ -1249,6 +1268,33 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     }
 }
 
+/// Sampler types keep their dimension, array, shadow and result type:
+/// their derefs print back as Mesa printed them (deref names from
+/// cube_fau_es3highp and texmore_2; the others are made up).
+#[test]
+fn sampler_derefs_read_back() {
+    const TEXT: &str = "decl_var uniform INTERP_MODE_NONE none highp samplerCube s (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D[2] u_tex0 (1, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp isampler2DArray ia (2, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp sampler2DShadow sh (3, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &s (uniform highp samplerCube)
+    32    %1 = deref_var &u_tex0 (uniform lowp sampler2D[2])
+    32    %2 = deref_var &ia (uniform highp isampler2DArray)
+    32    %3 = deref_var &sh (uniform highp sampler2DShadow)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Fragment, TEXT);
+    let BaseType::Sampler(ia) = sh.var(VarId(2)).ty.base else { panic!("a sampler") };
+    assert_eq!(ia, SamplerType { dim: SamplerDim::D2, array: true, shadow: false, sampled: SampledType::Int });
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
 /// A whole shader's print, as the shim's `BIFROST_MESA_DEBUG=shaders`
 /// gives it at selection: the header is skipped, a sampler and the
 /// uniform block's renamed type (`vec4[2]#0`) are read, and an ALU line's
@@ -1282,7 +1328,15 @@ impl main {
     let arena = Arena::new(&mut buf);
     let mut sh = shader(&arena, Stage::Vertex, TEXT);
     assert_eq!(sh.num_vars(), 3);
-    assert_eq!(sh.var(VarId(0)).ty.base, BaseType::Sampler);
+    assert_eq!(
+        sh.var(VarId(0)).ty.base,
+        BaseType::Sampler(SamplerType {
+            dim: SamplerDim::D2,
+            array: false,
+            shadow: false,
+            sampled: SampledType::Float
+        })
+    );
     assert_eq!(sh.var(VarId(2)).ty.array, 2);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
