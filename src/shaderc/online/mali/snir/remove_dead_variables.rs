@@ -35,9 +35,9 @@ fn deref_used_for_not_store(sh: &Shader, deref: InstrId) -> bool {
                     return true;
                 }
             }
-            /* The first source of a store is the deref it writes. */
+            /* The first source of a store or copy is the deref it writes. */
             Kind::Intrinsic { op, .. } => {
-                if op != NirIntrinsic::StoreDeref || s != sh.instr_src(user, 0) {
+                if (op != NirIntrinsic::StoreDeref && op != NirIntrinsic::CopyDeref) || s != sh.instr_src(user, 0) {
                     return true;
                 }
             }
@@ -109,7 +109,7 @@ pub fn remove_dead_variables(sh: &mut Shader, modes: u32) -> Result<bool, PassEr
 }
 
 /// `remove_dead_var_writes` (:108-144): a deref of a dead variable (mode
-/// 0), and a store whose deref is one, are removed.
+/// 0), and a store or copy whose deref is one, are removed.
 fn remove_dead_var_writes(sh: &mut Shader, i: InstrId) -> bool {
     match sh.instr(i).kind {
         Kind::Deref(dr) => {
@@ -131,7 +131,7 @@ fn remove_dead_var_writes(sh: &mut Shader, i: InstrId) -> bool {
                 d.modes = 0;
             }
         }
-        Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } => {
+        Kind::Intrinsic { op: NirIntrinsic::StoreDeref | NirIntrinsic::CopyDeref, .. } => {
             let d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
             match sh.instr(d).kind {
                 Kind::Deref(dr) if dr.modes == 0 => {}

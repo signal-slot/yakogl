@@ -78,11 +78,11 @@ use super::link_varyings;
 use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
-    lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
-    opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_if,
-    opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision, opt_remove_phis, opt_shrink_vectors,
-    opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType,
-    InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    lower_packed_varyings, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
+    opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars,
+    opt_find_array_copies, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision,
+    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType,
+    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -233,7 +233,7 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
         }
     }
     run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
-    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     Ok(())
 }
 
@@ -652,7 +652,7 @@ fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<VaryingSlot>; i
     run.guard(sh, "nir_lower_returns", no_jump)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
-    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
     run.guard(sh, "nir_lower_tex", no_tex)?;
     run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
@@ -1028,7 +1028,7 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
     run.guard(sh, "nir_lower_returns", no_jump)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
-    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
     run.guard(sh, "nir_lower_tex", no_tex)?;
     run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;

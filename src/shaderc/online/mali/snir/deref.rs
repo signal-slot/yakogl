@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2009, 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_deref.c, nir_deref.h and
-// glsl_types.h (MIT; holders from those files' headers). The upstream part
+// SPDX-FileCopyrightText: 2014-2015 Broadcom
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_deref.c, nir_deref.h,
+// nir_builder.h (the deref builders) and glsl_types.h (MIT; holders from
+// those files' headers). The upstream part
 // stays under its licence (LICENSES/MIT.txt); our changes are Apache-2.0.
 // See NOTICE.
 //! What the variable passes ask of a deref chain (nir_deref.c): its path
 //! from the variable, whether it has an indirect index or an index known
-//! out of bounds, and how two chains compare (`nir_compare_derefs`).
+//! out of bounds, how two chains compare (`nir_compare_derefs`), and the
+//! builders of derefs, loads, stores and copies (nir_builder.h).
 //!
 //! The chains of an ES 2 shader start at a variable (no casts, no
 //! `ptr_as_array`, no struct members: the translation splits structures)
 //! and have at most three array steps (an array element, a matrix column,
 //! a vector component). A chain of another shape is refused by name.
 
-use super::{DefId, DerefType, InstrId, Kind, PassError, Shader, Type};
+use super::super::MaliError;
+use super::nir_builder::ty_bits;
+use super::{Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex, NirIntrinsic, PassError, Shader, Type};
 
 type R<T> = Result<T, PassError>;
 
@@ -153,9 +158,14 @@ pub fn length(t: Type) -> u32 {
     }
 }
 
-/// `glsl_get_components` of a vector or scalar (`glsl_get_vector_elements`).
+/// `glsl_get_vector_elements`: a vector's or scalar's components, a
+/// matrix's rows, 0 for an array.
 pub fn vector_elements(t: Type) -> u32 {
-    t.vec as u32
+    if t.array != 0 {
+        0
+    } else {
+        t.vec as u32
+    }
 }
 
 // ---- nir_deref.c ----
@@ -266,4 +276,104 @@ pub fn compare(sh: &Shader, pass: &'static str, a: InstrId, b: InstrId) -> R<u32
         return Ok(cmp::EQUAL | cmp::MAY_ALIAS | cmp::A_CONTAINS_B | cmp::B_CONTAINS_A);
     }
     Ok(compare_paths(sh, &path(sh, pass, a)?, &path(sh, pass, b)?))
+}
+
+// ---- nir_builder.h ----
+
+/// `nir_build_deref_array` (nir_builder.h:1744-1768).
+pub fn build_array(b: &mut Builder, parent: InstrId, index: DefId) -> Result<InstrId, MaliError> {
+    let pd = b.sh.instr(parent).def;
+    let i = b.sh.deref_array_create(pd, index)?;
+    b.insert(i)?;
+    Ok(i)
+}
+
+/// `nir_build_deref_array_imm` (nir_builder.h:1770-1778).
+pub fn build_array_imm(b: &mut Builder, parent: InstrId, index: u64) -> Result<InstrId, MaliError> {
+    let bits = b.sh.def(b.sh.instr(parent).def).bits;
+    let k = b.imm(bits, index)?;
+    build_array(b, parent, k)
+}
+
+/// `nir_build_deref_array_wildcard` (nir_builder.h:1806-1825).
+pub fn build_array_wildcard(b: &mut Builder, parent: InstrId) -> Result<InstrId, MaliError> {
+    let pd = b.sh.instr(parent).def;
+    let i = b.sh.deref_array_wildcard_create(pd)?;
+    b.insert(i)?;
+    Ok(i)
+}
+
+/// `nir_build_deref_follower` (nir_builder.h:1906-1956): `leader`'s step
+/// taken from `parent`; `leader` itself when it already has that parent.
+/// The index keeps its bit size (`nir_i2iN` of a 32-bit index to a 32-bit
+/// deref is the index).
+pub fn build_follower(b: &mut Builder, parent: InstrId, leader: InstrId) -> Result<InstrId, MaliError> {
+    let pd = b.sh.instr(parent).def;
+    if b.sh.src_def(b.sh.instr_src(leader, 0)) == pd {
+        return Ok(leader);
+    }
+    match deref(b.sh, leader).deref_type {
+        DerefType::Array => {
+            let index = index(b.sh, leader);
+            if b.sh.def(index).bits != b.sh.def(pd).bits {
+                return Err(MaliError::Arithmetic);
+            }
+            build_array(b, parent, index)
+        }
+        DerefType::ArrayWildcard => build_array_wildcard(b, parent),
+        _ => Err(MaliError::Defect(super::super::Defect::IrIndex)),
+    }
+}
+
+/// `nir_load_deref` (nir_builder.h:1975-1990), access none.
+pub fn build_load(b: &mut Builder, d: InstrId) -> Result<DefId, MaliError> {
+    let ty = deref(b.sh, d).ty;
+    let dd = b.sh.instr(d).def;
+    b.intrinsic(NirIntrinsic::LoadDeref, vector_elements(ty) as u8, ty_bits(ty), &[dd], &[Ix::Set(NirIndex::Access, 0)])
+}
+
+/// `nir_store_deref` (nir_builder.h:1991-2006), access none: the mask cut
+/// to the value's components.
+pub fn build_store(b: &mut Builder, d: InstrId, value: DefId, writemask: u32) -> Result<(), MaliError> {
+    let comps = b.sh.def(value).comps;
+    let mask = writemask & ((1u32 << comps) - 1);
+    let dd = b.sh.instr(d).def;
+    b.intrinsic(
+        NirIntrinsic::StoreDeref,
+        comps,
+        0,
+        &[dd, value],
+        &[Ix::Set(NirIndex::WriteMask, mask as i32), Ix::Set(NirIndex::Access, 0)],
+    )?;
+    Ok(())
+}
+
+/// `nir_copy_deref` (nir_builder.h:2039-2055), access 0 both ways.
+pub fn build_copy(b: &mut Builder, dst: InstrId, src: InstrId) -> Result<InstrId, MaliError> {
+    let (dd, sd) = (b.sh.instr(dst).def, b.sh.instr(src).def);
+    b.intrinsic(
+        NirIntrinsic::CopyDeref,
+        0,
+        0,
+        &[dd, sd],
+        &[Ix::Set(NirIndex::DstAccess, 0), Ix::Set(NirIndex::SrcAccess, 0)],
+    )?;
+    let Cursor::AfterInstr(i) = b.cursor else { return Err(MaliError::Defect(super::super::Defect::IrIndex)) };
+    Ok(i)
+}
+
+/// `nir_deref_instr_remove_if_unused` (nir_deref.c): the deref and its
+/// parents, up to the first one in use.
+pub fn remove_if_unused(sh: &mut Shader, mut d: InstrId) -> bool {
+    let mut progress = false;
+    while !d.is_none() {
+        if !sh.def_is_unused(sh.instr(d).def) {
+            break;
+        }
+        let p = parent(sh, d);
+        sh.instr_remove(d);
+        progress = true;
+        d = p;
+    }
+    progress
 }
