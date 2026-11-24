@@ -372,9 +372,12 @@ const INTERP_MODE_SMOOTH: i32 = 1;
 /// `load_uniform` (not in the generated table) is never made. Returns
 /// (`nir_lower_io`'s progress, `nir_lower_uniforms_to_ubo`'s).
 ///
+/// A 16-bit load stays 16-bit through both passes (the `load_ubo` takes
+/// the load's bit size, nir_lower_uniforms_to_ubo.c:79-81).
+///
 /// Refused: a sampler uniform (`st_nir_lower_samplers`), a read known to
 /// be out of bounds (`nir_lower_io` makes it a zero), a read of a vector
-/// component through a deref.
+/// component through a deref, a boolean or 64-bit load.
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
@@ -405,8 +408,15 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
         let var = *sh.var(dr.var);
         let d = sh.instr(i).def;
         let (comps, bits) = (sh.def(d).comps, sh.def(d).bits);
-        if bits != 32 {
-            return refuse(PASS, "a uniform load of other than 32 bits");
+        /* lower_load (nir_lower_io.c:494-559): a 16-bit load (a mediump
+         * float uniform that lower_precision made float16, as panfrost sets
+         * fp16_const_buffers: lower_precision.cpp:1022-1035, pan_screen.c:
+         * 588) takes the last branch like a 32-bit one, at its own bit
+         * size; a boolean is a 32-bit load and a b2b1 */
+        match bits {
+            16 | 32 => {}
+            1 => return refuse(PASS, "a boolean uniform load (its b2b1 is outside REACHABLE)"),
+            _ => return refuse(PASS, "a 64-bit uniform load"),
         }
         let base = var.driver_location as i32;
         let range = type_size_dwords(var.ty) as i32;
