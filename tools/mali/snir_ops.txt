@@ -72,3 +72,18 @@ f2i32
 i2f32
 f2u32
 u2f32
+# GLSL's == and != of two vectors (glsl_to_nir.cpp:2513-2556,
+# ir_binop_all_equal and ir_binop_any_nequal); nir_lower_alu_width splits
+# them into lane compares (nir_lower_alu_width.c:377-380).
+ball_fequal2
+ball_fequal3
+ball_fequal4
+ball_iequal2
+ball_iequal3
+ball_iequal4
+bany_fnequal2
+bany_fnequal3
+bany_fnequal4
+bany_inequal2
+bany_inequal3
+bany_inequal4

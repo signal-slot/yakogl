@@ -480,6 +480,63 @@ impl main {
         assert_eq!(printed(&mut sh), want);
     }
 
+    /// `a.xyz == b.yzw` and `a.xy != b.zw` (`ball_fequal3`,
+    /// `bany_fnequal2`, glsl_to_nir.cpp:2513-2556) become lane compares from
+    /// the last lane down, merged into the earlier result with `iand` or
+    /// `ior` (`lower_reduction`, nir_lower_alu_width.c:95-126); the
+    /// fragment pipelines of the pairs with these reductions
+    /// (deqp_arith_uniform_api_bool_compare_vs_none among them) reach
+    /// Mesa's print at selection through this.
+    #[test]
+    fn a_reduction_becomes_lane_compares_from_the_last_lane() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let a = var(&mut sh, mode::SHADER_IN, 4, 1, "a");
+        let bv = var(&mut sh, mode::SHADER_IN, 4, 1, "b");
+        let pos = var(&mut sh, mode::SHADER_OUT, 4, 1, "gl_Position");
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let ad = b.deref_var(a).unwrap();
+        let al = load(&mut b, ad, 4);
+        let bd = b.deref_var(bv).unwrap();
+        let bl = load(&mut b, bd, 4);
+        let all = b.alu(NirOp::BallFequal3, &[AluSrc::swz(al, &[0, 1, 2]), AluSrc::swz(bl, &[1, 2, 3])]).unwrap();
+        let any = b.alu(NirOp::BanyFnequal2, &[AluSrc::swz(al, &[0, 1]), AluSrc::swz(bl, &[2, 3])]).unwrap();
+        let fa = b.alu(NirOp::B2f32, &[all.into()]).unwrap();
+        let fb = b.alu(NirOp::B2f32, &[any.into()]).unwrap();
+        let v = b.alu(NirOp::Vec4, &[fa.into(), fb.into(), fa.into(), fb.into()]).unwrap();
+        let o = b.deref_var(pos).unwrap();
+        store(&mut b, o, v, 4, 0xf);
+        assert_eq!(lower_alu_width(&mut sh), Ok(true));
+        let want = "
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &a (shader_in highp vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    32     %2 = deref_var &b (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    1      %4 = feq %1.z, %3.w
+    1      %5 = feq %1.y, %3.z
+    1      %6 = iand %4, %5
+    1      %7 = feq %1.x, %3.y
+    1      %8 = iand %6, %7
+    1      %9 = fneu %1.y, %3.w
+    1     %10 = fneu %1.x, %3.z
+    1     %11 = ior %9, %10
+    32    %12 = b2f32 %8
+    32    %13 = b2f32 %11
+    32x4  %14 = vec4 %12, %13, %12, %13
+    32    %15 = deref_var &gl_Position (shader_out highp vec4)
+                @store_deref (%15, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+";
+        assert_eq!(printed(&mut sh), want);
+    }
+
     /// A lowering this port lacks is a refusal by name. None of these
     /// opcodes is in `REACHABLE`, so the builder cannot make them; the
     /// choice itself is checked.
