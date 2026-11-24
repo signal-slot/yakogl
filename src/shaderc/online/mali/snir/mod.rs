@@ -96,6 +96,7 @@ pub mod opt_dce;
 pub mod opt_dead_cf;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
+pub mod opt_loop;
 pub mod opt_move;
 pub mod opt_peephole_select;
 pub mod opt_phi_precision;

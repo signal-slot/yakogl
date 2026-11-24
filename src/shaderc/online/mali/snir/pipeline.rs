@@ -72,9 +72,10 @@ use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
-    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision,
-    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType,
-    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_loop, opt_move, opt_peephole_select,
+    opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
+    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -204,8 +205,11 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
         progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
         progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
         progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        /* nir_opt_loop made no progress: its clean-up is not run */
-        progress |= run.guard(sh, "nir_opt_loop", no_loop)?;
+        if run.pass(sh, "nir_opt_loop", opt_loop::opt_loop)? {
+            progress = true;
+            run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+            run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        }
         progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, 0))?;
         progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
         progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
@@ -257,7 +261,11 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
         progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
         progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
-        progress |= run.guard(sh, "nir_opt_loop", no_loop)?;
+        if run.pass(sh, "nir_opt_loop", opt_loop::opt_loop)? {
+            progress = true;
+            run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+            run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        }
         progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE))?;
         progress |= run.guard(sh, "nir_opt_phi_to_bool", no_phi)?;
         progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
@@ -340,6 +348,18 @@ pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) 
     let (reads, n) = varying_components(sh, NirIntrinsic::LoadInterpolatedInput)?;
     let may_move = io_link::may_move_backward(sh)?;
     Ok(FragmentReads { reads, n, may_move })
+}
+
+/// The link's first `gl_nir_opts` on a shader at the `ssa` point, with a
+/// trace: what [`fragment_reads`] and the vertex shader's link run
+/// first, for a test that follows Mesa's print stream through the loop
+/// passes.
+#[cfg(test)]
+pub fn link_opts(sh: &mut Shader, trace: Trace) -> R<()> {
+    let mut trace = trace;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    reachable_only(sh)?;
+    gl_nir_opts(&mut run, sh, 3)
 }
 
 /// The varying components the `op` intrinsics of `sh` (input loads or
