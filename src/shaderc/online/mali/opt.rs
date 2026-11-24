@@ -110,10 +110,13 @@ const fn mods(op: Op) -> (u8, u8) {
         | Op::FrsqF16
         | Op::FroundF32 { .. }
         | Op::FroundV2f16 { .. }
-        | Op::F32ToS32
-        | Op::F32ToS32Rte
         | Op::FabsnegF32
         | Op::FabsnegV2f16 => (0b1, 0b1),
+        /* `F32_TO_S32` (with either round mode) takes none: its Bifrost
+         * entry has only `round` (bifrost/ISA.xml:3926-3947), and the
+         * Valhall `CONVERT` group that gives its source `absneg`
+         * (valhall/ISA.xml:1885-1902) is `unused`, which
+         * `parse_instructions` (bifrost_isa.py) skips for bi_opcodes.c */
         _ => (0, 0),
     }
 }
@@ -1957,6 +1960,23 @@ mod early {
             assert_eq!(out[1].src[0], neg(reg(0)));
             assert_eq!(out[3].src[1], abs(reg(1)));
             assert_eq!((out[4].src[0], out[5].src[0]), (v(3), v(1)));
+        }
+
+        /// An fneg or fabs stays out of `F32_TO_S32`: its opcode props have
+        /// no `abs0` or `neg0` (bi_opt_mod_props.c:38-63 read them), so the
+        /// `FABSNEG.f32` stays its source.
+        #[test]
+        fn a_modifier_stays_out_of_f32_to_s32() {
+            let neg = |x: Src| Src { neg: true, ..x };
+            let abs = |x: Src| Src { abs: true, ..x };
+            let prog = [
+                i(Op::FabsnegF32, &[1], &[neg(reg(0))]),
+                i(Op::F32ToS32, &[2], &[v(1)]),
+                i(Op::FabsnegF32, &[3], &[abs(reg(1))]),
+                i(Op::F32ToS32Rte, &[4], &[v(3)]),
+            ];
+            let out = run(&prog, 5, |p, _| super::super::mod_prop_forward(p).unwrap());
+            assert_eq!((out[1].src[0], out[3].src[0]), (v(1), v(3)));
         }
 
         /// `U32_TO_F32` and `S32_TO_F32` of a `U16_TO_U32` are `U16_TO_F32`
