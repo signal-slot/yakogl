@@ -113,6 +113,42 @@
 //! the source's locals first, last to first, ast_to_hir.cpp:6090-6096).
 //! It shows only in the `decl_var` lines, which the comparison with Mesa
 //! drops (the note's section 7.2), and no pass of section 5 reads it.
+//!
+//! The varyings at this point. Mesa's GLSL linker has paired them but not
+//! sorted or packed them (paths under `src/compiler/glsl/` of Mesa 26.2.1;
+//! checked on the drm-shim prints of the committed pairs):
+//!
+//! - Each stage first drops the varyings it never names
+//!   (`remove_dead_varyings_pre_linking`, gl_nir_linker.c:1182-1191, at
+//!   :4104), after GLSL IR's compile-time passes removed their dead reads
+//!   (`do_common_optimization`, glsl_parser_extras.cpp:2286-2291).
+//! - `assign_initial_varying_locations` (gl_nir_link_varyings.c:3500-3747)
+//!   pairs the vertex shader's outputs, in the order of its variables, with
+//!   the fragment inputs of their names, and
+//!   `varying_matches_assign_temp_locations` (:2997-3026) gives the n-th
+//!   pair `VARYING_SLOT_VAR0 + n`, component 0, in both stages. A varying
+//!   not paired keeps location -1 and is still a variable of the stage.
+//! - The translation's point is in the link's first `gl_nir_opts`
+//!   (:4174-4175). After that whole round come the precision link
+//!   (:4177-4181), the unpaired varyings made temporaries
+//!   (`remove_unused_shader_inputs_and_outputs`, :3918-3935, at
+//!   :4216-4218) and the final places: `assign_final_varying_locations`
+//!   (:3769-3915, at :4299-4303) sorts the pairs (vec4, vec2, scalar,
+//!   vec3 in each interpolation class, :2494-2505), packs them by
+//!   component (:2828-2992), and `gl_nir_lower_packed_varyings` rewrites
+//!   the stores and loads of a varying that cannot keep its own variable.
+//!   The first print with the final places is the one after
+//!   `nir_lower_io_vars_to_temporaries`.
+//!
+//! The impl's text does not name a location (a `deref_var` names its
+//! variable), so only the `decl_var` lines show the places, and
+//! `nir_print_shader` lists the IO variables of location 0 to 127 only
+//! (nir_print.c:3135-3155). A print shows the temporary places only when a
+//! pass of the link's first round printed. A print at this point that
+//! declares no varying is one of a vertex shader that stores none, of one
+//! whose varyings the fragment shader does not read (location -1), or one
+//! older than the link (the locations still -1); no varying is lowered to
+//! a temporary, removed or packed before this point.
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
