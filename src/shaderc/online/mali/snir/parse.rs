@@ -126,6 +126,28 @@ const TEX_SRCS: [(&str, TexSrcType); 19] = [
     ("backend2", TexSrcType::Backend2),
 ];
 
+/// Why the reader stops: the form of the print it does not read, named
+/// without the case's own names so that a run over many prints counts the
+/// forms.
+pub type Unread = String;
+
+type Rd<T> = Result<T, Unread>;
+
+/// The reader's refusal of `form`.
+fn unread<T>(form: &str) -> Rd<T> {
+    Err(String::from(form))
+}
+
+/// A core error while the reader builds what it read.
+fn built(e: MaliError) -> Unread {
+    format!("the core refuses an instruction it read ({e:?})")
+}
+
+/// `s` as a decimal number, or the reader's refusal of `form`.
+fn num<T: core::str::FromStr>(s: &str, form: &str) -> Rd<T> {
+    s.parse().or_else(|_| unread(form))
+}
+
 struct Reader<'s, 'r, 'a> {
     sh: &'s mut Shader<'r, 'a>,
     /// The def of each `%n` of the text.
@@ -142,8 +164,14 @@ struct Reader<'s, 'r, 'a> {
 }
 
 /// The shader `text` shows: its `decl_var` lines and its `impl main`.
+/// A test input that does not read is a bad test: it panics with the form.
 pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Shader<'r, 'a> {
-    let mut sh = Shader::new(arena, stage).unwrap();
+    try_shader(arena, stage, text).unwrap_or_else(|e| panic!("the reader does not read {e}"))
+}
+
+/// The shader `text` shows, or the form the reader does not read.
+pub fn try_shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Rd<Shader<'r, 'a>> {
+    let mut sh = Shader::new(arena, stage).map_err(built)?;
     let cursor = sh.after_impl();
     let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, open: Vec::new(), phis: Vec::new(), comment: None };
     let mut in_impl = false;
@@ -163,23 +191,26 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
             continue;
         }
         if let Some(rest) = t.strip_prefix("decl_var ") {
-            rd.decl_var(rest, in_impl);
+            rd.decl_var(rest, in_impl)?;
         } else if t.starts_with("impl ") {
             in_impl = true;
         } else if let Some(rest) = t.strip_prefix("if %") {
             /* `if %n {`, or `if %n (0x..) {` for a constant condition */
-            let n: usize = rest.trim_end_matches(" {").split(' ').next().unwrap().parse().unwrap();
+            let n = num(rest.trim_end_matches(" {").split(' ').next().unwrap_or(""), "an `if` line")?;
+            let c = rd.def(n)?;
             let mut b = Builder::at(rd.sh, rd.cursor);
-            let nif = b.push_if(rd.defs[n]).unwrap();
+            let nif = b.push_if(c).map_err(built)?;
             rd.cursor = b.cursor;
             rd.open.push(nif);
         } else if t == "} else {" {
-            let nif = *rd.open.last().unwrap();
-            assert!(matches!(rd.sh.cf(nif).kind, CfKind::If { .. }), "else of a loop");
+            let Some(&nif) = rd.open.last() else { return unread("an `else` outside an `if`") };
+            if !matches!(rd.sh.cf(nif).kind, CfKind::If { .. }) {
+                return unread("an `else` of a loop");
+            }
             rd.cursor = Cursor::BeforeBlock(rd.sh.if_blocks(nif).first_else);
         } else if t == "loop {" {
             let mut b = Builder::at(rd.sh, rd.cursor);
-            let lp = b.push_loop().unwrap();
+            let lp = b.push_loop().map_err(built)?;
             rd.cursor = b.cursor;
             rd.open.push(lp);
         } else if t == "}" {
@@ -190,15 +221,16 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
         } else if t == "break" || t == "continue" {
             let kind = if t == "break" { JumpKind::Break } else { JumpKind::Continue };
             let mut b = Builder::at(rd.sh, rd.cursor);
-            b.jump(kind).unwrap();
+            b.jump(kind).map_err(built)?;
             rd.cursor = b.cursor;
+        } else if !in_impl {
+            return unread("a line outside the impl");
         } else {
-            assert!(in_impl, "not in the impl: {}", t);
-            rd.instr(t);
+            rd.instr(t)?;
         }
     }
-    rd.phi_srcs();
-    sh
+    rd.phi_srcs()?;
+    Ok(sh)
 }
 
 /// The printed impl of `sh`, numbered as `nir_print_shader` numbers it.
@@ -261,8 +293,10 @@ fn strip_comment(s: &str) -> &str {
 }
 
 /// The text up to the `)` that closes the `(` at `s[0]`, and the rest.
-fn paren(s: &str) -> (&str, &str) {
-    assert!(s.starts_with('('), "no ( at {}", s);
+fn paren(s: &str) -> Rd<(&str, &str)> {
+    if !s.starts_with('(') {
+        return unread("a missing `(`");
+    }
     let mut depth = 0;
     for (k, c) in s.char_indices() {
         match c {
@@ -270,13 +304,13 @@ fn paren(s: &str) -> (&str, &str) {
             ')' => {
                 depth -= 1;
                 if depth == 0 {
-                    return (&s[1..k], &s[k + 1..]);
+                    return Ok((&s[1..k], &s[k + 1..]));
                 }
             }
             _ => {}
         }
     }
-    panic!("unbalanced: {}", s)
+    unread("an unbalanced `(`")
 }
 
 /// `s` split at the `, ` that are outside parentheses.
@@ -304,19 +338,22 @@ fn split_top(s: &str) -> Vec<&str> {
     out
 }
 
-fn swizzle_of(s: &str) -> [u8; 16] {
+fn swizzle_of(s: &str) -> Rd<[u8; 16]> {
     let mut swz = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     for (k, c) in s.chars().enumerate() {
-        swz[k] = "xyzw".find(c).unwrap() as u8;
+        match "xyzw".find(c) {
+            Some(x) if k < 16 => swz[k] = x as u8,
+            _ => return unread("a swizzle of other than `xyzw`"),
+        }
     }
-    swz
+    Ok(swz)
 }
 
 /// An ALU instruction's `fp_math_ctrl` as `print_fp_math_ctrl` writes it
 /// (nir_print.c:485-530): `exact` or one of its parts, then
 /// `preserve:` and the kept classes. A part of `exact` is printed by its
 /// first name only, so `no-contract` reads as that bit alone.
-fn fp_math_ctrl(s: &str) -> u8 {
+fn fp_math_ctrl(s: &str) -> Rd<u8> {
     let mut c = 0;
     for part in s.split(", ") {
         c |= match part {
@@ -325,23 +362,25 @@ fn fp_math_ctrl(s: &str) -> u8 {
             "no-reassoc" => fp::NO_REASSOC,
             "no-transform" => fp::NO_TRANSFORM,
             _ => {
-                let kept = part.strip_prefix("preserve:").unwrap_or_else(|| panic!("fp_math_ctrl {}", part));
-                kept.split(',')
-                    .map(|k| match k {
+                let Some(kept) = part.strip_prefix("preserve:") else { return unread("an `fp_math_ctrl` part") };
+                let mut m = 0;
+                for k in kept.split(',') {
+                    m |= match k {
                         "sz" => fp::PRESERVE_SIGNED_ZERO,
                         "inf" => fp::PRESERVE_INF,
                         "nan" => fp::PRESERVE_NAN,
-                        _ => panic!("preserve {}", k),
-                    })
-                    .fold(0, |a, b| a | b)
+                        _ => return unread("an `fp_math_ctrl` kept class"),
+                    };
+                }
+                m
             }
         };
     }
-    c
+    Ok(c)
 }
 
 /// `float32`, `int32`, ... as `print_alu_type` writes them.
-fn alu_type(s: &str) -> AluType {
+fn alu_type(s: &str) -> Rd<AluType> {
     let digits = s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len());
     let base = match &s[..digits] {
         "int" => AluType::INT,
@@ -350,17 +389,17 @@ fn alu_type(s: &str) -> AluType {
         "float" => AluType::FLOAT,
         _ => AluType::INVALID,
     };
-    let size: u8 = if digits < s.len() { s[digits..].parse().unwrap() } else { 0 };
-    AluType(base.0 | size)
+    let size: u8 = if digits < s.len() { num(&s[digits..], "an ALU type's size")? } else { 0 };
+    Ok(AluType(base.0 | size))
 }
 
 /// A GLSL type name as `glsl_get_type_name` writes it.
-fn glsl_type(s: &str) -> Type {
+fn glsl_type(s: &str) -> Rd<Type> {
     /* a printed `type#n` is Mesa's rename of a shared type name (the
      * uniform block's interface, `vec4[2]#0 uniform_0`) */
-    let s = s.split('#').next().unwrap();
+    let s = s.split('#').next().unwrap_or(s);
     let (s, array) = match s.find('[') {
-        Some(k) => (&s[..k], s[k + 1..s.len() - 1].parse().unwrap()),
+        Some(k) => (&s[..k], num(&s[k + 1..s.len() - 1], "an array type of other than a constant length")?),
         None => (s, 0),
     };
     let scalar = |base| Type { base, vec: 1, cols: 1, array };
@@ -384,50 +423,58 @@ fn glsl_type(s: &str) -> Type {
             } else if let Some(r) = s.strip_prefix("vec") {
                 (BaseType::Float, r)
             } else if let Some(r) = s.strip_prefix("f16mat") {
-                let n: u8 = r.parse().unwrap();
-                return Type { base: BaseType::Float16, vec: n, cols: n, array };
+                let n: u8 = num(r, "a matrix type of other than n by n")?;
+                return Ok(Type { base: BaseType::Float16, vec: n, cols: n, array });
             } else if let Some(r) = s.strip_prefix("mat") {
-                let n: u8 = r.parse().unwrap();
-                return Type { base: BaseType::Float, vec: n, cols: n, array };
+                let n: u8 = num(r, "a matrix type of other than n by n")?;
+                return Ok(Type { base: BaseType::Float, vec: n, cols: n, array });
             } else {
-                panic!("type {}", s)
+                return unread("a structure type");
             };
-            Type { base, vec: rest.parse().unwrap(), cols: 1, array }
+            Type { base, vec: num(rest, "a vector type")?, cols: 1, array }
         }
     };
-    t
+    Ok(t)
 }
 
 /// A location as `get_location_str` writes it for a vertex or fragment
 /// shader.
-fn location(s: &str) -> i32 {
+fn location(s: &str) -> Rd<i32> {
     if let Some(k) = VERT_ATTRIB_NAMES.iter().position(|&n| n == s) {
-        return k as i32;
+        return Ok(k as i32);
     }
     if let Some(k) = FRAG_RESULT_NAMES.iter().position(|&n| n == s) {
-        return k as i32;
+        return Ok(k as i32);
     }
     if let Some(k) = VARYING_SLOT_NAMES.iter().position(|&n| n == s) {
-        return k as i32;
+        return Ok(k as i32);
     }
     if let Some(r) = s.strip_prefix("VARYING_SLOT_VAR") {
-        return 32 + r.parse::<i32>().unwrap();
+        return Ok(32 + num::<i32>(r, "a location")?);
     }
     /* `~0`: no location (-1) */
     if s == "~0" {
-        return -1;
+        return Ok(-1);
     }
-    s.parse().unwrap()
+    num(s, "a location name")
 }
 
 impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
+    /// The def the text calls `%n`, read before.
+    fn def(&self, n: usize) -> Rd<DefId> {
+        match self.defs.get(n) {
+            Some(&d) if !d.is_none() => Ok(d),
+            _ => unread("a source defined after its use"),
+        }
+    }
+
     /// `<mode> <interpolation> none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
     /// a temporary has an empty mode: a shader temporary before the impl,
     /// a function temporary in it.
-    fn decl_var(&mut self, rest: &'static str, in_impl: bool) {
+    fn decl_var(&mut self, rest: &'static str, in_impl: bool) -> Rd<()> {
         let (mode_name, rest) = match rest.strip_prefix(' ') {
             Some(r) => ("", r),
-            None => rest.split_once(' ').unwrap(),
+            None => rest.split_once(' ').ok_or_else(|| String::from("a variable declaration"))?,
         };
         let m = match mode_name {
             "" if in_impl => mode::FUNCTION_TEMP,
@@ -437,13 +484,15 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             "uniform" => mode::UNIFORM,
             "ubo" => mode::MEM_UBO,
             "system" => mode::SYSTEM_VALUE,
-            _ => panic!("mode {}", mode_name),
+            _ => return Err(format!("a variable declaration starting `{mode_name}`")),
         };
-        let (interp, rest) = rest.split_once(' ').unwrap();
-        assert!(INTERP_MODE_NAMES.contains(&interp), "interpolation {}", interp);
-        let rest = rest.strip_prefix("none ").unwrap();
+        let Some((interp, rest)) = rest.split_once(' ') else { return unread("a variable declaration") };
+        if !INTERP_MODE_NAMES.contains(&interp) {
+            return unread("a variable's interpolation mode");
+        }
+        let Some(rest) = rest.strip_prefix("none ") else { return unread("a variable's access qualifiers") };
         let mut words = rest.split(' ');
-        let mut w = words.next().unwrap();
+        let mut w = words.next().unwrap_or("");
         let precision = match w {
             "highp" => 1,
             "mediump" => 2,
@@ -451,31 +500,42 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             _ => 0,
         };
         if precision != 0 {
-            w = words.next().unwrap();
+            w = words.next().unwrap_or("");
         }
-        let ty = glsl_type(w);
-        let name = words.next().unwrap();
+        let ty = glsl_type(w)?;
+        let Some(name) = words.next() else { return unread("a variable declaration without a name") };
         /* A printed `name#n` is Mesa's rename of a shared name. */
-        let name = name.split('#').next().unwrap();
+        let name = name.split('#').next().unwrap_or(name);
         let (mut loc, mut frac, mut driver_location) = (-1, 0, 0);
         let tail: Vec<&str> = words.collect();
         if !tail.is_empty() {
             let t = tail.join(" ");
-            let (inner, _) = paren(t.trim());
+            let (inner, _) = paren(t.trim())?;
             let parts = split_top(inner);
             let (l, comps) = parts[0].split_once('.').unwrap_or((parts[0], ""));
-            loc = location(l);
-            frac = comps.chars().next().map_or(0, |c| "xyzw".find(c).unwrap() as u8);
-            driver_location = parts[1].parse().unwrap();
+            loc = location(l)?;
+            frac = match comps.chars().next() {
+                None => 0,
+                Some(c) => match "xyzw".find(c) {
+                    Some(x) => x as u8,
+                    None => return unread("a variable's components of other than `xyzw`"),
+                },
+            };
+            let Some(dl) = parts.get(1) else { return unread("a variable without a driver location") };
+            driver_location = num(dl, "a variable's driver location")?;
         }
         self.sh
             .var_create(Var { mode: m, ty, precision, location: loc, location_frac: frac, driver_location, name })
-            .unwrap();
+            .map_err(built)?;
+        Ok(())
     }
 
-    fn var_by_name(&self, name: &str) -> VarId {
-        let base = name.split('#').next().unwrap();
-        let suffix: Option<u32> = name.split_once('#').map(|(_, n)| n.parse().unwrap());
+    fn var_by_name(&self, name: &str) -> Rd<VarId> {
+        let base = name.split('#').next().unwrap_or(name);
+        let suffix: Option<u32> = match name.split_once('#') {
+            Some((_, n)) => Some(num(n, "a variable's rename")?),
+            None => None,
+        };
         /* `name#n` is the (n+1)-th rename; with one shared name it is the
          * (n+2)-th variable of that name. */
         let mut seen = 0;
@@ -483,30 +543,30 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         for v in 0..self.sh.num_vars() {
             if self.sh.var(VarId(v)).name == base {
                 if seen == want {
-                    return VarId(v);
+                    return Ok(VarId(v));
                 }
                 seen += 1;
             }
         }
-        panic!("no variable {}", name)
+        unread("a variable the print does not declare")
     }
 
     /// The sources of an ALU or intrinsic: `%n[.swz] [(annotation)]`, ...
-    fn srcs(&self, s: &str) -> Vec<AluSrc> {
+    fn srcs(&self, s: &str) -> Rd<Vec<AluSrc>> {
         split_top(s)
             .into_iter()
             .map(|p| {
                 let p = p.trim();
-                let p = p.strip_prefix('%').unwrap_or_else(|| panic!("source {}", p));
+                let Some(p) = p.strip_prefix('%') else { return unread("a source other than a def") };
                 /* `%n`, then a constant's ` (values)`, then `.swz` */
                 let end = p.find(|c: char| !c.is_ascii_digit()).unwrap_or(p.len());
-                let n: usize = p[..end].parse().unwrap();
+                let n: usize = num(&p[..end], "a source other than a def")?;
                 let mut rest = &p[end..];
                 if let Some(r) = rest.strip_prefix(' ') {
-                    rest = paren(r).1;
+                    rest = paren(r)?.1;
                 }
                 let swz = rest.strip_prefix('.').unwrap_or("");
-                AluSrc { def: self.defs[n], swizzle: swizzle_of(swz) }
+                Ok(AluSrc { def: self.def(n)?, swizzle: swizzle_of(swz)? })
             })
             .collect()
     }
@@ -518,15 +578,16 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         self.defs[n] = d;
     }
 
-    fn insert(&mut self, i: InstrId) {
+    fn insert(&mut self, i: InstrId) -> Rd<()> {
         let mut b = Builder::at(self.sh, self.cursor);
-        b.insert(i).unwrap();
+        b.insert(i).map_err(built)?;
         self.cursor = b.cursor;
+        Ok(())
     }
 
     /// The phis' sources, once every block and def is read: `b<k>` is the
     /// block `nir_index_blocks` numbers `k`, as the printer numbers it.
-    fn phi_srcs(&mut self) {
+    fn phi_srcs(&mut self) -> Rd<()> {
         self.sh.index_blocks();
         let mut blocks = Vec::new();
         let mut b = self.sh.start_block();
@@ -536,124 +597,129 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         }
         for (phi, srcs) in core::mem::take(&mut self.phis) {
             for (k, n) in srcs {
-                let pred = *blocks.iter().find(|&&b| self.sh.block(b).index == k).unwrap();
-                self.sh.phi_add_src(phi, pred, self.defs[n]).unwrap();
+                let Some(&pred) = blocks.iter().find(|&&b| self.sh.block(b).index == k) else {
+                    return unread("a phi source from a block the print does not have");
+                };
+                let d = self.def(n)?;
+                self.sh.phi_add_src(phi, pred, d).map_err(built)?;
             }
         }
+        Ok(())
     }
 
     /// `phi b<k>: %n[ (value)], ...`, the def's `%n`, components and bits.
-    fn phi(&mut self, srcs: &str, n: usize, comps: u8, bits: u8) {
-        let i = self.sh.phi_create(comps, bits).unwrap();
-        let srcs = split_top(srcs)
-            .into_iter()
-            .map(|p| {
-                let (b, d) = p.split_once(": %").unwrap();
-                let k: u32 = b.strip_prefix('b').unwrap().parse().unwrap();
-                let d = d.split(' ').next().unwrap();
-                (k, d.parse().unwrap())
-            })
-            .collect();
-        self.phis.push((i, srcs));
-        self.insert(i);
+    fn phi(&mut self, srcs: &str, n: usize, comps: u8, bits: u8) -> Rd<()> {
+        let i = self.sh.phi_create(comps, bits).map_err(built)?;
+        let mut list = Vec::new();
+        for p in split_top(srcs) {
+            let Some((b, d)) = p.split_once(": %") else { return unread("a phi source") };
+            let k: u32 = num(b.strip_prefix('b').unwrap_or(""), "a phi source")?;
+            let d = d.split(' ').next().unwrap_or("");
+            list.push((k, num(d, "a phi source")?));
+        }
+        self.phis.push((i, list));
+        self.insert(i)?;
         let d = self.sh.instr(i).def;
         self.set_def(n, d);
+        Ok(())
     }
 
-    fn instr(&mut self, t: &'static str) {
+    fn instr(&mut self, t: &'static str) -> Rd<()> {
         self.comment = t.find("  // ").map(|k| t[k + 5..].trim_end());
         let t = strip_comment(t);
         if let Some(rest) = t.strip_prefix('@') {
-            self.intrinsic(rest, None);
-            return;
+            return self.intrinsic(rest, None);
         }
         /* `<bits>[x<n>] %<n> = <rest>` */
-        let (size, rest) = t.split_once(' ').unwrap();
+        let Some((size, rest)) = t.split_once(' ') else { return unread("an instruction line") };
         let (bits, comps) = match size.split_once('x') {
-            Some((b, c)) => (b.parse::<u8>().unwrap(), c.parse::<u8>().unwrap()),
-            None => (size.parse::<u8>().unwrap(), 1),
+            Some((b, c)) => (num::<u8>(b, "a def's size")?, num::<u8>(c, "a def's size")?),
+            None => (num::<u8>(size, "a def's size")?, 1),
         };
         let rest = rest.trim_start();
-        let (name, rest) = rest.split_once(" = ").unwrap();
-        let n: usize = name.strip_prefix('%').unwrap().parse().unwrap();
+        let Some((name, rest)) = rest.split_once(" = ") else { return unread("an instruction line") };
+        let n: usize = num(name.strip_prefix('%').unwrap_or(""), "a def's name")?;
         if let Some(r) = rest.strip_prefix("phi ") {
-            self.phi(r, n, comps, bits);
-            return;
+            return self.phi(r, n, comps, bits);
         }
         let i = if let Some(r) = rest.strip_prefix("load_const ") {
-            let (inner, _) = paren(r);
-            let values: Vec<u64> = split_top(inner)
-                .into_iter()
-                .map(|v| match v {
+            let (inner, _) = paren(r)?;
+            let mut values = Vec::new();
+            for v in split_top(inner) {
+                values.push(match v {
                     "true" => 1,
                     "false" => 0,
                     _ => {
-                        let h = v.split(' ').next().unwrap().strip_prefix("0x").unwrap();
-                        u64::from_str_radix(h, 16).unwrap()
+                        let h = v.split(' ').next().unwrap_or("").strip_prefix("0x").unwrap_or("");
+                        u64::from_str_radix(h, 16).or_else(|_| unread("a constant's value"))?
                     }
-                })
-                .collect();
-            assert_eq!(values.len(), comps as usize);
-            self.sh.load_const_create(bits, &values).unwrap()
+                });
+            }
+            if values.len() != comps as usize {
+                return unread("a constant of other than its def's components");
+            }
+            self.sh.load_const_create(bits, &values).map_err(built)?
         } else if rest == "undefined" {
-            self.sh.undef_create(comps, bits).unwrap()
+            self.sh.undef_create(comps, bits).map_err(built)?
         } else if let Some(r) = rest.strip_prefix('@') {
-            self.intrinsic(r, Some((n, comps, bits)));
-            return;
+            return self.intrinsic(r, Some((n, comps, bits)));
         } else if let Some(r) = rest.strip_prefix('(') {
-            self.tex(r, comps, bits)
+            self.tex(r, comps, bits)?
         } else if let Some(r) = rest.strip_prefix("deref_array &(*%") {
             /* `&(*%p)[c]`: a constant index is printed by value; the case's
              * first 32-bit load_const of that value is taken as the index.
              * `&(*%p)[%i]`: the index is the def `%i`. */
-            let (p, r) = r.split_once(")[").unwrap();
-            let parent = self.defs[p.parse::<usize>().unwrap()];
-            let idx = r.split(']').next().unwrap();
+            let Some((p, r)) = r.split_once(")[") else { return unread("a `deref_array` line") };
+            let parent = self.def(num(p, "a `deref_array` parent")?)?;
+            let idx = r.split(']').next().unwrap_or("");
             let index = if let Some(i) = idx.strip_prefix('%') {
-                self.defs[i.parse::<usize>().unwrap()]
+                self.def(num(i, "a `deref_array` index")?)?
             } else {
-                let c: u64 = idx.parse().unwrap();
-                *self
-                    .defs
-                    .iter()
-                    .find(|&&d| {
-                        !d.is_none() && {
-                            let i = self.sh.def_instr(d);
-                            matches!(self.sh.instr(i).kind, Kind::LoadConst { .. })
-                                && self.sh.def(d).bits == 32
-                                && self.sh.const_values(i) == [c]
-                        }
-                    })
-                    .unwrap()
+                let c: u64 = num(idx, "a `deref_array` index")?;
+                let found = self.defs.iter().find(|&&d| {
+                    !d.is_none() && {
+                        let i = self.sh.def_instr(d);
+                        matches!(self.sh.instr(i).kind, Kind::LoadConst { .. })
+                            && self.sh.def(d).bits == 32
+                            && self.sh.const_values(i) == [c]
+                    }
+                });
+                match found {
+                    Some(&d) => d,
+                    None => return unread("a `deref_array` constant index without a constant of that value"),
+                }
             };
-            self.sh.deref_array_create(parent, index).unwrap()
+            self.sh.deref_array_create(parent, index).map_err(built)?
         } else if let Some(r) = rest.strip_prefix("deref_var &") {
-            let name = r.split(' ').next().unwrap();
-            let v = self.var_by_name(name);
-            self.sh.deref_var_create(v).unwrap()
+            let name = r.split(' ').next().unwrap_or("");
+            let v = self.var_by_name(name)?;
+            self.sh.deref_var_create(v).map_err(built)?
+        } else if rest.starts_with("deref_") {
+            let kind = rest.split(' ').next().unwrap_or(rest);
+            return Err(format!("a `{kind}` instruction"));
         } else {
             /* `<op>[.nsw][.nuw] <srcs>[ // <fp_math_ctrl>]` */
             let (rest, ctrl) = match rest.split_once(" // ") {
-                Some((r, c)) => (r, fp_math_ctrl(c)),
+                Some((r, c)) => (r, fp_math_ctrl(c)?),
                 None => (rest, 0),
             };
-            let (op_name, srcs) = rest.split_once(' ').unwrap();
+            let Some((op_name, srcs)) = rest.split_once(' ') else { return unread("an ALU line") };
             let mut parts = op_name.split('.');
-            let name = parts.next().unwrap();
-            let op = NirOp::from_name(name).unwrap_or_else(|| panic!("opcode {}", name));
+            let name = parts.next().unwrap_or("");
+            let Some(op) = NirOp::from_name(name) else { return Err(format!("the opcode `{name}`")) };
             let (mut nsw, mut nuw) = (false, false);
             for f in parts {
                 match f {
                     "nsw" => nsw = true,
                     "nuw" => nuw = true,
-                    _ => panic!("flag {}", f),
+                    _ => return unread("an ALU flag other than `nsw` and `nuw`"),
                 }
             }
-            let srcs = self.srcs(srcs);
+            let srcs = self.srcs(srcs)?;
             let i = if op.is_reachable() {
-                self.sh.alu_create(op, &srcs, comps, bits).unwrap()
+                self.sh.alu_create(op, &srcs, comps, bits).map_err(built)?
             } else {
-                let i = self.sh.alu_create(NirOp::Mov, &srcs, comps, bits).unwrap();
+                let i = self.sh.alu_create(NirOp::Mov, &srcs, comps, bits).map_err(built)?;
                 if let Kind::Alu { op: ref mut o, .. } = self.sh.instr_mut(i).kind {
                     *o = op;
                 }
@@ -667,36 +733,45 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             }
             i
         };
-        self.insert(i);
+        self.insert(i)?;
         let d = self.sh.instr(i).def;
         self.set_def(n, d);
+        Ok(())
     }
 
     /// `name [(srcs)] [(indices)]`, with the def's `%n`, components and
     /// bits when it has one.
-    fn intrinsic(&mut self, t: &'static str, def: Option<(usize, u8, u8)>) {
+    fn intrinsic(&mut self, t: &'static str, def: Option<(usize, u8, u8)>) -> Rd<()> {
         let (name, mut rest) = t.split_once(' ').unwrap_or((t, ""));
-        let op = INTRINSICS.into_iter().find(|o| o.name() == name).unwrap_or_else(|| panic!("intrinsic {}", name));
+        let Some(op) = INTRINSICS.into_iter().find(|o| o.name() == name) else {
+            return Err(format!("the intrinsic `{name}`"));
+        };
         let info = op.info();
         let mut srcs = Vec::new();
         if !info.src_components.is_empty() {
-            let (inner, r) = paren(rest.trim_start());
-            srcs = self.srcs(inner).into_iter().map(|s| s.def).collect();
+            let (inner, r) = paren(rest.trim_start())?;
+            srcs = self.srcs(inner)?.into_iter().map(|s| s.def).collect();
             rest = r;
+        }
+        if srcs.len() != info.src_components.len() {
+            return Err(format!("the intrinsic `{name}` with other than its sources"));
         }
         /* num_components: the def's for a load of variable size, else the
          * variable-size source's (nir_intrinsic_instr::num_components). */
         let num_components = if info.has_dest && info.dest_components == 0 {
-            def.unwrap().1
+            match def {
+                Some(d) => d.1,
+                None => return Err(format!("the intrinsic `{name}` without its def")),
+            }
         } else if let Some(k) = info.src_components.iter().position(|&c| c == 0) {
             self.sh.def(srcs[k]).comps
         } else {
             0
         };
         let dest = def.map(|(_, c, b)| (c, b));
-        let i = self.sh.intrinsic_create(op, num_components, &srcs, dest).unwrap();
+        let i = self.sh.intrinsic_create(op, num_components, &srcs, dest).map_err(built)?;
         if !info.indices.is_empty() {
-            let (inner, _) = paren(rest.trim_start());
+            let (inner, _) = paren(rest.trim_start())?;
             let mut items = split_top(inner);
             /* an `fp_math_ctrl` index prints its parts with `, ` between
              * them (nir_print.c:1852-1859); it is the last index of the
@@ -706,23 +781,26 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 items.truncate(info.indices.len() - 1);
                 items.push(&inner[at..]);
             }
-            assert_eq!(items.len(), info.indices.len(), "{}: {}", name, inner);
+            if items.len() != info.indices.len() {
+                return Err(format!("the intrinsic `{name}` with other than its indices"));
+            }
             for (&(idx, _), item) in info.indices.iter().zip(items) {
-                self.index(i, op, idx, item);
+                self.index(i, op, idx, item)?;
             }
         }
-        self.name(i, name);
-        self.insert(i);
+        self.name(i, name)?;
+        self.insert(i)?;
         if let Some((n, _, _)) = def {
             let d = self.sh.instr(i).def;
             self.set_def(n, d);
         }
+        Ok(())
     }
 
     /// An IO intrinsic's `// name` is its `nir_intrinsic_instr::name`: the
     /// variable of that name, or a variable no longer declared (mode 0, as
     /// `nir_remove_dead_variables` leaves one) that only carries it.
-    fn name(&mut self, i: InstrId, op_name: &str) {
+    fn name(&mut self, i: InstrId, op_name: &str) -> Rd<()> {
         let io = matches!(
             op_name,
             "load_uniform"
@@ -735,29 +813,32 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 | "store_per_vertex_output"
                 | "store_per_view_output"
         );
-        let Some(c) = self.comment.filter(|_| io) else { return };
+        let Some(c) = self.comment.filter(|_| io) else { return Ok(()) };
         let v = match (0..self.sh.num_vars()).map(VarId).find(|&v| self.sh.var(v).name == c) {
             Some(v) => v,
             None => {
                 let ty = Type::vec(BaseType::Float, 1);
                 let var =
                     Var { mode: 0, ty, precision: 0, location: -1, location_frac: 0, driver_location: 0, name: c };
-                self.sh.var_create(var).unwrap()
+                self.sh.var_create(var).map_err(built)?
             }
         };
         self.sh.set_intrinsic_name(i, v);
+        Ok(())
     }
 
     /// `(<dest type>)<op> <src> (<type>), ..., [<field>, ...] <dim>` as
     /// `print_tex_instr` writes it (nir_print.c:1922-2186), after the `(`.
-    fn tex(&mut self, t: &str, comps: u8, bits: u8) -> InstrId {
-        let (ty, rest) = t.split_once(')').unwrap();
-        let (op_name, rest) = rest.split_once(' ').unwrap();
-        let op = TEXOPS.iter().find(|o| o.0 == op_name).unwrap_or_else(|| panic!("texture op {}", op_name)).1;
+    fn tex(&mut self, t: &str, comps: u8, bits: u8) -> Rd<InstrId> {
+        let Some((ty, rest)) = t.split_once(')') else { return unread("a texture line") };
+        let Some((op_name, rest)) = rest.split_once(' ') else { return unread("a texture line") };
+        let Some(&(_, op)) = TEXOPS.iter().find(|o| o.0 == op_name) else {
+            return Err(format!("the texture op `{op_name}`"));
+        };
         let mut tex = Tex {
             op,
             dim: SamplerDim::D1,
-            dest_type: alu_type(ty),
+            dest_type: alu_type(ty)?,
             coord_components: 0,
             is_array: false,
             is_shadow: false,
@@ -780,23 +861,26 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         };
         let mut srcs = Vec::new();
         let items = split_top(rest);
-        let (dim, fields) = items.split_last().unwrap();
-        tex.dim = DIMS.iter().find(|d| d.0 == *dim).unwrap_or_else(|| panic!("sampler dim {}", dim)).1;
+        let Some((dim, fields)) = items.split_last() else { return unread("a texture line") };
+        let Some(&(_, d)) = DIMS.iter().find(|d| d.0 == *dim) else { return unread("a texture's sampler dim") };
+        tex.dim = d;
         for item in fields {
             if item.starts_with('%') {
                 /* `%n [(constant)] (<source type>)` */
-                let at = item.rfind(" (").unwrap();
-                let name = item[at + 2..].strip_suffix(')').unwrap();
-                let src_type = TEX_SRCS.iter().find(|x| x.0 == name).unwrap_or_else(|| panic!("source {}", name)).1;
-                srcs.push((src_type, self.srcs(&item[..at])[0].def));
+                let Some(at) = item.rfind(" (") else { return unread("a texture source") };
+                let name = item[at + 2..].strip_suffix(')').unwrap_or("");
+                let Some(&(_, src_type)) = TEX_SRCS.iter().find(|x| x.0 == name) else {
+                    return Err(format!("the texture source `{name}`"));
+                };
+                srcs.push((src_type, self.srcs(&item[..at])?[0].def));
             } else if let Some(v) = item.strip_suffix(" (texture)") {
-                tex.texture_index = v.parse().unwrap();
+                tex.texture_index = num(v, "a texture index")?;
             } else if let Some(v) = item.strip_suffix(" (sampler)") {
-                tex.sampler_index = v.parse().unwrap();
+                tex.sampler_index = num(v, "a sampler index")?;
             } else if let Some(v) = item.strip_suffix(" (gather_component)") {
-                tex.component = v.parse().unwrap();
+                tex.component = num(v, "a gather component")?;
             } else if let Some(v) = item.strip_prefix("backend_flags=0x") {
-                tex.backend_flags = u32::from_str_radix(v, 16).unwrap();
+                tex.backend_flags = u32::from_str_radix(v, 16).or_else(|_| unread("a texture's backend flags"))?;
             } else {
                 match *item {
                     "implicit lod" => tex.is_gather_implicit_lod = true,
@@ -804,65 +888,87 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                     "sampler non-uniform" => tex.sampler_non_uniform = true,
                     "sparse" => tex.is_sparse = true,
                     "skip_helpers" => tex.skip_helpers = true,
-                    _ => panic!("texture field {}", item),
+                    _ => return unread("a texture field"),
                 }
             }
         }
-        self.sh.tex_create(tex, &srcs, comps, bits).unwrap()
+        self.sh.tex_create(tex, &srcs, comps, bits).map_err(built)
     }
 
-    fn index(&mut self, i: InstrId, op: NirIntrinsic, idx: NirIndex, item: &str) {
+    fn index(&mut self, i: InstrId, op: NirIntrinsic, idx: NirIndex, item: &str) -> Rd<()> {
         if idx == NirIndex::IoSemantics {
-            let r = item.strip_prefix("io location=").unwrap();
+            let Some(r) = item.strip_prefix("io location=") else { return unread("an intrinsic's `io` index") };
             let mut words = r.split(' ');
-            let loc = location(words.next().unwrap());
+            let loc = location(words.next().unwrap_or(""))?;
             let mut io = IoSemantics { location: loc as u8, ..IoSemantics::default() };
             for w in words {
                 if let Some(n) = w.strip_prefix("slots=") {
-                    io.num_slots = n.parse().unwrap();
+                    io.num_slots = num(n, "an intrinsic's `io` slots")?;
                 } else {
                     match w {
                         "mediump" => io.medium_precision = true,
                         "no_signed_zero" => io.no_signed_zero = true,
                         "no_varying" => io.no_varying = true,
                         "no_sysval_output" => io.no_sysval_output = true,
-                        _ => panic!("io flag {}", w),
+                        _ => return Err(format!("the `io` flag `{w}`")),
                     }
                 }
             }
             self.sh.set_io_semantics(i, io);
-            return;
+            return Ok(());
         }
         if idx == NirIndex::IoXfb {
-            assert_eq!(item, "xfb()");
-            return;
+            if item != "xfb()" {
+                return unread("an intrinsic's `xfb` index");
+            }
+            return Ok(());
         }
         if idx == NirIndex::FpMathCtrl {
-            let v = if item == "fp-fast-math" { 0 } else { fp_math_ctrl(item) };
+            let v = if item == "fp-fast-math" { 0 } else { fp_math_ctrl(item)? };
             self.sh.set_index(i, idx, i32::from(v));
-            return;
+            return Ok(());
         }
-        let (key, value) = item.split_once('=').unwrap();
+        let Some((key, value)) = item.split_once('=') else { return unread("an intrinsic's index") };
         let v: i32 = match idx {
             NirIndex::WriteMask => {
-                assert_eq!(key, "wrmask");
-                value.chars().map(|c| 1 << "xyzw".find(c).unwrap()).sum()
+                if key != "wrmask" {
+                    return unread("an intrinsic's write mask");
+                }
+                let mut m = 0;
+                for c in value.chars() {
+                    let Some(x) = "xyzw".find(c) else { return unread("a write mask of other than `xyzw`") };
+                    m |= 1 << x;
+                }
+                m
             }
-            NirIndex::SrcType | NirIndex::DestType => alu_type(value).0 as i32,
-            NirIndex::InterpMode => INTERP_MODE_NAMES.iter().position(|&n| n == value).unwrap() as i32,
+            NirIndex::SrcType | NirIndex::DestType => alu_type(value)?.0 as i32,
+            NirIndex::InterpMode => match INTERP_MODE_NAMES.iter().position(|&n| n == value) {
+                Some(k) => k as i32,
+                None => return unread("an intrinsic's interpolation mode"),
+            },
             NirIndex::Access => {
                 if value == "none" {
                     0
                 } else {
-                    value.split('|').map(|a| 1 << ACCESS_NAMES.iter().position(|&n| n == a).unwrap()).sum()
+                    let mut m = 0;
+                    for a in value.split('|') {
+                        let Some(k) = ACCESS_NAMES.iter().position(|&n| n == a) else {
+                            return unread("an access qualifier");
+                        };
+                        m |= 1 << k;
+                    }
+                    m
                 }
             }
             _ => {
-                assert_eq!(key, idx.info().name, "{}", op.name());
-                value.parse().unwrap()
+                if key != idx.info().name {
+                    return Err(format!("the intrinsic `{}` with other than its indices", op.name()));
+                }
+                num(value, "an intrinsic's index value")?
             }
         };
         self.sh.set_index(i, idx, v);
+        Ok(())
     }
 }
 
