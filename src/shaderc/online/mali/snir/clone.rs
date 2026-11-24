@@ -134,11 +134,24 @@ impl<'a> Shader<'_, 'a> {
     /// nir_clone.c:561-705) of an extracted list at `cursor`; returns the
     /// cursor after the copy.
     pub fn cf_list_clone_and_reinsert(&mut self, list: CfList, cursor: Cursor, remap: &mut Remap<'a>) -> R<Cursor> {
+        Ok(self.cf_list_clone_and_reinsert_last(list, cursor, remap)?.0)
+    }
+
+    /// [`Shader::cf_list_clone_and_reinsert`], with the copy of the list's
+    /// last `if` or loop (the node before its last block, `NONE` when it
+    /// has none), which `nir_opt_loop_unroll` reads off the cloned list.
+    pub fn cf_list_clone_and_reinsert_last(
+        &mut self,
+        list: CfList,
+        cursor: Cursor,
+        remap: &mut Remap<'a>,
+    ) -> R<(Cursor, CfId)> {
         if list.first.is_none() {
-            return Ok(cursor);
+            return Ok((cursor, CfId::NONE));
         }
         let mut phi_srcs: AVec<'a, SrcId> = AVec::new();
-        let end = self.clone_cf_list_at(list, cursor, remap, &mut phi_srcs)?;
+        let mut last_node = CfId::NONE;
+        let end = self.clone_cf_list_at(list, cursor, remap, &mut phi_srcs, &mut last_node)?;
         /* fixup_phi_srcs (:659-673): the stashed sources newest first */
         while let Some(s) = phi_srcs.pop() {
             let (pred, def) = (self.src(s).pred, self.src(s).def);
@@ -146,7 +159,7 @@ impl<'a> Shader<'_, 'a> {
             self.srcs[s.ix()].def = remap.def(def);
             self.use_link(s);
         }
-        Ok(end)
+        Ok((end, last_node))
     }
 
     /// `clone_cf_list` (:634-657) at a cursor.
@@ -156,6 +169,7 @@ impl<'a> Shader<'_, 'a> {
         mut cursor: Cursor,
         remap: &mut Remap<'a>,
         phi_srcs: &mut AVec<'a, SrcId>,
+        last_node: &mut CfId,
     ) -> R<Cursor> {
         let mut c = list.first;
         while !c.is_none() {
@@ -168,11 +182,13 @@ impl<'a> Shader<'_, 'a> {
                         *k = control;
                     }
                     self.cf_node_insert(cursor, nif)?;
+                    let mut inner = CfId::NONE;
                     let ib = self.if_blocks(nif);
-                    self.clone_cf_list_at(then_list, Cursor::BeforeBlock(ib.first_then), remap, phi_srcs)?;
+                    self.clone_cf_list_at(then_list, Cursor::BeforeBlock(ib.first_then), remap, phi_srcs, &mut inner)?;
                     let ib = self.if_blocks(nif);
-                    self.clone_cf_list_at(else_list, Cursor::BeforeBlock(ib.first_else), remap, phi_srcs)?;
+                    self.clone_cf_list_at(else_list, Cursor::BeforeBlock(ib.first_else), remap, phi_srcs, &mut inner)?;
                     cursor = self.after_cf_node(nif);
+                    *last_node = nif;
                 }
                 CfKind::Loop { body, cont, control, do_while, partially_unrolled, .. } => {
                     /* clone_loop (:613-632) */
@@ -194,8 +210,10 @@ impl<'a> Shader<'_, 'a> {
                     self.cf_node_insert(cursor, lp)?;
                     let CfKind::Loop { body: nbody, .. } = self.cf(lp).kind else { unreachable!("a loop") };
                     let at = self.before_cf_list(nbody);
-                    self.clone_cf_list_at(body, at, remap, phi_srcs)?;
+                    let mut inner = CfId::NONE;
+                    self.clone_cf_list_at(body, at, remap, phi_srcs, &mut inner)?;
                     cursor = self.after_cf_node(lp);
+                    *last_node = lp;
                 }
             }
             c = self.cf(c).next;
@@ -325,6 +343,25 @@ impl<'a> Shader<'_, 'a> {
                 progress = true;
             }
             u = next;
+        }
+        Ok(progress)
+    }
+
+    /// `nir_rematerialize_derefs_in_use_blocks_impl` (nir_deref.c:850-
+    /// 880): every deref is copied into the blocks that use it.
+    pub fn rematerialize_derefs_in_use_blocks_impl(&mut self) -> R<bool> {
+        let mut progress = false;
+        let mut b = self.start_block();
+        while !b.is_none() {
+            let mut i = self.block_first_instr(b);
+            while !i.is_none() {
+                let next = self.instr_next(i);
+                if matches!(self.instr(i).kind, Kind::Deref(_)) {
+                    progress |= self.rematerialize_deref_in_use_blocks(i)?;
+                }
+                i = next;
+            }
+            b = self.block_cf_tree_next(b);
         }
         Ok(progress)
     }
