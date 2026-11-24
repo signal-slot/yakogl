@@ -330,41 +330,51 @@ pub fn lower_flrp(sh: &mut Shader, lowering_mask: u32) -> R<bool> {
     if sh.flrp_lowered || lowering_mask == 0 {
         return Ok(false);
     }
-    let block = sh.one_block(PASS)?;
-
     /* Every refusal before the first change: the form of each flrp reads
      * only its sources, constants and the other flrps, which stay. */
-    for i in sh.block_instrs(block) {
-        if is_lowered_flrp(sh, i, lowering_mask)? {
-            let d = |n| sh.def_instr(sh.src_def(sh.instr_src(i, n)));
-            if (0..3).any(|n| matches!(sh.instr(d(n)).kind, Kind::Alu { op: NirOp::Bcsel, .. })) {
-                return Err(PassError::Refused { pass: PASS, shape: "a flrp of a bcsel (the builder's bcsel fold)" });
-            }
-            if folds(sh, i, choose(sh, i)) {
-                return Err(PassError::Refused {
-                    pass: PASS,
-                    shape: "a lowering the builder would constant-fold (step S4's folds)",
-                });
+    let mut n = 0;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        for i in sh.block_instrs(block) {
+            n += 1;
+            if is_lowered_flrp(sh, i, lowering_mask)? {
+                let d = |n| sh.def_instr(sh.src_def(sh.instr_src(i, n)));
+                if (0..3).any(|n| matches!(sh.instr(d(n)).kind, Kind::Alu { op: NirOp::Bcsel, .. })) {
+                    return Err(PassError::Refused {
+                        pass: PASS,
+                        shape: "a flrp of a bcsel (the builder's bcsel fold)",
+                    });
+                }
+                if folds(sh, i, choose(sh, i)) {
+                    return Err(PassError::Refused {
+                        pass: PASS,
+                        shape: "a lowering the builder would constant-fold (step S4's folds)",
+                    });
+                }
             }
         }
+        block = sh.block_cf_tree_next(block);
     }
 
-    /* lower_flrp_impl (:557-581): nir_foreach_instr_safe. The dead list
-     * is the lowered flrps in order (at most one per instruction of the
-     * block, so the block's length bounds it). */
-    let n = sh.block_instrs(block).count();
+    /* lower_flrp_impl (:557-581): nir_foreach_block, then
+     * nir_foreach_instr_safe. The dead list is the lowered flrps in order
+     * (at most one per instruction, so the count above bounds it). */
     let dead = sh.arena.alloc_filled(n, InstrId::NONE).map_err(|_| MaliError::OutOfScratch)?;
     let mut num_dead = 0;
-    let mut i = sh.block_first_instr(block);
-    while !i.is_none() {
-        let next = sh.instr_next(i);
-        if is_lowered_flrp(sh, i, lowering_mask)? {
-            let form = choose(sh, i);
-            replace(sh, i, form)?;
-            dead[num_dead] = i;
-            num_dead += 1;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let mut i = sh.block_first_instr(block);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            if is_lowered_flrp(sh, i, lowering_mask)? {
+                let form = choose(sh, i);
+                replace(sh, i, form)?;
+                dead[num_dead] = i;
+                num_dead += 1;
+            }
+            i = next;
         }
-        i = next;
+        block = sh.block_cf_tree_next(block);
     }
     sh.progress(true, metadata::CONTROL_FLOW);
 
