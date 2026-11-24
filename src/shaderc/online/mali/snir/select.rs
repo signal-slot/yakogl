@@ -13,7 +13,11 @@
 // Apache-2.0. See NOTICE.
 //! Instruction selection from the shader NIR: `bi_emit_instr`
 //! (bifrost_compile.c:3626-3659) over a vertex or a fragment shader's NIR
-//! as Mesa has it at selection, one block (`emit_block`, :3672-3695). The
+//! as Mesa has it at selection: a vertex variant of one block
+//! (`emit_block`, :3672-3695), a fragment shader's blocks and `if`s as
+//! `emit_cf_list` walks them (:3771-3801, [`emit_if`]), with phis whose
+//! sources are filled once every block is emitted
+//! (`bi_emit_phis_deferred`). The
 //! design is docs/notes/mali-shader-nir.md, section 6.2.
 //!
 //! - `load_const`: `bi_emit_load_const` (:2227-2256);
@@ -57,8 +61,10 @@
 //! of the program afterwards ([`select::preloads`]), in `bi_preload`'s
 //! order (:36-49).
 //!
-//! Anything else is refused by name ([`PassError::Refused`]): more than one
-//! block, a phi or a jump, an `undef`, a 1-bit constant, a 1-bit
+//! Anything else is refused by name ([`PassError::Refused`]): a vertex
+//! variant of more than one block, a loop, a jump, a phi wider than 32
+//! bits, an `undef`,
+//! a 1-bit constant, a 1-bit
 //! or 8-bit ALU source, an opcode with no row ([`super::rows`]), an
 //! intrinsic outside the list, scratch memory, and the forms of the listed
 //! ones that need a register handle, a run-time offset, a component
@@ -69,6 +75,7 @@
 
 use super::super::bir::{
     Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
+    MAX_SRCS,
 };
 use super::super::emit;
 use super::super::select::{self, UboLayout};
@@ -1418,8 +1425,9 @@ impl FsRecord {
     };
 }
 
-/// Select a fragment shader (bifrost_compile.c:4409-4423, then
-/// `emit_block`): `sh` is its NIR at selection, one block, and `info` its
+/// Select a fragment shader (bifrost_compile.c:4409-4429: `emit_cf_list`
+/// of the body, then `bi_emit_phis_deferred`): `sh` is its NIR at
+/// selection, and `info` its
 /// shader info: `outputs_written` (bit `FRAG_RESULT_DATAi` for each target
 /// the shader writes; `nir_lower_fragcolor` sets all eight for
 /// gl_FragColor), and the two facts the record takes as they are
@@ -1431,13 +1439,19 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     if sh.stage != Stage::Fragment {
         return refuse("a stage other than the fragment shader");
     }
-    let b = sh.one_block("emit_block")?;
+    /* bifrost_compile.c:4418-4429: the blocks and the defs numbered, one
+     * BIR block per NIR block but the end block */
+    sh.index_blocks();
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
+    for _ in 1..sh.block(sh.imp.end_block).index {
+        p.new_block().map_err(full)?;
+    }
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
     let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour };
-    emit_block(p, &mut cx, sh, b)?;
+    emit_cf_list(p, &mut cx, sh, sh.imp.body)?;
+    emit_phis_deferred(p, sh)?;
     select::preloads(p)?;
     cx.fs.rows = cx.rec.rows;
     cx.fs.can_discard = info.uses_discard;
@@ -1445,9 +1459,125 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     Ok(cx.fs)
 }
 
-/// `emit_block` (bifrost_compile.c:3672-3695) of the one block `b`:
-/// `bi_emit_instr` (:3626-3659) of each instruction.
+/// The BIR block of NIR block `b`: its `nir_index_blocks` index. Mesa
+/// lays the blocks out in the order `emit_block` meets them
+/// (bifrost_compile.c:3679-3680), which is the NIR's program order, and
+/// every block `emit_if` and `emit_loop` create ahead (`after_block`,
+/// `continue_block`, `break_block`) is taken by the NIR block that comes
+/// next, so the two numberings agree.
+fn bir_block(sh: &Shader, b: super::BlockId) -> u8 {
+    sh.block(b).index as u8
+}
+
+/// `emit_cf_list` (bifrost_compile.c:3771-3801): each node of `l` in
+/// order.
+fn emit_cf_list(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, l: super::CfList) -> R<()> {
+    let mut c = l.first;
+    while !c.is_none() {
+        match sh.cf(c).kind {
+            super::CfKind::Block(b) => emit_block(p, cx, sh, b)?,
+            super::CfKind::If { .. } => emit_if(p, cx, sh, c)?,
+            super::CfKind::Loop { .. } => return refuse("a loop"),
+        }
+        c = sh.cf(c).next;
+    }
+    Ok(())
+}
+
+/// The BIR block of the NIR block after the `if` or loop `c`.
+fn block_after(sh: &Shader, c: super::CfId) -> R<u8> {
+    match sh.cf(sh.cf(c).next).kind {
+        super::CfKind::Block(b) => Ok(bir_block(sh, b)),
+        _ => defect(),
+    }
+}
+
+/// `emit_if` (bifrost_compile.c:3696-3735): `BRANCHZ.i16.eq` of the
+/// condition's low half to the else side's first block, both sides, a
+/// jump from the then side's last block to the block after, and the edges
+/// in Mesa's order: the then side's end and the else side's end into the
+/// block after, the block before into the else side (the branch) and into
+/// the then side (the fall-through).
+fn emit_if(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, c: super::CfId) -> R<()> {
+    let super::CfKind::If { cond, then_list, else_list, .. } = sh.cf(c).kind else { return defect() };
+    let before = p.cur;
+    let ib = sh.if_blocks(c);
+    let (then_block, else_block) = (bir_block(sh, ib.first_then), bir_block(sh, ib.first_else));
+    let cond = half(src_index(sh, cond)?, false);
+    p.push(Ins::new(Op::Branchz { target: else_block, eq: true }, &[], &[cond])).map_err(full)?;
+    emit_cf_list(p, cx, sh, then_list)?;
+    let end_then = p.cur;
+    emit_cf_list(p, cx, sh, else_list)?;
+    let end_else = p.cur;
+    let after = block_after(sh, c)?;
+    p.insert_end(end_then, jump(after)).map_err(full)?;
+    p.add_successor(end_then, after).map_err(full)?;
+    p.add_successor(end_else, after).map_err(full)?;
+    p.add_successor(before, else_block).map_err(full)?;
+    p.add_successor(before, then_block).map_err(full)?;
+    Ok(())
+}
+
+/// `bi_jump` to block `target`: `JUMP`, which `va_lower_isel` makes
+/// `BRANCHZ.i16.eq #0` (the BIR has that form from the start, bir.rs
+/// [`Op::Branchz`]).
+fn jump(target: u8) -> Ins {
+    Ins::new(Op::Branchz { target, eq: true }, &[], &[Src::of(Idx::Const(0))])
+}
+
+/// `bi_emit_phi` (bifrost_compile.c:3576-3584): a `PHI` of one source per
+/// NIR source, filled once every block is emitted
+/// ([`emit_phis_deferred`]). A phi wider than 32 bits is refused (Mesa
+/// asserts that `lower_phis_to_scalar` left none, :3602).
+fn emit_phi(p: &mut Prog<'_>, sh: &Shader, i: InstrId) -> R<()> {
+    let d = sh.def(sh.instr(i).def);
+    if u32::from(d.bits) * u32::from(d.comps) > 32 {
+        return refuse("a phi wider than 32 bits");
+    }
+    let n = sh.instr_num_srcs(i) as usize;
+    if n > MAX_SRCS {
+        return refuse("a phi of more than five sources");
+    }
+    let dest = def_index(sh, sh.instr(i).def)?;
+    p.push(Ins::new(Op::Phi, &[Dest::ssa(dest)], &[Src::NULL; MAX_SRCS][..n])).map_err(full)?;
+    Ok(())
+}
+
+/// `bi_emit_phis_deferred` (bifrost_compile.c:3595-3623): each phi's
+/// source from NIR block `pred` goes to the place of `pred`'s BIR block
+/// among the phi's block's predecessors (`bi_predecessor_index`).
+fn emit_phis_deferred(p: &mut Prog<'_>, sh: &Shader) -> R<()> {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let block = bir_block(sh, b);
+        for i in sh.block_instrs(b) {
+            if !matches!(sh.instr(i).kind, Kind::Phi) {
+                continue;
+            }
+            let dest = Idx::Ssa(def_index(sh, sh.instr(i).def)?, 0);
+            let Some(k) = (p.block_start(block)..p.block_end(block))
+                .find(|&k| p.ins[k].op == Op::Phi && p.ins[k].dest[0].idx == dest)
+            else {
+                return defect();
+            };
+            for s in sh.instr_srcs(i) {
+                let pred = bir_block(sh, sh.src(s).pred);
+                match p.blocks[block as usize].pred_index(pred) {
+                    Some(at) if at < p.ins[k].ns as usize => p.ins[k].src[at] = src_index(sh, s)?,
+                    _ => return defect(),
+                }
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
+/// `emit_block` (bifrost_compile.c:3672-3695) of block `b`: it becomes
+/// the block being emitted, then `bi_emit_instr` (:3626-3659) of each
+/// instruction.
 fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId) -> R<()> {
+    p.cur = bir_block(sh, b);
     let mut at = sh.block_first_instr(b);
     while !at.is_none() {
         let i = at;
@@ -1458,7 +1588,7 @@ fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId
             Kind::Intrinsic { op, num_components, .. } => emit_intrinsic(p, cx, sh, i, op, num_components)?,
             Kind::Undef => return refuse("an undef (nir_lower_undef_to_zero leaves none)"),
             Kind::Tex(n) => emit_tex(p, cx, sh, i, n)?,
-            Kind::Phi => return refuse("a phi"),
+            Kind::Phi => emit_phi(p, sh, i)?,
             Kind::Jump { .. } => return refuse("a jump"),
             Kind::Deref(_) => return refuse("a deref"),
         }
@@ -1500,27 +1630,32 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     }
     let mut loads = [(0u16, 0u16); MAX];
     let mut nl = 0;
-    let b = sh.one_block(LAYOUT)?;
-    for i in sh.block_instrs(b) {
-        let Kind::Intrinsic { op: NirIntrinsic::LoadUbo, .. } = sh.instr(i).kind else { continue };
-        if const_comp(sh, sh.instr_src(i, 0), 0)? != UNIFORM_UBO {
-            continue;
-        }
-        let Some(_) = src_const(sh, sh.instr_src(i, 1)) else {
-            return refuse_layout("a load_ubo at a run-time offset");
-        };
-        let first = (const_comp(sh, sh.instr_src(i, 1), 0)? / 4) as u16;
-        /* the load's words: two fp16 components a word */
-        let def = sh.def(sh.instr(i).def);
-        let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
-        match loads[..nl].iter_mut().find(|l| l.0 == first) {
-            Some(l) => l.1 = l.1.max(words),
-            None => {
-                *loads.get_mut(nl).map_or(refuse_layout("more than 128 loads of the uniform block"), Ok)? =
-                    (first, words);
-                nl += 1;
+    /* every block, in program order (Mesa's push walks the BIR blocks,
+     * bi_opt_push_ubo.c:85-98) */
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            let Kind::Intrinsic { op: NirIntrinsic::LoadUbo, .. } = sh.instr(i).kind else { continue };
+            if const_comp(sh, sh.instr_src(i, 0), 0)? != UNIFORM_UBO {
+                continue;
+            }
+            let Some(_) = src_const(sh, sh.instr_src(i, 1)) else {
+                return refuse_layout("a load_ubo at a run-time offset");
+            };
+            let first = (const_comp(sh, sh.instr_src(i, 1), 0)? / 4) as u16;
+            /* the load's words: two fp16 components a word */
+            let def = sh.def(sh.instr(i).def);
+            let words = (u16::from(def.comps) * u16::from(def.bits)).div_ceil(32);
+            match loads[..nl].iter_mut().find(|l| l.0 == first) {
+                Some(l) => l.1 = l.1.max(words),
+                None => {
+                    *loads.get_mut(nl).map_or(refuse_layout("more than 128 loads of the uniform block"), Ok)? =
+                        (first, words);
+                    nl += 1;
+                }
             }
         }
+        b = sh.block_cf_tree_next(b);
     }
     loads[..nl].sort_unstable();
     if loads[..nl].windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) {
