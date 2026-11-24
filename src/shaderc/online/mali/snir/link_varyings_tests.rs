@@ -385,14 +385,14 @@ fn the_pairs_and_the_refusals() {
             "on which a varying's use depends",
         ),
         (
-            "attribute vec4 p; varying mat2 m; void main() { gl_Position = p; m = mat2(p.xy, p.zw); }",
-            "precision highp float; varying mat2 m; void main() { gl_FragColor = vec4(m[0], m[1]); }",
-            "a varying of several slots",
-        ),
-        (
             "attribute vec4 p; varying float v[2]; void main() { gl_Position = p; v[0] = p.x; v[1] = p.y; }",
             "precision highp float; varying float v[2]; void main() { gl_FragColor = vec4(v[0], v[1], 0.0, 1.0); }",
-            "a varying of several slots",
+            "a varying array",
+        ),
+        (
+            "attribute vec4 p; varying mat2 m; void main() { gl_Position = p; m = mat2(p.xy, p.zw); }",
+            "precision highp float; varying vec4 m; void main() { gl_FragColor = m; }",
+            "with other types",
         ),
         (
             "attribute vec4 p; void main() { gl_Position = p; }",
@@ -410,6 +410,13 @@ fn the_pairs_and_the_refusals() {
             Ok(p) => panic!("{vs} / {fs}: placed {p:?}, not refused for {what:?}"),
         }
     }
+    /* a matrix is one varying of one temporary slot, whatever it takes:
+     * its further columns' declarations (`m[1]`) are not paired */
+    let vs = "attribute vec4 p; varying vec2 a; varying mat2 m; varying float c; \
+              void main() { gl_Position = p; a = p.xy; m = mat2(p.xy, p.zw); c = p.x; }";
+    let fs = "precision highp float; varying vec2 a; varying mat2 m; varying float c; \
+              void main() { gl_FragColor = vec4(m[0] + a, m[1].x, c); }";
+    assert_eq!(place(vs, fs), Ok(want(&[("a", 32, 32), ("m", 33, 33), ("m[1]", -1, -1), ("c", 34, 34)])));
     /* a stage alone: refused when it uses a varying, else translated */
     let vs = "attribute vec4 p; varying vec4 v; void main() { gl_Position = p; v = p; }";
     match translated(SHC_STAGE_VERTEX, vs, None) {
@@ -431,14 +438,21 @@ type Places = Vec<(String, i32, u8)>;
 fn varying_of(line: &str) -> Option<(String, i32, u8)> {
     let (head, loc) = line.rsplit_once(" (VARYING_SLOT_VAR")?;
     let name = head.rsplit(' ').next()?.to_string();
-    let (n, rest) = loc.split_once('.')?;
-    let frac = match rest.bytes().next()? {
-        b'y' => 1,
-        b'z' => 2,
-        b'w' => 3,
-        _ => 0,
-    };
-    Some((name, VARYING_SLOT_VAR0 + n.parse::<i32>().ok()?, frac))
+    let (n, frac) = slot_of(loc)?;
+    Some((name, VARYING_SLOT_VAR0 + n, frac))
+}
+
+/// The slot and first component of the place `<n>[.<letters>], ...)` of an
+/// IO line (`print_var_decl`, nir_print.c:1014-1026): the letters are
+/// `xyzw`, `abcdefghijklmnop` for a type of more than 4 components (a
+/// mat3), none for 16 (a mat4).
+fn slot_of(loc: &str) -> Option<(i32, u8)> {
+    let end = loc.find(|c: char| !c.is_ascii_digit())?;
+    let n = loc[..end].parse::<i32>().ok()?;
+    let letters = loc[end..].strip_prefix('.').map_or("", |r| r.split([',', ')']).next().unwrap_or(""));
+    let first = letters.bytes().next().unwrap_or(b'x');
+    let frac = if letters.len() > 4 { first - b'a' } else { b"xyzw".iter().position(|c| *c == first)? as u8 };
+    Some((n, frac))
 }
 
 /// Over the committed reference pairs (tools/mali/testdata, both stages):
@@ -581,24 +595,24 @@ fn the_places_are_mesa_s_on_the_committed_pairs() {
 /// `nir_lower_io_vars_to_temporaries`) as (name, location, component,
 /// packed): a varying that keeps its variable from its own line, one that
 /// `gl_nir_lower_packed_varyings` packed from the first `packed:` variable
-/// that names it, with [`PACKED`] for its component: such a name lists
-/// the varyings in the order the pass visits them, not by component
-/// (`packed:c.xy,p` holds `p` in x and y), so the print tells the slot of
-/// a packed varying but not its component.
+/// that names it (or a column of it), with [`PACKED`] for its component:
+/// such a name lists the varyings in the order the pass visits them, not
+/// by component (`packed:c.xy,p` holds `p` in x and y), so the print tells
+/// the slot of a packed varying but not its component.
 fn finals_of(text: &str) -> Places4 {
     let mut out: Places4 = Vec::new();
     for l in text.lines() {
         let Some((head, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
         let Some(name) = head.rsplit(' ').next() else { continue };
-        let Some((n, rest)) = loc.split_once('.') else { continue };
-        let Ok(n) = n.parse::<i32>() else { continue };
+        let Some((n, first)) = slot_of(loc) else { continue };
         let Some(pieces) = name.strip_prefix("packed:") else {
-            let first = ["x", "y", "z", "w"].iter().position(|c| rest.starts_with(c)).unwrap_or(0) as u8;
             out.push((name.to_string(), VARYING_SLOT_VAR0 + n, first, false));
             continue;
         };
+        /* a piece is `name`, a part `name.yz`, a matrix's column `name[1]`
+         * or a part of one `name[1].yz` (lower_arraylike, :578-626) */
         for p in pieces.split(',') {
-            let v = p.split_once('.').map_or(p, |(v, _)| v);
+            let v = p.split(['.', '[']).next().unwrap_or(p);
             if !out.iter().any(|o| o.0 == v) {
                 out.push((v.to_string(), VARYING_SLOT_VAR0 + n, PACKED, true));
             }
@@ -642,18 +656,63 @@ fn finals(vs: &str, fs: &str) -> Result<Places4, &'static str> {
     .expect("the scratch arena is free")
 }
 
-/// Two programs drawn on the drm-shim, Mesa's final IO lines of both
-/// stages: a scalar packed into a vec2's slot, each keeping its variable
-/// (the pair of [`PAIRS`]' first case), and two vec3 around a vec4, the
-/// second vec3 crossing a slot boundary, so both are packed (the committed
-/// pair `gm2_varylink_pack_v3v4v3`).
+/// Programs drawn on the drm-shim, Mesa's final IO lines of both stages:
+/// a scalar packed into a vec2's slot, each keeping its variable (the
+/// pair of [`PAIRS`]' first case); two vec3 around a vec4, the second
+/// vec3 crossing a slot boundary, so both are packed (the committed pair
+/// `gm2_varylink_pack_v3v4v3`); a mat3 and a float (`deqp_fclane_mat_
+/// cols_sum`): the mat3's nine components from VAR0 on, packed, and the
+/// float after them in VAR2, packed too, its slot touched by the matrix;
+/// a mat4 and a float (`deqp_irindex_mat4_pair_unread`): the mat4 keeps
+/// its variable in VAR0 to VAR3 (its columns are vec4s), the float its
+/// own in VAR4.
 #[test]
 fn the_final_places_are_mesa_s() {
     let v3v4v3 = (
         include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.vert"),
         include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.frag"),
     );
+    let mat3 = (
+        include_str!("../../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.vert"),
+        include_str!("../../../../../tools/mali/testdata/deqp_fclane_mat_cols_sum.frag"),
+    );
+    let mat4 = (
+        include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.vert"),
+        include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.frag"),
+    );
     for (vs, fs, mesa) in [
+        (
+            mat3.0,
+            mat3.1,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 packed:v_mat3[0],v_mat3[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 packed:v_mat3[1].yz,v_mat3[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 packed:v_mat3[2].z,v_coords (VARYING_SLOT_VAR2.xy, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none highp vec4 packed:v_mat3[0],v_mat3[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 packed:v_mat3[1].yz,v_mat3[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec2 packed:v_mat3[2].z,v_coords (VARYING_SLOT_VAR2.xy, 0, 0)
+",
+            ],
+        ),
+        (
+            mat4.0,
+            mat4.1,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump mat4 v_mat4 (VARYING_SLOT_VAR0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump float v_coords (VARYING_SLOT_VAR4.x, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none mediump mat4 v_mat4 (VARYING_SLOT_VAR0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float v_coords (VARYING_SLOT_VAR4.x, 0, 0)
+",
+            ],
+        ),
         (
             PAIRS[0].vs,
             PAIRS[0].fs,
