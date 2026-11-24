@@ -116,9 +116,11 @@ fn decl_mode_is(line: &str, mode: &str) -> bool {
 }
 
 /// The `VARYING_SLOT_VAR<n>` location of a `decl_var` line, as a
-/// `VARYING_SLOT_*` value.
+/// `VARYING_SLOT_*` value (`<n>` then the components' letters, none for a
+/// mat4).
 fn decl_location(line: &str) -> Option<i32> {
-    let n = line.split(" (VARYING_SLOT_VAR").nth(1)?.split('.').next()?.parse::<i32>().ok()?;
+    let rest = line.split(" (VARYING_SLOT_VAR").nth(1)?;
+    let n = rest[..rest.find(|c: char| !c.is_ascii_digit())?].parse::<i32>().ok()?;
     Some(link_varyings::VARYING_SLOT_VAR0 + n)
 }
 
@@ -144,12 +146,25 @@ fn at_temporary_places(ssa: &str, mode: &str, places: &[(String, Place)]) -> Res
         let prec = if prec.is_empty() { String::new() } else { format!("{prec} ") };
         decls.push_str(&format!("decl_var {mode} INTERP_MODE_NONE none {prec}{glsl} {name}"));
         if let Some((_, p)) = places.iter().find(|x| x.0 == name) {
-            let comps = match glsl.strip_prefix(['i', 'u', 'b']).unwrap_or(&glsl).strip_prefix("vec") {
-                Some(n) => n.parse::<usize>().unwrap_or(4),
-                None => 1,
+            /* print_var_decl (nir_print.c:1014-1026): the components of
+             * the type without its array, lettered from `a` past 4, none
+             * for 16 */
+            let element = glsl.split('[').next().unwrap_or(&glsl);
+            let comps = if let Some(n) = element.strip_prefix("mat") {
+                n.parse::<usize>().map_or(16, |n| n * n)
+            } else {
+                match element.strip_prefix(['i', 'u', 'b']).unwrap_or(element).strip_prefix("vec") {
+                    Some(n) => n.parse::<usize>().unwrap_or(4),
+                    None => 1,
+                }
             };
             let n = p.temp - link_varyings::VARYING_SLOT_VAR0;
-            decls.push_str(&format!(" (VARYING_SLOT_VAR{n}.{}, 0, 0)", &"xyzw"[..comps.min(4)]));
+            let letters = match comps {
+                16 => String::new(),
+                5.. => format!(".{}", &"abcdefghijklmnop"[..comps]),
+                _ => format!(".{}", &"xyzw"[..comps]),
+            };
+            decls.push_str(&format!(" (VARYING_SLOT_VAR{n}{letters}, 0, 0)"));
         }
         decls.push('\n');
     }
@@ -163,14 +178,14 @@ fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
     let mut out = Vec::new();
     for l in ssa.lines().filter(|l| decl_mode_is(l, mode)) {
         let Some((_, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
-        let mut it = loc.splitn(2, '.');
-        let Some(n) = it.next().and_then(|n| n.parse::<u8>().ok()) else { continue };
-        let frac = it.next().and_then(|r| r.bytes().next()).map_or(0, |c| match c {
-            b'y' => 1,
-            b'z' => 2,
-            b'w' => 3,
-            _ => 0,
-        });
+        /* `<n>[.<letters>]`: `xyzw`, or from `a` for a type of more than
+         * 4 components, none for 16 (nir_print.c:1014-1026) */
+        let Some(end) = loc.find(|c: char| !c.is_ascii_digit()) else { continue };
+        let Ok(n) = loc[..end].parse::<u8>() else { continue };
+        let letters = loc[end..].strip_prefix('.').map_or("", |r| r.split([',', ')']).next().unwrap_or(""));
+        let first = letters.bytes().next().unwrap_or(b'x');
+        let frac =
+            if letters.len() > 4 { first - b'a' } else { b"xyzw".iter().position(|c| *c == first).unwrap_or(0) as u8 };
         let p = if l.contains(" lowp ") {
             3
         } else if l.contains(" mediump ") {

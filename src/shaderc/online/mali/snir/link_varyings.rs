@@ -42,12 +42,14 @@
 //! refused ([`alone`]). A stage that uses none has nothing the link
 //! places here.
 //!
-//! Not modelled, refused by name: a varying of more than one slot or of a
-//! structure (a matrix, an array, an ES 3.00 struct; the front end splits
-//! those into several declarations), a fragment input the vertex shader
-//! does not declare and a varying the two stages declare with other types
-//! (both a link error), and a varying whose use the front end's record
-//! refuses ([`named`]).
+//! A matrix varying is one varying of the link: the front end splits it
+//! into one declaration per column (`name`, `name[1]`, ...), and the link
+//! reads its type back from them ([`varying_type`]).
+//!
+//! Not modelled, refused by name: an array varying and an ES 3.00
+//! structure, a fragment input the vertex shader does not declare and a
+//! varying the two stages declare with other types (both a link error),
+//! and a varying whose use the front end's record refuses ([`named`]).
 
 use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::ir::{self, IoDecl, IoKind, Module, VaryingUse};
@@ -73,8 +75,11 @@ pub struct Match {
     /// Its declaration in the fragment shader's `Module::inputs`.
     pub input: u16,
     /// Its location in both stages at the translation's point:
-    /// `VARYING_SLOT_VAR0` + its place in the list, component 0.
+    /// `VARYING_SLOT_VAR0` + its place in the list, component 0 (one slot
+    /// each, whatever its type takes).
     pub temp: i32,
+    /// Its type ([`varying_type`]).
+    pub ty: VaryingType,
 }
 
 /// The paired varyings of a program, in the vertex shader's order.
@@ -113,27 +118,38 @@ fn named<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [bool], PassError>
     Ok(out)
 }
 
-/// The base type and component count of a varying of one slot (a float,
-/// int or uint scalar or vector), or None.
-pub(super) fn one_slot(gl_type: u16) -> Option<(Base, u8)> {
+/// The base type, the vector's components (a matrix's rows) and the
+/// matrix's columns (1 for a scalar or vector) of a varying's GL type
+/// enum: a float, int or uint scalar or vector, or a float matrix.
+fn gl_shape(gl_type: u16) -> Option<(Base, u8, u8)> {
     Some(match gl_type {
-        0x1406 => (Base::Float, 1),
-        0x8B50 => (Base::Float, 2),
-        0x8B51 => (Base::Float, 3),
-        0x8B52 => (Base::Float, 4),
-        0x1404 => (Base::Int, 1),
-        0x8B53 => (Base::Int, 2),
-        0x8B54 => (Base::Int, 3),
-        0x8B55 => (Base::Int, 4),
-        0x1405 => (Base::Uint, 1),
-        0x8DC6 => (Base::Uint, 2),
-        0x8DC7 => (Base::Uint, 3),
-        0x8DC8 => (Base::Uint, 4),
+        0x1406 => (Base::Float, 1, 1),
+        0x8B50 => (Base::Float, 2, 1),
+        0x8B51 => (Base::Float, 3, 1),
+        0x8B52 => (Base::Float, 4, 1),
+        0x1404 => (Base::Int, 1, 1),
+        0x8B53 => (Base::Int, 2, 1),
+        0x8B54 => (Base::Int, 3, 1),
+        0x8B55 => (Base::Int, 4, 1),
+        0x1405 => (Base::Uint, 1, 1),
+        0x8DC6 => (Base::Uint, 2, 1),
+        0x8DC7 => (Base::Uint, 3, 1),
+        0x8DC8 => (Base::Uint, 4, 1),
+        /* matCxR: C columns of R rows */
+        0x8B5A => (Base::Float, 2, 2),
+        0x8B5B => (Base::Float, 3, 3),
+        0x8B5C => (Base::Float, 4, 4),
+        0x8B65 => (Base::Float, 3, 2),
+        0x8B66 => (Base::Float, 4, 2),
+        0x8B67 => (Base::Float, 2, 3),
+        0x8B68 => (Base::Float, 4, 3),
+        0x8B69 => (Base::Float, 2, 4),
+        0x8B6A => (Base::Float, 3, 4),
         _ => return None,
     })
 }
 
-/// `glsl_get_base_type` of a varying of one slot.
+/// `glsl_get_base_type` of a varying.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Base {
     Float,
@@ -141,17 +157,79 @@ pub(super) enum Base {
     Uint,
 }
 
-/// Refuses a varying of `decls` that `m` names and that is not of one
-/// slot: the front end gives each further slot of a matrix or an array its
-/// own declaration `name[j]` and each member of a structure one named
-/// `name.member` (lower.rs `declare_io`).
-fn one_slot_each(decls: &[IoDecl<'_>], named: &[bool]) -> Result<(), PassError> {
-    for d in decls.iter().zip(named).filter(|(_, n)| **n).map(|(d, _)| d) {
-        let split = |e: &IoDecl<'_>| {
-            e.name.len() > d.name.len() && e.name.starts_with(d.name) && e.name.as_bytes()[d.name.len()] == b'['
-        };
-        if one_slot(d.gl_type).is_none() || d.name.contains(['[', '.']) || decls.iter().any(split) {
-            return refuse("a varying of several slots or of a structure (its place in the link is not modelled)");
+/// A varying's GLSL type as the link reads it ([`varying_type`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VaryingType {
+    pub(super) base: Base,
+    /// `glsl_get_vector_elements` of `glsl_without_array`: a vector's
+    /// components, a matrix's rows.
+    pub vec: u8,
+    /// `glsl_get_matrix_columns` of `glsl_without_array`: 1 for a scalar
+    /// or vector.
+    pub cols: u8,
+}
+
+impl VaryingType {
+    /// `glsl_get_component_slots` (glsl_types.c), which is also
+    /// `glsl_get_component_slots_aligned` of a 32-bit type: every
+    /// component of every column.
+    pub fn component_slots(&self) -> u32 {
+        u32::from(self.vec) * u32::from(self.cols)
+    }
+
+    /// `glsl_type_is_array_or_matrix` (a structure is refused before).
+    fn is_array_or_matrix(&self) -> bool {
+        self.cols > 1
+    }
+
+    /// `varying_matches_compute_packing_order` (gl_nir_link_varyings.c:
+    /// 2695-2709) as the sort key of [`Placement::finals`]: vec4 0, vec2
+    /// 1, scalar 2, vec3 3, by the component slots of `glsl_without_array`
+    /// modulo 4 (a mat3's 9 is a scalar's order).
+    fn packing_order(&self) -> u8 {
+        [0u8, 2, 1, 3][(self.component_slots() % 4) as usize]
+    }
+}
+
+/// The type of the varying of `decls` (a vertex shader's outputs or a
+/// fragment shader's inputs) whose first declaration is `decls[k]`: the
+/// front end gives each further column of a matrix its own declaration
+/// `name[j]` and each member of a structure one named `name.member`
+/// (lower.rs `declare_io`), so a matrix is its first declaration's GL
+/// type, with as many declarations as it has columns.
+///
+/// Refused: a structure, an array, a type other than a float, int or
+/// uint scalar or vector or a float matrix.
+fn varying_type(decls: &[IoDecl<'_>], k: usize) -> Result<VaryingType, PassError> {
+    let d = &decls[k];
+    if d.name.contains('.') {
+        return refuse("a varying of a structure (its place in the link is not modelled)");
+    }
+    let Some((base, vec, cols)) = gl_shape(d.gl_type) else {
+        return refuse("a varying of a type other than a float, int or uint scalar or vector or a float matrix");
+    };
+    let column = |e: &&IoDecl<'_>| {
+        e.name.len() > d.name.len() && e.name.starts_with(d.name) && e.name.as_bytes()[d.name.len()] == b'['
+    };
+    let span = 1 + decls.iter().filter(column).count();
+    if span != usize::from(cols) {
+        return refuse("a varying array (its place in the link is not modelled)");
+    }
+    Ok(VaryingType { base, vec, cols })
+}
+
+/// Whether `d` is the first declaration of its varying (a further column
+/// is `name[j]`, [`varying_type`]).
+fn first_declaration(d: &IoDecl<'_>) -> bool {
+    !d.name.contains('[')
+}
+
+/// Checks the type of each varying of `decls` that `m` names
+/// ([`varying_type`]).
+fn types_known(decls: &[IoDecl<'_>], named: &[bool]) -> Result<(), PassError> {
+    for (k, d) in decls.iter().enumerate() {
+        if named[k] && first_declaration(d) {
+            varying_type(decls, k)?;
         }
     }
     Ok(())
@@ -168,24 +246,25 @@ impl<'a> Placement<'a> {
         }
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let (outs, ins) = (named(vs, arena)?, named(fs, arena)?);
-        one_slot_each(vs.outputs, outs)?;
-        one_slot_each(fs.inputs, ins)?;
+        types_known(vs.outputs, outs)?;
+        types_known(fs.inputs, ins)?;
         /* every fragment input the program uses has its output (else the
          * link fails, gl_nir_cross_validate_outputs_to_inputs) */
-        for d in fs.inputs.iter().zip(ins).filter(|(_, n)| **n).map(|(d, _)| d) {
-            match vs.outputs.iter().find(|o| o.kind == IoKind::Varying && o.name == d.name) {
+        for (i, d) in fs.inputs.iter().enumerate().filter(|(i, d)| ins[*i] && first_declaration(d)) {
+            match vs.outputs.iter().position(|o| o.kind == IoKind::Varying && o.name == d.name) {
                 None => return refuse("a fragment shader varying the vertex shader does not declare (the link fails)"),
-                Some(o) if o.gl_type != d.gl_type => {
+                Some(k) if varying_type(vs.outputs, k)? != varying_type(fs.inputs, i)? => {
                     return refuse("a varying the two stages declare with other types (the link fails)")
                 }
                 Some(_) => {}
             }
         }
         let mut matches = AVec::new();
-        for (k, o) in vs.outputs.iter().enumerate().filter(|(k, _)| outs[*k]) {
+        for (k, o) in vs.outputs.iter().enumerate().filter(|(k, o)| outs[*k] && first_declaration(o)) {
             let Some(i) = fs.inputs.iter().enumerate().position(|(i, d)| ins[i] && d.name == o.name) else { continue };
             let temp = VARYING_SLOT_VAR0 + matches.len() as i32;
-            matches.push(arena, Match { output: k as u16, input: i as u16, temp }).map_err(oom)?;
+            let ty = varying_type(vs.outputs, k)?;
+            matches.push(arena, Match { output: k as u16, input: i as u16, temp, ty }).map_err(oom)?;
         }
         Ok(Placement { matches: matches.into_slice() })
     }
@@ -214,7 +293,7 @@ pub struct Final {
     /// The first component in the slot (`location_frac`).
     pub frac: u8,
     /// The components it takes from `frac` on (a vec3 at component 2
-    /// reaches into the next slot), from which
+    /// reaches into the next slot, a mat3 takes nine), from which
     /// `varying_matches_assign_locations` counts each slot's components
     /// for `gl_nir_lower_packed_varyings` (:2964-2968).
     pub comps: u8,
@@ -245,16 +324,18 @@ impl<'a> Placement<'a> {
     ///   (the interpolation, `flat` for an integer, and the centroid bit,
     ///   `varying_matches_compute_packing_class`, :2653-2688), then by
     ///   packing order (vec4, vec2, scalar, vec3 by the component count
-    ///   modulo 4, :2695-2709), then by that order
+    ///   modulo 4, [`VaryingType::packing_order`]), then by that order
     ///   (`varying_matches_match_comparator`, :2494-2505).
-    /// - Each takes the next components, a new class starting a new slot
-    ///   (`varying_matches_assign_locations`, :2828-2992); a vec3 may
-    ///   cross into the next slot.
+    /// - Each takes the next components (all of a matrix's columns,
+    ///   `glsl_get_component_slots_aligned`), a new class starting a new
+    ///   slot (`varying_matches_assign_locations`, :2828-2992); a vec3 or
+    ///   a matrix may cross into the next slot.
     /// - With enhanced layouts (`varying_matches_store_locations`,
     ///   :3032-3123), a varying keeps its variable (it is made explicit)
-    ///   unless a varying of its slot crosses a slot boundary or the
-    ///   slot's varyings are of other base types; `gl_nir_lower_packed_
-    ///   varyings` packs every other varying that is not a vec4
+    ///   unless it is a matrix, a varying of its slot is a matrix or
+    ///   crosses a slot boundary, or the slot's varyings are of other base
+    ///   types; `gl_nir_lower_packed_varyings` packs every other varying
+    ///   whose vectors (a matrix's columns) are not vec4
     ///   (`lower_packed_varying_needs_lowering`,
     ///   gl_nir_lower_packed_varyings.c:212-251).
     ///
@@ -266,23 +347,18 @@ impl<'a> Placement<'a> {
         let n = self.matches.len();
         /* each pair's base type and components, and its sort key (packing
          * class, packing order, the pair's index) */
-        let types = arena.alloc_filled(n, (Base::Float, 4u8)).map_err(oom)?;
         let sorted = arena.alloc_filled(n, (0u8, 0u8, 0usize)).map_err(oom)?;
         for (i, m) in self.matches.iter().enumerate() {
             let d = fs.inputs.get(usize::from(m.input));
-            let Some((base, comps)) = d.and_then(|d| one_slot(d.gl_type)) else {
-                return refuse("a varying of several slots or of a structure (its place in the link is not modelled)");
-            };
             /* INTERP_MODE_NONE 0, FLAT 2 (shader_enums.h:992-994); the
              * centroid bit << 3 */
-            let class = match (base, d.map(|d| d.interp)) {
+            let class = match (m.ty.base, d.map(|d| d.interp)) {
                 (Base::Int | Base::Uint, _) | (_, Some(ir::INTERP_FLAT)) => 2u8,
                 (_, Some(ir::INTERP_SMOOTH)) => 0,
                 (_, Some(ir::INTERP_CENTROID)) => 1 << 3,
                 _ => return refuse("a varying of an interpolation the front end does not record"),
             };
-            types[i] = (base, comps);
-            sorted[i] = (class, [0u8, 2, 1, 3][usize::from(comps % 4)], i);
+            sorted[i] = (class, m.ty.packing_order(), i);
         }
         sorted.sort_unstable();
         /* the generic location (in components) of each pair */
@@ -293,7 +369,7 @@ impl<'a> Placement<'a> {
                 location = location.next_multiple_of(4);
             }
             previous = Some(class);
-            let end = location + u32::from(types[i].1) - 1;
+            let end = location + self.matches[i].ty.component_slots() - 1;
             if end >= MAX_VARYING * 4 {
                 return refuse("more varyings than MAX_VARYING slots hold (the link fails)");
             }
@@ -305,25 +381,32 @@ impl<'a> Placement<'a> {
         let slots = MAX_VARYING as usize;
         let pack_loc = arena.alloc_filled(slots, false).map_err(oom)?;
         let loc_type = arena.alloc_filled(slots * 4, None::<Base>).map_err(oom)?;
-        for (i, &(base, comps)) in types.iter().enumerate() {
+        for (i, m) in self.matches.iter().enumerate() {
             let (slot, offset) = ((generic[i] / 4) as usize, (generic[i] % 4) as usize);
-            if offset + usize::from(comps) > 4 {
+            let comps = m.ty.component_slots() as usize;
+            if m.ty.is_array_or_matrix() {
+                /* every slot it touches */
+                for p in pack_loc[slot..].iter_mut().take((comps + offset).div_ceil(4)) {
+                    *p = true;
+                }
+            } else if offset + usize::from(m.ty.vec) > 4 {
                 pack_loc[slot] = true;
                 pack_loc[slot + 1] = true;
             } else {
-                loc_type[slot * 4 + offset] = Some(base);
+                loc_type[slot * 4 + offset] = Some(m.ty.base);
             }
         }
         let out = arena.alloc_filled(n, Final { location: 0, frac: 0, comps: 0, packed: false }).map_err(oom)?;
-        for (i, f) in out.iter_mut().enumerate() {
-            let (base, comps) = types[i];
+        for (i, (f, m)) in out.iter_mut().zip(self.matches).enumerate() {
             let slot = (generic[i] / 4) as usize;
-            let explicit = !pack_loc[slot] && loc_type[slot * 4..slot * 4 + 4].iter().flatten().all(|b| *b == base);
+            let explicit =
+                !pack_loc[slot] && loc_type[slot * 4..slot * 4 + 4].iter().flatten().all(|b| *b == m.ty.base);
             *f = Final {
                 location: VARYING_SLOT_VAR0 + slot as i32,
                 frac: (generic[i] % 4) as u8,
-                comps,
-                packed: !explicit && comps != 4,
+                /* at most MAX_VARYING * 4 = 128 (the check above) */
+                comps: m.ty.component_slots() as u8,
+                packed: !explicit && m.ty.vec != 4,
             };
         }
         Ok(out)
