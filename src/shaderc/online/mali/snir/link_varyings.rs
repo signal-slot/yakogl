@@ -42,12 +42,12 @@
 //! refused ([`alone`]). A stage that uses none has nothing the link
 //! places here.
 //!
-//! A matrix varying is one varying of the link: the front end splits it
-//! into one declaration per column (`name`, `name[1]`, ...), and the link
-//! reads its type back from them ([`varying_type`]).
+//! A matrix or array varying is one varying of the link: the front end
+//! splits it into one declaration per column or element (`name`,
+//! `name[1]`, ...), and the link reads its type back from them
+//! ([`varying_type`]).
 //!
-//! Not modelled, refused by name: an array varying and an ES 3.00
-//! structure, a fragment input the vertex shader does not declare and a
+//! Not modelled, refused by name: an ES 3.00 structure, a fragment input the vertex shader does not declare and a
 //! varying the two stages declare with other types (both a link error),
 //! and a varying whose use the front end's record refuses ([`named`]).
 
@@ -167,39 +167,44 @@ pub struct VaryingType {
     /// `glsl_get_matrix_columns` of `glsl_without_array`: 1 for a scalar
     /// or vector.
     pub cols: u8,
+    /// `glsl_get_length` of an array, 0 for no array.
+    pub len: u8,
 }
 
 impl VaryingType {
     /// `glsl_get_component_slots` (glsl_types.c), which is also
     /// `glsl_get_component_slots_aligned` of a 32-bit type: every
-    /// component of every column.
+    /// component of every column of every element.
     pub fn component_slots(&self) -> u32 {
-        u32::from(self.vec) * u32::from(self.cols)
+        u32::from(self.vec) * u32::from(self.cols) * u32::from(self.len.max(1))
     }
 
     /// `glsl_type_is_array_or_matrix` (a structure is refused before).
     fn is_array_or_matrix(&self) -> bool {
-        self.cols > 1
+        self.len != 0 || self.cols > 1
     }
 
     /// `varying_matches_compute_packing_order` (gl_nir_link_varyings.c:
     /// 2695-2709) as the sort key of [`Placement::finals`]: vec4 0, vec2
     /// 1, scalar 2, vec3 3, by the component slots of `glsl_without_array`
-    /// modulo 4 (a mat3's 9 is a scalar's order).
+    /// modulo 4 (a mat3's 9 is a scalar's order, a vec3[4] a vec3's).
     fn packing_order(&self) -> u8 {
-        [0u8, 2, 1, 3][(self.component_slots() % 4) as usize]
+        [0u8, 2, 1, 3][(u32::from(self.vec) * u32::from(self.cols) % 4) as usize]
     }
 }
 
 /// The type of the varying of `decls` (a vertex shader's outputs or a
 /// fragment shader's inputs) whose first declaration is `decls[k]`: the
-/// front end gives each further column of a matrix its own declaration
-/// `name[j]` and each member of a structure one named `name.member`
-/// (lower.rs `declare_io`), so a matrix is its first declaration's GL
-/// type, with as many declarations as it has columns.
+/// front end gives each further element of an array and each further
+/// column of a matrix its own declaration `name[j]` and each member of a
+/// structure one named `name.member` (lower.rs `declare_io`), so a
+/// varying is its first declaration's GL type (an array's element type),
+/// an array when it has more declarations than the type has columns. An
+/// array of one element has one declaration, like a plain varying: the
+/// front end's record of the varyings' use refuses it (varying_use.rs).
 ///
-/// Refused: a structure, an array, a type other than a float, int or
-/// uint scalar or vector or a float matrix.
+/// Refused: a structure, a type other than a float, int or uint scalar or
+/// vector or a float matrix.
 fn varying_type(decls: &[IoDecl<'_>], k: usize) -> Result<VaryingType, PassError> {
     let d = &decls[k];
     if d.name.contains('.') {
@@ -212,14 +217,26 @@ fn varying_type(decls: &[IoDecl<'_>], k: usize) -> Result<VaryingType, PassError
         e.name.len() > d.name.len() && e.name.starts_with(d.name) && e.name.as_bytes()[d.name.len()] == b'['
     };
     let span = 1 + decls.iter().filter(column).count();
-    if span != usize::from(cols) {
-        return refuse("a varying array (its place in the link is not modelled)");
+    let len = span / usize::from(cols);
+    if span % usize::from(cols) != 0 || len > usize::from(u8::MAX) {
+        return refuse("a varying whose declarations are not whole elements of its type");
     }
-    Ok(VaryingType { base, vec, cols })
+    Ok(VaryingType { base, vec, cols, len: if len > 1 { len as u8 } else { 0 } })
 }
 
-/// Whether `d` is the first declaration of its varying (a further column
-/// is `name[j]`, [`varying_type`]).
+/// Whether `decls[k]` is one of several declarations of one varying (an
+/// element or column after the first, or the first of an array or a
+/// matrix, [`varying_type`]).
+pub(super) fn several_declarations(decls: &[IoDecl<'_>], k: usize) -> bool {
+    let d = &decls[k];
+    let column = |e: &IoDecl<'_>| {
+        e.name.len() > d.name.len() && e.name.starts_with(d.name) && e.name.as_bytes()[d.name.len()] == b'['
+    };
+    !first_declaration(d) || decls.iter().any(column)
+}
+
+/// Whether `d` is the first declaration of its varying (a further element
+/// or column is `name[j]`, [`varying_type`]).
 fn first_declaration(d: &IoDecl<'_>) -> bool {
     !d.name.contains('[')
 }
