@@ -1883,6 +1883,46 @@ impl main {
 }
 ",
     },
+    /* `min(max(x, 0.0), 1.0)` and `max(min(x, 1.0), 0.0)` are GLSL's saturate (opt_algebraic.cpp:318-329): an
+     * fsat of x, the constants not read; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = min(max(a, 0.0), 1.0); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32x4  %3 = fsat %2 // preserve:inf,nan
+               @store_deref (%0, %3) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = max(min(a * u, vec4(1.0)), 0.0) + u; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &u (uniform highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x4   %5 = fmul %2, %4
+    32x4   %6 = fsat %5 // preserve:inf,nan
+    32     %7 = deref_var &u (uniform highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32x4   %9 = fadd %6, %8
+                @store_deref (%0, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
     /* a constructor's folded arguments `-1.0` and `2.0 * 3.0` are constant lanes, stored first; Mesa's
      * last dump: after nir_lower_var_copies */
     Case {
@@ -2257,7 +2297,22 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 2.0);"), "a call to clamp with constant bounds other"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = min(max(a, 0.0), 1.0);"), "a min of a max"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = min(max(a, 0.0), 0.5);"),
+            "a min of a max with constants that GLSL's opt_algebraic makes sat(min(x, b))",
+        ),
+        (SHC_STAGE_VERTEX, vs("gl_Position = min(max(a, -1.0), 2.0);"), "a min of a max with constants no saturate rule"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("vec4 t = max(a, 0.0); gl_Position = min(t, 1.0);"),
+            "a min of a max with constants through a grafted local",
+        ),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"),
+            "a saturate in a longer tree",
+        ),
         (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
         (
             SHC_STAGE_VERTEX,
