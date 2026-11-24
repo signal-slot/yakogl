@@ -274,6 +274,8 @@ struct Reader<'s, 'r, 'a> {
     phis: Vec<(InstrId, Vec<(u32, usize)>)>,
     /// The `// ...` comment of the line being read.
     comment: Option<&'static str>,
+    /// Each variable by the name the print gives it, `name` or `name#n`.
+    vars: Vec<(&'static str, VarId)>,
 }
 
 /// The shader `text` shows: its `decl_var` lines and its `impl main`.
@@ -286,7 +288,15 @@ pub fn shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) ->
 pub fn try_shader<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Rd<Shader<'r, 'a>> {
     let mut sh = Shader::new(arena, stage).map_err(built)?;
     let cursor = sh.after_impl();
-    let mut rd = Reader { sh: &mut sh, defs: Vec::new(), cursor, open: Vec::new(), phis: Vec::new(), comment: None };
+    let mut rd = Reader {
+        sh: &mut sh,
+        defs: Vec::new(),
+        cursor,
+        open: Vec::new(),
+        phis: Vec::new(),
+        comment: None,
+        vars: Vec::new(),
+    };
     let mut in_impl = false;
     /* `nir_print_shader`'s header (`shader: MESA_SHADER_VERTEX`, the
      * `shader_info` lines, nir_print.c:2625-2690) runs to the first
@@ -622,7 +632,9 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         }
         let ty = glsl_type(w)?;
         let Some(name) = words.next() else { return unread("a variable declaration without a name") };
-        /* A printed `name#n` is Mesa's rename of a shared name. */
+        /* A printed `name#n` is Mesa's rename of a shared name: the
+         * variable keeps `name`, the print's uses name it `name#n`. */
+        let printed_name = name;
         let name = name.split('#').next().unwrap_or(name);
         let (mut loc, mut frac, mut driver_location) = (-1, 0, 0);
         let tail: Vec<&str> = words.collect();
@@ -645,31 +657,23 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 driver_location = num(dl, "a variable's driver location")?;
             }
         }
-        self.sh
+        let v = self
+            .sh
             .var_create(Var { mode: m, ty, precision, location: loc, location_frac: frac, driver_location, name })
             .map_err(built)?;
+        self.vars.push((printed_name, v));
         Ok(())
     }
 
+    /// The variable the print names `name`. `get_name` (nir_print.c:
+    /// 556-588) gives a variable whose name another took first `name#n`,
+    /// with `n` from one counter of the whole print that type names share,
+    /// so the printed name is the key, not a count of the variables.
     fn var_by_name(&self, name: &str) -> Rd<VarId> {
-        let base = name.split('#').next().unwrap_or(name);
-        let suffix: Option<u32> = match name.split_once('#') {
-            Some((_, n)) => Some(num(n, "a variable's rename")?),
-            None => None,
-        };
-        /* `name#n` is the (n+1)-th rename; with one shared name it is the
-         * (n+2)-th variable of that name. */
-        let mut seen = 0;
-        let want = suffix.map_or(0, |n| n + 1);
-        for v in 0..self.sh.num_vars() {
-            if self.sh.var(VarId(v)).name == base {
-                if seen == want {
-                    return Ok(VarId(v));
-                }
-                seen += 1;
-            }
+        match self.vars.iter().find(|v| v.0 == name) {
+            Some(&(_, v)) => Ok(v),
+            None => unread("a variable the print does not declare"),
         }
-        unread("a variable the print does not declare")
     }
 
     /// The sources of an ALU or intrinsic: `%n[.swz] [(annotation)]`, ...
@@ -1474,5 +1478,44 @@ impl main {
         assert_eq!(sh.var(VarId(v)).mode, mode::SYSTEM_VALUE);
         assert_eq!(sh.var(VarId(v)).location, loc);
     }
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// A renamed variable is found by its printed name: `get_name` numbers
+/// the renames with one counter of the print, so `param#2` is the second
+/// `param`, not the third (deqp_arith_other_fmax_vs_mediump's locals,
+/// cut to five and padded as Mesa pads a print of four defs).
+#[test]
+fn a_renamed_variable_reads_by_its_printed_name() {
+    const TEXT: &str = "shader: MESA_SHADER_VERTEX
+name: GLSL1
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none float[4] lowerp
+    decl_var  INTERP_MODE_NONE none mediump float[4] param
+    decl_var  INTERP_MODE_NONE none float[4] lowerp#0
+    decl_var  INTERP_MODE_NONE none float[4] lowerp#1
+    decl_var  INTERP_MODE_NONE none mediump float[4] param#2
+    block b0:  // preds:
+    32    %0 = deref_var &param#2 (function_temp mediump float[4])
+    32    %1 = deref_var &lowerp#1 (function_temp float[4])
+    32    %2 = deref_var &param (function_temp mediump float[4])
+    32    %3 = deref_var &lowerp#0 (function_temp float[4])
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Vertex, TEXT);
+    let vars: Vec<_> = sh
+        .block_instrs(sh.start_block())
+        .filter_map(|i| match sh.instr(i).kind {
+            Kind::Deref(d) => Some(d.var.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(vars, [4, 3, 1, 2]);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
