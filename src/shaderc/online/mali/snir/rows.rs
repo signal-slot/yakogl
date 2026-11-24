@@ -48,7 +48,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 100] = [
+const ENTRIES: [Entry; 101] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -69,6 +69,7 @@ const ENTRIES: [Entry; 100] = [
     e(NirOp::Fcos, 32, 0, Alu::Fcos),
     e(NirOp::Fexp2, 32, 0, Alu::Fexp2),
     e(NirOp::Flog2, 32, 0, Alu::Flog2),
+    e(NirOp::Ldexp, 32, 0, Alu::Ldexp),
     e(NirOp::FltPan, 32, 32, Alu::Fcmp(Cmpf::Lt)),
     e(NirOp::FgePan, 32, 32, Alu::Fcmp(Cmpf::Ge)),
     e(NirOp::FeqPan, 32, 32, Alu::Fcmp(Cmpf::Eq)),
