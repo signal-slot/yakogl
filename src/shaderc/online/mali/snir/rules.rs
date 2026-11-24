@@ -50,6 +50,7 @@ pub enum ExprCond {
     IsOnlyUsedByFadd,
     IsUsedByNonFsat,
     IsUsedOnce,
+    NoSignedWrap,
     OnlyLower16BitsUsed,
     OnlyLower8BitsUsed,
 }
@@ -65,6 +66,7 @@ impl ExprCond {
             ExprCond::IsOnlyUsedByFadd => "is_only_used_by_fadd",
             ExprCond::IsUsedByNonFsat => "is_used_by_non_fsat",
             ExprCond::IsUsedOnce => "is_used_once",
+            ExprCond::NoSignedWrap => "no_signed_wrap",
             ExprCond::OnlyLower16BitsUsed => "only_lower_16_bits_used",
             ExprCond::OnlyLower8BitsUsed => "only_lower_8_bits_used",
         }

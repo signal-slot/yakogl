@@ -588,6 +588,8 @@ impl<'p, 'a> Search<'p, 'a> {
             ExprCond::IsOnlyUsedAsFloatNsz => self.only_used_as_float(sh, d, true, 0)?,
             ExprCond::IsOnlyUsedByFadd => self.only_used_by_fadd(sh, d, 0)?,
             ExprCond::IsNotOnlyUsedByFadd => !self.only_used_by_fadd(sh, d, 0)?,
+            /* nir_search_helpers.h:872-876 */
+            ExprCond::NoSignedWrap => matches!(sh.instr(instr).kind, Kind::Alu { nsw: true, .. }),
             ExprCond::OnlyLower8BitsUsed | ExprCond::OnlyLower16BitsUsed => {
                 if sh.def(d).comps > 1 {
                     false

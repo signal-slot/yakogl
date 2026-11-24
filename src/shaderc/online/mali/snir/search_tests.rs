@@ -470,3 +470,31 @@ fn an_unported_condition_refuses_by_name() {
         Err(SearchError::Refused { pass: "nir_opt_algebraic", shape: "is_unsigned_multiple_of_4" })
     );
 }
+
+/// An expression condition read from the instruction: transform 1959,
+/// `idiv(imul(no_signed_wrap)(a, b), b)` to `a` (nir_opt_algebraic.py:2422,
+/// `no_signed_wrap`, nir_search_helpers.h:872-876), fires on an `imul`
+/// marked `nsw` and not on a plain one. Built here, not drawn: no
+/// reference pair has an `nsw` product under a division.
+#[test]
+fn no_signed_wrap_reads_the_instruction() {
+    for nsw in [false, true] {
+        let mut buf = std::vec![0u8; 1 << 18];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
+        let c = sh.after_impl();
+        let mut b = Builder::at(&mut sh, c);
+        let x = b.undef(1, 32).unwrap();
+        let y = b.undef(1, 32).unwrap();
+        let m = b.alu(NirOp::Imul, &[x.into(), y.into()]).unwrap();
+        let d = b.alu(NirOp::Idiv, &[m.into(), y.into()]).unwrap();
+        let user = b.alu(NirOp::Mov, &[d.into()]).unwrap();
+        let mi = sh.def_instr(m);
+        if let Kind::Alu { nsw: ref mut s, .. } = sh.instr_mut(mi).kind {
+            *s = nsw;
+        }
+        assert_eq!(nir_opt_algebraic(&mut sh), Ok(nsw));
+        let read = sh.src_def(sh.instr_src(sh.def_instr(user), 0));
+        assert_eq!(read == x, nsw);
+    }
+}
