@@ -380,7 +380,18 @@ is transcribed in `tools/mali/pan_shc.c`, `:124-338`):
    `nir_lower_mediump_vars` `:1364`, `nir_opt_constant_folding` `:1390`),
    `gl_nir_link_varyings` (`:4115`), which runs `gl_nir_opts` per shader
    (`gl_nir_link_varyings.c:4175`; the loop is `gl_nir_linker.c:46-130`),
-   `nir_link_varying_precision`, and `gl_nir_lower_optimize_varyings`
+   `nir_link_varying_precision`, then the varyings' final places:
+   `remove_unused_shader_inputs_and_outputs` (`gl_nir_link_varyings.c:3917-3935`:
+   a varying not paired becomes a local), the first stage's unused inputs
+   (`:4224-4225`), and `assign_final_varying_locations` (`:3769-3915`, called at
+   `:4299-4303`): the varyings, paired at temporary places by
+   `assign_initial_varying_locations` before the SSA point (VAR0 + the pair's
+   index, component 0), are sorted (packing class, then vec4, vec2, scalar,
+   vec3) and packed by component, and `gl_nir_lower_packed_varyings`
+   (`:3895-3911`, with `nir_lower_pack`) rewrites a varying that shares a slot
+   it cannot keep into `packed:` variables. None of these is a `NIR_PASS`, and
+   the packing comes after the SSA point, not before it. Then
+   `gl_nir_lower_optimize_varyings`
    (`gl_nir_link_varyings.c:4331`; body `gl_nir_linker.c:1480-1527`):
    `nir_lower_io_passes` (`nir_lower_io.c:1418-1476`: outputs to temporaries
    `:1453`, `nir_lower_io` `:1468`, constant folding `:1474`) and
@@ -530,8 +541,10 @@ later in the order is listed once, at its first place, with the other places.
 | L1 | `nir_lower_global_vars_to_local`, `nir_lower_var_copies` | `nir_lower_global_vars_to_local.c` (106), `nir_lower_var_copies.c` (143) | copies of whole locals become load + store | S1 (in the translation, 4.5) |
 | L2 | `nir_lower_mediump_vars` | `nir_lower_mediump.c` (895), `gl_nir_linker.c:1362-1365` | not called on panfrost (it needs `int16`, off: `pan_screen.c:591`; `mali-precision-frontend.md` section 3) | none, never ported |
 | L3 | `gl_nir_opts` loop: `nir_lower_vars_to_ssa`, `nir_remove_dead_variables`, `nir_opt_find_array_copies`, `nir_opt_copy_prop_vars`, `nir_opt_dead_write_vars`, `nir_lower_alu`, `nir_lower_pack`, `nir_opt_copy_prop`, `nir_opt_remove_phis`, `nir_opt_dce`, `nir_opt_loop`, `nir_opt_if`, `nir_opt_dead_cf`, `nir_opt_cse`, `nir_opt_peephole_select` (limit 8), `nir_opt_phi_precision`, `nir_opt_algebraic`, `nir_opt_constant_folding`, `nir_opt_undef`, `nir_opt_peephole_select` (limit 0, discard), `nir_opt_loop_unroll` (32 iterations, `bifrost_compile.h:140`); after the loop `nir_lower_flrp`, `nir_lower_var_copies` | `gl_nir_linker.c:46-130` | vars_to_ssa makes the constructors' `vec`s; copy_prop, dce, cse, algebraic and folding change the code; the rest find nothing in one block (no phis, ifs, loops, arrays) | S1: vars_to_ssa (one block), copy_prop, dce, cse, algebraic, constant folding, undef, flrp. N with guards: the if/loop/phi/array passes (trigger: any `If`, `Loop`, phi or array deref). `nir_lower_alu` and `nir_lower_pack`: N, guard on `imul_high`/`umul_high` and pack ops |
-| L4 | `nir_link_varying_precision` | `nir_linking_helpers.c` (1,599) | nothing at highp | N, guard: mediump varying; M3 |
-| L5 | `nir_lower_io_passes` + `nir_opt_varyings_bulk` (+ `gl_nir_opts` again on progress) | `nir_lower_io.c` (1,518), `nir_opt_varyings.c` (6,283) | outputs copied at the end; dead outputs removed; constants and uniform expressions moved across stages | S1 for the IO form and dead-output removal (taken from the program's link facts, applied at this place, then the L3 loop again); L for the rest: guard on non-empty `moved` or vertex constants |
+| L4 | `nir_link_varying_precision` | `nir_linking_helpers.c` (1,599) | each varying takes the lower precision of its two declarations, at the temporary places | S7/S7b: ported (`io_link::link_varying_precision`, `_fs`) |
+| L4b | `remove_unused_shader_inputs_and_outputs`, `assign_final_varying_locations` with `gl_nir_lower_packed_varyings` and `nir_lower_pack` | `gl_nir_link_varyings.c:3769-3935`, `gl_nir_lower_packed_varyings.c` (1,050) | an unpaired varying becomes a local; each varying moves from its temporary place to its final place (sorted vec4, vec2, scalar, vec3, packed by component); a varying sharing a slot it cannot keep is rewritten into `packed:` variables | S7d: ported (`link_varyings::assign_final_varying_locations`, places from `link_varyings::Placement::places`, S10e); S7e: the `packed:` rewrite ported (`snir/lower_packed_varyings.rs`) |
+| L5 | `nir_lower_io_passes` (starting with `nir_sort_variables_by_location` of the stage's varying variables, `nir_lower_io.c:1448-1451`) + `nir_opt_varyings_bulk` (+ `gl_nir_opts` again on progress) | `nir_lower_io.c` (1,518), `nir_opt_varyings.c` (6,283) | the varying variables sorted by location; outputs copied at the end; dead outputs removed; constants and uniform expressions moved across stages | S1 for the sort (`io_link::sort_variables_by_location`), the IO form and dead-output removal (taken from the program's link facts, applied at this place, then the L3 loop again); L for the rest: guard on non-empty `moved` or vertex constants |
+| L5b | `gl_nir_link_uniforms`: `update_array_sizes` | `gl_nir_link_uniforms.c:196-272, 1624-1662` (called `gl_nir_linker.c:4177`) | a 1D uniform array is shrunk to the last element the program's stages reference | S7f: ported (`link_uniforms.rs`); the other stage's table is a link fact |
 | L6 | `st_nir_lower_wpos_ytransform`, `nir_lower_system_values` | `nir_lower_wpos_ytransform.c` (332), `nir_lower_system_values.c` (836) | nothing without gl_FragCoord or sysvals | N, guard: gl_FragCoord, gl_FrontFacing, gl_PointCoord |
 | L7 | `st_nir_lower_builtin`, `nir_opt_intrinsics` | `st_nir_lower_builtin.c` (262), `nir_opt_intrinsics.c` (768) | nothing without built-in uniforms (`gl_DepthRange`) or subgroup ops | N, guard: a built-in uniform |
 | L8 | `nir_lower_tex` (st), `st_nir_lower_uniforms` (`nir_lower_io` uniform, `nir_lower_uniforms_to_ubo`) | `nir_lower_tex.c` (1,904), `nir_lower_uniforms_to_ubo.c` (168) | uniforms become `load_ubo` | S1 for uniforms (the translation's form, 4.5); tex N (no look-ups) |
