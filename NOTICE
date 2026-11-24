@@ -362,6 +362,14 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (nir_loop_analyze.c); Copyright (C) 2016 Intel Corporation
       (nir_loop_analyze.h, nir_opt_loop_unroll.c); Copyright (C) 2018
       Intel Corporation (nir_range_analysis.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_phis_to_scalar.rs and
+      opt_phi_to_bool.rs: transcribed from
+      src/compiler/nir/nir_lower_phis_to_scalar.c, nir_opt_phi_to_bool.c
+      and src/panfrost/compiler/bifrost/bifrost_nir.c
+      (bi_vectorize_filter). Copyright (C) 2014 Intel Corporation
+      (nir_lower_phis_to_scalar.c); Copyright 2025 Valve Corporation
+      (nir_opt_phi_to_bool.c); Copyright (C) 2019-2022 Collabora, Ltd.
+      (bifrost_nir.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with

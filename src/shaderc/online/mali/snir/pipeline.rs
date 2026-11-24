@@ -81,12 +81,13 @@ use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
-    lower_packed_varyings, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
-    opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars,
-    opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_loop, opt_loop_unroll, opt_move,
-    opt_peephole_select, opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
-    pan_lower_tex, remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex,
-    NirIntrinsic, NirOp, PassError, Shader, Stage, TexSrcType,
+    lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
+    metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf,
+    opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_loop,
+    opt_loop_unroll, opt_move, opt_peephole_select, opt_phi_precision, opt_phi_to_bool, opt_remove_phis,
+    opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables, search, AluType,
+    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    TexSrcType,
 };
 
 type R<T> = Result<T, PassError>;
@@ -283,7 +284,7 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_opt_if", |sh| {
             opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
         })?;
-        progress |= run.guard(sh, "nir_opt_phi_to_bool", no_phi)?;
+        progress |= run.pass(sh, "nir_opt_phi_to_bool", opt_phi_to_bool::opt_phi_to_bool)?;
         progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
         progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
         progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
@@ -591,10 +592,17 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "gl_nir_lower_atomics", not_in_the_table)?;
     /* the 64-bit lowering (:270-330): no 64-bit value yet */
     run.guard(sh, "nir_lower_alu_to_scalar", no_64bit_value)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    let revectorize = run.pass(sh, "nir_lower_phis_to_scalar", |sh| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Default)
+    })?;
     run.guard(sh, "nir_lower_frexp", no_64bit_value)?;
     run.guard(sh, "nir_lower_doubles", no_64bit_value)?;
     run.guard(sh, "nir_lower_int64", no_64bit_value)?;
+    /* :329-333: panfrost sets vectorize_vec2_16bit (bifrost_compile.h:127),
+     * so no nir_opt_vectorize; gl_nir_opts after a scalarized phi */
+    if revectorize {
+        gl_nir_opts(run, sh, 0)?;
+    }
     run.silent(sh, |sh| remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP))?;
     run.guard(sh, "nir_lower_atomics_to_ssbo", not_in_the_table)?;
     run.guard(sh, "nir_opt_intrinsics", not_in_the_table)?;
@@ -621,8 +629,8 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
 fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS]> {
     /* bifrost_preprocess_nir (bifrost_nir.c:400-432) */
     run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
-    run.guard(sh, "nir_lower_halt_to_return", no_jump)?;
-    run.guard(sh, "nir_lower_returns", no_jump)?;
+    run.guard(sh, "nir_lower_halt_to_return", no_halt)?;
+    run.pass(sh, "nir_lower_returns", lower_returns)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
@@ -670,7 +678,9 @@ fn vs_compile(
     bi_optimize_late(run, sh)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_lower_phis_to_scalar", |sh| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Bifrost)
+    })?;
     run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
 
@@ -734,7 +744,7 @@ fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<()> {
     run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
     run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
     run.pass(sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
-    run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
+    run.guard(sh, "nir_lower_64bit_phis", no_wide_phi)?;
     run.guard(sh, "nir_lower_int64", int64_native)?;
     run.guard(sh, "nir_lower_idiv", no_int_division)?;
     run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
@@ -742,7 +752,9 @@ fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<()> {
     run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
     run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_lower_phis_to_scalar", |sh| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Bifrost)
+    })?;
     bi_optimize_loop(run, sh, false)
 }
 
@@ -1005,8 +1017,8 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
     /* bifrost_preprocess_nir (bifrost_nir.c:400-432) */
     run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
     run.guard(sh, "nir_lower_terminate_to_demote", not_in_the_table)?;
-    run.guard(sh, "nir_lower_halt_to_return", no_jump)?;
-    run.guard(sh, "nir_lower_returns", no_jump)?;
+    run.guard(sh, "nir_lower_halt_to_return", no_halt)?;
+    run.pass(sh, "nir_lower_returns", lower_returns)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
@@ -1079,7 +1091,9 @@ fn fs_compile(
     bi_optimize_late(run, sh)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_lower_phis_to_scalar", |sh| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Bifrost)
+    })?;
     run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
     Ok(())
@@ -1822,6 +1836,15 @@ fn no_pack_op(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
+/// No phi wider than 32 bits: `nir_lower_64bit_phis` splits only those
+/// (nir_lower_bit_size.c:413-427).
+fn no_wide_phi(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Phi if sh.def(sh.instr(i).def).bits > 32 => refuse(pass, "a phi wider than 32 bits"),
+        _ => Ok(()),
+    })
+}
+
 fn no_phi(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match sh.instr(i).kind {
         Kind::Phi => refuse(pass, "a phi"),
@@ -1834,6 +1857,39 @@ fn no_jump(sh: &Shader, pass: &'static str) -> R<()> {
         Kind::Jump { .. } => refuse(pass, "a jump"),
         _ => Ok(()),
     })
+}
+
+/// No `halt`: `nir_lower_halt_to_return` turns only those into returns
+/// (nir_lower_halt_to_return.c:9-22).
+fn no_halt(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Jump { kind: super::JumpKind::Halt, .. } => refuse(pass, "a halt"),
+        _ => Ok(()),
+    })
+}
+
+/// `nir_lower_returns` (nir_lower_returns.c:298-311): `nir_opt_remove_phis`
+/// first, then the impl's returns. Without a `return` and without code
+/// after an unreachable block (`lower_returns_in_block`, :163-183), the
+/// impl's part does nothing; either is refused by name.
+fn lower_returns(sh: &mut Shader) -> R<bool> {
+    let progress = opt_remove_phis::opt_remove_phis(sh)?;
+    let start = sh.start_block();
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Jump { kind: super::JumpKind::Return, .. } => refuse("nir_lower_returns", "a return"),
+        _ => Ok(()),
+    })?;
+    let mut b = start;
+    while !b.is_none() {
+        if b != start && sh.block_preds(b).is_empty() {
+            let c = sh.block(b).cf;
+            if !sh.cf(c).next.is_none() || !sh.block_first_instr(b).is_none() {
+                return refuse("nir_lower_returns", "code after an unreachable block");
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(progress)
 }
 
 /// A pass whose triggers are intrinsics outside the generated table
