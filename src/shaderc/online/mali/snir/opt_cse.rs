@@ -42,6 +42,22 @@ const PASS: &str = "nir_opt_cse";
 type R<T> = Result<T, PassError>;
 
 /// `instr_can_rewrite` (nir_instr_set.c:38-87).
+/// A number for a type's base type, to hash (Mesa hashes the `glsl_type`
+/// pointer; only equal types must hash equal).
+fn base_type_key(b: super::BaseType) -> u64 {
+    use super::BaseType;
+    match b {
+        BaseType::Float => 0,
+        BaseType::Float16 => 1,
+        BaseType::Int => 2,
+        BaseType::Uint => 3,
+        BaseType::Bool => 4,
+        BaseType::Sampler(s) => {
+            5 | (s.dim as u64) << 8 | (s.array as u64) << 16 | (s.shadow as u64) << 17 | (s.sampled as u64) << 18
+        }
+    }
+}
+
 fn instr_can_rewrite(sh: &Shader, i: InstrId) -> R<bool> {
     match sh.instr(i).kind {
         Kind::Alu { .. } | Kind::Deref(_) | Kind::Tex(_) | Kind::LoadConst { .. } | Kind::Phi => Ok(true),
@@ -127,7 +143,7 @@ fn hash_instr(sh: &Shader, i: InstrId) -> u64 {
             let h = h
                 .add(kind)
                 .add(dr.modes as u64)
-                .add(ty.base as u64)
+                .add(base_type_key(ty.base))
                 .add(ty.vec as u64)
                 .add(ty.cols as u64)
                 .add(ty.array as u64);

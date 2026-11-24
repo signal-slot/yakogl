@@ -369,7 +369,44 @@ pub enum BaseType {
     Int,
     Uint,
     Bool,
-    Sampler,
+    Sampler(SamplerType),
+}
+
+/// The base type of a sampler's look-ups (`glsl_type::sampled_type`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SampledType {
+    Float,
+    Int,
+    Uint,
+}
+
+/// A sampler type's own fields (`glsl_type`: `sampler_dimensionality`,
+/// `sampler_array`, `sampler_shadow`, `sampled_type`), which its name
+/// spells (`glsl_get_type_name`: `isampler2DArray`, `samplerCubeShadow`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SamplerType {
+    pub dim: SamplerDim,
+    pub array: bool,
+    pub shadow: bool,
+    pub sampled: SampledType,
+}
+
+impl SamplerType {
+    /// The dimension's part of the type name (glsl_types.c, the sampler
+    /// names), for the dimensions a GLSL ES sampler has.
+    pub fn dim_name(dim: SamplerDim) -> Option<&'static str> {
+        Some(match dim {
+            SamplerDim::D1 => "1D",
+            SamplerDim::D2 => "2D",
+            SamplerDim::D3 => "3D",
+            SamplerDim::Cube => "Cube",
+            SamplerDim::Rect => "2DRect",
+            SamplerDim::Buf => "Buffer",
+            SamplerDim::External => "ExternalOES",
+            SamplerDim::Ms => "2DMS",
+            _ => return None,
+        })
+    }
 }
 
 /// A `glsl_type`, the part ES 2 uses: a scalar, vector or matrix, or an
@@ -407,7 +444,7 @@ impl Type {
             BaseType::Int => AluType::INT32,
             BaseType::Uint => AluType::UINT32,
             BaseType::Bool => AluType::BOOL1,
-            BaseType::Sampler => AluType::INVALID,
+            BaseType::Sampler(_) => AluType::INVALID,
         }
     }
 }
