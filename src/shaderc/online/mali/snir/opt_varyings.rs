@@ -24,11 +24,13 @@
 //! gl_nir_linker.c:1478-1525 passes `spirv` false): no flexible
 //! interpolation, convergent inputs are not mixed with flat ones, a
 //! uniform expression moves into the fragment shader only when it costs
-//! nothing (`max_varying_expression_cost` 0). The shapes of the other
-//! stage pairs (tessellation, geometry, mesh, transform feedback,
-//! indirect indexing, colours, texture coordinates, 16-bit IO) are
-//! refused by name; so is control flow (one block each, as `gl_nir_opts`
-//! leaves a linked shader here).
+//! nothing (`max_varying_expression_cost` 0), and only 32-bit (or 1-bit)
+//! values become new varyings. The shapes of the other stage pairs
+//! (tessellation, geometry, mesh, transform feedback, indirect indexing,
+//! colours, texture coordinates, 16-bit IO, centroid and sample
+//! interpolation) are refused by name; so is control flow (one block
+//! each, as `gl_nir_opts` leaves a linked shader here), and a code motion
+//! through a uniform array or structure element.
 
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
@@ -165,6 +167,12 @@ struct Linkage<'l> {
     flat32: Bits,
     interp_fp32_qual: [Bits; NUM_INTERP_QUALIFIERS],
     signed_zero: Bits,
+    /// The pass's progress so far (`nir_opt_varyings_progress`).
+    progress: Progress,
+    /// The compaction's taken 16-bit slots and the vec4 type of each
+    /// location (`assigned_mask`, `assigned_fs_vec4_type`, :5505-5507).
+    assigned: Bits,
+    assigned_type: [u8; NUM_LOCATIONS],
 }
 
 impl<'l> Linkage<'l> {
@@ -179,6 +187,9 @@ impl<'l> Linkage<'l> {
             flat32: Bits::default(),
             interp_fp32_qual: [Bits::default(); NUM_INTERP_QUALIFIERS],
             signed_zero: Bits::default(),
+            progress: Progress::default(),
+            assigned: Bits::default(),
+            assigned_type: [FS_VEC4_TYPE_NONE; NUM_LOCATIONS],
         }
     }
 }
@@ -427,9 +438,9 @@ fn clear_slot_info_after_removal(lk: &mut Linkage, i: usize) {
 /// `remove_all_stores` (:2082-2111): `nir_remove_varying` (nir.c:
 /// 3925-3941) removes a generic varying's store, which feeds no
 /// fixed-function logic and no transform feedback.
-fn remove_all_stores(vs: &mut Shader, lk: &mut Linkage, i: usize, progress: &mut Progress) {
+fn remove_all_stores(vs: &mut Shader, lk: &mut Linkage, i: usize) {
     for &st in lk.slot[i].stores.get() {
-        progress.producer = true;
+        lk.progress.producer = true;
         vs.instr_remove(st);
     }
     lk.slot[i].stores = List::EMPTY;
@@ -441,7 +452,7 @@ fn remove_all_stores(vs: &mut Shader, lk: &mut Linkage, i: usize, progress: &mut
 /// an undef. (The `no_varying` marks it sets first are for output loads
 /// of a tessellation control shader; the array shrinking is for
 /// indirectly indexed arrays.)
-fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progress: &mut Progress) -> R<()> {
+fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<()> {
     for i in lk.removable.ones() {
         let (stores, loads) = (!lk.slot[i].stores.is_empty(), !lk.slot[i].loads.is_empty());
         if !stores && !loads {
@@ -460,11 +471,11 @@ fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, prog
                 let d = fs.instr(load).def;
                 fs.def_rewrite_uses(d, undef);
                 fs.instr_remove(load);
-                progress.consumer = true;
+                lk.progress.consumer = true;
             }
             lk.slot[i].loads = List::EMPTY;
         } else {
-            remove_all_stores(vs, lk, i, progress);
+            remove_all_stores(vs, lk, i);
         }
         clear_slot_info_after_removal(lk, i);
     }
@@ -473,13 +484,14 @@ fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, prog
 
 /// `init_linkage` (:5918-5984): the facts of both shaders, then
 /// `remove_dead_varyings`. Its regathering is for shrunk arrays only.
-fn init_linkage<'a>(vs: &mut Shader<'_, 'a>, fs: &mut Shader, progress: &mut Progress) -> R<Linkage<'a>> {
+fn init_linkage<'a>(vs: &mut Shader<'_, 'a>, fs: &mut Shader, progress: Progress) -> R<Linkage<'a>> {
     let slot = vs.arena.alloc_filled(NUM_SCALAR_SLOTS, Slot::EMPTY).map_err(|_| MaliError::OutOfScratch)?;
     let mut lk = Linkage::new(slot);
     gather_inputs(fs, &mut lk)?;
     gather_outputs(vs, &mut lk)?;
     determine_movability(vs, fs, &mut lk);
-    remove_dead_varyings(vs, fs, &mut lk, progress)?;
+    lk.progress = progress;
+    remove_dead_varyings(vs, fs, &mut lk)?;
     Ok(lk)
 }
 
@@ -695,12 +707,7 @@ fn clone_ssa(vs: &Shader, b: &mut Builder, value: (DefId, u8)) -> R<DefId> {
 /// shader: each load becomes a clone of the value (through an Inf to NaN
 /// conversion when a use keeps NaNs, which interpolation would have made)
 /// and the stores go. Returns whether a consumer load changed.
-fn propagate_uniform_expressions(
-    vs: &mut Shader,
-    fs: &mut Shader,
-    lk: &mut Linkage,
-    progress: &mut Progress,
-) -> R<bool> {
+fn propagate_uniform_expressions(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<bool> {
     let mut consumer_progress = false;
     for i in lk.output_equal.ones() {
         let Some(value) = lk.slot[i].value else { continue };
@@ -727,11 +734,11 @@ fn propagate_uniform_expressions(
             /* nir_def_replace */
             fs.def_rewrite_uses(d, clone);
             fs.instr_remove(load);
-            progress.consumer = true;
+            lk.progress.consumer = true;
             consumer_progress = true;
         }
         lk.slot[i].loads = List::EMPTY;
-        remove_all_stores(vs, lk, i, progress);
+        remove_all_stores(vs, lk, i);
         clear_slot_info_after_removal(lk, i);
     }
     Ok(consumer_progress)
@@ -756,7 +763,7 @@ fn input_qualifier(fs: &Shader, load: InstrId) -> R<u8> {
 /// that `nir_opt_cse` merges them) and its stores go. With one block and
 /// one store per slot, the set of <block, value> entries is the store's
 /// resolved value. Returns whether a consumer load changed.
-fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progress: &mut Progress) -> R<bool> {
+fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<bool> {
     let mut consumer_progress = false;
     let mut seen = [(0u8, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
     let mut n = 0;
@@ -792,10 +799,10 @@ fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progr
         }
         if !loads.is_empty() {
             lk.slot[i].loads = List::EMPTY;
-            progress.consumer = true;
+            lk.progress.consumer = true;
             consumer_progress = true;
         }
-        remove_all_stores(vs, lk, i, progress);
+        remove_all_stores(vs, lk, i);
         clear_slot_info_after_removal(lk, i);
     }
     Ok(consumer_progress)
@@ -805,13 +812,13 @@ fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progr
 
 /// `link_no_signed_zero` (:4814-4836): a store whose slot no load reads
 /// with its sign of zero is marked `no_signed_zero`.
-fn link_no_signed_zero(vs: &mut Shader, lk: &Linkage, progress: &mut Progress) {
+fn link_no_signed_zero(vs: &mut Shader, lk: &mut Linkage) {
     for i in 0..NUM_SCALAR_SLOTS {
         for &st in lk.slot[i].stores.get() {
             let mut sem = vs.io_semantics(st).unwrap_or_default();
             let no_signed_zero = !lk.signed_zero.test(i);
             if sem.no_signed_zero != no_signed_zero {
-                progress.producer = true;
+                lk.progress.producer = true;
                 sem.no_signed_zero = no_signed_zero;
                 vs.set_io_semantics(st, sem);
             }
@@ -827,9 +834,9 @@ fn link_no_signed_zero(vs: &mut Shader, lk: &Linkage, progress: &mut Progress) {
 fn tidy_up_convergent_varyings(lk: &mut Linkage) {
     for i in lk.convergent32.ones() {
         let interp = lk.interp_fp32_qual.iter().any(|q| q.test(i));
-        if !interp && !lk.flat32.test(i) {
-            lk.convergent32.clear(i);
-        } else if lk.flat32.test(i) {
+        /* not loaded: not used by the fragment shader; loaded flat: it
+         * keeps its qualifier */
+        if !interp || lk.flat32.test(i) {
             lk.convergent32.clear(i);
         } else {
             for q in lk.interp_fp32_qual.iter_mut() {
@@ -842,96 +849,614 @@ fn tidy_up_convergent_varyings(lk: &mut Linkage) {
 
 // ---- backward inter-shader code motion (:3446-4806) ----
 
-/// Whether the def `d` of the fragment shader could move into the vertex
-/// shader as far as `update_movable_flags` (:3806-3990) decides: `None`
-/// when it is unmovable (`FLAG_UNMOVABLE`), else whether it is
-/// convergent (`FLAG_INTERP_CONVERGENT`) or interpolated. A constant, an
-/// undef, a uniform load and the load of a convergent slot are
-/// convergent, another interpolated input load is interpolated (every input here interpolates alike, so no two sources
-/// conflict), and a scalar ALU instruction is movable when each source is
-/// and `can_move_alu_across_interp` (:3734-3787) allows it across an
-/// interpolated source: not exact, no Inf or NaN kept, `fadd`, `fsub`,
-/// `fneg`, `mov`, a product (`fmul`, `ffma`, ...) with a convergent
-/// factor, `fdiv` by a convergent value, `flrp` and `bcsel` by their
-/// rules. A vector ALU instruction and any other intrinsic do not move.
-fn fs_movable(sh: &Shader, lk: &Linkage, d: DefId, depth: u32) -> R<Option<bool>> {
-    if depth > 256 {
-        return refuse("an expression deeper than 256 instructions");
+/// The `pass_flags` bits of the code motion (:2540-2558).
+mod flag {
+    pub const MOVABLE: u8 = 1 << 1;
+    pub const UNMOVABLE: u8 = 1 << 2;
+    pub const POST_DOMINATOR_PROCESSED: u8 = 1 << 3;
+    pub const GATHER_LOADS_VISITED: u8 = 1 << 4;
+    pub const INTERP_MASK: u8 = 7 << 5;
+    pub const INTERP_CONVERGENT: u8 = 0;
+    pub const INTERP_FLAT: u8 = 1 << 5;
+    pub const INTERP_PERSP_PIXEL: u8 = 2 << 5;
+    pub const INTERP_LINEAR_PIXEL: u8 = 5 << 5;
+}
+
+/// `NEED_UPDATE_MOVABLE_FLAGS` (:3727-3728).
+fn need_update_movable_flags(sh: &Shader, i: InstrId) -> bool {
+    sh.instr(i).pass_flags & (flag::MOVABLE | flag::UNMOVABLE) == 0
+}
+
+/// `GET_SRC_INTERP` (:3730-3731).
+fn src_interp(sh: &Shader, i: InstrId, n: u32) -> u8 {
+    sh.instr(sh.def_instr(sh.src_def(sh.instr_src(i, n)))).pass_flags & flag::INTERP_MASK
+}
+
+/// `can_move_alu_across_interp` (:3734-3787).
+fn can_move_alu_across_interp(sh: &Shader, i: InstrId) -> bool {
+    let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(i).kind else { return false };
+    if fp_math_ctrl & fp::EXACT != 0 {
+        return false;
     }
-    let i = sh.def_instr(d);
-    match sh.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => Ok(Some(true)),
-        /* a load of a convergent slot is convergent (:4613-4615) */
-        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, .. } => {
-            Ok(Some(lk.convergent32.test(scalar_slot(sh, i))))
+    if fp_math_ctrl & (fp::PRESERVE_INF | fp::PRESERVE_NAN) != 0 {
+        return false;
+    }
+    let conv = |n| src_interp(sh, i, n) == flag::INTERP_CONVERGENT;
+    match op {
+        NirOp::Fadd | NirOp::Fsub | NirOp::Fneg | NirOp::Mov => true,
+        NirOp::Fmul | NirOp::Fmulz | NirOp::Ffma | NirOp::FfmaWeak | NirOp::Ffmaz | NirOp::Fmad | NirOp::Fmadz => {
+            conv(0) || conv(1)
         }
-        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
-            let dr = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
-            let uniform = matches!(sh.instr(dr).kind, Kind::Deref(x) if x.modes == mode::UNIFORM);
-            Ok(uniform.then_some(true))
-        }
-        Kind::Alu { op, fp_math_ctrl, .. } => {
-            if sh.def(d).comps > 1 {
-                return Ok(None);
-            }
-            let n = op.info().num_inputs as u32;
-            let mut conv = [true; 4];
-            for k in 0..n {
-                match fs_movable(sh, lk, sh.src_def(sh.instr_src(i, k)), depth + 1)? {
-                    None => return Ok(None),
-                    Some(c) => conv[k as usize] = c,
-                }
-            }
-            if conv[..n as usize].iter().all(|c| *c) {
-                return Ok(Some(true));
-            }
-            if fp_math_ctrl & (fp::EXACT | fp::PRESERVE_INF | fp::PRESERVE_NAN) != 0 {
-                return Ok(None);
-            }
-            let across = match op {
-                NirOp::Fadd | NirOp::Fsub | NirOp::Fneg | NirOp::Mov => true,
-                NirOp::Fmul
-                | NirOp::Fmulz
-                | NirOp::Ffma
-                | NirOp::FfmaWeak
-                | NirOp::Ffmaz
-                | NirOp::Fmad
-                | NirOp::Fmadz => conv[0] || conv[1],
-                NirOp::Fdiv => conv[1],
-                NirOp::Flrp => (conv[0] && conv[1]) || conv[2],
-                NirOp::Bcsel => conv[0],
-                _ => false,
-            };
-            Ok(across.then_some(false))
-        }
-        _ => Ok(None),
+        NirOp::Fdiv => conv(1),
+        NirOp::Flrp => (conv(0) && conv(1)) || conv(2),
+        NirOp::Bcsel => conv(0),
+        _ => false,
     }
 }
 
-/// Whether `backward_inter_shader_code_motion` (:4497-4800) may move an
-/// instruction of the fragment shader into the vertex shader: an
-/// interpolated input load has a use that is movable ([`fs_movable`]).
-/// The pass walks each load's use post-dominators while they are movable
-/// (:4711-4727); every post-dominator depends on the load through one of
-/// its uses, and an instruction with an unmovable source is unmovable,
-/// so with no movable use none moves. The rest of the choice (the
-/// farthest such post-dominator, `try_move_postdominator`, :4090-4495,
-/// which moves it only when it does not cost a varying more) is not
-/// ported, so `true` means "may": the caller refuses.
-fn may_move_backward(fs: &Shader, lk: &Linkage) -> R<bool> {
+/// `update_movable_flags` (:3820-3990): whether the instruction can move
+/// from the fragment shader into the vertex shader, and with which
+/// interpolation its value would be a new input. No system value is
+/// movable here (`is_sysval_movable` names only the view index).
+fn update_movable_flags(fs: &mut Shader, lk: &Linkage, i: InstrId) -> R<()> {
+    match fs.instr(i).kind {
+        Kind::Undef | Kind::LoadConst { .. } => {
+            fs.instr_mut(i).pass_flags |= flag::MOVABLE | flag::INTERP_CONVERGENT;
+        }
+        Kind::Alu { op, .. } => {
+            if fs.def(fs.instr(i).def).comps > 1 {
+                fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                return Ok(());
+            }
+            let mut alu_interp = flag::INTERP_CONVERGENT;
+            for n in 0..op.info().num_inputs as u32 {
+                let src = fs.def_instr(fs.src_def(fs.instr_src(i, n)));
+                if need_update_movable_flags(fs, src) {
+                    update_movable_flags(fs, lk, src)?;
+                }
+                if fs.instr(src).pass_flags & flag::UNMOVABLE != 0 {
+                    fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                    return Ok(());
+                }
+                let src_interp = fs.instr(src).pass_flags & flag::INTERP_MASK;
+                if alu_interp == src_interp || src_interp == flag::INTERP_CONVERGENT {
+                } else if alu_interp == flag::INTERP_CONVERGENT {
+                    alu_interp = src_interp;
+                } else {
+                    fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                    return Ok(());
+                }
+            }
+            if alu_interp > flag::INTERP_FLAT && !can_move_alu_across_interp(fs, i) {
+                fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                return Ok(());
+            }
+            fs.instr_mut(i).pass_flags |= flag::MOVABLE | alu_interp;
+        }
+        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
+            let deref = fs.def_instr(fs.src_def(fs.instr_src(i, 0)));
+            if need_update_movable_flags(fs, deref) {
+                update_movable_flags(fs, lk, deref)?;
+            }
+            let f = fs.instr(deref).pass_flags;
+            fs.instr_mut(i).pass_flags |= f;
+        }
+        Kind::Deref(dr) => {
+            if !can_move_deref_between_shaders(fs, lk, i) {
+                fs.instr_mut(i).pass_flags |= flag::UNMOVABLE;
+                return Ok(());
+            }
+            match dr.deref_type {
+                DerefType::Var => fs.instr_mut(i).pass_flags |= flag::MOVABLE,
+                _ => return refuse("a code motion through a uniform array or structure element"),
+            }
+        }
+        _ => fs.instr_mut(i).pass_flags |= flag::UNMOVABLE,
+    }
+    Ok(())
+}
+
+/// `struct nir_use_dominance_state` (nir_use_dominance.c) over the one
+/// block: each instruction's immediate use post-dominator, by node index
+/// (`instr->index`), node 0 the dummy root.
+struct UseDominance<'d> {
+    instr: &'d mut [InstrId],
+    imm_dom: &'d mut [i32],
+}
+
+impl UseDominance<'_> {
+    /// `intersect` (nir_use_dominance.c:96-112).
+    fn intersect(&self, mut a: usize, mut b: usize) -> usize {
+        while a != b {
+            while a > b {
+                a = self.imm_dom[a] as usize;
+            }
+            while b > a {
+                b = self.imm_dom[b] as usize;
+            }
+        }
+        a
+    }
+
+    /// `nir_get_immediate_use_dominator` (:254-261): `NONE` for the root.
+    fn immediate(&self, sh: &Shader, i: InstrId) -> InstrId {
+        self.instr[self.imm_dom[sh.instr(i).index as usize] as usize]
+    }
+
+    /// `nir_instr_dominates_use` (:275-286).
+    fn dominates_use(&self, sh: &Shader, parent: InstrId, child: InstrId) -> bool {
+        let p = sh.instr(parent).index as usize;
+        let mut c = sh.instr(child).index as usize;
+        while p < c {
+            c = self.imm_dom[c] as usize;
+        }
+        p == c
+    }
+}
+
+/// `nir_calc_use_dominance_impl(impl, true)` (nir_use_dominance.c:
+/// 185-252): the instructions numbered from the block's end (`index`, the
+/// root 0), then each one's post-dominator, the common one of its uses
+/// (the root for an `if` use, no use, or an intrinsic that cannot be
+/// reordered), until nothing changes.
+fn calc_use_post_dominance<'d>(fs: &mut Shader<'_, 'd>) -> R<UseDominance<'d>> {
     let b = fs.one_block(PASS)?;
-    for i in fs.block_instrs(b) {
-        if intrinsic_op(fs, i) != Some(NirIntrinsic::LoadInterpolatedInput) {
+    let mut n = 1;
+    let mut i = fs.block_last_instr(b);
+    while !i.is_none() {
+        n += 1;
+        i = fs.instr_prev(i);
+    }
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let st = UseDominance {
+        instr: fs.arena.alloc_filled(n, InstrId::NONE).map_err(oom)?,
+        imm_dom: fs.arena.alloc_filled(n, -1i32).map_err(oom)?,
+    };
+    st.imm_dom[0] = 0;
+    let mut k = 1;
+    let mut i = fs.block_last_instr(b);
+    while !i.is_none() {
+        st.instr[k] = i;
+        fs.instr_mut(i).index = k as u32;
+        k += 1;
+        i = fs.instr_prev(i);
+    }
+    let mut progress = true;
+    while progress {
+        progress = false;
+        for k in 1..n {
+            let i = st.instr[k];
+            let d = fs.instr(i).def;
+            let mut new: Option<usize> = None;
+            let update = |st: &UseDominance, pred: usize, new: &mut Option<usize>| {
+                if st.imm_dom[pred] != -1 {
+                    *new = Some(match *new {
+                        Some(x) => st.intersect(pred, x),
+                        None => pred,
+                    });
+                }
+            };
+            let mut has_use = false;
+            let reorders = match fs.instr(i).kind {
+                Kind::Intrinsic { .. } => super::opt_sink::intrinsic_can_reorder(fs, i)?,
+                _ => true,
+            };
+            if !d.is_none() && reorders {
+                for s in fs.foreach_use_including_if(d) {
+                    has_use = true;
+                    match fs.src_parent(s) {
+                        super::Parent::If(_) => {
+                            update(&st, 0, &mut new);
+                            break;
+                        }
+                        super::Parent::Instr(u) => update(&st, fs.instr(u).index as usize, &mut new),
+                    }
+                }
+            }
+            if !has_use {
+                update(&st, 0, &mut new);
+            }
+            if let Some(x) = new {
+                if st.imm_dom[k] != x as i32 {
+                    st.imm_dom[k] = x as i32;
+                    progress = true;
+                }
+            }
+        }
+    }
+    fs.progress(true, !metadata::INSTR_INDEX);
+    Ok(st)
+}
+
+/// `gather_used_input_loads` (:4008-4087): the input loads the
+/// post-dominator reads, depth first, each once.
+fn gather_used_input_loads(fs: &mut Shader, i: InstrId, loads: &mut [InstrId; 64], n: &mut usize) -> R<()> {
+    match fs.instr(i).kind {
+        Kind::Undef | Kind::LoadConst { .. } => {}
+        Kind::Alu { op, .. } => {
+            for k in 0..op.info().num_inputs as u32 {
+                let src = fs.def_instr(fs.src_def(fs.instr_src(i, k)));
+                gather_used_input_loads(fs, src, loads, n)?;
+            }
+        }
+        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
+            let src = fs.def_instr(fs.src_def(fs.instr_src(i, 0)));
+            gather_used_input_loads(fs, src, loads, n)?;
+        }
+        Kind::Intrinsic { op: NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput, .. } => {
+            if fs.instr(i).pass_flags & flag::GATHER_LOADS_VISITED == 0 {
+                if *n == loads.len() {
+                    return refuse("a moved expression of more than 64 input loads");
+                }
+                loads[*n] = i;
+                *n += 1;
+                fs.instr_mut(i).pass_flags |= flag::GATHER_LOADS_VISITED;
+            }
+        }
+        Kind::Deref(_) => {}
+        _ => return refuse("an unexpected instruction in a moved expression"),
+    }
+    Ok(())
+}
+
+/// `clone_ssa_impl` (:2652-2796) into the vertex shader of a fragment
+/// shader expression: constants and undefs, ALU instructions with their
+/// swizzles and math flags, a uniform load (the uniform declared in the
+/// vertex shader when it is not, `nir_clone_uniform_variable`), and an
+/// input load replaced by the value the vertex shader stores in its slot
+/// (`get_stored_value_for_load`). `memo` is the clones' hash table.
+fn clone_into_producer(
+    fs: &Shader,
+    b: &mut Builder,
+    lk: &Linkage,
+    d: DefId,
+    memo: &mut [(InstrId, DefId); 64],
+    n: &mut usize,
+) -> R<DefId> {
+    let i = fs.def_instr(d);
+    if let Some(&(_, c)) = memo[..*n].iter().find(|e| e.0 == i) {
+        return Ok(c);
+    }
+    let (comps, bits) = (fs.def(d).comps, fs.def(d).bits);
+    let clone = match fs.instr(i).kind {
+        Kind::LoadConst { .. } => {
+            let mut values = [0u64; 16];
+            values[..comps as usize].copy_from_slice(&fs.const_values(i)[..comps as usize]);
+            b.load_const(bits, &values[..comps as usize])?
+        }
+        Kind::Undef => b.undef(comps, bits)?,
+        Kind::Alu { op, fp_math_ctrl, nsw, nuw } => {
+            let mut srcs = [super::AluSrc::from(DefId::NONE); 4];
+            let k = op.info().num_inputs as usize;
+            if k > srcs.len() {
+                return refuse("a moved ALU instruction of more than four sources");
+            }
+            for (m, src) in srcs.iter_mut().enumerate().take(k) {
+                let s = fs.instr_src(i, m as u32);
+                let def = clone_into_producer(fs, b, lk, fs.src_def(s), memo, n)?;
+                *src = super::AluSrc { def, swizzle: fs.src(s).swizzle };
+            }
+            let ni = b.sh.alu_create(op, &srcs[..k], comps, bits)?;
+            b.insert(ni)?;
+            if let Kind::Alu { fp_math_ctrl: ref mut f, nsw: ref mut s, nuw: ref mut u, .. } = b.sh.instr_mut(ni).kind {
+                *f = fp_math_ctrl;
+                *s = nsw;
+                *u = nuw;
+            }
+            b.sh.instr(ni).def
+        }
+        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
+            let deref = clone_into_producer(fs, b, lk, fs.src_def(fs.instr_src(i, 0)), memo, n)?;
+            b.intrinsic(NirIntrinsic::LoadDeref, comps, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])?
+        }
+        Kind::Intrinsic { op: NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput, .. } => {
+            let slot = &lk.slot[scalar_slot(fs, i)];
+            if slot.stores.n != 1 {
+                return refuse("a moved load whose slot is not stored once");
+            }
+            b.sh.src_def(b.sh.instr_src(slot.stores.at[0], 0))
+        }
+        Kind::Deref(dr) if dr.deref_type == DerefType::Var => {
+            let var = *fs.var(dr.var);
+            let existing = (0..b.sh.num_vars()).map(super::VarId).find(|&v| {
+                let w = b.sh.var(v);
+                w.mode == var.mode && w.name == var.name && w.ty == var.ty
+            });
+            let v = match existing {
+                Some(v) => v,
+                None => {
+                    let name = b.sh.arena.alloc_str(var.name).map_err(|_| MaliError::OutOfScratch)?;
+                    b.sh.var_create(super::Var { name, ..var })?
+                }
+            };
+            b.deref_var(v)?
+        }
+        _ => return refuse("an unexpected instruction to clone into the vertex shader"),
+    };
+    if *n == memo.len() {
+        return refuse("a moved expression of more than 64 instructions");
+    }
+    memo[*n] = (i, clone);
+    *n += 1;
+    Ok(clone)
+}
+
+/// `try_move_postdominator` (:4090-4495): the post-dominator becomes a
+/// new input load in the slot of `first_load` (its barycentric chosen by
+/// the post-dominator's interpolation), its clone in the vertex shader is
+/// stored there (the store moved to the block's end), and the other
+/// slots it reads lose their loads and stores when it post-dominates
+/// them, or have their uses it post-dominates replaced by undefs.
+fn try_move_postdominator(
+    vs: &mut Shader,
+    fs: &mut Shader,
+    lk: &mut Linkage,
+    dom: &UseDominance,
+    postdom: InstrId,
+    load_def: DefId,
+    first_load: InstrId,
+) -> R<bool> {
+    let mut loads = [InstrId::NONE; 64];
+    let mut nloads = 0;
+    gather_used_input_loads(fs, postdom, &mut loads, &mut nloads)?;
+    for &l in &loads[..nloads] {
+        fs.instr_mut(l).pass_flags &= !flag::GATHER_LOADS_VISITED;
+    }
+    /* the stores are in one block (the vertex shader has one) */
+    let final_slot = scalar_slot(fs, first_load);
+    let postdom_def = fs.instr(postdom).def;
+    let alu_interp = fs.instr(postdom).pass_flags & flag::INTERP_MASK;
+    let float_alu = match fs.instr(postdom).kind {
+        Kind::Alu { op, .. } => op.info().output_type & super::alu_type::FLOAT != 0,
+        _ => false,
+    };
+    let bits = fs.def(postdom_def).bits;
+    if alu_interp == flag::INTERP_CONVERGENT && (!float_alu || (bits != 16 && bits != 32)) {
+        return Ok(false);
+    }
+    let new_bit_size = if bits == 1 { 32 } else { bits };
+    let base = fs.index(first_load, NirIndex::Base).unwrap_or(0);
+    let component = fs.index(first_load, NirIndex::Component).unwrap_or(0);
+    let dest_type =
+        (fs.index(first_load, NirIndex::DestType).unwrap_or(0) as u8 & super::alu_type::BASE_TYPE_MASK) | new_bit_size;
+    let sem = fs.io_semantics(first_load).unwrap_or_default();
+    let mut b = Builder::at(fs, Cursor::AfterInstr(fs.def_instr(load_def)));
+    let mut new_input;
+    if alu_interp != flag::INTERP_FLAT {
+        let baryc = match alu_interp {
+            flag::INTERP_PERSP_PIXEL | flag::INTERP_LINEAR_PIXEL => {
+                let mode = if alu_interp == flag::INTERP_LINEAR_PIXEL { 3 } else { 1 };
+                b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[Ix::Set(NirIndex::InterpMode, mode)])?
+            }
+            flag::INTERP_CONVERGENT => b.sh.src_def(b.sh.instr_src(first_load, 0)),
+            _ => return refuse("an interpolation other than at the pixel centre"),
+        };
+        let zero = b.imm(32, 0)?;
+        new_input = b.intrinsic(
+            NirIntrinsic::LoadInterpolatedInput,
+            1,
+            new_bit_size,
+            &[baryc, zero],
+            &[
+                Ix::Set(NirIndex::Base, base),
+                Ix::Set(NirIndex::Component, component),
+                Ix::Set(NirIndex::DestType, dest_type as i32),
+                Ix::Io(sem),
+            ],
+        )?;
+    } else {
+        let zero = b.imm(32, 0)?;
+        new_input = b.intrinsic(
+            NirIntrinsic::LoadInput,
+            1,
+            new_bit_size,
+            &[zero],
+            &[
+                Ix::Set(NirIndex::Base, base),
+                Ix::Set(NirIndex::Range, 0),
+                Ix::Set(NirIndex::Component, component),
+                Ix::Set(NirIndex::DestType, dest_type as i32),
+                Ix::Io(sem),
+            ],
+        )?;
+    }
+    /* re-set the category of the slot to the new input's (:4370-4388) */
+    let s = final_slot;
+    let categorized = lk.interp_fp32_qual.iter().any(|q| q.test(s)) || lk.flat32.test(s) || lk.convergent32.test(s);
+    if categorized {
+        for q in lk.interp_fp32_qual.iter_mut() {
+            q.clear(s);
+        }
+        lk.flat32.clear(s);
+        lk.convergent32.clear(s);
+        match alu_interp {
+            flag::INTERP_FLAT => lk.flat32.set(s),
+            flag::INTERP_CONVERGENT => lk.convergent32.set(s),
+            q => lk.interp_fp32_qual[((q - flag::INTERP_PERSP_PIXEL) >> 5) as usize].set(s),
+        }
+    }
+    if lk.slot[s].loads.n != 1 {
+        return refuse("a slot loaded more than once");
+    }
+    lk.slot[s].loads.at[0] = fs.def_instr(new_input);
+    if bits == 1 {
+        let mut b = Builder::at(fs, Cursor::AfterInstr(fs.def_instr(new_input)));
+        new_input = super::nir_builder::ine_imm(&mut b, new_input, 0)?;
+    }
+    fs.def_rewrite_uses(postdom_def, new_input);
+
+    /* the clone at the end of the vertex shader's block */
+    let vb = vs.one_block(PASS)?;
+    let mut memo = [(InstrId::NONE, DefId::NONE); 64];
+    let mut nmemo = 0;
+    let mut b = Builder::at(vs, Cursor::AfterBlock(vb));
+    let mut clone = clone_into_producer(fs, &mut b, lk, postdom_def, &mut memo, &mut nmemo)?;
+    if b.sh.def(clone).comps > 1 {
+        return refuse("a moved expression of a vector");
+    }
+    if b.sh.def(clone).bits == 1 {
+        clone = b.alu(NirOp::B2b32, &[clone.into()])?;
+    }
+    let store = lk.slot[final_slot].stores.at[0];
+    vs.instr_move(Cursor::AfterBlock(vb), store)?;
+    let store_bits = vs.def(vs.src_def(vs.instr_src(store, 0))).bits;
+    if store_bits != vs.def(clone).bits {
+        let t = vs.index(store, NirIndex::SrcType).unwrap_or(0) as u8 & super::alu_type::BASE_TYPE_MASK;
+        vs.set_index(store, NirIndex::SrcType, (t | vs.def(clone).bits) as i32);
+    }
+    let s0 = vs.instr_src(store, 0);
+    vs.src_rewrite(s0, clone);
+
+    /* the loads and stores the motion leaves dead */
+    for &l in &loads[..nloads] {
+        let slot = scalar_slot(fs, l);
+        if slot == final_slot {
             continue;
         }
-        for s in fs.foreach_use(fs.instr(i).def) {
-            let super::Parent::Instr(u) = fs.src_parent(s) else { continue };
-            if !matches!(fs.instr(u).kind, Kind::Alu { .. }) {
+        if lk.slot[slot].loads.n != 1 {
+            return refuse("a slot loaded more than once");
+        }
+        let load = lk.slot[slot].loads.at[0];
+        if dom.dominates_use(fs, postdom, load) {
+            lk.slot[slot].loads = List::EMPTY;
+            remove_all_stores(vs, lk, slot);
+            clear_slot_info_after_removal(lk, slot);
+        } else {
+            let d = fs.instr(load).def;
+            let mut uses = [super::SrcId::NONE; 64];
+            let mut nu = 0;
+            for u in fs.foreach_use(d) {
+                if nu == uses.len() {
+                    return refuse("a load of more than 64 uses");
+                }
+                uses[nu] = u;
+                nu += 1;
+            }
+            for &u in &uses[..nu] {
+                let super::Parent::Instr(ui) = fs.src_parent(u) else { continue };
+                if dom.dominates_use(fs, postdom, ui) {
+                    let (c, bs) = (fs.def(d).comps, fs.def(d).bits);
+                    let mut b = Builder::at(fs, Cursor::BeforeInstr(ui));
+                    let undef = b.undef(c, bs)?;
+                    fs.src_rewrite(u, undef);
+                }
+            }
+        }
+    }
+    lk.progress.producer = true;
+    lk.progress.consumer = true;
+    Ok(true)
+}
+
+/// `backward_inter_shader_code_motion` (:4497-4806): for each varying
+/// loaded once and stored once, the farthest use post-dominator of its
+/// load that is movable moves into the vertex shader
+/// ([`try_move_postdominator`]); a move starts the search again.
+fn backward_inter_shader_code_motion(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<bool> {
+    clear_pass_flags(fs);
+    let mut movable = [(DefId::NONE, InstrId::NONE); NUM_SCALAR_SLOTS / 2];
+    let mut nm = 0;
+    for i in lk.output_equal.ones() {
+        let s = lk.slot[i];
+        if s.stores.n != 1 || s.loads.n != 1 {
+            continue;
+        }
+        let load = s.loads.at[0];
+        let convergent = lk.convergent32.test(i);
+        let f = match intrinsic_op(fs, load) {
+            Some(NirIntrinsic::LoadInterpolatedInput) => {
+                let baryc = fs.def_instr(fs.src_def(fs.instr_src(load, 0)));
+                if !matches!(fs.instr(baryc).kind, Kind::Intrinsic { .. }) {
+                    continue;
+                }
+                if convergent {
+                    flag::INTERP_CONVERGENT
+                } else if intrinsic_op(fs, baryc) == Some(NirIntrinsic::LoadBarycentricPixel) {
+                    if fs.index(baryc, NirIndex::InterpMode) == Some(3) {
+                        flag::INTERP_LINEAR_PIXEL
+                    } else {
+                        flag::INTERP_PERSP_PIXEL
+                    }
+                } else {
+                    continue;
+                }
+            }
+            Some(NirIntrinsic::LoadInput) => {
+                if convergent {
+                    flag::INTERP_CONVERGENT
+                } else {
+                    flag::INTERP_FLAT
+                }
+            }
+            _ => continue,
+        };
+        fs.instr_mut(load).pass_flags |= f | flag::MOVABLE;
+        movable[nm] = (fs.instr(load).def, load);
+        nm += 1;
+    }
+    if nm == 0 {
+        return Ok(false);
+    }
+    /* 32-bit outputs, and 1-bit ones promoted to 32 */
+    let supported = |bits: u8| bits == 32 || bits == 1;
+    let dom = calc_use_post_dominance(fs)?;
+    for &(load_def, first_load) in &movable[..nm] {
+        let mut iter = fs.def_instr(load_def);
+        let mut movable_postdom = InstrId::NONE;
+        loop {
+            iter = dom.immediate(fs, iter);
+            if iter.is_none() {
+                break;
+            }
+            if need_update_movable_flags(fs, iter) {
+                update_movable_flags(fs, lk, iter)?;
+            }
+            if fs.instr(iter).pass_flags & flag::UNMOVABLE != 0 {
+                break;
+            }
+            let bits = match fs.instr(iter).kind {
+                Kind::Deref(_) => continue,
+                Kind::Alu { op, .. } => {
+                    let d = fs.instr(iter).def;
+                    let k = op.info().num_inputs as u32;
+                    let src_is = |n: u32| fs.src_def(fs.instr_src(iter, n));
+                    let is_const = |n: u32| src_as_const(fs, fs.instr_src(iter, n)).is_some();
+                    if fs.def(d).bits == 1
+                        && ((k == 1 && src_is(0) == load_def)
+                            || (k == 2
+                                && ((src_is(0) == load_def && is_const(1)) || (is_const(0) && src_is(1) == load_def))))
+                    {
+                        continue;
+                    }
+                    let input: u32 = (0..k)
+                        .map(|n| {
+                            let sd = fs.src_def(fs.instr_src(iter, n));
+                            fs.def(sd).bits as u32 * fs.def(sd).comps as u32
+                        })
+                        .sum();
+                    if input < fs.def(d).bits as u32 * fs.def(d).comps as u32 {
+                        continue;
+                    }
+                    fs.def(d).bits
+                }
+                Kind::Intrinsic { num_components, .. } => {
+                    if num_components > 1 {
+                        continue;
+                    }
+                    fs.def(fs.instr(iter).def).bits
+                }
+                _ => return refuse("an unexpected use post-dominator"),
+            };
+            if !supported(bits) {
                 continue;
             }
-            if fs_movable(fs, lk, fs.instr(u).def, 0)?.is_some() {
+            movable_postdom = iter;
+        }
+        if !movable_postdom.is_none() && fs.instr(movable_postdom).pass_flags & flag::POST_DOMINATOR_PROCESSED == 0 {
+            if try_move_postdominator(vs, fs, lk, &dom, movable_postdom, load_def, first_load)? {
                 return Ok(true);
             }
+            fs.instr_mut(movable_postdom).pass_flags |= flag::POST_DOMINATOR_PROCESSED;
         }
     }
     Ok(false)
@@ -942,7 +1467,6 @@ fn may_move_backward(fs: &Shader, lk: &Linkage) -> R<bool> {
 /// `relocate_slot` (:4847-5090): every store and load of slot `i` moves
 /// to the 16-bit slot `new_index`, its type a float of its size unless
 /// it is of medium precision (to let `nir_opt_vectorize_io` join them).
-#[allow(clippy::too_many_arguments)]
 fn relocate_slot(
     vs: &mut Shader,
     fs: &mut Shader,
@@ -951,7 +1475,6 @@ fn relocate_slot(
     new_index: usize,
     fs_vec4_type: u8,
     convergent: bool,
-    progress: &mut Progress,
 ) -> R<()> {
     let location = vec4_slot(new_index);
     let component = ((new_index % 8) / 2) as i32;
@@ -1004,7 +1527,7 @@ fn relocate_slot(
             fs.def_rewrite_uses(d, flat);
             lk.slot[i].loads.at[k] = fs.def_instr(flat);
             fs.instr_remove(load);
-            progress.consumer = true;
+            lk.progress.consumer = true;
             /* interpolation made Infs NaNs: the stores do it now */
             if uses_preserve_nans(fs, flat) {
                 for &st in lk.slot[i].stores.get() {
@@ -1048,18 +1571,14 @@ fn relocate_slot(
 /// VAR0.x on, skipping a vec4 of another type; at most `max_assigned`
 /// 16-bit slots. Returns the unused 32-bit components (in 16-bit slots)
 /// of the vec4s of this type when it assigns a non-convergent type.
-#[allow(clippy::too_many_arguments)]
 fn fs_assign_slots(
     vs: &mut Shader,
     fs: &mut Shader,
     lk: &mut Linkage,
-    assigned: &mut Bits,
-    assigned_type: &mut [u8; NUM_LOCATIONS],
     input: &mut Bits,
     fs_vec4_type: u8,
     max_assigned: usize,
     convergent: bool,
-    progress: &mut Progress,
 ) -> R<usize> {
     const SLOT_SIZE: usize = 2;
     let mut slot_index = VARYING_SLOT_VAR0 as usize * 8;
@@ -1069,22 +1588,22 @@ fn fs_assign_slots(
             if slot_index >= NUM_SCALAR_SLOTS {
                 return refuse("more varyings than VAR31 holds");
             }
-            let t = assigned_type[vec4_slot(slot_index) as usize];
+            let t = lk.assigned_type[vec4_slot(slot_index) as usize];
             if fs_vec4_type != FS_VEC4_TYPE_NONE && t != FS_VEC4_TYPE_NONE && t != fs_vec4_type {
                 slot_index = (slot_index + SLOT_SIZE).next_multiple_of(8);
                 continue;
             }
-            if assigned.test(slot_index) {
+            if lk.assigned.test(slot_index) {
                 slot_index += SLOT_SIZE;
                 continue;
             }
             break;
         }
-        relocate_slot(vs, fs, lk, i, slot_index, fs_vec4_type, convergent, progress)?;
+        relocate_slot(vs, fs, lk, i, slot_index, fs_vec4_type, convergent)?;
         for k in 0..SLOT_SIZE {
-            assigned.set(slot_index + k);
+            lk.assigned.set(slot_index + k);
         }
-        assigned_type[vec4_slot(slot_index) as usize] = fs_vec4_type;
+        lk.assigned_type[vec4_slot(slot_index) as usize] = fs_vec4_type;
         slot_index += SLOT_SIZE;
         num_assigned += SLOT_SIZE;
         input.clear(i);
@@ -1097,10 +1616,10 @@ fn fs_assign_slots(
     }
     let mut unused = 0;
     for loc in VARYING_SLOT_VAR0 as usize..NUM_LOCATIONS {
-        if assigned_type[loc] != fs_vec4_type {
+        if lk.assigned_type[loc] != fs_vec4_type {
             continue;
         }
-        let mask = (0..8).filter(|&k| assigned.test(loc * 8 + k)).fold(0u32, |m, k| m | 1 << k);
+        let mask = (0..8).filter(|&k| lk.assigned.test(loc * 8 + k)).fold(0u32, |m, k| m | 1 << k);
         if mask == 0xff {
             continue;
         }
@@ -1119,75 +1638,30 @@ fn fs_assign_slots(
 /// the 32-bit slots. The interpolated slots by qualifier first, the flat
 /// ones next, then the convergent ones: into free components of the flat
 /// vec4s, then of the interpolated ones, the rest flat.
-fn compact_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progress: &mut Progress) -> R<()> {
-    let mut assigned = Bits::default();
-    let mut assigned_type = [FS_VEC4_TYPE_NONE; NUM_LOCATIONS];
+fn compact_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<()> {
+    lk.assigned = Bits::default();
+    lk.assigned_type = [FS_VEC4_TYPE_NONE; NUM_LOCATIONS];
     let mut unused_interp = [0usize; NUM_INTERP_QUALIFIERS];
     for q in 0..NUM_INTERP_QUALIFIERS {
         let mut m = lk.interp_fp32_qual[q];
         let t = FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + q as u8;
-        unused_interp[q] =
-            fs_assign_slots(vs, fs, lk, &mut assigned, &mut assigned_type, &mut m, t, usize::MAX, false, progress)?;
+        unused_interp[q] = fs_assign_slots(vs, fs, lk, &mut m, t, usize::MAX, false)?;
         lk.interp_fp32_qual[q] = m;
     }
     let mut m = lk.flat32;
-    let unused_flat = fs_assign_slots(
-        vs,
-        fs,
-        lk,
-        &mut assigned,
-        &mut assigned_type,
-        &mut m,
-        FS_VEC4_TYPE_FLAT,
-        usize::MAX,
-        false,
-        progress,
-    )?;
+    let unused_flat = fs_assign_slots(vs, fs, lk, &mut m, FS_VEC4_TYPE_FLAT, usize::MAX, false)?;
     lk.flat32 = m;
     let mut m = lk.convergent32;
     if unused_flat != 0 {
-        fs_assign_slots(
-            vs,
-            fs,
-            lk,
-            &mut assigned,
-            &mut assigned_type,
-            &mut m,
-            FS_VEC4_TYPE_FLAT,
-            unused_flat,
-            true,
-            progress,
-        )?;
+        fs_assign_slots(vs, fs, lk, &mut m, FS_VEC4_TYPE_FLAT, unused_flat, true)?;
     }
     for q in 0..NUM_INTERP_QUALIFIERS {
         if unused_interp[q] != 0 {
             let t = FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + q as u8;
-            fs_assign_slots(
-                vs,
-                fs,
-                lk,
-                &mut assigned,
-                &mut assigned_type,
-                &mut m,
-                t,
-                unused_interp[q],
-                true,
-                progress,
-            )?;
+            fs_assign_slots(vs, fs, lk, &mut m, t, unused_interp[q], true)?;
         }
     }
-    fs_assign_slots(
-        vs,
-        fs,
-        lk,
-        &mut assigned,
-        &mut assigned_type,
-        &mut m,
-        FS_VEC4_TYPE_FLAT,
-        usize::MAX,
-        true,
-        progress,
-    )?;
+    fs_assign_slots(vs, fs, lk, &mut m, FS_VEC4_TYPE_FLAT, usize::MAX, true)?;
     lk.convergent32 = m;
     Ok(())
 }
@@ -1210,23 +1684,21 @@ pub fn opt_varyings(
         return refuse("a stage pair other than a vertex and a fragment shader");
     }
     divergence_analysis::vertex_divergence(vs)?;
-    let mut progress = Progress::default();
-    let mut lk = init_linkage(vs, fs, &mut progress)?;
+    let mut lk = init_linkage(vs, fs, Progress::default())?;
     /* part 1 and 2: the passes that only remove varyings */
-    let mut prop_dedup_consumer_progress = propagate_uniform_expressions(vs, fs, &mut lk, &mut progress)?;
-    prop_dedup_consumer_progress |= deduplicate_outputs(vs, fs, &mut lk, &mut progress)?;
+    let mut prop_dedup_consumer_progress = propagate_uniform_expressions(vs, fs, &mut lk)?;
+    prop_dedup_consumer_progress |= deduplicate_outputs(vs, fs, &mut lk)?;
     if prop_dedup_consumer_progress {
         consumer_opts(fs)?;
     }
-    let mut lk = init_linkage(vs, fs, &mut progress)?;
-    link_no_signed_zero(vs, &lk, &mut progress);
+    let mut lk = init_linkage(vs, fs, lk.progress)?;
+    link_no_signed_zero(vs, &mut lk);
     tidy_up_convergent_varyings(&mut lk);
     /* part 3 */
-    if may_move_backward(fs, &lk)? {
-        return refuse("the link moves a fragment shader expression into the vertex shader");
-    }
+    while backward_inter_shader_code_motion(vs, fs, &mut lk)? {}
     /* part 4 */
-    compact_varyings(vs, fs, &mut lk, &mut progress)?;
+    compact_varyings(vs, fs, &mut lk)?;
+    let progress = lk.progress;
     vs.progress(progress.producer, metadata::CONTROL_FLOW);
     fs.progress(progress.consumer, metadata::CONTROL_FLOW);
     Ok(progress)
@@ -1263,15 +1735,49 @@ pub fn opt_varyings_alone(vs: &mut Shader) -> R<Progress> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
 
-    fn may_move(text: &'static str) -> bool {
+    /// A vertex shader at `nir_opt_varyings` that stores an attribute in
+    /// VAR0, one store per component.
+    const VS_VAR0: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x4  %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a
+    32    %2 = mov %1.x
+               @store_output (%2, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+    32    %3 = mov %1.y
+               @store_output (%3, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+    32    %4 = mov %1.z
+               @store_output (%4, %0 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+    32    %5 = mov %1.w
+               @store_output (%5, %0 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+               // succs: b1
+    block b1:
+}
+";
+
+    /// The vertex shader's print after `nir_opt_varyings` with the
+    /// fragment shader `text`.
+    fn linked(text: &'static str) -> std::string::String {
         extern crate std;
         let mut buf = std::vec![0u8; 1 << 20];
         let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
-        let sh = super::super::parse::shader(&arena, Stage::Fragment, text);
-        let mut slots = [Slot::EMPTY; NUM_SCALAR_SLOTS];
-        may_move_backward(&sh, &Linkage::new(&mut slots)).unwrap()
+        let mut fbuf = std::vec![0u8; 1 << 20];
+        let farena = crate::shaderc::online::arena::Arena::new(&mut fbuf);
+        let mut vs = super::super::parse::shader(&arena, Stage::Vertex, VS_VAR0);
+        let mut fs = super::super::parse::shader(&farena, Stage::Fragment, text);
+        opt_varyings(&mut vs, &mut fs, &mut |_| Ok(())).unwrap();
+        super::super::parse::printed(&mut vs)
+    }
+
+    /// Whether an expression of `ops` moved into the vertex shader.
+    fn moves(text: &'static str, ops: &[&str]) -> bool {
+        let vs = linked(text);
+        ops.iter().any(|op| vs.contains(&std::format!(" = {op} ")))
     }
 
     /// deqp_fclane_op_pair_x's fragment shader at `nir_opt_varyings` (its
@@ -1280,8 +1786,8 @@ mod tests {
     /// can move into the vertex shader, and Mesa moves it (the next print,
     /// after `nir_opt_dce`, has `fexp2` of a load at component x).
     #[test]
-    fn a_product_by_a_constant_may_move() {
-        assert!(may_move(
+    fn a_product_by_a_constant_moves() {
+        assert!(moves(
             r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v_in0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
 impl main {
@@ -1302,7 +1808,8 @@ impl main {
                 // succs: b1
     block b1:
 }
-"
+",
+            &["fmul"]
         ));
     }
 
@@ -1311,7 +1818,7 @@ impl main {
     /// Mesa moves nothing (no print follows until `nir_opt_vectorize_io`).
     #[test]
     fn a_comparison_does_not_move() {
-        assert!(!may_move(
+        assert!(!moves(
             r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
 impl main {
@@ -1328,7 +1835,8 @@ impl main {
                // succs: b1
     block b1:
 }
-"
+",
+            &["fneu", "b2f32"]
         ));
     }
 
@@ -1339,7 +1847,7 @@ impl main {
     /// variants at selection are Mesa's with no expression moved.
     #[test]
     fn a_sum_of_an_unmovable_product_does_not_move() {
-        assert!(!may_move(
+        assert!(!moves(
             r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
 impl main {
@@ -1357,7 +1865,8 @@ impl main {
                // succs: b1
     block b1:
 }
-"
+",
+            &["fmul", "fadd", "ffma"]
         ));
     }
 }
