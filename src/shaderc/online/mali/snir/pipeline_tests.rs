@@ -594,6 +594,39 @@ fn uniform_arrays_take_the_programs_last_element() {
     }
 }
 
+/// A mediump float uniform is float16 on panfrost (`lower_precision`
+/// with `fp16_const_buffers`, lower_precision.cpp:1022-1035; pan_screen.c:
+/// 588), so `nir_lower_io` and `nir_lower_uniforms_to_ubo` make a 16-bit
+/// `load_ubo`: alu_transc (the fragment shader's `mediump vec4 u_a`, a
+/// `16x4` load of range 8) and vsfp16_19_vec4 (the vertex shader's
+/// `mediump vec4 offs`). Both vertex variants and the fragment shader are
+/// Mesa's.
+#[test]
+fn mediump_uniforms_load_16_bits() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    for n in ["alu_transc", "vsfp16_19_vec4"] {
+        let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
+        let v = pair_verdicts(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("vs.position.nir"),
+            &read("vs.varying.nir"),
+        );
+        assert_eq!(v, [Verdict::Equal, Verdict::Equal], "{n}");
+        let f = fragment_verdict(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("fs.nir"),
+            None,
+        );
+        assert_eq!(f, Verdict::Equal, "{n}");
+    }
+}
+
 /// All pairs of a directory of Mesa's texts (`nir_refs.sh --texts`:
 /// `<dir>/<pair>/{vs.ssa.raw, fs.ssa.raw, vs.position.select.nir,
 /// vs.varying.select.nir}`), when `SNIR_PIPELINE_TEXTS` names it: the

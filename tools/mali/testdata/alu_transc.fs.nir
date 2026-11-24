@@ -1,0 +1,27 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+16x4 %1 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+32 %2 = f2f32 %1.x
+32 %3 = fsin %2
+16 %4 = f2f16 %3
+32 %5 = f2f32 %1.y
+32 %6 = fcos %5
+16 %7 = f2f16 %6
+32 %8 = f2f32 %1.z
+32 %9 = flog2 %8
+16 %10 = f2f16 %9
+16 %11 = load_const (0x3400 = 0.250000)
+16 %12 = fmul %10, %11 (0.250000)
+32 %13 = f2f32 %1.w
+32 %14 = fexp2 %13
+16 %15 = f2f16 %14
+32 %16 = @load_cumulative_coverage_pan
+32 %17 = @atest_pan (%16, %15)
+64 %18 = @load_blend_descriptor_pan (base=0)
+16x4 %19 = vec4 %4, %7, %12, %15
+@blend_pan (%17, %18, %19) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
