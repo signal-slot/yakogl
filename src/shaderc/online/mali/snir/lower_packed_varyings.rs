@@ -28,18 +28,21 @@
 //! - a fragment shader's input is copied out of its slots at the start of
 //!   `main` (`lower_packed_inputs`, :957-992).
 //!
-//! A vector that crosses a slot boundary is "double parked": its left
-//! and right parts are copied separately (`lower_varying`, :674-818). The
+//! A matrix is copied column by column (`lower_arraylike`, :578-626), each
+//! column of the variable through a `deref_array` of a constant index and
+//! named `name[i]`. A vector that crosses a slot boundary is "double
+//! parked": its left and right parts are copied separately
+//! (`lower_varying`, :674-818). The
 //! pass ends with `nir_lower_global_vars_to_local` and
 //! `nir_fixup_deref_modes` (:1048-1049), which the caller runs. Mesa
 //! calls none of it with `NIR_PASS`, so it prints nothing.
 //!
 //! Refused by name (the link of an ES 2 program on panfrost reaches none
 //! of them once [`super::link_varyings::Placement::finals`] accepts its
-//! varyings): a varying that is not a 32-bit float scalar or vector
-//! (`lower_arraylike` for arrays and matrices, the struct members, the
-//! 64-bit and integer casts of `bitwise_assign_pack`), and a varying
-//! whose place or slots the places do not give.
+//! varyings): a varying that is not a 32-bit float scalar, vector or
+//! matrix (arrays, the struct members, the 64-bit and integer casts of
+//! `bitwise_assign_pack`), and a varying whose place or slots the places
+//! do not give.
 
 use super::super::MaliError;
 use super::link_varyings::{Final, Place};
@@ -179,15 +182,15 @@ fn needs_lowering(st: &State, var: &Var) -> R<Option<Final>> {
     if !p.fin.packed {
         return Ok(None);
     }
-    /* the casts of bitwise_assign_pack and the arrays, matrices and
-     * structures of lower_varying are not ported */
+    /* the casts of bitwise_assign_pack and the arrays and structures of
+     * lower_varying are not ported */
     let t = var.ty;
-    if t.base != BaseType::Float || t.array != 0 || t.cols != 1 || t.vec == 0 || t.vec > 4 {
+    if t.base != BaseType::Float || t.array != 0 || t.vec == 0 || t.vec > 4 || t.cols == 0 || t.cols > 4 {
         return refuse(
-            "a varying other than a 32-bit float scalar or vector (arrays, matrices, structures, integer casts)",
+            "a varying other than a 32-bit float scalar, vector or matrix (arrays, structures, integer casts)",
         );
     }
-    if u32::from(t.vec) != u32::from(p.fin.comps) {
+    if u32::from(t.vec) * u32::from(t.cols) != u32::from(p.fin.comps) {
         return refuse("a varying whose place has another component count than its type");
     }
     Ok(Some(p.fin))
@@ -226,7 +229,7 @@ fn pack_output_var(st: &mut State, sh: &mut Shader, at: Cursor, v: VarId, fin: F
     let mut b = Builder::at(sh, at);
     let unpacked = Unpacked { var: v, deref: b.deref_var(v)? };
     let fine = (fin.location * 4 + i32::from(fin.frac)) as u32;
-    lower_varying(st, &mut b, Part::Out(None), u32::from(ty.vec), fine, unpacked, name.as_str())?;
+    lower_varying(st, &mut b, Part::Out(None), ty, fine, unpacked, name.as_str())?;
     Ok(())
 }
 
@@ -242,12 +245,13 @@ fn lower_input_var(st: &mut State, sh: &mut Shader, at: Cursor, v: VarId, fin: F
     let mut b = Builder::at(sh, at);
     let unpacked = Unpacked { var: v, deref: b.deref_var(v)? };
     let fine = (fin.location * 4 + i32::from(fin.frac)) as u32;
-    lower_varying(st, &mut b, Part::In(!0), u32::from(ty.vec), fine, unpacked, name.as_str())?;
+    lower_varying(st, &mut b, Part::In(!0), ty, fine, unpacked, name.as_str())?;
     Ok(b.cursor)
 }
 
-/// The varying being lowered, now a shader temporary, and the deref of it
-/// its copies use (`unpacked_var`, `unpacked_var_deref`).
+/// The varying being lowered, now a shader temporary, and the deref of
+/// the part of it the copies use (`unpacked_var`, `unpacked_var_deref`: of
+/// the whole variable, or of a matrix's column).
 #[derive(Clone, Copy)]
 struct Unpacked {
     var: VarId,
@@ -265,19 +269,68 @@ enum Part {
     In(u32),
 }
 
-/// `lower_varying` (:674-818) of a part of `comps` components of a 32-bit
-/// float scalar or vector ([`needs_lowering`]) from the component `fine`
+/// `lower_arraylike` (:578-626) of a matrix of 32-bit floats (no padding:
+/// `dmul` is 1), not a geometry shader's input: each column in turn, the
+/// variable's column through a `deref_array` of a constant index (a
+/// `load_const` inserted before it) and named `name[i]`. Returns the
+/// component after the matrix.
+fn lower_arraylike(
+    st: &mut State,
+    b: &mut Builder,
+    part: Part,
+    ty: Type,
+    fine: u32,
+    unpacked: Unpacked,
+    name: &str,
+) -> R<u32> {
+    let column = Type::vec(ty.base, ty.vec);
+    let mut fine = fine;
+    for i in 0..ty.cols {
+        let index = b.imm(32, u64::from(i))?;
+        let at = b.sh.deref_array_create(unpacked.deref, index)?;
+        b.insert(at)?;
+        let element = Unpacked { var: unpacked.var, deref: b.sh.instr(at).def };
+        let mut digits = [0u8; 3];
+        let sub = Name::of(&[name, "[", decimal(u32::from(i), &mut digits), "]"])?;
+        fine = lower_varying(st, b, part, column, fine, element, sub.as_str())?;
+    }
+    Ok(fine)
+}
+
+/// `%d` of `n` (below 1000), written into `buf`.
+fn decimal(n: u32, buf: &mut [u8; 3]) -> &str {
+    let mut k = buf.len();
+    let mut n = n;
+    loop {
+        k -= 1;
+        buf[k] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 || k == 0 {
+            break;
+        }
+    }
+    core::str::from_utf8(&buf[k..]).unwrap_or("")
+}
+
+/// `lower_varying` (:674-818) of a part of type `ty` (a 32-bit float
+/// scalar, vector or matrix, [`needs_lowering`]) from the component `fine`
 /// (in floats: `VARYING_SLOT_*` * 4 + component) on. Returns the component
 /// after the part.
 fn lower_varying(
     st: &mut State,
     b: &mut Builder,
     part: Part,
-    comps: u32,
+    ty: Type,
     fine: u32,
     unpacked: Unpacked,
     name: &str,
 ) -> R<u32> {
+    if ty.cols > 1 {
+        /* Matrices are packed/unpacked by considering each column vector
+         * in sequence (:705-712). */
+        return lower_arraylike(st, b, part, ty, fine, unpacked, name);
+    }
+    let comps = u32::from(ty.vec);
     if comps + fine % 4 > 4 {
         /* This vector is going to be "double parked" across two varying
          * slots, so handle it as two separate assignments (:732-808).
@@ -325,7 +378,7 @@ fn lower_varying(
             }
             Part::In(_) => Part::In(((1 << left) - 1) << offset),
         };
-        let fine = lower_varying(st, b, left_part, left, fine, unpacked, sub.as_str())?;
+        let fine = lower_varying(st, b, left_part, Type::vec(ty.base, left as u8), fine, unpacked, sub.as_str())?;
         let sub = Name::of(&[name, ".", lanes(&right_name[..right as usize])])?;
         let right_part = match part {
             Part::Out(rhs) => {
@@ -337,7 +390,7 @@ fn lower_varying(
             }
             Part::In(_) => Part::In(((1 << right) - 1) << (left + offset)),
         };
-        return lower_varying(st, b, right_part, right, fine, unpacked, sub.as_str());
+        return lower_varying(st, b, right_part, Type::vec(ty.base, right as u8), fine, unpacked, sub.as_str());
     }
 
     /* No special handling is necessary; (un)pack the old varying (now
