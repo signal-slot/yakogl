@@ -2225,12 +2225,6 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
     }
 
-    /// Whether the block holds a phi: [`Shader::opt_constant_if`] refuses
-    /// one in the block after its `if`.
-    fn block_has_phi(&self, b: BlockId) -> bool {
-        self.block_instrs(b).any(|i| matches!(self.instr(i).kind, Kind::Phi))
-    }
-
     /// `rewrite_phi_preds` (:200-211): in each phi of `b`, the first source
     /// from `old_pred` now comes from `new_pred`.
     fn rewrite_phi_preds(&mut self, b: BlockId, old_pred: BlockId, new_pred: BlockId) {
@@ -2453,70 +2447,6 @@ impl<'r, 'a> Shader<'r, 'a> {
             self.unlink_block_successors(before);
             self.link_blocks(before, header, BlockId::NONE)?;
         }
-        Ok(())
-    }
-
-    /// `opt_constant_if` (nir_opt_dead_cf.c:71-117) of an `if` in the
-    /// function body of the shape of [`Shader::flat_ifs`], whose block
-    /// after it holds no phi: the side the condition takes is pasted after
-    /// the `if` and the `if` is removed (`nir_cf_list_extract`,
-    /// `nir_cf_reinsert`, `nir_cf_node_remove`). The blocks before and
-    /// after the `if` and the taken side become one block (the stitching
-    /// of nir_control_flow.c), in that order; the other side's
-    /// instructions leave with their sources, and the condition leaves its
-    /// def's uses. Use lists do not change otherwise.
-    pub fn opt_constant_if(&mut self, nif: CfId, condition: bool) -> Result<(), MaliError> {
-        let CfKind::If { cond, .. } = self.cf(nif).kind else { return Err(MaliError::ControlFlow) };
-        let (prev, next) = (self.cf(nif).prev, self.cf(nif).next);
-        let (CfKind::Block(before), CfKind::Block(after)) = (self.cf(prev).kind, self.cf(next).kind) else {
-            return Err(MaliError::ControlFlow);
-        };
-        if !self.cf(nif).parent.is_none() || self.block_has_phi(after) {
-            return Err(MaliError::ControlFlow);
-        }
-        let ib = self.if_blocks(nif);
-        if ib.first_then != ib.last_then || ib.first_else != ib.last_else {
-            return Err(MaliError::ControlFlow);
-        }
-        let (taken, other) = if condition { (ib.first_then, ib.first_else) } else { (ib.first_else, ib.first_then) };
-        /* the other side's instructions (cleanup_cf_node) */
-        let mut i = self.block(other).first;
-        while !i.is_none() {
-            let n = self.instr(i).next;
-            self.instr_remove(i);
-            i = n;
-        }
-        if self.srcs[cond.ix()].linked {
-            self.use_unlink(cond);
-        }
-        /* the successors: before -> sides -> after -> after's successors
-         * becomes before -> after's successors */
-        self.unlink_block_successors(before);
-        self.unlink_block_successors(taken);
-        self.unlink_block_successors(other);
-        let [s0, s1] = self.block(after).succ;
-        self.unlink_block_successors(after);
-        self.link_blocks(before, s0, s1)?;
-        /* the instructions, in order, into the block before */
-        for b in [taken, after] {
-            let mut i = self.block(b).first;
-            while !i.is_none() {
-                let n = self.instr(i).next;
-                self.instr_append_to(before, i);
-                i = n;
-            }
-            self.blocks[b.ix()].first = InstrId::NONE;
-            self.blocks[b.ix()].last = InstrId::NONE;
-        }
-        /* the cf list: the if and the block after it go */
-        let after_next = self.cf(next).next;
-        self.cfs[prev.ix()].next = after_next;
-        if after_next.is_none() {
-            self.imp.body.last = prev;
-        } else {
-            self.cfs[after_next.ix()].prev = prev;
-        }
-        self.imp.valid_metadata = metadata::NONE;
         Ok(())
     }
 
