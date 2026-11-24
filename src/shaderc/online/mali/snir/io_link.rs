@@ -31,6 +31,7 @@
 //! caller's [`VaryingLink`] facts), and refuses every other case.
 
 use super::super::MaliError;
+use super::io_offset;
 use super::nir_builder::{channels, src_as_const, vec};
 use super::{
     metadata, mode, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix, Kind,
@@ -298,8 +299,9 @@ const INTERP_MODE_SMOOTH: i32 = 1;
 /// step: `st_nir_assign_uniform_locations` (:135-173) gives each uniform
 /// its dword in the parameter list (the variables in list order, each
 /// `glsl_count_dword_slots` dwords), `nir_lower_io` of `nir_var_uniform`
-/// makes each `load_deref` a `load_uniform` after a constant offset of 0,
-/// and `nir_lower_uniforms_to_ubo(dword_packed)`
+/// makes each `load_deref` a `load_uniform` after its offset in dwords
+/// ([`io_offset::io_offset`]: a constant 0, then each array or matrix
+/// element's index times its size), and `nir_lower_uniforms_to_ubo(dword_packed)`
 /// (nir_lower_uniforms_to_ubo.c:45-110) makes that a `load_ubo` of UBO 0
 /// after its index, the offset times 4 (`nir_amul_imm`: an `ishl` by 2) and
 /// the base in bytes (`nir_iadd_imm`, none for 0). The two passes run
@@ -307,8 +309,9 @@ const INTERP_MODE_SMOOTH: i32 = 1;
 /// `load_uniform` (not in the generated table) is never made. Returns
 /// (`nir_lower_io`'s progress, `nir_lower_uniforms_to_ubo`'s).
 ///
-/// Refused: a sampler uniform (`st_nir_lower_samplers`), a uniform read
-/// through an array or matrix element.
+/// Refused: a sampler uniform (`st_nir_lower_samplers`), a read known to
+/// be out of bounds (`nir_lower_io` makes it a zero), a read of a vector
+/// component through a deref.
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
@@ -332,13 +335,11 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
         if dr.modes != mode::UNIFORM {
             return Ok(false);
         }
-        if dr.deref_type != DerefType::Var {
-            return refuse(PASS, "a uniform read through an array or matrix element");
+        let deref = sh.src_def(sh.instr_src(i, 0));
+        if io_offset::known_out_of_bounds(sh, deref) {
+            return refuse(PASS, "a uniform read known to be out of bounds");
         }
         let var = *sh.var(dr.var);
-        if var.ty.array != 0 || var.ty.cols != 1 {
-            return refuse(PASS, "a uniform of an array or matrix type");
-        }
         let d = sh.instr(i).def;
         let (comps, bits) = (sh.def(d).comps, sh.def(d).bits);
         if bits != 32 {
@@ -347,8 +348,8 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
         let base = var.driver_location as i32;
         let range = type_size_dwords(var.ty) as i32;
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
-        /* nir_lower_io: get_io_offset's nir_imm_int(b, 0) */
-        let uniform_offset = b.imm(32, 0)?;
+        /* nir_lower_io: get_io_offset */
+        let uniform_offset = io_offset::io_offset(&mut b, PASS, deref, type_size_dwords)?;
         /* nir_lower_uniforms_to_ubo, multiplier 4 */
         let ubo_idx = b.imm(32, 0)?;
         let two = b.imm(32, 2)?;
@@ -357,6 +358,12 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             let c = b.imm(32, (base * 4) as u64)?;
             offset = b.alu(NirOp::Iadd, &[offset.into(), c.into()])?;
         }
+        /* the alignment: Mesa's own sum for a constant offset source
+         * (the offset itself, not times 4), else the multiplier */
+        let (align_mul, align_offset) = match io_offset::as_const(b.sh, uniform_offset) {
+            Some(c) => (NIR_ALIGN_MUL_MAX, (c as i32 + base * 4) % NIR_ALIGN_MUL_MAX),
+            None => (4.max(bits as i32 / 8), 0),
+        };
         let load = b.intrinsic(
             NirIntrinsic::LoadUbo,
             comps,
@@ -364,9 +371,8 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
             &[ubo_idx, offset],
             &[
                 Ix::Set(NirIndex::Access, 0),
-                /* the offset source (a load_const) is constant */
-                Ix::Set(NirIndex::AlignMul, NIR_ALIGN_MUL_MAX),
-                Ix::Set(NirIndex::AlignOffset, (base * 4) % NIR_ALIGN_MUL_MAX),
+                Ix::Set(NirIndex::AlignMul, align_mul),
+                Ix::Set(NirIndex::AlignOffset, align_offset),
                 Ix::Set(NirIndex::RangeBase, base * 4),
                 Ix::Set(NirIndex::Range, range * 4),
             ],

@@ -64,6 +64,7 @@ pub mod io_fs;
 #[cfg(test)]
 mod io_fs_tests;
 pub mod io_link;
+pub mod io_offset;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;

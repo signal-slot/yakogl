@@ -345,6 +345,12 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       nir_recompute_io_bases.c, nir_opt_varyings.c, nir_opt_vectorize_io.c,
       nir_unlower_io_to_vars.c); Copyright (C) 2020 Google, Inc.
       (nir_recompute_io_bases.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/io_offset.rs: transcribed from
+      src/compiler/nir/nir_lower_io.c (get_io_offset), nir_deref.c
+      (nir_deref_instr_is_known_out_of_bounds) and nir_builder.h
+      (nir_amul_imm). Copyright (C) 2014, 2018 Intel Corporation
+      (nir_lower_io.c, nir_deref.c); Copyright (C) 2014-2015 Broadcom
+      (nir_builder.h); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/opt_load_store_vectorize.rs: transcribed
       from src/compiler/nir/nir_opt_load_store_vectorize.c,
       nir_range_analysis.c and src/panfrost/compiler/bifrost/bifrost_nir.c
