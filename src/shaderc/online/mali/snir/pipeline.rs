@@ -66,10 +66,11 @@ use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
 use super::opt_sink::move_options as mv;
 use super::{
-    io_fs, lower_alu_width, lower_flrp, lower_load_const_to_scalar, lower_mediump_io, lower_undef_to_zero,
-    lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop, opt_cse, opt_dce, opt_load_store_vectorize,
-    opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType, Builder,
-    CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
+    lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop, opt_cse, opt_dce,
+    opt_load_store_vectorize, opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
+    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -637,7 +638,7 @@ fn postprocess_tail(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "nir_lower_idiv", no_int_division)?;
     run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
     run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
-    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
+    run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
     run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
     run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
@@ -673,7 +674,7 @@ fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "pan_nir_fuse_io_cvt", no_fusable_io_cvt)?;
     while run.pass(sh, "nir_opt_algebraic", algebraic)? {}
     run.guard(sh, "nir_lower_int64", int64_native)?;
-    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
+    run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
     let mut late = true;
     while late {
         late = late_algebraic_round(run, sh)?;
@@ -1826,26 +1827,6 @@ fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `nir_lower_bit_size` with `bi_lower_bit_size` (bifrost_nir.c:34-98) on
-/// v10 finds nothing: it widens the transcendental and bit-count
-/// operations of a source other than 32-bit.
-fn no_bit_size_lowering(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match alu_op(sh, i) {
-        Some(
-            NirOp::Fexp2
-            | NirOp::Flog2
-            | NirOp::Fpow
-            | NirOp::Fsin
-            | NirOp::Fcos
-            | NirOp::BitCount
-            | NirOp::BitfieldReverse,
-        ) if sh.def(sh.src_def(sh.instr_src(i, 0))).bits != 32 => {
-            refuse(pass, "a transcendental or bit-count operation of other than 32 bits")
-        }
-        _ => Ok(()),
-    })
-}
-
 /// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:72-110) finds nothing: it
 /// acts on a mediump `load_var_buf_pan` (`pan_nir_resize_varying_io`
 /// clears the mark of every load the layout has) and on textures.
@@ -2057,17 +2038,24 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
 
     /// The point size passes `nir_opt_varyings` untouched and is stored
     /// through an `f2f16` (its slot is 16-bit in the layout,
-    /// `pan_nir_resize_varying_io`); the 16-bit operations after it are
-    /// not ported (`nir_lower_bit_size` with `bi_lower_bit_size`).
+    /// `pan_nir_resize_varying_io`), which the late passes fold into a
+    /// 16-bit constant for the position variant's point size store (as
+    /// Mesa's prints of psiz_copy_const).
     #[test]
-    fn a_point_size_stops_at_its_16_bit_conversion() {
+    fn a_point_size_is_stored_in_16_bits() {
         let t = vs(
             "decl_var shader_out INTERP_MODE_NONE none highp float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)\n",
             "    32    %3 = deref_var &gl_PointSize (shader_out highp float)
     32    %4 = load_const (0x3f800000 = 1.000000)
                @store_deref (%3, %4) (wrmask=x, access=none)\n",
         );
-        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), refused("nir_lower_bit_size", "an 8- or 16-bit operation"));
+        let mut buf = vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, t);
+        assert_eq!(vertex(&mut sh, Variant::Position, &opts(Some(&[]), Some(&[])), None), Ok(()));
+        let text = parse::printed(&mut sh);
+        assert!(text.contains("16    %31 = load_const (0x3c00 = 1.000000 = 15360)"), "{text}");
+        assert!(text.contains("@store_global_psiz_pan (%31 (0x3c00), %30)"), "{text}");
     }
 
     // ---- the guards a whole run meets later than an earlier refusal; each
@@ -2164,21 +2152,6 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
             assert_eq!(
                 int64_native(sh, "nir_lower_int64"),
                 refused("nir_lower_int64", "a 64-bit operation other than iadd and pack_64_2x32")
-            );
-        });
-        with_shader(&mut |sh| {
-            let at = sh.after_impl();
-            let mut b = Builder::at(sh, at);
-            let x = b.imm(16, 1).unwrap();
-            b.alu(NirOp::Iadd, &[x.into(), x.into()]).unwrap();
-            assert_eq!(no_bit_size_lowering(sh, "nir_lower_bit_size"), Ok(()), "a 16-bit iadd stays on v10");
-            let at = sh.after_impl();
-            let mut b = Builder::at(sh, at);
-            let x = b.imm(16, 0x3c00).unwrap();
-            b.alu(NirOp::Fexp2, &[x.into()]).unwrap();
-            assert_eq!(
-                no_bit_size_lowering(sh, "nir_lower_bit_size"),
-                refused("nir_lower_bit_size", "a transcendental or bit-count operation of other than 32 bits")
             );
         });
         with_shader(&mut |sh| {
