@@ -47,6 +47,8 @@
 //! generated from Mesa's Python by tools/mali/gen_nir_tables.py.
 
 pub mod builtins;
+#[cfg(test)]
+mod cf_tests;
 pub mod fold;
 mod fold_helpers;
 pub(crate) mod fold_libm;
@@ -88,8 +90,13 @@ pub mod opt_constant_folding;
 pub mod opt_copy_prop;
 pub mod opt_cse;
 pub mod opt_dce;
+pub mod opt_dead_cf;
+pub mod opt_if;
 pub mod opt_load_store_vectorize;
 pub mod opt_move;
+pub mod opt_peephole_select;
+pub mod opt_phi_precision;
+pub mod opt_remove_phis;
 pub mod opt_shrink_vectors;
 pub mod opt_sink;
 pub mod opt_undef;
