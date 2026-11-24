@@ -670,41 +670,43 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
     imx95-verdin-mallow.dtsi, imx95-clock.h and imx95-power.h (torvalds/linux
     65e4fd942f72; GPL-2.0-or-later OR MIT, Copyright NXP and Toradex), used
     under MIT as facts, no text copied.
-15. The binary32 math functions of glibc 2.44 (sysdeps/ieee754/flt-32)
-    src/shaderc/online/mali/snir/fold_libm.rs ports glibc's sinf, cosf,
-    exp2f, log2f, powf, expf, logf, asinf, acosf, atanf and atan2f, so that
-    the constant folds give glibc's bits.
-    a. sinf, cosf, exp2f, log2f, powf, expf, logf: glibc's s_sinf.c,
-       s_cosf.c, s_sincosf.h, sincosf_poly.h, s_sincosf_data.c, e_exp2f.c,
-       e_exp2f_data.c, e_log2f.c, e_log2f_data.c, e_powf.c,
-       e_powf_log2_data.c, e_expf.c, e_logf.c, e_logf_data.c and
-       math_config.h. In glibc these files carry the LGPL-2.1-or-later
-       header of the Free Software Foundation. The algorithms and tables are
-       Arm's optimized-routines (https://github.com/ARM-software/
-       optimized-routines), and the port uses them under that project's
-       licence: MIT OR Apache-2.0 WITH LLVM-exception, used under MIT
-       (LICENSES/MIT.txt). Release v26.07 has every table entry and
-       polynomial coefficient of the glibc files above, in math/sinf.c, cosf.c, sincosf.h, sincosf_data.c,
-       exp2f.c, exp2f_data.c, log2f.c, log2f_data.c, powf.c,
-       powf_log2_data.c, expf.c, logf.c, logf_data.c and math_config.h.
-       Copyright (c) 2017-2026, Arm Limited (the files' own lines range
-       from 2017-2018 to 2017-2026).
-    b. asinf: glibc's e_asinf.c and s_asincosf_data.c, copied by glibc from
-       the CORE-MATH project (src/binary32/asin/asinf.c, revision bc385c2).
-       Licence: MIT (LICENSES/MIT.txt), in the files themselves.
-       Copyright (c) 2023-2024 Alexei Sibidanov.
-    c. acosf: glibc's e_acosf.c (with s_asincosf_data.c), copied by glibc
-       from the CORE-MATH project (src/binary32/acos/acosf.c, revision
-       56dd347). Licence: MIT (LICENSES/MIT.txt), in the file itself.
-       Copyright (c) 2023-2024 Alexei Sibidanov.
-    d. atanf: glibc's s_atanf.c, copied by glibc from the CORE-MATH project
-       (src/binary32/atan/atanf.c, revision a8066a5). Licence: MIT
-       (LICENSES/MIT.txt), in the file itself. Copyright (c) 2022-2024
-       Alexei Sibidanov.
-    e. atan2f: glibc's e_atan2f.c, copied by glibc from the CORE-MATH
-       project (src/binary32/atan2/atan2f.c, revision 9b28a4a). Licence:
-       MIT (LICENSES/MIT.txt), in the file itself. Copyright (c) 2022-2024
-       Alexei Sibidanov and Paul Zimmermann.
+15. Arm optimized-routines and CORE-MATH: binary32 math functions.
+    src/shaderc/online/mali/snir/fold_libm.rs translates sinf, cosf,
+    exp2f, log2f, powf, expf, logf, asinf, acosf, atanf and atan2f from the
+    MIT texts below. Mesa's constant folds call the host's libm, so the
+    results must equal the bits of glibc 2.44's libm; glibc is run as that
+    reference only, and no line is translated from a glibc file that
+    carries only the LGPL-2.1-or-later header.
+    a. sinf, cosf, exp2f, log2f, powf, expf, logf: Arm's optimized-routines
+       (https://github.com/ARM-software/optimized-routines), release v26.07,
+       math/sinf.c, cosf.c, sincosf.h, sincosf_data.c, exp2f.c,
+       exp2f_data.c, log2f.c, log2f_data.c, powf.c, powf_common.h,
+       powf_log2_data.c, expf.c, logf.c, logf_data.c, math_config.h and
+       math_errf.c. Licence: MIT OR Apache-2.0 WITH LLVM-exception, used
+       under MIT (LICENSES/MIT.txt). The files carry: Copyright (c)
+       2017-2025, Arm Limited (exp2f.c, log2f.c, logf.c, expf.c,
+       math_config.h); Copyright (c) 2017-2026, Arm Limited (powf.c);
+       Copyright (c) 2026, Arm Limited (powf_common.h); Copyright (c)
+       2018-2024, Arm Limited (sinf.c, cosf.c, sincosf.h); Copyright (c)
+       2018-2019, Arm Limited (sincosf_data.c); Copyright (c) 2017-2018,
+       Arm Limited (exp2f_data.c, log2f_data.c); Copyright (c) 2017-2019,
+       Arm Limited (powf_log2_data.c); Copyright (c) 2017-2024, Arm Limited
+       (logf_data.c); Copyright (c) 2017-2020, Arm Limited (math_errf.c).
+    b. asinf, acosf, atanf, atan2f: the CORE-MATH project
+       (https://gitlab.inria.fr/core-math/core-math), in the copies glibc
+       2.44 carries with CORE-MATH's MIT text in the files themselves.
+       Licence: MIT (LICENSES/MIT.txt).
+       asinf: src/binary32/asin/asinf.c, revision bc385c2 (glibc's
+       e_asinf.c, s_asincosf_data.c). Copyright (c) 2023-2024 Alexei
+       Sibidanov.
+       acosf: src/binary32/acos/acosf.c, revision 56dd347 (glibc's
+       e_acosf.c, with s_asincosf_data.c). Copyright (c) 2023-2024 Alexei
+       Sibidanov.
+       atanf: src/binary32/atan/atanf.c, revision a8066a5 (glibc's
+       s_atanf.c). Copyright (c) 2022-2024 Alexei Sibidanov.
+       atan2f: src/binary32/atan2/atan2f.c, revision 9b28a4a (glibc's
+       e_atan2f.c). Copyright (c) 2022-2024 Alexei Sibidanov and Paul
+       Zimmermann.
     The port is Apache-2.0 AND MIT.
 
 Material written after GPL-only sources (Linux display, v3d and
