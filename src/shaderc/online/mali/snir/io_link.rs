@@ -386,20 +386,30 @@ const INTERP_MODE_FLAT: u8 = 2;
 /// A 16-bit load stays 16-bit through both passes (the `load_ubo` takes
 /// the load's bit size, nir_lower_uniforms_to_ubo.c:79-81).
 ///
-/// Refused: a sampler uniform (`st_nir_lower_samplers`), a read known to
-/// be out of bounds (`nir_lower_io` makes it a zero), a read of a vector
-/// component through a deref, a 64-bit load.
+/// A sampler uniform takes no dword: its `driver_location` is its first
+/// sampler unit (`glsl_count_attribute_slots`: one per element), and no
+/// `load_deref` reads it (its derefs are a texture instruction's, which
+/// `gl_nir_lower_samplers` lowers).
+///
+/// Refused: a read known to be out of bounds (`nir_lower_io` makes it a
+/// zero), a read of a vector component through a deref, a 64-bit load.
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
     let mut dword = 0u32;
+    let mut samplers = 0u32;
     for v in (0..n).map(VarId) {
         let var = *sh.var(v);
         if var.mode != mode::UNIFORM {
             continue;
         }
+        /* a sampler takes the next sampler unit, not a parameter
+         * (st_nir_assign_uniform_locations :144-150; add_parameter,
+         * gl_nir_link_uniforms.c:745-747, adds no opaque type) */
         if matches!(var.ty.base, BaseType::Sampler(_)) {
-            return refuse("st_nir_lower_samplers", "a sampler uniform");
+            sh.var_mut(v).driver_location = samplers;
+            samplers += var.ty.array.max(1);
+            continue;
         }
         sh.var_mut(v).driver_location = dword;
         dword += type_size_dwords(var.ty);
@@ -1246,6 +1256,60 @@ mod tests {
     use super::super::parse::check;
     use super::super::{mode, Shader, Stage};
     use super::*;
+
+    /// A sampler uniform takes no dword: the vector after it is read at
+    /// dword 0 (`range_base=0`). tex_comp (fragment), Mesa's print before
+    /// the state tracker's `nir_lower_io` and after its
+    /// `nir_lower_uniforms_to_ubo`.
+    #[test]
+    fn a_sampler_uniform_takes_no_dword() {
+        check(Stage::Fragment, SAMPLER_BEFORE, Some(SAMPLER_AFTER), &mut |sh| lower_uniforms(sh).map(|p| p.0));
+    }
+
+    const SAMPLER_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D s (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp vec2 u (1, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &s (uniform lowp sampler2D)
+    32     %1 = load_const (0x00000000)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %4 = mov %3.x
+    32     %5 = mov %3.y
+    32x2   %6 = vec2 %4, %5
+    32     %7 = deref_var &u (uniform highp vec2)
+    32x2   %8 = @load_deref (%7) (access=none)
+    32x2   %9 = fmul %6, %8
+    16x4  %10 = (float16)tex %0 (texture_deref), %0 (sampler_deref), %9 (coord), 2D
+    32x4  %11 = f2f32 %10
+                @store_output (%11, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
+    const SAMPLER_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &s (uniform lowp sampler2D)
+    32     %1 = load_const (0x00000000)
+    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %4 = mov %3.x
+    32     %5 = mov %3.y
+    32x2   %6 = vec2 %4, %5
+    32     %7 = deref_var &u (uniform highp vec2)
+    32     %8 = load_const (0x00000000)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32    %10 = load_const (0x00000002)
+    32    %11 = ishl %8 (0x0), %10 (0x2)
+    32x2  %12 = @load_ubo (%9 (0x0), %11) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+    32x2  %13 = fmul %6, %12
+    16x4  %14 = (float16)tex %0 (texture_deref), %0 (sampler_deref), %13 (coord), 2D
+    32x4  %15 = f2f32 %14
+                @store_output (%15, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
 
     /// A fragment input's load gets its offset first and its barycentric
     /// after (`get_io_offset`, then `emit_load`). cmp_fne (fragment),
