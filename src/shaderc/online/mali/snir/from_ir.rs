@@ -1839,6 +1839,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         _ => "a matrix input varying",
                     }));
                 }
+                if !matches!(slot, IoSlot::Attrib(_)) && link_varyings::several_declarations(m.inputs, k) {
+                    return Err(shape("an array input varying"));
+                }
                 if self.inputs[k].is_none() {
                     let location = match slot {
                         IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
@@ -1869,6 +1872,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
         if cols > 1 {
             return Err(shape("a matrix output"));
+        }
+        if d.kind == IoKind::Varying && link_varyings::several_declarations(m.outputs, k) {
+            return Err(shape("an array output varying"));
         }
         if self.outputs[k].is_none() {
             /* the built-ins' precisions: builtin_variables.cpp:1371
