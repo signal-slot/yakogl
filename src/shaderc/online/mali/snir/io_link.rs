@@ -1121,8 +1121,8 @@ fn convergent(sh: &Shader, d: DefId, depth: u32) -> R<bool> {
 /// `tidy_up_convergent_varyings`), two varying stores of the same value
 /// (`deduplicate_outputs`), code the link moves
 /// (`backward_inter_shader_code_motion`), a constant the link gives the
-/// fragment shader, an unknown fragment shader, a point size output
-/// (`can_remove_varying`'s rules for it are not ported).
+/// fragment shader, an unknown fragment shader, an output other than
+/// the position, the point size and the generic varyings.
 pub fn opt_varyings(sh: &mut Shader, link: &VaryingLink) -> R<bool> {
     if sh.stage != Stage::Vertex {
         return refuse(VARYINGS, "nir_opt_varyings on the fragment shader");
@@ -1162,15 +1162,13 @@ pub fn opt_varyings(sh: &mut Shader, link: &VaryingLink) -> R<bool> {
     let generic = |sh: &Shader, i: InstrId| sh.io_semantics(i).unwrap_or_default().location >= VARYING_SLOT_VAR0;
     for &i in stores {
         let loc = sh.io_semantics(i).unwrap_or_default().location;
-        if loc != VARYING_SLOT_POS && loc < VARYING_SLOT_VAR0 {
-            return refuse(
-                VARYINGS,
-                if loc == VARYING_SLOT_PSIZ {
-                    "a point size output"
-                } else {
-                    "an output other than a position or a varying"
-                },
-            );
+        /* the position and the point size: can_remove_varying gives
+         * options_disable_all with a fragment shader consumer
+         * (nir_opt_varyings.c:1324-1327), so no subpass but
+         * link_no_signed_zero touches them (is_sz_sysval is false for
+         * both, :1148-1160) */
+        if loc != VARYING_SLOT_POS && loc != VARYING_SLOT_PSIZ && loc < VARYING_SLOT_VAR0 {
+            return refuse(VARYINGS, "an output other than a position, a point size or a varying");
         }
     }
     let has_varying = stores.iter().any(|&i| generic(sh, i));
