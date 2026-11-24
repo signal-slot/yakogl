@@ -201,11 +201,21 @@ fn umin_and_insert_u16_select_as_mesa() {
     rows_select_as_mesa(&UOPS);
 }
 
+/// `ldexp` of an fp32 value by an integer, `bi_ldexp_to(b, 32, dst, s0,
+/// s1)` (bifrost_compile.c:2957-2960): deqp_intval3_rsg_exp76_fs's
+/// `LDEXP.f32 r2, 0x3F800000, u2.w0`.
+const LDEXP: [(&str, Row); 1] = [("deqp_intval3_rsg_exp76_fs", row(Alu::Ldexp, 32, 1))];
+
+#[test]
+fn ldexp_selects_as_mesa() {
+    rows_select_as_mesa(&LDEXP);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 10] =
-        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8, &UOPS];
+    let lists: [&[(&str, Row)]; 11] =
+        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8, &UOPS, &LDEXP];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
