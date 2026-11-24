@@ -575,6 +575,8 @@ fn vs_link<'n>(
     })?;
     run.counts = counts;
 
+    /* gl_nir_link_glsl (gl_nir_linker.c:4141-4144, no NIR_PASS) */
+    run.guard(sh, "nir_lower_const_arrays_to_uniforms", no_constant_local_array)?;
     /* gl_nir_link_glsl: the unused uniforms (gl_nir_linker.c:4146-4152,
      * no NIR_PASS) */
     run.silent(sh, |sh| {
@@ -965,6 +967,8 @@ fn fs_link<'n>(
     })?;
     run.counts = counts;
 
+    /* gl_nir_link_glsl (gl_nir_linker.c:4141-4144, no NIR_PASS) */
+    run.guard(sh, "nir_lower_const_arrays_to_uniforms", no_constant_local_array)?;
     /* gl_nir_link_glsl: the unused uniforms (gl_nir_linker.c:4146-4152,
      * no NIR_PASS) */
     run.silent(sh, |sh| {
@@ -1650,6 +1654,114 @@ fn vars_written_once(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
+/// `nir_lower_const_arrays_to_uniforms` (nir_lower_const_arrays_to_uniforms.c:
+/// 237-405; called at gl_nir_linker.c:4141-4144, `GLSLLowerConstArrays`
+/// is `prefer_imm_arrays_as_constbuf`, true by default, u_screen.c:121)
+/// finds nothing: no function temporary array of 32-bit elements
+/// (:144-152) is constant in its sense (:296-357): every store a
+/// constant at a constant index, all in one block, before any load, and
+/// no complex use of the variable's deref. Such an array becomes a
+/// hidden uniform with an initializer (issue #11939, not ported). With
+/// more than one block the dominance of its loads (:346-350) is not
+/// modelled, so a candidate there is refused under its own name.
+fn no_constant_local_array(sh: &Shader, pass: &'static str) -> R<()> {
+    #[derive(Clone, Copy)]
+    struct Info {
+        constant: bool,
+        found_read: bool,
+        block: super::BlockId,
+    }
+    let n = sh.num_vars() as usize;
+    if n > 256 {
+        return refuse(pass, "more than 256 variables");
+    }
+    let mut info = [Info { constant: true, found_read: false, block: super::BlockId::NONE }; 256];
+    let mut blocks = 0usize;
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        blocks += 1;
+        for i in sh.block_instrs(b) {
+            match sh.instr(i).kind {
+                Kind::Deref(dr) => {
+                    if dr.deref_type == DerefType::Var
+                        && dr.modes == mode::FUNCTION_TEMP
+                        && lower_vars_to_ssa::deref_instr_has_complex_use(sh, i)
+                    {
+                        info[dr.var.0 as usize].constant = false;
+                    }
+                }
+                Kind::Intrinsic { op: op @ (NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref), .. } => {
+                    let d = sh.src_def(sh.instr_src(i, 0));
+                    let Kind::Deref(dr) = sh.instr(sh.def_instr(d)).kind else {
+                        return refuse(pass, "an access through a non-deref");
+                    };
+                    if dr.modes != mode::FUNCTION_TEMP {
+                        continue;
+                    }
+                    let v = &mut info[dr.var.0 as usize];
+                    if !v.constant {
+                        continue;
+                    }
+                    if op == NirIntrinsic::StoreDeref {
+                        if v.block.is_none() {
+                            v.block = b;
+                        }
+                        let value = sh.src_def(sh.instr_src(i, 1));
+                        let is_const = matches!(sh.instr(sh.def_instr(value)).kind, Kind::LoadConst { .. });
+                        if !is_const || v.found_read || b != v.block || deref_has_indirect(sh, d) {
+                            v.constant = false;
+                        }
+                    } else {
+                        /* in one block, the store block dominates the
+                         * load's when there is one */
+                        if v.block.is_none() {
+                            v.constant = false;
+                        }
+                        v.found_read = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    for (k, v) in info.iter().enumerate().take(n) {
+        let var = sh.var(super::VarId(k as u32));
+        if var.mode != mode::FUNCTION_TEMP || var.ty.array == 0 || !v.constant {
+            continue;
+        }
+        if !matches!(var.ty.base, super::BaseType::Float | super::BaseType::Int | super::BaseType::Uint) {
+            continue;
+        }
+        if blocks > 1 {
+            return refuse(pass, "a local array that may be constant, in a shader with control flow");
+        }
+        return refuse(pass, "a constant local array (it becomes a hidden uniform, issue #11939)");
+    }
+    Ok(())
+}
+
+/// `nir_deref_instr_has_indirect` (nir_deref.c): an array step of the
+/// path with an index that is not a `load_const`.
+fn deref_has_indirect(sh: &Shader, mut d: super::DefId) -> bool {
+    while let Kind::Deref(dr) = sh.instr(sh.def_instr(d)).kind {
+        let i = sh.def_instr(d);
+        match dr.deref_type {
+            DerefType::Var => return false,
+            DerefType::Array | DerefType::PtrAsArray => {
+                let index = sh.src_def(sh.instr_src(i, 1));
+                if !matches!(sh.instr(sh.def_instr(index)).kind, Kind::LoadConst { .. }) {
+                    return true;
+                }
+            }
+            DerefType::Cast => return true,
+            _ => {}
+        }
+        d = sh.src_def(sh.instr_src(i, 0));
+    }
+    true
+}
+
 fn alu_op(sh: &Shader, i: InstrId) -> Option<NirOp> {
     match sh.instr(i).kind {
         Kind::Alu { op, .. } => Some(op),
@@ -2240,6 +2352,55 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
         f(&mut sh);
+    }
+
+    /// A local `float t[2]` filled with constants at constant indices and
+    /// read at an index known at run time: Mesa's link makes it a hidden
+    /// uniform (`nir_lower_const_arrays_to_uniforms`), which is refused; a
+    /// store of a value that is not a constant keeps it a temporary.
+    #[test]
+    fn a_constant_local_array_is_refused() {
+        let text = |value: &str| {
+            let t = std::format!(
+                "decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {{
+    decl_var  INTERP_MODE_NONE none highp float[2] t
+    block b0:  // preds:
+    32    %0 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32    %3 = load_const (0x3f800000 = 1.000000)
+{value}    32    %5 = deref_var &t (function_temp highp float[2])
+    32    %6 = deref_array &(*%5)[0] (function_temp highp float)  // &t[0]
+               @store_deref (%6, %4) (wrmask=x, access=none)
+    32    %7 = f2i32 %1.x
+    32    %8 = deref_array &(*%5)[%7] (function_temp highp float)  // &t[%7]
+    32    %9 = @load_deref (%8) (access=none)
+    32x4 %10 = vec4 %9, %9, %9, %9
+    32   %11 = deref_var &gl_Position (shader_out highp vec4)
+               @store_deref (%11, %10) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}}
+"
+            );
+            std::boxed::Box::leak(t.into_boxed_str())
+        };
+        let guard = |t: &'static str| {
+            let mut buf = vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let sh = parse::shader(&arena, Stage::Vertex, t);
+            no_constant_local_array(&sh, "nir_lower_const_arrays_to_uniforms")
+        };
+        assert_eq!(
+            guard(text("    32    %4 = load_const (0x40000000 = 2.000000)\n")),
+            refused(
+                "nir_lower_const_arrays_to_uniforms",
+                "a constant local array (it becomes a hidden uniform, issue #11939)"
+            )
+        );
+        assert_eq!(guard(text("    32    %4 = fmul %1.y, %3\n")), Ok(()));
     }
 
     #[test]
