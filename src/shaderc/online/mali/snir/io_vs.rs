@@ -659,40 +659,6 @@ fn mem_access_size_align(bytes: u32, bit_size: u32, align_mul: u32, align_offset
     SizeAlign { num_components: (bytes / (bit_size / 8)).min(4), bit_size, align: required_align }
 }
 
-/// `nir_extract_bits` (nir_builder.h:1533-1600) where every source and the
-/// destination have one bit size and the first bit is a whole component:
-/// the components taken with `nir_channel` and put together by `nir_vec`.
-/// Other forms need the pack and unpack opcodes and are refused.
-fn extract_bits(b: &mut Builder, srcs: &[DefId], first_bit: u32, n: u32, bits: u32) -> R<DefId> {
-    let mut common = bits;
-    for &s in srcs {
-        common = common.min(b.sh.def(s).bits as u32);
-    }
-    if first_bit > 0 {
-        common = common.min(1 << first_bit.trailing_zeros());
-    }
-    if common != bits || srcs.iter().any(|&s| b.sh.def(s).bits as u32 != bits) {
-        return Err(PassError::Refused {
-            pass: "nir_lower_mem_access_bit_sizes",
-            shape: "nir_extract_bits across bit sizes",
-        });
-    }
-    let mut comps = [DefId::NONE; 16];
-    let (mut src_idx, mut src_start, mut src_end) = (usize::MAX, 0u32, 0u32);
-    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
-        let bit = first_bit + i as u32 * common;
-        while bit >= src_end {
-            src_idx = src_idx.wrapping_add(1);
-            let s = srcs[src_idx];
-            src_start = src_end;
-            src_end += b.sh.def(s).bits as u32 * b.sh.def(s).comps as u32;
-        }
-        let rel = bit - src_start;
-        *c = channel(b, srcs[src_idx], (rel / bits) as u8)?;
-    }
-    Ok(vec(b, &comps[..n as usize])?)
-}
-
 /// `dup_mem_intrinsic` (nir_lower_mem_access_bit_sizes.c:28-68): a copy
 /// of `intrin` with the offset source `offset`, the alignment, the data
 /// (for a store) and the size given, inserted at the cursor.
@@ -802,7 +768,8 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
         num_chunks += 1;
         chunk_start += requested.num_components * (requested.bit_size / 8);
     }
-    let result = extract_bits(&mut b, &chunks[..num_chunks], 0, num_components, bit_size)?;
+    let result =
+        extract_bits(&mut b, &chunks[..num_chunks], 0, num_components, bit_size, "nir_lower_mem_access_bit_sizes")?;
     /* nir_def_replace */
     sh.def_rewrite_uses(def, result);
     sh.instr_remove(intrin);
@@ -862,7 +829,14 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
                 shape: "an unaligned store (lowered to atomics)",
             });
         }
-        let packed = extract_bits(&mut b, &[value], chunk_start * 8, requested.num_components, requested.bit_size)?;
+        let packed = extract_bits(
+            &mut b,
+            &[value],
+            chunk_start * 8,
+            requested.num_components,
+            requested.bit_size,
+            "nir_lower_mem_access_bit_sizes",
+        )?;
         let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
         dup_mem_intrinsic(
             &mut b,
