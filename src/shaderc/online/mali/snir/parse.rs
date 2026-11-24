@@ -683,13 +683,18 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let parts = split_top(inner);
             let (l, comps) = parts[0].split_once('.').unwrap_or((parts[0], ""));
             loc = location(l)?;
-            frac = match comps.chars().next() {
-                None => 0,
-                Some(c) => match "xyzw".find(c) {
-                    Some(x) => x as u8,
-                    None => return unread("a variable's components of other than `xyzw`"),
-                },
-            };
+            /* An IO variable's components (nir_print.c:1012-1027): those of
+             * its type without the array, from its `location_frac`, named
+             * by `comp_mask_string` (:444-447), `abcd...` above four. */
+            if !comps.is_empty() {
+                let n = usize::from(ty.vec) * usize::from(ty.cols);
+                let mask = if n > 4 { "abcdefghijklmnop" } else { "xyzw" };
+                let at = comps.chars().next().and_then(|c| mask.find(c));
+                match at {
+                    Some(f) if mask.get(f..f + n) == Some(comps) => frac = f as u8,
+                    _ => return unread("a variable's components other than its type's"),
+                }
+            }
             /* a system value prints its location alone (nir_print.c:1029-1030) */
             if m != mode::SYSTEM_VALUE {
                 let Some(dl) = parts.get(1) else { return unread("a variable without a driver location") };
@@ -1588,4 +1593,40 @@ impl main {
     let mut buf = std::vec![0u8; 1 << 16];
     let arena = Arena::new(&mut buf);
     assert_eq!(try_shader(&arena, Stage::Vertex, centroid).err().as_deref(), Some("the variable qualifier `centroid`"));
+}
+
+/// A matrix input reads with its components as `print_var_decl` names
+/// more than four (`.abcdefghi` of a mat3, comp_mask_string), and a mat4
+/// input without them (sixteen are not printed): chain_matattr3's `a_xf`
+/// and deqp_fmaloc_fma_attrmat_unimat's `a_mat4` (moved to the fifth
+/// attribute), and a vec2 output from its third component, as
+/// print_var_decl writes a `location_frac` of 2.
+#[test]
+fn matrix_inputs_read_with_their_components() {
+    const TEXT: &str = "shader: MESA_SHADER_VERTEX
+name: GLSL1
+decl_var shader_in INTERP_MODE_NONE none highp mat3 a_xf (VERT_ATTRIB_GENERIC1.abcdefghi, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp mat4 a_mat4 (VERT_ATTRIB_GENERIC4, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 v (VARYING_SLOT_VAR0.zw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let sh = shader(&arena, Stage::Vertex, TEXT);
+    assert_eq!((sh.var(VarId(0)).location, sh.var(VarId(0)).location_frac), (16, 0));
+    assert_eq!((sh.var(VarId(1)).location, sh.var(VarId(1)).location_frac), (19, 0));
+    assert_eq!((sh.var(VarId(2)).location, sh.var(VarId(2)).location_frac), (32, 2));
+    let bad: &'static str = std::boxed::Box::leak(TEXT.replacen("abcdefghi", "xyz", 1).into_boxed_str());
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    assert_eq!(
+        try_shader(&arena, Stage::Vertex, bad).err().as_deref(),
+        Some("a variable's components other than its type's")
+    );
 }
