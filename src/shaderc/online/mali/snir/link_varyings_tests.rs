@@ -303,37 +303,71 @@ fn the_pairs_and_the_refusals() {
     };
     /* the vertex shader's order; `a` is no fragment input (-2 here) */
     assert_eq!(place(vs, fs), Ok(want(&[("c", 32, 32), ("a", -1, -2), ("b", 33, 33), ("d", 34, 34)])));
-    /* what GLSL IR keeps of the fragment shader decides which are paired */
+    /* what GLSL IR keeps of the fragment shader decides which are paired
+     * (`varying_use.rs`); each body drawn on Mesa 26.2.1's drm-shim, the
+     * places of the print inside the link's first round (of the vertex
+     * stream where the fragment stream has none) */
     let vs = "attribute vec4 p; varying vec4 v; varying vec4 w; void main() { gl_Position = p; v = p; w = p; }";
+    let w_only = &[("v", -1, -1), ("w", 32, 32)][..];
+    let both = &[("v", 32, 32), ("w", 33, 33)][..];
     for (body, pairs) in [
         /* a literal condition: the branch it takes */
-        ("if (false) gl_FragColor = v; else gl_FragColor = w;", &[("v", -1, -1), ("w", 32, 32)][..]),
+        ("void main() { if (false) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        /* a `const` condition, and a constant expression of one
+         * (do_if_simplification's constant_expression_value) */
+        ("void main() { const bool k = false; if (k) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        ("const float c = 2.0; void main() { if (c * 0.5 > 2.0) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        /* an if with nothing in it goes, its condition with it */
+        ("void main() { if (v.x > 0.5) {} gl_FragColor = w; }", w_only),
         /* an initializer's read stays (its assignment_tmp is read) */
-        ("float t = v.x; gl_FragColor = w;", &[("v", 32, 32), ("w", 33, 33)][..]),
+        ("void main() { float t = v.x; gl_FragColor = w; }", both),
         /* a read stored in a local that is read */
-        ("vec4 t; t = v; gl_FragColor = w + t;", &[("v", 32, 32), ("w", 33, 33)][..]),
+        ("void main() { vec4 t; t = v; gl_FragColor = w + t; }", both),
+        /* a local of main never read loses its assignments
+         * (do_dead_code_unlinked), a global keeps them */
+        ("void main() { vec4 t; t = v; gl_FragColor = w; }", w_only),
+        ("vec4 g; void main() { g = v; gl_FragColor = w; }", both),
+        /* the local's one read is in an if that goes before the count */
+        ("void main() { vec4 t; t = v; if (t.x > 0.0) {} gl_FragColor = w; }", w_only),
+        /* `t += v` reads t */
+        ("void main() { vec4 t = w; t += v; gl_FragColor = w; }", both),
+        /* an expression statement keeps no value, nor a constructor's
+         * temporary it fills */
+        ("void main() { v * w.x; gl_FragColor = w; }", w_only),
+        ("void main() { vec4(v.xy, 0.0, 1.0); gl_FragColor = w; }", w_only),
+        /* a dead store's constructor, built-in and ?: fill temporaries the
+         * store reads, so their reads stay */
+        ("void main() { vec4 t; t = vec4(v.xy, 0.0, 1.0); gl_FragColor = w; }", both),
+        ("void main() { vec4 t; t = abs(v); gl_FragColor = w; }", both),
+        ("void main() { float t; t = v.x > 0.5 ? 1.0 : w.y; gl_FragColor = w; }", both),
+        /* a call is never removed: the callee's reads and the arguments
+         * stay, whatever the result's store */
+        ("float f() { return v.x; } void main() { float t; t = f(); gl_FragColor = w; }", both),
+        ("float f(float x) { return 1.0; } void main() { float t; t = f(v.x); gl_FragColor = w; }", both),
+        ("float f(float x) { float y; y = x; return 1.0; } void main() { gl_FragColor = w * f(v.x); }", both),
+        /* do_lower_jumps removes what follows a return */
+        ("void main() { gl_FragColor = w; if (w.x > 0.0) { return; gl_FragColor = v; } }", w_only),
     ] {
-        let fs = format!("precision highp float; varying vec4 v; varying vec4 w; void main() {{ {body} }}");
+        let fs = format!("precision highp float; varying vec4 v; varying vec4 w; {body}");
         assert_eq!(place(vs, &fs), Ok(want(pairs)), "{body}");
     }
-    for (body, what) in [
-        /* a `const` condition: GLSL takes one branch, the IR reads a local */
-        (
-            "const bool k = false; if (k) gl_FragColor = v; else gl_FragColor = w;",
-            "an if whose condition is a constant",
-        ),
-        /* a store to a local never read: dropped for a local of main, kept for a global */
-        ("vec4 t; t = v; gl_FragColor = w;", "does not tell whether GLSL's dead code pass drops the read"),
-        /* the condition of an if with nothing in it */
-        ("if (v.x > 0.5) {} gl_FragColor = w;", "does not tell whether GLSL's dead code pass drops the read"),
-    ] {
-        let fs = format!("precision highp float; varying vec4 v; varying vec4 w; void main() {{ {body} }}");
-        match place(vs, &fs) {
-            Err(w) => assert!(w.contains(what), "{body}: {w}"),
-            Ok(p) => panic!("{body}: placed {p:?}, not refused for {what:?}"),
-        }
-    }
     for (vs, fs, what) in [
+        /* do_minmax_prune: `clamp` is `min(max(x, lo), hi)`, and a lower
+         * bound above the upper one makes `x` redundant */
+        (
+            vs,
+            "precision highp float; varying vec4 v; varying vec4 w; \
+             void main() { gl_FragColor = clamp(v, 1.0, 0.0) + w; }",
+            "a clamp whose constant bounds do not ascend",
+        ),
+        /* a constant condition of a C library built-in: its value decides
+         * which varying stays */
+        (
+            vs,
+            "precision highp float; varying vec4 v; varying vec4 w; \
+             void main() { if (exp(1.0) > 2.5) gl_FragColor = v; else gl_FragColor = w; }",
+            "on which a varying's use depends",
+        ),
         (
             "attribute vec4 p; varying mat2 m; void main() { gl_Position = p; m = mat2(p.xy, p.zw); }",
             "precision highp float; varying mat2 m; void main() { gl_FragColor = vec4(m[0], m[1]); }",
