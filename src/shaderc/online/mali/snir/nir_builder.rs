@@ -79,6 +79,45 @@ pub fn vec(b: &mut Builder, comps: &[DefId]) -> Result<DefId, MaliError> {
     b.alu(op, &srcs[..comps.len()])
 }
 
+/// `nir_extract_bits` (nir_builder.h:1533-1600) where every source and the
+/// destination have one bit size and the first bit is a whole component:
+/// the components taken with `nir_channel` and put together by `nir_vec`.
+/// Other forms need the pack and unpack opcodes and are refused, in the
+/// name of the calling pass `pass`.
+pub fn extract_bits(
+    b: &mut Builder,
+    srcs: &[DefId],
+    first_bit: u32,
+    n: u32,
+    bits: u32,
+    pass: &'static str,
+) -> Result<DefId, PassError> {
+    let mut common = bits;
+    for &s in srcs {
+        common = common.min(b.sh.def(s).bits as u32);
+    }
+    if first_bit > 0 {
+        common = common.min(1 << first_bit.trailing_zeros());
+    }
+    if common != bits || srcs.iter().any(|&s| b.sh.def(s).bits as u32 != bits) {
+        return Err(PassError::Refused { pass, shape: "nir_extract_bits across bit sizes" });
+    }
+    let mut comps = [DefId::NONE; 16];
+    let (mut src_idx, mut src_start, mut src_end) = (usize::MAX, 0u32, 0u32);
+    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
+        let bit = first_bit + i as u32 * common;
+        while bit >= src_end {
+            src_idx = src_idx.wrapping_add(1);
+            let s = srcs[src_idx];
+            src_start = src_end;
+            src_end += b.sh.def(s).bits as u32 * b.sh.def(s).comps as u32;
+        }
+        let rel = bit - src_start;
+        *c = channel(b, srcs[src_idx], (rel / bits) as u8)?;
+    }
+    Ok(vec(b, &comps[..n as usize])?)
+}
+
 /// `nir_iadd_imm` (nir_builder.h:1055-1065): `x` itself for 0.
 pub fn iadd_imm(b: &mut Builder, x: DefId, y: u64) -> Result<DefId, MaliError> {
     let bits = b.sh.def(x).bits;
