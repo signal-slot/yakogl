@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h (MIT; holder
-// from that file's header). The upstream part stays under its licence
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h and nir.c
+// (nir_scalar_chase_movs) (MIT; holders from those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! nir_builder.h's helpers that the IO steps share (io_vs.rs, io_fs.rs):
 //! swizzles and channels, vectors, integer immediates, variable loads and
@@ -289,6 +290,39 @@ pub fn intrinsics_pass<E>(
     })
 }
 
+/// `nir_scalar_chase_movs` (nir.c:3151-3168) from component `c` of `d`
+/// (`nir_scalar_resolved`, nir.h): through `mov`s and vectors to the
+/// component that makes it.
+pub fn scalar_chase_movs(sh: &Shader, d: DefId, c: u8) -> (DefId, u8) {
+    let (mut d, mut c) = (d, c);
+    loop {
+        let i = sh.def_instr(d);
+        let Kind::Alu { op, .. } = sh.instr(i).kind else { break };
+        if op == NirOp::Mov {
+            let s = sh.instr_src(i, 0);
+            c = sh.src(s).swizzle[c as usize];
+            d = sh.src_def(s);
+        } else if op_is_vec(op) {
+            let s = sh.instr_src(i, c as u32);
+            c = sh.src(s).swizzle[0];
+            d = sh.src_def(s);
+        } else {
+            break;
+        }
+    }
+    (d, c)
+}
+
+/// The constant value of a component, when its def is a load_const
+/// (`nir_scalar_is_const` and `nir_scalar_as_uint`).
+pub fn scalar_as_const(sh: &Shader, d: DefId, c: u8) -> Option<u64> {
+    let i = sh.def_instr(d);
+    match sh.instr(i).kind {
+        Kind::LoadConst { .. } => Some(sh.const_values(i)[c as usize]),
+        _ => None,
+    }
+}
+
 /// The constant value of a scalar source, when its def is a load_const
 /// (`nir_src_is_const` and `nir_src_as_uint`).
 pub fn src_as_const(sh: &Shader, s: SrcId) -> Option<u64> {
@@ -348,7 +382,7 @@ mod tests {
     use std::vec::Vec;
 
     use super::super::{AluSrc, Builder, DefId, Kind, NirIntrinsic, NirOp, Shader, Stage};
-    use super::{ine_imm, mov_alu};
+    use super::{channel, ine_imm, mov_alu, scalar_as_const, scalar_chase_movs};
     use crate::shaderc::online::arena::Arena;
 
     /// The values of a def made by a `load_const`, None for any other def.
@@ -405,5 +439,25 @@ mod tests {
         assert_eq!(src(0), c);
         assert_eq!(konst(b.sh, src(1)), Some(vec![TWO]));
         assert_eq!(konst(b.sh, src(2)), Some(vec![FOUR]));
+    }
+
+    /// `nir_scalar_chase_movs` goes through a `vec2` and a swizzled `mov`
+    /// to the lane that makes the component, and stops at anything else.
+    #[test]
+    fn a_scalar_is_chased_through_movs_and_vectors() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let a = b.load_const(32, &[7, 0]).unwrap();
+        let x = b.imm(32, 3).unwrap();
+        let sum = b.alu(NirOp::Iadd, &[x.into(), x.into()]).unwrap();
+        let ay = channel(&mut b, a, 1).unwrap();
+        let v = super::vec(&mut b, &[ay, sum]).unwrap();
+        assert_eq!(scalar_chase_movs(&sh, v, 0), (a, 1));
+        assert_eq!(scalar_chase_movs(&sh, v, 1), (sum, 0));
+        assert_eq!(scalar_as_const(&sh, a, 1), Some(0));
+        assert_eq!(scalar_as_const(&sh, sum, 0), None);
     }
 }

@@ -228,8 +228,9 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       2018 Red Hat (shader_enums.c, nir_intrinsics.py, nir_clone.c);
       Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/nir_builder.rs: transcribed from
-      src/compiler/nir/nir_builder.h. Copyright (C) 2014-2015 Broadcom;
-      Apache-2.0 AND MIT.
+      src/compiler/nir/nir_builder.h and nir.c (nir_scalar_chase_movs).
+      Copyright (C) 2014-2015 Broadcom (nir_builder.h); Copyright (C) 2014
+      Intel Corporation (nir.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/io_fs.rs: transcribed from
       src/compiler/nir/nir_lower_fragcolor.c,
       src/gallium/drivers/panfrost/pan_nir_remove_fragcolor_stores.c,
