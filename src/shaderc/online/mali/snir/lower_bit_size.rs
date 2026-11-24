@@ -46,13 +46,17 @@ fn bi_lower_bit_size(sh: &Shader, i: InstrId) -> R<u8> {
 /// (`nir_convert_to_bit_size`: `f2f32`), the operation runs at that size,
 /// and its result is converted back (`f2f16`) and takes the old
 /// result's uses (`nir_def_replace`). The new instructions take the old
-/// one's `fp_math_ctrl`.
+/// one's `fp_math_ctrl`. The builder folds constants (`lower_impl` sets
+/// `b.constant_fold_alu`, :328): a constant source becomes a converted
+/// constant, and an operation of constants the constant it computes. It
+/// builds only 16- and 32-bit float operations, none of `fold::REFUSED`.
 fn lower_alu_instr(sh: &mut Shader, alu: InstrId, bit_size: u8) -> R<()> {
     let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(alu).kind else { unreachable!("an ALU instruction") };
     let old = sh.instr(alu).def;
     let dst_bit_size = sh.def(old).bits;
     let n = op.info().num_inputs as usize;
     let mut b = Builder::at(sh, Cursor::BeforeInstr(alu));
+    b.constant_fold_alu = true;
     b.fp_math_ctrl = fp_math_ctrl;
     let mut srcs = [DefId::NONE; 4];
     for (k, s) in srcs.iter_mut().enumerate().take(n) {
@@ -84,21 +88,14 @@ fn conversion(bits: u8) -> R<NirOp> {
 }
 
 /// `nir_lower_bit_size(nir, bi_lower_bit_size, &gpu_id)` on v10
-/// (nir_lower_bit_size.c:326-371): the blocks and their instructions in
-/// order, each one the callback names lowered. The pass's builder folds
-/// constants (`b.constant_fold_alu`, :330): a lowering whose conversion
-/// would fold (a constant source) is refused before the shader changes.
+/// (nir_lower_bit_size.c:322-371): the blocks and their instructions in
+/// order, each one the callback names lowered. The callback's refusals
+/// come before the shader changes.
 pub fn lower_bit_size(sh: &mut Shader) -> R<bool> {
     let mut b = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
-            if bi_lower_bit_size(sh, i)? != 0
-                && sh
-                    .instr_srcs(i)
-                    .any(|s| matches!(sh.instr(sh.def_instr(sh.src_def(s))).kind, Kind::LoadConst { .. }))
-            {
-                return Err(PassError::Refused { pass: PASS, shape: "a constant source the builder would fold" });
-            }
+            bi_lower_bit_size(sh, i)?;
         }
         b = sh.block_cf_tree_next(b);
     }
@@ -217,23 +214,50 @@ impl main {
         );
     }
 
-    /// A 16-bit `fexp2` of a constant would fold in the pass's builder
-    /// (`constant_fold_alu`): refused, the shader unchanged.
+    /// A 16-bit `fpow` of a constant exponent runs at 32 bits with the
+    /// exponent's `f2f32` folded by the pass's builder
+    /// (`constant_fold_alu`) into a 32-bit constant after the first
+    /// source's `f2f32`; the 16-bit constant stays, unused (gm2_cprod_2,
+    /// fragment: Mesa's prints before and after `bifrost_postprocess_nir`'s
+    /// `nir_lower_bit_size`, cut to the `fpow` and its uses).
     #[test]
-    fn a_16_bit_fexp2_of_a_constant_is_refused() {
-        let text = r"impl main {
+    fn a_16_bit_fpow_of_a_constant_folds_its_conversion() {
+        check(
+            Stage::Fragment,
+            r"impl main {
+    block b0:  // preds:
+    32    %0 = @load_cumulative_coverage_pan
+    16    %1 = f2f16 %0
+    16    %2 = load_const (0x0000 = 0.000000)
+    16    %3 = fmax %2 (0.000000), %1 // preserve:inf,nan
+    16    %4 = load_const (0x5640 = 100.000000)
+    16    %5 = fpow %3, %4 (100.000000)
+    32    %6 = f2f32 %5
+    32    %7 = @atest_pan (%0, %6)
+               // succs: b1
+    block b1:
+}
+",
+            Some(
+                r"impl main {
     block b0:   // preds:
-    16     %0 = load_const (0x3c00 = 1.000000)
-    16     %1 = fexp2 %0
-    32     %2 = f2f32 %1
-    32     %3 = @atest_pan (%2, %1)
+    32     %0 = @load_cumulative_coverage_pan
+    16     %1 = f2f16 %0
+    16     %2 = load_const (0x0000 = 0.000000)
+    16     %3 = fmax %2 (0.000000), %1 // preserve:inf,nan
+    16     %4 = load_const (0x5640 = 100.000000 = 22080)
+    32     %5 = f2f32 %3
+    32     %6 = load_const (0x42c80000 = 100.000000)
+    32     %7 = fpow %5, %6 (100.000000)
+    16     %8 = f2f16 %7
+    32     %9 = f2f32 %8
+    32    %10 = @atest_pan (%0, %9)
                 // succs: b1
     block b1:
 }
-";
-        assert_eq!(
-            run(Stage::Fragment, text, &mut lower_bit_size),
-            Err(PassError::Refused { pass: PASS, shape: "a constant source the builder would fold" })
+",
+            ),
+            &mut lower_bit_size,
         );
     }
 
