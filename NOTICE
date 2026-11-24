@@ -442,6 +442,10 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa
       Rosenzweig and Copyright (C) 2025 Arm Ltd. (bifrost_nir.c);
       Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/pan_lower_tex.rs: transcribed from
+      src/panfrost/compiler/pan_nir_lower_tex.c (va_lower_tex,
+      build_cube_desc, va_tex_handle). Copyright (C) 2026 Collabora, Ltd.;
+      Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/lower_samplers.rs: transcribed from
       src/compiler/glsl/gl_nir_lower_samplers.c,
       gl_nir_lower_samplers_as_deref.c, gl_nir_link_uniforms.c (the
