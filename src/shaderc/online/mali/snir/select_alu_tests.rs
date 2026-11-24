@@ -158,10 +158,22 @@ fn uadd_sat_selects_as_mesa() {
     rows_select_as_mesa(&UADD_SAT);
 }
 
+/// `ult_pan` of two 32-bit integers, `bi_icmp_to(b, nir_type_uint, 32, ..,
+/// BI_CMPF_LT, BI_RESULT_TYPE_M1)` (bifrost_compile.c:3261-3265):
+/// `ICMP_OR.u32.lt.m1` after va_lower_isel (intuni_ifelse_uint, which also
+/// reads a `uadd_sat`).
+const ULT: [(&str, Row); 2] =
+    [("intuni_ifelse_uint", row(Alu::Ucmp(Cmpf::Lt), 32, 1)), ("intuni_ifelse_uint", row(Alu::UaddSat, 32, 1))];
+
+#[test]
+fn ult_pan_selects_as_mesa() {
+    rows_select_as_mesa(&ULT);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 7] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT];
+    let lists: [&[(&str, Row)]; 8] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
