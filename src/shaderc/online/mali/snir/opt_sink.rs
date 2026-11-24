@@ -72,7 +72,9 @@ const READ_ONLY_MODES: u32 = mode::SHADER_IN | mode::UNIFORM | mode::SYSTEM_VALU
 const ACCESS_VOLATILE: i32 = 1 << 2;
 const ACCESS_CAN_REORDER: i32 = 1 << 6;
 
-/// `CASE_ALL_SIZES` of `nir_alu_instr_is_comparison` (nir.c:3292-3318).
+/// `nir_alu_instr_is_comparison` (nir.c:3285-3318): its `CASE_ALL_SIZES`
+/// names an op, its 32-bit form and its `_pan` form (the boolean of
+/// `pan_nir_lower_bool_to_bitsize`).
 fn is_comparison(op: NirOp) -> bool {
     const BASES: [&str; 16] = [
         "flt", "fge", "fltu", "fgeu", "feq", "fneu", "fequ", "fneo", "funord", "ford", "ilt", "ult", "ige", "uge",
@@ -82,7 +84,7 @@ fn is_comparison(op: NirOp) -> bool {
     if matches!(name, "bitz" | "bitnz" | "inot") {
         return true;
     }
-    BASES.iter().any(|b| name.strip_prefix(b).is_some_and(|rest| matches!(rest, "" | "8" | "16" | "32")))
+    BASES.iter().any(|b| name.strip_prefix(b).is_some_and(|rest| matches!(rest, "" | "32" | "_pan")))
 }
 
 /// `nir_intrinsic_can_reorder` (nir.c:2913-2952). A `load_deref` of a
@@ -273,11 +275,11 @@ mod tests {
         assert_eq!(printed(&mut sh), before);
     }
 
-    /// `CASE_ALL_SIZES` covers the sized names, not other ops that start
-    /// alike.
+    /// `CASE_ALL_SIZES` covers the 32-bit and `_pan` names, not other ops
+    /// that start alike.
     #[test]
     fn comparisons_by_name() {
-        for name in ["flt", "flt32", "fge16", "feq", "fneu32", "ilt", "ine", "bitz", "inot"] {
+        for name in ["flt", "flt32", "feq", "fneu32", "ilt", "ine", "bitz", "inot", "flt_pan", "fneu_pan", "ine_pan"] {
             if let Some(op) = NirOp::from_name(name) {
                 assert!(is_comparison(op), "{name}");
             }
