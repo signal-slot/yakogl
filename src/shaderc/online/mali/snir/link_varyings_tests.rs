@@ -384,6 +384,14 @@ fn the_pairs_and_the_refusals() {
              void main() { if (radians(60.0) > 1.0) gl_FragColor = v; else gl_FragColor = w; }",
             "on which a varying's use depends",
         ),
+        /* an ES 3.00 structure: one declaration per member, `s.a` */
+        (
+            "#version 300 es\nstruct S { vec2 a; float b; }; in vec4 p; out S s; \
+             void main() { gl_Position = p; s.a = p.xy; s.b = p.z; }",
+            "#version 300 es\nprecision highp float; struct S { vec2 a; float b; }; in S s; out vec4 c; \
+             void main() { c = vec4(s.a, s.b, 1.0); }",
+            "a varying of a structure",
+        ),
         /* an array of one element is declared as a plain varying */
         (
             "attribute vec4 p; varying float v[1]; void main() { gl_Position = p; v[0] = p.x; }",
