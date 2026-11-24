@@ -17,10 +17,14 @@
 //! (bifrost_nir.c:261-264, `optimize_phi_true_false` and
 //! `avoid_64bit_phis`).
 //!
-//! Refused by name: a loop (`opt_split_alu_of_phi`,
-//! `opt_simplify_bcsel_of_phi` and `opt_peel_loop_initial_if` are not
-//! ported), a merge or swap next to a jump, and the uniform-use rewrite of
-//! a vector value.
+//! In a loop: an ALU instruction of the header that reads a header phi
+//! is split into one before the loop and one at the end of its body
+//! (`opt_split_alu_of_phi`); a `bcsel` of header phis on a phi of
+//! constants becomes a phi (`opt_simplify_bcsel_of_phi`).
+//!
+//! Refused by name: an `if` at a loop's top on a phi of two different
+//! constants (`opt_peel_loop_initial_if`, not ported), a merge or swap next
+//! to a jump, and the uniform-use rewrite of a vector value.
 
 use super::nir_builder::channel;
 use super::opt_remove_phis::remove_single_src_phis_block;
@@ -39,6 +43,8 @@ fn refuse<T>(shape: &'static str) -> R<T> {
 
 /// `nir_opt_if_optimize_phi_true_false` (nir.h).
 pub const OPTIMIZE_PHI_TRUE_FALSE: u32 = 1 << 0;
+/// `nir_opt_if_avoid_64bit_phis` (nir.h).
+pub const AVOID_64BIT_PHIS: u32 = 1 << 1;
 
 fn ends_in_jump(sh: &Shader, b: BlockId) -> bool {
     let l = sh.block_last_instr(b);
@@ -420,19 +426,29 @@ fn opt_if_phi_src_unused(sh: &mut Shader, nif: CfId) -> R<bool> {
 }
 
 /// `opt_if_safe_cf_list` (:1524-1558).
-fn opt_if_safe_cf_list(sh: &mut Shader, list_of: &dyn Fn(&Shader) -> CfList) -> R<bool> {
+fn opt_if_safe_cf_list(sh: &mut Shader, list_of: &dyn Fn(&Shader) -> CfList, options: u32) -> R<bool> {
     let mut progress = false;
     let mut c = list_of(sh).first;
     while !c.is_none() {
-        if let CfKind::If { .. } = sh.cf(c).kind {
-            let node = c;
-            progress |= opt_if_safe_cf_list(sh, &move |sh: &Shader| then_list(sh, node))?;
-            progress |= opt_if_safe_cf_list(sh, &move |sh: &Shader| else_list(sh, node))?;
-            progress |= opt_if_evaluate_condition_use(sh, node)?;
-            let CfKind::If { cond, .. } = sh.cf(node).kind else { unreachable!() };
-            let scalar = chase_movs(sh, sh.src_def(cond), 0);
-            progress |= opt_if_rewrite_uniform_uses(sh, node, scalar, 0)?;
-            progress |= opt_if_phi_src_unused(sh, node)?;
+        let node = c;
+        match sh.cf(c).kind {
+            CfKind::If { .. } => {
+                progress |= opt_if_safe_cf_list(sh, &move |sh: &Shader| then_list(sh, node), options)?;
+                progress |= opt_if_safe_cf_list(sh, &move |sh: &Shader| else_list(sh, node), options)?;
+                progress |= opt_if_evaluate_condition_use(sh, node)?;
+                let CfKind::If { cond, .. } = sh.cf(node).kind else { unreachable!() };
+                let scalar = chase_movs(sh, sh.src_def(cond), 0);
+                progress |= opt_if_rewrite_uniform_uses(sh, node, scalar, 0)?;
+                progress |= opt_if_phi_src_unused(sh, node)?;
+            }
+            CfKind::Loop { cont, .. } => {
+                if !cont.first.is_none() {
+                    return refuse("a loop with a continue construct");
+                }
+                progress |= opt_if_safe_cf_list(sh, &move |sh: &Shader| loop_body(sh, node), options)?;
+                progress |= opt_split_alu_of_phi(sh, node, options)?;
+            }
+            CfKind::Block(_) => {}
         }
         c = sh.cf(c).next;
     }
@@ -710,49 +726,354 @@ fn opt_if_cf_list(sh: &mut Shader, list_of: &dyn Fn(&Shader) -> CfList, options:
     let mut progress = false;
     let mut c = list_of(sh).first;
     while !c.is_none() {
-        if let CfKind::If { .. } = sh.cf(c).kind {
-            let node = c;
-            progress |= opt_if_cf_list(sh, &move |sh: &Shader| then_list(sh, node), options)?;
-            progress |= opt_if_cf_list(sh, &move |sh: &Shader| else_list(sh, node), options)?;
-            progress |= opt_if_merge(sh, node)?;
-            progress |= opt_if_simplification(sh, node)?;
-            if options & OPTIMIZE_PHI_TRUE_FALSE != 0 {
-                progress |= opt_if_phi_is_condition(sh, node)?;
+        let node = c;
+        match sh.cf(c).kind {
+            CfKind::If { .. } => {
+                progress |= opt_if_cf_list(sh, &move |sh: &Shader| then_list(sh, node), options)?;
+                progress |= opt_if_cf_list(sh, &move |sh: &Shader| else_list(sh, node), options)?;
+                progress |= opt_if_merge(sh, node)?;
+                progress |= opt_if_simplification(sh, node)?;
+                if options & OPTIMIZE_PHI_TRUE_FALSE != 0 {
+                    progress |= opt_if_phi_is_condition(sh, node)?;
+                }
             }
+            CfKind::Loop { .. } => {
+                progress |= opt_if_cf_list(sh, &move |sh: &Shader| loop_body(sh, node), options)?;
+                progress |= opt_simplify_bcsel_of_phi(sh, node)?;
+            }
+            CfKind::Block(_) => {}
         }
         c = sh.cf(c).next;
     }
     Ok(progress)
 }
 
-/// Whether the impl holds a loop.
-fn has_loop(sh: &Shader, l: CfList) -> bool {
-    let mut c = l.first;
+/// `opt_if_regs_cf_list` (:1488-1522): the optimisation that makes
+/// registers, after the others.
+fn opt_if_regs_cf_list(sh: &mut Shader, list_of: &dyn Fn(&Shader) -> CfList) -> R<bool> {
+    let mut progress = false;
+    let mut c = list_of(sh).first;
     while !c.is_none() {
+        let node = c;
         match sh.cf(c).kind {
-            CfKind::Loop { .. } => return true,
-            CfKind::If { then_list, else_list, .. } => {
-                if has_loop(sh, then_list) || has_loop(sh, else_list) {
-                    return true;
-                }
+            CfKind::If { .. } => {
+                progress |= opt_if_regs_cf_list(sh, &move |sh: &Shader| then_list(sh, node))?;
+                progress |= opt_if_regs_cf_list(sh, &move |sh: &Shader| else_list(sh, node))?;
+            }
+            CfKind::Loop { .. } => {
+                progress |= opt_if_regs_cf_list(sh, &move |sh: &Shader| loop_body(sh, node))?;
+                progress |= opt_peel_loop_initial_if(sh, node)?;
             }
             CfKind::Block(_) => {}
         }
         c = sh.cf(c).next;
     }
-    false
+    Ok(progress)
+}
+
+// ---- the loop optimisations ----
+
+fn loop_body(sh: &Shader, lp: CfId) -> CfList {
+    match sh.cf(lp).kind {
+        CfKind::Loop { body, .. } => body,
+        _ => unreachable!(),
+    }
+}
+
+/// `find_continue_block` (:38-55) of a header with two predecessors.
+fn find_continue_block(sh: &Shader, lp: CfId) -> BlockId {
+    let header = sh.cf_tree_first(loop_body(sh, lp).first);
+    let prev_block = sh.cf_tree_last(sh.cf(lp).prev);
+    sh.block_preds(header).iter().copied().find(|&p| p != prev_block).unwrap_or(BlockId::NONE)
+}
+
+fn is_const_def(sh: &Shader, d: DefId) -> bool {
+    matches!(sh.instr(sh.def_instr(d)).kind, Kind::LoadConst { .. })
+}
+
+/// `phi_has_constant_from_outside_and_one_from_inside_loop` (:58-83): the
+/// entry and continue values when both sources are constants
+/// (`nir_src_as_bool`).
+fn phi_constants(sh: &Shader, phi: InstrId, entry_block: BlockId) -> Option<(bool, bool)> {
+    let (mut entry, mut cont) = (false, false);
+    for s in sh.instr_srcs(phi) {
+        let d = sh.src_def(s);
+        if !is_const_def(sh, d) {
+            return None;
+        }
+        let v = sh.const_values(sh.def_instr(d))[0] != 0;
+        if sh.src(s).pred != entry_block {
+            cont = v;
+        } else {
+            entry = v;
+        }
+    }
+    Some((entry, cont))
+}
+
+/// `opt_peel_loop_initial_if` (:138-267): only its conditions are
+/// ported; a loop it would change is refused.
+fn opt_peel_loop_initial_if(sh: &mut Shader, lp: CfId) -> R<bool> {
+    let header = sh.cf_tree_first(loop_body(sh, lp).first);
+    let prev_block = sh.cf_tree_last(sh.cf(lp).prev);
+    if sh.block_preds(header).len() != 2 {
+        return Ok(false);
+    }
+    let if_node = sh.cf(sh.block(header).cf).next;
+    if if_node.is_none() {
+        return Ok(false);
+    }
+    let CfKind::If { cond, then_list, else_list, .. } = sh.cf(if_node).kind else { return Ok(false) };
+    let c = sh.src_def(cond);
+    let ci = sh.def_instr(c);
+    if !matches!(sh.instr(ci).kind, Kind::Phi) || sh.instr(ci).block != header {
+        return Ok(false);
+    }
+    let Some((entry_val, continue_val)) = phi_constants(sh, ci, prev_block) else { return Ok(false) };
+    if entry_val == continue_val {
+        return Ok(false);
+    }
+    let entry_list = if continue_val { else_list } else { then_list };
+    let mut n = entry_list.first;
+    while !n.is_none() {
+        let last = sh.cf_tree_last(n);
+        let mut b = sh.cf_tree_first(n);
+        loop {
+            if ends_in_jump(sh, b) {
+                return Ok(false);
+            }
+            if b == last {
+                break;
+            }
+            b = sh.block_cf_tree_next(b);
+        }
+        n = sh.cf(n).next;
+    }
+    refuse("an if at a loop's top on a phi of two constants (opt_peel_loop_initial_if)")
+}
+
+/// `alu_instr_is_type_conversion` (:269-274).
+fn is_type_conversion(op: NirOp) -> bool {
+    let info = op.info();
+    info.num_inputs == 1 && info.output_type != info.input_types[0]
+}
+
+/// `nir_alu_has_trivial_src` (nir.c:662-668): the whole def, in order.
+fn has_trivial_src(sh: &Shader, alu: InstrId, k: u32) -> bool {
+    let s = sh.instr_src(alu, k);
+    let n = sh.ssa_alu_instr_src_components(alu, k);
+    sh.def(sh.src_def(s)).comps as u32 == n && (0..n as usize).all(|c| sh.src(s).swizzle[c] as usize == c)
+}
+
+/// `is_trivial_bcsel` (:276-307).
+fn is_trivial_bcsel(sh: &Shader, i: InstrId, mut allow_non_phi_src: bool) -> bool {
+    let Kind::Alu { op, .. } = sh.instr(i).kind else { return false };
+    if op.info().algebraic_properties & super::opcodes::op_is::SELECTION == 0 {
+        return false;
+    }
+    let block = sh.instr(i).block;
+    for k in 0..3 {
+        let d = sh.src_def(sh.instr_src(i, k));
+        if !has_trivial_src(sh, i, k) || sh.def_block(d) != block {
+            return false;
+        }
+        if !matches!(sh.instr(sh.def_instr(d)).kind, Kind::Phi) {
+            if k == 0 || !allow_non_phi_src {
+                return false;
+            }
+            allow_non_phi_src = false;
+        }
+    }
+    let phi = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+    sh.instr_srcs(phi).all(|s| is_const_def(sh, sh.src_def(s)))
+}
+
+/// `clone_alu_and_replace_src_defs` (:865-885) at `at`.
+fn clone_alu_with_srcs(sh: &mut Shader, alu: InstrId, defs: &[DefId], at: Cursor) -> R<DefId> {
+    let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(alu).kind else { unreachable!() };
+    let d = sh.instr(alu).def;
+    let mut srcs = [super::AluSrc::from(DefId::NONE); 4];
+    for (k, &def) in defs.iter().enumerate() {
+        srcs[k] = super::AluSrc { def, swizzle: sh.src(sh.instr_src(alu, k as u32)).swizzle };
+    }
+    let n = sh.alu_create(op, &srcs[..defs.len()], sh.def(d).comps, sh.def(d).bits)?;
+    if let Kind::Alu { fp_math_ctrl: ref mut f, .. } = sh.instr_mut(n).kind {
+        *f = fp_math_ctrl;
+    }
+    sh.instr_insert(at, n)?;
+    Ok(sh.instr(n).def)
+}
+
+/// `nir_after_phis` (nir.h:4675-4683).
+fn after_phis(sh: &Shader, b: BlockId) -> Cursor {
+    for i in sh.block_instrs(b) {
+        if !matches!(sh.instr(i).kind, Kind::Phi) {
+            return Cursor::BeforeInstr(i);
+        }
+    }
+    Cursor::AfterBlock(b)
+}
+
+/// `opt_split_alu_of_phi` (:369-597).
+fn opt_split_alu_of_phi(sh: &mut Shader, lp: CfId, options: u32) -> R<bool> {
+    let mut progress = false;
+    let header = sh.cf_tree_first(loop_body(sh, lp).first);
+    let prev_block = sh.cf_tree_last(sh.cf(lp).prev);
+    if sh.block_preds(header).len() != 2 {
+        return Ok(false);
+    }
+    let continue_block = find_continue_block(sh, lp);
+    if continue_block == header {
+        return Ok(false);
+    }
+    if !super::opt_loop::block_contains_work(sh, continue_block) {
+        return Ok(false);
+    }
+    let mut i = sh.block_first_instr(header);
+    while !i.is_none() {
+        let next = sh.instr_next(i);
+        let Kind::Alu { op, .. } = sh.instr(i).kind else {
+            i = next;
+            continue;
+        };
+        let d = sh.instr(i).def;
+        if op == NirOp::Mov
+            || op_is_vec(op)
+            || super::opt_sink::is_comparison(op)
+            || is_type_conversion(op)
+            || (sh.def(d).bits == 64 && options & AVOID_64BIT_PHIS != 0)
+        {
+            i = next;
+            continue;
+        }
+        let mut has_phi_src_from_prev = false;
+        let mut all_non_phi_in_prev = true;
+        let mut prev_undef = true;
+        let mut prev_const = true;
+        let n = op.info().num_inputs as u32;
+        let mut prev_srcs = [DefId::NONE; 4];
+        let mut cont_srcs = [DefId::NONE; 4];
+        for k in 0..n {
+            let sd = sh.src_def(sh.instr_src(i, k));
+            let si = sh.def_instr(sd);
+            if matches!(sh.instr(si).kind, Kind::Phi) && sh.instr(si).block == header {
+                for ps in sh.instr_srcs(si) {
+                    let pd = sh.src_def(ps);
+                    if sh.src(ps).pred == prev_block {
+                        if !matches!(sh.instr(sh.def_instr(pd)).kind, Kind::Undef) {
+                            prev_undef = false;
+                        }
+                        if !is_const_def(sh, pd) {
+                            prev_const = false;
+                        }
+                        prev_srcs[k as usize] = pd;
+                        has_phi_src_from_prev = true;
+                    } else {
+                        cont_srcs[k as usize] = pd;
+                    }
+                }
+            } else {
+                if !sh.block_dominates(sh.instr(si).block, prev_block) {
+                    all_non_phi_in_prev = false;
+                    break;
+                }
+                prev_srcs[k as usize] = sd;
+                cont_srcs[k as usize] = sd;
+            }
+        }
+        if !has_phi_src_from_prev || !all_non_phi_in_prev {
+            i = next;
+            continue;
+        }
+        if !prev_undef && !prev_const {
+            let u = sh.first_use(d);
+            if u.is_none() || !sh.next_use(u).is_none() {
+                i = next;
+                continue;
+            }
+            let Parent::Instr(user) = sh.src_parent(u) else {
+                i = next;
+                continue;
+            };
+            if !is_trivial_bcsel(sh, user, true) {
+                i = next;
+                continue;
+            }
+        }
+        let prev_value = clone_alu_with_srcs(sh, i, &prev_srcs[..n as usize], Cursor::AfterBlock(prev_block))?;
+        let at = sh.after_block_before_jump(continue_block);
+        let alu_copy = clone_alu_with_srcs(sh, i, &cont_srcs[..n as usize], at)?;
+        let phi = sh.phi_create(sh.def(alu_copy).comps, sh.def(alu_copy).bits)?;
+        sh.phi_add_src(phi, prev_block, prev_value)?;
+        sh.phi_add_src(phi, continue_block, alu_copy)?;
+        let at = after_phis(sh, header);
+        sh.instr_insert(at, phi)?;
+        let pd = sh.instr(phi).def;
+        sh.def_rewrite_uses(d, pd);
+        sh.instr_remove(i);
+        progress = true;
+        i = next;
+    }
+    Ok(progress)
+}
+
+/// `opt_simplify_bcsel_of_phi` (:599-684).
+fn opt_simplify_bcsel_of_phi(sh: &mut Shader, lp: CfId) -> R<bool> {
+    let mut progress = false;
+    let header = sh.cf_tree_first(loop_body(sh, lp).first);
+    let prev_block = sh.cf_tree_last(sh.cf(lp).prev);
+    if sh.block_preds(header).len() != 2 {
+        return Ok(false);
+    }
+    let mut i = sh.block_first_instr(header);
+    while !i.is_none() {
+        let next = sh.instr_next(i);
+        if !is_trivial_bcsel(sh, i, false) {
+            i = next;
+            continue;
+        }
+        let src_phi = |sh: &Shader, k: u32| sh.def_instr(sh.src_def(sh.instr_src(i, k)));
+        let Some((entry_val, continue_val)) = phi_constants(sh, src_phi(sh, 0), prev_block) else {
+            i = next;
+            continue;
+        };
+        if entry_val == continue_val {
+            i = next;
+            continue;
+        }
+        let (entry_src, continue_src) = if entry_val { (1, 2) } else { (2, 1) };
+        let continue_block = find_continue_block(sh, lp);
+        let from = |sh: &Shader, phi: InstrId, b: BlockId| {
+            sh.instr_srcs(phi).find(|&s| sh.src(s).pred == b).map(|s| sh.src_def(s)).unwrap_or(DefId::NONE)
+        };
+        let e = from(sh, src_phi(sh, entry_src), prev_block);
+        let c = from(sh, src_phi(sh, continue_src), continue_block);
+        let d = sh.instr(i).def;
+        let phi = sh.phi_create(sh.def(d).comps, sh.def(d).bits)?;
+        sh.phi_add_src(phi, prev_block, e)?;
+        sh.phi_add_src(phi, continue_block, c)?;
+        let at = after_phis(sh, header);
+        sh.instr_insert(at, phi)?;
+        let pd = sh.instr(phi).def;
+        sh.def_rewrite_uses(d, pd);
+        sh.instr_remove(i);
+        progress = true;
+        i = next;
+    }
+    Ok(progress)
 }
 
 /// `nir_opt_if` (:1560-1594).
 pub fn opt_if(sh: &mut Shader, options: u32) -> R<bool> {
-    if has_loop(sh, sh.imp.body) {
-        return refuse("a loop (opt_split_alu_of_phi, opt_simplify_bcsel_of_phi, opt_peel_loop_initial_if)");
-    }
     sh.calc_dominance();
     let body = |sh: &Shader| sh.imp.body;
-    let progress_safe = opt_if_safe_cf_list(sh, &body)?;
+    let progress_safe = opt_if_safe_cf_list(sh, &body, options)?;
     sh.progress(progress_safe, metadata::CONTROL_FLOW);
     let progress = opt_if_cf_list(sh, &body, options)?;
-    sh.progress(progress, metadata::NONE);
-    Ok(progress_safe || progress)
+    let progress_regs = opt_if_regs_cf_list(sh, &body)?;
+    sh.progress(progress || progress_regs, metadata::NONE);
+    if progress_regs {
+        sh.lower_reg_intrinsics_to_ssa()?;
+    }
+    Ok(progress_safe || progress || progress_regs)
 }
