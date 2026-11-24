@@ -317,13 +317,17 @@ pub struct FragmentReads {
 /// the fragment shader's link passes up to `nir_opt_varyings` as far as
 /// they decide which input components stay loaded: the rest of its link
 /// `gl_nir_opts` (gl_nir_link_varyings.c:4175), the final places of its
-/// varyings (`places`, [`final_places`]), `nir_lower_io` with its
-/// clean-up (`nir_lower_io_passes`, nir_lower_io.c:1468-1484), then
-/// `nir_lower_io_to_scalar` of the inputs and `gl_nir_opts` again
+/// varyings (`places`, [`final_places`]), `nir_lower_io_passes`
+/// (nir_lower_io.c:1418-1484: the outputs to temporaries, which with an
+/// output stored more than once lets the earlier values and the input
+/// loads only they read die; with each output stored at most once it
+/// keeps every read and is skipped, [`outputs_stored_once`], so that an
+/// output array its port refuses does not stop the reads; then
+/// `nir_lower_io` with its clean-up),
+/// then `nir_lower_io_to_scalar` of the inputs and `gl_nir_opts` again
 /// (nir_opt_varyings_bulk, nir_opt_varyings.c:6201-6215). Left out:
-/// `nir_lower_io_vars_to_temporaries` of the colour output and
-/// `nir_opt_move_to_top` of the input loads, which move instructions but
-/// keep or drop none. The reads are the components of the
+/// `nir_opt_move_to_top` of the input loads, which moves instructions
+/// but keeps or drops none. The reads are the components of the
 /// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs at the
 /// final places, where the vertex shader's outputs are too, and
 /// whether the link may move an instruction of it into the vertex shader
@@ -339,6 +343,11 @@ pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) 
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
     gl_nir_opts(&mut run, sh, 3)?;
     final_places(&mut run, sh, places)?;
+    io_link::sort_variables_by_location(sh, mode::SHADER_IN)?;
+    if !outputs_stored_once(sh) {
+        io_vs::lower_outputs_to_temporaries(sh)?;
+        io_link::lower_global_vars_to_local(sh)?;
+    }
     io_link::lower_io(sh, TypeSize::Vec4)?;
     opt_constant_folding::opt_constant_folding(sh)?;
     lower_vars_to_ssa::lower_vars_to_ssa(sh)?;
@@ -348,6 +357,63 @@ pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) 
     let (reads, n) = varying_components(sh, NirIntrinsic::LoadInterpolatedInput)?;
     let may_move = io_link::may_move_backward(sh)?;
     Ok(FragmentReads { reads, n, may_move })
+}
+
+/// Whether no part of an output of `sh` is stored more than once: a
+/// store to the whole variable or through an element of an index known
+/// only at run time covers the variable, a store through a constant
+/// element covers that element. Then `nir_lower_io_vars_to_temporaries`
+/// (nir_lower_io_vars_to_temporaries.c:113-147, 348-373) keeps every
+/// input read: each temporary holds the one value stored to each part
+/// (or an undef where none is) up to the copies at the end, so no stored
+/// value dies. More than 256 variables or 64 elements: `false`, and the
+/// caller runs the pass.
+fn outputs_stored_once(sh: &Shader) -> bool {
+    let n = sh.num_vars() as usize;
+    if n > 256 {
+        return false;
+    }
+    /* per variable: covered whole, and the constant elements covered */
+    let mut whole = [false; 256];
+    let mut elements = [0u64; 256];
+    each(sh, &mut |i| {
+        let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind else { return Ok(()) };
+        let d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+        let Kind::Deref(dr) = sh.instr(d).kind else { return refuse("", "") };
+        if dr.modes != mode::SHADER_OUT {
+            return Ok(());
+        }
+        let v = dr.var.0 as usize;
+        let element = match dr.deref_type {
+            DerefType::Var => None,
+            /* an element of the variable itself */
+            DerefType::Array
+                if super::deref::parent(sh, d) != InstrId::NONE
+                    && matches!(sh.instr(super::deref::parent(sh, d)).kind,
+                    Kind::Deref(p) if p.deref_type == DerefType::Var) =>
+            {
+                super::deref::const_index(sh, d)
+            }
+            _ => return refuse("", ""),
+        };
+        match element {
+            Some(e) if e < 64 => {
+                if whole[v] || elements[v] & (1 << e) != 0 {
+                    return refuse("", "");
+                }
+                elements[v] |= 1 << e;
+            }
+            Some(_) => return refuse("", ""),
+            None => {
+                if whole[v] || elements[v] != 0 {
+                    return refuse("", "");
+                }
+                whole[v] = true;
+            }
+        }
+        Ok(())
+    })
+    .is_ok()
 }
 
 /// The varying components the `op` intrinsics of `sh` (input loads or
