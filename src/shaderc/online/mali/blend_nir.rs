@@ -6,7 +6,7 @@
 // SPDX-FileCopyrightText: 2016 Red Hat
 // SPDX-FileCopyrightText: 2019 Valve Corporation
 // SPDX-FileCopyrightText: 2018-2022 Alyssa Rosenzweig
-// SPDX-FileCopyrightText: 2019-2021, 2025, 2026 Collabora, Ltd.
+// SPDX-FileCopyrightText: 2019-2026 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2020, 2021, 2025 Google LLC
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/nir/ (nir_search.c, nir_opt_vectorize.c,
@@ -15,7 +15,8 @@
 // nir_opt_shrink_vectors.c, nir_lower_load_const_to_scalar.c,
 // nir_range_analysis.c, nir_range_analysis.h, nir_search_helpers.h, nir.c,
 // nir_builder.c, nir_algebraic.py's automaton, nir_lower_blend.c),
-// src/panfrost/lib/pan_blend.c, src/panfrost/compiler/pan_nir.h and
+// src/panfrost/lib/pan_blend.c, src/gallium/drivers/panfrost/
+// pan_blend_cso.c, src/panfrost/compiler/pan_nir.h and
 // src/panfrost/compiler/bifrost/bifrost_nir.c (MIT; each holder above from
 // those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
@@ -41,6 +42,11 @@
 //! would apply: the shader is then never built other than as Mesa builds
 //! it.
 //!
+//! The same NIR is built on the shader NIR by `build_snir`, which
+//! `snir::pipeline::blend` lowers with the shader NIR's passes
+//! (`blend::shader_snir`): the tests compile every blend key both ways
+//! (docs/notes/mali-shader-nir.md, step S8).
+//!
 //! What is not modelled: the UBO load of the blend constants is kept as one
 //! four-word load. Mesa splits it into four scalar loads
 //! (`nir_lower_mem_access_bit_sizes`) and joins them again
@@ -55,6 +61,8 @@
 
 use super::blend_nir_rules;
 use super::select::f16_rtne;
+#[cfg(any(test, feature = "host-test"))]
+use super::snir;
 use super::MaliError;
 
 /// The most values a blend shader's NIR makes over all its passes (the
@@ -741,6 +749,221 @@ fn blend_factor(n: &mut Nir<'_>, v: &Vals, raw: u16, ch: u8, f: Factor) -> R<u16
     }
     let m = n.alu(Op::Fmul, 1, 16, &[(raw, ID), (x, ID)])?;
     n.push(m)
+}
+
+// ---------------------------------------------------------------- building on snir
+// (built with the shader NIR: tests and host-test only)
+
+/// `nir_type_float16`, `nir_type_float32`.
+#[cfg(any(test, feature = "host-test"))]
+const FLOAT16: i32 = 144;
+#[cfg(any(test, feature = "host-test"))]
+const FLOAT32: i32 = 160;
+/// `PAN_UBO_SYSVALS` (gallium's pan_context.h:320): the UBO the blend
+/// constants are in.
+#[cfg(any(test, feature = "host-test"))]
+const PAN_UBO_SYSVALS: u64 = 1;
+/// `GENX(pan_blend_get_internal_desc)` (pan_blend.c:976) of RGBA8 UNORM,
+/// render target 0, 16 bits: the conversion word in the high half.
+#[cfg(any(test, feature = "host-test"))]
+const OPAQUE_BLEND_DESC: u64 = 0x000e_d000_0000_0019;
+
+/// The NIR `GENX(pan_blend_create_shader)` (pan_blend.c:798-946) builds for
+/// `key` on v10, an RGBA8 UNORM target in render target 0, with
+/// `nir_color_blend` (nir_lower_blend.c:910-989) as its blend, on the
+/// shader NIR: what [`build`] makes, without the first
+/// `nir_lower_alu_width` that [`build`] has applied. Mesa's builder calls,
+/// in Mesa's order; where a C
+/// call takes several built values, they are built right to left, as
+/// Mesa's compiler evaluates the arguments.
+///
+/// The one difference to Mesa's build: `nir_color_blend`'s
+/// `load_blend_const_color_rgba` is made as the `load_ubo`
+/// `pan_lower_blend_constants` (pan_blend_cso.c:41-56) replaces it with,
+/// at its place (its two constants before it): that intrinsic is not in
+/// the generated table, and the lowering runs before any pass prints
+/// (`nir_shader_intrinsics_pass`, not `NIR_PASS`), so the NIR the first
+/// pass sees is the same.
+#[cfg(any(test, feature = "host-test"))]
+pub fn build_snir(sh: &mut snir::Shader, key: Key) -> Result<(), snir::PassError> {
+    use snir::nir_builder::{channel, iand_imm, vec};
+    use snir::{Builder, IoSemantics, Ix, NirIndex, NirIntrinsic as I, NirOp as O};
+    let at = sh.before_impl();
+    let mut b = Builder::at(sh, at);
+    let io = IoSemantics { location: snir::io_fs::FRAG_RESULT_DATA0, num_slots: 1, ..Default::default() };
+    let src0_type = if key.colour_f32 { FLOAT32 } else { FLOAT16 };
+    let src0 = b.intrinsic(
+        I::LoadBlendInputPan,
+        4,
+        if key.colour_f32 { 32 } else { 16 },
+        &[],
+        &[Ix::Io(io), Ix::Set(NirIndex::DestType, src0_type)],
+    )?;
+    /* no dual source: src1_type is nir_type_invalid, taken as float32 */
+    let io1 = IoSemantics { dual_source_blend_index: true, ..io };
+    let src1 = b.intrinsic(I::LoadBlendInputPan, 4, 32, &[], &[Ix::Io(io1), Ix::Set(NirIndex::DestType, FLOAT32)])?;
+    /* nir_convert_with_rounding to float16 (pan_blend.c:837-851): an f2f16
+     * of a 32-bit value, nothing for a 16-bit one (the generated nir_f2f16
+     * returns its source) */
+    let f2f16 = |b: &mut Builder, x| if b.sh.def(x).bits == 16 { Ok(x) } else { b.alu(O::F2f16, &[x.into()]) };
+    let src0 = f2f16(&mut b, src0)?;
+    let src1 = f2f16(&mut b, src1)?;
+    /* pan_blend.c:878-889: the sample, then load_tile_pan's arguments right
+     * to left */
+    let sample = if key.samples > 1 { b.intrinsic(I::LoadSampleId, 0, 32, &[], &[])? } else { b.imm(32, 0)? };
+    let conversion = b.imm(32, OPAQUE_BLEND_DESC >> 32)?;
+    /* pan_nir_tile_default_coverage (pan_nir.h:45-49) */
+    let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
+    let coverage = iand_imm(&mut b, coverage, 0x1f)?;
+    /* pan_nir_tile_rt_sample (pan_nir.h:18-26), its arguments right to left */
+    let rt = b.imm(32, 0)?;
+    let y = b.imm(8, 255)?;
+    let z = b.imm(8, 0)?;
+    let rt8 = b.alu(O::U2u8, &[rt.into()])?;
+    let sample8 = b.alu(O::U2u8, &[sample.into()])?;
+    let word = b.alu(O::Pack32_4x8Split, &[sample8.into(), rt8.into(), z.into(), y.into()])?;
+    let dest = b.intrinsic(
+        I::LoadTilePan,
+        4,
+        16,
+        &[word, coverage, conversion],
+        &[Ix::Set(NirIndex::Access, 0), Ix::Set(NirIndex::DestType, FLOAT16), Ix::Io(io)],
+    )?;
+    /* nir_color_blend (nir_lower_blend.c:910-989); a replace equation
+     * returns the source */
+    let replace = |c: Channel| {
+        c.func == Func::Add
+            && c.src == Factor { base: Base::One, invert: false }
+            && c.dst == Factor { base: Base::One, invert: true }
+    };
+    let mut color = src0;
+    if !(replace(key.rgb) && replace(key.alpha)) {
+        /* pan_lower_blend_constants: load_ubo(PAN_UBO_SYSVALS, 0), the
+         * offset made first */
+        let offset = b.imm(32, 0)?;
+        let index = b.imm(32, PAN_UBO_SYSVALS)?;
+        let bconst = b.intrinsic(
+            I::LoadUbo,
+            4,
+            32,
+            &[index, offset],
+            &[
+                Ix::Set(NirIndex::Access, 0),
+                Ix::Set(NirIndex::AlignMul, 4),
+                Ix::Set(NirIndex::AlignOffset, 0),
+                Ix::Set(NirIndex::RangeBase, 0),
+                Ix::Set(NirIndex::Range, 4),
+            ],
+        )?;
+        /* src is 16-bit */
+        let bconst = f2f16(&mut b, bconst)?;
+        let src1 = f2f16(&mut b, src1)?;
+        /* nir_fsat_to_format: UNORM */
+        let src = b.alu(O::Fsat, &[src0.into()])?;
+        let bconst = b.alu(O::Fsat, &[bconst.into()])?;
+        /* the dual source, clamped and not read */
+        b.alu(O::Fsat, &[src1.into()])?;
+        /* zero and one, for the channels RGBA8 lacks (none) */
+        b.load_const(16, &[0])?;
+        b.load_const(16, &[ONE16])?;
+        /* every channel of RGBA8 exists: dst = vec4(dst.x .. dst.w), its
+         * arguments right to left */
+        let mut d = [dest; 4];
+        for c in (0..4).rev() {
+            d[c] = channel(&mut b, dest, c as u8)?;
+        }
+        let dst = vec(&mut b, &d)?;
+        let v = SnirVals { src, dst, bconst };
+        let mut channels = [dest; 4];
+        for (c, slot) in channels.iter_mut().enumerate() {
+            let chan = if c < 3 { key.rgb } else { key.alpha };
+            let mut psrc = channel(&mut b, src, c as u8)?;
+            let mut pdst = channel(&mut b, dst, c as u8)?;
+            if matches!(chan.func, Func::Add | Func::Subtract | Func::ReverseSubtract) {
+                psrc = snir_blend_factor(&mut b, &v, psrc, c as u8, chan.src)?;
+                pdst = snir_blend_factor(&mut b, &v, pdst, c as u8, chan.dst)?;
+            }
+            /* nir_blend_func (:50-70) */
+            let (op, x, y) = match chan.func {
+                Func::Add => (O::Fadd, psrc, pdst),
+                Func::Subtract => (O::Fsub, psrc, pdst),
+                Func::ReverseSubtract => (O::Fsub, pdst, psrc),
+                Func::Min => (O::Fmin, psrc, pdst),
+                Func::Max => (O::Fmax, psrc, pdst),
+            };
+            *slot = b.alu(op, &[x.into(), y.into()])?;
+        }
+        color = vec(&mut b, &channels)?;
+    }
+    /* nir_color_mask (nir_lower_blend.c:199-213) with the equation's mask,
+     * its arguments right to left */
+    if key.mask & 0xf != 0xf {
+        let mut m = [dest; 4];
+        for c in (0..4).rev() {
+            let from = if key.mask >> c & 1 == 1 { color } else { dest };
+            m[c] = channel(&mut b, from, c as u8)?;
+        }
+        color = vec(&mut b, &m)?;
+    }
+    /* nir_color_mask with the format's mask (all four): its undef argument
+     * is made (at the top of the impl), the colour kept */
+    b.undef(4, 16)?;
+    /* blend_pan's arguments right to left; the colour differs from dest
+     * (the mask is not 0) */
+    let desc = b.imm(64, OPAQUE_BLEND_DESC)?;
+    let coverage = b.intrinsic(I::LoadCumulativeCoveragePan, 0, 32, &[], &[])?;
+    b.intrinsic(I::BlendPan, 0, 0, &[coverage, desc, color], &[Ix::Io(io), Ix::Set(NirIndex::SrcType, FLOAT16)])?;
+    b.intrinsic(I::BlendReturnPan, 0, 0, &[], &[])?;
+    Ok(())
+}
+
+/// The values `nir_blend_factor_value` reads, on the shader NIR.
+#[cfg(any(test, feature = "host-test"))]
+struct SnirVals {
+    src: snir::DefId,
+    dst: snir::DefId,
+    bconst: snir::DefId,
+}
+
+/// `nir_blend_factor` (nir_lower_blend.c:178-195) with
+/// `nir_blend_factor_value` (:104-136) and `nir_alpha_saturate` (:88-100):
+/// `raw * f`, an inverted factor `nir_fadd_imm(nir_fneg(f), 1.0)`.
+#[cfg(any(test, feature = "host-test"))]
+fn snir_blend_factor(
+    b: &mut snir::Builder,
+    v: &SnirVals,
+    raw: snir::DefId,
+    c: u8,
+    f: Factor,
+) -> Result<snir::DefId, snir::PassError> {
+    use snir::nir_builder::channel;
+    use snir::NirOp as O;
+    let mut x = match f.base {
+        Base::One => b.load_const(16, &[ONE16])?,
+        Base::SrcColor => channel(b, v.src, c)?,
+        Base::DstColor => channel(b, v.dst, c)?,
+        Base::SrcAlpha => channel(b, v.src, 3)?,
+        Base::DstAlpha => channel(b, v.dst, 3)?,
+        Base::ConstColor => channel(b, v.bconst, c)?,
+        Base::ConstAlpha => channel(b, v.bconst, 3)?,
+        Base::SrcAlphaSaturate => {
+            let asrc = channel(b, v.src, 3)?;
+            let adst = channel(b, v.dst, 3)?;
+            let one = b.load_const(16, &[ONE16])?;
+            let adsti = b.alu(O::Fsub, &[one.into(), adst.into()])?;
+            if c < 3 {
+                b.alu(O::Fmin, &[asrc.into(), adsti.into()])?
+            } else {
+                one
+            }
+        }
+    };
+    if f.invert {
+        let neg = b.alu(O::Fneg, &[x.into()])?;
+        let one = b.load_const(16, &[ONE16])?;
+        x = b.alu(O::Fadd, &[neg.into(), one.into()])?;
+    }
+    Ok(b.alu(O::Fmul, &[raw.into(), x.into()])?)
 }
 
 // ---------------------------------------------------------------- copy propagation

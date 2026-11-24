@@ -185,8 +185,9 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       nir_lower_load_const_to_scalar.c, nir_range_analysis.c and .h,
       nir_search_helpers.h, nir.c, nir_builder.c
       (nir_def_rewrite_uses_with_alu_src), nir_algebraic.py's automaton and
-      nir_lower_blend.c, src/panfrost/lib/pan_blend.c, src/panfrost/compiler/
-      pan_nir.h and bifrost/bifrost_nir.c;
+      nir_lower_blend.c, src/panfrost/lib/pan_blend.c, src/gallium/drivers/
+      panfrost/pan_blend_cso.c, src/panfrost/compiler/pan_nir.h and
+      bifrost/bifrost_nir.c;
       src/shaderc/online/mali/blend_nir_rules.rs: generated from
       src/compiler/nir/nir_opt_algebraic.py and bifrost/
       bifrost_nir_algebraic.py by our tools/mali/gen_blend_nir_rules.py;
@@ -363,20 +364,24 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       src/compiler/glsl/gl_nir_linker.c, gl_nir_link_varyings.c,
       src/mesa/state_tracker/st_glsl_to_nir.cpp,
       src/gallium/drivers/panfrost/pan_shader.c and
-      src/panfrost/compiler/bifrost/bifrost_nir.c, bifrost_compile.c, with
-      passes transcribed from src/gallium/drivers/panfrost/
+      src/panfrost/compiler/bifrost/bifrost_nir.c, bifrost_compile.c,
+      src/panfrost/compiler/pan_compiler.c and src/gallium/drivers/
+      panfrost/pan_blend_cso.c (the blend shader's), with passes and
+      guards transcribed from src/gallium/drivers/panfrost/
       pan_nir_lower_res_indices.c, src/panfrost/compiler/
       pan_nir_lower_noperspective.c, pan_nir_lower_bool_to_bitsize.c,
       pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c,
       pan_nir_fuse_io_cvt.c and src/compiler/nir/nir_inline_sysval.c,
-      nir_opt_dead_cf.c. Copyright
-      (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
-      gl_nir_linker.c, pan_nir_lower_bool_to_bitsize.c); Copyright (C)
-      2014 Connor Abbott (nir_opt_dead_cf.c); Copyright (C) 2015, 2019 Red
-      Hat (st_glsl_to_nir.cpp, pan_shader.c); Copyright (C) 2019-2022,
-      2024-2026 Collabora, Ltd. (pan_shader.c, pan_nir_lower_res_indices.c,
+      nir_opt_dead_cf.c. Copyright (C) 2018 Alyssa Rosenzweig
+      (pan_blend_cso.c); Copyright (C) 2012, 2018 Intel Corporation
+      (gl_nir_link_varyings.c, gl_nir_linker.c,
+      pan_nir_lower_bool_to_bitsize.c); Copyright (C) 2014 Connor Abbott
+      (nir_opt_dead_cf.c); Copyright (C) 2015, 2019 Red Hat
+      (st_glsl_to_nir.cpp, pan_shader.c); Copyright (C) 2019-2026
+      Collabora, Ltd. (pan_shader.c, pan_nir_lower_res_indices.c,
       pan_nir_lower_noperspective.c, pan_nir_collect_varyings.c,
-      pan_nir_resize_varying_io.c, bifrost_nir.c, bifrost_compile.c);
+      pan_nir_resize_varying_io.c, bifrost_nir.c, bifrost_compile.c,
+      pan_compiler.c, pan_blend_cso.c);
       Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c,
       nir_inline_sysval.c); Copyright (C) 2022 Alyssa Rosenzweig and
       Copyright (C) 2025 Arm Ltd. (bifrost_nir.c, bifrost_compile.c,

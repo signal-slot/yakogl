@@ -3,18 +3,18 @@
 // SPDX-FileCopyrightText: 2012, 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2014 Connor Abbott
 // SPDX-FileCopyrightText: 2015, 2019 Red Hat
-// SPDX-FileCopyrightText: 2019-2022, 2024-2026 Collabora, Ltd.
+// SPDX-FileCopyrightText: 2019-2026 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2021, 2025 Valve Corporation
-// SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
+// SPDX-FileCopyrightText: 2018, 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2022, 2026 Amazon.com, Inc. or its affiliates.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c,
 // gl_nir_link_varyings.c, src/mesa/state_tracker/st_glsl_to_nir.cpp,
 // src/gallium/drivers/panfrost/pan_shader.c, pan_nir_lower_res_indices.c,
-// src/panfrost/compiler/bifrost/bifrost_nir.c, bifrost_compile.c,
-// pan_nir_lower_noperspective.c, pan_nir_lower_bool_to_bitsize.c,
-// pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c,
-// pan_nir_fuse_io_cvt.c and
+// pan_blend_cso.c, src/panfrost/compiler/bifrost/bifrost_nir.c,
+// bifrost_compile.c, pan_compiler.c, pan_nir_lower_noperspective.c,
+// pan_nir_lower_bool_to_bitsize.c, pan_nir_collect_varyings.c,
+// pan_nir_resize_varying_io.c, pan_nir_fuse_io_cvt.c and
 // src/compiler/nir/nir_inline_sysval.c, nir_opt_dead_cf.c (MIT; holders
 // from those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
@@ -50,6 +50,11 @@
 //!    then `bifrost_compile_shader_nir` (:1268-1309) with `bi_optimize_late`
 //!    (:279-397) and, per IDVS variant, `bi_compile_variant_nir`
 //!    (bifrost_compile.c:4374-4400).
+//!
+//! A blend shader ([`blend`]) takes the driver's part only, as
+//! `GENX(pan_blend_get_shader_locked)` runs it (pan_blend_cso.c:93-117):
+//! `pan_preprocess_nir`, `pan_postprocess_nir` with `is_blend`, and
+//! `pan_shader_compile` up to the selection.
 //!
 //! Each pass is called where Mesa calls it, with Mesa's options and its
 //! `NIR_PASS` progress loops. A pass of the order that is not ported is a
@@ -412,6 +417,88 @@ pub fn vertex_link(sh: &mut Shader, opts: &Options) -> R<VertexLink> {
     vs_state_tracker(&mut run, sh)?;
     let layout = vs_driver_create(&mut run, sh)?;
     Ok(VertexLink { writes: writes.0, n: writes.1, layout })
+}
+
+/// A blend shader as `GENX(pan_blend_create_shader)` builds it
+/// (`blend_nir::build_snir`), through the passes
+/// `GENX(pan_blend_get_shader_locked)` runs on it (pan_blend_cso.c:93-117):
+/// `pan_preprocess_nir`, `pan_postprocess_nir` with `inputs.is_blend` and
+/// no varying layout, and `pan_shader_compile` up to the selection (one
+/// variant, `BI_IDVS_NONE`), on v10. The NIR left is what
+/// `blend::shader_snir` selects.
+pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
+    let mut trace = trace;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    if sh.stage != Stage::Fragment {
+        return refuse("pipeline::blend", "a vertex shader");
+    }
+    reachable_only(sh)?;
+    let run = &mut run;
+
+    /* pan_preprocess_nir (pan_compiler.c:111-130): bifrost_preprocess_nir
+     * (bifrost_nir.c:400-432), then nir_lower_tex */
+    run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
+    run.guard(sh, "nir_lower_terminate_to_demote", not_in_the_table)?;
+    run.guard(sh, "nir_lower_halt_to_return", no_jump)?;
+    run.guard(sh, "nir_lower_returns", no_jump)?;
+    run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
+    bi_optimize_loop(run, sh, true)?;
+    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    run.guard(sh, "nir_lower_tex", no_tex)?;
+
+    /* pan_postprocess_nir: bifrost_postprocess_nir (bifrost_nir.c:864-1093)
+     * on a fragment shader, inputs.is_blend, no varying layout (so no
+     * pan_nir_resize_varying_io) */
+    run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
+    run.guard(sh, "nir_lower_image_atomics_to_global", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_buf_image_access", not_in_the_table)?;
+    let move_all = mv::CONST_UNDEF | mv::LOAD_UBO | mv::COMPARISONS | mv::COPIES | mv::LOAD_SSBO;
+    run.pass(sh, "nir_opt_sink", |sh| opt_sink::opt_sink(sh, move_all))?;
+    run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
+    run.guard(sh, "nir_lower_is_helper_invocation", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_helper_invocation", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_sample_pos", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_noperspective_fs", no_interpolated_input)?;
+    run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
+    run.guard(sh, "nir_lower_mediump_io", no_shader_io)?;
+    run.guard(sh, "bifrost_nir_lower_load_output", not_in_the_table)?;
+    /* pan_varying_collect_formats reads the inputs and outputs: none; with
+     * is_blend no pan_nir_lower_fs_inputs */
+    run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
+    run.guard(sh, "pan_nir_lower_tex", no_tex)?;
+    run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
+    run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
+    if has_local_variables(sh) {
+        return refuse("pipeline::blend", "a local variable");
+    }
+    run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
+    run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
+    run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
+    run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
+    run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
+    run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
+    run.guard(sh, "nir_lower_int64", int64_native)?;
+    run.guard(sh, "nir_lower_idiv", no_int_division)?;
+    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
+    run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
+    run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
+    run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
+    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
+    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    bi_optimize_loop(run, sh, false)?;
+
+    /* pan_shader_compile (pan_compiler.c:325-341) */
+    run.guard(sh, "nir_inline_sysval", not_in_the_table)?;
+    /* bifrost_compile_shader_nir (bifrost_nir.c:1268-1309) */
+    bi_optimize_late(run, sh)?;
+    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
+    run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+    run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+    /* bi_compile_variant_nir with BI_IDVS_NONE: no specialisation */
+    Ok(())
 }
 
 /// The link: `gl_nir_link_varyings` from its `gl_nir_opts` on
@@ -1921,6 +2008,26 @@ fn fuse_io_cvt_finds_nothing(sh: &Shader, pass: &'static str) -> R<()> {
         }
         Ok(())
     })
+}
+
+/// `pan_nir_lower_noperspective_fs` acts on `load_interpolated_input`s
+/// (pan_nir_lower_noperspective.c:54-63, :135-160).
+fn no_interpolated_input(sh: &Shader, pass: &'static str) -> R<()> {
+    if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) {
+        return refuse(pass, "a load_interpolated_input");
+    }
+    Ok(())
+}
+
+/// `nir_lower_mediump_io` acts on the inputs and outputs of the shader
+/// (`load_input`, `load_interpolated_input`, `store_output`).
+fn no_shader_io(sh: &Shader, pass: &'static str) -> R<()> {
+    for op in [NirIntrinsic::LoadInput, NirIntrinsic::LoadInterpolatedInput, NirIntrinsic::StoreOutput] {
+        if has_intrinsic(sh, op) {
+            return refuse(pass, "a shader input or output");
+        }
+    }
+    Ok(())
 }
 
 /// `nir_lower_wrmasks` splits a store whose write mask has a hole.
