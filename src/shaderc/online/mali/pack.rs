@@ -483,13 +483,14 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("src0", src_byte(&i.src[0])?)?.put("round", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::IaddS32 => {
-            f = Fill::new(IsaOp::IaddS32);
+        Op::IaddS32 | Op::IaddU32Sat => {
+            let sat = i.op == Op::IaddU32Sat;
+            f = Fill::new(if sat { IsaOp::IaddU32 } else { IsaOp::IaddS32 });
             for s in 0..2 {
                 f.put(["src0", "src1"][s], src_byte(&i.src[s])?)?
                     .put(["widen0", "widen1"][s], widen_int(i.src[s].swz)?)?;
             }
-            f.put("saturate", 0)?;
+            f.put("saturate", sat as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
         Op::S16ToS32 => {
@@ -1065,6 +1066,14 @@ mod tests {
         /* 15, 16: the cos lane's pair */
         assert_eq!(pack(Op::FsinTableU6, 3, &[r(2)]), 0x009cc30000040002);
         assert_eq!(pack(Op::FcosTableU6, 2, &[last(2)]), 0x009cc20000050042);
+    }
+
+    /// `fsarith_int_div_es300.expect.json`'s `fs.fragment`, Mesa 26.2.1: a
+    /// `uadd_sat` of a constant 1 (the table's `0x1000000`, byte 3).
+    #[test]
+    fn iadd_u32_saturate_is_byte_equal_to_mesa_26_2_1() {
+        /* IADD.u32.saturate r4, r4^, 0x1000000.b3 */
+        assert_eq!(pack(Op::IaddU32Sat, 4, &[last(4), lut(4).swz(Swz::B3)]), 0x00a0c4005c00c444);
     }
 
     #[test]
