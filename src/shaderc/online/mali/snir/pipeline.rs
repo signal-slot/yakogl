@@ -1819,23 +1819,49 @@ fn no_64bit_value(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
+/// The operations of a lowering class of `nir_lower_int64_op_to_options_mask`
+/// (nir_lower_int64.c:903-994) but `iadd64`'s (`iadd`, `isub`).
+#[rustfmt::skip]
+const INT64_LOWERED: &[&str] = &[
+    "imul", "amul", "imul_2x32_64", "umul_2x32_64", "imul_high", "umul_high", "isign",
+    "udiv", "idiv", "umod", "imod", "irem",
+    "b2i64", "i2i8", "i2i16", "i2i32", "i2i64", "u2u8", "u2u16", "u2u32", "u2u64",
+    "i2f64", "u2f64", "i2f32", "u2f32", "i2f16", "u2f16", "f2i64", "f2u64",
+    "bcsel", "ieq", "ine", "ult", "ilt", "uge", "ige", "imin", "imax", "umin", "umax",
+    "iabs", "ineg", "iand", "ior", "ixor", "inot", "bitfield_select", "ishl", "ishr", "ushr",
+    "extract_u8", "extract_i8", "extract_u16", "extract_i16", "ufind_msb", "find_lsb",
+    "bit_count", "bitfield_reverse", "ibitfield_extract", "ubitfield_extract",
+];
+
 /// `nir_lower_int64` with `~nir_lower_iadd64` on v10
-/// (bifrost_compile.h:119): the 64-bit ops here are the store address's
-/// `pack_64_2x32` and `iadd`, which stay. The pass looks at ALU
+/// (bifrost_compile.h:119): refused where it would lower an ALU
+/// instruction (`should_lower_int64_alu_instr`, nir_lower_int64.c:
+/// 1118-1181): an operation of a lowering class
+/// (`nir_lower_int64_op_to_options_mask`, :903-994) other than `iadd` and
+/// `isub`, on 64 bits (its source for the conversions and compares, its
+/// value otherwise; `has_imul24` is not set, so `amul` too). A 64-bit
+/// `mov`, `vec` or pack and unpack operation has no class and stays, as
+/// the combined 64-bit `load_ubo`'s channels do. The pass looks at ALU
 /// instructions and at subgroup intrinsics (none in the table); a 64-bit
 /// intrinsic such as the fragment shader's `load_blend_descriptor_pan`
 /// is no concern of it.
 fn int64_native(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| {
-        let d = sh.instr(i).def;
-        if d.is_none() || sh.def(d).bits != 64 {
-            return Ok(());
+        let Kind::Alu { op, .. } = sh.instr(i).kind else { return Ok(()) };
+        let src_bits = |k: u32| sh.def(sh.src_def(sh.instr_src(i, k))).bits;
+        let name = op.info().name;
+        let wide = match name {
+            "i2i8" | "i2i16" | "i2i32" | "u2u8" | "u2u16" | "u2u32" | "i2f64" | "u2f64" | "i2f32" | "u2f32"
+            | "i2f16" | "u2f16" | "ieq" | "ine" | "ult" | "ilt" | "uge" | "ige" | "ufind_msb" | "find_lsb"
+            | "bit_count" => src_bits(0) == 64,
+            "bcsel" => src_bits(1) == 64,
+            _ => sh.def(sh.instr(i).def).bits == 64,
+        };
+        let lowered = INT64_LOWERED.contains(&name);
+        if wide && lowered {
+            return refuse(pass, "a 64-bit operation it lowers (only iadd and isub stay on v10)");
         }
-        match sh.instr(i).kind {
-            Kind::Alu { op: NirOp::Iadd | NirOp::Pack64_2x32, .. } => Ok(()),
-            Kind::Alu { .. } => refuse(pass, "a 64-bit operation other than iadd and pack_64_2x32"),
-            _ => Ok(()),
-        }
+        Ok(())
     })
 }
 
@@ -2562,10 +2588,14 @@ impl main {{
             let at = sh.after_impl();
             let mut b = Builder::at(sh, at);
             let x = b.imm(64, 1).unwrap();
+            /* a 64-bit mov has no lowering class: it stays */
+            b.alu(NirOp::Mov, &[x.into()]).unwrap();
+            assert_eq!(int64_native(sh, "nir_lower_int64"), Ok(()));
+            let mut b = Builder::at(sh, at);
             b.alu(NirOp::Imul, &[x.into(), x.into()]).unwrap();
             assert_eq!(
                 int64_native(sh, "nir_lower_int64"),
-                refused("nir_lower_int64", "a 64-bit operation other than iadd and pack_64_2x32")
+                refused("nir_lower_int64", "a 64-bit operation it lowers (only iadd and isub stay on v10)")
             );
         });
         with_shader(&mut |sh| {
