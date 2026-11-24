@@ -5,8 +5,11 @@
 //! plain: an fneg is `FABSNEG` and an FADD with a constant an FADD, and the
 //! passes after it fold them (opt.rs), as in Mesa.
 //!
-//! Each row is one `case` of `bi_emit_alu`; the populations of tests.rs
-//! draw every row ([`ROWS`], `the_selection_rows_are_the_references`).
+//! Each row is one `case` of `bi_emit_alu`. The populations of tests.rs
+//! draw every row of [`ROWS`] (`the_selection_rows_are_the_references`);
+//! committed shim references selected through the shader NIR draw every
+//! row of [`NIR_ROWS`], the rows only that selection makes
+//! (snir/select_alu_tests.rs).
 
 use super::bir::{clamp, Cmpf, Dest, Idx, Ins, Op, Prog, ResultType, Round, Src, Swz};
 use super::select::alu as ins;
