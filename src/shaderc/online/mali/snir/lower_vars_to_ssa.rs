@@ -178,7 +178,7 @@ fn register_block(sh: &Shader, block: BlockId, nodes: &mut [Node]) -> R<()> {
 /// other than as the deref a load reads or a store writes. Child derefs
 /// are refused before this matters (`local_deref`), so a use by another
 /// deref counts as complex here only when Mesa's does.
-fn deref_instr_has_complex_use(sh: &Shader, deref: InstrId) -> bool {
+pub(super) fn deref_instr_has_complex_use(sh: &Shader, deref: InstrId) -> bool {
     let d = sh.instr(deref).def;
     for s in sh.foreach_use_including_if(d) {
         let Parent::Instr(user) = sh.src_parent(s) else { return true };
