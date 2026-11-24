@@ -91,7 +91,7 @@ pub fn type_size_vec4(ty: Type) -> u32 {
 /// uniforms have (samplers take none).
 pub fn type_size_dwords(ty: Type) -> u32 {
     let elem = match ty.base {
-        BaseType::Sampler => 0,
+        BaseType::Sampler(_) => 0,
         BaseType::Float16 => (ty.vec as u32).div_ceil(2) * ty.cols as u32,
         _ => ty.vec as u32 * ty.cols as u32,
     };
@@ -398,7 +398,7 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
         if var.mode != mode::UNIFORM {
             continue;
         }
-        if var.ty.base == BaseType::Sampler {
+        if matches!(var.ty.base, BaseType::Sampler(_)) {
             return refuse("st_nir_lower_samplers", "a sampler uniform");
         }
         sh.var_mut(v).driver_location = dword;

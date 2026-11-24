@@ -1888,7 +1888,7 @@ fn no_tex(sh: &Shader, pass: &'static str) -> R<()> {
         _ => Ok(()),
     })?;
     for v in 0..sh.num_vars() {
-        if sh.var(super::VarId(v)).ty.base == super::BaseType::Sampler && sh.var(super::VarId(v)).mode != 0 {
+        if matches!(sh.var(super::VarId(v)).ty.base, super::BaseType::Sampler(_)) && sh.var(super::VarId(v)).mode != 0 {
             return refuse(pass, "a sampler");
         }
     }
