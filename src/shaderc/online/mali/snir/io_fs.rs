@@ -31,9 +31,12 @@
 //!
 //! What a pass does not port is a refusal by name ([`PassError::Refused`]),
 //! checked before the pass changes anything, so a refused shader is left
-//! as it was. Each pass also refuses an instruction it does not know
-//! (a texture look-up, an intrinsic outside [`KNOWN`]: discard, a system
-//! value), since no Mesa dump of this step has checked the pass with one.
+//! as it was. Each pass also refuses an intrinsic it does not know (one
+//! outside [`KNOWN`]: discard, a system value), since no Mesa dump of this
+//! step has checked the pass with one. A texture look-up is passed over:
+//! the four walk only intrinsics (`nir_shader_intrinsics_pass`,
+//! `nir_function_intrinsics_pass`) and build only after the start or at
+//! the end of the shader.
 
 use super::io_vs::{slot, VaryingSlot};
 use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var};
@@ -99,19 +102,17 @@ fn intrinsic_op(sh: &Shader, i: InstrId) -> Option<NirIntrinsic> {
     }
 }
 
-/// Refuses the first instruction `pass` was not checked with: a texture
-/// look-up, or an intrinsic outside [`KNOWN`] (by its name). The blocks in
-/// program order (`nir_foreach_block`).
+/// Refuses the first intrinsic `pass` was not checked with: one outside
+/// [`KNOWN`] (by its name). The blocks in program order
+/// (`nir_foreach_block`).
 fn known_instructions(sh: &Shader, pass: &'static str) -> R<()> {
     let mut b: BlockId = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
-            match sh.instr(i).kind {
-                Kind::Tex(_) => return Err(PassError::Refused { pass, shape: "a texture look-up" }),
-                Kind::Intrinsic { op, .. } if !KNOWN.contains(&op) => {
-                    return Err(PassError::Refused { pass, shape: op.name() })
+            if let Kind::Intrinsic { op, .. } = sh.instr(i).kind {
+                if !KNOWN.contains(&op) {
+                    return Err(PassError::Refused { pass, shape: op.name() });
                 }
-                _ => {}
             }
         }
         b = sh.block_cf_tree_next(b);
