@@ -68,8 +68,10 @@
 //!   declaration's constant initializer is stored at the top
 //!   ([`Tx::initializers`]). Any other operation of constants is GLSL's
 //!   operation, built as any other (`x * -2.0` is `fneg` of the literal).
-//! - Refused: a min of a max with constants (GLSL's opt_algebraic may make
-//!   it a saturate, opt_algebraic.cpp:286-356), a variable read once for
+//! - GLSL's opt_algebraic makes `min(max(x, 0.0), 1.0)` and `max(min(x,
+//!   1.0), 0.0)` a saturate ([`saturates`]); its other rules on a min of a
+//!   max with constants are refused.
+//! - Refused: a variable read once for
 //!   several users (a built-in's expansion, which Mesa inlines with a read
 //!   per use), a local stored whole with a constant other than by its
 //!   declaration, or never read ([`named_locals`]).
@@ -238,6 +240,7 @@ pub fn translate<'r, 'a>(
     let inputs = arena.alloc_filled(m.inputs.len(), VarId::NONE).map_err(oom)?;
     let outputs = arena.alloc_filled(m.outputs.len(), VarId::NONE).map_err(oom)?;
     let absorbed = arena.alloc_filled(n, false).map_err(oom)?;
+    let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
     let mut call_list = AVec::new();
@@ -249,6 +252,7 @@ pub fn translate<'r, 'a>(
     grafts(m, uses, chain, call_list)?;
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder)?;
+    saturates(m, uses, chain, call_list, sat)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]) */
     let k = glsl_const::evaluate(m, arena)?;
@@ -274,6 +278,7 @@ pub fn translate<'r, 'a>(
             chain,
             uses,
             absorbed,
+            sat,
             flat,
             first,
             holder,
@@ -363,6 +368,17 @@ enum Chain {
 /// [`Tx::holder`] of a value that is no matrix product's root.
 const NO_HOLDER: u32 = u32::MAX;
 
+/// A value's part in a saturate GLSL's opt_algebraic makes of a min of a
+/// max ([`saturates`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sat {
+    No,
+    /// The inner `min` or `max`: not made.
+    Inner,
+    /// The outer one: `fsat` of this source (the inner one's operand).
+    Root(Src),
+}
+
 struct Tx<'m, 's, 'r, 'a> {
     m: &'m Module<'a>,
     arena: &'r Arena<'a>,
@@ -374,6 +390,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The `fneg` of a subtraction and the `frcp` of a division
     /// ([`operators`]): not made, their user reads their operand.
     absorbed: &'a [bool],
+    /// The saturates GLSL makes ([`saturates`]).
+    sat: &'a [Sat],
     /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]).
     flat: &'a mut [VarId],
     /// The first NIR instruction of each IR value's own tree, once made:
@@ -1215,6 +1233,132 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
     Ok(())
 }
 
+/// [`saturates`]'s refusal of the four rules not built.
+const SAT_OF_MIN_OR_MAX: &str =
+    "a min of a max with constants that GLSL's opt_algebraic makes sat(min(x, b)) or sat(max(x, b)) (not built yet)";
+/// [`saturates`]'s refusal of constants no rule takes.
+const NO_SAT_RULE: &str =
+    "a min of a max with constants no saturate rule takes (GLSL's do_minmax_prune may drop an operand; not modelled)";
+
+/// GLSL's opt_algebraic makes a min of a max with constants a saturate
+/// (opt_algebraic.cpp:286-356, in `do_common_optimization`,
+/// glsl_parser_extras.cpp:2602-2605): for `min(max(x, y), c)` or
+/// `max(min(x, y), c)`, either operand order, `c` a constant (`op_const`,
+/// :259-261) and `y` a literal (`as_constant`, :303-316), the first of its
+/// rules that holds, `x` and `y` taken in the inner operation's operand
+/// order. Ported: `min(max(x, 0.0), 1.0)` and `max(min(x, 1.0), 0.0)` are
+/// `sat(x)` (:319-329; `is_zero` and `is_one` of every lane, ir.cpp
+/// :1545-1621), [`Sat`]; the other four rules (`sat(min(x, b))`,
+/// `sat(max(x, b))`, :331-353) and the constants no rule takes are refused,
+/// and so are the shapes where the IR does not say what GLSL sees:
+///
+/// - an assignment to an invariant variable is skipped (:79-90), and
+///   `propagate_invariance` (glsl_parser_extras.cpp:2597, :2612) makes the
+///   variables an invariant one reads invariant: a stage with an invariant
+///   output is outside the class ([`scope::owns`]);
+/// - `do_minmax_prune` runs first (:2603) and drops an operand of a tree
+///   of mins and maxes whose constant ranges say it is redundant
+///   (opt_minmax.cpp:356-487). For `min(max(x, 0.0), 1.0)` alone the
+///   ranges `[0, inf)` and `[1, 1]` overlap and nothing is dropped; an `x`
+///   that is a min or max itself, or a min or max reading the result,
+///   joins the tree and is refused;
+/// - the inner operation read through a swizzle (no `ir_expression` then,
+///   :261, :295-298), by another reader, or through a grafted local
+///   (grafted before the rule runs, :2602).
+fn saturates(m: &Module<'_>, uses: &[u16], chain: &[Chain], calls: &[Call], sat: &mut [Sat]) -> Result<(), PassError> {
+    let literal = |x: Src| matches!(m.def(x.val), Some(Op::ConstF32(_)));
+    for i in 0..m.instrs.len() {
+        let v = ValueId(i as u32);
+        let Op::Alu(a @ (AluOp::Fmin | AluOp::Fmax), s) = m.instrs[i] else { continue };
+        /* a built-in's expansion, or a call whose body is built
+         * (builtins.rs: clamp's saturate is its own) */
+        if chain[i] == Chain::Step || calls.iter().any(|c| c.r == v.0) {
+            continue;
+        }
+        let w = usize::from(width(m, v).clamp(1, 4));
+        /* whether every lane literal `x` gives over the operation's lanes
+         * holds `f`; false for no literal */
+        let every = |x: Src, f: &dyn Fn(f32) -> bool| match m.def(x.val) {
+            Some(&Op::ConstF32(b)) => x.swizzle[..w].iter().all(|&c| f(f32::from_bits(b[c as usize & 3]))),
+            _ => false,
+        };
+        let cond = if a == AluOp::Fmin { AluOp::Fmax } else { AluOp::Fmin };
+        for op in 0..2 {
+            let (inner, c) = (s[op], s[1 - op]);
+            if !literal(c) {
+                continue;
+            }
+            /* a local GLSL grafts first (`float t = max(x, 0.0); min(t,
+             * 1.0)`): its right-hand side is made at the read */
+            if let Chain::GraftRead(st) = chain[inner.val.0 as usize] {
+                if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(st)) {
+                    if matches!(m.def(src.val), Some(&Op::Alu(o, t)) if o == cond && (literal(t[0]) || literal(t[1]))) {
+                        return Err(shape(
+                            "a min of a max with constants through a grafted local (GLSL's opt_algebraic may make it \
+                             a saturate)",
+                        ));
+                    }
+                }
+            }
+            let Some(&Op::Alu(o, t)) = m.def(inner.val) else { continue };
+            if o != cond || !(literal(t[0]) || literal(t[1])) {
+                continue;
+            }
+            /* the first rule that holds (:316-353), x = t[k], y = t[1 - k]:
+             * Some(x) for sat(x), None for a sat(min) or sat(max) */
+            let mut rule = None;
+            for k in 0..2 {
+                let (x, y) = (t[k], t[1 - k]);
+                if !literal(y) {
+                    continue;
+                }
+                let (zero, one) = (|l: f32| l == 0.0, |l: f32| l == 1.0);
+                let (sat_x, sat_op) = if a == AluOp::Fmin {
+                    (
+                        every(y, &zero) && every(c, &one),
+                        (every(y, &zero) && every(c, &|l| l < 1.0)) || (every(y, &|l| l > 0.0) && every(c, &one)),
+                    )
+                } else {
+                    (
+                        every(y, &one) && every(c, &zero),
+                        (every(y, &|l| l < 1.0) && every(c, &zero)) || (every(y, &one) && every(c, &|l| l > 0.0)),
+                    )
+                };
+                if sat_x || sat_op {
+                    rule = Some(sat_x.then_some(x));
+                    break;
+                }
+            }
+            let x = match rule {
+                Some(Some(x)) => x,
+                Some(None) => return Err(shape(SAT_OF_MIN_OR_MAX)),
+                None => return Err(shape(NO_SAT_RULE)),
+            };
+            let j = inner.val.0 as usize;
+            let identity = inner.swizzle[..w].iter().enumerate().all(|(l, &c)| usize::from(c) == l);
+            if !identity || usize::from(width(m, inner.val).clamp(1, 4)) != w || uses[j] != 1 || chain[j] != chain[i] {
+                return Err(shape("a min of a max with constants whose inner value is swizzled or shared"));
+            }
+            let read_by_minmax = m.instrs.iter().any(|op| {
+                let mut r = false;
+                if matches!(op, Op::Alu(AluOp::Fmin | AluOp::Fmax, _)) {
+                    op.for_each_src(|y| r |= y.val == v);
+                }
+                r
+            });
+            if read_by_minmax || matches!(m.def(x.val), Some(Op::Alu(AluOp::Fmin | AluOp::Fmax, _))) {
+                return Err(shape(
+                    "a saturate in a longer tree of mins and maxes (GLSL's do_minmax_prune runs first; not modelled)",
+                ));
+            }
+            sat[j] = Sat::Inner;
+            sat[i] = Sat::Root(x);
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Where a uniform dword is: element, column and lane of its declaration.
 #[derive(Clone, Copy, Debug)]
 struct At {
@@ -1538,7 +1682,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             /* at its first use */
             Op::ConstF32(_) => {}
             Op::Alu(a, s) => {
-                if self.chain[i] == Chain::Inner || self.absorbed[i] {
+                if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
                     return Ok(());
                 }
                 if let Some(&c) = self.calls.iter().find(|c| c.r == v.0) {
@@ -1936,16 +2080,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             _ => None,
         };
+        /* `fsat` of the inner operation's operand (glsl_to_nir.cpp
+         * :2165-2168) */
+        let sat = match self.sat[v.0 as usize] {
+            Sat::Root(x) => {
+                s = [x; 3];
+                true
+            }
+            _ => false,
+        };
         let src_op = |k: usize| m.def(s[k].val).copied();
         let (op, ctrl) = match (lost, a) {
+            (_, AluOp::Fmin | AluOp::Fmax) if sat => (NirOp::Fsat, fp::PRESERVE_NAN | fp::PRESERVE_INF),
             /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
             (Some(op), _) => (op, 0),
             (_, AluOp::Fadd) => (NirOp::Fadd, 0),
             (_, AluOp::Fmul) => (NirOp::Fmul, 0),
             (_, AluOp::Ffma) => return Err(shape("an ffma other than a matrix product (ES 1.00 has no fma())")),
-            (_, AluOp::Fmin | AluOp::Fmax) if self.min_of_max(a, s) => {
-                return Err(shape("a min of a max with constants (GLSL's opt_algebraic may make it a saturate)"));
-            }
             (_, AluOp::Fmin) => (NirOp::Fmin, fp::PRESERVE_NAN | fp::PRESERVE_INF),
             (_, AluOp::Fmax) => (NirOp::Fmax, fp::PRESERVE_NAN | fp::PRESERVE_INF),
             (_, AluOp::Fneg) => (NirOp::Fneg, fp::PRESERVE_INF),
@@ -1970,7 +2121,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = width(m, v);
         let width = src_width(a, comps);
         let mut srcs = [AluSrc::from(DefId::NONE); 3];
-        let n = a.arity();
+        let n = if sat { 1 } else { a.arity() };
         let mark = self.mark(self.b.cursor);
         let mut first = InstrId::NONE;
         for k in 0..n {
@@ -2135,20 +2286,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             r?;
         }
         Ok(())
-    }
-
-    /// GLSL's opt_algebraic turns `min(max(x, a), b)` and `max(min(x, a),
-    /// b)` of constants `a` and `b` into a saturate when the constants
-    /// allow it (opt_algebraic.cpp:286-356); the shape, with a constant on
-    /// each, is refused whatever the constants.
-    fn min_of_max(&self, a: AluOp, s: [Src; 3]) -> bool {
-        let m = self.m;
-        let inner = if a == AluOp::Fmin { AluOp::Fmax } else { AluOp::Fmin };
-        let is_const = |x: Src| matches!(m.def(x.val), Some(Op::ConstF32(_)));
-        (0..2).any(|k| {
-            is_const(s[1 - k])
-                && matches!(m.def(s[k].val), Some(&Op::Alu(op, t)) if op == inner && (is_const(t[0]) || is_const(t[1])))
-        })
     }
 
     /// `m * v` as GLSL IR has it when glsl_to_nir runs: flattened into
