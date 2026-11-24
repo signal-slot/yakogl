@@ -22,13 +22,13 @@
 //! `NIR_ALIGN_MUL_MAX` and the offset. Two accesses with the same
 //! resource and terms close enough together are combined when the
 //! callback takes the combined size (`try_vectorize`, :1515-1580): two
-//! `load_ubo`s of one block and one bit size become one of that size
-//! (`vectorize_loads`, :993-1114, with `nir_extract_bits`). Refused by
-//! name: a pair of stores (`vectorize_stores`), a pair with a load of a
-//! predecessor block (the speculation and robustness checks), a new bit
-//! size other than the loads' (`nir_extract_bits`' unpacking), access
-//! flags, and two groups of one block that both combine (their order is
-//! Mesa's hash table's). UBO loads alias nothing, so the aliasing check
+//! `load_ubo`s of one block become one at the first bit size the
+//! callback takes (`vectorize_loads`, :993-1114, with `nir_extract_bits`,
+//! which unpacks 16-bit parts of a 32- or 64-bit load and packs two
+//! 16-bit parts into a 32-bit one). Refused by name: a pair of stores
+//! (`vectorize_stores`), a pair with a load of a predecessor block (the
+//! speculation and robustness checks), access flags, and two groups of
+//! one block that both combine (their order is Mesa's hash table's). UBO loads alias nothing, so the aliasing check
 //! never stops a pair here.
 //!
 //! The walk is Mesa's (`process_block`, :1922-1993): each block in
@@ -38,7 +38,7 @@
 //! table, whose order only matters for a combination).
 
 use super::super::MaliError;
-use super::nir_builder::{channel, vec};
+use super::nir_builder::extract_bits;
 use super::{
     metadata, BlockId, Builder, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader,
 };
@@ -416,16 +416,12 @@ fn vectorize_sorted_entries(sh: &mut Shader, slots: &mut [Option<Entry>]) -> R<b
     Ok(progress)
 }
 
-/// `try_vectorize` (:1515-1580) for loads of one bit size combined at
-/// that size, returning the combined entry. UBO loads alias nothing
-/// (`check_for_aliasing`, :1357-1361). Refused by name when the callback
-/// takes a pair this port does not combine: stores (`vectorize_stores`),
-/// access flags (`can_vectorize`'s checks of them), an entry of a
-/// predecessor block (the robustness and speculation checks, :1479-1486,
-/// :1525-1530), and a new bit size other than the loads' (16-bit loads
-/// made one 32-bit load: `nir_extract_bits` unpacks each 32-bit component
-/// with `unpack_32_2x16`, nir_builder.h:1496-1500, 1575; a 32-bit load
-/// made of 16-bit parts is packed with `pack_32_2x16`, :1444-1447).
+/// `try_vectorize` (:1515-1580) for loads, returning the combined entry.
+/// UBO loads alias nothing (`check_for_aliasing`, :1357-1361). Refused by
+/// name when the callback takes a pair this port does not combine: stores
+/// (`vectorize_stores`), access flags (`can_vectorize`'s checks of them)
+/// and an entry of a predecessor block (the robustness and speculation
+/// checks, :1479-1486, :1525-1530).
 fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, second: &Entry) -> R<Option<Entry>> {
     let Some(new_bit_size) = new_bit_size(sh, low, high) else {
         return Ok(None);
@@ -442,40 +438,10 @@ fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, seco
         return refused("a load combined with a predecessor block's (the robustness checks are not ported)");
     }
     let diff = (high.offset - low.offset) as u32;
-    let same_size = low.bit_size == new_bit_size && high.bit_size == new_bit_size;
-    if !same_size && (low.bit_size == 16 || high.bit_size == 16) {
-        /* the common bit size is 16 at most: nir_unpack_bits and
-         * nir_pack_bits (nir_builder.h:1422-1517) of 16-bit parts */
-        return refused(
-            "a 16-bit load combined at another bit size (nir_extract_bits' unpack_32_2x16, unpack_64_4x16, pack_32_2x16 or pack_64_4x16 is an operation outside REACHABLE)",
-        );
-    }
-    if !same_size || !(diff * 8).is_multiple_of(new_bit_size) {
-        return refused(
-            "loads combined at another bit size than their own (nir_extract_bits' repacking is not ported)",
-        );
-    }
-    let bits = new_bit_size;
-    let new_size = (diff * 8 + high.num_components * bits).max(low.num_components * bits);
+    let new_size = (diff * 8 + high.num_components * high.bit_size).max(low.num_components * low.bit_size);
     /* calc_new_num_components (:855-872) */
-    let new_num_components = round_up_components((new_size / bits).max(1));
-    vectorize_loads(sh, low, high, first, second, new_num_components, diff * 8).map(Some)
-}
-
-/// `nir_extract_bits` (nir_builder.h:1533-1595) of sources of one bit
-/// size into components of that size, starting at a multiple of it: each
-/// component the channel of the source that holds it, then `nir_vec` of
-/// them.
-fn extract_bits_same_size(b: &mut Builder, srcs: [DefId; 2], first_bit: u32, n: u32) -> R<DefId> {
-    let bits = b.sh.def(srcs[0]).bits as u32;
-    let mut comps = [DefId::NONE; 16];
-    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
-        let bit = first_bit + i as u32 * bits;
-        let data_bits = b.sh.def(srcs[0]).comps as u32 * bits;
-        let (src, rel) = if bit < data_bits { (srcs[0], bit) } else { (srcs[1], bit - data_bits) };
-        *c = channel(b, src, (rel / bits) as u8)?;
-    }
-    Ok(vec(b, &comps[..n as usize])?)
+    let new_num_components = round_up_components((new_size / new_bit_size).max(1));
+    vectorize_loads(sh, low, high, first, second, (new_bit_size, new_num_components), diff * 8).map(Some)
 }
 
 /// Whether `a` is `b` or before it in program order (`hoist_base_addr`'s
@@ -515,19 +481,19 @@ fn hoist_base_addr(sh: &mut Shader, instr: InstrId, to_hoist: InstrId) -> R<()> 
     Ok(())
 }
 
-/// `vectorize_loads` (:993-1114) of two `load_ubo`s of one bit size,
-/// combined at that size: `first`'s def
-/// grows to the new size, each old load's value is extracted from it
-/// (padded by undefs at the top of the shader, which `nir_opt_dce`
-/// removes), `first` takes `low`'s offset (hoisted before it) and the
-/// combined range, and `second` is removed.
+/// `vectorize_loads` (:993-1114) of two `load_ubo`s: `first`'s def
+/// becomes the combined load of `new_bit_size` bits, each old load's
+/// value is extracted from it with `nir_extract_bits` (padded by undefs
+/// at the top of the shader, which `nir_opt_dce` removes), `first` takes
+/// `low`'s offset (hoisted before it) and the combined range, and
+/// `second` is removed. `new` is (`new_bit_size`, `new_num_components`).
 fn vectorize_loads(
     sh: &mut Shader,
     low: &Entry,
     high: &Entry,
     first: &Entry,
     second: &Entry,
-    new_num_components: u32,
+    (new_bit_size, new_num_components): (u32, u32),
     high_start: u32,
 ) -> R<Entry> {
     let old_low_n = intrinsic_ncomps(sh, low.instr);
@@ -536,15 +502,16 @@ fn vectorize_loads(
     let high_def = sh.instr(high.instr).def;
     let data = sh.instr(first.instr).def;
     let first_is_low = first.instr == low.instr;
-    let bits = low.bit_size;
 
     let mut b = Builder::at(sh, Cursor::AfterInstr(first.instr));
     b.sh.def_mut(data).comps = new_num_components as u8;
-    let low_undef = b.undef(old_low_n as u8, bits as u8)?;
-    let high_undef = b.undef(old_high_n as u8, bits as u8)?;
-    let low_value = extract_bits_same_size(&mut b, [data, low_undef], 0, old_low_n)?;
-    let high_value = extract_bits_same_size(&mut b, [data, high_undef], high_start, old_high_n)?;
-    /* not booleans: nir_mov */
+    b.sh.def_mut(data).bits = new_bit_size as u8;
+    let low_undef = b.undef(old_low_n as u8, low.bit_size as u8)?;
+    let high_undef = b.undef(old_high_n as u8, high.bit_size as u8)?;
+    let low_value = extract_bits(&mut b, &[data, low_undef], 0, old_low_n, low.bit_size, PASS)?;
+    let high_value = extract_bits(&mut b, &[data, high_undef], high_start, old_high_n, high.bit_size, PASS)?;
+    /* not booleans (a boolean uniform is a 32-bit load and a b2b1):
+     * nir_mov */
     let low_value = b.alu(NirOp::Mov, &[low_value.into()])?;
     let high_value = b.alu(NirOp::Mov, &[high_value.into()])?;
 
@@ -564,6 +531,7 @@ fn vectorize_loads(
     let read = sh.def_components_read(data);
     let mut merged = *first;
     merged.num_components = 32 - read.leading_zeros();
+    merged.bit_size = new_bit_size;
 
     /* the offset (base_src 1) */
     if !first_is_low {
@@ -580,11 +548,11 @@ fn vectorize_loads(
     let old_high_range_base = range_base(high.instr);
     let old_low_range_end = old_low_range_base + range(low.instr);
     let old_high_range_end = old_high_range_base + range(high.instr);
-    let old_low_size = old_low_n * bits / 8;
-    let old_high_size = old_high_n * bits / 8;
+    let old_low_size = old_low_n * low.bit_size / 8;
+    let old_high_size = old_high_n * high.bit_size / 8;
     let old_combined_size = old_low_size.max(high_start / 8 + old_high_size);
     let old_combined_range = old_low_range_end.max(old_high_range_end) - old_low_range_base;
-    let new_size = new_num_components * bits / 8;
+    let new_size = new_num_components * new_bit_size / 8;
     let new_range = (old_combined_range as i64 + new_size as i64 - old_combined_size as i64) as i32;
     sh.set_index(first.instr, NirIndex::RangeBase, old_low_range_base as i32);
     sh.set_index(first.instr, NirIndex::Range, new_range);
@@ -1147,6 +1115,69 @@ impl main {
     16x4  %61 = vec4 %54.x, %54.y, %59.x, %59.y
                 @blend_pan (%7, %60 (0xed00000000019), %61) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
                 @blend_return_pan
+                // succs: b1
+    block b1:
+}
+";
+
+    /// A highp `float u_a` (32 bits) and a mediump `float u_b` (16 bits)
+    /// at the next dword join at 16 bits: 48 bits are no multiple of 32,
+    /// and three 16-bit components fit the callback (`try_vectorize`,
+    /// :1546-1566). `nir_extract_bits` takes `u_a` back as two 16-bit
+    /// channels packed by `pack_32_2x16` (nir_builder.h:1580-1588,
+    /// :1444-1447), `u_b` as the third channel. The fragment shader
+    /// `precision mediump float; uniform highp float u_a; uniform float
+    /// u_b; void main() { gl_FragColor = vec4(u_a, u_b, 0.0, 1.0); }`
+    /// drawn on Mesa 26.2.1's drm-shim with `NIR_DEBUG=print_fs`, the
+    /// nir_opt_load_store_vectorize of bi_optimize_late.
+    #[test]
+    fn a_32_bit_and_a_16_bit_uniform_join_at_16_bits() {
+        check(Stage::Fragment, PACK_BEFORE, Some(PACK_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const PACK_BEFORE: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000004)
+    32     %1 = load_const (0x00000000)
+    16     %2 = @load_ubo (%1 (0x0), %0 (0x4)) (access=none, align_mul=1073741824, align_offset=4, range_base=4, range=4)
+    32     %3 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    16     %4 = f2fmp %3
+    16     %5 = load_const (0x0000 = 0.000000)
+    16     %6 = load_const (0x3c00 = 1.000000)
+    32     %7 = @load_cumulative_coverage_pan
+    32     %8 = @atest_pan (%7, %6 (1.000000))
+    16x4   %9 = vec4 %4, %2, %5 (0x0), %6 (0x3c00)
+    64    %10 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%8, %10, %9) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+
+    const PACK_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    16     %0 = undefined
+    32     %1 = undefined
+    32     %2 = load_const (0x00000004 = 0.000000)
+    32     %3 = load_const (0x00000000)
+    16x3   %4 = @load_ubo (%3 (0x0), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+    16     %5 = mov %4.x
+    16     %6 = mov %4.y
+    16x2   %7 = vec2 %5, %6
+    32     %8 = pack_32_2x16 %7
+    32     %9 = mov %8
+    16    %10 = mov %4.z
+    16    %11 = mov %10
+    32    %12 = mov %9
+    16    %13 = mov %11
+    16    %14 = f2fmp %12
+    16    %15 = load_const (0x0000 = 0.000000)
+    16    %16 = load_const (0x3c00 = 1.000000 = 15360)
+    32    %17 = @load_cumulative_coverage_pan
+    32    %18 = @atest_pan (%17, %16 (0x3c00))
+    16x4  %19 = vec4 %14, %13, %15 (0x0), %16 (0x3c00)
+    64    %20 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%18, %20, %19) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
                 // succs: b1
     block b1:
 }
