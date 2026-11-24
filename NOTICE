@@ -388,6 +388,10 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       pan_shader.c); Copyright (C) 2022, 2026 Amazon.com, Inc. or its
       affiliates (pan_shader.c, pan_nir_collect_varyings.c,
       pan_nir_fuse_io_cvt.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/link_uniforms.rs: transcribed from
+      src/compiler/glsl/gl_nir_link_uniforms.c (the references of
+      add_var_use_shader and add_var_use_deref, update_array_sizes).
+      Copyright (C) 2018 Intel Corporation; Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/link_varyings.rs: transcribed from
       src/compiler/glsl/gl_nir_link_varyings.c (the pairing and the
       temporary places of assign_initial_varying_locations, the final

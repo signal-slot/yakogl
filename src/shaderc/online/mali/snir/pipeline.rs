@@ -73,6 +73,7 @@
 
 use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
+use super::link_uniforms::{self, UniformArrays};
 use super::link_varyings;
 use super::opt_sink::move_options as mv;
 use super::{
@@ -382,7 +383,7 @@ pub fn vertex(sh: &mut Shader, variant: Variant, opts: &Options, trace: Trace) -
         return refuse("pipeline::vertex", "a fragment shader");
     }
     reachable_only(sh)?;
-    vs_link(&mut run, sh, opts, None)?;
+    vs_link(&mut run, sh, opts, None, None)?;
     vs_state_tracker(&mut run, sh)?;
     let layout = vs_driver_create(&mut run, sh)?;
     vs_compile(&mut run, sh, opts, &layout[..], variant)
@@ -391,7 +392,7 @@ pub fn vertex(sh: &mut Shader, variant: Variant, opts: &Options, trace: Trace) -
 /// What the vertex shader gives the fragment shader's link and compile
 /// ([`vertex_link`]).
 #[derive(Clone, Copy, Debug)]
-pub struct VertexLink {
+pub struct VertexLink<'n> {
     /// The varying components it stores at `nir_opt_varyings` (before the
     /// link's compaction, at the locations the fragment shader's `ssa`
     /// print names): (`VARYING_SLOT_*`, mask), the first `n`.
@@ -400,12 +401,18 @@ pub struct VertexLink {
     /// Its varying layout (`pan_build_varying_layout_compact`,
     /// pan_shader.c:583-591), which the fragment shader loads from.
     pub layout: [Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS],
+    /// Its references of its uniform arrays at `gl_nir_link_uniforms`
+    /// ([`link_uniforms::add_var_use_shader`]), for the fragment shader's
+    /// `update_array_sizes` ([`io_link::FragmentLink::uniforms`]).
+    pub uniforms: UniformArrays<'n>,
 }
 
 /// The vertex shader `sh`, at the `ssa` point, through the passes of
 /// [`vertex`] up to its varying layout at create time: what the fragment
 /// shader's pipeline needs of it ([`FragmentOptions`]). `sh` is changed.
-pub fn vertex_link(sh: &mut Shader, opts: &Options) -> R<VertexLink> {
+/// The uniform arrays keep their sizes (`opts.link.uniforms` is not read):
+/// the stores, the layout and the references do not depend on them.
+pub fn vertex_link<'n>(sh: &mut Shader<'_, 'n>, opts: &Options) -> R<VertexLink<'n>> {
     let mut trace: Trace = None;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
     if sh.stage != Stage::Vertex {
@@ -413,10 +420,11 @@ pub fn vertex_link(sh: &mut Shader, opts: &Options) -> R<VertexLink> {
     }
     reachable_only(sh)?;
     let mut writes = ([(0u8, 0u8); MAX_READS], 0usize);
-    vs_link(&mut run, sh, opts, Some(&mut writes))?;
+    let mut uniforms = UniformArrays::NONE;
+    vs_link(&mut run, sh, opts, Some(&mut writes), Some(&mut uniforms))?;
     vs_state_tracker(&mut run, sh)?;
     let layout = vs_driver_create(&mut run, sh)?;
-    Ok(VertexLink { writes: writes.0, n: writes.1, layout })
+    Ok(VertexLink { writes: writes.0, n: writes.1, layout, uniforms })
 }
 
 /// A blend shader as `GENX(pan_blend_create_shader)` builds it
@@ -486,12 +494,14 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
 
 /// The link: `gl_nir_link_varyings` from its `gl_nir_opts` on
 /// (gl_nir_link_varyings.c:4175-4331), then `gl_nir_link_glsl`'s removal
-/// of the unused uniforms (gl_nir_linker.c:4146-4152).
-fn vs_link(
+/// of the unused uniforms (gl_nir_linker.c:4146-4152) and the uniform
+/// arrays' sizes ([`link_uniforms_sizes`]; `uniforms`: the references only).
+fn vs_link<'n>(
     run: &mut Run,
-    sh: &mut Shader,
+    sh: &mut Shader<'_, 'n>,
     opts: &Options,
     writes: Option<&mut ([(u8, u8); MAX_READS], usize)>,
+    uniforms: Option<&mut UniformArrays<'n>>,
 ) -> R<()> {
     gl_nir_opts(run, sh, 3)?;
     /* nir_link_varying_precision (:4180), no NIR_PASS */
@@ -551,9 +561,7 @@ fn vs_link(
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
-    /* gl_nir_link_uniforms (gl_nir_linker.c:4177) */
-    run.guard(sh, "gl_nir_link_uniforms", uniform_arrays_referenced_to_the_end)?;
-    Ok(())
+    link_uniforms_sizes(run, sh, opts.link.uniforms, uniforms)
 }
 
 /// The final places of the stage's varyings: `assign_final_varying_locations`
@@ -855,16 +863,38 @@ pub fn fragment(sh: &mut Shader, opts: &FragmentOptions, trace: Trace) -> R<io_f
         return refuse("pipeline::fragment", "a vertex shader");
     }
     reachable_only(sh)?;
-    fs_link(&mut run, sh, opts)?;
+    fs_link(&mut run, sh, opts, None)?;
     vs_state_tracker(&mut run, sh)?;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts)?;
     Ok(info)
 }
 
+/// The fragment shader `sh`, at the `ssa` point, through its link to
+/// `gl_nir_link_uniforms`: its references of its uniform arrays, for the
+/// vertex shader's `update_array_sizes` ([`VaryingLink::uniforms`]). `sh`
+/// is changed; `opts.link.uniforms` is not read.
+pub fn fragment_uniforms<'n>(sh: &mut Shader<'_, 'n>, opts: &FragmentOptions) -> R<UniformArrays<'n>> {
+    let mut trace: Trace = None;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    if sh.stage != Stage::Fragment {
+        return refuse("pipeline::fragment_uniforms", "a vertex shader");
+    }
+    reachable_only(sh)?;
+    let mut uniforms = UniformArrays::NONE;
+    fs_link(&mut run, sh, opts, Some(&mut uniforms))?;
+    Ok(uniforms)
+}
+
 /// The link on the fragment shader: `gl_nir_link_varyings` from its
-/// `gl_nir_opts` on, then the unused uniforms (as [`vs_link`]).
-fn fs_link(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
+/// `gl_nir_opts` on, then the unused uniforms and the uniform arrays'
+/// sizes (as [`vs_link`]).
+fn fs_link<'n>(
+    run: &mut Run,
+    sh: &mut Shader<'_, 'n>,
+    opts: &FragmentOptions,
+    uniforms: Option<&mut UniformArrays<'n>>,
+) -> R<()> {
     gl_nir_opts(run, sh, 3)?;
     /* nir_link_varying_precision (:4180), no NIR_PASS */
     if io_link::link_varying_precision_fs(sh, &opts.link).is_none() {
@@ -921,8 +951,29 @@ fn fs_link(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
-    /* gl_nir_link_uniforms (gl_nir_linker.c:4177) */
-    run.guard(sh, "gl_nir_link_uniforms", uniform_arrays_referenced_to_the_end)?;
+    link_uniforms_sizes(run, sh, opts.link.uniforms, uniforms)
+}
+
+/// `gl_nir_link_uniforms` (gl_nir_linker.c:4177) as far as it changes a
+/// stage: the uniform arrays' sizes (gl_nir_link_uniforms.c:1638-1661, no
+/// `NIR_PASS`): the stage's references ([`link_uniforms::add_var_use_shader`])
+/// and `update_array_sizes` with the other stage's (`other`). With
+/// `gather`, the stage's references go there and the sizes stay: the
+/// callers that ask for them ([`vertex_link`], [`fragment_uniforms`]) make
+/// nothing the sizes reach.
+fn link_uniforms_sizes<'n>(
+    run: &mut Run,
+    sh: &mut Shader<'_, 'n>,
+    other: Option<&[(&str, u32)]>,
+    gather: Option<&mut UniformArrays<'n>>,
+) -> R<()> {
+    let own = link_uniforms::add_var_use_shader(sh)?;
+    match gather {
+        Some(out) => *out = own,
+        None => {
+            run.silent(sh, |sh| link_uniforms::update_array_sizes(sh, &own, other))?;
+        }
+    }
     Ok(())
 }
 
@@ -1832,53 +1883,6 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `gl_nir_link_uniforms` (gl_nir_link_uniforms.c:1624-1662) leaves each
-/// uniform array its size: `update_array_sizes` (:197-268) shrinks a 1D
-/// uniform array to the last element the program's stages reference
-/// (`add_var_use_shader`, :490-660: a `load_deref` or `store_deref` through
-/// the array's own index, a constant one element, any other all of
-/// them; a deref of the whole array marks none). The other stage's
-/// references are not known here, so an array this stage does not
-/// reference up to its last element is refused (another stage may, then
-/// nothing changes; else Mesa shrinks it).
-fn uniform_arrays_referenced_to_the_end(sh: &Shader, pass: &'static str) -> R<()> {
-    let n = sh.num_vars() as usize;
-    let last = sh.arena.alloc_filled(n, 0u32).map_err(|_| PassError::Mali(super::MaliError::OutOfScratch))?;
-    each(sh, &mut |i| {
-        let Kind::Intrinsic { op: NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind else {
-            return Ok(());
-        };
-        /* the array deref right under the variable's */
-        let mut d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
-        loop {
-            let Kind::Deref(dr) = sh.instr(d).kind else { return Ok(()) };
-            if dr.modes != mode::UNIFORM || dr.deref_type != DerefType::Array {
-                return Ok(());
-            }
-            let parent = sh.def_instr(sh.src_def(sh.instr_src(d, 0)));
-            if matches!(sh.instr(parent).kind, Kind::Deref(p) if p.deref_type == DerefType::Var) {
-                let size = sh.var(dr.var).ty.array;
-                let index = sh.src_def(sh.instr_src(d, 1));
-                let end = match super::io_offset::as_const(sh, index) {
-                    Some(c) if c < u64::from(size) => c as u32 + 1,
-                    _ => size,
-                };
-                let l = &mut last[dr.var.0 as usize];
-                *l = (*l).max(end);
-                return Ok(());
-            }
-            d = parent;
-        }
-    })?;
-    for v in (0..n as u32).map(super::VarId) {
-        let var = sh.var(v);
-        if var.mode == mode::UNIFORM && var.ty.array > 0 && last[v.0 as usize] != var.ty.array {
-            return refuse(pass, "a uniform array not referenced up to its last element (update_array_sizes)");
-        }
-    }
-    Ok(())
-}
-
 /// `nir_opt_move_to_top` with `nir_move_to_entry_block_only` moves no load
 /// that is in the start block already (nir_opt_move_to_top.c:133-135).
 fn input_loads_in_the_start_block(sh: &Shader, pass: &'static str) -> R<()> {
@@ -2076,7 +2080,14 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
     fn opts<'o>(reads: Option<&'o [(u8, u8)]>, prec: Option<&'o [(u8, u8)]>) -> Options<'o> {
         Options {
             arch: 10,
-            link: VaryingLink { reads, fs_precision: prec, places: Some(&IN_PLACE), moved: 0, vs_constants: false },
+            link: VaryingLink {
+                reads,
+                fs_precision: prec,
+                places: Some(&IN_PLACE),
+                moved: 0,
+                vs_constants: false,
+                uniforms: None,
+            },
         }
     }
 
@@ -2291,50 +2302,6 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
         f(&mut sh);
-    }
-
-    /// fvgtest_inner's `frag[6]` of a `vec4 frag[14]` (its fragment `ssa`
-    /// print): Mesa's link shrinks the array to 7 (its UBO range is 112
-    /// bytes at selection), which is refused; an index known only at run
-    /// time references the whole array, which stays.
-    #[test]
-    fn a_uniform_array_short_of_its_end_is_refused() {
-        let text = |index: &str| {
-            let t = std::format!(
-                "decl_var uniform INTERP_MODE_NONE none highp vec4[14] frag (~0, 0, 0)
-decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
-impl main {{
-    block b0:  // preds:
-    32    %0 = deref_var &a_pos (shader_in highp vec4)
-    32x4  %1 = @load_deref (%0) (access=none)
-{index}    32    %3 = deref_var &frag (uniform highp vec4[14])
-    32    %4 = deref_array &(*%3)[%2] (uniform highp vec4)  // &frag[%2]
-    32x4  %5 = @load_deref (%4) (access=none)
-    32    %6 = deref_var &gl_Position (shader_out highp vec4)
-               @store_deref (%6, %5) (wrmask=xyzw, access=none)
-               // succs: b1
-    block b1:
-}}
-"
-            );
-            std::boxed::Box::leak(t.into_boxed_str())
-        };
-        let guard = |t: &'static str| {
-            let mut buf = vec![0u8; 1 << 20];
-            let arena = Arena::new(&mut buf);
-            let sh = parse::shader(&arena, Stage::Vertex, t);
-            uniform_arrays_referenced_to_the_end(&sh, "gl_nir_link_uniforms")
-        };
-        assert_eq!(
-            guard(text("    32    %2 = load_const (0x00000006 = 0.000000)\n")),
-            refused(
-                "gl_nir_link_uniforms",
-                "a uniform array not referenced up to its last element (update_array_sizes)"
-            )
-        );
-        assert_eq!(guard(text("    32    %2 = f2i32 %1.x\n")), Ok(()));
-        assert_eq!(guard(text("    32    %2 = load_const (0x0000000d = 0.000000)\n")), Ok(()));
     }
 
     #[test]
