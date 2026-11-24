@@ -346,7 +346,7 @@ impl<'a> Shader<'_, 'a> {
 
 /// What a value holds for a block (`nir_phi_builder_value::ht`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Slot {
+pub(super) enum Slot {
     /// No entry: look at the immediate dominator.
     Absent,
     /// `NEEDS_PHI`: a phi is made when the def is asked for.
@@ -365,7 +365,7 @@ struct Value {
 
 /// `struct nir_phi_builder` (nir_phi_builder.c:28-45), the blocks by
 /// `nir_block::index` after [`Shader::calc_dominance`].
-struct PhiBuilder<'a> {
+pub(super) struct PhiBuilder<'a> {
     num_blocks: usize,
     /// `dom_frontier` of each block (calc_dom_frontier, nir_dominance.c:
     /// 93-108), as a flat list of (block index, frontier block).
@@ -381,7 +381,7 @@ struct PhiBuilder<'a> {
 
 impl<'a> PhiBuilder<'a> {
     /// `nir_phi_builder_create` (:93-118) with the frontiers it reads.
-    fn new(sh: &Shader<'_, 'a>) -> R<PhiBuilder<'a>> {
+    pub(super) fn new(sh: &Shader<'_, 'a>) -> R<PhiBuilder<'a>> {
         let end = sh.imp.end_block;
         let num_blocks = sh.block(end).index as usize + 1;
         let start = sh.start_block();
@@ -413,7 +413,7 @@ impl<'a> PhiBuilder<'a> {
 
     /// `nir_phi_builder_add_value` (:120-176): the blocks of the iterated
     /// dominance frontier of `defs` (the end block excepted) need a phi.
-    fn add_value(&mut self, sh: &Shader<'_, 'a>, comps: u8, bits: u8, defs: &[bool]) -> R<u32> {
+    pub(super) fn add_value(&mut self, sh: &Shader<'_, 'a>, comps: u8, bits: u8, defs: &[bool]) -> R<u32> {
         let base = self.slots.len();
         for _ in 0..self.num_blocks {
             self.slots.push(sh.arena, Slot::Absent).map_err(oos)?;
@@ -451,12 +451,17 @@ impl<'a> PhiBuilder<'a> {
         Ok(v)
     }
 
+    /// `impl->num_blocks`: the size of a value's `defs`.
+    pub(super) fn num_blocks(&self) -> usize {
+        self.num_blocks
+    }
+
     fn slot(&self, sh: &Shader, v: u32, b: BlockId) -> Slot {
         self.slots[self.values[v as usize].base + sh.block(b).index as usize]
     }
 
     /// `nir_phi_builder_value_set_block_def` (:178-188).
-    fn set(&mut self, sh: &Shader, v: u32, b: BlockId, s: Slot) {
+    pub(super) fn set(&mut self, sh: &Shader, v: u32, b: BlockId, s: Slot) {
         let n = self.values[v as usize].base + sh.block(b).index as usize;
         self.slots.as_mut_slice()[n] = s;
     }
@@ -465,7 +470,7 @@ impl<'a> PhiBuilder<'a> {
     /// dominator's def; a phi made (not placed yet) where one is needed,
     /// an undef at the top of the impl where none dominates. Every block of
     /// the walk keeps the answer.
-    fn get_block_def(&mut self, sh: &mut Shader<'_, 'a>, v: u32, block: BlockId) -> R<DefId> {
+    pub(super) fn get_block_def(&mut self, sh: &mut Shader<'_, 'a>, v: u32, block: BlockId) -> R<DefId> {
         let mut dom = block;
         while !dom.is_none() && self.slot(sh, v, dom) == Slot::Absent {
             dom = sh.block(dom).idom;
@@ -504,7 +509,7 @@ impl<'a> PhiBuilder<'a> {
     /// `nir_phi_builder_finish` (:264-301): each value's phis, oldest
     /// first (new ones join the end), take a source per predecessor and go
     /// to the top of their block.
-    fn finish(&mut self, sh: &mut Shader<'_, 'a>) -> R<()> {
+    pub(super) fn finish(&mut self, sh: &mut Shader<'_, 'a>) -> R<()> {
         for v in 0..self.values.len() as u32 {
             let mut at = 0;
             while at < self.phis.len() {

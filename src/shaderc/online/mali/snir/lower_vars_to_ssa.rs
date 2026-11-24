@@ -21,13 +21,13 @@
 //! (`path_may_be_aliased`, :330-412). An element out of bounds is an
 //! undef when loaded and dropped when stored (:414-481).
 //!
-//! The control flow is the one of [`Shader::flat_ifs`] with no store
-//! inside an `if`: the phi builder's value per node is the def of the
-//! last store before the point, or an `undef` inserted at the start of
-//! the impl when the node is read before any store
-//! (`nir_phi_builder_value_get_block_def`, nir_phi_builder.c:187-273).
-//! The walks are Mesa's (`nir_foreach_block`, then
-//! `nir_foreach_instr_safe`).
+//! The phi builder ([`super::regs`]) gives each lowered node a value
+//! whose defs are the blocks that store it; a phi goes where those
+//! blocks' iterated dominance frontier needs one, an `undef` at the start
+//! of the impl where a node is read before any store
+//! (`nir_phi_builder_value_get_block_def`, nir_phi_builder.c:190-262). The
+//! values are added in the order of `direct_deref_nodes` (:859-886); the
+//! walks are Mesa's (`nir_foreach_block`, then `nir_foreach_instr_safe`).
 //!
 //! What a load and a store become, as `rename_variables` (:614-750):
 //!
@@ -44,17 +44,17 @@
 //!
 //! Refused by name, before any change: a `copy_deref` of a temporary
 //! (`lower_copies_to_load_store` is not ported), a vector component at a
-//! run-time index (the bcsel chain of `nir_vector_extract`), a store
-//! inside an `if` (a phi), a masked store of other than 2 to 4 lanes,
-//! and control flow other than the IDVS `if`s.
+//! run-time index (the bcsel chain of `nir_vector_extract`) and a masked
+//! store of other than 2 to 4 lanes.
 
 use super::super::MaliError;
 use super::deref;
 use super::lower_var_copies;
 use super::nir_builder::{channel, swizzle, ty_bits};
+use super::regs::{PhiBuilder, Slot};
 use super::{
-    metadata, mode, op_vec, AluSrc, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
-    NirOp, Parent, PassError, Shader, Type, VarId,
+    metadata, mode, op_vec, AluSrc, BlockId, Builder, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp,
+    Parent, PassError, Shader, Type, VarId,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -75,8 +75,8 @@ const INDIRECT: u32 = u32::MAX;
 const WILDCARD: u32 = u32::MAX - 1;
 
 /// `struct deref_node` (:30-64): the node of a variable or of one of its
-/// elements, its children found by (parent, key), and the phi builder's
-/// value for the one block.
+/// elements, its children found by (parent, key), and its phi builder
+/// value.
 #[derive(Clone, Copy)]
 struct Node {
     var: VarId,
@@ -93,9 +93,8 @@ struct Node {
     path: InstrId,
     has_indirect: bool,
     has_wildcard: bool,
-    /// The block's def (`nir_phi_builder_value_set_block_def`); `NONE`
-    /// before the first store or undef.
-    def: DefId,
+    /// Its phi builder value (`pb_value`), once it is lowered.
+    value: u32,
 }
 
 struct State<'a> {
@@ -129,7 +128,7 @@ impl<'a> State<'a> {
                 path: InstrId::NONE,
                 has_indirect: false,
                 has_wildcard: false,
-                def: DefId::NONE,
+                value: 0,
             },
         )
     }
@@ -255,7 +254,6 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    sh.flat_ifs(PASS)?;
     let new_state =
         || State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true, copies: AVec::new() };
     let mut st = new_state();
@@ -281,10 +279,42 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
     if !progress {
         return Ok(sh.progress(false, metadata::NONE));
     }
-    /* :864-870: the loads and stores of the lowered copies are found by
-     * the renaming walk itself */
-    rename_variables(sh, &mut st)?;
+    /* :859-886: dominance, then a phi builder value per lowered node in
+     * list order, each with the blocks of its stores (the stores of the
+     * lowered copies included, as the rescan of :864-870 finds them) */
+    sh.calc_dominance();
+    let mut pb = PhiBuilder::new(sh)?;
+    for k in 0..st.direct.len() {
+        let node = st.direct[k];
+        if !st.nodes[node as usize].lower_to_ssa {
+            continue;
+        }
+        let blocks = sh.arena.alloc_filled(pb.num_blocks(), false).map_err(oos)?;
+        store_blocks(sh, &mut st, node, blocks)?;
+        let (comps, bits) = value_shape(st.nodes[node as usize].ty);
+        st.nodes[node as usize].value = pb.add_value(sh, comps, bits, blocks)?;
+    }
+    rename_variables(sh, &mut st, &mut pb)?;
+    pb.finish(sh)?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
+}
+
+/// The blocks that store `node` (`node->stores`, register_store_instr
+/// :450-468): a `store_deref` whose deref is the node's.
+fn store_blocks<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, node: u32, blocks: &mut [bool]) -> R<()> {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind {
+                let d = intrinsic_deref(sh, i)?;
+                if st.node(sh, d)? == node {
+                    blocks[sh.block(b).index as usize] = true;
+                }
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(())
 }
 
 /// The deref a load or store reads (`nir_src_as_deref(src[0])`).
@@ -293,8 +323,8 @@ fn intrinsic_deref(sh: &Shader, intrin: InstrId) -> R<InstrId> {
 }
 
 /// What this port does not take, checked on the whole shader before any
-/// change: a store inside an `if` (a phi), a masked store of other than 2
-/// to 4 lanes, a vector component at a run-time index.
+/// change: a masked store of other than 2 to 4 lanes, a vector component
+/// at a run-time index.
 fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
     let mut block = sh.start_block();
     while !block.is_none() {
@@ -310,9 +340,6 @@ fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
             }
             if deref_vec_component(sh, d).is_some_and(|c| deref::const_index(sh, c).is_none()) {
                 return Err(PassError::Refused { pass: PASS, shape: "a vector component at a run-time index" });
-            }
-            if op == NirIntrinsic::StoreDeref && sh.block_in_if(block) {
-                return Err(PassError::Refused { pass: PASS, shape: "a store to a local inside an if (a phi)" });
             }
             let wrmask = sh.index(i, NirIndex::WriteMask).unwrap_or(0) as u32;
             if op == NirIntrinsic::StoreDeref
@@ -478,39 +505,23 @@ fn lower_copies_to_load_store<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, n
     Ok(())
 }
 
-/// `nir_phi_builder_value_get_block_def` on the one block: the block's
-/// def, or a new `undef` at the start of the impl (nir_phi_builder.c:
-/// 205-220), kept as the block's def.
-fn get_block_def(sh: &mut Shader, node: &mut Node) -> Result<DefId, MaliError> {
-    if node.def.is_none() {
-        let (comps, bits) = value_shape(node.ty);
-        let at = sh.before_impl();
-        node.def = Builder::at(sh, at).undef(comps, bits)?;
-    }
-    Ok(node.def)
-}
-
 /// `glsl_get_vector_elements` and `glsl_get_bit_size` of a node.
 fn value_shape(ty: Type) -> (u8, u8) {
     (ty.vec, ty_bits(ty))
 }
 
-/// `rename_variables` (:614-762), every block in order. With no store
-/// inside an `if` (refused by `check_variable_uses`), the value a block
-/// reads is the last store before it in program order: the stores are in
-/// blocks of the function body, each dominating every block after it, and
-/// the phi builder's walk up the dominance tree (nir_phi_builder.c:
-/// 187-273) finds that store's block first.
-fn rename_variables<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
+/// `rename_variables` (:614-762), every block in order: a load reads the
+/// phi builder's def for its block, a store sets it.
+fn rename_variables<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, pb: &mut PhiBuilder<'a>) -> R<()> {
     let mut block = sh.start_block();
     while !block.is_none() {
-        rename_block(sh, block, st)?;
+        rename_block(sh, block, st, pb)?;
         block = sh.block_cf_tree_next(block);
     }
     Ok(())
 }
 
-fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>) -> R<()> {
+fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>, pb: &mut PhiBuilder<'a>) -> R<()> {
     let mut i = sh.block_first_instr(block);
     while !i.is_none() {
         let next = sh.instr_next(i);
@@ -530,9 +541,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>)
         }
         let comp = deref_vec_component(sh, d).map(|c| deref::const_index(sh, c).expect("checked"));
         if op == NirIntrinsic::LoadDeref {
-            let mut n = st.nodes[node as usize];
-            let val = get_block_def(sh, &mut n)?;
-            st.nodes[node as usize] = n;
+            let val = pb.get_block_def(sh, st.nodes[node as usize].value, block)?;
             /* A mov, left to copy propagation (:650-668). */
             let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
             let mut val = b.alu(NirOp::Mov, &[val.into()])?;
@@ -555,9 +564,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>)
             let n = num_components;
             let full = (1u32 << n) - 1;
             let new_def = if let Some(c) = comp {
-                let mut nd = st.nodes[node as usize];
-                let old = get_block_def(sh, &mut nd)?;
-                st.nodes[node as usize] = nd;
+                let old = pb.get_block_def(sh, st.nodes[node as usize].value, block)?;
                 let comps = sh.def(old).comps;
                 if c < comps as u64 {
                     /* nir_vector_insert_imm (nir_builder.h:988-1008) */
@@ -576,9 +583,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>)
                 let identity: [u8; 16] = core::array::from_fn(|k| k as u8);
                 swizzle(&mut Builder::at(sh, Cursor::BeforeInstr(i)), value, &identity[..n as usize])?
             } else {
-                let mut nd = st.nodes[node as usize];
-                let old = get_block_def(sh, &mut nd)?;
-                st.nodes[node as usize] = nd;
+                let old = pb.get_block_def(sh, st.nodes[node as usize].value, block)?;
                 /* nir_vec_scalars of the new and old lanes (:725-740). */
                 let vec = op_vec(n as u32).ok_or(MaliError::Defect(super::super::Defect::IrIndex))?;
                 let mut srcs = [AluSrc::from(value); 4];
@@ -588,7 +593,7 @@ fn rename_block<'a>(sh: &mut Shader<'_, 'a>, block: BlockId, st: &mut State<'a>)
                 }
                 Builder::at(sh, Cursor::BeforeInstr(i)).alu_comps(vec, n, &srcs[..n as usize])?
             };
-            st.nodes[node as usize].def = new_def;
+            pb.set(sh, st.nodes[node as usize].value, block, Slot::Def(new_def));
             sh.instr_remove(i);
         }
         i = next;
