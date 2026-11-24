@@ -629,6 +629,30 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
     imx95-verdin-mallow.dtsi, imx95-clock.h and imx95-power.h (torvalds/linux
     65e4fd942f72; GPL-2.0-or-later OR MIT, Copyright NXP and Toradex), used
     under MIT as facts, no text copied.
+15. The binary32 math functions of glibc 2.44 (sysdeps/ieee754/flt-32)
+    src/shaderc/online/mali/snir/fold_libm.rs ports glibc's sinf, cosf,
+    exp2f, log2f, powf, expf, logf and asinf, so that the constant folds
+    give glibc's bits.
+    a. sinf, cosf, exp2f, log2f, powf, expf, logf: glibc's s_sinf.c,
+       s_cosf.c, s_sincosf.h, sincosf_poly.h, s_sincosf_data.c, e_exp2f.c,
+       e_exp2f_data.c, e_log2f.c, e_log2f_data.c, e_powf.c,
+       e_powf_log2_data.c, e_expf.c, e_logf.c, e_logf_data.c and
+       math_config.h. In glibc these files carry the LGPL-2.1-or-later
+       header of the Free Software Foundation. The algorithms and tables are
+       Arm's optimized-routines (https://github.com/ARM-software/
+       optimized-routines), and the port uses them under that project's
+       licence: MIT OR Apache-2.0 WITH LLVM-exception, used under MIT
+       (LICENSES/MIT.txt). Release v26.07 has every table entry and
+       polynomial coefficient of the glibc files above, in math/sinf.c, cosf.c, sincosf.h, sincosf_data.c,
+       exp2f.c, exp2f_data.c, log2f.c, log2f_data.c, powf.c,
+       powf_log2_data.c, expf.c, logf.c, logf_data.c and math_config.h.
+       Copyright (c) 2017-2026, Arm Limited (the files' own lines range
+       from 2017-2018 to 2017-2026).
+    b. asinf: glibc's e_asinf.c and s_asincosf_data.c, copied by glibc from
+       the CORE-MATH project (src/binary32/asin/asinf.c, revision bc385c2).
+       Licence: MIT (LICENSES/MIT.txt), in the files themselves.
+       Copyright (c) 2023-2024 Alexei Sibidanov.
+    The port is Apache-2.0 AND MIT.
 
 Material written after GPL-only sources (Linux display, v3d and
 bcm2835-power drivers) is listed in docs/source-form.md with the plan
