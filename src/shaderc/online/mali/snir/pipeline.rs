@@ -72,10 +72,10 @@ use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
-    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_loop, opt_move, opt_peephole_select,
-    opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
-    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
-    Shader, Stage,
+    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_loop, opt_loop_unroll, opt_move,
+    opt_peephole_select, opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
+    remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
+    NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -223,7 +223,7 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
         progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
             opt_peephole_select::opt_peephole_select(sh, &GL_PEEPHOLE_SELECT_DISCARD)
         })?;
-        progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
+        progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
         if !progress {
             break;
         }
@@ -270,7 +270,7 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
             opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
         })?;
         progress |= run.guard(sh, "nir_opt_phi_to_bool", no_phi)?;
-        progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
+        progress |= run.pass(sh, "nir_opt_loop_unroll", opt_loop_unroll::opt_loop_unroll)?;
         progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
         progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
         if !progress {
@@ -1594,30 +1594,6 @@ fn no_jump(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// No loop: `nir_opt_loop` and `nir_opt_loop_unroll` act on loops only.
-fn no_loop(sh: &Shader, pass: &'static str) -> R<()> {
-    fn has_loop(sh: &Shader, l: super::CfList) -> bool {
-        let mut c = l.first;
-        while !c.is_none() {
-            match sh.cf(c).kind {
-                CfKind::Loop { .. } => return true,
-                CfKind::If { then_list, else_list, .. } => {
-                    if has_loop(sh, then_list) || has_loop(sh, else_list) {
-                        return true;
-                    }
-                }
-                CfKind::Block(_) => {}
-            }
-            c = sh.cf(c).next;
-        }
-        false
-    }
-    if has_loop(sh, sh.imp.body) {
-        return refuse(pass, "a loop");
-    }
-    Ok(())
-}
-
 /// A pass whose triggers are intrinsics outside the generated table
 /// (atomics, images, SSBO, scratch, subgroup and the intrinsics
 /// `nir_opt_intrinsics` rewrites; `bi_lower_subgroups` is the
@@ -2352,18 +2328,6 @@ impl main {{
                 constant_io_offsets(sh, "nir_lower_io_indirect_loads"),
                 refused("nir_lower_io_indirect_loads", "an IO access at a run-time offset")
             );
-        });
-    }
-
-    #[test]
-    fn the_loop_guard_names_its_trigger() {
-        with_shader(&mut |sh| {
-            let at = sh.after_impl();
-            let mut b = Builder::at(sh, at);
-            let lp = b.push_loop().unwrap();
-            b.jump(super::super::JumpKind::Break).unwrap();
-            b.pop_loop(lp);
-            assert_eq!(no_loop(sh, "nir_opt_loop"), refused("nir_opt_loop", "a loop"));
         });
     }
 

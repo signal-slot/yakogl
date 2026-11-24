@@ -6,32 +6,59 @@
 
 use super::parse::check;
 use super::Stage;
-use super::{opt_constant_folding, opt_dce, opt_if, opt_loop, Shader};
+use super::{opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader};
 
+/// A compare nothing reads goes from a loop body; the counter's `iadd`,
+/// read only by the header phi through the back edge, stays because the
+/// walk repeats until the header phis mark nothing new.
 /// deqp_loops2_fs_disc_always (fragment), the 2nd nir_opt_dce.
 #[test]
 fn a_dead_compare_in_a_loop_goes() {
     check(Stage::Fragment, DCE_LOOP_BEFORE, Some(DCE_LOOP_AFTER), &mut opt_dce::opt_dce);
 }
 
+/// Two `if`s in a row that each only break become one on the `ior` of
+/// their conditions; the compare between them moves into the first's
+/// else side, read after it through a phi of it and an undef
+/// (`opt_loop_merge_terminators`). deadloop_mul2 (fragment), the 1st
 /// nir_opt_loop.
 #[test]
 fn two_terminators_merge() {
     check(Stage::Fragment, MERGE_BEFORE, Some(MERGE_AFTER), &mut opt_loop::opt_loop);
 }
 
+/// A loop's first test of its counter is peeled before it: the loop goes
+/// into the else side of an `if` on that test and becomes a do-while
+/// whose test comes last (`opt_loop_peel_initial_break`, through
+/// LCSSA phis and registers). deqp_loops3_fs_for_highp_40 (fragment), the
 /// 1st nir_opt_loop.
 #[test]
 fn the_initial_break_is_peeled() {
     check(Stage::Fragment, PEEL_BEFORE, Some(PEEL_AFTER), &mut opt_loop::opt_loop);
 }
 
+/// An `iadd` of the header that reads a header phi is split: one copy
+/// before the loop (its first value), one at the end of the body (the
+/// next), and a new header phi of the two takes its uses
+/// (`opt_split_alu_of_phi`). deqp_loops2_fs_wh_uni_conditional_body
 /// (fragment), the 1st nir_opt_if (`gl_nir_opts`, no option).
 #[test]
 fn an_alu_of_a_header_phi_is_split() {
     check(Stage::Fragment, SPLIT_BEFORE, Some(SPLIT_AFTER), &mut |sh: &mut Shader| opt_if::opt_if(sh, 0));
 }
 
+/// A loop of a known trip count (one iteration) is copied out and goes;
+/// the original body's defs leave undefs at the top
+/// (`simple_unroll`, `nir_cf_delete`). negzero_loop_neg1 (fragment),
+/// the 1st nir_opt_loop_unroll.
+#[test]
+fn a_loop_of_one_iteration_is_unrolled() {
+    check(Stage::Fragment, UNROLL_BEFORE, Some(UNROLL_AFTER), &mut opt_loop_unroll::opt_loop_unroll);
+}
+
+/// A `demote_if` of a constant goes, a `demote` in its place when the
+/// constant is true; the folded `ilt` and the dead constants go with
+/// it. deqp_ctrlflow_disc_function_static_loop_always (fragment), the
 /// 2nd nir_opt_constant_folding (after the loop's unroll).
 #[test]
 fn a_constant_demote_if_folds() {
@@ -394,6 +421,94 @@ const SPLIT_AFTER: &str = r"impl main {
                 @store_deref (%17, %19) (wrmask=xyzw, access=none)
                 // succs: b6
     block b6:
+}
+";
+const UNROLL_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec2 a2 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = load_const (0x3f800000 = 1.000000)
+    32     %3 = load_const (0x3e800000 = 0.250000)
+    32x2   %4 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    1      %5 = load_const (true)
+    1      %6 = load_const (false)
+                // succs: b1 b7
+    if %5 (true) {
+        block b1:  // preds: b0, succs: b2
+        loop {
+            block b2:   // preds: b1 b5
+            32     %7 = phi b1: %0 (0x0), b5: %9
+            32     %8 = phi b1: %0 (0x0), b5: %10
+            32     %9 = fneg %7 // preserve:inf
+            32    %10 = iadd %8, %1 (0x1)
+            1     %11 = ilt %10, %1 (0x1)
+            1     %12 = ige %10, %1 (0x1)
+                        // succs: b3 b4
+            if %12 {
+                block b3:// preds: b2
+                break
+                // succs: b6
+            } else {
+                block b4:  // preds: b2, succs: b5
+            }
+            block b5:  // preds: b4, succs: b2
+        }
+        block b6:  // preds: b3, succs: b8
+    } else {
+        block b7:  // preds: b0, succs: b8
+    }
+    block b8:   // preds: b6 b7
+    32    %13 = phi b6: %9, b7: %0 (0x0)
+    32    %14 = deref_var &a2 (shader_in highp vec2)
+    32x2  %15 = @load_deref (%14) (access=none)
+    1     %16 = flt %15.x, %13 // preserve:inf
+    32    %17 = bcsel %16, %2 (0x3f800000), %3 (0x3e800000)
+    32    %18 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %19 = vec4 %17, %15.y, %4 (0x0, 0x3f800000).x, %4 (0x0, 0x3f800000).y
+                @store_deref (%18, %19) (wrmask=xyzw, access=none)
+                // succs: b9
+    block b9:
+}
+";
+const UNROLL_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    1      %0 = undefined
+    1      %1 = undefined
+    32     %2 = undefined
+    32     %3 = undefined
+    32     %4 = undefined
+    32     %5 = undefined
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = load_const (0x00000001)
+    32     %8 = load_const (0x3f800000 = 1.000000)
+    32     %9 = load_const (0x3e800000 = 0.250000)
+    32x2  %10 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    1     %11 = load_const (true)
+    1     %12 = load_const (false)
+                // succs: b1 b2
+    if %11 (true) {
+        block b1:   // preds: b0
+        32    %13 = fneg %6 (0.000000) // preserve:inf
+        32    %14 = iadd %6 (0x0), %7 (0x1)
+        1     %15 = ilt %14, %7 (0x1)
+        1     %16 = ige %14, %7 (0x1)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %17 = phi b1: %13, b2: %6 (0x0)
+    32    %18 = deref_var &a2 (shader_in highp vec2)
+    32x2  %19 = @load_deref (%18) (access=none)
+    1     %20 = flt %19.x, %17 // preserve:inf
+    32    %21 = bcsel %20, %8 (0x3f800000), %9 (0x3e800000)
+    32    %22 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %23 = vec4 %21, %19.y, %10 (0x0, 0x3f800000).x, %10 (0x0, 0x3f800000).y
+                @store_deref (%22, %23) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
 }
 ";
 const DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
