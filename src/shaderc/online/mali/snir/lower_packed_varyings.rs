@@ -28,9 +28,9 @@
 //! - a fragment shader's input is copied out of its slots at the start of
 //!   `main` (`lower_packed_inputs`, :957-992).
 //!
-//! A matrix is copied column by column (`lower_arraylike`, :578-626), each
-//! column of the variable through a `deref_array` of a constant index and
-//! named `name[i]`. A vector that crosses a slot boundary is "double
+//! An array is copied element by element and a matrix column by column
+//! (`lower_arraylike`, :578-626), each element or column of the variable
+//! through a `deref_array` of a constant index and named `name[i]`. A vector that crosses a slot boundary is "double
 //! parked": its left and right parts are copied separately
 //! (`lower_varying`, :674-818). The
 //! pass ends with `nir_lower_global_vars_to_local` and
@@ -40,9 +40,9 @@
 //! Refused by name (the link of an ES 2 program on panfrost reaches none
 //! of them once [`super::link_varyings::Placement::finals`] accepts its
 //! varyings): a varying that is not a 32-bit float scalar, vector or
-//! matrix (arrays, the struct members, the 64-bit and integer casts of
-//! `bitwise_assign_pack`), and a varying whose place or slots the places
-//! do not give.
+//! matrix or an array of those (the struct members, the 64-bit and
+//! integer casts of `bitwise_assign_pack`), and a varying whose place or
+//! slots the places do not give.
 
 use super::super::MaliError;
 use super::link_varyings::{Final, Place};
@@ -182,15 +182,15 @@ fn needs_lowering(st: &State, var: &Var) -> R<Option<Final>> {
     if !p.fin.packed {
         return Ok(None);
     }
-    /* the casts of bitwise_assign_pack and the arrays and structures of
-     * lower_varying are not ported */
+    /* the casts of bitwise_assign_pack and the structures of lower_varying
+     * are not ported */
     let t = var.ty;
-    if t.base != BaseType::Float || t.array != 0 || t.vec == 0 || t.vec > 4 || t.cols == 0 || t.cols > 4 {
+    if t.base != BaseType::Float || t.vec == 0 || t.vec > 4 || t.cols == 0 || t.cols > 4 {
         return refuse(
-            "a varying other than a 32-bit float scalar, vector or matrix (arrays, structures, integer casts)",
+            "a varying other than a 32-bit float scalar, vector or matrix or an array of those (structures, integer casts)",
         );
     }
-    if u32::from(t.vec) * u32::from(t.cols) != u32::from(p.fin.comps) {
+    if u32::from(t.vec) * u32::from(t.cols) * t.array.max(1) != u32::from(p.fin.comps) {
         return refuse("a varying whose place has another component count than its type");
     }
     Ok(Some(p.fin))
@@ -269,11 +269,12 @@ enum Part {
     In(u32),
 }
 
-/// `lower_arraylike` (:578-626) of a matrix of 32-bit floats (no padding:
-/// `dmul` is 1), not a geometry shader's input: each column in turn, the
-/// variable's column through a `deref_array` of a constant index (a
+/// `lower_arraylike` (:578-626) of an array or a matrix of 32-bit floats
+/// (no padding: `dmul` is 1), not a geometry shader's input: each element
+/// or column in turn (`glsl_get_length`, `glsl_get_array_element`), the
+/// variable's element through a `deref_array` of a constant index (a
 /// `load_const` inserted before it) and named `name[i]`. Returns the
-/// component after the matrix.
+/// component after the array or matrix.
 fn lower_arraylike(
     st: &mut State,
     b: &mut Builder,
@@ -283,22 +284,26 @@ fn lower_arraylike(
     unpacked: Unpacked,
     name: &str,
 ) -> R<u32> {
-    let column = Type::vec(ty.base, ty.vec);
+    let (len, element_type) = if ty.array != 0 {
+        (ty.array, Type { array: 0, ..ty })
+    } else {
+        (u32::from(ty.cols), Type::vec(ty.base, ty.vec))
+    };
     let mut fine = fine;
-    for i in 0..ty.cols {
+    for i in 0..len {
         let index = b.imm(32, u64::from(i))?;
         let at = b.sh.deref_array_create(unpacked.deref, index)?;
         b.insert(at)?;
         let element = Unpacked { var: unpacked.var, deref: b.sh.instr(at).def };
-        let mut digits = [0u8; 3];
-        let sub = Name::of(&[name, "[", decimal(u32::from(i), &mut digits), "]"])?;
-        fine = lower_varying(st, b, part, column, fine, element, sub.as_str())?;
+        let mut digits = [0u8; 10];
+        let sub = Name::of(&[name, "[", decimal(i, &mut digits), "]"])?;
+        fine = lower_varying(st, b, part, element_type, fine, element, sub.as_str())?;
     }
     Ok(fine)
 }
 
-/// `%d` of `n` (below 1000), written into `buf`.
-fn decimal(n: u32, buf: &mut [u8; 3]) -> &str {
+/// `%d` of `n`, written into `buf`.
+fn decimal(n: u32, buf: &mut [u8; 10]) -> &str {
     let mut k = buf.len();
     let mut n = n;
     loop {
@@ -313,7 +318,7 @@ fn decimal(n: u32, buf: &mut [u8; 3]) -> &str {
 }
 
 /// `lower_varying` (:674-818) of a part of type `ty` (a 32-bit float
-/// scalar, vector or matrix, [`needs_lowering`]) from the component `fine`
+/// scalar, vector or matrix or an array of those, [`needs_lowering`]) from the component `fine`
 /// (in floats: `VARYING_SLOT_*` * 4 + component) on. Returns the component
 /// after the part.
 fn lower_varying(
@@ -325,9 +330,9 @@ fn lower_varying(
     unpacked: Unpacked,
     name: &str,
 ) -> R<u32> {
-    if ty.cols > 1 {
-        /* Matrices are packed/unpacked by considering each column vector
-         * in sequence (:705-712). */
+    if ty.array != 0 || ty.cols > 1 {
+        /* Arrays are packed/unpacked by considering each array element in
+         * sequence, matrices each column vector (:673-686). */
         return lower_arraylike(st, b, part, ty, fine, unpacked, name);
     }
     let comps = u32::from(ty.vec);
