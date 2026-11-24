@@ -112,6 +112,7 @@ pub mod opt_sink;
 pub mod opt_undef;
 pub mod opt_varyings;
 pub mod opt_vectorize;
+pub mod pan_lower_tex;
 #[cfg(test)]
 mod parse;
 pub mod pipeline;
