@@ -169,12 +169,14 @@ pub enum TypeSize {
 /// (pan_shader.c:570-571) call it: a `load_deref` of an input becomes a
 /// `load_input` (a fragment shader's smooth input `load_barycentric_pixel`
 /// and `load_interpolated_input`), a `store_deref` to an output a
-/// `store_output`, each after a constant offset of 0 (`get_io_offset`,
-/// :245-306), named after the variable (`add_variable_name`). The derefs
-/// stay for `nir_opt_dce`.
+/// `store_output`, each after its offset in vec4 slots
+/// ([`io_offset::io_offset`]: a constant 0, then each array or matrix
+/// element's index times its slots; a run-time offset into a variable of
+/// one slot becomes 0, `simplify_offset_src`, :340-348), named after the
+/// variable (`add_variable_name`). The derefs stay for `nir_opt_dce`.
 ///
-/// Refused: an IO access through an array or matrix element (the offset
-/// arithmetic of :279-300), a 64-bit or boolean value (:494-560, :657-700).
+/// Refused: an access known to be out of bounds (:860-889), a 64-bit or
+/// boolean value (:494-560, :657-700).
 pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
     const PASS: &str = "nir_lower_io";
     let modes = mode::SHADER_IN | mode::SHADER_OUT;
@@ -187,13 +189,12 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
         if dr.modes & modes == 0 {
             return Ok(false);
         }
-        if dr.deref_type != DerefType::Var {
-            return refuse(PASS, "an IO access through an array or matrix element");
+        let deref = sh.src_def(sh.instr_src(i, 0));
+        if io_offset::known_out_of_bounds(sh, deref) {
+            return refuse(PASS, "an IO access known to be out of bounds");
         }
         let var = *sh.var(dr.var);
-        if var.ty.array != 0 || var.ty.cols != 1 {
-            return refuse(PASS, "an IO variable of an array or matrix type");
-        }
+        /* get_number_of_slots, and the range */
         let num_slots = type_size_vec4(var.ty);
         let medium = var.precision == 2 || var.precision == 3;
         let io = IoSemantics {
@@ -203,6 +204,8 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
             ..IoSemantics::default()
         };
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+        /* get_io_offset, before the load or store is built */
+        let offset = io_offset::io_offset(&mut b, PASS, deref, type_size_vec4)?;
         if op == NirIntrinsic::LoadDeref {
             let d = b.sh.instr(i).def;
             let (comps, bits) = (b.sh.def(d).comps, b.sh.def(d).bits);
@@ -219,7 +222,7 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
                     &[],
                     &[Ix::Set(NirIndex::InterpMode, INTERP_MODE_SMOOTH)],
                 )?;
-                let offset = b.imm(32, 0)?;
+                let offset = io_offset::simplify_offset_src(&mut b, offset, num_slots)?;
                 b.intrinsic(
                     NirIntrinsic::LoadInterpolatedInput,
                     comps,
@@ -233,7 +236,7 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
                     ],
                 )?
             } else if dr.modes == mode::SHADER_IN {
-                let offset = b.imm(32, 0)?;
+                let offset = io_offset::simplify_offset_src(&mut b, offset, num_slots)?;
                 b.intrinsic(
                     NirIntrinsic::LoadInput,
                     comps,
@@ -263,7 +266,7 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
             }
             let comps = ncomps(b.sh, i);
             let mask = idx(b.sh, i, NirIndex::WriteMask);
-            let offset = b.imm(32, 0)?;
+            let offset = io_offset::simplify_offset_src(&mut b, offset, num_slots)?;
             b.intrinsic(
                 NirIntrinsic::StoreOutput,
                 comps,
