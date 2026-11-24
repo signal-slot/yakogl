@@ -12,13 +12,13 @@
 // part stays under its licence (LICENSES/MIT.txt); our changes are
 // Apache-2.0. See NOTICE.
 //! Instruction selection from the shader NIR: `bi_emit_instr`
-//! (bifrost_compile.c:3626-3659) over a vertex or a fragment shader's NIR
-//! as Mesa has it at selection: a vertex variant of one block
-//! (`emit_block`, :3672-3695), a fragment shader's blocks, `if`s and
-//! loops as `emit_cf_list` walks them (:3771-3801, [`emit_if`],
-//! [`emit_loop`]), with `break` (`bi_emit_jump`) and phis whose sources
-//! are filled once every block is emitted (`bi_emit_phis_deferred`). The
-//! design is docs/notes/mali-shader-nir.md, section 6.2.
+//! (bifrost_compile.c:3626-3659) over a vertex variant's or a fragment
+//! shader's NIR as Mesa has it at selection: its blocks (`emit_block`,
+//! :3672-3695), `if`s and loops as `emit_cf_list` walks them
+//! (:3771-3801, [`emit_if`], [`emit_loop`]), with `break`
+//! (`bi_emit_jump`) and phis whose sources are filled once every block is
+//! emitted (`bi_emit_phis_deferred`). The design is
+//! docs/notes/mali-shader-nir.md, section 6.2.
 //!
 //! - `load_const`: `bi_emit_load_const` (:2227-2256);
 //! - ALU: the vector moves and packs of `bi_emit_alu` (:2621-2858), 32-bit
@@ -61,16 +61,16 @@
 //! of the program afterwards ([`select::preloads`]), in `bi_preload`'s
 //! order (:36-49).
 //!
-//! Anything else is refused by name ([`PassError::Refused`]): a vertex
-//! variant of more than one block, a loop's continue construct, a jump
-//! other than a `break`, a phi wider than 32 bits, an `undef`, a 1-bit
-//! constant, a 1-bit or 8-bit ALU source, an opcode with no row
-//! ([`super::rows`]), an intrinsic outside the list, scratch memory, and
-//! the forms of the listed ones that need a register handle, a run-time
-//! offset, a component offset, a 16-bit varying, a special varying other
-//! than gl_FragCoord.z, a derivative other than of one 16-bit lane or
-//! with no sign fix, a colour type the BIR's `BLEND` has no register
-//! format for, or a texture look-up in a form [`emit_tex`] names.
+//! Anything else is refused by name ([`PassError::Refused`]): a loop's
+//! continue construct, a jump other than a `break`, a phi wider than 32
+//! bits, an `undef`, a 1-bit constant, a 1-bit or 8-bit ALU source, an
+//! opcode with no row ([`super::rows`]), an intrinsic outside the list,
+//! scratch memory, and the forms of the listed ones that need a register
+//! handle, a run-time offset, a component offset, a 16-bit varying, a
+//! special varying other than gl_FragCoord.z, a derivative other than of
+//! one 16-bit lane or with no sign fix, a colour type the BIR's `BLEND` has
+//! no register format for, or a texture look-up in a form [`emit_tex`]
+//! names.
 
 use super::super::bir::{
     Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
@@ -1315,27 +1315,25 @@ fn note_store(cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: Op, addr: SrcId) {
     }
 }
 
-/// Select one vertex variant (bifrost_compile.c:4409-4423, then
-/// `emit_block`): `sh` is the variant's NIR at selection, one block. The
-/// BIR goes into `p`, which must be empty; the record's facts are
-/// returned. The variant's uniform block is [`ubo_layout`]'s, which
-/// `finish_passes_nir` (mod.rs) takes with `p`. Mesa compiles the two IDVS
-/// variants from one NIR, cloned with `load_shader_output_pan` inlined
-/// (bifrost_compile.c:4374-4400); that clone is the pipeline's (step S7):
-/// here each variant's NIR is given as Mesa prints it.
+/// Select one vertex variant (bifrost_compile.c:4409-4429, [`emit_body`]):
+/// `sh` is the variant's NIR at selection. The BIR goes into `p`, which
+/// must be empty; the record's facts are returned. The variant's uniform
+/// block is [`ubo_layout`]'s, which `finish_passes_nir` (mod.rs) takes
+/// with `p`. Mesa compiles the two IDVS variants from one NIR, cloned with
+/// `load_shader_output_pan` inlined (bifrost_compile.c:4374-4400); that
+/// clone is the pipeline's (step S7): here each variant's NIR is given as
+/// Mesa prints it. Mesa selects a vertex variant's control flow as a
+/// fragment shader's: nothing between the print and the passes after
+/// selection reads the stage, and the passes that do
+/// (`bi_analyze_helper_requirements` and the Valhall flow passes) take
+/// `finish_passes_nir`'s `fragment`.
 pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<VsRecord> {
     if sh.stage != Stage::Vertex {
         return refuse("a stage other than the vertex shader");
     }
-    let b = sh.one_block("emit_block")?;
-    /* bifrost_compile.c:4419-4423: the defs numbered, the temporaries
-     * after them */
-    sh.index_ssa_defs();
-    p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false, break_block: None };
-    emit_block(p, &mut cx, sh, b)?;
-    select::preloads(p)?;
+    emit_body(p, &mut cx, sh)?;
     Ok(cx.rec)
 }
 
@@ -1441,24 +1439,32 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     if sh.stage != Stage::Fragment {
         return refuse("a stage other than the fragment shader");
     }
-    /* bifrost_compile.c:4418-4429: the blocks and the defs numbered, one
-     * BIR block per NIR block but the end block */
+    let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
+    let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
+    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };
+    emit_body(p, &mut cx, sh)?;
+    cx.fs.rows = cx.rec.rows;
+    cx.fs.can_discard = info.uses_discard;
+    cx.fs.helper_threads = info.needs_coarse_quad_helper_invocations;
+    Ok(cx.fs)
+}
+
+/// The body of `bi_compile_variant_nir`'s function loop
+/// (bifrost_compile.c:4418-4429), which is the same for every stage: the
+/// blocks and the defs numbered, one BIR block per NIR block but the end
+/// block, `emit_cf_list` of the body and `bi_emit_phis_deferred`; then the
+/// preloaded registers moved at the start ([`select::preloads`]).
+fn emit_body(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &mut Shader) -> R<()> {
     sh.index_blocks();
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
     for _ in 1..sh.block(sh.imp.end_block).index {
         p.new_block().map_err(full)?;
     }
-    let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
-    let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };
-    emit_cf_list(p, &mut cx, sh, sh.imp.body)?;
+    emit_cf_list(p, cx, sh, sh.imp.body)?;
     emit_phis_deferred(p, sh)?;
     select::preloads(p)?;
-    cx.fs.rows = cx.rec.rows;
-    cx.fs.can_discard = info.uses_discard;
-    cx.fs.helper_threads = info.needs_coarse_quad_helper_invocations;
-    Ok(cx.fs)
+    Ok(())
 }
 
 /// The BIR block of NIR block `b`: its `nir_index_blocks` index. Mesa
