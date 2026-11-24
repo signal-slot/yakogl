@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2017-2018 Arm Ltd.
+// SPDX-FileCopyrightText: 2023-2024 Alexei Sibidanov
 //
 // Ports of glibc 2.44's sinf, cosf, exp2f, log2f, powf, expf and logf
-// (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT; LICENSES/MIT.txt).
+// (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT; LICENSES/MIT.txt)
+// and asinf (from CORE-MATH, MIT).
 //
 //! glibc's binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf`, which Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call
-//! (fold_helpers.rs), and `expf` and `logf`, which GLSL IR's folds of `exp`
-//! and `log` call (read by the varyings scan, varying_use.rs). They are not
-//! correctly rounded, so the folds must run glibc's own algorithm to give
-//! its bits.
+//! (fold_helpers.rs), and `expf`, `logf` and `asinf`, which GLSL IR's folds
+//! of `exp`, `log` and `asin` call (read by the varyings scan,
+//! varying_use.rs). All but `asinf` are not correctly rounded, so the folds
+//! must run glibc's own algorithm to give its bits.
 //!
 //! On x86-64 glibc picks the variants built with `-mfma -mavx2` when the CPU
 //! has FMA and AVX2 (sysdeps/x86_64/fpu/multiarch/*-fma.c), the reference
@@ -21,7 +23,7 @@
 //! `__logf_fma`); every other operation is a plain double one. The tables
 //! are glibc's, as bit patterns.
 
-use super::fold_helpers::{add32, div32, fma64, mul32, sub32};
+use super::fold_helpers::{add32, div32, fma64, mul32, sqrt64, sub32};
 
 fn fma(a: f64, b: f64, c: f64) -> f64 {
     fma64(a, b, c)
@@ -530,4 +532,108 @@ pub(crate) fn sinf(y: f32) -> f32 {
 /// glibc 2.44 `cosf` (sysdeps/ieee754/flt-32/s_cosf.c:40-87).
 pub(crate) fn cosf(y: f32) -> f32 {
     sincosf(y, 1)
+}
+
+/* ---- e_asinf.c, s_asincosf_data.c (CORE-MATH, MIT) ---- */
+
+#[rustfmt::skip]
+const ASINCOSF_C0: [f64; 12] = [
+    d(0x3fc555555555529c), d(0x3fb333333337e0dd), d(0x3fa6db6db3b4465e),
+    d(0x3f9f1c72e13ac306), d(0x3f96e89cebe06bc4), d(0x3f91c6dcf5289094),
+    d(0x3f8c6dbbcc7c6315), d(0x3f88f8dc2615e996), d(0x3f7a5833b7bf15e8),
+    d(0x3f943f44ace1665c), d(0xbf90fb17df881c73), d(0x3fa07520c026b2d6),
+];
+#[rustfmt::skip]
+const ASINCOSF_C1: [f64; 12] = [
+    d(0x3ff6a09e667f3bcb), d(0x3fbe2b7dddff2db9), d(0x3f9b27247ab42dbc),
+    d(0x3f802995cc4e0744), d(0x3f65ffb0276ec8ea), d(0x3f5033885a928dec),
+    d(0x3f3911f2be23f8c7), d(0x3f24c3c55d2437fd), d(0x3f0af477e1d7b461),
+    d(0x3f0abd6bdff67dcb), d(0xbef1717e86d0fa28), d(0x3ef6ff526de46023),
+];
+#[rustfmt::skip]
+const ASINF_B: [f64; 16] = [
+    d(0x3ff0000000000005), d(0x3fc55557aeca105d), d(0x3fb3314ec3db7d12),
+    d(0x3fa775738a5a6f92), d(0x3f75d5f7ce1c8538), d(0x3fd605c6d58740f0),
+    d(0xc005728b732d73c6), d(0x402f152170f151eb), d(0xc04f962ea3ca992e),
+    d(0x40671971e17375a0), d(0xc07860512b4ba230), d(0x40826a3b8d4bdb14),
+    d(0xc0836f2ea5698b51), d(0x407b3d722aebfa2e), d(0xc066cf89703b1289),
+    d(0x4041518af6a65e2d),
+];
+
+/// `poly12` (e_asinf.c:44-59).
+fn poly12(z: f64, c: &[f64; 12]) -> f64 {
+    let z2 = z * z;
+    let z4 = z2 * z2;
+    let mut c0 = c[0] + z * c[1];
+    let c2 = c[2] + z * c[3];
+    let mut c4 = c[4] + z * c[5];
+    let c6 = c[6] + z * c[7];
+    let mut c8 = c[8] + z * c[9];
+    let c10 = c[10] + z * c[11];
+    c0 += c2 * z2;
+    c4 += c6 * z2;
+    c8 += z2 * c10;
+    c0 + z4 * (c4 + z4 * c8)
+}
+
+/// glibc 2.44 `asinf` (sysdeps/ieee754/flt-32/e_asinf.c:61-119), CORE-MATH's
+/// correctly rounded arc-sine: any exact evaluation gives its bits, so the
+/// products and sums here are the source's, unfused.
+#[inline(never)]
+pub(crate) fn asinf(x: f32) -> f32 {
+    const PI2: f64 = d(0x3ff921fb54442d18);
+    let xs = f64::from(x);
+    let ax = x.to_bits() << 1;
+    let sign = x.to_bits() & 0x8000_0000;
+    if ax > 0x7f << 24 {
+        if ax > 0xff << 24 {
+            return add32(x, x); /* NaN */
+        }
+        return invalidf(0.0);
+    }
+    if ax < 0x7ec2_9000 {
+        if ax < 115 << 24 {
+            /* fmaf(x, 0x1p-25f, x): the double sum of these two is exact */
+            return (xs * d(0x3e60000000000000) + xs) as f32;
+        }
+        let b = &ASINF_B;
+        let z = xs;
+        let z2 = z * z;
+        let z4 = z2 * z2;
+        let z8 = z4 * z4;
+        let z16 = z8 * z8;
+        let r = z
+            * ((((b[0] + z2 * b[1]) + z4 * (b[2] + z2 * b[3])) + z8 * ((b[4] + z2 * b[5]) + z4 * (b[6] + z2 * b[7])))
+                + z16
+                    * (((b[8] + z2 * b[9]) + z4 * (b[10] + z2 * b[11]))
+                        + z8 * ((b[12] + z2 * b[13]) + z4 * (b[14] + z2 * b[15]))));
+        let ub = r as f32;
+        let lb = (r - z * f64::from(f32::from_bits(0x3077_d476))) as f32; /* 0x1.efa8ebp-31f */
+        if ub == lb {
+            return ub;
+        }
+    }
+    let r = if ax < 0x7e << 24 {
+        let z = xs;
+        let z2 = z * z;
+        z + (z * z2) * poly12(z2, &ASINCOSF_C0)
+    } else {
+        if ax == 0x7e55_688a {
+            return add32(
+                f32::from_bits(0x3f3a_dc51 | sign), /* copysignf(0x1.75b8a2p-1f, x) */
+                f32::from_bits(0x3280_0000 | sign), /* copysignf(0x1p-26f, x) */
+            );
+        }
+        if ax == 0x7e10_7434 {
+            return add32(
+                f32::from_bits(0x3f0f_a5b2 | sign), /* 0x1.1f4b64p-1f */
+                f32::from_bits(0x3280_0000 | sign),
+            );
+        }
+        let z = 1.0 - f64::from(f32::from_bits(x.to_bits() & 0x7fff_ffff));
+        let s = sqrt64(z);
+        let r = PI2 - s * poly12(z, &ASINCOSF_C1);
+        f64::from_bits(r.to_bits() & !(1 << 63) | u64::from(sign) << 32)
+    };
+    r as f32
 }

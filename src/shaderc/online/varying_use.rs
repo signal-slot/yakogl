@@ -1484,8 +1484,9 @@ type Libm = fn(f32, f32) -> f32;
 
 /// A built-in whose GLSL IR body is one operation that Mesa folds on
 /// constants with the host's C library (`ir_expression_operation.py`:
-/// expf, logf :455-456, exp2f, log2f :457-458, sinf, cosf :568-569, powf :725), as its arity and
-/// glibc 2.44's function. The Mali back end carries the exact port
+/// expf, logf :455-456, exp2f, log2f :457-458, sinf, cosf :568-569, asinf
+/// :572, powf :725; `tan` is `sin(x) / cos(x)`), as its arity and glibc
+/// 2.44's function. The Mali back end carries the exact port
 /// (`mali::snir::fold_libm`, built where `mali::snir` is, the only reader
 /// of this scan); elsewhere, none: [`Scan::eval_builtin`] falls back to
 /// `fold_float`'s exact cases.
@@ -1500,6 +1501,9 @@ fn libm(name: &str) -> Option<(usize, Libm)> {
         "sin" => (1, |x, _| c::sinf(x)),
         "cos" => (1, |x, _| c::cosf(x)),
         "pow" => (2, c::powf),
+        /* tan's body is sin(x) / cos(x) (builtin_functions.cpp:6512-6519) */
+        "tan" => (1, |x, _| c::sinf(x) / c::cosf(x)),
+        "asin" => (1, |x, _| c::asinf(x)),
         _ => return None,
     })
 }
