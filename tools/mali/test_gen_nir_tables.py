@@ -90,6 +90,19 @@ class Conditions(unittest.TestCase):
 
 
 @unittest.skipUnless(TREE, 'MESA_PAN_TREE is not set')
+class Reachable(unittest.TestCase):
+    def test_the_closure_adds_what_replacements_build(self):
+        """f2i32 brings every sized f2i (a replacement's unsized f2i of
+        no fixed size), idiv brings isign, i2f32 ldexp; an opcode no name
+        reaches stays out."""
+        reach = mesa().reachable
+        for op in ('f2i8', 'f2i16', 'f2i64', 'isign', 'ldexp', 'ball_iequal4', 'fmod'):
+            self.assertIn(op, reach)
+        for op in ('bit_count', 'imod', 'b32all_iequal4'):
+            self.assertNotIn(op, reach)
+
+
+@unittest.skipUnless(TREE, 'MESA_PAN_TREE is not set')
 class Generation(unittest.TestCase):
     def test_two_runs_write_the_same_bytes_and_no_host_path(self):
         outs = []
