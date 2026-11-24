@@ -76,6 +76,8 @@ pub mod link_uniforms;
 pub mod link_varyings;
 #[cfg(test)]
 mod link_varyings_tests;
+#[cfg(test)]
+mod loop_tests;
 pub mod lower_alu_width;
 pub mod lower_bit_size;
 pub mod lower_flrp;
