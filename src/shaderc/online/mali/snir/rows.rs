@@ -171,6 +171,16 @@ pub fn row_of_extract_u16(bits: u8, width: u8, k: u64) -> Result<Row, PassError>
     }
 }
 
+/// `extract_u8(a, k)`'s row (`bi_u8_to_u32_to(b, dst, bi_byte(s0, k))`,
+/// bifrost_compile.c:2972-2980), as [`row_of_extract_u16`]: bytes 0 and 1,
+/// the ones a reference draws.
+pub fn row_of_extract_u8(bits: u8, width: u8, k: u64) -> Result<Row, PassError> {
+    match (bits, width, k) {
+        (32, 1, 0 | 1) => Ok(Row { op: Alu::Extract8(k as u8), bits, width }),
+        _ => Err(refused(NirOp::ExtractU8)),
+    }
+}
+
 fn refused(op: NirOp) -> PassError {
     PassError::Refused { pass: "bi_emit_alu", shape: op.name() }
 }
@@ -191,6 +201,8 @@ mod tests {
         for k in 0..2 {
             let x = row_of_extract_u16(32, 1, k).unwrap();
             assert!(emit::ROWS.iter().any(|(r, _)| *r == x), "{:?}", x);
+            let x = row_of_extract_u8(32, 1, k).unwrap();
+            assert!(emit::NIR_ROWS.iter().any(|(r, _)| *r == x), "{:?}", x);
         }
     }
 
@@ -212,5 +224,6 @@ mod tests {
         assert_eq!(r(NirOp::U2f32, 32, 1, 32).map(|x| x.op), Ok(Alu::U2f));
         assert_eq!(row_of_extract_u16(32, 1, 1).map(|x| x.op), Ok(Alu::Extract16(1)));
         assert!(row_of_extract_u16(32, 1, 2).is_err());
+        assert_eq!(row_of_extract_u8(32, 1, 3), Err(PassError::Refused { pass: "bi_emit_alu", shape: "extract_u8" }));
     }
 }

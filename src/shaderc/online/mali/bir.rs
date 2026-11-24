@@ -565,6 +565,11 @@ pub enum Op {
     /// (`nir_op_u2f32` of `extract_u8(x, N)`, bifrost_compile.c:3167-3176;
     /// intuni_ishr's `float(s & 255)`, `U8_TO_F32 r1, r0.b0`).
     U8ToF32,
+    /// `U8_TO_U32 dest, x.bN`: a byte of a word, zero-extended
+    /// (`nir_op_extract_u8`, `bi_u8_to_u32_to(b, dst, bi_byte(s0, N))`,
+    /// bifrost_compile.c:2972-2980; a byte vector of one byte,
+    /// bi_lower_mkvec_swz.c:127-129).
+    U8ToU32,
     V2f32ToV2f16,
     MkvecV2i16,
     /// `IADD.v2u16 dest, x.hNN, 0`: a word of the halves of one 16-bit
@@ -985,7 +990,7 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         (Op::U16ToU32 | Op::S16ToS32, 0) => info(false, false, false, true, 16),
         (Op::U16ToF32, 0) => info(false, false, false, true, 16),
         (Op::F16ToF32 | Op::F16ToS32, 0) => info(true, false, false, true, 16),
-        (Op::U8ToF32, 0) => info(false, false, false, true, 8),
+        (Op::U8ToF32 | Op::U8ToU32, 0) => info(false, false, false, true, 8),
         (Op::MovI32 | Op::IaddImmI32(_), 0) => info(false, false, false, false, 32),
         (Op::V2f32ToV2f16, 0..=1) => info(true, false, false, false, 16),
         (Op::MkvecV2i16, 0..=1) => info(false, false, false, true, 16),
@@ -1115,6 +1120,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::F16ToF32
         | Op::F16ToS32
         | Op::U8ToF32
+        | Op::U8ToU32
         | Op::IabsS32
         | Op::U32ToF32
         | Op::F32ToU32
