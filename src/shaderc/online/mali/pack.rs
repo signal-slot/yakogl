@@ -521,8 +521,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("round", super::bir::Round::Rtz as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::U8ToF32 => {
-            f = Fill::new(IsaOp::U8ToF32);
+        Op::U8ToF32 | Op::U8ToU32 => {
+            f = Fill::new(if i.op == Op::U8ToF32 { IsaOp::U8ToF32 } else { IsaOp::U8ToU32 });
             f.put("src0", src_byte(&i.src[0])?)?.put("lane0", byte(i.src[0].swz)?)?;
             alu_dest(&mut f, i, "dest_width")?;
         }

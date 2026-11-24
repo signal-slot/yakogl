@@ -152,6 +152,11 @@ pub enum Alu {
     /// `f2u32` of an fp32 value (`F32_TO_U32.rtz`, bifrost_compile.c:
     /// 3137-3150).
     F2u,
+    /// `extract_u8(a, k)`: byte `k` of a word, zero-extended (`U8_TO_U32
+    /// a.bk`, bifrost_compile.c:2972-2980), which the passes after
+    /// selection make one `U8_TO_F32` with a `u2f32` of it
+    /// (`bi_fuse_small_int_to_f32`, opt.rs).
+    Extract8(u8),
     /// `extract_u16(a, k)`: half `k` of a word, zero-extended (`U16_TO_U32
     /// a.hk`, bifrost_compile.c:3013-3025): `nir_lower_idiv`'s 32 x 32
     /// high product from 16-bit halves.
@@ -230,6 +235,7 @@ impl Alu {
             | Alu::Ineg
             | Alu::U2f
             | Alu::F2u
+            | Alu::Extract8(_)
             | Alu::Extract16(_)
             | Alu::Mov
             | Alu::B2i
@@ -306,6 +312,7 @@ impl Alu {
                 | Alu::Isub
                 | Alu::Ineg
                 | Alu::F2u
+                | Alu::Extract8(_)
                 | Alu::Extract16(_)
                 | Alu::B2i
                 | Alu::Ucmp(_)
@@ -544,7 +551,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 13] = [
+pub const NIR_ROWS: [(Row, &str); 15] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -570,6 +577,10 @@ pub const NIR_ROWS: [(Row, &str); 13] = [
     (row(Alu::UaddSat, 32, 1), "nir_op_uadd_sat: IADD.u32.saturate"),
     /* an unsigned `<` (tools/mali/testdata/intuni_ifelse_uint) */
     (row(Alu::Ucmp(Cmpf::Lt), 32, 1), "nir_op_ult_pan: ICMP.u32.lt.m1"),
+    /* a byte of a word, read as a float (tools/mali/testdata/intuni_gcops,
+     * intuni_uops: `U8_TO_F32 r0, r0^.b0` once fused) */
+    (row(Alu::Extract8(0), 32, 1), "nir_op_extract_u8(a, 0): U8_TO_U32 a.b0"),
+    (row(Alu::Extract8(1), 32, 1), "nir_op_extract_u8(a, 1): U8_TO_U32 a.b1"),
     /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
     (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
 ];
@@ -862,6 +873,10 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Ineg, 32, 1) => ins(p, Op::IsubS32, &[ZERO, s[0]])?,
         (Alu::U2f, 32, 1) => ins(p, Op::U32ToF32, &s[..1])?,
         (Alu::F2u, 32, 1) => ins(p, Op::F32ToU32, &s[..1])?,
+        /* `bi_u8_to_u32_to(b, dst, bi_byte(s0, byte))` (:2972-2980) */
+        (Alu::Extract8(k), 32, 1) => {
+            ins(p, Op::U8ToU32, &[s[0].swz([Swz::B0, Swz::B1, Swz::B2, Swz::B3][k as usize & 3])])?
+        }
         /* `bi_u16_to_u32_to(b, dst, bi_half(s0, half))` */
         (Alu::Extract16(k), 32, 1) => ins(p, Op::U16ToU32, &[s[0].swz(if k == 0 { Swz::H00 } else { Swz::H11 })])?,
         /* `bi_mux_to(b, sz, dst, bi_imm_u8(0), bi_imm_uintN(1, sz), s0,

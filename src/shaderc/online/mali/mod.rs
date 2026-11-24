@@ -343,8 +343,8 @@ pub enum MaliError {
     MovedTooLarge,
     /// A form only the shader NIR path makes, which Mesa lowers to an
     /// instruction the BIR does not have: a byte vector (`MKVEC.v4i8`,
-    /// `SWZ.v4i8`) that `bi_lower_mkvec_swz` makes `U8_TO_U32`,
-    /// `V2U8_TO_V2U16` or `LSHIFT_OR.v4i8` (bi_lower_mkvec_swz.c:131-166),
+    /// `SWZ.v4i8`) that `bi_lower_mkvec_swz` makes `V2U8_TO_V2U16` or
+    /// `LSHIFT_OR.v4i8` (bi_lower_mkvec_swz.c:131-166),
     /// or a 16-bit `MUX` of whole words that `va_lower_isel` makes
     /// `CSEL.v2u16` (va_lower_isel.c:112-116).
     BirLacksOp,
@@ -611,7 +611,7 @@ impl MaliError {
                 "Valhall: more than 4 fragment expressions, or one of more than 8 operations, that Mesa's link moves into the vertex shader is not lowered yet"
             }
             MaliError::BirLacksOp => {
-                "Valhall: a form that lowers to U8_TO_U32, V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet"
+                "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet"
             }
             MaliError::AttributeNumbering => {
                 "Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations, of a form the walk does not model, is not lowered yet"
