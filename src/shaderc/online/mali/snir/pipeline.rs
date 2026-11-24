@@ -75,6 +75,7 @@ use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
 use super::link_uniforms;
 use super::link_varyings;
+use super::lower_samplers::{self, Bindings};
 use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
@@ -117,6 +118,9 @@ struct Run<'t, 'u> {
     trace: &'t mut Trace<'u>,
     /// `nir_shader::num_inputs`, `num_outputs`.
     counts: io_link::IoCounts,
+    /// The sampler uniforms' indices the link gave
+    /// ([`lower_samplers::opaque_indices`]).
+    samplers: Bindings,
 }
 
 impl Run<'_, '_> {
@@ -303,7 +307,7 @@ fn late_algebraic_round(run: &mut Run, sh: &mut Shader) -> R<bool> {
 /// learns from it whether the vertex shader is refused before the link.
 pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if vs.stage != Stage::Vertex {
         return refuse("pipeline::vertex_at_link", "a fragment shader");
     }
@@ -315,7 +319,7 @@ pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
 /// `nir_opt_varyings` ([`fragment`]'s first part, no trace).
 pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if fs.stage != Stage::Fragment {
         return refuse("pipeline::fragment_at_link", "a vertex shader");
     }
@@ -354,7 +358,7 @@ fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R<opt_varyin
 /// runs reach the same shader before the copy).
 pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: &Options, trace: Trace) -> R<()> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Vertex {
         return refuse("pipeline::vertex", "a fragment shader");
     }
@@ -368,7 +372,7 @@ pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: 
     match fs {
         Some(fs) => {
             let mut none: Trace = None;
-            let mut frun = Run { trace: &mut none, counts: io_link::IoCounts::default() };
+            let mut frun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
             /* nir_opt_varyings is no NIR_PASS (as run.silent) */
             let progress = link_stages(sh, &mut frun, fs)?;
             vs_link_tail(&mut run, sh, progress.producer)?;
@@ -400,7 +404,7 @@ pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: 
 /// `blend::shader_snir` selects.
 pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::blend", "a vertex shader");
     }
@@ -577,8 +581,10 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
     if io {
         run.passes(sh, &["nir_lower_io", "nir_lower_uniforms_to_ubo"], |_| Ok(ubo))?;
     }
-    run.guard(sh, "gl_nir_lower_samplers", no_tex)?;
-    run.guard(sh, "gl_nir_lower_images", no_tex)?;
+    let samplers = run.samplers;
+    run.pass(sh, "gl_nir_lower_samplers", |sh| lower_samplers::gl_nir_lower_samplers(sh, &samplers))?;
+    /* panfrost has no nir_images_as_deref (pan_screen.c:869) */
+    run.guard(sh, "gl_nir_lower_images", not_in_the_table)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
     let mut counts = run.counts;
     run.pass(sh, "nir_unlower_io_to_vars", |sh| io_link::unlower_io_to_vars(sh, &mut counts))?;
@@ -826,7 +832,7 @@ pub struct FragmentOptions<'o> {
 /// varying is refused. Both are consumed.
 pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
     let mut trace = trace;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment", "a vertex shader");
     }
@@ -835,7 +841,7 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
     let layout = match vs {
         Some(vs) => {
             let mut none: Trace = None;
-            let mut vrun = Run { trace: &mut none, counts: io_link::IoCounts::default() };
+            let mut vrun = Run { trace: &mut none, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
             if vs.stage != Stage::Vertex {
                 return refuse("pipeline::fragment", "a vertex shader that is not one");
             }
@@ -946,6 +952,8 @@ fn fs_link_tail(run: &mut Run, sh: &mut Shader, progress: bool) -> R<()> {
 fn link_uniforms_sizes(run: &mut Run, sh: &mut Shader, other: Option<&[(&str, u32)]>) -> R<()> {
     let own = link_uniforms::add_var_use_shader(sh)?;
     run.silent(sh, |sh| link_uniforms::update_array_sizes(sh, &own, other))?;
+    /* the samplers' units (gl_nir_link_uniforms.c:1700-1720) */
+    run.samplers = lower_samplers::opaque_indices(sh)?;
     Ok(())
 }
 
@@ -1025,8 +1033,8 @@ fn fs_compile(
     run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", no_frag_coord)?;
     run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
     /* bi_fp32_varying_mask: the flat inputs and the texture coordinates;
-     * no flat input here, and no texture (a look-up is refused before, by
-     * gl_nir_lower_samplers' guard) */
+     * no flat input here, and no texture (a look-up is refused before
+     * this point) */
     run.pass(sh, "nir_lower_mediump_io", |sh| {
         lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !0)
     })?;
