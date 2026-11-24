@@ -107,6 +107,7 @@ pub mod opt_find_array_copies;
 pub mod opt_idiv_const;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
+pub mod opt_loop;
 pub mod opt_move;
 pub mod opt_peephole_select;
 pub mod opt_phi_precision;

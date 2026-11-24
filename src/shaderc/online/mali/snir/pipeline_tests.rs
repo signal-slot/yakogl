@@ -997,3 +997,112 @@ fn the_blend_pipeline_follows_a_stream() {
         Err(e) => panic!("{key}: {e}"),
     }
 }
+
+/// The passes of the link's first `gl_nir_opts` (gl_nir_linker.c:46-130).
+const GL_NIR_OPTS: &[&str] = &[
+    "nir_lower_vars_to_ssa",
+    "nir_remove_dead_variables",
+    "nir_opt_find_array_copies",
+    "nir_opt_copy_prop_vars",
+    "nir_opt_dead_write_vars",
+    "nir_lower_alu",
+    "nir_lower_pack",
+    "nir_opt_copy_prop",
+    "nir_opt_remove_phis",
+    "nir_opt_dce",
+    "nir_opt_loop",
+    "nir_opt_if",
+    "nir_opt_dead_cf",
+    "nir_opt_cse",
+    "nir_opt_peephole_select",
+    "nir_opt_phi_precision",
+    "nir_opt_algebraic",
+    "nir_opt_constant_folding",
+    "nir_opt_undef",
+    "nir_opt_loop_unroll",
+    "nir_lower_flrp",
+    "nir_lower_var_copies",
+];
+
+/// The link's first `gl_nir_opts` ([`pipeline::link_opts`]) on the `ssa`
+/// print of each stream named in `SNIR_LINK_PAIRS` (pair and stage `fs` or
+/// `vs` per line, the streams `<pair>.<stage>.stdout` in
+/// `SNIR_LINK_STREAMS`), followed print by print against Mesa's up to the
+/// first pass outside that loop. A tool for the loop passes (step S7x):
+/// it prints one `LINK` line per stream and fails on a difference.
+#[test]
+fn the_link_loop_follows_the_streams() {
+    let (Ok(list), Ok(dir)) = (std::env::var("SNIR_LINK_PAIRS"), std::env::var("SNIR_LINK_STREAMS")) else {
+        return;
+    };
+    let list = std::fs::read_to_string(list).expect("the pair list");
+    let mut counts = [0u32; 4];
+    let mut differ = Vec::new();
+    for line in list.lines() {
+        let mut it = line.split_whitespace();
+        let (Some(pair), Some(kind)) = (it.next(), it.next()) else { continue };
+        let Ok(text) = std::fs::read_to_string(format!("{dir}/{pair}.{kind}.stdout")) else { continue };
+        let stage = if kind == "vs" { Stage::Vertex } else { Stage::Fragment };
+        let dumps = stream_dumps(&text);
+        let Some(first) = dumps.iter().position(|d| d.0 == "nir_opt_find_array_copies") else { continue };
+        let Some(ssa) = dumps[..first].iter().rev().find(|d| !d.1.is_empty()).map(|d| d.1.clone()) else { continue };
+        let end = dumps[first..].iter().position(|d| !d.1.is_empty() && !GL_NIR_OPTS.contains(&d.0.as_str()));
+        let mesa: Vec<(String, String)> = dumps[first..first + end.unwrap_or(dumps.len() - first)]
+            .iter()
+            .filter(|d| !d.1.is_empty())
+            .cloned()
+            .collect();
+        let verdict = std::panic::catch_unwind(|| {
+            let mut buf = std::vec![0u8; 16 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = match read_back(&arena, stage, leak(ssa.clone())) {
+                Ok(sh) => sh,
+                Err(e) => return (1, e),
+            };
+            let mut at = 0usize;
+            let mut bad: Option<String> = None;
+            let mut trace = |names: &[&'static str], sh: &mut super::Shader| {
+                if bad.is_some() {
+                    return;
+                }
+                let ours = normalise(&parse::printed(sh));
+                let last = *names.last().unwrap();
+                while at < mesa.len() && names[..names.len() - 1].contains(&mesa[at].0.as_str()) {
+                    at += 1;
+                }
+                match mesa.get(at) {
+                    None => bad = Some(format!("ours {last} after Mesa's last print")),
+                    Some((name, dump)) => {
+                        if name != last || ours != normalise(&parse::impl_of(dump)) {
+                            bad = Some(format!("print {at} (Mesa {name}, ours {last})"));
+                        }
+                    }
+                }
+                at += 1;
+            };
+            let r = pipeline::link_opts(&mut sh, Some(&mut trace));
+            if let Some(b) = bad {
+                return (2, b);
+            }
+            match r {
+                Err(e) => (1, refusal(e)),
+                Ok(()) if at != mesa.len() => (2, format!("{at} prints of Mesa's {}", mesa.len())),
+                Ok(()) => (0, String::new()),
+            }
+        })
+        .unwrap_or((3, String::from("a panic (the printer or a pass)")));
+        counts[verdict.0] += 1;
+        std::eprintln!("LINK {pair} {kind} {} {}", ["EQUAL", "REFUSED", "DIFFER", "PANIC"][verdict.0], verdict.1);
+        if verdict.0 == 2 {
+            differ.push(format!("{pair} {kind}"));
+        }
+    }
+    std::eprintln!(
+        "link loop: {} equal, {} differ, {} refused, {} panicked",
+        counts[0],
+        counts[2],
+        counts[1],
+        counts[3]
+    );
+    assert!(differ.is_empty(), "differ: {differ:?}");
+}
