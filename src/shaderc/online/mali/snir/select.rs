@@ -14,10 +14,10 @@
 //! Instruction selection from the shader NIR: `bi_emit_instr`
 //! (bifrost_compile.c:3626-3659) over a vertex or a fragment shader's NIR
 //! as Mesa has it at selection: a vertex variant of one block
-//! (`emit_block`, :3672-3695), a fragment shader's blocks and `if`s as
-//! `emit_cf_list` walks them (:3771-3801, [`emit_if`]), with phis whose
-//! sources are filled once every block is emitted
-//! (`bi_emit_phis_deferred`). The
+//! (`emit_block`, :3672-3695), a fragment shader's blocks, `if`s and
+//! loops as `emit_cf_list` walks them (:3771-3801, [`emit_if`],
+//! [`emit_loop`]), with `break` (`bi_emit_jump`) and phis whose sources
+//! are filled once every block is emitted (`bi_emit_phis_deferred`). The
 //! design is docs/notes/mali-shader-nir.md, section 6.2.
 //!
 //! - `load_const`: `bi_emit_load_const` (:2227-2256);
@@ -62,16 +62,15 @@
 //! order (:36-49).
 //!
 //! Anything else is refused by name ([`PassError::Refused`]): a vertex
-//! variant of more than one block, a loop, a jump, a phi wider than 32
-//! bits, an `undef`,
-//! a 1-bit constant, a 1-bit
-//! or 8-bit ALU source, an opcode with no row ([`super::rows`]), an
-//! intrinsic outside the list, scratch memory, and the forms of the listed
-//! ones that need a register handle, a run-time offset, a component
-//! offset, a 16-bit varying, a special varying other than gl_FragCoord.z,
-//! a derivative other than of one 16-bit lane or with no sign fix, a
-//! colour type the BIR's `BLEND` has no register format for, or a texture
-//! look-up in a form [`emit_tex`] names.
+//! variant of more than one block, a loop's continue construct, a jump
+//! other than a `break`, a phi wider than 32 bits, an `undef`, a 1-bit
+//! constant, a 1-bit or 8-bit ALU source, an opcode with no row
+//! ([`super::rows`]), an intrinsic outside the list, scratch memory, and
+//! the forms of the listed ones that need a register handle, a run-time
+//! offset, a component offset, a 16-bit varying, a special varying other
+//! than gl_FragCoord.z, a derivative other than of one 16-bit lane or
+//! with no sign fix, a colour type the BIR's `BLEND` has no register
+//! format for, or a texture look-up in a form [`emit_tex`] names.
 
 use super::super::bir::{
     Access, Cmpf, Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, Sysval, TexDim, VaryingName, MAX_NODES,
@@ -165,6 +164,9 @@ struct Ctx<'c> {
     /// (`info.outputs_written >> FRAG_RESULT_DATA1`): each `blend_pan`
     /// copies its colour first (bifrost_compile.c:1675-1684).
     copy_colour: bool,
+    /// The block a `break` jumps to (`ctx->break_block`): the one after
+    /// the innermost loop being emitted.
+    break_block: Option<u8>,
 }
 
 /// `bi_def_index` (compiler.h:1421-1424).
@@ -1331,7 +1333,7 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     sh.index_ssa_defs();
     p.ssa_alloc = u16::try_from(sh.imp.ssa_alloc).map_err(|_| PassError::Mali(MaliError::ValueTableFull))?;
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false };
+    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false, break_block: None };
     emit_block(p, &mut cx, sh, b)?;
     select::preloads(p)?;
     Ok(cx.rec)
@@ -1449,7 +1451,7 @@ pub fn fs_variant(p: &mut Prog<'_>, sh: &mut Shader, info: &FsInfo, scratch: &Ar
     }
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let copy_colour = info.outputs_written >> (super::io_fs::FRAG_RESULT_DATA0 + 1) != 0;
-    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour };
+    let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour, break_block: None };
     emit_cf_list(p, &mut cx, sh, sh.imp.body)?;
     emit_phis_deferred(p, sh)?;
     select::preloads(p)?;
@@ -1477,7 +1479,7 @@ fn emit_cf_list(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, l: super::CfLis
         match sh.cf(c).kind {
             super::CfKind::Block(b) => emit_block(p, cx, sh, b)?,
             super::CfKind::If { .. } => emit_if(p, cx, sh, c)?,
-            super::CfKind::Loop { .. } => return refuse("a loop"),
+            super::CfKind::Loop { .. } => emit_loop(p, cx, sh, c)?,
         }
         c = sh.cf(c).next;
     }
@@ -1523,6 +1525,45 @@ fn emit_if(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, c: super::CfId) -> R
 /// [`Op::Branchz`]).
 fn jump(target: u8) -> Ins {
     Ins::new(Op::Branchz { target, eq: true }, &[], &[Src::of(Idx::Const(0))])
+}
+
+/// `emit_loop` (bifrost_compile.c:3737-3769) of a loop without a continue
+/// construct: its body, with a `break` jumping to the block after the
+/// loop; then a jump from the body's last block back to its first (the
+/// header, `loop_header`), and the edges into the header from the block
+/// before and from the body's last block.
+fn emit_loop(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, c: super::CfId) -> R<()> {
+    let super::CfKind::Loop { body, cont, .. } = sh.cf(c).kind else { return defect() };
+    if !cont.first.is_none() {
+        return refuse("a loop with a continue construct");
+    }
+    let start = p.cur;
+    let header = bir_block(sh, sh.cf_tree_first(c));
+    let saved = cx.break_block.replace(block_after(sh, c)?);
+    p.blocks[header as usize].loop_header = true;
+    emit_cf_list(p, cx, sh, body)?;
+    p.push(jump(header)).map_err(full)?;
+    p.add_successor(start, header).map_err(full)?;
+    p.add_successor(p.cur, header).map_err(full)?;
+    cx.break_block = saved;
+    Ok(())
+}
+
+/// `bi_emit_jump` (bifrost_compile.c:84-102): a `break` jumps to the block
+/// after its loop, which becomes the block's successor; the block's later
+/// edges are culled (`unconditional_jumps`). A `continue` would jump to
+/// the loop's continue construct, which `emit_loop` does not take; another
+/// jump is Mesa's `UNREACHABLE`.
+fn emit_jump(p: &mut Prog<'_>, cx: &mut Ctx<'_>, kind: super::JumpKind) -> R<()> {
+    let target = match (kind, cx.break_block) {
+        (super::JumpKind::Break, Some(b)) => b,
+        (super::JumpKind::Continue, _) => return refuse("a continue"),
+        _ => return refuse("a jump other than a break in a loop"),
+    };
+    p.push(jump(target)).map_err(full)?;
+    p.add_successor(p.cur, target).map_err(full)?;
+    p.blocks[p.cur as usize].unconditional_jumps = true;
+    Ok(())
 }
 
 /// `bi_emit_phi` (bifrost_compile.c:3576-3584): a `PHI` of one source per
@@ -1589,7 +1630,7 @@ fn emit_block(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, b: super::BlockId
             Kind::Undef => return refuse("an undef (nir_lower_undef_to_zero leaves none)"),
             Kind::Tex(n) => emit_tex(p, cx, sh, i, n)?,
             Kind::Phi => emit_phi(p, sh, i)?,
-            Kind::Jump { .. } => return refuse("a jump"),
+            Kind::Jump { kind, .. } => emit_jump(p, cx, kind)?,
             Kind::Deref(_) => return refuse("a deref"),
         }
     }
