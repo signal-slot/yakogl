@@ -30,9 +30,11 @@
 //! (bifrost_compile.h:128-133), so `fdot` takes `lower_fdot`'s ffma chain,
 //! in reverse lane order unless the operation is exact.
 //!
-//! Refused by name, before the shader changes: control flow other than
-//! the vertex shader's IDVS `if`s ([`Shader::flat_ifs`]), and
-//! the operations whose lowering needs the shader's options or a builder
+//! The pass is per instruction, so any control flow is walked block by
+//! block (`nir_foreach_block_safe`).
+//!
+//! Refused by name, before the shader changes: the operations whose
+//! lowering needs the shader's options or a builder
 //! this port does not have (`pack_half_2x16`, `unpack_half_2x16`,
 //! `pack_uvec2_to_uint`, `pack_uvec4_to_uint`, `fdph`, `pack_64_4x16`,
 //! `bfdot*`, the `b32all`/`b32any` reductions). The `ball`/`bany`
@@ -258,7 +260,6 @@ fn lower_split(b: &mut Builder, alu: InstrId, op: NirOp, ctrl: u8, width: u8) ->
 /// `nir_lower_alu_width(shader, bi_vectorize_filter, &gpu_id)` for v10:
 /// true when an operation was split.
 pub fn lower_alu_width(sh: &mut Shader) -> Result<bool, PassError> {
-    sh.flat_ifs(PASS)?;
     /* Every refusal before the first change. */
     let mut block = sh.start_block();
     while !block.is_none() {

@@ -102,7 +102,7 @@ fn shrink_dest_to_read_mask(sh: &mut Shader, d: DefId) -> bool {
 }
 
 /// `nir_scalar_chase_movs` (nir.c:3152-3167) from lane `comp` of `d`.
-fn scalar_resolved(sh: &Shader, mut d: DefId, mut comp: u8) -> (DefId, u8) {
+pub(super) fn scalar_resolved(sh: &Shader, mut d: DefId, mut comp: u8) -> (DefId, u8) {
     loop {
         let i = sh.def_instr(d);
         let Kind::Alu { op, .. } = sh.instr(i).kind else { break };
