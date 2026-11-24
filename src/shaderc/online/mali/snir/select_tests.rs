@@ -455,6 +455,26 @@ fn ifs_and_phis_select_as_mesa() {
     }
 }
 
+/// The references whose fragment shader has loops select as Mesa: a
+/// counted loop with its `break` under an `if` (deqp_loops_fs_for_uni,
+/// whose counter `bi_iterator_schedule` moves to the back edge;
+/// deqp_loops_fs_cond_continue), a `break` and a lowered `continue`
+/// (deqp_ctrlflow_fs_loop_break_continue), a `demote` in the loop
+/// (deqp_loops2_fs_disc_dyn) and nested loops whose header phis read a
+/// value `bi_opt_cse` leaves them (intloop_loop_nested).
+#[test]
+fn loops_select_as_mesa() {
+    for name in [
+        "deqp_loops_fs_for_uni",
+        "deqp_loops_fs_cond_continue",
+        "deqp_ctrlflow_fs_loop_break_continue",
+        "deqp_loops2_fs_disc_dyn",
+        "intloop_loop_nested",
+    ] {
+        assert_eq!(shim_reference(name), Verdict::Equal, "{name}");
+    }
+}
+
 /// [`fs_reference`] of the committed reference `name`.
 fn shim_reference(name: &str) -> Verdict {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
