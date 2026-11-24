@@ -4,8 +4,9 @@
 // SPDX-FileCopyrightText: 2023 Valve Corporation
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_tex.c and nir.c
-// (nir_tex_instr_is_query, nir_tex_instr_has_implicit_derivative,
-// nir_shader_supports_implicit_lod, nir_tex_instr_has_explicit_tg4_offsets)
+// (nir_tex_instr_is_query, nir_tex_instr_need_sampler,
+// nir_tex_instr_has_implicit_derivative, nir_shader_supports_implicit_lod,
+// nir_tex_instr_has_explicit_tg4_offsets)
 // (MIT; holders from those files' headers). The upstream part stays under its
 // licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! `nir_lower_tex` with the options its two callers on an ES program for
@@ -107,6 +108,26 @@ pub fn is_query(op: TexOp) -> bool {
             | TexOp::SamplePosNv
             | TexOp::ResinfoIntel
             | TexOp::SparseResidencyIntel
+            | TexOp::SparseResidencyTxfIntel
+    )
+}
+
+/// `nir_tex_instr_need_sampler` (nir.c:3441-3461) for the ops [`TexOp`]
+/// has.
+pub fn need_sampler(op: TexOp) -> bool {
+    !matches!(
+        op,
+        TexOp::Txf
+            | TexOp::TxfMs
+            | TexOp::Txs
+            | TexOp::QueryLevels
+            | TexOp::TextureSamples
+            | TexOp::SamplesIdentical
+            | TexOp::DescriptorAmd
+            | TexOp::ImageMinLodAgx
+            | TexOp::FragmentMaskFetchAmd
+            | TexOp::FragmentFetchAmd
+            | TexOp::ResinfoIntel
             | TexOp::SparseResidencyTxfIntel
     )
 }
