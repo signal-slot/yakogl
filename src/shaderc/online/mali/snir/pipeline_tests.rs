@@ -235,7 +235,8 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
     let one = |variant, want: &str| {
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, variant, &opts, None)));
         match got {
-            Err(_) => Verdict::Refused("a pass panicked".to_string()),
+            /* the reader refuses by text; a panic is a pass's defect */
+            Err(_) => Verdict::Differ("a pass panicked".to_string()),
             Ok(Err(e)) => Verdict::Refused(refusal(e)),
             Ok(Ok(Err(r))) => Verdict::Refused(r),
             Ok(Ok(Ok(got))) => {
@@ -260,21 +261,17 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
 /// print, at the final places, where the vertex outputs are too) and
 /// whether the link may move one of its instructions into the vertex
 /// shader; `None` when the print does not read back or the pipeline
-/// refuses it.
+/// refuses it (a panic is a defect: the test fails).
 fn fs_reads(fs_ssa: &str, places: &[Place]) -> Option<(Vec<(u8, u8)>, bool)> {
     if fs_ssa.is_empty() {
         return None;
     }
     let text = leak(fs_ssa.to_string());
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut buf = std::vec![0u8; 16 << 20];
-        let arena = Arena::new(&mut buf);
-        let mut sh = parse::try_shader(&arena, Stage::Fragment, text).ok()?;
-        let r = pipeline::fragment_reads(&mut sh, Some(places)).ok()?;
-        Some((r.reads[..r.n].to_vec(), r.may_move))
-    }))
-    .ok()
-    .flatten()
+    let mut buf = std::vec![0u8; 16 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::try_shader(&arena, Stage::Fragment, text).ok()?;
+    let r = pipeline::fragment_reads(&mut sh, Some(places)).ok()?;
+    Some((r.reads[..r.n].to_vec(), r.may_move))
 }
 
 fn leak(s: String) -> &'static str {
@@ -361,22 +358,18 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
 /// ([`pipeline::fragment_uniforms`], after the vertex shader's
 /// [`pipeline::vertex_link`] it needs), for the vertex shader's
 /// `update_array_sizes`; `None` when a stage does not read back or is
-/// refused before.
+/// refused before (a panic is a defect: the test fails).
 fn fs_uniforms(vs_ssa: &str, fs_ssa: &str, link: &Link) -> Option<Vec<(&'static str, u32)>> {
     let (vs_text, fs_text) = (leak(vs_ssa.to_string()), leak(fs_ssa.to_string()));
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut buf = std::vec![0u8; 16 << 20];
-        let arena = Arena::new(&mut buf);
-        let mut vsh = parse::shader(&arena, Stage::Vertex, vs_text);
-        let vl = pipeline::vertex_link(&mut vsh, &vertex_options(link)).ok()?;
-        let precisions = io_precisions(vs_ssa, "shader_out");
-        let opts = fragment_options(link, &vl, &precisions);
-        let mut fsh = parse::shader(&arena, Stage::Fragment, fs_text);
-        let u = pipeline::fragment_uniforms(&mut fsh, &opts).ok()?;
-        Some(u.as_slice().iter().map(|a| (leak(a.0.to_string()), a.1)).collect())
-    }))
-    .ok()
-    .flatten()
+    let mut buf = std::vec![0u8; 16 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut vsh = parse::try_shader(&arena, Stage::Vertex, vs_text).ok()?;
+    let vl = pipeline::vertex_link(&mut vsh, &vertex_options(link)).ok()?;
+    let precisions = io_precisions(vs_ssa, "shader_out");
+    let opts = fragment_options(link, &vl, &precisions);
+    let mut fsh = parse::try_shader(&arena, Stage::Fragment, fs_text).ok()?;
+    let u = pipeline::fragment_uniforms(&mut fsh, &opts).ok()?;
+    Some(u.as_slice().iter().map(|a| (leak(a.0.to_string()), a.1)).collect())
 }
 
 /// One pair's vertex verdicts from its sources and Mesa's texts: the
