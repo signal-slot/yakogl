@@ -516,12 +516,60 @@ fn alu_type(s: &str) -> Rd<AluType> {
     Ok(AluType(base.0 | size))
 }
 
+/// The beginnings of the GLSL built-in type names (builtin_types.py)
+/// the reader does not read: a name that starts otherwise is a
+/// structure's. (A structure named like one, `imageInfo`, is refused
+/// under that name's text; it is refused either way.)
+const BUILTIN_TYPE_PREFIXES: [&str; 37] = [
+    "sampler",
+    "isampler",
+    "usampler",
+    "image",
+    "iimage",
+    "uimage",
+    "texture",
+    "itexture",
+    "utexture",
+    "subpass",
+    "isubpass",
+    "usubpass",
+    "vbuffer",
+    "vimage",
+    "vtexture",
+    "double",
+    "dvec",
+    "dmat",
+    "int64",
+    "uint64",
+    "int16",
+    "uint16",
+    "int8",
+    "uint8",
+    "i64",
+    "u64",
+    "i16",
+    "u16",
+    "i8",
+    "u8",
+    "bfloat16",
+    "bf16",
+    "e4m3fn",
+    "e5m2",
+    "atomic_uint",
+    "void",
+    "error",
+];
+
 /// A GLSL type name as `glsl_get_type_name` writes it.
 fn glsl_type(s: &str) -> Rd<Type> {
     /* a printed `type#n` is Mesa's rename of a shared type name (the
      * uniform block's interface, `vec4[2]#0 uniform_0`) */
     let s = s.split('#').next().unwrap_or(s);
+    /* `T[n]` (glsl_get_type_name); `T[]` is an unsized array, which
+     * the core's Type cannot hold (its `array` 0 is "not an array") */
     let (s, array) = match s.find('[') {
+        Some(k) if &s[k..] == "[]" => return unread("an unsized array type (the core's Type has none)"),
+        Some(k) if s[k + 1..].contains('[') => return unread("an array of arrays"),
         Some(k) => (&s[..k], num(&s[k + 1..s.len() - 1], "an array type of other than a constant length")?),
         None => (s, 0),
     };
@@ -551,8 +599,11 @@ fn glsl_type(s: &str) -> Rd<Type> {
             } else if let Some(r) = s.strip_prefix("mat") {
                 let n: u8 = num(r, "a matrix type of other than n by n")?;
                 return Ok(Type { base: BaseType::Float, vec: n, cols: n, array });
+            } else if BUILTIN_TYPE_PREFIXES.iter().any(|p| s.starts_with(p)) {
+                return Err(format!("the GLSL type `{s}`"));
             } else {
-                return unread("a structure type");
+                /* any other name is a structure's (or an interface's) */
+                return unread("a structure type (the core's Type has none)");
             };
             Type { base, vec: num(rest, "a vector type")?, cols: 1, array }
         }
@@ -1629,4 +1680,30 @@ impl main {
         try_shader(&arena, Stage::Vertex, bad).err().as_deref(),
         Some("a variable's components other than its type's")
     );
+}
+
+/// What the core's [`Type`] cannot hold stops the reader by its name: a
+/// structure (deqp_uniarray_struct's `structType`) and an unsized array
+/// (the `vec4[] gl_TexCoord` of deqp_colourpair_rnd_vs_vecop_fs_uniform's
+/// fragment shader); a built-in type it does not read by the type's name.
+#[test]
+fn types_the_core_cannot_hold_are_named() {
+    for (decl, want) in [
+        (
+            "decl_var uniform INTERP_MODE_NONE none structType u_var (~0, 0, 0)",
+            "a structure type (the core's Type has none)",
+        ),
+        (
+            "decl_var shader_in INTERP_MODE_NONE none vec4[] gl_TexCoord (VARYING_SLOT_TEX0.xyzw, 0, 0)",
+            "an unsized array type (the core's Type has none)",
+        ),
+        ("decl_var uniform INTERP_MODE_NONE none dvec4 u (~0, 0, 0)", "the GLSL type `dvec4`"),
+    ] {
+        let text: &'static str = std::boxed::Box::leak(
+            std::format!("shader: MESA_SHADER_FRAGMENT\n{decl}\ndecl_function main () (entrypoint)\n").into_boxed_str(),
+        );
+        let mut buf = std::vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        assert_eq!(try_shader(&arena, Stage::Fragment, text).err().as_deref(), Some(want));
+    }
 }
