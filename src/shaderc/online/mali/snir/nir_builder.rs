@@ -92,32 +92,99 @@ pub fn vec(b: &mut Builder, comps: &[DefId]) -> Result<DefId, MaliError> {
     b.alu(op, &srcs[..comps.len()])
 }
 
-/// `nir_extract_bits` (nir_builder.h:1533-1600) where every source and the
-/// destination have one bit size and the first bit is a whole component:
-/// the components taken with `nir_channel` and put together by `nir_vec`.
-/// Other forms need the pack and unpack opcodes and are refused, in the
-/// name of the calling pass `pass`.
+/// `nir_pack_bits` (nir_builder.h:1422-1462): the components of `src` made
+/// one value of `dest_bits` bits, low component in the low bits. Refused
+/// in the name of `pass`: a form whose opcode is outside `REACHABLE`
+/// (`pack_64_4x16`, the 8-bit packs) and the shift-and-or loop for the
+/// sizes without an opcode.
+pub fn pack_bits(b: &mut Builder, src: DefId, dest_bits: u32, pass: &'static str) -> Result<DefId, PassError> {
+    let (bits, comps) = (b.sh.def(src).bits as u32, b.sh.def(src).comps as u32);
+    debug_assert_eq!(bits * comps, dest_bits);
+    let op = match (dest_bits, bits) {
+        (32, 32) => return Ok(src),
+        (32, 16) => NirOp::Pack32_2x16,
+        (64, 32) => NirOp::Pack64_2x32,
+        (64, 16) => {
+            return Err(PassError::Refused {
+                pass,
+                shape: "nir_pack_bits of 16-bit parts into 64 bits (pack_64_4x16 is outside REACHABLE)",
+            })
+        }
+        _ => {
+            return Err(PassError::Refused {
+                pass,
+                shape: "nir_pack_bits of 8-bit parts or of a size without a pack opcode",
+            })
+        }
+    };
+    Ok(b.alu(op, &[src.into()])?)
+}
+
+/// `nir_unpack_bits` (nir_builder.h:1464-1517): the one component `src`
+/// split into components of `dest_bits` bits, low bits first. Refused in
+/// the name of `pass`: a form whose opcode is outside `REACHABLE`
+/// (`unpack_64_2x32`, the 8-bit unpacks) and the shift loop for the sizes
+/// without an opcode.
+pub fn unpack_bits(b: &mut Builder, src: DefId, dest_bits: u32, pass: &'static str) -> Result<DefId, PassError> {
+    debug_assert_eq!(b.sh.def(src).comps, 1);
+    let op = match (b.sh.def(src).bits as u32, dest_bits) {
+        (32, 32) => return Ok(src),
+        (32, 16) => NirOp::Unpack32_2x16,
+        (64, 16) => NirOp::Unpack64_4x16,
+        (64, 32) => {
+            return Err(PassError::Refused {
+                pass,
+                shape: "nir_unpack_bits of 64 bits into 32-bit parts (unpack_64_2x32 is outside REACHABLE)",
+            })
+        }
+        _ => {
+            return Err(PassError::Refused {
+                pass,
+                shape: "nir_unpack_bits into 8-bit parts or of a size without an unpack opcode",
+            })
+        }
+    };
+    Ok(b.alu(op, &[src.into()])?)
+}
+
+/// `nir_extract_bits` (nir_builder.h:1533-1595): the bits
+/// `[first_bit, first_bit + n * dest_bits)` of the sources taken as one
+/// blob, as `n` components of `dest_bits` bits. Each piece of the common
+/// bit size (the smallest of the destination's, the sources' and the
+/// first bit's alignment) is a channel of its source, unpacked
+/// ([`unpack_bits`]) when the source's components are wider; the pieces
+/// are packed ([`pack_bits`]) into components when the destination's are
+/// wider, then put together by `nir_vec`. Refused in the name of the
+/// calling pass `pass` where `nir_pack_bits` or `nir_unpack_bits` would
+/// build an opcode outside `REACHABLE`, and for a vector of more than
+/// four components (the builder's `nir_vec` stops at four).
 pub fn extract_bits(
     b: &mut Builder,
     srcs: &[DefId],
     first_bit: u32,
     n: u32,
-    bits: u32,
+    dest_bits: u32,
     pass: &'static str,
 ) -> Result<DefId, PassError> {
-    let mut common = bits;
+    let num_bits = n * dest_bits;
+    let mut common = dest_bits;
     for &s in srcs {
         common = common.min(b.sh.def(s).bits as u32);
     }
     if first_bit > 0 {
         common = common.min(1 << first_bit.trailing_zeros());
     }
-    if common != bits || srcs.iter().any(|&s| b.sh.def(s).bits as u32 != bits) {
-        return Err(PassError::Refused { pass, shape: "nir_extract_bits across bit sizes" });
+    /* Mesa asserts common_bit_size >= 8 and NIR_MAX_VEC_COMPONENTS * 8
+     * pieces at most */
+    let mut pieces = [DefId::NONE; 128];
+    if common < 8 || (num_bits / common) as usize > pieces.len() {
+        return Err(PassError::Refused { pass, shape: "nir_extract_bits of 1-bit values or of more than 128 pieces" });
     }
-    let mut comps = [DefId::NONE; 16];
+    if n > 4 || dest_bits / common > 4 {
+        return Err(PassError::Refused { pass, shape: "nir_extract_bits into a vector of more than four components" });
+    }
     let (mut src_idx, mut src_start, mut src_end) = (usize::MAX, 0u32, 0u32);
-    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
+    for (i, c) in pieces.iter_mut().enumerate().take((num_bits / common) as usize) {
         let bit = first_bit + i as u32 * common;
         while bit >= src_end {
             src_idx = src_idx.wrapping_add(1);
@@ -126,9 +193,26 @@ pub fn extract_bits(
             src_end += b.sh.def(s).bits as u32 * b.sh.def(s).comps as u32;
         }
         let rel = bit - src_start;
-        *c = channel(b, srcs[src_idx], (rel / bits) as u8)?;
+        let src = srcs[src_idx];
+        let src_bits = b.sh.def(src).bits as u32;
+        let mut comp = channel(b, src, (rel / src_bits) as u8)?;
+        if src_bits > common {
+            let unpacked = unpack_bits(b, comp, common, pass)?;
+            comp = channel(b, unpacked, ((rel % src_bits) / common) as u8)?;
+        }
+        *c = comp;
     }
-    Ok(vec(b, &comps[..n as usize])?)
+    if dest_bits > common {
+        let per = (dest_bits / common) as usize;
+        let mut comps = [DefId::NONE; 16];
+        for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
+            let unpacked = vec(b, &pieces[i * per..(i + 1) * per])?;
+            *c = pack_bits(b, unpacked, dest_bits, pass)?;
+        }
+        Ok(vec(b, &comps[..n as usize])?)
+    } else {
+        Ok(vec(b, &pieces[..n as usize])?)
+    }
 }
 
 /// `nir_iadd_imm` (nir_builder.h:1055-1065): `x` itself for 0.
