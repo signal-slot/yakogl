@@ -138,3 +138,83 @@ pub fn io_offset(b: &mut Builder, pass: &'static str, deref: DefId, type_size: f
     }
     Ok(offset)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::io_link::lower_uniforms;
+    use super::super::parse::check;
+    use super::super::Stage;
+
+    /// A uniform array read at a run-time index: the offset is the index
+    /// times the element's dwords (1: the index itself) after the constant
+    /// 0, and the UBO load's alignment is the multiplier's. uniarray_vs
+    /// (vertex), Mesa's prints before the state tracker's `nir_lower_io`
+    /// of the uniforms and after its `nir_lower_uniforms_to_ubo`
+    /// (`NIR_DEBUG=print_vs` on the drm-shim).
+    #[test]
+    fn a_run_time_index_scales_into_the_ubo_offset() {
+        check(Stage::Vertex, RUN_TIME_INDEX_BEFORE, Some(RUN_TIME_INDEX_AFTER), &mut |sh| {
+            lower_uniforms(sh).map(|p| p.0)
+        });
+    }
+
+    const RUN_TIME_INDEX_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none highp int ui_two (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float[4] u_arr (1, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = deref_var &ui_two (uniform highp int)
+    32     %3 = @load_deref (%2) (access=none)
+    32     %4 = deref_var &u_arr (uniform highp float[4])
+    32     %5 = deref_array &(*%4)[%3] (uniform highp float)  // &u_arr[%3]
+    32     %6 = @load_deref (%5) (access=none)
+    32     %7 = mov %1.x
+    32     %8 = mov %1.y
+    32     %9 = mov %1.z
+    32    %10 = mov %1.w
+    32x4  %11 = vec4 %7, %8, %9, %10
+                @store_output (%11, %0 (0x0)) (base=0, range=0, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1 no_signed_zero, xfb())  // gl_Position
+    32    %12 = ffma %6, %0 (0.000000), %6 // exact, preserve:inf,nan
+                @store_output (%12, %0 (0x0)) (base=1, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump no_signed_zero, xfb())  // v_color
+                // succs: b1
+    block b1:
+}
+";
+
+    const RUN_TIME_INDEX_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none highp int ui_two (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float[4] u_arr (1, 1, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[2] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = deref_var &ui_two (uniform highp int)
+    32     %3 = load_const (0x00000000)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000002)
+    32     %6 = ishl %3 (0x0), %5 (0x2)
+    32     %7 = @load_ubo (%4 (0x0), %6) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32     %8 = deref_var &u_arr (uniform highp float[4])
+    32     %9 = deref_array &(*%8)[%7] (uniform highp float)  // &u_arr[%7]
+    32    %10 = load_const (0x00000000)
+    32    %11 = iadd %10 (0x0), %7
+    32    %12 = load_const (0x00000000 = 0.000000)
+    32    %13 = load_const (0x00000002)
+    32    %14 = ishl %11, %13 (0x2)
+    32    %15 = load_const (0x00000004)
+    32    %16 = iadd %14, %15 (0x4)
+    32    %17 = @load_ubo (%12 (0x0), %16) (access=none, align_mul=4, align_offset=0, range_base=4, range=16)
+    32    %18 = mov %1.x
+    32    %19 = mov %1.y
+    32    %20 = mov %1.z
+    32    %21 = mov %1.w
+    32x4  %22 = vec4 %18, %19, %20, %21
+                @store_output (%22, %0 (0x0)) (base=0, range=0, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1 no_signed_zero, xfb())  // gl_Position
+    32    %23 = ffma %17, %0 (0.000000), %17 // exact, preserve:inf,nan
+                @store_output (%23, %0 (0x0)) (base=1, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump no_signed_zero, xfb())  // v_color
+                // succs: b1
+    block b1:
+}
+";
+}
