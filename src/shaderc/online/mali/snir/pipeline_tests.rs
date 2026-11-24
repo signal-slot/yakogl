@@ -21,7 +21,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::from_ir_tests::normalise;
-use super::io_link::{FragmentLink, VaryingLink, VARYING_SLOT_VAR0};
+use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::link_varyings::{self, Place, Placement};
 use super::pipeline::{self, Options, Variant};
 use super::{parse, PassError, Stage};
@@ -44,39 +44,14 @@ fn refusal(e: PassError) -> String {
     }
 }
 
-/// The link facts of a pair: the varyings the fragment shader reads (at
-/// the final places), the precisions of its inputs (at the temporary
-/// places), each varying's two places, from the old path's analysis
-/// of the fragment shader (the facts `tests/mali_ref` gives the vertex
-/// shader) whether the link moves expressions or takes a vertex constant,
-/// and the fragment shader's references of its uniform arrays.
+/// The link facts of a pair: the precisions of the fragment shader's
+/// inputs and of the vertex shader's outputs (at the temporary places)
+/// and each varying's two places. `nir_opt_varyings` takes the other
+/// stage's shader itself.
 struct Link {
-    reads: Option<Vec<(u8, u8)>>,
-    precisions: Option<Vec<(u8, u8)>>,
+    fs_precision: Vec<(u8, u8)>,
+    vs_precision: Vec<(u8, u8, u8)>,
     places: Vec<Place>,
-    moved: usize,
-    vs_constants: bool,
-    fs_uniforms: Option<Vec<(&'static str, u32)>>,
-}
-
-/// The old path's facts of a pair: the expressions the link moves and
-/// whether it takes a vertex constant.
-fn moved_and_constants(vs: &str, fs: &str) -> (usize, bool) {
-    let _k = store::test_keep();
-    store::with_scratch(|s| {
-        let consts = super::super::fs_constants(vs.as_bytes(), fs.as_bytes(), s).ok();
-        let Ok((sh, _)) = codegen::compile_linked_blocks(SHC_STAGE_FRAGMENT, fs.as_bytes(), 0, &[], s, store::keep())
-        else {
-            return (0, false);
-        };
-        let facts = match super::super::MaliShader::of(&sh) {
-            Some(r) => (r.moved.len(), consts.flatten().is_some()),
-            None => (0, false),
-        };
-        crate::shaderc::online::backend::release(&sh);
-        facts
-    })
-    .expect("the scratch arena is free")
 }
 
 /// The program's varyings from its sources, as the link places them
@@ -211,10 +186,12 @@ fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
 }
 
 /// The pipeline's NIR of `variant`, printed and normalised, or the
-/// pipeline's refusal, or (inside) the test reader's. `trace` sees every
-/// pass that changed the shader.
+/// pipeline's refusal, or (inside) the test reader's; `fs_ssa` is the
+/// fragment shader's `ssa` print (empty: none). `trace` sees every pass
+/// that changed the vertex shader.
 fn run_vertex(
     ssa: &'static str,
+    fs_ssa: &'static str,
     variant: Variant,
     opts: &Options,
     trace: pipeline::Trace,
@@ -225,15 +202,27 @@ fn run_vertex(
         Ok(sh) => sh,
         Err(r) => return Ok(Err(r)),
     };
-    pipeline::vertex(&mut sh, variant, opts, trace)?;
+    let mut fbuf = std::vec![0u8; 16 << 20];
+    let farena = Arena::new(&mut fbuf);
+    /* a fragment print the reader does not read is a fragment shader not
+     * known */
+    let mut fsh = (!fs_ssa.is_empty()).then(|| read_back(&farena, Stage::Fragment, fs_ssa).ok()).flatten();
+    pipeline::vertex(&mut sh, fsh.as_mut(), variant, opts, trace)?;
     Ok(Ok(normalise(&parse::printed(&mut sh))))
 }
 
 /// One pair's vertex verdicts (position, varying) from its texts.
-fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link) -> [Verdict; 2] {
+fn vertex_verdicts(
+    ssa: &'static str,
+    fs_ssa: &'static str,
+    position: &str,
+    varying: &str,
+    link: &Link,
+) -> [Verdict; 2] {
     let opts = vertex_options(link);
     let one = |variant, want: &str| {
-        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, variant, &opts, None)));
+        let got =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, fs_ssa, variant, &opts, None)));
         match got {
             /* the reader refuses by text; a panic is a pass's defect */
             Err(_) => Verdict::Differ("a pass panicked".to_string()),
@@ -255,23 +244,6 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
         }
     };
     [one(Variant::Position, position), one(Variant::Varying, varying)]
-}
-
-/// The fragment shader's reads ([`pipeline::fragment_reads`] on its `ssa`
-/// print, at the final places, where the vertex outputs are too) and
-/// whether the link may move one of its instructions into the vertex
-/// shader; `None` when the print does not read back or the pipeline
-/// refuses it (a panic is a defect: the test fails).
-fn fs_reads(fs_ssa: &str, places: &[Place]) -> Option<(Vec<(u8, u8)>, bool)> {
-    if fs_ssa.is_empty() {
-        return None;
-    }
-    let text = leak(fs_ssa.to_string());
-    let mut buf = std::vec![0u8; 16 << 20];
-    let arena = Arena::new(&mut buf);
-    let mut sh = parse::try_shader(&arena, Stage::Fragment, text).ok()?;
-    let r = pipeline::fragment_reads(&mut sh, Some(places)).ok()?;
-    Some((r.reads[..r.n].to_vec(), r.may_move))
 }
 
 fn leak(s: String) -> &'static str {
@@ -321,11 +293,9 @@ struct PairLink {
 ///
 /// The link of a pair from its sources and Mesa's `ssa` prints: the
 /// varyings' places as the link makes them ([`link_places`]), the prints
-/// with the varyings at their temporary places ([`at_temporary_places`]),
-/// the fragment shader's reads ([`fs_reads`]) and its precisions, the
-/// old path's facts of the link's code motion and constants
-/// ([`moved_and_constants`]), and the fragment shader's references of its
-/// uniform arrays ([`fs_uniforms`]). `Err`: the refusal of both stages.
+/// with the varyings at their temporary places ([`at_temporary_places`])
+/// and the precisions each stage's print declares. `Err`: the refusal of
+/// both stages.
 fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
     /* An attribute the print reads but does not declare is at location
      * -1 there: the link's assign_attribute_or_color_locations
@@ -341,35 +311,9 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
     let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
     let fs_ssa = if fs_ssa.is_empty() { String::new() } else { at_temporary_places(fs_ssa, "shader_in", &named)? };
     let places: Vec<Place> = named.iter().map(|n| n.1).collect();
-    let (moved, vs_constants) = moved_and_constants(vs, fs);
-    let precisions = Some(io_precisions(&fs_ssa, "shader_in").iter().map(|p| (p.0, p.2)).collect());
-    let mut link = Link { reads: None, precisions, places, moved, vs_constants, fs_uniforms: None };
-    if let Some((reads, may_move)) = fs_reads(&fs_ssa, &link.places) {
-        link.reads = Some(reads);
-        if may_move {
-            link.moved = link.moved.max(1);
-        }
-        link.fs_uniforms = fs_uniforms(&vs_ssa, &fs_ssa, &link);
-    }
-    Ok(PairLink { vs_ssa, fs_ssa, link })
-}
-
-/// The fragment shader's references of its uniform arrays at the link
-/// ([`pipeline::fragment_uniforms`], after the vertex shader's
-/// [`pipeline::vertex_link`] it needs), for the vertex shader's
-/// `update_array_sizes`; `None` when a stage does not read back or is
-/// refused before (a panic is a defect: the test fails).
-fn fs_uniforms(vs_ssa: &str, fs_ssa: &str, link: &Link) -> Option<Vec<(&'static str, u32)>> {
-    let (vs_text, fs_text) = (leak(vs_ssa.to_string()), leak(fs_ssa.to_string()));
-    let mut buf = std::vec![0u8; 16 << 20];
-    let arena = Arena::new(&mut buf);
-    let mut vsh = parse::try_shader(&arena, Stage::Vertex, vs_text).ok()?;
-    let vl = pipeline::vertex_link(&mut vsh, &vertex_options(link)).ok()?;
-    let precisions = io_precisions(vs_ssa, "shader_out");
-    let opts = fragment_options(link, &vl, &precisions);
-    let mut fsh = parse::try_shader(&arena, Stage::Fragment, fs_text).ok()?;
-    let u = pipeline::fragment_uniforms(&mut fsh, &opts).ok()?;
-    Some(u.as_slice().iter().map(|a| (leak(a.0.to_string()), a.1)).collect())
+    let fs_precision = io_precisions(&fs_ssa, "shader_in").iter().map(|p| (p.0, p.2)).collect();
+    let vs_precision = io_precisions(&vs_ssa, "shader_out");
+    Ok(PairLink { vs_ssa, fs_ssa, link: Link { fs_precision, vs_precision, places } })
 }
 
 /// One pair's vertex verdicts from its sources and Mesa's texts: the
@@ -377,72 +321,51 @@ fn fs_uniforms(vs_ssa: &str, fs_ssa: &str, link: &Link) -> Option<Vec<(&'static 
 /// selection.
 fn pair_verdicts(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str, position: &str, varying: &str) -> [Verdict; 2] {
     match pair_link(vs, fs, vs_ssa, fs_ssa) {
-        Ok(p) => vertex_verdicts(leak(p.vs_ssa), position, varying, &p.link),
+        Ok(p) => vertex_verdicts(leak(p.vs_ssa), leak(p.fs_ssa), position, varying, &p.link),
         Err(r) => [Verdict::Refused(r.clone()), Verdict::Refused(r)],
     }
 }
 
-/// The vertex shader's options from a pair's link facts.
+/// The options of both stages' pipelines from a pair's link facts.
 fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
-    Options {
-        arch: 10,
-        link: VaryingLink {
-            reads: link.reads.as_deref(),
-            fs_precision: link.precisions.as_deref(),
-            places: Some(&link.places),
-            moved: link.moved,
-            vs_constants: link.vs_constants,
-            uniforms: link.fs_uniforms.as_deref(),
-        },
-    }
+    Options { arch: 10, link: varying_link(link) }
 }
 
-/// The fragment shader's options from a pair's link facts and the vertex
-/// shader's ([`pipeline::vertex_link`], its output `precisions`).
-fn fragment_options<'o>(
-    link: &'o Link,
-    vl: &'o pipeline::VertexLink<'o>,
-    precisions: &'o [(u8, u8, u8)],
-) -> pipeline::FragmentOptions<'o> {
-    pipeline::FragmentOptions {
-        arch: 10,
-        link: FragmentLink {
-            writes: Some(&vl.writes[..vl.n]),
-            vs_precision: Some(precisions),
-            places: Some(&link.places),
-            moved: link.moved,
-            vs_constants: link.vs_constants,
-            uniforms: Some(vl.uniforms.as_slice()),
-        },
-        varying_layout: Some(&vl.layout),
-        nr_cbufs_for_fragcolor: 1,
+fn varying_link(link: &Link) -> VaryingLink<'_> {
+    VaryingLink {
+        fs_precision: Some(&link.fs_precision),
+        vs_precision: Some(&link.vs_precision),
+        places: Some(&link.places),
     }
 }
 
 /// The fragment pipeline's NIR of a pair (its link from [`pair_link`]),
 /// printed and normalised, with the `outputs_written` it gives, or the
-/// refusal: the vertex shader's link and layout first
-/// ([`pipeline::vertex_link`]), then the fragment shader.
+/// refusal. Each stage's link up to `nir_opt_varyings` is run alone first,
+/// so that a refusal there names its stage; then the pipeline runs on
+/// both.
 fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), String> {
     let mut buf = std::vec![0u8; 16 << 20];
     let arena = Arena::new(&mut buf);
+    let mut vbuf = std::vec![0u8; 16 << 20];
+    let varena = Arena::new(&mut vbuf);
     let fs_text = leak(p.fs_ssa.clone());
-    if p.link.reads.is_none() {
-        /* the fragment shader's own refusal before the vertex shader's
-         * "reads not known", which follows from it */
+    let vs_text = leak(p.vs_ssa.clone());
+    let link = varying_link(&p.link);
+    {
         let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
-        if let Err(e) = pipeline::fragment_reads(&mut fsh, Some(&p.link.places)) {
+        if let Err(e) = pipeline::fragment_at_link(&mut fsh, &link) {
             return Err(format!("the fragment shader at the link: {}", refusal(e)));
         }
+        let mut vsh = read_back(&varena, Stage::Vertex, vs_text)?;
+        if let Err(e) = pipeline::vertex_at_link(&mut vsh, &link) {
+            return Err(format!("the vertex shader: {}", refusal(e)));
+        }
     }
-    let vs_text = leak(p.vs_ssa.clone());
-    let mut vsh = read_back(&arena, Stage::Vertex, vs_text)?;
-    let vl = pipeline::vertex_link(&mut vsh, &vertex_options(&p.link))
-        .map_err(|e| format!("the vertex shader: {}", refusal(e)))?;
-    let precisions = io_precisions(&p.vs_ssa, "shader_out");
-    let opts = fragment_options(&p.link, &vl, &precisions);
+    let opts = pipeline::FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
     let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
-    let info = pipeline::fragment(&mut fsh, &opts, trace).map_err(refusal)?;
+    let mut vsh = read_back(&varena, Stage::Vertex, vs_text)?;
+    let info = pipeline::fragment(&mut fsh, Some(&mut vsh), &opts, trace).map_err(refusal)?;
     Ok((normalise(&parse::printed(&mut fsh)), info.outputs_written))
 }
 
@@ -750,10 +673,9 @@ fn the_pipeline_follows_a_stream() {
             return;
         }
     };
-    let (ssa, link) = (p.vs_ssa, p.link);
-    std::eprintln!("link: reads {:?} moved {} constants {}", link.reads, link.moved, link.vs_constants);
+    let (ssa, fs_ssa, link) = (p.vs_ssa, p.fs_ssa, p.link);
     let opts = vertex_options(&link);
-    let ssa = leak(ssa);
+    let (ssa, fs_ssa) = (leak(ssa), leak(fs_ssa));
     let mut at = 0usize;
     let mut failed = false;
     let mut trace = |names: &[&'static str], sh: &mut super::Shader| {
@@ -784,7 +706,7 @@ fn the_pipeline_follows_a_stream() {
         std::eprintln!("ok {at} {last}");
         at += 1;
     };
-    let r = run_vertex(ssa, Variant::Position, &opts, Some(&mut trace));
+    let r = run_vertex(ssa, fs_ssa, Variant::Position, &opts, Some(&mut trace));
     std::eprintln!("position: {:?}", r.as_ref().map(|r| r.as_ref().map(|_| "done")).map_err(|e| refusal(*e)));
 }
 
@@ -885,7 +807,6 @@ fn the_fragment_pipeline_follows_a_stream() {
             return;
         }
     };
-    std::eprintln!("link: reads {:?} moved {} constants {}", p.link.reads, p.link.moved, p.link.vs_constants);
     let mut at = 0usize;
     let mut failed = false;
     let mut trace = |names: &[&'static str], sh: &mut super::Shader| {

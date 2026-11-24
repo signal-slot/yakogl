@@ -15,9 +15,10 @@
 //! but from the driconf option `disable_uniform_array_resize`
 //! (st_extensions.c:1549-1550), which is off.
 //!
-//! One stage's pipeline sees one shader, so the other stage's references
-//! come in as a link fact: [`add_var_use_shader`] makes a stage's table,
-//! the other stage's pipeline takes it in [`update_array_sizes`].
+//! A stage's pipeline holds the other stage's shader too (the link's
+//! `nir_opt_varyings` takes both): [`add_var_use_shader`] makes each
+//! stage's table after its link, and the pipeline's own stage takes the
+//! other's in [`update_array_sizes`] (`pipeline::link_uniforms_sizes`).
 //!
 //! What ES 2 has not, and the type here cannot hold, is left out, each
 //! with Mesa's condition: arrays of arrays and of structures, the blocks,

@@ -3,12 +3,12 @@
 // SPDX-FileCopyrightText: 2014, 2015 Intel Corporation
 // SPDX-FileCopyrightText: 2015 Red Hat
 // SPDX-FileCopyrightText: 2016 Broadcom
-// SPDX-FileCopyrightText: 2017, 2021, 2023, 2024 Advanced Micro Devices, Inc.
+// SPDX-FileCopyrightText: 2017, 2021, 2024 Advanced Micro Devices, Inc.
 // SPDX-FileCopyrightText: 2020 Google, Inc.
 // Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_io.c,
 // nir_lower_global_vars_to_local.c, nir_lower_uniforms_to_ubo.c,
 // nir_recompute_io_bases.c, nir_lower_io_to_scalar.c,
-// nir_opt_vectorize_io.c, nir_unlower_io_to_vars.c, nir_opt_varyings.c,
+// nir_opt_vectorize_io.c, nir_unlower_io_to_vars.c,
 // nir_linking_helpers.c and src/mesa/state_tracker/st_glsl_to_nir.cpp
 // (MIT; holders from those files' headers). The upstream part stays under
 // its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
@@ -26,16 +26,15 @@
 //! order and Mesa's instructions in Mesa's order, for the forms a straight
 //! line ES 2 shader has; a form a pass does not port is a refusal by name.
 //!
-//! `nir_opt_varyings` itself (6,283 lines) is not ported: [`opt_varyings`]
-//! applies what it does to a vertex shader whose link moves nothing (the
-//! caller's [`VaryingLink`] facts), and refuses every other case.
+//! `nir_opt_varyings` itself, between the scalar IO and the vectorised IO,
+//! is `super::opt_varyings`.
 
 use super::super::MaliError;
 use super::io_offset;
 use super::link_varyings::Place;
 use super::nir_builder::{channels, src_as_const, vec};
 use super::{
-    fp, metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
+    metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
     Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
 };
 
@@ -46,9 +45,6 @@ const NIR_ALIGN_MUL_MAX: i32 = 0x4000_0000;
 
 /// `VARYING_SLOT_VAR0` (shader_enums.h).
 pub const VARYING_SLOT_VAR0: u8 = 32;
-/// `VARYING_SLOT_POS`, `VARYING_SLOT_PSIZ`.
-const VARYING_SLOT_POS: u8 = 0;
-const VARYING_SLOT_PSIZ: u8 = 12;
 
 fn refuse<T>(pass: &'static str, shape: &'static str) -> R<T> {
     Err(PassError::Refused { pass, shape })
@@ -1135,43 +1131,29 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
     Ok(true)
 }
 
-// ---- nir_opt_varyings, the class's case ----
+// ---- the link's facts of the other stage ----
 
-/// What the program's link does to the vertex shader's varyings, from the
-/// fragment shader (the facts the old path takes, `tests/mali_ref`
-/// `compile_pair`).
+/// What the link of a vertex shader with a fragment shader knows of
+/// each from the other's `ssa` print, for `nir_link_varying_precision`
+/// and the final places; `nir_opt_varyings` takes the other shader
+/// itself (`super::opt_varyings`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct VaryingLink<'l> {
-    /// For each varying location the fragment shader reads after its own
-    /// link optimisations, the components it reads: (location
-    /// `VARYING_SLOT_*`, mask), at the final places (both stages have the
-    /// same: [`super::link_varyings::Placement::matches`] pairs them;
-    /// `pipeline::fragment_reads`). `None`: not known, and every varying
-    /// is refused.
-    pub reads: Option<&'l [(u8, u8)]>,
     /// The precision of each fragment shader input, by varying location
     /// at the temporary places (`GLSL_PRECISION_*`: 1 highp, 2 mediump, 3
-    /// lowp), for `nir_link_varying_precision`. `None`: not known, and
-    /// every varying is refused. ES 2 has no `flat`: every input is
-    /// interpolated.
+    /// lowp), for the vertex shader's `nir_link_varying_precision`.
+    /// `None`: not known, and a vertex shader with a varying is refused.
     pub fs_precision: Option<&'l [(u8, u8)]>,
+    /// The precision of each vertex output with a location, at the
+    /// temporary places: (location, first component, `GLSL_PRECISION_*`),
+    /// for the fragment shader's. `None`: not known, and a fragment
+    /// shader with a varying input is refused.
+    pub vs_precision: Option<&'l [(u8, u8, u8)]>,
     /// Each varying's temporary and final place
     /// ([`super::link_varyings::Placement::places`]), for
     /// [`super::link_varyings::assign_final_varying_locations`]. `None`: not
     /// known, and every varying is refused.
     pub places: Option<&'l [Place]>,
-    /// Expressions of the fragment shader the link moves into the vertex
-    /// shader (`backward_inter_shader_code_motion`).
-    pub moved: usize,
-    /// The vertex shader stores a lane the link makes a constant of in the
-    /// fragment shader (`propagate_uniform_expressions`).
-    pub vs_constants: bool,
-    /// The fragment shader's references of its uniform arrays at
-    /// `gl_nir_link_uniforms` ([`super::link_uniforms::add_var_use_shader`],
-    /// `pipeline::fragment_uniforms`), for `update_array_sizes`. `None`:
-    /// not known, and an array the vertex shader does not reference up to
-    /// its last element is refused.
-    pub uniforms: Option<&'l [(&'l str, u32)]>,
 }
 
 /// `nir_link_varying_precision(vs, fs)` (nir_linking_helpers.c:1284-1332):
@@ -1192,333 +1174,30 @@ pub fn link_varying_precision(sh: &mut Shader, link: &VaryingLink) -> Option<()>
             None => None,
         };
         let Some(c) = consumer else { continue };
-        let p = var.precision;
-        let min = if p == 0 {
-            c
-        } else if c == 0 {
-            p
-        } else {
-            p.max(c)
-        };
-        sh.var_mut(v).precision = min;
+        sh.var_mut(v).precision = link_precision(var.precision, c);
     }
     Some(())
 }
 
-const VARYINGS: &str = "nir_opt_varyings";
-
-/// Whether `d` is the same in every vertex: no input, as the vertex
-/// divergence analysis (`nir_custom_divergence_analysis`,
-/// nir_divergence_analysis.c) finds it for the instructions here.
-fn convergent(sh: &Shader, d: DefId, depth: u32) -> R<bool> {
-    if depth > 256 {
-        return refuse(VARYINGS, "an expression deeper than 256 instructions");
+/// `nir_link_precision` (nir_linking_helpers.c:1270-1282) with a fragment
+/// shader: the larger value, none gives way.
+fn link_precision(producer: u8, consumer: u8) -> u8 {
+    if producer == 0 {
+        consumer
+    } else if consumer == 0 {
+        producer
+    } else {
+        producer.max(consumer)
     }
-    let i = sh.def_instr(d);
-    match sh.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => Ok(true),
-        Kind::Alu { .. } => {
-            for s in sh.instr_srcs(i) {
-                if !convergent(sh, sh.src_def(s), depth + 1)? {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
-        }
-        Kind::Intrinsic { op: NirIntrinsic::LoadInput, .. } => Ok(false),
-        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
-            let dr = deref_of(sh, sh.src_def(sh.instr_src(i, 0)));
-            match dr {
-                Some(dr) if dr.modes == mode::UNIFORM => Ok(true),
-                _ => refuse(VARYINGS, "a load_deref other than of a uniform"),
-            }
-        }
-        _ => refuse(VARYINGS, "an instruction the divergence model does not know"),
-    }
-}
-
-/// `nir_opt_varyings(vs, fs)` (nir_opt_varyings.c:6003-6136) on the vertex
-/// shader, for the link this class has: the fragment shader reads every
-/// varying interpolated at highp, and the link moves nothing. With the
-/// outputs scalar (`nir_lower_io_to_scalar`, nir_opt_varyings_bulk:
-/// 6211-6212), what it does to the vertex shader is:
-///
-/// - `remove_dead_varyings` (in `init_linkage`): a varying component the
-///   fragment shader does not read loses its store;
-/// - `link_no_signed_zero` (:4814-4836): every output store is marked
-///   `no_signed_zero` (an interpolated input sets no signed-zero bit, and
-///   no output here is a sign-aware sysval or transform feedback);
-/// - `compact_varyings` (:5491-5783, `fs_assign_slots` :5092-5241): the
-///   varying components, in the order of their scalar slots, are packed
-///   from VAR0.x on, the class's one group (interpolated, 32-bit).
-///
-/// Returns whether the vertex shader changed (`nir_progress_producer`).
-/// Refused by name, the other parts: a varying whose value is the same in
-/// every vertex (`propagate_uniform_expressions`, the flat promotion of
-/// `tidy_up_convergent_varyings`), two varying stores of the same value
-/// (`deduplicate_outputs`), code the link moves
-/// (`backward_inter_shader_code_motion`), a constant the link gives the
-/// fragment shader, an unknown fragment shader, an output other than
-/// the position, the point size and the generic varyings.
-pub fn opt_varyings(sh: &mut Shader, link: &VaryingLink) -> R<bool> {
-    if sh.stage != Stage::Vertex {
-        return refuse(VARYINGS, "nir_opt_varyings on the fragment shader");
-    }
-    if link.moved != 0 {
-        return refuse(VARYINGS, "the link moves a fragment shader expression into the vertex shader");
-    }
-    if link.vs_constants {
-        return refuse(VARYINGS, "the link gives the fragment shader a vertex constant");
-    }
-    /* the output stores, one per component after nir_lower_io_to_scalar */
-    let mut stores = [InstrId::NONE; 128];
-    let mut n = 0;
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            match intrinsic_op(sh, i) {
-                Some(NirIntrinsic::StoreOutput) => {
-                    if ncomps(sh, i) != 1 {
-                        return refuse(VARYINGS, "a vector output store");
-                    }
-                    if n == stores.len() {
-                        return refuse(VARYINGS, "more than 128 output stores");
-                    }
-                    stores[n] = i;
-                    n += 1;
-                }
-                Some(NirIntrinsic::LoadInput) | Some(NirIntrinsic::LoadDeref) | Some(NirIntrinsic::StoreDeref) => {}
-                Some(op) => return refuse(VARYINGS, op.name()),
-                None => {}
-            }
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    let stores = &stores[..n];
-    let mut progress = false;
-    let generic = |sh: &Shader, i: InstrId| sh.io_semantics(i).unwrap_or_default().location >= VARYING_SLOT_VAR0;
-    for &i in stores {
-        let loc = sh.io_semantics(i).unwrap_or_default().location;
-        /* the position and the point size: can_remove_varying gives
-         * options_disable_all with a fragment shader consumer
-         * (nir_opt_varyings.c:1324-1327), so no subpass but
-         * link_no_signed_zero touches them (is_sz_sysval is false for
-         * both, :1148-1160) */
-        if loc != VARYING_SLOT_POS && loc != VARYING_SLOT_PSIZ && loc < VARYING_SLOT_VAR0 {
-            return refuse(VARYINGS, "an output other than a position, a point size or a varying");
-        }
-    }
-    let has_varying = stores.iter().any(|&i| generic(sh, i));
-    let reads = match link.reads {
-        Some(r) => r,
-        None if has_varying => return refuse(VARYINGS, "the fragment shader's reads are not known"),
-        None => &[],
-    };
-    /* the dead components (remove_dead_varyings) */
-    let mut live = [InstrId::NONE; 128];
-    let mut nlive = 0;
-    for &i in stores {
-        if generic(sh, i) {
-            let sem = sh.io_semantics(i).unwrap_or_default();
-            let c = idx(sh, i, NirIndex::Component);
-            let read = reads.iter().any(|&(l, m)| l == sem.location && m & (1 << c) != 0);
-            if !read {
-                sh.instr_remove(i);
-                progress = true;
-                continue;
-            }
-            /* a value the same in every vertex is promoted or moved */
-            if convergent(sh, sh.src_def(sh.instr_src(i, 0)), 0)? {
-                return refuse(VARYINGS, "a varying that is the same in every vertex");
-            }
-        }
-        live[nlive] = i;
-        nlive += 1;
-    }
-    let live = &live[..nlive];
-    for (k, &i) in live.iter().enumerate() {
-        if !generic(sh, i) {
-            continue;
-        }
-        let v = sh.src_def(sh.instr_src(i, 0));
-        if live[k + 1..].iter().any(|&j| generic(sh, j) && sh.src_def(sh.instr_src(j, 0)) == v) {
-            return refuse(VARYINGS, "two varyings store the same value (deduplicate_outputs)");
-        }
-    }
-    /* link_no_signed_zero */
-    for &i in live {
-        let mut sem = sh.io_semantics(i).unwrap_or_default();
-        if !sem.no_signed_zero {
-            sem.no_signed_zero = true;
-            sh.set_io_semantics(i, sem);
-            progress = true;
-        }
-    }
-    /* compact_varyings: the live generic components by scalar slot */
-    let mut slots = [(0u16, InstrId::NONE); 128];
-    let mut ns = 0;
-    for &i in live {
-        if generic(sh, i) {
-            let sem = sh.io_semantics(i).unwrap_or_default();
-            slots[ns] = (sem.location as u16 * 4 + idx(sh, i, NirIndex::Component) as u16, i);
-            ns += 1;
-        }
-    }
-    let slots = &mut slots[..ns];
-    slots.sort_by_key(|s| s.0);
-    if slots.windows(2).any(|w| w[0].0 == w[1].0) {
-        return refuse(VARYINGS, "two stores to one varying component");
-    }
-    for (k, &(_, i)) in slots.iter().enumerate() {
-        let (loc, c) = (VARYING_SLOT_VAR0 + (k / 4) as u8, (k % 4) as i32);
-        let mut sem = sh.io_semantics(i).unwrap_or_default();
-        /* relocate_slot sets the new slot on every store */
-        if sem.location != loc || idx(sh, i, NirIndex::Component) != c {
-            sem.location = loc;
-            sh.set_io_semantics(i, sem);
-            sh.set_index(i, NirIndex::Component, c);
-            progress = true;
-        }
-    }
-    sh.progress(progress, metadata::CONTROL_FLOW);
-    Ok(progress)
-}
-
-/// `update_movable_flags` (nir_opt_varyings.c:3806-3990) of the value
-/// `d` of a fragment shader, as far as it decides: `None` when it cannot
-/// move into the vertex shader (`FLAG_UNMOVABLE`), else whether it is
-/// convergent (`FLAG_INTERP_CONVERGENT`) or interpolated. A constant, an
-/// undef and a uniform load are convergent, an interpolated input load is
-/// interpolated (every input here interpolates alike, so no two sources
-/// conflict), and a scalar ALU instruction is movable when each source is
-/// and `can_move_alu_across_interp` (:3734-3787) allows it across an
-/// interpolated source: not exact, no Inf or NaN kept, `fadd`, `fsub`,
-/// `fneg`, `mov`, a product (`fmul`, `ffma`, ...) with a convergent
-/// factor, `fdiv` by a convergent value, `flrp` and `bcsel` by their
-/// rules. A vector ALU instruction and any other intrinsic do not move.
-fn fs_movable(sh: &Shader, d: DefId, depth: u32) -> R<Option<bool>> {
-    if depth > 256 {
-        return refuse(VARYINGS, "an expression deeper than 256 instructions");
-    }
-    let i = sh.def_instr(d);
-    match sh.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => Ok(Some(true)),
-        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, .. } => Ok(Some(false)),
-        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
-            let uniform = deref_of(sh, sh.src_def(sh.instr_src(i, 0))).is_some_and(|dr| dr.modes == mode::UNIFORM);
-            Ok(uniform.then_some(true))
-        }
-        Kind::Alu { op, fp_math_ctrl, .. } => {
-            if sh.def(d).comps > 1 {
-                return Ok(None);
-            }
-            let n = op.info().num_inputs as u32;
-            let mut conv = [true; 4];
-            for k in 0..n {
-                match fs_movable(sh, sh.src_def(sh.instr_src(i, k)), depth + 1)? {
-                    None => return Ok(None),
-                    Some(c) => conv[k as usize] = c,
-                }
-            }
-            if conv[..n as usize].iter().all(|c| *c) {
-                return Ok(Some(true));
-            }
-            if fp_math_ctrl & (fp::EXACT | fp::PRESERVE_INF | fp::PRESERVE_NAN) != 0 {
-                return Ok(None);
-            }
-            let across = match op {
-                NirOp::Fadd | NirOp::Fsub | NirOp::Fneg | NirOp::Mov => true,
-                NirOp::Fmul
-                | NirOp::Fmulz
-                | NirOp::Ffma
-                | NirOp::FfmaWeak
-                | NirOp::Ffmaz
-                | NirOp::Fmad
-                | NirOp::Fmadz => conv[0] || conv[1],
-                NirOp::Fdiv => conv[1],
-                NirOp::Flrp => (conv[0] && conv[1]) || conv[2],
-                NirOp::Bcsel => conv[0],
-                _ => false,
-            };
-            Ok(across.then_some(false))
-        }
-        _ => Ok(None),
-    }
-}
-
-/// Whether the link's `backward_inter_shader_code_motion`
-/// (nir_opt_varyings.c:4497-4800) may move an instruction of the fragment
-/// shader `sh` (its IO lowered and scalar, at `nir_opt_varyings`) into the
-/// vertex shader: an interpolated input load has a use that is movable
-/// ([`fs_movable`]). The pass walks each load's use post-dominators while
-/// they are movable (:4711-4727); every post-dominator depends on the
-/// load through one of its uses, and an instruction with an unmovable
-/// source is unmovable, so with no movable use none moves. The rest of the
-/// choice (the farthest such post-dominator, `try_move_postdominator`,
-/// :4090-4495, which moves it only when it does not cost a varying more)
-/// is not ported, so `true` means "may": the caller refuses.
-pub fn may_move_backward(sh: &Shader) -> R<bool> {
-    if sh.stage != Stage::Fragment {
-        return Ok(false);
-    }
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            if intrinsic_op(sh, i) != Some(NirIntrinsic::LoadInterpolatedInput) {
-                continue;
-            }
-            for s in sh.foreach_use(sh.instr(i).def) {
-                let super::Parent::Instr(u) = sh.src_parent(s) else { continue };
-                if !matches!(sh.instr(u).kind, Kind::Alu { .. }) {
-                    continue;
-                }
-                if fs_movable(sh, sh.instr(u).def, 0)?.is_some() {
-                    return Ok(true);
-                }
-            }
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    Ok(false)
-}
-
-// ---- the fragment shader's side of the link ----
-
-/// What the link knows of the vertex shader, for the fragment shader's
-/// side of `nir_link_varying_precision` and `nir_opt_varyings`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct FragmentLink<'l> {
-    /// The varying components the vertex shader stores at
-    /// `nir_opt_varyings`: (location `VARYING_SLOT_*`, mask), at the final
-    /// places. `None`: not known, and a fragment shader that reads a
-    /// varying is refused.
-    pub writes: Option<&'l [(u8, u8)]>,
-    /// The precision of each vertex output with a location, at the
-    /// temporary places: (location, first component, `GLSL_PRECISION_*`).
-    /// `None`: not known, and a fragment shader with a varying input is
-    /// refused.
-    pub vs_precision: Option<&'l [(u8, u8, u8)]>,
-    /// Each varying's temporary and final place ([`VaryingLink::places`]).
-    pub places: Option<&'l [Place]>,
-    /// Expressions of the fragment shader the link moves into the vertex
-    /// shader, as the vertex shader's analysis finds them
-    /// ([`VaryingLink::moved`]).
-    pub moved: usize,
-    /// The link gives the fragment shader a constant the vertex shader
-    /// stores ([`VaryingLink::vs_constants`]).
-    pub vs_constants: bool,
-    /// The vertex shader's references of its uniform arrays
-    /// (`pipeline::VertexLink::uniforms`), as [`VaryingLink::uniforms`].
-    pub uniforms: Option<&'l [(&'l str, u32)]>,
 }
 
 /// `nir_link_varying_precision(vs, fs)` (nir_linking_helpers.c:1284-1332)
 /// on the fragment shader: each input with a vertex output at the same
 /// location and component (`find_consumer_variable`) takes the lower of
-/// the two precisions (`nir_link_precision` with `fs`: the larger value;
-/// none gives way), as the output does. Returns `None` when the vertex
-/// shader's precisions are not known and an input has a varying location.
-pub fn link_varying_precision_fs(sh: &mut Shader, link: &FragmentLink) -> Option<()> {
+/// the two precisions, as the output does. Returns `None` when the
+/// vertex shader's precisions are not known and an input has a varying
+/// location.
+pub fn link_varying_precision_fs(sh: &mut Shader, link: &VaryingLink) -> Option<()> {
     for v in (0..sh.num_vars()).map(VarId) {
         let var = *sh.var(v);
         if var.mode != mode::SHADER_IN || var.location < 0 {
@@ -1530,109 +1209,9 @@ pub fn link_varying_precision_fs(sh: &mut Shader, link: &FragmentLink) -> Option
             None => None,
         };
         let Some(p) = producer else { continue };
-        let c = var.precision;
-        let min = if p == 0 {
-            c
-        } else if c == 0 {
-            p
-        } else {
-            p.max(c)
-        };
-        sh.var_mut(v).precision = min;
+        sh.var_mut(v).precision = link_precision(p, var.precision);
     }
     Some(())
-}
-
-/// `nir_opt_varyings(vs, fs)` (nir_opt_varyings.c:6003-6136) on the
-/// fragment shader, for the case [`opt_varyings`] takes on the vertex
-/// shader: every input component the fragment shader loads is stored by
-/// the vertex shader, which the link does not change, and no expression
-/// moves. With the inputs scalar (`nir_lower_io_to_scalar`), what it does
-/// to the fragment shader is `compact_varyings` (:5491-5783,
-/// `fs_assign_slots` :5092-5241, `relocate_slot` :4847-5000): the
-/// components it loads, in the order of their scalar slots, are packed
-/// from VAR0.x on (the vertex shader's stores move to the same places),
-/// which reports no progress for an interpolated input.
-///
-/// Returns whether the fragment shader changed (`nir_progress_consumer`).
-/// Refused by name: an expression the link may move
-/// (`backward_inter_shader_code_motion`, [`may_move_backward`]), a
-/// constant the link gives (`propagate_uniform_expressions`), an input
-/// the vertex shader does not store (`remove_dead_varyings` makes it an
-/// undef), a flat or built-in input, unknown vertex stores.
-pub fn opt_varyings_fs(sh: &mut Shader, link: &FragmentLink) -> R<bool> {
-    if sh.stage != Stage::Fragment {
-        return refuse(VARYINGS, "the fragment side on a vertex shader");
-    }
-    if link.moved != 0 || may_move_backward(sh)? {
-        return refuse(VARYINGS, "the link moves a fragment shader expression into the vertex shader");
-    }
-    if link.vs_constants {
-        return refuse(VARYINGS, "the link gives the fragment shader a vertex constant");
-    }
-    /* the input loads, one per component after nir_lower_io_to_scalar */
-    let mut loads = [InstrId::NONE; 128];
-    let mut n = 0;
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            match intrinsic_op(sh, i) {
-                Some(NirIntrinsic::LoadInterpolatedInput) => {
-                    if ncomps(sh, i) != 1 {
-                        return refuse(VARYINGS, "a vector input load");
-                    }
-                    if n == loads.len() {
-                        return refuse(VARYINGS, "more than 128 input loads");
-                    }
-                    loads[n] = i;
-                    n += 1;
-                }
-                Some(NirIntrinsic::LoadInput) => return refuse(VARYINGS, "a flat input (load_input)"),
-                Some(
-                    NirIntrinsic::StoreOutput
-                    | NirIntrinsic::LoadBarycentricPixel
-                    | NirIntrinsic::LoadDeref
-                    | NirIntrinsic::StoreDeref,
-                ) => {}
-                Some(op) => return refuse(VARYINGS, op.name()),
-                None => {}
-            }
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    let loads = &loads[..n];
-    let mut slots = [(0u16, InstrId::NONE); 128];
-    for (k, &i) in loads.iter().enumerate() {
-        let sem = sh.io_semantics(i).unwrap_or_default();
-        if sem.location < VARYING_SLOT_VAR0 {
-            return refuse(VARYINGS, "an input other than a varying");
-        }
-        let c = idx(sh, i, NirIndex::Component);
-        let Some(writes) = link.writes else {
-            return refuse(VARYINGS, "the vertex shader's stores are not known");
-        };
-        if !writes.iter().any(|&(l, m)| l == sem.location && m & (1 << c) != 0) {
-            return refuse(VARYINGS, "an input the vertex shader does not store (an undef)");
-        }
-        slots[k] = (sem.location as u16 * 4 + c as u16, i);
-    }
-    /* compact_varyings: the scalar slots in order, each to the next place */
-    let slots = &mut slots[..n];
-    slots.sort_by_key(|s| s.0);
-    let mut place = 0usize;
-    for k in 0..slots.len() {
-        if k > 0 && slots[k].0 != slots[k - 1].0 {
-            place += 1;
-        }
-        let i = slots[k].1;
-        let (loc, c) = (VARYING_SLOT_VAR0 + (place / 4) as u8, (place % 4) as i32);
-        let mut sem = sh.io_semantics(i).unwrap_or_default();
-        sem.location = loc;
-        sem.num_slots = 1;
-        sh.set_io_semantics(i, sem);
-        sh.set_index(i, NirIndex::Component, c);
-    }
-    Ok(false)
 }
 
 #[cfg(test)]
@@ -1697,101 +1276,6 @@ impl main {
             ),
             &mut |sh| lower_io(sh, TypeSize::Vec4),
         );
-    }
-
-    fn may_move(text: &'static str) -> bool {
-        extern crate std;
-        let mut buf = std::vec![0u8; 1 << 20];
-        let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
-        let sh = super::super::parse::shader(&arena, Stage::Fragment, text);
-        may_move_backward(&sh).unwrap()
-    }
-
-    /// deqp_fclane_op_pair_x's fragment shader at `nir_opt_varyings` (its
-    /// print after the `nir_opt_cse` of the gl_nir_opts that follows
-    /// `nir_lower_io_to_scalar`): the product of the load by a constant
-    /// can move into the vertex shader, and Mesa moves it (the next print,
-    /// after `nir_opt_dce`, has `fexp2` of a load at component x).
-    #[test]
-    fn a_product_by_a_constant_may_move() {
-        assert!(may_move(
-            r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v_in0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
-impl main {
-    block b0:   // preds:
-    16     %0 = load_const (0x3800 = 0.500000)
-    32     %1 = load_const (0x00000000)
-    32x2   %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
-    32     %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v_in0
-    32     %4 = load_const (0x3fb8aa3b = 1.442695)
-    32     %5 = fmul %3, %4 (1.442695)
-    32     %6 = fexp2 %5
-    16x4   %7 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
-    16     %8 = f2fmp %6
-    16x4   %9 = vec4 %8, %7 (0x0, 0x0, 0x0, 0x3c00).y, %7 (0x0, 0x0, 0x0, 0x3c00).z, %7 (0x0, 0x0, 0x0, 0x3c00).w
-    16x4  %10 = fmul %9, %0 (0.500000).xxxx
-    32x4  %11 = f2f32 %10
-                @store_output (%11, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
-                // succs: b1
-    block b1:
-}
-"
-        ));
-    }
-
-    /// cmp_fne's fragment shader at `nir_opt_varyings`: the loads' one use
-    /// is a comparison that preserves Inf and NaN, which cannot move, and
-    /// Mesa moves nothing (no print follows until `nir_opt_vectorize_io`).
-    #[test]
-    fn a_comparison_does_not_move() {
-        assert!(!may_move(
-            r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
-impl main {
-    block b0:  // preds:
-    32x3  %0 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
-    32    %1 = load_const (0x00000000)
-    32x2  %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
-    32    %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
-    32    %4 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
-    1     %5 = fneu %3, %4 // preserve:inf,nan
-    32    %6 = b2f32 %5
-    32x4  %7 = vec4 %6, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
-               @store_output (%7, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
-               // succs: b1
-    block b1:
-}
-"
-        ));
-    }
-
-    /// s4_ffma's fragment shader (`v.x * v.y + v.z`) at `nir_opt_varyings`,
-    /// written after cmp_fne's print: the `fadd` may cross an
-    /// interpolation, but its other source, the product of two loads, may
-    /// not, so neither moves. Mesa moves nothing: the pair's vertex
-    /// variants at selection are Mesa's with no expression moved.
-    #[test]
-    fn a_sum_of_an_unmovable_product_does_not_move() {
-        assert!(!may_move(
-            r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
-impl main {
-    block b0:  // preds:
-    32x3  %0 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
-    32    %1 = load_const (0x00000000)
-    32x2  %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
-    32    %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
-    32    %4 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
-    32    %5 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
-    32    %6 = fmul %3, %4
-    32    %7 = fadd %6, %5
-    32x4  %8 = vec4 %7, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
-               @store_output (%8, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
-               // succs: b1
-    block b1:
-}
-"
-        ));
     }
 
     /// The temporaries of `nir_lower_io_vars_to_temporaries` become
@@ -2086,19 +1570,32 @@ impl main {
             THE_LINK_MARKS_AND_VECTORIZE_JOINS_THE_STORES_BEFORE,
             Some(THE_LINK_MARKS_AND_VECTORIZE_JOINS_THE_STORES_AFTER),
             &mut |sh: &mut Shader| {
-                let link = VaryingLink {
-                    reads: Some(&[(32, 3)]),
-                    fs_precision: Some(&[(32, 1)]),
-                    places: None,
-                    moved: 0,
-                    vs_constants: false,
-                    uniforms: None,
-                };
-                opt_varyings(sh, &link)?;
+                extern crate std;
+                let mut buf = std::vec![0u8; 1 << 20];
+                let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+                let mut fs = super::super::parse::shader(&arena, Stage::Fragment, READS_UV);
+                super::super::opt_varyings::opt_varyings(sh, &mut fs, &mut |_| Ok(()))?;
                 opt_vectorize_io(sh, mode::SHADER_OUT)
             },
         );
     }
+
+    /// A fragment shader at `nir_opt_varyings` that loads both components
+    /// of the vertex shader's `uv` (written after cmp_fne's print).
+    const READS_UV: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec2 uv (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x2  %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // uv
+    32    %3 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // uv
+    32x4  %4 = vec4 %2, %3, %2, %3
+               @store_output (%4, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+               // succs: b1
+    block b1:
+}
+";
 
     const THE_LINK_MARKS_AND_VECTORIZE_JOINS_THE_STORES_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec2 position (VERT_ATTRIB_GENERIC0.xy, 0, 0)
 decl_var shader_in INTERP_MODE_NONE none highp vec2 uvIn (VERT_ATTRIB_GENERIC1.xy, 0, 0)
