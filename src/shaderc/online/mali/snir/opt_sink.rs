@@ -75,7 +75,7 @@ const ACCESS_CAN_REORDER: i32 = 1 << 6;
 /// `nir_alu_instr_is_comparison` (nir.c:3285-3318): its `CASE_ALL_SIZES`
 /// names an op, its 32-bit form and its `_pan` form (the boolean of
 /// `pan_nir_lower_bool_to_bitsize`).
-fn is_comparison(op: NirOp) -> bool {
+pub(super) fn is_comparison(op: NirOp) -> bool {
     const BASES: [&str; 16] = [
         "flt", "fge", "fltu", "fgeu", "feq", "fneu", "fequ", "fneo", "funord", "ford", "ilt", "ult", "ige", "uge",
         "ieq", "ine",
