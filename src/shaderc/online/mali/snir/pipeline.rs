@@ -2301,9 +2301,10 @@ decl_var uniform INTERP_MODE_NONE none highp vec4 u (~0, 0, 0)\n",
         assert_eq!(run(t, Some(fs_v()), &opts(HIGHP)), Ok(()));
     }
 
-    /// Two varyings of the same value (`deduplicate_outputs`).
+    /// Two varyings of the same value (`deduplicate_outputs`): the second
+    /// one's store goes, its load reads the first.
     #[test]
-    fn two_varyings_of_one_value_are_refused() {
+    fn two_varyings_of_one_value_become_one() {
         let t = vs(
             "decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 0, 0)\n",
@@ -2313,10 +2314,15 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
                @store_deref (%4, %2) (wrmask=xyzw, access=none)\n",
         );
         let f = fs(true, "    32x4  %5 = fadd %2, %4\n", "%5");
-        assert_eq!(
-            run(t, Some(f), &opts(HIGHP)),
-            refused("nir_opt_varyings", "two varyings store the same value (deduplicate_outputs)")
-        );
+        let mut buf = vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, t);
+        let mut fbuf = vec![0u8; 1 << 22];
+        let farena = Arena::new(&mut fbuf);
+        let mut fsh = parse::shader(&farena, Stage::Fragment, f);
+        assert_eq!(vertex(&mut sh, Some(&mut fsh), Variant::Varying, &opts(HIGHP), None), Ok(()));
+        let text = parse::printed(&mut sh);
+        assert!(!text.contains("VARYING_SLOT_VAR1"), "{text}");
     }
 
     /// The point size passes `nir_opt_varyings` untouched and is stored
