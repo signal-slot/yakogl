@@ -25,9 +25,11 @@
 //! order, `nir_foreach_instr_safe`); a combined instruction goes after the
 //! first one, the uses move as `rewrite_uses` (:310-375) moves them.
 //!
-//! The control flow is the vertex shader's IDVS `if`s at most
-//! ([`Shader::flat_ifs`]), whose dominance [`Shader::flat_block_dominates`]
-//! gives; an entry that does not dominate is replaced (:663-672).
+//! Dominance is computed first (`nir_metadata_require`); an entry that
+//! does not dominate is replaced (:663-672). Phis are vectorized too in
+//! Mesa (a 16-bit or 8-bit phi narrower than `bi_vectorize_filter`'s
+//! width, :311-323); that is not ported: a block with two phis it could
+//! combine is refused by name.
 
 use super::super::MaliError;
 use super::lower_alu_width::bi_vectorize_filter;
@@ -264,7 +266,7 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     if let Some(k) = set.search(sh, i) {
         let old = set.entries[k];
         /* An entry that does not dominate is replaced (:663-672). */
-        if !sh.flat_block_dominates(sh.instr(old).block, sh.instr(i).block) {
+        if !sh.block_dominates(sh.instr(old).block, sh.instr(i).block) {
             set.entries[k] = i;
             return Ok(false);
         }
@@ -280,11 +282,62 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     Ok(false)
 }
 
+/// `phi_src_is_compatible` (:69-96): every component of the source is a
+/// constant, or every one comes from one def within one lane group.
+fn phi_src_is_compatible(sh: &Shader, def: DefId, max_vec: u32) -> bool {
+    let chase = |c: u8| super::opt_shrink_vectors::scalar_resolved(sh, def, c);
+    let is_const = |d: DefId| matches!(sh.instr(sh.def_instr(d)).kind, Kind::LoadConst { .. });
+    let first = chase(0);
+    let mask = !(max_vec - 1);
+    for c in 1..sh.def(def).comps {
+        let chased = chase(c);
+        if is_const(first.0) || is_const(chased.0) {
+            if is_const(first.0) != is_const(chased.0) {
+                return false;
+            }
+            continue;
+        }
+        if chased.0 != first.0 || (chased.1 as u32 & mask) != (first.1 as u32 & mask) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The phi case of `instr_can_rewrite` (:311-323) with
+/// `bi_vectorize_filter`'s width of a phi (bifrost_nir.c:111-118): two
+/// such phis in a block may be combined, which is not ported.
+fn refuse_phi_pairs(sh: &Shader) -> Result<(), PassError> {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let mut n = 0;
+        for i in sh.block_instrs(b) {
+            if !matches!(sh.instr(i).kind, Kind::Phi) {
+                break;
+            }
+            let d = sh.def(sh.instr(i).def);
+            let width: u32 = match d.bits {
+                8 => 4,
+                16 => 2,
+                _ => 1,
+            };
+            if (d.comps as u32) < width && sh.instr_srcs(i).all(|s| phi_src_is_compatible(sh, sh.src_def(s), width)) {
+                n += 1;
+            }
+        }
+        if n >= 2 {
+            return Err(PassError::Refused { pass: "nir_opt_vectorize", shape: "two phis it could combine" });
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
 /// `nir_opt_vectorize(shader, bi_vectorize_filter, &gpu_id)` for v10: true
 /// when two operations were combined.
 pub fn opt_vectorize(sh: &mut Shader) -> Result<bool, PassError> {
-    sh.flat_ifs("nir_opt_vectorize")?;
-    sh.index_blocks();
+    refuse_phi_pairs(sh)?;
+    sh.calc_dominance();
     let mut n = 0;
     let mut block = sh.start_block();
     while !block.is_none() {
