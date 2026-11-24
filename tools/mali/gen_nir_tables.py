@@ -76,6 +76,10 @@ INTRINSICS = [
     # (nir_intrinsic_from_system_value, nir.c:2412-2600; gl_FrontFacing's
     # load_front_face is above)
     'load_vertex_id', 'load_instance_id', 'load_frag_coord',
+    # the registers of the loop passes (step S7x): nir_opt_loop, nir_opt_if
+    # and nir_opt_loop_unroll lower phis to them and back to SSA within one
+    # pass (nir_from_ssa.c:1075-1200, nir_lower_reg_intrinsics_to_ssa.c)
+    'decl_reg', 'load_reg', 'store_reg',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
