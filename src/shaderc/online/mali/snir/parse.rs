@@ -76,6 +76,119 @@ pub(super) const INTRINSICS: [NirIntrinsic; 39] = [
     NirIntrinsic::StoreScratch,
 ];
 
+/// `gl_system_value` in its order (shader_enums.h:613-977), the names
+/// `gl_system_value_name` gives (shader_enums.c:363-470): a system
+/// value variable's location as `get_location_str` prints it.
+const SYSTEM_VALUE_NAMES: [&str; 107] = [
+    "SYSTEM_VALUE_SUBGROUP_SIZE",
+    "SYSTEM_VALUE_SUBGROUP_INVOCATION",
+    "SYSTEM_VALUE_SUBGROUP_EQ_MASK",
+    "SYSTEM_VALUE_SUBGROUP_GE_MASK",
+    "SYSTEM_VALUE_SUBGROUP_GT_MASK",
+    "SYSTEM_VALUE_SUBGROUP_LE_MASK",
+    "SYSTEM_VALUE_SUBGROUP_LT_MASK",
+    "SYSTEM_VALUE_NUM_SUBGROUPS",
+    "SYSTEM_VALUE_SUBGROUP_ID",
+    "SYSTEM_VALUE_VERTEX_ID",
+    "SYSTEM_VALUE_INSTANCE_ID",
+    "SYSTEM_VALUE_INSTANCE_INDEX",
+    "SYSTEM_VALUE_VERTEX_ID_ZERO_BASE",
+    "SYSTEM_VALUE_BASE_VERTEX",
+    "SYSTEM_VALUE_FIRST_VERTEX",
+    "SYSTEM_VALUE_IS_INDEXED_DRAW",
+    "SYSTEM_VALUE_BASE_INSTANCE",
+    "SYSTEM_VALUE_DRAW_ID",
+    "SYSTEM_VALUE_INVOCATION_ID",
+    "SYSTEM_VALUE_FRAG_COORD",
+    "SYSTEM_VALUE_PIXEL_COORD",
+    "SYSTEM_VALUE_FRAG_COORD_XY",
+    "SYSTEM_VALUE_FRAG_COORD_Z",
+    "SYSTEM_VALUE_FRAG_COORD_W",
+    "SYSTEM_VALUE_FRAG_COORD_W_RCP",
+    "SYSTEM_VALUE_POINT_COORD",
+    "SYSTEM_VALUE_LINE_COORD",
+    "SYSTEM_VALUE_FRONT_FACE",
+    "SYSTEM_VALUE_FRONT_FACE_FSIGN",
+    "SYSTEM_VALUE_SAMPLE_ID",
+    "SYSTEM_VALUE_SAMPLE_POS",
+    "SYSTEM_VALUE_SAMPLE_POS_OR_CENTER",
+    "SYSTEM_VALUE_SAMPLE_MASK_IN",
+    "SYSTEM_VALUE_LAYER_ID",
+    "SYSTEM_VALUE_HELPER_INVOCATION",
+    "SYSTEM_VALUE_TESS_COORD",
+    "SYSTEM_VALUE_VERTICES_IN",
+    "SYSTEM_VALUE_PRIMITIVE_ID",
+    "SYSTEM_VALUE_TESS_LEVEL_OUTER",
+    "SYSTEM_VALUE_TESS_LEVEL_INNER",
+    "SYSTEM_VALUE_TESS_LEVEL_OUTER_DEFAULT",
+    "SYSTEM_VALUE_TESS_LEVEL_INNER_DEFAULT",
+    "SYSTEM_VALUE_LOCAL_INVOCATION_ID",
+    "SYSTEM_VALUE_LOCAL_INVOCATION_INDEX",
+    "SYSTEM_VALUE_GLOBAL_INVOCATION_ID",
+    "SYSTEM_VALUE_BASE_GLOBAL_INVOCATION_ID",
+    "SYSTEM_VALUE_GLOBAL_INVOCATION_INDEX",
+    "SYSTEM_VALUE_WORKGROUP_ID",
+    "SYSTEM_VALUE_BASE_WORKGROUP_ID",
+    "SYSTEM_VALUE_WORKGROUP_INDEX",
+    "SYSTEM_VALUE_NUM_WORKGROUPS",
+    "SYSTEM_VALUE_WORKGROUP_SIZE",
+    "SYSTEM_VALUE_GLOBAL_GROUP_SIZE",
+    "SYSTEM_VALUE_WORK_DIM",
+    "SYSTEM_VALUE_USER_DATA_AMD",
+    "SYSTEM_VALUE_DEVICE_INDEX",
+    "SYSTEM_VALUE_VIEW_INDEX",
+    "SYSTEM_VALUE_AMPLIFICATION_ID_KK",
+    "SYSTEM_VALUE_VERTEX_CNT",
+    "SYSTEM_VALUE_BARYCENTRIC_PERSP_PIXEL",
+    "SYSTEM_VALUE_BARYCENTRIC_PERSP_SAMPLE",
+    "SYSTEM_VALUE_BARYCENTRIC_PERSP_CENTROID",
+    "SYSTEM_VALUE_BARYCENTRIC_PERSP_CENTER_RHW",
+    "SYSTEM_VALUE_BARYCENTRIC_LINEAR_PIXEL",
+    "SYSTEM_VALUE_BARYCENTRIC_LINEAR_CENTROID",
+    "SYSTEM_VALUE_BARYCENTRIC_LINEAR_SAMPLE",
+    "SYSTEM_VALUE_BARYCENTRIC_PULL_MODEL",
+    "SYSTEM_VALUE_BARYCENTRIC_PERSP_COORD",
+    "SYSTEM_VALUE_BARYCENTRIC_LINEAR_COORD",
+    "SYSTEM_VALUE_RAY_LAUNCH_ID",
+    "SYSTEM_VALUE_RAY_LAUNCH_SIZE",
+    "SYSTEM_VALUE_RAY_WORLD_ORIGIN",
+    "SYSTEM_VALUE_RAY_WORLD_DIRECTION",
+    "SYSTEM_VALUE_RAY_OBJECT_ORIGIN",
+    "SYSTEM_VALUE_RAY_OBJECT_DIRECTION",
+    "SYSTEM_VALUE_RAY_T_MIN",
+    "SYSTEM_VALUE_RAY_T_MAX",
+    "SYSTEM_VALUE_RAY_OBJECT_TO_WORLD",
+    "SYSTEM_VALUE_RAY_WORLD_TO_OBJECT",
+    "SYSTEM_VALUE_RAY_HIT_KIND",
+    "SYSTEM_VALUE_RAY_FLAGS",
+    "SYSTEM_VALUE_RAY_GEOMETRY_INDEX",
+    "SYSTEM_VALUE_RAY_INSTANCE_CUSTOM_INDEX",
+    "SYSTEM_VALUE_CULL_MASK",
+    "SYSTEM_VALUE_RAY_TRIANGLE_VERTEX_POSITIONS",
+    "SYSTEM_VALUE_MESH_VIEW_COUNT",
+    "SYSTEM_VALUE_MESH_VIEW_INDICES",
+    "SYSTEM_VALUE_GS_HEADER_IR3",
+    "SYSTEM_VALUE_TCS_HEADER_IR3",
+    "SYSTEM_VALUE_REL_PATCH_ID_IR3",
+    "SYSTEM_VALUE_FRAG_SHADING_RATE",
+    "SYSTEM_VALUE_FULLY_COVERED",
+    "SYSTEM_VALUE_FRAG_SIZE",
+    "SYSTEM_VALUE_FRAG_INVOCATION_COUNT",
+    "SYSTEM_VALUE_SHADER_INDEX",
+    "SYSTEM_VALUE_COALESCED_INPUT_COUNT",
+    "SYSTEM_VALUE_WARPS_PER_SM_NV",
+    "SYSTEM_VALUE_SM_COUNT_NV",
+    "SYSTEM_VALUE_WARP_ID_NV",
+    "SYSTEM_VALUE_SM_ID_NV",
+    "SYSTEM_VALUE_CORE_ID",
+    "SYSTEM_VALUE_CORE_COUNT_ARM",
+    "SYSTEM_VALUE_CORE_MAX_ID_ARM",
+    "SYSTEM_VALUE_WARP_ID_ARM",
+    "SYSTEM_VALUE_WARP_MAX_ID_ARM",
+    "SYSTEM_VALUE_COLOR0_AMD",
+    "SYSTEM_VALUE_COLOR1_AMD",
+];
+
 /// The texture ops a print names, as `print_tex_instr` writes them.
 const TEXOPS: [(&str, TexOp); 9] = [
     ("tex", TexOp::Tex),
@@ -438,7 +551,8 @@ fn glsl_type(s: &str) -> Rd<Type> {
 }
 
 /// A location as `get_location_str` writes it for a vertex or fragment
-/// shader.
+/// shader (nir_print.c:837-885): the name tables do not share a name, so
+/// the name gives the table.
 fn location(s: &str) -> Rd<i32> {
     if let Some(k) = VERT_ATTRIB_NAMES.iter().position(|&n| n == s) {
         return Ok(k as i32);
@@ -447,6 +561,9 @@ fn location(s: &str) -> Rd<i32> {
         return Ok(k as i32);
     }
     if let Some(k) = VARYING_SLOT_NAMES.iter().position(|&n| n == s) {
+        return Ok(k as i32);
+    }
+    if let Some(k) = SYSTEM_VALUE_NAMES.iter().position(|&n| n == s) {
         return Ok(k as i32);
     }
     if let Some(r) = s.strip_prefix("VARYING_SLOT_VAR") {
@@ -468,7 +585,8 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         }
     }
 
-    /// `<mode> <interpolation> none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`;
+    /// `<mode> <interpolation> none [precision] <type> <name> [(<loc>[.xyzw], <driver location>, <binding>)]`,
+    /// a system value's `(<loc>)`;
     /// a temporary has an empty mode: a shader temporary before the impl,
     /// a function temporary in it.
     fn decl_var(&mut self, rest: &'static str, in_impl: bool) -> Rd<()> {
@@ -521,8 +639,11 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                     None => return unread("a variable's components of other than `xyzw`"),
                 },
             };
-            let Some(dl) = parts.get(1) else { return unread("a variable without a driver location") };
-            driver_location = num(dl, "a variable's driver location")?;
+            /* a system value prints its location alone (nir_print.c:1029-1030) */
+            if m != mode::SYSTEM_VALUE {
+                let Some(dl) = parts.get(1) else { return unread("a variable without a driver location") };
+                driver_location = num(dl, "a variable's driver location")?;
+            }
         }
         self.sh
             .var_create(Var { mode: m, ty, precision, location: loc, location_frac: frac, driver_location, name })
@@ -1324,4 +1445,34 @@ impl main {
         let mut sh = shader(&arena, Stage::Fragment, text);
         assert_eq!(printed(&mut sh), impl_of(text));
     }
+}
+
+/// A system value variable reads as `print_var_decl` writes it, its
+/// location alone, by `gl_system_value_name` (deqp_misc_fragcoord_xyz's
+/// `gl_FragCoord`, builtin_49's `gl_FrontFacing`, cut and padded as Mesa pads a
+/// print of two defs).
+#[test]
+fn a_system_value_variable_reads() {
+    const TEXT: &str = "shader: MESA_SHADER_FRAGMENT
+name: GLSL1
+decl_var system INTERP_MODE_NONE none mediump vec4 gl_FragCoord (SYSTEM_VALUE_FRAG_COORD)
+decl_var system INTERP_MODE_FLAT none bool gl_FrontFacing (SYSTEM_VALUE_FRONT_FACE)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragCoord (system mediump vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Fragment, TEXT);
+    for (v, loc) in [(0, 19), (1, 27)] {
+        assert_eq!(sh.var(VarId(v)).mode, mode::SYSTEM_VALUE);
+        assert_eq!(sh.var(VarId(v)).location, loc);
+    }
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
