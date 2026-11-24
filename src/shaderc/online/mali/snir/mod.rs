@@ -6,8 +6,8 @@
 // SPDX-FileCopyrightText: 2021 Google
 // SPDX-FileCopyrightText: 2015 Red Hat
 // Derived from Mesa 26.2.1 src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h,
-// nir_builder.c, nir_control_flow.c, nir_clone.c and nir_opt_dead_cf.c
-// (MIT; holders from those files' headers). The upstream part stays under
+// nir_builder.c, nir_control_flow.c, nir_clone.c, nir_opt_dead_cf.c and
+// nir_dominance.c (MIT; holders from those files' headers). The upstream part stays under
 // its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The shader NIR: Mesa's NIR data structure, in the scratch arena.
 //!
@@ -582,6 +582,9 @@ pub struct Block {
     pub idom: BlockId,
     pub index: u32,
     pub divergent: bool,
+    /// `nir_block::dom_pre_index` and `dom_post_index` ([`Shader::calc_dominance`]).
+    dom_pre: u32,
+    dom_post: u32,
 }
 
 /// A list of control-flow nodes: a function body, an `if` side, a loop body.
@@ -942,6 +945,8 @@ impl<'r, 'a> Shader<'r, 'a> {
                     idom: BlockId::NONE,
                     index: 0,
                     divergent: false,
+                    dom_pre: u32::MAX,
+                    dom_post: 0,
                 },
             )
             .map_err(oos)?;
@@ -1277,6 +1282,13 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// `nir_foreach_src` order: the instruction's sources.
     pub fn instr_srcs(&self, i: InstrId) -> SrcIter<'_, 'r, 'a> {
         SrcIter { sh: self, next: self.instr(i).first_src }
+    }
+
+    /// The source after `s` of the same instruction (`nir_foreach_src`
+    /// order), for a walk that edits the sources it passes.
+    pub fn instr_srcs_after(&self, s: SrcId) -> Option<SrcId> {
+        let n = self.src(s).next_src;
+        (!n.is_none()).then_some(n)
     }
 
     pub fn instr_num_srcs(&self, i: InstrId) -> u32 {
@@ -1999,7 +2011,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     }
 
     /// `nir_cf_node_cf_tree_last`: the last block in a cf node.
-    fn cf_tree_last(&self, c: CfId) -> BlockId {
+    pub fn cf_tree_last(&self, c: CfId) -> BlockId {
         match self.cf(c).kind {
             CfKind::Block(b) => b,
             CfKind::If { else_list, .. } => self.cf_tree_last(else_list.last),
@@ -2501,8 +2513,26 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(())
     }
 
-    /// Moves an instruction already out of its block's list (or the last
-    /// of the walk above) to the end of `b`, its sources unchanged.
+    /// `exec_node_remove` then `exec_list_push_tail` into `b` (with
+    /// `instr->block = b`): the instruction goes to the end of another
+    /// block, its sources unchanged in their use lists.
+    pub fn instr_push_tail(&mut self, b: BlockId, i: InstrId) {
+        let Instr { block, prev, next, .. } = *self.instr(i);
+        if prev.is_none() {
+            self.blocks[block.ix()].first = next;
+        } else {
+            self.instrs[prev.ix()].next = next;
+        }
+        if next.is_none() {
+            self.blocks[block.ix()].last = prev;
+        } else {
+            self.instrs[next.ix()].prev = prev;
+        }
+        self.instr_append_to(b, i);
+    }
+
+    /// Moves an instruction already out of its block's list to the end of
+    /// `b`, its sources unchanged.
     fn instr_append_to(&mut self, b: BlockId, i: InstrId) {
         let last = self.block(b).last;
         {
@@ -2621,6 +2651,310 @@ impl<'r, 'a> Shader<'r, 'a> {
             }
             c = self.cf(c).next;
         }
+    }
+
+    // ---- dominance (nir_dominance.c) ----
+
+    /// `nir_calc_dominance_impl` (nir_dominance.c:169-200): the immediate
+    /// dominator of every block (Cooper, Harvey and Kennedy's iteration,
+    /// `calc_dominance` :72-90 with `intersect` :54-70) and the pre- and
+    /// post-order indices of the dominance tree (`calc_dfs_indices`
+    /// :155-167), the children in block order (`calc_dom_children`). The
+    /// block indices are made first. Computed on every call: the core's
+    /// edits do not all keep `valid_metadata` up to date. The frontiers are
+    /// not made (no pass here reads them yet).
+    pub fn calc_dominance(&mut self) {
+        self.imp.valid_metadata &= !metadata::BLOCK_INDEX;
+        self.index_blocks();
+        let start = self.start_block();
+        let mut b = start;
+        while !b.is_none() {
+            let m = &mut self.blocks[b.ix()];
+            m.idom = if b == start { b } else { BlockId::NONE };
+            m.dom_pre = u32::MAX;
+            m.dom_post = 0;
+            b = self.block_cf_tree_next(b);
+        }
+        let mut progress = true;
+        while progress {
+            progress = false;
+            let mut b = self.block_cf_tree_next(start);
+            while !b.is_none() {
+                let mut new_idom = BlockId::NONE;
+                for k in 0..self.block(b).num_preds {
+                    let pred = self.preds[(self.block(b).preds_at + k) as usize];
+                    if self.block(pred).idom.is_none() {
+                        continue;
+                    }
+                    new_idom = if new_idom.is_none() { pred } else { self.dom_intersect(pred, new_idom) };
+                }
+                if self.block(b).idom != new_idom {
+                    self.blocks[b.ix()].idom = new_idom;
+                    progress = true;
+                }
+                b = self.block_cf_tree_next(b);
+            }
+        }
+        self.blocks[start.ix()].idom = BlockId::NONE;
+        let mut index = 1;
+        self.dom_dfs(start, &mut index);
+        self.imp.valid_metadata |= metadata::DOMINANCE;
+    }
+
+    /// `intersect` (nir_dominance.c:54-70): the blocks are indexed in
+    /// reverse post-order, so the walk goes to the lower index.
+    fn dom_intersect(&self, mut b1: BlockId, mut b2: BlockId) -> BlockId {
+        while b1 != b2 {
+            while self.block(b1).index > self.block(b2).index {
+                b1 = self.block(b1).idom;
+            }
+            while self.block(b2).index > self.block(b1).index {
+                b2 = self.block(b2).idom;
+            }
+        }
+        b1
+    }
+
+    /// `calc_dfs_indices` (nir_dominance.c:155-167), the children in the
+    /// order `calc_dom_children` gives them (block order).
+    fn dom_dfs(&mut self, b: BlockId, index: &mut u32) {
+        self.blocks[b.ix()].dom_pre = *index;
+        *index += 1;
+        let mut c = self.start_block();
+        while !c.is_none() {
+            if self.block(c).idom == b && c != b {
+                self.dom_dfs(c, index);
+            }
+            c = self.block_cf_tree_next(c);
+        }
+        self.blocks[b.ix()].dom_post = *index;
+        *index += 1;
+    }
+
+    /// `nir_block_dominates` (nir_dominance.c:222-235), after
+    /// [`Shader::calc_dominance`]: an unreachable block is dominated by
+    /// none and dominates none.
+    pub fn block_dominates(&self, parent: BlockId, child: BlockId) -> bool {
+        let (p, c) = (self.block(parent), self.block(child));
+        c.dom_pre >= p.dom_pre && c.dom_post <= p.dom_post
+    }
+
+    /// `nir_block_is_unreachable` (nir_dominance.c:237-247), after
+    /// [`Shader::calc_dominance`].
+    pub fn block_is_unreachable(&self, b: BlockId) -> bool {
+        self.block(b).index > 0 && self.block(b).idom.is_none()
+    }
+
+    // ---- moving control flow (nir_control_flow.c) ----
+
+    /// `exec_node_remove` of a cf node: its list loses it.
+    fn cf_unlink(&mut self, c: CfId) {
+        let (prev, next) = (self.cf(c).prev, self.cf(c).next);
+        if prev.is_none() || next.is_none() {
+            /* one lookup: the list is found by its first node */
+            let list = self.cf_list_of(c);
+            if prev.is_none() {
+                list.first = next;
+            }
+            if next.is_none() {
+                list.last = prev;
+            }
+        }
+        if !prev.is_none() {
+            self.cfs[prev.ix()].next = next;
+        }
+        if !next.is_none() {
+            self.cfs[next.ix()].prev = prev;
+        }
+        let n = &mut self.cfs[c.ix()];
+        n.prev = CfId::NONE;
+        n.next = CfId::NONE;
+    }
+
+    /// `stitch_blocks` (nir_control_flow.c:567-601): `after` goes, its
+    /// instructions to the end of `before`, its successors to `before`
+    /// (an `after` behind a jump must be empty and only leaves its
+    /// successors). Returns the cursor between the two.
+    fn stitch_blocks(&mut self, before: BlockId, after: BlockId) -> Result<Cursor, MaliError> {
+        if self.block_ends_in_jump(before) {
+            if !self.block(after).first.is_none() {
+                return Err(MaliError::ControlFlow);
+            }
+            for s in self.block(after).succ {
+                if !s.is_none() {
+                    self.remove_phi_src(s, after);
+                }
+            }
+            self.unlink_block_successors(after);
+            self.cf_unlink(self.block(after).cf);
+            return Ok(Cursor::AfterBlock(before));
+        }
+        let last_before = self.block(before).last;
+        self.move_successors(after, before)?;
+        let mut i = self.block(after).first;
+        while !i.is_none() {
+            let n = self.instr(i).next;
+            self.instr_append_to(before, i);
+            i = n;
+        }
+        self.blocks[after.ix()].first = InstrId::NONE;
+        self.blocks[after.ix()].last = InstrId::NONE;
+        self.cf_unlink(self.block(after).cf);
+        Ok(if last_before.is_none() { Cursor::BeforeBlock(before) } else { Cursor::AfterInstr(last_before) })
+    }
+
+    /// `nir_cf_extract` (nir_control_flow.c:697-757): the nodes between the
+    /// two cursors leave the tree (their parent unset, the list returned;
+    /// their blocks keep their links to each other), and the blocks around
+    /// them are stitched. Returns the list and the cursor where it was.
+    pub fn cf_extract(&mut self, begin: Cursor, end: Cursor) -> Result<(CfList, Cursor), MaliError> {
+        let empty = CfList { first: CfId::NONE, last: CfId::NONE };
+        if self.cursors_equal(begin, end) {
+            return Ok((empty, begin));
+        }
+        let (block_before, mut block_begin) = self.split_block_cursor(begin)?;
+        let end = match end {
+            Cursor::AfterBlock(b) if b == block_before => Cursor::AfterBlock(block_begin),
+            e => e,
+        };
+        let (block_end, block_after) = self.split_block_cursor(end)?;
+        if block_begin == block_after {
+            block_begin = block_end;
+        }
+        self.imp.valid_metadata = metadata::NONE;
+        let (first, last) = (self.block(block_begin).cf, self.block(block_end).cf);
+        let (mut c, mut prev) = (first, CfId::NONE);
+        loop {
+            let next = self.cf(c).next;
+            self.cf_unlink(c);
+            self.cfs[c.ix()].parent = CfId::NONE;
+            if !prev.is_none() {
+                self.cfs[prev.ix()].next = c;
+                self.cfs[c.ix()].prev = prev;
+            }
+            if c == last {
+                break;
+            }
+            prev = c;
+            c = next;
+        }
+        let at = self.stitch_blocks(block_before, block_after)?;
+        Ok((CfList { first, last }, at))
+    }
+
+    /// `nir_cf_reinsert` (nir_control_flow.c:814-841) of a list from
+    /// [`Shader::cf_extract`] of this impl: its nodes go between the two
+    /// halves of the block split at the cursor, and its first and last
+    /// blocks are stitched to them. Returns the cursor at the end of the
+    /// inserted code.
+    pub fn cf_reinsert(&mut self, list: CfList, cursor: Cursor) -> Result<Cursor, MaliError> {
+        if list.first.is_none() {
+            return Ok(cursor);
+        }
+        let (before, after) = self.split_block_cursor(cursor)?;
+        let parent = self.cf(self.block(before).cf).parent;
+        let ac = self.block(after).cf;
+        let mut c = list.first;
+        while !c.is_none() {
+            let next = self.cf(c).next;
+            self.cfs[c.ix()].next = CfId::NONE;
+            self.cfs[c.ix()].prev = CfId::NONE;
+            self.cf_insert_before(ac, c);
+            self.cfs[c.ix()].parent = parent;
+            c = next;
+        }
+        let CfKind::Block(first) = self.cf(self.cf(self.block(before).cf).next).kind else {
+            return Err(MaliError::ControlFlow);
+        };
+        self.stitch_blocks(before, first)?;
+        let CfKind::Block(last) = self.cf(self.cf(ac).prev).kind else {
+            return Err(MaliError::ControlFlow);
+        };
+        self.stitch_blocks(last, after)
+    }
+
+    /// `nir_cf_delete` (nir_control_flow.c:843-849) with `cleanup_cf_node`
+    /// (:642-695): the instructions of an extracted list go; a def they
+    /// leave used takes an `undef` made at the top of the impl
+    /// (`replace_ssa_def_uses`, :628-640: one per def, used or not), an
+    /// `if` condition leaves its def's uses, a jump its successors
+    /// (`unlink_jump`). A `break` whose loop then has no exit is refused
+    /// (Mesa links a fake exit there).
+    pub fn cf_delete(&mut self, list: CfList) -> Result<(), MaliError> {
+        let mut c = list.first;
+        while !c.is_none() {
+            let next = self.cf(c).next;
+            self.cleanup_cf_node(c)?;
+            c = next;
+        }
+        Ok(())
+    }
+
+    fn cleanup_cf_node(&mut self, c: CfId) -> Result<(), MaliError> {
+        match self.cf(c).kind {
+            CfKind::Block(b) => {
+                let mut i = self.block(b).first;
+                while !i.is_none() {
+                    let next = self.instr(i).next;
+                    if let Kind::Jump { kind, .. } = self.instr(i).kind {
+                        let target = self.block(b).succ[0];
+                        for s in self.block(b).succ {
+                            if !s.is_none() {
+                                self.remove_phi_src(s, b);
+                            }
+                        }
+                        self.unlink_block_successors(b);
+                        if kind == JumpKind::Break && !target.is_none() && self.block(target).num_preds == 0 {
+                            return Err(MaliError::ControlFlow);
+                        }
+                    } else {
+                        let d = self.instr(i).def;
+                        if !d.is_none() {
+                            let (comps, bits) = (self.def(d).comps, self.def(d).bits);
+                            let u = self.undef_create(comps, bits)?;
+                            let at = self.before_cf_list(self.imp.body);
+                            self.instr_insert(at, u)?;
+                            let ud = self.instr(u).def;
+                            self.def_rewrite_uses(d, ud);
+                        }
+                        self.instr_remove(i);
+                    }
+                    i = next;
+                }
+            }
+            CfKind::If { cond, then_list, else_list, .. } => {
+                for l in [then_list, else_list] {
+                    let mut k = l.first;
+                    while !k.is_none() {
+                        let next = self.cf(k).next;
+                        self.cleanup_cf_node(k)?;
+                        k = next;
+                    }
+                }
+                if self.srcs[cond.ix()].linked {
+                    self.use_unlink(cond);
+                }
+            }
+            CfKind::Loop { body, cont, .. } => {
+                for l in [body, cont] {
+                    let mut k = l.first;
+                    while !k.is_none() {
+                        let next = self.cf(k).next;
+                        self.cleanup_cf_node(k)?;
+                        k = next;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `nir_cf_node_remove` (nir_control_flow.h:167-174): extract the node
+    /// and delete it.
+    pub fn cf_node_remove(&mut self, c: CfId) -> Result<(), MaliError> {
+        let (begin, end) = (self.before_cf_node(c), self.after_cf_node(c));
+        let (list, _) = self.cf_extract(begin, end)?;
+        self.cf_delete(list)
     }
 }
 
