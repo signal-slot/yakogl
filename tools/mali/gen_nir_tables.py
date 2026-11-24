@@ -71,6 +71,11 @@ INTRINSICS = [
     # the variable passes of the pipeline (step S9c): the array copy
     # nir_opt_find_array_copies builds and nir_lower_var_copies lowers
     'copy_deref',
+    # nir_lower_system_values (nir_lower_system_values.c:68-346, step S7y):
+    # the loads of gl_VertexID, gl_InstanceID and gl_FragCoord
+    # (nir_intrinsic_from_system_value, nir.c:2412-2600; gl_FrontFacing's
+    # load_front_face is above)
+    'load_vertex_id', 'load_instance_id', 'load_frag_coord',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
