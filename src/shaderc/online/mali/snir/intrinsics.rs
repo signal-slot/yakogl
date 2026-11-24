@@ -236,6 +236,7 @@ pub enum NirIntrinsic {
     AtestPan,
     BlendPan,
     BlendReturnPan,
+    CopyDeref,
     CubeSselPan,
     CubeTselPan,
     CubefacePan,
@@ -294,10 +295,11 @@ pub struct NirIntrinsicInfo {
     pub sysval: bool,
 }
 
-pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 39] = [
+pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 40] = [
     NirIntrinsicInfo { name: "atest_pan", src_components: &[1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_pan", src_components: &[1, 1, 4], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::SrcType, 2)], num_index_slots: 3, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_return_pan", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
+    NirIntrinsicInfo { name: "copy_deref", src_components: &[-1, -1], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::DstAccess, 0), (NirIndex::SrcAccess, 1)], num_index_slots: 2, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "cube_ssel_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "cube_tsel_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },
     NirIntrinsicInfo { name: "cubeface_pan", src_components: &[1, 1, 1], has_dest: true, dest_components: 2, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: false },

@@ -68,6 +68,9 @@ INTRINSICS = [
     # look-up's coordinate (pan_nir_lower_tex.c:67-104 build_cube_coord2_face,
     # bi_emit_intrinsic, bifrost_compile.c:2109-2137)
     'cubeface_pan', 'cube_ssel_pan', 'cube_tsel_pan',
+    # the variable passes of the pipeline (step S9c): the array copy
+    # nir_opt_find_array_copies builds and nir_lower_var_copies lowers
+    'copy_deref',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]

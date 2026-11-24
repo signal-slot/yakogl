@@ -1840,8 +1840,11 @@ fn not_in_the_table(_sh: &Shader, _pass: &'static str) -> R<()> {
     Ok(())
 }
 
-fn no_copy_deref(_sh: &Shader, _pass: &'static str) -> R<()> {
-    /* copy_deref is not in the generated table: no shader holds one */
+/// The copy passes find nothing: no `copy_deref` is left.
+fn no_copy_deref(sh: &Shader, pass: &'static str) -> R<()> {
+    if has_intrinsic(sh, NirIntrinsic::CopyDeref) {
+        return refuse(pass, "a copy_deref");
+    }
     Ok(())
 }
 
