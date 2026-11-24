@@ -206,19 +206,23 @@ fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
     out
 }
 
-/// The pipeline's NIR of `variant`, printed and normalised, or its
-/// refusal. `trace` sees every pass that changed the shader.
+/// The pipeline's NIR of `variant`, printed and normalised, or the
+/// pipeline's refusal, or (inside) the test reader's. `trace` sees every
+/// pass that changed the shader.
 fn run_vertex(
     ssa: &'static str,
     variant: Variant,
     opts: &Options,
     trace: pipeline::Trace,
-) -> Result<String, PassError> {
+) -> Result<Result<String, String>, PassError> {
     let mut buf = std::vec![0u8; 16 << 20];
     let arena = Arena::new(&mut buf);
-    let mut sh = parse::shader(&arena, Stage::Vertex, ssa);
+    let mut sh = match read_back(&arena, Stage::Vertex, ssa) {
+        Ok(sh) => sh,
+        Err(r) => return Ok(Err(r)),
+    };
     pipeline::vertex(&mut sh, variant, opts, trace)?;
-    Ok(normalise(&parse::printed(&mut sh)))
+    Ok(Ok(normalise(&parse::printed(&mut sh))))
 }
 
 /// One pair's vertex verdicts (position, varying) from its texts.
@@ -227,9 +231,10 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
     let one = |variant, want: &str| {
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, variant, &opts, None)));
         match got {
-            Err(_) => Verdict::Refused("the test reader or a pass panicked".to_string()),
+            Err(_) => Verdict::Refused("a pass panicked".to_string()),
             Ok(Err(e)) => Verdict::Refused(refusal(e)),
-            Ok(Ok(got)) => {
+            Ok(Ok(Err(r))) => Verdict::Refused(r),
+            Ok(Ok(Ok(got))) => {
                 let want = normalise(&parse::impl_of(want));
                 if got == want {
                     Verdict::Equal
@@ -260,7 +265,7 @@ fn fs_reads(fs_ssa: &str, places: &[Place]) -> Option<(Vec<(u8, u8)>, bool)> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut buf = std::vec![0u8; 16 << 20];
         let arena = Arena::new(&mut buf);
-        let mut sh = parse::shader(&arena, Stage::Fragment, text);
+        let mut sh = parse::try_shader(&arena, Stage::Fragment, text).ok()?;
         let r = pipeline::fragment_reads(&mut sh, Some(places)).ok()?;
         Some((r.reads[..r.n].to_vec(), r.may_move))
     }))
@@ -434,15 +439,11 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
     Ok((normalise(&parse::printed(&mut fsh)), info.outputs_written))
 }
 
-/// A print read by the test reader ([`parse::shader`]), which panics on a
-/// form it does not read (textures, phis, structures): that is the
-/// reader's refusal, told apart from a pass's panic.
+/// A print read by the test reader ([`parse::try_shader`]), or its
+/// refusal naming the stage and the form it does not read.
 fn read_back<'r, 'a>(arena: &'r Arena<'a>, stage: Stage, text: &'static str) -> Result<super::Shader<'r, 'a>, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parse::shader(arena, stage, text))).map_err(|_| {
-        format!(
-            "the test reader: a {} print it does not read",
-            if stage == Stage::Vertex { "vertex" } else { "fragment" }
-        )
+    parse::try_shader(arena, stage, text).map_err(|form| {
+        format!("the test reader: a {} print: {form}", if stage == Stage::Vertex { "vertex" } else { "fragment" })
     })
 }
 
@@ -712,7 +713,7 @@ fn the_pipeline_follows_a_stream() {
         at += 1;
     };
     let r = run_vertex(ssa, Variant::Position, &opts, Some(&mut trace));
-    std::eprintln!("position: {:?}", r.as_ref().map(|_| "done").map_err(|e| refusal(*e)));
+    std::eprintln!("position: {:?}", r.as_ref().map(|r| r.as_ref().map(|_| "done")).map_err(|e| refusal(*e)));
 }
 
 /// The committed references' fragment shaders
