@@ -368,12 +368,12 @@ fn the_pairs_and_the_refusals() {
              void main() { float t = max(v.x, 2.0); gl_FragColor = w * min(t, 1.0); }",
             "a max's constant at or above a min's",
         ),
-        /* a constant condition of a C library built-in: its value decides
-         * which varying stays */
+        /* a constant condition of a C library built-in the scan does not
+         * fold (acosf): its value decides which varying stays */
         (
             vs,
             "precision highp float; varying vec4 v; varying vec4 w; \
-             void main() { if (exp(1.0) > 2.5) gl_FragColor = v; else gl_FragColor = w; }",
+             void main() { if (acos(0.5) > 1.0) gl_FragColor = v; else gl_FragColor = w; }",
             "on which a varying's use depends",
         ),
         (
