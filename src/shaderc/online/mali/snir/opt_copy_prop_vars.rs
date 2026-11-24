@@ -8,8 +8,9 @@
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. See NOTICE.
 //! `nir_opt_copy_prop_vars`: a load of a variable whose value is known
-//! from an earlier store or load in the same stretch of code takes that
-//! value; a store of the value the variable already holds is removed.
+//! from an earlier store, copy or load in the same stretch of code takes
+//! that value (or reads the copy's source instead); a store or copy of
+//! the value the variable already holds is removed.
 //!
 //! The walk is Mesa's (`copy_prop_vars_cf_node`, :1474-1560): the function
 //! body in order, each `if` branch on a copy of the entries known before
@@ -25,19 +26,21 @@
 //! in it keep the order they would have in that variable's array: a
 //! removal moves the variable's last entry into the gap. Every deref of an
 //! ES 2 shader chases back to a variable, so the array of derefs that do
-//! not (`copies->arr`) stays empty; no variable is an SSBO or shared.
+//! not (`copies->arr`) stays empty; no variable is an SSBO or shared. Mesa
+//! drops the writes of an `if` or loop in its hash table's order; here
+//! they go in program order.
 //!
-//! A `copy_deref` and an entry whose value is a deref (a copy's source)
-//! are refused by name until the copies of `nir_opt_find_array_copies` are
-//! ported. Of the other intrinsics Mesa's walk names, an ES 2 shader has
-//! none, and no access is volatile.
+//! Of the other intrinsics Mesa's walk names, an ES 2 shader has none, and
+//! no access is volatile. A store of some components over an entry whose
+//! value is a copy's source (Mesa then reads its union as SSA defs) is
+//! refused by name.
 
 use super::super::MaliError;
-use super::deref::{self, cmp};
+use super::deref::{self, cmp, Path};
 use super::nir_builder::channel;
 use super::{
-    metadata, mode, op_is_vec, op_vec, AluSrc, Builder, CfId, CfKind, CfList, Cursor, DefId, InstrId, Kind, NirIndex,
-    NirIntrinsic, NirOp, PassError, Shader, Stage, VarId,
+    metadata, mode, op_is_vec, op_vec, AluSrc, Builder, CfId, CfKind, CfList, Cursor, DefId, DerefType, InstrId, Kind,
+    NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, VarId,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -53,19 +56,23 @@ fn oos(_: crate::shaderc::online::arena::ArenaError) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
 }
 
-/// `struct value` (:85-94): per component the def and its channel, `NONE`
-/// for a component not known.
+/// `struct value` (:85-94): an SSA value, per component the def and its
+/// channel (`NONE` for a component not known), or a deref (a copy's
+/// source).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Value {
+    is_ssa: bool,
     def: [DefId; 4],
     comp: [u8; 4],
+    deref: InstrId,
 }
 
-const NO_VALUE: Value = Value { def: [DefId::NONE; 4], comp: [0; 4] };
+const NO_VALUE: Value = Value { is_ssa: false, def: [DefId::NONE; 4], comp: [0; 4], deref: InstrId::NONE };
 
 /// `value_set_ssa_components` (:96-105).
 fn ssa_components(def: DefId, n: u8) -> Value {
     let mut v = NO_VALUE;
+    v.is_ssa = true;
     for i in 0..n as usize {
         v.def[i] = def;
         v.comp[i] = i as u8;
@@ -123,6 +130,7 @@ impl<'a> Copies<'a> {
 
 struct State {
     progress: bool,
+    has_non_ssa_src_entries: bool,
 }
 
 /// `nir_scalar_chase_movs` (nir.c:3152-3168).
@@ -145,8 +153,12 @@ fn chase_movs(sh: &Shader, mut def: DefId, mut comp: u8) -> (DefId, u8) {
     (def, comp)
 }
 
-/// `value_equals_store_src` (:131-148).
+/// `value_equals_store_src` (:131-148). For a deref value Mesa reads the
+/// union's pointers as defs, which equal no def: no component.
 fn value_equals_store_src(sh: &Shader, value: &Value, store: InstrId, num_components: u8) -> u32 {
+    if !value.is_ssa {
+        return 0;
+    }
     let write_mask = sh.index(store, NirIndex::WriteMask).unwrap_or(0) as u32;
     let src = sh.src_def(sh.instr_src(store, 1));
     let mut equals = 0;
@@ -161,8 +173,7 @@ fn value_equals_store_src(sh: &Shader, value: &Value, store: InstrId, num_compon
 
 /// `is_array_deref_of_vector` (:448-455).
 fn is_array_deref_of_vector(sh: &Shader, d: InstrId) -> bool {
-    deref::deref(sh, d).deref_type == super::DerefType::Array
-        && deref::is_vector(deref::deref(sh, deref::parent(sh, d)).ty)
+    deref::deref(sh, d).deref_type == DerefType::Array && deref::is_vector(deref::deref(sh, deref::parent(sh, d)).ty)
 }
 
 /// `lookup_entry_for_deref` (:457-480): the entry, and whether it is equal.
@@ -188,9 +199,16 @@ fn lookup_entry_for_deref(sh: &Shader, copies: &Copies, d: InstrId, allowed: u32
 /// Mesa's fast path for variables other than SSBOs and shared ones. With
 /// `remove_entry` the equal entry goes too (`kill_aliases`); otherwise it
 /// is returned.
-fn lookup_entry_and_kill_aliases(sh: &Shader, copies: &mut Copies, d: InstrId, remove_entry: bool) -> R<Option<usize>> {
+fn lookup_entry_and_kill_aliases(
+    sh: &Shader,
+    st: &State,
+    copies: &mut Copies,
+    d: InstrId,
+    remove_entry: bool,
+) -> R<Option<usize>> {
     let var = deref::deref(sh, d).var;
     let mut entry: Option<usize> = None;
+    /* lookup_entry_and_kill_aliases_copy_array (:504-532) */
     let mut k = copies.e.len();
     while k > 0 {
         k -= 1;
@@ -204,31 +222,62 @@ fn lookup_entry_and_kill_aliases(sh: &Shader, copies: &mut Copies, d: InstrId, r
             } else {
                 entry = Some(k);
             }
-        } else if comp & cmp::MAY_ALIAS != 0 {
-            copies.remove(k, &mut entry);
+        } else {
+            /* the dst may alias the write, or (a copy's entry) its source */
+            let src_alias = !copies.e[k].src.is_ssa
+                && comp & cmp::MAY_ALIAS == 0
+                && deref::compare(sh, PASS, copies.e[k].src.deref, d)? & cmp::MAY_ALIAS != 0;
+            if comp & cmp::MAY_ALIAS != 0 || src_alias {
+                copies.remove(k, &mut entry);
+            }
         }
-        /* an entry whose value is a deref is refused when it is made, so
-         * no source can alias the write (:520-525, :594-617) */
+    }
+    /* the other variables of the mode: their sources (:594-617) */
+    if st.has_non_ssa_src_entries {
+        let m = sh.var(var).mode;
+        let mut k = copies.e.len();
+        while k > 0 {
+            k -= 1;
+            let e = copies.e[k];
+            if e.var == var || sh.var(e.var).mode != m || e.src.is_ssa {
+                continue;
+            }
+            if deref::compare(sh, PASS, e.src.deref, d)? & cmp::MAY_ALIAS != 0 {
+                copies.remove(k, &mut entry);
+            }
+        }
     }
     Ok(entry)
 }
 
 /// `get_entry_and_kill_aliases` (:638-651).
-fn get_entry_and_kill_aliases<'a>(sh: &Shader<'_, 'a>, copies: &mut Copies<'a>, d: InstrId) -> R<usize> {
-    match lookup_entry_and_kill_aliases(sh, copies, d, false)? {
+fn get_entry_and_kill_aliases<'a>(sh: &Shader<'_, 'a>, st: &State, copies: &mut Copies<'a>, d: InstrId) -> R<usize> {
+    match lookup_entry_and_kill_aliases(sh, st, copies, d, false)? {
         Some(k) => Ok(k),
         None => copies.create(sh, d),
     }
 }
 
-/// `value_set_from_value` (:675-698) of an SSA value.
-fn value_set_from_value(value: &mut Value, from: &Value, base_index: usize, write_mask: u32) {
-    for i in 0..4 {
-        if write_mask & (1 << i) != 0 {
-            value.def[base_index + i] = from.def[i];
-            value.comp[base_index + i] = from.comp[i];
+/// `value_set_from_value` (:675-698).
+fn value_set_from_value(value: &mut Value, from: &Value, base_index: usize, write_mask: u32) -> R<()> {
+    if from.is_ssa {
+        /* the union's deref and path overlay def[0] and def[1] */
+        if !value.is_ssa && !value.deref.is_none() && (write_mask << base_index) & 0x3 != 0x3 {
+            return refuse("a store of some components over a copy's entry");
         }
+        value.is_ssa = true;
+        for i in 0..4 {
+            if write_mask & (1 << i) != 0 {
+                value.def[base_index + i] = from.def[i];
+                value.comp[base_index + i] = from.comp[i];
+            }
+        }
+    } else {
+        /* a deref value always writes everything */
+        value.is_ssa = false;
+        value.deref = from.deref;
     }
+    Ok(())
 }
 
 /// `nir_vec_scalars` (nir_builder.c:403-425).
@@ -251,25 +300,26 @@ fn instr_remove_cursor(sh: &mut Shader, i: InstrId) -> Cursor {
     at
 }
 
+/// What a load from an entry gives: the value and where the builder's
+/// cursor is after it (`b->cursor`), or `None` when the instruction stays
+/// as it is.
+type Loaded = Option<(Value, Cursor)>;
+
 /// `load_element_from_ssa_entry_value` (:700-735).
-fn load_element_from_ssa_entry_value(
-    sh: &mut Shader,
-    entry: &Entry,
-    intrin: InstrId,
-    index: usize,
-) -> R<Option<Value>> {
+fn load_element_from_ssa_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, index: usize) -> R<Loaded> {
     if entry.src.def[index].is_none() {
         return Ok(None);
     }
     let at = instr_remove_cursor(sh, intrin);
-    let def = channel(&mut Builder::at(sh, at), entry.src.def[index], entry.src.comp[index])?;
-    Ok(Some(ssa_components(def, 1)))
+    let mut b = Builder::at(sh, at);
+    let def = channel(&mut b, entry.src.def[index], entry.src.comp[index])?;
+    Ok(Some((ssa_components(def, 1), b.cursor)))
 }
 
-/// `load_from_ssa_entry_value` (:737-833): the value, or `None` when the
-/// load stays as it is. The load is removed unless the vector built reads
+/// `load_from_ssa_entry_value` (:737-833) for a load or a copy
+/// (`intrin`). The instruction is removed unless the vector built reads
 /// it.
-fn load_from_ssa_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, src: InstrId) -> R<Option<Value>> {
+fn load_from_ssa_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, src: InstrId) -> R<Loaded> {
     if is_array_deref_of_vector(sh, src) {
         if let Some(index) = deref::const_index(sh, src) {
             return load_element_from_ssa_entry_value(sh, entry, intrin, index as usize);
@@ -291,17 +341,19 @@ fn load_from_ssa_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, sr
             all_same = false;
         }
     }
+    let is_load = matches!(sh.instr(intrin).kind, Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. });
     if all_same {
         if value.def[0].is_none() {
             return refuse("a load of a component never stored");
         }
-        sh.instr_remove(intrin);
-        return Ok(Some(value));
+        let at = instr_remove_cursor(sh, intrin);
+        return Ok(Some((value, at)));
     }
-    let load_def = sh.instr(intrin).def;
-    if available != (1 << n) - 1 && available & sh.def_components_read(load_def) == 0 {
+    if available != (1 << n) - 1 && is_load && available & sh.def_components_read(sh.instr(intrin).def) == 0 {
         return Ok(None);
     }
+    let mut b = Builder::at(sh, Cursor::AfterInstr(intrin));
+    let mut load_def = if is_load { b.sh.instr(intrin).def } else { DefId::NONE };
     let mut keep_intrin = false;
     let mut defs = [DefId::NONE; 4];
     let mut comps = [0u8; 4];
@@ -311,16 +363,96 @@ fn load_from_ssa_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, sr
             comps[i] = value.comp[i];
         } else {
             /* re-use a channel of the load */
-            keep_intrin = true;
+            if load_def.is_none() {
+                load_def = deref::build_load(&mut b, entry.dst)?;
+            }
+            if b.sh.def_instr(load_def) == intrin {
+                keep_intrin = true;
+            }
             defs[i] = load_def;
             comps[i] = i as u8;
         }
     }
-    let vec = vec_scalars(&mut Builder::at(sh, Cursor::AfterInstr(intrin)), &defs[..n], &comps[..n])?;
+    let vec = vec_scalars(&mut b, &defs[..n], &comps[..n])?;
+    let at = b.cursor;
     if !keep_intrin {
         sh.instr_remove(intrin);
     }
-    Ok(Some(ssa_components(vec, n as u8)))
+    Ok(Some((ssa_components(vec, n as u8), at)))
+}
+
+/// `specialize_wildcards` (:835-885): `d` (the entry's source) with its
+/// wildcards from `specific` (the load's deref), guided by `guide` (the
+/// entry's dst).
+fn specialize_wildcards(b: &mut Builder, d: &Path, guide: &Path, specific: &Path) -> Result<InstrId, MaliError> {
+    let mut k = 1;
+    let mut ret_tail = d.p[0];
+    while k < d.n {
+        if deref::deref(b.sh, d.p[k]).deref_type == DerefType::ArrayWildcard {
+            break;
+        }
+        ret_tail = d.p[k];
+        k += 1;
+    }
+    let (mut g, mut s) = (1, 1);
+    while k < d.n {
+        if deref::deref(b.sh, d.p[k]).deref_type == DerefType::ArrayWildcard {
+            while g < guide.n && deref::deref(b.sh, guide.p[g]).deref_type != DerefType::ArrayWildcard {
+                g += 1;
+                s += 1;
+            }
+            ret_tail = deref::build_follower(b, ret_tail, specific.p[s])?;
+            g += 1;
+            s += 1;
+        } else {
+            ret_tail = deref::build_follower(b, ret_tail, d.p[k])?;
+        }
+        k += 1;
+    }
+    Ok(ret_tail)
+}
+
+/// `load_from_deref_entry_value` (:887-948): the instruction removed, the
+/// deref it reads from built.
+fn load_from_deref_entry_value(sh: &mut Shader, entry: &Entry, intrin: InstrId, src: InstrId) -> R<Loaded> {
+    let mut value = entry.src;
+    let at = instr_remove_cursor(sh, intrin);
+    let entry_dst_path = deref::path(sh, PASS, entry.dst)?;
+    let src_path = deref::path(sh, PASS, src)?;
+    let mut need_to_specialize_wildcards = false;
+    let mut k = 1;
+    while k < entry_dst_path.n && k < src_path.n {
+        if deref::deref(sh, src_path.p[k]).deref_type == DerefType::Array
+            && deref::deref(sh, entry_dst_path.p[k]).deref_type == DerefType::ArrayWildcard
+        {
+            need_to_specialize_wildcards = true;
+        }
+        k += 1;
+    }
+    if k < entry_dst_path.n {
+        return refuse("an entry longer than the deref it is read for");
+    }
+    let mut b = Builder::at(sh, at);
+    if need_to_specialize_wildcards {
+        let entry_src_path = deref::path(b.sh, PASS, entry.src.deref)?;
+        value.deref = specialize_wildcards(&mut b, &entry_src_path, &entry_dst_path, &src_path)?;
+    }
+    /* a longer source extends the entry's deref */
+    while k < src_path.n {
+        value.deref = deref::build_follower(&mut b, value.deref, src_path.p[k])?;
+        k += 1;
+    }
+    Ok(Some((value, b.cursor)))
+}
+
+/// `try_load_from_entry` (:950-962).
+fn try_load_from_entry(sh: &mut Shader, entry: Option<&Entry>, intrin: InstrId, src: InstrId) -> R<Loaded> {
+    let Some(entry) = entry else { return Ok(None) };
+    if entry.src.is_ssa {
+        load_from_ssa_entry_value(sh, entry, intrin, src)
+    } else {
+        load_from_deref_entry_value(sh, entry, intrin, src)
+    }
 }
 
 /// The `load_deref` case of `copy_prop_vars_block` (:1132-1243).
@@ -352,23 +484,26 @@ fn load_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<'
     }
     let src_entry = lookup_entry_for_deref(sh, copies, src, cmp::A_CONTAINS_B)?;
     let load_def = sh.instr(intrin).def;
-    let loaded = match src_entry {
-        Some((k, _)) => {
-            let e = copies.e[k];
-            load_from_ssa_entry_value(sh, &e, intrin, src)?
-        }
-        None => None,
-    };
-    let value = match loaded {
-        Some(v) => {
-            if sh.instr(intrin).linked {
-                /* the load stays inside the vector built */
-                sh.def_rewrite_uses_after(load_def, v.def[0]);
-            } else {
-                sh.def_rewrite_uses(load_def, v.def[0]);
-            }
+    let e = src_entry.map(|(k, _)| copies.e[k]);
+    let value = match try_load_from_entry(sh, e.as_ref(), intrin, src)? {
+        Some((v, at)) => {
             st.progress = true;
-            v
+            if v.is_ssa {
+                if sh.instr(intrin).linked {
+                    /* the load stays inside the vector built */
+                    sh.def_rewrite_uses_after(load_def, v.def[0]);
+                } else {
+                    sh.def_rewrite_uses(load_def, v.def[0]);
+                }
+                v
+            } else {
+                /* a load of the copy's source instead */
+                let s = sh.instr_src(intrin, 0);
+                let d = sh.instr(v.deref).def;
+                sh.src_rewrite(s, d);
+                sh.instr_insert(at, intrin)?;
+                ssa_components(load_def, num_components)
+            }
         }
         None => ssa_components(load_def, num_components),
     };
@@ -381,8 +516,7 @@ fn load_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<'
         Some(k) => k,
         None => copies.create(sh, vec_src)?,
     };
-    value_set_from_value(&mut copies.e[k].src, &value, vec_index, (1u32 << num_components) - 1);
-    Ok(())
+    value_set_from_value(&mut copies.e[k].src, &value, vec_index, (1u32 << num_components) - 1)
 }
 
 /// The `store_deref` case of `copy_prop_vars_block` (:1245-1326).
@@ -436,9 +570,56 @@ fn store_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<
     }
     let value = ssa_components(sh.src_def(sh.instr_src(intrin, 1)), num_components);
     let wrmask = sh.index(intrin, NirIndex::WriteMask).unwrap_or(0) as u32;
-    let k = get_entry_and_kill_aliases(sh, copies, vec_dst)?;
-    value_set_from_value(&mut copies.e[k].src, &value, vec_index, wrmask);
-    Ok(())
+    let k = get_entry_and_kill_aliases(sh, st, copies, vec_dst)?;
+    value_set_from_value(&mut copies.e[k].src, &value, vec_index, wrmask)
+}
+
+/// The `copy_deref` case of `copy_prop_vars_block` (:1328-1399).
+fn copy_deref<'a>(sh: &mut Shader<'_, 'a>, st: &mut State, copies: &mut Copies<'a>, intrin: InstrId) -> R<()> {
+    let dst = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(intrin, 0)))?;
+    let src = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(intrin, 1)))?;
+    let num_components = deref::vector_elements(deref::deref(sh, dst).ty);
+    let full_mask = (1u32 << num_components) - 1;
+    if deref::compare(sh, PASS, src, dst)? & cmp::EQUAL != 0 {
+        /* a self-copy */
+        sh.instr_remove(intrin);
+        st.progress = true;
+        return Ok(());
+    }
+    let element_of_vector =
+        |sh: &Shader, d: InstrId| is_array_deref_of_vector(sh, d) && deref::const_index(sh, d).is_some();
+    if element_of_vector(sh, src) || element_of_vector(sh, dst) {
+        lookup_entry_and_kill_aliases(sh, st, copies, dst, true)?;
+        return Ok(());
+    }
+    let src_entry = lookup_entry_for_deref(sh, copies, src, cmp::A_CONTAINS_B)?;
+    let e = src_entry.map(|(k, _)| copies.e[k]);
+    let value = match try_load_from_entry(sh, e.as_ref(), intrin, src)? {
+        Some((v, at)) => {
+            /* the copy is removed */
+            if v.is_ssa {
+                deref::build_store(&mut Builder::at(sh, at), dst, v.def[0], full_mask)?;
+            } else {
+                if deref::compare(sh, PASS, v.deref, dst)? & cmp::EQUAL != 0 {
+                    /* it would be a self-copy: gone */
+                    st.progress = true;
+                    return Ok(());
+                }
+                let s = sh.instr_src(intrin, 1);
+                let d = sh.instr(v.deref).def;
+                sh.src_rewrite(s, d);
+                sh.instr_insert(at, intrin)?;
+            }
+            st.progress = true;
+            v
+        }
+        None => {
+            st.has_non_ssa_src_entries = true;
+            Value { deref: src, ..NO_VALUE }
+        }
+    };
+    let k = get_entry_and_kill_aliases(sh, st, copies, dst)?;
+    value_set_from_value(&mut copies.e[k].src, &value, 0, full_mask)
 }
 
 /// `copy_prop_vars_block` (:1008-1450).
@@ -455,7 +636,7 @@ fn copy_prop_vars_block<'a>(
             match op {
                 NirIntrinsic::LoadDeref => load_deref(sh, st, copies, i)?,
                 NirIntrinsic::StoreDeref => store_deref(sh, st, copies, i)?,
-                NirIntrinsic::CopyDeref => return refuse("a copy_deref"),
+                NirIntrinsic::CopyDeref => copy_deref(sh, st, copies, i)?,
                 _ => {}
             }
         }
@@ -464,52 +645,47 @@ fn copy_prop_vars_block<'a>(
     Ok(())
 }
 
-/// `gather_vars_written` (:150-345) of every `if`: the derefs its blocks
-/// store to, in program order, as (the `if`, the deref).
+/// `gather_vars_written` (:150-345) of every `if` and loop: the derefs its
+/// blocks store or copy to, in program order, as (the node, the deref).
 fn gather_vars_written<'a>(
     sh: &Shader<'_, 'a>,
     list: CfList,
-    ifs: &[CfId],
+    outer: &[CfId],
     out: &mut AVec<'a, (CfId, InstrId)>,
 ) -> R<()> {
     let mut c = list.first;
     while !c.is_none() {
-        match sh.cf(c).kind {
+        let inner_lists: [CfList; 2] = match sh.cf(c).kind {
             CfKind::Block(b) => {
                 for i in sh.block_instrs(b) {
                     if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref | NirIntrinsic::CopyDeref, .. } =
                         sh.instr(i).kind
                     {
                         let d = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, 0)))?;
-                        for &f in ifs {
+                        for &f in outer {
                             out.push(sh.arena, (f, d)).map_err(oos)?;
                         }
                     }
                 }
+                c = sh.cf(c).next;
+                continue;
             }
-            CfKind::If { then_list, else_list, .. } => {
-                let mut inner = [CfId::NONE; 16];
-                if ifs.len() >= inner.len() {
-                    return refuse("control flow nested more than 15 deep");
-                }
-                inner[..ifs.len()].copy_from_slice(ifs);
-                inner[ifs.len()] = c;
-                let inner = &inner[..ifs.len() + 1];
-                gather_vars_written(sh, then_list, inner, out)?;
-                gather_vars_written(sh, else_list, inner, out)?;
-            }
+            CfKind::If { then_list, else_list, .. } => [then_list, else_list],
             CfKind::Loop { body, cont, .. } => {
                 if !cont.first.is_none() {
                     return refuse("a loop with a continue construct");
                 }
-                let mut inner = [CfId::NONE; 16];
-                if ifs.len() >= inner.len() {
-                    return refuse("control flow nested more than 15 deep");
-                }
-                inner[..ifs.len()].copy_from_slice(ifs);
-                inner[ifs.len()] = c;
-                gather_vars_written(sh, body, &inner[..ifs.len() + 1], out)?;
+                [body, CfList { first: CfId::NONE, last: CfId::NONE }]
             }
+        };
+        let mut inner = [CfId::NONE; 16];
+        if outer.len() >= inner.len() {
+            return refuse("control flow nested more than 15 deep");
+        }
+        inner[..outer.len()].copy_from_slice(outer);
+        inner[outer.len()] = c;
+        for l in inner_lists {
+            gather_vars_written(sh, l, &inner[..outer.len() + 1], out)?;
         }
         c = sh.cf(c).next;
     }
@@ -518,10 +694,16 @@ fn gather_vars_written<'a>(
 
 /// `invalidate_copies_for_cf_node` (:964-998): the entries the writes
 /// inside `cf` may touch go. No ES 2 instruction sets `written->modes`.
-fn invalidate_copies_for_cf_node(sh: &Shader, copies: &mut Copies, cf: CfId, written: &[(CfId, InstrId)]) -> R<()> {
+fn invalidate_copies_for_cf_node(
+    sh: &Shader,
+    st: &State,
+    copies: &mut Copies,
+    cf: CfId,
+    written: &[(CfId, InstrId)],
+) -> R<()> {
     for &(f, d) in written {
         if f == cf {
-            lookup_entry_and_kill_aliases(sh, copies, d, true)?;
+            lookup_entry_and_kill_aliases(sh, st, copies, d, true)?;
         }
     }
     Ok(())
@@ -545,11 +727,11 @@ fn copy_prop_vars_list<'a>(
                     let mut branch = copies.clone_in(sh)?;
                     copy_prop_vars_list(sh, st, &mut branch, l, written)?;
                 }
-                invalidate_copies_for_cf_node(sh, copies, c, written)?;
+                invalidate_copies_for_cf_node(sh, st, copies, c, written)?;
             }
             CfKind::Loop { body, .. } => {
                 /* before the copy: the body may run more than once */
-                invalidate_copies_for_cf_node(sh, copies, c, written)?;
+                invalidate_copies_for_cf_node(sh, st, copies, c, written)?;
                 let mut inner = copies.clone_in(sh)?;
                 copy_prop_vars_list(sh, st, &mut inner, body, written)?;
             }
@@ -564,7 +746,7 @@ pub fn opt_copy_prop_vars(sh: &mut Shader) -> R<bool> {
     let body = sh.imp.body;
     let mut written = AVec::new();
     gather_vars_written(sh, body, &[], &mut written)?;
-    let mut st = State { progress: false };
+    let mut st = State { progress: false, has_non_ssa_src_entries: false };
     let mut copies = Copies { e: AVec::new() };
     copy_prop_vars_list(sh, &mut st, &mut copies, body, written.as_slice())?;
     Ok(sh.progress(st.progress, metadata::CONTROL_FLOW))
