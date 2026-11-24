@@ -625,24 +625,105 @@ fn clear_pass_flags(sh: &mut Shader) {
     }
 }
 
+/// `uses_preserve_nans` (:1094-1109): whether a use of `d` keeps NaNs (an
+/// `if`, an instruction other than ALU, an ALU instruction that preserves
+/// NaNs).
+fn uses_preserve_nans(sh: &Shader, d: DefId) -> bool {
+    sh.foreach_use_including_if(d).any(|s| match sh.src_parent(s) {
+        super::Parent::If(_) => true,
+        super::Parent::Instr(u) => match sh.instr(u).kind {
+            Kind::Alu { fp_math_ctrl, .. } => fp_math_ctrl & fp::PRESERVE_NAN != 0,
+            _ => true,
+        },
+    })
+}
+
+/// `build_convert_inf_to_nan` (:1111-1118): `x * 0 + x`, exact and
+/// keeping Infs and NaNs (`nir_ffma_weak_imm1`).
+fn build_convert_inf_to_nan(b: &mut Builder, x: DefId) -> R<DefId> {
+    let bits = b.sh.def(x).bits;
+    let zero = b.imm(bits, 0)?;
+    let fma = b.alu(NirOp::FfmaWeak, &[x.into(), zero.into(), x.into()])?;
+    let i = b.sh.def_instr(fma);
+    if let Kind::Alu { ref mut fp_math_ctrl, .. } = b.sh.instr_mut(i).kind {
+        *fp_math_ctrl = fp::PRESERVE_NAN | fp::PRESERVE_INF | fp::EXACT;
+    }
+    Ok(fma)
+}
+
+/// `clone_ssa` (:2652-2812) of the vertex shader's scalar `value` into
+/// the fragment shader at the builder's cursor, for the expressions that
+/// cost nothing: a constant (`nir_build_imm` of all its components) or an
+/// undef (`nir_undef`, at the top), then `nir_channel` of the scalar's
+/// component. A free ALU instruction of constants (a move, a `vec`, an
+/// `fneg`, an `fabs`, an `fsat`) is folded before the link
+/// (`nir_opt_constant_folding` in `gl_nir_opts`): its clone is refused.
+fn clone_ssa(vs: &Shader, b: &mut Builder, value: (DefId, u8)) -> R<DefId> {
+    let (d, c) = value;
+    let i = vs.def_instr(d);
+    let (comps, bits) = (vs.def(d).comps, vs.def(d).bits);
+    let clone = match vs.instr(i).kind {
+        Kind::LoadConst { .. } => {
+            let mut values = [0u64; 16];
+            let n = comps as usize;
+            values[..n].copy_from_slice(&vs.const_values(i)[..n]);
+            b.load_const(bits, &values[..n])?
+        }
+        Kind::Undef => b.undef(comps, bits)?,
+        _ => return refuse("a uniform expression with an instruction to clone"),
+    };
+    if comps > 1 {
+        return Ok(super::nir_builder::channel(b, clone, c)?);
+    }
+    Ok(clone)
+}
+
 /// `propagate_uniform_expressions` (:2888-3006): an output whose stores
 /// all store a uniform expression no costlier than the limit (0 here: a
 /// constant, an undef, or free moves of them) moves into the fragment
-/// shader. Not ported yet: refused when one would move.
-fn propagate_uniform_expressions(vs: &mut Shader, lk: &mut Linkage) -> R<()> {
+/// shader: each load becomes a clone of the value (through an Inf to NaN
+/// conversion when a use keeps NaNs, which interpolation would have made)
+/// and the stores go. Returns whether a consumer load changed.
+fn propagate_uniform_expressions(
+    vs: &mut Shader,
+    fs: &mut Shader,
+    lk: &mut Linkage,
+    progress: &mut Progress,
+) -> R<bool> {
+    let mut consumer_progress = false;
     for i in lk.output_equal.ones() {
-        let Some((value, _)) = lk.slot[i].value else { continue };
+        let Some(value) = lk.slot[i].value else { continue };
         clear_pass_flags(vs);
         let mut cost = 0;
-        if !is_uniform_expression(vs, lk, vs.def_instr(value), &mut cost) {
+        if !is_uniform_expression(vs, lk, vs.def_instr(value.0), &mut cost) {
             continue;
         }
         if cost > 0 {
             continue;
         }
-        return refuse("the link gives the fragment shader a vertex constant");
+        /* colours and texture coordinates are not linked here */
+        clear_pass_flags(vs);
+        /* the consumer's loads (a vertex shader has no output loads) */
+        for k in 0..lk.slot[i].loads.n as usize {
+            let load = lk.slot[i].loads.at[k];
+            let mut b = Builder::at(fs, Cursor::BeforeInstr(load));
+            let mut clone = clone_ssa(vs, &mut b, value)?;
+            let d = fs.instr(load).def;
+            if intrinsic_op(fs, load) == Some(NirIntrinsic::LoadInterpolatedInput) && uses_preserve_nans(fs, d) {
+                let mut b = Builder::at(fs, Cursor::BeforeInstr(load));
+                clone = build_convert_inf_to_nan(&mut b, clone)?;
+            }
+            /* nir_def_replace */
+            fs.def_rewrite_uses(d, clone);
+            fs.instr_remove(load);
+            progress.consumer = true;
+            consumer_progress = true;
+        }
+        lk.slot[i].loads = List::EMPTY;
+        remove_all_stores(vs, lk, i, progress);
+        clear_slot_info_after_removal(lk, i);
     }
-    Ok(())
+    Ok(consumer_progress)
 }
 
 // ---- output deduplication (:3008-3443) ----
@@ -1036,8 +1117,7 @@ pub fn opt_varyings(
     let mut progress = Progress::default();
     let mut lk = init_linkage(vs, fs, &mut progress)?;
     /* part 1 and 2: the passes that only remove varyings */
-    let prop_dedup_consumer_progress = false;
-    propagate_uniform_expressions(vs, &mut lk)?;
+    let prop_dedup_consumer_progress = propagate_uniform_expressions(vs, fs, &mut lk, &mut progress)?;
     deduplicate_outputs(vs, fs, &lk)?;
     if prop_dedup_consumer_progress {
         consumer_opts(fs)?;
