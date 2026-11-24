@@ -80,3 +80,44 @@ fn refusals_are_outside_the_reachable_set() {
     assert_eq!(eval(NirOp::Fsin, 1, 64, &one, &mut dst), None);
     assert_eq!(eval(NirOp::Fadd, 1, 8, &one, &mut dst), None);
 }
+
+/// fold_libm's `expf` and `logf`, which no NIR opcode folds (GLSL IR's
+/// `exp` and `log`): arguments of every path, with the bits glibc 2.44's
+/// `__expf_fma` and `__logf_fma` give on the reference host.
+#[test]
+fn expf_and_logf_are_glibc_s_bits() {
+    use super::fold_libm::{expf, logf};
+    #[rustfmt::skip]
+    let exp: [(u32, u32); 11] = [
+        (0x3f80_0000, 0x402d_f854), // 1
+        (0xbf80_0000, 0x3ebc_5ab2), // -1
+        (0x3e99_999a, 0x3fac_c82d), // 0.3
+        (0x4120_0000, 0x46ac_14ee), // 10
+        (0x42b1_0000, 0x7f4c_dcc4), // 88.5: past 88, still finite
+        (0xc2c8_0000, 0x0000_001b), // -100: a subnormal result
+        (0xc2cf_0000, 0x0000_0001), // -103.5: the may-underflow range
+        (0x42b2_0000, 0x7f80_0000), // 89: overflow
+        (0xc2d0_0000, 0x0000_0000), // -104: underflow
+        (0xff80_0000, 0x0000_0000), // -inf
+        (0x7fc0_0000, 0x7fc0_0000), // NaN
+    ];
+    #[rustfmt::skip]
+    let log: [(u32, u32); 10] = [
+        (0x3f80_0000, 0x0000_0000), // 1
+        (0x4040_0000, 0x3f8c_9f54), // 3
+        (0x3e99_999a, 0xbf9a_1bc8), // 0.3
+        (0x4b00_0001, 0x417f_1403), // 2^23 + 1
+        (0x0000_0001, 0xc2ce_8ed0), // the least subnormal
+        (0x0040_0000, 0xc2b0_0f34), // a subnormal
+        (0x0000_0000, 0xff80_0000), // 0: -inf
+        (0x7f80_0000, 0x7f80_0000), // inf
+        (0xbf80_0000, 0xffc0_0000), // -1: the default NaN
+        (0x3f7f_ffff, 0xb380_0000), // just below 1
+    ];
+    for (x, want) in exp {
+        assert_eq!(expf(f32::from_bits(x)).to_bits(), want, "expf({x:#010x})");
+    }
+    for (x, want) in log {
+        assert_eq!(logf(f32::from_bits(x)).to_bits(), want, "logf({x:#010x})");
+    }
+}
