@@ -1073,8 +1073,15 @@ fn the_link_loop_follows_the_streams() {
                 match mesa.get(at) {
                     None => bad = Some(format!("ours {last} after Mesa's last print")),
                     Some((name, dump)) => {
-                        if name != last || ours != normalise(&parse::impl_of(dump)) {
+                        let theirs = normalise(&parse::impl_of(dump));
+                        if name != last || ours != theirs {
                             bad = Some(format!("print {at} (Mesa {name}, ours {last})"));
+                            if std::env::var("SNIR_LINK_VERBOSE").is_ok() {
+                                for (k, (o, t)) in ours.lines().zip(theirs.lines()).enumerate() {
+                                    let mark = if o == t { " " } else { "*" };
+                                    std::eprintln!("{mark}{k:3} ours  {o}\n{mark}{k:3} mesa  {t}");
+                                }
+                            }
                         }
                     }
                 }
