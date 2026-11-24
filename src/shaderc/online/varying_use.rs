@@ -29,9 +29,9 @@
 //! function (`gl_nir_inline_functions`, gl_nir_linker.c:141-160), so a
 //! function no live statement calls takes its reads along. The other
 //! passes of the round move reads but do not drop one, with one exception:
-//! `do_minmax_prune` (opt_minmax.cpp:356-430) drops an operand of a min or
-//! max that constants make redundant; the shapes that can do it are
-//! refused here.
+//! `do_minmax_prune` (opt_minmax.cpp:330-430) drops an operand of a min or
+//! max that constants make redundant; a stage whose constants can make
+//! one is refused here ([`Scan::crossing`]).
 //!
 //! The statements are the ones `ast_to_hir` makes (ast_to_hir.cpp,
 //! ast_function.cpp of 26.2.1), as far as a read's fate depends on them:
@@ -117,6 +117,7 @@ pub fn scan<'a>(
         blocks: 0,
         cur: 0,
         funcs: AVec::new(),
+        bounded: AVec::new(),
         start: &[],
         items: &[],
     };
@@ -265,6 +266,8 @@ struct Scan<'x, 'a> {
     cur: u32,
     /// Each function definition and its body's block.
     funcs: AVec<'a, (DeclId, u32)>,
+    /// The constant bounds of the stage's max and min calls.
+    bounded: AVec<'a, Bounded>,
     /// The statements of each block, in order: `items[start[b]..start[b + 1]]`.
     start: &'a [u32],
     items: &'a [u32],
@@ -290,6 +293,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                 _ => {}
             }
         }
+        self.crossing()?;
         self.index()?;
         let mut unsure = AVec::new();
         for (i, s) in self.sts.as_slice().iter().enumerate() {
@@ -930,35 +934,100 @@ impl<'x, 'a> Scan<'x, 'a> {
         for &x in ids {
             self.expr(x)?;
         }
-        self.minmax(name, ids, m)?;
         let t = self.temp()?;
         self.stmt(Op::Assign(t), m)?;
+        self.bounds(name, ids, t)?;
         self.push(t)
     }
 
-    /// Refuses a min or max `do_minmax_prune` may drop an operand of
-    /// (opt_minmax.cpp:383-430): a `clamp` whose constant bounds do not
-    /// ascend in every component (its body is `min(max(x, lo), hi)`), and a
-    /// min or max with a constant whose operand is another with a
-    /// constant, over a read of a varying.
-    fn minmax(&self, name: &str, ids: &[ExprId], m: usize) -> S<()> {
-        let folds = |x: &ExprId| self.precs.folds(*x);
-        if name == "clamp" && ids.len() == 3 && !folds(&ids[0]) && folds(&ids[1]) && folds(&ids[2]) {
-            let (lo, hi) = (self.eval(ids[1])?, self.eval(ids[2])?);
-            if !ascending(lo, hi) {
-                return refuse("a clamp whose constant bounds do not ascend (GLSL's do_minmax_prune may drop it)");
+    /// Records the constant bounds of the min, max or clamp call whose
+    /// statement was just made (`clamp`'s body is `min(max(x, lo), hi)`):
+    /// a max's constant is a lower one, a min's an upper one
+    /// ([`Scan::crossing`]).
+    fn bounds(&mut self, name: &str, ids: &[ExprId], ret: u32) -> S<()> {
+        let (lower, upper): (&[usize], &[usize]) = match (name, ids.len()) {
+            ("max", 2) => (&[0, 1], &[]),
+            ("min", 2) => (&[], &[0, 1]),
+            ("clamp", 3) => (&[1], &[2]),
+            _ => return Ok(()),
+        };
+        let args = self.sts[self.sts.len() - 1].reads;
+        let mut pair = [None, None];
+        for (&k, low) in lower.iter().map(|k| (k, true)).chain(upper.iter().map(|k| (k, false))) {
+            let x = ids[k];
+            if !self.precs.folds(x) {
+                continue;
+            }
+            let bound = self.eval(x)?;
+            pair[usize::from(!low)] = Some(bound);
+            self.bounded.push(self.a, Bounded { max: low, bound, ret, args })?;
+        }
+        /* a clamp's own bounds */
+        if let [Some(lo), Some(hi)] = pair {
+            if !ascending(lo, hi) && self.reaches(args, |v| self.vars[v as usize].kind == Kind::Varying)? {
+                return refuse(CROSSING);
             }
         }
-        let bounded = |x: &ExprId| match *self.ast.expr(*x) {
-            Expr::Call { name, args } => {
-                matches!(name, "min" | "max" | "clamp") && args.indices().any(|i| folds(&self.ast.expr_ids[i]))
+        Ok(())
+    }
+
+    /// Whether a variable `pred` holds is among `reads` or what the
+    /// assignments of a variable among them read, and so on.
+    fn reaches(&self, reads: (u32, u32), pred: impl Fn(u32) -> bool) -> S<bool> {
+        let seen = self.a.alloc_filled(self.vars.len(), false)?;
+        let mut work = AVec::new();
+        for &v in &self.reads.as_slice()[reads.0 as usize..(reads.0 + reads.1) as usize] {
+            work.push(self.a, v)?;
+        }
+        while let Some(v) = work.pop() {
+            if core::mem::replace(&mut seen[v as usize], true) {
+                continue;
             }
-            _ => false,
-        };
-        if matches!(name, "min" | "max") && ids.iter().any(folds) && ids.iter().any(bounded) {
-            let varying = self.pending.as_slice()[m..].iter().any(|&v| self.vars[v as usize].kind == Kind::Varying);
-            if varying {
-                return refuse("a min or max with a constant of another one (GLSL's do_minmax_prune may drop it)");
+            if pred(v) {
+                return Ok(true);
+            }
+            for s in self.sts.as_slice() {
+                if let Op::Assign(t) = s.op {
+                    if t == v {
+                        for &r in &self.reads.as_slice()[s.reads.0 as usize..(s.reads.0 + s.reads.1) as usize] {
+                            work.push(self.a, r)?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// `do_minmax_prune` (opt_minmax.cpp:330-430) drops an operand of a min
+    /// whose lower limit is at or above the other operand's (or an
+    /// enclosing min's) upper one, and of a max the other way round; a
+    /// lower limit comes from a max's constant and an upper one from a
+    /// min's. It sees the trees `do_tree_grafting` made, which join a min
+    /// and a max of different statements (`float t = max(v.x, 2.0); ...
+    /// min(t, 1.0)` drops `v`, drawn on the drm-shim). Refused: a max and a
+    /// min whose constants do not ascend in every component, one reading
+    /// the other's result (through any assignment) and the inner one
+    /// reading a varying.
+    fn crossing(&self) -> S<()> {
+        let all = self.bounded.as_slice();
+        for m in all.iter().filter(|b| b.max) {
+            for n in all.iter().filter(|b| !b.max && b.ret != m.ret) {
+                if ascending(m.bound, n.bound) {
+                    continue;
+                }
+                let varying = |v: u32| self.vars[v as usize].kind == Kind::Varying;
+                /* the max inside the min, or the min inside the max */
+                let inner = if self.reaches(n.args, |v| v == m.ret)? {
+                    m
+                } else if self.reaches(m.args, |v| v == n.ret)? {
+                    n
+                } else {
+                    continue;
+                };
+                if self.reaches(inner.args, varying)? {
+                    return refuse(CROSSING);
+                }
             }
         }
         Ok(())
@@ -1398,6 +1467,18 @@ fn vector(b: BaseType<'_>) -> bool {
             | BaseType::BVec(_)
     )
 }
+
+/// A constant bound of a max (lower) or min (upper) call, its result
+/// variable and its arguments' reads ([`Scan::crossing`]).
+#[derive(Clone, Copy)]
+struct Bounded {
+    max: bool,
+    bound: Val,
+    ret: u32,
+    args: (u32, u32),
+}
+
+const CROSSING: &str = "a max's constant at or above a min's it reaches (GLSL's do_minmax_prune may drop an operand)";
 
 /// One component of a constant.
 #[derive(Clone, Copy, PartialEq, Debug)]

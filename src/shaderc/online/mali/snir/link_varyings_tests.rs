@@ -353,12 +353,20 @@ fn the_pairs_and_the_refusals() {
     }
     for (vs, fs, what) in [
         /* do_minmax_prune: `clamp` is `min(max(x, lo), hi)`, and a lower
-         * bound above the upper one makes `x` redundant */
+         * bound above the upper one makes `x` redundant; a max and a min of
+         * two statements are joined by do_tree_grafting first (both drop
+         * `v` on the drm-shim) */
         (
             vs,
             "precision highp float; varying vec4 v; varying vec4 w; \
              void main() { gl_FragColor = clamp(v, 1.0, 0.0) + w; }",
-            "a clamp whose constant bounds do not ascend",
+            "a max's constant at or above a min's",
+        ),
+        (
+            vs,
+            "precision highp float; varying vec4 v; varying vec4 w; \
+             void main() { float t = max(v.x, 2.0); gl_FragColor = w * min(t, 1.0); }",
+            "a max's constant at or above a min's",
         ),
         /* a constant condition of a C library built-in: its value decides
          * which varying stays */
