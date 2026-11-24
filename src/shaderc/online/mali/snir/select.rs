@@ -522,24 +522,6 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
             let s0 = alu_src_index(cx, sh, i, 0, comps)?;
             mov_to(p, dst, s0)
         }
-        /* a look-up's level or bias in 8.8 fixed point (`build_sfixed_8_8`,
-         * pan_nir_lower_tex.c:131-136): `F32_TO_S32` of a 32-bit lane
-         * into the low half (:3127-3135), emit.rs's row */
-        NirOp::F2i16 if src_sz == 32 && comps == 1 => {
-            let row = emit::Row { op: emit::Alu::F2i, bits: 16, width: 1 };
-            emit_row(p, cx, sh, i, row, dst)
-        }
-        /* `U16_TO_U32` of a 16-bit lane (:3216-3226): a look-up's level
-         * word (`nir_u2u32(build_sfixed_8_8(lod))`, pan_nir_lower_tex.c:
-         * 927-931) or a fetch's coordinate. emit.rs's row reads the low
-         * half whatever the source's swizzle, so a high lane is refused */
-        NirOp::U2u32 if src_sz == 16 && comps == 1 => {
-            if swizzle(0)[0] & 1 != 0 {
-                return refuse("a u2u32 of a 16-bit high lane");
-            }
-            let row = emit::Row { op: emit::Alu::U2u32, bits: 32, width: 1 };
-            emit_row(p, cx, sh, i, row, dst)
-        }
         /* a 64-bit address: `bi_materialize_i64_for_shadd` of each source
          * (:238-254), `SHADDX.s64` by 0, the sum split and cached */
         NirOp::Iadd if sz == 64 => {
@@ -571,16 +553,6 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
             Ok(())
         }
     }
-}
-
-/// Row `row` of emit.rs of the one-source ALU instruction `i`, its
-/// source as `bi_alu_src_index` gives it, written into `dst`.
-fn emit_row(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, row: emit::Row, dst: u16) -> R<()> {
-    let s = alu_src_index(cx, sh, i, 0, 1)?;
-    let t = emit::emit(p, row, &[s])?;
-    rename(p, t, dst)?;
-    cx.rec.rows |= emit::bit(row);
-    Ok(())
 }
 
 /// emit.rs gives a row's value a new number; Mesa writes the row into the

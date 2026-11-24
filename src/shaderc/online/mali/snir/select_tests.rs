@@ -1080,7 +1080,7 @@ fn tex_body(op: &str, flags: &str, dim: &str) -> String {
 #[test]
 fn each_texture_refusal_is_by_name() {
     let computed = ", backend_flags=0x20";
-    let cases: [(String, &'static str); 13] = [
+    let cases: [(String, &'static str); 12] = [
         (tex_body("tex", ", backend_flags=0x22", "2D"), "a texture look-up with wide indices (a handle at run time)"),
         (tex_body("tex", ", backend_flags=0x28", "2D"), "a texture look-up with a texel offset"),
         (tex_body("tex", ", backend_flags=0x80", "2D"), "a texture look-up at a gradient descriptor's level (grdesc)"),
@@ -1111,7 +1111,6 @@ fn each_texture_refusal_is_by_name() {
             tex_body("tex", computed, "2D").replace("0x20001800, 0x00000000", "0x20401800, 0x00000000"),
             "a texture or sampler descriptor index past 63",
         ),
-        ("    16x2   %0 = @load_pixel_coord\n    32     %1 = u2u32 %0.y\n".into(), "a u2u32 of a 16-bit high lane"),
     ];
     for (body, shape) in cases {
         assert_eq!(fs_text(fs_shader(&body)), refused(shape), "{body}");

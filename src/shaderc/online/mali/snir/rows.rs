@@ -48,7 +48,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 101] = [
+const ENTRIES: [Entry; 102] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -85,6 +85,7 @@ const ENTRIES: [Entry; 101] = [
     e(NirOp::B2i32, 32, 16, Alu::B2i),
     e(NirOp::F2i32, 32, 32, Alu::F2i),
     e(NirOp::F2i32, 32, 16, Alu::F2i32),
+    e(NirOp::F2i16, 16, 32, Alu::F2i),
     e(NirOp::F2u32, 32, 32, Alu::F2u),
     e(NirOp::I2f32, 32, 32, Alu::I2f),
     e(NirOp::U2f32, 32, 32, Alu::U2f),
@@ -233,6 +234,8 @@ mod tests {
         assert_eq!(r(NirOp::Fadd, 32, 2, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "fadd" }));
         assert_eq!(r(NirOp::U2u32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2u32));
         assert_eq!(r(NirOp::U2u32, 32, 1, 32), Err(PassError::Refused { pass: "bi_emit_alu", shape: "u2u32" }));
+        assert_eq!(r(NirOp::F2i16, 16, 1, 32).map(|x| x.op), Ok(Alu::F2i));
+        assert_eq!(r(NirOp::F2i16, 16, 1, 16), Err(PassError::Refused { pass: "bi_emit_alu", shape: "f2i16" }));
         assert_eq!(r(NirOp::U2f32, 32, 1, 16).map(|x| x.op), Ok(Alu::U2f32));
         assert_eq!(r(NirOp::U2f32, 32, 1, 32).map(|x| x.op), Ok(Alu::U2f));
         assert_eq!(row_of_extract_u16(32, 1, 1).map(|x| x.op), Ok(Alu::Extract16(1)));
