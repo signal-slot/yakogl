@@ -36,8 +36,9 @@
 //!
 //! Refused by name, before the shader changes: an operation `eval` does
 //! not have ([`fold::REFUSED`]) whose sources are all constants or ALU
-//! results (it could become foldable during the walk). The other
-//! intrinsics the C folds (`demote_if`, `terminate_if`, `load_constant`,
+//! results (it could become foldable during the walk). A `demote_if` of
+//! a constant goes (a `demote` in its place when it is true). The other
+//! intrinsics the C folds (`terminate_if`, `load_constant`,
 //! derivatives, votes, shuffles, ballots, the per-vertex and per-primitive
 //! IO) are not in the generated table, and a `load_deref` folds only from a
 //! `nir_var_mem_constant` variable, a mode the core has none of.
@@ -60,6 +61,8 @@ enum Folded {
     Def(DefId),
     /// The instruction changed in place (`NIR_LOWER_INSTR_PROGRESS`).
     Progress,
+    /// The instruction goes (`NIR_LOWER_INSTR_PROGRESS_REPLACE`).
+    Replace,
     None,
 }
 
@@ -346,6 +349,16 @@ fn try_fold_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<Folded> {
     Ok(if progress { Folded::Progress } else { Folded::None })
 }
 
+/// The `demote_if` case of `try_fold_intrinsic` (:268-289): of a constant
+/// condition it goes, a `demote` after it when the condition is true.
+fn try_fold_demote_if(sh: &mut Shader, i: InstrId) -> R<Folded> {
+    let Some(c) = as_load_const(sh, sh.src_def(sh.instr_src(i, 0))) else { return Ok(Folded::None) };
+    if sh.const_values(c)[0] != 0 {
+        Builder::at(sh, Cursor::AfterInstr(i)).intrinsic(NirIntrinsic::Demote, 0, 0, &[], &[])?;
+    }
+    Ok(Folded::Replace)
+}
+
 /// `try_fold_instr` (:596-610).
 fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
     match sh.instr(i).kind {
@@ -359,6 +372,7 @@ fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
             NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::StoreOutput => {
                 try_fold_io(sh, i, op)
             }
+            NirIntrinsic::DemoteIf => try_fold_demote_if(sh, i),
             _ => Ok(Folded::None),
         },
         Kind::Tex(n) => try_fold_tex(sh, i, n),
@@ -429,6 +443,12 @@ pub fn opt_constant_folding(sh: &mut Shader) -> R<bool> {
             Folded::Progress => {
                 progress = true;
                 i = next_from(sh, sh.instr_next(i), block);
+            }
+            Folded::Replace => {
+                let next = sh.instr_next(i);
+                sh.instr_free_and_dce(i);
+                progress = true;
+                i = next_from(sh, next, block);
             }
             Folded::None => i = next_from(sh, sh.instr_next(i), block),
         }
