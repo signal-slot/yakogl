@@ -204,6 +204,56 @@ fn remove_unlinks_and_move_appends_again() {
     assert_eq!(uses(&sh, c.a), [(zi, 1), (yi, 0), (yi, 1), (xi, 0)]);
 }
 
+/// A texture instruction's sources: `nir_tex_instr_remove_src`
+/// (nir.c:1007-1021) unlinks the source and moves each later one down
+/// (`nir_instr_move_src`, nir.c:1704-1714: out of its list, back at the
+/// tail); `nir_tex_instr_add_src` (nir.c:985-1005) moves every source to
+/// a new array, so all of them go to their lists' tails, then adds the
+/// new one.
+#[test]
+fn tex_sources_move_to_the_tails_as_mesa_moves_them() {
+    let mut buf = vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    let c = build(&mut sh);
+    let (xi, yi, zi) = (sh.def_instr(c.x), sh.def_instr(c.y), sh.def_instr(c.z));
+    let srcs = [(TexSrcType::Coord, c.a), (TexSrcType::Projector, c.b), (TexSrcType::Bias, c.a)];
+    let t = sh.tex_create(Tex::new(TexOp::Txb, SamplerDim::D2, AluType::FLOAT32), &srcs, 4, 32).unwrap();
+    let end = sh.after_impl();
+    sh.instr_insert(end, t).unwrap();
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0), (t, 2)]);
+    assert_eq!(sh.tex_src_index(t, TexSrcType::Bias), Some(2));
+
+    /* the projector goes; the bias moves to place 1 and to a's tail */
+    assert_eq!(sh.tex_steal_src(t, TexSrcType::Projector), Some(c.b));
+    assert_eq!(uses(&sh, c.b), [(xi, 1), (zi, 0)]);
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0), (t, 1)]);
+    assert_eq!(sh.instr_num_srcs(t), 2);
+    assert_eq!(sh.src(sh.instr_src(t, 1)).tex_src_type, TexSrcType::Bias);
+    assert_eq!(sh.tex_steal_src(t, TexSrcType::Projector), None);
+
+    /* a new lod: the coordinate and the bias move again, in order */
+    sh.tex_add_src(t, TexSrcType::Lod, c.x).unwrap();
+    assert_eq!(
+        sh.instr_srcs(t).map(|s| sh.src(s).tex_src_type).collect::<Vec<_>>(),
+        [TexSrcType::Coord, TexSrcType::Bias, TexSrcType::Lod]
+    );
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0), (t, 1)]);
+    assert_eq!(uses(&sh, c.x), [(zi, 2), (t, 2)]);
+    sh.tex_remove_src(t, 0);
+    assert_eq!(uses(&sh, c.a), [(xi, 0), (yi, 0), (yi, 1), (zi, 1), (t, 0)]);
+    assert_eq!(uses(&sh, c.x), [(zi, 2), (t, 1)]);
+
+    /* clearing them all leaves none (pan_nir_lower_tex's steal_tex_srcs) */
+    let mut out = [(TexSrcType::None, DefId::NONE); 4];
+    assert_eq!(sh.tex_clear_srcs(t, &mut out), Ok(2));
+    assert_eq!(&out[..2], &[(TexSrcType::Bias, c.a), (TexSrcType::Lod, c.x)]);
+    assert_eq!(uses(&sh, c.x), [(zi, 2)]);
+    assert_eq!(sh.instr_num_srcs(t), 0);
+    sh.tex_add_src(t, TexSrcType::Coord, c.y).unwrap();
+    assert_eq!(uses(&sh, c.y), [(t, 0)]);
+}
+
 /// A phi's sources are linked when it is inserted, in list order
 /// (`nir_phi_instr_add_src` only appends to the phi's list, nir.c:1052;
 /// `nir_foreach_src` walks it, nir_inline_helpers.h:105-111); a source
