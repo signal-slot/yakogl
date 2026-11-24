@@ -1303,44 +1303,79 @@ pub fn opt_varyings(sh: &mut Shader, link: &VaryingLink) -> R<bool> {
     Ok(progress)
 }
 
-/// Whether `d` of a fragment shader is the same in every fragment of a
-/// primitive as `backward_inter_shader_code_motion` sees it (its
-/// `FLAG_INTERP_CONVERGENT`): a constant, an undef, a uniform, or an ALU
-/// result of those. A uniform counts: the link may move it with the
-/// expression (`can_move_uniforms`, nir_opt_varyings.c:2006-2037).
-fn fs_convergent(sh: &Shader, d: DefId, depth: u32) -> R<bool> {
+/// `update_movable_flags` (nir_opt_varyings.c:3806-3990) of the value
+/// `d` of a fragment shader, as far as it decides: `None` when it cannot
+/// move into the vertex shader (`FLAG_UNMOVABLE`), else whether it is
+/// convergent (`FLAG_INTERP_CONVERGENT`) or interpolated. A constant, an
+/// undef and a uniform load are convergent, an interpolated input load is
+/// interpolated (every input here interpolates alike, so no two sources
+/// conflict), and a scalar ALU instruction is movable when each source is
+/// and `can_move_alu_across_interp` (:3734-3787) allows it across an
+/// interpolated source: not exact, no Inf or NaN kept, `fadd`, `fsub`,
+/// `fneg`, `mov`, a product (`fmul`, `ffma`, ...) with a convergent
+/// factor, `fdiv` by a convergent value, `flrp` and `bcsel` by their
+/// rules. A vector ALU instruction and any other intrinsic do not move.
+fn fs_movable(sh: &Shader, d: DefId, depth: u32) -> R<Option<bool>> {
     if depth > 256 {
         return refuse(VARYINGS, "an expression deeper than 256 instructions");
     }
     let i = sh.def_instr(d);
     match sh.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => Ok(true),
-        Kind::Alu { .. } => {
-            for s in sh.instr_srcs(i) {
-                if !fs_convergent(sh, sh.src_def(s), depth + 1)? {
-                    return Ok(false);
+        Kind::LoadConst { .. } | Kind::Undef => Ok(Some(true)),
+        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, .. } => Ok(Some(false)),
+        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
+            let uniform = deref_of(sh, sh.src_def(sh.instr_src(i, 0))).is_some_and(|dr| dr.modes == mode::UNIFORM);
+            Ok(uniform.then_some(true))
+        }
+        Kind::Alu { op, fp_math_ctrl, .. } => {
+            if sh.def(d).comps > 1 {
+                return Ok(None);
+            }
+            let n = op.info().num_inputs as u32;
+            let mut conv = [true; 4];
+            for k in 0..n {
+                match fs_movable(sh, sh.src_def(sh.instr_src(i, k)), depth + 1)? {
+                    None => return Ok(None),
+                    Some(c) => conv[k as usize] = c,
                 }
             }
-            Ok(true)
+            if conv[..n as usize].iter().all(|c| *c) {
+                return Ok(Some(true));
+            }
+            if fp_math_ctrl & (fp::EXACT | fp::PRESERVE_INF | fp::PRESERVE_NAN) != 0 {
+                return Ok(None);
+            }
+            let across = match op {
+                NirOp::Fadd | NirOp::Fsub | NirOp::Fneg | NirOp::Mov => true,
+                NirOp::Fmul
+                | NirOp::Fmulz
+                | NirOp::Ffma
+                | NirOp::FfmaWeak
+                | NirOp::Ffmaz
+                | NirOp::Fmad
+                | NirOp::Fmadz => conv[0] || conv[1],
+                NirOp::Fdiv => conv[1],
+                NirOp::Flrp => (conv[0] && conv[1]) || conv[2],
+                NirOp::Bcsel => conv[0],
+                _ => false,
+            };
+            Ok(across.then_some(false))
         }
-        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
-            Ok(deref_of(sh, sh.src_def(sh.instr_src(i, 0))).is_some_and(|dr| dr.modes == mode::UNIFORM))
-        }
-        _ => Ok(false),
+        _ => Ok(None),
     }
 }
 
 /// Whether the link's `backward_inter_shader_code_motion`
 /// (nir_opt_varyings.c:4497-4800) may move an instruction of the fragment
 /// shader `sh` (its IO lowered and scalar, at `nir_opt_varyings`) into the
-/// vertex shader: an interpolated input load has a use that
-/// `can_move_alu_across_interp` (:3734-3787) allows, an ALU instruction
-/// that is not exact and preserves no Inf or NaN, of `fadd`, `fsub`,
-/// `fneg`, `mov`, a product (`fmul`, `ffma`, ...) with a convergent factor,
-/// `fdiv` by a convergent value, `flrp` and `bcsel` by their rules. The
-/// pass then moves such an instruction when it post-dominates the loads
-/// and does not cost a varying more (`try_move_postdominator`, :4090-4495);
-/// that part is not ported, so `true` means "may": the caller refuses.
+/// vertex shader: an interpolated input load has a use that is movable
+/// ([`fs_movable`]). The pass walks each load's use post-dominators while
+/// they are movable (:4711-4727); every post-dominator depends on the
+/// load through one of its uses, and an instruction with an unmovable
+/// source is unmovable, so with no movable use none moves. The rest of the
+/// choice (the farthest such post-dominator, `try_move_postdominator`,
+/// :4090-4495, which moves it only when it does not cost a varying more)
+/// is not ported, so `true` means "may": the caller refuses.
 pub fn may_move_backward(sh: &Shader) -> R<bool> {
     if sh.stage != Stage::Fragment {
         return Ok(false);
@@ -1353,26 +1388,10 @@ pub fn may_move_backward(sh: &Shader) -> R<bool> {
             }
             for s in sh.foreach_use(sh.instr(i).def) {
                 let super::Parent::Instr(u) = sh.src_parent(s) else { continue };
-                let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(u).kind else { continue };
-                if fp_math_ctrl & (fp::EXACT | fp::PRESERVE_INF | fp::PRESERVE_NAN) != 0 {
+                if !matches!(sh.instr(u).kind, Kind::Alu { .. }) {
                     continue;
                 }
-                let conv = |k: u32| fs_convergent(sh, sh.src_def(sh.instr_src(u, k)), 0);
-                let movable = match op {
-                    NirOp::Fadd | NirOp::Fsub | NirOp::Fneg | NirOp::Mov => true,
-                    NirOp::Fmul
-                    | NirOp::Fmulz
-                    | NirOp::Ffma
-                    | NirOp::FfmaWeak
-                    | NirOp::Ffmaz
-                    | NirOp::Fmad
-                    | NirOp::Fmadz => conv(0)? || conv(1)?,
-                    NirOp::Fdiv => conv(1)?,
-                    NirOp::Flrp => (conv(0)? && conv(1)?) || conv(2)?,
-                    NirOp::Bcsel => conv(0)?,
-                    _ => false,
-                };
-                if movable {
+                if fs_movable(sh, sh.instr(u).def, 0)?.is_some() {
                     return Ok(true);
                 }
             }
@@ -1651,6 +1670,35 @@ impl main {
     32    %6 = b2f32 %5
     32x4  %7 = vec4 %6, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
                @store_output (%7, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+               // succs: b1
+    block b1:
+}
+"
+        ));
+    }
+
+    /// s4_ffma's fragment shader (`v.x * v.y + v.z`) at `nir_opt_varyings`,
+    /// written after cmp_fne's print: the `fadd` may cross an
+    /// interpolation, but its other source, the product of two loads, may
+    /// not, so neither moves. Mesa moves nothing: the pair's vertex
+    /// variants at selection are Mesa's with no expression moved.
+    #[test]
+    fn a_sum_of_an_unmovable_product_does_not_move() {
+        assert!(!may_move(
+            r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x3  %0 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
+    32    %1 = load_const (0x00000000)
+    32x2  %2 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %3 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    32    %4 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    32    %5 = @load_interpolated_input (%2, %1 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    32    %6 = fmul %3, %4
+    32    %7 = fadd %6, %5
+    32x4  %8 = vec4 %7, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
+               @store_output (%8, %1 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
                // succs: b1
     block b1:
 }
