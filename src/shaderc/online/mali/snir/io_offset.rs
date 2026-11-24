@@ -139,9 +139,19 @@ pub fn io_offset(b: &mut Builder, pass: &'static str, deref: DefId, type_size: f
     Ok(offset)
 }
 
+/// `simplify_offset_src` (nir_lower_io.c:340-348): a run-time offset into
+/// an IO variable of one slot is 0, a new constant.
+pub fn simplify_offset_src(b: &mut Builder, offset: DefId, num_slots: u32) -> R<DefId> {
+    if num_slots == 1 && as_const(b.sh, offset).is_none() {
+        return Ok(b.imm(32, 0)?);
+    }
+    Ok(offset)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::io_link::lower_uniforms;
+    use super::super::io_link::{lower_io, lower_uniforms, TypeSize};
+    use super::super::opt_constant_folding::opt_constant_folding;
     use super::super::parse::check;
     use super::super::Stage;
 
@@ -213,6 +223,145 @@ impl main {
                 @store_output (%22, %0 (0x0)) (base=0, range=0, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1 no_signed_zero, xfb())  // gl_Position
     32    %23 = ffma %17, %0 (0.000000), %17 // exact, preserve:inf,nan
                 @store_output (%23, %0 (0x0)) (base=1, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump no_signed_zero, xfb())  // v_color
+                // succs: b1
+    block b1:
+}
+";
+
+    /// An attribute matrix read through a column: the offset is iadd(0,
+    /// column) in vec4 slots, the range and the slots the matrix's two.
+    /// vsattr_matcol (vertex), Mesa's prints before and after the link's
+    /// `nir_lower_io` (`NIR_DEBUG=print_vs` on the drm-shim).
+    #[test]
+    fn an_attribute_column_offsets_the_input_load() {
+        check(Stage::Vertex, ATTRIBUTE_COLUMN_BEFORE, Some(ATTRIBUTE_COLUMN_AFTER), &mut |sh| {
+            lower_io(sh, TypeSize::Vec4)
+        });
+    }
+
+    const ATTRIBUTE_COLUMN_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp mat2 m (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+    decl_var  INTERP_MODE_NONE none mediump vec4 out@v-temp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32     %2 = deref_var &p (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+                @store_deref (%1, %3) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &m (shader_in highp mat2)
+    32     %5 = deref_array &(*%4)[1] (shader_in highp vec2)  // &m[1]
+    32x2   %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &b (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32     %9 = deref_var &out@v-temp (function_temp mediump vec4)
+    32x4  %10 = vec4 %6.x, %6.y, %8.x, %8.y
+                @store_deref (%9, %10) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32    %12 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %13 = @load_deref (%11) (access=none)
+                @store_deref (%12, %13) (wrmask=xyzw, access=none)
+    32    %14 = deref_var &out@v-temp (function_temp mediump vec4)
+    32    %15 = deref_var &v (shader_out mediump vec4)
+    32x4  %16 = @load_deref (%14) (access=none)
+                @store_deref (%15, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+
+    const ATTRIBUTE_COLUMN_AFTER: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp mat2 m (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+    decl_var  INTERP_MODE_NONE none mediump vec4 out@v-temp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001)
+    32     %1 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32     %2 = deref_var &p (shader_in highp vec4)
+    32     %3 = load_const (0x00000000)
+    32x4   %4 = @load_input (%3 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+                @store_deref (%1, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &m (shader_in highp mat2)
+    32     %6 = deref_array &(*%5)[1] (shader_in highp vec2)  // &m[1]
+    32     %7 = load_const (0x00000000)
+    32     %8 = iadd %7 (0x0), %0 (0x1)
+    32x2   %9 = @load_input (%8) (base=0, range=2, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=2)  // m
+    32    %10 = deref_var &b (shader_in highp vec4)
+    32    %11 = load_const (0x00000000)
+    32x4  %12 = @load_input (%11 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // b
+    32    %13 = deref_var &out@v-temp (function_temp mediump vec4)
+    32x4  %14 = vec4 %9.x, %9.y, %12.x, %12.y
+                @store_deref (%13, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32    %16 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %17 = @load_deref (%15) (access=none)
+    32    %18 = load_const (0x00000000)
+                @store_output (%17, %18 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
+    32    %19 = deref_var &out@v-temp (function_temp mediump vec4)
+    32    %20 = deref_var &v (shader_out mediump vec4)
+    32x4  %21 = @load_deref (%19) (access=none)
+    32    %22 = load_const (0x00000000)
+                @store_output (%21, %22 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump, xfb())  // v
+                // succs: b1
+    block b1:
+}
+";
+
+    /// The column's constant offset then moves into the base and the
+    /// location, one slot (`nir_opt_constant_folding`, the link's next
+    /// pass): Mesa's print after it.
+    #[test]
+    fn the_column_offset_folds_into_the_location() {
+        check(Stage::Vertex, ATTRIBUTE_COLUMN_BEFORE, Some(ATTRIBUTE_COLUMN_FOLDED), &mut |sh| {
+            lower_io(sh, TypeSize::Vec4)?;
+            opt_constant_folding(sh)
+        });
+    }
+
+    const ATTRIBUTE_COLUMN_FOLDED: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp mat2 m (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 b (VERT_ATTRIB_GENERIC2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 out@gl_Position-temp
+    decl_var  INTERP_MODE_NONE none mediump vec4 out@v-temp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32     %2 = deref_var &p (shader_in highp vec4)
+    32     %3 = load_const (0x00000000)
+    32x4   %4 = @load_input (%3 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+                @store_deref (%1, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &m (shader_in highp mat2)
+    32     %6 = deref_array &(*%5)[1] (shader_in highp vec2)  // &m[1]
+    32     %7 = load_const (0x00000001 = 0.000000)
+    32     %8 = load_const (0x00000000)
+    32x2   %9 = @load_input (%8 (0x0)) (base=1, range=2, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // m
+    32    %10 = deref_var &b (shader_in highp vec4)
+    32    %11 = load_const (0x00000000)
+    32x4  %12 = @load_input (%11 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC2 slots=1)  // b
+    32    %13 = deref_var &out@v-temp (function_temp mediump vec4)
+    32x4  %14 = vec4 %9.x, %9.y, %12.x, %12.y
+                @store_deref (%13, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &out@gl_Position-temp (function_temp highp vec4)
+    32    %16 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %17 = @load_deref (%15) (access=none)
+    32    %18 = load_const (0x00000000)
+                @store_output (%17, %18 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // gl_Position
+    32    %19 = deref_var &out@v-temp (function_temp mediump vec4)
+    32    %20 = deref_var &v (shader_out mediump vec4)
+    32x4  %21 = @load_deref (%19) (access=none)
+    32    %22 = load_const (0x00000000)
+                @store_output (%21, %22 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump, xfb())  // v
                 // succs: b1
     block b1:
 }
