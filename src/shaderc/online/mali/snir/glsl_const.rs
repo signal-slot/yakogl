@@ -40,11 +40,13 @@
 //! expression of ir_expression_operation.py on `float` (an IEEE single
 //! operation, rounded once; `core`'s `f32` arithmetic is the same on the
 //! host and on the device), `floorf`, `ceilf` and `sqrtf` exact
-//! (`fmath`). The functions Mesa takes from the host's libm: `sinf`,
-//! `cosf`, `exp2f` and `log2f` are glibc's own (fold_libm.rs, step S4);
-//! `acosf` is evaluated only where C fixes the result (C11 Annex F), any
-//! other argument is refused by name. A NaN result is refused (its bits
-//! are the host's).
+//! (`fmath`). The functions Mesa takes from the host's libm (`sinf`,
+//! `cosf`, `exp2f`, `log2f`, `expf`, `logf`, `powf`, `asinf`, `acosf`,
+//! `atanf`, `atan2f`) are glibc 2.44's own, bit for bit (fold_libm.rs). A
+//! NaN result is refused (its bits are the host's); an infinite or
+//! subnormal one is kept, as Mesa's `ir_constant` keeps it
+//! (ir_constant_expression.cpp:689-870 stores the C result as it is, and
+//! glsl_to_nir its bits).
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
@@ -407,16 +409,26 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
             let d = if w == 1 { x[1][0] * x[0][0] } else { dot_f(&x[1], &x[0], w) };
             Ok(each(&|a| a[0] - 2.0 * (d * a[1])))
         }
-        /* the host's libm (ir_expression_operation.py:457-458, :568-569):
-         * glibc's own sinf, cosf, exp2f and log2f, bit for bit (S4's
-         * fold_libm.rs, which nir_opt_constant_folding's port runs too) */
-        ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
-        ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        /* the host's libm (ir_expression_operation.py:455-458, :568-572,
+         * :725, :752; libglsl's object calls the float functions): glibc
+         * 2.44's own, bit for bit (fold_libm.rs, which
+         * nir_opt_constant_folding's port runs too) */
+        ("exp", 1) => Ok(each(&|a| fold_libm::expf(a[0]))),
+        ("log", 1) => Ok(each(&|a| fold_libm::logf(a[0]))),
         ("exp2", 1) => Ok(each(&|a| fold_libm::exp2f(a[0]))),
         ("log2", 1) => Ok(each(&|a| fold_libm::log2f(a[0]))),
-        /* acosf (:571), which fold_libm does not have: the value C11
-         * Annex F fixes, no other */
-        ("acos", 1) => annex_f(x, w, |a| (a == 1.0).then_some(0.0)),
+        ("pow", 2) => Ok(each(&|a| fold_libm::powf(a[0], a[1]))),
+        ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
+        ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        /* `sin(theta) / cos(theta)` (builtin_functions.cpp:6512-6519), a
+         * float division of the two */
+        ("tan", 1) => Ok(each(&|a| fold_libm::sinf(a[0]) / fold_libm::cosf(a[0]))),
+        ("asin", 1) => Ok(each(&|a| fold_libm::asinf(a[0]))),
+        ("acos", 1) => Ok(each(&|a| fold_libm::acosf(a[0]))),
+        ("atan", 1) => Ok(each(&|a| fold_libm::atanf(a[0]))),
+        /* `atan(y, x)`: atan2f(y, x) (:6866-6871, binop's operands in
+         * order, :6454-6471) */
+        ("atan", 2) => Ok(each(&|a| fold_libm::atan2f(a[0], a[1]))),
         _ => Err(constant_call(name)),
     }
 }
@@ -433,17 +445,6 @@ fn dot_width(m: &Module<'_>, v: ValueId) -> Option<usize> {
     }
 }
 
-/// A libm function Mesa calls on constants and fold_libm does not port, at
-/// the arguments C11 Annex F fixes (F.10.1.1 `acos(1)` is `+0`); any other
-/// argument is refused.
-fn annex_f(x: &[[f32; 4]], w: usize, f: impl Fn(f32) -> Option<f32>) -> Result<[f32; 4], &'static str> {
-    let mut r = [0f32; 4];
-    for c in 0..w {
-        r[c] = f(x[0][c]).ok_or("a constant call to acos (Mesa folds it with the host's acosf; not evaluated here)")?;
-    }
-    Ok(r)
-}
-
 /// The refusal of a constant call to the built-in `name` whose body is not
 /// run here.
 fn constant_call(name: &str) -> &'static str {
@@ -458,12 +459,6 @@ fn constant_call(name: &str) -> &'static str {
     named!(
         "radians",
         "degrees",
-        "tan",
-        "asin",
-        "atan",
-        "pow",
-        "exp",
-        "log",
         "step",
         "smoothstep",
         "mix",
