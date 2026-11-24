@@ -306,7 +306,8 @@ fn mem_access_three_varyings() {
 }
 
 /// A 32-bit store on a 2-byte alignment splits into 16-bit halves, which
-/// needs nir_unpack_32_2x16 in nir_extract_bits: refused by name. (The
+/// nir_extract_bits makes with unpack_32_2x16; no Mesa print checks that
+/// form here, so it is refused by name. (The
 /// atomics branch is not reachable with Bifrost's callback, which never
 /// asks for more than the chunk's alignment and size.)
 #[test]
@@ -325,7 +326,11 @@ fn mem_access_refuses_a_split_across_bit_sizes() {
     let mut sh = parse::shader(&arena, Stage::Vertex, BEFORE);
     assert_eq!(
         lower_mem_access_bit_sizes(&mut sh),
-        Err(PassError::Refused { pass: "nir_lower_mem_access_bit_sizes", shape: "nir_extract_bits across bit sizes" })
+        Err(PassError::Refused {
+            pass: "nir_lower_mem_access_bit_sizes",
+            shape:
+                "a chunk of another bit size than the access (no Mesa print checks nir_extract_bits' repacking here)"
+        })
     );
 }
 

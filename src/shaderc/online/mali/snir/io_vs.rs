@@ -708,6 +708,16 @@ fn dup_mem_intrinsic(
     Ok(dup)
 }
 
+/// A chunk of another bit size than the access: `nir_extract_bits` would
+/// split or join its components with the pack and unpack operations. No
+/// GLES access here needs it (Bifrost's callback asks for the access's own
+/// size on its alignment), and no Mesa print checks the form, so it is
+/// refused.
+const SPLIT_ACROSS_BIT_SIZES: PassError = PassError::Refused {
+    pass: "nir_lower_mem_access_bit_sizes",
+    shape: "a chunk of another bit size than the access (no Mesa print checks nir_extract_bits' repacking here)",
+};
+
 /// `lower_mem_load` (:152-292) for loads whose chunks keep the alignment
 /// (the last branch, :265-280); the shifted and the misaligned chunks are
 /// refused.
@@ -748,6 +758,9 @@ fn lower_mem_load(sh: &mut Shader, intrin: InstrId) -> R<bool> {
                 pass: "nir_lower_mem_access_bit_sizes",
                 shape: "a load chunk at a misaligned offset",
             });
+        }
+        if requested.bit_size != bit_size {
+            return Err(SPLIT_ACROSS_BIT_SIZES);
         }
         /* nir_io_offset_iadd without offset_shift: nir_iadd_imm */
         let chunk_offset = iadd_imm(&mut b, offset, chunk_start as u64)?;
@@ -829,6 +842,9 @@ fn lower_mem_store(sh: &mut Shader, intrin: InstrId) -> R<bool> {
                 pass: "nir_lower_mem_access_bit_sizes",
                 shape: "an unaligned store (lowered to atomics)",
             });
+        }
+        if requested.bit_size != bit_size {
+            return Err(SPLIT_ACROSS_BIT_SIZES);
         }
         let packed = extract_bits(
             &mut b,
