@@ -755,7 +755,16 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         }
         let v = self
             .sh
-            .var_create(Var { mode: m, ty, precision, location: loc, location_frac: frac, driver_location, name })
+            .var_create(Var {
+                mode: m,
+                ty,
+                precision,
+                location: loc,
+                location_frac: frac,
+                interpolation: 0,
+                driver_location,
+                name,
+            })
             .map_err(built)?;
         self.vars.push((printed_name, v));
         Ok(())
@@ -1046,8 +1055,16 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             Some(v) => v,
             None => {
                 let ty = Type::vec(BaseType::Float, 1);
-                let var =
-                    Var { mode: 0, ty, precision: 0, location: -1, location_frac: 0, driver_location: 0, name: c };
+                let var = Var {
+                    mode: 0,
+                    ty,
+                    precision: 0,
+                    location: -1,
+                    location_frac: 0,
+                    interpolation: 0,
+                    driver_location: 0,
+                    name: c,
+                };
                 self.sh.var_create(var).map_err(built)?
             }
         };
