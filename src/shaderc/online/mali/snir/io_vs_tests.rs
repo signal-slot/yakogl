@@ -157,21 +157,38 @@ fn sysvals_three_varyings() {
     check_sysvals(SUM3_SYSVALS_IN, SUM3_SYSVALS);
 }
 
-/// A fragment shader is refused by name (its blend constants sysval is
-/// the fragment IO step's).
+/// A fragment shader always uses the blend constants sysval: it takes the
+/// table's first slot and the pass reports progress with no instruction
+/// changed (cmp_fne's fragment shader: Mesa's print after the clean-up
+/// loop's last progress, `nir_opt_dce`, and its print after the pass are
+/// the same text).
 #[test]
-fn sysvals_refuse_a_fragment_shader() {
-    let mut buf = vec![0u8; 1 << 16];
+fn sysvals_of_a_fragment_shader() {
+    const FS: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32x2   %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    1      %3 = fneu %2.x, %2.y // preserve:inf,nan
+    16     %4 = b2f16 %3
+    16     %5 = load_const (0x0000 = 0.000000)
+    16     %6 = load_const (0x3c00 = 1.000000)
+    32     %7 = @load_cumulative_coverage_pan
+    32     %8 = @atest_pan (%7, %6 (1.000000))
+    16x4   %9 = vec4 %4, %5 (0x0), %5 (0x0), %6 (0x3c00)
+    64    %10 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%8, %10, %9) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    let mut buf = vec![0u8; 1 << 20];
     let arena = Arena::new(&mut buf);
-    let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+    let mut sh = parse::shader(&arena, Stage::Fragment, FS);
     let mut table = Sysvals { sysvals: [0; MAX_SYSVAL_COUNT], count: 0 };
-    assert_eq!(
-        lower_sysvals(&mut sh, &mut table),
-        Err(PassError::Refused {
-            pass: "panfrost_nir_lower_sysvals",
-            shape: "panfrost_nir_lower_sysvals on a fragment shader"
-        })
-    );
+    assert_eq!(lower_sysvals(&mut sh, &mut table), Ok(true));
+    assert_eq!(printed(&mut sh), impl_of(FS));
+    assert_eq!(&table.sysvals[..table.count], &[PAN_SYSVAL_BLEND_CONSTANTS]);
 }
 
 const fn vslot(location: u8, section: VaryingSection, offset: i32, alu_type: AluType) -> Option<VaryingSlot> {
