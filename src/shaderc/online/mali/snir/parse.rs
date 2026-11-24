@@ -12,9 +12,10 @@
 //! an ALU instruction's `fp_math_ctrl` comment too. A phi's sources are
 //! added when the whole body is read (a loop header's come from later
 //! blocks). A texture instruction's fields that `print_tex_instr` does
-//! not write (`coord_components`, `is_array`, `is_shadow`, ...) are read
-//! as `nir_tex_instr_create` leaves them. A variable keeps its
-//! interpolation mode. An ALU opcode outside `REACHABLE` (`f2fmp` and
+//! not write are read as `nir_tex_instr_create` leaves them, but
+//! `coord_components`, `is_array`, `is_shadow` and `is_new_style_shadow`,
+//! which follow from its sources ([`tex_fields_from_srcs`]). A variable
+//! keeps its interpolation mode. An ALU opcode outside `REACHABLE` (`f2fmp` and
 //! `f2f32` until milestone M3, the note's section 4.6; the `_pan` compares
 //! of the NIR at selection), which the builder refuses, is made as a `mov`
 //! of the printed size and then given its opcode: the IO passes only carry
@@ -563,6 +564,32 @@ const BUILTIN_TYPE_PREFIXES: [&str; 37] = [
     "void",
     "error",
 ];
+
+/// The fields of a texture instruction `print_tex_instr` does not write,
+/// as `glsl_to_nir` sets them (glsl_to_nir.cpp:2717-2743), from what the
+/// print shows: `coord_components` is the coordinate's components;
+/// `is_array` holds when they are more than the dimension has (a size
+/// query: when its `comps` are; nir_tex_instr_dest_size, nir.c); a
+/// comparator source means a shadow sampler, and a shadow look-up of one
+/// component is a new-style one. A size query of a shadow sampler has no
+/// comparator, so it reads as not shadow (no pass reads `is_shadow` of a
+/// query).
+fn tex_fields_from_srcs(tex: &mut Tex, srcs: &[(TexSrcType, DefId)], comps: u8, def_comps: impl Fn(DefId) -> u8) {
+    let dim_comps = match tex.dim {
+        SamplerDim::D1 | SamplerDim::Buf => 1,
+        SamplerDim::D3 | SamplerDim::Cube => 3,
+        _ => 2,
+    };
+    let coord = srcs.iter().find(|s| s.0 == TexSrcType::Coord).map(|s| def_comps(s.1));
+    tex.coord_components = coord.unwrap_or(0);
+    tex.is_array = match coord {
+        Some(n) => n > dim_comps,
+        None if tex.op == TexOp::Txs => comps > if tex.dim == SamplerDim::Cube { 2 } else { dim_comps },
+        None => false,
+    };
+    tex.is_shadow = srcs.iter().any(|s| s.0 == TexSrcType::Comparator);
+    tex.is_new_style_shadow = tex.is_shadow && comps == 1;
+}
 
 /// A GLSL type name as `glsl_get_type_name` writes it.
 fn glsl_type(s: &str) -> Rd<Type> {
@@ -1141,6 +1168,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 }
             }
         }
+        tex_fields_from_srcs(&mut tex, &srcs, comps, |d| self.sh.def(d).comps);
         self.sh.tex_create(tex, &srcs, comps, bits).map_err(built)
     }
 
