@@ -2267,16 +2267,22 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw,
     }
 
     /// A varying of a constant moves into the fragment shader
-    /// (`propagate_uniform_expressions`).
+    /// (`propagate_uniform_expressions`): the vertex shader stores the
+    /// position only.
     #[test]
-    fn a_constant_varying_is_refused() {
+    fn a_constant_varying_leaves_the_vertex_shader() {
         let t = varying(
             "    32x4  %4 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000)\n               @store_deref (%3, %4) (wrmask=xyzw, access=none)\n",
         );
-        assert_eq!(
-            run(t, Some(fs_v()), &opts(HIGHP)),
-            refused("nir_opt_varyings", "the link gives the fragment shader a vertex constant")
-        );
+        let mut buf = vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, t);
+        let mut fbuf = vec![0u8; 1 << 22];
+        let farena = Arena::new(&mut fbuf);
+        let mut fsh = parse::shader(&farena, Stage::Fragment, fs_v());
+        assert_eq!(vertex(&mut sh, Some(&mut fsh), Variant::Varying, &opts(HIGHP), None), Ok(()));
+        let text = parse::printed(&mut sh);
+        assert!(!text.contains("VARYING_SLOT_VAR0"), "{text}");
     }
 
     /// A varying of a uniform is the same in every vertex: it may become
