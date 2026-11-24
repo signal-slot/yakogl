@@ -121,3 +121,28 @@ fn expf_and_logf_are_glibc_s_bits() {
         assert_eq!(logf(f32::from_bits(x)).to_bits(), want, "logf({x:#010x})");
     }
 }
+
+/// fold_libm's `asinf` (GLSL IR's `asin`), CORE-MATH's correctly rounded
+/// arc-sine: arguments of every path (the tiny one, the fast polynomial,
+/// both slow ones, the two exceptions, out of range, NaN), with the bits of
+/// glibc 2.44 on the reference host.
+#[test]
+fn asinf_is_glibc_s_bits() {
+    use super::fold_libm::asinf;
+    #[rustfmt::skip]
+    let asin: [(u32, u32); 10] = [
+        (0x3f40_0000, 0x3f59_1a99), // 0.75
+        (0xbf40_0000, 0xbf59_1a99), // -0.75
+        (0x3f80_0000, 0x3fc9_0fdb), // 1
+        (0x3e80_0000, 0x3e81_5f4e), // 0.25
+        (0x3200_0000, 0x3200_0000), // 2^-27: x + x * 2^-25
+        (0x3f7f_ffff, 0x3fc9_048a), // just below 1
+        (0x3f2a_b445, 0x3f3a_dc51), // the first exception of e_asinf.c
+        (0xbf08_3a1a, 0xbf0f_a5b2), // the second, negative
+        (0x3f80_0001, 0xffc0_0000), // past 1: the default NaN
+        (0x7fc0_0000, 0x7fc0_0000), // NaN
+    ];
+    for (x, want) in asin {
+        assert_eq!(asinf(f32::from_bits(x)).to_bits(), want, "asinf({x:#010x})");
+    }
+}
