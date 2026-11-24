@@ -1883,6 +1883,52 @@ impl main {
 }
 ",
     },
+    /* calls of constants to exp, log, pow and tan: glibc's expf, logf, powf, and sinf / cosf (tan's body),
+     * bit for bit (fold_libm.rs); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(exp(0.3), log(3.0), pow(2.0, 0.3), tan(3.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x3facc82d, 0x3f8c9f54, 0x3f9d9624, 0xbe11f7b8) = (1.349859, 1.098612, 1.231144, -0.142547)
+               @store_deref (%0, %1 (1.349859, 1.098612, 1.231144, -0.142547)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* a subnormal and an infinite result stay as Mesa's ir_constant has them (only a NaN is refused); Mesa's
+     * last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(exp(-100.0), exp(100.0), log(0.0), pow(0.5, 140.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x0000001b, 0x7f800000, 0xff800000, 0x00000200) = (0.000000, inf, -inf, 0.000000)
+               @store_deref (%0, %1 (0.000000, inf, -inf, 0.000000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
     /* `min(max(x, 0.0), 1.0)` and `max(min(x, 1.0), 0.0)` are GLSL's saturate (opt_algebraic.cpp:318-329): an
      * fsat of x, the constants not read; Mesa's last dump: after nir_inline_functions */
     Case {
@@ -2315,6 +2361,36 @@ fn the_translation_declares_the_locals_as_mesa_does() {
     }
 }
 
+/// GLSL folds a constant call to asin, acos and atan (of one and of two
+/// arguments) with glibc's asinf, acosf, atanf and atan2f. The front end
+/// expands these built-ins with float compares, which the classifier sets
+/// aside, so the fold is checked here on the module itself: each call's
+/// value is the bits of Mesa's load_const (drawn on Mesa 26.2.1's
+/// drm-shim: `gl_Position = a * vec4(asin(0.3), ..)`, its last dump before
+/// nir_lower_vars_to_ssa).
+#[test]
+fn glsl_const_folds_the_inverse_trigonometric_calls_with_glibc_s_bits() {
+    let src =
+        "attribute vec4 a; void main() { gl_Position = a * vec4(asin(0.3), acos(0.3), atan(3.0), atan(1.0, -2.0)); }";
+    let _k = store::test_keep();
+    let got = store::with_scratch(|s| {
+        let l = codegen::lower_source_nir(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
+        let m = &l.module;
+        let folded = super::glsl_const::fold(m, s).expect("folded").expect("something to fold");
+        (0..m.instrs.len())
+            .filter(|&i| {
+                matches!(m.origin_of(crate::shaderc::online::ir::ValueId(i as u32)), Some(Origin::Builtin { .. }))
+            })
+            .map(|i| match folded.instrs[i] {
+                crate::shaderc::online::ir::Op::ConstF32(b) => b[0],
+                ref op => panic!("call {i} not folded: {op:?}"),
+            })
+            .collect::<Vec<u32>>()
+    })
+    .expect("the scratch arena is free");
+    assert_eq!(got, [0x3e9c_00ad, 0x3fa2_0faf, 0x3f9f_e0bb, 0x402b_6374]);
+}
+
 /// A shape outside the class or outside the translation's rules is a
 /// refusal by name.
 #[test]
@@ -2323,7 +2399,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(u32, String, &str)] = &[
         (SHC_STAGE_VERTEX, vs("gl_Position = acos(a);"), "a call to acos"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"), "a value read in one lane into several"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(pow(2.0, 3.0));"), "a constant call to pow (Mesa evaluates it"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(degrees(2.0));"), "a constant call to degrees (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a.x));"), "a call to length of a float"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * normalize(a.x);"), "a call to normalize of a float"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(reflect(a.x, u.x));"), "a call to reflect of floats"),
@@ -2362,7 +2438,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
             "a variable read once for several users",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * acos(0.5);"), "a constant call to acos (Mesa folds it with the host's acosf"),
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * radians(0.5);"), "a constant call to radians (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * mix(1.0, 2.0, 0.5);"), "a constant call to mix (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),
         (
