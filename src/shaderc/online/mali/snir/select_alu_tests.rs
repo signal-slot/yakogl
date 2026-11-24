@@ -170,10 +170,27 @@ fn ult_pan_selects_as_mesa() {
     rows_select_as_mesa(&ULT);
 }
 
+/// `extract_u8` of bytes 0 and 1, `bi_u8_to_u32_to(b, dst, bi_byte(s0, k))`
+/// (bifrost_compile.c:2972-2980), each read by a `u2f32` the passes after
+/// selection fuse into `U8_TO_F32 a.bk` (`bi_fuse_small_int_to_f32`):
+/// intuni_ishr's `float(s & 255)` and `float((s >> 8) & 255)`,
+/// intuni_gcops' byte of an `^`.
+const EXTRACT_U8: [(&str, Row); 3] = [
+    ("intuni_ishr", row(Alu::Extract8(0), 32, 1)),
+    ("intuni_ishr", row(Alu::Extract8(1), 32, 1)),
+    ("intuni_gcops", row(Alu::Extract8(0), 32, 1)),
+];
+
+#[test]
+fn extract_u8_selects_as_mesa() {
+    rows_select_as_mesa(&EXTRACT_U8);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 8] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT];
+    let lists: [&[(&str, Row)]; 9] =
+        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
