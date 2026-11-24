@@ -175,7 +175,7 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
             })?;
         }
         first = false;
-        progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_deref)?;
+        progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_store)?;
         progress |= run.guard(sh, "nir_opt_copy_prop_vars", vars_written_once)?;
         progress |= run.guard(sh, "nir_opt_dead_write_vars", vars_written_once)?;
         run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
@@ -215,7 +215,7 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
         progress |= run.guard(sh, "nir_lower_wrmasks", contiguous_write_masks)?;
         if allow_copies {
-            progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_deref)?;
+            progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_store)?;
         }
         progress |= run.guard(sh, "nir_opt_copy_prop_vars", vars_written_once)?;
         progress |= run.guard(sh, "nir_opt_dead_write_vars", vars_written_once)?;
@@ -1088,6 +1088,27 @@ fn no_array_deref(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
+/// `nir_opt_find_array_copies` finds nothing: it builds a copy only from
+/// stores into a function temporary through an array element
+/// (nir_opt_find_array_copies.c:522-630); loads, and stores elsewhere,
+/// only feed or clear its match state.
+fn no_array_store(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| {
+        let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind else { return Ok(()) };
+        let mut d = sh.src_def(sh.instr_src(i, 0));
+        while let Kind::Deref(dr) = sh.instr(sh.def_instr(d)).kind {
+            if dr.deref_type == DerefType::Var {
+                return Ok(());
+            }
+            if dr.modes & mode::FUNCTION_TEMP != 0 {
+                return refuse(pass, "a store into a local array or matrix element");
+            }
+            d = sh.src_def(sh.instr_src(sh.def_instr(d), 0));
+        }
+        refuse(pass, "an access through a non-deref")
+    })
+}
+
 /// `nir_opt_copy_prop_vars`, `nir_opt_dead_write_vars` and
 /// `nir_opt_combine_stores` find nothing: no variable they track (an
 /// output, a temporary) is stored twice or stored and loaded. Loads of
@@ -1595,8 +1616,25 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
             let e = b.sh.deref_array_create(d, k).unwrap();
             b.insert(e).unwrap();
             assert_eq!(
-                no_array_deref(sh, "nir_opt_find_array_copies"),
-                refused("nir_opt_find_array_copies", "a deref of an array or matrix element")
+                no_array_deref(sh, "nir_split_array_vars"),
+                refused("nir_split_array_vars", "a deref of an array or matrix element")
+            );
+            assert_eq!(no_array_store(sh, "nir_opt_find_array_copies"), Ok(()), "a uniform element is read only");
+        });
+        with_shader(&mut |sh| {
+            /* a component of a local vector, the simplest element */
+            let t = var(sh, mode::FUNCTION_TEMP, 4, 1, "t");
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let d = b.deref_var(t).unwrap();
+            let k = b.imm(32, 0).unwrap();
+            let e = b.sh.deref_array_create(d, k).unwrap();
+            b.insert(e).unwrap();
+            let e = b.sh.instr(e).def;
+            store(&mut b, e, k, 1, 0x1);
+            assert_eq!(
+                no_array_store(sh, "nir_opt_find_array_copies"),
+                refused("nir_opt_find_array_copies", "a store into a local array or matrix element")
             );
         });
         with_shader(&mut |sh| {
