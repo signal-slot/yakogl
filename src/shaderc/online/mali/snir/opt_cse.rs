@@ -24,11 +24,13 @@
 //! so that equal instructions hash alike. As in Mesa, an entry keeps the
 //! hash it had when it was added and a probe compares that first.
 //!
-//! Refused by name, before the shader changes: more than one block (a
-//! match must dominate the instruction, `nir_block_dominates`, and the
-//! core has no dominance yet; the late calls meet the vertex shader's
-//! IDVS `if`, see `opt_sink`), a cast or `ptr_as_array` deref (the core
-//! has none of their fields), and what `nir_intrinsic_can_reorder` refuses.
+//! A match must dominate the instruction (`nir_block_dominates`, from
+//! [`Shader::calc_dominance`]); one that does not takes the instruction's
+//! place in the set.
+//!
+//! Refused by name, before the shader changes: a cast or `ptr_as_array`
+//! deref (the core has none of their fields), and what
+//! `nir_intrinsic_can_reorder` refuses.
 
 use super::super::MaliError;
 use super::opcodes::op_is;
@@ -208,7 +210,7 @@ fn tex_small_fields_equal(a: &super::Tex, b: &super::Tex) -> bool {
 }
 
 /// `nir_instrs_equal` (:588-808).
-fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
+pub(super) fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
     let (x, y) = (sh.instr(i1), sh.instr(i2));
     match (x.kind, y.kind) {
         (Kind::Alu { op: o1, nsw: s1, nuw: u1, .. }, Kind::Alu { op: o2, nsw: s2, nuw: u2, .. }) => {
@@ -327,7 +329,7 @@ impl InstrSet<'_> {
 }
 
 /// `nir_instr_set_add_or_rewrite` (:828-877) with nir_opt_cse's
-/// `dominates` (nir_opt_cse.c:72-76, [`Shader::flat_block_dominates`]):
+/// `dominates` (nir_opt_cse.c:72-76, [`Shader::block_dominates`]):
 /// a match that dominates `i` takes `i`'s uses and the union of the flags
 /// that do not decide equality; one that does not is replaced in the set
 /// by `i`.
@@ -339,7 +341,7 @@ fn add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> R<bool> {
     if found == i {
         return Ok(false);
     }
-    if !sh.flat_block_dominates(sh.instr(found).block, sh.instr(i).block) {
+    if !sh.block_dominates(sh.instr(found).block, sh.instr(i).block) {
         set.entries[slot].0 = i;
         return Ok(false);
     }
@@ -372,8 +374,7 @@ fn add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> R<bool> {
 
 /// `nir_opt_cse` (nir_opt_cse.c:79-115): true when an instruction went.
 pub fn opt_cse(sh: &mut Shader) -> R<bool> {
-    sh.flat_ifs(PASS)?;
-    sh.index_blocks();
+    sh.calc_dominance();
     let mut n = 0usize;
     let mut block = sh.start_block();
     while !block.is_none() {
@@ -458,16 +459,6 @@ mod tests {
     #[test]
     fn a_constant_before_the_if_takes_its_equals() {
         check(Stage::Vertex, IF_BEFORE, Some(IF_AFTER), &mut opt_cse);
-    }
-
-    /// An `if` inside an `if` is refused: the dominance here is the one of
-    /// the IDVS `if`s ([`super::super::Shader::flat_ifs`]).
-    #[test]
-    fn a_nested_if_is_refused() {
-        assert_eq!(
-            run(Stage::Vertex, NESTED, &mut opt_cse),
-            Err(PassError::Refused { pass: "nir_opt_cse", shape: "an if with control flow inside" })
-        );
     }
 
     /// `nir_intrinsic_can_reorder` refuses a `load_deref` of a system value
@@ -655,28 +646,6 @@ impl main {
     }
     block b3:  // preds: b1 b2, succs: b4
     block b4:
-}
-";
-
-    const NESTED: &str = r"impl main {
-    block b0:   // preds:
-    32     %0 = @load_shader_output_pan
-    1      %1 = ine %0, %0
-                // succs: b1 b2
-    if %1 {
-        block b1:   // preds: b0
-                    // succs: b2 b3
-        if %1 {
-            block b2:  // preds: b1, succs: b4
-        } else {
-            block b3:  // preds: b1, succs: b4
-        }
-        block b4:  // preds: b2 b3, succs: b6
-    } else {
-        block b5:  // preds: b0, succs: b6
-    }
-    block b6:  // preds: b4 b5, succs: b7
-    block b7:
 }
 ";
 }
