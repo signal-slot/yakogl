@@ -146,3 +146,88 @@ fn asinf_is_glibc_s_bits() {
         assert_eq!(asinf(f32::from_bits(x)).to_bits(), want, "asinf({x:#010x})");
     }
 }
+
+/// fold_libm's `acosf` and `atanf` (GLSL IR's `acos` and `atan`),
+/// CORE-MATH's correctly rounded ones: arguments of every path (acosf: the
+/// tiny one, the fast polynomial, its accurate fallback below and above
+/// 0.5, the two exceptions, past 0x1.c2a1dcp-1, +-1, out of range, NaN;
+/// atanf: the two tiny ones, below and above 1, past 0x1.e00a3p+25,
+/// infinity, zeros, NaN), with the bits of glibc 2.44 on the reference host.
+#[test]
+fn acosf_and_atanf_are_glibc_s_bits() {
+    use super::fold_libm::{acosf, atanf};
+    #[rustfmt::skip]
+    let acos: [(u32, u32); 15] = [
+        (0x3e99_999a, 0x3fa2_0faf), // 0.3
+        (0xbe99_999a, 0x3ff0_1006), // -0.3
+        (0x3f40_0000, 0x3f39_051d), // 0.75
+        (0xbf40_0000, 0x401a_ce93), // -0.75
+        (0x3e80_0040, 0x3fa8_b7f6), // the fast path's bounds differ, below 0.5
+        (0x3f00_00ec, 0x3f86_0a0a), // the fast path's bounds differ, above 0.5
+        (0x3f73_3333, 0x3ea2_9749), // 0.95
+        (0xbf73_3333, 0x4034_bcf1), // -0.95
+        (0x3f80_0000, 0x0000_0000), // 1
+        (0xbf80_0000, 0x4049_0fdb), // -1
+        (0x1c00_0000, 0x3fc9_0fdb), // 2^-71: pi/2
+        (0x3288_85a3, 0x3fc9_0fdb), // the first exception of e_acosf.c
+        (0x3982_6222, 0x3fc9_07b5), // the second
+        (0x3fc0_0000, 0xffc0_0000), // 1.5: the default NaN
+        (0x7fc0_0000, 0x7fc0_0000), // NaN
+    ];
+    #[rustfmt::skip]
+    let atan: [(u32, u32); 13] = [
+        (0x3080_0000, 0x3080_0000), // 2^-30: x - x * |x|
+        (0x3580_0000, 0x3580_0000), // 2^-20: x - x^3 / 3
+        (0x3f00_0000, 0x3eed_6338), // 0.5
+        (0xbf00_0000, 0xbeed_6338), // -0.5
+        (0x3f80_0000, 0x3f49_0fdb), // 1
+        (0x4040_0000, 0x3f9f_e0bb), // 3
+        (0xc040_0000, 0xbf9f_e0bb), // -3
+        (0x4c70_0518, 0x3fc9_0fdb), // past 0x1.e00a3p+25: pi/2
+        (0xcc70_0517, 0xbfc9_0fda), // the last argument below it, negative
+        (0x7f80_0000, 0x3fc9_0fdb), // inf
+        (0x0000_0000, 0x0000_0000), // 0
+        (0x8000_0000, 0x8000_0000), // -0
+        (0x7fc0_0000, 0x7fc0_0000), // NaN
+    ];
+    for (x, want) in acos {
+        assert_eq!(acosf(f32::from_bits(x)).to_bits(), want, "acosf({x:#010x})");
+    }
+    for (x, want) in atan {
+        assert_eq!(atanf(f32::from_bits(x)).to_bits(), want, "atanf({x:#010x})");
+    }
+}
+
+/// fold_libm's `atan2f` (GLSL IR's `atan(y, x)`), CORE-MATH's correctly
+/// rounded one: `(y, x)` of every path (each quadrant, |y| above and below
+/// |x|, the signed zeros, the infinities, the tiny quotient with and
+/// without its boundary case, the accurate path, an underflow, NaN), with
+/// the bits of glibc 2.44 on the reference host.
+#[test]
+fn atan2f_is_glibc_s_bits() {
+    use super::fold_libm::atan2f;
+    #[rustfmt::skip]
+    let atan2: [(u32, u32, u32); 18] = [
+        (0x3f80_0000, 0xc000_0000, 0x402b_6374), // (1, -2)
+        (0xbf80_0000, 0xbf80_0000, 0xc016_cbe4), // (-1, -1): -3pi/4
+        (0x4040_0000, 0x3f00_0000, 0x3fb3_ec43), // (3, 0.5)
+        (0x3e80_0000, 0x4000_0000, 0x3dfe_add5), // (0.25, 2)
+        (0x0000_0000, 0xbf80_0000, 0x4049_0fdb), // (0, -1): pi
+        (0x8000_0000, 0xbf80_0000, 0xc049_0fdb), // (-0, -1): -pi
+        (0x0000_0000, 0x0000_0000, 0x0000_0000), // (0, 0)
+        (0x8000_0000, 0x8000_0000, 0xc049_0fdb), // (-0, -0): -pi
+        (0x0000_0000, 0x3f80_0000, 0x0000_0000), // (0, 1)
+        (0x3f80_0000, 0x7f80_0000, 0x0000_0000), // (1, inf)
+        (0x3f80_0000, 0xff80_0000, 0x4049_0fdb), // (1, -inf)
+        (0x7f80_0000, 0xff80_0000, 0x4016_cbe4), // (inf, -inf): 3pi/4
+        (0xff80_0000, 0x3f80_0000, 0xbfc9_0fdb), // (-inf, 1)
+        (0x3080_0000, 0x3f80_0000, 0x3080_0000), // (2^-30, 1): the tiny boundary case
+        (0x3080_0001, 0x3f80_0000, 0x3080_0001), // the tiny quotient, no boundary
+        (0x39e8_9769, 0x3f80_0000, 0x39e8_9768), // the accurate path
+        (0x0000_0001, 0x7f7f_ffff, 0x0000_0000), // an underflow to 0
+        (0x7fc0_0000, 0x3f80_0000, 0x7fc0_0000), // NaN
+    ];
+    for (y, x, want) in atan2 {
+        assert_eq!(atan2f(f32::from_bits(y), f32::from_bits(x)).to_bits(), want, "atan2f({y:#010x}, {x:#010x})");
+    }
+}

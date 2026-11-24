@@ -310,6 +310,7 @@ fn the_pairs_and_the_refusals() {
     let vs = "attribute vec4 p; varying vec4 v; varying vec4 w; void main() { gl_Position = p; v = p; w = p; }";
     let w_only = &[("v", -1, -1), ("w", 32, 32)][..];
     let both = &[("v", 32, 32), ("w", 33, 33)][..];
+    let v_only = &[("v", 32, 32), ("w", -1, -1)][..];
     for (body, pairs) in [
         /* a literal condition: the branch it takes */
         ("void main() { if (false) gl_FragColor = v; else gl_FragColor = w; }", w_only),
@@ -317,6 +318,12 @@ fn the_pairs_and_the_refusals() {
          * (do_if_simplification's constant_expression_value) */
         ("void main() { const bool k = false; if (k) gl_FragColor = v; else gl_FragColor = w; }", w_only),
         ("const float c = 2.0; void main() { if (c * 0.5 > 2.0) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        /* a constant condition of a built-in Mesa folds with the host's
+         * acosf, atanf or atan2f: glibc's values (fold_libm.rs) */
+        ("void main() { if (acos(0.5) > 1.0) gl_FragColor = v; else gl_FragColor = w; }", v_only),
+        ("void main() { if (atan(1.0) < 0.7) gl_FragColor = v; else gl_FragColor = w; }", w_only),
+        ("void main() { if (atan(1.0, -1.0) > 2.0) gl_FragColor = v; else gl_FragColor = w; }", v_only),
+        ("void main() { if (atan(-1.0, -1.0) > -2.0) gl_FragColor = v; else gl_FragColor = w; }", w_only),
         /* an if with nothing in it goes, its condition with it */
         ("void main() { if (v.x > 0.5) {} gl_FragColor = w; }", w_only),
         /* an initializer's read stays (its assignment_tmp is read) */
@@ -368,12 +375,13 @@ fn the_pairs_and_the_refusals() {
              void main() { float t = max(v.x, 2.0); gl_FragColor = w * min(t, 1.0); }",
             "a max's constant at or above a min's",
         ),
-        /* a constant condition of a C library built-in the scan does not
-         * fold (acosf): its value decides which varying stays */
+        /* a constant condition of a built-in the scan does not fold
+         * (radians, a body of Mesa's own): its value decides which varying
+         * stays */
         (
             vs,
             "precision highp float; varying vec4 v; varying vec4 w; \
-             void main() { if (acos(0.5) > 1.0) gl_FragColor = v; else gl_FragColor = w; }",
+             void main() { if (radians(60.0) > 1.0) gl_FragColor = v; else gl_FragColor = w; }",
             "on which a varying's use depends",
         ),
         (
