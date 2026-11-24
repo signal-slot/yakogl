@@ -6,7 +6,9 @@
 
 use super::parse::check;
 use super::Stage;
-use super::{lower_vars_to_ssa, opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader};
+use super::{
+    lower_phis_to_scalar, lower_vars_to_ssa, opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader,
+};
 
 /// A compare nothing reads goes from a loop body; the counter's `iadd`,
 /// read only by the header phi through the back edge, stays because the
@@ -74,6 +76,18 @@ fn a_constant_demote_if_folds() {
 #[test]
 fn locals_stored_in_a_loop_become_phis() {
     check(Stage::Fragment, VARS_BEFORE, Some(VARS_AFTER), &mut lower_vars_to_ssa::lower_vars_to_ssa);
+}
+
+/// A vector header phi becomes scalar phis, each source a `mov` of its
+/// channel at the end of its predecessor, and a `vec4` after the phis
+/// takes its uses (the state tracker's default filter).
+/// deqp_loops3_fs_for_highp_40 (fragment), the 1st nir_lower_phis_to_scalar
+/// (st_glsl_to_nir.cpp:326).
+#[test]
+fn a_vector_header_phi_is_scalarized() {
+    check(Stage::Fragment, PHIS_BEFORE, Some(PHIS_AFTER), &mut |sh: &mut Shader| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Default)
+    });
 }
 
 const DCE_LOOP_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
@@ -688,6 +702,91 @@ const VARS_AFTER: &str = r"impl main {
     32x4  %36 = mov %14
                 @store_deref (%34, %36) (wrmask=xyzw, access=none)
                 // succs: b6
+    block b6:
+}
+";
+const PHIS_BEFORE: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000028 = 40)
+    32     %2 = load_const (0x00000001)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x4   %4 = @load_interpolated_input (%3, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %5 = mov %4.x
+    32     %6 = mov %4.y
+    32     %7 = mov %4.z
+    32     %8 = mov %4.w
+    32x4   %9 = vec4 %5, %6, %7, %8
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32x4  %10 = phi b0: %9, b4: %12
+        32    %11 = phi b0: %0 (0x0), b4: %13
+        32x4  %12 = fmul %10, %9
+        32    %13 = iadd %11, %2 (0x1)
+        1     %14 = ige %13, %1 (0x28)
+                    // succs: b2 b3
+        if %14 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:// preds: b2
+    @store_output (%12, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+    // succs: b6
+    block b6:
+}
+";
+const PHIS_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000028 = 40)
+    32     %2 = load_const (0x00000001)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x4   %4 = @load_interpolated_input (%3, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)
+    32     %5 = mov %4.x
+    32     %6 = mov %4.y
+    32     %7 = mov %4.z
+    32     %8 = mov %4.w
+    32x4   %9 = vec4 %5, %6, %7, %8
+    32    %10 = mov %9.x
+    32    %11 = mov %9.y
+    32    %12 = mov %9.z
+    32    %13 = mov %9.w
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %14 = phi b0: %10, b4: %23
+        32    %15 = phi b0: %11, b4: %24
+        32    %16 = phi b0: %12, b4: %25
+        32    %17 = phi b0: %13, b4: %26
+        32    %18 = phi b0: %0 (0x0), b4: %21
+        32x4  %19 = vec4 %14, %15, %16, %17
+        32x4  %20 = fmul %19, %9
+        32    %21 = iadd %18, %2 (0x1)
+        1     %22 = ige %21, %1 (0x28)
+                    // succs: b2 b3
+        if %22 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %23 = mov %20.x
+        32    %24 = mov %20.y
+        32    %25 = mov %20.z
+        32    %26 = mov %20.w
+                    // succs: b1
+    }
+    block b5:// preds: b2
+    @store_output (%20, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+    // succs: b6
     block b6:
 }
 ";
