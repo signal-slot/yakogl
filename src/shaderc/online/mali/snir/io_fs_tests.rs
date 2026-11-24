@@ -331,44 +331,23 @@ const SYSVAL: &str = r"impl main {
 }
 ";
 
-/// A texture look-up is an instruction these passes were not checked
-/// with; so is an intrinsic outside `KNOWN`.
+/// A texture look-up is passed over (Mesa's pass walks the intrinsics
+/// only); an intrinsic outside `KNOWN` is one these passes were not
+/// checked with.
 #[test]
-fn fragcolor_refuses_a_look_up_and_a_system_value() {
+fn fragcolor_passes_a_look_up_and_refuses_a_system_value() {
     let mut buf = std::vec![0u8; 1 << 16];
     let arena = Arena::new(&mut buf);
     let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
     let at = sh.after_impl();
     let mut b = Builder::at(&mut sh, at);
     let coord = b.load_const(32, &[0, 0]).unwrap();
-    let tex = Tex {
-        op: TexOp::Tex,
-        dim: SamplerDim::D2,
-        dest_type: AluType::FLOAT32,
-        coord_components: 2,
-        is_array: false,
-        is_shadow: false,
-        is_new_style_shadow: false,
-        is_sparse: false,
-        component: 0,
-        array_is_lowered_cube: false,
-        is_gather_implicit_lod: false,
-        skip_helpers: false,
-        tg4_offsets: [[0; 2]; 4],
-        texture_non_uniform: false,
-        sampler_non_uniform: false,
-        embedded_sampler: false,
-        offset_non_uniform: false,
-        can_speculate: false,
-        texture_index: 0,
-        sampler_index: 0,
-        backend_flags: 0,
-    };
+    let mut tex = Tex::new(TexOp::Tex, SamplerDim::D2, AluType::FLOAT32);
+    tex.coord_components = 2;
     let i = b.sh.tex_create(tex, &[(TexSrcType::Coord, coord)], 4, 32).unwrap();
     b.insert(i).unwrap();
     let mut info = FsInfo::default();
-    let err = nir_lower_fragcolor(&mut sh, 8, &mut info).unwrap_err();
-    assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "a texture look-up" });
+    assert_eq!(nir_lower_fragcolor(&mut sh, 8, &mut info), Ok(false));
 
     let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 8, &mut info));
     assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "load_sample_id" });
