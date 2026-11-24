@@ -586,6 +586,33 @@ fn location(s: &str) -> Rd<i32> {
     num(s, "a location name")
 }
 
+/// The qualifier words `print_var_decl` writes before a variable's mode
+/// (nir_print.c:962-976), in its order.
+const VAR_QUALIFIERS: [&str; 10] = [
+    "bindless",
+    "centroid",
+    "sample",
+    "patch",
+    "invariant",
+    "per_view",
+    "per_primitive",
+    "per_vertex",
+    "ray_query",
+    "fb_fetch_output",
+];
+
+/// A `decl_var` line's text after `decl_var `, split into its qualifier
+/// words (each followed by a space) and the rest from the mode on.
+pub(super) fn decl_qualifiers(rest: &str) -> (&str, &str) {
+    let mut at = 0;
+    for q in VAR_QUALIFIERS {
+        if rest[at..].starts_with(q) && rest[at + q.len()..].starts_with(' ') {
+            at += q.len() + 1;
+        }
+    }
+    (&rest[..at], &rest[at..])
+}
+
 impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     /// The def the text calls `%n`, read before.
     fn def(&self, n: usize) -> Rd<DefId> {
@@ -600,6 +627,18 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
     /// a temporary has an empty mode: a shader temporary before the impl,
     /// a function temporary in it.
     fn decl_var(&mut self, rest: &'static str, in_impl: bool) -> Rd<()> {
+        let (qualifiers, rest) = decl_qualifiers(rest);
+        for q in qualifiers.split_whitespace() {
+            /* `invariant` is read and dropped ([`Var`] has none): no pass
+             * of the pipeline reads `data.invariant` (nir_propagate_invariant
+             * is not run; nir_unlower_io_to_vars.c:450 only carries it to the
+             * variables it makes). The others would change what a pass
+             * does (a `centroid` input's barycentrics), so they stop the
+             * reader. */
+            if q != "invariant" {
+                return Err(format!("the variable qualifier `{q}`"));
+            }
+        }
         let (mode_name, rest) = match rest.strip_prefix(' ') {
             Some(r) => ("", r),
             None => rest.split_once(' ').ok_or_else(|| String::from("a variable declaration"))?,
@@ -1518,4 +1557,35 @@ impl main {
         .collect();
     assert_eq!(vars, [4, 3, 1, 2]);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// An `invariant` variable reads (the qualifier is dropped: no pass of the
+/// pipeline reads it); another qualifier stops the reader by its name
+/// (deqp_loops2_vs_inv_highp_1's `a_input` and `gl_Position`, cut).
+#[test]
+fn an_invariant_variable_reads() {
+    const TEXT: &str = "shader: MESA_SHADER_VERTEX
+name: GLSL1
+decl_var invariant shader_in INTERP_MODE_NONE none highp vec4 a_input (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var invariant shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &a_input (shader_in highp vec4)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Vertex, TEXT);
+    assert_eq!(sh.var(VarId(0)).mode, mode::SHADER_IN);
+    assert_eq!(sh.var(VarId(1)).location, 0);
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+    let centroid: &'static str =
+        std::boxed::Box::leak(TEXT.replacen("invariant shader_in", "centroid shader_in", 1).into_boxed_str());
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    assert_eq!(try_shader(&arena, Stage::Vertex, centroid).err().as_deref(), Some("the variable qualifier `centroid`"));
 }

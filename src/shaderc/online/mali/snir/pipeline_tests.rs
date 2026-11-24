@@ -129,10 +129,15 @@ fn undeclared(ssa: &str, mode: &str) -> Vec<(String, String, String)> {
 
 /// The `decl_var` line of the variable `name` of `mode`.
 fn decl_line<'t>(ssa: &'t str, mode: &str, name: &str) -> Option<&'t str> {
-    ssa.lines().find(|l| {
-        l.strip_prefix("decl_var ").and_then(|r| r.strip_prefix(mode)).is_some_and(|r| r.starts_with(' '))
-            && l.contains(&format!(" {name} ("))
-    })
+    ssa.lines().find(|l| decl_mode_is(l, mode) && l.contains(&format!(" {name} (")))
+}
+
+/// Whether `line` declares a variable of `mode`, after the qualifiers
+/// `print_var_decl` writes before the mode ([`parse::decl_qualifiers`]).
+fn decl_mode_is(line: &str, mode: &str) -> bool {
+    line.strip_prefix("decl_var ")
+        .and_then(|r| parse::decl_qualifiers(r).1.strip_prefix(mode))
+        .is_some_and(|r| r.starts_with(' '))
 }
 
 /// The `VARYING_SLOT_VAR<n>` location of a `decl_var` line, as a
@@ -181,8 +186,7 @@ fn at_temporary_places(ssa: &str, mode: &str, places: &[(String, Place)]) -> Res
 /// (`VARYING_SLOT_*`, first component, `GLSL_PRECISION_*`).
 fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
     let mut out = Vec::new();
-    let head = format!("decl_var {mode} ");
-    for l in ssa.lines().filter(|l| l.starts_with(&head)) {
+    for l in ssa.lines().filter(|l| decl_mode_is(l, mode)) {
         let Some((_, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
         let mut it = loc.splitn(2, '.');
         let Some(n) = it.next().and_then(|n| n.parse::<u8>().ok()) else { continue };
