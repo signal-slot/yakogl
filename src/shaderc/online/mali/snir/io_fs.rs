@@ -410,11 +410,31 @@ fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingS
 /// than one colour output (gl_FragData[n], n > 0) or a dual-source one;
 /// `FRAG_RESULT_COLOR` (a shader `nir_lower_fragcolor` has not run on); an
 /// integer colour; a store of fewer than four components or at a component
-/// other than x; an indirect store; a shader without a colour store; one
-/// that already has the Panfrost output intrinsics; `skip_atest` (a blit
-/// shader).
+/// other than x; an indirect store; a shader without a colour store and
+/// without the Panfrost output intrinsics; one with both; `skip_atest` (a
+/// blit shader) with a colour store. A shader with the Panfrost output
+/// intrinsics and no colour store (a blend shader), or a blit shader
+/// without one, is left as it is, as Mesa does.
 pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_outputs";
+    /* a shader without store_output that has the Panfrost output
+     * intrinsics already (a blend shader), or is a blit shader, is left as
+     * it is (:96-101) */
+    let any = |sh: &Shader, ops: &[NirIntrinsic]| {
+        let mut b: BlockId = sh.start_block();
+        while !b.is_none() {
+            if sh.block_instrs(b).any(|i| intrinsic_op(sh, i).is_some_and(|op| ops.contains(&op))) {
+                return true;
+            }
+            b = sh.block_cf_tree_next(b);
+        }
+        false
+    };
+    if !any(sh, &[NirIntrinsic::StoreOutput])
+        && (skip_atest || any(sh, &[NirIntrinsic::AtestPan, NirIntrinsic::BlendPan]))
+    {
+        return Ok(false);
+    }
     known_instructions(sh, PASS)?;
     let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     if skip_atest {

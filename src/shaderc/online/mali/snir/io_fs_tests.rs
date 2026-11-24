@@ -1485,3 +1485,36 @@ fn fs_outputs_refusals() {
     assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour store");
     assert_eq!(outputs_refusal(SYSVAL, false), "load_sample_id");
 }
+
+/// A shader without `store_output` that has the Panfrost output
+/// intrinsics already (a blend shader), and a blit shader without one,
+/// are left as they are (pan_nir_lower_fs_outputs.c:96-101). The blend
+/// shader is the end of tools/mali/testdata/blend_stream_c_ic.txt
+/// (`pan_shc --blend`), cut to its output (and printed at its size).
+#[test]
+fn fs_outputs_leave_a_blend_shader_and_an_empty_blit() {
+    const BLEND: &str = r"impl main {
+    block b0:  // preds:
+    16x4  %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float16)
+    32    %1 = @load_cumulative_coverage_pan
+    64    %2 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+               @blend_pan (%1, %2 (0xed00000000019), %0) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+               @blend_return_pan
+               // succs: b1
+    block b1:
+}
+";
+    let (progress, after) = run(BLEND, |sh| pan_nir_lower_fs_outputs(sh, false));
+    assert!(!progress);
+    assert_eq!(after, impl_of(BLEND));
+    const EMPTY: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000 = 0.000000)
+               // succs: b1
+    block b1:
+}
+";
+    let (progress, after) = run(EMPTY, |sh| pan_nir_lower_fs_outputs(sh, true));
+    assert!(!progress);
+    assert_eq!(after, impl_of(EMPTY));
+}
