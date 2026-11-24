@@ -2251,19 +2251,25 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw,
         }
     }
 
-    /// A scalar product of a varying by a constant may move into the
-    /// vertex shader (`backward_inter_shader_code_motion`).
+    /// A scalar product of a varying by a constant moves into the vertex
+    /// shader (`backward_inter_shader_code_motion`): the vertex shader
+    /// stores the product, which `nir_opt_algebraic` makes `x + x`.
     #[test]
-    fn link_motion_is_refused() {
+    fn link_motion_moves_a_product() {
         let f = fs(
             false,
             "    32    %3 = load_const (0x40000000 = 2.000000)\n    32    %4 = fmul %2.x, %3 (2.000000)\n    32x4  %5 = vec4 %4, %4, %4, %4\n",
             "%5",
         );
-        assert_eq!(
-            run(varying(STORE_V), Some(f), &opts(HIGHP)),
-            refused("nir_opt_varyings", "the link moves a fragment shader expression into the vertex shader")
-        );
+        let mut buf = vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, varying(STORE_V));
+        let mut fbuf = vec![0u8; 1 << 22];
+        let farena = Arena::new(&mut fbuf);
+        let mut fsh = parse::shader(&farena, Stage::Fragment, f);
+        assert_eq!(vertex(&mut sh, Some(&mut fsh), Variant::Varying, &opts(HIGHP), None), Ok(()));
+        let text = parse::printed(&mut sh);
+        assert!(text.contains(" = fadd %1.x, %1.x"), "{text}");
     }
 
     /// A varying of a constant moves into the fragment shader
