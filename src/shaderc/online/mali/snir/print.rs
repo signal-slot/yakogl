@@ -36,7 +36,7 @@ use core::fmt::{self, Write};
 
 use super::{
     fp, metadata, mode, AluType, BaseType, BlockId, CfId, CfKind, CfList, DefId, DerefType, InstrId, JumpKind, Kind,
-    NirIndex, Shader, SrcId, Stage, TexOp, TexSrcType, Type, VarId,
+    NirIndex, SampledType, SamplerType, Shader, SrcId, Stage, TexOp, TexSrcType, Type, VarId,
 };
 
 /// Why printing stopped.
@@ -1531,7 +1531,25 @@ fn print_type_name(st: &mut State, t: Type) -> R {
         BaseType::Int => ("int", "i"),
         BaseType::Uint => ("uint", "u"),
         BaseType::Bool => ("bool", "b"),
-        BaseType::Sampler => return Err(PrintError::Unsupported("a sampler type")),
+        BaseType::Sampler(s) => {
+            let dim = SamplerType::dim_name(s.dim).ok_or(PrintError::Unsupported("a sampler dimension"))?;
+            let prefix = match s.sampled {
+                SampledType::Float => "",
+                SampledType::Int => "i",
+                SampledType::Uint => "u",
+            };
+            write!(st.out, "{}sampler{}", prefix, dim)?;
+            if s.array {
+                st.out.write_str("Array")?;
+            }
+            if s.shadow {
+                st.out.write_str("Shadow")?;
+            }
+            if t.array != 0 {
+                write!(st.out, "[{}]", t.array)?;
+            }
+            return Ok(());
+        }
     };
     if t.cols > 1 {
         let p = if t.base == BaseType::Float16 { "f16" } else { "" };

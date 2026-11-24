@@ -1630,7 +1630,7 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     let mut nu = 0;
     for k in 0..sh.num_vars() {
         let v = sh.var(super::VarId(k));
-        if v.mode != super::mode::UNIFORM || v.ty.base == BaseType::Sampler {
+        if v.mode != super::mode::UNIFORM || matches!(v.ty.base, BaseType::Sampler(_)) {
             continue;
         }
         let halves = v.ty.base == BaseType::Float16;
