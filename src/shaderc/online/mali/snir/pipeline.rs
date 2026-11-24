@@ -676,9 +676,9 @@ fn lower_res_indices(sh: &mut Shader) -> R<bool> {
 
 /// `pan_nir_resize_varying_io` (pan_nir_resize_varying_io.c:9-120) on a
 /// vertex shader: a store whose layout slot has its bit size loses its
-/// mediump mark (and progresses only then). Refused: a store the layout
-/// has no slot for, and one whose slot is narrower (the point size's
-/// `f2f16`, milestone M3).
+/// mediump mark (and progresses only then); a 32-bit float store whose
+/// slot is 16-bit (the point size's) stores its `f2f16` (:80-100).
+/// Refused: a store the layout has no slot for, and other conversions.
 fn resize_varying_io(sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<bool> {
     const PASS: &str = "pan_nir_resize_varying_io";
     super::nir_builder::intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
@@ -687,15 +687,30 @@ fn resize_varying_io(sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<bool>
         let Some(slot) = layout.iter().flatten().find(|s| s.location == sem.location) else {
             return refuse(PASS, "an output the varying layout has no slot for");
         };
-        let data_bits = AluType(sh.index(i, NirIndex::SrcType).unwrap_or(0) as u8).size();
-        if slot.alu_type.size() != data_bits {
-            return refuse(PASS, "an output narrower in the layout than in the shader (a conversion)");
+        let data_type = AluType(sh.index(i, NirIndex::SrcType).unwrap_or(0) as u8);
+        let slot_bits = slot.alu_type.size();
+        if slot_bits == data_type.size() {
+            if !sem.medium_precision {
+                return Ok(false);
+            }
+            sem.medium_precision = false;
+            sh.set_io_semantics(i, sem);
+            return Ok(true);
         }
-        if !sem.medium_precision {
-            return Ok(false);
+        /* the base type stays, the bit size is the slot's: a 32-bit float
+         * becomes f2f16 (nir_type_convert, rounding undef), the point
+         * size's 16-bit slot */
+        if data_type.base() != AluType::FLOAT || data_type.size() != 32 || slot_bits != 16 {
+            return refuse(PASS, "an output conversion other than a 32-bit float to 16 bits");
         }
         sem.medium_precision = false;
         sh.set_io_semantics(i, sem);
+        let value = sh.src_def(sh.instr_src(i, 0));
+        let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+        let data = b.alu(NirOp::F2f16, &[value.into()])?;
+        let s = sh.instr_src(i, 0);
+        sh.src_rewrite(s, data);
+        sh.set_index(i, NirIndex::SrcType, AluType::FLOAT16.0 as i32);
         Ok(true)
     })
 }
@@ -1582,17 +1597,19 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
         );
     }
 
-    /// The point size's slot is 16-bit in the layout (`pan_nir_resize_varying_io`'s
-    /// `f2f16`, milestone M3).
+    /// The point size passes `nir_opt_varyings` untouched and is stored
+    /// through an `f2f16` (its slot is 16-bit in the layout,
+    /// `pan_nir_resize_varying_io`); the 16-bit operations after it are
+    /// not ported (`nir_lower_bit_size` with `bi_lower_bit_size`).
     #[test]
-    fn a_point_size_is_refused() {
+    fn a_point_size_stops_at_its_16_bit_conversion() {
         let t = vs(
             "decl_var shader_out INTERP_MODE_NONE none highp float gl_PointSize (VARYING_SLOT_PSIZ.x, 0, 0)\n",
             "    32    %3 = deref_var &gl_PointSize (shader_out highp float)
     32    %4 = load_const (0x3f800000 = 1.000000)
                @store_deref (%3, %4) (wrmask=x, access=none)\n",
         );
-        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), refused("nir_opt_varyings", "a point size output"));
+        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), refused("nir_lower_bit_size", "an 8- or 16-bit operation"));
     }
 
     // ---- the guards a whole run meets later than an earlier refusal; each
