@@ -349,6 +349,11 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Red Hat (nir_clone.c); Copyright (C) 2015 Thomas Helland and
       Copyright (C) 2019 Valve Corporation (nir_to_lcssa.c); Apache-2.0
       AND MIT.
+      src/shaderc/online/mali/snir/opt_loop.rs: transcribed from
+      src/compiler/nir/nir_opt_loop.c and nir_loop_analyze.h
+      (contains_other_jump, nir_is_trivial_loop_if). Copyright 2023 Valve
+      Corporation (nir_opt_loop.c); Copyright (C) 2016 Intel Corporation
+      (nir_loop_analyze.h); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with
