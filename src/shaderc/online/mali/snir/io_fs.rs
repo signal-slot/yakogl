@@ -25,7 +25,7 @@
 //! - `panfrost_nir_remove_fragcolor_stores` (`pan_shader.c:139-142`):
 //!   the stores past the framebuffer's colour buffers go;
 //! - `pan_nir_lower_fs_inputs` (`bifrost_nir.c:927-928`): varying loads
-//!   become `load_var_buf_pan`;
+//!   become `load_var_buf_pan`, flat ones `load_var_buf_flat_pan`;
 //! - `pan_nir_lower_fs_outputs` (`bifrost_nir.c:940`): the colour store
 //!   goes through a local and ends in `atest_pan` and `blend_pan`.
 //!
@@ -52,7 +52,7 @@ pub const FRAG_RESULT_DATA0: u8 = 4;
 type R<T> = Result<T, PassError>;
 
 /// The intrinsics these passes find or make. Any other one is refused.
-pub const KNOWN: [NirIntrinsic; 12] = [
+pub const KNOWN: [NirIntrinsic; 13] = [
     NirIntrinsic::LoadDeref,
     NirIntrinsic::StoreDeref,
     NirIntrinsic::LoadInput,
@@ -61,6 +61,7 @@ pub const KNOWN: [NirIntrinsic; 12] = [
     NirIntrinsic::LoadUbo,
     NirIntrinsic::StoreOutput,
     NirIntrinsic::LoadVarBufPan,
+    NirIntrinsic::LoadVarBufFlatPan,
     NirIntrinsic::LoadCumulativeCoveragePan,
     NirIntrinsic::AtestPan,
     NirIntrinsic::LoadBlendDescriptorPan,
@@ -263,47 +264,83 @@ fn ld_var_buf_off_size(arch: u32) -> i32 {
     }
 }
 
+/// The type `pan_varying_collect_formats` gives a varying load before
+/// [`pan_nir_lower_fs_inputs`] (bifrost_nir.c:920-924): its `walk_varyings`
+/// (pan_nir_collect_varyings.c:133-174) does not trust the type of a
+/// varying at or past `VARYING_SLOT_VAR0` that is not of medium precision
+/// (the link's `nir_opt_varyings` may have made every varying a float) and
+/// sets the load's `dest_type` to `uint32` for a 32-bit flat load (a
+/// `load_input`), else to a float of the load's size. Panfrost's gallium
+/// driver passes `trust_varying_flat_highp_types` false (pan_shader.c:136)
+/// and a program here is linked, never separable
+/// (`info.separate_shader` false). A load marked `no_varying` is not
+/// walked and keeps its type.
+fn collected_type(sh: &Shader, load: InstrId, sem: IoSemantics) -> i32 {
+    let dest_type = index(sh, load, NirIndex::DestType);
+    if sem.no_varying || sem.location < slot::VAR0 || sem.medium_precision {
+        return dest_type;
+    }
+    let size = AluType(dest_type as u8).size();
+    let flat = intrinsic_op(sh, load) != Some(NirIntrinsic::LoadInterpolatedInput);
+    let base = if flat && size == 32 { AluType::UINT } else { AluType::FLOAT };
+    (base.0 | size) as i32
+}
+
+/// `nir_get_io_offset_src` (nir.c) of a varying load: source 0 of
+/// `load_input`, source 1 of `load_interpolated_input` (source 0 is its
+/// barycentric).
+fn io_offset_src(sh: &Shader, load: InstrId) -> u32 {
+    match intrinsic_op(sh, load) {
+        Some(NirIntrinsic::LoadInterpolatedInput) => 1,
+        _ => 0,
+    }
+}
+
 /// `pan_nir_lower_fs_inputs` (pan_nir_lower_fs_inputs.c:18-120) for the
-/// Valhall form: each `load_interpolated_input` becomes, before it, a
-/// constant of its slot's byte offset in `varying_layout` (the vertex
-/// shader's, `pan_build_varying_layout_compact`) and a `load_var_buf_pan`
-/// of that offset and the load's barycentric, with the load's components,
-/// bit size, type (as `src_type`) and io semantics; the load's uses go to
-/// it and the load is removed (`nir_def_replace`).
+/// Valhall form: each varying load becomes, before it, a constant of its
+/// slot's byte offset in `varying_layout` (the vertex shader's,
+/// `pan_build_varying_layout_compact`) and a load of that offset with the
+/// load's components, bit size, type (as `src_type`, the type
+/// `pan_varying_collect_formats` gives it, [`collected_type`]) and io
+/// semantics: `load_var_buf_pan` with the barycentric of a
+/// `load_interpolated_input`, `load_var_buf_flat_pan` for a `load_input`
+/// (a flat varying, :67-77). The load's uses go to it and the load is
+/// removed (`nir_def_replace`).
 ///
-/// Refused (no reference reaches them, or snir lacks the intrinsic):
-/// `load_input` (a flat varying: `load_var_buf_flat_pan` is not in snir's
-/// intrinsic table, tools/mali/gen_nir_tables.py `INTRINSICS`); the
-/// `LD_VAR` form (no layout, an arch before 9, or an offset past
-/// `pan_ld_var_buf_off_size`); a load at a component other than x (the
-/// `nir_swizzle` after it); an indirect varying; a built-in input
-/// (a location before `VARYING_SLOT_VAR0`); a varying the layout lacks or
-/// has no offset for.
-///
-/// Mesa runs `pan_varying_collect_formats` right before this pass
-/// (bifrost_nir.c:920-924). It can set a load's `dest_type`
-/// (pan_nir_collect_varyings.c:156-174), but for an interpolated 32-bit
-/// float load, the only load this port takes, it sets the type it has.
+/// Refused (no reference reaches them): the `LD_VAR` form (no layout, an
+/// arch before 9, or an offset past `pan_ld_var_buf_off_size`); a load at
+/// a component other than x (the `nir_swizzle` after it); an indirect
+/// varying; a built-in input (a location before `VARYING_SLOT_VAR0`); a
+/// varying the layout lacks or has no offset for; an interpolated load
+/// other than a 32-bit float; a flat load other than of 32 bits, or one of
+/// medium precision or marked `no_varying` (its type is kept, a case no
+/// reference has).
 pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Option<&[Option<VaryingSlot>]>) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_inputs";
     known_instructions(sh, PASS)?;
     let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
-        match intrinsic_op(sh, i) {
-            Some(NirIntrinsic::LoadInput) => return refuse("a flat varying (load_var_buf_flat_pan)"),
-            Some(NirIntrinsic::LoadInterpolatedInput) => {}
+        let flat = match intrinsic_op(sh, i) {
+            Some(NirIntrinsic::LoadInput) => true,
+            Some(NirIntrinsic::LoadInterpolatedInput) => false,
             _ => return Ok(false),
-        }
+        };
         let sem = sh.io_semantics(i).unwrap_or_default();
         let dest_type = AluType(index(sh, i, NirIndex::DestType) as u8);
-        if sem.num_slots != 1 || !src_is_zero(sh, i, 1) {
+        if sem.num_slots != 1 || !src_is_zero(sh, i, io_offset_src(sh, i)) {
             return refuse("an indirect varying");
         }
-        if dest_type.base() != AluType::FLOAT || dest_type.size() != 32 {
+        if !flat && (dest_type.base() != AluType::FLOAT || dest_type.size() != 32) {
             return refuse("an interpolated input that is not a 32-bit float");
+        }
+        if flat && dest_type.size() != 32 {
+            return refuse("a flat input that is not of 32 bits");
         }
         if sem.location < slot::VAR0 {
             return refuse("a built-in input (gl_FragCoord, gl_PointCoord, gl_FrontFacing)");
+        }
+        if flat && (sem.medium_precision || sem.no_varying) {
+            return refuse("a flat input of medium precision or marked no_varying");
         }
         if index(sh, i, NirIndex::Component) != 0 {
             return refuse("a varying load at a component other than x");
@@ -327,24 +364,31 @@ pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Optio
 }
 
 /// `lower_fs_input_load` (pan_nir_lower_fs_inputs.c:18-105), the
-/// `use_ld_var_buf` path of an interpolated load at component 0 (what
+/// `use_ld_var_buf` path of a load at component 0 (what
 /// [`pan_nir_lower_fs_inputs`] checked).
 fn lower_fs_input_load(sh: &mut Shader, load: InstrId, layout: &[Option<VaryingSlot>]) -> R<bool> {
-    if intrinsic_op(sh, load) != Some(NirIntrinsic::LoadInterpolatedInput) {
-        return Ok(false);
-    }
+    let op = match intrinsic_op(sh, load) {
+        Some(NirIntrinsic::LoadInterpolatedInput) => NirIntrinsic::LoadVarBufPan,
+        Some(NirIntrinsic::LoadInput) => NirIntrinsic::LoadVarBufFlatPan,
+        _ => return Ok(false),
+    };
     let sem = sh.io_semantics(load).unwrap_or_default();
-    let dest_type = index(sh, load, NirIndex::DestType);
-    let bary = sh.src_def(sh.instr_src(load, 0));
+    let src_type = collected_type(sh, load, sem);
     let Kind::Intrinsic { num_components, .. } = sh.instr(load).kind else { return Ok(false) };
     let def = sh.instr(load).def;
     let bits = sh.def(def).bits;
     let Some(slot) = find_slot(layout, sem.location) else { return Ok(false) };
+    /* the barycentric of an interpolated load (nir_src_as_intrinsic,
+     * :43); a flat one has none (:38) */
+    let bary = (op == NirIntrinsic::LoadVarBufPan).then(|| sh.src_def(sh.instr_src(load, 0)));
 
     let mut b = Builder::at(sh, Cursor::BeforeInstr(load));
     let offset_b = b.imm(32, slot.offset as u64)?;
-    let ix = [Ix::Set(NirIndex::SrcType, dest_type), Ix::Io(sem)];
-    let res = b.intrinsic(NirIntrinsic::LoadVarBufPan, num_components, bits, &[offset_b, bary], &ix)?;
+    let ix = [Ix::Set(NirIndex::SrcType, src_type), Ix::Io(sem)];
+    let res = match bary {
+        Some(bary) => b.intrinsic(op, num_components, bits, &[offset_b, bary], &ix)?,
+        None => b.intrinsic(op, num_components, bits, &[offset_b], &ix)?,
+    };
 
     /* nir_def_replace */
     sh.def_rewrite_uses(def, res);

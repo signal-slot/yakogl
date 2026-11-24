@@ -888,22 +888,105 @@ fn fs_inputs_of_an_es3_varying() {
     inputs(INPUTS_CASE114_BEFORE, INPUTS_CASE114_AFTER);
 }
 
-/// alu_fsat's vertex shader writes a varying the link makes flat: Mesa
-/// loads it with `load_input` and makes `load_var_buf_flat_pan`, which
-/// snir's intrinsic table lacks (cut down as the cases above).
-const INPUTS_FLAT_BEFORE: &str = r"decl_var shader_in INTERP_MODE_FLAT none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
-decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+/// The layout of fsload_qual1's vertex shader: its flat vec2 at byte 8,
+/// after the smooth one (the offset of Mesa's `load_var_buf_flat_pan`).
+const LAYOUT_QUAL1: [Option<VaryingSlot>; 2] = [generic(slot::VAR0, 0), generic(slot::VAR0 + 1, 8)];
+
+// The flat cases are Mesa's dumps as printed, only the header dropped.
+/// alu_flatlast, pan_nir_lower_fs_inputs: before.
+const INPUTS_FLATLAST_BEFORE: &str = r"decl_var shader_in INTERP_MODE_FLAT none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 fragColor (FRAG_RESULT_DATA0.xyzw, 0, 0)
 impl main {
     block b0:  // preds:
-    32    %0 = load_const (0x00000000)
-    32x4  %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
-    32    %2 = load_const (0x00000000)
-    16x4  %3 = f2fmp %1
-               @store_output (%3, %2 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %0 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec4)
+    32    %1 = load_const (0x00000000)
+    32x4  %2 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    32    %3 = deref_var &fragColor (shader_out mediump vec4)
+    32    %4 = load_const (0x00000000)
+    16x4  %5 = f2fmp %2
+               @store_output (%5, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // fragColor
                // succs: b1
     block b1:
 }
 ";
+/// alu_flatlast, pan_nir_lower_fs_inputs: after.
+const INPUTS_FLATLAST_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec4)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32x4  %3 = @load_var_buf_flat_pan (%2 (0x0)) (src_type=uint32, io location=32 slots=1)
+    32    %4 = deref_var &fragColor (shader_out mediump vec4)
+    32    %5 = load_const (0x00000000)
+    16x4  %6 = f2fmp %3
+               @store_output (%6, %5 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // fragColor
+               // succs: b1
+    block b1:
+}
+";
+/// fsload_qual1, pan_nir_lower_fs_inputs: before.
+const INPUTS_QUAL1_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_in INTERP_MODE_FLAT none mediump vec2 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xy, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 o (FRAG_RESULT_DATA0.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_interpolated_input (%1, %2 (0x0)) (base=16777216, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    32     %4 = deref_var &VARYING_SLOT_VAR1 (shader_in mediump vec2)
+    32     %5 = load_const (0x00000000)
+    32x2   %6 = @load_input (%5 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1)  // VARYING_SLOT_VAR1
+    32     %7 = deref_var &o (shader_out mediump vec4)
+    32     %8 = load_const (0x00000000)
+    32     %9 = load_const (0x3f000000 = 0.500000)
+    32    %10 = load_const (0x3f800000 = 1.000000)
+    32x4  %11 = vec4 %3.x, %6.y, %9 (0x3f000000), %10 (0x3f800000)
+    16x4  %12 = f2fmp %11
+                @store_output (%12, %8 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // o
+                // succs: b1
+    block b1:
+}
+";
+/// fsload_qual1, pan_nir_lower_fs_inputs: after.
+const INPUTS_QUAL1_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32x2   %4 = @load_var_buf_pan (%3 (0x0), %1) (src_type=float32, io location=32 slots=1)
+    32     %5 = deref_var &VARYING_SLOT_VAR1 (shader_in mediump vec2)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = load_const (0x00000008 = 0.000000)
+    32x2   %8 = @load_var_buf_flat_pan (%7 (0x8)) (src_type=uint32, io location=33 slots=1)
+    32     %9 = deref_var &o (shader_out mediump vec4)
+    32    %10 = load_const (0x00000000)
+    32    %11 = load_const (0x3f000000 = 0.500000)
+    32    %12 = load_const (0x3f800000 = 1.000000)
+    32x4  %13 = vec4 %4.x, %8.y, %11 (0x3f000000), %12 (0x3f800000)
+    16x4  %14 = f2fmp %13
+                @store_output (%14, %10 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // o
+                // succs: b1
+    block b1:
+}
+";
+
+/// A flat vec4 (alu_flatlast): `load_input` becomes `load_var_buf_flat_pan`
+/// of type `uint32`, the type `pan_varying_collect_formats` gives a 32-bit
+/// flat varying (the load says float32).
+#[test]
+fn fs_inputs_of_a_flat_varying() {
+    inputs(INPUTS_FLATLAST_BEFORE, INPUTS_FLATLAST_AFTER);
+}
+
+/// A flat vec2 at byte 8 beside a smooth vec2 (fsload_qual1).
+#[test]
+fn fs_inputs_of_a_flat_and_a_smooth_varying() {
+    let (progress, text) = run(INPUTS_QUAL1_BEFORE, |sh| pan_nir_lower_fs_inputs(sh, ARCH, Some(&LAYOUT_QUAL1)));
+    assert!(progress);
+    assert_eq!(text, impl_of(INPUTS_QUAL1_AFTER));
+}
 
 fn inputs_refusal(before: &'static str, layout: Option<&[Option<VaryingSlot>]>) -> &'static str {
     match refused(before, |sh| pan_nir_lower_fs_inputs(sh, ARCH, layout)) {
@@ -930,10 +1013,33 @@ fn one_load(location: u8, component: u8) -> &'static str {
     .leak()
 }
 
+/// One flat load of `location` of `bits` and `dest_type`, with `sem` more
+/// io semantics (" mediump"), as Mesa writes it.
+fn one_flat_load(location: u8, bits: u8, dest_type: &str, sem: &str) -> &'static str {
+    std::format!(
+        "impl main {{
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    {bits:<6}%1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type={dest_type}, io location={location} slots=1{sem})
+               // succs: b1
+    block b1:
+}}
+"
+    )
+    .leak()
+}
+
 /// Each shape the port refuses, by name; the shader stays as it was.
 #[test]
 fn fs_inputs_refusals() {
-    assert_eq!(inputs_refusal(INPUTS_FLAT_BEFORE, Some(&LAYOUT)), "a flat varying (load_var_buf_flat_pan)");
+    assert_eq!(
+        inputs_refusal(one_flat_load(slot::VAR0, 16, "float16", ""), Some(&LAYOUT)),
+        "a flat input that is not of 32 bits"
+    );
+    assert_eq!(
+        inputs_refusal(one_flat_load(slot::VAR0, 32, "float32", " mediump"), Some(&LAYOUT)),
+        "a flat input of medium precision or marked no_varying"
+    );
     let var0 = one_load(slot::VAR0, 0);
     assert_eq!(
         inputs_refusal(one_load(0, 0), Some(&LAYOUT)),
@@ -946,6 +1052,73 @@ fn fs_inputs_refusals() {
     assert_eq!(inputs_refusal(var0, Some(&[generic(slot::VAR0, -1)])), "a varying layout without offsets");
     assert_eq!(inputs_refusal(var0, Some(&[generic(slot::VAR0, 256)])), "LD_VAR (an offset past LD_VAR_BUF's range)");
     assert_eq!(inputs_refusal(SYSVAL, Some(&LAYOUT)), "load_sample_id");
+}
+
+/// The vertex layout a Mesa dump after `pan_nir_lower_fs_inputs` shows:
+/// each `load_var_buf_pan` / `load_var_buf_flat_pan` gives its location's
+/// byte offset (its constant source). The layout is the driver's input to
+/// the pass (the vertex shader's `pan_build_varying_layout_compact`), and
+/// the dump is the only print of it.
+fn layout_of(after: &str) -> std::vec::Vec<Option<VaryingSlot>> {
+    let mut layout = std::vec::Vec::new();
+    for l in after.lines().filter(|l| l.contains("@load_var_buf")) {
+        let offset = l.split("(0x").nth(1).and_then(|r| r.split(')').next()).unwrap();
+        let location = l.split("io location=").nth(1).and_then(|r| r.split(' ').next()).unwrap();
+        let (offset, location) = (i32::from_str_radix(offset, 16).unwrap(), location.parse().unwrap());
+        if !layout.iter().flatten().any(|s: &VaryingSlot| s.location == location) {
+            layout.push(generic(location, offset));
+        }
+    }
+    layout
+}
+
+/// The exploration over the pairs Mesa lowers flat varyings in:
+/// `SNIR_FS_INPUTS_TEXTS=<dir>` names, per pair, `<pair>.before` (the last
+/// dump before the name `pan_nir_lower_fs_inputs` in the pair's
+/// NIR_DEBUG=print_fs stream, drawn as tools/mali/nir_refs.py's `draw`) and
+/// `<pair>.after` (the dump after the name; none when the pass made no
+/// progress). Each `before` goes through the pass with the layout of its
+/// `after` ([`layout_of`]) and must print as `after`: equal or refused,
+/// never differ. Not a gate: the dumps are not in the tree, so without
+/// the variable it does nothing.
+#[test]
+fn explore_the_fs_inputs_of_the_drawn_pairs() {
+    let Some(texts) = std::env::var_os("SNIR_FS_INPUTS_TEXTS") else { return };
+    let texts = std::path::PathBuf::from(texts);
+    let mut names: std::vec::Vec<String> = std::fs::read_dir(&texts)
+        .expect("the texts")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".before").map(String::from))
+        .collect();
+    names.sort();
+    let (mut equal, mut refused, mut differ) = (0, std::vec::Vec::new(), std::vec::Vec::new());
+    for name in &names {
+        let before: &'static str = std::fs::read_to_string(texts.join(std::format!("{name}.before"))).unwrap().leak();
+        let after = std::fs::read_to_string(texts.join(std::format!("{name}.after"))).ok();
+        let layout = layout_of(after.as_deref().unwrap_or(""));
+        let got = std::panic::catch_unwind(|| {
+            let mut buf = std::vec![0u8; 1 << 20];
+            let arena = Arena::new(&mut buf);
+            let mut sh = parse::shader(&arena, Stage::Fragment, before);
+            pan_nir_lower_fs_inputs(&mut sh, ARCH, Some(&layout)).map(|p| (p, printed(&mut sh)))
+        });
+        match got {
+            Err(_) => refused.push(std::format!("{name}: the test's reader panicked")),
+            Ok(Err(e)) => refused.push(std::format!("{name}: {e:?}")),
+            Ok(Ok((progress, text))) => {
+                let want = impl_of(after.as_deref().unwrap_or(before));
+                if progress == after.is_some() && text == want {
+                    equal += 1;
+                } else {
+                    differ.push(std::format!("{name}: progress {progress}\n{text}\nMesa:\n{want}"));
+                }
+            }
+        }
+    }
+    std::println!("{} pairs: {equal} equal, {} refused, {} differ", names.len(), refused.len(), differ.len());
+    for r in &refused {
+        std::println!("refused {r}");
+    }
+    assert!(differ.is_empty(), "the pass differs from Mesa:\n{}", differ.join("\n"));
 }
 
 // ---- pan_nir_lower_fs_outputs (bifrost_nir.c:940, skip_atest false) ----
