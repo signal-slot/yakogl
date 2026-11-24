@@ -458,35 +458,18 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     run.guard(sh, "nir_lower_is_helper_invocation", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_helper_invocation", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_sample_pos", not_in_the_table)?;
-    run.guard(sh, "pan_nir_lower_noperspective_fs", no_interpolated_input)?;
+    run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
     run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
-    run.guard(sh, "nir_lower_mediump_io", no_shader_io)?;
+    /* bi_fp32_varying_mask: a blend shader has no input */
+    run.pass(sh, "nir_lower_mediump_io", |sh| {
+        lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !0)
+    })?;
     run.guard(sh, "bifrost_nir_lower_load_output", not_in_the_table)?;
     /* pan_varying_collect_formats reads the inputs and outputs: none; with
      * is_blend no pan_nir_lower_fs_inputs */
     run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
-    run.guard(sh, "pan_nir_lower_tex", no_tex)?;
-    run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
-    run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
-    if has_local_variables(sh) {
-        return refuse("pipeline::blend", "a local variable");
-    }
-    run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
-    run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
-    run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
-    run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
-    run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
-    run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
-    run.guard(sh, "nir_lower_int64", int64_native)?;
-    run.guard(sh, "nir_lower_idiv", no_int_division)?;
-    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
-    run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
-    run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
-    run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
-    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
-    bi_optimize_loop(run, sh, false)?;
+    postprocess_tail(run, sh)?;
 
     /* pan_shader_compile (pan_compiler.c:325-341) */
     run.guard(sh, "nir_inline_sysval", not_in_the_table)?;
@@ -2008,26 +1991,6 @@ fn fuse_io_cvt_finds_nothing(sh: &Shader, pass: &'static str) -> R<()> {
         }
         Ok(())
     })
-}
-
-/// `pan_nir_lower_noperspective_fs` acts on `load_interpolated_input`s
-/// (pan_nir_lower_noperspective.c:54-63, :135-160).
-fn no_interpolated_input(sh: &Shader, pass: &'static str) -> R<()> {
-    if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) {
-        return refuse(pass, "a load_interpolated_input");
-    }
-    Ok(())
-}
-
-/// `nir_lower_mediump_io` acts on the inputs and outputs of the shader
-/// (`load_input`, `load_interpolated_input`, `store_output`).
-fn no_shader_io(sh: &Shader, pass: &'static str) -> R<()> {
-    for op in [NirIntrinsic::LoadInput, NirIntrinsic::LoadInterpolatedInput, NirIntrinsic::StoreOutput] {
-        if has_intrinsic(sh, op) {
-            return refuse(pass, "a shader input or output");
-        }
-    }
-    Ok(())
 }
 
 /// `nir_lower_wrmasks` splits a store whose write mask has a hole.
