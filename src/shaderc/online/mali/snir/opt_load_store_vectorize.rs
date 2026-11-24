@@ -1000,4 +1000,134 @@ impl main {
     block b4:
 }
 ";
+
+    /// The blend shader's four scalar loads of the blend constants (as
+    /// `nir_lower_mem_access_bit_sizes` split them) join into one vec4 load,
+    /// three joins of the first load with the next (`vectorize_loads`): the
+    /// load widened, each old value taken out of it by `nir_extract_bits` and
+    /// a `mov`, the padding undefs at the top. tools/mali/testdata/
+    /// blend_stream_c_ic.txt (`pan_shc --blend`, a constant colour against
+    /// its inverse), the nir_opt_load_store_vectorize of bi_optimize_late.
+    #[test]
+    fn the_blend_constants_join_into_one_load() {
+        check(Stage::Fragment, BLEND_BEFORE, Some(BLEND_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const BLEND_BEFORE: &str = r"impl main {
+    block b0:   // preds:
+    16x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float16)
+    32     %1 = @load_cumulative_coverage_pan
+    32     %2 = load_const (0x0000001f = 31)
+    32     %3 = iand %1, %2 (0x1f)
+    32     %4 = load_const (0xff000000 = -1.701412e+38 = -16777216 = 4278190080)
+    32     %5 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4   %6 = @load_tile_pan (%4 (0xff000000), %3, %5 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    32     %7 = load_const (0x00000001 = 0.000000)
+    32     %8 = load_const (0x00000000)
+    32     %9 = @load_ubo (%7 (0x1), %8 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32    %10 = load_const (0x00000004)
+    32    %11 = @load_ubo (%7 (0x1), %10 (0x4)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32    %12 = load_const (0x00000008)
+    32    %13 = @load_ubo (%7 (0x1), %12 (0x8)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32    %14 = load_const (0x0000000c = 12)
+    32    %15 = @load_ubo (%7 (0x1), %14 (0xc)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32x2  %16 = vec2 %9, %11
+    32x2  %17 = vec2 %13, %15
+    32x4  %18 = vec4 %9, %11, %13, %15
+    16x2  %19 = f2f16 %16
+    16x2  %20 = f2f16 %17
+    16x2  %21 = fsat %0.xy
+    16x2  %22 = fsat %0.zw
+    16x2  %23 = fsat %19
+    16x2  %24 = fsat %20
+    16x2  %25 = fmul %21, %23
+    16x2  %26 = fneg %23
+    16    %27 = load_const (0x3c00 = 1.000000)
+    16x2  %28 = fadd %26, %27 (1.000000).xx
+    16x2  %29 = fmul %6.xy, %28
+    16x2  %30 = fadd %25, %29
+    16x2  %31 = fmul %22, %24
+    16x2  %32 = fneg %24
+    16x2  %33 = fadd %32, %27 (1.000000).xx
+    16x2  %34 = fmul %6.zw, %33
+    16x2  %35 = fadd %31, %34
+    64    %36 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %37 = vec4 %30.x, %30.y, %35.x, %35.y
+                @blend_pan (%1, %36 (0xed00000000019), %37) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+";
+
+    const BLEND_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = undefined
+    32x3   %1 = undefined
+    32     %2 = undefined
+    32x2   %3 = undefined
+    32     %4 = undefined
+    32     %5 = undefined
+    16x4   %6 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float16)
+    32     %7 = @load_cumulative_coverage_pan
+    32     %8 = load_const (0x0000001f = 31)
+    32     %9 = iand %7, %8 (0x1f)
+    32    %10 = load_const (0xff000000 = -1.701412e+38 = -16777216 = 4278190080)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10 (0xff000000), %9, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    32    %13 = load_const (0x00000001 = 0.000000)
+    32    %14 = load_const (0x00000000)
+    32x4  %15 = @load_ubo (%13 (0x1), %14 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %16 = mov %15.x
+    32    %17 = mov %15.y
+    32    %18 = mov %15.z
+    32x3  %19 = vec3 %16, %17, %18
+    32    %20 = mov %15.w
+    32    %21 = mov %20
+    32x3  %22 = mov %19
+    32    %23 = mov %21
+    32    %24 = mov %22.x
+    32    %25 = mov %22.y
+    32x2  %26 = vec2 %24, %25
+    32    %27 = mov %22.z
+    32    %28 = mov %27
+    32x2  %29 = mov %26
+    32    %30 = mov %28
+    32    %31 = mov %29.x
+    32    %32 = mov %31
+    32    %33 = mov %29.y
+    32    %34 = mov %33
+    32    %35 = mov %32
+    32    %36 = mov %34
+    32    %37 = load_const (0x00000004 = 0.000000)
+    32    %38 = load_const (0x00000008 = 0.000000)
+    32    %39 = load_const (0x0000000c = 0.000000 = 12)
+    32x2  %40 = vec2 %35, %36
+    32x2  %41 = vec2 %30, %23
+    32x4  %42 = vec4 %35, %36, %30, %23
+    16x2  %43 = f2f16 %40
+    16x2  %44 = f2f16 %41
+    16x2  %45 = fsat %6.xy
+    16x2  %46 = fsat %6.zw
+    16x2  %47 = fsat %43
+    16x2  %48 = fsat %44
+    16x2  %49 = fmul %45, %47
+    16x2  %50 = fneg %47
+    16    %51 = load_const (0x3c00 = 1.000000)
+    16x2  %52 = fadd %50, %51 (1.000000).xx
+    16x2  %53 = fmul %12.xy, %52
+    16x2  %54 = fadd %49, %53
+    16x2  %55 = fmul %46, %48
+    16x2  %56 = fneg %48
+    16x2  %57 = fadd %56, %51 (1.000000).xx
+    16x2  %58 = fmul %12.zw, %57
+    16x2  %59 = fadd %55, %58
+    64    %60 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %61 = vec4 %54.x, %54.y, %59.x, %59.y
+                @blend_pan (%7, %60 (0xed00000000019), %61) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+";
 }
