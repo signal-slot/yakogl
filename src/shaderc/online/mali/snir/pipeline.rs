@@ -19,7 +19,9 @@
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! Mesa's pass order on the shader NIR, from the NIR the translation makes
 //! (the `ssa` point of docs/notes/mali-shader-nir.md section 7.2) to the
-//! NIR at selection: step S7, the note's section 5.
+//! NIR at selection: step S7 (the vertex shader, [`vertex`]) and S7b (the
+//! fragment shader, [`fragment`]), the note's section 5. The order below
+//! is the vertex shader's; [`fragment`] lists the fragment shader's.
 //!
 //! The order is Mesa 26.2.1's for an ES 2 program on panfrost (v10), read
 //! from the source and checked against the drm-shim build's
@@ -64,10 +66,10 @@ use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
 use super::opt_sink::move_options as mv;
 use super::{
-    lower_alu_width, lower_flrp, lower_load_const_to_scalar, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode,
-    opt_constant_folding, opt_copy_prop, opt_cse, opt_dce, opt_load_store_vectorize, opt_move, opt_shrink_vectors,
-    opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType,
-    InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    io_fs, lower_alu_width, lower_flrp, lower_load_const_to_scalar, lower_mediump_io, lower_undef_to_zero,
+    lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop, opt_cse, opt_dce, opt_load_store_vectorize,
+    opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType, Builder,
+    CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -308,16 +310,33 @@ pub fn fragment_reads(sh: &mut Shader) -> R<FragmentReads> {
     opt_dce::opt_dce(sh)?;
     io_link::lower_io_to_scalar(sh, mode::SHADER_IN)?;
     gl_nir_opts(&mut run, sh, 0)?;
+    let (reads, n) = varying_components(sh, NirIntrinsic::LoadInterpolatedInput)?;
+    let may_move = io_link::may_move_backward(sh)?;
+    Ok(FragmentReads { reads, n, may_move })
+}
+
+/// The varying components the `op` intrinsics of `sh` (input loads or
+/// output stores) access: (`VARYING_SLOT_*`, mask) pairs by location, in
+/// program order; built-in locations are left out.
+fn varying_components(sh: &Shader, op: NirIntrinsic) -> R<([(u8, u8); MAX_READS], usize)> {
     let mut out = [(0u8, 0u8); MAX_READS];
     let mut n = 0;
     let mut full = false;
     each(sh, &mut |i| {
-        let Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, num_components, .. } = sh.instr(i).kind else {
+        let Kind::Intrinsic { op: o, num_components, .. } = sh.instr(i).kind else { return Ok(()) };
+        if o != op {
             return Ok(());
-        };
+        }
         let loc = sh.io_semantics(i).unwrap_or_default().location;
+        if loc < io_link::VARYING_SLOT_VAR0 {
+            return Ok(());
+        }
         let c = sh.index(i, NirIndex::Component).unwrap_or(0);
-        let mask = (((1u32 << num_components) - 1) << c) as u8;
+        let mask = if op == NirIntrinsic::StoreOutput {
+            (sh.index(i, NirIndex::WriteMask).unwrap_or(0) << c) as u8
+        } else {
+            (((1u32 << num_components) - 1) << c) as u8
+        };
         match out[..n].iter_mut().find(|x| x.0 == loc) {
             Some(x) => x.1 |= mask,
             None if n < MAX_READS => {
@@ -331,8 +350,7 @@ pub fn fragment_reads(sh: &mut Shader) -> R<FragmentReads> {
     if full {
         return refuse("pipeline::fragment_reads", "more than 32 varyings");
     }
-    let may_move = io_link::may_move_backward(sh)?;
-    Ok(FragmentReads { reads: out, n, may_move })
+    Ok((out, n))
 }
 
 // ---- the vertex shader ----
@@ -350,16 +368,52 @@ pub fn vertex(sh: &mut Shader, variant: Variant, opts: &Options, trace: Trace) -
         return refuse("pipeline::vertex", "a fragment shader");
     }
     reachable_only(sh)?;
-    vs_link(&mut run, sh, opts)?;
+    vs_link(&mut run, sh, opts, None)?;
     vs_state_tracker(&mut run, sh)?;
     let layout = vs_driver_create(&mut run, sh)?;
     vs_compile(&mut run, sh, opts, &layout[..], variant)
 }
 
+/// What the vertex shader gives the fragment shader's link and compile
+/// ([`vertex_link`]).
+#[derive(Clone, Copy, Debug)]
+pub struct VertexLink {
+    /// The varying components it stores at `nir_opt_varyings` (before the
+    /// link's compaction, at the locations the fragment shader's `ssa`
+    /// print names): (`VARYING_SLOT_*`, mask), the first `n`.
+    pub writes: [(u8, u8); MAX_READS],
+    pub n: usize,
+    /// Its varying layout (`pan_build_varying_layout_compact`,
+    /// pan_shader.c:583-591), which the fragment shader loads from.
+    pub layout: [Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS],
+}
+
+/// The vertex shader `sh`, at the `ssa` point, through the passes of
+/// [`vertex`] up to its varying layout at create time: what the fragment
+/// shader's pipeline needs of it ([`FragmentOptions`]). `sh` is changed.
+pub fn vertex_link(sh: &mut Shader, opts: &Options) -> R<VertexLink> {
+    let mut trace: Trace = None;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    if sh.stage != Stage::Vertex {
+        return refuse("pipeline::vertex_link", "a fragment shader");
+    }
+    reachable_only(sh)?;
+    let mut writes = ([(0u8, 0u8); MAX_READS], 0usize);
+    vs_link(&mut run, sh, opts, Some(&mut writes))?;
+    vs_state_tracker(&mut run, sh)?;
+    let layout = vs_driver_create(&mut run, sh)?;
+    Ok(VertexLink { writes: writes.0, n: writes.1, layout })
+}
+
 /// The link: `gl_nir_link_varyings` from its `gl_nir_opts` on
 /// (gl_nir_link_varyings.c:4175-4331), then `gl_nir_link_glsl`'s removal
 /// of the unused uniforms (gl_nir_linker.c:4146-4152).
-fn vs_link(run: &mut Run, sh: &mut Shader, opts: &Options) -> R<()> {
+fn vs_link(
+    run: &mut Run,
+    sh: &mut Shader,
+    opts: &Options,
+    writes: Option<&mut ([(u8, u8); MAX_READS], usize)>,
+) -> R<()> {
     gl_nir_opts(run, sh, 3)?;
     /* nir_link_varying_precision (:4180), no NIR_PASS */
     if io_link::link_varying_precision(sh, &opts.link).is_none() {
@@ -400,6 +454,9 @@ fn vs_link(run: &mut Run, sh: &mut Shader, opts: &Options) -> R<()> {
     /* nir_opt_varyings_bulk with the fragment shader (:6191-6270) */
     run.pass(sh, "nir_lower_io_to_scalar", |sh| io_link::lower_io_to_scalar(sh, mode::SHADER_OUT))?;
     gl_nir_opts(run, sh, 0)?;
+    if let Some(w) = writes {
+        *w = varying_components(sh, NirIntrinsic::StoreOutput)?;
+    }
     /* optimize_varyings (:6145-6162): nir_opt_varyings is no NIR_PASS */
     if run.silent(sh, |sh| io_link::opt_varyings(sh, &opts.link))? {
         gl_nir_opts(run, sh, 0)?;
@@ -427,6 +484,9 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
         remove_dead_variables::remove_dead_variables(sh, mode::SHADER_IN | mode::SHADER_OUT)
     })?;
     run.guard(sh, "gl_nir_lower_buffers", no_deref_left_but_uniform)?;
+    /* st_nir_lower_wpos_ytransform (st_glsl_to_nir.cpp:393-436) acts on a
+     * fragment shader's gl_FragCoord and gl_PointCoord only */
+    run.guard(sh, "st_nir_lower_wpos_ytransform", no_builtin_input)?;
     run.guard(sh, "nir_lower_system_values", no_system_value)?;
     run.guard(sh, "nir_lower_compute_system_values", no_system_value)?;
     run.guard(sh, "gl_nir_lower_atomics", not_in_the_table)?;
@@ -487,14 +547,7 @@ fn vs_compile(
     sh.clone_uses_order();
     run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
 
-    /* bifrost_postprocess_nir (bifrost_nir.c:864-1093) */
-    run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
-    run.guard(sh, "nir_lower_image_atomics_to_global", not_in_the_table)?;
-    run.guard(sh, "pan_nir_lower_buf_image_access", not_in_the_table)?;
-    let move_all = mv::CONST_UNDEF | mv::LOAD_UBO | mv::COMPARISONS | mv::COPIES | mv::LOAD_SSBO;
-    run.pass(sh, "nir_opt_sink", |sh| opt_sink::opt_sink(sh, move_all))?;
-    run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
-    run.pass(sh, "pan_nir_resize_varying_io", |sh| resize_varying_io(sh, layout))?;
+    postprocess_head(run, sh, layout)?;
     run.pass(sh, "nir_lower_viewport_transform", io_vs::lower_viewport_transform)?;
     run.pass(sh, "nir_lower_point_size", |sh| io_vs::lower_point_size(sh, 1.0, 0.0))?;
     /* bi_should_idvs: IDVS on v10 for a shader that writes a position */
@@ -505,35 +558,7 @@ fn vs_compile(
         io_vs::lower_vs_outputs(sh, opts.arch, layout, true)?;
         Ok(any)
     })?;
-    run.guard(sh, "pan_nir_lower_tex", no_tex)?;
-    run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
-    run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
-    if has_local_variables(sh) {
-        run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
-        run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
-        run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        run.pass(sh, "nir_remove_dead_variables", |sh| {
-            remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP)
-        })?;
-        run.guard(sh, "nir_lower_vars_to_explicit_types", no_local_variables)?;
-        run.guard(sh, "nir_lower_explicit_io", no_local_variables)?;
-    }
-    run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
-    run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
-    run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
-    run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
-    run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
-    run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
-    run.guard(sh, "nir_lower_int64", int64_native)?;
-    run.guard(sh, "nir_lower_idiv", no_int_division)?;
-    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
-    run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
-    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
-    run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
-    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
-    bi_optimize_loop(run, sh, false)?;
+    postprocess_tail(run, sh)?;
 
     /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
      * 184-194): key->vs.noperspective_varyings is 0 */
@@ -569,6 +594,54 @@ fn vs_compile(
         }
     }
     Ok(())
+}
+
+/// `bifrost_postprocess_nir` (bifrost_nir.c:864-1093) up to the stage's
+/// own passes: the image passes, the code motion, the varying sizes.
+fn postprocess_head(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<()> {
+    run.guard(sh, "pan_nir_lower_image_64bit", not_in_the_table)?;
+    run.guard(sh, "nir_lower_image_atomics_to_global", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_buf_image_access", not_in_the_table)?;
+    let move_all = mv::CONST_UNDEF | mv::LOAD_UBO | mv::COMPARISONS | mv::COPIES | mv::LOAD_SSBO;
+    run.pass(sh, "nir_opt_sink", |sh| opt_sink::opt_sink(sh, move_all))?;
+    run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
+    run.pass(sh, "pan_nir_resize_varying_io", |sh| resize_varying_io(sh, layout))?;
+    Ok(())
+}
+
+/// `bifrost_postprocess_nir` after the stage's own passes
+/// (bifrost_nir.c:957-1093): textures, locals, memory access sizes, the
+/// integer and bit-size lowering, then `bi_optimize_loop`.
+fn postprocess_tail(run: &mut Run, sh: &mut Shader) -> R<()> {
+    run.guard(sh, "pan_nir_lower_tex", no_tex)?;
+    run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
+    run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
+    if has_local_variables(sh) {
+        run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
+        run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
+        run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+        run.pass(sh, "nir_remove_dead_variables", |sh| {
+            remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP)
+        })?;
+        run.guard(sh, "nir_lower_vars_to_explicit_types", no_local_variables)?;
+        run.guard(sh, "nir_lower_explicit_io", no_local_variables)?;
+    }
+    run.pass(sh, "nir_lower_mem_access_bit_sizes", io_vs::lower_mem_access_bit_sizes)?;
+    run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
+    run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
+    run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
+    run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
+    run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
+    run.guard(sh, "nir_lower_int64", int64_native)?;
+    run.guard(sh, "nir_lower_idiv", no_int_division)?;
+    run.pass(sh, "nir_lower_flrp", |sh| lower_flrp::lower_flrp(sh, 16 | 32 | 64))?;
+    run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
+    run.guard(sh, "nir_lower_bit_size", no_bit_size_lowering)?;
+    run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
+    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
+    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    bi_optimize_loop(run, sh, false)
 }
 
 /// `panfrost_nir_lower_sysvals` (pan_nir_lower_sysvals.c:223-268): its
@@ -626,6 +699,249 @@ fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.pass(sh, "nir_opt_move", |sh| opt_move::opt_move(sh, move_all))?;
     /* bi_lower_divergent_indirects: no indirect IO (any_indirects false) */
     Ok(())
+}
+
+// ---- the fragment shader ----
+
+/// What the caller knows of the program and the GPU, for the fragment
+/// shader.
+#[derive(Clone, Copy, Debug)]
+pub struct FragmentOptions<'o> {
+    /// `pan_arch(gpu_id)`: 10 for the Mali-G610.
+    pub arch: u32,
+    /// What the link knows of the vertex shader.
+    pub link: io_link::FragmentLink<'o>,
+    /// The vertex shader's varying layout ([`VertexLink::layout`]), which
+    /// `pan_nir_resize_varying_io` and `pan_nir_lower_fs_inputs` read.
+    /// `None`: not known, and a varying load is refused.
+    pub varying_layout: Option<&'o [Option<VaryingSlot>]>,
+    /// `key->fs.nr_cbufs_for_fragcolor`: the framebuffer's colour buffers
+    /// when the shader writes gl_FragColor (pan_shader.c:139-142).
+    pub nr_cbufs_for_fragcolor: u32,
+}
+
+/// The fragment shader `sh`, at the `ssa` point, through Mesa's passes to
+/// the NIR the fragment selection takes (`snir::select::fs_variant`), and
+/// the shader info that selection reads with it (`outputs_written`,
+/// `num_outputs`, as `nir_lower_fragcolor` left them; the reference
+/// build's print at selection shows the same header).
+///
+/// Mesa 26.2.1's order for the fragment shader of an ES 2 program on
+/// panfrost (v10), read from the source and checked against the
+/// drm-shim's `NIR_DEBUG=print_fs` stream:
+///
+/// 1. the link (gl_nir_link_varyings.c:4175-4331): the rest of its first
+///    `gl_nir_opts`, `nir_link_varying_precision` (:4180),
+///    `remove_unused_shader_inputs_and_outputs` (:4212-4216), the last
+///    stage's unused outputs (:4227), `nir_lower_io_passes`
+///    (nir_lower_io.c:1418-1517) and the consumer's side of
+///    `nir_opt_varyings_bulk` (nir_opt_varyings.c:6191-6270:
+///    `nir_opt_move_to_top`, scalar inputs, `gl_nir_opts`,
+///    `nir_opt_varyings`, `nir_opt_vectorize_io`, the bases);
+/// 2. the state tracker as for the vertex shader, with
+///    `st_nir_lower_wpos_ytransform` (st_glsl_to_nir.cpp:554);
+/// 3. the driver at create time (pan_shader.c:555-578): `nir_lower_fragcolor`,
+///    `pan_preprocess_nir`, `nir_lower_io`;
+/// 4. the driver at compile time (pan_shader.c:96-216):
+///    `panfrost_nir_remove_fragcolor_stores`, `lower_sample_mask_writes`,
+///    `panfrost_nir_lower_res_indices`, `bifrost_postprocess_nir`'s
+///    fragment branch (bifrost_nir.c:902-941: helper invocations,
+///    `nir_lower_mediump_io`, the inputs and outputs), the sysvals,
+///    `pan_shader_compile`'s `nir_inline_sysval` (pan_compiler.c:330) and
+///    `bifrost_compile_shader_nir` (bifrost_nir.c:1268-1309) with no IDVS
+///    variant.
+pub fn fragment(sh: &mut Shader, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
+    let mut trace = trace;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    if sh.stage != Stage::Fragment {
+        return refuse("pipeline::fragment", "a vertex shader");
+    }
+    reachable_only(sh)?;
+    fs_link(&mut run, sh, opts)?;
+    vs_state_tracker(&mut run, sh)?;
+    let info = fs_driver_create(&mut run, sh)?;
+    fs_compile(&mut run, sh, opts)?;
+    Ok(info)
+}
+
+/// The link on the fragment shader: `gl_nir_link_varyings` from its
+/// `gl_nir_opts` on, then the unused uniforms (as [`vs_link`]).
+fn fs_link(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
+    gl_nir_opts(run, sh, 3)?;
+    /* nir_link_varying_precision (:4180), no NIR_PASS */
+    if io_link::link_varying_precision_fs(sh, &opts.link).is_none() {
+        return refuse("nir_link_varying_precision", "the vertex shader's output precisions are not known");
+    }
+    /* remove_unused_shader_inputs_and_outputs (:4212-4216) */
+    for v in (0..sh.num_vars()).map(super::VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::SHADER_IN && var.location < 0 {
+            return refuse("remove_unused_shader_inputs_and_outputs", "an input the vertex shader does not declare");
+        }
+    }
+    /* not separable: the last stage's unused outputs (:4226-4227) */
+    run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_OUT))?;
+
+    /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */
+    inputs_sorted(sh, "nir_sort_variables_by_location")?;
+    run.passes(
+        sh,
+        &["nir_lower_io_vars_to_temporaries", "nir_split_var_copies", "nir_lower_var_copies"],
+        io_vs::lower_outputs_to_temporaries,
+    )?;
+    run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
+    run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Vec4))?;
+    run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+    run.guard(sh, "nir_lower_io_indirect_loads", constant_io_offsets)?;
+    run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
+    run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+    run.pass(sh, "nir_remove_dead_variables", |sh| {
+        remove_dead_variables::remove_dead_variables(sh, mode::FUNCTION_TEMP)
+    })?;
+    run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
+    let mut counts = run.counts;
+    run.pass(sh, "nir_recompute_io_bases", |sh| {
+        io_link::recompute_io_bases(sh, mode::SHADER_IN | mode::SHADER_OUT, &mut counts)
+    })?;
+    run.counts = counts;
+
+    /* nir_opt_varyings_bulk with the vertex shader (:6191-6270) */
+    run.guard(sh, "nir_opt_move_to_top", input_loads_in_the_start_block)?;
+    run.pass(sh, "nir_lower_io_to_scalar", |sh| io_link::lower_io_to_scalar(sh, mode::SHADER_IN))?;
+    gl_nir_opts(run, sh, 0)?;
+    /* optimize_varyings (:6145-6162): nir_opt_varyings is no NIR_PASS */
+    if run.silent(sh, |sh| io_link::opt_varyings_fs(sh, &opts.link))? {
+        gl_nir_opts(run, sh, 0)?;
+    }
+    run.pass(sh, "nir_opt_vectorize_io", |sh| io_link::opt_vectorize_io(sh, mode::SHADER_IN))?;
+    let mut counts = run.counts;
+    run.pass(sh, "nir_recompute_io_bases", |sh| {
+        io_link::recompute_io_bases(sh, mode::SHADER_IN | mode::SHADER_OUT, &mut counts)
+    })?;
+    run.counts = counts;
+
+    /* gl_nir_link_glsl: the unused uniforms (gl_nir_linker.c:4146-4152,
+     * no NIR_PASS) */
+    run.silent(sh, |sh| {
+        remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
+    })?;
+    Ok(())
+}
+
+/// The driver at create time on the fragment shader (pan_shader.c:
+/// 555-578): `nir_lower_fragcolor`, `pan_preprocess_nir` and the IO
+/// lowering. Returns the shader info `nir_lower_fragcolor` keeps.
+fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
+    /* the shader info nir_shader_gather_info keeps (nir_gather_info.c:
+     * 482-493, 920-923): a demote (glsl_to_nir's discard, panfrost's
+     * discard_is_demote) sets uses_discard, a ddx or ddy (QUADGROUP) the
+     * coarse quad helpers; a texture look-up's implicit derivative
+     * (:1109-1110) cannot occur, nir_lower_tex's guard below refuses it */
+    let mut info = io_fs::FsInfo {
+        outputs_written: outputs_written(sh),
+        num_outputs: run.counts.num_outputs,
+        uses_discard: has_intrinsic(sh, NirIntrinsic::Demote) || has_intrinsic(sh, NirIntrinsic::DemoteIf),
+        needs_coarse_quad_helper_invocations: has_intrinsic(sh, NirIntrinsic::Ddx)
+            || has_intrinsic(sh, NirIntrinsic::Ddy),
+    };
+    if info.outputs_written & (1 << io_fs::FRAG_RESULT_COLOR) != 0 {
+        /* color_is_dual_source is false: 8 draw buffers */
+        run.pass(sh, "nir_lower_fragcolor", |sh| io_fs::nir_lower_fragcolor(sh, 8, &mut info))?;
+    }
+    /* bifrost_preprocess_nir (bifrost_nir.c:400-432) */
+    run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
+    run.guard(sh, "nir_lower_terminate_to_demote", not_in_the_table)?;
+    run.guard(sh, "nir_lower_halt_to_return", no_jump)?;
+    run.guard(sh, "nir_lower_returns", no_jump)?;
+    run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
+    bi_optimize_loop(run, sh, true)?;
+    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
+    run.guard(sh, "nir_lower_tex", no_tex)?;
+    run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
+    run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Glsl))?;
+    run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+    /* pan_nir_collect_noperspective_varyings_fs (pan_shader.c:575-577)
+     * reads the shader and changes nothing */
+    Ok(info)
+}
+
+/// The driver at compile time on the fragment shader.
+fn fs_compile(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
+    /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
+    sh.clone_uses_order();
+    if opts.nr_cbufs_for_fragcolor != 0 {
+        run.pass(sh, "panfrost_nir_remove_fragcolor_stores", |sh| {
+            io_fs::panfrost_nir_remove_fragcolor_stores(sh, opts.nr_cbufs_for_fragcolor)
+        })?;
+    }
+    /* key->fs.sprite_coord_enable (nir_lower_texcoord_replace_late) acts
+     * on gl_PointCoord; clip planes and line smoothing are not ES 2 state */
+    run.guard(sh, "nir_lower_texcoord_replace_late", no_builtin_input)?;
+    /* lower_sample_mask_writes (pan_shader.c:66-91) */
+    run.guard(sh, "nir_shader_intrinsics_pass", no_sample_mask_store)?;
+    run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
+
+    let layout = match opts.varying_layout {
+        Some(l) => l,
+        None if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) => {
+            return refuse("pan_nir_resize_varying_io", "the vertex shader's varying layout is not known")
+        }
+        None => &[],
+    };
+    postprocess_head(run, sh, layout)?;
+    /* bifrost_postprocess_nir's fragment branch (bifrost_nir.c:902-941) */
+    run.guard(sh, "nir_lower_is_helper_invocation", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_helper_invocation", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_sample_pos", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
+    run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", not_in_the_table)?;
+    run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
+    /* bi_fp32_varying_mask: the flat inputs and the texture coordinates;
+     * no flat input here, and no texture (refused by nir_lower_tex) */
+    run.pass(sh, "nir_lower_mediump_io", |sh| {
+        lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !0)
+    })?;
+    run.guard(sh, "bifrost_nir_lower_load_output", not_in_the_table)?;
+    /* pan_varying_collect_formats (bifrost_nir.c:920-924): see
+     * io_fs::pan_nir_lower_fs_inputs */
+    run.pass(sh, "pan_nir_lower_fs_inputs", |sh| io_fs::pan_nir_lower_fs_inputs(sh, opts.arch, Some(layout)))?;
+    run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
+    postprocess_tail(run, sh)?;
+
+    /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
+     * 184-194) */
+    vs_lower_sysvals(run, sh)?;
+    /* pan_shader_compile (pan_compiler.c:330): no printf here */
+    run.guard(sh, "nir_inline_sysval", not_in_the_table)?;
+
+    /* bifrost_compile_shader_nir (bifrost_nir.c:1268-1309); no IDVS */
+    bi_optimize_late(run, sh)?;
+    run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
+    run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
+    run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
+    Ok(())
+}
+
+/// `info.outputs_written` as `nir_shader_gather_info` finds it before
+/// `nir_lower_fragcolor`: a bit `FRAG_RESULT_*` per output a store
+/// reaches (a `store_deref` of its variable, IO is variables again).
+fn outputs_written(sh: &Shader) -> u64 {
+    let mut written = 0u64;
+    let _ = each(sh, &mut |i| {
+        if let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind {
+            if let Kind::Deref(dr) = sh.instr(sh.def_instr(sh.src_def(sh.instr_src(i, 0)))).kind {
+                let v = sh.var(dr.var);
+                if v.mode == mode::SHADER_OUT && (0..64).contains(&v.location) {
+                    written |= 1 << v.location;
+                }
+            }
+        }
+        Ok(())
+    });
+    written
 }
 
 // ---- passes ported here (until they have files of their own) ----
@@ -690,20 +1006,33 @@ fn lower_res_indices(sh: &mut Shader) -> R<bool> {
     })
 }
 
-/// `pan_nir_resize_varying_io` (pan_nir_resize_varying_io.c:9-120) on a
-/// vertex shader: a store whose layout slot has its bit size loses its
-/// mediump mark (and progresses only then); a 32-bit float store whose
-/// slot is 16-bit (the point size's) stores its `f2f16` (:80-100).
-/// Refused: a store the layout has no slot for, and other conversions.
+/// `pan_nir_resize_varying_io` (pan_nir_resize_varying_io.c:9-120): a
+/// vertex shader's store or a fragment shader's input load whose layout
+/// slot has its bit size loses its mediump mark (and progresses only
+/// then); `layout` is the vertex shader's. A vertex shader's 32-bit float
+/// store whose slot is 16-bit (the point size's) stores its `f2f16`
+/// (:80-100). Refused: a store the layout has no slot for, a load it has
+/// none for (Mesa makes it a zero), a load of another size than its slot
+/// (Mesa converts it after the load) and other store conversions.
 fn resize_varying_io(sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<bool> {
     const PASS: &str = "pan_nir_resize_varying_io";
     super::nir_builder::intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
-        let Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. } = sh.instr(i).kind else { return Ok(false) };
+        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+        let is_load = match (op, sh.stage) {
+            (NirIntrinsic::StoreOutput, Stage::Vertex) => false,
+            (NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput, Stage::Fragment) => true,
+            _ => return Ok(false),
+        };
         let mut sem = sh.io_semantics(i).unwrap_or_default();
         let Some(slot) = layout.iter().flatten().find(|s| s.location == sem.location) else {
+            if is_load {
+                return refuse(PASS, "an input the varying layout has no slot for (a zero)");
+            }
             return refuse(PASS, "an output the varying layout has no slot for");
         };
-        let data_type = AluType(sh.index(i, NirIndex::SrcType).unwrap_or(0) as u8);
+        /* the data type: the load's dest_type, the store's src_type */
+        let ty = sh.index(i, if is_load { NirIndex::DestType } else { NirIndex::SrcType }).unwrap_or(0);
+        let data_type = AluType(ty as u8);
         let slot_bits = slot.alu_type.size();
         if slot_bits == data_type.size() {
             if !sem.medium_precision {
@@ -712,6 +1041,9 @@ fn resize_varying_io(sh: &mut Shader, layout: &[Option<VaryingSlot>]) -> R<bool>
             sem.medium_precision = false;
             sh.set_io_semantics(i, sem);
             return Ok(true);
+        }
+        if is_load {
+            return refuse(PASS, "an input load of another size than its slot (a conversion)");
         }
         /* the base type stays, the bit size is the slot's: a 32-bit float
          * becomes f2f16 (nir_type_convert, rounding undef), the point
@@ -1397,6 +1729,98 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match alu_op(sh, i) {
         Some(op) if matches!(op.info().name, "idiv" | "udiv" | "imod" | "umod" | "irem") => {
             refuse(pass, "an integer division")
+        }
+        _ => Ok(()),
+    })
+}
+
+/// `nir_sort_variables_by_location` of a fragment shader's inputs
+/// (nir_lower_io.c:1446-1452) finds them in location order: it only
+/// orders the variable list, which no later pass reads.
+fn inputs_sorted(sh: &Shader, pass: &'static str) -> R<()> {
+    let mut last = i32::MIN;
+    for v in (0..sh.num_vars()).map(super::VarId) {
+        let var = sh.var(v);
+        if var.mode != mode::SHADER_IN {
+            continue;
+        }
+        if var.location < last {
+            return refuse(pass, "inputs out of location order");
+        }
+        last = var.location;
+    }
+    Ok(())
+}
+
+/// `nir_opt_move_to_top` with `nir_move_to_entry_block_only` moves no load
+/// that is in the start block already (nir_opt_move_to_top.c:133-135).
+fn input_loads_in_the_start_block(sh: &Shader, pass: &'static str) -> R<()> {
+    let start = sh.start_block();
+    let mut b = start;
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            if let Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::LoadInput, .. } =
+                sh.instr(i).kind
+            {
+                if b != start {
+                    return refuse(pass, "an input load outside the start block");
+                }
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
+/// No fragment input at a built-in location (gl_FragCoord,
+/// gl_PointCoord, gl_FrontFacing), as a variable or a load: what
+/// `st_nir_lower_wpos_ytransform` and `nir_lower_texcoord_replace_late`
+/// act on.
+fn no_builtin_input(sh: &Shader, pass: &'static str) -> R<()> {
+    const SHAPE: &str = "a built-in input (gl_FragCoord, gl_PointCoord, gl_FrontFacing)";
+    if sh.stage != Stage::Fragment {
+        return Ok(());
+    }
+    for v in (0..sh.num_vars()).map(super::VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::SHADER_IN && (0..io_link::VARYING_SLOT_VAR0 as i32).contains(&var.location) {
+            return refuse(pass, SHAPE);
+        }
+    }
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::LoadInput, .. }
+            if sh.io_semantics(i).unwrap_or_default().location < io_link::VARYING_SLOT_VAR0 =>
+        {
+            refuse(pass, SHAPE)
+        }
+        _ => Ok(()),
+    })
+}
+
+/// No store to `FRAG_RESULT_SAMPLE_MASK` (`lower_sample_mask_writes`,
+/// pan_shader.c:66-91).
+fn no_sample_mask_store(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::StoreOutput, .. }
+            if sh.io_semantics(i).unwrap_or_default().location == io_fs::FRAG_RESULT_SAMPLE_MASK =>
+        {
+            refuse(pass, "a sample mask output")
+        }
+        _ => Ok(()),
+    })
+}
+
+/// `INTERP_MODE_NOPERSPECTIVE` (shader_enums.h).
+const INTERP_MODE_NOPERSPECTIVE: i32 = 3;
+
+/// `pan_nir_lower_noperspective_fs` (pan_nir_lower_noperspective.c:
+/// 216-262) finds no load with a `noperspective` barycentric.
+fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::LoadBarycentricPixel, .. }
+            if sh.index(i, NirIndex::InterpMode) == Some(INTERP_MODE_NOPERSPECTIVE) =>
+        {
+            refuse(pass, "a noperspective input")
         }
         _ => Ok(()),
     })
