@@ -73,9 +73,10 @@
 
 use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
-use super::link_uniforms::{self, UniformArrays};
+use super::link_uniforms;
 use super::link_varyings;
 use super::opt_sink::move_options as mv;
+use super::opt_varyings;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
@@ -294,223 +295,99 @@ fn late_algebraic_round(run: &mut Run, sh: &mut Shader) -> R<bool> {
     Ok(p)
 }
 
-// ---- the fragment shader's side of the link ----
+// ---- the link of the two stages ----
 
-/// The most varyings a fragment shader reads here.
-pub const MAX_READS: usize = 32;
-
-/// What the link's `nir_opt_varyings` reads of a fragment shader
-/// ([`fragment_reads`]).
-#[derive(Clone, Copy, Debug)]
-pub struct FragmentReads {
-    /// The components of each varying it loads: (`VARYING_SLOT_*`, mask),
-    /// the first `n`.
-    pub reads: [(u8, u8); MAX_READS],
-    pub n: usize,
-    /// Whether the link may move one of its instructions into the vertex
-    /// shader ([`io_link::may_move_backward`]).
-    pub may_move: bool,
-}
-
-/// What the link's `nir_opt_varyings` reads of the fragment shader `sh`
-/// (at the `ssa` point), for the vertex shader's [`VaryingLink::reads`]:
-/// the fragment shader's link passes up to `nir_opt_varyings` as far as
-/// they decide which input components stay loaded: the rest of its link
-/// `gl_nir_opts` (gl_nir_link_varyings.c:4175), the final places of its
-/// varyings (`places`, [`final_places`]), `nir_lower_io_passes`
-/// (nir_lower_io.c:1418-1484: the outputs to temporaries, which with an
-/// output stored more than once lets the earlier values and the input
-/// loads only they read die; with each output stored at most once it
-/// keeps every read and is skipped, [`outputs_stored_once`], so that an
-/// output array its port refuses does not stop the reads; then
-/// `nir_lower_io` with its clean-up),
-/// then `nir_lower_io_to_scalar` of the inputs and `gl_nir_opts` again
-/// (nir_opt_varyings_bulk, nir_opt_varyings.c:6201-6215). Left out:
-/// `nir_opt_move_to_top` of the input loads, which moves instructions
-/// but keeps or drops none. The reads are the components of the
-/// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs at the
-/// final places, where the vertex shader's outputs are too, and
-/// whether the link may move an instruction of it into the vertex shader
-/// (`backward_inter_shader_code_motion`). `sh` is changed. Refused: an
-/// operation outside `REACHABLE` (`bit_count`), whose transforms
-/// the tables leave out ([`reachable_only`]).
-pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) -> R<FragmentReads> {
-    if sh.stage != Stage::Fragment {
-        return refuse("pipeline::fragment_reads", "a vertex shader");
-    }
-    reachable_only(sh)?;
+/// The vertex shader `vs`, at the `ssa` point, through its link up to
+/// `nir_opt_varyings` ([`vertex`]'s first part, no trace). A caller
+/// learns from it whether the vertex shader is refused before the link.
+pub fn vertex_at_link(vs: &mut Shader, link: &VaryingLink) -> R<()> {
     let mut trace: Trace = None;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
-    gl_nir_opts(&mut run, sh, 3)?;
-    final_places(&mut run, sh, places)?;
-    io_link::sort_variables_by_location(sh, mode::SHADER_IN)?;
-    if !outputs_stored_once(sh) {
-        io_vs::lower_outputs_to_temporaries(sh)?;
-        io_link::lower_global_vars_to_local(sh)?;
+    if vs.stage != Stage::Vertex {
+        return refuse("pipeline::vertex_at_link", "a fragment shader");
     }
-    io_link::lower_io(sh, TypeSize::Vec4)?;
-    opt_constant_folding::opt_constant_folding(sh)?;
-    lower_vars_to_ssa::lower_vars_to_ssa(sh)?;
-    opt_dce::opt_dce(sh)?;
-    io_link::lower_io_to_scalar(sh, mode::SHADER_IN)?;
-    gl_nir_opts(&mut run, sh, 0)?;
-    let (reads, n) = varying_components(sh, NirIntrinsic::LoadInterpolatedInput)?;
-    let may_move = io_link::may_move_backward(sh)?;
-    Ok(FragmentReads { reads, n, may_move })
+    reachable_only(vs)?;
+    vs_link_head(&mut run, vs, link)
 }
 
-/// Whether no part of an output of `sh` is stored more than once: a
-/// store to the whole variable or through an element of an index known
-/// only at run time covers the variable, a store through a constant
-/// element covers that element. Then `nir_lower_io_vars_to_temporaries`
-/// (nir_lower_io_vars_to_temporaries.c:113-147, 348-373) keeps every
-/// input read: each temporary holds the one value stored to each part
-/// (or an undef where none is) up to the copies at the end, so no stored
-/// value dies. More than 256 variables or 64 elements: `false`, and the
-/// caller runs the pass.
-fn outputs_stored_once(sh: &Shader) -> bool {
-    let n = sh.num_vars() as usize;
-    if n > 256 {
-        return false;
+/// The fragment shader `fs`, at the `ssa` point, through its link up to
+/// `nir_opt_varyings` ([`fragment`]'s first part, no trace).
+pub fn fragment_at_link(fs: &mut Shader, link: &VaryingLink) -> R<()> {
+    let mut trace: Trace = None;
+    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
+    if fs.stage != Stage::Fragment {
+        return refuse("pipeline::fragment_at_link", "a vertex shader");
     }
-    /* per variable: covered whole, and the constant elements covered */
-    let mut whole = [false; 256];
-    let mut elements = [0u64; 256];
-    each(sh, &mut |i| {
-        let Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } = sh.instr(i).kind else { return Ok(()) };
-        let d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
-        let Kind::Deref(dr) = sh.instr(d).kind else { return refuse("", "") };
-        if dr.modes != mode::SHADER_OUT {
+    reachable_only(fs)?;
+    fs_link_head(&mut run, fs, link)
+}
+
+/// `optimize_varyings` (nir_opt_varyings.c:6145-6162) of the two shaders,
+/// each through its link up to `nir_opt_varyings`: the pass
+/// ([`opt_varyings::opt_varyings`], no `NIR_PASS` of its own), whose
+/// clean-up loop on the fragment shader prints in its stream
+/// (:6043-6061), then `gl_nir_opts` on each shader it changed (the
+/// caller's tails).
+fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R<opt_varyings::Progress> {
+    opt_varyings::opt_varyings(vs, fs, &mut |fs| loop {
+        let mut progress = false;
+        progress |= frun.pass(fs, "nir_opt_dce", opt_dce::opt_dce)?;
+        progress |= frun.pass(fs, "nir_opt_cse", opt_cse::opt_cse)?;
+        progress |= frun.pass(fs, "nir_opt_algebraic", algebraic)?;
+        progress |= frun.pass(fs, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
+        if !progress {
             return Ok(());
         }
-        let v = dr.var.0 as usize;
-        let element = match dr.deref_type {
-            DerefType::Var => None,
-            /* an element of the variable itself */
-            DerefType::Array
-                if super::deref::parent(sh, d) != InstrId::NONE
-                    && matches!(sh.instr(super::deref::parent(sh, d)).kind,
-                    Kind::Deref(p) if p.deref_type == DerefType::Var) =>
-            {
-                super::deref::const_index(sh, d)
-            }
-            _ => return refuse("", ""),
-        };
-        match element {
-            Some(e) if e < 64 => {
-                if whole[v] || elements[v] & (1 << e) != 0 {
-                    return refuse("", "");
-                }
-                elements[v] |= 1 << e;
-            }
-            Some(_) => return refuse("", ""),
-            None => {
-                if whole[v] || elements[v] != 0 {
-                    return refuse("", "");
-                }
-                whole[v] = true;
-            }
-        }
-        Ok(())
     })
-    .is_ok()
-}
-
-/// The varying components the `op` intrinsics of `sh` (input loads or
-/// output stores) access: (`VARYING_SLOT_*`, mask) pairs by location, in
-/// program order; built-in locations are left out.
-fn varying_components(sh: &Shader, op: NirIntrinsic) -> R<([(u8, u8); MAX_READS], usize)> {
-    let mut out = [(0u8, 0u8); MAX_READS];
-    let mut n = 0;
-    let mut full = false;
-    each(sh, &mut |i| {
-        let Kind::Intrinsic { op: o, num_components, .. } = sh.instr(i).kind else { return Ok(()) };
-        if o != op {
-            return Ok(());
-        }
-        let loc = sh.io_semantics(i).unwrap_or_default().location;
-        if loc < io_link::VARYING_SLOT_VAR0 {
-            return Ok(());
-        }
-        let c = sh.index(i, NirIndex::Component).unwrap_or(0);
-        let mask = if op == NirIntrinsic::StoreOutput {
-            (sh.index(i, NirIndex::WriteMask).unwrap_or(0) << c) as u8
-        } else {
-            (((1u32 << num_components) - 1) << c) as u8
-        };
-        match out[..n].iter_mut().find(|x| x.0 == loc) {
-            Some(x) => x.1 |= mask,
-            None if n < MAX_READS => {
-                out[n] = (loc, mask);
-                n += 1;
-            }
-            None => full = true,
-        }
-        Ok(())
-    })?;
-    if full {
-        return refuse("pipeline::fragment_reads", "more than 32 varyings");
-    }
-    Ok((out, n))
 }
 
 // ---- the vertex shader ----
 
 /// The vertex shader `sh`, at the `ssa` point, through Mesa's passes to
 /// the NIR the selection of `variant` takes (`snir::select::vs_variant`).
-/// `sh` is consumed: the IDVS variants are compiled from two copies, so the
-/// caller runs this once per variant, on a fresh translation each time (the
-/// passes are deterministic, so both runs reach the same shader before the
-/// copy).
-pub fn vertex(sh: &mut Shader, variant: Variant, opts: &Options, trace: Trace) -> R<()> {
+/// `fs` is the program's fragment shader at its `ssa` point, which the
+/// link's `nir_opt_varyings` reads and changes (`None`, or refused before
+/// the link: not known, and a generic varying is refused). Both are consumed: the IDVS variants are
+/// compiled from two copies, so the caller runs this once per variant,
+/// on fresh translations each time (the passes are deterministic, so both
+/// runs reach the same shader before the copy).
+pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: &Options, trace: Trace) -> R<()> {
     let mut trace = trace;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
     if sh.stage != Stage::Vertex {
         return refuse("pipeline::vertex", "a fragment shader");
     }
     reachable_only(sh)?;
-    vs_link(&mut run, sh, opts, None, None)?;
+    vs_link_head(&mut run, sh, &opts.link)?;
+    /* the fragment shader up to the link; a vertex shader with no generic
+     * varying links alike with any fragment shader (opt_varyings_alone),
+     * so only then does a fragment shader refused before the link not
+     * matter */
+    let fs = fs.and_then(|fs| fragment_at_link(fs, &opts.link).is_ok().then_some(fs));
+    match fs {
+        Some(fs) => {
+            let mut none: Trace = None;
+            let mut frun = Run { trace: &mut none, counts: io_link::IoCounts::default() };
+            /* nir_opt_varyings is no NIR_PASS (as run.silent) */
+            let progress = link_stages(sh, &mut frun, fs)?;
+            vs_link_tail(&mut run, sh, progress.producer)?;
+            /* the fragment shader's references after its own link; its
+             * refusal there leaves them not known */
+            let other = match fs_link_tail(&mut frun, fs, progress.consumer) {
+                Ok(()) => Some(link_uniforms::add_var_use_shader(fs)?),
+                Err(_) => None,
+            };
+            link_uniforms_sizes(&mut run, sh, other.as_ref().map(|u| u.as_slice()))?;
+        }
+        None => {
+            let progress = run.silent(sh, |sh| Ok(opt_varyings::opt_varyings_alone(sh)?.producer))?;
+            vs_link_tail(&mut run, sh, progress)?;
+            link_uniforms_sizes(&mut run, sh, None)?;
+        }
+    }
     vs_state_tracker(&mut run, sh)?;
     let layout = vs_driver_create(&mut run, sh)?;
     vs_compile(&mut run, sh, opts, &layout[..], variant)
-}
-
-/// What the vertex shader gives the fragment shader's link and compile
-/// ([`vertex_link`]).
-#[derive(Clone, Copy, Debug)]
-pub struct VertexLink<'n> {
-    /// The varying components it stores at `nir_opt_varyings` (before the
-    /// link's compaction, at the locations the fragment shader's `ssa`
-    /// print names): (`VARYING_SLOT_*`, mask), the first `n`.
-    pub writes: [(u8, u8); MAX_READS],
-    pub n: usize,
-    /// Its varying layout (`pan_build_varying_layout_compact`,
-    /// pan_shader.c:583-591), which the fragment shader loads from.
-    pub layout: [Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS],
-    /// Its references of its uniform arrays at `gl_nir_link_uniforms`
-    /// ([`link_uniforms::add_var_use_shader`]), for the fragment shader's
-    /// `update_array_sizes` ([`io_link::FragmentLink::uniforms`]).
-    pub uniforms: UniformArrays<'n>,
-}
-
-/// The vertex shader `sh`, at the `ssa` point, through the passes of
-/// [`vertex`] up to its varying layout at create time: what the fragment
-/// shader's pipeline needs of it ([`FragmentOptions`]). `sh` is changed.
-/// The uniform arrays keep their sizes (`opts.link.uniforms` is not read):
-/// the stores, the layout and the references do not depend on them.
-pub fn vertex_link<'n>(sh: &mut Shader<'_, 'n>, opts: &Options) -> R<VertexLink<'n>> {
-    let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
-    if sh.stage != Stage::Vertex {
-        return refuse("pipeline::vertex_link", "a fragment shader");
-    }
-    reachable_only(sh)?;
-    let mut writes = ([(0u8, 0u8); MAX_READS], 0usize);
-    let mut uniforms = UniformArrays::NONE;
-    vs_link(&mut run, sh, opts, Some(&mut writes), Some(&mut uniforms))?;
-    vs_state_tracker(&mut run, sh)?;
-    let layout = vs_driver_create(&mut run, sh)?;
-    Ok(VertexLink { writes: writes.0, n: writes.1, layout, uniforms })
 }
 
 /// A blend shader as `GENX(pan_blend_create_shader)` builds it
@@ -578,20 +455,15 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     Ok(())
 }
 
-/// The link: `gl_nir_link_varyings` from its `gl_nir_opts` on
-/// (gl_nir_link_varyings.c:4175-4331), then `gl_nir_link_glsl`'s removal
-/// of the unused uniforms (gl_nir_linker.c:4146-4152) and the uniform
-/// arrays' sizes ([`link_uniforms_sizes`]; `uniforms`: the references only).
-fn vs_link<'n>(
-    run: &mut Run,
-    sh: &mut Shader<'_, 'n>,
-    opts: &Options,
-    writes: Option<&mut ([(u8, u8); MAX_READS], usize)>,
-    uniforms: Option<&mut UniformArrays<'n>>,
-) -> R<()> {
+/// The link up to `nir_opt_varyings`: `gl_nir_link_varyings` from its
+/// `gl_nir_opts` on (gl_nir_link_varyings.c:4175-4331), with
+/// `gl_nir_lower_optimize_varyings` (gl_nir_linker.c:1478-1525) to the
+/// scalar outputs that `nir_opt_varyings_bulk` makes and optimizes
+/// (nir_opt_varyings.c:6191-6215).
+fn vs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
     gl_nir_opts(run, sh, 3)?;
     /* nir_link_varying_precision (:4180), no NIR_PASS */
-    if io_link::link_varying_precision(sh, &opts.link).is_none() {
+    if io_link::link_varying_precision(sh, link).is_none() {
         return refuse("nir_link_varying_precision", "the fragment shader's input precisions are not known");
     }
     /* remove_unused_shader_inputs_and_outputs (:4212-4216) */
@@ -600,7 +472,7 @@ fn vs_link<'n>(
     })?;
     /* not separable: the first stage's unused inputs (:4224-4225) */
     run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_IN))?;
-    final_places(run, sh, opts.link.places)?;
+    final_places(run, sh, link.places)?;
 
     /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */
     run.silent(sh, |sh| io_link::sort_variables_by_location(sh, mode::SHADER_OUT))?;
@@ -627,12 +499,16 @@ fn vs_link<'n>(
 
     /* nir_opt_varyings_bulk with the fragment shader (:6191-6270) */
     run.pass(sh, "nir_lower_io_to_scalar", |sh| io_link::lower_io_to_scalar(sh, mode::SHADER_OUT))?;
-    gl_nir_opts(run, sh, 0)?;
-    if let Some(w) = writes {
-        *w = varying_components(sh, NirIntrinsic::StoreOutput)?;
-    }
-    /* optimize_varyings (:6145-6162): nir_opt_varyings is no NIR_PASS */
-    if run.silent(sh, |sh| io_link::opt_varyings(sh, &opts.link))? {
+    gl_nir_opts(run, sh, 0)
+}
+
+/// The link after `nir_opt_varyings` changed the vertex shader or not
+/// (`progress`): `optimize_varyings`' `gl_nir_opts` (:6155-6156), the
+/// final clean-ups of `nir_opt_varyings_bulk` (:6247-6262), then
+/// `gl_nir_link_glsl`'s removal of the unused uniforms
+/// (gl_nir_linker.c:4146-4152).
+fn vs_link_tail(run: &mut Run, sh: &mut Shader, progress: bool) -> R<()> {
+    if progress {
         gl_nir_opts(run, sh, 0)?;
     }
     run.pass(sh, "nir_opt_vectorize_io", |sh| io_link::opt_vectorize_io(sh, mode::SHADER_OUT))?;
@@ -649,7 +525,7 @@ fn vs_link<'n>(
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
-    link_uniforms_sizes(run, sh, opts.link.uniforms, uniforms)
+    Ok(())
 }
 
 /// The final places of the stage's varyings: `assign_final_varying_locations`
@@ -904,11 +780,7 @@ pub struct FragmentOptions<'o> {
     /// `pan_arch(gpu_id)`: 10 for the Mali-G610.
     pub arch: u32,
     /// What the link knows of the vertex shader.
-    pub link: io_link::FragmentLink<'o>,
-    /// The vertex shader's varying layout ([`VertexLink::layout`]), which
-    /// `pan_nir_resize_varying_io` and `pan_nir_lower_fs_inputs` read.
-    /// `None`: not known, and a varying load is refused.
-    pub varying_layout: Option<&'o [Option<VaryingSlot>]>,
+    pub link: VaryingLink<'o>,
     /// `key->fs.nr_cbufs_for_fragcolor`: the framebuffer's colour buffers
     /// when the shader writes gl_FragColor (pan_shader.c:139-142).
     pub nr_cbufs_for_fragcolor: u32,
@@ -944,48 +816,59 @@ pub struct FragmentOptions<'o> {
 ///    `pan_shader_compile`'s `nir_inline_sysval` (pan_compiler.c:330) and
 ///    `bifrost_compile_shader_nir` (bifrost_nir.c:1268-1309) with no IDVS
 ///    variant.
-pub fn fragment(sh: &mut Shader, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
+///
+/// `vs` is the program's vertex shader at its `ssa` point: the link's
+/// `nir_opt_varyings` reads and changes it, and its varying layout at
+/// create time (`pan_build_varying_layout_compact`, pan_shader.c:583-591)
+/// is what the fragment shader loads from. `None`: not known, and a
+/// varying is refused. Both are consumed.
+pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
     let mut trace = trace;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment", "a vertex shader");
     }
     reachable_only(sh)?;
-    fs_link(&mut run, sh, opts, None)?;
+    fs_link_head(&mut run, sh, &opts.link)?;
+    let layout = match vs {
+        Some(vs) => {
+            let mut none: Trace = None;
+            let mut vrun = Run { trace: &mut none, counts: io_link::IoCounts::default() };
+            if vs.stage != Stage::Vertex {
+                return refuse("pipeline::fragment", "a vertex shader that is not one");
+            }
+            reachable_only(vs)?;
+            vs_link_head(&mut vrun, vs, &opts.link)?;
+            let p = link_stages(vs, &mut run, sh)?;
+            vs_link_tail(&mut vrun, vs, p.producer)?;
+            fs_link_tail(&mut run, sh, p.consumer)?;
+            let other = link_uniforms::add_var_use_shader(vs)?;
+            link_uniforms_sizes(&mut run, sh, Some(other.as_slice()))?;
+            vs_state_tracker(&mut vrun, vs)?;
+            Some(vs_driver_create(&mut vrun, vs)?)
+        }
+        None => {
+            if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) || has_intrinsic(sh, NirIntrinsic::LoadInput) {
+                return refuse("nir_opt_varyings", "the vertex shader is not known");
+            }
+            fs_link_tail(&mut run, sh, false)?;
+            link_uniforms_sizes(&mut run, sh, None)?;
+            None
+        }
+    };
     vs_state_tracker(&mut run, sh)?;
     let info = fs_driver_create(&mut run, sh)?;
-    fs_compile(&mut run, sh, opts)?;
+    fs_compile(&mut run, sh, opts, layout.as_ref().map(|l| &l[..]))?;
     Ok(info)
 }
 
-/// The fragment shader `sh`, at the `ssa` point, through its link to
-/// `gl_nir_link_uniforms`: its references of its uniform arrays, for the
-/// vertex shader's `update_array_sizes` ([`VaryingLink::uniforms`]). `sh`
-/// is changed; `opts.link.uniforms` is not read.
-pub fn fragment_uniforms<'n>(sh: &mut Shader<'_, 'n>, opts: &FragmentOptions) -> R<UniformArrays<'n>> {
-    let mut trace: Trace = None;
-    let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
-    if sh.stage != Stage::Fragment {
-        return refuse("pipeline::fragment_uniforms", "a vertex shader");
-    }
-    reachable_only(sh)?;
-    let mut uniforms = UniformArrays::NONE;
-    fs_link(&mut run, sh, opts, Some(&mut uniforms))?;
-    Ok(uniforms)
-}
-
-/// The link on the fragment shader: `gl_nir_link_varyings` from its
-/// `gl_nir_opts` on, then the unused uniforms and the uniform arrays'
-/// sizes (as [`vs_link`]).
-fn fs_link<'n>(
-    run: &mut Run,
-    sh: &mut Shader<'_, 'n>,
-    opts: &FragmentOptions,
-    uniforms: Option<&mut UniformArrays<'n>>,
-) -> R<()> {
+/// The link on the fragment shader up to `nir_opt_varyings`:
+/// `gl_nir_link_varyings` from its `gl_nir_opts` on, then its side of
+/// `nir_opt_varyings_bulk` up to the pass (as [`vs_link_head`]).
+fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
     gl_nir_opts(run, sh, 3)?;
     /* nir_link_varying_precision (:4180), no NIR_PASS */
-    if io_link::link_varying_precision_fs(sh, &opts.link).is_none() {
+    if io_link::link_varying_precision_fs(sh, link).is_none() {
         return refuse("nir_link_varying_precision", "the vertex shader's output precisions are not known");
     }
     /* remove_unused_shader_inputs_and_outputs (:4212-4216) */
@@ -994,7 +877,7 @@ fn fs_link<'n>(
     })?;
     /* not separable: the last stage's unused outputs (:4226-4227) */
     run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_OUT))?;
-    final_places(run, sh, opts.link.places)?;
+    final_places(run, sh, link.places)?;
 
     /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */
     run.silent(sh, |sh| io_link::sort_variables_by_location(sh, mode::SHADER_IN))?;
@@ -1022,9 +905,13 @@ fn fs_link<'n>(
     /* nir_opt_varyings_bulk with the vertex shader (:6191-6270) */
     run.guard(sh, "nir_opt_move_to_top", input_loads_in_the_start_block)?;
     run.pass(sh, "nir_lower_io_to_scalar", |sh| io_link::lower_io_to_scalar(sh, mode::SHADER_IN))?;
-    gl_nir_opts(run, sh, 0)?;
-    /* optimize_varyings (:6145-6162): nir_opt_varyings is no NIR_PASS */
-    if run.silent(sh, |sh| io_link::opt_varyings_fs(sh, &opts.link))? {
+    gl_nir_opts(run, sh, 0)
+}
+
+/// The link on the fragment shader after `nir_opt_varyings` (as
+/// [`vs_link_tail`]).
+fn fs_link_tail(run: &mut Run, sh: &mut Shader, progress: bool) -> R<()> {
+    if progress {
         gl_nir_opts(run, sh, 0)?;
     }
     run.pass(sh, "nir_opt_vectorize_io", |sh| io_link::opt_vectorize_io(sh, mode::SHADER_IN))?;
@@ -1041,29 +928,22 @@ fn fs_link<'n>(
     run.silent(sh, |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::UNIFORM | mode::MEM_UBO | mode::SYSTEM_VALUE)
     })?;
-    link_uniforms_sizes(run, sh, opts.link.uniforms, uniforms)
+    Ok(())
 }
 
 /// `gl_nir_link_uniforms` (gl_nir_linker.c:4177) as far as it changes a
 /// stage: the uniform arrays' sizes (gl_nir_link_uniforms.c:1638-1661, no
 /// `NIR_PASS`): the stage's references ([`link_uniforms::add_var_use_shader`])
-/// and `update_array_sizes` with the other stage's (`other`). With
-/// `gather`, the stage's references go there and the sizes stay: the
-/// callers that ask for them ([`vertex_link`], [`fragment_uniforms`]) make
-/// nothing the sizes reach.
-fn link_uniforms_sizes<'n>(
-    run: &mut Run,
-    sh: &mut Shader<'_, 'n>,
-    other: Option<&[(&str, u32)]>,
-    gather: Option<&mut UniformArrays<'n>>,
-) -> R<()> {
+/// and `update_array_sizes` with the other stage's (`other`, gathered
+/// from it after its own link; `None`: not known). `gl_nir_link_glsl`
+/// runs it once both stages are through `gl_nir_link_varyings` and the
+/// removal of the unused uniforms (gl_nir_linker.c:4115-4178), so after
+/// [`vs_link_tail`] and [`fs_link_tail`]. Only the stage a pipeline
+/// compiles is resized: what it takes of the other one (the stores, the
+/// varying layout, the references) does not depend on the other's sizes.
+fn link_uniforms_sizes(run: &mut Run, sh: &mut Shader, other: Option<&[(&str, u32)]>) -> R<()> {
     let own = link_uniforms::add_var_use_shader(sh)?;
-    match gather {
-        Some(out) => *out = own,
-        None => {
-            run.silent(sh, |sh| link_uniforms::update_array_sizes(sh, &own, other))?;
-        }
-    }
+    run.silent(sh, |sh| link_uniforms::update_array_sizes(sh, &own, other))?;
     Ok(())
 }
 
@@ -1106,7 +986,12 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
 }
 
 /// The driver at compile time on the fragment shader.
-fn fs_compile(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
+fn fs_compile(
+    run: &mut Run,
+    sh: &mut Shader,
+    opts: &FragmentOptions,
+    varying_layout: Option<&[Option<VaryingSlot>]>,
+) -> R<()> {
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
     if opts.nr_cbufs_for_fragcolor != 0 {
@@ -1121,7 +1006,7 @@ fn fs_compile(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
     run.guard(sh, "nir_shader_intrinsics_pass", no_sample_mask_store)?;
     run.pass(sh, "panfrost_nir_lower_res_indices", lower_res_indices)?;
 
-    let layout = match opts.varying_layout {
+    let layout = match varying_layout {
         Some(l) => l,
         None if has_intrinsic(sh, NirIntrinsic::LoadInterpolatedInput) => {
             return refuse("pan_nir_resize_varying_io", "the vertex shader's varying layout is not known")
@@ -2176,25 +2061,63 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
         }
     }
 
-    fn opts<'o>(reads: Option<&'o [(u8, u8)]>, prec: Option<&'o [(u8, u8)]>) -> Options<'o> {
+    /// The fragment shader `gl_FragColor = <expr>;` at the `ssa` point
+    /// (alu_fsat's print with its input declared), reading the highp
+    /// varyings `v` (VAR0) and, with `w`, `w` (VAR1): `expr` is the value
+    /// stored, `%2` the load of `v` and `%4` the load of `w`.
+    fn fs(w: bool, extra: &str, value: &str) -> &'static str {
+        let decl_w = if w {
+            "decl_var shader_in INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 0, 0)\n"
+        } else {
+            ""
+        };
+        let load_w = if w {
+            "    32    %3 = deref_var &w (shader_in highp vec4)\n    32x4  %4 = @load_deref (%3) (access=none)\n"
+        } else {
+            ""
+        };
+        let t = std::format!(
+            "decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+{decl_w}decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {{
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+{load_w}{extra}               @store_deref (%0, {value}) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}}
+"
+        );
+        std::boxed::Box::leak(t.into_boxed_str())
+    }
+
+    /// `gl_FragColor = v;`
+    fn fs_v() -> &'static str {
+        fs(false, "", "%2")
+    }
+
+    /// The link facts of a program whose varyings are highp vec4s at VAR0
+    /// and VAR1 in both stages, or with `None` the precisions not known.
+    fn opts<'o>(fs_precision: Option<&'o [(u8, u8)]>) -> Options<'o> {
+        const VS_PRECISION: [(u8, u8, u8); 2] = [(32, 0, 1), (33, 0, 1)];
         Options {
             arch: 10,
-            link: VaryingLink {
-                reads,
-                fs_precision: prec,
-                places: Some(&IN_PLACE),
-                moved: 0,
-                vs_constants: false,
-                uniforms: None,
-            },
+            link: VaryingLink { fs_precision, vs_precision: Some(&VS_PRECISION), places: Some(&IN_PLACE) },
         }
     }
 
-    fn run(text: &'static str, o: &Options) -> Result<(), PassError> {
+    const HIGHP: Option<&[(u8, u8)]> = Some(&[(32, 1), (33, 1)]);
+
+    fn run(text: &'static str, fs: Option<&'static str>, o: &Options) -> Result<(), PassError> {
         let mut buf = vec![0u8; 1 << 22];
         let arena = Arena::new(&mut buf);
         let mut sh = parse::shader(&arena, Stage::Vertex, text);
-        vertex(&mut sh, Variant::Position, o, None)
+        let mut fbuf = vec![0u8; 1 << 22];
+        let farena = Arena::new(&mut fbuf);
+        let mut fsh = fs.map(|t| parse::shader(&farena, Stage::Fragment, t));
+        vertex(&mut sh, fsh.as_mut(), Variant::Position, o, None)
     }
 
     fn refused(pass: &'static str, shape: &'static str) -> Result<(), PassError> {
@@ -2203,14 +2126,14 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
 
     #[test]
     fn the_plain_position_goes_through() {
-        assert_eq!(run(vs("", ""), &opts(Some(&[]), Some(&[]))), Ok(()));
+        assert_eq!(run(vs("", ""), None, &opts(HIGHP)), Ok(()));
     }
 
     #[test]
     fn an_op_outside_reachable_is_refused() {
         let t = vs("", "    32x4  %3 = bit_count %2\n");
         assert_eq!(
-            run(t, &opts(Some(&[]), Some(&[]))),
+            run(t, None, &opts(HIGHP)),
             refused("nir_opt_algebraic", "an operation outside REACHABLE (its transforms are not in the tables)")
         );
     }
@@ -2221,7 +2144,7 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
     #[test]
     fn an_output_stored_twice_goes_through() {
         let t = vs("", "               @store_deref (%0, %2) (wrmask=xyzw, access=none)\n");
-        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), Ok(()));
+        assert_eq!(run(t, None, &opts(HIGHP)), Ok(()));
     }
 
     /// A varying the fragment shader does not declare keeps location -1
@@ -2240,7 +2163,7 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
             let mut buf = vec![0u8; 1 << 22];
             let arena = Arena::new(&mut buf);
             let mut sh = parse::shader(&arena, Stage::Vertex, text);
-            vertex(&mut sh, Variant::Position, &opts(Some(&[]), Some(&[])), None).map(|_| parse::printed(&mut sh))
+            vertex(&mut sh, None, Variant::Position, &opts(HIGHP), None).map(|_| parse::printed(&mut sh))
         };
         let plain = printed(vs("", "")).expect("the plain position goes through");
         assert_eq!(printed(t), Ok(plain));
@@ -2258,30 +2181,30 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
     #[test]
     fn unknown_fragment_precisions_are_refused() {
         assert_eq!(
-            run(varying(STORE_V), &opts(Some(&[(32, 15)]), None)),
+            run(varying(STORE_V), Some(fs_v()), &opts(None)),
             refused("nir_link_varying_precision", "the fragment shader's input precisions are not known")
         );
     }
 
     #[test]
-    fn unknown_fragment_reads_are_refused() {
+    fn an_unknown_fragment_shader_is_refused() {
         assert_eq!(
-            run(varying(STORE_V), &opts(None, Some(&[(32, 1)]))),
-            refused("nir_opt_varyings", "the fragment shader's reads are not known")
+            run(varying(STORE_V), None, &opts(HIGHP)),
+            refused("nir_opt_varyings", "the fragment shader is not known")
         );
     }
 
     #[test]
     fn a_varying_of_the_position_goes_through() {
-        assert_eq!(run(varying(STORE_V), &opts(Some(&[(32, 15)]), Some(&[(32, 1)]))), Ok(()));
+        assert_eq!(run(varying(STORE_V), Some(fs_v()), &opts(HIGHP)), Ok(()));
     }
 
     #[test]
     fn unknown_final_places_are_refused() {
-        let mut o = opts(Some(&[(32, 15)]), Some(&[(32, 1)]));
+        let mut o = opts(HIGHP);
         o.link.places = None;
         assert_eq!(
-            run(varying(STORE_V), &o),
+            run(varying(STORE_V), Some(fs_v()), &o),
             refused("gl_nir_link_varyings", "a varying whose final place is not known")
         );
     }
@@ -2328,31 +2251,48 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw,
         }
     }
 
+    /// A scalar product of a varying by a constant may move into the
+    /// vertex shader (`backward_inter_shader_code_motion`).
     #[test]
-    fn link_motion_and_constants_are_refused() {
-        let mut o = opts(Some(&[(32, 15)]), Some(&[(32, 1)]));
-        o.link.moved = 1;
-        assert_eq!(
-            run(varying(STORE_V), &o),
-            refused("nir_opt_varyings", "the link moves a fragment shader expression into the vertex shader")
+    fn link_motion_is_refused() {
+        let f = fs(
+            false,
+            "    32    %3 = load_const (0x40000000 = 2.000000)\n    32    %4 = fmul %2.x, %3 (2.000000)\n    32x4  %5 = vec4 %4, %4, %4, %4\n",
+            "%5",
         );
-        o.link.moved = 0;
-        o.link.vs_constants = true;
         assert_eq!(
-            run(varying(STORE_V), &o),
-            refused("nir_opt_varyings", "the link gives the fragment shader a vertex constant")
+            run(varying(STORE_V), Some(f), &opts(HIGHP)),
+            refused("nir_opt_varyings", "the link moves a fragment shader expression into the vertex shader")
         );
     }
 
-    /// A varying of a constant is moved to the fragment shader
+    /// A varying of a constant moves into the fragment shader
     /// (`propagate_uniform_expressions`).
     #[test]
-    fn a_varying_the_same_in_every_vertex_is_refused() {
+    fn a_constant_varying_is_refused() {
         let t = varying(
             "    32x4  %4 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000)\n               @store_deref (%3, %4) (wrmask=xyzw, access=none)\n",
         );
         assert_eq!(
-            run(t, &opts(Some(&[(32, 15)]), Some(&[(32, 1)]))),
+            run(t, Some(fs_v()), &opts(HIGHP)),
+            refused("nir_opt_varyings", "the link gives the fragment shader a vertex constant")
+        );
+    }
+
+    /// A varying of a uniform is the same in every vertex: it may become
+    /// flat (`tidy_up_convergent_varyings`, `compact_varyings`).
+    #[test]
+    fn a_varying_the_same_in_every_vertex_is_refused() {
+        let t = vs(
+            "decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp vec4 u (~0, 0, 0)\n",
+            "    32    %3 = deref_var &v (shader_out highp vec4)
+    32    %4 = deref_var &u (uniform highp vec4)
+    32x4  %5 = @load_deref (%4) (access=none)
+               @store_deref (%3, %5) (wrmask=xyzw, access=none)\n",
+        );
+        assert_eq!(
+            run(t, Some(fs_v()), &opts(HIGHP)),
             refused("nir_opt_varyings", "a varying that is the same in every vertex")
         );
     }
@@ -2368,8 +2308,9 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
     32    %4 = deref_var &w (shader_out highp vec4)
                @store_deref (%4, %2) (wrmask=xyzw, access=none)\n",
         );
+        let f = fs(true, "    32x4  %5 = fadd %2, %4\n", "%5");
         assert_eq!(
-            run(t, &opts(Some(&[(32, 15), (33, 15)]), Some(&[(32, 1), (33, 1)]))),
+            run(t, Some(f), &opts(HIGHP)),
             refused("nir_opt_varyings", "two varyings store the same value (deduplicate_outputs)")
         );
     }
@@ -2390,7 +2331,7 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
         let mut buf = vec![0u8; 1 << 22];
         let arena = Arena::new(&mut buf);
         let mut sh = parse::shader(&arena, Stage::Vertex, t);
-        assert_eq!(vertex(&mut sh, Variant::Position, &opts(Some(&[]), Some(&[])), None), Ok(()));
+        assert_eq!(vertex(&mut sh, None, Variant::Position, &opts(HIGHP), None), Ok(()));
         let text = parse::printed(&mut sh);
         assert!(text.contains("16    %31 = load_const (0x3c00 = 1.000000 = 15360)"), "{text}");
         assert!(text.contains("@store_global_psiz_pan (%31 (0x3c00), %30)"), "{text}");

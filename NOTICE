@@ -357,16 +357,22 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       src/compiler/nir/nir_lower_io.c, nir_lower_global_vars_to_local.c,
       nir_lower_uniforms_to_ubo.c, nir_recompute_io_bases.c,
       nir_lower_io_to_scalar.c, nir_opt_vectorize_io.c,
-      nir_unlower_io_to_vars.c, nir_opt_varyings.c, nir_linking_helpers.c
-      and src/mesa/state_tracker/st_glsl_to_nir.cpp. Copyright (C) 2014,
+      nir_unlower_io_to_vars.c, nir_linking_helpers.c and
+      src/mesa/state_tracker/st_glsl_to_nir.cpp. Copyright (C) 2014,
       2015 Intel Corporation (nir_lower_io.c,
       nir_lower_global_vars_to_local.c, nir_linking_helpers.c); Copyright
       (C) 2015 Red Hat (st_glsl_to_nir.cpp); Copyright (C) 2016 Broadcom
-      (nir_lower_io_to_scalar.c); Copyright (C) 2017, 2021, 2023, 2024
+      (nir_lower_io_to_scalar.c); Copyright (C) 2017, 2021, 2024
       Advanced Micro Devices, Inc. (nir_lower_uniforms_to_ubo.c,
-      nir_recompute_io_bases.c, nir_opt_varyings.c, nir_opt_vectorize_io.c,
+      nir_recompute_io_bases.c, nir_opt_vectorize_io.c,
       nir_unlower_io_to_vars.c); Copyright (C) 2020 Google, Inc.
       (nir_recompute_io_bases.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/opt_varyings.rs: transcribed from
+      src/compiler/nir/nir_opt_varyings.c. Copyright (C) 2023 Advanced
+      Micro Devices, Inc.; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/divergence_analysis.rs: transcribed
+      from src/compiler/nir/nir_divergence_analysis.c. Copyright (C) 2018
+      Valve Corporation; Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/io_offset.rs: transcribed from
       src/compiler/nir/nir_lower_io.c (get_io_offset), nir_deref.c
       (nir_deref_instr_is_known_out_of_bounds) and nir_builder.h
