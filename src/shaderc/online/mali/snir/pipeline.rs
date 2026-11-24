@@ -308,7 +308,7 @@ pub struct FragmentReads {
 /// final places, where the vertex shader's outputs are too, and
 /// whether the link may move an instruction of it into the vertex shader
 /// (`backward_inter_shader_code_motion`). `sh` is changed. Refused: an
-/// operation outside `REACHABLE` (an int conversion), whose transforms
+/// operation outside `REACHABLE` (`bit_count`), whose transforms
 /// the tables leave out ([`reachable_only`]).
 pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) -> R<FragmentReads> {
     if sh.stage != Stage::Fragment {
@@ -1555,9 +1555,8 @@ fn varying_layout(sh: &mut Shader) -> R<[Option<VaryingSlot>; io_vs::PAN_MAX_VAR
 /// Every ALU operation is one of `REACHABLE` (opcodes.rs): the generated
 /// rule tables of `nir_opt_algebraic` and its late twins hold only the
 /// transforms whose patterns can match such operations
-/// (tools/mali/gen_nir_tables.py), so an operation outside the set (an
-/// int conversion of M2, `f2fmp` of M3) could meet a transform the tables
-/// left out.
+/// (tools/mali/gen_nir_tables.py), so an operation outside the set
+/// (`bit_count`) could meet a transform the tables left out.
 fn reachable_only(sh: &Shader) -> R<()> {
     each(sh, &mut |i| match sh.instr(i).kind {
         Kind::Alu { op, .. } if !op.is_reachable() => {
@@ -2109,7 +2108,7 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
 
     #[test]
     fn an_op_outside_reachable_is_refused() {
-        let t = vs("", "    32x4  %3 = f2i32 %2\n");
+        let t = vs("", "    32x4  %3 = bit_count %2\n");
         assert_eq!(
             run(t, &opts(Some(&[]), Some(&[]))),
             refused("nir_opt_algebraic", "an operation outside REACHABLE (its transforms are not in the tables)")
