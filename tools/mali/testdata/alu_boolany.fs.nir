@@ -1,0 +1,40 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x3f000000 = 1056964608)
+32 %1 = load_const (0x00000000)
+32x4 %2 = @load_ubo (%1 (0x0), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=16)
+32 %3 = bcsel_pan %2.x, %0 (0x3f000000), %1 (0x0)
+32 %4 = ior %2.w, %2.z
+32 %5 = ior %4, %2.y
+32 %6 = load_const (0x3e800000 = 1048576000)
+32 %7 = bcsel_pan %5, %6 (0x3e800000), %1 (0x0)
+32 %8 = iand %2.w, %2.z
+32 %9 = iand %8, %2.y
+32 %10 = bcsel_pan %9, %6 (0x3e800000), %1 (0x0)
+32 %11 = fadd %3, %7
+32 %12 = fadd %11, %10
+32 %13 = load_const (0x00000010 = 16)
+16x4 %14 = @load_ubo (%1 (0x0), %13 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=16, range=8)
+16 %15 = load_const (0x3800 = 0.500000)
+16x2 %16 = flt_pan %15 (0.500000).xx, %14.zw // preserve:inf
+16 %17 = ior %16.y, %16.x
+16x2 %18 = flt_pan %15 (0.500000).xx, %14.xy // preserve:inf
+16 %19 = ior %17, %18.y
+16 %20 = ior %19, %18.x
+16 %21 = iand %16.y, %16.x
+16 %22 = iand %21, %18.y
+16 %23 = iand %22, %18.x
+16 %24 = f2f16 %12
+16 %25 = load_const (0x0000)
+16 %26 = load_const (0x3c00 = 1.000000 = 15360)
+16 %27 = bcsel_pan %20, %26 (0x3c00), %25 (0x0)
+16 %28 = bcsel_pan %23, %26 (0x3c00), %25 (0x0)
+32 %29 = @load_cumulative_coverage_pan
+32 %30 = @atest_pan (%29, %26 (0x3c00))
+64 %31 = @load_blend_descriptor_pan (base=0)
+16x4 %32 = vec4 %24, %27, %28, %26 (0x3c00)
+@blend_pan (%30, %31, %32) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
