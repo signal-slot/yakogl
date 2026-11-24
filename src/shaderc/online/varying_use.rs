@@ -280,7 +280,23 @@ impl<'x, 'a> Scan<'x, 'a> {
         self.new_var("", Kind::Global, None, false)?;
         for &d in self.ast.top {
             match *self.ast.decl(d) {
-                Decl::Var { storage, name, init, .. } => {
+                Decl::Var { storage, name, init, ty, .. } => {
+                    /* lower.rs `declare_io` declares element 0 of an array
+                     * varying as `name` and the others as `name[k]`, so an
+                     * array of one element is one declaration, as a plain
+                     * varying; the link places and packs it as an array
+                     * (gl_nir_link_varyings.c:3071-3076) */
+                    if storage == StorageQualifier::Varying && ty.is_array() {
+                        let more = match ty.array_len {
+                            Some(e) => matches!(self.eval(e)?, Val { n: 1, l: [L::I(2..) | L::U(2..), ..] }),
+                            None => false,
+                        };
+                        if !more {
+                            return refuse(
+                                "a varying array of one element (its declaration does not tell it from a plain varying)",
+                            );
+                        }
+                    }
                     let kind = if storage == StorageQualifier::Varying { Kind::Varying } else { Kind::Global };
                     let konst = init.filter(|_| storage == StorageQualifier::Const);
                     /* a global of no storage qualifier is `ir_var_auto`, which
