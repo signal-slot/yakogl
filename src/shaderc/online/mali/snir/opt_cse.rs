@@ -461,14 +461,52 @@ mod tests {
         check(Stage::Vertex, IF_BEFORE, Some(IF_AFTER), &mut opt_cse);
     }
 
-    /// `nir_intrinsic_can_reorder` refuses a `load_deref` of a system value
-    /// (a hand-made shader: the refusal comes before any change).
-    #[test]
-    fn a_system_value_load_deref_is_refused() {
-        const SYSVAL: &str = r"decl_var system INTERP_MODE_NONE none int gl_VertexID (0, 0, 0)
+    /// A `load_deref` of a system value answers `nir_intrinsic_can_reorder`
+    /// for its intrinsic (`load_frag_coord` may be reordered), and the two
+    /// equal `f2fmp`s of it are one. alu_deriv (fragment), the 1st
+    /// nir_opt_cse, cut to gl_FragCoord's two conversions.
+    const FRAG_COORD_BEFORE: &str = r"decl_var system INTERP_MODE_NONE none mediump vec4 gl_FragCoord (SYSTEM_VALUE_FRAG_COORD)
 impl main {
     block b0:  // preds:
-    32    %0 = deref_var &gl_VertexID (system int)
+    32    %0 = deref_var &gl_FragCoord (system mediump vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+    16x4  %2 = f2fmp %1
+    32    %3 = f2f32 %2.x
+    16x4  %4 = f2fmp %1
+    32    %5 = f2f32 %4.y
+    32    %6 = fadd %3, %5
+               // succs: b1
+    block b1:
+}
+";
+    const FRAG_COORD_AFTER: &str = r"decl_var system INTERP_MODE_NONE none mediump vec4 gl_FragCoord (SYSTEM_VALUE_FRAG_COORD)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragCoord (system mediump vec4)
+    32x4  %1 = @load_deref (%0) (access=none)
+    16x4  %2 = f2fmp %1
+    32    %3 = f2f32 %2.x
+    32    %4 = f2f32 %2.y
+    32    %5 = fadd %3, %4
+               // succs: b1
+    block b1:
+}
+";
+
+    #[test]
+    fn a_system_value_load_deref_answers_for_its_intrinsic() {
+        check(Stage::Fragment, FRAG_COORD_BEFORE, Some(FRAG_COORD_AFTER), &mut opt_cse);
+    }
+
+    /// gl_DrawID's intrinsic is not in the generated table, so its flags
+    /// are not known: refused (a hand-made shader; the refusal comes before
+    /// any change).
+    #[test]
+    fn a_system_value_outside_the_table_is_refused() {
+        const SYSVAL: &str = r"decl_var system INTERP_MODE_NONE none int gl_DrawID (SYSTEM_VALUE_DRAW_ID)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_DrawID (system int)
     32    %1 = @load_deref (%0) (access=none)
                // succs: b1
     block b1:
@@ -476,7 +514,10 @@ impl main {
 ";
         assert_eq!(
             run(Stage::Vertex, SYSVAL, &mut opt_cse),
-            Err(PassError::Refused { pass: "nir_intrinsic_can_reorder", shape: "a load_deref of a system value" })
+            Err(PassError::Refused {
+                pass: "nir_intrinsic_can_reorder",
+                shape: "a load_deref of a system value whose load intrinsic is not in the generated table",
+            })
         );
     }
 

@@ -25,8 +25,8 @@
 //! ([`Shader::flat_dominance_lca`]); other control flow is refused.
 
 use super::{
-    intrinsics::flags, metadata, mode, op_is_vec, BlockId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
-    Shader, TexOp,
+    intrinsics::flags, lower_system_values, metadata, mode, op_is_vec, BlockId, DerefType, InstrId, Kind, NirIndex,
+    NirIntrinsic, NirOp, PassError, Shader, TexOp,
 };
 
 type R<T> = Result<T, PassError>;
@@ -87,13 +87,14 @@ fn is_comparison(op: NirOp) -> bool {
     BASES.iter().any(|b| name.strip_prefix(b).is_some_and(|rest| matches!(rest, "" | "32" | "_pan")))
 }
 
-/// `nir_intrinsic_can_reorder` (nir.c:2913-2952). A `load_deref` of a
-/// system value names an intrinsic per value; that is refused (none in
-/// step 1, its variables are lowered before these passes).
+/// `nir_intrinsic_can_reorder` (nir.c:2912-2952). A `load_deref` of a
+/// system value (before `nir_lower_system_values`, the link's passes see
+/// them) answers for the intrinsic that loads the value
+/// (`nir_intrinsic_from_system_value`); a value whose intrinsic is not in
+/// the generated table is refused, as its flags are not known here.
 pub(super) fn intrinsic_can_reorder(sh: &Shader, i: InstrId) -> R<bool> {
     let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
-    let info = op.info();
-    if info.flags & (flags::SUBGROUP | flags::QUADGROUP) != 0 {
+    if op.info().flags & (flags::SUBGROUP | flags::QUADGROUP) != 0 {
         return Ok(false);
     }
     if let Some(access) = sh.index(i, NirIndex::Access) {
@@ -104,17 +105,28 @@ pub(super) fn intrinsic_can_reorder(sh: &Shader, i: InstrId) -> R<bool> {
             return Ok(true);
         }
     }
-    if op == NirIntrinsic::LoadDeref {
+    let info = if op == NirIntrinsic::LoadDeref {
         let d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
         let Kind::Deref(dr) = sh.instr(d).kind else { return Ok(false) };
-        if dr.modes & mode::SYSTEM_VALUE != 0 {
-            return Err(PassError::Refused {
-                pass: "nir_intrinsic_can_reorder",
-                shape: "a load_deref of a system value",
-            });
+        if dr.modes & mode::SYSTEM_VALUE == 0 {
+            return Ok(dr.modes & !READ_ONLY_MODES == 0);
         }
-        return Ok(dr.modes & !READ_ONLY_MODES == 0);
-    }
+        /* nir_deref_instr_get_variable: a cast has no variable */
+        if dr.deref_type == DerefType::Cast {
+            return Ok(false);
+        }
+        match lower_system_values::intrinsic_from_system_value(sh.var(dr.var).location) {
+            Some(sysval_op) => sysval_op.info(),
+            None => {
+                return Err(PassError::Refused {
+                    pass: "nir_intrinsic_can_reorder",
+                    shape: "a load_deref of a system value whose load intrinsic is not in the generated table",
+                })
+            }
+        }
+    } else {
+        op.info()
+    };
     Ok(info.flags & flags::CAN_ELIMINATE != 0 && info.flags & flags::CAN_REORDER != 0)
 }
 
