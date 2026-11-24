@@ -3131,8 +3131,7 @@ impl<'r, 'a> Shader<'r, 'a> {
     /// leave used takes an `undef` made at the top of the impl
     /// (`replace_ssa_def_uses`, :628-640: one per def, used or not), an
     /// `if` condition leaves its def's uses, a jump its successors
-    /// (`unlink_jump`). A `break` whose loop then has no exit is refused
-    /// (Mesa links a fake exit there).
+    /// (`unlink_jump`, without the successors it has without a jump).
     pub fn cf_delete(&mut self, list: CfList) -> Result<(), MaliError> {
         let mut c = list.first;
         while !c.is_none() {
@@ -3149,17 +3148,13 @@ impl<'r, 'a> Shader<'r, 'a> {
                 let mut i = self.block(b).first;
                 while !i.is_none() {
                     let next = self.instr(i).next;
-                    if let Kind::Jump { kind, .. } = self.instr(i).kind {
-                        let target = self.block(b).succ[0];
+                    if let Kind::Jump { .. } = self.instr(i).kind {
                         for s in self.block(b).succ {
                             if !s.is_none() {
                                 self.remove_phi_src(s, b);
                             }
                         }
                         self.unlink_block_successors(b);
-                        if kind == JumpKind::Break && !target.is_none() && self.block(target).num_preds == 0 {
-                            return Err(MaliError::ControlFlow);
-                        }
                     } else {
                         let d = self.instr(i).def;
                         if !d.is_none() {
