@@ -78,6 +78,7 @@ pub mod link_uniforms;
 pub mod link_varyings;
 #[cfg(test)]
 mod link_varyings_tests;
+pub mod loop_analyze;
 #[cfg(test)]
 mod loop_tests;
 pub mod lower_alu_width;
@@ -108,6 +109,7 @@ pub mod opt_idiv_const;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
 pub mod opt_loop;
+pub mod opt_loop_unroll;
 pub mod opt_move;
 pub mod opt_peephole_select;
 pub mod opt_phi_precision;
