@@ -384,10 +384,16 @@ fn the_pairs_and_the_refusals() {
              void main() { if (radians(60.0) > 1.0) gl_FragColor = v; else gl_FragColor = w; }",
             "on which a varying's use depends",
         ),
+        /* an array of one element is declared as a plain varying */
+        (
+            "attribute vec4 p; varying float v[1]; void main() { gl_Position = p; v[0] = p.x; }",
+            "precision highp float; varying float v[1]; void main() { gl_FragColor = vec4(v[0]); }",
+            "a varying array of one element",
+        ),
         (
             "attribute vec4 p; varying float v[2]; void main() { gl_Position = p; v[0] = p.x; v[1] = p.y; }",
-            "precision highp float; varying float v[2]; void main() { gl_FragColor = vec4(v[0], v[1], 0.0, 1.0); }",
-            "a varying array",
+            "precision highp float; varying float v[3]; void main() { gl_FragColor = vec4(v[0], v[1], 0.0, 1.0); }",
+            "with other types",
         ),
         (
             "attribute vec4 p; varying mat2 m; void main() { gl_Position = p; m = mat2(p.xy, p.zw); }",
@@ -417,6 +423,14 @@ fn the_pairs_and_the_refusals() {
     let fs = "precision highp float; varying vec2 a; varying mat2 m; varying float c; \
               void main() { gl_FragColor = vec4(m[0] + a, m[1].x, c); }";
     assert_eq!(place(vs, fs), Ok(want(&[("a", 32, 32), ("m", 33, 33), ("m[1]", -1, -1), ("c", 34, 34)])));
+    /* so is an array, of matrices too */
+    let vs = "attribute vec4 p; varying float v[2]; varying mat2 m[2]; \
+              void main() { gl_Position = p; v[0] = p.x; v[1] = p.y; m[0] = mat2(p); m[1] = mat2(p.wzyx); }";
+    let fs = "precision highp float; varying float v[2]; varying mat2 m[2]; \
+              void main() { gl_FragColor = vec4(v[1], m[1][1].x, m[0][0]); }";
+    let mut columns = std::vec![("v", 32, 32), ("v[1]", -1, -1), ("m", 33, 33)];
+    columns.extend([("m[1]", -1, -1), ("m[2]", -1, -1), ("m[3]", -1, -1)]);
+    assert_eq!(place(vs, fs), Ok(want(&columns)));
     /* a stage alone: refused when it uses a varying, else translated */
     let vs = "attribute vec4 p; varying vec4 v; void main() { gl_Position = p; v = p; }";
     match translated(SHC_STAGE_VERTEX, vs, None) {
@@ -665,7 +679,9 @@ fn finals(vs: &str, fs: &str) -> Result<Places4, &'static str> {
 /// float after them in VAR2, packed too, its slot touched by the matrix;
 /// a mat4 and a float (`deqp_irindex_mat4_pair_unread`): the mat4 keeps
 /// its variable in VAR0 to VAR3 (its columns are vec4s), the float its
-/// own in VAR4.
+/// own in VAR4; a vec3[4] (`deqp_idxloc_fs_var_vec3_sd`), packed into
+/// three slots; a vec4[4] (`deqp_cfold2_const_other_inot`), which keeps
+/// its variable.
 #[test]
 fn the_final_places_are_mesa_s() {
     let v3v4v3 = (
@@ -680,7 +696,45 @@ fn the_final_places_are_mesa_s() {
         include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.vert"),
         include_str!("../../../../../tools/mali/testdata/deqp_irindex_mat4_pair_unread.frag"),
     );
+    let vec3s = (
+        include_str!("../../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.vert"),
+        include_str!("../../../../../tools/mali/testdata/deqp_idxloc_fs_var_vec3_sd.frag"),
+    );
+    let vec4s = (
+        include_str!("../../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.vert"),
+        include_str!("../../../../../tools/mali/testdata/deqp_cfold2_const_other_inot.frag"),
+    );
     for (vs, fs, mesa) in [
+        (
+            vec3s.0,
+            vec3s.1,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:var[0],var[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:var[1].yz,var[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:var[2].z,var[3] (VARYING_SLOT_VAR2.xyzw, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:var[0],var[1].x (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:var[1].yz,var[2].xy (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:var[2].z,var[3] (VARYING_SLOT_VAR2.xyzw, 0, 0)
+",
+            ],
+        ),
+        (
+            vec4s.0,
+            vec4s.1,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4[4] var (VARYING_SLOT_VAR0.xyzw, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none mediump vec4[4] var (VARYING_SLOT_VAR0.xyzw, 0, 0)
+",
+            ],
+        ),
         (
             mat3.0,
             mat3.1,
