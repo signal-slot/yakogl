@@ -201,8 +201,11 @@ fn compose(old: Src, repl: Src) -> Src {
 /// involved in", :190-198; the compare stays for `dce` to take when nothing
 /// else reads it), and otherwise a source an `FABSNEG` of the user's size
 /// defines reads the `FABSNEG`'s own source, with its modifiers composed,
-/// when the user takes them.
-pub fn mod_prop_forward(p: &mut Prog<'_>) {
+/// when the user takes them. Before that, a conversion to fp32 of a small
+/// integer widened to 32 bits is one conversion of the small integer
+/// ([`small_int_to_f32`]); a pattern whose instruction the BIR has not is
+/// refused ([`MaliError::BirLacksOp`]).
+pub fn mod_prop_forward(p: &mut Prog<'_>) -> Result<(), MaliError> {
     for k in 0..p.n {
         let user = p.ins[k];
         if user.op == Op::DiscardB32 {
@@ -229,7 +232,11 @@ pub fn mod_prop_forward(p: &mut Prog<'_>) {
             let Idx::Ssa(v, 0) = user.src[s].idx else { continue };
             /* the definition: SSA, so the one earlier instruction writing v */
             let def = p.as_slice()[..k].iter().rev().find(|i| i.dests().iter().any(|d| d.idx == Idx::Ssa(v, 0)));
-            let Some(m) = def else { continue };
+            let Some(&m) = def else { continue };
+            if let Some(op) = small_int_to_f32(m.op, p.ins[k].op)? {
+                p.ins[k].op = op;
+                p.ins[k].src[0] = m.src[0];
+            }
             if !is_fabsneg(m.op, size(user.op)) {
                 continue;
             }
@@ -242,6 +249,25 @@ pub fn mod_prop_forward(p: &mut Prog<'_>) {
             }
             p.ins[k].src[s] = compose(user.src[s], repl);
         }
+    }
+    Ok(())
+}
+
+/// `bi_fuse_small_int_to_f32` (bi_opt_mod_props.c:143-181, arch 10's
+/// `small_replacement`): `U32_TO_F32` or `S32_TO_F32` of a `U16_TO_U32` is
+/// `U16_TO_F32` of the half the `U16_TO_U32` reads (an fp32 holds every
+/// 16-bit integer exactly, so the rounding does not matter; the user's
+/// source is the widened word whole). The signed and 8-bit patterns
+/// (`S8_TO_S32`, `S16_TO_S32`, `U8_TO_U32` inside) need conversions the
+/// BIR has not: refused. Mesa fuses whatever else reads the inner value.
+fn small_int_to_f32(inner: Op, outer: Op) -> Result<Option<Op>, MaliError> {
+    if !matches!(outer, Op::U32ToF32 | Op::S32ToF32) {
+        return Ok(None);
+    }
+    match inner {
+        Op::U16ToU32 => Ok(Some(Op::U16ToF32)),
+        Op::S16ToS32 if outer == Op::S32ToF32 => Err(MaliError::BirLacksOp),
+        _ => Ok(None),
     }
 }
 
@@ -1921,10 +1947,25 @@ mod early {
                 i(Op::FlogdF32, &[5], &[v(3)]),
                 i(Op::FrexpeF32 { log: true }, &[6], &[v(1)]),
             ];
-            let out = run(&prog, 7, |p, _| super::super::mod_prop_forward(p));
+            let out = run(&prog, 7, |p, _| super::super::mod_prop_forward(p).unwrap());
             assert_eq!(out[1].src[0], neg(reg(0)));
             assert_eq!(out[3].src[1], abs(reg(1)));
             assert_eq!((out[4].src[0], out[5].src[0]), (v(3), v(1)));
+        }
+
+        /// `U32_TO_F32` and `S32_TO_F32` of a `U16_TO_U32` are `U16_TO_F32`
+        /// of its half (`bi_fuse_small_int_to_f32`); `S32_TO_F32` of an
+        /// `S16_TO_S32` would be `S16_TO_F32`, which the BIR has not.
+        #[test]
+        fn a_small_integer_s_conversion_to_fp32_is_one() {
+            let half = reg(0).swz(Swz::H11);
+            let prog = [i(Op::U16ToU32, &[1], &[half]), i(Op::U32ToF32, &[2], &[v(1)]), i(Op::S32ToF32, &[3], &[v(1)])];
+            let out = run(&prog, 4, |p, _| super::super::mod_prop_forward(p).unwrap());
+            assert_eq!(&out[1..], [i(Op::U16ToF32, &[2], &[half]), i(Op::U16ToF32, &[3], &[half])]);
+            let prog = [i(Op::S16ToS32, &[1], &[half]), i(Op::S32ToF32, &[2], &[v(1)])];
+            let mut r = Ok(());
+            run(&prog, 3, |p, _| r = super::super::mod_prop_forward(p));
+            assert_eq!(r, Err(MaliError::BirLacksOp));
         }
 
         /* ---- bi_lower_mkvec_swz's byte forms, va_lower_mov_imm ---- */
