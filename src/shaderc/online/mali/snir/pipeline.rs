@@ -6,14 +6,15 @@
 // SPDX-FileCopyrightText: 2019-2022, 2024-2026 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2021, 2025 Valve Corporation
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
-// SPDX-FileCopyrightText: 2022 Amazon.com, Inc. or its affiliates.
+// SPDX-FileCopyrightText: 2022, 2026 Amazon.com, Inc. or its affiliates.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c,
 // gl_nir_link_varyings.c, src/mesa/state_tracker/st_glsl_to_nir.cpp,
 // src/gallium/drivers/panfrost/pan_shader.c, pan_nir_lower_res_indices.c,
 // src/panfrost/compiler/bifrost/bifrost_nir.c, bifrost_compile.c,
 // pan_nir_lower_noperspective.c, pan_nir_lower_bool_to_bitsize.c,
-// pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c and
+// pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c,
+// pan_nir_fuse_io_cvt.c and
 // src/compiler/nir/nir_inline_sysval.c, nir_opt_dead_cf.c (MIT; holders
 // from those files' headers). The upstream part stays under its licence
 // (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
@@ -697,7 +698,7 @@ fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     bi_optimize_loop(run, sh, false)?;
     run.pass(sh, "nir_opt_shrink_vectors", opt_shrink_vectors::opt_shrink_vectors)?;
     run.pass(sh, "nir_opt_load_store_vectorize", opt_load_store_vectorize::opt_load_store_vectorize)?;
-    run.guard(sh, "pan_nir_fuse_io_cvt", no_fusable_io_cvt)?;
+    run.guard(sh, "pan_nir_fuse_io_cvt", fuse_io_cvt_finds_nothing)?;
     while run.pass(sh, "nir_opt_algebraic", algebraic)? {}
     run.guard(sh, "nir_lower_int64", int64_native)?;
     run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
@@ -1882,18 +1883,43 @@ fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:72-110) finds nothing: it
-/// acts on a mediump `load_var_buf_pan` (`pan_nir_resize_varying_io`
-/// clears the mark of every load the layout has) and on textures.
-fn no_fusable_io_cvt(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Intrinsic { op: NirIntrinsic::LoadVarBufPan | NirIntrinsic::LoadVarPan, .. }
-            if sh.io_semantics(i).unwrap_or_default().medium_precision =>
-        {
-            refuse(pass, "a mediump varying load")
+/// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:81-175) fuses a conversion
+/// into a mediump `load_var_pan` / `load_var_buf_pan` (a
+/// `load_var_flat_pan` too, which is not in the table) or a texture
+/// look-up whose every use is that conversion (`uses_are_all_cvt`,
+/// :30-39; a texture look-up of a non-float type is not fused, and is
+/// refused here as well). It finds nothing when no such load or look-up
+/// has only conversions to the other size as uses.
+fn fuse_io_cvt_finds_nothing(sh: &Shader, pass: &'static str) -> R<()> {
+    each(sh, &mut |i| {
+        let fusable = match sh.instr(i).kind {
+            Kind::Intrinsic { op: NirIntrinsic::LoadVarPan | NirIntrinsic::LoadVarBufPan, .. } => {
+                sh.io_semantics(i).is_some_and(|io| io.medium_precision)
+            }
+            Kind::Tex(_) => true,
+            _ => false,
+        };
+        if !fusable {
+            return Ok(());
         }
-        Kind::Tex(_) => refuse(pass, "a texture look-up"),
-        _ => Ok(()),
+        let d = sh.instr(i).def;
+        let other = if sh.def(d).bits == 32 { 16 } else { 32 };
+        let mut all_cvt = true;
+        for s in sh.foreach_use_including_if(d) {
+            let bits = match sh.src_parent(s) {
+                super::Parent::Instr(u) => match alu_op(sh, u) {
+                    Some(NirOp::F2f16 | NirOp::F2fmp) => 16,
+                    Some(NirOp::F2f32) => 32,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            all_cvt &= bits == other;
+        }
+        if all_cvt {
+            return refuse(pass, "a load or look-up whose every use converts it");
+        }
+        Ok(())
     })
 }
 
@@ -2340,18 +2366,32 @@ impl main {{
     }
 
     #[test]
-    fn a_mediump_varying_load_is_refused_by_the_fusion_guard() {
-        with_shader(&mut |sh| {
-            let at = sh.after_impl();
-            let mut b = Builder::at(sh, at);
+    fn a_mediump_varying_load_is_refused_by_the_fusion_guard_when_every_use_converts_it() {
+        let load = |b: &mut Builder| {
             let off = b.imm(32, 0).unwrap();
             let bary = b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[]).unwrap();
             let io =
                 super::super::IoSemantics { location: 32, num_slots: 1, medium_precision: true, ..Default::default() };
-            b.intrinsic(NirIntrinsic::LoadVarBufPan, 4, 32, &[off, bary], &[Ix::Io(io)]).unwrap();
+            b.intrinsic(NirIntrinsic::LoadVarBufPan, 4, 32, &[off, bary], &[Ix::Io(io)]).unwrap()
+        };
+        /* a use other than a conversion: uses_are_all_cvt is false
+         * (pan_nir_fuse_io_cvt.c:30-39) */
+        with_shader(&mut |sh| {
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let v = load(&mut b);
+            b.alu(NirOp::Fadd, &[v.into(), v.into()]).unwrap();
+            assert_eq!(fuse_io_cvt_finds_nothing(sh, "pan_nir_fuse_io_cvt"), Ok(()));
+        });
+        /* its only use an f2f16: Mesa loads at 16 bits */
+        with_shader(&mut |sh| {
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let v = load(&mut b);
+            b.alu(NirOp::F2f16, &[v.into()]).unwrap();
             assert_eq!(
-                no_fusable_io_cvt(sh, "pan_nir_fuse_io_cvt"),
-                refused("pan_nir_fuse_io_cvt", "a mediump varying load")
+                fuse_io_cvt_finds_nothing(sh, "pan_nir_fuse_io_cvt"),
+                refused("pan_nir_fuse_io_cvt", "a load or look-up whose every use converts it")
             );
         });
     }
