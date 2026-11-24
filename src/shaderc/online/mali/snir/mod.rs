@@ -94,6 +94,7 @@ pub mod opt_cse;
 pub mod opt_dce;
 pub mod opt_dead_cf;
 pub mod opt_dead_write_vars;
+pub mod opt_find_array_copies;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
 pub mod opt_move;
