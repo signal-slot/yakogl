@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2005-2007 Brian Paul
+// SPDX-FileCopyrightText: 2008 VMware, Inc.
+// SPDX-FileCopyrightText: 2014, 2018 Intel Corporation
+// SPDX-FileCopyrightText: 2017 Advanced Micro Devices, Inc.
+// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_samplers.c,
+// gl_nir_lower_samplers_as_deref.c, gl_nir_link_uniforms.c (the samplers'
+// opaque indices), src/compiler/nir/nir_lower_samplers.c and nir_deref.c
+// (nir_remove_dead_derefs) (MIT; holders from those files' headers). The
+// upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. See NOTICE.
+//! `gl_nir_lower_samplers`, the state tracker's `st_nir_lower_samplers`
+//! for a driver without `nir_samplers_as_deref` (st_glsl_to_nir.cpp:
+//! 669-686; panfrost leaves the cap unset): a texture instruction's
+//! texture and sampler derefs become its `texture_index` and
+//! `sampler_index`, the sampler uniform's unit in the stage.
+//!
+//! The unit is the link's: `gl_nir_link_uniforms` gives each sampler
+//! uniform of a stage the next indices of that stage, in the order of the
+//! stage's uniform variables, as many as its array has elements
+//! (`update_uniforms_shader_info` with `get_next_index`,
+//! gl_nir_link_uniforms.c:798-829, :863-925, the stage loop :1700-1720),
+//! after `update_array_sizes` shrank the arrays: [`opaque_indices`].
+//!
+//! Then the pass is two (gl_nir_lower_samplers.c:30-39):
+//! `gl_nir_lower_samplers_as_deref` (gl_nir_lower_samplers_as_deref.c:
+//! 333-377) looks up each variable's binding and rewrites the two deref
+//! sources to the same derefs (a structure member would make a new
+//! variable; ES 2 has no structure of samplers here), and on progress
+//! removes the derefs nothing uses (`nir_remove_dead_derefs`,
+//! nir_deref.c:384-410); `nir_lower_samplers` (nir_lower_samplers.c:
+//! 27-149) adds a constant array index to the binding and removes the
+//! deref sources.
+//!
+//! Refused by name: a sampler array read at a run-time index (the
+//! `texture_offset` and `sampler_offset` sources), and a sampler the link
+//! gave no index.
+
+use super::nir_builder::{instructions_pass, src_as_const};
+use super::{metadata, DerefType, InstrId, Kind, PassError, Shader, TexSrcType, VarId};
+
+type R<T> = Result<T, PassError>;
+
+const PASS: &str = "gl_nir_lower_samplers";
+
+/// The most sampler uniforms of one stage here (`MAX_SAMPLERS`,
+/// config.h: 32).
+pub const MAX_SAMPLERS: usize = 32;
+
+/// The `opaque[stage].index` `gl_nir_link_uniforms` gives each sampler
+/// uniform of a stage.
+#[derive(Clone, Copy, Debug)]
+pub struct Bindings {
+    pub vars: [VarId; MAX_SAMPLERS],
+    pub index: [u32; MAX_SAMPLERS],
+    pub n: usize,
+}
+
+impl Bindings {
+    pub const NONE: Bindings = Bindings { vars: [VarId(u32::MAX); MAX_SAMPLERS], index: [0; MAX_SAMPLERS], n: 0 };
+
+    /// The index of the sampler uniform `v`.
+    pub fn of(&self, v: VarId) -> Option<u32> {
+        self.vars[..self.n].iter().position(|&x| x == v).map(|k| self.index[k])
+    }
+}
+
+/// The sampler uniforms' indices of the stage `sh`, as
+/// `gl_nir_link_uniforms` gives them (the module's text): its uniform
+/// variables in list order (`nir_foreach_gl_uniform_variable`), each
+/// sampler the next index, an array as many as its elements.
+pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
+    let mut b = Bindings::NONE;
+    let mut next = 0u32;
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = sh.var(v);
+        if var.mode != super::mode::UNIFORM || !matches!(var.ty.base, super::BaseType::Sampler(_)) {
+            continue;
+        }
+        if b.n == MAX_SAMPLERS {
+            return Err(PassError::Refused { pass: "gl_nir_link_uniforms", shape: "more than 32 sampler uniforms" });
+        }
+        b.vars[b.n] = v;
+        b.index[b.n] = next;
+        b.n += 1;
+        next += var.ty.array.max(1);
+    }
+    Ok(b)
+}
+
+/// `nir_deref_instr_remove_if_unused` (nir_deref.c:107-122): the deref
+/// and then each parent go while nothing uses them.
+fn remove_if_unused(sh: &mut Shader, i: InstrId) -> bool {
+    let mut progress = false;
+    let mut d = i;
+    loop {
+        if !sh.def_is_unused(sh.instr(d).def) {
+            break;
+        }
+        let parent = match sh.instr(d).kind {
+            Kind::Deref(dr) if dr.deref_type != DerefType::Var => Some(sh.def_instr(sh.src_def(sh.instr_src(d, 0)))),
+            _ => None,
+        };
+        sh.instr_remove(d);
+        progress = true;
+        match parent {
+            Some(p) => d = p,
+            None => break,
+        }
+    }
+    progress
+}
+
+/// `nir_remove_dead_derefs` (nir_deref.c:384-410).
+fn remove_dead_derefs(sh: &mut Shader) -> bool {
+    let progress = instructions_pass::<PassError>(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        Ok(matches!(sh.instr(i).kind, Kind::Deref(_)) && remove_if_unused(sh, i))
+    });
+    progress.unwrap_or(false)
+}
+
+/// The variable at the root of the deref chain `d`, and the deref right
+/// under it when that is an array element's.
+fn chain(sh: &Shader, d: InstrId) -> R<(VarId, Option<InstrId>)> {
+    let mut at = d;
+    let mut under = None;
+    loop {
+        let Kind::Deref(dr) = sh.instr(at).kind else {
+            return Err(PassError::Refused { pass: PASS, shape: "a texture source that is no deref" });
+        };
+        match dr.deref_type {
+            DerefType::Var => return Ok((dr.var, under)),
+            DerefType::Array if under.is_none() => {
+                under = Some(at);
+                at = sh.def_instr(sh.src_def(sh.instr_src(at, 0)));
+            }
+            _ => {
+                return Err(PassError::Refused {
+                    pass: PASS,
+                    shape: "a sampler deref other than a variable or its element",
+                })
+            }
+        }
+    }
+}
+
+/// `lower_tex_src_to_offset` (nir_lower_samplers.c:28-111) for a constant
+/// index: the binding plus the element (clamped to the last one), and
+/// the source goes.
+fn lower_tex_src_to_offset(sh: &mut Shader, i: InstrId, n: u32, k: u32, bindings: &Bindings) -> R<()> {
+    let s = sh.instr_src(i, k);
+    let is_sampler = sh.src(s).tex_src_type == TexSrcType::SamplerDeref;
+    /* `check` made sure of the chain, the index and the binding */
+    let (var, element) = chain(sh, sh.def_instr(sh.src_def(s)))?;
+    let mut base_index = 0u32;
+    if let Some(index) = element.and_then(|e| src_as_const(sh, sh.instr_src(e, 1))) {
+        let size = sh.var(var).ty.array;
+        base_index = if (index as u32) < size { index as u32 } else { size - 1 };
+    }
+    base_index += bindings.of(var).unwrap_or(0);
+    sh.tex_remove_src(i, k);
+    let tex = sh.tex_mut(n);
+    if is_sampler {
+        tex.sampler_index = base_index;
+    } else {
+        tex.texture_index = base_index;
+    }
+    Ok(())
+}
+
+/// The refusals, before any change: each deref source reaches a sampler
+/// uniform the link indexed, directly or by a constant element.
+fn check(sh: &Shader, bindings: &Bindings) -> R<()> {
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            if !matches!(sh.instr(i).kind, Kind::Tex(_)) {
+                continue;
+            }
+            for s in sh.instr_srcs(i) {
+                if !matches!(sh.src(s).tex_src_type, TexSrcType::TextureDeref | TexSrcType::SamplerDeref) {
+                    continue;
+                }
+                let (var, element) = chain(sh, sh.def_instr(sh.src_def(s)))?;
+                if sh.var(var).mode != super::mode::UNIFORM || bindings.of(var).is_none() {
+                    return Err(PassError::Refused { pass: PASS, shape: "a sampler the link gave no index" });
+                }
+                if element.is_some_and(|e| src_as_const(sh, sh.instr_src(e, 1)).is_none()) {
+                    return Err(PassError::Refused { pass: PASS, shape: "a sampler array read at a run-time index" });
+                }
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
+/// `gl_nir_lower_samplers` (gl_nir_lower_samplers.c:30-39) with the
+/// stage's sampler indices: true when a texture instruction was seen (the
+/// `as_deref` pass reports every one as progress).
+pub fn gl_nir_lower_samplers(sh: &mut Shader, bindings: &Bindings) -> R<bool> {
+    check(sh, bindings)?;
+    /* gl_nir_lower_samplers_as_deref: each deref source is rewritten to
+     * its own deref (`lower_sampler`, :297-325, the fast path of
+     * `lower_deref`, :197-201), the texture's first */
+    let as_deref = instructions_pass::<PassError>(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        if !matches!(sh.instr(i).kind, Kind::Tex(_)) {
+            return Ok(false);
+        }
+        for t in [TexSrcType::TextureDeref, TexSrcType::SamplerDeref] {
+            if let Some(k) = sh.tex_src_index(i, t) {
+                let s = sh.instr_src(i, k);
+                let d = sh.src_def(s);
+                sh.src_rewrite(s, d);
+            }
+        }
+        Ok(true)
+    })?;
+    if as_deref {
+        remove_dead_derefs(sh);
+    }
+    /* nir_lower_samplers (nir_lower_samplers.c:113-149) */
+    let lowered = instructions_pass::<PassError>(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Tex(n) = sh.instr(i).kind else { return Ok(false) };
+        let texture = sh.tex_src_index(i, TexSrcType::TextureDeref);
+        if let Some(k) = texture {
+            lower_tex_src_to_offset(sh, i, n, k, bindings)?;
+        }
+        let sampler = sh.tex_src_index(i, TexSrcType::SamplerDeref);
+        if let Some(k) = sampler {
+            lower_tex_src_to_offset(sh, i, n, k, bindings)?;
+        }
+        Ok(texture.is_some() || sampler.is_some())
+    })?;
+    Ok(as_deref || lowered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::parse::check;
+    use super::super::Stage;
+    use super::*;
+
+    fn lower(sh: &mut Shader) -> R<bool> {
+        let b = opaque_indices(sh)?;
+        gl_nir_lower_samplers(sh, &b)
+    }
+
+    /// Two samplers take units 0 and 1 in declaration order; the deref
+    /// sources go and the derefs stay for nir_opt_dce. texmore_2
+    /// (fragment), Mesa's print before and after gl_nir_lower_samplers.
+    #[test]
+    fn two_samplers_take_their_units() {
+        check(Stage::Fragment, TWO_BEFORE, Some(TWO_AFTER), &mut lower);
+    }
+
+    /// An element of a sampler array at a constant index: the array's
+    /// first unit plus the index; the uniform's dead deref left by the
+    /// uniform lowering goes (`nir_remove_dead_derefs`).
+    /// fstex_cubeno_texarrayelement_bias (fragment), Mesa's print before
+    /// and after gl_nir_lower_samplers.
+    #[test]
+    fn an_array_element_adds_its_index() {
+        check(Stage::Fragment, ARRAY_BEFORE, Some(ARRAY_AFTER), &mut lower);
+    }
+
+    const TWO_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_tex0 (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_tex1 (1, 0, 0)
+impl main {
+    block b0:   // preds:
+    16     %0 = load_const (0x3800 = 0.500000)
+    16     %1 = load_const (0x3400 = 0.250000)
+    16     %2 = load_const (0x3c00 = 1.000000)
+    32     %3 = deref_var &u_tex0 (uniform lowp sampler2D)
+    32     %4 = load_const (0x00000000)
+    32x2   %5 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %6 = @load_interpolated_input (%5, %4 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %7 = mov %6.x
+    32     %8 = mov %6.y
+    32x2   %9 = vec2 %7, %8
+    16x4  %10 = (float16)tex %3 (texture_deref), %3 (sampler_deref), %9 (coord), 2D
+    16x3  %11 = fmul %10.xyz, %0 (0.500000).xxx
+    32    %12 = deref_var &u_tex1 (uniform lowp sampler2D)
+    16x4  %13 = (float16)tex %12 (texture_deref), %12 (sampler_deref), %9 (coord), 2D
+    16x3  %14 = fmul %13.xyz, %1 (0.250000).xxx
+    16x3  %15 = fadd %11, %14
+    16x4  %16 = vec4 %15.x, %15.y, %15.z, %2 (0x3c00)
+    32x4  %17 = f2f32 %16
+                @store_output (%17, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
+    const TWO_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    16     %0 = load_const (0x3800 = 0.500000)
+    16     %1 = load_const (0x3400 = 0.250000)
+    16     %2 = load_const (0x3c00 = 1.000000)
+    32     %3 = deref_var &u_tex0 (uniform lowp sampler2D)
+    32     %4 = load_const (0x00000000)
+    32x2   %5 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %6 = @load_interpolated_input (%5, %4 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %7 = mov %6.x
+    32     %8 = mov %6.y
+    32x2   %9 = vec2 %7, %8
+    16x4  %10 = (float16)tex %9 (coord), 0 (texture), 0 (sampler), 2D
+    16x3  %11 = fmul %10.xyz, %0 (0.500000).xxx
+    32    %12 = deref_var &u_tex1 (uniform lowp sampler2D)
+    16x4  %13 = (float16)tex %9 (coord), 1 (texture), 1 (sampler), 2D
+    16x3  %14 = fmul %13.xyz, %1 (0.250000).xxx
+    16x3  %15 = fadd %11, %14
+    16x4  %16 = vec4 %15.x, %15.y, %15.z, %2 (0x3c00)
+    32x4  %17 = f2f32 %16
+                @store_output (%17, %4 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
+    const ARRAY_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp samplerCube[2] sa (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump float16_t u (1, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[1] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    16     %1 = load_const (0x3c00 = 1.000000)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %5 = mov %4.x
+    32     %6 = mov %4.y
+    32x2   %7 = vec2 %5, %6
+    16x2   %8 = f2fmp %7
+    32     %9 = deref_var &sa (uniform lowp samplerCube[2])
+    32    %10 = deref_array &(*%9)[1] (uniform lowp samplerCube)  // &sa[1]
+    16x3  %11 = vec3 %8.x, %8.y, %1 (0x3c00)
+    32x3  %12 = f2f32 %11
+    32    %13 = deref_var &u (uniform mediump float16_t)
+    32    %14 = load_const (0x00000000)
+    32    %15 = load_const (0x00000000 = 0.000000)
+    32    %16 = load_const (0x00000002)
+    32    %17 = ishl %14 (0x0), %16 (0x2)
+    16    %18 = @load_ubo (%15 (0x0), %17) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %19 = f2f32 %18
+    16x4  %20 = (float16)txb %10 (texture_deref), %10 (sampler_deref), %12 (coord), %19 (bias), Cube
+    32x4  %21 = f2f32 %20
+                @store_output (%21, %2 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
+    const ARRAY_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    16     %1 = load_const (0x3c00 = 1.000000)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)
+    32     %5 = mov %4.x
+    32     %6 = mov %4.y
+    32x2   %7 = vec2 %5, %6
+    16x2   %8 = f2fmp %7
+    32     %9 = deref_var &sa (uniform lowp samplerCube[2])
+    32    %10 = deref_array &(*%9)[1] (uniform lowp samplerCube)  // &sa[1]
+    16x3  %11 = vec3 %8.x, %8.y, %1 (0x3c00)
+    32x3  %12 = f2f32 %11
+    32    %13 = load_const (0x00000000)
+    32    %14 = load_const (0x00000000 = 0.000000)
+    32    %15 = load_const (0x00000002)
+    32    %16 = ishl %13 (0x0), %15 (0x2)
+    16    %17 = @load_ubo (%14 (0x0), %16) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %18 = f2f32 %17
+    16x4  %19 = (float16)txb %12 (coord), %18 (bias), 1 (texture), 1 (sampler), Cube
+    32x4  %20 = f2f32 %19
+                @store_output (%20, %2 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+";
+}

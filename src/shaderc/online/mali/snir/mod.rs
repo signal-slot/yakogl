@@ -84,6 +84,7 @@ pub mod lower_mediump_io;
 pub mod lower_packed_varyings;
 #[cfg(test)]
 mod lower_packed_varyings_tests;
+pub mod lower_samplers;
 pub mod lower_system_values;
 pub mod lower_tex;
 pub mod lower_undef_to_zero;

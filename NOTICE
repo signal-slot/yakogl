@@ -442,6 +442,18 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa
       Rosenzweig and Copyright (C) 2025 Arm Ltd. (bifrost_nir.c);
       Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_samplers.rs: transcribed from
+      src/compiler/glsl/gl_nir_lower_samplers.c,
+      gl_nir_lower_samplers_as_deref.c, gl_nir_link_uniforms.c (the
+      samplers' opaque indices), src/compiler/nir/nir_lower_samplers.c and
+      nir_deref.c (nir_remove_dead_derefs). Copyright (C) 2005-2007 Brian
+      Paul, Copyright (C) 2008 VMware, Inc., Copyright (C) 2014 Intel
+      Corporation (gl_nir_lower_samplers.c,
+      gl_nir_lower_samplers_as_deref.c, nir_lower_samplers.c);
+      Copyright (C) 2017 Advanced Micro Devices, Inc.
+      (gl_nir_lower_samplers_as_deref.c); Copyright (C) 2018 Intel
+      Corporation (gl_nir_link_uniforms.c, nir_deref.c); Apache-2.0 AND
+      MIT.
       src/shaderc/online/mali/snir/lower_tex.rs: transcribed from
       src/compiler/nir/nir_lower_tex.c (nir_lower_tex with the options of
       st_finalize_nir and pan_preprocess_nir: project_src, the zero LOD,
