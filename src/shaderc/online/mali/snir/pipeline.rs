@@ -79,9 +79,9 @@ use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
-    opt_cse, opt_dce, opt_load_store_vectorize, opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
-    remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
-    NirOp, PassError, Shader, Stage,
+    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision,
+    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType,
+    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -174,6 +174,19 @@ fn bifrost_algebraic_late(sh: &mut Shader) -> R<bool> {
 
 // ---- the loops ----
 
+/// `nir_opt_peephole_select`'s options in `gl_nir_opts`
+/// (gl_nir_linker.c:91-104): first limit 8 with indirect loads and
+/// expensive ALU allowed, then limit 0 with discards allowed.
+const GL_PEEPHOLE_SELECT: opt_peephole_select::Options =
+    opt_peephole_select::Options { limit: 8, indirect_load_ok: true, expensive_alu_ok: true, discard_ok: false };
+const GL_PEEPHOLE_SELECT_DISCARD: opt_peephole_select::Options =
+    opt_peephole_select::Options { limit: 0, indirect_load_ok: false, expensive_alu_ok: false, discard_ok: true };
+
+/// `nir_opt_peephole_select`'s options in `bi_optimize_loop`
+/// (bifrost_nir.c:234-239).
+const BI_PEEPHOLE_SELECT: opt_peephole_select::Options =
+    opt_peephole_select::Options { limit: 64, indirect_load_ok: false, expensive_alu_ok: true, discard_ok: false };
+
 /// `gl_nir_opts` (gl_nir_linker.c:46-130) on panfrost (`lower_to_scalar`
 /// off, `max_unroll_iterations` 32, `lower_flrp16`, `lower_flrp32` and
 /// `lower_flrp64`, bifrost_compile.h:83-85), from the pass `from`
@@ -196,19 +209,23 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
         run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
         run.guard(sh, "nir_lower_pack", no_pack_op)?;
         progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
-        progress |= run.guard(sh, "nir_opt_remove_phis", no_phi)?;
+        progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
         progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
         /* nir_opt_loop made no progress: its clean-up is not run */
         progress |= run.guard(sh, "nir_opt_loop", no_loop)?;
-        progress |= run.guard(sh, "nir_opt_if", no_if)?;
-        progress |= run.guard(sh, "nir_opt_dead_cf", no_if)?;
+        progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, 0))?;
+        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
         progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
-        progress |= run.guard(sh, "nir_opt_peephole_select", no_if)?;
-        progress |= run.guard(sh, "nir_opt_phi_precision", no_phi)?;
+        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+            opt_peephole_select::opt_peephole_select(sh, &GL_PEEPHOLE_SELECT)
+        })?;
+        progress |= run.pass(sh, "nir_opt_phi_precision", opt_phi_precision::opt_phi_precision)?;
         progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
         progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
         progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
-        progress |= run.guard(sh, "nir_opt_peephole_select", no_if)?;
+        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+            opt_peephole_select::opt_peephole_select(sh, &GL_PEEPHOLE_SELECT_DISCARD)
+        })?;
         progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
         if !progress {
             break;
@@ -240,16 +257,18 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
         progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
         progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
-        progress |= run.guard(sh, "nir_opt_peephole_select", idvs_ifs_only)?;
+        progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
+            opt_peephole_select::opt_peephole_select(sh, &BI_PEEPHOLE_SELECT)
+        })?;
         progress |= run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
         progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
         progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-        progress |= run.guard(sh, "nir_opt_dead_cf", no_constant_if)?;
+        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
         progress |= run.guard(sh, "nir_opt_loop", no_loop)?;
-        progress |= run.guard(sh, "nir_opt_if", idvs_ifs_only)?;
+        progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE))?;
         progress |= run.guard(sh, "nir_opt_phi_to_bool", no_phi)?;
         progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
-        progress |= run.guard(sh, "nir_opt_remove_phis", no_phi)?;
+        progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
         progress |= run.pass(sh, "nir_opt_undef", |sh| opt_undef::opt_undef(sh, false))?;
         if !progress {
             break;
@@ -693,7 +712,7 @@ fn vs_compile(
         let mut progress = false;
         progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
         progress |= run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
-        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf)?;
+        progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
         progress |= run.pass(sh, "nir_opt_cse", opt_cse::opt_cse)?;
         if !progress {
             break;
@@ -1389,70 +1408,6 @@ fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
     })
 }
 
-/// `nir_opt_dead_cf` (nir_opt_dead_cf.c:221-459) on the shape of
-/// [`Shader::flat_ifs`]: an `if` whose condition is a constant (or an
-/// undef, taken as false) becomes the side it takes
-/// ([`Shader::opt_constant_if`]). Refused: an `if` with nothing that
-/// cannot be eliminated in it (`node_is_dead`, which removes it); no
-/// block ends in a jump here.
-fn opt_dead_cf(sh: &mut Shader) -> R<bool> {
-    const PASS: &str = "nir_opt_dead_cf";
-    sh.flat_ifs(PASS)?;
-    let mut progress = false;
-    let mut c = sh.imp.body.first;
-    while !c.is_none() {
-        if let CfKind::Block(b) = sh.cf(c).kind {
-            loop {
-                let nif = sh.block_following_if(b);
-                if nif.is_none() {
-                    break;
-                }
-                let CfKind::If { cond, .. } = sh.cf(nif).kind else { unreachable!() };
-                let cdef = sh.src_def(cond);
-                let ci = sh.def_instr(cdef);
-                let value = match sh.instr(ci).kind {
-                    Kind::LoadConst { .. } => Some(sh.const_values(ci)[0] != 0),
-                    Kind::Undef => Some(false),
-                    _ => None,
-                };
-                match value {
-                    Some(v) => {
-                        sh.opt_constant_if(nif, v)?;
-                        progress = true;
-                    }
-                    None => {
-                        if if_is_dead(sh, nif) {
-                            return refuse(PASS, "an if with no side effect (node_is_dead)");
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-        c = sh.cf(c).next;
-    }
-    if progress {
-        sh.metadata_preserve(metadata::NONE);
-    }
-    Ok(progress)
-}
-
-/// Whether `node_is_dead` (nir_opt_dead_cf.c:160-219) could hold for an
-/// `if` here: every intrinsic in it can be eliminated.
-fn if_is_dead(sh: &Shader, nif: super::CfId) -> bool {
-    let ib = sh.if_blocks(nif);
-    for b in [ib.first_then, ib.first_else] {
-        for i in sh.block_instrs(b) {
-            if let Kind::Intrinsic { op, .. } = sh.instr(i).kind {
-                if op.info().flags & super::intrinsics::flags::CAN_ELIMINATE == 0 {
-                    return false;
-                }
-            }
-        }
-    }
-    true
-}
-
 /// `pan_varying_collect_formats(.., trust_varying_flat_highp_types false,
 /// lower_mediump false)` and `pan_build_varying_layout_compact`
 /// (pan_nir_collect_varyings.c:339-448) of a vertex shader: each output
@@ -1703,79 +1658,28 @@ fn no_jump(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// No loop: the core makes none (a loop is milestone M4).
-fn no_loop(_sh: &Shader, _pass: &'static str) -> R<()> {
-    Ok(())
-}
-
-/// One block: no `if`.
-fn no_if(sh: &Shader, pass: &'static str) -> R<()> {
-    sh.one_block(pass).map(|_| ())
-}
-
-/// The only `if`s are those `pan_nir_lower_vs_outputs` makes (an `if` per
-/// output bucket on a bit of `load_shader_output_pan`, the stores in its
-/// then list, its else list empty, nothing after them but the next one):
-/// `nir_opt_if` and `nir_opt_peephole_select` find nothing in them (a
-/// store cannot be selected; no phi follows).
-fn idvs_ifs_only(sh: &Shader, pass: &'static str) -> R<()> {
-    idvs_ifs(sh, pass)
-}
-
-/// `nir_opt_dead_cf` finds no `if` of a constant condition and no code
-/// after a jump.
-fn no_constant_if(sh: &Shader, pass: &'static str) -> R<()> {
-    idvs_ifs(sh, pass)?;
-    if any_constant_if(sh) {
-        return refuse(pass, "an if of a constant condition");
-    }
-    let mut c = sh.imp.body.first;
-    while !c.is_none() {
-        if matches!(sh.cf(c).kind, CfKind::If { .. }) && if_is_dead(sh, c) {
-            return refuse(pass, "an if with no side effect (node_is_dead)");
-        }
-        c = sh.cf(c).next;
-    }
-    Ok(())
-}
-
-/// The `if`s `pan_nir_lower_vs_outputs` makes: in the function body, a
-/// then list of one block, an empty else list, no phi anywhere.
-fn idvs_ifs(sh: &Shader, pass: &'static str) -> R<()> {
-    no_phi(sh, pass)?;
-    let mut c = sh.imp.body.first;
-    while !c.is_none() {
-        match sh.cf(c).kind {
-            CfKind::Block(_) => {}
-            CfKind::If { then_list, else_list, .. } => {
-                let one_block = |l: super::CfList| l.first == l.last && matches!(sh.cf(l.first).kind, CfKind::Block(_));
-                if !one_block(then_list) || !one_block(else_list) {
-                    return refuse(pass, "an if with control flow inside");
+/// No loop: `nir_opt_loop` and `nir_opt_loop_unroll` act on loops only.
+fn no_loop(sh: &Shader, pass: &'static str) -> R<()> {
+    fn has_loop(sh: &Shader, l: super::CfList) -> bool {
+        let mut c = l.first;
+        while !c.is_none() {
+            match sh.cf(c).kind {
+                CfKind::Loop { .. } => return true,
+                CfKind::If { then_list, else_list, .. } => {
+                    if has_loop(sh, then_list) || has_loop(sh, else_list) {
+                        return true;
+                    }
                 }
-                let CfKind::Block(e) = sh.cf(else_list.first).kind else { unreachable!() };
-                if !sh.block_first_instr(e).is_none() {
-                    return refuse(pass, "an if with an else");
-                }
+                CfKind::Block(_) => {}
             }
-            CfKind::Loop { .. } => return refuse(pass, "a loop"),
+            c = sh.cf(c).next;
         }
-        c = sh.cf(c).next;
+        false
+    }
+    if has_loop(sh, sh.imp.body) {
+        return refuse(pass, "a loop");
     }
     Ok(())
-}
-
-/// Whether an `if` of the function body has a constant condition.
-fn any_constant_if(sh: &Shader) -> bool {
-    let mut c = sh.imp.body.first;
-    while !c.is_none() {
-        if let CfKind::If { cond, .. } = sh.cf(c).kind {
-            if matches!(sh.instr(sh.def_instr(sh.src_def(cond))).kind, Kind::LoadConst { .. }) {
-                return true;
-            }
-        }
-        c = sh.cf(c).next;
-    }
-    false
 }
 
 /// A pass whose triggers are intrinsics outside the generated table
@@ -2471,19 +2375,22 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
     }
 
     #[test]
-    fn the_control_flow_guards_name_their_triggers() {
+    fn the_loop_guard_names_its_trigger() {
         with_shader(&mut |sh| {
             let at = sh.after_impl();
             let mut b = Builder::at(sh, at);
-            let c = b.imm(1, 1).unwrap();
-            let nif = b.push_if(c).unwrap();
-            b.pop_if(nif);
-            assert_eq!(no_if(sh, "nir_opt_if"), refused("nir_opt_if", "control flow (more than one block)"));
-            assert_eq!(
-                no_constant_if(sh, "nir_opt_dead_cf"),
-                refused("nir_opt_dead_cf", "an if of a constant condition")
-            );
+            let lp = b.push_loop().unwrap();
+            b.jump(super::super::JumpKind::Break).unwrap();
+            b.pop_loop(lp);
+            assert_eq!(no_loop(sh, "nir_opt_loop"), refused("nir_opt_loop", "a loop"));
         });
+    }
+
+    /// An `if` with nothing in it that has an effect goes
+    /// (`node_is_dead`, nir_opt_dead_cf.c:160-260): the blocks around it
+    /// become one.
+    #[test]
+    fn an_if_without_effect_goes() {
         with_shader(&mut |sh| {
             let at = sh.after_impl();
             let mut b = Builder::at(sh, at);
@@ -2492,14 +2399,8 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
             let c = b.alu(NirOp::Ine, &[o.into(), z.into()]).unwrap();
             let nif = b.push_if(c).unwrap();
             b.pop_if(nif);
-            assert_eq!(
-                no_constant_if(sh, "nir_opt_dead_cf"),
-                refused("nir_opt_dead_cf", "an if with no side effect (node_is_dead)")
-            );
-            assert_eq!(
-                opt_dead_cf(sh).map(|_| ()),
-                refused("nir_opt_dead_cf", "an if with no side effect (node_is_dead)")
-            );
+            assert_eq!(opt_dead_cf::opt_dead_cf(sh), Ok(true));
+            assert!(sh.one_block("test").is_ok());
         });
     }
 
@@ -2538,6 +2439,6 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
     block b1:
 }
 ";
-        parse::check(Stage::Vertex, BEFORE, Some(AFTER), &mut opt_dead_cf);
+        parse::check(Stage::Vertex, BEFORE, Some(AFTER), &mut opt_dead_cf::opt_dead_cf);
     }
 }
