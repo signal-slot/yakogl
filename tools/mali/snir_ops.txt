@@ -87,3 +87,12 @@ bany_fnequal4
 bany_inequal2
 bany_inequal3
 bany_inequal4
+# GLSL's % of floats (fmod) and ints (umod), / of ints (idiv, udiv) and
+# >> of an int (ishr) (glsl_to_nir.cpp:2423-2434, :2469-2471). An integer
+# division that nir_opt_algebraic leaves stays refused by the guards of
+# nir_opt_idiv_const and nir_lower_idiv (not ported).
+fmod
+umod
+idiv
+udiv
+ishr
