@@ -33,8 +33,8 @@
 //!    `nir_opt_find_array_copies` (the `ssa` point is the NIR before it);
 //! 2. the link's IO: the varyings' final places (gl_nir_link_varyings.c:
 //!    4180-4303: precisions, the unpaired varyings, unused inputs at
-//!    :4225, `assign_final_varying_locations`; a varying the packed
-//!    lowering rewrites is refused),
+//!    :4225, `assign_final_varying_locations` with
+//!    `gl_nir_lower_packed_varyings`),
 //!    `nir_lower_io_passes` (nir_lower_io.c:1418-1517) and
 //!    `nir_opt_varyings_bulk` (nir_opt_varyings.c:6168-6290);
 //! 3. the state tracker: `st_link_glsl_to_nir` (st_glsl_to_nir.cpp:
@@ -71,10 +71,10 @@ use super::link_varyings;
 use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
-    lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop, opt_cse, opt_dce,
-    opt_load_store_vectorize, opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
-    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
-    Shader, Stage,
+    lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
+    opt_cse, opt_dce, opt_load_store_vectorize, opt_move, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
+    remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
+    NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -487,11 +487,16 @@ fn vs_link(
 
 /// The final places of the stage's varyings: `assign_final_varying_locations`
 /// (gl_nir_link_varyings.c:4299-4303, after the unused varyings are gone)
-/// with what `gl_nir_lower_packed_varyings` and `nir_lower_pack` do to
-/// the stage after it (:3900-3912), none a `NIR_PASS`
-/// ([`link_varyings::assign_final_varying_locations`]).
+/// with `gl_nir_lower_packed_varyings` and `nir_lower_pack` on the stage
+/// after it (:3895-3912), none a `NIR_PASS`
+/// ([`link_varyings::assign_final_varying_locations`],
+/// [`lower_packed_varyings::gl_nir_lower_packed_varyings`]). Without
+/// `places` the first refuses a varying, so the packing has none to do.
 fn final_places(run: &mut Run, sh: &mut Shader, places: Option<&[link_varyings::Place]>) -> R<()> {
     run.silent(sh, |sh| link_varyings::assign_final_varying_locations(sh, places))?;
+    if let Some(places) = places {
+        run.silent(sh, |sh| lower_packed_varyings::gl_nir_lower_packed_varyings(sh, places))?;
+    }
     /* gl_nir_lower_packed_varyings.c:1048-1049 */
     run.silent(sh, io_link::lower_global_vars_to_local)?;
     run.guard(sh, "nir_lower_pack", no_pack_op)?;
@@ -1966,7 +1971,10 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
 
     const fn in_place(n: i32) -> link_varyings::Place {
         let location = link_varyings::VARYING_SLOT_VAR0 + n;
-        link_varyings::Place { temp: location, fin: link_varyings::Final { location, frac: 0, packed: false } }
+        link_varyings::Place {
+            temp: location,
+            fin: link_varyings::Final { location, frac: 0, comps: 4, packed: false },
+        }
     }
 
     fn opts<'o>(reads: Option<&'o [(u8, u8)]>, prec: Option<&'o [(u8, u8)]>) -> Options<'o> {
@@ -2069,24 +2077,6 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
         );
     }
 
-    /// A varying `gl_nir_lower_packed_varyings` would rewrite into
-    /// `packed:` variables (a vec3 crossing a slot boundary, as
-    /// gm2_varylink_pack_v3v4v3's second vec3).
-    #[test]
-    fn a_packed_varying_is_refused() {
-        let mut o = opts(Some(&[(32, 15)]), Some(&[(32, 1)]));
-        let packed =
-            [link_varyings::Place { temp: 32, fin: link_varyings::Final { location: 33, frac: 3, packed: true } }];
-        o.link.places = Some(&packed);
-        assert_eq!(
-            run(varying(STORE_V), &o),
-            refused(
-                "gl_nir_lower_packed_varyings",
-                "a varying it packs with others into whole slots (the rewrite is not ported)"
-            )
-        );
-    }
-
     /// The final places sort the outputs again: a vec3 and a vec4 the link
     /// paired in that order (VAR0, VAR1) end vec4 first (VAR0, VAR1:
     /// gm2_nbshrf_8, Mesa's prints at the `ssa` point and after
@@ -2104,11 +2094,11 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw,
     32    %5 = deref_var &vp (shader_out highp vec4)
                @store_deref (%5, %2) (wrmask=xyzw, access=none)\n",
         );
-        let place = |temp, location| link_varyings::Place {
+        let place = |temp, location, comps| link_varyings::Place {
             temp,
-            fin: link_varyings::Final { location, frac: 0, packed: false },
+            fin: link_varyings::Final { location, frac: 0, comps, packed: false },
         };
-        let places = [place(32, 33), place(33, 32)];
+        let places = [place(32, 33, 3), place(33, 32, 4)];
         let mut buf = vec![0u8; 1 << 22];
         let arena = Arena::new(&mut buf);
         let mut sh = parse::shader(&arena, Stage::Vertex, t);
