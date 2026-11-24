@@ -107,6 +107,9 @@ pub enum Alu {
     /// bifrost_compile.c:3066-3071): Mesa's `iand(ieq(a, 0), ieq(b, 0))`
     /// -> `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
     Umax,
+    /// `uadd_sat` of two 32-bit unsigned integers (`IADD.u32.saturate`,
+    /// bifrost_compile.c:3323-3325).
+    UaddSat,
     /// `iabs` of a 32-bit signed integer (`IABS.s32`).
     Iabs,
     /// `ushr` of a 32-bit integer by a constant (`RSHIFT_OR.i32 a, #0,
@@ -266,6 +269,7 @@ impl Alu {
             | Alu::Imax
             | Alu::Imin
             | Alu::Umax
+            | Alu::UaddSat
             | Alu::Imul
             | Alu::Ixor => true,
             Alu::Fcmp(c) | Alu::Icmp(c) => matches!(c, Cmpf::Eq | Cmpf::Ne),
@@ -290,6 +294,7 @@ impl Alu {
                 | Alu::Imax
                 | Alu::Imin
                 | Alu::Umax
+                | Alu::UaddSat
                 | Alu::Iabs
                 | Alu::Ushr
                 | Alu::Imul
@@ -539,7 +544,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 11] = [
+pub const NIR_ROWS: [(Row, &str); 12] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -561,6 +566,8 @@ pub const NIR_ROWS: [(Row, &str); 11] = [
     (row(Alu::Fcos, 32, 1), "nir_op_fcos: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
     (row(Alu::Fexp2, 32, 1), "nir_op_fexp2: bi_fexp_32 of the operand by 1.0"),
     (row(Alu::Flog2, 32, 1), "nir_op_flog2: bi_flog2_32"),
+    /* a saturating unsigned add (tools/mali/testdata/intuni_ifelse_uint) */
+    (row(Alu::UaddSat, 32, 1), "nir_op_uadd_sat: IADD.u32.saturate"),
     /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
     (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
 ];
@@ -809,6 +816,7 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Imax, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Imin, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Umax, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::UaddSat, 32, 1) => ins(p, Op::IaddU32Sat, &s[..2])?,
         (Alu::Iabs, 32, 1) => ins(p, Op::IabsS32, &s[..1])?,
         /* `bi_rshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0), false)`
          * (:3050-3052), the shift's byte lane as `Ishl`'s */
