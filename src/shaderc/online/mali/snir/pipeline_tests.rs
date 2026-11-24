@@ -627,6 +627,38 @@ fn mediump_uniforms_load_16_bits() {
     }
 }
 
+/// `nir_opt_load_store_vectorize` combines two 16-bit uniform loads at 16
+/// bits (`try_vectorize` takes the low load's bit size first,
+/// nir_opt_load_store_vectorize.c:1548-1549): deqp_uniarray_vec3_const_fs
+/// (the fragment shader reads `mediump vec3 u_arr[4]`) and
+/// deqp_unitype_vsmat3_mediump (the vertex shader reads a `mediump mat3`).
+/// Both vertex variants and the fragment shader are Mesa's.
+#[test]
+fn mediump_uniform_loads_combine_at_16_bits() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    for n in ["deqp_uniarray_vec3_const_fs", "deqp_unitype_vsmat3_mediump"] {
+        let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
+        let v = pair_verdicts(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("vs.position.nir"),
+            &read("vs.varying.nir"),
+        );
+        assert_eq!(v, [Verdict::Equal, Verdict::Equal], "{n}");
+        let f = fragment_verdict(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("fs.nir"),
+            None,
+        );
+        assert_eq!(f, Verdict::Equal, "{n}");
+    }
+}
+
 /// All pairs of a directory of Mesa's texts (`nir_refs.sh --texts`:
 /// `<dir>/<pair>/{vs.ssa.raw, fs.ssa.raw, vs.position.select.nir,
 /// vs.varying.select.nir}`), when `SNIR_PIPELINE_TEXTS` names it: the

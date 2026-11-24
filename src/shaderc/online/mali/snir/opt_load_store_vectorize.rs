@@ -22,13 +22,14 @@
 //! `NIR_ALIGN_MUL_MAX` and the offset. Two accesses with the same
 //! resource and terms close enough together are combined when the
 //! callback takes the combined size (`try_vectorize`, :1515-1580): two
-//! 32-bit `load_ubo`s of one block become one (`vectorize_loads`,
-//! :993-1114, with `nir_extract_bits`). Refused by name: a pair of stores
-//! (`vectorize_stores`), a pair with a load of a predecessor block (the
-//! speculation and robustness checks), other bit sizes, access flags, and
-//! two groups of one block that both combine (their order is Mesa's hash
-//! table's). UBO loads alias nothing, so the aliasing check never stops
-//! a pair here.
+//! `load_ubo`s of one block and one bit size become one of that size
+//! (`vectorize_loads`, :993-1114, with `nir_extract_bits`). Refused by
+//! name: a pair of stores (`vectorize_stores`), a pair with a load of a
+//! predecessor block (the speculation and robustness checks), a new bit
+//! size other than the loads' (`nir_extract_bits`' unpacking), access
+//! flags, and two groups of one block that both combine (their order is
+//! Mesa's hash table's). UBO loads alias nothing, so the aliasing check
+//! never stops a pair here.
 //!
 //! The walk is Mesa's (`process_block`, :1922-1993): each block in
 //! order, its accesses per mode, the last load of the predecessors when
@@ -316,20 +317,21 @@ fn new_bitsize_acceptable(new_bit_size: u32, low: &Entry, high: &Entry, size: u3
     true
 }
 
-/// Whether `try_vectorize` (:1515-1580) would find a bit size the
-/// callback takes for `low` and `high` (the checks before it that can only
-/// say no are left out, see the file's comment).
-fn would_combine(sh: &Shader, low: &Entry, high: &Entry) -> bool {
+/// The bit size `try_vectorize` (:1515-1580) finds for combining `low`
+/// and `high`, in its order: `low`'s, `high`'s, then 64 down to 8; `None`
+/// when the callback takes none (the checks before it that can only say
+/// no are left out, see the file's comment).
+fn new_bit_size(sh: &Shader, low: &Entry, high: &Entry) -> Option<u32> {
     if low.access != high.access || low.is_store != high.is_store {
-        return false;
+        return None;
     }
     let (Kind::Intrinsic { op: a, .. }, Kind::Intrinsic { op: b, .. }) =
         (sh.instr(low.instr).kind, sh.instr(high.instr).kind)
     else {
-        return false;
+        return None;
     };
     if a != b {
-        return false;
+        return None;
     }
     let diff = (high.offset - low.offset) as u64;
     let low_size = low.num_components * low.bit_size;
@@ -340,22 +342,23 @@ fn would_combine(sh: &Shader, low: &Entry, high: &Entry) -> bool {
         _ => 0,
     };
     if new_bitsize_acceptable(low.bit_size, low, high, new_size, low_ncomps) {
-        return true;
+        return Some(low.bit_size);
     }
     if low.bit_size != high.bit_size && new_bitsize_acceptable(high.bit_size, low, high, new_size, low_ncomps) {
-        return true;
+        return Some(high.bit_size);
     }
+    /* no access here is ACCESS_ATOMIC (a load_ubo or a store_global) */
     let mut bits = 64;
     while bits >= 8 {
         if bits != low.bit_size
             && bits != high.bit_size
             && new_bitsize_acceptable(bits, low, high, new_size, low_ncomps)
         {
-            return true;
+            return Some(bits);
         }
         bits /= 2;
     }
-    false
+    None
 }
 
 /// `vectorize_entries` (:1743-1771) on one group: sorted by offset, then
@@ -413,17 +416,20 @@ fn vectorize_sorted_entries(sh: &mut Shader, slots: &mut [Option<Entry>]) -> R<b
     Ok(progress)
 }
 
-/// `try_vectorize` (:1515-1580) for 32-bit loads, returning the combined
-/// entry. UBO loads alias nothing (`check_for_aliasing`, :1357-1361).
-/// Refused by name when the callback takes a pair this port does not
-/// combine: stores (`vectorize_stores`), access flags (`can_vectorize`'s
-/// checks of them), an entry of a predecessor block (the robustness and
-/// speculation checks, :1479-1486, :1525-1530), and another bit size
-/// than 32 (`nir_extract_bits`' packing).
+/// `try_vectorize` (:1515-1580) for loads of one bit size combined at
+/// that size, returning the combined entry. UBO loads alias nothing
+/// (`check_for_aliasing`, :1357-1361). Refused by name when the callback
+/// takes a pair this port does not combine: stores (`vectorize_stores`),
+/// access flags (`can_vectorize`'s checks of them), an entry of a
+/// predecessor block (the robustness and speculation checks, :1479-1486,
+/// :1525-1530), and a new bit size other than the loads' (16-bit loads
+/// made one 32-bit load: `nir_extract_bits` unpacks each 32-bit component
+/// with `unpack_32_2x16`, nir_builder.h:1496-1500, 1575; a 32-bit load
+/// made of 16-bit parts is packed with `pack_32_2x16`, :1444-1447).
 fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, second: &Entry) -> R<Option<Entry>> {
-    if !would_combine(sh, low, high) {
+    let Some(new_bit_size) = new_bit_size(sh, low, high) else {
         return Ok(None);
-    }
+    };
     let refused = |shape| Err(PassError::Refused { pass: PASS, shape });
     if first.is_store {
         return refused("two stores the callback lets it combine (vectorize_stores is not ported)");
@@ -435,26 +441,39 @@ fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, seco
     if first.index < 0 || second.index < 0 {
         return refused("a load combined with a predecessor block's (the robustness checks are not ported)");
     }
-    if low.bit_size != 32 || high.bit_size != 32 {
-        return refused("a combination of other than 32-bit loads");
-    }
     let diff = (high.offset - low.offset) as u32;
-    let new_size = (diff * 8 + high.num_components * 32).max(low.num_components * 32);
+    let same_size = low.bit_size == new_bit_size && high.bit_size == new_bit_size;
+    if !same_size && (low.bit_size == 16 || high.bit_size == 16) {
+        /* the common bit size is 16 at most: nir_unpack_bits and
+         * nir_pack_bits (nir_builder.h:1422-1517) of 16-bit parts */
+        return refused(
+            "a 16-bit load combined at another bit size (nir_extract_bits' unpack_32_2x16, unpack_64_4x16, pack_32_2x16 or pack_64_4x16 is an operation outside REACHABLE)",
+        );
+    }
+    if !same_size || !(diff * 8).is_multiple_of(new_bit_size) {
+        return refused(
+            "loads combined at another bit size than their own (nir_extract_bits' repacking is not ported)",
+        );
+    }
+    let bits = new_bit_size;
+    let new_size = (diff * 8 + high.num_components * bits).max(low.num_components * bits);
     /* calc_new_num_components (:855-872) */
-    let new_num_components = round_up_components((new_size / 32).max(1));
+    let new_num_components = round_up_components((new_size / bits).max(1));
     vectorize_loads(sh, low, high, first, second, new_num_components, diff * 8).map(Some)
 }
 
-/// `nir_extract_bits` (nir_builder.h:1533-1595) of 32-bit sources into
-/// 32-bit components: each component the channel of the source that holds
-/// it, then `nir_vec` of them.
-fn extract_bits_32(b: &mut Builder, srcs: [DefId; 2], first_bit: u32, n: u32) -> R<DefId> {
+/// `nir_extract_bits` (nir_builder.h:1533-1595) of sources of one bit
+/// size into components of that size, starting at a multiple of it: each
+/// component the channel of the source that holds it, then `nir_vec` of
+/// them.
+fn extract_bits_same_size(b: &mut Builder, srcs: [DefId; 2], first_bit: u32, n: u32) -> R<DefId> {
+    let bits = b.sh.def(srcs[0]).bits as u32;
     let mut comps = [DefId::NONE; 16];
     for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
-        let bit = first_bit + i as u32 * 32;
-        let data_bits = b.sh.def(srcs[0]).comps as u32 * 32;
+        let bit = first_bit + i as u32 * bits;
+        let data_bits = b.sh.def(srcs[0]).comps as u32 * bits;
         let (src, rel) = if bit < data_bits { (srcs[0], bit) } else { (srcs[1], bit - data_bits) };
-        *c = channel(b, src, (rel / 32) as u8)?;
+        *c = channel(b, src, (rel / bits) as u8)?;
     }
     Ok(vec(b, &comps[..n as usize])?)
 }
@@ -496,7 +515,8 @@ fn hoist_base_addr(sh: &mut Shader, instr: InstrId, to_hoist: InstrId) -> R<()> 
     Ok(())
 }
 
-/// `vectorize_loads` (:993-1114) of two 32-bit `load_ubo`s: `first`'s def
+/// `vectorize_loads` (:993-1114) of two `load_ubo`s of one bit size,
+/// combined at that size: `first`'s def
 /// grows to the new size, each old load's value is extracted from it
 /// (padded by undefs at the top of the shader, which `nir_opt_dce`
 /// removes), `first` takes `low`'s offset (hoisted before it) and the
@@ -516,13 +536,14 @@ fn vectorize_loads(
     let high_def = sh.instr(high.instr).def;
     let data = sh.instr(first.instr).def;
     let first_is_low = first.instr == low.instr;
+    let bits = low.bit_size;
 
     let mut b = Builder::at(sh, Cursor::AfterInstr(first.instr));
     b.sh.def_mut(data).comps = new_num_components as u8;
-    let low_undef = b.undef(old_low_n as u8, 32)?;
-    let high_undef = b.undef(old_high_n as u8, 32)?;
-    let low_value = extract_bits_32(&mut b, [data, low_undef], 0, old_low_n)?;
-    let high_value = extract_bits_32(&mut b, [data, high_undef], high_start, old_high_n)?;
+    let low_undef = b.undef(old_low_n as u8, bits as u8)?;
+    let high_undef = b.undef(old_high_n as u8, bits as u8)?;
+    let low_value = extract_bits_same_size(&mut b, [data, low_undef], 0, old_low_n)?;
+    let high_value = extract_bits_same_size(&mut b, [data, high_undef], high_start, old_high_n)?;
     /* not booleans: nir_mov */
     let low_value = b.alu(NirOp::Mov, &[low_value.into()])?;
     let high_value = b.alu(NirOp::Mov, &[high_value.into()])?;
@@ -559,11 +580,11 @@ fn vectorize_loads(
     let old_high_range_base = range_base(high.instr);
     let old_low_range_end = old_low_range_base + range(low.instr);
     let old_high_range_end = old_high_range_base + range(high.instr);
-    let old_low_size = old_low_n * 4;
-    let old_high_size = old_high_n * 4;
+    let old_low_size = old_low_n * bits / 8;
+    let old_high_size = old_high_n * bits / 8;
     let old_combined_size = old_low_size.max(high_start / 8 + old_high_size);
     let old_combined_range = old_low_range_end.max(old_high_range_end) - old_low_range_base;
-    let new_size = new_num_components * 4;
+    let new_size = new_num_components * bits / 8;
     let new_range = (old_combined_range as i64 + new_size as i64 - old_combined_size as i64) as i32;
     sh.set_index(first.instr, NirIndex::RangeBase, old_low_range_base as i32);
     sh.set_index(first.instr, NirIndex::Range, new_range);
