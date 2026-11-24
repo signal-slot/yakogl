@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-// SPDX-FileCopyrightText: 2017-2018 Arm Ltd.
+// SPDX-FileCopyrightText: 2017-2026 Arm Limited
 // SPDX-FileCopyrightText: 2023-2024 Alexei Sibidanov
 //
 // Ports of glibc 2.44's sinf, cosf, exp2f, log2f, powf, expf and logf
-// (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT; LICENSES/MIT.txt)
-// and asinf (from CORE-MATH, MIT).
+// (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT OR Apache-2.0
+// WITH LLVM-exception, used under MIT; LICENSES/MIT.txt) and asinf (from
+// CORE-MATH, MIT). NOTICE, entry 15.
 //
 //! glibc's binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf`, which Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call
