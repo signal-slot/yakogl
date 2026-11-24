@@ -63,3 +63,12 @@ pack_32_4x8_split
 # narrows a mediump output with f2fmp (the fragment pipeline, step S7b).
 f2fmp
 f2f32
+
+# The operations of the reference shaders at the `ssa` point that the
+# names above do not reach (step S3b, by count over the 1,575 pairs): the
+# GLSL compiler's int and uint constructors of a float and back
+# (glsl_to_nir.cpp:2181-2185, ir_unop_i2f, u2f, f2i, f2u).
+f2i32
+i2f32
+f2u32
+u2f32
