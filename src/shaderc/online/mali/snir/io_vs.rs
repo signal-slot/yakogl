@@ -212,6 +212,8 @@ pub const MAX_SYSVAL_COUNT: usize = 32;
 /// (pan_context.h:291-292); `PAN_SYSVAL(type, 0)` is the type itself.
 pub const PAN_SYSVAL_VIEWPORT_SCALE: u32 = 1;
 pub const PAN_SYSVAL_VIEWPORT_OFFSET: u32 = 2;
+/// `PAN_SYSVAL_BLEND_CONSTANTS` (pan_context.h:305).
+pub const PAN_SYSVAL_BLEND_CONSTANTS: u32 = 16;
 
 /// `struct panfrost_sysvals`: the sysval of each vec4 of UBO 1, in the
 /// order the pass met them.
@@ -260,18 +262,13 @@ fn sysval_for_intrinsic(op: NirIntrinsic) -> Option<u32> {
 /// Mesa first runs `nir_opt_copy_prop`, `nir_opt_constant_folding` and
 /// `nir_opt_dce` until none progresses (:226-235); those passes are step
 /// S6a's, so the pipeline (step S7) runs that loop and then this. A vertex
-/// shader without a sysval is left as it is (`uses_sysvals`, :135-159).
-/// A fragment shader is refused: its blend constants sysval is the
-/// fragment IO step's.
+/// shader without a sysval is left as it is (`uses_sysvals`, :135-159);
+/// a fragment shader always uses one, the blend constants, which takes
+/// the first slot (:250-254) and changes no instruction.
 pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
-    if sh.stage != Stage::Vertex {
-        return Err(PassError::Refused {
-            pass: "panfrost_nir_lower_sysvals",
-            shape: "panfrost_nir_lower_sysvals on a fragment shader",
-        });
-    }
     *sysvals = Sysvals { sysvals: [0; MAX_SYSVAL_COUNT], count: 0 };
-    let mut uses = false;
+    /* a fragment shader always uses the blend constants */
+    let mut uses = sh.stage == Stage::Fragment;
     let mut b = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
@@ -291,7 +288,11 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
     if !uses {
         return Ok(false);
     }
-    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+    if sh.stage == Stage::Fragment {
+        /* the first slot is the blend constants' (:250-254) */
+        sysvals.lookup(PAN_SYSVAL_BLEND_CONSTANTS)?;
+    }
+    intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| -> R<bool> {
         let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
         if op == NirIntrinsic::LoadUbo {
             /* remap_load_ubo */
@@ -329,7 +330,9 @@ pub fn lower_sysvals(sh: &mut Shader, sysvals: &mut Sysvals) -> R<bool> {
         )?;
         sh.def_rewrite_uses(old, val);
         Ok(true)
-    })
+    })?;
+    /* the pass reports progress whenever the shader uses sysvals (:267) */
+    Ok(true)
 }
 
 // ---- pan_nir_lower_vs_outputs ----
