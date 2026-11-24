@@ -448,6 +448,14 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       varying_matches_assign_locations). Copyright (C) 2011, 2012 Intel
       Corporation, Copyright (C) 2021, 2022 Valve Corporation; Apache-2.0
       AND MIT.
+      src/shaderc/online/mali/snir/lower_system_values.rs: transcribed from
+      src/compiler/nir/nir_lower_system_values.c, nir.c
+      (nir_intrinsic_from_system_value), nir_builder.c
+      (nir_build_frag_coord, nir_load_system_value) and nir_deref.c
+      (nir_remove_dead_derefs). Copyright (C) 2014 Intel Corporation
+      (nir_lower_system_values.c, nir.c); Copyright (C) 2014-2015 Broadcom
+      and Copyright (C) 2021 Google (nir_builder.c); Copyright (C) 2018
+      Intel Corporation (nir_deref.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
