@@ -11,15 +11,28 @@
 
 use super::*;
 
-/// `nir_mov_alu` (nir_builder.h:737-768) without `constant_fold_alu` (off
-/// in the passes' builders): the def itself when the swizzle is the
-/// identity over all its components. The `mov` takes `src` as it is
-/// (`mov->src[0] = src`), its swizzle past the source's components
-/// included, without the clamp of `nir_build_alu`.
+/// `nir_mov_alu` (nir_builder.h:737-768): the def itself when the swizzle
+/// is the identity over all its components; with the builder's
+/// `constant_fold_alu`, a constant's swizzled values as a new constant
+/// (:749-758). The `mov` takes `src` as it is (`mov->src[0] = src`), its
+/// swizzle past the source's components included, without the clamp of
+/// `nir_build_alu`.
 pub fn mov_alu(b: &mut Builder, src: AluSrc, num_components: u8) -> Result<DefId, MaliError> {
     if b.sh.def(src.def).comps == num_components && (0..num_components).all(|i| src.swizzle[i as usize] == i) {
         return Ok(src.def);
     }
+    let si = b.sh.def_instr(src.def);
+    if b.constant_fold_alu && matches!(b.sh.instr(si).kind, Kind::LoadConst { .. }) {
+        let mut dest = [0u64; 16];
+        for (i, v) in dest.iter_mut().enumerate().take(num_components as usize) {
+            *v = b.sh.const_values(si)[src.swizzle[i] as usize];
+        }
+        let bits = b.sh.def(src.def).bits;
+        return b.load_const(bits, &dest[..num_components as usize]);
+    }
+    /* nir_alu_instr_create and nir_builder_instr_insert (:760-767): the
+     * builder's fold leaves this mov alone (its source is not a constant,
+     * and should_fold_bcsel refuses a mov). */
     let d = b.alu_comps(NirOp::Mov, num_components, &[src])?;
     let s = b.sh.instr_src(b.sh.def_instr(d), 0);
     b.sh.src_mut(s).swizzle = src.swizzle;
@@ -241,5 +254,72 @@ pub fn ty_bits(ty: Type) -> u8 {
         BaseType::Float16 => 16,
         BaseType::Bool => 1,
         _ => 32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec;
+    use std::vec::Vec;
+
+    use super::super::{AluSrc, Builder, DefId, Kind, NirIntrinsic, NirOp, Shader, Stage};
+    use super::{ine_imm, mov_alu};
+    use crate::shaderc::online::arena::Arena;
+
+    /// The values of a def made by a `load_const`, None for any other def.
+    fn konst(sh: &Shader, d: DefId) -> Option<Vec<u64>> {
+        let i = sh.def_instr(d);
+        matches!(sh.instr(i).kind, Kind::LoadConst { .. }).then(|| sh.const_values(i).to_vec())
+    }
+
+    fn op_of(sh: &Shader, d: DefId) -> Option<NirOp> {
+        match sh.instr(sh.def_instr(d)).kind {
+            Kind::Alu { op, .. } => Some(op),
+            _ => None,
+        }
+    }
+
+    const ONE: u64 = 0x3f80_0000;
+    const TWO: u64 = 0x4000_0000;
+    const THREE: u64 = 0x4040_0000;
+    const FOUR: u64 = 0x4080_0000;
+
+    /// `constant_fold_alu` (nir_builder.c:125-131, nir_builder.h:749-758):
+    /// off, an `fadd` of constants is built; on, it is the constant it
+    /// computes, a swizzled constant is a constant, and an operation of a
+    /// `bcsel` of two constants is a `bcsel` of the two folds
+    /// (`nir_try_constant_fold_alu`).
+    #[test]
+    fn the_builder_folds_only_with_constant_fold_alu() {
+        let mut buf = vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
+        let at = sh.after_impl();
+        let mut b = Builder::at(&mut sh, at);
+        let one = b.imm(32, ONE).unwrap();
+        let two = b.imm(32, TWO).unwrap();
+        let sum = b.alu(NirOp::Fadd, &[one.into(), two.into()]).unwrap();
+        assert_eq!(op_of(b.sh, sum), Some(NirOp::Fadd));
+
+        b.constant_fold_alu = true;
+        let sum = b.alu(NirOp::Fadd, &[one.into(), two.into()]).unwrap();
+        assert_eq!(konst(b.sh, sum), Some(vec![THREE]));
+
+        let pair = b.load_const(32, &[ONE, TWO]).unwrap();
+        let swapped = mov_alu(&mut b, AluSrc::swz(pair, &[1, 0]), 2).unwrap();
+        assert_eq!(konst(b.sh, swapped), Some(vec![TWO, ONE]));
+
+        let cov = b.intrinsic(NirIntrinsic::LoadCumulativeCoveragePan, 1, 32, &[], &[]).unwrap();
+        let c = ine_imm(&mut b, cov, 0).unwrap();
+        assert_eq!(op_of(b.sh, c), Some(NirOp::Ine));
+        let sel = b.alu(NirOp::Bcsel, &[c.into(), one.into(), two.into()]).unwrap();
+        let product = b.alu(NirOp::Fmul, &[sel.into(), two.into()]).unwrap();
+        assert_eq!(op_of(b.sh, product), Some(NirOp::Bcsel));
+        let pi = b.sh.def_instr(product);
+        let src = |n| b.sh.src_def(b.sh.instr_src(pi, n));
+        assert_eq!(src(0), c);
+        assert_eq!(konst(b.sh, src(1)), Some(vec![TWO]));
+        assert_eq!(konst(b.sh, src(2)), Some(vec![FOUR]));
     }
 }

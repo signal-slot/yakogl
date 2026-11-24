@@ -113,13 +113,20 @@ fn fold_bit_size(sh: &Shader, alu: InstrId, op: NirOp) -> u32 {
 
 /// `const_value_for_alu` (:39-56): the fold, as a new load_const at the
 /// builder.
-fn const_value_for_alu(b: &mut Builder, alu: InstrId, op: NirOp, bit_size: u32, src: &[[u64; 16]]) -> R<DefId> {
+fn const_value_for_alu(
+    b: &mut Builder,
+    alu: InstrId,
+    op: NirOp,
+    bit_size: u32,
+    src: &[[u64; 16]],
+) -> Result<DefId, MaliError> {
     let d = *b.sh.def(b.sh.instr(alu).def);
     let mut dest = [0u64; 16];
-    /* None is refused before the walk (`check`). */
+    /* None is refused before the walk (`check`); the passes whose builder
+     * folds build no such operation. */
     fold::eval(op, d.comps as usize, bit_size, src, &mut dest)
-        .ok_or(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)))?;
-    Ok(b.load_const(d.bits, &dest[..d.comps as usize])?)
+        .ok_or(MaliError::Defect(super::super::Defect::FoldRefused))?;
+    b.load_const(d.bits, &dest[..d.comps as usize])
 }
 
 /// The values a source of `alu` reads from the load_const `lc` through
@@ -132,8 +139,12 @@ fn read(sh: &Shader, alu: InstrId, n: u32, lc: InstrId, swz: impl Fn(usize) -> u
     v
 }
 
-/// `nir_try_constant_fold_alu` (:95-171).
-fn try_fold_alu(sh: &mut Shader, alu: InstrId, op: NirOp) -> R<Folded> {
+/// `nir_try_constant_fold_alu` (:95-171): the def `alu` folds to, built
+/// at `b`'s cursor, or None. `alu` need not be in a block: the builder's
+/// `constant_fold_alu` asks this of an instruction it has made and not
+/// inserted (nir_builder.c:125-131).
+pub(super) fn try_constant_fold_alu(b: &mut Builder, alu: InstrId, op: NirOp) -> Result<Option<DefId>, MaliError> {
+    let sh = &*b.sh;
     let info = op.info();
     let num_inputs = info.num_inputs as usize;
     let mut src = [[0u64; 16]; 4];
@@ -151,22 +162,21 @@ fn try_fold_alu(sh: &mut Shader, alu: InstrId, op: NirOp) -> R<Folded> {
             let cond = sh.src_def(sh.instr_src(bi, 0));
             /* More than one bcsel source: the same condition. */
             if !bcsel.is_none() && cond != bcsel {
-                return Ok(Folded::None);
+                return Ok(None);
             }
             bcsel = cond;
             let then_src = sh.instr_src(bi, 1);
             let (lc, bswz) = (sh.def_instr(sh.src_def(then_src)), sh.src(then_src).swizzle);
             src[n] = read(sh, alu, n as u32, lc, |j| bswz[swz[j] as usize]);
         } else {
-            return Ok(Folded::None);
+            return Ok(None);
         }
     }
     let bit_size = fold_bit_size(sh, alu, op);
-    let mut b = Builder::at(sh, Cursor::AfterInstr(alu));
     if bcsel.is_none() {
-        return const_value_for_alu(&mut b, alu, op, bit_size, &src[..num_inputs]).map(Folded::Def);
+        return const_value_for_alu(b, alu, op, bit_size, &src[..num_inputs]).map(Some);
     }
-    let then_const = const_value_for_alu(&mut b, alu, op, bit_size, &src[..num_inputs])?;
+    let then_const = const_value_for_alu(b, alu, op, bit_size, &src[..num_inputs])?;
     /* The second constant of every bcsel source. */
     for (n, sv) in src.iter_mut().enumerate().take(num_inputs) {
         let s = b.sh.instr_src(alu, n as u32);
@@ -179,8 +189,8 @@ fn try_fold_alu(sh: &mut Shader, alu: InstrId, op: NirOp) -> R<Folded> {
         let (lc, bswz) = (b.sh.def_instr(b.sh.src_def(else_src)), b.sh.src(else_src).swizzle);
         *sv = read(b.sh, alu, n as u32, lc, |j| bswz[swz[j] as usize]);
     }
-    let else_const = const_value_for_alu(&mut b, alu, op, bit_size, &src[..num_inputs])?;
-    Ok(Folded::Def(b.alu(NirOp::Bcsel, &[bcsel.into(), then_const.into(), else_const.into()])?))
+    let else_const = const_value_for_alu(b, alu, op, bit_size, &src[..num_inputs])?;
+    b.alu(NirOp::Bcsel, &[bcsel.into(), then_const.into(), else_const.into()]).map(Some)
 }
 
 /// `is_dual_slot_io` (:248-261).
@@ -224,7 +234,12 @@ fn try_fold_io(sh: &mut Shader, i: InstrId, op: NirIntrinsic) -> R<Folded> {
 /// `try_fold_instr` (:596-610).
 fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
     match sh.instr(i).kind {
-        Kind::Alu { op, .. } => try_fold_alu(sh, i, op),
+        Kind::Alu { op, .. } => {
+            /* nir_function_impl_lower_instructions: the cursor after the
+             * instruction (nir.c:2346). */
+            let mut b = Builder::at(sh, Cursor::AfterInstr(i));
+            Ok(try_constant_fold_alu(&mut b, i, op)?.map_or(Folded::None, Folded::Def))
+        }
         Kind::Intrinsic { op, .. } => match op {
             NirIntrinsic::LoadInput | NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::StoreOutput => {
                 try_fold_io(sh, i, op)
