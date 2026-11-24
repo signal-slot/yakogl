@@ -49,7 +49,7 @@
 pub mod builtins;
 pub mod fold;
 mod fold_helpers;
-mod fold_libm;
+pub(crate) mod fold_libm;
 #[cfg(test)]
 mod fold_tests;
 pub mod fp_class;
