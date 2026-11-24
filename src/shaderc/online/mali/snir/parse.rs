@@ -13,8 +13,8 @@
 //! added when the whole body is read (a loop header's come from later
 //! blocks). A texture instruction's fields that `print_tex_instr` does
 //! not write (`coord_components`, `is_array`, `is_shadow`, ...) are read
-//! as `nir_tex_instr_create` leaves them. A variable's interpolation mode is read and dropped
-//! ([`Var`] has none). An ALU opcode outside `REACHABLE` (`f2fmp` and
+//! as `nir_tex_instr_create` leaves them. A variable keeps its
+//! interpolation mode. An ALU opcode outside `REACHABLE` (`f2fmp` and
 //! `f2f32` until milestone M3, the note's section 4.6; the `_pan` compares
 //! of the NIR at selection), which the builder refuses, is made as a `mov`
 //! of the printed size and then given its opcode: the IO passes only carry
@@ -706,9 +706,10 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             _ => return Err(format!("a variable declaration starting `{mode_name}`")),
         };
         let Some((interp, rest)) = rest.split_once(' ') else { return unread("a variable declaration") };
-        if !INTERP_MODE_NAMES.contains(&interp) {
+        let Some(interpolation) = INTERP_MODE_NAMES.iter().position(|n| *n == interp) else {
             return unread("a variable's interpolation mode");
-        }
+        };
+        let interpolation = interpolation as u8;
         let Some(rest) = rest.strip_prefix("none ") else { return unread("a variable's access qualifiers") };
         let mut words = rest.split(' ');
         let mut w = words.next().unwrap_or("");
@@ -761,7 +762,7 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                 precision,
                 location: loc,
                 location_frac: frac,
-                interpolation: 0,
+                interpolation,
                 driver_location,
                 name,
             })
