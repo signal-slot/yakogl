@@ -385,8 +385,10 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       src/shaderc/online/mali/snir/link_varyings.rs: transcribed from
       src/compiler/glsl/gl_nir_link_varyings.c (the pairing and the
       temporary places of assign_initial_varying_locations, the final
-      places of assign_final_varying_locations) and
-      gl_nir_lower_packed_varyings.c (lower_packed_varying_needs_lowering);
+      places of assign_final_varying_locations and how they are set on a
+      stage, remove_unused_shader_inputs_and_outputs) and
+      gl_nir_lower_packed_varyings.c (lower_packed_varying_needs_lowering,
+      the end of gl_nir_lower_packed_varyings);
       what GLSL IR keeps of a stage (opt_dead_code.cpp,
       opt_if_simplification.cpp, lower_jumps.cpp) is our own code that
       cites them by line. Copyright (C) 2011, 2012 Intel Corporation,

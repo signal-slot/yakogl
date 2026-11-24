@@ -22,11 +22,12 @@ use std::vec::Vec;
 
 use super::from_ir_tests::normalise;
 use super::io_link::{FragmentLink, VaryingLink, VARYING_SLOT_VAR0};
+use super::link_varyings::{self, Place, Placement};
 use super::pipeline::{self, Options, Variant};
 use super::{parse, PassError, Stage};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::{codegen, store};
-use crate::shaderc::SHC_STAGE_FRAGMENT;
+use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// What one stage gives.
 #[derive(Debug, PartialEq)]
@@ -43,106 +44,66 @@ fn refusal(e: PassError) -> String {
     }
 }
 
-/// The link facts of a pair, from the old path's analysis of the fragment
-/// shader (the facts `tests/mali_ref` gives the vertex shader): the
-/// varyings it reads (as `VARYING_SLOT_*` locations), the expressions the
-/// link moves, whether it takes a vertex constant.
+/// The link facts of a pair: the varyings the fragment shader reads (at
+/// the final places), the precisions of its inputs (at the temporary
+/// places), each varying's two places, and from the old path's analysis
+/// of the fragment shader (the facts `tests/mali_ref` gives the vertex
+/// shader) whether the link moves expressions or takes a vertex constant.
 struct Link {
     reads: Option<Vec<(u8, u8)>>,
     precisions: Option<Vec<(u8, u8)>>,
+    places: Vec<Place>,
     moved: usize,
     vs_constants: bool,
 }
 
-fn link_of(vs: &str, fs: &str) -> Link {
+/// The old path's facts of a pair: the expressions the link moves and
+/// whether it takes a vertex constant.
+fn moved_and_constants(vs: &str, fs: &str) -> (usize, bool) {
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let consts = super::super::fs_constants(vs.as_bytes(), fs.as_bytes(), s).ok();
         let Ok((sh, _)) = codegen::compile_linked_blocks(SHC_STAGE_FRAGMENT, fs.as_bytes(), 0, &[], s, store::keep())
         else {
-            return Link { reads: None, precisions: None, moved: 0, vs_constants: false };
+            return (0, false);
         };
-        let link = match super::super::MaliShader::of(&sh) {
-            Some(r) => {
-                let reads = super::super::program_reads(r, fs.as_bytes(), s).ok().map(|p| p.reads().to_vec());
-                Link { reads, precisions: None, moved: r.moved.len(), vs_constants: consts.flatten().is_some() }
-            }
-            None => Link { reads: None, precisions: None, moved: 0, vs_constants: false },
+        let facts = match super::super::MaliShader::of(&sh) {
+            Some(r) => (r.moved.len(), consts.flatten().is_some()),
+            None => (0, false),
         };
         crate::shaderc::online::backend::release(&sh);
-        link
+        facts
     })
     .expect("the scratch arena is free")
 }
 
-/// The fragment shader's varyings: (name, the front end's location,
-/// `GLSL_PRECISION_*`): the precision of its `decl_var shader_in` line in
-/// the fragment shader's `ssa` print when there is one, else the front
-/// end's class (lowp counts as mediump there).
-fn fs_varyings(fs_ssa: &str, fs_src: &str) -> Option<Vec<(String, u8, u8)>> {
-    use crate::shaderc::online::ir::{IoKind, Prec};
+/// The program's varyings from its sources, as the link places them
+/// ([`Placement::of`] of the front end's modules, [`Placement::places`]):
+/// (the varying's name, its two places), in the pairs' order. `Err`: the
+/// refusal of the link's model.
+fn link_places(vs: &str, fs: &str) -> Result<Vec<(String, Place)>, String> {
     let _k = store::test_keep();
-    let decls: Vec<(String, u8, Prec)> = store::with_scratch(|sc| {
-        let Ok(l) = codegen::lower_source(SHC_STAGE_FRAGMENT, fs_src.as_bytes(), &[], sc) else { return None };
-        Some(
-            l.module
-                .inputs
-                .iter()
-                .filter(|d| d.kind == IoKind::Varying)
-                .map(|d| (d.name.to_string(), d.location, d.prec))
-                .collect(),
-        )
+    store::with_scratch(|s| {
+        let front = |stage, src: &str| {
+            codegen::lower_source_nir(stage, src.as_bytes(), &[], s)
+                .map_err(|_| "the reference: a stage the front end does not compile".to_string())
+        };
+        let v = front(SHC_STAGE_VERTEX, vs)?;
+        let f = front(SHC_STAGE_FRAGMENT, fs)?;
+        let p = Placement::of(&v.module, &f.module, s).map_err(refusal)?;
+        let places = p.places(&f.module, s).map_err(refusal)?;
+        Ok(p.matches()
+            .iter()
+            .zip(places)
+            .map(|(m, pl)| (v.module.outputs[usize::from(m.output)].name.to_string(), *pl))
+            .collect())
     })
-    .expect("the scratch arena is free")?;
-    Some(
-        decls
-            .into_iter()
-            .map(|(name, loc, prec)| {
-                let line =
-                    fs_ssa.lines().find(|l| l.starts_with("decl_var shader_in ") && l.contains(&format!(" {name} (")));
-                let p = match line {
-                    Some(l) if l.contains(" lowp ") => 3,
-                    Some(l) if l.contains(" mediump ") => 2,
-                    Some(l) if l.contains(" highp ") => 1,
-                    _ => match prec {
-                        Prec::Medium => 2,
-                        Prec::High => 1,
-                        _ => 0,
-                    },
-                };
-                (name, loc, p)
-            })
-            .collect(),
-    )
-}
-
-/// `link` with the fragment shader's facts at the vertex outputs' slots
-/// (varyings link by name): the reads the old path gives by the front
-/// end's location, shifted to the output's component, and the
-/// precisions. A fact of a varying the vertex shader does not declare is
-/// dropped (the link removes it).
-fn place(link: &mut Link, fs: Option<&[(String, u8, u8)]>, vs: &[(String, u8, u8)]) {
-    let Some(fs) = fs else {
-        link.reads = None;
-        return;
-    };
-    let slot_of = |fe_loc: u8| -> Option<(u8, u8)> {
-        let name = &fs.iter().find(|v| v.1 == fe_loc)?.0;
-        vs.iter().find(|v| v.0 == *name).map(|v| (v.1, v.2))
-    };
-    if let Some(r) = link.reads.as_mut() {
-        *r = r.iter().filter_map(|&(l, m)| slot_of(l).map(|(s, c)| (s, m << c))).collect();
-    }
-    link.precisions = Some(fs.iter().filter_map(|v| vs.iter().find(|x| x.0 == v.0).map(|x| (x.1, v.2))).collect());
+    .expect("the scratch arena is free")
 }
 
 /// The varyings of `mode` (`shader_out` of a vertex shader, `shader_in`
 /// of a fragment shader) Mesa's print at the `ssa` point names but does
-/// not declare: the `ssa` point is inside the link's `gl_nir_opts`
-/// (gl_nir_link_varyings.c:4175), after `assign_initial_varying_locations`
-/// placed the varyings, but the last print before it can be older when no
-/// pass printed in between, and such a print has no `decl_var` line for a
-/// varying not placed yet. (name, precision word, type word).
+/// not declare: (name, precision word, type word).
 fn undeclared(ssa: &str, mode: &str) -> Vec<(String, String, String)> {
     let mut out: Vec<(String, String, String)> = Vec::new();
     for l in ssa.lines() {
@@ -152,117 +113,93 @@ fn undeclared(ssa: &str, mode: &str) -> Vec<(String, String, String)> {
         let name = &rest[..sp];
         let ty = rest[sp..].trim().trim_start_matches('(').trim_end_matches(')');
         let Some(ty) = ty.strip_prefix(mode).and_then(|t| t.strip_prefix(' ')) else { continue };
-        if ssa.lines().any(|d| d.starts_with(&format!("decl_var {mode} ")) && d.contains(&format!(" {name} (")))
-            || out.iter().any(|m| m.0 == name)
-        {
+        if decl_line(ssa, mode, name).is_some() || out.iter().any(|m| m.0 == name) {
             continue;
         }
-        let (prec, glsl) = ty.split_once(' ').unwrap_or(("", ty));
+        let (prec, glsl) = match ty.split_once(' ') {
+            Some((p, g)) if matches!(p, "highp" | "mediump" | "lowp") => (p, g),
+            _ => ("", ty),
+        };
         out.push((name.to_string(), prec.to_string(), glsl.to_string()));
     }
     out
 }
 
-fn undeclared_outputs(ssa: &str) -> Vec<(String, String, String)> {
-    undeclared(ssa, "shader_out")
-}
-
-/// Where `assign_initial_varying_locations` (gl_nir_link_varyings.c:
-/// 3520-3640) places the varyings the fragment shader declares: in the
-/// vertex shader's order, sorted by packing order (vec4, vec2, scalar,
-/// vec3; `varying_matches_match_comparator`, :2495-2505; one packing class
-/// here, smooth interpolation), each at the next free component
-/// (`varying_matches_assign_locations`, :2836-3000): (name, first scalar
-/// component from VAR0.x, components). `None` when one would straddle two
-/// slots (then `gl_nir_lower_packed_varyings` rewrites its accesses, which
-/// the print does not show).
-fn placement(vs_src: &str, fs: &[(String, u8, u8)]) -> Option<Vec<(String, u32, u8)>> {
-    use crate::shaderc::online::ir::IoKind;
-    let _k = store::test_keep();
-    let order: Vec<(String, u8)> = store::with_scratch(|sc| {
-        let Ok(l) = codegen::lower_source(crate::shaderc::SHC_STAGE_VERTEX, vs_src.as_bytes(), &[], sc) else {
-            return Vec::new();
-        };
-        l.module
-            .outputs
-            .iter()
-            .filter(|d| d.kind == IoKind::Varying)
-            .map(|d| (d.name.to_string(), d.components))
-            .collect()
+/// The `decl_var` line of the variable `name` of `mode`.
+fn decl_line<'t>(ssa: &'t str, mode: &str, name: &str) -> Option<&'t str> {
+    ssa.lines().find(|l| {
+        l.strip_prefix("decl_var ").and_then(|r| r.strip_prefix(mode)).is_some_and(|r| r.starts_with(' '))
+            && l.contains(&format!(" {name} ("))
     })
-    .expect("the scratch arena is free");
-    /* the matches: outputs the fragment shader declares, in order */
-    let mut matches: Vec<(usize, &String, u8)> = Vec::new();
-    for (k, (name, comps)) in order.iter().enumerate() {
-        if fs.iter().any(|v| v.0 == *name) {
-            matches.push((k, name, *comps));
-        }
-    }
-    let packing_order = |c: u8| match c % 4 {
-        0 => 0,
-        2 => 1,
-        1 => 2,
-        _ => 3,
-    };
-    matches.sort_by_key(|m| (packing_order(m.2), m.0));
-    let mut out = Vec::new();
-    let mut loc = 0u32;
-    for (_, name, comps) in matches {
-        let end = loc + comps as u32 - 1;
-        if end / 4 != loc / 4 {
-            return None;
-        }
-        out.push((name.clone(), loc, comps));
-        loc = end + 1;
-    }
-    Some(out)
 }
 
-/// The print `ssa` with a `decl_var` line for each varying of `mode` it
-/// names but does not declare, at its [`placement`]. `None` when the
-/// placement is not known or misses one of them.
-fn placed_decls(ssa: &str, mode: &str, vs_src: &str, fs: &[(String, u8, u8)]) -> Option<String> {
-    let missing = undeclared(ssa, mode);
-    let placed = placement(vs_src, fs)?;
+/// The `VARYING_SLOT_VAR<n>` location of a `decl_var` line, as a
+/// `VARYING_SLOT_*` value.
+fn decl_location(line: &str) -> Option<i32> {
+    let n = line.split(" (VARYING_SLOT_VAR").nth(1)?.split('.').next()?.parse::<i32>().ok()?;
+    Some(link_varyings::VARYING_SLOT_VAR0 + n)
+}
+
+/// The print `ssa` at the `ssa` point with its varyings of `mode` at their
+/// temporary places. The last print before that point can be older than
+/// the link when no pass printed in between: its varyings are at
+/// location -1, which `nir_print` does not declare (nir_print.c:
+/// 3135-3155), and the link's `assign_initial_varying_locations` has
+/// given each pair its temporary place since. Such a varying gets a
+/// `decl_var` line at its pair's place ([`link_places`]), or at none
+/// (-1) when it is not paired; a declared one must be at its pair's
+/// place, else the reference is refused.
+fn at_temporary_places(ssa: &str, mode: &str, places: &[(String, Place)]) -> Result<String, String> {
+    for (name, p) in places {
+        if let Some(l) = decl_line(ssa, mode, name) {
+            if decl_location(l) != Some(p.temp) {
+                return Err("the reference: a varying at another place than the link's temporary one".to_string());
+            }
+        }
+    }
     let mut decls = String::new();
-    for (name, loc, comps) in &placed {
-        if let Some((_, prec, glsl)) = missing.iter().find(|m| m.0 == *name) {
-            let swz = &"xyzw"[(loc % 4) as usize..(loc % 4 + *comps as u32) as usize];
-            decls.push_str(&format!(
-                "decl_var {mode} INTERP_MODE_NONE none {prec} {glsl} {name} (VARYING_SLOT_VAR{}.{swz}, 0, 0)\n",
-                loc / 4
-            ));
+    for (name, prec, glsl) in undeclared(ssa, mode) {
+        let prec = if prec.is_empty() { String::new() } else { format!("{prec} ") };
+        decls.push_str(&format!("decl_var {mode} INTERP_MODE_NONE none {prec}{glsl} {name}"));
+        if let Some((_, p)) = places.iter().find(|x| x.0 == name) {
+            let comps = match glsl.strip_prefix(['i', 'u', 'b']).unwrap_or(&glsl).strip_prefix("vec") {
+                Some(n) => n.parse::<usize>().unwrap_or(4),
+                None => 1,
+            };
+            let n = p.temp - link_varyings::VARYING_SLOT_VAR0;
+            decls.push_str(&format!(" (VARYING_SLOT_VAR{n}.{}, 0, 0)", &"xyzw"[..comps.min(4)]));
         }
+        decls.push('\n');
     }
-    if missing.iter().any(|m| !decls.contains(&format!(" {} (", m.0))) {
-        return None;
-    }
-    let at = ssa.find("decl_function ")?;
-    Some(format!("{}{}{}", &ssa[..at], decls, &ssa[at..]))
+    let Some(at) = ssa.find("decl_function ") else { return Ok(ssa.to_string()) };
+    Ok(format!("{}{}{}", &ssa[..at], decls, &ssa[at..]))
 }
 
-/// The `decl_var` lines of a vertex print older than the link
-/// ([`placed_decls`] of its outputs).
-fn link_decls(ssa: &str, vs_src: &str, fs: &[(String, u8, u8)]) -> Option<String> {
-    placed_decls(ssa, "shader_out", vs_src, fs)
-}
-
-/// The slot (`VARYING_SLOT_*`) and component of each varying output the
-/// `ssa` print declares, by name.
-fn vs_slots(ssa: &str) -> Vec<(String, u8, u8)> {
+/// The precision of each varying of `mode` the print declares:
+/// (`VARYING_SLOT_*`, first component, `GLSL_PRECISION_*`).
+fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
     let mut out = Vec::new();
-    for l in ssa.lines().filter(|l| l.starts_with("decl_var shader_out ")) {
-        let Some((head, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
-        let Some(name) = head.rsplit(' ').next() else { continue };
+    let head = format!("decl_var {mode} ");
+    for l in ssa.lines().filter(|l| l.starts_with(&head)) {
+        let Some((_, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
         let mut it = loc.splitn(2, '.');
         let Some(n) = it.next().and_then(|n| n.parse::<u8>().ok()) else { continue };
-        let comp = it.next().and_then(|r| r.bytes().next()).map(|c| match c {
+        let frac = it.next().and_then(|r| r.bytes().next()).map_or(0, |c| match c {
             b'y' => 1,
             b'z' => 2,
             b'w' => 3,
             _ => 0,
         });
-        out.push((name.to_string(), VARYING_SLOT_VAR0 + n, comp.unwrap_or(0)));
+        let p = if l.contains(" lowp ") {
+            3
+        } else if l.contains(" mediump ") {
+            2
+        } else if l.contains(" highp ") {
+            1
+        } else {
+            0
+        };
+        out.push((VARYING_SLOT_VAR0 + n, frac, p));
     }
     out
 }
@@ -284,15 +221,7 @@ fn run_vertex(
 
 /// One pair's vertex verdicts (position, varying) from its texts.
 fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link) -> [Verdict; 2] {
-    let opts = Options {
-        arch: 10,
-        link: VaryingLink {
-            reads: link.reads.as_deref(),
-            fs_precision: link.precisions.as_deref(),
-            moved: link.moved,
-            vs_constants: link.vs_constants,
-        },
-    };
+    let opts = vertex_options(link);
     let one = |variant, want: &str| {
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, variant, &opts, None)));
         match got {
@@ -317,57 +246,24 @@ fn vertex_verdicts(ssa: &'static str, position: &str, varying: &str, link: &Link
 }
 
 /// The fragment shader's reads ([`pipeline::fragment_reads`] on its `ssa`
-/// print) at the vertex outputs' slots, by name, and whether the link may
-/// move one of its instructions into the vertex shader; `None` when the
-/// print does not read back or the pipeline refuses it.
-fn fs_reads(fs_ssa: &str, vs: &[(String, u8, u8)]) -> Option<(Vec<(u8, u8)>, bool)> {
+/// print, at the final places, where the vertex outputs are too) and
+/// whether the link may move one of its instructions into the vertex
+/// shader; `None` when the print does not read back or the pipeline
+/// refuses it.
+fn fs_reads(fs_ssa: &str, places: &[Place]) -> Option<(Vec<(u8, u8)>, bool)> {
     if fs_ssa.is_empty() {
         return None;
     }
     let text = leak(fs_ssa.to_string());
-    std::panic::catch_unwind(|| {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut buf = std::vec![0u8; 16 << 20];
         let arena = Arena::new(&mut buf);
         let mut sh = parse::shader(&arena, Stage::Fragment, text);
-        let r = pipeline::fragment_reads(&mut sh).ok()?;
-        /* the fragment shader's slots are its print's; the vertex outputs
-         * are found by the name of the input at the slot */
-        let mut out = Vec::new();
-        for &(loc, mask) in &r.reads[..r.n] {
-            let v = (0..sh.num_vars())
-                .map(super::VarId)
-                .find(|&v| !sh.var(v).name.is_empty() && fs_decl_slot(fs_ssa, sh.var(v).name) == Some(loc))?;
-            let name = sh.var(v).name;
-            let frac = sh.var(v).location_frac;
-            let (_, slot, comp) = vs.iter().find(|x| x.0 == name)?;
-            out.push((*slot, (mask >> frac) << comp));
-        }
-        Some((out, r.may_move))
-    })
+        let r = pipeline::fragment_reads(&mut sh, Some(places)).ok()?;
+        Some((r.reads[..r.n].to_vec(), r.may_move))
+    }))
     .ok()
     .flatten()
-}
-
-/// `link` with the fragment shader's reads: the link moves an expression
-/// when the old path's analysis says so or the fragment shader has one
-/// the link may move.
-fn set_reads(link: &mut Link, r: Option<(Vec<(u8, u8)>, bool)>) {
-    match r {
-        Some((reads, may_move)) => {
-            link.reads = Some(reads);
-            if may_move {
-                link.moved = link.moved.max(1);
-            }
-        }
-        None => link.reads = None,
-    }
-}
-
-/// The slot a fragment input's `decl_var` line gives it in the print.
-fn fs_decl_slot(fs_ssa: &str, name: &str) -> Option<u8> {
-    let l = fs_ssa.lines().find(|l| l.starts_with("decl_var shader_in ") && l.contains(&format!(" {name} (")))?;
-    let n = l.split(" (VARYING_SLOT_VAR").nth(1)?.split('.').next()?.parse::<u8>().ok()?;
-    Some(VARYING_SLOT_VAR0 + n)
 }
 
 fn leak(s: String) -> &'static str {
@@ -404,45 +300,38 @@ fn report(results: &[(String, [Verdict; 2])]) {
     assert_eq!(differ, 0, "a vertex variant differs from Mesa's");
 }
 
-/// A pair's prints at the `ssa` point, with the varyings placed when a
-/// print is older than the link, and its link facts.
+/// A pair's prints at the `ssa` point, with its varyings at their
+/// temporary places, and its link facts.
 struct PairLink {
     vs_ssa: String,
     fs_ssa: String,
     link: Link,
 }
 
-/// The one place the tests take the varying link from (the seam the
-/// linker's own placement, `link_varyings::Placement` of step S10e, is
-/// to replace): every test, vertex or fragment, gets its prints and link
-/// facts here, and the helpers it calls ([`placed_decls`],
-/// [`undeclared`], [`fs_reads`], `link_of`, `place`) serve nothing else.
+/// The one place the tests take the varying link from: every test,
+/// vertex or fragment, gets its prints and link facts here.
 ///
 /// The link of a pair from its sources and Mesa's `ssa` prints: the
-/// varyings placed where a print names one it does not declare
-/// ([`placed_decls`]), the fragment shader's reads and its precisions,
-/// and the link facts other than those from the old path's analysis
-/// (`link_of`). `Err`: the refusal of both stages.
+/// varyings' places as the link makes them ([`link_places`]), the prints
+/// with the varyings at their temporary places ([`at_temporary_places`]),
+/// the fragment shader's reads ([`fs_reads`]) and its precisions, and the
+/// old path's facts of the link's code motion and constants
+/// ([`moved_and_constants`]). `Err`: the refusal of both stages.
 fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
-    let mut ssa = vs_ssa;
-    let fsv = fs_varyings(fs_ssa, fs);
-    if !undeclared_outputs(&ssa).is_empty() {
-        match fsv.as_deref().and_then(|f| link_decls(&ssa, vs, f)) {
-            Some(t) => ssa = t,
-            None => return Err("the reference: its ssa print predates a varying packing".to_string()),
+    let named = link_places(vs, fs)?;
+    let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
+    let fs_ssa = if fs_ssa.is_empty() { String::new() } else { at_temporary_places(fs_ssa, "shader_in", &named)? };
+    let places: Vec<Place> = named.iter().map(|n| n.1).collect();
+    let (moved, vs_constants) = moved_and_constants(vs, fs);
+    let precisions = Some(io_precisions(&fs_ssa, "shader_in").iter().map(|p| (p.0, p.2)).collect());
+    let mut link = Link { reads: None, precisions, places, moved, vs_constants };
+    if let Some((reads, may_move)) = fs_reads(&fs_ssa, &link.places) {
+        link.reads = Some(reads);
+        if may_move {
+            link.moved = link.moved.max(1);
         }
     }
-    let mut fs_ssa = fs_ssa.to_string();
-    if !fs_ssa.is_empty() && !undeclared(&fs_ssa, "shader_in").is_empty() {
-        match fsv.as_deref().and_then(|f| placed_decls(&fs_ssa, "shader_in", vs, f)) {
-            Some(t) => fs_ssa = t,
-            None => return Err("the reference: its fragment ssa print predates a varying packing".to_string()),
-        }
-    }
-    let mut link = link_of(vs, fs);
-    place(&mut link, fsv.as_deref(), &vs_slots(&ssa));
-    set_reads(&mut link, fs_reads(&fs_ssa, &vs_slots(&ssa)));
-    Ok(PairLink { vs_ssa: ssa, fs_ssa, link })
+    Ok(PairLink { vs_ssa, fs_ssa, link })
 }
 
 /// One pair's vertex verdicts from its sources and Mesa's texts: the
@@ -462,38 +351,11 @@ fn vertex_options<'o>(link: &'o Link) -> Options<'o> {
         link: VaryingLink {
             reads: link.reads.as_deref(),
             fs_precision: link.precisions.as_deref(),
+            places: Some(&link.places),
             moved: link.moved,
             vs_constants: link.vs_constants,
         },
     }
-}
-
-/// The precision of each varying output the vertex `ssa` print declares:
-/// (`VARYING_SLOT_*`, first component, `GLSL_PRECISION_*`).
-fn vs_precisions(ssa: &str) -> Vec<(u8, u8, u8)> {
-    let mut out = Vec::new();
-    for l in ssa.lines().filter(|l| l.starts_with("decl_var shader_out ")) {
-        let Some((_, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
-        let mut it = loc.splitn(2, '.');
-        let Some(n) = it.next().and_then(|n| n.parse::<u8>().ok()) else { continue };
-        let frac = it.next().and_then(|r| r.bytes().next()).map_or(0, |c| match c {
-            b'y' => 1,
-            b'z' => 2,
-            b'w' => 3,
-            _ => 0,
-        });
-        let p = if l.contains(" lowp ") {
-            3
-        } else if l.contains(" mediump ") {
-            2
-        } else if l.contains(" highp ") {
-            1
-        } else {
-            0
-        };
-        out.push((VARYING_SLOT_VAR0 + n, frac, p));
-    }
-    out
 }
 
 /// The fragment pipeline's NIR of a pair (its link from [`pair_link`]),
@@ -508,7 +370,7 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
         /* the fragment shader's own refusal before the vertex shader's
          * "reads not known", which follows from it */
         let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
-        if let Err(e) = pipeline::fragment_reads(&mut fsh) {
+        if let Err(e) = pipeline::fragment_reads(&mut fsh, Some(&p.link.places)) {
             return Err(format!("the fragment shader at the link: {}", refusal(e)));
         }
     }
@@ -516,12 +378,13 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
     let mut vsh = read_back(&arena, Stage::Vertex, vs_text)?;
     let vl = pipeline::vertex_link(&mut vsh, &vertex_options(&p.link))
         .map_err(|e| format!("the vertex shader: {}", refusal(e)))?;
-    let precisions = vs_precisions(&p.vs_ssa);
+    let precisions = io_precisions(&p.vs_ssa, "shader_out");
     let opts = pipeline::FragmentOptions {
         arch: 10,
         link: FragmentLink {
             writes: Some(&vl.writes[..vl.n]),
             vs_precision: Some(&precisions),
+            places: Some(&p.link.places),
             moved: p.link.moved,
             vs_constants: p.link.vs_constants,
         },
@@ -743,15 +606,7 @@ fn the_pipeline_follows_a_stream() {
     };
     let (ssa, link) = (p.vs_ssa, p.link);
     std::eprintln!("link: reads {:?} moved {} constants {}", link.reads, link.moved, link.vs_constants);
-    let opts = Options {
-        arch: 10,
-        link: VaryingLink {
-            reads: link.reads.as_deref(),
-            fs_precision: link.precisions.as_deref(),
-            moved: link.moved,
-            vs_constants: link.vs_constants,
-        },
-    };
+    let opts = vertex_options(&link);
     let ssa = leak(ssa);
     let mut at = 0usize;
     let mut failed = false;
