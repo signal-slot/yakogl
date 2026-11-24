@@ -544,6 +544,7 @@ pub fn lower_vs_outputs(sh: &mut Shader, arch: u32, layout: &[Option<VaryingSlot
                 location: 0,
                 location_frac: 0,
                 driver_location: 0,
+                interpolation: 0,
                 name: "vs_out_tmp",
             })?;
             variables[slot_idx] = var;
