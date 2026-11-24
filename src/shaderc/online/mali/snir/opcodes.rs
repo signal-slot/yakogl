@@ -1294,7 +1294,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "pack_2x16_to_unorm_2x10_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "pack_2x16_to_unorm_2x8_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "pack_2x32_to_2x16_v3d", num_inputs: 2, output_size: 1, output_type: 36, input_sizes: &[1, 1], input_types: &[36, 36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
-    NirOpInfo { name: "pack_32_2x16", num_inputs: 1, output_size: 1, output_type: 36, input_sizes: &[2], input_types: &[20], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "pack_32_2x16", num_inputs: 1, output_size: 1, output_type: 36, input_sizes: &[2], input_types: &[20], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "pack_32_2x16_split", num_inputs: 2, output_size: 0, output_type: 36, input_sizes: &[0, 0], input_types: &[20, 20], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "pack_32_4x8", num_inputs: 1, output_size: 1, output_type: 36, input_sizes: &[4], input_types: &[12], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "pack_32_4x8_split", num_inputs: 4, output_size: 0, output_type: 36, input_sizes: &[0, 0, 0, 0], input_types: &[12, 12, 12, 12], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
@@ -1388,14 +1388,14 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "umul_high", num_inputs: 2, output_size: 0, output_type: 4, input_sizes: &[0, 0], input_types: &[4, 4], is_conversion: false, algebraic_properties: 1, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "umul_unorm_4x8_vc4", num_inputs: 2, output_size: 0, output_type: 36, input_sizes: &[0, 0], input_types: &[36, 36], is_conversion: false, algebraic_properties: 3, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unorm2f_16_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
-    NirOpInfo { name: "unpack_32_2x16", num_inputs: 1, output_size: 2, output_type: 20, input_sizes: &[1], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "unpack_32_2x16", num_inputs: 1, output_size: 2, output_type: 20, input_sizes: &[1], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "unpack_32_2x16_split_x", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_32_2x16_split_y", num_inputs: 1, output_size: 0, output_type: 20, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_32_4x8", num_inputs: 1, output_size: 4, output_type: 12, input_sizes: &[1], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_64_2x32", num_inputs: 1, output_size: 2, output_type: 36, input_sizes: &[1], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_64_2x32_split_x", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "unpack_64_2x32_split_y", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
-    NirOpInfo { name: "unpack_64_4x16", num_inputs: 1, output_size: 4, output_type: 20, input_sizes: &[1], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "unpack_64_4x16", num_inputs: 1, output_size: 4, output_type: 20, input_sizes: &[1], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "unpack_double_2x32_dxil", num_inputs: 1, output_size: 2, output_type: 36, input_sizes: &[1], input_types: &[68], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_half_2x16", num_inputs: 1, output_size: 2, output_type: 160, input_sizes: &[1], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
     NirOpInfo { name: "unpack_half_x_dxil", num_inputs: 1, output_size: 0, output_type: 160, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 63, reachable: false },
@@ -1422,7 +1422,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 134] = [
+pub static REACHABLE: [NirOp; 137] = [
     NirOp::B2b1,
     NirOp::B2f16,
     NirOp::B2f32,
@@ -1529,6 +1529,7 @@ pub static REACHABLE: [NirOp; 134] = [
     NirOp::Ldexp,
     NirOp::Ldexp16Pan,
     NirOp::Mov,
+    NirOp::Pack32_2x16,
     NirOp::Pack32_2x16Split,
     NirOp::Pack32_4x8,
     NirOp::Pack32_4x8Split,
@@ -1550,8 +1551,10 @@ pub static REACHABLE: [NirOp; 134] = [
     NirOp::Umax,
     NirOp::Umin,
     NirOp::Umod,
+    NirOp::Unpack32_2x16,
     NirOp::Unpack64_2x32SplitX,
     NirOp::Unpack64_2x32SplitY,
+    NirOp::Unpack64_4x16,
     NirOp::Ushr,
     NirOp::UsubSat,
     NirOp::Vec2,
