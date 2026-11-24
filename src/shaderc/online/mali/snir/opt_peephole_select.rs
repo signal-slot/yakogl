@@ -134,8 +134,10 @@ fn block_check_for_allowed_instrs(sh: &Shader, block: BlockId, count: &mut u32, 
                     }
                 }
                 NirIntrinsic::LoadFrontFace
+                | NirIntrinsic::LoadFragCoord
                 | NirIntrinsic::LoadPixelCoord
                 | NirIntrinsic::LoadSampleId
+                | NirIntrinsic::LoadInstanceId
                 | NirIntrinsic::Ddx
                 | NirIntrinsic::Ddy => {
                     if !alu_ok {

@@ -68,6 +68,11 @@ INTRINSICS = [
     # look-up's coordinate (pan_nir_lower_tex.c:67-104 build_cube_coord2_face,
     # bi_emit_intrinsic, bifrost_compile.c:2109-2137)
     'cubeface_pan', 'cube_ssel_pan', 'cube_tsel_pan',
+    # nir_lower_system_values (nir_lower_system_values.c:68-346, step S7y):
+    # the loads of gl_VertexID, gl_InstanceID and gl_FragCoord
+    # (nir_intrinsic_from_system_value, nir.c:2412-2600; gl_FrontFacing's
+    # load_front_face is above)
+    'load_vertex_id', 'load_instance_id', 'load_frag_coord',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
