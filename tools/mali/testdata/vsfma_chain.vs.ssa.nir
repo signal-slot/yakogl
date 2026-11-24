@@ -1,0 +1,124 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x3a3cde7a, 0x7b8813d3, 0xca6ec9d0, 0xb5854dd3, 0x58665d38, 0xb880ff58, 0x93df3608, 0x37bad27e}
+next_stage: MESA_SHADER_FRAGMENT
+inputs_read: 15
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 projection (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp mat4 modelview (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec3 position (VERT_ATTRIB_GENERIC0.xyz, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000001 = 0.000000)
+    32     %4 = load_const (0x00000002 = 0.000000)
+    32     %5 = load_const (0x00000003 = 0.000000)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = load_const (0x00000001 = 0.000000)
+    32     %8 = load_const (0x00000002 = 0.000000)
+    32     %9 = load_const (0x00000003 = 0.000000)
+    32    %10 = mov %1 (0x3f800000)
+    32x4  %11 = mov %10.xxxx
+    32x4  %12 = vec4 %0.x, %0.y, %0.z, %11.w
+    32    %13 = deref_var &position (shader_in highp vec3)
+    32x3  %14 = @load_deref (%13) (access=none)
+    32    %15 = mov %14.x
+    32x4  %16 = mov %15.xxxx
+    32x4  %17 = vec4 %16.x, %12.y, %12.z, %12.w
+    32    %18 = deref_var &position (shader_in highp vec3)
+    32x3  %19 = @load_deref (%18) (access=none)
+    32    %20 = mov %19.y
+    32x4  %21 = mov %20.xxxx
+    32x4  %22 = vec4 %17.x, %21.y, %17.z, %17.w
+    32    %23 = deref_var &position (shader_in highp vec3)
+    32x3  %24 = @load_deref (%23) (access=none)
+    32    %25 = mov %24.z
+    32x4  %26 = mov %25.xxxx
+    32x4  %27 = vec4 %22.x, %22.y, %26.z, %22.w
+    32    %28 = mov %2 (0x0)
+    32    %29 = deref_var &modelview (uniform highp mat4)
+    32    %30 = deref_array &(*%29)[%28] (uniform highp vec4)  // &modelview[%28]
+    32x4  %31 = @load_deref (%30) (access=none)
+    32x4  %32 = mov %27
+    32    %33 = mov %32.x
+    32x4  %34 = fmul %31, %33.xxxx
+    32    %35 = mov %3 (0x1)
+    32    %36 = deref_var &modelview (uniform highp mat4)
+    32    %37 = deref_array &(*%36)[%35] (uniform highp vec4)  // &modelview[%35]
+    32x4  %38 = @load_deref (%37) (access=none)
+    32x4  %39 = mov %27
+    32    %40 = mov %39.y
+    32x4  %41 = fmul %38, %40.xxxx
+    32x4  %42 = fadd %34, %41
+    32    %43 = mov %4 (0x2)
+    32    %44 = deref_var &modelview (uniform highp mat4)
+    32    %45 = deref_array &(*%44)[%43] (uniform highp vec4)  // &modelview[%43]
+    32x4  %46 = @load_deref (%45) (access=none)
+    32x4  %47 = mov %27
+    32    %48 = mov %47.z
+    32x4  %49 = fmul %46, %48.xxxx
+    32x4  %50 = fadd %42, %49
+    32    %51 = mov %5 (0x3)
+    32    %52 = deref_var &modelview (uniform highp mat4)
+    32    %53 = deref_array &(*%52)[%51] (uniform highp vec4)  // &modelview[%51]
+    32x4  %54 = @load_deref (%53) (access=none)
+    32x4  %55 = mov %27
+    32    %56 = mov %55.w
+    32x4  %57 = fmul %54, %56.xxxx
+    32x4  %58 = fadd %50, %57
+    32    %59 = mov %6 (0x0)
+    32    %60 = deref_var &projection (uniform highp mat4)
+    32    %61 = deref_array &(*%60)[%59] (uniform highp vec4)  // &projection[%59]
+    32x4  %62 = @load_deref (%61) (access=none)
+    32x4  %63 = mov %58
+    32    %64 = mov %63.x
+    32x4  %65 = fmul %62, %64.xxxx
+    32    %66 = mov %7 (0x1)
+    32    %67 = deref_var &projection (uniform highp mat4)
+    32    %68 = deref_array &(*%67)[%66] (uniform highp vec4)  // &projection[%66]
+    32x4  %69 = @load_deref (%68) (access=none)
+    32x4  %70 = mov %58
+    32    %71 = mov %70.y
+    32x4  %72 = fmul %69, %71.xxxx
+    32x4  %73 = fadd %65, %72
+    32    %74 = mov %8 (0x2)
+    32    %75 = deref_var &projection (uniform highp mat4)
+    32    %76 = deref_array &(*%75)[%74] (uniform highp vec4)  // &projection[%74]
+    32x4  %77 = @load_deref (%76) (access=none)
+    32x4  %78 = mov %58
+    32    %79 = mov %78.z
+    32x4  %80 = fmul %77, %79.xxxx
+    32x4  %81 = fadd %73, %80
+    32    %82 = mov %9 (0x3)
+    32    %83 = deref_var &projection (uniform highp mat4)
+    32    %84 = deref_array &(*%83)[%82] (uniform highp vec4)  // &projection[%82]
+    32x4  %85 = @load_deref (%84) (access=none)
+    32x4  %86 = mov %58
+    32    %87 = mov %86.w
+    32x4  %88 = fmul %85, %87.xxxx
+    32x4  %89 = fadd %81, %88
+    32    %90 = deref_var &gl_Position (shader_out highp vec4)
+    32x4  %91 = mov %89
+                @store_deref (%90, %91) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+

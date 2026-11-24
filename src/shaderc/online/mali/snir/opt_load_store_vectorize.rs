@@ -15,18 +15,20 @@
 //! callback `mem_vectorize_cb`, no robust mode) on the accesses a vertex
 //! shader of step 1 has: `load_ubo` and `store_global`.
 //!
-//! What it does to such a shader is the alignment update: each access's
-//! offset is parsed into a constant and terms (`parse_offset`, :406-502),
-//! its alignment computed from them (`calc_alignment`, :722-757) and set
-//! when it differs (`update_align`, :1661-1671) — a `load_ubo` at a
-//! constant offset gets `NIR_ALIGN_MUL_MAX` and the offset. Two accesses
-//! with the same resource and terms close enough together are combined
-//! when the callback takes the combined size (`try_vectorize`,
-//! :1515-1580); that combination (`vectorize_loads`, `vectorize_stores`,
-//! with `nir_extract_bits`) is not ported: a pair the callback takes is
-//! refused by name. The checks that can only stop a combination
-//! (aliasing, speculation, robustness) are not made, so a refusal may
-//! name a pair Mesa leaves apart; it never hides one Mesa combines.
+//! Each access's offset is parsed into a constant and terms
+//! (`parse_offset`, :406-502), its alignment computed from them
+//! (`calc_alignment`, :722-757) and set when it differs (`update_align`,
+//! :1661-1671) — a `load_ubo` at a constant offset gets
+//! `NIR_ALIGN_MUL_MAX` and the offset. Two accesses with the same
+//! resource and terms close enough together are combined when the
+//! callback takes the combined size (`try_vectorize`, :1515-1580): two
+//! 32-bit `load_ubo`s of one block become one (`vectorize_loads`,
+//! :993-1114, with `nir_extract_bits`). Refused by name: a pair of stores
+//! (`vectorize_stores`), a pair with a load of a predecessor block (the
+//! speculation and robustness checks), other bit sizes, access flags, and
+//! two groups of one block that both combine (their order is Mesa's hash
+//! table's). UBO loads alias nothing, so the aliasing check never stops
+//! a pair here.
 //!
 //! The walk is Mesa's (`process_block`, :1922-1993): each block in
 //! order, its accesses per mode, the last load of the predecessors when
@@ -35,7 +37,10 @@
 //! table, whose order only matters for a combination).
 
 use super::super::MaliError;
-use super::{metadata, BlockId, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader};
+use super::nir_builder::{channel, vec};
+use super::{
+    metadata, BlockId, Builder, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader,
+};
 
 const PASS: &str = "nir_opt_load_store_vectorize";
 
@@ -354,28 +359,22 @@ fn would_combine(sh: &Shader, low: &Entry, high: &Entry) -> bool {
 }
 
 /// `vectorize_entries` (:1743-1771) on one group: sorted by offset, then
-/// by index (`sort_entries`, :300-318), each pair close enough checked
-/// (`vectorize_sorted_entries`, :1673-1741), then `update_align`.
-fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<bool> {
+/// by index (`sort_entries`, :300-318), combined while a round combines
+/// (`vectorize_sorted_entries`), then `update_align` of what is left.
+/// Returns (progress, whether a pair was combined).
+fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
     group.sort_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
-    for (k, low) in group.iter().enumerate() {
-        for high in &group[k + 1..] {
-            let diff = (high.offset - low.offset) as u64;
-            let max_hole = if low.is_store || high.is_store { 0 } else { 28 };
-            let low_size = (low.bit_size / 8 * low.num_components) as u64;
-            if diff > max_hole + low_size {
-                continue;
-            }
-            if would_combine(sh, low, high) {
-                return Err(PassError::Refused {
-                    pass: PASS,
-                    shape: "two accesses the callback lets it combine (vectorize_loads/stores are not ported)",
-                });
-            }
-        }
+    let mut slots = [None::<Entry>; MAX_ENTRIES];
+    for (k, e) in group.iter().enumerate() {
+        slots[k] = Some(*e);
     }
-    let mut progress = false;
-    for e in group.iter() {
+    let slots = &mut slots[..group.len()];
+    let mut combined = false;
+    while vectorize_sorted_entries(sh, slots)? {
+        combined = true;
+    }
+    let mut progress = combined;
+    for e in slots.iter().flatten() {
         let mul = sh.index(e.instr, NirIndex::AlignMul).unwrap_or(0) as u32;
         let off = sh.index(e.instr, NirIndex::AlignOffset).unwrap_or(0) as u32;
         if e.align_mul != mul || e.align_offset != off {
@@ -384,7 +383,205 @@ fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<bool> {
             progress = true;
         }
     }
+    Ok((progress, combined))
+}
+
+/// `vectorize_sorted_entries` (:1673-1741), the first pass (no
+/// `has_shared2_amd`): each entry with each later one close enough; a
+/// combined pair leaves the earlier instruction's entry in the low slot.
+fn vectorize_sorted_entries(sh: &mut Shader, slots: &mut [Option<Entry>]) -> R<bool> {
+    let mut progress = false;
+    for fi in 0..slots.len() {
+        let Some(mut low) = slots[fi] else { continue };
+        for si in fi + 1..slots.len() {
+            let Some(high) = slots[si] else { continue };
+            let (first, second) = if low.index < high.index { (low, high) } else { (high, low) };
+            let diff = (high.offset - low.offset) as u64;
+            let max_hole = if first.is_store { 0 } else { 28 };
+            let low_size = (low.bit_size / 8 * low.num_components) as u64;
+            if diff > max_hole + low_size {
+                continue;
+            }
+            if let Some(merged) = try_vectorize(sh, &low, &high, &first, &second)? {
+                low = merged;
+                slots[si] = None;
+                progress = true;
+            }
+        }
+        slots[fi] = Some(low);
+    }
     Ok(progress)
+}
+
+/// `try_vectorize` (:1515-1580) for 32-bit loads, returning the combined
+/// entry. UBO loads alias nothing (`check_for_aliasing`, :1357-1361).
+/// Refused by name when the callback takes a pair this port does not
+/// combine: stores (`vectorize_stores`), access flags (`can_vectorize`'s
+/// checks of them), an entry of a predecessor block (the robustness and
+/// speculation checks, :1479-1486, :1525-1530), and another bit size
+/// than 32 (`nir_extract_bits`' packing).
+fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, second: &Entry) -> R<Option<Entry>> {
+    if !would_combine(sh, low, high) {
+        return Ok(None);
+    }
+    let refused = |shape| Err(PassError::Refused { pass: PASS, shape });
+    if first.is_store {
+        return refused("two stores the callback lets it combine (vectorize_stores is not ported)");
+    }
+    if first.access != 0 || second.access != 0 {
+        /* ACCESS_KEEP_SCALAR and ACCESS_VOLATILE stop it (:1469-1491) */
+        return refused("a load with access flags the callback lets it combine");
+    }
+    if first.index < 0 || second.index < 0 {
+        return refused("a load combined with a predecessor block's (the robustness checks are not ported)");
+    }
+    if low.bit_size != 32 || high.bit_size != 32 {
+        return refused("a combination of other than 32-bit loads");
+    }
+    let diff = (high.offset - low.offset) as u32;
+    let new_size = (diff * 8 + high.num_components * 32).max(low.num_components * 32);
+    /* calc_new_num_components (:855-872) */
+    let new_num_components = round_up_components((new_size / 32).max(1));
+    vectorize_loads(sh, low, high, first, second, new_num_components, diff * 8).map(Some)
+}
+
+/// `nir_extract_bits` (nir_builder.h:1533-1595) of 32-bit sources into
+/// 32-bit components: each component the channel of the source that holds
+/// it, then `nir_vec` of them.
+fn extract_bits_32(b: &mut Builder, srcs: [DefId; 2], first_bit: u32, n: u32) -> R<DefId> {
+    let mut comps = [DefId::NONE; 16];
+    for (i, c) in comps.iter_mut().enumerate().take(n as usize) {
+        let bit = first_bit + i as u32 * 32;
+        let data_bits = b.sh.def(srcs[0]).comps as u32 * 32;
+        let (src, rel) = if bit < data_bits { (srcs[0], bit) } else { (srcs[1], bit - data_bits) };
+        *c = channel(b, src, (rel / 32) as u8)?;
+    }
+    Ok(vec(b, &comps[..n as usize])?)
+}
+
+/// Whether `a` is `b` or before it in program order (`hoist_base_addr`'s
+/// block and instruction indices, :968-972).
+fn at_or_before(sh: &Shader, a: InstrId, b: InstrId) -> bool {
+    let (ba, bb) = (sh.instr(a).block, sh.instr(b).block);
+    if ba != bb {
+        return sh.block(ba).index < sh.block(bb).index;
+    }
+    let mut i = a;
+    while !i.is_none() {
+        if i == b {
+            return true;
+        }
+        i = sh.instr_next(i);
+    }
+    false
+}
+
+/// `hoist_base_addr` (:965-990): the offset computation (load_const and
+/// ALU) moved before `instr`, sources first.
+fn hoist_base_addr(sh: &mut Shader, instr: InstrId, to_hoist: InstrId) -> R<()> {
+    if at_or_before(sh, to_hoist, instr) {
+        return Ok(());
+    }
+    match sh.instr(to_hoist).kind {
+        Kind::LoadConst { .. } => {}
+        Kind::Alu { .. } => {
+            for n in 0..sh.instr_num_srcs(to_hoist) {
+                let d = sh.src_def(sh.instr_src(to_hoist, n));
+                hoist_base_addr(sh, instr, sh.def_instr(d))?;
+            }
+        }
+        _ => return Err(PassError::Refused { pass: PASS, shape: "an offset made by other than ALU and constants" }),
+    }
+    sh.instr_move(Cursor::BeforeInstr(instr), to_hoist)?;
+    Ok(())
+}
+
+/// `vectorize_loads` (:993-1114) of two 32-bit `load_ubo`s: `first`'s def
+/// grows to the new size, each old load's value is extracted from it
+/// (padded by undefs at the top of the shader, which `nir_opt_dce`
+/// removes), `first` takes `low`'s offset (hoisted before it) and the
+/// combined range, and `second` is removed.
+fn vectorize_loads(
+    sh: &mut Shader,
+    low: &Entry,
+    high: &Entry,
+    first: &Entry,
+    second: &Entry,
+    new_num_components: u32,
+    high_start: u32,
+) -> R<Entry> {
+    let old_low_n = intrinsic_ncomps(sh, low.instr);
+    let old_high_n = intrinsic_ncomps(sh, high.instr);
+    let low_def = sh.instr(low.instr).def;
+    let high_def = sh.instr(high.instr).def;
+    let data = sh.instr(first.instr).def;
+    let first_is_low = first.instr == low.instr;
+
+    let mut b = Builder::at(sh, Cursor::AfterInstr(first.instr));
+    b.sh.def_mut(data).comps = new_num_components as u8;
+    let low_undef = b.undef(old_low_n as u8, 32)?;
+    let high_undef = b.undef(old_high_n as u8, 32)?;
+    let low_value = extract_bits_32(&mut b, [data, low_undef], 0, old_low_n)?;
+    let high_value = extract_bits_32(&mut b, [data, high_undef], high_start, old_high_n)?;
+    /* not booleans: nir_mov */
+    let low_value = b.alu(NirOp::Mov, &[low_value.into()])?;
+    let high_value = b.alu(NirOp::Mov, &[high_value.into()])?;
+
+    if first_is_low {
+        let after = sh.def_instr(high_value);
+        sh.def_rewrite_uses_after_instr(low_def, low_value, after);
+        sh.def_rewrite_uses(high_def, high_value);
+    } else {
+        sh.def_rewrite_uses(low_def, low_value);
+        sh.def_rewrite_uses_after(high_def, high_value);
+    }
+
+    /* update the intrinsic */
+    if let Kind::Intrinsic { ref mut num_components, .. } = sh.instr_mut(first.instr).kind {
+        *num_components = new_num_components as u8;
+    }
+    let read = sh.def_components_read(data);
+    let mut merged = *first;
+    merged.num_components = 32 - read.leading_zeros();
+
+    /* the offset (base_src 1) */
+    if !first_is_low {
+        let base = sh.src_def(sh.instr_src(low.instr, 1));
+        hoist_base_addr(sh, first.instr, sh.def_instr(base))?;
+        let s = sh.instr_src(first.instr, 1);
+        sh.src_rewrite(s, base);
+    }
+
+    /* the range */
+    let range_base = |i| sh.index(i, NirIndex::RangeBase).unwrap_or(0) as u32;
+    let range = |i| sh.index(i, NirIndex::Range).unwrap_or(0) as u32;
+    let old_low_range_base = range_base(low.instr);
+    let old_high_range_base = range_base(high.instr);
+    let old_low_range_end = old_low_range_base + range(low.instr);
+    let old_high_range_end = old_high_range_base + range(high.instr);
+    let old_low_size = old_low_n * 4;
+    let old_high_size = old_high_n * 4;
+    let old_combined_size = old_low_size.max(high_start / 8 + old_high_size);
+    let old_combined_range = old_low_range_end.max(old_high_range_end) - old_low_range_base;
+    let new_size = new_num_components * 4;
+    let new_range = (old_combined_range as i64 + new_size as i64 - old_combined_size as i64) as i32;
+    sh.set_index(first.instr, NirIndex::RangeBase, old_low_range_base as i32);
+    sh.set_index(first.instr, NirIndex::Range, new_range);
+
+    merged.terms = low.terms;
+    merged.nterms = low.nterms;
+    merged.offset = low.offset;
+    merged.align_mul = low.align_mul;
+    merged.align_offset = low.align_offset;
+    sh.instr_remove(second.instr);
+    Ok(merged)
+}
+
+fn intrinsic_ncomps(sh: &Shader, i: InstrId) -> u32 {
+    match sh.instr(i).kind {
+        Kind::Intrinsic { num_components, .. } => num_components as u32,
+        _ => 0,
+    }
 }
 
 /// The most accesses one block holds here.
@@ -458,6 +655,7 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
     }
     let mut progress = false;
     for mode in [MODE_UBO, MODE_GLOBAL] {
+        let mut groups_combined = false;
         for is_store in [false, true] {
             /* the groups by key, in the order they first appear */
             let mut done = [false; MAX_ENTRIES];
@@ -477,11 +675,24 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
                         }
                     }
                 }
-                progress |= vectorize_group(sh, &mut group[..g])?;
+                let (p, combined) = vectorize_group(sh, &mut group[..g])?;
+                progress |= p;
+                if combined {
+                    if groups_combined {
+                        /* Mesa walks its hash table of groups, whose order
+                         * decides where each group's undefs go */
+                        return Err(PassError::Refused {
+                            pass: PASS,
+                            shape: "two groups of one block combined (the hash table order is not ported)",
+                        });
+                    }
+                    groups_combined = true;
+                }
             }
         }
         /* the block's last load entry of the mode, after the loads */
-        if let Some(e) = entries[..n].iter().rev().flatten().find(|e| e.mode == mode) {
+        /* (a load a combination removed has left the list) */
+        if let Some(e) = entries[..n].iter().rev().flatten().find(|e| e.mode == mode && sh.instr(e.instr).linked) {
             if !e.is_store {
                 last[sh.block(block).index as usize][mode] = Some(e.instr);
             }
@@ -602,6 +813,185 @@ impl main {
         64    %31 = load_const (0x000000000000000c = 12)
         64    %32 = iadd %31 (0xc), %26
                     @store_global (%10, %32) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    /// Four scalar loads of one matrix column join into one `load_ubo`
+    /// of four components, three combinations deep: each one's values
+    /// extracted after it (`nir_extract_bits` and `nir_mov`), its undefs
+    /// at the top, its range the column's. uniload_vs_mat4col (vertex),
+    /// Mesa's prints around the nir_opt_load_store_vectorize of
+    /// bi_optimize_late (`NIR_DEBUG=print_vs` on the drm-shim).
+    #[test]
+    fn scalar_loads_of_a_column_combine() {
+        check(Stage::Vertex, COLUMN_BEFORE, Some(COLUMN_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const COLUMN_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[4] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_position
+    32     %2 = load_const (0x00000020 = 32)
+    32     %3 = @load_ubo (%0 (0x0), %2 (0x20)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %4 = load_const (0x00000024 = 36)
+    32     %5 = @load_ubo (%0 (0x0), %4 (0x24)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %6 = load_const (0x00000028 = 40)
+    32     %7 = @load_ubo (%0 (0x0), %6 (0x28)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32     %8 = load_const (0x0000002c = 44)
+    32     %9 = @load_ubo (%0 (0x0), %8 (0x2c)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %10 = fmul %3, %1
+    32    %11 = fmul %5, %1
+    32    %12 = fmul %7, %1
+    32    %13 = fmul %9, %1
+    32    %14 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=64)
+    32    %15 = fadd %10, %14
+    32    %16 = fadd %11, %14
+    32    %17 = fadd %12, %14
+    32    %18 = fadd %13, %14
+    32    %19 = load_const (0x00000001)
+    32x3  %20 = @load_ubo (%19 (0x1), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32    %21 = load_const (0x00000010 = 16)
+    32x3  %22 = @load_ubo (%19 (0x1), %21 (0x10)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    32    %23 = frcp %18
+    32    %24 = load_const (0x47000000 = 32768.000000)
+    32    %25 = load_const (0xc7000000 = -32768.000000)
+    32    %26 = fmax %23, %25 (-32768.000000)
+    32    %27 = fmin %26, %24 (32768.000000)
+    32    %28 = fmul %15, %27
+    32    %29 = fmul %16, %27
+    32    %30 = fmul %17, %27
+    32    %31 = fmul %28, %20.x
+    32    %32 = fmul %29, %20.y
+    32    %33 = fmul %30, %20.z
+    32    %34 = fadd %31, %22.x
+    32    %35 = fadd %32, %22.y
+    32    %36 = fadd %33, %22.z
+    32    %37 = @load_shader_output_pan
+    32    %38 = iand %37, %19 (0x1)
+    1     %39 = ine %38, %0 (0x0)
+                // succs: b1 b2
+    if %39 {
+        block b1:   // preds: b0
+        32    %40 = @load_idvs_output_buf_index_pan
+        32    %41 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %42 = @lea_buf_pan (%41 (0x3d000000), %40)
+        64    %43 = pack_64_2x32 %42
+                    @store_global (%34, %43) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %44 = load_const (0x0000000000000004)
+        64    %45 = iadd %44 (0x4), %43
+                    @store_global (%35, %45) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %46 = load_const (0x0000000000000008)
+        64    %47 = iadd %46 (0x8), %43
+                    @store_global (%36, %47) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %48 = load_const (0x000000000000000c = 12)
+        64    %49 = iadd %48 (0xc), %43
+                    @store_global (%27, %49) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+
+    const COLUMN_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none highp mat4 m (0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[4] uniform_0 (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = undefined
+    32x3   %1 = undefined
+    32     %2 = undefined
+    32x2   %3 = undefined
+    32     %4 = undefined
+    32     %5 = undefined
+    32     %6 = load_const (0x00000000)
+    32     %7 = @load_input (%6 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_position
+    32     %8 = load_const (0x00000020 = 32)
+    32x4   %9 = @load_ubo (%6 (0x0), %8 (0x20)) (access=none, align_mul=1073741824, align_offset=32, range_base=0, range=64)
+    32    %10 = mov %9.x
+    32    %11 = mov %9.y
+    32    %12 = mov %9.z
+    32x3  %13 = vec3 %10, %11, %12
+    32    %14 = mov %9.w
+    32    %15 = mov %14
+    32x3  %16 = mov %13
+    32    %17 = mov %15
+    32    %18 = mov %16.x
+    32    %19 = mov %16.y
+    32x2  %20 = vec2 %18, %19
+    32    %21 = mov %16.z
+    32    %22 = mov %21
+    32x2  %23 = mov %20
+    32    %24 = mov %22
+    32    %25 = mov %23.x
+    32    %26 = mov %25
+    32    %27 = mov %23.y
+    32    %28 = mov %27
+    32    %29 = mov %26
+    32    %30 = mov %28
+    32    %31 = load_const (0x00000024 = 0.000000 = 36)
+    32    %32 = load_const (0x00000028 = 0.000000 = 40)
+    32    %33 = load_const (0x0000002c = 0.000000 = 44)
+    32    %34 = fmul %29, %7
+    32    %35 = fmul %30, %7
+    32    %36 = fmul %24, %7
+    32    %37 = fmul %17, %7
+    32    %38 = @load_ubo (%6 (0x0), %6 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=64)
+    32    %39 = fadd %34, %38
+    32    %40 = fadd %35, %38
+    32    %41 = fadd %36, %38
+    32    %42 = fadd %37, %38
+    32    %43 = load_const (0x00000001)
+    32x3  %44 = @load_ubo (%43 (0x1), %6 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %45 = load_const (0x00000010 = 16)
+    32x3  %46 = @load_ubo (%43 (0x1), %45 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+    32    %47 = frcp %42
+    32    %48 = load_const (0x47000000 = 32768.000000)
+    32    %49 = load_const (0xc7000000 = -32768.000000)
+    32    %50 = fmax %47, %49 (-32768.000000)
+    32    %51 = fmin %50, %48 (32768.000000)
+    32    %52 = fmul %39, %51
+    32    %53 = fmul %40, %51
+    32    %54 = fmul %41, %51
+    32    %55 = fmul %52, %44.x
+    32    %56 = fmul %53, %44.y
+    32    %57 = fmul %54, %44.z
+    32    %58 = fadd %55, %46.x
+    32    %59 = fadd %56, %46.y
+    32    %60 = fadd %57, %46.z
+    32    %61 = @load_shader_output_pan
+    32    %62 = iand %61, %43 (0x1)
+    1     %63 = ine %62, %6 (0x0)
+                // succs: b1 b2
+    if %63 {
+        block b1:   // preds: b0
+        32    %64 = @load_idvs_output_buf_index_pan
+        32    %65 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %66 = @lea_buf_pan (%65 (0x3d000000), %64)
+        64    %67 = pack_64_2x32 %66
+                    @store_global (%58, %67) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %68 = load_const (0x0000000000000004)
+        64    %69 = iadd %68 (0x4), %67
+                    @store_global (%59, %69) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %70 = load_const (0x0000000000000008)
+        64    %71 = iadd %70 (0x8), %67
+                    @store_global (%60, %71) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+        64    %72 = load_const (0x000000000000000c = 12)
+        64    %73 = iadd %72 (0xc), %67
+                    @store_global (%51, %73) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
                     // succs: b3
     } else {
         block b2:  // preds: b0, succs: b3
