@@ -1,0 +1,735 @@
+min one one add src_alpha inv_src_alpha 13 4 f32
+nir_split_var_copies
+nir_lower_terminate_to_demote
+nir_lower_halt_to_return
+nir_lower_returns
+nir_lower_global_vars_to_local
+nir_split_array_vars
+nir_shrink_vec_array_vars
+nir_opt_deref
+nir_lower_vars_to_ssa
+nir_lower_wrmasks
+nir_opt_find_array_copies
+nir_opt_copy_prop_vars
+nir_opt_dead_write_vars
+nir_opt_combine_stores
+nir_lower_alu_width
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32x4   %1 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    32x4   %2 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1 dualsrc, dest_type=float32)
+    16x2   %3 = f2f16 %1.xy
+    16x2   %4 = f2f16 %1.zw
+    16x4   %5 = vec4 %3.x, %3.y, %4.x, %4.y
+    16x2   %6 = f2f16 %2.xy
+    16x2   %7 = f2f16 %2.zw
+    16x4   %8 = vec4 %6.x, %6.y, %7.x, %7.y
+    32     %9 = @load_sample_id
+    32    %10 = load_const (0x000ed000 = 0.000000 = 970752)
+    32    %11 = @load_cumulative_coverage_pan
+    32    %12 = load_const (0x0000001f = 31)
+    32    %13 = iand %11, %12 (0x1f)
+    32    %14 = load_const (0x00000000)
+    8     %15 = load_const (0xff = -1 = 255)
+    8     %16 = load_const (0x00)
+    8     %17 = u2u8 %14 (0x0)
+    8     %18 = u2u8 %9
+    32    %19 = pack_32_4x8_split %18, %17, %16 (0x0), %15 (0xff)
+    16x4  %20 = @load_tile_pan (%19, %13, %10 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    32    %21 = load_const (0x00000000)
+    32    %22 = load_const (0x00000001 = 0.000000)
+    32x4  %23 = @load_ubo (%22 (0x1), %21 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    16x2  %24 = f2f16 %23.xy
+    16x2  %25 = f2f16 %23.zw
+    16x4  %26 = vec4 %24.x, %24.y, %25.x, %25.y
+    16x2  %27 = fsat %5.xy
+    16x2  %28 = fsat %5.zw
+    16x4  %29 = vec4 %27.x, %27.y, %28.x, %28.y
+    16x2  %30 = fsat %26.xy
+    16x2  %31 = fsat %26.zw
+    16x4  %32 = vec4 %30.x, %30.y, %31.x, %31.y
+    16x2  %33 = fsat %8.xy
+    16x2  %34 = fsat %8.zw
+    16x4  %35 = vec4 %33.x, %33.y, %34.x, %34.y
+    16    %36 = load_const (0x0000 = 0.000000)
+    16    %37 = load_const (0x3c00 = 1.000000 = 15360)
+    16    %38 = mov %20.w
+    16    %39 = mov %20.z
+    16    %40 = mov %20.y
+    16    %41 = mov %20.x
+    16x4  %42 = vec4 %41, %40, %39, %38
+    16    %43 = mov %29.x
+    16    %44 = mov %42.x
+    16    %45 = fmin %43, %44
+    16    %46 = mov %29.y
+    16    %47 = mov %42.y
+    16    %48 = fmin %46, %47
+    16    %49 = mov %29.z
+    16    %50 = mov %42.z
+    16    %51 = fmin %49, %50
+    16    %52 = mov %29.w
+    16    %53 = mov %42.w
+    16    %54 = mov %29.w
+    16    %55 = fmul %52, %54
+    16    %56 = mov %29.w
+    16    %57 = fneg %56
+    16    %58 = load_const (0x3c00 = 1.000000)
+    16    %59 = fadd %57, %58 (1.000000)
+    16    %60 = fmul %53, %59
+    16    %61 = fadd %55, %60
+    16x4  %62 = vec4 %45, %48, %51, %61
+    16    %63 = mov %62.w
+    16    %64 = mov %62.z
+    16    %65 = mov %20.y
+    16    %66 = mov %62.x
+    16x4  %67 = vec4 %66, %65, %64, %63
+    64    %68 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    32    %69 = @load_cumulative_coverage_pan
+                @blend_pan (%69, %68 (0xed00000000019), %67) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_vectorize
+nir_opt_copy_prop
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32x4   %1 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    32x4   %2 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1 dualsrc, dest_type=float32)
+    16x2   %3 = f2f16 %1.xy
+    16x2   %4 = f2f16 %1.zw
+    16x2   %5 = f2f16 %2.xy
+    16x2   %6 = f2f16 %2.zw
+    32     %7 = @load_sample_id
+    32     %8 = load_const (0x000ed000 = 0.000000 = 970752)
+    32     %9 = @load_cumulative_coverage_pan
+    32    %10 = load_const (0x0000001f = 31)
+    32    %11 = iand %9, %10 (0x1f)
+    32    %12 = load_const (0x00000000)
+    8     %13 = load_const (0xff = -1 = 255)
+    8     %14 = load_const (0x00)
+    8     %15 = u2u8 %12 (0x0)
+    8     %16 = u2u8 %7
+    32    %17 = pack_32_4x8_split %16, %15, %14 (0x0), %13 (0xff)
+    16x4  %18 = @load_tile_pan (%17, %11, %8 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    32    %19 = load_const (0x00000000)
+    32    %20 = load_const (0x00000001 = 0.000000)
+    32x4  %21 = @load_ubo (%20 (0x1), %19 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=4)
+    16x2  %22 = f2f16 %21.xy
+    16x2  %23 = f2f16 %21.zw
+    16x2  %24 = fsat %3
+    16x2  %25 = fsat %4
+    16x2  %26 = fsat %22
+    16x2  %27 = fsat %23
+    16x4  %28 = vec4 %26.x, %26.y, %27.x, %27.y
+    16x2  %29 = fsat %5
+    16x2  %30 = fsat %6
+    16x4  %31 = vec4 %29.x, %29.y, %30.x, %30.y
+    16    %32 = load_const (0x0000 = 0.000000)
+    16    %33 = load_const (0x3c00 = 1.000000 = 15360)
+    16    %34 = fmin %24.x, %18.x
+    16    %35 = fmin %24.y, %18.y
+    16    %36 = fmin %25.x, %18.z
+    16    %37 = fmul %25.y, %25.y
+    16    %38 = fneg %25.y
+    16    %39 = load_const (0x3c00 = 1.000000)
+    16    %40 = fadd %38, %39 (1.000000)
+    16    %41 = fmul %18.w, %40
+    16    %42 = fadd %37, %41
+    16x4  %43 = vec4 %34, %18.y, %36, %42
+    64    %44 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    32    %45 = @load_cumulative_coverage_pan
+                @blend_pan (%45, %44 (0xed00000000019), %43) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_dce
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16x2   %1 = f2f16 %0.xy
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = load_const (0x000ed000 = 0.000000 = 970752)
+    32     %5 = @load_cumulative_coverage_pan
+    32     %6 = load_const (0x0000001f = 31)
+    32     %7 = iand %5, %6 (0x1f)
+    32     %8 = load_const (0x00000000)
+    8      %9 = load_const (0xff = -1 = 255)
+    8     %10 = load_const (0x00)
+    8     %11 = u2u8 %8 (0x0)
+    8     %12 = u2u8 %3
+    32    %13 = pack_32_4x8_split %12, %11, %10 (0x0), %9 (0xff)
+    16x4  %14 = @load_tile_pan (%13, %7, %4 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16x2  %15 = fsat %1
+    16x2  %16 = fsat %2
+    16    %17 = fmin %15.x, %14.x
+    16    %18 = fmin %16.x, %14.z
+    16    %19 = fmul %16.y, %16.y
+    16    %20 = fneg %16.y
+    16    %21 = load_const (0x3c00 = 1.000000)
+    16    %22 = fadd %20, %21 (1.000000)
+    16    %23 = fmul %14.w, %22
+    16    %24 = fadd %19, %23
+    16x4  %25 = vec4 %17, %14.y, %18, %24
+    64    %26 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    32    %27 = @load_cumulative_coverage_pan
+                @blend_pan (%27, %26 (0xed00000000019), %25) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_cse
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16x2   %1 = f2f16 %0.xy
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = load_const (0x000ed000 = 0.000000 = 970752)
+    32     %5 = @load_cumulative_coverage_pan
+    32     %6 = load_const (0x0000001f = 31)
+    32     %7 = iand %5, %6 (0x1f)
+    32     %8 = load_const (0x00000000)
+    8      %9 = load_const (0xff = -1 = 255)
+    8     %10 = load_const (0x00)
+    8     %11 = u2u8 %8 (0x0)
+    8     %12 = u2u8 %3
+    32    %13 = pack_32_4x8_split %12, %11, %10 (0x0), %9 (0xff)
+    16x4  %14 = @load_tile_pan (%13, %7, %4 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16x2  %15 = fsat %1
+    16x2  %16 = fsat %2
+    16    %17 = fmin %15.x, %14.x
+    16    %18 = fmin %16.x, %14.z
+    16    %19 = fmul %16.y, %16.y
+    16    %20 = fneg %16.y
+    16    %21 = load_const (0x3c00 = 1.000000)
+    16    %22 = fadd %20, %21 (1.000000)
+    16    %23 = fmul %14.w, %22
+    16    %24 = fadd %19, %23
+    16x4  %25 = vec4 %17, %14.y, %18, %24
+    64    %26 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+                @blend_pan (%5, %26 (0xed00000000019), %25) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_peephole_select
+nir_opt_idiv_const
+nir_opt_algebraic
+nir_opt_constant_folding
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16x2   %1 = f2f16 %0.xy
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = load_const (0x000ed000 = 0.000000 = 970752)
+    32     %5 = @load_cumulative_coverage_pan
+    32     %6 = load_const (0x0000001f = 31)
+    32     %7 = iand %5, %6 (0x1f)
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    8     %10 = load_const (0x00)
+    8     %11 = u2u8 %3
+    32    %12 = pack_32_4x8_split %11, %10 (0x0), %9 (0x0), %8 (0xff)
+    16x4  %13 = @load_tile_pan (%12, %7, %4 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16x2  %14 = fsat %1
+    16x2  %15 = fsat %2
+    16    %16 = fmin %14.x, %13.x
+    16    %17 = fmin %15.x, %13.z
+    16    %18 = fmul %15.y, %15.y
+    16    %19 = fneg %15.y
+    16    %20 = load_const (0x3c00 = 1.000000)
+    16    %21 = fadd %19, %20 (1.000000)
+    16    %22 = fmul %13.w, %21
+    16    %23 = fadd %18, %22
+    16x4  %24 = vec4 %16, %13.y, %17, %23
+    64    %25 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+                @blend_pan (%5, %25 (0xed00000000019), %24) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_dead_cf
+nir_opt_loop
+nir_opt_if
+nir_opt_phi_to_bool
+nir_opt_loop_unroll
+nir_opt_remove_phis
+nir_opt_undef
+nir_split_array_vars
+nir_shrink_vec_array_vars
+nir_opt_deref
+nir_lower_vars_to_ssa
+nir_lower_wrmasks
+nir_opt_find_array_copies
+nir_opt_copy_prop_vars
+nir_opt_dead_write_vars
+nir_opt_combine_stores
+nir_lower_alu_width
+nir_opt_vectorize
+nir_opt_copy_prop
+nir_opt_dce
+nir_opt_cse
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16x2   %1 = f2f16 %0.xy
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = load_const (0x000ed000 = 0.000000 = 970752)
+    32     %5 = @load_cumulative_coverage_pan
+    32     %6 = load_const (0x0000001f = 31)
+    32     %7 = iand %5, %6 (0x1f)
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    8     %10 = u2u8 %3
+    32    %11 = pack_32_4x8_split %10, %9 (0x0), %9 (0x0), %8 (0xff)
+    16x4  %12 = @load_tile_pan (%11, %7, %4 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16x2  %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13.x, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fmul %14.y, %14.y
+    16    %18 = fneg %14.y
+    16    %19 = load_const (0x3c00 = 1.000000)
+    16    %20 = fadd %18, %19 (1.000000)
+    16    %21 = fmul %12.w, %20
+    16    %22 = fadd %17, %21
+    16x4  %23 = vec4 %15, %12.y, %16, %22
+    64    %24 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+                @blend_pan (%5, %24 (0xed00000000019), %23) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_peephole_select
+nir_opt_idiv_const
+nir_opt_algebraic
+nir_opt_constant_folding
+nir_opt_dead_cf
+nir_opt_loop
+nir_opt_if
+nir_opt_phi_to_bool
+nir_opt_loop_unroll
+nir_opt_remove_phis
+nir_opt_undef
+nir_split_array_vars
+nir_shrink_vec_array_vars
+nir_opt_deref
+nir_lower_vars_to_ssa
+nir_lower_wrmasks
+nir_opt_find_array_copies
+nir_opt_copy_prop_vars
+nir_opt_dead_write_vars
+nir_opt_combine_stores
+nir_lower_alu_width
+nir_opt_vectorize
+nir_opt_copy_prop
+nir_opt_dce
+nir_opt_cse
+nir_opt_peephole_select
+nir_opt_idiv_const
+nir_opt_algebraic
+nir_opt_constant_folding
+nir_opt_dead_cf
+nir_opt_loop
+nir_opt_if
+nir_opt_phi_to_bool
+nir_opt_loop_unroll
+nir_opt_remove_phis
+nir_opt_undef
+nir_lower_undef_to_zero
+nir_remove_dead_variables
+nir_lower_var_copies
+nir_lower_tex
+pan_nir_lower_image_64bit
+nir_lower_image_atomics_to_global
+pan_nir_lower_buf_image_access
+nir_opt_sink
+nir_opt_move
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16x2   %1 = f2f16 %0.xy
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = @load_cumulative_coverage_pan
+    32     %5 = load_const (0x0000001f = 31)
+    32     %6 = iand %4, %5 (0x1f)
+    8      %7 = u2u8 %3
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    32    %10 = pack_32_4x8_split %7, %9 (0x0), %9 (0x0), %8 (0xff)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10, %6, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16x2  %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13.x, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fmul %14.y, %14.y
+    16    %18 = fneg %14.y
+    16    %19 = load_const (0x3c00 = 1.000000)
+    16    %20 = fadd %18, %19 (1.000000)
+    16    %21 = fmul %12.w, %20
+    16    %22 = fadd %17, %21
+    64    %23 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %24 = vec4 %15, %12.y, %16, %22
+                @blend_pan (%4, %23 (0xed00000000019), %24) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_lower_is_helper_invocation
+pan_nir_lower_helper_invocation
+pan_nir_lower_sample_pos
+pan_nir_lower_noperspective_fs
+nir_lower_frag_coord_to_pixel_coord
+pan_nir_lower_var_special_pan
+nir_lower_mediump_io
+bifrost_nir_lower_load_output
+pan_nir_lower_fs_outputs
+pan_nir_lower_tex
+pan_nir_lower_image
+nir_lower_scratch_to_var
+nir_lower_mem_access_bit_sizes
+nir_lower_ssbo
+nir_lower_subgroups
+nir_shader_intrinsics_pass
+nir_opt_idiv_const
+nir_lower_64bit_phis
+nir_lower_int64
+nir_lower_idiv
+nir_lower_flrp
+nir_lower_alu
+nir_lower_bit_size
+nir_lower_alu_width
+nir_lower_load_const_to_scalar
+nir_lower_phis_to_scalar
+nir_split_array_vars
+nir_shrink_vec_array_vars
+nir_opt_deref
+nir_lower_vars_to_ssa
+nir_lower_wrmasks
+nir_opt_copy_prop_vars
+nir_opt_dead_write_vars
+nir_opt_combine_stores
+nir_lower_alu_width
+nir_opt_vectorize
+nir_opt_copy_prop
+nir_opt_dce
+nir_opt_cse
+nir_opt_peephole_select
+nir_opt_idiv_const
+nir_opt_algebraic
+nir_opt_constant_folding
+nir_opt_dead_cf
+nir_opt_loop
+nir_opt_if
+nir_opt_phi_to_bool
+nir_opt_loop_unroll
+nir_opt_remove_phis
+nir_opt_undef
+nir_lower_undef_to_zero
+nir_remove_dead_variables
+nir_inline_sysval
+nir_opt_shrink_stores
+nir_split_array_vars
+nir_shrink_vec_array_vars
+nir_opt_deref
+nir_lower_vars_to_ssa
+nir_lower_wrmasks
+nir_opt_copy_prop_vars
+nir_opt_dead_write_vars
+nir_opt_combine_stores
+nir_lower_alu_width
+nir_opt_vectorize
+nir_opt_copy_prop
+nir_opt_dce
+nir_opt_cse
+nir_opt_peephole_select
+nir_opt_idiv_const
+nir_opt_algebraic
+nir_opt_constant_folding
+nir_opt_dead_cf
+nir_opt_loop
+nir_opt_if
+nir_opt_phi_to_bool
+nir_opt_loop_unroll
+nir_opt_remove_phis
+nir_opt_undef
+nir_lower_undef_to_zero
+nir_remove_dead_variables
+nir_opt_shrink_vectors
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+flrp_lowered: true
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16     %1 = f2f16 %0.x
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = @load_cumulative_coverage_pan
+    32     %5 = load_const (0x0000001f = 31)
+    32     %6 = iand %4, %5 (0x1f)
+    8      %7 = u2u8 %3
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    32    %10 = pack_32_4x8_split %7, %9 (0x0), %9 (0x0), %8 (0xff)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10, %6, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16    %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fmul %14.y, %14.y
+    16    %18 = fneg %14.y
+    16    %19 = load_const (0x3c00 = 1.000000)
+    16    %20 = fadd %18, %19 (1.000000)
+    16    %21 = fmul %12.w, %20
+    16    %22 = fadd %17, %21
+    64    %23 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %24 = vec4 %15, %12.y, %16, %22
+                @blend_pan (%4, %23 (0xed00000000019), %24) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_load_store_vectorize
+pan_nir_fuse_io_cvt
+nir_opt_algebraic
+nir_lower_int64
+nir_lower_bit_size
+nir_opt_algebraic_late
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+flrp_lowered: true
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16     %1 = f2f16 %0.x
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = @load_cumulative_coverage_pan
+    32     %5 = load_const (0x0000001f = 31)
+    32     %6 = iand %4, %5 (0x1f)
+    8      %7 = u2u8 %3
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    32    %10 = pack_32_4x8_split %7, %9 (0x0), %9 (0x0), %8 (0xff)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10, %6, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16    %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fmul %14.y, %14.y
+    16    %18 = fneg %14.y
+    16    %19 = load_const (0x3c00 = 1.000000)
+    16    %20 = fadd %18, %19 (1.000000)
+    16    %21 = fmul %12.w, %20
+    16    %22 = ffma %14.y, %14.y, %21
+    64    %23 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %24 = vec4 %15, %12.y, %16, %22
+                @blend_pan (%4, %23 (0xed00000000019), %24) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_lower_alu_width
+nir_opt_constant_folding
+nir_opt_copy_prop
+nir_opt_dce
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+flrp_lowered: true
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16     %1 = f2f16 %0.x
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = @load_cumulative_coverage_pan
+    32     %5 = load_const (0x0000001f = 31)
+    32     %6 = iand %4, %5 (0x1f)
+    8      %7 = u2u8 %3
+    8      %8 = load_const (0xff = -1 = 255)
+    8      %9 = load_const (0x00)
+    32    %10 = pack_32_4x8_split %7, %9 (0x0), %9 (0x0), %8 (0xff)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10, %6, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16    %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fneg %14.y
+    16    %18 = load_const (0x3c00 = 1.000000)
+    16    %19 = fadd %17, %18 (1.000000)
+    16    %20 = fmul %12.w, %19
+    16    %21 = ffma %14.y, %14.y, %20
+    64    %22 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+    16x4  %23 = vec4 %15, %12.y, %16, %21
+                @blend_pan (%4, %22 (0xed00000000019), %23) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_opt_cse
+nir_opt_algebraic_late
+nir_lower_alu_width
+nir_opt_constant_folding
+nir_opt_copy_prop
+nir_opt_dce
+nir_opt_cse
+pan_nir_lower_bool_to_bitsize
+nir_lower_alu_width
+nir_opt_vectorize
+bifrost_nir_lower_algebraic_late
+nir_opt_sink
+nir_opt_move
+shader: MESA_SHADER_FRAGMENT
+name: pan_blend(rt=0,fmt=PIPE_FORMAT_R8G8B8A8_UNORM,nr_samples=4,equation=RB(func=min,src_factor=one,dst_factor=one);A(func=add,src_factor=src_alpha,dst_factor=-src_alpha))
+internal: true
+num_ubos: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+flrp_lowered: true
+io_lowered: true
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32x4   %0 = @load_blend_input_pan (io location=FRAG_RESULT_DATA0 slots=1, dest_type=float32)
+    16     %1 = f2f16 %0.x
+    16x2   %2 = f2f16 %0.zw
+    32     %3 = @load_sample_id
+    32     %4 = @load_cumulative_coverage_pan
+    32     %5 = load_const (0x0000001f = 31)
+    32     %6 = iand %4, %5 (0x1f)
+    8      %7 = u2u8 %3
+    8      %8 = load_const (0x00)
+    8      %9 = load_const (0xff = -1 = 255)
+    32    %10 = pack_32_4x8_split %7, %8 (0x0), %8 (0x0), %9 (0xff)
+    32    %11 = load_const (0x000ed000 = 0.000000 = 970752)
+    16x4  %12 = @load_tile_pan (%10, %6, %11 (0xed000)) (access=none, dest_type=float16, io location=FRAG_RESULT_DATA0 slots=1)
+    16    %13 = fsat %1
+    16x2  %14 = fsat %2
+    16    %15 = fmin %13, %12.x
+    16    %16 = fmin %14.x, %12.z
+    16    %17 = fneg %14.y
+    16    %18 = load_const (0x3c00 = 1.000000)
+    16    %19 = fadd %17, %18 (1.000000)
+    16    %20 = fmul %12.w, %19
+    16    %21 = ffma %14.y, %14.y, %20
+    16x4  %22 = vec4 %15, %12.y, %16, %21
+    64    %23 = load_const (0x000ed00000000019 = 0.000000 = 4169348092526617)
+                @blend_pan (%4, %23 (0xed00000000019), %22) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                @blend_return_pan
+                // succs: b1
+    block b1:
+}
+
+nir_lower_load_const_to_scalar
+nir_opt_constant_folding
+nir_lower_phis_to_scalar
+nir_opt_copy_prop
+nir_opt_dce
