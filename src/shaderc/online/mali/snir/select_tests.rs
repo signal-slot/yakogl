@@ -238,6 +238,60 @@ fn the_vertex_variants_of_the_shim_dumps_select_as_mesa() {
     assert!(differ.is_empty(), "the selection differs from Mesa:\n{}", differ.join("\n"));
 }
 
+/// The exploration over every committed pair: `SNIR_VS_TEXTS=<dir>` names
+/// the select prints of tools/mali/nir_refs.sh
+/// (`<dir>/<pair>/vs.position.select.raw` and `vs.varying.select.raw`);
+/// prints the counts, each refusal's reason with its count, and every
+/// difference; `SNIR_VS_EQUAL=<file>` takes the list of equal pairs. Not a
+/// gate: the prints are not in the tree, so without the variable it does
+/// nothing (the gate's row takes no ignored test).
+#[test]
+fn explore_the_vertex_shaders_of_all_pairs() {
+    let Some(texts) = std::env::var_os("SNIR_VS_TEXTS") else { return };
+    let texts = std::path::PathBuf::from(texts);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&texts)
+        .expect("the texts")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| texts.join(n).join("vs.position.select.raw").is_file())
+        .collect();
+    names.sort();
+    let (mut equal, mut refused, mut differ) = (Vec::new(), Vec::new(), Vec::new());
+    for name in &names {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap_or_default();
+        /* the position variant's print first, then the varying one's, as
+         * a draw's stderr has them */
+        let mut raw = String::new();
+        for v in ["vs.position", "vs.varying"] {
+            raw.push_str(
+                &std::fs::read_to_string(texts.join(name).join(format!("{v}.select.raw"))).unwrap_or_default(),
+            );
+            raw.push('\n');
+        }
+        let v = std::panic::catch_unwind(|| reference(&read("vert"), &raw, &read("expect.json")))
+            .unwrap_or_else(|_| Verdict::Refused("the test's reader panicked".into()));
+        match v {
+            Verdict::Equal => equal.push(name.clone()),
+            Verdict::Refused(why) => refused.push((why, name.clone())),
+            Verdict::Differ(why) => differ.push(format!("{name}: {why}")),
+        }
+    }
+    std::println!("{} pairs: {} equal, {} refused, {} differ", names.len(), equal.len(), refused.len(), differ.len());
+    refused.sort();
+    let mut k = 0;
+    while k < refused.len() {
+        let n = refused[k..].iter().take_while(|r| r.0 == refused[k].0).count();
+        std::println!("refused {n:5} {} (e.g. {})", refused[k].0, refused[k].1);
+        k += n;
+    }
+    for d in &differ {
+        std::println!("differ {d}");
+    }
+    if let Some(out) = std::env::var_os("SNIR_VS_EQUAL") {
+        std::fs::write(out, equal.join("\n")).unwrap();
+    }
+}
+
 /// The selection's verdict on the hand-cut vertex NIR `text`.
 fn select_text(text: &'static str) -> Result<VsRecord, PassError> {
     let mut buf = std::vec![0u8; 1 << 22];
