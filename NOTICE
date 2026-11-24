@@ -336,6 +336,19 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (C) 2009, 2014, 2016, 2018 Intel Corporation; Copyright (C)
       2014-2015 Broadcom (nir_builder.h, nir_builder.c); Apache-2.0 AND
       MIT.
+      src/shaderc/online/mali/snir/regs.rs, clone.rs and lcssa.rs:
+      transcribed from src/compiler/nir/nir_from_ssa.c
+      (nir_lower_phis_to_regs_block, nir_lower_ssa_defs_to_regs_block),
+      nir_lower_reg_intrinsics_to_ssa.c, nir_phi_builder.c,
+      nir_builder.h (nir_decl_reg, nir_load_reg, nir_store_reg),
+      nir_clone.c, nir_deref.c (nir_rematerialize_deref_in_use_blocks)
+      and nir_to_lcssa.c. Copyright (C) 2014, 2016, 2018 Intel
+      Corporation (nir_from_ssa.c, nir_phi_builder.c, nir_deref.c);
+      Copyright 2014 Intel Corporation and Copyright 2023 Valve
+      Corporation (nir_lower_reg_intrinsics_to_ssa.c); Copyright (C) 2015
+      Red Hat (nir_clone.c); Copyright (C) 2015 Thomas Helland and
+      Copyright (C) 2019 Valve Corporation (nir_to_lcssa.c); Apache-2.0
+      AND MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with
