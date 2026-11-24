@@ -1,0 +1,43 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000018 = 24)
+32 %1 = load_const (0x00000000)
+32 %2 = @load_ubo (%1 (0x0), %0 (0x18)) (access=none, align_mul=1073741824, align_offset=24, range_base=0, range=32)
+32x4 %3 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)
+32 %4 = fmul %3.x, %2
+32 %5 = fmul %3.y, %2
+32 %6 = fmul %3.z, %2
+32 %7 = fmul %3.w, %2
+32 %8 = frcp %7
+32 %9 = load_const (0xc7000000 = -32768.000000)
+32 %10 = fmax %8, %9 (-32768.000000)
+32 %11 = load_const (0x47000000 = 32768.000000)
+32 %12 = fmin %10, %11 (32768.000000)
+32 %13 = fmul %4, %12
+32 %14 = fmul %5, %12
+32 %15 = fmul %6, %12
+32 %16 = load_const (0x00000001 = 0.000000)
+32x3 %17 = @load_ubo (%16 (0x1), %1 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+32 %18 = load_const (0x00000010 = 16)
+32x3 %19 = @load_ubo (%16 (0x1), %18 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+32 %20 = ffma %13, %17.x, %19.x
+32 %21 = ffma %14, %17.y, %19.y
+32 %22 = ffma %15, %17.z, %19.z
+32 %23 = @load_idvs_output_buf_index_pan
+32 %24 = load_const (0x3d000000 = 0.031250 = 1023410176)
+32x2 %25 = @lea_buf_pan (%24 (0x3d000000), %23)
+64 %26 = pack_64_2x32 %25
+@store_global (%20, %26) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %27 = load_const (0x0000000000000004)
+64 %28 = iadd %27 (0x4), %26
+@store_global (%21, %28) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %29 = load_const (0x0000000000000008)
+64 %30 = iadd %29 (0x8), %26
+@store_global (%22, %30) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+64 %31 = load_const (0x000000000000000c = 12)
+64 %32 = iadd %31 (0xc), %26
+@store_global (%12, %32) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+// succs: b1
+block b1:
+}
