@@ -1762,3 +1762,36 @@ fn types_the_core_cannot_hold_are_named() {
         assert_eq!(try_shader(&arena, Stage::Fragment, text).err().as_deref(), Some(want));
     }
 }
+
+/// The IO declarations of matrix varyings as Mesa prints them (`decl_var`
+/// lines of the vertex shaders inside the link's first round:
+/// deqp_fclane_mat_cols_sum's mat3, deqp_irindex_mat4_pair_unread's mat4;
+/// and a scalar at its final place, the `c` of link_varyings_tests'
+/// first pair): a mat3's nine components are lettered from `a`, a mat4's
+/// sixteen not at all; the first letter is the first component
+/// (`location_frac`).
+#[test]
+fn matrix_varyings_read_back() {
+    const TEXT: &str = "shader: MESA_SHADER_VERTEX
+decl_var shader_out INTERP_MODE_NONE none highp mat3 v_mat3 (VARYING_SLOT_VAR0.abcdefghi, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump mat4 v_mat4 (VARYING_SLOT_VAR0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp float c (VARYING_SLOT_VAR0.z, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let sh = shader(&arena, Stage::Vertex, TEXT);
+    let place = |v: u32| {
+        let var = sh.var(VarId(v));
+        (var.ty.vec, var.ty.cols, var.location, var.location_frac)
+    };
+    assert_eq!(place(0), (3, 3, 32, 0));
+    assert_eq!(place(1), (4, 4, 32, 0));
+    assert_eq!(place(2), (1, 1, 32, 2));
+}
