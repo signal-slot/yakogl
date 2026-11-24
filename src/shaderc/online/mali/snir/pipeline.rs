@@ -751,7 +751,7 @@ fn bi_optimize_late(run: &mut Run, sh: &mut Shader) -> R<()> {
     bi_optimize_loop(run, sh, false)?;
     run.pass(sh, "nir_opt_shrink_vectors", opt_shrink_vectors::opt_shrink_vectors)?;
     run.pass(sh, "nir_opt_load_store_vectorize", opt_load_store_vectorize::opt_load_store_vectorize)?;
-    run.guard(sh, "pan_nir_fuse_io_cvt", fuse_io_cvt_finds_nothing)?;
+    run.pass(sh, "pan_nir_fuse_io_cvt", fuse_io_cvt)?;
     while run.pass(sh, "nir_opt_algebraic", algebraic)? {}
     run.guard(sh, "nir_lower_int64", int64_native)?;
     run.pass(sh, "nir_lower_bit_size", lower_bit_size::lower_bit_size)?;
@@ -2072,43 +2072,69 @@ fn no_noperspective_load(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:81-175) fuses a conversion
-/// into a mediump `load_var_pan` / `load_var_buf_pan` (a
-/// `load_var_flat_pan` too, which is not in the table) or a texture
-/// look-up whose every use is that conversion (`uses_are_all_cvt`,
-/// :30-39; a texture look-up of a non-float type is not fused, and is
-/// refused here as well). It finds nothing when no such load or look-up
-/// has only conversions to the other size as uses.
-fn fuse_io_cvt_finds_nothing(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| {
-        let fusable = match sh.instr(i).kind {
-            Kind::Intrinsic { op: NirIntrinsic::LoadVarPan | NirIntrinsic::LoadVarBufPan, .. } => {
-                sh.io_semantics(i).is_some_and(|io| io.medium_precision)
-            }
-            Kind::Tex(_) => true,
-            _ => false,
+/// `uses_are_all_cvt` (pan_nir_fuse_io_cvt.c:30-39) with
+/// `nir_src_float_cvt_bits` (:7-28): whether every use of `d` converts it
+/// to `bits` (`f2f16` or `f2fmp` to 16, `f2f32` to 32), and whether one
+/// of them is an `f2fmp`.
+fn uses_are_all_cvt(sh: &Shader, d: super::DefId, bits: u8) -> (bool, bool) {
+    let mut is_mp = false;
+    for s in sh.foreach_use_including_if(d) {
+        let b = match sh.src_parent(s) {
+            super::Parent::Instr(u) => match alu_op(sh, u) {
+                Some(NirOp::F2f16) => 16,
+                Some(NirOp::F2fmp) => {
+                    is_mp = true;
+                    16
+                }
+                Some(NirOp::F2f32) => 32,
+                _ => 0,
+            },
+            _ => 0,
         };
-        if !fusable {
-            return Ok(());
+        if b != bits {
+            return (false, is_mp);
+        }
+    }
+    (true, is_mp)
+}
+
+/// `pan_nir_fuse_io_cvt` (pan_nir_fuse_io_cvt.c:81-175): a float texture
+/// look-up whose every use converts it to the other size takes that size
+/// (`fuse_tex_instr`, :125-145; after an `f2fmp` use an `f2f32` is put
+/// back, `reinsert_mp_cvt`, :44-53). Refused before any change: a
+/// mediump `load_var_pan` or `load_var_buf_pan` whose every use converts
+/// it (`fuse_io_instr`, :81-123, not ported; `load_var_flat_pan` is not
+/// in the table).
+fn fuse_io_cvt(sh: &mut Shader) -> R<bool> {
+    const PASS: &str = "pan_nir_fuse_io_cvt";
+    each(sh, &mut |i| {
+        if let Kind::Intrinsic { op: NirIntrinsic::LoadVarPan | NirIntrinsic::LoadVarBufPan, .. } = sh.instr(i).kind {
+            let d = sh.instr(i).def;
+            let other = if sh.def(d).bits == 32 { 16 } else { 32 };
+            if sh.io_semantics(i).is_some_and(|io| io.medium_precision) && uses_are_all_cvt(sh, d, other).0 {
+                return refuse(PASS, "a mediump varying load whose every use converts it");
+            }
+        }
+        Ok(())
+    })?;
+    super::nir_builder::instructions_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
+        let Kind::Tex(n) = sh.instr(i).kind else { return Ok(false) };
+        if sh.tex(n).dest_type.base() != AluType::FLOAT {
+            return Ok(false);
         }
         let d = sh.instr(i).def;
         let other = if sh.def(d).bits == 32 { 16 } else { 32 };
-        let mut all_cvt = true;
-        for s in sh.foreach_use_including_if(d) {
-            let bits = match sh.src_parent(s) {
-                super::Parent::Instr(u) => match alu_op(sh, u) {
-                    Some(NirOp::F2f16 | NirOp::F2fmp) => 16,
-                    Some(NirOp::F2f32) => 32,
-                    _ => 0,
-                },
-                _ => 0,
-            };
-            all_cvt &= bits == other;
+        let (all, is_mp) = uses_are_all_cvt(sh, d, other);
+        if !all {
+            return Ok(false);
         }
-        if all_cvt {
-            return refuse(pass, "a load or look-up whose every use converts it");
+        sh.def_mut(d).bits = other;
+        sh.tex_mut(n).dest_type = AluType(AluType::FLOAT.0 | other);
+        if is_mp {
+            let up = Builder::at(sh, Cursor::AfterInstr(i)).alu(NirOp::F2f32, &[d.into()])?;
+            sh.def_rewrite_uses_after(d, up);
         }
-        Ok(())
+        Ok(true)
     })
 }
 
@@ -2273,6 +2299,124 @@ impl main {
     32    %33 = load_const (0x00000000 = 0.000000)
     32    %34 = load_const (0x00000000 = 0.000000)
     32    %35 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+    /// A 16-bit look-up whose every use is an `f2f32` becomes a 32-bit
+    /// one (`fuse_tex_instr`); the conversions stay for
+    /// nir_opt_algebraic. gm2_fclane_2 (fragment), Mesa's print before and
+    /// after `pan_nir_fuse_io_cvt`.
+    #[test]
+    fn a_look_up_takes_the_size_its_uses_convert_to() {
+        parse::check(Stage::Fragment, FUSE_BEFORE, Some(FUSE_AFTER), &mut fuse_io_cvt);
+    }
+
+    const FUSE_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D s0 (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none lowp sampler2D s1 (1, 1, 1)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec4 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xyzw, 1, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR2 (VARYING_SLOT_VAR2.xy, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000010 = 0.000000 = 16)
+    32x4   %2 = @load_var_buf_pan (%1 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    32     %3 = load_const (0x00000020 = 0.000000 = 32)
+    32x2   %4 = @load_var_buf_pan (%3 (0x20), %0) (src_type=float32, io location=34 slots=1)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x4   %6 = @load_var_buf_pan (%5 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32x2   %7 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    32x2   %8 = vec2 %6.x, %6.y
+    16x4   %9 = (float16)tex %7 (0x20001800, 0x0) (texture_handle), %8 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x20, 2D
+    32    %10 = f2f32 %9.x
+    32    %11 = f2f32 %9.y
+    32    %12 = f2f32 %9.z
+    32    %13 = f2f32 %9.w
+    32    %14 = fadd %2.w, %2.x
+    32    %15 = fadd %4.x, %2.y
+    32    %16 = fadd %4.y, %2.z
+    32x2  %17 = load_const (0x20011801, 0x00000000) = (536942593, 0)
+    32x2  %18 = vec2 %6.z, %6.w
+    16x4  %19 = (float16)tex %17 (0x20011801, 0x0) (texture_handle), %18 (backend1), 67108865 (texture), 50331649 (sampler), backend_flags=0x20, 2D
+    32    %20 = f2f32 %19.x
+    32    %21 = f2f32 %19.y
+    32    %22 = f2f32 %19.z
+    32    %23 = fadd %14, %20
+    32    %24 = fadd %15, %21
+    32    %25 = fadd %16, %22
+    32    %26 = fmul %23, %10
+    32    %27 = fmul %24, %11
+    32    %28 = fmul %25, %12
+    32    %29 = fmul %2.x, %2.x
+    32    %30 = load_const (0xbe99999a = -0.300000)
+    32    %31 = fadd %13, %30 (-0.300000)
+    32    %32 = fadd %31, %29
+    16    %33 = f2fmp %26
+    16    %34 = f2fmp %27
+    16    %35 = f2fmp %28
+    16    %36 = f2fmp %32
+    32    %37 = @load_cumulative_coverage_pan
+    32    %38 = @atest_pan (%37, %36)
+    16x4  %39 = vec4 %33, %34, %35, %36
+    64    %40 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%38, %40, %39) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    const FUSE_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000010 = 0.000000 = 16)
+    32x4   %2 = @load_var_buf_pan (%1 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    32     %3 = load_const (0x00000020 = 0.000000 = 32)
+    32x2   %4 = @load_var_buf_pan (%3 (0x20), %0) (src_type=float32, io location=34 slots=1)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x4   %6 = @load_var_buf_pan (%5 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32x2   %7 = load_const (0x20001800, 0x00000000) = (536877056, 0)
+    32x2   %8 = vec2 %6.x, %6.y
+    32x4   %9 = (float32)tex %7 (0x20001800, 0x0) (texture_handle), %8 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x20, 2D
+    32    %10 = f2f32 %9.x
+    32    %11 = f2f32 %9.y
+    32    %12 = f2f32 %9.z
+    32    %13 = f2f32 %9.w
+    32    %14 = fadd %2.w, %2.x
+    32    %15 = fadd %4.x, %2.y
+    32    %16 = fadd %4.y, %2.z
+    32x2  %17 = load_const (0x20011801, 0x00000000) = (536942593, 0)
+    32x2  %18 = vec2 %6.z, %6.w
+    32x4  %19 = (float32)tex %17 (0x20011801, 0x0) (texture_handle), %18 (backend1), 67108865 (texture), 50331649 (sampler), backend_flags=0x20, 2D
+    32    %20 = f2f32 %19.x
+    32    %21 = f2f32 %19.y
+    32    %22 = f2f32 %19.z
+    32    %23 = fadd %14, %20
+    32    %24 = fadd %15, %21
+    32    %25 = fadd %16, %22
+    32    %26 = fmul %23, %10
+    32    %27 = fmul %24, %11
+    32    %28 = fmul %25, %12
+    32    %29 = fmul %2.x, %2.x
+    32    %30 = load_const (0xbe99999a = -0.300000)
+    32    %31 = fadd %13, %30 (-0.300000)
+    32    %32 = fadd %31, %29
+    16    %33 = f2fmp %26
+    16    %34 = f2fmp %27
+    16    %35 = f2fmp %28
+    16    %36 = f2fmp %32
+    32    %37 = @load_cumulative_coverage_pan
+    32    %38 = @atest_pan (%37, %36)
+    16x4  %39 = vec4 %33, %34, %35, %36
+    64    %40 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%38, %40, %39) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
                 // succs: b1
     block b1:
 }
@@ -2971,7 +3115,7 @@ impl main {{
     }
 
     #[test]
-    fn a_mediump_varying_load_is_refused_by_the_fusion_guard_when_every_use_converts_it() {
+    fn a_mediump_varying_load_is_refused_by_the_fusion_when_every_use_converts_it() {
         let load = |b: &mut Builder| {
             let off = b.imm(32, 0).unwrap();
             let bary = b.intrinsic(NirIntrinsic::LoadBarycentricPixel, 0, 32, &[], &[]).unwrap();
@@ -2986,7 +3130,7 @@ impl main {{
             let mut b = Builder::at(sh, at);
             let v = load(&mut b);
             b.alu(NirOp::Fadd, &[v.into(), v.into()]).unwrap();
-            assert_eq!(fuse_io_cvt_finds_nothing(sh, "pan_nir_fuse_io_cvt"), Ok(()));
+            assert_eq!(fuse_io_cvt(sh), Ok(false));
         });
         /* its only use an f2f16: Mesa loads at 16 bits */
         with_shader(&mut |sh| {
@@ -2995,8 +3139,8 @@ impl main {{
             let v = load(&mut b);
             b.alu(NirOp::F2f16, &[v.into()]).unwrap();
             assert_eq!(
-                fuse_io_cvt_finds_nothing(sh, "pan_nir_fuse_io_cvt"),
-                refused("pan_nir_fuse_io_cvt", "a load or look-up whose every use converts it")
+                fuse_io_cvt(sh).map(|_| ()),
+                refused("pan_nir_fuse_io_cvt", "a mediump varying load whose every use converts it")
             );
         });
     }
