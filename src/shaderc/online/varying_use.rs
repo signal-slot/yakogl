@@ -330,8 +330,8 @@ impl<'x, 'a> Scan<'x, 'a> {
                 Some(u) if u == used => {}
                 Some(_) => {
                     return refuse(
-                        "a constant condition whose value the scan does not work out (a built-in of the C \
-                         library) and on which a varying's use depends",
+                        "a constant condition whose value the scan does not work out (a built-in it does not \
+                         fold) and on which a varying's use depends",
                     )
                 }
             }
@@ -1484,7 +1484,7 @@ type Libm = fn(f32, f32) -> f32;
 
 /// A built-in whose GLSL IR body is one operation that Mesa folds on
 /// constants with the host's C library (`ir_expression_operation.py`:
-/// exp2f, log2f :457-458, sinf, cosf :568-569, powf :725), as its arity and
+/// expf, logf :455-456, exp2f, log2f :457-458, sinf, cosf :568-569, powf :725), as its arity and
 /// glibc 2.44's function. The Mali back end carries the exact port
 /// (`mali::snir::fold_libm`, built where `mali::snir` is, the only reader
 /// of this scan); elsewhere, none: [`Scan::eval_builtin`] falls back to
@@ -1493,6 +1493,8 @@ type Libm = fn(f32, f32) -> f32;
 fn libm(name: &str) -> Option<(usize, Libm)> {
     use super::mali::snir::fold_libm as c;
     Some(match name {
+        "exp" => (1, |x, _| c::expf(x)),
+        "log" => (1, |x, _| c::logf(x)),
         "exp2" => (1, |x, _| c::exp2f(x)),
         "log2" => (1, |x, _| c::log2f(x)),
         "sin" => (1, |x, _| c::sinf(x)),

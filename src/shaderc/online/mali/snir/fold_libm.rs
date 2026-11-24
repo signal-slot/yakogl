@@ -2,21 +2,24 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2017-2018 Arm Ltd.
 //
-// Ports of glibc 2.44's sinf, cosf, exp2f, log2f and powf
+// Ports of glibc 2.44's sinf, cosf, exp2f, log2f, powf, expf and logf
 // (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT; LICENSES/MIT.txt).
 //
 //! glibc's binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf`, which Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call
-//! (fold_helpers.rs). They are not correctly rounded, so the folds must run
-//! glibc's own algorithm to give its bits.
+//! (fold_helpers.rs), and `expf` and `logf`, which GLSL IR's folds of `exp`
+//! and `log` call (read by the varyings scan, varying_use.rs). They are not
+//! correctly rounded, so the folds must run glibc's own algorithm to give
+//! its bits.
 //!
 //! On x86-64 glibc picks the variants built with `-mfma -mavx2` when the CPU
 //! has FMA and AVX2 (sysdeps/x86_64/fpu/multiarch/*-fma.c), the reference
 //! host's case: GCC contracts each `a * b + c` of these files into one fused
 //! multiply-add, which rounds once. Each `fma` below is one of those
 //! (checked against the disassembly of libm.so.6's `__sinf_fma`,
-//! `__exp2f_fma`, `__log2f_fma` and `__powf_fma`); every other operation is
-//! a plain double one. The tables are glibc's, as bit patterns.
+//! `__exp2f_fma`, `__log2f_fma`, `__powf_fma`, `__expf_fma` and
+//! `__logf_fma`); every other operation is a plain double one. The tables
+//! are glibc's, as bit patterns.
 
 use super::fold_helpers::{add32, div32, fma64, mul32, sub32};
 
@@ -175,6 +178,111 @@ pub(crate) fn log2f(x: f32) -> f32 {
     let y = fma(LOG2F_POLY[0], r2, y);
     let p = fma(LOG2F_POLY[3], r, y0);
     fma(y, r2, p) as f32
+}
+
+/* ---- e_expf.c (with e_exp2f_data.c's tables) ---- */
+
+/// `invln2_scaled`: 0x1.71547652b82fep+0 * 32
+const EXPF_INVLN2_SCALED: f64 = d(0x40471547652b82fe);
+/// `poly_scaled`: e_exp2f_data.c's poly divided by 32^3, 32^2 and 32
+const EXPF_POLY_SCALED: [f64; 3] = [d(0x3ebc6af84b912394), d(0x3f2ebfce50fac4f3), d(0x3f962e42ff0c52d6)];
+/// `shift`: 0x1.8p+52
+const EXPF_SHIFT: f64 = d(0x4338000000000000);
+
+/// glibc 2.44 `expf` (sysdeps/ieee754/flt-32/e_expf.c:52-105). `__expf_fma`
+/// fuses both products of `z = InvLn2N * xd` into their two users
+/// (`kd = z + SHIFT`, `r = z - kd`) and the three of the polynomial.
+#[inline(never)]
+pub(crate) fn expf(x: f32) -> f32 {
+    let abstop = top12(x) & 0x7ff;
+    if abstop >= top12(88.0) {
+        if x.to_bits() == f32::NEG_INFINITY.to_bits() {
+            return 0.0;
+        }
+        if abstop >= top12(f32::INFINITY) {
+            return add32(x, x);
+        }
+        if x > f32::from_bits(0x42b1_7217) {
+            /* 0x1.62e42ep6f: log(0x1p128) */
+            return oflowf(false);
+        }
+        if x < f32::from_bits(0xc2cf_f1b4) {
+            /* -0x1.9fe368p6f: log(0x1p-150) */
+            return uflowf(false);
+        }
+        if x < f32::from_bits(0xc2ce_8ecf) {
+            /* -0x1.9d1d9ep6f: log(0x1p-149) */
+            return may_uflowf(false);
+        }
+    }
+    let xd = f64::from(x);
+    let mut kd = fma(EXPF_INVLN2_SCALED, xd, EXPF_SHIFT);
+    let ki = kd.to_bits();
+    kd -= EXPF_SHIFT;
+    let r = fma(EXPF_INVLN2_SCALED, xd, -kd);
+    let t = EXP2F_TAB[(ki % 32) as usize].wrapping_add(ki << 47);
+    let s = f64::from_bits(t);
+    let c = &EXPF_POLY_SCALED;
+    let z = fma(c[0], r, c[1]);
+    let r2 = r * r;
+    let y = fma(c[2], r, 1.0);
+    let y = fma(z, r2, y);
+    (y * s) as f32
+}
+
+/* ---- e_logf.c, e_logf_data.c ---- */
+
+/// (invc, logc); invc is log2f's, logc the natural logarithm of c.
+#[rustfmt::skip]
+const LOGF_TAB: [(u64, u64); 16] = [
+    (0x3ff661ec79f8f3be, 0xbfd57bf7808caade), (0x3ff571ed4aaf883d, 0xbfd2bef0a7c06ddb),
+    (0x3ff49539f0f010b0, 0xbfd01eae7f513a67), (0x3ff3c995b0b80385, 0xbfcb31d8a68224e9),
+    (0x3ff30d190c8864a5, 0xbfc6574f0ac07758), (0x3ff25e227b0b8ea0, 0xbfc1aa2bc79c8100),
+    (0x3ff1bb4a4a1a343f, 0xbfba4e76ce8c0e5e), (0x3ff12358f08ae5ba, 0xbfb1973c5a611ccc),
+    (0x3ff0953f419900a7, 0xbfa252f438e10c1e), (0x3ff0000000000000, 0x0000000000000000),
+    (0x3fee608cfd9a47ac, 0x3faaa5aa5df25984), (0x3feca4b31f026aa0, 0x3fbc5e53aa362eb4),
+    (0x3feb2036576afce6, 0x3fc526e57720db08), (0x3fe9c2d163a1aa2d, 0x3fcbc2860d224770),
+    (0x3fe886e6037841ed, 0x3fd1058bc8a07ee1), (0x3fe767dcf5534862, 0x3fd4043057b6ee09),
+];
+/// 0x1.62e42fefa39efp-1
+const LOGF_LN2: f64 = d(0x3fe62e42fefa39ef);
+const LOGF_POLY: [f64; 3] = [d(0xbfd00ea348b88334), d(0x3fd5575b0be00b6a), d(0xbfdffffef20a4123)];
+
+/// glibc 2.44 `logf` (sysdeps/ieee754/flt-32/e_logf.c:39-87). `__logf_fma`
+/// fuses `z * invc - 1`, `k * Ln2 + logc` and the three products of the
+/// polynomial; `y0 + r` stays a plain add.
+#[inline(never)]
+pub(crate) fn logf(x: f32) -> f32 {
+    let mut ix = x.to_bits();
+    if ix == 0x3f80_0000 {
+        return 0.0;
+    }
+    if ix.wrapping_sub(0x0080_0000) >= 0x7f80_0000 - 0x0080_0000 {
+        if ix.wrapping_mul(2) == 0 {
+            return divzerof(true);
+        }
+        if ix == 0x7f80_0000 {
+            return x;
+        }
+        if ix & 0x8000_0000 != 0 || ix.wrapping_mul(2) >= 0xff00_0000 {
+            return invalidf(x);
+        }
+        ix = mul32(x, f32::from_bits(0x4b00_0000)).to_bits(); /* 0x1p23f */
+        ix = ix.wrapping_sub(23 << 23);
+    }
+    let tmp = ix.wrapping_sub(OFF);
+    let i = ((tmp >> 19) % 16) as usize;
+    let k = (tmp as i32) >> 23;
+    let iz = ix.wrapping_sub(tmp & 0xff80_0000);
+    let (invc, logc) = (d(LOGF_TAB[i].0), d(LOGF_TAB[i].1));
+    let z = f64::from(f32::from_bits(iz));
+    let r = fma(z, invc, -1.0);
+    let y0 = fma(f64::from(k), LOGF_LN2, logc);
+    let a = &LOGF_POLY;
+    let r2 = r * r;
+    let y = fma(a[1], r, a[2]);
+    let y = fma(a[0], r2, y);
+    fma(y, r2, y0 + r) as f32
 }
 
 /* ---- e_powf.c ---- */
