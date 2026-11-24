@@ -68,6 +68,10 @@ INTRINSICS = [
     # look-up's coordinate (pan_nir_lower_tex.c:67-104 build_cube_coord2_face,
     # bi_emit_intrinsic, bifrost_compile.c:2109-2137)
     'cubeface_pan', 'cube_ssel_pan', 'cube_tsel_pan',
+    # the registers of the loop passes (step S7x): nir_opt_loop, nir_opt_if
+    # and nir_opt_loop_unroll lower phis to them and back to SSA within one
+    # pass (nir_from_ssa.c:1075-1200, nir_lower_reg_intrinsics_to_ssa.c)
+    'decl_reg', 'load_reg', 'store_reg',
     # the blend shader (pan_blend.c)
     'load_blend_input_pan', 'load_sample_id', 'load_tile_pan', 'blend_return_pan',
 ]
