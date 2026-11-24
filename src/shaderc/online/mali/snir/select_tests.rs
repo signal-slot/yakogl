@@ -24,7 +24,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::super::tests::{region, Region};
-use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, Marks, MAX_CODE_WORDS};
+use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks, MAX_CODE_WORDS};
 use super::io_fs::FsInfo;
 use super::select::{fs_variant, ubo_layout, vs_variant, FsLoad, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
@@ -397,6 +397,27 @@ fn the_idvs_output_test_is_refused_by_its_intrinsic() {
         r,
         Err(PassError::Refused { pass: "bi_emit_instr", shape: "an intrinsic other than the vertex ones of step 1" })
     );
+}
+
+/// The no_psiz copy's NOP stays in the point size store's block
+/// (`bi_before_instr(write)`, bifrost_compile.c:4740-4747) when the store
+/// ends a block: a branch to the next block then lands after it, as in
+/// Mesa's program.
+#[test]
+fn the_no_psiz_nop_stays_in_the_store_s_block() {
+    use super::super::bir::{flow, Access, Ins, Op};
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = Arena::new(&mut buf);
+    let mut p = prog(&arena).unwrap();
+    let b1 = p.new_block().unwrap();
+    let mut store = Ins::new(Op::StoreI16 { access: Access::Istream }, &[], &[]);
+    store.flow = flow::WAIT0;
+    p.push(store).unwrap();
+    p.cur = b1;
+    p.push(Ins::nop(flow::NONE)).unwrap();
+    assert_eq!(remove_psiz_write(&mut p), Ok(true));
+    assert_eq!((p.as_slice()[0].op, p.as_slice()[0].flow, p.as_slice()[0].block), (Op::Nop, flow::WAIT0, 0));
+    assert_eq!(p.block_start(b1), 1);
 }
 
 /* ---- the fragment stage (S11c) ------------------------------------- */
