@@ -1068,18 +1068,29 @@ fn finish_tail(
 
 /// The position program without its point size store, packed into `out`
 /// (bifrost_compile.c:4724-4750): the store is removed, a NOP keeping its
-/// flow control in its place when it had any; nothing is scheduled again.
-/// The words written, 0 for a program with no point size store.
+/// flow control in its place when it had any (`bi_before_instr(write)`:
+/// in the store's own block, also when it ended a block of a program with
+/// control flow); nothing is scheduled again. The words written, 0 for a
+/// program with no point size store.
 fn no_psiz_copy(p: &mut Prog<'_>, out: &mut [u64]) -> Result<usize, MaliError> {
-    let Some(at) = p.as_slice().iter().position(|i| matches!(i.op, bir::Op::StoreI16 { .. })) else {
+    if !remove_psiz_write(p)? {
         return Ok(0);
-    };
-    let flow = p.as_slice()[at].flow;
-    p.remove(at);
-    if flow != bir::flow::NONE {
-        p.insert(at, Ins::nop(flow))?;
     }
     pack::pack(p, out)
+}
+
+/// [`no_psiz_copy`]'s edit: the first point size store removed, a NOP with
+/// its flow control in its place; false when there is none.
+fn remove_psiz_write(p: &mut Prog<'_>) -> Result<bool, MaliError> {
+    let Some(at) = p.as_slice().iter().position(|i| matches!(i.op, bir::Op::StoreI16 { .. })) else {
+        return Ok(false);
+    };
+    let (flow, block) = (p.as_slice()[at].flow, p.as_slice()[at].block);
+    p.remove(at);
+    if flow != bir::flow::NONE {
+        p.insert_in(at, Ins::nop(flow), block)?;
+    }
+    Ok(true)
 }
 
 /// The longest code one stage makes: three programs of [`bir::MAX_INSTRS`]
