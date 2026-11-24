@@ -418,7 +418,7 @@ fn select_alu(s: &mut Sel<'_, '_>, p: &mut Prog<'_>, i: u16, op: N) -> Result<V,
 /// pan_blend_cso.c:135-139), no helper analysis
 /// (bi_helper_invocations.c:178), the blend register allocation and flow.
 fn finish<'s>(mut p: Prog<'_>, out: &'s mut [u64], scratch: &Arena<'_>) -> Result<BlendShader<'s>, MaliError> {
-    opt::mod_prop_forward(&mut p);
+    opt::mod_prop_forward(&mut p)?;
     opt::mod_prop_backward(&mut p);
     opt::dce(&mut p);
     opt::lower_opt_instructions(&mut p);

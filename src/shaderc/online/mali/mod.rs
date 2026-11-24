@@ -967,7 +967,7 @@ fn finish_passes(
 ) -> Result<Compiled, MaliError> {
     fau::push_ubo(p, fau_layout, fragment, ubo)?;
     /* bifrost_compile.c `bi_compile_variant_nir`, in its order */
-    opt::mod_prop_forward(p);
+    opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
     opt::dce(p);
     finish_tail(p, fau_layout, fragment, false, scratch, out, marks)
@@ -1011,7 +1011,7 @@ fn early_passes_nir(
     while opt::constant_fold(p)? {
         opt::copy_prop(p, scratch, false)?;
     }
-    opt::mod_prop_forward(p);
+    opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
     opt::dce(p);
     opt::cse(p);
