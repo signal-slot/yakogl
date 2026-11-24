@@ -17304,7 +17304,8 @@ mod origin_tests {
     /// Recording the table changes nothing else of the module, the
     /// precision tables included (docs/notes/mali-shader-nir.md, section
     /// 4.4), on every stage of every committed Mali reference pair; and
-    /// `relocate` moves the table with the module.
+    /// `relocate` moves the table with the module. The record of the
+    /// varyings' use (`varying_use.rs`) is made with it and kept alike.
     #[test]
     fn the_table_moves_nothing_else_on_the_reference_pairs() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
@@ -17326,12 +17327,14 @@ mod origin_tests {
                         .map_err(|e| format!("{}: {}", e.tok, e.msg))?;
                     let before: Vec<ir::Origin> = l.module.origin.to_vec();
                     let splat: Vec<ir::Splat> = l.module.splat.to_vec();
+                    let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
                     assert_eq!(l.module.splat, &splat[..], "{n}.{ext}: relocate keeps the splat table");
+                    assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
-                    let rest = ir::Module { origin: &[], origin_args: &[], splat: &[], ..l.module };
+                    let rest = ir::Module { origin: &[], origin_args: &[], splat: &[], varying_use: &[], ..l.module };
                     Ok((format!("{rest:?}"), before, args))
                 };
                 let without = lower(&mut buf, false);
