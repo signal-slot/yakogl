@@ -3372,6 +3372,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::F16ToF32 => "F16_TO_F32",
         O::F16ToS32 => "F16_TO_S32",
         O::U8ToF32 => "U8_TO_F32",
+        O::U8ToU32 => "U8_TO_U32",
         O::V2f32ToV2f16 => "V2F32_TO_V2F16",
         O::MkvecV2i16 => "MKVEC_V2I16",
         O::IaddV2u16 => "IADD_V2U16",
@@ -3413,7 +3414,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
 
 /// Every op of [`bir::Op`], one value per variant (each width of LD_PKA);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 105] = {
+const ALL_OPS: [bir::Op; 106] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3482,6 +3483,7 @@ const ALL_OPS: [bir::Op; 105] = {
         O::F16ToF32,
         O::F16ToS32,
         O::U8ToF32,
+        O::U8ToU32,
         O::V2f32ToV2f16,
         O::MkvecV2i16,
         O::IaddV2u16,

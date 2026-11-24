@@ -2305,6 +2305,7 @@ impl<'s> Nir<'s> {
                 | Alu::Ineg
                 | Alu::U2f
                 | Alu::F2u
+                | Alu::Extract8(_)
                 | Alu::Extract16(_)
                 | Alu::B2i
                 | Alu::Ucmp(_)

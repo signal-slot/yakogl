@@ -254,18 +254,21 @@ pub fn mod_prop_forward(p: &mut Prog<'_>) -> Result<(), MaliError> {
 }
 
 /// `bi_fuse_small_int_to_f32` (bi_opt_mod_props.c:143-181, arch 10's
-/// `small_replacement`): `U32_TO_F32` or `S32_TO_F32` of a `U16_TO_U32` is
-/// `U16_TO_F32` of the half the `U16_TO_U32` reads (an fp32 holds every
-/// 16-bit integer exactly, so the rounding does not matter; the user's
-/// source is the widened word whole). The signed and 8-bit patterns
-/// (`S8_TO_S32`, `S16_TO_S32`, `U8_TO_U32` inside) need conversions the
-/// BIR has not: refused. Mesa fuses whatever else reads the inner value.
+/// `small_replacement`): `U32_TO_F32` or `S32_TO_F32` of a `U16_TO_U32` or
+/// a `U8_TO_U32` is `U16_TO_F32` or `U8_TO_F32` of the half or the byte
+/// the inner conversion reads (an fp32 holds every 16-bit integer
+/// exactly, so the rounding does not matter; the user's source is the
+/// widened word whole). The signed patterns (`S8_TO_S32`, `S16_TO_S32`
+/// inside) need conversions the BIR has not: refused (the BIR has no
+/// `S8_TO_S32` either, so that one cannot arise). Mesa fuses whatever
+/// else reads the inner value.
 fn small_int_to_f32(inner: Op, outer: Op) -> Result<Option<Op>, MaliError> {
     if !matches!(outer, Op::U32ToF32 | Op::S32ToF32) {
         return Ok(None);
     }
     match inner {
         Op::U16ToU32 => Ok(Some(Op::U16ToF32)),
+        Op::U8ToU32 => Ok(Some(Op::U8ToF32)),
         Op::S16ToS32 if outer == Op::S32ToF32 => Err(MaliError::BirLacksOp),
         _ => Ok(None),
     }
@@ -991,8 +994,8 @@ mod early {
     /// `build_mkvec_v4i8_to` (:104-207) on Valhall (arch 10): the
     /// instructions that make the four bytes `src` (each a byte lane) into
     /// `dst`, in program order (the last form takes a temporary of `p`). A
-    /// form whose instruction the BIR does not have (`U8_TO_U32`,
-    /// `V2U8_TO_V2U16`, `LSHIFT_OR.v4i8`) is refused
+    /// form whose instruction the BIR does not have (`V2U8_TO_V2U16`,
+    /// `LSHIFT_OR.v4i8`) is refused
     /// ([`MaliError::BirLacksOp`]); so is a swizzle of one word's bytes
     /// that is no 16-bit one, where Mesa asks whether `LSHIFT_OR.v4i8`
     /// takes it.
@@ -1013,9 +1016,12 @@ mod early {
             }
             return Ok(([Ins::new(Op::MovI32, &[dst], &[Src::of(Idx::Const(v32))]), nop], 1));
         }
-        /* U8_TO_U32, V2U8_TO_V2U16 (:131-148) */
+        /* U8_TO_U32 (:127-129), V2U8_TO_V2U16 (:131-148) */
         let zero = |k: usize| is_zero(&src[k]);
-        if (zero(1) && zero(2) && zero(3)) || (src[0].idx == src[2].idx && zero(1) && zero(3)) {
+        if zero(1) && zero(2) && zero(3) {
+            return Ok(([Ins::new(Op::U8ToU32, &[dst], &[src[0]]), nop], 1));
+        }
+        if src[0].idx == src[2].idx && zero(1) && zero(3) {
             return Err(MaliError::BirLacksOp);
         }
         if src.iter().all(|s| s.idx == src[0].idx) {
@@ -2003,12 +2009,17 @@ mod early {
             assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::IaddV2u16, &[3], &[v(1).swz(Swz::H10), k(0)])]);
         }
 
-        /// A byte with three zero bytes above it is `U8_TO_U32`, which the
-        /// BIR does not have: refused, never another form.
+        /// A byte with three zero bytes above it is `U8_TO_U32` of the byte;
+        /// a byte and a byte of the same word in bytes 0 and 2, zeros
+        /// between, is `V2U8_TO_V2U16`, which the BIR does not have:
+        /// refused, never another form.
         #[test]
         fn a_byte_vector_of_a_form_the_bir_lacks_is_refused() {
             let prog =
                 [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), k(0).swz(Swz::B0), k(0).swz(Swz::B0)])];
+            assert_eq!(lower_mkvec(&prog, 4).unwrap(), [i(Op::U8ToU32, &[3], &[v(1).swz(Swz::B1)])]);
+            let prog =
+                [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), v(1).swz(Swz::B3), k(0).swz(Swz::B0)])];
             assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
         }
 
