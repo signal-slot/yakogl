@@ -51,6 +51,9 @@ use super::{
 
 const PASS: &str = "gl_nir_lower_packed_varyings";
 
+/// `INTERP_MODE_FLAT` (shader_enums.h).
+const INTERP_MODE_FLAT: u8 = 2;
+
 type R<T> = Result<T, PassError>;
 
 fn refuse<T>(shape: &'static str) -> R<T> {
@@ -379,6 +382,11 @@ fn lower_varying(
 fn packed_varying_deref(st: &mut State, b: &mut Builder, location: i32, v: VarId, name: &str) -> R<DefId> {
     let slot = (location - VAR0) as usize;
     let unpacked = *b.sh.var(v);
+    /* a flat varying packs into an integer vector of interpolation flat
+     * (:277-299), which this port does not make */
+    if unpacked.interpolation == INTERP_MODE_FLAT {
+        return refuse("a flat varying (its packed variable is an integer vector)");
+    }
     if st.packed[slot].is_none() {
         let full = Name::of(&["packed:", name])?;
         let packed = Var {
