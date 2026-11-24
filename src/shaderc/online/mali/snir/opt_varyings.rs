@@ -33,8 +33,8 @@
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
 use super::{
-    divergence_analysis, fp, metadata, mode, Builder, Cursor, DefId, DerefType, InstrId, IoSemantics, Kind, NirIndex,
-    NirIntrinsic, NirOp, PassError, Shader, Stage,
+    divergence_analysis, fp, metadata, mode, Builder, Cursor, DefId, DerefType, InstrId, IoSemantics, Ix, Kind,
+    NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -165,6 +165,22 @@ struct Linkage<'l> {
     flat32: Bits,
     interp_fp32_qual: [Bits; NUM_INTERP_QUALIFIERS],
     signed_zero: Bits,
+}
+
+impl<'l> Linkage<'l> {
+    fn new(slot: &'l mut [Slot]) -> Linkage<'l> {
+        Linkage {
+            slot,
+            can_move_uniforms: false,
+            can_move_ubos: false,
+            removable: Bits::default(),
+            output_equal: Bits::default(),
+            convergent32: Bits::default(),
+            flat32: Bits::default(),
+            interp_fp32_qual: [Bits::default(); NUM_INTERP_QUALIFIERS],
+            signed_zero: Bits::default(),
+        }
+    }
 }
 
 /// `get_scalar_16bit_slot` (:619-623) of an IO intrinsic.
@@ -459,17 +475,7 @@ fn remove_dead_varyings(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, prog
 /// `remove_dead_varyings`. Its regathering is for shrunk arrays only.
 fn init_linkage<'a>(vs: &mut Shader<'_, 'a>, fs: &mut Shader, progress: &mut Progress) -> R<Linkage<'a>> {
     let slot = vs.arena.alloc_filled(NUM_SCALAR_SLOTS, Slot::EMPTY).map_err(|_| MaliError::OutOfScratch)?;
-    let mut lk = Linkage {
-        slot,
-        can_move_uniforms: false,
-        can_move_ubos: false,
-        removable: Bits::default(),
-        output_equal: Bits::default(),
-        convergent32: Bits::default(),
-        flat32: Bits::default(),
-        interp_fp32_qual: [Bits::default(); NUM_INTERP_QUALIFIERS],
-        signed_zero: Bits::default(),
-    };
+    let mut lk = Linkage::new(slot);
     gather_inputs(fs, &mut lk)?;
     gather_outputs(vs, &mut lk)?;
     determine_movability(vs, fs, &mut lk);
@@ -625,16 +631,21 @@ fn clear_pass_flags(sh: &mut Shader) {
     }
 }
 
-/// `uses_preserve_nans` (:1094-1109): whether a use of `d` keeps NaNs (an
-/// `if`, an instruction other than ALU, an ALU instruction that preserves
-/// NaNs).
+/// `uses_preserve_nans` (:1094-1109) as Mesa writes it: an `if` use
+/// keeps NaNs; for an instruction use it asks `nir_src_is_alu(*use)`,
+/// which tests the def the source reads (nir.h:3164-3167), that is `d`
+/// itself, and asks `nir_alu_instr_is_nan_preserve` of `d`'s own ALU
+/// instruction. So `d` keeps NaNs as soon as it has a use, unless it is an
+/// ALU instruction that does not preserve NaNs (an IO load here never
+/// is).
 fn uses_preserve_nans(sh: &Shader, d: DefId) -> bool {
+    let own = match sh.instr(sh.def_instr(d)).kind {
+        Kind::Alu { fp_math_ctrl, .. } => Some(fp_math_ctrl & fp::PRESERVE_NAN != 0),
+        _ => None,
+    };
     sh.foreach_use_including_if(d).any(|s| match sh.src_parent(s) {
         super::Parent::If(_) => true,
-        super::Parent::Instr(u) => match sh.instr(u).kind {
-            Kind::Alu { fp_math_ctrl, .. } => fp_math_ctrl & fp::PRESERVE_NAN != 0,
-            _ => true,
-        },
+        super::Parent::Instr(_) => own.unwrap_or(true),
     })
 }
 
@@ -785,10 +796,10 @@ fn link_no_signed_zero(vs: &mut Shader, lk: &Linkage, progress: &mut Progress) {
 
 /// `tidy_up_convergent_varyings` (:1854-1937) for 32-bit slots: a
 /// convergent slot the fragment shader loads interpolated stays
-/// convergent (it may become flat), one it loads flat stays flat
-/// (`can_mix_convergent_flat_with_interpolated` is off). Not ported yet
-/// past that: a slot left convergent is refused.
-fn tidy_up_convergent_varyings(lk: &mut Linkage) -> R<()> {
+/// convergent only (it may become flat in the compaction), one it loads
+/// flat stays flat (`can_mix_convergent_flat_with_interpolated` is off),
+/// one it does not load is no longer convergent.
+fn tidy_up_convergent_varyings(lk: &mut Linkage) {
     for i in lk.convergent32.ones() {
         let interp = lk.interp_fp32_qual.iter().any(|q| q.test(i));
         if !interp && !lk.flat32.test(i) {
@@ -796,10 +807,12 @@ fn tidy_up_convergent_varyings(lk: &mut Linkage) -> R<()> {
         } else if lk.flat32.test(i) {
             lk.convergent32.clear(i);
         } else {
-            return refuse("a varying that is the same in every vertex");
+            for q in lk.interp_fp32_qual.iter_mut() {
+                q.clear(i);
+            }
+            lk.flat32.clear(i);
         }
     }
-    Ok(())
 }
 
 // ---- backward inter-shader code motion (:3446-4806) ----
@@ -808,22 +821,25 @@ fn tidy_up_convergent_varyings(lk: &mut Linkage) -> R<()> {
 /// shader as far as `update_movable_flags` (:3806-3990) decides: `None`
 /// when it is unmovable (`FLAG_UNMOVABLE`), else whether it is
 /// convergent (`FLAG_INTERP_CONVERGENT`) or interpolated. A constant, an
-/// undef and a uniform load are convergent, an interpolated input load is
-/// interpolated (every input here interpolates alike, so no two sources
+/// undef, a uniform load and the load of a convergent slot are
+/// convergent, another interpolated input load is interpolated (every input here interpolates alike, so no two sources
 /// conflict), and a scalar ALU instruction is movable when each source is
 /// and `can_move_alu_across_interp` (:3734-3787) allows it across an
 /// interpolated source: not exact, no Inf or NaN kept, `fadd`, `fsub`,
 /// `fneg`, `mov`, a product (`fmul`, `ffma`, ...) with a convergent
 /// factor, `fdiv` by a convergent value, `flrp` and `bcsel` by their
 /// rules. A vector ALU instruction and any other intrinsic do not move.
-fn fs_movable(sh: &Shader, d: DefId, depth: u32) -> R<Option<bool>> {
+fn fs_movable(sh: &Shader, lk: &Linkage, d: DefId, depth: u32) -> R<Option<bool>> {
     if depth > 256 {
         return refuse("an expression deeper than 256 instructions");
     }
     let i = sh.def_instr(d);
     match sh.instr(i).kind {
         Kind::LoadConst { .. } | Kind::Undef => Ok(Some(true)),
-        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, .. } => Ok(Some(false)),
+        /* a load of a convergent slot is convergent (:4613-4615) */
+        Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput, .. } => {
+            Ok(Some(lk.convergent32.test(scalar_slot(sh, i))))
+        }
         Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
             let dr = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
             let uniform = matches!(sh.instr(dr).kind, Kind::Deref(x) if x.modes == mode::UNIFORM);
@@ -836,7 +852,7 @@ fn fs_movable(sh: &Shader, d: DefId, depth: u32) -> R<Option<bool>> {
             let n = op.info().num_inputs as u32;
             let mut conv = [true; 4];
             for k in 0..n {
-                match fs_movable(sh, sh.src_def(sh.instr_src(i, k)), depth + 1)? {
+                match fs_movable(sh, lk, sh.src_def(sh.instr_src(i, k)), depth + 1)? {
                     None => return Ok(None),
                     Some(c) => conv[k as usize] = c,
                 }
@@ -877,7 +893,7 @@ fn fs_movable(sh: &Shader, d: DefId, depth: u32) -> R<Option<bool>> {
 /// farthest such post-dominator, `try_move_postdominator`, :4090-4495,
 /// which moves it only when it does not cost a varying more) is not
 /// ported, so `true` means "may": the caller refuses.
-fn may_move_backward(fs: &Shader) -> R<bool> {
+fn may_move_backward(fs: &Shader, lk: &Linkage) -> R<bool> {
     let b = fs.one_block(PASS)?;
     for i in fs.block_instrs(b) {
         if intrinsic_op(fs, i) != Some(NirIntrinsic::LoadInterpolatedInput) {
@@ -888,7 +904,7 @@ fn may_move_backward(fs: &Shader) -> R<bool> {
             if !matches!(fs.instr(u).kind, Kind::Alu { .. }) {
                 continue;
             }
-            if fs_movable(fs, fs.instr(u).def, 0)?.is_some() {
+            if fs_movable(fs, lk, fs.instr(u).def, 0)?.is_some() {
                 return Ok(true);
             }
         }
@@ -910,7 +926,7 @@ fn relocate_slot(
     new_index: usize,
     fs_vec4_type: u8,
     convergent: bool,
-    _progress: &mut Progress,
+    progress: &mut Progress,
 ) -> R<()> {
     let location = vec4_slot(new_index);
     let component = ((new_index % 8) / 2) as i32;
@@ -938,10 +954,65 @@ fn relocate_slot(
             continue;
         }
         if fs_vec4_type == FS_VEC4_TYPE_FLAT {
-            return refuse("a varying that is the same in every vertex");
+            /* a convergent input promoted to flat: load_input in place of
+             * load_interpolated_input (nir_load_input: base and range 0, no
+             * name) */
+            let d = fs.instr(load).def;
+            let bits = fs.def(d).bits;
+            let offset = fs.src_def(fs.instr_src(load, 1));
+            let sem = fs.io_semantics(load).unwrap_or_default();
+            let dest_type = fs.index(load, NirIndex::DestType).unwrap_or(0);
+            let mut b = Builder::at(fs, Cursor::BeforeInstr(load));
+            let flat = b.intrinsic(
+                NirIntrinsic::LoadInput,
+                1,
+                bits,
+                &[offset],
+                &[
+                    Ix::Set(NirIndex::Base, 0),
+                    Ix::Set(NirIndex::Range, 0),
+                    Ix::Set(NirIndex::Component, component),
+                    Ix::Set(NirIndex::DestType, dest_type),
+                    Ix::Io(sem),
+                ],
+            )?;
+            fs.def_rewrite_uses(d, flat);
+            lk.slot[i].loads.at[k] = fs.def_instr(flat);
+            fs.instr_remove(load);
+            progress.consumer = true;
+            /* interpolation made Infs NaNs: the stores do it now */
+            if uses_preserve_nans(fs, flat) {
+                for &st in lk.slot[i].stores.get() {
+                    let value = vs.src_def(vs.instr_src(st, 0));
+                    let mut b = Builder::at(vs, Cursor::BeforeInstr(st));
+                    let repl = build_convert_inf_to_nan(&mut b, value)?;
+                    let s0 = vs.instr_src(st, 0);
+                    vs.src_rewrite(s0, repl);
+                }
+            }
+            continue;
         }
-        if convergent && fs_vec4_type != FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + interp_qualifier(fs, load)? as u8 {
-            return refuse("a varying that is the same in every vertex");
+        /* a convergent input packed with interpolated ones takes their
+         * qualifier: a new barycentric when it differs */
+        if convergent {
+            let current = FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL + interp_qualifier(fs, load)? as u8;
+            if current != fs_vec4_type {
+                let mode = match fs_vec4_type - FS_VEC4_TYPE_INTERP_FP32_PERSP_PIXEL {
+                    0 => 1,
+                    3 => 3,
+                    _ => return refuse("an interpolation other than at the pixel centre"),
+                };
+                let mut b = Builder::at(fs, Cursor::BeforeInstr(load));
+                let baryc = b.intrinsic(
+                    NirIntrinsic::LoadBarycentricPixel,
+                    0,
+                    32,
+                    &[],
+                    &[Ix::Set(NirIndex::InterpMode, mode)],
+                )?;
+                let s0 = fs.instr_src(load, 0);
+                fs.src_rewrite(s0, baryc);
+            }
         }
     }
     Ok(())
@@ -1124,9 +1195,9 @@ pub fn opt_varyings(
     }
     let mut lk = init_linkage(vs, fs, &mut progress)?;
     link_no_signed_zero(vs, &lk, &mut progress);
-    tidy_up_convergent_varyings(&mut lk)?;
+    tidy_up_convergent_varyings(&mut lk);
     /* part 3 */
-    if may_move_backward(fs)? {
+    if may_move_backward(fs, &lk)? {
         return refuse("the link moves a fragment shader expression into the vertex shader");
     }
     /* part 4 */
@@ -1174,7 +1245,8 @@ mod tests {
         let mut buf = std::vec![0u8; 1 << 20];
         let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
         let sh = super::super::parse::shader(&arena, Stage::Fragment, text);
-        may_move_backward(&sh).unwrap()
+        let mut slots = [Slot::EMPTY; NUM_SCALAR_SLOTS];
+        may_move_backward(&sh, &Linkage::new(&mut slots)).unwrap()
     }
 
     /// deqp_fclane_op_pair_x's fragment shader at `nir_opt_varyings` (its
