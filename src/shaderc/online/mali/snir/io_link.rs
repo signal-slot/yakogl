@@ -1156,6 +1156,12 @@ pub struct VaryingLink<'l> {
     /// The vertex shader stores a lane the link makes a constant of in the
     /// fragment shader (`propagate_uniform_expressions`).
     pub vs_constants: bool,
+    /// The fragment shader's references of its uniform arrays at
+    /// `gl_nir_link_uniforms` ([`super::link_uniforms::add_var_use_shader`],
+    /// `pipeline::fragment_uniforms`), for `update_array_sizes`. `None`:
+    /// not known, and an array the vertex shader does not reference up to
+    /// its last element is refused.
+    pub uniforms: Option<&'l [(&'l str, u32)]>,
 }
 
 /// `nir_link_varying_precision(vs, fs)` (nir_linking_helpers.c:1284-1332):
@@ -1491,6 +1497,9 @@ pub struct FragmentLink<'l> {
     /// The link gives the fragment shader a constant the vertex shader
     /// stores ([`VaryingLink::vs_constants`]).
     pub vs_constants: bool,
+    /// The vertex shader's references of its uniform arrays
+    /// (`pipeline::VertexLink::uniforms`), as [`VaryingLink::uniforms`].
+    pub uniforms: Option<&'l [(&'l str, u32)]>,
 }
 
 /// `nir_link_varying_precision(vs, fs)` (nir_linking_helpers.c:1284-1332)
@@ -2073,6 +2082,7 @@ impl main {
                     places: None,
                     moved: 0,
                     vs_constants: false,
+                    uniforms: None,
                 };
                 opt_varyings(sh, &link)?;
                 opt_vectorize_io(sh, mode::SHADER_OUT)
