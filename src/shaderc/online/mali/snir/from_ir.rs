@@ -349,6 +349,12 @@ enum Chain {
     /// product: made at its own store (the value id of that store),
     /// [`defer_rhs`].
     Defer(u32),
+    /// A grafted local's read in such a right-hand side: made at the store
+    /// `store` as a [`Chain::GraftRead`] of the local's store `graft`.
+    DeferGraft {
+        graft: u32,
+        store: u32,
+    },
     /// A value of the vector of a matrix product that is not a variable's
     /// read: made in the product's `mat_op_to_vec` assignment (the value
     /// id of the product's root), [`defer_rhs`].
@@ -1108,7 +1114,12 @@ fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
 /// stores them after (lower.rs `constructor`), so an argument can
 /// come ahead of an earlier argument's store. The right-hand side of a
 /// store (its value and what that is made of, each read by it alone) that
-/// starts ahead of the previous store is made at its store, in its order.
+/// starts ahead of the previous store is made at its store, in its order,
+/// the grafted locals' reads in it with it ([`Chain::DeferGraft`]): GLSL
+/// grafts a local's right-hand side into the argument, which is evaluated
+/// at its store (`float s = a.x + a.y; float r = a.z * a.w; vec4(s, r,
+/// ..)` computes `a.z * a.w` after the store of `s`). A local read in the
+/// moved tree that a store in between writes is refused.
 ///
 /// A matrix product in a right-hand side is flattened into its own
 /// assignment right before the statement (`do_expression_flattening`,
@@ -1149,12 +1160,15 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
         let mut tree = [ValueId(0); 64];
         let mut n = 0;
         let mut roots = 0;
-        /* a grafted local's read, which is made at its own place
-         * ([`Chain::GraftRead`]), there ahead of the previous store */
-        let graft_ahead = |chain: &[Chain], v: ValueId| {
-            matches!(chain[v.0 as usize], Chain::GraftRead(_)) && prev.is_some_and(|prev| at(v.0) < prev)
-        };
-        let mut grafted = graft_ahead(chain, src.val);
+        /* the grafted locals' reads in it ([`Chain::GraftRead`]), which
+         * stand for their right-hand sides */
+        let mut reads = [ValueId(0); 64];
+        let mut nr = 0;
+        let graft_read = |chain: &[Chain], v: ValueId| matches!(chain[v.0 as usize], Chain::GraftRead(_));
+        if graft_read(chain, src.val) {
+            reads[0] = src.val;
+            nr = 1;
+        }
         if own(chain, src.val) {
             tree[0] = src.val;
             n = 1;
@@ -1166,7 +1180,13 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
         while k < n {
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
-                    grafted |= graft_ahead(chain, x.val);
+                    if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {
+                        if nr == reads.len() {
+                            return Err(shape("a right-hand side of more than 64 grafted locals"));
+                        }
+                        reads[nr] = x.val;
+                        nr += 1;
+                    }
                     if root(chain, x.val) && holder[x.val.0 as usize].0 == NO_HOLDER {
                         holder[x.val.0 as usize] = (id.0, tree[k].0 << 2 | o as u32);
                         roots += 1;
@@ -1181,16 +1201,35 @@ fn defer_rhs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], holder: &mut [(u
             }
             k += 1;
         }
-        let ahead = prev.is_some_and(|prev| tree[..n].iter().any(|v| at(v.0) < prev));
-        if grafted {
-            return Err(shape(
-                "a grafted local's read in a right-hand side the IR computes ahead of an earlier assignment (a \
-                 constructor's argument: the read is not moved to its store)",
-            ));
-        }
+        let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
         if ahead || roots > 0 {
+            /* a local the moved tree reads (a grafted right-hand side's
+             * included) that a store between the read and this store
+             * writes: GLSL reads it after that store, where the IR has
+             * the older value, and does not graft a right-hand side
+             * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
+            let stored_between = |v: ValueId| {
+                let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
+                let between = nodes.get(at(v.0).saturating_add(1)..p).unwrap_or(&[]);
+                between.iter().any(|node| {
+                    matches!(*node, Node::Instr(x) if matches!(m.instr(x), Some(&Op::StoreLocal { local: l, .. }) if l == local))
+                })
+            };
+            let graft_stored = reads[..nr]
+                .iter()
+                .any(|&r| (0..chain.len()).any(|k| chain[k] == Chain::Graft(r.0) && stored_between(ValueId(k as u32))));
+            if graft_stored || tree[..n].iter().any(|&v| stored_between(v)) {
+                return Err(shape(
+                    "a right-hand side the IR computes ahead of a store to a local it reads (GLSL reads the \
+                     local after that store and grafts nothing across it)",
+                ));
+            }
             for v in &tree[..n] {
                 chain[v.0 as usize] = Chain::Defer(id.0);
+            }
+            for r in &reads[..nr] {
+                let Chain::GraftRead(graft) = chain[r.0 as usize] else { continue };
+                chain[r.0 as usize] = Chain::DeferGraft { graft, store: id.0 };
             }
         }
         prev = Some(p);
@@ -1626,6 +1665,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::GraftStore
             | Chain::CtorConst
             | Chain::Defer(_)
+            | Chain::DeferGraft { .. }
             | Chain::DeferVec(_)
             | Chain::Step
             | Chain::Arg { .. } => return Ok(()),
@@ -1668,6 +1708,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.chain[k] == Chain::Defer(v.0) {
                     self.chain[k] = Chain::No;
                     self.instr(ValueId(k as u32))?;
+                } else if let Chain::DeferGraft { graft, store } = self.chain[k] {
+                    if store == v.0 {
+                        self.chain[k] = Chain::GraftRead(graft);
+                        self.instr(ValueId(k as u32))?;
+                    }
                 } else if matches!(self.chain[k], Chain::Root(_)) && self.holder[k].0 == v.0 {
                     let var = self.flat[k];
                     let comps = self.b.sh.var(var).ty.vec;
