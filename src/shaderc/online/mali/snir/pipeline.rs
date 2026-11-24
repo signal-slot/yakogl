@@ -31,7 +31,10 @@
 //! 1. the rest of the link's first `gl_nir_opts` (gl_nir_link_varyings.c:
 //!    4175, the loop gl_nir_linker.c:46-130), from its first
 //!    `nir_opt_find_array_copies` (the `ssa` point is the NIR before it);
-//! 2. the link's IO: unused inputs (gl_nir_link_varyings.c:4225),
+//! 2. the link's IO: the varyings' final places (gl_nir_link_varyings.c:
+//!    4180-4303: precisions, the unpaired varyings, unused inputs at
+//!    :4225, `assign_final_varying_locations`; a varying the packed
+//!    lowering rewrites is refused),
 //!    `nir_lower_io_passes` (nir_lower_io.c:1418-1517) and
 //!    `nir_opt_varyings_bulk` (nir_opt_varyings.c:6168-6290);
 //! 3. the state tracker: `st_link_glsl_to_nir` (st_glsl_to_nir.cpp:
@@ -64,6 +67,7 @@
 
 use super::io_link::{self, TypeSize, VaryingLink};
 use super::io_vs::{self, VaryingSlot};
+use super::link_varyings;
 use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
@@ -285,19 +289,21 @@ pub struct FragmentReads {
 /// (at the `ssa` point), for the vertex shader's [`VaryingLink::reads`]:
 /// the fragment shader's link passes up to `nir_opt_varyings` as far as
 /// they decide which input components stay loaded: the rest of its link
-/// `gl_nir_opts` (gl_nir_link_varyings.c:4175), `nir_lower_io` with its
+/// `gl_nir_opts` (gl_nir_link_varyings.c:4175), the final places of its
+/// varyings (`places`, [`final_places`]), `nir_lower_io` with its
 /// clean-up (`nir_lower_io_passes`, nir_lower_io.c:1468-1484), then
 /// `nir_lower_io_to_scalar` of the inputs and `gl_nir_opts` again
 /// (nir_opt_varyings_bulk, nir_opt_varyings.c:6201-6215). Left out:
 /// `nir_lower_io_vars_to_temporaries` of the colour output and
 /// `nir_opt_move_to_top` of the input loads, which move instructions but
 /// keep or drop none. The reads are the components of the
-/// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs, and
+/// `load_interpolated_input`s left: (`VARYING_SLOT_*`, mask) pairs at the
+/// final places, where the vertex shader's outputs are too, and
 /// whether the link may move an instruction of it into the vertex shader
 /// (`backward_inter_shader_code_motion`). `sh` is changed. Refused: an
 /// operation outside `REACHABLE` (an int conversion), whose transforms
 /// the tables leave out ([`reachable_only`]).
-pub fn fragment_reads(sh: &mut Shader) -> R<FragmentReads> {
+pub fn fragment_reads(sh: &mut Shader, places: Option<&[link_varyings::Place]>) -> R<FragmentReads> {
     if sh.stage != Stage::Fragment {
         return refuse("pipeline::fragment_reads", "a vertex shader");
     }
@@ -305,6 +311,7 @@ pub fn fragment_reads(sh: &mut Shader) -> R<FragmentReads> {
     let mut trace: Trace = None;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default() };
     gl_nir_opts(&mut run, sh, 3)?;
+    final_places(&mut run, sh, places)?;
     io_link::lower_io(sh, TypeSize::Vec4)?;
     opt_constant_folding::opt_constant_folding(sh)?;
     lower_vars_to_ssa::lower_vars_to_ssa(sh)?;
@@ -421,16 +428,15 @@ fn vs_link(
         return refuse("nir_link_varying_precision", "the fragment shader's input precisions are not known");
     }
     /* remove_unused_shader_inputs_and_outputs (:4212-4216) */
-    for v in (0..sh.num_vars()).map(super::VarId) {
-        let var = sh.var(v);
-        if var.mode == mode::SHADER_OUT && var.location < 0 {
-            return refuse("remove_unused_shader_inputs_and_outputs", "an output the fragment shader does not declare");
-        }
-    }
+    run.silent(sh, |sh| {
+        link_varyings::remove_unused_shader_inputs_and_outputs(sh, io_link::lower_global_vars_to_local)
+    })?;
     /* not separable: the first stage's unused inputs (:4224-4225) */
     run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_IN))?;
+    final_places(run, sh, opts.link.places)?;
 
     /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */
+    run.silent(sh, |sh| io_link::sort_variables_by_location(sh, mode::SHADER_OUT))?;
     run.passes(
         sh,
         &["nir_lower_io_vars_to_temporaries", "nir_split_var_copies", "nir_lower_var_copies"],
@@ -476,6 +482,19 @@ fn vs_link(
     })?;
     /* gl_nir_link_uniforms (gl_nir_linker.c:4177) */
     run.guard(sh, "gl_nir_link_uniforms", uniform_arrays_referenced_to_the_end)?;
+    Ok(())
+}
+
+/// The final places of the stage's varyings: `assign_final_varying_locations`
+/// (gl_nir_link_varyings.c:4299-4303, after the unused varyings are gone)
+/// with what `gl_nir_lower_packed_varyings` and `nir_lower_pack` do to
+/// the stage after it (:3900-3912), none a `NIR_PASS`
+/// ([`link_varyings::assign_final_varying_locations`]).
+fn final_places(run: &mut Run, sh: &mut Shader, places: Option<&[link_varyings::Place]>) -> R<()> {
+    run.silent(sh, |sh| link_varyings::assign_final_varying_locations(sh, places))?;
+    /* gl_nir_lower_packed_varyings.c:1048-1049 */
+    run.silent(sh, io_link::lower_global_vars_to_local)?;
+    run.guard(sh, "nir_lower_pack", no_pack_op)?;
     Ok(())
 }
 
@@ -776,17 +795,15 @@ fn fs_link(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
         return refuse("nir_link_varying_precision", "the vertex shader's output precisions are not known");
     }
     /* remove_unused_shader_inputs_and_outputs (:4212-4216) */
-    for v in (0..sh.num_vars()).map(super::VarId) {
-        let var = sh.var(v);
-        if var.mode == mode::SHADER_IN && var.location < 0 {
-            return refuse("remove_unused_shader_inputs_and_outputs", "an input the vertex shader does not declare");
-        }
-    }
+    run.silent(sh, |sh| {
+        link_varyings::remove_unused_shader_inputs_and_outputs(sh, io_link::lower_global_vars_to_local)
+    })?;
     /* not separable: the last stage's unused outputs (:4226-4227) */
     run.pass(sh, "nir_remove_dead_variables", |sh| remove_dead_variables::remove_dead_variables(sh, mode::SHADER_OUT))?;
+    final_places(run, sh, opts.link.places)?;
 
     /* nir_lower_io_passes(nir, true), nir_lower_io.c:1418-1517 */
-    inputs_sorted(sh, "nir_sort_variables_by_location")?;
+    run.silent(sh, |sh| io_link::sort_variables_by_location(sh, mode::SHADER_IN))?;
     run.passes(
         sh,
         &["nir_lower_io_vars_to_temporaries", "nir_split_var_copies", "nir_lower_var_copies"],
@@ -1739,24 +1756,6 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `nir_sort_variables_by_location` of a fragment shader's inputs
-/// (nir_lower_io.c:1446-1452) finds them in location order: it only
-/// orders the variable list, which no later pass reads.
-fn inputs_sorted(sh: &Shader, pass: &'static str) -> R<()> {
-    let mut last = i32::MIN;
-    for v in (0..sh.num_vars()).map(super::VarId) {
-        let var = sh.var(v);
-        if var.mode != mode::SHADER_IN {
-            continue;
-        }
-        if var.location < last {
-            return refuse(pass, "inputs out of location order");
-        }
-        last = var.location;
-    }
-    Ok(())
-}
-
 /// `gl_nir_link_uniforms` (gl_nir_link_uniforms.c:1624-1662) leaves each
 /// uniform array its size: `update_array_sizes` (:197-268) shrinks a 1D
 /// uniform array to the last element the program's stages reference
@@ -1961,8 +1960,20 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
         std::boxed::Box::leak(t.into_boxed_str())
     }
 
+    /// The places of two varyings the link leaves where they are: VAR0 and
+    /// VAR1, each a vec4 of its own slot.
+    const IN_PLACE: [link_varyings::Place; 2] = [in_place(0), in_place(1)];
+
+    const fn in_place(n: i32) -> link_varyings::Place {
+        let location = link_varyings::VARYING_SLOT_VAR0 + n;
+        link_varyings::Place { temp: location, fin: link_varyings::Final { location, frac: 0, packed: false } }
+    }
+
     fn opts<'o>(reads: Option<&'o [(u8, u8)]>, prec: Option<&'o [(u8, u8)]>) -> Options<'o> {
-        Options { arch: 10, link: VaryingLink { reads, fs_precision: prec, moved: 0, vs_constants: false } }
+        Options {
+            arch: 10,
+            link: VaryingLink { reads, fs_precision: prec, places: Some(&IN_PLACE), moved: 0, vs_constants: false },
+        }
     }
 
     fn run(text: &'static str, o: &Options) -> Result<(), PassError> {
@@ -1999,16 +2010,23 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
     /// A varying the fragment shader does not declare keeps location -1
     /// (`remove_unused_shader_inputs_and_outputs` would make it a
     /// temporary).
+    /// An output the link does not pair (location -1, printed `~0`)
+    /// becomes a temporary (`remove_unused_shader_inputs_and_outputs`)
+    /// whose store goes: the shader is the plain position's.
     #[test]
-    fn an_unplaced_output_is_refused() {
+    fn an_unpaired_output_goes_away() {
         let t = vs(
             "decl_var shader_out INTERP_MODE_NONE none highp vec4 v (~0, 0, 0)\n",
             "    32    %3 = deref_var &v (shader_out highp vec4)\n               @store_deref (%3, %2) (wrmask=xyzw, access=none)\n",
         );
-        assert_eq!(
-            run(t, &opts(Some(&[]), Some(&[]))),
-            refused("remove_unused_shader_inputs_and_outputs", "an output the fragment shader does not declare")
-        );
+        let printed = |text: &'static str| {
+            let mut buf = vec![0u8; 1 << 22];
+            let arena = Arena::new(&mut buf);
+            let mut sh = parse::shader(&arena, Stage::Vertex, text);
+            vertex(&mut sh, Variant::Position, &opts(Some(&[]), Some(&[])), None).map(|_| parse::printed(&mut sh))
+        };
+        let plain = printed(vs("", "")).expect("the plain position goes through");
+        assert_eq!(printed(t), Ok(plain));
     }
 
     fn varying(extra: &str) -> &'static str {
@@ -2039,6 +2057,76 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
     #[test]
     fn a_varying_of_the_position_goes_through() {
         assert_eq!(run(varying(STORE_V), &opts(Some(&[(32, 15)]), Some(&[(32, 1)]))), Ok(()));
+    }
+
+    #[test]
+    fn unknown_final_places_are_refused() {
+        let mut o = opts(Some(&[(32, 15)]), Some(&[(32, 1)]));
+        o.link.places = None;
+        assert_eq!(
+            run(varying(STORE_V), &o),
+            refused("gl_nir_link_varyings", "a varying whose final place is not known")
+        );
+    }
+
+    /// A varying `gl_nir_lower_packed_varyings` would rewrite into
+    /// `packed:` variables (a vec3 crossing a slot boundary, as
+    /// gm2_varylink_pack_v3v4v3's second vec3).
+    #[test]
+    fn a_packed_varying_is_refused() {
+        let mut o = opts(Some(&[(32, 15)]), Some(&[(32, 1)]));
+        let packed =
+            [link_varyings::Place { temp: 32, fin: link_varyings::Final { location: 33, frac: 3, packed: true } }];
+        o.link.places = Some(&packed);
+        assert_eq!(
+            run(varying(STORE_V), &o),
+            refused(
+                "gl_nir_lower_packed_varyings",
+                "a varying it packs with others into whole slots (the rewrite is not ported)"
+            )
+        );
+    }
+
+    /// The final places sort the outputs again: a vec3 and a vec4 the link
+    /// paired in that order (VAR0, VAR1) end vec4 first (VAR0, VAR1:
+    /// gm2_nbshrf_8, Mesa's prints at the `ssa` point and after
+    /// `nir_lower_io_vars_to_temporaries`), and `nir_lower_io_passes`'
+    /// `nir_sort_variables_by_location` puts them in that order, the derefs
+    /// with them.
+    #[test]
+    fn the_final_places_sort_the_outputs() {
+        let t = vs(
+            "decl_var shader_out INTERP_MODE_NONE none highp vec3 vn (VARYING_SLOT_VAR0.xyz, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 vp (VARYING_SLOT_VAR1.xyzw, 0, 0)\n",
+            "    32    %3 = deref_var &vn (shader_out highp vec3)
+    32x3  %4 = mov %2.xyz
+               @store_deref (%3, %4) (wrmask=xyz, access=none)
+    32    %5 = deref_var &vp (shader_out highp vec4)
+               @store_deref (%5, %2) (wrmask=xyzw, access=none)\n",
+        );
+        let place = |temp, location| link_varyings::Place {
+            temp,
+            fin: link_varyings::Final { location, frac: 0, packed: false },
+        };
+        let places = [place(32, 33), place(33, 32)];
+        let mut buf = vec![0u8; 1 << 22];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, t);
+        assert_eq!(link_varyings::assign_final_varying_locations(&mut sh, Some(&places)), Ok(true));
+        assert_eq!(io_link::sort_variables_by_location(&mut sh, mode::SHADER_OUT), Ok(true));
+        let outputs: std::vec::Vec<(&str, i32)> = (0..sh.num_vars())
+            .map(super::super::VarId)
+            .filter(|&v| sh.var(v).mode == mode::SHADER_OUT)
+            .map(|v| (sh.var(v).name, sh.var(v).location))
+            .collect();
+        assert_eq!(outputs, [("gl_Position", 0), ("vp", 32), ("vn", 33)]);
+        assert_eq!(io_link::sort_variables_by_location(&mut sh, mode::SHADER_OUT), Ok(false));
+        /* every deref names a variable still in the list */
+        for i in sh.block_instrs(sh.start_block()) {
+            if let super::super::Kind::Deref(d) = sh.instr(i).kind {
+                assert_eq!(sh.var(d.var).mode, d.modes, "{}", sh.var(d.var).name);
+            }
+        }
     }
 
     #[test]

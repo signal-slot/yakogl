@@ -4,9 +4,11 @@
 // SPDX-FileCopyrightText: 2021, 2022 Valve Corporation
 // Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the
 // matching of `assign_initial_varying_locations`,
-// `varying_matches_assign_temp_locations` and the final places of
-// `assign_final_varying_locations`) and gl_nir_lower_packed_varyings.c
-// (`lower_packed_varying_needs_lowering`). The upstream part stays under
+// `varying_matches_assign_temp_locations`, the final places of
+// `assign_final_varying_locations` and
+// `remove_unused_shader_inputs_and_outputs`) and
+// gl_nir_lower_packed_varyings.c (`lower_packed_varying_needs_lowering`,
+// the end of `gl_nir_lower_packed_varyings`). The upstream part stays under
 // its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The places of a program's varyings at the point the translation stands
 //! for ([`super::from_ir`], whose module doc has the link's order): the
@@ -30,7 +32,9 @@
 //!
 //! [`Placement::finals`] gives the places `assign_final_varying_locations`
 //! makes after the link's first round (sorted and packed), for the passes
-//! after the translation, which lower the IO to those places.
+//! after the translation, which lower the IO to those places;
+//! [`assign_final_varying_locations`] sets them on a stage of the shader
+//! NIR at their place in the pipeline (`snir::pipeline`).
 //!
 //! So the n of a vertex output depends on which earlier ones the fragment
 //! shader reads, and a fragment input's n on the vertex shader's order: a
@@ -49,7 +53,7 @@ use crate::shaderc::online::arena::{AVec, Arena};
 use crate::shaderc::online::ir::{self, IoDecl, IoKind, Module, VaryingUse};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
-use super::{MaliError, PassError};
+use super::{mode, MaliError, PassError, Shader, Stage, VarId};
 
 /// The pass name of the refusals.
 pub const PASS: &str = "gl_nir_link_varyings";
@@ -318,6 +322,112 @@ impl<'a> Placement<'a> {
         }
         Ok(out)
     }
+}
+
+/// A varying's two places in the link, for the passes after the
+/// translation ([`Placement::places`], [`assign_final_varying_locations`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Place {
+    /// Its location at the translation's point, in both stages
+    /// ([`Match::temp`], component 0).
+    pub temp: i32,
+    /// Where `assign_final_varying_locations` puts it.
+    pub fin: Final,
+}
+
+impl<'a> Placement<'a> {
+    /// Each pair's [`Place`], in the order of [`Placement::matches`]
+    /// ([`Placement::finals`] of `fs`).
+    pub fn places(&self, fs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Place], PassError> {
+        let finals = self.finals(fs, arena)?;
+        let first = Place { temp: 0, fin: Final { location: 0, frac: 0, packed: false } };
+        let out = arena.alloc_filled(finals.len(), first).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        for ((o, m), f) in out.iter_mut().zip(self.matches).zip(finals) {
+            *o = Place { temp: m.temp, fin: *f };
+        }
+        Ok(out)
+    }
+}
+
+/// `remove_unused_shader_inputs_and_outputs` (gl_nir_link_varyings.c:
+/// 3917-3935) on the stage's side of the link (a vertex shader's outputs,
+/// a fragment shader's inputs): a varying the link did not pair (location
+/// -1, [`Placement::location`]) becomes a shader temporary at location 0,
+/// and `fixup_vars_lowered_to_temp` (:3464-3477) makes it a function
+/// temporary (`nir_lower_global_vars_to_local`, the caller's `lower`) and
+/// fixes the derefs' modes. Its `interpolateAt` part has nothing to do in
+/// ES 2. No `NIR_PASS`. Returns whether a varying changed.
+pub fn remove_unused_shader_inputs_and_outputs(
+    sh: &mut Shader,
+    lower: impl FnOnce(&mut Shader) -> Result<bool, PassError>,
+) -> Result<bool, PassError> {
+    let m = if sh.stage == Stage::Fragment { mode::SHADER_IN } else { mode::SHADER_OUT };
+    let mut progress = false;
+    for v in (0..sh.num_vars()).map(VarId) {
+        if sh.var(v).mode == m && sh.var(v).location == -1 {
+            let w = sh.var_mut(v);
+            w.location = 0;
+            w.mode = mode::SHADER_TEMP;
+            progress = true;
+        }
+    }
+    if progress {
+        lower(sh)?;
+    }
+    Ok(progress)
+}
+
+/// The pass name of the packed lowering's refusal.
+pub const PACKED_PASS: &str = "gl_nir_lower_packed_varyings";
+
+/// The final places on one stage of the shader NIR, after the link's
+/// first `gl_nir_opts` round, `nir_link_varying_precision` and the
+/// removal of the unused varyings: `assign_final_varying_locations`
+/// (gl_nir_link_varyings.c:3769-3915, called at :4299-4303) as
+/// `varying_matches_store_locations` (:3032-3123) leaves the stage, then
+/// what `gl_nir_lower_packed_varyings` (gl_nir_lower_packed_varyings.c:
+/// 994-1050) does to a stage with no varying to pack. Each varying of
+/// the stage's side of the link (a vertex shader's outputs, a fragment
+/// shader's inputs, from `VARYING_SLOT_VAR0` on) is at its temporary
+/// place and takes its final location and component from `places`
+/// ([`Placement::places`]). With nothing packed the packed lowering
+/// changes no instruction and ends with `nir_lower_global_vars_to_local`
+/// and `nir_fixup_deref_modes` (:1048-1049), which the caller runs (no
+/// `NIR_PASS`: none of the three prints). Returns whether a place
+/// changed.
+///
+/// Refused: a varying with no place (`places` not known, or a location
+/// the link does not name), and a varying the packed lowering rewrites
+/// ([`Final::packed`]: the rewrite into `packed:` variables is not
+/// ported).
+pub fn assign_final_varying_locations(sh: &mut Shader, places: Option<&[Place]>) -> Result<bool, PassError> {
+    let m = if sh.stage == Stage::Fragment { mode::SHADER_IN } else { mode::SHADER_OUT };
+    let mut progress = false;
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = *sh.var(v);
+        if var.mode != m || var.location < VARYING_SLOT_VAR0 {
+            continue;
+        }
+        let Some(places) = places else {
+            return refuse("a varying whose final place is not known");
+        };
+        let Some(p) = places.iter().find(|p| p.temp == var.location && var.location_frac == 0) else {
+            return refuse("a varying at a place the link does not name");
+        };
+        if p.fin.packed {
+            return Err(PassError::Refused {
+                pass: PACKED_PASS,
+                shape: "a varying it packs with others into whole slots (the rewrite is not ported)",
+            });
+        }
+        if (var.location, var.location_frac) != (p.fin.location, p.fin.frac) {
+            let w = sh.var_mut(v);
+            w.location = p.fin.location;
+            w.location_frac = p.fin.frac;
+            progress = true;
+        }
+    }
+    Ok(progress)
 }
 
 /// A stage translated without the program's other stage: its varyings'
