@@ -977,7 +977,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "arshift_and_pan", num_inputs: 3, output_size: 0, output_type: 2, input_sizes: &[0, 0, 0], input_types: &[2, 12, 4], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "arshift_or_pan", num_inputs: 3, output_size: 0, output_type: 2, input_sizes: &[0, 0, 0], input_types: &[2, 12, 4], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "arshift_xor_pan", num_inputs: 3, output_size: 0, output_type: 2, input_sizes: &[0, 0, 0], input_types: &[2, 12, 4], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
-    NirOpInfo { name: "b2b1", num_inputs: 1, output_size: 0, output_type: 7, input_sizes: &[0], input_types: &[6], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "b2b1", num_inputs: 1, output_size: 0, output_type: 7, input_sizes: &[0], input_types: &[6], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "b2b32", num_inputs: 1, output_size: 0, output_type: 38, input_sizes: &[0], input_types: &[6], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "b2f16", num_inputs: 1, output_size: 0, output_type: 144, input_sizes: &[0], input_types: &[6], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 1, reachable: true },
     NirOpInfo { name: "b2f32", num_inputs: 1, output_size: 0, output_type: 160, input_sizes: &[0], input_types: &[6], is_conversion: true, algebraic_properties: 0, valid_fp_math_ctrl: 1, reachable: true },
@@ -1422,7 +1422,8 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 133] = [
+pub static REACHABLE: [NirOp; 134] = [
+    NirOp::B2b1,
     NirOp::B2f16,
     NirOp::B2f32,
     NirOp::B2f64,
