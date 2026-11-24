@@ -98,7 +98,7 @@ fn top12(x: f32) -> u32 {
 
 /// glibc 2.44 `exp2f` (sysdeps/ieee754/flt-32/e_exp2f.c:44-87).
 #[inline(never)]
-pub(super) fn exp2f(x: f32) -> f32 {
+pub(crate) fn exp2f(x: f32) -> f32 {
     let abstop = top12(x) & 0x7ff;
     if abstop >= top12(128.0) {
         if x.to_bits() == f32::NEG_INFINITY.to_bits() {
@@ -143,7 +143,7 @@ const OFF: u32 = 0x3f33_0000;
 
 /// glibc 2.44 `log2f` (sysdeps/ieee754/flt-32/e_log2f.c:37-89).
 #[inline(never)]
-pub(super) fn log2f(x: f32) -> f32 {
+pub(crate) fn log2f(x: f32) -> f32 {
     let mut ix = x.to_bits();
     if ix == 0x3f80_0000 {
         return 0.0;
@@ -228,7 +228,7 @@ fn is_signaling32(x: f32) -> bool {
 
 /// glibc 2.44 `powf` (sysdeps/ieee754/flt-32/e_powf.c:140-232).
 #[inline(never)]
-pub(super) fn powf(x: f32, y: f32) -> f32 {
+pub(crate) fn powf(x: f32, y: f32) -> f32 {
     const SIGN_BIAS: u64 = 1 << (5 + 11);
     let mut sign_bias = 0u64;
     let mut ix = x.to_bits();
@@ -415,11 +415,11 @@ fn sincosf(y: f32, quad: i32) -> f32 {
 }
 
 /// glibc 2.44 `sinf` (sysdeps/ieee754/flt-32/s_sinf.c:40-92).
-pub(super) fn sinf(y: f32) -> f32 {
+pub(crate) fn sinf(y: f32) -> f32 {
     sincosf(y, 0)
 }
 
 /// glibc 2.44 `cosf` (sysdeps/ieee754/flt-32/s_cosf.c:40-87).
-pub(super) fn cosf(y: f32) -> f32 {
+pub(crate) fn cosf(y: f32) -> f32 {
     sincosf(y, 1)
 }

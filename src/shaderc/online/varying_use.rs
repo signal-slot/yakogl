@@ -1280,8 +1280,9 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// folds it (ir_constant_expression.cpp, each operation in its own type),
     /// for the scalars and vectors of floats, ints, uints and bools: literals,
     /// `const` variables, the operators, `?:`, swizzles, a vector's element,
-    /// the scalar and vector constructors, and the float built-ins
-    /// `fold::fold_float` folds exactly. A component this does not work out
+    /// the scalar and vector constructors, the float built-ins
+    /// `fold::fold_float` folds exactly, and those Mesa folds with the C
+    /// library where [`libm`] has them. A component this does not work out
     /// (another built-in, a non-finite value, an int division by zero) is
     /// [`L::X`]: a value only, unknown here; a matrix, a struct or an array
     /// is refused.
@@ -1404,14 +1405,38 @@ impl<'x, 'a> Scan<'x, 'a> {
     /// body is one operation `fold_float` folds as Mesa does (`abs`,
     /// `sign`, `floor`, `ceil`, `fract`, `sqrt`, `inversesqrt`, `exp2`,
     /// `log2`, `sin`, `cos` where exact, `min`, `max`, and `clamp` as
-    /// `min(max(x, lo), hi)`), a scalar argument applied to every
-    /// component. Any other built-in's value is unknown ([`L::X`]).
+    /// `min(max(x, lo), hi)`), and the ones Mesa folds with the C library
+    /// ([`libm`]), a scalar argument applied to every component. Any other
+    /// built-in's value is unknown ([`L::X`]).
     fn eval_builtin(&self, name: &str, ids: &[ExprId], e: ExprId) -> S<Val> {
         let ty = self.types.of(e);
         if ty.is_unknown() || ty.is_array() || !vector(ty.base) {
             return refuse("a constant condition of a form the scan does not evaluate (a matrix, a struct, an array)");
         }
         let unknown = Val { n: ty.base.components(), l: [L::X; 4] };
+        if let Some((arity, c)) = libm(name) {
+            let (x, y) = match (arity, ids) {
+                (1, &[x]) => {
+                    let v = self.eval(x)?;
+                    (v, v)
+                }
+                (2, &[x, y]) => (self.eval(x)?, self.eval(y)?),
+                _ => return Ok(unknown),
+            };
+            let n = x.n.max(y.n);
+            let mut out = Val { n, l: [L::X; 4] };
+            for (k, o) in out.l[..usize::from(n)].iter_mut().enumerate() {
+                if let (L::F(a), L::F(b)) = (x.lane(k), y.lane(k)) {
+                    /* a non-finite or denormal value stays unknown, as
+                     * fold_float leaves it */
+                    let r = c(a, b);
+                    if r == 0.0 || r.is_normal() {
+                        *o = L::F(r);
+                    }
+                }
+            }
+            return Ok(out);
+        }
         let one = match name {
             "abs" => Some(AluOp::Fabs),
             "sign" => Some(AluOp::Fsign),
@@ -1451,6 +1476,35 @@ impl<'x, 'a> Scan<'x, 'a> {
             _ => unknown,
         })
     }
+}
+
+/// A C library function of one or two floats (a one-argument one ignores
+/// the second).
+type Libm = fn(f32, f32) -> f32;
+
+/// A built-in whose GLSL IR body is one operation that Mesa folds on
+/// constants with the host's C library (`ir_expression_operation.py`:
+/// exp2f, log2f :457-458, sinf, cosf :568-569, powf :725), as its arity and
+/// glibc 2.44's function. The Mali back end carries the exact port
+/// (`mali::snir::fold_libm`, built where `mali::snir` is, the only reader
+/// of this scan); elsewhere, none: [`Scan::eval_builtin`] falls back to
+/// `fold_float`'s exact cases.
+#[cfg(all(feature = "gpu-mali", any(test, feature = "host-test")))]
+fn libm(name: &str) -> Option<(usize, Libm)> {
+    use super::mali::snir::fold_libm as c;
+    Some(match name {
+        "exp2" => (1, |x, _| c::exp2f(x)),
+        "log2" => (1, |x, _| c::log2f(x)),
+        "sin" => (1, |x, _| c::sinf(x)),
+        "cos" => (1, |x, _| c::cosf(x)),
+        "pow" => (2, c::powf),
+        _ => return None,
+    })
+}
+
+#[cfg(not(all(feature = "gpu-mali", any(test, feature = "host-test"))))]
+fn libm(_: &str) -> Option<(usize, Libm)> {
+    None
 }
 
 /// A scalar or vector type: what [`Scan::eval`] holds.
