@@ -621,6 +621,39 @@ fn boolean_uniforms_load_32_bits_and_a_b2b1() {
     assert_eq!(f, Verdict::Equal);
 }
 
+/// 16-bit uniform loads that `nir_opt_load_store_vectorize` joins at a
+/// wider bit size are taken apart by `nir_extract_bits` with the unpack
+/// operations (nir_builder.h:1572-1578, :1496-1500): alu_armselect's two
+/// mediump `vec4`s become one `64x2` load and two `unpack_64_4x16`
+/// (fragment shader), vsfp16_19_mixed's mediump `vec4 offs` a `32x4` load
+/// of it and the next uniform with `unpack_32_2x16` (vertex shader). Both
+/// vertex variants and the fragment shader of both pairs are Mesa's.
+#[test]
+fn joined_16_bit_uniforms_are_unpacked() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    for n in ["alu_armselect", "vsfp16_19_mixed"] {
+        let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
+        let v = pair_verdicts(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("vs.position.nir"),
+            &read("vs.varying.nir"),
+        );
+        assert_eq!(v, [Verdict::Equal, Verdict::Equal], "{n}");
+        let f = fragment_verdict(
+            &read("vert"),
+            &read("frag"),
+            read("vs.ssa.nir"),
+            &read("fs.ssa.nir"),
+            &read("fs.nir"),
+            None,
+        );
+        assert_eq!(f, Verdict::Equal, "{n}");
+    }
+}
+
 /// All pairs of a directory of Mesa's texts (`nir_refs.sh --texts`:
 /// `<dir>/<pair>/{vs.ssa.raw, fs.ssa.raw, vs.position.select.nir,
 /// vs.varying.select.nir}`), when `SNIR_PIPELINE_TEXTS` names it: the

@@ -1,0 +1,12 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = @load_cumulative_coverage_pan
+16 %1 = load_const (0x3c00 = 1.000000 = 15360)
+32 %2 = @atest_pan (%0, %1 (0x3c00))
+64 %3 = @load_blend_descriptor_pan (base=0)
+16x4 %4 = load_const (0x3c00, 0x3c00, 0x3948, 0x3c00) = (1.000000, 1.000000, 0.660156, 1.000000) = (15360, 15360, 14664, 15360)
+@blend_pan (%2, %3, %4 (0x3c00, 0x3c00, 0x3948, 0x3c00)) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+// succs: b1
+block b1:
+}
