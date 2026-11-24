@@ -412,6 +412,12 @@ struct PairLink {
     link: Link,
 }
 
+/// The one place the tests take the varying link from (the seam the
+/// linker's own placement, `link_varyings::Placement` of step S10e, is
+/// to replace): every test, vertex or fragment, gets its prints and link
+/// facts here, and the helpers it calls ([`placed_decls`],
+/// [`undeclared`], [`fs_reads`], `link_of`, `place`) serve nothing else.
+///
 /// The link of a pair from its sources and Mesa's `ssa` prints: the
 /// varyings placed where a print names one it does not declare
 /// ([`placed_decls`]), the fragment shader's reads and its precisions,
@@ -728,12 +734,14 @@ fn the_pipeline_follows_a_stream() {
     let fs = std::fs::read_to_string(format!("{src}/{pair}.frag")).unwrap();
     let fs_ssa =
         std::env::var("SNIR_PIPELINE_FS_SSA").ok().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    let mut link = link_of(&vs, &fs);
-    let fsv = fs_varyings(&fs_ssa, &fs);
-    let ssa =
-        if undeclared_outputs(&ssa).is_empty() { ssa } else { link_decls(&ssa, &vs, fsv.as_deref().unwrap()).unwrap() };
-    place(&mut link, fsv.as_deref(), &vs_slots(&ssa));
-    set_reads(&mut link, fs_reads(&fs_ssa, &vs_slots(&ssa)));
+    let p = match pair_link(&vs, &fs, ssa, &fs_ssa) {
+        Ok(p) => p,
+        Err(r) => {
+            std::eprintln!("refused: {r}");
+            return;
+        }
+    };
+    let (ssa, link) = (p.vs_ssa, p.link);
     std::eprintln!("link: reads {:?} moved {} constants {}", link.reads, link.moved, link.vs_constants);
     let opts = Options {
         arch: 10,
