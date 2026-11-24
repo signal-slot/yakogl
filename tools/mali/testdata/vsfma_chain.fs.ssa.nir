@@ -1,0 +1,30 @@
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0xb9073011, 0xe153d2c7, 0xbd716909, 0xb7b9e387, 0x20355e2b, 0xd9e72df2, 0x1ff18dda, 0xefcf6c6f}
+prev_stage: MESA_SHADER_VERTEX
+outputs_written: 2
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+known_interpolation_qualifiers: true
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32x4  %0 = load_const (0x3f000000, 0x3e800000, 0x3f400000, 0x3f800000) = (0.500000, 0.250000, 0.750000, 1.000000)
+    32    %1 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %2 = mov %0 (0x3f000000, 0x3e800000, 0x3f400000, 0x3f800000)
+               @store_deref (%1, %2) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+
