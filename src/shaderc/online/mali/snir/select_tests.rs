@@ -238,6 +238,31 @@ fn the_vertex_variants_of_the_shim_dumps_select_as_mesa() {
     assert!(differ.is_empty(), "the selection differs from Mesa:\n{}", differ.join("\n"));
 }
 
+/// The references whose vertex variants have loops, `if`s and phis select
+/// as Mesa (the words, work registers and preload of `vs.position` and
+/// `vs.varying`): one counted loop with its `break` under an `if` in the
+/// varying variant (deqp_loops_vs_for_uni) or in the position variant
+/// (gm2_cf_loop_uni_vs), a loop in both variants
+/// (deqp_loops2_vs_idx_vec_w_dynsub), three `if`s and two `break`s in one
+/// loop (deqp_loops2_vs_fn_mixed), four nested loops with 13 phis
+/// (intloop_loop_nested_vs) and 16-bit phis
+/// (deqp_loops2_vs_do_uni_basic_mediump_float).
+#[test]
+fn vertex_control_flow_selects_as_mesa() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    for name in [
+        "deqp_loops_vs_for_uni",
+        "gm2_cf_loop_uni_vs",
+        "deqp_loops2_vs_idx_vec_w_dynsub",
+        "deqp_loops2_vs_fn_mixed",
+        "intloop_loop_nested_vs",
+        "deqp_loops2_vs_do_uni_basic_mediump_float",
+    ] {
+        let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+        assert_eq!(reference(&read("vert"), &read("stderr"), &read("expect.json")), Verdict::Equal, "{name}");
+    }
+}
+
 /// The exploration over every committed pair: `SNIR_VS_TEXTS=<dir>` names
 /// the select prints of tools/mali/nir_refs.sh
 /// (`<dir>/<pair>/vs.position.select.raw` and `vs.varying.select.raw`);
@@ -339,12 +364,13 @@ fn an_intrinsic_outside_the_list_is_refused() {
     );
 }
 
-/// More than one block is refused before anything is selected: an IDVS
-/// vertex shader's output stores under `load_shader_output_pan & 1`
-/// (io_vs_tests.rs, pan_nir_lower_vs_outputs), which only the variant's
-/// clone with the intrinsic inlined removes (step S7).
+/// An IDVS vertex shader's output stores under `load_shader_output_pan &
+/// 1` (io_vs_tests.rs, pan_nir_lower_vs_outputs) are refused by the
+/// intrinsic: Mesa inlines it into each variant's clone and folds the `if`
+/// away before selection (`nir_inline_sysval` and `nir_opt_dead_cf`,
+/// bifrost_compile.c:4374-4400), which is the pipeline's (step S7).
 #[test]
-fn more_than_one_block_is_refused() {
+fn the_idvs_output_test_is_refused_by_its_intrinsic() {
     let r = select_text(
         "impl main {
     block b0:  // preds:
@@ -367,7 +393,10 @@ fn more_than_one_block_is_refused() {
 }
 ",
     );
-    assert_eq!(r, Err(PassError::Refused { pass: "emit_block", shape: "control flow (more than one block)" }));
+    assert_eq!(
+        r,
+        Err(PassError::Refused { pass: "bi_emit_instr", shape: "an intrinsic other than the vertex ones of step 1" })
+    );
 }
 
 /* ---- the fragment stage (S11c) ------------------------------------- */
