@@ -171,7 +171,8 @@ pub fn can_sink_instr(sh: &Shader, i: InstrId, options: u32) -> R<bool> {
                 | NirIntrinsic::LoadInterpolatedInput
                 | NirIntrinsic::LoadAttributePan
                 | NirIntrinsic::LoadVarPan
-                | NirIntrinsic::LoadVarBufPan => on(mo::LOAD_INPUT),
+                | NirIntrinsic::LoadVarBufPan
+                | NirIntrinsic::LoadVarBufFlatPan => on(mo::LOAD_INPUT),
                 NirIntrinsic::LoadUbo => on(mo::LOAD_UBO),
                 NirIntrinsic::LoadShaderOutputPan => true,
                 _ => false,
