@@ -16,13 +16,13 @@
 //! an `if`'s else list before its then list and its condition marked live
 //! after both, each block's instructions from the last one. A live
 //! instruction marks its sources live (one bit per def index, in the
-//! scratch arena); a dead one is removed at once. A loop is refused by
-//! name, before the shader changes: the loop part (`loop_state`, the
-//! repeated marking, `pass_flags`) is milestone M4, and the core makes no
-//! loops yet.
+//! scratch arena); a dead one outside a loop is removed at once. A loop
+//! with a back edge is walked until its header phis mark nothing new from
+//! inside the loop, each instruction's verdict kept in `pass_flags`; the
+//! outermost such loop then removes what stayed dead.
 
 use super::super::MaliError;
-use super::{intrinsics::flags, metadata, BlockId, CfKind, CfList, DefId, InstrId, Kind, PassError, Shader};
+use super::{intrinsics::flags, metadata, BlockId, CfId, CfKind, CfList, DefId, InstrId, Kind, PassError, Shader};
 
 const PASS: &str = "nir_opt_dce";
 
@@ -38,11 +38,22 @@ impl Live<'_> {
         self.bits[n / 32] & (1 << (n % 32)) != 0
     }
 
-    /// `mark_src_live` (:48-57) on the def a source reads.
-    fn set(&mut self, sh: &Shader, d: DefId) {
+    /// `mark_src_live` (:48-57) on the def a source reads: true when the
+    /// def was not live yet.
+    fn set(&mut self, sh: &Shader, d: DefId) -> bool {
         let n = sh.def(d).index as usize;
+        let was = self.bits[n / 32] & (1 << (n % 32)) != 0;
         self.bits[n / 32] |= 1 << (n % 32);
+        !was
     }
+}
+
+/// `struct loop_state` (:109-112): the loop being walked (`preheader`
+/// `NONE` outside a loop) and whether the last block walked had a phi
+/// that marked a source from inside the loop.
+struct LoopState {
+    header_phis_changed: bool,
+    preheader: BlockId,
 }
 
 /// `is_live` (:66-107).
@@ -58,74 +69,116 @@ fn is_live(sh: &Shader, live: &Live, i: InstrId) -> bool {
     }
 }
 
-/// `dce_block` (:132-169) outside a loop.
-fn dce_block(sh: &mut Shader, live: &mut Live, block: BlockId) -> bool {
+/// `dce_block` (:132-169).
+fn dce_block(sh: &mut Shader, live: &mut Live, lp: &mut LoopState, block: BlockId) -> bool {
     let mut progress = false;
+    let mut phis_changed = false;
     let mut i = sh.block_last_instr(block);
     while !i.is_none() {
         let prev = sh.instr_prev(i);
-        if is_live(sh, live, i) {
-            /* nir_foreach_src, phi sources included (no loop: the
-             * preheader test does not apply). */
-            for src in sh.instr_srcs(i) {
-                live.set(sh, sh.src_def(src));
+        let alive = is_live(sh, live, i);
+        if alive {
+            let is_phi = matches!(sh.instr(i).kind, Kind::Phi);
+            let mut s = sh.instr_srcs(i).next();
+            while let Some(src) = s {
+                let marked = live.set(sh, sh.src_def(src));
+                if is_phi {
+                    phis_changed |= marked && sh.src(src).pred != lp.preheader;
+                }
+                s = sh.instr_srcs_after(src);
             }
-        } else {
+        }
+        /* In a loop the verdict waits for the walk to settle. */
+        if !lp.preheader.is_none() {
+            sh.instr_mut(i).pass_flags = alive as u8;
+        } else if !alive {
             sh.instr_remove(i);
             progress = true;
         }
         i = prev;
     }
+    /* The blocks are walked in reverse, so the last one to set this is
+     * the loop's header. */
+    lp.header_phis_changed = phis_changed;
     progress
 }
 
-/// `dce_cf_list` (:171-238) without the loop case.
-fn dce_cf_list(sh: &mut Shader, live: &mut Live, list: CfList) -> bool {
+/// `nir_loop_has_back_edge` (nir.c:4029-4039): the header has a
+/// predecessor other than the block before the loop.
+fn loop_has_back_edge(sh: &Shader, lp: CfId, body: CfList) -> bool {
+    let header = sh.cf_tree_first(body.first);
+    let CfKind::Block(preheader) = sh.cf(sh.cf(lp).prev).kind else { return true };
+    let preds = sh.block_preds(header);
+    let has_preheader = preds.contains(&preheader);
+    preds.len() - has_preheader as usize > 0
+}
+
+/// `dce_cf_list` (:171-238).
+fn dce_cf_list(sh: &mut Shader, live: &mut Live, parent: &mut LoopState, list: CfList) -> Result<bool, PassError> {
     let mut progress = false;
     let mut c = list.last;
     while !c.is_none() {
         let prev = sh.cf(c).prev;
         match sh.cf(c).kind {
-            CfKind::Block(b) => progress |= dce_block(sh, live, b),
+            CfKind::Block(b) => progress |= dce_block(sh, live, parent, b),
             CfKind::If { cond, then_list, else_list, .. } => {
-                progress |= dce_cf_list(sh, live, else_list);
-                progress |= dce_cf_list(sh, live, then_list);
+                progress |= dce_cf_list(sh, live, parent, else_list)?;
+                progress |= dce_cf_list(sh, live, parent, then_list)?;
                 live.set(sh, sh.src_def(cond));
             }
-            CfKind::Loop { .. } => unreachable!("refused before the walk"),
+            CfKind::Loop { body, cont, .. } => {
+                if !cont.first.is_none() {
+                    return Err(PassError::Refused { pass: PASS, shape: "a loop with a continue construct" });
+                }
+                let CfKind::Block(preheader) = sh.cf(prev).kind else {
+                    return Err(MaliError::Defect(super::super::Defect::IrIndex).into());
+                };
+                let mut inner = LoopState { header_phis_changed: false, preheader };
+                /* No back edge: removed while marked, as outside a loop. */
+                if !loop_has_back_edge(sh, c, body) {
+                    progress |= dce_cf_list(sh, live, parent, body)?;
+                } else {
+                    loop {
+                        dce_cf_list(sh, live, &mut inner, body)?;
+                        if !inner.header_phis_changed {
+                            break;
+                        }
+                    }
+                    /* Only the outermost loop removes, once. */
+                    if parent.preheader.is_none() {
+                        let last = sh.cf_tree_last(c);
+                        let mut b = sh.cf_tree_first(c);
+                        loop {
+                            let mut i = sh.block_first_instr(b);
+                            while !i.is_none() {
+                                let next = sh.instr_next(i);
+                                if sh.instr(i).pass_flags == 0 {
+                                    sh.instr_remove(i);
+                                    progress = true;
+                                }
+                                i = next;
+                            }
+                            if b == last {
+                                break;
+                            }
+                            b = sh.block_cf_tree_next(b);
+                        }
+                    }
+                }
+            }
         }
         c = prev;
     }
-    progress
-}
-
-/// Whether `list` holds a loop at any depth.
-fn has_loop(sh: &Shader, list: CfList) -> bool {
-    let mut c = list.first;
-    while !c.is_none() {
-        match sh.cf(c).kind {
-            CfKind::Block(_) => {}
-            CfKind::If { then_list, else_list, .. } => {
-                if has_loop(sh, then_list) || has_loop(sh, else_list) {
-                    return true;
-                }
-            }
-            CfKind::Loop { .. } => return true,
-        }
-        c = sh.cf(c).next;
-    }
-    false
+    Ok(progress)
 }
 
 /// `nir_opt_dce` (:240-271): true when an instruction was removed.
 pub fn opt_dce(sh: &mut Shader) -> Result<bool, PassError> {
-    if has_loop(sh, sh.imp.body) {
-        return Err(PassError::Refused { pass: PASS, shape: "a loop" });
-    }
     let words = (sh.imp.ssa_alloc as usize).div_ceil(32).max(1);
     let bits = sh.arena.alloc_filled(words, 0u32).map_err(|_| MaliError::OutOfScratch)?;
     let mut live = Live { bits };
-    let progress = dce_cf_list(sh, &mut live, sh.imp.body);
+    let mut top = LoopState { header_phis_changed: false, preheader: BlockId::NONE };
+    let progress = dce_cf_list(sh, &mut live, &mut top, sh.imp.body)?;
     Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }
 
