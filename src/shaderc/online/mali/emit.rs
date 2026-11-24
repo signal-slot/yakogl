@@ -103,10 +103,12 @@ pub enum Alu {
     /// `imin(imax(a, -1), 1)` (nir_opt_algebraic.py:2812, `lower_isign`).
     Imax,
     Imin,
-    /// `umax` of two 32-bit unsigned integers (`CSEL.u32.gt a, b, a, b`,
-    /// bifrost_compile.c:3066-3071): Mesa's `iand(ieq(a, 0), ieq(b, 0))`
-    /// -> `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
+    /// `umax` and `umin` of two 32-bit unsigned integers (`CSEL.u32.gt a,
+    /// b, a, b` and `.lt`, bifrost_compile.c:3061-3071). The vertex walk
+    /// makes `umax` of Mesa's `iand(ieq(a, 0), ieq(b, 0))` ->
+    /// `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
     Umax,
+    Umin,
     /// `uadd_sat` of two 32-bit unsigned integers (`IADD.u32.saturate`,
     /// bifrost_compile.c:3323-3325).
     UaddSat,
@@ -157,6 +159,10 @@ pub enum Alu {
     /// selection make one `U8_TO_F32` with a `u2f32` of it
     /// (`bi_fuse_small_int_to_f32`, opt.rs).
     Extract8(u8),
+    /// `insert_u16(a, k)`: `a`'s low half put into half `k` of a zero word
+    /// (bifrost_compile.c:3027-3037): `MKVEC.v2i16 #0.h0, a.h0` for half 1
+    /// (half 0 is `U16_TO_U32 a.h0`, which no reference draws).
+    Insert16(u8),
     /// `extract_u16(a, k)`: half `k` of a word, zero-extended (`U16_TO_U32
     /// a.hk`, bifrost_compile.c:3013-3025): `nir_lower_idiv`'s 32 x 32
     /// high product from 16-bit halves.
@@ -237,6 +243,7 @@ impl Alu {
             | Alu::F2u
             | Alu::Extract8(_)
             | Alu::Extract16(_)
+            | Alu::Insert16(_)
             | Alu::Mov
             | Alu::B2i
             | Alu::Fsin
@@ -275,6 +282,7 @@ impl Alu {
             | Alu::Imax
             | Alu::Imin
             | Alu::Umax
+            | Alu::Umin
             | Alu::UaddSat
             | Alu::Imul
             | Alu::Ixor => true,
@@ -300,6 +308,7 @@ impl Alu {
                 | Alu::Imax
                 | Alu::Imin
                 | Alu::Umax
+                | Alu::Umin
                 | Alu::UaddSat
                 | Alu::Iabs
                 | Alu::Ushr
@@ -314,6 +323,7 @@ impl Alu {
                 | Alu::F2u
                 | Alu::Extract8(_)
                 | Alu::Extract16(_)
+                | Alu::Insert16(_)
                 | Alu::B2i
                 | Alu::Ucmp(_)
         )
@@ -551,7 +561,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 15] = [
+pub const NIR_ROWS: [(Row, &str); 17] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -581,6 +591,10 @@ pub const NIR_ROWS: [(Row, &str); 15] = [
      * intuni_uops: `U8_TO_F32 r0, r0^.b0` once fused) */
     (row(Alu::Extract8(0), 32, 1), "nir_op_extract_u8(a, 0): U8_TO_U32 a.b0"),
     (row(Alu::Extract8(1), 32, 1), "nir_op_extract_u8(a, 1): U8_TO_U32 a.b1"),
+    /* an unsigned `min` and a half moved up (tools/mali/testdata/intuni_uops:
+     * `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`) */
+    (row(Alu::Umin, 32, 1), "nir_op_umin: CSEL.u32.lt a, b, a, b"),
+    (row(Alu::Insert16(1), 32, 1), "nir_op_insert_u16(a, 1): MKVEC.v2i16 #0.h0, a.h0"),
     /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
     (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
 ];
@@ -829,6 +843,7 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Imax, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Imin, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Umax, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::Umin, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
         (Alu::UaddSat, 32, 1) => ins(p, Op::IaddU32Sat, &s[..2])?,
         (Alu::Iabs, 32, 1) => ins(p, Op::IabsS32, &s[..1])?,
         /* `bi_rshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0), false)`
@@ -877,6 +892,9 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Extract8(k), 32, 1) => {
             ins(p, Op::U8ToU32, &[s[0].swz([Swz::B0, Swz::B1, Swz::B2, Swz::B3][k as usize & 3])])?
         }
+        /* `bi_mkvec_v2i16_to(b, dst, bi_imm_u16(0), bi_half(s0, 0))`, half 1
+         * (:3027-3037; half 0, `U16_TO_U32 a.h0`, has no row) */
+        (Alu::Insert16(1), 32, 1) => ins(p, Op::MkvecV2i16, &[ZERO.swz(Swz::H00), s[0].swz(Swz::H00)])?,
         /* `bi_u16_to_u32_to(b, dst, bi_half(s0, half))` */
         (Alu::Extract16(k), 32, 1) => ins(p, Op::U16ToU32, &[s[0].swz(if k == 0 { Swz::H00 } else { Swz::H11 })])?,
         /* `bi_mux_to(b, sz, dst, bi_imm_u8(0), bi_imm_uintN(1, sz), s0,

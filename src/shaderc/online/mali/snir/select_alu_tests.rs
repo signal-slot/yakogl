@@ -186,11 +186,26 @@ fn extract_u8_selects_as_mesa() {
     rows_select_as_mesa(&EXTRACT_U8);
 }
 
+/// `umin` (`CSEL.u32.lt a, b, a, b`, bifrost_compile.c:3061-3065) and
+/// `insert_u16` of half 1 (`MKVEC.v2i16 #0.h0, a.h0`, :3027-3037), both in
+/// intuni_uops, which also reads `umax` and `extract_u8`.
+const UOPS: [(&str, Row); 4] = [
+    ("intuni_uops", row(Alu::Umin, 32, 1)),
+    ("intuni_uops", row(Alu::Insert16(1), 32, 1)),
+    ("intuni_uops", row(Alu::Umax, 32, 1)),
+    ("intuni_uops", row(Alu::Extract8(1), 32, 1)),
+];
+
+#[test]
+fn umin_and_insert_u16_select_as_mesa() {
+    rows_select_as_mesa(&UOPS);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 9] =
-        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8];
+    let lists: [&[(&str, Row)]; 10] =
+        [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT, &ULT, &EXTRACT_U8, &UOPS];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }
