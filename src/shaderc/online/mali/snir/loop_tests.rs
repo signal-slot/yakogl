@@ -6,35 +6,30 @@
 
 use super::parse::check;
 use super::Stage;
-use super::{opt_dce, opt_loop};
+use super::{opt_constant_folding, opt_dce, opt_loop};
 
-/// A compare nothing reads goes from a loop body; the counter's `iadd`,
-/// read only by the header phi through the back edge, stays because the
-/// walk repeats until the header phis mark nothing new.
 /// deqp_loops2_fs_disc_always (fragment), the 2nd nir_opt_dce.
 #[test]
 fn a_dead_compare_in_a_loop_goes() {
     check(Stage::Fragment, DCE_LOOP_BEFORE, Some(DCE_LOOP_AFTER), &mut opt_dce::opt_dce);
 }
 
-/// Two `if`s in a row that each only break become one on the `ior` of
-/// their conditions; the compare between them moves into the first's
-/// else side, read after it through a phi of it and an undef
-/// (`opt_loop_merge_terminators`). deadloop_mul2 (fragment), the 1st
 /// nir_opt_loop.
 #[test]
 fn two_terminators_merge() {
     check(Stage::Fragment, MERGE_BEFORE, Some(MERGE_AFTER), &mut opt_loop::opt_loop);
 }
 
-/// A loop's first test of its counter is peeled before it: the loop goes
-/// into the else side of an `if` on that test and becomes a do-while
-/// whose test comes last (`opt_loop_peel_initial_break`, through
-/// LCSSA phis and registers). deqp_loops3_fs_for_highp_40 (fragment), the
 /// 1st nir_opt_loop.
 #[test]
 fn the_initial_break_is_peeled() {
     check(Stage::Fragment, PEEL_BEFORE, Some(PEEL_AFTER), &mut opt_loop::opt_loop);
+}
+
+/// 2nd nir_opt_constant_folding (after the loop's unroll).
+#[test]
+fn a_constant_demote_if_folds() {
+    check(Stage::Fragment, DEMOTE_BEFORE, Some(DEMOTE_AFTER), &mut opt_constant_folding::opt_constant_folding);
 }
 
 const DCE_LOOP_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
@@ -308,5 +303,36 @@ const PEEL_AFTER: &str = r"impl main {
                 @store_deref (%16, %15) (wrmask=xyzw, access=none)
                 // succs: b9
     block b9:
+}
+";
+const DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v_color (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32    %3 = load_const (0x00000000)
+    32    %4 = load_const (0x00000001)
+    1     %5 = load_const (true)
+    1     %6 = load_const (false)
+               @demote_if (%6 (false))
+    1     %7 = ilt %3 (0x0), %4 (0x1)
+               @demote_if (%7)
+               // succs: b1
+    block b1:
+}
+";
+const DEMOTE_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v_color (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    1     %3 = load_const (true)
+               @demote
+               // succs: b1
+    block b1:
 }
 ";
