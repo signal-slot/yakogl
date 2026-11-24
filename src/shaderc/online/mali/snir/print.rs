@@ -179,7 +179,7 @@ fn print_cf_node(sh: &Shader, st: &mut State, c: CfId, tabs: u32) -> R {
             st.out.write_str("}\n")?;
             Ok(())
         }
-        CfKind::Loop { body, cont, control, divergent_break } => {
+        CfKind::Loop { body, cont, control, divergent_break, .. } => {
             indent(st, tabs)?;
             write!(st.out, "{}loop", divergence_status(st, divergent_break))?;
             match control {
