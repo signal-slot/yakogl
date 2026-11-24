@@ -25,8 +25,9 @@
 //! the shader changes (the form is decided first; it does not depend on
 //! the other lowerings). A constant source read through a swizzle is
 //! folded here (`nir_mov_alu`, nir_builder.h:749-758): that is a copy of
-//! values, not arithmetic. A 16- or 64-bit `flrp` is refused (milestone
-//! M3 for 16 bits; ES 2 has no 64-bit float).
+//! values, not arithmetic. A 64-bit `flrp` is refused (ES 2 has no
+//! 64-bit float). A 16-bit one reads its constants as Mesa does
+//! ([`as_double`]).
 
 use super::super::MaliError;
 use super::nir_builder::mov_alu;
@@ -63,17 +64,44 @@ fn f32_of(v: u64) -> f32 {
     f32::from_bits(v as u32)
 }
 
-/// `all_same_constant` (:209-240) for 32 bits.
-fn all_same_constant(sh: &Shader, alu: InstrId, n: u32) -> Option<f32> {
+/// A constant as `all_same_constant` reads it: `.f32` for 32 bits, `.f64`
+/// for any other size. For 16 bits that reads the value's bits as a
+/// double (the union's other bytes are zero): a denormal, never 1.0, as
+/// in Mesa.
+fn as_double(bits: u8, v: u64) -> f64 {
+    if bits == 32 {
+        f32_of(v) as f64
+    } else {
+        f64::from_bits(v)
+    }
+}
+
+/// `all_same_constant` (:209-240).
+fn all_same_constant(sh: &Shader, alu: InstrId, n: u32) -> Option<f64> {
     let val = const_value(sh, alu, n)?;
+    let bits = sh.def(sh.instr(alu).def).bits;
     let swizzle = sh.src(sh.instr_src(alu, n)).swizzle;
-    let first = f32_of(val[swizzle[0] as usize]);
+    let first = as_double(bits, val[swizzle[0] as usize]);
     for &s in swizzle.iter().take(sh.def(sh.instr(alu).def).comps as usize).skip(1) {
-        if f32_of(val[s as usize]) != first {
+        if as_double(bits, val[s as usize]) != first {
             return None;
         }
     }
     Some(first)
+}
+
+/// glibc's `frexp` exponent: 0 for zero, infinity and NaN.
+fn frexp_exp(x: f64) -> i32 {
+    let bits = x.to_bits();
+    let e = ((bits >> 52) & 0x7ff) as i32;
+    let m = bits & 0xf_ffff_ffff_ffff;
+    match e {
+        0x7ff => 0,
+        0 if m == 0 => 0,
+        /* A subnormal: the exponent of its leading bit. */
+        0 => -1022 - (m.leading_zeros() as i32 - 12),
+        _ => e - 1022,
+    }
 }
 
 /// glibc's `frexpf` exponent: 0 for zero, infinity and NaN.
@@ -90,17 +118,24 @@ fn frexpf_exp(x: f32) -> i32 {
     }
 }
 
-/// `sources_are_constants_with_similar_magnitudes` (:242-293) for 32 bits.
+/// `sources_are_constants_with_similar_magnitudes` (:242-293): `frexpf`
+/// of `.f32` for 32 bits, `frexp` of `.f64` for any other size (for 16
+/// bits the value's bits read as a double, as [`as_double`]).
 fn sources_are_constants_with_similar_magnitudes(sh: &Shader, alu: InstrId) -> bool {
     let (Some(val0), Some(val1)) = (const_value(sh, alu, 0), const_value(sh, alu, 1)) else {
         return false;
     };
+    let bits = sh.def(sh.instr(alu).def).bits;
     let swizzle0 = sh.src(sh.instr_src(alu, 0)).swizzle;
     let swizzle1 = sh.src(sh.instr_src(alu, 1)).swizzle;
     for i in 0..sh.def(sh.instr(alu).def).comps as usize {
-        let exp0 = frexpf_exp(f32_of(val0[swizzle0[i] as usize]));
-        let exp1 = frexpf_exp(f32_of(val1[swizzle1[i] as usize]));
-        if (exp0 - exp1).abs() > 23 / 2 {
+        let (v0, v1) = (val0[swizzle0[i] as usize], val1[swizzle1[i] as usize]);
+        let (exp0, exp1, limit) = if bits == 32 {
+            (frexpf_exp(f32_of(v0)), frexpf_exp(f32_of(v1)), 23 / 2)
+        } else {
+            (frexp_exp(f64::from_bits(v0)), frexp_exp(f64::from_bits(v1)), 52 / 2)
+        };
+        if (exp0 - exp1).abs() > limit {
             return false;
         }
     }
@@ -227,7 +262,9 @@ fn replace(sh: &mut Shader, alu: InstrId, form: Form) -> R<()> {
     let a = ssa_for_alu_src(&mut b, alu, 0)?;
     let y = ssa_for_alu_src(&mut b, alu, 1)?;
     let c = ssa_for_alu_src(&mut b, alu, 2)?;
-    let one = |b: &mut Builder| b.load_const(bits, &[(1.0f32).to_bits() as u64]);
+    /* nir_imm_floatN_t(1.0, bit_size) */
+    let one_bits = if bits == 16 { 0x3c00 } else { (1.0f32).to_bits() as u64 };
+    let one = |b: &mut Builder| b.load_const(bits, &[one_bits]);
     let result = match form {
         Form::StrictFfma => {
             let neg_a = b.alu(NirOp::Fneg, &[a.into()])?;
@@ -281,8 +318,8 @@ fn is_lowered_flrp(sh: &Shader, i: InstrId, mask: u32) -> R<bool> {
     if bits & mask == 0 {
         return Ok(false);
     }
-    if bits != 32 {
-        return Err(PassError::Refused { pass: PASS, shape: "a flrp of 16 or 64 bits" });
+    if bits == 64 {
+        return Err(PassError::Refused { pass: PASS, shape: "a flrp of 64 bits" });
     }
     Ok(true)
 }
@@ -389,6 +426,78 @@ mod tests {
         let sl = load(&mut b, sd, 1);
         let f = b.alu(NirOp::Flrp, &[k.into(), cl.into(), x4(sl)]).unwrap();
         store(&mut b, o, f, 4, 0xf);
+    }
+
+    /// A 16-bit flrp of no constant takes the fast form `x + t(y - x)`
+    /// (gm2_fsmisc_7, fragment: Mesa's prints around `gl_nir_opts`'s
+    /// `nir_lower_flrp` at the link).
+    #[test]
+    fn a_16_bit_flrp_lowers_as_mesa_lowers_it() {
+        super::super::parse::check(
+            Stage::Fragment,
+            r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 a (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 b (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float t (VARYING_SLOT_VAR2.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &a (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    32     %4 = deref_var &b (shader_in mediump vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = f2fmp %5
+    32     %7 = deref_var &t (shader_in mediump float)
+    32     %8 = @load_deref (%7) (access=none)
+    16     %9 = f2fmp %8
+    16x4  %10 = flrp %3, %6, %9.xxxx
+    32x4  %11 = f2f32 %10
+                @store_deref (%0, %11) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+            Some(
+                r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &a (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    32     %4 = deref_var &b (shader_in mediump vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = f2fmp %5
+    32     %7 = deref_var &t (shader_in mediump float)
+    32     %8 = @load_deref (%7) (access=none)
+    16     %9 = f2fmp %8
+    16x4  %10 = mov %9.xxxx
+    16x4  %11 = fneg %3
+    16x4  %12 = fadd %6, %11
+    16x4  %13 = fmul %10, %12
+    16x4  %14 = fadd %3, %13
+    32x4  %15 = f2f32 %14
+                @store_deref (%0, %15) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+            ),
+            &mut |sh| lower_flrp(sh, MASK),
+        );
+    }
+
+    /// A 16-bit constant read as Mesa reads it for a size other than 32
+    /// (`.f64` of the value's bits): 1.0 (0x3c00) is a denormal, not 1.0;
+    /// glibc's `frexp` of it.
+    #[test]
+    fn a_16_bit_constant_reads_as_a_denormal_double() {
+        use super::{as_double, frexp_exp};
+        assert_ne!(as_double(16, 0x3c00), 1.0);
+        assert_eq!(as_double(32, (1.0f32).to_bits() as u64), 1.0);
+        assert_eq!(frexp_exp(f64::from_bits(0x3c00)), -1060);
+        assert_eq!(frexp_exp(1.0), 1);
+        assert_eq!(frexp_exp(0.0), 0);
     }
 
     /// Two flrps that share x and t take two `ffma_weak`s each
