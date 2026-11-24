@@ -749,31 +749,56 @@ fn input_qualifier(fs: &Shader, load: InstrId) -> R<u8> {
     Ok(if interp_qualifier(fs, load)? == 3 { 12 } else { 9 })
 }
 
-/// `deduplicate_outputs` (:3253-3443): two outputs of the same
-/// qualifier that store the same values in the same blocks. Not ported
-/// yet: refused when one would go.
-fn deduplicate_outputs(vs: &Shader, fs: &Shader, lk: &Linkage) -> R<()> {
-    let mut seen = [(0u8, DefId::NONE, 0u8); NUM_SCALAR_SLOTS / 2];
+/// `deduplicate_outputs` (:3253-3443): an output whose stores, with the
+/// same input qualifier, store the same values in the same blocks as an
+/// output met before is a duplicate: its loads move to the first one's
+/// slot (its location and component, and the base of its first load so
+/// that `nir_opt_cse` merges them) and its stores go. With one block and
+/// one store per slot, the set of <block, value> entries is the store's
+/// resolved value. Returns whether a consumer load changed.
+fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage, progress: &mut Progress) -> R<bool> {
+    let mut consumer_progress = false;
+    let mut seen = [(0u8, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
     let mut n = 0;
     for i in lk.removable.ones() {
-        let s = &lk.slot[i];
-        let qual = match s.loads.get().first() {
+        let qual = match lk.slot[i].loads.get().first() {
             None => 1,
             Some(&l) => input_qualifier(fs, l)?,
         };
-        /* one store per slot here: the set of <block, value> entries is
-         * that store's resolved value */
-        if s.stores.n != 1 {
+        if lk.slot[i].stores.n != 1 {
             return refuse("an output stored more than once");
         }
-        let (d, c) = scalar_resolved(vs, vs.src_def(vs.instr_src(s.stores.at[0], 0)), 0);
-        if seen[..n].iter().any(|e| *e == (qual, d, c)) {
-            return refuse("two varyings store the same value (deduplicate_outputs)");
+        let (d, c) = scalar_resolved(vs, vs.src_def(vs.instr_src(lk.slot[i].stores.at[0], 0)), 0);
+        let Some(&(_, _, _, found)) = seen[..n].iter().find(|e| (e.0, e.1, e.2) == (qual, d, c)) else {
+            seen[n] = (qual, d, c, i);
+            n += 1;
+            continue;
+        };
+        /* a duplicate: redirect the loads to the found slot */
+        let store = lk.slot[found].stores.at[0];
+        let sem = vs.io_semantics(store).unwrap_or_default();
+        let component = vs.index(store, NirIndex::Component).unwrap_or(0);
+        let base = lk.slot[found].loads.get().first().map(|&l| fs.index(l, NirIndex::Base).unwrap_or(0));
+        let loads = lk.slot[i].loads;
+        for &l in loads.get() {
+            let mut load_sem = fs.io_semantics(l).unwrap_or_default();
+            load_sem.location = sem.location;
+            fs.set_io_semantics(l, load_sem);
+            fs.set_index(l, NirIndex::Component, component);
+            if let Some(base) = base {
+                fs.set_index(l, NirIndex::Base, base);
+            }
+            lk.slot[found].loads.push(l)?;
         }
-        seen[n] = (qual, d, c);
-        n += 1;
+        if !loads.is_empty() {
+            lk.slot[i].loads = List::EMPTY;
+            progress.consumer = true;
+            consumer_progress = true;
+        }
+        remove_all_stores(vs, lk, i, progress);
+        clear_slot_info_after_removal(lk, i);
     }
-    Ok(())
+    Ok(consumer_progress)
 }
 
 // ---- signed zeros, convergent varyings (:4810-4836, :1846-1937) ----
@@ -1188,8 +1213,8 @@ pub fn opt_varyings(
     let mut progress = Progress::default();
     let mut lk = init_linkage(vs, fs, &mut progress)?;
     /* part 1 and 2: the passes that only remove varyings */
-    let prop_dedup_consumer_progress = propagate_uniform_expressions(vs, fs, &mut lk, &mut progress)?;
-    deduplicate_outputs(vs, fs, &lk)?;
+    let mut prop_dedup_consumer_progress = propagate_uniform_expressions(vs, fs, &mut lk, &mut progress)?;
+    prop_dedup_consumer_progress |= deduplicate_outputs(vs, fs, &mut lk, &mut progress)?;
     if prop_dedup_consumer_progress {
         consumer_opts(fs)?;
     }
