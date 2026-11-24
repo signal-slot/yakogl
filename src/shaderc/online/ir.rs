@@ -932,6 +932,23 @@ pub enum Splat {
     Mixed,
 }
 
+/// What Mesa 26.2.1's GLSL IR has left of one varying when the link starts
+/// (`varying_use.rs`): `remove_dead_varyings_pre_linking`
+/// (gl_nir_linker.c:1182-1191) keeps a varying a dereference names, and
+/// the compile-time passes before it remove some of the source's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum VaryingUse {
+    /// Not recorded: no varying, or a module built without the record.
+    #[default]
+    Unrecorded,
+    /// A statement the link keeps names it.
+    Used,
+    /// None does: the link removes it.
+    Unused,
+    /// The scan stopped at this shape, which it does not follow.
+    Refused(&'static str),
+}
+
 /// A built-in function, by its index in the front end's tables
 /// (`builtin_call::builtin_name`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1032,6 +1049,15 @@ pub struct Module<'a> {
     /// pass that rebuilds the module). Read it through
     /// [`Module::splat_of`].
     pub splat: &'a [Splat],
+    /// Whether Mesa's GLSL IR still names each varying when the link
+    /// starts ([`VaryingUse`]), by index into the stage's varying side: a
+    /// vertex shader's [`Module::outputs`], a fragment shader's
+    /// [`Module::inputs`] (another declaration of those lists is
+    /// [`VaryingUse::Unrecorded`]). Recorded with [`Module::origin`] only
+    /// (`varying_use.rs`), empty otherwise; it describes the declarations,
+    /// not the instructions, so a pass that rebuilds the instructions
+    /// keeps it.
+    pub varying_use: &'a [VaryingUse],
 }
 
 impl<'a> Module<'a> {
@@ -1057,6 +1083,7 @@ impl<'a> Module<'a> {
             origin: &[],
             origin_args: &[],
             splat: &[],
+            varying_use: &[],
         }
     }
 

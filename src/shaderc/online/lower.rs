@@ -43,7 +43,7 @@ use super::builtin_call::{self, Operand};
 use super::ir::{self, IoDecl, IoKind, Node, Op, Prec, Range as IrRange, Src, ValueId};
 use super::precision::{self, Precs};
 use super::sema::{ExprTypes, Stage};
-use super::{parser, pp, reflect, Error, R};
+use super::{parser, pp, reflect, varying_use, Error, R};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The components a GL type token has, or `None` for one this lowering does
@@ -707,6 +707,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.origin);
     blk!(m.origin_args);
     blk!(m.splat);
+    blk!(m.varying_use);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -845,6 +846,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         origin: moved_slice(m.origin, &map),
         origin_args: moved_slice(m.origin_args, &map),
         splat: moved_slice(m.splat, &map),
+        varying_use: moved_slice(m.varying_use, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -962,6 +964,9 @@ fn lower_ordered<'a>(
     origins: bool,
 ) -> R<'a, ir::Module<'a>> {
     let precs = precision::classify(a, ast, &types, stage)?;
+    /* what GLSL IR keeps of the varyings, from the tree (the lowering
+     * inlines calls and folds statements away) */
+    let uses = if origins { Some(varying_use::scan(a, ast, &types, &precs)?) } else { None };
     let mut l = Lower {
         a,
         ast,
@@ -1022,6 +1027,17 @@ fn lower_ordered<'a>(
     if origins && (l.origin.len() != l.instrs.len() || l.splat.len() != l.instrs.len()) {
         return Err(Error::new(l.line, "origin", "the origin table is out of step with the IR"));
     }
+    let varying_use: &[ir::VaryingUse] = match uses {
+        Some(u) => {
+            let decls = if stage == Stage::Vertex { l.outputs.as_slice() } else { l.inputs.as_slice() };
+            let t = a.alloc_filled(decls.len(), ir::VaryingUse::Unrecorded)?;
+            for (t, d) in t.iter_mut().zip(decls).filter(|(_, d)| d.kind == ir::IoKind::Varying) {
+                *t = u.of(d.name);
+            }
+            t
+        }
+        None => &[],
+    };
     Ok(ir::Module {
         comps: a.alloc_copy(l.comps.as_slice())?,
         lanes: a.alloc_copy(l.lanes.as_slice())?,
@@ -1030,6 +1046,7 @@ fn lower_ordered<'a>(
         origin: l.origin.into_slice(),
         origin_args: l.origin_args.into_slice(),
         splat: l.splat.into_slice(),
+        varying_use,
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
