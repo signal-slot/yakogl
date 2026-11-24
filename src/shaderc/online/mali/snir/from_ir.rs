@@ -149,6 +149,9 @@
 //! whose varyings the fragment shader does not read (location -1), or one
 //! older than the link (the locations still -1); no varying is lowered to
 //! a temporary, removed or packed before this point.
+//!
+//! The translation gives the varyings these temporary places, from both
+//! stages of the program ([`link_varyings`], [`shader_of`]).
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
@@ -160,6 +163,7 @@ use crate::shaderc::SHC_STAGE_FRAGMENT;
 use super::super::{glsl, MaliError};
 use super::builtins::{self, Body, Site};
 use super::glsl_const;
+use super::link_varyings::{self, Placement};
 use super::scope::{self, Link};
 use super::{
     fp, mode, nir_builder, AluSrc, BaseType, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex,
@@ -171,13 +175,32 @@ use crate::shaderc::online::arena::AVec;
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
 /// passes of the new path (`glsl::passes_nir`), then the translation. The
 /// shader lives in `arena`, which also holds the passes' rewrite.
+///
+/// `partner` is the program's other stage, lowered by the same front end
+/// as `m`: the link places the varyings by both stages
+/// ([`link_varyings`]). The caller has the program: glLinkProgram gives
+/// both stages' sources, which the old path also pairs by name
+/// (mod.rs `reads_at_vertex_locations`); the tests take the committed
+/// pair's other file. Without it a stage that uses a varying is refused
+/// ([`link_varyings::alone`]).
 pub fn shader_of<'r, 'a>(
     m: &Module<'a>,
+    partner: Option<&Module<'_>>,
     link: &Link,
     fp16: &dyn Fn(&str) -> bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     scope::owns(m, link, fp16)?;
+    /* the varyings' places, from the front end's modules as Mesa's link
+     * sees the stages after glsl_to_nir */
+    let place = match partner {
+        None => {
+            link_varyings::alone(m, arena)?;
+            None
+        }
+        Some(p) if m.stage == SHC_STAGE_FRAGMENT => Some(Placement::of(p, m, arena)?),
+        Some(p) => Some(Placement::of(m, p, arena)?),
+    };
     /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
     let folded = glsl_const::fold(m, arena)?;
     let m = folded.as_ref().unwrap_or(m);
@@ -190,11 +213,16 @@ pub fn shader_of<'r, 'a>(
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width), so the exact widths still hold */
     let rewritten = rw.map(|(instrs, shape)| Module { lanes: m.lanes, ..shape.module(instrs, m) });
-    translate(rewritten.as_ref().unwrap_or(m), arena)
+    translate(rewritten.as_ref().unwrap_or(m), place, arena)
 }
 
-/// The translation alone, of a module in the class.
-pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<'r, 'a>, PassError> {
+/// The translation alone, of a module in the class; `place` the program's
+/// varyings ([`Placement::of`]), None for a stage that uses none.
+pub fn translate<'r, 'a>(
+    m: &Module<'a>,
+    place: Option<Placement<'a>>,
+    arena: &'r Arena<'a>,
+) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
     let mut sh = Shader::new(arena, stage)?;
     let n = m.instrs.len();
@@ -256,6 +284,7 @@ pub fn translate<'r, 'a>(m: &Module<'a>, arena: &'r Arena<'a>) -> Result<Shader<
             consts: AVec::new(),
             inits,
             calls: call_list,
+            place,
             start,
             last_store: InstrId::NONE,
         };
@@ -366,6 +395,8 @@ struct Tx<'m, 's, 'r, 'a> {
     inits: &'a [(u32, [u32; 4])],
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
+    /// The program's varyings ([`Placement::of`]).
+    place: Option<Placement<'a>>,
     start: BlockId,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
@@ -1233,7 +1264,6 @@ const MEDIUMP: u8 = 2;
 const VERT_ATTRIB_GENERIC0: i32 = 15;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
-const VARYING_SLOT_VAR0: i32 = 32;
 const FRAG_RESULT_COLOR: i32 = 2;
 
 /// The pass name of the translation's refusals.
@@ -1619,7 +1649,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.inputs[k].is_none() {
                     let location = match slot {
                         IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
-                        _ => VARYING_SLOT_VAR0 + i32::from(d.location),
+                        _ => self.varying_location(k)?,
                     };
                     self.inputs[k] = self.var(mode::SHADER_IN, comps, 1, 0, HIGHP, location, d.name)?;
                 }
@@ -1655,12 +1685,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 IoKind::Position => (VARYING_SLOT_POS, HIGHP),
                 IoKind::PointSize => (VARYING_SLOT_PSIZ, MEDIUMP),
                 IoKind::Colour if d.name == "gl_FragColor" => (FRAG_RESULT_COLOR, MEDIUMP),
-                IoKind::Varying => (VARYING_SLOT_VAR0 + i32::from(d.location), HIGHP),
+                IoKind::Varying => (self.varying_location(k)?, HIGHP),
                 _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
             };
             self.outputs[k] = self.var(mode::SHADER_OUT, comps, 1, 0, precision, location, d.name)?;
         }
         Ok(self.outputs[k])
+    }
+
+    /// The location of the stage's varying declaration `k` at this point:
+    /// the link's temporary one, -1 for a varying the other stage does not
+    /// use ([`Placement::location`]).
+    fn varying_location(&self, k: usize) -> Result<i32, PassError> {
+        match self.place {
+            Some(p) => Ok(p.location(self.m.stage, k)),
+            /* shader_of refused such a stage (link_varyings::alone) */
+            None => Err(shape("a varying, which the link places by the program's other stage (none given)")),
+        }
     }
 
     /// The value of `v` (of def `def`) as the vector of `lanes` the

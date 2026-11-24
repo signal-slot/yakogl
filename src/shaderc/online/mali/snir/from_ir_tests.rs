@@ -46,16 +46,49 @@ fn fp16_names(stage: u32, src: &str) -> Vec<String> {
 }
 
 /// The translation of one stage, printed as `nir_print_shader` prints it
-/// (the defs numbered first), or its refusal.
-fn nir_text(stage: u32, src: &str, link: &Link) -> Result<String, PassError> {
+/// (the defs numbered first), or its refusal. `partner` is the source of
+/// the program's other stage.
+fn nir_text(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<String, PassError> {
+    nir_texts(stage, src, partner, link).map(|t| t.1)
+}
+
+/// [`nir_text`] with the IO `decl_var` lines before it
+/// (link_varyings_tests.rs `io_decls`).
+fn nir_texts(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<(String, String), PassError> {
     let fp16 = fp16_names(stage, src);
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let l = codegen::lower_source_nir(stage, src.as_bytes(), &[], s).expect("the front end takes it");
-        let mut sh = from_ir::shader_of(&l.module, link, &|n: &str| fp16.iter().any(|x| x == n), s)?;
-        Ok(super::parse::printed(&mut sh))
+        let other = if stage == SHC_STAGE_FRAGMENT { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
+        let p =
+            partner.map(|p| codegen::lower_source_nir(other, p.as_bytes(), &[], s).expect("the front end takes it"));
+        let fp16 = |n: &str| fp16.iter().any(|x| x == n);
+        let mut sh = from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), link, &fp16, s)?;
+        Ok((super::link_varyings_tests::io_decls(&sh), super::parse::printed(&mut sh)))
     })
     .expect("the scratch arena is free")
+}
+
+/// The other stage a hand case was drawn with (this file's head): for a
+/// vertex shader `gl_FragColor = vec4(1.0)`, for a fragment shader
+/// `gl_Position = a_pos` with its varyings written, in its order.
+fn hand_partner(stage: u32, src: &str) -> String {
+    if stage == SHC_STAGE_VERTEX {
+        return "precision highp float; void main() { gl_FragColor = vec4(1.0); }".to_string();
+    }
+    let _k = store::test_keep();
+    let vs = store::with_scratch(|s| {
+        let l = codegen::lower_source_nir(stage, src.as_bytes(), &[], s).expect("the front end takes it");
+        let (mut decls, mut body) = (String::from("attribute vec4 a_pos;"), String::from("gl_Position = a_pos;"));
+        for d in l.module.inputs.iter().filter(|d| d.kind == crate::shaderc::online::ir::IoKind::Varying) {
+            let ty = ["float", "vec2", "vec3", "vec4"][usize::from(d.components) - 1];
+            decls.push_str(&format!(" varying {ty} {};", d.name));
+            body.push_str(&format!(" {} = {ty}(0.0);", d.name));
+        }
+        format!("{decls} void main() {{ {body} }}")
+    })
+    .expect("the scratch arena is free");
+    vs
 }
 
 /// The reference script's normalisation of one function body.
@@ -2102,7 +2135,7 @@ impl main {
 #[test]
 fn the_translation_is_mesa_s_nir_before_lower_vars_to_ssa() {
     for c in CASES {
-        let ours = match nir_text(c.stage, c.src, &Link::default()) {
+        let ours = match nir_text(c.stage, c.src, Some(&hand_partner(c.stage, c.src)), &Link::default()) {
             Ok(t) => t,
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
@@ -2116,7 +2149,7 @@ fn the_translation_is_mesa_s_nir_before_lower_vars_to_ssa() {
 fn the_translation_declares_the_locals_as_mesa_does() {
     let src = CASES[10].src;
     assert!(src.contains("vec4 r = t;"));
-    let ours = nir_text(SHC_STAGE_VERTEX, src, &Link::default()).expect("translated");
+    let ours = nir_text(SHC_STAGE_VERTEX, src, None, &Link::default()).expect("translated");
     for want in
         ["    decl_var  INTERP_MODE_NONE none highp vec4 r\n", "    decl_var  INTERP_MODE_NONE none highp vec4 t\n"]
     {
@@ -2235,7 +2268,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         ),
     ];
     for (stage, src, want) in cases {
-        match nir_text(*stage, src, &Link::default()) {
+        match nir_text(*stage, src, None, &Link::default()) {
             Err(PassError::Refused { shape: what, .. }) => {
                 assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
             }
@@ -2248,7 +2281,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (Link { moved: 1, vs_constants: false }, "moves an expression"),
         (Link { moved: 0, vs_constants: true }, "vertex constant"),
     ] {
-        match nir_text(SHC_STAGE_VERTEX, src, &link) {
+        match nir_text(SHC_STAGE_VERTEX, src, None, &link) {
             Err(PassError::Refused { shape: what, .. }) => assert!(what.contains(want), "{what}"),
             other => panic!("{other:?}"),
         }
@@ -2257,7 +2290,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     let _k = store::test_keep();
     let refused = store::with_scratch(|s| {
         let l = codegen::lower_source(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
-        match from_ir::shader_of(&l.module, &Link::default(), &|_: &str| false, s) {
+        match from_ir::shader_of(&l.module, None, &Link::default(), &|_: &str| false, s) {
             Err(PassError::Refused { shape: what, .. }) => what,
             Ok(_) => "translated",
             Err(PassError::Mali(_)) => "the translation's own error",
@@ -2361,15 +2394,22 @@ fn the_classifier_counts_the_committed_pairs() {
             if !ins[k] {
                 continue;
             }
-            let text = nir_text(stage, src, &link);
+            let other = if k == 0 { &fs } else { &vs };
+            let texts = nir_texts(stage, src, Some(other), &link);
             if let Some(dir) = &dump {
-                let ours = match &text {
-                    Ok(t) => t.clone(),
-                    Err(e) => format!("refused: {e:?}\n"),
+                let (io, ours) = match &texts {
+                    Ok((io, t)) => (io.clone(), t.clone()),
+                    Err(e) => (String::new(), format!("refused: {e:?}\n")),
                 };
                 let st = if k == 0 { "vs" } else { "fs" };
                 std::fs::write(format!("{dir}/{n}.{st}.ours"), ours).expect("the dump directory");
+                /* the IO decl_var lines, for a comparison with the print
+                 * inside the link's first gl_nir_opts */
+                if texts.is_ok() {
+                    std::fs::write(format!("{dir}/{n}.{st}.io"), io).expect("the dump directory");
+                }
             }
+            let text = texts.map(|t| t.1);
             match text {
                 Ok(_) => {
                     if k == 0 {
