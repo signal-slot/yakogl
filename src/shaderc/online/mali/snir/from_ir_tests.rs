@@ -1860,6 +1860,29 @@ impl main {
 }
 ",
     },
+    /* calls of constants to sin, cos, exp2 and log2 at values C does not fix: glibc's sinf, cosf, exp2f and
+     * log2f, bit for bit (fold_libm.rs); Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform float u_q; uniform float u_b; void main() { gl_Position = a * vec4(sin(3.0), cos(3.0), exp2(0.3), log2(3.0)); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x3e1081c3, 0xbf7d7026, 0x3f9d9624, 0x3fcae00d) = (0.141120, -0.989992, 1.231144, 1.584962)
+               @store_deref (%0, %1 (0.141120, -0.989992, 1.231144, 1.584962)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fmul %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
     /* a constructor's folded arguments `-1.0` and `2.0 * 3.0` are constant lanes, stored first; Mesa's
      * last dump: after nir_lower_var_copies */
     Case {
@@ -2204,7 +2227,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
             "a variable read once for several users",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * sin(3.0);"), "a constant call to sin (Mesa folds it with the host's sinf"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * acos(0.5);"), "a constant call to acos (Mesa folds it with the host's acosf"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * mix(1.0, 2.0, 0.5);"), "a constant call to mix (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * sqrt(-1.0);"), "a constant expression whose value is NaN"),

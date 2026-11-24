@@ -40,11 +40,11 @@
 //! expression of ir_expression_operation.py on `float` (an IEEE single
 //! operation, rounded once; `core`'s `f32` arithmetic is the same on the
 //! host and on the device), `floorf`, `ceilf` and `sqrtf` exact
-//! (`fmath`). The functions Mesa takes from the host's libm (`sinf`,
-//! `cosf`, `exp2f`, `log2f`, `acosf`, `powf`, ...) are evaluated only at
-//! the arguments where C fixes the result (C11 Annex F); any other
-//! argument is refused by name. A NaN result is refused (its bits are the
-//! host's).
+//! (`fmath`). The functions Mesa takes from the host's libm: `sinf`,
+//! `cosf`, `exp2f` and `log2f` are glibc's own (fold_libm.rs, step S4);
+//! `acosf` is evaluated only where C fixes the result (C11 Annex F), any
+//! other argument is refused by name. A NaN result is refused (its bits
+//! are the host's).
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
@@ -52,6 +52,7 @@ use crate::shaderc::online::fmath;
 use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Splat, Src, ValueId};
 
 use super::super::MaliError;
+use super::fold_libm;
 use super::PassError;
 
 /// The pass name of a refusal here.
@@ -406,26 +407,16 @@ fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Res
             let d = if w == 1 { x[1][0] * x[0][0] } else { dot_f(&x[1], &x[0], w) };
             Ok(each(&|a| a[0] - 2.0 * (d * a[1])))
         }
-        /* the host's libm (ir_expression_operation.py:457-458, :568-571):
-         * the values C11 Annex F fixes, no other */
-        ("sin", 1) => annex_f(x, w, |a| (a == 0.0).then_some(a), "sin"),
-        ("cos", 1) => annex_f(x, w, |a| (a == 0.0).then_some(1.0), "cos"),
-        ("exp2", 1) => annex_f(x, w, |a| (a == 0.0).then_some(1.0), "exp2"),
-        ("log2", 1) => annex_f(
-            x,
-            w,
-            |a| {
-                if a == 1.0 {
-                    Some(0.0)
-                } else if a == 0.0 {
-                    Some(f32::NEG_INFINITY)
-                } else {
-                    None
-                }
-            },
-            "log2",
-        ),
-        ("acos", 1) => annex_f(x, w, |a| (a == 1.0).then_some(0.0), "acos"),
+        /* the host's libm (ir_expression_operation.py:457-458, :568-569):
+         * glibc's own sinf, cosf, exp2f and log2f, bit for bit (S4's
+         * fold_libm.rs, which nir_opt_constant_folding's port runs too) */
+        ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
+        ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        ("exp2", 1) => Ok(each(&|a| fold_libm::exp2f(a[0]))),
+        ("log2", 1) => Ok(each(&|a| fold_libm::log2f(a[0]))),
+        /* acosf (:571), which fold_libm does not have: the value C11
+         * Annex F fixes, no other */
+        ("acos", 1) => annex_f(x, w, |a| (a == 1.0).then_some(0.0)),
         _ => Err(constant_call(name)),
     }
 }
@@ -442,29 +433,15 @@ fn dot_width(m: &Module<'_>, v: ValueId) -> Option<usize> {
     }
 }
 
-/// A libm function on constants at the arguments C11 Annex F fixes
-/// (F.10.1.1 `acos(1)` is `+0`; F.10.1.5, F.10.1.6 `cos(±0)` is 1, `sin(±0)`
-/// is `±0`; F.10.3.2 `exp2(±0)` is 1; F.10.3.10 `log2(1)` is `+0`,
-/// `log2(±0)` is `-inf`); any other argument is refused by the function's
-/// name.
-fn annex_f(x: &[[f32; 4]], w: usize, f: impl Fn(f32) -> Option<f32>, name: &str) -> Result<[f32; 4], &'static str> {
+/// A libm function Mesa calls on constants and fold_libm does not port, at
+/// the arguments C11 Annex F fixes (F.10.1.1 `acos(1)` is `+0`); any other
+/// argument is refused.
+fn annex_f(x: &[[f32; 4]], w: usize, f: impl Fn(f32) -> Option<f32>) -> Result<[f32; 4], &'static str> {
     let mut r = [0f32; 4];
     for c in 0..w {
-        r[c] = f(x[0][c]).ok_or(libm_call(name))?;
+        r[c] = f(x[0][c]).ok_or("a constant call to acos (Mesa folds it with the host's acosf; not evaluated here)")?;
     }
     Ok(r)
-}
-
-/// The refusal of a constant call to the libm function `name` at an
-/// argument C does not fix.
-fn libm_call(name: &str) -> &'static str {
-    match name {
-        "sin" => "a constant call to sin (Mesa folds it with the host's sinf; not evaluated here)",
-        "cos" => "a constant call to cos (Mesa folds it with the host's cosf; not evaluated here)",
-        "exp2" => "a constant call to exp2 (Mesa folds it with the host's exp2f; not evaluated here)",
-        "log2" => "a constant call to log2 (Mesa folds it with the host's log2f; not evaluated here)",
-        _ => "a constant call to acos (Mesa folds it with the host's acosf; not evaluated here)",
-    }
 }
 
 /// The refusal of a constant call to the built-in `name` whose body is not
