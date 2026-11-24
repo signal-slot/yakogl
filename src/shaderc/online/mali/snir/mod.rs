@@ -86,6 +86,7 @@ pub mod lower_mediump_io;
 pub mod lower_packed_varyings;
 #[cfg(test)]
 mod lower_packed_varyings_tests;
+pub mod lower_phis_to_scalar;
 pub mod lower_undef_to_zero;
 pub mod lower_vars_to_ssa;
 pub mod nir_builder;
@@ -102,6 +103,7 @@ pub mod opt_loop_unroll;
 pub mod opt_move;
 pub mod opt_peephole_select;
 pub mod opt_phi_precision;
+pub mod opt_phi_to_bool;
 pub mod opt_remove_phis;
 pub mod opt_shrink_vectors;
 pub mod opt_sink;
@@ -846,6 +848,11 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     pub fn instr_mut(&mut self, i: InstrId) -> &mut Instr {
         &mut self.instrs[i.ix()]
+    }
+
+    /// How many instructions were made (an array by [`InstrId`]).
+    pub fn num_instrs(&self) -> usize {
+        self.instrs.len()
     }
 
     pub fn src(&self, s: SrcId) -> &Src {
