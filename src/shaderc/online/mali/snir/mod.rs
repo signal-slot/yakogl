@@ -3021,12 +3021,19 @@ pub struct Builder<'s, 'r, 'a> {
     pub sh: &'s mut Shader<'r, 'a>,
     pub cursor: Cursor,
     pub fp_math_ctrl: u8,
+    /// `constant_fold_alu` (nir_builder.h:39-40): a new ALU instruction
+    /// whose sources are constants (or `bcsel`s of two constants) becomes
+    /// the constant it computes ([`Builder::alu_comps`]), and
+    /// `nir_builder::mov_alu` of a constant becomes a constant. Off, as
+    /// `nir_builder_create` leaves it; `nir_lower_bit_size` and
+    /// `nir_lower_flrp` set it.
+    pub constant_fold_alu: bool,
 }
 
 impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
     /// `nir_builder_at`.
     pub fn at(sh: &'s mut Shader<'r, 'a>, cursor: Cursor) -> Builder<'s, 'r, 'a> {
-        Builder { sh, cursor, fp_math_ctrl: 0 }
+        Builder { sh, cursor, fp_math_ctrl: 0, constant_fold_alu: false }
     }
 
     /// `nir_builder_instr_insert`.
@@ -3037,9 +3044,12 @@ impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
     }
 
     /// `nir_build_alu` and `nir_builder_alu_instr_finish_and_insert`
-    /// (nir_builder.c): the def's components from the unsized inputs, its
-    /// bit size from the output type or the first unsized input, 32 when
-    /// neither says.
+    /// (nir_builder.c:69-133): the def's components from the unsized
+    /// inputs, its bit size from the output type or the first unsized
+    /// input, 32 when neither says. With `constant_fold_alu` the new
+    /// instruction is folded first (`nir_try_constant_fold_alu`,
+    /// :125-131): when it folds, the fold's def (built at the cursor) is
+    /// returned and the instruction is never inserted.
     pub fn alu(&mut self, op: NirOp, srcs: &[AluSrc]) -> Result<DefId, MaliError> {
         self.alu_comps(op, 0, srcs)
     }
@@ -3074,6 +3084,11 @@ impl<'s, 'r, 'a> Builder<'s, 'r, 'a> {
         if let Kind::Alu { ref mut fp_math_ctrl, .. } = self.sh.instrs[i.ix()].kind {
             /* nir_op_valid_fp_math_ctrl */
             *fp_math_ctrl = self.fp_math_ctrl & info.valid_fp_math_ctrl;
+        }
+        if self.constant_fold_alu {
+            if let Some(d) = opt_constant_folding::try_constant_fold_alu(self, i, op)? {
+                return Ok(d);
+            }
         }
         self.insert(i)?;
         Ok(self.sh.instr(i).def)

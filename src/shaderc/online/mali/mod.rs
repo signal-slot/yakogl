@@ -117,6 +117,11 @@ pub enum Defect {
     /// own `vectorise` was still open (`nir_fs::pair_node`): a cycle, or
     /// pairs nested deeper than it tracks.
     LaneCycle,
+    /// A shader NIR fold of an operation `snir::fold::eval` does not
+    /// translate (`fold::REFUSED`): `nir_opt_constant_folding` refuses such
+    /// an operation by name before its walk, and the passes whose builder
+    /// folds (`constant_fold_alu`) build none.
+    FoldRefused,
 }
 
 /// Why the Valhall back end did not produce code: one variant per gap, each
