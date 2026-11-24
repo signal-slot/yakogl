@@ -326,13 +326,15 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Hat (nir_search_helpers.h); Copyright (C) 2021 Google, Inc.
       (nir_opt_phi_precision.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/deref.rs, opt_copy_prop_vars.rs,
-      opt_dead_write_vars.rs and opt_find_array_copies.rs: transcribed
-      from src/compiler/nir/nir_deref.c, nir_deref.h,
-      src/compiler/glsl_types.h, nir_opt_copy_prop_vars.c, nir.c
-      (nir_scalar_chase_movs), nir_builder.c (nir_vec_scalars),
-      nir_opt_dead_write_vars.c and nir_opt_find_array_copies.c.
-      Copyright (C) 2009, 2014, 2016, 2018 Intel Corporation; Copyright
-      (C) 2014-2015 Broadcom (nir_builder.c); Apache-2.0 AND MIT.
+      opt_dead_write_vars.rs, opt_find_array_copies.rs and
+      lower_var_copies.rs: transcribed from src/compiler/nir/nir_deref.c,
+      nir_deref.h, src/compiler/glsl_types.h, nir_builder.h (the deref
+      builders), nir_opt_copy_prop_vars.c, nir.c (nir_scalar_chase_movs),
+      nir_builder.c (nir_vec_scalars), nir_opt_dead_write_vars.c,
+      nir_opt_find_array_copies.c and nir_lower_var_copies.c. Copyright
+      (C) 2009, 2014, 2016, 2018 Intel Corporation; Copyright (C)
+      2014-2015 Broadcom (nir_builder.h, nir_builder.c); Apache-2.0 AND
+      MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with
