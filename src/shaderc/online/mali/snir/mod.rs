@@ -50,6 +50,7 @@ pub mod builtins;
 #[cfg(test)]
 mod cf_tests;
 pub mod deref;
+pub mod divergence_analysis;
 pub mod fold;
 mod fold_helpers;
 pub(crate) mod fold_libm;
@@ -105,6 +106,7 @@ pub mod opt_remove_phis;
 pub mod opt_shrink_vectors;
 pub mod opt_sink;
 pub mod opt_undef;
+pub mod opt_varyings;
 pub mod opt_vectorize;
 #[cfg(test)]
 mod parse;
