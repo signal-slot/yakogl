@@ -215,13 +215,13 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Collabora, Ltd.
       src/shaderc/online/mali/snir/mod.rs and print.rs: transcribed from
       src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h, nir_builder.c,
-      nir_control_flow.c, nir_clone.c, nir_opt_dead_cf.c, nir_print.c, nir_gather_types.c, nir_lower_io.c
+      nir_control_flow.c, nir_clone.c, nir_opt_dead_cf.c, nir_dominance.c, nir_print.c, nir_gather_types.c, nir_lower_io.c
       (nir_get_io_offset_src_number) and src/compiler/shader_enums.c (the
       location names); snir/opcodes.rs and intrinsics.rs: generated from
       nir_opcodes.py, nir_intrinsics.py and the constants of nir.h,
       nir_defines.h and nir_search.c by our tools/mali/gen_nir_tables.py.
       Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_print.c,
-      nir_control_flow.c, nir_lower_io.c, nir_gather_types.c, nir_search.c,
+      nir_control_flow.c, nir_dominance.c, nir_lower_io.c, nir_gather_types.c, nir_search.c,
       nir_intrinsics.py); Copyright (C) 2014 Connor Abbott (nir.h,
       nir_opcodes.py, nir_opt_dead_cf.c); Copyright (C) 2014-2015 Broadcom
       and Copyright (C) 2021 Google (nir_builder.c); Copyright (C) 2015,
@@ -314,6 +314,17 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       (nir_lower_load_const_to_scalar.c, nir_opt_undef.c); Copyright (C)
       2019 Collabora, Ltd. (nir_lower_undef_to_zero.c); Apache-2.0 AND
       MIT.
+      src/shaderc/online/mali/snir/opt_remove_phis.rs, opt_if.rs,
+      opt_dead_cf.rs, opt_peephole_select.rs and opt_phi_precision.rs:
+      transcribed from src/compiler/nir/nir_opt_remove_phis.c,
+      nir_opt_if.c, nir_opt_dead_cf.c, nir_opt_peephole_select.c,
+      nir_search_helpers.h (is_only_used_by_fadd) and
+      nir_opt_phi_precision.c. Copyright (C) 2015 Connor Abbott
+      (nir_opt_remove_phis.c); Copyright (C) 2014 Connor Abbott
+      (nir_opt_dead_cf.c); Copyright (C) 2014, 2016 Intel Corporation
+      (nir_opt_peephole_select.c, nir_opt_if.c); Copyright (C) 2016 Red
+      Hat (nir_search_helpers.h); Copyright (C) 2021 Google, Inc.
+      (nir_opt_phi_precision.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/select.rs: transcribed from
       src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
       vertex and fragment cases of bi_emit_intrinsic with
