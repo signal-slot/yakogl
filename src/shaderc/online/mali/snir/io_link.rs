@@ -1382,6 +1382,152 @@ pub fn may_move_backward(sh: &Shader) -> R<bool> {
     Ok(false)
 }
 
+// ---- the fragment shader's side of the link ----
+
+/// What the link knows of the vertex shader, for the fragment shader's
+/// side of `nir_link_varying_precision` and `nir_opt_varyings`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FragmentLink<'l> {
+    /// The varying components the vertex shader stores at
+    /// `nir_opt_varyings`: (location `VARYING_SLOT_*`, mask). `None`: not
+    /// known, and a fragment shader that reads a varying is refused.
+    pub writes: Option<&'l [(u8, u8)]>,
+    /// The precision of each vertex output with a location: (location,
+    /// first component, `GLSL_PRECISION_*`). `None`: not known, and a
+    /// fragment shader with a varying input is refused.
+    pub vs_precision: Option<&'l [(u8, u8, u8)]>,
+    /// Expressions of the fragment shader the link moves into the vertex
+    /// shader, as the vertex shader's analysis finds them
+    /// ([`VaryingLink::moved`]).
+    pub moved: usize,
+    /// The link gives the fragment shader a constant the vertex shader
+    /// stores ([`VaryingLink::vs_constants`]).
+    pub vs_constants: bool,
+}
+
+/// `nir_link_varying_precision(vs, fs)` (nir_linking_helpers.c:1284-1332)
+/// on the fragment shader: each input with a vertex output at the same
+/// location and component (`find_consumer_variable`) takes the lower of
+/// the two precisions (`nir_link_precision` with `fs`: the larger value;
+/// none gives way), as the output does. Returns `None` when the vertex
+/// shader's precisions are not known and an input has a varying location.
+pub fn link_varying_precision_fs(sh: &mut Shader, link: &FragmentLink) -> Option<()> {
+    for v in (0..sh.num_vars()).map(VarId) {
+        let var = *sh.var(v);
+        if var.mode != mode::SHADER_IN || var.location < 0 {
+            continue;
+        }
+        let producer = match link.vs_precision {
+            Some(p) => p.iter().find(|x| x.0 as i32 == var.location && x.1 == var.location_frac).map(|x| x.2),
+            None if var.location >= VARYING_SLOT_VAR0 as i32 => return None,
+            None => None,
+        };
+        let Some(p) = producer else { continue };
+        let c = var.precision;
+        let min = if p == 0 {
+            c
+        } else if c == 0 {
+            p
+        } else {
+            p.max(c)
+        };
+        sh.var_mut(v).precision = min;
+    }
+    Some(())
+}
+
+/// `nir_opt_varyings(vs, fs)` (nir_opt_varyings.c:6003-6136) on the
+/// fragment shader, for the case [`opt_varyings`] takes on the vertex
+/// shader: every input component the fragment shader loads is stored by
+/// the vertex shader, which the link does not change, and no expression
+/// moves. With the inputs scalar (`nir_lower_io_to_scalar`), what it does
+/// to the fragment shader is `compact_varyings` (:5491-5783,
+/// `fs_assign_slots` :5092-5241, `relocate_slot` :4847-5000): the
+/// components it loads, in the order of their scalar slots, are packed
+/// from VAR0.x on (the vertex shader's stores move to the same places),
+/// which reports no progress for an interpolated input.
+///
+/// Returns whether the fragment shader changed (`nir_progress_consumer`).
+/// Refused by name: an expression the link may move
+/// (`backward_inter_shader_code_motion`, [`may_move_backward`]), a
+/// constant the link gives (`propagate_uniform_expressions`), an input
+/// the vertex shader does not store (`remove_dead_varyings` makes it an
+/// undef), a flat or built-in input, unknown vertex stores.
+pub fn opt_varyings_fs(sh: &mut Shader, link: &FragmentLink) -> R<bool> {
+    if sh.stage != Stage::Fragment {
+        return refuse(VARYINGS, "the fragment side on a vertex shader");
+    }
+    if link.moved != 0 || may_move_backward(sh)? {
+        return refuse(VARYINGS, "the link moves a fragment shader expression into the vertex shader");
+    }
+    if link.vs_constants {
+        return refuse(VARYINGS, "the link gives the fragment shader a vertex constant");
+    }
+    /* the input loads, one per component after nir_lower_io_to_scalar */
+    let mut loads = [InstrId::NONE; 128];
+    let mut n = 0;
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        for i in sh.block_instrs(b) {
+            match intrinsic_op(sh, i) {
+                Some(NirIntrinsic::LoadInterpolatedInput) => {
+                    if ncomps(sh, i) != 1 {
+                        return refuse(VARYINGS, "a vector input load");
+                    }
+                    if n == loads.len() {
+                        return refuse(VARYINGS, "more than 128 input loads");
+                    }
+                    loads[n] = i;
+                    n += 1;
+                }
+                Some(NirIntrinsic::LoadInput) => return refuse(VARYINGS, "a flat input (load_input)"),
+                Some(
+                    NirIntrinsic::StoreOutput
+                    | NirIntrinsic::LoadBarycentricPixel
+                    | NirIntrinsic::LoadDeref
+                    | NirIntrinsic::StoreDeref,
+                ) => {}
+                Some(op) => return refuse(VARYINGS, op.name()),
+                None => {}
+            }
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    let loads = &loads[..n];
+    let mut slots = [(0u16, InstrId::NONE); 128];
+    for (k, &i) in loads.iter().enumerate() {
+        let sem = sh.io_semantics(i).unwrap_or_default();
+        if sem.location < VARYING_SLOT_VAR0 {
+            return refuse(VARYINGS, "an input other than a varying");
+        }
+        let c = idx(sh, i, NirIndex::Component);
+        let Some(writes) = link.writes else {
+            return refuse(VARYINGS, "the vertex shader's stores are not known");
+        };
+        if !writes.iter().any(|&(l, m)| l == sem.location && m & (1 << c) != 0) {
+            return refuse(VARYINGS, "an input the vertex shader does not store (an undef)");
+        }
+        slots[k] = (sem.location as u16 * 4 + c as u16, i);
+    }
+    /* compact_varyings: the scalar slots in order, each to the next place */
+    let slots = &mut slots[..n];
+    slots.sort_by_key(|s| s.0);
+    let mut place = 0usize;
+    for k in 0..slots.len() {
+        if k > 0 && slots[k].0 != slots[k - 1].0 {
+            place += 1;
+        }
+        let i = slots[k].1;
+        let (loc, c) = (VARYING_SLOT_VAR0 + (place / 4) as u8, (place % 4) as i32);
+        let mut sem = sh.io_semantics(i).unwrap_or_default();
+        sem.location = loc;
+        sem.num_slots = 1;
+        sh.set_io_semantics(i, sem);
+        sh.set_index(i, NirIndex::Component, c);
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::parse::check;
