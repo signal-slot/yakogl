@@ -330,6 +330,16 @@ struct PairLink {
 /// ([`moved_and_constants`]), and the fragment shader's references of its
 /// uniform arrays ([`fs_uniforms`]). `Err`: the refusal of both stages.
 fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
+    /* An attribute the print reads but does not declare is at location
+     * -1 there: the link's assign_attribute_or_color_locations
+     * (gl_nir_link_varyings.c:1073) places it
+     * after that print, by the program's bindings, which the tests do not
+     * model. */
+    if !undeclared(&vs_ssa, "shader_in").is_empty() {
+        return Err(
+            "the reference: a vertex input the print has not placed (the link's attribute locations)".to_string()
+        );
+    }
     let named = link_places(vs, fs)?;
     let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
     let fs_ssa = if fs_ssa.is_empty() { String::new() } else { at_temporary_places(fs_ssa, "shader_in", &named)? };
