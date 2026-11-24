@@ -79,9 +79,10 @@ use super::opt_sink::move_options as mv;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding, opt_copy_prop,
-    opt_cse, opt_dce, opt_dead_cf, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision,
-    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType,
-    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars, opt_if, opt_load_store_vectorize, opt_move,
+    opt_peephole_select, opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
+    remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
+    NirOp, PassError, Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -204,8 +205,8 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
         }
         first = false;
         progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_store)?;
-        progress |= run.guard(sh, "nir_opt_copy_prop_vars", vars_written_once)?;
-        progress |= run.guard(sh, "nir_opt_dead_write_vars", vars_written_once)?;
+        progress |= run.pass(sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
+        progress |= run.pass(sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
         run.guard(sh, "nir_lower_alu", no_lower_alu_op)?;
         run.guard(sh, "nir_lower_pack", no_pack_op)?;
         progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
@@ -249,8 +250,8 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         if allow_copies {
             progress |= run.guard(sh, "nir_opt_find_array_copies", no_array_store)?;
         }
-        progress |= run.guard(sh, "nir_opt_copy_prop_vars", vars_written_once)?;
-        progress |= run.guard(sh, "nir_opt_dead_write_vars", vars_written_once)?;
+        progress |= run.pass(sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
+        progress |= run.pass(sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
         progress |= run.guard(sh, "nir_opt_combine_stores", vars_written_once)?;
         progress |= run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
         progress |= run.pass(sh, "nir_opt_vectorize", opt_vectorize::opt_vectorize)?;
@@ -2169,10 +2170,13 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_P
         );
     }
 
+    /// The same store twice: `nir_opt_copy_prop_vars` removes the second
+    /// (the output already holds the value), and the shader is the plain
+    /// position's.
     #[test]
-    fn an_output_stored_twice_is_refused() {
+    fn an_output_stored_twice_goes_through() {
         let t = vs("", "               @store_deref (%0, %2) (wrmask=xyzw, access=none)\n");
-        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), refused("nir_opt_copy_prop_vars", "a variable stored twice"));
+        assert_eq!(run(t, &opts(Some(&[]), Some(&[]))), Ok(()));
     }
 
     /// A varying the fragment shader does not declare keeps location -1
