@@ -773,3 +773,88 @@ fn the_fragment_pipeline_follows_a_stream() {
     let r = run_fragment(&p, Some(&mut trace));
     std::eprintln!("fragment: {:?}", r.as_ref().map(|_| "done"));
 }
+
+/// The blend shader of a key through [`pipeline::blend`], each print
+/// compared with Mesa's stream of the same key, pass by pass: `stream`
+/// is `pan_shc --blend` with `NIR_DEBUG=print_fs,print_internal`
+/// (tools/mali/README-pan_shc.md "Blend shaders"; without
+/// `print_no_inline_consts`, as this printer writes the constant
+/// sources). The first difference, or the end of either stream, is the
+/// error.
+fn blend_follows(key: &str, stream: &str) -> Result<usize, String> {
+    let dumps = stream_dumps(stream);
+    let mesa: Vec<(String, String)> = dumps.into_iter().filter(|d| !d.1.is_empty()).collect();
+    let key = crate::shaderc::online::mali::tests::blend_key(key);
+    let mut at = 0usize;
+    let mut first: Option<String> = None;
+    let mut trace = |names: &[&'static str], sh: &mut super::Shader| {
+        if first.is_some() {
+            return;
+        }
+        let last = *names.last().unwrap();
+        let Some((name, dump)) = mesa.get(at) else {
+            first = Some(format!("ours after {last}: Mesa's stream has ended"));
+            return;
+        };
+        let ours = normalise(&parse::printed(sh));
+        let theirs = normalise(&parse::impl_of(dump));
+        if name != last || ours != theirs {
+            let mut text = format!("Mesa print {at} ({name}), ours after {names:?}\n");
+            for (k, (o, t)) in ours.lines().zip(theirs.lines()).enumerate() {
+                let mark = if o == t { " " } else { "*" };
+                text.push_str(&format!("{mark}{k:3} ours  {o}\n{mark}{k:3} mesa  {t}\n"));
+            }
+            first = Some(text);
+            return;
+        }
+        at += 1;
+    };
+    let r = store::with_scratch(|sc| {
+        let mut sh = super::Shader::new(sc, Stage::Fragment).map_err(|e| format!("{e:?}"))?;
+        crate::shaderc::online::mali::blend_nir::build_snir(&mut sh, key).map_err(refusal)?;
+        pipeline::blend(&mut sh, Some(&mut trace)).map_err(refusal)
+    })
+    .expect("the scratch arena is free");
+    r?;
+    if let Some(f) = first {
+        return Err(f);
+    }
+    if at != mesa.len() {
+        return Err(format!("ours ended at Mesa print {at} of {}", mesa.len()));
+    }
+    Ok(at)
+}
+
+/// The blend shader's NIR follows Mesa's after every pass that changes it,
+/// for the keys of tools/mali/testdata/blend_stream_*.txt (`pan_shc
+/// --blend` streams, their first line the key): a constant colour against
+/// its inverse, reverse subtract with SRC_ALPHA_SATURATE and a colour mask
+/// (blend_nir.rs's unit case), min at 4x with an fp32 colour.
+#[test]
+fn the_blend_pipeline_follows_mesa_s_stream() {
+    for (name, text) in [
+        ("blend_stream_c_ic", include_str!("../../../../../tools/mali/testdata/blend_stream_c_ic.txt")),
+        ("blend_stream_rsub_mask", include_str!("../../../../../tools/mali/testdata/blend_stream_rsub_mask.txt")),
+        ("blend_stream_min_4x_f32", include_str!("../../../../../tools/mali/testdata/blend_stream_min_4x_f32.txt")),
+    ] {
+        let (key, stream) = text.split_once('\n').expect("the key line");
+        match blend_follows(key, stream) {
+            Ok(n) => std::eprintln!("{name}: {n} prints equal"),
+            Err(e) => panic!("{name} ({key}): {e}"),
+        }
+    }
+}
+
+/// [`blend_follows`] on a stream `SNIR_BLEND_STREAM` names, of the key
+/// `SNIR_BLEND_KEY`: a tool for the porting work, not a check.
+#[test]
+fn the_blend_pipeline_follows_a_stream() {
+    let (Ok(path), Ok(key)) = (std::env::var("SNIR_BLEND_STREAM"), std::env::var("SNIR_BLEND_KEY")) else {
+        return;
+    };
+    let text = std::fs::read_to_string(path).expect("the stream");
+    match blend_follows(&key, &text) {
+        Ok(n) => std::eprintln!("{key}: {n} prints equal"),
+        Err(e) => panic!("{key}: {e}"),
+    }
+}
