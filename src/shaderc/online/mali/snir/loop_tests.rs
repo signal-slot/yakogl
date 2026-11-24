@@ -6,7 +6,7 @@
 
 use super::parse::check;
 use super::Stage;
-use super::{opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader};
+use super::{lower_vars_to_ssa, opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader};
 
 /// A compare nothing reads goes from a loop body; the counter's `iadd`,
 /// read only by the header phi through the back edge, stays because the
@@ -63,6 +63,17 @@ fn a_loop_of_one_iteration_is_unrolled() {
 #[test]
 fn a_constant_demote_if_folds() {
     check(Stage::Fragment, DEMOTE_BEFORE, Some(DEMOTE_AFTER), &mut opt_constant_folding::opt_constant_folding);
+}
+
+/// Locals stored in a loop become header phis, placed by the phi builder
+/// at the iterated dominance frontier of their stores; each load becomes
+/// a `mov`. deqp_loops3_fs_for_highp_40 (fragment), the 1st
+/// nir_lower_vars_to_ssa (before the link); the locals Mesa prints as
+/// `const_temp#1` and `const_temp#2` are named apart for the test reader,
+/// and the unused `assignment_tmp#0` is left out.
+#[test]
+fn locals_stored_in_a_loop_become_phis() {
+    check(Stage::Fragment, VARS_BEFORE, Some(VARS_AFTER), &mut lower_vars_to_ssa::lower_vars_to_ssa);
 }
 
 const DCE_LOOP_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
@@ -540,5 +551,143 @@ const DEMOTE_AFTER: &str = r"impl main {
                @demote
                // succs: b1
     block b1:
+}
+";
+const VARS_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump int i
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_limit
+    decl_var  INTERP_MODE_NONE none int const_step
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp mediump int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_limit (function_temp int)
+    32     %5 = load_const (0x00000028 = 40)
+                @store_deref (%4, %5 (0x28)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_step (function_temp int)
+    32     %7 = load_const (0x00000001)
+                @store_deref (%6, %7 (0x1)) (wrmask=x, access=none)
+    32     %8 = deref_var &c (function_temp highp vec4)
+    32     %9 = deref_var &v (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+                @store_deref (%8, %10) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &i (function_temp mediump int)
+    32    %12 = deref_var &const_temp (function_temp int)
+    32    %13 = @load_deref (%12) (access=none)
+                @store_deref (%11, %13) (wrmask=x, access=none)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %14 = deref_var &i (function_temp mediump int)
+        32    %15 = @load_deref (%14) (access=none)
+        32    %16 = deref_var &const_limit (function_temp int)
+        32    %17 = @load_deref (%16) (access=none)
+        1     %18 = ilt %15, %17
+        1     %19 = inot %18
+                    // succs: b2 b3
+        if %19 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %20 = deref_var &c (function_temp highp vec4)
+        32    %21 = deref_var &c (function_temp highp vec4)
+        32x4  %22 = @load_deref (%21) (access=none)
+        32    %23 = deref_var &v (shader_in highp vec4)
+        32x4  %24 = @load_deref (%23) (access=none)
+        32x4  %25 = fmul %22, %24
+                    @store_deref (%20, %25) (wrmask=xyzw, access=none)
+        32    %26 = deref_var &i (function_temp mediump int)
+        32    %27 = deref_var &i (function_temp mediump int)
+        32    %28 = @load_deref (%27) (access=none)
+        32    %29 = deref_var &const_step (function_temp int)
+        32    %30 = @load_deref (%29) (access=none)
+        32    %31 = iadd %28, %30
+                    @store_deref (%26, %31) (wrmask=x, access=none)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %32 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %33 = deref_var &c (function_temp highp vec4)
+    32x4  %34 = @load_deref (%33) (access=none)
+                @store_deref (%32, %34) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+";
+const VARS_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none mediump int i
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_limit
+    decl_var  INTERP_MODE_NONE none int const_step
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp mediump int)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = deref_var &const_temp (function_temp int)
+    32     %3 = load_const (0x00000000)
+    32     %4 = deref_var &const_limit (function_temp int)
+    32     %5 = load_const (0x00000028 = 40)
+    32     %6 = deref_var &const_step (function_temp int)
+    32     %7 = load_const (0x00000001)
+    32     %8 = deref_var &c (function_temp highp vec4)
+    32     %9 = deref_var &v (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32    %11 = deref_var &i (function_temp mediump int)
+    32    %12 = deref_var &const_temp (function_temp int)
+    32    %13 = mov %3 (0x0)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32x4  %14 = phi b0: %10, b4: %27
+        32    %15 = phi b0: %13, b4: %33
+        32    %16 = deref_var &i (function_temp mediump int)
+        32    %17 = mov %15
+        32    %18 = deref_var &const_limit (function_temp int)
+        32    %19 = mov %5 (0x28)
+        1     %20 = ilt %17, %19
+        1     %21 = inot %20
+                    // succs: b2 b3
+        if %21 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %22 = deref_var &c (function_temp highp vec4)
+        32    %23 = deref_var &c (function_temp highp vec4)
+        32x4  %24 = mov %14
+        32    %25 = deref_var &v (shader_in highp vec4)
+        32x4  %26 = @load_deref (%25) (access=none)
+        32x4  %27 = fmul %24, %26
+        32    %28 = deref_var &i (function_temp mediump int)
+        32    %29 = deref_var &i (function_temp mediump int)
+        32    %30 = mov %15
+        32    %31 = deref_var &const_step (function_temp int)
+        32    %32 = mov %7 (0x1)
+        32    %33 = iadd %30, %32
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %34 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %35 = deref_var &c (function_temp highp vec4)
+    32x4  %36 = mov %14
+                @store_deref (%34, %36) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
 }
 ";
