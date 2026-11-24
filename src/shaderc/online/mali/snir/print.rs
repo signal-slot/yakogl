@@ -1551,14 +1551,14 @@ fn print_type_name(st: &mut State, t: Type) -> R {
     Ok(())
 }
 
-/// `print_deref_instr` for variable and array derefs (the forms ES 2
-/// locals take).
+/// `print_deref_instr` (nir_print.c:1149-1213) for variable, array and
+/// array wildcard derefs (the forms ES 2 locals take).
 fn print_deref(sh: &Shader, st: &mut State, i: InstrId) -> R {
     let Kind::Deref(dr) = sh.instr(i).kind else { return Ok(()) };
     print_def(sh, st, sh.instr(i).def)?;
     match dr.deref_type {
         DerefType::Var => st.out.write_str(" = deref_var &")?,
-        DerefType::Array => st.out.write_str(" = deref_array &")?,
+        DerefType::Array | DerefType::ArrayWildcard => st.out.write_str(" = deref_array &")?,
         _ => return Err(PrintError::Unsupported("a deref other than of a variable or an array element")),
     }
     print_deref_link(sh, st, i, false)?;
@@ -1574,21 +1574,21 @@ fn print_deref(sh: &Shader, st: &mut State, i: InstrId) -> R {
     st.out.write_str(" ")?;
     print_type_name(st, dr.ty)?;
     st.out.write_str(")")?;
-    if dr.deref_type == DerefType::Array {
+    if matches!(dr.deref_type, DerefType::Array | DerefType::ArrayWildcard) {
         st.out.write_str("  // &")?;
         print_deref_link(sh, st, i, true)?;
     }
     Ok(())
 }
 
-/// `print_deref_link` for variable and array derefs.
+/// `print_deref_link` (nir_print.c:1093-1147) for variable, array and
+/// array wildcard derefs.
 fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) -> R {
     let Kind::Deref(dr) = sh.instr(i).kind else { return Ok(()) };
     if dr.deref_type == DerefType::Var {
         return print_var_name(sh, st, dr.var);
     }
     let parent = sh.instr_src(i, 0);
-    let index = sh.instr_src(i, 1);
     /* An array deref's parent is a deref, never a cast here: the parent
      * is a pointer only when the chain is not printed whole. */
     let need_deref = !whole_chain;
@@ -1603,6 +1603,10 @@ fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) 
     if need_deref {
         st.out.write_str(")")?;
     }
+    if dr.deref_type == DerefType::ArrayWildcard {
+        return st.out.write_str("[*]").map_err(Into::into);
+    }
+    let index = sh.instr_src(i, 1);
     let idx_def = sh.src_def(index);
     if let Kind::LoadConst { .. } = sh.instr(sh.def_instr(idx_def)).kind {
         let v = sh.const_values(sh.def_instr(idx_def))[0];

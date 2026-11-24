@@ -1254,6 +1254,33 @@ impl<'r, 'a> Shader<'r, 'a> {
         Ok(i)
     }
 
+    /// `nir_deref_instr_create` of an array wildcard
+    /// (`nir_build_deref_array_wildcard`, nir_builder.h:1806-1825): the
+    /// parent its one source, the element type [`Shader::deref_array_create`]
+    /// gives.
+    pub fn deref_array_wildcard_create(&mut self, parent: DefId) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let ty = match p.ty {
+            Type { array: 0, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, .. } => return Err(MaliError::Defect(super::Defect::IrIndex)),
+            _ => Type { array: 0, ..p.ty },
+        };
+        let i = self.instr_create(Kind::Deref(Deref {
+            deref_type: DerefType::ArrayWildcard,
+            modes: p.modes,
+            var: p.var,
+            ty,
+        }))?;
+        self.src_append(i, parent, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
     /// `nir_tex_instr_create` with its sources.
     pub fn tex_create(
         &mut self,
