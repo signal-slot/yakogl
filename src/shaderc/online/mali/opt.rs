@@ -1071,9 +1071,12 @@ mod early {
             }
             _ => ([swz_v2i16(dst, i.src[0]), Ins::NOP], 1),
         };
+        /* into `i`'s own block (`bi_before_instr(I)`,
+         * bi_lower_mkvec_swz.c:293): after the removal
+         * position `k` may be the next block's start */
         p.remove(k);
         for (j, x) in new[..n].iter().enumerate() {
-            p.insert(k + j, Ins { flow: i.flow, block: i.block, ..*x })?;
+            p.insert_in(k + j, Ins { flow: i.flow, ..*x }, i.block)?;
         }
         Ok(k + n)
     }
@@ -2041,6 +2044,33 @@ mod early {
             let prog =
                 [i(Op::MkvecV4i8, &[3], &[v(1).swz(Swz::B1), k(0).swz(Swz::B0), v(1).swz(Swz::B3), k(0).swz(Swz::B0)])];
             assert_eq!(lower_mkvec(&prog, 4), Err(MaliError::BirLacksOp));
+        }
+
+        /// The lowered form stays in the block of the instruction it
+        /// replaces (`bi_before_instr(I)`, bi_lower_mkvec_swz.c:290-298),
+        /// also when that instruction ends its block and the next block
+        /// follows it: the else side's `MKVEC.v4i8` of a texture result
+        /// (negcmp_branch) became a `U16_TO_U32` of the block after the
+        /// `if`, ahead of the phi that reads it from the else side, and the
+        /// register allocation found that value with no register
+        /// (`Defect::Unallocated`, issue #11855).
+        #[test]
+        fn a_byte_vector_ending_a_block_is_lowered_in_its_block() {
+            let mut buf = vec![Ins::NOP; 8];
+            let mut p = Prog::new(&mut buf);
+            p.ssa_alloc = 4;
+            p.push(i(
+                Op::MkvecV4i8,
+                &[2],
+                &[v(1).swz(Swz::B0), v(1).swz(Swz::B1), k(0).swz(Swz::B0), k(0).swz(Swz::B1)],
+            ))
+            .expect("room");
+            p.cur = p.new_block().expect("room");
+            p.push(i(Op::MovI32, &[3], &[v(2)])).expect("room");
+            super::super::lower_mkvec_swz(&mut p).expect("lowers");
+            assert_eq!(p.as_slice()[0].op, Op::U16ToU32);
+            assert_eq!((p.block_start(0), p.block_end(0)), (0, 1));
+            assert_eq!((p.block_start(1), p.block_end(1)), (1, 2));
         }
 
         /// `va_lower_mov_imm`: a `MOV.i32` of a constant is `IADD_IMM.i32
