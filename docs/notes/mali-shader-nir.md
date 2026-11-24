@@ -349,6 +349,11 @@ transition tables. That decides the next points.
    `nir_opt_constant_folding` reads it (not checked how, see section 9).
    An op whose expression the translator cannot render gets `None`, and
    folding it refuses the shader.
+   **Rule for the libm functions the folds call** (`snir/fold_libm.rs`,
+   issue #11929): translate each one from an MIT original (CORE-MATH, or
+   Arm's optimized-routines, release v26.07) and name it in `NOTICE`
+   entry 14; run glibc 2.44 for the bits the result must equal, never
+   translate a glibc file that carries only the LGPL-2.1-or-later header.
 
 **How the gate proves the committed files are the generator's.** The new
 row replaces `tools/check.sh:3186-3190` and runs on `MESA_PAN_TREE`:
