@@ -11,15 +11,13 @@
 //! The match state is Mesa's (`struct match_node`, :30-58): a tree per
 //! variable with a child per element and one for a wildcard, built from
 //! the reads and the writes of each block (`opt_find_array_copies_block`,
-//! :483-623). Where Mesa would build the copy (:465-482), this port
-//! refuses by name: the copy's wildcard derefs and the passes that read a
-//! copy are not ported, so every shader this pass lets through is one on
-//! which Mesa's pass makes no change.
+//! :483-623). An ES 2 shader has no casts.
 
 use super::super::MaliError;
 use super::deref::{self, Path};
 use super::{
-    metadata, mode, BlockId, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader, Type, VarId,
+    metadata, mode, BlockId, Builder, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, PassError, Shader,
+    Type, VarId,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -261,15 +259,27 @@ fn handle_read<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, src: InstrId) -> R<(
     Ok(())
 }
 
-/// `handle_write` (:423-511): Mesa builds the copy where this refuses.
+/// `build_wildcard_deref` (:295-311): the path with step `wildcard_idx`
+/// a wildcard, built after the cursor.
+fn build_wildcard_deref(b: &mut Builder, path: &Path, wildcard_idx: usize) -> R<InstrId> {
+    let mut tail = deref::build_array_wildcard(b, path.p[wildcard_idx - 1])?;
+    for k in wildcard_idx + 1..path.n {
+        tail = deref::build_follower(b, tail, path.p[k])?;
+    }
+    Ok(tail)
+}
+
+/// `handle_write` (:423-511): true when it built an array copy after
+/// `write` (the store or copy being handled).
 fn handle_write<'a>(
-    sh: &Shader<'_, 'a>,
+    sh: &mut Shader<'_, 'a>,
+    write: InstrId,
     st: &mut State<'a>,
     dst: InstrId,
     src: Option<InstrId>,
     write_index: u32,
     read_index: u32,
-) -> R<()> {
+) -> R<bool> {
     let dst_path = deref::path(sh, PASS, dst)?;
     for idx in 0..dst_path.n {
         let instr = dst_path.p[idx];
@@ -310,10 +320,14 @@ fn handle_write<'a>(
                 let first_read = n.first_src_read;
                 let src_node = st.node_for_path_with_wildcard(sh, &first, wi)?;
                 if st.nodes[src_node as usize].last_overwritten <= first_read {
-                    return Err(PassError::Refused {
-                        pass: PASS,
-                        shape: "an array copied element by element (the copy_deref it becomes is not ported)",
-                    });
+                    /* the arguments of nir_copy_deref are evaluated right
+                     * to left in the reference build: the source first */
+                    let mut b = Builder::at(sh, Cursor::AfterInstr(write));
+                    let src_w = build_wildcard_deref(&mut b, &first, wi as usize)?;
+                    let dst_w = build_wildcard_deref(&mut b, &dst_path, idx)?;
+                    deref::build_copy(&mut b, dst_w, src_w)?;
+                    st.clobber_path(sh, &dst_path);
+                    return Ok(true);
                 }
                 /* not the copy: Mesa resets this node (the `else` after
                  * the copy is not taken, :488-500) */
@@ -331,34 +345,47 @@ fn handle_write<'a>(
         }
     }
     st.clobber_path(sh, &dst_path);
-    Ok(())
+    Ok(false)
 }
 
 /// `opt_find_array_copies_block` (:513-623).
-fn block<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, b: BlockId) -> R<()> {
+fn block<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, b: BlockId) -> R<bool> {
+    let mut progress = false;
     let mut next_index = 0u32;
     st.var_nodes = AVec::new();
-    for i in sh.block_instrs(b) {
-        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { continue };
-        let index = next_index;
-        next_index += 1;
+    /* nir_foreach_instr: an instruction inserted after the current one
+     * (the copy) is visited too */
+    let mut i = sh.block_first_instr(b);
+    while !i.is_none() {
+        progress |= instr(sh, st, i, &mut next_index)?;
+        i = sh.instr_next(i);
+    }
+    Ok(progress)
+}
+
+/// One instruction of `opt_find_array_copies_block`.
+fn instr<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, i: InstrId, next_index: &mut u32) -> R<bool> {
+    {
+        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(false) };
+        let index = *next_index;
+        *next_index += 1;
         st.index.push(sh.arena, (i, index)).map_err(oos)?;
         st.cur_instr = index;
         if op == NirIntrinsic::LoadDeref {
             let src = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, 0)))?;
             handle_read(sh, st, src)?;
-            continue;
+            return Ok(false);
         }
         if op != NirIntrinsic::CopyDeref && op != NirIntrinsic::StoreDeref {
-            continue;
+            return Ok(false);
         }
         let dst = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, 0)))?;
         /* the destination must be local; an ES 2 deref has one mode */
         if !deref::mode_may_be(sh, dst, mode::FUNCTION_TEMP) {
-            continue;
+            return Ok(false);
         }
         if deref::is_known_out_of_bounds(sh, dst) {
-            continue;
+            return Ok(false);
         }
         let mut load_index = 0;
         let mut src_deref = if op == NirIntrinsic::CopyDeref {
@@ -399,36 +426,35 @@ fn block<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>, b: BlockId) -> R<()> {
                 src_deref = None;
             }
         }
-        handle_write(sh, st, dst, src_deref, index, load_index)?;
+        handle_write(sh, i, st, dst, src_deref, index, load_index)
     }
-    Ok(())
 }
 
-/// `nir_opt_find_array_copies` (:625-684) on `main`: no change is ever
-/// made (see the module doc), so the result is no progress or a refusal.
+/// `nir_opt_find_array_copies` (:625-684) on `main`.
 pub fn opt_find_array_copies(sh: &mut Shader) -> R<bool> {
     let mut st =
         State { var_nodes: AVec::new(), nodes: AVec::new(), children: AVec::new(), cur_instr: 0, index: AVec::new() };
+    let mut progress = false;
     let mut b = sh.start_block();
     while !b.is_none() {
-        block(sh, &mut st, b)?;
+        progress |= block(sh, &mut st, b)?;
         b = sh.block_cf_tree_next(b);
     }
-    Ok(sh.progress(false, metadata::NONE))
+    Ok(sh.progress(progress, metadata::CONTROL_FLOW))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::parse::run;
-    use super::super::{PassError, Stage};
+    use super::super::parse::{check, run};
+    use super::super::Stage;
     use super::opt_find_array_copies;
 
     /// `res = flattening_tmp` of a `mat2` column by column, as
     /// glsl_to_nir copies a matrix (deqp_misc_constmat_mat2_highp,
-    /// fragment, cut to the copy): Mesa makes a `copy_deref` of the whole
-    /// matrix after the second store, which is refused.
+    /// fragment, cut to the copy): a `copy_deref` of the whole matrix after
+    /// the second store, the source's wildcard deref first.
     #[test]
-    fn a_copy_column_by_column_is_refused() {
+    fn a_copy_column_by_column_becomes_a_copy_deref() {
         const TEXT: &str = r"decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
 decl_function main () (entrypoint)
 
@@ -454,13 +480,33 @@ impl main {
     block b1:
 }
 ";
-        assert_eq!(
-            run(Stage::Fragment, TEXT, &mut opt_find_array_copies),
-            Err(PassError::Refused {
-                pass: "nir_opt_find_array_copies",
-                shape: "an array copied element by element (the copy_deref it becomes is not ported)"
-            })
-        );
+        const AFTER: &str = r"
+impl main {
+    decl_var  INTERP_MODE_NONE none highp mat2 res
+    decl_var  INTERP_MODE_NONE none mat2 flattening_tmp
+    block b0:   // preds:
+    32     %0 = deref_var &res (function_temp highp mat2)
+    32     %1 = deref_var &flattening_tmp (function_temp mat2)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = deref_array &(*%1)[0] (function_temp vec2)  // &flattening_tmp[0]
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = deref_array &(*%0)[0] (function_temp highp vec2)  // &res[0]
+    32x2   %6 = @load_deref (%3) (access=none)
+                @store_deref (%5, %6) (wrmask=xy, access=none)
+    32     %7 = load_const (0x00000001 = 0.000000)
+    32     %8 = deref_array &(*%1)[1] (function_temp vec2)  // &flattening_tmp[1]
+    32     %9 = load_const (0x00000001 = 0.000000)
+    32    %10 = deref_array &(*%0)[1] (function_temp highp vec2)  // &res[1]
+    32x2  %11 = @load_deref (%8) (access=none)
+                @store_deref (%10, %11) (wrmask=xy, access=none)
+    32    %12 = deref_array &(*%1)[*] (function_temp vec2)  // &flattening_tmp[*]
+    32    %13 = deref_array &(*%0)[*] (function_temp highp vec2)  // &res[*]
+                @copy_deref (%13, %12) (dst_access=0, src_access=0)
+                // succs: b1
+    block b1:
+}
+";
+        check(Stage::Fragment, TEXT, Some(AFTER), &mut opt_find_array_copies);
     }
 
     /// The columns stored from values that are not loads, at indices that

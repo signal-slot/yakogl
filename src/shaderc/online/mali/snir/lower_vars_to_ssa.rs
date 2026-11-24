@@ -50,6 +50,7 @@
 
 use super::super::MaliError;
 use super::deref;
+use super::lower_var_copies;
 use super::nir_builder::{channel, swizzle, ty_bits};
 use super::{
     metadata, mode, op_vec, AluSrc, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Kind, NirIndex, NirIntrinsic,
@@ -102,6 +103,8 @@ struct State<'a> {
     /// `direct_deref_nodes` in the order they were added.
     direct: AVec<'a, u32>,
     add_to_direct_deref_nodes: bool,
+    /// The `copies` sets of the nodes: (node, `copy_deref`).
+    copies: AVec<'a, (u32, InstrId)>,
 }
 
 impl<'a> State<'a> {
@@ -253,11 +256,13 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
         return Ok(sh.progress(false, metadata::NONE));
     }
     sh.flat_ifs(PASS)?;
-    let mut st = State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true };
+    let new_state =
+        || State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true, copies: AVec::new() };
+    let mut st = new_state();
 
     /* Checked first, so that a refusal leaves the shader as it was. */
     check_variable_uses(sh, &mut st)?;
-    let mut st = State { nodes: AVec::new(), direct: AVec::new(), add_to_direct_deref_nodes: true };
+    let mut st = new_state();
     let mut progress = register_variable_uses(sh, &mut st)?;
     st.add_to_direct_deref_nodes = false;
 
@@ -269,10 +274,15 @@ pub fn lower_vars_to_ssa(sh: &mut Shader) -> R<bool> {
         }
         st.nodes[node as usize].lower_to_ssa = true;
         progress = true;
+        let path = deref::path(sh, PASS, st.nodes[node as usize].path)?;
+        let root = st.node_for_var(sh, deref::deref(sh, path.p[0]).var)?;
+        lower_copies_matching(sh, &mut st, root, &path, 1)?;
     }
     if !progress {
         return Ok(sh.progress(false, metadata::NONE));
     }
+    /* :864-870: the loads and stores of the lowered copies are found by
+     * the renaming walk itself */
     rename_variables(sh, &mut st)?;
     Ok(sh.progress(true, metadata::CONTROL_FLOW))
 }
@@ -283,23 +293,13 @@ fn intrinsic_deref(sh: &Shader, intrin: InstrId) -> R<InstrId> {
 }
 
 /// What this port does not take, checked on the whole shader before any
-/// change: a `copy_deref` of a temporary (`lower_copies_to_load_store`
-/// is not ported), a store inside an `if` (a phi), a masked store of
-/// other than 2 to 4 lanes, a vector component at a run-time index.
+/// change: a store inside an `if` (a phi), a masked store of other than 2
+/// to 4 lanes, a vector component at a run-time index.
 fn check_variable_uses<'a>(sh: &Shader<'_, 'a>, st: &mut State<'a>) -> R<()> {
     let mut block = sh.start_block();
     while !block.is_none() {
         for i in sh.block_instrs(block) {
             let Kind::Intrinsic { op, num_components, .. } = sh.instr(i).kind else { continue };
-            if op == NirIntrinsic::CopyDeref {
-                for s in 0..2 {
-                    let d = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, s)))?;
-                    if deref::mode_must_be(sh, d, mode::FUNCTION_TEMP) {
-                        return Err(PassError::Refused { pass: PASS, shape: "a copy_deref of a function temporary" });
-                    }
-                }
-                continue;
-            }
             if op != NirIntrinsic::LoadDeref && op != NirIntrinsic::StoreDeref {
                 continue;
             }
@@ -344,6 +344,16 @@ fn register_variable_uses<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>) -> R<
                     if dr.deref_type == DerefType::Var && deref_instr_has_complex_use(sh, i) {
                         let n = st.node_for_var(sh, dr.var)?;
                         st.nodes[n as usize].has_complex_use = true;
+                    }
+                }
+                Kind::Intrinsic { op: NirIntrinsic::CopyDeref, .. } => {
+                    /* register_copy_instr (:483-497) */
+                    for s in 0..2 {
+                        let d = deref::deref_of(sh, PASS, sh.src_def(sh.instr_src(i, s)))?;
+                        let node = st.node(sh, d)?;
+                        if node != NO_NODE && node != UNDEF_NODE {
+                            st.copies.push(sh.arena, (node, i)).map_err(oos)?;
+                        }
                     }
                 }
                 Kind::Intrinsic {
@@ -416,6 +426,56 @@ fn deref_vec_component(sh: &Shader, d: InstrId) -> Option<InstrId> {
     } else {
         None
     }
+}
+
+/// `foreach_deref_node_match` (:283-328) with `lower_copies_to_load_store`
+/// (:518-553): every node matching `path` from step `k` (its elements and
+/// wildcards) has its copies lowered to loads and stores before them, and
+/// the copies removed.
+fn lower_copies_matching<'a>(
+    sh: &mut Shader<'_, 'a>,
+    st: &mut State<'a>,
+    node: u32,
+    path: &deref::Path,
+    k: usize,
+) -> R<()> {
+    let ty = st.nodes[node as usize].ty;
+    if deref::is_vector_or_scalar(ty) {
+        return lower_copies_to_load_store(sh, st, node);
+    }
+    let Some(index) = deref::const_index(sh, path.p[k]) else {
+        return Err(PassError::Refused { pass: PASS, shape: "a direct deref with a run-time index" });
+    };
+    let c = st.child(node, index as u32);
+    if c != NO_NODE {
+        lower_copies_matching(sh, st, c, path, k + 1)?;
+    }
+    let w = st.child(node, WILDCARD);
+    if w != NO_NODE {
+        lower_copies_matching(sh, st, w, path, k + 1)?;
+    }
+    Ok(())
+}
+
+/// `lower_copies_to_load_store` (:518-553) of one node.
+fn lower_copies_to_load_store<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, node: u32) -> R<()> {
+    while let Some(k) = st.copies.as_slice().iter().position(|&(n, _)| n == node) {
+        let copy = st.copies[k].1;
+        lower_var_copies::lower_deref_copy_instr(sh, copy)?;
+        /* the copy leaves every node's set */
+        let mut j = 0;
+        while j < st.copies.len() {
+            if st.copies[j].1 == copy {
+                let last = st.copies.len() - 1;
+                st.copies[j] = st.copies[last];
+                st.copies.pop();
+            } else {
+                j += 1;
+            }
+        }
+        sh.instr_remove(copy);
+    }
+    Ok(())
 }
 
 /// `nir_phi_builder_value_get_block_def` on the one block: the block's

@@ -84,6 +84,7 @@ pub mod lower_packed_varyings;
 #[cfg(test)]
 mod lower_packed_varyings_tests;
 pub mod lower_undef_to_zero;
+pub mod lower_var_copies;
 pub mod lower_vars_to_ssa;
 pub mod nir_builder;
 pub mod opcodes;
@@ -132,6 +133,8 @@ mod select_tests;
 mod tables_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vars_tests;
 
 pub use intrinsics::{NirIndex, NirIndexInfo, NirIntrinsic, NirIntrinsicInfo, MAX_CONST_INDEX};
 pub use opcodes::{alu_type, fp, NirOp, NirOpInfo, REACHABLE};
