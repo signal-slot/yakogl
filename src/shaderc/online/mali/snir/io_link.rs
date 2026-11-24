@@ -266,7 +266,11 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
                 return refuse(PASS, "an IO load of other than 32 bits");
             }
             let dest_type = dr.ty.alu_type().0 as i32;
-            let new = if b.sh.stage == Stage::Fragment && dr.modes == mode::SHADER_IN {
+            /* emit_load (:351-395): a flat fragment input is a load_input */
+            let new = if b.sh.stage == Stage::Fragment
+                && dr.modes == mode::SHADER_IN
+                && var.interpolation != INTERP_MODE_FLAT
+            {
                 /* the offset is built first (get_io_offset, :891), then
                  * in emit_load (:351-395) nir_load_barycentric(..,
                  * get_interp_mode): NONE is SMOOTH; simplify_offset_src
@@ -348,8 +352,9 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
     Ok(progress)
 }
 
-/// `INTERP_MODE_SMOOTH` (shader_enums.h).
+/// `INTERP_MODE_SMOOTH`, `INTERP_MODE_FLAT` (shader_enums.h).
 const INTERP_MODE_SMOOTH: i32 = 1;
+const INTERP_MODE_FLAT: u8 = 2;
 
 // ---- the uniforms: nir_lower_io (packed) and nir_lower_uniforms_to_ubo ----
 
@@ -1056,8 +1061,19 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
                     } else {
                         8 - masks[k].leading_zeros() as u8
                     };
+                    /* the interpolation (:493-531): the barycentric's mode,
+                     * flat for a fragment shader's load_input, else none */
+                    let interpolation = match intrinsic_op(sh, i) {
+                        Some(NirIntrinsic::LoadInterpolatedInput) => {
+                            let baryc = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+                            idx(sh, baryc, NirIndex::InterpMode) as u8
+                        }
+                        Some(NirIntrinsic::LoadInput) if sh.stage == Stage::Fragment => INTERP_MODE_FLAT,
+                        _ => 0,
+                    };
                     let v = sh.var_create(Var {
                         mode: m,
+                        interpolation,
                         ty: Type::vec(base, comps),
                         precision: if sem.medium_precision { 2 } else { 1 },
                         location: sem.location as i32,

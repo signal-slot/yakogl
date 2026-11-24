@@ -649,6 +649,8 @@ pub struct Var<'a> {
     pub precision: u8,
     pub location: i32,
     pub location_frac: u8,
+    /// `glsl_interp_mode`: 0 none, 1 smooth, 2 flat, 3 noperspective.
+    pub interpolation: u8,
     pub driver_location: u32,
     pub name: &'a str,
 }

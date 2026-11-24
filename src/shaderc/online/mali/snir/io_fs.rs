@@ -205,6 +205,7 @@ fn lower_fragcolor_intrin(sh: &mut Shader, instr: InstrId, max_draw_buffers: u32
             location: FRAG_RESULT_DATA0 as i32 + i as i32,
             location_frac: v.location_frac,
             driver_location: info.num_outputs,
+            interpolation: 0,
             name: FRAG_DATA_NAMES[i as usize],
         })?;
         info.num_outputs += 1;
@@ -538,6 +539,7 @@ fn gather_output_intrin(sh: &mut Shader, intrin: InstrId, data0: &mut Option<Var
                 location: 0,
                 location_frac: 0,
                 driver_location: 0,
+                interpolation: 0,
                 name: "data_tmp",
             })?;
             *data0 = Some(v);
