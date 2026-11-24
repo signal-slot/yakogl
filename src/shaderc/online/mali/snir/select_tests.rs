@@ -123,18 +123,14 @@ fn differ(name: &str, ours: &Program, r: &Region) -> Option<String> {
 }
 
 /// What the test's reader ([`super::parse`]) does not read, and the
-/// selection would refuse anyway: a loop and a phi (milestone M4), an
-/// intrinsic the generated table does not hold, and a uniform of a struct
-/// type (the type holds no struct).
+/// selection would refuse anyway: an intrinsic the generated table does
+/// not hold, and a uniform of a struct type (the type holds no struct).
 fn unread(dump: &str) -> Option<&'static str> {
     const TYPES: [&str; 13] = [
         "float", "int", "uint", "bool", "vec", "ivec", "uvec", "bvec", "mat", "f16", "sampler", "isampler", "usampler",
     ];
     for line in dump.lines() {
         let t = line.trim();
-        if t.starts_with("loop {") || t.contains(" = phi ") {
-            return Some("a loop or a phi");
-        }
         if let Some(at) = t.find('@') {
             let name = t[at + 1..].split([' ', '(']).next().unwrap_or("");
             if !super::parse::INTRINSICS.iter().any(|o| o.name() == name) {
@@ -446,6 +442,24 @@ fn the_fragment_shaders_of_the_shim_dumps_select_as_mesa() {
         std::println!("refused {r}");
     }
     assert!(differ.is_empty(), "the selection differs from Mesa:\n{}", differ.join("\n"));
+}
+
+/// The references whose fragment shader is `if`s and phis at the joins
+/// select as Mesa (the words, work registers and preload of `fs.fragment`):
+/// fvgtest_cover (one `if`, one phi), intbig_case195, deqp_idxloc_fs_uni_vec3
+/// (an `if` ladder, six phis) and mixed_ifelse_loop (17 blocks, 20 phis).
+#[test]
+fn ifs_and_phis_select_as_mesa() {
+    for name in ["fvgtest_cover", "intbig_case195", "deqp_idxloc_fs_uni_vec3", "mixed_ifelse_loop"] {
+        assert_eq!(shim_reference(name), Verdict::Equal, "{name}");
+    }
+}
+
+/// [`fs_reference`] of the committed reference `name`.
+fn shim_reference(name: &str) -> Verdict {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
+    fs_reference(&read("frag"), &read("stderr"), &read("expect.json"))
 }
 
 /// The exploration over every committed pair: `SNIR_FS_TEXTS=<dir>` names
