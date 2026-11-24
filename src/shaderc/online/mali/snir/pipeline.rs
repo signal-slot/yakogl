@@ -82,8 +82,8 @@ use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_tex, lower_undef_to_zero, lower_vars_to_ssa, metadata, mode, opt_constant_folding,
     opt_copy_prop, opt_cse, opt_dce, opt_load_store_vectorize, opt_move, opt_shrink_vectors, opt_sink, opt_undef,
-    opt_vectorize, remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex,
-    NirIntrinsic, NirOp, PassError, Shader, Stage, TexSrcType,
+    opt_vectorize, pan_lower_tex, remove_dead_variables, search, AluType, Builder, CfKind, Cursor, DerefType, InstrId,
+    Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, TexSrcType,
 };
 
 type R<T> = Result<T, PassError>;
@@ -482,7 +482,8 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     /* pan_varying_collect_formats reads the inputs and outputs: none; with
      * is_blend no pan_nir_lower_fs_inputs */
     run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
-    postprocess_tail(run, sh)?;
+    /* a blend shader is compiled on v10 */
+    postprocess_tail(run, sh, 10)?;
 
     /* pan_shader_compile (pan_compiler.c:325-341) */
     run.guard(sh, "nir_inline_sysval", not_in_the_table)?;
@@ -671,7 +672,7 @@ fn vs_compile(
         io_vs::lower_vs_outputs(sh, opts.arch, layout, true)?;
         Ok(any)
     })?;
-    postprocess_tail(run, sh)?;
+    postprocess_tail(run, sh, opts.arch)?;
 
     /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
      * 184-194): key->vs.noperspective_varyings is 0 */
@@ -724,9 +725,10 @@ fn postprocess_head(run: &mut Run, sh: &mut Shader, layout: &[Option<VaryingSlot
 
 /// `bifrost_postprocess_nir` after the stage's own passes
 /// (bifrost_nir.c:957-1093): textures, locals, memory access sizes, the
-/// integer and bit-size lowering, then `bi_optimize_loop`.
-fn postprocess_tail(run: &mut Run, sh: &mut Shader) -> R<()> {
-    run.guard(sh, "pan_nir_lower_tex", no_tex)?;
+/// integer and bit-size lowering, then `bi_optimize_loop`. `arch` is
+/// `pan_arch(gpu_id)`.
+fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<()> {
+    run.pass(sh, "pan_nir_lower_tex", |sh| pan_lower_tex::pan_nir_lower_tex(sh, arch))?;
     run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
     run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
     if has_local_variables(sh) {
@@ -1067,7 +1069,7 @@ fn fs_compile(run: &mut Run, sh: &mut Shader, opts: &FragmentOptions) -> R<()> {
      * io_fs::pan_nir_lower_fs_inputs */
     run.pass(sh, "pan_nir_lower_fs_inputs", |sh| io_fs::pan_nir_lower_fs_inputs(sh, opts.arch, Some(layout)))?;
     run.pass(sh, "pan_nir_lower_fs_outputs", |sh| io_fs::pan_nir_lower_fs_outputs(sh, false))?;
-    postprocess_tail(run, sh)?;
+    postprocess_tail(run, sh, opts.arch)?;
 
     /* panfrost_shader_compile after pan_postprocess_nir (pan_shader.c:
      * 184-194) */
@@ -1930,19 +1932,6 @@ fn int64_native(sh: &Shader, pass: &'static str) -> R<()> {
             _ => Ok(()),
         }
     })
-}
-
-fn no_tex(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Tex(_) => refuse(pass, "a texture look-up"),
-        _ => Ok(()),
-    })?;
-    for v in 0..sh.num_vars() {
-        if matches!(sh.var(super::VarId(v)).ty.base, super::BaseType::Sampler(_)) && sh.var(super::VarId(v)).mode != 0 {
-            return refuse(pass, "a sampler");
-        }
-    }
-    Ok(())
 }
 
 fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
