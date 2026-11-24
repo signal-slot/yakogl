@@ -597,6 +597,30 @@ fn mediump_uniform_loads_combine_at_16_bits() {
     }
 }
 
+/// A boolean uniform is a 32-bit load and a `b2b1` (`lower_load`,
+/// nir_lower_io.c:543-549): alu_boolany's `bool u_b` and `bvec3 u_bv` are
+/// `load_ubo`s of 32 bits, their `b2b1` a `mov` after
+/// `pan_nir_lower_bool_to_bitsize`, so the selection reads the words as
+/// booleans. The fragment shader and both vertex variants are Mesa's.
+#[test]
+fn boolean_uniforms_load_32_bits_and_a_b2b1() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let n = "alu_boolany";
+    let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
+    let v = pair_verdicts(
+        &read("vert"),
+        &read("frag"),
+        read("vs.ssa.nir"),
+        &read("fs.ssa.nir"),
+        &read("vs.position.nir"),
+        &read("vs.varying.nir"),
+    );
+    assert_eq!(v, [Verdict::Equal, Verdict::Equal]);
+    let f =
+        fragment_verdict(&read("vert"), &read("frag"), read("vs.ssa.nir"), &read("fs.ssa.nir"), &read("fs.nir"), None);
+    assert_eq!(f, Verdict::Equal);
+}
+
 /// All pairs of a directory of Mesa's texts (`nir_refs.sh --texts`:
 /// `<dir>/<pair>/{vs.ssa.raw, fs.ssa.raw, vs.position.select.nir,
 /// vs.varying.select.nir}`), when `SNIR_PIPELINE_TEXTS` names it: the
