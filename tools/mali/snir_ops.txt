@@ -100,3 +100,11 @@ ishr
 # b2b1 (nir_lower_io.c:543-549, lower_load); pan_nir_lower_bool_to_bitsize
 # makes the b2b1 a mov (pan_nir_lower_bool_to_bitsize.c).
 b2b1
+# nir_opt_load_store_vectorize combines loads of 16 bits at 32 or 64 bits
+# and a 32-bit load with a 16-bit one at 16 bits; nir_extract_bits splits
+# and joins the words with nir_unpack_bits and nir_pack_bits
+# (nir_builder.h:1422-1517, :1533-1595). pack_64_4x16 is not here: it
+# joins a 64-bit value, and no 64-bit load reaches the vectorizer.
+unpack_32_2x16
+unpack_64_4x16
+pack_32_2x16
