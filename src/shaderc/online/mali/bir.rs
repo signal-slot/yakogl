@@ -538,6 +538,11 @@ pub enum Op {
     /// `S32_TO_F32` (`nir_op_i2f32`).
     S32ToF32,
     IaddS32,
+    /// `IADD.u32.saturate dest, a, b` (`nir_op_uadd_sat`, `bi_iadd_to(b,
+    /// nir_type_uint, 32, dst, s0, s1, true)`, bifrost_compile.c:3323-3325).
+    /// Never `IADD_IMM`: Mesa's `saturate` shares a union with `clamp`
+    /// (compiler.h:634-639), so `va_is_add_imm` refuses it.
+    IaddU32Sat,
     /// `S16_TO_S32 dest, x.hN`: a 16-bit half sign-extended into a word
     /// (`nir_op_i2i32` of a 16-bit source, bifrost_compile.c:3205-3211: a
     /// 16-bit compare's mask widened for a 32-bit select).
@@ -946,7 +951,12 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
          * `widen = 1`, valhall.c ICMP_OR.u32/.s32 and IADD.s32); it does
          * not swizzle */
         (
-            Op::IcmpOrS32 { .. } | Op::IcmpOrU32 { .. } | Op::IcmpAndS32 { .. } | Op::IcmpAndU32 { .. } | Op::IaddS32,
+            Op::IcmpOrS32 { .. }
+            | Op::IcmpOrU32 { .. }
+            | Op::IcmpAndS32 { .. }
+            | Op::IcmpAndU32 { .. }
+            | Op::IaddS32
+            | Op::IaddU32Sat,
             0..=1,
         ) => info(false, false, true, false, 32),
         (Op::MuxI32 | Op::MuxBitI32 | Op::CselU32 { .. } | Op::CselS32 { .. }, 0..=3) => {
@@ -1122,6 +1132,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::FaddLscaleF32
         | Op::FexpF32
         | Op::IaddS32
+        | Op::IaddU32Sat
         | Op::IsubS32
         | Op::ImulI32
         | Op::V2f32ToV2f16

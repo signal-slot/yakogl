@@ -147,10 +147,21 @@ fn umax_selects_as_mesa() {
     rows_select_as_mesa(&UMAX);
 }
 
+/// `uadd_sat` of two 32-bit integers, `bi_iadd_to(b, nir_type_uint, 32,
+/// dst, s0, s1, true)` (bifrost_compile.c:3323-3325): `IADD.u32.saturate`,
+/// kept with a constant source (fsarith_int_div_es300's `nir_lower_idiv`
+/// rounding, `IADD.u32.saturate r4, r4^, 0x1000000.b3`).
+const UADD_SAT: [(&str, Row); 1] = [("fsarith_int_div_es300", row(Alu::UaddSat, 32, 1))];
+
+#[test]
+fn uadd_sat_selects_as_mesa() {
+    rows_select_as_mesa(&UADD_SAT);
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
-    let lists: [&[(&str, Row)]; 6] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX];
+    let lists: [&[(&str, Row)]; 7] = [&LOGIC_16, &FCMP_16, &ICMP_16, &TRANSC_32, &FCLAMP_16, &UMAX, &UADD_SAT];
     for (r, what) in emit::NIR_ROWS {
         assert!(lists.iter().any(|l| l.iter().any(|x| x.1 == r)), "no reference draws {what}");
     }

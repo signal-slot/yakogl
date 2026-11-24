@@ -1,0 +1,1265 @@
+MESA: debug: pandecode: dump command stream to file tools/mali/testdata/fsarith_int_div_es300.trace.python3.ctx-0.0000
+shader: MESA_SHADER_VERTEX
+source_blake3: {0xdafb4c85, 0xb78f37fb, 0xd2b2c07b, 0xbee631a8, 0x08afdc2f, 0x58c714e3, 0x8d75ec5a, 0x434cf60d}
+name: GLSL1
+next_stage: MESA_SHADER_FRAGMENT
+num_ubos: 2
+inputs_read: 15-16
+outputs_written: 0,32
+perspective_varyings: 32
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 2
+outputs: 2
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_color (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v_color (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32x4   %1 = @load_input (%0 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a_pos
+    32     %2 = frcp %1.w
+    32     %3 = load_const (0xc7000000 = -32768.000000)
+    32     %4 = fmax %2, %3 (-32768.000000)
+    32     %5 = load_const (0x47000000 = 32768.000000)
+    32     %6 = fmin %4, %5 (32768.000000)
+    32     %7 = fmul %1.x, %6
+    32     %8 = fmul %1.y, %6
+    32     %9 = fmul %1.z, %6
+    32    %10 = load_const (0x00000001 = 0.000000)
+    32x3  %11 = @load_ubo (%10 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32    %12 = load_const (0x00000010 = 16)
+    32x3  %13 = @load_ubo (%10 (0x1), %12 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=4)
+    32    %14 = ffma %7, %11.x, %13.x
+    32    %15 = ffma %8, %11.y, %13.y
+    32    %16 = ffma %9, %11.z, %13.z
+    32    %17 = @load_idvs_output_buf_index_pan
+    32    %18 = load_const (0x3d000000 = 0.031250 = 1023410176)
+    32x2  %19 = @lea_buf_pan (%18 (0x3d000000), %17)
+    64    %20 = pack_64_2x32 %19
+                @store_global (%14, %20) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %21 = load_const (0x0000000000000004)
+    64    %22 = iadd %21 (0x4), %20
+                @store_global (%15, %22) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %23 = load_const (0x0000000000000008)
+    64    %24 = iadd %23 (0x8), %20
+                @store_global (%16, %24) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+    64    %25 = load_const (0x000000000000000c = 12)
+    64    %26 = iadd %25 (0xc), %20
+                @store_global (%6, %26) (wrmask=x, access=istream-pan, align_mul=4, align_offset=0)
+                // succs: b1
+    block b1:
+}
+
+block0 {
+32      %44 = MOV.i32 r59
+32      %29 = MOV.i32 r61
+32      %28 = MOV.i32 r60
+32x4    %1 = LD_ATTR_IMM.table1.f32.v4 %28^, %29^, attribute_index:0
+32      %30, %31, %32, %33 = SPLIT.i32 %1^
+32      %2 = FRCP.f32 %33^
+32      %4 = FMAX.f32.nan_suppress %2^, u3
+32      %6 = FMIN.f32.nan_suppress %4^, u3[1]
+32      %7 = FMA.f32 %30^, %6, u256.neg
+32      %8 = FMA.f32 %31^, %6, u256.neg
+32      %9 = FMA.f32 %32^, %6, u256.neg
+32      %14 = FMA.f32 %7^, u0, u0[1]
+32      %15 = FMA.f32 %8^, u1, u1[1]
+32      %16 = FMA.f32 %9^, u2, u2[1]
+32x2    %19 = LEA_BUF_IMM.table13 %44^
+32      %46, %47 = SPLIT.i32 %19^
+        STORE.i32 %14^, %46, %47, byte_offset:0
+32x2    %52 = COLLECT.i32 u4, u256 
+32x2    %55 = COLLECT.i32 %46^, %47^ 
+32x2    %22 = SHADDX.s64 %52^, %55, shift:0
+32      %56, %57 = SPLIT.i32 %22^
+        STORE.i32 %15^, %56^, %57^, byte_offset:0
+32x2    %62 = COLLECT.i32 u4[1], u256 
+32x2    %24 = SHADDX.s64 %62^, %55, shift:0
+32      %66, %67 = SPLIT.i32 %24^
+        STORE.i32 %16^, %66^, %67^, byte_offset:0
+32x2    %72 = COLLECT.i32 u5, u256 
+32x2    %26 = SHADDX.s64 %72^, %55^, shift:0
+32      %76, %77 = SPLIT.i32 %26^
+        STORE.i32 %6^, %76^, %77^, byte_offset:0
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.table1.f32.v4 r60, r61, attribute_index:0
+        r3 = FRCP.f32 r3
+        r3 = FMAX.f32.nan_suppress r3, u3
+        r3 = FMIN.f32.nan_suppress r3, u3[1]
+        r0 = FMA.f32 r0, r3, u256.neg
+        r1 = FMA.f32 r1, r3, u256.neg
+        r2 = FMA.f32 r2, r3, u256.neg
+        r0 = FMA.f32 r0, u0, u0[1]
+        r1 = FMA.f32 r1, u1, u1[1]
+        r2 = FMA.f32 r2, u2, u2[1]
+        r4:r5 = LEA_BUF_IMM.table13 r59
+        STORE.i32 r0, r4, r5, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64 r6:r7, r4:r5, shift:0
+        STORE.i32 r1, r6, r7, byte_offset:0
+        r0 = MOV.i32 u4[1]
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r0:r1, r4:r5, shift:0
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r0 = MOV.i32 u5
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r0:r1, r4:r5, shift:0
+        STORE.i32 r3, r0, r1, byte_offset:0
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_ATTR_IMM.table1.flow1.f32.v4 r60^, r61^, attribute_index:0
+        r3 = FRCP.f32 r3^
+        r3 = FMAX.f32.nan_suppress r3^, u3
+        r3 = FMIN.f32.nan_suppress r3^, u3[1]
+        r0 = FMA.f32 r0^, r3, u256.neg
+        r1 = FMA.f32 r1^, r3, u256.neg
+        r2 = FMA.f32 r2^, r3, u256.neg
+        r0 = FMA.f32 r0^, u0, u0[1]
+        r1 = FMA.f32 r1^, u1, u1[1]
+        r2 = FMA.f32 r2^, u2, u2[1]
+        r4:r5 = LEA_BUF_IMM.table13.flow2 r59^
+        STORE.i32 r0, r4, r5, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64.flow4 r6:r7^, r4:r5, shift:0
+        STORE.i32 r1, r6^, r7^, byte_offset:0
+        r0 = MOV.i32 u4[1]
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow1 r0:r1^, r4:r5, shift:0
+        STORE.i32 r2, r0^, r1^, byte_offset:0
+        r0 = MOV.i32 u5
+        r1 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow2 r0:r1^, r4:r5^, shift:0
+        STORE.i32.flow15 r3, r0^, r1^, byte_offset:0
+}
+
+   LD_ATTR_IMM.v4.f32.slot0.wait0 @r0:r1:r2:r3, r60^, r61^, index:0x0, table:0x1
+   FRCP.f32 r3, r3^
+   FMAX.f32 r3, r3^, u3.w0
+   FMIN.f32 r3, r3^, u3.w1
+   FMA.f32 r0, r0^, r3, 0x0.neg
+   FMA.f32 r1, r1^, r3, 0x0.neg
+   FMA.f32 r2, r2^, r3, 0x0.neg
+   FMA.f32 r0, r0^, u0.w0, u0.w1
+   FMA.f32 r1, r1^, u1.w0, u1.w1
+   FMA.f32 r2, r2^, u2.w0, u2.w1
+   LEA_BUF_IMM.slot1.wait1 @r4:r5, r59^, table:0xD, index:0x0
+   STORE.i32.istream.slot2 @r0, [r4:r5], offset:0
+   MOV.i32 r6, u4.w0
+   MOV.i32 r7, 0x0
+   SHADDX.s64.wait2 [r6:r7], [r6^:r7^], [r4:r5], shift:0x0
+   STORE.i32.istream.slot0 @r1, [r6^:r7^], offset:0
+   MOV.i32 r0, u4.w1
+   MOV.i32 r1, 0x0
+   SHADDX.s64.wait0 [r0:r1], [r0^:r1^], [r4:r5], shift:0x0
+   STORE.i32.istream.slot1 @r2, [r0^:r1^], offset:0
+   MOV.i32 r0, u5.w0
+   MOV.i32 r1, 0x0
+   SHADDX.s64.wait1 [r0:r1], [r0^:r1^], [r4^:r5^], shift:0x0
+   STORE.i32.istream.slot2.end @r3, [r0^:r1^], offset:0
+
+MESA_SHADER_POSITION shader: 24 instrs, 6.000000 cycles, 0.093750 fma, 0.218750 cvt, 0.062500 sfu, 0.328125 alu, 0.000000 v, 0.000000 t, 6.000000 ls, 256 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 11 registers used, 6 uniforms used
+shader: MESA_SHADER_VERTEX
+source_blake3: {0xdafb4c85, 0xb78f37fb, 0xd2b2c07b, 0xbee631a8, 0x08afdc2f, 0x58c714e3, 0x8d75ec5a, 0x434cf60d}
+name: GLSL1
+next_stage: MESA_SHADER_FRAGMENT
+num_ubos: 2
+inputs_read: 15-16
+outputs_written: 0,32
+perspective_varyings: 32
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 2
+outputs: 2
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_pos (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_color (VERT_ATTRIB_GENERIC1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v_color (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = @load_idvs_output_buf_index_pan
+    32     %2 = load_const (0x3d000000 = 0.031250 = 1023410176)
+    32x2   %3 = @lea_buf_pan (%2 (0x3d000000), %1)
+    64     %4 = pack_64_2x32 %3
+    32x4   %5 = @load_input (%0 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // a_color
+    32     %6 = mov %5.x
+                @store_global (%6, %4) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64     %7 = load_const (0x0000000000000004)
+    64     %8 = iadd %7 (0x4), %4
+    32     %9 = mov %5.y
+                @store_global (%9, %8) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %10 = load_const (0x0000000000000008)
+    64    %11 = iadd %10 (0x8), %4
+    32    %12 = mov %5.z
+                @store_global (%12, %11) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+    64    %13 = load_const (0x000000000000000c = 12)
+    64    %14 = iadd %13 (0xc), %4
+    32    %15 = mov %5.w
+                @store_global (%15, %14) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+                // succs: b1
+    block b1:
+}
+
+block0 {
+32      %22 = MOV.i32 r61
+32      %21 = MOV.i32 r60
+32      %17 = MOV.i32 r59
+32x2    %3 = LEA_BUF_IMM.table13 %17^
+32      %19, %20 = SPLIT.i32 %3^
+32x4    %5 = LD_ATTR_IMM.table1.f32.v4 %21^, %22^, attribute_index:1
+32      %23, %24, %25, %26 = SPLIT.i32 %5^
+        STORE.i32 %23^, %19, %20, byte_offset:0
+32x2    %31 = COLLECT.i32 u4, u256 
+32x2    %34 = COLLECT.i32 %19^, %20^ 
+32x2    %8 = SHADDX.s64 %31^, %34, shift:0
+32      %35, %36 = SPLIT.i32 %8^
+        STORE.i32 %24^, %35^, %36^, byte_offset:0
+32x2    %41 = COLLECT.i32 u4[1], u256 
+32x2    %11 = SHADDX.s64 %41^, %34, shift:0
+32      %45, %46 = SPLIT.i32 %11^
+        STORE.i32 %25^, %45^, %46^, byte_offset:0
+32x2    %51 = COLLECT.i32 u5, u256 
+32x2    %14 = SHADDX.s64 %51^, %34^, shift:0
+32      %55, %56 = SPLIT.i32 %14^
+        STORE.i32 %26^, %55^, %56^, byte_offset:0
+}
+
+block0 {
+        r0:r1 = LEA_BUF_IMM.table13 r59
+        r2:r3:r4:r5 = LD_ATTR_IMM.table1.f32.v4 r60, r61, attribute_index:1
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64 r6:r7, r0:r1, shift:0
+        STORE.i32 r3, r6, r7, byte_offset:0
+        r2 = MOV.i32 u4[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r4, r2, r3, byte_offset:0
+        r2 = MOV.i32 u5
+        r3 = MOV.i32 u256
+        r0:r1 = SHADDX.s64 r2:r3, r0:r1, shift:0
+        STORE.i32 r5, r0, r1, byte_offset:0
+}
+
+block0 {
+        r0:r1 = LEA_BUF_IMM.table13 r59^
+        r2:r3:r4:r5 = LD_ATTR_IMM.table1.flow3.f32.v4 r60^, r61^, attribute_index:1
+        STORE.i32 r2, r0, r1, byte_offset:0
+        r6 = MOV.i32 u4
+        r7 = MOV.i32 u256
+        r6:r7 = SHADDX.s64.flow4 r6:r7^, r0:r1, shift:0
+        STORE.i32 r3, r6^, r7^, byte_offset:0
+        r2 = MOV.i32 u4[1]
+        r3 = MOV.i32 u256
+        r2:r3 = SHADDX.s64.flow1 r2:r3^, r0:r1, shift:0
+        STORE.i32 r4, r2^, r3^, byte_offset:0
+        r2 = MOV.i32 u5
+        r3 = MOV.i32 u256
+        r0:r1 = SHADDX.s64.flow2 r2:r3^, r0:r1^, shift:0
+        STORE.i32.flow15 r5, r0^, r1^, byte_offset:0
+}
+
+   LEA_BUF_IMM.slot0 @r0:r1, r59^, table:0xD, index:0x0
+   LD_ATTR_IMM.v4.f32.slot1.wait01 @r2:r3:r4:r5, r60^, r61^, index:0x1, table:0x1
+   STORE.i32.estream.slot2 @r2, [r0:r1], offset:0
+   MOV.i32 r6, u4.w0
+   MOV.i32 r7, 0x0
+   SHADDX.s64.wait2 [r6:r7], [r6^:r7^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot0 @r3, [r6^:r7^], offset:0
+   MOV.i32 r2, u4.w1
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait0 [r2:r3], [r2^:r3^], [r0:r1], shift:0x0
+   STORE.i32.estream.slot1 @r4, [r2^:r3^], offset:0
+   MOV.i32 r2, u5.w0
+   MOV.i32 r3, 0x0
+   SHADDX.s64.wait1 [r0:r1], [r2^:r3^], [r0^:r1^], shift:0x0
+   STORE.i32.estream.slot2.end @r5, [r0^:r1^], offset:0
+
+MESA_SHADER_VARYING shader: 15 instrs, 6.000000 cycles, 0.000000 fma, 0.187500 cvt, 0.000000 sfu, 0.187500 alu, 0.000000 v, 0.000000 t, 6.000000 ls, 256 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 11 registers used, 6 uniforms used
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x4e4bb625, 0x5d117bb9, 0x935cbc0d, 0x70469272, 0x525329a5, 0x0d01b571, 0xd641515b, 0x430adb1f}
+name: GLSL1
+prev_stage: MESA_SHADER_VERTEX
+num_ubos: 2
+inputs_read: 32
+outputs_written: 4
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+bit_sizes_float: 0x20
+bit_sizes_int: 0x20
+first_ubo_is_default_ubo: true
+known_interpolation_qualifiers: true
+flrp_lowered: true
+inputs: 1
+outputs: 1
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 o_color (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:    // preds:
+    32x2    %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32      %1 = load_const (0x00000000)
+    32x4    %2 = @load_var_buf_pan (%1 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    32      %3 = fsat %2.x // preserve:inf,nan
+    32      %4 = fsat %2.y // preserve:inf,nan
+    32      %5 = fsat %2.z // preserve:inf,nan
+    32      %6 = fsat %2.w // preserve:inf,nan
+    32      %7 = load_const (0x4f6e6b28 = 4.000000e+09)
+    32      %8 = fmul %5, %7 (4.000000e+09)
+    32      %9 = f2u32 %8
+    32     %10 = load_const (0x476a6000 = 60000.000000)
+    32     %11 = fmul %6, %10 (60000.000000)
+    32     %12 = f2u32 %11
+    32     %13 = load_const (0x00000001)
+    32     %14 = iadd %12, %13 (0x1)
+    32     %15 = load_const (0x403f5c29 = 2.990000)
+    32     %16 = fmul %3, %15 (2.990000)
+    32     %17 = f2u32 %16
+    32     %18 = load_const (0xffffffff = -1 = 4294967295)
+    32     %19 = isub %18 (0xffffffff), %17
+    32     %20 = load_const (0x49742400 = 1.000000e+06)
+    32     %21 = fmul %3, %20 (1.000000e+06)
+    32     %22 = f2i32 %21
+    32     %23 = load_const (0x41100000 = 9.000000)
+    32     %24 = fmul %4, %23 (9.000000)
+    32     %25 = f2i32 %24
+    32     %26 = iadd %25, %13 (0x1)
+    32     %27 = u2f32 %26 // exact
+    32     %28 = frcp %27 // exact
+    32     %29 = load_const (0x4f7ffffe = 4.294967e+09)
+    32     %30 = fmul %28, %29 (4.294967e+09) // exact
+    32     %31 = f2u32 %30 // exact
+    32     %32 = imul %26, %31
+    32     %33 = ineg %32
+    32     %34 = extract_u16 %31, %1 (0x0)
+    32     %35 = extract_u16 %33, %1 (0x0)
+    32     %36 = extract_u16 %31, %13 (0x1)
+    32     %37 = extract_u16 %33, %13 (0x1)
+    32     %38 = imul %34, %35
+    32     %39 = imul %34, %37
+    32     %40 = imul %36, %35
+    32     %41 = imul %36, %37
+    32     %42 = extract_u16 %38, %13 (0x1)
+    32     %43 = iadd %40, %42
+    32     %44 = extract_u16 %43, %1 (0x0)
+    32     %45 = extract_u16 %43, %13 (0x1)
+    32     %46 = iadd %39, %44
+    32     %47 = extract_u16 %46, %13 (0x1)
+    32     %48 = iadd %47, %45
+    32     %49 = iadd %41, %48
+    32     %50 = iadd %31, %49
+    32     %51 = extract_u16 %22, %1 (0x0)
+    32     %52 = extract_u16 %50, %1 (0x0)
+    32     %53 = extract_u16 %22, %13 (0x1)
+    32     %54 = extract_u16 %50, %13 (0x1)
+    32     %55 = imul %51, %52
+    32     %56 = imul %51, %54
+    32     %57 = imul %53, %52
+    32     %58 = imul %53, %54
+    32     %59 = extract_u16 %55, %13 (0x1)
+    32     %60 = iadd %57, %59
+    32     %61 = extract_u16 %60, %1 (0x0)
+    32     %62 = extract_u16 %60, %13 (0x1)
+    32     %63 = iadd %56, %61
+    32     %64 = extract_u16 %63, %13 (0x1)
+    32     %65 = iadd %64, %62
+    32     %66 = iadd %58, %65
+    32     %67 = imul %66, %26
+    32     %68 = isub %22, %67
+    32     %69 = isub %68, %26
+    32     %70 = uge_pan %68, %26
+    32     %71 = bcsel_pan %70, %69, %68
+    32     %72 = isub %71, %26
+    32     %73 = uge_pan %71, %26
+    32     %74 = bcsel_pan %73, %72, %71
+    32     %75 = i2f32 %74
+    32     %76 = load_const (0x3dcccccd = 0.100000)
+    32     %77 = fmul %75, %76 (0.100000)
+    32     %78 = u2f32 %14 // exact
+    32     %79 = frcp %78 // exact
+    32     %80 = fmul %79, %29 (4.294967e+09) // exact
+    32     %81 = f2u32 %80 // exact
+    32     %82 = imul %14, %81
+    32     %83 = ineg %82
+    32     %84 = extract_u16 %81, %1 (0x0)
+    32     %85 = extract_u16 %83, %1 (0x0)
+    32     %86 = extract_u16 %81, %13 (0x1)
+    32     %87 = extract_u16 %83, %13 (0x1)
+    32     %88 = imul %84, %85
+    32     %89 = imul %84, %87
+    32     %90 = imul %86, %85
+    32     %91 = imul %86, %87
+    32     %92 = extract_u16 %88, %13 (0x1)
+    32     %93 = iadd %90, %92
+    32     %94 = extract_u16 %93, %1 (0x0)
+    32     %95 = extract_u16 %93, %13 (0x1)
+    32     %96 = iadd %89, %94
+    32     %97 = extract_u16 %96, %13 (0x1)
+    32     %98 = iadd %97, %95
+    32     %99 = iadd %91, %98
+    32    %100 = iadd %81, %99
+    32    %101 = extract_u16 %9, %1 (0x0)
+    32    %102 = extract_u16 %100, %1 (0x0)
+    32    %103 = extract_u16 %9, %13 (0x1)
+    32    %104 = extract_u16 %100, %13 (0x1)
+    32    %105 = imul %101, %102
+    32    %106 = imul %101, %104
+    32    %107 = imul %103, %102
+    32    %108 = imul %103, %104
+    32    %109 = extract_u16 %105, %13 (0x1)
+    32    %110 = iadd %107, %109
+    32    %111 = extract_u16 %110, %1 (0x0)
+    32    %112 = extract_u16 %110, %13 (0x1)
+    32    %113 = iadd %106, %111
+    32    %114 = extract_u16 %113, %13 (0x1)
+    32    %115 = iadd %114, %112
+    32    %116 = iadd %108, %115
+    32    %117 = imul %116, %14
+    32    %118 = isub %9, %117
+    32    %119 = uge_pan %118, %14
+    32    %120 = b2i32 %119
+    32    %121 = iadd %116, %120
+    32    %122 = isub %118, %14
+    32    %123 = bcsel_pan %119, %122, %118
+    32    %124 = uge_pan %123, %14
+    32    %125 = b2i32 %124
+    32    %126 = iadd %121, %125
+    32    %127 = u2f32 %126
+    32    %128 = load_const (0x2f89705f = 0.000000)
+    32    %129 = fmul %127, %128 (0.000000)
+    32    %130 = isub %123, %14
+    32    %131 = bcsel_pan %124, %130, %123
+    32    %132 = u2f32 %131
+    32    %133 = load_const (0x378bcf65 = 0.000017)
+    32    %134 = fmul %132, %133 (0.000017)
+    32    %135 = load_const (0x0000aaab = 43691)
+    32    %136 = imul %101, %135 (0xaaab)
+    32    %137 = load_const (0x0000aaaa = 43690)
+    32    %138 = imul %101, %137 (0xaaaa)
+    32    %139 = imul %103, %135 (0xaaab)
+    32    %140 = imul %103, %137 (0xaaaa)
+    32    %141 = extract_u16 %136, %13 (0x1)
+    32    %142 = iadd %139, %141
+    32    %143 = extract_u16 %142, %1 (0x0)
+    32    %144 = extract_u16 %142, %13 (0x1)
+    32    %145 = iadd %138, %143
+    32    %146 = extract_u16 %145, %13 (0x1)
+    32    %147 = iadd %146, %144
+    32    %148 = iadd %140, %147
+    32    %149 = ushr %148, %13 (0x1)
+    32    %150 = u2f32 %149
+    32    %151 = extract_u16 %19, %1 (0x0)
+    32    %152 = extract_u16 %19, %13 (0x1)
+    32    %153 = load_const (0x0000ffff = 65535)
+    32    %154 = imul %151, %153 (0xffff)
+    32    %155 = imul %152, %153 (0xffff)
+    32    %156 = extract_u16 %151, %13 (0x1)
+    32    %157 = iadd %152, %156
+    32    %158 = extract_u16 %157, %1 (0x0)
+    32    %159 = extract_u16 %157, %13 (0x1)
+    32    %160 = iadd %154, %158
+    32    %161 = extract_u16 %160, %13 (0x1)
+    32    %162 = iadd %161, %159
+    32    %163 = iadd %155, %162
+    32    %164 = extract_u16 %163, %13 (0x1)
+    32    %165 = u2f32 %164
+    32    %166 = load_const (0xc77ffe00 = -65534.000000)
+    32    %167 = fadd %165, %166 (-65534.000000)
+    32    %168 = uadd_sat %19, %13 (0x1)
+    32    %169 = extract_u16 %168, %1 (0x0)
+    32    %170 = extract_u16 %168, %13 (0x1)
+    32    %171 = load_const (0x0000000f = 15)
+    32    %172 = ishl %169, %171 (0xf)
+    32    %173 = ishl %170, %171 (0xf)
+    32    %174 = extract_u16 %169, %13 (0x1)
+    32    %175 = iadd %170, %174
+    32    %176 = extract_u16 %175, %1 (0x0)
+    32    %177 = extract_u16 %175, %13 (0x1)
+    32    %178 = iadd %172, %176
+    32    %179 = extract_u16 %178, %13 (0x1)
+    32    %180 = iadd %179, %177
+    32    %181 = iadd %173, %180
+    32    %182 = load_const (0x0000001e = 30)
+    32    %183 = ushr %181, %182 (0x1e)
+    32    %184 = u2f32 %183
+    32    %185 = load_const (0xbf800000 = -1.000000)
+    32    %186 = fadd %184, %185 (-1.000000)
+    32    %187 = load_const (0x3f000000 = 0.500000)
+    32    %188 = ffma %186, %187 (0.500000), %167
+    32    %189 = load_const (0x00000009)
+    32    %190 = ishl %169, %189 (0x9)
+    32    %191 = ishl %170, %189 (0x9)
+    32    %192 = iadd %190, %176
+    32    %193 = extract_u16 %192, %13 (0x1)
+    32    %194 = iadd %193, %177
+    32    %195 = iadd %191, %194
+    32    %196 = load_const (0x00000012 = 18)
+    32    %197 = ushr %195, %196 (0x12)
+    32    %198 = u2f32 %197
+    32    %199 = load_const (0xc3000000 = -128.000000)
+    32    %200 = fadd %198, %199 (-128.000000)
+    32    %201 = load_const (0x3e800000 = 0.250000)
+    32    %202 = ffma %200, %201 (0.250000), %188
+    32    %203 = load_const (0x3009705f = 0.000000)
+    32    %204 = ffma %150, %203 (0.000000), %202
+    32    %205 = @load_cumulative_coverage_pan
+    32    %206 = @atest_pan (%205, %204)
+    64    %207 = @load_blend_descriptor_pan (base=0)
+    32x4  %208 = vec4 %77, %129, %134, %204
+                 @blend_pan (%206, %207, %208) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float32)
+                 // succs: b1
+    block b1:
+}
+
+block0 {
+32      %239 = MOV.i32 r60
+32      %210 = MOV.i32 r61
+32x4    %2 = LD_VAR_BUF_IMM.f32.v4.f32.f32.center.store %210^, index:0
+32      %211, %212, %213, %214 = SPLIT.i32 %2^
+32      %3 = FADD.f32.clamp_0_1 %211^, u256.neg
+32      %4 = FADD.f32.clamp_0_1 %212^, u256.neg
+32      %5 = FADD.f32.clamp_0_1 %213^, u256.neg
+32      %6 = FADD.f32.clamp_0_1 %214^, u256.neg
+32      %8 = FMA.f32 %5^, u2, u256.neg
+32      %9 = F32_TO_U32.rtz %8^
+32      %11 = FMA.f32 %6^, u2[1], u256.neg
+32      %12 = F32_TO_U32.rtz %11^
+32      %14 = IADD_IMM.i32 %12^, index:1
+32      %16 = FMA.f32 %3, u3, u256.neg
+32      %17 = F32_TO_U32.rtz %16^
+32      %19 = ISUB.s32 u256[1], %17^
+32      %21 = FMA.f32 %3^, u3[1], u256.neg
+32      %22 = F32_TO_S32.rtz %21^
+32      %24 = FMA.f32 %4^, u4, u256.neg
+32      %25 = F32_TO_S32.rtz %24^
+32      %26 = IADD_IMM.i32 %25^, index:1
+32      %27 = U32_TO_F32 %26
+32      %28 = FRCP.f32 %27^
+32      %30 = FMA.f32 %28^, u4[1], u256.neg
+32      %31 = F32_TO_U32.rtz %30^
+32      %32 = IMUL.i32 %26, %31
+32      %33 = ISUB.s32 u256, %32^
+32      %34 = U16_TO_U32 %31.h00
+32      %35 = U16_TO_U32 %33.h00
+32      %36 = U16_TO_U32 %31.h11
+32      %37 = U16_TO_U32 %33^.h11
+32      %38 = IMUL.i32 %34, %35
+32      %39 = IMUL.i32 %34^, %37
+32      %40 = IMUL.i32 %36, %35^
+32      %41 = IMUL.i32 %36^, %37^
+32      %42 = U16_TO_U32 %38^.h11
+32      %43 = IADD.s32 %40^, %42^
+32      %44 = U16_TO_U32 %43.h00
+32      %45 = U16_TO_U32 %43^.h11
+32      %46 = IADD.s32 %39^, %44^
+32      %47 = U16_TO_U32 %46^.h11
+32      %48 = IADD.s32 %47^, %45^
+32      %49 = IADD.s32 %41^, %48^
+32      %50 = IADD.s32 %31^, %49^
+32      %51 = U16_TO_U32 %22.h00
+32      %52 = U16_TO_U32 %50.h00
+32      %53 = U16_TO_U32 %22.h11
+32      %54 = U16_TO_U32 %50^.h11
+32      %55 = IMUL.i32 %51, %52
+32      %56 = IMUL.i32 %51^, %54
+32      %57 = IMUL.i32 %53, %52^
+32      %58 = IMUL.i32 %53^, %54^
+32      %59 = U16_TO_U32 %55^.h11
+32      %60 = IADD.s32 %57^, %59^
+32      %61 = U16_TO_U32 %60.h00
+32      %62 = U16_TO_U32 %60^.h11
+32      %63 = IADD.s32 %56^, %61^
+32      %64 = U16_TO_U32 %63^.h11
+32      %65 = IADD.s32 %64^, %62^
+32      %66 = IADD.s32 %58^, %65^
+32      %67 = IMUL.i32 %66^, %26
+32      %68 = ISUB.s32 %22^, %67^
+32      %69 = ISUB.s32 %68, %26
+32      %70 = ICMP_OR.u32.ge.m1 %68, %26, u256
+32      %71 = CSEL.u32.eq %70^, u256, %68^, %69^
+32      %72 = ISUB.s32 %71, %26
+32      %73 = ICMP_OR.u32.ge.m1 %71, %26^, u256
+32      %74 = CSEL.u32.eq %73^, u256, %71^, %72^
+32      %75 = S32_TO_F32 %74^
+32      %77 = FMA.f32 %75^, u264[1], u256.neg
+32      %78 = U32_TO_F32 %14
+32      %79 = FRCP.f32 %78^
+32      %80 = FMA.f32 %79^, u4[1], u256.neg
+32      %81 = F32_TO_U32.rtz %80^
+32      %82 = IMUL.i32 %14, %81
+32      %83 = ISUB.s32 u256, %82^
+32      %84 = U16_TO_U32 %81.h00
+32      %85 = U16_TO_U32 %83.h00
+32      %86 = U16_TO_U32 %81.h11
+32      %87 = U16_TO_U32 %83^.h11
+32      %88 = IMUL.i32 %84, %85
+32      %89 = IMUL.i32 %84^, %87
+32      %90 = IMUL.i32 %86, %85^
+32      %91 = IMUL.i32 %86^, %87^
+32      %92 = U16_TO_U32 %88^.h11
+32      %93 = IADD.s32 %90^, %92^
+32      %94 = U16_TO_U32 %93.h00
+32      %95 = U16_TO_U32 %93^.h11
+32      %96 = IADD.s32 %89^, %94^
+32      %97 = U16_TO_U32 %96^.h11
+32      %98 = IADD.s32 %97^, %95^
+32      %99 = IADD.s32 %91^, %98^
+32      %100 = IADD.s32 %81^, %99^
+32      %101 = U16_TO_U32 %9.h00
+32      %102 = U16_TO_U32 %100.h00
+32      %103 = U16_TO_U32 %9.h11
+32      %104 = U16_TO_U32 %100^.h11
+32      %105 = IMUL.i32 %101, %102
+32      %106 = IMUL.i32 %101, %104
+32      %107 = IMUL.i32 %103, %102^
+32      %108 = IMUL.i32 %103, %104^
+32      %109 = U16_TO_U32 %105^.h11
+32      %110 = IADD.s32 %107^, %109^
+32      %111 = U16_TO_U32 %110.h00
+32      %112 = U16_TO_U32 %110^.h11
+32      %113 = IADD.s32 %106^, %111^
+32      %114 = U16_TO_U32 %113^.h11
+32      %115 = IADD.s32 %114^, %112^
+32      %116 = IADD.s32 %108^, %115^
+32      %117 = IMUL.i32 %116, %14
+32      %118 = ISUB.s32 %9^, %117^
+32      %119 = ICMP_OR.u32.ge.m1 %118, %14, u256
+32      %120 = CSEL.u32.eq %119, u256, u256, u5
+32      %121 = IADD.s32 %116^, %120^
+32      %122 = ISUB.s32 %118, %14
+32      %123 = CSEL.u32.eq %119^, u256, %118^, %122^
+32      %124 = ICMP_OR.u32.ge.m1 %123, %14, u256
+32      %125 = CSEL.u32.eq %124, u256, u256, u5
+32      %126 = IADD.s32 %121^, %125^
+32      %127 = U32_TO_F32 %126^
+32      %129 = FMA.f32 %127^, u5[1], u256.neg
+32      %130 = ISUB.s32 %123, %14^
+32      %131 = CSEL.u32.eq %124^, u256, %123^, %130^
+32      %132 = U32_TO_F32 %131^
+32      %134 = FMA.f32 %132^, u6, u256.neg
+32      %136 = IMUL.i32 %101, u6[1]
+32      %138 = IMUL.i32 %101^, u7
+32      %139 = IMUL.i32 %103, u6[1]
+32      %140 = IMUL.i32 %103^, u7
+32      %141 = U16_TO_U32 %136^.h11
+32      %142 = IADD.s32 %139^, %141^
+32      %143 = U16_TO_U32 %142.h00
+32      %144 = U16_TO_U32 %142^.h11
+32      %145 = IADD.s32 %138^, %143^
+32      %146 = U16_TO_U32 %145^.h11
+32      %147 = IADD.s32 %146^, %144^
+32      %148 = IADD.s32 %140^, %147^
+32      %149 = RSHIFT_OR.i32 %148^, u256, u258.b3
+32      %150 = U32_TO_F32 %149^
+32      %151 = U16_TO_U32 %19.h00
+32      %152 = U16_TO_U32 %19.h11
+32      %154 = IMUL.i32 %151^, u256[1].h00
+32      %155 = IMUL.i32 %152, u256[1].h00
+32      %157 = IADD_IMM.i32 %152^, index:0
+32      %158 = U16_TO_U32 %157.h00
+32      %159 = U16_TO_U32 %157^.h11
+32      %160 = IADD.s32 %154^, %158^
+32      %161 = U16_TO_U32 %160^.h11
+32      %162 = IADD.s32 %161^, %159^
+32      %163 = IADD.s32 %155^, %162^
+32      %165 = U16_TO_F32 %163^.h11
+32      %167 = FADD_IMM.f32 %165^, index:3347054080
+32      %168 = IADD.u32.saturate %19^, u258.b3
+32      %169 = U16_TO_U32 %168.h00
+32      %170 = U16_TO_U32 %168^.h11
+32      %172 = LSHIFT_OR.i32 %169, u256, u261[1].b3
+32      %173 = LSHIFT_OR.i32 %170, u256, u261[1].b3
+32      %175 = IADD_IMM.i32 %170, index:0
+32      %176 = U16_TO_U32 %175.h00
+32      %177 = U16_TO_U32 %175^.h11
+32      %178 = IADD.s32 %172^, %176
+32      %179 = U16_TO_U32 %178^.h11
+32      %180 = IADD.s32 %179^, %177
+32      %181 = IADD.s32 %173^, %180^
+32      %183 = RSHIFT_OR.i32 %181^, u256, u263[1].b2
+32      %184 = U32_TO_F32 %183^
+32      %186 = FADD_IMM.f32 %184^, index:3212836864
+32      %188 = FMA.f32 %186^, u269.h11, %167^
+32      %190 = LSHIFT_OR.i32 %169^, u256, u261.b1
+32      %191 = LSHIFT_OR.i32 %170^, u256, u261.b1
+32      %192 = IADD.s32 %190^, %176^
+32      %193 = U16_TO_U32 %192^.h11
+32      %194 = IADD.s32 %193^, %177^
+32      %195 = IADD.s32 %191^, %194^
+32      %197 = RSHIFT_OR.i32 %195^, u256, u262.b2
+32      %198 = U32_TO_F32 %197^
+32      %200 = FADD_IMM.f32 %198^, index:3271557120
+32      %202 = FMA.f32 %200^, u268[1].h11, %188^
+32      %204 = FMA.f32 %150^, u7[1], %202^
+32      %206 = ATEST %239^, %204, atest-param
+32x4    %208 = COLLECT.i32 %77^, %129^, %134^, %204^ 
+32      %240 = BLEND.f32 %208^, %206^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_VAR_BUF_IMM.f32.v4.f32.f32.center.store r61, index:0
+        r0 = FADD.f32.clamp_0_1 r0, u256.neg
+        r1 = FADD.f32.clamp_0_1 r1, u256.neg
+        r2 = FADD.f32.clamp_0_1 r2, u256.neg
+        r3 = FADD.f32.clamp_0_1 r3, u256.neg
+        r2 = FMA.f32 r2, u2, u256.neg
+        r2 = F32_TO_U32.rtz r2
+        r3 = FMA.f32 r3, u2[1], u256.neg
+        r3 = F32_TO_U32.rtz r3
+        r3 = IADD_IMM.i32 r3, index:1
+        r4 = FMA.f32 r0, u3, u256.neg
+        r4 = F32_TO_U32.rtz r4
+        r4 = ISUB.s32 u256[1], r4
+        r0 = FMA.f32 r0, u3[1], u256.neg
+        r0 = F32_TO_S32.rtz r0
+        r1 = FMA.f32 r1, u4, u256.neg
+        r1 = F32_TO_S32.rtz r1
+        r1 = IADD_IMM.i32 r1, index:1
+        r5 = U32_TO_F32 r1
+        r5 = FRCP.f32 r5
+        r5 = FMA.f32 r5, u4[1], u256.neg
+        r5 = F32_TO_U32.rtz r5
+        r6 = IMUL.i32 r1, r5
+        r6 = ISUB.s32 u256, r6
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r6.h00
+        r9 = U16_TO_U32 r5.h11
+        r6 = U16_TO_U32 r6.h11
+        r10 = IMUL.i32 r7, r8
+        r7 = IMUL.i32 r7, r6
+        r8 = IMUL.i32 r9, r8
+        r6 = IMUL.i32 r9, r6
+        r9 = U16_TO_U32 r10.h11
+        r8 = IADD.s32 r8, r9
+        r9 = U16_TO_U32 r8.h00
+        r8 = U16_TO_U32 r8.h11
+        r7 = IADD.s32 r7, r9
+        r7 = U16_TO_U32 r7.h11
+        r7 = IADD.s32 r7, r8
+        r6 = IADD.s32 r6, r7
+        r5 = IADD.s32 r5, r6
+        r6 = U16_TO_U32 r0.h00
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r0.h11
+        r5 = U16_TO_U32 r5.h11
+        r9 = IMUL.i32 r6, r7
+        r6 = IMUL.i32 r6, r5
+        r7 = IMUL.i32 r8, r7
+        r5 = IMUL.i32 r8, r5
+        r8 = U16_TO_U32 r9.h11
+        r7 = IADD.s32 r7, r8
+        r8 = U16_TO_U32 r7.h00
+        r7 = U16_TO_U32 r7.h11
+        r6 = IADD.s32 r6, r8
+        r6 = U16_TO_U32 r6.h11
+        r6 = IADD.s32 r6, r7
+        r5 = IADD.s32 r5, r6
+        r5 = IMUL.i32 r5, r1
+        r0 = ISUB.s32 r0, r5
+        r5 = ISUB.s32 r0, r1
+        r6 = ICMP_OR.u32.ge.m1 r0, r1, u256
+        r0 = CSEL.u32.eq r6, u256, r0, r5
+        r5 = ISUB.s32 r0, r1
+        r1 = ICMP_OR.u32.ge.m1 r0, r1, u256
+        r0 = CSEL.u32.eq r1, u256, r0, r5
+        r0 = S32_TO_F32 r0
+        r0 = FMA.f32 r0, u264[1], u256.neg
+        r1 = U32_TO_F32 r3
+        r1 = FRCP.f32 r1
+        r1 = FMA.f32 r1, u4[1], u256.neg
+        r1 = F32_TO_U32.rtz r1
+        r5 = IMUL.i32 r3, r1
+        r5 = ISUB.s32 u256, r5
+        r6 = U16_TO_U32 r1.h00
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r1.h11
+        r5 = U16_TO_U32 r5.h11
+        r9 = IMUL.i32 r6, r7
+        r6 = IMUL.i32 r6, r5
+        r7 = IMUL.i32 r8, r7
+        r5 = IMUL.i32 r8, r5
+        r8 = U16_TO_U32 r9.h11
+        r7 = IADD.s32 r7, r8
+        r8 = U16_TO_U32 r7.h00
+        r7 = U16_TO_U32 r7.h11
+        r6 = IADD.s32 r6, r8
+        r6 = U16_TO_U32 r6.h11
+        r6 = IADD.s32 r6, r7
+        r5 = IADD.s32 r5, r6
+        r1 = IADD.s32 r1, r5
+        r5 = U16_TO_U32 r2.h00
+        r6 = U16_TO_U32 r1.h00
+        r7 = U16_TO_U32 r2.h11
+        r1 = U16_TO_U32 r1.h11
+        r8 = IMUL.i32 r5, r6
+        r9 = IMUL.i32 r5, r1
+        r6 = IMUL.i32 r7, r6
+        r1 = IMUL.i32 r7, r1
+        r8 = U16_TO_U32 r8.h11
+        r6 = IADD.s32 r6, r8
+        r8 = U16_TO_U32 r6.h00
+        r6 = U16_TO_U32 r6.h11
+        r8 = IADD.s32 r9, r8
+        r8 = U16_TO_U32 r8.h11
+        r6 = IADD.s32 r8, r6
+        r1 = IADD.s32 r1, r6
+        r6 = IMUL.i32 r1, r3
+        r2 = ISUB.s32 r2, r6
+        r6 = ICMP_OR.u32.ge.m1 r2, r3, u256
+        r8 = CSEL.u32.eq r6, u256, u256, u5
+        r1 = IADD.s32 r1, r8
+        r8 = ISUB.s32 r2, r3
+        r2 = CSEL.u32.eq r6, u256, r2, r8
+        r6 = ICMP_OR.u32.ge.m1 r2, r3, u256
+        r8 = CSEL.u32.eq r6, u256, u256, u5
+        r1 = IADD.s32 r1, r8
+        r1 = U32_TO_F32 r1
+        r1 = FMA.f32 r1, u5[1], u256.neg
+        r3 = ISUB.s32 r2, r3
+        r2 = CSEL.u32.eq r6, u256, r2, r3
+        r2 = U32_TO_F32 r2
+        r2 = FMA.f32 r2, u6, u256.neg
+        r3 = IMUL.i32 r5, u6[1]
+        r5 = IMUL.i32 r5, u7
+        r6 = IMUL.i32 r7, u6[1]
+        r7 = IMUL.i32 r7, u7
+        r3 = U16_TO_U32 r3.h11
+        r3 = IADD.s32 r6, r3
+        r6 = U16_TO_U32 r3.h00
+        r3 = U16_TO_U32 r3.h11
+        r5 = IADD.s32 r5, r6
+        r5 = U16_TO_U32 r5.h11
+        r3 = IADD.s32 r5, r3
+        r3 = IADD.s32 r7, r3
+        r3 = RSHIFT_OR.i32 r3, u256, u258.b3
+        r3 = U32_TO_F32 r3
+        r5 = U16_TO_U32 r4.h00
+        r6 = U16_TO_U32 r4.h11
+        r5 = IMUL.i32 r5, u256[1].h00
+        r7 = IMUL.i32 r6, u256[1].h00
+        r6 = IADD_IMM.i32 r6, index:0
+        r8 = U16_TO_U32 r6.h00
+        r6 = U16_TO_U32 r6.h11
+        r5 = IADD.s32 r5, r8
+        r5 = U16_TO_U32 r5.h11
+        r5 = IADD.s32 r5, r6
+        r5 = IADD.s32 r7, r5
+        r5 = U16_TO_F32 r5.h11
+        r5 = FADD_IMM.f32 r5, index:3347054080
+        r4 = IADD.u32.saturate r4, u258.b3
+        r6 = U16_TO_U32 r4.h00
+        r4 = U16_TO_U32 r4.h11
+        r7 = LSHIFT_OR.i32 r6, u256, u261[1].b3
+        r8 = LSHIFT_OR.i32 r4, u256, u261[1].b3
+        r9 = IADD_IMM.i32 r4, index:0
+        r10 = U16_TO_U32 r9.h00
+        r9 = U16_TO_U32 r9.h11
+        r7 = IADD.s32 r7, r10
+        r7 = U16_TO_U32 r7.h11
+        r7 = IADD.s32 r7, r9
+        r7 = IADD.s32 r8, r7
+        r7 = RSHIFT_OR.i32 r7, u256, u263[1].b2
+        r7 = U32_TO_F32 r7
+        r7 = FADD_IMM.f32 r7, index:3212836864
+        r5 = FMA.f32 r7, u269.h11, r5
+        r6 = LSHIFT_OR.i32 r6, u256, u261.b1
+        r4 = LSHIFT_OR.i32 r4, u256, u261.b1
+        r6 = IADD.s32 r6, r10
+        r6 = U16_TO_U32 r6.h11
+        r6 = IADD.s32 r6, r9
+        r4 = IADD.s32 r4, r6
+        r4 = RSHIFT_OR.i32 r4, u256, u262.b2
+        r4 = U32_TO_F32 r4
+        r4 = FADD_IMM.f32 r4, index:3271557120
+        r4 = FMA.f32 r4, u268[1].h11, r5
+        r3 = FMA.f32 r3, u7[1], r4
+        r60 = ATEST r60, r3, atest-param
+        r48 = BLEND.f32 r0:r1:r2:r3, r60, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+
+block0 {
+        r0:r1:r2:r3 = LD_VAR_BUF_IMM.f32.flow1.v4.f32.f32.center.store r61^, index:0
+        r0 = FADD.f32.flow13.clamp_0_1 r0^, u256.neg
+        r1 = FADD.f32.clamp_0_1 r1^, u256.neg
+        r2 = FADD.f32.clamp_0_1 r2^, u256.neg
+        r3 = FADD.f32.clamp_0_1 r3^, u256.neg
+        r2 = FMA.f32 r2^, u2, u256.neg
+        r2 = F32_TO_U32.rtz r2^
+        r3 = FMA.f32 r3^, u2[1], u256.neg
+        r3 = F32_TO_U32.rtz r3^
+        r3 = IADD_IMM.i32 r3^, index:1
+        r4 = FMA.f32 r0, u3, u256.neg
+        r4 = F32_TO_U32.rtz r4^
+        r4 = ISUB.s32 u256[1], r4^
+        r0 = FMA.f32 r0^, u3[1], u256.neg
+        r0 = F32_TO_S32.rtz r0^
+        r1 = FMA.f32 r1^, u4, u256.neg
+        r1 = F32_TO_S32.rtz r1^
+        r1 = IADD_IMM.i32 r1^, index:1
+        r5 = U32_TO_F32 r1
+        r5 = FRCP.f32 r5^
+        r5 = FMA.f32 r5^, u4[1], u256.neg
+        r5 = F32_TO_U32.rtz r5^
+        r6 = IMUL.i32 r1, r5
+        r6 = ISUB.s32 u256, r6^
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r6.h00
+        r9 = U16_TO_U32 r5.h11
+        r6 = U16_TO_U32 r6^.h11
+        r10 = IMUL.i32 r7, r8
+        r7 = IMUL.i32 r7^, r6
+        r8 = IMUL.i32 r9, r8^
+        r6 = IMUL.i32 r9^, r6^
+        r9 = U16_TO_U32 r10^.h11
+        r8 = IADD.s32 r8^, r9^
+        r9 = U16_TO_U32 r8.h00
+        r8 = U16_TO_U32 r8^.h11
+        r7 = IADD.s32 r7^, r9^
+        r7 = U16_TO_U32 r7^.h11
+        r7 = IADD.s32 r7^, r8^
+        r6 = IADD.s32 r6^, r7^
+        r5 = IADD.s32 r5^, r6^
+        r6 = U16_TO_U32 r0.h00
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r0.h11
+        r5 = U16_TO_U32 r5^.h11
+        r9 = IMUL.i32 r6, r7
+        r6 = IMUL.i32 r6^, r5
+        r7 = IMUL.i32 r8, r7^
+        r5 = IMUL.i32 r8^, r5^
+        r8 = U16_TO_U32 r9^.h11
+        r7 = IADD.s32 r7^, r8^
+        r8 = U16_TO_U32 r7.h00
+        r7 = U16_TO_U32 r7^.h11
+        r6 = IADD.s32 r6^, r8^
+        r6 = U16_TO_U32 r6^.h11
+        r6 = IADD.s32 r6^, r7^
+        r5 = IADD.s32 r5^, r6^
+        r5 = IMUL.i32 r5^, r1
+        r0 = ISUB.s32 r0^, r5^
+        r5 = ISUB.s32 r0, r1
+        r6 = ICMP_OR.u32.ge.m1 r0, r1, u256
+        r0 = CSEL.u32.eq r6^, u256, r0^, r5^
+        r5 = ISUB.s32 r0, r1
+        r1 = ICMP_OR.u32.ge.m1 r0, r1^, u256
+        r0 = CSEL.u32.eq r1^, u256, r0^, r5^
+        r0 = S32_TO_F32 r0^
+        r0 = FMA.f32 r0^, u264[1], u256.neg
+        r1 = U32_TO_F32 r3
+        r1 = FRCP.f32 r1^
+        r1 = FMA.f32 r1^, u4[1], u256.neg
+        r1 = F32_TO_U32.rtz r1^
+        r5 = IMUL.i32 r3, r1
+        r5 = ISUB.s32 u256, r5^
+        r6 = U16_TO_U32 r1.h00
+        r7 = U16_TO_U32 r5.h00
+        r8 = U16_TO_U32 r1.h11
+        r5 = U16_TO_U32 r5^.h11
+        r9 = IMUL.i32 r6, r7
+        r6 = IMUL.i32 r6^, r5
+        r7 = IMUL.i32 r8, r7^
+        r5 = IMUL.i32 r8^, r5^
+        r8 = U16_TO_U32 r9^.h11
+        r7 = IADD.s32 r7^, r8^
+        r8 = U16_TO_U32 r7.h00
+        r7 = U16_TO_U32 r7^.h11
+        r6 = IADD.s32 r6^, r8^
+        r6 = U16_TO_U32 r6^.h11
+        r6 = IADD.s32 r6^, r7^
+        r5 = IADD.s32 r5^, r6^
+        r1 = IADD.s32 r1^, r5^
+        r5 = U16_TO_U32 r2.h00
+        r6 = U16_TO_U32 r1.h00
+        r7 = U16_TO_U32 r2.h11
+        r1 = U16_TO_U32 r1^.h11
+        r8 = IMUL.i32 r5, r6
+        r9 = IMUL.i32 r5, r1
+        r6 = IMUL.i32 r7, r6^
+        r1 = IMUL.i32 r7, r1^
+        r8 = U16_TO_U32 r8^.h11
+        r6 = IADD.s32 r6^, r8^
+        r8 = U16_TO_U32 r6.h00
+        r6 = U16_TO_U32 r6^.h11
+        r8 = IADD.s32 r9^, r8^
+        r8 = U16_TO_U32 r8^.h11
+        r6 = IADD.s32 r8^, r6^
+        r1 = IADD.s32 r1^, r6^
+        r6 = IMUL.i32 r1, r3
+        r2 = ISUB.s32 r2^, r6^
+        r6 = ICMP_OR.u32.ge.m1 r2, r3, u256
+        r8 = CSEL.u32.eq r6, u256, u256, u5
+        r1 = IADD.s32 r1^, r8^
+        r8 = ISUB.s32 r2, r3
+        r2 = CSEL.u32.eq r6^, u256, r2^, r8^
+        r6 = ICMP_OR.u32.ge.m1 r2, r3, u256
+        r8 = CSEL.u32.eq r6, u256, u256, u5
+        r1 = IADD.s32 r1^, r8^
+        r1 = U32_TO_F32 r1^
+        r1 = FMA.f32 r1^, u5[1], u256.neg
+        r3 = ISUB.s32 r2, r3^
+        r2 = CSEL.u32.eq r6^, u256, r2^, r3^
+        r2 = U32_TO_F32 r2^
+        r2 = FMA.f32 r2^, u6, u256.neg
+        r3 = IMUL.i32 r5, u6[1]
+        r5 = IMUL.i32 r5^, u7
+        r6 = IMUL.i32 r7, u6[1]
+        r7 = IMUL.i32 r7^, u7
+        r3 = U16_TO_U32 r3^.h11
+        r3 = IADD.s32 r6^, r3^
+        r6 = U16_TO_U32 r3.h00
+        r3 = U16_TO_U32 r3^.h11
+        r5 = IADD.s32 r5^, r6^
+        r5 = U16_TO_U32 r5^.h11
+        r3 = IADD.s32 r5^, r3^
+        r3 = IADD.s32 r7^, r3^
+        r3 = RSHIFT_OR.i32 r3^, u256, u258.b3
+        r3 = U32_TO_F32 r3^
+        r5 = U16_TO_U32 r4.h00
+        r6 = U16_TO_U32 r4.h11
+        r5 = IMUL.i32 r5^, u256[1].h00
+        r7 = IMUL.i32 r6, u256[1].h00
+        r6 = IADD_IMM.i32 r6^, index:0
+        r8 = U16_TO_U32 r6.h00
+        r6 = U16_TO_U32 r6^.h11
+        r5 = IADD.s32 r5^, r8^
+        r5 = U16_TO_U32 r5^.h11
+        r5 = IADD.s32 r5^, r6^
+        r5 = IADD.s32 r7^, r5^
+        r5 = U16_TO_F32 r5^.h11
+        r5 = FADD_IMM.f32 r5^, index:3347054080
+        r4 = IADD.u32.saturate r4^, u258.b3
+        r6 = U16_TO_U32 r4.h00
+        r4 = U16_TO_U32 r4^.h11
+        r7 = LSHIFT_OR.i32 r6, u256, u261[1].b3
+        r8 = LSHIFT_OR.i32 r4, u256, u261[1].b3
+        r9 = IADD_IMM.i32 r4, index:0
+        r10 = U16_TO_U32 r9.h00
+        r9 = U16_TO_U32 r9^.h11
+        r7 = IADD.s32 r7^, r10
+        r7 = U16_TO_U32 r7^.h11
+        r7 = IADD.s32 r7^, r9
+        r7 = IADD.s32 r8^, r7^
+        r7 = RSHIFT_OR.i32 r7^, u256, u263[1].b2
+        r7 = U32_TO_F32 r7^
+        r7 = FADD_IMM.f32 r7^, index:3212836864
+        r5 = FMA.f32 r7^, u269.h11, r5^
+        r6 = LSHIFT_OR.i32 r6^, u256, u261.b1
+        r4 = LSHIFT_OR.i32 r4^, u256, u261.b1
+        r6 = IADD.s32 r6^, r10^
+        r6 = U16_TO_U32 r6^.h11
+        r6 = IADD.s32 r6^, r9^
+        r4 = IADD.s32 r4^, r6^
+        r4 = RSHIFT_OR.i32 r4^, u256, u262.b2
+        r4 = U32_TO_F32 r4^
+        r4 = FADD_IMM.f32 r4^, index:3271557120
+        r4 = FMA.f32 r4^, u268[1].h11, r5^
+        r3 = FMA.f32.flow8 r3^, u7[1], r4^
+        r60 = ATEST.flow9 r60^, r3, atest-param
+        r48 = BLEND.flow15.f32 r0:r1:r2:r3, r60^, blend_descriptor_0, blend_descriptor_0[1], _.h00, sr_count:4, sr_count_2:2
+}
+
+   LD_VAR_BUF_IMM.f32.slot0.v4.src_f32.center.store.wait0 @r0:r1:r2:r3, r61^, index:0x0
+   FADD.f32.clamp_0_1.discard r0, r0^, 0x0.neg
+   FADD.f32.clamp_0_1 r1, r1^, 0x0.neg
+   FADD.f32.clamp_0_1 r2, r2^, 0x0.neg
+   FADD.f32.clamp_0_1 r3, r3^, 0x0.neg
+   FMA.f32 r2, r2^, u2.w0, 0x0.neg
+   F32_TO_U32.rtz r2, r2^
+   FMA.f32 r3, r3^, u2.w1, 0x0.neg
+   F32_TO_U32.rtz r3, r3^
+   IADD_IMM.i32 r3, r3^, #0x1
+   FMA.f32 r4, r0, u3.w0, 0x0.neg
+   F32_TO_U32.rtz r4, r4^
+   ISUB.s32 r4, 0xFFFFFFFF, r4^
+   FMA.f32 r0, r0^, u3.w1, 0x0.neg
+   F32_TO_S32.rtz r0, r0^
+   FMA.f32 r1, r1^, u4.w0, 0x0.neg
+   F32_TO_S32.rtz r1, r1^
+   IADD_IMM.i32 r1, r1^, #0x1
+   U32_TO_F32 r5, r1
+   FRCP.f32 r5, r5^
+   FMA.f32 r5, r5^, u4.w1, 0x0.neg
+   F32_TO_U32.rtz r5, r5^
+   IMUL.i32 r6, r1, r5
+   ISUB.s32 r6, 0x0, r6^
+   U16_TO_U32 r7, r5.h0
+   U16_TO_U32 r8, r6.h0
+   U16_TO_U32 r9, r5.h1
+   U16_TO_U32 r6, r6^.h1
+   IMUL.i32 r10, r7, r8
+   IMUL.i32 r7, r7^, r6
+   IMUL.i32 r8, r9, r8^
+   IMUL.i32 r6, r9^, r6^
+   U16_TO_U32 r9, r10^.h1
+   IADD.s32 r8, r8^, r9^
+   U16_TO_U32 r9, r8.h0
+   U16_TO_U32 r8, r8^.h1
+   IADD.s32 r7, r7^, r9^
+   U16_TO_U32 r7, r7^.h1
+   IADD.s32 r7, r7^, r8^
+   IADD.s32 r6, r6^, r7^
+   IADD.s32 r5, r5^, r6^
+   U16_TO_U32 r6, r0.h0
+   U16_TO_U32 r7, r5.h0
+   U16_TO_U32 r8, r0.h1
+   U16_TO_U32 r5, r5^.h1
+   IMUL.i32 r9, r6, r7
+   IMUL.i32 r6, r6^, r5
+   IMUL.i32 r7, r8, r7^
+   IMUL.i32 r5, r8^, r5^
+   U16_TO_U32 r8, r9^.h1
+   IADD.s32 r7, r7^, r8^
+   U16_TO_U32 r8, r7.h0
+   U16_TO_U32 r7, r7^.h1
+   IADD.s32 r6, r6^, r8^
+   U16_TO_U32 r6, r6^.h1
+   IADD.s32 r6, r6^, r7^
+   IADD.s32 r5, r5^, r6^
+   IMUL.i32 r5, r5^, r1
+   ISUB.s32 r0, r0^, r5^
+   ISUB.s32 r5, r0, r1
+   ICMP_OR.u32.ge.m1 r6, r0, r1, 0x0
+   CSEL.u32.eq r0, r6^, 0x0, r0^, r5^
+   ISUB.s32 r5, r0, r1
+   ICMP_OR.u32.ge.m1 r1, r0, r1^, 0x0
+   CSEL.u32.eq r0, r1^, 0x0, r0^, r5^
+   S32_TO_F32 r0, r0^
+   FMA.f32 r0, r0^, 0x3DCCCCCD, 0x0.neg
+   U32_TO_F32 r1, r3
+   FRCP.f32 r1, r1^
+   FMA.f32 r1, r1^, u4.w1, 0x0.neg
+   F32_TO_U32.rtz r1, r1^
+   IMUL.i32 r5, r3, r1
+   ISUB.s32 r5, 0x0, r5^
+   U16_TO_U32 r6, r1.h0
+   U16_TO_U32 r7, r5.h0
+   U16_TO_U32 r8, r1.h1
+   U16_TO_U32 r5, r5^.h1
+   IMUL.i32 r9, r6, r7
+   IMUL.i32 r6, r6^, r5
+   IMUL.i32 r7, r8, r7^
+   IMUL.i32 r5, r8^, r5^
+   U16_TO_U32 r8, r9^.h1
+   IADD.s32 r7, r7^, r8^
+   U16_TO_U32 r8, r7.h0
+   U16_TO_U32 r7, r7^.h1
+   IADD.s32 r6, r6^, r8^
+   U16_TO_U32 r6, r6^.h1
+   IADD.s32 r6, r6^, r7^
+   IADD.s32 r5, r5^, r6^
+   IADD.s32 r1, r1^, r5^
+   U16_TO_U32 r5, r2.h0
+   U16_TO_U32 r6, r1.h0
+   U16_TO_U32 r7, r2.h1
+   U16_TO_U32 r1, r1^.h1
+   IMUL.i32 r8, r5, r6
+   IMUL.i32 r9, r5, r1
+   IMUL.i32 r6, r7, r6^
+   IMUL.i32 r1, r7, r1^
+   U16_TO_U32 r8, r8^.h1
+   IADD.s32 r6, r6^, r8^
+   U16_TO_U32 r8, r6.h0
+   U16_TO_U32 r6, r6^.h1
+   IADD.s32 r8, r9^, r8^
+   U16_TO_U32 r8, r8^.h1
+   IADD.s32 r6, r8^, r6^
+   IADD.s32 r1, r1^, r6^
+   IMUL.i32 r6, r1, r3
+   ISUB.s32 r2, r2^, r6^
+   ICMP_OR.u32.ge.m1 r6, r2, r3, 0x0
+   CSEL.u32.eq r8, r6, 0x0, 0x0, u5.w0
+   IADD.s32 r1, r1^, r8^
+   ISUB.s32 r8, r2, r3
+   CSEL.u32.eq r2, r6^, 0x0, r2^, r8^
+   ICMP_OR.u32.ge.m1 r6, r2, r3, 0x0
+   CSEL.u32.eq r8, r6, 0x0, 0x0, u5.w0
+   IADD.s32 r1, r1^, r8^
+   U32_TO_F32 r1, r1^
+   FMA.f32 r1, r1^, u5.w1, 0x0.neg
+   ISUB.s32 r3, r2, r3^
+   CSEL.u32.eq r2, r6^, 0x0, r2^, r3^
+   U32_TO_F32 r2, r2^
+   FMA.f32 r2, r2^, u6.w0, 0x0.neg
+   IMUL.i32 r3, r5, u6.w1
+   IMUL.i32 r5, r5^, u7.w0
+   IMUL.i32 r6, r7, u6.w1
+   IMUL.i32 r7, r7^, u7.w0
+   U16_TO_U32 r3, r3^.h1
+   IADD.s32 r3, r6^, r3^
+   U16_TO_U32 r6, r3.h0
+   U16_TO_U32 r3, r3^.h1
+   IADD.s32 r5, r5^, r6^
+   U16_TO_U32 r5, r5^.h1
+   IADD.s32 r3, r5^, r3^
+   IADD.s32 r3, r7^, r3^
+   RSHIFT_OR.i32 r3, r3^, 0x1000000.b33, 0x0
+   U32_TO_F32 r3, r3^
+   U16_TO_U32 r5, r4.h0
+   U16_TO_U32 r6, r4.h1
+   IMUL.i32 r5, r5^, 0xFFFFFFFF.h0
+   IMUL.i32 r7, r6, 0xFFFFFFFF.h0
+   IADD_IMM.i32 r6, r6^, #0x0
+   U16_TO_U32 r8, r6.h0
+   U16_TO_U32 r6, r6^.h1
+   IADD.s32 r5, r5^, r8^
+   U16_TO_U32 r5, r5^.h1
+   IADD.s32 r5, r5^, r6^
+   IADD.s32 r5, r7^, r5^
+   U16_TO_F32 r5, r5^.h1
+   FADD_IMM.f32 r5, r5^, #0xC77FFE00
+   IADD.u32.saturate r4, r4^, 0x1000000.b3
+   U16_TO_U32 r6, r4.h0
+   U16_TO_U32 r4, r4^.h1
+   LSHIFT_OR.i32 r7, r6, 0xF0E0D0C.b33, 0x0
+   LSHIFT_OR.i32 r8, r4, 0xF0E0D0C.b33, 0x0
+   IADD_IMM.i32 r9, r4, #0x0
+   U16_TO_U32 r10, r9.h0
+   U16_TO_U32 r9, r9^.h1
+   IADD.s32 r7, r7^, r10
+   U16_TO_U32 r7, r7^.h1
+   IADD.s32 r7, r7^, r9
+   IADD.s32 r7, r8^, r7^
+   RSHIFT_OR.i32 r7, r7^, 0x1F1E1D1C.b22, 0x0
+   U32_TO_F32 r7, r7^
+   FADD_IMM.f32 r7, r7^, #0xBF800000
+   FMA.f32 r5, r7^, 0x38000000.h1, r5^
+   LSHIFT_OR.i32 r6, r6^, 0xB0A0908.b11, 0x0
+   LSHIFT_OR.i32 r4, r4^, 0xB0A0908.b11, 0x0
+   IADD.s32 r6, r6^, r10^
+   U16_TO_U32 r6, r6^.h1
+   IADD.s32 r6, r6^, r9^
+   IADD.s32 r4, r4^, r6^
+   RSHIFT_OR.i32 r4, r4^, 0x13121110.b22, 0x0
+   U32_TO_F32 r4, r4^
+   FADD_IMM.f32 r4, r4^, #0xC3000000
+   FMA.f32 r4, r4^, 0x34000000.h1, r5^
+   FMA.f32.wait0126 r3, r3^, u7.w1, r4^
+   ATEST.wait @r60, r60^, r3, atest_datum.w0
+   BLEND.slot1.v4.f32.end @r0:r1:r2:r3, blend_descriptor_0.w0, r60, target:0x0
+   IADD_IMM.i32 r48, 0x0, #0x0
+   BRANCHZI.eq.absolute 0x0, blend_descriptor_0.w1
+
+
+MESA_SHADER_FRAGMENT shader: 180 instrs, 2.765625 cycles, 0.312500 fma, 1.906250 cvt, 2.187500 sfu, 2.765625 alu, 0.500000 v, 0.000000 t, 0.000000 ls, 1536 code size, 2 threads, 0 loops, 0:0 spills:fills, 0 spill cost, 14 registers used, 8 uniforms used
