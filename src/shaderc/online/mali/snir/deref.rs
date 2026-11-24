@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2009, 2018 Intel Corporation
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_deref.c, nir_deref.h and
+// glsl_types.h (MIT; holders from those files' headers). The upstream part
+// stays under its licence (LICENSES/MIT.txt); our changes are Apache-2.0.
+// See NOTICE.
+//! What the variable passes ask of a deref chain (nir_deref.c): its path
+//! from the variable, whether it has an indirect index or an index known
+//! out of bounds, and how two chains compare (`nir_compare_derefs`).
+//!
+//! The chains of an ES 2 shader start at a variable (no casts, no
+//! `ptr_as_array`, no struct members: the translation splits structures)
+//! and have at most three array steps (an array element, a matrix column,
+//! a vector component). A chain of another shape is refused by name.
+
+use super::{DefId, DerefType, InstrId, Kind, PassError, Shader, Type};
+
+type R<T> = Result<T, PassError>;
+
+/// The longest chain this port follows: the variable and three steps.
+pub const MAX_PATH: usize = 4;
+
+/// `nir_deref_path`: the chain from the variable's deref to the deref
+/// itself, `p[0]` the variable's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Path {
+    pub n: usize,
+    pub p: [InstrId; MAX_PATH],
+}
+
+impl Path {
+    pub fn get(&self, k: usize) -> Option<InstrId> {
+        if k < self.n {
+            Some(self.p[k])
+        } else {
+            None
+        }
+    }
+
+    pub fn tail(&self) -> InstrId {
+        self.p[self.n - 1]
+    }
+}
+
+/// `nir_deref_compare_result` (nir.h).
+pub mod cmp {
+    pub const DO_NOT_ALIAS: u32 = 0;
+    pub const EQUAL: u32 = 1 << 0;
+    pub const MAY_ALIAS: u32 = 1 << 1;
+    pub const A_CONTAINS_B: u32 = 1 << 2;
+    pub const B_CONTAINS_A: u32 = 1 << 3;
+}
+
+/// The deref instruction `d` is the def of, or a refusal for `pass`.
+pub fn deref_of(sh: &Shader, pass: &'static str, d: DefId) -> R<InstrId> {
+    let i = sh.def_instr(d);
+    match sh.instr(i).kind {
+        Kind::Deref(_) => Ok(i),
+        _ => Err(PassError::Refused { pass, shape: "an access through a value that is not a deref" }),
+    }
+}
+
+/// The deref of `i` (an instruction known to be a deref).
+pub fn deref(sh: &Shader, i: InstrId) -> super::Deref {
+    match sh.instr(i).kind {
+        Kind::Deref(d) => d,
+        _ => unreachable!("not a deref"),
+    }
+}
+
+/// `nir_deref_instr_parent`: `NONE` for a variable's deref.
+pub fn parent(sh: &Shader, i: InstrId) -> InstrId {
+    if deref(sh, i).deref_type == DerefType::Var {
+        return InstrId::NONE;
+    }
+    sh.def_instr(sh.src_def(sh.instr_src(i, 0)))
+}
+
+/// The index of an array deref (`arr.index.ssa`).
+pub fn index(sh: &Shader, i: InstrId) -> DefId {
+    sh.src_def(sh.instr_src(i, 1))
+}
+
+/// `nir_src_is_const` and `nir_src_as_uint` of an array deref's index.
+pub fn const_index(sh: &Shader, i: InstrId) -> Option<u64> {
+    let d = index(sh, i);
+    let li = sh.def_instr(d);
+    match sh.instr(li).kind {
+        Kind::LoadConst { .. } => {
+            let bits = sh.def(d).bits as u32;
+            let v = sh.const_values(li)[0];
+            Some(if bits >= 64 { v } else { v & ((1u64 << bits) - 1) })
+        }
+        _ => None,
+    }
+}
+
+/// `nir_deref_path_init`. A cast, a `ptr_as_array`, a struct member or a
+/// chain longer than [`MAX_PATH`] is refused for `pass`.
+pub fn path(sh: &Shader, pass: &'static str, i: InstrId) -> R<Path> {
+    let mut rev = [InstrId::NONE; MAX_PATH];
+    let mut n = 0;
+    let mut d = i;
+    loop {
+        if n == MAX_PATH {
+            return Err(PassError::Refused { pass, shape: "a deref chain of more than three steps" });
+        }
+        rev[n] = d;
+        n += 1;
+        match deref(sh, d).deref_type {
+            DerefType::Var => break,
+            DerefType::Array | DerefType::ArrayWildcard => d = parent(sh, d),
+            DerefType::Struct(_) => return Err(PassError::Refused { pass, shape: "a deref of a structure member" }),
+            DerefType::Cast | DerefType::PtrAsArray => {
+                return Err(PassError::Refused { pass, shape: "a cast or ptr_as_array deref" })
+            }
+        }
+    }
+    let mut p = Path { n, p: [InstrId::NONE; MAX_PATH] };
+    for k in 0..n {
+        p.p[k] = rev[n - 1 - k];
+    }
+    Ok(p)
+}
+
+// ---- glsl_types.h on the types an ES 2 deref has ----
+
+/// `glsl_type_is_vector_or_scalar`.
+pub fn is_vector_or_scalar(t: Type) -> bool {
+    t.array == 0 && t.cols == 1
+}
+
+/// `glsl_type_is_vector`.
+pub fn is_vector(t: Type) -> bool {
+    is_vector_or_scalar(t) && t.vec > 1
+}
+
+/// `glsl_type_is_array_or_matrix`.
+pub fn is_array_or_matrix(t: Type) -> bool {
+    t.array != 0 || t.cols > 1
+}
+
+/// `glsl_get_length`: an array's elements, a matrix's columns, a vector's
+/// components.
+pub fn length(t: Type) -> u32 {
+    if t.array != 0 {
+        t.array
+    } else if t.cols > 1 {
+        t.cols as u32
+    } else {
+        t.vec as u32
+    }
+}
+
+/// `glsl_get_components` of a vector or scalar (`glsl_get_vector_elements`).
+pub fn vector_elements(t: Type) -> u32 {
+    t.vec as u32
+}
+
+// ---- nir_deref.c ----
+
+/// `nir_deref_instr_has_indirect` (nir_deref.c:125-140).
+pub fn has_indirect(sh: &Shader, mut i: InstrId) -> bool {
+    loop {
+        let dr = deref(sh, i);
+        match dr.deref_type {
+            DerefType::Var => return false,
+            DerefType::Cast => return true,
+            DerefType::Array | DerefType::PtrAsArray if const_index(sh, i).is_none() => return true,
+            _ => {}
+        }
+        i = parent(sh, i);
+    }
+}
+
+/// `nir_deref_instr_is_known_out_of_bounds` (nir_deref.c:142-154).
+pub fn is_known_out_of_bounds(sh: &Shader, mut i: InstrId) -> bool {
+    while !i.is_none() {
+        let dr = deref(sh, i);
+        if dr.deref_type == DerefType::Array {
+            if let Some(k) = const_index(sh, i) {
+                if k >= length(deref(sh, parent(sh, i)).ty) as u64 {
+                    return true;
+                }
+            }
+        }
+        i = parent(sh, i);
+    }
+    false
+}
+
+/// `nir_deref_mode_may_be`.
+pub fn mode_may_be(sh: &Shader, i: InstrId, modes: u32) -> bool {
+    deref(sh, i).modes & modes != 0
+}
+
+/// `nir_deref_mode_must_be`.
+pub fn mode_must_be(sh: &Shader, i: InstrId, modes: u32) -> bool {
+    deref(sh, i).modes & !modes == 0
+}
+
+/// `compare_deref_paths` (nir_deref.c:512-631) from step `i`, no
+/// `stop_fn`.
+fn compare_deref_paths(sh: &Shader, a: &Path, b: &Path, mut i: usize) -> u32 {
+    let mut result = cmp::MAY_ALIAS | cmp::A_CONTAINS_B | cmp::B_CONTAINS_A;
+    while i < a.n {
+        if a.get(i) != b.get(i) {
+            break;
+        }
+        i += 1;
+    }
+    /* casts and ptr_as_array are refused by `path` */
+    while i < a.n && i < b.n {
+        let (ai, bi) = (a.p[i], b.p[i]);
+        let (at, bt) = (deref(sh, ai).deref_type, deref(sh, bi).deref_type);
+        if at == DerefType::ArrayWildcard {
+            if bt != DerefType::ArrayWildcard {
+                result &= !cmp::B_CONTAINS_A;
+            }
+        } else if bt == DerefType::ArrayWildcard {
+            result &= !cmp::A_CONTAINS_B;
+        } else {
+            match (const_index(sh, ai), const_index(sh, bi)) {
+                (Some(x), Some(y)) => {
+                    /* both direct with different offsets: no alias */
+                    if x != y {
+                        return cmp::DO_NOT_ALIAS;
+                    }
+                }
+                _ if index(sh, ai) == index(sh, bi) => {}
+                _ => result &= !(cmp::A_CONTAINS_B | cmp::B_CONTAINS_A),
+            }
+        }
+        i += 1;
+    }
+    if i < a.n {
+        result &= !cmp::A_CONTAINS_B;
+    }
+    if i < b.n {
+        result &= !cmp::B_CONTAINS_A;
+    }
+    if result & cmp::A_CONTAINS_B != 0 && result & cmp::B_CONTAINS_A != 0 {
+        result |= cmp::EQUAL;
+    }
+    result
+}
+
+/// `nir_compare_deref_paths` (nir_deref.c:642-735) on chains that start at
+/// a variable of an ES 2 mode (`modes_may_alias` without SSBOs; different
+/// variables of the same mode never alias).
+pub fn compare_paths(sh: &Shader, a: &Path, b: &Path) -> u32 {
+    let (a0, b0) = (deref(sh, a.p[0]), deref(sh, b.p[0]));
+    if a0.modes & b0.modes == 0 {
+        return cmp::DO_NOT_ALIAS;
+    }
+    if a0.var != b0.var {
+        return cmp::DO_NOT_ALIAS;
+    }
+    compare_deref_paths(sh, a, b, 1)
+}
+
+/// `nir_compare_derefs` (nir_deref.c:737-760).
+pub fn compare(sh: &Shader, pass: &'static str, a: InstrId, b: InstrId) -> R<u32> {
+    if a == b {
+        return Ok(cmp::EQUAL | cmp::MAY_ALIAS | cmp::A_CONTAINS_B | cmp::B_CONTAINS_A);
+    }
+    Ok(compare_paths(sh, &path(sh, pass, a)?, &path(sh, pass, b)?))
+}
