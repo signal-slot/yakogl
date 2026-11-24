@@ -4,31 +4,42 @@
 // SPDX-FileCopyrightText: 2022-2024 Alexei Sibidanov
 // SPDX-FileCopyrightText: 2022-2024 Paul Zimmermann
 //
-// Ports of glibc 2.44's sinf, cosf, exp2f, log2f, powf, expf and logf
-// (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT OR Apache-2.0
-// WITH LLVM-exception, used under MIT; LICENSES/MIT.txt) and asinf, acosf,
-// atanf and atan2f (from CORE-MATH, MIT). NOTICE, entry 15.
+// sinf, cosf, exp2f, log2f, powf, expf and logf are translated from Arm's
+// optimized-routines release v26.07 (math/sinf.c, cosf.c, sincosf.h,
+// sincosf_data.c, exp2f.c, exp2f_data.c, log2f.c, log2f_data.c, powf.c,
+// powf_common.h, powf_log2_data.c, expf.c, logf.c, logf_data.c,
+// math_config.h, math_errf.c; MIT OR Apache-2.0 WITH LLVM-exception, used
+// under MIT; LICENSES/MIT.txt). asinf, acosf, atanf and atan2f are
+// translated from CORE-MATH (MIT; LICENSES/MIT.txt) in the copies glibc
+// 2.44 carries with CORE-MATH's MIT text. glibc 2.44 is only the library
+// whose bits the results equal: it is run, not translated. NOTICE, entry 15.
 //
-//! glibc's binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf`, which Mesa's
+//! The binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf` that Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call
 //! (fold_helpers.rs), and `expf`, `logf`, `asinf`, `acosf`, `atanf` and
 //! `atan2f`, which GLSL IR's folds of `exp`, `log`, `asin`, `acos` and
 //! `atan` call (ir_expression_operation.py:455-456, :570-572, :752; read by
 //! the translation's constant folding, glsl_const.rs, and the varyings
-//! scan, varying_use.rs). The ones of Arm's optimized-routines are not
-//! correctly rounded, so the folds must run glibc's own algorithm to give
-//! its bits; CORE-MATH's are, and their ports follow glibc's code all the
+//! scan, varying_use.rs). Mesa calls the host's libm, so a fold must give
+//! the bits of glibc 2.44's libm.so.6 on the reference host.
+//!
+//! Arm's functions are not correctly rounded: only the same algorithm, the
+//! same tables, the same configuration and the same fused operations give
+//! glibc's bits. The code below is Arm's text with its `math_config.h`
+//! switches set to WANT_ROUNDING 1, WANT_ERRNO 1 (so WANT_ERRNO_UFLOW 1)
+//! and TOINT_INTRINSICS 0 (HAVE_FAST_ROUND is 0 off AArch64), round to
+//! nearest; the errno itself is not modelled. CORE-MATH's functions are
+//! correctly rounded; their code below follows CORE-MATH's text all the
 //! same.
 //!
 //! On x86-64 glibc picks the variants built with `-mfma -mavx2` when the CPU
-//! has FMA and AVX2 (sysdeps/x86_64/fpu/multiarch/*-fma.c), the reference
-//! host's case: GCC contracts each `a * b + c` of these files into one fused
-//! multiply-add, which rounds once. Each `fma` below is one of those
-//! (checked against the disassembly of libm.so.6's `__sinf_fma`,
-//! `__exp2f_fma`, `__log2f_fma`, `__powf_fma`, `__expf_fma` and
-//! `__logf_fma`, and of its `acosf`, `atanf` and `atan2f`, which have no
+//! has FMA and AVX2, the reference host's case: GCC contracts each
+//! `a * b + c` into one fused multiply-add, which rounds once. Each `fma`
+//! below is one of those (checked against the disassembly of libm.so.6's
+//! `__sinf_fma`, `__exp2f_fma`, `__log2f_fma`, `__powf_fma`, `__expf_fma`
+//! and `__logf_fma`, and of its `acosf`, `atanf` and `atan2f`, which have no
 //! such variant and are built with FMA there); every other operation is a
-//! plain double one. The tables are glibc's, as bit patterns.
+//! plain double one. The tables are Arm's and CORE-MATH's, as bit patterns.
 
 use super::fold_helpers::{add32, div32, fma32, fma64, mul32, sqrt64, sub32};
 
@@ -42,35 +53,40 @@ const fn d(bits: u64) -> f64 {
 
 /* ---- math_errf.c (WANT_ERRNO; the errno itself is not modelled) ---- */
 
-/// `__math_invalidf`: (x - x) / (x - x).
+/// `__math_invalidf` (math_errf.c:61-66): (x - x) / (x - x).
 fn invalidf(x: f32) -> f32 {
     let y = sub32(x, x);
     div32(y, y)
 }
 
-/// `xflowf`: (sign ? -y : y) * y.
+/// `xflowf` (math_errf.c:25-30): (sign ? -y : y) * y.
 fn xflowf(sign: bool, y: f32) -> f32 {
     mul32(if sign { -y } else { y }, y)
 }
 
+/// `__math_oflowf` (math_errf.c:48-52).
 fn oflowf(sign: bool) -> f32 {
     xflowf(sign, f32::from_bits(0x7000_0000)) /* 0x1p97f */
 }
 
+/// `__math_uflowf` (math_errf.c:32-36).
 fn uflowf(sign: bool) -> f32 {
     xflowf(sign, f32::from_bits(0x1000_0000)) /* 0x1p-95f */
 }
 
+/// `__math_may_uflowf` (math_errf.c:38-46, WANT_ERRNO_UFLOW).
 fn may_uflowf(sign: bool) -> f32 {
     xflowf(sign, f32::from_bits(0x1a20_0000)) /* 0x1.4p-75f */
 }
 
+/// `__math_divzerof` (math_errf.c:54-59).
 fn divzerof(sign: bool) -> f32 {
     div32(if sign { -1.0 } else { 1.0 }, 0.0)
 }
 
-/* ---- e_exp2f.c, e_exp2f_data.c ---- */
+/* ---- exp2f.c, exp2f_data.c ---- */
 
+/// `tab` of exp2f_data.c:16-52 (N == 32).
 #[rustfmt::skip]
 const EXP2F_TAB: [u64; 32] = [
     0x3ff0000000000000, 0x3fefd9b0d3158574, 0x3fefb5586cf9890f, 0x3fef9301d0125b51,
@@ -82,13 +98,15 @@ const EXP2F_TAB: [u64; 32] = [
     0x3feee89f995ad3ad, 0x3feeff76f2fb5e47, 0x3fef199bdd85529c, 0x3fef3720dcef9069,
     0x3fef5818dcfba487, 0x3fef7c97337b9b5f, 0x3fefa4afa2a490da, 0x3fefd0765b6e4540,
 ];
-/// 0x1.c6af84b912394p-5, 0x1.ebfce50fac4f3p-3, 0x1.62e42ff0c52d6p-1
+/// `poly` (exp2f_data.c:60): 0x1.c6af84b912394p-5, 0x1.ebfce50fac4f3p-3,
+/// 0x1.62e42ff0c52d6p-1
 const EXP2F_POLY: [f64; 3] = [d(0x3fac6af84b912394), d(0x3fcebfce50fac4f3), d(0x3fe62e42ff0c52d6)];
-/// 0x1.8p+52 / 32
+/// `shift_scaled` (exp2f_data.c:53): 0x1.8p+52 / 32
 const EXP2F_SHIFT_SCALED: f64 = d(0x42e8000000000000);
 
-/// `exp2_inline` of e_powf.c and the core of e_exp2f.c: 2^xd * 2^sign_bias
-/// (the sign bias flips the result's sign).
+/// `exp2_inline` of powf.c:73-105 (TOINT_INTRINSICS 0) and the same lines
+/// of exp2f.c:61-76 (there `sign_bias` is 0): 2^xd, the sign bias flips the
+/// result's sign.
 fn exp2_core(xd: f64, sign_bias: u64) -> f64 {
     let mut kd = xd + EXP2F_SHIFT_SCALED;
     let ki = kd.to_bits();
@@ -104,11 +122,12 @@ fn exp2_core(xd: f64, sign_bias: u64) -> f64 {
     y * s
 }
 
+/// `top12` (exp2f.c:29-33, expf.c:29-33).
 fn top12(x: f32) -> u32 {
     x.to_bits() >> 20
 }
 
-/// glibc 2.44 `exp2f` (sysdeps/ieee754/flt-32/e_exp2f.c:44-87).
+/// `exp2f` (exp2f.c:35-77).
 #[inline(never)]
 pub(crate) fn exp2f(x: f32) -> f32 {
     let abstop = top12(x) & 0x7ff;
@@ -132,10 +151,10 @@ pub(crate) fn exp2f(x: f32) -> f32 {
     exp2_core(f64::from(x), 0) as f32
 }
 
-/* ---- e_log2f.c, e_log2f_data.c, e_powf_log2_data.c ---- */
+/* ---- log2f.c, log2f_data.c, powf_log2_data.c ---- */
 
-/// (invc, logc); the same in e_log2f_data.c and e_powf_log2_data.c
-/// (POWF_SCALE is 1 without TOINT_INTRINSICS).
+/// (invc, logc): `tab` of log2f_data.c:11-28, the same as powf_log2_data.c:11-28
+/// (POWF_SCALE is 1 with TOINT_INTRINSICS 0).
 #[rustfmt::skip]
 const LOG2F_TAB: [(u64, u64); 16] = [
     (0x3ff661ec79f8f3be, 0xbfdefec65b963019), (0x3ff571ed4aaf883d, 0xbfdb0b6832d4fca4),
@@ -147,13 +166,16 @@ const LOG2F_TAB: [(u64, u64); 16] = [
     (0x3feb2036576afce6, 0x3fce840b4ac4e4d2), (0x3fe9c2d163a1aa2d, 0x3fd40645f0c6651c),
     (0x3fe886e6037841ed, 0x3fd88e9c2c1b9ff8), (0x3fe767dcf5534862, 0x3fdce0a44eb17bcc),
 ];
+/// `poly` of log2f_data.c:29-32.
 const LOG2F_POLY: [f64; 4] =
     [d(0xbfd712b6f70a7e4d), d(0x3fdecabf496832e0), d(0xbfe715479ffae3de), d(0x3ff715475f35c8b8)];
+/// `poly` of powf_log2_data.c:29-33.
 const POWF_LOG2_POLY: [f64; 5] =
     [d(0x3fd27616c9496e0b), d(0xbfd71969a075c67a), d(0x3fdec70a6ca7badd), d(0xbfe7154748bef6c8), d(0x3ff71547652ab82b)];
+/// `OFF` of log2f.c, logf.c and powf.c.
 const OFF: u32 = 0x3f33_0000;
 
-/// glibc 2.44 `log2f` (sysdeps/ieee754/flt-32/e_log2f.c:37-89).
+/// `log2f` (log2f.c:27-77).
 #[inline(never)]
 pub(crate) fn log2f(x: f32) -> f32 {
     let mut ix = x.to_bits();
@@ -189,17 +211,17 @@ pub(crate) fn log2f(x: f32) -> f32 {
     fma(y, r2, p) as f32
 }
 
-/* ---- e_expf.c (with e_exp2f_data.c's tables) ---- */
+/* ---- expf.c (with exp2f_data.c's tables) ---- */
 
-/// `invln2_scaled`: 0x1.71547652b82fep+0 * 32
+/// `invln2_scaled` (exp2f_data.c:66): 0x1.71547652b82fep+0 * 32
 const EXPF_INVLN2_SCALED: f64 = d(0x40471547652b82fe);
-/// `poly_scaled`: e_exp2f_data.c's poly divided by 32^3, 32^2 and 32
+/// `poly_scaled` (exp2f_data.c:73): `poly` divided by 32^3, 32^2 and 32
 const EXPF_POLY_SCALED: [f64; 3] = [d(0x3ebc6af84b912394), d(0x3f2ebfce50fac4f3), d(0x3f962e42ff0c52d6)];
-/// `shift`: 0x1.8p+52
+/// `shift` (exp2f_data.c:65): 0x1.8p+52
 const EXPF_SHIFT: f64 = d(0x4338000000000000);
 
-/// glibc 2.44 `expf` (sysdeps/ieee754/flt-32/e_expf.c:52-105). `__expf_fma`
-/// fuses both products of `z = InvLn2N * xd` into their two users
+/// `expf` (expf.c:35-88, TOINT_INTRINSICS 0). glibc's `__expf_fma` fuses
+/// both products of `z = InvLn2N * xd` into their two users
 /// (`kd = z + SHIFT`, `r = z - kd`) and the three of the polynomial.
 #[inline(never)]
 pub(crate) fn expf(x: f32) -> f32 {
@@ -239,9 +261,10 @@ pub(crate) fn expf(x: f32) -> f32 {
     (y * s) as f32
 }
 
-/* ---- e_logf.c, e_logf_data.c ---- */
+/* ---- logf.c, logf_data.c ---- */
 
-/// (invc, logc); invc is log2f's, logc the natural logarithm of c.
+/// (invc, logc): `tab` of logf_data.c:11-28; invc is log2f's, logc the
+/// natural logarithm of c.
 #[rustfmt::skip]
 const LOGF_TAB: [(u64, u64); 16] = [
     (0x3ff661ec79f8f3be, 0xbfd57bf7808caade), (0x3ff571ed4aaf883d, 0xbfd2bef0a7c06ddb),
@@ -253,13 +276,14 @@ const LOGF_TAB: [(u64, u64); 16] = [
     (0x3feb2036576afce6, 0x3fc526e57720db08), (0x3fe9c2d163a1aa2d, 0x3fcbc2860d224770),
     (0x3fe886e6037841ed, 0x3fd1058bc8a07ee1), (0x3fe767dcf5534862, 0x3fd4043057b6ee09),
 ];
-/// 0x1.62e42fefa39efp-1
+/// `ln2` (logf_data.c:29): 0x1.62e42fefa39efp-1
 const LOGF_LN2: f64 = d(0x3fe62e42fefa39ef);
+/// `poly` of logf_data.c:31-33.
 const LOGF_POLY: [f64; 3] = [d(0xbfd00ea348b88334), d(0x3fd5575b0be00b6a), d(0xbfdffffef20a4123)];
 
-/// glibc 2.44 `logf` (sysdeps/ieee754/flt-32/e_logf.c:39-87). `__logf_fma`
-/// fuses `z * invc - 1`, `k * Ln2 + logc` and the three products of the
-/// polynomial; `y0 + r` stays a plain add.
+/// `logf` (logf.c:28-76). glibc's `__logf_fma` fuses `z * invc - 1`,
+/// `k * Ln2 + logc` and the three products of the polynomial; `y0 + r`
+/// stays a plain add.
 #[inline(never)]
 pub(crate) fn logf(x: f32) -> f32 {
     let mut ix = x.to_bits();
@@ -294,9 +318,9 @@ pub(crate) fn logf(x: f32) -> f32 {
     fma(y, r2, y0 + r) as f32
 }
 
-/* ---- e_powf.c ---- */
+/* ---- powf.c, powf_common.h ---- */
 
-/// `log2_inline` (e_powf.c:43-74).
+/// `log2_inline` (powf.c:30-62, POWF_SCALE_BITS 0).
 fn powf_log2(ix: u32) -> f64 {
     let tmp = ix.wrapping_sub(OFF);
     let i = ((tmp >> 19) % 16) as usize;
@@ -317,7 +341,7 @@ fn powf_log2(ix: u32) -> f64 {
     fma(y, r4, q)
 }
 
-/// `checkint` (e_powf.c:118-132): 0 not an integer, 1 odd, 2 even.
+/// `checkint` (powf_common.h:15-28): 0 not an integer, 1 odd, 2 even.
 fn checkint(iy: u32) -> u32 {
     let e = (iy >> 23) & 0xff;
     if e < 0x7f {
@@ -335,15 +359,18 @@ fn checkint(iy: u32) -> u32 {
     2
 }
 
+/// `zeroinfnan` (powf_common.h:31-35).
 fn zeroinfnan(ix: u32) -> bool {
     ix.wrapping_mul(2).wrapping_sub(1) >= 2 * 0x7f80_0000 - 1
 }
 
-fn is_signaling32(x: f32) -> bool {
-    x.is_nan() && x.to_bits() & 0x0040_0000 == 0
+/// `issignalingf_inline` (math_config.h:254-261, IEEE_754_2008_SNAN 1).
+fn issignalingf(x: f32) -> bool {
+    let ix = x.to_bits();
+    2u32.wrapping_mul(ix ^ 0x0040_0000) > 2 * 0x7fc0_0000
 }
 
-/// glibc 2.44 `powf` (sysdeps/ieee754/flt-32/e_powf.c:140-232).
+/// `powf` (powf.c:107-202).
 #[inline(never)]
 pub(crate) fn powf(x: f32, y: f32) -> f32 {
     const SIGN_BIAS: u64 = 1 << (5 + 11);
@@ -353,10 +380,10 @@ pub(crate) fn powf(x: f32, y: f32) -> f32 {
     if ix.wrapping_sub(0x0080_0000) >= 0x7f80_0000 - 0x0080_0000 || zeroinfnan(iy) {
         if zeroinfnan(iy) {
             if iy.wrapping_mul(2) == 0 {
-                return if is_signaling32(x) { add32(x, y) } else { 1.0 };
+                return if issignalingf(x) { add32(x, y) } else { 1.0 };
             }
             if ix == 0x3f80_0000 {
-                return if is_signaling32(y) { add32(x, y) } else { 1.0 };
+                return if issignalingf(y) { add32(x, y) } else { 1.0 };
             }
             if ix.wrapping_mul(2) > 2 * 0x7f80_0000 || iy.wrapping_mul(2) > 2 * 0x7f80_0000 {
                 return add32(x, y);
@@ -407,17 +434,27 @@ pub(crate) fn powf(x: f32, y: f32) -> f32 {
         if ylogx > d(0x405fffffffa3aae2) {
             /* 0x1.fffffffa3aae2p+6 */
             if ylogx > d(0x405fffffffd1d571) {
+                /* 0x1.fffffffd1d571p+6: |x^y| > 0x1.ffffffp127 */
                 return oflowf(sign_bias != 0);
             }
-            /* rounding to nearest: 1.0f + 0x1p-25f is 1.0f, no overflow */
+            /* |x^y| > 0x1.fffffep127: does the rounding mode round away
+             * from 0? (in round to nearest it does not) */
+            if ylogx != d(0x405fffffffa3aae3) {
+                /* 0x1.fffffffa3aae3p+6 */
+                let x = f32::from_bits(0x3300_0000); /* 0x1p-25f */
+                if (sign_bias == 0 && add32(1.0, x) != 1.0) || (sign_bias != 0 && sub32(-1.0, x) != -1.0) {
+                    return oflowf(sign_bias != 0);
+                }
+            }
             return if sign_bias != 0 { f32::from_bits(0xff7f_ffff) } else { f32::from_bits(0x7f7f_ffff) };
         }
     }
     exp2_core(ylogx, sign_bias) as f32
 }
 
-/* ---- s_sinf.c, s_cosf.c, s_sincosf.h, sincosf_poly.h, s_sincosf_data.c ---- */
+/* ---- sinf.c, cosf.c, sincosf.h, sincosf_data.c ---- */
 
+/// `sincos_t` (sincosf.h:18-25).
 struct SinCos {
     sign: [f64; 4],
     hpi_inv: f64,
@@ -426,6 +463,7 @@ struct SinCos {
     s: [f64; 3],
 }
 
+/// `__sincosf_table` (sincosf_data.c:15-51, TOINT_INTRINSICS 0).
 const SINCOSF_TABLE: [SinCos; 2] = [
     SinCos {
         sign: [1.0, -1.0, -1.0, 1.0],
@@ -443,6 +481,7 @@ const SINCOSF_TABLE: [SinCos; 2] = [
     },
 ];
 
+/// `__inv_pio4` (sincosf_data.c:55-63).
 #[rustfmt::skip]
 const INV_PIO4: [u32; 24] = [
     0xa2, 0xa2f9, 0xa2f983, 0xa2f9836e, 0xf9836e4e, 0x836e4e44, 0x6e4e4415, 0x4e441529, 0x441529fc, 0x1529fc27,
@@ -450,16 +489,17 @@ const INV_PIO4: [u32; 24] = [
     0xdb629599, 0x6295993c, 0x95993c43, 0x993c4390, 0x3c439041,
 ];
 
-/// 2pi * 2^-64
+/// `pi63` (sincosf.h:13): 2pi * 2^-64
 const PI63: f64 = d(0x3c1921fb54442d18);
-/// pi / 4 as a float
+/// `pio4f` (sincosf.h:15): pi / 4 as a float
 const PIO4: u32 = 0x3f49_0fdb;
 
+/// `abstop12` (sincosf.h:31-35).
 fn abstop12(x: f32) -> u32 {
     (x.to_bits() >> 20) & 0x7ff
 }
 
-/// `reduce_fast` without TOINT_INTRINSICS (s_sincosf.h:46-63).
+/// `reduce_fast` (sincosf.h:102-120, TOINT_INTRINSICS 0).
 fn reduce_fast(x: f64, p: &SinCos) -> (f64, i32) {
     let r = x * p.hpi_inv;
     /* (int32_t) r: cvttsd2si, r is in range for |x| < 120 */
@@ -467,7 +507,7 @@ fn reduce_fast(x: f64, p: &SinCos) -> (f64, i32) {
     (fma(-f64::from(n), p.hpi, x), n)
 }
 
-/// `reduce_large` (s_sincosf.h:72-92).
+/// `reduce_large` (sincosf.h:129-150).
 fn reduce_large(xi: u32) -> (f64, i32) {
     let k = ((xi >> 26) & 15) as usize;
     let shift = (xi >> 23) & 7;
@@ -483,7 +523,7 @@ fn reduce_large(xi: u32) -> (f64, i32) {
     (x * PI63, n as i32)
 }
 
-/// `sinf_poly` (sincosf_poly.h:69-96).
+/// `sinf_poly` (sincosf.h:69-95).
 fn sinf_poly(x: f64, x2: f64, p: &SinCos, n: i32) -> f32 {
     if n & 1 == 0 {
         let x3 = x * x2;
@@ -501,7 +541,10 @@ fn sinf_poly(x: f64, x2: f64, p: &SinCos, n: i32) -> f32 {
     }
 }
 
-/// The shared body of sinf and cosf: `quad` is 0 for sin, 1 for cos.
+/// The body of `sinf` (sinf.c:18-69) with `quad` 0 and of `cosf`
+/// (cosf.c:19-65) with `quad` 1: the two differ only in what `|y| <
+/// 0x1p-12` returns and in the quadrant they pass to `sinf_poly` (`n` and
+/// `n ^ 1`). sinf's `force_eval_float` for tiny `y` raises a flag only.
 #[inline(never)]
 fn sincosf(y: f32, quad: i32) -> f32 {
     let x = f64::from(y);
@@ -531,17 +574,17 @@ fn sincosf(y: f32, quad: i32) -> f32 {
     invalidf(y)
 }
 
-/// glibc 2.44 `sinf` (sysdeps/ieee754/flt-32/s_sinf.c:40-92).
+/// `sinf` (sinf.c:18-69).
 pub(crate) fn sinf(y: f32) -> f32 {
     sincosf(y, 0)
 }
 
-/// glibc 2.44 `cosf` (sysdeps/ieee754/flt-32/s_cosf.c:40-87).
+/// `cosf` (cosf.c:19-65).
 pub(crate) fn cosf(y: f32) -> f32 {
     sincosf(y, 1)
 }
 
-/* ---- e_asinf.c, s_asincosf_data.c (CORE-MATH, MIT) ---- */
+/* ---- CORE-MATH's asinf (MIT): glibc's e_asinf.c, s_asincosf_data.c ---- */
 
 #[rustfmt::skip]
 const ASINCOSF_C0: [f64; 12] = [
@@ -585,8 +628,9 @@ fn poly12(z: f64, c: &[f64; 12]) -> f64 {
     fma(z4, fma(z4, c8, c4), c0)
 }
 
-/// glibc 2.44 `asinf` (sysdeps/ieee754/flt-32/e_asinf.c:61-119), CORE-MATH's
-/// correctly rounded arc-sine: any exact evaluation gives its bits, so the
+/// CORE-MATH's correctly rounded arc-sine (src/binary32/asin/asinf.c,
+/// revision bc385c2), in the copy glibc 2.44 carries with its MIT text
+/// (sysdeps/ieee754/flt-32/e_asinf.c:61-119): any exact evaluation gives its bits, so the
 /// products and sums here are the source's, unfused (but [`poly12`]'s).
 #[inline(never)]
 pub(crate) fn asinf(x: f32) -> f32 {
@@ -647,7 +691,7 @@ pub(crate) fn asinf(x: f32) -> f32 {
     r as f32
 }
 
-/* ---- e_acosf.c (CORE-MATH, MIT) ---- */
+/* ---- CORE-MATH's acosf (MIT): glibc's e_acosf.c ---- */
 
 #[rustfmt::skip]
 const ACOSF_B: [f64; 16] = [
@@ -659,8 +703,9 @@ const ACOSF_B: [f64; 16] = [
     d(0x4045c2018c0c0105),
 ];
 
-/// glibc 2.44 `acosf` (sysdeps/ieee754/flt-32/e_acosf.c:37-51 `as_special`,
-/// :70-131), CORE-MATH's correctly rounded arc-cosine. Every `a + b * c` is
+/// CORE-MATH's correctly rounded arc-cosine (src/binary32/acos/acosf.c,
+/// revision 56dd347), in the copy glibc 2.44 carries with its MIT text
+/// (sysdeps/ieee754/flt-32/e_acosf.c:37-51 `as_special`, :70-131). Every `a + b * c` is
 /// fused as libm.so.6's code has it, `pi/2 - z * p` of the fast path too.
 #[inline(never)]
 pub(crate) fn acosf(x: f32) -> f32 {
@@ -731,7 +776,7 @@ pub(crate) fn acosf(x: f32) -> f32 {
     r as f32
 }
 
-/* ---- s_atanf.c (CORE-MATH, MIT) ---- */
+/* ---- CORE-MATH's atanf (MIT): glibc's s_atanf.c ---- */
 
 #[rustfmt::skip]
 const ATANF_CN: [f64; 7] = [
@@ -756,8 +801,9 @@ fn atan_poly(c: &[f64; 7], z2: f64, z4: f64, z8: f64) -> f64 {
     fma(z8, c4, c0)
 }
 
-/// glibc 2.44 `atanf` (sysdeps/ieee754/flt-32/s_atanf.c:32-112), CORE-MATH's
-/// correctly rounded arc-tangent.
+/// CORE-MATH's correctly rounded arc-tangent (src/binary32/atan/atanf.c,
+/// revision a8066a5), in the copy glibc 2.44 carries with its MIT text
+/// (sysdeps/ieee754/flt-32/s_atanf.c:32-112).
 #[inline(never)]
 pub(crate) fn atanf(x: f32) -> f32 {
     const PI2: f64 = d(0x3ff921fb54442d18);
@@ -797,7 +843,7 @@ pub(crate) fn atanf(x: f32) -> f32 {
     r as f32
 }
 
-/* ---- e_atan2f.c (CORE-MATH, MIT) ---- */
+/* ---- CORE-MATH's atan2f (MIT): glibc's e_atan2f.c ---- */
 
 #[rustfmt::skip]
 const ATAN2F_CN: [f64; 7] = [
@@ -912,8 +958,9 @@ fn atan2f_tiny(y: f32, x: f32) -> f32 {
     rf
 }
 
-/// glibc 2.44 `atan2f` (sysdeps/ieee754/flt-32/e_atan2f.c:97-282),
-/// CORE-MATH's correctly rounded arc-tangent of `y / x`. Each `a + b * c`
+/// CORE-MATH's correctly rounded arc-tangent of `y / x`
+/// (src/binary32/atan2/atan2f.c, revision 9b28a4a), in the copy glibc 2.44
+/// carries with its MIT text (sysdeps/ieee754/flt-32/e_atan2f.c:97-282). Each `a + b * c`
 /// of the fast path is fused as libm.so.6's code has it; the accurate
 /// path's fusions are those of [`muldd`], [`muldd_square`] and
 /// [`atan2f_tiny`].
