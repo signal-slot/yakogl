@@ -471,7 +471,7 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     run.guard(sh, "nir_lower_returns", no_jump)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
-    run.guard(sh, "nir_lower_var_copies", no_copy_deref)?;
+    run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     run.guard(sh, "nir_lower_tex", no_tex)?;
 
     /* pan_postprocess_nir: bifrost_postprocess_nir (bifrost_nir.c:864-1093)
