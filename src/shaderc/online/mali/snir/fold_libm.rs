@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2017-2026 Arm Limited
-// SPDX-FileCopyrightText: 2023-2024 Alexei Sibidanov
+// SPDX-FileCopyrightText: 2022-2024 Alexei Sibidanov
+// SPDX-FileCopyrightText: 2022-2024 Paul Zimmermann
 //
 // Ports of glibc 2.44's sinf, cosf, exp2f, log2f, powf, expf and logf
 // (sysdeps/ieee754/flt-32, from Arm's optimized-routines, MIT OR Apache-2.0
-// WITH LLVM-exception, used under MIT; LICENSES/MIT.txt) and asinf (from
-// CORE-MATH, MIT). NOTICE, entry 15.
+// WITH LLVM-exception, used under MIT; LICENSES/MIT.txt) and asinf, acosf,
+// atanf and atan2f (from CORE-MATH, MIT). NOTICE, entry 15.
 //
 //! glibc's binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf`, which Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call
-//! (fold_helpers.rs), and `expf`, `logf` and `asinf`, which GLSL IR's folds
-//! of `exp`, `log` and `asin` call (read by the varyings scan,
-//! varying_use.rs). All but `asinf` are not correctly rounded, so the folds
-//! must run glibc's own algorithm to give its bits.
+//! (fold_helpers.rs), and `expf`, `logf`, `asinf`, `acosf`, `atanf` and
+//! `atan2f`, which GLSL IR's folds of `exp`, `log`, `asin`, `acos` and
+//! `atan` call (ir_expression_operation.py:455-456, :570-572, :752; read by
+//! the translation's constant folding, glsl_const.rs, and the varyings
+//! scan, varying_use.rs). The ones of Arm's optimized-routines are not
+//! correctly rounded, so the folds must run glibc's own algorithm to give
+//! its bits; CORE-MATH's are, and their ports follow glibc's code all the
+//! same.
 //!
 //! On x86-64 glibc picks the variants built with `-mfma -mavx2` when the CPU
 //! has FMA and AVX2 (sysdeps/x86_64/fpu/multiarch/*-fma.c), the reference
@@ -21,10 +26,11 @@
 //! multiply-add, which rounds once. Each `fma` below is one of those
 //! (checked against the disassembly of libm.so.6's `__sinf_fma`,
 //! `__exp2f_fma`, `__log2f_fma`, `__powf_fma`, `__expf_fma` and
-//! `__logf_fma`); every other operation is a plain double one. The tables
-//! are glibc's, as bit patterns.
+//! `__logf_fma`, and of its `acosf`, `atanf` and `atan2f`, which have no
+//! such variant and are built with FMA there); every other operation is a
+//! plain double one. The tables are glibc's, as bit patterns.
 
-use super::fold_helpers::{add32, div32, fma64, mul32, sqrt64, sub32};
+use super::fold_helpers::{add32, div32, fma32, fma64, mul32, sqrt64, sub32};
 
 fn fma(a: f64, b: f64, c: f64) -> f64 {
     fma64(a, b, c)
@@ -561,25 +567,27 @@ const ASINF_B: [f64; 16] = [
     d(0x4041518af6a65e2d),
 ];
 
-/// `poly12` (e_asinf.c:44-59).
+/// `poly12` (e_asinf.c:44-60, e_acosf.c:53-68), each `a + b * c` fused as
+/// libm.so.6's code of it has them (asinf's out-of-line copy, acosf's
+/// inlined one).
 fn poly12(z: f64, c: &[f64; 12]) -> f64 {
     let z2 = z * z;
     let z4 = z2 * z2;
-    let mut c0 = c[0] + z * c[1];
-    let c2 = c[2] + z * c[3];
-    let mut c4 = c[4] + z * c[5];
-    let c6 = c[6] + z * c[7];
-    let mut c8 = c[8] + z * c[9];
-    let c10 = c[10] + z * c[11];
-    c0 += c2 * z2;
-    c4 += c6 * z2;
-    c8 += z2 * c10;
-    c0 + z4 * (c4 + z4 * c8)
+    let c0 = fma(z, c[1], c[0]);
+    let c2 = fma(z, c[3], c[2]);
+    let c4 = fma(z, c[5], c[4]);
+    let c6 = fma(z, c[7], c[6]);
+    let c8 = fma(z, c[9], c[8]);
+    let c10 = fma(z, c[11], c[10]);
+    let c0 = fma(c2, z2, c0);
+    let c4 = fma(c6, z2, c4);
+    let c8 = fma(z2, c10, c8);
+    fma(z4, fma(z4, c8, c4), c0)
 }
 
 /// glibc 2.44 `asinf` (sysdeps/ieee754/flt-32/e_asinf.c:61-119), CORE-MATH's
 /// correctly rounded arc-sine: any exact evaluation gives its bits, so the
-/// products and sums here are the source's, unfused.
+/// products and sums here are the source's, unfused (but [`poly12`]'s).
 #[inline(never)]
 pub(crate) fn asinf(x: f32) -> f32 {
     const PI2: f64 = d(0x3ff921fb54442d18);
@@ -637,4 +645,365 @@ pub(crate) fn asinf(x: f32) -> f32 {
         f64::from_bits(r.to_bits() & !(1 << 63) | u64::from(sign) << 32)
     };
     r as f32
+}
+
+/* ---- e_acosf.c (CORE-MATH, MIT) ---- */
+
+#[rustfmt::skip]
+const ACOSF_B: [f64; 16] = [
+    d(0x3fefffffffd9ccb8), d(0x3fc5555c94838007), d(0x3fb32ded4b7c20fa),
+    d(0x3fa8566df703309e), d(0xbf9980c959bec9a3), d(0x3fe56fbb04998344),
+    d(0xc01403d8e4c49f52), d(0x403b06c3e9f311ea), d(0xc059ea97c4e2c21f),
+    d(0x407200b8261cc61b), d(0xc082274c2799a5c7), d(0x408a558a59cc19d3),
+    d(0xc08aca4b6a529ff0), d(0x408228744703f813), d(0xc06d7dbb0b322228),
+    d(0x4045c2018c0c0105),
+];
+
+/// glibc 2.44 `acosf` (sysdeps/ieee754/flt-32/e_acosf.c:37-51 `as_special`,
+/// :70-131), CORE-MATH's correctly rounded arc-cosine. Every `a + b * c` is
+/// fused as libm.so.6's code has it, `pi/2 - z * p` of the fast path too.
+#[inline(never)]
+pub(crate) fn acosf(x: f32) -> f32 {
+    const PI2: f64 = d(0x3ff921fb54442d18);
+    let xs = f64::from(x);
+    let t = x.to_bits();
+    let ax = t << 1;
+    if ax >= 0x7f << 24 {
+        if t == 0x3f80_0000 {
+            return 0.0; /* x = 1 */
+        }
+        if t == 0xbf80_0000 {
+            /* x = -1: 0x1.921fb6p+1f + -0x1p-24f */
+            return add32(f32::from_bits(0x4049_0fdb), f32::from_bits(0xb380_0000));
+        }
+        if ax > 0xff << 24 {
+            return add32(x, x); /* NaN */
+        }
+        return invalidf(0.0);
+    }
+    if ax < 0x7ec2_a1dc {
+        /* |x| < 0x1.c2a1dcp-1 */
+        if ax <= 0x4000_0000 {
+            return PI2 as f32; /* |x| < 2^-63 */
+        }
+        let b = &ACOSF_B;
+        let z = xs;
+        let z2 = z * z;
+        let z4 = z2 * z2;
+        let z8 = z4 * z4;
+        let z16 = z8 * z8;
+        let lo = fma(
+            z8,
+            fma(z4, fma(z2, b[7], b[6]), fma(z2, b[5], b[4])),
+            fma(z4, fma(z2, b[3], b[2]), fma(z2, b[1], b[0])),
+        );
+        let hi = fma(
+            z8,
+            fma(z4, fma(z2, b[15], b[14]), fma(z2, b[13], b[12])),
+            fma(z4, fma(z2, b[11], b[10]), fma(z2, b[9], b[8])),
+        );
+        let p = fma(z16, hi, lo);
+        let ub = fma(-z, p, d(0x3ff921fb54574191)) as f32; /* 0x1.921fb54574191p+0 */
+        let lb = fma(-z, p, d(0x3ff921fb543118a0)) as f32; /* 0x1.921fb543118ap+0 */
+        if ub == lb {
+            return ub;
+        }
+    }
+    /* the accurate path */
+    let r = if ax < 0x7e << 24 {
+        if t == 0x3288_85a3 {
+            /* 0x1.921fb6p+0f + 0x1p-25f */
+            return add32(f32::from_bits(0x3fc9_0fdb), f32::from_bits(0x3300_0000));
+        }
+        if t == 0x3982_6222 {
+            /* 0x1.920f6ap+0f + 0x1p-25f */
+            return add32(f32::from_bits(0x3fc9_07b5), f32::from_bits(0x3300_0000));
+        }
+        let x2 = xs * xs;
+        fma(-(xs * x2), poly12(x2, &ASINCOSF_C0), PI2 - xs)
+    } else {
+        let z = 1.0 - xs.abs();
+        /* copysign (sqrt (z), xs) */
+        let s = f64::from_bits(sqrt64(z).to_bits() | u64::from(t >> 31) << 63);
+        let o = if t >> 31 != 0 { d(0x400921fb54442d18) } else { 0.0 };
+        fma(s, poly12(z, &ASINCOSF_C1), o)
+    };
+    r as f32
+}
+
+/* ---- s_atanf.c (CORE-MATH, MIT) ---- */
+
+#[rustfmt::skip]
+const ATANF_CN: [f64; 7] = [
+    d(0x3fd51eccde075d67), d(0x3fea76bb5637f2f2), d(0x3fe81e0eed20de88), d(0x3fd376c8ca67d11d),
+    d(0x3faaec7b69202ac6), d(0x3f69561899acc73e), d(0x3efbf9fa5b67e600),
+];
+#[rustfmt::skip]
+const ATANF_CD: [f64; 7] = [
+    d(0x3fd51eccde075d66), d(0x3fedfbdd7b392d28), d(0x3ff0000000000000), d(0x3fdfd22bf0e89b54),
+    d(0x3fbd91ff8b576282), d(0x3f8653ea99fc9bb0), d(0x3f31e7fcc202340a),
+];
+
+/// The numerator or denominator of s_atanf.c:83-97 (and e_atan2f.c:181-194):
+/// `c[0] + z2 c[1] + z4 (c[2] + z2 c[3]) + z8 (c[4] + z2 c[5] + z4 c[6])`,
+/// each `a + b * c` fused as libm.so.6's code has it.
+fn atan_poly(c: &[f64; 7], z2: f64, z4: f64, z8: f64) -> f64 {
+    let c0 = fma(z2, c[1], c[0]);
+    let c2 = fma(z2, c[3], c[2]);
+    let c4 = fma(z2, c[5], c[4]);
+    let c0 = fma(z4, c2, c0);
+    let c4 = fma(z4, c[6], c4);
+    fma(z8, c4, c0)
+}
+
+/// glibc 2.44 `atanf` (sysdeps/ieee754/flt-32/s_atanf.c:32-112), CORE-MATH's
+/// correctly rounded arc-tangent.
+#[inline(never)]
+pub(crate) fn atanf(x: f32) -> f32 {
+    const PI2: f64 = d(0x3ff921fb54442d18);
+    let t = x.to_bits();
+    let e = (t >> 23) & 0xff;
+    let gt = e >= 127;
+    let ta = t & 0x7fff_ffff;
+    let sign = u64::from(t >> 31) << 63;
+    if ta >= 0x4c70_0518 {
+        /* |x| > 0x1.e00a3p+25 */
+        if ta > 0x7f80_0000 {
+            return add32(x, x); /* NaN */
+        }
+        return f64::from_bits(PI2.to_bits() | sign) as f32;
+    }
+    if e < 127 - 13 {
+        if e < 127 - 25 {
+            if t << 1 == 0 {
+                return x;
+            }
+            return fma32(-x, f32::from_bits(ta), x);
+        }
+        /* fmaf (-0x1.5555555555555p-2f * x, x * x, x) */
+        return fma32(mul32(f32::from_bits(0xbeaa_aaab), x), mul32(x, x), x);
+    }
+    let z = if gt { 1.0 / f64::from(x) } else { f64::from(x) };
+    let z2 = z * z;
+    let z4 = z2 * z2;
+    let z8 = z4 * z4;
+    let r = atan_poly(&ATANF_CN, z2, z4, z8) * z / atan_poly(&ATANF_CD, z2, z4, z8);
+    if !gt {
+        return r as f32;
+    }
+    /* copysign (PI_OVER2_L, z) - r + copysign (PI_OVER2_H, z) */
+    let r = (f64::from_bits(d(0x3f80fdaa22168c23).to_bits() | sign) - r)
+        + f64::from_bits(d(0x3ff9000000000000).to_bits() | sign);
+    r as f32
+}
+
+/* ---- e_atan2f.c (CORE-MATH, MIT) ---- */
+
+#[rustfmt::skip]
+const ATAN2F_CN: [f64; 7] = [
+    d(0x3ff0000000000000), d(0x40040e0698f94c35), d(0x400248c5da347f0d), d(0x3fed873386572976),
+    d(0x3fc46fa40b20f1d0), d(0x3f833f5e041eed0f), d(0x3f1546bbf28667c5),
+];
+#[rustfmt::skip]
+const ATAN2F_CD: [f64; 7] = [
+    d(0x3ff0000000000000), d(0x4006b8b143a3f6da), d(0x4008421201d18ed5), d(0x3ff8221d086914eb),
+    d(0x3fd670657e3a07ba), d(0x3fa0f4951fd1e72d), d(0x3f4b3874b8798286),
+];
+/// `c[32][2]` of the accurate path (e_atan2f.c:220-254), high and low parts.
+#[rustfmt::skip]
+const ATAN2F_C: [[f64; 2]; 32] = [
+    [d(0x3ff0000000000000), d(0xba88c1dac5492248)],
+    [d(0xbfd5555555555555), d(0xbc755553bf3a2abe)],
+    [d(0x3fc999999999999a), d(0xbc699deed1ec9071)],
+    [d(0xbfc2492492492492), d(0xbc5fd99c8d18269a)],
+    [d(0x3fbc71c71c71c717), d(0xbc2651eee4c4d9d0)],
+    [d(0xbfb745d1745d1649), d(0xbc5632683d6c44a6)],
+    [d(0x3fb3b13b13b11c63), d(0x3c5bf69c1f8af41d)],
+    [d(0xbfb11111110e6338), d(0x3c23c3e431e8bb68)],
+    [d(0x3fae1e1e1dc45c4a), d(0xbc4be2db05c77bbf)],
+    [d(0xbfaaf286b8164b4f), d(0x3c2a4673491f0942)],
+    [d(0x3fa86185e9ad4846), d(0x3c4e12e32d79fcee)],
+    [d(0xbfa642c6d5161fae), d(0x3c43ce76c1ca03f0)],
+    [d(0x3fa47ad6f277e5bf), d(0xbc3abd8d85bdb714)],
+    [d(0xbfa2f64a2ee8896d), d(0x3c2ef87d4b615323)],
+    [d(0x3fa1a6a2b31741b5), d(0x3c1a5d9d973547ee)],
+    [d(0xbfa07fbdad65e0a6), d(0xbc265ac07f5d35f4)],
+    [d(0x3f9ee9932a9a5f8b), d(0x3c2f8b9623f6f55a)],
+    [d(0xbf9ce8b5b9584dc6), d(0x3c2fe5af96e8ea2d)],
+    [d(0x3f9ac9cb288087b7), d(0xbc3450cdfceaf5ca)],
+    [d(0xbf984b025351f3e6), d(0x3c2579561b0d73da)],
+    [d(0x3f952f5b8ecdd52b), d(0x3c3036bd2c6fba47)],
+    [d(0xbf9163a8c44909dc), d(0x3c318f735ffb9f16)],
+    [d(0x3f8a400dce3eea6f), d(0xbc2c90569c0c1b5c)],
+    [d(0xbf81caa78ae6db3a), d(0xbc24c60f8161ea09)],
+    [d(0x3f752672453c0731), d(0x3c1834efb598c338)],
+    [d(0xbf65850c5be137cf), d(0xbc0445fc150ca7f5)],
+    [d(0x3f523eb98d22e1ca), d(0xbbf388fbaf1d7830)],
+    [d(0xbf38f4e974a40741), d(0x3bd271198a97da34)],
+    [d(0x3f1a5cf2e9cf76e5), d(0xbbb887eb4a63b665)],
+    [d(0xbef420c270719e32), d(0x3b8efd595b27888b)],
+    [d(0x3ec3ba2d69b51677), d(0xbb64fb06829cdfc7)],
+    [d(0xbe829b7e6f676385), d(0xbb2a783b6de718fb)],
+];
+const ATAN2F_PI: f64 = d(0x400921fb54442d18);
+const ATAN2F_PI2: f64 = d(0x3ff921fb54442d18);
+const ATAN2F_PI2L: f64 = d(0x3c91a62633145c07);
+const ATAN2F_OFF: [f64; 8] = [0.0, ATAN2F_PI2, ATAN2F_PI, ATAN2F_PI2, -0.0, -ATAN2F_PI2, -ATAN2F_PI, -ATAN2F_PI2];
+#[rustfmt::skip]
+const ATAN2F_OFFL: [f64; 8] = [
+    0.0, ATAN2F_PI2L, 2.0 * ATAN2F_PI2L, ATAN2F_PI2L, -0.0, -ATAN2F_PI2L, -2.0 * ATAN2F_PI2L, -ATAN2F_PI2L,
+];
+const ATAN2F_SGN: [f64; 2] = [1.0, -1.0];
+
+/// `muldd` (e_atan2f.c:35-46): `(xh + xl) * (ch + cl)` as a double-double.
+/// libm.so.6 fuses the product `ch * xl` into its sum with `cl * xh`.
+fn muldd(xh: f64, xl: f64, ch: f64, cl: f64) -> (f64, f64) {
+    let ahhh = ch * xh;
+    let ahhl = fma(ch, xh, -ahhh) + fma(ch, xl, cl * xh);
+    let h = ahhh + ahhl;
+    (h, (ahhh - h) + ahhl)
+}
+
+/// `muldd (zh, zl, zh, zl, ..)`: libm.so.6 sums the two equal cross
+/// products as `2 * (zh * zl)`, exact, so the source's rounding holds.
+fn muldd_square(zh: f64, zl: f64) -> (f64, f64) {
+    let ahhh = zh * zh;
+    let ahhl = fma(zh, zh, -ahhh) + 2.0 * (zh * zl);
+    let h = ahhh + ahhl;
+    (h, (ahhh - h) + ahhl)
+}
+
+/// `polydd` (e_atan2f.c:48-64) of [`ATAN2F_C`].
+fn polydd(xh: f64, xl: f64) -> (f64, f64) {
+    let c = &ATAN2F_C;
+    let (mut ch, mut cl) = (c[31][0], c[31][1]);
+    for i in (0..31).rev() {
+        let (h, l) = muldd(xh, xl, ch, cl);
+        let th = h + c[i][0];
+        let tl = (c[i][0] - th) + h;
+        ch = th;
+        cl = l + (tl + c[i][1]);
+    }
+    (ch, cl)
+}
+
+/// `cr_atan2f_tiny` (e_atan2f.c:67-95), for `|y / x| < 2^-25`.
+fn atan2f_tiny(y: f32, x: f32) -> f32 {
+    let dy = f64::from(y);
+    let dx = f64::from(x);
+    let z = dy / dx;
+    let mut t = z.to_bits();
+    if t & 0xfff_ffff == 0 {
+        /* the boundary case; libm.so.6 fuses `e / dx + cz * zz` */
+        let e = fma(-z, dx, dy);
+        let cz = d(0xbfd5555555555555) * z;
+        let zz = z * z;
+        let e = fma(cz, zz, e / dx);
+        if z * e > 0.0 {
+            t += 1;
+        } else {
+            t -= 1;
+        }
+    }
+    let rf = f64::from_bits(t) as f32;
+    if rf == 0.0 {
+        return uflowf(t >> 63 != 0);
+    }
+    rf
+}
+
+/// glibc 2.44 `atan2f` (sysdeps/ieee754/flt-32/e_atan2f.c:97-282),
+/// CORE-MATH's correctly rounded arc-tangent of `y / x`. Each `a + b * c`
+/// of the fast path is fused as libm.so.6's code has it; the accurate
+/// path's fusions are those of [`muldd`], [`muldd_square`] and
+/// [`atan2f_tiny`].
+#[inline(never)]
+pub(crate) fn atan2f(y: f32, x: f32) -> f32 {
+    let ux = x.to_bits();
+    let uy = y.to_bits();
+    let ax = ux & 0x7fff_ffff;
+    let ay = uy & 0x7fff_ffff;
+    let sy = ATAN2F_SGN[(uy >> 31) as usize];
+    if ay >= 0xff << 23 || ax >= 0xff << 23 {
+        if ay > 0xff << 23 || ax > 0xff << 23 {
+            return add32(x, y); /* NaN */
+        }
+        let yinf = ay == 0xff << 23;
+        let xinf = ax == 0xff << 23;
+        if yinf && xinf {
+            /* +/-3pi/4, +/-pi/4 */
+            let r = if ux >> 31 != 0 { d(0x4002d97c7f3321d2) } else { d(0x3fe921fb54442d18) };
+            return (r * sy) as f32;
+        }
+        if xinf {
+            let r = if ux >> 31 != 0 { ATAN2F_PI } else { 0.0 };
+            return (r * sy) as f32;
+        }
+        if yinf {
+            return (ATAN2F_PI2 * sy) as f32;
+        }
+    }
+    if ay == 0 {
+        if ax == 0 {
+            let i = ((uy >> 31) * 4 + (ux >> 31) * 2) as usize;
+            let r = if ux >> 31 != 0 { ATAN2F_OFF[i] + ATAN2F_OFFL[i] } else { ATAN2F_OFF[i] };
+            return r as f32;
+        }
+        if ux >> 31 == 0 {
+            return (0.0 * sy) as f32;
+        }
+    }
+    let gt = ay > ax;
+    let i = ((uy >> 31) * 4 + (ux >> 31) * 2 + u32::from(gt)) as usize;
+    let zx = f64::from(x);
+    let zy = f64::from(y);
+    /* x / y if |y| > |x|, and y / x otherwise (the source's m[] of 0 and
+     * 1 makes both sums exact) */
+    let z = if gt { zx / zy } else { zy / zx };
+    let dd = ax as i32 - ay as i32;
+    let r = if dd < 27 << 23 && dd > -(27 << 23) {
+        let z2 = z * z;
+        let z4 = z2 * z2;
+        let z8 = z4 * z4;
+        atan_poly(&ATAN2F_CN, z2, z4, z8) / atan_poly(&ATAN2F_CD, z2, z4, z8)
+    } else {
+        1.0
+    };
+    let sg = ATAN2F_SGN[usize::from(gt)];
+    let mut r = fma(z * sg, r, ATAN2F_OFF[i]);
+    if r.to_bits().wrapping_add(8) & 0xfff_ffff <= 16 {
+        if ay < ax && (ax - ay) >> 23 >= 25 {
+            return atan2f_tiny(y, x);
+        }
+        let (zh, zl) = if gt {
+            let zh = zx / zy;
+            (zh, fma(zh, -zy, zx) / zy)
+        } else {
+            let zh = zy / zx;
+            (zh, fma(zh, -zx, zy) / zx)
+        };
+        let (z2h, z2l) = muldd_square(zh, zl);
+        let (ph, pl) = polydd(z2h, z2l);
+        let (ph, pl) = muldd(zh * sg, zl * sg, ph, pl);
+        let sh = ph + ATAN2F_OFF[i];
+        let sl = ((ATAN2F_OFF[i] - sh) + ph) + pl + ATAN2F_OFFL[i];
+        let th = f64::from(sh as f32);
+        let dh = sh - th;
+        let mut tm = dh + sl;
+        if th + th * d(0x3c30000000000000) == th - th * d(0x3c30000000000000) {
+            /* 0x1p-60 */
+            let tth = (th.to_bits() & 0x7ff << 52).wrapping_sub(24 << 52);
+            if tm.abs() > f64::from_bits(tth) {
+                tm *= 1.25;
+            } else {
+                tm *= 0.75;
+            }
+        }
+        r = th + tm;
+    }
+    let rf = r as f32;
+    if rf == 0.0 {
+        return uflowf(rf.to_bits() >> 1 != 0);
+    }
+    rf
 }

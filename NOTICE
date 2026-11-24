@@ -661,8 +661,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
     under MIT as facts, no text copied.
 15. The binary32 math functions of glibc 2.44 (sysdeps/ieee754/flt-32)
     src/shaderc/online/mali/snir/fold_libm.rs ports glibc's sinf, cosf,
-    exp2f, log2f, powf, expf, logf and asinf, so that the constant folds
-    give glibc's bits.
+    exp2f, log2f, powf, expf, logf, asinf, acosf, atanf and atan2f, so that
+    the constant folds give glibc's bits.
     a. sinf, cosf, exp2f, log2f, powf, expf, logf: glibc's s_sinf.c,
        s_cosf.c, s_sincosf.h, sincosf_poly.h, s_sincosf_data.c, e_exp2f.c,
        e_exp2f_data.c, e_log2f.c, e_log2f_data.c, e_powf.c,
@@ -682,6 +682,18 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
        the CORE-MATH project (src/binary32/asin/asinf.c, revision bc385c2).
        Licence: MIT (LICENSES/MIT.txt), in the files themselves.
        Copyright (c) 2023-2024 Alexei Sibidanov.
+    c. acosf: glibc's e_acosf.c (with s_asincosf_data.c), copied by glibc
+       from the CORE-MATH project (src/binary32/acos/acosf.c, revision
+       56dd347). Licence: MIT (LICENSES/MIT.txt), in the file itself.
+       Copyright (c) 2023-2024 Alexei Sibidanov.
+    d. atanf: glibc's s_atanf.c, copied by glibc from the CORE-MATH project
+       (src/binary32/atan/atanf.c, revision a8066a5). Licence: MIT
+       (LICENSES/MIT.txt), in the file itself. Copyright (c) 2022-2024
+       Alexei Sibidanov.
+    e. atan2f: glibc's e_atan2f.c, copied by glibc from the CORE-MATH
+       project (src/binary32/atan2/atan2f.c, revision 9b28a4a). Licence:
+       MIT (LICENSES/MIT.txt), in the file itself. Copyright (c) 2022-2024
+       Alexei Sibidanov and Paul Zimmermann.
     The port is Apache-2.0 AND MIT.
 
 Material written after GPL-only sources (Linux display, v3d and

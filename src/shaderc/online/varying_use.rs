@@ -1414,13 +1414,13 @@ impl<'x, 'a> Scan<'x, 'a> {
             return refuse("a constant condition of a form the scan does not evaluate (a matrix, a struct, an array)");
         }
         let unknown = Val { n: ty.base.components(), l: [L::X; 4] };
-        if let Some((arity, c)) = libm(name) {
-            let (x, y) = match (arity, ids) {
-                (1, &[x]) => {
+        if let Some(c) = libm(name, ids.len()) {
+            let (x, y) = match *ids {
+                [x] => {
                     let v = self.eval(x)?;
                     (v, v)
                 }
-                (2, &[x, y]) => (self.eval(x)?, self.eval(y)?),
+                [x, y] => (self.eval(x)?, self.eval(y)?),
                 _ => return Ok(unknown),
             };
             let n = x.n.max(y.n);
@@ -1482,34 +1482,39 @@ impl<'x, 'a> Scan<'x, 'a> {
 /// the second).
 type Libm = fn(f32, f32) -> f32;
 
-/// A built-in whose GLSL IR body is one operation that Mesa folds on
-/// constants with the host's C library (`ir_expression_operation.py`:
-/// expf, logf :455-456, exp2f, log2f :457-458, sinf, cosf :568-569, asinf
-/// :572, powf :725; `tan` is `sin(x) / cos(x)`), as its arity and glibc
-/// 2.44's function. The Mali back end carries the exact port
-/// (`mali::snir::fold_libm`, built where `mali::snir` is, the only reader
-/// of this scan); elsewhere, none: [`Scan::eval_builtin`] falls back to
-/// `fold_float`'s exact cases.
+/// A built-in of `arity` arguments whose GLSL IR body is one operation that
+/// Mesa folds on constants with the host's C library
+/// (`ir_expression_operation.py`: expf, logf :455-456, exp2f, log2f
+/// :457-458, sinf, cosf :568-569, atanf, acosf, asinf :570-572, powf :725,
+/// atan2f :752; `tan` is `sin(x) / cos(x)`), as glibc 2.44's function. The
+/// Mali back end carries the exact port (`mali::snir::fold_libm`, built
+/// where `mali::snir` is, the only reader of this scan); elsewhere, none:
+/// [`Scan::eval_builtin`] falls back to `fold_float`'s exact cases.
 #[cfg(all(feature = "gpu-mali", any(test, feature = "host-test")))]
-fn libm(name: &str) -> Option<(usize, Libm)> {
+fn libm(name: &str, arity: usize) -> Option<Libm> {
     use super::mali::snir::fold_libm as c;
-    Some(match name {
-        "exp" => (1, |x, _| c::expf(x)),
-        "log" => (1, |x, _| c::logf(x)),
-        "exp2" => (1, |x, _| c::exp2f(x)),
-        "log2" => (1, |x, _| c::log2f(x)),
-        "sin" => (1, |x, _| c::sinf(x)),
-        "cos" => (1, |x, _| c::cosf(x)),
-        "pow" => (2, c::powf),
+    Some(match (name, arity) {
+        ("exp", 1) => |x, _| c::expf(x),
+        ("log", 1) => |x, _| c::logf(x),
+        ("exp2", 1) => |x, _| c::exp2f(x),
+        ("log2", 1) => |x, _| c::log2f(x),
+        ("sin", 1) => |x, _| c::sinf(x),
+        ("cos", 1) => |x, _| c::cosf(x),
+        ("pow", 2) => c::powf,
         /* tan's body is sin(x) / cos(x) (builtin_functions.cpp:6512-6519) */
-        "tan" => (1, |x, _| c::sinf(x) / c::cosf(x)),
-        "asin" => (1, |x, _| c::asinf(x)),
+        ("tan", 1) => |x, _| c::sinf(x) / c::cosf(x),
+        ("asin", 1) => |x, _| c::asinf(x),
+        ("acos", 1) => |x, _| c::acosf(x),
+        ("atan", 1) => |x, _| c::atanf(x),
+        /* atan(y, x) is atan2f(y, x) (builtin_functions.cpp:6866-6871,
+         * binop's operands in order, :6454-6471) */
+        ("atan", 2) => c::atan2f,
         _ => return None,
     })
 }
 
 #[cfg(not(all(feature = "gpu-mali", any(test, feature = "host-test"))))]
-fn libm(_: &str) -> Option<(usize, Libm)> {
+fn libm(_: &str, _: usize) -> Option<Libm> {
     None
 }
 
