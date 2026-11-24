@@ -388,7 +388,7 @@ const INTERP_MODE_FLAT: u8 = 2;
 ///
 /// Refused: a sampler uniform (`st_nir_lower_samplers`), a read known to
 /// be out of bounds (`nir_lower_io` makes it a zero), a read of a vector
-/// component through a deref, a boolean or 64-bit load.
+/// component through a deref, a 64-bit load.
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
@@ -423,12 +423,12 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
          * float uniform that lower_precision made float16, as panfrost sets
          * fp16_const_buffers: lower_precision.cpp:1022-1035, pan_screen.c:
          * 588) takes the last branch like a 32-bit one, at its own bit
-         * size; a boolean is a 32-bit load and a b2b1 */
-        match bits {
-            16 | 32 => {}
-            1 => return refuse(PASS, "a boolean uniform load (its b2b1 is outside REACHABLE)"),
+         * size; a boolean is a 32-bit load narrowed by a b2b1 (:543-549) */
+        let (bits, boolean) = match bits {
+            16 | 32 => (bits, false),
+            1 => (32, true),
             _ => return refuse(PASS, "a 64-bit uniform load"),
-        }
+        };
         let base = var.driver_location as i32;
         let range = type_size_dwords(var.ty) as i32;
         let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
@@ -461,7 +461,8 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
                 Ix::Set(NirIndex::Range, range * 4),
             ],
         )?;
-        sh.def_rewrite_uses(d, load);
+        let value = if boolean { b.alu(NirOp::B2b1, &[load.into()])? } else { load };
+        sh.def_rewrite_uses(d, value);
         sh.instr_remove(i);
         Ok(true)
     })?;
