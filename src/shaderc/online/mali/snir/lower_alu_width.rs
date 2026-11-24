@@ -35,7 +35,9 @@
 //! the operations whose lowering needs the shader's options or a builder
 //! this port does not have (`pack_half_2x16`, `unpack_half_2x16`,
 //! `pack_uvec2_to_uint`, `pack_uvec4_to_uint`, `fdph`, `pack_64_4x16`,
-//! `bfdot*`, the `ball`/`bany`/`b32all`/`b32any` reductions).
+//! `bfdot*`, the `b32all`/`b32any` reductions). The `ball`/`bany`
+//! reductions become a chain of lane compares as `lower_reduction` builds
+//! it.
 
 use super::super::MaliError;
 use super::{fp, metadata, op_vec, AluSrc, Builder, Cursor, DefId, InstrId, Kind, NirOp, PassError, Shader};
@@ -73,34 +75,46 @@ fn inst_is_vector_alu(sh: &Shader, i: InstrId) -> bool {
     sh.def(sh.instr(i).def).comps > 1 || op.info().input_sizes[0] > 1
 }
 
-/// The operations of `lower_alu_instr_width`'s switch (:230-399) and what
-/// the port does with each: `None` to leave it, `Some(true)` for the
-/// `fdot` chain, `Some(false)` for the default split; refused by name for
-/// the cases not ported.
-fn switch_case(op: NirOp) -> Result<Option<bool>, PassError> {
+/// What the port does with an operation of `lower_alu_instr_width`'s
+/// switch (:230-399).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Case {
+    /// Left as it is.
+    Leave,
+    /// The `fdot` chain ([`lower_fdot`]).
+    Fdot,
+    /// `LOWER_REDUCTION` (:222-228): the lane operation and the merge
+    /// ([`lower_reduction`]).
+    Reduction(NirOp, NirOp),
+    /// The default split ([`lower_split`]).
+    Split,
+}
+
+/// The case of `op`; refused by name for the cases not ported.
+fn switch_case(op: NirOp) -> Result<Case, PassError> {
     let name = op.info().name;
     match name {
-        "vec16" | "vec8" | "vec5" | "vec4" | "vec3" | "vec2" | "cube_amd" => Ok(None),
+        "vec16" | "vec8" | "vec5" | "vec4" | "vec3" | "vec2" | "cube_amd" => Ok(Case::Leave),
         "unpack_unorm_4x8" | "unpack_snorm_4x8" | "unpack_unorm_2x16" | "unpack_snorm_2x16" | "mqsad_4x8"
-        | "uadd64_32" | "umad64_32" => Ok(None),
+        | "uadd64_32" | "umad64_32" => Ok(Case::Leave),
         /* lower_pack_64_2x32 and lower_pack_32_2x16 are not set for
          * panfrost (bifrost_compile.h:100-136). */
-        "pack_64_2x32" | "pack_32_2x16" => Ok(None),
+        "pack_64_2x32" | "pack_32_2x16" => Ok(Case::Leave),
         "unpack_64_2x32" | "unpack_64_4x16" | "unpack_32_2x16" | "unpack_32_4x8" | "unpack_double_2x32_dxil" => {
-            Ok(None)
+            Ok(Case::Leave)
         }
-        "fdot2" | "fdot3" | "fdot4" | "fdot8" | "fdot16" => Ok(Some(true)),
+        "fdot2" | "fdot3" | "fdot4" | "fdot8" | "fdot16" => Ok(Case::Fdot),
         "pack_half_2x16" | "unpack_half_2x16" | "pack_uvec2_to_uint" | "pack_uvec4_to_uint" | "fdph"
         | "pack_64_4x16" => Err(PassError::Refused { pass: PASS, shape: "a pack, unpack or fdph lowering" }),
-        _ if name.starts_with("bfdot")
-            || name.starts_with("ball_")
-            || name.starts_with("bany_")
-            || name.starts_with("b32all_")
-            || name.starts_with("b32any_") =>
-        {
-            Err(PassError::Refused { pass: PASS, shape: "a bfdot or boolean reduction" })
+        /* :377-380 */
+        _ if name.starts_with("ball_fequal") => Ok(Case::Reduction(NirOp::Feq, NirOp::Iand)),
+        _ if name.starts_with("ball_iequal") => Ok(Case::Reduction(NirOp::Ieq, NirOp::Iand)),
+        _ if name.starts_with("bany_fnequal") => Ok(Case::Reduction(NirOp::Fneu, NirOp::Ior)),
+        _ if name.starts_with("bany_inequal") => Ok(Case::Reduction(NirOp::Ine, NirOp::Ior)),
+        _ if name.starts_with("bfdot") || name.starts_with("b32all_") || name.starts_with("b32any_") => {
+            Err(PassError::Refused { pass: PASS, shape: "a bfdot or b32 boolean reduction" })
         }
-        _ => Ok(Some(false)),
+        _ => Ok(Case::Split),
     }
 }
 
@@ -161,6 +175,34 @@ fn lower_fdot(b: &mut Builder, alu: InstrId, op: NirOp, ctrl: u8) -> Result<DefI
         };
     }
     Ok(prev)
+}
+
+/// `lower_reduction` (:95-126) with `reverse_order` (`LOWER_REDUCTION`):
+/// `chan_op` on each lane from the last down, each result after the first
+/// merged into the last with `merge_op` (`nir_build_alu`).
+fn lower_reduction(
+    b: &mut Builder,
+    alu: InstrId,
+    op: NirOp,
+    chan_op: NirOp,
+    merge_op: NirOp,
+    ctrl: u8,
+) -> Result<DefId, MaliError> {
+    let n = op.info().input_sizes[0] as usize;
+    let num_inputs = chan_op.info().num_inputs as usize;
+    let bits = b.sh.def(b.sh.instr(alu).def).bits;
+    let mut last = DefId::NONE;
+    for i in 0..n {
+        let channel = n - 1 - i;
+        let mut s = [alu_src(b.sh, alu, 0), alu_src(b.sh, alu, 1)];
+        for src in s.iter_mut().take(num_inputs) {
+            src.swizzle[0] = src.swizzle[channel];
+        }
+        /* chan->fp_math_ctrl = alu->fp_math_ctrl, unmasked */
+        let chan = insert_alu(b, chan_op, &s[..num_inputs], 1, bits, ctrl)?;
+        last = if i == 0 { chan } else { b.alu(merge_op, &[last.into(), chan.into()])? };
+    }
+    Ok(last)
 }
 
 /// Whether the default split of `lower_alu_instr_width` (:403-416) splits
@@ -240,7 +282,7 @@ fn refuse_block(sh: &Shader, block: super::BlockId) -> Result<(), PassError> {
         let width = bi_vectorize_filter(sh, i);
         if inst_is_vector_alu(sh, i) && width != 0 {
             let Kind::Alu { op, .. } = sh.instr(i).kind else { continue };
-            if switch_case(op)? == Some(false) && split_happens(sh, i, width) {
+            if switch_case(op)? == Case::Split && split_happens(sh, i, width) {
                 let info = op.info();
                 if info.input_sizes[..info.num_inputs as usize].iter().any(|&n| n >= 2) {
                     /* The split handles sources of the def's size or
@@ -267,13 +309,14 @@ fn lower_block(sh: &mut Shader, block: super::BlockId) -> Result<bool, PassError
         }
         let Kind::Alu { op, fp_math_ctrl, .. } = sh.instr(i).kind else { unreachable!("an ALU") };
         let width = bi_vectorize_filter(sh, i);
-        let lowering = if width == 0 { None } else { switch_case(op)? };
+        let lowering = if width == 0 { Case::Leave } else { switch_case(op)? };
         let mut b = Builder::at(sh, Cursor::AfterInstr(i));
         b.fp_math_ctrl = fp_math_ctrl;
         let new_def = match lowering {
-            None => None,
-            Some(true) => Some(lower_fdot(&mut b, i, op, fp_math_ctrl)?),
-            Some(false) => lower_split(&mut b, i, op, fp_math_ctrl, width)?,
+            Case::Leave => None,
+            Case::Fdot => Some(lower_fdot(&mut b, i, op, fp_math_ctrl)?),
+            Case::Reduction(chan, merge) => Some(lower_reduction(&mut b, i, op, chan, merge, fp_math_ctrl)?),
+            Case::Split => lower_split(&mut b, i, op, fp_math_ctrl, width)?,
         };
         let Some(new_def) = new_def else {
             i = sh.instr_next(i);
@@ -443,15 +486,17 @@ impl main {
     #[test]
     fn an_unported_lowering_is_refused() {
         use super::super::PassError;
-        use super::switch_case;
-        for op in [NirOp::Fdph, NirOp::PackHalf2x16, NirOp::BallFequal4, NirOp::Bfdot2] {
+        use super::{switch_case, Case};
+        for op in [NirOp::Fdph, NirOp::PackHalf2x16, NirOp::B32allFequal4, NirOp::Bfdot2] {
             assert!(matches!(switch_case(op), Err(PassError::Refused { pass: "nir_lower_alu_width", .. })), "{op:?}");
         }
-        assert_eq!(switch_case(NirOp::Vec4), Ok(None));
-        assert_eq!(switch_case(NirOp::Pack64_2x32), Ok(None));
-        assert_eq!(switch_case(NirOp::Fdot3), Ok(Some(true)));
-        assert_eq!(switch_case(NirOp::Fadd), Ok(Some(false)));
-        assert_eq!(switch_case(NirOp::Pack32_4x8), Ok(Some(false)));
+        assert_eq!(switch_case(NirOp::Vec4), Ok(Case::Leave));
+        assert_eq!(switch_case(NirOp::Pack64_2x32), Ok(Case::Leave));
+        assert_eq!(switch_case(NirOp::Fdot3), Ok(Case::Fdot));
+        assert_eq!(switch_case(NirOp::BallFequal4), Ok(Case::Reduction(NirOp::Feq, NirOp::Iand)));
+        assert_eq!(switch_case(NirOp::BanyInequal2), Ok(Case::Reduction(NirOp::Ine, NirOp::Ior)));
+        assert_eq!(switch_case(NirOp::Fadd), Ok(Case::Split));
+        assert_eq!(switch_case(NirOp::Pack32_4x8), Ok(Case::Split));
     }
 
     /// Every block is walked, the IDVS `if`s' included.
