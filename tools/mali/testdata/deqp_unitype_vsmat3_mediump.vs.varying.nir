@@ -1,0 +1,39 @@
+decl_function main () (entrypoint)
+impl main {
+block b0: // preds:
+32 %0 = load_const (0x00000000)
+32x3 %1 = @load_input (%0 (0x0)) (base=16777217, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1 mediump)
+16x2 %2 = f2f16 %1.xy
+16 %3 = f2f16 %1.z
+32 %4 = load_const (0x00000008)
+16x3 %5 = @load_ubo (%0 (0x0), %4 (0x8)) (access=none, align_mul=1073741824, align_offset=8, range_base=0, range=24)
+16x2 %6 = fmul %5.xy, %2.yy
+16 %7 = fmul %5.z, %2.y
+16x3 %8 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=24)
+16x2 %9 = ffma %8.xy, %2.xx, %6
+16 %10 = ffma %8.z, %2.x, %7
+32 %11 = load_const (0x00000010 = 16)
+16x3 %12 = @load_ubo (%0 (0x0), %11 (0x10)) (access=none, align_mul=1073741824, align_offset=16, range_base=0, range=24)
+16x2 %13 = ffma %12.xy, %3.xx, %9
+16 %14 = ffma %12.z, %3, %10
+32 %15 = f2f32 %13.x
+32 %16 = f2f32 %13.y
+32 %17 = f2f32 %14
+32 %18 = @load_idvs_output_buf_index_pan
+32 %19 = load_const (0x3d000000 = 0.031250 = 1023410176)
+32x2 %20 = @lea_buf_pan (%19 (0x3d000000), %18)
+64 %21 = pack_64_2x32 %20
+@store_global (%15, %21) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+64 %22 = load_const (0x0000000000000004)
+64 %23 = iadd %22 (0x4), %21
+@store_global (%16, %23) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+64 %24 = load_const (0x0000000000000008)
+64 %25 = iadd %24 (0x8), %21
+@store_global (%17, %25) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+64 %26 = load_const (0x000000000000000c = 12)
+64 %27 = iadd %26 (0xc), %21
+32 %28 = load_const (0x3f800000 = 1.000000 = 1065353216)
+@store_global (%28 (0x3f800000), %27) (wrmask=x, access=estream-pan, align_mul=4, align_offset=0)
+// succs: b1
+block b1:
+}
