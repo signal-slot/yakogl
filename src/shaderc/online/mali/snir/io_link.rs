@@ -32,6 +32,7 @@
 
 use super::super::MaliError;
 use super::io_offset;
+use super::link_varyings::Place;
 use super::nir_builder::{channels, src_as_const, vec};
 use super::{
     fp, metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
@@ -149,6 +150,62 @@ fn fixup_deref_modes(sh: &mut Shader) {
         }
         b = sh.block_cf_tree_next(b);
     }
+}
+
+// ---- nir_sort_variables_by_location ----
+
+/// `nir_sort_variables_by_location` (nir_linking_helpers.c:1412-1455), as
+/// `nir_lower_io_passes` calls it (nir_lower_io.c:1446-1449, no
+/// `NIR_PASS`) on a vertex shader's outputs or a fragment shader's
+/// inputs (`modes`): the variables of those modes leave the list and come
+/// back at its tail, ordered by location, then component, the earlier
+/// first among equal ones (`insert_sorted`). Only their order among
+/// themselves is seen by the passes here, each of which walks one mode,
+/// so the variables move only when that order changes: each becomes a
+/// new variable at the list's end (in the sorted order) that its derefs
+/// and intrinsic names take, and the old one leaves the list. Returns
+/// whether they moved.
+pub fn sort_variables_by_location(sh: &mut Shader, modes: u32) -> R<bool> {
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let n = sh.num_vars() as usize;
+    let of_modes = |sh: &Shader, v: &VarId| sh.var(*v).mode & modes != 0;
+    let count = (0..n as u32).map(VarId).filter(|v| of_modes(sh, v)).count();
+    let order = sh.arena.alloc_filled(count, VarId::NONE).map_err(oom)?;
+    for (o, v) in order.iter_mut().zip((0..n as u32).map(VarId).filter(|v| of_modes(sh, v))) {
+        *o = v;
+    }
+    let key = |sh: &Shader, v: VarId| (sh.var(v).location, sh.var(v).location_frac);
+    if order.windows(2).all(|w| key(sh, w[0]) <= key(sh, w[1])) {
+        return Ok(false);
+    }
+    /* insert_sorted keeps the list order among equal keys: a stable sort */
+    order.sort_by_key(|&v| key(sh, v));
+    let new = sh.arena.alloc_filled(n, VarId::NONE).map_err(oom)?;
+    for &v in order.iter() {
+        let var = *sh.var(v);
+        new[v.0 as usize] = sh.var_create(var)?;
+        sh.var_remove(v);
+    }
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            match sh.instr(i).kind {
+                Kind::Deref(Deref { var, .. }) if !var.is_none() && !new[var.0 as usize].is_none() => {
+                    if let Kind::Deref(ref mut dr) = sh.instr_mut(i).kind {
+                        dr.var = new[var.0 as usize];
+                    }
+                }
+                Kind::Intrinsic { name, .. } if !name.is_none() && !new[name.0 as usize].is_none() => {
+                    sh.set_intrinsic_name(i, new[name.0 as usize]);
+                }
+                _ => {}
+            }
+            i = sh.instr_next(i);
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+    Ok(true)
 }
 
 // ---- nir_lower_io ----
@@ -1077,14 +1134,22 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
 pub struct VaryingLink<'l> {
     /// For each varying location the fragment shader reads after its own
     /// link optimisations, the components it reads: (location
-    /// `VARYING_SLOT_*`, mask). `None`: not known, and every varying is
-    /// refused.
+    /// `VARYING_SLOT_*`, mask), at the final places (both stages have the
+    /// same: [`super::link_varyings::Placement::matches`] pairs them;
+    /// `pipeline::fragment_reads`). `None`: not known, and every varying
+    /// is refused.
     pub reads: Option<&'l [(u8, u8)]>,
     /// The precision of each fragment shader input, by varying location
-    /// (`GLSL_PRECISION_*`: 1 highp, 2 mediump, 3 lowp), for
-    /// `nir_link_varying_precision`. `None`: not known, and every varying
-    /// is refused. ES 2 has no `flat`: every input is interpolated.
+    /// at the temporary places (`GLSL_PRECISION_*`: 1 highp, 2 mediump, 3
+    /// lowp), for `nir_link_varying_precision`. `None`: not known, and
+    /// every varying is refused. ES 2 has no `flat`: every input is
+    /// interpolated.
     pub fs_precision: Option<&'l [(u8, u8)]>,
+    /// Each varying's temporary and final place
+    /// ([`super::link_varyings::Placement::places`]), for
+    /// [`super::link_varyings::assign_final_varying_locations`]. `None`: not
+    /// known, and every varying is refused.
+    pub places: Option<&'l [Place]>,
     /// Expressions of the fragment shader the link moves into the vertex
     /// shader (`backward_inter_shader_code_motion`).
     pub moved: usize,
@@ -1408,13 +1473,17 @@ pub fn may_move_backward(sh: &Shader) -> R<bool> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FragmentLink<'l> {
     /// The varying components the vertex shader stores at
-    /// `nir_opt_varyings`: (location `VARYING_SLOT_*`, mask). `None`: not
-    /// known, and a fragment shader that reads a varying is refused.
+    /// `nir_opt_varyings`: (location `VARYING_SLOT_*`, mask), at the final
+    /// places. `None`: not known, and a fragment shader that reads a
+    /// varying is refused.
     pub writes: Option<&'l [(u8, u8)]>,
-    /// The precision of each vertex output with a location: (location,
-    /// first component, `GLSL_PRECISION_*`). `None`: not known, and a
-    /// fragment shader with a varying input is refused.
+    /// The precision of each vertex output with a location, at the
+    /// temporary places: (location, first component, `GLSL_PRECISION_*`).
+    /// `None`: not known, and a fragment shader with a varying input is
+    /// refused.
     pub vs_precision: Option<&'l [(u8, u8, u8)]>,
+    /// Each varying's temporary and final place ([`VaryingLink::places`]).
+    pub places: Option<&'l [Place]>,
     /// Expressions of the fragment shader the link moves into the vertex
     /// shader, as the vertex shader's analysis finds them
     /// ([`VaryingLink::moved`]).
@@ -2001,6 +2070,7 @@ impl main {
                 let link = VaryingLink {
                     reads: Some(&[(32, 3)]),
                     fs_precision: Some(&[(32, 1)]),
+                    places: None,
                     moved: 0,
                     vs_constants: false,
                 };
