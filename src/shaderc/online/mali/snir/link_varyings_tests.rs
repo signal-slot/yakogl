@@ -526,3 +526,181 @@ fn the_places_are_mesa_s_on_the_committed_pairs() {
     }
     assert_eq!(differ, 0, "the places differ from Mesa's");
 }
+
+/// Mesa's final places (the IO `decl_var` lines of the first print after
+/// `nir_lower_io_vars_to_temporaries`) as (name, location, component,
+/// packed): a varying that keeps its variable from its own line, one that
+/// `gl_nir_lower_packed_varyings` packed from the first `packed:` variable
+/// that names it, with [`PACKED`] for its component: such a name lists
+/// the varyings in the order the pass visits them, not by component
+/// (`packed:c.xy,p` holds `p` in x and y), so the print tells the slot of
+/// a packed varying but not its component.
+fn finals_of(text: &str) -> Places4 {
+    let mut out: Places4 = Vec::new();
+    for l in text.lines() {
+        let Some((head, loc)) = l.rsplit_once(" (VARYING_SLOT_VAR") else { continue };
+        let Some(name) = head.rsplit(' ').next() else { continue };
+        let Some((n, rest)) = loc.split_once('.') else { continue };
+        let Ok(n) = n.parse::<i32>() else { continue };
+        let Some(pieces) = name.strip_prefix("packed:") else {
+            let first = ["x", "y", "z", "w"].iter().position(|c| rest.starts_with(c)).unwrap_or(0) as u8;
+            out.push((name.to_string(), VARYING_SLOT_VAR0 + n, first, false));
+            continue;
+        };
+        for p in pieces.split(',') {
+            let v = p.split_once('.').map_or(p, |(v, _)| v);
+            if !out.iter().any(|o| o.0 == v) {
+                out.push((v.to_string(), VARYING_SLOT_VAR0 + n, PACKED, true));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The component of a packed varying in [`finals_of`].
+const PACKED: u8 = 0xff;
+
+/// Varyings as (name, location, component, packed).
+type Places4 = Vec<(String, i32, u8, bool)>;
+
+/// [`Placement::finals`] of the program `vs`, `fs`, by name, sorted, a
+/// packed varying's component as [`finals_of`] has it.
+fn finals(vs: &str, fs: &str) -> Result<Places4, &'static str> {
+    let _k = store::test_keep();
+    store::with_scratch(|s| {
+        let v = codegen::lower_source_nir(SHC_STAGE_VERTEX, vs.as_bytes(), &[], s).map_err(|_| "the front end")?;
+        let f = codegen::lower_source_nir(SHC_STAGE_FRAGMENT, fs.as_bytes(), &[], s).map_err(|_| "the front end")?;
+        let shape = |e: PassError| match e {
+            PassError::Refused { shape, .. } => shape,
+            PassError::Mali(_) => "the placement's own error",
+        };
+        let p = Placement::of(&v.module, &f.module, s).map_err(shape)?;
+        let finals = p.finals(&f.module, s).map_err(shape)?;
+        let mut out: Places4 = p
+            .matches()
+            .iter()
+            .zip(finals)
+            .map(|(m, f)| {
+                let frac = if f.packed { PACKED } else { f.frac };
+                (v.module.outputs[usize::from(m.output)].name.to_string(), f.location, frac, f.packed)
+            })
+            .collect();
+        out.sort();
+        Ok(out)
+    })
+    .expect("the scratch arena is free")
+}
+
+/// Two programs drawn on the drm-shim, Mesa's final IO lines of both
+/// stages: a scalar packed into a vec2's slot, each keeping its variable
+/// (the pair of [`PAIRS`]' first case), and two vec3 around a vec4, the
+/// second vec3 crossing a slot boundary, so both are packed (the committed
+/// pair `gm2_varylink_pack_v3v4v3`).
+#[test]
+fn the_final_places_are_mesa_s() {
+    let v3v4v3 = (
+        include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.vert"),
+        include_str!("../../../../../tools/mali/testdata/gm2_varylink_pack_v3v4v3.frag"),
+    );
+    for (vs, fs, mesa) in [
+        (
+            PAIRS[0].vs,
+            PAIRS[0].fs,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec2 a (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp float c (VARYING_SLOT_VAR0.z, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none highp vec2 a (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp float c (VARYING_SLOT_VAR0.z, 0, 0)
+",
+            ],
+        ),
+        (
+            v3v4v3.0,
+            v3v4v3.1,
+            [
+                "\
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 vertex_position (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 packed:vertex_normal,eye_direction.x (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec2 packed:eye_direction.yz (VARYING_SLOT_VAR2.xy, 0, 0)
+",
+                "\
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 vertex_position (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 packed:vertex_normal,eye_direction.x (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec2 packed:eye_direction.yz (VARYING_SLOT_VAR2.xy, 0, 0)
+",
+            ],
+        ),
+    ] {
+        let ours = finals(vs, fs).expect("placed");
+        for text in mesa {
+            assert_eq!(ours, finals_of(text), "{vs}");
+        }
+    }
+}
+
+/// Over the committed reference pairs, both stages: [`Placement::finals`]
+/// against Mesa's final places, `<dir>/<pair>.<vs|fs>.final` of
+/// SNIR_LINK_TEXTS (the IO lines of the first print after
+/// `nir_lower_io_vars_to_temporaries`). Counts printed, none pinned.
+#[test]
+fn the_final_places_are_mesa_s_on_the_committed_pairs() {
+    let Ok(texts) = std::env::var("SNIR_LINK_TEXTS") else { return };
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("the reference directory")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
+        .filter(|n| std::path::Path::new(&format!("{dir}/{n}.vert")).is_file())
+        .filter(|n| std::path::Path::new(&format!("{dir}/{n}.frag")).is_file())
+        .collect();
+    names.sort();
+    let (mut equal, mut packed, mut differ, mut noprint) = (0, 0, 0, 0);
+    let mut reasons: Vec<(&'static str, u32)> = Vec::new();
+    for n in &names {
+        let vs = std::fs::read_to_string(format!("{dir}/{n}.vert")).expect("the vertex shader");
+        let fs = std::fs::read_to_string(format!("{dir}/{n}.frag")).expect("the fragment shader");
+        let ours = match finals(&vs, &fs) {
+            Ok(o) => o,
+            Err(w) => {
+                match reasons.iter_mut().find(|r| r.0 == w) {
+                    Some(r) => r.1 += 2,
+                    None => reasons.push((w, 2)),
+                }
+                continue;
+            }
+        };
+        for st in ["vs", "fs"] {
+            let Ok(t) = std::fs::read_to_string(format!("{texts}/{n}.{st}.final")) else {
+                noprint += 1;
+                continue;
+            };
+            if t.starts_with("NOPRINT") {
+                noprint += 1;
+                continue;
+            }
+            let mesa = finals_of(&t);
+            if mesa == ours {
+                equal += 1;
+                packed += ours.iter().any(|o| o.3) as u32;
+            } else {
+                differ += 1;
+                std::println!("DIFFER {n}.{st}: mesa {mesa:?} ours {ours:?}");
+            }
+        }
+    }
+    std::println!(
+        "stages {}: equal {equal} (of which {packed} with a packed varying), differ {differ}, refused {}; \
+         no print {noprint}",
+        names.len() * 2,
+        reasons.iter().map(|r| r.1).sum::<u32>()
+    );
+    for (w, k) in &reasons {
+        std::println!("{k:6}  {w}");
+    }
+    assert_eq!(differ, 0, "the final places differ from Mesa's");
+}

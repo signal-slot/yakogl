@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-// SPDX-FileCopyrightText: 2012 Intel Corporation
-// SPDX-FileCopyrightText: 2021 Valve Corporation
+// SPDX-FileCopyrightText: 2011, 2012 Intel Corporation
+// SPDX-FileCopyrightText: 2021, 2022 Valve Corporation
 // Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the
-// matching of `assign_initial_varying_locations` and
-// `varying_matches_assign_temp_locations`). The upstream part stays under
+// matching of `assign_initial_varying_locations`,
+// `varying_matches_assign_temp_locations` and the final places of
+// `assign_final_varying_locations`) and gl_nir_lower_packed_varyings.c
+// (`lower_packed_varying_needs_lowering`). The upstream part stays under
 // its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! The places of a program's varyings at the point the translation stands
 //! for ([`super::from_ir`], whose module doc has the link's order): the
@@ -26,6 +28,10 @@
 //!   gl_nir_linker.c:1182-1191, at :4104), with the reads GLSL IR's
 //!   compile-time passes dropped ([`named`]).
 //!
+//! [`Placement::finals`] gives the places `assign_final_varying_locations`
+//! makes after the link's first round (sorted and packed), for the passes
+//! after the translation, which lower the IO to those places.
+//!
 //! So the n of a vertex output depends on which earlier ones the fragment
 //! shader reads, and a fragment input's n on the vertex shader's order: a
 //! stage that uses a varying needs the program's other stage, or is
@@ -40,7 +46,7 @@
 //! ([`named`]).
 
 use crate::shaderc::online::arena::{AVec, Arena};
-use crate::shaderc::online::ir::{IoDecl, IoKind, Module, Node, Op, Origin, ValueId};
+use crate::shaderc::online::ir::{self, IoDecl, IoKind, Module, Node, Op, Origin, ValueId};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 use super::{MaliError, PassError};
@@ -465,6 +471,126 @@ impl<'a> Placement<'a> {
     pub fn location(&self, stage: u32, k: usize) -> i32 {
         let mine = |m: &&Match| usize::from(if stage == SHC_STAGE_FRAGMENT { m.input } else { m.output }) == k;
         self.matches.iter().find(mine).map_or(-1, |m| m.temp)
+    }
+}
+
+/// Where `assign_final_varying_locations` puts a pair after the link's
+/// first `gl_nir_opts` round ([`Placement::finals`]): the place the
+/// stages' IO lowering and everything after it see.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Final {
+    /// `VARYING_SLOT_VAR0` + the slot.
+    pub location: i32,
+    /// The first component in the slot (`location_frac`).
+    pub frac: u8,
+    /// `gl_nir_lower_packed_varyings` replaces the variable by `packed:`
+    /// variables of whole slots (gl_nir_lower_packed_varyings.c:850-990):
+    /// the stores and loads of the varying become copies to and from them.
+    pub packed: bool,
+}
+
+/// `MAX_VARYING` (shader_enums.h:322), in slots.
+const MAX_VARYING: u32 = 32;
+
+impl<'a> Placement<'a> {
+    /// The final places of the pairs, in the order of [`Placement::matches`],
+    /// as `assign_final_varying_locations` (gl_nir_link_varyings.c:
+    /// 3769-3915) makes them, `fs` the fragment shader [`Placement::of`]
+    /// took (the vertex shader declares the same types), with the
+    /// options Mesa has on panfrost: varying packing on (the state
+    /// tracker turns it off only without transform feedback and with at
+    /// most 8 texture indirections, src/mesa/state_tracker/
+    /// st_extensions.c:1609-1615), no
+    /// power-of-two alignment (panfrost does not set
+    /// `prefer_pot_aligned_varyings`), and
+    /// `ARB_enhanced_layouts` (st_extensions.c:1279-1281), which lets a
+    /// varying keep its variable in a shared slot.
+    ///
+    /// - The pairs, in the temporary order, are sorted by packing class
+    ///   (the interpolation, `flat` for an integer, and the centroid bit,
+    ///   `varying_matches_compute_packing_class`, :2653-2688), then by
+    ///   packing order (vec4, vec2, scalar, vec3 by the component count
+    ///   modulo 4, :2695-2709), then by that order
+    ///   (`varying_matches_match_comparator`, :2494-2505).
+    /// - Each takes the next components, a new class starting a new slot
+    ///   (`varying_matches_assign_locations`, :2828-2992); a vec3 may
+    ///   cross into the next slot.
+    /// - With enhanced layouts (`varying_matches_store_locations`,
+    ///   :3032-3123), a varying keeps its variable (it is made explicit)
+    ///   unless a varying of its slot crosses a slot boundary or the
+    ///   slot's varyings are of other base types; `gl_nir_lower_packed_
+    ///   varyings` packs every other varying that is not a vec4
+    ///   (`lower_packed_varying_needs_lowering`,
+    ///   gl_nir_lower_packed_varyings.c:212-251).
+    ///
+    /// Refused: more varyings than `MAX_VARYING` slots hold (a link
+    /// error), and an interpolation the front end does not record
+    /// (`noperspective`, or `flat` and `centroid` together: it keeps one).
+    pub fn finals(&self, fs: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [Final], PassError> {
+        let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+        let n = self.matches.len();
+        /* each pair's base type and components, and its sort key (packing
+         * class, packing order, the pair's index) */
+        let types = arena.alloc_filled(n, (Base::Float, 4u8)).map_err(oom)?;
+        let sorted = arena.alloc_filled(n, (0u8, 0u8, 0usize)).map_err(oom)?;
+        for (i, m) in self.matches.iter().enumerate() {
+            let d = fs.inputs.get(usize::from(m.input));
+            let Some((base, comps)) = d.and_then(|d| one_slot(d.gl_type)) else {
+                return refuse("a varying of several slots or of a structure (its place in the link is not modelled)");
+            };
+            /* INTERP_MODE_NONE 0, FLAT 2 (shader_enums.h:992-994); the
+             * centroid bit << 3 */
+            let class = match (base, d.map(|d| d.interp)) {
+                (Base::Int | Base::Uint, _) | (_, Some(ir::INTERP_FLAT)) => 2u8,
+                (_, Some(ir::INTERP_SMOOTH)) => 0,
+                (_, Some(ir::INTERP_CENTROID)) => 1 << 3,
+                _ => return refuse("a varying of an interpolation the front end does not record"),
+            };
+            types[i] = (base, comps);
+            sorted[i] = (class, [0u8, 2, 1, 3][usize::from(comps % 4)], i);
+        }
+        sorted.sort_unstable();
+        /* the generic location (in components) of each pair */
+        let generic = arena.alloc_filled(n, 0u32).map_err(oom)?;
+        let (mut location, mut previous) = (0u32, None);
+        for &(class, _, i) in sorted.iter() {
+            if previous != Some(class) {
+                location = location.next_multiple_of(4);
+            }
+            previous = Some(class);
+            let end = location + u32::from(types[i].1) - 1;
+            if end >= MAX_VARYING * 4 {
+                return refuse("more varyings than MAX_VARYING slots hold (the link fails)");
+            }
+            generic[i] = location;
+            location = end + 1;
+        }
+        /* varying_matches_store_locations: the slots a crossing varying
+         * touches, and the base type of each slot's components */
+        let slots = MAX_VARYING as usize;
+        let pack_loc = arena.alloc_filled(slots, false).map_err(oom)?;
+        let loc_type = arena.alloc_filled(slots * 4, None::<Base>).map_err(oom)?;
+        for (i, &(base, comps)) in types.iter().enumerate() {
+            let (slot, offset) = ((generic[i] / 4) as usize, (generic[i] % 4) as usize);
+            if offset + usize::from(comps) > 4 {
+                pack_loc[slot] = true;
+                pack_loc[slot + 1] = true;
+            } else {
+                loc_type[slot * 4 + offset] = Some(base);
+            }
+        }
+        let out = arena.alloc_filled(n, Final { location: 0, frac: 0, packed: false }).map_err(oom)?;
+        for (i, f) in out.iter_mut().enumerate() {
+            let (base, comps) = types[i];
+            let slot = (generic[i] / 4) as usize;
+            let explicit = !pack_loc[slot] && loc_type[slot * 4..slot * 4 + 4].iter().flatten().all(|b| *b == base);
+            *f = Final {
+                location: VARYING_SLOT_VAR0 + slot as i32,
+                frac: (generic[i] % 4) as u8,
+                packed: !explicit && comps != 4,
+            };
+        }
+        Ok(out)
     }
 }
 
