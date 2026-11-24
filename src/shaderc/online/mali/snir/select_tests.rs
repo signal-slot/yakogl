@@ -87,7 +87,7 @@ fn variant(
     layout: &mut fau::Layout,
     scratch: &Arena<'_>,
 ) -> Result<Program, String> {
-    let mut sh = parse::shader(scratch, Stage::Vertex, dump);
+    let mut sh = parse::try_shader(scratch, Stage::Vertex, dump).map_err(|f| format!("the test reader: {f}"))?;
     let ubo = ubo_layout(m, &sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = vs_variant(&mut p, &mut sh, scratch).map_err(refusal)?;
@@ -294,7 +294,7 @@ fn explore_the_vertex_shaders_of_all_pairs() {
             raw.push('\n');
         }
         let v = std::panic::catch_unwind(|| reference(&read("vert"), &raw, &read("expect.json")))
-            .unwrap_or_else(|_| Verdict::Refused("the test's reader panicked".into()));
+            .unwrap_or_else(|_| Verdict::Differ("a pass panicked".into()));
         match v {
             Verdict::Equal => equal.push(name.clone()),
             Verdict::Refused(why) => refused.push((why, name.clone())),
@@ -467,7 +467,7 @@ pub(super) fn fs_program(
     dump: &'static str,
     scratch: &Arena<'_>,
 ) -> Result<FsProgram, String> {
-    let mut sh = parse::shader(scratch, Stage::Fragment, dump);
+    let mut sh = parse::try_shader(scratch, Stage::Fragment, dump).map_err(|f| format!("the test reader: {f}"))?;
     let ubo = ubo_layout(m, &sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
     let rec = fs_variant(&mut p, &mut sh, &fs_info(dump), scratch).map_err(refusal)?;
@@ -607,7 +607,7 @@ fn explore_the_fragment_shaders_of_all_pairs() {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap_or_default();
         let raw = std::fs::read_to_string(texts.join(name).join("fs.select.raw")).unwrap();
         let v = std::panic::catch_unwind(|| fs_reference(&read("frag"), &raw, &read("expect.json")))
-            .unwrap_or_else(|_| Verdict::Refused("the test's reader panicked".into()));
+            .unwrap_or_else(|_| Verdict::Differ("a pass panicked".into()));
         match v {
             Verdict::Equal => equal.push(name.clone()),
             Verdict::Refused(why) => refused.push((why, name.clone())),
