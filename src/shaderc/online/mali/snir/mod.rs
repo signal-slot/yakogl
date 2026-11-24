@@ -67,6 +67,9 @@ pub mod io_link;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod link_varyings;
+#[cfg(test)]
+mod link_varyings_tests;
 pub mod lower_alu_width;
 pub mod lower_flrp;
 pub mod lower_load_const_to_scalar;

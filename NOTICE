@@ -376,6 +376,13 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       pan_shader.c); Copyright (C) 2022 Amazon.com, Inc. or its
       affiliates (pan_shader.c, pan_nir_collect_varyings.c); Apache-2.0
       AND MIT.
+      src/shaderc/online/mali/snir/link_varyings.rs: transcribed from
+      src/compiler/glsl/gl_nir_link_varyings.c (the pairing and the
+      temporary places of assign_initial_varying_locations); what GLSL IR
+      keeps of a stage (opt_dead_code.cpp, opt_if_simplification.cpp,
+      lower_jumps.cpp) is our own code that cites them by line. Copyright
+      (C) 2012 Intel Corporation, Copyright (C) 2021 Valve Corporation;
+      Apache-2.0 AND MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
