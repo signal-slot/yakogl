@@ -79,7 +79,7 @@ use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
-    lower_packed_varyings, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
+    lower_packed_varyings, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
     opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars,
     opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select,
     opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
@@ -416,7 +416,7 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
-    run.guard(sh, "nir_lower_tex", no_tex)?;
+    run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::PAN))?;
 
     /* pan_postprocess_nir: bifrost_postprocess_nir (bifrost_nir.c:864-1093)
      * on a fragment shader, inputs.is_blend, no varying layout (so no
@@ -572,7 +572,7 @@ fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "nir_lower_atomics_to_ssbo", not_in_the_table)?;
     run.guard(sh, "nir_opt_intrinsics", not_in_the_table)?;
     /* st_finalize_nir in the variant (st_program.c:854) */
-    run.guard(sh, "nir_lower_tex", no_tex)?;
+    run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::ST))?;
     let (io, ubo) = io_link::lower_uniforms(sh)?;
     if io {
         run.passes(sh, &["nir_lower_io", "nir_lower_uniforms_to_ubo"], |_| Ok(ubo))?;
@@ -598,7 +598,7 @@ fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<VaryingSlot>; i
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
-    run.guard(sh, "nir_lower_tex", no_tex)?;
+    run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::PAN))?;
     run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Glsl))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
@@ -955,15 +955,16 @@ fn link_uniforms_sizes(run: &mut Run, sh: &mut Shader, other: Option<&[(&str, u3
 fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
     /* the shader info nir_shader_gather_info keeps (nir_gather_info.c:
      * 482-493, 920-923): a demote (glsl_to_nir's discard, panfrost's
-     * discard_is_demote) sets uses_discard, a ddx or ddy (QUADGROUP) the
-     * coarse quad helpers; a texture look-up's implicit derivative
-     * (:1109-1110) cannot occur, nir_lower_tex's guard below refuses it */
+     * discard_is_demote) sets uses_discard, a ddx or ddy (QUADGROUP) or a
+     * look-up with an implicit derivative (gather_tex_info, :963-971) the
+     * coarse quad helpers */
     let mut info = io_fs::FsInfo {
         outputs_written: outputs_written(sh),
         num_outputs: run.counts.num_outputs,
         uses_discard: has_intrinsic(sh, NirIntrinsic::Demote) || has_intrinsic(sh, NirIntrinsic::DemoteIf),
         needs_coarse_quad_helper_invocations: has_intrinsic(sh, NirIntrinsic::Ddx)
-            || has_intrinsic(sh, NirIntrinsic::Ddy),
+            || has_intrinsic(sh, NirIntrinsic::Ddy)
+            || has_implicit_derivative_look_up(sh),
     };
     if info.outputs_written & (1 << io_fs::FRAG_RESULT_COLOR) != 0 {
         /* color_is_dual_source is false: 8 draw buffers */
@@ -978,7 +979,7 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
-    run.guard(sh, "nir_lower_tex", no_tex)?;
+    run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::PAN))?;
     run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Glsl))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
@@ -1024,7 +1025,8 @@ fn fs_compile(
     run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", no_frag_coord)?;
     run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
     /* bi_fp32_varying_mask: the flat inputs and the texture coordinates;
-     * no flat input here, and no texture (refused by nir_lower_tex) */
+     * no flat input here, and no texture (a look-up is refused before, by
+     * gl_nir_lower_samplers' guard) */
     run.pass(sh, "nir_lower_mediump_io", |sh| {
         lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !0)
     })?;
@@ -1529,6 +1531,16 @@ fn each(sh: &Shader, f: &mut dyn FnMut(InstrId) -> R<()>) -> R<()> {
 fn has_intrinsic(sh: &Shader, op: NirIntrinsic) -> bool {
     each(sh, &mut |i| match sh.instr(i).kind {
         Kind::Intrinsic { op: o, .. } if o == op => Err(PassError::Refused { pass: "", shape: "" }),
+        _ => Ok(()),
+    })
+    .is_err()
+}
+
+/// A texture look-up with an implicit derivative
+/// ([`lower_tex::has_implicit_derivative`]).
+fn has_implicit_derivative_look_up(sh: &Shader) -> bool {
+    each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Tex(n) if lower_tex::has_implicit_derivative(sh, n) => Err(PassError::Refused { pass: "", shape: "" }),
         _ => Ok(()),
     })
     .is_err()

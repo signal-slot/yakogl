@@ -441,6 +441,13 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa
       Rosenzweig and Copyright (C) 2025 Arm Ltd. (bifrost_nir.c);
       Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_tex.rs: transcribed from
+      src/compiler/nir/nir_lower_tex.c (nir_lower_tex with the options of
+      st_finalize_nir and pan_preprocess_nir: project_src, the zero LOD,
+      lower_zero_lod, nir_lower_txs_lod) and nir.c (the texture
+      instruction's predicates). Copyright (C) 2015 Broadcom, Copyright
+      (C) 2023 Valve Corporation (nir_lower_tex.c); Copyright (C) 2014
+      Intel Corporation (nir.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/snir/lower_packed_varyings.rs: transcribed
       from src/compiler/glsl/gl_nir_lower_packed_varyings.c (the rewrite of
       gl_nir_lower_packed_varyings for scalar and vector varyings) and
