@@ -460,6 +460,13 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("special", 0)?.put("round", 0)?.put("clamp", i.clamp as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
+        Op::LdexpF32 => {
+            f = Fill::new(IsaOp::LdexpF32);
+            let a = &i.src[0];
+            f.put("src0", src_byte(a)?)?.put("neg0", a.neg as u32)?.put("abs0", a.abs as u32)?;
+            f.put("src1", src_byte(&i.src[1])?)?.put("inf", 0)?.put("round", 0)?;
+            alu_dest(&mut f, i, "dest_width")?;
+        }
         Op::FexpF32 => {
             f = Fill::new(IsaOp::FexpF32);
             let x = &i.src[1];
@@ -1074,6 +1081,14 @@ mod tests {
     fn iadd_u32_saturate_is_byte_equal_to_mesa_26_2_1() {
         /* IADD.u32.saturate r4, r4^, 0x1000000.b3 */
         assert_eq!(pack(Op::IaddU32Sat, 4, &[last(4), lut(4).swz(Swz::B3)]), 0x00a0c4005c00c444);
+    }
+
+    /// `deqp_intval3_rsg_exp76_fs.expect.json`'s `fs.fragment`, Mesa
+    /// 26.2.1: `ldexp(1.0, e)` of an int uniform.
+    #[test]
+    fn ldexp_is_byte_equal_to_mesa_26_2_1() {
+        /* LDEXP.f32 r2, 0x3F800000, u2.w0 */
+        assert_eq!(pack(Op::LdexpF32, 2, &[lut(16), Src::of(Idx::Uniform(4))]), 0x00a4c200000684d0);
     }
 
     #[test]

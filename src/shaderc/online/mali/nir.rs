@@ -2316,6 +2316,7 @@ impl<'s> Nir<'s> {
                 | Alu::Flog2
                 | Alu::Fexp2
                 | Alu::Fpow
+                | Alu::Ldexp
                 | Alu::Fddx
                 | Alu::Fddy => return Err(MaliError::ConstantFold),
                 Alu::F2f16

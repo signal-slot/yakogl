@@ -3358,6 +3358,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::FsinTableU6 => "FSIN_TABLE_U6",
         O::FcosTableU6 => "FCOS_TABLE_U6",
         O::FmaRscaleF32 => "FMA_RSCALE_F32",
+        O::LdexpF32 => "LDEXP_F32",
         O::FrexpeF32 { .. } => "FREXPE_F32",
         O::FaddLscaleF32 => "FADD_LSCALE_F32",
         O::FlogdF32 => "FLOGD_F32",
@@ -3414,7 +3415,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
 
 /// Every op of [`bir::Op`], one value per variant (each width of LD_PKA);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 106] = {
+const ALL_OPS: [bir::Op; 107] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3468,6 +3469,7 @@ const ALL_OPS: [bir::Op; 106] = {
         O::FsinTableU6,
         O::FcosTableU6,
         O::FmaRscaleF32,
+        O::LdexpF32,
         O::FrexpeF32 { log: false },
         O::FaddLscaleF32,
         O::FlogdF32,

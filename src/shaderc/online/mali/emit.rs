@@ -203,6 +203,9 @@ pub enum Alu {
     /// `bi_lower_bit_size` leaves it (`bi_fpow_32`: `bi_flog2_32` of `a`,
     /// then `bi_fexp_32` of `b` scaled by that log; gm2_fsarith_1).
     Fpow,
+    /// `ldexp(a, e)` of an fp32 value and an integer (`LDEXP.f32`,
+    /// bifrost_compile.c:2957-2960).
+    Ldexp,
     /// `ddx` / `ddy` of one 16-bit lane of a mediump fragment shader (the
     /// fine form; `bi_emit_derivative`): `CLPER.i32.subgroup4.xor` of the
     /// lane's neighbour (lane ^ 1, lane ^ 2), `FADD.v2f16 n, a.neg`, then the
@@ -561,7 +564,7 @@ pub const ROWS: [(Row, &str); 104] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 17] = [
+pub const NIR_ROWS: [(Row, &str); 18] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -595,6 +598,9 @@ pub const NIR_ROWS: [(Row, &str); 17] = [
      * `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`) */
     (row(Alu::Umin, 32, 1), "nir_op_umin: CSEL.u32.lt a, b, a, b"),
     (row(Alu::Insert16(1), 32, 1), "nir_op_insert_u16(a, 1): MKVEC.v2i16 #0.h0, a.h0"),
+    /* `ldexp` of a constant by an int uniform (tools/mali/testdata/
+     * deqp_intval3_rsg_exp76_fs: `LDEXP.f32 r2, 0x3F800000, u2.w0`) */
+    (row(Alu::Ldexp, 32, 1), "nir_op_ldexp: LDEXP.f32"),
     /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
     (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
 ];
@@ -786,6 +792,8 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Fcos, 32, 1) => fsincos(p, s[0], true)?,
         (Alu::Fexp2, 32, 1) => fexp2(p, s[0], ONE)?,
         (Alu::Flog2, 32, 1) => flog2(p, s[0])?,
+        /* `bi_ldexp_to(b, 32, dst, s0, s1)` (:2957-2960) */
+        (Alu::Ldexp, 32, 1) => ins(p, Op::LdexpF32, &s[..2])?,
         (Alu::Fmin, 16, 2) => ins(p, Op::FminV2f16, &s[..2])?,
         (Alu::Frsq, 16, 1) => ins(p, Op::FrsqF16, &[lone(s[0])])?,
         (Alu::Frcp, 16, 1) => ins(p, Op::FrcpF16, &[lone(s[0])])?,

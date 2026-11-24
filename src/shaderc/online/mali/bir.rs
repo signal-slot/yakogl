@@ -517,6 +517,10 @@ pub enum Op {
     /// `FMA_RSCALE.f32 dest, a, b, c, scale`: `a * b + c` scaled by 2^scale
     /// (an integer source; `bi_fexp_32`, `bi_lower_fsincos_32`).
     FmaRscaleF32,
+    /// `LDEXP.f32 dest, a, e`: `a * 2^e`, `e` an integer (`nir_op_ldexp`,
+    /// `bi_ldexp_to`, bifrost_compile.c:2957-2960; no rounding mode, no
+    /// infinity handling).
+    LdexpF32,
     /// `FREXPE.f32 dest, x` with `special` `.log` (`log`) or none: the
     /// exponent of `x` as an integer (`bi_flog2_32`).
     FrexpeF32 {
@@ -928,6 +932,9 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         /* FEXP: the fixed-point integer, then the float */
         (Op::FexpF32, 0) => info(false, false, false, false, 32),
         (Op::FexpF32, 1) => info(true, false, false, false, 32),
+        /* LDEXP: the float (absneg, no swizzle), then the integer */
+        (Op::LdexpF32, 0) => info(true, false, false, false, 32),
+        (Op::LdexpF32, 1) => info(false, false, false, false, 32),
         /* a pseudo-op (IR_pseudo.xml:139-147: a plain source) */
         (Op::FclampF32, 0) => info(false, false, false, false, 32),
         (Op::FclampV2f16, 0) => info(false, false, false, false, 16),
@@ -1137,6 +1144,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::FminV2f16
         | Op::FaddLscaleF32
         | Op::FexpF32
+        | Op::LdexpF32
         | Op::IaddS32
         | Op::IaddU32Sat
         | Op::IsubS32
