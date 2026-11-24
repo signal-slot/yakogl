@@ -49,6 +49,7 @@
 pub mod builtins;
 #[cfg(test)]
 mod cf_tests;
+pub mod clone;
 pub mod deref;
 pub mod divergence_analysis;
 pub mod fold;
@@ -72,6 +73,7 @@ pub mod io_offset;
 pub mod io_vs;
 #[cfg(test)]
 mod io_vs_tests;
+pub mod lcssa;
 pub mod link_uniforms;
 pub mod link_varyings;
 #[cfg(test)]
@@ -121,6 +123,7 @@ pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
 pub mod print;
+pub mod regs;
 pub mod remove_dead_variables;
 pub mod rows;
 pub mod rules;
@@ -697,12 +700,15 @@ pub enum CfKind {
         control: u8,
     },
     /// `control` is `nir_loop_control`; `cont` is empty without a continue
-    /// construct.
+    /// construct. `do_while` and `partially_unrolled` are the flags the
+    /// loop passes set (nir.h `nir_loop`).
     Loop {
         body: CfList,
         cont: CfList,
         control: u8,
         divergent_break: bool,
+        do_while: bool,
+        partially_unrolled: bool,
     },
 }
 
@@ -1853,7 +1859,9 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     /// `nir_instr_remove` (nir.c:1363-1376): unlink the sources and take
     /// the instruction out of its block's list. Its def keeps its index
-    /// and its uses (the caller rewrites them first, as in Mesa).
+    /// and its uses (the caller rewrites them first, as in Mesa). A jump's
+    /// block takes the successors it has without one
+    /// (`nir_handle_remove_jump`, nir_control_flow.c:532-538).
     pub fn instr_remove(&mut self, i: InstrId) {
         debug_assert!(self.instr(i).linked);
         if !self.instr(i).linked {
@@ -1881,6 +1889,9 @@ impl<'r, 'a> Shader<'r, 'a> {
         ins.prev = InstrId::NONE;
         ins.next = InstrId::NONE;
         ins.linked = false;
+        if matches!(self.instr(i).kind, Kind::Jump { .. }) {
+            self.handle_remove_jump(block);
+        }
     }
 
     /// `nir_instr_move` (nir.c:1312-1342): remove and insert again, so the
@@ -2722,7 +2733,14 @@ impl<'r, 'a> Shader<'r, 'a> {
             .push(
                 self.arena,
                 Cf {
-                    kind: CfKind::Loop { body: empty, cont: empty, control: 0, divergent_break: true },
+                    kind: CfKind::Loop {
+                        body: empty,
+                        cont: empty,
+                        control: 0,
+                        divergent_break: true,
+                        do_while: false,
+                        partially_unrolled: false,
+                    },
                     parent: CfId::NONE,
                     prev: CfId::NONE,
                     next: CfId::NONE,
@@ -2780,6 +2798,77 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.unlink_block_successors(b);
         self.metadata_preserve(metadata::NONE);
         self.link_blocks(b, target, BlockId::NONE)
+    }
+
+    /// `nir_handle_remove_jump` (nir_control_flow.c:519-538): the block
+    /// leaves its successors (and their phis) and takes the ones it has
+    /// without a jump. Out of scratch, the undef phi sources of
+    /// `block_add_normal_succs` are not made; that cannot happen in a pass
+    /// whose scratch held the jump.
+    fn handle_remove_jump(&mut self, b: BlockId) {
+        for s in self.block(b).succ {
+            if !s.is_none() {
+                self.remove_phi_src(s, b);
+            }
+        }
+        self.unlink_block_successors(b);
+        let _ = self.block_add_normal_succs(b);
+        self.metadata_preserve(metadata::NONE);
+    }
+
+    /// `block_add_normal_succs` (nir_control_flow.c:253-305): the
+    /// successors of a block that does not end in a jump, with undef phi
+    /// sources for it there (`nir_insert_phi_undef`, :212-225).
+    fn block_add_normal_succs(&mut self, b: BlockId) -> Result<(), MaliError> {
+        let c = self.block(b).cf;
+        let next = self.cf(c).next;
+        let parent = self.cf(c).parent;
+        if next.is_none() {
+            if parent.is_none() {
+                let end = self.imp.end_block;
+                return self.link_blocks(b, end, BlockId::NONE);
+            }
+            let target = match self.cf(parent).kind {
+                CfKind::If { .. } => match self.cf(self.cf(parent).next).kind {
+                    CfKind::Block(n) => n,
+                    _ => return Err(MaliError::ControlFlow),
+                },
+                CfKind::Loop { body, .. } => self.cf_tree_first(body.first),
+                CfKind::Block(_) => return Err(MaliError::ControlFlow),
+            };
+            self.link_blocks(b, target, BlockId::NONE)?;
+            return self.insert_phi_undef(target, b);
+        }
+        match self.cf(next).kind {
+            CfKind::If { .. } => {
+                let ib = self.if_blocks(next);
+                self.link_blocks(b, ib.first_then, ib.first_else)?;
+                self.insert_phi_undef(ib.first_then, b)?;
+                self.insert_phi_undef(ib.first_else, b)
+            }
+            CfKind::Loop { .. } => {
+                let first = self.cf_tree_first(next);
+                self.link_blocks(b, first, BlockId::NONE)?;
+                self.insert_phi_undef(first, b)
+            }
+            CfKind::Block(_) => Ok(()),
+        }
+    }
+
+    /// `nir_insert_phi_undef` (nir_control_flow.c:212-225): each phi of
+    /// `b` reads an undef (made at the top of the impl) from `pred`.
+    fn insert_phi_undef(&mut self, b: BlockId, pred: BlockId) -> Result<(), MaliError> {
+        let mut phi = self.block(b).first;
+        while !phi.is_none() && matches!(self.instr(phi).kind, Kind::Phi) {
+            let (comps, bits) = (self.def(self.instr(phi).def).comps, self.def(self.instr(phi).def).bits);
+            let u = self.undef_create(comps, bits)?;
+            let at = self.before_cf_list(self.imp.body);
+            self.instr_insert(at, u)?;
+            let ud = self.instr(u).def;
+            self.phi_add_src(phi, pred, ud)?;
+            phi = self.instr(phi).next;
+        }
+        Ok(())
     }
 
     /// `nir_index_blocks` (nir.c:2176-2190): blocks in program order, the
