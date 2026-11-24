@@ -6,7 +6,7 @@
 
 use super::parse::check;
 use super::Stage;
-use super::{opt_constant_folding, opt_dce, opt_loop};
+use super::{opt_constant_folding, opt_dce, opt_if, opt_loop, Shader};
 
 /// deqp_loops2_fs_disc_always (fragment), the 2nd nir_opt_dce.
 #[test]
@@ -24,6 +24,12 @@ fn two_terminators_merge() {
 #[test]
 fn the_initial_break_is_peeled() {
     check(Stage::Fragment, PEEL_BEFORE, Some(PEEL_AFTER), &mut opt_loop::opt_loop);
+}
+
+/// (fragment), the 1st nir_opt_if (`gl_nir_opts`, no option).
+#[test]
+fn an_alu_of_a_header_phi_is_split() {
+    check(Stage::Fragment, SPLIT_BEFORE, Some(SPLIT_AFTER), &mut |sh: &mut Shader| opt_if::opt_if(sh, 0));
 }
 
 /// 2nd nir_opt_constant_folding (after the loop's unroll).
@@ -303,6 +309,91 @@ const PEEL_AFTER: &str = r"impl main {
                 @store_deref (%16, %15) (wrmask=xyzw, access=none)
                 // succs: b9
     block b9:
+}
+";
+const SPLIT_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_three (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = load_const (0x00000002)
+    32     %3 = deref_var &v_coords (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16x4   %6 = phi b0: %5, b4: %13
+        32     %7 = phi b0: %0 (0x0), b4: %8
+        32     %8 = iadd %7, %1 (0x1)
+        32     %9 = deref_var &ui_three (uniform mediump int)
+        32    %10 = @load_deref (%9) (access=none)
+        1     %11 = ige %7, %10
+                    // succs: b2 b3
+        if %11 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        1     %12 = ilt %8, %2 (0x2)
+        16x4  %13 = bcsel %12.xxxx, %6.yzwx, %6
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    16    %14 = load_const (0x3c00 = 1.000000)
+    32    %15 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %16 = vec4 %6.x, %6.y, %6.z, %14 (0x3c00)
+    32x4  %17 = f2f32 %16
+                @store_deref (%15, %17) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+";
+const SPLIT_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = load_const (0x00000002)
+    32     %3 = deref_var &v_coords (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    32     %6 = iadd %0 (0x0), %1 (0x1)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16x4   %7 = phi b0: %5, b4: %14
+        32     %8 = phi b0: %0 (0x0), b4: %9
+        32     %9 = phi b0: %6, b4: %15
+        32    %10 = deref_var &ui_three (uniform mediump int)
+        32    %11 = @load_deref (%10) (access=none)
+        1     %12 = ige %8, %11
+                    // succs: b2 b3
+        if %12 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        1     %13 = ilt %9, %2 (0x2)
+        16x4  %14 = bcsel %13.xxxx, %7.yzwx, %7
+        32    %15 = iadd %9, %1 (0x1)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    16    %16 = load_const (0x3c00 = 1.000000)
+    32    %17 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %18 = vec4 %7.x, %7.y, %7.z, %16 (0x3c00)
+    32x4  %19 = f2f32 %18
+                @store_deref (%17, %19) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
 }
 ";
 const DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)

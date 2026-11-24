@@ -280,7 +280,9 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
             run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
             run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
         }
-        progress |= run.pass(sh, "nir_opt_if", |sh| opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE))?;
+        progress |= run.pass(sh, "nir_opt_if", |sh| {
+            opt_if::opt_if(sh, opt_if::OPTIMIZE_PHI_TRUE_FALSE | opt_if::AVOID_64BIT_PHIS)
+        })?;
         progress |= run.guard(sh, "nir_opt_phi_to_bool", no_phi)?;
         progress |= run.guard(sh, "nir_opt_loop_unroll", no_loop)?;
         progress |= run.pass(sh, "nir_opt_remove_phis", opt_remove_phis::opt_remove_phis)?;
