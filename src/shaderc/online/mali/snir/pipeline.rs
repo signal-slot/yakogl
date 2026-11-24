@@ -1299,12 +1299,43 @@ fn lower_noperspective_vs(sh: &mut Shader) -> R<bool> {
     Ok(true)
 }
 
+/// `resize_bool_alu_source` (pan_nir_lower_bool_to_bitsize.c:42-64):
+/// source `k` of `alu`, a boolean of another size than `bits`, becomes an
+/// `i2iN` of it (of its swizzled `mov` when the swizzle is not the
+/// identity, `nir_ssa_for_alu_src`), read with the identity swizzle.
+fn resize_bool_alu_source(sh: &mut Shader, alu: InstrId, k: u32, bits: u8) -> R<()> {
+    let s = sh.instr_src(alu, k);
+    let d = sh.src_def(s);
+    if sh.def(d).bits == bits {
+        return Ok(());
+    }
+    let op = match bits {
+        32 => NirOp::I2i32,
+        16 => NirOp::I2i16,
+        8 => NirOp::I2i8,
+        _ => return refuse("pan_nir_lower_bool_to_bitsize", "a boolean of another size than 8, 16 or 32 bits"),
+    };
+    let comps = sh.ssa_alu_instr_src_components(alu, k) as u8;
+    let swizzle = sh.src(s).swizzle;
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(alu));
+    let v = super::nir_builder::mov_alu(&mut b, super::AluSrc { def: d, swizzle }, comps)?;
+    let new = b.alu(op, &[v.into()])?;
+    sh.src_rewrite(s, new);
+    let mut identity = [0u8; 16];
+    for (j, c) in identity.iter_mut().enumerate() {
+        *c = j as u8;
+    }
+    sh.src_mut(s).swizzle = identity;
+    Ok(())
+}
+
 /// `pan_nir_lower_bool_to_bitsize` (pan_nir_lower_bool_to_bitsize.c:
 /// 112-318): every 1-bit def becomes 32-bit, a compare its `_pan` twin
 /// (whose result is the canonical boolean of its sources' size), `bcsel`
 /// `bcsel_pan`, `b2b1` a `mov`, `b2b32` an `i2i32`, a 1-bit constant 0 or
-/// ~0. Refused: a boolean source of another size than the canonical one
-/// (`resize_bool_alu_source` would convert it), a phi.
+/// ~0. A boolean source of another size than the canonical one (or than
+/// a `bcsel`'s value) is converted first (`resize_bool_alu_source`).
+/// Refused: a phi.
 fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
     const PASS: &str = "pan_nir_lower_bool_to_bitsize";
     super::nir_builder::instructions_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| match sh.instr(i).kind {
@@ -1312,13 +1343,16 @@ fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
             let def = sh.instr(i).def;
             let n = op.info().num_inputs as u32;
             let src_bits = |sh: &Shader, k: u32| sh.def(sh.src_def(sh.instr_src(i, k))).bits;
-            let canonical = |sh: &Shader, start: u32| -> R<()> {
-                /* make_sources_canonical: the first non-constant source's size */
-                let is_const =
-                    |k| matches!(sh.instr(sh.def_instr(sh.src_def(sh.instr_src(i, k)))).kind, Kind::LoadConst { .. });
-                let bits = (start..n).find(|&k| !is_const(k)).map(|k| src_bits(sh, k)).unwrap_or(src_bits(sh, start));
-                if (start..n).any(|k| src_bits(sh, k) != bits) {
-                    return refuse(PASS, "a boolean source of another bit size (an i2iN conversion)");
+            /* make_sources_canonical (:66-86): the first non-constant
+             * source's size */
+            let canonical = |sh: &mut Shader, start: u32| -> R<()> {
+                let is_const = |sh: &Shader, k| {
+                    matches!(sh.instr(sh.def_instr(sh.src_def(sh.instr_src(i, k)))).kind, Kind::LoadConst { .. })
+                };
+                let bits =
+                    (start..n).find(|&k| !is_const(sh, k)).map(|k| src_bits(sh, k)).unwrap_or(src_bits(sh, start));
+                for k in start..n {
+                    resize_bool_alu_source(sh, i, k, bits)?;
                 }
                 Ok(())
             };
@@ -1340,8 +1374,9 @@ fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
                 NirOp::Bcsel => {
                     if sh.def(def).bits == 1 {
                         canonical(sh, 0)?;
-                    } else if src_bits(sh, 0) != sh.def(def).bits {
-                        return refuse(PASS, "a bcsel condition of another bit size (an i2iN conversion)");
+                    } else {
+                        let bits = sh.def(def).bits;
+                        resize_bool_alu_source(sh, i, 0, bits)?;
                     }
                 }
                 _ => {}
@@ -2440,5 +2475,84 @@ decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 
 }
 ";
         parse::check(Stage::Vertex, BEFORE, Some(AFTER), &mut opt_dead_cf::opt_dead_cf);
+    }
+
+    /// A 32-bit `bcsel` of a 16-bit comparison takes an `i2i32` of it
+    /// (`resize_bool_alu_source`). deqp_arith_op_selection_select_fs_highp
+    /// (fragment), its pan_nir_lower_bool_to_bitsize.
+    #[test]
+    fn a_bcsel_condition_takes_the_size_of_its_value() {
+        const BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xy, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000010 = 0.000000 = 16)
+    32x2   %2 = @load_var_buf_pan (%1 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32x4   %4 = @load_var_buf_pan (%3 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    16     %5 = f2f16 %4.z
+    16     %6 = load_const (0x0000 = 0.000000)
+    1      %7 = flt %6 (0.000000), %5 // preserve:inf
+    32     %8 = bcsel %7, %2.x, %2.y
+    16     %9 = f2f16 %8
+    16    %10 = load_const (0x3c00 = 1.000000)
+    16x2  %11 = vec2 %9, %6 (0x0)
+    16    %12 = load_const (0x3800 = 0.500000)
+    16x2  %13 = ffma %11, %12 (0.500000).xx, %12 (0.500000).xx
+    32    %14 = @load_cumulative_coverage_pan
+    32    %15 = @atest_pan (%14, %10 (1.000000))
+    16x4  %16 = vec4 %13.x, %13.y, %12 (0x3800), %10 (0x3c00)
+    64    %17 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%15, %17, %16) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+        const AFTER: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none mediump vec4 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR1 (VARYING_SLOT_VAR1.xy, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %1 = load_const (0x00000010 = 0.000000 = 16)
+    32x2   %2 = @load_var_buf_pan (%1 (0x10), %0) (src_type=float32, io location=33 slots=1)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32x4   %4 = @load_var_buf_pan (%3 (0x0), %0) (src_type=float32, io location=32 slots=1)
+    16     %5 = f2f16 %4.z
+    16     %6 = load_const (0x0000 = 0.000000)
+    16     %7 = flt_pan %6 (0.000000), %5 // preserve:inf
+    32     %8 = i2i32 %7
+    32     %9 = bcsel_pan %8, %2.x, %2.y
+    16    %10 = f2f16 %9
+    16    %11 = load_const (0x3c00 = 1.000000)
+    16x2  %12 = vec2 %10, %6 (0x0)
+    16    %13 = load_const (0x3800 = 0.500000)
+    16x2  %14 = ffma %12, %13 (0.500000).xx, %13 (0.500000).xx
+    32    %15 = @load_cumulative_coverage_pan
+    32    %16 = @atest_pan (%15, %11 (1.000000))
+    16x4  %17 = vec4 %14.x, %14.y, %13 (0x3800), %11 (0x3c00)
+    64    %18 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%16, %18, %17) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+        parse::check(Stage::Fragment, BEFORE, Some(AFTER), &mut lower_bool_to_bitsize);
     }
 }
