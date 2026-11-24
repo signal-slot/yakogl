@@ -29,17 +29,21 @@
 //! ([`Shader::instr_free_and_dce`]), and the walk goes on with the first new
 //! instruction.
 //!
+//! A texture instruction folds as `try_fold_tex` (:535-594) folds it: a
+//! constant texture or sampler offset moves into its index, a `txb` of
+//! the constant bias 0 is a `tex`, a `txd` of constant zero derivatives a
+//! `txl` of LOD 0, and a texel offset of constant zeros goes.
+//!
 //! Refused by name, before the shader changes: an operation `eval` does
 //! not have ([`fold::REFUSED`]) whose sources are all constants or ALU
-//! results (it could become foldable during the walk), and a texture
-//! instruction with a source the texture folds read (`txb`, `txd`, a
-//! texture, sampler or texel offset; `try_fold_tex`, :573-594). The other
+//! results (it could become foldable during the walk). The other
 //! intrinsics the C folds (`demote_if`, `terminate_if`, `load_constant`,
 //! derivatives, votes, shuffles, ballots, the per-vertex and per-primitive
 //! IO) are not in the generated table, and a `load_deref` folds only from a
 //! `nir_var_mem_constant` variable, a mode the core has none of.
 
 use super::super::MaliError;
+use super::nir_builder::{scalar_as_const, scalar_chase_movs};
 use super::print::io_offset_src_number;
 use super::{
     fold, metadata, op_is_vec, AluType, Builder, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp,
@@ -231,6 +235,117 @@ fn try_fold_io(sh: &mut Shader, i: InstrId, op: NirIntrinsic) -> R<Folded> {
     Ok(if progress { Folded::Progress } else { Folded::None })
 }
 
+/// A source's def as a load_const of one component: its value
+/// (`nir_src_is_const` with `nir_src_as_uint`).
+fn src_const(sh: &Shader, d: DefId) -> Option<u64> {
+    as_load_const(sh, d).filter(|_| sh.def(d).comps == 1).map(|lc| sh.const_values(lc)[0])
+}
+
+/// A constant's component as a float (`nir_const_value_as_float`,
+/// nir.c:1586-1596).
+fn const_as_float(v: u64, bits: u8) -> f64 {
+    match bits {
+        16 => super::fold_helpers::half_to_float(v as u16) as f64,
+        32 => f32::from_bits(v as u32) as f64,
+        _ => f64::from_bits(v),
+    }
+}
+
+/// `try_fold_tex_offset` (:535-550): a constant texture or sampler offset
+/// is added to the index and goes.
+fn try_fold_tex_offset(sh: &mut Shader, i: InstrId, n: u32, t: TexSrcType) -> bool {
+    let Some(k) = sh.tex_src_index(i, t) else { return false };
+    let Some(v) = src_const(sh, sh.src_def(sh.instr_src(i, k))) else { return false };
+    let tex = sh.tex_mut(n);
+    let index = if t == TexSrcType::TextureOffset { &mut tex.texture_index } else { &mut tex.sampler_index };
+    *index = index.wrapping_add(v as u32);
+    sh.tex_remove_src(i, k);
+    true
+}
+
+/// `try_fold_txb_to_tex` (:472-494): a bias of the constant 0 goes and
+/// the `txb` is a `tex`.
+fn try_fold_txb_to_tex(sh: &mut Shader, i: InstrId, n: u32) -> bool {
+    let Some(k) = sh.tex_src_index(i, TexSrcType::Bias) else { return false };
+    let d = sh.src_def(sh.instr_src(i, k));
+    match src_const(sh, d) {
+        Some(v) if const_as_float(v, sh.def(d).bits) == 0.0 => {
+            sh.tex_remove_src(i, k);
+            sh.tex_mut(n).op = TexOp::Tex;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// `try_fold_txd_to_txl` (:496-533): derivatives of constant zeros (and
+/// no minimum LOD) go, and the `txd` is a `txl` of the integer LOD 0.
+fn try_fold_txd_to_txl(sh: &mut Shader, i: InstrId, n: u32) -> R<bool> {
+    let (Some(dx), Some(dy)) = (sh.tex_src_index(i, TexSrcType::Ddx), sh.tex_src_index(i, TexSrcType::Ddy)) else {
+        return Ok(false);
+    };
+    if sh.tex_src_index(i, TexSrcType::MinLod).is_some() {
+        return Ok(false);
+    }
+    for k in [dx, dy] {
+        let d = sh.src_def(sh.instr_src(i, k));
+        let Some(lc) = as_load_const(sh, d) else { return Ok(false) };
+        let bits = sh.def(d).bits;
+        if sh.const_values(lc).iter().any(|&v| const_as_float(v, bits) != 0.0) {
+            return Ok(false);
+        }
+    }
+    let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
+    b.sh.tex_steal_src(i, TexSrcType::Ddx);
+    b.sh.tex_steal_src(i, TexSrcType::Ddy);
+    let lod = b.imm(32, 0)?;
+    sh.tex_add_src(i, TexSrcType::Lod, lod)?;
+    sh.tex_mut(n).op = TexOp::Txl;
+    Ok(true)
+}
+
+/// `try_fold_texel_offset_src` (:552-571): a texel offset whose every
+/// component (`nir_tex_instr_src_size`, nir.c:3709-3714) resolves to the
+/// constant 0 goes.
+fn try_fold_texel_offset_src(sh: &mut Shader, i: InstrId, n: u32) -> bool {
+    let Some(k) = sh.tex_src_index(i, TexSrcType::Offset) else { return false };
+    let tex = sh.tex(n);
+    let size = tex.coord_components - tex.is_array as u8;
+    let d = sh.src_def(sh.instr_src(i, k));
+    for c in 0..size {
+        let (cd, cc) = scalar_chase_movs(sh, d, c);
+        if scalar_as_const(sh, cd, cc).map(|v| v & mask(sh.def(cd).bits)) != Some(0) {
+            return false;
+        }
+    }
+    sh.tex_remove_src(i, k);
+    true
+}
+
+/// The bits of a component of `bits` (`nir_scalar_as_uint`).
+fn mask(bits: u8) -> u64 {
+    if bits >= 64 {
+        !0
+    } else {
+        (1u64 << bits) - 1
+    }
+}
+
+/// `try_fold_tex` (:573-594).
+fn try_fold_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<Folded> {
+    let mut progress = false;
+    progress |= try_fold_tex_offset(sh, i, n, TexSrcType::TextureOffset);
+    progress |= try_fold_tex_offset(sh, i, n, TexSrcType::SamplerOffset);
+    if sh.tex(n).op == TexOp::Txb {
+        progress |= try_fold_txb_to_tex(sh, i, n);
+    }
+    if sh.tex(n).op == TexOp::Txd {
+        progress |= try_fold_txd_to_txl(sh, i, n)?;
+    }
+    progress |= try_fold_texel_offset_src(sh, i, n);
+    Ok(if progress { Folded::Progress } else { Folded::None })
+}
+
 /// `try_fold_instr` (:596-610).
 fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
     match sh.instr(i).kind {
@@ -246,7 +361,7 @@ fn try_fold_instr(sh: &mut Shader, i: InstrId) -> R<Folded> {
             }
             _ => Ok(Folded::None),
         },
-        /* Refused by `check` when a texture fold could apply. */
+        Kind::Tex(n) => try_fold_tex(sh, i, n),
         _ => Ok(Folded::None),
     }
 }
@@ -261,31 +376,13 @@ fn check(sh: &Shader) -> R<()> {
     let mut b = sh.start_block();
     while !b.is_none() {
         for i in sh.block_instrs(b) {
-            match sh.instr(i).kind {
-                Kind::Alu { op, .. } => {
-                    let bits = fold_bit_size(sh, i, op);
-                    if let Some(&(_, _, why)) = fold::REFUSED.iter().find(|r| r.0 == op && r.1 == bits) {
-                        if sh.instr_srcs(i).all(|s| may_be_constant(sh, sh.src_def(s))) {
-                            return Err(PassError::Refused { pass: PASS, shape: why });
-                        }
+            if let Kind::Alu { op, .. } = sh.instr(i).kind {
+                let bits = fold_bit_size(sh, i, op);
+                if let Some(&(_, _, why)) = fold::REFUSED.iter().find(|r| r.0 == op && r.1 == bits) {
+                    if sh.instr_srcs(i).all(|s| may_be_constant(sh, sh.src_def(s))) {
+                        return Err(PassError::Refused { pass: PASS, shape: why });
                     }
                 }
-                Kind::Tex(n) => {
-                    let folds = matches!(sh.tex(n).op, TexOp::Txb | TexOp::Txd)
-                        || sh.instr_srcs(i).any(|s| {
-                            matches!(
-                                sh.src(s).tex_src_type,
-                                TexSrcType::TextureOffset | TexSrcType::SamplerOffset | TexSrcType::Offset
-                            )
-                        });
-                    if folds {
-                        return Err(PassError::Refused {
-                            pass: PASS,
-                            shape: "a texture fold (txb, txd, a texture, sampler or texel offset)",
-                        });
-                    }
-                }
-                _ => {}
             }
         }
         b = sh.block_cf_tree_next(b);
@@ -344,9 +441,8 @@ mod tests {
     extern crate std;
 
     use super::super::parse::{check, run};
-    use super::super::{AluType, Builder, PassError, SamplerDim, Shader, Stage, Tex, TexOp, TexSrcType};
+    use super::super::{PassError, Stage};
     use super::opt_constant_folding;
-    use crate::shaderc::online::arena::Arena;
 
     /// A conversion of a constant vector becomes the converted constant,
     /// and the old constant goes with it. gm2_locals_scalar (fragment), the
@@ -401,49 +497,86 @@ mod tests {
         );
     }
 
-    /// A `txb` is refused (the texture folds are not ported).
+    /// The texture folds (`try_fold_tex`, :573-594), on hand-made
+    /// shaders: a `txb` of the constant bias 0 is a `tex` (the constant
+    /// stays for nir_opt_dce); a `txb` of another bias is left; a `txd`
+    /// of constant zero derivatives is a `txl` of the integer LOD 0 made
+    /// before it; a constant texture offset goes into the index and a
+    /// texel offset of zeros goes.
     #[test]
-    fn a_texture_fold_is_refused() {
-        let mut buf = std::vec![0u8; 1 << 16];
-        let arena = Arena::new(&mut buf);
-        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
-        let at = sh.after_impl();
-        let mut b = Builder::at(&mut sh, at);
-        let coord = b.load_const(32, &[0, 0]).unwrap();
-        let bias = b.imm_f32(0.0).unwrap();
-        let tex = Tex {
-            op: TexOp::Txb,
-            dim: SamplerDim::D2,
-            dest_type: AluType::FLOAT32,
-            coord_components: 2,
-            is_array: false,
-            is_shadow: false,
-            is_new_style_shadow: false,
-            is_sparse: false,
-            component: 0,
-            array_is_lowered_cube: false,
-            is_gather_implicit_lod: false,
-            skip_helpers: false,
-            tg4_offsets: [[0; 2]; 4],
-            texture_non_uniform: false,
-            sampler_non_uniform: false,
-            embedded_sampler: false,
-            offset_non_uniform: false,
-            can_speculate: false,
-            texture_index: 0,
-            sampler_index: 0,
-            backend_flags: 0,
-        };
-        let i = b.sh.tex_create(tex, &[(TexSrcType::Coord, coord), (TexSrcType::Bias, bias)], 4, 32).unwrap();
-        b.insert(i).unwrap();
-        assert_eq!(
-            opt_constant_folding(&mut sh),
-            Err(PassError::Refused {
-                pass: "nir_opt_constant_folding",
-                shape: "a texture fold (txb, txd, a texture, sampler or texel offset)"
-            })
-        );
+    fn the_texture_folds() {
+        check(Stage::Fragment, TXB_ZERO, Some(TXB_ZERO_AFTER), &mut opt_constant_folding);
+        check(Stage::Fragment, TXB_HALF, None, &mut opt_constant_folding);
+        check(Stage::Fragment, TXD_ZERO, Some(TXD_ZERO_AFTER), &mut opt_constant_folding);
+        check(Stage::Fragment, OFFSETS, Some(OFFSETS_AFTER), &mut opt_constant_folding);
     }
+
+    const TXB_ZERO: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32x4  %2 = (float32)txb %0 (0.500000, 0.500000) (coord), %1 (0.000000) (bias), 0 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const TXB_ZERO_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32    %1 = load_const (0x00000000 = 0.000000)
+    32x4  %2 = (float32)tex %0 (0.500000, 0.500000) (coord), 0 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const TXB_HALF: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32    %1 = load_const (0x3f000000 = 0.500000)
+    32x4  %2 = (float32)txb %0 (0.500000, 0.500000) (coord), %1 (0.500000) (bias), 0 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const TXD_ZERO: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32x2  %1 = load_const (0x00000000, 0x80000000) = (0.000000, -0.000000)
+    32x4  %2 = (float32)txd %0 (0.500000, 0.500000) (coord), %1 (0.000000, -0.000000) (ddx), %1 (0.000000, -0.000000) (ddy), 0 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const TXD_ZERO_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32x2  %1 = load_const (0x00000000, 0x80000000) = (0.000000, -0.000000) = (+0, -2147483648) = (0, 2147483648)
+    32    %2 = load_const (0x00000000 = 0.000000)
+    32x4  %3 = (float32)txl %0 (0.500000, 0.500000) (coord), %2 (0.000000) (lod), 0 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const OFFSETS: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32    %1 = load_const (0x00000002)
+    32x2  %2 = load_const (0x00000000, 0x00000000)
+    32x4  %3 = (float32)tex %0 (0.500000, 0.500000) (coord), %1 (0x2) (texture_offset), %2 (0x0, 0x0) (offset), 1 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
+    const OFFSETS_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x3f000000, 0x3f000000) = (0.500000, 0.500000)
+    32    %1 = load_const (0x00000002 = 0.000000)
+    32x2  %2 = load_const (0x00000000, 0x00000000) = (0.000000, 0.000000)
+    32x4  %3 = (float32)tex %0 (0.500000, 0.500000) (coord), 3 (texture), 0 (sampler), 2D
+               // succs: b1
+    block b1:
+}
+";
 
     const LOCALS_BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump float v (VARYING_SLOT_VAR0.x, 0, 0)
 decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
