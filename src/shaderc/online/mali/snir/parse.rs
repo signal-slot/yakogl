@@ -893,7 +893,10 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let Some((p, r)) = r.split_once(")[") else { return unread("a `deref_array` line") };
             let parent = self.def(num(p, "a `deref_array` parent")?)?;
             let idx = r.split(']').next().unwrap_or("");
-            let index = if let Some(i) = idx.strip_prefix('%') {
+            /* `&(*%p)[*]`: an array wildcard */
+            let index = if idx == "*" {
+                DefId::NONE
+            } else if let Some(i) = idx.strip_prefix('%') {
                 self.def(num(i, "a `deref_array` index")?)?
             } else {
                 let c: u64 = num(idx, "a `deref_array` index")?;
@@ -910,7 +913,11 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
                     None => return unread("a `deref_array` constant index without a constant of that value"),
                 }
             };
-            self.sh.deref_array_create(parent, index).map_err(built)?
+            if index.is_none() {
+                self.sh.deref_array_wildcard_create(parent).map_err(built)?
+            } else {
+                self.sh.deref_array_create(parent, index).map_err(built)?
+            }
         } else if let Some(r) = rest.strip_prefix("deref_var &") {
             let name = r.split(' ').next().unwrap_or("");
             let v = self.var_by_name(name)?;
@@ -1228,6 +1235,35 @@ impl main {
     assert_eq!(sh.num_vars(), 3);
     assert_eq!(sh.var(VarId(0)).ty.base, BaseType::Sampler);
     assert_eq!(sh.var(VarId(2)).ty.array, 2);
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// An array copy as nir_opt_find_array_copies makes it: the wildcard
+/// derefs and the `copy_deref` read back as printed
+/// (deqp_misc_constmat_mat2_highp, fragment, after the first
+/// nir_opt_find_array_copies, cut to the copy).
+#[test]
+fn an_array_copy_reads_back() {
+    const TEXT: &str =
+        "decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none highp mat2 res
+    decl_var  INTERP_MODE_NONE none mat2 flattening_tmp
+    block b0:  // preds:
+    32    %0 = deref_var &res (function_temp highp mat2)
+    32    %1 = deref_var &flattening_tmp (function_temp mat2)
+    32    %2 = deref_array &(*%1)[*] (function_temp vec2)  // &flattening_tmp[*]
+    32    %3 = deref_array &(*%0)[*] (function_temp highp vec2)  // &res[*]
+               @copy_deref (%3, %2) (dst_access=0, src_access=0)
+               // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Fragment, TEXT);
     assert_eq!(printed(&mut sh), impl_of(TEXT));
 }
 
