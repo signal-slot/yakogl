@@ -76,6 +76,9 @@ pub mod lower_bit_size;
 pub mod lower_flrp;
 pub mod lower_load_const_to_scalar;
 pub mod lower_mediump_io;
+pub mod lower_packed_varyings;
+#[cfg(test)]
+mod lower_packed_varyings_tests;
 pub mod lower_undef_to_zero;
 pub mod lower_vars_to_ssa;
 pub mod nir_builder;
