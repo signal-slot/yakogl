@@ -48,7 +48,7 @@ const fn w(op: NirOp, bits: u8, width: u8, src_bits: u8, alu: Alu) -> Entry {
 
 /// The entries, one per row of [`super::super::emit::ROWS`] or
 /// [`super::super::emit::NIR_ROWS`] that a NIR opcode is.
-const ENTRIES: [Entry; 99] = [
+const ENTRIES: [Entry; 100] = [
     e(NirOp::Fadd, 32, 0, Alu::Fadd),
     e(NirOp::Fmul, 32, 0, Alu::Fmul),
     e(NirOp::Ffma, 32, 0, Alu::Ffma),
@@ -100,6 +100,7 @@ const ENTRIES: [Entry; 99] = [
     e(NirOp::Imax, 32, 0, Alu::Imax),
     e(NirOp::Imin, 32, 0, Alu::Imin),
     e(NirOp::Umax, 32, 0, Alu::Umax),
+    e(NirOp::Umin, 32, 0, Alu::Umin),
     e(NirOp::Iand, 32, 0, Alu::Iand),
     e(NirOp::Ior, 32, 0, Alu::Ior),
     e(NirOp::Ixor, 32, 0, Alu::Ixor),
@@ -181,6 +182,15 @@ pub fn row_of_extract_u8(bits: u8, width: u8, k: u64) -> Result<Row, PassError> 
     }
 }
 
+/// `insert_u16(a, k)`'s row (bifrost_compile.c:3027-3037), the half `k`
+/// the constant second source names: half 1, the one a reference draws.
+pub fn row_of_insert_u16(bits: u8, width: u8, k: u64) -> Result<Row, PassError> {
+    match (bits, width, k) {
+        (32, 1, 1) => Ok(Row { op: Alu::Insert16(1), bits, width }),
+        _ => Err(refused(NirOp::InsertU16)),
+    }
+}
+
 fn refused(op: NirOp) -> PassError {
     PassError::Refused { pass: "bi_emit_alu", shape: op.name() }
 }
@@ -204,6 +214,8 @@ mod tests {
             let x = row_of_extract_u8(32, 1, k).unwrap();
             assert!(emit::NIR_ROWS.iter().any(|(r, _)| *r == x), "{:?}", x);
         }
+        let x = row_of_insert_u16(32, 1, 1).unwrap();
+        assert!(emit::NIR_ROWS.iter().any(|(r, _)| *r == x), "{:?}", x);
     }
 
     /// An opcode, size or width with no row is refused by its name.
@@ -225,5 +237,6 @@ mod tests {
         assert_eq!(row_of_extract_u16(32, 1, 1).map(|x| x.op), Ok(Alu::Extract16(1)));
         assert!(row_of_extract_u16(32, 1, 2).is_err());
         assert_eq!(row_of_extract_u8(32, 1, 3), Err(PassError::Refused { pass: "bi_emit_alu", shape: "extract_u8" }));
+        assert_eq!(row_of_insert_u16(32, 1, 0), Err(PassError::Refused { pass: "bi_emit_alu", shape: "insert_u16" }));
     }
 }

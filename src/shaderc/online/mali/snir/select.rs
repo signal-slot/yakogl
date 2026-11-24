@@ -558,6 +558,7 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
             let row = match op {
                 NirOp::ExtractU16 => rows::row_of_extract_u16(sz, comps as u8, const_comp(sh, sh.instr_src(i, 1), 0)?)?,
                 NirOp::ExtractU8 => rows::row_of_extract_u8(sz, comps as u8, const_comp(sh, sh.instr_src(i, 1), 0)?)?,
+                NirOp::InsertU16 => rows::row_of_insert_u16(sz, comps as u8, const_comp(sh, sh.instr_src(i, 1), 0)?)?,
                 _ => rows::row(op, sz, comps as u8, src_sz)?,
             };
             let mut s = [Src::NULL; 3];
