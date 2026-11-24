@@ -34,8 +34,8 @@ use super::super::MaliError;
 use super::io_offset;
 use super::nir_builder::{channels, src_as_const, vec};
 use super::{
-    fp, metadata, mode, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix, Kind,
-    NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
+    fp, metadata, mode, AluSrc, AluType, BaseType, Builder, Cursor, DefId, Deref, DerefType, InstrId, IoSemantics, Ix,
+    Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
 };
 
 type R<T> = Result<T, PassError>;
@@ -214,7 +214,10 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
             }
             let dest_type = dr.ty.alu_type().0 as i32;
             let new = if b.sh.stage == Stage::Fragment && dr.modes == mode::SHADER_IN {
-                /* nir_load_barycentric(.., get_interp_mode): NONE is SMOOTH */
+                /* the offset is built first (get_io_offset, :891), then
+                 * in emit_load (:351-395) nir_load_barycentric(..,
+                 * get_interp_mode): NONE is SMOOTH; simplify_offset_src
+                 * after it (:474) */
                 let bary = b.intrinsic(
                     NirIntrinsic::LoadBarycentricPixel,
                     0,
@@ -796,7 +799,7 @@ fn vectorize_store(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: us
 fn vectorize_load(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: usize) -> R<()> {
     let range = start..start + count;
     let first = range.clone().map(|k| chan[k]).min_by_key(|&i| sh.instr(i).index).unwrap();
-    let Kind::Intrinsic { op, name, .. } = sh.instr(first).kind else { unreachable!() };
+    let Kind::Intrinsic { op, .. } = sh.instr(first).kind else { unreachable!() };
     let bits = sh.def(sh.instr(first).def).bits;
     let mut sem = sh.io_semantics(first).unwrap_or_default();
     for k in range.clone() {
@@ -820,9 +823,9 @@ fn vectorize_load(sh: &mut Shader, chan: &[InstrId; 4], start: usize, count: usi
     ixs[nix + 2] = Ix::Io(sem);
     nix += 3;
     let mut b = Builder::at(sh, Cursor::BeforeInstr(first));
+    /* nir_intrinsic_instr_create: the new load has no name (:160-161) */
     let def = b.intrinsic(op, count as u8, bits, &srcs[..nsrcs as usize], &ixs[..nix])?;
     let ni = sh.def_instr(def);
-    sh.set_intrinsic_name(ni, name);
     for (n, k) in range.enumerate() {
         if chan[k].is_none() {
             continue;
@@ -848,6 +851,43 @@ fn sh_last_inserted(sh: &Shader, load: InstrId, n: usize) -> InstrId {
 }
 
 // ---- nir_unlower_io_to_vars ----
+
+/// `gl_varying_slot_name_for_stage` (shader_enums.c) of
+/// `VARYING_SLOT_VAR0` to `VARYING_SLOT_VAR31`.
+const VARYING_SLOT_NAMES: [&str; 32] = [
+    "VARYING_SLOT_VAR0",
+    "VARYING_SLOT_VAR1",
+    "VARYING_SLOT_VAR2",
+    "VARYING_SLOT_VAR3",
+    "VARYING_SLOT_VAR4",
+    "VARYING_SLOT_VAR5",
+    "VARYING_SLOT_VAR6",
+    "VARYING_SLOT_VAR7",
+    "VARYING_SLOT_VAR8",
+    "VARYING_SLOT_VAR9",
+    "VARYING_SLOT_VAR10",
+    "VARYING_SLOT_VAR11",
+    "VARYING_SLOT_VAR12",
+    "VARYING_SLOT_VAR13",
+    "VARYING_SLOT_VAR14",
+    "VARYING_SLOT_VAR15",
+    "VARYING_SLOT_VAR16",
+    "VARYING_SLOT_VAR17",
+    "VARYING_SLOT_VAR18",
+    "VARYING_SLOT_VAR19",
+    "VARYING_SLOT_VAR20",
+    "VARYING_SLOT_VAR21",
+    "VARYING_SLOT_VAR22",
+    "VARYING_SLOT_VAR23",
+    "VARYING_SLOT_VAR24",
+    "VARYING_SLOT_VAR25",
+    "VARYING_SLOT_VAR26",
+    "VARYING_SLOT_VAR27",
+    "VARYING_SLOT_VAR28",
+    "VARYING_SLOT_VAR29",
+    "VARYING_SLOT_VAR30",
+    "VARYING_SLOT_VAR31",
+];
 
 /// `nir_unlower_io_to_vars(nir, false)` (nir_unlower_io_to_vars.c:
 /// 684-788) for a vertex or fragment shader without IO variables: the
@@ -925,9 +965,18 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
                 let k = sem.location as usize + if m == mode::SHADER_OUT { 128 } else { 0 };
                 if vars[k].is_none() {
                     let Kind::Intrinsic { name, .. } = sh.instr(i).kind else { unreachable!() };
-                    if name.is_none() {
+                    /* an intrinsic with no name (one nir_opt_vectorize_io
+                     * made) names its variable after its slot (:366-375) */
+                    let var_name = if !name.is_none() {
+                        sh.var(name).name
+                    } else if let Some(&n) = VARYING_SLOT_NAMES
+                        .get((sem.location as usize).wrapping_sub(VARYING_SLOT_VAR0 as usize))
+                        .filter(|_| m == mode::SHADER_IN && sh.stage == Stage::Fragment)
+                    {
+                        n
+                    } else {
                         return refuse(PASS, "an IO intrinsic with no variable name");
-                    }
+                    };
                     let ty_bits = if m == mode::SHADER_OUT {
                         idx(sh, i, NirIndex::SrcType)
                     } else {
@@ -951,7 +1000,7 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
                         location: sem.location as i32,
                         location_frac: 0,
                         driver_location: idx(sh, i, NirIndex::Base) as u32,
-                        name: sh.var(name).name,
+                        name: var_name,
                     })?;
                     vars[k] = v;
                 }
@@ -987,11 +1036,18 @@ pub fn unlower_io_to_vars(sh: &mut Shader, counts: &mut IoCounts) -> R<bool> {
         } else {
             let d = b.sh.instr(i).def;
             let n = b.sh.def(d).comps as u32;
-            let load =
+            let mut load =
                 b.intrinsic(NirIntrinsic::LoadDeref, var_comps, 32, &[deref], &[Ix::Set(NirIndex::Access, 0)])?;
-            /* nir_pad_vec4, then nir_channels */
+            /* nir_pad_vec4 (nir_builder.h:1622-1638, 1668-1672): the
+             * channels, then one undef (made at the impl's top) for each
+             * channel past them; then nir_channels */
             if var_comps != 4 {
-                return refuse(PASS, "an input variable of fewer than four components");
+                let undef = b.undef(1, 32)?;
+                let mut srcs = [AluSrc::from(undef); 4];
+                for (c, s) in srcs.iter_mut().enumerate().take(var_comps as usize) {
+                    *s = AluSrc::swz(load, &[c as u8]);
+                }
+                load = b.alu(NirOp::Vec4, &srcs)?;
             }
             let v = channels(&mut b, load, ((1 << n) - 1) << comp)?;
             sh.def_rewrite_uses(d, v);
@@ -1331,6 +1387,64 @@ mod tests {
     use super::super::parse::check;
     use super::super::{mode, Shader, Stage};
     use super::*;
+
+    /// A fragment input's load gets its offset first and its barycentric
+    /// after (`get_io_offset`, then `emit_load`). cmp_fne (fragment),
+    /// Mesa's prints around the link's `nir_lower_io`.
+    #[test]
+    fn a_fragment_input_load_takes_its_offset_first() {
+        check(
+            Stage::Fragment,
+            r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump vec4 out@gl_FragColor-temp
+    block b0:   // preds:
+    32x3   %0 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &v (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    1      %3 = fneu %2.x, %2.y // preserve:inf,nan
+    32     %4 = b2f32 %3
+    32     %5 = deref_var &out@gl_FragColor-temp (function_temp mediump vec4)
+    32x4   %6 = vec4 %4, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
+                @store_deref (%5, %6) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &out@gl_FragColor-temp (function_temp mediump vec4)
+    32     %8 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4   %9 = @load_deref (%7) (access=none)
+                @store_deref (%8, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+            Some(
+                r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump vec4 out@gl_FragColor-temp
+    block b0:   // preds:
+    32x3   %0 = load_const (0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &v (shader_in highp vec4)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x4   %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    1      %5 = fneu %4.x, %4.y // preserve:inf,nan
+    32     %6 = b2f32 %5
+    32     %7 = deref_var &out@gl_FragColor-temp (function_temp mediump vec4)
+    32x4   %8 = vec4 %6, %0 (0x0, 0x0, 0x3f800000).x, %0 (0x0, 0x0, 0x3f800000).y, %0 (0x0, 0x0, 0x3f800000).z
+                @store_deref (%7, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &out@gl_FragColor-temp (function_temp mediump vec4)
+    32    %10 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %11 = @load_deref (%9) (access=none)
+    32    %12 = load_const (0x00000000)
+                @store_output (%11, %12 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b1
+    block b1:
+}
+",
+            ),
+            &mut |sh| lower_io(sh, TypeSize::Vec4),
+        );
+    }
 
     fn may_move(text: &'static str) -> bool {
         extern crate std;
