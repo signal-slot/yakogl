@@ -28,9 +28,14 @@
 //! values become new varyings. The shapes of the other stage pairs
 //! (tessellation, geometry, mesh, transform feedback, indirect indexing,
 //! colours, texture coordinates, 16-bit IO, centroid and sample
-//! interpolation) are refused by name; so is control flow (one block
-//! each, as `gl_nir_opts` leaves a linked shader here), and a code motion
-//! through a uniform array or structure element.
+//! interpolation) are refused by name; so is control flow in the vertex
+//! shader (one block, as the producer's parts here assume: its divergence,
+//! its stores, the moved store at its end), and a code motion through a
+//! uniform array or structure element. The fragment shader may have
+//! control flow: Mesa gathers its loads in every block and its use
+//! post-dominance is over the SSA use graph, the blocks only ordering the
+//! numbering (`nir_calc_use_dominance_impl`); a phi is not movable
+//! (`update_movable_flags`, :4000-4002).
 
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
@@ -269,9 +274,19 @@ fn interp_qualifier(sh: &Shader, load: InstrId) -> R<usize> {
     Ok(if linear { 3 } else { 0 })
 }
 
-/// `gather_inputs` (:1343-1580) on the fragment shader.
+/// `gather_inputs` (:1343-1580) on the fragment shader: the input loads
+/// of every block (`nir_shader_intrinsics_pass`, :5965).
 fn gather_inputs(fs: &Shader, lk: &mut Linkage) -> R<()> {
-    let b = fs.one_block(PASS)?;
+    let mut b = fs.start_block();
+    while !b.is_none() {
+        gather_block_inputs(fs, lk, b)?;
+        b = fs.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
+/// [`gather_inputs`] on one block.
+fn gather_block_inputs(fs: &Shader, lk: &mut Linkage, b: super::BlockId) -> R<()> {
     for i in fs.block_instrs(b) {
         let Some(op) = intrinsic_op(fs, i) else { continue };
         match op {
@@ -633,13 +648,16 @@ fn is_uniform_expression(vs: &mut Shader, lk: &Linkage, i: InstrId, cost: &mut u
     true
 }
 
-/// `nir_shader_clear_pass_flags` on the one block.
+/// `nir_shader_clear_pass_flags`: every instruction of every block.
 fn clear_pass_flags(sh: &mut Shader) {
-    let b = sh.start_block();
-    let mut i = sh.block_first_instr(b);
-    while !i.is_none() {
-        sh.instr_mut(i).pass_flags = 0;
-        i = sh.instr_next(i);
+    let mut b = sh.start_block();
+    while !b.is_none() {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            sh.instr_mut(i).pass_flags = 0;
+            i = sh.instr_next(i);
+        }
+        b = sh.block_cf_tree_next(b);
     }
 }
 
@@ -995,31 +1013,42 @@ impl UseDominance<'_> {
 }
 
 /// `nir_calc_use_dominance_impl(impl, true)` (nir_use_dominance.c:
-/// 185-252): the instructions numbered from the block's end (`index`, the
-/// root 0), then each one's post-dominator, the common one of its uses
-/// (the root for an `if` use, no use, or an intrinsic that cannot be
-/// reordered), until nothing changes.
+/// 185-252): the instructions numbered from the impl's end, the blocks
+/// and each block's instructions in reverse (`nir_foreach_block_reverse`,
+/// `index`, the root 0), then each one's post-dominator, the common one
+/// of its uses (the root for an `if` use, no use, or an intrinsic that
+/// cannot be reordered), until nothing changes. The graph is the SSA use
+/// graph: the blocks only give the numbering's order.
 fn calc_use_post_dominance<'d>(fs: &mut Shader<'_, 'd>) -> R<UseDominance<'d>> {
-    let b = fs.one_block(PASS)?;
-    let mut n = 1;
-    let mut i = fs.block_last_instr(b);
-    while !i.is_none() {
-        n += 1;
-        i = fs.instr_prev(i);
-    }
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let mut blocks = 0usize;
+    let mut n = 1;
+    let mut b = fs.start_block();
+    while !b.is_none() {
+        blocks += 1;
+        n += fs.block_instrs(b).count();
+        b = fs.block_cf_tree_next(b);
+    }
+    let order = fs.arena.alloc_filled(blocks, super::BlockId::NONE).map_err(oom)?;
+    let mut b = fs.start_block();
+    for o in order.iter_mut() {
+        *o = b;
+        b = fs.block_cf_tree_next(b);
+    }
     let st = UseDominance {
         instr: fs.arena.alloc_filled(n, InstrId::NONE).map_err(oom)?,
         imm_dom: fs.arena.alloc_filled(n, -1i32).map_err(oom)?,
     };
     st.imm_dom[0] = 0;
     let mut k = 1;
-    let mut i = fs.block_last_instr(b);
-    while !i.is_none() {
-        st.instr[k] = i;
-        fs.instr_mut(i).index = k as u32;
-        k += 1;
-        i = fs.instr_prev(i);
+    for &b in order.iter().rev() {
+        let mut i = fs.block_last_instr(b);
+        while !i.is_none() {
+            st.instr[k] = i;
+            fs.instr_mut(i).index = k as u32;
+            k += 1;
+            i = fs.instr_prev(i);
+        }
     }
     let mut progress = true;
     while progress {
