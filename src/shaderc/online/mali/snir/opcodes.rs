@@ -1385,7 +1385,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
     NirOpInfo { name: "umul_16x16", num_inputs: 2, output_size: 0, output_type: 36, input_sizes: &[0, 0], input_types: &[36, 36], is_conversion: false, algebraic_properties: 1, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "umul_2x32_64", num_inputs: 2, output_size: 0, output_type: 68, input_sizes: &[0, 0], input_types: &[36, 36], is_conversion: false, algebraic_properties: 1, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "umul_32x16", num_inputs: 2, output_size: 0, output_type: 36, input_sizes: &[0, 0], input_types: &[36, 36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
-    NirOpInfo { name: "umul_high", num_inputs: 2, output_size: 0, output_type: 4, input_sizes: &[0, 0], input_types: &[4, 4], is_conversion: false, algebraic_properties: 1, valid_fp_math_ctrl: 0, reachable: false },
+    NirOpInfo { name: "umul_high", num_inputs: 2, output_size: 0, output_type: 4, input_sizes: &[0, 0], input_types: &[4, 4], is_conversion: false, algebraic_properties: 1, valid_fp_math_ctrl: 0, reachable: true },
     NirOpInfo { name: "umul_unorm_4x8_vc4", num_inputs: 2, output_size: 0, output_type: 36, input_sizes: &[0, 0], input_types: &[36, 36], is_conversion: false, algebraic_properties: 3, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unorm2f_16_v3d", num_inputs: 1, output_size: 0, output_type: 36, input_sizes: &[0], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: false },
     NirOpInfo { name: "unpack_32_2x16", num_inputs: 1, output_size: 2, output_type: 20, input_sizes: &[1], input_types: &[36], is_conversion: false, algebraic_properties: 0, valid_fp_math_ctrl: 0, reachable: true },
@@ -1422,7 +1422,7 @@ pub static NIR_OP_INFOS: [NirOpInfo; 446] = [
 /// tools/mali/snir_ops.txt closed under the replacements of the algebraic
 /// transforms that can fire on the Mali-G610 (gen_nir_tables.py `_reachable`):
 /// the opcodes snir builds; any other one is a refusal.
-pub static REACHABLE: [NirOp; 137] = [
+pub static REACHABLE: [NirOp; 138] = [
     NirOp::B2b1,
     NirOp::B2f16,
     NirOp::B2f32,
@@ -1551,6 +1551,7 @@ pub static REACHABLE: [NirOp; 137] = [
     NirOp::Umax,
     NirOp::Umin,
     NirOp::Umod,
+    NirOp::UmulHigh,
     NirOp::Unpack32_2x16,
     NirOp::Unpack64_2x32SplitX,
     NirOp::Unpack64_2x32SplitY,

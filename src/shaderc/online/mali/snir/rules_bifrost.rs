@@ -24,10 +24,10 @@
 use super::opcodes::{NirOp, SearchConv};
 use super::rules::{Item, Node, Pass, Rule, SearchOp};
 
-/// bifrost_nir_lower_algebraic_late: 63 items, 25 transforms, 81 nodes.
+/// bifrost_nir_lower_algebraic_late: 64 items, 25 transforms, 81 nodes.
 pub static BIFROST: Pass = Pass {
     name: "bifrost_nir_lower_algebraic_late",
-    n_items: 63,
+    n_items: 64,
     items: &[
         Item { op: SearchOp::Op(NirOp::Fmul), n: 2, children: [0, 1, 0, 0], id: 2 },
         Item { op: SearchOp::Op(NirOp::Fmul), n: 2, children: [1, 0, 0, 0], id: 2 },
@@ -116,7 +116,8 @@ pub static BIFROST: Pass = Pass {
         Item { op: SearchOp::Op(NirOp::Iand), n: 2, children: [0, 0, 0, 0], id: 59 },
         Item { op: SearchOp::Op(NirOp::Ior), n: 2, children: [0, 0, 0, 0], id: 60 },
         Item { op: SearchOp::Op(NirOp::Ixor), n: 2, children: [0, 0, 0, 0], id: 61 },
-        Item { op: SearchOp::Op(NirOp::Ldexp), n: 2, children: [0, 0, 0, 0], id: 62 },
+        Item { op: SearchOp::Op(NirOp::UmulHigh), n: 2, children: [0, 0, 0, 0], id: 62 },
+        Item { op: SearchOp::Op(NirOp::Ldexp), n: 2, children: [0, 0, 0, 0], id: 63 },
     ],
     item_rules: &[
         &[],
@@ -143,6 +144,7 @@ pub static BIFROST: Pass = Pass {
         &[],
         &[16, 17, 20, 21],
         &[18, 19, 22, 23],
+        &[],
         &[],
         &[],
         &[],

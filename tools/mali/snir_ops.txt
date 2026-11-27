@@ -108,3 +108,9 @@ b2b1
 unpack_32_2x16
 unpack_64_4x16
 pack_32_2x16
+# nir_opt_idiv_const divides an unsigned value by a constant with
+# umul_high (build_udiv, nir_opt_idiv_const.c:31-56). Panfrost sets
+# lower_mul_high (bifrost_compile.h:120), and nir_lower_alu's lowering of
+# it (nir_lower_alu.c:119-159) is not ported: its guard refuses it. The
+# signed forms (imul_high) are not ported.
+umul_high
