@@ -3427,3 +3427,105 @@ impl main {
     block b1:
 }
 ";
+
+/// An array output (deqp_audit_o_fragdata_valid_dynamic_index, fragment
+/// shader: `gl_FragData[int(v_index)] = v_color`): its temporary is an
+/// array, the element store goes to it, and the copy at the end is split
+/// per element by `nir_split_var_copies` and `nir_lower_var_copies`.
+/// Before: Mesa's print before `nir_lower_io_vars_to_temporaries` with
+/// the input declarations of the next print (the reader needs them) and
+/// the uniform declarations left out; after: the print after
+/// `nir_lower_var_copies`, its uniform declarations left out.
+#[test]
+fn an_array_output_is_copied_per_element() {
+    const BEFORE: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float v_index (VARYING_SLOT_VAR1.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4[8] gl_FragData (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &v_index (shader_in mediump float)
+    32    %1 = @load_deref (%0) (access=none)
+    32    %2 = f2i32 %1
+    32    %3 = deref_var &gl_FragData (shader_out mediump vec4[8])
+    32    %4 = deref_array &(*%3)[%2] (shader_out mediump vec4)  // &gl_FragData[%2]
+    32    %5 = deref_var &v_color (shader_in mediump vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+               @store_deref (%4, %6) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+    const AFTER: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float v_index (VARYING_SLOT_VAR1.x, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4[8] gl_FragData (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var  INTERP_MODE_NONE none mediump vec4[8] out@gl_FragData-temp
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &v_index (shader_in mediump float)
+    32     %1 = @load_deref (%0) (access=none)
+    32     %2 = f2i32 %1
+    32     %3 = deref_var &out@gl_FragData-temp (shader_temp mediump vec4[8])
+    32     %4 = deref_array &(*%3)[%2] (shader_temp mediump vec4)  // &out@gl_FragData-temp[%2]
+    32     %5 = deref_var &v_color (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+                @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &out@gl_FragData-temp (shader_temp mediump vec4[8])
+    32     %8 = deref_var &gl_FragData (shader_out mediump vec4[8])
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32    %10 = deref_array &(*%7)[0] (shader_temp mediump vec4)  // &out@gl_FragData-temp[0]
+    32    %11 = load_const (0x00000000 = 0.000000)
+    32    %12 = deref_array &(*%8)[0] (shader_out mediump vec4)  // &gl_FragData[0]
+    32x4  %13 = @load_deref (%10) (access=none)
+                @store_deref (%12, %13) (wrmask=xyzw, access=none)
+    32    %14 = load_const (0x00000001 = 0.000000)
+    32    %15 = deref_array &(*%7)[1] (shader_temp mediump vec4)  // &out@gl_FragData-temp[1]
+    32    %16 = load_const (0x00000001 = 0.000000)
+    32    %17 = deref_array &(*%8)[1] (shader_out mediump vec4)  // &gl_FragData[1]
+    32x4  %18 = @load_deref (%15) (access=none)
+                @store_deref (%17, %18) (wrmask=xyzw, access=none)
+    32    %19 = load_const (0x00000002 = 0.000000)
+    32    %20 = deref_array &(*%7)[2] (shader_temp mediump vec4)  // &out@gl_FragData-temp[2]
+    32    %21 = load_const (0x00000002 = 0.000000)
+    32    %22 = deref_array &(*%8)[2] (shader_out mediump vec4)  // &gl_FragData[2]
+    32x4  %23 = @load_deref (%20) (access=none)
+                @store_deref (%22, %23) (wrmask=xyzw, access=none)
+    32    %24 = load_const (0x00000003 = 0.000000)
+    32    %25 = deref_array &(*%7)[3] (shader_temp mediump vec4)  // &out@gl_FragData-temp[3]
+    32    %26 = load_const (0x00000003 = 0.000000)
+    32    %27 = deref_array &(*%8)[3] (shader_out mediump vec4)  // &gl_FragData[3]
+    32x4  %28 = @load_deref (%25) (access=none)
+                @store_deref (%27, %28) (wrmask=xyzw, access=none)
+    32    %29 = load_const (0x00000004 = 0.000000)
+    32    %30 = deref_array &(*%7)[4] (shader_temp mediump vec4)  // &out@gl_FragData-temp[4]
+    32    %31 = load_const (0x00000004 = 0.000000)
+    32    %32 = deref_array &(*%8)[4] (shader_out mediump vec4)  // &gl_FragData[4]
+    32x4  %33 = @load_deref (%30) (access=none)
+                @store_deref (%32, %33) (wrmask=xyzw, access=none)
+    32    %34 = load_const (0x00000005 = 0.000000)
+    32    %35 = deref_array &(*%7)[5] (shader_temp mediump vec4)  // &out@gl_FragData-temp[5]
+    32    %36 = load_const (0x00000005 = 0.000000)
+    32    %37 = deref_array &(*%8)[5] (shader_out mediump vec4)  // &gl_FragData[5]
+    32x4  %38 = @load_deref (%35) (access=none)
+                @store_deref (%37, %38) (wrmask=xyzw, access=none)
+    32    %39 = load_const (0x00000006 = 0.000000)
+    32    %40 = deref_array &(*%7)[6] (shader_temp mediump vec4)  // &out@gl_FragData-temp[6]
+    32    %41 = load_const (0x00000006 = 0.000000)
+    32    %42 = deref_array &(*%8)[6] (shader_out mediump vec4)  // &gl_FragData[6]
+    32x4  %43 = @load_deref (%40) (access=none)
+                @store_deref (%42, %43) (wrmask=xyzw, access=none)
+    32    %44 = load_const (0x00000007 = 0.000000)
+    32    %45 = deref_array &(*%7)[7] (shader_temp mediump vec4)  // &out@gl_FragData-temp[7]
+    32    %46 = load_const (0x00000007 = 0.000000)
+    32    %47 = deref_array &(*%8)[7] (shader_out mediump vec4)  // &gl_FragData[7]
+    32x4  %48 = @load_deref (%45) (access=none)
+                @store_deref (%47, %48) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+    parse::check(Stage::Fragment, BEFORE, Some(AFTER), &mut lower_outputs_to_temporaries);
+}
