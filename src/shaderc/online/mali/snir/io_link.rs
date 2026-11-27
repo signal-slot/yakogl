@@ -130,16 +130,26 @@ pub fn lower_global_vars_to_local(sh: &mut Shader) -> R<bool> {
     Ok(progress)
 }
 
-/// `nir_fixup_deref_modes` for the variable derefs.
-fn fixup_deref_modes(sh: &mut Shader) {
+/// `nir_fixup_deref_modes` (nir_deref.c:412-454): a variable's deref takes
+/// the variable's mode, any other deref its parent's when that is one
+/// mode (a parent comes before its children in program order, so one walk
+/// sees the parent fixed first).
+pub(super) fn fixup_deref_modes(sh: &mut Shader) {
     let mut b = sh.start_block();
     while !b.is_none() {
         let mut i = sh.block_first_instr(b);
         while !i.is_none() {
-            if let Kind::Deref(Deref { deref_type: DerefType::Var, var, .. }) = sh.instr(i).kind {
-                let m = sh.var(var).mode;
-                if let Kind::Deref(ref mut dr) = sh.instr_mut(i).kind {
-                    dr.modes = m;
+            if let Kind::Deref(dr) = sh.instr(i).kind {
+                let modes = if dr.deref_type == DerefType::Var {
+                    Some(sh.var(dr.var).mode)
+                } else {
+                    match sh.instr(sh.def_instr(sh.src_def(sh.instr_src(i, 0)))).kind {
+                        Kind::Deref(p) if p.modes.count_ones() == 1 => Some(p.modes),
+                        _ => None,
+                    }
+                };
+                if let (Some(m), Kind::Deref(ref mut d)) = (modes, &mut sh.instr_mut(i).kind) {
+                    d.modes = m;
                 }
             }
             i = sh.instr_next(i);
