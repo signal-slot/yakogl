@@ -887,12 +887,16 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 /// output, :62-64). Mesa's copy is a `copy_deref` that the two copy passes
 /// turn into a `load_deref` of the temporary and a `store_deref` to the
 /// output, after the two derefs (`nir_copy_var` builds the source's deref
-/// first); `copy_deref` is not in the generated table, so this makes that
-/// form directly. The outputs' list order is the order the translation
-/// created them in, which must be glsl_to_nir's.
+/// first); for a vector this makes that form directly. An array output's
+/// copy is split as `nir_split_var_copies` does (`split_deref_copy_instr`,
+/// nir_split_var_copies.c:60-82: a `copy_deref` of two array wildcards,
+/// the source's built first as the reference build evaluates arguments
+/// right to left) and lowered per element by `nir_lower_var_copies`
+/// ([`super::lower_var_copies::lower_var_copies`]). The outputs' list
+/// order is the order the translation created them in, which must be
+/// glsl_to_nir's.
 ///
-/// Refused by name: an output of an array or matrix type (the copy
-/// passes split those per element).
+/// Refused by name: an output of a matrix type, or an array of them.
 pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
     let n = sh.num_vars();
     let mut pairs = [(VarId::NONE, VarId::NONE); PAN_MAX_VARYINGS];
@@ -902,10 +906,10 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         if var.mode != mode::SHADER_OUT {
             continue;
         }
-        if var.ty.array != 0 || var.ty.cols != 1 {
+        if var.ty.cols != 1 {
             return Err(PassError::Refused {
                 pass: "nir_lower_io_vars_to_temporaries",
-                shape: "an output of an array or matrix type",
+                shape: "an output of a matrix type",
             });
         }
         if count == pairs.len() {
@@ -946,10 +950,19 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
     /* the copies before the end block's one predecessor (no jumps here) */
     let at = sh.after_impl();
     let mut bld = Builder::at(sh, at);
+    let mut array_copies = false;
     for &(output, temp) in &pairs[..count] {
         let src = bld.deref_var(temp)?;
         let dst = bld.deref_var(output)?;
         let ty = bld.sh.var(temp).ty;
+        if ty.array != 0 {
+            let (si, di) = (bld.sh.def_instr(src), bld.sh.def_instr(dst));
+            let sw = super::deref::build_array_wildcard(&mut bld, si)?;
+            let dw = super::deref::build_array_wildcard(&mut bld, di)?;
+            super::deref::build_copy(&mut bld, dw, sw)?;
+            array_copies = true;
+            continue;
+        }
         let comps = ty.components() as u8;
         let value =
             bld.intrinsic(NirIntrinsic::LoadDeref, comps, ty_bits(ty), &[src], &[Ix::Set(NirIndex::Access, 0)])?;
@@ -962,6 +975,9 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         )?;
     }
     sh.metadata_preserve(metadata::CONTROL_FLOW);
+    if array_copies {
+        super::lower_var_copies::lower_var_copies(sh)?;
+    }
     Ok(true)
 }
 
