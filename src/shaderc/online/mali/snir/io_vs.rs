@@ -942,20 +942,7 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         return Ok(false);
     }
     /* nir_fixup_deref_modes */
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        let mut i = sh.block_first_instr(b);
-        while !i.is_none() {
-            if let Kind::Deref(Deref { deref_type: DerefType::Var, var, .. }) = sh.instr(i).kind {
-                let m = sh.var(var).mode;
-                if let Kind::Deref(ref mut dr) = sh.instr_mut(i).kind {
-                    dr.modes = m;
-                }
-            }
-            i = sh.instr_next(i);
-        }
-        b = sh.block_cf_tree_next(b);
-    }
+    super::io_link::fixup_deref_modes(sh);
     /* the copies before the end block's one predecessor (no jumps here) */
     let at = sh.after_impl();
     let mut bld = Builder::at(sh, at);
