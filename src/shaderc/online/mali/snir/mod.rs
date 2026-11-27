@@ -91,6 +91,7 @@ pub mod opt_copy_prop;
 pub mod opt_cse;
 pub mod opt_dce;
 pub mod opt_dead_cf;
+pub mod opt_idiv_const;
 pub mod opt_if;
 pub mod opt_load_store_vectorize;
 pub mod opt_move;
