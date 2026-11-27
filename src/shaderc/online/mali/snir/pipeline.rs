@@ -81,9 +81,10 @@ use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa, metadata, mode,
     opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars,
-    opt_find_array_copies, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select, opt_phi_precision,
-    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables, search, AluType,
-    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
+    opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_move, opt_peephole_select,
+    opt_phi_precision, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, remove_dead_variables,
+    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, Stage,
 };
 
 type R<T> = Result<T, PassError>;
@@ -262,7 +263,7 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_opt_peephole_select", |sh| {
             opt_peephole_select::opt_peephole_select(sh, &BI_PEEPHOLE_SELECT)
         })?;
-        progress |= run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
+        progress |= run.pass(sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
         progress |= run.pass(sh, "nir_opt_algebraic", algebraic)?;
         progress |= run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
         progress |= run.pass(sh, "nir_opt_dead_cf", opt_dead_cf::opt_dead_cf)?;
@@ -702,7 +703,7 @@ fn postprocess_tail(run: &mut Run, sh: &mut Shader) -> R<()> {
     run.guard(sh, "nir_lower_ssbo", not_in_the_table)?;
     run.guard(sh, "nir_lower_subgroups", not_in_the_table)?;
     run.guard(sh, "nir_shader_intrinsics_pass", not_in_the_table)?;
-    run.guard(sh, "nir_opt_idiv_const", no_int_division)?;
+    run.pass(sh, "nir_opt_idiv_const", |sh| opt_idiv_const::opt_idiv_const(sh, 8))?;
     run.guard(sh, "nir_lower_64bit_phis", no_phi)?;
     run.guard(sh, "nir_lower_int64", int64_native)?;
     run.guard(sh, "nir_lower_idiv", no_int_division)?;
@@ -1701,14 +1702,18 @@ fn alu_op(sh: &Shader, i: InstrId) -> Option<NirOp> {
     }
 }
 
-/// `nir_lower_alu` on panfrost lowers `imul_high`, `umul_high` and the
-/// bit-count ops (nir_lower_alu.c): none of them is in `REACHABLE`, so
-/// none can be in the shader; the check stays for a widened table.
+/// `nir_lower_alu` on panfrost lowers `umul_high` and `imul_high`
+/// (`lower_mul_high`, bifrost_compile.h:120; nir_lower_alu.c:119-159);
+/// the lowering is not ported. `nir_opt_idiv_const` makes a `umul_high`
+/// for an unsigned division by a constant; `imul_high` is outside
+/// `REACHABLE`. The bit-count and bit-reverse operations are refused too
+/// (panfrost does not lower them; the check is kept from before).
 fn no_lower_alu_op(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match alu_op(sh, i) {
         Some(NirOp::BitfieldReverse) | Some(NirOp::FindLsb) | Some(NirOp::UfindMsb) => {
             refuse(pass, "a bit-count or bit-reverse operation")
         }
+        Some(NirOp::UmulHigh) => refuse(pass, "a umul_high (the lowering of a multiply-high is not ported)"),
         _ => Ok(()),
     })
 }
@@ -2606,6 +2611,16 @@ impl main {{
             assert_eq!(
                 no_lower_alu_op(sh, "nir_lower_alu"),
                 refused("nir_lower_alu", "a bit-count or bit-reverse operation")
+            );
+        });
+        with_shader(&mut |sh| {
+            let at = sh.after_impl();
+            let mut b = Builder::at(sh, at);
+            let x = b.imm(32, 7).unwrap();
+            b.alu(NirOp::UmulHigh, &[x.into(), x.into()]).unwrap();
+            assert_eq!(
+                no_lower_alu_op(sh, "nir_lower_alu"),
+                refused("nir_lower_alu", "a umul_high (the lowering of a multiply-high is not ported)")
             );
         });
     }
