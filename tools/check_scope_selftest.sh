@@ -204,6 +204,7 @@ want driver/UPSTREAM.zephyr-rpi_zero_2w drivers
 want tools/probes/stm32mp257f_dk/mp2_hello/src/main.c samples
 want tools/vivante/gate_st.sh vivante
 want tools/vivante/gate_st_selftest.sh vivante
+want tools/vivante/gate_st_tree_selftest.sh vivante
 want tools/host-replay/common.sh samples
 want driver/rust/src/lib.rs "drivers treekey"
 want driver/CMakeLists.txt drivers
@@ -367,15 +368,20 @@ expect "stm32mp257f_dk without ZEPHYR_WS: the zephyr images gap" "^gap   zephyr 
 checks=$((checks + 1))
 ! printf '%s\n' "$out" | grep -qE '^(plan|ok) +zephyr  stm32mp257f_dk' ||
   { echo "FAIL stm32mp257f_dk without ZEPHYR_WS: an image row is planned"; fails=$((fails + 1)); }
-# its GPU row's host check: the gate_st.sh self-test (no Mesa tree), planned
-# on a change of the script; the script's hwdb and golden checks need
-# MESA_ETNA_TREE, which no runner's layout has, so they are no rows
-out=$(plan tools/vivante/gate_st.sh)
-checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE 'gate_st\.sh (hwdb|golden)' ||
-  { echo "FAIL gate_st: a row runs a check that needs MESA_ETNA_TREE"; fails=$((fails + 1)); }
-expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
-expect "gate_st: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
+# its GPU row's host checks: the gate_st.sh self-test (no Mesa tree), and
+# gate_st_tree_selftest.sh, which runs the script's hwdb and golden checks on
+# a Mesa tree (MESA_ETNA_TREE, or the layout's, made first when missing). The
+# second has no line of check.sh: it is a self-test no row names, which gets
+# its row under its own path's scope. Each input of the two checks, and the
+# script that makes the tree, plans both rows, in the Vivante scope only.
+for p in tools/vivante/gate_st.sh tools/vivante/hwdb_compare.py tools/vivante/cs_golden.c \
+  tools/vivante/mesa-cs-golden.patch tools/vivante/testdata/hwdb-compare-st-6205.txt \
+  tools/vivante/mesa-etna-build.sh tools/vivante/gate_st_tree_selftest.sh; do
+  out=$(plan "$p")
+  expect "gate_st ($p): the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
+  expect "gate_st ($p): the hwdb and golden row" '^plan  tools   tools/vivante/gate_st_tree_selftest.sh$' "$out"
+  expect "gate_st ($p): the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
+done
 out=$(plan tools/probes/rpi_5/rpi5_hello/src/main.c)
 expect "rpi_5 probe: the probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
 expect "rpi_5 probe: the fdt_walk host row (or its dtc gap)" '^(plan  test    rpi_5 fdt_walk host test|gap   rpi_5 fdt_walk host test: dtc is not on PATH)' "$out"

@@ -441,10 +441,12 @@ check_v3d_shc() {
 # is validated by tools/vivante/mesa-etna-build.sh --check, which takes the
 # directory that holds mesa-26.2.1 (the tree's parent) and prints the tree it
 # found; that must be the tree named. Never a pass when unset or incomplete:
-# a `warn` gap line with the hint, like V3D_SHC (the rows are a named gap).
+# a `warn` gap line with the hint, like V3D_SHC (the shader-table check is a
+# named gap; tools/vivante/gate_st_tree_selftest.sh, the hwdb and golden row,
+# builds the tree under the layout when it is missing).
 check_mesa_etna_tree() {
   local tree=${MESA_ETNA_TREE-} out hint
-  hint="build it with tools/vivante/mesa-etna-build.sh (tools/vivante/README.md, \"Building it\"), then export MESA_ETNA_TREE=<dir>/mesa-26.2.1 (tools/cts/deps-env.sh --present does); the ST hwdb, golden-stream and shader-table rows would gap"
+  hint="build it with tools/vivante/mesa-etna-build.sh (tools/vivante/README.md, \"Building it\"), then export MESA_ETNA_TREE=<dir>/mesa-26.2.1 (tools/cts/deps-env.sh --present does); without it the gate's ST hwdb and golden-stream row (tools/vivante/gate_st_tree_selftest.sh) builds it under the layout first (about 10 minutes, once), and the shader-table check would gap"
   if [ -z "$tree" ]; then
     line warn MESA_ETNA_TREE "missing: unset: $hint"
     return
