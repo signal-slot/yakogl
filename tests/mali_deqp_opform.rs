@@ -38,7 +38,11 @@ mod mali_ref;
 /// lane the walk folded from its product by 1.0 is still that product for
 /// the link's vector factoring, so `v + v * c` is `v * (1.0 + c)` and no
 /// splat is a fused multiply-add's addend (nir_fs.rs `unit_product`).
-const LOWERED: &[&str] = &["matadd_uniform", "matmul_const", "matsub_uniform", "mul_float_vec4"];
+/// `matneg_mat3` since the same item (opform O6, class NM): the sums of a
+/// varying matrix's negated columns take the negations as source modifiers
+/// on both operands (`select`'s gate, `negated_lane_sum`), and a matrix
+/// varying's loads stand where its first column is read (`layout`).
+const LOWERED: &[&str] = &["matadd_uniform", "matmul_const", "matneg_mat3", "matsub_uniform", "mul_float_vec4"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -47,7 +51,6 @@ const DIFFERS: &[&str] = &[];
 const REFUSED: &[(&str, &str)] = &[
     ("clamp_vec3_float", TEXT_OPERAND),
     ("conv_vec3", TEXT_OPERAND),
-    ("matneg_mat3", TEXT_OPERAND),
     ("min_vec3", TEXT_OPERAND),
     ("ret_dynamic", TEXT_OPERAND),
     ("ret_never", TEXT_OPERAND),
@@ -108,7 +111,6 @@ fn matmul_const() {
 /// `-v_mat3`: the negation of a cross-slot column pair, and a negation
 /// first in a sum (class NM).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn matneg_mat3() {
     mali_ref::assert_matches("deqp_opform_matneg_mat3");
 }
