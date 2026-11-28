@@ -397,3 +397,12 @@ vbranch_6   vbranch_6.vert  vbranch_6.frag  triangles vs.position=equal vs.varyi
 vbranch_7   vbranch_7.vert  vbranch_7.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:474b131f4fc3
 vbranch_8   vbranch_8.vert  vbranch_8.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:5119cd2e432d
 vbranch_9   vbranch_9.vert  vbranch_9.frag  triangles vs.position=equal vs.varying=differs:unanalysed:6:0ad0787c0d8c fs.fragment=differs:mediump:14:caca14220e5e
+# #367 lower-train-3 step 8 (proto-fragcolor-lane): cel fs fea0's colour an `if` selects (FRAGCOLOR_LANE), a chain of such `if`s, and the
+# arithmetic on it under a later `if` (FS_OPERAND; docs/notes/mali-fragcolor-lane.md), drawn with --uniform-values. Our
+# compiler is byte-equal to gm2_fcsel_1..5 (tests/mali_fragcolor_lane.rs). pan_shc's SPIR-V path has no lower_precision
+# (`mediump`).
+gm2_fcsel_1  gm2_fcsel_1.vert gm2_fcsel_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:008877b42c61
+gm2_fcsel_2  gm2_fcsel_2.vert gm2_fcsel_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:15:827d8f1b4a93
+gm2_fcsel_3  gm2_fcsel_3.vert gm2_fcsel_3.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:21:b250541a4cc2
+gm2_fcsel_4  gm2_fcsel_4.vert gm2_fcsel_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:19:c8bcb15deb36
+gm2_fcsel_5  gm2_fcsel_5.vert gm2_fcsel_5.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:23:8fbe41c186e9

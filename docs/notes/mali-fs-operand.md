@@ -55,3 +55,24 @@ glmark2: `8ee5` compiles. Jellyfish stays refused at vs `08a2`
 Left: the order rule (nodes of one key ordered by their IR operation
 before the lane pair), which makes gm2_fsop_1 and so 8ee5 byte-equal; the
 fusion of a product two lane pairs read (gm2_fsop_5).
+
+## An operand an `if` selected (plan #367 lower-train-3 step 8, proto-fragcolor-lane)
+
+Cel fs `fea0` blends its colour under the specular `if`: `0.7 * k + 0.3 *
+fragColor`, where an earlier `if` selected `fragColor` from constants. The
+operand is the local's vector select, and the compare is a computed fp16
+lane. `cmp_node` reads only compares of constants and uniforms, so the pair
+was refused at FS_OPERAND. The select arms of `vectorise` now take it:
+
+- **The blend's pair:** a vectorised `FMA.v2f16` whose operand is the
+  local's select pair (`MUX.v2i16` of the constants' words).
+- **The second select:** one `bcsel` of two lanes on the computed compare's
+  mask (`mask_node`), placed where the select stands.
+- **The lane beside the alpha:** its arithmetic folded into each side of the
+  local's select, then paired with it.
+
+The rules and the references (gm2_fcsel_3, _5) are in
+`docs/notes/mali-fragcolor-lane.md`. Only plain compares (sums and products
+of varying lanes) take these forms. The selects are made in `vectorise`'s
+pair arms, which record no operand production, so `ADMITTED` does not
+change.
