@@ -35,7 +35,6 @@ mod mali_ref;
 
 const NO_ATTR: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
-const CONST_PRODUCT: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// The references the compiler matches byte for byte, without the
@@ -57,15 +56,12 @@ const MATCHED: &[&str] = &[
     "fract_lowp_vec3",
     "tex_uniform_w",
     "tex_uniform_w_array",
+    "flat_sep_rnd13",
 ];
 
 /// Every reference with its whole `MaliError` message, without the
 /// `deqp_posvary_` prefix.
 const REFUSED: &[(&str, &str)] = &[
-    /* uniform copy beside an attribute vec4 (shape `flat_sep`): the vertex
-     * shader alone compiles since P3 (the lane flat after the full vec4); its
-     * fragment shader alone is refused first, a constant product */
-    ("flat_sep_rnd13", CONST_PRODUCT),
     /* uniform + constant arithmetic beside an attribute vec4, a flat
      * varying of its own in Mesa: the vertex shader compiles since P3, the
      * fragment shader alone is refused first: its int arithmetic is dead
@@ -100,7 +96,6 @@ macro_rules! refused_ref {
 }
 
 refused_ref! {
-    flat_sep_rnd13, "refused: the fragment shader alone, a constant product (flat_sep)";
     flat_sep_kau_bs26, "refused: the fragment shader alone, an operand form (flat_sep)";
     flat_sep_vec4_bs51, "refused: the uniform lanes laid out before the interpolated one, which Mesa moves after it (flat_sep)";
     flat_lane_vec4_v86, "refused: uniform lanes inside a vec4 with attribute lanes (flat_lane)";
@@ -140,6 +135,10 @@ macro_rules! matched_ref {
 }
 
 matched_ref! {
+    /// A uniform copy beside an attribute vec4 (shape `flat_sep`): the lane
+    /// flat after the full vec4 (P3); its fragment shader's product of
+    /// literals folds (kfold K2).
+    flat_sep_rnd13;
     /// `fract` of a highp local copy (`a_in0.wy`): `FROUND.f32.rtn` and
     /// `FADD.f32` per lane, narrowed where the mediump colour's fp16
     /// `FMA.v2f16` reads it (`FADD.f32 r0.h0, r0^, 0x0.neg`).

@@ -51,10 +51,22 @@ const LOWERED: &[&str] = &[
     "k4_reflect_vec3_fs",
     "k4_refract_float_fs",
     "k4_refract_vec4_fs",
+    "k2_chain_conv_combined",
+    "k2_chain_swizzle_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* K2's fold is Mesa's (the literal product is gone); the words differ
+     * by the order of two attribute loads. Its first `v_color = vec4(c, ..)
+     * - ..` is overwritten, and Mesa's load of `c` stands where that dead
+     * store read it, before `d`'s: `LD_ATTR_IMM` index 2 then 3 and
+     * `FMA.f32 r0, r1^, r0^`, ours 3 then 2. The same pair with a plain
+     * literal for `h` differs the same way, and without the dead store it
+     * is byte-equal (drawn on the shim, train 4): a defect of the vertex
+     * walk's load order, not of K2 */
+    "k2_neglit_expr_vs",
+];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -62,12 +74,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("c_conv29_fs", TEXT_LANECYCLE),
     ("c_conv74_fs", TEXT_LANECYCLE),
     ("c_expr58_fs", TEXT_LANECYCLE),
-    ("k2_chain_cond_vs", TEXT_CONST),
-    ("k2_chain_conv_combined", TEXT_CONST),
-    ("k2_chain_swizzle_fs", TEXT_CONST),
-    ("k2_neglit_conv_fs", TEXT_CONST),
-    ("k2_neglit_expr_vs", TEXT_CONST),
-    ("k2_neglit_texture_fs", TEXT_CONST),
+    /* past K2, their next texts */
+    ("k2_chain_cond_vs", TEXT_ARITH),
+    ("k2_neglit_conv_fs", TEXT_OPERAND),
+    ("k2_neglit_texture_fs", TEXT_ARITH),
     ("k2_neglit_trig_vs", TEXT_CONST),
     ("k4_atan2_vec4_fs", TEXT_CFOLD),
     ("k5_acos_highp_vec4_vs", TEXT_FMA),
@@ -79,6 +89,8 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const TEXT_CFOLD: &str =
     "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 const TEXT_FMA: &str =
@@ -162,14 +174,12 @@ fn k2_chain_cond_vs() {
 /// `shaders.random.scalar_conversion.combined.20`: `float(61.75) *
 /// float(0.5) * -0.25`; Mesa's fragment program is a constant colour.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_chain_conv_combined() {
     mali_ref::assert_matches("deqp_kfold_k2_chain_conv_combined");
 }
 
 /// `shaders.random.swizzle.fragment.2`: `const float f = 16.0 * 0.25 * -0.25`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_chain_swizzle_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_chain_swizzle_fs");
 }
@@ -183,7 +193,7 @@ fn k2_neglit_conv_fs() {
 
 /// `shaders.random.basic_expression.vertex.42`: `(-8.0 * -1.5)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's (the order of two attribute loads); pinned by refusals_pinned"]
 fn k2_neglit_expr_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_expr_vs");
 }

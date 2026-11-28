@@ -30,8 +30,30 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
   stay refused, now with the `ConstantFold` text (the expansion's fold of a
   value `Nir::alu` does not fold), not `ArithConstant`.
 
+- **K2 landed for products of literals.** `glsl.rs` `neg_products` folds a
+  product whose factors are literals, their negations and their products
+  (`Tree::literal_lanes`: binary32, source order) to one constant before
+  the two refusals. Byte-equal: `k2_chain_conv_combined`,
+  `k2_chain_swizzle_fs`, `deqp_constprod_{neglit_pair,chainlit}_{vs,fs}`
+  (`chainlit_fs` with cf-dead's CD-b, which the same train landed) and
+  `deqp_posvary_flat_sep_rnd13`. Past K2 and refused by their next text:
+  `k2_chain_cond_vs` and `k2_neglit_texture_fs` (`Arithmetic`),
+  `k2_neglit_conv_fs` (`FsOperandForm`), `k2_neglit_trig_vs`
+  (`ArithConstant` again, at another site). The run-time forms of section 3
+  (`fmul(fneg(a), fneg(b))` of non-constants, `x * y * -c`) are still
+  refused at the same two sites; no reference holds one.
+- **`k2_neglit_expr_vs` compiles and differs (`DIFFERS`), not by K2.** Its
+  first `v_color = vec4(c, ..) - ..` is overwritten; Mesa's load of the
+  attribute `c` stands where that dead store read it, before `d`'s
+  (`LD_ATTR_IMM` index 2, then 3; `FMA.f32 r0, r1^, r0^`), ours loads `d`
+  first. Checked on the drm-shim: the same pair with `float h = 12.0;`
+  differs the same way at the base commit, and without the overwritten
+  store ours is byte-equal to Mesa's. It is a defect of the vertex walk's
+  load order (a dead read of an attribute that live code reads later),
+  open, with no refusal of its own.
+
 The sections below are the design as measured at `4d8a0b40`; the rows of the
-landed step are no longer refusals.
+landed steps are no longer refusals.
 
 ## 1. How this was measured
 

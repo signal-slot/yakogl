@@ -1747,6 +1747,21 @@ impl Tree<'_, '_, '_> {
                 let IrOp::Alu(AluOp::Fneg, [c, ..]) = *t.instrs.get(id)? else { return None };
                 matches!(t.instrs.get(c.val.0 as usize)?, IrOp::ConstF32(_)).then_some((id, c))
             };
+            /* a product of literals only, one of them negated (`-8.0 *
+             * -1.5`, `float(61.75) * float(0.5) * -0.25`, a global's
+             * initialiser): Mesa's GLSL IR folds the constant expression
+             * whole (ir_constant_expression.cpp: binary32 `a * b`, left to
+             * right), so no product reaches NIR (kfold K2;
+             * deqp_kfold_k2_*). The operands are left without a use */
+            if lit(self, p, 0).is_some() || lit(self, p, 1).is_some() {
+                if let (Some(x), Some(y)) = (self.literal_lanes(s[0], 0), self.literal_lanes(s[1], 0)) {
+                    self.instrs[p] = IrOp::ConstF32(core::array::from_fn(|i| {
+                        (f32::from_bits(x[i]) * f32::from_bits(y[i])).to_bits()
+                    }));
+                    any = true;
+                    continue;
+                }
+            }
             let (k, (nid, c)) = match (lit(self, p, 0), lit(self, p, 1)) {
                 (Some(_), Some(_)) => return Err(MaliError::ArithConstant),
                 (Some(x), None) => (0, x),
@@ -1843,6 +1858,27 @@ impl Tree<'_, '_, '_> {
             self.count();
         }
         Ok(())
+    }
+
+    /// The lanes `s` reads of a tree of literals, their negations and their
+    /// products, folded as binary32 in source order; `None` for anything
+    /// else ([`Tree::neg_products`]).
+    fn literal_lanes(&self, s: Src, depth: usize) -> Option<[u32; 4]> {
+        if depth > MAX_TREE {
+            return None;
+        }
+        let v: [u32; 4] = match *self.instrs.get(s.val.0 as usize)? {
+            IrOp::ConstF32(v) => v,
+            IrOp::Alu(AluOp::Fneg, [a, ..]) => {
+                self.literal_lanes(a, depth + 1)?.map(|b| (-f32::from_bits(b)).to_bits())
+            }
+            IrOp::Alu(AluOp::Fmul, [a, b, _]) => {
+                let (x, y) = (self.literal_lanes(a, depth + 1)?, self.literal_lanes(b, depth + 1)?);
+                core::array::from_fn(|i| (f32::from_bits(x[i]) * f32::from_bits(y[i])).to_bits())
+            }
+            _ => return None,
+        };
+        Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
     }
 
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when
