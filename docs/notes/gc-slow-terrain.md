@@ -16,7 +16,8 @@ landed, what did not, and the X2 rows" (before `## Plan #355`): the noise
 shader is 471 instructions (etnaviv 414) and the ten other shaders are 234
 (etnaviv 279). On the Armadillo-X2 (standing in for the Verdin i.MX8MP, which
 is away) terrain measured 162.0 ms a frame (7 FPS) at `85afd0cf`, before the
-last three compiler commits; the after row is not measured.
+last three compiler commits, and 153.265 ms (7 FPS) at `7183f671`, which
+holds them (both on the X2; the gain is 8.7 ms, the model said 23 ms).
 
 ## Answer in short
 
@@ -442,14 +443,21 @@ redacted `records/x2/`.
 |---|---|---:|---:|---|---|
 | before | `72972ba4` | 247.588 | 5 | `records/x2/20261127-0954-before-72972ba4/` | console PASS; `board.sh` ended `not_back` (the task machine's ssh key was lost at the reset) |
 | before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.0** | 7 | `records/x2/*-before-85afd0cf/` | console PASS |
-| after | the tip that holds `148091b1` | - | - | - | **not measured**: the same ssh-key loss at the X2's reset blocked the second image |
-| D (after minus before `85afd0cf`) | | - | | | model: about -23 ms (to about 139 ms, still 7 FPS) |
+| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.265** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.6 ms of the frame |
+| D (after minus before `85afd0cf`) | | **-8.7** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.7 ms, about 38 % of the model |
 
 The 85.6 ms between the two before rows is more than the model's 42.5 ms
 for the compiler commits between them; the runs differ by many other
 commits and the first is a console figure, so no per-instruction cost is
-drawn from it. The after row needs the ms, not the integer FPS (162.0 and
-139 ms are both 7 FPS).
+drawn from it. Both rows are console readings of the X2, not `board.sh`
+rows, and the PERF pages of neither image were read. The before image was
+not rerun back to back with the after one; the before figure is the
+x2-after record's. Both figures are one run each, so the 8.7 ms carries the
+run-to-run spread of a single run; the gain is real in sign but its size
+is not tight. The instruction model overstates it, as the section above
+expected for the texture-bound blurs (the noise pass and the `gc frame`
+split were not timed per step). The ms, not the integer FPS, is the
+measure (162.0, 153.3 and 139 ms are all 7 FPS).
 
 The X2 runner: the autostarting `slint-launcher` container made `board.sh x2
 run` refuse in the stops of 2026-11-24 and 25; at the jump of 2026-11-27
