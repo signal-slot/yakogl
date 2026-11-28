@@ -27,7 +27,7 @@ closed). Mustpass list: 17,165 cases.
 
 | Board | Pass | Fail | NotSupported | QualityWarning / CompatibilityWarning | GPU resets |
 |---|---:|---:|---:|---|---:|
-| AM62P, 17 images at 1x (re-run at `36c4305a`, 2026-11-05, `records/am62p/deqp-36c4305a/`, 17,371 cases begun: the list plus 206 outside it) | 17,332 | **0** | 34 | 5 / 0 | 0 |
+| AM62P, 17 images at 1x (re-run at `5a24fedb`, 2026-11-28, `records/am62p/deqp-5a24fedb/`, 17,371 cases begun: the list plus 206 outside it) | 17,332 | **0** | 34 | 5 / 0 | 0 |
 | AM62P, ms4 image (`multisample.*` on the 4x config) | 16 | **0** | 0 | 0 / 0 | 0 |
 | AM62P combined (ms4 replaces the 16 1x `multisample.*`) | 17,142 | **0** | 18 | 5 / 0 | 0 |
 | i.MX8MP, 29 entries (re-run at `0fbe61a3`, 2026-10-31, `records/imx8mp/deqp-0fbe61a3/`, 17,371 cases begun: the list plus 206 outside it) | 17,318 | **0** | 34 | 19 (other) | 0 |
@@ -38,10 +38,11 @@ closed). Mustpass list: 17,165 cases.
   `clip_control` 8, `negative_api.texture.compressedtexsubimage2d_*` 9,
   `multisampled_render_to_texture.readpixels` 1 and `multisample.*` 16 (no
   multisample surface at 1x; the AM62P runs them on its ms4 image).
-- The AM62P 1x row is from `36c4305a` (2026-11-05,
-  `records/am62p/deqp-36c4305a/`, 17 images, every case has a result, every
-  image's own summary counts every case begun with a result; image 12 was
-  re-armed once after an interrupted run). The numbers equal `18462c90`'s
+- The AM62P 1x row is from `5a24fedb` (2026-11-28,
+  `records/am62p/deqp-5a24fedb/`, 17 images, every case has a result, every
+  image's own summary counts every case begun with a result; image 1's capture lost 8 result lines, its own summary counts all 1,512;
+  images 16 and 17 were re-run once after the first run was cut by a time
+  limit). The numbers equal `36c4305a`'s and `18462c90`'s
   (2026-11-01). Against
   `177c62fd` (17,330 pass, 5 QualityWarning and 2 CompatibilityWarning) the
   two `flush_finish` timing cases pass without dEQP's warning: 17,332 pass,
