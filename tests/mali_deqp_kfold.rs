@@ -53,20 +53,11 @@ const LOWERED: &[&str] = &[
     "k4_refract_vec4_fs",
     "k2_chain_conv_combined",
     "k2_chain_swizzle_fs",
+    "k2_neglit_expr_vs",
 ];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[
-    /* K2's fold is Mesa's (the literal product is gone); the words differ
-     * by the order of two attribute loads. Its first `v_color = vec4(c, ..)
-     * - ..` is overwritten, and Mesa's load of `c` stands where that dead
-     * store read it, before `d`'s: `LD_ATTR_IMM` index 2 then 3 and
-     * `FMA.f32 r0, r1^, r0^`, ours 3 then 2. The same pair with a plain
-     * literal for `h` differs the same way, and without the dead store it
-     * is byte-equal (drawn on the shim, train 4): a defect of the vertex
-     * walk's load order, not of K2 */
-    "k2_neglit_expr_vs",
-];
+const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -193,7 +184,6 @@ fn k2_neglit_conv_fs() {
 
 /// `shaders.random.basic_expression.vertex.42`: `(-8.0 * -1.5)`.
 #[test]
-#[ignore = "compiles with other words than Mesa's (the order of two attribute loads); pinned by refusals_pinned"]
 fn k2_neglit_expr_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_expr_vs");
 }

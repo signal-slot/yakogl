@@ -258,12 +258,6 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// `LP1` `*_only_continue`, `LP4`, `LP5` and other `IDX` ones have no loop
 /// in Mesa's words (plain `mali_ref::assert_matches`).
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
-    ("fs_for_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_for_dyn_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_dyn_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_dyn_only_continue", "LP1", CONTROL_FLOW),
     ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_wh_uni_unconditional_continue", "LP1", CONTROL_FLOW),
@@ -298,7 +292,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_wh_con_mixed_break_continue", "LP4", LOOP_VERTEX),
     ("vs_wh_con_infinite_with_conditional_break", "LP4", LOOP_VERTEX),
     ("vs_do_con_unconditional_continue", "LP4", LOOP_VERTEX),
-    ("vs_do_con_only_continue", "LP4", LOOP_VERTEX),
     ("vs_do_con_nested_sequence", "LP4", LOOP_VERTEX),
     ("vs_do_con_nested_tricky_dataflow_2", "LP4", LOOP_VERTEX),
     ("vs_for_con_infinite_with_unconditional_break_first", "LP4", LOOP_VERTEX),
@@ -308,8 +301,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_do_dyn_infinite_with_unconditional_break_last", "LP5", LOOP_VERTEX),
     ("vs_do_dyn_unconditional_break", "LP5", LOOP_VERTEX),
     ("vs_wh_uni_unconditional_break", "LP5", LOOP_VERTEX),
-    ("vs_wh_uni_only_continue", "LP5", LOOP_VERTEX),
-    ("vs_for_dyn_only_continue", "LP5", LOOP_VERTEX),
     ("vs_for_uni_function_call_inout", "LP6", LOOP_VERTEX),
     ("vs_wh_dyn_function_call_inout", "LP6", LOOP_VERTEX),
     ("vs_do_uni_function_call_inout", "LP6", LOOP_VERTEX),
@@ -339,6 +330,29 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_idx_mat3_dynw_dlr", "IDX", LOOP_VERTEX),
     ("vs_idx_vec3_dynsubw_dlr", "IDX", LOOP_VERTEX),
 ];
+
+/// The references a step lifted that have no loop in Mesa's words, compared
+/// byte for byte ([`lifted_compares`]). LP1's `only_continue` fragment
+/// loops (train 4): a loop whose body does nothing is gone before the walk
+/// (mod.rs `without_dead_ifs`), Mesa's `nir_opt_dead_cf`.
+const LIFTED: &[&str] = &[
+    "fs_for_uni_only_continue",
+    "fs_for_dyn_only_continue",
+    "fs_wh_uni_only_continue",
+    "fs_wh_dyn_only_continue",
+    "fs_do_uni_only_continue",
+    "fs_do_dyn_only_continue",
+    "vs_do_con_only_continue",
+    "vs_wh_uni_only_continue",
+    "vs_for_dyn_only_continue",
+];
+
+#[test]
+fn lifted_compares() {
+    for name in LIFTED {
+        mali_ref::assert_matches(&format!("deqp_loops2_{name}"));
+    }
+}
 
 #[test]
 fn open_steps_refused() {
@@ -383,6 +397,7 @@ fn references_listed() {
     let mut listed: Vec<String> =
         REFUSALS.iter().map(|(n, _)| n.to_string()).chain(COMPILED.iter().map(|(n, _)| n.to_string())).collect();
     listed.extend(OPEN_STEPS.iter().map(|(n, _, _)| n.to_string()));
+    listed.extend(LIFTED.iter().map(|n| n.to_string()));
     listed.sort();
     assert_eq!(on_disk, listed, "a deqp_loops2_* reference is not in REFUSALS, or the other way round");
 }

@@ -91,9 +91,9 @@ fn cfold2_zero_operand_inot() {
     mali_ref::assert_matches("deqp_cfold2_zero_operand_inot");
 }
 
-/// Its constant lanes' `ieq` folds (step A): vertex arithmetic is next.
+/// Its constant lanes' `ieq` folds (step A), and the vertex arithmetic
+/// after it is in an `if` that does nothing (cf-dead CD-b, train 4).
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
 fn cfold2_random_mixed_icmp() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_icmp");
 }
@@ -190,7 +190,6 @@ const CONSTANT_PRODUCT: &str = "a constant product in a shape Mesa's algebraic r
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_cfold2_zero_operand_inot", CONSTANT_PRODUCT),
     ("deqp_cfold2_zero_operand_rcp16", CONSTANT_FOLD),
-    ("deqp_cfold2_random_mixed_icmp", ARITH),
     ("deqp_cfold2_random_mixed_inot", ARITH),
     ("deqp_cfold2_random_mixed_rcp_inf", "a fused multiply-add other than a matrix product's (a built-in function's)"),
     ("deqp_cfold2_random_mixed_rsq_inf", ARITH),
@@ -210,6 +209,7 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_random_mixed_f2i",
     "deqp_cfold2_zero_operand_rcp_inf",
     "deqp_cfold2_random_mixed_rcp16",
+    "deqp_cfold2_random_mixed_icmp",
 ];
 
 /// The references that compile with other words than Mesa's:

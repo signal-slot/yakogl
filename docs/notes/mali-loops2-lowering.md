@@ -25,6 +25,19 @@ IL-V), [`mali-deqp-ctrlflow.md`](mali-deqp-ctrlflow.md) (its step 6, the
 `if` in a kept `do`-`while`, is LP2/LP3 here) and
 [`mali-lowering-schedule.md`](mali-lowering-schedule.md) (rows LS1-LS11).
 
+## 0a. What landed (plan #387, item `mali-train-4`)
+
+Only the loops Mesa deletes because their body does nothing: LP1's six
+`fs_*_only_continue`, LP4's `vs_do_con_only_continue` and LP5's
+`vs_wh_uni_only_continue` and `vs_for_dyn_only_continue` are byte-equal
+(`LIFTED` in `tests/mali_deqp_loops2.rs`, plain `assert_matches`), with
+`deqp_vsloop_uni_only_continue`. The mechanism is not the walk's: the
+liveness both walks read (`mod.rs` `fragment_live`) holds a loop dead when
+its body has no effect but its own jumps, and `without_dead_ifs` takes it
+out of the node list before the walk (`mali-cfdead-lowering.md` section 0).
+Every other row of LP1-LP8 and IDX is open: A0's `Unroll`/`Wrapper`
+decisions of the vertex walk, the trailing `continue`, the kept-loop forms.
+
 ## 0. Result in brief
 
 - **202 of the 624 must-pass `functional.shaders.loops.*_iterations.*` cases

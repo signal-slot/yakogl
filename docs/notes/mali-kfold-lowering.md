@@ -42,15 +42,13 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
   (`ArithConstant` again, at another site). The run-time forms of section 3
   (`fmul(fneg(a), fneg(b))` of non-constants, `x * y * -c`) are still
   refused at the same two sites; no reference holds one.
-- **`k2_neglit_expr_vs` compiles and differs (`DIFFERS`), not by K2.** Its
-  first `v_color = vec4(c, ..) - ..` is overwritten; Mesa's load of the
-  attribute `c` stands where that dead store read it, before `d`'s
-  (`LD_ATTR_IMM` index 2, then 3; `FMA.f32 r0, r1^, r0^`), ours loads `d`
-  first. Checked on the drm-shim: the same pair with `float h = 12.0;`
-  differs the same way at the base commit, and without the overwritten
-  store ours is byte-equal to Mesa's. It is a defect of the vertex walk's
-  load order (a dead read of an attribute that live code reads later),
-  open, with no refusal of its own.
+- **`k2_neglit_expr_vs` is byte-equal since the train's vertex cf-dead
+  commit.** With K2 alone it compiled and differed by the order of two
+  attribute loads: its first `v_color = vec4(c, ..) - ..` is overwritten,
+  and the vertex walk still walked that dead store. Mesa's load of `c`
+  stands where the dead store read it (`LD_ATTR_IMM` index 2, then 3); with
+  the store dead to the vertex liveness (`fragment_live`'s
+  `overwritten_outputs`) ours is the same.
 
 The sections below are the design as measured at `4d8a0b40`; the rows of the
 landed steps are no longer refusals.

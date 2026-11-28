@@ -2534,6 +2534,36 @@ impl<'s> Nir<'s> {
                     self.note_user(Prod::Identity);
                     return Ok(r);
                 }
+                /* `fadd(#a, fadd(b, #c))` is `fadd(fadd(a, c), b)`, the two
+                 * constants folded (nir_opt_algebraic.py:2409, "Reassociate
+                 * constants in add/mul chains", inexact, a commutative match
+                 * on both sums, no use count): a lane of `vec4(.., -11.5,
+                 * ..) + vec4(.., g, ..) - vec4(.., 6.75, ..) * vec4(..,
+                 * -1.25, ..)`, whose constants meet only once the back end
+                 * has scalarised the sums, is one `FADD_IMM.f32 r0, r0^,
+                 * #0xC0440000` (deqp_ctrlflow_vs_statement_side) */
+                let inner = |s: &Self, v: Val| match v {
+                    Val::Lane(n, 0) => match s.nodes[n as usize] {
+                        NirNode { kind: Kind::Alu(Alu::Fadd), src: [x, y, _], bits: 32, width: 1 } => match (x, y) {
+                            (Val::Const(_), Val::Const(_)) => None,
+                            (Val::Const(_), o) => Some((x, o)),
+                            (o, Val::Const(_)) => Some((y, o)),
+                            _ => None,
+                        },
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let chain = match (a, b) {
+                    (Val::Const(_), Val::Const(_)) => None,
+                    (Val::Const(_), o) => inner(self, o).map(|(c, x)| (a, c, x)),
+                    (o, Val::Const(_)) => inner(self, o).map(|(c, x)| (b, c, x)),
+                    _ => None,
+                };
+                if let (false, Some((k, c, x))) = (self.exact_build, chain) {
+                    let sum = self.alu(Alu::Fadd, k, c, Val::Undef)?;
+                    return self.alu(Alu::Fadd, sum, x, Val::Undef);
+                }
             }
             _ => {}
         }
@@ -6582,37 +6612,19 @@ fn invariant_values<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [
 }
 
 /// The IR instructions of vertex module `m` Mesa's `nir_opt_dce` keeps,
-/// one flag per value: the output stores and the `if` conditions (a loop's
-/// head test among them), and to a fixed point what they read, through
-/// values and locals ([`super::mark_reads`]), as the fragment walk's
-/// `nir_fs::ir_live`. A store to a local that a later store overwrites
-/// whole before any read ([`overwritten_stores`]) reads nothing: Mesa's
-/// `nir_lower_vars_to_ssa` leaves it no use, and `nir_opt_dce` drops it and
-/// what only it reads (deqp_constrnd_atan_zero_lanes_vs: `vec4 b =
-/// acos(atan(v_color)); b = ...;`). What this drops no output depends on.
+/// one flag per value: the fragment walk's liveness
+/// ([`super::fragment_live`], which reads no stage): the output stores and
+/// the conditions of the `if`s that do something (a live loop's head test
+/// among them), and to a fixed point what they read, through values and
+/// locals. A store that a later store overwrites whole before any read
+/// ([`overwritten_stores`]; an output's, `main`'s later store of it) reads
+/// nothing: Mesa's `nir_lower_vars_to_ssa` leaves it no use, and
+/// `nir_opt_dce` drops it and what only it reads
+/// (deqp_constrnd_atan_zero_lanes_vs: `vec4 b = acos(atan(v_color)); b =
+/// ...;`; deqp_cfdead_vs_varying_overwritten). What this drops no output
+/// depends on.
 fn vs_ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliError> {
-    let oom = |_| MaliError::OutOfScratch;
-    let live = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
-    let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
-    let overwritten = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
-    overwritten_stores(m, m.nodes_of(m.body), scratch, overwritten, &|_| true)?;
-    for (l, op) in live.iter_mut().zip(m.instrs) {
-        *l = matches!(op, IrOp::StoreOutput { .. } | IrOp::Discard);
-    }
-    for n in m.nodes {
-        if let IrNode::If { cond, .. } = n {
-            if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                *l = true;
-            }
-        }
-    }
-    super::mark_reads(m, live, live_local, |i| overwritten[i]);
-    /* an overwritten store is marked with its local's other stores, and
-     * read nothing (the `folded` closure above): it is no store at all */
-    for (l, o) in live.iter_mut().zip(overwritten.iter()) {
-        *l &= !*o;
-    }
-    Ok(live)
+    super::fragment_live(m, scratch, true, |_| false)
 }
 
 /// Marks in `overwritten` each store of node list `nodes` that a later
@@ -6622,8 +6634,8 @@ fn vs_ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], Mal
 /// has its own, from `scratch`. A read
 /// anywhere in a nested `if` or loop, and any jump, ends every pending
 /// store; a store in a nested `if` or loop ends none (it may not run) and
-/// replaces none. Each nested list is scanned on its own; with `sides`
-/// (the fragment walk's), the stores an `if`'s side leaves pending at its
+/// replaces none. Each nested list is scanned on its own, and the stores
+/// an `if`'s side leaves pending at its
 /// end are replaced too by a whole store of the enclosing list that comes
 /// before any read of the local (the colour stored in an `if` and stored
 /// again after it: Mesa's phi has no use, `nir_opt_dce` empties the branch;
@@ -6638,19 +6650,7 @@ pub(super) fn overwritten_stores(
     reads: &dyn Fn(u32) -> bool,
 ) -> Result<(), MaliError> {
     let mut left = SideStores::default();
-    overwritten_in(m, nodes, scratch, overwritten, reads, false, &mut left)
-}
-
-/// [`overwritten_stores`] with `sides`.
-pub(super) fn overwritten_stores_sides(
-    m: &Module<'_>,
-    nodes: &[IrNode],
-    scratch: &Arena<'_>,
-    overwritten: &mut [bool],
-    reads: &dyn Fn(u32) -> bool,
-) -> Result<(), MaliError> {
-    let mut left = SideStores::default();
-    overwritten_in(m, nodes, scratch, overwritten, reads, true, &mut left)
+    overwritten_in(m, nodes, scratch, overwritten, reads, &mut left)
 }
 
 /// The whole stores (local, store) that the sides of the `if`s of one node
@@ -6691,7 +6691,6 @@ fn overwritten_in(
     scratch: &Arena<'_>,
     overwritten: &mut [bool],
     reads: &dyn Fn(u32) -> bool,
-    sides: bool,
     out: &mut SideStores,
 ) -> Result<(), MaliError> {
     let pending = scratch.alloc_filled(m.locals.len(), None::<u32>).map_err(|_| MaliError::OutOfScratch)?;
@@ -6738,23 +6737,21 @@ fn overwritten_in(
             IrNode::If { then_, else_, .. } => {
                 let mut left = [SideStores::default(); 2];
                 for (r, l) in [then_, else_].into_iter().zip(left.iter_mut()) {
-                    overwritten_in(m, m.nodes_of(r), scratch, overwritten, reads, sides, l)?;
+                    overwritten_in(m, m.nodes_of(r), scratch, overwritten, reads, l)?;
                 }
                 for r in [then_, else_] {
                     end_read_locals(m, m.nodes_of(r), pending, reads);
                     end_read_nested(m, m.nodes_of(r), &mut nested, reads);
                 }
-                if sides {
-                    for l in left {
-                        for &(local, s) in &l.at[..l.n] {
-                            nested.push(local, s);
-                        }
+                for l in left {
+                    for &(local, s) in &l.at[..l.n] {
+                        nested.push(local, s);
                     }
                 }
             }
             IrNode::Loop { body } => {
                 let mut left = SideStores::default();
-                overwritten_in(m, m.nodes_of(body), scratch, overwritten, reads, sides, &mut left)?;
+                overwritten_in(m, m.nodes_of(body), scratch, overwritten, reads, &mut left)?;
                 end_read_locals(m, m.nodes_of(body), pending, reads);
                 end_read_nested(m, m.nodes_of(body), &mut nested, reads);
             }

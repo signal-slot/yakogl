@@ -205,13 +205,11 @@ fn ctrlflow_vs_nested_hsl() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_statement_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_statement_side");
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_varying_else_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_varying_else_side");
 }
@@ -255,8 +253,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_vs_elseif", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_combined", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_hsl", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_statement_side", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_varying_else_side", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_varying_one_side", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_varying_select", CONTROL_FLOW),
 ];
@@ -265,8 +261,14 @@ const REFUSALS: &[(&str, &str)] = &[
 /// `if` of a constant condition, and `fs_int_cond`'s `if` whose sides store
 /// nothing live (nir_fs.rs `ir_live`); `fs_float_cond_colour_read`'s `if`
 /// stores the colour, which is stored again after it (cf-dead CD-b, train 4).
-const MATCHED: &[&str] =
-    &["deqp_ctrlflow_vs_nested", "deqp_ctrlflow_fs_int_cond", "deqp_ctrlflow_fs_float_cond_colour_read"];
+const MATCHED: &[&str] = &[
+    "deqp_ctrlflow_vs_nested",
+    "deqp_ctrlflow_fs_int_cond",
+    "deqp_ctrlflow_fs_float_cond_colour_read",
+    /* vertex `if`s that do nothing (cf-dead CD-b for the vertex walk) */
+    "deqp_ctrlflow_vs_statement_side",
+    "deqp_ctrlflow_vs_varying_else_side",
+];
 
 #[test]
 fn refusals_pinned() {

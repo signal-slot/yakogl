@@ -34,7 +34,7 @@ Where the two steps were described before:
 
 ## 0. What landed (plan #387, item `mali-train-4`)
 
-**CD-b for fragment shaders landed; CD-a, the vertex half and RL are open.**
+**CD-b landed for both stages; CD-a, the link's unread varyings and RL are open.**
 
 - `mod.rs` `fragment_live`: an `if` is a use of its condition only when its
   sides do something (`has_effect`: a live store, a discard, a jump or a
@@ -54,12 +54,25 @@ Where the two steps were described before:
   `deqp_cfdead_fs_float_cond_dead` (`ColourForm`, RL1),
   `deqp_cfdead_fs_colour_stored_again` (`FsOperandForm`),
   `deqp_intrnd_trunc_lane_fs` (`ColourForm`).
+- A second commit of the train gave the vertex walk the same liveness
+  (`nir.rs` `vs_ir_live` is `fragment_live`) and the same pass
+  (`without_dead_ifs` runs for both stages, also before the vertex build of
+  `vertex_consts`), and made a loop whose body does nothing dead too
+  (`has_effect`: a loop's own `break`/`continue` are no effect of it,
+  nir_opt_dead_cf.c `node_is_dead`). Byte-equal with it:
+  `deqp_cfdead_vs_varying_overwritten`,
+  `deqp_ctrlflow_vs_{statement_side,varying_else_side}`,
+  `deqp_cfold2_random_mixed_icmp`, `deqp_arith_other_ball_vs_none`,
+  `deqp_kfold_k2_neglit_expr_vs`, and the `only_continue` loops
+  (`deqp_loops2_{fs_{for,wh,do}_{uni,dyn},vs_do_con,vs_wh_uni,vs_for_dyn}_only_continue`,
+  `deqp_vsloop_uni_only_continue`). `vs_statement_side` also needed NIR's
+  `fadd(#a, fadd(b, #c))` reassociation (`Nir::alu`).
 - Still open: **CD-a** (`fs_self_compare`, `vs_const_nested`,
   `disc_basic_never`, `intval3_rsg_condcomb80_fs`: no condition is folded
-  by this change), the **vertex** shapes (`vs_dead_local`,
-  `vs_varying_overwritten`, `vs_unread_nested` and the `ctrlflow_vs_*`: the
-  vertex walk's liveness, `nir.rs` `vs_ir_live`, is unchanged), the undef
-  side (section 5, 3) and **RL** (section 6).
+  by these changes), the vertex shapes that need the **link's reads**
+  (`vs_unread_nested`, `vs_dead_local`, `ctrlflow_vs_varying_one_side`: a
+  varying no fragment shader reads is still live to the vertex liveness),
+  the undef side (section 5, 3) and **RL** (section 6).
 
 The sections below are the design as measured before the change.
 

@@ -101,6 +101,7 @@ const LOWERED: &[&str] = &[
      * `e1`'s (nir_fs.rs `swapped_compares`), `1.0 / (e1 - e0)` one
      * `FRCP.f16` of the computed lane */
     "op_common_smoothstep_fs_mediump",
+    "other_ball_vs_none",
 ];
 
 /// The references that compile with other words than Mesa's. None yet.
@@ -133,6 +134,9 @@ const CHAIN: &str = "Valhall: three or more additions or multiplications in a ch
 /// shape order: the shape, the stage and precision of the reference, how many
 /// of the 1,627 measured cases its bucket holds (HOST-ONLY) and the dEQP case
 /// the pair is.
+/// `MaliError::VaryingNotFromAttribute`.
+const NO_ATTR: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
+
 const REFUSED: &[(&str, &str)] = &[
     /* constexpr.ball fs highp: 3 cases of shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_fragment */
     ("constexpr_ball_fs_highp", ARITH),
@@ -307,9 +311,10 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.unary.unary_minus fs mediump: 2 cases of shaders.operator.unary_operator.minus.mediump_vec3_fragment */
     ("op_unary_unary_minus_fs_mediump", OPERAND),
     /* other.ball vs none: 4 cases of fragment_ops.interaction.basic_shader.2 */
-    ("other_ball_vs_none", ARITH),
     /* other.bany vs none: 4 cases of fragment_ops.interaction.basic_shader.10 */
-    ("other_bany_vs_none", ARITH),
+    /* its `any` is in an `if` that does nothing (cf-dead CD-b); the varying
+     * left is a constant */
+    ("other_bany_vs_none", NO_ATTR),
     /* other.bcsel fs mediump: 4 cases of shaders.functions.array_arguments.copy_global_in_on_call_fragment */
     ("other_bcsel_fs_mediump", ARITH),
     /* other.bcsel fs none: 4 cases of shaders.algorithm.hsl_to_rgb_fragment */
@@ -1029,13 +1034,12 @@ fn op_unary_unary_minus_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: arith (other.ball, vs, none; 4 cases)"]
 fn other_ball_vs_none() {
     mali_ref::assert_matches("deqp_arith_other_ball_vs_none");
 }
 
 #[test]
-#[ignore = "refused: arith (other.bany, vs, none; 4 cases)"]
+#[ignore = "refused: a varying lane computed from no attribute (other.bany, vs, none; 4 cases)"]
 fn other_bany_vs_none() {
     mali_ref::assert_matches("deqp_arith_other_bany_vs_none");
 }

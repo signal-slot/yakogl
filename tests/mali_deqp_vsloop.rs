@@ -53,8 +53,9 @@ mod mali_ref;
 /// `MaliError::LoopVertex`.
 const LOOP_VERTEX: &str = "a loop in a vertex shader";
 
-/// The references the vertex walk makes byte-equal. None yet.
-const MATCHED: &[&str] = &[];
+/// The references the vertex walk makes byte-equal: `uni_only_continue`'s
+/// loop does nothing and is gone before the walk (train 4).
+const MATCHED: &[&str] = &["uni_only_continue"];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
@@ -66,7 +67,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("fn_after_break", LOOP_VERTEX),
     ("fn_nested", LOOP_VERTEX),
     ("uni_inf_break_last", LOOP_VERTEX),
-    ("uni_only_continue", LOOP_VERTEX),
 ];
 
 #[test]
@@ -137,7 +137,6 @@ fn uni_inf_break_last() {
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (a uniform-bound loop of a lone `continue`: deleted), lowered by lower-vsloop"]
 fn uni_only_continue() {
     mali_ref::assert_matches("deqp_vsloop_uni_only_continue");
 }

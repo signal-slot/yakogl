@@ -62,8 +62,6 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("vs_const_nested", "shaders.random.conditionals.combined.22", CONTROL_FLOW),
     // nir.rs:5253: a side past the peephole limit that sets dead values
     ("vs_dead_local", "shaders.random.conditionals.combined.34", CONTROL_FLOW),
-    // nir.rs:5263: a nested if writing `v_color`, stored again after it
-    ("vs_varying_overwritten", "shaders.random.conditionals.vertex.74", CONTROL_FLOW),
     // nir.rs:6579: a nested if writing varyings the fragment shader never reads
     ("vs_unread_nested", "shaders.random.conditionals.combined.56", CONTROL_FLOW),
     /* reordered gl_FragColor lanes: nir_fs.rs:11390 `vectorise` */
@@ -83,6 +81,9 @@ const MATCHED: &[&str] = &[
     // `shaders.random.conditionals.fragment.90`: an ivec4 compare, the sides
     // set locals only (CD-b; train 4)
     "fs_int_dead_local",
+    // `shaders.random.conditionals.vertex.74`: a nested if writing `v_color`,
+    // stored again after it (CD-b for the vertex walk; train 4)
+    "vs_varying_overwritten",
 ];
 
 fn name(short: &str) -> String {

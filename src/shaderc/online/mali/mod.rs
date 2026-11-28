@@ -1298,10 +1298,7 @@ fn compile_module_on<'s>(
     let m = rewritten.as_ref().unwrap_or(m);
     /* cf-dead, rule CD-b: an `if` that does nothing is not in Mesa's NIR
      * when the back end sees it ([`without_dead_ifs`]) */
-    let dead_cf = match m.stage == SHC_STAGE_FRAGMENT {
-        true => without_dead_ifs(m, scratch)?.map(|(nodes, body)| ir_mod::Module { nodes, body, ..*m }),
-        false => None,
-    };
+    let dead_cf = without_dead_ifs(m, scratch)?.map(|(nodes, body)| ir_mod::Module { nodes, body, ..*m });
     let m = dead_cf.as_ref().unwrap_or(m);
     let mut marks = Marks::default();
     if m.instrs.len() <= Table::IrValues.capacity() {
@@ -2156,6 +2153,8 @@ fn lowered_vs_constants<'s>(
      * so none is refused for what it holds */
     let rw = glsl::passes(&l.module, false, &fp16, scratch).map_err(refused)?;
     let m = rw.map_or(l.module, |(instrs, shape)| shape.module(instrs, &l.module));
+    let dead_cf = without_dead_ifs(&m, scratch).map_err(refused)?;
+    let m = dead_cf.map_or(m, |(nodes, body)| ir_mod::Module { nodes, body, ..m });
     let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16).map_err(refused)?;
     if vs.consts.full() {
         return Err(refused(MaliError::VaryingNotFromAttribute));
@@ -2411,23 +2410,13 @@ pub(super) fn fragment_live<'s>(
         }
         live_local.fill(false);
         /* an `if` whose sides do nothing (no live store, no discard, no
-         * jump, no loop) is no `if` to Mesa (`nir_opt_dead_cf` removes
-         * the empty branch) and its condition no use: solved with the
-         * reads, as a condition's reads may make a side's store live */
+         * jump of a loop that does something) is no `if` to Mesa
+         * (`nir_opt_dead_cf` removes the empty branch) and its condition no
+         * use; so is a loop that does nothing, with its tests: solved with
+         * the reads, as a condition's reads may make a side's store live */
         loop {
             mark_reads(m, live, live_local, |i| overwritten[i] || folded(i));
-            let mut grew = false;
-            for n in m.nodes {
-                if let ir_mod::Node::If { cond, .. } = n {
-                    if live.get(cond.val.0 as usize) == Some(&false)
-                        && has_effect(m, core::slice::from_ref(n), live, overwritten)
-                    {
-                        live[cond.val.0 as usize] = true;
-                        grew = true;
-                    }
-                }
-            }
-            if !grew {
+            if !mark_conditions(m, m.nodes_of(m.body), true, live, overwritten) {
                 break;
             }
         }
@@ -2437,9 +2426,7 @@ pub(super) fn fragment_live<'s>(
             *l &= !*o;
         }
         let before = overwritten.iter().filter(|o| **o).count();
-        nir::overwritten_stores_sides(m, m.nodes_of(m.body), scratch, overwritten, &|i| {
-            live.get(i as usize) == Some(&true)
-        })?;
+        nir::overwritten_stores(m, m.nodes_of(m.body), scratch, overwritten, &|i| live.get(i as usize) == Some(&true))?;
         if overwritten.iter().filter(|o| **o).count() == before {
             return Ok(live);
         }
@@ -2448,8 +2435,9 @@ pub(super) fn fragment_live<'s>(
 
 /// The node list of fragment module `m` without each `if` whose sides do
 /// nothing ([`has_effect`] of [`fragment_live`]'s flags: they write only
-/// what nothing live reads, or a value to itself), and its body; `None`
-/// when there is none. Mesa's `nir_opt_dce` empties such a branch and
+/// what nothing live reads, or a value to itself) and each loop whose body
+/// does nothing (deqp_loops2_fs_*_only_continue: `for (..) { continue; }`),
+/// and its body; `None` when there is none. Mesa's `nir_opt_dce` empties such a branch and
 /// `nir_opt_dead_cf` removes it before any select or branch is made of it,
 /// so the walks must not see it (docs/notes/mali-cfdead-lowering.md, rule
 /// CD-b; deqp_constprod_chainlit_fs's `if (float(b) * -0.5 < a)
@@ -2459,13 +2447,16 @@ fn without_dead_ifs<'s>(
     m: &ir_mod::Module<'_>,
     scratch: &Arena<'s>,
 ) -> Result<Option<(&'s [ir_mod::Node], ir_mod::Range)>, MaliError> {
-    if !m.nodes.iter().any(|n| matches!(n, ir_mod::Node::If { .. })) {
+    if !m.nodes.iter().any(|n| matches!(n, ir_mod::Node::If { .. } | ir_mod::Node::Loop { .. })) {
         return Ok(None);
     }
     let oom = |_| MaliError::OutOfScratch;
     let live = fragment_live(m, scratch, true, |_| false)?;
-    let dead =
-        |n: &ir_mod::Node| matches!(n, ir_mod::Node::If { .. }) && !has_effect(m, core::slice::from_ref(n), live, &[]);
+    /* an `if` that holds a jump stays with its loop, or goes with it */
+    let dead = |n: &ir_mod::Node| {
+        matches!(n, ir_mod::Node::If { .. } | ir_mod::Node::Loop { .. })
+            && !has_effect(m, core::slice::from_ref(n), true, live, &[])
+    };
     if !m.nodes.iter().any(dead) {
         return Ok(None);
     }
@@ -2485,7 +2476,7 @@ fn without_dead_ifs<'s>(
                     let (t, e) = (rebuild(m, then_, dead, tmp, out, n), rebuild(m, else_, dead, tmp, out, n));
                     tmp[i] = ir_mod::Node::If { cond, then_: t, else_: e };
                 }
-                ir_mod::Node::Loop { body } => {
+                ir_mod::Node::Loop { body } if !dead(&tmp[i]) => {
                     let b = rebuild(m, body, dead, tmp, out, n);
                     tmp[i] = ir_mod::Node::Loop { body: b };
                 }
@@ -2494,8 +2485,9 @@ fn without_dead_ifs<'s>(
         }
         let start = *n;
         for i in first..end {
-            /* a rebuilt `if` is live; a dead one is still its old node */
-            if !(matches!(m.nodes[i], ir_mod::Node::If { .. }) && dead(&m.nodes[i])) {
+            /* a rebuilt `if` is live; a dead one, or a dead loop, is still
+             * its old node */
+            if !dead(&m.nodes[i]) {
                 out[*n] = tmp[i];
                 *n += 1;
             }
@@ -2511,9 +2503,20 @@ fn without_dead_ifs<'s>(
 
 /// Whether node list `nodes` does anything once the dead code is gone: a
 /// live instruction that is no overwritten store, a discard (live or not
-/// to this liveness: its `if` stays), a jump or a loop, at any depth
-/// ([`fragment_live`]).
-fn has_effect(m: &ir_mod::Module<'_>, nodes: &[ir_mod::Node], live: &[bool], overwritten: &[bool]) -> bool {
+/// to this liveness: its `if` stays), a `return`, or, with `jumps`, a
+/// `break` or `continue` of the loop around the list, at any depth
+/// ([`fragment_live`]). A loop in the list does something when its body
+/// does without its own jumps: a loop with no side effect and no value
+/// read after it is removed whether or not it ends (nir_opt_dead_cf.c
+/// `node_is_dead`: a jump inside the loop is no side effect of it, a
+/// `return` is).
+fn has_effect(
+    m: &ir_mod::Module<'_>,
+    nodes: &[ir_mod::Node],
+    jumps: bool,
+    live: &[bool],
+    overwritten: &[bool],
+) -> bool {
     nodes.iter().any(|n| match *n {
         ir_mod::Node::Instr(id) => {
             let i = id.0 as usize;
@@ -2521,10 +2524,46 @@ fn has_effect(m: &ir_mod::Module<'_>, nodes: &[ir_mod::Node], live: &[bool], ove
                 || (live.get(i) == Some(&true) && overwritten.get(i) != Some(&true))
         }
         ir_mod::Node::If { then_, else_, .. } => {
-            has_effect(m, m.nodes_of(then_), live, overwritten) || has_effect(m, m.nodes_of(else_), live, overwritten)
+            has_effect(m, m.nodes_of(then_), jumps, live, overwritten)
+                || has_effect(m, m.nodes_of(else_), jumps, live, overwritten)
         }
-        ir_mod::Node::Loop { .. } | ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => true,
+        ir_mod::Node::Loop { body } => has_effect(m, m.nodes_of(body), false, live, overwritten),
+        ir_mod::Node::Break | ir_mod::Node::Continue => jumps,
+        ir_mod::Node::Return => true,
     })
+}
+
+/// Marks live the condition of each `if` of `nodes` that does something
+/// ([`has_effect`]; `jumps`: the loop around the list does, so its `break`
+/// and `continue` do); whether any was newly marked.
+fn mark_conditions(
+    m: &ir_mod::Module<'_>,
+    nodes: &[ir_mod::Node],
+    jumps: bool,
+    live: &mut [bool],
+    overwritten: &[bool],
+) -> bool {
+    let mut grew = false;
+    for n in nodes {
+        match *n {
+            ir_mod::Node::If { cond, then_, else_ } => {
+                if live.get(cond.val.0 as usize) == Some(&false)
+                    && has_effect(m, core::slice::from_ref(n), jumps, live, overwritten)
+                {
+                    live[cond.val.0 as usize] = true;
+                    grew = true;
+                }
+                grew |= mark_conditions(m, m.nodes_of(then_), jumps, live, overwritten);
+                grew |= mark_conditions(m, m.nodes_of(else_), jumps, live, overwritten);
+            }
+            ir_mod::Node::Loop { body } => {
+                let alive = has_effect(m, m.nodes_of(body), false, live, overwritten);
+                grew |= mark_conditions(m, m.nodes_of(body), alive, live, overwritten);
+            }
+            _ => {}
+        }
+    }
+    grew
 }
 
 /// Instruction `i` of `m` stores a local's own value to itself, lane for
