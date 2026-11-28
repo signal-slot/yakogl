@@ -1642,3 +1642,7 @@ python3 -I tools/cts/imx8mp-es2-regress.py records/x2/es2-$HEAD8
 `tools/board.sh` is called directly here (the GLES3 wrapper's table is the GLES3 one), so `X2_KEEP_KEY` is
 not available. On a host whose key lives in the board's tmpfs, persist it and put it back around the run as
 "A key in a tmpfs" describes, or run the session from a farm node whose key is persisted.
+
+Console capture on the X2 (seen by plan #372's es2a session on 2026-11-27): while the lease's console tool
+holds the bridge's single connection, `board.sh x2`'s probe gets "busy" and `BOARD_UART` does not accept an
+`rfc2217://` address. Without a capture the README says recoveries were not observed (the record is the result).
