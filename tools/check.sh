@@ -470,7 +470,10 @@ no_board_env() {
 # selftest_row <path>: a self-test that takes no argument, without the board
 # variables and with a temporary directory of its own under the gitignored
 # build/ (several refuse to write under /tmp or without TMPDIR), removed when
-# the self-test is over.
+# the self-test is over. Exit 77 is a self-test saying it lacks a host input
+# (no cc, ...): the row is a gap, not a failure (the marker file tells run_row,
+# as v3d71_checks does). Affects, among others, the rpi5_scanout16 and
+# rpi5_scanout32 self-tests.
 selftest_row() {
   local t=$1 tmp run=bash status=0
   case "$t" in *.py) run=python3 ;; esac
@@ -479,6 +482,10 @@ selftest_row() {
   mkdir -p "$tmp" || return 1
   no_board_env env TMPDIR="$tmp" "$run" "$t" || status=$?
   rm -rf "$tmp"
+  if [ "$status" -eq 77 ] && [ -n "${ROW_SEQ-}" ]; then
+    echo "check.sh: $t exited 77: a host input is missing, counted as a gap, not a pass"
+    : > "$ROWS/$ROW_SEQ.gap"
+  fi
   return "$status"
 }
 
@@ -5099,9 +5106,9 @@ zephyr_werror_image() {
 # gc_triangle makes no GL call, so no present hook is linked: its image rows
 # leave that check out.
 zephyr_triangle_image() { NO_PRESENT_CHECK=1 zephyr_werror_image "$@"; }
-# Every Zephyr image under tools/probes/rpi_5/ (a directory with a
-# CMakeLists.txt and a prj.conf: rpi5_hello, rpi5_wdog, rpi5_dtb, rpi5_ident,
-# rpi5_clear as present), built for rpi_5 with -Werror on our C files. One
+# Every Zephyr image under tools/probes/rpi_5/ (each directory with a
+# CMakeLists.txt and a prj.conf: the loop takes whatever probes are there, not
+# a fixed list), built for rpi_5 with -Werror on our C files. One
 # row for all of them, so a new probe needs no new row.
 zephyr_rpi5_probe_images() {
   local d name n=0
