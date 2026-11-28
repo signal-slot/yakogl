@@ -2033,7 +2033,17 @@ impl<'s> Fs<'s> {
             /* `* -1.0` is an fneg (nir_opt_algebraic.py:296) */
             (AluOp::Fmul, Rule::Negate) => self.neg(if cx { y } else { x }, at),
             /* `fmul(fneg(a), b)` is `fneg(fmul(a, b))` (nir_opt_algebraic.py:2387) */
-            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => Err(MaliError::ArithConstant),
+            /* `fmul(fneg(a), fneg(b))` is `fmul(a, b)`: the rule above
+             * twice, then `fneg(fneg(x))` is `fcanonicalize(x)` (:230),
+             * nothing for a product (glmark2 phong's `normalize(-p)`, whose
+             * `dot(-p, -p)` is these products; gm2_negneg_1 and _4, `b`
+             * first as the second rewrite binds it, docs/notes/mali-negneg.md) */
+            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => {
+                let (Some((_, [a, ..])), Some((_, [b, ..]))) = (self.alu_of(x), self.alu_of(y)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                self.node(Alu::Fmul, [b, a, Val::Undef], at)
+            }
             (AluOp::Fmul, _) if neg(self, x) || neg(self, y) => {
                 let (n, other) = if neg(self, x) { (x, y) } else { (y, x) };
                 let Some((_, [inner, ..])) = self.alu_of(n) else { return Err(MaliError::Defect(Defect::IrIndex)) };
@@ -8358,9 +8368,16 @@ fn walk_nodes(
                     let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
                     let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
                     for i in (0..n - 1).rev() {
-                        let (p, q) = (x(f, 0, i), x(f, 1, i));
+                        let (mut p, mut q) = (x(f, 0, i), x(f, 1, i));
                         if p == Val::Undef || q == Val::Undef {
                             return Err(MaliError::ColourForm);
+                        }
+                        /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
+                         * (nir_opt_algebraic.py:2389): `dot(-p, -p)`,
+                         * `normalize(-p)`'s (gm2_negneg_1,
+                         * docs/notes/mali-negneg.md) */
+                        if let (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) = (f.alu_of(p), f.alu_of(q)) {
+                            (p, q) = (a, b);
                         }
                         acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                     }
@@ -13096,6 +13113,21 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 None => pr.push(p, (f.key(a), k as u8))?,
             };
             continue;
+        }
+        /* a negated lane then a constant as the colour's word itself:
+         * `vec2(fneg@16(x), b)` -> `fmul(vec2(x, b), vec2(-1.0, 1.0))`
+         * (nir_opt_algebraic.py:3871, [`vectorise`]) is
+         * `is_only_used_as_float`, which `blend_pan` is not, so the fneg
+         * stays a lane alone and the constant's half is packed
+         * (gm2_negneg_2's `vec4(normalize(-p), 1.0)`: `FADD.v2f16 r1,
+         * r1^.neg.h00, 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0, u2.w0.h0`) */
+        if let (Some((Alu::Fneg, _)), Val::Const(c)) = (f.alu_of(a), b) {
+            if c != 0 {
+                let half = f16_rtne(c).ok_or(MaliError::Fp16Inexact)?;
+                let x = lane_tree(f, &mut pr, a, k as u8, ubo)?;
+                *r = pr.push(P::Leaf(Leaf::Lane { x, half, first: false }), (f.key(a), k as u8))?;
+                continue;
+            }
         }
         *r = match lane_word(f, &mut pr, a, b, k as u8, ubo)? {
             Some(x) => x,
