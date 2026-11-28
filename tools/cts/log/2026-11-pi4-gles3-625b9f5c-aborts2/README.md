@@ -150,3 +150,128 @@ Built from 625b9f5c8fc1435fed9e4bf53f67619b9149e6b5 (origin/main) by `DEQP_MODUL
 ## Method
 
 Each cycle followed `tools/board.sh pi4`'s order by hand (the leased serial console holds the Pi 4's one-client UART bridge): prechecks over ssh, the image written as `/boot/firmware/yakogl-<LABEL>.bin` and `tryboot.txt` with pi4_config's lines, both read back (sha256, text), `sudo reboot "0 tryboot"`, Linux back with a new boot id, then the image removed and the boot files read back; `config.txt` untouched. board1's cycles record that the card had no `tryboot.txt` before them; board-rest-s and board-rest-tt found a stock `tryboot.txt` identical to `config.txt`, backed it up, and put it back byte for byte (`cp -p`, `cmp`, sha256 read back) after each cycle. board-rest-tt's boot ids before each reboot are kept only in its gitignored board records (`-` in cycles.txt). Linux was back 297-311 s after each reboot. Each console file holds the bytes from the firmware's first line to the image's end line, CRs and NULs dropped, compared with the serial reads; `tools/cts/console-redact.py` ran over them. Each verdict line is the one `tools/board.sh pi4 tally` recomputes from that run's `meta.txt` and console, the redacted board records kept under the gitignored `records/pi4/<YYYYMMDD-HHMM>-<LABEL>-625b9f5c/`. The tallies are `tools/cts/pi4-session-tally.sh` output; table.txt is `deqp-uart-tally.py --mustpass ../../gles3-mustpass.txt --table *.console.txt` in this directory (recipe section 6, step 4), cycles.txt the per-image lines of the consoles and the board items' reports.
+
+## Final report (plan #398)
+
+The five texts of plan #398's report. Plan #392 owns `tools/cts/RESULTS.md`, `tools/cts/STATUS.md`, `README.md` and `ROADMAP.md` and pastes texts (3) to (5); this session edits none of those files. Text (1) is posted on issue #2 by a person (agents do not run gh).
+
+### (1) Comment for issue #2
+
+````markdown
+Pi 4 dEQP-GLES3: the 1,978 mustpass cases that never started at b1b5b845 now all have a result (plan #398).
+
+What ran. The eleven labels that aborted at b1b5b845 (`tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/`) were re-split per `docs/es3/board-recipe-pi4.md` section 6: each refusing case in its own one-case image, the rest of its label in new labels (`tools/cts/pi4-gles3-tree.txt`, now 151 images). The 44 resulting images (S03a1-S03a7b, T05ca-T05cc, T14a1, T14aa, T14aa1, T17a1-T17aaaa and the 18 TF labels) were built from 625b9f5c (`625b9f5c8fc1435fed9e4bf53f67619b9149e6b5`, origin/main) and run on the Raspberry Pi 4 (V3D 4.2, tryboot, serial console) from 2026-11-27 05:00 to 2026-11-28 01:00 UTC, one tryboot cycle per image, no retry. Record: `tools/cts/log/2026-11-pi4-gles3-625b9f5c-aborts2/` (README.md, table.txt, cycles.txt, a console and a tally per label).
+
+Result. No image aborted: 44 of 44 finished, 0 GPU recoveries, 0 job timeouts, 0 hung jobs, 0 MMU faults, 0 resets, no `draw refused:` line and no ResourceError. Of the 1,989 mustpass cases in the 44 filters (the 1,978 that never started plus the 11 that refused at b1b5b845): 1,934 Pass / 55 Fail / 0 NotSupported / 0 other / 0 without a result (shaders 1,087 / 54, texture 90 / 1, transform_feedback 757 / 0). The 1,978 alone: 1,924 Pass / 54 Fail. The 55 Fails:
+- 54 shaders: the mat4, mat4x2 and mat4x3 cases of `builtin_functions.precision.matrixcompmult`, `outerproduct` and `transpose` ('Shader compilation failed'): a mat4 output takes locations 0-3, past the V3D's 3 draw targets (`docs/notes/v3d-refusals.md` section G). Not a refusal.
+- 1 texture: `texture.units.8_units.only_cube.2` (T14a1), 'Image comparison failed' (draft (e) below).
+
+Refusals. Still refused at 625b9f5c: none. The eleven cases that refused at b1b5b845, each run as its own image:
+
+| case (`dEQP-GLES3.functional.`) | cause at b1b5b845 | issue | at 625b9f5c | V3D commits that moved it |
+|---|---|---|---|---|
+| `shaders.builtin_functions.precision.abs.highp_fragment.vec2` (S03a1) | (a) a target larger than the 2048x2048 tile memory | #2 | Pass | 6d2e7d0d (4096x4096 targets), b7c1484e |
+| `texture.format.compressed.etc2_eac_rgba8_cube_pot`, `etc2_rgb8_cube_npot`, `etc2_rgb8_cube_pot` (T05ca, T05cb, T05cc); `texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot` (T17a1) | (b) a texel format the V3D does not sample (ETC2) | draft (b) | Pass (4) | 455c3bb5, 333a19f7, 765cbf81, b7c1484e |
+| `texture.units.8_units.only_cube.2` (T14a1) | (c) out of GPU memory, no empty job holds the draw (`-E2BIG`) | draft (c); the Fail: draft (e) | Fail, 'Image comparison failed' (no refusal, no abort) | none in `src/v3d`; the image's memory moved it: a6219832 (`texture-2048.conf`, 112 MiB carve-out), 4d23bc3d (the tree builds the 8_units images with it) |
+| `transform_feedback.array.interleaved.lines.highp_mat3`, `array.separate.lines.highp_mat3`, `basic_types.interleaved.lines.lowp_mat4`, `basic_types.separate.lines.highp_mat4`, `random_full_array_capture.interleaved.lines.1` (TF1a1, TF1b1, TF2a1, TF2b1, TF2c1) | (d) the job builder refused the draw (fragment inputs over 24) | draft (d) | Pass (5) | 6581f22b (fragment inputs 24..63), 218c90ec, b7c1484e |
+
+b7c1484e (a refusal of legal GL state answers `-ENOTSUP`: one Fail, not an abort) is behind every row. All these commits are ancestors of 625b9f5c and not of b1b5b845. The seven cases plan #320's record still had refused at b1b5b845 (`../2026-11-pi4-gles3-b1b5b845-aborts2/`) also pass here.
+
+Issues to file (titles; the bodies are in the record's README, section 'Refusing cases', and `docs/notes/v3d-refusals.md` section F). None of (b), (c), (d) refuses a case at 625b9f5c any more; they are residual risks:
+- (b) "V3D: ETC2/EAC texture formats outside the four GL-core classes (ETC2 RGB8 A1, EAC R11/RG11) are not sampled"
+- (c) "V3D: eight cube units (texture.units.8_units.only_cube.2) lose the draw for lack of GPU memory and abort the image" (the default `rpi_4b.conf` image)
+- (d) "V3D: split V3D_JOB_REFUSED so a refused draw names its cause" (diagnostics only)
+- (e), new: "V3D: texture.units.8_units.only_cube.2 fails image comparison on the Pi 4 (cube faces read NaN/inf)"
+
+Whole tree (151 images; 107 recorded at b1b5b845, 44 at 625b9f5c; 42,810 mustpass cases, each counted once): 37,856 Pass / 2,738 Fail / 2,197 NotSupported / 18 other / 1 without a result. Before (b1b5b845, 114 rows): 35,922 / 2,683 / 2,197 / 29 / 1,979. The 18 other are 4 QualityWarning (`rasterization.*.lines`, R1) and 14 ResourceError; the 14 and the 1 without a result are the b1b5b845 abort triggers of labels this session did not re-run (S03-S08's first `precision.*.highp_fragment` case, S07's with no result line; S32c1-S32c4 `texturesize.sampler*shadow_*`; T05c, T14, T17, TF1, TF2), all from causes (a) to (d), which 625b9f5c no longer refuses. Left for #2: re-run those 15 one-case results and the rest of the tree on a commit at or after 625b9f5c, and the 2,738 Fails (`docs/es3/pi4-gles3-fails.tsv` needs regenerating for the mixed record).
+````
+
+### (2) Whole-tree Pi 4 GLES3 figure
+
+**37,856 Pass / 2,738 Fail / 2,197 NotSupported / 18 other / 1 without a result = 42,810.**
+
+Command (repository root; fold mode counts every mustpass case once, the newest record holding the case deciding; it prints the per-family table, `check: sum 42,810 == mustpass 42,810: OK` and the `whole tree:` line, exit 0):
+
+```sh
+L=tools/cts/log; B=$L/2026-11-pi4-gles3-b1b5b845
+python3 -I tools/cts/pi4-gles3-report.py --fold-sublabels \
+    $B-rows00-15 $B-rows16-30 $B-rows31-45 $B-rows46-60 $B-rows61-75 $B-rows76-90 \
+    $B-s32c $B-aborts $L/2026-11-pi4-gles3-625b9f5c-aborts2
+```
+
+Without the last directory the same command prints the b1b5b845 whole tree, `35,922 pass / 2,683 fail / 2,197 NotSupported / 29 other / 1,979 without a result, of 42,810`. Adding `$B-aborts2 $B-aborts3` (plan #320's records) before the last directory changes nothing: this session holds every case of theirs.
+
+Arithmetic. This session's 1,989 cases (1,934 Pass, 55 Fail) replace, name for name, 1,978 'without a result' and 11 'other' (the ResourceError of the eleven refusing cases) of the b1b5b845 figure; 12 older results are superseded (those 11 and S32c's case, already superseded by S32c1 inside b1b5b845).
+
+| | Pass | Fail | NotSupported | other | without a result | sum |
+|---|---|---|---|---|---|---|
+| b1b5b845 whole tree | 35,922 | 2,683 | 2,197 | 29 | 1,979 | 42,810 |
+| this session | +1,934 | +55 | +0 | -11 | -1,978 | 0 |
+| new whole tree | 37,856 | 2,738 | 2,197 | 18 | 1 | 42,810 |
+
+By family, the three that move (the 35 others are unchanged):
+
+| family | b1b5b845 (pass / fail / ns / other / none) | this session | new |
+|---|---|---|---|
+| shaders | 19,083 / 382 / 0 / 10 / 1,141 | +1,087 / +54 / 0 / -1 / -1,140 | 20,170 / 436 / 0 / 9 / 1 |
+| texture | 1,670 / 1,683 / 1,658 / 8 / 86 | +90 / +1 / 0 / -5 / -86 | 1,760 / 1,684 / 1,658 / 3 / 0 |
+| transform_feedback | 123 / 0 / 0 / 7 / 752 | +757 / 0 / 0 / -5 / -752 | 880 / 0 / 0 / 2 / 0 |
+
+The one case left without a result is `shaders.builtin_functions.precision.reflect.highp_fragment.vec3` (S07, b1b5b845: begun, aborted, no result line). The 18 other: 4 QualityWarning (R1) and 14 ResourceError (S03, S04, S05, S06, S08, S32c1-S32c4, T05c, T14, T17, TF1, TF2), all recorded at b1b5b845 and outside this session's labels. The interim figure 36,031 / 2,683 / 2,199 / 46 / 1,851 (b1b5b845 only, with plan #320's `-aborts2` record) is superseded by this one.
+
+### (3) `tools/cts/RESULTS.md`, section 'ES 3.0: dEQP-GLES3 (stage 4)': the Pi 4 entry
+
+The Pi 4 entry of that section is a paragraph, not a table row; this replaces the paragraph from `**Pi 4, whole tree** on` to `plan #184's V3D work changes.`:
+
+````markdown
+**Pi 4, whole tree** on `b1b5b845` and `625b9f5c` (`b1b5b8456ec69247c64d1bd07e42461266dc5136`,
+`625b9f5c8fc1435fed9e4bf53f67619b9149e6b5`; both origin/main, tryboot, console through the
+UART bridge in `$BOARD_UART`; `tools/cts/pi4-gles3-tree.txt`, 151 images: the 91 images,
+re-split where dEQP aborted or overran, each refusing case in its own image; recipe
+`docs/es3/board-recipe-pi4.md`), 2026-11-06 to 2026-11-28: 151 of 151 images recorded
+(107 at `b1b5b845`, 44 at `625b9f5c`), 42,810 mustpass cases (each counted once, the newest
+record holding a case deciding): 37,856 Pass / 2,738 Fail / 2,197 NotSupported / 18 other
+(4 QualityWarning, 14 ResourceError) / 1 without a result, 0 GPU recoveries, 0 hung jobs,
+0 resets (`tools/cts/pi4-console-scan.py`). The 44 images at `625b9f5c` are the 1,978
+cases that never began at `b1b5b845` and its eleven refusing cases: 1,934 Pass / 55 Fail,
+no image aborted, no draw refused (54 Fails are the mat4 outputs of
+`builtin_functions.precision.matrixcompmult`, `outerproduct` and `transpose`, past the V3D's
+3 draw targets; 1 is `texture.units.8_units.only_cube.2`, 'Image comparison failed').
+The four refusal causes of `b1b5b845` (a target over the 2048x2048 tile memory, ETC2
+texel formats, GPU memory for eight cube units, fragment inputs over 24) refuse no case at
+`625b9f5c` (`6d2e7d0d`, `455c3bb5`, `333a19f7`, `765cbf81`, `6581f22b`, `218c90ec`,
+`b7c1484e`; the 8_units images use `texture-2048.conf`, `a6219832`, `4d23bc3d`). The 14
+ResourceError and the 1 without a result are the abort triggers of S03-S08, S32c1-S32c4,
+T05c, T14, T17, TF1 and TF2, recorded at `b1b5b845` and not re-run. Records:
+`tools/cts/log/2026-11-pi4-gles3-b1b5b845-{rows00-15,rows16-30,rows31-45,rows46-60,rows61-75,rows76-90,s32c,aborts}/`
+and `tools/cts/log/2026-11-pi4-gles3-625b9f5c-aborts2/` (its README holds the figure's
+command, `pi4-gles3-report.py --fold-sublabels`; the `b1b5b845` `-aborts2` and `-aborts3`
+records are superseded by it). Not run on these commits: the ES 2.0 regression rows and the
+ES 3.0 gl_test cases. Remaining (#2): a rerun of the whole tree on one commit at or after
+`625b9f5c`, which also re-runs the 15 abort triggers, and the 2,738 Fails
+(`docs/es3/pi4-gles3-fails.tsv` still lists the `b1b5b845` record).
+````
+
+### (4) `tools/cts/STATUS.md`, the Pi 4 sentence of 'ES 3.0（段階 4）'
+
+Replaces the sentence from `Pi 4 は全ツリー（131 行` to `失敗の一覧は docs/es3/pi4-gles3-fails.tsv）。`:
+
+````markdown
+Pi 4 は全ツリー（151 画像。91 画像を、dEQP が中断した所で再分割し、拒否されたケースを 1 件ずつの画像にしたもの）を b1b5b845（107 画像、2026-11-06〜22）と 625b9f5c（44 画像、2026-11-27〜28）で実行し、必須 42,810 件中 合格 37,856 / 失敗 2,738 / 未対応 2,197 / その他 18 / 結果なし 1、GPU 復旧 0、ハング 0、リセット 0。b1b5b845 で始まらなかった 1,978 件と、拒否された 11 件は、625b9f5c ですべて結果が出た（合格 1,934 / 失敗 55、中断した画像なし、拒否された描画なし。失敗 54 件は builtin_functions.precision の matrixcompmult・outerproduct・transpose の mat4 出力で、V3D の描画先 3 枚を超える。1 件は texture.units.8_units.only_cube.2 の画像比較の不一致）。b1b5b845 の拒否の原因 4 つ（2048x2048 を超える描画先、ETC2 の書式、キューブ 8 ユニット分の GPU メモリ、24 を超えるフラグメント入力）は 625b9f5c ではどのケースも拒否しない。その他 18 は品質警告 4 と ResourceError 14 で、ResourceError 14 件と結果なし 1 件は b1b5b845 で中断のきっかけになったケース（S03〜S08、S32c1〜S32c4、T05c、T14、T17、TF1、TF2）で、まだ再実行していない。記録は tools/cts/log/2026-11-pi4-gles3-625b9f5c-aborts2/（数字の出し方もそこにある）。失敗の一覧 docs/es3/pi4-gles3-fails.tsv は b1b5b845 のままで、作り直しが必要（#2）。
+````
+
+### (5) `ROADMAP.md`, stage 4: the Raspberry Pi 4 bullet
+
+Replaces the bullet from `- Raspberry Pi 4: the whole tree (131 rows` to `need a rerun.`:
+
+````markdown
+- Raspberry Pi 4: the whole tree (151 images, the 91 images re-split where dEQP
+  aborted, each refusing case in its own image) at `b1b5b845` (107 images) and
+  `625b9f5c` (44 images, 2026-11-28): 42,810 cases, 37,856 pass / 2,738 fail /
+  2,197 NotSupported / 18 other / 1 without a result, 0 GPU recoveries (#2, formerly
+  #1261). The 1,978 cases that never began at `b1b5b845` all have a result at
+  `625b9f5c` (with the eleven refusing cases: 1,934 pass / 55 fail), and no draw is
+  refused there. Left: 15 abort triggers recorded only at `b1b5b845` (14
+  ResourceError, 1 without a result), which a rerun of the whole tree on one commit
+  re-runs, and the 2,738 fails.
+````
