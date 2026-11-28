@@ -14706,6 +14706,11 @@ fn coord_pair(
     depth: u8,
 ) -> Result<Option<Val>, MaliError> {
     let half = |v: u32| f16_rtne(v).map(u32::from).ok_or(MaliError::Fp16Inexact);
+    if depth == 0 {
+        if let Some(v) = tilt_pair(f, a, b, at, origin)? {
+            return Ok(Some(v));
+        }
+    }
     match (a, b) {
         (Val::Const(p), Val::Const(q)) => return Ok(Some(Val::Const(half(p)? | half(q)? << 16))),
         /* TEX_DEPENDENT (docs/notes/mali-tex-dependent.md): an fp16
@@ -14751,6 +14756,191 @@ fn coord_pair(
         }
     }
     let id = f.nir.insert_before(*at, NirNode { kind: x.kind, src, bits: 16, width: 2 })?;
+    f.origin[id as usize] = origin;
+    *at += 1;
+    Ok(Some(Val::Pair(id, Swz::H01)))
+}
+
+/// An fp16 one-lane operation of `f` at `v`: its node.
+fn alu16(f: &Fs<'_>, v: Val) -> Option<(u16, NirNode)> {
+    match v {
+        Val::Lane(n, 0) => match f.nir.nodes[n as usize] {
+            nd @ NirNode { kind: Kind::Alu(_), bits: 16, width: 1, .. } => Some((n, nd)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Every reader of node `from`'s lane 0 reads `to` instead.
+fn redirect(f: &mut Fs<'_>, from: u16, to: Val) {
+    for k in 0..f.nir.len {
+        let u = f.nir.order[k] as usize;
+        let arity = f.nir.nodes[u].arity();
+        for s in 0..arity {
+            if f.nir.nodes[u].src[s] == Val::Lane(from, 0) {
+                f.nir.nodes[u].src[s] = to;
+            }
+        }
+    }
+}
+
+/// TEX_MULTI's tilt-shift step (terrain fs 8c86, bbba, bdfd, e043;
+/// tools/mali/testdata/gm2_texmulti_5, _6; docs/notes/mali-tilt-shift.md):
+/// the step `s = Step * abs(Tilt - v.y) / abs(1.0 - Tilt)` and its
+/// multiples `k * s` the coordinates read, as Mesa has them before the
+/// vectorizer. GLSL IR's `reassociate_constant` (opt_algebraic.cpp) folds
+/// a product of a product with a constant and another constant at fp32,
+/// rounded to fp16 once (`(0.004 * a) * 2.0` is `0.008 * a`), and
+/// `fmul(a, 1.0)` is `a` (nir_opt_algebraic.py); equal products are one
+/// (`nir_opt_cse`). Only the one-lane fp16 nodes the computed coordinates
+/// read are rewritten: the colour's products keep the walk's form
+/// (gm2_constfold_4's constant-product gap stays [`MaliError::ArithConstant`]).
+fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    /* the one-lane fp16 nodes under the computed coordinates */
+    let mut under = [false; MAX_NODES];
+    let mut stack = [0u16; 64];
+    let mut sp = 0;
+    for j in 0..f.nlook {
+        let t = f.look_ups[j];
+        if !t.live() || t.coord != TexCoord::Computed {
+            continue;
+        }
+        for v in &f.nir.nodes[t.node as usize].src[..2] {
+            if let Some((n, _)) = alu16(f, *v) {
+                if sp == stack.len() {
+                    return Err(MaliError::TooManyValues);
+                }
+                stack[sp] = n;
+                sp += 1;
+            }
+        }
+    }
+    while sp > 0 {
+        sp -= 1;
+        let n = stack[sp];
+        if core::mem::replace(&mut under[n as usize], true) {
+            continue;
+        }
+        let nd = f.nir.nodes[n as usize];
+        let Kind::Alu(op) = nd.kind else { continue };
+        for v in &nd.src[..op.arity()] {
+            if let Some((m, _)) = alu16(f, *v) {
+                if sp == stack.len() {
+                    return Err(MaliError::TooManyValues);
+                }
+                stack[sp] = m;
+                sp += 1;
+            }
+        }
+    }
+    /* a product read by the colour too keeps its form */
+    let coord_only =
+        |f: &Fs<'_>, n: u16| f.nir.uses(n).all(|(u, _)| under[u as usize] || f.nir.nodes[u as usize].kind == Kind::Tex);
+    for k in 0..f.nir.len {
+        let id = f.nir.order[k];
+        if !under[id as usize] {
+            continue;
+        }
+        let nd = f.nir.nodes[id as usize];
+        if nd.kind != Kind::Alu(Alu::Fmul) || nd.bits != 16 || nd.width != 1 || !coord_only(f, id) {
+            continue;
+        }
+        let Some(c) = nd.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
+        let Val::Const(kc) = nd.src[c] else { continue };
+        let x = nd.src[1 - c];
+        if kc == F32_ONE {
+            redirect(f, id, x);
+            continue;
+        }
+        /* (a * #b) * #c: a * #(b * c), the inner product's operand order */
+        let Some((m, inner)) = alu16(f, x) else { continue };
+        if inner.kind != Kind::Alu(Alu::Fmul) || !under[m as usize] {
+            continue;
+        }
+        let Some(b) = inner.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
+        let Val::Const(kb) = inner.src[b] else { continue };
+        let folded = (f32::from_bits(kb) * f32::from_bits(kc)).to_bits();
+        if f16_rtne(folded).is_none() {
+            continue;
+        }
+        let mut src = inner.src;
+        src[b] = Val::Const(folded);
+        f.nir.nodes[id as usize].src = src;
+    }
+    /* `nir_opt_cse` of the products made equal */
+    for k in 0..f.nir.len {
+        let id = f.nir.order[k];
+        if !under[id as usize] {
+            continue;
+        }
+        let nd = f.nir.nodes[id as usize];
+        if let Some(&e) = f.nir.order[..k].iter().find(|&&e| under[e as usize] && f.nir.nodes[e as usize] == nd) {
+            redirect(f, id, Val::Lane(e, 0));
+        }
+    }
+    nir::dce(&mut f.nir, None);
+    Ok(())
+}
+
+/// A tilt-shift coordinate ([`tilt_steps`]): `v + vec2(0.0, g)` or `v +
+/// vec2(g, 0.0)` over the converted varying pair, the lanes
+/// `(v.x + 0.0, v.y + g)`, as Mesa draws it (gm2_texmulti_5, _6): the vector `vec2(0.0, t)`
+/// of the step `t` (`MKVEC.v2i16 r4, 0x0.h0, r3.h1`; `vec2(t, 0.0)` is
+/// `U16_TO_U32`, opt.rs), shared by the taps that read it, then `fadd(v,
+/// vec)` for `g = t` (`FADD.v2f16 r3, r2, r3^`) and `ffma(vec, (1, -1),
+/// v)` for `g = -t` (`FMA.v2f16 r5, r4, u2.w0, r2`, the negated lane's
+/// factor -1.0). Any other pair: None.
+fn tilt_pair(f: &mut Fs<'_>, a: Val, b: Val, at: &mut usize, origin: u16) -> Result<Option<Val>, MaliError> {
+    /* each lane `fadd(<conversion lane>, g)`, the conversion's own lanes */
+    let lane = |f: &Fs<'_>, v: Val, c: u8| -> Option<(u16, Val)> {
+        let (_, nd) = alu16(f, v)?;
+        if nd.kind != Kind::Alu(Alu::Fadd) {
+            return None;
+        }
+        let Val::Lane(p, pc) = nd.src[0] else { return None };
+        let pn = f.nir.nodes[p as usize];
+        (pc == c && pn.kind == Kind::Alu(Alu::F2f16) && pn.bits == 16 && pn.width == 2).then_some((p, nd.src[1]))
+    };
+    let (Some((p, ga)), Some((q, gb))) = (lane(f, a, 0), lane(f, b, 1)) else { return Ok(None) };
+    if p != q {
+        return Ok(None);
+    }
+    let zero = |v: Val| v == Val::Const(0);
+    let (g, hi) = match (zero(ga), zero(gb)) {
+        (true, false) => (gb, true),
+        (false, true) => (ga, false),
+        _ => return Ok(None),
+    };
+    /* the step `t` and whether the lane reads it negated */
+    let (t, neg) = match alu16(f, g) {
+        Some((_, NirNode { kind: Kind::Alu(Alu::Fneg), src, .. })) if alu16(f, src[0]).is_some() => (src[0], true),
+        Some(_) => (g, false),
+        None => return Ok(None),
+    };
+    let src = if hi { [Val::Const(0), t, Val::Undef] } else { [t, Val::Const(0), Val::Undef] };
+    let vec = NirNode { kind: Kind::Alu(Alu::Vec2), src, bits: 16, width: 2 };
+    /* one vector per step: the first tap's, before it */
+    let seen = f.nir.order[..f.nir.len].iter().copied().find(|&n| f.nir.nodes[n as usize] == vec);
+    let vid = match seen {
+        Some(n) => n,
+        None => {
+            let id = f.nir.insert_before(*at, vec)?;
+            f.origin[id as usize] = origin;
+            *at += 1;
+            id
+        }
+    };
+    let v = Val::Pair(p, Swz::H01);
+    let w = Val::Pair(vid, Swz::H01);
+    let nd = if neg {
+        /* (1.0, -1.0) of the negated lane, fp16 halves */
+        let k = if hi { 0xbc00_3c00 } else { 0x3c00_bc00 };
+        NirNode { kind: Kind::Alu(Alu::Ffma), src: [w, Val::Const(k), v], bits: 16, width: 2 }
+    } else {
+        NirNode { kind: Kind::Alu(Alu::Fadd), src: [v, w, Val::Undef], bits: 16, width: 2 }
+    };
+    let id = f.nir.insert_before(*at, nd)?;
     f.origin[id as usize] = origin;
     *at += 1;
     Ok(Some(Val::Pair(id, Swz::H01)))
@@ -14964,13 +15154,15 @@ fn dep_coord(f: &Fs<'_>, v: Val, seen: &mut [bool; MAX_NODES], depth: u8) -> Opt
 }
 
 /// The forms of TEX_MULTI ([`multi16`]) measured byte-equal to Mesa 26.2.1's
-/// drm-shim (tools/mali/testdata/gm2_texmulti_1..3), checked once
+/// drm-shim (tools/mali/testdata/gm2_texmulti_1..3, _5, _6), checked once
 /// [`pair_coords`] made the coordinates pairs: each computed coordinate
-/// the converted vec2 varying plus a constant pair (`FADD_IMM.v2f16`), the
-/// colour sums and products of texels and constants. A coordinate of
-/// another form (a uniform step, gm2_texmulti_4; one computed from the
-/// varying, terrain's tilt-shift, gm2_texmulti_5 and _6), and any other
-/// operation, uniform or value, is refused as before
+/// the converted vec2 varying plus a constant pair (`FADD_IMM.v2f16`) or,
+/// terrain's tilt-shift ([`tilt_pair`]), plus a step vector `vec2(0.0, t)`
+/// (`fadd`, or `ffma` by `(1, -1)` for `-t`) whose step is fp16 sums,
+/// products, `abs` and negations of the varying's lanes and constants read
+/// by nothing else; the colour sums and products of texels and constants.
+/// A coordinate of another form (a uniform step, gm2_texmulti_4), and any
+/// other operation, uniform or value, is refused as before
 /// ([`MaliError::TexCount`]); a product of a constant product with another
 /// constant is the constant-product gap ([`MaliError::ArithConstant`]).
 fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
@@ -14997,6 +15189,27 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             if matches!(node(src[0]), Some(NirNode { kind: Kind::Tex, .. })))
     };
     let colour = |v: Val| colour1(v) || neg_texel(v);
+    /* a tilt-shift step ([`tilt_steps`], [`tilt_pair`]): the one-lane fp16
+     * nodes under a coordinate's `vec2(0.0, t)`, read by nothing else */
+    let mut step = [false; MAX_NODES];
+    for k in (0..f.nir.len).rev() {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        let vec = matches!(nd, NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. });
+        if !vec && !step[id as usize] {
+            continue;
+        }
+        let Kind::Alu(op) = nd.kind else { continue };
+        for v in &nd.src[..op.arity()] {
+            if let Some((m, _)) = alu16(f, *v) {
+                step[m as usize] = true;
+            }
+        }
+    }
+    let vec_of = |v: Val| {
+        matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. }))
+            && matches!(v, Val::Pair(_, Swz::H01))
+    };
     /* TEX_DEPENDENT (gm2_nbshrf_8, _9; docs/notes/mali-tex-dependent.md):
      * when a coordinate reads an earlier look-up's texel, every coordinate
      * of fp16 pair sums and products over the converted varyings, constant
@@ -15015,10 +15228,40 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
         let read_by_tex = f.nir.uses(id).any(|(u, _)| f.nir.nodes[u as usize].kind == Kind::Tex);
+        if step[id as usize] && !dep[id as usize] {
+            let only =
+                f.nir.uses(id).all(|(u, _)| step[u as usize] || f.nir.nodes[u as usize].kind == Kind::Alu(Alu::Vec2));
+            let op_ok = matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Fabs | Alu::Fneg));
+            if !(only && op_ok && nd.bits == 16 && nd.width == 1) {
+                return Err(MaliError::TexCount);
+            }
+            continue;
+        }
         let ok = match nd.kind {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
             Kind::Alu(Alu::F2f16) => conv(Val::Lane(id, 0)),
+            /* a tilt-shift coordinate's vector: a step lane beside 0.0 */
+            Kind::Alu(Alu::Vec2) => {
+                nd.bits == 16
+                    && nd.width == 2
+                    && (nd.src[0] == Val::Const(0)) != (nd.src[1] == Val::Const(0))
+                    && f.nir
+                        .uses(id)
+                        .all(|(u, _)| f.nir.uses(u).any(|(t, _)| f.nir.nodes[t as usize].kind == Kind::Tex))
+            }
+            /* and its coordinate: `fadd(v, vec)`, `ffma(vec, (1, -1), v)` */
+            Kind::Alu(Alu::Fadd) if read_by_tex && vec_of(nd.src[1]) => {
+                nd.bits == 16 && nd.width == 2 && conv(nd.src[0]) && matches!(nd.src[0], Val::Pair(_, Swz::H01))
+            }
+            Kind::Alu(Alu::Ffma) if read_by_tex => {
+                nd.bits == 16
+                    && nd.width == 2
+                    && vec_of(nd.src[0])
+                    && matches!(nd.src[1], Val::Const(_))
+                    && conv(nd.src[2])
+                    && matches!(nd.src[2], Val::Pair(_, Swz::H01))
+            }
             /* a highp coordinate's lane: `FADD_IMM.f32` of a highp
              * varying's lane and a constant (gm2_hpmulti_1, _2) */
             Kind::Alu(Alu::Fadd) if read_by_tex && nd.bits == 32 => {
@@ -15980,6 +16223,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         revector_coords(f)?;
     }
     if multi16(f) {
+        tilt_steps(f)?;
         pair_coords(f)?;
         nir::dce(&mut f.nir, None);
         multi_forms(f)?;

@@ -259,7 +259,8 @@ gm2_fcoord16_6  gm2_fcoord16_6.vert gm2_fcoord16_6.frag triangles vs.position=eq
 # #367 lower-fma: fragment look-ups beside another at a mediump computed coordinate (TEX_MULTI, desktop blur fs 68af/7f17
 # and terrain fs 8c86/bbba/bdfd/e043; docs/notes/mali-tex-multi.md), drawn with --uniform-values. Our compiler is
 # byte-equal to gm2_texmulti_1..3 and, through the same route, to gm2_constfold_1..3 (tests/mali_tex_multi.rs);
-# gm2_texmulti_4..6 (a uniform step, terrain's tilt-shift) stay refused (TEX_MULTI). pan_shc's SPIR-V path has no
+# gm2_texmulti_5, _6 (terrain's tilt-shift) are byte-equal too (#367 proto-terrain-fs, tests/mali_terrain_fs.rs);
+# gm2_texmulti_4 (a uniform step) stays refused (TEX_MULTI). pan_shc's SPIR-V path has no
 # lower_precision: every fragment program computes its coordinates and colour at fp32 (`mediump`).
 gm2_texmulti_1  gm2_texmulti_1.vert gm2_texmulti_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:19:f610b32a1e6b
 gm2_texmulti_2  gm2_texmulti_2.vert gm2_texmulti_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:26:ad8e8767642e
