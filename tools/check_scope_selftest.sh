@@ -671,6 +671,8 @@ out=$(plan tests/es3_msaa_gl_draws.rs)
 expect "msaa: es3_msaa_gl_draws reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_draws.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_ds.rs)
 expect "msaa: es3_msaa_gl_ds reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_ds.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_ds_only.rs)
+expect "msaa: es3_msaa_gl_ds_only reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_ds_only.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_es31_absent.rs)
 expect "msaa: es3_msaa_gl_es31_absent reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_es31_absent.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_formats.rs)
