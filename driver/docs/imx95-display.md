@@ -42,7 +42,7 @@ line): `X12: <no SeqComplete0 | FrameGen0 still running> after N us (P
 polls): FGENABLE e FGENSTS s, DISPIRQ0 INTERRUPTSTATUS0 0x...`, `X12: frame
 counter A -> B (K frames): <frozen: the pixel clock is dead | moving:
 FrameGen0 still runs frames>` and `X12: FGTIMESTAMP 0x... (frame A line L)
--> 0x... (frame B line M)`. On success: `LVDS down: SeqComplete0 after N us
+-> 0x... (frame B line M)` and `X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x..., +0x2020 EXTDST0_STATIC 0x..., +0x2B0008 FGSTCTRL 0x...`. On success: `LVDS down: SeqComplete0 after N us
 (P polls, frame A -> B), FGENSTS stopped`, then `X12: FrameGen0 stopped after
 N us (P polls), frame counter A -> B (FGTIMESTAMP 0x... -> 0x...)`. Not yet
 run on the board (host-tested only).
