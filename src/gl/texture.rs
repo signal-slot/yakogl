@@ -10781,8 +10781,8 @@ mod tests {
     /// A NPOT cube map keeps its base level on the PowerVR's shape and,
     /// since the texture.specification cube_57x57 cases
     /// (tests/pvr_npot_cube.rs), the levels after it: the chain is laid out
-    /// packed ([`packed_npot_cube`]), level l the six faces of max(6 >> l,
-    /// 1) rows stacked right after level l - 1 (not at the power-of-two step
+    /// packed ([`packed_npot_cube`]), level l the six faces of
+    /// max(6 >> l, 1) rows stacked right after level l - 1 (not at the power-of-two step
     /// of the stacked height, 64 rows for 36), which the native cube's copy
     /// re-lays for the TPU. Until then it kept its base level alone.
     #[test]

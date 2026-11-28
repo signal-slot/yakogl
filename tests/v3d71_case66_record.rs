@@ -12,6 +12,7 @@
 //!     clear, so it is the same whole-target tile clear;
 //!  3. viewport back to 64x64, scissor (0, 0, 32, 32), green: the tile buffer
 //!     cannot clear a box, so clearplan71 draws the clear quad.
+//!
 //! Pinned: three jobs; jobs 0 and 1 are `Clear Render Targets` jobs with no
 //! draw and their clear colours; job 2 holds one draw, the clear quad (4
 //! corners, a triangle fan, its D0 shader record the clear program's) with

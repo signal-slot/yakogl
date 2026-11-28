@@ -284,7 +284,8 @@ fn lit_program() -> GLuint {
 /* ---- the geometry: a four-vertex quad, position and normal -------------- */
 
 const POS: [[f32; 3]; 4] = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [-1.0, 1.0, 0.0], [1.0, 1.0, 0.5]];
-const NRM: [[f32; 3]; 4] = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.5, 0.5, 0.7071]];
+const NRM: [[f32; 3]; 4] =
+    [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.5, 0.5, core::f32::consts::FRAC_1_SQRT_2]];
 /// Six vertices for glDrawArrays: two triangles of the quad.
 const TRI: [usize; 6] = [0, 1, 2, 2, 1, 3];
 static IDX: [u16; 6] = [0, 1, 2, 2, 1, 3];

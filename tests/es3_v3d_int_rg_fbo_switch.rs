@@ -542,7 +542,7 @@ fn expect_int_draw_on(r: &Row, fb: GLuint, what: &str) -> Seen {
 }
 
 /// 2. One FBO, attachment 0 swapped between an integer texture and an RGBA8
-/// texture between draws.
+///    texture between draws.
 #[test]
 fn one_fbo_swapping_an_integer_and_an_rgba8_attachment_follows_the_attachment() {
     let _g = context();
