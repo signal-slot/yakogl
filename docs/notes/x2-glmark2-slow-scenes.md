@@ -545,3 +545,22 @@ one jump a turn, and board.sh can never read that jump's record.
 
 To run it next time: the same commands, with ssh that survives the run's
 reboot. The loader and the readiness checks no longer stop it.
+
+## Stop, 2026-11-28 (plan #355, item x2-rerun): the board was not reachable, no jump
+
+Checked at main `2400719c`, before any jump, as the plan's rule asks:
+
+- `getent hosts armadillo` returned nothing.
+- `BOARD_HOST` was unset and `tools/board.sh x2 status` stopped at
+  `BOARD_HOST: set BOARD_HOST=user@host of the board`: no `target:x2` or
+  `target:x2-console` lease reached this task.
+- No jump was made, no image was built, nothing was installed or persisted.
+  The board was not touched and is as found. No ms a frame exists for
+  `72972ba4`, the current tip, or `gc_tiled_rt` on.
+
+On the host, W1 to W5 of `gc-tiled-wire.md` are already in the tree behind
+`gc_tiled_rt` (default off), with their tests; the plan text's "git grep finds
+nothing" is out of date. The earlier pull request of this item
+(`470b822e`, `tests/gc_pe_overwrite_rules.rs` only) timed out in CI at 6 hours
+and was not reused: this change is docs only, so the gate reaches no row.
+What is left is the board session, from a worker with a `target:x2` lease.
