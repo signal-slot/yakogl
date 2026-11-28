@@ -563,11 +563,13 @@ leave it out, and the test failed in that build.
 - Run gl_test case 216 first and alone: a store fault would show there as
   a hang or a wrong probe.
 
-**Record values that confirm it.** These are the lines
+**Record values that confirm it (the predictions, made before the board
+run; the measured A and E values are in the table of "Measured on the
+Verdin AM62P (2026-11-27)" below).** These are the lines
 `am62p-slow-terrain.md` names for candidate 2 (`:262-265`) and part (f)
 above.
 
-| record line | A (off) | E (on), predicted |
+| record line | A (off), predicted | E (on), predicted (not measured: see the measured table below) |
 |---|---|---|
 | gl_test 216 `per frame: N kicks` | 40.00 | **21.00** (4 + 4 + 4 + 4 + 5) |
 | gl_test 216 `mipchains: 20 frames, X ms a frame` | A's, about 46.15 | at least 19c - 2 ms lower, with c from case 219 |
@@ -605,17 +607,19 @@ The board.sh records were in the session's build tree (untracked):
     build/pr/three-a-219-02a2ed23/run-gltest/20261127-1511-pr-three-a-219-gltest-14b56292
     build/pr/three-e-219-074492c5/run-gltest/20261127-1515-pr-three-e-219-gltest-d4d458bd
 
-Those directories went with the task's work tree and are **not kept**. No
-console log was committed. The lines below are quoted from them.
+Those directories went with the task's work tree and are **not kept**
+(the paths are only a name for what was read). No console log was
+committed. The verdict lines and every measured value below are quoted
+from them, in this note.
 
 `verdict=` lines (board.sh):
 
-    A gltest:  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=78s
-    A glmark2: rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0
-    E gltest:  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=84s
-    E glmark2: rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0
-    A 216+219: rc=0 verdict=done ... resets=0 back_after=78s
-    E 216+219: rc=0 verdict=done ... resets=0 back_after=81s
+    A gltest (02a2ed23, Verdin AM62P):  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=78s
+    A glmark2 (02a2ed23, Verdin AM62P): rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0
+    E gltest (074492c5, Verdin AM62P):  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=84s
+    E glmark2 (074492c5, Verdin AM62P): rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0
+    A 216+219 (02a2ed23, Verdin AM62P): rc=0 verdict=done ... resets=0 back_after=78s
+    E 216+219 (074492c5, Verdin AM62P): rc=0 verdict=done ... resets=0 back_after=81s
 
 Both glmark2 records read score 489, 33 scenes ran, 0 failed, 0
 unsupported, 0 GL errors and 0 draws that sampled an incomplete texture.
@@ -738,10 +742,10 @@ last eight hex digits are the image's sha256 prefix, not the commit:
 
 `verdict=` lines (board.sh):
 
-    A dEQP:     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=84s
-    E dEQP:     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=69s
-    A case 250: board.sh am62p pr-mip250-a-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=77s
-    E case 250: board.sh am62p pr-mip250-e-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=90s
+    A dEQP (472630df, Verdin AM62P):     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=84s
+    E dEQP (8b837abd, Verdin AM62P):     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=69s
+    A case 250 (472630df, Verdin AM62P): board.sh am62p pr-mip250-a-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=77s
+    E case 250 (8b837abd, Verdin AM62P): board.sh am62p pr-mip250-e-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=90s
 
 **dEQP-GLES2 `functional.texture.mipmap.2d.*`, per case.** Both arms
 read `deqp: done: 84 passed, 0 failed, 0 not supported, 0 warnings,

@@ -283,8 +283,15 @@ reported strings (`tests/es2_report_guard.rs`).
      17.6 ms short of the 23.45 ms the 1.15 ms prior asked for, and of
      "about -25 ms" above.
 
+     Three levels a render **missed** its prediction: terrain fell 5.82 ms
+     (80.011 -> 74.189) where about 25 ms was predicted, so 17.6 to 19 ms
+     short (17.63 ms against the 1.15 ms prior's 23.45 ms; case 216 missed
+     by 4.65 ms), with 23 kicks gone and 0.25 ms a kick back.
+
      The frame is **not kick-bound** (`am62p-pvr-mipmap-kicks.md`): the
-     kick count is no longer the price.
+     kick count is no longer the price. Inferred, not measured: what is
+     left is render latency, not kick count (case 216 stays at 44.20 ms
+     with the GPU busy 7.8 to 9.0 ms of it); no run isolated it.
      Case 216 spends about 35 ms a frame neither on the GPU nor in the
      kicks. The table, the commands and the record paths are in
      `pvr-mip-three-levels.md`, "Measured on the Verdin AM62P
