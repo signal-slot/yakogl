@@ -3,7 +3,8 @@
 # Mali dEQP-GLES2 `mixprec3`: FS mixed precision and fragment varying loads at 8ff01055
 
 Date 2026-11-24. Plan #402 item `ref-mixprec3` (stage 5, issue #20, NanoPC-T6
-Mali-G610). It adds references and a test. It changes no code. The
+Mali-G610) added the references and the test; section 5 is the lowering
+that item `lower-mixprec3` made from them. The
 references are `tools/mali/testdata/deqp_mixprec3_*` (Mesa 26.2.1 drm-shim,
 GPU g610) and the test is `tests/mali_deqp_mixprec3.rs`. Read
 `docs/notes/mali-deqp-mixcol.md` and `docs/notes/mali-deqp-mixprec.md` first:
@@ -213,7 +214,110 @@ The LOAD shapes do not match the refusal's three cases one for one.
   colour. That is Mesa's `FADD.f32 .h0` at the last fp32 value, the same as
   in `deqp_mixcol_hp_scale`. The bool form is `MUX.v2i16` with no conversion.
 
-## 5. Reproducing
+## 5. The lowering (plan #402 `lower-mixprec3`)
+
+Landed on 2026-11-28 on main 7183f671, from proto-mixprec3-tip's combined
+diff (proto-mixlink2's diff from its report, with the varying-load half
+rebuilt from proto-varyload's description; proto-varyload's own diff was
+lost). Two earlier landings were not merged: on 8c9abf51 its pull
+request's gate failed, and on d459410e (f8138baa) its gate did not finish
+within six hours; this one is f8138baa's change on 7183f671, re-checked
+there. HOST-ONLY: nothing here ran on the board. It takes these
+references:
+
+| test | now byte-equal (`MATCHED` or `LOWERED`) |
+|---|---|
+| `mali_deqp_mixprec3` | `hp_bvec4`, `mp_vec3_scale`, `lp_vec3_scale`, `vary_array_static` |
+| `mali_deqp_mixprec4` | all six |
+| `mali_deqp_mixcol` | `hp_bool`, `lz_rnd_other` |
+| `mali_deqp_varyload` | `rnd57`, `rnd31`, `basic33`, `cond19`, `tex110` |
+| `mali_deqp_varyres` | `interact17`, `mp_vec3_postinc`, `vary_array_vec2` |
+| `mali_deqp_irindex` | `load_vec3_cmp` |
+| `mali_deqp_constprod` | `constchain_fs` |
+| `mali_deqp_texmisc` | `tk_rnd_bias_proj` |
+| `mali_deqp_audit` | `f1_op_greaterthan_lowp_vec4_fs` |
+| `mali_deqp_newtext` | `link_cmp45` |
+
+What it does (`src/shaderc/online/mali/`):
+
+1. **Highp compares stay fp32.** A compare of a highp varying's lanes
+   (`Fs::hp_lane`) and constants is `FCMP_OR.f32` followed by the 16-bit
+   `b2f` `MUX.v2i16` (`hp_bvec4`, the mixprec4 compares). A compare of
+   arithmetic on those lanes keeps the 16-bit select that FS_REFRACT made
+   for refract's `k < 0.0` (`tests/mali_fs_refract.rs`; at fp32 dEQP's
+   scalar refract fell back to ARITH). `nir_fs.rs` `swapped_compares`
+   orders the two varying loads of a vector compare as Mesa does
+   (`gt_vec2`, `le_vec2`). A vector is what `width_of` says, the IR's
+   recorded lanes: `comps_of` says 4 for a value with no recorded width,
+   and so took lower-fsint's scalar `step` (`deqp_fsint_step_float_lowp`,
+   `deqp_fsint2_step_lowp_float`: `v_in0` loaded first) for a vector.
+2. **Varying conversions in Mesa's order.** `conversion_order` relaxes the
+   `lone` rule. A varying array's elements count as one variable
+   (`Fs::arr_el`). A slot holding several variables, or an array, is
+   converted lazily at each variable's first reader (`Conversions::lazy`,
+   the `flush` closure in `select`). A pair whose odd lane is read first,
+   or colour-only lanes Mesa pairs as (odd, even), converts with the odd
+   lane low (`Conversions::swap`, `Leaves::conv_swap`, used by
+   `conversion()`). The existing `same` check still guards the order.
+   VARYING_LOAD (a27396fa) came first for one case of several variables:
+   packed mediump vec3s and vec4s in a mediump shader convert at their
+   variable's first read (`Conversions::later`, the `CONV` event;
+   gm2_vload_*), and the same vectors in a highp or mixed shader keep the
+   FsVaryingLoad refusal (`gm2_cf_loop1_if_fs`). The lazy path takes the
+   other slots: scalars and arrays. A `CONV` event flushes no lazy
+   conversion.
+3. **Overwritten stores are dead.** `mod.rs` `overwritten_stores` is used
+   by `live_varying_loads` and `nir_fs.rs` `ir_live`. It drops an output
+   store that a later store of the same output replaces in `main`'s
+   top-level list with no control node between them (`tex110`, `cond19`),
+   and an overwritten store to an output's own local (`nir.rs`
+   `overwritten_stores`, now `pub(super)`; `basic33`). Values that only
+   such a store read no longer refuse.
+4. **`-0.0 * b` folds to the constant -0.0** in `walk_nodes` (`rnd57`),
+   and a colour `Pack` reads `Leaf::Part { h: 1 }` as `.h1` (`basic33`).
+
+Pins moved to a later refusal (none backward): arith
+`op_common_mod_fs_highp` (MIX), `random_frcp_fs_mediump` (ARITH); intrnd
+`trunc_atan_fs` (the constant-fold text); intval3 `opfs_step_vec3_highp`
+(the integer/boolean text: its fp32 compares are Mesa's, their `b2f` into
+the mediump colour is next); constres `cfd_div_highp_mat4` (MIX);
+mixprec2 `rnd_swz4`, `rnd_tex140`; varyres `rnd_cmp6`, `rnd_cond75`,
+`rnd_sconv6` (the link's different-offsets refusal); newtext
+`ftl_struct_in_array_both` (FragmentTooLarge to the integer/boolean text:
+its fragment shader now compiles and the vertex shader built again for it
+is refused at `nir.rs`'s pairwise compare-product arms, which vsuarr VA1
+added at 00ec223e).
+
+Compile with other words than Mesa's (hazards, each pinned in its test's
+`DIFFERS` and `#[ignore]`d):
+
+- varyres `rnd_basic30`, `rnd_cmp15` (the vertex shader stores a varying
+  that only an overwritten local store reads, 5 words more), `rnd_basic71`,
+  `rnd_sconv42`, `rnd_sconv65`, `rnd_swz15`, `rnd_swz36`, `rnd_swz47`;
+  newtext `link_cmp41`, `link_cond47`, `link_tex4`; posvary
+  `flat_lane_vec4_c30` (Mesa's 15 words, the `V2F32_TO_V2F16` of `d.xy`
+  before the `FADD.f32` of `d.z`); varylink2 `scalar_uniform` (10 words
+  against 9). The varyres note expected these from varyload-lower-1 and
+  lower-mixprec3 together.
+- varyload `cond36` (fs word [1]: ours `V2F32_TO_V2F16.discard`, 11 words
+  against 9, extra FAU words) and `basic8` (fs word [1]: ours
+  `FADD.f32.discard r2.h0`, 18 words against 19), held by
+  `differences_pinned`.
+
+Still refused: mixprec3 `hp2_sum` (FORM) and `hp_vec3_sum` (LOAD) need the
+link side (the vertex shader stores the sum the link moved into it, and
+the packed slot of `v_in0.z` and `v_in1`); varyload `swz41` (LOAD); mixcol
+`hp_param`, `hp_seq`, `int_uniform_struct` (MIX) and `ck_rnd_other`,
+`lz_rnd` (FORM). `f2i_dead` still differs in its FAU words. The lib test
+`a_vertex_shader_refused_without_its_equal_lanes_reports_that_refusal`:
+`d = vec4(1.0, n, m, m)` now links (no reference draws it).
+
+No glmark2 verdict moves ("mali: 69 shaders, 52 compiled; 31 pairs tried, 31
+linked; 23 of 33 scenes compile-clean", the corpus regenerated with
+`tools/hostharness/glmark2/run.sh` and read through `GLMARK2_CORPUS`;
+`tools/mali/corpus-verdicts.sh --check` 265 ok -> 265 ok).
+
+## 6. Reproducing
 
 ```sh
 # a reference (MESA_SHIM_WORK defaults to $CONNECTED_DEPS_DIR/mesa-shim)

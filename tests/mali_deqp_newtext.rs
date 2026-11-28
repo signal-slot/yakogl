@@ -32,10 +32,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_newtext_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["link_cmp45"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["link_cmp41", "link_cond47", "link_tex4"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -54,23 +54,19 @@ const REFUSED: &[(&str, &str)] = &[
     ("fp16_sub_highp_mat3", TEXT_FP16),
     ("ftl_nested_initial", TEXT_FTL),
     ("ftl_random20", TEXT_FTL),
-    ("ftl_struct_in_array_both", TEXT_FTL),
+    ("ftl_struct_in_array_both", TEXT_INT),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("lanecycle_tex83", TEXT_LANECYCLE),
     ("link_bexpr53", concat!(link!(), " ('a')")),
     ("link_bexpr85", concat!(link!(), " ('e')")),
     ("link_bexpr9", concat!(link!(), " ('f')")),
     ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_cmp41", concat!(link!(), " ('j')")),
-    ("link_cmp45", concat!(link!(), " ('k')")),
     ("link_cond41", concat!(link!(), " ('g')")),
-    ("link_cond47", concat!(link!(), " ('c')")),
     ("link_conv17", concat!(link!(), " ('c')")),
     ("link_conv32", concat!(link!(), " ('c')")),
     ("link_conv53", concat!(link!(), " ('a')")),
     ("link_seq_side_highp_vec4", concat!(link!(), " ('v_in2')")),
     ("link_swz17", concat!(link!(), " ('c')")),
-    ("link_tex4", concat!(link!(), " ('b')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
@@ -86,6 +82,10 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
 const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
+/// `ftl_struct_in_array_both` since lower-mixprec3: its fragment shader
+/// compiles, the vertex shader built again for it is refused (the product
+/// of six compare chains, `nir.rs`'s pairwise arms).
+const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
@@ -226,14 +226,13 @@ fn link_cmp17() {
 
 /// `shaders.random.comparison_ops.fragment.41`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cmp41() {
     assert_matches("link_cmp41");
 }
 
 /// `shaders.random.comparison_ops.fragment.45`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp45() {
     assert_matches("link_cmp45");
 }
@@ -247,7 +246,7 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }
@@ -290,7 +289,7 @@ fn link_swz17() {
 
 /// `shaders.random.texture.fragment.4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_tex4() {
     assert_matches("link_tex4");
 }
