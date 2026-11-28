@@ -29,7 +29,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal
 /// when drawn), without the `deqp_mixprec2_` prefix.
-const LOWERED: &[&str] = &["hp_mat2_add"];
+/// `rnd_sconv36` since plan #387 mali-train-3c (mixprec2 M2-1): a
+/// `gl_FragColor` store a later one replaces is dead (nir_fs.rs
+/// `replaced_colour_stores`, also for the link's reads), and a constant's
+/// product by a constant zero beside a computed lane is +0.0 (`walk_nodes`'
+/// fp32 arm).
+const LOWERED: &[&str] = &["hp_mat2_add", "rnd_sconv36"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -40,14 +45,17 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_length_vec2", MIX),
     ("hp_out_param", MIX),
     ("hp_sqrt_vec3", MIX),
-    ("rnd_sconv36", MIX),
-    ("rnd_swz4", MIX),
-    ("rnd_tex140", MIX),
+    /* past their replaced stores (M2-1): the last store's own forms */
+    ("rnd_swz4", OPERAND),
+    ("rnd_tex140", FRAGCOLOR),
     ("seq_side", MIX),
     ("struct_nested", MIX),
 ];
 
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
+const FRAGCOLOR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -110,13 +118,13 @@ fn hp_sqrt_vec3() {
 /// mediump uniform in a `gl_FragColor` store a later store overwrites; Mesa
 /// keeps only the last store.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_sconv36() {
     mali_ref::assert_matches("deqp_mixprec2_rnd_sconv36");
 }
 
 /// `random.swizzle.fragment.4`: an overwritten store's `vec4(l, l, k, j) * i`
-/// (int uniforms beside a mediump float uniform).
+/// (int uniforms beside a mediump float uniform); the last store's `d + c
+/// - vec4(-5, -1.0, b, a)` is refused for its operand form.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_swz4() {
@@ -125,7 +133,7 @@ fn rnd_swz4() {
 
 /// `random.texture.fragment.140`: three overwritten stores (two of them
 /// products of int uniforms), then `gl_FragColor = a.rbag`; Mesa's program is
-/// that swizzle alone.
+/// that swizzle alone, a `gl_FragColor` lane form still refused.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_tex140() {
