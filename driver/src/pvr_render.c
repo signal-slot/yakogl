@@ -93,6 +93,9 @@ static struct {
 	uint64_t eot_doutu_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	struct pvr_gpu_bo eot_tb4_k[PVR_RENDER_TILE_BUFFERS + 1];
 	uint64_t eot_doutu_tb4_k[PVR_RENDER_TILE_BUFFERS + 1];
+	/* three targets, the last two from tile buffers 0 and 1 (eot3_tb12) */
+	struct pvr_gpu_bo eot_tb3_2;
+	uint64_t eot_doutu_tb3_2;
 	struct pvr_gpu_bo tile_buf[PVR_RENDER_TILE_BUFFERS];
 	/* the PBE states the static end-of-tile PDS program moves
 	 * (pvr_render_eot_pds_pairs) and the info word that program runs with */
@@ -283,6 +286,10 @@ uint64_t pvr_render_pool_owners(void)
 			st[2] += ROUND_UP(pvr_usc_eot4_tb_k_dwords[k] * 4u, 0x1000);
 			n++;
 		}
+	}
+	if (R.eot_tb3_2.cpu) {
+		st[2] += ROUND_UP(pvr_usc_eot3_tb_k_dwords[2] * 4u, 0x1000);
+		n++;
 	}
 	for (unsigned i = 0; i < PVR_RENDER_TILE_BUFFERS; i++) {
 		if (R.tile_buf[i].cpu) {
@@ -526,6 +533,9 @@ int pvr_render_static_get(struct pvr_render_static *out)
 	}
 	for (unsigned k = 1; k <= PVR_RENDER_TILE_BUFFERS; k++)
 		out->eot_doutu_src0_tb4_k[k] = R.eot_doutu_tb4_k[k];
+	/* [0], which no four-target program takes: the three-target program
+	 * whose last two attachments come from tile buffers 0 and 1 */
+	out->eot_doutu_src0_tb4_k[0] = R.eot_doutu_tb3_2;
 	for (unsigned i = 0; i < PVR_RENDER_TILE_BUFFERS; i++)
 		out->tile_buffer_gpu[i] = R.tile_buf[i].gpu;
 	out->border_gpu = R.border.gpu;
@@ -630,6 +640,8 @@ static void static_areas_init(void)
 	for (unsigned k = 2; k <= PVR_RENDER_TILE_BUFFERS; k++)
 		eot_tb_upload(pvr_usc_eot4_tb_k_words[k], pvr_usc_eot4_tb_k_dwords[k],
 			      pvr_usc_eot4_tb_k_addr_bytes[k], k, &R.eot_tb4_k[k], &R.eot_doutu_tb4_k[k]);
+	eot_tb_upload(pvr_usc_eot3_tb_k_words[2], pvr_usc_eot3_tb_k_dwords[2],
+		      pvr_usc_eot3_tb_k_addr_bytes[2], 2, &R.eot_tb3_2, &R.eot_doutu_tb3_2);
 	R.eot = R.eot_n[1];
 	R.eot_doutu = R.eot_doutu_n[1];
 	{

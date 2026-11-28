@@ -112,8 +112,9 @@ fn model_layout(t: &[Class]) -> Option<(Vec<u8>, u8)> {
 /// The spill over section 3's walk (`pvr::mrt_layout`'s rule): the first
 /// target that passes the four registers and every one after it go to tile
 /// buffers. The count of spilled targets, or `None` when no end-of-tile
-/// program was captured for it (three targets with the last spilled is
-/// `eot3_tb`).
+/// program was captured for it; the lists of up to three targets all have
+/// one (`eot2_tb1`: two targets, the last spilled; `eot3_tb`: three, the
+/// last; `eot3_tb12`: three, the last two).
 fn model_spill(t: &[Class]) -> Option<u8> {
     let (mut next, mut spilled) = (0u8, 0u8);
     for &c in t {
@@ -125,7 +126,7 @@ fn model_spill(t: &[Class]) -> Option<u8> {
             spilled += 1;
         }
     }
-    matches!((t.len(), spilled), (_, 0) | (3, 1)).then_some(spilled)
+    matches!((t.len(), spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2)).then_some(spilled)
 }
 
 /// Section 2.2's mixed key, or `None` when the list is not a mix
@@ -187,7 +188,10 @@ fn worked_registers_of_section_3() {
     for (t, want) in cases {
         let got = model_layout(t);
         assert_eq!(got, want.map(|(s, n)| (s.to_vec(), n)), "{t:?}");
-        assert_eq!(encode(t).is_some(), want.is_some(), "{t:?}");
+        /* the two lists past the four registers keep their key: the
+         * RGBA32UI target, or the one after it, goes to a tile buffer */
+        assert!(encode(t).is_some(), "{t:?}");
+        assert_eq!(model_spill(t), Some(u8::from(want.is_none())), "{t:?}");
     }
 }
 
@@ -199,7 +203,7 @@ fn none_where_the_note_says_none() {
     assert_eq!(encode(&[Rgba16f, Rgba16f, Rgba16f]), None, "six registers");
     assert_eq!(encode(&[R32UI, R32UI]), None, "one layout everywhere");
     assert_eq!(encode(&[RG32I, RG32I, RG32I]), None, "one layout everywhere");
-    assert_eq!(encode(&[Rgba8, RGBA32UI]), None, "five registers");
+    assert!(encode(&[Rgba8, RGBA32UI]).is_some(), "five registers: the second target in a tile buffer");
     assert_eq!(encode(&[]), None);
     assert_eq!(encode(&[R32UI, Rgba8, Rgba8, Rgba8]), None, "four targets");
 }
@@ -401,7 +405,7 @@ fn production_refuses_what_the_model_refuses() {
     assert_eq!(shc_blend_key_mixed(&keys(&[Rgba16f, Rgba16f, Rgba16f])), None);
     assert_eq!(shc_blend_key_mixed(&keys(&[Rgba8, Rgba16f, R32f, R16f])), None);
     assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, R32UI])), None);
-    assert_eq!(shc_blend_key_mixed(&keys(&[Rgba8, RGBA32UI])), None);
+    assert!(shc_blend_key_mixed(&keys(&[Rgba8, RGBA32UI])).is_some(), "the RGBA32UI target spills");
     assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba8])), None);
     assert_eq!(shc_mixed_out_layout(&[]), None);
     assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 4])), None);

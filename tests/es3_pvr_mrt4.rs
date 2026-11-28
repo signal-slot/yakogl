@@ -34,7 +34,7 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_mrt4
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
-use yakogl::pvr::mrt_layout::{layout, LayoutError, Place};
+use yakogl::pvr::mrt_layout::{layout, Place};
 use yakogl::shaderc::online::powervr::assemble::{
     build_add64_32, build_group, build_st_tiled, tiled_st_comp, CSEL_GZ, SAVMSK_ICM,
 };
@@ -278,7 +278,6 @@ fn target_layout_is_mrt_layout_for_every_list() {
                         assert_eq!(c.place[i], (want, dw), "{t:?} target {i}");
                     }
                 }
-                (None, Err(LayoutError::NoProgram { .. })) => {}
                 (c, m) => panic!("{t:?}: compiler {c:?}, mrt_layout {m:?}"),
             }
             checked += 1;
@@ -471,13 +470,29 @@ fn four_targets_spill_per_mrt_layout() {
     assert_spill(&rec, &[(0, 58), (2, 58), (4, 58)]);
 }
 
-/// The layouts no end-of-tile program was captured for are refused by name
-/// (an RGBA32UI target and one after it, two targets).
+/// An RGBA32UI target and one after it, two targets: the second spills to
+/// tile buffer 0 (`eot2_tb1`, captured for item fix-int-spill; before it the
+/// list was refused for want of an end-of-tile program). Three targets
+/// after an RGBA32UI one: the last two to tile buffers 0 and 1
+/// (`eot3_tb12`).
 #[test]
-fn a_spill_with_no_end_of_tile_program_is_refused() {
+fn two_targets_spill_the_second_and_three_the_last_two() {
     let src = fragment(&[(0, "uvec4", "1u"), (1, "float", "0.5")]);
-    let e = compile(&src, Ok(&[RGBA32UI, R32F])).expect_err("refused");
-    assert!(e.contains("no end-of-tile program"), "{e}");
+    let t = [RGBA32UI, R32F];
+    assert_eq!(places(&t), [reg(0), tb(0)]);
+    let rec = compile_targets(&src, &t);
+    assert_eq!((rec.num_outputs, rec.num_tile_buffers), (4, 1));
+    assert_eq!(pixout_writes(&rec.image).iter().map(|w| w.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    let sh = u32::from(rec.tile_buffer_sh);
+    assert_spill(&rec, &[(sh, 58)]);
+
+    let src = fragment(&[(0, "uvec4", "1u"), (1, "float", "0.5"), (2, "uvec4", "5u, 6u, 7u, 8u")]);
+    let t = [RGBA32UI, R32F, RGBA32UI];
+    assert_eq!(places(&t), [reg(0), tb(0), tb(1)]);
+    let rec = compile_targets(&src, &t);
+    assert_eq!((rec.num_outputs, rec.num_tile_buffers), (4, 2));
+    let sh = u32::from(rec.tile_buffer_sh);
+    assert_spill(&rec, &[(sh, 58), (sh + 2, 58), (sh + 2, 59), (sh + 2, 60), (sh + 2, 61)]);
 }
 
 /// The buffers' address pairs follow everything the program reads from the

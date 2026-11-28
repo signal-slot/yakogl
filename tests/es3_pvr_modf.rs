@@ -10,8 +10,11 @@
 //! integer render target variant (`shc_blend_key_int_rt`) packs each output
 //! for the key's layout, output `n` into the pixel's dwords from `n * d`, `d`
 //! the layout's dword count, the registers `src/pvr/backend.rs` emits
-//! attachment `n` from. Two RGBA32UI outputs take eight dwords, past the
-//! pixel's four output registers, and are refused by name.
+//! attachment `n` from. Two RGBA32UI outputs (`vec3` and `vec4`) take eight
+//! dwords, past the pixel's four output registers: the same key compiles per
+//! target, output 0 at registers 0-3 and output 1 stored to tile buffer 0,
+//! which the two-target tile-buffer end-of-tile program (`eot2_tb1`, Mesa's
+//! `eot 2 1`) loads back (item fix-int-spill).
 //!
 //! The `*_vertex` cases run modf in the vertex shader, pass both results as
 //! flat varyings and draw them through a passthrough fragment shader into the
@@ -21,7 +24,8 @@
 //! (`int_targets_drawn`), which is the executor's draw for both
 //! stages, and attachments of two integer layouts with the program of
 //! their mixed key (`target_key::shc_blend_key_mixed`). Two RGBA32UI
-//! attachments stay refused by name, in the compiler and in the back end.
+//! attachments are drawn with the program that stores the second to its
+//! tile buffer, and with no other.
 //!
 //! The sources follow dEQP's `glsShaderExecUtil.cpp` fragment executor and
 //! `es3fShaderCommonFunctionTests.cpp` (VK-GL-CTS, Apache-2.0, Copyright (c)
@@ -33,7 +37,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::backend::{GlesDraw, GlesDrawTarget, GLES_SURF_R32UI, GLES_SURF_RG32UI, GLES_SURF_RGBA32UI};
 use yakogl::pvr::backend::int_targets_drawn;
-use yakogl::pvr::target_keys::{REFUSE_FOUR_REGISTERS, REFUSE_NOT_A_MIX, REFUSE_ONE_LAYOUT_PAST_FOUR};
+use yakogl::pvr::mrt_layout::{layout, EotProgram, Place};
+use yakogl::pvr::target_keys::REFUSE_NOT_A_MIX;
 use yakogl::shaderc::online::powervr::chain::{compile_fragment_for, compile_vertex};
 use yakogl::shaderc::online::powervr::decode::decode_group;
 use yakogl::shaderc::online::powervr::isa::ops_for;
@@ -50,6 +55,7 @@ static COMPILING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[derive(Debug)]
 struct Rec {
     num_outputs: u8,
+    num_tile_buffers: u8,
     blend_key: u32,
     image: Vec<u8>,
 }
@@ -67,6 +73,7 @@ fn compile_for(src: &str, key: u32) -> Result<Rec, String> {
         let code = unsafe { core::slice::from_raw_parts(rec.usc, rec.usc_dw as usize) };
         Ok(Rec {
             num_outputs: rec.num_outputs,
+            num_tile_buffers: rec.num_tile_buffers,
             blend_key: rec.blend_key,
             image: code.iter().flat_map(|w| w.to_le_bytes()).collect(),
         })
@@ -200,13 +207,38 @@ fn second_output_follows_the_first() {
     }
 }
 
-/// Two RGBA32UI outputs take eight dwords: refused by name, never written
-/// past the pixel's four output registers.
+/// The pixel output registers (special 32.., `PIXOUT0`) a program that
+/// ends on a tile-buffer store writes, in order, and its `st.tiled` stores.
+fn registers_and_stores(image: &[u8]) -> (Vec<u32>, usize) {
+    let ops = ops(image);
+    assert_eq!(ops.last().map(|o| o.0), Some("nop"), "a nop ends a program whose last group is a store's wdf");
+    let regs = ops
+        .iter()
+        .filter(|(n, _)| *n == "mbyp")
+        .filter_map(|(_, d)| d.filter(|(b, i)| *b == 0 && (32..36).contains(i)).map(|(_, i)| i))
+        .collect();
+    (regs, ops.iter().filter(|(n, _)| *n == "st.tiled").count())
+}
+
+/// Two RGBA32UI outputs take eight dwords: output 0 is written to the
+/// pixel's four output registers and output 1's four dwords are stored to
+/// tile buffer 0, under the layout's own key, at every precision. The
+/// layout is the one the end-of-tile program `eot2_tb1` emits.
 #[test]
-fn modf_vec3_and_vec4_are_refused_by_name() {
-    for ty in ["vec3", "vec4"] {
-        let e = compile_for(&modf_fragment(ty, "highp"), u32_key(4)).expect_err("refused");
-        assert!(e.contains("integer colour outputs past the pixel's four output registers"), "{ty}: {e}");
+fn modf_vec3_and_vec4_spill_the_second_output() {
+    let l = layout(&[4, 4]).expect("two RGBA32UI have a layout");
+    assert_eq!(l.place[..2], [Place::Register { first: 0 }, Place::TileBuffer { index: 0 }]);
+    assert_eq!((l.output_regs, l.tile_buffers, l.program), (4, 1, EotProgram::Eot2Tb));
+    for prec in ["lowp", "mediump", "highp"] {
+        for ty in ["vec3", "vec4"] {
+            let key = u32_key(4);
+            let rec = compile_for(&modf_fragment(ty, prec), key).unwrap_or_else(|e| panic!("{ty} {prec}: {e}"));
+            assert_eq!(rec.blend_key, key, "{ty} {prec}: the variant's key in the record");
+            assert_eq!((rec.num_outputs, rec.num_tile_buffers), (4, 1), "{ty} {prec}: r0-r3 and one tile buffer");
+            let (regs, stores) = registers_and_stores(&rec.image);
+            assert_eq!(regs, [32, 33, 34, 35], "{ty} {prec}: output 0's dwords, in order");
+            assert_eq!(stores, 4, "{ty} {prec}: output 1's four dwords stored");
+        }
     }
 }
 
@@ -317,7 +349,12 @@ fn executor_draw(format: u8, n: u8, fs: &ShcShader) -> GlesDraw {
 /// The program record the back end reads at a draw: the variant's key and
 /// the dwords it writes.
 fn record(rec: &Rec) -> ShcShader {
-    ShcShader { blend_key: rec.blend_key, num_outputs: rec.num_outputs, ..ShcShader::ZERO }
+    ShcShader {
+        blend_key: rec.blend_key,
+        num_outputs: rec.num_outputs,
+        num_tile_buffers: rec.num_tile_buffers,
+        ..ShcShader::ZERO
+    }
 }
 
 /// The `*_vertex` cases: modf in the vertex shader compiles at every type
@@ -343,20 +380,30 @@ fn modf_vertex_executor_is_drawn_for_float_and_vec2() {
     }
 }
 
-/// `vec3` and `vec4`: two RGBA32UI attachments take eight output registers,
-/// the pixel has four. The passthrough is refused by name, and a draw into
-/// them is refused whatever program it carries.
+/// `vec3` and `vec4`: two RGBA32UI attachments take eight dwords, the pixel
+/// has four output registers. The passthrough compiles with the second
+/// output in tile buffer 0, and the back end draws the two attachments with
+/// that program: not with one that stores nothing, and not with one that
+/// claims eight registers.
 #[test]
-fn modf_vertex_vec3_and_vec4_stay_refused() {
-    for ty in ["vec3", "vec4"] {
-        let e = compile_for(&passthrough_fragment(ty, "highp"), u32_key(4)).expect_err("refused");
-        assert!(e.contains("integer colour outputs past the pixel's four output registers"), "{ty}: {e}");
+fn modf_vertex_vec3_and_vec4_are_drawn_through_the_tile_buffer() {
+    for prec in ["lowp", "mediump", "highp"] {
+        for ty in ["vec3", "vec4"] {
+            let rec = compile_for(&passthrough_fragment(ty, prec), u32_key(4))
+                .unwrap_or_else(|e| panic!("{ty} {prec} passthrough: {e}"));
+            assert_eq!((rec.num_outputs, rec.num_tile_buffers), (4, 1), "{ty} {prec}");
+            let (regs, stores) = registers_and_stores(&rec.image);
+            assert_eq!((regs.as_slice(), stores), (&[32, 33, 34, 35][..], 4), "{ty} {prec}");
+            let fs = record(&rec);
+            assert_eq!(int_targets_drawn(&executor_draw(GLES_SURF_RGBA32UI, 2, &fs), Some(&fs)), Ok(()), "{ty} {prec}");
+        }
     }
-    let fs = ShcShader { blend_key: u32_key(4), num_outputs: 8, ..ShcShader::ZERO };
-    assert_eq!(
-        int_targets_drawn(&executor_draw(GLES_SURF_RGBA32UI, 2, &fs), Some(&fs)),
-        Err(REFUSE_ONE_LAYOUT_PAST_FOUR)
-    );
+    let d = |fs: &ShcShader| int_targets_drawn(&executor_draw(GLES_SURF_RGBA32UI, 2, fs), Some(fs));
+    let good = ShcShader { blend_key: u32_key(4), num_outputs: 4, num_tile_buffers: 1, ..ShcShader::ZERO };
+    assert_eq!(d(&good), Ok(()));
+    assert_eq!(d(&ShcShader { num_tile_buffers: 0, ..good }), Err(REFUSE_NOT_A_MIX), "stores nothing");
+    assert_eq!(d(&ShcShader { num_outputs: 8, ..good }), Err(REFUSE_NOT_A_MIX), "eight registers");
+    assert_eq!(d(&ShcShader { num_tile_buffers: 2, ..good }), Err(REFUSE_NOT_A_MIX), "two tile buffers");
 }
 
 /// What the back end still refuses beside an integer attachment: two
@@ -397,8 +444,9 @@ fn several_int_targets_are_drawn_only_with_their_program() {
 /// of the two. The program writes register 0, then the pair 2-3 (a
 /// two-dword target on an even register, 1 a hole), spans four registers,
 /// and the back end draws it; under one layout's key it does not. RGBA8
-/// beside RGBA32UI passes the pixel's four registers and stays refused by
-/// name, whatever the program.
+/// beside RGBA32UI passes the pixel's four registers: it is a mix of its
+/// own (the RGBA32UI attachment in tile buffer 0), not drawn with this
+/// program.
 #[test]
 fn two_integer_layouts_are_drawn_under_their_mixed_key() {
     let src = "#version 300 es\n\
@@ -426,5 +474,5 @@ fn two_integer_layouts_are_drawn_under_their_mixed_key() {
 
     let mut wide = executor_draw(0, 2, &fs);
     wide.targets[1].format = GLES_SURF_RGBA32UI;
-    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_FOUR_REGISTERS));
+    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_NOT_A_MIX));
 }

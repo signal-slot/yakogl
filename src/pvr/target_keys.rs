@@ -18,8 +18,9 @@ pub const REFUSE_SRGB: &str =
 pub const REFUSE_MIX_TARGETS: &str =
     "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment, past the three draw buffers a mixed key carries";
 /// A layout past the pixel's four output registers that no end-of-tile
-/// program spills (`shc_mixed_layout`: three targets whose last one spills
-/// are drawn).
+/// program spills. Every list of up to SHC_MIXED_MAX_TARGETS targets has a
+/// captured program (`shc_mixed_layout`), so the back end logs this where
+/// the driver's static objects lack the one the draw needs.
 pub const REFUSE_FOUR_REGISTERS: &str =
     "yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers";
 /// The list is not a mix (or a format has no per-target key): the line the
@@ -27,8 +28,9 @@ pub const REFUSE_FOUR_REGISTERS: &str =
 pub const REFUSE_NOT_A_MIX: &str =
     "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment";
 /// Several attachments of one integer layout whose packed dwords pass the
-/// pixel's four output registers with no end-of-tile program for the spill
-/// (two RGBA32UI; three RG32UI spill the last and are drawn).
+/// pixel's four output registers with no end-of-tile program for the spill:
+/// more attachments than a per-target list holds (two or three spill and
+/// are drawn: three RG32UI, two or three RGBA32UI).
 pub const REFUSE_ONE_LAYOUT_PAST_FOUR: &str =
     "yakogl/pvr: draw refused: integer colour attachments of one layout past the pixel's four output registers";
 /// Blending in a mix: the mixed key carries no blend.
@@ -142,8 +144,10 @@ mod tests {
 
     #[test]
     fn past_four_registers() {
+        /* the second of two spills to a tile buffer (`eot2_tb1`) */
         let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert_eq!(draw_target_keys(&d).map(|l| l.1), Ok(2));
+        assert!(draw_mixed_key(&d).is_ok());
         /* the last of three spills to a tile buffer (`eot3_tb`): the list
          * has its keys, and a mix of them its mixed key */
         let d = draw(&[GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA16F]);
@@ -151,9 +155,9 @@ mod tests {
         assert_eq!(draw_mixed_key(&d), Err(REFUSE_NOT_A_MIX));
         let d = draw(&[GLES_SURF_R32I, GLES_SURF_R16I, GLES_SURF_RGBA32UI]);
         assert!(draw_mixed_key(&d).is_ok());
-        /* two after an RGBA32UI would both spill: no program */
+        /* the two after an RGBA32UI both spill (`eot3_tb12`) */
         let d = draw(&[GLES_SURF_RGBA32UI, GLES_SURF_R32I, GLES_SURF_R16I]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert!(draw_mixed_key(&d).is_ok());
     }
 
     #[test]

@@ -22,6 +22,13 @@
 //! pvr-accept (mixed-class draws) must not move any of them. Mixed-class draws
 //! are refused today and are not drawn here.
 //!
+//! Integer targets past the pixel's four output registers (item
+//! fix-int-spill) are pinned too: the targets that do not fit come from tile
+//! buffers, `source_pos` 0, through the tile-buffer program of the layout --
+//! three RG32I (`eot3_tb`, `eot_doutu_src0_tb_n[3]`), two RGBA32UI
+//! (`eot2_tb1`, `eot_doutu_src0_tb_n[2]`) and three RGBA32UI (`eot3_tb12`,
+//! `eot_doutu_src0_tb4_k[0]`).
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_eot_words_pin
 //! ```
@@ -158,7 +165,9 @@ unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 
         event_pixel_pds_info_n: [0, 0x61, 0x62, 0x63, 0x64],
         eot_doutu_src0_tb_n: [0, 0x2001, 0x2002, 0x2003, 0x2004],
         event_pixel_pds_info_tb_n: [0, 0x71, 0x72, 0x73, 0x74],
-        eot_doutu_src0_tb4_k: [0, 0x2004, 0x3002, 0x3003],
+        /* [0]: the three-target program whose last two emits read tile
+         * buffers 0 and 1 (`eot3_tb12`) */
+        eot_doutu_src0_tb4_k: [0x3302, 0x2004, 0x3002, 0x3003],
         tile_buffer_gpu: [
             HEAP_GENERAL_BASE + 0x3E00_0000,
             HEAP_GENERAL_BASE + 0x3E00_8000,
@@ -844,11 +853,56 @@ fn two_r32f() {
     pin(&[&R32F, &R32F], 0x1002, &[0x0000_1b00, 0x0001_5b00]);
 }
 
+/// [`pin`] for a list whose last `spilled` targets come from tile buffers:
+/// their source is dword 0 of their buffer (`source_pos` 0), the targets
+/// before them start where [`pin`] checks.
+fn pin_spilled(fmts: &[&Fmt], spilled: usize, doutu: u64, word1: &[u32]) {
+    let s = draw(fmts).unwrap_or_else(|| panic!("draw refused: {:?}", logs()));
+    assert!(!logs().iter().any(|l| l.contains("not emitted")), "every attachment emitted: {:?}", logs());
+    assert_eq!(s.doutu, doutu, "end-of-tile program");
+    let got: Vec<u32> = s.words.iter().map(|w| w[1]).collect();
+    assert_eq!(got, word1, "STATE_WORD1 (address bits cleared) {got:#010x?}");
+    let in_regs = fmts.len() - spilled;
+    let mut next = 0u32;
+    for (i, f) in fmts.iter().enumerate() {
+        if f.dwords >= 2 {
+            next = next.next_multiple_of(2);
+        }
+        let want = if i < in_regs { next } else { 0 };
+        assert_eq!(source_pos(got[i]), want, "{} (slot {i}) source_pos", f.name);
+        assert_eq!(mrt_index(got[i]), i as u32, "{} (slot {i}) mrt_index", f.name);
+        next += f.dwords;
+    }
+    assert!(next > 4, "the list passes the four output registers");
+}
+
+/* Integer targets past the four output registers: the tile-buffer programs
+ * (0x2000 + n for the last of n from tile buffer 0, 0x3302 for the last two
+ * of three from tile buffers 0 and 1), a spilled target's source at 0. */
+
+#[test]
+fn three_rg32i_the_last_from_a_tile_buffer() {
+    /* r0-1, r2-3, tile buffer 0: `eot3_tb` */
+    pin_spilled(&[&RG32I, &RG32I, &RG32I], 1, 0x2003, &[0x0008_1480, 0x0009_9480, 0x000a_1480]);
+}
+
+#[test]
+fn two_rgba32ui_the_second_from_a_tile_buffer() {
+    /* r0-3, tile buffer 0: `eot2_tb1` (dEQP common.modf vec3/vec4) */
+    pin_spilled(&[&RGBA32UI, &RGBA32UI], 1, 0x2002, &[0x0008_0580, 0x0009_0580]);
+}
+
+#[test]
+fn three_rgba32ui_the_last_two_from_tile_buffers() {
+    /* r0-3, tile buffers 0 and 1: `eot3_tb12` */
+    pin_spilled(&[&RGBA32UI, &RGBA32UI, &RGBA32UI], 2, 0x3302, &[0x0008_0580, 0x0009_0580, 0x000a_0580]);
+}
+
 /* The output-register dword count per format, as the source position of a
  * following target shows it. The table is tests/pvr_pbe_mixed_words.rs's
  * (RGBA8, R32UI: 1; RGBA16F, RG32UI: 2), extended; only the formats an
  * accepted pair shows are read off the words, the others are the table's
- * (RGBA32UI has no accepted pair today). */
+ * (an RGBA32UI pair's second target comes from a tile buffer, source 0). */
 #[test]
 fn dwords_per_format_from_source_positions() {
     for (f, dw) in [(&RGBA8, 1), (&RGB10_A2, 1), (&R32UI, 1), (&RG32I, 2), (&RGBA16F, 2), (&R32F, 1)] {
