@@ -1,0 +1,10 @@
+precision mediump int;
+varying mediump vec3 var[4];
+
+void main()
+{
+    mediump vec3 res = vec3(0.0);
+    for (int i = 0; i < 4; i++)
+        res += var[i];
+    gl_FragColor = vec4(res, 1.0);
+}
