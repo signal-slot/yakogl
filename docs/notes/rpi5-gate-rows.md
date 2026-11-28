@@ -225,6 +225,48 @@ lists in the same commit. That is the `setup-gate-host.sh --check` line.
 If the planner does not want a gap on the runner, leave N6b out: the deqp image is then built by the board-stage path
 (`stage71`, `pi5-deqp-images.sh`), as the Pi 4's is.
 
+**N6c, the 7.1 library with `test-knobs` (read at c40dd277; `tools/check.sh` last
+changed in f03d7d0c8, so the `:N` of 82326463 above are about one line off).**
+The rpi_5 gl_test image enables **no** knob: `GL_TEST_KNOBS` is
+`default y if YAKOGL_GPU_POWERVR || YAKOGL_GPU_VIVANTE` (`gl_test/Kconfig:24-26`)
+and neither `gl_test/prj.conf` nor `boards/rpi_5.conf` sets `YAKOGL_TEST_KNOBS`
+(grep finds no `KNOB` in either). The only rpi_5 image with `test-knobs` is the
+deqp one (`DEQP_TEST_KNOBS`, `default y`), whose set is
+`osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,report-es2,test-knobs`.
+Every name exists: in `yakogl-capi` `osal-zephyr` (`capi/Cargo.toml:34`),
+`gpu-v3d71` (`:48`), `shaderc-online` (`:59`), `no-shader-table` (`:67`),
+`report-es2` (`:75`), `test-knobs` (`:78`); in `yakogl` `test-knobs`
+(`Cargo.toml:147`), `report-es2` (`:81`), `gpu-v3d71` (`:109`).
+
+*Knob-list entries.* The list is the `knob_sets` calls of `check_knobs_absent`
+(`:4676-4680`, now `:4677-4679`). The entry is the one N5b gives, and N6 adds
+nothing else to it; `knob_sets` builds the `test-knobs` twin itself
+(`$base,test-knobs`, `knob_sets` body), which is this image's `test-knobs`
+feature:
+
+```sh
+  knob_sets v3d71 '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
+```
+
+`KNOB_V3D_SYMBOLS="v3d_debug_set_draw_targets"` and
+`KNOB_V3D_PRODUCT='^v3d_debug_(set_)?msaa$'` (`:4340-4341`) stay as they are: 7.1
+adds no knob symbol (`gpu-v3d71 = ["gpu-v3d"]`, `Cargo.toml:109`, same
+`src/v3d/debug.rs`). No `KNOB_V3D71_*` list is added.
+
+*Row.* The deqp set with `report-es2` is not a `knob_sets` set, so the library
+build has its own row, in the `aarch64-unknown-none` block after N5c's row
+(scope `v3d`, from `gpu-v3d71`; `gltest` is not the runner's here):
+
+```sh
+  scope v3d
+  step "clippy  yakogl-capi osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,report-es2,test-knobs (aarch64-unknown-none)" \
+    cargo clippy -p yakogl-capi --no-default-features \
+      --features osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,report-es2,test-knobs \
+      --target aarch64-unknown-none --lib
+```
+
+Unmeasured: neither this clippy nor the `v3d71:` knob line has been run.
+
 **What waits for `mod71open`.** None of N5a, N5b or N6 waits to be *pasted*.
 At 82326463 they build the product `gpu-v3d71` library with the table skeleton,
 which records nothing (board71's six named FAILs, section 4 item 4), and that
