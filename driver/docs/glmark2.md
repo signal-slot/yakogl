@@ -272,7 +272,8 @@ driver/samples/zephyr/glmark2/
                      96 MiB heap, board lifetime 900 s (CONFIG_YAKOGL_BOARD_LIFETIME_S)
   boards/            a .conf (and, where the board needs one, an .overlay) per
                      board: Verdin AM62P, Verdin iMX8M Plus, Raspberry Pi 4,
-                     NanoPC-T6, Armadillo-X2 and STM32MP257F-DK. The common
+                     NanoPC-T6, Armadillo-X2, STM32MP257F-DK and Verdin
+                     iMX95 (below, "The Verdin iMX95"). The common
                      set builds this image for the first three only
                      (`common-images.sh`)
   patches/libmatrix-util-zephyr.patch
@@ -312,6 +313,38 @@ have no glmark2 image in the common set (they build `gl_test` alone).
 `RUN_BOUND=960`: the default list is 33 x 10 s plus set-up (shader compiles
 take about 0.2 s each on the A53, `driver/samples/zephyr/deqp/README.md`), about 6-7 minutes, past
 the runner's default 420 s bound.
+
+### The Verdin iMX95 (Mali-G310, Zephyr)
+
+The image is built for `verdin_imx95/mimx9596/a55` with the board layer's
+`app.conf` and `boards/verdin_imx95_mimx9596_a55.conf` (`CMakeLists.txt`
+adds both). The CSF firmware header `driver/src/fw/mali_csffw_blob.h` must
+exist first (`driver/tools/mkmalifw.sh` from the pinned `MALI_CSFFW`,
+`tools/cts/deps.toml`; gitignored), as for the NanoPC-T6:
+
+```sh
+west build -p always -d <ws>/build/gm2-imx95 -b verdin_imx95/mimx9596/a55 \
+    driver/samples/zephyr/glmark2 -- \
+    "-DZEPHYR_MODULES=$(tools/cts/zephyr-modules.sh <ws>)" \
+    -DGLMARK2_SRC=$PWD/build/glmark2-upstream
+```
+
+Run settings: the 800x600 window (the default `GLMARK2_SIZE`) on the X12
+LVDS panel (1280x800), shown by copy; the image's lifetime is 1200 s
+(`CONFIG_YAKOGL_BOARD_LIFETIME_S`). Through the runner the bound and the
+end line are set by hand, as `board.sh` has no glmark2 case for this board
+yet: `RUN_BOUND=1200` (the 600 s default is too short for the list) and
+`BOARD_END_RE='glmark2: score [0-9]+: '`. The board-script design of
+plan #422 proposes 1500 s for the case, since the 1200 s lifetime plus the
+reset and the boot exceed a 1200 s bound. The first run (2026-11-28, main
+`92344e4d`, `tools/cts/RESULTS.md`, "Verdin iMX95: glmark2-es2") was
+started by hand at the U-Boot prompt, so neither setting applied there.
+Memory: the GPU carve-out (107,104 KiB, the T6's 96 MiB plus the window)
+peaked at 22,172 KiB, so about 80 MiB of it is unused; the heap is 94 MiB
+(the 256 MiB window has no room for the 96 MiB of `prj.conf`), its peak not
+measured. With the default list terrain crashes the image after its shaders
+are refused (no score), so the first score (46) was taken with terrain left
+out through `CONFIG_GLMARK2_ARGS`.
 
 ### Why 800x600 on every board
 
@@ -424,6 +457,7 @@ fixes:
 | Verdin iMX8M Plus | the 256 MiB RAM region; no UART: the GLMARK2 record carries the numbers (section 2) Today's i.MX8MP board runs are measured on the Armadillo-X2 (`tools/board.sh x2`, same SoC and GPU), the Verdin being off the farm. |
 | Raspberry Pi 4 | `&sram0` of 288 MiB from 0x200000 (`driver/samples/zephyr/glmark2/boards/rpi_4b.overlay`, ends at 0x12200000, below the firmware's 0x3c100000); the V3D carve-out is 96 MiB (refract's peak and terrain's NPOT chains); kernel VM 512 MiB. The earlier 224 MiB region at a 48 MiB carve-out took 194,192 KiB |
 | NanoPC-T6 | Linux, not this image for the stage-2 benchmark (section 4); `driver/samples/zephyr/glmark2/boards/nanopc_t6.conf` is the 96 MiB Mali carve-out of the Zephyr image that ran on the display |
+| Verdin iMX95 | the 256 MiB window at 0xd0000000 (`zephyr,sram`): the 107,104 KiB Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`; peak 22,172 KiB in the first run) and a 94 MiB heap |
 
 The whole set fits each board's RAM. The Pi 4's boot partition must hold the
 ~12 MB image (check `df` before staging). If a

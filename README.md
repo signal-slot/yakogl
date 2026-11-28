@@ -62,8 +62,8 @@ runs, and its 4x image was not run again (`tools/cts/RESULTS.md`):
 The not-supported cases are features ES 2.0 does not have, or a multisample
 surface the 1x configuration lacks (`docs/es2-cts-failures.md` section C).
 
-glmark2-es2 at 800x600 runs all 33 scenes on every board, with 0 failed
-scenes and 0 GL errors. The Pi 4 and i.MX8MP scores are from main
+glmark2-es2 at 800x600 runs all 33 scenes on the AM62P, the Pi 4 and the
+i.MX8MP, with 0 failed scenes and 0 GL errors. The Pi 4 and i.MX8MP scores are from main
 `445c5653`; the AM62P's is from main `86d0b482`, which holds the PowerVR
 depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 
@@ -72,6 +72,7 @@ depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 | AM62P | 467 (main `86d0b482`, 2026-10-28; 461 at `445c5653`, 2026-10-20) |
 | Raspberry Pi 4 | 193 (`445c5653`, 2026-10-20) |
 | i.MX8MP | 42 (`445c5653`, 2026-10-20) |
+| Verdin iMX95 (Mali-G310, Zephyr) | 46 (main `92344e4d`, 2026-11-28; 32 scenes: 23 ran, 9 refused by the online compiler; terrain left out, its refusal crashes the image) |
 
 Each scene's picture value and frame time are recorded on all three boards
 (`tools/cts/glmark2-pictures.txt`, columns `am62p`, `pi4` and `imx8mp`, 33
