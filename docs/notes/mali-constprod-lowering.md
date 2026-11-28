@@ -423,3 +423,52 @@ product (one fp16 ulp). The cause is the order in which FS_REFRACT's walk
 emits `refract()`'s products, not the product of two negations, and it has
 no owner yet. `tests/mali_fea0.rs` pins the first differing word (18), so a
 change in either direction shows.
+
+### 9.1 jellyfish vs 08a2's `t / 15.0 * 15.0` (lower-train-3, step 2)
+
+jellyfish vs 08a2 computes `speed = uCurrentTime / 15.0` and reads
+`speed * 15.0` and `speed * 30.0`: a constant times a product with a
+constant at the `is_const_product` guard of `Nir::alu` (K3, section 8;
+form F3 of mali-vscprod-lowering.md). The lowering, against gm2_cprod_4, _5
+and _6 (`tests/mali_constprod_left.rs`):
+
+- `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)` (nir_opt_algebraic.py
+  :2406): the two constants folded at fp32, and the product with the value
+  run through the rules of a constant again (`* 1.0` is the value, `* 2.0`
+  the late `fadd(b, b)`). A folded constant that is not a plain normal
+  float stays refused.
+- A vertex dot product's term `a * -b` is fused as `ffma(fneg(b), a, acc)`,
+  the negated factor first (gm2_cprod_6's `dot(n, -eye)`: `FMA.f32 r0,
+  r2^.neg, r5^, r0^.neg`).
+
+**The fold's guards.** Without them the fold turned dEQP references from
+refused into compiled-but-not-Mesa's, so it is refused:
+
+- in an invariant output's exact arithmetic (`exact_build`; the rule is
+  inexact: deqp_vscprod_inv_loop0_mediump keeps `value *= 1.9` one product
+  per iteration);
+- in a shader with any tree Mesa computes at 16 bits (`Nir::medium_build`,
+  a value of `Prec::Medium`). lower_precision narrows such a tree before
+  NIR's folds (deqp_vscprod_degrees_mediump_vec3 keeps both products), and
+  a shader that has one beside a folded fp32 product compiles to other
+  words than Mesa's once the fold lets it through
+  (deqp_vscprod_rnd_expr24: Mesa's mediump products are fp16 pairs, 44
+  words against our 28 at fp32). That second gap is the vertex precision
+  walk's, not the fold's; it has no owner, and the guard keeps it refused.
+
+Results: gm2_cprod_4 and _6 are byte-equal (gm2_cprod_6 differed in two
+words before), and so are three dEQP references of form F3,
+deqp_constprod_constchain_attrib_vs, deqp_constprod_constchain_fs and
+deqp_vscprod_attrib_mat4 (moved to `LOWERED` in tests/mali_deqp_constprod.rs
+and tests/mali_deqp_vscprod.rs). jellyfish vs 08a2 moves to the algebraic
+rewrite refusal (`max(x, 0.0)`, `clamp`, a negated `float(bool)`), which has
+no reference. No byte-equal reference of `tools/mali/testdata` changes.
+
+**gm2_cprod_5 compiles and is not Mesa's bytes, in one word.** Mesa's word
+1 is `FADD.f32 r3, r1, u11.w0`; ours is `FADD.f32 r3, u11.w0, r1`: the two
+operands of `pos.y / 0.5 + t * 2.0`'s distributed sum exchanged. An fp32
+add is commutative, so the result is the same bit for bit, and the other 57
+words, the FAU words and every other region are equal. Exchanging the
+fold's operand order did not give Mesa's order (train3-dryrun); the order
+comes from the distributive rule's replacement, not transcribed.
+`tests/mali_constprod_left.rs` pins the word.

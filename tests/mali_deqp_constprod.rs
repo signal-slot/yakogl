@@ -23,6 +23,11 @@ mod mali_ref;
 /// prefix: each has a byte-compare test below, not ignored.
 const LOWERED: &[&str] = &[
     "alg_constmat_fs",
+    /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)` at fp32, in a
+     * shader with no 16-bit tree and no invariant output (plan #367
+     * lower-train-3 step 2; mali-vscprod-lowering.md form F3) */
+    "constchain_attrib_vs",
+    "constchain_fs",
     /* its constant `ffma`s and `sqrt` fold, and the fragment shader's one
      * fp16 `abs(b)` stands at its first reader's place (the defect of
      * deqp_irindex_val16_abs_fold) */
@@ -56,15 +61,7 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
-        "constchain_attrib_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
         "constchain_degrees_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_fs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
@@ -155,7 +152,6 @@ fn chainlit_vs() {
 }
 
 #[test]
-#[ignore = "refused: default_vertex_attrib.vec4.vertex_attrib_1f (pinned by refusals_pinned)"]
 fn constchain_attrib_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_attrib_vs");
 }
@@ -167,7 +163,6 @@ fn constchain_degrees_vs() {
 }
 
 #[test]
-#[ignore = "refused: random.comparison_ops.fragment.38 (pinned by refusals_pinned)"]
 fn constchain_fs() {
     mali_ref::assert_matches("deqp_constprod_constchain_fs");
 }
