@@ -1,0 +1,4 @@
+glmark2-picture: [build] <default>: 64x48; probes c 11223344, tl 11223344, tr 11223344, bl 11223344, br 11223344; crc16 abcd, crc16q 1234; mean 10 20 30; black no
+board: record, 99 s after boot
+glmark2-picture: [build] <default>: absent (readback failed)
+glmark2-picture: [shading] <default>: 64x48; probes c 11223344, tl 11223344, tr 11223344, bl 11223344, br 11223344; crc16 abcd, crc16q 1234; mean 10 20 30; black no
