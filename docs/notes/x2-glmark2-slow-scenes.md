@@ -545,3 +545,21 @@ one jump a turn, and board.sh can never read that jump's record.
 
 To run it next time: the same commands, with ssh that survives the run's
 reboot. The loader and the readiness checks no longer stop it.
+
+## Stop, 2026-11-28 (plan #355, second try): the board was not reachable, no jump
+
+Checked at main `7183f671`, before any jump, as the plan's rule asks:
+
+- `getent hosts armadillo` returned nothing (exit 2).
+- `BOARD_HOST` was unset: no `target:x2` or `target:x2-console` lease reached
+  this task. `ask_farm` for the X2 login timed out.
+- No jump was made, no image was built, nothing was installed or persisted.
+  The board was not touched and is as found. No ms a frame exists for
+  `72972ba4`, the tip, or `gc_tiled_rt` on.
+
+Host side: W1 to W5 of `gc-tiled-wire.md` are already in the tree behind
+`gc_tiled_rt` (default off), with tests (`src/vivante/tiled_rt.rs`,
+`backend_tests_tiled_rt.rs`); nothing new was added here. The first try
+(`af89de05`) was this same docs-only note; its pull request was closed
+because CI did not finish in 7 hours, not for its content. What is left is
+the board session, from a worker holding a `target:x2` lease.
