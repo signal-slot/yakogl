@@ -136,3 +136,29 @@ Results (`tests/mali_effect2d_tex.rs`): gm2_fx2d_1, _2 and _3 are
 byte-equal. The reference sweep shows no other change. glmark2: `3c3d`
 compiles, so scene 12 is compile-clean (21 to 22 of 33).
 `tools/mali/corpus-verdicts.txt` does not move.
+
+## 5. A highp coordinate (plan #367 lower-train-3 step 4, proto-scene11-77c5)
+
+bump fs `77c5` (scene 11) is mediump but declares its coordinate varying
+highp (`HIGHP_OR_DEFAULT`). Its taps `v + vec2(k, 0.0)` are fp32
+arithmetic: lower_precision lowers nothing that reads a highp varying.
+Mesa (gm2_hpmulti_1, _2):
+
+- keeps each moved lane one `FADD_IMM.f32` of the loaded word
+  (`FADD_IMM.f32 r0, r0, #0x3E800000`);
+- folds the other lane's `+ 0.0` to the loaded word, because 32-bit NIR
+  vectors are scalar by then (`bi_vectorize_filter`), so the scalar
+  `fadd(a, 0.0)` folds;
+- reads the words with no conversion (`TEX_SINGLE ... @r0:r1`;
+  `tex_highp` already skips `F16_TO_F32` for fp32 lanes). The texels and
+  the colour stay fp16.
+
+`pair_coords` leaves such a coordinate unpaired and folds the zero lane;
+`multi_forms` admits `fadd(highp lane, constant)` at 32 bits. Both cases
+are byte-equal (`tests/mali_77c5.rs`), and no other reference of
+`tools/mali/testdata` changes. 77c5 does not compile yet: it next stops,
+with the same TEX_MULTI text, at its lit colour, which reads other varyings
+beside the look-ups (`NormalEye - height_factor * dh.x * TangentEye`, then
+normalize, dot, max and pow). That form has no reference; admitting it as
+it is reaches a back-end defect (`IrIndex`), so it stays refused and is
+pinned in the test.

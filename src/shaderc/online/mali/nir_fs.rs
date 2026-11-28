@@ -14898,6 +14898,24 @@ fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             continue;
         }
         let nd = f.nir.nodes[t.node as usize];
+        /* a coordinate of a highp varying's island ([`Fs::hp32`]): fp32
+         * lanes, each its own operation, read by the look-up as they are
+         * (gm2_hpmulti_1: `FADD_IMM.f32 r0, r0, #0x3E800000`, the `y + 0.0`
+         * folded to the load's lane, then `TEX_SINGLE ... @r0:r1`) */
+        if nd.src[..2].iter().all(|&v| f.hp32(v, 0)) {
+            /* a lane's sum with a zero is the lane: NIR's 32-bit vectors
+             * are scalars by then (`bi_vectorize_filter`), and the scalar
+             * `fadd(a, 0.0)` folds (nir_opt_algebraic.py, no signed zero
+             * to keep in GLSL ES) */
+            for k in 0..2 {
+                if let Some((Alu::Fadd, [x, y, _])) = f.alu_of(nd.src[k]) {
+                    if f.hp_lane(x) && f.is_const(y, &[0, F32_NEG_ZERO]) {
+                        f.nir.nodes[t.node as usize].src[k] = x;
+                    }
+                }
+            }
+            continue;
+        }
         let mut at = f.nir.order[..f.nir.len].iter().position(|&x| x == t.node).ok_or(defect)?;
         let origin = [nd.src[0], nd.src[1]]
             .iter()
@@ -15001,6 +15019,11 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
             Kind::Alu(Alu::F2f16) => conv(Val::Lane(id, 0)),
+            /* a highp coordinate's lane: `FADD_IMM.f32` of a highp
+             * varying's lane and a constant (gm2_hpmulti_1, _2) */
+            Kind::Alu(Alu::Fadd) if read_by_tex && nd.bits == 32 => {
+                nd.width == 1 && f.hp_lane(nd.src[0]) && matches!(nd.src[1], Val::Const(_))
+            }
             /* a coordinate: `FADD_IMM.v2f16` of the converted pair */
             Kind::Alu(Alu::Fadd) if read_by_tex => {
                 nd.bits == 16
