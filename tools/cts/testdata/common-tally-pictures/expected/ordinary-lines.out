@@ -1,0 +1,5 @@
+rc 0
+pi4 | [jellyfish] <default> | 800x600; probes c 4a6f9cff, tl 1c2b4aff, tr 1d2c4bff, bl 0e1a30ff, br 0f1b31ff; crc16 a1b2, crc16q c3d4; mean 40 62 96; black no
+pi4 | [terrain] <default> | 800x600; probes c 202020ff, tl 5f8fd0ff, tr 5e8ed0ff, bl 3c5a2aff, br 3b592bff; crc16 4321, crc16q 8765; mean 10 10 10; black no
+common-tally: [shadow] <default> has no picture value (absent), no line for it
+common-tally: [refract] <default> has no picture value (unreadable), no line for it

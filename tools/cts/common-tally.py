@@ -298,6 +298,9 @@ PICTURE_TOLERANCE = 8  # levels per channel, used when the table has no "toleran
 
 
 PAGE_MISSING_RE = re.compile(r"absent \((page P[01] of scene \d+ missing)\)")
+# driver/zephyr/lib/board/rpi4/board_rpi4.c: printk("board: record, %lld s after boot\n", ...), then
+# the replay of the record ("board: record screen, " is another line and does not stop reading)
+RECORD_REPLAY_RE = re.compile(r"board: record, ")
 
 
 def parse_picture_value(text):
@@ -314,15 +317,23 @@ def glmark2_pictures(text):
     """the picture lines of a glmark2 console: {"order": [info, ...], "scenes": {info: value}} where
     value is parse_picture_value()'s dict, or None for an "absent" line or one that does not
     parse; "raw" is {info: the value's text}, which tells the two apart (judge_one_picture); a
-    scene printed twice keeps its last line. "missing" is {info: why} for the scenes whose line says a page of
-    glmark2-pages.txt is missing"""
+    scene printed twice keeps its last line, except that a line that does not parse never
+    replaces one that did. "missing" is {info: why} for the scenes whose line says a page of
+    glmark2-pages.txt is missing.
+    Reading stops at the firmware's "board: record, " line (board_rpi4.c): what follows is its
+    replay of the record, whose picture-like lines are cut short (the Pi 4 record at dfabc888)"""
     order, scenes, raw, missing = [], {}, {}, {}
     for line in plain_lines(text):
+        if RECORD_REPLAY_RE.search(line):
+            break
         m = GM_PICTURE_RE.search(line)
         if m:
+            value = parse_picture_value(m.group(2))
             if m.group(1) not in scenes:
                 order.append(m.group(1))
-            scenes[m.group(1)] = parse_picture_value(m.group(2))
+            elif value is None and scenes[m.group(1)] is not None:
+                continue  # an earlier line of this scene parsed: keep it
+            scenes[m.group(1)] = value
             raw[m.group(1)] = m.group(2)
             # glmark2-pages.txt: "absent (page P0 of scene N missing)" is a page that was never run
             # (nothing to judge), not a readback that failed
