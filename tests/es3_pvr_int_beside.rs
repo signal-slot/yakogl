@@ -25,10 +25,11 @@
 //!   framebuffer is GL_FRAMEBUFFER_UNSUPPORTED from the GL core
 //!   (docs/notes/pvr-mrt4-budget.md, plan #368 item `pvr-budget-fb`), which
 //!   dEQP reads as NotSupported. Where `mrt_layout::layout` spills the last
-//!   attachment to a tile buffer with a captured end-of-tile program
-//!   (`eot3_tb`) the mixed key still has no layout
-//!   (`target_key::shc_mixed_out_layout`), so no variant exists to draw
-//!   with.
+//!   of three attachments to a tile buffer with a captured end-of-tile
+//!   program (`eot3_tb`) the list is drawn: the mixed key has a layout
+//!   with the spill (`target_key::shc_mixed_layout`) and the variant stores
+//!   that attachment to tile buffer 0 (random 9, 50, 62, 85 and 97). The
+//!   lists with no captured program for their spill stay refused.
 //! - **SRGB8_ALPHA8 in a mix** (`REFUSE_SRGB`): the sRGB class has no slot
 //!   code in the mixed key (plan #368 item `pvr-srgb-mix`,
 //!   docs/notes/pvr-blend-multi.md section 3).
@@ -55,7 +56,7 @@ use yakogl::pvr::backend::{int_targets_drawn, surf_out_dwords};
 use yakogl::pvr::mrt_layout::{layout, register_layout, EotProgram, LayoutError};
 use yakogl::pvr::target_keys::*;
 use yakogl::shaderc::ShcShader;
-use yakogl::target_key::shc_mixed_out_layout;
+use yakogl::target_key::{shc_mixed_layout, shc_mixed_out_layout};
 
 /* The surfaces the GL core keeps dEQP's renderbuffers as
  * (`renderbuffer_surf_format`, src/gl/framebuffer.rs): GL_R8, GL_RG8,
@@ -152,19 +153,17 @@ const FOUR_IN_A_MIX: &[(u32, &[u8], bool)] = &[
 ];
 
 #[test]
-fn lists_past_the_four_output_registers_are_refused_by_the_budget() {
+fn lists_past_the_four_output_registers_spill_or_are_refused_by_name() {
     for &(case, fmts, spill) in PAST_FOUR_REGISTERS {
         let d = draw(fmts);
         let dw = dwords(fmts);
-        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
         /* the budget rule itself: the registers refuse the list */
         assert!(
             matches!(register_layout(&dw), Err(LayoutError::OutputRegs { .. })),
             "random.{case}: {dw:?} gives {:?}",
             register_layout(&dw)
         );
-        /* and what the tile buffers would make of it */
+        /* and what the tile buffers make of it */
         let with_tb = match layout(&dw) {
             Ok(l) => {
                 assert_eq!((l.program, l.tile_buffers), (EotProgram::Eot3Tb, 1), "random.{case}");
@@ -174,6 +173,35 @@ fn lists_past_the_four_output_registers_are_refused_by_the_budget() {
             Err(e) => panic!("random.{case}: {dw:?} gives {e:?}"),
         };
         assert_eq!(with_tb, spill, "random.{case}");
+        let (keys, n) = match spill {
+            /* no end-of-tile program for the spill: refused by name */
+            Spill::NoProgram => {
+                assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
+                assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
+                continue;
+            }
+            Spill::Eot3Tb => draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}")),
+        };
+        /* the last attachment in tile buffer 0: drawn with the variant of
+         * the list's mixed key, which spans the registers of the first two
+         * and stores the third */
+        let lay = shc_mixed_layout(&keys[..n]).unwrap_or_else(|| panic!("random.{case}: a layout"));
+        assert_eq!(shc_mixed_out_layout(&keys[..n]), None, "random.{case}: not in the registers alone");
+        let l = layout(&dw).unwrap();
+        assert_eq!((lay.span, lay.spilled), (l.output_regs, l.tile_buffers), "random.{case}");
+        for (i, p) in l.place[..n].iter().enumerate() {
+            assert_eq!(lay.start[i], p.source_pos(), "random.{case}: target {i}");
+        }
+        let mut fs = ShcShader::ZERO;
+        fs.blend_key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+        fs.num_outputs = lay.span;
+        fs.num_tile_buffers = 1;
+        assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()), "random.{case}");
+        /* without the variant, or with one that stores nothing, the draw
+         * is refused, never drawn with another program's packing */
+        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        fs.num_tile_buffers = 0;
+        assert_eq!(int_targets_drawn(&d, Some(&fs)), Err(REFUSE_NOT_A_MIX), "random.{case}");
     }
 }
 

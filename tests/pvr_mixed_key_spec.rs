@@ -109,8 +109,27 @@ fn model_layout(t: &[Class]) -> Option<(Vec<u8>, u8)> {
     Some((start, next))
 }
 
+/// The spill over section 3's walk (`pvr::mrt_layout`'s rule): the first
+/// target that passes the four registers and every one after it go to tile
+/// buffers. The count of spilled targets, or `None` when no end-of-tile
+/// program was captured for it (three targets with the last spilled is
+/// `eot3_tb`).
+fn model_spill(t: &[Class]) -> Option<u8> {
+    let (mut next, mut spilled) = (0u8, 0u8);
+    for &c in t {
+        let d = dwords(c);
+        let s = if d >= 2 { (next + 1) & !1 } else { next };
+        if spilled == 0 && s + d <= 4 {
+            next = s + d;
+        } else {
+            spilled += 1;
+        }
+    }
+    matches!((t.len(), spilled), (_, 0) | (3, 1)).then_some(spilled)
+}
+
 /// Section 2.2's mixed key, or `None` when the list is not a mix
-/// (conditions 3-5 of the note).
+/// (conditions 3-5 of the note; condition 5 with the spill, [`model_spill`]).
 fn encode(t: &[Class]) -> Option<u32> {
     if !(2..=3).contains(&t.len()) {
         return None;
@@ -118,7 +137,7 @@ fn encode(t: &[Class]) -> Option<u32> {
     if t.iter().all(|&c| c == t[0]) {
         return None; // one class everywhere keeps today's key (2.4)
     }
-    model_layout(t)?;
+    model_spill(t)?;
     let mut key = 1u32 << 25;
     for (i, &c) in t.iter().enumerate() {
         key |= slot_code(c) << (10 + 5 * i);
@@ -357,6 +376,7 @@ fn production_agrees_with_the_model_for_every_list() {
             }
             None => assert_eq!(shc_mixed_out_layout(&k), None, "{t:?}"),
         }
+        assert_eq!(shc_mixed_layout(&k).map(|l| l.spilled), model_spill(&t), "{t:?}");
         let want = encode(&t);
         assert_eq!(shc_blend_key_mixed(&k), want, "{t:?}");
         if let Some(key) = want {
