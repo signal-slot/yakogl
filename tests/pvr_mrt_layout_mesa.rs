@@ -17,10 +17,12 @@
 //!
 //! `layout` places in order and, from the first target that misses the
 //! registers on, spills every target to its own tile buffer. Defect D1
-//! (plan #368, mesa-rt4-pvr): 72 of the 120 width lists over {1, 2, 4} with
-//! 1-4 targets are placed differently, 20 have no end-of-tile program, e.g.
-//! (4,1) and (1,4,1); widths (1,2,1) are registers 0, 2, 1 in Mesa and
-//! `layout` spills the third.
+//! (plan #368, mesa-rt4-pvr): 60 of the 120 width lists over {1, 2, 4} with
+//! 1-4 targets are placed differently, e.g. (1,4,1) and (4,1,1); widths
+//! (1,2,1) are registers 0, 2, 1 in Mesa and `layout` spills the third.
+//! Every list has an end-of-tile program: the twelve two- and three-target
+//! spills that `eot2_tb1` and `eot3_tb12` made drawable, (4,4) and (4,4,4)
+//! among them, agree with the reference.
 //!
 //! HOST-ONLY: pure arithmetic, no GPU.
 //!
@@ -30,7 +32,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::pvr::mrt_layout::{layout, Place, OUTPUT_REGS};
 
-/// Dwords one tile buffer holds for spilled targets (one 4-dword pixel slot; this gives the 48 agreeing lists of defect D1).
+/// Dwords one tile buffer holds for spilled targets (one 4-dword pixel slot; this gives the 60 agreeing lists of defect D1).
 const TB_DWORDS: u8 = 4;
 /// `PVR_MAX_TILE_BUFFER_COUNT`.
 const MAX_TB: usize = 7;
@@ -83,26 +85,38 @@ fn all_in_registers(p: &Placed) -> bool {
 }
 
 /// The lists where `layout` and the reference agree today, tile buffers
-/// included (the other 72 differ).
+/// included (the other 60 differ).
 const AGREE: &[&[u8]] = &[
     &[1],
     &[2],
     &[4],
     &[1, 1],
     &[2, 1],
+    &[4, 1],
     &[1, 2],
     &[2, 2],
+    &[4, 2],
+    &[1, 4],
+    &[2, 4],
+    &[4, 4],
     &[1, 1, 1],
     &[2, 1, 1],
     &[2, 2, 1],
+    &[4, 4, 1],
     &[1, 1, 2],
     &[2, 1, 2],
     &[1, 2, 2],
     &[2, 2, 2],
+    &[4, 4, 2],
     &[1, 1, 4],
     &[2, 1, 4],
+    &[4, 1, 4],
     &[1, 2, 4],
     &[2, 2, 4],
+    &[4, 2, 4],
+    &[1, 4, 4],
+    &[2, 4, 4],
+    &[4, 4, 4],
     &[1, 1, 1, 1],
     &[2, 1, 1, 1],
     &[1, 1, 2, 1],
@@ -143,7 +157,7 @@ fn lists_are_the_120() {
 #[test]
 fn agreeing_lists_are_exactly_the_table() {
     let found: Vec<Vec<u8>> = all_lists().into_iter().filter(|d| actual(d).as_ref() == Some(&reference(d))).collect();
-    assert_eq!(found.len(), 48, "agreeing lists");
+    assert_eq!(found.len(), 60, "agreeing lists");
     let table: Vec<Vec<u8>> = AGREE.iter().map(|d| d.to_vec()).collect();
     assert_eq!(found, table);
 }
@@ -156,6 +170,25 @@ fn lists_that_fit_in_registers_agree() {
     for d in &fits {
         assert_eq!(actual(d), Some(reference(d)), "{d:?}");
     }
+}
+
+/// Two RGBA32UI (`[4, 4]`, dEQP's shader executor for `modf` of
+/// `vec3`/`vec4` and the `mat4` precision cases) and three (`[4, 4, 4]`,
+/// `fragment_out.array`) spill the second and third target to tile buffers 0
+/// and 1, as the reference does, through the captured `eot 2 1` and
+/// `eot 3 1 2` programs. No list of the 120 is refused any more.
+#[test]
+fn two_and_three_rgba32ui_spill_through_captured_programs() {
+    use yakogl::pvr::mrt_layout::EotProgram;
+    let l = layout(&[4, 4]).unwrap();
+    assert_eq!((l.program, l.program.name(), l.tile_buffers), (EotProgram::Eot2Tb1, "eot2_tb1", 1));
+    assert_eq!(actual(&[4, 4]), Some(reference(&[4, 4])));
+    let l = layout(&[4, 4, 4]).unwrap();
+    assert_eq!((l.program, l.program.name(), l.tile_buffers), (EotProgram::Eot3Tb12, "eot3_tb12", 2));
+    assert_eq!((l.program.emits(), l.program.spilled_mask()), (3, 0b110));
+    assert_eq!(actual(&[4, 4, 4]), Some(reference(&[4, 4, 4])));
+    let refused: Vec<_> = all_lists().into_iter().filter(|d| layout(d).is_err()).collect();
+    assert!(refused.is_empty(), "{refused:?}");
 }
 
 #[test]
