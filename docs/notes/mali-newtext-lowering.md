@@ -142,6 +142,29 @@ carried over to the vertex side.
 Forecast (host): 14. Both stages of every case compile today, so a link that
 matches Mesa byte for byte makes all 14 compile and link on the host.
 
+**Landed in part** (plan #387, item `mali-train-3c`, with mixprec2 M2-1):
+the link's reads (`mod.rs` `live_varying_loads`) take the liveness of
+`nir_fs.rs` `live_values`, in which a `gl_FragColor` store that a later
+store of `main`'s own statements replaces is dead. Eight of the twelve
+random references are byte-equal: `link_bexpr9`, `link_bexpr53`,
+`link_bexpr85`, `link_cmp41`, `link_cmp45`, `link_conv32`, `link_conv53`
+and `link_tex4`. Two of them had fragment words that were not Mesa's behind
+the link's refusal, and the same commit makes them Mesa's:
+
+- `link_bexpr85`: `c + vec4(e, 1.5, f, -5.5)` with a constant `f`. The
+  constants of lanes z and w straddle a pair of the constructor's constant,
+  and the walk split such a pair into its lanes (two `FADD.v2f16` on FAU
+  halves). Mesa's `nir_opt_vectorize` pairs two lanes that no rule folds
+  again: one `FADD_IMM.v2f16 r1, r2^, #0xC5804200`. The split is now kept
+  only when a lane of the pair folds (an identity, a zero, a negation).
+- `link_cmp41`: `int(j) - -7 - 6`. Mesa reassociates the constants of an add
+  chain (`nir_opt_algebraic`): one `IADD_IMM.i32 r0, r0^, #0x1`.
+
+Still refused at the link: `link_cmp17`, `link_cond41`, `link_cond47`,
+`link_conv17`, `link_swz17` (their dead reads are not in a replaced
+`gl_FragColor` store of `main`'s own statements: an `if`, or a local) and
+`link_seq_side_highp_vec4`.
+
 ### 3.3 `Defect(LaneCycle)` (11), owned by fix C
 
 Owner: fix C of `docs/notes/mali-deqp-defects.md` sections 3, 4 and 4.1,

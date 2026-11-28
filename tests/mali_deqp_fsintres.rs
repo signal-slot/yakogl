@@ -31,7 +31,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_fsintres_` prefix.
-const LOWERED: &[&str] = &[];
+/// `inter_96` since plan #387 mali-train-3c (mixprec2 M2-1): its int and
+/// bool values are in `gl_FragColor` stores a later one replaces (nir_fs.rs
+/// `replaced_colour_stores`).
+const LOWERED: &[&str] = &["inter_96"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -46,12 +49,15 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_vec4_dyn_dyn", TEXT_INT),
     ("idx_vec4_dyn_loop", TEXT_INT),
     ("inter_85", TEXT_INT),
-    ("inter_96", TEXT_INT),
-    ("rnd_sconv68", TEXT_INT),
+    /* past its replaced `gl_FragColor` stores (the same step): the last
+     * store's lanes */
+    ("rnd_sconv68", TEXT_FRAGCOLOR),
     ("vcomb_int_bool_bvec2", TEXT_INT),
 ];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+const TEXT_FRAGCOLOR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -140,7 +146,6 @@ fn inter_85() {
 /// `fragment_ops.interaction.basic_shader.96`: int and bool values that are
 /// all dead (`k != k`, `d - int(h)`); the colour is `b - a`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn inter_96() {
     mali_ref::assert_matches("deqp_fsintres_inter_96");
 }
