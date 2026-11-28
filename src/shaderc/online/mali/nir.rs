@@ -6622,7 +6622,12 @@ fn vs_ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], Mal
 /// has its own, from `scratch`. A read
 /// anywhere in a nested `if` or loop, and any jump, ends every pending
 /// store; a store in a nested `if` or loop ends none (it may not run) and
-/// replaces none. Each nested list is scanned on its own. A load `reads`
+/// replaces none. Each nested list is scanned on its own; with `sides`
+/// (the fragment walk's), the stores an `if`'s side leaves pending at its
+/// end are replaced too by a whole store of the enclosing list that comes
+/// before any read of the local (the colour stored in an `if` and stored
+/// again after it: Mesa's phi has no use, `nir_opt_dce` empties the branch;
+/// docs/notes/mali-cfdead-lowering.md, rule CD-b). A load `reads`
 /// is false of (its value id) is no read: the fragment walk passes the
 /// loads nothing live uses (`nir_fs::ir_live`).
 pub(super) fn overwritten_stores(
@@ -6632,7 +6637,65 @@ pub(super) fn overwritten_stores(
     overwritten: &mut [bool],
     reads: &dyn Fn(u32) -> bool,
 ) -> Result<(), MaliError> {
+    let mut left = SideStores::default();
+    overwritten_in(m, nodes, scratch, overwritten, reads, false, &mut left)
+}
+
+/// [`overwritten_stores`] with `sides`.
+pub(super) fn overwritten_stores_sides(
+    m: &Module<'_>,
+    nodes: &[IrNode],
+    scratch: &Arena<'_>,
+    overwritten: &mut [bool],
+    reads: &dyn Fn(u32) -> bool,
+) -> Result<(), MaliError> {
+    let mut left = SideStores::default();
+    overwritten_in(m, nodes, scratch, overwritten, reads, true, &mut left)
+}
+
+/// The whole stores (local, store) that the sides of the `if`s of one node
+/// list left pending at their ends, not read since ([`overwritten_stores`]);
+/// one that does not fit is not replaced.
+#[derive(Clone, Copy, Default)]
+struct SideStores {
+    at: [(u32, u32); 16],
+    n: usize,
+}
+
+impl SideStores {
+    fn push(&mut self, local: u32, store: u32) {
+        if let Some(s) = self.at.get_mut(self.n) {
+            *s = (local, store);
+            self.n += 1;
+        }
+    }
+
+    /// Forgets the stores of `local` (every one for `None`).
+    fn end(&mut self, local: Option<u32>) {
+        let mut k = 0;
+        for i in 0..self.n {
+            if local.is_some_and(|l| self.at[i].0 != l) {
+                self.at[k] = self.at[i];
+                k += 1;
+            }
+        }
+        self.n = k;
+    }
+}
+
+/// [`overwritten_stores`] of one list; `out` takes the whole stores the
+/// list leaves pending at its end, its `if`s' sides' among them.
+fn overwritten_in(
+    m: &Module<'_>,
+    nodes: &[IrNode],
+    scratch: &Arena<'_>,
+    overwritten: &mut [bool],
+    reads: &dyn Fn(u32) -> bool,
+    sides: bool,
+    out: &mut SideStores,
+) -> Result<(), MaliError> {
     let pending = scratch.alloc_filled(m.locals.len(), None::<u32>).map_err(|_| MaliError::OutOfScratch)?;
+    let mut nested = SideStores::default();
     for n in nodes {
         match *n {
             IrNode::Instr(id) => match m.instr(id) {
@@ -6640,7 +6703,12 @@ pub(super) fn overwritten_stores(
                     if let Some(p) = pending.get_mut(local.0 as usize) {
                         *p = None;
                     }
+                    nested.end(Some(local.0));
                 }
+                /* a store of the local to itself already marked is no
+                 * store (`fragment_live`): it replaces none */
+                Some(&IrOp::StoreLocal { .. })
+                    if overwritten.get(id.0 as usize) == Some(&true) && super::self_store(m, id.0 as usize) => {}
                 Some(&IrOp::StoreLocal { local, index, write_mask, .. }) => {
                     let whole = m.locals.get(local.0 as usize).is_some_and(|d| {
                         let all = (1u8 << d.ty.comps.min(4)) - 1;
@@ -6654,23 +6722,81 @@ pub(super) fn overwritten_stores(
                         }
                         *p = if whole { Some(id.0) } else { None };
                     }
+                    if whole {
+                        for &(l, s) in &nested.at[..nested.n] {
+                            if l == local.0 {
+                                if let Some(o) = overwritten.get_mut(s as usize) {
+                                    *o = true;
+                                }
+                            }
+                        }
+                    }
+                    nested.end(Some(local.0));
                 }
                 _ => {}
             },
             IrNode::If { then_, else_, .. } => {
+                let mut left = [SideStores::default(); 2];
+                for (r, l) in [then_, else_].into_iter().zip(left.iter_mut()) {
+                    overwritten_in(m, m.nodes_of(r), scratch, overwritten, reads, sides, l)?;
+                }
                 for r in [then_, else_] {
-                    overwritten_stores(m, m.nodes_of(r), scratch, overwritten, reads)?;
                     end_read_locals(m, m.nodes_of(r), pending, reads);
+                    end_read_nested(m, m.nodes_of(r), &mut nested, reads);
+                }
+                if sides {
+                    for l in left {
+                        for &(local, s) in &l.at[..l.n] {
+                            nested.push(local, s);
+                        }
+                    }
                 }
             }
             IrNode::Loop { body } => {
-                overwritten_stores(m, m.nodes_of(body), scratch, overwritten, reads)?;
+                let mut left = SideStores::default();
+                overwritten_in(m, m.nodes_of(body), scratch, overwritten, reads, sides, &mut left)?;
                 end_read_locals(m, m.nodes_of(body), pending, reads);
+                end_read_nested(m, m.nodes_of(body), &mut nested, reads);
             }
-            IrNode::Break | IrNode::Continue | IrNode::Return => pending.fill(None),
+            IrNode::Break | IrNode::Continue | IrNode::Return => {
+                pending.fill(None);
+                nested.end(None);
+            }
         }
     }
+    /* what the list leaves for the list around it; a list that ends in a
+     * jump left none (`pending` and `nested` were emptied there) */
+    for (l, p) in pending.iter().enumerate() {
+        if let Some(s) = *p {
+            out.push(l as u32, s);
+        }
+    }
+    for &(l, s) in &nested.at[..nested.n] {
+        out.push(l, s);
+    }
     Ok(())
+}
+
+/// [`end_read_locals`] for the sides' stores: forgets those of each local
+/// `nodes` reads anywhere, and every one when it holds a jump.
+fn end_read_nested(m: &Module<'_>, nodes: &[IrNode], nested: &mut SideStores, reads: &dyn Fn(u32) -> bool) {
+    for n in nodes {
+        match *n {
+            IrNode::Instr(id) => {
+                if let Some(&IrOp::LoadLocal { local, .. }) = m.instr(id) {
+                    if reads(id.0) {
+                        nested.end(Some(local.0));
+                    }
+                }
+            }
+            IrNode::If { then_, else_, .. } => {
+                end_read_nested(m, m.nodes_of(then_), nested, reads);
+                end_read_nested(m, m.nodes_of(else_), nested, reads);
+            }
+            IrNode::Loop { body } => end_read_nested(m, m.nodes_of(body), nested, reads),
+            IrNode::Break | IrNode::Continue | IrNode::Return => nested.end(None),
+        }
+    }
 }
 
 /// Ends the pending store ([`overwritten_stores`]) of each local that node

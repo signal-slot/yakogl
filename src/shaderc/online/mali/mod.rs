@@ -1296,6 +1296,13 @@ fn compile_module_on<'s>(
     let rw = glsl::passes(m, m.stage == SHC_STAGE_FRAGMENT && fs.highp, &fp16, scratch)?;
     let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
     let m = rewritten.as_ref().unwrap_or(m);
+    /* cf-dead, rule CD-b: an `if` that does nothing is not in Mesa's NIR
+     * when the back end sees it ([`without_dead_ifs`]) */
+    let dead_cf = match m.stage == SHC_STAGE_FRAGMENT {
+        true => without_dead_ifs(m, scratch)?.map(|(nodes, body)| ir_mod::Module { nodes, body, ..*m }),
+        false => None,
+    };
+    let m = dead_cf.as_ref().unwrap_or(m);
     let mut marks = Marks::default();
     if m.instrs.len() <= Table::IrValues.capacity() {
         marks.note(Table::IrValues, m.instrs.len());
@@ -2389,6 +2396,10 @@ pub(super) fn fragment_live<'s>(
     let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
     let overwritten = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
     overwritten_outputs(m, overwritten);
+    /* a store of a local to itself is none: neither read nor replaced */
+    for (i, o) in overwritten.iter_mut().enumerate() {
+        *o |= self_store(m, i);
+    }
     /* each round drops at least one more store, or is the last */
     loop {
         for (l, op) in live.iter_mut().zip(m.instrs) {
@@ -2398,26 +2409,144 @@ pub(super) fn fragment_live<'s>(
                 _ => false,
             };
         }
-        for n in m.nodes {
-            if let ir_mod::Node::If { cond, .. } = n {
-                if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                    *l = true;
+        live_local.fill(false);
+        /* an `if` whose sides do nothing (no live store, no discard, no
+         * jump, no loop) is no `if` to Mesa (`nir_opt_dead_cf` removes
+         * the empty branch) and its condition no use: solved with the
+         * reads, as a condition's reads may make a side's store live */
+        loop {
+            mark_reads(m, live, live_local, |i| overwritten[i] || folded(i));
+            let mut grew = false;
+            for n in m.nodes {
+                if let ir_mod::Node::If { cond, .. } = n {
+                    if live.get(cond.val.0 as usize) == Some(&false)
+                        && has_effect(m, core::slice::from_ref(n), live, overwritten)
+                    {
+                        live[cond.val.0 as usize] = true;
+                        grew = true;
+                    }
                 }
             }
+            if !grew {
+                break;
+            }
         }
-        live_local.fill(false);
-        mark_reads(m, live, live_local, |i| overwritten[i] || folded(i));
         /* an overwritten store is marked with its local's other stores
          * and reads nothing (the `folded` closure): it is no store */
         for (l, o) in live.iter_mut().zip(overwritten.iter()) {
             *l &= !*o;
         }
         let before = overwritten.iter().filter(|o| **o).count();
-        nir::overwritten_stores(m, m.nodes_of(m.body), scratch, overwritten, &|i| live.get(i as usize) == Some(&true))?;
+        nir::overwritten_stores_sides(m, m.nodes_of(m.body), scratch, overwritten, &|i| {
+            live.get(i as usize) == Some(&true)
+        })?;
         if overwritten.iter().filter(|o| **o).count() == before {
             return Ok(live);
         }
     }
+}
+
+/// The node list of fragment module `m` without each `if` whose sides do
+/// nothing ([`has_effect`] of [`fragment_live`]'s flags: they write only
+/// what nothing live reads, or a value to itself), and its body; `None`
+/// when there is none. Mesa's `nir_opt_dce` empties such a branch and
+/// `nir_opt_dead_cf` removes it before any select or branch is made of it,
+/// so the walks must not see it (docs/notes/mali-cfdead-lowering.md, rule
+/// CD-b; deqp_constprod_chainlit_fs's `if (float(b) * -0.5 < a)
+/// gl_FragColor = (gl_FragColor);`). The instructions stay where they are,
+/// dead: no node names them.
+fn without_dead_ifs<'s>(
+    m: &ir_mod::Module<'_>,
+    scratch: &Arena<'s>,
+) -> Result<Option<(&'s [ir_mod::Node], ir_mod::Range)>, MaliError> {
+    if !m.nodes.iter().any(|n| matches!(n, ir_mod::Node::If { .. })) {
+        return Ok(None);
+    }
+    let oom = |_| MaliError::OutOfScratch;
+    let live = fragment_live(m, scratch, true, |_| false)?;
+    let dead =
+        |n: &ir_mod::Node| matches!(n, ir_mod::Node::If { .. }) && !has_effect(m, core::slice::from_ref(n), live, &[]);
+    if !m.nodes.iter().any(dead) {
+        return Ok(None);
+    }
+    /* each list's own nodes after its children's lists, in one array */
+    fn rebuild(
+        m: &ir_mod::Module<'_>,
+        r: ir_mod::Range,
+        dead: &dyn Fn(&ir_mod::Node) -> bool,
+        tmp: &mut [ir_mod::Node],
+        out: &mut [ir_mod::Node],
+        n: &mut usize,
+    ) -> ir_mod::Range {
+        let (first, end) = (r.first as usize, (r.first as usize).saturating_add(r.len as usize).min(tmp.len()));
+        for i in first..end {
+            match tmp[i] {
+                ir_mod::Node::If { cond, then_, else_ } if !dead(&tmp[i]) => {
+                    let (t, e) = (rebuild(m, then_, dead, tmp, out, n), rebuild(m, else_, dead, tmp, out, n));
+                    tmp[i] = ir_mod::Node::If { cond, then_: t, else_: e };
+                }
+                ir_mod::Node::Loop { body } => {
+                    let b = rebuild(m, body, dead, tmp, out, n);
+                    tmp[i] = ir_mod::Node::Loop { body: b };
+                }
+                _ => {}
+            }
+        }
+        let start = *n;
+        for i in first..end {
+            /* a rebuilt `if` is live; a dead one is still its old node */
+            if !(matches!(m.nodes[i], ir_mod::Node::If { .. }) && dead(&m.nodes[i])) {
+                out[*n] = tmp[i];
+                *n += 1;
+            }
+        }
+        ir_mod::Range { first: start as u32, len: (*n - start) as u32 }
+    }
+    let tmp = scratch.alloc_copy(m.nodes).map_err(oom)?;
+    let out = scratch.alloc_filled(m.nodes.len(), ir_mod::Node::Break).map_err(oom)?;
+    let mut n = 0usize;
+    let body = rebuild(m, m.body, &dead, tmp, out, &mut n);
+    Ok(Some((&out[..n], body)))
+}
+
+/// Whether node list `nodes` does anything once the dead code is gone: a
+/// live instruction that is no overwritten store, a discard (live or not
+/// to this liveness: its `if` stays), a jump or a loop, at any depth
+/// ([`fragment_live`]).
+fn has_effect(m: &ir_mod::Module<'_>, nodes: &[ir_mod::Node], live: &[bool], overwritten: &[bool]) -> bool {
+    nodes.iter().any(|n| match *n {
+        ir_mod::Node::Instr(id) => {
+            let i = id.0 as usize;
+            matches!(m.instr(id), Some(ir_mod::Op::Discard))
+                || (live.get(i) == Some(&true) && overwritten.get(i) != Some(&true))
+        }
+        ir_mod::Node::If { then_, else_, .. } => {
+            has_effect(m, m.nodes_of(then_), live, overwritten) || has_effect(m, m.nodes_of(else_), live, overwritten)
+        }
+        ir_mod::Node::Loop { .. } | ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => true,
+    })
+}
+
+/// Instruction `i` of `m` stores a local's own value to itself, lane for
+/// lane (`gl_FragColor = gl_FragColor`, which reads the output's local;
+/// `a = a`): no store to Mesa, whose variables are SSA values
+/// (deqp_constprod_chainlit_fs: `if (b * -0.5 < a) gl_FragColor =
+/// (gl_FragColor);` leaves no branch, and the varying `b` no read). The
+/// load is the store's own, with no store to the local between them.
+pub(super) fn self_store(m: &ir_mod::Module<'_>, i: usize) -> bool {
+    let Some(&ir_mod::Op::StoreLocal { local, index: None, src, write_mask }) = m.instrs.get(i) else { return false };
+    let l = src.val.0 as usize;
+    if !matches!(m.instrs.get(l), Some(ir_mod::Op::LoadLocal { local: from, index: None, .. }) if *from == local) {
+        return false;
+    }
+    let lanes = (0..4).filter(|c| write_mask & (1 << c) != 0).all(|c| usize::from(src.swizzle[c]) == c);
+    let between = m
+        .instrs
+        .get(l + 1..i)
+        .unwrap_or(&[])
+        .iter()
+        .any(|o| matches!(o, ir_mod::Op::StoreLocal { local: at, .. } if *at == local));
+    lanes && !between
 }
 
 /// Marks in `overwritten` each output store of `main`'s own statement list
@@ -2426,7 +2555,8 @@ pub(super) fn fragment_live<'s>(
 /// `gl_FragColor = ...` before `gl_FragColor = a.rbag`, Mesa's program is
 /// that swizzle alone). An output store writes the whole output (a lane
 /// write or a read goes through a local, [`fragment_live`]); a store in an `if`
-/// or a loop replaces none and is not looked at.
+/// or a loop replaces none, and is replaced by a later one of the list
+/// when nothing in that `if` or loop returns.
 fn overwritten_outputs(m: &ir_mod::Module<'_>, overwritten: &mut [bool]) {
     fn returns(m: &ir_mod::Module<'_>, nodes: &[ir_mod::Node]) -> bool {
         nodes.iter().any(|n| match *n {
@@ -2435,6 +2565,32 @@ fn overwritten_outputs(m: &ir_mod::Module<'_>, overwritten: &mut [bool]) {
             ir_mod::Node::Return => true,
             ir_mod::Node::Instr(_) | ir_mod::Node::Break | ir_mod::Node::Continue => false,
         })
+    }
+    fn nested(
+        m: &ir_mod::Module<'_>,
+        nodes: &[ir_mod::Node],
+        later: &[Option<ir_mod::IoSlot>],
+        overwritten: &mut [bool],
+    ) {
+        for n in nodes {
+            match *n {
+                ir_mod::Node::Instr(id) => {
+                    if let Some(&ir_mod::Op::StoreOutput { slot, .. }) = m.instr(id) {
+                        if later.contains(&Some(slot)) {
+                            if let Some(o) = overwritten.get_mut(id.0 as usize) {
+                                *o = true;
+                            }
+                        }
+                    }
+                }
+                ir_mod::Node::If { then_, else_, .. } => {
+                    nested(m, m.nodes_of(then_), later, overwritten);
+                    nested(m, m.nodes_of(else_), later, overwritten);
+                }
+                ir_mod::Node::Loop { body } => nested(m, m.nodes_of(body), later, overwritten),
+                ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => {}
+            }
+        }
     }
     /* the outputs a later store of the list writes, newest first */
     let mut later = [None::<ir_mod::IoSlot>; nir_fs::MAX_TARGETS];
@@ -2456,6 +2612,11 @@ fn overwritten_outputs(m: &ir_mod::Module<'_>, overwritten: &mut [bool]) {
             ir_mod::Node::If { .. } | ir_mod::Node::Loop { .. } | ir_mod::Node::Return => {
                 if returns(m, core::slice::from_ref(n)) {
                     nlater = 0;
+                } else {
+                    /* a store in an `if` or a loop that cannot end the
+                     * shader, replaced after it whatever path ran
+                     * (deqp_cfdead_fs_colour_stored_again; cf-dead CD-b) */
+                    nested(m, core::slice::from_ref(n), &later[..nlater], overwritten);
                 }
             }
             ir_mod::Node::Break | ir_mod::Node::Continue => nlater = 0,

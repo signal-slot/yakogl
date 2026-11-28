@@ -64,7 +64,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("int_uniform_lanes_fs", INT_VALUE),
     /* its int value is in an overwritten store (mixprec2 M2-1) */
     ("trunc_atan_fs", CONST_FOLD),
-    ("trunc_lane_fs", INT_VALUE),
+    /* its int value was an `if` condition's; the `if` does nothing
+     * and is gone (cf-dead CD-b) */
+    ("trunc_lane_fs", FRAGCOLOR),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -155,7 +157,7 @@ fn trunc_atan_fs() {
 /// fp32 varying, narrowed by `FADD.f32 .h0`; every earlier write, the int
 /// globals and the `if`s are dead or fold.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn trunc_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_lane_fs");
 }

@@ -110,7 +110,6 @@ fn ctrlflow_disc_static_loop_uniform() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_fs_float_cond_colour_read() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_float_cond_colour_read");
 }
@@ -243,7 +242,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_disc_function_dynamic", DISCARD_FORM),
     ("deqp_ctrlflow_disc_function_static_loop_always", DISCARD_FORM),
     ("deqp_ctrlflow_disc_static_loop_uniform", DISCARD_FORM),
-    ("deqp_ctrlflow_fs_float_cond_colour_read", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_float_cond_varying", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_frontfacing", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_int_cond_colour", CONTROL_FLOW),
@@ -265,8 +263,10 @@ const REFUSALS: &[(&str, &str)] = &[
 
 /// The references that compile byte-equal (their tests run): `vs_nested`'s
 /// `if` of a constant condition, and `fs_int_cond`'s `if` whose sides store
-/// nothing live (nir_fs.rs `ir_live`).
-const MATCHED: &[&str] = &["deqp_ctrlflow_vs_nested", "deqp_ctrlflow_fs_int_cond"];
+/// nothing live (nir_fs.rs `ir_live`); `fs_float_cond_colour_read`'s `if`
+/// stores the colour, which is stored again after it (cf-dead CD-b, train 4).
+const MATCHED: &[&str] =
+    &["deqp_ctrlflow_vs_nested", "deqp_ctrlflow_fs_int_cond", "deqp_ctrlflow_fs_float_cond_colour_read"];
 
 #[test]
 fn refusals_pinned() {
