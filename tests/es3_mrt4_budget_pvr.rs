@@ -39,10 +39,12 @@
 //!   the back end does not store the RGBA8 targets from it —
 //!   GL_INVALID_OPERATION, no kick;
 //! - an integer frame (the 16-dword RGBA32UI x4 layout, RGBA32UI beside
-//!   RGBA8) never reaches the back end: the online compiler has no variant
-//!   for it (`mrt_layout` refuses the four-RGBA32UI walk), so the GL core
-//!   drops the draw as a missing variant — counted, logged, no GL error, no
-//!   kick;
+//!   RGBA8) is refused by name: the online compiler builds the integer
+//!   key's four outputs per target, the last three stored to tile buffers
+//!   (`chain::spilled_int_list`, item fix-int-spill; before it the variant
+//!   was missing and the GL core dropped the draw without a GL error), and
+//!   the back end refuses a fourth draw buffer beside an integer one —
+//!   GL_INVALID_OPERATION, no kick;
 //! - an RGBA32F attachment is not renderable at all (plan #360):
 //!   GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT and GL_INVALID_FRAMEBUFFER_-
 //!   OPERATION for draw and clear.
@@ -873,15 +875,15 @@ enum Today {
     /// target would pass register 3 (the glog_once line naming it
     /// fires once for the process, so it is not asserted per row).
     Emitted(&'static [u32]),
-    /// Complete, but the draw is refused before the back end sees it: the
-    /// online compiler has no fragment variant for a multi-output program
-    /// of the frame's class (an integer variant, or the 16-dword
-    /// four-RGBA32UI layout `mrt_layout` refuses). A
-    /// missing variant is counted (yakogl_draws_refused), logged, and
-    /// raises no GL error (src/gl/draw.rs). No kick, so nothing out of
-    /// range: attachment 0 of the frame decides, hence the RGBA8-class
-    /// rows above kick short while these disappear.
-    NoVariant,
+    /// Complete, attachment 0 is RGBA32UI: the integer key's program is
+    /// built per target with the last three outputs in tile buffers
+    /// (`chain::spilled_int_list`), and the back end refuses the draw by
+    /// name: four attachments of one integer layout past the four registers
+    /// (`REFUSE_ONE_LAYOUT_PAST_FOUR`), or a fourth draw buffer in a mix
+    /// (`REFUSE_MIX_TARGETS`). `GL_INVALID_OPERATION`, no kick, so nothing
+    /// out of range. (Before item fix-int-spill the variant did not build
+    /// and the draw was dropped as a missing variant, with no GL error.)
+    IntRefused,
     /// Complete, attachment 0 is RGBA16F and another attachment RGBA8: the
     /// GL core keys the draw with attachment 0's class, the online compiler
     /// lays every output out as RGBA16F's (one target of that class each,
@@ -925,8 +927,8 @@ const OVER: [Over; 15] = [
     Over { label: "RGBA16F + RGBA8 x2 + RGBA16F", fmts: [F16, A8, A8, F16], today: MixRefused },
     Over { label: "RGBA16F x3 + RGBA8", fmts: [F16, F16, F16, A8], today: MixRefused },
     Over { label: "RGBA16F x4", fmts: [F16, F16, F16, F16], today: Emitted(&[0, 2]) },
-    Over { label: "RGBA32UI x4", fmts: [U4, U4, U4, U4], today: NoVariant },
-    Over { label: "RGBA32UI + RGBA8 x3", fmts: [U4, A8, A8, A8], today: NoVariant },
+    Over { label: "RGBA32UI x4", fmts: [U4, U4, U4, U4], today: IntRefused },
+    Over { label: "RGBA32UI + RGBA8 x3", fmts: [U4, A8, A8, A8], today: IntRefused },
     Over { label: "RGBA8 x3 + RGBA32F", fmts: [A8, A8, A8, F4], today: NotRenderable },
     Over { label: "RGBA32F + RGBA8 x3", fmts: [F4, A8, A8, A8], today: NotRenderable },
 ];
@@ -1006,9 +1008,9 @@ fn over_budget_framebuffer_statuses_today() {
 /// - `Emitted`: GL_NO_ERROR, one kick whose PBE states sit exactly at the
 ///   listed registers, each numbered by emission.
 /// - `MixRefused`: GL_INVALID_OPERATION, no kick (refused by name).
-/// - `NoVariant`: no kick and no GL error (the missing variant is refused
-///   and counted, src/gl/draw.rs; the refusal's log line is a glog_once for
-///   the process, so it is not asserted here).
+/// - `IntRefused`: GL_INVALID_OPERATION, no kick (refused by name; the
+///   refusal's log line is a glog_once for the process, so it is not
+///   asserted here).
 /// - `NotRenderable`: GL_INVALID_FRAMEBUFFER_OPERATION, no kick.
 #[test]
 fn over_budget_draws_today() {
@@ -1023,8 +1025,8 @@ fn over_budget_draws_today() {
                 assert_eq!(num_rt as usize, pos.len(), "{}: kick num_rt: {obs:?}", row.label);
                 assert_eq!(emits, want_emits(&row.fmts, pos), "{}: PBE states: {obs:?}", row.label);
             }
-            NoVariant => {
-                assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
+            IntRefused => {
+                assert_eq!(obs.err, GL_INVALID_OPERATION, "{}: {:?}", row.label, obs.log);
                 assert!(obs.kicks.is_empty() && obs.emits.is_empty(), "{}: no kick: {obs:?}", row.label);
             }
             MixRefused => {
