@@ -4143,6 +4143,15 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # The six one-commit glmark2 acceptance checks on fake trees (testdata/
   # glmark2-one-commit-acceptance/), one case per check. Host only.
   step "tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees)" no_board_env bash tools/cts/glmark2-one-commit-acceptance-selftest.sh
+  # AM62P dEQP-GLES3 tool self-tests (synthetic records, bash and python3 only). Host only.
+  step "tools   check-gles3-notpass-run-selftest.sh (the AM62P not-pass TSV is one whole-tree run from an origin/main commit)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS.md summary of the AM62P ES 3.0 run)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
+  step "tools   gles3-rerun-rows-selftest.sh (the TREE_ROWS of the AM62P tree that hold given families or cases)" no_board_env bash tools/cts/gles3-rerun-rows-selftest.sh
+  step "tools   am62p-gles3-merge-selftest.sh (the AM62P GLES3 record merge, causes of cases without a result)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  step "tools   check-gles3-failures-doc-selftest.sh (the AM62P family table of es3-cts-failures.md against the TSV)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  step "tools   check-gles3-results-selftest.sh (the AM62P ES 3.0 section of RESULTS.md: commit, images, counts)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
+  step "tools   check-common-unchanged-selftest.sh (the ES 2.0 common-set run against the AM62P common row)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+  step "tools   check-redaction-selftest.sh (the diff scan for board addresses, host names, UART paths, credentials)" no_board_env bash tools/cts/check-redaction-selftest.sh
   scope tools
   # tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
   # rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
