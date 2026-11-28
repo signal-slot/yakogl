@@ -545,3 +545,31 @@ one jump a turn, and board.sh can never read that jump's record.
 
 To run it next time: the same commands, with ssh that survives the run's
 reboot. The loader and the readiness checks no longer stop it.
+
+## At dfabc888 (2026-11-27, plan #413, item x2-slow-dfabc888): the slow scenes of the i.MX8MP stand-in run (measured on the Armadillo-X2)
+
+The Verdin i.MX8MP is off the farm (farm rule of 2026-11-27), so the
+stage-2 i.MX8MP common set (GM: glmark2-es2 800x600, 33 scenes; GT:
+gl_test) at origin/main `dfabc888` ran in its place, **measured on the
+Armadillo-X2** (the same i.MX8MP SoC and GC7000UL GPU), through
+`tools/cts/x2-common.sh`, which writes the marker `measured-on:
+armadillo-x2` into every record it makes. The scenes' issues: #15 and
+#1106. The figures are recorded here, not judged.
+
+The staged record `records/imx8mp/common-dfabc888/` (gitignored,
+redacted, with that marker) is not readable on the machine that wrote
+this section, so the figures are quoted from what plan #413 reported of
+run-x2-common, not read from the record:
+
+| commit | board | glmark2 score | terrain ms a frame | shadow ms a frame | refract ms a frame |
+|---|---|---|---|---|---|
+| dfabc888 | Armadillo-X2 | 46 | 164.01 | 83.44 | 117.69 |
+
+That run's GM row was `not_back`: `board.sh`'s return check after the
+kexec jump pings the board host, which is an ssh alias no ping answers
+under a lease, so the 1500 s bound passed and the tree stopped before GT
+(the cause and the ssh ping shim that answers in its place are recorded
+in the messages of `5b88ff782` and `3dbc4ac9f`). A later run
+(run-x2-common-2, with those fixes already on main) completed GM and GT;
+plan #413's docs-one-commit replaces the figures above with that
+completed run's.
