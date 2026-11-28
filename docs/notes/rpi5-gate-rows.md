@@ -132,6 +132,31 @@ Unmeasured: clippy of a product `gpu-v3d71` build on `aarch64-unknown-none` at
 the tip. The build compiles (the images link, `85afd0cf`, `link71chk`), but no
 one has run clippy on it.
 
+**N5c, the gl_test image's own feature set (read at c206911c).** `gl-test-runner`
+is a feature of `yakogl-capi` (`capi/Cargo.toml:95`), not of `yakogl`, so it
+cannot join `TARGET_CONFIGS` (that list is `cargo clippy -p yakogl`). The image's
+set, `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,gl-test-runner`, is a
+`yakogl-capi` build. `osal-zephyr` (`capi/Cargo.toml:34`), `gpu-v3d71` (`:48`),
+`shaderc-online` (`:59`), `no-shader-table` (`:67`) and `gl-test-runner` (`:95`)
+all exist there. One `step` line, in the `aarch64-unknown-none` block of
+`tools/check.sh` right after the `clippy  yakogl-gltest-runner (aarch64-unknown-none)`
+row (`:3938-3939`, tip c206911c), before `scope pvr precompile`:
+
+```sh
+  scope v3d gltest
+  step "clippy  yakogl-capi osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,gl-test-runner (aarch64-unknown-none)" \
+    cargo clippy -p yakogl-capi --no-default-features \
+      --features osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,gl-test-runner \
+      --target aarch64-unknown-none --lib
+```
+
+The list the feature must join is the `-p yakogl-capi` set: no existing list
+carries `gl-test-runner` (`TARGET_CONFIGS`, `:3915-3920`, is `-p yakogl`; the
+`knob_sets` base, `:4650`, is deliberately without it, `:4675`), so this is a new
+row and not a list entry. Scope `v3d gltest` (`config_scopes` gives `v3d` for
+`gpu-v3d71`; `gltest` is the runner's). Unmeasured: clippy of this set on the
+target has not been run.
+
 **N5b, the knob-list addition.** One line in `check_knobs_absent`
 (`:4676-4680`), after the `knob_sets v3d` line at `:4679`:
 
