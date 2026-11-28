@@ -45,6 +45,7 @@ const DIFFERS: &[&str] = &[];
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 /// The later refusals of the `dead_*` references, their dead int and bool
 /// values left out of the walk.
+const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 const LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const FRAGCOLOR: &str =
@@ -60,7 +61,9 @@ const LINK_OFFSETS: &str =
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("bool_uniform_select_comb", INT_VALUE),
+    /* past `bool()` of the mediump float uniform (plan #377 item
+     * report-draft-2): the `if` on it */
+    ("bool_uniform_select_comb", CONTROL_FLOW),
     ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
      * (mali-deqp-defects.md fix C) */
@@ -69,7 +72,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("dead_ivec_uniform_fs", FRAGCOLOR),
     ("int_uniform_lanes_fs", INT_VALUE),
     ("trunc_atan_fs", ARITH),
-    ("trunc_lane_fs", INT_VALUE),
+    /* past `bool()` of the mediump float uniform in its `if` that does
+     * nothing (plan #377 item report-draft-2): the colour's lanes */
+    ("trunc_lane_fs", FRAGCOLOR),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -91,7 +96,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (the inner `0 <= h - int(-5.0)` and the `else if` fold). The vertex
 /// shader is random too; the fragment shader has no varying left.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: control flow; pinned by refusals_pinned"]
 fn bool_uniform_select_comb() {
     mali_ref::assert_matches("deqp_intrnd_bool_uniform_select_comb");
 }
@@ -160,7 +165,7 @@ fn trunc_atan_fs() {
 /// fp32 varying, narrowed by `FADD.f32 .h0`; every earlier write, the int
 /// globals and the `if`s are dead or fold.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn trunc_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_lane_fs");
 }

@@ -14,7 +14,11 @@
 //! `rsg_sconv55_fs` is byte-equal since its dead `bvec4` local is left out
 //! of the walk (`nir_fs.rs` `ir_live`); `opfs_logical_and_bool` since the
 //! `&&` of two fp16 `<` sharing their first operand is one compare of the
-//! `fmin` (`nir_fs.rs` `and_masks`). Every other reference is refused, so
+//! `fmin` (`nir_fs.rs` `and_masks`); `reslib_func_bool_fs`,
+//! `reslib_inout_int_fs` and `rsg_sconv72_fs` since plan #377's item
+//! report-draft-2 (`nir_fs.rs` `int_lane`: `inot(fneu)` as `feq`, `imul(a,
+//! -1)` as `ineg`, `bool()` of a mediump float uniform's lane). Every other
+//! reference is refused, so
 //! its byte-compare is `#[ignore]`d and `refusals_pinned` holds the refusal
 //! ([`REFUSED`]): the integer/boolean text, or for two the next one past
 //! their dead int and bool values. The lowering step that lifts one moves it to
@@ -48,6 +52,11 @@ const LOWERED: &[&str] = &[
     /* plan #402 item lower-fsint: `iadd(x, -1)` of a run-time int */
     "opfs_post_decrement_effect_ivec2_highp",
     "opfs_pre_decrement_result_int_mediump",
+    /* plan #377 item report-draft-2: `inot(fneu)` as `feq`, `imul(a, -1)`
+     * as `ineg`, `bool()` of a mediump float uniform */
+    "reslib_func_bool_fs",
+    "reslib_inout_int_fs",
+    "rsg_sconv72_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -79,12 +88,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("opfs_step_float_vec2_mediump", FRAGCOLOR),
     ("opfs_step_vec3_highp", FRAGCOLOR),
     ("reslib_const_int_vs", INT_VALUE),
-    ("reslib_func_bool_fs", INT_VALUE),
-    ("reslib_inout_int_fs", INT_VALUE),
     ("rsg_cond12_fs", INT_VALUE),
     ("rsg_condcomb80_fs", CONTROL_FLOW),
     ("rsg_exp76_fs", ARITH),
-    ("rsg_sconv72_fs", INT_VALUE),
     /* every int and bool value dead: the uniform's form next */
     ("rsg_swizzle12_fs", FS_UNIFORM),
 ];
@@ -214,7 +220,6 @@ fn reslib_const_int_vs() {
 /// `shaders.functions.datatypes.bool_bool_fragment`: `!bool(v)` is
 /// `FCMP_OR.v2f16.eq`, compared with a `uniform bool` by `ICMP_OR.v2u16.eq`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_func_bool_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_func_bool_fs");
 }
@@ -222,7 +227,6 @@ fn reslib_func_bool_fs() {
 /// `shaders.functions.qualifiers.inout_int_fragment`: an `inout int`
 /// negated, `ISUB.s32 0, x`, compared with a `uniform int`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_inout_int_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_inout_int_fs");
 }
@@ -275,7 +279,6 @@ fn rsg_sconv55_fs() {
 /// `shaders.random.scalar_conversion.fragment.72`: `vec4(bool(uniform
 /// float), ...)` is `FCMP_OR.v2f16.ne.f1` of the FAU word.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn rsg_sconv72_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_sconv72_fs");
 }

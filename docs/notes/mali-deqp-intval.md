@@ -1045,3 +1045,46 @@ refusals at de2f2c10, before the later lowerings moved some of them.
 - `||` of two fp32 compares (`FCMP_OR.f32` with a third source) and `&&`
   of two 32-bit integer compares outside `all()` are not taken: no
   reference.
+
+## 10. The intval3/4/5 steps of plan #377's item report-draft-2
+
+Six references became byte-equal, all in `nir_fs.rs` `Fs::int_lane` (the
+fragment walk); no vertex code, `emit.rs` row or glmark2 verdict moved:
+
+- `&&` / `||` of two 32-bit masks that are no fp32 compare's (`Fs::logic32`):
+  one 32-bit `iand` / `ior` in source order, which `va_fuse_cmp` folds into
+  the second compare (`deqp_intval4_and_icmp_fs`: `ICMP_OR.s32.lt.m1` then
+  `ICMP_AND.s32.lt.m1`). Refused as before: an fp32 compare on either side
+  (`Fs::and_fcmp32`'s forms), a mask with its own `inot`, and two integer
+  compares of one condition that share an operand in the same place or both
+  test against 0 (nir_opt_algebraic.py's `imin` / `imax` and `ior(a, b) ==
+  0` rules, no reference).
+- `||` of two fp16 `<` against one constant (`Fs::or16`): `flt(a, fmax(b,
+  c))` (`deqp_intval4_logical_or_fs`: `FMAX.v2f16`, one `FCMP_OR.v2f16.lt`).
+- `inot(fneu(a, b))` as `feq(a, b)` and the reverse, for a compare that is
+  no lane of a vector's compare and that nothing reads yet
+  (`Fs::lone_scalar`, Mesa's `is_used_once`; `deqp_intval3_reslib_func_bool_fs`).
+  `deqp_fsintres_fn_arr_bool`'s `!bvec4(v)` lanes keep `fneu` and an `inot`
+  in Mesa, and stay refused.
+- `imul(a, -1)` as `ineg(a)` (`deqp_intval3_reslib_inout_int_fs`, and
+  `deqp_fsintres_fn_arr_int`, which needed nothing else).
+- `bool(u)` of a mediump float uniform's lane: the fp16 `fneu` of the FAU
+  word's half (`deqp_intval3_rsg_sconv72_fs`).
+- `!=` of two bool uniforms' words, `ICMP_OR.u32.ne.m1`.
+
+Refusals that moved without compiling: `deqp_intval4_uni_bool_and_or_fs`
+and `deqp_intval5_c_bool3`, `c_bool_not`, `c_int3`, `c_int_two` now stop at
+the colour's `float(mask32) * varying` (fclane's family);
+`deqp_intrnd_bool_uniform_select_comb` at its `if`, `deqp_intrnd_trunc_lane_fs`
+at the colour's lanes.
+
+Left refused with this text, and why: `deqp_intval3_cond_complex_fs`
+(lowering its `RES && isOk()` as a 16-bit `iand` compiles, but Mesa has
+`flt(in0, in0 + in0)` for `in0 - 2.0 * in0 < 0.0` and two scalar
+`MUX.v2i16` where ours pairs them); `deqp_intval5_mask1632` (a 16-bit
+`iand` of an fp16 mask and a 32-bit one gives Mesa's words with the
+`ICMP_OR.s32` and the `FCMP_OR.v2f16` in the other order);
+`deqp_intval3_reslib_const_int_vs` (Mesa's link moves the constant varying
+into the fragment FAU, which `mali_ref` cannot reach);
+`deqp_intval3_rsg_cond12_fs` (`ine(int, -1)`, then an `if` / `else if` as
+`CSEL.u32`: control flow).

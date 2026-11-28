@@ -33,17 +33,20 @@ const LOWERED: &[&str] = &["light_amount_2_2"];
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message.
+/// Every ignored reference with its whole `MaliError` message. `c_bool3`,
+/// `c_bool_not`, `c_int3` and `c_int_two` are past their 32-bit `&&` since
+/// plan #377's item report-draft-2 (`nir_fs.rs` `logic32`): the colour's
+/// `float(mask) * varying` is their refusal now.
 const REFUSED: &[(&str, &str)] = &[
-    ("c_bool3", TEXT_INT),
-    ("c_bool_not", TEXT_INT),
+    ("c_bool3", TEXT_LANE),
+    ("c_bool_not", TEXT_LANE),
     ("c_bvec2", TEXT_LANE),
     ("c_bvec3", TEXT_LANE),
     ("c_bvec4", TEXT_LANE),
-    ("c_int3", TEXT_INT),
+    ("c_int3", TEXT_LANE),
     ("c_int_k", TEXT_LANE),
     ("c_int_lt", TEXT_LANE),
-    ("c_int_two", TEXT_INT),
+    ("c_int_two", TEXT_LANE),
     ("c_ivec4", TEXT_LANE),
     ("light_amount_0_16", TEXT_UBO),
     ("mask1632", TEXT_INT),

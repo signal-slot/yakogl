@@ -3060,6 +3060,74 @@ impl<'s> Fs<'s> {
         self.node(Alu::Iand, [p, q, u], at)
     }
 
+    /// `p || q` of two mediump compares' 16-bit masks: `ior(flt(a, b),
+    /// flt(a, c))` is `flt(a, fmax(b, c))` (nir_opt_algebraic.py:1159, the
+    /// `||` twin of [`Fs::and_masks`]'s `fmin`), drawn for a constant `a`
+    /// (deqp_intval4_logical_or_fs's `v_in0.z > 0.0 || v_in1.x > 0.0`:
+    /// `FMAX.v2f16 r0, r0^.h00, r1^.h00`, then one `FCMP_OR.v2f16.lt.f1 r0,
+    /// 0x0, r0^.h00`). Another pair (a 16-bit `ior` left as it is, the
+    /// rule's other forms, a compare the late rule makes fp32) has no
+    /// reference.
+    fn or16(&mut self, p: Val, q: Val, at: usize) -> Result<Val, MaliError> {
+        let u = Val::Undef;
+        if self.varying_cmp16(p).is_some() || self.varying_cmp16(q).is_some() {
+            return Err(MaliError::IntValue);
+        }
+        match (self.alu_of(p), self.alu_of(q)) {
+            (Some((Alu::Fcmp(Cmpf::Lt), [x @ Val::Const(_), b, _])), Some((Alu::Fcmp(Cmpf::Lt), [y, c, _])))
+                if x == y && !matches!(b, Val::Const(_)) && !matches!(c, Val::Const(_)) =>
+            {
+                let m = self.node(Alu::Fmax, [b, c, u], at)?;
+                self.node(Alu::Fcmp(Cmpf::Lt), [x, m, u], at)
+            }
+            _ => Err(MaliError::IntValue),
+        }
+    }
+
+    /// `v` is a compare that is no lane of a vector's compare (no node
+    /// is the same compare of another lane of its first operand's node)
+    /// and that no node reads yet.
+    fn lone_scalar(&self, v: Val) -> bool {
+        let (Val::Lane(id, _), Some((op, [a, b, _]))) = (v, self.alu_of(v)) else { return false };
+        let me = self.nir.nodes[id as usize];
+        let nodes = &self.nir.nodes[..self.nir.n];
+        let sibling = |nd: &NirNode| match (a, nd.src[0]) {
+            (Val::Lane(n, k), Val::Lane(n2, k2)) => {
+                n == n2 && k != k2 && nd.kind == Kind::Alu(op) && nd.bits == me.bits && nd.src[1] == b
+            }
+            _ => false,
+        };
+        !nodes.iter().any(|nd| nd.src.contains(&v) || sibling(nd))
+    }
+
+    /// `v` is a mediump float uniform's lane, read at 16 bits.
+    fn uniform16(&self, v: Val) -> bool {
+        matches!(v, Val::Lane(n, _) if matches!(
+            self.nir.nodes[n as usize],
+            NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }
+        ))
+    }
+
+    /// `iand(p, q)` / `ior(p, q)` of two 32-bit masks ([`Fs::bool32`]) that
+    /// stays one 32-bit node in Mesa: neither is an fp32 compare's
+    /// ([`Fs::and_fcmp32`] has those), neither is the other's `inot`
+    /// (`iand(a, inot(a))` folds), and the two are not integer compares of
+    /// one condition that share an operand in the same place or both test
+    /// against 0 (nir_opt_algebraic.py's `imin` / `imax` and `ior(a, b) ==
+    /// 0` rules give other words, with no reference).
+    fn logic32(&self, p: Val, q: Val) -> bool {
+        let inot_of = |v: Val, w: Val| matches!(self.alu_of(v), Some((Alu::Inot, [x, ..])) if x == w);
+        if !self.bool32(p) || !self.bool32(q) || self.fcmp32(p) || self.fcmp32(q) || inot_of(p, q) || inot_of(q, p) {
+            return false;
+        }
+        match (self.alu_of(p), self.alu_of(q)) {
+            (Some((Alu::Icmp(c), [a, b, _])), Some((Alu::Icmp(d), [x, y, _]))) => {
+                c != d || !(a == x || b == y || (b == Val::Const(0) && y == Val::Const(0)))
+            }
+            _ => true,
+        }
+    }
+
     /// The graph's fp16 compares read lanes of two or more loads (dEQP's
     /// scalar varyings, which the link packs into one load).
     fn cmp16_of_loads(&self) -> bool {
@@ -3221,6 +3289,19 @@ impl<'s> Fs<'s> {
                  * `ICMP_OR.v2u16.ne.m1 r0, r0^.h00, r0^.h11, 0x0`) */
                 Some((Alu::Icmp(Cmpf::Eq), [a, b, _])) => self.node(Alu::Icmp(Cmpf::Ne), [a, b, u], at),
                 Some((Alu::Icmp(Cmpf::Ne), [a, b, _])) => self.node(Alu::Icmp(Cmpf::Eq), [a, b, u], at),
+                /* `inot(fneu(a, b))` is `feq(a, b)` and the reverse where
+                 * the compare is used once (nir_opt_algebraic.py's
+                 * `is_used_once`): a function's `!a` of a scalar
+                 * `bool(v_in0)` (deqp_intval3_reslib_func_bool_fs:
+                 * `FCMP_OR.v2f16.eq.m1 r0, r0^.h00, 0x0, 0x0`). A lane of a
+                 * vector's compare another lane reads too keeps its `fneu`
+                 * and an `inot` (deqp_fsintres_fn_arr_bool's `!bvec4(v_in0)`
+                 * lanes: `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`), not
+                 * lowered ([`Fs::lone_scalar`]) */
+                Some((Alu::Fcmp(c @ (Cmpf::Ne | Cmpf::Eq)), [a, b, _])) if self.lone_scalar(p) => {
+                    let d = if c == Cmpf::Ne { Cmpf::Eq } else { Cmpf::Ne };
+                    self.node(Alu::Fcmp(d), [a, b, u], at)
+                }
                 _ => Err(MaliError::IntValue),
             },
             /* `b2f` of such a mask: one 16-bit node, which a product makes a
@@ -3363,6 +3444,36 @@ impl<'s> Fs<'s> {
              * `i2f32` is; motion.rs moves it into the vertex shader */
             AluOp::U2f if int(self, p) => self.op32(Alu::U2f, [p, u, u], at),
             AluOp::Idiv if int(self, p) && int(self, q) => self.idiv(p, q, at),
+            /* `&&` / `||` of two 32-bit masks that are no fp32 compare's
+             * (integer compares, bool uniforms' words, their `iand` / `ior`):
+             * one 32-bit node in source order, which `va_fuse_cmp` folds
+             * into the second compare (deqp_intval4_and_icmp_fs's `(in0 > 1)
+             * && (in0 < 3)`: `ICMP_OR.s32.lt.m1 r1, r0, 0x3020100.b3, 0x0`,
+             * `ICMP_AND.s32.lt.m1 r0, 0x1000000.b3, r0^, r1^`;
+             * deqp_intval4_uni_bool_and_or_fs's `u_a && u_b`, `u_a || u_b`:
+             * `LSHIFT_AND.i32`, `LSHIFT_OR.i32` of the two words). What
+             * nir_opt_algebraic.py rewrites has no reference and stays
+             * refused ([`Fs::logic32`]) */
+            AluOp::Iand | AluOp::Ior if self.logic32(p, q) => {
+                self.mask_op(if a == AluOp::Iand { Alu::Iand } else { Alu::Ior }, p, q, at)
+            }
+            /* `||` of two mediump compares ([`Fs::or16`]) */
+            AluOp::Ior if self.mask16(p) && self.mask16(q) => self.or16(p, q, at),
+            /* `!=` of two bool uniforms' words (`u_a != u_b`,
+             * deqp_intval4_uni_bool_and_or_fs: `ICMP_OR.u32.ne.m1 r0, u2.w0,
+             * u2.w1, r0^`) */
+            AluOp::Ine if bool_word(self, p) && bool_word(self, q) => self.int32(Alu::Icmp(Cmpf::Ne), [p, q, u], at),
+            /* `imul(a, -1)` is `ineg(a)` (nir_opt_algebraic.py): a
+             * function's `a = -a` of the constant 1 times a run-time int
+             * (deqp_intval3_reslib_inout_int_fs's `f * in0`, `ISUB.s32 r0,
+             * 0x0, r0^`). The -1 is the constant [`Fs::mask_lane`] takes
+             * for a `true` */
+            AluOp::Imul if p == Val::Const(u32::MAX) && int(self, q) => self.int32(Alu::Ineg, [q, u, u], at),
+            AluOp::Imul if q == Val::Const(u32::MAX) && int(self, p) => self.int32(Alu::Ineg, [p, u, u], at),
+            /* `bool(u)` of a mediump float uniform's lane: the fp16 `fneu`
+             * of the word's half (deqp_intval3_rsg_sconv72_fs: `FCMP_OR.v2f16
+             * .ne.f1 r0, u2.w0.h00, 0x0, 0x0`) */
+            AluOp::F2b if self.uniform16(p) => self.node(Alu::Fcmp(Cmpf::Ne), [p, Val::Const(0), u], at),
             /* `!=` of run-time integers (tri_int's `ine`, whose fp16 operands
              * feed fp32 integer arithmetic, not lowered), the arithmetic,
              * and the mixes of a boolean and its negation (`iand(a,
