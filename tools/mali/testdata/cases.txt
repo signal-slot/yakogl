@@ -384,8 +384,8 @@ gm2_cprod_6  gm2_cprod_6.vert gm2_cprod_6.frag triangles vs.position=differs:una
 # (tests/mali_77c5.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).
 gm2_hpmulti_1  gm2_hpmulti_1.vert gm2_hpmulti_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:18:2284532fc951
 gm2_hpmulti_2  gm2_hpmulti_2.vert gm2_hpmulti_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:16:30a198860343
-# #367 lower-train-3 step 7 (proto-varying-branch): a mediump fragment `if` on one lane of a varying, flattened to a select of
-# pairs on the lane's compare (docs/notes/mali-varying-branch.md). Shim references drawn with --uniform-values
+# #367 lower-train-3 step 7 (proto-varying-branch): a mediump fragment `if` on one lane of a varying, flattened to a
+# select of pairs on the lane's compare (docs/notes/mali-varying-branch.md). Shim references drawn with --uniform-values
 # (tools/mali/deqp_ref.sh --instrument shim). Our compiler is byte-equal to vbranch_1..6; vbranch_7..9 stay
 # refused (tests/mali_varying_branch.rs). pan_shc's fragment words differ by its SPIR-V path's mediump gap.
 vbranch_1   vbranch_1.vert  vbranch_1.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:73f40bfb2bb5
@@ -397,8 +397,8 @@ vbranch_6   vbranch_6.vert  vbranch_6.frag  triangles vs.position=equal vs.varyi
 vbranch_7   vbranch_7.vert  vbranch_7.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:474b131f4fc3
 vbranch_8   vbranch_8.vert  vbranch_8.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:5119cd2e432d
 vbranch_9   vbranch_9.vert  vbranch_9.frag  triangles vs.position=equal vs.varying=differs:unanalysed:6:0ad0787c0d8c fs.fragment=differs:mediump:14:caca14220e5e
-# #367 lower-train-3 step 8 (proto-fragcolor-lane): cel fs fea0's colour an `if` selects (FRAGCOLOR_LANE), a chain of such `if`s, and the
-# arithmetic on it under a later `if` (FS_OPERAND; docs/notes/mali-fragcolor-lane.md), drawn with --uniform-values. Our
+# #367 lower-train-3 step 8 (proto-fragcolor-lane): cel fs fea0's colour an `if` selects (FRAGCOLOR_LANE), a chain of
+# such `if`s, and the arithmetic on it under a later `if` (FS_OPERAND; docs/notes/mali-fragcolor-lane.md), drawn with --uniform-values. Our
 # compiler is byte-equal to gm2_fcsel_1..5 (tests/mali_fragcolor_lane.rs). pan_shc's SPIR-V path has no lower_precision
 # (`mediump`).
 gm2_fcsel_1  gm2_fcsel_1.vert gm2_fcsel_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:008877b42c61
@@ -406,3 +406,10 @@ gm2_fcsel_2  gm2_fcsel_2.vert gm2_fcsel_2.frag triangles vs.position=equal vs.va
 gm2_fcsel_3  gm2_fcsel_3.vert gm2_fcsel_3.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:21:b250541a4cc2
 gm2_fcsel_4  gm2_fcsel_4.vert gm2_fcsel_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:19:c8bcb15deb36
 gm2_fcsel_5  gm2_fcsel_5.vert gm2_fcsel_5.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:23:8fbe41c186e9
+# #367 lower-train-3 step 5 (proto-terrain-fs): terrain's tilt-shift look-ups, 9 and 5 taps, vertical and horizontal
+# (fs 8c86, bbba, bdfd, e043; docs/notes/mali-tilt-shift.md), drawn with --uniform-values. Our compiler is byte-equal
+# to all four (tests/mali_terrain_fs.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).
+gm2_tilt_1  gm2_tilt_1.vert gm2_tilt_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:96:2725c37aed90
+gm2_tilt_2  gm2_tilt_2.vert gm2_tilt_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:99:0bc9025c2c7b
+gm2_tilt_3  gm2_tilt_3.vert gm2_tilt_3.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:53:eda2c655134b
+gm2_tilt_4  gm2_tilt_4.vert gm2_tilt_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:55:05a6791c6f4e
