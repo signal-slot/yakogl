@@ -164,7 +164,7 @@ field is the same at 4.2 and 7.1 unless a branch is named.
 **`BLEND_CFG`** (`X:787` at 7.1; `E:105-120`). Fields are set per target `i`
 by `st_update_blend`: a target gets `blend_enable` only if `GL_BLEND` is on
 for it, it is not an integer draw buffer and its colour mask is not 0
-(`SB:281-284`, `SB:289`); without `GL_ARB_draw_buffers_blend` the target uses
+(`SB:281-284`, `SB:290`); without `GL_ARB_draw_buffers_blend` the target uses
 the state of buffer 0 (`SB:286-287`, `j`).
 
 | XML field | gallium field | GL state | Mesa |
@@ -224,7 +224,7 @@ enable is `CFG_BITS.Enable Depth Offset` = `offset_tri` = `GL_POLYGON_OFFSET_FIL
 Mesa emits it when `V3D_DIRTY_SAMPLE_STATE` is set (`E:728-735`) with
 `Coverage` 1.0 always ("`SampleCoverage` was handled at the frontend level by
 converting to sample_mask", `E:730-731`) and `Mask = job->msaa ? sample_mask :
-0xf` (`E:733`). `sample_mask` comes from `st_update_sample_state`: under
+0xf` (`E:734`). `sample_mask` comes from `st_update_sample_state`: under
 multisampling it is the `glSampleCoverage` bits and `glSampleMaski`
 (`st_atom_msaa.c:112-138`); `v3d_set_sample_mask` keeps its low four bits
 (`S:71-75`). The same group's `CFG_BITS.Rasterizer Oversample Mode` uses
