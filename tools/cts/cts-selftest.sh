@@ -1212,6 +1212,24 @@ else
     printf '%s\n' "$m3d_out" | tail -8 | sed 's/^/        | /'
 fi
 
+echo
+echo "== 80. glmark2-one-commit-acceptance-selftest.sh"
+if oc80_out=$(bash "$HERE/glmark2-one-commit-acceptance-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-acceptance-selftest.sh: the six one-commit acceptance checks on synthetic trees"
+else
+    bad "glmark2-one-commit-acceptance-selftest.sh failed"
+    printf '%s\n' "$oc80_out" | tail -8 | sed 's/^/        | /'
+fi
+
+echo
+echo "== 81. glmark2-one-commit-issues-selftest.sh"
+if oc81_out=$(bash "$HERE/glmark2-one-commit-issues-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-issues-selftest.sh: the one-commit issue texts from synthetic records"
+else
+    bad "glmark2-one-commit-issues-selftest.sh failed"
+    printf '%s\n' "$oc81_out" | tail -8 | sed 's/^/        | /'
+fi
+
 if [ "$fail" -eq 0 ]; then
     echo "== all checks passed"
 else
