@@ -4,7 +4,9 @@
 //! the four Mesa 26.2.1 drm-shim references `tools/mali/testdata/
 //! gm2_arithconst_1..4` (docs/notes/mali-vs-constant-products.md section 5)
 //! built as glCompileShader and glLinkProgram build them
-//! (`tests/mali_ref/mod.rs`) and compared byte for byte.
+//! (`tests/mali_ref/mod.rs`) and compared byte for byte; and the
+//! fragment shaders' negation of a negation in a product,
+//! `tools/mali/testdata/gm2_negneg_1..3` (docs/notes/mali-double-negation.md).
 //!
 //! The references were drawn without gl_ref.py's `--uniform-values`, so
 //! every uniform word of their FAU is 0: [`assert_matches_unset`] compares
@@ -131,4 +133,30 @@ fn a_normalize_of_a_zero_constant_stays_refused() {
     let vs = "attribute vec4 p; varying vec4 v; void main() { v = vec4(normalize(vec3(0.0)), 1.0); gl_Position = p; }";
     let fs = "precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }";
     mali_ref::assert_refused(vs, fs, "not a finite normal float");
+}
+
+/// The negation of a negation in a mediump product (docs/notes/
+/// mali-double-negation.md; shading phong 8a64 and cel fea0's
+/// `normalize(-vertex_position.xyz)`, refract 3fae): `fmul(fneg(a),
+/// fneg(b))` is `fmul(b, a)` (nir_opt_algebraic.py:2387 applied twice, the
+/// second time on the swapped sources, then `fneg(fneg(a))`), the dot
+/// product's lanes with no negation left, and the z lane beside the colour's
+/// 1.0 its own `FADD.v2f16 r1, r1^.neg.h00, 0x0.neg` after both products.
+#[test]
+fn gm2_negneg_1_a_normalize_of_a_negated_varying_matches_its_reference() {
+    mali_ref::assert_matches("gm2_negneg_1");
+}
+
+/// `dot(-a, -b)` of two varyings: each lane `b` first (`FMA.v2f16 r1,
+/// r3.h00, r1^.h00, 0x0.neg` of z, then y and x on the accumulator).
+#[test]
+fn gm2_negneg_2_a_dot_product_of_two_negations_matches_its_reference() {
+    mali_ref::assert_matches("gm2_negneg_2");
+}
+
+/// `(-a.x) * (-b.x)` is `fmul(b.x, a.x)`; `(-a.y) * b.y` stays
+/// `fneg(fmul(a.y, b.y))`.
+#[test]
+fn gm2_negneg_3_lane_products_of_negations_match_their_reference() {
+    mali_ref::assert_matches("gm2_negneg_3");
 }
