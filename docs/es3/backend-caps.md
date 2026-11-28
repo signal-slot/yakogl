@@ -521,7 +521,7 @@ commit it runs.
 Cases: `state_query.integers.max_color_attachments_{getfloat,getinteger64}`,
 `state_query.integers.max_draw_buffers_{getfloat,getinteger64}`.
 
-Values below are read at `5fb5761a1` (origin/main tip when written, a
+Values below are read at `7183f6713` (origin/main tip when written, a
 descendant of the pin `472630df`).
 
 - **Value now.** `src/backend.rs:905-927` `DRAW_TARGETS`: its `gpu-powervr`
@@ -558,7 +558,7 @@ descendant of the pin `472630df`).
 
 Cases: `state_query.integers.max_vertex_output_components_{getfloat,getinteger64}`.
 
-Values below are read at `5fb5761a1`; the same `src/gl/context.rs` lines
+Values below are read at `7183f6713`; the same `src/gl/context.rs` lines
 hold at `472630df` (`:271` and `:273` there).
 
 - **Value now.** `src/gl/context.rs:271-274`:
