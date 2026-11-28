@@ -20,7 +20,7 @@
 8 shading:shading=cel vs e5f2: ok
 9 bump:bump-render=high-poly fs d442: ok
 9 bump:bump-render=high-poly vs 78e3: ok
-10 bump:bump-render=normals fs 487d: Valhall: a texture result's lanes other than its own pairs in order (a swizzle, a lane alone) is not lowered yet
+10 bump:bump-render=normals fs 487d: ok
 10 bump:bump-render=normals vs 51d0: ok
 11 bump:bump-render=height fs 77c5: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 11 bump:bump-render=height vs 270a: ok

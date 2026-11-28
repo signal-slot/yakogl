@@ -131,6 +131,11 @@ gm2_texswz_3                                     gm2_texswz_3.vert gm2_texswz_3.
 gm2_texswz_4                                     gm2_texswz_4.vert gm2_texswz_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=equal
 gm2_texswz_5                                     gm2_texswz_5.vert gm2_texswz_5.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:29:c28df276edb3
 gm2_texswz_6                                     gm2_texswz_6.vert gm2_texswz_6.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:7d1d03e963f7
+# proto-scene10-487d: bump fs 487d's normal, a matrix times a vector operation on a texture result's rgb (gm2_texswz_7,
+# byte-equal) and its lighting (gm2_texswz_8: byte-equal up to word 17, where Mesa moves the constant up the product
+# chain, nir_opt_algebraic.py:2394, lower-constprod-rest's; tests/mali_487d.rs).
+gm2_texswz_7                                     gm2_texswz_7.vert gm2_texswz_7.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:29:712fe0f64175
+gm2_texswz_8                                     gm2_texswz_8.vert gm2_texswz_8.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:54:07e9d164f7a7
 # #377 lower-intval-1: the dEQP-GLES2 "integer or boolean value" fragment shapes (docs/notes/mali-deqp-intval.md section 7),
 # drawn with --uniform-values. Our compiler is byte-equal to each reference
 # (tests/mali_deqp_intval.rs). pan_shc's SPIR-V path has no lower_precision, so every mediump fragment program and the

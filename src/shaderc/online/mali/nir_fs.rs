@@ -11280,6 +11280,16 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         _ if a == b && f.alu_of(a).is_some() && (vec_tree(f, a) || !f.wide(a)) => {
             return lane_tree(f, pr, a, pair, ubo);
         }
+        /* one lane in both of a vector operation on an fp16 look-up's
+         * texels: the operation stays one of two lanes (its last lane of an
+         * odd width one of its own), the lane read through its half (bump
+         * 487d's `NormalMatrix * vec4(t.xyz * 2.0 - 1.0, 1.0)`,
+         * gm2_texswz_7: `FMA.v2f16 r0, r0^, 0x40000000.h11, ..` of x and
+         * y, `FMA.v2f16 r1, r1^.h00, ..` of z, then each column's
+         * `FMA.v2f16 r2, u2.w0, r0.h11, u2.w1`) */
+        _ if a == b && f.pair_lane(a, None).is_some() && texel_op(f, a) => {
+            return lane_tree(f, pr, a, pair, ubo);
+        }
         /* a computed lane then a constant (dEQP's operator colour, `vec4(res,
          * 0.0, 0.0, 1.0) * scale + bias`: the pair a vec2 of the lane and the
          * constant). `vec2(fneg@16(x), b)` is `fmul(vec2(x, b), vec2(-1.0,
@@ -12400,6 +12410,21 @@ fn mixed_word(f: &Fs<'_>, a: Val, b: Val) -> Option<(Val, (u8, u8))> {
     }
 }
 
+/// Lane `v` is an fadd, fmul or ffma whose tree reads a texel of an fp16
+/// look-up (bump 487d's `t.xyz * 2.0 - 1.0`, the late rules' `fadd(fadd(t,
+/// t), -1.0)`; [`vectorise`]'s splat of a vector operation's lane).
+fn texel_op(f: &Fs<'_>, v: Val) -> bool {
+    fn walk(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+        match f.alu_of(v) {
+            Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Ffma), s)) if depth < 8 => {
+                s[..op.arity()].iter().any(|&x| f.texel(x).is_some_and(|(j, _)| f.tex_f16(j)) || walk(f, x, depth + 1))
+            }
+            _ => false,
+        }
+    }
+    walk(f, v, 0)
+}
+
 /// The node of the pair of lanes (`a`, `b`) [`lane_tree`] takes a half of:
 /// the cached one (`nir_opt_cse` of the pair), else [`vectorise`]'s. A pair
 /// asked for again while its own [`vectorise`] is still open is a cycle:
@@ -12434,7 +12459,7 @@ fn pair_node(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
 /// `%12 = ffma %4.z, 0.5, %9`; `FMA.v2f16 %35^.h00, u268[1].h11, u256.neg`
 /// then `FMA.v2f16 %27^.h00, u269.h11, %9^.h00`).
 fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
-    let place = (f.key(v), pair);
+    let mut place = (f.key(v), pair);
     /* a lane of a vector operation ([`Fs::pair_lane`]): `nir_lower_alu_width`
      * keeps its lanes in pairs, so the lane is a half of its pair's
      * operation (gm2_fsarith_1's `nm * vec4(n, 1.0)`, x and y one
@@ -12451,6 +12476,12 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
             let (a, b) = (lanes[2 * h], lanes[2 * h + 1]);
             let x = pair_node(f, pr, a, b, h as u8, ubo)?;
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place);
+        }
+        /* the last lane of an odd width on a look-up's texels stands after
+         * its pair's operation (gm2_texswz_7: x and y's `FMA.v2f16 r0, r0^,
+         * ..`, then z's `FMA.v2f16 r1, r1^.h00, ..`) */
+        if 2 * h + 1 >= w && texel_op(f, v) {
+            place.1 = h as u8;
         }
     }
     /* a scalar operation `nir_opt_vectorize` paired with another of the
