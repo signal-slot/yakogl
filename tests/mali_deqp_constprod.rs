@@ -23,6 +23,10 @@ mod mali_ref;
 /// prefix: each has a byte-compare test below, not ignored.
 const LOWERED: &[&str] = &[
     "alg_constmat_fs",
+    /* its constant chain is in a `gl_FragColor` store a later one replaces,
+     * dead since plan #387 mali-train-3c (mixprec2 M2-1, nir_fs.rs
+     * `replaced_colour_stores`) */
+    "constchain_fs",
     /* its constant `ffma`s and `sqrt` fold, and the fragment shader's one
      * fp16 `abs(b)` stands at its first reader's place (the defect of
      * deqp_irindex_val16_abs_fold) */
@@ -61,10 +65,6 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     (
         "constchain_degrees_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_fs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
@@ -166,8 +166,8 @@ fn constchain_degrees_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_degrees_vs");
 }
 
+/// random.comparison_ops.fragment.38
 #[test]
-#[ignore = "refused: random.comparison_ops.fragment.38 (pinned by refusals_pinned)"]
 fn constchain_fs() {
     mali_ref::assert_matches("deqp_constprod_constchain_fs");
 }

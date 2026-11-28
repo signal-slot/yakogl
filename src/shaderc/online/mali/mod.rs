@@ -2430,27 +2430,17 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
 /// discard's among them) or another live value reads it, or a local that a
 /// live value loads stores it. A product Mesa folds to zero before its link
 /// reads neither operand ([`zero_product`], and not an exact one,
-/// [`exact_values`]). The liveness is flow-insensitive (a store overwritten
-/// later, or an `if` of a constant condition, keeps what it reads), so it
-/// keeps at least what Mesa's pre-link DCE keeps; a local nothing live
-/// loads, and what only it reads, is dead (femtovg's `scissor` in the
-/// stencil program).
+/// [`exact_values`]). The liveness is flow-insensitive but for a colour
+/// store of `main`'s own statements that a later one replaces
+/// ([`nir_fs::live_values`]): a local's store overwritten later, or an
+/// `if` of a constant condition, keeps what it reads. So it keeps at least
+/// what Mesa's pre-link DCE keeps; a local nothing live loads, and what
+/// only it reads, is dead (femtovg's `scissor` in the stencil program).
 fn live_varying_loads(m: &ir_mod::Module<'_>, scratch: &Arena<'_>) -> Result<[u8; select::MAX_VARYINGS], CompileError> {
     let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
     let exact = exact_values(m, scratch)?;
-    let live = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
-    let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
-    for (l, op) in live.iter_mut().zip(m.instrs) {
-        *l = matches!(op, ir_mod::Op::StoreOutput { .. });
-    }
-    for n in m.nodes {
-        if let ir_mod::Node::If { cond, .. } = n {
-            if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                *l = true;
-            }
-        }
-    }
-    mark_reads(m, live, live_local, |i| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32)));
+    let folded = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
+    let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(|| oom(()))?;
     let mut out = [0u8; select::MAX_VARYINGS];
     for (op, _) in m.instrs.iter().zip(live.iter()).filter(|(_, l)| **l) {
         if let ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Varying(loc), comps } = *op {

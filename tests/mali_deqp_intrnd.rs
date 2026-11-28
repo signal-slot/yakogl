@@ -47,13 +47,13 @@ const DIFFERS: &[&str] = &[];
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 /// The later refusals of the `dead_*` references, their dead int and bool
 /// values left out of the walk.
-const LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint): the
-/// `atan`.
-const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint) and its
+/// `atan`, in a replaced `gl_FragColor` store.
+const CONSTANT_FOLD: &str =
+    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 /// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
 /// lower-fsint): the fragment program compiles, and the link refuses the
 /// two stages' offsets of `c`.
@@ -70,12 +70,16 @@ const REFUSED: &[(&str, &str)] = &[
     ("bool_uniform_select_comb", CONTROL_FLOW),
     ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
-     * (mali-deqp-defects.md fix C) */
-    ("dead_bool_cmp_fs", LANECYCLE),
+     * (mali-deqp-defects.md fix C) was a straddling constant pair's split
+     * lanes; kept one pair since plan #387 mali-train-3c (mixprec2 M2-1,
+     * nir_fs.rs `walk_nodes`' `straddles`), its form is next */
+    ("dead_bool_cmp_fs", FS_OPERAND),
     ("dead_cond_fs", FS_OPERAND),
     ("dead_ivec_uniform_fs", FRAGCOLOR),
     ("int_uniform_lanes_fs", INT_VALUE),
-    ("trunc_atan_fs", ARITH),
+    /* its `atan` is in a `gl_FragColor` store a later one replaces (the
+     * same step, `replaced_colour_stores`): the last store's constant */
+    ("trunc_atan_fs", CONSTANT_FOLD),
     ("trunc_lane_fs", FRAGCOLOR),
 ];
 
@@ -118,7 +122,7 @@ fn bool_varying_lane_fs() {
 /// bool lanes and the statement `float(2) < float(4)` are dead; no integer
 /// op is left, only `FADD_IMM`/`FMA.v2f16` of the varyings and FAU constants.
 #[test]
-#[ignore = "refused: a back end defect (LaneCycle); pinned by refusals_pinned"]
+#[ignore = "refused: a fragment shader operand form; pinned by refusals_pinned"]
 fn dead_bool_cmp_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_bool_cmp_fs");
 }
@@ -157,7 +161,7 @@ fn int_uniform_lanes_fs() {
 /// `atan` of the lanes at fp32 (`FRCP`, the polynomial `FMA.f32` chain,
 /// `CSEL.u32.eq`, the sign put back with `LSHIFT_AND/OR.i32`).
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and abs (the atan); pinned by refusals_pinned"]
+#[ignore = "refused: a constant operation on a value that is not a finite normal float; pinned by refusals_pinned"]
 fn trunc_atan_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_atan_fs");
 }
