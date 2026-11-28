@@ -99,10 +99,10 @@ Host numbers are HOST-ONLY: the Linux OSAL runs no command stream, so only API e
 |---|---|---|
 | Transform feedback | GL core on the CPU for the three GPUs: the vertex shader runs for every captured vertex, with its texture look-ups on 2D, cube, 3D and 2D-array samplers (`src/shaderc/online/eval.rs` `TexelSource`, `src/gl/tf_capture.rs` `GlTexels`). Host `transform_feedback` 882 / 882; board: AM62P rows pass, gl_test 203 on the AM62P and the Pi 4 | `docs/es3/transform-feedback.md` |
 | Uniform blocks | host `tests/es3_ubo.rs` (dEQP `functional.ubo`, 2,032 cases); the GC7000 reads user blocks from memory with `load` (the four former link refusals pass on the host; the i.MX8MP constant-offset `load` run is open) | `docs/notes/gc-ubo-const-limit.md` |
-| Sized internal formats | the 35 colour formats of ES 3.0 table 3.2, converted at upload; the PowerVR samples every class but `RGB10A2`, and the V3D samples every class (`cc1c6ede`; `RGB10A2` in its own class since `03f4bbd9`, its 10/10/10/2 render surface `735e24e8` and `089cf587`, `docs/notes/v3d-rgb10a2.md`; its GL-core read-back and CPU blit are done on the host: glReadPixels decode `8428875e`, implementation read pair `654b0620`, blit `18d83492` `4082f91a` `019aa841`; host only, the Pi 4 run is pending); the GC7000UL samples eight more classes (`dc83be67`, `541975a2`: R11G11B10F, RGB9E5, RGB10A2UI, RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I) and samples RGBA32F/UI/I as two planes (`8f019dae`, `681b728b`, host-done, i.MX8MP run pending; R32I/UI and RG32I/UI are their own classes `GLES_TEXFMT_R32UI`/`R32I`/`RG32UI`/`RG32I` in the GL core since `d7d7357a`, sampled as `EXT_R32I` and `EXT_G32R32I` since `b5e04b14` (`GC_SAMPLED_TEXFMTS`), with texture attachment rows since `6c5b004f`; `docs/es3/gc-formats.md`) (ETC2 RGB now samples as `EXT_NONE`); host only, no board has run the V3D or GC7000UL classes | `docs/es3/sized-formats.md`, `docs/es3/pvr-formats.md`, `docs/es3/gc-formats.md` |
+| Sized internal formats | the 35 colour formats of ES 3.0 table 3.2, converted at upload; the PowerVR samples every class but `RGB10A2`, whose 10/10/10/2 unorm render-target class is built in its back end and compiler (`6ccf7fdc`: PBE pack A2R10B10G10, F16 accumulation, `tests/es3_pvr_rgb10a2_rt.rs`; beside another attachment refused by name) but not yet advertised by the GL core, which still stores the format as RGBA8 (`PVR_SAMPLED_TEXFMTS` in `src/backend.rs`, `docs/es3/pvr-formats.md` 10.1), and the V3D samples every class (`cc1c6ede`; `RGB10A2` in its own class since `03f4bbd9`, its 10/10/10/2 render surface `735e24e8` and `089cf587`, `docs/notes/v3d-rgb10a2.md`; its GL-core read-back and CPU blit are done on the host: glReadPixels decode `8428875e`, implementation read pair `654b0620`, blit `18d83492` `4082f91a` `019aa841`; host only, the Pi 4 run is pending); the GC7000UL samples eight more classes (`dc83be67`, `541975a2`: R11G11B10F, RGB9E5, RGB10A2UI, RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I) and samples RGBA32F/UI/I as two planes (`8f019dae`, `681b728b`, host-done, i.MX8MP run pending; R32I/UI and RG32I/UI are their own classes `GLES_TEXFMT_R32UI`/`R32I`/`RG32UI`/`RG32I` in the GL core since `d7d7357a`, sampled as `EXT_R32I` and `EXT_G32R32I` since `b5e04b14` (`GC_SAMPLED_TEXFMTS`), with texture attachment rows since `6c5b004f`; `docs/es3/gc-formats.md`) (ETC2 RGB now samples as `EXT_NONE`); host only, no board has run the V3D or GC7000UL classes | `docs/es3/sized-formats.md`, `docs/es3/pvr-formats.md`, `docs/es3/gc-formats.md` |
 | ETC2/EAC compressed formats | all ten ES 3.0 formats are accepted on the PowerVR, GC7000UL and V3D: four as blocks (the V3D mask holds their classes since #354), six decoded at upload (`src/gl/etc2.rs`, decoded against Mesa's outputs); the PowerVR samples its four block classes in a 2D array by layer on the native array copy (`81bfac76`, `tests/es3_pvr_etc_array.rs`); host only, no board has sampled a decoded class; native sampling of the six is a later item; host dEQP before/after at plan #354 (`docs/notes/etc2-eac.md` §7): the ETC2/EAC names that reach the GL calls go 2→10 on the V3D and 4→10 on the PowerVR and GC7000UL library, no case moves Pass→Fail, every picture verdict there is the host reading black | `docs/notes/etc2-eac.md`, `docs/es3/sized-formats.md` |
 | Occlusion queries | counted on the three back ends; board: AM62P passes, Pi 4 read 0 (gl_test 196) until `9b1ce2ff`, board rerun left | `docs/es3/occlusion-query.md` |
-| Integer colour render targets | PowerVR: all nineteen as a draw's one colour attachment (board: gl_test 200); host since: the int/uint outputs and the narrow colour output arrays pinned in the byte model (`4e59fb2a`, `tests/es3_pvr_int_output.rs`, `tests/es3_pvr_fragout_array.rs`), a partial colour mask keeps an integer target's masked channels through a frame load and `olchk` (`fea19063`, `tests/es3_pvr_int_mask.rs`), the compiler writes up to four outputs each in its target's `mrt_layout` place, an integer output beside another layout included (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), and the back end draws four colour targets (`e329c01a`); still refused by name: a draw with an integer attachment beside an attachment of another class unless every attachment shares one layout (`pvr_backend_draw`, `several_int_targets_drawn`), a blend variant of a multi-output program, and integer outputs past the four output registers (`src/pvr/backend.rs`, `src/shaderc/online/powervr/chain.rs`); the pixels are board work; V3D: all nineteen, the float ones and the ES 2.0 formats on any attachment, host only (`src/v3d/state.rs` `rt_format`, `tests/es3_int_rt_v3d.rs`); GC7000UL: 17 of the 19 (`0087345f`, `docs/es3/int-rt-gc.md`: RGBA16I/UI and RG32I/UI drawn through the 64-bit tiled shadow, RGBA32I/UI refused by name, no hardware format), host only | `docs/es3/pvr-formats.md` section 10, `docs/es3/int-rt-gc.md`, `docs/online-shaderc/v3d-backend.md` |
+| Integer colour render targets | PowerVR: all nineteen as a draw's one colour attachment (board: gl_test 200); host since: the int/uint outputs and the narrow colour output arrays pinned in the byte model (`4e59fb2a`, `tests/es3_pvr_int_output.rs`, `tests/es3_pvr_fragout_array.rs`), a partial colour mask keeps an integer target's masked channels through a frame load and `olchk` (`fea19063`, `tests/es3_pvr_int_mask.rs`), the compiler writes up to four outputs each in its target's `mrt_layout` place, an integer output beside another layout included (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), the back end draws four colour targets (`e329c01a`), an integer attachment beside one of another class or layout is drawn under the draw's mixed key, each attachment at its own registers, cleared and reloaded in a continued frame (`90452224`, `17ea6760`, `1e374558`, `802c2b35`: `int_targets_drawn` in `src/pvr/backend.rs`, `tests/es3_int_mixed_out_pvr.rs`, `tests/es3_pvr_mrt_load.rs`), and a mix of float classes gets its own key (`2a632a89`, `tests/es3_pvr_float_mix_gl.rs`); still refused by name (`src/pvr/target_keys.rs`, pinned list by list in `tests/es3_pvr_int_beside.rs`): in a mix, blending, a colour mask that keeps some channels, a `GL_NONE` draw buffer between targets, `SRGB8_ALPHA8` beside an integer attachment, more than the three draw buffers a mixed key carries (`SHC_MIXED_MAX_TARGETS`), and a layout past the pixel's four output registers; the pixels are board work; V3D: all nineteen, the float ones and the ES 2.0 formats on any attachment, host only (`src/v3d/state.rs` `rt_format`, `tests/es3_int_rt_v3d.rs`); GC7000UL: 17 of the 19 (`0087345f`, `docs/es3/int-rt-gc.md`: RGBA16I/UI and RG32I/UI drawn through the 64-bit tiled shadow, RGBA32I/UI refused by name, no hardware format), host only | `docs/es3/pvr-formats.md` section 10, `docs/es3/int-rt-gc.md`, `docs/online-shaderc/v3d-backend.md` |
 | `glBlitFramebuffer` | colour on the CPU, shared by the three back ends; depth on the CPU into a depth texture from a depth texture or renderbuffer (host only, `tests/es3_blit_ds.rs`); depth into a renderbuffer or the window, depth from the window, and all stencil refused by name | `src/gl/blit.rs`, RC8 |
 | sRGB | PowerVR renders and samples (board: gl_test 204); the GC7000UL renders and samples, host only (RC7); the V3D renders and clears it and samples it, host only (the `rt_format` row and the job words through the GL API, `1739830f`; B3, the first triangle, is a board check) | `docs/es3/srgb.md` |
 | Buffer mapping and pixel buffers | host; board: gl_test 205 on the AM62P and the Pi 4 | |
@@ -127,7 +127,7 @@ Host numbers are HOST-ONLY: the Linux OSAL runs no command stream, so only API e
 |---|---:|---|---|
 | texture | 1,351 | specification 467 (3D and 2D-array uploads and the `*_pbo` cases, many "Compile failed" at `sglrGLContext`), filtering 244 (3d 129, 2d_array 115), format 158 (150 "Failed to compile shader program"), units 120, shadow 108 (all `2d_array`), vertex 89 (3d 56), mipmap 85 (3d 64), swizzle 80 | RC15 3D textures, RC6 2D arrays, RC2 integer samplers, RC9 |
 | fragment_out | 583 | basic and array `int` / `uint` 456, array `float` 36, array `fixed` 12, random 79 ("Image comparison failed") | RC1 (integer targets beside another, partial masks), RC14 |
-| shaders | 410 | texture_functions 297 (compile refusals: `textureGrad`, `textureProjGrad`, offsets, `texelFetchOffset`; 38 `texturesize` "Got unexpected texture size"), builtin_functions 40 (`common.round` / `roundeven` 16, `modf` 24), precision 24 (`int` / `uint`: the program linked-failed before `3efd7b30`, builds now; host read-back is black), derivate 23 (15 are `texture.msaa4`, RC8), fragdepth 15 (compile), qualification_order 7, uniform_block 2, metamorphic 2 | RC13, RC8, RC16 |
+| shaders | 410 | texture_functions 297 (on the board: compile refusals of `textureGrad`, `textureProjGrad`, offsets, `texelFetchOffset`, fixed on the host since: 0 host refusals in `shaders.texture_functions` at `3e788de9`, HOST-ONLY, plan #325; 38 `texturesize` "Got unexpected texture size"), builtin_functions 40 (`common.round` / `roundeven` 16, `modf` 24), precision 24 (`int` / `uint`: the program linked-failed before `3efd7b30`, builds now: host dEQP 0 link failures, 24 before; host read-back is black), derivate 23 (15 are `texture.msaa4`, RC8), fragdepth 15 (compile; host dEQP 0 compile failures since `7bfac242`, 15 before), qualification_order 7, uniform_block 2, metamorphic 2 | RC13, RC8, RC16 |
 | fbo | 367 | color 147, render 68, completeness 56, msaa 34, invalidate 33, blit 19 (16 `blit.depth_stencil`), depth 10. 146 are `GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT` | RC1, RC8, RC17 |
 | attribute_location | 48 | `mixed.*` and `mixed_time.*` 28, `mixed_max_attributes.*` 20 (all fixed on the host in `381b0f09`, 9 unit tests pass; host dEQP `mixed_max_attributes.*` 24 / 24 pass at `e320630d`; whole `attribute_location` 274 pass / 0 fail / 0 NotSupported on `GPU=powervr`, `v3d` and `vivante` at `26d1c4a2`, HOST-ONLY; no board run) | Appendix A, task T4 |
 | vertex_arrays | 41 | packed `int2_10_10_10` in a buffer 20, `components{2,3}_{i,u}vec4` 21 | Appendix A, tasks T2 and T3 |
@@ -676,28 +676,33 @@ for in `docs/es3/shader-host-repro.md` (host run of all 20,616 cases at
 `70142d35`, HOST-ONLY): 267 refusals on failing cases in 6 reasons, none in the
 front end; 395 of the 645 are in its cause rows and 250 cannot be reproduced
 (main `396d667a` left no per-case list). The causes are back-end refusals
-(PowerVR texture look-ups 226, integer outputs from ALU results 24 (fixed, `3efd7b30`),
+(PowerVR texture look-ups, fixed on the host since: 0 host refusals in
+`shaders.texture_functions` at `3e788de9`, HOST-ONLY; integer outputs from ALU results 24 (fixed, `3efd7b30`),
 `gl_FragDepth` 15 (fixed on the host on all three back ends, `7bfac242`,
 `70a2050a`, `8a5da05e`; the board verdicts open)), the second and fourth draw buffer
 (RC14), multisample (RC8), the 63+ character reflection name (2, fixed, `06840143`, `83644bb2`) and values only a
 board can judge.
 
-The board's `shaders.texture_functions` failures (297) are mostly code
-generator refusals outside that corpus: the PowerVR refuses `textureGrad`,
-`textureProjGrad`, their offset forms, `texelFetchOffset` and integer results
-from 2D-array, cube and 3D samplers. `texturesize` (38) read a wrong size:
+The board's `shaders.texture_functions` failures (297) were mostly code
+generator refusals outside that corpus: `textureGrad`, `textureProjGrad`,
+their offset forms, `texelFetchOffset` and integer results from 2D-array,
+cube and 3D samplers. The PowerVR builds them all on the host now (`tf-offset`,
+`tf-grad` of plan #325): host dEQP `dEQP-GLES3.functional.shaders.texture_functions`
+has 0 refusals at `3e788de9` (HOST-ONLY, plan #325's meas-tex); the board
+verdicts are #313's. `texturesize` (38) read a wrong size:
 the compiler's stacked-array, cube, grid and native-copy sizes are fixed on the
 host (`tests/es3_pvr_texsize.rs`, the byte model over the draw's descriptor
 words), not yet run on a board; the three "with lod base" iterations of each
-case still need the bind to apply `GL_TEXTURE_BASE_LEVEL`, which no PowerVR
-bind does (`src/gl/draw.rs` `mip_levels_needed`), so the cases stay Fail on the
-board until that lands (`docs/es3/shader-host-repro.md` row 3).
+case take `GL_TEXTURE_BASE_LEVEL` from the bind since `4c0bcd77` (2D) and
+`349f989f` (cube and arrays, with `GL_TEXTURE_MIN_LOD` / `MAX_LOD`;
+`tests/es3_pvr_texlod.rs`), host only (`docs/es3/shader-host-repro.md` row 3).
 `builtin_functions.common.round` / `roundeven` (16) are fixed on the host
 (`tests/es3_shaderc_fold.rs`), not yet run on a board. `precision.{int,uint}`
-(24) did not link (fixed on the host, `3efd7b30`), `fragdepth` (15) did not
+(24) did not link (fixed on the host, `3efd7b30`: host dEQP `shaders.precision`
+has 0 link failures, 24 before, HOST-ONLY), `fragdepth` (15) did not
 compile (fixed on the host on all three back ends: `70a2050a` GC7000UL,
-`8a5da05e` V3D, `7bfac242` PowerVR; host dEQP 17 of 17 begin, 0 refusals,
-HOST-ONLY), not yet run on a board.
+`8a5da05e` V3D, `7bfac242` PowerVR; host dEQP `shaders.fragdepth` 17 of 17
+begin, 0 compile failures, 15 before, HOST-ONLY), not yet run on a board.
 
 ### RC14. MRT: three draw buffers
 
@@ -793,8 +798,9 @@ nothing cannot show the fix), `tests/es3_tex_filtering.rs` pins the binds.
 The V3D fills both (`18027de1`): `tmu_swizzle` composes the format's swizzle
 with `GlesTextureBind::swizzle` into the texture shader state, and
 `sampler().wrap_r` is `wrap(b.wrap_r)`; unit tests in `src/v3d/texture.rs`.
-Left, each a back-end site: PowerVR `build_tex_desc` (`swiz0..3`,
-`addrmode_w`; 3D itself is RC15), GC7000UL `texdesc_swizzle_*` and
+The PowerVR fills both (`2df189df`): `compose_tex_swizzle` into the texture
+state's `swiz0..3`, `wrap_r` into the third address mode (3D itself is RC15;
+`tests/es3_pvr_swizzle.rs`). Left, each a back-end site: GC7000UL `texdesc_swizzle_*` and
 `samp_wwrap`, plus V3D 3D sampling (the 3D look-up is fixed on the host, G6:
 `functional.samplers` 42 / 42 pass at `26d1c4a2`, HOST-ONLY; 32 V3D draws of
 `shaders.texture_functions.texture{,proj}grad{,offset}.*sampler3d_*` still answer
