@@ -5115,13 +5115,18 @@ fn build_common(
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
                     if let Some((gpu, bytes)) = super::native_cube::copy(t, rendered, single) {
+                        /* a one-level copy holds the base level alone
+                         * (native_cube::one_level_base), described as an
+                         * image of that level's extent: the TPU samples it
+                         * and textureSize(s, lod) is level base + lod's */
+                        let b = if single { super::native_cube::one_level_base(t) } else { 0 };
                         tb.type_ = GLES_TEXTYPE_CUBE_TWIDDLED_PROBE;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> b).max(1);
+                        tb.height = (t.height >> b).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }
@@ -5146,13 +5151,16 @@ fn build_common(
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
                     if let Some((gpu, bytes)) = super::native_array::copy(t, rendered, single) {
+                        /* a one-level copy holds the base level alone, as
+                         * the cube's above */
+                        let b = if single { super::native_cube::one_level_base(t) } else { 0 };
                         tb.type_ = GLES_TEXTYPE_2D_ARRAY_TWIDDLED;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> b).max(1);
+                        tb.height = (t.height >> b).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }

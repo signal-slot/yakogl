@@ -76,8 +76,10 @@ struct Entry {
     target_kick: u32,
     mem: OsalGpuMem,
     bytes: u32,
-    /// Level 0 alone ([`copy`]'s `single`).
+    /// One level alone ([`copy`]'s `single`).
     single: bool,
+    /// The level a one-level copy holds ([`one_level_base`]; 0 for a chain).
+    base: u32,
     used: u32,
 }
 
@@ -89,6 +91,7 @@ const EMPTY: Entry = Entry {
     mem: OsalGpuMem::ZERO,
     bytes: 0,
     single: false,
+    base: 0,
     used: 0,
 };
 
@@ -140,6 +143,21 @@ pub fn face_bytes(f: u32, bpp: u32, single: bool) -> u32 {
     (texels * bpp).next_multiple_of(FACE_ALIGN)
 }
 
+/// The level a one-level copy holds (cube and 2D array, [`copy`]'s and
+/// `gl::native_array::copy`'s `single`): the effective
+/// GL_TEXTURE_BASE_LEVEL (`gl::draw::bind_base_level`; ES 3.0.6 3.8.10: a
+/// sampler without a mipmap filter reads level_base, and GLSL ES 3.00 8.8's
+/// `textureSize(s, lod)` is level `level_base + lod`'s size), never past
+/// the levels the storage holds. A one-level copy is described as a
+/// one-level image of that level's extent with baselevel 0 (the draw sets
+/// the bind's width and height to it), so the TPU samples it and the
+/// shader sizes it from there. It was level 0 until fix-texsize-cubearray:
+/// dEQP-GLES3 texturesize cube and 2D-array "lod base" cases reported level
+/// 0's size on the AM62P.
+pub(crate) fn one_level_base(t: &GlTexture) -> u32 {
+    u32::from(super::draw::bind_base_level(t)).min(u32::from(t.chain_levels.max(1)) - 1)
+}
+
 /// Can this texture be copied? A square uncompressed cube with a CPU view.
 fn copyable(t: &GlTexture) -> bool {
     t.layers == 6 && t.width == t.height && t.width != 0 && !t.mem.cpu.is_null()
@@ -171,8 +189,9 @@ fn block_face(side: u32, bb: u32, levels: u32) -> (u32, [u32; 16]) {
 /// the copy; the caller then keeps the stacked image.
 ///
 /// `single`: the draw samples one level (no mipmap filter, or a one-level
-/// chain), so the copy is level 0 alone in one-level faces, which the
-/// backend describes as a one-level image; else the whole chain. A
+/// chain), so the copy is that level alone ([`one_level_base`], the base
+/// level) in one-level faces of its size, which the backend describes as a
+/// one-level image; else the whole chain from level 0. A
 /// full-chain copy under a one-level sampler lets the TPU's min/mag choice
 /// (made on the clamped LOD, which a one-level image's maxlod of 1.0 keeps
 /// honest) walk into levels the texture never had: AM62P native arm at
@@ -182,7 +201,9 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
     if !copyable(t) {
         return None;
     }
-    let f = t.width;
+    /* the level the copy starts at: the base level of a one-level copy */
+    let b = if single { one_level_base(t) } else { 0 };
+    let f = (t.width >> b).max(1);
     let bpp = gles_texfmt_bytes(t.texfmt);
     let p = physical_side(f);
     /* the TPU's chain, to 1x1 of the face's power-of-two side, and the
@@ -205,6 +226,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
             && e.target_kick == target_kick
             && e.bytes == bytes
             && e.single == single
+            && e.base == b
         {
             return Some((e.mem.gpu, bytes));
         }
@@ -245,8 +267,12 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
         let have = (t.chain_levels.max(1) as u32).min(chain);
         for face in (0..6u32).filter(|_| t.block_bytes != 0) {
             for l in 0..have {
-                let (s, gw, gh) = compressed_face_base(t, l, face);
-                let n = gw as usize * gh as usize * t.block_bytes as usize;
+                /* the storage's level b + l; a base level's grid may be
+                 * padded wider than the TPU's one-level walk of its extent
+                 * (Morton order: the walk's blocks come first) */
+                let (s, gw, gh) = compressed_face_base(t, b + l, face);
+                let n =
+                    (gw as usize * gh as usize * t.block_bytes as usize).min((layer - block_off[l as usize]) as usize);
                 let d = (face * layer + block_off[l as usize]) as usize;
                 core::ptr::copy_nonoverlapping(src.add(s), dst.add(d), n);
             }
@@ -259,7 +285,8 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
                 let lvl = face * layer + level_texel_off(p, l) * bpp;
                 for y in 0..n {
                     for x in 0..n {
-                        let s = t.level_off[l as usize] + ((face * n + y) * pitch + x) * bpp;
+                        /* the storage's level b + l (b > 0: a one-level copy) */
+                        let s = t.level_off[(b + l) as usize] + ((face * n + y) * pitch + x) * bpp;
                         let d = lvl + twiddle_index(x, y, np, np) * bpp;
                         core::ptr::copy_nonoverlapping(src.add(s as usize), dst.add(d as usize), bpp as usize);
                     }
@@ -274,6 +301,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
     e.target_kick = target_kick;
     e.bytes = bytes;
     e.single = single;
+    e.base = b;
     e.used = *tick;
     // SAFETY: single-threaded by contract.
     unsafe { *COPIES.get() = COPIES.get().wrapping_add(1) };
