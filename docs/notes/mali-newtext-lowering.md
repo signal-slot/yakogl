@@ -96,6 +96,8 @@ Cases covered by earlier references:
 Cases drawn here (9):
 
 - `ftl_struct_in_array_both`: `struct_in_array.mat4_mat2_both`, 3 cases.
+  At main `7183f6713` (after train 3b) the pair refuses "an integer or
+  boolean value" before this text; `tests/mali_deqp_newtext.rs` pins that.
 - `ftl_struct_in_array_fs`: `struct_in_array.mat4_mat2_fragment`, 3 cases.
 - `ftl_nested_initial`: `value.initial.{get_uniform,render}.nested_structs_arrays.mat4_mat2_fragment`,
   2 cases.
