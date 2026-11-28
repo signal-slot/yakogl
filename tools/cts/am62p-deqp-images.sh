@@ -75,6 +75,13 @@
 #                 resolved .config (check-deqp-images.py --pvr-instance-divisor):
 #                 a dropped Kconfig dependency cannot leave a software-path
 #                 image under the hardware arm's name.
+#   YAKOGL_MSAA_FBO  optional, 0 or 1: -DCONFIG_YAKOGL_MSAA_FBO=n/y for every image,
+#                 appended after the module's arguments so it wins (unset: as before,
+#                 y for gles3 and the Kconfig default n for gles2): the crate's
+#                 msaa-fbo feature, GL_MAX_SAMPLES 4 on the PowerVR. When set it is
+#                 printed on stderr ("YAKOGL_MSAA_FBO=<v>") and in each image's log,
+#                 and an image whose resolved .config does not carry the asked
+#                 value is not built (rc=msaa-mismatch). Unset changes no argument.
 #   driver/src/fw/pvr_fw_blob.h in this checkout: generated from the board's
 #                 firmware by driver/tools/mkfwblob.sh, never committed
 set -euo pipefail
@@ -116,6 +123,11 @@ rows() {
         { n++; lab = (l != "") ? l : "img" n "-" tag
           printf "%d\t%s\t%d\t%s\t%s\n", n, lab, (l != ""), (c != "" ? c : "-"), $0; l = ""; c = "" }' "$1"
 }
+case "${YAKOGL_MSAA_FBO:-}" in
+    '' | 0 | 1) ;;
+    *) die "YAKOGL_MSAA_FBO must be 0 or 1, not '$YAKOGL_MSAA_FBO'" ;;
+esac
+[ -n "${YAKOGL_MSAA_FBO:-}" ] && echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$YAKOGL_MSAA_FBO (-DCONFIG_YAKOGL_MSAA_FBO=$([ "$YAKOGL_MSAA_FBO" = 1 ] && echo y || echo n))" >&2
 if [ "$DRY" = 1 ]; then
     rows "$FILTERS" | while IFS=$'\t' read -r n lab _ conf filt; do
         in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
@@ -170,6 +182,14 @@ case "${DEQP_PVR_INSTANCE_DIVISOR:-}" in
     1) MODARGS="$MODARGS -DCONFIG_YAKOGL_PVR_INSTANCE_DIVISOR=y"; IDIV=y ;;
     *) die "DEQP_PVR_INSTANCE_DIVISOR must be 0 or 1, not '$DEQP_PVR_INSTANCE_DIVISOR'" ;;
 esac
+# after the module's arguments: the last -D of a symbol wins, so 0 can turn off the gles3 default
+MSAA=
+case "${YAKOGL_MSAA_FBO:-}" in
+    '') ;;
+    0) MSAA=n ;;
+    1) MSAA=y ;;
+esac
+[ -n "$MSAA" ] && MODARGS="$MODARGS -DCONFIG_YAKOGL_MSAA_FBO=$MSAA"
 [ -f "$DEQP_WORK/build/modules/$DEQP_MODULE/libdeqp-$DEQP_MODULE-package.a" ] || die "$DEQP_WORK has no $DEQP_MODULE stage 1 (cts-build-zephyr.sh MODULE=$DEQP_MODULE)"
 
 unset DEQP_GL_CONFIG_NAME
@@ -188,6 +208,12 @@ rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
         python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" ${conf:+--ms4} \
             $([ "$DEQP_MODULE" = gles3 ] && echo --gles3) ${IDIV:+--pvr-instance-divisor} \
             >> "$B.log" 2>&1 || rc=not-conformance
+    fi
+    # YAKOGL_MSAA_FBO set: the resolved .config must carry it (y: the msaa-fbo feature)
+    if [ "$rc" = 0 ] && [ -n "$MSAA" ]; then
+        if grep -qx 'CONFIG_YAKOGL_MSAA_FBO=y' "$B/zephyr/.config"; then got=y; else got=n; fi
+        echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$YAKOGL_MSAA_FBO resolved CONFIG_YAKOGL_MSAA_FBO=$got" >> "$B.log"
+        [ "$got" = "$MSAA" ] || rc=msaa-mismatch
     fi
     # no zephyr.bin (a failed build) makes sha256sum fail; pipefail with set -e would end the sweep
     bin=$(sha256sum "$B/zephyr/zephyr.bin" 2>/dev/null | cut -c1-16) || bin=
