@@ -59,7 +59,10 @@ reboot to ssh and so INCLUDES the per-entry boot (Linux's 19-37 s plus the Zephy
 bounded by 1500 s) and it carries the boot the same way; either way the failure-name pages are not in it: the
 measured rate already carries the boot, so with a measured rate do not also pass --overhead for boot (the
 estimate of an entry of few cases is high, of many cases about right). --scale does not apply to measured rates.
---no-board-rates drops this step (the Pi 4 model as before).
+--no-board-rates drops this step (the Pi 4 model as before). A refused X2 jump ('rc=3 verdict=refused', board.sh
+wrote jump=refused and no t_reboot) did not run: it gives no rate and no fail fraction and is named on a '# note:'
+line. A done line without a numeric back_after reads the slice's optional eNN.meta.txt (a return seen only over
+ssh, 'ping n/a' in its timeline: 'ssh back <n>s', else t_back - t_reboot, else lost=), as imx8mp-gles3-times.py does.
 
 --pages adds the page cost to every estimate: a failing entry is run again once per page of 6 failing-case CRCs
 (imx8mp-gles3-board.sh), each page boot costing --page-seconds (default 91.8, the mean page time of the three
@@ -91,8 +94,33 @@ SLICE_NAME = re.compile(r'(\d{4}-\d{2}(?:-\d{2})?)-imx8mp-gles3-(x2-)?([0-9a-f]{
 # an entry's verdict line: 'board.sh imx8mp e<NN> ... verdict=done ... back_after=<n>s' (the Verdin i.MX8MP) or
 # 'board.sh x2 e<NN> ...' (the Armadillo-X2; board.sh's X2 targets are x2, x2-console, x2-display, as in
 # imx8mp-gles3-merge.py's board_of). An e<NN>-p<page> page line does not match: the digits are followed by '-'.
-# Groups: 1 board name, 2 entry index, 3 back_after seconds.
-VERDICT_LINE = re.compile(r'^board\.sh (imx8mp\S*|x2\S*) e(\d+) .*verdict=done.* back_after=(\d+)s')
+# Groups: 1 board name, 2 entry index, 3 verdict word, 4 the rest of the line (back_after=<n>s, or '?s' when the
+# run wrote no t_back or t_reboot).
+VERDICT_LINE = re.compile(r'^board\.sh (imx8mp\S*|x2\S*) e(\d+) .*?\bverdict=(\S+)(.*)$')
+BACK_AFTER = re.compile(r'\bback_after=(\d+)s')
+
+
+def meta_time(p):
+    """seconds of a return from a board.sh meta.txt (the optional eNN.meta.txt of a slice directory), or None.
+
+    A refused jump (jump=refused, or refused_rc without t_reboot) and a run that did not come back (no back=1)
+    have no time. A return seen only over ssh ('ping n/a' in the timeline, lost=<t> and back=1) is an ordinary
+    return timed from the fields it has: 'ssh back <n>s' of the timeline, else t_back - t_reboot, else lost=
+    (the ping loss, a lower bound); the ping fields are never needed. The same rule as imx8mp-gles3-times.py."""
+    if not os.path.isfile(p):
+        return None
+    kv = {}
+    for l in open(p, errors='replace'):
+        k, _, v = l.rstrip('\n').partition('=')
+        kv[k] = v
+    if kv.get('jump', '').startswith('refused') or ('refused_rc' in kv and 't_reboot' not in kv) or kv.get('back') != '1':
+        return None
+    m = re.search(r'\bssh back (\d+)s', kv.get('timeline', ''))
+    if m:
+        return int(m.group(1))
+    if kv.get('t_back', '').isdigit() and kv.get('t_reboot', '').isdigit():
+        return int(kv['t_back']) - int(kv['t_reboot'])
+    return int(kv['lost']) if kv.get('lost', '').isdigit() else None
 
 
 def board_tag(name):
@@ -241,12 +269,28 @@ def board_rates(glob_pat, entry_groups):
     for d, sl in dirs:
         mine = set()
         v = os.path.join(d, 'verdicts.txt')
+        refused = set()
         for l in open(v):
             m = VERDICT_LINE.match(l)
-            if m and int(m.group(2)) not in sec:
-                i = int(m.group(2))
-                sec[i] = (int(m.group(3)), sl, board_tag(m.group(1)))
-                mine.add(i)
+            if not m or int(m.group(2)) in sec:
+                continue
+            i = int(m.group(2))
+            if m.group(3) == 'refused':
+                # a refused jump (rc=3 verdict=refused): the board was not rebooted and nothing ran, so the entry
+                # has no rate and no fail fraction (neither a pass nor a crash); a later line of it may still count
+                refused.add(i)
+                continue
+            if not m.group(3).startswith('done'):
+                continue   # lost, not_back, failed, ...: no time sample
+            b = BACK_AFTER.search(m.group(4))
+            t = int(b.group(1)) if b else meta_time(os.path.join(d, 'e%02d.meta.txt' % i))
+            if t is None:
+                continue
+            sec[i] = (t, sl, board_tag(m.group(1)))
+            mine.add(i)
+        for i in sorted(refused - mine):
+            notes.append('%s: e%02d refused (verdict=refused, the board was not rebooted): no measured rate'
+                         % (os.path.basename(d), i))
         r = os.path.join(d, 'results.tsv')
         if os.path.exists(r):
             for l in open(r):
