@@ -23,8 +23,9 @@
 //!
 //! Packets of the dumps the modules do not model are in
 //! [`KNOWN_WORD_GAPS`], each with its reason. `LINE_WIDTH`, `POINT_SIZE` and
-//! `BLEND_CCOLOR` have a `PacketSpec` in `draw71` (the `gap_*` tests assert
-//! it); the shape tests hold the reference's values. `draw71::translate`
+//! `BLEND_CCOLOR` have a `PacketSpec` in `draw71`: the `gap_*` tests pack
+//! them with the reference's values and compare the bytes with the dumps'
+//! packets (`translate` sends none of the three). `draw71::translate`
 //! packs `Z updates enable` 0 under GL_EQUAL, as Mesa does (3f499a50), so
 //! `depth_equal_z_updates_off` runs the draw with the depth mask on, as GL
 //! has it, and matches the reference.
@@ -977,26 +978,69 @@ fn assert_modelled(packet: &str) {
     );
 }
 
-/// GAP (draw71, `LINE_WIDTH`): gl_primswide.clif has Line width 2.0, 4.0 and
-/// 2.0 at its three line draws; draw71 has no packet for it (the width goes
-/// from fill71's `DrawIn::line_width` to the C job's state).
+/// The packed bytes read back through the layouts are the dump's packet,
+/// label for label and value for value.
+fn assert_packs_as(bytes: &[u8], dump: &Pk, what: &str) {
+    let sorted = |p: &Pk| {
+        let mut f = p.fields.clone();
+        f.sort();
+        (p.name.clone(), f)
+    };
+    assert_eq!(sorted(&decode(bytes)), sorted(dump), "{what}");
+}
+
+/// `LINE_WIDTH` (draw71's `LineWidth`): gl_primswide.clif has Line width
+/// 1.0 at the points and 2.0, 4.0 and 2.0 at its three line draws. Each
+/// packs as the reference's packet: opcode 105 and the f32, as Mesa's
+/// v3dx_emit packs glLineWidth.
 #[test]
 fn gap_line_width_packet() {
     assert_modelled("LINE_WIDTH");
+    let jobs = gl_jobs("gl_primswide");
+    let dump = named(&jobs[0], "LINE_WIDTH");
+    let widths = [1.0f32, 2.0, 4.0, 2.0];
+    assert_eq!(dump.len(), widths.len(), "gl_primswide.clif: one LINE_WIDTH per draw");
+    for (w, d) in widths.into_iter().zip(dump) {
+        assert_packs_as(&draw71::LineWidth { width: w }.pack(), d, "gl_primswide.clif: LINE_WIDTH");
+    }
+    assert_eq!(draw71::LineWidth { width: 2.0 }.pack(), [105, 0x00, 0x00, 0x00, 0x40]);
+    assert_eq!(draw71::LineWidth { width: 4.0 }.pack(), [105, 0x00, 0x00, 0x80, 0x40]);
 }
 
-/// GAP (draw71, `POINT_SIZE`): gl_primswide.clif has Point Size 1.0 at each
-/// draw (the 16.0 is the shader's gl_PointSize, which the 7.1 table refuses:
-/// backend71's "a vertex program writing gl_PointSize").
+/// `POINT_SIZE` (draw71's `PointSize`): gl_primswide.clif has Point Size 1.0
+/// at each draw (the 16.0 is the shader's gl_PointSize, which is not this
+/// packet). It packs as the reference's packet: opcode 104 and the f32.
 #[test]
 fn gap_point_size_packet() {
     assert_modelled("POINT_SIZE");
+    let jobs = gl_jobs("gl_primswide");
+    let dump = named(&jobs[0], "POINT_SIZE");
+    assert_eq!(dump.len(), 4, "gl_primswide.clif: one POINT_SIZE per draw");
+    let bytes = draw71::PointSize { size: 1.0 }.pack();
+    for d in dump {
+        assert_packs_as(&bytes, d, "gl_primswide.clif: POINT_SIZE");
+    }
+    assert_eq!(bytes, [104, 0x00, 0x00, 0x80, 0x3f]);
 }
 
-/// GAP (draw71, `BLEND_CCOLOR`): gl_blendsub.clif sends the constant colour
-/// (0 here); draw71 has no packet for it (fill71 passes the F16 words to
-/// the C job's state).
+/// `BLEND_CCOLOR` (draw71's `BlendCcolor`): gl_blendsub.clif and
+/// gl_primswide.clif send the constant colour (0, no glBlendColor in the
+/// shapes). It packs as the reference's packet: opcode 86 and four F16
+/// words, red lowest; a word keeps its own 16 bits.
 #[test]
 fn gap_blend_ccolor_packet() {
     assert_modelled("BLEND_CCOLOR");
+    let zero = draw71::BlendCcolor { red: 0, green: 0, blue: 0, alpha: 0 }.pack();
+    for shape in ["gl_blendsub", "gl_primswide"] {
+        let jobs = gl_jobs(shape);
+        let dump = named(&jobs[0], "BLEND_CCOLOR");
+        assert!(!dump.is_empty(), "{shape}.clif has BLEND_CCOLOR");
+        for d in dump {
+            assert_packs_as(&zero, d, "BLEND_CCOLOR");
+        }
+    }
+    assert_eq!(zero, [86, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // 1.0, 0.5, 0.25, 1.0 as half floats
+    let c = draw71::BlendCcolor { red: 0x3c00, green: 0x3800, blue: 0x3400, alpha: 0x3c00 }.pack();
+    assert_eq!(c, [86, 0x00, 0x3c, 0x00, 0x38, 0x00, 0x34, 0x00, 0x3c]);
 }
