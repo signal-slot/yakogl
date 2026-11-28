@@ -340,7 +340,7 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 
 | Reference | dEQP case | Text | fs words |
 |---|---|---|--:|
-| `ftl_struct_in_array_both` | uniform_api.info_query.struct_in_array.mat4_mat2_both (+2) | FragmentTooLarge | 131 |
+| `ftl_struct_in_array_both` | uniform_api.info_query.struct_in_array.mat4_mat2_both (+2) | IntValue (FragmentTooLarge before 00ec223e2, vsuarr VA1) | 131 |
 | `ftl_struct_in_array_fs` | uniform_api.info_query.struct_in_array.mat4_mat2_fragment (+2) | FragmentTooLarge | 128 |
 | `ftl_nested_initial` | uniform_api.value.initial.get_uniform.nested_structs_arrays.mat4_mat2_fragment (+1) | FragmentTooLarge | 152 |
 | `ftl_random20` | uniform_api.random.20 | FragmentTooLarge | 153 |
