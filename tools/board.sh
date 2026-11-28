@@ -279,7 +279,10 @@
 #                      imx95: optional in the same way (U-Boot's and the
 #                      image's LPUART1); unset, the record is the BBM GPRs'
 #                      x2: optional in the same way (UART2, the board's own
-#                      USB serial adapter), for a kexec-dev run; nanopc-t6:
+#                      USB serial adapter; also rfc2217://host:port), for a
+#                      kexec-dev run; a bridge held by another client is retried
+#                      X2_CONSOLE_WAIT s, then X2_CONSOLE_LOG or a
+#                      verdict-console=unavailable line; nanopc-t6:
 #                      the host's tty on the debug UART, or
 #                      rfc2217://<host>:<port> of the network serial adapter
 #                      on it (the runner opens that session through
@@ -331,6 +334,10 @@
 #                      (imx95: refused, the image reads no selector); x2: w1 =
 #                      0x5345<SEL> in LPGPR2 (SEL=4272 is gl_test case 222's
 #                      dtpu page, SEL=0x1000 / 0x1004 glmark2's PERF pages 0 / 4)
+#   X2_CONSOLE_LOG     x2: a file an outside tool (the farm's serial tool) fills with
+#                      the console; read when BOARD_UART's bridge is held or refused
+#                      (or unset): what it gains from the run's start is console.txt
+#   X2_CONSOLE_WAIT    x2: seconds a held bridge is retried (default 30)
 #   X2_STOP_APPS       x2: 1 stops the running containers for the run (above)
 #   X2_STOP_CONTAINERS x2: the same as X2_STOP_APPS (above)
 #   X2_TOOLS           x2: the directory of kexec_zephyr and snvs_lpgpr (default
@@ -713,7 +720,7 @@ uart_is_bridge() { uart_is_rfc2217 || [[ $BOARD_UART =~ ^[^/:]+:[0-9]+$ ]]; }
 # tools/uart_rfc2217.py at the board's console speed; the address is never
 # printed or recorded (<BOARD_UART>, <uart-bridge>).
 uart_is_rfc2217() {
-    case "$BOARD" in pi4 | am62p | imx8mp) [[ ${BOARD_UART:-} =~ ^rfc2217://[^/:]+:[0-9]+$ ]] ;; *) return 1 ;; esac
+    case "$BOARD" in pi4 | am62p | imx8mp | x2) [[ ${BOARD_UART:-} =~ ^rfc2217://[^/:]+:[0-9]+$ ]] ;; *) return 1 ;; esac
 }
 # uart_rfc2217_hp: host:port of an rfc2217:// BOARD_UART
 uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
@@ -2412,7 +2419,7 @@ run_kexec() {
         esac
         # the console is opt-in (BOARD_UART): probed before the board is touched
         UCAP=0
-        if [ -n "${BOARD_UART:-}" ] && [ "$VERB" != stage ]; then UCAP=1; pi4_uart_free; fi
+        if [ "$VERB" != stage ]; then x2_console_prepare; fi
         take_lock
         common_prechecks
         kexec_x2
@@ -2824,6 +2831,70 @@ x2_stage_finish() {
     exit 0
 }
 
+# x2_console_prepare: the x2 console, before the board is touched. UCAP=1 when
+# BOARD_UART answers (a bridge: probed, a held one retried for X2_CONSOLE_WAIT
+# seconds, default 30, every 3 s). A bridge that stays held or refused (the
+# farm's serial tool holds its one connection) is not fatal: X2_CONSOLE_LOG=<file>
+# (written by an outside tool) is read for the record instead, else one
+# "verdict-console=unavailable" line says the run has no console. A local
+# device keeps pi4_uart_free's checks. X2_CONSOLE_LOG alone (no BOARD_UART) is
+# read the same way.
+X2_CLOG=; X2_CLOG_OFF=0
+x2_console_prepare() {
+    local rc=0 waited=0 wait=${X2_CONSOLE_WAIT:-30} why
+    UCAP=0
+    case $wait in '' | *[!0-9]*) die "X2_CONSOLE_WAIT='$wait': whole seconds" 2 ;; esac
+    if [ -n "${BOARD_UART:-}" ]; then
+        if ! uart_is_bridge; then UCAP=1; pi4_uart_free; return 0; fi
+        uart_cli_set
+        if [ "$DRY" = 1 ]; then
+            echo "DRY host\$ python3 tools/$(uart_is_rfc2217 && echo uart_rfc2217.py || echo am62p_netboot_uart.py) probe $(uart_shown)   # held or refused: retried <= ${wait} s, then X2_CONSOLE_LOG if set, else verdict-console=unavailable"
+            UCAP=1; return 0
+        fi
+        while :; do
+            rc=0
+            if uart_is_rfc2217; then "${UART_CLI[@]}" probe "$BOARD_UART" "${UART_TAIL[@]}" 2> >(scrub >&2) || rc=$?
+            else "${UART_CLI[@]}" probe "$BOARD_UART" 2> >(scrub >&2) || rc=$?; fi
+            [ "$rc" = 0 ] && { UCAP=1; return 0; }
+            [ "$waited" -ge "$wait" ] && break
+            sleep 3; waited=$((waited + 3))
+        done
+        case $rc in
+        3) why="the bridge refused the connection" ;;
+        4) why="the bridge is busy (another client holds it)" ;;
+        5) why="the bridge accepted and closed at once" ;;
+        *) why="the bridge probe failed (rc $rc)" ;;
+        esac
+        why="$why, after ${waited} s"
+    else
+        why="BOARD_UART was not set"
+    fi
+    if [ -n "${X2_CONSOLE_LOG:-}" ]; then
+        if [ "$DRY" = 1 ]; then
+            echo "DRY host\$ console from X2_CONSOLE_LOG (a file an outside tool writes): the bytes it gains from the jump on become <rundir>/console.txt"
+            return 0
+        fi
+        [ -f "$X2_CONSOLE_LOG" ] || die "X2_CONSOLE_LOG is not a file (the outside tool has not created it)"
+        X2_CLOG=$X2_CONSOLE_LOG
+        X2_CLOG_OFF=$(wc -c < "$X2_CLOG")
+        [ -n "${BOARD_UART:-}" ] && note "console: $why; reading X2_CONSOLE_LOG instead (from byte $X2_CLOG_OFF)" >&2
+        return 0
+    fi
+    [ -n "${BOARD_UART:-}" ] || return 0   # no console asked for: as before
+    NO_CONSOLE_WHY="$why; X2_CONSOLE_LOG not set"
+    echo "verdict-console=unavailable board=x2 why=$NO_CONSOLE_WHY: the run goes on without a console record"
+}
+
+# x2_console_log_read: the lines X2_CONSOLE_LOG gained since the run began into
+# console.txt ("HH:MM:SS line", stamped with the time of this read: the file
+# carries none)
+x2_console_log_read() {
+    [ -n "$X2_CLOG" ] || return 0
+    local now; now=$(date +%T)
+    tail -c +"$((X2_CLOG_OFF + 1))" "$X2_CLOG" | tr -d '\r' | sed "s/^/$now /" > "$RD/console.txt"
+    meta console "X2_CONSOLE_LOG: $(wc -l < "$RD/console.txt") lines read from the outside tool's file"
+}
+
 kexec_x2() {
     local t0 rec rc out why
     x2_stage_steps
@@ -2862,6 +2933,7 @@ kexec_x2() {
         x2_apps_back "the refusal" "$X2_APPS_JUMPED"
         stop_cap
         if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
+        x2_console_log_read
         finish
         ;;
     esac
@@ -2886,6 +2958,7 @@ kexec_x2() {
     fi
     stop_cap
     if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
+    x2_console_log_read
     finish
 }
 
