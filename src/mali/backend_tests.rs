@@ -1267,8 +1267,16 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("R32F storage", why(&tex(|t| t.format = backend::GLES_TEXFMT_R32F)), built),
             ("a 16x16 chain of 5 levels, in place", why(&tex(|t| (t.mip_filter, t.mip_levels) = (1, 5))), built),
             (
-                "a chain of an NPOT image",
+                "a chain of an NPOT image: in place (docs/notes/mali-npot-mip.md)",
                 why(&tex(|t| (t.width, t.stride_texels, t.mip_levels) = (12, 16, 2))),
+                built,
+            ),
+            (
+                "a chain of an NPOT 2D array",
+                why(&tex(|t| {
+                    (t.type_, t.layers, t.width, t.height, t.stride_texels, t.mip_levels) =
+                        (backend::GLES_TEXTYPE_2D_ARRAY, 2, 12, 32, 16, 2)
+                })),
                 not_built(NOT_BUILT_TEXTURE_NPOT_CHAIN),
             ),
             ("mirrored repeat", why(&tex(|t| t.wrap_t = backend::GLES_WRAP_MIRRORED_REPEAT)), built),
@@ -5795,4 +5803,53 @@ fn a_volume_s_grid_is_copied_slice_under_slice() {
     }
     let p = tex.plane(0, 0);
     assert_eq!((p.pointer, p.slice_stride, p.size), (lv.gpu, 4 * 64, 5 * 4 * 64));
+}
+
+/// D-NPOTMIP (docs/notes/mali-npot-mip.md): the chain of a single
+/// non-power-of-two 2D image as the GL core lays it out once
+/// `npot_mip_chains` holds for it (`chain_layout_npot`: level l is
+/// `max(w >> l, 1)` x `max(h >> l, 1)` on level 0's pitch, every level on a
+/// 64-byte boundary) is described in place, trilinear, every level, as
+/// panfrost builds glmark2 refract's 1600x1200 texture (11 levels).
+#[test]
+fn an_npot_2d_chain_is_described_in_place_level_by_level() {
+    /* (w, h, the pitch in texels on 64 bytes, GL's levels by the floor rule) */
+    let shapes = [(1600u32, 1200u32, 1600u32, 11u8), (24, 40, 32, 6), (1024, 512, 1024, 11)];
+    for (w, h, stride, levels) in shapes {
+        let pitch = u64::from(stride) * 4;
+        /* the GL core's offsets: the next 64-byte boundary after each level */
+        let mut off = Vec::new();
+        let mut at = 0u64;
+        for l in 0..u32::from(levels) {
+            at = at.next_multiple_of(64);
+            off.push(at);
+            at += u64::from((h >> l).max(1)) * pitch;
+        }
+        let t = backend::GlesTextureBind {
+            format: backend::GLES_TEXFMT_RGBA8,
+            layers: 1,
+            base_gpu: 0x10_0000,
+            width: w,
+            height: h,
+            stride_texels: stride,
+            bytes: at as u32,
+            min_linear: 1,
+            linear_filter: 1,
+            mip_filter: 2,
+            mip_levels: levels,
+            ..backend::GlesTextureBind::ZERO
+        };
+        let mut data_m = vec![0u8; 0x1000];
+        let tex = {
+            let mut data = Pool::new("data", 0x20_0000, &mut data_m).unwrap();
+            texture_of(Some(&t), &mut data).unwrap_or_else(|e| panic!("{w}x{h}: {e:?}"))
+        };
+        assert_eq!((tex.width, tex.height, tex.levels, tex.faces), (w, h, u32::from(levels), 1), "{w}x{h}");
+        assert_eq!(tex.mipmap, MipmapMode::TRILINEAR, "{w}x{h}");
+        for (l, &o) in off.iter().enumerate() {
+            let lv = tex.level[l];
+            assert_eq!(lv.gpu, t.base_gpu + o, "{w}x{h} level {l}: in place, not copied");
+            assert_eq!(u64::from(lv.row_stride), pitch, "{w}x{h} level {l} keeps level 0's pitch");
+        }
+    }
 }
