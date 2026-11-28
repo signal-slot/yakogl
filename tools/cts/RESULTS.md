@@ -623,35 +623,39 @@ areas are 31.5 MiB each.
 
 The 76 rows of `tools/cts/mali-gles2-tree.txt` (the NanoPC-T6's rows), one
 image per row, built by `tools/cts/imx95-deqp-images.sh` from origin/main
-`92344e4d` (image build string `92344e4d`, `-DYAKOGL_WERROR=ON`, the pinned
-`MALI_CSFFW`, stage 1 `tools/cts/deps-env.sh --build DEQP_WORK --board
-verdin_imx95`). `92344e4d` holds the Mali compiler trains (intval-rest,
-fclane-lower-1, train 2, train 3a) and the same `src/shaderc/online/mali/`,
-`src/mali/` and deqp sample as main `20d1abf7`. It is the last main commit
-before `110080eb`, whose second `vivante-st` line in `capi/Cargo.toml` stops
-cargo from reading the manifest. Each image was staged by the module's Linux
-as `/var/yakogl/row.bin` on the eMMC's root file system (md5 against the
+`bb51b3aa` (image build string `bb51b3aa0` in every `.built` line and every
+`vi95_deqp: build` line, `-DYAKOGL_WERROR=ON`, the pinned `MALI_CSFFW`, stage
+1 `tools/cts/deps-env.sh --build DEQP_WORK --board verdin_imx95`). Since the
+previous whole tree (`92344e4d`), `src/shaderc/online/mali/` gained the
+vertex loop unrolling (lower-vsloop), the FS int and bool shapes of
+deqp_fsint, the fp32 fold of a mediump shader's highp constant trees, the
+vsuarr VA1/VA2 and vsunif V3 shapes, lower-train-2 and two varying and uniform
+lane fixes. Each image was staged by the module's Linux as
+`/var/yakogl/row.bin` on the eMMC's root file system (md5 against the
 host's, after dropping the page cache), and the module's U-Boot started it
 through the installed one-shot hook of `tools/board.sh imx95` (`yako_once`,
 `yako_src=mmc`: `ext4load mmc 0:2 0xd0000000`, `dcache off; icache flush; go
 0xd0000000`). There was one reboot per row, and the boot partitions and
 `bootcmd` were not written. The verdicts are from the UART_3 console (the
-BBM record cannot be read under the module's kernel). The previous whole
-tree, from images built at `e63ab28e` in six hand-typed sessions
-(2026-11-24/25), had 11,435 pass, 5,233 fail, 494 not supported and 3
-quality warnings (`tools/cts/log/*-imx95-gles2-S*-e63ab28e/`).
+BBM record cannot be read under the module's kernel). The whole console of
+the session was kept: read from the serial bridge in contiguous byte ranges,
+split per row at the hook's `yakogl-netboot: once=<label>` line, redacted
+(`imx95-redact-check.py --fix`, then `--check` clean), and turned into six
+slices (S1a, S1b, S2, S3a, S3b, S4) by `imx95-rows-tsv.py` and
+`imx95-uart-slice.py`; `mali-deqp-tally.py --check-cover` passes over the
+six. One range of 22,908 bytes was lost from the bridge's buffer: it lies in
+the module's Linux boot after T6S3R27's `run over` line, before T6S3R28's
+U-Boot, so no row's Zephyr output is missing. The previous whole tree, from
+`92344e4d` (2026-11-28 11:04 to 13:05 JST, end lines only), had 12,393 pass,
+4,324 fail, 445 not supported and 3 quality warnings.
 
 | Step | Image | Result | Build | Run | Record |
 |---|---|---|---|---|---|
-| dEQP-GLES2, the whole tree: 76 rows, one image per row | `vi95_deqp` (`driver/samples/zephyr/deqp`, `verdin_imx95/mimx9596/a55`) | **76 of 76 images reached their `deqp: done` line** (`complete=1`, and `deqp: summary: N cases begun, N with a result, 0 without` in every row). Of the must-pass list's 17,165 cases, **12,393 pass, 4,324 fail, 445 are not supported and 3 end in a quality warning**. Every row reset the board itself (`verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms`; the longest was T6S2R06 at 58,558 ms of the 600 s lifetime), with `yakogl: draws refused 0`, `osal(mali): restarts 0` and `tiler OOMs 0 grown, 0 with no chunk` in every row. There was no WDOG3 reset and no hang, and the module came back to its Linux each time. The filters ran 17,368 cases (12,594 pass, 4,326 fail, 445 not supported, 3 warnings). The 203 cases outside the must-pass list are counted as they were at `e63ab28e` (201 pass, 2 fail: `random.all_features.fragment.16` and `.56` in T6S3R14), not re-read | origin/main `92344e4d` | 2026-11-28 11:04 to 13:05 JST | `records/verdin-imx95/20261128-0205-gles2-tree-92344e4d` (per-row end lines, the 76 `.built` lines, the staging md5s) |
+| dEQP-GLES2, the whole tree: 76 rows, one image per row (measured on the Verdin iMX95) | `vi95_deqp` (`driver/samples/zephyr/deqp`, `verdin_imx95/mimx9596/a55`) | **76 of 76 images reached their `deqp: done` line** (`complete=1` in every row; `deqp: summary:` 17,368 cases begun, 17,368 with a result, 0 without). Of the must-pass list's 17,165 cases, **12,612 pass, 4,105 fail, 445 are not supported and 3 end in a quality warning** (219 more pass than at `92344e4d`). Every row reset the board itself (`verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms`; the longest was T6S2R06 at 60,108 ms of the 600 s lifetime), with `yakogl: draws refused 0`, `osal(mali): restarts 0` and `tiler OOMs 0 grown, 0 with no chunk` in every row. There was no WDOG3 reset, no lifetime end and no hang, and the module came back to its Linux each time. The filters ran 17,368 cases (12,813 pass, 4,107 fail, 445 not supported, 3 warnings); the 203 outside the must-pass list (`extra.tsv`) are 201 pass and 2 fail (`random.all_features.fragment.16` and `.56` in T6S3R14). First refusal per must-pass case (`tools/mali/refusal-rank.py` over the six slices): 4,504 cases (4,085 of the fails, 411 not supported, 8 pass) under 42 texts; the largest are arithmetic other than +, -, * and a dot or matrix product (1,114), a `gl_FragColor` lane other than the varying's own lane or a constant (1,065), a constant product in a shape Mesa's algebraic rules move or fold (359), an integer or boolean value (272), a fragment shader operand of a form or in a place no reference draws (195), a texture coordinate other than a vec2 varying read whole or two constants (177) | origin/main `bb51b3aa` | 2026-11-29 04:40 to 06:46 JST | `records/verdin-imx95/20261128-1940-deqp-gles2-bb51b3aa` (the redacted session console and the per-row consoles, the six slices, the staging md5s and `.built` lines, `rank.md`) |
 
-Per slice of the filters (pass / fail / not supported / warning of the cases
-run): S1 4,033 / 1,126 / 34 / 3 of 5,196; S2 3,921 / 951 / 0 / 0 of 4,872;
-S3 2,291 / 1,804 / 384 / 0 of 4,479; S4 2,349 / 445 / 27 / 0 of 2,821.
-What this run does not show: the refusal texts per case. The console was
-read only at each row's end lines (the bridge is reached through its
-serial tools, not captured to a file), so the per-text refusal counts are
-not tallied and the full captures are not kept.
+Per slice of the must-pass list (pass / fail / not supported / warning):
+S1 4,044 / 1,060 / 34 / 3 of 5,141; S2 3,977 / 895 / 0 / 0 of 4,872; S3
+2,373 / 1,720 / 384 / 0 of 4,477; S4 2,218 / 430 / 27 / 0 of 2,675.
 
 ## Mali: NanoPC-T6 on Zephyr (by kexec)
 
