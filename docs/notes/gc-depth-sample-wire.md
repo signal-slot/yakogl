@@ -38,10 +38,15 @@ need it. If the customer id is read later and differs, recheck the outcome
 on that board. A second board session (the (b) arms, knobs 3 and 4) is also
 on the X2. Where a section below says "board session", it means the X2's.
 
-**Status 2026-11-27:** the verdict is recorded: the second `dtpu` session
-measured on the Armadillo-X2 reached the page and gave code 3 (see "The X2
-verdict" below and `gc-depth-sample.md`, "The X2 session of 2026-11-27,
-second run").
+**Status 2026-11-27:** the verdict is recorded. The case 222 `dtpu` session
+was measured on the Armadillo-X2 in place of the Verdin iMX8MP. It gave
+verdict code 3, which selects outcome (a) plus a texture-cache flush: `dtpu`
+knob mode 4 (`DEPTH_TPU_D24X8_FLUSH`), now the product default. The
+session's commit, record and page words are in `gc-depth-sample.md`, section
+"The X2 session of 2026-11-27, second run (item x2-session)". The section
+"The Armadillo-X2 session of case 222 [2026-11-27]" there says how to run and
+read the case; it holds templates, not the record's values. See also "The X2
+verdict" below.
 
 ## The three outcomes, read from case `dtpu`
 
