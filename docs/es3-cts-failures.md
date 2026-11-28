@@ -116,7 +116,7 @@ Host numbers are HOST-ONLY: the Linux OSAL runs no command stream, so only API e
 | `layout(location)` on vertex inputs | `glBindAttribLocation` does not move a qualified input (`src/gl/program.rs` `ExplicitAttribs`), and an unqualified one takes the lowest free run clear of every `layout(location)` (`381b0f09`); host only, `tests/es3_attrib_location.rs`, host dEQP `attribute_location.mixed_max_attributes.*` 24 / 24 | Appendix A, T4 |
 | Typed current vertex value | `glVertexAttrib*` records float, int or uint beside the value, and the `GL_CURRENT_VERTEX_ATTRIB` getters convert as Mesa does (`bd114dcc`); host only, `tests/es3_current_attrib.rs`, host dEQP `state_query.shader` current and vertex-attrib queries 14 / 14 | Appendix A, T1 |
 | Vertex attribute divisors | GC7000UL: the array's own divisor in the vertex-stream state (`0x14680 + 4i`) with `max_instance_divisor` 0xffff, so a mixed-divisor draw is one `DRAW_INSTANCED` with `gl_InstanceID` 0..n-1 (`6c4759ea`, as Mesa etnaviv programs it); host only: the words pinned by `tests/gc_stream_divisor.rs` (`308dcf69`, `256ec05b`), a split draw that reads `gl_InstanceID` refused and counted (`7897e809`), and whether the front end takes a divisor above 1 not measured on a board (gl_test case 221, `bc2f3c34`, built not run). PowerVR: hardware divisors are opt-in, the cargo feature `pvr-instance-divisor` (P3, `4f4310a6`; the generator's `divisor` field and C test `0fbc924d`, the feature declaration `3ef0bbef`). With it the back end reports `max_instance_divisor` 0xffff and gives each per-instance stream Mesa's multiplier and shift (`pvr_pipeline_pds.c:846-864`: one SFTLP32 for a power of two, otherwise a multiply and shift), `add_stream` coalesces only streams of equal divisor, and a chunk of a split draw starts at its first instance through P1's `instance_id_modifier` (`PVR_PDS_ID_BASE_TO_STREAMS`), never a base move; a divisor above 0xffff still takes the GL core's per-instance split. The vertex PDS program is bounded since `a34b6647` (2026-11-27): 138 data dwords (`PVR_PDS_VERTEX_MAX_DATA_DW`), 21 plus 5 per stream with a divisor above 1 code dwords (`PVR_PDS_VERTEX_MAX_CODE_DW`, `PVR_PDS_VERTEX_DIVIDE_CODE_DW`), and Mesa's 32-temp block (`PVR_PDS_VERTEX_MAX_TEMPS`, counted the way `pvr_pds_get_temps()` allocates them before Mesa runs); a larger program is refused (-1) before a word is written, and the back end bounds its stream sets first (`pds_vertex_temps`): a draw above the temps (16 mixed streams take 33, 16 odd 34; possible only with all 16 attributes per instance at divisor > 1) is drawn instance by instance with its per-instance attributes as constants (`draw_instances_flattened` in `src/pvr/backend.rs`). Without the feature the table stays at 1 and nothing changes: a program without divisors never exceeded 138 / 21, so no feature-off program is refused. HOST-ONLY: no pixel verdict, no board run (gl_test case 243 `divmix`, `8b6b05ff`, built not run; #313 holds the AM62P) | Appendix A, T6 |
-| Multiple render targets | GL core: the draw-buffer count is the back end's `DRAW_TARGETS`; the framebuffer stores 4 colour points. PowerVR: `DRAW_TARGETS` 4 in the ES 3.0 report (`430a6129`, `src/backend.rs`), so `GL_MAX_DRAW_BUFFERS`, `GL_MAX_COLOR_ATTACHMENTS` and `gl_MaxDrawBuffers` are 4 and every render has four end-of-tile pairs (`pvr::backend::eot_four_rt`); 3 under `report-es2`, where every ES 2.0 answer and the three pairs are as before (`tests/es2_report_guard.rs`). Built on the host before the count moved: four PBE states and end-of-tile pairs (`e329c01a`, `tests/pvr_backend_rt4.rs`), the compiler's four outputs in their `mrt_layout` places (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), the GL core at four (`tests/es3_mrt4_*_pvr.rs`). Host dEQP at 4 (HOST-ONLY, no pixel verdict): `implementation_limits` 49 of 49 (before 47: `max_draw_buffers` and `max_color_attachments` failed); `fragment_out`'s 26 `random` cases that failed at the link (an output location past the draw buffers) link, 6 of them draw and 20 are refused at the draw with the 15 refused before. Those 35 draws are refused by name, and `tests/es3_pvr_int_beside.rs` pins the 34 with an integer attachment, list by list: an integer attachment in a list past the pixel's four output registers (11; the planned answer is `GL_FRAMEBUFFER_UNSUPPORTED`, `docs/notes/pvr-mrt4-budget.md`), `SRGB8_ALPHA8` in an integer mix (7), an integer mix of four draw buffers, which the three-slot mixed key does not carry (16, two of them inside the four registers; `src/target_key.rs` `SHC_MIXED_MAX_TARGETS`); the 35th is RGBA16F beside R8, a mix of float classes. Board: gl_test 106 `mrt3` and 245 `mrt4` PASS on the AM62P with the count set to 4 through the knob (`pvr_debug_set_draw_targets`, `b884868c`, 2026-11-27, layout 1,1,1,1 with `eot4`); the tree run at the built-in 4, a spilled layout (`eot4_tb`) and the dEQP rows are board work (#313). GC7000UL and V3D: `DRAW_TARGETS` 3 | RC14, `docs/notes/mrt4-v3d-pvr.md`, `docs/notes/pvr-mrt4-budget.md` |
+| Multiple render targets | GL core: the draw-buffer count is the back end's `DRAW_TARGETS`; the framebuffer stores 4 colour points. PowerVR: `DRAW_TARGETS` 4 in the ES 3.0 report (`430a6129`, `src/backend.rs`), so `GL_MAX_DRAW_BUFFERS`, `GL_MAX_COLOR_ATTACHMENTS` and `gl_MaxDrawBuffers` are 4 and every render has four end-of-tile pairs (`pvr::backend::eot_four_rt`); 3 under `report-es2`, where every ES 2.0 answer and the three pairs are as before (`tests/es2_report_guard.rs`). Built on the host before the count moved: four PBE states and end-of-tile pairs (`e329c01a`, `tests/pvr_backend_rt4.rs`), the compiler's four outputs in their `mrt_layout` places (`e660d5d9`, `tests/es3_pvr_mrt4.rs`), the GL core at four (`tests/es3_mrt4_*_pvr.rs`). Host dEQP at 4 (HOST-ONLY, no pixel verdict): `implementation_limits` 49 of 49 (before 47: `max_draw_buffers` and `max_color_attachments` failed); `fragment_out`'s 26 `random` cases that failed at the link (an output location past the draw buffers) link, 6 of them draw and 20 are refused at the draw with the 15 refused before. Those 35 draws are refused by name, and `tests/es3_pvr_int_beside.rs` pins the 34 with an integer attachment, list by list: an integer attachment in a list past the pixel's four output registers (11; the planned answer is `GL_FRAMEBUFFER_UNSUPPORTED`, `docs/notes/pvr-mrt4-budget.md`), `SRGB8_ALPHA8` in an integer mix (7), an integer mix of four draw buffers, which the three-slot mixed key does not carry (16, two of them inside the four registers; `src/target_key.rs` `SHC_MIXED_MAX_TARGETS`); the 35th is RGBA16F beside R8, a mix of float classes. Board: gl_test 106 `mrt3` and 245 `mrt4` PASS on the AM62P with the count set to 4 through the knob (`pvr_debug_set_draw_targets`, `b884868c`, 2026-11-27, layout 1,1,1,1 with `eot4`); the tree run at the built-in 4, a spilled layout (`eot4_tb`) and the dEQP rows are board work (#313). V3D: `DRAW_TARGETS` 3; four targets drawn, cleared, stored and read back on the host through the knob `v3d_debug_set_draw_targets` (`test-knobs`, `tests/es3_mrt4_v3d.rs`), the Pi 4 run is #313's. GC7000UL: `DRAW_TARGETS` 3, plan #335 | RC14, `docs/notes/mrt4-v3d-pvr.md`, `docs/notes/pvr-mrt4-budget.md` |
 | PowerVR 2D-array and shadow sampling | built, host only: 2D arrays sampled by layer address (`e160bafb`, switch `pvr_native_array`, default off; the dEQP image flips it with `CONFIG_DEQP_PVR_NATIVE_ARRAY`, `1ddb0cf3`); every ES 3.00 shadow look-up form compiles and a LINEAR sampler over one level compares per texel (`d7b2cf8b`); mipmap PCF on the 2D sampler and both 2D-array layouts, with mirrored-repeat weights from the unwrapped coordinate (`919db72b`, `tests/es3_pvr_pcf.rs`); ETC2 arrays pinned (`81bfac76`, `tests/es3_pvr_etc_array.rs`); cube PCF under the linear and mipmap filters, seamless over edges and corners, on the native and the stacked cube (`43af85d7`, `tests/es3_pvr_pcf_cube.rs`). Board pending: the `texture.shadow.{2d,2d_array,cube}` rows, and the TPU's first gather tap for a cube direction | `docs/es3/pvr-2darray.md`, `docs/notes/pvr-pcf.md`, RC5, RC6 |
 | Texture swizzle and wrap R | the GL core hands both to the back end (`GlesTextureBind::swizzle`, `::wrap_r`, `e4f58cbe`); the V3D fills both (`18027de1`); the PowerVR composes the bind's `GL_TEXTURE_SWIZZLE_*` with the format's own swizzle into the texture state's `swiz0..3`, ZERO and ONE included, and `wrap_r` reaches the sampler's third address mode for the native 3D texture (`2df189df`: `compose_tex_swizzle` in `src/pvr/backend.rs`, `tests/es3_pvr_swizzle.rs`); the GC7000UL does not yet | `docs/es3/texture-host-repro.md` |
 | ES 3.0 limits | `tests/es3_caps.rs` against the spec minimum and the hardware ceilings | `docs/es3/backend-caps.md` |
@@ -703,14 +703,50 @@ HOST-ONLY), not yet run on a board.
 
 The GL core is done for any count: `GL_MAX_DRAW_BUFFERS`,
 `GL_MAX_COLOR_ATTACHMENTS`, `gl_MaxDrawBuffers` and the attachment checks read
-the back end's `DRAW_TARGETS`, which is 3 on every GPU; ES 3.0 asks for 4.
-Each GPU raises its arm in `src/backend.rs` to 4 once a board draws four
-targets. PowerVR: a fourth PBE state and end-of-tile program
-(`PVR_RENDER_MAX_RT` 3 in `driver/src/pvr_render.h`). V3D: the TLB, compiler
-and back end take 4; a board run is left. GC7000UL: the PE has 4 render
-targets; check the fourth output on the board. This explains
+`backend::draw_targets()`, the back end's `DRAW_TARGETS`
+(`src/backend.rs:905`); ES 3.0 asks for 4. Each GPU raises its arm to 4 once
+a board draws four targets. This explains
 `implementation_limits.max_draw_buffers` / `max_color_attachments`, the 76
 `draw_buffers_indexed` NotSupported and part of `fragment_out`.
+
+Done on the host at four targets (plan #368, HOST-ONLY):
+
+- The knob. `test-knobs` builds (Cargo feature `test-knobs`, `Cargo.toml:147`)
+  carry `v3d_debug_set_draw_targets` (`src/v3d/debug.rs:19`) and
+  `pvr_debug_set_draw_targets` (`src/pvr/debug.rs:17`): `n` 1 to 4 is
+  answered as given, 0 restores the build's default, out of range is refused.
+  Both write `backend::KNOB_DRAW_TARGETS`; a host test's
+  `HOST_DRAW_TARGETS` still wins. Set it before the first shader is
+  compiled (PowerVR: before `pvr_backend_init`). The gl_test and dEQP images
+  call it with 4 under `CONFIG_V3D_GL_TEST_MRT4` / `CONFIG_PVR_GL_TEST_MRT4`
+  and `CONFIG_V3D_DEQP_MRT4` / `CONFIG_PVR_DEQP_MRT4` (default n).
+- The gate. `tools/check.sh` runs `es3_mrt4_v3d` and `v3d_draw_targets_knob`
+  with `host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs` and
+  `es3_mrt4_pvr` with `host-test,gpu-powervr,shaderc-online,test-knobs`
+  (`tools/check.sh:2027-2035`, every declared test; PowerVR's file also at
+  `:2450`). The row "no test knob in the artefact" requires both setters in
+  the `test-knobs` archive and none in the product archive
+  (`KNOB_V3D_SYMBOLS`, `KNOB_POWERVR_SYMBOLS`, `tools/check.sh:4336-4340`).
+- The four-target host tests: `tests/es3_mrt4_v3d.rs` and
+  `tests/es3_mrt4_pvr.rs` (the proofs through the setters: draw, clear, store
+  and read back four targets; PowerVR's fourth PBE state, four-target
+  end-of-tile and four-register packing), the `tests/es3_mrt4_*.rs` family
+  beside them, `tests/v3d_clear_mrt4.rs`, `tests/v3d_frame_rt4.rs`,
+  `tests/pvr_render_rt4.rs` and `tests/pvr_backend_rt4.rs`.
+- PowerVR: `PVR_RENDER_MAX_RT` is 4 (`driver/src/pvr_render.h:59`), four PBE
+  states and end-of-tile pairs; the pixel's four 32-bit output registers are
+  shared by the targets, wider formats take pairs and a list past them is
+  refused by name (`docs/notes/pvr-mrt4-budget.md`).
+
+What is left. `DRAW_TARGETS` is still 3 in `src/backend.rs` for the V3D and
+the GC7000UL; the PowerVR arm is 4 in the ES 3.0 report and 3 under
+`report-es2` (`c72c90f8`, plan #325). The flip to 4 is the board sessions'
+(#313 Pi 4, #316/#320 AM62P): gl_test 245 `mrt4` and the RC14 dEQP rows
+with the knob on, then the arm. GC7000UL is plan #335's
+(`docs/notes/gc-mrt4-board-check.md`). The design, board procedure and
+verdict lines are in `docs/notes/mrt4-v3d-pvr.md`, the PowerVR register
+budget in `docs/notes/pvr-mrt4-budget.md`, the per-GPU state in
+`docs/es3/backend-caps.md`.
 
 ### RC15. PowerVR 3D textures
 
