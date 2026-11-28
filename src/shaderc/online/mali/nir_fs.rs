@@ -11384,6 +11384,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         (Some((Alu::Bcsel, sa)), Some((Alu::Bcsel, sb))) if sa[0] == sb[0] => {
             let k = |v: Val| matches!(v, Val::Const(_));
             if [sa[1], sa[2], sb[1], sb[2]].iter().all(|&v| k(v)) {
+                /* constants under a varying's compare: Mesa's one
+                 * `MUX.v2i16 r1, u2.w0, u2.w1, r2^.h00` of two pushed pairs
+                 * (vbranch_7), not lowered */
+                if varying_cmp(f, sa[0]) {
+                    return Err(MaliError::FsOperandForm);
+                }
                 let x = select_lane(f, pr, a, pair, ubo)?;
                 let y = select_lane(f, pr, b, pair, ubo)?;
                 P::Leaf(Leaf::Pack { x, y })
@@ -11402,10 +11408,16 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
                 P::Op(Alu::Bcsel, [mask, t, e])
             } else {
-                let c = cmp_node(f, pr, sa[0], ubo)?;
+                /* a compare of a varying's lane stands before its first
+                 * select (`nir_opt_move`'s `nir_move_comparisons`,
+                 * bifrost_nir.c:375-381), after the sides' nodes
+                 * (vbranch_1: `FMA.v2f16 r1, r0, 0x38000000.h11,
+                 * 0x0.neg`, then `FCMP_OR.v2f16.lt.m1 r2, ..`) */
+                let at = varying_cmp(f, sa[0]).then_some(place);
+                let c = cmp_node(f, pr, sa[0], ubo, at)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) {
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])
@@ -12143,15 +12155,28 @@ fn cmp_leaf(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<(u8, 
 /// 0x38000000.h11, u4.w0.h00, ..`, cflow_68_armselect), made once for all
 /// the selects that read it (`nir_opt_cse`). Another operand has no
 /// reference ([`MaliError::FsOperandForm`]).
-fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, MaliError> {
+fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout, at: Option<(u32, u8)>) -> Result<u8, MaliError> {
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
-        *l = match (f.alu_of(v), f.uniform_dword(v), v) {
-            (_, _, Val::Const(k)) => Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?)),
-            (None, Some(d), _) => {
+        let varying = f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS);
+        *l = match (f.alu_of(v), f.uniform_dword(v), varying, v) {
+            (_, _, _, Val::Const(k)) => Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?)),
+            (None, Some(d), _, _) => {
                 let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
                 Leaf::Uniform { base, comp: (w - base) as u8, swz: if half == 0 { Swz::H00 } else { Swz::H11 } }
+            }
+            /* a varying's lane ([`varying_cmp`]): its half of the pair the
+             * colour converts whole (vbranch_1: `FCMP_OR.v2f16.lt.m1
+             * r2, 0x38000000.h11, r0.h00, 0x0` of `V2F32_TO_V2F16 r0, r0^,
+             * r1^`); a lane converted alone (Mesa's `FADD.f32 r1.h0, r2^,
+             * 0x0.neg`, then `r1^.h00`) is not lowered */
+            (None, None, Some((loc, c)), _) => {
+                let (k, c) = index(f, loc, c)?;
+                if !pair_read(f, k, c) {
+                    return Err(MaliError::FsOperandForm);
+                }
+                Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } }
             }
             _ => return Err(MaliError::FsOperandForm),
         };
@@ -12163,7 +12188,7 @@ fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, M
     }) {
         return Ok(i as u8);
     }
-    let place = (f.key(c), 0);
+    let place = at.unwrap_or((f.key(c), 0));
     let mut x = [0u8; 2];
     for (n, l) in x.iter_mut().zip(leaf) {
         *n = pr.push(P::Leaf(l), place)?;
@@ -12174,11 +12199,25 @@ fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, M
     Ok(n)
 }
 
+/// Compare `c` of a flattened `if` reads a varying's lane: its selects
+/// take any pair of sides ([`vectorise`]'s), `MUX.v2i16 r0, r0^, r1^,
+/// r2^.h00` of the varying's converted pair and its product
+/// (vbranch_1), where a compare of uniforms selects only between
+/// uniforms (cflow_68_armselect).
+fn varying_cmp(f: &Fs<'_>, c: Val) -> bool {
+    let Some((Alu::Fcmp(_), s)) = f.alu_of(c) else { return false };
+    let varying =
+        |v: Val| f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+    /* two varying lanes: Mesa's compare of the two narrowed values is
+     * folded back to fp32 (`FCMP_OR.f32.lt.m1 r0, r1^, r0^`), not lowered */
+    varying(s[0]) != varying(s[1])
+}
+
 /// Lane `v`, a flattened `if`'s select of two constants ([`vectorise`]),
 /// as a node of one lane: `MUX.v2i16 else, then, c.h00`.
 fn select_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
     let Some((Alu::Bcsel, [c, t, e])) = f.alu_of(v) else { return Err(MaliError::FsOperandForm) };
-    let c = cmp_node(f, pr, c, ubo)?;
+    let c = cmp_node(f, pr, c, ubo, None)?;
     let place = (f.key(v), pair);
     let mut x = [0u8; 2];
     for (n, k) in x.iter_mut().zip([t, e]) {

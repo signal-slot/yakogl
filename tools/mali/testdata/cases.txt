@@ -384,3 +384,16 @@ gm2_cprod_6  gm2_cprod_6.vert gm2_cprod_6.frag triangles vs.position=differs:una
 # (tests/mali_77c5.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).
 gm2_hpmulti_1  gm2_hpmulti_1.vert gm2_hpmulti_1.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:18:2284532fc951
 gm2_hpmulti_2  gm2_hpmulti_2.vert gm2_hpmulti_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:16:30a198860343
+# #367 lower-train-3 step 7 (proto-varying-branch): a mediump fragment `if` on one lane of a varying, flattened to a select of
+# pairs on the lane's compare (docs/notes/mali-varying-branch.md). Shim references drawn with --uniform-values
+# (tools/mali/deqp_ref.sh --instrument shim). Our compiler is byte-equal to vbranch_1..6; vbranch_7..9 stay
+# refused (tests/mali_varying_branch.rs). pan_shc's fragment words differ by its SPIR-V path's mediump gap.
+vbranch_1   vbranch_1.vert  vbranch_1.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:73f40bfb2bb5
+vbranch_2   vbranch_2.vert  vbranch_2.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:15:1525a07da179
+vbranch_3   vbranch_3.vert  vbranch_3.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:58c1c424a5b1
+vbranch_4   vbranch_4.vert  vbranch_4.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:0ebaa4203b11
+vbranch_5   vbranch_5.vert  vbranch_5.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:20:7f8926b6c6ce
+vbranch_6   vbranch_6.vert  vbranch_6.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:11:3e23b48ed597
+vbranch_7   vbranch_7.vert  vbranch_7.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:474b131f4fc3
+vbranch_8   vbranch_8.vert  vbranch_8.frag  triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:13:5119cd2e432d
+vbranch_9   vbranch_9.vert  vbranch_9.frag  triangles vs.position=equal vs.varying=differs:unanalysed:6:0ad0787c0d8c fs.fragment=differs:mediump:14:caca14220e5e
