@@ -35,6 +35,10 @@ Only the loops Mesa deletes because their body does nothing: LP1's six
 liveness both walks read (`mod.rs` `fragment_live`) holds a loop dead when
 its body has no effect but its own jumps, and `without_dead_ifs` takes it
 out of the node list before the walk (`mali-cfdead-lowering.md` section 0).
+With cf-dead's CD-a for literal conditions (the same section), LP2's four
+`fs_{do,wh}_{dyn,uni}_infinite_with_conditional_break` compile to Mesa's
+words with the kept loop's cap (`COMPILED`, `true`), as do
+`{fs,vs}_ret_dynamic_loop_never`; `vs_ret_static_loop_never` is byte-equal.
 Every other row of LP1-LP8 and IDX is open: A0's `Unroll`/`Wrapper`
 decisions of the vertex walk, the trailing `continue`, the kept-loop forms.
 

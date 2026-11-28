@@ -1298,7 +1298,7 @@ fn compile_module_on<'s>(
     let m = rewritten.as_ref().unwrap_or(m);
     /* cf-dead, rule CD-b: an `if` that does nothing is not in Mesa's NIR
      * when the back end sees it ([`without_dead_ifs`]) */
-    let dead_cf = without_dead_ifs(m, scratch)?.map(|(nodes, body)| ir_mod::Module { nodes, body, ..*m });
+    let dead_cf = without_dead_ifs(m, scratch)?.map(|d| d.module(m));
     let m = dead_cf.as_ref().unwrap_or(m);
     let mut marks = Marks::default();
     if m.instrs.len() <= Table::IrValues.capacity() {
@@ -2154,7 +2154,7 @@ fn lowered_vs_constants<'s>(
     let rw = glsl::passes(&l.module, false, &fp16, scratch).map_err(refused)?;
     let m = rw.map_or(l.module, |(instrs, shape)| shape.module(instrs, &l.module));
     let dead_cf = without_dead_ifs(&m, scratch).map_err(refused)?;
-    let m = dead_cf.map_or(m, |(nodes, body)| ir_mod::Module { nodes, body, ..m });
+    let m = dead_cf.map_or(m, |d| d.module(&m));
     let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16).map_err(refused)?;
     if vs.consts.full() {
         return Err(refused(MaliError::VaryingNotFromAttribute));
@@ -2443,14 +2443,66 @@ pub(super) fn fragment_live<'s>(
 /// CD-b; deqp_constprod_chainlit_fs's `if (float(b) * -0.5 < a)
 /// gl_FragColor = (gl_FragColor);`). The instructions stay where they are,
 /// dead: no node names them.
-fn without_dead_ifs<'s>(
-    m: &ir_mod::Module<'_>,
-    scratch: &Arena<'s>,
-) -> Result<Option<(&'s [ir_mod::Node], ir_mod::Range)>, MaliError> {
+fn without_dead_ifs<'s>(m: &ir_mod::Module<'_>, scratch: &Arena<'s>) -> Result<Option<DeadCf<'s>>, MaliError> {
     if !m.nodes.iter().any(|n| matches!(n, ir_mod::Node::If { .. } | ir_mod::Node::Loop { .. })) {
         return Ok(None);
     }
     let oom = |_| MaliError::OutOfScratch;
+    /* rule CD-a for a literal condition: the `if` is its taken side
+     * (nir_opt_dead_cf.c `opt_constant_if`; deqp_ctrlflow_disc_basic_never's
+     * `if (false) discard;`). What the other side holds is in no node list
+     * after it, and is made nothing: no walk may find its `discard`, its
+     * stores or its loads */
+    let taken = |n: &ir_mod::Node| match *n {
+        ir_mod::Node::If { cond, then_, else_ } => match m.instrs.get(cond.val.0 as usize) {
+            Some(ir_mod::Op::ConstBool(b)) => Some(if b[cond.swizzle[0] as usize & 3] { then_ } else { else_ }),
+            _ => None,
+        },
+        _ => None,
+    };
+    let folded = match m.nodes.iter().any(|n| taken(n).is_some()) {
+        true => {
+            let (nodes, body) = rebuild_nodes(m, &|_| false, &taken, scratch)?;
+            let reached = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
+            for n in nodes {
+                match *n {
+                    ir_mod::Node::Instr(id) => {
+                        if let Some(r) = reached.get_mut(id.0 as usize) {
+                            *r = true;
+                        }
+                    }
+                    ir_mod::Node::If { cond, .. } => {
+                        if let Some(r) = reached.get_mut(cond.val.0 as usize) {
+                            *r = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let instrs = scratch.alloc_copy(m.instrs).map_err(oom)?;
+            for (op, r) in instrs.iter_mut().zip(reached.iter()) {
+                let effect = matches!(
+                    op,
+                    ir_mod::Op::StoreOutput { .. }
+                        | ir_mod::Op::StoreLocal { .. }
+                        | ir_mod::Op::Discard
+                        | ir_mod::Op::LoadInput { .. }
+                        | ir_mod::Op::LoadLocal { .. }
+                        | ir_mod::Op::LoadUniform { .. }
+                        | ir_mod::Op::LoadUniformIdx { .. }
+                        | ir_mod::Op::Tex { .. }
+                        | ir_mod::Op::TexSize { .. }
+                );
+                if !*r && effect {
+                    *op = ir_mod::Op::ConstF32([0; 4]);
+                }
+            }
+            Some(DeadCf { nodes, body, instrs: Some(&*instrs) })
+        }
+        false => None,
+    };
+    let shaped = folded.map(|f| f.module(m));
+    let m = shaped.as_ref().unwrap_or(m);
     let live = fragment_live(m, scratch, true, |_| false)?;
     /* an `if` that holds a jump stays with its loop, or goes with it */
     let dead = |n: &ir_mod::Node| {
@@ -2458,47 +2510,113 @@ fn without_dead_ifs<'s>(
             && !has_effect(m, core::slice::from_ref(n), true, live, &[])
     };
     if !m.nodes.iter().any(dead) {
-        return Ok(None);
+        return Ok(folded);
     }
-    /* each list's own nodes after its children's lists, in one array */
-    fn rebuild(
-        m: &ir_mod::Module<'_>,
-        r: ir_mod::Range,
-        dead: &dyn Fn(&ir_mod::Node) -> bool,
-        tmp: &mut [ir_mod::Node],
-        out: &mut [ir_mod::Node],
-        n: &mut usize,
-    ) -> ir_mod::Range {
-        let (first, end) = (r.first as usize, (r.first as usize).saturating_add(r.len as usize).min(tmp.len()));
-        for i in first..end {
-            match tmp[i] {
-                ir_mod::Node::If { cond, then_, else_ } if !dead(&tmp[i]) => {
-                    let (t, e) = (rebuild(m, then_, dead, tmp, out, n), rebuild(m, else_, dead, tmp, out, n));
-                    tmp[i] = ir_mod::Node::If { cond, then_: t, else_: e };
+    let (nodes, body) = rebuild_nodes(m, &dead, &|_| None, scratch)?;
+    Ok(Some(DeadCf { nodes, body, instrs: folded.and_then(|f| f.instrs) }))
+}
+
+/// What [`without_dead_ifs`] made of a module: its node list and body, and
+/// its instructions when an untaken side's were made nothing.
+#[derive(Clone, Copy)]
+struct DeadCf<'s> {
+    nodes: &'s [ir_mod::Node],
+    body: ir_mod::Range,
+    instrs: Option<&'s [ir_mod::Op]>,
+}
+
+impl<'s> DeadCf<'s> {
+    /// `m` with this node list (and instructions).
+    fn module<'x>(self, m: &ir_mod::Module<'x>) -> ir_mod::Module<'x>
+    where
+        's: 'x,
+    {
+        ir_mod::Module { nodes: self.nodes, body: self.body, instrs: self.instrs.unwrap_or(m.instrs), ..*m }
+    }
+}
+
+/// The node list of `m` without the nodes `dead` is true of and with each
+/// node `taken` gives a list for replaced by that list's nodes, and its
+/// body: each list's own nodes after its children's lists, in one array.
+fn rebuild_nodes<'s>(
+    m: &ir_mod::Module<'_>,
+    dead: &dyn Fn(&ir_mod::Node) -> bool,
+    taken: &dyn Fn(&ir_mod::Node) -> Option<ir_mod::Range>,
+    scratch: &Arena<'s>,
+) -> Result<(&'s [ir_mod::Node], ir_mod::Range), MaliError> {
+    struct Rebuild<'a, 'm> {
+        m: &'a ir_mod::Module<'m>,
+        dead: &'a dyn Fn(&ir_mod::Node) -> bool,
+        taken: &'a dyn Fn(&ir_mod::Node) -> Option<ir_mod::Range>,
+        tmp: &'a mut [ir_mod::Node],
+        out: &'a mut [ir_mod::Node],
+        n: usize,
+    }
+    impl Rebuild<'_, '_> {
+        fn bounds(&self, r: ir_mod::Range) -> (usize, usize) {
+            let first = (r.first as usize).min(self.tmp.len());
+            (first, first.saturating_add(r.len as usize).min(self.tmp.len()))
+        }
+
+        /// The children's lists of list `r` (a taken side's with it).
+        fn children(&mut self, r: ir_mod::Range) {
+            let (first, end) = self.bounds(r);
+            for i in first..end {
+                let node = self.m.nodes[i];
+                if (self.dead)(&node) {
+                    continue;
                 }
-                ir_mod::Node::Loop { body } if !dead(&tmp[i]) => {
-                    let b = rebuild(m, body, dead, tmp, out, n);
-                    tmp[i] = ir_mod::Node::Loop { body: b };
+                if let Some(side) = (self.taken)(&node) {
+                    self.children(side);
+                    continue;
                 }
-                _ => {}
+                match node {
+                    ir_mod::Node::If { cond, then_, else_ } => {
+                        let (t, e) = (self.list(then_), self.list(else_));
+                        self.tmp[i] = ir_mod::Node::If { cond, then_: t, else_: e };
+                    }
+                    ir_mod::Node::Loop { body } => {
+                        let b = self.list(body);
+                        self.tmp[i] = ir_mod::Node::Loop { body: b };
+                    }
+                    _ => {}
+                }
             }
         }
-        let start = *n;
-        for i in first..end {
-            /* a rebuilt `if` is live; a dead one, or a dead loop, is still
-             * its old node */
-            if !dead(&m.nodes[i]) {
-                out[*n] = tmp[i];
-                *n += 1;
+
+        /// The own nodes of list `r`, a taken side's in its `if`'s place.
+        fn own(&mut self, r: ir_mod::Range) {
+            let (first, end) = self.bounds(r);
+            for i in first..end {
+                let node = self.m.nodes[i];
+                if (self.dead)(&node) {
+                    continue;
+                }
+                if let Some(side) = (self.taken)(&node) {
+                    self.own(side);
+                    continue;
+                }
+                if let Some(o) = self.out.get_mut(self.n) {
+                    *o = self.tmp[i];
+                    self.n += 1;
+                }
             }
         }
-        ir_mod::Range { first: start as u32, len: (*n - start) as u32 }
+
+        fn list(&mut self, r: ir_mod::Range) -> ir_mod::Range {
+            self.children(r);
+            let start = self.n;
+            self.own(r);
+            ir_mod::Range { first: start as u32, len: (self.n - start) as u32 }
+        }
     }
+    let oom = |_| MaliError::OutOfScratch;
     let tmp = scratch.alloc_copy(m.nodes).map_err(oom)?;
     let out = scratch.alloc_filled(m.nodes.len(), ir_mod::Node::Break).map_err(oom)?;
-    let mut n = 0usize;
-    let body = rebuild(m, m.body, &dead, tmp, out, &mut n);
-    Ok(Some((&out[..n], body)))
+    let mut r = Rebuild { m, dead, taken, tmp, out, n: 0 };
+    let body = r.list(m.body);
+    let n = r.n;
+    Ok((&out[..n], body))
 }
 
 /// Whether node list `nodes` does anything once the dead code is gone: a

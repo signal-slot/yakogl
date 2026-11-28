@@ -34,7 +34,7 @@ Where the two steps were described before:
 
 ## 0. What landed (plan #387, item `mali-train-4`)
 
-**CD-b landed for both stages; CD-a, the link's unread varyings and RL are open.**
+**CD-b landed for both stages and CD-a for literal conditions; CD-a's folds, the link's unread varyings and RL are open.**
 
 - `mod.rs` `fragment_live`: an `if` is a use of its condition only when its
   sides do something (`has_effect`: a live store, a discard, a jump or a
@@ -67,9 +67,22 @@ Where the two steps were described before:
   (`deqp_loops2_{fs_{for,wh,do}_{uni,dyn},vs_do_con,vs_wh_uni,vs_for_dyn}_only_continue`,
   `deqp_vsloop_uni_only_continue`). `vs_statement_side` also needed NIR's
   `fadd(#a, fadd(b, #c))` reassociation (`Nir::alu`).
-- Still open: **CD-a** (`fs_self_compare`, `vs_const_nested`,
-  `disc_basic_never`, `intval3_rsg_condcomb80_fs`: no condition is folded
-  by these changes), the vertex shapes that need the **link's reads**
+- A third commit took **CD-a for a literal condition**: `without_dead_ifs`
+  first replaces an `if` whose condition is a `ConstBool` by its taken
+  side (`rebuild_nodes`) and makes the stores, loads, look-ups and
+  `discard` of the other side nothing (a copy of the instructions), then
+  runs the dead-code round on that module. Byte-equal with it:
+  `deqp_ctrlflow_disc_basic_never` (`if (false) discard;`),
+  `deqp_gaps_mixprec_fs_varying_other`, `deqp_loops2_vs_ret_static_loop_never`;
+  Mesa's words with the kept loop's cap:
+  `deqp_loops2_fs_{do,wh}_{dyn,uni}_infinite_with_conditional_break` (the
+  `while (true)` test) and `deqp_loops2_{fs,vs}_ret_dynamic_loop_never`;
+  `tools/shaders/es100/ret_dynloop_never.frag` is `ok` in the corpus
+  verdicts.
+- Still open: **CD-a's folds** (`fs_self_compare`'s `ige a, a`,
+  `vs_const_nested`'s constant expressions, `intval3_rsg_condcomb80_fs`'s
+  `ine a, a`: only a literal `ConstBool` condition is taken; the vertex
+  walk's `vs_const_cond` is unchanged), the vertex shapes that need the **link's reads**
   (`vs_unread_nested`, `vs_dead_local`, `ctrlflow_vs_varying_one_side`: a
   varying no fragment shader reads is still live to the vertex liveness),
   the undef side (section 5, 3) and **RL** (section 6).

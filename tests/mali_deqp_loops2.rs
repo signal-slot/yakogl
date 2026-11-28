@@ -90,7 +90,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_idx_vec_w_direct", LOOP_FORM),
     ("fs_idx_vec_w_dynsub", LOOP_FORM),
     ("fs_ret_dyn", LOOP_FORM),
-    ("fs_ret_dynamic_loop_never", LOOP_FORM),
     ("fs_struct_local", LOOP_MEDIUMP),
     ("fs_wh_dyn_basic_highp_float", MIXED),
     ("fs_wh_dyn_nested", LOOP_MEDIUMP),
@@ -132,12 +131,10 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_inv_mediump_1", LOOP_VERTEX),
     ("vs_inv_mediump_2", LOOP_VERTEX),
     ("vs_ret_dyn", LOOP_VERTEX),
-    ("vs_ret_dynamic_loop_never", LOOP_VERTEX),
     ("vs_ret_infinite", LOOP_VERTEX),
     ("vs_ret_static", LOOP_VERTEX),
     ("vs_ret_static_dyn", LOOP_VERTEX),
     ("vs_ret_static_loop_always", LOOP_VERTEX),
-    ("vs_ret_static_loop_never", LOOP_VERTEX),
     ("vs_wh_dyn_conditional_body", LOOP_VERTEX),
     ("vs_wh_dyn_conditional_break", LOOP_VERTEX),
     ("vs_wh_dyn_nested_sequence", LOOP_VERTEX),
@@ -173,6 +170,12 @@ const REFUSALS: &[(&str, &str)] = &[
 /// mediump `res` is two 16-bit pairs in the varying program (nir.rs
 /// `vs_kept_begin`), an fp16 counter one 16-bit phi; the `true` ones are
 /// Mesa's words with the cap's (`CapEdit` compares in tests.rs).
+/// `fs_{do,wh}_{dyn,uni}_infinite_with_conditional_break` (LP2) and
+/// `{fs,vs}_ret_dynamic_loop_never` compile since an `if` of a literal condition
+/// is its taken side before the walk (cf-dead CD-a, train 4: the
+/// `do`-`while (true)`'s own test, the `if (false) return`): each is Mesa's
+/// instruction sequence with the cap's three or four words added (a
+/// sequence diff of the two disassemblies; registers moved).
 /// `vs_do_dyn_basic_highp_float` is `false`: its two fp32 products in the
 /// header (the step's `uf_third * one` and the bound's `uf_one * one`)
 /// stand in the source's order, Mesa's the other way round. The two
@@ -184,6 +187,8 @@ const REFUSALS: &[(&str, &str)] = &[
 const COMPILED: &[(&str, bool)] = &[
     ("fs_disc_texture", false),
     ("fs_do_con_select_iteration_count", true),
+    ("fs_do_dyn_infinite_with_conditional_break", true),
+    ("fs_do_uni_infinite_with_conditional_break", true),
     ("fs_do_dyn_101_iterations", true),
     ("fs_do_uni_101_iterations", true),
     ("fs_do_uni_basic_mediump_float", true),
@@ -200,23 +205,27 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_empty_body", false),
     ("fs_for_uni_function_call_inout", true),
     ("fs_for_uni_single_iteration", true),
+    ("fs_ret_dynamic_loop_never", true),
     ("fs_scope_while", false),
     ("fs_wh_con_101_iterations", false),
     ("fs_wh_dyn_101_iterations", false),
     ("fs_wh_dyn_conditional_body", false),
     ("fs_wh_dyn_conditional_break", false),
+    ("fs_wh_dyn_infinite_with_conditional_break", true),
     ("fs_wh_uni_101_iterations", false),
     ("fs_wh_uni_compound_statement", false),
     ("fs_wh_uni_conditional_body", false),
     ("fs_wh_uni_conditional_break", true),
     ("fs_wh_uni_conditional_continue", false),
     ("fs_wh_uni_double_continue", false),
+    ("fs_wh_uni_infinite_with_conditional_break", true),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_uni_basic_highp_float", true),
     ("vs_do_uni_basic_mediump_float", true),
     ("vs_for_dyn_basic_mediump_float", true),
     ("vs_for_uni_basic_lowp_float", true),
+    ("vs_ret_dynamic_loop_never", true),
     ("vs_wh_con_101_iterations", false),
     ("vs_wh_dyn_basic_highp_float", true),
 ];
@@ -267,10 +276,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_do_dyn_conditional_continue", "LP2", GUARD_MEDIUMP),
     ("fs_do_dyn_double_continue", "LP2", GUARD_MEDIUMP),
     ("fs_do_uni_double_continue", "LP2", GUARD_MEDIUMP),
-    ("fs_do_dyn_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_do_uni_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_wh_dyn_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
-    ("fs_wh_uni_infinite_with_conditional_break", "LP2", GUARD_MEDIUMP),
     ("fs_do_dyn_mixed_break_continue", "LP2", CONTROL_FLOW),
     ("fs_for_dyn_sequence", "LP3", LOOP_MEDIUMP),
     ("fs_wh_uni_sequence", "LP3", LOOP_MEDIUMP),
@@ -345,6 +350,9 @@ const LIFTED: &[&str] = &[
     "vs_do_con_only_continue",
     "vs_wh_uni_only_continue",
     "vs_for_dyn_only_continue",
+    /* `if (false) return` in a constant loop: the `if` is nothing (cf-dead
+     * CD-a) and the loop unrolls */
+    "vs_ret_static_loop_never",
 ];
 
 #[test]

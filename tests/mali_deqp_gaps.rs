@@ -30,6 +30,8 @@ const MATCHED: &[&str] = &[
     "intval_int_uniform",
     "intval_other",
     "mixprec_fs_mixed_other",
+    /* its `if` of a literal condition is its taken side (cf-dead CD-a) */
+    "mixprec_fs_varying_other",
 ];
 
 /// The references that compile and differ from their expect.json.
@@ -45,10 +47,6 @@ const REFUSED: &[(&str, &str)] = &[
     (
         "loops_fs_kept_for_index",
         "Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet",
-    ),
-    (
-        "mixprec_fs_varying_other",
-        "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet",
     ),
 ];
 
@@ -120,7 +118,6 @@ fn mixprec_fs_mixed_other() {
 /// mixprec/fs_varying_other: a function returning one of two swizzles of a
 /// mediump varying (`return.conditional_return_always_fragment`).
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn mixprec_fs_varying_other() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_varying_other");
 }

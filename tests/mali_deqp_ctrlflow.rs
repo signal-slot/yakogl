@@ -80,7 +80,6 @@ fn ctrlflow_disc_basic_dynamic() {
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_basic_never() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_basic_never");
 }
@@ -235,7 +234,6 @@ const DISCARD_FORM: &str = "a discard other than a highp fragment shader's `if (
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_disc_basic_always", DISCARD_FORM),
     ("deqp_ctrlflow_disc_basic_dynamic", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_basic_never", DISCARD_FORM),
     ("deqp_ctrlflow_disc_basic_uniform", DISCARD_FORM),
     ("deqp_ctrlflow_disc_function_dynamic", DISCARD_FORM),
     ("deqp_ctrlflow_disc_function_static_loop_always", DISCARD_FORM),
@@ -268,6 +266,8 @@ const MATCHED: &[&str] = &[
     /* vertex `if`s that do nothing (cf-dead CD-b for the vertex walk) */
     "deqp_ctrlflow_vs_statement_side",
     "deqp_ctrlflow_vs_varying_else_side",
+    /* `if (false) discard;` is nothing (cf-dead CD-a) */
+    "deqp_ctrlflow_disc_basic_never",
 ];
 
 #[test]
