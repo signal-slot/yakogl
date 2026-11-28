@@ -53,7 +53,8 @@ pub(crate) fn max_samples_query(max: u32) -> i32 {
 /// a request, or the error it raises (ES 3.0 4.4.2). `integer_format` is the
 /// ES 3.0 colour-renderable integer class, which has no multisampled storage.
 ///
-/// 1..=max gives 4 (ES 3.0 4.4.2.1 allows "at least"). With `max` 0 a request
+/// 1..=max gives the next count the back end keeps at or above the request
+/// ([`supported_counts`]; 4 up to 4, ES 3.0 4.4.2.1 allows "at least"). With `max` 0 a request
 /// of 1 keeps what the code stores today (1: sample buffers for completeness,
 /// one sample in fact); any larger count is refused as today.
 pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> Result<u32, GLenum> {
@@ -67,7 +68,27 @@ pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> 
     if requested > max.max(1) || integer_format {
         return Err(GL_INVALID_OPERATION);
     }
-    Ok(if max >= MS_SAMPLES { MS_SAMPLES } else { 1 })
+    if max < MS_SAMPLES {
+        return Ok(1);
+    }
+    /* the smallest count the back end keeps that is at least the request */
+    Ok(supported_counts(max).into_iter().rev().find(|&c| c >= requested as i32).unwrap_or(max as i32) as u32)
+}
+
+/// The counts a back end with `max` (4 or more) keeps, largest first: `max`
+/// itself, then the powers of two from 4 up that are below it (8 gives
+/// {8, 4}). GL_SAMPLES lists them in this order, so it leads with GL_MAX_SAMPLES.
+fn supported_counts(max: u32) -> Vec<i32> {
+    let mut v = vec![max as i32];
+    let mut p = 1u32 << (31 - max.leading_zeros());
+    if p == max {
+        p /= 2;
+    }
+    while p >= MS_SAMPLES {
+        v.push(p as i32);
+        p /= 2;
+    }
+    v
 }
 
 /// Is a multisampled renderbuffer of this size GL_OUT_OF_MEMORY?
@@ -108,17 +129,17 @@ pub(crate) fn multisample_renderable(internalformat: GLenum) -> bool {
 /// non-integer format lists the 1 [`stored_samples`] keeps (what the query
 /// answered before the back end had a say); an integer format lists none
 /// (ES 3.0 6.1.15).
-pub(crate) fn internalformat_sample_counts(internalformat: GLenum, max: u32, integer_format: bool) -> &'static [i32] {
+pub(crate) fn internalformat_sample_counts(internalformat: GLenum, max: u32, integer_format: bool) -> Vec<i32> {
     if max >= MS_SAMPLES {
         if multisample_renderable(internalformat) {
-            &[MS_SAMPLES as i32]
+            supported_counts(max)
         } else {
-            &[]
+            Vec::new()
         }
     } else if integer_format {
-        &[]
+        Vec::new()
     } else {
-        &[1]
+        vec![1]
     }
 }
 
@@ -161,6 +182,18 @@ mod tests {
         for n in 1..=4 {
             assert_eq!(stored_samples(n, 4, false), Ok(4));
         }
+    }
+
+    #[test]
+    fn stored_samples_follow_max_above_four() {
+        for (n, want) in [(1, 4), (4, 4), (5, 8), (8, 8)] {
+            assert_eq!(stored_samples(n, 8, false), Ok(want));
+        }
+        assert_eq!(stored_samples(9, 8, false), Err(GL_INVALID_OPERATION));
+        assert_eq!(stored_samples(6, 6, false), Ok(6));
+        assert_eq!(supported_counts(8), vec![8, 4]);
+        assert_eq!(supported_counts(16), vec![16, 8, 4]);
+        assert_eq!(supported_counts(6), vec![6, 4]);
     }
 
     #[test]
@@ -226,16 +259,16 @@ mod tests {
 
     #[test]
     fn sample_counts() {
-        assert_eq!(internalformat_sample_counts(GL_RGBA8, 4, false), &[4]);
-        assert_eq!(internalformat_sample_counts(GL_DEPTH24_STENCIL8, 4, false), &[4]);
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 4, false), vec![4]);
+        assert_eq!(internalformat_sample_counts(GL_DEPTH24_STENCIL8, 4, false), vec![4]);
         assert!(internalformat_sample_counts(GL_R32F, 4, false).is_empty());
         assert!(internalformat_sample_counts(GL_RGBA8UI, 4, true).is_empty());
     }
 
     #[test]
     fn sample_counts_max_zero_keeps_todays_answer() {
-        assert_eq!(internalformat_sample_counts(GL_RGBA8, 0, false), &[1]);
-        assert_eq!(internalformat_sample_counts(GL_R32F, 0, false), &[1]);
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 0, false), vec![1]);
+        assert_eq!(internalformat_sample_counts(GL_R32F, 0, false), vec![1]);
         assert!(internalformat_sample_counts(GL_RGBA8UI, 0, true).is_empty());
     }
 
