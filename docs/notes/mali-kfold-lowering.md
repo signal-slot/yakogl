@@ -16,6 +16,23 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
 (`mali-libm-fold.md`); it is declared and has one caller today
 (`glsl.rs` `Tree::libm_lane`, negzero N2).
 
+## 0. What landed (plan #387, item `mali-train-4`)
+
+- **K4a landed.** The fragment walk folds a front-end `ffma` whose three
+  operands are constants in every lane (`nir_fs.rs`, before the 1.0/-1.0
+  guard), `sqrt` of a constant is the correctly rounded root there as in the
+  vertex walk (`acos(1.0)`'s `sqrt(0.0)`), and the vertex walk's `vs_fmod`
+  folds a `mod` of constants. Byte-equal: `k4_{acos_vec2,reflect_vec3,
+  refract_float,refract_vec4}_fs`, `k4_mod_{vec4,vec3_float}_vs`,
+  `deqp_constprod_foldcall_{acos,reflect}_fs`,
+  `deqp_constprod_fma_foldcall_mod_vs`.
+- **K4b is open.** `k4_atan2_vec4_fs` and `deqp_constop_ce_atan_separate_fs`
+  stay refused, now with the `ConstantFold` text (the expansion's fold of a
+  value `Nir::alu` does not fold), not `ArithConstant`.
+
+The sections below are the design as measured at `4d8a0b40`; the rows of the
+landed step are no longer refusals.
+
 ## 1. How this was measured
 
 - **Host measure:** `tools/mali/deqp-host-measure.sh --cts

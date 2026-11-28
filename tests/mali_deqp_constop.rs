@@ -21,7 +21,7 @@ fn constop_ce_asin_fs() {
 }
 
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (atan's expansion of constants; folded, it gives 0xc016cbd6 where Mesa's GLSL body gives 0xc016cbe4), lowered by lower-constop"]
+#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (atan's expansion of constants; folded, it gives 0xc016cbd6 where Mesa's GLSL body gives 0xc016cbe4; kfold K4b)"]
 fn constop_ce_atan_separate_fs() {
     mali_ref::assert_matches("deqp_constop_ce_atan_separate_fs");
 }
@@ -175,7 +175,7 @@ fn constop_struct_param_out_vs() {
 
 /// Every ignored reference above, and the refusal the compiler gives it now.
 const REFUSED: &[(&str, &str)] =
-    &[("deqp_constop_ce_atan_separate_fs", "a constant product in a shape Mesa's algebraic rules move or fold")];
+    &[("deqp_constop_ce_atan_separate_fs", "a constant operation on or to a value that is not a finite normal float")];
 
 #[test]
 fn refusals_pinned() {

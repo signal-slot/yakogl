@@ -4225,6 +4225,16 @@ impl<'s> Fs<'s> {
             }
             /* `a / b` is `a * rcp(b)` from the front end */
             AluOp::Frcp => self.op32(Alu::Frcp, [x, u, u], at),
+            /* of a constant, `sqrtf` (correctly rounded), the GLSL folder's,
+             * before `lower_fsqrt`, as the vertex walk's: `acos(1.0)`'s
+             * `sqrt(1.0 - 1.0)` (deqp_constprod_foldcall_acos_fs;
+             * `frcp(frsq(0.0))` is a reciprocal of an infinity) */
+            AluOp::Fsqrt if matches!(x, Val::Const(_)) => {
+                let Val::Const(c) = x else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                Ok(Val::Const(
+                    crate::shaderc::online::fold::fold_float(AluOp::Fsqrt, c, 0, 0).ok_or(MaliError::ConstantFold)?,
+                ))
+            }
             /* `lower_fsqrt`: `frcp(frsq(a))` (nir_opt_algebraic.py:1908) */
             AluOp::Fsqrt => {
                 let r = self.op32(Alu::Frsq, [x, u, u], at)?;
@@ -4651,7 +4661,16 @@ impl<'s> Fs<'s> {
          * scale of -1.0, or 1.0 beside a scale that is not a constant, in
          * any other shape has no reference. A dot product's own `ffma`s are
          * made here and fold (`Nir::alu`) */
+        /* of three constants in every lane it is the front end's expansion
+         * of a built-in on constants (`reflect`, `refract`, `acos`), which
+         * Mesa's GLSL front end folds: [`Nir::alu`]'s unfused `a * b + c`,
+         * the fragment twin of the vertex walk's arm (kfold K4a;
+         * deqp_kfold_k4_{reflect_vec3,refract_float,refract_vec4,acos_vec2}_fs).
+         * `atan` of two constants is not this fold's (Mesa's double
+         * `atan2`, K4b): its expansion meets a fold `Nir::alu` refuses */
+        let all_const = (0..w).all(|i| (0..3).all(|k| matches!(lane(k, i), Val::Const(_))));
         if a == AluOp::Ffma
+            && !all_const
             && (0..w).any(|i| [lane(0, i), lane(1, i)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE))))
         {
             return Err(MaliError::ArithConstant);

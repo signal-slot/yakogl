@@ -44,7 +44,14 @@ mod mesa_fold;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_kfold_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "k4_acos_vec2_fs",
+    "k4_mod_vec3_float_vs",
+    "k4_mod_vec4_vs",
+    "k4_reflect_vec3_fs",
+    "k4_refract_float_fs",
+    "k4_refract_vec4_fs",
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -62,13 +69,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("k2_neglit_expr_vs", TEXT_CONST),
     ("k2_neglit_texture_fs", TEXT_CONST),
     ("k2_neglit_trig_vs", TEXT_CONST),
-    ("k4_acos_vec2_fs", TEXT_CONST),
-    ("k4_atan2_vec4_fs", TEXT_CONST),
-    ("k4_mod_vec3_float_vs", TEXT_FMA),
-    ("k4_mod_vec4_vs", TEXT_FMA),
-    ("k4_reflect_vec3_fs", TEXT_CONST),
-    ("k4_refract_float_fs", TEXT_CONST),
-    ("k4_refract_vec4_fs", TEXT_CONST),
+    ("k4_atan2_vec4_fs", TEXT_CFOLD),
     ("k5_acos_highp_vec4_vs", TEXT_FMA),
     ("k5_asin_mediump_vs", TEXT_FMA),
     ("k5_atan2_mediump_vs", TEXT_FMA),
@@ -78,6 +79,8 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
+const TEXT_CFOLD: &str =
+    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
@@ -205,7 +208,6 @@ fn k2_neglit_trig_vs() {
 
 /// `constant_expressions.builtin_functions.trigonometry.acos_vec2_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_acos_vec2_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_acos_vec2_fs");
 }
@@ -220,35 +222,30 @@ fn k4_atan2_vec4_fs() {
 
 /// `constant_expressions.builtin_functions.common.mod_vec3_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec3_float_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec3_float_vs");
 }
 
 /// `constant_expressions.builtin_functions.common.mod_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec4_vs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.reflect_vec3_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_reflect_vec3_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_reflect_vec3_fs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.refract_float_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_refract_float_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_refract_float_fs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.refract_vec4_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_refract_vec4_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_refract_vec4_fs");
 }

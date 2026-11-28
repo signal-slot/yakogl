@@ -2890,6 +2890,14 @@ fn is_cross(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
 fn vs_fmod(vs: &mut Nir<'_>, x: Val, y: Val, neg_floor: Val) -> Result<Val, MaliError> {
     let floor = match vs_alu_of(vs, neg_floor) {
         Some((Alu::Fneg, [f, ..])) => f,
+        /* `mod` of constants: the floor folded with its negation, so the
+         * whole is the constant `x + y * -floor(x / y)`, unfused as the
+         * GLSL front end folds it (kfold K4a; deqp_kfold_k4_mod_*_vs,
+         * deqp_constprod_fma_foldcall_mod_vs: the varying is a constant
+         * of the fragment shader) */
+        _ if [x, y, neg_floor].iter().all(|v| matches!(v, Val::Const(_))) => {
+            return vs.alu(Alu::Ffma, y, neg_floor, x);
+        }
         _ => return Err(MaliError::FusedMultiplyAdd),
     };
     let p = vs.alu(Alu::Fmul, y, floor, Val::Undef)?;
