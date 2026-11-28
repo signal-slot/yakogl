@@ -355,7 +355,7 @@ fn draws_with<T: Copy>(
     }
     let Some(f) = c.framebuffer_ref(c.bound_framebuffer) else { return (out, 0) };
     for i in 0..CAP_COLOR_ATTACHMENTS {
-        let b = framebuffer::draw_buffer(c, i);
+        let b = framebuffer::draw_buffer_target(c, i);
         if b == GL_NONE {
             continue;
         }
