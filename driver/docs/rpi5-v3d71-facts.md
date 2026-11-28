@@ -52,6 +52,10 @@ driver, binding and register header do know the chip (`linux:v3d_drv.c:282`).
 | `MMU_DEBUG_INFO` 0x1238: `PA_WIDTH` 11:8, `VA_WIDTH` 7:4, `VERSION` 3:0 | `linux:v3d_regs.h:209-215` |
 | DMA mask is `30 + PA_WIDTH` bits; VA width is `30 + VA_WIDTH` | `linux:v3d_drv.c:374-380` |
 
+Board values (Pi 5, `rpi5_cube_ours`, 2026-11-28, date assumed): `IDENT1`
+`VPM_SIZE` 8 (65536 bytes at Mesa's 8192 per unit); `HUB_IDENT0..3`
+`0x42554856 0x00081117 0x00001900 0x00020a10`.
+
 None of these has a version condition in the header. The 7.1 values that
 Mesa's drm-shim returns are Mesa's numbers, not a measurement
 (`tools/v3d/README.md`, "Mesa's GL driver on the drm-shim").
