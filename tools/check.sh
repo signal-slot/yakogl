@@ -2267,6 +2267,12 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_rt_pvr.
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_rt_pvr
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_rgba32f_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_rgba32f_pvr
+# GL_RGBA32F as a colour attachment (#313, fix-rgba32f-render): four raw
+# 32-bit lanes (RGBA32UI's layout), PBE F32F32F32F32, the clear's float bits,
+# glReadPixels and the blit of full floats; beside another attachment refused
+# by name. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
 # The PowerVR's R, RG and RGB colour targets kept in a four-lane store (#313,
 # dEQP-GLES3 fbo family F5): the PBE swizzle writes 0, 0, 1 into the lanes
 # of the channels the format lacks. Compiles to nothing under report-es2.
