@@ -136,7 +136,11 @@ constructor would build it from the list it decodes to. The conditions
 4. at least one is an integer layout, and they are not all the **same**
    integer layout (one layout everywhere keeps today's
    `shc_blend_key_int_rt` key, section 2.4);
-5. the register rule of section 3 fits them in four registers.
+5. the register rule of section 3 fits them in four registers, or (since
+   item fix-int-spill) the list has three targets of which only the last
+   passes them: that one is spilled to tile buffer 0 and emitted by the
+   captured `eot3_tb` (`target_key::shc_mixed_layout`, the same walk as
+   `pvr::mrt_layout::layout`).
 
 Worked values (the tests of section 6 pin these):
 

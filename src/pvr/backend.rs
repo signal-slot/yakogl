@@ -7438,7 +7438,11 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   dword count (`chain::pack_int_output`), which is where the end-of-tile
 ///   emit reads attachment `n` from when every attachment takes `d`
 ///   registers: dEQP's shader executor (modf's `out0` and `out1`). Past the
-///   pixel's four output registers (two RGBA32UI) it is refused by name.
+///   pixel's four output registers `fs` is the same key compiled per target
+///   (`chain::spilled_int_list`): the list's last attachment is stored to
+///   tile buffer 0 and the end-of-tile program loads it back (three RG32UI
+///   or RGBA16I, `eot3_tb`); a list with no such program (two RGBA32UI) is
+///   refused by name.
 /// - A mix (integer beside float, or integer layouts that differ, dense, at
 ///   most `SHC_MIXED_MAX_TARGETS`, no sRGB): `fs` is the variant of the
 ///   draw's mixed key ([`super::target_keys::draw_mixed_key`]) writing the
@@ -7446,8 +7450,11 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   `shc_mixed_out_layout`'s start `i` (each after the one before, one of
 ///   two or more dwords on an even register), the walk the end-of-tile emit
 ///   and the frame load make ([`attachment_out_reg`]). The key carries no
-///   blend and no colour mask, so a draw with either is refused by name, as
-///   is a layout past the four registers (RGBA8 beside RGBA32UI).
+///   blend and no colour mask, so a draw with either is refused by name. A
+///   list whose last attachment passes the four registers is spilled the
+///   same way (`shc_mixed_layout`: R32I, R16I, RGBA32UI); one with no
+///   end-of-tile program for its spill is refused by name (RGBA8 beside
+///   RGBA32UI).
 pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'static str> {
     use super::target_keys::*;
     let n = (d.num_targets as usize).min(d.targets.len());
@@ -7460,14 +7467,23 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
                 return Err(REFUSE_NOT_A_MIX);
             }
             let rt = shaderc::ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed };
+            let key = shaderc::shc_blend_key_int_rt(rt);
             let dwords = n as u32 * rt.dwords();
-            if dwords > PVR_BACKEND_MAX_OUT_REGS {
-                return Err(REFUSE_ONE_LAYOUT_PAST_FOUR);
-            }
+            /* past the four registers: the per-target list of the layout,
+             * its last target spilled (`chain::spilled_int_list`) */
+            let (span, spilled) = if dwords > PVR_BACKEND_MAX_OUT_REGS {
+                let keys = [key; crate::target_key::SHC_MIXED_MAX_TARGETS];
+                let Some(lay) = keys.get(..n).and_then(crate::target_key::shc_mixed_layout) else {
+                    return Err(REFUSE_ONE_LAYOUT_PAST_FOUR);
+                };
+                (u32::from(lay.span), lay.spilled)
+            } else {
+                (dwords, 0)
+            };
             let ok = d.target_gpu != 0
                 && d.targets[1..n].iter().all(|t| t.gpu != 0)
                 && fs.is_some_and(|fs| {
-                    fs.blend_key == shaderc::shc_blend_key_int_rt(rt) && u32::from(fs.num_outputs) == dwords
+                    fs.blend_key == key && u32::from(fs.num_outputs) == span && fs.num_tile_buffers == spilled
                 });
             return if ok { Ok(()) } else { Err(REFUSE_NOT_A_MIX) };
         }
@@ -7477,7 +7493,7 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
         return Err(REFUSE_MIX_CLEAR_MASK);
     }
     let (keys, k) = draw_target_keys(d)?;
-    let Some((_, span)) = crate::target_key::shc_mixed_out_layout(&keys[..k]) else {
+    let Some(lay) = crate::target_key::shc_mixed_layout(&keys[..k]) else {
         return Err(REFUSE_FOUR_REGISTERS);
     };
     /* `d.blend` is attachment 0's (ES 3.0 4.1.8: off for an integer one),
@@ -7497,7 +7513,7 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
     if d.color_write && d.color_mask & 0xf != 0xf {
         return Err(REFUSE_MIX_MASK);
     }
-    if fs.is_some_and(|fs| fs.blend_key == key && fs.num_outputs == span) {
+    if fs.is_some_and(|fs| fs.blend_key == key && fs.num_outputs == lay.span && fs.num_tile_buffers == lay.spilled) {
         Ok(())
     } else {
         Err(REFUSE_NOT_A_MIX)

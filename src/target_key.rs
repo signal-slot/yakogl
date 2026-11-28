@@ -83,16 +83,42 @@ pub const fn shc_target_key_dwords(t: u32) -> Option<u32> {
     Some(if t == shc_blend_key_rt(SHC_RT_F16X4) { 2 } else { 1 })
 }
 
-/// The first pixel output register of each target and the registers the
-/// outputs span (section 3), or `None` when they pass the pixel's four
-/// registers, `targets` is empty or longer than SHC_MIXED_MAX_TARGETS, or a
-/// per-target key is not valid. `start[i]` for i >= targets.len() is 0.
-pub const fn shc_mixed_out_layout(targets: &[u32]) -> Option<([u8; SHC_MIXED_MAX_TARGETS], u8)> {
+/// Where the targets of a per-target list take their colour
+/// ([`shc_mixed_layout`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShcMixedLayout {
+    /// The first pixel output register of each target; 0 for a spilled one
+    /// (the end-of-tile program loads it back from dword 0 of its tile
+    /// buffer) and past the list.
+    pub start: [u8; SHC_MIXED_MAX_TARGETS],
+    /// The registers the targets that stay in them span.
+    pub span: u8,
+    /// Spilled targets: the last `spilled` of the list, the k-th of them in
+    /// tile buffer k.
+    pub spilled: u8,
+}
+
+/// Whether an end-of-tile program was captured for `targets` targets whose
+/// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`: three
+/// targets with the last spilled is `eot3_tb`).
+const fn spill_has_program(targets: usize, spilled: u8) -> bool {
+    matches!((targets, spilled), (_, 0) | (3, 1))
+}
+
+/// The layout of a per-target list (section 3, and the spill of
+/// `src/pvr/mrt_layout.rs`): each target at the next free pixel output
+/// register, one of two dwords or more on an even one; the first that
+/// passes the pixel's four registers and every target after it spilled to
+/// tile buffers 0.., in order. `None` when `targets` is empty or longer than
+/// SHC_MIXED_MAX_TARGETS, a per-target key is not valid, or no end-of-tile
+/// program was captured for the spill ([`spill_has_program`]).
+pub const fn shc_mixed_layout(targets: &[u32]) -> Option<ShcMixedLayout> {
     if targets.is_empty() || targets.len() > SHC_MIXED_MAX_TARGETS {
         return None;
     }
     let mut start = [0u8; SHC_MIXED_MAX_TARGETS];
     let mut next = 0u32;
+    let mut spilled = 0u8;
     let mut i = 0;
     while i < targets.len() {
         let d = match shc_target_key_dwords(targets[i]) {
@@ -103,14 +129,31 @@ pub const fn shc_mixed_out_layout(targets: &[u32]) -> Option<([u8; SHC_MIXED_MAX
         if d >= 2 && s & 1 != 0 {
             s += 1;
         }
-        if s + d > MAX_OUT_REGS {
-            return None;
+        if spilled == 0 && s + d <= MAX_OUT_REGS {
+            start[i] = s as u8;
+            next = s + d;
+        } else {
+            spilled += 1;
         }
-        start[i] = s as u8;
-        next = s + d;
         i += 1;
     }
-    Some((start, next as u8))
+    if !spill_has_program(targets.len(), spilled) {
+        return None;
+    }
+    Some(ShcMixedLayout { start, span: next as u8, spilled })
+}
+
+/// The first pixel output register of each target and the registers the
+/// outputs span (section 3) of a list that stays in the pixel's four
+/// registers: [`shc_mixed_layout`] with nothing spilled. `None` when a
+/// target passes them, `targets` is empty or longer than
+/// SHC_MIXED_MAX_TARGETS, or a per-target key is not valid. `start[i]` for
+/// i >= targets.len() is 0.
+pub const fn shc_mixed_out_layout(targets: &[u32]) -> Option<([u8; SHC_MIXED_MAX_TARGETS], u8)> {
+    match shc_mixed_layout(targets) {
+        Some(l) if l.spilled == 0 => Some((l.start, l.span)),
+        _ => None,
+    }
 }
 
 /// The mixed key of draw buffers 0.. (one per-target key each, dense), or
@@ -136,7 +179,7 @@ pub const fn shc_blend_key_mixed(targets: &[u32]) -> Option<u32> {
         key |= code << (10 + 5 * i);
         i += 1;
     }
-    if all_same || shc_mixed_out_layout(targets).is_none() {
+    if all_same || shc_mixed_layout(targets).is_none() {
         return None;
     }
     Some(key)
@@ -460,6 +503,29 @@ mod tests {
         for k in [SHC_BLEND_KEY_SRGB_ENCODED, SHC_BLEND_KEY_REPLACE, SHC_BLEND_KEY_KEEP, SHC_VIV_KEY_FRONT_FLIPPED, 0] {
             assert!(!shc_blend_key_is_mixed(k));
         }
+    }
+
+    /// The spill: three targets whose last passes the four registers keep
+    /// a layout (and a mixed key); the two-target spill and the two-spill
+    /// lists have no captured end-of-tile program yet.
+    #[test]
+    fn last_of_three_spills() {
+        let l = shc_mixed_layout;
+        let (i32k, i16k) = (tk(GLES_SURF_R32I), tk(GLES_SURF_R16I));
+        let (rg, wide) = (tk(GLES_SURF_RG32UI), tk(GLES_SURF_RGBA32UI));
+        // dEQP fragment_out.random.9: R32I, R16I, RGBA32UI
+        assert_eq!(l(&[i32k, i16k, wide]), Some(ShcMixedLayout { start: [0, 1, 0], span: 2, spilled: 1 }));
+        assert!(shc_blend_key_is_mixed(shc_blend_key_mixed(&[i32k, i16k, wide]).unwrap()));
+        assert_eq!(l(&[rg, rg, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
+        assert_eq!(l(&[RGBA8, F16X4, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
+        assert_eq!(l(&[RGBA8, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 0 }));
+        // nothing spilled is `shc_mixed_out_layout`, which gives no layout to a spill
+        assert_eq!(shc_mixed_out_layout(&[RGBA8, rg]), Some(([0, 2, 0], 4)));
+        assert_eq!(shc_mixed_out_layout(&[i32k, i16k, wide]), None);
+        // no program: two targets with the second spilled, three with two
+        assert_eq!(l(&[RGBA8, wide]), None);
+        assert_eq!(l(&[wide, RGBA8, RGBA8]), None);
+        assert_eq!(shc_blend_key_mixed(&[wide, i32k, i16k]), None);
     }
 
     #[test]

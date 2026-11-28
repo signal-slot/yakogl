@@ -731,6 +731,34 @@ fn replace_class(blend_key: u32) -> Option<u32> {
         .find(|&c| blend_key == SHC_BLEND_KEY_REPLACE | shc_blend_key_rt(c))
 }
 
+/// The integer layout and the target count of a shader's colour outputs
+/// under the unmasked key `blend_key` of one integer layout, when their
+/// packed dwords pass the pixel's four output registers and the per-target
+/// list of that many targets of the layout has a layout with a spill
+/// ([`target_layout`]): [`build_fragment_with`] then compiles the list.
+/// `None` for every other key and shader: a masked integer key, outputs
+/// that fit the four registers (packed by [`pack_int_output`] as before), an
+/// output that is not a colour, and a list with no end-of-tile program.
+fn spilled_int_list(
+    blend_key: u32,
+    outputs: &[(ir::IoSlot, [Option<super::sel::SelSrc>; 4])],
+) -> Option<(crate::shaderc::ShcIntRt, usize)> {
+    let rt = crate::shaderc::ShcIntRt::of_key(blend_key)?;
+    if blend_key != crate::shaderc::shc_blend_key_int_rt(rt) {
+        return None;
+    }
+    let mut n = 0;
+    for (slot, _) in outputs {
+        let ir::IoSlot::FragColor(loc) = *slot else { return None };
+        n = n.max(usize::from(loc) + 1);
+    }
+    if n > MAX_PACK_TARGETS || rt.dwords() * n as u32 <= 4 {
+        return None;
+    }
+    let list = [TargetPack::Int(rt); MAX_PACK_TARGETS];
+    (target_layout(&list[..n])?.tile_buffers != 0).then_some((rt, n))
+}
+
 /// [`build_fragment_for`]'s body, and [`build_fragment_targets`]'s when
 /// `targets` is given (`blend_key` is then 0), and [`build_fragment_multi`]'s
 /// when `multi` is (`blend_key` 0, `targets` `None`: the key's present draw
@@ -808,6 +836,22 @@ fn build_fragment_with<'a>(
                 (None, blend_key)
             }
         }
+        /* Several colour outputs under one integer layout's key whose
+         * packed dwords pass the pixel's four output registers (three RG32UI
+         * or RGBA16I attachments, dEQP's `fragment_out.array.int/uint`): the
+         * same per-target list, [Int(rt); n], whose last target
+         * [`target_layout`] spills to a tile buffer. A list it has no
+         * end-of-tile program for stays with `pack_int_output`, which
+         * refuses it by name; so does a key with a colour mask (a masked
+         * target reads the pixel's registers, which a spilled one is not
+         * in). */
+        (None, None) => match spilled_int_list(blend_key, sel.outputs) {
+            Some((rt, n)) => {
+                class_list[..n].fill(TargetPack::Int(rt));
+                (Some(&class_list[..n]), 0)
+            }
+            None => (None, blend_key),
+        },
         (t, _) => (t, blend_key),
     };
     /* Attachments of different classes: each integer target's output packed
@@ -2452,6 +2496,17 @@ fn compile_fragment_with<'a>(
          * compiled per target (no blend decoded): the record keeps its key,
          * as a mixed key's does */
         if blend.is_none() && replace_class(blend_key).is_some() {
+            sh.blend_key = blend_key;
+        }
+        /* so do several outputs under one integer layout's key compiled
+         * per target because they pass the four registers
+         * (`spilled_int_list`; the layout's own key decodes no blend) */
+        if int_dwords.is_none()
+            && targets.is_none()
+            && multi.is_none()
+            && tile_buffers.is_some()
+            && crate::shaderc::ShcIntRt::of_key(blend_key).is_some()
+        {
             sh.blend_key = blend_key;
         }
         /* spilled targets: the stores read their buffers' addresses from
