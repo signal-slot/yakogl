@@ -380,6 +380,54 @@ Not candidates:
 - **Logging**: nothing on the frame path to cut.
 - **The CPU's GL work**: 2 to 3 ms a frame on the board, under 4% of it.
 
+## Board record: glmark2 baseline at `651b1f19` (2026-11-28)
+
+Plan #329, item `am62p-gm-before`. Measured on the Verdin AM62P (PowerVR
+BXS-4-64), one lease of `target:am62p` and `target:am62p-console`. The
+image is origin/main `651b1f19` as it is (the tip by `git ls-remote` at the
+lease), built and run by
+`tools/cts/pr-session.sh gm-before --knob off --cases '216' --glmark2`
+(`BOARD_BOOT=uboot-mmc`; gl_test case 216 first, then the glmark2 image).
+The boot line reads `sample: build tree=651b1f191 table=6c5b8a70`. Records,
+redacted with `tools/cts/console-redact.py` (gitignored, on the runner
+host only): `records/am62p/20261128-0812-gm-before-651b1f19/`, with
+`20261128-0817-pr-gm-before-glmark2-2548516e/` and
+`20261128-0812-pr-gm-before-gltest-0c7e5fdd/` inside (the last eight hex
+digits are the image's sha256, not the commit).
+
+glmark2, commit `651b1f19`, `records/am62p/20261128-0812-gm-before-651b1f19/20261128-0817-pr-gm-before-glmark2-2548516e/`, terrain 80.017 ms a frame:
+
+```
+board.sh am62p pr-gm-before-glmark2 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=409s unsupported=0
+```
+
+gl_test case 216, commit `651b1f19`, `records/am62p/20261128-0812-gm-before-651b1f19/20261128-0812-pr-gm-before-gltest-0c7e5fdd/`:
+
+```
+board.sh am62p pr-gm-before-gltest rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=81s
+```
+
+| record line | `651b1f19` | prediction |
+|---|---|---|
+| **terrain** `FPS` / `FrameTime` | **13 / 80.017 ms** | 79.9 to 82.0 ms (`am62p-terrain-host-after.md`): inside |
+| `glmark2-counters [terrain]` kicks / frames | 6427 / 126 = **51.01 a frame** | 51 (`am62p-fixes-on-main`, the dead window clear `4255adf1` on main): met |
+| `glmark2-counters [terrain]` waits / frames | 6159 / 126 = **48.88 a frame** | about 51 (the frame-set waits): 2 a frame fewer |
+| `glmark2-counters [terrain]` reposts, wait_timeouts | 126 (1 a frame), 0 | about 1 or 0 |
+| re-post lines over terrain | 8, all `site=frame set` | the site names the frame-set wait |
+| `glmark2-frame [terrain]` gl, swap, frame us | 78985, 908, 79895 | gl 78.7 to 80.8 ms, swap under 1 ms: met |
+| `glmark2-steps [terrain]` sum | 250 us | |
+| **shadow** `FrameTime` | **10.582 ms** (95 FPS); 3.00 kicks, 1.00 waits a frame, 0 reposts | 10.6 ms |
+| **refract** `FrameTime` | **34.915 ms** (29 FPS); 13.00 kicks, 10.99 waits a frame, 1 repost over 288 frames | 35 to 37 ms |
+| gl_test 216 `mipchains` | 44.20 ms a frame, 40.00 kicks, TA\|3D 7922 us, wall 44222 us, reposts 0, PASS | 40.00 kicks |
+| glmark2 score, scenes, GL errors, resets | 489, 33 ran 0 failed 0 unsupported, 0, 0 | |
+
+The baseline is the same as arm A of `02a2ed23` (2026-11-27: 80.011 ms,
+51.01 kicks, 6159 waits over 126 frames, refract 34.915 ms, case 216 44.20
+ms): the 147 commits between the two leave terrain where it was. The 51-kick
+prediction holds; the frame is still about 80 ms with one 20 ms frame-set
+re-post a frame. The picture split of column `am62p` was not read in this
+session.
+
 ## Counters a board run needs
 
 - **The re-post rate.** The GM record already has the re-post lines with
