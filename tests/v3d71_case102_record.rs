@@ -13,6 +13,7 @@
 //!  3. black (flush 5), then B only, the mask set back to all, and
 //!     `glDrawArrays(GL_TRIANGLES, 0, 6)` of the yellow quad over the
 //!     bottom-left quadrant (flush 6).
+//!
 //! A full clear is the tile buffer's `Clear Render Targets` (no draw); a
 //! partial mask or a scissor box is the clear quad, a draw (clearplan71),
 //! and the fused draw follows it in the same job.
