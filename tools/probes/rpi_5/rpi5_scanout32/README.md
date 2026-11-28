@@ -219,6 +219,11 @@ names of `hvs6_dlist_swap.h`, `DL.LACT did not reach the new head` and
 `restore: DL.LACT not back on the firmware's head`, are named as the cause
 of a `u3 restore: FAIL`.
 
+Any `dlswap swap<k>` line that reports `FAIL` also makes `q4: no`, whatever its
+cause (a read-back, a restore word, ...): before commit 9ba3e95f q4 rested
+only on FRCNT, the pickup and the vblank landing, and now `verdicts.sh` names
+the first such swap as `swap <k> failed (...)`.
+
 It answers Q4 of `docs/notes/rpi5-display.md`: whether channel 0's list
 pointer can be swapped at vblank under a running scanout. It does not prove
 that the HVS fetched our buffer's pixels: there is no latch bit (linuxdesk),
