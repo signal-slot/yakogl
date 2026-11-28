@@ -393,3 +393,42 @@ run by `cargo test -p yakogl-drivers` (the gate's drivers rows). New tests:
   selector (`PERF_SEL` 0x1000).
 - The cluster's `throughput:` line from RATE has no `draw ... ms mean`
   part: that is PERF page 0's value, a second boot if it is ever wanted.
+
+## While the Verdin is away: the common set on the Armadillo-X2
+
+The Verdin i.MX8MP has been off the farm since 2026-11-16 (farm rule of
+2026-11-27). The Armadillo-X2 has the same SoC and GPU (i.MX 8M Plus,
+GC7000UL) and has a console, so the i.MX8MP common set (GM: glmark2-es2
+800x600, 33 scenes; GT: `gl_test`, `tools/cts/common-tree.txt`) is taken
+there with `tools/cts/x2-common.sh --commit <rev>` instead of the SNVS
+page record described above. `--dry-run` prints the commit, directories and
+commands; `--self-test` needs no board. The script's header is the
+reference for its environment variables, which come from the environment
+only.
+
+- `<rev>` must be an ancestor of `origin/main`; the images (one for GM, one
+  for GT, with the watchdog self-arm marker `gc_wdog_arm: armed` checked)
+  are built from a worktree at that commit, never from the working tree.
+- The rows run through the worktree's `tools/board.sh x2 tree`. The script
+  itself writes nothing to the board's persistent storage.
+- The console log and the per-scene ms/frame table are redacted before they
+  are kept.
+
+The record is written in the format of `tools/cts/board-stage.sh imx8mp
+common`:
+
+- `records/imx8mp/common-<sha8>/`: `tree.txt`, the GM and GT record
+  directories (`meta.txt`, `INDEX.txt`, `console.txt`), `ms-per-scene.tsv`,
+  `tally.txt`, `x2-common.log`, and the file `measured-on` holding
+  `measured-on: armadillo-x2`.
+- `records/imx8mp/<YYYYMMDD-HHMM>-x2-common-<sha8>/`: a dated copy of the
+  same files; this is the directory a `tools/cts/RESULTS.md` row cites.
+  An existing record directory is refused, never overwritten.
+- `meta.txt` carries `board_measured=Armadillo-X2`.
+
+`tools/cts/one-commit-docs.py` and `tools/cts/readme-glmark2-check.py`
+read `measured-on` and label such a record as measured on the X2. Every
+row or table entry made from it says so (the X2 is not a stage-2 board; its
+numbers do not go into the README glmark2 table, which waits for the
+Verdin's own record). The per-scene SNVS record of this note stays the way
+to take the set on the Verdin.
