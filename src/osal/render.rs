@@ -49,7 +49,12 @@ pub const PVR_TILE_BUFFER_BYTES: u32 = 8192 * 4;
 /// buffer (the shader stored it there because a pixel has only four output
 /// registers, and the program loads it back before emitting it).
 /// `eot_doutu_src0_tb4_k[k]` (k 1..=3) is the four-target program whose last
-/// k attachments come from tile buffers 0..k-1.
+/// k attachments come from tile buffers 0..k-1. `eot_doutu_src0_tb4_k[0]`,
+/// which no four-target program takes, is the THREE-target program whose
+/// last two attachments come from tile buffers 0 and 1 (`eot3_tb12`; its PDS
+/// info is `event_pixel_pds_info_tb_n[3]`), so the structure keeps its
+/// layout. `eot_doutu_src0_tb_n[2]` is the two-target program whose second
+/// attachment comes from tile buffer 0 (`eot2_tb1`).
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct PvrRenderStatic {

@@ -189,7 +189,10 @@ fn starts_match_mesa_for_four_targets() {
 
 /// `layout`'s walk as it was before `register_layout` joined it (commit
 /// 24c6c9ba): the k-th target that does not fit, and every later one, to
-/// tile buffer k.
+/// tile buffer k. The walk is unchanged since; the two programs captured
+/// for item fix-int-spill (`eot2_tb1` for two targets with the second
+/// spilled, `eot3_tb12` for three with the last two) give the two spills it
+/// refused then their programs.
 fn layout_before(dwords: &[u8]) -> Result<MrtLayout, LayoutError> {
     if dwords.is_empty() || dwords.len() > 4 {
         return Err(LayoutError::TargetCount(dwords.len()));
@@ -212,7 +215,9 @@ fn layout_before(dwords: &[u8]) -> Result<MrtLayout, LayoutError> {
     }
     let program = match (targets, spilled) {
         (1..=4, 0) => EotProgram::Plain { targets },
+        (2, 1) => EotProgram::Eot2Tb,
         (3, 1) => EotProgram::Eot3Tb,
+        (3, 2) => EotProgram::Eot3Tb2,
         (4, 1..=3) => EotProgram::Eot4Tb { spilled },
         _ => return Err(LayoutError::NoProgram { targets, spilled }),
     };

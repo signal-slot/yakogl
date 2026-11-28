@@ -27,6 +27,14 @@
 //! stay refused by name: a colour mask that keeps some channels, and
 //! blending, each with an integer attachment beside another.
 //!
+//! Attachments past the pixel's four output registers (item fix-int-spill):
+//! the first attachment that does not fit and every one after it are stored
+//! to tile buffers and the kick takes the tile-buffer end-of-tile program of
+//! the layout -- three RG32UI or RGBA16I and dEQP `fragment_out.random.9`
+//! (the last of three, `eot3_tb`); two RGBA32UI, the `common.modf` vec3/vec4
+//! executor, and RGBA8 beside RGBA32UI (the second of two, `eot2_tb1`);
+//! three RGBA32UI and `random.31` (the last two of three, `eot3_tb12`).
+//!
 //! HOST-ONLY: no GPU runs and no pixel is read back. The draws are made
 //! without a colour clear (the clear of a mix is the item pvr-clear-load's).
 //! The back end draws the three accepted cases (`pvr::backend::
@@ -70,7 +78,7 @@ use yakogl::pvr::ffi::*;
 use yakogl::shaderc::online::powervr::chain::compile_fragment_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
-use yakogl::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_out_layout};
+use yakogl::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_layout, shc_mixed_out_layout};
 
 mod usc_exec;
 
@@ -100,6 +108,8 @@ struct Platform {
 static PLATFORM: Mutex<Option<Platform>> = Mutex::new(None);
 /// The PBE STATE word pair of each end-of-tile program built (slot 0).
 static EMITS: Mutex<Vec<Vec<u32>>> = Mutex::new(Vec::new());
+/// The DOUTU (the end-of-tile USC program) of each end-of-tile program built.
+static EOTS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 /// The PBE REG word pair of attachment 0 of each kick submitted.
 static KICKS: Mutex<Vec<(u32, [[u64; 2]; PVR_RENDER_EOT_MAX_RT])>> = Mutex::new(Vec::new());
 
@@ -180,7 +190,9 @@ unsafe extern "C" fn p_query(what: u32, out: *mut c_void, out_sz: usize) -> i32 
         event_pixel_pds_info_n: [0, 0x61, 0x62, 0x63, 0x64],
         eot_doutu_src0_tb_n: [0, 0x2001, 0x2002, 0x2003, 0x2004],
         event_pixel_pds_info_tb_n: [0, 0x71, 0x72, 0x73, 0x74],
-        eot_doutu_src0_tb4_k: [0, 0x2004, 0x3002, 0x3003],
+        /* [0]: the three-target program whose last two emits read tile
+         * buffers 0 and 1 (`eot3_tb12`) */
+        eot_doutu_src0_tb4_k: [0x3302, 0x2004, 0x3002, 0x3003],
         tile_buffer_gpu: [
             HEAP_GENERAL_BASE + 0x3E00_0000,
             HEAP_GENERAL_BASE + 0x3E00_8000,
@@ -491,7 +503,7 @@ unsafe extern "C" fn pvr_pds_render_dma_program(
 /// Records the first PBE STATE word pair of each end-of-tile program.
 #[no_mangle]
 unsafe extern "C" fn pvr_pds_generate_pixel_event_tq(
-    _doutu_src0: u64,
+    doutu_src0: u64,
     emit_words: *const u32,
     num_rt: u32,
     _has_slc_mcu_cache_controls: i32,
@@ -500,6 +512,7 @@ unsafe extern "C" fn pvr_pds_generate_pixel_event_tq(
     data_size_dw: *mut u32,
     code_size_dw: *mut u32,
 ) -> i32 {
+    EOTS.lock().unwrap_or_else(|e| e.into_inner()).push(doutu_src0);
     // SAFETY: the backend's emit words, buffers and sizes.
     unsafe {
         EMITS
@@ -655,6 +668,8 @@ struct Frame {
     emits: Vec<Emit>,
     /// The kick's `num_rt`.
     num_rt: u32,
+    /// The end-of-tile USC program (the stand-in's DOUTU values).
+    eot: u64,
 }
 
 /// Draws one triangle over the bound framebuffer with `fs`, no clear, then
@@ -673,6 +688,7 @@ fn drawn(fs: &str) -> Result<Frame, GLenum> {
 /// refuses gives an error or, for a variant it cannot build, no frame.
 fn try_draw(fs: &str) -> (GLenum, Option<Frame>) {
     EMITS.lock().unwrap().clear();
+    EOTS.lock().unwrap().clear();
     KICKS.lock().unwrap().clear();
     with_platform(|p| p.log.clear());
     let src = std::ffi::CString::new(fs).unwrap();
@@ -703,7 +719,8 @@ fn try_draw(fs: &str) -> (GLenum, Option<Frame>) {
     }
     assert_eq!(emits.len(), 1, "one end-of-tile program: {:?}", logs());
     assert_eq!(kicks.len(), 1, "one kick: {:?}", logs());
-    (GL_NO_ERROR, Some(Frame { emits: emits[0].chunks(2).map(|p| decode(p[1])).collect(), num_rt: kicks[0].0 }))
+    let eot = EOTS.lock().unwrap()[0];
+    (GL_NO_ERROR, Some(Frame { emits: emits[0].chunks(2).map(|p| decode(p[1])).collect(), num_rt: kicks[0].0, eot }))
 }
 
 /* ---- the mixes ------------------------------------------------------------------ */
@@ -885,12 +902,236 @@ fn partial_color_mask_stays_refused_by_name() {
     assert!(KICKS.lock().unwrap().is_empty(), "no kick");
 }
 
-/// An RGBA32UI attachment beside RGBA8 needs five output registers: refused
-/// by name (the pixel has four), not drawn with the wrong packing.
-#[test]
-fn rgba32ui_beside_rgba8_stays_refused_by_name() {
+/* ---- the last target spilled to a tile buffer ------------------------------------ */
+
+const S16S16S16S16: u32 = 0x09;
+const U32U32U32U32: u32 = 0x0b;
+const U32U32: u32 = 0x28;
+const S16: u32 = 0x32;
+
+/// The stand-in's DOUTU of `eot3_tb` (`eot_doutu_src0_tb_n[3]`): three
+/// emits, the last from tile buffer 0.
+const EOT3_TB: u64 = 0x2003;
+/// Of `eot2_tb1` (`eot_doutu_src0_tb_n[2]`): two emits, the last from tile
+/// buffer 0.
+const EOT2_TB1: u64 = 0x2002;
+/// Of `eot3_tb12` (`eot_doutu_src0_tb4_k[0]`): three emits, the last two
+/// from tile buffers 0 and 1.
+const EOT3_TB12: u64 = 0x3302;
+
+/// The fragment program `src` under the variant `key`: the record's
+/// `num_outputs` and `num_tile_buffers`, and its USC bytes.
+fn compile_rec(src: &str, key: u32) -> (u8, u8, Vec<u8>) {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    store::with_scratch(|a| {
+        let _keep = store::begin_keep().expect("keep");
+        let text = a.alloc_str(src).unwrap();
+        let l = lower::compile_to_ir(a, Stage::Fragment, text).unwrap_or_else(|e| panic!("front end: {}", e.msg));
+        let rec = compile_fragment_for(&l.module, &l.reflection, a, key).unwrap_or_else(|e| panic!("chain: {e:?}"));
+        assert_eq!(rec.blend_key, key, "the record keeps its key");
+        // SAFETY: the record's code lives in `keep`, `usc_dw` dwords.
+        let code = unsafe { core::slice::from_raw_parts(rec.usc, rec.usc_dw as usize) };
+        (rec.num_outputs, rec.num_tile_buffers, code.iter().flat_map(|w| w.to_le_bytes()).collect())
+    })
+    .unwrap()
+}
+
+/// What a list past the pixel's four output registers must come to.
+struct Spilled<'a> {
+    name: &'a str,
+    formats: &'a [GLenum],
+    fs: &'a str,
+    /// The list is a mix (drawn under its mixed key); else one integer
+    /// layout everywhere (its own key).
+    mixed: bool,
+    /// The PBE state of each attachment: a spilled one's source at dword 0
+    /// of its tile buffer.
+    pbe: &'a [Emit],
+    /// The registers the targets that stay in them span, and the targets
+    /// spilled (the last ones).
+    span: u8,
+    spilled: u8,
+    /// The end-of-tile program of the kick (the stand-in's DOUTU).
+    eot: u64,
+    /// The registers the program writes, in order.
+    regs: &'a [u32],
+}
+
+/// Attachments past the pixel's four output registers: the draw is accepted
+/// with the list's key (the mixed key, or the one layout's own), one kick of
+/// every target through the tile-buffer end-of-tile program of the layout,
+/// the PBE states, and a program of that key that writes the registers in
+/// order, spans them and stores the spilled targets to tile buffers.
+fn check_spill(c: &Spilled) {
+    let name = c.name;
     let _g = rig();
-    let _f = Fbo::new(&[GL_RGBA8, GL_RGBA32UI]);
+    let _f = Fbo::new(c.formats);
+    let n = c.formats.len();
+    let targets: Vec<u32> = (0..n as u8)
+        .map(|i| gles_surf_target_key(fb_target_format_n(ctx(), i)).unwrap_or_else(|| panic!("{name}: a key")))
+        .collect();
+    let lay = shc_mixed_layout(&targets).unwrap_or_else(|| panic!("{name}: a layout"));
+    assert_eq!((lay.span, lay.spilled), (c.span, c.spilled), "{name}: the registers and the spill");
+    assert!(lay.start[n - usize::from(c.spilled)..n].iter().all(|&s| s == 0), "{name}: spilled sources at 0");
+    assert_eq!(shc_mixed_out_layout(&targets), None, "{name}: past the four registers");
+    let gl_key = yakogl::gl::target_keys::draw_mixed_key(ctx());
+    let key = if c.mixed {
+        let k = shc_blend_key_mixed(&targets).unwrap_or_else(|| panic!("{name}: a mixed key"));
+        assert_eq!(gl_key, Some(k), "{name}: the GL core's key");
+        k
+    } else {
+        assert_eq!(gl_key, None, "{name}: one layout keeps its own key");
+        targets[0]
+    };
+
+    let frame = drawn(c.fs).unwrap_or_else(|e| panic!("{name}: draw error {e:#x}: {:?}", logs()));
+    let l = logs();
+    assert!(!l.iter().any(|s| s.contains("no fragment shader variant") || s.contains("refused")), "{name}: {l:?}");
+    assert!(!l.iter().any(|s| s.contains("not emitted")), "{name}: every attachment emitted: {l:?}");
+    assert_eq!(frame.num_rt as usize, n, "{name}: kick num_rt");
+    assert_eq!(frame.emits[..n], *c.pbe, "{name}: PBE states");
+    assert!(frame.emits[n..].iter().all(|e| *e == decode(0)), "{name}: no further state");
+    assert_eq!(frame.eot, c.eot, "{name}: the tile-buffer end-of-tile program");
+
+    let (num_outputs, tile_buffers, image) = compile_rec(c.fs, key);
+    assert_eq!((num_outputs, tile_buffers), (c.span, c.spilled), "{name}: the program's registers and tile buffers");
+    /* the register targets' dwords are written in order; the byte model
+     * has no tile-buffer store and stops at its `savmsk.icm` */
+    let inp = usc_exec::sentinel_inputs(1.0e30);
+    usc_exec::take_pixout_writes();
+    let stopped = usc_exec::run_binary(&image, &inp, true).expect_err("the byte model has no tile-buffer store");
+    assert!(stopped.contains("savmsk"), "{name}: stopped at the store: {stopped}");
+    assert_eq!(usc_exec::take_pixout_writes(), c.regs, "{name}: registers written, in order");
+}
+
+/// dEQP `fragment_out.array.uint.rg32ui_*`: three RG32UI attachments, six
+/// dwords. r0-1, r2-3 and tile buffer 0, under the layout's own key.
+#[test]
+fn three_rg32ui_spill_the_last() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp uvec2 o[3];
+void main() {
+    o[0] = uvec2(1u, 2u);
+    o[1] = uvec2(3u, 4u);
+    o[2] = uvec2(5u, 6u);
+}
+";
+    let pbe = [emit(U32U32, 0, SOURCE_8, 0, 0), emit(U32U32, 0, SOURCE_8, 2, 1), emit(U32U32, 0, SOURCE_8, 0, 2)];
+    check_spill(&Spilled {
+        name: "3 x RG32UI",
+        formats: &[GL_RG32UI; 3],
+        fs,
+        mixed: false,
+        pbe: &pbe,
+        span: 4,
+        spilled: 1,
+        eot: EOT3_TB,
+        regs: &[0, 1, 2, 3],
+    });
+}
+
+/// dEQP `fragment_out.array.int.rgba16i_*`: three RGBA16I attachments, two
+/// dwords each.
+#[test]
+fn three_rgba16i_spill_the_last() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp ivec4 o[3];
+void main() {
+    o[0] = ivec4(1, -2, 3, -4);
+    o[1] = ivec4(5, 6, 7, 8);
+    o[2] = ivec4(-9, 10, -11, 12);
+}
+";
+    let pbe = [
+        emit(S16S16S16S16, 0, SOURCE_8, 0, 0),
+        emit(S16S16S16S16, 0, SOURCE_8, 2, 1),
+        emit(S16S16S16S16, 0, SOURCE_8, 0, 2),
+    ];
+    check_spill(&Spilled {
+        name: "3 x RGBA16I",
+        formats: &[GL_RGBA16I; 3],
+        fs,
+        mixed: false,
+        pbe: &pbe,
+        span: 4,
+        spilled: 1,
+        eot: EOT3_TB,
+        regs: &[0, 1, 2, 3],
+    });
+}
+
+/// dEQP `fragment_out.random.9`: R32I at r0, R16I at r1 and RGBA32UI, four
+/// dwords, in tile buffer 0, under the mixed key of the three.
+#[test]
+fn seed_9_r32i_r16i_rgba32ui_spills_the_last() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp int o0;
+layout(location = 1) out highp int o1;
+layout(location = 2) out highp uvec4 o2;
+void main() {
+    o0 = -5;
+    o1 = 7;
+    o2 = uvec4(1u, 2u, 3u, 4u);
+}
+";
+    let pbe = [emit(S32, 0, SOURCE_8, 0, 0), emit(S16, 0, SOURCE_8, 1, 1), emit(U32U32U32U32, 0, SOURCE_8, 0, 2)];
+    check_spill(&Spilled {
+        name: "seed 9",
+        formats: &[GL_R32I, GL_R16I, GL_RGBA32UI],
+        fs,
+        mixed: true,
+        pbe: &pbe,
+        span: 2,
+        spilled: 1,
+        eot: EOT3_TB,
+        regs: &[0, 1],
+    });
+}
+
+/* ---- two targets with the second spilled, three with the last two ------------------ */
+
+const U8U8: u32 = 0x23;
+
+/// dEQP `common.modf` vec3/vec4 (the shader executor's two RGBA32UI
+/// attachments, eight dwords): output 0 at r0-r3, output 1 in tile buffer 0,
+/// under the layout's own key, through the two-target tile-buffer program.
+#[test]
+fn two_rgba32ui_spill_the_second() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp uvec4 o_out0;
+layout(location = 1) out highp uvec4 o_out1;
+void main() {
+    o_out0 = uvec4(1u, 2u, 3u, 4u);
+    o_out1 = uvec4(5u, 6u, 7u, 8u);
+}
+";
+    let pbe = [emit(U32U32U32U32, 0, SOURCE_8, 0, 0), emit(U32U32U32U32, 0, SOURCE_8, 0, 1)];
+    check_spill(&Spilled {
+        name: "2 x RGBA32UI",
+        formats: &[GL_RGBA32UI; 2],
+        fs,
+        mixed: false,
+        pbe: &pbe,
+        span: 4,
+        spilled: 1,
+        eot: EOT2_TB1,
+        regs: &[0, 1, 2, 3],
+    });
+}
+
+/// RGBA8 at r0 beside RGBA32UI in tile buffer 0, under the mixed key of the
+/// two (before the two-target program was wired the draw was refused by
+/// name: five output registers).
+#[test]
+fn rgba8_beside_rgba32ui_spills_the_second() {
     let fs = "#version 300 es
 precision highp float;
 precision highp int;
@@ -901,8 +1142,80 @@ void main() {
     o1 = uvec4(1u, 2u, 3u, 4u);
 }
 ";
-    let (e, frame) = try_draw(fs);
-    assert!(frame.is_none() && e == GL_INVALID_OPERATION, "refused, not drawn: {e:#x}: {:?}", logs());
-    assert!(logs().iter().any(|l| l.contains("draw refused")), "named: {:?}", logs());
-    assert!(KICKS.lock().unwrap().is_empty(), "no kick");
+    let pbe = [emit(U8U8U8U8, 1, SOURCE_8, 0, 0), emit(U32U32U32U32, 0, SOURCE_8, 0, 1)];
+    check_spill(&Spilled {
+        name: "RGBA8 + RGBA32UI",
+        formats: &[GL_RGBA8, GL_RGBA32UI],
+        fs,
+        mixed: true,
+        pbe: &pbe,
+        span: 1,
+        spilled: 1,
+        eot: EOT2_TB1,
+        regs: &[0],
+    });
+}
+
+/// dEQP `fragment_out.array.uint.rgba32ui_*`: three RGBA32UI attachments,
+/// twelve dwords. Output 0 at r0-r3, outputs 1 and 2 in tile buffers 0 and
+/// 1, through the three-target program whose last two emits read them.
+#[test]
+fn three_rgba32ui_spill_the_last_two() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp uvec4 o[3];
+void main() {
+    o[0] = uvec4(1u, 2u, 3u, 4u);
+    o[1] = uvec4(5u, 6u, 7u, 8u);
+    o[2] = uvec4(9u, 10u, 11u, 12u);
+}
+";
+    let pbe = [
+        emit(U32U32U32U32, 0, SOURCE_8, 0, 0),
+        emit(U32U32U32U32, 0, SOURCE_8, 0, 1),
+        emit(U32U32U32U32, 0, SOURCE_8, 0, 2),
+    ];
+    check_spill(&Spilled {
+        name: "3 x RGBA32UI",
+        formats: &[GL_RGBA32UI; 3],
+        fs,
+        mixed: false,
+        pbe: &pbe,
+        span: 4,
+        spilled: 2,
+        eot: EOT3_TB12,
+        regs: &[0, 1, 2, 3],
+    });
+}
+
+/// dEQP `fragment_out.random.31`: RG8UI at r0, then RGBA32UI and RG32I,
+/// which both spill (a register target never follows a spilled one), under
+/// the mixed key of the three.
+#[test]
+fn seed_31_rg8ui_rgba32ui_rg32i_spills_the_last_two() {
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out highp uvec2 o0;
+layout(location = 1) out highp uvec4 o1;
+layout(location = 2) out highp ivec2 o2;
+void main() {
+    o0 = uvec2(1u, 2u);
+    o1 = uvec4(3u, 4u, 5u, 6u);
+    o2 = ivec2(-7, 8);
+}
+";
+    let pbe = [emit(U8U8, 0, SOURCE_8, 0, 0), emit(U32U32U32U32, 0, SOURCE_8, 0, 1), emit(S32S32, 0, SOURCE_8, 0, 2)];
+    check_spill(&Spilled {
+        name: "seed 31",
+        formats: &[GL_RG8UI, GL_RGBA32UI, GL_RG32I],
+        fs,
+        mixed: true,
+        pbe: &pbe,
+        span: 1,
+        spilled: 2,
+        eot: EOT3_TB12,
+        regs: &[0],
+    });
 }
