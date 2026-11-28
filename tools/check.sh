@@ -3021,6 +3021,11 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{zs_words,blend_words_es2,blen
 step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_glmark2_blend_draw
+# The per-scene verdicts of glmark2-es2 on the Mali compiler only move forward
+# (tests/mali_glmark2_corpus.rs; skips with a SKIP line when no corpus was generated).
+step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_corpus
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
