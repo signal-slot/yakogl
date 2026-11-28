@@ -43,7 +43,38 @@ this section is the history of how that was found and is left as written.
   magnification proof in `src/gl/draw.rs` (plan #397), row 3 needs a
   depth-format field on the backend draw record (`GlesDraw.depth_bits` in
   `src/backend.rs`, plan #417, filled by `src/gl/draw.rs`, plan #397). The
-  rows carry this status below.
+  rows carry this status below, and each names the change #397 must make
+  with pointers read at origin/main `45bea714` (the files named are
+  unchanged since `2400719c`).
+- **What #397 must change, with pointers** (`45bea714`): (row 3) add
+  `GlesDraw.depth_bits: u8` after `depth_gen` (`src/backend.rs:1326`, struct
+  at `:1266`); fill it in `resolve_ds_storage` (`src/gl/draw.rs:3163`), next
+  to `d.depth_id`/`d.ds_w` (`:3179`-`3182`; the window surface branch
+  `:3169`-`3175` sets 24), from the attachment's format: a renderbuffer's
+  `rb.internalformat` (`GlRenderbuffer`, written by `renderbuffer_storage`,
+  `src/gl/framebuffer.rs:3002` and `:3013`; `ds_identity`,
+  `src/gl/draw.rs:3227`, already reads that renderbuffer and returns no
+  format) or a depth texture's `AttachmentBits.depth`
+  (`src/gl/framebuffer.rs:2426` maps `GL_DEPTH_COMPONENT16` to 16); the
+  `Storage.internalformat` of `attachment_storage` (`:640`-`:665`) carries
+  it too. `src/v3d/**` would read it where the target is built
+  (`ds_owners: [d.depth_id, d.stencil_id]`, `src/v3d/backend.rs:7036`) and
+  choose the plane in `target_zs_bufs` (`:2970`) / the `ZsBuf` allocation
+  (`:1805`, `zs_layout(..., if s8 { 1 } else { 4 })`, `:1802`). (row 2)
+  the proof belongs where `glGenerateMipmap` calls the backend,
+  `src/gl/texture.rs:4911` (`backend::generate_mipmap`), which cannot see
+  the next draw: #397 must tell the backend, per bound texture, that no
+  draw reads below level 0, from the sampler state a draw already hands over
+  (`GlesTextureBind.linear_filter`, `mip_filter`, `lod_set`,
+  `src/backend.rs:1043`-`1052`; filled by `texture_bind_2d` in
+  `src/gl/draw.rs`), with a vertex-shader `texture2DLod` or a fragment
+  `bias` counted as able to minify. The chain would then be made lazily at
+  the first draw that reads a lower level.
+- **Rule when the field is added** (CLAUDE.md, "Common failures"): grep
+  every `GlesDraw {` literal in `tests/` and `src/`
+  (`grep -rn 'GlesDraw {' src tests`: 127 outside `src/backend.rs` at
+  `45bea714`) and give each the new field, or use `..GlesDraw::ZERO`; the
+  pull request's CI otherwise breaks on a literal main gained meanwhile.
 - **#1209.** Its title (terrain slow, 161.8 ms) no longer holds. See the report
   of this item for the verdict; this note records the figures and does not
   judge them for the roadmap.
