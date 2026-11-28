@@ -248,7 +248,8 @@
 # tools/cts/deqp-uart-tally.py's verdict, the recoveries, the mustpass table
 # and the cases not Pass; for the selector form results.tsv and rows.md).
 # x2's whole dEQP-GLES2 tree (the Armadillo-X2 standing in for the Verdin
-# iMX8MP: every tree.txt filter a dEQP-GLES2 one) ends its tally with stage
+# iMX8MP: every tree.txt filter a dEQP-GLES2 one; pi4's whole tree from
+# pi4-full-tree.txt the same way) ends its tally with stage
 # 1's fields, tools/cts/es2-tree-gate.py on the tree directory: "Fail N",
 # "NoResult N", "crashes N", "NotSupported N" and whether every NotSupported
 # name is in BOARD_ACCEPTED, then "stage1: PASS|FAIL (...)"; the tally's exit
@@ -3542,12 +3543,14 @@ consoles_with_deqp() {
 }
 
 # es2_stage1 DIR: x2's whole dEQP-GLES2 tree (every tree.txt filter a
-# dEQP-GLES2 one): stage 1's fields from tools/cts/es2-tree-gate.py, with
-# NotSupported against BOARD_ACCEPTED; returns the gate's exit status. Any
-# other board or tree: nothing printed, 0.
+# dEQP-GLES2 one), and pi4's (pi4-full-tree.txt, one image per row, the
+# filter in tree.txt's fourth column): stage 1's fields from
+# tools/cts/es2-tree-gate.py, with NotSupported against BOARD_ACCEPTED;
+# returns the gate's exit status. Any other board or tree: nothing printed, 0.
 es2_stage1() {
     local dir=$1
-    [ "$BOARD" = x2 ] && [ -f "$dir/tree.txt" ] || return 0
+    case "$BOARD" in x2 | pi4) ;; *) return 0 ;; esac
+    [ -f "$dir/tree.txt" ] || return 0
     awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
         "$dir/tree.txt" || return 0
     echo "== stage 1 (tools/cts/es2-tree-gate.py; NotSupported against ${BOARD_ACCEPTED:-tools/cts/es2-accepted.txt})"
@@ -3583,7 +3586,12 @@ cmd_tally() {
         return
     fi
     mapfile -t cons < <(consoles_with_deqp "${runs[@]}")
-    [ ${#cons[@]} -gt 0 ] || { echo "== no dEQP lines in these consoles"; return 0; }
+    if [ ${#cons[@]} -eq 0 ]; then
+        echo "== no dEQP lines in these consoles"
+        # pi4's whole dEQP-GLES2 tree: a record without consoles cannot pass stage 1
+        [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+        return 0
+    fi
     echo "== per record (deqp-uart-tally.py)"
     for c in "${cons[@]}"; do
         # the verdict line, and (a capture that lost lines) the "Lost in capture" lines after it
@@ -3596,6 +3604,9 @@ cmd_tally() {
             "$(grep -ac 'GPU reset (recovery' "$c")"
     done
     python3 "$HERE/cts/deqp-uart-tally.py" --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" --table "${cons[@]}"
+    # pi4's whole dEQP-GLES2 tree ends with stage 1's fields, the exit status the gate's
+    [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+    return 0
 }
 
 cmd_diff() {
