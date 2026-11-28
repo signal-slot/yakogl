@@ -80,6 +80,18 @@
 #    started again); a board that never answers ping is back on a new boot_id
 #    over ssh ("ping n/a" in the timeline), one whose ping answers keeps the
 #    old timeline.
+# 7. The pi5 console file (BOARD_UART=file:<path>, for a console the farm's
+#    MCP holds): tools/console-unescape.sh turns the fixture's serial_read
+#    replies (tools/testdata/board/pi5-console/replies.jsonl) and its escaped
+#    text (escaped.txt) into the console's bytes (expected.raw), refuses a gap
+#    between replies and warns on a byte count that differs; a pi5 run against
+#    a fake board (an ssh that answers from a directory standing in for
+#    /boot/firmware) whose console file is appended in chunks after the
+#    reboot, the way the session agent does, sees the end line, gives the
+#    probe's verdict, marks the record console_capture=file, skips what the
+#    file held before the capture and names the path nowhere; the dry run
+#    opens no bridge or device; a busy bridge's refusal names the file mode
+#    (pi5 only). BOARD_BUILD_DIR gives a copied image its build ids.
 # Prints "board_selftest: N checks, F failed"; exit 0 only when F is 0 and
 # every check written in this file ran: each "check" and "same" call notes the
 # line it was called from, and at the end every line of this file that starts
@@ -772,6 +784,7 @@ die() { echo "die: $1"; exit 3; }
 meta() { :; }
 pi4_timings_check() { :; }
 pi4_uart_free() { :; }
+uart_is_file() { return 1; }
 DRY=0
 IMG_SIZE=1
 # fwcase BOARD STOCK (printf %b): the stock tryboot.txt backed up, the run's
@@ -823,7 +836,7 @@ rm -rf "$S/fw"; mkdir -p "$FW"
 out=$(BOARD=pi4 TRY_HAD=1 STAGED=s.bin; pi4_try_backup 2>&1); rc=$?
 check "pi4 without tryboot.txt: the backup refuses (rc 3), nothing written" \
     eval '[ "$rc" = 3 ] && grep -q "die: cannot read /boot/firmware/tryboot.txt" <<<"$out" && [ -z "$(ls -A "$FW")" ]'
-unset -f b die meta note bget pi4_prechecks pi4_try_backup pi4_try_check pi4_undo pi4_timings_check pi4_uart_free fwcase
+unset -f b die meta note bget pi4_prechecks pi4_try_backup pi4_try_check pi4_undo pi4_timings_check pi4_uart_free uart_is_file fwcase
 unset DRY IMG_SIZE
 
 # pi5 with a fake board (pi5-fake): the dry run prints the tryboot.txt it would
@@ -2459,6 +2472,131 @@ x2run run pingok
 check "x2, ping lost once and answering again at the ssh return: the timeline as before (ping lost, ping back, ssh back), no ping n/a" \
     grep -q "^timeline=jump 0s, ping lost [0-9]*s, ping back [0-9]*s, ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt"
 check "x2 dry runs here: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
+
+echo "== 7. the pi5 console file (BOARD_UART=file:<path>) and tools/console-unescape.sh"
+PC="$TD/board/pi5-console"
+U="$HERE/console-unescape.sh"
+"$U" --json --since 1000 < "$PC/replies.jsonl" > "$S/unesc-json.raw" 2> "$S/unesc-json.err"
+same "console-unescape --json: the fixture's three serial_read replies give the console's bytes (\xNN, CRLF, TAB, a backslash, UTF-8, a non-UTF-8 byte)" \
+    "$PC/expected.raw" "$S/unesc-json.raw"
+check "console-unescape --json: one summary line, from 1000 next 1341, 341 bytes, no warning" \
+    eval '[ "$(cat "$S/unesc-json.err")" = "console-unescape: from 1000 next 1341, 341 bytes, more false, truncated false" ]'
+"$U" < "$PC/escaped.txt" > "$S/unesc-text.raw"
+same "console-unescape (text): the output string as it reads inside the quotes gives the same bytes, the input's own newline dropped" \
+    "$PC/expected.raw" "$S/unesc-text.raw"
+out=$(sed -n '2,3p' "$PC/replies.jsonl" | "$U" --json --since 1000 2>&1 > "$S/unesc-gap.raw"); rc=$?
+check "console-unescape --json: replies that do not start at --since are a gap: rc 3, nothing written" \
+    eval '[ "$rc" = 3 ] && grep -q "gap: a reply starts at 1120, expected 1000" <<<"$out" && [ ! -s "$S/unesc-gap.raw" ]'
+out=$(sed -n '1p;3p' "$PC/replies.jsonl" | "$U" --json 2>&1 > "$S/unesc-gap.raw"); rc=$?
+check "console-unescape --json: a reply missing between two is a gap: rc 3, nothing written" \
+    eval '[ "$rc" = 3 ] && grep -q "gap: a reply starts at 1200, expected 1120" <<<"$out" && [ ! -s "$S/unesc-gap.raw" ]'
+out=$(printf '%s' '{"bytes":7,"from_offset":15,"next_offset":22,"output":"a\\x1b\\b"}' | "$U" --json 2>&1 > "$S/unesc-lit.raw"); rc=$?
+check "console-unescape --json: the console's own four characters \\x1b read as the byte, warned (7 bytes said, 4 written), rc 0" \
+    eval '[ "$rc" = 0 ] && grep -q "warning: the reply from 15 says 7 bytes, 4 written" <<<"$out" && [ "$(od -An -tx1 "$S/unesc-lit.raw" | tr -d " ")" = "611b5c62" ]'
+
+# the dry run: the file checked and followed, no bridge probe, no stty, no fd scan, the path never printed
+out=$(BOARD_HOST=tester@pi5-fake.example BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 dry run, BOARD_UART=file:: rc 0, the console file checked and followed, no probe, capture, stty or fd scan, the path never printed" \
+    eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console\|pi5-fake" <<<"$out" && untouched'
+out=$(BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
+check "pi4 dry run, BOARD_UART=file:: no file mode (the pi4's console as before: stty and the fd scan of that path)" \
+    eval 'grep -q "stty -F file:" <<<"$out" && ! grep -q "follow .* from its size now" <<<"$out"'
+
+# the busy bridge (the leased console's MCP holds it): the pi5's refusal names the file mode
+eval "$(sed -n '/^pi4_uart_free() {/,/^}/p' "$B")"
+busy() { # busy BOARD: pi4_uart_free against a bridge whose probe answers busy (rc 4)
+    (
+        BOARD=$1 BOARD_UART=bridge.invalid:40001 DRY=0
+        uart_is_file() { return 1; }
+        uart_is_bridge() { return 0; }
+        uart_is_rfc2217() { return 1; }
+        uart_cli_set() { UART_CLI=(sh -c 'exit 4' probe); UART_TAIL=(); }
+        scrub() { cat; }
+        sleep() { :; }
+        die() { echo "die: $1"; exit 3; }
+        pi4_uart_free
+    ) 2>&1
+}
+out=$(busy pi5); rc=$?
+check "pi5, the bridge busy after 5 tries: rc 3, the message names BOARD_UART=file:, console-unescape.sh and the procedure" \
+    eval '[ "$rc" = 3 ] && grep -q "die: BOARD_UART bridge is busy (another client holds it) after 5 tries. A leased console.s MCP holds the bridge: run with BOARD_UART=file:<path> .*tools/console-unescape.sh --json .*The pi5 console file" <<<"$out"'
+out=$(busy pi4); rc=$?
+check "pi4, the bridge busy: the message as before (no file mode named)" \
+    eval '[ "$rc" = 3 ] && [ "$out" = "die: BOARD_UART bridge is busy (another client holds it) after 5 tries" ]'
+unset -f pi4_uart_free busy
+
+# an image copied out of its build tree: BOARD_BUILD_DIR names the build directory
+check "image_build, BOARD_BUILD_DIR: the ids of that directory's build.ninja for an image copied out of it" \
+    eval '[ "$(BOARD_BUILD_DIR="$S/bd-t6" image_build "$S/img/pi5.bin")" = "T6_DEQP_BUILD=v0.1.0-7-g0123abcd" ] &&
+          [ "$(image_build "$S/img/pi5.bin")" = "absent (no build id in a build.ninja beside the image)" ]'
+
+# a file-mode run against a fake Pi 5: its ssh answers the reads and runs the
+# firmware commands on a directory standing in for /boot/firmware (and one
+# for its mktemp's /tmp directory; sudo dropped); the reboot only changes the
+# boot_id. The test feeds the console
+# file as the session agent does: the three replies through console-unescape.sh,
+# one at a time after the reboot, the second ending inside a line.
+mkdir -p "$S/p5stub" "$S/p5b/fw" "$S/p5b/tmp" "$S/pi5con"
+cat > "$S/p5stub/ssh" <<'STUB'
+#!/bin/bash
+st=$FAKE_P5
+for c; do cmd=$c; done
+echo "ssh $cmd" >> "$st/log"
+case $cmd in
+*yakogl-board.lease*) exit 0 ;;
+*reboot*) echo rebooted >> "$st/log"; echo fake-boot-id-2 > "$st/bootid"; exit 0 ;;
+*shutdown* | *poweroff*) exit 99 ;;
+*boot_id*) cat "$st/bootid" ;;
+"uname -n") echo pi5-fake-host ;;
+who | *SSH_CONNECTION*) ;;
+*vcgencmd*) echo throttled=0x0 ;;
+*"df -B1"*) echo 999999999999 ;;
+"mktemp -d") mkdir "$st/tmp/d.$$" && echo "/tmp/yk-fake-board/d.$$" ;;
+*/boot/firmware* | */tmp/yk-fake-board/* | "sudo -n true" | true)
+    cmd=${cmd//\/boot\/firmware/$st/fw}
+    cmd=${cmd//\/tmp\/yk-fake-board/$st/tmp}
+    cmd=${cmd//sudo -n /}
+    cmd=${cmd//sudo /}
+    exec bash -c "$cmd" ;;
+*) echo "unknown $cmd" >> "$st/log"; exit 97 ;;
+esac
+exit 0
+STUB
+chmod +x "$S/p5stub/ssh"
+echo fake-boot-id-1 > "$S/p5b/bootid"
+feed="$S/pi5con/feed.console"
+# what the file held before the capture (Linux's login prompt): not this run's
+printf 'pi5-fake-host login: rpi5_mbox: done (stale, before the capture)\r\n' > "$feed"
+env BOARD_HOST=tester@pi5-fake.example BOARD_UART="file:$feed" LOCK="$S/p5.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 \
+    RUN_BOUND=60 RETURN_BOUND=30 FAKE_P5="$S/p5b" PATH="$S/p5stub:$PATH" \
+    "$B" pi5 run "$S/img/pi5.bin" "$S/p5logs" con71 > "$S/p5.out" 2>&1 &
+p5pid=$!
+for _ in $(seq 1 300); do grep -qx rebooted "$S/p5b/log" 2>/dev/null && break; kill -0 "$p5pid" 2>/dev/null || break; sleep 0.1; done
+for i in 1 2 3; do
+    sleep 1
+    sed -n "${i}p" "$PC/replies.jsonl" | "$U" --json >> "$feed" 2>/dev/null
+done
+wait "$p5pid"; p5rc=$?
+P5_RD=$(ls -d "$S/p5logs"/*/ 2>/dev/null | head -1); P5_RD=${P5_RD%/}
+check "pi5 file-mode run: rc 0, the reboot sent, the end seen, verdict done from the probe's end line (legacy:rpi5_mbox_done)" \
+    eval '[ "$p5rc" = 0 ] && grep -qx rebooted "$S/p5b/log" && grep -qx "end_seen=1" "$P5_RD/meta.txt" &&
+          grep -q "board.sh pi5 con71 rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_mbox_done " "$S/p5.out"'
+check "pi5 file-mode run: console.raw is the fed bytes from the capture's start (the stale line before it skipped)" \
+    cmp -s "$PC/expected.raw" "$P5_RD/console.raw"
+check "pi5 file-mode run: console.txt holds every fed line stamped 'HH:MM:SS', CRs and NULs dropped, the split line whole, the stale line absent" \
+    eval '[ "$(sed -E "s/^[0-9]{2}:[0-9]{2}:[0-9]{2} //" "$P5_RD/console.txt" | od -An -tx1 | tr -d " \n")" = "$(tr -d "\r\000" < "$PC/expected.raw" | od -An -tx1 | tr -d " \n")" ] &&
+          [ "$(grep -ac "" "$P5_RD/console.txt")" = 7 ] && ! grep -aq stale "$P5_RD/console.txt" &&
+          ! grep -avE "^[0-9]{2}:[0-9]{2}:[0-9]{2} " "$P5_RD/console.txt" | grep -aq .'
+check "pi5 file-mode run: meta.txt marks the capture (console_capture=file, console_file_start with the offset the file had)" \
+    eval 'grep -qx "console_capture=file" "$P5_RD/meta.txt" && grep -qE "^console_file_start=[0-9-]+ [0-9:]+ offset 66$" "$P5_RD/meta.txt" &&
+          grep -q "^console=console file (BOARD_UART=file:" "$P5_RD/meta.txt"'
+check "pi5 file-mode run: the tally of the record gives the same verdict" \
+    says pi5 "$P5_RD" "rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_mbox_done "
+check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), nothing unknown sent, no bridge or device command" \
+    eval '[ -z "$(ls -A "$S/p5b/fw")" ] && ! grep -q "^unknown" "$S/p5b/log" && ! grep -q "am62p_netboot_uart\|stty" "$S/p5.out"'
+check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
+    eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
 
 # every check written above ran (the header says why): the call lines of this
 # file against the lines noted by check and same

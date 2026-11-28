@@ -200,6 +200,37 @@
 # BOARD_UART -> <BOARD_UART>); BOARD_HOST is never written. The pi5's own output,
 # its dry run included, names no host, address or UART path either (scrub).
 #
+# The pi5 console file (a leased console). While the farm leases the Pi 5's
+# console to a task, the console's MCP server holds its bridge, which takes one
+# client: a capture here gets "busy". Then the console comes from a file the
+# session agent fills: BOARD_UART=file:<path> (pi5 run and probe only; an
+# absolute path outside the checkout, e.g. under $TMPDIR). board.sh opens no
+# bridge or device; the pre-check makes the file when it is absent and never
+# truncates it. From the capture's start on (just before the reboot) it takes
+# the file's new bytes every 2 s into console.raw, and their lines into
+# console.txt ('HH:MM:SS line', stamped when board.sh saw them), and the end
+# (END_RE_DEFAULT, 'v3d_gl_test RECORD end' among it), the bounds and the
+# verdict are the bridge's. meta.txt marks the capture: console_capture=file,
+# console_file_start=<time> offset <bytes the file had> (a bridge or device
+# capture has no console_capture). The path is redacted as <BOARD_UART>. The
+# procedure:
+#   1. note the console's current offset (serial_status current_offset, or the
+#      next_offset of a serial_read);
+#   2. start, in the background: BOARD_UART=file:$TMPDIR/pi5.console
+#      BOARD_HOST=... tools/board.sh pi5 run <image> <logdir> [name];
+#   3. loop until board.sh has exited or the end line is in the file:
+#      serial_read since=<next_offset> max_bytes=16384 timeout_ms=5000, and
+#      append the reply through the helper, a quoted heredoc of the reply
+#      copied as it came:
+#        tools/console-unescape.sh --json --since <since> >> $TMPDIR/pi5.console <<'EOF'
+#        {"bytes":...,"from_offset":...,"next_offset":...,"output":"..."}
+#        EOF
+#      then go on from its next_offset (an exit 3 is a gap: read that offset
+#      again). Keep each reply well under the MCP's ~30 KB cap; reading on
+#      from next_offset loses nothing. Bytes appended before step 2's capture
+#      starts are skipped, so the loop may begin at once.
+#   4. wait for board.sh's verdict line and exit code as for a bridge run.
+#
 # "tree" runs a table of images one after the other (resumable: a row whose
 # run directory has an INDEX.txt is skipped), then tallies. The table is one
 # dEQP filter per line ('#' lines skipped), the form of the three
@@ -336,6 +367,9 @@
 #   X2_TOOLS           x2: the directory of kexec_zephyr and snvs_lpgpr (default
 #                      driver/tools/kexec-zephyr; tools/board_selftest.sh puts
 #                      fakes there)
+#   BOARD_BUILD_DIR    the build directory of an image copied out of it: the
+#                      image's build ids come from its build.ninja (unset: the
+#                      build.ninja two directories above the image, as before)
 #   LOCK_WAIT, HOLD_MAX  see board_lock.sh
 #   YAKOGL_TOOLS       the yakogl-tools binary (default: built with cargo here)
 set -uo pipefail
@@ -351,7 +385,12 @@ done
 set -- "${args[@]+"${args[@]}"}"
 DRYFLAG=()
 [ "$DRY" = 1 ] && DRYFLAG=(--dry-run)
-usage() { sed -n '7,19p' "$SELF" >&2; exit 2; }
+usage() {
+    sed -n '7,19p' "$SELF" >&2
+    echo "   pi5 with a leased console (the bridge answers busy): BOARD_UART=file:<path>, fed by" \
+        "tools/console-unescape.sh from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
+    exit 2
+}
 [ $# -ge 2 ] || usage
 BOARD=$1 VERB=$2
 shift 2
@@ -705,7 +744,7 @@ fi
 
 # uart_is_bridge: BOARD_UART is host:port of a serial bridge (a raw TCP stream
 # of the board's UART, one client at a time), not a local device
-uart_is_bridge() { uart_is_rfc2217 || [[ $BOARD_UART =~ ^[^/:]+:[0-9]+$ ]]; }
+uart_is_bridge() { ! uart_is_file && { uart_is_rfc2217 || [[ $BOARD_UART =~ ^[^/:]+:[0-9]+$ ]]; }; }
 
 # uart_is_rfc2217: the pi4, am62p and imx8mp consoles reached as
 # BOARD_UART=rfc2217://host:port (an RFC 2217 serial server; the nanopc-t6's
@@ -717,6 +756,87 @@ uart_is_rfc2217() {
 }
 # uart_rfc2217_hp: host:port of an rfc2217:// BOARD_UART
 uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
+
+# ---- the pi5 console file (BOARD_UART=file:<path>; the header's "The pi5
+# console file") ----------------------------------------------------------------
+# uart_is_file: the pi5's console comes from a file the session agent fills
+# from the leased console's MCP (tools/console-unescape.sh); no bridge or
+# device is opened. Every other board: never (BOARD_UART as before).
+uart_is_file() { [ "$BOARD" = pi5 ] && [[ ${BOARD_UART:-} == file:?* ]]; }
+# uart_file: the path of the console file
+uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
+# the path is redacted and scrubbed as the device path is (<BOARD_UART>)
+if uart_is_file; then UART_REAL=$(uart_file); fi
+CF_OFF=0    # bytes of the console file read into console.raw
+CF_DONE=0   # bytes of console.raw written out as console.txt lines
+
+# console_file_check: pi4_prechecks' console check in the file mode: the file
+# is a readable regular file, made (empty) when absent, never truncated
+console_file_check() {
+    local f
+    f=$(uart_file)
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ test the console file $(uart_shown): made empty when absent, never truncated; no bridge or device is opened"
+        return 0
+    fi
+    [ -e "$f" ] || : >> "$f" 2>/dev/null || die "BOARD_UART=file: cannot make the console file <BOARD_UART>"
+    { [ -f "$f" ] && [ -r "$f" ]; } || die "BOARD_UART=file: <BOARD_UART> is not a readable regular file"
+}
+
+# console_file_start: the capture's start in the file mode (instead of
+# pi4_capture_start): from the file's size now on, its bytes are this run's
+console_file_start() {
+    local f
+    f=$(uart_file)
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ follow $(uart_shown) from its size now: its new bytes into <rundir>/console.raw, its lines into <rundir>/console.txt as 'HH:MM:SS line', every 2 s   # the caller appends the console MCP's serial_read replies through tools/console-unescape.sh"
+        return 0
+    fi
+    CF_OFF=$(stat -c %s "$f" 2>/dev/null) || { pi4_undo; die "BOARD_UART=file: cannot read the console file (staged image removed; no reboot)"; }
+    CF_DONE=0
+    : > "$RD/console.raw"
+    : > "$RD/console.txt"
+    meta console_capture file
+    meta console_file_start "$(date '+%F %T') offset $CF_OFF"
+    meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console-unescape.sh), read from byte $CF_OFF: console.raw; console.txt derived, stamped when board.sh read it"
+}
+
+# console_from_file [final]: the file's bytes since the last call appended to
+# console.raw, and console.raw's complete lines to console.txt ('HH:MM:SS
+# line', CRs and NULs dropped, as the device reader does); final: the last
+# line without its newline too
+console_from_file() {
+    local f size
+    [ "$DRY" = 1 ] && return 0
+    [ -f "$RD/console.raw" ] || return 0
+    f=$(uart_file)
+    size=$(stat -c %s "$f" 2>/dev/null) || return 0
+    if [ "$size" -lt "$CF_OFF" ]; then
+        note "the console file shrank ($CF_OFF -> $size bytes): read on from its end" >&2
+        CF_OFF=$size
+    fi
+    if [ "$size" -gt "$CF_OFF" ]; then
+        tail -c +$((CF_OFF + 1)) "$f" | head -c $((size - CF_OFF)) >> "$RD/console.raw"
+        CF_OFF=$size
+    fi
+    CF_DONE=$(python3 -I -c '
+import sys, time
+raw, txt, done, final = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "final"
+with open(raw, "rb") as f:
+    f.seek(done)
+    data = f.read()
+end = len(data) if final else data.rfind(b"\n") + 1
+if end > 0:
+    lines = data[:end].split(b"\n")
+    if data[:end].endswith(b"\n"):
+        lines.pop()
+    stamp = time.strftime("%H:%M:%S").encode()
+    with open(txt, "ab") as o:
+        for l in lines:
+            o.write(stamp + b" " + l.replace(b"\r", b"").replace(b"\0", b"") + b"\n")
+print(done + end)
+' "$RD/console.raw" "$RD/console.txt" "$CF_DONE" "${1:-}") || CF_DONE=$(stat -c %s "$RD/console.raw")
+}
 # uart_cli_set: UART_CLI and UART_TAIL, the client of BOARD_UART's bridge and
 # what follows its arguments (CLI SUBCOMMAND ADDR ... TAIL)
 uart_cli_set() {
@@ -1353,10 +1473,12 @@ check_image() {
 # tools/cts/deqp-tree-images.sh reads its board's define the same way). The
 # image bytes hold only the printf formats ("sample: build tree=%s ..."), so a
 # scan of the image cannot name the tree; without a build.ninja the value is
-# absent.
+# absent. BOARD_BUILD_DIR names the build directory of an image copied out of
+# it (its build.ninja is read instead of the one beside the image).
 image_build() {
     local ninja ids
     ninja=$(dirname "$(dirname "$(readlink -f "$1")")")/build.ninja
+    [ -z "${BOARD_BUILD_DIR:-}" ] || ninja=$BOARD_BUILD_DIR/build.ninja
     if [ -f "$ninja" ]; then
         ids=$(grep -oE -e '-D(YAKOGL_SAMPLE_TREE|YAKOGL_SAMPLE_TABLE|GC_BUILD_STAMP|[A-Z0-9_]+_BUILD)=\\"[^\\"]*' "$ninja" |
             sed 's/^-D//; s/\\"//' | sort -u | paste -sd' ' -)
@@ -1665,7 +1787,7 @@ pi4_uart_free() {
         done
         case $rc in
         3) die "BOARD_UART bridge refused or unreachable (wrong route to the relay; retrying will not help)" ;;
-        4) die "BOARD_UART bridge is busy (another client holds it) after $try tries" ;;
+        4) die "BOARD_UART bridge is busy (another client holds it) after $try tries$([ "$BOARD" = pi5 ] && echo ". A leased console's MCP holds the bridge: run with BOARD_UART=file:<path> and append the MCP's serial_read replies to that file through tools/console-unescape.sh --json (the procedure: 'The pi5 console file' in tools/board.sh's header)")" ;;
         5) die "BOARD_UART bridge accepted and closed at once, after $try tries" ;;
         *) die "BOARD_UART bridge probe failed (rc $rc)" ;;
         esac
@@ -1690,7 +1812,7 @@ pi4_uart_free() {
 pi4_prechecks() {
     local avail
     pi4_timings_check
-    pi4_uart_free
+    if uart_is_file; then console_file_check; else pi4_uart_free; fi
     bget avail 'df -B1 --output=avail /boot/firmware | tail -1' 999999999999 || die "df on the board failed"
     avail=${avail// /}
     [[ $avail =~ ^[0-9]+$ ]] || die "cannot read the free space of /boot/firmware ('$avail')"
@@ -1883,13 +2005,14 @@ run_tryboot() {
     pi4_prechecks
     throttled_record before
     pi4_stage
-    pi4_capture_start
+    if uart_is_file; then console_file_start; else pi4_capture_start; fi
     trap 'stop_cap; lease_release; rm -rf "$TMP"; [ -n "${BOARD_LOCK_WATCHDOG:-}" ] && kill "$BOARD_LOCK_WATCHDOG" 2>/dev/null' EXIT
     t0=$(date +%s)
     meta t_reboot "$t0"
     if [ "$DRY" = 1 ]; then b 'sudo reboot "0 tryboot"'; else b 'sudo reboot "0 tryboot"' > /dev/null 2>&1; fi
     if [ "$DRY" = 1 ]; then
         uart_is_bridge && echo "DRY host\$ derive <rundir>/console.txt ('HH:MM:SS line') from <rundir>/console.ts as it grows, and once more after the capture stops"
+        uart_is_file && echo "DRY host\$ read the console file's new bytes into <rundir>/console.raw and console.txt every 2 s, and once more after the end (its last line too)"
         echo "DRY host\$ wait for the end line ($END_RE) or a result yk-record: line, <= $bound s; then $TAIL_S s more"
         echo "DRY host\$ stop the reader; wait for a boot_id other than the one read (<= $backs s more)"
         throttled_record after
@@ -1899,12 +2022,14 @@ run_tryboot() {
     note "$NAME: tryboot at $(date +%T), waiting for the record's end (at most $bound s)"
     while [ $(($(date +%s) - t0)) -lt "$bound" ]; do
         uart_is_bridge && console_from_ts
+        uart_is_file && console_from_file
         if end_seen "$RD/console.txt"; then ended=1; break; fi
         sleep 2
     done
     [ "$ended" = 1 ] && sleep "$TAIL_S"
     stop_cap
     uart_is_bridge && console_from_ts
+    uart_is_file && console_from_file final
     meta end_seen "$ended"
     meta capture_stopped "$(date '+%F %T'), $(wc -l < "$RD/console.txt") lines"
     while [ $(($(date +%s) - t0)) -lt $((bound + backs)) ]; do
