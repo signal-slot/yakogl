@@ -2926,6 +2926,8 @@ step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" m
 # behaviour and the ignored tests of the 4x result (not run).
 step "test    $MALI_CONFIG (tests/es3_msaa_mali.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" --test es3_msaa_mali
+step "test    $MALI_CONFIG (tests/es3_msaa_mali_formats.rs: 4x FBOs per colour format)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" --test es3_msaa_mali_formats
 # The GL-on-mock pins of the NanoPC-T6 dEQP-GLES2 fixes: each draws through the
 # GL core on the Mali mock (feature sets are those of each file's header).
 # mali_zs_sharing and the second mali_vcube_magswitch run need `report-es2`:
