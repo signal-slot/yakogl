@@ -937,6 +937,59 @@ of an `if` takes the other side's lane (`walk_if16`'s `agree`,
   that select under a 32-bit boolean mask, or a fragment-shader record
   whose refusal waits until the link. Neither has a reference here.
 
+**U, the dead read: the refusal waits for the link.** Both references are
+now byte-equal (`unwritten` in `tests/mali_deqp_varylink.rs`,
+`unwritten_declared_dead_read` in `tests/mali_deqp_posvary.rs`). Mesa
+compiles a fragment shader only for its program, so no code of the
+fragment shader alone is ever drawn and none has a reference. The second
+way above is taken, not a lowering of the select. All of it is in
+`src/shaderc/online/mali/mod.rs` (`compile_linked_blocks`); the shared
+online back end (`backend.rs`) is unchanged:
+
+- glCompileShader: a fragment shader alone (no varying-order key, no zero
+  list) refused for control flow is compiled again with every varying
+  lane it declares as an undef lane (`fs_undef_inputs`, the lanes a vertex
+  shader that writes none of them gives it,
+  `VaryingConsts::push_undef`). When that compiles, the compile succeeds
+  and the record is marked `MaliShader::undef_inputs`. Every other
+  refusal, and a control-flow one that the undefs do not lift, stands at
+  glCompileShader with its text unchanged.
+- The program's vertex shader (`compile_vs_linked`, backend.rs
+  `vs_for_fragment`, before the link). A vertex shader that declares
+  `var` and never writes it gives an undef lane for it, so the fragment
+  shader is compiled again with the vertex shader's lanes
+  (`compile_fs_for_vs`). That is the shape U program, Mesa's 7 words. A
+  vertex shader that writes `var` gives no lane that reaches the fragment
+  shader, so the record itself would be the program's.
+  `program_reads` refuses a marked record with the new gap
+  `ControlFlowAtLink`. glLinkProgram fails ("link error: the vertex shader
+  for the program's fragment shader: ...").
+  `unwritten_dead_read_written_refused_at_link` pins this.
+- The link (`link_by_sources`) recompiles the program's fragment shader
+  with the zero list of the varyings the vertex shader never writes. That
+  compile, refused for control flow with them read as 0, is compiled
+  again with those varyings as undefs (unmarked; the same code as the
+  `compile_fs_for_vs` above when the vertex shader stores no other
+  constant lane). A compile that does not need it keeps its code: the
+  unit test `a_varying_declared_and_never_written_reads_as_zero` (backend.rs) still
+  reads a never-written varying as 0 through the zero list.
+- Unit tests in `mali/tests.rs`: `an_undef_control_flow_link_is_refused`
+  reaches the new gap through the entry points, and
+  `an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying`
+  checks the mark (set alone, clear on the program's fragment shader).
+
+What else moved: no glmark2 verdict (`tests/mali_glmark2_corpus.rs`
+passes unchanged), no `tools/mali/corpus-verdicts.txt` line, and no other
+`mali_deqp_*` reference's result or pin. `deqp_varylink_discard` stays
+ignored.
+
+A limit this inherits from the zero-list link: the program's vertex shader
+is built for the fragment shader compiled with all of the vertex shader's
+lanes (constants and undefs). The link's zero-list compile folds only the
+undefs. They are the same program unless the vertex shader also stores a
+constant lane that the fragment shader reads. That case is not handled
+here, as it was not before for a zero-list compile that needs no undef.
+
 **E1, `discard`: refused, unchanged.** Mesa rewrites `0.0 < x + y` to
 `-x < y` (nir_opt_algebraic.py:3663, `fadd(is_used_once)`). The compare's
 operands are then the two halves of the colour's own `V2F32_TO_V2F16 r0`

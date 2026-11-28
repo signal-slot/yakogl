@@ -121,6 +121,7 @@ pub(super) struct Info {
     pub helper_threads: bool,
     pub can_discard: bool,
     pub ubo: Vec<super::UboRow>,
+    pub undef_inputs: bool,
 }
 
 impl Info {
@@ -144,6 +145,7 @@ impl Info {
             helper_threads: r.helper_threads,
             can_discard: r.can_discard,
             ubo: r.ubo.to_vec(),
+            undef_inputs: r.undef_inputs,
         }
     }
 
@@ -169,6 +171,7 @@ impl Info {
             helper_threads: self.helper_threads,
             can_discard: self.can_discard,
             ubo: &self.ubo,
+            undef_inputs: self.undef_inputs,
         }
     }
 }
@@ -1107,6 +1110,7 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         E::LinkedVertexNotLowered
         | E::BlendVariantNotLowered
         | E::ControlFlow
+        | E::ControlFlowAtLink
         | E::Arithmetic
         | E::IntValue
         | E::UniformArray
@@ -1429,9 +1433,10 @@ fn every_reachable_gap_is_reached_by_an_es100_source() {
         assert!(MaliError::GAPS.contains(&want), "{want:?} is not in MaliError::GAPS");
         reached.insert(want.message());
     }
-    /* two gaps are reached through the entry points, not a source alone */
+    /* three gaps are reached through the entry points, not a source alone */
     reached.insert(a_blend_variant_is_refused_gap().message());
     reached.insert(a_linked_vertex_shader_is_refused_gap().message());
+    reached.insert(an_undef_control_flow_link_is_refused_gap().message());
     let reachable: Vec<_> = MaliError::GAPS.iter().filter(|e| unreachable_from_es100(**e).is_none()).collect();
     for e in &reachable {
         assert!(reached.contains(e.message()), "no case reaches {e:?}");
@@ -1548,6 +1553,47 @@ fn a_linked_vertex_shader_is_refused_gap() -> MaliError {
 #[test]
 fn a_linked_vertex_shader_is_refused() {
     assert_eq!(a_linked_vertex_shader_is_refused_gap(), MaliError::LinkedVertexNotLowered);
+}
+
+/// deqp_varylink_unwritten's fragment shader: its colour select under a
+/// boolean uniform is control flow, unless `var` is an undef.
+const UNDEF_SELECT_FS: &str = "varying mediump float var; uniform bool u_false; \
+    void main(){ if (u_false) gl_FragColor = vec4(var); else gl_FragColor = vec4(1.0); }";
+
+/// The fragment shader of [`UNDEF_SELECT_FS`] compiles alone, its record
+/// marked (`MaliShader::undef_inputs`), and its refusal waits for the link,
+/// which refuses it beside a vertex shader that writes `var`.
+fn an_undef_control_flow_link_is_refused_gap() -> MaliError {
+    let writes = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; var = p.x; }";
+    let r = link_records(writes, UNDEF_SELECT_FS).err().expect("the link is refused");
+    assert_eq!(r.step, RouteStep::VsLinked, "{}", r.log);
+    let e = MaliError::GAPS.iter().copied().find(|e| r.is(*e)).unwrap_or_else(|| panic!("not a Mali gap: {}", r.log));
+    assert_ne!(e, MaliError::ControlFlow, "the fragment shader's own refusal waited for the link");
+    e
+}
+
+#[test]
+fn an_undef_control_flow_link_is_refused() {
+    assert_eq!(an_undef_control_flow_link_is_refused_gap(), MaliError::ControlFlowAtLink);
+}
+
+/// The record of [`UNDEF_SELECT_FS`] alone is marked, and the program's
+/// fragment shader beside a vertex shader that declares `var` and never
+/// writes it is not: the link compiled it again with the undef.
+#[test]
+fn an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying() {
+    let alone = compile_alone(SHC_STAGE_FRAGMENT, UNDEF_SELECT_FS).expect("compiles alone");
+    assert!(alone.info.undef_inputs);
+    let plain = "varying mediump float var; void main(){ gl_FragColor = vec4(var); }";
+    let plain = compile_alone(SHC_STAGE_FRAGMENT, plain).expect("compiles alone");
+    assert!(!plain.info.undef_inputs, "a shader that compiles keeps its code");
+    let unwritten = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; }";
+    let [v, f, object] = link_records(unwritten, UNDEF_SELECT_FS).unwrap_or_else(|r| panic!("{}", r.log));
+    let linked = MaliShader::of(&f).map(|r| r.undef_inputs);
+    for sh in [&v, &f, &object] {
+        crate::shaderc::online::backend::release(sh);
+    }
+    assert_eq!(linked, Some(false), "the program's fragment shader is compiled again with the undef");
 }
 
 /* ---- the frame builder's side (src/mali/frame.rs) ------------------- */
@@ -1672,6 +1718,7 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         helper_threads: false,
         can_discard: false,
         ubo: &[],
+        undef_inputs: false,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.

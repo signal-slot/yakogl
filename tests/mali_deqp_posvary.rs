@@ -14,7 +14,7 @@
 //! * `a varying lane left unwritten` (4 cases): a varying the vertex shader
 //!   declares and never writes.
 //!
-//! Eleven references are byte-equal ([`MATCHED`]): three `unwritten`, the
+//! Twelve references are byte-equal ([`MATCHED`]): four `unwritten`, the
 //! six `fract_*` (plan #387 item negzero-lower, steps P2 of
 //! `docs/notes/mali-posvary-lowering.md`) and the two `tex_uniform_w*`
 //! (step P4: a convergent lane in the interpolated vec4's free word). Every
@@ -34,7 +34,7 @@
 mod mali_ref;
 
 const NO_ATTR: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
-const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+const CONTROL_FLOW_AT_LINK: &str = "Valhall: control flow in a fragment shader that only a never-written varying's undef removes, linked with a vertex shader that writes that varying, is not lowered yet";
 const CONST_PRODUCT: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
@@ -43,7 +43,10 @@ const FS_LOAD: &str = "Valhall: a fragment varying load or conversion of a form 
 /// The references the compiler matches byte for byte, without the
 /// `deqp_posvary_` prefix: a declared varying the vertex shader never
 /// writes is an undef the link takes into the fragment shader's loads
-/// (`link::VaryingConsts::push_undef`), no slot stored for it; `fract` of a
+/// (`link::VaryingConsts::push_undef`), no slot stored for it, and a
+/// fragment shader alone refused for control flow that compiles with its
+/// varyings as undefs leaves the refusal to the link (mali/mod.rs
+/// `compile_linked_blocks`), which compiles it with the undef; `fract` of a
 /// local copy, fp32 then narrowed into the mediump colour (highp) or fp16
 /// throughout (mediump, lowp; nir.rs `vs_ffract16`); a uniform alpha beside
 /// texel lanes, interpolated in the vec4's free word (nir.rs `fill`).
@@ -51,6 +54,7 @@ const MATCHED: &[&str] = &[
     "unwritten_not_declared",
     "unwritten_declared_unused",
     "unwritten_negative_vs",
+    "unwritten_declared_dead_read",
     "fract_highp_vec2",
     "fract_highp_vec3",
     "fract_mediump_vec2",
@@ -86,11 +90,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("flat_lane_vec4_c30", FS_LOAD),
     /* a loop over uniform bounds and constant arrays (shape `loop_phi`) */
     ("loop_phi_array", NO_ATTR),
-    /* a declared varying the vertex shader does not write, read under a
-     * uniform `if` (shape `unwritten`): the program's fragment shader is
-     * Mesa's (the undef folds the select), but the fragment shader alone,
-     * which selects its colour under a boolean uniform, is refused */
-    ("unwritten_declared_dead_read", CONTROL_FLOW),
 ];
 
 macro_rules! refused_ref {
@@ -109,7 +108,6 @@ refused_ref! {
     flat_sep_vec4_bs51, "refused: the fragment shader alone, arithmetic (flat_sep)";
     flat_lane_vec4_c30, "refused: the fragment shader alone, a varying load form (flat_lane)";
     loop_phi_array, "refused: a loop over uniform bounds stored in a varying (loop_phi)";
-    unwritten_declared_dead_read, "refused: the fragment shader alone selects its colour under a boolean uniform (control flow)";
 }
 
 /// A declared varying never written (shape `unwritten`) that the fragment
@@ -130,6 +128,29 @@ fn unwritten_declared_unused() {
 #[test]
 fn unwritten_negative_vs() {
     mali_ref::assert_matches("deqp_posvary_unwritten_negative_vs");
+}
+
+/// A declared varying never written, read by the fragment shader under a
+/// uniform `if`: the program's fragment shader takes the undef and the
+/// select folds to `vec4(1.0)`, Mesa's 7 words; the fragment shader alone,
+/// refused for control flow, is compiled with its varying as an undef and
+/// its refusal left to the link (mali/mod.rs `compile_linked_blocks`,
+/// `MaliShader::undef_inputs`).
+#[test]
+fn unwritten_declared_dead_read() {
+    mali_ref::assert_matches("deqp_posvary_unwritten_declared_dead_read");
+}
+
+/// The same fragment shader beside a vertex shader that writes `var`: the
+/// link has no undef to fold, so it refuses the program when it builds the
+/// program's vertex shader (mali/mod.rs `program_reads`,
+/// `MaliError::ControlFlowAtLink`).
+#[test]
+fn unwritten_dead_read_written_refused_at_link() {
+    let r = mali_ref::Reference::load("deqp_posvary_unwritten_declared_dead_read");
+    let vs = r.vs.replace("gl_Position = dEQP_Position;", "gl_Position = dEQP_Position;\n    var = dEQP_Position.x;");
+    assert_ne!(vs, r.vs, "the reference's vertex shader changed");
+    mali_ref::assert_refused(&vs, &r.fs, CONTROL_FLOW_AT_LINK);
 }
 
 macro_rules! matched_ref {

@@ -128,6 +128,12 @@ pub enum MaliError {
     /// lowered.
     BlendVariantNotLowered,
     ControlFlow,
+    /// A fragment shader whose own compile is refused for control flow and
+    /// compiles only with its varyings read as undefs (Mesa's link of a
+    /// vertex shader that never writes them, [`compile_linked_blocks`]),
+    /// linked with a vertex shader that writes one of them: raised at the
+    /// link ([`program_reads`]), never by a compile.
+    ControlFlowAtLink,
     Arithmetic,
     IntValue,
     /// A uniform of a type the back end does not read (not a float, vec2,
@@ -348,6 +354,7 @@ impl MaliError {
         MaliError::LinkedVertexNotLowered,
         MaliError::BlendVariantNotLowered,
         MaliError::ControlFlow,
+        MaliError::ControlFlowAtLink,
         MaliError::Arithmetic,
         MaliError::IntValue,
         MaliError::UniformType,
@@ -422,6 +429,9 @@ impl MaliError {
             }
             MaliError::BlendVariantNotLowered => "a Mali blend shader variant is not lowered yet",
             MaliError::ControlFlow => "Valhall: control flow (if, a loop, a return before the end) is not lowered yet",
+            MaliError::ControlFlowAtLink => {
+                "Valhall: control flow in a fragment shader that only a never-written varying's undef removes, linked with a vertex shader that writes that varying, is not lowered yet"
+            }
             MaliError::Arithmetic => {
                 "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet"
             }
@@ -737,6 +747,15 @@ pub struct MaliShader<'k> {
     /// modified and updates depth/stencil late (src/mali/frame.rs,
     /// docs/notes/mali-discard.md).
     pub can_discard: bool,
+    /// Fragment: the shader alone, refused for control flow, compiled with
+    /// every varying lane it declares as an undef ([`compile_linked_blocks`]).
+    /// The record only answers glCompileShader: its code is the program's
+    /// only beside a vertex shader that never writes those varyings, and
+    /// the link then compiles the program's fragment shader again (with the
+    /// vertex shader's lanes or the zero list), so a link that would keep
+    /// this record is refused ([`program_reads`],
+    /// [`MaliError::ControlFlowAtLink`]).
+    pub undef_inputs: bool,
 }
 
 impl MaliShader<'_> {
@@ -1450,6 +1469,7 @@ fn compile_stage<'s>(
         helper_threads: false,
         can_discard: false,
         ubo: &[],
+        undef_inputs: false,
     };
     let none = VaryingSlot { varying: None, comps: 0, section: Section::Position, offset: 0, mask: 0 };
     let mut sc = StageCode {
@@ -2086,6 +2106,26 @@ fn lower_source<'a>(
 }
 
 /// One stage: the front end's verdict, then the Valhall pipeline.
+///
+/// A fragment shader (no varying-order key) refused for control flow is
+/// compiled again with varying lanes read as undefs, what Mesa's link makes
+/// of a varying the vertex shader declares and never writes
+/// (nir_opt_varyings.c `remove_dead_varyings`, then `nir_opt_undef` folds
+/// the select: deqp_varylink_unwritten's `if (u_false) gl_FragColor =
+/// vec4(var); else gl_FragColor = vec4(1.0);` is the constant):
+///
+/// - with a zero list (the link's compile of the program's fragment
+///   shader, `zero` the varyings its vertex shader never writes), those
+///   varyings are the undefs. Only when the compile with them read as 0 is
+///   refused, so every shader that compiled before keeps its code.
+/// - alone (no zero list), every varying it declares is one. When that
+///   compiles, the record answers glCompileShader and is marked
+///   [`MaliShader::undef_inputs`]: Mesa compiles a fragment shader only for
+///   its program, so the refusal waits for the link, which compiles the
+///   program's fragment shader again or refuses ([`program_reads`]).
+///
+/// Every other refusal stands, as does this one when the undefs do not
+/// lift it.
 pub fn compile_linked_blocks<'s>(
     stage: u32,
     glsl: &[u8],
@@ -2102,17 +2142,56 @@ pub fn compile_linked_blocks<'s>(
         (_, Some(o)) if stage == SHC_STAGE_FRAGMENT => Some(o),
         _ => return Err(refused(MaliError::BlendVariantNotLowered)),
     };
-    compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, scratch, keep)
+    let compiled = compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, false, scratch, keep);
+    match compiled {
+        Err(e) if stage == SHC_STAGE_FRAGMENT && order.is_none() && e == refused(MaliError::ControlFlow) => {
+            match fs_undef_inputs(glsl, zero, scratch) {
+                Ok(Some((l, consts))) => {
+                    compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), scratch, keep).map_err(|_| e)
+                }
+                _ => Err(e),
+            }
+        }
+        r => r,
+    }
+}
+
+/// Fragment shader `glsl` lowered with no zero list, and its varying lanes
+/// as undefs ([`link::VaryingConsts::push_undef`], at its own locations):
+/// those of the varyings named in `zero`, or every varying it declares when
+/// `zero` is empty ([`compile_linked_blocks`]). None when that is no lane,
+/// or more than [`link::MAX_CONSTS`].
+fn fs_undef_inputs<'s>(
+    glsl: &[u8],
+    zero: &[&str],
+    scratch: &Arena<'s>,
+) -> Result<Option<(super::lower::Lowered<'s>, link::FsConsts)>, CompileError> {
+    let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
+    let mut c = link::VaryingConsts::NONE;
+    let undef =
+        |io: &&ir_mod::IoDecl<'_>| io.kind == ir_mod::IoKind::Varying && (zero.is_empty() || zero.contains(&io.name));
+    for io in l.module.inputs.iter().filter(undef) {
+        for comp in 0..io.components {
+            c.push_undef(io.location, comp);
+        }
+    }
+    if c.full() || c.as_slice().is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((l, c.at_fragment(Some))))
 }
 
 /// [`compile_linked_blocks`] past the front end: `consts` are the vertex
-/// shader's constant lanes a fragment shader takes ([`compile_fs_for_vs`]).
+/// shader's constant lanes a fragment shader takes ([`compile_fs_for_vs`]);
+/// `undef_inputs` marks the record ([`MaliShader::undef_inputs`]).
+#[allow(clippy::too_many_arguments)]
 fn compile_lowered<'s>(
     stage: u32,
     glsl: &[u8],
     l: super::lower::Lowered<'s>,
     order: Option<link::VaryingOrder>,
     consts: link::FsConsts,
+    undef_inputs: bool,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
@@ -2133,6 +2212,7 @@ fn compile_lowered<'s>(
         r => r,
     }
     .map_err(refused)?;
+    let sc = StageCode { info: MaliShader { undef_inputs, ..sc.info }, ..sc };
     let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
     let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
     Ok((sh, blocks))
@@ -2231,7 +2311,7 @@ pub fn compile_fs_for_vs<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
-    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, scratch, keep)
+    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, scratch, keep)
 }
 
 /// A vertex shader for a program whose fragment shader reads `reads` (its
@@ -2318,7 +2398,16 @@ pub fn fragment_reads(r: &MaliShader<'_>) -> Result<ProgramReads, MaliError> {
 /// stores it; the back end folds the lane later). So a varying a live value
 /// of the front end's IR loads ([`live_varying_loads`]) keeps its store; one
 /// only dead code loads, or none, is removed.
+///
+/// A record compiled with its varyings as undefs ([`MaliShader::undef_inputs`])
+/// is refused ([`MaliError::ControlFlowAtLink`]): it is asked for only when
+/// the vertex shader stores no lane the link folds into it, so it writes a
+/// varying the record took for an undef, and the fragment shader's own
+/// refusal stands.
 pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) -> Result<ProgramReads, CompileError> {
+    if r.undef_inputs {
+        return Err(refused(MaliError::ControlFlowAtLink));
+    }
     let mut out = fragment_reads(r).map_err(refused)?;
     let f = lower_source(SHC_STAGE_FRAGMENT, fs_glsl, &[], scratch)?;
     let live = live_varying_loads(&f.module, scratch)?;
