@@ -44,7 +44,11 @@ this section is the history of how that was found and is left as written.
   depth-format field on the backend draw record (`GlesDraw.depth_bits` in
   `src/backend.rs`, plan #417, filled by `src/gl/draw.rs`, plan #397). The
   rows carry this status below.
-- **#1209.** Its title (terrain slow, 161.8 ms) no longer holds. See the report
+- **At `dfabc888`.** The Pi 4 session of origin/main `dfabc888` reported terrain
+  at **34.68 ms a frame (29 fps)**, record `records/pi4/common-dfabc888/` (the
+  record was not readable when this line was written; the figure is as the
+  session reported it). Recorded, not judged.
+- **#1209.** Its title (terrain slow, 161.8 ms) no longer holds at about 35 ms. See the report
   of this item for the verdict; this note records the figures and does not
   judge them for the roadmap.
 
