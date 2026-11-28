@@ -2569,6 +2569,8 @@ step "test    $V3D_CONFIG (tests/es3_msaa_gl_iformat.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_iformat
 step "test    $V3D_CONFIG (tests/es3_msaa_gl_life.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_life
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_mixed_size.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_mixed_size
 step "test    $V3D_CONFIG (tests/es3_msaa_gl_mrt.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_mrt
 step "test    $V3D_CONFIG (tests/es3_msaa_gl_query.rs)" \
