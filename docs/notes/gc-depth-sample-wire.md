@@ -39,9 +39,11 @@ on that board. A second board session (the (b) arms, knobs 3 and 4) is also
 on the X2. Where a section below says "board session", it means the X2's.
 
 **Status 2026-11-27:** the verdict is recorded: the second `dtpu` session
-measured on the Armadillo-X2 reached the page and gave code 3 (see "The X2
-verdict" below and `gc-depth-sample.md`, "The X2 session of 2026-11-27,
-second run").
+measured on the Armadillo-X2 (in place of the Verdin iMX8MP) reached the
+page and gave code 3. It selects outcome (a) plus the texture-cache flush,
+`dtpu` knob mode 4. The commit, record directory and page words are in
+`gc-depth-sample.md`, "The X2 session of 2026-11-27, second run"; see also
+"The X2 verdict" below.
 
 ## The three outcomes, read from case `dtpu`
 
