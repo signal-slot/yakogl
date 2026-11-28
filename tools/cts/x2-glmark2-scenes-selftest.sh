@@ -275,5 +275,141 @@ for img in gt0:0 gt144:144; do
     done
 done
 
+# ---- --collect: an earlier jump's record, read without a jump --------------------------
+# a stub ssh and scp: the board's read answers from STUB_* variables, every call logged
+cat > "$S/ssh" <<'XEOF'
+#!/bin/bash
+a=("$@"); cmd=${a[$((${#a[@]} - 1))]}
+echo "ssh $cmd" >> "$STUB_LOG"
+[ -n "${STUB_SSH_FAIL-}" ] && { echo "ssh: connect to host ${a[$((${#a[@]} - 2))]} port 22: refused" >&2; exit 255; }
+case $cmd in
+*kexec_crash_loaded*) printf '%s\n%s\n%s\n%s\n' "${STUB_LEASE_EXP:-0}" "$(date +%s)" "${STUB_CRASH:-0}" "${STUB_UPTIME:-240}" ;;
+"mkdir -p "*) ;;
+*snvs_lpgpr*)
+    set -- ${STUB_LPGPR:-00000003 594b0c00 09c40064 00000000}
+    printf '0x30370090: 0x%s\n0x30370094: 0x%s\n0x30370098: 0x%s\n0x3037009c: 0x%s\n' "$1" "$2" "$3" "$4"
+    echo removed ;;
+*) exit 9 ;;
+esac
+XEOF
+cat > "$S/scp" <<'XEOF'
+#!/bin/bash
+echo "scp $*" >> "$STUB_LOG"
+XEOF
+printf '#!/bin/sh\n' > "$S/snvs_lpgpr"
+chmod +x "$S/ssh" "$S/scp" "$S/snvs_lpgpr"
+export X2SC_SSH=$S/ssh X2SC_SCP=$S/scp X2SC_SNVS_LPGPR=$S/snvs_lpgpr BOARD_HOST=tester@x2-fake.example.invalid
+C=$T/col
+# mkrun <scene dir> <run dir name> <seconds ago of the jump> <sel or ""> [extra meta lines]
+mkrun() {
+    local rd=$C/$1/$2 nm=${2#*-*-} ago=$3 sel=$4 img=$C/build/$1/zephyr/zephyr.bin
+    mkdir -p "$rd" "${img%/*}"
+    [ -s "$img" ] || echo "image $1 gc_wdog_arm: armed" > "$img"
+    {
+        echo board=x2
+        echo "name=${nm%-*}"
+        echo "image_sha256=$(sha256sum "$img" | cut -d' ' -f1)"
+        if [ -n "$sel" ]; then echo "rec0=00000000 $(printf '%08x' $((0x53450000 | sel))) 00000000"; echo "sel=$sel"
+        else echo "rec0=00000000 00000000 00000000"; fi
+        echo "t_reboot=$(($(date +%s) - ago))"
+        echo jump=ok
+        echo lost=10
+        echo rc_cycle=5
+        shift 4
+        for x in "$@"; do echo "$x"; done
+    } > "$rd/meta.txt"
+    echo "verdict: board.sh x2 ${nm%-*} rc=5 verdict=not_back boot=kexec-dev DEV record=absent" > "$rd/INDEX.txt"
+}
+unset ZEPHYR_WS GLMARK2_SRC
+mkrun terrain 20261128-1000-terrain-nosel-aaaaaaaa 3000 ""
+mkrun terrain 20261128-1050-terrain-p0-bbbbbbbb 300 0x1000
+run --collect "$C" terrain
+rc_is "collect: exit 0" 0 "$rc"
+check "collect: the newest jump is taken" "terrain-p0-bbbbbbbb" "$out"
+check "collect: table header" "scene	commit	selector	verdict line	record words	decoded	ms/frame" "$out"
+check "collect: the row, the run's commit column and selector" "terrain	${MAIN2:0:8}	0x1000	x2-glmark2-scenes collect terrain-p0 rc=0 verdict=collected record=594b0c00,09c40064,00000000" "$out"
+check "collect: decoded as a run's" "page 0: v0=100 v1=2500 v2=0 v3=0	2.500" "$out"
+log=$(cat "$STUB_LOG")
+absent "collect: no board.sh call (no jump)" "x2 run" "$log"
+absent "collect: no build" "west" "$log"
+check "collect: the tool to its own tmpfs dir" "$S/snvs_lpgpr $BOARD_HOST:/tmp/yakogl-collect/snvs_lpgpr" "$log"
+check "collect: one read, then the copy removed" "/tmp/yakogl-collect/snvs_lpgpr; rm -rf /tmp/yakogl-collect" "$log"
+absent "collect: nothing written to the registers" "snvs_lpgpr write" "$log"
+absent "collect: board.sh's staging dir untouched" "yakogl-kexec" "$log"
+cf=$C/terrain/20261128-1050-terrain-p0-bbbbbbbb/collect.txt
+[ -s "$cf" ] && ok "collect: collect.txt written" || bad "collect: no collect.txt"
+check "collect.txt: measured on the X2" "board_measured=Armadillo-X2" "$(cat "$cf")"
+check "collect.txt: board.sh's verdict kept" "board_sh_verdict=board.sh x2 terrain-p0 rc=5 verdict=not_back" "$(cat "$cf")"
+check "collect.txt: the boot after the jump" "boot_after_jump=60s" "$(cat "$cf")"
+absent "collect.txt: no address" "x2-fake" "$(cat "$cf")"
+absent "collect: no address printed" "x2-fake" "$out"
+[ ! -e "$C/terrain/20261128-1050-terrain-p0-bbbbbbbb/snvs.txt" ] && ok "collect: board.sh's files left alone" || bad "collect: snvs.txt written"
+check "collect: table-collect.tsv" "terrain	${MAIN2:0:8}	0x1000" "$(cat "$C/table-collect.tsv")"
+run --collect "$C" terrain
+rc_is "collect again: exit 0" 0 "$rc"
+check "collect again: the row from collect.txt" "verdict=collected record=594b0c00,09c40064,00000000" "$out"
+check "collect again: tabs kept" "terrain	${MAIN2:0:8}	0x1000	" "$out"
+[ ! -s "$STUB_LOG" ] && ok "collect again: the board not touched" || bad "collect again: $(cat "$STUB_LOG")"
+
+# refusals before the board
+mkrun shadow 20261128-1100-shadow-nosel-cccccccc 300 "" back=1
+echo "594b120e fc3f0004 6104003f" > "$C/shadow/20261128-1100-shadow-nosel-cccccccc/snvs.txt"
+run --collect "$C" shadow
+rc_is "collect: a run with its record: refused" 3 "$rc"
+check "collect: nothing to collect" "nothing to collect" "$out"
+[ ! -s "$STUB_LOG" ] && ok "collect: with its record, the board not touched" || bad "collect: board called"
+mkrun refract 20261128-1100-refract-nosel-dddddddd 300 ""
+echo "another build" > "$C/build/refract/zephyr/zephyr.bin"
+run --collect "$C" refract
+rc_is "collect: image not the outdir's build: refused" 3 "$rc"
+[ ! -s "$STUB_LOG" ] && ok "collect: image mismatch, the board not touched" || bad "collect: board called"
+run --collect "$C" nosuchscene
+rc_is "collect: no jump in the outdir: refused" 3 "$rc"
+
+# refusals from the board's read: nothing copied (a fresh run each, none collected)
+i=0
+for c in "300:STUB_LEASE_EXP=$(($(date +%s) + 600)):leased to another run" "300:STUB_CRASH=1:crash image is loaded" \
+    "300:STUB_UPTIME=99999:did not reboot since" "2000:STUB_UPTIME=5:a later boot"; do
+    i=$((i + 1))
+    ago=${c%%:*} c=${c#*:} v=${c%%:*}
+    mkrun "b$i" "20261128-1100-b$i-nosel-0000000$i" "$ago" ""
+    : > "$STUB_LOG"
+    out=$(env "$v" bash "$SCRIPT" --collect "$C" "b$i" 2>&1)
+    rc=$?
+    rc_is "collect: $v: refused" 3 "$rc"
+    check "collect: $v: the message" "${c#*:}" "$out"
+    absent "collect: $v: nothing copied" "scp" "$(cat "$STUB_LOG")"
+    [ ! -e "$C/b$i/20261128-1100-b$i-nosel-0000000$i/collect.txt" ] && ok "collect: $v: no collect.txt" || bad "collect: $v: collect.txt written"
+done
+mkrun b5 20261128-1100-b5-nosel-00000005 300 ""
+STUB_SSH_FAIL=1 run --collect "$C" b5
+rc_is "collect: board does not answer: refused" 3 "$rc"
+absent "collect: ssh's error without the address" "x2-fake" "$out"
+check "collect: ssh's error, the address hidden" "<BOARD_HOST>" "$out"
+
+# the record itself
+STUB_LPGPR="00000003 00000000 00000000 00000000" run --collect "$C" b5
+rc_is "collect: cleared record: exit 4" 4 "$rc"
+check "collect: cleared record row" "verdict=cleared" "$out"
+mkrun b6 20261128-1100-b6-p1-00000006 300 0x1001
+run --collect "$C" b6
+rc_is "collect: w0 not the page of SEL: exit 4" 4 "$rc"
+check "collect: not this page" "verdict=not_this_page" "$out"
+mkrun b7 20261128-1100-b7-p1-00000007 300 0x1001
+STUB_LPGPR="00000003 594b0c01 00020001 00040003" run --collect "$C" b7
+rc_is "collect: page 1 of SEL=0x1001: exit 0" 0 "$rc"
+check "collect: page 1 decoded, no ms" "page 1: v0=1 v1=2 v2=3 v3=4	-" "$out"
+
+# --dry-run and --conf
+mkrun terrain-tiled_rt 20261128-1100-terrain-p0-99999999 300 0x1000
+run --collect --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT=y "$C" terrain
+rc_is "collect dry-run: exit 0" 0 "$rc"
+check "collect dry-run: the tiled_rt run dir" "terrain-tiled_rt/20261128-1100-terrain-p0-99999999" "$out"
+check "collect dry-run: the board read printed" "DRY board\$ cat /tmp/yakogl-board.lease" "$out"
+[ ! -s "$STUB_LOG" ] && ok "collect dry-run: no ssh, no scp" || bad "collect dry-run: $(cat "$STUB_LOG")"
+run --collect --conf CONFIG_GLMARK2_GC_TILED_RT=y "$C" terrain
+rc_is "collect --conf: exit 0" 0 "$rc"
+check "collect --conf: commit column +tiled_rt" "terrain	${MAIN2:0:8}+tiled_rt	0x1000" "$out"
+
 echo
 if [ "$fail" = 0 ]; then echo "x2-glmark2-scenes-selftest: all ok"; else echo "x2-glmark2-scenes-selftest: $fail failed"; exit 1; fi

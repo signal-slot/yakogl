@@ -545,3 +545,49 @@ one jump a turn, and board.sh can never read that jump's record.
 
 To run it next time: the same commands, with ssh that survives the run's
 reboot. The loader and the readiness checks no longer stop it.
+
+## Update, 2026-11-28 (plan #355, item x2-scenes-collect): the record of a not_back jump, collected later
+
+**Host change only. No board was touched and nothing was measured.**
+`tools/cts/x2-glmark2-scenes.sh --collect` reads the record of the stop
+above. board.sh could not read it because ssh did not come back to the task
+machine. The LPGPR1..3 keep the image's record across the SoC reset until
+the next run clears it, so a later turn can still read the newest jump's
+record. The turn's reinstalled key is enough for that. It needs no jump, no
+board.sh change and nothing persisted on the board. The jump path of the
+script is unchanged, and `tools/cts/x2-glmark2-scenes-selftest.sh` covers
+the collect mode against stub ssh and scp.
+
+A session with a task machine's key makes one jump a turn, then collects in
+the next turn. It holds `target:x2` from the jump to the collect, so no
+other run can jump in between:
+
+```sh
+# turn 1: one run, which ends not_back when the key does not survive the reboot
+SEL=0x1000 tools/board.sh x2 run <image> <outdir>/<scene> <scene>-p0   # or the script, which stops at the not_back
+# turn 2: the record of that jump, the same --commit/--conf as the run
+tools/cts/x2-glmark2-scenes.sh --collect --commit <rev> <outdir> <scene>
+```
+
+What it checks before it reads:
+
+- It takes the run with the newest jump in the outdir (`meta.txt`
+  `jump=ok`, `t_reboot`). The run must have no `snvs.txt`, and its image
+  sha256 must equal the outdir's build, which ties the row to the commit
+  column.
+- One read-only ssh call reads three things. The board.sh lease must not
+  be held. `kexec_crash_loaded` must be 0. The current boot (the host's
+  clock minus the board's uptime) must have begun after the jump and within
+  900 s of it (`X2SC_COLLECT_WINDOW`).
+- Only then is `snvs_lpgpr` copied to `/tmp/yakogl-collect`. It is run once
+  and removed. The registers are never written.
+
+The output is the run's table row with a `verdict=collected` line, also
+appended to `<outdir>/table-collect.tsv`, and `collect.txt` in the run
+directory. `collect.txt` holds `board_measured=Armadillo-X2 ...`,
+`boot_after_jump`, `lpgpr0`, board.sh's own verdict line and no address.
+A cleared record (`verdict=cleared`) and a selector page that does not match
+SEL (`verdict=not_this_page`) are rows with exit 4.
+
+`x2-scene-table.py` does not read `collect.txt` yet; until it does, the
+collect rows come from `table-collect.tsv`.
