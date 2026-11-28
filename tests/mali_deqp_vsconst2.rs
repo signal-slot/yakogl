@@ -6,7 +6,10 @@
 //! refusal is `MaliError::ConstantFold`, "a constant operation on or to a
 //! value that is not a finite normal float". Every reference is refused at the
 //! tip, so each one is `#[ignore]`d. `refusals_pinned` runs and holds the
-//! refusal's exact text, so a lowering must move the pin.
+//! refusal's exact text, so a lowering must move the pin. After mixprec2
+//! M2-1 (train 3c) `rcp0_atan_uniform`'s two first colour stores are dead
+//! (the last one replaces them), the constant `atan(float(false))` with
+//! them: it stops at the arithmetic refusal of `atan(a.ragb)` instead.
 //!
 //! HOST-ONLY shapes at `7183f6713`: `deqp-host-measure.sh` was run over the
 //! 259 board cases of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055`
@@ -30,12 +33,16 @@ mod mali_ref;
 /// the ` is not lowered yet` suffix.
 const NONFINITE: &str = "a constant operation on or to a value that is not a finite normal float";
 
+/// `rcp0_atan_uniform` after mixprec2 M2-1: the live store's `atan` of a
+/// uniform.
+const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
+
 /// The references the compiler makes byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] =
-    &[("rcp0_atan_zero", NONFINITE), ("rcp0_atan_vec4_lanes", NONFINITE), ("rcp0_atan_uniform", NONFINITE)];
+    &[("rcp0_atan_zero", NONFINITE), ("rcp0_atan_vec4_lanes", NONFINITE), ("rcp0_atan_uniform", ARITH)];
 
 #[test]
 fn refusals_pinned() {
@@ -76,9 +83,10 @@ fn rcp0_atan_vec4_lanes() {
 }
 
 /// `shaders.random.trigonometric.fragment.10`: the zero is a constant
-/// `atan(float(false))` beside `atan(a.ragb)` of a uniform.
+/// `atan(float(false))` beside `atan(a.ragb)` of a uniform. The constant's
+/// store is dead after mixprec2 M2-1; what is left is the uniform's `atan`.
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (the fp16 rcp(0) of an atan of 0.0, nir_fs.rs:1400)"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the atan of a uniform; the constant atan's store is dead after mixprec2 M2-1)"]
 fn rcp0_atan_uniform() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_uniform");
 }

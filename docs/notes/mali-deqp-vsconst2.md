@@ -68,7 +68,7 @@ pair (only the trace name differed), so this item drops them.
 |---|---|---|
 | `rcp0_atan_zero` | minimal: `vec4(atan(0.0), 0.0, 0.0, 1.0)` at mediump | this text, `nir_fs.rs:1400` |
 | `rcp0_atan_vec4_lanes` | minimal: `atan(vec4(0.3, 0.0, -6.0, 0.0))` at mediump | this text, `nir_fs.rs:1400` |
-| `rcp0_atan_uniform` | `shaders.random.trigonometric.fragment.10` verbatim (a constant `atan(float(false))` beside `atan(a.ragb)` of a uniform) | this text, `nir_fs.rs:1400` |
+| `rcp0_atan_uniform` | `shaders.random.trigonometric.fragment.10` verbatim (a constant `atan(float(false))` beside `atan(a.ragb)` of a uniform) | this text, `nir_fs.rs:1400`; after mixprec2 M2-1 the constant's store is dead and it stops at the arithmetic refusal (the uniform's `atan`) |
 
 They were made with `tools/mali/deqp_ref.sh <vert> <frag> <prefix>
 --instrument shim`, on the drm-shim built from the pinned
