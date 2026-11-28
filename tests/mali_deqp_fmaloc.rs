@@ -62,7 +62,6 @@ fn fmaloc_fma_attrmat_unimat() {
 
 /// `asin(x)` of an attribute lane (`acos` is the same polynomial).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_asin() {
     mali_ref::assert_matches("deqp_fmaloc_fma_asin");
 }
@@ -201,7 +200,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_constmat_vec", FMA),
     ("deqp_fmaloc_fma_attrmat_vec", FMA),
     ("deqp_fmaloc_fma_attrmat_unimat", FMA),
-    ("deqp_fmaloc_fma_asin", FMA),
     ("deqp_fmaloc_fma_atan", FMA),
     ("deqp_fmaloc_fma_atan2", FMA),
     ("deqp_fmaloc_fma_reflect_float", FMA),

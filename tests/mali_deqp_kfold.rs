@@ -54,6 +54,9 @@ const LOWERED: &[&str] = &[
     "k2_chain_conv_combined",
     "k2_chain_swizzle_fs",
     "k2_neglit_expr_vs",
+    "k5_acos_highp_vec4_vs",
+    "k5_asin_mediump_vs",
+    "k5_random_allfeat51_vs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -71,11 +74,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("k2_neglit_texture_fs", TEXT_ARITH),
     ("k2_neglit_trig_vs", TEXT_CONST),
     ("k4_atan2_vec4_fs", TEXT_CFOLD),
-    ("k5_acos_highp_vec4_vs", TEXT_FMA),
-    ("k5_asin_mediump_vs", TEXT_FMA),
     ("k5_atan2_mediump_vs", TEXT_FMA),
     ("k5_atan_mediump_vec2_vs", TEXT_FMA),
-    ("k5_random_allfeat51_vs", TEXT_FMA),
     ("k5_random_trig17_vs", TEXT_FMA),
 ];
 
@@ -254,14 +254,12 @@ fn k4_refract_vec4_fs() {
 
 /// `shaders.operator.angle_and_trigonometry.acos.highp_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_acos_highp_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_acos_highp_vec4_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.asin.mediump_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_asin_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_asin_mediump_vs");
 }
@@ -283,7 +281,6 @@ fn k5_atan_mediump_vec2_vs() {
 /// `shaders.random.all_features.vertex.51`: `sin`/`cos` and `acos` of
 /// attributes in one vertex shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k5_random_allfeat51_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_allfeat51_vs");
 }

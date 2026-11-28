@@ -2851,6 +2851,62 @@ fn is_mix(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     alu(n, AluOp::Fneg).is_some_and(|[a, ..]| a == srcs[2])
 }
 
+/// What a front-end instruction of `asin` or `acos` is (builtin_call.rs
+/// `asin`, Mesa's `build_asin`, nir_builtin_builder.c:185-226).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AsinTerm {
+    /// One of the three Horner terms in `|x|`: `ffma(|x|, c0, c1)`,
+    /// `ffma(|x|, p, c2)`, `ffma(|x|, inner, c3)`.
+    Horner,
+    /// The Taylor term `ffma(x * x, 1/6, 1.0)` below the cut.
+    Taylor,
+    /// `fmul(pi/2 - sqrt(1 - |x|) * tail, fsign(x))`: the result above
+    /// the cut, which Mesa writes `fmul(fsign(x), ..)`.
+    Signed,
+}
+
+/// The [`AsinTerm`] front-end operation `a` of `srcs` is, if any.
+fn asin_term(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<AsinTerm> {
+    let alu = |src: ir::Src, op: AluOp| match m.def(src.val) {
+        Some(IrOp::Alu(o, s)) if *o == op => Some(*s),
+        _ => None,
+    };
+    let splat = |s: ir::Src| match m.def(s.val) {
+        Some(IrOp::ConstF32(v)) => {
+            let c = v[s.swizzle[0] as usize & 3];
+            s.swizzle.iter().all(|&k| v[k as usize & 3] == c).then_some(c)
+        }
+        _ => None,
+    };
+    const C: [f32; 4] = [-0.018_729_3, 0.074_261, -0.212_114_4, 1.570_728_8];
+    let c = |i: usize| C[i].to_bits();
+    let abs = |s: &[ir::Src; 3]| alu(s[0], AluOp::Fabs).is_some();
+    /* `ffma(|x|, c0, c1)`; `ffma(|x|, that, c2)`; `ffma(|x|, that, c3)` */
+    let first = |s: &[ir::Src; 3]| abs(s) && splat(s[1]) == Some(c(0)) && splat(s[2]) == Some(c(1));
+    let second =
+        |s: &[ir::Src; 3]| abs(s) && splat(s[2]) == Some(c(2)) && alu(s[1], AluOp::Ffma).is_some_and(|i| first(&i));
+    let third =
+        |s: &[ir::Src; 3]| abs(s) && splat(s[2]) == Some(c(3)) && alu(s[1], AluOp::Ffma).is_some_and(|i| second(&i));
+    match a {
+        AluOp::Ffma if first(srcs) || second(srcs) || third(srcs) => Some(AsinTerm::Horner),
+        AluOp::Ffma => {
+            let [p, q, _] = alu(srcs[0], AluOp::Fmul)?;
+            (p == q && splat(srcs[1]) == Some((1.0f32 / 6.0).to_bits()) && splat(srcs[2]) == Some(F32_ONE))
+                .then_some(AsinTerm::Taylor)
+        }
+        AluOp::Fmul => {
+            alu(srcs[1], AluOp::Fsign)?;
+            let [half_pi, n, _] = alu(srcs[0], AluOp::Fadd)?;
+            let [prod, ..] = alu(n, AluOp::Fneg)?;
+            let [root, tail, _] = alu(prod, AluOp::Fmul)?;
+            alu(root, AluOp::Fsqrt)?;
+            let horner = third(&alu(tail, AluOp::Ffma)?);
+            (horner && splat(half_pi) == Some(core::f32::consts::FRAC_PI_2.to_bits())).then_some(AsinTerm::Signed)
+        }
+        _ => None,
+    }
+}
+
 /// A front-end `ffma` is `smoothstep`'s `3.0 - 2.0 * t`: `ffma(-2.0, t,
 /// 3.0)` of two constant splats (builtin_call.rs, "smoothstep").
 fn is_smoothstep_inner(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
@@ -7511,6 +7567,13 @@ fn walk<'s>(
                         AluOp::Fmul if vs_b2f_mask(&vs, m, x(0)).is_some() && vs_b2f_mask(&vs, m, x(1)).is_some() => {
                             vs_b2f_and(&mut vs, m, x(0), x(1))?
                         }
+                        /* `asin`'s result above the cut: Mesa's
+                         * `fmul(fsign(x), pi/2 - ..)`, the sign first
+                         * (`FMA.f32 r0, r1^, r0^, 0x0.neg`; under `acos`'s
+                         * `pi/2 - ..`, `FMA.f32 r0, r1^.neg, r0^, u7.w1`) */
+                        AluOp::Fmul if !medium && asin_term(m, a, &s) == Some(AsinTerm::Signed) => {
+                            vs.alu(Alu::Fmul, x(1), x(0), Val::Undef)?
+                        }
                         AluOp::Fmul if split == [false; 2] || !(is_zero(x(0)) || is_zero(x(1))) => {
                             match vs_fmul_const_up(&mut vs, m, &s, x(0), x(1))? {
                                 Some(v) => v,
@@ -7614,6 +7677,29 @@ fn walk<'s>(
                          * (deqp_constrnd_atan_zero_lanes_vs) */
                         AluOp::Ffma if (0..3).all(|i| matches!(x(i), Val::Const(_))) => {
                             vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                        }
+                        /* `asin` and `acos` of a value: Mesa's `build_asin`
+                         * at fp32 whatever the precision (`nir_asin`
+                         * promotes an fp16 operand), the Horner terms in
+                         * `|x|` as written, `FMA.f32 r, x.abs, c, ..`
+                         * (kfold K5; deqp_kfold_k5_asin_mediump_vs,
+                         * deqp_constprod_fma_trig_acos_vs) */
+                        AluOp::Ffma if !medium && asin_term(m, a, &s) == Some(AsinTerm::Horner) => {
+                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                        }
+                        /* its Taylor term `x * x / 6 + 1`: `fmul(fmul(x, x),
+                         * #c)` is `fmul(fmul(x, c), x)` before the fusion
+                         * (nir_opt_algebraic.py:2393, "Propagate constants
+                         * up multiplication chains"): `FMA.f32 r1, r2,
+                         * u8.w0, 0x0.neg`, then `FMA.f32 r1, r1^, r2,
+                         * 0x3F800000` */
+                        AluOp::Ffma if !medium && asin_term(m, a, &s) == Some(AsinTerm::Taylor) => {
+                            let Some(IrOp::Alu(_, [sq, ..])) = m.def(s[0].val) else {
+                                return Err(MaliError::Defect(Defect::IrIndex));
+                            };
+                            let v = lane(w, *sq, l);
+                            let scaled = vs.alu(Alu::Fmul, v, x(1), Val::Undef)?;
+                            vs.alu(Alu::Ffma, scaled, v, x(2))?
                         }
                         AluOp::Ffma => return Err(MaliError::FusedMultiplyAdd),
                         AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 if l == 0 => {

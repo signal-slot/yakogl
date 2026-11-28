@@ -50,6 +50,18 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
   the store dead to the vertex liveness (`fragment_live`'s
   `overwritten_outputs`) ours is the same.
 
+- **K5 landed for `asin` and `acos`.** The vertex walk takes the front
+  end's Horner terms of `build_asin` as written, the Taylor term as NIR's
+  `fmul(fmul(x, c), x)` and the signed result as `fmul(fsign(x), ..)`
+  (`nir.rs` `asin_term`), fp32 at every precision. Byte-equal:
+  `k5_asin_mediump_vs`, `k5_acos_highp_vec4_vs`, `k5_random_allfeat51_vs`,
+  `deqp_constprod_fma_trig_acos_vs`, `deqp_fmaloc_fma_asin`.
+  **`atan` and `atan2` are open** (`k5_atan_mediump_vec2_vs`,
+  `k5_atan2_mediump_vs`, `k5_random_trig17_vs`,
+  `deqp_constprod_fma_{trig_atan2,random_trig}_vs`, `deqp_fmaloc_fma_{atan,atan2}`
+  stay refused with the `FusedMultiplyAdd` text): they need the fp16 chain
+  for a mediump operand and `nir_copysign`'s mask form in the vertex walk.
+
 The sections below are the design as measured at `4d8a0b40`; the rows of the
 landed steps are no longer refusals.
 

@@ -43,6 +43,7 @@ const LOWERED: &[&str] = &[
     "chainlit_vs",
     "neglit_pair_fs",
     "neglit_pair_vs",
+    "fma_trig_acos_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
@@ -91,10 +92,6 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     (
         "fma_random_trig_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "fma_trig_acos_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
@@ -225,7 +222,6 @@ fn fma_random_trig_vs() {
 }
 
 #[test]
-#[ignore = "refused: operator.angle_and_trigonometry.acos.highp_float_vertex (pinned by refusals_pinned)"]
 fn fma_trig_acos_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_trig_acos_vs");
 }
