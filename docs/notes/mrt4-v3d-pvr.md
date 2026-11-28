@@ -526,14 +526,61 @@ shape).
    PDS words (§2.2): **run case 106 `mrt3` and the regression set first in the
    same image or the one before it**, so a regression of the three-target path
    is attributed to the constant and not to the fourth target.
-2. Boot, run once. Read: the check lines (above); the case line `gl_test: case
+2. **The firmware stride of RT 3's PBE pair, before any four-target result is
+   trusted.** The kick writes render target i's two PBE REG words (lo/hi
+   dword pairs of `pbe_word[i][0]` and `pbe_word[i][1]`) at 3D-command dword
+   `30 + 4 * i` (`PBE_STRIDE_DW` 4, `driver/rust/src/gpu/pvr/render.rs:58`;
+   the copy loop at `:1524-1530`, its partial-render twin at `:1562-1566`),
+   so **RT 3's pair is dwords 42-45**. The stride 4 was measured on the board
+   for RT 0-2 only; RT 3 is extrapolated. The DDK 25.2 `RGXFWIF_CMD3D`
+   register struct is not in `third_party/ti-img-rogue-ddk-25.2` (only
+   `offsetof(RGXFWIF_CMD3D, s3DRegs)` in `rgx_fwif_alignchecks.h:90`), and
+   Mesa 26.2.1's upstream firmware stream packs `pbe_reg_words[8][3]`, stride
+   6 (`imagination/vulkan/pvr_arch_job_render.c:1046-1052`, per item
+   `mesa-rt4-pvr`; that file is not vendored here, so the line is not
+   re-checked in this tree). If the firmware's stride is not 4, RT 3 stores
+   to the wrong place or the GPU faults. Check it in its own boot, one
+   question:
+   * Build the step-1 image with `-DCONFIG_YAKOGL_DRV_GPU_PVR_RENDER_VERBOSE=y`
+     added (`driver/zephyr/Kconfig`, `PVR_RENDER_VERBOSE`), still
+     `CONFIG_PVR_GL_TEST_MRT4=y` and `CONFIG_GL_TEST_CASE=245`.
+   * The verbose kick prints the 80-dword 3D command as rows `render:
+     cmd3d[NN]: w0 … w7` (eight dwords a row, `render.rs:1571-1590`).
+     `dk[42..45]` are `w2 w3 w4 w5` of row `cmd3d[40]`; RT 0's pair
+     `dk[30..33]` is `w6 w7` of row `cmd3d[24]` and `w0 w1` of row
+     `cmd3d[32]`. Take the dump of case 245's four-target draw (the frame
+     whose `num_rt` is 4).
+   * `pbe_word[3]` for this case: the REG words carry no address, only
+     format, size, pitch, swizzle and layout (`pbe_reg_words`,
+     `src/pvr/backend.rs`), and the case's four attachments are the same
+     64x64 `GL_RGBA8`, so **`pbe_word[3]` equals `pbe_word[0]`**:
+     `dk[42..45]` must equal `dk[30..33]` (and `dk[34..37]`, `dk[38..41]`),
+     non-zero, with `dk[46..49]` (no RT 4) zero.
+   * The same boot must show attachment 3's colour (`gl_test:   mrt4 draw
+     attachment 3 = 0x… want 0x…` equal, yellow) and **no FWCCB, HWR or MMU
+     fault line** (`render: HWR during fence …`, `HWR[…] … BIF …`, `render:
+     t+…ms TEXAS_BIF fault(0x1430)=…` with a non-zero fault value, any
+     `FWCCB: …` complaint) and no `TIMEOUT`.
+
+   Record one verdict line, in the shape of the case lines above, in the
+   commit message, `tools/cts/RESULTS.md`'s AM62P row and the issue:
+   `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MATCH pbe_word[3]` or
+   `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MISMATCH (…)`, with the
+   commit and the image's config. `MATCH` needs all three of the above (words
+   equal, attachment 3 right, no fault). **On a `MISMATCH`, a fault or a
+   wrong attachment 3: stop.** Record the full `cmd3d[24]`-`cmd3d[48]` rows
+   and the fault lines in the issue, do not run or record the four-target
+   steps below as evidence, and do not flip `DRAW_TARGETS` to 4 for the
+   PowerVR (§5 item 1 is not met); the stride (or a per-RT offset table from
+   the DDK's `RGXFWIF_CMD3D` layout) is a new item first.
+3. Boot, run once. Read: the check lines (above); the case line `gl_test: case
    245 mrt4: PASS|FAIL` (the harness's per-case line, `gl_test.c` header);
    a skip prints `gl_test: case 245 mrt4: SKIP (GL_MAX_DRAW_BUFFERS N < 4)`; and
    the image's close, `gl_test: OK (rc=0)` or `gl_test: FAILED (rc=N)`
    (`main_am62p.c`) — a skip-only run prints `OK`, so the case line, not the
    close, is the verdict.
-3. **Verdict.** `PASS` as 4.2. `FAIL` reading guide: attachment 3 unchanged
-   (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
+4. **Verdict.** `PASS` as 4.2, and only after step 2 recorded `MATCH`.
+   `FAIL` reading guide: attachment 3 unchanged (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
    `source_pos` 3 in STATE word 1, PDS pair 3 (shared registers 6-7), the
    `pbe_word[3]` pair at kick dwords 42-45, or the `eot4` DOUTU; **a GPU fault
    or `TIMEOUT` (`-4`) after the draw**: an emit reading an unprepared PDS
