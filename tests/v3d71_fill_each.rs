@@ -32,10 +32,14 @@
 //! (a draw, a scissored stencil clear quad and a second draw in one job) is
 //! the one that does not fit two slots.
 //!
+//! It builds with `gpu-v3d` (the gate's `every tests/ target` row of the
+//! V3D feature set runs it) and with `gpu-v3d71`, which implies it:
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_fill_each
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_fill_each
 //! ```
-#![cfg(all(feature = "shaderc-online", feature = "gpu-v3d71", feature = "host-test"))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test"))]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]
