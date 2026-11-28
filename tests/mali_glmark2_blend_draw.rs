@@ -10,15 +10,17 @@
 //!
 //! Checked: both shaders compile and the program links on the Mali compiler,
 //! the framebuffer is complete, each draw raises no GL error and reaches the
-//! Mali with the blend factors, the depth test and the depth write that the GL
-//! state set, and the Mali takes it.
+//! Mali with the blend factor and equation codes (`SHC_BF_*`,
+//! `SHC_BLEND_ADD`), the depth test and the depth write that the GL state
+//! set, and the Mali takes it. Both blend states are fixed-function on the
+//! Mali (`yakogl::mali::blend`, as panfrost: no blend shader).
 //!
 //! Pixels: the host has no Mali OSAL, so `mali_draw` takes the draw and ends
 //! at `-ENODEV`; no shader executes and no pixel is written (the stand-in of
 //! `tests/mali_glmark2_scene_draw.rs`). This is a host limit, not a back-end
-//! defect. glReadPixels therefore returns the zeroed texture (the clear is not run
-//! either), which is asserted
-//! as the current behaviour, beside the value the draw writes on a board,
+//! defect. glReadPixels therefore returns the zeroed texture (the clear is not
+//! run either), which is asserted as the current behaviour, beside the value
+//! the draw writes on a board,
 //! computed by hand (`blend_src_alpha`, `blend_additive`) and checked here
 //! against fixed numbers; the board session reads the real pixels.
 //!
@@ -45,7 +47,9 @@ use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::mali::backend::{mali_draw, yakogl_backend_mali};
+use yakogl::mali::blend::{self as mb, Blending, Channel, Factor, Func};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::shaderc::{SHC_BF_INV_SRC_ALPHA, SHC_BF_ONE, SHC_BF_SRC_ALPHA, SHC_BLEND_ADD};
 use yakogl::util::ENODEV;
 
 /* ---- a context on the host: the smallest OSAL and back end that make one -- */
@@ -79,6 +83,8 @@ struct Seen {
     dst_rgb: u8,
     src_a: u8,
     dst_a: u8,
+    eq_rgb: u8,
+    eq_a: u8,
     depth_test: bool,
     depth_write: bool,
     mali: i32,
@@ -98,6 +104,8 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         dst_rgb: d.blend_dst_rgb,
         src_a: d.blend_src_alpha,
         dst_a: d.blend_dst_alpha,
+        eq_rgb: d.blend_eq_rgb,
+        eq_a: d.blend_eq_alpha,
         depth_test: d.depth_test,
         depth_write: d.depth_write,
         mali,
@@ -374,32 +382,57 @@ fn hand_computed_values() {
     assert_eq!(blend_additive([0.5, 0.25, 0.5, 1.0], DST), [191, 191, 255]);
 }
 
+/// The codes the GL core hands the back end for `func`: (src, dst) on both
+/// channel groups, the ADD equation.
+fn assert_codes(s: &Seen, src: u32, dst: u32) {
+    let c = |v: u8| u32::from(v);
+    assert_eq!((c(s.src_rgb), c(s.dst_rgb), c(s.src_a), c(s.dst_a)), (src, dst, src, dst), "{s:?}");
+    assert_eq!((c(s.eq_rgb), c(s.eq_a)), (SHC_BLEND_ADD, SHC_BLEND_ADD), "{s:?}");
+}
+
+fn both(src: Factor, dst: Factor) -> Blending {
+    let c = Channel { func: Func::Add, src, dst };
+    Blending { rgb: c, alpha: c }
+}
+
+#[test]
+fn mali_blends_both_in_fixed_function() {
+    // The Mali blends glmark2's two states with its fixed-function blend
+    // descriptor (no blend shader), reading the destination, as panfrost.
+    for b in [both(Factor::SRC_ALPHA, Factor::INV_SRC_ALPHA), both(Factor::ONE, Factor::ONE)] {
+        assert!(mb::can_fixed_function(&b), "{b:?}");
+        assert!(!mb::needs_shader(&b, &[0.0; 4]), "{b:?}");
+        assert!(!mb::is_opaque(&b), "{b:?}");
+        assert!(mb::reads_dest(&b), "{b:?}");
+    }
+}
+
 #[test]
 fn alpha_blend_depth_off() {
     let s = run(ALPHA, false, [1.0, 0.0, 0.5, 0.5]);
     assert!(s.blend && !s.depth_test);
-    assert_ne!(s.src_rgb, s.dst_rgb, "SRC_ALPHA and ONE_MINUS_SRC_ALPHA differ");
+    assert_codes(&s, SHC_BF_SRC_ALPHA, SHC_BF_INV_SRC_ALPHA);
 }
 
 #[test]
 fn alpha_blend_depth_on() {
     let s = run(ALPHA, true, [1.0, 0.0, 0.5, 0.5]);
-    assert!(s.blend && s.depth_test);
-    assert_ne!(s.src_rgb, s.dst_rgb);
+    assert!(s.blend && s.depth_test && s.depth_write);
+    assert_codes(&s, SHC_BF_SRC_ALPHA, SHC_BF_INV_SRC_ALPHA);
 }
 
 #[test]
 fn additive_blend_depth_off() {
     let s = run(ADD, false, [0.5, 0.25, 0.5, 1.0]);
     assert!(s.blend && !s.depth_test);
-    assert_eq!((s.src_rgb, s.src_a), (s.dst_rgb, s.dst_a), "ONE, ONE: the same code on both sides");
+    assert_codes(&s, SHC_BF_ONE, SHC_BF_ONE);
 }
 
 #[test]
 fn additive_blend_depth_on() {
     let s = run(ADD, true, [0.5, 0.25, 0.5, 1.0]);
-    assert!(s.blend && s.depth_test);
-    assert_eq!(s.src_rgb, s.dst_rgb);
+    assert!(s.blend && s.depth_test && s.depth_write);
+    assert_codes(&s, SHC_BF_ONE, SHC_BF_ONE);
 }
 
 #[test]
