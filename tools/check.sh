@@ -261,6 +261,7 @@ path_scopes() {
   tools/release/redaction-scan.allow) echo tests ;;
   # it decides which test targets the whole-suite rows build (cargo_test)
   tools/check_live_tests.py) echo all ;;
+  tools/pvr-hwperf/*) echo tools ;;
   tools/mali/*) echo mali ;;
   tools/osal/*) echo osal ;;
   driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
