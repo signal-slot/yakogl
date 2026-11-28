@@ -18,18 +18,18 @@
 //! that the back end cannot lift alone, and this file pins which, so a list
 //! that changes its reason (or starts to be drawn) is seen:
 //!
-//! - **The four output registers** (`REFUSE_FOUR_REGISTERS`): a BXS-4-64
-//!   pixel has four 32-bit output registers and the attachments' dwords do
-//!   not fit them in draw-buffer order (`mrt_layout::register_layout`
-//!   refuses the list with `OutputRegs`). The answer designed for such a
-//!   framebuffer is GL_FRAMEBUFFER_UNSUPPORTED from the GL core
-//!   (docs/notes/pvr-mrt4-budget.md, plan #368 item `pvr-budget-fb`), which
-//!   dEQP reads as NotSupported. Where `mrt_layout::layout` spills the last
-//!   of three attachments to a tile buffer with a captured end-of-tile
-//!   program (`eot3_tb`) the list is drawn: the mixed key has a layout
-//!   with the spill (`target_key::shc_mixed_layout`) and the variant stores
-//!   that attachment to tile buffer 0 (random 9, 50, 62, 85 and 97). The
-//!   lists with no captured program for their spill stay refused.
+//! - **The four output registers**: a BXS-4-64 pixel has four 32-bit output
+//!   registers and the attachments' dwords do not fit them in draw-buffer
+//!   order (`mrt_layout::register_layout` refuses the list with
+//!   `OutputRegs`). These eleven lists of two and three attachments are no
+//!   longer refused (item fix-int-spill): `mrt_layout::layout` spills the
+//!   first attachment that does not fit and every one after it to tile
+//!   buffers, the mixed key has a layout with the spill
+//!   (`target_key::shc_mixed_layout`) and the variant stores those
+//!   attachments. The end-of-tile program is `eot3_tb` for the last of
+//!   three (random 9, 50, 62, 85 and 97), `eot2_tb1` for the second of two
+//!   (11, 18, 53 and 92) and `eot3_tb12` for the last two of three (31 and
+//!   89). They are pinned as drawn, with their program.
 //! - **SRGB8_ALPHA8 in a mix** (`REFUSE_SRGB`): the sRGB class has no slot
 //!   code in the mixed key (plan #368 item `pvr-srgb-mix`,
 //!   docs/notes/pvr-blend-multi.md section 3).
@@ -98,24 +98,28 @@ fn dwords(fmts: &[u8]) -> Vec<u8> {
 /// the registers refuse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Spill {
-    /// The last attachment in tile buffer 0, emitted by `eot3_tb`.
+    /// The last attachment of three in tile buffer 0, emitted by `eot3_tb`.
     Eot3Tb,
-    /// No end-of-tile program was captured for the spill.
-    NoProgram,
+    /// The second attachment of two in tile buffer 0, emitted by
+    /// `eot2_tb1`.
+    Eot2Tb,
+    /// The last two attachments of three in tile buffers 0 and 1, emitted
+    /// by `eot3_tb12`.
+    Eot3Tb2,
 }
 
 /// `fragment_out.random.<n>`: the attachments and the spill of the list.
 const PAST_FOUR_REGISTERS: &[(u32, &[u8], Spill)] = &[
     (9, &[GLES_SURF_R32I, GLES_SURF_R16I, GLES_SURF_RGBA32UI], Spill::Eot3Tb),
-    (11, &[GLES_SURF_RG32I, GLES_SURF_RGBA32I], Spill::NoProgram),
-    (18, &[GLES_SURF_R32UI, GLES_SURF_RGBA32I], Spill::NoProgram),
-    (31, &[GLES_SURF_RG8UI, GLES_SURF_RGBA32UI, GLES_SURF_RG32I], Spill::NoProgram),
+    (11, &[GLES_SURF_RG32I, GLES_SURF_RGBA32I], Spill::Eot2Tb),
+    (18, &[GLES_SURF_R32UI, GLES_SURF_RGBA32I], Spill::Eot2Tb),
+    (31, &[GLES_SURF_RG8UI, GLES_SURF_RGBA32UI, GLES_SURF_RG32I], Spill::Eot3Tb2),
     (50, &[GLES_SURF_R16UI, GLES_SURF_RGBA16UI, RG8], Spill::Eot3Tb),
-    (53, &[GLES_SURF_RG8I, GLES_SURF_RGBA32UI], Spill::NoProgram),
+    (53, &[GLES_SURF_RG8I, GLES_SURF_RGBA32UI], Spill::Eot2Tb),
     (62, &[GLES_SURF_R16I, GLES_SURF_RG8I, GLES_SURF_RGBA32I], Spill::Eot3Tb),
     (85, &[GLES_SURF_RGBA8UI, GLES_SURF_RGBA16UI, GLES_SURF_RG8UI], Spill::Eot3Tb),
-    (89, &[GLES_SURF_R32UI, GLES_SURF_RGBA32UI, GLES_SURF_RG16UI], Spill::NoProgram),
-    (92, &[GLES_SURF_RGBA16I, GLES_SURF_RGBA32I], Spill::NoProgram),
+    (89, &[GLES_SURF_R32UI, GLES_SURF_RGBA32UI, GLES_SURF_RG16UI], Spill::Eot3Tb2),
+    (92, &[GLES_SURF_RGBA16I, GLES_SURF_RGBA32I], Spill::Eot2Tb),
     (97, &[GLES_SURF_RG8I, GLES_SURF_RG32I, GLES_SURF_RGBA8UI], Spill::Eot3Tb),
 ];
 
@@ -153,7 +157,7 @@ const FOUR_IN_A_MIX: &[(u32, &[u8], bool)] = &[
 ];
 
 #[test]
-fn lists_past_the_four_output_registers_spill_or_are_refused_by_name() {
+fn lists_past_the_four_output_registers_spill_to_tile_buffers() {
     for &(case, fmts, spill) in PAST_FOUR_REGISTERS {
         let d = draw(fmts);
         let dw = dwords(fmts);
@@ -164,30 +168,20 @@ fn lists_past_the_four_output_registers_spill_or_are_refused_by_name() {
             register_layout(&dw)
         );
         /* and what the tile buffers make of it */
-        let with_tb = match layout(&dw) {
-            Ok(l) => {
-                assert_eq!((l.program, l.tile_buffers), (EotProgram::Eot3Tb, 1), "random.{case}");
-                Spill::Eot3Tb
-            }
-            Err(LayoutError::NoProgram { .. }) => Spill::NoProgram,
-            Err(e) => panic!("random.{case}: {dw:?} gives {e:?}"),
+        let l = layout(&dw).unwrap_or_else(|e| panic!("random.{case}: {dw:?} gives {e:?}"));
+        let with_tb = match (l.program, l.tile_buffers) {
+            (EotProgram::Eot3Tb, 1) => Spill::Eot3Tb,
+            (EotProgram::Eot2Tb, 1) => Spill::Eot2Tb,
+            (EotProgram::Eot3Tb2, 2) => Spill::Eot3Tb2,
+            other => panic!("random.{case}: {dw:?} gives {other:?}"),
         };
         assert_eq!(with_tb, spill, "random.{case}");
-        let (keys, n) = match spill {
-            /* no end-of-tile program for the spill: refused by name */
-            Spill::NoProgram => {
-                assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-                assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-                continue;
-            }
-            Spill::Eot3Tb => draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}")),
-        };
-        /* the last attachment in tile buffer 0: drawn with the variant of
-         * the list's mixed key, which spans the registers of the first two
-         * and stores the third */
+        /* drawn with the variant of the list's mixed key, which spans the
+         * registers of the attachments that stay in them and stores the
+         * spilled ones */
+        let (keys, n) = draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
         let lay = shc_mixed_layout(&keys[..n]).unwrap_or_else(|| panic!("random.{case}: a layout"));
         assert_eq!(shc_mixed_out_layout(&keys[..n]), None, "random.{case}: not in the registers alone");
-        let l = layout(&dw).unwrap();
         assert_eq!((lay.span, lay.spilled), (l.output_regs, l.tile_buffers), "random.{case}");
         for (i, p) in l.place[..n].iter().enumerate() {
             assert_eq!(lay.start[i], p.source_pos(), "random.{case}: target {i}");
@@ -195,12 +189,12 @@ fn lists_past_the_four_output_registers_spill_or_are_refused_by_name() {
         let mut fs = ShcShader::ZERO;
         fs.blend_key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
         fs.num_outputs = lay.span;
-        fs.num_tile_buffers = 1;
+        fs.num_tile_buffers = lay.spilled;
         assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()), "random.{case}");
-        /* without the variant, or with one that stores nothing, the draw
-         * is refused, never drawn with another program's packing */
+        /* without the variant, or with one that stores fewer targets, the
+         * draw is refused, never drawn with another program's packing */
         assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
-        fs.num_tile_buffers = 0;
+        fs.num_tile_buffers -= 1;
         assert_eq!(int_targets_drawn(&d, Some(&fs)), Err(REFUSE_NOT_A_MIX), "random.{case}");
     }
 }

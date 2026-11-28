@@ -30,18 +30,22 @@
 //! | layout | program | capture | static slot |
 //! |---|---|---|---|
 //! | 1..4 targets, none spilled | `eot1`..`eot4` | `eot N` | `eot_doutu_src0_n[N]` |
+//! | 2 targets, target 1 spilled | `eot2_tb1` | `eot 2 1` | `eot_doutu_src0_tb_n[2]` |
 //! | 3 targets, target 2 spilled | `eot3_tb` | `eot 3 2` | `eot_doutu_src0_tb_n[3]` |
+//! | 3 targets, targets 1, 2 spilled | `eot3_tb12` | `eot 3 1 2` | `eot_doutu_src0_tb4_k[0]` |
 //! | 4 targets, target 3 spilled | `eot4_tb` | `eot 4 3` | `eot_doutu_src0_tb4_k[1]` (= `tb_n[4]`) |
 //! | 4 targets, targets 2, 3 spilled | `eot4_tb2` | `eot 4 2 3` | `eot_doutu_src0_tb4_k[2]` |
 //! | 4 targets, targets 1..3 spilled | `eot4_tb3` | `eot 4 1 2 3` | `eot_doutu_src0_tb4_k[3]` |
 //!
-//! It also reaches two layouts no program was captured for, which are refused
-//! ([`LayoutError::NoProgram`]): two targets with target 1 spilled (an RGBA32UI
-//! target and any other), and three with targets 1 and 2 spilled. In
-//! particular `eot_doutu_src0_tb_n[2]` holds `eot2_tb`, which was captured as
-//! `eot 3 1`: THREE emits, the tile buffer on emit 1 and emit 2 from an output
-//! register. It is not a two-target program, and this rule never asks for its
-//! layout (a register target after a spilled one), so it is never picked.
+//! Every layout the rule reaches has its program. The two-target spill (an
+//! RGBA32UI target and any other: dEQP's `common.modf` vec3/vec4 executor,
+//! two RGBA32UI) and the three-target one with two spilled (three RGBA32UI)
+//! were captured for item fix-int-spill; `eot3_tb12` sits in
+//! `eot_doutu_src0_tb4_k[0]`, the slot no four-target program takes, so
+//! `PvrRenderStatic` keeps its layout. A third capture, `eot2_tb` (`eot 3
+//! 1`: THREE emits, the tile buffer on emit 1 and emit 2 from an output
+//! register), is in no static slot: this rule never asks for its layout (a
+//! register target after a spilled one).
 //!
 //! The tile-buffer programs were captured with one sample per pixel
 //! (`msaa_samples 1`, `num_output_regs 4`, tools/pco_shc/README.md); a
@@ -95,8 +99,13 @@ impl Place {
 pub enum EotProgram {
     /// `eot1`..`eot4`: `targets` emits, all from output registers.
     Plain { targets: u8 },
+    /// `eot2_tb1` (`eot 2 1`): two emits, the last from tile buffer 0.
+    Eot2Tb,
     /// `eot3_tb` (`eot 3 2`): three emits, the last from tile buffer 0.
     Eot3Tb,
+    /// `eot3_tb12` (`eot 3 1 2`): three emits, the last two from tile
+    /// buffers 0 and 1.
+    Eot3Tb2,
     /// `eot4_tb`, `eot4_tb2`, `eot4_tb3` (`spilled` 1, 2, 3): four emits,
     /// the last `spilled` from tile buffers 0..spilled.
     Eot4Tb { spilled: u8 },
@@ -110,7 +119,9 @@ impl EotProgram {
             EotProgram::Plain { targets: 2 } => "eot2",
             EotProgram::Plain { targets: 3 } => "eot3",
             EotProgram::Plain { .. } => "eot4",
+            EotProgram::Eot2Tb => "eot2_tb1",
             EotProgram::Eot3Tb => "eot3_tb",
+            EotProgram::Eot3Tb2 => "eot3_tb12",
             EotProgram::Eot4Tb { spilled: 1 } => "eot4_tb",
             EotProgram::Eot4Tb { spilled: 2 } => "eot4_tb2",
             EotProgram::Eot4Tb { .. } => "eot4_tb3",
@@ -121,7 +132,8 @@ impl EotProgram {
     pub const fn emits(self) -> u8 {
         match self {
             EotProgram::Plain { targets } => targets,
-            EotProgram::Eot3Tb => 3,
+            EotProgram::Eot2Tb => 2,
+            EotProgram::Eot3Tb | EotProgram::Eot3Tb2 => 3,
             EotProgram::Eot4Tb { .. } => 4,
         }
     }
@@ -130,7 +142,9 @@ impl EotProgram {
     pub const fn spilled_mask(self) -> u8 {
         match self {
             EotProgram::Plain { .. } => 0,
+            EotProgram::Eot2Tb => 1 << 1,
             EotProgram::Eot3Tb => 1 << 2,
+            EotProgram::Eot3Tb2 => 1 << 1 | 1 << 2,
             EotProgram::Eot4Tb { spilled } => (0xf << (4 - spilled)) & 0xf,
         }
     }
@@ -140,7 +154,9 @@ impl EotProgram {
     pub fn doutu(self, st: &PvrRenderStatic) -> u64 {
         match self {
             EotProgram::Plain { targets } => st.eot_doutu_src0_n[targets as usize],
+            EotProgram::Eot2Tb => st.eot_doutu_src0_tb_n[2],
             EotProgram::Eot3Tb => st.eot_doutu_src0_tb_n[3],
+            EotProgram::Eot3Tb2 => st.eot_doutu_src0_tb4_k[0],
             EotProgram::Eot4Tb { spilled } => st.eot_doutu_src0_tb4_k[spilled as usize],
         }
     }
@@ -149,7 +165,8 @@ impl EotProgram {
     pub fn pds_info(self, st: &PvrRenderStatic) -> u32 {
         match self {
             EotProgram::Plain { targets } => st.event_pixel_pds_info_n[targets as usize],
-            EotProgram::Eot3Tb => st.event_pixel_pds_info_tb_n[3],
+            EotProgram::Eot2Tb => st.event_pixel_pds_info_tb_n[2],
+            EotProgram::Eot3Tb | EotProgram::Eot3Tb2 => st.event_pixel_pds_info_tb_n[3],
             EotProgram::Eot4Tb { .. } => st.event_pixel_pds_info_tb_n[4],
         }
     }
@@ -163,7 +180,8 @@ pub enum LayoutError {
     /// Target `target` takes `dwords` registers: a format takes 1..4.
     Dwords { target: u8, dwords: u8 },
     /// `targets` targets whose last `spilled` spill: no end-of-tile program
-    /// was captured for that.
+    /// was captured for that. No list of dwords 1..4 reaches it since the
+    /// two-target and the three-target two-spill programs were captured.
     NoProgram { targets: u8, spilled: u8 },
     /// [`register_layout`] only: target `target` would take output registers
     /// `first..first + dwords`, past the [`OUTPUT_REGS`]-th: it does not fit
@@ -193,7 +211,9 @@ pub struct MrtLayout {
 const fn program_for(targets: u8, spilled: u8) -> Option<EotProgram> {
     match (targets, spilled) {
         (1..=4, 0) => Some(EotProgram::Plain { targets }),
+        (2, 1) => Some(EotProgram::Eot2Tb),
         (3, 1) => Some(EotProgram::Eot3Tb),
+        (3, 2) => Some(EotProgram::Eot3Tb2),
         (4, 1..=3) => Some(EotProgram::Eot4Tb { spilled }),
         _ => None,
     }
@@ -333,7 +353,7 @@ mod tests {
     /// RGBA8 + R32UI and R32F + R32I at registers 0, 1; R32I + RGBA16F at 0, 2
     /// (the 64-bit source skips register 1); RGBA8 + RG16UI + R32F at 0, 1, 2;
     /// RGBA8 + RGBA16UI + R32UI spills the third target; RGBA32UI + R32F is
-    /// refused (docs/notes/pvr-int-mixed-targets.md section 3).
+    /// spills its second target (`eot2_tb1`).
     #[test]
     fn integer_beside_float_unorm_mixes() {
         /* RGBA8 + R32UI: two 1-dword targets, the second's source at 1 */
@@ -369,23 +389,31 @@ mod tests {
         assert_eq!(l.place[2].source_pos(), 0);
 
         /* RGBA32UI + R32F: the 4-dword target fills the four registers, the
-         * second spills as target 1 of two, and eot_doutu_src0_tb_n[2] is
-         * eot2_tb, a three-emit program: refused (the family:
-         * `spills_without_a_captured_program_are_refused`) */
-        assert_eq!(layout(&[4, 1]), Err(LayoutError::NoProgram { targets: 2, spilled: 1 }));
+         * second spills as target 1 of two (eot2_tb1, in tb_n[2]) */
+        let l = layout(&[4, 1]).unwrap();
+        assert_eq!(places(&l), [reg(0), tb(0)]);
+        assert_eq!((l.output_regs, l.tile_buffers, l.program), (4, 1, EotProgram::Eot2Tb));
     }
 
+    /// The two spills captured for item fix-int-spill: two targets with the
+    /// second spilled (`eot 2 1`) and three with the last two (`eot 3 1 2`).
     #[test]
-    fn spills_without_a_captured_program_are_refused() {
-        /* two targets, the second spilled: eot_doutu_src0_tb_n[2] is
-         * eot2_tb, a three-emit program (`eot 3 1`), not this */
+    fn two_target_and_two_spill_layouts_have_their_programs() {
+        /* two RGBA32UI (dEQP common.modf vec3/vec4's executor), RGBA8 +
+         * RGBA32UI, RG32UI... + RGBA32UI */
         for d in [[4, 1], [3, 2], [2, 4], [4, 4], [1, 4]] {
-            assert_eq!(layout(&d), Err(LayoutError::NoProgram { targets: 2, spilled: 1 }), "{d:?}");
+            let l = layout(&d).unwrap_or_else(|e| panic!("{d:?}: {e:?}"));
+            assert_eq!((places(&l)[1], l.tile_buffers, l.program), (tb(0), 1, EotProgram::Eot2Tb), "{d:?}");
+            assert_eq!(l.output_regs, d[0], "{d:?}: the first target's registers");
         }
-        /* three targets, the last two spilled: no `eot 3 1 2` */
-        for d in [[4, 1, 1], [1, 4, 1], [2, 3, 1]] {
-            assert_eq!(layout(&d), Err(LayoutError::NoProgram { targets: 3, spilled: 2 }), "{d:?}");
+        /* three targets, the last two spilled: three RGBA32UI among them */
+        for d in [[4, 1, 1], [1, 4, 1], [2, 3, 1], [4, 4, 4]] {
+            let l = layout(&d).unwrap_or_else(|e| panic!("{d:?}: {e:?}"));
+            assert_eq!(places(&l)[1..], [tb(0), tb(1)], "{d:?}");
+            assert_eq!((l.tile_buffers, l.program), (2, EotProgram::Eot3Tb2), "{d:?}");
         }
+        assert_eq!(EotProgram::Eot2Tb.name(), "eot2_tb1");
+        assert_eq!(EotProgram::Eot3Tb2.name(), "eot3_tb12");
     }
 
     #[test]
@@ -409,10 +437,6 @@ mod tests {
                 let d: Vec<u8> = (0..n).map(|i| (code / 4u32.pow(i) % 4 + 1) as u8).collect();
                 let l = match layout(&d) {
                     Ok(l) => l,
-                    Err(LayoutError::NoProgram { targets, spilled }) => {
-                        assert!(matches!((targets, spilled), (2, 1) | (3, 2)), "{d:?}");
-                        continue;
-                    }
                     Err(e) => panic!("{d:?}: {e:?}"),
                 };
                 let mut used = 0u8;
@@ -441,14 +465,15 @@ mod tests {
             }
         }
         /* every captured program but eot2_tb is reached */
-        let all = ["eot1", "eot2", "eot3", "eot4", "eot3_tb", "eot4_tb", "eot4_tb2", "eot4_tb3"];
+        let all =
+            ["eot1", "eot2", "eot3", "eot4", "eot2_tb1", "eot3_tb", "eot3_tb12", "eot4_tb", "eot4_tb2", "eot4_tb3"];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), {
             let mut v = all.to_vec();
             v.sort_unstable();
             v
         });
-        /* eot2_tb, in tb_n[2], is three emits with a register emit after a
-         * spilled one: a layout this rule never makes */
+        /* eot2_tb is three emits with a register emit after a spilled one:
+         * a layout this rule never makes, in no static slot */
         assert_eq!(capture("eot2_tb"), (3, 0b010));
     }
 
@@ -459,7 +484,7 @@ mod tests {
             event_pixel_pds_info_n: [0, 11, 12, 13, 14],
             eot_doutu_src0_tb_n: [0, 0, 0x2002, 0x2003, 0x2004],
             event_pixel_pds_info_tb_n: [0, 0, 22, 23, 24],
-            eot_doutu_src0_tb4_k: [0, 0x2004, 0x3002, 0x3003],
+            eot_doutu_src0_tb4_k: [0x3302, 0x2004, 0x3002, 0x3003],
             ..Default::default()
         };
         let pick = |d: &[u8]| {
@@ -470,6 +495,8 @@ mod tests {
         assert_eq!(pick(&[1, 1]), (0x1002, 12));
         assert_eq!(pick(&[1, 1, 1, 1]), (0x1004, 14));
         assert_eq!(pick(&[2, 2, 2]), (0x2003, 23));
+        assert_eq!(pick(&[4, 4]), (0x2002, 22));
+        assert_eq!(pick(&[4, 4, 4]), (0x3302, 23));
         assert_eq!(pick(&[1, 1, 2, 2]), (0x2004, 24));
         assert_eq!(pick(&[2, 2, 2, 2]), (0x3002, 24));
         assert_eq!(pick(&[4, 1, 1, 1]), (0x3003, 24));

@@ -738,7 +738,7 @@ fn replace_class(blend_key: u32) -> Option<u32> {
 /// ([`target_layout`]): [`build_fragment_with`] then compiles the list.
 /// `None` for every other key and shader: a masked integer key, outputs
 /// that fit the four registers (packed by [`pack_int_output`] as before), an
-/// output that is not a colour, and a list with no end-of-tile program.
+/// output that is not a colour, and more outputs than a list holds.
 fn spilled_int_list(
     blend_key: u32,
     outputs: &[(ir::IoSlot, [Option<super::sel::SelSrc>; 4])],
@@ -840,11 +840,12 @@ fn build_fragment_with<'a>(
          * packed dwords pass the pixel's four output registers (three RG32UI
          * or RGBA16I attachments, dEQP's `fragment_out.array.int/uint`): the
          * same per-target list, [Int(rt); n], whose last target
-         * [`target_layout`] spills to a tile buffer. A list it has no
-         * end-of-tile program for stays with `pack_int_output`, which
-         * refuses it by name; so does a key with a colour mask (a masked
-         * target reads the pixel's registers, which a spilled one is not
-         * in). */
+         * [`target_layout`] spills to a tile buffer; two or three
+         * RGBA32UI attachments (dEQP's `common.modf` vec3/vec4 executor,
+         * `fragment_out.array.*.rgba32*`) spill every target but the first.
+         * A key with a colour mask stays with `pack_int_output`, which
+         * refuses it by name (a masked target reads the pixel's registers,
+         * which a spilled one is not in). */
         (None, None) => match spilled_int_list(blend_key, sel.outputs) {
             Some((rt, n)) => {
                 class_list[..n].fill(TargetPack::Int(rt));
@@ -1738,9 +1739,8 @@ pub struct TargetLayout {
 /// in order, each at the next free output register, one of two dwords or
 /// more on an even one, never back-filled; the first that does not fit and
 /// every one after it spilled to tile buffers 0, 1, 2. `None` for an empty
-/// list, one longer than [`MAX_PACK_TARGETS`], and the two spills no
-/// end-of-tile program was captured for (two targets with the second
-/// spilled, three with the last two).
+/// list and one longer than [`MAX_PACK_TARGETS`]; every other list has an
+/// end-of-tile program for its spill.
 pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
     if targets.is_empty() || targets.len() > MAX_PACK_TARGETS {
         return None;
@@ -1759,9 +1759,6 @@ pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
         };
     }
     let n = targets.len() as u8;
-    if matches!((n, spilled), (2, 1) | (3, 2)) {
-        return None;
-    }
     Some(TargetLayout { place, targets: n, output_regs: next as u8, tile_buffers: spilled })
 }
 
@@ -3137,19 +3134,29 @@ mod tests {
         assert_eq!(pcks(&ops), 3, "{ops:?}");
     }
 
-    /// Refused by name: a list whose layout no end-of-tile program emits
-    /// (RGBA8 + RGBA32UI: the second spills, and no two-target program
-    /// reads a tile buffer). A written gl_FragDepth is not refused: it is fed
-    /// back before the writes (tests/es3_pvr_mrt4.rs).
+    /// RGBA8 + RGBA32UI: the second target spills to tile buffer 0 (the
+    /// two-target program `eot2_tb1` reads it back), four dwords stored
+    /// after the one register write. A written gl_FragDepth is not refused:
+    /// it is fed back before the writes (tests/es3_pvr_mrt4.rs).
     #[test]
     #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
-    fn target_lists_refused_by_name() {
+    fn a_two_target_list_spills_its_second_target() {
         use crate::shaderc::SHC_RT_RGBA8;
         let src = "#version 300 es\nin mediump vec4 c;\nflat in highp uvec4 v;\n\
                    layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out highp uvec4 o1;\n\
                    void main() { o0 = c; o1 = v; }\n";
-        let e = compile_targets(src, &[TargetPack::Class(SHC_RT_RGBA8), TargetPack::Int(RGBA32UI)]).unwrap_err();
-        assert!(e.contains("no end-of-tile program for their layout"), "{e}");
+        let (num_outputs, ops) =
+            compile_targets(src, &[TargetPack::Class(SHC_RT_RGBA8), TargetPack::Int(RGBA32UI)]).expect("compiles");
+        assert_eq!(num_outputs, 1);
+        /* one pixel output register written (special 32, `PIXOUT0`); a
+         * `nop` ends a program whose last group is a store's `wdf` */
+        let written: std::vec::Vec<u32> = ops
+            .iter()
+            .filter_map(|(_, d)| d.filter(|(b, i)| *b == 0 && (32..36).contains(i)).map(|(_, i)| i))
+            .collect();
+        assert_eq!(written, [32], "{ops:?}");
+        assert_eq!(ops.iter().filter(|o| o.0 == "st.tiled").count(), 4, "{ops:?}");
+        assert_eq!(ops.last().map(|o| o.0), Some("nop"), "{ops:?}");
         let src = "#version 300 es\nin mediump vec4 c;\nflat in highp uint v;\n\
                    layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out highp uint o1;\n\
                    void main() { o0 = c; o1 = v; gl_FragDepth = c.x; }\n";

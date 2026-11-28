@@ -99,10 +99,12 @@ pub struct ShcMixedLayout {
 }
 
 /// Whether an end-of-tile program was captured for `targets` targets whose
-/// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`: three
-/// targets with the last spilled is `eot3_tb`).
+/// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`
+/// `program_for`: two targets with the last spilled is `eot2_tb1`, three
+/// with the last `eot3_tb`, three with the last two `eot3_tb12`). Every
+/// spill of up to SHC_MIXED_MAX_TARGETS targets has one.
 const fn spill_has_program(targets: usize, spilled: u8) -> bool {
-    matches!((targets, spilled), (_, 0) | (3, 1))
+    matches!((targets, spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2))
 }
 
 /// The layout of a per-target list (section 3, and the spill of
@@ -465,9 +467,9 @@ mod tests {
         assert_eq!(shc_blend_key_mixed(&[RGBA8, shc_blend_key(1, 1, 1, 1, 0, 0)]), None);
         assert_eq!(shc_blend_key_mixed(&[u, SHC_BLEND_KEY_SRGB_ENCODED]), None);
         assert_eq!(shc_blend_key_mixed(&[u, RGBA8 | shc_blend_key_mask_off(1)]), None);
-        // past four registers
-        assert_eq!(shc_blend_key_mixed(&[RGBA8, tk(GLES_SURF_RGBA32UI)]), None);
-        assert_eq!(shc_blend_key_mixed(&[tk(GLES_SURF_RGBA32UI), tk(GLES_SURF_R8UI)]), None);
+        // past four registers: a mix all the same, the rest in tile buffers
+        assert!(shc_blend_key_mixed(&[RGBA8, tk(GLES_SURF_RGBA32UI)]).is_some());
+        assert!(shc_blend_key_mixed(&[tk(GLES_SURF_RGBA32UI), tk(GLES_SURF_R8UI)]).is_some());
         // non-canonical keys
         let tag = SHC_BLEND_KEY_MIXED_TAG;
         assert!(!shc_blend_key_is_mixed(tag));
@@ -505,11 +507,11 @@ mod tests {
         }
     }
 
-    /// The spill: three targets whose last passes the four registers keep
-    /// a layout (and a mixed key); the two-target spill and the two-spill
-    /// lists have no captured end-of-tile program yet.
+    /// The spill: the first target that passes the four registers and
+    /// every one after it go to tile buffers, and the list keeps a layout
+    /// (and a mixed key).
     #[test]
-    fn last_of_three_spills() {
+    fn targets_past_four_registers_spill() {
         let l = shc_mixed_layout;
         let (i32k, i16k) = (tk(GLES_SURF_R32I), tk(GLES_SURF_R16I));
         let (rg, wide) = (tk(GLES_SURF_RG32UI), tk(GLES_SURF_RGBA32UI));
@@ -522,10 +524,15 @@ mod tests {
         // nothing spilled is `shc_mixed_out_layout`, which gives no layout to a spill
         assert_eq!(shc_mixed_out_layout(&[RGBA8, rg]), Some(([0, 2, 0], 4)));
         assert_eq!(shc_mixed_out_layout(&[i32k, i16k, wide]), None);
-        // no program: two targets with the second spilled, three with two
-        assert_eq!(l(&[RGBA8, wide]), None);
-        assert_eq!(l(&[wide, RGBA8, RGBA8]), None);
-        assert_eq!(shc_blend_key_mixed(&[wide, i32k, i16k]), None);
+        // two targets with the second spilled (`eot2_tb1`): dEQP's modf
+        // vec3/vec4 executor is two RGBA32UI
+        assert_eq!(l(&[RGBA8, wide]), Some(ShcMixedLayout { start: [0, 0, 0], span: 1, spilled: 1 }));
+        assert_eq!(l(&[wide, wide]), Some(ShcMixedLayout { start: [0, 0, 0], span: 4, spilled: 1 }));
+        // three with the last two spilled (`eot3_tb12`): a register target
+        // never follows a spilled one
+        assert_eq!(l(&[wide, RGBA8, RGBA8]), Some(ShcMixedLayout { start: [0, 0, 0], span: 4, spilled: 2 }));
+        assert_eq!(l(&[RGBA8, wide, i32k]), Some(ShcMixedLayout { start: [0, 0, 0], span: 1, spilled: 2 }));
+        assert!(shc_blend_key_mixed(&[wide, i32k, i16k]).is_some());
     }
 
     #[test]

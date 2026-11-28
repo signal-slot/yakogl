@@ -6258,16 +6258,52 @@ fn integer_targets_refuse_partial_masks_and_company() {
     /* every channel off is the ISP's: nothing of the mask reaches the program */
     let off = GlesDraw { color_write: false, color_mask: 0, ..m };
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
-    for (why, formats) in [
-        (REFUSE_FOUR_REGISTERS, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]),
-        (REFUSE_ONE_LAYOUT_PAST_FOUR, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]),
-        (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]),
-    ] {
+    {
+        let (why, formats) = (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
         let mut w = m;
         two_targets(&mut w, formats);
         assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
         assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
         assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
+    }
+    /* past the pixel's four registers the second attachment is stored to
+     * tile buffer 0 (`eot2_tb1`): under another list's program the draw is
+     * refused, under the program of its own key, which spans the first
+     * attachment's registers and stores one target, it is accepted -- a mix
+     * and two attachments of one layout alike */
+    for (formats, span) in
+        [([GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI], 1), ([GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI], 4)]
+    {
+        let mut w = m;
+        two_targets(&mut w, formats);
+        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(REFUSE_NOT_A_MIX), "{formats:?}");
+        let key = match super::super::target_keys::draw_mixed_key(&w) {
+            Ok(k) => k,
+            Err(_) => crate::target_key::gles_surf_target_key(formats[0]).expect("a key"),
+        };
+        let own = ShcShader { blend_key: key, num_outputs: span, num_tile_buffers: 1, ..fs };
+        assert_eq!(int_targets_drawn(&w, Some(&own)), Ok(()), "{formats:?}");
+        let stores_nothing = ShcShader { num_tile_buffers: 0, ..own };
+        assert_eq!(int_targets_drawn(&w, Some(&stores_nothing)), Err(REFUSE_NOT_A_MIX), "{formats:?}");
+        w.fs = &own;
+        assert_eq!(draw(&w), 0, "{formats:?}: drawn through the tile buffer");
+    }
+    /* three RGBA32UI: the last two come from tile buffers 0 and 1 through
+     * `eot3_tb12`, which this rig's driver did not upload (its
+     * `eot_doutu_src0_tb4_k[0]` is 0). The acceptance rule passes the
+     * program; the draw is refused by name, never emitted without the two
+     * attachments. */
+    {
+        let mut w = m;
+        two_targets(&mut w, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]);
+        w.num_targets = 3;
+        w.targets[2] = GlesDrawTarget { gpu: w.targets[1].gpu + 0x10_0000, ..w.targets[1] };
+        let key = crate::target_key::gles_surf_target_key(GLES_SURF_RGBA32UI).expect("a key");
+        let own = ShcShader { blend_key: key, num_outputs: 4, num_tile_buffers: 2, ..fs };
+        w.fs = &own;
+        assert_eq!(int_targets_drawn(&w, Some(&own)), Ok(()));
+        assert_eq!(draw(&w), -util::ENOTSUP);
+        assert!(rig.logs().iter().any(|l| l == REFUSE_FOUR_REGISTERS), "{:?}", rig.logs());
     }
     /* an integer attachment 0: `blend` is off for it whatever GL_BLEND is
      * (ES 3.0 4.1.8), so the factors decide; the replace is drawn */

@@ -64,7 +64,7 @@ fn mesa_layout(dwords: &[u8]) -> Starts {
 }
 
 /// `layout`'s outcome; `Err` when it refuses the list (no end-of-tile
-/// program was captured for it).
+/// program was captured for it: no list of these dword counts any more).
 fn yakogl_layout(dwords: &[u8]) -> Result<Starts, ()> {
     let l = layout(dwords).map_err(|_| ())?;
     Ok(l.place[..l.targets as usize]
@@ -94,49 +94,37 @@ const fn s(v: u8) -> Option<u8> {
 }
 
 /// The lists where the two differ: (dwords, yakogl, Mesa). `None` is a
-/// target outside the output registers (a tile buffer); `Err` a list
-/// `layout` refuses (`NoProgram`: no end-of-tile program was captured for it).
+/// target outside the output registers (a tile buffer); `Err` would be a
+/// list `layout` refuses (`NoProgram`), and there is none since the
+/// two-target and the three-target two-spill end-of-tile programs were
+/// captured (item fix-int-spill: `eot2_tb1`, `eot3_tb12`).
 ///
 /// Three causes. (a) `[1, 2, 1]`: the even start of the 2-register target
 /// leaves register 1 free; Mesa gives it to the third target, `layout`
 /// continues at register 4, finds no room and spills it (a three-target
-/// program with target 2 spilled exists, `eot3_tb`). (b) Every list with a
-/// 4-register target after another target (and `[4, ..]` followed by
-/// anything): Mesa spills that target to a tile buffer and still places
-/// later ones that fit in the free registers; `layout` spills it and every
-/// later target, which leaves target 1 spilled in a two- or three-target
-/// list, a layout no program was captured for, so it refuses. (c) Four
-/// targets: `layout` spills the first that does not fit and every later
-/// one, and every such four-target spill has a program (`eot4_tb`,
-/// `eot4_tb2`, `eot4_tb3`), so it never refuses; Mesa back-fills register
-/// 1 behind an even pair, or places a later target in the registers left
-/// after one that did not fit. Before the first target `layout` spills,
-/// the two agree in every row. (`register_layout` refuses the target
-/// `layout` spills; tests/pvr_mrt_layout4.rs checks it against Mesa.)
+/// program with target 2 spilled exists, `eot3_tb`). (b) Three targets
+/// with a 4-register target in the middle and a smaller one after it: Mesa
+/// spills the 4-register target to a tile buffer and still places the last
+/// one in the registers left (the layout of the capture `eot 3 1`);
+/// `layout` spills it and every later target, the last two to tile buffers
+/// 0 and 1 (`eot3_tb12`). Every two-target list, and the three-target ones
+/// whose spilled targets Mesa cannot place either (`[4, 1, 1]`, three
+/// RGBA32UI), are placed alike. (c) Four targets: `layout` spills the
+/// first that does not fit and every later one, and every such four-target
+/// spill has a program (`eot4_tb`, `eot4_tb2`, `eot4_tb3`); Mesa back-fills
+/// register 1 behind an even pair, or places a later target in the
+/// registers left after one that did not fit. Before the first target
+/// `layout` spills, the two agree in every row. (`register_layout` refuses
+/// the target `layout` spills; tests/pvr_mrt_layout4.rs checks it against
+/// Mesa.)
 fn differences() -> Vec<Diff> {
-    let e = || Err(());
     vec![
-        (vec![4, 1], e(), vec![s(0), None]),
-        (vec![4, 2], e(), vec![s(0), None]),
-        (vec![1, 4], e(), vec![s(0), None]),
-        (vec![2, 4], e(), vec![s(0), None]),
-        (vec![4, 4], e(), vec![s(0), None]),
-        (vec![4, 1, 1], e(), vec![s(0), None, None]),
+        /* three targets: causes (a) and (b) */
         (vec![1, 2, 1], Ok(vec![s(0), s(2), None]), vec![s(0), s(2), s(1)]),
-        (vec![4, 2, 1], e(), vec![s(0), None, None]),
-        (vec![1, 4, 1], e(), vec![s(0), None, s(1)]),
-        (vec![2, 4, 1], e(), vec![s(0), None, s(2)]),
-        (vec![4, 4, 1], e(), vec![s(0), None, None]),
-        (vec![4, 1, 2], e(), vec![s(0), None, None]),
-        (vec![4, 2, 2], e(), vec![s(0), None, None]),
-        (vec![1, 4, 2], e(), vec![s(0), None, s(2)]),
-        (vec![2, 4, 2], e(), vec![s(0), None, s(2)]),
-        (vec![4, 4, 2], e(), vec![s(0), None, None]),
-        (vec![4, 1, 4], e(), vec![s(0), None, None]),
-        (vec![4, 2, 4], e(), vec![s(0), None, None]),
-        (vec![1, 4, 4], e(), vec![s(0), None, None]),
-        (vec![2, 4, 4], e(), vec![s(0), None, None]),
-        (vec![4, 4, 4], e(), vec![s(0), None, None]),
+        (vec![1, 4, 1], Ok(vec![s(0), None, None]), vec![s(0), None, s(1)]),
+        (vec![2, 4, 1], Ok(vec![s(0), None, None]), vec![s(0), None, s(2)]),
+        (vec![1, 4, 2], Ok(vec![s(0), None, None]), vec![s(0), None, s(2)]),
+        (vec![2, 4, 2], Ok(vec![s(0), None, None]), vec![s(0), None, s(2)]),
         /* four targets: cause (c) */
         (vec![1, 2, 1, 1], Ok(vec![s(0), s(2), None, None]), vec![s(0), s(2), s(1), None]),
         (vec![1, 4, 1, 1], Ok(vec![s(0), None, None, None]), vec![s(0), None, s(1), s(2)]),
@@ -206,4 +194,30 @@ fn plan_mixes_place_the_same_in_both() {
         assert_eq!(yakogl_layout(&d), Ok(want.clone()), "yakogl {d:?}");
         assert_eq!(mesa_layout(&d), want, "mesa {d:?}");
     }
+}
+
+/// The two spills captured for item fix-int-spill, where Mesa spills the
+/// same targets: two targets with the second in a tile buffer (two RGBA32UI,
+/// dEQP's `common.modf` vec3/vec4 executor; RGBA8 beside RGBA32UI) through
+/// `eot2_tb1` (Mesa's `eot 2 1`), and three with the last two (three
+/// RGBA32UI, `fragment_out.array.uint.rgba32ui`) through `eot3_tb12`
+/// (`eot 3 1 2`). Target 0 keeps its registers in both.
+#[test]
+fn the_two_target_and_two_spill_layouts_are_mesas() {
+    use yakogl::pvr::mrt_layout::EotProgram;
+    for d in [vec![4u8, 4], vec![1, 4], vec![2, 4], vec![4, 1], vec![4, 2]] {
+        let l = layout(&d).unwrap_or_else(|e| panic!("{d:?}: {e:?}"));
+        assert_eq!((l.tile_buffers, l.program), (1, EotProgram::Eot2Tb), "{d:?}");
+        assert_eq!(l.place[..2], [Place::Register { first: 0 }, Place::TileBuffer { index: 0 }], "{d:?}");
+        assert_eq!(mesa_layout(&d), vec![Some(0), None], "mesa {d:?}");
+        assert_eq!(yakogl_layout(&d), Ok(mesa_layout(&d)), "{d:?}");
+    }
+    for d in [vec![4u8, 4, 4], vec![4, 1, 1], vec![4, 2, 4], vec![1, 4, 4], vec![2, 4, 4]] {
+        let l = layout(&d).unwrap_or_else(|e| panic!("{d:?}: {e:?}"));
+        assert_eq!((l.tile_buffers, l.program), (2, EotProgram::Eot3Tb2), "{d:?}");
+        assert_eq!(l.place[1..3], [Place::TileBuffer { index: 0 }, Place::TileBuffer { index: 1 }], "{d:?}");
+        assert_eq!(mesa_layout(&d), vec![Some(0), None, None], "mesa {d:?}");
+    }
+    assert_eq!((EotProgram::Eot2Tb.emits(), EotProgram::Eot2Tb.spilled_mask()), (2, 0b10));
+    assert_eq!((EotProgram::Eot3Tb2.emits(), EotProgram::Eot3Tb2.spilled_mask()), (3, 0b110));
 }

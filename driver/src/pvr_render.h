@@ -90,7 +90,10 @@ struct pvr_render_static {
 	uint32_t event_pixel_pds_info_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	/* Four attachments, the last k (index 1..PVR_RENDER_TILE_BUFFERS) from
 	 * tile buffers 0..k-1; [1] is eot_doutu_src0_tb_n[4]. The PDS info is
-	 * event_pixel_pds_info_tb_n[4]. */
+	 * event_pixel_pds_info_tb_n[4]. [0], which no four-attachment program
+	 * takes, is the THREE-attachment program whose last two come from tile
+	 * buffers 0 and 1 (PDS info event_pixel_pds_info_tb_n[3]); the
+	 * structure keeps its layout this way. */
 	uint64_t eot_doutu_src0_tb4_k[PVR_RENDER_TILE_BUFFERS + 1];
 	/* Tile buffers the fragment shader may store outputs into; their
 	 * addresses go to the shared registers the shader reads them from. */

@@ -162,7 +162,7 @@ def eot_h(p):
     tbdw = TB_DWORDS["eot2_tb"]
     assert all(d == tbdw for d in TB_DWORDS.values()), "every spilled emit flushes the same size"
     addr = {n: tb_addr_bytes(n, p[n][0], p[n][2]) for n in TB_PROGRAMS}
-    for n in ("eot2_tb", "eot3_tb"):
+    for n in ("eot2_tb1", "eot2_tb", "eot3_tb"):
         assert addr[n][0][0] % 4 == 0 and addr[n][0][1] % 4 == 0, f"{n}: the one-spill sentinel is dword aligned"
     tbsym = lambda w: "PVR_USC_EOT_TB_ADDR_LO" if w == TB_LO else "PVR_USC_EOT_TB_ADDR_HI" if w == TB_HI else hexw(w)
     cname = lambda n: "pvr_usc_eot_words" if n == "eot1" else f"pvr_usc_{n}_words"
@@ -181,7 +181,8 @@ def eot_h(p):
     def lens(names):
         return ", ".join(str(len(p[n][2])) if n else "0" for n in names)
 
-    tb_n = [None, None, "eot2_tb", "eot3_tb", "eot4_tb"]
+    tb_n = [None, None, "eot2_tb1", "eot3_tb", "eot4_tb"]
+    tb3_k = [None, "eot3_tb", "eot3_tb12"]
     tb4_k = [None, "eot4_tb", "eot4_tb2", "eot4_tb3"]
     plain_n = [None, "eot1", "eot2", "eot3", "eot4"]
     progs = "".join(f"static const uint32_t {cname(n)}[] = {{\n{word_lines(p[n][2])}\n}};\n" for n in ("eot2", "eot3", "eot4"))
@@ -211,11 +212,12 @@ def eot_h(p):
  * tile buffer k, its immediates at the byte offsets
  * pvr_usc_eot_*_addr_bytes[..][k] = {{ lo, hi }} (a program with several
  * spilled emits has them at any byte, not on a dword). The first sentinel,
- * PVR_USC_EOT_TB_ADDR_LO/HI, is the one-spill programs'. As captured,
- * pvr_usc_eot2_tb_words and pvr_usc_eot3_tb_words are BOTH three-emit
- * programs: the tile buffer on emit 1 and on emit 2 (the arguments above; a
- * two-emit program with the tile buffer on its last emit, capture_usc eot 2
- * 1, is a different program).
+ * PVR_USC_EOT_TB_ADDR_LO/HI, is the one-spill programs'. The two-target
+ * program is pvr_usc_eot2_tb1_words (capture_usc eot 2 1: two emits, the
+ * last from tile buffer 0). pvr_usc_eot2_tb_words is NOT a two-target
+ * program: as captured (eot 3 1) it has three emits with the tile buffer on
+ * emit 1 and a register emit after it, a layout no render makes, and it is
+ * in none of the tables below.
  *
 {GENERATED_OURS} * eot4 and the tile-buffer programs stay pco's: our encoder has no list line
  * for four emits, and no builder for the loads from memory. Do not edit.
@@ -258,6 +260,16 @@ static const uint32_t *const pvr_usc_eot_tb_n_words[5] = {{
 static const uint32_t pvr_usc_eot_tb_n_dwords[5] = {{ {lens(tb_n)} }};
 static const uint16_t pvr_usc_eot_tb_n_addr_bytes[5][PVR_USC_EOT_TB_MAX_SPILLS][2] = {{
 {addr_rows(tb_n)}
+}};
+
+/* three render targets, index by the spilled emits k (1..2): the last k
+ * emits from tile buffers 0..k-1; [0] unused, [1] is pvr_usc_eot_tb_n[3] */
+static const uint32_t *const pvr_usc_eot3_tb_k_words[3] = {{
+   {ptrs(tb3_k)},
+}};
+static const uint32_t pvr_usc_eot3_tb_k_dwords[3] = {{ {lens(tb3_k)} }};
+static const uint16_t pvr_usc_eot3_tb_k_addr_bytes[3][PVR_USC_EOT_TB_MAX_SPILLS][2] = {{
+{addr_rows(tb3_k)}
 }};
 
 /* four render targets, index by the spilled emits k (1..3): the last k
