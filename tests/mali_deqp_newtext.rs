@@ -54,7 +54,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("fp16_sub_highp_mat3", TEXT_FP16),
     ("ftl_nested_initial", TEXT_FTL),
     ("ftl_random20", TEXT_FTL),
-    ("ftl_struct_in_array_both", TEXT_FTL),
+    ("ftl_struct_in_array_both", TEXT_INT),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("lanecycle_tex83", TEXT_LANECYCLE),
     ("link_bexpr53", concat!(link!(), " ('a')")),
@@ -86,6 +86,11 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
 const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
+/// `ftl_struct_in_array_both` at main `7183f6713` (it was [`TEXT_FTL`] at
+/// `2400719cd`, before train 3b's vertex compare steps): the pair now stops
+/// at this text before the fragment colour's size is reached. The fragment
+/// shape alone is `ftl_struct_in_array_fs`, still [`TEXT_FTL`].
+const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
