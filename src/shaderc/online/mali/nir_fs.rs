@@ -2033,7 +2033,16 @@ impl<'s> Fs<'s> {
             /* `* -1.0` is an fneg (nir_opt_algebraic.py:296) */
             (AluOp::Fmul, Rule::Negate) => self.neg(if cx { y } else { x }, at),
             /* `fmul(fneg(a), b)` is `fneg(fmul(a, b))` (nir_opt_algebraic.py:2387) */
-            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => Err(MaliError::ArithConstant),
+            /* `fmul(fneg(a), fneg(b))` is that rule twice, then
+             * `fneg(fneg(m))` is `m` (:230, :161-167): `fmul(a, b)`. The
+             * dot product of a negated vector with itself is one
+             * (`normalize(-p)`: gm2_cprod_1, cel fs fea0, phong fs 8a64) */
+            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => {
+                let (Some((_, [a, ..])), Some((_, [b, ..]))) = (self.alu_of(x), self.alu_of(y)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                self.node(Alu::Fmul, [a, b, Val::Undef], at)
+            }
             (AluOp::Fmul, _) if neg(self, x) || neg(self, y) => {
                 let (n, other) = if neg(self, x) { (x, y) } else { (y, x) };
                 let Some((_, [inner, ..])) = self.alu_of(n) else { return Err(MaliError::Defect(Defect::IrIndex)) };
@@ -8362,6 +8371,13 @@ fn walk_nodes(
                         if p == Val::Undef || q == Val::Undef {
                             return Err(MaliError::ColourForm);
                         }
+                        /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
+                         * (nir_opt_algebraic.py:2389): `dot(-p, -p)`'s lanes
+                         * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
+                        let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
+                            (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
+                            _ => (p, q),
+                        };
                         acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                     }
                     out = [acc; 4];
@@ -11285,8 +11301,15 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         {
             let Val::Const(c) = b else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let half = f16(c)?;
+            /* the late rule is on a `vec2` the lowering of a scalar
+             * `fneg` made; one lane of a vector `fneg` (`normalize(-p)`'s
+             * `fneg(fmul(p, r))` by :2387, its z lane beside the colour's
+             * 1.0) is negated alone and packed (gm2_cprod_1: `FADD.v2f16
+             * r1, r1^.neg.h00, 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0,
+             * u2.w0.h0`) */
+            let lone_neg = |v: Val| matches!(v, Val::Lane(n, _) if !f.is_vector_node(n));
             match f.alu_of(a) {
-                Some((Alu::Fneg, [x, ..])) => {
+                Some((Alu::Fneg, [x, ..])) if lone_neg(a) => {
                     let v = match (f.alu_of(x), f.input_lane(x)) {
                         (None, Some((loc, i))) if half == 0 => {
                             let (k, i) = index(f, loc, i)?;
@@ -11496,6 +11519,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
             let z = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
             P::Op(Alu::Ffma, [x, y, z])
+        }
+        /* the `fneg` of `fmul(fneg(a), b)`'s rule (:2387) stands after
+         * every lane's product of the instruction ([`late_neg`]) */
+        (Some((Alu::Fneg, sa)), Some((Alu::Fneg, sb))) if late_neg(f, a) && late_neg(f, b) => {
+            let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
+            return pr.push(P::Op(Alu::Fneg, [x, 0, 0]), (place.0, place.1 + 2));
         }
         (Some((op @ (Alu::Fneg | Alu::Fabs), sa)), Some((o2, sb))) if o2 == op => {
             P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, 0, 0])
@@ -12477,6 +12506,12 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
         (Some((op @ Alu::Fclamp(clamp::ZERO_ONE | clamp::ZERO_INF), s)), ..) => {
             P::Op(op, [lane_tree(f, pr, s[0], pair, ubo)?, 0, 0])
         }
+        /* the `fneg` of `fmul(fneg(a), b)`'s rule (:2387) of a vector's
+         * last lane, after every lane's product ([`late_neg`]) */
+        (Some((Alu::Fneg, s)), ..) if late_neg(f, v) => {
+            let x = lane_tree(f, pr, s[0], pair, ubo)?;
+            return lone_node(pr, P::Op(Alu::Fneg, [x, 0, 0]), (place.0, place.1 + 2));
+        }
         /* an fneg of a uniform's component, a source modifier of its
          * reader (75: `FADD.v2f16 r1, 0x3C000000.h11, u2.w1.neg.h00`) */
         (Some((Alu::Fneg, s)), ..) => P::Op(Alu::Fneg, [lane_tree(f, pr, s[0], pair, ubo)?, 0, 0]),
@@ -12742,6 +12777,26 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             mate[u as usize] = Some((u, v as u16));
             mate[v] = Some((u, v as u16));
         }
+    }
+}
+
+/// Lane `v` is the `fneg` that `fmul(fneg(a), b)`'s rule makes of a vector
+/// product (nir_opt_algebraic.py:2387, [`Fs::op`]): an `fneg` of an `fmul`
+/// of the same IR instruction, both lanes of a vector operation. Mesa's
+/// replacement is a vector `fmul`, then a vector `fneg`, each split by
+/// `nir_lower_alu_width` afterwards: every pair's product stands before
+/// every pair's negation (gm2_cprod_1's `normalize(-vp.xyz)`: the xy and z
+/// `FMA.v2f16` by the `FRSQ.f16`, then the two `FADD.v2f16 .neg`), as
+/// `sqrt`'s `frcp` after both pairs' `frsq` ([`lane_tree`]).
+fn late_neg(f: &Fs<'_>, v: Val) -> bool {
+    match (v, f.alu_of(v)) {
+        (Val::Lane(n, _), Some((Alu::Fneg, [s @ Val::Lane(m, _), ..]))) => {
+            matches!(f.alu_of(s), Some((Alu::Fmul, _)))
+                && f.key(s) == f.key(v)
+                && f.is_vector_node(n)
+                && f.is_vector_node(m)
+        }
+        _ => false,
     }
 }
 

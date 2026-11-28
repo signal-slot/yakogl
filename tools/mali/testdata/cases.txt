@@ -358,3 +358,8 @@ gm2_vload_3  gm2_vload_3.vert gm2_vload_3.frag triangles vs.position=equal vs.va
 gm2_vload_4  gm2_vload_4.vert gm2_vload_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:14:3395bb2afea1
 gm2_vload_5  gm2_vload_5.vert gm2_vload_5.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:14:506a285c0155
 gm2_vload_6  gm2_vload_6.vert gm2_vload_6.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:21:6f1e97fe89df
+# #367 lower-train-3 step 1 (proto-scene8-fea0): normalize(-p) of a mediump varying, the product of two negations in
+# its dot product (cel fs fea0, phong fs 8a64, refract fs 3fae; docs/notes/mali-constprod-lowering.md section 9), drawn
+# without --uniform-values. Our compiler is byte-equal to gm2_cprod_1 (tests/mali_fea0.rs). pan_shc's SPIR-V path sums
+# mvp * pos from the last column (`mat-order`, the mat4 control's digest) and has no lower_precision (`mediump`).
+gm2_cprod_1  gm2_cprod_1.vert gm2_cprod_1.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=equal fs.fragment=differs:mediump:15:5e6ab95a1b3e

@@ -383,3 +383,43 @@ the K3 byte-compare of each of the four, and a guard that stays for the shapes
 
 Not done here (outside step 0): no reference was lowered or bytes compared;
 no site beyond the first refusal of each reference was measured.
+
+## 9. glmark2's `normalize(-p)` (plan #367 lower-train-3, step 1)
+
+glmark2's cel fs fea0, phong fs 8a64 and refract fs 3fae all begin with
+`normalize(-vertex_position.xyz)`. Its `dot(-p, -p)` is `fmul(fneg(a),
+fneg(b))` in every lane, the S2 shape of section 4 in the mediump fragment
+walk (`Fs::op`). The lowering, against `tools/mali/testdata/gm2_cprod_1`
+(byte-equal, `tests/mali_fea0.rs`):
+
+- `fmul(fneg(a), fneg(b))` is `fmul(a, b)` (nir_opt_algebraic.py:2387 twice,
+  then `fneg(fneg(m))`, :230), and `ffma(fneg(a), fneg(b), c)` is `ffma(a, b,
+  c)` (:2389) in the dot product's lanes.
+- The `fneg` that :2387 leaves on the vector product `p * rsq` stands after
+  every lane pair's product (`late_neg`), as `sqrt`'s `frcp` stands after
+  both pairs' `frsq`.
+- The late rule `vec2(fneg@16(x), c)` → `fmul(vec2(x, c), vec2(-1.0, 1.0))`
+  (:3871) holds for a scalar `fneg` only. One lane of a vector `fneg` is
+  negated alone and packed beside the constant.
+
+The three glmark2 shaders move to later refusals (fea0: FS_OPERAND; 8a64:
+FRAGCOLOR_LANE; 3fae: TEX_MULTI), and no reference of `tools/mali/testdata`
+that was byte-equal changes.
+
+**gm2_cprod_3 compiles and is not Mesa's bytes.** It is refract fs 3fae's
+reduction, `refract(normalize(-vp.xyz), normalize(vn), 1.2)`. It had the
+same first refusal, and behind it the FS_REFRACT lowering of lower-train-2
+(mali-fs-refract.md) now takes its `refract()`. The fragment program is 40
+words, as Mesa's, and every other region is equal. The differing words:
+
+| Words | Mesa | Ours | What differs |
+|---|---|---|---|
+| 18..20, 22 | `FMA.v2f16 r4, r1.h00, r3.h00, ..`; `r0.neg.h11, r2.h11`; `r5^.neg.h00, u2.w0` | the same products with their two factors exchanged | the operand order of a commutative product only (in word 22 the negation also sits on the other factor) |
+| 26..29 | `t * N` first, then `ffma(-I, eta, -(t * N))` | `eta * I` first, then `ffma(-t, N, -(eta * I))` | which of `eta * I - t * N`'s two products the late fusion keeps as the `fmul` |
+
+Both orders compute `eta * I - t * N` with one fused product and one rounded
+product, so a lane can differ from Mesa's by the rounding of the other
+product (one fp16 ulp). The cause is the order in which FS_REFRACT's walk
+emits `refract()`'s products, not the product of two negations, and it has
+no owner yet. `tests/mali_fea0.rs` pins the first differing word (18), so a
+change in either direction shows.
