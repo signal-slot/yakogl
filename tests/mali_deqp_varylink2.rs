@@ -9,7 +9,8 @@
 //! proposed lowering are in `docs/notes/mali-deqp-varylink2.md`.
 //!
 //! `fract_vec2` is byte-equal (plan #387 item negzero-lower, step V1 = P2
-//! of `docs/notes/mali-posvary-lowering.md`). Every other reference is
+//! of `docs/notes/mali-posvary-lowering.md`); `scalar_uniform` compiles
+//! with other words than Mesa's (`DIFFERS`). Every other reference is
 //! refused at the tip: each test is `#[ignore]`d with its refusal quoted.
 //! `refusals_pinned` runs now and asserts each reference's exact current
 //! refusal, so the lowering that reaches one moves its pin and
@@ -26,19 +27,22 @@ mod mali_ref;
 const EQUAL: &str = "Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet";
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const FS_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 const NO_ATTRIBUTE: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 
 /// Each reference and the refusal it meets at the tip.
-const PINS: [(&str, &str); 7] = [
+const PINS: [(&str, &str); 6] = [
     ("swz_mixed", EQUAL),
     ("prec_mixed", EQUAL),
     ("mat2", EQUAL),
     ("loop_bcast", EQUAL),
     ("vec_uniform", COLOUR_FORM),
-    ("scalar_uniform", FS_LOAD),
     ("loop_uniform", NO_ATTRIBUTE),
 ];
+
+/// The references that compile with other words than Mesa's (hazards):
+/// `scalar_uniform`'s fragment shader compiles since plan #402's
+/// lower-mixprec3, in 10 words where Mesa's are 9.
+const DIFFERS: &[&str] = &["scalar_uniform"];
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`).
@@ -83,10 +87,11 @@ fn vec_uniform() {
 }
 
 /// `a = 3.0 * n` beside interpolated varyings: the fragment shader reads
-/// only `a`, which Mesa keeps as one flat lane (`ffma(x, 0.0, x)`). The
-/// vertex shader compiles; the fragment shader alone is refused first.
+/// only `a`, which Mesa keeps as one flat lane (`ffma(x, 0.0, x)`). Both
+/// stages compile since plan #402's lower-mixprec3, the fragment shader
+/// in other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "refused: the fragment shader alone, a varying conversion form; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn scalar_uniform() {
     mali_ref::assert_matches("deqp_varylink2_scalar_uniform");
 }
@@ -111,9 +116,19 @@ fn fract_vec2() {
 /// reference that moved.
 #[test]
 fn refusals_pinned() {
-    let moved: Vec<String> = PINS
+    let mut moved: Vec<String> = PINS
         .iter()
         .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_varylink2_{name}"), text))
         .collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_varylink2_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                moved.push(format!("deqp_varylink2_{name}: now byte-equal; remove its #[ignore] and its pin"))
+            }
+            Ok(_) => {}
+            Err(e) => moved.push(format!("deqp_varylink2_{name}: now refused: {e}")),
+        }
+    }
     assert!(moved.is_empty(), "pins moved:\n{}", moved.join("\n"));
 }

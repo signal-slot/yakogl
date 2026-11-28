@@ -55,6 +55,8 @@ const LOWERED: &[&str] = &[
     "d1_conv_bvec3_to_ivec3_fs",
     "d1_conv_bvec4_to_ivec2_fs",
     "d1_conv_vec2_bvec2_to_ivec4_fs",
+    /* the fp32 compare of the highp varyings' island (plan #402's lower-mixprec3) */
+    "f1_op_greaterthan_lowp_vec4_fs",
     "l1_matrix_sub_uniform_mediump_mat3_vs",
 ];
 
@@ -78,7 +80,6 @@ const DIFFERS: &[&str] = &[
     "f1_conv_vec3_float_to_mat2_fs",
     "f1_op_distance_mediump_float_fs",
     "f1_op_equal_mediump_vec4_fs",
-    "f1_op_greaterthan_lowp_vec4_fs",
     "f1_swz_mediump_vec3_rb_fs",
     "f1_swz_mediump_vec3_sp_fs",
     "f1_swz_mediump_vec3_x_fs",
@@ -207,7 +208,6 @@ fn m1_uniform_initial_mat4_vs() {
 /// `dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec4_fragment` (cause F1): two fp32 varyings compared at fp16 (`nir_fs.rs:5950-6005`); Mesa `FCMP_OR.f32` and `MUX.v2i16`.
 /// Rebuilt from es2fShaderOperatorTests.cpp `ShaderOperatorCase`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn f1_op_greaterthan_lowp_vec4_fs() {
     mali_ref::assert_matches("deqp_audit_f1_op_greaterthan_lowp_vec4_fs");
 }
