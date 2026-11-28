@@ -655,6 +655,15 @@ expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out
 want src/gl/msaa.rs all
 want src/msaa_store.rs all
 want src/msaa_hw/gc.rs all
+# the back ends' files also reach their row with msaa-fbo on
+out=$(plan tests/es3_msaa_pvr.rs)
+expect "msaa-fbo: es3_msaa_pvr reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_pvr.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc.rs)
+expect "msaa-fbo: es3_msaa_gc reaches its msaa-fbo row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali.rs)
+expect "msaa-fbo: es3_msaa_mali reaches its msaa-fbo row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_mali.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d.rs)
+expect "msaa-fbo: es3_msaa_v3d reaches its msaa-fbo row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_v3d.rs\)$' "$out"
 out=$(plan tests/es3_msaa_v3d.rs)
 expect "msaa: es3_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_v3d.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_blitmask.rs)
