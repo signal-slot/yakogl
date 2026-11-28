@@ -473,14 +473,15 @@ def typed(addr, raw_path, st_path, lines, log=None):
     return _run_plan(addr, raw_path, st_path, _Plan(lines), log)
 
 
-def oneshot(addr, raw_path, st_path, path, md5, log=None, **kw):
+def oneshot(con, raw_path, st_path, path, md5, log=None, **kw):
+    """con, not addr: kw may carry --addr (the load address) from main()."""
     log = log or sys.stderr
     try:
         plan = _OneShot(path, md5, **kw)
     except ValueError as e:
         print("oneshot: nothing opened: %s" % e, file=log)
         return 2
-    return _run_plan(addr, raw_path, st_path, plan, log)
+    return _run_plan(con, raw_path, st_path, plan, log)
 
 
 def _loop(s, sink, plan, ev):
@@ -1163,6 +1164,30 @@ def typed_self_test(check):
           rc == 4 and _loopback() not in log.getvalue() and str(port) not in log.getvalue(), log.getvalue())
 
 
+def cli_self_test(check):
+    """main()'s oneshot with every option (board.sh's call): the options reach
+    the lines, not the console argument (--addr once collided with it)."""
+    import io
+    import contextlib
+    with tempfile.TemporaryDirectory() as d:
+        srv = socket.socket()
+        srv.bind((_loopback(), 0))
+        port = srv.getsockname()[1]
+        srv.close()                    # nobody listens there: unreachable, rc 4
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            try:
+                rc = main(["oneshot", "%s:%d" % (_loopback(), port), os.path.join(d, "raw"), os.path.join(d, "st"),
+                           "/var/yakogl/x.bin", H, "--part", "0:2", "--addr", "0xd0000000", "--window", "0x10000000"])
+            except TypeError as e:
+                rc = "TypeError: %s" % e
+        check("cli oneshot with --part --addr --window: unreachable console, rc 4", rc == 4, "rc %r %s" % (rc, err.getvalue()))
+        with contextlib.redirect_stderr(err):
+            rc = main(["oneshot", "%s:%d" % (_loopback(), port), os.path.join(d, "raw"), os.path.join(d, "st"),
+                       "/var/yakogl/x.bin", H, "--addr", "0xzz"])
+        check("cli oneshot with a bad --addr: rc 2, nothing opened", rc == 2, "rc %r" % rc)
+
+
 def self_test():
     fails = []
 
@@ -1174,6 +1199,7 @@ def self_test():
     check_self_test(check)
     scan_self_test(check)
     typed_self_test(check)
+    cli_self_test(check)
     print("self-test: %d failed" % len(fails))
     return 1 if fails else 0
 
