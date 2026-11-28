@@ -8,6 +8,11 @@ Development measurements on the Armadillo-X2 (kexec-dev, never a row of
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker
 `gc_wdog_arm: armed` (the dry run found it in the image).
 
+**Latest (2026-11-28): the tip is measured with `gc_tiled_rt` off. Terrain
+153.2, shadow 33.3 and refract 46.6 ms a frame at `7183f671`, from the
+console.** See "Measured, 2026-11-28" at the end. Session A (knob on) and the
+before rows of shadow and refract are still open.
+
 ## Result: no measurement, no jump was made (2026-11-11)
 
 No row exists, for either commit; nothing here is a ms a frame. The
@@ -545,3 +550,79 @@ one jump a turn, and board.sh can never read that jump's record.
 
 To run it next time: the same commands, with ssh that survives the run's
 reboot. The loader and the readiness checks no longer stop it.
+
+## Measured, 2026-11-28 (plan #355): the tip with `gc_tiled_rt` off, from the console
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP. These are development numbers from a kexec-dev run, never rows
+of `tools/cts/RESULTS.md`. The record's `meta.txt` says `board_measured=Armadillo-X2
+(i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
+`records/x2/20261128-2146-srt-off-7183f671-4f4be113/` (gitignored, redacted;
+`console-excerpt.txt` holds the image's console lines).
+
+- Image: origin/main `7183f671` (`image build: YAKOGL_SAMPLE_TREE=7183f6713`),
+  `armadillo_x2/mimx8ml8/a53`, `CONFIG_GLMARK2_ARGS="-b terrain -b shadow -b
+  refract"`, knob off. The sha256 is `4f4be113c48274eb...` and the marker
+  `gc_wdog_arm: armed` is present. The knob-on image of the same commit
+  (`CONFIG_GLMARK2_GC_TILED_RT=y`, sha256 `ab88d1e9...`) was built but not run.
+- **One image ran all three scenes, so one jump gave all three figures.**
+  A task machine gets one jump a turn: its ssh key is on the board's tmpfs
+  and is gone after the run's reset (see "Stop, 2026-11-27" above). The
+  per-scene, per-selector protocol of `x2-glmark2-scenes.sh` needs 12 to 15
+  jumps, which a task machine cannot make. The figures are therefore the
+  console's `FrameTime` and `glmark2-frame` lines, read through the console
+  resource (read only, no character sent), not PERF pages.
+- Readiness: `board_state=openrc settled uptime 2086s kexec=0 containers=0
+  crash_window=268435456 crash_loaded=0` (`X2_STOP_APPS=1`, nothing to stop).
+  Loader: `crash: i.MX 8M Plus (fsl,imx8mp): gpio-mxc and irqsteer rows are
+  let through`, `jump=ok`.
+- Console: `glmark2: score 19: 3 scenes ran, 0 failed`, `GPU resets 0, GL
+  errors recorded 0`, `yakogl: draws refused 0`, `glmark2: PASS`, then
+  `board: resetting the SoC`, U-Boot `reset cause: watchdog`, Linux at
+  `armadillo login:`. Record words `yk-record: 594b120e fc3f0013 610c003f
+  00258320` (`yakogl-tools record`: `GLMARK2 (18) seq 14: score 19 status 1
+  (pass) scenes ran 3 failed 0 unsupported 0 size 800x600 on-screen`).
+- board.sh: ssh refused the task machine's key after the reset (`Permission
+  denied (publickey,...)`), so the run ends `not_back` after its 1500 s wait.
+  Its verdict line is in the commit message. The board does not need a
+  person: it came back to Linux (console login prompt, KVM showing the
+  OpenRC boot) with no container running. No second jump was made.
+
+| commit | gc_tiled_rt | scene | ms a frame (FrameTime) | FPS | frames in 10 s | us a frame: gl / swap / frame | GL steps (us a frame) | picture |
+|---|---|---|---:|---:|---:|---|---|---|
+| 72972ba4 (2026-11-27) | - | terrain | 247.588 | 5 | 41 | 224580 / 22081 / 246797 | gc frame 213117 | - |
+| 7183f671 | off | terrain | **153.233** | 7 | 66 | 130162 / 22413 / 152661 | gc frame 122527, program 6473, gc emit 524 | crc16 20e3, mean 119 129 45 |
+| 7183f671 | off | shadow | **33.329** | 31 | 302 | 176 / 33116 / 33293 | sum 124 | crc16 2e38, mean 34 34 34 |
+| 7183f671 | off | refract | **46.602** | 22 | 217 | 793 / 45479 / 46273 | sum 295 | crc16 fb81, mean 25 20 32 |
+| 7183f671 | on | all three | - | - | - | - | - | not run: the one jump of the turn was used for the off image |
+
+What the figures show (the cause of each scene, measured):
+
+- **Terrain: -94.4 ms (247.6 to 153.2), still GPU-bound.** 122.5 of the 130.2
+  ms of GL time is `gc frame`, the wait on the GPU inside GL calls. Program
+  setup is 6.5 ms and the emit 0.5 ms. Between the two commits come the
+  compiler ranks of plan #421 (noise shader 840 to 471 instructions,
+  `gc-slow-terrain.md`), the RS tiled copies and mip-one-kick. The figure is
+  also 8.8 ms below the 162.0 ms that `85afd0cf` gave. The remaining frame is
+  the GPU shading of `gc-slow-terrain.md` rank 1, and the knob-on run
+  (early depth into a tiled target) is what tests that.
+- **Shadow and refract: the CPU depth resolve is gone. Each frame is now the
+  swap's fence wait: the GPU.** GL-call time is 0.18 ms (shadow) and 0.79 ms
+  (refract) a frame. Nearly all of the frame is in `eglSwapBuffers`, which
+  waits for the frame's kick. Shadow logged `vivante: dtpu mode 4: a
+  1600x1200 depth texture sampled from its depth surface`: the depth-sample
+  default of `9f2962fb` (2026-11-27, after `72972ba4`) samples the depth
+  surface directly. This confirms on the board that cause 1 of
+  `gc-slow-shadow-refract.md` (the CPU resolve) was the 2 FPS. Shadow's 33.3
+  ms is two 60 Hz frame periods. The present may round it (to be checked
+  with the knob-on run and a run at a smaller window), so its GPU time is
+  between 16.7 and 33.3 ms.
+- No before figure for shadow and refract exists on the X2. The 72972ba4
+  run of 2026-11-27 stopped after terrain. The only before figure is the
+  Verdin's 2 FPS (about 500 ms) row.
+
+To finish session A: run the knob-on image above (`ab88d1e9...`, same
+commit) once from a turn that holds `target:x2` and `target:x2-console`, and
+compare the console lines with the table: ms a frame, and the `glmark2-picture`
+crc16 and means. The pictures match if the probes are the same. W7 to W9
+stay closed until that run.

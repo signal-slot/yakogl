@@ -442,8 +442,8 @@ redacted `records/x2/`.
 |---|---|---:|---:|---|---|
 | before | `72972ba4` | 247.588 | 5 | `records/x2/20261127-0954-before-72972ba4/` | console PASS; `board.sh` ended `not_back` (the task machine's ssh key was lost at the reset) |
 | before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.0** | 7 | `records/x2/*-before-85afd0cf/` | console PASS |
-| after | the tip that holds `148091b1` | - | - | - | **not measured**: the same ssh-key loss at the X2's reset blocked the second image |
-| D (after minus before `85afd0cf`) | | - | | | model: about -23 ms (to about 139 ms, still 7 FPS) |
+| after | `7183f671` (holds `148091b1`; `gc_tiled_rt` off) | **153.233** | 7 | `records/x2/20261128-2146-srt-off-7183f671-4f4be113/` | console PASS (2026-11-28; one image ran terrain, shadow and refract; `board.sh` ended `not_back`, ssh key lost at the reset; `x2-glmark2-slow-scenes.md`, "Measured, 2026-11-28") |
+| D (after minus before `85afd0cf`) | | **-8.8** | | | model: about -23 ms (to about 139 ms, still 7 FPS); measured -8.8 ms. The two runs differ by many commits and the before row is a single run, so the shortfall is not attributed to the compiler commits |
 
 The 85.6 ms between the two before rows is more than the model's 42.5 ms
 for the compiler commits between them; the runs differ by many other

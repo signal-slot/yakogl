@@ -455,8 +455,11 @@ Empty until a session runs; one table per scene (shadow, refract).
 |---|---|---|---:|---|---|
 | before | 72972ba4 | n/a (not built) | - | verdict= stop: not run (the 72972ba4 command stopped after terrain's not_back: `board.sh x2 terrain-nosel rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s`) | - |
 | tip | b947cc22 (stop 2026-11-27, not run) | off | - | verdict= stop: not run (same) | - |
-| tip | | on | | | |
+| tip | 7183f671 (2026-11-28) | off | shadow **33.329**, refract **46.602** (console FrameTime) | `board.sh x2 srt-off-7183f671` ended `not_back` (task machine's ssh key lost at the reset; the board came back to Linux) | `yk-record: 594b120e fc3f0013 610c003f 00258320` (score 19, 3 scenes ran, pass) |
+| tip | 7183f671 | on | - (image `ab88d1e9...` built, not run: one jump a turn) | | |
 | D (on minus off) | | | | | |
+
+Measured 2026-11-28 on the Armadillo-X2, standing in for the Verdin iMX8MP, record `records/x2/20261128-2146-srt-off-7183f671-4f4be113/`. GL-call time is 0.18 ms (shadow) and 0.79 ms (refract) a frame. The rest of the frame is the swap's fence wait (GPU). Shadow logged `dtpu mode 4: a 1600x1200 depth texture sampled from its depth surface`, so the board confirms cause 1 (the CPU resolve): the depth-sample default `9f2962fb` removed it. Details: `x2-glmark2-slow-scenes.md`, "Measured, 2026-11-28".
 
 Stop, 2026-11-24 (item x2-before-now): still empty. The board answered
 from the leased worker, but no jump was made: an autostarting podman
@@ -541,11 +544,11 @@ today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
 | scene | when | origin/main commit | image sha256 | records/x2/ directory | page 0 v0 | page 4 v3 KiB (CPU mip and tiled copy; not the resolve) | page 0 v2 (gl; shows the resolve) | page 0 v5 | page 1 v4 | ms a frame |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|
 | shadow | before | `02c5c9af` | `2247c47eedb058d23f7a6fd3570af75134487835c6597d50d5d6238d64589c15` | `records/x2/20261127-0538-gm-before-shadow-02c5c9af/` | — | — | — | — | — | no figure: the jump was refused |
-| shadow | after | — | — | records/x2/— | — | — | — | — | — | — |
+| shadow | after | `7183f671` | `4f4be113c48274eb7c79a4a1ea1aba6bb425e58171cb6bb6019fd8c7996a1fbd` (one image, all three scenes) | `records/x2/20261128-2146-srt-off-7183f671-4f4be113/` | 302 (console frames) | — | — | — | — | 33.329 (console) |
 | refract | before | `02c5c9af` | `8feb2585a44db698171221bdaedee6d1726433952eeae393bbb3d35e2ebfd1fb` | none (dry run only) | — | — | — | — | — | no figure: not reached |
-| refract | after | — | — | records/x2/— | — | — | — | — | — | — |
+| refract | after | `7183f671` | `4f4be113c48274eb7c79a4a1ea1aba6bb425e58171cb6bb6019fd8c7996a1fbd` (one image, all three scenes) | `records/x2/20261128-2146-srt-off-7183f671-4f4be113/` | 217 (console frames) | — | — | — | — | 46.602 (console) |
 | terrain (control) | before | `02c5c9af` | `b2057bb8cb2d09b65d5164a3e3b6731c23e6eadf35f261ce561154a2fdb24658` | none (dry run only) | — | — | — | — | — | no figure: not reached |
-| terrain (control) | after | — | — | records/x2/— | — | — | — | — | — | — |
+| terrain (control) | after | `7183f671` | `4f4be113c48274eb7c79a4a1ea1aba6bb425e58171cb6bb6019fd8c7996a1fbd` (one image, all three scenes) | `records/x2/20261128-2146-srt-off-7183f671-4f4be113/` | 66 (console frames) | — | — | — | — | 153.233 (console) |
 
 Stop, 2026-11-27 (item gm-before-x2, measured on the Armadillo-X2 in place
 of the Verdin iMX8MP): shadow's one run (`shadow/20261127-0540-shadow-nosel-2247c47e/`
