@@ -19,12 +19,17 @@ Other, No result) sums to the mustpass count (see mustpass_counts). They are nam
 never make the drafts PARTIAL: a campaign is complete when every entry has a record with a clean verdict
 (merge --check), whatever its records begin beyond the mustpass list.
 
-  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--root R] [--apply R] <slice dir>...
+  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--root R] [--apply R] [--names] <slice dir>...
 
 After the drafts a block "anchors" names, for RESULTS.md, STATUS.md and ROADMAP.md of the tree R (default:
 this checkout), the current text each draft replaces, found by matching in the file, with its line number
 for reference. --apply R rewrites exactly those texts in R. It writes nothing and exits 1 when an anchor is
 missing or matches more than once (or when the drafts are PARTIAL).
+
+--names (opt-in; without it the output is unchanged) adds, after everything else, a block "names": per slice
+directory and per entry the record's verdict counts (Pass, Fail, NotSupported, other) and the cases that are not
+Pass, one per line with their status, for the #2 status comments and the not-pass list (see names_block). The
+exit status does not change with it.
 
 The board: when every slice is an Armadillo-X2 slice (merge's board_of), each of the four drafts says "measured on
 the Armadillo-X2 (i.MX 8M Plus, GC7000UL)" (STATUS.md: "Armadillo-X2（i.MX 8M Plus、GC7000UL）で"); a mix of X2 and
@@ -273,6 +278,87 @@ def nice(problem):
     return problem
 
 
+NAMES_HEAD = '--- names (--names: per slice and entry, the record\'s verdict counts and the cases that are not Pass) ---'
+
+
+def names_block(args):
+    """--names: the lines of the per-slice block. Each slice directory as given is read on its own (merge's
+    read_rows on its results.tsv, read_statuses on its cases.tsv and consoles), so a slice shows its own rows even
+    when merge gives an entry's record to another input. Per entry with a row (all-'-' rows are skipped):
+
+      e<i>: Pass p, Fail f, NotSupported s, other o (begun b, no result r); not Pass n, named k[, U unnamed]
+        <Status> <case>
+
+    The counts are the record's own (results.tsv, not capped at the mustpass list; '-' prints as '-'). The names
+    are the record's failing names (Fail unless a console of the slice gives another status), then the mustpass
+    cases of the entry the slice's consoles or cases.tsv give a status other than Pass. A CRC group the pages could
+    not tell apart prints once as 'Fail one of: a, b'; an unresolved CRC as 'Fail <crc:..> (unresolved)'; a name
+    outside the entry's mustpass cases is marked '(outside the mustpass list)'. 'unnamed' is not Pass minus the
+    named lines: cases the record only counts (a NotSupported, or Fails beyond the 240-name cap)."""
+    mod = load_merge()
+    table = mod.load_table(args.table)
+    per = mod.entry_cases(table, args.mustpass)
+    lines = [NAMES_HEAD]
+    for d in sorted(args.dirs, key=slice_order):
+        c = commit_of(d) if os.path.isdir(d) else None
+        path = mod.find_results(d) if os.path.isdir(d) else None
+        lines.append('%s/ (%s, commit %s):' % (
+            rel(d), X2_LONG if board_of(d) == 'x2' else 'Verdin iMX8M Plus', c[:8] if c else 'not named'))
+        if not path:
+            lines.append('  no results.tsv')
+            continue
+        statuses = mod.read_statuses(d)
+        shown_rows = 0
+        for idx, filt, tally, names, raw, groups in mod.read_rows(path):
+            if not 0 <= idx < len(table) or filt != table[idx]:
+                lines.append('  e%d: row does not match the table, left out' % idx)
+                continue
+            if tally is None and not names and all(x == '-' for x in raw):
+                continue
+            shown_rows += 1
+            must = per[idx]
+            mset, order = set(must), {nm: k for k, nm in enumerate(must)}
+            out, listed = [], set()
+            for g in groups:
+                g = [nm for k, nm in enumerate(g) if nm not in g[:k]]
+                if len(g) > 1:
+                    if tuple(g) in listed:
+                        continue
+                    listed.add(tuple(g))
+                    out.append('Fail one of: %s' % ', '.join(g))
+                    continue
+                nm = g[0]
+                if nm in listed:
+                    continue
+                listed.add(nm)
+                if nm.startswith(('crc:', 'PAGE')):
+                    out.append('Fail %s (unresolved)' % nm)
+                elif nm in mset:
+                    st = statuses.get(nm)
+                    out.append('%s %s' % (st if st and st != 'Pass' else 'Fail', nm))
+                else:
+                    out.append('Fail %s (outside the mustpass list)' % nm)
+            extra = sorted((nm for nm, st in statuses.items() if nm in mset and st != 'Pass' and nm not in listed),
+                           key=order.get)
+            out += ['%s %s' % (statuses[nm], nm) for nm in extra]
+            if tally is None:
+                cnt = ['-' if x is None else str(x) for x in (mod.parse_int(v) for v in raw)]
+                b, p, f, s, o, r = cnt
+                lines.append('  e%d: Pass %s, Fail %s, NotSupported %s, other %s (begun %s, no result %s); no usable '
+                             'tally, named %d' % (idx, p, f, s, o, b, r, len(out)))
+            else:
+                b, p, f, s, o, r = tally
+                r = '-' if mod.parse_int(raw[5]) is None else str(r)
+                np_ = f + s + o
+                lines.append('  e%d: Pass %d, Fail %d, NotSupported %d, other %d (begun %d, no result %s); not Pass %d, '
+                             'named %d%s' % (idx, p, f, s, o, b, r, np_, len(out),
+                                             ', %d unnamed' % (np_ - len(out)) if np_ > len(out) else ''))
+            lines += ['    ' + l for l in out]
+        if not shown_rows:
+            lines.append('  no entry row')
+    return lines
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
@@ -280,6 +366,8 @@ def main():
     ap.add_argument('--date', default=datetime.date.today().isoformat(), help='date of the drafts (default: today)')
     ap.add_argument('--root', default=os.path.dirname(os.path.dirname(HERE)), help='tree whose docs the anchors are read from')
     ap.add_argument('--apply', metavar='ROOT', help='rewrite the anchored lines in the tree ROOT (all or nothing)')
+    ap.add_argument('--names', action='store_true',
+                    help='after the default output, per slice and entry the verdict counts and the cases that are not Pass')
     ap.add_argument('dirs', nargs='+', help='slice record directories (tools/cts/log/*-imx8mp-gles3-*/)')
     args = ap.parse_args()
 
@@ -476,6 +564,7 @@ def main():
             bad.append('the drafts are PARTIAL')
         if bad:
             print('--apply: refused, nothing written: %s' % '; '.join(bad))
+            print_names(args)
             return 1
         texts = {}
         for label, path, text, m, prob, new in anchors:
@@ -487,7 +576,15 @@ def main():
             with open(os.path.join(args.apply, path), 'w', encoding='utf-8', newline='') as f:
                 f.write(text)
         print('--apply: rewrote %s' % ', '.join(texts))
+    print_names(args)
     return 0 if ok else 1
+
+
+def print_names(args):
+    """With --names, the names block after everything the default prints (which stays byte for byte as it is)."""
+    if args.names:
+        print()
+        print('\n'.join(names_block(args)))
 
 
 if __name__ == '__main__':
