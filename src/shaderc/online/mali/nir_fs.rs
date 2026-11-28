@@ -10698,7 +10698,13 @@ pub fn layout(f: &mut Fs<'_>, m: &Module<'_>, order: Option<super::link::Varying
             }
             if read[loc] & (1 << comp) != 0 {
                 *used.get_mut(slot).ok_or(MaliError::VaryingLocation)? |= 1 << lane;
-                first_read[slot] = first_read[slot].min(f.var_key[loc]);
+                /* a matrix's columns are one variable, read where its
+                 * first column is (deqp_opform_matneg_mat3: the three
+                 * loads of `-v_mat3` and their conversions before the
+                 * first negation's `MKVEC.v2i16 r5, r1.h1, r2.h0`) */
+                let base = f.mat_base(loc as u8);
+                let var = (0..MAX_VARYINGS).filter(|&x| f.mat_base(x as u8) == base).map(|x| f.var_key[x]).min();
+                first_read[slot] = first_read[slot].min(var.unwrap_or(f.var_key[loc]));
                 f.lane_of[loc][comp as usize] = Some((slot as u8, lane));
             }
         }
@@ -13140,6 +13146,26 @@ fn cube_rows(p: &mut Prog<'_>, rows: &mut u128, d: [Src; 3]) -> Result<[Src; 2],
     Ok([r(Alu::BitfieldSelect, &[Src::of(Idx::Const(nir::CUBE_S_MASK)), s, face])?, t])
 }
 
+/// Node `x` is the negation of a varying's lanes (an aligned pair, a
+/// `vec2` of two lanes, a lane alone), or a sum of two such nodes: a
+/// column pair of `-matrix`, and the columns' reduction ([`select`]'s
+/// gate). A word of the colour made of such a lane and a constant is its
+/// lane's.
+fn negated_lane_sum(pr: &Pairs, x: u8, depth: u8) -> bool {
+    let lanes =
+        |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { .. } | Leaf::Lanes { .. } | Leaf::Splat { .. }));
+    match pr.nodes[x as usize] {
+        P::Op(Alu::Fneg, [y, ..]) => lanes(y),
+        P::Op(Alu::Fadd, [a, b, _]) if depth < 8 => {
+            negated_lane_sum(pr, a, depth + 1) && negated_lane_sum(pr, b, depth + 1)
+        }
+        P::Leaf(Leaf::Part { x, .. } | Leaf::Lane { x, .. } | Leaf::Zext(x)) if depth < 8 => {
+            negated_lane_sum(pr, x, depth + 1)
+        }
+        _ => false,
+    }
+}
+
 /// Node `x` is the sum of a word of the fp16 uniform block and a lane alone
 /// (or that lane negated), or a sum of two such sums: a column of `matrix
 /// uniform + float`, and the columns' reduction ([`select`]'s gate).
@@ -13363,6 +13389,16 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         });
     let admitted =
         if column_sums { admitted | prod(Form::Op, Place::AddB) | prod(Form::Splat, Place::NegSrc) } else { admitted };
+    /* `-matrix` of a varying whose columns' sum is the colour: each
+     * negation a source modifier of the sum that reads it, on both
+     * operands, the cross-slot column pair one `MKVEC.v2i16` under it
+     * (deqp_opform_matneg_mat3: `MKVEC.v2i16 r5, r1.h1, r2.h0`,
+     * `FADD.v2f16 r0, r0^.neg, r5^.neg`, `FADD.v2f16 r1, r1^.neg.h00,
+     * r2^.neg.h11`, `FADD.v2f16 r0, r0^, r3^.neg`). The whole colour is
+     * such sums: a negation first in any other sum has no reference */
+    let negated = cross && roots.iter().all(|&r| negated_lane_sum(&pr, r, 0));
+    let admitted =
+        if negated { admitted | prod(Form::Neg, Place::AddA) | prod(Form::Mk, Place::NegSrc) } else { admitted };
     if f.prods & !admitted != 0 || roots.iter().any(|&r| splat(r)) {
         return Err(MaliError::FsOperandForm);
     }
