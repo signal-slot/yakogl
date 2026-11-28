@@ -381,3 +381,42 @@ inline `0x0`.
   `deqp_kfold_c_expr58_fs`, `deqp_misc2_algebraic_random13`.
 - No reference compiles with other words than Mesa's after the step (every
   `tests/mali_*.rs` target and `cargo test --lib mali` were run).
+
+### M2-2 (left out)
+
+Tried: the `:7074` arm accepts a 16-bit `Kind::Uniform` lane and widens it
+with `widen_any` (`F16_TO_F32` of the FAU half). `struct_nested` and
+mixcol's `int_uniform_struct` then leave this text, and both stop at the
+next one, "a mediump fragment shader uniform ..." (`FsUniform`), in
+`vectorise`: a uniform half as an operation's operand
+(`FMA.v2f16 r0, r0^.h00, u4.w1.h00, 0x0.neg` in Mesa's words), which is
+unifmp's FM2/FM3. No reference can show the widening's words until those
+land, so the change is not in the tree: land M2-2 with or after FM2/FM3.
+
+### M2-3 (left out)
+
+- `seq_side`: with `raw` widened to a highp varying's lane, the `:7074`
+  return is passed, and the flag is then set by `highp_locals_copy` (its
+  highp locals: M2-4a, not in the tree). With that flag skipped in a
+  throw-away copy it stops at the link ("a varying at different offsets",
+  `v_in1`): `in0 = v_in0.z` is dead through a local's overwritten store,
+  which the link's reads do not follow yet (`mali-newtext-lowering.md` 3.2,
+  `link_seq_side_highp_vec4`'s family). The change is not in the tree.
+- `random.texture.fragment.145` (the 32-bit `Fneg` operand) still has no
+  reference: the Mesa drm-shim build (`$CONNECTED_DEPS_DIR/mesa-shim`) was
+  not on the machine this item ran on, and none was drawn.
+
+### The varyload step (`varyload-lower-1`, not attempted)
+
+`mali-varyres-lowering.md` section 2 takes plan #402's `lower-mixprec3` as
+this step's implementation. Its current form is commit `f8138baa5` (branch
+`connected/01a22245-c6ed-76b1-a3a4-9232ff496437`), another item's finished
+work that has not landed. It was not copied into this train: it would land
+twice, and by its own commit message it leaves `varyload_cond36`,
+`varyload_basic8`, eight `varyres_rnd_*` and five more references compiled
+with other words than Mesa's (VR3), which must be fixed before or with it.
+Of its references, M2-1 above already makes `deqp_varyload_tex110`
+byte-equal; its `overwritten_stores` (mod.rs) and M2-1's
+`replaced_colour_stores` are the same rule and will meet in `ir_live` and
+`live_varying_loads` when both land.
+
