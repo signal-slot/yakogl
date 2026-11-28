@@ -16,12 +16,11 @@
 //! `pvr_backend_draw`, so the back end's recomputation in `backend.rs` is not
 //! exercised, only the functions it calls.
 //!
-//! One difference is pinned, not resolved: `gl::target_keys::draw_target_keys`
-//! does not check the layout, so for a list that has none (RGBA8 + RGBA32UI:
-//! past the four registers with no end-of-tile program for the spill) the GL
-//! list is `Some` while the back end refuses with
-//! `REFUSE_FOUR_REGISTERS`. The GL mixed key is `None` there
-//! (`shc_blend_key_mixed` rejects the list), which agrees with the refusal.
+//! `gl::target_keys::draw_target_keys` does not check the layout and the back
+//! end's does (`REFUSE_FOUR_REGISTERS`), but every list of up to three
+//! targets has one since the tile-buffer spills have their end-of-tile
+//! programs (item fix-int-spill: RGBA8 + RGBA32UI spills its second target),
+//! so the two agree on every list here.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test mixed_target_keys_parity
@@ -289,14 +288,12 @@ fn srgb_beside_integer_is_refused_by_name() {
 }
 
 #[test]
-fn past_four_registers_is_refused_by_name() {
-    // RGBA8 (one register) + RGBA32UI (four): the GL list stays Some (the
-    // pinned difference of the header) but there is no mixed key.
-    let f = [GL_RGBA8, GL_RGBA32UI];
-    let (gl_list, gl_mixed) = gl_side(&f);
-    assert_eq!(gl_list.map(|l| l.1), Some(2));
-    assert_eq!(gl_mixed, None);
-    assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_FOUR_REGISTERS));
+fn past_four_registers_spills_on_both_sides() {
+    // RGBA8 (one register) + RGBA32UI (four): the RGBA32UI target spills to
+    // a tile buffer (`eot2_tb1`), and both sides give the list its mixed key.
+    agree(&[GL_RGBA8, GL_RGBA32UI]);
+    // RGBA32UI first: the two after it both spill (`eot3_tb12`)
+    agree(&[GL_RGBA32UI, GL_R32UI, GL_RGBA8]);
     // three RGBA16F, two registers each: the last one spills to a tile
     // buffer, so the list has its keys, and one class everywhere is no mix
     let f = [GL_RGBA16F, GL_RGBA16F, GL_RGBA16F];

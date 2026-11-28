@@ -122,10 +122,11 @@ fn mixed_functions_agree_with_mrt_layout_for_every_format_list() {
     walk(&formats, &mut Vec::new(), &mut Vec::new(), &mut seen);
     let n = formats.len();
     assert_eq!(seen.lists, n + n * n + n * n * n);
-    // Every branch ran: some lists place, some of them with a spill, some
-    // become mixed keys, some have no program for their spill.
-    assert!(seen.placed > 0, "no list placed");
+    // Every branch ran: every list places, some of them with a spill, some
+    // become mixed keys. No list of up to three targets is without a program
+    // for its spill (`eot2_tb1`, `eot3_tb`, `eot3_tb12`).
+    assert_eq!(seen.placed, seen.lists, "a list without a layout");
     assert!(seen.spilled > 0, "no list spilled");
     assert!(seen.mixed_keys > 0, "no mixed key");
-    assert!(seen.refused_mixes > 0, "no refused list");
+    assert_eq!(seen.refused_mixes, 0, "a refused list");
 }

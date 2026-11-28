@@ -70,10 +70,18 @@ fn ops(image: &[u8]) -> Vec<(&'static str, Option<(u32, u32)>)> {
 
 /// The pixel output registers a program writes, in order: the destinations
 /// of the operations into the bank the last operation writes (the program
-/// ends on its last pixel output write).
+/// ends on its last pixel output write). A program that spills a target to
+/// a tile buffer ends on a `nop` after the store's `wdf`: its writes are
+/// the moves into the pixel output registers (special 32..35).
 fn pixel_outputs(image: &[u8]) -> Vec<u32> {
     let ops = ops(image);
-    let (_, Some((bank, _))) = *ops.last().expect("a program") else { panic!("ends without a destination") };
+    let (_, Some((bank, _))) = *ops.last().expect("a program") else {
+        return ops
+            .iter()
+            .filter(|(n, _)| *n == "mbyp")
+            .filter_map(|(_, d)| d.filter(|(b, i)| *b == 0 && (32..36).contains(i)).map(|(_, i)| i))
+            .collect();
+    };
     ops.iter().filter_map(|(_, d)| d.filter(|(b, _)| *b == bank).map(|(_, i)| i)).collect()
 }
 
@@ -172,7 +180,12 @@ fn shapes() -> Vec<Shape> {
             ),
             int_key: key_int(4, 32, true),
             key0: "ok n=3 pixout=[32, 33, 34] ran=[0, 1, 2]",
-            keyint: "err chain: Build(Unsupported(\"integer colour outputs past the pixel's four output registers\"))",
+            /* three RGBA32I targets, twelve dwords: output 0 at r0-r3, the
+             * other two stored to tile buffers 0 and 1 (item fix-int-spill;
+             * refused before it: "integer colour outputs past the pixel's
+             * four output registers"). The byte model has no tile-buffer
+             * store and stops at its `savmsk.icm`. */
+            keyint: "ok n=4 pixout=[32, 33, 34, 35] ran=model: a savmsk other than vm",
         },
         Shape {
             name: "int + uint (two integer outputs)",
