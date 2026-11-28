@@ -14,9 +14,9 @@
 5 shading:shading=gouraud vs 83cd: ok
 6 shading:shading=blinn-phong-inf fs 994f: ok
 6 shading:shading=blinn-phong-inf vs 78e3: ok
-7 shading:shading=phong fs 8a64: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+7 shading:shading=phong fs 8a64: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
 7 shading:shading=phong vs e5f2: ok
-8 shading:shading=cel fs fea0: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+8 shading:shading=cel fs fea0: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 8 shading:shading=cel vs e5f2: ok
 9 bump:bump-render=high-poly fs d442: ok
 9 bump:bump-render=high-poly vs 78e3: ok
@@ -75,7 +75,7 @@
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
-24 refract fs 3fae: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+24 refract fs 3fae: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 24 refract fs 928e: ok
 24 refract vs 37f4: ok
 24 refract vs 7215: ok

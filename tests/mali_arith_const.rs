@@ -4,7 +4,11 @@
 //! the four Mesa 26.2.1 drm-shim references `tools/mali/testdata/
 //! gm2_arithconst_1..4` (docs/notes/mali-vs-constant-products.md section 5)
 //! built as glCompileShader and glLinkProgram build them
-//! (`tests/mali_ref/mod.rs`) and compared byte for byte.
+//! (`tests/mali_ref/mod.rs`) and compared byte for byte. The family's
+//! fragment shapes of phong, cel and refract follow: a product of two
+//! negated factors and the fneg moved out of a product
+//! (`tools/mali/testdata/gm2_cprod_1`, `_3`; docs/notes/mali-fs-neg-products.md),
+//! and the gm2_cprod references still refused, by their refusal.
 //!
 //! The references were drawn without gl_ref.py's `--uniform-values`, so
 //! every uniform word of their FAU is 0: [`assert_matches_unset`] compares
@@ -131,4 +135,35 @@ fn a_normalize_of_a_zero_constant_stays_refused() {
     let vs = "attribute vec4 p; varying vec4 v; void main() { v = vec4(normalize(vec3(0.0)), 1.0); gl_Position = p; }";
     let fs = "precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }";
     mali_ref::assert_refused(vs, fs, "not a finite normal float");
+}
+
+/// `normalize(-vp.xyz)` as the colour (glmark2's phong 8a64, cel fea0 and
+/// refract 3fae `eye_direction`): `dot(-v, -v)` is `dot(v, v)`, the fneg out
+/// of `-v * frsq` stands after both lanes' products, and the negated z
+/// beside the colour's 1.0 is its own `FADD.v2f16 .neg` then `MKVEC`
+/// (docs/notes/mali-fs-neg-products.md).
+#[test]
+fn gm2_cprod_1_a_normalize_of_a_negated_varying_matches_its_reference() {
+    assert_matches_unset("gm2_cprod_1");
+}
+
+/// `refract(normalize(-vp.xyz), normalize(vn), Eta)` of a `const float
+/// Eta`: `dot(n, -e)` with the negated factor first in each `ffma`, `Eta *
+/// Eta * (1.0 - d * d)` the value first, and `Eta * I` of the negated `I`
+/// the fused product of `eta * I - t * N`.
+#[test]
+fn gm2_cprod_3_a_refract_of_a_negated_vector_matches_its_reference() {
+    assert_matches_unset("gm2_cprod_3");
+}
+
+/// The gm2_cprod references the compiler still refuses, each by the
+/// refusal it stops at now: phong's `vec4(vec3(s), 1.0)` of `s = pow(..)`
+/// (FRAGCOLOR_LANE) and pulsar-like `sin(s * 15.0 + pos.y / 2.0)` vertex
+/// shaders (ARITH_CONST). A lowering that moves one changes its line here.
+#[test]
+fn the_gm2_cprod_references_still_refused_stop_where_they_do() {
+    mali_ref::assert_refused_ref("gm2_cprod_2", "a gl_FragColor lane other than the varying's own lane or a constant");
+    for name in ["gm2_cprod_4", "gm2_cprod_5"] {
+        mali_ref::assert_refused_ref(name, "a constant product in a shape Mesa's algebraic rules move or fold");
+    }
 }
