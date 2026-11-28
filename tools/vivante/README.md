@@ -763,9 +763,20 @@ was given. What the part itself does with a wider line is a board question.
 comparison against `testdata/hwdb-compare-st-6205.txt`, and the signature of
 modes 1, 8 and 15 on the two shim rows. Exit 0 pass, 1 mismatch, 2 gap (no
 tree: the check was not run), 64 usage. `gate_st_selftest.sh` checks the
-script without a tree. The gate (`tools/check.sh`, Vivante scope) runs the
-self-test only: the dependency layout carries no etnaviv Mesa tree, so the
-two checks would be a gap on every runner, and they are run by hand.
+script without a tree. The gate (`tools/check.sh`, Vivante scope) runs it and
+`gate_st_tree_selftest.sh`, which runs both checks on a real tree:
+`MESA_ETNA_TREE` when it is set, or the layout's tree when
+`tools/cts/deps-env.sh --present` finds it complete. Without either, it runs
+`mesa-etna-build.sh` under the dependency layout first (about 10 minutes with
+2 jobs, once per machine; a no-op once the tree matches the checkout's inputs).
+A tree that cannot be made, or that `gate_st.sh` finds incomplete (exit 2),
+fails that row, and so does a step past its bound: the build
+`GATE_ST_TREE_BUILD_TIMEOUT` seconds (default 5400), each check
+`GATE_ST_TREE_CHECK_TIMEOUT` (default 900); the downloads of
+`mesa-etna-build.sh` are bounded too. It has no line of `tools/check.sh`: the gate gives a self-test
+no row names a row under its own path's scope, so only a run whose diff
+reaches the Vivante scope builds the tree, and adding it did not make a pull
+request run every row of the gate.
 
 `gate_st_table.sh` (no arguments) is the third host check of the ST row: it
 runs `gen_shader_table.py --st --check`, which regenerates
@@ -797,7 +808,10 @@ absolute paths). `--dry-run [<dir>]` prints the steps and changes nothing;
 complete tree, else exits 2 with a `gap:` line, which is a gap and not a pass;
 `--marker` prints the expected marker. `tools/cts/deps-env.sh --present` adds
 `MESA_ETNA_TREE` to its output when that `--check` of the layout's tree
-passes, so a host without the tree sees it unset.
+passes, so a host without the tree sees it unset. `MESA_ETNA_JOBS=<n>` is
+ninja's `-j` (`gate_st_tree_selftest.sh` sets 2 unless it is set). A second
+build of the same directory waits for the first one's lock (up to an hour)
+and then finds the tree complete.
 
 ### A tile-status fast clear: mode 29 and `testdata/ts-clear.golden`
 
