@@ -36,16 +36,33 @@ frame counter was read. Since 152eebf4c the down waits where Linux's
 `dpu95_crtc_disable` does: bit 20 of `DISPIRQ0_INTERRUPTSTATUS0` (DPU +
 0x38102C), enabled and cleared in that block, `FGENABLE` = 0 with no `FGSLR`
 token. Both waits of the down (the sequence complete, then `FGENSTS`) read
-`FGTIMESTAMP` when they start and end, and either failure prints three lines
-(`board::verdin_imx95_lvds::log_stop_wait`, each under the 160-byte console
-line): `X12: <no SeqComplete0 | FrameGen0 still running> after N us (P
-polls): FGENABLE e FGENSTS s, DISPIRQ0 INTERRUPTSTATUS0 0x...`, `X12: frame
-counter A -> B (K frames): <frozen: the pixel clock is dead | moving:
-FrameGen0 still runs frames>` and `X12: FGTIMESTAMP 0x... (frame A line L)
--> 0x... (frame B line M)` and `X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x..., +0x2020 EXTDST0_STATIC 0x..., +0x2B0008 FGSTCTRL 0x...`. On success: `LVDS down: SeqComplete0 after N us
-(P polls, frame A -> B), FGENSTS stopped`, then `X12: FrameGen0 stopped after
-N us (P polls), frame counter A -> B (FGTIMESTAMP 0x... -> 0x...)`. Not yet
-run on the board (host-tested only).
+`FGTIMESTAMP` when they start and end. The board's console cut the longer
+timeout lines (vi95-down-board-check2: -116 with `FGENSTS` 0x1), so every
+line of the down is now one value group under 99 bytes
+(`board::verdin_imx95_lvds::DOWN_LINE_MAX`). Either failure prints ten
+lines (`log_stop_wait`): `X12: <no SeqComplete0 | FrameGen0 still running>
+after N us (P polls)`, `X12: FGENABLE e FGENSTS s FGCHSTAT c`, `X12:
+DISPIRQ0 INTERRUPTSTATUS0 0x...`, `X12: frame counter A -> B (K frames)`,
+`X12: frame counter <frozen: the pixel clock is dead | moving: FrameGen0
+still runs frames>`, `X12: FGTIMESTAMP first 0x... (frame A line L)` and
+`X12: FGTIMESTAMP last 0x... (frame B line M)`, then one line each for
+`X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x...`, `X12: DPU+0x2020
+EXTDST0_STATIC 0x...` and `X12: DPU+0x2B0008 FGSTCTRL 0x...`; the timeout adds `X12:
+COMCTRL IRQ_INTERRUPTSTATUS0 0x...`, `X12: DISPIRQ0 INTERRUPTENABLE0 0x...
+(wrote 0x00100000)` and `X12: DISPIRQ0 LOCKSTATUS 0x...`. Before it writes
+DISPIRQ0 the down reads `DISPIRQ0_LOCKSTATUS` (DPU + 0x381004, hal_nxp's
+`PERI_DISPLAY_SEERIS.h`) and prints `LVDS down: DISPIRQ0 LOCKSTATUS 0x...:
+<locked | unlocked>, privilege <on | off>, freeze <on | off>`. A locked
+block takes neither the clear nor the enable; NXP's Linux dpu95 never
+writes `DISPIRQ0_LOCKUNLOCK` (`dpu95-core.c` `dpu95_irq_hw_init` and
+`dpu95_disp_irq0_handle` touch only the enable, clear and status words), so
+the down does not unlock it either: it says so in two lines, reads
+`INTERRUPTENABLE0` back, and reports a stale SeqComplete0 seen under the
+lock (the wait cannot tell it from this stop's). On success: `LVDS down:
+SeqComplete0 after N us (P polls), FGENSTS stopped`, `LVDS down:
+SeqComplete0 wait: frame A -> B`, then `X12: FrameGen0 stopped after N us (P
+polls)`, `X12: frame counter A -> B (K frames)` and `X12: FGTIMESTAMP 0x...
+-> 0x...`. Not yet run on the board (host-tested only).
 
 **The board** (owner, 2026-11-24; this replaces the statement of
 2026-11-21 the X4 work was built on): a Toradex Verdin iMX95 module ("Toradex
@@ -991,4 +1008,4 @@ Which result picks which route:
 | U25 | X12: the backlight pads' settings (GPIO_IO06, XSPI1_DATA4): the board devicetree uses TPM6's (FSEL "slightly fast", DSE x4); Linux's pinctrl words for them were not read | `/proc/device-tree` under Linux (the overlay's pinctrl group), or `ml:imx95-verdin.dtsi` |
 | U26 | Half answered on the board (2026-11-27, 70a3f06f): the up line reads `TPM5 at 24000000 Hz` and the camera sees the panel lit, so the clock is AP-NS's to enable and the enable on GPIO5_IO04 rises. Still open, as read: TPM5's SCMI clock (154): AP-NS's permission (Toradex's configuration gives AP-NS the LPTPM5 resource; the clock line was not found in `config_scmi.h` as read) and its rate (24 MHz assumed, as TPM6's); whether GPIO5's registers answer without a clock of ours (Linux drives the enable; our image does not turn any GPIO clock on) | `imx95_lvds_ids` (clock 154's state, rate, permissions); the first cold run (the backlight lights, the enable rises) |
 | U27 | X12: the display CSR's +0x14 (0x1A150A00, a reserved word in the header), `AXCACHE_CONTROL` 0x00330303 and `QOS_SETTING` 0x33 under Linux: written by Linux or reset values? The path writes none of them | `imx95_lvds_ids` reads them after DISPLAY comes on, before any write |
-| U28 | X12: why FrameGen0 does not stop. After `FGENABLE` = 0, `FGENSTS` still reads 1 (`FGCHSTAT` 0x101) when the two-frame wait (about 33 ms) runs out, with the LDB clocks still on (7790a11e's order, on the board 2026-11-27 at 70a3f06f: `display down: -5`, records `20261127-1520-triangle-70a3f06f` and `20261127-1523-gl_test-panel-70a3f06f`). `dpu::stop` wrote `FGENABLE` alone while `FGSTCTRL.SHDEN` is set, so the write may wait in the shadow. Linux writes no token there (`dc_crtc_atomic_disable` in `drivers/gpu/drm/imx/dc/dc-crtc.c` and NXP's `dpu95_crtc_disable`: `FGENABLE` 0, then up to 1 s for the sequence-complete interrupt); the token is ours. `dpu::stop` writes `FGSLR.SHDTOKGEN` after `FGENABLE` = 0 (e10f44b8): the board still read `fgensts 1` with it. The stop now waits up to 1 s as Linux does and reports `FGTIMESTAMP`'s frame index at the start and the end of the wait and the time waited. At 3dbc4ac9 the sequence-complete wait in the common-control word timed out first (`SeqTimeout`, record `20261128-0030-triangle-3dbc4ac9`) and the counter was never logged; since 152eebf4c that wait is on `DISPIRQ0_INTERRUPTSTATUS0` bit 20 as in Linux, and both failure paths print the frame counter, its verdict, `FGTIMESTAMP` and the raw `DISPIRQ0` status (`log_stop_wait`; host-tested, not yet on the board) | the triangle run again: `display down: 0` and the "FrameGen0 stopped after" line, or the failure lines' counters: frozen (the pixel clock is dead: look at what stops it, e.g. the LDB PLL or `DSIP_CLK0_SEL`) or moving (FrameGen0 still runs frames: the disable is not latched) |
+| U28 | X12: why FrameGen0 does not stop. After `FGENABLE` = 0, `FGENSTS` still reads 1 (`FGCHSTAT` 0x101) when the two-frame wait (about 33 ms) runs out, with the LDB clocks still on (7790a11e's order, on the board 2026-11-27 at 70a3f06f: `display down: -5`, records `20261127-1520-triangle-70a3f06f` and `20261127-1523-gl_test-panel-70a3f06f`). `dpu::stop` wrote `FGENABLE` alone while `FGSTCTRL.SHDEN` is set, so the write may wait in the shadow. Linux writes no token there (`dc_crtc_atomic_disable` in `drivers/gpu/drm/imx/dc/dc-crtc.c` and NXP's `dpu95_crtc_disable`: `FGENABLE` 0, then up to 1 s for the sequence-complete interrupt); the token is ours. `dpu::stop` writes `FGSLR.SHDTOKGEN` after `FGENABLE` = 0 (e10f44b8): the board still read `fgensts 1` with it. The stop now waits up to 1 s as Linux does and reports `FGTIMESTAMP`'s frame index at the start and the end of the wait and the time waited. At 3dbc4ac9 the sequence-complete wait in the common-control word timed out first (`SeqTimeout`, record `20261128-0030-triangle-3dbc4ac9`) and the counter was never logged; since 152eebf4c that wait is on `DISPIRQ0_INTERRUPTSTATUS0` bit 20 as in Linux, and both failure paths print the frame counter, its verdict, `FGTIMESTAMP` and the raw `DISPIRQ0` status (`log_stop_wait`; host-tested, not yet on the board) | the triangle run again: `display down: 0` and the "FrameGen0 stopped after" line, or the failure lines' counters: frozen (the pixel clock is dead: look at what stops it, e.g. the LDB PLL or `DSIP_CLK0_SEL`) or moving (FrameGen0 still runs frames: the disable is not latched); and the `DISPIRQ0 LOCKSTATUS` line (since vi95-down-lock-fix): unlocked rules the lock out, locked means the enable did not land (`INTERRUPTENABLE0` read back) |

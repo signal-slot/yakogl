@@ -44,7 +44,7 @@
 //! `fsl_rgpio.c` `RGPIO_PinInit` for an output: the level first, then the
 //! direction.
 
-use crate::env::Env;
+use crate::env::{Env, Level};
 use crate::firmware::scmi::{self, Transport};
 use crate::ip::tpm_pwm::{self, Pwm};
 use crate::mmio::Mmio;
@@ -104,6 +104,69 @@ pub const SEQ_COMPLETE_BUDGET_US: u32 = 1_000_000;
 /// ([`dpu::DISP_IRQ0`], [`dpu::disp_irq`], with their sources).
 pub use crate::soc::imx95::dpu::{disp_irq, DISP_IRQ0};
 
+/// DISPIRQ0's write protection: `DISPIRQ0_LOCKUNLOCK` (+0x0, write-only,
+/// takes keys) and `DISPIRQ0_LOCKSTATUS` (+0x4, read-only), at DPU +
+/// 0x381000 and DPU + 0x381004 (hal_nxp's BSD-3 `PERI_DISPLAY_SEERIS.h` for
+/// the i.MX 95, the `DISPIRQ0_LOCKUNLOCK` / `_LOCKSTATUS` fields). The
+/// block carries an unlock counter: the [`LOCK_KEY`](dirq_lock::LOCK_KEY)
+/// decrements it, the [`UNLOCK_KEY`](dirq_lock::UNLOCK_KEY) increments it
+/// (up to 15); it is 1 after reset, and while it is 0 the block's other
+/// words take no writes (`LockStatus` reads 1). `PrivilegeStatus` (bit 4)
+/// lets only privileged accesses in; `FreezeStatus` (bit 8) means no key
+/// has an effect until reset.
+///
+/// NXP's Linux dpu95 driver (linux-imx lf-6.6.y,
+/// `drivers/gpu/drm/imx/dpu95/`) never reads or writes either word for
+/// DISPIRQ0: `dpu95-core.c` `dpu95_irq_hw_init` writes `INTERRUPTENABLE`
+/// and `INTERRUPTCLEAR` straight after reset, and the generic irq chip on
+/// `disp_irq0_reg` (`dpu95_disp_irq0_handle`) only those and
+/// `INTERRUPTSTATUS`; the only keys in the driver are the blit engine's
+/// `CMDSEQ_LOCKUNLOCK` (`dpu95-blit-registers.h`, the same key values). So
+/// [`display_down`] does not unlock the block either: it reads `LOCKSTATUS`
+/// before it writes the block, reports a lock (the clear and the enable do
+/// not land), and reads `INTERRUPTENABLE0` back.
+pub mod dirq_lock {
+    pub const LOCKUNLOCK: u32 = 0x00;
+    pub const LOCKSTATUS: u32 = 0x04;
+    /// `LOCKSTATUS` fields.
+    pub const LOCK_STATUS: u32 = 1 << 0;
+    pub const PRIVILEGE_STATUS: u32 = 1 << 4;
+    pub const FREEZE_STATUS: u32 = 1 << 8;
+    /// `LOCKUNLOCK` keys (`PERI_DISPLAY_SEERIS.h`; Linux's
+    /// `CMDSEQ_LOCKUNLOCK_LOCKUNLOCK__LOCK_KEY` / `__UNLOCK_KEY` for the blit
+    /// engine). Nothing of ours writes them; the host model takes them.
+    pub const LOCK_KEY: u32 = 0x5651_F763;
+    pub const UNLOCK_KEY: u32 = 0x691D_B936;
+    pub const PRIVILEGE_ON_KEY: u32 = 0xAEE9_5CDC;
+    pub const PRIVILEGE_OFF_KEY: u32 = 0xB5E2_466E;
+    pub const FREEZE_KEY: u32 = 0xFBE8_B1E6;
+}
+
+/// `DISPIRQ0_LOCKSTATUS` as read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dirq0Lock(pub u32);
+
+impl Dirq0Lock {
+    /// The unlock counter is 0: writes to the block are ignored.
+    pub const fn locked(&self) -> bool {
+        self.0 & dirq_lock::LOCK_STATUS != 0
+    }
+    pub const fn privileged(&self) -> bool {
+        self.0 & dirq_lock::PRIVILEGE_STATUS != 0
+    }
+    pub const fn frozen(&self) -> bool {
+        self.0 & dirq_lock::FREEZE_STATUS != 0
+    }
+}
+
+/// The longest console line [`display_down`] prints, in bytes: the board's
+/// console adds its own prefix and cuts the line well before
+/// `env::LINE_MAX` (the record of vi95-down-board-check2 lost the ends of
+/// the timeout lines), so each line carries one value group and stays
+/// under this.
+pub const DOWN_LINE_MAX: usize = 99;
+const _: () = assert!(DOWN_LINE_MAX < crate::env::LINE_MAX);
+
 /// The backlight as Linux runs it (module text): TPM5 channel 0, 150 Hz,
 /// low-true, 119 of 255.
 pub const BACKLIGHT: Pwm = Pwm { channel: 0, period_ns: 6_666_667, level: 119, max: 255, low_true: true };
@@ -152,9 +215,11 @@ pub enum Error {
     /// the wait: the time, the polls, `FGTIMESTAMP` after the disable and at
     /// the end (the frame counter), the last [`DISP_IRQ0`]
     /// `INTERRUPTSTATUS0`; `comctrl` the common-control block's
-    /// `IRQ_INTERRUPTSTATUS0` then (for the record), `fg` FrameGen0's state.
-    /// The LDB's clocks and the display's power were left on.
-    SeqTimeout { wait: dpu::StopWait, comctrl: u32, fg: dpu::FgStatus },
+    /// `IRQ_INTERRUPTSTATUS0` then (for the record), `enable` DISPIRQ0's
+    /// `INTERRUPTENABLE0` read back after the enable, `lock` its
+    /// `LOCKSTATUS` read before the block was written, `fg` FrameGen0's
+    /// state. The LDB's clocks and the display's power were left on.
+    SeqTimeout { wait: dpu::StopWait, comctrl: u32, enable: u32, lock: Dirq0Lock, fg: dpu::FgStatus },
     /// TPM5's clock over SCMI: the message (CLOCK_CONFIG_SET 0x07 or
     /// CLOCK_RATE_GET 0x06) and what came back; the picture is up, dark.
     BacklightClock { msg: u8, fault: Fault },
@@ -239,54 +304,59 @@ pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &
     Ok(Up { stream, ldb, tpm_hz, backlight })
 }
 
-/// One failed FrameGen0 wait on the console, in four lines that each fit
-/// `env::LINE_MAX`: what ended it (`what`), FrameGen0's state, the time,
-/// the polls and the raw `DISPIRQ0_INTERRUPTSTATUS0`; the frame counter at
-/// the start and the end with the frozen/moving verdict; `FGTIMESTAMP` at
-/// both reads with its frame and line index; the +0x201C, +0x2020 and
-/// +0x2B0008 words ([`dpu::StopReads`]). Both failure paths of
-/// [`display_down`] print it ([`Error::SeqTimeout`],
-/// `display::Error::NotStopped`).
+/// One failed FrameGen0 wait on the console, one value group a line, each
+/// under [`DOWN_LINE_MAX`]: what ended it (`what`) with the time and the
+/// polls; FrameGen0's three status words; the raw
+/// `DISPIRQ0_INTERRUPTSTATUS0`; the frame counter at the start and the end;
+/// its frozen/moving verdict; `FGTIMESTAMP` at the first and the last read
+/// with its frame and line index; the +0x201C, +0x2020 and +0x2B0008 words
+/// ([`dpu::StopReads`]), one a line. Both failure paths of [`display_down`]
+/// print it ([`Error::SeqTimeout`], `display::Error::NotStopped`).
 pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::StopWait) {
+    ylog!(env, Err, "verdin-imx95 X12: {} after {} us ({} polls)", what, w.waited_us, w.polls);
+    ylog!(env, Err, "verdin-imx95 X12: FGENABLE {} FGENSTS {:#x} FGCHSTAT {:#x}", fg.fgenable, fg.fgensts, fg.fgchstat);
+    ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 INTERRUPTSTATUS0 {:#010x}", w.irq);
+    ylog!(env, Err, "verdin-imx95 X12: frame counter {} -> {} ({} frames)", w.frame_start(), w.frame_end(), w.frames());
+    ylog!(env, Err, "verdin-imx95 X12: frame counter {}", w.verdict());
     ylog!(
         env,
         Err,
-        "verdin-imx95 X12: {} after {} us ({} polls): FGENABLE {} FGENSTS {:#x}, DISPIRQ0 INTERRUPTSTATUS0 {:#010x}",
-        what,
-        w.waited_us,
-        w.polls,
-        fg.fgenable,
-        fg.fgensts,
-        w.irq
-    );
-    ylog!(
-        env,
-        Err,
-        "verdin-imx95 X12: frame counter {} -> {} ({} frames): {}",
-        w.frame_start(),
-        w.frame_end(),
-        w.frames(),
-        w.verdict()
-    );
-    ylog!(
-        env,
-        Err,
-        "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} (frame {} line {}) -> 0x{:08x} (frame {} line {})",
+        "verdin-imx95 X12: FGTIMESTAMP first 0x{:08x} (frame {} line {})",
         w.ts_start,
         w.frame_start(),
-        w.line_start(),
+        w.line_start()
+    );
+    ylog!(
+        env,
+        Err,
+        "verdin-imx95 X12: FGTIMESTAMP last 0x{:08x} (frame {} line {})",
         w.ts_end,
         w.frame_end(),
         w.line_end()
     );
-    ylog!(
-        env,
-        Err,
-        "verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC {:#010x}, +0x2020 EXTDST0_STATIC {:#010x}, +0x2B0008 FGSTCTRL {:#010x}",
-        w.reads.display_static,
-        w.reads.extdst0_static,
-        w.reads.fgstctrl
+    ylog!(env, Err, "verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC {:#010x}", w.reads.display_static);
+    ylog!(env, Err, "verdin-imx95 X12: DPU+0x2020 EXTDST0_STATIC {:#010x}", w.reads.extdst0_static);
+    ylog!(env, Err, "verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL {:#010x}", w.reads.fgstctrl);
+}
+
+/// DISPIRQ0's `LOCKSTATUS` on the console: one line (an error when
+/// locked), and when locked two more saying what that means for the down.
+pub fn log_lock(env: &impl Env, lock: Dirq0Lock) {
+    let on = |b: bool| if b { "on" } else { "off" };
+    env.log(
+        if lock.locked() { Level::Err } else { Level::Inf },
+        format_args!(
+            "verdin-imx95 LVDS down: DISPIRQ0 LOCKSTATUS {:#x}: {}, privilege {}, freeze {}",
+            lock.0,
+            if lock.locked() { "locked" } else { "unlocked" },
+            on(lock.privileged()),
+            on(lock.frozen())
+        ),
     );
+    if lock.locked() {
+        ylog!(env, Err, "verdin-imx95 LVDS down: DISPIRQ0 locked: its CLEAR0 and ENABLE0 writes are ignored");
+        ylog!(env, Err, "verdin-imx95 LVDS down: Linux's dpu95 never unlocks DISPIRQ0; not unlocked here");
+    }
 }
 
 /// The backlight off, FrameGen0 stopped, the LDB down, then stream 0 and the
@@ -307,6 +377,15 @@ pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::St
 /// 4. `disable_irq`: the bit masked again;
 /// 5. `dpu95_fg_disable_clock`: only then the pixel clock (the LDB) goes.
 ///
+/// Before step 1 the block's `LOCKSTATUS` is read ([`dirq_lock`],
+/// [`log_lock`]): a locked block takes neither the clear nor the enable,
+/// and Linux never unlocks it, so neither does this; the lock is reported
+/// and `INTERRUPTENABLE0` is read back after the enable. The status latches
+/// without the enable (Linux's handler masks it with the enable in
+/// software), so a lock on its own leaves a stale bit set rather than
+/// hiding a new one; a stale bit seen under the lock is reported, since the
+/// wait cannot tell it from this stop's.
+///
 /// FrameGen0 ends the frame it is running after `FGENABLE` is cleared, and
 /// the pixel clock comes through the LDB, so the LDB's clocks stay until the
 /// sequence completes and FrameGen0 reads stopped (`FGENSTS`). When the
@@ -315,7 +394,8 @@ pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::St
 /// FrameGen0 still reads running, the LDB is still brought down and the
 /// first error is returned; the power stays on then. Each failure logs its
 /// wait (frame counter, `FGTIMESTAMP`, `DISPIRQ0_INTERRUPTSTATUS0`) through
-/// [`log_stop_wait`].
+/// [`log_stop_wait`]. Every console line here is one value group, under
+/// [`DOWN_LINE_MAX`].
 pub fn display_down<T: Transport>(
     t: &mut T,
     m: &impl Mmio,
@@ -326,22 +406,38 @@ pub fn display_down<T: Transport>(
     backlight_off(t, m, cfg)?;
     let mut delay = |us: u32| env.busy_wait_us(us);
     let base = cfg.display.dpu;
-    let irq0 = base + DISP_IRQ0 as usize;
-    let enable = irq0 + disp_irq::INTERRUPTENABLE0 as usize;
-    let clear = irq0 + disp_irq::INTERRUPTCLEAR0 as usize;
-    let status = irq0 + disp_irq::INTERRUPTSTATUS0 as usize;
+    let irq0 = |off: u32| base + (DISP_IRQ0 + off) as usize;
+    let enable = irq0(disp_irq::INTERRUPTENABLE0);
+    let clear = irq0(disp_irq::INTERRUPTCLEAR0);
+    let status = irq0(disp_irq::INTERRUPTSTATUS0);
+    // 0: the block's protection, before anything is written to it
+    let lock = Dirq0Lock(m.read32(irq0(dirq_lock::LOCKSTATUS)));
+    log_lock(env, lock);
+    if lock.locked() && m.read32(status) & SEQ_COMPLETE0 != 0 {
+        ylog!(env, Err, "verdin-imx95 LVDS down: SeqComplete0 already set under the lock: the wait cannot tell");
+    }
     // 1: a sequence complete left from before is not this stop's; the event
     // enabled as Linux's enable_irq leaves it (nothing else of ours is
-    // enabled in this block, so the word is written, not read back)
+    // enabled in this block, so the word is written, not read-modified),
+    // then read back
     m.write32(clear, SEQ_COMPLETE0);
     m.write32(enable, SEQ_COMPLETE0);
-    // 2: FrameGen0 off, no shadow token
-    m.write32(base + r::DISENG_FRAMEGEN0_FGENABLE as usize, 0);
+    let enabled = m.read32(enable);
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token), waiting up to {} us for SeqComplete0 in DISPIRQ0 (DPU+{:#x} bit 20)",
-        SEQ_COMPLETE_BUDGET_US,
+        "verdin-imx95 LVDS down: DISPIRQ0 INTERRUPTENABLE0 {:#010x} (wrote {:#010x})",
+        enabled,
+        SEQ_COMPLETE0
+    );
+    // 2: FrameGen0 off, no shadow token
+    m.write32(base + r::DISENG_FRAMEGEN0_FGENABLE as usize, 0);
+    ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
+    ylog!(env, Inf, "verdin-imx95 LVDS down: waiting up to {} us for SeqComplete0", SEQ_COMPLETE_BUDGET_US);
+    ylog!(
+        env,
+        Inf,
+        "verdin-imx95 LVDS down: SeqComplete0 is DISPIRQ0 INTERRUPTSTATUS0 (DPU+{:#x}) bit 20",
         DISP_IRQ0 + disp_irq::INTERRUPTSTATUS0
     );
     // the frame counter once FrameGen0 was told to stop, so a timeout tells
@@ -366,16 +462,21 @@ pub fn display_down<T: Transport>(
             m.write32(enable, 0);
             let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
             let fg = dpu::fg_status(m, base);
+            ylog!(env, Err, "verdin-imx95 LVDS down: no SeqComplete0 in {} us; the LDB and the power stay on", waited);
+            log_stop_wait(env, "no SeqComplete0", &fg, &wait);
+            ylog!(env, Err, "verdin-imx95 X12: COMCTRL IRQ_INTERRUPTSTATUS0 {:#010x}", comctrl);
             ylog!(
                 env,
                 Err,
-                "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}, FGCHSTAT {:#x}; the LDB and the power stay on",
-                waited,
-                comctrl,
-                fg.fgchstat
+                "verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 {:#010x} (wrote {:#010x})",
+                enabled,
+                SEQ_COMPLETE0
             );
-            log_stop_wait(env, "no SeqComplete0", &fg, &wait);
-            return Err(Error::SeqTimeout { wait, comctrl, fg });
+            ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 LOCKSTATUS {:#x} (read before the enable)", lock.0);
+            if lock.locked() {
+                ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 was locked: the clear and the enable did not land");
+            }
+            return Err(Error::SeqTimeout { wait, comctrl, enable: enabled, lock, fg });
         }
         delay(dpu::POLL_STEP_US);
         waited += dpu::POLL_STEP_US;
@@ -386,13 +487,12 @@ pub fn display_down<T: Transport>(
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls, frame {} -> {}), FGENSTS {}",
+        "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls), FGENSTS {}",
         seq.waited_us,
         seq.polls,
-        seq.frame_start(),
-        seq.frame_end(),
         if stopped.is_ok() { "stopped" } else { "running" }
     );
+    ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 wait: frame {} -> {}", seq.frame_start(), seq.frame_end());
     if let Err(display::Error::NotStopped(fg)) = &stopped {
         if let Some(w) = &fg.stop {
             log_stop_wait(env, "FrameGen0 still running", fg, w);
@@ -403,17 +503,16 @@ pub fn display_down<T: Transport>(
     // the pixel link off, the power; no second wait when the first failed
     match stopped {
         Ok(w) => {
+            ylog!(env, Inf, "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls)", w.waited_us, w.polls);
             ylog!(
                 env,
                 Inf,
-                "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls), frame counter {} -> {} (FGTIMESTAMP 0x{:08x} -> 0x{:08x})",
-                w.waited_us,
-                w.polls,
+                "verdin-imx95 X12: frame counter {} -> {} ({} frames)",
                 w.frame_start(),
                 w.frame_end(),
-                w.ts_start,
-                w.ts_end
+                w.frames()
             );
+            ylog!(env, Inf, "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} -> 0x{:08x}", w.ts_start, w.ts_end);
             display::stop(t, m, &cfg.display, stream, &mut delay).map_err(Error::Display)
         }
         Err(e) => Err(Error::Display(e)),
