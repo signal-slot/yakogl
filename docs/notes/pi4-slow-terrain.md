@@ -41,8 +41,10 @@ this section is the history of how that was found and is left as written.
 - **What is left** is "What is left, ranked (current)" below: 25.6 of the
   31.9 ms is the CPU waiting for the GPU jobs (render plus TFU about 27 ms).
   The CPU work outside the waits is about 6 ms. Job 4 (the terrain draw) is
-  still 8.8 ms: its VS runs at 2 threads where Mesa gets 4, the FS computes
-  `rsqrt` twice, and look-up placement is not Mesa's.
+  still 8.8 ms: its VS ran at 2 threads where Mesa gets 4 (on the host it
+  now compiles at 4 threads in 154 words, Mesa's count, item vs-4threads;
+  not yet measured on the board), the FS computes `rsqrt` twice, and
+  look-up placement is not Mesa's.
 - **Rows 2 and 3 of that table are blocked on the GL core (2026-11-27).**
   Neither is exact in `src/v3d/**` alone: row 2 needs the per-draw
   magnification proof in `src/gl/draw.rs` (plan #397), row 3 needs a

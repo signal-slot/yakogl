@@ -29,7 +29,8 @@ marked "measured"); the other Mesa 4.2 counts stay estimates.
 
 - **Our compiler's counts at `3e950f0f`** (the texts below this bullet give
   the counts before it, 1495 / 172 / 160 / 97): noise 1090, terrain VS 156,
-  FS 146, CS 87. The two tilt-shift blurs compile to 78
+  FS 146, CS 87. Since plan #419's item vs-4threads the terrain VS is 154
+  words at 4 threads, as Mesa's (section 5, 2b). The two tilt-shift blurs compile to 78
   (horizontal) and 80 (vertical) instructions at **4 threads**. Each does 9
   TMU look-ups with a 16-bit return, 18 `ldtmu`, a per-pixel P1 and no
   spill. That is at Mesa's level: Mesa's 7.1 count is 64 and 66, and the
@@ -180,7 +181,7 @@ terrain VS only); the other rows are the 7.1 x 1.24 estimates.
 | normal map | fs | 35 | 4 | 16 / 17 | 3 | 3 | 3 | 3 / 9 | 0 | 28, 4 | 35 |
 | luminance (set-up only) | fs | 14 | 4 | 6 / 7 | 1 | 2 | 3 | 3 / 5 | 0 | 15, 4 | 19 |
 | terrain (`terrain.frag`) | fs | 160 (146 at `3e950f0f`) | 4 | 89 / 119 | 5 | 9 | 5 | 39 / 49 | 0 | 136, 4 | **153, measured** |
-| terrain (`terrain.vert`) | vs | 172 (156 at `3e950f0f`) | **2** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | **154 at 4, measured** |
+| terrain (`terrain.vert`) | vs | 172 (156 at `3e950f0f`; 154 at 4 threads since item vs-4threads) | **2** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | **154 at 4, measured** |
 | terrain (`terrain.vert`) | cs (bin) | 97 (87 at `3e950f0f`) | 4 | 60 / 54 | 1 | 1 | 3 | 63 / 65 | 0 | not in the table | **92, measured** |
 | bloom H / V (radius 2) | fs | 48 / 50 | 4 | 22 / 31 | 5 | 10 | 5 | - / 16 | 0 | 39 / 40, 4 | 48 / 50 |
 | overlay | fs | 14 | 4 | 4 / 8 | 1 | 2 | 3 | 1 / 3 | 0 | 14, 4 | 17 |
@@ -400,6 +401,23 @@ entries before the terrain draw; "the terrain entry" is the one before the
    only the latency of its 2 look-ups. The gain is not measured and
    probably small, because the draw is ALU-bound. Mesa's 4.2 code fits the
    same text at 4 threads (154 words), so 4 threads is reachable.
+   **Done on the host (plan #419, item vs-4threads): 156 words at 2 threads
+   -> 154 at 4, Mesa's count and threads; not yet measured on the board.**
+   The cause was three registers, not the order of operations: 30 values
+   are live across the look-up's thread switch, and `alloc.rs` handed out
+   rf3..rf31 (29 registers) at 4 threads, keeping rf0..rf2 for the payload
+   (W, centroid W, Z) that only a fragment shader has. Mesa gives a vertex
+   or coordinate shader every register-file register. `chain.rs` `build`
+   now allocates a vertex or coordinate shader that fits 2 threads but not
+   4 from rf3 again at 4 threads from rf0 (`alloc.rs` `allocate_from`,
+   `RF_FIRST_NO_PAYLOAD`), measures its packings by `Rule::PLAIN`,
+   `PAIRING` and `PAIRING_4` (accumulator span 12), and keeps the shortest
+   only when it is no longer than the 2 threads' code. Words at 4 threads
+   from rf0 by accumulator span: 4: 166, 8: 159, 12: **154**, 16: 158,
+   20: 158, 24: 160, 32: 158; plain: 159. A stage that fits 4 threads from
+   rf3 keeps its registers and words, and no stage grows. Of the pinned
+   programs (`tests/v3d_glmark2_words.rs`, `tests/v3d_terrain_sched_words.rs`)
+   only this one moved; `tests/v3d_terrain_noise_sim.rs`'s hashes did not.
 3. **Blurs: nothing found to fix.** They are 78/80 words (Mesa about the
    same), 4 threads, 16-bit returns, the same TMU batching as Mesa, UIF
    level 0 as in Mesa, no raster sampling and no 32-bit return. Their model
