@@ -318,6 +318,17 @@
 #                      U-Boot 600 in all, am62p kexec-dev 1500/600, imx8mp and x2 kexec-dev
 #                      1500 in all; nanopc-t6: not read, the runner's bound is
 #                      the image's own, from its watchdog marker)
+#   BOARD_CONSOLE_LOG  pi5 run only: a file the caller appends the console's text to (an
+#                      item that reaches the console through the farm's MCP serial
+#                      tool, which holds the bridge, so no UART can be opened here).
+#                      Set, the runner opens no UART (BOARD_UART is ignored, not
+#                      required), follows the lines appended to the file from the
+#                      start of the run, waits for BOARD_END_RE (or the pi5 default)
+#                      within the usual bound, and copies them into console.txt
+#                      ('HH:MM:SS line'); meta.txt says the console came through the
+#                      farm's console connection. The file must exist. Unset: nothing
+#                      changes. The rest (ssh, tryboot staging, undo, restore, the
+#                      watchdog return) is the same.
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -619,6 +630,13 @@ BOOT=${BOARD_BOOT:-${BOOTS%% *}}
 case " $BOOTS " in *" $BOOT "*) ;; *) echo "board.sh $BOARD: BOARD_BOOT=$BOOT is not one of: $BOOTS" >&2; exit 2 ;; esac
 if [ "$BOOT" = kexec-dev ]; then ROW=DEV; else ROW=row; fi
 END_RE=${BOARD_END_RE:-$END_RE_DEFAULT}
+# BOARD_CONSOLE_LOG (pi5 run): the console comes from a file the caller fills;
+# no UART is read, so BOARD_UART is blanked and never required
+CONSOLE_LOG=
+if [ "$BOARD" = pi5 ] && [ "$VERB" = run ] && [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+    CONSOLE_LOG=$BOARD_CONSOLE_LOG
+    BOARD_UART=
+fi
 TAIL_S=${BOARD_TAIL_S:-5}
 
 # The U-Boot side and the primitives every backend uses (die, b, act,
@@ -1639,6 +1657,7 @@ x2_stage_tools() {
 # ---- tryboot (pi4) ----------------------------------------------------------------
 pi4_uart_free() {
     local uart p f holders= rc try
+    [ -z "$CONSOLE_LOG" ] || return 0   # BOARD_CONSOLE_LOG: no UART is opened
     if uart_is_bridge; then
         # no device on this host: the bridge must accept a connection and not
         # answer "busy" (the capture retries "busy" later; this refuses early)
@@ -1831,7 +1850,33 @@ $(pi4_config "$STAGED")"
     meta staged "/boot/firmware/$STAGED, read back equal"
 }
 
+# console_log_follow FILE OUT: lines appended to FILE from now on, each with
+# the time it was seen ('HH:MM:SS line', CRs dropped), into OUT; a background
+# reader, CAP its pid (stop_cap ends it; its tail leaves with it)
+console_log_follow() {
+    local src=$1 out=$2 off
+    off=$(wc -c < "$src") || return 1
+    : > "$out"
+    (
+        exec 2>/dev/null
+        while IFS= read -r line || [ -n "$line" ]; do
+            printf '%(%H:%M:%S)T %s\n' -1 "${line//$'\r'/}" >> "$out"
+        done < <(exec tail -c +$((off + 1)) -f --pid="$BASHPID" "$src")
+    ) &
+    CAP=$!
+}
+
 pi4_capture_start() {
+    if [ -n "$CONSOLE_LOG" ]; then
+        if [ "$DRY" = 1 ]; then
+            echo "DRY host\$ follow the lines appended to \$BOARD_CONSOLE_LOG into <rundir>/console.txt as 'HH:MM:SS line' &   # no UART is opened"
+        else
+            [ -f "$CONSOLE_LOG" ] || { pi4_undo; die "BOARD_CONSOLE_LOG is not an existing file (staged image removed; no reboot)"; }
+            console_log_follow "$CONSOLE_LOG" "$RD/console.txt" || { pi4_undo; die "BOARD_CONSOLE_LOG cannot be read (staged image removed; no reboot)"; }
+        fi
+        meta console "the farm's console connection (BOARD_CONSOLE_LOG, lines appended by the caller from the MCP serial tool): console.txt, no UART read here"
+        return 0
+    fi
     if uart_is_bridge; then
         bridge_capture || { pi4_undo; die "serial bridge BOARD_UART busy or unreachable after 12 tries (staged image removed; no reboot)"; }
         meta console "serial bridge: console.raw, console.ts; console.txt derived"
@@ -2972,8 +3017,8 @@ cmd_run() {
         case "$BOOT" in
         tryboot)
             STAGED="yakogl-probe.bin"
-            if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-/dev/${UART_VAR}}; fi
-            : "${BOARD_UART:?set BOARD_UART (or ${UART_VAR})=the serial device wired to the Pi, or host:port of a serial bridge}"
+            if [ "$DRY" = 1 ] && [ -z "$CONSOLE_LOG" ]; then BOARD_UART=${BOARD_UART:-/dev/${UART_VAR}}; fi
+            [ -n "$CONSOLE_LOG" ] || : "${BOARD_UART:?set BOARD_UART (or ${UART_VAR})=the serial device wired to the Pi, or host:port of a serial bridge}"
             pi4_prechecks
             ;;
         kexec-dev)
@@ -2986,8 +3031,8 @@ cmd_run() {
     fi
     case "$BOOT" in
     tryboot)
-        if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-/dev/${UART_VAR}}; fi
-        : "${BOARD_UART:?set BOARD_UART (or ${UART_VAR})=the serial device wired to the Pi, or host:port of a serial bridge}"
+        if [ "$DRY" = 1 ] && [ -z "$CONSOLE_LOG" ]; then BOARD_UART=${BOARD_UART:-/dev/${UART_VAR}}; fi
+        [ -n "$CONSOLE_LOG" ] || : "${BOARD_UART:?set BOARD_UART (or ${UART_VAR})=the serial device wired to the Pi, or host:port of a serial bridge}"
         run_tryboot
         ;;
     uboot-tftp | uboot-mmc) run_uboot ;;
