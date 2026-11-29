@@ -286,6 +286,8 @@ nothing may be typed (a command that is not the plan's next, text past
 `Starting kernel`, no prompt yet, the last answer not complete: wait for
 `=> ` and ask again, or `reset` already entered); 2 usage. Type exactly what
 it prints, one line, and nothing when it prints nothing.
+A `Starting kernel` before the transcript's last autoboot line is an earlier
+boot, as in `run`; one after it refuses.
 
 `record` writes `answers.txt` in `run`'s form and `uart.log` (the transcript
 under the line "lease route: typed through the lease console tools, no
