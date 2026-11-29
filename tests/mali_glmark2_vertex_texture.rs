@@ -4,11 +4,14 @@
 //! the Mali back end (plan #367; glmark2 terrain samples a height map in its
 //! vertex shader, TEX_VERTEX, vs 18bc).
 //!
-//! - GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS and GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS
-//!   are queried and pinned.
+//! - GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, GL_MAX_TEXTURE_IMAGE_UNITS and
+//!   GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS are queried and pinned.
 //! - A minimal vertex shader that displaces a vertex by `texture2D(height,
-//!   uv).r` (one look-up, then two as terrain does) is compiled and linked
-//!   with a plain fragment shader and drawn into an RGBA8 framebuffer object.
+//!   uv).r` (one look-up, then two as terrain does: of two samplers, and of
+//!   one sampler twice) is compiled and linked with a plain fragment shader
+//!   and drawn into an RGBA8 framebuffer object.
+//! - The same with a fragment texture beside the vertex one: each stage gets
+//!   its own texture.
 //!
 //! Level reached: compile, link, draw submission. The host has no Mali OSAL,
 //! so the stand-in back end hands the draw to `mali_draw`, which ends at
@@ -16,7 +19,8 @@
 //! read-back positions cannot be checked on the host (the read raises no GL
 //! error; the board run checks the pixels). What is checked past the link is
 //! that the draw hands the Mali one vertex texture binding per look-up
-//! sampler (`num_vs_textures`, the 2x2 height map's width). Both shapes are
+//! sampler (`num_vs_textures`, the height map's width), and the fragment
+//! stage none unless the fragment shader samples. All shapes are
 //! accepted now (TEX_VERTEX lowered, lower-tex-vertex); a new refusal fails
 //! the test with its log and a message naming TEX_VERTEX.
 //!
@@ -77,6 +81,8 @@ struct Seen {
     mip_levels: u8,
     mip_filter: u8,
     incomplete: u8,
+    /// The fragment stage's texture count (`width` is its first binding's).
+    num_textures: u8,
     /// The vertex stage's texture count and its first binding's width.
     num_vs_textures: u8,
     vs_width: u32,
@@ -98,6 +104,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         mip_levels: t.mip_levels,
         mip_filter: t.mip_filter,
         incomplete: t.incomplete,
+        num_textures: d.num_textures,
         num_vs_textures: d.num_vs_textures,
         vs_width: d.vs_textures[0].width,
         mali,
@@ -274,11 +281,13 @@ fn try_program(vs: &str, fs: &str) -> Result<GLuint, String> {
     }
 }
 
-/// A 2x2 height map in unit 0 (and, for two look-ups, unit 1).
+/// A height map in unit 0 (and, for two samplers, unit 1). Unit `i`'s is
+/// `2 << i` texels wide and 2 high, so a binding's width tells its unit.
 fn height_maps(n: usize) -> Vec<GLuint> {
-    let texels = [0x00u8, 0, 0, 0xff, 0x80, 0, 0, 0xff, 0xff, 0, 0, 0xff, 0x40, 0, 0, 0xff];
     let mut v = Vec::new();
     for i in 0..n {
+        let w = 2 << i;
+        let texels: Vec<u8> = (0..w * 2).flat_map(|k| [(k * 255 / (w * 2 - 1)) as u8, 0, 0, 0xff]).collect();
         let mut t = 0;
         // SAFETY: room for one name; the texels cover 2x2 RGBA.
         unsafe {
@@ -291,7 +300,7 @@ fn height_maps(n: usize) -> Vec<GLuint> {
                 GL_TEXTURE_2D,
                 0,
                 GL_RGBA as GLint,
-                2,
+                w,
                 2,
                 0,
                 GL_RGBA,
@@ -339,6 +348,43 @@ void main()
 }
 ";
 
+/// Two look-ups of one sampler: the height at the vertex and at a neighbour
+/// a uniform step away. One vertex texture, sampled twice.
+const VS_TWICE: &str = "attribute vec3 a_pos;
+attribute vec2 a_uv;
+uniform sampler2D u_height;
+uniform vec2 u_step;
+varying mediump float v_h;
+void main()
+{
+    float h = texture2D(u_height, a_uv).r + texture2D(u_height, a_uv + u_step).r;
+    gl_Position = vec4(a_pos.x, a_pos.y + h * 0.25, a_pos.z, 1.0);
+    v_h = h;
+}
+";
+
+/// One look-up, and the coordinate handed on to a fragment look-up.
+const VS_UV: &str = "attribute vec3 a_pos;
+attribute vec2 a_uv;
+uniform sampler2D u_height;
+varying mediump vec2 v_uv;
+void main()
+{
+    float h = texture2D(u_height, a_uv).r;
+    gl_Position = vec4(a_pos.x, a_pos.y + h * 0.25, a_pos.z, 1.0);
+    v_uv = a_uv;
+}
+";
+
+const FS_TEX: &str = "precision mediump float;
+uniform sampler2D u_tex;
+varying mediump vec2 v_uv;
+void main()
+{
+    gl_FragColor = texture2D(u_tex, v_uv);
+}
+";
+
 fn geti(pname: GLenum) -> GLint {
     let mut v: GLint = -1;
     // SAFETY: one int out.
@@ -351,15 +397,28 @@ fn vertex_texture_limits() {
     let _g = context();
     // Pinned from the back end's caps today; a change is deliberate.
     assert_eq!(geti(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS), VTX_UNITS, "GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS");
+    assert_eq!(geti(GL_MAX_TEXTURE_IMAGE_UNITS), FRAG_UNITS, "GL_MAX_TEXTURE_IMAGE_UNITS");
     assert_eq!(geti(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS), COMBINED_UNITS, "GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS");
     assert_eq!(err(), GL_NO_ERROR);
 }
 
-/// Compile, link and draw `vs`; `units` height maps are bound. Err carries
-/// the Mali's refusal; otherwise the draw's checks run.
+/// Compile, link and draw `vs` with the plain fragment shader; `units` height
+/// maps are bound and sampler `i` reads unit `i`. Err carries the Mali's
+/// refusal; otherwise the draw's checks run.
 fn run(vs: &str, units: usize, uniforms: &[&core::ffi::CStr]) -> Result<(), String> {
+    let samplers: Vec<(&core::ffi::CStr, GLint)> = uniforms.iter().zip(0..).map(|(u, i)| (*u, i)).collect();
+    let s = run_with(vs, FS, units, &samplers)?;
+    assert_eq!((s.num_vs_textures as usize, s.vs_width), (units, 2), "the height maps reached the vertex stage");
+    assert_eq!(s.num_textures, 0, "the fragment stage samples nothing");
+    Ok(())
+}
+
+/// Compile, link and draw `vs` and `fs`; `units` height maps are bound and
+/// each sampler is given its unit. Err carries the Mali's refusal; otherwise
+/// what the draw handed the Mali.
+fn run_with(vs: &str, fs: &str, units: usize, samplers: &[(&core::ffi::CStr, GLint)]) -> Result<Seen, String> {
     let (fbo, tex) = target(8, 8);
-    let p = match try_program(vs, FS) {
+    let p = match try_program(vs, fs) {
         Ok(p) => p,
         Err(e) => {
             // SAFETY: names this test made.
@@ -375,8 +434,8 @@ fn run(vs: &str, units: usize, uniforms: &[&core::ffi::CStr]) -> Result<(), Stri
     let mut px = [0u8; 4];
     // SAFETY: statics and locals; the program has these uniforms.
     unsafe {
-        for (i, u) in uniforms.iter().enumerate() {
-            glUniform1i(glGetUniformLocation(p, u.as_ptr()), i as GLint);
+        for (u, unit) in samplers {
+            glUniform1i(glGetUniformLocation(p, u.as_ptr()), *unit);
         }
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glVertexAttribPointer(0, 3, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
@@ -397,7 +456,6 @@ fn run(vs: &str, units: usize, uniforms: &[&core::ffi::CStr]) -> Result<(), Stri
     assert_eq!(err(), GL_NO_ERROR, "read");
     let s = SEEN.lock().unwrap().last().copied().expect("the draw reached the back end");
     assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
-    assert_eq!((s.num_vs_textures as usize, s.vs_width), (units, 2), "the height maps reached the vertex stage");
     // SAFETY: names this test made.
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -406,7 +464,7 @@ fn run(vs: &str, units: usize, uniforms: &[&core::ffi::CStr]) -> Result<(), Stri
         glDeleteTextures(maps.len() as GLsizei, maps.as_ptr());
         glActiveTexture(GL_TEXTURE0);
     }
-    Ok(())
+    Ok(s)
 }
 
 #[test]
@@ -423,6 +481,26 @@ fn two_vertex_lookups_as_terrain() {
     run(VS2, 2, &[c"u_height", c"u_detail"]).unwrap_or_else(|e| panic!("TEX_VERTEX: two vertex look-ups refused: {e}"));
 }
 
-/// The pinned limits: 16 vertex units, 32 combined (vertex plus fragment).
+/// Terrain's own shape: one height map, looked up twice. One vertex texture.
+#[test]
+fn two_vertex_lookups_of_one_sampler() {
+    let _g = context();
+    run(VS_TWICE, 1, &[c"u_height"])
+        .unwrap_or_else(|e| panic!("TEX_VERTEX: two vertex look-ups of one sampler refused: {e}"));
+}
+
+/// A vertex texture (unit 1, 4 wide) beside a fragment texture (unit 0, 2
+/// wide): each stage is handed its own.
+#[test]
+fn vertex_and_fragment_textures_together() {
+    let _g = context();
+    let s = run_with(VS_UV, FS_TEX, 2, &[(c"u_height", 1), (c"u_tex", 0)])
+        .unwrap_or_else(|e| panic!("TEX_VERTEX: a vertex look-up beside a fragment texture refused: {e}"));
+    assert_eq!((s.num_vs_textures, s.vs_width), (1, 4), "unit 1's height map is the vertex stage's texture");
+    assert_eq!((s.num_textures, s.width), (1, 2), "unit 0's texture is the fragment stage's");
+}
+
+/// The pinned limits: 16 vertex units, 16 fragment units, 32 combined.
 const VTX_UNITS: GLint = 16;
+const FRAG_UNITS: GLint = 16;
 const COMBINED_UNITS: GLint = 32;
