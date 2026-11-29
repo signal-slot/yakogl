@@ -6,7 +6,8 @@
 # a complete run whose records begin cases outside the mustpass list (not PARTIAL, the row sums to the
 # mustpass count), the three real 9bc82915 slices alone (PARTIAL, exit 1) and completed with synthetic
 # slices (exit 0), the record order by first row, and the drafts checked against the layout of
-# tools/cts/RESULTS.md, STATUS.md and ROADMAP.md.
+# tools/cts/RESULTS.md, STATUS.md and ROADMAP.md. --names (per slice and entry verdict counts and the
+# not-Pass names) on a small fixture and on the three real slices, the default output unchanged before it.
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-report-selftest.sh
 #
@@ -530,6 +531,89 @@ sed -n '1,/^--- anchors/p' "$rf/ok.out" | sed "s#$rf/ok#$work#g" > "$rf/ok2.out"
 cmp -s "$rf/base.out" "$rf/ok2.out"; expect "ping-less return: an ordinary return, the drafts are unchanged" $?
 
 python3 "$REPORT" --help > /dev/null; expect "--help works" $?
+
+# --names: opt-in per slice and entry verdict counts and not-Pass names, after the default output, which stays
+# byte for byte what it is without the option.
+echo "== --names on a small fixture"
+nf=$work/names
+mkdir -p "$nf"
+python3 -I - "$nf" "$HERE" "$C1" <<'PY' || bad "the --names fixture could not be built"
+import importlib.util, os, sys
+root, here, commit = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location('merge', os.path.join(here, 'imx8mp-gles3-merge.py'))
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+table = m.load_table(os.path.join(here, 'imx8mp-gles3-tree.txt'))
+per = m.entry_cases(table, os.path.join(here, 'gles3-mustpass.txt'))
+d = os.path.join(root, '2026-11-imx8mp-gles3-x2-%s-rows01-04' % commit[:8])
+os.makedirs(d)
+c1, c2 = per[1], per[2]
+rows = {
+    0: [len(per[0]), len(per[0]), 0, 0, 0, 0, '-'],
+    # a named Fail, a CRC group of two candidates, an unresolved CRC and a name outside the mustpass list
+    1: [10, 6, 4, 0, 0, 0, ';'.join([c1[0], '%s,%s' % (c1[1], c1[2]), 'crc:beef',
+                                     'dEQP-GLES3.functional.zz_outside.case'])],
+    # one named Fail, a NotSupported only cases.tsv names, one more NotSupported only counted
+    2: [10, 7, 1, 2, 0, 0, c2[0]],
+    # an X2 three-word row: '-' in begun and noresult
+    3: ['-', 5, 0, 0, 0, '-', '-'],
+}
+with open(os.path.join(d, 'README.md'), 'w') as f:
+    f.write('# i.MX8MP dEQP-GLES3 slice (synthetic), measured on the Armadillo-X2\n\norigin/main %s\n' % commit)
+    for i in rows:
+        f.write('board.sh x2 e%02d rc=0 verdict=done resets=absent\n' % i)
+with open(os.path.join(d, 'results.tsv'), 'w') as f:
+    f.write("# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names (';'-separated)\n")
+    for i in range(len(table)):
+        r = rows.get(i, ['-'] * 7)
+        f.write('\t'.join([str(i), table[i]] + [str(x) for x in r]) + '\n')
+with open(os.path.join(d, 'cases.tsv'), 'w') as f:
+    f.write('%s\tNotSupported\n%s\tPass\n' % (c2[1], c2[3]))
+with open(os.path.join(root, 'expect'), 'w') as f:
+    f.write('    Fail %s\n    Fail one of: %s, %s\n' % (c1[0], c1[1], c1[2]))
+    f.write('    Fail crc:beef (unresolved)\n    Fail dEQP-GLES3.functional.zz_outside.case (outside the mustpass list)\n')
+    f.write('    Fail %s\n    NotSupported %s\n' % (c2[0], c2[1]))
+PY
+ND=$(ls -d "$nf"/*-rows01-04)
+python3 "$REPORT" --date 2026-11-10 "$ND" > "$nf/def.out" 2>&1; rc_d=$?
+python3 "$REPORT" --date 2026-11-10 --names "$ND" > "$nf/nam.out" 2>&1; rc_n=$?
+[ "$rc_d" = "$rc_n" ]; expect "--names leaves the exit status as it is ($rc_d)" $?
+head -c "$(wc -c < "$nf/def.out")" "$nf/nam.out" | cmp -s - "$nf/def.out"; expect "--names: the default output comes first, unchanged" $?
+grep -qF -- '--- names (--names:' "$nf/def.out"; [ $? = 1 ]; expect "without --names there is no names block" $?
+grep -qxF "tools/cts/log/$(basename "$ND")/ (Armadillo-X2 (i.MX 8M Plus, GC7000UL), commit 01234567):" "$nf/nam.out"
+expect "--names heads the slice with its board and commit" $?
+sed -n '/^--- names (--names:/,$p' "$nf/nam.out" > "$nf/block"
+grep -q '^  e0: Pass [0-9]*, Fail 0, NotSupported 0, other 0 (begun [0-9]*, no result 0); not Pass 0, named 0$' "$nf/block"
+expect "--names: a clean entry names nothing" $?
+grep -qxF '  e1: Pass 6, Fail 4, NotSupported 0, other 0 (begun 10, no result 0); not Pass 4, named 4' "$nf/block"
+expect "--names: a CRC group counts once" $?
+grep -qxF '  e2: Pass 7, Fail 1, NotSupported 2, other 0 (begun 10, no result 0); not Pass 3, named 2, 1 unnamed' "$nf/block"
+expect "--names: a NotSupported only counted is unnamed" $?
+grep -qxF '  e3: Pass 5, Fail 0, NotSupported 0, other 0 (begun 5, no result -); not Pass 0, named 0' "$nf/block"
+expect "--names: an X2 three-word row" $?
+grep '^    ' "$nf/block" | cmp -s - "$nf/expect"; expect "--names: the not-Pass lines, in record order, cases.tsv statuses after them" $?
+grep -q '^  e4' "$nf/block"; [ $? = 1 ]; expect "--names: all-'-' rows are left out" $?
+
+echo "== --names on the recorded 9bc82915 slices"
+if [ "${#REAL[@]}" = 3 ]; then
+	# real.out is the default output of the same command, written by the real-slices check above
+	python3 "$REPORT" --date 2026-11-10 --names "${REAL[@]}" > "$work/rn.nam" 2>&1; rc_n=$?
+	[ "$rc_n" = 1 ]; expect "real slices: --names leaves the exit status as it is (1, PARTIAL)" $?
+	head -c "$(wc -c < "$work/real.out")" "$work/rn.nam" | cmp -s - "$work/real.out"
+	expect "real slices: the default output comes first, unchanged" $?
+	[ "$(grep -c '^tools/cts/log/.*-imx8mp-gles3-9bc82915-rows.*/ (Verdin iMX8M Plus, commit 9bc82915):$' "$work/rn.nam")" = 3 ]
+	expect "real slices: one heading per slice" $?
+	[ "$(grep -c '^  e[0-9]*: Pass ' "$work/rn.nam")" = 48 ]; expect "real slices: one line per entry run (48)" $?
+	grep -qxF '  e2: Pass 709, Fail 24, NotSupported 0, other 0 (begun 733, no result 0); not Pass 24, named 24' "$work/rn.nam"
+	expect "real slices: e2 counts" $?
+	grep -qxF '    Fail dEQP-GLES3.functional.default_vertex_attrib.mat2x3.vertex_attrib_1f' "$work/rn.nam"
+	expect "real slices: e2 names a failing case" $?
+	grep -qxF '  e3: Pass 317, Fail 7, NotSupported 76, other 0 (begun 400, no result 0); not Pass 83, named 7, 76 unnamed' "$work/rn.nam"
+	expect "real slices: e3's NotSupported cases are counted, not named" $?
+	grep -qxF '  e25: Pass 716, Fail 364, NotSupported 0, other 0 (begun 1080, no result 0); not Pass 364, named 0, 364 unnamed' "$work/rn.nam"
+	expect "real slices: e25 over the naming cap is count-only" $?
+else
+	bad "--names: the three recorded 9bc82915 slices are not all present"
+fi
 
 if [ "$fails" = 0 ]; then echo "report selftest: OK"; exit 0; fi
 echo "report selftest: FAILED ($fails)"; exit 1
