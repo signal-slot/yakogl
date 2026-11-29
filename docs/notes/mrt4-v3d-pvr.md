@@ -526,13 +526,36 @@ shape).
    PDS words (§2.2): **run case 106 `mrt3` and the regression set first in the
    same image or the one before it**, so a regression of the three-target path
    is attributed to the constant and not to the fourth target.
-2. Boot, run once. Read: the check lines (above); the case line `gl_test: case
+2. **Before trusting any four-target result: check RT 3's PBE stride (D5).**
+   The kick writes each target's PBE register pair in the 3D command four
+   dwords apart from dword 30 (`PBE_STRIDE_DW`, `driver/rust/src/gpu/pvr/render.rs:58`;
+   the writing loop at `:1521-1527`), so RT 3 lands at dwords 42-45 (the pair
+   is dwords 42-43 and 44-45: `pbe_word[3][0]` low/high, `pbe_word[3][1]`
+   low/high). That stride was measured on a board for RT 0-2 only; RT 3 is
+   extrapolated. The DDK 25.2 `RGXFWIF_CMD3D` register struct is not in
+   `third_party/ti-img-rogue-ddk-25.2`, and Mesa's firmware stream uses
+   `pbe_reg_words[8][3]`, stride 6 (`pvr_arch_job_render.c:1046-1052`). If the
+   firmware's stride is not 4, RT 3 stores to the wrong place or the GPU
+   faults. Run with `CONFIG_PVR_GL_TEST_MRT4=y` and the driver's verbose
+   setting on (`render: cmd3d[..]` dump lines, 8 dwords a row; the row
+   `cmd3d[40]` holds dwords 40-47). Required: case 245 shows attachment 3's
+   colour, no FWCCB fault and no MMU fault in the log, **and** the dumped
+   dwords 42-45 equal `pbe_word[3]` of the frame (word 0 low/high, word 1
+   low/high) as `submit` built it.
+   Verdict line to record (as 4.2's, in the issue and the commit):
+   `pvr_gl_test: case 245 mrt4 PASS; cmd3d[42..45] = <four hex words> ==
+   pbe_word[3]; no FWCCB/MMU fault` — or `... FAIL; cmd3d[42..45] = <words>
+   != pbe_word[3] <words>; <fault text>`. On a mismatch, a fault or attachment
+   3 wrong: **stop**, record the dump (rows `cmd3d[24]` to `cmd3d[48]`) and
+   the fault lines, and do **not** flip `DRAW_TARGETS` to 4 for the PowerVR;
+   the stride (4 against Mesa's 6) is then the first suspect.
+3. Boot, run once. Read: the check lines (above); the case line `gl_test: case
    245 mrt4: PASS|FAIL` (the harness's per-case line, `gl_test.c` header);
    a skip prints `gl_test: case 245 mrt4: SKIP (GL_MAX_DRAW_BUFFERS N < 4)`; and
    the image's close, `gl_test: OK (rc=0)` or `gl_test: FAILED (rc=N)`
    (`main_am62p.c`) — a skip-only run prints `OK`, so the case line, not the
    close, is the verdict.
-3. **Verdict.** `PASS` as 4.2. `FAIL` reading guide: attachment 3 unchanged
+4. **Verdict.** `PASS` as 4.2, with step 2's stride line. `FAIL` reading guide: attachment 3 unchanged
    (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
    `source_pos` 3 in STATE word 1, PDS pair 3 (shared registers 6-7), the
    `pbe_word[3]` pair at kick dwords 42-45, or the `eot4` DOUTU; **a GPU fault
