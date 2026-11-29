@@ -28,7 +28,7 @@
 //! Clock. The firmware stamps with `RGX_CR_TIMER`, "it increments by 1 every
 //! 256 GPU clock ticks" (`rogue/rgx_fwif_km.h:1898-1901`). Whether the
 //! firmware writes that raw value into `ui64Timestamp` or a converted one is
-//! not in the headers (the note's (b), "[knowledge]"); the reader keeps the
+//! not in the headers (the note's (b), "\[knowledge\]"); the reader keeps the
 //! stamp as it is, in ticks, and [`ticks_to_ns`] converts a difference at a
 //! given core clock.
 
@@ -764,7 +764,7 @@ fn add(a: &mut Summary, b: &Summary) {
 /// Read the packets the firmware wrote since byte `from` of its HWPerf
 /// buffer, summarise them ([`summarize`], tasks into `out`), and hand the
 /// space back to the firmware: `ui32HWPerfRIdx` is set to the write index
-/// reached ([`store_ridx`]). The buffer and its control are found the way the
+/// reached (`store_ridx`). The buffer and its control are found the way the
 /// firmware finds them, through the OS init's `sHwPerfData` and
 /// `sHwPerfRuntimeCfg.sHWPerfBuf`, so the context needs no field of its own.
 /// `None`, with nothing read or written, when the firmware init did not set
