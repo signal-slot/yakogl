@@ -38,7 +38,6 @@ const CONTROL_FLOW_AT_LINK: &str = "Valhall: control flow in a fragment shader t
 const CONST_PRODUCT: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const FS_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 
 /// The references the compiler matches byte for byte, without the
 /// `deqp_posvary_` prefix: a declared varying the vertex shader never
@@ -66,6 +65,14 @@ const MATCHED: &[&str] = &[
     "flat_lane_vec4_v86",
 ];
 
+/// The references that compile with other words than Mesa's (hazards),
+/// without the `deqp_posvary_` prefix: uniform lanes inside a vec4 with
+/// attribute lanes (shape `flat_lane`), before them, moved after them.
+/// Since plan #402's lower-mixprec3 the fragment shader's varying load
+/// compiles: the same 15 words as Mesa's, its `V2F32_TO_V2F16` of `d.xy`
+/// before the `FADD.f32` of `d.z` where Mesa converts after it.
+const DIFFERS: &[&str] = &["flat_lane_vec4_c30"];
+
 /// Every reference with its whole `MaliError` message, without the
 /// `deqp_posvary_` prefix.
 const REFUSED: &[(&str, &str)] = &[
@@ -84,10 +91,6 @@ const REFUSED: &[(&str, &str)] = &[
      * `fill`), the vertex shader compiles; the fragment shader alone is
      * refused first, its `int(d)` */
     ("flat_sep_vec4_bs51", ARITH),
-    /* uniform lanes inside a vec4 with attribute lanes (shape `flat_lane`),
-     * before them, moved after them: the vertex shader compiles, the
-     * fragment shader alone is refused first, its varying load form */
-    ("flat_lane_vec4_c30", FS_LOAD),
     /* a loop over uniform bounds and constant arrays (shape `loop_phi`) */
     ("loop_phi_array", NO_ATTR),
 ];
@@ -106,7 +109,7 @@ refused_ref! {
     flat_sep_rnd13, "refused: the fragment shader alone, a constant product (flat_sep)";
     flat_sep_kau_bs26, "refused: the fragment shader alone, an operand form (flat_sep)";
     flat_sep_vec4_bs51, "refused: the fragment shader alone, arithmetic (flat_sep)";
-    flat_lane_vec4_c30, "refused: the fragment shader alone, a varying load form (flat_lane)";
+    flat_lane_vec4_c30, "compiles with other words than Mesa's (flat_lane); pinned by refusals_pinned";
     loop_phi_array, "refused: a loop over uniform bounds stored in a varying (loop_phi)";
 }
 
@@ -194,8 +197,9 @@ matched_ref! {
 }
 
 /// Each reference is refused with exactly its text in [`REFUSED`] (the
-/// whole `MaliError` message, not a substring), and the lists ([`REFUSED`],
-/// [`MATCHED`]) cover every `deqp_posvary_*` reference on disk.
+/// whole `MaliError` message, not a substring), each of [`DIFFERS`]
+/// compiles and differs, and the lists ([`REFUSED`], [`MATCHED`],
+/// [`DIFFERS`]) cover every `deqp_posvary_*` reference on disk.
 #[test]
 fn refusals_pinned() {
     let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
@@ -204,7 +208,8 @@ fn refusals_pinned() {
         .filter_map(|n| n.strip_prefix("deqp_posvary_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<&str> = REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
+    let mut listed: Vec<&str> =
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).chain(DIFFERS.iter().copied()).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_posvary_* reference has no test here");
     let mut changed = Vec::new();
@@ -217,6 +222,17 @@ fn refusals_pinned() {
                     changed.push(format!("{name}: the refusal changed to {e:?}"));
                 }
             }
+        }
+    }
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_posvary_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                if mali_ref::differences(&r, &pair).is_empty() {
+                    changed.push(format!("{name}: now byte-equal; move it to MATCHED and drop its #[ignore]"));
+                }
+            }
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
         }
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));

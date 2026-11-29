@@ -48,8 +48,10 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("cdot_cse0_highp", TEXT_CF, &[]),
     ("cdot_cse3_mediump", TEXT_CF, &[]),
     ("cfd_allfeat_fragment_40", TEXT_CF, &[]),
-    /* lower-vsconst 2c0c6596 (vsconst step D) folds the highp tree at fp32 */
-    ("cfd_div_highp_mat4", TEXT_CF, &[EQUAL]),
+    /* past the constant fold since plan #402's lower-mixprec3, at the
+     * mixed-precision refusal; lower-vsconst 2c0c6596 (vsconst step D)
+     * folds the highp tree at fp32 */
+    ("cfd_div_highp_mat4", TEXT_MIX, &[EQUAL]),
     ("cfd_trig_fragment_3", TEXT_CF, &[TEXT_ARITH]),
     ("n3_allfeat_vertex_87", TEXT_NZ, &[]),
     ("n3_cond_combined_10", TEXT_NZ, &[]),
@@ -75,6 +77,7 @@ const TEXT_ALG: &str = "Valhall: a shape Mesa's algebraic rules rewrite without 
 const TEXT_RB: &str = "Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet";
 const TEXT_ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
