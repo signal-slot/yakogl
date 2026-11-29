@@ -51,9 +51,11 @@ const LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline d
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint): the
-/// `atan`.
-const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+/// `trunc_atan_fs`: past its `int(a)` (plan #402 item lower-fsint) it met
+/// the `atan`; since plan #402's lower-mixprec3 drops the overwritten
+/// colour store that read both, the constant fold of the colour.
+const CONST_FOLD: &str =
+    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 /// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
 /// lower-fsint): the fragment program compiles, and the link refuses the
 /// two stages' offsets of `c`.
@@ -75,7 +77,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("dead_cond_fs", FS_OPERAND),
     ("dead_ivec_uniform_fs", FRAGCOLOR),
     ("int_uniform_lanes_fs", INT_VALUE),
-    ("trunc_atan_fs", ARITH),
+    /* its int values only an overwritten colour store read (plan #402's
+     * lower-mixprec3): the constant fold of the colour next */
+    ("trunc_atan_fs", CONST_FOLD),
     ("trunc_lane_fs", FRAGCOLOR),
 ];
 
@@ -157,7 +161,7 @@ fn int_uniform_lanes_fs() {
 /// `atan` of the lanes at fp32 (`FRCP`, the polynomial `FMA.f32` chain,
 /// `CSEL.u32.eq`, the sign put back with `LSHIFT_AND/OR.i32`).
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and abs (the atan); pinned by refusals_pinned"]
+#[ignore = "refused: a constant operation on a value that is not a finite normal float; pinned by refusals_pinned"]
 fn trunc_atan_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_atan_fs");
 }

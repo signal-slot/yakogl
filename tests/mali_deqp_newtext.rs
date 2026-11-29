@@ -32,10 +32,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_newtext_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["link_cmp45"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["link_cmp41", "link_cond47", "link_tex4"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -61,16 +61,12 @@ const REFUSED: &[(&str, &str)] = &[
     ("link_bexpr85", concat!(link!(), " ('e')")),
     ("link_bexpr9", concat!(link!(), " ('f')")),
     ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_cmp41", concat!(link!(), " ('j')")),
-    ("link_cmp45", concat!(link!(), " ('k')")),
     ("link_cond41", concat!(link!(), " ('g')")),
-    ("link_cond47", concat!(link!(), " ('c')")),
     ("link_conv17", concat!(link!(), " ('c')")),
     ("link_conv32", concat!(link!(), " ('c')")),
     ("link_conv53", concat!(link!(), " ('a')")),
     ("link_seq_side_highp_vec4", concat!(link!(), " ('v_in2')")),
     ("link_swz17", concat!(link!(), " ('c')")),
-    ("link_tex4", concat!(link!(), " ('b')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
@@ -227,14 +223,13 @@ fn link_cmp17() {
 
 /// `shaders.random.comparison_ops.fragment.41`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cmp41() {
     assert_matches("link_cmp41");
 }
 
 /// `shaders.random.comparison_ops.fragment.45`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp45() {
     assert_matches("link_cmp45");
 }
@@ -248,7 +243,7 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }
@@ -291,7 +286,7 @@ fn link_swz17() {
 
 /// `shaders.random.texture.fragment.4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_tex4() {
     assert_matches("link_tex4");
 }
