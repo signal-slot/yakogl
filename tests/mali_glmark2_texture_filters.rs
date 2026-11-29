@@ -19,6 +19,10 @@
 //! texture state (which level set and which filters the Mali would sample
 //! with), not shaded pixels. Shaders are written for this test.
 //!
+//! A filter changed on a live texture (back and forth between the three
+//! settings) is in force at the next draw, and level 0 alone stays complete
+//! under nearest and linear.
+//!
 //! POT only; NPOT chains are `mali_npot_mip_gl.rs` and `mali_refract_draw.rs`.
 //! Not a tools/check.sh row.
 //!
@@ -523,6 +527,76 @@ fn mip_filter_without_a_chain_is_incomplete() {
     let (e, s) = draw();
     assert_eq!(e, GL_NO_ERROR);
     assert_eq!((s.incomplete, s.mip_levels), (0, CHAIN));
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tgt);
+        glDeleteTextures(1, &tex);
+    }
+}
+
+/// The three filters of glmark2's texture scene changed on one live texture,
+/// in every order between them: each is in force at the next draw, with the
+/// whole chain still handed over (without a mip filter the Mali stays on
+/// level 0 however many levels the texture holds).
+#[test]
+fn a_filter_change_takes_effect_at_the_next_draw() {
+    const NEAREST: (GLenum, GLenum) = (GL_NEAREST, GL_NEAREST);
+    const LINEAR: (GLenum, GLenum) = (GL_LINEAR, GL_LINEAR);
+    const MIPMAP: (GLenum, GLenum) = (GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR);
+    let _g = context();
+    let (fbo, tgt) = setup();
+    let tex = texture(SIZE, GL_RGBA, GL_NEAREST, GL_NEAREST);
+    // SAFETY: plain GL call.
+    unsafe { glGenerateMipmap(GL_TEXTURE_2D) };
+    assert_eq!(err(), GL_NO_ERROR);
+    for filter in [NEAREST, MIPMAP, LINEAR, NEAREST, LINEAR, MIPMAP, NEAREST] {
+        // SAFETY: plain GL calls on the bound texture.
+        unsafe {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter.0 as GLint);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter.1 as GLint);
+        }
+        let words = match filter {
+            NEAREST => (0, 0, 0),
+            LINEAR => (1, 1, 0),
+            _ => (1, 1, 2),
+        };
+        let (e, s) = draw();
+        assert_eq!(e, GL_NO_ERROR, "{filter:x?}");
+        assert_eq!(s.incomplete, 0, "{filter:x?}");
+        assert_eq!((s.linear_filter, s.min_linear, s.mip_filter), words, "{filter:x?}: filter words");
+        assert_eq!(s.mip_levels, CHAIN, "{filter:x?}: levels held");
+        assert_eq!(s.mali, -ENODEV, "{filter:x?}");
+    }
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tgt);
+        glDeleteTextures(1, &tex);
+    }
+}
+
+/// Level 0 alone (no glGenerateMipmap, no further level) is complete under
+/// nearest and linear and is the one level handed over; the mipmap filter
+/// then makes it incomplete (ES 2.0 3.7.10), and going back completes it.
+#[test]
+fn level_0_alone_is_complete_only_without_a_mipmap_filter() {
+    let _g = context();
+    let (fbo, tgt) = setup();
+    let tex = texture(SIZE, GL_RGBA, GL_NEAREST, GL_NEAREST);
+    for (min, incomplete) in
+        [(GL_NEAREST, 0), (GL_LINEAR, 0), (GL_LINEAR_MIPMAP_LINEAR, 1), (GL_LINEAR, 0), (GL_NEAREST, 0)]
+    {
+        // SAFETY: plain GL call on the bound texture.
+        unsafe { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min as GLint) };
+        let (e, s) = draw();
+        assert_eq!((e, s.incomplete), (GL_NO_ERROR, incomplete), "min {min:#x}");
+        if incomplete == 0 {
+            assert_eq!((s.mip_levels, s.mip_filter), (1, 0), "min {min:#x}: level 0 only");
+        }
+    }
     // SAFETY: names this test made.
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
