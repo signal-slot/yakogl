@@ -44,6 +44,19 @@
 //! draws, early depth       0       2       0       0       0       0
 //! ```
 //!
+//! A third column per scene, `gc_tiled_rt` on with `gc_tiled_sample` on
+//! (W10, `gc_debug_set_tiled_sample`: a single-level shadow sampled straight
+//! from the open stream, its copy back left owed), measured at 9423bc12: in
+//! all three scenes every count equals the knob-on column, so it is not drawn
+//! in the table above. Terrain keeps its 2 copy backs (why no draw after a
+//! terrain shadow takes the `Sampled` path is not traced here); shadow and
+//! refract take no shadow, so W10 has nothing to sample.
+//!
+//! RS bytes: the harness has no counter of the bytes an RS job moves
+//! (`StreamTally` in `common/gc_scenes.rs` counts RS kicks and their
+//! TILED source/destination bits only, and tools/hostharness has none), so
+//! this file pins RS job counts and no byte figures.
+//!
 //! What it shows: with the knob on only terrain takes a tiled shadow, two
 //! draws (which two is the census's to say, tiled-qualify-census: depth-tested
 //! draws into a colour target with a renderbuffer depth); shadow's and refract's depth
@@ -74,7 +87,7 @@ mod gc_scenes;
 
 use gc_scenes::*;
 use std::sync::Mutex;
-use yakogl::vivante::backend::gc_debug_set_tiled_rt;
+use yakogl::vivante::backend::{gc_debug_set_tiled_rt, gc_debug_set_tiled_sample};
 
 /* ---- gc_scene_kicks.rs's ceilings, copied: the knob off stays under them ---------------- */
 
@@ -114,12 +127,16 @@ const fn s(
     StreamCounts { rs_tile_in, rs_copy_back, rs_other, draws, draws_tiled_shadow, draws_early_z }
 }
 
-/// One scene's frame, a GPU model and the knob: the most over the counted
-/// frames, and a check that every counted frame is the same.
-fn frame(on: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
+/// One scene's frame, a GPU model and the knobs (`on`: `gc_tiled_rt`;
+/// `sample`: `gc_tiled_sample`, which acts only with `gc_tiled_rt` on): the
+/// most over the counted frames, and a check that every counted frame is the
+/// same.
+fn frame(on: bool, sample: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     gc_debug_set_tiled_rt(i32::from(on));
+    gc_debug_set_tiled_sample(i32::from(sample));
     let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
+    gc_debug_set_tiled_sample(0);
     gc_debug_set_tiled_rt(0);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
@@ -132,7 +149,8 @@ fn frame(on: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, Stream
 static KNOB: Mutex<()> = Mutex::new(());
 
 /// A scene with the knob off and on, in both GPU models: off, under
-/// `gc_scene_kicks.rs`'s ceilings and exactly `off`; on, exactly `on`.
+/// `gc_scene_kicks.rs`'s ceilings and exactly `off`; on, exactly `on`; on
+/// with `gc_tiled_sample` on as well, exactly `sample`.
 /// `(lag, done)` for the GC counts of each model and the stream counts the
 /// models share (the GPU model changes waits and the CPU tiled copy, not
 /// what a stream holds).
@@ -142,17 +160,26 @@ struct Scene {
     ceilings: (Counts, Counts),
     off: (Counts, Counts, StreamCounts),
     on: (Counts, Counts, StreamCounts),
+    /// `gc_tiled_rt` on and `gc_tiled_sample` on (W10).
+    sample: (Counts, Counts, StreamCounts),
 }
 
 fn check(sc: &Scene) {
-    for (knob, gpu_counts, ceil) in [(false, &sc.off, Some(&sc.ceilings)), (true, &sc.on, None)] {
+    for (knob, sample, gpu_counts, ceil) in
+        [(false, false, &sc.off, Some(&sc.ceilings)), (true, false, &sc.on, None), (true, true, &sc.sample, None)]
+    {
         for (gpu, want, ceiling) in
             [(Gpu::Lag, gpu_counts.0, ceil.map(|c| c.0)), (Gpu::Done, gpu_counts.1, ceil.map(|c| c.1))]
         {
-            let (got, stream) = frame(knob, gpu, sc.run);
-            eprintln!("{} knob {} {gpu:?}: {got:?} {stream:?}", sc.name, if knob { "on" } else { "off" });
-            assert_eq!(got, want, "{} (knob {knob}, {gpu:?}): the GC counts", sc.name);
-            assert_eq!(stream, gpu_counts.2, "{} (knob {knob}, {gpu:?}): the stream counts", sc.name);
+            let (got, stream) = frame(knob, sample, gpu, sc.run);
+            let label = match (knob, sample) {
+                (false, _) => "off",
+                (true, false) => "on",
+                (true, true) => "on+sample",
+            };
+            eprintln!("{} knob {label} {gpu:?}: {got:?} {stream:?}", sc.name);
+            assert_eq!(got, want, "{} (knob {label}, {gpu:?}): the GC counts", sc.name);
+            assert_eq!(stream, gpu_counts.2, "{} (knob {label}, {gpu:?}): the stream counts", sc.name);
             if let Some(ceiling) = ceiling {
                 let over = got.within(&ceiling);
                 assert!(
@@ -191,6 +218,8 @@ fn terrain_with_gc_tiled_rt_on_beside_off() {
         ceilings: (OFF_TERRAIN_LAG, OFF_TERRAIN_DONE),
         off: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(2, 0, 9, 51, 0, 0)),
         on: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
+        // gc_tiled_rt + gc_tiled_sample, measured at 9423bc12: the knob-on counts.
+        sample: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
     });
 }
 
@@ -214,6 +243,8 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
         ceilings: (OFF_SHADOW_LAG, OFF_SHADOW_DONE),
         off: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
         on: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
+        // gc_tiled_rt + gc_tiled_sample, measured at 9423bc12: the knob-on counts.
+        sample: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
     });
 }
 
@@ -234,5 +265,7 @@ fn refract_with_gc_tiled_rt_on_beside_off() {
         ceilings: (OFF_REFRACT_LAG, OFF_REFRACT_DONE),
         off: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
         on: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
+        // gc_tiled_rt + gc_tiled_sample, measured at 9423bc12: the knob-on counts.
+        sample: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
     });
 }
