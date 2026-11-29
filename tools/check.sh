@@ -2472,6 +2472,15 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_sglr_shaders.rs)" 
 # report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_cube_rt.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_cube_rt
+# A volume or 2D array rendered into in the open frame for another
+# framebuffer, then sampled (dEQP-GLES3 fbo and texture.specification 3D /
+# 2D-array): the frame is submitted and the sampled image is the one that was
+# drawn; a feedback loop keeps the grid or stacked image. Compile to nothing
+# under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_rt
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_rt
 # pvr_mip_three_levels: three mip levels a render: store words of terrain's chains (docs/notes/pvr-mip-three-levels.md).
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_three_levels.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_three_levels
