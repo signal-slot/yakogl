@@ -764,8 +764,10 @@ comparison against `testdata/hwdb-compare-st-6205.txt`, and the signature of
 modes 1, 8 and 15 on the two shim rows. Exit 0 pass, 1 mismatch, 2 gap (no
 tree: the check was not run), 64 usage. `gate_st_selftest.sh` checks the
 script without a tree. The gate (`tools/check.sh`, Vivante scope) runs the
-self-test only: the dependency layout carries no etnaviv Mesa tree, so the
-two checks would be a gap on every runner, and they are run by hand.
+self-test and one row per check. The two rows read `MESA_ETNA_TREE`, the
+caller's or the dependency layout's (`mesa-etna-build.sh`, which the gate
+workflow runs on a runner that lacks the tree): unset, each row is a gap
+naming it; the script's exit 2 is a gap too, exit 1 a failure.
 
 `gate_st_table.sh` (no arguments) is the third host check of the ST row: it
 runs `gen_shader_table.py --st --check`, which regenerates

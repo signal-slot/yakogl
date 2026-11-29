@@ -249,10 +249,22 @@ jobs:
         # Every other entry is a tree a host is prepared with, never
         # built here. The LLVM directories go on PATH first: that build runs
         # clang and llvm-spirv.
+        # MESA_ETNA_TREE (issues #7, #1281) is not a deps.toml entry: the
+        # Mesa 26.2.1 etnaviv tree of check.sh's two tools/vivante/gate_st.sh
+        # rows (hwdb, golden), which are gaps without it. A runner that lacks
+        # it makes it here with tools/vivante/mesa-etna-build.sh (the release
+        # tarball and five Python sdists, sha256 pinned, with the Mesa build
+        # packages the pco and pan entries already name; about 6 minutes on
+        # 4 cores, once per runner; a complete tree is left alone). A build
+        # that fails does not refuse the job: the tree stays absent, the two
+        # rows are gaps naming MESA_ETNA_TREE and a run that reaches them is
+        # red, so it never looks like a pass.
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
           tools/cts/deps-env.sh --build MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS \
             PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU
+          tools/vivante/mesa-etna-build.sh --check >/dev/null 2>&1 || tools/vivante/mesa-etna-build.sh ||
+            echo "::warning::tools/vivante/mesa-etna-build.sh failed: no MESA_ETNA_TREE, the gate_st.sh hwdb and golden rows are gaps"
           tools/cts/deps-env.sh --check
           tools/cts/deps-env.sh >> "$GITHUB_ENV"
           {

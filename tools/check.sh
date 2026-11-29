@@ -3978,14 +3978,37 @@ if command -v python3 >/dev/null 2>&1; then
   # case 63, matattr), not a build error.
   step "tools   gl_test shader sources have table rows" python3 -I tools/vivante/check_gl_test_blobs.py
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
-  # of tools/vivante/gate_st.sh, which needs no Mesa tree. The script's own
-  # two checks (hwdb, golden) need a Mesa 26.2.1 tree with the etnaviv
-  # drm-shim build (MESA_ETNA_TREE), which the dependency layout
-  # (tools/cts/deps-env.sh) does not carry; as rows they would be a gap on
-  # every runner, so they are run by hand (tools/vivante/README.md) until the
-  # layout carries the tree.
+  # of tools/vivante/gate_st.sh, which needs no Mesa tree.
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
+  # The script's own two checks, one row each: hwdb (the hwdb comparison
+  # equals tools/vivante/testdata/hwdb-compare-st-6205.txt) and golden
+  # (cs_golden's stream on the GC7000UL and the GCNANOULTRA31 shim rows).
+  # Both read a Mesa 26.2.1 etnaviv tree, MESA_ETNA_TREE: the caller's, or
+  # the dependency layout's when tools/vivante/mesa-etna-build.sh made it
+  # there (deps-env.sh --present, above). Unset, each row is a gap naming
+  # it. Set, gate_st.sh's exit 2 (its one `gap:` line: not a directory, no
+  # hwdb headers, no shim build) is a gap too, through the marker file as
+  # v3d71_checks; exit 1 is a mismatch, a failure. The script's temporary
+  # files go under the gitignored build/.
+  gate_st_row() {
+    local tmp="$PWD/build/gate_st/$1" status=0
+    rm -rf "$tmp" || return 1
+    mkdir -p "$tmp" || return 1
+    TMPDIR="$tmp" tools/vivante/gate_st.sh "$1" || status=$?
+    rm -rf "$tmp"
+    [ "$status" -eq 2 ] && : > "$ROWS/$ROW_SEQ.gap"
+    return "$status"
+  }
+  for gate_st_sub in hwdb golden; do
+    scope vivante
+    if [ -n "${MESA_ETNA_TREE:-}" ]; then
+      step "tools   tools/vivante/gate_st.sh $gate_st_sub (MESA_ETNA_TREE)" gate_st_row "$gate_st_sub"
+    else
+      gap "tools/vivante/gate_st.sh $gate_st_sub: no MESA_ETNA_TREE (tools/vivante/mesa-etna-build.sh makes one): the ST row's $gate_st_sub check was NOT run"
+    fi
+  done
+  unset gate_st_sub
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
   # gl_test and gl_test_es100) are what gl_test.c links, read out of its text
   # by glsl2v3d.py's reader: a case that links a new program and a list that

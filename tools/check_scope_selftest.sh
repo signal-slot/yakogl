@@ -19,6 +19,8 @@ unset MESA_V3D_TREE
 # And MESA_PAN_TREE: the pan_shc row is a gap without it and a plan row with
 # it; the plans below are made without it.
 unset MESA_PAN_TREE
+# And MESA_ETNA_TREE: the gate_st.sh hwdb and golden rows are gaps without it.
+unset MESA_ETNA_TREE
 # And DEQP_GLES3_TEST_DIR: without the corpus the shaderc rows carry a gap
 # naming it; the plans below are made without it.
 unset DEQP_GLES3_TEST_DIR
@@ -367,15 +369,36 @@ expect "stm32mp257f_dk without ZEPHYR_WS: the zephyr images gap" "^gap   zephyr 
 checks=$((checks + 1))
 ! printf '%s\n' "$out" | grep -qE '^(plan|ok) +zephyr  stm32mp257f_dk' ||
   { echo "FAIL stm32mp257f_dk without ZEPHYR_WS: an image row is planned"; fails=$((fails + 1)); }
-# its GPU row's host check: the gate_st.sh self-test (no Mesa tree), planned
-# on a change of the script; the script's hwdb and golden checks need
-# MESA_ETNA_TREE, which no runner's layout has, so they are no rows
-out=$(plan tools/vivante/gate_st.sh)
+# its GPU row's host checks, planned on a change of gate_st.sh or of what its
+# two checks read: the self-test (no Mesa tree) and one row per subcommand.
+# Without MESA_ETNA_TREE (unset above, and the layout here is empty) each of
+# the two is a gap naming it, never a planned row; with it both are planned
+for p in tools/vivante/gate_st.sh tools/vivante/hwdb_compare.py tools/vivante/cs_golden.c \
+  tools/vivante/mesa-cs-golden.patch tools/vivante/testdata/hwdb-compare-st-6205.txt; do
+  out=$(plan "$p")
+  expect "gate_st $p: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
+  expect "gate_st $p: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
+  for sub in hwdb golden; do
+    expect "gate_st $p: $sub is a gap naming MESA_ETNA_TREE" \
+      "^gap   tools/vivante/gate_st.sh $sub: no MESA_ETNA_TREE .*NOT run\$" "$out"
+    checks=$((checks + 1))
+    ! printf '%s\n' "$out" | grep -qE "^(plan|ok) .*gate_st\.sh $sub" ||
+      { echo "FAIL gate_st $p: $sub is planned without MESA_ETNA_TREE"; fails=$((fails + 1)); }
+  done
+done
+out=$(MESA_ETNA_TREE=$PWD/build/check/plan-etna plan tools/vivante/gate_st.sh)
+for sub in hwdb golden; do
+  expect "gate_st with MESA_ETNA_TREE: the $sub row" \
+    "^plan  tools   tools/vivante/gate_st.sh $sub \(MESA_ETNA_TREE\)\$" "$out"
+done
 checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE 'gate_st\.sh (hwdb|golden)' ||
-  { echo "FAIL gate_st: a row runs a check that needs MESA_ETNA_TREE"; fails=$((fails + 1)); }
-expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
-expect "gate_st: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
+! printf '%s\n' "$out" | grep -qE '^gap   tools/vivante/gate_st\.sh' ||
+  { echo "FAIL gate_st with MESA_ETNA_TREE: a gap"; fails=$((fails + 1)); }
+# a path outside the Vivante scope reaches neither
+out=$(plan tools/mali/README-pan_shc.md)
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -qE '^(plan|gap) .*gate_st\.sh (hwdb|golden)' ||
+  { echo "FAIL gate_st: a row or gap outside the Vivante scope"; fails=$((fails + 1)); }
 out=$(plan tools/probes/rpi_5/rpi5_hello/src/main.c)
 expect "rpi_5 probe: the probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
 expect "rpi_5 probe: the fdt_walk host row (or its dtc gap)" '^(plan  test    rpi_5 fdt_walk host test|gap   rpi_5 fdt_walk host test: dtc is not on PATH)' "$out"
