@@ -75,6 +75,13 @@
 #                 resolved .config (check-deqp-images.py --pvr-instance-divisor):
 #                 a dropped Kconfig dependency cannot leave a software-path
 #                 image under the hardware arm's name.
+#   YAKOGL_MSAA_FBO  optional, 0 or 1: -DCONFIG_YAKOGL_MSAA_FBO=n/y for every image
+#                 (the crate's msaa-fbo feature: zephyr/Kconfig YAKOGL_MSAA_FBO,
+#                 zephyr/CMakeLists.txt, capi/yakogl_capi.cmake). Unset: gles3
+#                 images get y (GL_MAX_SAMPLES 4), gles2 images the Kconfig
+#                 default n. 0 builds the 1x arm of a gles3 image, 1 the 4x arm
+#                 of a gles2 image. The value in use is printed before image 1
+#                 as "am62p-deqp-images: YAKOGL_MSAA_FBO=<0|1> (<set|default>)".
 #   driver/src/fw/pvr_fw_blob.h in this checkout: generated from the board's
 #                 firmware by driver/tools/mkfwblob.sh, never committed
 set -euo pipefail
@@ -142,15 +149,26 @@ OUT=$(cd "$OUT" && pwd)
 export ZEPHYR_BASE=$ZEPHYR_WS/zephyr ZEPHYR_TOOLCHAIN_VARIANT=${ZEPHYR_TOOLCHAIN_VARIANT:-zephyr}
 MODS=$("$HERE/zephyr-modules.sh" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
 DEQP_MODULE=${DEQP_MODULE:-gles2}
+# YAKOGL_MSAA_FBO: MSAA_KCONFIG is the y/n an explicit value asks for (empty: the
+# module's own choice below), MSAA what is printed. One -D per image either way.
+case "${YAKOGL_MSAA_FBO:-}" in
+    '') MSAA_KCONFIG=; MSAA_HOW=default ;;
+    0) MSAA_KCONFIG=n; MSAA_HOW=set ;;
+    1) MSAA_KCONFIG=y; MSAA_HOW=set ;;
+    *) die "YAKOGL_MSAA_FBO must be 0 or 1, not '$YAKOGL_MSAA_FBO'" ;;
+esac
 case "$DEQP_MODULE" in
-    gles2) MODARGS="-DDEQP_MODULE=gles2" ;;
+    gles2) MODARGS="-DDEQP_MODULE=gles2${MSAA_KCONFIG:+ -DCONFIG_YAKOGL_MSAA_FBO=$MSAA_KCONFIG}"
+           MSAA_KCONFIG=${MSAA_KCONFIG:-n} ;;
     # DEQP_REPORT_ES2=n only drops the sample's select: the library's own
     # default (y) must be turned off too, or the image reports ES 2.0 and
     # dEQP-GLES3 dies at its first query (GL_NUM_EXTENSIONS, INVALID_ENUM)
     # CONFIG_YAKOGL_MSAA_FBO=y: the crate's msaa-fbo feature, so the PowerVR reports
     # GL_MAX_SAMPLES 4 (ES 3.0 requires >= 4; state_query, implementation_limits,
     # multisample, fbo.msaa). Only the gles3 images: the ES 2.0 common set is unchanged.
-    gles3) MODARGS="-DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n -DCONFIG_YAKOGL_MSAA_FBO=y" ;;
+    # YAKOGL_MSAA_FBO=0 builds the 1x arm instead (GL_MAX_SAMPLES 1).
+    gles3) MSAA_KCONFIG=${MSAA_KCONFIG:-y}
+           MODARGS="-DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n -DCONFIG_YAKOGL_MSAA_FBO=$MSAA_KCONFIG" ;;
     *) die "DEQP_MODULE must be gles2 or gles3, not '$DEQP_MODULE'" ;;
 esac
 case "${DEQP_PVR_NATIVE_3D:-}" in
@@ -172,6 +190,8 @@ case "${DEQP_PVR_INSTANCE_DIVISOR:-}" in
 esac
 [ -f "$DEQP_WORK/build/modules/$DEQP_MODULE/libdeqp-$DEQP_MODULE-package.a" ] || die "$DEQP_WORK has no $DEQP_MODULE stage 1 (cts-build-zephyr.sh MODULE=$DEQP_MODULE)"
 
+case "$MSAA_KCONFIG" in y) MSAA=1 ;; *) MSAA=0 ;; esac
+echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$MSAA ($MSAA_HOW)"
 unset DEQP_GL_CONFIG_NAME
 rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
     in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
