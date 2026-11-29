@@ -731,6 +731,13 @@ pub struct MaliShader<'k> {
     /// complete cube map for it, in either stage (src/mali/backend.rs
     /// `stage_texture`).
     pub cube_samplers: u64,
+    /// Bit i: the cube look-up at descriptor index i reads the cube as the
+    /// 2D array of its six faces (`TEX_SINGLE ... .2d.array_enable` at the
+    /// face's layer: a vertex stage's in a build that reports ES 2.0,
+    /// [`vertex_cubes_as_layers`], docs/notes/mali-cube-noseam.md), so its
+    /// texture descriptor must be that view of the cube (src/mali/backend.rs
+    /// `stage_texture`). A subset of [`MaliShader::cube_samplers`].
+    pub cube_layers: u64,
     /// Fragment: the uniform block the program loads from memory (an
     /// `LD_PKA` of a uniform array element at a run-time index), in Mesa's
     /// packed layout ([`select::UboLayout`]'s rows), which the frame uploads
@@ -1466,6 +1473,7 @@ fn compile_stage<'s>(
         sampler: None,
         samplers: &[],
         cube_samplers: 0,
+        cube_layers: 0,
         helper_threads: false,
         can_discard: false,
         ubo: &[],
@@ -1578,6 +1586,9 @@ fn compile_stage<'s>(
         sc.info.sampler = sc.samplers[..sc.nsamplers].first().copied();
         for index in vs.cube_samplers() {
             sc.info.cube_samplers |= 1u64.checked_shl(u32::from(index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        }
+        for index in vs.cube_layers() {
+            sc.info.cube_layers |= 1u64.checked_shl(u32::from(index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
         }
         if var.words > 0 {
             sc.info.secondary = Some(Secondary {
@@ -2084,6 +2095,23 @@ fn record(
      * this pointer beside its own record when it publishes the shader) */
     sh.priv_ = super::backend::codegen_priv(rec.as_ptr() as *const core::ffi::c_void);
     Ok(sh)
+}
+
+/// Does a vertex stage read a cube map as the 2D array of its six faces
+/// (`cube_noseam`, docs/notes/mali-cube-noseam.md)? In a build that reports
+/// ES 2.0 only, the board's dEQP-GLES2 library: there a LINEAR tap wraps
+/// inside the face the direction selects (ES 2.0 3.7.5), which the Mali's
+/// cube look-up does not do and its 2D-array look-up does. It is the build's
+/// choice and no sampler-state variant: the draw's filters choose the view's
+/// wrap modes instead (src/mali/backend.rs `cube_as_layers`). An ES 3
+/// context's cubes are seamless, which the cube look-up is.
+pub(super) fn vertex_cubes_as_layers() -> bool {
+    #[cfg(test)]
+    match tests::CUBE_LAYERS.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => {}
+        v => return v == 1,
+    }
+    crate::REPORT_ES2
 }
 
 /// The front end (`codegen::lower_source`), then the c = 0.5 remap of a

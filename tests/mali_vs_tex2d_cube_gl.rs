@@ -33,8 +33,15 @@
 //! samplers set through `u_var.m0` and `u_var.m1`); the log says which was
 //! built. Either draw must be built by the back end (no refusal).
 //!
+//! In a `report-es2` build the cube's words are ours by design: the vertex
+//! stage reads the cube as the 2D array of its six faces
+//! (docs/notes/mali-cube-noseam.md), so its texture is `Dimension` 2D with
+//! `Array size` 6 over the same 30 planes and its sampler has `Seamless Cube
+//! Map` set, as the 2D texture's has.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_vs_tex2d_cube_gl
+//! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --test mali_vs_tex2d_cube_gl
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
@@ -240,10 +247,14 @@ fn mesa_sampler(cube: bool) -> Sampler {
         with r clamped (tools/mali/board-ref/2026-11-24/vs-tex2d-cube.pandecode:158,
         :163, :579). ES 2.0 has no seamless cube maps, so under report-es2 Mesa's
         own ES 2.0 sampler has Seamless Cube Map false and GL's default REPEAT for
-        r. The 2D sampler has the flag set in both builds. */
+        r. The 2D sampler has the flag set in both builds. Ours under report-es2
+        differs from that one by design: the vertex stage reads the cube as the
+        2D array of its six faces (docs/notes/mali-cube-noseam.md), and that
+        view's sampler has the flag set as the 2D sampler has, with s and t
+        clamped for these NEAREST filters, which they are here anyway. */
         wrap_mode_r: if cube && SEAMLESS_CUBE_MAP { WrapMode::CLAMP_TO_EDGE } else { WrapMode::REPEAT },
         round_to_nearest_even: false,
-        seamless_cube_map: !cube || SEAMLESS_CUBE_MAP,
+        seamless_cube_map: true,
         normalized_coordinates: true,
         magnify_nearest: true,
         minify_nearest: true,
@@ -256,17 +267,21 @@ fn mesa_sampler(cube: bool) -> Sampler {
 }
 
 /// Mesa's texture descriptor (the fields the reference names), at `surfaces`.
+/// Under report-es2 the cube is ours by design, the 2D array of its six faces
+/// (docs/notes/mali-cube-noseam.md): `Dimension` 2D and `Array size` 6 over
+/// the same planes.
 fn mesa_texture(cube: bool, surfaces: u64) -> Texture {
+    let layers = cube && !SEAMLESS_CUBE_MAP;
     let (size, levels) = if cube { (16, 5) } else { (2, 1) };
     Texture {
-        dimension: if cube { TextureDimension::CUBE } else { TextureDimension::_2D },
+        dimension: if cube && !layers { TextureDimension::CUBE } else { TextureDimension::_2D },
         format: FORMAT_RGBA8,
         width: size,
         height: size,
         sample_count: 1,
         swizzle: SWIZZLE_RGBA,
         levels,
-        array_size: 1,
+        array_size: if layers { 6 } else { 1 },
         surfaces,
         minimum_lod: 0.0,
         maximum_lod: (levels - 1) as f32,
@@ -295,7 +310,8 @@ fn stage_of(label: &str, t: &Table) -> Stage {
     for raw in bytes.as_chunks::<32>().0 {
         let tex = Texture::unpack(raw).unwrap_or_else(|e| panic!("{label}: a texture does not unpack: {e:?}"));
         assert_eq!(tex.type_, DescriptorType::TEXTURE, "{label}");
-        let n = if tex.dimension == TextureDimension::CUBE { 6 } else { 1 } * tex.levels as usize;
+        let faces = if tex.dimension == TextureDimension::CUBE { 6 } else { tex.array_size as usize };
+        let n = faces * tex.levels as usize;
         let p = at_gpu(tex.surfaces, n * 32).unwrap_or_else(|| panic!("{label}: {n} planes at Surfaces"));
         planes.push(
             p.as_chunks::<32>()
