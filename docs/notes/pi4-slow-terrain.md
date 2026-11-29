@@ -408,6 +408,70 @@ Not on the list, with the note that closes each:
   the full drain waits for, because the V3D runs jobs in order and no newer
   job is outstanding when terrain's filter starts. Expected gain 0.
 
+### Rows 2 and 3: the change the GL core must make, with pointers
+
+Pointers are file:line at origin/main `adea2f88`; code read, nothing edited
+or run. `src/gl/**` is plan #397's, `src/backend.rs` plan #417's.
+
+**Row 3 (D16).** The format exists in the GL core and stops one step short
+of the backend:
+
+- Recorded: `GlRenderbuffer.internalformat` (`src/gl/context.rs:830`),
+  written by `glRenderbufferStorage` (`src/gl/framebuffer.rs:3002`, `:3013`);
+  the core already maps it to depth bits for `GL_RENDERBUFFER_DEPTH_SIZE`
+  (`src/gl/framebuffer.rs:3081`-`3086`, `DEPTH_COMPONENT16` is 16).
+- Dropped: `ds_identity` (`src/gl/draw.rs:3227`) returns serial, generation
+  and size of the attachment, no format; `resolve_ds_storage`
+  (`src/gl/draw.rs:3163`) copies them into the draw at `:3179`-`:3182` (the
+  window surface's own D24S8 at `:3172`-`:3173`).
+- Record: `GlesDraw` (`src/backend.rs:1266`) has `depth_id` (`:1323`),
+  `ds_w`, `ds_h` (`:1334`-`:1335`) and no depth format; `GlesDraw::ZERO` is
+  at `:1545`.
+- Reader: the V3D 4.2 backend builds its `Target` from the draw at
+  `src/v3d/backend.rs:7036` (`ds_owners: [d.depth_id, d.stencil_id]`);
+  `target_zs_bufs` (`:2968`) and `zs_buf` (`:1684`) make the buffer, and a
+  `ZsBuf` (`:548`) is D24S8 or S8, nothing else. The 7.1 fill already has
+  the D16 row (`src/v3d/fill71.rs:275`).
+
+The change: add `GlesDraw.depth_bits` (0 none, 16, 24, 32) after `ds_h` in
+`src/backend.rs` and in `ZERO` (#417's file); have `ds_identity` return the
+attachment's depth bits and `resolve_ds_storage` set the field, 24 for the
+window surface (#397). Then `src/v3d/**` can carry it in `Target` and pick
+D16 for 16 bits with no stencil owner (this plan's files, a later item).
+When the field is added, grep every literal as CLAUDE.md says
+(`grep -rn 'GlesDraw {' tests src`): at `adea2f88` there are multi-line
+literals in `tests/` (`v3d_clear.rs`, `gc_depth_resolve.rs`,
+`es3_colormask_formats_v3d.rs`) and `src/` (`v3d/state.rs`,
+`vivante/backend.rs`, `pvr/backend_tests.rs`) besides the one-line
+`..GlesDraw::ZERO` ones; a literal without a `..` base stops compiling.
+Recheck against the latest main before merging.
+
+**Row 2 (bloom V's chain).** The backend is asked too early to know:
+
+- The call: `glGenerateMipmap` (`src/gl/texture.rs:4769`) hands the chain to
+  the backend at once, `backend::generate_mipmap(&draw::texture_bind_2d(t),
+  ..)` at `:4911`; the table entry is `YakoglBackend.generate_mipmap`
+  (`src/backend.rs:1831`), on V3D `v3d_generate_mipmap`
+  (`src/v3d/backend.rs:2554`, the work in `generate_mipmap`, `:2565`). The
+  bind it gets is the texture's state at the call, not a draw's.
+- The fact: which levels a draw's sampler can read is known only where the
+  draw's binds are filled, after the sampler object's filters are in force
+  (`src/gl/draw.rs:5165`-`:5168`; `min_filter_uses_mipmaps`, `:3706`); the
+  bind then carries `mip_filter` and `mip_levels` (`src/backend.rs:1052`-
+  `:1053`).
+- Other readers of levels 1..: `settle_texture` (`src/gl/texture.rs:909`)
+  and `return_mipmap_chain` (`:894`).
+
+The change (#397): keep a generated chain pending in the GL core instead of
+calling `backend::generate_mipmap` at `src/gl/texture.rs:4911`, and make the
+call from draw preparation (`src/gl/draw.rs:5165`) at the first draw whose
+sampler can read below level 0 (rule M in row 2: a mipmapping min filter
+that is not proven magnification-only, or any explicit LOD or bias), and
+from `settle_texture` for a CPU read. A chain overwritten by the next
+`glGenerateMipmap` before any such read is never made. No `src/v3d/**`
+change is needed for the skip itself; no backend table field either, so no
+struct literal moves.
+
 ### The first breakdown's four candidates, as first written
 
 Outcomes: 1 done (`c6b16f71`), no speed gain on top of 2 (16 image slots
