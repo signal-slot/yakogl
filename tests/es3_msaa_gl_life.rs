@@ -59,6 +59,17 @@ struct Seen {
     draws: bool,
     /// `GlesDraw::samples`.
     samples: u8,
+    /// `(GlesDraw::target_id, GlesDraw::target_gen)`.
+    target: (u32, u32),
+    /// `(GlesDraw::target_ids[k], GlesDraw::target_gens[k])` of the first four slots.
+    targets: [(u32, u32); 4],
+}
+
+/// Every id `attachment_gone` named, in order ([`BACKEND_MS4_GONE`] only).
+static GONE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn b_attachment_gone(id: u32) {
+    GONE.lock().unwrap().push(id);
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
@@ -71,8 +82,14 @@ const RESOLVED: [u8; 4] = [0x40, 0x80, 0xc0, 0xff];
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    SEEN.lock().unwrap().push(Seen { draws: d.index_count != 0, samples: d.samples });
-    if d.samples > 1 {
+    SEEN.lock().unwrap().push(Seen {
+        draws: d.index_count != 0,
+        samples: d.samples,
+        target: (d.target_id, d.target_gen),
+        targets: core::array::from_fn(|k| (d.target_ids[k], d.target_gens[k])),
+    });
+    /* a depth-only 4x draw has no colour image to resolve */
+    if d.samples > 1 && d.target_gpu != 0 {
         PENDING.lock().unwrap().push((d.target_gpu, d.target_w, d.target_h));
     }
     0
@@ -205,6 +222,9 @@ static BACKEND_MS4_DS: YakoglBackend = YakoglBackend {
     ..BACKEND_MS4
 };
 
+/// [`BACKEND_MS4`] that records what `attachment_gone` names in [`GONE`].
+static BACKEND_MS4_GONE: YakoglBackend = YakoglBackend { attachment_gone: Some(b_attachment_gone), ..BACKEND_MS4 };
+
 /// One context for the whole file; the tests take turns on it.
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
@@ -238,6 +258,7 @@ fn context_on(table: &'static YakoglBackend) -> MutexGuard<'static, ()> {
     PENDING.lock().unwrap().clear();
     DS_READS.lock().unwrap().clear();
     DS_WRITES.lock().unwrap().clear();
+    GONE.lock().unwrap().clear();
     // SAFETY: plain GL call.
     while unsafe { glGetError() } != GL_NO_ERROR {}
     g
@@ -613,4 +634,175 @@ fn shared_renderbuffer_resolves_from_the_other_fbo() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glDeleteFramebuffers(1, &fb2);
     }
+}
+
+/* ---- GlesDraw::target_id / target_gen across the renderbuffer's life ------- */
+/* The contract is the doc of `GlesDraw::target_id`, `target_gen`,
+ * `target_ids` / `target_gens` and of `backend::attachment_gone`
+ * (src/backend.rs): the id is the renderbuffer's, the same for as long as
+ * the object lives; the gen moves with every glRenderbufferStorage*; both
+ * are 0 with no colour target; `attachment_gone` names the same id when the
+ * contents go (storage specified again, object freed). */
+
+/// The ids `attachment_gone` named since the last call (or the context's start).
+fn gone() -> Vec<u32> {
+    core::mem::take(&mut *GONE.lock().unwrap())
+}
+
+/// Attach a fresh 4x GL_DEPTH_COMPONENT24 renderbuffer to the bound FBO.
+fn attach_depth_4x() -> GLuint {
+    let (e, depth) = storage(4, GL_DEPTH_COMPONENT24);
+    assert_eq!(e, GL_NO_ERROR);
+    // SAFETY: a name this test made.
+    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth) };
+    assert_eq!(err(), GL_NO_ERROR);
+    depth
+}
+
+/// What a draw into a renderbuffer-backed colour attachment 0 must carry:
+/// a non-zero pair, mirrored in slot 0, the other slots 0.
+fn assert_rb_target(s: &Seen) {
+    assert_ne!(s.target.0, 0, "a renderbuffer colour target has an id");
+    assert_ne!(s.target.1, 0, "and a storage generation");
+    assert_eq!(s.target.0 & 0x4000_0000, 0, "the renderbuffer form of the id, not a texture's");
+    assert_eq!(s.targets[0], s.target, "slot 0 mirrors the scalar pair");
+    assert_eq!(s.targets[1..], [(0, 0); 3], "no other colour target");
+}
+
+/// (5) A 4x renderbuffer deleted while attached to the bound FBO: it is
+/// detached and freed, `attachment_gone` names the id its draws carried, and
+/// the next draw (depth only) carries no colour identity: (0, 0) in the
+/// scalar pair and every slot.
+#[test]
+fn delete_while_attached_next_draw_has_no_target_identity() {
+    let _g = context_on(&BACKEND_MS4_GONE);
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    let depth = attach_depth_4x();
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    program();
+    let before = draw();
+    assert_eq!(before.samples, 4);
+    assert_rb_target(&before);
+    gone();
+    let colour = fbo.rbs[0];
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &colour) };
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(gone(), [before.target.0], "the freed renderbuffer's id, once, the id its draws carried");
+    assert_eq!(attach_type(GL_COLOR_ATTACHMENT0), GL_NONE as GLint);
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "depth alone is complete in ES 3.0");
+    let after = draw();
+    assert_eq!(after.target, (0, 0), "no colour target: id 0 and gen 0");
+    assert_eq!(after.targets, [(0, 0); 4]);
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &depth) };
+}
+
+/// (6) A new 4x renderbuffer attached where the deleted one was: its draws
+/// carry another id (never the freed one's, even if the storage comes back
+/// at the same address), stable across redraws, and nothing names the new id
+/// gone while it is drawn into.
+#[test]
+fn new_renderbuffer_after_delete_has_another_id() {
+    let _g = context_on(&BACKEND_MS4_GONE);
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    program();
+    let old = draw();
+    assert_rb_target(&old);
+    let colour = fbo.rbs[0];
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &colour) };
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(gone().contains(&old.target.0));
+    let (e, rb) = storage(4, GL_RGBA8);
+    assert_eq!(e, GL_NO_ERROR);
+    // SAFETY: a name this test made.
+    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    gone(); /* the new object's own storage call may name its id */
+    let new = draw();
+    assert_eq!(new.samples, 4);
+    assert_rb_target(&new);
+    assert_ne!(new.target.0, old.target.0, "another object, another id");
+    assert_ne!(new.target.1, old.target.1, "and another storage generation");
+    let again = draw();
+    assert_eq!(again.target, new.target, "stable across redraws");
+    assert!(!gone().contains(&old.target.0), "the freed id is named once, not again");
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &rb) };
+    assert_eq!(gone(), [new.target.0]);
+}
+
+/// (7) glRenderbufferStorageMultisample again on the attached renderbuffer,
+/// with another sample count, with 0 and back to 4: the id stays, the gen
+/// moves every time (never back to an earlier one), and each call names the
+/// id gone.
+#[test]
+fn restorage_moves_the_gen_and_keeps_the_id() {
+    let _g = context_on(&BACKEND_MS4_GONE);
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    let rb = fbo.rbs[0];
+    program();
+    let first = draw();
+    assert_rb_target(&first);
+    assert_eq!(draw().target, first.target, "a redraw without a storage call keeps the gen");
+    let mut gens = vec![first.target.1];
+    gone();
+    /* 2 (the GL core stores 4 for any request 1..=4, note (b)1), 0, 4, and
+     * 4 again: same parameters are new storage all the same */
+    for samples in [2, 0, 4, 4] {
+        // SAFETY: plain GL calls on a name this test made.
+        unsafe {
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, 8, 8);
+        }
+        assert_eq!(err(), GL_NO_ERROR);
+        assert_eq!(gone(), [first.target.0], "storage specified again (samples {samples}): the old contents go");
+        assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+        let s = draw();
+        assert_rb_target(&s);
+        assert_eq!(s.samples > 1, samples > 1, "samples {samples}");
+        assert_eq!(s.target.0, first.target.0, "the same object (samples {samples})");
+        assert!(!gens.contains(&s.target.1), "a new generation (samples {samples}): {gens:?} then {}", s.target.1);
+        gens.push(s.target.1);
+        assert!(gone().is_empty(), "a draw names nothing gone");
+    }
+}
+
+/// (8) A 4x renderbuffer deleted while attached to a framebuffer that is not
+/// bound: the image stays (ES 3.0 4.4.2.3 detaches from the bound one only),
+/// nothing is named gone, and a draw into that framebuffer carries the same
+/// id and gen. When the framebuffer goes, the id is named gone once.
+#[test]
+fn delete_while_attached_elsewhere_keeps_identity_until_the_fbo_goes() {
+    let _g = context_on(&BACKEND_MS4_GONE);
+    let mut fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    program();
+    let before = draw();
+    assert_rb_target(&before);
+    gone();
+    let colour = fbo.rbs.pop().unwrap();
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteRenderbuffers(1, &colour);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(gone().is_empty(), "the image is still held by the framebuffer");
+    // SAFETY: a name this test made.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    let after = draw();
+    assert_eq!(after.samples, 4);
+    assert_eq!(after.target, before.target, "the same image: the same id and gen");
+    assert_eq!(after.targets, before.targets);
+    gone();
+    let fb = fbo.fb;
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(gone(), [before.target.0], "freed with the last framebuffer that held it");
 }
