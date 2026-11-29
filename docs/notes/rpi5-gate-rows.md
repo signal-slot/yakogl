@@ -93,7 +93,7 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 
 ### 3.1 and 3.2: N5 and N6 as `tools/check.sh` rows
 
-Read at `8232646312f7f6b69f1c3c3cd14a02d582bd2236` (line numbers are of that
+Read at `a0efaf66c` (re-checked 2026-11-29: every line number below holds there; line numbers are of that
 file). Text to paste, in the style of the neighbouring rows. Nothing here was
 run (docs only).
 
