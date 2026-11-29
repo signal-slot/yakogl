@@ -41,7 +41,7 @@ const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no 
 
 /// The references byte-equal now, their tests running. `tex110` since plan
 /// #387 mali-train-3c (mixprec2 M2-1): three of its four `gl_FragColor`
-/// stores are replaced (nir_fs.rs `replaced_colour_stores`), the last a
+/// stores are replaced (nir_fs.rs `replaced_stores`), the last a
 /// look-up of `f` alone.
 const MATCHED: &[&str] = &["tex110"];
 

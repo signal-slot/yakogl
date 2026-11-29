@@ -69,8 +69,11 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_mat4_div", Lowered, &[]),
     ("hp_mat4_sub", Lowered, &[]),
     ("hp_pow", Refused(MIX), &[]),
-    ("hp_seq_bvec4", Refused(MIX), &[]),
-    ("hp_seq_vec4", Refused(MIX), &[]),
+    /* byte-equal since plan #387 mali-train-3c (mixprec2 M2-3: a store that
+     * is not live holds no value, and a read nothing uses is no read for
+     * the grafting, nir_fs.rs `grafted_locals`) */
+    ("hp_seq_bvec4", Lowered, &[]),
+    ("hp_seq_vec4", Lowered, &[]),
     ("hp_sin", Refused(MIX), &[]),
     ("hp_sqrt_float", Refused(MIX), &[]),
     ("hp_sqrt_vec4", Refused(MIX), &[]),
@@ -248,7 +251,6 @@ fn hp_pow() {
 /// A highp vec4, ivec4 and bvec4 sequence with no side effects
 /// (`operator.sequence.no_side_effects.highp_vec4_ivec4_bvec4_fragment`, step M2-4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_seq_bvec4() {
     mali_ref::assert_matches("deqp_mixres_hp_seq_bvec4");
 }
@@ -256,7 +258,6 @@ fn hp_seq_bvec4() {
 /// A highp vec4 sequence with no side effects
 /// (`operator.sequence.no_side_effects.highp_vec4_fragment`, step M2-4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_seq_vec4() {
     mali_ref::assert_matches("deqp_mixres_hp_seq_vec4");
 }

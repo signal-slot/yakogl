@@ -255,6 +255,9 @@ them is a board result.
    `hp_inout_param`, `hp_seq_bvec4`). So was mixprec2's `hp_out_param`
    at 8133663c (its note, M2-4). This is the cheapest step. tan, log and
    `hp_seq_vec4` follow in the same session if their words come.
+   Train 3c's M2-3 (plan #387 item mali-train-3c) made `hp_seq_vec4` and
+   `hp_seq_bvec4` byte-equal (`mali-mixprec2-lowering.md`, "M2-3 (landed
+   for `seq_side`)"): their tests are no longer ignored.
 3. **M2-4b (1)**: `lower-vsconst` landed (`acd108f9d`): the
    `add`/`sub`/`div` trees fold at fp32, their 9 cases compile at the tip,
    and `hp_mat3_add`, `hp_mat4_sub`, `hp_mat2_div` and `hp_mat4_div` are
