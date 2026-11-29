@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of a plan #387 item arithres-refs pair: dEQP-GLES2.functional.uniform_api.random.77, verbatim from the .qpa of deqp-gles2 (VK-GL-CTS 93bca01, modules/gles2/functional/es2fUniformApiTests.cpp), logged by tools/mali/deqp-host-measure.sh at 7183f6713, docs/notes/mali-arithres-lowering.md.
