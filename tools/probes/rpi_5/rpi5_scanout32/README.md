@@ -147,7 +147,10 @@ need every swap landed; otherwise `q4: no` names the first swap that did not:
 - `swap <k>: no vblank found (no FRCNT step (vblank) within the read bound), LPTRS not written`
   (the `dlswap swap<k> FAIL` line of `HVS6S_ERR_VBLANK`; the probe stops
   there and the log is judged, not incomplete),
-- `swap <k>: no u3 vblank line, vblank landing not shown` (an older probe).
+- `swap <k>: no u3 vblank line, vblank landing not shown` (an older probe),
+- `swap <k> failed (<error name>)`: any other `dlswap swap<k> FAIL` line (a
+  read-back, a restore word, ...) also makes q4 `no`, named when the checks
+  above found no failure.
 
 A line claiming `landed=yes` over fields that fail is refused too. The
 library's `dlswap vblank ...` and `dlswap lact-timing ...` records are shown
