@@ -480,6 +480,79 @@ No other byte-compare moved: every `tests/mali_deqp_*.rs` and
 (pins unchanged). `struct` and `api_float` of this family are as
 section 10 left them.
 
+## 12. What landed (lower-uniarray-rest)
+
+spike-uniarray-rest measured 'a uniform array' as the first refusal of 53
+cases at c04d3fde: array_in_struct 30, mat_array 21 and bool_array 2. Its
+patch admitted matrix arrays and added an `fmax` tree rule. Plan #387's
+mali-train-3b step VA2 (`docs/notes/mali-vsuarr-lowering.md` section 7)
+already landed the plain mediump matrix arrays (`init_mat4`, `mat4`,
+`mat3_part`, `unif2 arr_mat_array`), so this item adds what was still
+missing: the struct-member matrices (VA3) and the tree of a statement chain
+whose factors are products of different sizes. HOST-ONLY: the bytes were
+compared with the Mesa 26.2.1 drm-shim references. No board ran them.
+
+- **A struct's mediump matrix member** (`nir.rs` `member16`), an array or
+  not. Mesa's block holds it as fp32 words (lower_precision keeps a
+  struct's members fp32), and the mediump compares that read it narrow it.
+  Each aligned pair of a column is one `V2F32_TO_V2F16` (`MOV.i32 r0,
+  u6.w0`, `V2F32_TO_V2F16 r0, u5.w1, r0^`). The walk makes the narrowing
+  at the load and widens each lane with its own `f2f32` (left to `dce`),
+  the same way it handles an fp16 uniform. `vs_is_uniform16` and
+  `vs_vectorize16` take the narrowed pair as an fp16 uniform's word, which
+  gives `FADD_IMM.v2f16 r0, r0^, #pair`. `move_members16` puts a column's
+  narrowings together right before their first reader, where
+  lower_precision's one `f2fmp` of the column stands. The member's
+  precision comes from the interface (`mod.rs` `member_precision`, which
+  also reads nested struct bodies and arrays of structs:
+  `u_var.m1.ms2[0].mss0`). The vertex precision rule accepts such a matrix
+  member, and so does the link's probe of the vertex constants
+  (`lowered_vs_constants`). Without that, the varying stays interpolated
+  where Mesa loads it `.src_flat32`.
+- **The tree** (`mali/andtree.rs`, `nir.rs` `vs_model_tree`). A statement
+  chain `v *= compare_mat4(..); v *= compare_mat2(..)` is not the join of
+  each product's own tree. Mesa takes the first product apart:
+  `FMAX(FMAX(FMAX(m0, m1), c3), FMAX(c2, FMAX(c0, c1)))` (`unused_mat2`). In
+  a chain of eight (`struct_mat`) the later mat4s keep their own tree. That
+  follows from the order of `nir_algebraic_impl`'s worklist (last
+  instruction first, a replacement's users visited again at the end, its
+  new instructions only in the next run) and the rules nir_opt_algebraic.py
+  has for these products (:161, :292, :926, :980, :1163, :1679, :1695,
+  :2486). `andtree.rs` models exactly that on the GLSL front end's program
+  (each function's calls before the product of their results). The model
+  gives the tree and the order its `fmax`es stand among the compares, and
+  `vs_model_tree` builds the joins in that order, each one after the one
+  before it. The model was checked by hand against the trees of
+  `init_mat4`, `vsuniarr_mat4`, `unused_mat2`, `struct_mat` and
+  `nested_mat`. The walk records each expression product of fp16 compares
+  (`ExprProd`, `vs_note_expr`) so that the statement chain can take it
+  apart. A statement chain of fp16 compares with a product among its
+  factors uses the model. Any other chain keeps `vs_mask_tree`.
+- **Kept refused:** a mediump non-matrix float member read beside a
+  narrowed matrix member stays fp32 in this walk, where Mesa narrows it
+  lane by lane (`FADD.f32 r.h0`, `MKVEC.v2i16`). Such a shader is refused
+  with this text (`Nir::members16`) rather than compiled to other words.
+  That covers `vsuniarr2 struct_mat4_arr` (`float m0`) and
+  `struct_vec3_mat2` (`vec3 m0[1]`).
+
+Byte-equal now and un-ignored: `vsuarr init_struct_mat` and
+`init_nested_mat`, and `vsuniarr struct_mat`, `nested_mat` and
+`unused_mat2`. These references were drawn with their struct members set,
+so the tests compare with those values (`differences_members`). Still
+ignored in `tests/mali_deqp_vsuniarr2.rs`: `struct_mat4_arr` and
+`struct_vec3_mat2` (this text, the rule above); `struct_nested` (moved to
+"an integer or boolean value": `compare_bool` and `compare_ivec3` beside
+float compares in one chain); `mat2_struct`, `mat4_mixed` and `bvec3_part`
+(int and bool compares in a float chain, unchanged); `ivec3_part` (its
+fragment shader). No glmark2 verdict moves (`mali_glmark2_corpus` on the
+69-shader corpus; `MALI_GLMARK2_WRITE=1` leaves the fixture
+byte-identical), and no `tools/mali/corpus-verdicts.sh` verdict moves.
+
+Left: a mediump float or vector member narrowed lane by lane (the
+`members16` rule), and a mixed chain of float, int and bool compares under
+the model (`mat4_mixed`: the int and bool conditions join the `iand` tree
+as 32-bit booleans; the model would need `ieq`/`inot`/`umax` leaves).
+
 ## Open
 
 - ~~The exact generated GLSL of A-F is not read~~. The `indexing` and

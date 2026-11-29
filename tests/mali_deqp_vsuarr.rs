@@ -26,7 +26,8 @@
 //! | `init_struct_mat` | `{render,get_uniform}.array_in_struct.mat4_mat2_*` | 4 | a struct's `mat4 m2[3]`, `mat2 m3[3]` (fp32) |
 //! | `init_nested_mat` | `{render,get_uniform}.nested_structs_arrays.mat4_mat2_*` | 4 | a nested struct's mat4 array and struct array |
 //!
-//! Every byte-compare is `#[ignore]`d while the compiler refuses it;
+//! Every byte-compare was `#[ignore]`d while the compiler refused it (none
+//! is now, plan #377 lower-uniarray-rest);
 //! `references_load` and `refusals_pinned` run now. A lowering that takes a
 //! reference removes its `#[ignore]` and its pin and adds it to [`MATCHED`].
 //!
@@ -36,9 +37,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix.
-const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
-
 /// The references the compiler makes byte-equal: `init_bool` (the OR chain
 /// of the negated elements, nir.rs `vs_b2f_and`) and `init_int` (the later
 /// element first in the `umax`, nir.rs `vs_zero_and`), plan #377
@@ -46,15 +44,28 @@ const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 /// #387 mali-train-3b step VA1 (a vector's `==` cut last lane first, nir.rs
 /// `vs_reduce`, and the product's conditions joined as Mesa's selects are,
 /// `vs_mask_tree`); `init_mat4`, step VA2 (a plain mediump matrix array,
-/// nir.rs `matrix_array`, and `compare_mat4`'s products of products).
-const MATCHED: &[&str] = &["init_bool", "init_bvec4", "init_int", "init_ivec4", "init_mat4", "init_multi"];
+/// nir.rs `matrix_array`, and `compare_mat4`'s products of products);
+/// `init_struct_mat` and `init_nested_mat`, plan #377 lower-uniarray-rest (a
+/// struct's mediump matrix members narrowed pair by pair, nir.rs
+/// `member16`, and the chain's `fmax` tree from the model of Mesa's
+/// algebraic worklist, mali/andtree.rs).
+const MATCHED: &[&str] = &[
+    "init_bool",
+    "init_bvec4",
+    "init_int",
+    "init_ivec4",
+    "init_mat4",
+    "init_multi",
+    "init_nested_mat",
+    "init_struct_mat",
+];
 
 /// The references that compile now and still differ from Mesa's words.
 /// None.
 const DIFFERS: &[&str] = &[];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("init_struct_mat", UNIFORM_ARRAY), ("init_nested_mat", UNIFORM_ARRAY)];
+/// Every refused reference with its refusal. None.
+const REFUSED: &[(&str, &str)] = &[];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
@@ -170,19 +181,28 @@ fn init_multi() {
     mali_ref::assert_matches("deqp_vsuarr_init_multi");
 }
 
+/// A reference drawn with its struct members set (gl_ref.py
+/// `--uniform-values`, the FAU words 16 (k + 1) + c), compared with those
+/// values as `mali_ref::STRUCT_VALUES` does for the references it lists.
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
+
 /// A struct's mat4/mat2 members and member arrays against zero: 80 fp32
 /// words (FAU 11 to 90), each pair `MOV.i32` + `V2F32_TO_V2F16`, then the
-/// zero-compare `FMAX.v2f16` tree as `init_mat4`.
+/// zero-compare `FMAX.v2f16` tree of the eight statements, `compare_mat4`'s
+/// columns of the first taken apart and joined with the mat2's.
 #[test]
-#[ignore = "refused: a uniform array (a struct's mat4 and mat2 array members)"]
 fn init_struct_mat() {
-    mali_ref::assert_matches("deqp_vsuarr_init_struct_mat");
+    assert_matches_members("deqp_vsuarr_init_struct_mat");
 }
 
 /// The nested struct's mat4 array and struct array against zero: 96 fp32
 /// words (FAU 11 to 106), narrowed and reduced as `init_struct_mat`.
 #[test]
-#[ignore = "refused: a uniform array (a nested struct's mat4 array and struct array)"]
 fn init_nested_mat() {
-    mali_ref::assert_matches("deqp_vsuarr_init_nested_mat");
+    assert_matches_members("deqp_vsuarr_init_nested_mat");
 }

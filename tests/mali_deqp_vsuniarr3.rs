@@ -7,8 +7,10 @@
 //! and `deqp_unif2_*` leave out (they read every element of a mat4 array, or a
 //! mat3 element, or are struct members). The refusal is
 //! `MaliError::UniformArray`, in the vertex shader, for the highp one; at the
-//! tip `mat4_part`, `mat4_col` and `mat2_part` are byte-equal, `mat4_first`
-//! differs (word order), `mat4_mul` is refused by the fused multiply-add. The
+//! tip `mat4_part`, `mat4_col`, `mat2_part` and `mat4_first` are byte-equal
+//! (`mat4_first` since lower-uniarray-rest's `fmax` tree model, which orders
+//! its FADD_IMM words as Mesa does), `mat4_mul` is refused by the fused
+//! multiply-add. The
 //! matched ones run ([`MATCHED`]); the rest are `#[ignore]`d. `refusals_pinned` runs now and
 //! holds each refusal's exact text, so a lowering must move its pin.
 //!
@@ -36,12 +38,10 @@ const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 const FMA: &str = "a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
 
 /// The references the compiler makes byte-equal.
-const MATCHED: &[&str] = &["mat4_part", "mat4_col", "mat2_part"];
+const MATCHED: &[&str] = &["mat4_part", "mat4_col", "mat2_part", "mat4_first"];
 
-/// The references that compile with other words than Mesa's. `mat4_first`:
-/// the same words, Mesa orders the FADD_IMM of `u_var[0]`'s columns with the
-/// float's compares differently (words 0-2, 5-7, 10-12 of the varying).
-const DIFFERS: &[&str] = &["mat4_first"];
+/// The references that compile with other words than Mesa's (none now).
+const DIFFERS: &[&str] = &[];
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[("mat4_highp", UNIFORM_ARRAY), ("mat4_mul", FMA)];
@@ -109,7 +109,6 @@ fn mat2_part() {
 
 /// `uniform mediump mat4 u_var[3]` and a `float`: `u_var[0]` and the float.
 #[test]
-#[ignore = "differs: Mesa orders the FADD_IMM words differently"]
 fn mat4_first() {
     mali_ref::assert_matches("deqp_vsuniarr3_mat4_first");
 }

@@ -46,6 +46,7 @@
 /// ([`super::ir::MatOrder`]): Mesa's GLSL path, the shim reference's.
 pub const MAT_TIMES_VEC_ORDER: super::ir::MatOrder = super::ir::MatOrder::MesaGlsl;
 
+mod andtree;
 pub mod bir;
 pub mod blend;
 pub mod blend_nir;
@@ -1394,6 +1395,66 @@ fn uniform_precision(decls: &[super::reflect::UniformDecl<'_>], name: &str) -> O
     }
 }
 
+/// The declared precision of struct member `name` (`u_var.m1.ms2[0].mss0`)
+/// at any depth: the struct uniform's spelling holds its nested structs'
+/// bodies (reflect.rs `UniformDecl::ty`: `struct structType{mediump mat4
+/// m0;struct subStructType{mediump mat2 ms0;..} m1;..}`), an array's index
+/// left out of the path. For the vertex walk's mediump matrix members
+/// (nir.rs `member16`; deqp_vsuniarr_nested_mat), beside
+/// [`uniform_precision`], which looks up one level.
+fn member_precision(decls: &[super::reflect::UniformDecl<'_>], name: &str) -> Option<super::ast::Precision> {
+    use super::ast::Precision;
+    fn strip(seg: &str) -> &str {
+        seg.split_once('[').map_or(seg, |(b, _)| b).trim()
+    }
+    let mut path = name.split('.');
+    let base = strip(path.next()?);
+    let mut ty = decls.iter().find(|u| u.name == base)?.ty.trim();
+    let mut prec = None;
+    for seg in path {
+        let seg = strip(seg);
+        let body = ty.strip_prefix("struct ")?;
+        let open = body.find('{')?;
+        let close = body.rfind('}')?;
+        let body = &body[open + 1..close];
+        /* the members at depth 0, each `[prec] type name[n]` or `struct
+         * T{..} name[n]` */
+        let mut found = None;
+        let (mut depth, mut start) = (0i32, 0usize);
+        for (i, ch) in body.char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                ';' if depth == 0 => {
+                    let mem = body[start..i].trim();
+                    start = i + 1;
+                    let decl = mem.rsplit_once(|c: char| c == '}' || c.is_whitespace()).map_or(mem, |(_, d)| d);
+                    if strip(decl) == seg {
+                        found = Some(mem);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mem = found?;
+        if mem.starts_with("struct ") {
+            let end = mem.rfind('}')?;
+            ty = &mem[..=end];
+            prec = None;
+        } else {
+            prec = Some(match mem.split_whitespace().next()? {
+                "highp" => Precision::High,
+                "mediump" => Precision::Medium,
+                "lowp" => Precision::Low,
+                _ => Precision::Default,
+            });
+            ty = "";
+        }
+    }
+    prec
+}
+
 /// `gl_type` is not an int, uint or bool (scalar or vector) uniform: those
 /// are one 32-bit word at any precision (Mesa's `LowerPrecisionFloat16Uniforms`
 /// touches float uniforms only), so only a float one can make a highp shader
@@ -1510,7 +1571,18 @@ fn compile_stage<'s>(
         let fp16 = |name: &str| {
             precision.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
         };
-        let mut vs = nir::build(m, scratch, reads, moved, &fp16)?;
+        /* and a struct's mediump or lowp member, which the walk narrows
+         * where it is a matrix (nir.rs `member16`; its storage stays fp32,
+         * `fp16_uniform`) */
+        let fp16m = |name: &str| {
+            fp16(name)
+                || name.contains('.')
+                    && matches!(
+                        prec(name).or_else(|| member_precision(precision, name)),
+                        Some(Precision::Medium | Precision::Low)
+                    )
+        };
+        let mut vs = nir::build(m, scratch, reads, moved, &fp16m)?;
         marks.note(Table::NirNodes, vs.n);
         let ubo = select::UboLayout::vs(m, &vs)?;
         marks.note(Table::UboRows, ubo.rows());
@@ -1528,7 +1600,13 @@ fn compile_stage<'s>(
          * `s[0].b[1].b[0]` is another program): any other uniform not highp
          * has no reference */
         for u in m.uniforms.iter().filter(|u| ubo.word(u.dword_off).is_some()) {
-            let member = u.name.contains('.') && (prec(u.name).is_some() || !u.name.contains('['));
+            /* (a matrix member under an array of structs whose declaration
+             * [`member_precision`] reads, which the walk narrows: nir.rs
+             * `member16`, deqp_vsuniarr_nested_mat's `u_var.m1.ms2[0].mss0`) */
+            let member = u.name.contains('.')
+                && (prec(u.name).is_some()
+                    || !u.name.contains('[')
+                    || nir::matrix_cols(u.gl_type).is_some() && member_precision(precision, u.name).is_some());
             /* a bool has no precision (GLSL ES 1.00 section 4.5.2: the
              * qualifier applies to floats and ints) and is a 32-bit word
              * of 0 / ~0 in Mesa (`UniformBooleanTrue`), whatever the
@@ -2292,7 +2370,19 @@ fn lowered_vs_constants<'s>(
      * so none is refused for what it holds */
     let rw = glsl::passes(&l.module, false, &fp16, scratch).map_err(refused)?;
     let m = rw.map_or(l.module, |(instrs, shape)| shape.module(instrs, &l.module));
-    let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16).map_err(refused)?;
+    /* and a struct's mediump matrix members, as `compile_stage` gives them
+     * (nir.rs `member16`) */
+    let fp16m = |name: &str| {
+        fp16(name)
+            || name.contains('.')
+                && decls.as_ref().is_some_and(|d| {
+                    matches!(
+                        uniform_precision(d.uniforms, name).or_else(|| member_precision(d.uniforms, name)),
+                        Some(super::ast::Precision::Medium | super::ast::Precision::Low)
+                    )
+                })
+    };
+    let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16m).map_err(refused)?;
     if vs.consts.full() {
         return Err(refused(MaliError::VaryingNotFromAttribute));
     }

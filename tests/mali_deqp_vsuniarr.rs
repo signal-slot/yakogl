@@ -6,7 +6,7 @@
 //! refusal is `MaliError::UniformArray`, "a uniform array is not lowered
 //! yet", in the vertex shader: 193 board Fail at 8ff01055. The ones a
 //! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d with their
-//! refusal. `refusals_pinned` runs now and holds each refusal's exact text
+//! refusal (none since plan #377 lower-uniarray-rest). `refusals_pinned` runs now and holds each refusal's exact text
 //! (the vertex shader's: it is compiled first, and every fragment shader
 //! here is the varying alone), so a lowering must move its pin.
 //!
@@ -37,18 +37,20 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix.
-const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 /// The references the compiler makes byte-equal: the int and bool vector
 /// arrays, whose elements load since plan #377 spike-uniform-rest3 (nir.rs
 /// `array_element`) and whose compares plan #387 mali-train-3b lowers (a
 /// vector's `==` in nir.rs `vs_reduce`, the product of the compare results
 /// in `vs_mask_tree`).
-const MATCHED: &[&str] = &["bvec4", "ivec4", "mat4", "multi", "unused_bvec4"];
+/// `struct_mat`, `nested_mat` and `unused_mat2`, plan #377
+/// lower-uniarray-rest: a struct's mediump matrix members narrowed pair by
+/// pair (nir.rs `member16`) and the statement chain's `fmax` tree from the
+/// model of Mesa's algebraic worklist (mali/andtree.rs).
+const MATCHED: &[&str] =
+    &["bvec4", "ivec4", "mat4", "multi", "nested_mat", "struct_mat", "unused_bvec4", "unused_mat2"];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] =
-    &[("struct_mat", UNIFORM_ARRAY), ("nested_mat", UNIFORM_ARRAY), ("unused_mat2", UNIFORM_ARRAY)];
+/// Every refused reference with its refusal. None.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -107,21 +109,28 @@ fn multi() {
     mali_ref::assert_matches("deqp_vsuniarr_multi");
 }
 
+/// A reference drawn with its struct members set, compared with their
+/// values (as [`unused_bvec4`]).
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
+
 /// A struct's `mat4 m2[3]` and `mat2 m3[3]` behind `mat4 m0` and `mat2 m1`:
 /// fp32 members, 80 words in declaration order (FAU 11 to 90), each pair
 /// narrowed with `V2F32_TO_V2F16` before the fp16 compare tree.
 #[test]
-#[ignore = "refused: a uniform array (a struct's mat4 and mat2 array members)"]
 fn struct_mat() {
-    mali_ref::assert_matches("deqp_vsuniarr_struct_mat");
+    assert_matches_members("deqp_vsuniarr_struct_mat");
 }
 
 /// The nested struct's `mat4 ms1[2]` and its struct array `ms2[2]` (a mat4
 /// and a mat2 each): 96 fp32 words in declaration order, FAU 11 to 106.
 #[test]
-#[ignore = "refused: a uniform array (a nested struct's mat4 array and struct array)"]
 fn nested_mat() {
-    mali_ref::assert_matches("deqp_vsuniarr_nested_mat");
+    assert_matches_members("deqp_vsuniarr_nested_mat");
 }
 
 /// `unused_uniforms.bool_bvec4`: of `bool m0; bvec4 m1; bool m2[3]; bvec4
@@ -140,9 +149,9 @@ fn unused_bvec4() {
 }
 
 /// `unused_uniforms.mat4_mat2`: `m0` and `m3[1]` alone are read, 16 and 4
-/// fp32 words (FAU 11 to 30).
+/// fp32 words (FAU 11 to 30). Mesa's tree takes `compare_mat4(m0)` apart:
+/// `FMAX(FMAX(FMAX(m3c0, m3c1), c3), FMAX(c2, FMAX(c0, c1)))`.
 #[test]
-#[ignore = "refused: a uniform array (one mat2 element of a struct's array member read)"]
 fn unused_mat2() {
-    mali_ref::assert_matches("deqp_vsuniarr_unused_mat2");
+    assert_matches_members("deqp_vsuniarr_unused_mat2");
 }
