@@ -23,6 +23,11 @@
 #       exactly one build, and their ranges cover rows 0..N-1 with N the
 #       image count of tools/cts/am62p-gles3-tree.txt (no row twice). A row
 #       end may carry a re-split suffix (22a-22d): it counts for its row.
+#       The header counts base rows, a re-split row once (its parts named
+#       22a, 22b, ... or by '(22 re-split as 22a-22c)'), so when the table
+#       holds the parts as rows of their own (the generator made the
+#       re-split) N is the image count less the extra parts; a header that
+#       covers the full image count also passes (a table without the parts).
 #       With --sha, that one build is --sha.
 #   c2  no line of the TSV starts with 'NoResult'.
 #   c3  python3 tools/cts/gen-am62p-gles3-tree.py --check and --self-test
@@ -130,14 +135,27 @@ except OSError:
     out(False, "tools/cts/am62p-gles3-tree.txt does not exist")
 probs = []
 head = []
+parts = {}  # base row -> number of tree rows it was re-split into
 for l in lines:
     if not l.startswith("#"):
         break
     m = PAREN.match(l)
     if m:
+        try:
+            span = gles3_rows.parse_spec(m.group(1)[len("# rows "):])
+        except gles3_rows.RowsError:
+            span = None  # parse_head below reports the spec
         for item in m.group(2).split(","):
-            if not RESPLIT.match(item.strip()):
+            r = RESPLIT.match(item.strip())
+            if not r or r.group(1) != r.group(2) or r.group(1) != r.group(3):
                 probs.append("header %r: %r is not 'N re-split as Na-Nx'" % (l, item.strip()))
+                continue
+            base, k = int(r.group(1)), ord(item.strip()[-1]) - ord("a") + 1
+            if span is not None and (base, "") not in span:
+                probs.append("header %r: re-split row %d is outside its range" % (l, base))
+            if parts.get(base, k) != k:
+                probs.append("re-split row %d is named with %d and %d parts" % (base, parts[base], k))
+            parts[base] = max(parts.get(base, k), k)
         l = m.group(1) + m.group(3)
     head.append(l)
 try:
@@ -146,17 +164,34 @@ except gles3_rows.RowsError as e:
     out(False, "unreadable '# rows' header: %s" % e)
 if not parsed:
     out(False, "the TSV has no '# rows <a>-<b>: build <sha8>, run <date>' header line")
+# sub-rows named one by one ('# rows 22a: ...') are parts of a re-split row too
+labs = {}
+for keys, _b, _r in parsed:
+    for base, lab in keys:
+        if lab:
+            labs.setdefault(base, set()).add(lab)
+for base, ls in labs.items():
+    parts[base] = max(parts.get(base, 0), len(ls))
 builds = sorted({b.lower() for b in gles3_rows.builds(parsed)})
 if len(builds) != 1:
     probs.append("the header names %d builds (%s), not one" % (len(builds), ", ".join(builds)))
-cov = gles3_rows.coverage(n, parsed)
+# The header counts base rows: a re-split row counts once. When the generator
+# made the re-split, the table holds every part as a row of its own, so the
+# base rows are the table's rows less the extra parts; when the table predates
+# the re-split (the parts ran from a table never committed), they are the
+# table's rows. The two counts differ, so at most one can be covered exactly.
+extra = sum(k - 1 for k in parts.values() if k > 1)
+counts = [n - extra, n] if extra and n - extra > 0 else [n]
+covs = [(m, gles3_rows.coverage(m, parsed)) for m in counts]
+nbase, cov = next(((m, c) for m, c in covs if not any(c.values())),
+                  min(covs, key=lambda mc: len(mc[1]["missing"]) + len(mc[1]["past_tree"])))
 if cov["missing"]:
-    probs.append("rows %s of 0-%d have no header range" % (",".join(map(str, cov["missing"])), n - 1))
+    probs.append("rows %s of 0-%d have no header range" % (",".join(map(str, cov["missing"])), nbase - 1))
 if cov["incomplete"]:
     probs.append("rows %s are re-split with parts missing (a, b, ... without a gap)"
                  % ",".join(map(str, cov["incomplete"])))
 if cov["past_tree"]:
-    probs.append("rows %s are beyond the tree's %d rows" % (",".join(map(str, cov["past_tree"])), n))
+    probs.append("rows %s are beyond the tree's %d rows" % (",".join(map(str, cov["past_tree"])), nbase))
 if cov["duplicate"]:
     probs.append("rows %s are named by more than one range"
                  % ",".join(gles3_rows.key_str(k) for k in cov["duplicate"]))
@@ -164,6 +199,10 @@ if want and len(builds) == 1 and not (want.startswith(builds[0]) or builds[0].st
     probs.append("the build is %s, not %s" % (builds[0], want[:8]))
 if probs:
     out(False, "; ".join(probs), builds[0] if len(builds) == 1 else "-")
+if nbase != n:
+    out(True, "rows 0-%d of %d tree images (%s) come from build %s"
+        % (nbase - 1, n, ", ".join("%d re-split into %d" % (b, parts[b]) for b in sorted(parts)
+                                   if parts[b] > 1), builds[0]), builds[0])
 out(True, "rows 0-%d of %d tree images come from build %s" % (n - 1, n, builds[0]), builds[0])
 PYEOF
 )
