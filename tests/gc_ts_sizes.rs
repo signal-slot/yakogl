@@ -53,7 +53,7 @@ fn mesa_tile_size(mode: u32) -> u32 {
 
 /// etnaviv_resource.c:206-217 with no compression format and no modifier.
 fn mesa_mode(compress: bool, linear: bool, stride: u32) -> u32 {
-    if compress && (!linear || stride % 256 == 0) {
+    if compress && (!linear || stride.is_multiple_of(256)) {
         1
     } else {
         0
