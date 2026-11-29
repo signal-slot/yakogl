@@ -55,6 +55,8 @@
 # Check 68 runs common-row.py --self-test (the tool that prints the RESULTS.md
 # 'Common set' row, the README table cell and the website/data.js fields from
 # one board's common record), by exit status.
+# Check 72 runs common-images-fw-blob-selftest.sh (common-images.sh's AM62P
+# firmware-header step from PVR_FW_BLOB), by exit status.
 set -u
 
 HERE=$(dirname "$0")
@@ -1229,6 +1231,18 @@ if m3d_out=$(bash "$HERE/mip3-deqp-diff-selftest.sh" 2>&1); then
 else
     bad "mip3-deqp-diff-selftest.sh failed"
     printf '%s\n' "$m3d_out" | tail -8 | sed 's/^/        | /'
+fi
+
+# 72: common-images-fw-blob-selftest.sh, common-images.sh's AM62P firmware
+# header step (driver/src/fw/pvr_fw_blob.h from PVR_FW_BLOB) in scratch
+# checkouts; no Zephyr, no real blob. This row is its exit status.
+echo
+echo "== 72. common-images-fw-blob-selftest.sh"
+if cfb_out=$(sh "$HERE/common-images-fw-blob-selftest.sh" 2>&1); then
+    ok "common-images.sh: PVR_FW_BLOB copied when the header is missing, never overwritten, one error without it"
+else
+    bad "common-images-fw-blob-selftest.sh failed"
+    printf '%s\n' "$cfb_out" | tail -8 | sed 's/^/        | /'
 fi
 
 if [ "$fail" -eq 0 ]; then
