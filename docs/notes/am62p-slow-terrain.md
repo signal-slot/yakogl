@@ -48,6 +48,11 @@ scenes is fixed. They sit beside the earlier figures above: terrain 83.06
 ms at `6a7021ec`. Pictures at this commit: 27 of 33 match
 `tools/cts/glmark2-pictures.txt`, 6 differ (judged elsewhere).
 
+A second session of the same one-commit run (item am62p-common-pictures-3)
+re-ran this commit on the same board: score 489, terrain 79.96, shadow
+10.58 and refract 34.90 ms a frame, gl_test 50 of 50, 27 of 33 pictures.
+Recorded, not judged, as above.
+
 ## The host runs
 
 glmark2 `22c527cb` (`$CONNECTED_DEPS_DIR/glmark2-src`), the harness of
