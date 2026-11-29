@@ -36,16 +36,38 @@ frame counter was read. Since 152eebf4c the down waits where Linux's
 `dpu95_crtc_disable` does: bit 20 of `DISPIRQ0_INTERRUPTSTATUS0` (DPU +
 0x38102C), enabled and cleared in that block, `FGENABLE` = 0 with no `FGSLR`
 token. Both waits of the down (the sequence complete, then `FGENSTS`) read
-`FGTIMESTAMP` when they start and end, and either failure prints three lines
-(`board::verdin_imx95_lvds::log_stop_wait`, each under the 160-byte console
-line): `X12: <no SeqComplete0 | FrameGen0 still running> after N us (P
-polls): FGENABLE e FGENSTS s, DISPIRQ0 INTERRUPTSTATUS0 0x...`, `X12: frame
-counter A -> B (K frames): <frozen: the pixel clock is dead | moving:
-FrameGen0 still runs frames>` and `X12: FGTIMESTAMP 0x... (frame A line L)
--> 0x... (frame B line M)` and `X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x..., +0x2020 EXTDST0_STATIC 0x..., +0x2B0008 FGSTCTRL 0x...`. On success: `LVDS down: SeqComplete0 after N us
-(P polls, frame A -> B), FGENSTS stopped`, then `X12: FrameGen0 stopped after
-N us (P polls), frame counter A -> B (FGTIMESTAMP 0x... -> 0x...)`. Not yet
-run on the board (host-tested only).
+`FGTIMESTAMP` when they start and end. On the board the down still returned
+-116 (`SeqTimeout`) with `FGENSTS` 0x1, and the console cut the long error
+lines, so every line the down prints is now under 100 characters
+(`board::verdin_imx95_lvds::DIAG_LINE_MAX`), one value group per line. Either
+failure prints (`log_stop_wait`): `X12: <no SeqComplete0 | FrameGen0 still
+running> after N us (P polls)`, `X12: FGENABLE e FGENSTS s`, `X12: DISPIRQ0
+INTERRUPTSTATUS0 0x...`, `X12: frame counter A -> B (K frames)`, `X12:
+<frozen: the pixel clock is dead | moving: FrameGen0 still runs frames>`,
+`X12: FGTIMESTAMP start 0x... (frame A line L)`, `X12: FGTIMESTAMP end 0x...
+(frame B line M)`, `X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x...`, `X12:
+DPU+0x2020 EXTDST0_STATIC 0x...`, `X12: DPU+0x2B0008 FGSTCTRL 0x...`; the
+caller's last line is `X12: the down stopped: <SeqTimeout | NotStopped> (the
+wait: lines above)`. On success: `LVDS down: SeqComplete0 after N us (P
+polls)`, `LVDS down: frame A -> B, FGENSTS stopped`, then `X12: FrameGen0
+stopped after N us (P polls)`, `X12: frame counter A -> B`, `X12: FGTIMESTAMP
+0x... -> 0x...`.
+
+The DISPIRQ0 lock: before the block is written the down reads
+`DISPIRQ0_LOCKSTATUS` (DPU + 0x381004; hal_nxp `PERI_DISPLAY_SEERIS.h`:
+LockStatus bit 0, PrivilegeStatus bit 4, FreezeStatus bit 8; `LOCKUNLOCK` at
+0x381000 is write-only and never read), and it reads
+`DISPIRQ0_INTERRUPTENABLE0` back after enabling bit 20. It prints `X12:
+DISPIRQ0 LOCKSTATUS 0x...: <unlocked | locked>[, frozen]` and `X12: DISPIRQ0
+INTERRUPTENABLE0 0x... (wrote 0x00100000)` before FrameGen0 is stopped, and
+again as the last lines of a timeout's report. Linux never writes the
+`LOCKUNLOCK` key (NXP `dpu95-core.c` touches the block only at
+`INTERRUPTENABLE`, `INTERRUPTCLEAR` and `INTERRUPTSTATUS`), so a locked block
+is left locked and three error lines say so: that it is locked, that the
+`INTERRUPTCLEAR0`/`ENABLE0` writes are not taken, and that a SeqComplete0
+seen may be stale or never show. An unlocked block whose enable does not read
+back gets its own line. The lock handling and the short lines are not yet run
+on the board (host-tested only).
 
 **The board** (owner, 2026-11-24; this replaces the statement of
 2026-11-21 the X4 work was built on): a Toradex Verdin iMX95 module ("Toradex
