@@ -2434,6 +2434,10 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_native_switch_cach
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_native_switch_cache
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d
+# The dEQP texture.filtering.3d programs with native 3D on: one 3D smp, at
+# most 48 groups (#1285's cost pin); off it is the grid of slices.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_groups
 # A NPOT PowerVR cube map with a mip chain (dEQP-GLES3 texture.specification
 # *cube_57x57*): the GL core holds the chain packed (texture.rs
 # packed_npot_cube), every level lands where the descriptor the native
