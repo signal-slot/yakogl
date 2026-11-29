@@ -1985,11 +1985,15 @@ mod tests {
          * 2026-11-27 (plan #419 sched-pair, `PAIRING`): the shorter of the
          * packing before and the one with the accumulators kept for short
          * values, 989 words fewer (21_329 to 20_340; report-es2 18_686 to
-         * 17_839), no stage of any program longer. */
+         * 17_839), no stage of any program longer.
+         * 2026-11-28 (plan #419 noise-fix1, select.rs `step_compare`): a
+         * B2f of a comparison or of a Bnot of one (step()) is the
+         * comparison's flag and one select, 28 words fewer (20_340 to
+         * 20_312; report-es2 17_839 to 17_811). */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_839, 0x25af_2696_e5c5_fd7a)
+            (17_811, 0x549f_d118_4457_e891)
         } else {
-            (20_340, 0xa520_306c_9ab3_b5b6)
+            (20_312, 0x3f1a_3ef0_c577_bb79)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }
@@ -2011,6 +2015,31 @@ mod tests {
             for o in &ops {
                 std::println!("{o}");
             }
+        });
+    }
+
+    #[test]
+    fn step_is_one_comparison_and_a_select() {
+        /* step() is B2f(Bnot(Flt)) (builtin_call.rs) and float(bool) a B2f
+         * of the comparison: each is the comparison's flag push and a
+         * select of 1.0 or 0.0 (select.rs `step_compare`), with no NOT and
+         * no MOV.pushz of a bool made a value. Before plan #419
+         * noise-fix1 a step() was 7 operations: fcmp, mov 0, mov.ifa -1,
+         * not, mov.pushz, mov 0, mov.ifna 1.0. */
+        let fs = "precision mediump float; varying vec4 v_color; void main() { vec4 v = v_color; \
+                  gl_FragColor = vec4(step(v.x, v.y), float(v.z < v.w), step(0.5, v.z), 1.0); }";
+        with_program(PASSTHROUGH_VS, fs, Prim::Triangles, |p| {
+            let p = p.expect("compiles");
+            check_all(p);
+            let ops: Vec<String> = p.fs.code.instrs.iter().map(text).collect();
+            for o in &ops {
+                std::println!("{o}");
+            }
+            let n = |s: &str| ops.iter().filter(|o| o.contains(s)).count();
+            assert_eq!(n("fcmp"), 3, "one flag push per comparison");
+            assert_eq!(n("not"), 0, "no Bnot is made a value");
+            assert_eq!(n(".pushz"), 0, "no bool is tested against zero");
+            assert_eq!(n("mov.ifa") + n("mov.ifna"), 3, "one conditional write per select");
         });
     }
 
