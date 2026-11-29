@@ -1099,6 +1099,19 @@ private; `YakoglBackend` is not touched by any item).
 
 ## Session A: the run sheet
 
+**Session A (2026-11-29): the knob-on arm ran, measured on the Armadillo-X2.**
+The run is at origin/main `0951039c`, one three-scene glmark2 image with
+`CONFIG_GLMARK2_GC_TILED_RT=y`, read from the console. On against off
+(`7183f671`, 2026-11-28): terrain 153.017 against 153.233 ms a frame, shadow
+33.328 against 33.329, refract 46.545 against 46.602. The picture means match,
+and both runs pass with 0 GL errors, 0 GPU resets and 0 refused draws. W4 and
+W5 cost nothing on the board and gain nothing measurable. Details and the
+verdict line: `x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29".
+It is **not green** by the rule below. The lent machine's key does not
+survive the reset, so there is no `verdict=done`. There is no same-commit off
+arm and no gl_test cases 3, 44 or 169. W6 stays undecided, and W7 to W9 stay
+closed: TS with the MMU off is not answered.
+
 **Session A (2026-11-25): stopped, not run.** The podman container
 `slint-launcher` runs with autostart on, and `tools/board.sh x2 run` refuses a
 jump while a container runs; the plan's rules forbid stopping it and the owner
@@ -1357,3 +1370,8 @@ kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
   models 0.019 to 0.030 of them in `make_grid`'s order, which the model finds
   already at the per-pixel floor. Session A measures it on the board.
+  The knob-on arm of 2026-11-29 (`0951039c`) bounds it from above. Terrain
+  with W4 and W5 on is 0.2 ms faster than off (153.0 against 153.2 ms, a
+  different commit). The `gc frame` wait is 1.4 ms lower, about 1 % of it.
+  Early depth rejects too little to show in the frame, as the model said.
+  No counter of rejected fragments was read.
