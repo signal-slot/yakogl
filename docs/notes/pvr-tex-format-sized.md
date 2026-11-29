@@ -380,9 +380,9 @@ Two board steps are left:
    `rgba32f` lines become Pass, the 150 F1-F4 lines stay Pass, and the 16
    sRGB R8/RG8 lines stay `NotSupported`.
 2. **F6.** Run the gl_test check of section 3.3 to decide H1/H2/H3, then
-   land the matching fix with its host test and rerun row 39. Row 39 holds
-   both `texture.format.*` and `texture.wrap.*`, so the 4 + 36
-   `etc2_eac_srgb8_alpha8` lines are checked in the same image.
+   land the matching fix with its host test and rerun rows 39 and 41. Row
+   39 holds `texture.format.*` (the 4 lines) and row 41 `texture.wrap.*`
+   (the 36), so the 4 + 36 `etc2_eac_srgb8_alpha8` lines need both images.
 
 T-FORMAT is closed when both steps end with 0 lines. Row 39 also holds
 `texture.filtering.cube`, `texture.mipmap`, `texture.shadow` and
