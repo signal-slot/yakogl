@@ -1007,3 +1007,72 @@ first. Not covered by the tests: the descriptor layout of a mixed
 program (`bs51`'s smooth vec4 plus a flat word at byte 16);
 `tests/mali_ref` does not compare descriptors. No glmark2 verdict moved
 (`mali_glmark2_corpus` passes against the unchanged fixture).
+
+## Lowering: two varying lanes of equal value (item lower-equal-lanes, 2026-11-29)
+
+Plan #377, re-derived on the integration tip 7183f671 from spike-equal-lanes'
+handoff (its diff was not reachable whole) and section 5 of
+`mali-deqp-varylink2.md` (steps 2 and 3). Three changes:
+
+- **Equal lanes beside distinct lanes of one load** (`nir_fs.rs`
+  `convert_inputs16`). The link already laid such lanes out as one
+  (`FsConsts::class`, `layout`), but the fragment shader's mediump
+  conversion took only a varying whose lanes read are *all* one lane
+  (`swz_xx`) and refused the rest by name. Now each lane read that the
+  layout put on an earlier lane of the same load reads that lane's
+  conversion (`from`), and only the distinct lanes are converted, paired as
+  before. `in0.abba`: lanes 0 and 1 are one `V2F32_TO_V2F16`, lanes 3 and 2
+  read it. Equal lanes of two *varyings* stay refused (no reference;
+  `merged_lanes_of_a_result_check_without_a_reference_are_refused` now
+  asserts `in0.xxy` compiles and the two-varying form is refused).
+- **A mediump matrix varying stored with a constant lane** (`nir.rs` walk,
+  `matrix`). Each column is one `f2f32` of a vector to the link, so its
+  lanes resolve to the conversion's components: none is an equal class
+  (`lane_at`), none trips the `seen` check, and the constant lanes stay
+  stored (`kept`, as before). The GLSL linker packs the columns into one
+  varying (`packed:out0[0],out0[1]`). `mat2(in0)`: four stores `in0, 0.0,
+  0.0, in0`; `mat4(in0)`: sixteen. A matrix with no `kept` lane (an int's
+  `mat2(in0)`, whose `i2f` is one scalar) merges and propagates as any
+  varying does: one store, as Mesa's.
+- **A matrix column's conversion where the column is read** (`nir_fs.rs`
+  `convert_inputs16`, new `matrix` argument, `mod.rs` `matrix_inputs`: one
+  bit per fragment varying location that is a matrix column). The
+  conversion stands right before the column's first fp16 reader, at that
+  reader's key, not after the load (GLSL's `lower_precision` converts the
+  column inside the expression): the load, column 0's conversions and
+  subtraction, then column 1's. A lane of a later column that the link
+  merged into an earlier column's lane reads that column's conversion
+  (`int_to_mat2`'s diagonal).
+
+Results (`tests/mali_deqp_varylink2.rs`):
+
+| reference | before | now |
+|---|---|---|
+| `mediump_vec4_abba` (new test) | refused, equal | byte-equal |
+| `mediump_vec3_xyyx` (new test) | refused, equal | byte-equal |
+| `float_to_mat4` (new test) | refused, equal | byte-equal |
+| `swz_mixed` | refused, equal | byte-equal, un-ignored |
+| `mat2` | refused, equal | byte-equal, un-ignored |
+| `int_to_mat2` (new test) | refused, equal | compiles, differs (`DIFFERS`): the vertex program is Mesa's; the fragment shader pairs the loaded lane with the propagated 0.0 differently (Mesa: `U16_TO_U32` for column 0's `(x, 0.0)`, `MKVEC.v2i16` for column 1's `(0.0, x)`) |
+| `prec_mixed` | refused, equal | compiles, differs (`DIFFERS`): the sum of equal terms Mesa rewrites (misc family) |
+| `loop_bcast` | refused, equal | unchanged |
+
+`tests/mali_deqp_varylink2.rs` has a `DIFFERS` list and `differs_pinned`
+for the two that compile and differ. No glmark2 verdict moved
+(`mali_glmark2_corpus` against the unchanged fixture: 69 shaders, 52
+compiled, 31 of 31 pairs linked, 23 of 33 scenes compile-clean), so neither
+`tests/fixtures/mali_glmark2_verdicts.txt` nor
+`tools/mali/corpus-verdicts.txt` changed.
+
+**Part 4 of the spike (step 4: `loop_bcast`, a component of a vector op
+over a kept loop's phi) is not landed.** Its diff was not available, and the
+spike's own handoff says `loop_bcast` would then compile but differ until
+the kept loop's mediump scalar is carried as fp16 (lower-vsloop or its
+successor). It waits for that loop item, which should move `loop_bcast`
+from `PINS` to `DIFFERS` or to byte-equal. `fsload_dup_phi` (equal lanes out
+of `if` joins, `random.conditionals.combined.85`) stays refused and still
+has no reference.
+
+Left for lower-smallrest: it also edits `convert_inputs16`, which now takes
+`(f, matrix)`; the non-aligned swizzles (`yyw`, `bbg`, `aaag`) were not
+measured here.
