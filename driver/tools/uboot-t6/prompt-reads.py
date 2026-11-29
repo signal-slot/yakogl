@@ -672,6 +672,10 @@ class LeaseWalk:
 
     def walk(self, text):
         pre, entries, tail = lease_parse(text)
+        # As run, which starts to look for it at the autoboot line it stops:
+        # a 'Starting kernel' before the last autoboot line is an earlier boot.
+        stops = [i for i, line in enumerate(pre) if AUTOBOOT.decode() in line]
+        pre = pre[stops[-1] + 1:] if stops else pre
         if any(KERNEL.decode() in line for line in pre + [l for e in entries for l in [e[0]] + e[1]]):
             return self.stop(4, "the transcript holds 'Starting kernel' before any reset: Linux runs, nothing may be typed")
         if not entries:
@@ -1400,6 +1404,11 @@ def self_test():
     check(rc == 4 and out == "" and "Starting kernel" in err, "lease kernel: next exits 4, no command")
     rc, out, err = cli("record", tpath, os.path.join(tmp, "rec-kernel"))
     check(rc == 4 and not os.path.exists(os.path.join(tmp, "rec-kernel")), "lease kernel: record refuses, nothing written")
+    rc, out, err = next_of("Starting kernel ...\n[    0.0] Linux\nU-Boot SPL 2026.07\n"
+                           "Hit any key to stop autoboot:  1 \n=> ")
+    check(rc == 0 and out == "version\n", "lease kernel: an earlier boot's line before the autoboot stop is not this boot")
+    rc, out, err = next_of("Hit any key to stop autoboot:  0 \nStarting kernel ...\n=> ")
+    check(rc == 4 and out == "", "lease kernel: a prompt-like line after this boot's 'Starting kernel' is refused")
     rc, out, err = next_of("U-Boot 2026.07\nHit any key to stop autoboot:  1 ")
     check(rc == 4 and out == "" and "no U-Boot prompt" in err, "lease: no prompt yet, nothing is typed")
     rc, out, err = next_of("=> version\nU-Boot 2026.07\n")
