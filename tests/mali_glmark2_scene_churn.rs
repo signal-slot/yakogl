@@ -171,47 +171,35 @@ static OSAL: OsalOps = OsalOps {
 };
 
 /// The Mali's table with the stand-in's own entries (a draw that records, a
-/// heap base, no hardware to start or wait for).
+/// heap base, no hardware to start or wait for). The table is copied whole
+/// and the entries replaced, so a field added to `YakoglBackend` later keeps
+/// the Mali's value and this file still compiles.
 fn stand_in() -> &'static YakoglBackend {
-    let m = &yakogl_backend_mali;
-    Box::leak(Box::new(YakoglBackend {
-        name: m.name,
-        native_attrib_formats: m.native_attrib_formats,
-        rt_rgba8888_is_bgra: m.rt_rgba8888_is_bgra,
-        mip_level_align: m.mip_level_align,
-        compressed_blocks_in_rows: m.compressed_blocks_in_rows,
-        native_layered_textures: m.native_layered_textures,
-        front_facing_shader_variant: m.front_facing_shader_variant,
-        etc1_decoded_at_upload: m.etc1_decoded_at_upload,
-        init: Some(b_init),
-        shutdown: None,
-        draw: Some(b_draw),
-        flush: Some(b_ok),
-        finish: Some(b_ok),
-        finish_previous: None,
-        kick_id: None,
-        kick_pending: None,
-        heap_base: Some(b_heap_base),
-        counters: None,
-        texture_released: None,
-        surface_swapped: None,
-        texture_uploaded: None,
-        max_instance_divisor: m.max_instance_divisor,
-        wait_kick: None,
-        samples_texel_copies: m.samples_texel_copies,
-        attachment_gone: None,
-        depth_resolve: None,
-        query_begin: None,
-        query_end: None,
-        query_result: None,
-        generate_mipmap: m.generate_mipmap,
-        return_mipmap_chain: m.return_mipmap_chain,
-        linear_row_align: m.linear_row_align,
-        uniforms_host_only: m.uniforms_host_only,
-        ds_write: None,
-        stencil_resolve: None,
-        max_samples: m.max_samples,
-    }))
+    // SAFETY: the table is plain data (flags, limits and function pointers,
+    // no destructor), so a bitwise copy of the static is a second valid table.
+    let mut b = unsafe { core::ptr::read(&yakogl_backend_mali) };
+    b.init = Some(b_init);
+    b.shutdown = None;
+    b.draw = Some(b_draw);
+    b.flush = Some(b_ok);
+    b.finish = Some(b_ok);
+    b.finish_previous = None;
+    b.kick_id = None;
+    b.kick_pending = None;
+    b.heap_base = Some(b_heap_base);
+    b.counters = None;
+    b.texture_released = None;
+    b.surface_swapped = None;
+    b.texture_uploaded = None;
+    b.wait_kick = None;
+    b.attachment_gone = None;
+    b.depth_resolve = None;
+    b.query_begin = None;
+    b.query_end = None;
+    b.query_result = None;
+    b.ds_write = None;
+    b.stencil_resolve = None;
+    Box::leak(Box::new(b))
 }
 
 /// One context for the whole file; the tests take turns on it.
