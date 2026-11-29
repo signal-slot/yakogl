@@ -37,7 +37,7 @@ a matrix product.
 | `mat4_highp` | `highp mat4 u_var[3]` | `[1]` | refused: a uniform array is not lowered yet |
 | `mat4_col` | `mediump mat4 u_var[3]` | column `u_var[2][1]` only | byte-equal |
 | `mat2_part` | `mediump mat2 u_var[4]` | `[3]` | byte-equal |
-| `mat4_first` | `mediump mat4 u_var[3]`, `mediump float` | `[0]` and the float | differs: the vertex varying's FADD_IMM/FMAX words are ordered differently (words 0-2, 5-7, 10-12) |
+| `mat4_first` | `mediump mat4 u_var[3]`, `mediump float` | `[0]` and the float | byte-equal since lower-uniarray-rest (the `fmax` tree model of `mali/andtree.rs` orders the FADD_IMM/FMAX words as Mesa does); before it, words 0-2, 5-7, 10-12 of the varying were ordered differently |
 | `mat4_mul` | `mediump mat4 u_var[2]` | `gl_Position = u_var[1] * a_position` | refused: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet |
 
 Mesa 26.2.1 (G610 drm-shim, `deqp_ref.sh --instrument shim`) made all six.

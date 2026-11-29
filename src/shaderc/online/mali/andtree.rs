@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The `iand` tree Mesa's `nir_opt_algebraic` leaves of a product of
+//! compare results (dEQP's `v *= compare_mat4(..)` chains), as a model of
+//! the pass's worklist (nir_search.c `nir_algebraic_impl`, Mesa 26.2.1):
+//! every ALU instruction is visited last first; a replacement goes before
+//! the instruction it replaces, and only the users of its root are visited
+//! again, at the end of the list; the new instructions themselves wait for
+//! the next run. The rules are the few nir_opt_algebraic.py has for these
+//! products:
+//!
+//! * `fmul(a, 1.0)` is `fcanonicalize(a)` (:292), and an `fcanonicalize` of
+//!   a 16-bit value goes (:161);
+//! * `fmul(b2f(a), b2f(b))` is `b2f(iand(a, b))` (:1679), and `fmul(b2f(a),
+//!   b)` is `bcsel(a, fcanonicalize(b), 0.0)` (:1695);
+//! * `bcsel(a, b2f(b), 0.0)` is `b2f(bcsel(a, b, false))` (:926),
+//!   `bcsel(a, b, false)` is `iand(a, b)` (:980), and `bcsel(a, bcsel(b, c,
+//!   d), d)` of a select used once is `bcsel(iand(a, b), c, d)` (:2486);
+//! * `iand(flt(a, c), flt(b, c))`, the first used once, is `flt(fmax(a, b),
+//!   c)` (:1163).
+//!
+//! The program is the GLSL front end's: a function's calls all stand before
+//! the product of their results (`compare_vec4`'s four compares, then
+//! `fmul(fmul(fmul(x, y), z), w)`), and a statement `v *= f` is `fmul(v,
+//! f)` after `f`. The result is the `fmax` tree of the leaves and the order
+//! its nodes stand in among the leaves, which the back end keeps
+//! (deqp_vsuniarr_unused_mat2: `FMAX(c0, c1)` and `FMAX(c2, ..)` of
+//! `compare_mat4`'s columns after column 3, then the mat2's columns, then
+//! `FMAX(FMAX(m, c3), ..)`; checked against deqp_vsuarr_init_mat4,
+//! deqp_vsuarr_init_struct_mat and deqp_vsuniarr_nested_mat too).
+
+use super::MaliError;
+use crate::shaderc::online::arena::Arena;
+
+/// The instructions the model holds, the new ones included.
+pub const MAX_INS: usize = 4096;
+/// The worklist's entries (a ring).
+const MAX_WORK: usize = 8192;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Op {
+    /// A compare's leaf value (`src[0]` the leaf's index).
+    Leaf,
+    Flt,
+    B2f,
+    Fmul,
+    Fcanon,
+    Bcsel,
+    Iand,
+    Fmax,
+    Out,
+}
+
+const NONE: u16 = u16::MAX;
+const ONE: u16 = u16::MAX - 1;
+const ZERO: u16 = u16::MAX - 2;
+const FALSE: u16 = u16::MAX - 3;
+/// The compares' constant (one for all of them).
+const C: u16 = u16::MAX - 4;
+
+/// A constant operand, not an instruction.
+fn konst(v: u16) -> bool {
+    v >= C
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ins {
+    pub op: Op,
+    pub src: [u16; 3],
+}
+
+/// The model's program: instructions by id, `order` their program order.
+pub struct Model<'s> {
+    ins: &'s mut [Ins],
+    n: usize,
+    order: &'s mut [u16],
+    len: usize,
+    work: &'s mut [u16],
+    /// A per-instruction word the caller keeps (the back end's node of a
+    /// result).
+    pub tag: &'s mut [u32],
+}
+
+/// An operand of a final `fmax`: a leaf or another `fmax`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ref {
+    Leaf(u16),
+    Max(u16),
+}
+
+impl<'s> Model<'s> {
+    pub fn new(scratch: &Arena<'s>) -> Result<Model<'s>, MaliError> {
+        let oom = |_| MaliError::OutOfScratch;
+        Ok(Model {
+            ins: scratch.alloc_filled(MAX_INS, Ins { op: Op::Out, src: [NONE; 3] }).map_err(oom)?,
+            n: 0,
+            order: scratch.alloc_filled(MAX_INS, 0u16).map_err(oom)?,
+            len: 0,
+            work: scratch.alloc_filled(MAX_WORK, 0u16).map_err(oom)?,
+            tag: scratch.alloc_filled(MAX_INS, 0u32).map_err(oom)?,
+        })
+    }
+
+    /// Start a new program.
+    pub fn clear(&mut self) {
+        self.n = 0;
+        self.len = 0;
+    }
+
+    fn push(&mut self, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
+        if self.n >= MAX_INS {
+            return Err(MaliError::IntValue);
+        }
+        let id = self.n as u16;
+        self.ins[self.n] = Ins { op, src };
+        self.n += 1;
+        self.order[self.len] = id;
+        self.len += 1;
+        Ok(id)
+    }
+
+    /// A new instruction right before the one at order position `at`.
+    fn insert(&mut self, at: usize, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
+        if self.n >= MAX_INS {
+            return Err(MaliError::IntValue);
+        }
+        let id = self.n as u16;
+        self.ins[self.n] = Ins { op, src };
+        self.n += 1;
+        self.order.copy_within(at..self.len, at + 1);
+        self.order[at] = id;
+        self.len += 1;
+        Ok(id)
+    }
+
+    /// A compare's result: its leaf `k`, `flt` and `b2f`; the `b2f`.
+    pub fn leaf(&mut self, k: u16) -> Result<u16, MaliError> {
+        let l = self.push(Op::Leaf, [k, NONE, NONE])?;
+        let f = self.push(Op::Flt, [l, C, NONE])?;
+        self.push(Op::B2f, [f, NONE, NONE])
+    }
+
+    /// The constant 1.0 a statement chain starts from.
+    pub fn one(&self) -> u16 {
+        ONE
+    }
+
+    pub fn fmul(&mut self, a: u16, b: u16) -> Result<u16, MaliError> {
+        self.push(Op::Fmul, [a, b, NONE])
+    }
+
+    pub fn out(&mut self, v: u16) -> Result<u16, MaliError> {
+        self.push(Op::Out, [v, NONE, NONE])
+    }
+
+    fn pos(&self, id: u16) -> Option<usize> {
+        self.order[..self.len].iter().position(|&x| x == id)
+    }
+
+    /// Instruction `u` reads `id` (a leaf's operand is its index, no
+    /// instruction).
+    fn reads(&self, u: u16, id: u16) -> bool {
+        let i = self.ins[u as usize];
+        i.op != Op::Leaf && i.src.contains(&id)
+    }
+
+    fn users(&self, id: u16) -> usize {
+        self.order[..self.len].iter().filter(|&&u| self.reads(u, id)).count()
+    }
+
+    fn is(&self, v: u16, op: Op) -> bool {
+        !konst(v) && self.ins[v as usize].op == op
+    }
+
+    /// One `nir_algebraic_impl` run; true when it replaced something.
+    fn run(&mut self) -> Result<bool, MaliError> {
+        let mut progress = false;
+        let (mut head, mut tail) = (0usize, 0usize);
+        for k in (0..self.len).rev() {
+            self.work[tail] = self.order[k];
+            tail += 1;
+        }
+        let mut gone = [0u64; MAX_INS / 64];
+        while head != tail {
+            let id = self.work[head % MAX_WORK];
+            head += 1;
+            if gone[id as usize / 64] & (1 << (id % 64)) != 0 {
+                continue;
+            }
+            let Some(at) = self.pos(id) else { continue };
+            let Some(new) = self.rewrite(id, at)? else { continue };
+            /* the users of the replaced instruction read the new root and
+             * are visited again, in program order */
+            let mut k = 0;
+            while k < self.len {
+                let u = self.order[k];
+                if u != id && self.reads(u, id) {
+                    for s in self.ins[u as usize].src.iter_mut() {
+                        if *s == id {
+                            *s = new;
+                        }
+                    }
+                    if tail - head >= MAX_WORK {
+                        return Err(MaliError::IntValue);
+                    }
+                    self.work[tail % MAX_WORK] = u;
+                    tail += 1;
+                }
+                k += 1;
+            }
+            gone[id as usize / 64] |= 1 << (id % 64);
+            if let Some(p) = self.pos(id) {
+                self.order.copy_within(p + 1..self.len, p);
+                self.len -= 1;
+            }
+            progress = true;
+        }
+        Ok(progress)
+    }
+
+    /// The replacement of instruction `id` (at order position `at`), its
+    /// new instructions put before it: the value its users read now.
+    fn rewrite(&mut self, id: u16, at: usize) -> Result<Option<u16>, MaliError> {
+        let Ins { op, src: s } = self.ins[id as usize];
+        let src0 = |m: &Model<'_>, v: u16| m.ins[v as usize].src[0];
+        match op {
+            Op::Fcanon => Ok(Some(s[0])),
+            Op::Fmul => {
+                for (a, b) in [(0, 1), (1, 0)] {
+                    if s[b] == ONE {
+                        return Ok(Some(self.insert(at, Op::Fcanon, [s[a], NONE, NONE])?));
+                    }
+                }
+                if self.is(s[0], Op::B2f) && self.is(s[1], Op::B2f) {
+                    let (x, y) = (src0(self, s[0]), src0(self, s[1]));
+                    let i = self.insert(at, Op::Iand, [x, y, NONE])?;
+                    return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
+                }
+                for (a, b) in [(0, 1), (1, 0)] {
+                    if self.is(s[a], Op::B2f) {
+                        let c = src0(self, s[a]);
+                        let f = self.insert(at, Op::Fcanon, [s[b], NONE, NONE])?;
+                        return Ok(Some(self.insert(at + 1, Op::Bcsel, [c, f, ZERO])?));
+                    }
+                }
+                Ok(None)
+            }
+            Op::Bcsel => {
+                if self.is(s[1], Op::B2f) && s[2] == ZERO {
+                    let b = src0(self, s[1]);
+                    let i = self.insert(at, Op::Bcsel, [s[0], b, FALSE])?;
+                    return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
+                }
+                if s[2] == FALSE {
+                    return Ok(Some(self.insert(at, Op::Iand, [s[0], s[1], NONE])?));
+                }
+                if self.is(s[1], Op::Bcsel) && self.users(s[1]) == 1 && self.ins[s[1] as usize].src[2] == s[2] {
+                    let inner = self.ins[s[1] as usize].src;
+                    let i = self.insert(at, Op::Iand, [s[0], inner[0], NONE])?;
+                    return Ok(Some(self.insert(at + 1, Op::Bcsel, [i, inner[1], s[2]])?));
+                }
+                Ok(None)
+            }
+            Op::Iand => {
+                for (a, b) in [(0, 1), (1, 0)] {
+                    let (x, y) = (s[a], s[b]);
+                    if self.is(x, Op::Flt) && self.is(y, Op::Flt) && self.users(x) == 1 {
+                        let mx = self.insert(at, Op::Fmax, [src0(self, x), src0(self, y), NONE])?;
+                        return Ok(Some(self.insert(at + 1, Op::Flt, [mx, C, NONE])?));
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Instructions nothing reads leave (`nir_opt_dce` between the runs).
+    fn dce(&mut self) {
+        loop {
+            let mut changed = false;
+            let mut k = 0;
+            while k < self.len {
+                let id = self.order[k];
+                if self.ins[id as usize].op != Op::Out && self.users(id) == 0 {
+                    self.order.copy_within(k + 1..self.len, k);
+                    self.len -= 1;
+                    changed = true;
+                } else {
+                    k += 1;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
+    /// The runs until none replaces anything (nir_opt_algebraic in the
+    /// optimisation loop). Err: the products did not end as one `fmax`
+    /// tree of the leaves under one `flt` ([`Model::root`]).
+    pub fn solve(&mut self) -> Result<Ref, MaliError> {
+        for _ in 0..32 {
+            if !self.run()? {
+                break;
+            }
+            self.dce();
+        }
+        self.root().ok_or(MaliError::IntValue)
+    }
+
+    fn as_ref(&self, v: u16) -> Option<Ref> {
+        if konst(v) {
+            return None;
+        }
+        match self.ins[v as usize] {
+            Ins { op: Op::Leaf, src } => Some(Ref::Leaf(src[0])),
+            Ins { op: Op::Fmax, src } => {
+                self.as_ref(src[0])?;
+                self.as_ref(src[1])?;
+                Some(Ref::Max(v))
+            }
+            _ => None,
+        }
+    }
+
+    /// The tree under the output's `b2f(flt(..))`.
+    fn root(&self) -> Option<Ref> {
+        let out = self.order[..self.len].iter().copied().find(|&i| self.ins[i as usize].op == Op::Out)?;
+        let b = self.ins[out as usize].src[0];
+        if !self.is(b, Op::B2f) {
+            return None;
+        }
+        let f = self.ins[b as usize].src[0];
+        if !self.is(f, Op::Flt) {
+            return None;
+        }
+        self.as_ref(self.ins[f as usize].src[0])
+    }
+
+    /// The program's leaves and `fmax`es in their order: (instruction id,
+    /// the item), an `fmax`'s two operands.
+    pub fn items(&self) -> impl Iterator<Item = (u16, Ref, Option<(Ref, Ref)>)> + '_ {
+        self.order[..self.len].iter().filter_map(move |&id| match self.ins[id as usize] {
+            Ins { op: Op::Leaf, src } => Some((id, Ref::Leaf(src[0]), None)),
+            Ins { op: Op::Fmax, src } => Some((id, Ref::Max(id), Some((self.as_ref(src[0])?, self.as_ref(src[1])?)))),
+            _ => None,
+        })
+    }
+}
