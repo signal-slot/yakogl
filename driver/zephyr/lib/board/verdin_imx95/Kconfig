@@ -6,8 +6,12 @@
 # on a board yet (docs/standalone-boot.md, "Toradex Verdin iMX95").
 
 config YAKOGL_VERDIN_IMX95
-	def_bool BOARD_VERDIN_IMX95
+	def_bool BOARD_VERDIN_IMX95 && SOC_MIMX9596_A55
 	help
+	  The A55 cluster's glue only: BOARD_VERDIN_IMX95 is the whole board,
+	  and an image for its Cortex-M7 (verdin_imx95/mimx9596/m7, a variant
+	  another module adds to the board) has none of this and must not
+	  build the aarch64 drivers crate.
 	  verdin_imx95.c: the end of a run, verdin_imx95_reset()
 	  (verdin_imx95.h: PSCI SYSTEM_RESET to TF-A), and a lifetime timer
 	  that takes it after YAKOGL_VERDIN_IMX95_LIFETIME_S.

@@ -1,0 +1,5 @@
+board:
+  extend: verdin_imx95
+  variants:
+  - name: ddr
+    qualifier: mimx9596/m7

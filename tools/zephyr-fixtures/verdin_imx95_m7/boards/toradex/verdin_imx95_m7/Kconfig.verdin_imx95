@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+config BOARD_VERDIN_IMX95
+	select SOC_MIMX9596_M7 if BOARD_VERDIN_IMX95_MIMX9596_M7 || BOARD_VERDIN_IMX95_MIMX9596_M7_DDR
