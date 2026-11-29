@@ -392,4 +392,29 @@ are O4 to O8 of section 5; each has its own commit. Every
   adds the constants with two `FADD_IMM.v2f16`, where Mesa has one
   `FADD.v2f16 r0, u2.w1, r0^.neg`, and the loads stand in another order.
   Both stay refused with the operand-form text.
+- **O6** (class NM). `matneg_mat3` differed from Mesa in two things. The
+  gate: `Neg@AddA` and `Mk@NegSrc` are admitted when the colour is the
+  sums of a varying's negated lanes with a cross-slot column pair
+  (`negated_lane_sum`; the measured shape is `-mat3`, whose second column
+  straddles two slots; a `mat2` or `mat4` has no such pair and keeps its
+  refusal). The order: a matrix varying's columns are one variable, so all
+  its loads and their conversions stand where its first column is read
+  (`layout`'s `first_read`), before the first negation's
+  `MKVEC.v2i16 r5, r1.h1, r2.h0`; the third slot's load stood after that
+  `MKVEC` before. Byte-equal: `deqp_opform_matneg_mat3`.
+- **Not landed: O4** (class MM: `min_vec3`, `clamp_vec3_float`). They stop
+  in `vectorise`'s `Fmax | Fmin` arm (a bound pair that is no constant).
+  Mesa's words take each operand's half from another conversion
+  (`FMIN.v2f16 r1, r1^.h00, r2.h11`, `FMIN.v2f16 r0, r0^.h11, r2^.h00`):
+  that is the per-read lane regrouping of O1 (section 5's note), which is
+  not in the tree, so the arm cannot give Mesa's words yet. Not attempted
+  beyond locating the site.
+- **Not landed: O5** (class BM: `conv_vec3`), which stops in `lane_tree`'s
+  `B2f` arm, and **O7** (class IF: `ret_dynamic`), which stops in
+  `cmp_node`. Each needs a new arm (the `LSHIFT_AND.v2i16` of 16-bit masks
+  read by `MUX.v2i16`; a compare whose operand is a sum taken as a source
+  modifier, and `CSEL.u32` on the fp32 varying words narrowed after). Not
+  attempted in this item.
+- `rnd_swz4` of `tests/mali_deqp_mixprec2.rs` reaches this text since
+  mixprec2 M2-1 (`Mk@AddA` and `Op@AddB` at the gate: O1's and O2's forms).
 
