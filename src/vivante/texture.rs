@@ -327,6 +327,19 @@ pub fn descriptor_swizzle(fmt: &GcTexfmt, t: &GlesTextureBind) -> [u32; 4] {
     })
 }
 
+/// Seamless cube-map filtering in this build's context: CONFIG1's
+/// SEAMLESS_CUBE_MAP goes on a cube map's descriptor in an ES 3.0 build only.
+/// ES 3.0 3.8.11 filters across face edges; ES 2.0 3.7.5 selects one face and
+/// filters within it, with the face's wrap modes. Mesa turns it on in a GLES 3
+/// context only (main/version.c, `CubeMapSeamless = _mesa_is_gles3(ctx)`), and
+/// dEQP-GLES2's references filter seamlessly only for an ES 3.0-capable
+/// context (es2fVertexTextureTests.cpp, `seamlessCubeMap = m_isES3Capable`).
+/// An ES 2.0 build (`report-es2`) is not one: with the bit set the GC7000UL
+/// failed 17 linear-filtered cube cases of the dEQP-GLES2 tree at b8b50d7f
+/// (measured on the Armadillo-X2). The Mali's `frame::SEAMLESS_CUBE_MAP` is
+/// the same rule.
+pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
+
 /// TEXDESC_CONFIG0, CONFIG1 and CONFIG2 of a binding: type, format,
 /// addressing, swizzle, array bit and the integer sign. `tiled` is the
 /// addressing of what is sampled (a block format, or the tiled copy).
@@ -384,8 +397,9 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
          * shared with the adjacent face, so filtering that reaches past an
          * edge samples the neighbouring face, not the edge texel again.
          * The GC7000UL does this when CONFIG1's SEAMLESS_CUBE_MAP bit is
-         * set; without it a cube filtered near an edge comes back wrong. */
-        | if t.type_ == GLES_TEXTYPE_CUBE { GC_TEXDESC_SEAMLESS_CUBE_MAP } else { 0 }
+         * set; without it a cube filtered near an edge comes back wrong.
+         * An ES 2.0 build filters within the one face ([`SEAMLESS_CUBE_MAP`]). */
+        | if t.type_ == GLES_TEXTYPE_CUBE && SEAMLESS_CUBE_MAP { GC_TEXDESC_SEAMLESS_CUBE_MAP } else { 0 }
         | texdesc_halign(0);
     [config0, config1, GC_TEXDESC_CONFIG2_BASE | fmt.config2]
 }
