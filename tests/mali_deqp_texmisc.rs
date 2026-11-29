@@ -96,8 +96,10 @@ fn texmisc_tk_rnd_bias_two() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_two");
 }
 
+/// Its biased and projected look-ups are in `gl_FragColor` stores a later
+/// one replaces (plan #387 mali-train-3c, mixprec2 M2-1: nir_fs.rs
+/// `replaced_colour_stores`).
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
 fn texmisc_tk_rnd_bias_proj() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_proj");
 }
@@ -159,7 +161,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_texmisc_tk_rnd_proj_sum", TEX_KIND),
     ("deqp_texmisc_tk_rnd_bias_fragcolor", TEX_KIND),
     ("deqp_texmisc_tk_rnd_bias_two", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_bias_proj", TEX_KIND),
     ("deqp_texmisc_tk_rnd_cube_bias", TEX_KIND),
     ("deqp_texmisc_fcm_int_to_float", FRAG_COORD),
     ("deqp_texmisc_fcm_ivec2_to_vec2", FRAG_COORD),
@@ -169,8 +170,8 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_texmisc_fcm_eval_order", FRAG_COORD),
 ];
 
-/// The references that compile byte-equal (their tests run): none yet.
-const MATCHED: &[&str] = &[];
+/// The references that compile byte-equal (their tests run).
+const MATCHED: &[&str] = &["deqp_texmisc_tk_rnd_bias_proj"];
 
 #[test]
 fn refusals_pinned() {

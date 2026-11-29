@@ -344,3 +344,40 @@ tools/mali/g310_check.sh --scratch "$TMPDIR/g310" 'deqp_mixprec2_*'
 # the first "refused this" line after each "Test case" line)
 tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS-host" --cases <list> --out "$TMPDIR/hm"
 ```
+
+## 6. Landed (plan #387, item `mali-train-3c`)
+
+HOST-ONLY: byte-compares against the references, no board run.
+
+### M2-1 (landed)
+
+`nir_fs.rs` `live_values` (the walk's `ir_live` and the link's
+`mod.rs` `live_varying_loads`): a colour store among `main`'s own
+statements that a later one replaces before anything reads the colour is
+dead (`replaced_colour_stores`). A colour store is a `StoreOutput`, or,
+when the shader reads `gl_FragColor` back (the front end then holds it in a
+local), a whole store of that local. A load only a replaced store reads is
+no read, so the pass runs to a fixed point (`rnd_sconv36`'s
+`gl_FragColor = gl_FragColor`). An `if`, a loop, a jump or a discard ends
+every pending store.
+
+The zero half of section 4 was not a FAU zero: ours was `0x8000`, the
+`-0.0` of the constant product `-0.75 * float(0)`. Mesa's lane is `+0.0`
+(`fmul(a, 0.0)` runs on the scalarised lane, since the operation has a lane
+that is no constant and GLSL folds none of it), so the walk's fp32 arm now
+gives a constant's product by a constant zero `+0.0`, and the half is the
+inline `0x0`.
+
+- Byte-equal: `rnd_sconv36`.
+- `rnd_swz4` now refuses with the operand-form text and `rnd_tex140` with
+  the `gl_FragColor` lane text, as forecast. Both stay ignored.
+- Other tests the step moves (each updated in the same commit):
+  byte-equal `deqp_constprod_constchain_fs`,
+  `deqp_texmisc_tk_rnd_bias_proj`, `deqp_varyload_tex110`,
+  `deqp_cfold2_random_mixed_rcp16` and eight `deqp_newtext_link_*`
+  (`mali-newtext-lowering.md` 3.2, with the two fragment fixes they needed);
+  to a later refusal `deqp_arith_random_{frcp,fsin}_fs_mediump`,
+  `deqp_fsintres_rnd_sconv68`, `deqp_intrnd_{trunc_atan,dead_bool_cmp}_fs`,
+  `deqp_kfold_c_expr58_fs`, `deqp_misc2_algebraic_random13`.
+- No reference compiles with other words than Mesa's after the step (every
+  `tests/mali_*.rs` target and `cargo test --lib mali` were run).

@@ -54,7 +54,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("c_cmp29_fs", TEXT_LANECYCLE),
     ("c_conv29_fs", TEXT_LANECYCLE),
     ("c_conv74_fs", TEXT_LANECYCLE),
-    ("c_expr58_fs", TEXT_LANECYCLE),
+    /* its straddling constant pair is one pair since plan #387
+     * mali-train-3c (mixprec2 M2-1, nir_fs.rs `walk_nodes`' `straddles`):
+     * the varying conversions are next */
+    ("c_expr58_fs", TEXT_LOAD),
     ("k2_chain_cond_vs", TEXT_CONST),
     ("k2_chain_conv_combined", TEXT_CONST),
     ("k2_chain_swizzle_fs", TEXT_CONST),
@@ -80,6 +83,7 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
+const TEXT_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
