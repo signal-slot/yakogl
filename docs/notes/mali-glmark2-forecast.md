@@ -43,7 +43,7 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `5a24fedb` (main, 2026-11-28, after the vsuarr and vsunif items; the verdicts equal those at `14e7a742`; host only, glmark2 `22c527cb`,
+Re-measured at `14a8225c1` (main, 2026-11-29; `tests/mali_glmark2_corpus.rs` over the corpus, 69 shaders, 52 compile, 31 programs link, equal to `tests/fixtures/mali_glmark2_verdicts.txt`, and equal to those at `5a24fedb`; host only, glmark2 `22c527cb`,
 `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
 all 33 scenes). `clean` = every shader compiles; that says nothing about the
 picture. The codes are section 2's. A stage gives its first refusal only.
@@ -55,7 +55,7 @@ picture. The codes are section 2's. A stage gives its first refusal only.
 | 8 | `shading:shading=cel` | refused | FS `fea0` `ARITH_CONST` |
 | 10 | `bump:bump-render=normals` | refused | FS `487d` `TEX_SWIZZLE` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
-| 20 | `ideas:speed=duration` | refused | FS `c565` `FS_OPERAND` |
+| 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
 | 21 | `jellyfish` | refused | VS `08a2` `ARITH_CONST` |
 | 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26`, `e043`, `bdfd`, `bbba`, `8c86` `TEX_MULTI` |
 | 23 | `shadow` | refused | FS `cf4b` `FRAGCOLOR_LANE` |
@@ -84,14 +84,14 @@ later one).
 | `ARITH_CONST` | a constant product in a shape Mesa's algebraic rules move or fold | FS `8a64` `fea0` `3fae`; VS `08a2` | 7, 8, 21, 24 | 3 (7, 8, 24) |
 | `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `e043` `bdfd` `bbba` `8c86` | 11, 22 | 1 (11) |
 | `TEX_SWIZZLE` | a texture result's lanes other than its own pairs in order | FS `487d` | 10 | 1 |
-| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `c565` | 20 | 1 |
-| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `cf4b` | 23 | 1 |
+| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `c565` | 20 | 0 (with `1aca`) |
+| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `cf4b` `1aca` | 20, 23 | 1 (23) |
 | `LOOP_FP16` | a loop Mesa keeps (a run-time bound) in a mediump fragment shader | FS `3678` | 32 | 1 |
 | `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
 
 Order of scenes unblocked (greedy, arithmetic of the table, not a
 measurement): `ARITH_CONST` 7, 8, 24 (26 clean); `TEX_MULTI` 11 (27);
-`TEX_SWIZZLE` 10 (28); `FS_OPERAND` 20 (29); `FRAGCOLOR_LANE` 23 (30);
+`TEX_SWIZZLE` 10 (28); `FRAGCOLOR_LANE` 23 (29); `FRAGCOLOR_LANE` + `FS_OPERAND` 20 (30);
 `LOOP_FP16` 32 (31); then 21 (`08a2`) and 22 (`ARITH` and `TEX_MULTI`) for 33.
 
 ## 3. What the host harness shows past the compiler
