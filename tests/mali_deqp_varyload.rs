@@ -25,7 +25,7 @@
 //!
 //! Not drawn (no reference): comparison_ops.fragment.15, swizzle.fragment.{15,36},
 //! conditionals.fragment.75, scalar_conversion.{fragment,combined}.65: the
-//! eight shapes above are the cap. Every reference is refused, so its test is
+//! eight shapes above are the cap. A refused reference's test is
 //! `#[ignore]`d and [`refusals_pinned`] (running) holds its refusal and
 //! checks that every `deqp_varyload_*` reference on disk is listed. The
 //! lowering that lifts one (plan #402 item `lower-mixprec3`) removes its
@@ -39,8 +39,11 @@ mod mali_ref;
 
 const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 
-/// The references byte-equal now, their tests running.
-const MATCHED: &[&str] = &[];
+/// The references byte-equal now, their tests running. `tex110` since plan
+/// #387 mali-train-3c (mixprec2 M2-1): three of its four `gl_FragColor`
+/// stores are replaced (nir_fs.rs `replaced_colour_stores`), the last a
+/// look-up of `f` alone.
+const MATCHED: &[&str] = &["tex110"];
 
 /// Every refused reference with its whole refusal text.
 const REFUSED: &[(&str, &str)] = &[
@@ -51,7 +54,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("cond19", LOAD),
     ("swz41", LOAD),
     ("basic8", LOAD),
-    ("tex110", LOAD),
 ];
 
 #[test]
@@ -119,7 +121,6 @@ fn basic8() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn tex110() {
     mali_ref::assert_matches("deqp_varyload_tex110");
 }

@@ -48,7 +48,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_vec4_dyn_dyn", TEXT_ARITH),
     ("idx_vec4_dyn_loop", TEXT_ARITH),
     ("inter_85", TEXT_CONTROL_FLOW),
-    ("rnd_sconv68", TEXT_INT),
+    /* past its replaced `gl_FragColor` stores (plan #387 mali-train-3c,
+     * mixprec2 M2-1, nir_fs.rs `replaced_colour_stores`): the last store's
+     * lanes */
+    ("rnd_sconv68", TEXT_FRAGCOLOR),
     ("vcomb_int_bool_bvec2", TEXT_INT),
 ];
 
@@ -58,6 +61,8 @@ const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet"
 const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 /// `inter_85` past its integer values (report-draft-2): its `if`.
 const TEXT_CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+const TEXT_FRAGCOLOR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).

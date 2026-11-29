@@ -3475,6 +3475,23 @@ impl<'s> Fs<'s> {
                 let Some((_, [b, ..])) = self.alu_of(q) else { return Err(MaliError::Defect(Defect::IrIndex)) };
                 self.int32(Alu::Isub, [p, b, u], at)
             }
+            /* `(x + #b) + #c` is `x + (b + c)`: nir_opt_algebraic.py's
+             * reassociation of the constants of an add chain (`iadd(#a,
+             * iadd(b(is_not_const), #c))`), the constants' sum folded
+             * (deqp_newtext_link_cmp41's `int(j) - -7 - 6`, one
+             * `IADD_IMM.i32 r0, r0^, #0x1`) */
+            AluOp::Iadd
+                if matches!((self.alu_of(p), q), (Some((Alu::Iadd, [x, Val::Const(_), _])), Val::Const(_))
+                    if !matches!(x, Val::Const(_)) && int(self, x) && !self.mask_lane(x)) =>
+            {
+                let (Some((_, [x, Val::Const(b), _])), Val::Const(c)) = (self.alu_of(p), q) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                match b.wrapping_add(c) {
+                    0 => Ok(x),
+                    k => self.int32(Alu::Iadd, [x, Val::Const(k), u], at),
+                }
+            }
             AluOp::Iadd if int(self, p) && int(self, q) => self.int32(Alu::Iadd, [p, q, u], at),
             /* `--x` / `x--` of a run-time int: `iadd(x, -1)`, whose constant
              * [`Fs::mask_lane`] takes for a `true` (deqp_fsint_predec_effect_
@@ -5462,23 +5479,125 @@ impl<'s> Fs<'s> {
 /// a later one overwrites stays live), so it keeps at least what Mesa
 /// keeps; what it drops no output depends on (deqp_mixcol_f2i_seq's
 /// `in0 + vec4(in1)`, the sequence's first operand; deqp_mixcol_f2i_dead's
-/// `int d = int(e) - int(i)`, never read).
+/// `int d = int(e) - int(i)`, never read). A colour store of `main`'s own
+/// statement list that a later one replaces before anything reads the
+/// colour ([`replaced_colour_stores`]) is none: Mesa's
+/// `nir_lower_vars_to_ssa` leaves it no use and `nir_opt_dce` drops what
+/// only it read (deqp_mixprec2_rnd_sconv36's `gl_FragColor = (s) * (r)` and
+/// the two stores after it: the program is the last store's alone). A load
+/// only a replaced store read is no read, so the two are found to a fixed
+/// point.
 fn ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliError> {
-    let oom = |_| MaliError::OutOfScratch;
-    let live = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
-    let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
-    for (l, op) in live.iter_mut().zip(m.instrs) {
-        *l = matches!(op, ir::Op::StoreOutput { .. } | ir::Op::Discard);
-    }
-    for n in m.nodes {
-        if let Node::If { cond, .. } = n {
-            if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                *l = true;
+    live_values(m, scratch, true, |_| false).ok_or(MaliError::OutOfScratch)
+}
+
+/// The liveness of [`ir_live`], one flag per value of module `m`, `None`
+/// when `scratch` is full: seeded by the output stores, the `if`
+/// conditions and (`discards`) the discards; a live value that `folded` is
+/// true of reads none of its sources. The link's reads
+/// ([`super::live_varying_loads`]) are found with the same replaced
+/// stores, so the vertex shader stores no varying only a replaced colour
+/// store loads (deqp_mixprec2_rnd_sconv36: `o` and `j`, two of four).
+pub(super) fn live_values<'s>(
+    m: &Module<'_>,
+    scratch: &Arena<'s>,
+    discards: bool,
+    folded: impl Fn(usize) -> bool,
+) -> Option<&'s [bool]> {
+    let live = scratch.alloc_filled(m.instrs.len(), false).ok()?;
+    let live_local = scratch.alloc_filled(m.locals.len(), false).ok()?;
+    let replaced = scratch.alloc_filled(m.instrs.len(), false).ok()?;
+    let pending = scratch.alloc_filled(m.locals.len(), None::<u32>).ok()?;
+    /* each round but the last finds one replaced store or more */
+    for _ in 0..=m.instrs.len() {
+        for ((l, op), r) in live.iter_mut().zip(m.instrs).zip(replaced.iter()) {
+            *l = !*r && (matches!(op, ir::Op::StoreOutput { .. }) || (discards && matches!(op, ir::Op::Discard)));
+        }
+        for n in m.nodes {
+            if let Node::If { cond, .. } = n {
+                if let Some(l) = live.get_mut(cond.val.0 as usize) {
+                    *l = true;
+                }
             }
         }
+        live_local.fill(false);
+        super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i));
+        /* a replaced store is marked with its local's other stores and
+         * read nothing (the `folded` closure above): it is no store */
+        for (l, r) in live.iter_mut().zip(replaced.iter()) {
+            *l &= !*r;
+        }
+        if !replaced_colour_stores(m, live, pending, replaced) {
+            break;
+        }
     }
-    super::mark_reads(m, live, live_local, |_| false);
-    Ok(live)
+    Some(live)
+}
+
+/// Marks in `replaced` each colour store among `main`'s own statements
+/// (module `m`'s body list, no nested list) that a later one of them
+/// replaces before anything reads the colour, and says whether it marked
+/// one. A colour store is a `StoreOutput` of a colour slot or, for a
+/// shader that reads `gl_FragColor` back (the front end then holds it in a
+/// local and stores the output once), a store of every lane of that local.
+/// A read is a load of the local that is `live`. An `if`, a loop, a jump
+/// and a discard end every pending store, and a store of some lanes ends
+/// its local's: only what runs unconditionally and whole replaces.
+/// `pending` is scratch, one entry per local.
+fn replaced_colour_stores(m: &Module<'_>, live: &[bool], pending: &mut [Option<u32>], replaced: &mut [bool]) -> bool {
+    let colour_local = |l: ir::LocalId| {
+        m.instrs.iter().any(|op| {
+            matches!(*op, ir::Op::StoreOutput { slot: IoSlot::FragColor(_), src }
+                if matches!(m.instrs.get(src.val.0 as usize), Some(&ir::Op::LoadLocal { local, .. }) if local == l))
+        })
+    };
+    let mut out = [None::<u32>; MAX_TARGETS];
+    let mut grew = false;
+    let mut replace = |at: &mut Option<u32>, by: Option<u32>| {
+        if let (Some(s), Some(_)) = (*at, by) {
+            if let Some(r) = replaced.get_mut(s as usize).filter(|r| !**r) {
+                *r = true;
+                grew = true;
+            }
+        }
+        *at = by;
+    };
+    pending.fill(None);
+    for n in m.nodes_of(m.body) {
+        let Node::Instr(id) = *n else {
+            pending.fill(None);
+            out = [None; MAX_TARGETS];
+            continue;
+        };
+        if live.get(id.0 as usize) != Some(&true) {
+            continue;
+        }
+        match m.instr(id) {
+            Some(&ir::Op::StoreOutput { slot: IoSlot::FragColor(t), .. }) if (t as usize) < MAX_TARGETS => {
+                replace(&mut out[t as usize], Some(id.0));
+            }
+            Some(&ir::Op::LoadLocal { local, .. }) => {
+                if let Some(p) = pending.get_mut(local.0 as usize) {
+                    *p = None;
+                }
+            }
+            Some(&ir::Op::StoreLocal { local, index, write_mask, .. }) if colour_local(local) => {
+                let whole = m.locals.get(local.0 as usize).is_some_and(|d| {
+                    let all = (1u8 << d.ty.comps.min(4)) - 1;
+                    index.is_none() && d.array_len == 1 && write_mask & all == all
+                });
+                if let Some(p) = pending.get_mut(local.0 as usize) {
+                    replace(p, whole.then_some(id.0));
+                }
+            }
+            Some(&ir::Op::Discard) => {
+                pending.fill(None);
+                out = [None; MAX_TARGETS];
+            }
+            _ => {}
+        }
+    }
+    grew
 }
 
 pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Result<Fs<'s>, MaliError> {
@@ -7824,7 +7943,19 @@ fn walk_nodes(
                             v
                         }
                     };
-                    *o = f.op32(op, [pz(x), pz(y), Val::Undef], at)?;
+                    /* a constant's product by a constant zero is the same
+                     * rule's 0.0, +0.0 whatever the signs: the operation
+                     * has a lane that is no constant, so GLSL folds none
+                     * of it, and `fmul(a, 0.0)` runs on the scalarised
+                     * lane before `nir_opt_constant_folding` would make
+                     * the product's -0.0 (deqp_mixprec2_rnd_sconv36's
+                     * `-0.75 * float(0)` beside `float(d) * a`: the inline
+                     * zero of `MKVEC.v2i16 r1, 0x0.h0, r0^.h0`, no FAU half
+                     * of 0x8000) */
+                    *o = match (pz(x), pz(y)) {
+                        (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
+                        (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
+                    };
                 }
             }
             /* a sum or product of constants (an unrolled loop's `r +=
@@ -7926,6 +8057,17 @@ fn walk_nodes(
                  * r1^.h0`). An operand of constants only is one `ir_constant`
                  * whose pairs are in bounds (_ck_madd's `vec4(a, 1, -1, -2)`
                  * keeps `FMA.v2f16 .., 0x3C003400`) */
+                /* Two lanes no rule folds are the same operation again, and
+                 * `nir_opt_vectorize` makes them one of two lanes as it
+                 * does any pair (deqp_newtext_link_bexpr85's `c + vec4(e,
+                 * 1.5, f, -5.5)` of a constant `f`: `FADD_IMM.v2f16 r1,
+                 * r2^, #0xC5804200` on `c.zw`, no sum a lane) */
+                let folds = |i: usize| {
+                    (0..2).any(|k| {
+                        let v = lane(vals, s[k], i);
+                        f.is_const(v, ident) || (a == AluOp::Fmul && f.is_const(v, &[0, F32_NEG_ZERO, F32_MINUS_ONE]))
+                    })
+                };
                 let straddles = |pair: usize| {
                     (0..2).any(|k| {
                         let c = |i: usize| matches!(lane(vals, s[k], i), Val::Const(_));
@@ -7934,6 +8076,7 @@ fn walk_nodes(
                             && c(pair + 1)
                             && (0..w).any(|i| !c(i))
                             && (0..pair).filter(|&i| c(i)).count() % 2 == 1
+                            && (folds(pair) || folds(pair + 1))
                     })
                 };
                 let mut groups = [(0usize, 0usize, false); 4];
