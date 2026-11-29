@@ -214,7 +214,11 @@ filter, 56 checks) and `sh tools/v3d/check71.d/hvs6_dlist_swap.sh`
 
 `q4: yes` needs every swap's pickup; a swap without a `lact-pickup` line (an
 older probe, which printed `lact-follows ... (record only)`) or with a `FAIL`
-one makes it `no`, and the restore PASS is then refused too. The two error
+one makes it `no`, and the restore PASS is then refused too. Any `dlswap
+swap<k> FAIL ...` line also makes `q4: no`, whatever its cause (a read-back,
+a restore word, ...): when the pickup, FRCNT and vblank checks named no
+failed swap, `verdicts.sh` names the first such line as `swap <k> failed
+(<error name>)`. The two error
 names of `hvs6_dlist_swap.h`, `DL.LACT did not reach the new head` and
 `restore: DL.LACT not back on the firmware's head`, are named as the cause
 of a `u3 restore: FAIL`.
