@@ -231,27 +231,39 @@ the SoC, and tryboot brings Linux back.
 
 ## On the board
 
-Built from origin/main `d6b35f00d` (image sha256 `af17c0c8aa2a`), run once
-through `tools/board.sh pi5 run` on 2026-11-28 (the date is assumed, from
-the session report of `cubrun71c`): `verdict=done`, back on Linux after
-about 201 s. `record=absent`, as expected: the probe prints no `yk-record`
-line.
+Built from origin/main `d6b35f00d` with `-DYAKOGL_WERROR=ON` (98640 bytes,
+image sha256 `af17c0c8aa2a`), run once through `tools/board.sh pi5 run` on
+2026-11-28: `rc=0 verdict=done boot=tryboot row boot_verdict=complete
+result=legacy:other resets=0 record=absent back_after=201s`.
+`record=absent` is expected: the probe prints no `yk-record` line.
 
-Verdicts: `v3d_cube71` PASS with seamless=yes, and `v3d_cube71_tfu` PASS.
-The session report kept only "PASS", not the counts. By the probe's PASS
-rule (`src/main.c`) `v3d_cube71` passes only with seamless=yes and 0 px
-wrong of 3456 (six faces of 576 px), and `v3d_cube71_tfu` only with 0 of 24
-px wrong, so the counts are 0 of 3456 and 0 of 24. These are derived from
-the rule, not quoted console lines (the real TFU line also ends with a
-`(<what>)` suffix that was not kept). So our own job builder `v3d_job71`
-and TFU packer `v3d_tfu71` draw a six-face cube the 7.1 TMU filters
-seamlessly, and the TFU makes a mip with IOC.
+The verdict lines:
 
-Board identity from the same run: `IDENT1` `VPM_SIZE` 8 (65536 bytes at
-Mesa's 8192 per unit), `HUB_IDENT0..3` `0x42554856 0x00081117 0x00001900
-0x00020a10`, log line "V3D 7.1, 1 core(s), 12 QPUs, MMU yes".
+```
+v3d_cube71 face 0 +X: PASS 0 of 576 px wrong
+v3d_cube71 face 1 -X: PASS 0 of 576 px wrong
+v3d_cube71 face 2 +Y: PASS 0 of 576 px wrong
+v3d_cube71 face 3 -Y: PASS 0 of 576 px wrong
+v3d_cube71 face 4 +Z: PASS 0 of 576 px wrong
+v3d_cube71 face 5 -Z: PASS 0 of 576 px wrong
+v3d_cube71: PASS seamless=yes 0 of 3456 px wrong
+v3d_cube71_tfu: PASS 0 of 24 px wrong (level 1 of 6 faces by 6 TFU jobs with IOC; level 0 0 px changed)
+rpi5_cube_ours: done (C1 and C2 ran)
+```
 
-The console log and the run directory were not kept.
+C1: 48 of 48 edge and corner samples match seamless, 0 of 640 px outside
+the samples are not the clear, and the guard rows are unchanged. C2: level
+0 has 0 of 96 px changed, and level 1 has 0 of 24 px off the 2x2 box by
+more than 2. So our own job builder `v3d_job71` and TFU packer `v3d_tfu71`
+draw a six-face cube that the 7.1 TMU filters seamlessly, and the TFU makes
+a cube's level 1 with IOC from a 4x4 LINEARTILE base.
+
+Board identity from the same run: `IDENT1 VPM_SIZE 8 (65536 bytes)
+CTL_IDENT1 0x81001431 HUB_IDENT1 0x00081117`, `HUB_IDENT0..3` `0x42554856
+0x00081117 0x00001900 0x00020a10`, log line "V3D 7.1, 1 core(s), 12 QPUs,
+MMU yes".
+
+The record directory was not kept.
 
 Recorded in `tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
 Zephyr": the row "P10, U8 through our job builder: a seamless cube map and
