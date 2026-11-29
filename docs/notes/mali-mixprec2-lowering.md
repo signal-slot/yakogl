@@ -382,6 +382,19 @@ inline `0x0`.
 - No reference compiles with other words than Mesa's after the step (every
   `tests/mali_*.rs` target was run).
 
+### M2-2 (left out)
+
+Tried (an earlier session of this item, not repeated at this tip): the
+`:7074` arm accepts a 16-bit `Kind::Uniform` lane and widens it with
+`widen_any` (`F16_TO_F32` of the FAU half). `struct_nested` and mixcol's
+`int_uniform_struct` then leave this text, and both stop at the next one,
+"a mediump fragment shader uniform ..." (`FsUniform`), in `vectorise`: a
+uniform half as an operation's operand (`FMA.v2f16 r0, r0^.h00,
+u4.w1.h00, 0x0.neg` in Mesa's words), which is unifmp's FM2/FM3. No
+reference can show the widening's words until those land, so the change
+is not in the tree: land M2-2 with or after FM2/FM3. `struct_nested`
+stays refused with the mixed-precision text.
+
 ### M2-3 (landed for `seq_side`)
 
 Three changes in `nir_fs.rs`, all needed for `seq_side`, and a fourth for
@@ -421,3 +434,20 @@ Results:
 - `random.texture.fragment.145` (the 32-bit `Fneg` operand) still has no
   reference: the Mesa drm-shim build (`$CONNECTED_DEPS_DIR/mesa-shim`) is
   not on the machine this item ran on, and none was drawn. Not lowered.
+
+### The varyload step (`varyload-lower-1`, left out)
+
+`mali-varyres-lowering.md` section 2 takes plan #402's `lower-mixprec3` as
+this step's implementation. Its current form is commit `9ce264f3b` (branch
+`connected/01a22467-57da-77ac-ad49-26b504258fc7`, on the same tip
+`7183f671`), another item's finished work that has not landed. It was not
+copied into this train: it would land twice, and by its own commit message
+it leaves `varyload_cond36`, `varyload_basic8`, eight `varyres_rnd_*` and
+five more references compiled with other words than Mesa's (VR3), which
+this train's rule does not allow (a shape that is not byte-equal stays
+refused). Of its references, M2-1 above already makes
+`deqp_varyload_tex110` byte-equal; its `overwritten_stores` (mod.rs) and
+this train's `replaced_stores` (nir_fs.rs) are the same rule and will meet
+in `ir_live` and `live_varying_loads` when both land: keep
+`replaced_stores` (it also takes whole stores of any local, M2-3) and drop
+the other.
