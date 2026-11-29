@@ -67,7 +67,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("struct_vec3_mat2", UNIFORM_ARRAY),
     ("ivec3_part", FRAG_LANE),
     ("bvec3_part", INT_VALUE),
-    ("struct_nested", UNIFORM_ARRAY),
+    ("struct_nested", INT_VALUE),
 ];
 
 #[test]
@@ -100,7 +100,7 @@ fn mat3_part() {
 
 /// A struct with `mat4 m1[3]`: only `m1[1]` is read.
 #[test]
-#[ignore = "refused: a uniform array (struct member mat4 m1[3])"]
+#[ignore = "refused: a uniform array (the mediump float member m0 beside the narrowed mat4 m1[3]: m0 stays fp32 here, Mesa narrows it)"]
 fn struct_mat4_arr() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_mat4_arr");
 }
@@ -121,7 +121,7 @@ fn mat4_mixed() {
 
 /// A struct with `vec3 m0[1]` and `mat2 m3[3]`: `m3[0]` and `m3[2]` are read.
 #[test]
-#[ignore = "refused: a uniform array (struct members vec3 m0[1], mat2 m3[3])"]
+#[ignore = "refused: a uniform array (the mediump vec3 member m0[1] beside the narrowed mat2 m3[3]: Mesa's FADD.f32 .h0 and MKVEC.v2i16 of its lanes)"]
 fn struct_vec3_mat2() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_vec3_mat2");
 }
@@ -142,7 +142,7 @@ fn bvec3_part() {
 
 /// A struct array holding `bvec4 m2[2]`, `mat3 m3[4]`: three members are read.
 #[test]
-#[ignore = "refused: a uniform array (uniform bool u_var1[4], float u_var2[4], struct arrays)"]
+#[ignore = "refused: an integer or boolean value (compare_bool and compare_ivec3 of the struct array's members beside compare_float and compare_mat3 in one product chain)"]
 fn struct_nested() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_nested");
 }

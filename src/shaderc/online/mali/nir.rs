@@ -815,7 +815,35 @@ pub struct Nir<'s> {
     /// lane: its lanes less the constant ones ([`walk`]). The numbering
     /// walk stores the same lanes ([`build`]).
     own_reads: Option<([(u8, u8); MAX_VARYINGS], usize)>,
+    /// The expression products of float compares the walk made, latest
+    /// last ([`ExprProd`]), and the worklist model a statement chain of
+    /// them is joined by ([`vs_model_tree`]).
+    exprs: &'s mut [ExprProd],
+    nexpr: usize,
+    /// The walk read a struct's mediump matrix member ([`member16`]) and a
+    /// mediump float member of another type, which stays fp32 here where
+    /// Mesa narrows it too: no reference (refused, `UniformArray`).
+    members16: (bool, bool),
+    model: super::andtree::Model<'s>,
 }
+
+/// An expression product of fp16 compares ([`vs_chain_step`]: `compare_vec4`'s
+/// `compare_float(a.x, b.x) * ..`, `compare_mat4`'s product of those): the
+/// root of its `fmax` tree and its factors' conditions in order, each a
+/// compare's own (its `fabs` still to make) or another such product's.
+#[derive(Clone, Copy)]
+struct ExprProd {
+    root: u16,
+    n: u8,
+    leaf: [Mask; 4],
+}
+
+impl ExprProd {
+    const NONE: ExprProd = ExprProd { root: u16::MAX, n: 0, leaf: [Mask::Pos(Val::Undef); 4] };
+}
+
+/// The expression products [`Nir::exprs`] keeps.
+const MAX_EXPRS: usize = 64;
 
 const F32_ZERO: u32 = 0;
 const F32_NEG_ZERO: u32 = 0x8000_0000;
@@ -1278,7 +1306,12 @@ pub(super) fn fp16_uniform(u: &ir::UniformDecl<'_>, fp16: &dyn Fn(&str) -> bool)
     );
     /* a float, vec2, vec3 or vec4 array too: each element fp16 from a word
      * of its own (deqp_uniarray_*_const_vs, [`array_element`]) */
-    float && (u.array_len <= 1 || array_element(u).is_some() || matrix_array(u).is_some()) && fp16(u.name)
+    /* `fp16` names a struct's mediump members too ([`member16`]), whose
+     * storage stays fp32 */
+    float
+        && !u.name.contains('.')
+        && (u.array_len <= 1 || array_element(u).is_some() || matrix_array(u).is_some())
+        && fp16(u.name)
 }
 
 /// `gl_type` is an integer uniform's (`int`, `ivec2/3/4`): one raw 32-bit
@@ -1424,6 +1457,10 @@ impl<'s> Nir<'s> {
             output_inputs: 0,
             lane_inputs: [0; 4 * MAX_VARYINGS],
             own_reads: None,
+            exprs: scratch.alloc_filled(MAX_EXPRS, ExprProd::NONE).map_err(oom)?,
+            nexpr: 0,
+            members16: (false, false),
+            model: super::andtree::Model::new(scratch)?,
         })
     }
 
@@ -3582,11 +3619,36 @@ fn vs_lane16(vs: &Nir<'_>, v: Val, narrow: bool) -> Option<Val> {
 }
 
 /// The lane is an fp16 uniform's ([`Kind::Uniform`] at 16 bits, or an
-/// fp16 array element read at a run-time index, [`uniform_idx16`]), read
+/// fp16 array element read at a run-time index, [`uniform_idx16`], or a
+/// mediump matrix member's narrowed words, [`vs_is_member16`]), read
 /// through its `f2f32` or not.
 fn vs_is_uniform16(vs: &Nir<'_>, v: Val) -> bool {
     matches!(vs_lane16(vs, v, false), Some(Val::Lane(n, _))
-        if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. } | Kind::UniformIdx { .. }, bits: 16, .. }))
+        if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. } | Kind::UniformIdx { .. }, bits: 16, .. })
+            || vs_is_member16(vs, n))
+}
+
+/// Node `n` is the `f2f16` of a struct's mediump matrix member's fp32
+/// words (the walk's `LoadUniform` arm, [`member16`]): one or two lanes of
+/// a 32-bit uniform load.
+fn vs_is_member16(vs: &Nir<'_>, n: u16) -> bool {
+    let nd = vs.nodes[n as usize];
+    nd.kind == Kind::Alu(Alu::F2f16)
+        && nd.bits == 16
+        && matches!(nd.src[0], Val::Lane(x, _)
+            if matches!(vs.nodes[x as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }))
+}
+
+/// Uniform `u`, read by instruction `id` of the vertex walk, is a struct's
+/// mediump or lowp `mat2`, `mat3` or `mat4` member, one an array or not:
+/// Mesa's block holds it as fp32 words (lower_precision.cpp:1029-1031 asks
+/// for a float base type, so a struct keeps its members fp32), and the
+/// mediump operations that read it narrow it (`f2fmp`, `V2F32_TO_V2F16` of
+/// each aligned pair of a column: deqp_vsuniarr_struct_mat,
+/// deqp_vsuarr_init_struct_mat). `fp16` answers for a member by its
+/// declaration (mod.rs `compile_stage`).
+fn member16(u: &ir::UniformDecl<'_>, fp16: &dyn Fn(&str) -> bool) -> bool {
+    u.name.contains('.') && !u.name.starts_with("gl_") && matrix_cols(u.gl_type).is_some() && fp16(u.name)
 }
 
 /// The lanes of an `fmul` / `fadd` / `ffma` that are computed: those up to
@@ -4817,7 +4879,8 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
     let part = |vs: &Nir<'_>, v: Val| match v {
         Val::Lane(id, 0) => match vs.nodes[id as usize] {
             NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(n, c), Val::Const(k), _], bits: 16, width: 1 }
-                if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
+                if (matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
+                    || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2)
                     && k <= 0xffff =>
             {
                 Some((id, n, c, k))
@@ -4832,7 +4895,13 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
     }
     let lo = a & !1;
     let n0 = vs.n;
-    let word = vs_pair16(vs, Val::Lane(n, lo), Val::Lane(n, lo + 1))?;
+    /* a mediump matrix member's narrowed pair is one register whole
+     * (`FADD_IMM.v2f16 r0, r0^, #0xC666C898`, deqp_vsuniarr_unused_mat2) */
+    let word = if vs_is_member16(vs, n) {
+        Val::Pair(n, Swz::H01)
+    } else {
+        vs_pair16(vs, Val::Lane(n, lo), Val::Lane(n, lo + 1))?
+    };
     /* the word's own load, when this made it: beside the uniform's (a
      * load moves to its first reader, [`opt_move`]) */
     if let Val::Lane(w, _) | Val::Pair(w, _) = word {
@@ -5147,7 +5216,12 @@ fn vs_chain_step(
     let all = (1u32 << n) - 1;
     let (simple, nested) = (c.simple == all, c.nested == all);
     let second_nested = n == 2 && c.nested & 2 != 0;
+    /* a statement chain of fp16 compares with a product among its factors
+     * (`v *= compare_mat4(..)`, `v *= compare_mat2(..)`): the worklist
+     * model's tree ([`vs_model_tree`]), which takes the products apart */
+    let modelled = c.stmt && !c.odd && !c.pairwise && c.nested != 0 && vs_model_ok(vs, &c.leaf[..n]);
     let model = match (c.odd, c.stmt) {
+        _ if modelled => Some(true),
         (true, _) => None,
         (false, true) if simple => Some(false),
         (false, _) if (simple || nested) && n <= 4 => Some(true),
@@ -5170,7 +5244,14 @@ fn vs_chain_step(
     }
     let (leaf, anchor) = (c.leaf, c.anchor);
     let n0 = vs.n;
-    let t = vs_mask_tree(vs, &leaf[..n], natural, c.stmt.then_some(&anchor[..n]))?;
+    let t = if modelled {
+        vs_model_tree(vs, &leaf[..n])?
+    } else {
+        vs_mask_tree(vs, &leaf[..n], natural, c.stmt.then_some(&anchor[..n]))?
+    };
+    if !c.stmt {
+        vs_note_expr(vs, t, &leaf[..n]);
+    }
     /* a statement chain's joins stay where they are; its value's nodes
      * and all of an expression's go when the chain is read again (not a
      * word's load or the two-lane `fadd` of [`vs_vectorize16`], which
@@ -5195,6 +5276,142 @@ fn vs_chain_step(
     c.root = v;
     chains[at] = c;
     Ok(Some(v))
+}
+
+/// Records expression product `t` of factors `leaf` ([`Nir::exprs`]) when
+/// they are all fp16 compares of one constant: a product that only grew
+/// by its last factor takes the place of its shorter self.
+fn vs_note_expr(vs: &mut Nir<'_>, t: Mask, leaf: &[Mask]) {
+    let n = leaf.len();
+    let Mask::Cmp16(Val::Lane(root, _), false, c) = t else { return };
+    if n > 4 || !leaf.iter().all(|k| matches!(*k, Mask::Cmp16(_, _, d) if d == c)) {
+        return;
+    }
+    let mut e = ExprProd { root, n: n as u8, ..ExprProd::NONE };
+    e.leaf[..n].copy_from_slice(leaf);
+    if vs.nexpr > 0 {
+        let last = &mut vs.exprs[(vs.nexpr - 1) % MAX_EXPRS];
+        if usize::from(last.n) + 1 == n && mask_eq(&last.leaf[..n - 1], &leaf[..n - 1]) {
+            *last = e;
+            return;
+        }
+    }
+    vs.exprs[vs.nexpr % MAX_EXPRS] = e;
+    vs.nexpr += 1;
+}
+
+/// Two lists of conditions are the same.
+fn mask_eq(a: &[Mask], b: &[Mask]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y)
+}
+
+/// The expression product whose `fmax` tree has root `root`, the latest.
+fn vs_expr_of(vs: &Nir<'_>, root: u16) -> Option<ExprProd> {
+    (0..vs.nexpr.min(MAX_EXPRS)).map(|k| vs.exprs[(vs.nexpr - 1 - k) % MAX_EXPRS]).find(|e| e.root == root)
+}
+
+/// The leaves [`vs_model_tree`] takes: those of `compare_mat4` products in
+/// a chain of eight and more (deqp_vsuniarr_nested_mat: 96).
+const MAX_MODEL_LEAVES: usize = 160;
+
+/// The factors `leaf` of a statement chain are fp16 compares of one
+/// constant or the [`ExprProd`]s of such, down to the compares, at most
+/// [`MAX_MODEL_LEAVES`] of them: [`vs_model_tree`] takes them.
+fn vs_model_ok(vs: &Nir<'_>, leaf: &[Mask]) -> bool {
+    fn count(vs: &Nir<'_>, k: Mask, c: u16, depth: u8) -> Option<usize> {
+        match k {
+            Mask::Cmp16(_, true, d) if d == c => Some(1),
+            Mask::Cmp16(Val::Lane(r, _), false, d) if d == c && depth < 4 => {
+                let e = vs_expr_of(vs, r)?;
+                e.leaf[..usize::from(e.n)].iter().try_fold(0, |s, &k| Some(s + count(vs, k, c, depth + 1)?))
+            }
+            _ => None,
+        }
+    }
+    let Some(&Mask::Cmp16(_, _, c)) = leaf.first() else { return false };
+    leaf.iter().try_fold(0, |s, &k| Some(s + count(vs, k, c, 0)?)).is_some_and(|t| t <= MAX_MODEL_LEAVES)
+}
+
+/// The condition of a statement chain [`vs_model_ok`] takes, as Mesa's
+/// nir_opt_algebraic leaves it (super::andtree, the worklist model): its
+/// products taken apart down to the compares (`compare_mat4`'s columns,
+/// their lanes), the `fmax` joins built in the order the model's program
+/// holds them among the compares, each after the one before it
+/// (deqp_vsuniarr_unused_mat2's `FMAX(c0, c1)` and `FMAX(c2, ..)` after
+/// column 3). The joins the expression products made already are the same
+/// nodes (CSE'd).
+fn vs_model_tree(vs: &mut Nir<'_>, leaf: &[Mask]) -> Result<Mask, MaliError> {
+    use super::andtree::Ref;
+    fn emit(vs: &mut Nir<'_>, k: Mask, leaves: &mut [Mask], nl: &mut usize) -> Result<u16, MaliError> {
+        match k {
+            Mask::Cmp16(_, true, _) => {
+                let i = *nl;
+                *leaves.get_mut(i).ok_or(MaliError::IntValue)? = k;
+                *nl += 1;
+                vs.model.leaf(i as u16)
+            }
+            Mask::Cmp16(Val::Lane(r, _), false, _) => {
+                let e = vs_expr_of(vs, r).ok_or(MaliError::IntValue)?;
+                let mut ids = [0u16; 4];
+                for j in 0..usize::from(e.n) {
+                    ids[j] = emit(vs, e.leaf[j], leaves, nl)?;
+                }
+                let mut v = ids[0];
+                for &f in &ids[1..usize::from(e.n)] {
+                    v = vs.model.fmul(v, f)?;
+                }
+                Ok(v)
+            }
+            _ => Err(MaliError::IntValue),
+        }
+    }
+    let Some(&Mask::Cmp16(_, _, c)) = leaf.first() else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let mut leaves = [Mask::Pos(Val::Undef); MAX_MODEL_LEAVES];
+    let mut nl = 0usize;
+    vs.model.clear();
+    let mut v = vs.model.one();
+    for &k in leaf {
+        let e = emit(vs, k, &mut leaves, &mut nl)?;
+        v = vs.model.fmul(v, e)?;
+    }
+    vs.model.out(v)?;
+    let root = vs.model.solve()?;
+    /* the program's leaves and joins, in its order */
+    let mut items = [(0u16, None::<(Ref, Ref)>, 0u16); 2 * MAX_MODEL_LEAVES];
+    let mut ni = 0;
+    for (id, r, ops) in vs.model.items() {
+        let slot = items.get_mut(ni).ok_or(MaliError::IntValue)?;
+        *slot = (id, ops, if let Ref::Leaf(k) = r { k } else { u16::MAX });
+        ni += 1;
+    }
+    let mask = |vs: &Nir<'_>, r: Ref| -> Result<Mask, MaliError> {
+        match r {
+            Ref::Leaf(k) => leaves.get(usize::from(k)).copied().ok_or(MaliError::Defect(Defect::IrIndex)),
+            Ref::Max(id) => {
+                let t = vs.model.tag[usize::from(id)];
+                Ok(Mask::Cmp16(Val::Lane((t >> 8) as u16, t as u8), false, c))
+            }
+        }
+    };
+    let mut floor: Option<u16> = None;
+    for &(id, ops, k) in &items[..ni] {
+        match ops {
+            None => {
+                if let Some(&Mask::Cmp16(x, ..)) = leaves.get(usize::from(k)) {
+                    floor = lane_node(x).or(floor);
+                }
+            }
+            Some((a, b)) => {
+                let (ma, mb) = (mask(vs, a)?, mask(vs, b)?);
+                let Mask::Cmp16(Val::Lane(n, l), ..) = vs_mask_join(vs, ma, mb, floor)? else {
+                    return Err(MaliError::IntValue);
+                };
+                vs.model.tag[usize::from(id)] = u32::from(n) << 8 | u32::from(l);
+                floor = Some(n);
+            }
+        }
+    }
+    mask(vs, root)
 }
 
 /// The node a lane `v` is of.
@@ -7343,9 +7560,26 @@ fn walk<'s>(
             IrOp::LoadInput { .. } => return Err(MaliError::SpecialInput),
             IrOp::LoadUniform { dword_off, comps } => {
                 let (u, total) = uniform_of_stage(m, dword_off, true)?;
-                /* a matrix array that is not fp16 (a struct's member, a
-                 * highp one) has no lowering yet */
-                if matrix_array(u).is_some() && !fp16_uniform(u, fp16) {
+                /* a struct's mediump matrix member, one an array or not:
+                 * fp32 in Mesa's block, narrowed where mediump operations
+                 * read it ([`member16`]); a highp matrix array has no
+                 * lowering yet */
+                let member = member16(u, fp16);
+                if matrix_array(u).is_some() && !fp16_uniform(u, fp16) && !member {
+                    return Err(MaliError::UniformArray);
+                }
+                /* beside a narrowed matrix member, a mediump float member
+                 * of another type, which this walk reads at fp32
+                 * (deqp_vsuniarr2_struct_vec3_mat2's `vec3 m0[1]`: Mesa's
+                 * `FADD.f32 r1.h0` and `MKVEC.v2i16` of its lanes): no
+                 * reference */
+                let float = matches!(u.gl_type as u32, GL_FLOAT | GL_FLOAT_VEC2 | GL_FLOAT_VEC3 | GL_FLOAT_VEC4);
+                if member {
+                    vs.members16.0 = true;
+                } else if float && u.name.contains('.') && fp16(u.name) {
+                    vs.members16.1 = true;
+                }
+                if vs.members16 == (true, true) {
                     return Err(MaliError::UniformArray);
                 }
                 /* the load Mesa makes: the whole vector, or one column, or
@@ -7385,6 +7619,25 @@ fn walk<'s>(
                     for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
                         let l = Val::Lane(n, (first as usize + c) as u8);
                         *o = vs.alu(Alu::F2f32, l, Val::Undef, Val::Undef)?;
+                    }
+                } else if member {
+                    /* a mediump member's column: its fp32 words narrowed a
+                     * pair at a time (`f2fmp` of the column, cut into its
+                     * aligned pairs: `MOV.i32 r0, u6.w0`, `V2F32_TO_V2F16
+                     * r0, u5.w1, r0^`, deqp_vsuniarr_unused_mat2), a row
+                     * left alone narrowed by itself (a mat3's z), each lane
+                     * widened by its own `f2f32` where an fp32 operation
+                     * reads it, as an fp16 uniform's */
+                    let n = vs.load(Kind::Uniform { dword: base, comps: size as u8 })?;
+                    for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                        let k = (first as usize + c) as u8;
+                        let lo = k & !1;
+                        let f = if lo + 1 < size as u8 {
+                            vs_node16w(&mut vs, Alu::F2f16, [Val::Lane(n, lo), Val::Lane(n, lo + 1), Val::Undef], 2)?
+                        } else {
+                            vs_node16w(&mut vs, Alu::F2f16, [Val::Lane(n, lo), Val::Undef, SCALAR_F2F16], 1)?
+                        };
+                        *o = vs.alu(Alu::F2f32, Val::Lane(f, k - lo), Val::Undef, Val::Undef)?;
                     }
                 } else {
                     let n = vs.load(Kind::Uniform { dword: base, comps: size as u8 })?;
@@ -8979,6 +9232,7 @@ fn walk<'s>(
         }
     }
     shrink(&mut vs, m)?;
+    move_members16(&mut vs);
     opt_move(&mut vs, scratch)?;
     /* each compare stands before its first user (`nir_move_comparisons`,
      * bifrost_nir.c:375-381, run on every stage): a flattened `if`'s
@@ -9578,6 +9832,67 @@ fn shrink(vs: &mut Nir<'_>, m: &Module<'_>) -> Result<(), MaliError> {
 /// backwards, each movable instruction is inserted before its first user;
 /// an instruction already just before that user stays and keeps its own
 /// index, so a later one that shares the user goes after it.
+/// The narrowings of a mediump matrix member's column ([`vs_is_member16`])
+/// stand together right before the first reader of any of them in their
+/// block: lower_precision puts one `f2fmp` of the column where the mediump
+/// operation reads the member, not where the walk loads it, and
+/// `nir_lower_alu_width` cuts it into its pairs in place
+/// (deqp_vsuniarr_unused_mat2: a column's two `V2F32_TO_V2F16` before its
+/// two `FADD_IMM.v2f16`, column 0 first).
+fn move_members16(vs: &mut Nir<'_>) {
+    let column = |vs: &Nir<'_>, id: u16| match vs.nodes[id as usize].src[0] {
+        Val::Lane(n, _) if vs_is_member16(vs, id) => Some(n),
+        _ => None,
+    };
+    let reads = |vs: &Nir<'_>, u: u16, id: u16| {
+        let nd = vs.nodes[u as usize];
+        nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n == id))
+    };
+    /* each column once, in the order its first narrowing stands */
+    let mut done = [u16::MAX; 64];
+    let mut nd = 0;
+    let mut k = 0;
+    while k < vs.len {
+        let Some(col) = column(vs, vs.order[k]) else {
+            k += 1;
+            continue;
+        };
+        if done[..nd].contains(&col) || nd == done.len() {
+            k += 1;
+            continue;
+        }
+        done[nd] = col;
+        nd += 1;
+        let group = |vs: &Nir<'_>, j: usize| column(vs, vs.order[j]) == Some(col);
+        let block = vs.block[vs.order[k] as usize];
+        /* the first reader of any narrowing of this column */
+        let first = (k + 1..vs.len)
+            .find(|&j| !group(vs, j) && (k..j).any(|g| group(vs, g) && reads(vs, vs.order[j], vs.order[g])));
+        let Some(f) = first.filter(|&f| vs.block[vs.order[f] as usize] == block) else {
+            k += 1;
+            continue;
+        };
+        /* the group's members before `f`, kept in their order, then the
+         * rest of the nodes before `f` */
+        let mut moved = [0u16; 8];
+        let mut nm = 0;
+        let mut w = k;
+        for j in k..f {
+            let id = vs.order[j];
+            if group(vs, j) && nm < moved.len() {
+                moved[nm] = id;
+                nm += 1;
+            } else {
+                vs.order[w] = id;
+                w += 1;
+            }
+        }
+        vs.order[w..f].copy_from_slice(&moved[..nm]);
+        /* `k` holds the next node now (or this group, when nothing stood
+         * between it and its reader) */
+    }
+}
+
 fn opt_move(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), MaliError> {
     move_before_users(vs, scratch, Kind::movable)
 }
