@@ -277,13 +277,17 @@ west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr
 ```
 
 Expected results of the six cases (the first board run never reached them,
-see "On the board" below): 5 of 6 pass (5, 58, 66, 67, 102); case 59
-is refused by name, with the 4.2 string ("the draw reads stencil an earlier
-job wrote, and the target has no depth/stencil buffer to keep it in",
-`tests/v3d71_refuse.rs`). Case 67 is drawn with no refusal: the 7.1 job loads
-alpha as 1 and clears mask bit 3 for a target with no alpha
-(`docs/notes/v3d71-gl-table.md`, section 5; `tests/v3d71_refuse67.rs`). Any
-further refusal must carry a name too. These verdicts need a recording
+see "On the board" below): on the 7.1 host table 4 of 6 pass (5, 58, 66,
+102); case 59 is refused by name, with the 4.2 string ("the draw reads
+stencil an earlier job wrote, and the target has no depth/stencil buffer to
+keep it in", `tests/v3d71_refuse.rs`), and stops at its "stencil read-back"
+check. Case 67 draws frames 1 to 7, its GL_RGB frame included with no
+alpha-bits refusal (the 7.1 job loads alpha as 1 and clears mask bit 3 for a
+target with no alpha, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs`), and
+stops at frame 8, whose stencil-testing draw after a `glFinish` gets the same
+named refusal as 59 (`tests/v3d71_case59_67_refusal.rs`;
+`docs/notes/v3d71-gl-table.md`, section 5). The board run (board71b) is still
+to confirm this. Any further refusal must carry a name too. These verdicts need a recording
 library: until the 7.1 table records in the product build, an image fails every
 case with the one named cause given under "On the board".
 
