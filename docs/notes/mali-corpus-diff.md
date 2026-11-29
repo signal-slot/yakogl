@@ -34,7 +34,8 @@ Every program of the corpus goes through our compiler and through Mesa
   as a float and knows no struct member, so 16 of the 273 `tools/shaders`
   programs of the first try differed there by their FAU words alone. With
   `tests/mali_ref` they are equal. The other 18 differ under both, and no
-  program route.sh found equal differs under `tests/mali_ref`.
+  program route.sh found equal differs under `tests/mali_ref`. Since issue
+  #8783 `route.sh measure` compares with `tests/mali_ref` too.
 - **Mesa**: `tools/mali/deqp_ref.sh --instrument shim` per program (the
   drm-shim draw with `--uniform-values`, the audit's method). When
   gl_ref.py cannot set a uniform (a `uvec2`, a struct with a sampler) the
