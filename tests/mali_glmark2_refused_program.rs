@@ -381,6 +381,10 @@ fn failed_link_use_program_is_invalid_operation() {
         assert_eq!(link_status(p), 0);
         // SAFETY: plain GL calls.
         unsafe {
+            /* no program is current, whatever the test before left (the
+             * tests of this file share one context and run in any order) */
+            glUseProgram(0);
+            assert_eq!(err(), GL_NO_ERROR);
             glUseProgram(p);
             assert_eq!(err(), GL_INVALID_OPERATION, "glUseProgram on an unlinked program (link {link})");
             /* the current program is unchanged: no program */
