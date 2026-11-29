@@ -24,11 +24,13 @@
 //!   refuses the list with `OutputRegs`). The answer designed for such a
 //!   framebuffer is GL_FRAMEBUFFER_UNSUPPORTED from the GL core
 //!   (docs/notes/pvr-mrt4-budget.md, plan #368 item `pvr-budget-fb`), which
-//!   dEQP reads as NotSupported. Where `mrt_layout::layout` spills the last
-//!   attachment to a tile buffer with a captured end-of-tile program
-//!   (`eot3_tb`) the mixed key still has no layout
-//!   (`target_key::shc_mixed_out_layout`), so no variant exists to draw
-//!   with.
+//!   dEQP reads as NotSupported. `mrt_layout::layout` spills the
+//!   attachments that do not fit to tile buffers, each list with a captured
+//!   end-of-tile program (`eot3_tb`, `eot2_tb1`, `eot3_tb12`), and lists of
+//!   one integer layout are drawn that way (tests/pvr_int_spill.rs, issue
+//!   #313); these eleven are mixes, and the mixed key still has no layout
+//!   for a mix past the registers (`target_key::shc_mixed_out_layout`), so
+//!   no variant exists to draw with.
 //! - **SRGB8_ALPHA8 in a mix** (`REFUSE_SRGB`): the sRGB class has no slot
 //!   code in the mixed key (plan #368 item `pvr-srgb-mix`,
 //!   docs/notes/pvr-blend-multi.md section 3).
@@ -99,22 +101,25 @@ fn dwords(fmts: &[u8]) -> Vec<u8> {
 enum Spill {
     /// The last attachment in tile buffer 0, emitted by `eot3_tb`.
     Eot3Tb,
-    /// No end-of-tile program was captured for the spill.
-    NoProgram,
+    /// Two attachments, the second in tile buffer 0, emitted by `eot2_tb1`.
+    Eot2Tb1,
+    /// The last two attachments in tile buffers 0 and 1, emitted by
+    /// `eot3_tb12`.
+    Eot3Tb12,
 }
 
 /// `fragment_out.random.<n>`: the attachments and the spill of the list.
 const PAST_FOUR_REGISTERS: &[(u32, &[u8], Spill)] = &[
     (9, &[GLES_SURF_R32I, GLES_SURF_R16I, GLES_SURF_RGBA32UI], Spill::Eot3Tb),
-    (11, &[GLES_SURF_RG32I, GLES_SURF_RGBA32I], Spill::NoProgram),
-    (18, &[GLES_SURF_R32UI, GLES_SURF_RGBA32I], Spill::NoProgram),
-    (31, &[GLES_SURF_RG8UI, GLES_SURF_RGBA32UI, GLES_SURF_RG32I], Spill::NoProgram),
+    (11, &[GLES_SURF_RG32I, GLES_SURF_RGBA32I], Spill::Eot2Tb1),
+    (18, &[GLES_SURF_R32UI, GLES_SURF_RGBA32I], Spill::Eot2Tb1),
+    (31, &[GLES_SURF_RG8UI, GLES_SURF_RGBA32UI, GLES_SURF_RG32I], Spill::Eot3Tb12),
     (50, &[GLES_SURF_R16UI, GLES_SURF_RGBA16UI, RG8], Spill::Eot3Tb),
-    (53, &[GLES_SURF_RG8I, GLES_SURF_RGBA32UI], Spill::NoProgram),
+    (53, &[GLES_SURF_RG8I, GLES_SURF_RGBA32UI], Spill::Eot2Tb1),
     (62, &[GLES_SURF_R16I, GLES_SURF_RG8I, GLES_SURF_RGBA32I], Spill::Eot3Tb),
     (85, &[GLES_SURF_RGBA8UI, GLES_SURF_RGBA16UI, GLES_SURF_RG8UI], Spill::Eot3Tb),
-    (89, &[GLES_SURF_R32UI, GLES_SURF_RGBA32UI, GLES_SURF_RG16UI], Spill::NoProgram),
-    (92, &[GLES_SURF_RGBA16I, GLES_SURF_RGBA32I], Spill::NoProgram),
+    (89, &[GLES_SURF_R32UI, GLES_SURF_RGBA32UI, GLES_SURF_RG16UI], Spill::Eot3Tb12),
+    (92, &[GLES_SURF_RGBA16I, GLES_SURF_RGBA32I], Spill::Eot2Tb1),
     (97, &[GLES_SURF_RG8I, GLES_SURF_RG32I, GLES_SURF_RGBA8UI], Spill::Eot3Tb),
 ];
 
@@ -165,13 +170,12 @@ fn lists_past_the_four_output_registers_are_refused_by_the_budget() {
             register_layout(&dw)
         );
         /* and what the tile buffers would make of it */
-        let with_tb = match layout(&dw) {
-            Ok(l) => {
-                assert_eq!((l.program, l.tile_buffers), (EotProgram::Eot3Tb, 1), "random.{case}");
-                Spill::Eot3Tb
-            }
-            Err(LayoutError::NoProgram { .. }) => Spill::NoProgram,
-            Err(e) => panic!("random.{case}: {dw:?} gives {e:?}"),
+        let l = layout(&dw).unwrap_or_else(|e| panic!("random.{case}: {dw:?} gives {e:?}"));
+        let with_tb = match (l.program, l.tile_buffers) {
+            (EotProgram::Eot3Tb, 1) => Spill::Eot3Tb,
+            (EotProgram::Eot2Tb1, 1) => Spill::Eot2Tb1,
+            (EotProgram::Eot3Tb12, 2) => Spill::Eot3Tb12,
+            other => panic!("random.{case}: {dw:?} gives {other:?}"),
         };
         assert_eq!(with_tb, spill, "random.{case}");
     }
