@@ -55,6 +55,11 @@
 # Check 68 runs common-row.py --self-test (the tool that prints the RESULTS.md
 # 'Common set' row, the README table cell and the website/data.js fields from
 # one board's common record), by exit status.
+# Checks 72 and 73 run the plan #413 one-commit glmark2 selftests, by exit
+# status (they sit after 68 in the file, beside the other glmark2 rows): 72
+# glmark2-one-commit-acceptance-selftest.sh (the six acceptance checks on fake
+# trees), 73 glmark2-one-commit-issues-selftest.sh (the #1196, #1209, #15, #17
+# and #1606 texts from synthetic records against their expected files).
 set -u
 
 HERE=$(dirname "$0")
@@ -1198,6 +1203,29 @@ if cr_out=$(python3 "$HERE/common-row.py" --self-test 2>&1); then
 else
     bad "common-row.py --self-test failed"
     printf '%s\n' "$cr_out" | tail -8 | sed 's/^/        | /'
+fi
+
+# 72-73: the one-commit glmark2 selftests, each its own exit status. 72
+# glmark2-one-commit-acceptance-selftest.sh (pass tree: six PASS lines; each
+# fail-<cN> overlay fails only its check), 73
+# glmark2-one-commit-issues-selftest.sh (issue texts from synthetic records
+# equal their .expected files). Both need python3 and use $TMPDIR.
+echo
+echo "== 72. glmark2-one-commit-acceptance-selftest.sh"
+if oca_out=$(bash "$HERE/glmark2-one-commit-acceptance-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-acceptance.sh: pass tree six PASS, each fail-<cN> overlay fails its check"
+else
+    bad "glmark2-one-commit-acceptance-selftest.sh failed"
+    printf '%s\n' "$oca_out" | tail -8 | sed 's/^/        | /'
+fi
+
+echo
+echo "== 73. glmark2-one-commit-issues-selftest.sh"
+if oci_out=$(bash "$HERE/glmark2-one-commit-issues-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-issues.py: #1196, #1209, #15, #17, #1606 texts equal their expected files"
+else
+    bad "glmark2-one-commit-issues-selftest.sh failed"
+    printf '%s\n' "$oci_out" | tail -8 | sed 's/^/        | /'
 fi
 
 # 69-71: the pr-session and mip3 record-reader selftests, each its own exit
