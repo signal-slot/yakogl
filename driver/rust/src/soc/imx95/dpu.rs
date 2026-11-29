@@ -577,6 +577,36 @@ pub struct StopWait {
     pub ts_start: u32,
     pub ts_end: u32,
     pub irq: u32,
+    /// The three words read with the end timestamp ([`StopReads`]).
+    pub reads: StopReads,
+}
+
+/// DPU-relative offset of `DOMAINMASK_SEERIS_DISPLAY_STATIC` (hal_nxp
+/// `PERI_DISPLAY_SEERIS.h`: "Global settings for SEERIS Display
+/// configuration", 0x201C). The generated `regs` does not carry it.
+pub const DOMAINMASK_SEERIS_DISPLAY_STATIC: u32 = 0x201c;
+/// `DOMAINMASK_EXTDST0_STATIC` (0x2020): static pixel engine configuration
+/// for ExtDst0.
+pub const DOMAINMASK_EXTDST0_STATIC: u32 = 0x2020;
+
+/// The words a failed stop wait logs beside `FGTIMESTAMP`:
+/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` (+0x201C), `DOMAINMASK_EXTDST0_STATIC`
+/// (+0x2020) and `FGSTCTRL` (+0x2B0008, FrameGen0's shadow and sync control,
+/// `DISENG_FRAMEGEN0_FGSTCTRL`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StopReads {
+    pub display_static: u32,
+    pub extdst0_static: u32,
+    pub fgstctrl: u32,
+}
+
+/// Read the three [`StopReads`] words.
+pub fn stop_reads(m: &impl Mmio, base: usize) -> StopReads {
+    StopReads {
+        display_static: rd(m, base, DOMAINMASK_SEERIS_DISPLAY_STATIC),
+        extdst0_static: rd(m, base, DOMAINMASK_EXTDST0_STATIC),
+        fgstctrl: rd(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL),
+    }
 }
 
 impl StopWait {
@@ -674,7 +704,8 @@ pub fn wait_stopped(
         let done = !s.running();
         if done || waited >= budget_us {
             let irq = disp_irq0_status(m, base);
-            let w = StopWait { waited_us: waited, polls, ts_start, ts_end: fg_timestamp(m, base), irq };
+            let ts_end = fg_timestamp(m, base);
+            let w = StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads: stop_reads(m, base) };
             if done {
                 return Ok(w);
             }

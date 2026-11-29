@@ -467,6 +467,12 @@ fn a_framegen_that_does_not_stop_keeps_the_power_on() {
     assert_eq!(w.waited_us, display::STOP_WAIT_US);
     assert_eq!(w.polls, display::STOP_WAIT_US / dpu::POLL_STEP_US + 1);
     assert!(w.frames() > 0 && w.frame_end() > w.frame_start(), "{w:?}");
+    // the three status words are read once, at the end of the wait
+    assert_eq!((dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC, dpu::DOMAINMASK_EXTDST0_STATIC), (0x201c, 0x2020));
+    for off in [dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC, dpu::DOMAINMASK_EXTDST0_STATIC] {
+        let n = m.log().iter().filter(|a| matches!(a, Access::R("dpu", o, _) if *o == off)).count();
+        assert_eq!(n, 1, "{off:#x}");
+    }
     assert!(t.0.borrow().on(13));
 }
 
@@ -523,6 +529,9 @@ impl crate::mmio::Mmio for Fg {
                 }
                 self.ts.get()
             }
+            0x201c => 0xa1,
+            0x2020 => 0xa2,
+            0x2b_0008 => 0xa3,
             _ => 0,
         }
     }
@@ -542,6 +551,8 @@ fn a_frozen_frame_counter_reads_the_same_at_the_start_and_the_end() {
     assert_eq!((w.frame_start(), w.frame_end(), w.frames()), (7, 7, 0));
     assert_eq!((w.ts_start, w.ts_end), (7 << 14 | 100, 7 << 14 | 100));
     assert_eq!((w.waited_us, w.polls, waited), (1_000_000, 10_001, 1_000_000));
+    // the three status words of the timeout
+    assert_eq!((w.reads.display_static, w.reads.extdst0_static, w.reads.fgstctrl), (0xa1, 0xa2, 0xa3));
 }
 
 #[test]
@@ -551,7 +562,8 @@ fn counter_reads_come_first_and_last_in_the_logged_order() {
     let log = m.log.borrow();
     // FGTIMESTAMP, then per poll FGENABLE, FGENSTS, FGCHSTAT, then FGTIMESTAMP
     assert_eq!(log.first(), Some(&0x2b_0098));
-    assert_eq!(log.last(), Some(&0x2b_0098));
+    // ... then the IRQ status, FGTIMESTAMP and the three status words
+    assert_eq!(log[log.len() - 4..], [0x2b_0098, 0x201c, 0x2020, 0x2b_0008]);
     assert_eq!(log.iter().filter(|&&o| o == 0x2b_0098).count(), 2);
     assert_eq!((w.polls, w.waited_us), (3, 2 * dpu::POLL_STEP_US));
     assert_eq!((w.frame_start(), w.frame_end(), w.frames()), (8, 9, 1));

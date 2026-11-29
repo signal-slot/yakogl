@@ -483,7 +483,7 @@ fn failure_lines(env: &LogEnv, what: &str) -> Vec<String> {
     let lines = env.lines.borrow();
     let head = format!("verdin-imx95 X12: {what} after ");
     let i = lines.iter().position(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no {head:?} in {lines:?}"));
-    lines[i..(i + 3).min(lines.len())].to_vec()
+    lines[i..(i + 4).min(lines.len())].to_vec()
 }
 
 /// A timeout prints the wait: FrameGen0's state with the raw DISPIRQ0
@@ -496,9 +496,17 @@ fn a_sequence_timeout_logs_the_frame_counter_the_timestamps_and_the_irq_status()
     let cfg = Config::verdin(FB);
     let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
     r.m.display.seq_after = None;
+    // words the three extra reads must show
+    r.m.write32(dm::DPU + 0x201c, 0x1111_0001);
+    r.m.write32(dm::DPU + 0x2020, 0x2222_0002);
+    r.m.write32(dm::DPU + 0x2b_0008, 0x3333_0003);
     r.env.lines.borrow_mut().clear();
     let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
     let Error::SeqTimeout { wait, .. } = e else { panic!("{e:?}") };
+    assert_eq!(
+        (wait.reads.display_static, wait.reads.extdst0_static, wait.reads.fgstctrl),
+        (0x1111_0001, 0x2222_0002, 0x3333_0003)
+    );
     let (f, ts) = (wait.frame_start(), wait.ts_start);
     let l = failure_lines(&r.env, "no SeqComplete0");
     assert_eq!(
@@ -510,6 +518,8 @@ fn a_sequence_timeout_logs_the_frame_counter_the_timestamps_and_the_irq_status()
             ),
             format!("verdin-imx95 X12: frame counter {f} -> {f} (0 frames): frozen: the pixel clock is dead"),
             format!("verdin-imx95 X12: FGTIMESTAMP 0x{ts:08x} (frame {f} line 0) -> 0x{ts:08x} (frame {f} line 0)"),
+            "verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x11110001, +0x2020 EXTDST0_STATIC 0x22220002, +0x2B0008 FGSTCTRL 0x33330003"
+                .to_string(),
         ]
     );
 }
@@ -533,10 +543,11 @@ fn a_sequence_timeout_with_a_running_frame_gen_says_moving() {
     assert!(l[0].contains("FGENABLE 0 FGENSTS 0x1"), "{l:?}");
     assert!(l[1].ends_with("moving: FrameGen0 still runs frames"), "{l:?}");
     assert!(l[2].starts_with(&format!("verdin-imx95 X12: FGTIMESTAMP 0x{:08x} ", wait.ts_start)), "{l:?}");
+    assert!(l[3].starts_with("verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x"), "{l:?}");
 }
 
 /// The NotStopped path (the sequence completed, FGENSTS stayed 1) prints
-/// the same three lines for its FGENSTS wait.
+/// the same four lines for its FGENSTS wait.
 #[test]
 fn a_frame_gen_still_running_logs_the_same_report() {
     let mut r = rig();
@@ -565,6 +576,7 @@ fn a_frame_gen_still_running_logs_the_same_report() {
         )
     );
     assert!(l[2].starts_with("verdin-imx95 X12: FGTIMESTAMP 0x"), "{l:?}");
+    assert!(l[3].starts_with("verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x"), "{l:?}");
 }
 
 /// No line of either failure is cut at the console's line length.

@@ -239,11 +239,12 @@ pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &
     Ok(Up { stream, ldb, tpm_hz, backlight })
 }
 
-/// One failed FrameGen0 wait on the console, in three lines that each fit
+/// One failed FrameGen0 wait on the console, in four lines that each fit
 /// `env::LINE_MAX`: what ended it (`what`), FrameGen0's state, the time,
 /// the polls and the raw `DISPIRQ0_INTERRUPTSTATUS0`; the frame counter at
 /// the start and the end with the frozen/moving verdict; `FGTIMESTAMP` at
-/// both reads with its frame and line index. Both failure paths of
+/// both reads with its frame and line index; the +0x201C, +0x2020 and
+/// +0x2B0008 words ([`dpu::StopReads`]). Both failure paths of
 /// [`display_down`] print it ([`Error::SeqTimeout`],
 /// `display::Error::NotStopped`).
 pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::StopWait) {
@@ -277,6 +278,14 @@ pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::St
         w.ts_end,
         w.frame_end(),
         w.line_end()
+    );
+    ylog!(
+        env,
+        Err,
+        "verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC {:#010x}, +0x2020 EXTDST0_STATIC {:#010x}, +0x2B0008 FGSTCTRL {:#010x}",
+        w.reads.display_static,
+        w.reads.extdst0_static,
+        w.reads.fgstctrl
     );
 }
 
@@ -346,7 +355,9 @@ pub fn display_down<T: Transport>(
         polls += 1;
         let done = irq & SEQ_COMPLETE0 != 0;
         if done || waited >= SEQ_COMPLETE_BUDGET_US {
-            let wait = dpu::StopWait { waited_us: waited, polls, ts_start, ts_end: dpu::fg_timestamp(m, base), irq };
+            let ts_end = dpu::fg_timestamp(m, base);
+            let reads = dpu::stop_reads(m, base);
+            let wait = dpu::StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads };
             if done {
                 m.write32(clear, SEQ_COMPLETE0);
                 break wait;
