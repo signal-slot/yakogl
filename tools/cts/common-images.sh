@@ -63,7 +63,7 @@
 #   ZEPHYR_SDK_INSTALL_DIR, RUSTUP_TOOLCHAIN as for any sample with Rust in it
 #   GLMARK2_SRC      the glmark2 checkout the glmark2 sample pins (its CMakeLists)
 #   am62p: driver/src/fw/pvr_fw_blob.h in this checkout (driver/tools/mkfwblob.sh,
-#          never committed)
+#          never committed); when absent it is copied from $PVR_FW_BLOB
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -173,8 +173,15 @@ fi
 [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
 command -v west > /dev/null || die "west not on PATH (set WEST_VENV)"
 if [ "$BOARD" = am62p ]; then
-    [ -f "$REPO/driver/src/fw/pvr_fw_blob.h" ] ||
-        die "driver/src/fw/pvr_fw_blob.h missing: generate it with driver/tools/mkfwblob.sh (never commit it)"
+    FW=$REPO/driver/src/fw/pvr_fw_blob.h
+    if [ ! -f "$FW" ] && [ -n "${PVR_FW_BLOB:-}" ]; then
+        [ -f "$PVR_FW_BLOB" ] && [ -r "$PVR_FW_BLOB" ] ||
+            die "PVR_FW_BLOB=$PVR_FW_BLOB is not a readable file"
+        cp "$PVR_FW_BLOB" "$FW" || die "cannot copy PVR_FW_BLOB to $FW"
+        echo "common-images: $FW copied from PVR_FW_BLOB (gitignored, never committed)"
+    fi
+    [ -f "$FW" ] ||
+        die "driver/src/fw/pvr_fw_blob.h missing and PVR_FW_BLOB is not set: point PVR_FW_BLOB at the firmware header, or generate it with driver/tools/mkfwblob.sh (never commit it)"
 fi
 # each input a selected row needs, checked before the first build
 need=$(selected "$@" | cut -f2 | sort -u)
