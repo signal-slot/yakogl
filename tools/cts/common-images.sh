@@ -63,11 +63,41 @@
 #   ZEPHYR_SDK_INSTALL_DIR, RUSTUP_TOOLCHAIN as for any sample with Rust in it
 #   GLMARK2_SRC      the glmark2 checkout the glmark2 sample pins (its CMakeLists)
 #   am62p: driver/src/fw/pvr_fw_blob.h in this checkout (driver/tools/mkfwblob.sh,
-#          never committed)
+#          gitignored, never committed). When it is missing and PVR_FW_BLOB names
+#          a readable file, that file is copied there before the first build
+#          (as tools/land.sh does); an existing header is never overwritten.
+#          With neither, the AM62P run stops before any build with one error
+#          naming PVR_FW_BLOB. Other boards ignore both.
+#   PVR_FW_BLOB      am62p: path of a generated pvr_fw_blob.h (see above)
+#
+#   tools/cts/common-images.sh --place-fw-blob <checkout>
+#              only the AM62P firmware-header step above, on <checkout>
+#              (no Zephyr; tools/cts/test_common_images_fw_blob.sh)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "common-images: $*" >&2; exit 2; }
+# place_fw_blob CHECKOUT: make CHECKOUT/driver/src/fw/pvr_fw_blob.h exist for an
+# AM62P build. An existing header is kept as it is; a missing one is copied from
+# $PVR_FW_BLOB when that names a readable file; else one error naming PVR_FW_BLOB.
+place_fw_blob() {
+    local dst=$1/driver/src/fw/pvr_fw_blob.h src=${PVR_FW_BLOB:-}
+    if [ -e "$dst" ]; then
+        [ -f "$dst" ] && [ -r "$dst" ] || die "$dst exists but is not a readable file"
+        return 0
+    fi
+    [ -n "$src" ] || die "driver/src/fw/pvr_fw_blob.h missing and PVR_FW_BLOB is not set: set PVR_FW_BLOB to a generated pvr_fw_blob.h (driver/tools/mkfwblob.sh; never commit it)"
+    [ -f "$src" ] && [ -r "$src" ] || die "driver/src/fw/pvr_fw_blob.h missing and PVR_FW_BLOB=$src is not a readable file"
+    mkdir -p "${dst%/*}" || die "cannot create ${dst%/*}"
+    # -n: never overwrite, even if the header appeared meanwhile
+    cp -n "$src" "$dst" && [ -s "$dst" ] || die "cannot copy PVR_FW_BLOB=$src to $dst"
+    echo "common-images: copied PVR_FW_BLOB=$src to driver/src/fw/pvr_fw_blob.h"
+}
+if [ "${1:-}" = --place-fw-blob ]; then
+    [ $# -eq 2 ] || die "usage: $0 --place-fw-blob <checkout>"
+    place_fw_blob "$2"
+    exit 0
+fi
 DRY=0 CASES= PIPE=0
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -168,14 +198,14 @@ if [ "$DRY" = 1 ]; then
     exit 0
 fi
 
+# the AM62P firmware header first: its error is the one a fresh clone meets
+if [ "$BOARD" = am62p ]; then
+    place_fw_blob "$REPO"
+fi
 : "${ZEPHYR_WS:?set ZEPHYR_WS to the west workspace (it holds zephyr/)}"
 [ -d "$ZEPHYR_WS/zephyr" ] || die "$ZEPHYR_WS/zephyr does not exist"
 [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
 command -v west > /dev/null || die "west not on PATH (set WEST_VENV)"
-if [ "$BOARD" = am62p ]; then
-    [ -f "$REPO/driver/src/fw/pvr_fw_blob.h" ] ||
-        die "driver/src/fw/pvr_fw_blob.h missing: generate it with driver/tools/mkfwblob.sh (never commit it)"
-fi
 # each input a selected row needs, checked before the first build
 need=$(selected "$@" | cut -f2 | sort -u)
 if grep -qx glmark2 <<<"$need" && [ ! -f "${GLMARK2_SRC:-}/src/default-benchmarks.h" ]; then
