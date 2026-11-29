@@ -6224,7 +6224,7 @@ fn integer_targets_refuse_partial_masks_and_company() {
 
     /* the same RGBA8 + R32UI draw under the program of its mixed key is
      * drawn; under blending or a colour mask that keeps some channels (the
-     * mixed key carries neither) it is refused by name, and so are layouts
+     * mixed key carries neither) it is refused by name, and so are a mix
      * past the pixel's four registers and an sRGB attachment in the mix */
     use super::super::target_keys::*;
     let mut fs = ShcShader::ZERO;
@@ -6260,7 +6260,6 @@ fn integer_targets_refuse_partial_masks_and_company() {
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
     for (why, formats) in [
         (REFUSE_FOUR_REGISTERS, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]),
-        (REFUSE_ONE_LAYOUT_PAST_FOUR, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]),
         (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]),
     ] {
         let mut w = m;
@@ -6268,6 +6267,15 @@ fn integer_targets_refuse_partial_masks_and_company() {
         assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
         assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
         assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
+    }
+    /* two RGBA32UI, one layout past the four registers: the second is
+     * stored to a tile buffer (tests/pvr_int_spill.rs), so the list is
+     * refused here only for its program, `fs` being another list's */
+    {
+        let mut w = m;
+        two_targets(&mut w, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]);
+        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(REFUSE_NOT_A_MIX));
+        assert_eq!(draw(&w), -util::ENOTSUP);
     }
     /* an integer attachment 0: `blend` is off for it whatever GL_BLEND is
      * (ES 3.0 4.1.8), so the factors decide; the replace is drawn */
