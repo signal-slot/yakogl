@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# Mali (Valhall, v10): the MixedPrecision residue at 7183f671, case by case, and its steps (HOST-ONLY design)
+# Mali (Valhall, v10): the MixedPrecision residue at 0179615c, case by case, and its steps (HOST-ONLY design)
 
 Plan #387, item mixres-refs. This is a design note: nothing under `src/`
 changes. It adds 26 Mesa 26.2.1 references
@@ -11,13 +11,15 @@ skeleton here. `mali-mixcol-lowering.md` steps 3 and 5 are MX3 and MX5.
 
 ## 1. The measure
 
-* **Tip.** `7183f6713b44` (main, 2026-11-28), measured as it is (no
-  local change; `commit` in the output says `tip=7183f6713`). An earlier
-  run of this item at `41be7d36e613` (2026-11-28, closed pull request
-  #17446) gave 93; the last bullet gives the difference.
+* **Tip.** `0179615ce8a2` (main, 2026-11-29), measured as it is (no
+  local change; `commit` in the output says `tip=0179615ce`). This note
+  landed with the measure at `7183f6713b44` (2026-11-28, `f15d5369c`); the
+  measure was run again at this tip and gives the same 84 cases. An
+  earlier run of this item at `41be7d36e613` (2026-11-28, closed pull
+  request #17446) gave 93; the last bullet gives the difference.
 * **CTS.** VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c` (the
   commit of `tools/cts/deps.toml`), prepared by the script itself in
-  `$CONNECTED_DEPS_DIR/VK-GL-CTS-host` (shallow fetch, `fetch_sources.py`,
+  `$CONNECTED_DEPS_DIR/VK-GL-CTS-host` (the script's `<deps>`; shallow fetch, `fetch_sources.py`,
   `tools/cts/cts-yakogl-target.patch`).
 * **Command** (4 cores):
 
@@ -27,12 +29,13 @@ tools/mali/deqp-host-measure.sh --out "$PWD/build/measure" --jobs 3 --chunk 100
 
 * **Result.** All 10,597 cases of the slices `2026-11-15-t6-gles2-S{1..4}-37305608`
   began. 106 chunk processes exited 1 (dEQP's "not every case passed"),
-  and none crashed. 4,490 cases meet a refusal. **84 have `MixedPrecision`
+  and none crashed. 4,452 cases meet a refusal (4,490 at `7183f671`). **84 have `MixedPrecision`
   as their first refusal** (`measure.tsv`'s `host_refusal`). All 84 are
   fragment refusals and all are must-pass: 78 Fail and 6 NotSupported by the
   board's status at `37305608`. By group: `shaders.operator` 42,
   `shaders.random` 29, `shaders.loops` 6, `shaders.functions` 3,
   `fragment_ops.interaction` 2, `shaders.matrix` 1, `shaders.struct` 1.
+  The text is rank 13 of the first refusals by case count at this tip.
 * **Against the earlier counts.** `mali-deqp-families.md` 19.1 at
   `e9033663` gives 89 (operator 41, random 29, matrix 7), and a measure at
   `349f989f` gave the same 89 cases. At `41be7d36` there were 93: those 89
@@ -44,28 +47,34 @@ tools/mali/deqp-host-measure.sh --out "$PWD/build/measure" --jobs 3 --chunk 100
   now (no refusal on the host). `acd108f9d` ("fold a mediump shader's
   highp constant trees at fp32 (vsconst step D)") landed `lower-vsconst`
   on main between the two. Every one of the 84 is one of the 93 and keeps
-  its step of section 2; no case is new.
+  its step of section 2; no case is new. At `0179615c` the 84 are the same
+  84 cases as at `7183f671`, checked name by name against section 2.2: the
+  Mali compiler changes between the two tips (the fragment `||`, the kept
+  loop that reads a local array, the link-time wait of a control-flow
+  fragment shader, the vertex cube read) move none of them.
 
 ### 1.1 How each case's site was found
 
 The sites were found at `41be7d36` (the earlier run) by the method of
-`mali-mixprec2-lowering.md` section 1. The line numbers below are those
-of the tip `7183f671`; the code at each is the same:
+`mali-mixprec2-lowering.md` section 1. The probe was not run again at
+`0179615c`: the 84 cases and their first refusal are the same there, and
+the line numbers below are those of the tip `0179615c`, found by the text
+of each line (the same line as at `41be7d36` and `7183f671`):
 
 1. A scratch worktree of the tip in `$TMPDIR` (never this branch) got a
    marker after each setter that can turn the flag `Fs::mixed` /
    `FsPrecision::mixed` on, and before each `return Err(MixedPrecision)`.
-   The setters are `mod.rs:1217` (a declaration), `:1254` (a parameter),
-   `nir_fs.rs:3714`, `:4121`, `:5007` (`fp16_operand`, a highp varying
-   lane), `:5012` (`hp32_float`), `:5427` (`highp_locals_copy`), `:5429`
-   (`highp_consts_fold`, new with `acd108f9d`), `:5463`, `:7059`, `:7217`
-   and `:7226`. The returns are `mod.rs:1623`, `:1776`
-   (the flag check), `nir_fs.rs:5069` and `:7559` (the "product or sum on
+   The setters are `mod.rs:1243` (a declaration), `:1280` (a parameter),
+   `nir_fs.rs:3861`, `:4268`, `:5154` (`fp16_operand`, a highp varying
+   lane), `:5159` (`hp32_float`), `:5582` (`highp_locals_copy`), `:5584`
+   (`highp_consts_fold`, new with `acd108f9d`), `:5618`, `:7311`, `:7469`
+   and `:7478`. The returns are `mod.rs:1654`, `:1816`
+   (the flag check), `nir_fs.rs:5216` and `:7811` (the "product or sum on
    an fp32 value" arm).
 2. A scratch test compiled the 93 pairs of `41be7d36` (`build/measure/src/<case>.vert|.frag`,
    verbatim from the `.qpa`) through `tests/mali_ref::compile_pair`. A
    walk return names the site. Otherwise the site is the first setter.
-3. **The flag alone.** The same copy, with the flag check (`mod.rs:1776` at the tip)
+3. **The flag alone.** The same copy, with the flag check (`mod.rs:1816` at the tip)
    skipped by an environment switch. **All 60 flag cases compile.**
 4. **The unlanded results.** Plan #402's `lower-mixprec3`
    (`81b3ce1937caaeb46633326367e34bb4a469de73`) carries the highp-island
@@ -84,12 +93,12 @@ Sites of the 84 (the 93 at `41be7d36` less the nine matrix cases):
 
 | site | what | cases |
 |---|---|--:|
-| `nir_fs.rs:7559` return | an operand the fp32 sum or product arm rejects: a mediump float uniform (29), a 32-bit `Fneg` (2), a 32-bit `F2f32` (1), a highp varying lane (1); the split by operand was measured at `349f989f` on the same 33 cases | 33 |
-| flag, setter `nir_fs.rs:5007` | a highp varying lane read by an fp16 operation (`fp16_operand`) | 35 |
-| flag, setter `nir_fs.rs:5429` | a global `const highp mat` whose highp operations `highp_consts_fold` does not fold: the `mat2` product (a sum of products, not the lone product or sum `fold_const32` takes). At `41be7d36` the setter was the declaration (`mod.rs:1209`) and held 10 cases | 1 |
-| flag, setter `nir_fs.rs:5427` | `highp_locals_copy`: a highp local that is not a `gl_FragCoord` copy | 9 |
-| flag, setter `mod.rs:1254` | a highp parameter | 3 |
-| flag, setter `nir_fs.rs:5012` | a value of a highp varying's fp32 island (`hp32_float`) | 3 |
+| `nir_fs.rs:7811` return | an operand the fp32 sum or product arm rejects: a mediump float uniform (29), a 32-bit `Fneg` (2), a 32-bit `F2f32` (1), a highp varying lane (1); the split by operand was measured at `349f989f` on the same 33 cases | 33 |
+| flag, setter `nir_fs.rs:5154` | a highp varying lane read by an fp16 operation (`fp16_operand`) | 35 |
+| flag, setter `nir_fs.rs:5584` | a global `const highp mat` whose highp operations `highp_consts_fold` does not fold: the `mat2` product (a sum of products, not the lone product or sum `fold_const32` takes). At `41be7d36` the setter was the declaration (`mod.rs:1209`) and held 10 cases | 1 |
+| flag, setter `nir_fs.rs:5582` | `highp_locals_copy`: a highp local that is not a `gl_FragCoord` copy | 9 |
+| flag, setter `mod.rs:1280` | a highp parameter | 3 |
+| flag, setter `nir_fs.rs:5159` | a value of a highp varying's fp32 island (`hp32_float`) | 3 |
 | | **total** | **84** |
 
 ## 2. Every case in a step
@@ -109,13 +118,13 @@ HOST-ONLY: "compiles" judges no pixels.
 | MR1 | **new**: a store is also dead when only dead stores read it, as in the chain `gl_FragColor = x * gl_FragColor; gl_FragColor = gl_FragColor; gl_FragColor = y;` (M2-1's rule keeps it, because a later statement reads `gl_FragColor`) | 4 | `random.comparison_ops.fragment.36`, `random.scalar_conversion.{fragment,combined}.36`, `random.texture.fragment.45` | `MixedPrecision` for all 4. With the chain removed by text (at `349f989f`): compiles 2, `ArithConstant` 1, `TexKind` 1 | mixprec2 `rnd_sconv36` (it is this chain) |
 | M2-2 | a live mediump float uniform as an operand of an fp32 sum or product, widened `F16_TO_F32 r, u.wN.hK` at each read | 9 | `random.conditionals.{fragment.1,84,97,combined.1}`, `random.texture.fragment.{27,116,137}`, `random.trigonometric.fragment.43`, `struct.local.nested_struct_array_fragment` | `MixedPrecision` for all 9 | mixprec2 `struct_nested`, mixcol `int_uniform_struct`; **`rnd_cond1`** |
 | M2-3 | a raw highp varying lane, or a 32-bit `fneg` folded into the consumer's `.neg`, as an fp32 operand | 2 | `operator.sequence.side_effects.highp_float_int`, `random.texture.fragment.145` | `MixedPrecision` for both | mixprec2 `seq_side`, t3gap `mixprec2_rnd_tex145` |
-| M2-4a | clear the flag of a highp parameter (`mod.rs:1254`) and of `highp_locals_copy` (`nir_fs.rs:5427`) for the sequence locals | 6 | `functions.qualifiers.{in,inout,out}_highp_float`, `operator.sequence.no_side_effects.highp_{float_int,vec4,vec4_ivec4_bvec4}` | `MixedPrecision` for all 6 | mixprec2 `hp_out_param`, mixcol `hp_param`, `hp_seq`; **`hp_inout_param`**, **`hp_seq_vec4`**, **`hp_seq_bvec4`** |
-| M2-4b | fold the `const highp` matrix product at fp32 and round it to fp16 once, so that `highp_consts_fold` (`nir_fs.rs:5429`) takes it. The `add`/`sub`/`div` folds landed with `acd108f9d`: those 9 cases compile at the tip and left the 93 | 1 | `matrix.mul.const_highp_mat2_mat2` | `MixedPrecision` | mixprec2 `hp_mat2_add`; **`hp_mat2_mul`**; byte-equal at the tip (the landed part): **`hp_mat3_add`**, **`hp_mat4_sub`**, **`hp_mat2_div`**, **`hp_mat4_div`** | mixprec2 `hp_mat2_add`; **`hp_mat3_add`**, **`hp_mat4_sub`**, **`hp_mat2_mul`**, **`hp_mat2_div`**, **`hp_mat4_div`** |
+| M2-4a | clear the flag of a highp parameter (`mod.rs:1280`) and of `highp_locals_copy` (`nir_fs.rs:5582`) for the sequence locals | 6 | `functions.qualifiers.{in,inout,out}_highp_float`, `operator.sequence.no_side_effects.highp_{float_int,vec4,vec4_ivec4_bvec4}` | `MixedPrecision` for all 6 | mixprec2 `hp_out_param`, mixcol `hp_param`, `hp_seq`; **`hp_inout_param`**, **`hp_seq_vec4`**, **`hp_seq_bvec4`** |
+| M2-4b | fold the `const highp` matrix product at fp32 and round it to fp16 once, so that `highp_consts_fold` (`nir_fs.rs:5584`) takes it. The `add`/`sub`/`div` folds landed with `acd108f9d`: those 9 cases compile at the tip and left the 93 | 1 | `matrix.mul.const_highp_mat2_mat2` | `MixedPrecision` | mixprec2 `hp_mat2_add`; **`hp_mat2_mul`**; byte-equal at the tip (the landed part): **`hp_mat3_add`**, **`hp_mat4_sub`**, **`hp_mat2_div`**, **`hp_mat4_div`** | mixprec2 `hp_mat2_add`; **`hp_mat3_add`**, **`hp_mat4_sub`**, **`hp_mat2_mul`**, **`hp_mat2_div`**, **`hp_mat4_div`** |
 | M2-4c (compares) | the highp varying island at fp32 through a compare: `FCMP_OR.f32` and the `MUX.v2i16` b2f | 23 | `operator.binary_operator.{equal,greater,greater_or_equal,less,less_or_equal}.highp_*` 8, `operator.float_compare.*.highp_vec{2,3,4}` 15 | **compiles, all 23** | mixprec4 (6), mixprec3 `hp_bvec4`, mixcol `hp_bool`; **`hp_lt_vec3`**, **`hp_bin_eq_vec3`** (both byte-equal at 81b3ce19) |
 | M2-4c (rest) | the island at fp32 through `fract`, `sqrt`, `length` and `distance`, narrowed once at the mediump consumer | 8 | `operator.common_functions.fract.highp_{float,vec3}`, `operator.exponential.sqrt.highp_{float,vec3,vec4}`, `operator.geometric.length.highp_{float,vec2}`, `operator.geometric.distance.highp_float` | `MixedPrecision` for all 8 | mixprec2 `hp_fract`, `hp_sqrt_vec3`, `hp_length_vec2`; **`hp_fract_vec3`**, **`hp_sqrt_float`**, **`hp_sqrt_vec4`**, **`hp_distance`** |
 | MR2 | **new**: the island at fp32 through the fp32 transcendental kernels (`sin`, `cos`, `tan`, `log`, `log2`, `pow`). None of them is among mixprec2's 65 G310 cases. Four are byte-equal once the flag is clear | 6 | `operator.angle_and_trigonometry.{sin,cos,tan}.highp_float`, `operator.exponential.{log,log2,pow}.highp_float` | `MixedPrecision` for all 6 | **`hp_sin`**, **`hp_cos`**, **`hp_tan`**, **`hp_log`**, **`hp_log2`**, **`hp_pow`** |
-| MR3 | **new**: `step(edge, x)` of two highp varying lanes. Mesa compares at fp32 (`FCMP_OR.f32.ge`) and selects 1.0 or 0.0 at fp16 (`MUX.v2i16`, `U16_TO_U32`), then the mediump colour `FMA.v2f16`. Byte-equal once `fp16_operand` (`nir_fs.rs:5007`) stops setting the flag for it | 1 | `operator.common_functions.step.highp_float` (new at `41be7d36`) | `IntValue` ("an integer or boolean value"; the text of 81b3ce19's base, which predates the FS int lowering on main) | **`hp_step`** |
-| MX3 | a highp float loop accumulator in a mediump shader (`highp_locals_copy`, `nir_fs.rs:5427`) with a uniform or a dynamic trip count. The constant-count shape, mixcol `hp_loop`, compiles at `41be7d36` and at the tip | 6 | `loops.{for,while,do_while}_{uniform,dynamic}_iterations.basic_highp_float` (all 6 NotSupported on the board) | `MixedPrecision` for all 6 | mixcol `hp_loop`; **`hp_loop_for_uniform`**, **`hp_loop_while_dynamic`**, **`hp_loop_do_while_uniform`** |
+| MR3 | **new**: `step(edge, x)` of two highp varying lanes. Mesa compares at fp32 (`FCMP_OR.f32.ge`) and selects 1.0 or 0.0 at fp16 (`MUX.v2i16`, `U16_TO_U32`), then the mediump colour `FMA.v2f16`. Byte-equal once `fp16_operand` (`nir_fs.rs:5154`) stops setting the flag for it | 1 | `operator.common_functions.step.highp_float` (new at `41be7d36`) | `IntValue` ("an integer or boolean value"; the text of 81b3ce19's base, which predates the FS int lowering on main) | **`hp_step`** |
+| MX3 | a highp float loop accumulator in a mediump shader (`highp_locals_copy`, `nir_fs.rs:5582`) with a uniform or a dynamic trip count. The constant-count shape, mixcol `hp_loop`, compiles at `41be7d36` and at the tip | 6 | `loops.{for,while,do_while}_{uniform,dynamic}_iterations.basic_highp_float` (all 6 NotSupported on the board) | `MixedPrecision` for all 6 | mixcol `hp_loop`; **`hp_loop_for_uniform`**, **`hp_loop_while_dynamic`**, **`hp_loop_do_while_uniform`** |
 | MX5 | width judged on live nodes only (the zero product `* vec4(0, 0, 1, a)`) | **0** | its references' cases (`random.scalar_conversion.fragment.97` and `.27`) are not among the 84; no case of the 84 has the shape | - | mixcol `f2i_rnd`, `f2i_dead` |
 | | **total** | **84** | | 42 still `MixedPrecision`, 27 compile, 15 at other texts | |
 
@@ -157,7 +166,11 @@ that tip's `.qpa` pairs byte for byte (every pair is also byte-equal to the
 committed one). The three new ones (`hp_mat2_div`, `hp_mat4_div`,
 `hp_step`) were drawn at `41be7d36`. At `7183f671` every reference's
 `.vert` and `.frag` is byte-equal to its case's pair in the tip's
-`.qpa`, so no reference was redrawn; no case at the tip needs a new one. Then
+`.qpa`, so no reference was redrawn; no case at the tip needs a new one. At
+`0179615c` the same holds for the 22 references whose case is among the
+84 (the four `add`/`sub`/`div` cases compile, so the measure writes no
+source for them), and `f8f103bab` has since added `deqp_mixprec5_lt_vec3`,
+the same case and pair as `hp_lt_vec3`. Then
 `tools/mali/g310_check.sh 'deqp_mixres_*'` reported **26 identical, 0
 differ**: G310v2 and G610 give the same words. Each `.vert` and `.frag` has
 its `.license` naming the case. `hp_mat3_div` is not drawn: it is
@@ -169,10 +182,10 @@ off (section 1.1, item 3). It shows how far each step is from Mesa's words
 once the refusal goes. "81b3ce19" and "2c0c6596" are the unlanded results
 of section 1.1, item 4 (MIX = the `MixedPrecision` text).
 
-| reference (`deqp_mixres_`) | dEQP case (`functional.`) | step | Mesa `fs.fragment` words | at the tip (7183f671) | at 81b3ce19 | at 2c0c6596 | flag skipped (41be7d36) |
+| reference (`deqp_mixres_`) | dEQP case (`functional.`) | step | Mesa `fs.fragment` words | at the tip (0179615c) | at 81b3ce19 | at 2c0c6596 | flag skipped (41be7d36) |
 |---|---|---|--:|---|---|---|---|
-| `rnd_block_store` | `fragment_ops.interaction.basic_shader.1` | M2-1 | 8 | MIX | `FsOperandForm` | MIX | MIX (the fp32 sum-or-product return, `:7559` at the tip) |
-| `rnd_cond1` | `shaders.random.conditionals.fragment.1` | M2-2 | 14 | MIX | MIX | MIX | MIX (the fp32 sum-or-product return, `:7559` at the tip) |
+| `rnd_block_store` | `fragment_ops.interaction.basic_shader.1` | M2-1 | 8 | MIX | `FsOperandForm` | MIX | MIX (the fp32 sum-or-product return, `:7811` at the tip) |
+| `rnd_cond1` | `shaders.random.conditionals.fragment.1` | M2-2 | 14 | MIX | MIX | MIX | MIX (the fp32 sum-or-product return, `:7811` at the tip) |
 | `hp_inout_param` | `shaders.functions.qualifiers.inout_highp_float_fragment` | M2-4a | 13 | MIX | MIX | MIX | **byte-equal** |
 | `hp_seq_vec4` | `shaders.operator.sequence.no_side_effects.highp_vec4_fragment` | M2-4a | 21 | MIX | MIX | MIX | 22 words against 21 |
 | `hp_seq_bvec4` | `shaders.operator.sequence.no_side_effects.highp_vec4_ivec4_bvec4_fragment` | M2-4a | 25 | MIX | MIX | MIX | **byte-equal** |
@@ -213,7 +226,7 @@ What Mesa does in the new shapes:
   0x0.neg`, comes before the mediump colour `FMA.v2f16`. The walk already
   builds this for sin, cos, log2 and pow (byte-equal with the flag
   skipped). So for those the step is only to stop `fp16_operand`
-  (`nir_fs.rs:5007`) setting the flag when the reader is an fp32 kernel.
+  (`nir_fs.rs:5154`) setting the flag when the reader is an fp32 kernel.
   tan and log need their kernel's word order.
 * **MR3.** `LD_VAR_BUF_IMM.f32 ... v2` loads both lanes at fp32,
   `FCMP_OR.f32.ge.m1` compares them, `MUX.v2i16 r0, 0x0, 0x3C000000.h11`
@@ -267,7 +280,7 @@ them is a board result.
 4. **MR1 (4)**: iterate M2-1's deadness, so that a store read only by dead
    stores is dead. This is a small change after M2-1, and 2 of its 4 cases
    then compile.
-5. **M2-2 (9) and M2-3 (2)**: the fp32 sum-or-product arm's (`nir_fs.rs:7559`) operand forms, in one session.
+5. **M2-2 (9) and M2-3 (2)**: the fp32 sum-or-product arm's (`nir_fs.rs:7811`) operand forms, in one session.
 6. **M2-4c rest (8)**: the fp32 island through `fract`, `sqrt`, `length`
    and `distance`. `hp_distance` also needs the vertex side: Mesa's vertex
    program is 5 `vs.varying` words and ours is 21.
@@ -286,7 +299,7 @@ host-test,gpu-mali,shaderc-online,no-shader-table`). Each reference has
 an `assert_matches` test: the four byte-equal at the tip (`hp_mat3_add`,
 `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`) run as plain tests, the 22
 others are `#[ignore]`d. `references_parse` checks the files and
-`FS_WORDS`. `refusals_pinned` accepts a reference's outcome at 7183f671,
+`FS_WORDS`. `refusals_pinned` accepts a reference's outcome at 7183f671 (the same at 0179615c),
 or the one measured at 81b3ce19 (`lower-mixprec3`, the M2-1 and M2-4c
 mechanism train 3c also lands) (`PINS`):
 
@@ -296,7 +309,7 @@ mechanism train 3c also lands) (`PINS`):
 * `hp_step`: `IntValue` at 81b3ce19 (the text of its older base).
 
 So the pins stay green whether train 3c's M2-1 and M2-4c, or this item,
-land first. The test passes at 7183f671. A step that moves a reference to
+land first. The test passes at 7183f671 and at 0179615c with the same pins. A step that moves a reference to
 another outcome updates its pin in the same commit, and drops the
 `#[ignore]` of a reference it makes byte-equal.
 

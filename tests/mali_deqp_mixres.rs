@@ -5,8 +5,8 @@
 //! mixres-refs, `docs/notes/mali-mixres-lowering.md`): the shapes of the 84
 //! dEQP-GLES2 cases whose first refusal is `MixedPrecision` ("a fragment
 //! shader that mixes highp and mediump or lowp float values") on the host at
-//! 7183f671 (93 at 41be7d36) that no `deqp_mixprec*_*`, `deqp_mixcol_*` or
-//! `deqp_t3gap_*` reference draws. Every pair is verbatim from the `.qpa` of
+//! 7183f671 and, the same 84, at 0179615c (93 at 41be7d36) that no
+//! `deqp_mixprec*_*`, `deqp_mixcol_*` or `deqp_t3gap_*` reference draws. Every pair is verbatim from the `.qpa` of
 //! a host deqp-gles2 run (`tools/mali/deqp-host-measure.sh`), and every
 //! reference was drawn with `tools/mali/deqp_ref.sh --instrument shim` (Mesa
 //! 26.2.1's G610 drm-shim, `--uniform-values`); `tools/mali/g310_check.sh`
@@ -23,9 +23,9 @@
 //! train 3c may land before or after this test: it makes `hp_lt_vec3` and
 //! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with [`FORM`] (the
 //! next refusal once the dead store goes) and `hp_step` with [`INT`]. So a
-//! pin is the outcome at 7183f671 plus the outcomes measured there, and any
-//! of them passes. When a lowering step moves a reference to another
-//! outcome, the same commit updates its pin, drops its `#[ignore]` if it is
+//! pin is the outcome at 7183f671 (the same at 0179615c) plus the outcomes
+//! measured at 81b3ce19, and any of them passes. When a lowering step moves
+//! a reference to another outcome, the same commit updates its pin, drops its `#[ignore]` if it is
 //! byte-equal and updates the note. [`references_parse`] checks that every
 //! file loads and that the fragment word count matches the one the note
 //! quotes ([`FS_WORDS`]).
