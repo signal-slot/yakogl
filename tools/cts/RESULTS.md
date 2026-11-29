@@ -586,9 +586,12 @@ nothing in the boot partitions was changed. The images are those of
 (`v0.1.0-3407-gbd6cd44938a7`) with the pinned `MALI_CSFFW`. All five runs
 ended by themselves and the board came back to its Linux login each time.
 The first five rows do not use the display (the 10.1" LVDS panel on X12). The
-last three rows are the display session of 2026-11-27: images built from main
-`472630df`, started through the U-Boot prompt route of
-`docs/standalone-boot.md` as above.
+next three rows use it: the probe `imx95_lvds_ids` of the display session of
+2026-11-27 (image built from main `472630df`), then the triangle and gl_test
+with the panel of the board check of 2026-11-28 (images built from main
+`9dd0be67a`, which contains the FrameGen0 stop fix `152eebf4`), all started
+through the U-Boot prompt route of `docs/standalone-boot.md` as above. The
+last row is the one-shot of 2026-11-28 (main `92344e4d`).
 
 | Step | Image | Result | Image sha256 | Run | Record |
 |---|---|---|---|---|---|
@@ -598,19 +601,24 @@ last three rows are the display session of 2026-11-27: images built from main
 | The CSF firmware boots from our side | `imx95_fw` | **PASS**: `imx95_fw: PASS GLB 1.5.0, 8 groups, CS features 0x0007085f, suspend 21120/21120`; `MCU_STATUS 0 before, 1 after, booted in 21 us`; the file is the T6's (sha256 `a27847ea…405b`) | `3b1c3a4f1c9fb6a9` | 2026-11-25 01:29 JST | `records/verdin-imx95/20261125-0129-imx95_fw-3b1c3a4f` |
 | gl_test, the regression set, on the GL back end over our kernel side (read-back) | `gl_test` | **50 of 50 cases pass**: `gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...; 0 skipped ...); precompiled hits 0, compiler runs 529`, `gl_test: PASS`, `yk-record: 594b0201 00000001 00000000 00000000`; 166 kicks, 0 restarts, 0 tiler OOMs; `run over: PSCI SYSTEM_RESET at 15677 ms` | `7b3fd24ec664bd07` | 2026-11-25 01:35 JST | `records/verdin-imx95/20261125-0135-gl_test-7b3fd24e` |
 | The X12 LVDS path at reset (read only, DISPLAY on and off) | `imx95_lvds_ids` | **PASS**: `imx95_lvds_ids: PASS lvds csr 0x00000000 0x00000000 0x00000000 0x00000000, dpu id 0x21260400 (the dump's), LDB PLL and TPM5 permitted`; clocks 37/38/80/154 permissions 0xe0000000, 75 none; DISPLAY off at entry; display CSR +0x14/+0x18 reset values, +0x1C 0 (Linux writes 0x33); burst words 0x7fe00204 at reset; U2 (display clocks), U23, U26, U27 answered; U19 not used on X12 | `079c50c9ba66c113` | 2026-11-27 18:01 JST | `records/verdin-imx95/20261127-1801-imx95_lvds_ids-472630df` |
-| First clear and first triangle on the X12 LVDS panel | `examples/triangle` | **PASS**: `display up: 1280x800 XRGB8888 …, pixel clock 71100000 Hz (DISP level 3), FrameGen0 in sync after 49800 us, LDB 0x00000014 0x00082221 0x00001075 0x00000000, backlight 119/255`; `triangle: PASS`; camera: the triangle (red top, green bottom-left, blue bottom-right) on grey 0x20 in the 1024x600 window at the panel's top-left; `display down: -5` (FrameGen0 not stopped), `run over: PSCI SYSTEM_RESET at 61349 ms` | `8a200a1041ea262e` | 2026-11-27 18:05 JST | `records/verdin-imx95/20261127-1806-triangle-472630df` |
-| gl_test with the display code in the image | `gl_test` (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`) | **50 of 50** (two runs): `gl_test: all: 0 of 50 cases failed (50 passed; …); precompiled hits 0, compiler runs 529`, `gl_test: PASS`; 166 kicks, 0 restarts; `run over … 15501 ms`; the panel is not lit (the Mali main passes panel=0, no `board_show`; camera dark mid-run) | `df6e66e87940c548` | 2026-11-27 18:08 JST | `records/verdin-imx95/20261127-1808-gl_test-panel-472630df` |
+| First triangle on the X12 LVDS panel, display down after the FrameGen0 stop fix | `examples/triangle` (`DISPLAY_X12_LVDS=y`) | **PASS, down FAILS**: `display up: 1280x800 XRGB8888 …, pixel clock 71100000 Hz (DISP level 3), FrameGen0 in sync after 49800 us`; `triangle: check PASS (every pixel read back)`, `triangle: PASS`; down: `FGENABLE 0 (no FGSLR token), waiting up to 1000000 us for SeqComplete0 in DISPIRQ0 (DPU+0x38102c bit 20)`, `no SeqComplete0 in 1000000 us (DISPIRQ0 INTERRUPTSTATUS0 0x000d8018, COMCTRL IRQ_INTERRUPTSTATUS0 0x000d8018, FGENABLE 0 FGENSTS 0x1 …`, `display down: -116 after 0 flip(s)`; `run over: PSCI SYSTEM_RESET at 62310 ms`; camera: the triangle on grey at the panel's top-left while held, the panel dark after the down (no lit pixels in the frame) | `dddfbc9acf36c18b` | 2026-11-28 15:17 JST | `records/verdin-imx95/20261128-1517-triangle-9dd0be67` |
+| gl_test with the panel lit, display down after the FrameGen0 stop fix | `gl_test` (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`) | **50 of 50, panel lit, down FAILS**: `gl_test: all: 0 of 50 cases failed (50 passed; …); precompiled hits 0, compiler runs 529`, `gl_test: OK (rc=0)`, `gl_test: panel: board_show = 0 (1280x800 colour bars)`, `gl_test: panel: OK`, `gl_test: PASS`; 166 kicks, 0 restarts; down as the triangle's (`no SeqComplete0 in 1000000 us`, `FGENSTS 0x1`), `display down: -116 after 0 flip(s)`; `run over: PSCI SYSTEM_RESET at 46767 ms`; camera: colour bars lit during the 30 s hold; no picture of the panel between the down and the reset (the next frame already shows Linux's tty1) | `3e04aab67e638ef1` | 2026-11-28 15:20 JST | `records/verdin-imx95/20261128-1520-gl_test-panel-9dd0be67` |
+| gl_test, one-shot from the eMMC root file system (read-back; `tools/board.sh imx95` refused, so typed by hand at the U-Boot prompt through the installed hook: `setenv yako_file /var/yakogl/<f>; run yako_mmc`, mmc 0:2, no saveenv), then the BBM record read back by a Zephyr reader image | `gl_test` (main `92344e4d`) | **50 of 50 cases pass**, `yk-record: 594b0201 00000001 00000000 00000000`, `run over: PSCI SYSTEM_RESET at 15513 ms`. The BBM GPR4..7 were cleared to 0 first (`imx95_bbm_clear: PASS`); after gl_test's PSCI reset `imx95_bbm_read: PASS record 594b0201 00000001 00000000 00000000`, equal to the console line (`yakogl-tools record --line`: `class=verdict kind=2 name=APP status=pass resets=absent`); the zeros also survived a Linux boot and reboot. The WDOG3 reset was not measured. `imx95_lvds_ids` after the one-shots: PASS. `tools/board.sh imx95 run` (`BOARD_BOOT=uboot-mmc`) refused with rc 3 before any change (`does not answer (ssh key login and sudo -n)`: the image has root and no sudo). bootcmd, `fw_printenv` sha256 and both boot partitions' sha256 unchanged before and after | `b7e059e9…bcf` | 2026-11-28 00:15 JST | `records/verdin-imx95/20261128-0015-oneshot-92344e4d` |
 
 What these runs do not show:
 
-- The record in the BBM GPRs was not read back (the image printed no
-  refusal line; the stock kernel's SCMI raw interface was not probed). The
-  verdicts above are the console's.
-- `tools/board.sh imx95` has not run, nor has U-Boot started an image from
-  its boot command; the direct route has not been tried.
-- The 2026-11-27 session has the X12 picture (the triangle, camera-confirmed),
-  but `display down` returned -5 and gl_test never lit the panel; both are
-  open defects.
+- The WDOG3 reset's effect on the BBM record is not measured (the PSCI reset
+  and a Linux reboot are, in the one-shot row). Linux cannot read the record
+  (no SCMI raw interface); the reader is a Zephyr image typed the same way.
+- `tools/board.sh imx95` has not run an image: it refused (rc 3, no sudo on
+  this image). U-Boot has run an image only by the hook's `yako_mmc` typed at
+  the prompt, not from its boot command; the direct route has not been tried.
+- The X12 panel shows our picture (the triangle and gl_test's colour bars,
+  both camera-confirmed), but the display down does not work: in both runs of
+  2026-11-28 SeqComplete0 (DISPIRQ0 bit 20) does not set within 1 s after
+  `FGENABLE` = 0, `FGENSTS` stays 0x1 (FrameGen0 does not stop) and
+  `display down` returns -116. The camera has no picture of the panel
+  between the down and the reset. This is an open defect.
 
 ### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
 
