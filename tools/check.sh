@@ -4118,6 +4118,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # fields of a whole dEQP-GLES2 tree record) on synthetic records. Host only.
   # cts-selftest.sh runs it as its check 58 as well, with the count pinned.
   step "tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)" no_board_env bash tools/cts/es2-tree-gate-selftest.sh
+  step "tools   board-stage-lossy-selftest.sh (done_lossy image rows of a board-stage record exit 1, synthetic records)" no_board_env bash tools/cts/board-stage-lossy-selftest.sh
   # tools/cts/imx8mp-glmark2-dumps.sh --self-test: the i.MX8MP glmark2 frame-
   # dump image builder against stubs and fixture logs: the 33 scenes, selection
   # by label, number and -b argument, the watchdog arm and frame-dump flags in
