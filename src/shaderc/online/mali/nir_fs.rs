@@ -13664,9 +13664,6 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     for r in roots {
         pr.note(r, Place::Output, &mut f.prods);
     }
-    /* a uniform half in both lanes of an output word (`MOV.i32` takes no
-     * half swizzle; no reference draws the form Mesa makes of it) */
-    let splat = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Uniform { swz: Swz::H00 | Swz::H11, .. }));
     /* a matrix column's pair across two slots ([`vectorise`]'s cross-slot
      * [`Leaf::Lanes`]) first in a sum, and the sum read second: drawn with
      * that pair alone (deqp_constop_matrix_preinc_mediump_mat3_fs:
@@ -13729,7 +13726,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             .filter(|n| mk_first(n))
             .all(|n| matches!(*n, P::Op(Alu::Fmin | Alu::Fmax, [x, ..]) if packed(x)));
     let admitted = if minmax_pack { admitted | prod(Form::Mk, Place::AbsSrc) } else { admitted };
-    if f.prods & !admitted != 0 || roots.iter().any(|&r| splat(r)) {
+    if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
     /* a look-up's word swapped is an output word: an operation reading it
@@ -14467,6 +14464,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)
             }
             P::Leaf(Leaf::Const(c)) => Src::of(Idx::Const(c)),
+            /* a uniform's half in both lanes of the word: `MKVEC.v2i16
+             * u.hN, u.hN`, which opt.rs `lower_mkvec_swz` makes
+             * `IADD.v2u16 r1, u2.w0.h00, 0x0` (deqp_opform_rnd_splat18's
+             * `vec4(c, c, b, 0.0)`) */
+            P::Leaf(Leaf::Uniform { swz: swz @ (Swz::H00 | Swz::H11), .. }) => {
+                let w = operand(&pr, roots[k], &lv, &val)?.swz(swz);
+                Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &[w, w])?)
+            }
             P::Leaf(Leaf::WideInt { .. }) => val[roots[k] as usize].ok_or(MaliError::Defect(Defect::IrIndex))?,
             /* `MKVEC.v2i16 x.h0, x.h0` of the int's half, which opt.rs
              * `lower_mkvec_swz` makes `IADD.v2u16 r1, r0.h00, 0x0` */
