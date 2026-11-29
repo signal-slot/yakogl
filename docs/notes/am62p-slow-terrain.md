@@ -27,6 +27,27 @@ to -19 ms, driver only) and fewer renders a chain (-25 ms with three levels
 a render); both are ranked at the end with the board record value that
 confirms each.
 
+## Current state: figures at `dfabc888` (recorded, not judged)
+
+Stage-2 one-commit run of plan #413 (item run-am62p-2) on origin/main
+`dfabc888`, Toradex Verdin AM62P: glmark2-es2 800x600 score 488, 33
+scenes, 0 failed, 0 GL errors, 0 out-of-memory scenes, gl_test 50/50. GM
+image sha256 begins `4289899f`, GT `8e9b491b`. Record:
+`records/am62p/common-dfabc888/` (gitignored, on the node that ran it; not
+readable where this note was written, so the figures are cited from the
+run-am62p-2 result of plan #413, not re-checked against the files).
+
+| Scene | ms per frame | Issue |
+|---|---|---|
+| terrain | 79.99 | #1199 |
+| shadow | 10.58 | #1006 |
+| refract | 34.90 | #1198 |
+
+These are recorded only; this note does not say whether any of the three
+scenes is fixed. They sit beside the earlier figures above: terrain 83.06
+ms at `6a7021ec`. Pictures at this commit: 27 of 33 match
+`tools/cts/glmark2-pictures.txt`, 6 differ (judged elsewhere).
+
 ## The host runs
 
 glmark2 `22c527cb` (`$CONNECTED_DEPS_DIR/glmark2-src`), the harness of
