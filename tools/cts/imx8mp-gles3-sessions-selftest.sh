@@ -205,6 +205,75 @@ python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "
 [ "$(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")" = imx8mp:rows00-02+x2:rows03-04 ] || fail "the both-board rate source: $(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")"
 grep -q '^# rate functional.shaders = 7.5000 s/case (imx8mp:rows00-02+x2:rows03-04' "$tmp/mixbout" || fail "header lacks the both-board rate label"
 [ "$(awk -F'\t' '$1 == 0 {print $4}' "$tmp/mixbout")" = imx8mp:rows00-02 ] || fail "the Verdin-only group lost its label: $(awk -F'\t' '$1 == 0 {print $4}' "$tmp/mixbout")"
+# the two newer board.sh x2 forms (made-up lines, no real host): (1) a refused kexec jump, 'rc=3 verdict=refused'
+# with a meta.txt of jump=refused / refused_rc / refused= and no t_reboot, back or rc_cycle: a row that did not run,
+# no rate, no fail fraction, a note; (2) a return seen only over ssh ('ping n/a' in the timeline, lost= and back=1):
+# an ordinary return, e00 with its back_after, e02 without one timed from its eNN.meta.txt 'ssh back 36s'
+srf="$tmp/x2r/2026-11-16-imx8mp-gles3-x2-05769bf2-rows00-05"
+mkdir -p "$srf"
+cat > "$srf/verdicts.txt" <<EOF
+# synthetic Armadillo-X2 slice: a refused jump and ping-less returns
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=absent back_after=40s
+board.sh x2 e01 rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none resets=absent record=absent back_after=?s
+board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=absent back_after=?s
+board.sh x2 e04 rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none resets=absent record=absent back_after=?s
+EOF
+cat > "$srf/e00.meta.txt" <<EOF
+name=e00
+boot=kexec-dev
+t_reboot=1000
+jump=ok
+lost=4
+timeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 40s, route --crash
+back=1
+t_back=1040
+EOF
+cat > "$srf/e02.meta.txt" <<EOF
+name=e02
+boot=kexec-dev
+jump=ok
+lost=5
+timeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 36s, route --crash
+back=1
+EOF
+for e in 01 04; do
+  cat > "$srf/e$e.meta.txt" <<EOF
+name=e$e
+boot=kexec-dev
+jump=refused (exit 1)
+refused_rc=3
+refused=kexec_zephyr refused (exit 1): made-up loader line one made-up loader line two
+EOF
+done
+# e01's and e04's rows carry made-up failures: counted, they would give filtering.3d and ubo a fail fraction
+printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t-\t4\t0\t0\t0\t-\t-\n1\tx\t-\t0\t2\t0\t0\t-\t-\n2\tx\t-\t3\t0\t0\t0\t-\t-\n4\tx\t-\t0\t3\t0\t0\t-\t-\n' > "$srf/results.tsv"
+runr() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/x2r/*" "$@"; }
+runr > "$tmp/outr.tsv" 2> "$tmp/errr.txt" || fail "the refused / ping n/a slice run exited nonzero: $(cat "$tmp/errr.txt")"
+! grep -q 'Traceback\|ValueError' "$tmp/errr.txt" || fail "the refused / ping n/a slice raised: $(cat "$tmp/errr.txt")"
+rowr() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outr.tsv" | cut -f"$2"; }
+[ "$(rowr 0 3)" = 40.0 ] || fail "ping n/a return with back_after: $(rowr 0 3)"
+[ "$(rowr 0 4)" = x2:rows00-05 ] || fail "ping n/a return source: $(rowr 0 4)"
+[ "$(rowr 2 3)" = 36.0 ] || fail "ping n/a return without back_after, timed from ssh back: $(rowr 2 3)"
+[ "$(rowr 3 3)" = 36.0 ] || fail "the shader group rate of the ping n/a return: $(rowr 3 3)"
+[ "$(rowr 1 3)" = 44.0 ] || fail "the refused e01 gave a rate: $(rowr 1 3)"
+rowr 1 4 | grep -q '^assumed:' || fail "the refused e01 source: $(rowr 1 4)"
+rowr 4 4 | grep -q '^assumed:' || fail "the refused e04 source: $(rowr 4 4)"
+grep -q '^# note: 2026-11-16-imx8mp-gles3-x2-05769bf2-rows00-05: e01 refused' "$tmp/outr.tsv" || fail "no note for the refused e01"
+grep -q '^# note: .*: e04 refused' "$tmp/outr.tsv" || fail "no note for the refused e04"
+! grep -q '^# note: .*: e0[02] refused' "$tmp/outr.tsv" || fail "a ping n/a return was noted as refused"
+# --pages: the refused rows' failures are no fail fraction (neither pass nor crash); the passing rows gain nothing
+runr --pages --page-seconds 90 > "$tmp/outrp.tsv" || fail "--pages on the refused / ping n/a slice"
+[ "$(awk -F'\t' '$1 == 1 {print $3}' "$tmp/outrp.tsv")" = 44.0 ] || fail "--pages counted the refused e01's failures"
+[ "$(awk -F'\t' '$1 == 4 {print $3}' "$tmp/outrp.tsv")" = 1.5 ] || fail "--pages counted the refused e04's failures"
+[ "$(awk -F'\t' '$1 == 0 {print $3}' "$tmp/outrp.tsv")" = 40.0 ] || fail "--pages changed the passing ping n/a row"
+# a refused line followed by a later done line of the same entry (a rerun): the done line counts
+cat >> "$srf/verdicts.txt" <<EOF
+board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=0 record=absent back_after=50s
+EOF
+runr > "$tmp/outr2.tsv" 2> "$tmp/errr2.txt" || fail "the rerun slice exited nonzero: $(cat "$tmp/errr2.txt")"
+[ "$(awk -F'\t' '$1 == 1 {print $3}' "$tmp/outr2.tsv")" = 50.0 ] || fail "the rerun after a refusal: $(awk -F'\t' '$1 == 1 {print $3}' "$tmp/outr2.tsv")"
+! grep -q '^# note: .*: e01 refused' "$tmp/outr2.tsv" || fail "the rerun e01 still noted as refused"
 # --rows: only the named entries are listed, with the numbers they have without --rows; ranges stay inside
 run --rows 1..3 | grep -v '^#' | awk -F'\t' '$1 ~ /^[0-9]+$/ {printf "%s ", $1}' | grep -qx '1 2 3 ' || fail "--rows 1..3 lists other entries"
 [ "$(run --rows 3 | awk -F'\t' '$1 ~ /^[0-9]+$/' | cut -f1-4)" = "$(row 3 | cut -f1-4)" ] || fail "--rows 3 changes entry 3's numbers"
