@@ -98,7 +98,8 @@ at 1 to 2 FPS. The i.MX8MP's other scenes are capped by a wait for the panel's
 VSYNC on every frame (`docs/notes/imx8mp-frame-floor.md`).
 
 The Slint sample (`examples/slint/`) is kept working on the boards but is no
-row of `tools/cts/RESULTS.md`; no run of it is recorded there.
+row of the common set; its runs on the NanoPC-T6 and the Verdin iMX95 are
+recorded in `tools/cts/RESULTS.md`.
 
 `tools/cts/RESULTS.md` has the current board results and `tools/cts/STATUS.md`
 the summary in Japanese. Commit hashes cited from before the first public

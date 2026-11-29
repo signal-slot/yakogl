@@ -735,6 +735,31 @@ read only at each row's end lines (the bridge is reached through its
 serial tools, not captured to a file), so the per-text refusal counts are
 not tallied and the full captures are not kept.
 
+### Verdin iMX95: the Slint cluster on the X12 panel
+
+`examples/slint` (Slint's FemtoVG renderer over YakoGL, the shaders compiled
+on the board) for `verdin_imx95/mimx9596/a55`, built from origin/main
+`e921c875` with no source change (`-DYAKOGL_WERROR=ON`, the pinned
+`MALI_CSFFW`; the Slint compiler took Noto Sans Light, Regular and SemiBold
+through `SLINT_FONT_PATH`). There are two images. The example's default
+1024x600 window is copied by the board layer to the panel's top-left. The
+panel's own 1280x800 is set at build time with
+`-DCONFIG_SLINT_WINDOW_WIDTH=1280 -DCONFIG_SLINT_WINDOW_HEIGHT=800`, and that
+window is scanned in place (one buffer). The example's first-frame check
+holds reference points for the 1024x600 design only, so it runs only in the
+first image. Each image was staged by the module's Linux under `/var/yakogl/`
+(md5 checked) and started by the module's U-Boot through the installed
+one-shot hook of `tools/board.sh imx95` (`yako_once`, `yako_src=mmc`: `ext4load
+mmc 0:2`, `go 0xd0000000`), armed by hand over ssh as for the dEQP tree. The
+boot partitions and `bootcmd` were not written. The verdicts are from the
+UART_3 console; the pictures are from the camera, which sees the panel
+rotated by 180 degrees.
+
+| Step | Image | Result | Image sha256 | Run | Record |
+|---|---|---|---|---|---|
+| The cluster at 1024x600, copied to the X12 panel | `examples/slint` | **PASS**: all 36 FemtoVG programs (72 shaders) compiled and linked, with no `glCompileShader` or `glLinkProgram` refusal; `display up: 1280x800 XRGB8888 …, FrameGen0 in sync after 49800 us`; `slint: check PASS (tolerance 1 per channel)` (the 5 points within 1 of the AM62P's, 0 sentinel pixels left, 0 of 8192 guard-row pixels changed, crc32 `0x0140cfad`; the NanoPC-T6 had `0xec78d0d0`, a fingerprint, not a verdict), `yakogl: draws refused 0`, `slint: PASS`. 92 frames in 10,057 ms (109.3 ms per frame, each frame copied into the screen buffer). Camera: the cluster (speedometer at 57 km/h, the Slint logo, ODO/TRIP, the fuel bar, tachometer, D2, READY) in the window at the panel's top-left. `display down: -116` (known), `run over: PSCI SYSTEM_RESET at 74216 ms`, back to Linux | `eae187d17fa41990` | 2026-11-29 15:27 JST | `records/verdin-imx95/20261129-1526-slint-e921c875` (`console-w1024.txt`) |
+| The cluster at the panel's 1280x800, scanned in place | `examples/slint` (`SLINT_WINDOW` 1280x800) | **PASS**: the same 36 programs, no refusal; `slint: first-frame check skipped` (by design at this size), `yakogl: draws refused 0`, `slint: PASS`. 164 frames in 10,036 ms (61.0 to 61.7 ms per frame). Camera: the cluster filling the panel (70 km/h, 2.8 x1000 rpm, D3, READY, the Slint logo). `display down: -116`, `run over … at 73810 ms`, back to Linux | `57f98b0d753bab2d` | 2026-11-29 15:32 JST | same record (`console-w1280.txt`) |
+
 ## Mali: NanoPC-T6 on Zephyr (by kexec)
 
 Zephyr images started out of the board's Armbian by kexec
