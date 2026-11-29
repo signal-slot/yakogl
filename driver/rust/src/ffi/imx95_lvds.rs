@@ -217,9 +217,11 @@ pub fn down_on<T: Transport>(
         Ok(()) => 0,
         Err(e) => {
             d.stop = side(&e);
-            ylog!(env, Err, "verdin-imx95 X12: the down stopped: {:?}", e);
-            // the wait itself (frame counter, FGTIMESTAMP, DISPIRQ0 status)
-            // was logged by display_down (lv::log_stop_wait)
+            // the wait itself (frame counter, FGTIMESTAMP, DISPIRQ0 status
+            // and lock) was logged by display_down (lv::log_stop_wait), one
+            // value group per line; here only the error's name, so the line
+            // is not cut at the console
+            lv::log_down_error(env, &e);
             // FrameGen0's sequence never completed: its own code, apart
             // from a stop that failed after it (-EIO)
             match e {
@@ -391,7 +393,39 @@ mod tests {
         r.m.display.seq_after = None;
         assert_eq!(down_on(&mut r.sm, &r.m, &r.env, &PHYS, &mut d), -ETIMEDOUT);
         assert_eq!((d.state, d.stop), (STATE_DOWN, STOP_DISPLAY));
-        assert!(r.env.lines.borrow().iter().any(|l| l.contains("the down stopped: SeqTimeout")));
+        let lines = r.env.lines.borrow();
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("verdin-imx95 X12: the down stopped: SeqTimeout (the wait: lines above)")
+        );
+    }
+
+    /// No line of a failed down through the C entry's logic reaches 100
+    /// characters (the error's `Debug` form did: the console cut it), with
+    /// DISPIRQ0 unlocked and locked, the sequence missing or FrameGen0 stuck.
+    #[test]
+    fn every_line_of_a_failed_down_is_under_100_characters() {
+        for (seq_after, stuck, locked, rc, name) in [
+            (None, false, false, -ETIMEDOUT, "SeqTimeout"),
+            (None, true, true, -ETIMEDOUT, "SeqTimeout"),
+            (Some(1), true, false, -EIO, "NotStopped"),
+        ] {
+            let mut r = rig();
+            let mut d = YdImx95Lvds::default();
+            r.m.display.faults.fg_stuck = stuck;
+            assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
+            r.m.display.seq_after = seq_after;
+            if locked {
+                r.m.display.lock_disp_irq0();
+            }
+            r.env.lines.borrow_mut().clear();
+            assert_eq!(down_on(&mut r.sm, &r.m, &r.env, &PHYS, &mut d), rc);
+            let lines = r.env.lines.borrow();
+            assert!(lines.last().unwrap().contains(&format!("the down stopped: {name} (")), "{lines:?}");
+            for l in lines.iter() {
+                assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
+            }
+        }
     }
 
     #[test]
