@@ -592,8 +592,9 @@ mod es3 {
         delete_texture(t);
     }
 
-    /// A 3D texture's binding (the grid of slices the PowerVR gets, as the
-    /// AM62P's filtering.3d cases bind) carries wrap R and the swizzle; the
+    /// A 3D texture's binding (on the PowerVR the TPU's own 3D texture, the
+    /// twiddled copy, while `pvr_native_3d` stands at its default, which is
+    /// on; else the grid of slices) carries wrap R and the swizzle; the
     /// draw with the texture's own 2D-array/cube/3D wraps is unchanged. A
     /// code generator that does not select `sampler3D` yet (the V3D's
     /// refusal is at the draw, not here) only skips the draw.
@@ -616,7 +617,12 @@ mod es3 {
         }
         render_quad();
         let b = one_draw();
-        assert_eq!((b.type_, b.layers), (GLES_TEXTYPE_3D, 8));
+        let ty = if cfg!(feature = "gpu-powervr") && yakogl::shaderc::PVR_NATIVE_3D_DEFAULT != 0 {
+            GLES_TEXTYPE_3D_TWIDDLED
+        } else {
+            GLES_TEXTYPE_3D
+        };
+        assert_eq!((b.type_, b.layers), (ty, 8));
         assert_eq!(
             (b.wrap_s, b.wrap_t, b.wrap_r),
             (GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_REPEAT, GLES_WRAP_MIRRORED_REPEAT)
