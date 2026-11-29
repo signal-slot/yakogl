@@ -29,7 +29,9 @@
 //! `tools/mali/deqp-host-measure.sh` (VK-GL-CTS 93bca01); each `.license`
 //! sidecar names the case.
 //!
-//! None compiles at the tip: each test is ignored with its refusal quoted;
+//! Only `tk_rnd_bias_proj` compiles (byte-equal since plan #387's
+//! mali-train-3c, [`MATCHED`]); each other test is ignored with its refusal
+//! quoted;
 //! the lowering removes the `ignore` and the reference's entry in
 //! `REFUSALS` together, and adds it to `MATCHED`. `refusals_pinned` runs
 //! now: it asserts each ignored reference's exact current refusal, names

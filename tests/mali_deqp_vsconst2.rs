@@ -26,16 +26,20 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal of every reference here, without the `Valhall: ` prefix and
+/// The refusals of the references here, without the `Valhall: ` prefix and
 /// the ` is not lowered yet` suffix.
 const NONFINITE: &str = "a constant operation on or to a value that is not a finite normal float";
+
+/// `rcp0_atan_uniform` since its first two `gl_FragColor` stores are
+/// replaced (nir_fs.rs `live_values`): the last store's `atan` of a uniform.
+const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// The references the compiler makes byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] =
-    &[("rcp0_atan_zero", NONFINITE), ("rcp0_atan_vec4_lanes", NONFINITE), ("rcp0_atan_uniform", NONFINITE)];
+    &[("rcp0_atan_zero", NONFINITE), ("rcp0_atan_vec4_lanes", NONFINITE), ("rcp0_atan_uniform", ARITH)];
 
 #[test]
 fn refusals_pinned() {
@@ -78,7 +82,7 @@ fn rcp0_atan_vec4_lanes() {
 /// `shaders.random.trigonometric.fragment.10`: the zero is a constant
 /// `atan(float(false))` beside `atan(a.ragb)` of a uniform.
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (the fp16 rcp(0) of an atan of 0.0, nir_fs.rs:1400)"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the last store's atan of a uniform; the rcp(0) store before it is replaced)"]
 fn rcp0_atan_uniform() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_uniform");
 }

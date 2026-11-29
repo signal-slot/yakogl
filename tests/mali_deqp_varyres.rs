@@ -31,27 +31,20 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_varyres_` prefix.
-const LOWERED: &[&str] = &[];
+/// `rnd_cmp15` and `rnd_swz47` since plan #402's lower-mixprec3 on the
+/// tip after mali-train-3c (its replaced stores, nir_fs.rs `live_values`).
+const LOWERED: &[&str] = &["interact17", "mp_vec3_postinc", "vary_array_vec2", "rnd_cmp15", "rnd_swz47"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// `rnd_cmp6` and `rnd_sconv6` since plan #402's lower-mixprec3 on the tip
+/// after mali-train-3c: the link's offsets of `b` now agree.
+const DIFFERS: &[&str] =
+    &["rnd_basic30", "rnd_basic71", "rnd_cmp6", "rnd_sconv6", "rnd_sconv42", "rnd_sconv65", "rnd_swz15", "rnd_swz36"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("interact17", TEXT_LOAD),
-    ("mp_vec3_postinc", TEXT_LOAD),
     ("ret_never", TEXT_LOAD),
-    ("rnd_basic30", TEXT_LOAD),
-    ("rnd_basic71", TEXT_LOAD),
-    ("rnd_cmp15", TEXT_LOAD),
-    ("rnd_cmp6", TEXT_LOAD),
-    ("rnd_cond75", TEXT_LOAD),
-    ("rnd_sconv42", TEXT_LOAD),
-    ("rnd_sconv6", TEXT_LOAD),
-    ("rnd_sconv65", TEXT_LOAD),
-    ("rnd_swz15", TEXT_LOAD),
-    ("rnd_swz36", TEXT_LOAD),
-    ("rnd_swz47", TEXT_LOAD),
+    ("rnd_cond75", TEXT_OFFSETS_A),
     ("st_clamp_vec2", TEXT_LOAD),
     ("st_clamp_vec3", TEXT_LOAD),
     ("st_float_vec2", TEXT_LOAD),
@@ -63,10 +56,14 @@ const REFUSED: &[(&str, &str)] = &[
     ("st_smooth_vec2", TEXT_LOAD),
     ("st_vec2_float", TEXT_LOAD),
     ("st_vec3_float", TEXT_LOAD),
-    ("vary_array_vec2", TEXT_LOAD),
 ];
 
 const TEXT_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
+
+/// The link's refusal after the fragment shader compiles (plan #402's
+/// lower-mixprec3), naming the varying (`rnd_cond75`).
+const TEXT_OFFSETS_A: &str =
+    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('a')";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -101,14 +98,12 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `fragment_ops.interaction.basic_shader.17` (varyload-lower-1, byte-equal with lower-mixprec3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn interact17() {
     mali_ref::assert_matches("deqp_varyres_interact17");
 }
 
 /// `shaders.operator.unary_operator.post_increment_result.mediump_vec3_fragment` (varyload-lower-1, byte-equal with lower-mixprec3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mp_vec3_postinc() {
     mali_ref::assert_matches("deqp_varyres_mp_vec3_postinc");
 }
@@ -122,28 +117,27 @@ fn ret_never() {
 
 /// `shaders.random.basic_expression.fragment.30` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_basic30() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic30");
 }
 
 /// `shaders.random.basic_expression.fragment.71` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_basic71() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic71");
 }
 
-/// `shaders.random.comparison_ops.fragment.15` (VR3, compiles with lower-mixprec3 but differs).
+/// `shaders.random.comparison_ops.fragment.15` (VR3, byte-equal with lower-mixprec3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_cmp15() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp15");
 }
 
-/// `shaders.random.comparison_ops.fragment.6` (varyload-lower-1, then the link-offsets refusal).
+/// `shaders.random.comparison_ops.fragment.6` (varyload-lower-1; compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_cmp6() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp6");
 }
@@ -157,42 +151,41 @@ fn rnd_cond75() {
 
 /// `shaders.random.scalar_conversion.combined.42` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_sconv42() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv42");
 }
 
-/// `shaders.random.scalar_conversion.fragment.6` (varyload-lower-1, then the link-offsets refusal).
+/// `shaders.random.scalar_conversion.fragment.6` (varyload-lower-1; compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_sconv6() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv6");
 }
 
 /// `shaders.random.scalar_conversion.fragment.65` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_sconv65() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv65");
 }
 
 /// `shaders.random.swizzle.fragment.15` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_swz15() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz15");
 }
 
 /// `shaders.random.swizzle.fragment.36` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_swz36() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz36");
 }
 
-/// `shaders.random.swizzle.fragment.47` (VR3, compiles with lower-mixprec3 but differs).
+/// `shaders.random.swizzle.fragment.47` (VR3, byte-equal with lower-mixprec3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_swz47() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz47");
 }
@@ -276,7 +269,6 @@ fn st_vec3_float() {
 
 /// `shaders.indexing.varying_array.vec2_static_write_static_read` (varyload-lower-1, byte-equal with lower-mixprec3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vary_array_vec2() {
     mali_ref::assert_matches("deqp_varyres_vary_array_vec2");
 }

@@ -86,7 +86,10 @@ const REFUSED: &[(&str, &str)] = &[
     /* past the `b2f` by a constant (plan #402 item lower-fsint): the
      * colour's lanes next */
     ("opfs_step_float_vec2_mediump", FRAGCOLOR),
-    ("opfs_step_vec3_highp", FRAGCOLOR),
+    /* the highp lanes' compares stay fp32 since plan #402's
+     * lower-mixprec3 (`FCMP_OR.f32`, Mesa's), their `b2f` into the
+     * mediump colour next */
+    ("opfs_step_vec3_highp", INT_VALUE),
     ("reslib_const_int_vs", INT_VALUE),
     ("rsg_cond12_fs", CONTROL_FLOW),
     ("rsg_condcomb80_fs", CONTROL_FLOW),

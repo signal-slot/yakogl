@@ -39,9 +39,12 @@ const REFUSED: &[(&str, &str)] = &[
     ("fcm_int_to_mat4", TEXT_FCM),
     ("fcm_ivec3_to_vec3", TEXT_FCM),
     ("fcm_ivec4_to_vec4", TEXT_FCM),
-    ("fcm_rnd_cmp_ops", TEXT_FCM),
+    /* past its replaced `gl_FragColor` stores (nir_fs.rs `live_values`):
+     * the last store's mediump uniform `a` read as an int */
+    ("fcm_rnd_cmp_ops", TEXT_UNIFORM),
     ("fcm_rnd_conv_const", TEXT_FCM),
-    ("fcm_rnd_cube_bias_neg", TEXT_FCM),
+    /* past its replaced stores: the last store's cube look-up with a bias */
+    ("fcm_rnd_cube_bias_neg", TEXT_TK),
     ("tk_allf_proj_fma", TEXT_TK),
     ("tk_proj_vec3_bias", TEXT_TK),
     ("tk_proj_vec4_bias", TEXT_TK),
@@ -61,6 +64,7 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_TV: &str = "Valhall: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum, is not lowered yet";
 const TEXT_TK: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
+const TEXT_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 const TEXT_FCM: &str = "Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment

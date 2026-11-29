@@ -23,14 +23,13 @@
 //! lt_vec3           float_compare.lessThan.highp_vec3             MIX   lessThan on a highp vec3 pair, bvec3 into color.xyz
 //! ```
 //!
-//! Every reference is refused at the tip, so its test is `#[ignore]`d and
-//! [`refusals_pinned`] (running) holds its refusal and checks that every
+//! Since plan #402's `lower-mixprec3`, `lt_vec3` is byte-equal
+//! ([`MATCHED`]) and `length_vec3` meets the MIX text past its varying load.
+//! Every other reference is refused at the tip, so its test is `#[ignore]`d
+//! and [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec5_*` reference on disk is listed. The lowering that lifts one
-//! (plan #402 item `lower-mixprec3` or a later one) removes its `ignore` and
-//! moves it from [`REFUSED`] to [`MATCHED`] in the same commit. On the branch
-//! of `lower-mixprec3` (81b3ce19, not yet merged) `lt_vec3` is byte-equal,
-//! `refract_vec2` meets "arithmetic other than +, -, * ..." and `length_vec3`
-//! still the MIX text; the other three are as here.
+//! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
+//! same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_mixprec5
@@ -41,17 +40,20 @@ mod mali_ref;
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 
-/// The references byte-equal now: none.
-const MATCHED: &[&str] = &[];
+/// The references byte-equal now: `lt_vec3` since plan #402's
+/// lower-mixprec3 (its highp compare kept fp32, `FCMP_OR.f32`, nir_fs.rs
+/// `walk_nodes`).
+const MATCHED: &[&str] = &["lt_vec3"];
 
 /// Every refused reference with its whole refusal text.
 const REFUSED: &[(&str, &str)] = &[
     ("mulasg_vec3_float", LOAD),
     ("div_vec2_float", LOAD),
     ("refract_vec2", LOAD),
-    ("length_vec3", LOAD),
+    /* its varying load lowered since plan #402's lower-mixprec3: the highp
+     * `length` beside the mediump colour is next */
+    ("length_vec3", MIX),
     ("mod_vec2_float", LOAD),
-    ("lt_vec3", MIX),
 ];
 
 #[test]
@@ -95,7 +97,7 @@ fn refract_vec2() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
+#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16); pinned by refusals_pinned"]
 fn length_vec3() {
     mali_ref::assert_matches("deqp_mixprec5_length_vec3");
 }
@@ -107,7 +109,6 @@ fn mod_vec2_float() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16); pinned by refusals_pinned"]
 fn lt_vec3() {
     mali_ref::assert_matches("deqp_mixprec5_lt_vec3");
 }

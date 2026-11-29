@@ -31,23 +31,19 @@ mod mali_ref;
 const EQUAL: &str = "Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet";
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const FS_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 const NO_ATTRIBUTE: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 
 /// Each reference and the refusal it meets at the tip.
-const PINS: [(&str, &str); 5] = [
-    ("mat2", EQUAL),
-    ("loop_bcast", EQUAL),
-    ("vec_uniform", COLOUR_FORM),
-    ("scalar_uniform", FS_LOAD),
-    ("loop_uniform", NO_ATTRIBUTE),
-];
+const PINS: [(&str, &str); 4] =
+    [("mat2", EQUAL), ("loop_bcast", EQUAL), ("vec_uniform", COLOUR_FORM), ("loop_uniform", NO_ATTRIBUTE)];
 
 /// The references that compile with other words than Mesa's:
 /// `prec_mixed`'s fragment sum `var.x + var.y + var.z + var.w` of the merged
 /// `z` and `w` is two `FADD.v2f16` of `z` where Mesa makes one `FMA.v2f16
-/// z, 2.0, x + y` (a rewrite of `(a + b) + b` no rule of ours makes).
-const DIFFERS: &[&str] = &["prec_mixed"];
+/// z, 2.0, x + y` (a rewrite of `(a + b) + b` no rule of ours makes);
+/// `scalar_uniform`'s fragment shader compiles since plan #402's
+/// lower-mixprec3, in 10 words where Mesa's are 9.
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform"];
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`); the fragment shader converts lanes 0 and 1 as a
@@ -114,10 +110,11 @@ fn vec_uniform() {
 }
 
 /// `a = 3.0 * n` beside interpolated varyings: the fragment shader reads
-/// only `a`, which Mesa keeps as one flat lane (`ffma(x, 0.0, x)`). The
-/// vertex shader compiles; the fragment shader alone is refused first.
+/// only `a`, which Mesa keeps as one flat lane (`ffma(x, 0.0, x)`). Both
+/// stages compile since plan #402's lower-mixprec3, the fragment shader
+/// in other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "refused: the fragment shader alone, a varying conversion form; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn scalar_uniform() {
     mali_ref::assert_matches("deqp_varylink2_scalar_uniform");
 }
