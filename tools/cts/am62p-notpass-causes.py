@@ -163,8 +163,10 @@ RULES = [
      "docs/notes/es3-msaa-renderbuffers.md (d), row fbo.msaa.{2,4}_samples colour", "float multisample colour renderbuffer: stays NotSupported"),
     ("NS-MSAA-DEFAULT-FB", {NS}, r"^multisample\.default_framebuffer\.", None, "known",
      "docs/notes/es3-msaa-renderbuffers.md (d), row multisample.default_framebuffer", "no 4x EGL config on the dEQP image (\"No multisample buffers\")"),
-    ("NS-DEPTH-STENCIL", {NS}, None, r"Separate depth and stencil", "open",
-     "fbo-fix-designs.md 2, 7", "separate depth and stencil attachments"),
+    ("NS-DEPTH-STENCIL", {NS}, None, r"Separate depth and stencil", "known",
+     "docs/notes/pvr-separate-depth-stencil.md",
+     "ES 3.0.6 4.4.4.2 requires FRAMEBUFFER_UNSUPPORTED for separate depth and stencil images; "
+     "GL_EXT_separate_depth_stencil is optional, not claimed"),
     ("NS-MULTIVIEW", {NS}, r"^fbo\.multiview\.", None, "known",
      "fbo-fix-designs.md 10", "GL_OVR_multiview is an optional extension, not claimed; not ES 3.0"),
     ("NS-PBO-FLOAT", {NS}, r"^pbo\.renderbuffer\.", None, "known",
