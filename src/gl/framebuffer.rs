@@ -4266,7 +4266,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
     /* ES 3.0 6.1.15: the target is GL_RENDERBUFFER, the format renderable,
      * the pname one of the two, and bufSize not negative (dEQP
      * negative_api.state.get_internalformativ). The counts are
-     * msaa::internalformat_sample_counts: one, 1, while the back end keeps
+     * msaa::sample_count_len: one, 1, while the back end keeps
      * no samples. */
     /* ES 3.0 table 3.13's integer colour formats and RGB10_A2 are
      * renderable formats the query must know (dEQP-GLES3 state_query.
@@ -4312,17 +4312,18 @@ pub unsafe extern "C" fn glGetInternalformativ(
     if bufSize < 1 || params.is_null() {
         return;
     }
-    let counts = msaa::internalformat_sample_counts(internalformat, msaa::backend_max_samples(), integer);
+    let max = msaa::backend_max_samples();
+    let len = msaa::sample_count_len(internalformat, max, integer);
     if pname == GL_NUM_SAMPLE_COUNTS {
         // SAFETY: `params` is non-null with room for bufSize >= 1 values (not
         // necessarily aligned).
-        unsafe { params.write_unaligned(counts.len() as GLint) };
+        unsafe { params.write_unaligned(len as GLint) };
         return;
     }
     /* GL_SAMPLES: as many counts as bufSize holds, none when there are none */
-    for (i, &n) in counts.iter().take(bufSize as usize).enumerate() {
+    for i in 0..len.min(bufSize as usize) {
         // SAFETY: i < bufSize, the room `params` has (not necessarily aligned).
-        unsafe { params.add(i).write_unaligned(n) };
+        unsafe { params.add(i).write_unaligned(msaa::sample_count_at(max, i)) };
     }
 }
 
