@@ -8466,6 +8466,24 @@ fn walk<'s>(
             }
         }
     }
+    /* the columns of a mediump matrix varying stored with a constant lane
+     * (`kept`): each column is one `f2f32` of a vector to the link, whose
+     * lanes it resolves to the conversion's components, so none of them
+     * equals another lane and the equal diagonal is stored twice beside
+     * the stored constants; the GLSL linker packs the columns into one
+     * varying (`lower_packed_varyings`, the reference's
+     * `packed:out0[0],out0[1]`). Measured: deqp_varylink2_mat2's
+     * `mat2(in0)` of a mediump float, four stores `in0, 0.0, 0.0, in0`;
+     * deqp_varylink2_float_to_mat4, sixteen. A matrix of a converted int
+     * (deqp_varylink2_int_to_mat2's `mat2(in0)`: the `i2f` a scalar, no
+     * kept lane) merges and propagates as any varying: one store */
+    let matrix = m
+        .outputs
+        .iter()
+        .filter(|o| o.kind == IoKind::Varying && super::glsl::columns(o.gl_type) > 1)
+        .map(|o| 0xfu64.checked_shl(u32::from(o.location) * 4).unwrap_or(0))
+        .filter(|&b| kept & b != 0)
+        .fold(0u64, |b, o| b | o);
     /* an invariant output keeps its arithmetic exact in Mesa (no
      * contraction): refused, unless every invariant output is a copy (an
      * attribute, a uniform or a constant, through locals), which has no
@@ -8564,6 +8582,9 @@ fn walk<'s>(
      * shader's ([`super::link::FsConsts::class`]'s reader, nir_fs.rs
      * `layout`) */
     let lane_at = |o: &ir::IoDecl<'_>, c: usize| {
+        if matrix & 1u64.checked_shl(u32::from(o.location) * 4 + c as u32).unwrap_or(0) != 0 {
+            return None;
+        }
         let l = varyings.get(o.location as usize).copied().flatten()?;
         let phi = phis & (1 << (o.location as usize * 4 + c)) != 0;
         match l[c & 3] {
@@ -8748,7 +8769,8 @@ fn walk<'s>(
             classes[nclasses] = (v.location, c as u8, flat);
             nclasses += 1;
             let key = (varying_origins[v.location as usize & (MAX_VARYINGS - 1)][c], l);
-            if seen[..nseen].contains(&key) {
+            let in_matrix = matrix & 1u64.checked_shl(u32::from(v.location) * 4 + c as u32).unwrap_or(0) != 0;
+            if seen[..nseen].contains(&key) && !in_matrix {
                 return Err(MaliError::VaryingDuplicate);
             }
             seen[nseen] = key;

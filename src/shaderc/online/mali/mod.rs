@@ -1734,7 +1734,7 @@ fn compile_stage<'s>(
             let highp = |name: &str| fp32(name);
             let member = if reads_member_words_apart(m, &f) { Err(MaliError::FsUniform) } else { Ok(()) };
             member
-                .and_then(|()| nir_fs::convert_inputs16(&mut f))
+                .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::int_colour16(&f) {
@@ -1756,7 +1756,7 @@ fn compile_stage<'s>(
              * of a colour of booleans' route (`inputs16`: the body's `vec2`s
              * stay where their local is stored) */
             let highp = |name: &str| fp32(name);
-            nir_fs::convert_inputs16(&mut f)
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .map(|()| f.inputs16 = false)
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
@@ -1777,7 +1777,7 @@ fn compile_stage<'s>(
              * does, then a highp shader's program with each coordinate a
              * pair and the colour's fp16 lanes paired */
             let highp = |name: &str| fp32(name);
-            nir_fs::convert_inputs16(&mut f)
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else {
@@ -2619,6 +2619,16 @@ pub fn reads_at_vertex_locations(
     }
     out.nmoved = motion::encode(&mv[..n], &mut out.moved).map_err(refused)?;
     Ok(Some(out))
+}
+
+/// The varying locations of the fragment shader `m` that are a matrix's
+/// columns, one bit each ([`nir_fs::convert_inputs16`]).
+fn matrix_inputs(m: &ir_mod::Module<'_>) -> u32 {
+    m.inputs
+        .iter()
+        .filter(|d| d.kind == ir_mod::IoKind::Varying && glsl::columns(d.gl_type) > 1)
+        .flat_map(|d| (0..glsl::columns(d.gl_type)).map(move |c| u32::from(d.location) + u32::from(c)))
+        .fold(0, |b, l| b | 1u32.checked_shl(l).unwrap_or(0))
 }
 
 /// A vertex shader at the attribute locations the link chose: the front
