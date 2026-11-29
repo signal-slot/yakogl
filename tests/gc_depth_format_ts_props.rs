@@ -19,7 +19,7 @@ use yakogl::vivante::depth_format::{
 use yakogl::vivante::layout::{self, Layout};
 use yakogl::vivante::ts;
 
-const SEED: u64 = 0x5eed_d24_5_8c1ea4;
+const SEED: u64 = 0x5e_edd2_458c_1ea4;
 const CASES: u32 = 1200;
 const SENTINEL: u32 = 0x7fc0_1234;
 

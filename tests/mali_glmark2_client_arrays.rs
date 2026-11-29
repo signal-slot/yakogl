@@ -28,6 +28,7 @@
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 
 use core::ffi::{c_char, c_void};
+use std::f32::consts::FRAC_1_SQRT_2;
 use std::ffi::CString;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard, Once};
@@ -284,7 +285,7 @@ fn lit_program() -> GLuint {
 /* ---- the geometry: a four-vertex quad, position and normal -------------- */
 
 const POS: [[f32; 3]; 4] = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [-1.0, 1.0, 0.0], [1.0, 1.0, 0.5]];
-const NRM: [[f32; 3]; 4] = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.5, 0.5, 0.7071]];
+const NRM: [[f32; 3]; 4] = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.5, 0.5, FRAC_1_SQRT_2]];
 /// Six vertices for glDrawArrays: two triangles of the quad.
 const TRI: [usize; 6] = [0, 1, 2, 2, 1, 3];
 static IDX: [u16; 6] = [0, 1, 2, 2, 1, 3];
