@@ -318,7 +318,8 @@ generator was written and measured on the host. It shortens the GC
 offline-table programs too (11.5% of their code bytes), so it moves the
 shared pin
 `tests/fixtures/precompile_counts.txt`, and the item stopped there, as
-noise-compiler-fix did (`gc-terrain-shaders.md`, "What to do"). The patch
+noise-compiler-fix did (`gc-terrain-shaders.md`; its "What landed" section
+now lists the noise shader's later commits, 840 to 471). The patch
 stood at the end of this note until item x2-tiled-probe-run landed it
 ("Landed" below).
 
@@ -464,4 +465,4 @@ again on the host after it, every figure the same as the table above:
 The `report-es2` population, not measured by sr-compiler-fix, is 86 (one
 program fewer moves a lane, as in the default build). terrain's ten shaders
 moved as `gc-terrain-shaders-rest.md` predicted (475 to 428); tilt_v's extra
-nine are explained there ("What to do", item x2-tiled-probe-run).
+nine are explained there ("Landed: x2-tiled-probe-run").
