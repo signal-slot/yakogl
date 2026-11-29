@@ -13,20 +13,18 @@
 //! gives the same words on the G310v2 for all of them. `tests/mali_ref` does
 //! the compare.
 //!
-//! The four references the tip compiles byte-equal (`hp_mat3_add`,
-//! `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`: the fp32 folds of
-//! `acd108f9d`) are plain tests. A reference the compiler refuses has its
-//! test `#[ignore]`d, and [`refusals_pinned`] holds its outcome ([`PINS`]).
-//! A finished result of plan #402 that has not landed, `lower-mixprec3`
-//! (81b3ce19: the highp-island compares and the overwritten output stores
-//! that train 3c's M2-4c and M2-1 also do), changes three of them, and it or
-//! train 3c may land before or after this test: it makes `hp_lt_vec3` and
-//! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with [`FORM`] (the
-//! next refusal once the dead store goes) and `hp_step` with [`INT`]. So a
-//! pin is the outcome at 7183f671 plus the outcomes measured there, and any
-//! of them passes. When a lowering step moves a reference to another
-//! outcome, the same commit updates its pin, drops its `#[ignore]` if it is
-//! byte-equal and updates the note. [`references_parse`] checks that every
+//! The references the tip compiles byte-equal are plain tests: `hp_mat3_add`,
+//! `hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div` (the fp32 folds of
+//! `acd108f9d`), and `hp_lt_vec3` and `hp_bin_eq_vec3` since plan #402's
+//! lower-mixprec3 (the highp-island compares that train 3c's M2-4c also
+//! does). A reference the compiler refuses has its test `#[ignore]`d, and
+//! [`refusals_pinned`] holds its outcome ([`PINS`]). lower-mixprec3 also
+//! moved two refusals forward: `rnd_block_store` to [`FORM`] (the next
+//! refusal once the overwritten store is dead, train 3c's M2-1) and
+//! `hp_step` to [`INT`]. A pin may list other outcomes measured with an
+//! unlanded result, and any of them passes. When a lowering step moves a
+//! reference to another outcome, the same commit updates its pin, drops its
+//! `#[ignore]` if it is byte-equal and updates the note. [`references_parse`] checks that every
 //! file loads and that the fragment word count matches the one the note
 //! quotes ([`FS_WORDS`]).
 //!
@@ -48,11 +46,11 @@ enum Outcome {
 }
 use Outcome::{Differs, Lowered, Refused};
 
-/// Every reference, without the `deqp_mixres_` prefix: its outcome at
-/// 7183f671, then the other outcomes it has at 81b3ce19 (see the header);
-/// any of them passes.
+/// Every reference, without the `deqp_mixres_` prefix: its outcome at the
+/// tip, then the other outcomes an unlanded result gives it (see the
+/// header); any of them passes.
 const PINS: &[(&str, Outcome, &[Outcome])] = &[
-    ("hp_bin_eq_vec3", Refused(MIX), &[Lowered]),
+    ("hp_bin_eq_vec3", Lowered, &[]),
     ("hp_cos", Refused(MIX), &[]),
     ("hp_distance", Refused(MIX), &[]),
     ("hp_fract_vec3", Refused(MIX), &[]),
@@ -62,7 +60,7 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_loop_do_while_uniform", Refused(MIX), &[]),
     ("hp_loop_for_uniform", Refused(MIX), &[]),
     ("hp_loop_while_dynamic", Refused(MIX), &[]),
-    ("hp_lt_vec3", Refused(MIX), &[Lowered]),
+    ("hp_lt_vec3", Lowered, &[]),
     ("hp_mat2_div", Lowered, &[]),
     ("hp_mat2_mul", Refused(MIX), &[]),
     ("hp_mat3_add", Lowered, &[]),
@@ -74,9 +72,9 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_sin", Refused(MIX), &[]),
     ("hp_sqrt_float", Refused(MIX), &[]),
     ("hp_sqrt_vec4", Refused(MIX), &[]),
-    ("hp_step", Refused(MIX), &[Refused(INT)]),
+    ("hp_step", Refused(INT), &[]),
     ("hp_tan", Refused(MIX), &[]),
-    ("rnd_block_store", Refused(MIX), &[Refused(FORM)]),
+    ("rnd_block_store", Refused(FORM), &[]),
     ("rnd_cond1", Refused(MIX), &[]),
 ];
 
@@ -118,7 +116,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `in0 == in1` of two highp vec3s (`operator.binary_operator.equal.highp_vec3_fragment`,
 /// step M2-4c): `FCMP_OR.f32` per lane, the three masks reduced.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_bin_eq_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_bin_eq_vec3");
 }
@@ -198,7 +195,6 @@ fn hp_loop_while_dynamic() {
 
 /// `lessThan(in0, in1)` of highp vec3s (`operator.float_compare.lessThan.highp_vec3_fragment`, step M2-4c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_lt_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_lt_vec3");
 }
