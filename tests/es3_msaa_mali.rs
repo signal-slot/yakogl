@@ -87,6 +87,9 @@ struct Seen {
     samples: u8,
     /// `GlesDraw::depth_id`.
     depth_id: u32,
+    /// `GlesDraw::target_id` / `target_gen`: the renderbuffer behind
+    /// colour target 0, the Mali's sample store key.
+    target: (u32, u32),
     /// What `mali_draw` answered ([`TAKEN`] for a draw it takes, `-ENOTSUP`
     /// a refusal by name).
     mali: i32,
@@ -681,6 +684,12 @@ mod gpu {
     pub fn frames() -> Vec<Frame> {
         FRAMES.lock().unwrap().clone()
     }
+
+    /// Whether the buffer at `gpu` is allocated (not given back to
+    /// `gpu_free`).
+    pub fn live(gpu: u64) -> bool {
+        BUFFERS.lock().unwrap().iter().any(|b| b.0 == gpu)
+    }
 }
 
 fn record(d: &GlesDraw, mali: i32) {
@@ -691,6 +700,7 @@ fn record(d: &GlesDraw, mali: i32) {
         gpu: d.target_gpu,
         samples: d.samples,
         depth_id: d.depth_id,
+        target: (d.target_id, d.target_gen),
         mali,
     });
 }
@@ -1226,11 +1236,11 @@ fn the_edge_of_an_earlier_job_survives_a_later_one() {
 }
 
 /// A 4x depth attachment: the frame keeps its depth in the single-sampled
-/// D24S8 plane (one value a pixel, ZS.MSAA AVERAGE as the 4x window's, no
-/// surface stride), and the blit's depth goes through `depth_resolve`, which
-/// reads that plane. Which sample the G610's AVERAGE keeps for Z/S is
-/// BOARD-UNVERIFIED (note (f4): Mesa's newer path writes SAMPLE_0); the
-/// model does not execute depth, so the values are not checked here.
+/// D24S8 plane (one value a pixel, ZS.MSAA SINGLE: sample 0, as Mesa
+/// 26.2.1's pan_fb.c:178-179 and mali-zs-sample0; no surface stride), and
+/// the blit's depth goes through `depth_resolve`, which reads that plane.
+/// BOARD-UNVERIFIED (note (f4)); the model does not execute depth, so the
+/// values are not checked here (tests/es3_msaa_mali_zs.rs does).
 ///
 /// The destination's depth is a texture: the Mali has no `ds_write` entry,
 /// so a depth blit into a renderbuffer is `GL_INVALID_OPERATION` at any
@@ -1257,7 +1267,7 @@ fn depth_resolve_reads_one_sample_a_pixel() {
     assert_ne!(s.depth_id, 0);
     let frames = gpu::frames();
     let zs = frames[frames.len() - 2].zs.expect("the 4x frame writes its depth back");
-    assert_eq!((zs.msaa, zs.surface_stride, zs.row_stride), (Msaa::AVERAGE, 0, 4 * 8), "one D24S8 word a pixel");
+    assert_eq!((zs.msaa, zs.surface_stride, zs.row_stride), (Msaa::SINGLE, 0, 4 * 8), "one D24S8 word a pixel");
     /* into a renderbuffer: refused, as from one sample */
     assert_eq!(resolve_blit(&fbo, true).0, GL_INVALID_OPERATION, "no ds_write on the Mali");
     let one = framebuffer(0, true).unwrap();
@@ -1366,4 +1376,119 @@ fn two_4x_fbos_keep_their_own_samples() {
     let (e, dst) = resolve_blit(&b, false);
     assert_eq!(e, GL_NO_ERROR);
     check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
+}
+
+/* ---- the sample store's key (mali-msaa-key) ----------------------------- */
+
+/// Respecifying a 4x renderbuffer gives it a new `target_gen` under the same
+/// `target_id`: its slot is freed when the GL core says the storage went
+/// (`mali_attachment_gone`, the store memory is back with the OSAL before
+/// the next draw), and the next frame, with no clear, preloads the new
+/// storage into every sample from a fresh slot rather than the old samples.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn respecification_drops_the_stored_samples() {
+    let _g = context();
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    let first = draw(&HALF);
+    let store = assert_kept_and_resolved(&gpu::frames(), first.gpu);
+    assert_ne!(first.target.0, 0, "a renderbuffer has an identity");
+    assert!(gpu::live(store));
+    // SAFETY: the renderbuffer this test made, bound as the colour attachment.
+    unsafe {
+        glBindRenderbuffer(GL_RENDERBUFFER, fbo.rbs[0]);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, 8, 8);
+        assert_eq!(glGetError(), GL_NO_ERROR);
+    }
+    assert!(!gpu::live(store), "the old storage's slot is freed");
+    gpu::reset();
+    let second = draw(&OTHER_HALF);
+    assert_eq!(second.target.0, first.target.0, "the same renderbuffer");
+    assert_ne!(second.target.1, first.target.1, "a new storage generation");
+    let frames = gpu::frames();
+    assert_kept_and_resolved(&frames, second.gpu);
+    let p = frames[0].preload.expect("a frame with no clear starts from the image");
+    assert_eq!((p.samples, p.plane.pointer), (1, second.gpu), "the new storage into every sample");
+    let (e, dst) = resolve_blit(&fbo, false);
+    assert_eq!(e, GL_NO_ERROR);
+    check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
+}
+
+/// Deleting a 4x renderbuffer (and the framebuffer that held it) frees its
+/// slot: the store memory goes back to the OSAL at the deletion, not at the
+/// next eviction.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn deleting_a_4x_renderbuffer_frees_its_slot() {
+    let _g = context();
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    let first = draw(&HALF);
+    let store = assert_kept_and_resolved(&gpu::frames(), first.gpu);
+    assert!(gpu::live(store));
+    drop(fbo);
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(!gpu::live(store), "the deleted renderbuffer's slot is freed");
+}
+
+/// A new renderbuffer whose storage comes back at the address of a deleted
+/// one (the mock hands the freed block to the next allocation of its size)
+/// is another `target_id`: its first frame with no clear preloads its own,
+/// zeroed storage into every sample, never the deleted one's samples.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_new_renderbuffer_at_a_reused_address_does_not_reload_stale_samples() {
+    let _g = context();
+    let old = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    let first = draw(&HALF);
+    assert_kept_and_resolved(&gpu::frames(), first.gpu);
+    drop(old);
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    gpu::reset();
+    /* no clear: only the new storage may be preloaded */
+    let second = draw(&OTHER_HALF);
+    assert_eq!(second.gpu, first.gpu, "the premise: the same address and size");
+    assert_ne!(second.target.0, first.target.0, "another renderbuffer");
+    let frames = gpu::frames();
+    assert_kept_and_resolved(&frames, second.gpu);
+    let p = frames[0].preload.expect("a frame with no clear starts from the image");
+    assert_eq!((p.samples, p.plane.pointer), (1, second.gpu), "not the deleted renderbuffer's samples");
+    assert!(!p.flags.multisample_enable && !p.flags.evaluate_per_sample);
+    let (e, dst) = resolve_blit(&fbo, false);
+    assert_eq!(e, GL_NO_ERROR);
+    check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
+}
+
+/// A whole-attachment glInvalidateFramebuffer of a 4x renderbuffer reaches
+/// `mali_attachment_gone` with its id and no storage release: only the id
+/// key frees the slot (an address key kept it and reloaded the samples), and
+/// the next frame preloads the resolved image into every sample.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_whole_invalidate_frees_the_slot_by_id() {
+    let _g = context();
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    let first = draw(&HALF);
+    let store = assert_kept_and_resolved(&gpu::frames(), first.gpu);
+    let what = [GL_COLOR_ATTACHMENT0];
+    // SAFETY: one attachment name; the bound framebuffer this test made.
+    unsafe { glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, what.as_ptr()) };
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(!gpu::live(store), "the invalidated renderbuffer's slot is freed");
+    gpu::reset();
+    let again = draw(&HALF);
+    assert_eq!(again.target, first.target, "the same renderbuffer and storage");
+    let frames = gpu::frames();
+    assert_kept_and_resolved(&frames, again.gpu);
+    let p = frames[0].preload.expect("a frame with no clear starts from the image");
+    assert_eq!((p.samples, p.plane.pointer), (1, again.gpu), "the image into every sample, not the dropped samples");
+    drop(fbo);
 }
