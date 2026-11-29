@@ -354,7 +354,7 @@ HOST-ONLY: byte-compares against the references, no board run.
 `nir_fs.rs` `live_values` (the walk's `ir_live` and the link's
 `mod.rs` `live_varying_loads`): a colour store among `main`'s own
 statements that a later one replaces before anything reads the colour is
-dead (`replaced_colour_stores`). A colour store is a `StoreOutput`, or,
+dead (`replaced_stores`). A colour store is a `StoreOutput`, or,
 when the shader reads `gl_FragColor` back (the front end then holds it in a
 local), a whole store of that local. A load only a replaced store reads is
 no read, so the pass runs to a fixed point (`rnd_sconv36`'s
@@ -381,3 +381,32 @@ inline `0x0`.
   `deqp_kfold_c_expr58_fs`, `deqp_misc2_algebraic_random13`.
 - No reference compiles with other words than Mesa's after the step (every
   `tests/mali_*.rs` target and `cargo test --lib mali` were run).
+
+### M2-3 (landed for `seq_side`)
+
+Three changes in `nir_fs.rs`, all needed for `seq_side`:
+
+- `walk_nodes`' fp32 sum or product arm takes a highp varying's lane as
+  the load's own fp32 word (`raw`), as it does a mediump one's: it has no
+  `f2fmp` (`S32_TO_F32 r0, r0^` then `FADD.f32 r0, r0^, r1^`).
+- `highp_locals_copy`: a highp local may hold an integer's fp32 conversion
+  and the fp32 arithmetic on it (`Fs::fp32_lane`; `in0 = float(in1)`), and
+  a store the walk did not see (not live) holds no value.
+- `replaced_stores` (M2-1's `replaced_colour_stores`, renamed) takes a
+  whole store of **any** local, not only the one that holds
+  `gl_FragColor`: `highp float in0 = v_in0.z` before `in0 = float(in1)`
+  reads nothing, so the walk loads no `v_in0` and the link gives it no
+  slot, as Mesa's.
+
+Results:
+
+- Byte-equal: `seq_side`, mixcol's `hp_seq` (the `no_side_effects`
+  sibling; M2-4a's check) and `deqp_newtext_link_seq_side_highp_vec4`.
+- To a later refusal: `deqp_texmisc_tk_rnd_bias_two` (the `gl_FragColor`
+  lane text; its biased look-ups were stored to locals a later store
+  replaces).
+- No other reference moves (every `tests/mali_*.rs` target and
+  `cargo test --lib mali`).
+- `random.texture.fragment.145` (the 32-bit `Fneg` operand) still has no
+  reference: the Mesa drm-shim build (`$CONNECTED_DEPS_DIR/mesa-shim`) is
+  not on the machine this item ran on, and none was drawn. Not lowered.

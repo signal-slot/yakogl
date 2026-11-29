@@ -33,7 +33,7 @@ mod mali_ref;
 /// drawn), without the `deqp_fsintres_` prefix.
 /// `inter_96` since plan #387 mali-train-3c (mixprec2 M2-1): its int and
 /// bool values are in `gl_FragColor` stores a later one replaces (nir_fs.rs
-/// `replaced_colour_stores`).
+/// `replaced_stores`).
 const LOWERED: &[&str] = &["inter_96"];
 
 /// The references that compile with other words than Mesa's (hazards).

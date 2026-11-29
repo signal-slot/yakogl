@@ -348,7 +348,7 @@ const REFUSED: &[(&str, &str)] = &[
     /* random.frcp fs mediump: 15 cases of shaders.random.texture.fragment.1 */
     /* its look-up with a projection is in a `gl_FragColor` store a later
      * one replaces, dead since plan #387 mali-train-3c (mixprec2 M2-1,
-     * nir_fs.rs `replaced_colour_stores`): the last store's `sin` is next */
+     * nir_fs.rs `replaced_stores`): the last store's `sin` is next */
     ("random_frcp_fs_mediump", ARITH),
     /* random.frsq fs mediump: 10 cases of shaders.random.all_features.fragment.35 */
     ("random_frsq_fs_mediump", ARITH),

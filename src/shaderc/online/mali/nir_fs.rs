@@ -932,6 +932,7 @@ fn highp_locals_copy(
     m: &Module<'_>,
     prec: &FsPrecision,
     vals: &[[Val; 4]],
+    live: &[bool],
     island: &dyn Fn(Val) -> bool,
 ) -> Result<bool, MaliError> {
     let named = |h: u64| prec.highp_locals.contains(&h) && h != 0;
@@ -940,12 +941,18 @@ fn highp_locals_copy(
             continue;
         }
         let mut stores = 0usize;
-        for op in m.instrs.iter() {
+        for (id, op) in m.instrs.iter().enumerate() {
             let ir::Op::StoreLocal { local, src, write_mask, .. } = *op else { continue };
             if local.0 as usize != l {
                 continue;
             }
             stores += 1;
+            /* a store the walk did not see ([`ir_live`]: one a later store
+             * replaces, deqp_mixprec2_seq_side's `highp float in0 =
+             * v_in0.z`) holds no value */
+            if live.get(id) == Some(&false) {
+                continue;
+            }
             /* or it holds a highp varying's island ([`Fs::hp32`]) and
              * constants: fp32 values the walk keeps fp32 until a mediump
              * variable takes them (deqp_fclane_op_pair_yz's `highp vec2
@@ -5332,14 +5339,14 @@ impl<'s> Fs<'s> {
 /// a later one overwrites stays live), so it keeps at least what Mesa
 /// keeps; what it drops no output depends on (deqp_mixcol_f2i_seq's
 /// `in0 + vec4(in1)`, the sequence's first operand; deqp_mixcol_f2i_dead's
-/// `int d = int(e) - int(i)`, never read). A colour store of `main`'s own
-/// statement list that a later one replaces before anything reads the
-/// colour ([`replaced_colour_stores`]) is none: Mesa's
-/// `nir_lower_vars_to_ssa` leaves it no use and `nir_opt_dce` drops what
-/// only it read (deqp_mixprec2_rnd_sconv36's `gl_FragColor = (s) * (r)` and
-/// the two stores after it: the program is the last store's alone). A load
-/// only a replaced store read is no read, so the two are found to a fixed
-/// point.
+/// `int d = int(e) - int(i)`, never read). A colour store or a whole store
+/// of a local, of `main`'s own statement list, that a later one replaces
+/// before anything reads what it stored ([`replaced_stores`]) is none:
+/// Mesa's `nir_lower_vars_to_ssa` leaves it no use and `nir_opt_dce` drops
+/// what only it read (deqp_mixprec2_rnd_sconv36's `gl_FragColor = (s) *
+/// (r)` and the two stores after it: the program is the last store's
+/// alone). A load only a replaced store read is no read, so the two are
+/// found to a fixed point.
 fn ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliError> {
     live_values(m, scratch, true, |_| false).ok_or(MaliError::OutOfScratch)
 }
@@ -5349,8 +5356,8 @@ fn ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliEr
 /// conditions and (`discards`) the discards; a live value that `folded` is
 /// true of reads none of its sources. The link's reads
 /// ([`super::live_varying_loads`]) are found with the same replaced
-/// stores, so the vertex shader stores no varying only a replaced colour
-/// store loads (deqp_mixprec2_rnd_sconv36: `o` and `j`, two of four).
+/// stores, so the vertex shader stores no varying only a replaced store
+/// loads (deqp_mixprec2_rnd_sconv36: `o` and `j`, two of four).
 pub(super) fn live_values<'s>(
     m: &Module<'_>,
     scratch: &Arena<'s>,
@@ -5380,30 +5387,26 @@ pub(super) fn live_values<'s>(
         for (l, r) in live.iter_mut().zip(replaced.iter()) {
             *l &= !*r;
         }
-        if !replaced_colour_stores(m, live, pending, replaced) {
+        if !replaced_stores(m, live, pending, replaced) {
             break;
         }
     }
     Some(live)
 }
 
-/// Marks in `replaced` each colour store among `main`'s own statements
-/// (module `m`'s body list, no nested list) that a later one of them
-/// replaces before anything reads the colour, and says whether it marked
-/// one. A colour store is a `StoreOutput` of a colour slot or, for a
-/// shader that reads `gl_FragColor` back (the front end then holds it in a
-/// local and stores the output once), a store of every lane of that local.
-/// A read is a load of the local that is `live`. An `if`, a loop, a jump
-/// and a discard end every pending store, and a store of some lanes ends
-/// its local's: only what runs unconditionally and whole replaces.
-/// `pending` is scratch, one entry per local.
-fn replaced_colour_stores(m: &Module<'_>, live: &[bool], pending: &mut [Option<u32>], replaced: &mut [bool]) -> bool {
-    let colour_local = |l: ir::LocalId| {
-        m.instrs.iter().any(|op| {
-            matches!(*op, ir::Op::StoreOutput { slot: IoSlot::FragColor(_), src }
-                if matches!(m.instrs.get(src.val.0 as usize), Some(&ir::Op::LoadLocal { local, .. }) if local == l))
-        })
-    };
+/// Marks in `replaced` each store among `main`'s own statements (module
+/// `m`'s body list, no nested list) that a later one of them replaces
+/// before anything reads what it stored, and says whether it marked one.
+/// Such a store is a `StoreOutput` of a colour slot, or a store of every
+/// lane of a local: the local that holds `gl_FragColor` when the shader
+/// reads it back (the front end then stores the output once), or any
+/// other (deqp_mixprec2_seq_side's `highp float in0 = v_in0.z` before
+/// `in0 = float(in1)`: Mesa's program loads no `v_in0`, and the link gives
+/// it no slot). A read is a load of the local that is `live`. An `if`, a
+/// loop, a jump and a discard end every pending store, and a store of some
+/// lanes ends its local's: only what runs unconditionally and whole
+/// replaces. `pending` is scratch, one entry per local.
+fn replaced_stores(m: &Module<'_>, live: &[bool], pending: &mut [Option<u32>], replaced: &mut [bool]) -> bool {
     let mut out = [None::<u32>; MAX_TARGETS];
     let mut grew = false;
     let mut replace = |at: &mut Option<u32>, by: Option<u32>| {
@@ -5434,7 +5437,7 @@ fn replaced_colour_stores(m: &Module<'_>, live: &[bool], pending: &mut [Option<u
                     *p = None;
                 }
             }
-            Some(&ir::Op::StoreLocal { local, index, write_mask, .. }) if colour_local(local) => {
+            Some(&ir::Op::StoreLocal { local, index, write_mask, .. }) => {
                 let whole = m.locals.get(local.0 as usize).is_some_and(|d| {
                     let all = (1u8 << d.ty.comps.min(4)) - 1;
                     index.is_none() && d.array_len == 1 && write_mask & all == all
@@ -5542,7 +5545,10 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
     /* the highp locals copy gl_FragCoord alone; a read beside the copy
      * that the walk narrowed ([`Fs::frag_coord16`]) may meet the fp32 copy
      * in a highp tree, where Mesa reads it at fp32: no reference */
-    let copies = highp_locals_copy(m, &prec, vals, &|v| f.hp32(v, 0))?;
+    /* or an integer's conversion and the fp32 arithmetic on it
+     * ([`Fs::fp32_lane`]), fp32 in Mesa's program whatever takes it
+     * (deqp_mixprec2_seq_side's `in0 = float(in1)`) */
+    let copies = highp_locals_copy(m, &prec, vals, f.ir_live, &|v| f.hp32(v, 0) || f.fp32_lane(v))?;
     f.mixed |= !copies || (f.fc_copy && f.frag16.is_some());
     /* a global highp `const` whose highp operations GLSL folds whole */
     f.mixed |= prec.highp_consts && !highp_consts_fold(m);
@@ -7663,11 +7669,12 @@ fn walk_nodes(
                  * `int e`, `S32_TO_F32 r1, u2.w0` then `FMA.f32 r0, r1^,
                  * r0^, 0x0.neg` on the load's own word, and its constant
                  * lane's `FMA.f32 r1, 0x34000000.h1, r2^, 0x0.neg`) */
+                /* a highp varying's lane is the load's fp32 word as well:
+                 * it has no `f2fmp` (deqp_mixprec2_seq_side's `int(in0 +
+                 * in2)` of `in0 = float(in1)` and `in2 = v_in2.y`:
+                 * `S32_TO_F32 r0, r0^` then `FADD.f32 r0, r0^, r1^`) */
                 let raw = |f: &Fs<'_>, v: Val| {
-                    f.alu_of(v).is_none()
-                        && f.input_lane(v).is_some_and(|(loc, _)| {
-                            (loc as usize) < MAX_VARYINGS && f.prec.other >> (f.mat_base(loc) & 31) & 1 == 0
-                        })
+                    f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
                 };
                 for (i, o) in out.iter_mut().enumerate().take(w) {
                     let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));

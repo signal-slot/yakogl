@@ -25,7 +25,7 @@ const LOWERED: &[&str] = &[
     "alg_constmat_fs",
     /* its constant chain is in a `gl_FragColor` store a later one replaces,
      * dead since plan #387 mali-train-3c (mixprec2 M2-1, nir_fs.rs
-     * `replaced_colour_stores`) */
+     * `replaced_stores`) */
     "constchain_fs",
     /* its constant `ffma`s and `sqrt` fold, and the fragment shader's one
      * fp16 `abs(b)` stands at its first reader's place (the defect of
