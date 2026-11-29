@@ -1,1 +1,7 @@
-{"text": "fd8d814c: 0000fff9\u0000\\xff  ....\r\n=> md.l 0xfd8d810c 1\r\nfd8d810c: 00000000  ....\r\n=> boot-done\r\n=> ", "offset": 60, "next_offset": 153, "truncated": false}
+{
+ "text": "810c: 00000000\\xff                             ....\\x0d\\n## synthetic line with a backslash: a\\\\b\\x0d\\n=> md.l 0xfd7c083c 1\\x0d\\nfd7c083c: 0000a003                             ....\\x0d\\n=> ",
+ "since": null,
+ "next_offset": 4523,
+ "truncated": false,
+ "offset": 4354
+}
