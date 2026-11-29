@@ -38,7 +38,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::backend::{GlesDraw, GlesDrawTarget, GLES_SURF_R32UI, GLES_SURF_RG32UI, GLES_SURF_RGBA32UI};
 use yakogl::pvr::backend::int_targets_drawn;
-use yakogl::pvr::target_keys::{REFUSE_FOUR_REGISTERS, REFUSE_NOT_A_MIX};
+use yakogl::pvr::target_keys::REFUSE_NOT_A_MIX;
 use yakogl::shaderc::online::powervr::chain::{compile_fragment_for, compile_vertex};
 use yakogl::shaderc::online::powervr::decode::decode_group;
 use yakogl::shaderc::online::powervr::isa::ops_for;
@@ -446,8 +446,9 @@ fn several_int_targets_are_drawn_only_with_their_program() {
 /// of the two. The program writes register 0, then the pair 2-3 (a
 /// two-dword target on an even register, 1 a hole), spans four registers,
 /// and the back end draws it; under one layout's key it does not. RGBA8
-/// beside RGBA32UI passes the pixel's four registers and stays refused by
-/// name, whatever the program (a mix that spills has no mixed key).
+/// beside RGBA32UI passes the pixel's four registers: it is drawn under its
+/// own mixed key's program, which stores the RGBA32UI target to tile buffer
+/// 0, and under no other.
 #[test]
 fn two_integer_layouts_are_drawn_under_their_mixed_key() {
     let src = "#version 300 es\n\
@@ -475,5 +476,20 @@ fn two_integer_layouts_are_drawn_under_their_mixed_key() {
 
     let mut wide = executor_draw(0, 2, &fs);
     wide.targets[1].format = GLES_SURF_RGBA32UI;
-    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_FOUR_REGISTERS));
+    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_NOT_A_MIX), "another list's program");
+    let wide_src = "#version 300 es
+                    flat in highp vec4 v;
+                    layout(location = 0) out highp vec4 o0;
+                    layout(location = 1) out highp uvec4 o1;
+                    void main (void)
+{
+                    \to0 = v;
+                    \to1 = floatBitsToUint(v);
+                    }
+";
+    let wide_key = shc_blend_key_mixed(&[0, u32_key(4)]).expect("a mix past four registers");
+    let rec = compile_for(wide_src, wide_key).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((rec.num_outputs, rec.num_tile_buffers, rec.blend_key), (1, 1, wide_key), "RGBA8 at r0, a spill");
+    let wide_fs = record(&rec);
+    assert_eq!(int_targets_drawn(&wide, Some(&wide_fs)), Ok(()));
 }

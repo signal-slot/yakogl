@@ -804,10 +804,12 @@ fn draw(formats: &[GLenum]) -> Result<Frame, GLenum> {
 use yakogl::pvr::mrt_layout::{layout, EotProgram};
 
 /// The CR_EVENT_PIXEL_PDS_INFO of the tile-buffer programs the stand-in
-/// driver reports (`event_pixel_pds_info_tb_n[3]` and `[4]`).
+/// driver reports (`event_pixel_pds_info_tb_n[2]`, `[3]` and `[4]`; the
+/// three-target two-spill program shares `[3]`, `EotProgram::pds_info`).
 fn tb_info(p: EotProgram) -> u32 {
     match p {
-        EotProgram::Eot3Tb => 0x73,
+        EotProgram::Eot2Tb1 => 0x72,
+        EotProgram::Eot3Tb | EotProgram::Eot3Tb12 => 0x73,
         EotProgram::Eot4Tb { .. } => 0x74,
         EotProgram::Plain { .. } => panic!("not a tile-buffer program"),
     }
