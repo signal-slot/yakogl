@@ -462,6 +462,90 @@ for f in RESULTS.md STATUS.md ROADMAP.md; do
 	sec "$work/full.out" "$f" | grep -qE 'Armadillo|Verdin|measured on'; [ $? = 1 ]; expect "all-Verdin: the $f draft names no board (as before)" $?
 done
 
+echo "== a refused X2 jump is a refusal, a ping-less return an ordinary return (made-up records)"
+rf="$work/refused"; mkdir "$rf"
+RX=()
+for i in 0 1 2; do mkx "$rf/$(basename "${S[$i]}")" "${S[$i]}"; RX+=("$rf/$(basename "${S[$i]}")"); done
+# ping-less return: e05's meta.txt has lost=<t>, back=1 and 'ping n/a'; its line stays a clean done
+printf 't_reboot=100\njump=ok\nlost=12\nback=1\nt_back=190\ntimeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 88s, route --crash\nrc_cycle=0\n' > "${RX[0]}/e05.meta.txt"
+python3 "$REPORT" --date 2026-11-10 "${RX[@]}" > "$rf.ping.out" 2>&1; rc=$?
+expect "ping n/a: exit 0" "$rc"
+cmp -s "$rf.ping.out" <(sed 's|/bx2/|/refused/|g' "$work/bx2.out"); expect "ping n/a: the drafts are those of the same records without the meta.txt" $?
+grep -q 'PARTIAL\|[Rr]efused\|resets or hangs' "$rf.ping.out"; [ $? = 1 ]; expect "ping n/a: not PARTIAL, no refusal, no reset or hang" $?
+# refused jump: e04's line is rc=3 verdict=refused, its row is board.sh tally's all-'-' row, its meta.txt has
+# jump=refused, refused_rc and refused= and no t_reboot, back or rc_cycle
+python3 - "${RX[0]}" <<'PY'
+import re, sys
+d = sys.argv[1]
+t = open(d + '/README.md').read()
+t, k = re.subn(r'board\.sh x2 e04 rc=0 verdict=done resets=absent',
+               'board.sh x2 e04 rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none resets=absent record=absent back_after=?s', t)
+assert k == 1
+open(d + '/README.md', 'w').write(t)
+rows = open(d + '/results.tsv').read().split('\n')
+for n, l in enumerate(rows):
+    f = l.split('\t')
+    if f[0] == '4':
+        rows[n] = '\t'.join(f[:2] + ['-'] * 7)
+open(d + '/results.tsv', 'w').write('\n'.join(rows))
+open(d + '/e04.meta.txt', 'w').write('jump=refused (exit 1)\nrefused_rc=3\n'
+                                     'refused=kexec_zephyr refused (exit 1): made-up loader line: interrupt chip not accepted\n')
+PY
+python3 "$REPORT" --date 2026-11-10 "${RX[@]}" > "$rf.out" 2>&1; rc=$?
+{ [ "$rc" = 1 ] && grep -q '^\*\*\* PARTIAL' "$rf.out"; }; expect "refused: exit 1, PARTIAL (the entry has no result)" $?
+grep -q '^  problem: refused, not run (no reset, no hang; no result): e04 (`[^`]*rows001-045/`): kexec_zephyr refused (exit 1): made-up loader line: interrupt chip not accepted$' "$rf.out"
+expect "refused: a problem line names e04, its slice and the loader's reason" $?
+grep -q '^- Refused (kexec jump refused, the board was not rebooted; not a reset or a hang, not counted above): e04 (`[^`]*rows001-045/`): kexec_zephyr refused (exit 1): made-up' "$rf.out"
+expect "refused: the #24 block has a Refused line with e04 and its cause" $?
+grep -q '^- Resets: 0 resets (every entry run is `verdict=done`, `resets=absent`)\.$' "$rf.out"; expect "refused: 0 resets, the refusal is not counted" $?
+grep -q 'resets or hangs\|NOT CLEAN\|リセットまたはハング\|リセットの確認が未完' "$rf.out"; [ $? = 1 ]; expect "refused: no reset or hang figure, no unclean reset verdict" $?
+grep -q '132 of 133 entries run (no record: 4)' "$rf.out"; expect "refused: e04 is not among the entries run" $?
+grep -q 'rerun of the refused entry 4' "$rf.out"; expect "refused: the #24 block leaves the rerun of entry 4" $?
+python3 - "$work/bx2.out" "$rf.out" "$HERE" <<'PY'
+import importlib.util, re, sys
+a, b, here = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location('merge', here + '/imx8mp-gles3-merge.py')
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+k = len(m.entry_cases(m.load_table(here + '/imx8mp-gles3-tree.txt'), here + '/gles3-mustpass.txt')[4])
+def row(p):
+    l = [x for x in open(p).read().splitlines() if re.match(r'\| [0-9,]+ \|', x)][0]
+    return [int(x.replace(',', '')) for x in l.strip('| ').split(' | ')]
+ra, rb = row(a), row(b)
+# entry 4 is all Pass in the made-up rows: its k cases leave Pass and become No result
+sys.exit(0 if k > 0 and rb == [ra[0] - k, ra[1], ra[2], ra[3], ra[4] + k] else 1)
+PY
+expect "refused: the entry's cases leave the Pass count and are No result" $?
+# the same refusal when the entry kept a row with numbers (merge then reads the line as an unclean verdict), and
+# with a README line that calls it a hang: still a refusal, counted nowhere as a reset or a hang
+python3 - "${RX[0]}" "${S[0]}/results.tsv" <<'PY'
+import sys
+d, keep = sys.argv[1:3]
+old = {l.split('\t')[0]: l for l in open(keep).read().split('\n')}
+rows = open(d + '/results.tsv').read().split('\n')
+for n, l in enumerate(rows):
+    if l.split('\t')[0] == '4':
+        f = old['4'].split('\t'); f[2] = f[7] = '-'; rows[n] = '\t'.join(f)
+open(d + '/results.tsv', 'w').write('\n'.join(rows))
+open(d + '/README.md', 'a').write('\nHang: e04 did not start\n')
+PY
+python3 "$REPORT" --date 2026-11-10 "${RX[@]}" > "$rf.row.out" 2>&1; rc=$?
+tbl() { grep -m1 '^| [0-9,]* |' "$1"; }
+{ [ "$rc" = 1 ] && [ -n "$(tbl "$rf.out")" ] && [ "$(tbl "$rf.out")" = "$(tbl "$rf.row.out")" ]; }
+expect "refused with a row: exit 1, the same five numbers (the row is not counted)" $?
+{ grep -q '^- Refused (.*): e04 (' "$rf.row.out" && grep -q '^- Resets: 0 resets (' "$rf.row.out"; }
+expect "refused with a row and a 'Hang:' line: a refusal, 0 resets, the line is not a hang" $?
+grep -q 'resets or hangs' "$rf.row.out"; [ $? = 1 ]; expect "refused with a row and a 'Hang:' line: no reset or hang figure" $?
+grep -q 'verdict=refused.*not a clean done\|NOT CLEAN' "$rf.row.out"; [ $? = 1 ]; expect "refused with a row: not reported as an unclean reset verdict" $?
+# a rerun of the entry that ended done: the later line wins, nothing is refused
+python3 - "${RX[0]}" <<'PY'
+import sys
+d = sys.argv[1]
+t = open(d + '/README.md').read().replace('\nHang: e04 did not start\n', '\nboard.sh x2 e04 rc=0 verdict=done resets=absent\n')
+open(d + '/README.md', 'w').write(t)
+PY
+python3 "$REPORT" --date 2026-11-10 "${RX[@]}" > "$rf.rerun.out" 2>&1; rc=$?
+{ [ "$rc" = 0 ] && cmp -s "$rf.rerun.out" "$rf.ping.out"; }; expect "refused, then rerun to done: the later line wins, the drafts of a clean run" $?
+
 echo "== a WDOG1 end and a hang that read verdict=done are counted from the records"
 wd="$work/wdog"; mkdir "$wd"
 for i in 0 1 2; do cp -r "${S[$i]}" "$wd/"; done

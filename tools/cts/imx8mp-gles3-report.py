@@ -32,6 +32,14 @@ Verdin slices names both with the entries each measured (read from the records: 
 a slice of that board, e.g. "entries 0-50 on the Verdin iMX8M Plus, 13-15 and 51-132 on the Armadillo-X2"), and the
 RESULTS.md and #24 drafts list each slice's board. An X2 slice is a full record, never PARTIAL for being X2; PARTIAL
 stays for real gaps (entries without a record). Verdin only: as before.
+
+A refused jump (board.sh x2: `rc=3 verdict=refused` on the entry's line, or its e<NN>.meta.txt with
+`jump=refused (exit N)` / `refused_rc=3` and no t_reboot) is a refusal: the board was not rebooted, the entry did not
+run. It is no WDOG1 reset and no hang and is left out of the "resets or hangs" figure; the entry has no result (its
+mustpass cases count as No result, never as Pass), the drafts are PARTIAL and name the entry with the loader's reason
+(`refused=` of the meta.txt) in a problem line and in the #24 comment's "Refused" line. A later line of the same
+entry that is not refused (a rerun) wins. A return without ping (meta.txt `lost=<t>`, `back=1`, a timeline with
+`ping n/a`) is an ordinary return: nothing in the drafts changes for it.
 """
 import argparse
 import datetime
@@ -127,8 +135,8 @@ def mustpass_counts(c, rec):
     return [m, min(m, b), p, f, s, o, m - p - f - s - o], out
 
 
-def totals(args):
-    """Per-entry rows [i, mustpass, begun, pass, fail, ns, other, none] over mustpass cases only (no-record
+def totals(args, refused=()):
+    """Entries in `refused` (refused jumps: never run) are taken as entries without a record. Per-entry rows [i, mustpass, begun, pass, fail, ns, other, none] over mustpass cases only (no-record
     entries: begun 0, none = mustpass), their sum, the raw record sum (merge --totals' total row), the
     no-record tuple (count, entries, span, mustpass cases) and the merge module's problems."""
     mod = load_merge()
@@ -137,7 +145,7 @@ def totals(args):
     mg = mod.Merge(table, per, args.dirs)
     rows, raw = [], [0] * 7
     for i in range(len(table)):
-        c = mg.counts(i)
+        c = None if i in refused else mg.counts(i)
         if c is None:
             k = len(per[i])
             rows.append([i, k, 0, 0, 0, 0, 0, k])
@@ -146,14 +154,14 @@ def totals(args):
         raw = [a + b for a, b in zip(raw, c)]
         rows.append([i] + mustpass_counts(c, mg.rec[i])[0])
     tot = [sum(r[k] for r in rows) for k in range(1, 8)]
-    missing = [i for i in range(len(table)) if mg.counts(i) is None]
+    missing = [i for i in range(len(table)) if i in refused or mg.counts(i) is None]
     miss = (len(missing), len(table), mod.span(missing).replace(',', ', '), sum(len(per[i]) for i in missing))
     # The entries each board measured: the board of the slice that holds the entry's record (a no-record
     # entry belongs to no board).
     boards = {}
     for i in range(len(table)):
         r = mg.rec.get(i)
-        if r is not None and r.get('tally') is not None and r.get('dir') is not None:
+        if i not in refused and r is not None and r.get('tally') is not None and r.get('dir') is not None:
             boards.setdefault(board_of(r['dir']), []).append(i)
     return rows, tot, raw, miss, {b: mod.span(e).replace(',', ', ') for b, e in boards.items()}
 
@@ -166,7 +174,7 @@ EVENT_RX = re.compile(r'^\s*(?:[-*]\s+)?(?:\*\*)?(?P<k>(?:WDOG\d*|watchdog)(?:\s
 ENTRY_RX = re.compile(r'\be(\d+)\b|\bentr(?:y|ies)\s+(\d+)', re.I)
 
 
-def fault_events(dirs, rows):
+def fault_events(dirs, rows, refused=()):
     """(resets, hangs, shortfall entries) the slice records carry. The README lines that begin with a marker (WDOG1, watchdog reset, reset, NO FINISH: a reset; hang: a hang) and
     name an entry (`e12`, `entry 12`), as the slice READMEs write them by hand; one event per line. Prose and the
     `board.sh <board> e<NN> ... resets=` verdict lines are not events. And the shortfall: a table entry with a
@@ -182,7 +190,7 @@ def fault_events(dirs, rows):
         for name in names:
             for l in open(os.path.join(d, name), errors='replace').read().splitlines():
                 m = EVENT_RX.match(l)
-                es = {int(x) for t in ENTRY_RX.findall(l) for x in t if x}
+                es = {int(x) for t in ENTRY_RX.findall(l) for x in t if x} - set(refused)   # a refusal is no reset and no hang
                 if not m or not es:
                     continue
                 (hangs if m.group('k').lower().startswith('hang') else resets).append(
@@ -195,6 +203,77 @@ def fault_events(dirs, rows):
 
 def mod_span(entries):
     return load_merge().span(entries).replace(',', ', ')
+
+
+VERDICT_RX = re.compile(r'\bboard\.sh\s+\S+\s+[A-Za-z_-]*(\d+)\s+rc=(\S+)\s+verdict=(\S+)')   # as merge's read_verdicts
+META_RX = re.compile(r'^e(\d+)\.meta\.txt$')
+REFUSED_PROBLEM = re.compile(r'e(\d+): verdict=refused\b')
+
+
+def read_meta(path):
+    """key -> value of a board.sh meta.txt (key=value lines; the last line of a key wins)."""
+    kv = {}
+    try:
+        for l in open(path, errors='replace'):
+            k, sep, v = l.rstrip('\n').partition('=')
+            if sep and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', k):
+                kv[k] = v
+    except OSError:
+        pass
+    return kv
+
+
+def meta_refused(kv):
+    """True for the meta.txt of a refused jump: jump=refused (exit N), or refused_rc without t_reboot (board.sh's
+    own rule: the board was not rebooted). A ping-less return (lost=<t>, back=1, timeline with 'ping n/a') has
+    jump=ok and t_reboot and is an ordinary return: False, like any other meta.txt. Its lost= is the time ping was
+    lost, not the lost=<n> console lines of a verdict line, and is not read."""
+    return kv.get('jump', '').startswith('refused') or ('refused_rc' in kv and 't_reboot' not in kv)
+
+
+def refused_entries(dirs):
+    """{entry: (slice directory, reason)} of the entries whose jump was refused and that no later line or other slice
+    ran. Per slice the last `board.sh <board> e<NN> rc=.. verdict=..` line of an entry counts (README / INDEX, as
+    merge reads them); an entry without a line is taken from its e<NN>.meta.txt. An entry that any slice gives a
+    line that is not refused is not refused. The reason is the meta.txt's refused= (the loader's lines), else its
+    jump=, else 'rc=<n> verdict=refused'."""
+    ref, ran = {}, set()
+    for d in dirs:
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        last, metas = {}, {}
+        for name in names:
+            m = META_RX.match(name)
+            if m:
+                metas[int(m.group(1))] = read_meta(os.path.join(d, name))
+            if not (name.lower().startswith('readme') or name.upper().startswith('INDEX')):
+                continue
+            try:
+                lines = open(os.path.join(d, name), errors='replace').read().splitlines()
+            except OSError:
+                continue
+            for l in lines:
+                m = VERDICT_RX.search(l)
+                if m:
+                    last[int(m.group(1))] = (m.group(3), m.group(2))
+        for i in sorted(set(last) | set(metas)):
+            kv = metas.get(i, {})
+            if i in last:
+                if last[i][0] != 'refused':
+                    ran.add(i)
+                    continue
+                why = 'rc=%s verdict=refused' % last[i][1]
+            elif meta_refused(kv):
+                why = 'refused'
+            else:
+                continue
+            if meta_refused(kv):
+                why = kv.get('refused') or ('jump=' + kv['jump'] if kv.get('jump') else why)
+            why = ' '.join(why.split()).rstrip('.')
+            ref.setdefault(i, (d, why[:237] + '...' if len(why) > 240 else why))
+    return {i: v for i, v in ref.items() if i not in ran}
 
 
 def rel(d):
@@ -287,8 +366,14 @@ def main():
     problems = [nice(l[5:].strip()) for l in out_c.splitlines() if l.startswith('FAIL:')]
     if rc_c not in (0, 1):
         problems.append('merge --check could not run: %s' % (err_c.strip() or out_c.strip() or 'exit %d' % rc_c))
+    refused = refused_entries(args.dirs)
+    if refused:
+        # merge reads a refused line as an unclean verdict (when the entry has a row); it is a refusal, named below
+        problems = [p for p in problems if not (REFUSED_PROBLEM.match(p) and int(REFUSED_PROBLEM.match(p).group(1)) in refused)]
+    refused_txt = '; '.join('e%02d (`%s/`): %s' % (i, rel(refused[i][0]), refused[i][1]) for i in sorted(refused))
+    refused_problem = 'refused, not run (no reset, no hang; no result): %s' % refused_txt
     try:
-        rows, tot, raw, miss, board_span = totals(args)
+        rows, tot, raw, miss, board_span = totals(args, set(refused))
     except (OSError, ValueError) as e:
         problems.append('totals could not be read: %s' % e)
         rows, tot, raw, miss, board_span = [], [0] * 7, [0] * 7, (0, 0, 'none', 0), {}
@@ -300,6 +385,8 @@ def main():
     if npass + nfail + nns + nother + nnone != mp:
         problems.append('the five numbers sum to %s, not to the %s mustpass cases' % (
             n(npass + nfail + nns + nother + nnone), n(mp)))
+    if refused:
+        problems.append(refused_problem)
     ok = rc_c == 0 and not problems
 
     commits = []
@@ -325,8 +412,8 @@ def main():
     shown = sorted(args.dirs, key=slice_order)   # display only: merge keeps the order given (the first real row of an entry claims it)
     dirs_txt = ', '.join('`%s/`' % rel(d) for d in shown)
     partial = '' if ok else 'PARTIAL: '
-    bad_verdict = any('verdict' in p for p in problems)
-    ev_resets, ev_hangs, ev_short, ev_unnamed = fault_events(args.dirs, rows)
+    bad_verdict = any('verdict' in p for p in problems if p != refused_problem)
+    ev_resets, ev_hangs, ev_short, ev_unnamed = fault_events(args.dirs, rows, refused)
     n_res, n_hang = len(ev_resets), len(ev_hangs) + len(ev_unnamed)
     n_ev = n_res + n_hang
     ev_parts = []
@@ -444,6 +531,8 @@ def main():
     print('- Entries: %s.' % entries_txt)
     print('- Records: %s.' % dirs_txt)
     print('- Resets: %s.' % reset_txt)
+    if refused:
+        print('- Refused (kexec jump refused, the board was not rebooted; not a reset or a hang, not counted above): %s.' % refused_txt)
     print('- Totals over the %s mustpass cases (%s begun): %s Pass / %s Fail / %s NotSupported / %s other / '
           '%s without a result.' % (n(mp), n(begun), *five))
     if out_of_list:
@@ -452,7 +541,9 @@ def main():
     left = []
     if miss[0]:
         left.append('entries %s (%s mustpass cases) have no record' % (miss[2], n(miss[3])))
-    left += [p for p in problems if not p.startswith('no record:')]
+    left += [p for p in problems if not p.startswith('no record:') and p != refused_problem]
+    if refused:
+        left.append('rerun of the refused entr%s %s' % ('y' if len(refused) == 1 else 'ies', mod_span(sorted(refused))))
     left.append('triage of the not-pass groups into issues (`docs/es3/imx8mp-gles3-notpass.tsv`)')
     print('- Remains: %s.' % '; '.join(left))
 
