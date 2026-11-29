@@ -552,9 +552,11 @@ entry keeps its ES 3.0 rules for whoever resolves it anyway.
 - On a framebuffer object the whole table is recorded, the buffers past n
   set to `GL_NONE`; n = 0 sets every one to `GL_NONE`. `num_draw_buf` 0
   means glDrawBuffers was never called on the object, and then output i
-  writes attachment i (gl_test 55 es3mrt draws two attachments that way). ES 3.0
-  says the initial value past buffer 0 is `GL_NONE`; that difference is
-  kept, and `GL_DRAW_BUFFERi` answers what is written.
+  writes attachment i (gl_test 55 es3mrt draws two attachments that way;
+  draws and blits take it through `framebuffer::draw_buffer_target`). ES 3.0
+  says the initial value past buffer 0 is `GL_NONE`: `GL_DRAW_BUFFERi`
+  (`framebuffer::draw_buffer`) answers that, so on such an object the query
+  says `GL_NONE` where a draw still writes attachment i.
 - A draw's colour targets are built from the table (`draw::resolve_targets`):
   slot i is draw buffer i, which writes attachment i or nothing (ES 3.0 makes
   buffer i `GL_COLOR_ATTACHMENTi` or `GL_NONE`, so a fragment output keeps its

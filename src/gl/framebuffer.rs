@@ -169,19 +169,30 @@ pub fn draw_buffer0_none(c: &GlContext) -> bool {
 }
 
 /// GL_DRAW_BUFFERi of the bound draw framebuffer (ES 3.0 4.2.1), `i` below
-/// GL_MAX_DRAW_BUFFERS.
+/// GL_MAX_DRAW_BUFFERS: the state the query answers.
 ///
 /// The default framebuffer: GL_BACK or GL_NONE for buffer 0, GL_NONE after.
 /// A framebuffer object after glDrawBuffers: what it recorded. A framebuffer
-/// object glDrawBuffers never touched writes output `i` to attachment `i`
-/// ([`fb_target_n`]), so that is what is answered, although ES 3.0 says the
-/// initial value past buffer 0 is GL_NONE (see GL_CORE_NOTES.md, "Draw
-/// buffers").
+/// object glDrawBuffers never touched answers ES 3.0's initial value:
+/// GL_COLOR_ATTACHMENT0 for buffer 0 and GL_NONE after. What a
+/// draw or a blit writes there is [`draw_buffer_target`]'s, which still maps
+/// output `i` to attachment `i` (see GL_CORE_NOTES.md, "Draw buffers").
 pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
+    if c.bound_framebuffer != 0 && c.framebuffer_ref(c.bound_framebuffer).is_none_or(|fb| fb.num_draw_buf == 0) {
+        return if i == 0 { GL_COLOR_ATTACHMENT0 } else { GL_NONE };
+    }
+    draw_buffer_target(c, i)
+}
+
+/// The buffer the bound draw framebuffer's output `i` writes, as the draws
+/// (`fb_target_n`, `draw::resolve_targets`) and the blits take it: as
+/// [`draw_buffer`], except that a framebuffer object glDrawBuffers never
+/// touched writes output `i` to attachment `i`.
+pub fn draw_buffer_target(c: &GlContext, i: usize) -> GLenum {
     if c.bound_framebuffer == 0 {
         return if i == 0 && !default_draw_none(c) { GL_BACK } else { GL_NONE };
     }
-    /* an object with no state of its own yet answers the initial mapping */
+    /* an object with no state of its own yet writes the initial mapping */
     let fb = c.framebuffer_ref(c.bound_framebuffer).filter(|fb| fb.num_draw_buf != 0);
     let Some(fb) = fb else { return GL_COLOR_ATTACHMENT0 + i as GLenum };
     match fb.draw_buf.get(i) {
@@ -7135,8 +7146,10 @@ mod tests {
         let two = context::max_draw_buffers() >= 2;
         assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
         assert!(fb_target_n(gl.ctx(), 1).is_some(), "never set: output 1 writes attachment 1");
+        assert_eq!(draw_buffer_target(gl.ctx(), 1), GL_COLOR_ATTACHMENT1, "never set: what is written");
         if two {
-            assert_eq!(draw_buffer_q(1), GL_COLOR_ATTACHMENT1);
+            /* ES 3.0's initial value past buffer 0, although output 1 is written */
+            assert_eq!(draw_buffer_q(1), GL_NONE);
         }
         // SAFETY: n = 0 reads nothing.
         unsafe { glDrawBuffers(0, core::ptr::null()) };
