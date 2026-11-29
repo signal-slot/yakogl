@@ -2365,12 +2365,45 @@ fn stage_texture(
     }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: as in `sampler_bindings`.
-    let cubes = unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or(0, |r| r.cube_samplers);
-    let cube = cubes.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
-    if cube && bind.is_none_or(|t| t.incomplete != 0) {
-        return black_texture(bind, true, data);
+    let (cubes, layered) =
+        unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers));
+    let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
+    let tex = if bit(cubes) && bind.is_none_or(|t| t.incomplete != 0) {
+        black_texture(bind, true, data)?
+    } else {
+        texture_of(bind, data)?
+    };
+    Ok(if bit(layered) { cube_as_layers(tex) } else { tex })
+}
+
+/// A cube map read by a look-up of [`MaliShader::cube_layers`]
+/// (`TEX_SINGLE ... .2d.array_enable` at the face's layer: a vertex stage's
+/// in a build that reports ES 2.0, docs/notes/mali-cube-noseam.md) as the 2D
+/// array of its six faces: `Dimension = 2D`, `Array size` 6, the same
+/// planes, which are already layer-major as a 2D array's are (face-major,
+/// level-minor; [`frame::SampledTexture::array`]). Its sampler sets
+/// `Seamless Cube Map` as for any texture that is not a cube
+/// ([`frame::SampledTexture::sampler_with`]) and wraps inside the face:
+///
+/// - with a filter that can read past the face's edge (mag LINEAR, or min
+///   LINEAR / LINEAR_MIPMAP_*), GL's wrap modes, so a LINEAR tap wraps in
+///   the face as ES 2.0 3.7.5 has it;
+/// - with NEAREST taps only (mag NEAREST and min NEAREST /
+///   NEAREST_MIPMAP_*), clamp to edge on S and T: the texel of the selected
+///   face, which is what the cube look-up reads whatever GL's wrap modes
+///   are, so such a state reads what it read as a cube.
+///
+/// A texture that is not a cube's six faces is left as it is.
+pub(super) fn cube_as_layers(t: frame::SampledTexture) -> frame::SampledTexture {
+    if !t.is_cube() {
+        return t;
     }
-    texture_of(bind, data)
+    let (wrap_s, wrap_t) = if t.min_nearest && t.mag_nearest {
+        (WrapMode::CLAMP_TO_EDGE, WrapMode::CLAMP_TO_EDGE)
+    } else {
+        (t.wrap_s, t.wrap_t)
+    };
+    frame::SampledTexture { array: true, wrap_s, wrap_t, ..t }
 }
 
 /// The texture of a sampler with no texels: one opaque black texel, as a 2D
