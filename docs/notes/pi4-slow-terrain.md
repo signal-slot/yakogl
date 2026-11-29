@@ -47,6 +47,12 @@ this section is the history of how that was found and is left as written.
 - **#1209.** Its title (terrain slow, 161.8 ms) no longer holds. See the report
   of this item for the verdict; this note records the figures and does not
   judge them for the roadmap.
+- **At `dfabc888` (plan #413, 2026-11-28).** The Pi 4 common set from
+  origin/main `dfabc888` gives terrain **34.68 ms a frame (29 fps)**, record
+  `records/pi4/common-dfabc888/` (gitignored; the figure as the `dfabc888`
+  Pi 4 session reported it, not re-read from the record here). Recorded, not
+  judged. At about 35 ms, #1209's title (terrain slow, 161.8 ms) does not
+  hold: the issue can close.
 
 
 The host breakdown of glmark2 terrain on the Pi 4 (#1209): at main `c4af4917`
