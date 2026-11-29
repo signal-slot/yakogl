@@ -34,7 +34,11 @@ mod mali_ref;
 /// `HalfSwapped` at `MulB` is admitted, and a vector local assigned a
 /// varying's swizzle is grafted into its read (nir_fs.rs `ADMITTED`,
 /// `grafted_locals`).
-const LOWERED: &[&str] = &["matadd_uniform", "matsub_uniform", "mul_float_vec4"];
+/// `matmul_const` since plan #387 mali-train-3c (opform O8, class SC): a
+/// lane the walk folded from its product by 1.0 is still that product for
+/// the link's vector factoring, so `v + v * c` is `v * (1.0 + c)` and no
+/// splat is a fused multiply-add's addend (nir_fs.rs `unit_product`).
+const LOWERED: &[&str] = &["matadd_uniform", "matmul_const", "matsub_uniform", "mul_float_vec4"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -43,7 +47,6 @@ const DIFFERS: &[&str] = &[];
 const REFUSED: &[(&str, &str)] = &[
     ("clamp_vec3_float", TEXT_OPERAND),
     ("conv_vec3", TEXT_OPERAND),
-    ("matmul_const", TEXT_OPERAND),
     ("matneg_mat3", TEXT_OPERAND),
     ("min_vec3", TEXT_OPERAND),
     ("ret_dynamic", TEXT_OPERAND),
@@ -95,9 +98,9 @@ fn matadd_uniform() {
 }
 
 /// `in0 * v_coords` of a `const mediump mat3`: a lane splat as a fused
-/// multiply-add's addend (class SC).
+/// multiply-add's addend (class SC): Mesa factors the columns' sum, `FMA.v2f16
+/// r1, r0.h00, u2.w0, 0x0.neg` with the constants' sums in the FAU.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn matmul_const() {
     mali_ref::assert_matches("deqp_opform_matmul_const");
 }
