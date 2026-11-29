@@ -1667,26 +1667,106 @@ TREE_IMAGE=$IMX8MP_OUT/wt-$HEAD8/zephyr/zephyr.bin tools/board.sh imx8mp tree to
 python3 -I tools/cts/imx8mp-es2-regress.py records/imx8mp/es2-$HEAD8
 ```
 
-On the Armadillo-X2 (the Verdin is off the farm), the same 29 rows run through `board.sh x2`, with the
-knobs of "Running on the Armadillo-X2: the 9bc82915 slices" for an ssh-only host. `imx8mp-es2-regress.py`
-reads `board.sh x2` lines (three-word records) and judges them as the Verdin's; its first line names the
-board (`es2 regress: board Armadillo-X2 (baseline: Verdin i.MX8MP stage 1)`), so the session's record says it
-was measured on the X2.
-`imx8mp-gles3-sessions.py --gles2` plans the session (board-independent: the table and the mustpass).
+### ES 2.0 regression rows on the Armadillo-X2 (plan #372 es2a and es2b, commit c29a5ffe)
+
+The Verdin is off the farm, so the 29 rows run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL) through
+`board.sh x2` (crash-route kexec, `boot=kexec-dev`). Every record of these rows says it was **measured on the
+Armadillo-X2**. The baseline stays the Verdin's stage-1 `imx8mp-full-tree-29460f96.results.tsv`.
+`imx8mp-es2-regress.py` and `imx8mp-es2-summary.py` read `board.sh x2` lines (three-word records, `begun` and
+`noresult` as `-`) and judge them as the Verdin's. Their first line names the board: `es2 regress: board
+Armadillo-X2 (baseline: Verdin i.MX8MP stage 1)`, and the summary adds `es2 summary: measured on the
+Armadillo-X2 ...`. `imx8mp-gles3-sessions.py --gles2 --pages` estimates the 29 rows (the table and the mustpass,
+not the board).
+
+**Commit and image.** The commit is `c29a5ffe84f7d891fc84fe8b151b9eefedbb351d` (`c29a5ffe`). It is the ES 2.0
+rows' commit only, not the GLES3 campaign commit (`05769bf2`). es2x2build built the image, and es2a rebuilt it
+byte-identical, from a clean worktree of `c29a5ffe` under `$TMPDIR` (never `/tmp`):
 
 ```sh
-python3 -I tools/cts/imx8mp-gles3-sessions.py --gles2 --pages        # the 29 rows' estimate
-(cd "$TMPDIR/yakogl-$HEAD8" && IMX8MP_BOARD=x2 DEQP_STAGE1=<gles2 stage 1> \
-  tools/cts/imx8mp-deqp-build.sh wt-$HEAD8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt)
-mkdir -p records/x2; PATH=$PWD/tools/cts/x2-ping:$PATH   # only on an ssh-only host (X2_PING=ssh does this in the wrapper)
-TREE_IMAGE=$IMX8MP_OUT/x2/wt-$HEAD8/zephyr/zephyr.bin tools/board.sh x2 tree tools/cts/imx8mp-full-tree.txt records/x2/es2-$HEAD8
-python3 -I tools/cts/imx8mp-es2-regress.py records/x2/es2-$HEAD8
+export ZEPHYR_WS=<deps>/zephyr-ws ZEPHYR_VENV=$ZEPHYR_WS/.venv ZEPHYR_SDK_INSTALL_DIR=<deps>/zephyr-sdk-1.0.1 \
+       IMX8MP_OUT=<deps>/imx8mp-out HAL_NXP_DIR=$ZEPHYR_WS/modules/hal/nxp \
+       CTS=<deps>/VK-GL-CTS DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles2
+COMMIT=c29a5ffe84f7d891fc84fe8b151b9eefedbb351d; HEAD8=c29a5ffe
+git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"; cd "$TMPDIR/yakogl-$HEAD8"
+IMX8MP_BOARD=x2 DEQP_MODULE=gles2 tools/cts/imx8mp-deqp-stage1.sh      # only without $DEQP_STAGE1's package
+IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh es2-$HEAD8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt
 ```
 
-`tools/board.sh` is called directly here (the GLES3 wrapper's table is the GLES3 one), so `X2_KEEP_KEY` is
-not available. On a host whose key lives in the board's tmpfs, persist it and put it back around the run as
-"A key in a tmpfs" describes, or run the session from a farm node whose key is persisted.
+Figures from es2x2build, 2026-11-27:
+- The gles2 stage 1 needs a **full** VK-GL-CTS checkout at `93bca018` with its externals. A sparse data
+  checkout is not enough. It finished rc 0: 418 ninja steps in 4 min 55 s, into `$IMX8MP_OUT/deqp-stage1-gles2`.
+- The image built rc 0 in 2 min 26 s, printing `imx8mp: 29 table rows`. It is
+  `$IMX8MP_OUT/x2/es2-c29a5ffe/zephyr/zephyr.bin`: 10,775,248 bytes, sha256
+  `9551fc493a6ba96b5a977c5dc5931cf09c664bc5f4b2dbaf3f6079667f2dad41`, with `gc_wdog_arm: armed`.
+- Its config holds `CONFIG_BOARD="armadillo_x2"`, `CONFIG_GC_BOARD_WDOG_SELF_ARM=y`, `CONFIG_DEQP_REPORT_ES2=y`
+  and `CONFIG_YAKOGL_REPORT_ES2=y`. Its stamps are `YAKOGL_SAMPLE_TREE=c29a5ffe`, `YAKOGL_SAMPLE_TABLE=6c5b8a70`
+  and Zephyr `af17c0c8aa2a`.
+- RAM: 228,200 KB of the 256 MiB window at `0x60000000` (87.05 %; `board.sh` footprint 233,676,800). A larger
+  ES 2.0 image has about 33 MB left before it no longer fits.
 
-Console capture on the X2 (seen by plan #372's es2a session on 2026-11-27): while the lease's console tool
-holds the bridge's single connection, `board.sh x2`'s probe gets "busy" and `BOARD_UART` does not accept an
-`rfc2217://` address. Without a capture the README says recoveries were not observed (the record is the result).
+The image name `es2-$HEAD8` replaces the Verdin block's `wt-$HEAD8` here. Either name works; the record
+directories below use `es2`. A `DRYRUN=1` of `imx8mp-deqp-build.sh` on an empty `$IMX8MP_OUT` stops at its `cd`
+into `$IMX8MP_OUT/x2` because that directory does not exist yet. Build stage 1 first, or create the directory.
+
+**The session** has two halves, run from the integration tip's checkout. `BOARD_HOST` comes from the board
+resource's environment. Never write its value.
+- es2a runs entries 0-14 (`TREE_ROWS=0-14`) into `records/x2/<YYYYMMDD-HHMM>-es2-c29a5ffe-rows01-15-<sha8>`.
+- es2b runs entries 15-28 (`TREE_ROWS=15-28`) into `...-rows16-29-<sha8>`.
+- Their summaries are `tools/cts/log/2026-11-imx8mp-es2-x2-c29a5ffe-rows01-15/` and `-rows16-29/`.
+
+```sh
+IMG=$IMX8MP_OUT/x2/es2-c29a5ffe/zephyr/zephyr.bin; S8=$(sha256sum "$IMG" | cut -c1-8)   # 9551fc49
+mkdir -p records/x2; REC=records/x2/$(date -u +%Y%m%d-%H%M)-es2-c29a5ffe-rows01-15-$S8
+tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit c29a5ffe84f7d891fc84fe8b151b9eefedbb351d --out "$IMX8MP_OUT"
+TREE_ROWS=0-14 TREE_IMAGE=$IMG tools/board.sh --dry-run x2 tree tools/cts/imx8mp-full-tree.txt "$REC"
+PATH=$PWD/tools/cts/x2-ping:$PATH         # only on an ssh-only host (the GLES3 wrapper's X2_PING=ssh does this)
+TREE_ROWS=0-14 TREE_IMAGE=$IMG tools/board.sh x2 tree tools/cts/imx8mp-full-tree.txt "$REC" 2>&1 | tee "$REC.log"
+python3 -I tools/cts/imx8mp-gles3-redact.py --check "$REC"       # --fix on a hit: kexec.log carries the address
+python3 -I tools/cts/imx8mp-es2-summary.py "$REC"
+python3 -I tools/cts/imx8mp-es2-regress.py "$REC"                  # one half: 15/29 entries, the rest missing
+# after both halves are committed: the combined judgement over the two READMEs
+python3 -I tools/cts/imx8mp-es2-regress.py tools/cts/log/2026-11-imx8mp-es2-x2-c29a5ffe-rows*
+```
+
+The preflight has no gles2 mode. In a gles2 session it prints 4 FAILs, all of them for GLES3 parts (the gles3
+stage 1 and the GLES3 table image), which this session does not use. Its board checks still count:
+`ok   the board is the Armadillo-X2 (model 'Atmark-Techno Armadillo-X2 Board', fsl,imx8mp)` and
+`ok   /tmp is a tmpfs`. A dry run of the whole table (no `TREE_ROWS`) exits 0 in 613 lines with
+`tree: 29 rows from tools/cts/imx8mp-full-tree.txt, build c29a5ffe` and 29 `=== eNN` entries, each
+`boot kexec-dev (DEV)`. With `TREE_ROWS=0-14` it lists 15 rows.
+
+**Expected lines.** Each row should print
+`board.sh x2 e<NN> rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent
+record=<w0>,<w1>,<w2> back_after=<n>s (kexec-dev: a development run, never a row)`. The halves should give
+`es2 regress: 15/29 entries, 0 worse, 14 missing` and `es2 regress: 14/29 entries, 0 worse, 15 missing`. Together
+they should give `es2 regress: 29/29 entries, 0 worse, 0 missing`, the same pass as on the Verdin.
+
+**What actually ran.** No `es2 regress: 29/29` line exists yet. On 2026-11-27 es2a ran e00 alone, with the
+image above, into `records/x2/20261127-1304-es2-c29a5ffe-rows01-15-9551fc49`:
+- The console showed `deqp: done: 9 passed, 0 failed, 0 not supported, 0 warnings, complete=1`, the baseline's
+  e00. The image then reset the SoC itself, and Linux came back.
+- No SNVS record was read. `board.sh` printed the one line
+  `board.sh x2 e00 rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent
+  record=absent back_after=?s (kexec-dev: a development run, never a row)`.
+- The board refused the task machine's ssh key after the reboot, so this is not a result of the GC7000UL.
+- es2a stopped there without a retry, as the X2 rules say. es2b did not start.
+- Neither `tools/cts/log/2026-11-imx8mp-es2-x2-c29a5ffe-rows01-15/` nor `-rows16-29/` exists.
+
+The regress tool reads that line as a missing entry, not as `WORSE`, because the line has no record:
+`es2 regress: 0/29 entries, 0 worse, 29 missing`, exit 1. Its first line is then `es2 regress: board not
+named by the records`, because a line without a record does not name the board. The rerun is plan #372's items
+es2a2 and es2b2, with the procedure x2keys2 finds.
+
+**Where this differs from the Verdin block, as es2a found it:**
+- **The ssh key does not survive the first jump.** The board's `/root` is an overlay over a tmpfs. A key that
+  the lease added for a task machine lives only in that layer, so the reboot that ends every row erases it.
+  Every row after the first, and even the first row's read-back, then ends with rc 5.
+- **`board.sh` is called directly here**, because the GLES3 wrapper's table is the GLES3 one. So the wrapper's
+  `X2_KEEP_KEY` is not available, and writing the key with `persist_file` would be an eMMC write the board's
+  rules do not allow a task.
+- Until x2keys2 gives a procedure, run these rows only from a farm node whose key is in the board's persisted
+  `authorized_keys`, or after the owner has saved the task machine's key there. Never by retrying.
+- **The console cannot be captured from a task** while the lease's console tool holds the bridge's single
+  connection: `board.sh x2`'s probe gets "busy", and `BOARD_UART` does not accept an `rfc2217://` address.
+  Leave `BOARD_UART` unset and read the console through the console tool, as es2a did for e00. The README then
+  says recoveries were not observed, and the record is the result.
