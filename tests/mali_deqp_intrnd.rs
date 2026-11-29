@@ -13,7 +13,10 @@
 //! 26.2.1's G610 drm-shim). Every reference was drawn twice with the same
 //! bytes.
 //!
-//! At the tip every reference is refused, so each byte-compare is
+//! `bool_varying_lane_fs` is byte-equal since the program's vertex shader
+//! drops the varyings Mesa's pre-link passes kill (issue #11309; the link
+//! refused the two stages' offsets of `c` before). Every other reference is
+//! refused, so its byte-compare is
 //! `#[ignore]`d and `refusals_pinned` holds the refusal ([`REFUSED`]): the
 //! integer/boolean text, or for the three `dead_*` references the next one,
 //! since the walk builds nothing for the dead int and bool values
@@ -39,7 +42,7 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_intrnd_` prefix: each has a byte-compare test below.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["bool_varying_lane_fs"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -54,12 +57,6 @@ const FRAGCOLOR: &str =
 /// `atan`, in a replaced `gl_FragColor` store.
 const CONSTANT_FOLD: &str =
     "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
-/// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
-/// lower-fsint): the fragment program compiles, and the link refuses the
-/// two stages' offsets of `c`.
-const LINK_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')";
-
 /// Past the `&&` / `-1` the intval-rest steps lowered (report-draft-2):
 /// `bool_uniform_select_comb`'s `if` (and `trunc_lane_fs`'s lane,
 /// [`FRAGCOLOR`]).
@@ -68,7 +65,6 @@ const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before t
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("bool_uniform_select_comb", CONTROL_FLOW),
-    ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
      * (mali-deqp-defects.md fix C) was a straddling constant pair's split
      * lanes; kept one pair since plan #387 mali-train-3c (mixprec2 M2-1,
@@ -112,7 +108,6 @@ fn bool_uniform_select_comb() {
 /// one `FMA.v2f16` with the constant pair; the int globals and the `if` on
 /// `bool(int(e))` fold.
 #[test]
-#[ignore = "refused: a Mali link whose stages place a varying at different offsets; pinned by refusals_pinned"]
 fn bool_varying_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_bool_varying_lane_fs");
 }
