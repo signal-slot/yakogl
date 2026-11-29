@@ -2968,12 +2968,12 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{arith,audit,boolpix,cfold2,constpro
     --test mali_deqp_intrnd --test mali_deqp_intval3 --test mali_deqp_intval4 \
     --test mali_deqp_intval5 --test mali_deqp_irindex --test mali_deqp_irindex2 \
     --test mali_deqp_irindex3 --test mali_deqp_missing
-step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mixcol,mixprec2,mixprec3,mixprec4,negzero,nonfin,opform,posvary,structmember,texmisc,unif2,unifmp,varylink2,varyload,vs16ref,vsconst,vsloop,vsloop2,vsmix,vsuarr,vsuniarr,vsuniarr2,vsunif}.rs)" \
+step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mixcol,mixprec2,mixprec3,mixprec4,negzero,newtext,nonfin,opform,posvary,structmember,texmisc,unif2,unifmp,varylink2,varyload,vs16ref,vsconst,vsloop,vsloop2,vsmix,vsuarr,vsuniarr,vsuniarr2,vsunif}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_deqp_loops2 --test mali_deqp_loops3 --test mali_deqp_loops4 \
     --test mali_deqp_misc2 --test mali_deqp_misc3 --test mali_deqp_mixcol \
     --test mali_deqp_mixprec2 --test mali_deqp_mixprec3 --test mali_deqp_mixprec4 \
-    --test mali_deqp_negzero --test mali_deqp_nonfin --test mali_deqp_opform --test mali_deqp_posvary --test mali_deqp_structmember \
+    --test mali_deqp_negzero --test mali_deqp_newtext --test mali_deqp_nonfin --test mali_deqp_opform --test mali_deqp_posvary --test mali_deqp_structmember \
     --test mali_deqp_texmisc --test mali_deqp_unif2 --test mali_deqp_unifmp \
     --test mali_deqp_varylink2 --test mali_deqp_varyload --test mali_deqp_vs16ref \
     --test mali_deqp_vsconst --test mali_deqp_vsloop --test mali_deqp_vsloop2 \
