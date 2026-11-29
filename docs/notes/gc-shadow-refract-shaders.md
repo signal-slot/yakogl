@@ -420,8 +420,9 @@ about 0.3 to 0.6 ms: the estimate of ranks 1, 3 and 4 holds.
 - **`mad` contraction** (rank 1's other half; m13, and most of refract's
   remaining `mul`+`add` pairs): needs the `invariant` outputs handed to the
   GC passes from `codegen.rs` `assemble_from_ir_blocks` (or `select.rs`), as
-  `gc-terrain-shaders.md` says; the pairing itself can then live in
-  `vivante/`.
+  `gc-terrain-shaders.md` planned; as landed (`02b3bc2b`, its "What landed"
+  section) `Sel::fuse_mul_add` sits in `select.rs`, reads the `invariant`
+  flag itself and leaves `codegen.rs` untouched.
 - **Constant folding** (rank 2: `1.0/1.2`, `1.2*1.2`, the `const vec4`
   light's `xyz * rcp(w)`, 11 in refract's fragment shader and 3 plus 1 in the
   horse's vertex shader): the constants are constant-file reads by the time
