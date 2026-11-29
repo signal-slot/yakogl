@@ -50,7 +50,8 @@ this section is the history of how that was found and is left as written.
   magnification proof in `src/gl/draw.rs` (plan #397), row 3 needs a
   depth-format field on the backend draw record (`GlesDraw.depth_bits` in
   `src/backend.rs`, plan #417, filled by `src/gl/draw.rs`, plan #397). The
-  rows carry this status below.
+  rows carry this status below; "Rows 2 and 3: the `src/gl` change" under
+  the ranked table names the change with file:line pointers.
 - **#1209.** Its title (terrain slow, 161.8 ms) no longer holds. See the report
   of this item for the verdict; this note records the figures and does not
   judge them for the roadmap.
@@ -397,6 +398,57 @@ Row 1 (shaders) was the largest and is measured (-2.85 ms at `3e950f0f`).
 | 6 | **Start a parked job without the CPU in a wait** (the optional `z_submit` poll, `v3d-pending-start.md` (f)) | **under 0.1 ms, measured**: `v3d-pending-look` (`e9410974`) against `92f35267`: frame 34.735 to 34.678 ms (-0.057 ms), inside the 0.1 ms spread (`pi4-terrain-board-jobs.md`, "Pending-job look"). The GPU is never idle between jobs, so the exposure is bounded by the `idle` sum | `v3d-pending-start.md`, `pi4-terrain-board-jobs.md` | `glmark2-jobs` frame 10: `idle` sum 95 us (94 us before) and the one `~` job (entry 1). Not worth more work unless `idle` grows |
 | 7 | **Early Z for the terrain draw** (job 4). Last: not worth building for terrain | **about 0.13 ms** (0.10 to 0.16; overdraw 1.03, `terrain-overdraw.md`; `4.3 ms x (overdraw - 1)` of `v3d-early-z.md`) | `terrain-overdraw.md`, `v3d-early-z.md` | `glmark2-jobs` frame 10: `render` of entry 4 down about 130 us, inside the run-to-run spread, so one run cannot show it |
 | 8 | **Skip the tile-state `memset` of a job** (`src/osal/zephyr_v3d.c:1431`). Exact, by Mesa's practice (its tile state comes from the BO cache, not zeroed), but the old state is not zero after a job, so "skip when already zero" would never skip: the skip is unconditional, and the poison run (`0xA5` fill, all 33 scenes and gl_test) is its board check | **at most 0.07 ms a frame, measured as a bound** (0.2 % of 34.7 ms; 149,504 B a frame at most about 0.45 ns/B; the 1.8 ms of the earlier range rested on R5, about 20 times too slow). No FrameTime can show it. Not worth a change for terrain alone | `v3d-tile-state-zero.md`, `pi4-terrain-cpu-left.md` candidate 3, `pi4-terrain-board-jobs.md` | `glmark2-jobs` frame 10: `idle` of entry 1 (14 us now) falls to 2 us or less and `prep` of entry 2 (1 us now) stays at 0 or 1; `glmark2-frame` frame moves less than its 0.1 ms spread, so it is not the reader |
+
+**Rows 2 and 3: the `src/gl` change.** What plan #397 (the GL core) must
+make before either row can be built in `src/v3d/**`. Pointers are at
+origin/main `e1d3d776`, read there and not edited (`src/gl/**`,
+`src/backend.rs`, `src/v3d/**` are not this note's to change).
+
+- **Row 2, the magnification proof.** No new field: the backend's pending
+  chain reads only `tb.mip_filter` (`lazy-mip-chain.md`, "Side effect").
+  The GL core fills each sampled binding at `src/gl/draw.rs:5169`
+  (`(tb.linear_filter, tb.min_linear, tb.mip_filter, tb.mip_levels) =
+  sampling_fields(t)`; `sampling_fields` at `:711`, the field
+  `GlesTextureBind.mip_filter` at `src/backend.rs:1052`, the struct at
+  `:1028`). The change: after that line, set `tb.mip_filter = 0` when the
+  draw is proven never to minify that sampler (rho < 1 over the draw, no
+  `texture2DLod` / `texture2DProjLod` / `textureCubeLod`, no `bias`). The
+  proof needs a reflection fact from the shader compiler (the coordinate an
+  affine function of an attribute, `gl_Position` a pass-through;
+  `terrain-mip-usage.md`, "Candidate 1, the bound"), which `src/shaderc`
+  does not give today. The backend half, after the proof: a pending TFU
+  chain in `v3d_generate_mipmap` (`src/v3d/backend.rs:2554`), built at the
+  bind of a binding with `mip_filter != 0 && mip_levels > 1` or before a
+  job writes the image; `glGenerateMipmap` calls it at
+  `src/gl/texture.rs:4911` and needs no change.
+- **Row 3, the depth format.** A new field on the backend draw record, for
+  example `depth_bits: u8` (16 for a `DEPTH_COMPONENT16` renderbuffer, 24
+  otherwise, 0 with no depth): on `GlesDraw` in `src/backend.rs:1266`
+  beside `depth_id` (`:1323`) and `ds_w` / `ds_h` (`:1334`), in the
+  `GlesDraw::ZERO` literal (`:1545`), and in the C mirror `struct
+  gles_draw` (`src/backend.h:244`, the depth fields at `:296`). The format
+  is recorded as `GlRenderbuffer.internalformat`
+  (`src/gl/context.rs:830`) by `renderbuffer_storage`
+  (`src/gl/framebuffer.rs:2963`, set at `:3002` and `:3013`). The draw's
+  depth object is resolved in `resolve_ds_storage` (`src/gl/draw.rs:3163`;
+  the window surface's D24S8 at `:3172`, the FBO attachment at `:3177`
+  through `ds_identity`, `:3227`, which today returns id, generation and
+  size only): `ds_identity` would also return the renderbuffer's
+  `internalformat`, and `resolve_ds_storage` sets `d.depth_bits` from it.
+  The V3D reads it where it builds the job's `Target` from the draw
+  (`ds_owners: [d.depth_id, d.stencil_id]`, `src/v3d/backend.rs:7036`;
+  `struct Target` at `:755`) and where the buffer is found or made
+  (`target_zs_bufs`, `:2968`; `zs_buf`, `:1684`; `struct ZsBuf`, D24S8 or
+  S8 today, `:548`). A D16 buffer then also needs the D16 load and store
+  format in the job's depth load/store (`:3601`) and in `ds_plane`
+  (`v3d-blur-jobs.md` candidate 1).
+- **Adding the field.** By CLAUDE.md's rule, grep every `GlesDraw {`
+  literal in `tests/` and `src/` (`grep -rl 'GlesDraw {' tests src`) and
+  recheck against the latest main before merging: at `e1d3d776` the
+  pattern matches 130 lines (the struct and its `impl` included) in 33
+  files, 18 of them under `tests/`. Literals that end
+  in `..GlesDraw::ZERO` take the new field from `ZERO`; the others fail to
+  compile without it.
 
 Not on the list, with the note that closes each:
 
