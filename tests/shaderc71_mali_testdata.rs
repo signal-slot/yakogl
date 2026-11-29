@@ -51,16 +51,39 @@ const MIN_PAIRS: usize = 1800;
 /// reference for the Mali; the front end refuses it by name at the version
 /// line ("GLSL ES 3.10 source; this compiler implements GLSL ES 1.00 and
 /// 3.00", src/shaderc/online/pp.rs), on both V3D back ends.
+///
+/// The `deqp_misc3_bind_hp_max_cond_*` pairs (#11388) declare more attribute
+/// columns than there are locations and rely on their `.bind` file putting
+/// two attributes at one location, which this test, compiling the sources
+/// alone, does not apply: "more than 16 vertex attributes" (the mat4 one:
+/// `AttribLocation { location: 16 }`, as `deqp_misc3_bind_max_cond_mat4`).
 const NOT_COMPILED_42: &[&str] = &[
     "deqp_defects_encode_max_cond_float",
     "deqp_defects_encode_reduced",
+    "deqp_misc3_bind_hp_max_cond_float",
+    "deqp_misc3_bind_hp_max_cond_mat2",
+    "deqp_misc3_bind_hp_max_cond_mat3",
+    "deqp_misc3_bind_hp_max_cond_mat4",
+    "deqp_misc3_bind_hp_max_cond_vec2",
+    "deqp_misc3_bind_hp_max_cond_vec3",
+    "deqp_misc3_bind_hp_max_cond_vec4",
     "deqp_misc3_bind_max_cond_mat4",
     "gm2_locals_vsum",
     "pan_tex_ref/vcube_layers",
 ];
-/// The pairs the 7.1 back end does not compile, by key.
-const NOT_COMPILED_71: &[&str] =
-    &["deqp_defects_encode_max_cond_float", "deqp_defects_encode_reduced", "pan_tex_ref/vcube_layers"];
+/// The pairs the 7.1 back end does not compile, by key (the same reason; the
+/// two mat4 pairs compile at 7.1).
+const NOT_COMPILED_71: &[&str] = &[
+    "deqp_defects_encode_max_cond_float",
+    "deqp_defects_encode_reduced",
+    "deqp_misc3_bind_hp_max_cond_float",
+    "deqp_misc3_bind_hp_max_cond_mat2",
+    "deqp_misc3_bind_hp_max_cond_mat3",
+    "deqp_misc3_bind_hp_max_cond_vec2",
+    "deqp_misc3_bind_hp_max_cond_vec3",
+    "deqp_misc3_bind_hp_max_cond_vec4",
+    "pan_tex_ref/vcube_layers",
+];
 
 fn pairs(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf, PathBuf)>) {
     for e in std::fs::read_dir(dir).expect("tools/mali/testdata is readable") {
