@@ -2961,9 +2961,101 @@ mali_lib_tests() {
   printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
     { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
 }
+# mali_known_failures <set> <cargo_test argument>...: run cargo_test (libtest)
+# and compare the tests that failed with the lines of <set> in
+# MALI_KNOWN_FAILURES (tools/mali/known-failures.txt): green when they are the
+# same, test for test. A failure the list does not have is red; so is a listed
+# test that passed, was ignored or did not run (the list cannot go stale), a
+# binary that failed with no failing test named (a crash, a build failure), and
+# a list line without its issue. A test outside what the Mali does today is not
+# listed: it says so itself (`cfg_attr(feature = "gpu-mali", ignore = ...)`).
+# The sets `tests` and `tests-es2` judge the tests/ targets only: with
+# YAKOGL_CHECK_EMPTY_TARGETS=prove a `--tests` row builds the library's own
+# tests too (live_test_targets leaves the row as it is), and those are the
+# `lib` row's.
+mali_known_failures() {
+  local set=$1 out listed got bad=0 b
+  shift
+  [ -r "${MALI_KNOWN_FAILURES-}" ] ||
+    { echo "no MALI_KNOWN_FAILURES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
+  listed=$(awk -v set="$set" '
+    /^[ \t]*(#|$)/ { next }
+    $1 != "lib" && $1 != "tests" && $1 != "tests-es2" { print "BAD " FILENAME ":" NR ": no set " $1 ": " $0; next }
+    NF != 4 || $4 !~ /^#[0-9]+$/ { print "BAD " FILENAME ":" NR ": not <set> <target> <test> #<issue>: " $0; next }
+    $1 == set { print $2 " " $3 }' "$MALI_KNOWN_FAILURES") || return 1
+  if printf '%s\n' "$listed" | grep -q '^BAD '; then
+    printf '%s\n' "$listed" | sed -n 's/^BAD //p'
+    return 1
+  fi
+  out=$(cargo_test --libtest "$@" 2>&1)
+  # "<target> <test> <outcome>" for every test that ran; "<target> CRASHED"
+  # for a binary cargo_test names as failed. cargo_test's lines are
+  # "     Running <target> (<kind>)" and "  FAILED binary <target> (<kind>): ..."
+  got=$(printf '%s\n' "$out" | awk -v set="$set" '
+    function mine(kind) { return set == "lib" ? kind != "(test)" : kind == "(test)" }
+    /^     Running / { k = $3; sub(/:$/, "", k); t = mine(k) ? $2 : ""; next }
+    /^test [^ ]+ (- should panic )?\.\.\. (ok|FAILED|ignored)/ && t != "" {
+      o = $0; sub(/^test [^ ]+ (- should panic )?\.\.\. /, "", o); sub(/[ ,].*/, "", o); print t " " $2 " " o }
+    /^  FAILED binary / { k = $4; sub(/:$/, "", k); if (mine(k)) print $3 " CRASHED" }')
+  if ! printf '%s\n' "$got" | grep -q ' ok$'; then
+    echo "no test passed: the build failed, or cargo_test's lines are not read any more"
+    printf '%s\n' "$out" | tail -20
+    return 1
+  fi
+  local failed ran
+  failed=$(printf '%s\n' "$got" | awk '$3 == "FAILED" { print $1 " " $2 }' | LC_ALL=C sort -u)
+  ran=$(printf '%s\n' "$got" | awk 'NF == 3 { print $1 " " $2 " " $3 }')
+  # a binary that failed with no failing test of its own
+  for b in $(printf '%s\n' "$got" | awk '$2 == "CRASHED" { print $1 }' | LC_ALL=C sort -u); do
+    printf '%s\n' "$failed" | grep -q "^$b " ||
+      { echo "binary $b failed with no failing test named (see its log above)"; bad=1; }
+  done
+  local new stale l
+  new=$(LC_ALL=C comm -23 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  stale=$(LC_ALL=C comm -13 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  if [ -n "$new" ]; then
+    printf '%s\n' "$new" | sed 's/^/failed, not in the list: /'
+    bad=1
+  fi
+  if [ -n "$stale" ]; then
+    while IFS= read -r l; do
+      echo "listed, $(printf '%s\n' "$ran" | awk -v k="$l" '$1 " " $2 == k { o = $3 } END { print (o == "" ? "did not run" : o == "ok" ? "passed" : o) }'): $l ($MALI_KNOWN_FAILURES)"
+    done <<< "$stale"
+    bad=1
+  fi
+  [ "$bad" -eq 0 ] || { printf '%s\n' "$out" | grep -E '^test result: F|panicked|^cargo_test:|^  FAILED binary' | head -40; return 1; }
+  printf '%s\n' "$got" | awk -v n="$(printf '%s\n' "$listed" | grep -c .)" '
+    $3 == "ok" { p++ } $3 == "FAILED" { f++ } $3 == "ignored" { i++ } { b[$1] = 1 }
+    END { for (k in b) nb++; print p + 0 " passed, " f + 0 " failed (the " n " listed), " i + 0 " ignored, in " nb + 0 " binaries" }'
+}
 scope mali local
 step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
+# The rest of the library in the Mali feature set: the GL core's tests on the
+# Mali back end and the shader compiler's. The `mali::` tests and the triangle
+# sample's Mali test are left to the row above, so none runs twice (libtest's
+# --skip is the same substring match as that row's filters).
+step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures lib --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
+    -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
+# Every integration test target of tests/ in the Mali feature set and in its
+# report-es2 twin, as the V3D's row: a tests/ file that holds code in these
+# sets runs with no row of its own, and the tests of the other back ends'
+# files that the Mali builds run on it too (issue #11376). The rows below
+# that name files stay: they say what each group pins, and their binaries
+# are these rows' (built once). A file that needs one more feature
+# (`msaa-fbo`) is not reached here and keeps its own row. The
+# tests/mali_deqp_*.rs files #[ignore] the references the compiler still
+# refuses and pin the refusal text in one test of each file, so these rows
+# compare failures, not the ignored count (tests_as_declared wants none
+# ignored). A change confined to tests/ (scope `tests`) reaches them too;
+# whole directory, so they do not narrow to TEST_TARGETS.
+scope mali local tests
+step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests --no-fail-fast --no-default-features --features "$MALI_CONFIG" --tests
+step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
+scope mali local
 # tools/mali/route.sh measure over the reference directory: the tool runs
 # and gives one row per pair (it compares the two counts itself). The rows
 # are not judged here: the landing rules are `compare` of two trees.
