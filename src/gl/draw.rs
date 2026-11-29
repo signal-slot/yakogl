@@ -5114,14 +5114,20 @@ fn build_common(
                      * as one level (the same rule, pvr/backend.rs) */
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
-                    if let Some((gpu, bytes)) = super::native_cube::copy(t, rendered, single) {
+                    /* a one-level copy is the base level alone, and the
+                     * bind's extent that level's: the level the sampler
+                     * reads and textureSize(s, 0) sizes (ES 3.0.6 3.8.13);
+                     * the chain's copy is from level 0, its base level in
+                     * the backend's image word */
+                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+                    if let Some((gpu, bytes)) = super::native_cube::copy_from(t, rendered, single, base) {
                         tb.type_ = GLES_TEXTYPE_CUBE_TWIDDLED_PROBE;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> base).max(1);
+                        tb.height = (t.height >> base).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }
@@ -5145,14 +5151,17 @@ fn build_common(
                 if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
-                    if let Some((gpu, bytes)) = super::native_array::copy(t, rendered, single) {
+                    /* the base level alone in a one-level copy, as the
+                     * cube's above */
+                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+                    if let Some((gpu, bytes)) = super::native_array::copy_from(t, rendered, single, base) {
                         tb.type_ = GLES_TEXTYPE_2D_ARRAY_TWIDDLED;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> base).max(1);
+                        tb.height = (t.height >> base).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }
