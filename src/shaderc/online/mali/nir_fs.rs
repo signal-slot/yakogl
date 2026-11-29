@@ -8166,6 +8166,26 @@ fn walk_nodes(
                         if a == AluOp::Fadd {
                             for k in 0..2 {
                                 let other = [x, y][1 - k];
+                                /* `fadd(fmul(a, 1.0), fmul(a, #c))` likewise,
+                                 * where the walk folded the product by 1.0
+                                 * to `a` ([`unit_product`]): `fmul(a, 1.0 +
+                                 * c)` (deqp_opform_matmul_const's `in0 *
+                                 * v_coords` of a constant matrix, columns
+                                 * summed: `FMA.v2f16 r1, r0.h00, u2.w0,
+                                 * 0x0.neg` with the FAU word 0x399A3CCD,
+                                 * 1.2 and 0.7) */
+                                if let Some(p) = unit_product(f, m, vals, s[k], i, 0) {
+                                    if f.prod_of(other) == Some(p) {
+                                        let z = f.node(Alu::Fmul, [p, Val::Const(F32_ONE), Val::Undef], at)?;
+                                        if k == 0 {
+                                            x = z;
+                                        } else {
+                                            y = z;
+                                        }
+                                        rule = Rule::None;
+                                    }
+                                    continue;
+                                }
                                 if !matches!([x, y][k], Val::Const(_)) {
                                     continue;
                                 }
@@ -10037,6 +10057,59 @@ fn zero_product(f: &Fs<'_>, m: &Module<'_>, vals: &[[Val; 4]], s: ir::Src, i: us
         ir::Op::Alu(AluOp::Fadd, zs) => {
             let p = zero_product(f, m, vals, zs[0], c, depth + 1)?;
             (zero_product(f, m, vals, zs[1], c, depth + 1)? == p).then_some(p)
+        }
+        _ => None,
+    }
+}
+
+/// Lane `i` of IR source `s` is a value `a` the pair walk folded from its
+/// product with 1.0, or from the sum of that product and products of `a`
+/// with 0.0 ([`zero_product`]): Some(`a`), the `a` of `fmul(a, 1.0)` that
+/// the link's vector factoring still sees, as [`zero_product`]'s.
+fn unit_product(f: &Fs<'_>, m: &Module<'_>, vals: &[[Val; 4]], s: ir::Src, i: usize, depth: u8) -> Option<Val> {
+    let c = s.swizzle[i] as usize & 3;
+    let at = |s: ir::Src, c: usize| vals.get(s.val.0 as usize).map_or(Val::Undef, |v| v[s.swizzle[c] as usize & 3]);
+    let v = vals.get(s.val.0 as usize)?[c];
+    /* a product by 1.0 the walk kept (a lane of a vector product) */
+    if let Some((Alu::Fmul, [p, q, _])) = f.alu_of(v) {
+        return match (p, q) {
+            (Val::Const(F32_ONE), p) | (p, Val::Const(F32_ONE)) if matches!(p, Val::Lane(..)) => Some(p),
+            _ => None,
+        };
+    }
+    if depth > 8 || !matches!(v, Val::Lane(..)) {
+        return None;
+    }
+    match m.def(s.val)? {
+        ir::Op::LoadLocal { local, index: None, .. } => {
+            if m.nodes.iter().any(|nd| matches!(nd, Node::If { .. } | Node::Loop { .. })) {
+                return None;
+            }
+            let st = (0..s.val.0 as usize).rev().find_map(|j| match m.instrs[j] {
+                ir::Op::StoreLocal { local: l, index, src, write_mask } if l == *local => {
+                    Some((index, src, write_mask))
+                }
+                _ => None,
+            })?;
+            let (None, src, mask) = st else { return None };
+            if mask >> c & 1 == 0 {
+                return None;
+            }
+            let mut sw = [0u8; 4];
+            sw[0] = src.swizzle[c];
+            unit_product(f, m, vals, ir::Src { val: src.val, swizzle: sw }, 0, depth + 1)
+        }
+        ir::Op::Alu(AluOp::Fmul, zs) => match (at(zs[0], c), at(zs[1], c)) {
+            (Val::Const(F32_ONE), p) | (p, Val::Const(F32_ONE)) if matches!(p, Val::Lane(..)) => Some(p),
+            _ => None,
+        },
+        ir::Op::Alu(AluOp::Fadd, zs) => {
+            let unit = |k: usize| unit_product(f, m, vals, zs[k], c, depth + 1);
+            let zero = |k: usize| zero_product(f, m, vals, zs[k], c, depth + 1);
+            match (unit(0), zero(1), zero(0), unit(1)) {
+                (Some(p), Some(q), ..) | (.., Some(q), Some(p)) if p == q => Some(p),
+                _ => None,
+            }
         }
         _ => None,
     }
