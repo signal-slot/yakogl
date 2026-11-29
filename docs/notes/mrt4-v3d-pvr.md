@@ -473,7 +473,8 @@ reaches all four, (2) one draw: red, green, blue, **yellow in attachment 3 —
 the board's proof**, (3) `{ATT0, ATT1, NONE, ATT3}` cleared to black, 0, 1, 3
 black and 2 still blue, (4) the same draw again. The one recorded check is the
 fail mask `expect_int("mrt4 fail mask (...)", fail, 0)` (bits 0-3 the clear,
-4-7 the draw, 8-11 the `GL_NONE`-slot draw, 12-15 the `GL_NONE`-slot clear);
+4-7 the draw, 8-11 the `GL_NONE`-slot draw, 12-14 the scissored clears, 15-23 the
+PowerVR register-budget cases, listed below);
 a `GL_MAX_DRAW_BUFFERS` below 4 returns the skip code (`-3`,
 `RC_SKIPPED`, `driver/tools/pvrlab/runner/src/lib.rs`) as case 106 does for 3.
 RGBA8 on both GPUs: on the PowerVR it is four one-dword targets, layout 1,1,1,1,
@@ -488,6 +489,41 @@ check (`expect_int`, `gl_test.c`): `gl_test:   mrt4 fail mask (…)  = 0  want 0
 ok  [check N]`, plus one `gl_test:   mrt4 clear|draw|hole clear|hole draw
 attachment N = 0x… want 0x…` line per attachment per part (the case-106
 shape).
+
+Fail-mask bits (`gl_test_es3_mrt4.inc`; a passing run prints
+`gl_test:   mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor,
+15-23 register budget)  = 0  want 0  ok`):
+
+| bits | check |
+|---|---|
+| 0-3 | clear: attachment 0-3 wrong after the grey clear |
+| 4-7 | draw: attachment 0-3 wrong after the four-output draw |
+| 8-11 | `GL_NONE`-slot draw: attachment 0-3 wrong |
+| 12 | scissored clear of attachment 3: inside the scissor wrong |
+| 13 | scissored clear of attachment 3: outside the scissor wrong |
+| 14 | scissored clear of attachment 3: attachment 0 touched |
+| 15 | pair (a), RGBA16F at 0 beside RGBA8 at 1-2 (2+1+1 = four registers): framebuffer not `GL_FRAMEBUFFER_COMPLETE` |
+| 16-18 | pair (a): attachment 0-2 wrong after the draw (red, green, blue; within 2 per channel) |
+| 19 | over-budget (b), RGBA16F at 0-1 and RGBA8 at 2-3 (2+2+1+1 = six registers): wrong status. PowerVR: not `GL_FRAMEBUFFER_UNSUPPORTED`; V3D: not `GL_FRAMEBUFFER_COMPLETE` |
+| 20-23 | over-budget (b), V3D only: attachment 0-3 wrong after the draw |
+
+Expected lines of the two cases (part 5, after part 4), `want` being the
+status, or the colour for the attachment lines:
+
+```
+gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+gl_test:   mrt4 pair 16F+8+8 attachment N = 0x........  want 0x........      (N = 0, 1, 2)
+gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cdd  want 0x8cdd (PowerVR)
+gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cd5  want 0x8cd5 (V3D)
+gl_test:   mrt4 over-budget 16F+16F+8+8 attachment N = 0x........  want 0x........   (V3D only, N = 0-3)
+gl_test:   mrt4 over-budget 16F+16F+8+8: not checked (renderer "...")        (any other GPU)
+```
+
+The pair lines appear on both GPUs; the attachment lines only when the status
+is complete. On the AM62P the over-budget status line must read
+`0x8cdd` (UNSUPPORTED) and no attachment line follows; on the Pi 4 it reads
+`0x8cd5` with four attachment lines. A `0x8cd5` there on the AM62P sets bit 19:
+the register-budget check of `glCheckFramebufferStatus` is missing.
 
 ### 4.2 Pi 4 (V3D 4.2) — issue #313
 
