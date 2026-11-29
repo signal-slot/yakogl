@@ -163,6 +163,16 @@ Still refused at the link: `link_cmp17`, `link_cond41`, `link_cond47`,
 `gl_FragColor` store of `main`'s own statements: an `if`, or a local) and
 `link_seq_side_highp_vec4`.
 
+Result (issue #11309): the read set is taken from the fragment IR after
+Mesa's three pre-link passes (`nir_opt_copy_prop_vars`,
+`nir_opt_dead_write_vars`, `nir_opt_dead_cf`), per block, by
+`live_varying_loads` and `LocalFlow` in `src/shaderc/online/mali/mod.rs`. Of
+the 14 references, 11 are byte-equal with Mesa (`LOWERED` in the test).
+`link_bexpr85` and `link_cmp41` link and differ in the fragment code alone,
+by adds of constants that Mesa makes one immediate (`DIFFERS`).
+`link_cond41` is still refused at the link (`'g'`, the text unchanged); why
+the liveness keeps one of its dead varyings has not been looked at.
+
 ### 3.3 `Defect(LaneCycle)` (11), owned by fix C
 
 Owner: fix C of `docs/notes/mali-deqp-defects.md` sections 3, 4 and 4.1,
@@ -392,9 +402,11 @@ Features: `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`. The file follows
 `tests/mali_deqp_intval5.rs`:
 
-- One `#[ignore]`d byte-compare per reference (30).
-- `refusals_pinned` checks the exact refusal text of each reference
-  (`REFUSED`). The link refusals are pinned with the varying they name.
+- One byte-compare per reference (30), `#[ignore]`d unless the reference is
+  byte-equal (`LOWERED`, the 11 of section 3.2).
+- `refusals_pinned` checks the exact refusal text of each refused reference
+  (`REFUSED`), that each of `DIFFERS` compiles and differs and that each of
+  `LOWERED` is byte-equal. A link refusal is pinned with the varying it names.
 - `references_parse` checks the files, the `.license`s and the fragment word
   counts above.
 - The byte-compare reads the uniform values gl_ref.py set, struct members

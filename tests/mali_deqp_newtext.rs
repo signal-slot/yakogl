@@ -43,20 +43,28 @@ mod mali_ref;
 /// `link_seq_side_highp_vec4` since the same item (mixprec2 M2-3): a whole
 /// store of a local that a later one replaces is dead as well, so the link
 /// reads no `v_in0` (`replaced_stores`).
+/// `link_cmp17`, `link_cond47`, `link_conv17` and `link_swz17` since the
+/// link's reads follow Mesa's pre-link copy and dead-write passes per block
+/// and its dead `if` of a constant (issue #11309, `LocalFlow` and
+/// `live_varying_loads` in `src/shaderc/online/mali/mod.rs`).
 const LOWERED: &[&str] = &[
     "link_bexpr53",
     "link_bexpr85",
     "link_bexpr9",
+    "link_cmp17",
     "link_cmp41",
     "link_cmp45",
+    "link_cond47",
+    "link_conv17",
     "link_conv32",
     "link_conv53",
     "link_seq_side_highp_vec4",
+    "link_swz17",
     "link_tex4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["link_cond47"];
+const DIFFERS: &[&str] = &[];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -81,10 +89,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("lanecycle_tex83", TEXT_LANECYCLE),
-    ("link_cmp17", concat!(link!(), " ('c')")),
     ("link_cond41", concat!(link!(), " ('g')")),
-    ("link_conv17", concat!(link!(), " ('c')")),
-    ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
@@ -230,7 +235,6 @@ fn link_bexpr9() {
 
 /// `shaders.random.comparison_ops.fragment.17`: `e` dead, `c` at offset 0.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp17() {
     assert_matches("link_cmp17");
 }
@@ -256,14 +260,12 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }
 
 /// `shaders.random.scalar_conversion.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv17() {
     assert_matches("link_conv17");
 }
@@ -289,7 +291,6 @@ fn link_seq_side_highp_vec4() {
 
 /// `shaders.random.swizzle.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_swz17() {
     assert_matches("link_swz17");
 }

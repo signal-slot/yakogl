@@ -5624,7 +5624,7 @@ pub(super) fn live_values<'s>(
             }
         }
         live_local.fill(false);
-        super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i));
+        super::mark_reads(m, live, live_local, None, |i| replaced[i] || folded(i));
         /* a replaced store is marked with its local's other stores and
          * read nothing (the `folded` closure above): it is no store */
         for (l, r) in live.iter_mut().zip(replaced.iter()) {
