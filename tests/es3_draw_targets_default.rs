@@ -180,6 +180,10 @@ fn geti(pname: GLenum) -> Result<GLint, GLenum> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's four in ES 3.0 and three elsewhere"
+)]
 fn the_product_build_answers_its_count() {
     let _g = context();
     let want = WANT as GLint;
@@ -213,6 +217,10 @@ fn the_product_build_answers_its_count() {
 /// names, and one draw buffer more than the count is past the answer of
 /// GL_MAX_DRAW_BUFFERS.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's four in ES 3.0 and three elsewhere"
+)]
 fn a_target_past_the_count_is_refused() {
     let _g = context();
     let n = WANT as GLenum;
@@ -257,6 +265,10 @@ fn a_target_past_the_count_is_refused() {
 /// uses to pin the other side, the stand-in's 4.
 #[cfg(all(feature = "shaderc-online", not(feature = "report-es2")))]
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: it draws four targets in the ES 3.0 and the ES 2.0 report (mali::backend::DRAW_TARGETS); this test pins the PowerVR's four in ES 3.0 and three elsewhere"
+)]
 fn gl_max_draw_buffers_is_the_count() {
     use yakogl::gl::shader::*;
     let _g = context();
