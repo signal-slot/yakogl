@@ -43,7 +43,7 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `5a24fedb` (main, 2026-11-28, after the vsuarr and vsunif items; the verdicts equal those at `14e7a742`; host only, glmark2 `22c527cb`,
+Re-measured at `5a24fedb` (main, 2026-11-28, after the vsuarr and vsunif items; the verdicts equal those at `14e7a742`, and again at `83b44dc4` (2026-11-29: 23 clean, 10 refused, terrain rc 139, `tests/mali_glmark2_corpus.rs` green); host only, glmark2 `22c527cb`,
 `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
 all 33 scenes). `clean` = every shader compiles; that says nothing about the
 picture. The codes are section 2's. A stage gives its first refusal only.
