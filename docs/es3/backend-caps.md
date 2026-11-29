@@ -516,83 +516,75 @@ In total 35 Fail + 9 NotSupported = 44, the totals of §11.1.
 Sum 3 + 2 + 6 + 6 + 1 + 2 = 20. Work: none. Board-b confirms them at the
 commit it runs.
 
-### 11.4 S-A: the PowerVR answers 3 draw buffers and colour attachments (4 cases)
+### 11.4 S-A: the PowerVR answers 4 draw buffers and colour attachments at origin/main, 3 at `472630df` (4 cases)
 
 Cases: `state_query.integers.max_color_attachments_{getfloat,getinteger64}`,
-`state_query.integers.max_draw_buffers_{getfloat,getinteger64}`.
+`state_query.integers.max_draw_buffers_{getfloat,getinteger64}`; with
+`implementation_limits.max_color_attachments` and `.max_draw_buffers` (other
+family) 6 dEQP cases. Values reread at the origin/main tip `d1b98feb`
+(2026-11-29) and at the plan's pin `472630df`.
 
-- **Cause.** `src/backend.rs:901-918` `DRAW_TARGETS`. Its `gpu-powervr` arm
-  is `3` (`:910-913`). `src/gl/context.rs:245-247` `max_color_attachments()`
-  returns `max_draw_buffers()`, which reads `backend::draw_targets()`
-  (`src/backend.rs:937-953`). ES 3.0 requires 4. The hardware has four
-  32-bit output registers a pixel (§1.3). The host render layer already
-  packs four targets (`driver/src/pvr_render.h:59`,
-  `src/pvr/mrt_layout.rs`), and `tests/es3_mrt4_pvr.rs` draws four under
-  `HOST_DRAW_TARGETS`.
-- **Change.** In `src/backend.rs:910-913`, the `gpu-powervr` arm becomes
-  `4`. Do this only after a board run of the CONFIG_PVR_DEQP_MRT4 image
-  (`pvr_debug_set_draw_targets(4)`, `src/pvr/debug.rs:17`) draws the
-  `docs/notes/mrt4-deqp-cases.md` cases. With the arm at 4, update
-  `tests/es3_caps.rs:272-278` `known_gaps()`: MAX_COLOR_ATTACHMENTS and
-  MAX_DRAW_BUFFERS leave it for `gpu-powervr` (the condition becomes
-  `!cfg!(any(feature = "gpu-mali", feature = "gpu-powervr"))`). In the same
-  change, update §3's and §5's rows of this doc.
-- **Owner.** The PowerVR's entry of the shared back-end table
-  `src/backend.rs`. Neither `src/gl` nor `src/pvr` changes: the GL core
-  follows `draw_targets()`. A layout that does not fit four 32-bit
-  registers (three RGBA16F, RGBA32F with others) stays a per-draw refusal
-  (§5).
-- **Host test.** `tests/es3_caps.rs`
-  `every_es3_limit_meets_the_spec_minimum_or_is_a_listed_gap`, features
-  `host-test,gpu-powervr`. Assert: MAX_DRAW_BUFFERS and
-  MAX_COLOR_ATTACHMENTS read 4 in all four query forms (`glGetIntegerv`,
-  `glGetInteger64v`, `glGetFloatv`, `glGetBooleanv`), and the test prints no
-  GAP line for them. `tests/es3_mrt4_pvr.rs`
-  (`host-test,gpu-powervr,shaderc-online`) then runs without the
-  `HOST_DRAW_TARGETS` stand-in and still draws and reads back four targets.
-- **Also closes** `implementation_limits.max_color_attachments` and
-  `.max_draw_buffers` (other family, not counted here).
+- **Value at origin/main (`d1b98feb`): 4.** `src/backend.rs:905-926`
+  `DRAW_TARGETS`; its `gpu-powervr` arm (`:914-921`) is `4`, and `3` under
+  `report-es2` (the dEQP-GLES2 image and GL_MAX_COLOR_ATTACHMENTS_NV stay
+  at 3). `src/gl/context.rs:237` `max_draw_buffers()` returns
+  `backend::draw_targets()` (`src/backend.rs:945-961`) and
+  `src/gl/context.rs:247` `max_color_attachments()` returns
+  `max_draw_buffers()`, so both queries and gl_MaxDrawBuffers read 4.
+  `tests/es3_caps.rs:272-277` `known_gaps()` no longer lists
+  MAX_COLOR_ATTACHMENTS / MAX_DRAW_BUFFERS for `gpu-powervr`.
+- **Commits.** `b72adb59` (render layer at four colour targets) and
+  `e329c01a` (the back end draws four targets when `draw_targets()` is 4)
+  gave the back end its half; the count itself moved in `c72c90f8`
+  (2026-11-27, "pvr: DRAW_TARGETS is 4 in the ES 3.0 report"), which is on
+  origin/main but **not** an ancestor of `472630df`.
+- **Value at `472630df`: 3.** `src/backend.rs:910-913` (the `gpu-powervr`
+  arm is `3`). The 6 S-A cases are therefore expected to stay Fail in the
+  board run at `472630df`, unless an image is built with the MRT4 knob
+  (`CONFIG_DEQP_TEST_KNOBS=y`, `CONFIG_PVR_DEQP_MRT4=y`,
+  `pvr_debug_set_draw_targets(4)`, `src/pvr/debug.rs`), which the dEQP tree
+  images do not set. They are expected to pass from `c72c90f8` on, pending
+  a board run at a commit that contains it.
+- **Host tests.** `tests/es3_caps.rs`
+  `every_es3_limit_meets_the_spec_minimum_or_is_a_listed_gap`
+  (`host-test,gpu-powervr`) reads 4 with no GAP line; `tests/es3_mrt4_pvr.rs`
+  and `tests/es3_pvr_mrt4.rs` draw four targets. A layout that does not fit
+  four 32-bit output registers (three RGBA16F, RGBA32F with others) stays a
+  per-draw refusal (§5).
+- **Owner.** Done (the PowerVR arm of `src/backend.rs`). Only the board
+  confirmation is left.
 
-### 11.5 S-B: GL_MAX_VERTEX_OUTPUT_COMPONENTS is 60 on the PowerVR (2 cases)
+### 11.5 S-B: GL_MAX_VERTEX_OUTPUT_COMPONENTS is 64 on the PowerVR at `472630df` and origin/main (2 cases)
 
-Cases: `state_query.integers.max_vertex_output_components_{getfloat,getinteger64}`.
+Cases: `state_query.integers.max_vertex_output_components_{getfloat,getinteger64}`;
+with `implementation_limits.max_vertex_output_components` (other family)
+3 dEQP cases.
 
-- **Cause.** `src/gl/context.rs:259-262`:
+- **Value: 64**, at origin/main `d1b98feb` and at `472630df` (the lines are
+  the same; at `472630df` they are one line earlier, `:270-273`).
+  `src/gl/context.rs:271-274` at `d1b98feb`:
 
   ```rust
-  #[cfg(all(feature = "gpu-v3d", not(feature = "report-es2")))]
+  #[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
   pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = 64;
-  #[cfg(not(all(feature = "gpu-v3d", not(feature = "report-es2"))))]
+  #[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
   pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
   ```
 
-  The PowerVR gets 15 x 4 = 60, and ES 3.0 requires 64. That is a software
-  choice. `tests/pvr_vertex_outputs_64.rs` (since `fdfe49ff`) shows that a
-  PowerVR vertex shader with 16 vec4 outputs beside gl_Position and
-  gl_PointSize compiles and links, and that a 17th output is refused at
-  compile.
-- **Change (made: the 64 arm covers `gpu-powervr`, `tests/es3_pvr_vout64.rs`; the text below is the design as it was named).**
-  `src/gl/context.rs:259` becomes
-  `#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]`,
-  and `:261` becomes
-  `#[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]`.
-  The doc comment at `:249-258` gains the PowerVR reason. gl_MaxVertexOutputVectors
-  follows (16). The per-GPU expectation in `src/gl/state.rs` reads 64 on the
-  PowerVR. This change already exists as commit `7b522e6e` on the result
-  branch `connected/01a212fa-d793-726a-ac03-d5fd52530dbe`, which is not on
-  main. Merge or cherry-pick that commit; do not write it again. Its other
-  edits: `tests/es3_caps.rs` drops the PowerVR's MAX_VERTEX_OUTPUT_COMPONENTS
-  gap, `tests/es3_pvr_varyings.rs` expects 64, and this doc's §2, §3 and §5
-  rows read 64.
-- **Owner.** `src/gl`. The PowerVR back end needs no change.
-- **Host test.** `tests/pvr_vertex_outputs_64.rs`
-  `the_limit_reads_64_and_the_shader_sees_16_vectors` (in `7b522e6e`),
-  features `host-test,gpu-powervr,shaderc-online`. Assert: all four query
-  forms read 64, and a vertex shader sized `gl_MaxVertexOutputVectors - 15`
-  (1) and `17 - gl_MaxVertexOutputVectors` (1) compiles. It fails on the
-  current `context.rs` (60).
-- **Also closes** `implementation_limits.max_vertex_output_components`
-  (other family).
+  The doc comment at `:250-270` gives the PowerVR reason (a `ShcShader`
+  holds 16 varying rows; a 17th vertex output is refused at compile).
+  gl_MaxVertexOutputVectors follows (16). GL_MAX_FRAGMENT_INPUT_COMPONENTS
+  stays 60 (`:275`), which ES 3.0 allows. `tests/es3_caps.rs:315-321`
+  lists no MAX_VERTEX_OUTPUT_COMPONENTS gap for `gpu-powervr`.
+- **Commit.** `f26a3471` (2026-11-26, "gl: GL_MAX_VERTEX_OUTPUT_COMPONENTS
+  is 64 on the PowerVR"), an ancestor of `472630df`. Before it the PowerVR
+  got `MAX_VARYING_VECTORS * 4` = 60. `tests/pvr_vertex_outputs_64.rs`
+  (`fdfe49ff`) had shown the 16-output vertex shader compiles and links.
+- **Expected.** The 3 S-B cases pass at `472630df`, pending the board run.
+- **Host tests.** `tests/es3_pvr_vout64.rs` and
+  `tests/pvr_vertex_outputs_64.rs` (`host-test,gpu-powervr,shaderc-online`),
+  `tests/es3_caps.rs`.
+- **Owner.** Done (`src/gl`). The PowerVR back end needed no change.
 
 ### 11.6 S-C: a GL_RGB10_A2 renderbuffer is held as RGBA8 (1 case)
 
