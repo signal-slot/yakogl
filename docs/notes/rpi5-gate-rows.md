@@ -93,17 +93,22 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 
 ### 3.1 and 3.2: N5 and N6 as `tools/check.sh` rows
 
-Read at `8232646312f7f6b69f1c3c3cd14a02d582bd2236` (line numbers are of that
-file). Text to paste, in the style of the neighbouring rows. Nothing here was
+Read again at `5557a06d3` (line numbers are of `tools/check.sh` there; the
+text of the rows is unchanged from 82326463, the `:N` hold). Text to paste, in the style of the neighbouring rows. Nothing here was
 run (docs only).
 
 **What is already true.** `driver/samples/zephyr/gl_test/boards/rpi_5.conf`
 sets `CONFIG_YAKOGL_GPU_V3D71=y`, so the image needs **no** `-DCONFIG_...` on
-the west line. The gl_test Kconfig selects `YAKOGL_GL_TEST_RUNNER` and
-`YAKOGL_TEST_KNOBS` (`gl_test/Kconfig:14` and `:27`), which `zephyr/CMakeLists.txt`
-turns into the crate features `gl-test-runner` and `test-knobs`
-(`capi/yakogl_capi.cmake`). The image's library is therefore
-`yakogl-capi` with `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,test-knobs,gl-test-runner`.
+the west line. The gl_test Kconfig selects `YAKOGL_GL_TEST_RUNNER`
+(`gl_test/Kconfig:11-14`), which `zephyr/CMakeLists.txt` turns into the crate
+feature `gl-test-runner`. It does **not** select `YAKOGL_TEST_KNOBS` for this
+board: `GL_TEST_KNOBS` is `default y if YAKOGL_GPU_POWERVR || YAKOGL_GPU_VIVANTE`
+(`gl_test/Kconfig:24-27`), `boards/rpi_5.conf` sets no knob, and the other
+`select YAKOGL_TEST_KNOBS` there (`GL_TEST_GC_TILED_RT`, `:397`) is `default n`.
+The image's library is therefore `yakogl-capi` with
+`osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,gl-test-runner` (no
+`test-knobs`). If a V3D knob is ever wanted on the board, `GL_TEST_KNOBS` gets
+`|| YAKOGL_GPU_V3D` and the row below gains `,test-knobs`.
 The tip has **no** deqp or glmark2 image row for `rpi_4b` either (only the
 `rpi4 gl_test` row at `:5504`), so none is proposed for `rpi_5`; N6 is the one
 image row.
@@ -122,9 +127,9 @@ image row.
    `if rustup target list ...` block:
 
 ```bash
-  # The library as the rpi_5 gl_test image links it (Kconfig GL_TEST_RUNNER and
-  # GL_TEST_KNOBS select these two features): the 7.1 table behind both.
-  V3D71_IMAGE_CONFIG="osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,test-knobs,gl-test-runner"
+  # The library as the rpi_5 gl_test image links it (Kconfig GL_TEST_RUNNER
+  # selects gl-test-runner; no test knob on this board): the 7.1 table behind it.
+  V3D71_IMAGE_CONFIG="osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table,gl-test-runner"
   scope v3d gltest
   step "clippy  yakogl-capi $V3D71_IMAGE_CONFIG (aarch64-unknown-none, the rpi_5 gl_test image's library)" \
     cargo clippy -p yakogl-capi --no-default-features --features "$V3D71_IMAGE_CONFIG" \
@@ -134,15 +139,16 @@ image row.
 3. The knob lists. `gpu-v3d71 = ["gpu-v3d"]` (`Cargo.toml:109`), so the 7.1
    archive carries the same `src/v3d` knobs as the 4.2 one: `KNOB_V3D_SYMBOLS`
    and `KNOB_V3D_PRODUCT` (`:4340-4341`) apply unchanged and need no new
-   variable. One line joins `check_knobs_absent` (`:4676-4680`), after the
-   `v3d` line (`:4679`), so a knob or a `gl_test_*` symbol in the 7.1 product
+   variable. One line joins `check_knobs_absent` (`:4676-4680`: the three
+   `knob_sets` lines are `:4677-4679`), after the `v3d` line (`:4679`), so a knob or a `gl_test_*` symbol in the 7.1 product
    archive fails the row:
 
 ```bash
   knob_sets v3d71 '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
 ```
 
-   (`knob_sets` builds `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table`
+   (This line is the check that the image above, which has no knob, links a
+   product archive without any: `knob_sets` builds `osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table`
    with and without `test-knobs`, `:4655-4662`. If the first run shows a 7.1
    difference from the 4.2 set, the diff the row prints is the expected set to
    paste.) The row's key (`:4348`, `RELEASE_KEY_PATHS` at `:4342`) already holds both variables.
