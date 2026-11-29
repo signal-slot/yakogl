@@ -699,6 +699,9 @@ check "pi5 run of a 288 MiB dEQP image: rc 0, the end regex has the dEQP summary
     eval '[ "$rc" = 0 ] && grep -q "deqp: summary: |v3d_deqp: build \[^ \]+ (DONE|INCOMPLETE|STOPPED)" <<<"$out"'
 out=$(dry pi5 run "$S/img/pi5-289.bin" "$S/logs" 2>&1); rc=$?
 check "pi5 run of a 289 MiB image: refused (does not fit the 288 MiB window)" eval '[ "$rc" != 0 ] && grep -q "does not fit" <<<"$out"'
+out=$(unset BOARD_UART; BOARD_CONSOLE_LOG="$S/console-fill.log" dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 run with BOARD_CONSOLE_LOG: rc 0 with no BOARD_UART, no UART opened, the log is followed" \
+    eval '[ "$rc" = 0 ] && grep -q "follow the lines appended" <<<"$out" && ! grep -q "stty" <<<"$out"'
 out=$(RUN_BOUND=500 RETURN_BOUND=600 dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
 check "pi5 run: RUN_BOUND and RETURN_BOUND override the defaults" eval 'grep -q "<= 500 s; then" <<<"$out" && grep -q "(<= 600 s more)" <<<"$out"'
 out=$(BOARD_HDMI_TIMINGS=1920x720 dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
