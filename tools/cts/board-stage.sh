@@ -73,7 +73,7 @@
 # once-*.bin in the board's stage directory (the Verdins' eMMC route); the run
 # removes it before it starts and says so in one line.
 #
-# gles3 on the AM62P builds the 46 images of tools/cts/am62p-gles3-tree.txt
+# gles3 on the AM62P builds the 49 images of tools/cts/am62p-gles3-tree.txt
 # (DEQP_MODULE=gles3, REPORT_ES2 off, each image checked with --gles3) into
 # build/deqp/am62p-gles3-<sha8> and runs `board.sh am62p tree` into
 # records/am62p/deqp-gles3-<sha8>. It needs a gles3 stage 1, which is not the

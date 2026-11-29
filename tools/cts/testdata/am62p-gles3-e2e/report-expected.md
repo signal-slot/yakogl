@@ -47,9 +47,12 @@
 | 44 | img45 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | 45 | img46 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | 46 | img47 | @SHA8@ | done | 0 | 40 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| all | 47 of 47 rows run | @SHA8@ | 47 done | 0 | | | 36 | 8 | 4 | 0 | 0 | 0 |
+| 47 | img48 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 48 | img49 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 49 | img50 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| all | 50 of 50 rows run | @SHA8@ | 50 done | 0 | | | 39 | 8 | 4 | 0 | 0 | 0 |
 
-mustpass 48: Pass 36, Fail 8, NotSupported 4, QualityWarning 0, other 0, no result 0.
+mustpass 51: Pass 39, Fail 8, NotSupported 4, QualityWarning 0, other 0, no result 0.
 
 ## Outcome on the board, build @SHA8@
 
