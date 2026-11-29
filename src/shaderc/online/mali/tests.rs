@@ -1105,6 +1105,13 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "the front end makes every if condition a comparison's value or a bool value it refuses first \
              (IntValue for a constant, Arithmetic for a boolean operator, UniformType for a bool uniform)",
         ),
+        E::UniformPrecision => Some(
+            "every struct member is fp32 in the block whatever its precision, an array on its path or not, its \
+             mediump reads narrowed where read (plan #402 lower-vsuniarr: mod.rs, nir.rs `vs_is_member32`; the \
+             old probe `s[0].b[1].b[0].x` is deqp_unif2_arr_struct_array, byte-equal); a plain float, vec, mat or \
+             float/matrix array not highp is fp16 (nir.rs `fp16_uniform`), a bool or int a word whatever its \
+             precision: no not-highp uniform is left without a form",
+        ),
         E::IndexedLocal => Some(
             "the front end reads and writes a local at a run-time index by a select ladder over its slots or \
              lanes (lower.rs), which glsl.rs rewrites into Mesa's ilt trees; it emits no indexed LoadLocal or \
@@ -1118,7 +1125,6 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
         | E::IntValue
         | E::UniformArray
         | E::UniformIndexed
-        | E::UniformPrecision
         | E::FsUniform
         | E::MixedPrecision
         | E::PrecisionUnknown
@@ -1203,17 +1209,6 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         /* (an int uniform read as a value: its words since plan #387
          * intval-vs16; a mat2 is deqp_unitype_vsmat2_highp's) */
         (VS, "uniform mat2 u[2]; void main(){ gl_Position = vec4(u[1][0], 0.0, 1.0); }", MaliError::UniformArray),
-        /* a mediump member of a struct array's nested struct array, whose
-         * precision `uniform_precision` does not find
-         * (deqp_unif2_arr_struct_array; a mediump int, once this probe, is
-         * read as its word since plan #387 intval-vs16; a plain fp16
-         * uniform is case 19's, an fp16 array deqp_uniarray_*_vs's) */
-        (
-            VS,
-            "struct T { mediump float a; mediump vec2 b[2]; }; struct S { mediump float a; T b[3]; }; uniform S s[2]; \
-             void main(){ gl_Position = vec4(s[0].b[1].b[0].x); }",
-            MaliError::UniformPrecision,
-        ),
         /* a zero w beside a lane that is not constant: Mesa drops the
          * viewport clamp and stores w = +inf (a constant vector's zero w is
          * deqp_cfold2_zero_operand_rcp_inf's, clamped to 2^15) */
