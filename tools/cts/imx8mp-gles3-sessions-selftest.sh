@@ -205,6 +205,62 @@ python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "
 [ "$(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")" = imx8mp:rows00-02+x2:rows03-04 ] || fail "the both-board rate source: $(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")"
 grep -q '^# rate functional.shaders = 7.5000 s/case (imx8mp:rows00-02+x2:rows03-04' "$tmp/mixbout" || fail "header lacks the both-board rate label"
 [ "$(awk -F'\t' '$1 == 0 {print $4}' "$tmp/mixbout")" = imx8mp:rows00-02 ] || fail "the Verdin-only group lost its label: $(awk -F'\t' '$1 == 0 {print $4}' "$tmp/mixbout")"
+# the two other forms 'board.sh x2' writes (made-up lines). e00: a refused kexec jump (rc=3 verdict=refused, no
+# back_after number; meta.txt with jump=refused, refused_rc, refused and no t_reboot/back/rc_cycle): the entry did
+# not run, so no rate, no pass and no failure from its results.tsv row, and a note. e02: a return with no ping
+# reply whose line has its back_after. e03: the same with no back_after number: 'ssh back' of the 'ping n/a'
+# timeline. e04: a done line with no number and a meta.txt lacking every key: no rate, no error
+srf="$tmp/rf/2026-11-imx8mp-gles3-x2-05769bf2-rows00-04"
+mkdir -p "$srf"
+cat > "$srf/verdicts.txt" <<EOF
+# synthetic Armadillo-X2 slice: a refused jump and ping-less returns
+board.sh x2 e00 rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none resets=absent record=absent back_after=?s
+board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=1,2 back_after=36s
+board.sh x2 e03 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=1,2 back_after=?s
+board.sh x2 e04 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=1,2 back_after=?s
+EOF
+printf 'board=x2\njump=refused (exit 1)\nrefused_rc=3\nrefused=kexec_zephyr refused (exit 1): made-up loader line one made-up loader line two\n' > "$srf/e00.meta.txt"
+printf 't_reboot=1000\njump=ok\nlost=4\nback=1\nt_back=1036\ntimeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 34s, route --crash\n' > "$srf/e02.meta.txt"
+printf 'jump=ok\nlost=4\nback=1\ntimeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back 24s, route --crash\n' > "$srf/e03.meta.txt"
+printf 'board=x2\nno equals sign here\n' > "$srf/e04.meta.txt"
+# the refused entry's row claims 3 passes and 1 failure: neither may be pooled
+printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t-\t3\t1\t0\t0\t-\t-\n2\tx\t-\t3\t0\t0\t0\t-\t-\n3\tx\t-\t3\t0\t0\t0\t-\t-\n' > "$srf/results.tsv"
+runrf() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
+          --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/rf/*" "$@"; }
+runrf > "$tmp/outrf.tsv" 2> "$tmp/errrf.txt" || fail "the refused / ping-less run exited nonzero: $(cat "$tmp/errrf.txt")"
+[ ! -s "$tmp/errrf.txt" ] || fail "the refused / ping-less run wrote to stderr: $(cat "$tmp/errrf.txt")"
+rowrf() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outrf.tsv" | cut -f"$2"; }
+[ "$(rowrf 0 3)" = 2.0 ] || fail "the refused entry reads as measured: $(rowrf 0 3)"
+[ "$(rowrf 0 4)" = pi4:LT ] || fail "the refused entry's rate source: $(rowrf 0 4)"
+grep -q '^# note: e00 refused (x2:rows00-04, rc=3 verdict=refused' "$tmp/outrf.tsv" || fail "no note for the refused entry"
+grep -q '^# rate functional.lifetime = .*x2:' "$tmp/outrf.tsv" && fail "the refused entry gave an x2 rate"
+# shaders: e02 36 s (its line) + e03 24 s ('ssh back' of the ping n/a timeline) over 6 cases
+grep -q '^# rate functional.shaders = 10.0000 s/case (x2:rows00-04' "$tmp/outrf.tsv" || fail "ping-less returns: shader rate: $(grep '^# rate functional.shaders' "$tmp/outrf.tsv")"
+[ "$(rowrf 2 3)" = 30.0 ] || fail "ping-less return with back_after: $(rowrf 2 3)"
+[ "$(rowrf 3 4)" = x2:rows00-04 ] || fail "ping-less return timed from the timeline: source $(rowrf 3 4)"
+rowrf 4 4 | grep -q '^assumed:' || fail "a done line with no time and no meta keys gave a rate: $(rowrf 4 4)"
+# --pages: the refused row's failure is not a crash or a fail (no page added to entry 0), nor its passes a pass
+[ "$(runrf --pages --page-seconds 90 | awk -F'\t' '$1 == 0 {print $3}')" = 2.0 ] || fail "--pages counted the refused row's results"
+[ "$(runrf --pages --page-seconds 90 | awk -F'\t' '$1 == 2 {print $3}')" = 30.0 ] || fail "--pages changed a ping-less passing row"
+# a refused line followed by the entry's rerun: the rerun is the measurement and no note is left; and a slice of
+# refused lines only (no meta.txt copies at all) gives the note and no rates, not an error
+srr="$tmp/rr/2026-11-imx8mp-gles3-x2-05769bf2-rows00-00"
+mkdir -p "$srr"
+cat > "$srr/verdicts.txt" <<EOF
+board.sh x2 e00 rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none resets=absent record=absent back_after=?s
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=1,2 back_after=48s
+EOF
+python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
+        --gles2-results /nonexistent --board-slices "$tmp/rr/*" > "$tmp/outrr.tsv" 2> "$tmp/errrr.txt" || fail "refused then rerun: $(cat "$tmp/errrr.txt")"
+[ "$(awk -F'\t' '$1 == 0 {print $3, $4}' "$tmp/outrr.tsv")" = "48.0 x2:rows00-00" ] || fail "refused then rerun: $(awk -F'\t' '$1 == 0' "$tmp/outrr.tsv")"
+grep -q '^# note: e00 refused' "$tmp/outrr.tsv" && fail "a rerun entry still has a refused note"
+sro="$tmp/ro/2026-11-imx8mp-gles3-x2-05769bf2-rows00-00"
+mkdir -p "$sro"
+head -n 1 "$srr/verdicts.txt" > "$sro/verdicts.txt"
+python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
+        --gles2-results /nonexistent --board-slices "$tmp/ro/*" > "$tmp/outro.tsv" 2> "$tmp/errro.txt" || fail "a refused-only slice: $(cat "$tmp/errro.txt")"
+grep -q '^# note: e00 refused' "$tmp/outro.tsv" || fail "a refused-only slice has no refused note"
+[ "$(awk -F'\t' '$1 == 0 {print $3, $4}' "$tmp/outro.tsv")" = "2.0 pi4:LT" ] || fail "a refused-only slice gave a rate"
 # --rows: only the named entries are listed, with the numbers they have without --rows; ranges stay inside
 run --rows 1..3 | grep -v '^#' | awk -F'\t' '$1 ~ /^[0-9]+$/ {printf "%s ", $1}' | grep -qx '1 2 3 ' || fail "--rows 1..3 lists other entries"
 [ "$(run --rows 3 | awk -F'\t' '$1 ~ /^[0-9]+$/' | cut -f1-4)" = "$(row 3 | cut -f1-4)" ] || fail "--rows 3 changes entry 3's numbers"

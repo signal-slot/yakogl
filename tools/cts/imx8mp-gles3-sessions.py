@@ -52,7 +52,13 @@ boards names the board per slice). Slices naming more than one commit are refuse
 never mixed (imx8mp-gles3-merge.py --check refuses them the same way): pass an explicit --board-slices glob for
 one commit when the default reaches two campaigns; Verdin and Armadillo-X2 slices of one commit are not mixed
 that way (merge --check accepts them together too). A matched directory whose name does not follow this pattern
-is skipped with a note. Entries whose cases are all of one group are pooled per group (sum of seconds / sum of
+is skipped with a note. Two more forms of a 'board.sh x2' entry are read: a refused kexec jump ('... rc=3
+verdict=refused ...', no number in back_after) is an entry that did not run: it gives no measured rate, its
+results.tsv row is counted neither as passes nor as failures, and a '# note:' line names it (unless another line
+measured the entry); a return seen only over ssh, with no ping reply ('ping n/a' in its meta.txt timeline) is an
+ordinary return: its line's back_after is used, and a 'verdict=done' line without a back_after number takes
+'ssh back <n>s' of the timeline, else t_back - t_reboot, from the slice's e<NN>.meta.txt copy (no such file or
+key: no rate for the entry, never an error). Entries whose cases are all of one group are pooled per group (sum of seconds / sum of
 cases); entries of mixed groups give every group still without a rate their pooled per-case rate. back_after is
 reboot to ssh and so INCLUDES the per-entry boot (Linux's 19-37 s plus the Zephyr boot, about 45-50 s); on a
 'board.sh x2' line it is the crash-route kexec jump to ssh answering in the new Linux (the wait for Linux is
@@ -93,6 +99,43 @@ SLICE_NAME = re.compile(r'(\d{4}-\d{2}(?:-\d{2})?)-imx8mp-gles3-(x2-)?([0-9a-f]{
 # imx8mp-gles3-merge.py's board_of). An e<NN>-p<page> page line does not match: the digits are followed by '-'.
 # Groups: 1 board name, 2 entry index, 3 back_after seconds.
 VERDICT_LINE = re.compile(r'^board\.sh (imx8mp\S*|x2\S*) e(\d+) .*verdict=done.* back_after=(\d+)s')
+# the two other forms 'board.sh x2' writes for an entry. A refused kexec jump: '... rc=3 verdict=refused ...
+# back_after=?s' (the board did not jump: the entry did not run). A return whose line has no number in back_after
+# ('verdict=done ... back_after=?s'): the time is read from the entry's meta.txt copy, see meta_back.
+# Groups: 1 board name, 2 entry index.
+REFUSED_LINE = re.compile(r'^board\.sh (imx8mp\S*|x2\S*) e(\d+) .*verdict=refused\b')
+UNTIMED_LINE = re.compile(r'^board\.sh (imx8mp\S*|x2\S*) e(\d+) .*verdict=done')
+
+
+def meta_back(path):
+    """seconds from the jump to Linux answering again, from a record's meta.txt ('key=value' lines; the slice's
+    copy e<NN>.meta.txt), or None. Never raises on a missing file or key.
+
+    A refused jump ('jump=refused (exit N)', or refused_rc with no t_reboot; it has no t_reboot, back or rc_cycle)
+    has no time. A return (back=1) is timed from 'ssh back <n>s' of the timeline, else t_back - t_reboot. A return
+    seen only over ssh has 'ping n/a' in its timeline instead of the ping times: it is an ordinary return, the
+    ping fields are never read and lost= (when the first ping went unanswered, not a duration of the run) is not
+    used as a time."""
+    kv = {}
+    try:
+        with open(path, errors='replace') as f:
+            for l in f:
+                k, eq, v = l.rstrip('\n').partition('=')
+                if eq:
+                    kv[k.strip()] = v.strip()
+    except OSError:
+        return None
+    if kv.get('jump', '').startswith('refused') or ('refused_rc' in kv and 't_reboot' not in kv):
+        return None
+    if kv.get('back') != '1':
+        return None
+    m = re.search(r'\bssh back (\d+)s', kv.get('timeline', ''))
+    if m:
+        return int(m.group(1))
+    if kv.get('t_back', '').isdigit() and kv.get('t_reboot', '').isdigit():
+        t = int(kv['t_back']) - int(kv['t_reboot'])
+        return t if t >= 0 else None
+    return None
 
 
 def board_tag(name):
@@ -218,9 +261,12 @@ def board_rates(glob_pat, entry_groups):
     when a group is pooled from both). Slices naming more than one commit raise ValueError (two builds' rates
     must not be pooled, as imx8mp-gles3-merge.py --check refuses them; Verdin and X2 slices of one commit are
     accepted the same way merge --check accepts them); a matched directory whose name does not follow the
-    pattern is skipped with a note."""
+    pattern is skipped with a note. An entry whose line is 'verdict=refused' (a refused X2 kexec jump) did not
+    run: no time, its results.tsv row is not pooled, and a note names it unless another line measured the entry.
+    A 'verdict=done' line without a back_after number takes its time from e<NN>.meta.txt (meta_back)."""
     import glob
     sec, fail = {}, {}   # entry index -> (back_after, slice, board tag); entry index -> (fails, begun)
+    refused = {}   # entry index -> (slice, board tag) of a refused jump (the entry did not run)
     notes = []
     dirs, commits = [], {}   # (dir, 'rowsAA-BB'); commit -> [slice names]
     for d in sorted(glob.glob(glob_pat)):
@@ -247,6 +293,20 @@ def board_rates(glob_pat, entry_groups):
                 i = int(m.group(2))
                 sec[i] = (int(m.group(3)), sl, board_tag(m.group(1)))
                 mine.add(i)
+                continue
+            if m:
+                continue
+            m = REFUSED_LINE.match(l)
+            if m:   # the board did not jump: no time, and its results.tsv row (if any) is no pass and no failure
+                refused.setdefault(int(m.group(2)), (sl, board_tag(m.group(1))))
+                continue
+            m = UNTIMED_LINE.match(l)
+            if m and int(m.group(2)) not in sec:   # a return whose line carries no time: the meta.txt copy
+                i = int(m.group(2))
+                t = meta_back(os.path.join(d, 'e%02d.meta.txt' % i))
+                if t is not None:
+                    sec[i] = (t, sl, board_tag(m.group(1)))
+                    mine.add(i)
         r = os.path.join(d, 'results.tsv')
         if os.path.exists(r):
             for l in open(r):
@@ -258,6 +318,10 @@ def board_rates(glob_pat, entry_groups):
                     begun = vals[0] if vals[0] is not None else sum(v for v in vals[1:5] if v is not None)
                     if begun:   # an all-'-' row (nothing recorded) has no fraction to pool
                         fail[int(f[0])] = ((vals[2] or 0) + (vals[5] or 0), begun)
+    for i, (sl, bd) in sorted(refused.items()):
+        if i not in sec:
+            notes.append('e%02d refused (%s:%s, rc=3 verdict=refused, the board did not jump): the entry did not run, '
+                         'no measured rate, not counted as a pass or a failure' % (i, bd, sl))
     if not sec:
         return {}, {}, notes + ['no board slice with verdicts.txt under %s: no measured rates' % glob_pat]
     pool, fpool = {}, {}
