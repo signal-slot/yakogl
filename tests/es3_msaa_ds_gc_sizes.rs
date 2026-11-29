@@ -18,9 +18,9 @@
 //! Per size: the plane read of the 4x renderbuffer after a draw (every pixel,
 //! the last row and column included, and the pitch's padding untouched), the
 //! plane read after a clear, and `glBlitFramebuffer` of depth and stencil
-//! into a 1x D24S8 FBO. That blit is refused today (the Vivante table has no
-//! `ds_write`, src/gl/blit.rs): the test pins GL_INVALID_OPERATION, nothing
-//! copied; the `#[ignore]`d twin checks the expected result.
+//! into a 1x D24S8 FBO: the GL core reads sample 0 of each source pixel and
+//! writes it into the destination through the table's `ds_write`
+//! (`gc_ds_write`, `ds_cache::write_plane`, since gc-ds-write).
 //!
 //! HOST-ONLY: API verdicts on the host back end, not a board result. The 4x
 //! renderbuffers need `msaa-fbo`:
@@ -491,32 +491,6 @@ fn blit_ds(w: u32, h: u32) {
     unsafe { glBlitFramebuffer(0, 0, wi, hi, 0, 0, wi, hi, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST) };
 }
 
-/// Today: the depth and stencil resolve blit is refused (no `ds_write`), one
-/// GL_INVALID_OPERATION, the destination still its clear, and the context
-/// usable.
-fn check_blit_refused(w: u32, h: u32) {
-    on_gc7000(|| {
-        let (_src, dst, _, _) = blit_setup(w, h);
-        blit_ds(w, h);
-        assert_eq!(err(), GL_INVALID_OPERATION, "{w}x{h}: the blit is refused");
-        assert_eq!(err(), GL_NO_ERROR, "{w}x{h}: exactly one error");
-        let (r, d) = read_depth(dst.ds, w, h, w);
-        assert_eq!(r, 0);
-        assert!(d.iter().all(|v| v.to_bits() == CLEAR_D.to_bits()), "{w}x{h}: destination depth untouched");
-        let (r, s) = read_stencil(dst.ds, w, h, w);
-        assert_eq!(r, 0);
-        assert!(s.iter().all(|&v| v == CLEAR_S), "{w}x{h}: destination stencil untouched");
-        // SAFETY: plain GL calls.
-        unsafe {
-            glBindFramebuffer(GL_FRAMEBUFFER, dst.fb);
-            glClearDepthf(0.5);
-            glClear(GL_DEPTH_BUFFER_BIT);
-            glFinish();
-        }
-        assert_eq!(err(), GL_NO_ERROR, "{w}x{h}: the context is usable after the refusal");
-    });
-}
-
 /// What a working blit leaves: no error, the destination holds sample 0 of
 /// each source pixel in both planes.
 fn check_blit_resolves(w: u32, h: u32) {
@@ -540,23 +514,11 @@ fn check_blit_resolves(w: u32, h: u32) {
 }
 
 #[test]
-fn a_119x131_4x_ds_resolve_blit_is_refused_today() {
-    check_blit_refused(119, 131);
-}
-
-#[test]
-fn a_40x40_4x_ds_resolve_blit_is_refused_today() {
-    check_blit_refused(40, 40);
-}
-
-#[test]
-#[ignore = "owner: gc-ds-write"]
 fn a_119x131_4x_ds_resolve_blit_keeps_sample_0() {
     check_blit_resolves(119, 131);
 }
 
 #[test]
-#[ignore = "owner: gc-ds-write"]
 fn a_40x40_4x_ds_resolve_blit_keeps_sample_0() {
     check_blit_resolves(40, 40);
 }

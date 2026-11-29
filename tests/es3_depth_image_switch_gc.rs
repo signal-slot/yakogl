@@ -6,8 +6,8 @@
 //! 1 and 2, and design (b)). The scenarios of tests/es3_depth_image_switch.rs
 //! (a stand-in back end) over the real GL core and the real Vivante table.
 //!
-//! The Vivante table has `ds_write: None` and `stencil_resolve: None`, so the
-//! plane cannot be written through the table. It is set through GL: a
+//! The plane is not written through the table's `ds_write` (gc-ds-write's
+//! `gc_ds_write`, a blit destination's path) here. It is set through GL: a
 //! whole-depth `glClear(GL_DEPTH_BUFFER_BIT)` after `glClearDepthf(v)` makes
 //! the plane `v` everywhere (a distinct `v` per draw), and a colour-only draw
 //! leaves it, or seeds it from the texture's rows when the CPU wrote them
