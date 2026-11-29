@@ -17,12 +17,48 @@ the TSV came from; merge.py's board_of() tells the board of each. When one is an
 (three-word records, begun '-' allowed; `board.sh x2` lines; a README naming the Armadillo-X2) every draft says
 `measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2` and names the 8-hex commit and
 the slice directories as the records. Without --slices, or with Verdin slices only, the text is unchanged.
-Nothing but the TSV's case names, entry ids and outcomes is printed (no address, no path).
+Event ids (a 'hang', 'wdog1' or 'abort' word, words split at '-', as in imx8mp-gles3-causes.py: gc-gpu-hang-*,
+gc-hang-*, gc-wdog1-*, gc-abort-*) name a run that ends without a result, so their draft is titled by the event
+(GPU hang, WDOG1 reset, abort) and its body also names every glob of the id in the map, the Vivante back-end area
+(the src/vivante, driver and docs/notes references of its map titles, else a placeholder), the console scan's last
+case and the record (the slice directories with an Armadillo-X2 --slices, else a placeholder) and the campaign
+commit (--commit, else a placeholder). --events also drafts every event id of the map that has no case in the TSV
+(a predicted hang, or one whose cases went to another id), its table entries taken from --table
+(imx8mp-gles3-tree.txt, entry NN the NN-th non-comment line from 0: every entry with a glob that matches one of
+the id's globs as a name, or the other way round).
+Nothing but the TSV's case names, entry ids and outcomes and the map's globs and titles is printed (no address).
 """
 import argparse
+import fnmatch
 import importlib.util
 import os
+import re
 import sys
+
+EVENT_KINDS = (("wdog1", "WDOG1 reset"), ("hang", "GPU hang"), ("abort", "abort"))
+AREA_REF = re.compile(r"(?:src/vivante|driver|docs/notes)/[A-Za-z0-9_./:-]*[A-Za-z0-9]")
+
+
+def event_kind(cause):
+    words = cause.lower().split("-")
+    for w, kind in EVENT_KINDS:
+        if w in words:
+            return kind
+    return None
+
+
+def globs_meet(a, b):
+    return fnmatch.fnmatchcase(a, b) or fnmatch.fnmatchcase(b, a)
+
+
+def table_entries(path, globs):
+    ents = []
+    with open(path, encoding="utf-8") as f:
+        rows = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
+    for i, row in enumerate(rows):
+        if any(globs_meet(g, t) for g in globs for t in row.split(",")):
+            ents.append("e%d" % i)
+    return ents
 
 
 def load_board_of(here):
@@ -42,6 +78,8 @@ def main():
     ap.add_argument("--verdict", default="board-only")
     ap.add_argument("--strict", action="store_true", help="exit 1 if a no-record/unexplained cause has cases")
     ap.add_argument("--slices", nargs="+", default=[], metavar="DIR", help="slice directories the TSV came from")
+    ap.add_argument("--events", action="store_true", help="also draft the map's event ids that have no case")
+    ap.add_argument("--table", default=os.path.join(here, "imx8mp-gles3-tree.txt"))
     a = ap.parse_args()
 
     boards = {}
@@ -56,12 +94,18 @@ def main():
         return 2
 
     titles = {}
+    globs = {}
+    all_titles = {}
     try:
         with open(a.causes, encoding="utf-8") as f:
             for ln in f:
                 p = ln.rstrip("\n").split("\t")
                 if len(p) >= 3 and p[0] and not p[0].startswith("#"):
-                    titles[p[0]] = p[2]
+                    titles.setdefault(p[0], p[2])
+                    globs.setdefault(p[0], [])
+                    if p[1] not in globs[p[0]]:
+                        globs[p[0]].append(p[1])
+                    all_titles.setdefault(p[0], []).append(p[2])
     except OSError as e:
         print("imx8mp-gles3-issues: cannot read causes: %s" % e.strerror, file=sys.stderr)
         return 2
@@ -94,17 +138,48 @@ def main():
 
     commit = a.commit or "not given"
     order = sorted(groups, key=lambda c: (-len(groups[c]), c))
+    ent_of = {}
+    if a.events:
+        extra = [c for c in globs if event_kind(c) and c not in groups]
+        try:
+            ent_of = {c: table_entries(a.table, globs[c]) for c in extra}
+        except OSError as e:
+            print("imx8mp-gles3-issues: cannot read table: %s" % e.strerror, file=sys.stderr)
+            return 2
+        order += extra
     for cause in order:
-        rows = groups[cause]
+        rows = groups.get(cause, [])
         title = titles.get(cause, "unclassified failures" if cause == "unclassified" else cause)
-        ents = sorted({r[0] for r in rows}, key=eidx)
-        print("## GC7000UL: %s: %d dEQP-GLES3 cases fail on the board only" % (title, len(rows)))
-        print()
-        print("- Cause id: %s" % cause)
-        print("- Verdict: %s" % a.verdict)
+        ents = sorted({r[0] for r in rows}, key=eidx) if rows else ent_of[cause]
+        kind = event_kind(cause)
+        if kind:
+            short = ", ".join(g.replace("dEQP-GLES3.functional.", "") for g in globs.get(cause, [cause]))
+            tail = ("%d dEQP-GLES3 cases without a result on the board" % len(rows) if rows
+                    else "predicted, not yet measured")
+            print("## GC7000UL: %s in %s: %s" % (kind, short, tail))
+            print()
+            print("- Cause id: %s" % cause)
+            print("- Event: %s" % kind)
+            print("- Cause: %s" % title)
+            for g in globs.get(cause, []):
+                print("- Glob: `%s`" % g)
+            refs = []
+            for t in all_titles.get(cause, []):
+                for r in AREA_REF.findall(t):
+                    if r not in refs:
+                        refs.append(r)
+            print("- Vivante back-end area: %s" % (", ".join(refs) if refs else
+                  "src/vivante, file not named in the cause map: <area from the record's last case>"))
+            print("- Last case: <the case the console scan (imx8mp-console-scan) names last>")
+        else:
+            print("## GC7000UL: %s: %d dEQP-GLES3 cases fail on the board only" % (title, len(rows)))
+            print()
+            print("- Cause id: %s" % cause)
+        if rows:
+            print("- Verdict: %s" % a.verdict)
         print("- Cases: %d" % len(rows))
-        print("- Table entries: %s" % ", ".join(ents))
-        if a.examples > 0:
+        print("- Table entries: %s" % (", ".join(ents) or "none of the table matches"))
+        if a.examples > 0 and rows:
             print("- Examples:")
             for e, o, c in sorted(rows, key=lambda r: (eidx(r[0]), r[2]))[:a.examples]:
                 print("  - `%s` (%s, %s)" % (c, e, o))
@@ -112,6 +187,10 @@ def main():
             print("- Board: measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2")
             print("- Campaign commit: %s" % commit[:8])
             print("- Records: %s" % records)
+        elif kind:
+            print("- Campaign commit: %s" % (a.commit or "<campaign commit, 8 hex>"))
+            print("- Records: <slice directory tools/cts/log/2026-11-16-imx8mp-gles3-<sha8>-rowsAA-BB and its "
+                  "README marker line; board record records/imx8mp/<YYYYMMDD-HHMM>-<name>-<sha8>/>")
         else:
             print("- Campaign commit: %s" % commit)
         print("- Reproduce: docs/es3/board-recipe-imx8mp.md ('Running a GLES3 slice session'), "
