@@ -5,7 +5,9 @@
 This is item `design-cbfloat` of plan #400. It is a design note: nothing in it
 is implemented, and nothing was run on the board. Line numbers are at
 `df6240d0`; `src/` outside the Mali, V3D and Vivante trees is the same as at
-`5f781c49`, where the first draft of this note was written. Grep the quoted
+`5f781c49`, where the first draft of this note was written. They were
+checked again at `e76db0e8c` (2026-11-29): none of the files this note
+quotes had changed, and the 328 + 6 count is the same. Grep the quoted
 name if they drift. Mesa is 26.2.1, a full source tree, `src/imagination/`:
 the vendored `third_party/mesa-26.2.1/src/imagination` has no
 `pvr_arch_formats.c`, `pvr_arch_job_common.c` or `pco/`, so those Mesa lines
@@ -237,6 +239,16 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
   32-bit lanes. R11F_G11F_B10F gives the four halves of `pack_clear_float`
   for RGBA16F.
 - `clears_by_quad` (`:4796`): true for all three formats.
+- Partial render (`src/pvr/spm.rs`, the opt-in block of the frame kick,
+  `src/pvr/backend.rs:11073-11098`): no change. The state is set only for a
+  frame `spm_load_for` (`spm.rs:87-94`) has a shipped load shader for: 1
+  output dword, 2 output dwords at one sample, or 1 dword at 4x. An RGBA32F
+  frame (4 dwords) gets no partial-render state, exactly as an RGBA32UI
+  frame today. RG32F and R11F_G11F_B10F (2 dwords) get the two-dword state
+  only if their background object is the two-dword one (`bg_kick2_off`).
+  The store and the reload are raw output dwords, so nothing in them is
+  format-specific. Pin which of the three frames get the state (section 6,
+  test 2).
 
 **P5. Capability** (`src/backend.rs:603-612`). Add
 `#[cfg(all(feature = "gpu-powervr", feature = "color-buffer-float"))]` → all
@@ -304,7 +316,9 @@ unless the item says otherwise.
    - `clears_by_quad` true;
    - `fbload_row` raw rows for RG32F and RGBA32F and the F16X4 row for
      R11F_G11F_B10F;
-   - `pbe_swizzle` gives ZERO and ONE for absent B and A on RGBA32F.
+   - `pbe_swizzle` gives ZERO and ONE for absent B and A on RGBA32F;
+   - the partial-render state: none for an RGBA32F frame, and what an RG32F
+     and an R11F_G11F_B10F frame get (P4).
    `src/pvr/backend_csbgen_tests.rs:225-241` (`PBE_PACKMODE_F32` as the
    default float arm) must learn the new arms.
 3. **GL draw through the mock back end** (`tests/pvr_color_buffer_float.rs`,
@@ -379,5 +393,26 @@ covers only rgba16f).
 - **Risk, PBE 128-bit store**: RGBA32UI already stores 4 dwords on this core
   (`pbe2_in_xe`, `docs/notes/pvr-int-mixed-targets.md` 64-67). RGBA32F uses
   the same path, with only the pack mode changed.
+- **Risk, the PBE constant ONE on a raw store**: P2 gives an RG32F texture
+  in the RGBA32F surface the swizzle constants for B and A. Today the
+  constants are used only on fixed-point and half-float stores
+  (`pbe_four_lanes`, `src/pvr/backend.rs:971`); an integer surface keeps its
+  absent channels under a write mask instead (the doc comment of
+  `pbe_four_lanes`, `:964-970`). What `SWIZ_ONE` stores through `F32F32F32F32` with an
+  `8_PER_CHANNEL` source (1.0f, or the integer 1) is not known. If it is
+  not 1.0f, drop the `pbe_four_lanes` arm and use the integer key's mask
+  bits for B and A, as an RG32UI texture in a wider store does; the frame
+  load then has to bring the two dwords in before the first masked draw.
+- **Board checks before the image turns the option on** (the host cannot
+  show them; none is done):
+  1. R32F after P1: clear and draw values a half cannot hold (1e-6,
+     65537.0), read back as `GL_RGBA`/`GL_FLOAT`, bit-exact. Run it with
+     the old source format too, so the doubt of section 2 gets an answer.
+  2. An RG32F texture as a colour target, then sampled: B reads 0 and A
+     reads 1.0 (the risk above).
+  3. R11F_G11F_B10F: what the `F10F11F11` store does with a negative half,
+     an infinity and a value above the format's largest. The format has no
+     sign bit, so a clamp is expected. dEQP's clear and gradient values
+     are in range.
 - **Not in this design**: EXT_float_blend (32F blending), float
   multisample, and spilling raw 32F lanes to tile buffers.
