@@ -3,8 +3,12 @@
 //! glReadPixels from the fourth colour attachment into a pixel pack buffer on
 //! the V3D host back end (plan #368, RC14, item pbo4-v3d), with the GL core
 //! told to offer four draw buffers (`backend::HOST_DRAW_TARGETS` = 4, the
-//! stand-in for `DRAW_TARGETS` = 4; `v3d_debug_set_draw_targets` is not on
-//! the tip yet).
+//! stand-in for `DRAW_TARGETS` = 4). The V3D test knob
+//! `v3d_debug_set_draw_targets` (src/v3d/debug.rs) needs the `test-knobs`
+//! feature, and tools/check.sh runs only tests/es3_mrt4_v3d.rs in its
+//! test-knobs rows; this file stays on the stand-in so that check.sh's
+//! plain host-test,gpu-v3d rows run it, as they run
+//! tests/es3_mrt4_copytex_v3d.rs.
 //!
 //! The rig is tests/es3_mrt4_copytex_v3d.rs': the stand-in GPU applies a job's
 //! clear words to each render target's own store, so glClearBuffer* leaves a
@@ -18,10 +22,6 @@
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_pbo_v3d
-//! ```
-//!
-//! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_copytex_v3d
 //! ```
 #![cfg(all(
     feature = "host-test",
