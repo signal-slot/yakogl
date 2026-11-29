@@ -326,7 +326,6 @@ fn draw() -> Seen {
 }
 
 /// glBlitFramebuffer of colour from `read` to `draw_fb` over the given
-
 fn blit(read: GLuint, draw_fb: GLuint, src: [GLint; 4], dst: [GLint; 4]) -> GLenum {
     blit_with(read, draw_fb, src, dst, GL_COLOR_BUFFER_BIT, GL_NEAREST)
 }
