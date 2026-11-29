@@ -445,6 +445,7 @@ redacted `records/x2/`.
 | before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.0** | 7 | `records/x2/*-before-85afd0cf/` | console PASS |
 | after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.265** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.6 ms of the frame |
 | D (after minus before `85afd0cf`) | | **-8.7** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.7 ms, about 38 % of the model |
+| `gc_tiled_rt` on (session A) | `0951039c`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.017** | 7 | `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` | console PASS, picture mean 119 129 45 as off; `gc frame` 121.1 ms; `board.sh` `not_back` (key lost at the reset). Against off at `7183f671` in a three-scene image, 153.233: -0.2 ms. The prediction was 0.75 to 1.6 ms (`gc-terrain-overdraw.md`), and the result is not judged (`x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29") |
 
 The 85.6 ms between the two before rows is more than the model's 42.5 ms
 for the compiler commits between them; the runs differ by many other

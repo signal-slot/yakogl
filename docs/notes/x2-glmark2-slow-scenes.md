@@ -8,6 +8,14 @@ Development measurements on the Armadillo-X2 (kexec-dev, never a row of
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker
 `gc_wdog_arm: armed` (the dry run found it in the image).
 
+**Latest (2026-11-29): session A's knob-on arm is measured. With
+`gc_tiled_rt` on at `0951039c`, terrain ran at 153.0 ms a frame, shadow at
+33.3 and refract at 46.5, against 153.2, 33.3 and 46.6 with the knob off at
+`7183f671`.** All figures come from the console. The knob moves no scene by
+more than 0.3 ms, and the pictures' means match. See "Session A, knob on,
+2026-11-29" at the end. Still open: the knob-off arm on the same commit, the
+before rows of shadow and refract, and gl_test cases 3, 44 and 169.
+
 ## At dfabc888 (plan #413, i.MX8MP stand-in common set)
 
 The Verdin i.MX8MP is off the farm, so the stage-2 i.MX8MP common set at
@@ -611,3 +619,104 @@ Host side: W1 to W5 of `gc-tiled-wire.md` (and W10) are already on main behind
 `backend_tests_tiled_rt.rs`, `tests/gc_tiled_rt.rs`, listed in
 `tools/check.sh`); nothing new was added here. What is left is the board
 session, from a worker holding a `target:x2` lease.
+
+## Session A, knob on, 2026-11-29 (plan #355): measured on the Armadillo-X2, from the console
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP. This is a kexec-dev development run, never a row of
+`tools/cts/RESULTS.md`. The record's `meta.txt` says `board_measured=Armadillo-X2
+(i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
+`records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` (gitignored, redacted;
+`console-excerpt.txt` holds the image's console lines).
+
+- Leases: `target:x2`, `target:x2-console` (read only, no character sent) and
+  `target:x2-display`. Reachability was checked first, from the leased
+  worker. ssh as root logged in. The board had been up 1 h 24 min, with
+  `kexec_crash_loaded 0`, no container and HDMI-A-1 at 1920x1080.
+- Image: origin/main `0951039c` (`image build: YAKOGL_SAMPLE_TREE=0951039c9`),
+  `armadillo_x2/mimx8ml8/a53`, `CONFIG_GLMARK2_ARGS="-b terrain -b shadow -b
+  refract"`, `CONFIG_GLMARK2_GC_TILED_RT=y`. The sha256 is
+  `bd19be6e187ed68f...`, the footprint 168923136, and the marker
+  `gc_wdog_arm: armed` is present. The console printed `glmark2:
+  gc_tiled_rt=1 (tiled render targets; a measurement, not a score)`.
+- Command: `X2_STOP_APPS=1 tools/board.sh x2 run <image> records/x2
+  srt-on-0951039c`, with `tools/cts/x2-ping` first in `PATH` and
+  `BOARD_HOST` taken from the lease. The dry run printed every step first.
+  Readiness: `board_state=openrc settled uptime 5243s kexec=0 containers=0
+  crash_window=268435456 crash_loaded=0`, so nothing was stopped. Result:
+  `jump=ok`.
+- **One image, three scenes, one jump**, as at `7183f671` (below). The
+  lent machine's key is only in the board's tmpfs and goes with the reset,
+  so the turn has one jump. `X2_KEEP_KEY` would persist the key for the
+  session, and this plan's rule is to persist nothing on the board.
+- Console: `glmark2: score 19: 3 scenes ran, 0 failed`, `GPU resets 0, GL
+  errors recorded 0`, `yakogl: draws refused 0`, `glmark2: PASS`, then
+  `board: resetting the SoC`, U-Boot `reset cause: watchdog` and Linux at
+  `armadillo login:`. The KVM showed the OpenRC boot at 1920x1080. Record
+  words: `yk-record: 594b120e fc3f0013 610c003f 00258320`. These are the
+  same words as the knob-off run (`GLMARK2 (18) seq 14: score 19 status 1
+  (pass) scenes ran 3 failed 0 unsupported 0 size 800x600 on-screen`).
+- board.sh: after the reset the board refused the lease's key, so the run
+  ended `not_back` after the runner's wait:
+  `board.sh x2 srt-on-0951039c rc=5 verdict=not_back boot=kexec-dev DEV
+  boot_verdict=not_back result=none resets=absent record=absent
+  back_after=?s (kexec-dev: a development run, never a row)`.
+  The board does not need a person. It came back to Linux (console login
+  prompt, KVM) and no second jump was made.
+
+The off column is the knob-off run of 2026-11-28 at origin/main `7183f671`
+(the same three-scene image without the knob, sha256 `4f4be113c48274eb...`,
+record `records/x2/20261128-2146-srt-off-7183f671-4f4be113/`, console
+figures). That run is recorded in commit `f1eb2730`, which is not on main.
+The two arms differ by commit as well as by knob. Between `7183f671` and
+`0951039c` the Vivante changes are `b83a1add` (the chain in the open kick,
+behind its own knob, default off), `00968d2e` (cube maps in ES 2.0
+contexts; none of the three scenes uses a cube map) and `71f861de` (a tiled
+chain layout with no caller). No GC compiler commit falls between them.
+
+| scene | gc_tiled_rt | commit | ms a frame (FrameTime) | FPS | frames | us a frame: gl / swap / frame | GL steps | picture (crc16, crc16q, mean) |
+|---|---|---|---:|---:|---:|---|---|---|
+| terrain | off | 7183f671 | 153.233 | 7 | 66 | 130162 / 22413 / 152661 | gc frame 122527, program 6473, gc emit 524 | 20e3, -, 119 129 45 |
+| terrain | **on** | 0951039c | **153.017** | 7 | 66 | 128898 / 23454 / 152438 | gc frame 121080, program 6565, gc tiled copy 98, gc emit 584 | b96d, 2c83, 119 129 45 |
+| shadow | off | 7183f671 | 33.329 | 31 | 302 | 176 / 33116 / 33293 | sum 124 | 2e38, -, 34 34 34 |
+| shadow | **on** | 0951039c | **33.328** | 31 | 302 | 181 / 33110 / 33292 | sum 129 | c596, bba0, 34 34 34 |
+| refract | off | 7183f671 | 46.602 | 22 | 217 | 793 / 45479 / 46273 | sum 295 | fb81, -, 25 20 32 |
+| refract | **on** | 0951039c | **46.545** | 22 | 218 | 811 / 45459 / 46270 | sum 313 | 70e1, 31fb, 24 20 33 |
+
+What it shows:
+
+- **Terrain: on minus off is -0.2 ms (153.2 to 153.0).** That is inside one
+  run's spread. The `gc frame` wait is 1.4 ms lower, the RS round trip
+  (`gc tiled copy`) costs 0.1 ms of CPU, and program setup and emit are about
+  0.2 ms higher. W4 and W5 neither win nor lose on the board. This is the
+  host prediction's range (about -14 to +3 ms, `gc-slow-host-counts.md`) and
+  at the small end of `gc-terrain-overdraw.md`'s 0.75 to 1.6 ms. The early
+  depth that W5 turns on removes almost nothing, as that note's model said:
+  `make_grid`'s draw order already has almost no overdraw. Terrain's 153 ms
+  stays GPU shading (`gc-slow-terrain.md`, rank 1), not the target layout.
+- **Shadow and refract: unchanged (0.00 and -0.06 ms).** The host said so:
+  no draw of theirs qualifies for a tiled shadow (`gc-tiled-wire.md`,
+  "Status"). These two rows are the control. Each frame is still the swap's
+  fence wait, the GPU.
+- **Pictures:** the crc16 differ between the arms, and the means match to
+  within one level per channel. The crc16 cannot be compared here: the two
+  runs are different commits, and each scene's last frame depends on the
+  time at which it was drawn (glmark2 animates by time). By the picture
+  value's rule (`driver/docs/glmark2.md`, "The picture value"), the mean
+  decides, and it matches. Neither arm is black. Both runs pass with 0 GL
+  errors, 0 GPU resets and 0 refused draws.
+- **What it does not show:** this is not a green session A by the run
+  sheet's rule (`gc-tiled-wire.md`, "Green, and a picture match"). No
+  `verdict=done` was possible, no PERF page was read, gl_test cases 3, 44
+  and 169 were not run, and the off arm is from another commit. Whether TS
+  works with the MMU off is still unanswered, so W7 to W9 stay closed.
+
+Left for later turns (one jump a turn from a lent machine):
+
+1. The off arm at the same commit as the on arm (the same command without
+   `-DCONFIG_GLMARK2_GC_TILED_RT=y`). This gives a same-commit pair and
+   picture lines.
+2. Shadow and refract before (`72972ba4`, one three-scene image). Terrain
+   before is 247.588 ms (2026-11-27, above).
+3. gl_test cases 3, 44 and 169, off and on (the run sheet's gl_test
+   images). These, with item 1, decide whether session A is green.
