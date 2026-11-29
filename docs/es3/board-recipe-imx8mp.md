@@ -1543,6 +1543,50 @@ entry **one entry per invocation** (`TREE_ROWS=13`, then `14`, ...; one slice di
 | s10 | `rows111-122` | `110-121` |
 | s13 (risk, last) | `rows14-16`, `rows58-61`, `rows96-96`, `rows123-128` | `13`..`15`, `57`..`60`, `95`, `122`..`127`, one at a time |
 
+### Probe of 2026-11-29: entry e00 alone at the tip (measured on the Armadillo-X2)
+
+One jump, from a lent task machine (ssh forward only, console through the console MCP, HDMI through the KVM),
+with stage 1, the table image and the loader built from the tip `7a8dd474` (image sha256 `806f0a83`, footprint
+239,796,224 of the 268,435,456-byte crash window). Not a campaign row (the campaign commit is `05769bf2`); it
+shows that the route works end to end and what a session must set.
+
+- **Run**: `TREE_ROWS=0 NAMES=0 X2_PING=ssh X2_KEEP_KEY=1 tools/cts/imx8mp-gles3-board.sh tree "$REC"`, `BOARD_UART`
+  unset. Verdict: `board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP
+  resets=absent record=594b0814,0000012a,00000000 back_after=40s`; tally `begun 298 passed 298 failed 0 notsup 0
+  other 0 noresult 0`. Timeline: `jump 0s, ping lost 8s, ping back 38s, ssh back 38s`; Linux's uptime was 20.6 s
+  at the read. The wrapper took 90 s in all, staging and key restore included.
+- **Console (MCP)**: a marker line written to the board's console device before the run was read back. After
+  the kernel's `Starting crashdump kernel... Bye!` the image printed `sample: build tree=7a8dd4749
+  table=6c5b8a70`, the GPC and GC7000 bring-up lines, `*** Booting Zephyr OS build af17c0c8aa2a ***`,
+  `deqp: selector 0`, `deqp: case filter 'dEQP-GLES3.functional.attribute_location.*'`, one
+  `deqp: Pass <case>` line per case with `yk-record:` lines between them, then `deqp: done: 298 passed, 0 failed,
+  0 not supported, 0 warnings, complete=1`, `deqp: summary: 298 cases begun, 298 with a result, 0 without` and
+  `I: sample done (0): resetting the SoC`. No recovery, watchdog or `E:` line. `gc_wdog_arm: armed` is not on
+  the console (printed before its first line), as before. U-Boot then printed `WDT:   Started with servicing
+  (10s timeout)` and `reset cause: watchdog`: that is the image's own reset at its end, so **WDOG1 expiring on a
+  hung image is still not observed on the X2**.
+- **Record words**: before the run LPGPR0..3 read `dead0002 594b0810 000a001e 00000000` (an earlier run's
+  record); after it `dead0002 594b0814 0000012a 00000000`. LPGPR0 is unchanged.
+- **Linux's watchdog cannot be read**: `/sys/class/watchdog/watchdog0` (`30280000.watchdog`) has no `state`,
+  `timeout` or `timeleft` (`CONFIG_WATCHDOG_SYSFS` is not set), a `/dev/mem` read of WDOG1 is refused (the
+  `imx2-wdt` driver holds the region), and no process holds `/dev/watchdog`
+  (`CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y`: the kernel services the watchdog U-Boot started). A session records
+  that much and no register value.
+- **Display (KVM)**: Linux's boot console at 1920x1080 before and after; no screenshot fell inside the run
+  (the board was back 38 s after the jump). A dEQP row is too short to judge by the screen: use the console.
+- **`X2_KEEP_KEY=1` is required on a lent machine.** The lease's key was in the live `authorized_keys` only (10
+  lines against 8 persisted). Without the knob the board comes back from the jump and refuses the key:
+  `tools/cts/x2-ping/ping` answers, ssh does not, and `board.sh` waits its 1500 s and reports a board that "did
+  not come back" although it is up. Before calling a board lost, read the console (a login prompt means it
+  booted) and the screen. With the knob the persisted file was back byte for byte after the run (sha256
+  checked by the wrapper).
+- **Bound the wait yourself**: `board.sh x2` has no knob for its 1500 s. Run the wrapper under `timeout <s>`
+  when a session's limit is shorter; if `timeout` ends it, the key restore has not run (the kept copy is in
+  `$TMPDIR/x2-keep-key.*`).
+- **Build from nothing** on a 4-core machine: VK-GL-CTS `93bca01` with `fetch_sources.py` 2 min, the gles3
+  stage 1 4.5 min, the table image 2 min. The loader was built with the `clang -c` and `aarch64-zephyr-elf-ld.bfd`
+  commands of "Campaign commit and image" (this clang has no `lld`).
+
 ## RGBA32 two-plane sampling run (one session)
 
 Once the flip (RGBA32F/UI/I in `GC_SAMPLED_TEXFMTS`, items gc-w128-flip and gc-w128-guard) is on `origin/main`, the
