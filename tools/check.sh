@@ -4118,6 +4118,15 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # fields of a whole dEQP-GLES2 tree record) on synthetic records. Host only.
   # cts-selftest.sh runs it as its check 58 as well, with the count pinned.
   step "tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)" no_board_env bash tools/cts/es2-tree-gate-selftest.sh
+  # The AM62P GLES3 tools' own self-tests (tools/cts/*.py, *.sh), synthetic inputs, host only.
+  step "tools   check-gles3-notpass-run-selftest.sh (the AM62P GLES3 not-pass list against a board record, synthetic inputs)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS.md summary lint, synthetic inputs)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
+  step "tools   gles3-rerun-rows-selftest.sh (the TREE_ROWS rerun-row builder, synthetic inputs)" no_board_env bash tools/cts/gles3-rerun-rows-selftest.sh
+  step "tools   am62p-gles3-merge-selftest.sh (the AM62P GLES3 record merger, synthetic inputs)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check, synthetic inputs)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  step "tools   check-gles3-results-selftest.sh (the ES 3.0 RESULTS.md rows check, synthetic inputs)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
+  step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check, synthetic inputs)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+  step "tools   check-redaction-selftest.sh (the record redaction check, synthetic inputs)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # tools/cts/imx8mp-glmark2-dumps.sh --self-test: the i.MX8MP glmark2 frame-
   # dump image builder against stubs and fixture logs: the 33 scenes, selection
   # by label, number and -b argument, the watchdog arm and frame-dump flags in
