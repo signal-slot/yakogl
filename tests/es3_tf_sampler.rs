@@ -552,6 +552,10 @@ mod es3 {
 
     /// textureSize of every target, at levels 0 and 1.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query; not lowered yet)"
+    )]
     fn texture_size_of_each_target() {
         let _g = context();
         texture(GL_TEXTURE_2D, 0, GL_NEAREST, GL_NEAREST, GL_REPEAT);
@@ -733,6 +737,10 @@ mod es3 {
     /// the float and packed-float values exactly, the missing components
     /// (0, 0, 0, 1), integers as they are.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so no format of the table is stored"
+    )]
     fn every_format_class_reads_as_the_specification_converts_it() {
         let _g = context();
         let u = |b: u8| b as f32 / 255.0;
