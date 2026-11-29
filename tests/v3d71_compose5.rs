@@ -1043,4 +1043,8 @@ fn gap_blend_ccolor_packet() {
     // 1.0, 0.5, 0.25, 1.0 as half floats
     let c = draw71::BlendCcolor { red: 0x3c00, green: 0x3800, blue: 0x3400, alpha: 0x3c00 }.pack();
     assert_eq!(c, [86, 0x00, 0x3c, 0x00, 0x38, 0x00, 0x34, 0x00, 0x3c]);
+    // Every reference word is 0, so four distinct halves (1.0, 0.5, 0.25,
+    // 2.0) pin each word's place: Red at bit 0, Alpha at bit 48.
+    let c = draw71::BlendCcolor { red: 0x3c00, green: 0x3800, blue: 0x3400, alpha: 0x4000 }.pack();
+    assert_eq!(c, [86, 0x00, 0x3c, 0x00, 0x38, 0x00, 0x34, 0x00, 0x40], "BLEND_CCOLOR word order");
 }
