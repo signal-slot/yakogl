@@ -171,6 +171,7 @@ mkimg "$S/img/am62p.bin" 4194304 'rti_arm: armed preload 0xef'
 mkimg "$S/img/am62p-deqp.bin" 4194304 'rti_arm: armed preload 0xef deqp: summary'
 mkimg "$S/img/imx8mp.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/imx95.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x TOVAL 0x%04x'
+mkimg "$S/img/imx95-glmark2.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x glmark2: upstream'
 mkimg "$S/img/imx95-huge.bin" $((256 * 1024 * 1024 + 4096)) 'verdin_imx95: WDOG3 armed: CS 0x%08x'
 mkimg "$S/img/x2.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/stm32mp257f-dk.bin" 4194304 'gc_wdog_arm: armed'
@@ -198,7 +199,6 @@ imx8mp:uboot-tftp:sync; sudo -n systemctl reboot
 imx8mp:uboot-mmc:sync; sudo -n systemctl reboot
 imx8mp:kexec-dev:kexec-zephyr 0x60000000 --crash
 imx95:uboot-tftp:sync; sudo -n systemctl reboot
-imx95:uboot-mmc:sync; sudo -n systemctl reboot
 x2:kexec-dev:/tmp/yakogl-kexec/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash
 nanopc-t6:kexec-dev:bash driver/tools/kexec-zephyr/nanopc-t6.sh
 pi5:tryboot:sudo reboot "0 tryboot"'
@@ -243,7 +243,8 @@ for boot in uboot-tftp uboot-mmc; do
 done
 # the Verdin iMX95 (uboot-tftp, uboot-mmc): the record is the BBM GPR4..7,
 # cleared before the boot and read after it by tools/imx95_bbm_record.sh piped
-# to the board's sh; the console is opt-in (BOARD_UART), as on the i.MX8MP
+# to the board's sh; with uboot-tftp the console is opt-in (BOARD_UART), as on
+# the i.MX8MP; uboot-mmc is the typed one-shot (tools/imx95_uboot_console.py)
 for boot in uboot-tftp uboot-mmc; do
     out=$(BOARD_BOOT=$boot dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
     rc=$?
@@ -253,19 +254,88 @@ for boot in uboot-tftp uboot-mmc; do
               [ "$(grep -n -- "-- clear" <<<"$out" | cut -d: -f1)" -lt "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" ] &&
               [ "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" -lt "$(grep -n -- "-- read" <<<"$out" | cut -d: -f1)" ] &&
               ! grep -q "/sys/bus/nvmem\|snvs" <<<"$out"'
-    check "imx95 $boot run, no BOARD_UART: no probe, capture, stty or fd scan; the bound 600 s in all" \
-        eval '! grep -q "am62p_netboot_uart.py" <<<"$out" && ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out" &&
-              grep -q "<= 600 s" <<<"$out"'
-    out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=$boot dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
-    rc=$?
-    check "imx95 $boot run, BOARD_UART host:port: probe and TCP capture, no stty, no fd scan" \
-        eval '[ "$rc" = 0 ] && grep -q "am62p_netboot_uart.py probe bridge.invalid:1" <<<"$out" &&
-              grep -q "am62p_netboot_uart.py capture bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts" <<<"$out" &&
-              ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out"'
 done
 out=$(BOARD_BOOT=uboot-tftp dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
-check "imx95 uboot-tftp run: the canary in NETBOOT_TFTP_LOG first, the server's log of the image read into tftp.txt" \
-    eval 'grep -q "canary must be in the log" <<<"$out" && grep -q "/TFTP_LOG > <rundir>/tftp.txt" <<<"$out"'
+check "imx95 uboot-tftp run, no BOARD_UART: no probe, capture, stty or fd scan; the bound 600 s in all" \
+    eval '! grep -q "am62p_netboot_uart.py" <<<"$out" && ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out" &&
+          grep -q "<= 600 s" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-tftp dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-tftp run, BOARD_UART host:port: probe and TCP capture, no stty, no fd scan" \
+    eval '[ "$rc" = 0 ] && grep -q "am62p_netboot_uart.py probe bridge.invalid:1" <<<"$out" &&
+          grep -q "am62p_netboot_uart.py capture bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts" <<<"$out" &&
+          ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out"'
+# uboot-mmc: the typed one-shot from the eMMC's root (mmc 0:2, /dev/mmcblk0p2).
+# The helper types only the load line, the go line and the refusal line; no
+# line of the run stores U-Boot's environment, writes the eMMC or a boot
+# partition, or reads or writes the env from Linux (no hook on this route)
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+md5=$(md5sum "$S/img/imx95.bin" | cut -d' ' -f1)
+check "imx95 uboot-mmc run: the helper probes the bridge and runs oneshot on it with the staged file and the host's md5" \
+    eval '[ "$rc" = 0 ] && grep -q "imx95_uboot_console.py probe bridge.invalid:1" <<<"$out" &&
+          grep -qE "imx95_uboot_console.py oneshot bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts /var/yakogl/once-[A-Za-z0-9._-]+\.bin $md5 --part 0:2 --addr 0xd0000000 --window 0x10000000 2> <rundir>/typed.log &" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|stty" <<<"$out"'
+check "imx95 uboot-mmc run: the typed lines: ext4size, the window, ext4load and md5sum from mmc 0:2; go with the caches off; the refusal boots Linux" \
+    eval 'grep -qE "^    typed: if ext4size mmc 0:2 /var/yakogl/once-[^ ]+\.bin && itest \\\$\{filesize\} -lt 0x10000000 && ext4load mmc 0:2 0xd0000000 /var/yakogl/once-[^ ]+\.bin; then echo vi95z: loaded \\\$\{filesize\}; md5sum 0xd0000000 \\\$\{filesize\}; else " <<<"$out" &&
+          grep -qxF "    typed: echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000" <<<"$out" &&
+          grep -qxF "    typed: echo vi95z: refused: the md5 at the prompt is not the host one; run bootcmd" <<<"$out" &&
+          [ "$(grep -c "^    typed: " <<<"$out")" = 3 ]'
+check "imx95 uboot-mmc run: no saveenv, env save, setenv, fw_setenv, fw_printenv, mmc write, mmc dev or update_uboot anywhere; the hook not checked" \
+    eval '! grep -qiE "saveenv|env save|setenv|fw_printenv|mmc write|mmc dev|ext4write|update_uboot|yako_once|yako_default" <<<"$out"'
+check "imx95 uboot-mmc run: staged under /var/yakogl and read back before the helper starts; the helper before the reboot; the record read after it, then the stage removed" \
+    eval 'l() { grep -n -- "$1" <<<"$out" | head -1 | cut -d: -f1; }
+          [ "$(l "sha256sum /var/yakogl/once-")" -lt "$(l "imx95_uboot_console.py oneshot")" ] &&
+          [ "$(l "imx95_uboot_console.py oneshot")" -lt "$(l "systemctl reboot")" ] &&
+          [ "$(l "systemctl reboot")" -lt "$(l "-- read   # stdin")" ] &&
+          [ "$(l "-- read   # stdin")" -lt "$(l "rm -f /var/yakogl/once-")" ] && grep -q "into <rundir>/bbm.txt" <<<"$out"'
+check "imx95 uboot-mmc run: the bound 600 s from the go, 900 s from the reboot, ssh 180 s more; HOLD_MAX 1380; the scan without an end regex" \
+    eval 'grep -qF "the image'"'"'s run <= 600 s (RUN_BOUND) + 300 s for the reboot, U-Boot and the load, <= 900 s from the reboot; then ssh from a new boot, <= 180 s more" <<<"$out" &&
+          grep -q "HOLD_MAX=1380," <<<"$out" && grep -qxF "DRY host\$ python3 -I tools/imx95_uboot_console.py scan <rundir>/console.ts   # the boot verdict; the record (bbm.txt, else the console'"'"'s yk-record: lines) the result" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95-glmark2.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc glmark2 image: rc 0, the bound 1200 s, 1500 s from the reboot, HOLD_MAX 1980, the score line the scan's end regex" \
+    eval '[ "$rc" = 0 ] && grep -qF "<= 1200 s (RUN_BOUND) + 300 s for the reboot, U-Boot and the load, <= 1500 s from the reboot" <<<"$out" &&
+          grep -q "HOLD_MAX=1980," <<<"$out" &&
+          grep -qF "imx95_uboot_console.py scan <rundir>/console.ts --end-re '"'"'glmark2: score [0-9]+: '"'"'   # the boot verdict" <<<"$out" &&
+          ! grep -qiE "saveenv|setenv|fw_printenv|mmc write" <<<"$out"'
+out=$(RUN_BOUND=700 BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95-glmark2.bin" "$S/logs" 2>&1)
+check "imx95 uboot-mmc glmark2 image: RUN_BOUND set wins over the 1200 s" grep -qF "<= 700 s (RUN_BOUND) + 300 s" <<<"$out"
+out=$(BOARD_UART=/dev/ttyFAKE9 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, BOARD_UART a device: the fd scan, no stty (the helper sets the line), oneshot on the device" \
+    eval '[ "$rc" = 0 ] && grep -q "scan every /proc/<pid>/fd for /dev/ttyFAKE9" <<<"$out" && ! grep -q "stty" <<<"$out" &&
+          grep -q "imx95_uboot_console.py oneshot /dev/ttyFAKE9 " <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, no BOARD_UART: the dry run names <BOARD_UART>, no address" \
+    eval '[ "$rc" = 0 ] && grep -q "imx95_uboot_console.py oneshot <BOARD_UART> " <<<"$out"'
+out=$(BOARD_UART=rfc2217://bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, an rfc2217:// BOARD_UART: rc 2 (no typed client), no reboot, the address not printed" \
+    eval '[ "$rc" = 2 ] && grep -q "no typed client" <<<"$out" && ! grep -q "systemctl reboot\|bridge.invalid" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 probe "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc probe: rc 0, nothing staged, the md5 of nothing, the typed lines, the reboot" \
+    eval '[ "$rc" = 0 ] && grep -q "deliberately not staged" <<<"$out" && ! grep -q "cat > /var/yakogl" <<<"$out" &&
+          grep -q "oneshot bridge.invalid:1 .* d41d8cd98f00b204e9800998ecf8427e " <<<"$out" && grep -qF "systemctl reboot" <<<"$out" &&
+          ! grep -qiE "saveenv|setenv|fw_printenv|mmc write" <<<"$out"'
+for verb in install uninstall disarm nodefault; do
+    out=$(BOARD_BOOT=uboot-mmc dry imx95 "$verb" 2>&1)
+    rc=$?
+    check "imx95 uboot-mmc $verb: rc 2, refused (the typed route stores nothing)" \
+        eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+done
+out=$(BOARD_BOOT=uboot-mmc dry imx95 default "$S/img/imx95.bin" 3 2>&1)
+rc=$?
+check "imx95 uboot-mmc default: rc 2, refused" eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 tree "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc tree: rc 2, refused" eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+for verb in install uninstall disarm; do
+    out=$(BOARD_BOOT=uboot-tftp dry imx95 "$verb" 2>&1)
+    check "imx95 uboot-tftp $verb: still rc 0 (the hook route)" [ $? = 0 ]
+done
 out=$(SEL=0x8003 dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx95 run with SEL: rc 2 (the image reads no selector), nothing written, no reboot" \
@@ -282,13 +352,18 @@ out=$(BOARD_BOOT=kexec-dev dry imx95 status 2>&1)
 rc=$?
 check "imx95 has no kexec-dev: rc 2" [ "$rc" = 2 ]
 out=$(BOARD_BOOT=uboot-mmc dry imx95 status 2>&1)
-check "imx95 status: the hook, the staging directory, then the raw interface and the BBM record" \
-    eval 'grep -q "fw_printenv" <<<"$out" && grep -qF "sudo -n sh -s -- probe   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+rc=$?
+check "imx95 uboot-mmc status: rc 0, the staging directory on /dev/mmcblk0p2's mount, then the raw interface and the BBM record; no env read (no hook)" \
+    eval '[ "$rc" = 0 ] && ! grep -q "fw_printenv" <<<"$out" && grep -q "ls -l /var/yakogl" <<<"$out" &&
+          grep -qF "sudo -n sh -s -- probe   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
           grep -qF "sudo -n sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
-out=$(BOARD_BOOT=uboot-mmc dry imx95 install 2>&1)
-check "imx95 install: yako_addr 0xd0000000, ext4load from mmc 0:1, go at the load address with the caches off" \
+out=$(BOARD_BOOT=uboot-tftp dry imx95 status 2>&1)
+check "imx95 uboot-tftp status: the hook (fw_printenv), then the BBM record" \
+    eval 'grep -q "fw_printenv" <<<"$out" && grep -qF "sudo -n sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
+out=$(BOARD_BOOT=uboot-tftp dry imx95 install 2>&1)
+check "imx95 uboot-tftp install: yako_addr 0xd0000000, the hook's ext4load from mmc 0:2 (the root, /dev/mmcblk0p2), go at the load address with the caches off" \
     eval 'grep -q "^    yako_addr=0xd0000000$" <<<"$out" &&
-          grep -qF "yako_mmc=if ext4load mmc 0:1 \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi" <<<"$out"'
+          grep -qF "yako_mmc=if ext4load mmc 0:2 \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi" <<<"$out"'
 check "imx95 runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
 # the window is the board's DTS's zephyr,sram (the dram node): a window changed
 # there alone would leave board.sh refusing an image that fits, or passing one
@@ -540,11 +615,15 @@ check "am62p: no /dev/pvrgpu command in run or kexec-dev status (pvrgpu.ko retir
     eval '! grep -q "/dev/pvrgpu" <<<"$out" && grep -q "board_lock.sh" <<<"$out"'
 
 # uboot-mmc (docs/standalone-boot.md): U-Boot loads the image from the eMMC,
-# where Linux staged it; no TFTP server, no network
-for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:1:/dev/mmcblk0p1; do
+# where Linux staged it; no TFTP server, no network. imx95's uboot-mmc is the
+# typed one-shot (its own checks above): here only its default/nodefault (the
+# hook route, uboot-tftp, the default backend)
+for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:2:/dev/mmcblk0p2; do
     IFS=: read -r board mdev mpart mlinux <<<"$bm"
-    # imx8mp stages under /boot/yakogl only; the other boards keep /var/yakogl (/boot is its own mount: U-Boot sees /yakogl)
-    if [ "$board" = imx8mp ]; then sd=/boot/yakogl ubd=/yakogl; else sd=/var/yakogl ubd=/ostree/deploy/torizon/var/yakogl; fi
+    # imx8mp stages under /boot/yakogl only; the other boards keep /var/yakogl (/boot is its own mount: U-Boot sees /yakogl);
+    # imx95's /var is on its root (Toradex's BSP, no OSTree): U-Boot sees /var/yakogl
+    if [ "$board" = imx8mp ]; then sd=/boot/yakogl ubd=/yakogl; elif [ "$board" = imx95 ]; then sd=/var/yakogl ubd=/var/yakogl; else sd=/var/yakogl ubd=/ostree/deploy/torizon/var/yakogl; fi
+    if [ "$board" != imx95 ]; then
     out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
     check "$board uboot-mmc run: staged in $sd on $mlinux, read back from the eMMC, no TFTP canary" \
         eval 'grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T ${sd%/*}" <<<"$out" &&
@@ -576,6 +655,7 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:1:/dev/mmcb
     out=$(BOARD_BOOT=uboot-mmc dry "$board" probe "$S/logs" 2>&1)
     check "$board uboot-mmc probe: a real cycle, armed, nothing staged" \
         eval 'grep -q "systemctl reboot" <<<"$out" && grep -q "^    yako_once=probe-" <<<"$out" && ! grep -q "cat > $sd" <<<"$out"'
+    fi
     out=$(dry "$board" default "$S/img/$board.bin" 2>&1)
     rc=$?
     check "$board default without a boot count: usage, rc 2" eval '[ "$rc" = 2 ] && ! grep -q "^DRY board" <<<"$out"'
@@ -589,7 +669,7 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:1:/dev/mmcb
         eval '[ "$rc" = 0 ] && [ "$(grep -n "UNDO" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "^DRY board" <<<"$out" | head -1 | cut -d: -f1)" ] &&
               grep -q "UNDO, without Linux: none needed: after 2 boots" <<<"$out" &&
               grep -q "cat > /var/yakogl/default.bin.part" <<<"$out" && grep -q "sha256sum /var/yakogl/default.bin" <<<"$out" &&
-              grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=/ostree/deploy/torizon/var/yakogl/default.bin$" &&
+              grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=$([ "$board" = imx95 ] && echo /var/yakogl || echo /ostree/deploy/torizon/var/yakogl)/default.bin$" &&
               grep -A3 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=2$" &&
               grep -q "fw_printenv -n yako_default_left" <<<"$out" && ! grep -q "systemctl reboot" <<<"$out"'
     out=$(BOARD_PERSON_PRESENT=1 dry "$board" default "$S/img/$board.bin" forever 2>&1)
@@ -603,14 +683,20 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:1:/dev/mmcb
     rc=$?
     check "$board nodefault: yako_default and its count removed in one write and read back, default.bin removed" \
         eval '[ "$rc" = 0 ] && grep -q "^    yako_default=$" <<<"$out" && grep -q "^    yako_default_left=$" <<<"$out" && grep -q "rm -f /var/yakogl/default.bin" <<<"$out"'
-    out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1; BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
-    check "$board run (both U-Boot backends) checks that no default is set" \
-        eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 2 ]'
+    if [ "$board" != imx95 ]; then
+        out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1; BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
+        check "$board run (both U-Boot backends) checks that no default is set" \
+            eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 2 ]'
+    else
+        out=$(BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
+        check "imx95 uboot-tftp run checks that no default is set (the typed uboot-mmc route reads no env)" \
+            eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 1 ]'
+    fi
 done
 # a real uboot-mmc user sets no NETBOOT_* at all (the dry run fills them in
 # only for uboot-tftp): every verb of the backend must run under set -u
 # without them (2026-10-04: the AM62P probe died on NETBOOT_SERVER)
-for board in am62p imx8mp imx95; do
+for board in am62p imx8mp; do
     out=$(for v in "probe $S/logs" "run $S/img/$board.bin $S/logs" status install uninstall disarm nodefault "default $S/img/$board.bin 2"; do
         # shellcheck disable=SC2086  # the verb and its arguments
         env -u NETBOOT_SERVER -u NETBOOT_TFTP_ROOT -u NETBOOT_TFTP_LOG -u NETBOOT_ROUTE BOARD_BOOT=uboot-mmc \
@@ -621,6 +707,16 @@ for board in am62p imx8mp imx95; do
     check "$board uboot-mmc, every verb with no NETBOOT_* set: rc 0 each, no unbound variable, no NETBOOT name printed" \
         eval '[ "$(grep -c "^rc=0 " <<<"$out")" = 8 ] && ! grep -q "unbound variable\|NETBOOT" <<<"$out"'
 done
+# imx95's typed route: probe, run and status rc 0, the five refused verbs rc 2, none unbound
+out=$(for v in "probe $S/logs" "run $S/img/imx95.bin $S/logs" status install uninstall disarm nodefault "default $S/img/imx95.bin 2"; do
+    # shellcheck disable=SC2086  # the verb and its arguments
+    env -u NETBOOT_SERVER -u NETBOOT_TFTP_ROOT -u NETBOOT_TFTP_LOG -u NETBOOT_ROUTE BOARD_BOOT=uboot-mmc \
+        PATH="$S/stub:$PATH" "$B" --dry-run imx95 $v > "$S/mmc-noenv.out" 2>&1
+    echo "rc=$? $v"
+    grep -E "unbound variable|NETBOOT" "$S/mmc-noenv.out"
+done)
+check "imx95 uboot-mmc, every verb with no NETBOOT_* set: probe, run, status rc 0, the other five rc 2, no unbound variable, no NETBOOT name" \
+    eval '[ "$(grep -c "^rc=0 " <<<"$out")" = 3 ] && [ "$(grep -c "^rc=2 " <<<"$out")" = 5 ] && ! grep -q "unbound variable\|NETBOOT" <<<"$out"'
 out=$(NETBOOT_ROUTE=typed BOARD_BOOT=uboot-mmc dry am62p run "$S/img/am62p.bin" "$S/logs" 2>&1)
 rc=$?
 check "am62p uboot-mmc refuses the typed route (rc 2)" eval '[ "$rc" = 2 ] && grep -q "typed is a TFTP route" <<<"$out"'
@@ -1432,6 +1528,66 @@ echo "1791000000.000 tftp: done peer=x file=yakogl/t1.bin bytes=4194304 sha256=0
 echo "594b0201 00000001 00000078 00000007" > "$d/bbm.txt"
 check "imx95 uboot-tftp: fetched (the server's log) and an APP pass -> done, tftp=done:4194304B/1.500s" \
     says imx95 "$d" "rc=0 verdict=done boot=uboot-tftp row boot_verdict=fetched result=record:APP .* tftp=done:4194304B/1.500s uptime=40s"
+
+# the iMX95 typed one-shot (route=typed): tools/imx95_uboot_console.py's scan of
+# console.ts is boot_verdict; the record is bbm.txt or the console's yk-record:
+# lines; a glmark2 run (end_re) needs its score line too
+mkts() { # mkts FILE LINE...: console.ts rows "<unix time> <line>", one second apart
+    local f=$1 t=1795000000 x
+    shift
+    : > "$f"
+    for x in "$@"; do echo "$t.000 $x" >> "$f"; t=$((t + 1)); done
+}
+SPL95='U-Boot SPL 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+UB95='U-Boot 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+PRE95=("$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Hit any key to stop autoboot:  0 ' 'Verdin iMX95 # if ext4size mmc 0:2 /var/yakogl/once-x.bin')
+GO95=('vi95z: loaded 400000' 'md5 for d0000000 ... d03fffff ==> 0123456789abcdef0123456789abcdef'
+    'Verdin iMX95 # echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000' 'vi95z: go 0xd0000000'
+    'verdin_imx95: WDOG3 armed: CS 0x00002900 -> 0x000021a1 (on), TOVAL 0x400 -> 0xea60, 60 s' '*** Booting Zephyr OS build v4.0 ***')
+END95=('verdin_imx95: done: PSCI SYSTEM_RESET at 15677 ms' "$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Starting kernel ...')
+d="$S/imx95/20261128-1200-o1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)' "${END95[@]}"
+echo "594b0201 00000001 00000078 00000007" > "$d/bbm.txt"
+check "imx95 typed: go, armed, the image's end, Linux from a new cycle, an APP pass in bbm.txt -> done, boot_verdict done, uptime" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP .* uptime=40s"
+rm -f "$d/bbm.txt"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=" \
+    "rec_sink=console only: imx95_bbm_record: no SCMI raw interface"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'yk-record: 594b0201 00000001 00000078 00000007' "${END95[@]}"
+python3 -I -c 'import sys,time
+for r in open(sys.argv[1]):
+    t, _, x = r.rstrip("\n").partition(" ")
+    print(time.strftime("%H:%M:%S", time.localtime(int(float(t)))), x)' "$d/console.ts" > "$d/console.txt"
+check "imx95 typed, no raw interface: the console's yk-record line -> done" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP"
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+: > "$d/console.txt"
+check "imx95 typed: U-Boot's load line refused -> refused rc 4" says imx95 "$d" "rc=4 verdict=refused boot=uboot-mmc row boot_verdict=refused"
+mkts "$d/console.ts" "$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Starting kernel ...'
+check "imx95 typed: the prompt never caught -> no_prompt rc 4" says imx95 "$d" "rc=4 verdict=no_prompt"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" "$SPL95" "$UB95" 'Starting kernel ...'
+check "imx95 typed: a new cycle after go without the image's end -> watchdog_reset rc 4" says imx95 "$d" "rc=4 verdict=watchdog_reset"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=0 rc_cycle=5 t_reboot=100 t_back=2000 "rec0=00000000 00000000 00000000 00000000"
+check "imx95 typed: Linux never answered ssh -> no_answer rc 5" says imx95 "$d" "rc=5 verdict=no_answer"
+d="$S/imx95/20261128-1200-gm1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=gm1 probe=0 back=1 up=40 t_reboot=100 t_back=1600 "rec0=" \
+    "rec_sink=console only: imx95_bbm_record: no SCMI raw interface" "end_re=glmark2: score [0-9]+: "
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" "${END95[@]}"
+check "imx95 typed glmark2: the image ended without its score line -> no_result rc 4" says imx95 "$d" "rc=4 verdict=no_result boot=uboot-mmc row boot_verdict=no_result"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'glmark2: score 195: 33 scenes, 0 failed' 'yk-record: 594b0201 00000001 00000078 00000007' "${END95[@]}"
+python3 -I -c 'import sys,time
+for r in open(sys.argv[1]):
+    t, _, x = r.rstrip("\n").partition(" ")
+    print(time.strftime("%H:%M:%S", time.localtime(int(float(t)))), x)' "$d/console.ts" > "$d/console.txt"
+check "imx95 typed glmark2: the score line and a pass record -> done" says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done"
+d="$S/imx95/20261128-1200-probe-probe"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=probe probe=1 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+echo "00000000 00000000 00000000 00000000" > "$d/bbm.txt"
+check "imx95 typed probe: the missing file refused at the prompt, Linux back, the record untouched -> probe_ok rc 0" says imx95 "$d" "rc=0 verdict=probe_ok"
+mkts "$d/console.ts" "$SPL95" "$UB95" 'Starting kernel ...'
+check "imx95 typed probe: the prompt never caught -> probe_failed rc 4" says imx95 "$d" "rc=4 verdict=probe_failed"
 
 # a live run derives console.txt from the bridge's console.ts (board.sh's own console_from_ts)
 eval "$(sed -n '/^console_from_ts() {/,/^}/p' "$B")"
