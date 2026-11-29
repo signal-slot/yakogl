@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Hand-written fixture for tools/pvr-hwperf/decode_selftest.sh, in the line format of
+# hwperf::drain_log (driver/rust/src/gpu/pvr/hwperf.rs) behind the Zephyr
+# log prefix of km_log (driver/src/pvr_fw_boot.c). Not a board capture.
+*** Booting Zephyr OS build v4.1.0 ***
+[00:00:00.812,004] <inf> gpu_pvr: HWPerf on: buffer 1024 KiB at fw 0x82d9000, filter 0x030307080ffbfffe
+gl_test: case 216 mipchains
+pvr-hwperf-case216: begin
+[00:00:03.100,221] <inf> gpu_pvr: pvr-hwperf: from=0 widx=52800 wrap=0 size=1048576 fw_drops=0 packets=600 dropped=0 other=12 tasks=120 unmatched=0 open=0 overflow=0 span_ticks=1250000 span_ns=400000000 err=None
+[00:00:03.100,240] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=60 gpu_ticks=9000 gpu_ns=2880000 k2s_n=60 k2s_ticks=1500 k2s_ns=480000
+[00:00:03.100,252] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=60 gpu_ticks=45000 gpu_ns=14400000 k2s_n=60 k2s_ticks=2400 k2s_ns=768000
+gl_test:   mipchains: frame 0
+[00:00:03.932,511] <inf> gpu_pvr: pvr-hwperf: from=52800 widx=150360 wrap=0 size=1048576 fw_drops=0 packets=1109 dropped=0 other=31 tasks=230 unmatched=0 open=0 overflow=0 span_ticks=2600000 span_ns=832000000 err=None
+[00:00:03.932,530] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=50 gpu_ticks=7500 gpu_ns=2400000 k2s_n=50 k2s_ticks=1250 k2s_ns=400000
+[00:00:03.932,541] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=165 gpu_ticks=140250 gpu_ns=44880000 k2s_n=160 k2s_ticks=9600 k2s_ns=3072000
+[00:00:03.932,553] <inf> gpu_pvr: pvr-hwperf lane=tdm tasks=15 gpu_ticks=2100 gpu_ns=672000 k2s_n=15 k2s_ticks=300 k2s_ns=96000
+pvr-hwperf-case216: end
+gl_test:   mipchains: 41.60 ms a frame
+[00:00:05.000,100] <inf> gpu_pvr: pvr-hwperf: from=150360 widx=4200 wrap=1046000 size=1048576 fw_drops=3 packets=40 dropped=2 other=0 tasks=8 unmatched=1 open=1 overflow=0 span_ticks=72000 span_ns=25600000 err=Some(Truncated { off: 4048, need: 88, have: 40 })
+[00:00:05.000,120] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=4 gpu_ticks=900 gpu_ns=320000 k2s_n=4 k2s_ticks=180 k2s_ns=64000
+[00:00:05.000,131] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=4 gpu_ticks=3600 gpu_ns=1280000 k2s_n=3 k2s_ticks=360 k2s_ns=128000
+[1;33m[00:00:06.000,000] <wrn> gpu_pvr: pvr-hwperf: off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)[0m
+[00:00:06.000,010] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=1 gpu_ticks=1 gpu_ns=320 k2s_n=0 k2s_ticks=0 k2s_ns=0

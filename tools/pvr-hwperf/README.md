@@ -1,0 +1,81 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# PowerVR HWPerf drain log decoder
+
+`decode.py` turns the PowerVR HWPerf drain's console lines (an AM62P board
+log with `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y`) into one table a drain: per
+kick lane the task count, the total and mean GPU time and the total and mean
+kick-to-start time, in microseconds. Python 3, standard library only.
+
+```
+tools/pvr-hwperf/decode.py [--core-mhz MHZ] console.log
+tools/pvr-hwperf/decode.py < console.log
+sh tools/pvr-hwperf/decode_selftest.sh    # self-test, exits 0 when it passes
+```
+
+`--core-mhz` is the GPU core clock (default 800, `PVR_CORE_CLOCK_HZ`,
+`driver/src/pvr_fw_boot.c:283`). The microseconds are recomputed from the raw
+ticks at that clock (1 tick = 256 core clocks, `CLOCKS_PER_TICK` and
+`ticks_to_ns`, `driver/rust/src/gpu/pvr/hwperf.rs:709-720`). The log's own
+`*_ns` fields were printed at the clock the driver passed; when they do not
+match `--core-mhz` the drain gets a `note:` with the clock they imply.
+The exit status is 1 when the log holds no drain line.
+
+## The line format it reads
+
+`hwperf::drain_log` (`driver/rust/src/gpu/pvr/hwperf.rs:865`) prints the lines
+through `km_log!`. `pvr_fw_hwperf_drain` (`driver/src/pvr_fw_boot.c:456`)
+calls it, and the C hook `km_log` (`driver/src/pvr_fw_boot.c:118-142`)
+passes each line to Zephyr's `LOG_INF` / `LOG_WRN`. On the console each line
+therefore has a log prefix such as `[00:00:03.932,511] <inf> gpu_pvr: `. The
+decoder finds the text anywhere in a line and drops colour codes and `\r`.
+
+- Totals, one a drain (`hwperf.rs:875`):
+  `pvr-hwperf: from=<b> widx=<b> wrap=<b> size=<b> fw_drops=<n> packets=<n>
+  dropped=<n> other=<n> tasks=<n> unmatched=<n> open=<n> overflow=<n>
+  span_ticks=<t> span_ns=<ns> err=<Rust Debug: None or Some(...)>`
+- Lane, after its totals line (`hwperf.rs:901`). TA and 3D always appear,
+  the others only when they ran:
+  `pvr-hwperf lane=<ta|3d|3dspm|3dtq|cdm|tla|tdm> tasks=<n> gpu_ticks=<t>
+  gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns>`. The lane names are
+  `hwperf::Lane::name` (`hwperf.rs:514`). The table names the engine of each:
+  ta geometry, 3d fragment, 3dspm partial render, 3dtq 3D transfer, cdm
+  compute, tla TLA, tdm transfer.
+- HWPerf off (`hwperf.rs:867`, `Wrn`):
+  `pvr-hwperf: off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)`.
+- gl_test case 216's block markers (`driver/tools/pvrlab/gl_test.c:20590`
+  and `:20617`): `pvr-hwperf-case216: begin` / `end`. The first drain in a
+  block only moves the start mark (it covers boot and warm-up). Each later
+  one is labelled "measured".
+
+`k2s` (kick to start) runs from the firmware's last `FW_BGSTART` before the
+task's start to that start (`Task::kick_to_start_ticks`, `hwperf.rs:555`).
+
+## What the log does not hold
+
+`drain_log` calls `drain(k, from, &mut [])`, so it keeps no per-task records
+and prints lane totals only. The **max** GPU time and the **per-job-ref rows**
+(`ui32ExtJobRef`, which each kick writes since pvr-hwperf-jobref) are not in
+the log. The `gpu_max_us` column prints `-`, and each drain says
+`job refs: none in the log`. Getting them needs a per-task line from the
+driver (a change under `driver/`, outside this tool).
+
+A drain also gets a `warning:` when packets were lost (`fw_drops`,
+`dropped`), when the reader stopped (`err` not `None`), when tasks are
+unpaired (`unmatched`, `open`, `overflow`), or when the lane tasks do not add
+up to the totals line's `tasks`.
+
+## The self-test
+
+`tools/testdata/pvr-hwperf/fixture.log` is written by hand in the format
+above and is not a board capture. It has a case-216 block with a warm-up and
+a measured drain (lanes ta, 3d, tdm; one `\r` line), an unmarked drain with
+drops, a reader error, unpaired tasks and `*_ns` at 720 MHz, a coloured `off`
+line, and a stray lane line. `decode_selftest.sh` compares the decoder's
+output with `tools/testdata/pvr-hwperf/expected.txt` (its `# SPDX-` lines
+aside), reads the log from stdin as well, checks `--core-mhz 720`, and checks
+the exit status of a log with no drain. The gate runs it as a tools row
+(`tools/check_selftests.py`). The fixture and the expected table live under
+`tools/testdata/` so that a change of them reaches only the tools rows
+(`path_scopes` in `tools/check.sh`); a data file under `tools/pvr-hwperf/`
+would reach every row.
