@@ -65,6 +65,9 @@ const NOT_COMPILED_42: &[&str] = &[
     "deqp_misc3_bind_hp_max_cond_vec4",
     "deqp_misc3_bind_max_cond_mat4",
     "gm2_locals_vsum",
+    /* a GLSL ES 3.10 source (the Mali's cube_noseam vertex stage, e5cae672):
+    the front end implements 1.00 and 3.00 */
+    "pan_tex_ref/vcube_layers",
 ];
 /// The pairs the 7.1 back end does not compile, by key (the same reason; the
 /// two mat4 pairs compile at 7.1).
@@ -77,6 +80,7 @@ const NOT_COMPILED_71: &[&str] = &[
     "deqp_misc3_bind_hp_max_cond_vec2",
     "deqp_misc3_bind_hp_max_cond_vec3",
     "deqp_misc3_bind_hp_max_cond_vec4",
+    "pan_tex_ref/vcube_layers",
 ];
 
 fn pairs(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf, PathBuf)>) {
