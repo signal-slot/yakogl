@@ -6,22 +6,45 @@
 //! this test; no glmark2 text is copied.
 //!
 //! - height map: a fragment shader that reads the height texture at the
-//!   texel and at a neighbouring texel (the neighbour's
-//!   coordinate a constant) and takes the derivative;
+//!   texel and at its neighbours in x and y (the coordinate plus a constant
+//!   offset) and takes the two differences as the bump's slope;
 //! - normal map: a fragment shader that unpacks a tangent-space normal from
-//!   an RGBA texture and lights it;
+//!   an RGBA texture (`rgb * 2.0 - 1.0`, normalised) and lights it with a
+//!   diffuse and a specular term;
 //! - high-poly: a lit pair with a vertex normal and no texture.
 //!
 //! Level reached: link plus draw submission, as in
 //! `tests/mali_glmark2_scene_draw.rs`. The host has no Mali OSAL, so the
 //! stand-in hands the draw to `mali_draw`, which ends at `-ENODEV`; no shader
-//! executes and no pixel is written, so "pixels differ where the normal
-//! differs" cannot be read back here. What is checked instead: link status,
-//! glGetError after set-up, draw and readback, that each draw reaches the
-//! Mali with the textures the program samples, and that two different
-//! normal maps reach it as two different textures (distinct GPU addresses).
+//! executes and no pixel of the draw is written. What is checked: link
+//! status; glGetError after set-up, draw and readback; that each draw reaches
+//! the Mali with the textures the program samples; that two different normal
+//! maps reach it as two different textures; and, by reading the normal and
+//! height maps back through a framebuffer (glReadPixels), that the texels
+//! differ where the normal differs and that the lighting and slope the
+//! shaders compute, run on the CPU on those read-back texels, differ there
+//! too (a tilted normal is lit differently from a flat one, a ramp has a
+//! slope where a flat height has none).
 //!
-//! Refused glmark2-literal forms are tracked in the GitHub issues, not tested.
+//! glmark2-literal forms the Mali compiler refuses at this tip (so the
+//! shaders here use the forms beside them that compile):
+//!
+//! - the height derivative normalised (`normalize(vec3(h - hx, h - hy, k))`)
+//!   or lit, or the neighbour offset a uniform (`v_uv + vec2(u_step.x, 0.0)`):
+//!   "a fragment shader texture look-up beside another in a form only a lone
+//!   look-up takes (a mediump computed coordinate, a cube map), or more than
+//!   64 look-ups, is not lowered yet";
+//! - a neighbour at a constant coordinate with one lane read alone beside a
+//!   whole-texel look-up (`texture2D(u_height, v_uv)` and
+//!   `texture2D(u_height, vec2(0.75, 0.25)).r`), or two look-ups that read
+//!   lanes other than `.r` (`.g` and `.b`); two `.r` reads compile:
+//!   "a texture result's lanes other than its own pairs in order (a swizzle,
+//!   a lane alone) is not lowered yet";
+//! - the normal map lit by a per-vertex light-direction varying
+//!   (`normalize(v_light)`): "a varying read both as a texture coordinate
+//!   and in the colour's arithmetic is not lowered yet".
+//!
+//! Not yet a tools/check.sh row (a later check-rows item adds it).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_bump_draw
@@ -295,8 +318,11 @@ uniform sampler2D u_height;
 varying mediump vec2 v_uv;
 void main()
 {
-    vec4 d = texture2D(u_height, v_uv) - texture2D(u_height, vec2(0.75, 0.25));
-    gl_FragColor = d * 0.5 + 0.5;
+    float h = texture2D(u_height, v_uv).r;
+    float hx = texture2D(u_height, v_uv + vec2(0.5, 0.0)).r;
+    float hy = texture2D(u_height, v_uv + vec2(0.0, 0.5)).r;
+    vec3 n = vec3(h - hx, h - hy, 0.5);
+    gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
 }
 ";
 
@@ -304,12 +330,16 @@ void main()
 const NORMAL_FS: &str = "precision mediump float;
 uniform sampler2D u_normals;
 uniform vec3 u_light;
+uniform vec4 u_material;
 varying mediump vec2 v_uv;
 void main()
 {
     vec3 n = normalize(texture2D(u_normals, v_uv).rgb * 2.0 - 1.0);
-    float d = max(dot(n, normalize(u_light)), 0.0);
-    gl_FragColor = vec4(vec3(0.1 + 0.9 * d), 1.0);
+    vec3 l = normalize(u_light);
+    vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
+    float d = max(dot(n, l), 0.0);
+    float s = pow(max(dot(n, h), 0.0), 16.0);
+    gl_FragColor = vec4(u_material.rgb * (0.1 + 0.9 * d) + vec3(0.3 * s), 1.0);
 }
 ";
 
@@ -366,22 +396,83 @@ fn loc(p: GLuint, name: &core::ffi::CStr) -> GLint {
     unsafe { glGetUniformLocation(p, name.as_ptr()) }
 }
 
+/// Read a 2x2 RGBA8 texture back through a framebuffer it is the colour of;
+/// returns the texels (row 0 first) and the read's GL error.
+fn read_back(t: GLuint) -> ([u8; 16], GLenum) {
+    let (mut fbo, mut px) = (0, [0u8; 16]);
+    // SAFETY: room for one name; `px` holds 2x2 RGBA8.
+    let status = unsafe {
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+        let st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        glReadPixels(0, 0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE, px.as_mut_ptr().cast());
+        st
+    };
+    let re = err();
+    // SAFETY: the name made above.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+    }
+    assert_eq!(status, GL_FRAMEBUFFER_COMPLETE, "the map as a colour attachment");
+    (px, re)
+}
+
+/// The tangent-space normal a texel encodes (`rgb * 2.0 - 1.0`, normalised).
+fn unpack(t: &[u8]) -> [f32; 3] {
+    let v = [t[0], t[1], t[2]].map(|c| c as f32 / 255.0 * 2.0 - 1.0);
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    v.map(|c| c / l)
+}
+
+/// NORMAL_FS's diffuse plus specular intensity (red lane, material 0.8), on
+/// the CPU.
+fn lit(n: [f32; 3], light: [f32; 3]) -> f32 {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let nl = |a: [f32; 3]| {
+        let l = dot(a, a).sqrt();
+        a.map(|c| c / l)
+    };
+    let l = nl(light);
+    let h = nl([l[0], l[1], l[2] + 1.0]);
+    let d = dot(n, l).max(0.0);
+    let s = dot(n, h).max(0.0).powf(16.0);
+    0.8 * (0.1 + 0.9 * d) + 0.3 * s
+}
+
 #[test]
 fn height_map_links_and_draws() {
     let _g = context();
     let (fbo, tex) = target(8, 8);
     let p = program(HEIGHT_VS, HEIGHT_FS, &[c"a_pos", c"a_uv"]);
-    // A ramp: the height rises left to right.
-    let h = texture(GL_TEXTURE0, &[0, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 255]);
-    // SAFETY: the program in use has these uniforms.
-    unsafe {
-        glUniform1i(loc(p, c"u_height"), 0);
-    }
+    // A ramp in x (0 on the left column, 255 on the right), flat in y.
+    #[rustfmt::skip]
+    let ramp = [0, 0, 0, 255, 255, 0, 0, 255,
+                0, 0, 0, 255, 255, 0, 0, 255];
+    let h = texture(GL_TEXTURE0, &ramp);
+    // SAFETY: the program in use has this uniform.
+    unsafe { glUniform1i(loc(p, c"u_height"), 0) };
+    // SAFETY: the target is the framebuffer the draw goes to.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo) };
     let (de, re, s) = draw(&UV, 2);
     assert_eq!((de, re), (GL_NO_ERROR, GL_NO_ERROR));
-    assert_eq!(s.num_textures, 1, "one sampler, two look-ups");
+    assert_eq!(s.num_textures, 1, "one sampler, three look-ups");
     assert_eq!((s.tex[0].1, s.tex[0].2, s.tex[0].3), (2, 2, 0));
     assert_eq!(s.mali, -ENODEV, "the Mali takes the draw");
+
+    // The height map reads back as uploaded; HEIGHT_FS's slope on those
+    // texels (the neighbour half a texture away, wrapping as GL_REPEAT does)
+    // is non-zero in x and zero in y.
+    let (px, re) = read_back(h);
+    assert_eq!(re, GL_NO_ERROR, "the height map reads back");
+    assert_eq!(px, ramp, "the height texels read back as uploaded");
+    let at = |x: usize, y: usize| px[(y % 2) * 8 + (x % 2) * 4] as f32 / 255.0;
+    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let (dx, dy) = (at(x, y) - at(x + 1, y), at(x, y) - at(x, y + 1));
+        assert!(dx.abs() > 0.99, "a slope in x at ({x},{y}): {dx}");
+        assert_eq!(dy, 0.0, "no slope in y at ({x},{y})");
+    }
     finish(fbo, tex, &[h]);
 }
 
@@ -390,25 +481,55 @@ fn normal_map_links_and_draws() {
     let _g = context();
     let (fbo, tex) = target(8, 8);
     let p = program(HEIGHT_VS, NORMAL_FS, &[c"a_pos", c"a_uv"]);
-    // Flat (0,0,1) and tilted (+x) normal maps.
-    let flat = texture(GL_TEXTURE0, &[128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255]);
+    // One map, two normals: the left column flat (0,0,1), the right column
+    // tilted towards +x.
+    #[rustfmt::skip]
+    let mixed = [128, 128, 255, 255, 230, 128, 200, 255,
+                 128, 128, 255, 255, 230, 128, 200, 255];
+    let m = texture(GL_TEXTURE0, &mixed);
+    let light = [-0.6, 0.0, 0.8];
     // SAFETY: the program in use has these uniforms.
     unsafe {
         glUniform1i(loc(p, c"u_normals"), 0);
-        glUniform3f(loc(p, c"u_light"), 0.5, 0.0, 0.8);
+        glUniform3f(loc(p, c"u_light"), light[0], light[1], light[2]);
+        glUniform4f(loc(p, c"u_material"), 0.8, 0.4, 0.2, 1.0);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     }
+    let (de, re, s_mixed) = draw(&UV, 2);
+    assert_eq!((de, re), (GL_NO_ERROR, GL_NO_ERROR));
+    assert_eq!(s_mixed.num_textures, 1);
+    assert_eq!((s_mixed.tex[0].1, s_mixed.tex[0].2, s_mixed.tex[0].3), (2, 2, 0));
+    assert_eq!(s_mixed.mali, -ENODEV, "the Mali takes the draw");
+
+    // A second, flat map: another texture in the Mali's hands.
+    let flat = texture(GL_TEXTURE0, &[128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255]);
+    // SAFETY: the target is the framebuffer the draw goes to.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo) };
     let (de, re, s_flat) = draw(&UV, 2);
     assert_eq!((de, re), (GL_NO_ERROR, GL_NO_ERROR));
-    assert_eq!(s_flat.num_textures, 1);
-    assert_eq!(s_flat.mali, -ENODEV, "the Mali takes the draw");
+    assert_eq!(s_flat.mali, -ENODEV);
+    assert_ne!(s_mixed.tex[0].4, s_flat.tex[0].4, "the second normal map is another texture in the Mali's hands");
 
-    let tilt = texture(GL_TEXTURE0, &[255, 128, 160, 255, 255, 128, 160, 255, 255, 128, 160, 255, 255, 128, 160, 255]);
-    let (de, re, s_tilt) = draw(&UV, 2);
-    assert_eq!((de, re), (GL_NO_ERROR, GL_NO_ERROR));
-    assert_eq!(s_tilt.mali, -ENODEV);
-    assert_eq!((s_tilt.tex[0].1, s_tilt.tex[0].2, s_tilt.tex[0].3), (2, 2, 0));
-    assert_ne!(s_flat.tex[0].4, s_tilt.tex[0].4, "the second normal map is another texture in the Mali's hands");
-    finish(fbo, tex, &[flat, tilt]);
+    // The mixed map reads back as uploaded: the texels differ where the
+    // normal differs, and NORMAL_FS's lighting on them differs there too
+    // (the light leans to -x, so the flat column is lit more than the
+    // column tilted to +x); the flat map's texels are one normal and one
+    // intensity.
+    let (px, re) = read_back(m);
+    assert_eq!(re, GL_NO_ERROR, "the normal map reads back");
+    assert_eq!(px, mixed, "the normal texels read back as uploaded");
+    for row in 0..2 {
+        let (l, r) = (&px[row * 8..row * 8 + 4], &px[row * 8 + 4..row * 8 + 8]);
+        assert_ne!(l, r, "row {row}: the texels differ where the normal differs");
+        let (il, ir) = (lit(unpack(l), light), lit(unpack(r), light));
+        assert!(il - ir > 0.1, "row {row}: the flat normal is lit more than the tilted one: {il} vs {ir}");
+    }
+    let (fp, re) = read_back(flat);
+    assert_eq!(re, GL_NO_ERROR);
+    assert!(fp.chunks(4).all(|t| t == &fp[..4]), "one normal across the flat map");
+    let i0 = lit(unpack(&fp[..4]), light);
+    assert!(fp.chunks(4).all(|t| lit(unpack(t), light) == i0), "one intensity across the flat map");
+    finish(fbo, tex, &[m, flat]);
 }
 
 #[test]
