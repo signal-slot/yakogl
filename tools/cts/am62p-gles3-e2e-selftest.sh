@@ -4,11 +4,11 @@
 #
 #   TMPDIR=<dir> bash tools/cts/am62p-gles3-e2e-selftest.sh
 #
-# End-to-end selftest of the AM62P dEQP-GLES3 session tools on a fake, redacted record of a 46-row run
-# that matches tools/cts/am62p-gles3-tree.txt (the real table and generator; a fake 46-case mustpass
+# End-to-end selftest of the AM62P dEQP-GLES3 session tools on a fake, redacted record of a 49-row run
+# that matches tools/cts/am62p-gles3-tree.txt (the real table and generator; a fake 49-case mustpass
 # list, one case per row and three for row 21, where the tools take --mustpass). Row 21 (1-based 22,
 # texture.filtering 2d/2d_array/3d.combinations) aborts; it is re-split (21a, 21b) and rerun. In order:
-#   1. am62p-gles3-preflight.sh   the 46 images (and the two rerun rows' images) are what a session needs
+#   1. am62p-gles3-preflight.sh   the 49 images (and the two rerun rows' images) are what a session needs
 #   2. am62p-gles3-resplit.py     the abort of row 22 becomes a generator diff and a TREE_ROWS list
 #   3. gles3-notpass.py --splice  session 1 (row 21 NoResult), then the rerun with --resplit 21=2,
 #      check-gles3-notpass-run.py the one-build whole-tree check of the result
@@ -42,7 +42,7 @@ REALTREE=$HERE/am62p-gles3-tree.txt
 REALMUST=$HERE/gles3-mustpass.txt
 N=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$REALTREE")
 ABORT=21           # 0-based row that aborts (1-based 22, as the images are named)
-chk "the real table has 46 rows" [ "$N" = 46 ]
+chk "the real table has 49 rows" [ "$N" = 49 ]
 
 # ---- the fake repository: the real generator, mustpass list and table, one commit = the build ----------
 R=$W/repo
@@ -83,8 +83,8 @@ with open(w + '/cases.lst', 'w') as f:
         for c in cs:
             f.write('%d\t%s\n' % (r, c))
 PY
-chk "fake mustpass: 46 rows, row $ABORT has three cases (48)" [ "$(wc -l < "$W/must.txt")" = 48 ]
-chk "47-row table" [ "$(grep -cv '^#' "$W/tree47.txt")" = 47 ]
+chk "fake mustpass: 49 rows, row $ABORT has three cases (51)" [ "$(wc -l < "$W/must.txt")" = 51 ]
+chk "50-row table" [ "$(grep -cv "^#" "$W/tree47.txt")" = 50 ]
 python3 -I "$HERE/check-gles3-tree.py" --help > /dev/null 2>&1
 chk "the fake 47-row table matches every fake case once (check-gles3-tree.py)" \
     python3 -I "$HERE/check-gles3-tree.py" "$W/tree47.txt" --mustpass "$W/must.txt"
