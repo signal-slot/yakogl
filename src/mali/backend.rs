@@ -474,6 +474,11 @@ struct TargetKey {
     alpha_bits: u8,
     samples: u8,
     ds_id: u32,
+    /// The colour target's GL object and storage generation
+    /// (`GlesDraw::target_id`, `target_gen`; 0, 0 for a surface or a texture):
+    /// another renderbuffer, or its storage specified again, is another
+    /// target even at the same address.
+    object: (u32, u32),
     /// The depth and the stencil object (`GlesDraw::depth_id`,
     /// `stencil_id`) and their storage generations.
     objects: [(u32, u32); 2],
@@ -594,6 +599,9 @@ struct SampleMem {
     mem: OsalGpuMem,
     /// The target whose samples it holds.
     key: SampleKey,
+    /// The renderbuffer's GL object (`GlesDraw::target_id`), 0 for a target
+    /// the slot is keyed on by address (a surface, a texture).
+    object: u32,
 }
 
 /// A slot that leaves the store: its memory back to the OSAL.
@@ -603,9 +611,9 @@ fn free_sample_mem(mut s: SampleMem) {
 
 /// The sample store's slots whose target `pick` names: forgotten as
 /// loadable (`free` false), or freed (`free` true).
-fn drop_samples(g: &mut MaliState, free: bool, pick: impl Fn(&SampleKey) -> bool) {
+fn drop_samples(g: &mut MaliState, free: bool, pick: impl Fn(&SampleMem) -> bool) {
     let mut ids = [0u64; MSAA_SLOTS];
-    for (id, s) in ids.iter_mut().zip(g.samples.iter().filter(|s| pick(&s.handle.key))) {
+    for (id, s) in ids.iter_mut().zip(g.samples.iter().filter(|s| pick(&s.handle))) {
         *id = s.id;
     }
     for id in ids.into_iter().filter(|&id| id != 0) {
@@ -641,6 +649,17 @@ impl SampleKey {
     }
 }
 
+/// The sample store's id and generation for a colour target: a renderbuffer's
+/// object and storage generation (`GlesDraw::target_id`, `target_gen`), else
+/// its address with generation 0. Bit 63 keeps the two id spaces apart.
+fn sample_slot_id(object: (u32, u32), gpu: u64) -> (u64, u32) {
+    if object.0 != 0 {
+        (1 << 63 | u64::from(object.0), object.1)
+    } else {
+        (gpu, 0)
+    }
+}
+
 /// The sample store's slot for 4x target `t` (its [`TargetKey`] `key`):
 /// the slot's address, the bytes from one sample's plane to the next (one
 /// plane of the target, its row stride times its height, as Mesa's surface
@@ -660,16 +679,22 @@ fn sample_store(g: &mut MaliState, key: &TargetKey, t: &frame::Target) -> Option
     }
     let plane = msaa_hw::store_surface_stride(t.row_stride, t.height)?;
     let want = SampleKey::of(key);
-    if g.samples.get(t.gpu).is_some_and(|s| s.handle.key != want) {
-        g.samples.gone(t.gpu, free_sample_mem);
+    /* a renderbuffer's slot is keyed on its object and storage generation,
+     * never on its address (a freed one comes back at the same address);
+     * a surface or a texture, which names no object, on its address (tag
+     * bit 63 keeps the two apart) */
+    let (slot_id, gen) = sample_slot_id(key.object, t.gpu);
+    let object = key.object.0;
+    if g.samples.get(slot_id).is_some_and(|s| s.handle.key != want) {
+        g.samples.gone(slot_id, free_sample_mem);
     }
     /* four planes of the target's rows: its row stride (a multiple of 64,
      * so of the texel's bytes) as the packed width */
     let bpp = t.format.bytes();
     let size = msaa_hw::sample_size(t.row_stride / bpp, t.height, bpp);
     let slot = g.samples.get_or_alloc(
-        t.gpu,
-        0,
+        slot_id,
+        gen,
         size,
         |bytes| {
             let mut mem = OsalGpuMem::ZERO;
@@ -678,7 +703,7 @@ fn sample_store(g: &mut MaliState, key: &TargetKey, t: &frame::Target) -> Option
                 glog_once!("mali: no sample store of {} bytes: a 4x frame averages into its target", bytes);
                 return None;
             }
-            Some(SampleMem { mem, key: want })
+            Some(SampleMem { mem, key: want, object })
         },
         free_sample_mem,
     )?;
@@ -3023,6 +3048,7 @@ impl TargetKey {
             alpha_bits: d.target_alpha_bits,
             samples: d.samples.max(1),
             ds_id: d.ds_id,
+            object: (d.target_id, d.target_gen),
             objects: [(d.depth_id, d.depth_gen), (d.stencil_id, d.stencil_gen)],
             ds_w: d.ds_w,
             ds_h: d.ds_h,
@@ -3202,7 +3228,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
     let slot = g.slots[o.slot];
     /* no slot holds samples of a target this frame writes, until it is
      * submitted: its own slot, if it keeps its samples, then holds them */
-    drop_samples(g, false, |h| o.key.writes(h.gpu, u64::from(h.row_stride) * u64::from(h.h)));
+    drop_samples(g, false, |h| o.key.writes(h.key.gpu, u64::from(h.key.row_stride) * u64::from(h.key.h)));
     // SAFETY: the open frame's slot, which the GPU does not read until the
     // submit below.
     let built = unsafe { slot_arenas(&slot, g.user_regs, o.tops, o.cs_len) }.and_then(|(mut a, mut cs)| {
@@ -3247,7 +3273,11 @@ fn submit_open(g: &mut MaliState) -> i32 {
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
     if o.kept.is_some() {
-        if let Some(s) = g.samples.get(o.target.gpu).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
+        if let Some(s) = g
+            .samples
+            .get(sample_slot_id(o.key.object, o.target.gpu).0)
+            .filter(|s| s.handle.key == SampleKey::of(&o.key))
+        {
             s.mark_stored();
         }
     }
@@ -3729,7 +3759,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
     }
     let surface = |h: &SampleKey| 0x8000_0000 | (h.gpu >> 12) as u32 == id;
     let open_surface = g.open.is_some_and(|o| o.kept.is_some() && surface(&SampleKey::of(&o.key)));
-    if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id)) {
+    if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id) || o.key.object.0 == id) {
         end_open_for(g, "its depth/stencil object went");
     } else if open_surface {
         end_open_for(g, "its surface went");
@@ -3738,7 +3768,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
      * of its colour buffer (`backend::attachment_gone`): its samples go too
      * (a surface's memory EGL frees without `texture_released`). A 4x
      * renderbuffer's go with its storage ([`mali_texture_released`]) */
-    drop_samples(g, true, surface);
+    drop_samples(g, true, |h| h.object == id || (h.object == 0 && surface(&h.key)));
     for p in g.planes.iter_mut().filter(|p| p.id == id) {
         *p = NO_PLANE;
     }
@@ -3966,7 +3996,7 @@ pub extern "C" fn mali_texture_released(base_gpu: u64, bytes: u64) {
     /* the samples of an image that goes are nothing GL keeps: a
      * renderbuffer specified again at the same address and size starts
      * from its new storage, not from them */
-    drop_samples(g, true, |h| h.overlaps(base_gpu, end - base_gpu));
+    drop_samples(g, true, |h| h.key.overlaps(base_gpu, end - base_gpu));
 }
 
 /* ---- occlusion queries --------------------------------------------------- */

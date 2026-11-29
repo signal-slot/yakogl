@@ -1367,3 +1367,64 @@ fn two_4x_fbos_keep_their_own_samples() {
     assert_eq!(e, GL_NO_ERROR);
     check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
 }
+
+/// Deleting a 4x renderbuffer frees its slot (`attachment_gone` names its
+/// object), and a new renderbuffer that the mock places at the same address
+/// does not reload the deleted one's samples: its frame with no clear starts
+/// from the new storage in every sample (mali-msaa-key).
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_deleted_renderbuffer_frees_its_slot_and_a_new_one_at_its_address_starts_clean() {
+    let _g = context();
+    let old = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    let first = draw(&HALF);
+    let store = assert_kept_and_resolved(&gpu::frames(), first.gpu);
+    drop(old);
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program(); /* dropping the first framebuffer unbound the program */
+    gpu::reset();
+    let second = draw(&OTHER_HALF);
+    assert_eq!(second.gpu, first.gpu, "the premise: the same address and size");
+    let frames = gpu::frames();
+    assert_kept_and_resolved(&frames, second.gpu);
+    let p = frames[0].preload.expect("a frame with no clear starts from the image");
+    assert_eq!((p.samples, p.plane.pointer), (1, second.gpu), "not the deleted renderbuffer's samples at {store:#x}");
+    let (e, dst) = resolve_blit(&fbo, false);
+    assert_eq!(e, GL_NO_ERROR);
+    check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
+}
+
+/// A second storage call on the renderbuffer moves its generation: the slot
+/// of the old generation is not loaded, even though the address, the size
+/// and the format are the same, and the renderbuffer keeps one slot (its
+/// new samples), which a later frame does load.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn respecification_starts_a_new_generation_whose_samples_the_next_frame_loads() {
+    let _g = context();
+    let fbo = framebuffer(4, false).expect("4 samples are legal storage");
+    program();
+    clear_black();
+    draw(&HALF);
+    // SAFETY: the renderbuffer this test made.
+    unsafe {
+        glBindRenderbuffer(GL_RENDERBUFFER, fbo.rbs[0]);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, 8, 8);
+        assert_eq!(glGetError(), GL_NO_ERROR);
+    }
+    clear_black();
+    gpu::reset();
+    let second = draw(&OTHER_HALF);
+    let frames = gpu::frames();
+    let store = assert_kept_and_resolved(&frames, second.gpu);
+    assert_eq!(
+        frames[0].preload.map(|p| (p.samples, p.plane.pointer)),
+        Some((4, store)),
+        "the new generation's own samples, kept by the clear"
+    );
+    let (e, dst) = resolve_blit(&fbo, false);
+    assert_eq!(e, GL_NO_ERROR);
+    check_halves(&read_pixels(dst.fb), |x, y| x + y > 7, |x, y| x + y == 7);
+}
