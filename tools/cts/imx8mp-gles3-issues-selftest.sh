@@ -83,3 +83,80 @@ cmp -s "$tmp/vd.md" "$tmp/nos.md" || fail "Verdin slices changed the text"
 if grep -q Armadillo "$tmp/vd.md"; then fail "Verdin draft names the X2"; fi
 if run --slices "$x2d" >/dev/null 2>&1; then fail "x2 draft without a commit"; fi
 echo "ok: Armadillo-X2 drafts, Verdin text unchanged"
+
+# Event ids (hang, WDOG1, abort words): event title, every glob, table entries, Vivante area, record and
+# commit placeholders; --events drafts the event ids without cases, entries from --table.
+T=$'\t'
+cat > "$tmp/ev-causes.tsv" <<EVC
+c1${T}dEQP-GLES3.a.*${T}Alpha thing
+gc-hang-srgb-blend${T}dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*${T}srgb blend hang (no file named)
+gc-hang-srgb-blend${T}dEQP-GLES3.functional.fragment_ops.depth.*${T}depth hang in the same slice
+gc-wdog1-filtering-3d${T}dEQP-GLES3.functional.texture.filtering.3d.*${T}3d filtering reset (src/vivante/texture.rs:397-407)
+gc-abort-ubo-random${T}dEQP-GLES3.functional.ubo.random.*${T}ubo abort (docs/notes/gc-ubo-const-limit.md)
+EVC
+cat > "$tmp/ev-table.txt" <<'EVT'
+# comment line, not an entry
+dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.*
+dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*
+dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_func_alpha_func.*,dEQP-GLES3.functional.fragment_ops.depth.*
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_*
+dEQP-GLES3.functional.texture.filtering.3d.formats.*
+dEQP-GLES3.functional.ubo.single_basic_type.*
+EVT
+cat > "$tmp/ev.tsv" <<'EVI'
+board-only	gc-hang-srgb-blend	e2	NoResult	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_func_alpha_func.src.one
+board-only	gc-hang-srgb-blend	e1	NoResult	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_zero_one
+board-only	c1	e0	Fail	dEQP-GLES3.a.x1
+EVI
+ev() { python3 -I "$tool" "$tmp/ev.tsv" --causes "$tmp/ev-causes.tsv" --table "$tmp/ev-table.txt" "$@"; }
+block() { awk -v id="$2" '/^## /{p=0} /^## /&&blk{exit} {if(p)print} /^- Cause id: /{if($4==id){p=1;blk=1}}' "$1"; }
+head_of() { grep -B2 -x -- "- Cause id: $2" "$1" | head -1; }
+ev > "$tmp/ev.md"
+[ "$(head_of "$tmp/ev.md" gc-hang-srgb-blend)" = '## GC7000UL: GPU hang in fragment_ops.blend.fbo_srgb.*, fragment_ops.depth.*: 2 dEQP-GLES3 cases without a result on the board' ] ||
+  fail "hang title: $(head_of "$tmp/ev.md" gc-hang-srgb-blend)"
+block "$tmp/ev.md" gc-hang-srgb-blend > "$tmp/hang.txt"
+for want in '- Event: GPU hang' '- Cause: srgb blend hang (no file named)' \
+    '- Glob: `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*`' '- Glob: `dEQP-GLES3.functional.fragment_ops.depth.*`' \
+    '- Table entries: e1, e2' '- Cases: 2' '- Verdict: board-only' \
+    "- Vivante back-end area: src/vivante, file not named in the cause map: <area from the record's last case>" \
+    '- Last case: <the case the console scan (imx8mp-console-scan) names last>' \
+    '- Campaign commit: <campaign commit, 8 hex>'; do
+  grep -qxF -- "$want" "$tmp/hang.txt" || fail "hang body lacks: $want"
+done
+grep -q '^- Records: <slice directory tools/cts/log/2026-11-16-imx8mp-gles3-<sha8>-rowsAA-BB .*records/imx8mp/<YYYYMMDD-HHMM>-<name>-<sha8>/>$' "$tmp/hang.txt" || fail "hang record placeholder"
+grep -q '^## GC7000UL: Alpha thing: 1 dEQP-GLES3 cases fail on the board only$' "$tmp/ev.md" || fail "plain cause next to an event"
+if grep -q 'gc-wdog1\|gc-abort' "$tmp/ev.md"; then fail "event ids without cases drafted without --events"; fi
+ev --commit 05769bf2 | block /dev/stdin gc-hang-srgb-blend | grep -qx -- '- Campaign commit: 05769bf2' || fail "hang --commit"
+echo "ok: hang id draft (gc-hang-srgb-blend): title, globs, entries, area, placeholders"
+
+ev --events > "$tmp/eve.md"
+[ "$(head_of "$tmp/eve.md" gc-wdog1-filtering-3d)" = '## GC7000UL: WDOG1 reset in texture.filtering.3d.*: predicted, not yet measured' ] ||
+  fail "wdog1 title: $(head_of "$tmp/eve.md" gc-wdog1-filtering-3d)"
+block "$tmp/eve.md" gc-wdog1-filtering-3d > "$tmp/wd.txt"
+for want in '- Event: WDOG1 reset' '- Glob: `dEQP-GLES3.functional.texture.filtering.3d.*`' '- Cases: 0' \
+    '- Table entries: e3, e4' '- Vivante back-end area: src/vivante/texture.rs:397-407' \
+    '- Campaign commit: <campaign commit, 8 hex>'; do
+  grep -qxF -- "$want" "$tmp/wd.txt" || fail "wdog1 body lacks: $want"
+done
+grep -q '^- Records: <' "$tmp/wd.txt" || fail "wdog1 record placeholder"
+if grep -q 'Verdict\|Examples' "$tmp/wd.txt"; then fail "wdog1 draft without cases prints a verdict or examples"; fi
+block "$tmp/eve.md" gc-abort-ubo-random > "$tmp/ab.txt"
+grep -qxF -- '- Event: abort' "$tmp/ab.txt" || fail "abort kind"
+grep -qxF -- '- Table entries: none of the table matches' "$tmp/ab.txt" || fail "abort entries"
+grep -qxF -- '- Vivante back-end area: docs/notes/gc-ubo-const-limit.md' "$tmp/ab.txt" || fail "abort area"
+[ "$(grep -c '^- Cause id: gc-hang-srgb-blend$' "$tmp/eve.md")" = 1 ] || fail "--events drafts a cased id twice"
+if grep -q '^- Cause id: c1$' <(python3 -I "$tool" "$tmp/empty.tsv" --causes "$tmp/ev-causes.tsv" --table "$tmp/ev-table.txt" --events); then
+  fail "--events drafts a non-event id"; fi
+if ev --events --table "$tmp/nonexistent" >/dev/null 2>&1; then fail "--events with an unreadable table"; fi
+ev --commit c29a5ffe84f7 --slices "$x2d" --events > "$tmp/evx2.md"
+block "$tmp/evx2.md" gc-wdog1-filtering-3d | grep -qx -- '- Records: 20261127-imx8mp-gles3-x2-c29a5ffe-rows01-13' || fail "x2 wdog1 records"
+echo "ok: WDOG1 id draft (gc-wdog1-filtering-3d) and abort id via --events, X2 records"
+
+# The committed map and table: every event id gets a draft; the srgb hang and the 3d WDOG1 ids name their entries.
+python3 -I "$tool" "$tmp/empty.tsv" --events > "$tmp/real.md"
+block "$tmp/real.md" gc-gpu-hang-fbo-srgb-blend | grep -q '^- Table entries: .*e13, e14, e15$' || fail "committed srgb hang entries"
+block "$tmp/real.md" gc-wdog1-filtering-3d | grep -qx -- '- Table entries: e58, e59, e60, e61, e62, e63, e64, e65, e66' || fail "committed wdog1 entries"
+for id in $(awk -F'\t' '!/^#/ && NF>=3 {print $1}' "$here/imx8mp-gles3-causes.tsv" | sort -u | grep -E '(^|-)(hang|wdog1|abort)(-|$)'); do
+  grep -qx -- "- Cause id: $id" "$tmp/real.md" || fail "committed event id $id not drafted"
+done
+echo "ok: committed map, every event id drafted"
