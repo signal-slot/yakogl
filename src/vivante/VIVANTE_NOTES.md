@@ -274,10 +274,13 @@ select): `gc_debug_msaa` with `gc_debug_set_msaa` and the scratch probes
 the feature each reads as its default (MSAA, the flip study and the tiled
 targets off, the narrow store on) and none of the symbols is in the archive;
 `tools/check.sh` pins the exact set, `KNOB_VIVANTE_SYMBOLS`
-(`tools/check.sh`), 19 names today. `gc_debug_rs_clear`
+(`tools/check.sh`), 21 names today. `gc_debug_rs_clear`
 (`backend.rs`) is a Rust-only function (no `no_mangle`, so the archive
 does not export it) that host tests use to switch the resolve-engine clear
-off.
+off; `gc_debug_set_chain_open_kick` (`backend.rs`, read by `mipmap.rs`: the
+chain in the open kick, docs/notes/gc-kick-continue.md C5, default off) is
+another, which a board image cannot set until a C setter joins the
+`test-knobs` switches and `KNOB_VIVANTE_SYMBOLS`.
 
 **What used to be a switch is the design now:**
 
