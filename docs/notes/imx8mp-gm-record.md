@@ -393,3 +393,71 @@ run by `cargo test -p yakogl-drivers` (the gate's drivers rows). New tests:
   selector (`PERF_SEL` 0x1000).
 - The cluster's `throughput:` line from RATE has no `draw ... ms mean`
   part: that is PERF page 0's value, a second boot if it is ever wanted.
+
+## While the Verdin is away: the common set on the Armadillo-X2
+
+Added 2026-11-29. The Verdin i.MX8MP has been off the farm since
+2026-11-16. Until it is back, the i.MX8MP common set (GM: glmark2-es2
+800x600, 33 scenes; GT: gl_test) is taken on the Armadillo-X2, which has
+the same SoC (i.MX 8M Plus) and GPU (GC7000UL). The X2 has a console, so
+the per-scene lines of "The problem" come from the console log and the
+SNVS pages above are not needed for this record; they stay the Verdin's
+route.
+
+The runner is `tools/cts/x2-common.sh --commit <rev>` (`--dry-run` prints
+the commit, the directories and the commands and touches nothing;
+`--self-test`, also `tools/cts/x2-common-selftest.sh`, needs no board).
+In order, stopping at the first failure:
+
+1. `<rev>` must be an ancestor of origin/main, else the run is refused
+   before anything is built.
+2. A git worktree is checked out at the commit and the two images (glmark2
+   for GM, gl_test for GT) are built from it only, never from the working
+   tree, with the watchdog self-arm; an image without the watchdog marker
+   is refused.
+3. The worktree's own `tools/board.sh x2 tree` runs the rows of
+   `tools/cts/common-tree.txt` over the kexec-dev route. The image and the
+   record tools are staged in the board's tmpfs only; nothing is written to
+   its boot files, U-Boot variables or eMMC.
+4. Every file of the record is redacted (`tools/cts/console-redact.py`),
+   the marker is written, the per-scene table is made from the GM console
+   and the tally of `tools/cts/common-tally.py` is kept beside them.
+
+The machine, its console and the workspaces come from the environment
+only (the script's header names the variables); none of them has a
+default, and none belongs in a file or a commit.
+
+What a run leaves (gitignored):
+
+- `records/imx8mp/common-<sha8>/`: the directory `tools/cts/common-row.py`
+  and `tools/cts/one-commit-docs.py` read, in the format of
+  `tools/cts/board-stage.sh imx8mp common`: `tree.txt`, one run directory
+  each for GM and GT (`meta.txt`, `INDEX.txt`, `console.txt`),
+  `measured-on`, `ms-per-scene.tsv`, `tally.txt` and `x2-common.log`.
+- `records/imx8mp/<YYYYMMDD-HHMM>-x2-common-<sha8>/`: a dated copy of it,
+  the directory a RESULTS.md row cites.
+
+A record directory that exists is never overwritten: the run is refused
+until it is moved away. When the tree run fails, a partial record is still
+finished (marker included) and the script exits with the failure.
+
+How the record says where it was measured:
+
+- The file `measured-on`, in both directories, holds the line
+  `measured-on: armadillo-x2` and a note that the X2 stands in for the
+  Verdin i.MX8MP.
+- Each run's `meta.txt` carries `board_measured=Armadillo-X2 ...`, written
+  by `tools/board.sh` for every x2 row.
+- `tools/cts/one-commit-docs.py` looks for `measured-on` in the i.MX8MP
+  record; when it names `armadillo-x2`, every text it writes for that row
+  (README, RESULTS.md, `website/data.js`) says "measured on the
+  Armadillo-X2", and STATUS.md says it in Japanese ("Armadillo-X2 で
+  測定"). A record without the file is taken as the Verdin's.
+- `tools/cts/readme-glmark2-check.py` accepts an i.MX8MP row that cites a
+  `records/x2/` directory only when the row's text says "measured on the
+  Armadillo-X2" (or "measured on the X2").
+
+The X2's figures stand in the i.MX8MP row with that label and nowhere
+else: the X2 is not a stage-2 board of its own. When the Verdin returns,
+`tools/cts/board-stage.sh imx8mp common` and the pages above are the route
+again, and a record taken there has no `measured-on` file.
