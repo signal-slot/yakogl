@@ -54,7 +54,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("fp16_sub_highp_mat3", TEXT_FP16),
     ("ftl_nested_initial", TEXT_FTL),
     ("ftl_random20", TEXT_FTL),
-    ("ftl_struct_in_array_both", TEXT_FTL),
+    /* its vertex shader's compares reach the integer text first now (moved
+     * at 0f179a05 by another lowering, not by the constant fold) */
+    ("ftl_struct_in_array_both", "Valhall: an integer or boolean value is not lowered yet"),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("lanecycle_tex83", TEXT_LANECYCLE),
     ("link_bexpr53", concat!(link!(), " ('a')")),
