@@ -380,7 +380,12 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
         glCompileShader(s);
         let mut ok: GLint = 0;
         glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
-        assert_eq!(ok, 1, "{text:?} did not compile");
+        if ok != 1 {
+            let mut log = [0u8; 512];
+            let mut n: GLsizei = 0;
+            glGetShaderInfoLog(s, log.len() as GLsizei, &mut n, log.as_mut_ptr() as *mut GLchar);
+            panic!("{text:?} did not compile: {}", String::from_utf8_lossy(&log[..n.max(0) as usize]));
+        }
         s
     }
 }
