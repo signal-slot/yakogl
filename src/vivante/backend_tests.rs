@@ -3308,9 +3308,11 @@ fn only_a_cube_map_filters_seamlessly() {
      * (VIVS_TE_SAMPLER_CONFIG1_SEAMLESS_CUBE_MAP); dEQP
      * texture.filtering.cube.* fails without it. The bit belongs to the cube
      * map alone: an array's layers must not filter into each other, a
-     * volume's slices already do, and a 2D texture has no edges to share. */
+     * volume's slices already do, and a 2D texture has no edges to share.
+     * An ES 2.0 build filters a cube within one face and clears it too
+     * (`texture::SEAMLESS_CUBE_MAP`). */
     for (type_, layers, seamless) in [
-        (GLES_TEXTYPE_CUBE, 6, true),
+        (GLES_TEXTYPE_CUBE, 6, !crate::REPORT_ES2),
         (GLES_TEXTYPE_2D_ARRAY, 3, false),
         (GLES_TEXTYPE_3D, 3, false),
         (GLES_TEXTYPE_2D, 1, false),

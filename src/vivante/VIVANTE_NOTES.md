@@ -522,9 +522,13 @@ linear with padding 1 and `TEXTURE_HALIGN_FOUR`, and Mesa's ETC1 descriptor
 does read HALIGN 0 -- which is exactly what we write.
 
 **The one real gap is closed; it never affected case 41.** We set
-`CONFIG1_SEAMLESS_CUBE_MAP` (0x02000000) for every cube map: GL ES 3.0 filters
-cube maps seamlessly across face edges and the GC7000UL does that when asked
-(`chipMinorFeatures2_SEAMLESS_CUBE_MAP`). Mesa does not set it in the golden
+`CONFIG1_SEAMLESS_CUBE_MAP` (0x02000000) for every cube map in an ES 3.0
+build: GL ES 3.0 filters cube maps seamlessly across face edges and the
+GC7000UL does that when asked (`chipMinorFeatures2_SEAMLESS_CUBE_MAP`). An
+ES 2.0 build (`report-es2`) leaves it clear (`texture::SEAMLESS_CUBE_MAP`):
+ES 2.0 filters within one face, and dEQP-GLES2's references do too, so with
+the bit 17 linear-filtered cube cases failed at b8b50d7f (measured on the
+Armadillo-X2). Mesa does not set it in the golden
 capture, because `cs_golden` runs an ES 2.0 context. Case 41 samples with
 NEAREST at the face centre and at NDC -0.5, both well inside the face -- its
 own comment says 0.8 at the corner would flip the major axis -- so nothing it
