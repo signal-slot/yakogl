@@ -42,7 +42,7 @@ REALTREE=$HERE/am62p-gles3-tree.txt
 REALMUST=$HERE/gles3-mustpass.txt
 N=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$REALTREE")
 ABORT=21           # 0-based row that aborts (1-based 22, as the images are named)
-chk "the real table has 46 rows" [ "$N" = 46 ]
+chk "the real table has 53 rows" [ "$N" = 53 ]
 
 # ---- the fake repository: the real generator, mustpass list and table, one commit = the build ----------
 R=$W/repo
@@ -83,8 +83,8 @@ with open(w + '/cases.lst', 'w') as f:
         for c in cs:
             f.write('%d\t%s\n' % (r, c))
 PY
-chk "fake mustpass: 46 rows, row $ABORT has three cases (48)" [ "$(wc -l < "$W/must.txt")" = 48 ]
-chk "47-row table" [ "$(grep -cv '^#' "$W/tree47.txt")" = 47 ]
+chk "fake mustpass: $N rows, row $ABORT has three cases ($((N + 2)))" [ "$(wc -l < "$W/must.txt")" = $((N + 2)) ]
+chk "$((N + 1))-row table" [ "$(grep -cv '^#' "$W/tree47.txt")" = $((N + 1)) ]
 python3 -I "$HERE/check-gles3-tree.py" --help > /dev/null 2>&1
 chk "the fake 47-row table matches every fake case once (check-gles3-tree.py)" \
     python3 -I "$HERE/check-gles3-tree.py" "$W/tree47.txt" --mustpass "$W/must.txt"

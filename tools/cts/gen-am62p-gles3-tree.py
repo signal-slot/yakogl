@@ -44,6 +44,8 @@ SPLIT = {
     'functional.texture.filtering.3d',
     'functional.shaders.builtin_functions',
     'functional.shaders.builtin_functions.precision',
+    'functional.texture.shadow',
+    'functional.texture.vertex',
 }
 # Units whose cases are slow, by name prefix: a case counts WEIGHT times in
 # the packing. Image 7 of 2026-10-25 (main be84094b) ran 584 of the 1,147
@@ -58,6 +60,16 @@ WEIGHT = {
 OWN = {
     'functional.texture.filtering.3d.formats',
     'functional.texture.filtering.3d.sizes',
+}
+# texture.shadow and texture.vertex: rows 39-45 at 472630df (2026-11) aborted
+# or overran the 600 s watchdog in the images holding them (texture.shadow with
+# filtering.cube, format, mipmap and size; texture.vertex with specification,
+# swizzle and units). Each of their sub-groups (2d, 2d_array, cube, 3d) gets an
+# image of its own, so the other texture groups are packed apart from them.
+OWN |= {
+    'functional.texture.shadow.' + g for g in ('2d', '2d_array', 'cube')
+} | {
+    'functional.texture.vertex.' + g for g in ('2d', '2d_array', '3d', 'cube')
 }
 # 3d.combinations in the mustpass list is only linear_linear_*, linear_nearest_*
 # and nearest_*; dEQP also has linear_mipmap_* and nearest_mipmap_* there, of
@@ -169,8 +181,9 @@ def render(cases):
         % (format(total, ','), format(MAX_CASES, ',')),
         '# split by subgroup, packed in order to at most %s per image; the groups the board measured as slow are split off' % format(MAX_CASES, ','),
         '# (texture.filtering.3d, one image per subgroup, its combinations narrowed to the mustpass names;',
-        '# each 3d.formats and 3d.sizes *_linear_mipmap_linear case in an image of its own) so every image',
-        '# ends well inside the 600 s watchdog (tools/cts/README.md); every mustpass case is matched by exactly one line.',
+        '# each 3d.formats and 3d.sizes *_linear_mipmap_linear case in an image of its own;',
+        '# texture.shadow and texture.vertex one image per subgroup) so every image ends well inside the 600 s',
+        '# watchdog (tools/cts/README.md); every mustpass case is matched by exactly one line.',
         '# The other filters match dEQP\'s whole tree; the tally (deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt)',
         '# restricts to the list.',
     ]
@@ -230,6 +243,11 @@ def self_test():
     slow = [l for l in dup if ISOLATE_SUFFIX in l]
     assert slow and all(',' not in l and '*' not in l for l in slow), 'the slow 3d cases are one image each'
     assert not any(u in l for u in ISOLATE for l in dup if '.*' in l), 'isolated units are named by prefix'
+    # each texture.shadow / texture.vertex subgroup is an image of its own
+    for fam in ('functional.texture.shadow', 'functional.texture.vertex'):
+        own = [l for l in dup if ROOT + fam + '.' in l]
+        assert len(own) == len([u for u in OWN if u.startswith(fam + '.')]) and all(',' not in l for l in own), \
+            '%s is one image per subgroup' % fam
     # an image over the cap is caught
     one = ','.join(f for l in dup for f in l.split(',')) + '\n'
     assert any('over %d' % MAX_CASES in b for b in coverage(cases, one)), 'an overfull line is caught'

@@ -47,9 +47,16 @@
 | 44 | img45 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | 45 | img46 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | 46 | img47 | @SHA8@ | done | 0 | 40 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| all | 47 of 47 rows run | @SHA8@ | 47 done | 0 | | | 36 | 8 | 4 | 0 | 0 | 0 |
+| 47 | img48 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 48 | img49 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 49 | img50 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 50 | img51 | @SHA8@ | done | 0 | 40 | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| 51 | img52 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 52 | img53 | @SHA8@ | done | 0 | 40 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 53 | img54 | @SHA8@ | done | 0 | 40 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| all | 54 of 54 rows run | @SHA8@ | 54 done | 0 | | | 41 | 9 | 5 | 0 | 0 | 0 |
 
-mustpass 48: Pass 36, Fail 8, NotSupported 4, QualityWarning 0, other 0, no result 0.
+mustpass 55: Pass 41, Fail 9, NotSupported 5, QualityWarning 0, other 0, no result 0.
 
 ## Outcome on the board, build @SHA8@
 
