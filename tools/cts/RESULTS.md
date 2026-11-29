@@ -693,6 +693,7 @@ shared Mali compiler work's, not new defects.
 | 31 | `[loop] fragment-loop=false:…` | 51 FPS | refused |
 | 32 | `[loop] fragment-uniform=false:…` | 51 FPS | refused |
 | 33 | `[loop] fragment-uniform=true:…` | refused: FS mediump loop with a run-time bound | refused |
+| | **Total** | **46** (32 scenes, run 2; terrain left out) | no score (one scene with a frame rate) |
 
 The module's own Linux and U-Boot, read the same night (read only): the
 stock Linux drives the G310 with `mali_kbase` r50p0 (`arch 10.12.7 r0p0`)
