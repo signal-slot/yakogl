@@ -1,233 +1,479 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# PowerVR: the 288 AM62P dEQP-GLES3 texture.shadow not-pass cases (T-SHADOW), by sub-cause
+# AM62P: the dEQP-GLES3 texture.shadow not-pass lines (T-SHADOW), sub-causes and fix designs
 
-Plan #400 item `design-shadow`, written 2026-11-28. Desk work only: nothing
-here was run on a board. The case list is the T-SHADOW row of
-`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`
-(288 lines). Code is cited at origin/main `14e7a742` (`src/pvr/backend.rs`,
-`src/shaderc/online/powervr/select.rs`, `src/gl/draw.rs` and
-`src/shaderc/mod.rs` are the same at origin/main `094c0567`). dEQP
-is VK-GL-CTS `93bca01`, `modules/gles3/functional/es3fTextureShadowTests.cpp`
-(`ES3:<line>`). How the per-texel compare is built is in
-`docs/notes/pvr-pcf.md`; the 2D-array layouts in `docs/es3/pvr-2darray.md`.
+Plan #400, item design-shadow. This is host-only reading at `7183f671`
+(2026-11-29). There was no board run and no source change. Every
+`file:line` below refers to that tree unless another commit is named; the
+files cited (`src/pvr`, `src/shaderc`, the tests, the TSV, the tree file
+and the two design notes) are the same at `e1d3d776`.
 
-## 1. Where the 288 lines come from
+This text replaces the note's first version (`da0b914a`, 2026-11-28),
+which split the 288 lines of `ad2b5ed` into SH-1 to SH-4 and called all of
+them fixed on the host. The board's row-39 run at `b25997e4` contradicts
+that for the mipmap filters; section 7 maps the old ids to the causes here.
 
-All 288 are in tree row 39 (counted from 0; `texture.shadow.*` shares it
-with `filtering.cube`, `format`, `mipmap` and `size`), whose TSV data is
-still the `ad2b5ed` run of 2026-10-13/14 (the TSV header: "rows 22-45: build
-ad2b5ed"). `ad2b5ed` predates the history squash `381b0f09` (2026-10-27) and
-every commit below, so the TSV shows the shadow path before any of the
-fixes in section 4. The board-d rerun of rows 39-45 at `472630df` had not
-reached the TSV when this note was written.
+The case list is cause T-SHADOW of
+`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`.
+At `7183f671` that row is **198 lines: 192 `Fail` and 6 `QualityWarning`**.
+They come from row 39 of `tools/cts/am62p-gles3-tree.txt`, which the TSV
+header says was last measured at build `b25997e4`, run 2026-11-28
+(`0ddd88e3`).
 
-dEQP's group (`ES3:1021-1150`): 3 targets x 6 filters x 8 compare functions
-x 3 formats = 432 cases. The filters are `nearest` (NEAREST/NEAREST),
-`linear` (LINEAR/LINEAR), and the four mipmap filters, **each with a LINEAR
-magnification filter** (`ES3:1044-1049`). The formats are
-DEPTH_COMPONENT16, DEPTH_COMPONENT32F and DEPTH24_STENCIL8. Textures: 2D
-32x64 with a full chain (7 levels) and GL_REPEAT both ways; cube 32 (6
-levels, verified as seamless clamp-to-edge); 2D array 32x64, 8 layers, 7
-levels, REPEAT (`ES3:1140-1144`). Each case draws six quads, with
-references of 0.5 (or 1.0 and 0.0 for EQUAL/NOTEQUAL) and the
-out-of-range 1.1 and -0.1 (`ES3:275-294`). The array's quads start at
-texture coordinates as far out as (-1.5, -2.7) and span the layer
-coordinate from -0.5 to 8 (`ES3:883-909`). A case is verified first with
-"high-quality PCF" bits (`pcfBits` 5). If that fails, it is verified again
-without the PCF term, and a pass on that second try is a QualityWarning
-"Low-quality result" (`docs/notes/v3d-shadow.md` section (f) has the
-tolerances).
+The plan item names 288 lines. That was the T-SHADOW row before
+`0ddd88e3`, measured at `ad2b5ed`: 108 `Fail` (2d_array) and 180
+`QualityWarning` (2d 90, cube 90). Section 2.3 gives the move from 288 to
+198. A later board run changes the counts again; the rule of section 2.1
+is meant to be applied to the new list.
 
-Not in the TSV, so Pass at `ad2b5ed`: every `always_*` and `never_*` case
-(their result does not depend on the depth), and all 36 of the
-`2d.nearest.*` and `cube.nearest.*` cases that compare a depth. So a single
-TPU sample followed by the program's compare (`shadow_compare`, with the
-reference clamp for D16/D24S8) was already exact. Every remaining line has
-one of two reasons: a filter that blends depths before they are compared,
-or (2D array only) the stacked layout.
+Sources read:
 
-## 2. Sub-causes
+- dEQP: `modules/gles3/functional/es3fTextureShadowTests.cpp` of VK-GL-CTS
+  `93bca01`.
+- Mesa 26.2.1 (`da14d65e`), `src/imagination/`: `vulkan/pvr_arch_sampler.c`,
+  `pco/pco_nir_tex.c`, `pco/pco_trans_nir.c`.
+- The design as built: `docs/notes/pvr-pcf.md`, `docs/es3/pvr-2darray.md`
+  section 7.
 
-| id | family (cases) | verdict | filters | count | code reason at `ad2b5ed` | state at `14e7a742` |
-|---|---|---|---|---:|---|---|
-| SH-1 | `texture.shadow.2d.*` | QualityWarning "Low-quality result" | linear, nearest_mipmap_nearest, linear_mipmap_nearest, nearest_mipmap_linear, linear_mipmap_linear | 90 | compare after filtering: the TPU blends depths, then the program compares the blend (Mesa pco's shape, `pvr-2darray.md` 7.1) | **fixed at `919db72b`** (2D PCF arm), host only |
-| SH-2 | `texture.shadow.cube.*` | QualityWarning "Low-quality result" | the same five | 90 | the same, on the cube | **fixed at `43af85d7`** (seamless cube PCF arm), host only; one board question open (section 4.2) |
-| SH-3 | `texture.shadow.2d_array.nearest.*` | Fail "Image verification failed" | nearest | 18 | stacked 2D array: `array_uv` clamps v to one layer, so GL_REPEAT on T is lost | **fixed at `02c5c9af`** (`PVR_NATIVE_ARRAY_DEFAULT` = 1), host only |
-| SH-4 | `texture.shadow.2d_array.{linear,*_mipmap_*}.*` | Fail "Image verification failed" | the five blending filters | 90 | SH-3's layout (REPEAT lost, and taps reaching the next layer at levels >= 1), plus SH-1's compare after filtering | **fixed at `02c5c9af` + `919db72b`** (native layer address, PCF arm on it), host only |
-| | | | | **288** | | |
+## 1. Result in short
 
-Each row is 6 compare functions (less, less_or_equal, greater,
-greater_or_equal, equal, not_equal) x 3 formats x the filters named. That
-gives 18 cases per filter: 5 x 18 = 90 and 1 x 18 = 18. The counts by
-family match the TSV: 2d 90 QW, cube 90 QW, 2d_array 108 Fail, which
-adds up to the T-SHADOW row's 288.
+| sub-cause | family | filter | verdict | lines | status at `7183f671` |
+|---|---|---|---|---:|---|
+| A-STACK | 2d_array | nearest, linear, linear_mipmap_nearest | Fail | 54 | **fixed at `02c5c9af`** (native 2D array by default); host only, not yet measured on the board |
+| A-STACK + G-POINT | 2d_array | nearest_mipmap_nearest | Fail | 18 | open: `02c5c9af` removes the stacked cause, G-POINT remains. Fix: section 4 |
+| A-STACK + G-MIP | 2d_array | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open: `02c5c9af` removes the stacked cause, G-MIP remains. Fix: section 4 |
+| G-POINT | 2d | nearest_mipmap_nearest | Fail | 18 | open. Fix: section 4 |
+| G-POINT + G-MIP | 2d | nearest_mipmap_linear | Fail 12, QualityWarning 6 | 18 | open. Fix: section 4 |
+| G-MIP | 2d | linear_mipmap_linear | Fail | 18 | open. Fix: section 4 |
+| G-MIP | cube | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open. Fix: section 4 |
+| **total** | | | 192 Fail, 6 QualityWarning | **198** | 54 fixed, 144 open |
 
-Every commit named in the last column is in `472630df`, the build that
-board-c/board-d ran (`git merge-base --is-ancestor` for each). The
-commits that touch the PowerVR sampler after `472630df` do not change
-these cases:
+The three causes:
 
-- `ba2cc7d3` ("a nearest_mipmap_nearest depth-compare sampler takes its
-  own filter word") changes the word only when the magnification filter
-  is NEAREST. With dEQP's LINEAR magnification, `shadow_filter_word`
-  returned `1|4|8|(levels-1)<<8` before and after: `linear_filter = 1`
-  skips the early return (`src/pvr/backend.rs:7312-7314` at the tip).
-  Its commit message names `texture.shadow.*.nearest_mipmap_nearest`;
-  for dEQP's cases that is not so.
-- `349f989f` (BASE_LEVEL, MIN_LOD, MAX_LOD reach the sampler) packs
-  GL's defaults, which this group keeps, as before.
+- **A-STACK**: on the stacked 2D-array image the look-up clamps T into the
+  layer, so `GL_REPEAT` on T is lost. All 108 2d_array lines have it at
+  `b25997e4`. Native arrays (`02c5c9af`) remove it.
+- **G-POINT**: the per-texel compare gathers its four texels through the
+  texture's **own** sampler words. With a NEAREST minification filter those
+  words say POINT, and Mesa never gathers through a POINT sampler: it
+  builds a separate gather sampler that is always LINEAR.
+- **G-MIP**: the same gathers, with a `*_MIPMAP_LINEAR` filter. The own
+  sampler words then have `mipfilter` set, which Mesa's gather sampler
+  always clears.
 
-So the board rerun of row 39 at `472630df` measures exactly the tip's
-code for all four sub-causes.
+G-POINT and G-MIP are one defect with one fix (section 4): give each
+descriptor Mesa's gather sampler words and make the gathers read them.
+The fix needs no `src/gl` change.
 
-## 3. Code reasons, with file:line at `14e7a742`
+G-POINT and G-MIP are **read from the code and from the board's pass/fail
+pattern; they are not measured**. Section 3.3 shows that the pattern fits
+every one of the 18 family-by-filter rows, and section 3.4 says what
+remains unexplained.
 
-### 3.1 SH-1 and SH-2: compare after filtering
+Expected at the tip with the default switches, if the reading holds on the
+board: 144 lines (2d 54, cube 36, 2d_array 54). After the fix of
+section 4: 0 `Fail`; a `QualityWarning` remains possible (section 4.4).
 
-ES 3.0.6 3.8.15.1 compares each texel, then filters the 0/1 results. The
-BXS-4-64 has no attested hardware compare that pco's operands reach
-(`pvr-2darray.md` 7.1). So at `ad2b5ed` the program compared the reference
-against the depth the TPU had already filtered. Under LINEAR, and under the
-LINEAR magnification of every mipmap filter, that is one value where dEQP
-expects a weighted mix of 0s and 1s. dEQP's high-quality PCF bound rejects
-it and its second try accepts it: QualityWarning. NEAREST/NEAREST reads one
-texel, so it passed.
+## 2. How the 198 split
 
-At the tip:
+### 2.1 The rule
 
-- The shadow arm (`select.rs:1911-1983`) samples the depth as the plain
-  look-up, then gathers the footprint for the compare per texel:
-  `pcf_taps` for 2D (`select.rs:3511`) and `pcf_cube_taps` for the cube
-  (`select.rs:1980`, `:3697`; four one-texel gathers per level, seamless
-  across edges and corners).
-- `shadow_compare` (`select.rs:3375`) clamps the reference for a
-  fixed-point depth (`:3390-3394`, bit 3 of sampler meta word 12, which
-  `compare_op` in `src/gl/draw.rs:785` and `texture_fixed_depth` at
-  `:799` set for D16 and D24S8 but not D32F). It compares each tap and
-  picks the PCF arm by sampler meta word 13 bit 0.
-- Word 13 is `shadow_filter_word` (`src/pvr/backend.rs:7308`, written at
-  `:7239`). For dEQP's filters over the 7-level 2D chain it is `1`
-  (linear), `1|4|8|6<<8` (nearest_mipmap_nearest), `1|8|6<<8`,
-  `1|4|16|6<<8` and `1|16|6<<8`. For the 6-level cube it is the same
-  with `5<<8`.
+A case name is `texture.shadow.<family>.<filter>.<func>_<format>`
+(`es3fTextureShadowTests.cpp:1027-1154`): 3 families, 6 filters, 8 compare
+functions, 3 formats, 432 cases, all in the mustpass list.
 
-### 3.2 SH-3 and SH-4: the stacked 2D array
+1. `<family>` is `2d_array`: A-STACK. If `<filter>` is
+   `nearest_mipmap_nearest`, also G-POINT; if it ends in `_mipmap_linear`,
+   also G-MIP.
+2. `<family>` is `2d`: G-POINT when the filter starts with `nearest_mipmap_`;
+   G-MIP when it ends with `_mipmap_linear`; both for
+   `nearest_mipmap_linear`.
+3. `<family>` is `cube`: G-MIP when the filter ends with `_mipmap_linear`.
+   (A cube does not have G-POINT, section 3.2.)
 
-With the native array off, YakoGL keeps a 2D array as one tall image of
-stacked layers, and the program maps (u, v, layer) into it with `array_uv`
-(`select.rs:4210`):
-`v = clamp(c.y, 0.5/h, 1 - 0.5/h)` (`:4239-4240`), with `h` level 0's layer
-height. Two effects:
+### 2.2 By family, filter, compare function, format and verdict
 
-- **REPEAT on T becomes clamp.** dEQP's array quads start as far out as
-  `oY = -2.7` and `-1.1` with GL_REPEAT (`ES3:883-889`, `:1140-1141`). So
-  even NEAREST reads the wrong texel over most of the quad. That alone is
-  SH-3 (18 Fail; the 2D `nearest` cases, which sample a real 2D image,
-  pass).
-- **Taps reach the next layer.** The clamp margin is half a texel of
-  level 0. At levels >= 1 a bilinear footprint, and the TPU's own filter,
-  reach past the layer's edge into the next layer. `addrmode_w` is
-  CLAMP_TO_EDGE for everything but a native volume (`backend.rs:7278`):
-  the stacked image has no third axis to wrap. Together with SH-1's compare
-  after filtering, this is SH-4 (90 Fail, not QualityWarning: the second
-  try's any-outcome bound is broken by the wrong texels, not only by the
-  blend).
+Lines per family and filter (each cell is at most 18: six functions times
+three formats):
 
-At the tip `PVR_NATIVE_ARRAY_DEFAULT` is 1 (`src/shaderc/mod.rs:314`,
-since `02c5c9af`, 2026-11-27):
+| filter | 2d | cube | 2d_array |
+|---|---:|---:|---:|
+| nearest | 0 | 0 | 18 Fail |
+| linear | 0 | 0 | 18 Fail |
+| nearest_mipmap_nearest | 18 Fail | 0 | 18 Fail |
+| linear_mipmap_nearest | 0 | 0 | 18 Fail |
+| nearest_mipmap_linear | 12 Fail, 6 QualityWarning | 18 Fail | 18 Fail |
+| linear_mipmap_linear | 18 Fail | 18 Fail | 18 Fail |
+| **total** | 54 | 36 | 108 |
 
-- The shadow arm takes the native branch (`select.rs:1961-1965`). The
-  layer is an address, `base + clamp(floor(z + 0.5), 0, depth) * layer_size`
-  (`array_layer_addr`, `select.rs:4270`), which matches dEQP's -0.5..8
-  layer sweep with its clamp at both ends.
-- The image the TPU sees is one layer's 32x64 with its own 7-level chain
-  (`backend.rs:7083-7128`), so its REPEAT on u and v wraps inside the
-  layer and its filter never leaves it.
-- The draw binds that copy whenever the program's record says so
-  (`src/gl/draw.rs:5142-5156`, `native_array::copy`). Depth formats are
-  not excluded (`native_array.rs` `copyable`).
-- The PCF gathers take the same layer address (`pcf_taps(..., Some(addr),
-  ...)`, `select.rs:1964`).
+- **Compare function.** `always` and `never` pass everywhere (the 6 of 24
+  cases per cell that are not listed): the compare word is 7 or 0 and the
+  result does not depend on any texel (`select.rs:3396-3412`). The other
+  six functions fail together in every failing cell, with one exception:
+  in `2d.nearest_mipmap_linear` the `equal` and `not_equal` cases (2 x 3
+  formats) are `QualityWarning`, the other four functions `Fail`.
+- **Format.** No split. `depth_component16`, `depth_component32f` and
+  `depth24_stencil8` have the same verdict in every cell. The code reason:
+  depth is stored and sampled as floats whatever the internal format, and
+  the only format-dependent step is the clamp of the reference for a
+  fixed-point depth (bit 3 of sampler meta word 12, `select.rs:3388-3393`).
+- **Verdict.** 192 `Fail` ("Image verification failed": dEQP's low-precision
+  check failed too, `es3fTextureShadowTests.cpp:392-407`) and 6
+  `QualityWarning` ("Low-quality result": only the high-precision check
+  failed, `:408-410`).
 
-## 4. Fix design per sub-cause
+### 2.3 From the 288 of `ad2b5ed` to the 198 of `b25997e4`
 
-The fixes for all four sub-causes are on main. What is left is measuring
-them, one board question, and the off-arm.
+Between the two builds the PCF arms landed (`d7b2cf8b`, `919db72b`,
+`43af85d7`; `docs/notes/pvr-pcf.md`). At `ad2b5ed` the compare was made
+after the TPU's filter.
 
-### 4.1 SH-1 (90), SH-3 (18), SH-4 (90): fixed at `919db72b` / `02c5c9af`
+| at `ad2b5ed` | at `b25997e4` | lines | which |
+|---|---|---:|---|
+| QualityWarning | Pass | 90 | 2d linear and linear_mipmap_nearest (36); cube linear, nearest_mipmap_nearest and linear_mipmap_nearest (54) |
+| QualityWarning | Fail | 84 | 2d nearest_mipmap_nearest 18, nearest_mipmap_linear 12, linear_mipmap_linear 18; cube nearest_mipmap_linear 18, linear_mipmap_linear 18 |
+| QualityWarning | QualityWarning | 6 | 2d nearest_mipmap_linear, equal and not_equal |
+| Fail | Fail | 108 | 2d_array, every filter |
 
-No code change is designed. The expected board outcome is that the row-39
-rerun at `472630df` (board-d) shows 0 not-pass lines in
-`texture.shadow.2d.*` and `texture.shadow.2d_array.*`.
+So the PCF arms fixed the filters whose gathers happen to read LINEAR,
+unmipped sampler words, and made the others worse: a low-quality result
+became a wrong one. That is the pattern G-POINT and G-MIP explain.
 
-If lines remain, the next step depends on what remains:
+## 3. Code reasons
 
-- **SH-4 alone, NEAREST passing.** Compare the gather's level and the
-  levels the TPU walks. On the native array the descriptor's chain is the
-  copy's (`backend.rs:7106-7110`, `single` from `mip_filter` and
-  `mip_levels`), and the gather replaces the level.
-  `tests/es3_pvr_2darray.rs:700` (`array-tail-test`, 64x32x3, 7 levels) is the
-  host analogue to extend to 32x64x8.
-- **Only the D16 / D24S8 1.1 and -0.1 draws.** These are the reference
-  clamp. It is pinned by `tests/es3_pvr_shadow.rs:323`
-  (`the_filtered_depth_is_compared_by_the_samplers_op`, bit 3), so the fault
-  would be in the bind.
-- **With `DEQP_PVR_NATIVE_ARRAY=0`** (the A/B arm), SH-3 and SH-4 are
-  expected to stay Fail. The stacked layout cannot wrap T per layer without
-  doing REPEAT/MIRRORED_REPEAT in `array_uv` (a `fract` before the clamp,
-  per wrap mode from the descriptor). It also cannot keep a level >= 1
-  footprint in its layer without a per-level clamp margin. Neither is
-  planned: the stacked image is the fallback, and K6 (`es3_pvr_2darray.rs`
-  `the_stacked_path_cannot_address_the_smallest_levels_of_the_same_array`)
-  already rules it out for the smallest levels.
+### 3.1 What a shadow look-up is on this back end
 
-### 4.2 SH-2 (90): fixed at `43af85d7`, with one open board question
+`src/shaderc/online/powervr/select.rs:1931-1984`: the depth is sampled by
+the plain look-up, then the bilinear footprint is gathered (`pcf_taps`
+`:3511`, a cube's `pcf_cube_taps` `:3697`) and `shadow_compare` (`:3375`)
+compares each tap and weights the results. Which arm a pixel takes is read
+from sampler meta dword 13 at run time (`:3463-3467`); the back end writes
+that word in `shadow_filter_word` (`src/pvr/backend.rs:7308-7328`):
 
-`pvr-pcf.md` section 6 leaves open whether the TPU's cube gather returns
-the texel of the direction's own face as its first tap. `pcf_cube_taps`
-reads each texel by a gather a quarter texel past that texel's centre
-((i + 0.75)/n, (j + 0.75)/n), so that the first tap is the texel even if
-the TPU's footprint origin is (i, j). If the board still shows cube
-QualityWarnings while 2D passes, that assumption is the suspect.
+| dEQP filter (min, mag) | dword 13 | arm |
+|---|---|---|
+| nearest (NEAREST, NEAREST) | 0 | the TPU's one texel, compared |
+| linear (LINEAR, LINEAR) | `1` | gathers at level 0 |
+| nearest_mipmap_nearest (.., LINEAR) | `1\|4\|8` | gathers at the program's level, NEAREST within it |
+| linear_mipmap_nearest (.., LINEAR) | `1\|8` | gathers at the program's level |
+| nearest_mipmap_linear (.., LINEAR) | `1\|4\|16` | gathers at two levels, NEAREST within them |
+| linear_mipmap_linear (.., LINEAR) | `1\|16` | gathers at two levels |
 
-Design for that case: replace each one-texel gather in `pcf_cube_taps` by a
-plain NEAREST-style point read of the texel centre. That is a `smp` with
-`lodm` replace at the tap's level and the sampler's filter overridden to
-POINT, through the gather sampler words 16..19 that `tex_desc_sampler_lod`
-leaves unused (`pvr-2darray.md` 7.2; Mesa fills them at
-`pvr_arch_sampler.c:220-232`). The back end packs words 16..19 as words
-8..9 with min/mag POINT and `mipfilter` off. The selector reads the texel
-value from lane 0 of a normal sample instead of `sbmode` rawdata. That
-costs one extra sampler state of four dwords per bound texture, nothing in
-the GL core, and changes only `src/pvr/backend.rs` (`tex_desc_sampler_lod`)
-and `select.rs` (`pcf_cube_taps`).
+dEQP's mipmap cases all magnify with LINEAR
+(`es3fTextureShadowTests.cpp:1044-1049`), so `ba2cc7d3` ("a
+nearest_mipmap_nearest depth-compare sampler takes its own filter word"),
+which changes the word only when both filters are NEAREST, moves none of
+these cases.
+
+### 3.2 G-POINT and G-MIP: the gathers read the texture's own sampler words
+
+**What the code does.** Every `smp` the program emits, gathers included,
+takes its sampler state from dword 8 of the descriptor:
+`src/shaderc/online/powervr/chain.rs:2222-2230`, third source
+`shared(TEX_DESC_DWORDS * slot + 8)`, with no test of `gather`. Dwords
+8..9 are the texture's GL filters
+(`src/pvr/backend.rs:7283-7285`):
+
+```text
+magfilter: filter(t.linear_filter)
+minfilter: filter(t.min_linear)
+mipfilter: levels > 1 && t.mip_filter == 2
+```
+
+The descriptor's gather words 16..19 are never written
+(`src/pvr/backend.rs:6853-6855` and `:9091`: "gather sampler 16..19
+(unused)"). `docs/notes/pvr-pcf.md` section 4 states the choice: "The
+gather reads the texture's own sampler words (8..11): the descriptor's
+gather words 16..19 stay unused, as Mesa's gather sampler copies the main
+sampler's address modes anyway".
+
+**What Mesa does.** The gather sampler copies more than the address
+modes. `pvr_arch_sampler.c:220-232`:
+
+```c
+/* Setup gather sampler. */
+ROGUE_TEXSTATE_SAMPLER_WORD0_unpack(&sampler->descriptor.words[0], &word0);
+word0.mipfilter = false;
+word0.minfilter = ROGUE_TEXSTATE_FILTER_LINEAR;
+word0.magfilter = ROGUE_TEXSTATE_FILTER_LINEAR;
+ROGUE_TEXSTATE_SAMPLER_WORD0_pack(&sampler->descriptor.gather_words[0], &word0);
+memcpy(&sampler->descriptor.gather_words[1], &sampler->descriptor.words[1], ...);
+```
+
+and a `tg4` loads those words, not the main ones: `pco_nir_tex.c:516-521`
+(`nir_load_smp_state_pco(..., .flags = tex->op == nir_texop_tg4)`) and
+`pco_trans_nir.c:1719-1723` ("Gather sampler words come after standard
+sampler state and metadata", an offset of 4 + 4 dwords past the sampler
+words, which is dword 16 of the combined descriptor). So the only raw-data
+`smp` Mesa attests is one whose sampler is LINEAR both ways with
+`mipfilter` clear. A raw-data `smp` through a POINT filter or with
+`mipfilter` set is outside what Mesa drives, and this back end issues
+exactly those.
+
+**Why the filter chosen matters.** The TPU picks between `minfilter` and
+`magfilter` from the clamped LOD: at most 0 magnifies, above 0 minifies
+(`pvr_arch_sampler.c:88-97`, the same rule `src/pvr/backend.rs:7250-7258`
+relies on). A gather replaces the LOD with the level the program picked
+(`select.rs:3572`, `:3797`), so a gather at level 0 uses `magfilter` and a
+gather at level 1 or more uses `minfilter`.
+
+- **G-POINT.** With a `NEAREST_MIPMAP_*` filter, `minfilter` is POINT. A
+  2D gather at level 1 or more is then a POINT sample that the program
+  reads as four texels: (i0, j0), (i1, j0), (i0, j1), (i1, j1)
+  (`select.rs:3584`). The program picks one of the four by rounding the
+  weights (`:3455-3457`), so it reads registers a POINT sample is not
+  attested to fill.
+  A **cube** does not have this cause: each cube tap is a gather of its
+  own, placed a quarter texel past one texel's centre, and only its first
+  register is used (`select.rs:3765-3809`). A POINT sample at that point
+  returns that texel. That is why `cube.nearest_mipmap_nearest` passes
+  while `2d.nearest_mipmap_nearest` fails.
+- **G-MIP.** With a `*_MIPMAP_LINEAR` filter, `mipfilter` is set. A raw
+  gather with `mipfilter` set reads two levels; which registers the
+  footprint of the named level arrives in is not attested. Both the 2D
+  gather and the cube's one-texel gathers fail.
+
+### 3.3 The reading against the board, row by row
+
+Sampler words 8..9 for dEQP's filters, the gathers the program uses, and
+the verdict of `b25997e4` for 2d and cube (2d_array is stacked there,
+section 3.5):
+
+| filter | minfilter | magfilter | mipfilter | gather as Mesa's? | 2d | cube |
+|---|---|---|---|---|---|---|
+| nearest | POINT | POINT | 0 | no gather used (word 0) | Pass | Pass |
+| linear | LINEAR | LINEAR | 0 | yes | Pass | Pass |
+| linear_mipmap_nearest | LINEAR | LINEAR | 0 | yes | Pass | Pass |
+| nearest_mipmap_nearest | POINT | LINEAR | 0 | no: POINT at level 1 and above | **Fail** | Pass (first tap only) |
+| nearest_mipmap_linear | POINT | LINEAR | 1 | no: POINT and mipfilter | **Fail / QW** | **Fail** |
+| linear_mipmap_linear | LINEAR | LINEAR | 1 | no: mipfilter | **Fail** | **Fail** |
+
+Every row whose gathers read words equal to Mesa's gather words passes, in
+both families. Every row whose gathers read something else fails, except
+the cube under POINT alone, where only the first tap is used.
+
+What the passing rows also establish, on the board:
+
+- the compare word, the reference clamp and the per-texel weighting
+  (linear);
+- the program's level of detail and nearest-level pick, and a gather at a
+  replaced level above 0 (linear_mipmap_nearest; Mesa itself gathers only
+  at level 0, `pco_nir_tex.c:645-649`);
+- the seamless cube footprint and the TPU's first gather tap on a cube
+  (cube linear and linear_mipmap_nearest), which `pvr-pcf.md` section 6
+  left open.
+
+So neither the level of detail nor the level pick is a likely second
+cause for G-MIP: the same arithmetic passes under `*_MIPMAP_NEAREST`, and
+the 2D quad's coordinates are affine, so its level of detail is one
+constant.
+
+### 3.4 What this reading does not explain or prove
+
+- It is not measured. No record says what a raw-data `smp` returns
+  through a POINT filter or with `mipfilter` set. The proof is the board
+  run after the fix of section 4.
+- The 6 `QualityWarning` lines (`2d.nearest_mipmap_linear`, `equal` and
+  `not_equal`): why these two functions pass dEQP's low-precision check
+  while the same functions fail under `2d.nearest_mipmap_nearest` is not
+  explained. With `equal` and `not_equal` only texels at exactly 0.0 or
+  1.0 can match the reference (`es3fTextureShadowTests.cpp:275-276`), so
+  far fewer pixels depend on which texel was read; that is a likely
+  reason, not a derived one.
+- The host tests cannot see this cause. The byte model returns four
+  texels for any raw-data `smp` without reading the sampler words
+  (`tests/usc_exec/mod.rs:969`, `gather_model` `:1833`), so
+  `tests/es3_pvr_pcf.rs` and `tests/es3_pvr_pcf_cube.rs` pass for every
+  filter word. Section 5 closes that gap.
+
+### 3.5 A-STACK: the stacked 2D array
+
+`b25997e4` does not hold `02c5c9af`, and its board stage could not switch
+the arm (`0ddd88e3`'s message), so all 108 2d_array lines ran on the
+stacked image. There the look-up goes through `array_uv`
+(`select.rs:4199-4244`):
+
+```text
+v  = clamp(c.y, 0.5 / h, 1.0 - 0.5 / h)
+uv = (c.x, (v + l) / layers)
+```
+
+T is clamped into the layer, so `GL_REPEAT` on T becomes a clamp. Every
+dEQP case uses REPEAT on both axes with coordinates far outside [0, 1]
+(`es3fTextureShadowTests.cpp:1140-1141`; origins such as (-1.0, -2.7) and
+(-1.5, -1.1), `:884-891`). The stacked PCF arm gathers at the same
+clamped coordinate (`select.rs:1966-1977`). This is the same cause as
+A-WRAP of `docs/notes/pvr-texture-functions-es3.md` and it is independent
+of the filter, which is why NEAREST fails too.
+
+**Fixed at `02c5c9af`** (`PVR_NATIVE_ARRAY_DEFAULT = 1`,
+`src/shaderc/mod.rs:314`). The native arm samples one layer by address
+override and leaves both wraps to the TPU: the plain look-up, and the PCF
+arm `select.rs:1961-1965` (`pcf_taps` with the layer address, `tao` on
+each gather, `:3558-3565`). The 32x64x8 array is a power of two, so K4
+(`docs/notes/pvr-npot-array-levels.md`) does not apply.
+
+After `02c5c9af` a 2d_array look-up is a 2D look-up plus the layer
+address, with the same sampler words. So it is expected to follow the
+`2d` column of section 3.3:
+
+- nearest, linear, linear_mipmap_nearest (54): pass.
+- nearest_mipmap_nearest (18): G-POINT.
+- nearest_mipmap_linear, linear_mipmap_linear (36): G-MIP (and G-POINT
+  for the first).
+
+This is host-only: `tests/pvr_array_native_cases.rs` covers
+`texture.shadow.2d_array` on the native arm in the byte model. The board
+has not run 2d_array shadows on the native arm in a record that is in the
+tree at `7183f671`.
+
+## 4. Fix design (G-POINT and G-MIP; one change)
+
+Do what Mesa does: a gather sampler in dwords 16..19, read by every
+gather.
+
+### 4.1 `src/pvr/backend.rs`: write the gather words
+
+In `tex_desc_sampler_lod` (`:7237`), after words 8 and 9 are packed
+(`:7262-7291`), pack a second `ROGUE_TEXSTATE_SAMPLER_WORD0` from the same
+fields with three changes, and store it in `w[16..18]`:
+
+```text
+magfilter: ROGUE_TEXSTATE_FILTER_LINEAR
+minfilter: ROGUE_TEXSTATE_FILTER_LINEAR
+mipfilter: false
+```
+
+`dadjust`, `minlod`, `maxlod` and the three address modes stay as in
+word 0, as in Mesa (`pvr_arch_sampler.c:222-228`). Keeping `maxlod` is
+required: the program's gathers name levels up to `levels - 1`.
+
+Dwords 18..19 are a copy of sampler word 1, dwords 10..11, as Mesa's
+`memcpy` (`pvr_arch_sampler.c:230-232`). The only writer of 10..11 is the
+native cube's `cemedge_dontfilter` under `REPORT_ES2`
+(`src/pvr/backend.rs:7072-7080`); it writes 18..19 with the same two
+values. In an ES 3.0 build 10..11 and 18..19 both stay zero.
+
+Then correct the two comments that say "gather sampler 16..19 (unused)"
+(`:6853-6855`, `:9091`).
+
+With `mipfilter` clear the TPU rounds the replaced level to the nearest
+one. That is the configuration `linear_mipmap_nearest` already passes
+with on the board (section 3.3), level above 0 included.
+
+### 4.2 `src/shaderc/online/powervr/chain.rs`: gathers read dword 16
+
+At `:2222-2230`, the sampler-state source becomes
+
+```text
+shared(TEX_DESC_DWORDS * slot + if gather { 16 } else { 8 })
+```
+
+as `pco_trans_nir.c:1719-1723` offsets a `tg4`'s sampler state.
+`TEX_DESC_DWORDS` is already 20 (`chain.rs:1873`,
+`src/pvr/backend.rs:1596`), so the descriptor block does not grow.
+`verify.rs` (`check_smp`, `:375`) and the listing must accept the new
+source for a gather.
+
+Nothing changes in `select.rs`: dword 13 still tells the program the GL
+filter, and the program still does the NEAREST-within-level and
+level-blend arithmetic itself. The plain look-up keeps dword 8.
+
+The cube's one-texel gathers move to the LINEAR gather sampler too. They
+already pass on the board under LINEAR words (cube linear,
+linear_mipmap_nearest), so `cube.nearest_mipmap_nearest` keeps passing.
+
+### 4.3 Files that move with it
+
+- `docs/notes/pvr-pcf.md` section 4 ("The gather is a `smp`") and
+  `docs/es3/pvr-2darray.md` section 7.2 state that the gather reads words
+  8..11; they follow the change.
+- Pinned programs and fixtures that list a shadow program's `smp` sources
+  are regenerated in the same commit (CLAUDE.md, generated files).
+- **`src/gl`: no change.** `GlesTextureBind` already carries
+  `linear_filter`, `min_linear`, `mip_filter`, `mip_levels`, the wraps and
+  `compare_op`; the fix uses nothing else.
+
+### 4.4 What to expect after it
+
+- The 144 open lines become Pass or `QualityWarning`. A `QualityWarning`
+  is possible where the program's level of detail differs from dEQP's by
+  more than `lodBits` 6 (2d, 2d_array) or 5 (cube) allow under a
+  `*_MIPMAP_LINEAR` filter (`es3fTextureShadowTests.cpp:375-381`,
+  `:692-698`); the blend weight between two levels was never measured on
+  the board, because every case that blends fails today.
+- If the mipmap-linear cases still fail after the change, the next thing
+  to read is the blend weight `t` (`select.rs:3649-3670`), with the
+  board's rendered and reference images of one failing case.
+
+### 4.5 The 2d_array sub-causes
+
+No design is needed beyond section 4 and `02c5c9af`:
+
+- A-STACK alone (54): fixed at `02c5c9af`; the board run confirms it.
+- A-STACK + G-POINT (18), A-STACK + G-MIP (36): the fix of sections 4.1
+  and 4.2 covers the native array's gathers, which go through the same
+  `chain.rs` group. The stacked arm stays as it is (it is not the
+  default).
 
 ## 5. Host tests to add
 
-HOST-ONLY: a host draw reads back black, so these pin programs, words and
-the byte model, as `tests/es3_pvr_pcf.rs` does. Feature set, as those
-tests: `--no-default-features --features host-test,gpu-powervr,shaderc-online`.
+Feature set of each test: the one in its header
+(`--no-default-features --features host-test,gpu-powervr,shaderc-online`
+for the three files below).
 
-| sub-cause | test (new file) | what it pins |
+| sub-cause | test | what it pins |
 |---|---|---|
-| SH-3, SH-4 | `tests/es3_pvr_shadow_deqp_array.rs` | dEQP's own 2D-array geometry: a 32x64x8, 7-level depth array, GL_REPEAT, the six `ES3:883-889` quads (texture coordinates from (oX, oY) to (oX + sX, oY + sY), the layer from -0.5 to 8). The compiled `texture(sampler2DArrayShadow, vec4)` program runs in `tests/usc_exec` over `texture_descriptor` of the `GLES_TEXTYPE_2D_ARRAY_TWIDDLED` bind, for all six dEQP filters, against texref's `sample_layer_compare`. With the native array off, the same draws differ from texref (pins the SH-3 reason: REPEAT on T lost) |
-| SH-1 | the same file's 2D part, or a case in `tests/es3_pvr_pcf.rs` | dEQP's 32x64 7-level texture and its six `ES3:288-294` lod/offset rows (coordinates past one REPEAT period), for the five blending filters with LINEAR magnification. Today's tests use a 16x8, 5-level chain |
-| SH-2 | a case in `tests/es3_pvr_pcf_cube.rs` | dEQP's 32-texel, 6-level cube at the six `ES3:570-591` rows (all six faces), against `sample_cube_compare`. If section 4.2's point-read design is taken, its shape test (one `smp` per tap without `sbmode` rawdata, sampler words 16..19 POINT) |
-| all | `src/pvr/backend.rs` unit test next to `the_shadow_filter_is_sampler_meta_word_1` (`:12165`) | word 13 for dEQP's exact six (min, mag) pairs over 7 and 6 levels: `0`, `1`, `1|4|8|top`, `1|8|top`, `1|4|16|top`, `1|16|top`. This pins that `ba2cc7d3` leaves dEQP's nearest_mipmap_nearest word unchanged |
+| G-POINT, G-MIP | `src/pvr/backend.rs` unit test `the_gather_sampler_is_linear_and_unmipped`, beside `the_shadow_filter_is_sampler_meta_word_1` (`:12165`) | For the six minification filters times the two magnification filters over six levels: dwords 16..17 unpack to `minfilter` and `magfilter` LINEAR, `mipfilter` false; `addrmode_u/v/w`, `dadjust`, `minlod` and `maxlod` equal those of dwords 8..9; dwords 18..19 equal 10..11; dwords 8..9 are unchanged by the fix. |
+| G-POINT, G-MIP | `tests/es3_pvr_pcf.rs`: a shape test `gathers_read_the_gather_sampler` | In the compiled 2D, native-array and stacked-array shadow programs, every `smp` with `sbmode` rawdata names shared register `20 * slot + 16` as its sampler state and the plain sample names `20 * slot + 8`. |
+| G-MIP (cube) | `tests/es3_pvr_pcf_cube.rs`: the same shape test | The eight one-texel gathers name dword 16, the plain sample dword 8, on the native cube and the stacked one. |
+| G-POINT, G-MIP | `tests/usc_exec/mod.rs`: the byte model reads the sampler words of a gather | A raw-data `smp` whose sampler words (the source the instruction names, from the test's descriptor) say POINT for the filter the replaced level selects, or have `mipfilter` set, is an error ("a gather through a sampler Mesa never gathers with"). The existing filter sweeps of `es3_pvr_pcf.rs` and `es3_pvr_pcf_cube.rs` then fail without sections 4.1 and 4.2 and pass with them. This is the revert check; it needs the tests to hand the model real descriptors (`texture_descriptor`) for each filter word. |
+| A-STACK + G-POINT, A-STACK + G-MIP | `tests/pvr_array_native_cases.rs`: the `texture.shadow.2d_array` case over the six dEQP filters | On the native arm, with the stricter model: 32x64x8, REPEAT both ways, coordinates outside [0, 1], the result against `texref.rs` `sample_layer_compare` for each filter. |
+| A-STACK (fixed) | none to add | `tests/pvr_array_native_cases.rs` already covers the native shadow look-up; `tests/es3_pvr_shadow.rs` the stacked one. |
 
-## 6. src/gl changes
+The stricter byte model is the test that would have caught this before
+the board did. It encodes a rule of evidence, not of hardware: a raw-data
+`smp` is only trusted in the one sampler configuration Mesa drives.
 
-None is needed for any T-SHADOW sub-cause. `compare_op` and
-`texture_fixed_depth` (`src/gl/draw.rs:785`, `:799`) already give the
-compare function, the compare mode and the fixed-point clamp. The native
-array copy (`draw.rs:5142-5156`) already serves depth arrays.
+## 6. Board check
 
-Seen on the way, not a T-SHADOW cause (dEQP's shadow group sets the filters
-on the texture and binds no sampler object): the native array copy and the
+After the fix, run the tree row that holds `texture.shadow` (row 39 at
+`7183f671`; item gen-resplit may split it) and compare per filter with
+section 2.2. The expectations to check, in order:
+
+1. 2d_array nearest, linear, linear_mipmap_nearest pass at any build that
+   holds `02c5c9af`, before the fix (A-STACK alone). A build at `472630df`
+   holds `02c5c9af` but not the fix: it should show 144 lines, as
+   section 1 says.
+2. With the fix: no `Fail` in `texture.shadow`.
+3. `cube.nearest_mipmap_nearest` and the six passing rows of section 3.3
+   stay Pass.
+
+## 7. The first version's SH-1 to SH-4
+
+| first version | lines at `ad2b5ed` | here |
+|---|---:|---|
+| SH-1, `2d.*` QualityWarning, "fixed at `919db72b`" | 90 | 36 pass at `b25997e4` (linear, linear_mipmap_nearest). 54 do not: G-POINT and G-MIP |
+| SH-2, `cube.*` QualityWarning, "fixed at `43af85d7`" | 90 | 54 pass at `b25997e4`. 36 do not: G-MIP |
+| SH-3, `2d_array.nearest.*` Fail, "fixed at `02c5c9af`" | 18 | A-STACK, unchanged: fixed on the host, not in `b25997e4` |
+| SH-4, `2d_array` blending filters Fail, "fixed at `02c5c9af` + `919db72b`" | 90 | A-STACK for all; 54 of them (the three filters of section 3.5) keep G-POINT or G-MIP on the native arm |
+
+The first version reasoned from the host tests, which cannot see which
+sampler words a gather reads (section 3.4). Two things it settled stay
+true and are used above: `ba2cc7d3` and `349f989f` do not move these cases
+(section 3.1), and no `src/gl` change is needed.
+
+Its board question for the cube (does the TPU's cube gather return the
+direction's own texel as its first tap, `pvr-pcf.md` section 6) is answered
+by the board: cube linear and linear_mipmap_nearest pass (section 3.3). Its
+fallback design for that question, a POINT read through words 16..19, is
+dropped: section 4 gives those words Mesa's LINEAR gather sampler instead.
+
+Seen by the first version and still open, not a T-SHADOW cause (dEQP's
+shadow group binds no sampler object): the native array copy and the
 native cube copy decide `single` from the texture's own filters
-(`draw.rs:5146` and `:5115`, `sampling_fields(t)`). A bound sampler object
-replaces those filters only afterwards (`draw.rs:5166`). With a sampler
-object whose mipmap filter differs from the texture's, the copy's chain and
-the descriptor's `mip_filter` / `mip_levels` can disagree. That is for the
-planner, not this note.
+(`src/gl/draw.rs:5146`, `:5115`, `sampling_fields(t)`), and a bound sampler
+object replaces those filters only afterwards (`src/gl/draw.rs:5166`). With
+a sampler object whose mipmap filter differs from the texture's, the
+copy's chain and the descriptor's `mip_filter` / `mip_levels` can disagree.
+That is a `src/gl` item for the planner.
