@@ -4,17 +4,19 @@
 
 Forecast of the glmark2-es2 run of the `gpu-mali` back end on the
 NanoPC-T6 (issues #20, #7, #33), made on the host from the compiler's
-verdicts, current at main `b08baac7` (2026-11-25). **16 of 33 scenes
-compile-clean, 17 are refused.** Nothing here was rendered: a board run
-confirms or refutes it. The board's record is `tools/cts/RESULTS.md`
-(section "Mali: NanoPC-T6 glmark2-es2"); this note holds the design and the
-causes, not the results of a session.
+verdicts. It is current at main `22744a20` (2026-11-29) with the
+fragment negated-product lowering on top
+(docs/notes/mali-fs-neg-products.md). **23 of 33 scenes compile-clean, 10
+are refused.** Nothing here was rendered: a board run confirms or refutes
+it. The board's record is `tools/cts/RESULTS.md` (section "Mali: NanoPC-T6
+glmark2-es2"). This note holds the design and the causes, not the results
+of a session.
 
 - **Verdicts**: `tests/fixtures/mali_glmark2_verdicts.txt`, pinned by
   `tests/mali_glmark2_corpus.rs` (the first refusal of every shader and
-  program; the test fails if one moves back). The fixture last changed in
-  `17a30a20`; no commit since touches it, `src/mali/**` or
-  `src/shaderc/online/mali/**`.
+  program; the test fails if one moves back). The fixture was rewritten
+  with the negated-product lowering. That lowering moved phong `8a64`, cel
+  `fea0` and refract `3fae` from ARITH_CONST to their next refusal.
 - **glmark2** `22c527cb0556f3a1ac4445aaa52cc532760928d5` (2023.01), the
   commit `tools/hostharness/glmark2/run.sh` pins. Its shader corpus is
   GPL-3.0 text and is never committed.
@@ -33,66 +35,106 @@ causes, not the results of a session.
    link. A scene is compile-clean when every shader it uses compiles and
    every program it links builds; that says nothing about the picture.
 2. **The glmark2 view**: the Mali host harness,
-   `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-mali mali`,
-   run on all 33 scenes at `eacc70f5` (an ancestor of `b08baac7` with the
-   same fixture and the same `src/mali`). It runs the GL core, the online
-   compiler and the back end's command generation; no stream is executed.
-   Its first refusal per scene agrees with the fixture. (The committed
-   `tools/hostharness/glmark2/FINDINGS-mali-allscenes.md` still reads 14
-   clean scenes; a run without `GM2_WRITE=0` rewrites it.)
+   `tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-mali mali`,
+   run on all 33 scenes with the negated-product lowering. It runs the GL
+   core, the online compiler and the back end's command generation; no
+   stream is executed. It found the same 23 clean scenes, and its first
+   refusal per scene agrees with the fixture
+   (`tools/hostharness/glmark2/FINDINGS-mali-allscenes.md`, rewritten by
+   that run).
 
 ## 1. By scene
 
-Re-measured at `5a24fedb` (main, 2026-11-28, after the vsuarr and vsunif items; the verdicts equal those at `14e7a742`; host only, glmark2 `22c527cb`,
-`GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
+Re-measured at `22744a20` (main, 2026-11-29) with the negated-product
+lowering on top (the verdicts before it equal those at `5a24fedb`; host
+only, glmark2 `22c527cb`,
+`tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
 all 33 scenes). `clean` = every shader compiles; that says nothing about the
 picture. The codes are section 2's. A stage gives its first refusal only.
 
 | # | scene | verdict | first refusal per shader |
 |---|---|---|---|
-| 0-6, 9, 12-19 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer` | **clean** | — |
-| 7 | `shading:shading=phong` | refused | FS `8a64` `ARITH_CONST` |
-| 8 | `shading:shading=cel` | refused | FS `fea0` `ARITH_CONST` |
-| 10 | `bump:bump-render=normals` | refused | FS `487d` `TEX_SWIZZLE` |
+| 0, 1 | `build:use-vbo=false`, `=true` | **clean** | — |
+| 2, 3, 4 | `texture:texture-filter=nearest`, `linear`, `mipmap` | **clean** | — |
+| 5 | `shading:shading=gouraud` | **clean** | — |
+| 6 | `shading:shading=blinn-phong-inf` | **clean** | — |
+| 7 | `shading:shading=phong` | refused | FS `8a64` `FRAGCOLOR_LANE` |
+| 8 | `shading:shading=cel` | refused | FS `fea0` `FS_OPERAND` |
+| 9 | `bump:bump-render=high-poly` | **clean** | — |
+| 10 | `bump:bump-render=normals` | refused | FS `487d` `TEX_LANES` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
-| 20 | `ideas:speed=duration` | refused | FS `c565` `FS_OPERAND` |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` (3x3) | **clean** | — |
+| 13 | `effect2d:kernel=1,1,1,1,1;…` (5x5) | **clean** | — |
+| 14 | `pulsar:quads=5:texture=false:light=false` | **clean** | — |
+| 15 | `desktop:…:effect=blur:…` | **clean** | — |
+| 16 | `desktop:windows=4:effect=shadow` | **clean** | — |
+| 17, 18, 19 | `buffer:…` (map, subdata, map with interleave) | **clean** | — |
+| 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
 | 21 | `jellyfish` | refused | VS `08a2` `ARITH_CONST` |
-| 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26`, `e043`, `bdfd`, `bbba`, `8c86` `TEX_MULTI` |
+| 22 | `terrain` | refused | FS `1637` `ARITH`; FS `4d26`, `8c86`, `bbba`, `bdfd`, `c549`, `e043` `TEX_MULTI` |
 | 23 | `shadow` | refused | FS `cf4b` `FRAGCOLOR_LANE` |
-| 24 | `refract` | refused | FS `3fae` `ARITH_CONST` |
-| 25-31 | `conditionals`, `function`, `loop` (all but 32) | **clean** | — |
+| 24 | `refract` | refused | FS `3fae` `TEX_MULTI` |
+| 25, 26, 27 | `conditionals:…` (0/0, 0/5, 5/0 steps) | **clean** | — |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | **clean** | — |
+| 29 | `function:…:fragment-complexity=medium` | **clean** | — |
+| 30 | `loop:…:fragment-loop=false` | **clean** | — |
+| 31 | `loop:…:fragment-uniform=false` | **clean** | — |
 | 32 | `loop:…:fragment-uniform=true` | refused | FS `3678` `LOOP_FP16` |
 
-**Compile-clean (23)**: 0-6, 9, 12-19, 25-31. **Refused (10)**: 7, 8, 10, 11,
-20, 21, 22, 23, 24, 32. Against the measurement at `b08baac7` (16 clean)
-scenes 2, 3, 4, 6, 9, 12 and 29 moved to clean (`NONFINITE_CONST`,
-`TEX_COORD`, the `3c3d` look-up and `FRAGCOORD_FP16` are lowered); scene 10's
-refusal is now `TEX_SWIZZLE`, 11's `TEX_MULTI`, 20's `FS_OPERAND`, 23's
-`FRAGCOLOR_LANE`; no shader moved back. In the glmark2 run the nine refused
-scenes other than terrain end with exit status 3 at `Failed to add fragment
-shader` (`vertex` for 21); terrain gets past its refusals and ends with exit status 139 (SIGSEGV in glmark2 itself) with no scene-end line.
+**Compile-clean (23)**: 0, 1, 2, 3, 4, 5, 6, 9, 12, 13, 14, 15, 16, 17, 18,
+19, 25, 26, 27, 28, 29, 30, 31. **Refused (10)**: 7, 8, 10, 11, 20, 21, 22,
+23, 24, 32. Shaders not named in a row compile. Every program of a scene
+whose two stages compile also links (31 of 31 pairs). Against the previous
+table (16 clean at `b08baac7`), the lowerings since moved 2, 3, 4, 6, 9, 12
+and 29 to clean. No shader moved back.
+
+On the board the 23 clean scenes are the only ones that put a command
+stream of their own on the GPU. The 10 refused scenes stop in glmark2's
+setup at `Failed to add vertex|fragment shader`, draw nothing and cannot
+fault the GPU. terrain (22) aborted in glmark2 itself after its refusals
+on the board (`tools/cts/RESULTS.md`).
 
 ## 2. The causes still open
 
 The message is `MaliError::message`'s text
-(`src/shaderc/online/mali/mod.rs`).  **Alone**: scenes whose only remaining
-family it is (as far as the first refusal shows; a lowering can uncover a
-later one).
+(`src/shaderc/online/mali/mod.rs`). **Alone**: scenes whose only remaining
+family it is, so lowering it alone makes them clean. A lowering can uncover
+a later refusal behind the first. The ARITH_CONST lowering of phong, cel
+and refract did exactly that (docs/notes/mali-fs-neg-products.md).
 
-| code | message (start) | shaders | scenes | alone |
+| code | message | shaders | scenes | alone |
 |---|---|---|---|---:|
-| `ARITH_CONST` | a constant product in a shape Mesa's algebraic rules move or fold | FS `8a64` `fea0` `3fae`; VS `08a2` | 7, 8, 21, 24 | 3 (7, 8, 24) |
-| `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `e043` `bdfd` `bbba` `8c86` | 11, 22 | 1 (11) |
-| `TEX_SWIZZLE` | a texture result's lanes other than its own pairs in order | FS `487d` | 10 | 1 |
-| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `c565` | 20 | 1 |
-| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `cf4b` | 23 | 1 |
-| `LOOP_FP16` | a loop Mesa keeps (a run-time bound) in a mediump fragment shader | FS `3678` | 32 | 1 |
-| `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
+| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet | FS `8a64` `1aca` `cf4b` | 7, 20, 23 | 2 (7, 23) |
+| `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet | FS `77c5` `3fae` `4d26` `8c86` `bbba` `bdfd` `c549` `e043` | 11, 22, 24 | 2 (11, 24) |
+| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet | FS `fea0` `c565` | 8, 20 | 1 (8) |
+| `TEX_LANES` | a texture result's lanes other than its own pairs in order (a swizzle, a lane alone) is not lowered yet | FS `487d` | 10 | 1 |
+| `ARITH_CONST` | a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet | VS `08a2` | 21 | 1 |
+| `LOOP_FP16` | a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet | FS `3678` | 32 | 1 |
+| `ARITH` | arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet | FS `1637` | 22 | 0 |
 
-Order of scenes unblocked (greedy, arithmetic of the table, not a
-measurement): `ARITH_CONST` 7, 8, 24 (26 clean); `TEX_MULTI` 11 (27);
-`TEX_SWIZZLE` 10 (28); `FS_OPERAND` 20 (29); `FRAGCOLOR_LANE` 23 (30);
-`LOOP_FP16` 32 (31); then 21 (`08a2`) and 22 (`ARITH` and `TEX_MULTI`) for 33.
+Two scenes need more than one family: 20 needs `FRAGCOLOR_LANE` (`1aca`)
+and `FS_OPERAND` (`c565`); 22 needs `ARITH` (`1637`) and `TEX_MULTI`.
+
+**Order of scenes unblocked** (greedy; this is the arithmetic of the table,
+not a measurement):
+
+| step | family | scenes made clean | clean after |
+|---:|---|---|---:|
+| — | now | 23 scenes | 23 |
+| 1 | `FRAGCOLOR_LANE` | 7, 23 | 25 |
+| 2 | `TEX_MULTI` | 11, 24 | 27 |
+| 3 | `FS_OPERAND` | 8, then 20 with step 1 | 29 |
+| 4 | `TEX_LANES` | 10 | 30 |
+| 5 | `ARITH_CONST` `08a2` | 21 | 31 |
+| 6 | `LOOP_FP16` | 32 | 32 |
+| 7 | `ARITH` `1637`, with step 2 | 22 (`terrain`) | 33 |
+
+The setup and draw causes of the board run (D-DEPTHONLY, D-NPOTMIP,
+D-DEPTHTEX; `tools/cts/RESULTS.md`) are not compile verdicts and are not in
+these tables. D-DEPTHONLY is lowered on main
+(`mali::backend::DRAWS_WITHOUT_COLOUR` is true;
+docs/notes/mali-depth-only.md). The board record predates that and has not
+been redone.
 
 ## 3. What the host harness shows past the compiler
 

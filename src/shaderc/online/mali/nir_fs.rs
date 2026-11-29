@@ -1966,6 +1966,34 @@ impl<'s> Fs<'s> {
         Ok(Val::Lane(id, 0))
     }
 
+    /// `(a, b)` of a product `fneg(a) * fneg(b)`: nir_opt_algebraic.py:2387
+    /// moves each fneg out of the product and :361 folds the two, before
+    /// the late fusion makes a dot product's `ffma` chain (gm2_cprod_1's
+    /// `dot(-v, -v)`: `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`, no `.neg`).
+    /// Any other pair is returned as it is.
+    fn strip_neg_pair(&self, x: Val, y: Val) -> (Val, Val) {
+        match (self.alu_of(x), self.alu_of(y)) {
+            (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
+            _ => (x, y),
+        }
+    }
+
+    /// The two factors of a lane of a dot product's `ffma` chain, as
+    /// Mesa's rules leave them: the product `fmul(x, y)` first, so
+    /// nir_opt_algebraic.py:2387 makes `fmul(fneg(a), b)` or `fmul(b,
+    /// fneg(a))` `fneg(fmul(a, b))` (the fneg's operand first), and the
+    /// fusion `ffma(fneg(a), b, c)`: the negated factor first
+    /// (gm2_cprod_3's `refract`, `dot(n, -e)`: `FMA.v2f16 r4, r0.neg.h11,
+    /// r2.h11, r4^.neg.h00`); both negated, neither ([`Fs::strip_neg_pair`]).
+    fn dot_factors(&self, x: Val, y: Val) -> (Val, Val) {
+        let neg = |v: Val| matches!(self.alu_of(v), Some((Alu::Fneg, _)));
+        match (neg(x), neg(y)) {
+            (true, true) => self.strip_neg_pair(x, y),
+            (false, true) => (y, x),
+            _ => (x, y),
+        }
+    }
+
     /// Lane `v` is one the walk made alone from a split pair ([`Fs::split`]).
     fn is_split(&self, v: Val) -> bool {
         v != Val::Undef && self.split[..self.nsplit].contains(&v)
@@ -2033,12 +2061,23 @@ impl<'s> Fs<'s> {
             /* `* -1.0` is an fneg (nir_opt_algebraic.py:296) */
             (AluOp::Fmul, Rule::Negate) => self.neg(if cx { y } else { x }, at),
             /* `fmul(fneg(a), b)` is `fneg(fmul(a, b))` (nir_opt_algebraic.py:2387) */
-            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => Err(MaliError::ArithConstant),
+            /* the rule twice: `fmul(fneg(a), fneg(b))` is `fneg(fneg(fmul(a,
+             * b)))`, which is `fmul(a, b)` (nir_opt_algebraic.py:2387, then
+             * :361's `fneg(fneg(a))`; gm2_cprod_1's `dot(-v, -v)` of
+             * `normalize(-vp.xyz)`: `FMA.v2f16 r2, r1.h00, r1.h00, 0x0.neg`
+             * of the positive z lane) */
+            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => {
+                let (a, b) = self.strip_neg_pair(x, y);
+                self.node(Alu::Fmul, [a, b, Val::Undef], at)
+            }
             (AluOp::Fmul, _) if neg(self, x) || neg(self, y) => {
                 let (n, other) = if neg(self, x) { (x, y) } else { (y, x) };
                 let Some((_, [inner, ..])) = self.alu_of(n) else { return Err(MaliError::Defect(Defect::IrIndex)) };
-                let (a, b) = if n == x { (inner, other) } else { (other, inner) };
-                let m = self.node(Alu::Fmul, [a, b, Val::Undef], at)?;
+                /* the rule's `a`, the fneg's operand, first on either side
+                 * (`fmul` matches commutatively): gm2_cprod_3's `n.z *
+                 * -e.z` of `dot(n, -e)` is `FMA.v2f16 r4, r1.h00, r3.h00`,
+                 * `e.z` (r1) first */
+                let m = self.node(Alu::Fmul, [inner, other, Val::Undef], at)?;
                 self.neg(m, at)
             }
             /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
@@ -8127,8 +8166,19 @@ fn walk_nodes(
                      * product is its own vector operation before the sum in
                      * Mesa's program (both products, then both sums): it
                      * stands where `fneg(t)` does */
-                    if refract_ffma(m, &s) {
-                        if let (Some((Alu::Fneg, [t, ..])), Some((Alu::Fmul, _))) = (f.alu_of(x[0]), f.alu_of(x[2])) {
+                    /* (`eta * I` of a negated `I` is `fneg(fmul(I', eta))`,
+                     * the rule of an fneg in a product ([`Fs::op`]): its
+                     * fneg is the first product's in the fusion,
+                     * `ffma(fneg(I'), eta, fneg(t * N))`; gm2_cprod_3's
+                     * `refract(normalize(-vp.xyz), ..)`: `FMA.v2f16 r0,
+                     * r0^.neg, u2.w1, r2^.neg`) */
+                    let eta_i = |f: &Fs<'_>, v: Val| match f.alu_of(v) {
+                        Some((Alu::Fmul, _)) => true,
+                        Some((Alu::Fneg, [p, ..])) => matches!(f.alu_of(p), Some((Alu::Fmul, _))),
+                        _ => false,
+                    };
+                    if refract_ffma(m, &s) && eta_i(f, x[2]) {
+                        if let Some((Alu::Fneg, [t, ..])) = f.alu_of(x[0]) {
                             let before = s[0].val.0 as usize;
                             let p = f.node(Alu::Fmul, [t, x[1], Val::Undef], before)?;
                             let np = f.neg(p, before)?;
@@ -8488,6 +8538,7 @@ fn walk_nodes(
                         if p == Val::Undef || q == Val::Undef {
                             return Err(MaliError::ColourForm);
                         }
+                        let (p, q) = f.dot_factors(p, q);
                         acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                     }
                     out = [acc; 4];
@@ -9215,12 +9266,15 @@ fn scalar_step(m: &Module<'_>, v: ir::ValueId, depth: u8) -> bool {
 }
 
 /// IR source `s` is a built-in's scalar step ([`scalar_step`]) that
-/// multiplies two constants: `refract`'s `eta * eta` (builtin_call.rs),
-/// which Mesa's GLSL builtin leaves nested in `eta * (eta * b)`.
+/// multiplies two constants, or one value by itself (its caller has its
+/// lane as a constant: a `const float` read as a local, gm2_cprod_3's
+/// `Eta`): `refract`'s `eta * eta` (builtin_call.rs), which Mesa's GLSL
+/// builtin leaves nested in `eta * (eta * b)`.
 fn const_square_step(m: &Module<'_>, s: ir::Src) -> bool {
     let konst = |v: ir::ValueId| matches!(m.def(v), Some(ir::Op::ConstF32(_)));
     scalar_step(m, s.val, 0)
-        && matches!(m.def(s.val), Some(ir::Op::Alu(AluOp::Fmul, x)) if konst(x[0].val) && konst(x[1].val))
+        && matches!(m.def(s.val), Some(ir::Op::Alu(AluOp::Fmul, x))
+            if (konst(x[0].val) && konst(x[1].val)) || x[0] == x[1])
 }
 
 /// `ffma(fneg(t), N, fmul(eta, I))` with `t` a built-in's scalar step
@@ -11411,8 +11465,14 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         {
             let Val::Const(c) = b else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let half = f16(c)?;
+            /* the late rule matches a `vec2` instruction: a word of the
+             * colour itself is the store's `vec4`, no `vec2`, so its
+             * negated lane is its own `fneg` (gm2_cprod_1's `vec4(-n, 1.0)`
+             * of `n = normalize(vp.xyz)`: `FADD.v2f16 r1, r1^.neg.h00,
+             * 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0, u2.w0.h0`) */
+            let colour_word = f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3]));
             match f.alu_of(a) {
-                Some((Alu::Fneg, [x, ..])) => {
+                Some((Alu::Fneg, [x, ..])) if !colour_word => {
                     let v = match (f.alu_of(x), f.input_lane(x)) {
                         (None, Some((loc, i))) if half == 0 => {
                             let (k, i) = index(f, loc, i)?;
@@ -13655,7 +13715,33 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         FRAG_WORD => FRAG + 3,
         w => w + 1,
     };
-    events.sort_unstable_by_key(|e| (e.0, e.1, rank(e), e.3));
+    /* an fneg of an operation of its own instruction is the one
+     * nir_opt_algebraic.py:2387 moved out of a product (`fneg(fmul(a, b))`
+     * for `fmul(fneg(a), b)`): its own instruction after the product's,
+     * so `nir_lower_alu_width` splits every lane of the product before
+     * any lane of the fneg (gm2_cprod_1's `normalize(-vp.xyz)`: the x,y
+     * pair's and z's `FMA.v2f16` by the `frsq`, then their two `FADD.v2f16
+     * .neg`) */
+    /* (one that a node of its instruction reads stays where it is:
+     * `fract`'s `fadd(x, fneg(floor(x)))`, fsvec_fract_mediump) */
+    let read_at = |i: usize| {
+        (0..pr.n).any(|j| {
+            pr.place[j].0 == pr.place[i].0
+                && matches!(pr.nodes[j], P::Op(op, s) if s[..op.arity()].contains(&(i as u8)))
+        })
+    };
+    let mut late = [false; MAX_PAIRS];
+    for (i, l) in late.iter_mut().enumerate().take(pr.n) {
+        *l = match pr.nodes[i] {
+            P::Op(Alu::Fneg, [x, ..]) => {
+                matches!(pr.nodes[x as usize], P::Op(Alu::Fmul, _))
+                    && pr.place[x as usize].0 == pr.place[i].0
+                    && !read_at(i)
+            }
+            _ => false,
+        };
+    }
+    events.sort_unstable_by_key(|e| (e.0, e.2 == NODE && late[e.3 as usize], e.1, rank(e), e.3));
     let mut lv = Leaves {
         conv: [[None; 4]; MAX_VARYINGS],
         conv_hi: [0; MAX_VARYINGS],
