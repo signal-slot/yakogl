@@ -90,15 +90,18 @@ fn texmisc_tk_rnd_bias_fragcolor() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_fragcolor");
 }
 
+/// Its biased look-ups are stored to locals a later store replaces (plan
+/// #387 mali-train-3c, mixprec2 M2-3: nir_fs.rs `replaced_stores`); the
+/// colour's own form is next.
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn texmisc_tk_rnd_bias_two() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_two");
 }
 
 /// Its biased and projected look-ups are in `gl_FragColor` stores a later
 /// one replaces (plan #387 mali-train-3c, mixprec2 M2-1: nir_fs.rs
-/// `replaced_colour_stores`).
+/// `replaced_stores`).
 #[test]
 fn texmisc_tk_rnd_bias_proj() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_proj");
@@ -148,6 +151,7 @@ fn texmisc_fcm_eval_order() {
 
 const TEX_VERTEX: &str = "a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum";
 const TEX_KIND: &str = "a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)";
+const FRAG_COLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 const FRAG_COORD: &str = "fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
@@ -160,7 +164,7 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_texmisc_tk_rnd_proj_swizzle", TEX_KIND),
     ("deqp_texmisc_tk_rnd_proj_sum", TEX_KIND),
     ("deqp_texmisc_tk_rnd_bias_fragcolor", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_bias_two", TEX_KIND),
+    ("deqp_texmisc_tk_rnd_bias_two", FRAG_COLOR),
     ("deqp_texmisc_tk_rnd_cube_bias", TEX_KIND),
     ("deqp_texmisc_fcm_int_to_float", FRAG_COORD),
     ("deqp_texmisc_fcm_ivec2_to_vec2", FRAG_COORD),

@@ -40,6 +40,9 @@ mod mali_ref;
 /// straddling constant pair no rule folds stays a pair, `walk_nodes`), and
 /// `link_cmp41`'s `int(j) - -7 - 6` one `IADD_IMM.i32 #0x1` (the constants
 /// of an add chain reassociated, `Fs::int_lane`).
+/// `link_seq_side_highp_vec4` since the same item (mixprec2 M2-3): a whole
+/// store of a local that a later one replaces is dead as well, so the link
+/// reads no `v_in0` (`replaced_stores`).
 const LOWERED: &[&str] = &[
     "link_bexpr53",
     "link_bexpr85",
@@ -48,6 +51,7 @@ const LOWERED: &[&str] = &[
     "link_cmp45",
     "link_conv32",
     "link_conv53",
+    "link_seq_side_highp_vec4",
     "link_tex4",
 ];
 
@@ -78,7 +82,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("link_cond41", concat!(link!(), " ('g')")),
     ("link_cond47", concat!(link!(), " ('c')")),
     ("link_conv17", concat!(link!(), " ('c')")),
-    ("link_seq_side_highp_vec4", concat!(link!(), " ('v_in2')")),
     ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
@@ -279,7 +282,6 @@ fn link_conv53() {
 /// `shaders.operator.sequence.side_effects.highp_vec4_fragment`: `v_in0` is
 /// not read, `v_in1` and `v_in2` at offsets 0 and 16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_seq_side_highp_vec4() {
     assert_matches("link_seq_side_highp_vec4");
 }

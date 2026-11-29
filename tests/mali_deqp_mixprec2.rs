@@ -31,10 +31,15 @@ mod mali_ref;
 /// when drawn), without the `deqp_mixprec2_` prefix.
 /// `rnd_sconv36` since plan #387 mali-train-3c (mixprec2 M2-1): a
 /// `gl_FragColor` store a later one replaces is dead (nir_fs.rs
-/// `replaced_colour_stores`, also for the link's reads), and a constant's
+/// `replaced_stores`, also for the link's reads), and a constant's
 /// product by a constant zero beside a computed lane is +0.0 (`walk_nodes`'
 /// fp32 arm).
-const LOWERED: &[&str] = &["hp_mat2_add", "rnd_sconv36"];
+/// `seq_side` since the same item (mixprec2 M2-3): an fp32 sum reads a
+/// highp varying's lane as the load's own word, a highp local may hold an
+/// integer's fp32 conversion, and a whole store of a local that a later one
+/// replaces is dead like a colour store (`walk_nodes`' `raw`,
+/// `highp_locals_copy`, `replaced_stores`).
+const LOWERED: &[&str] = &["hp_mat2_add", "rnd_sconv36", "seq_side"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -48,7 +53,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* past their replaced stores (M2-1): the last store's own forms */
     ("rnd_swz4", OPERAND),
     ("rnd_tex140", FRAGCOLOR),
-    ("seq_side", MIX),
     ("struct_nested", MIX),
 ];
 
@@ -144,7 +148,6 @@ fn rnd_tex140() {
 /// (`operator.sequence.side_effects.highp_float_int_fragment`): an fp32 sum of
 /// a converted int and a highp varying lane.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn seq_side() {
     mali_ref::assert_matches("deqp_mixprec2_seq_side");
 }

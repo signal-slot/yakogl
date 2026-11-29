@@ -78,7 +78,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("dead_ivec_uniform_fs", FRAGCOLOR),
     ("int_uniform_lanes_fs", INT_VALUE),
     /* its `atan` is in a `gl_FragColor` store a later one replaces (the
-     * same step, `replaced_colour_stores`): the last store's constant */
+     * same step, `replaced_stores`): the last store's constant */
     ("trunc_atan_fs", CONSTANT_FOLD),
     ("trunc_lane_fs", FRAGCOLOR),
 ];

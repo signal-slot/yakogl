@@ -49,7 +49,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_vec4_dyn_loop", TEXT_ARITH),
     ("inter_85", TEXT_CONTROL_FLOW),
     /* past its replaced `gl_FragColor` stores (plan #387 mali-train-3c,
-     * mixprec2 M2-1, nir_fs.rs `replaced_colour_stores`): the last store's
+     * mixprec2 M2-1, nir_fs.rs `replaced_stores`): the last store's
      * lanes */
     ("rnd_sconv68", TEXT_FRAGCOLOR),
     ("vcomb_int_bool_bvec2", TEXT_INT),
