@@ -25,6 +25,11 @@ this section is the history of how that was found and is left as written.
   34.5 ms (29 fps, from whole fps, so it cannot give the second decimal).
   The two-decimal 34.77 is therefore not the `bdd2ba1c` row's figure; both
   agree within the rounding of whole fps.
+- **At `dfabc888` (2026-11-29).** The Pi 4 session on origin/main `dfabc888`
+  reported terrain at **34.68 ms a frame (29 fps)**, record
+  `records/pi4/common-dfabc888/` (the figure as that session reported it; the
+  record was not readable when this line was written). Recorded, not judged.
+  #1209's title (terrain slow, 161.8 ms) no longer holds at about 35 ms.
 - **The scheduler change (`3e950f0f`, plan #419).** `3e950f0f` (v3d alloc:
   accumulators kept for short values, the list order allocated again) took
   terrain from 34.745 to **31.899 ms** a frame (`ce73e98e` -> `3e950f0f`,
