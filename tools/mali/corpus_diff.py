@@ -62,11 +62,11 @@ else $CONNECTED_DEPS_DIR/mesa-shim (deqp_ref.sh builds it when absent).
 Ours (--stage measure): tests/mali_corpus_diff.rs in N processes, each on
 a share of the programs, into <out>/measure.tsv. Its compare is
 tests/mali_ref's (the deqp_* tests' and the audit's), whose uniform words
-follow gl_ref.py's for every GL type; tools/mali/route.sh's compare reads
-every uniform as a float and no struct member, so an int or struct uniform
-would differ there by its FAU words alone. A process that dies is read as
-dying in the program after its last line (error), and the rest of its
-share runs in a new process.
+follow gl_ref.py's for every GL type (tools/mali/route.sh measures by the
+same compare since issue #8783; before, it read every uniform as a float
+and no struct member). A process that dies is read as dying in the
+program after its last line (error), and the rest of its share runs in a
+new process.
 
 The table (--stage table): <out>/table.tsv, one row per corpus and
 program: corpus, group, program, uses (dEQP cases, glmark2 scenes, or 1),
