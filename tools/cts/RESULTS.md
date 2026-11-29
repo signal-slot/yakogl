@@ -611,8 +611,10 @@ What these runs do not show:
   and a Linux reboot are, in the one-shot row). Linux cannot read the record
   (no SCMI raw interface); the reader is a Zephyr image typed the same way.
 - `tools/board.sh imx95` has not run an image: it refused (rc 3, no sudo on
-  this image). U-Boot has run an image only by the hook's `yako_mmc` typed at
-  the prompt, not from its boot command; the direct route has not been tried.
+  this image). The one-shot above was the hook's `yako_mmc` typed at the
+  prompt; the dEQP-GLES2 tree and the Slint cluster below were started from
+  U-Boot's boot command through the same installed hook's `yako_once`, armed
+  by hand over ssh without the runner. The direct route has not been tried.
 - The X12 panel shows our picture (the triangle and gl_test's colour bars,
   both camera-confirmed), but the display down does not work: in both runs of
   2026-11-28 SeqComplete0 (DISPIRQ0 bit 20) does not set within 1 s after
