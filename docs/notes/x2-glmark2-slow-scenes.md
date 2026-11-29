@@ -8,6 +8,26 @@ Development measurements on the Armadillo-X2 (kexec-dev, never a row of
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker
 `gc_wdog_arm: armed` (the dry run found it in the image).
 
+## At dfabc888 (plan #413, i.MX8MP stand-in common set)
+
+The Verdin i.MX8MP is off the farm, so the stage-2 i.MX8MP common set at
+origin/main `dfabc888` was measured on the Armadillo-X2 (same i.MX8MP SoC
+and GC7000UL GPU), with `tools/cts/x2-common.sh`. The slow scenes of issues
+#15 and #1106, as run-x2-common (plan #413) reported them:
+
+| scene | ms/frame | source |
+|---|---|---|
+| terrain | 164.01 | run-x2-common, `dfabc888`, measured on the Armadillo-X2 |
+| shadow | 83.44 | run-x2-common, `dfabc888`, measured on the Armadillo-X2 |
+| refract | 117.69 | run-x2-common, `dfabc888`, measured on the Armadillo-X2 |
+
+That run reported a score of 46, but its GM row was `not_back`, so these
+figures are not from a completed common record. The record
+`records/imx8mp/common-dfabc888/` (measured-on: armadillo-x2) was not
+readable where this was written. A later run, run-x2-common-2, completed GM
+and GT; docs-one-commit replaces the figures above with that completed
+run's. They are recorded here, not judged.
+
 ## Result: no measurement, no jump was made (2026-11-11)
 
 No row exists, for either commit; nothing here is a ms a frame. The
