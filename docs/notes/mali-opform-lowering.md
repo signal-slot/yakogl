@@ -402,13 +402,33 @@ are O4 to O8 of section 5; each has its own commit. Every
   (`layout`'s `first_read`), before the first negation's
   `MKVEC.v2i16 r5, r1.h1, r2.h0`; the third slot's load stood after that
   `MKVEC` before. Byte-equal: `deqp_opform_matneg_mat3`.
-- **Not landed: O4** (class MM: `min_vec3`, `clamp_vec3_float`). They stop
-  in `vectorise`'s `Fmax | Fmin` arm (a bound pair that is no constant).
-  Mesa's words take each operand's half from another conversion
-  (`FMIN.v2f16 r1, r1^.h00, r2.h11`, `FMIN.v2f16 r0, r0^.h11, r2^.h00`):
-  that is the per-read lane regrouping of O1 (section 5's note), which is
-  not in the tree, so the arm cannot give Mesa's words yet. Not attempted
-  beyond locating the site.
+- **O4** (class MM). The rule the two references and three of
+  `deqp_highpfs_pt_*` draw, in `nir_fs.rs`:
+  - Lanes of different conversions stay one lane each (`split_minmax`,
+    the `min`/`max` form of `split_sum`): `min(v_in0.zxy, v_in1.yzx)` is
+    three `FMIN.v2f16` of one lane, and the colour's word is their `vec2`
+    (`Leaf::Pack`). `mates` no longer pairs two such lanes.
+  - Two lanes that share an aligned pair are one operation (`mates`'
+    `shared` for an `fmin`/`fmax`: two lanes of one varying only in one
+    aligned pair of its components): `max(v_in0.zxy, v_in1.x)` pairs y and
+    z, the varying's x and y (`FMAX.v2f16 r1, r1^, r0.h00`), and leaves x
+    alone.
+  - A lane beside one that is paired with a third is packed
+    (`mated_apart`): the `min` of x and y after that `max` reads
+    `MKVEC.v2i16 r0, r0^.h0, r1.h0`. The gate admits `Mk@AbsSrc` for this
+    form alone (a `vec2` of lanes computed apart as the first source of a
+    `min` or `max`); `abs` of a pair stays out.
+  - The bound may be one varying lane in both halves (`Form::Splat`), not
+    only a constant pair.
+  - A half of a two-lane operation in a `MKVEC.v2i16` is read at its own
+    half (`lane_srcs` and the `Leaf::Pack` operand: `MKVEC.v2i16 r1,
+    r1^.h1, u2.w0.h0`).
+
+  Byte-equal: `deqp_opform_min_vec3`, `deqp_opform_clamp_vec3_float`,
+  `deqp_highpfs_pt_clamp_vec3`, `deqp_highpfs_pt_min_vec3`,
+  `deqp_highpfs_pt_min_vec3_float`, `deqp_fclres_swz_max_vec4_mp` (the
+  splat bound). This is not O1's general per-read
+  regrouping: sums and products of such lanes keep their refusal.
 - **Not landed: O5** (class BM: `conv_vec3`), which stops in `lane_tree`'s
   `B2f` arm, and **O7** (class IF: `ret_dynamic`), which stops in
   `cmp_node`. Each needs a new arm (the `LSHIFT_AND.v2i16` of 16-bit masks

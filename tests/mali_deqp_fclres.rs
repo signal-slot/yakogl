@@ -26,7 +26,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fclres_` prefix.
-const LOWERED: &[&str] = &[];
+/// `swz_max_vec4_mp` since plan #387 mali-train-3c (opform O4): a `max`
+/// whose bound is one varying lane in both halves (nir_fs.rs `vectorise`'s
+/// `Fmax | Fmin` arm).
+const LOWERED: &[&str] = &["swz_max_vec4_mp"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -52,7 +55,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("struct_local_int", TEXT_LANE),
     ("swz_add_vec4_lp", TEXT_LANE),
     ("swz_inc_vec4_mp", TEXT_LANE),
-    ("swz_max_vec4_mp", TEXT_LANE),
     ("vec2_mat2_mul_mp", TEXT_LANE),
     ("vecsub_loop", TEXT_LANE),
 ];
@@ -227,7 +229,6 @@ fn swz_inc_vec4_mp() {
 
 /// `max(in0, in1)` of a mediump vec4 (`.yzwx`) and a float: (y, z) of one load (S1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn swz_max_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_swz_max_vec4_mp");
 }
