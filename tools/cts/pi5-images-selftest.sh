@@ -4,8 +4,8 @@
 #
 # Selftest of tools/cts/pi5-deqp-images.sh --dry-run over the repository's own
 # pi5-full-tree.txt: one build is listed per "# image <LABEL>:" block, with and
-# without a LABEL argument, the board is rpi_5, a label the table lacks lists
-# nothing, and nothing is built (no image directory appears). Needs no
+# without a LABEL argument, the board is rpi_5, a label the table lacks exits 2
+# naming it and lists nothing, and nothing is built (no image directory appears). Needs no
 # ZEPHYR_WS, no stage-1 tree, no toolchain and no board.
 #
 #   sh tools/cts/pi5-images-selftest.sh
@@ -51,10 +51,19 @@ if grep -q 'deqp-tree-images.sh" rpi_5 ' "$tool"; then ok "the wrapper passes bo
 else bad "pi5-deqp-images.sh does not pass rpi_5"; fi
 if grep -q 'rpi_4b\|nanopc_t6' "$tool"; then bad "the wrapper names another board"; else ok "the wrapper names no other board"; fi
 
-# an unknown label: nothing listed (dry-run exits 0 for it, see the report; the
-# exit status is not asserted)
-none=$("$tool" --dry-run "$table" "$img" NOSUCHLABEL 2>/dev/null)
+# an unknown label: refused with exit 2 and a stderr line naming it, nothing
+# listed (pi5-deqp-images.sh's header documents the status)
+none=$("$tool" --dry-run "$table" "$img" NOSUCHLABEL 2>"$w/err"); rc=$?
+if [ $rc = 2 ]; then ok "an unknown label: exit 2"; else bad "an unknown label: rc $rc, not 2"; fi
+if grep -q "^pi5-deqp-images: no image NOSUCHLABEL in " "$w/err"; then ok "an unknown label: stderr names it"
+else bad "an unknown label: stderr: $(cat "$w/err")"; fi
 if [ -z "$none" ]; then ok "an unknown label lists no build"; else bad "unknown label listed: $none"; fi
+# a known label beside an unknown one is refused too, naming only the unknown
+"$tool" --dry-run "$table" "$img" "$first" NOSUCHLABEL >"$w/out2" 2>"$w/err"; rc=$?
+if [ $rc = 2 ] && [ ! -s "$w/out2" ] && [ "$(grep -c 'no image' "$w/err")" = 1 ] && grep -q NOSUCHLABEL "$w/err"; then
+	ok "a known and an unknown label: exit 2, only the unknown named"
+else bad "a known and an unknown label: rc $rc: $(cat "$w/err")"; fi
+rm -f "$w/out2"
 
 # a missing table is refused
 "$tool" --dry-run "$w/no-such-table" "$img" >/dev/null 2>&1; rc=$?
