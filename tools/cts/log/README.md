@@ -175,7 +175,12 @@ commit message and the RESULTS.md row. Its files:
   for each case whose log holds one: the first shader or program info log in
   which the library refuses, whitespace folded (dEQP logs an info log in two
   forms, `<InfoLog>` and a `Section` named `Info Log`; both are read). The
-  tally takes a case's cause from it.
+  tally takes a case's cause from it. A library after issue #11309 starts
+  every compile and link refusal with `yakogl-refusal: `
+  (`src/gl/shader.rs` `REFUSAL`), and the runner takes an info log by that
+  start. An earlier library's is taken by its words: `refused`, and since
+  2026-11-24 the link refusals' forms, which lack that word (slices before
+  that date missed them).
 - `refusals/<label>.txt` (optional): one chunk's stdout and stderr merged, in
   the order the process wrote them: dEQP's `Test case '<case>'..` lines and
   the backend's per-draw lines `yakogl-mali-refusal: <errno> <reason>`
