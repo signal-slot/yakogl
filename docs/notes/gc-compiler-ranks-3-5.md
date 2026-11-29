@@ -28,8 +28,10 @@ prints nothing), so the counts are origin/main's too.
 - **Rank 3 needs no hand-off from `codegen.rs`.** `select_blocks` holds the
   module (`select.rs:3999-4004`), so it can read `ir::IoDecl::invariant`
   (`ir.rs:601-610`) itself. Contraction is safe when no output of the
-  shader is `invariant`. `gc-terrain-shaders.md` "What to do" assumed the
-  pass would live in `vivante/` and need `codegen.rs` to pass the flag on.
+  shader is `invariant`. `gc-terrain-shaders.md` assumed the pass
+  would live in `vivante/` and need `codegen.rs` to pass the flag on; its
+  "What landed" says it lives in `select.rs` (`Sel::fuse_mul_add`) and left
+  `codegen.rs` untouched.
 - **tilt_v's 9 extra instructions come from a retarget that is refused.** In
   `vec2(0.0, k * stepY)` the `mov t.x, 0.0` of the constant lane is emitted
   between the `mul` and the store of its lane. `retarget_last_to`
