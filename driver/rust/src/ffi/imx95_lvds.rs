@@ -217,9 +217,16 @@ pub fn down_on<T: Transport>(
         Ok(()) => 0,
         Err(e) => {
             d.stop = side(&e);
-            ylog!(env, Err, "verdin-imx95 X12: the down stopped: {:?}", e);
-            // the wait itself (frame counter, FGTIMESTAMP, DISPIRQ0 status)
-            // was logged by display_down (lv::log_stop_wait)
+            // the two FrameGen0 failures: display_down logged their values
+            // one group a line (lv::log_stop_wait, lv::log_lock); their
+            // Debug would overrun the console's line cut
+            match &e {
+                lv::Error::SeqTimeout { .. } => ylog!(env, Err, "verdin-imx95 X12: the down stopped: SeqTimeout"),
+                lv::Error::Display(display::Error::NotStopped(_)) => {
+                    ylog!(env, Err, "verdin-imx95 X12: the down stopped: Display(NotStopped)")
+                }
+                _ => ylog!(env, Err, "verdin-imx95 X12: the down stopped: {:?}", e),
+            }
             // FrameGen0's sequence never completed: its own code, apart
             // from a stop that failed after it (-EIO)
             match e {
