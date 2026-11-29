@@ -47,6 +47,9 @@ mod mali_ref;
 /// lane each, two that share an aligned pair are one operation of two
 /// lanes, and the bound may be a varying's lane in both halves (nir_fs.rs
 /// `split_minmax`, `mates`, `mated_apart`).
+/// `rnd_splat18` since the same item (opform O8, class SO): a uniform's
+/// half in both lanes of an output word is `MKVEC.v2i16 u.hN, u.hN`, which
+/// opt.rs makes Mesa's `IADD.v2u16` (`select`'s output words).
 const LOWERED: &[&str] = &[
     "clamp_vec3_float",
     "matadd_uniform",
@@ -55,6 +58,7 @@ const LOWERED: &[&str] = &[
     "matsub_uniform",
     "min_vec3",
     "mul_float_vec4",
+    "rnd_splat18",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -66,7 +70,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ret_dynamic", TEXT_OPERAND),
     ("ret_never", TEXT_OPERAND),
     ("rnd_constneg85", TEXT_OPERAND),
-    ("rnd_splat18", TEXT_OPERAND),
 ];
 
 const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
@@ -172,7 +175,6 @@ fn rnd_constneg85() {
 /// random.basic_expression.fragment.18: `vec4(c, c, b, 0.0)`, a uniform's
 /// half in both lanes of an output word (class SO).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_splat18() {
     mali_ref::assert_matches("deqp_opform_rnd_splat18");
 }
