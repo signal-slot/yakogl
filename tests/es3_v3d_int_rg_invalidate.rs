@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! V3D (Raspberry Pi 4): glInvalidateFramebuffer on attached R or RG integer
-//! textures (gap G2 of docs/notes/v3d-format-matrix.md, plan #383). The twelve
-//! formats (R8I .. RG32UI) are drawn as their store's wide surface with the
-//! format's channels as the write mask. An invalidate is a hint here: it does
+//! V3D (Raspberry Pi 4): glInvalidateFramebuffer and
+//! glInvalidateSubFramebuffer on attached R or RG integer textures (gap G2 of
+//! docs/notes/v3d-format-matrix.md, plan #383). The twelve formats (R8I ..
+//! RG32UI) are drawn as their store's wide surface with the format's channels
+//! as the write mask. An invalidate is a hint here: it does
 //! not change any later clear, draw or read-back.
 //!
 //! Held, each looping over the twelve formats:
@@ -478,6 +479,16 @@ fn one_attachment(array: bool, level: GLint, layer: GLint, w: GLsizei, what: &st
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{} {what}: after the invalidate", r.name);
         clear_and_read(r, w, what);
         still_wide(r, what);
+        // a sub-rectangle (inside, partly outside) changes nothing either
+        for (x, y, rw, rh) in [(1, 1, 3, 2), (-2, 4, 100, 100)] {
+            let a = [GL_COLOR_ATTACHMENT0];
+            // SAFETY: `a` is readable for its length.
+            unsafe { glInvalidateSubFramebuffer(GL_FRAMEBUFFER, 1, a.as_ptr(), x, y, rw, rh) };
+            assert_eq!(err(), GL_NO_ERROR, "{} {what}: sub {x},{y} {rw}x{rh}", r.name);
+            assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{} {what}: after the sub invalidate", r.name);
+        }
+        clear_and_read(r, w, what);
+        still_wide(r, what);
     }
 }
 
@@ -540,6 +551,12 @@ fn invalidate_bad_attachments() {
             "{}: past GL_MAX_COLOR_ATTACHMENTS ({max})",
             r.name
         );
+        // SAFETY: one readable enum.
+        unsafe {
+            let a = [GL_COLOR_ATTACHMENT0];
+            glInvalidateSubFramebuffer(GL_FRAMEBUFFER, 1, a.as_ptr(), 0, 0, -1, 2);
+        }
+        assert_eq!(err(), GL_INVALID_VALUE, "{}: negative sub width", r.name);
         // the error did not disturb the attachment
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{}", r.name);
     }
