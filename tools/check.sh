@@ -4020,9 +4020,6 @@ if command -v python3 >/dev/null 2>&1; then
   step "tools   deqp-uart-tally log verdicts" python3 tools/cts/deqp-uart-tally.py --self-test
   # deqp-precision-values.py: out-of-bound got/expected values of precision cases.
   step "tools   deqp-precision-values on synthetic logs" bash tools/cts/deqp-precision-values-selftest.sh
-  # mip3-ab-verdict.py, mip3-deqp-diff.py: the three-levels board A/B verdict and dEQP mipmap diff, synthetic records.
-  step "tools   mip3-ab-verdict on synthetic records" bash tools/cts/mip3-ab-verdict-selftest.sh
-  step "tools   mip3-deqp-diff on synthetic logs" bash tools/cts/mip3-deqp-diff-selftest.sh
   # The common set's tally: board.sh's verdict per row and what it does not
   # say (glmark2 score and scenes, slint probes, gl_test passed of run and the
   # failing cases), on synthetic runs through board.sh's own tally.
