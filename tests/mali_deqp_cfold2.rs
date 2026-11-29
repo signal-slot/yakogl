@@ -34,8 +34,9 @@
 //! 16-bit fold of the reciprocal of the rounded half);
 //! `random_mixed_rcp_inf` and `random_mixed_rsq_inf` fold their constants and
 //! refuse later. `random_mixed_rcp16` compiles since its `rcp` is dead and
-//! left out of the walk (`nir_fs.rs` `ir_live`), but its vertex program keeps
-//! a varying Mesa's link removes ([`DIFFERS`]). Step A of the note (the
+//! left out of the walk (`nir_fs.rs` `ir_live`), byte-equal since the
+//! program's vertex shader drops the varying Mesa's link removes (issue
+//! #11309, `live_varying_loads`). Step A of the note (the
 //! vertex walk's integer and boolean constants through `nir::fold_int`)
 //! makes `const_call_other_bvec` and `const_call_other_ivec` byte-equal and
 //! moves `zero_operand_inot`, `random_mixed_icmp`, `random_mixed_inot`,
@@ -188,9 +189,9 @@ fn cfold2_const_other_rcp16() {
 }
 
 /// Its `rcp` is dead and left out of the walk (`nir_fs.rs` `ir_live`); the
-/// vertex program keeps a varying Mesa's link removes.
+/// program's vertex shader drops the varying only dead code reads, as
+/// Mesa's link does (issue #11309).
 #[test]
-#[ignore = "differs: a varying program and the position's FAU words Mesa's link has not; pinned by refusals_pinned"]
 fn cfold2_random_mixed_rcp16() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_rcp16");
 }
@@ -225,14 +226,13 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_zero_operand_rcp_inf",
     "deqp_cfold2_zero_operand_rcp16",
     "deqp_cfold2_const_other_rcp16",
+    "deqp_cfold2_random_mixed_rcp16",
 ];
 
-/// The references that compile with other words than Mesa's: the vertex
-/// program of `random_mixed_rcp16` stores a varying the fragment shader
-/// reads only in dead code, which Mesa's link removes (`vs.varying`);
+/// The references that compile with other words than Mesa's:
 /// `zero_operand_icmp` adds its mediump lanes at fp32 where Mesa narrows
 /// them to fp16 (the compiled audit's cause V1).
-const DIFFERS: &[&str] = &["deqp_cfold2_random_mixed_rcp16", "deqp_cfold2_zero_operand_icmp"];
+const DIFFERS: &[&str] = &["deqp_cfold2_zero_operand_icmp"];
 
 #[test]
 fn refusals_pinned() {

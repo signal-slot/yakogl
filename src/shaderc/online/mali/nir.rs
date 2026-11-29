@@ -6912,7 +6912,7 @@ fn vs_ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], Mal
             }
         }
     }
-    super::mark_reads(m, live, live_local, |i| overwritten[i]);
+    super::mark_reads(m, live, live_local, None, |i| overwritten[i]);
     /* an overwritten store is marked with its local's other stores, and
      * read nothing (the `folded` closure above): it is no store at all */
     for (l, o) in live.iter_mut().zip(overwritten.iter()) {

@@ -31,11 +31,27 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_newtext_` prefix.
-const LOWERED: &[&str] = &[];
+/// `deqp_newtext_` prefix: the link's, since the program's vertex shader
+/// drops the varyings Mesa's pre-link passes kill (issue #11309,
+/// `live_varying_loads` in `src/shaderc/online/mali/mod.rs`).
+const LOWERED: &[&str] = &[
+    "link_bexpr53",
+    "link_bexpr9",
+    "link_cmp17",
+    "link_cmp45",
+    "link_cond47",
+    "link_conv17",
+    "link_conv32",
+    "link_conv53",
+    "link_seq_side_highp_vec4",
+    "link_swz17",
+    "link_tex4",
+];
 
-/// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's (hazards): both
+/// link since issue #11309 and differ in the fragment code (its constant
+/// adds, another defect than the link).
+const DIFFERS: &[&str] = &["link_bexpr85", "link_cmp41"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -57,20 +73,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("lanecycle_tex83", TEXT_LANECYCLE),
-    ("link_bexpr53", concat!(link!(), " ('a')")),
-    ("link_bexpr85", concat!(link!(), " ('e')")),
-    ("link_bexpr9", concat!(link!(), " ('f')")),
-    ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_cmp41", concat!(link!(), " ('j')")),
-    ("link_cmp45", concat!(link!(), " ('k')")),
     ("link_cond41", concat!(link!(), " ('g')")),
-    ("link_cond47", concat!(link!(), " ('c')")),
-    ("link_conv17", concat!(link!(), " ('c')")),
-    ("link_conv32", concat!(link!(), " ('c')")),
-    ("link_conv53", concat!(link!(), " ('a')")),
-    ("link_seq_side_highp_vec4", concat!(link!(), " ('v_in2')")),
-    ("link_swz17", concat!(link!(), " ('c')")),
-    ("link_tex4", concat!(link!(), " ('b')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
@@ -198,42 +201,38 @@ fn lanecycle_tex83() {
 /// `shaders.random.basic_expression.fragment.53`: the vertex outputs the
 /// fragment code never reads (an overwritten colour) are dropped by Mesa's link.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_bexpr53() {
     assert_matches("link_bexpr53");
 }
 
 /// `shaders.random.basic_expression.fragment.85`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in fs.fragment only; pinned by refusals_pinned"]
 fn link_bexpr85() {
     assert_matches("link_bexpr85");
 }
 
 /// `shaders.random.basic_expression.fragment.9`: seven varyings, only `f` read.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_bexpr9() {
     assert_matches("link_bexpr9");
 }
 
 /// `shaders.random.comparison_ops.fragment.17`: `e` dead, `c` at offset 0.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp17() {
     assert_matches("link_cmp17");
 }
 
 /// `shaders.random.comparison_ops.fragment.41`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in fs.fragment only; pinned by refusals_pinned"]
 fn link_cmp41() {
     assert_matches("link_cmp41");
 }
 
 /// `shaders.random.comparison_ops.fragment.45`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp45() {
     assert_matches("link_cmp45");
 }
@@ -247,28 +246,24 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }
 
 /// `shaders.random.scalar_conversion.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv17() {
     assert_matches("link_conv17");
 }
 
 /// `shaders.random.scalar_conversion.fragment.32`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv32() {
     assert_matches("link_conv32");
 }
 
 /// `shaders.random.scalar_conversion.fragment.53`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv53() {
     assert_matches("link_conv53");
 }
@@ -276,21 +271,18 @@ fn link_conv53() {
 /// `shaders.operator.sequence.side_effects.highp_vec4_fragment`: `v_in0` is
 /// not read, `v_in1` and `v_in2` at offsets 0 and 16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_seq_side_highp_vec4() {
     assert_matches("link_seq_side_highp_vec4");
 }
 
 /// `shaders.random.swizzle.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_swz17() {
     assert_matches("link_swz17");
 }
 
 /// `shaders.random.texture.fragment.4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_tex4() {
     assert_matches("link_tex4");
 }
