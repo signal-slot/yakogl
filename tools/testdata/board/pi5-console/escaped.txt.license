@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+The escaped text the Pi 5's console MCP returns for expected.raw (control bytes as \xNN), input of tools/console_unescape.py in tools/board_selftest.sh.
