@@ -17,7 +17,9 @@
 //! `#[ignore]`d and `refusals_pinned` holds the refusal ([`REFUSED`]): the
 //! integer/boolean text, or for the three `dead_*` references the next one,
 //! since the walk builds nothing for the dead int and bool values
-//! (`nir_fs.rs` `ir_live`). The lowering step that lifts one moves it to
+//! (`nir_fs.rs` `ir_live`); two moved past it with plan #377
+//! report-draft-2's `&&` and `-1` (the later text is pinned). The lowering
+//! step that lifts one moves it to
 //! [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other words than
 //! Mesa's) in the same commit and drops its `#[ignore]`. `references_parse`
 //! checks every file: the pair is there, each region's words are 64-bit hex,
@@ -58,9 +60,14 @@ const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix 
 const LINK_OFFSETS: &str =
     "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')";
 
+/// Past the `&&` / `-1` the intval-rest steps lowered (report-draft-2):
+/// `bool_uniform_select_comb`'s `if` (and `trunc_lane_fs`'s lane,
+/// [`FRAGCOLOR`]).
+const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("bool_uniform_select_comb", INT_VALUE),
+    ("bool_uniform_select_comb", CONTROL_FLOW),
     ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
      * (mali-deqp-defects.md fix C) */
@@ -69,7 +76,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("dead_ivec_uniform_fs", FRAGCOLOR),
     ("int_uniform_lanes_fs", INT_VALUE),
     ("trunc_atan_fs", ARITH),
-    ("trunc_lane_fs", INT_VALUE),
+    ("trunc_lane_fs", FRAGCOLOR),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -91,7 +98,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (the inner `0 <= h - int(-5.0)` and the `else if` fold). The vertex
 /// shader is random too; the fragment shader has no varying left.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: control flow (if, a loop, a return before the end); pinned by refusals_pinned"]
 fn bool_uniform_select_comb() {
     mali_ref::assert_matches("deqp_intrnd_bool_uniform_select_comb");
 }
@@ -160,7 +167,7 @@ fn trunc_atan_fs() {
 /// fp32 varying, narrowed by `FADD.f32 .h0`; every earlier write, the int
 /// globals and the `if`s are dead or fold.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn trunc_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_lane_fs");
 }

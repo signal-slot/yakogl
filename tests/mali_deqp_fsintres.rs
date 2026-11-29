@@ -31,7 +31,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_fsintres_` prefix.
-const LOWERED: &[&str] = &[];
+/// `fn_arr_int` (`-1 * ivec4(arr)`: `imul(a, -1)` is `ineg(a)`) and
+/// `inter_96` (its int and bool values all dead) since plan #377 item
+/// report-draft-2.
+const LOWERED: &[&str] = &["fn_arr_int", "inter_96"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -39,19 +42,22 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("fn_arr_bool", TEXT_INT),
-    ("fn_arr_int", TEXT_INT),
-    ("idx_float_dyn_dyn", TEXT_INT),
-    ("idx_mat4_dyn_static", TEXT_INT),
-    ("idx_vec2_static_loop", TEXT_INT),
-    ("idx_vec4_dyn_dyn", TEXT_INT),
-    ("idx_vec4_dyn_loop", TEXT_INT),
-    ("inter_85", TEXT_INT),
-    ("inter_96", TEXT_INT),
+    ("idx_float_dyn_dyn", TEXT_ARITH),
+    ("idx_mat4_dyn_static", TEXT_ARITH),
+    ("idx_vec2_static_loop", TEXT_ARITH),
+    ("idx_vec4_dyn_dyn", TEXT_ARITH),
+    ("idx_vec4_dyn_loop", TEXT_ARITH),
+    ("inter_85", TEXT_CONTROL_FLOW),
     ("rnd_sconv68", TEXT_INT),
     ("vcomb_int_bool_bvec2", TEXT_INT),
 ];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+/// The `idx_*` references past their integer values (plan #377 item
+/// report-draft-2): the dynamic index's selects.
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+/// `inter_85` past its integer values (report-draft-2): its `if`.
+const TEXT_CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -81,7 +87,6 @@ fn fn_arr_bool() {
 /// `ivec4(v * 1.0025)` lanes passed by value, `-1 * ivec4(arr)` compared with
 /// a `uniform ivec4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fn_arr_int() {
     mali_ref::assert_matches("deqp_fsintres_fn_arr_int");
 }
@@ -140,7 +145,6 @@ fn inter_85() {
 /// `fragment_ops.interaction.basic_shader.96`: int and bool values that are
 /// all dead (`k != k`, `d - int(h)`); the colour is `b - a`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn inter_96() {
     mali_ref::assert_matches("deqp_fsintres_inter_96");
 }
