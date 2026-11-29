@@ -653,6 +653,103 @@ read only at each row's end lines (the bridge is reached through its
 serial tools, not captured to a file), so the per-text refusal counts are
 not tallied and the full captures are not kept.
 
+### Verdin iMX95: glmark2-es2, the first run
+
+The first glmark2-es2 run on the Verdin iMX95, under Zephyr, on the X12
+LVDS panel (1280x800) with glmark2's 800x600 window shown by copy. The
+images are `driver/samples/zephyr/glmark2` for `verdin_imx95/mimx9596/a55`
+(`boards/verdin_imx95_mimx9596_a55.conf` of `586fb048`: 104.6 MiB Mali
+carve-out with the window memory, a 94 MiB heap where the NanoPC-T6's is
+96 MiB, 1200 s lifetime), built from origin/main `92344e4d` with the pinned
+`GLMARK2_SRC` and `MALI_CSFFW`. Both images were staged as files on the
+eMMC's root file system and started by hand at the module's U-Boot prompt
+(`ext4load mmc 0:2` and `go`, the md5 compared with the host's), as in the
+B6 session: not through `tools/board.sh imx95` and not from the boot
+command. The boot partitions and `bootcmd` were not written.
+2026-11-28 08:13 to 08:31 JST.
+
+- **Run 1**, the default list of 33 entries (image sha256 `be5a57e73f20552e`):
+  scenes 1 to 22 ran as in run 2; terrain (23) was refused at
+  glCompileShader and glmark2 then took a data abort at address 0 in
+  `Mesh::render_vbo` (mesh.cpp:575, ESR 0x96000005). The image printed no
+  end line, WDOG3 reset the board (`LM Boot reason: fccu, errid 19`) and it
+  came back to its Linux. The 10 scenes after terrain did not run.
+- **Run 2**, the same commit with the default list less terrain, set at
+  build time by `CONFIG_GLMARK2_ARGS` (an extra conf file, no source
+  change; image sha256 `71789246867c156e`):
+  `glmark2: score 46: 23 scenes ran, 9 failed, 0 unsupported (32 list entries)`,
+  `glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0`,
+  `yk-record: 594b1201 fc87002e 625c903f 00258320`, `glmark2: FAIL rc=-5`
+  (a scene was refused), `display down: -116 after 0 flip(s)` (the open
+  display-down defect), `run over: PSCI SYSTEM_RESET at 276996 ms`.
+
+**Score 46.** The total covers 32 scenes, not 33: terrain is left out of
+it because with terrain in the list the image crashes and prints no score
+(run 1). Terrain's row below is from run 1; every other row is from run 2.
+23 scenes ran and 10 were refused at glCompileShader (9 in run 2, plus
+terrain in run 1). Every light scene that ran sits at 51 FPS (the swap takes about 19.6 ms a frame): the panel's flip
+rate, not the GPU, bounds the score. No scene ran out of memory; the GPU
+carve-out peaked at 22,172 KiB of 107,104 KiB.
+
+| # | Scene | Verdin iMX95 (`92344e4d`) | NanoPC-T6 Linux (`a57d8104`, 11-11, #33) |
+|---|---|---|---|
+| 1 | `[build] use-vbo=false` | 39 FPS | refused |
+| 2 | `[build] use-vbo=true` | 51 FPS | refused |
+| 3 | `[texture] texture-filter=nearest` | 51 FPS | refused |
+| 4 | `[texture] texture-filter=linear` | 51 FPS | refused |
+| 5 | `[texture] texture-filter=mipmap` | 51 FPS | refused |
+| 6 | `[shading] shading=gouraud` | 51 FPS | refused |
+| 7 | `[shading] shading=blinn-phong-inf` | 51 FPS | refused |
+| 8 | `[shading] shading=phong` | refused: FS constant product | refused |
+| 9 | `[shading] shading=cel` | refused: FS constant product | refused |
+| 10 | `[bump] bump-render=high-poly` | 51 FPS | refused |
+| 11 | `[bump] bump-render=normals` | refused: FS texture result lanes (swizzle) | refused |
+| 12 | `[bump] bump-render=height` | refused: FS texture look-up beside another | refused |
+| 13 | `[effect2d] kernel=0,1,0;1,-4,1;0,1,0;` | 51 FPS | refused |
+| 14 | `[effect2d] kernel=1,1,1,1,1;…` | 51 FPS | refused |
+| 15 | `[pulsar] light=false:quads=5:texture=false` | 51 FPS | refused |
+| 16 | `[desktop] …effect=blur…` | 45 FPS | refused |
+| 17 | `[desktop] effect=shadow:windows=4` | 46 FPS | 1042 FPS (the only scene that ran) |
+| 18 | `[buffer] …map:interleave=false` | 29 FPS | refused |
+| 19 | `[buffer] …subdata:interleave=false` | 34 FPS | refused |
+| 20 | `[buffer] …map:interleave=true` | 31 FPS | refused |
+| 21 | `[ideas] speed=duration` | refused: FS integer or boolean value | refused |
+| 22 | `[jellyfish] <default>` | refused: VS constant product | refused |
+| 23 | `[terrain] <default>` | run 1: refused (FS arithmetic other than + - * and texture look-up beside another, 6 shaders), then a crash: NULL data abort in glmark2's `Mesh::render_vbo`, no end line, WDOG3 reset. Not in the total | refused, then glmark2 abort |
+| 24 | `[shadow] <default>` | refused: FS gl_FragColor lane | refused |
+| 25 | `[refract] <default>` | refused: FS constant product | refused |
+| 26 | `[conditionals] fragment-steps=0:vertex-steps=0` | 51 FPS | refused |
+| 27 | `[conditionals] fragment-steps=5:vertex-steps=0` | 51 FPS | refused |
+| 28 | `[conditionals] fragment-steps=0:vertex-steps=5` | 51 FPS | refused |
+| 29 | `[function] fragment-complexity=low:fragment-steps=5` | 51 FPS | refused |
+| 30 | `[function] fragment-complexity=medium:fragment-steps=5` | 51 FPS | refused |
+| 31 | `[loop] fragment-loop=false:…` | 51 FPS | refused |
+| 32 | `[loop] fragment-uniform=false:…` | 51 FPS | refused |
+| 33 | `[loop] fragment-uniform=true:…` | refused: FS mediump loop with a run-time bound | refused |
+| | **Total** | **46** (32 scenes, terrain left out) | no score (one scene with a frame rate) |
+
+The refusals are the online compiler's at glCompileShader, as the
+NanoPC-T6's 31 in #33: every scene refused here was refused there too
+(the named shapes differ, the compiler having moved since). The NanoPC-T6 column is the Linux run of main `a57d8104`; the
+difference between the columns is mostly the Mali compiler work merged
+since then, not the board.
+
+**Camera** (resource tailvision-imx95): 9 pictures, judged by eye, all
+correct: build (the horse), texture (the crate), shading gouraud (the
+blue-lit cat), effect2d (the edge lines), desktop (the windows with
+shadows), buffer (the waving grid), pulsar (the colour-graded quad) and
+loop (the patterned grid); during the refused ideas scene the panel kept
+the last buffer frame. There is no picture of bump high-poly, conditionals
+or function. No scene's `glmark2-picture:` line reports a black frame.
+
+Record: `records/verdin-imx95/20261128-0813-glmark2-92344e4d` (both
+consoles, `images.sha256`, `run2-extra.conf`, `camera.txt`; the camera's
+pictures in the sibling `20261128-0813-glmark2-92344e4d.camera/`).
+What this run does not show: a run through `tools/board.sh imx95` (its
+glmark2 case and end line), the libc heap's peak, and a score of the full
+33-scene list (terrain crashes the image until its shaders compile or the
+sample ends a scene whose program did not link).
+
 ## Mali: NanoPC-T6 on Zephyr (by kexec)
 
 Zephyr images started out of the board's Armbian by kexec
