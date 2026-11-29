@@ -304,8 +304,8 @@ fn delete_slot3_texture_while_bound() {
     assert_eq!(err(), GL_NO_ERROR);
     clear_all([0.0, 1.0, 0.0, 1.0]);
     assert_eq!(err(), GL_NO_ERROR, "clear after delete");
-    for i in 0..3 {
-        assert_eq!(read_back(texs[i]), [0, 255, 0, 255], "slot {i}");
+    for (i, &t) in texs.iter().enumerate().take(3) {
+        assert_eq!(read_back(t), [0, 255, 0, 255], "slot {i}");
     }
     release(fb, texs);
 }
@@ -336,8 +336,8 @@ fn delete_slot3_texture_while_unbound() {
     }
     // The bound framebuffer is still usable for slots 0..2.
     clear_all([0.0, 0.0, 1.0, 1.0]);
-    for i in 0..3 {
-        assert_eq!(read_back(texs[i]), [0, 0, 255, 255], "slot {i}");
+    for (i, &t) in texs.iter().enumerate().take(3) {
+        assert_eq!(read_back(t), [0, 0, 255, 255], "slot {i}");
     }
     release(fb, texs);
 }
@@ -360,14 +360,14 @@ fn delete_right_after_pending_clear_of_slot3() {
     // green; they must agree and not be torn. HOST-ONLY.
     let p = read_back(texs[0]);
     assert!(p == [255, 0, 0, 255] || p == [0, 255, 0, 255], "slot 0 {p:?}");
-    for i in 1..3 {
-        assert_eq!(read_back(texs[i]), p, "slot {i}");
+    for (i, &t) in texs.iter().enumerate().take(3).skip(1) {
+        assert_eq!(read_back(t), p, "slot {i}");
     }
     // The framebuffer keeps working: a full clear reaches slots 0..2.
     clear_all([0.0, 0.0, 1.0, 1.0]);
     assert_eq!(err(), GL_NO_ERROR);
-    for i in 0..3 {
-        assert_eq!(read_back(texs[i]), [0, 0, 255, 255], "slot {i} after clear");
+    for (i, &t) in texs.iter().enumerate().take(3) {
+        assert_eq!(read_back(t), [0, 0, 255, 255], "slot {i} after clear");
     }
     release(fb, texs);
 }

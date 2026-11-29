@@ -279,7 +279,9 @@ fn extensions_glmark2_looks_for() {
         let p = unsafe { glGetStringi(GL_EXTENSIONS, i) };
         if p.is_null() {
             // the ES 2.0 report has no glGetStringi (a 3.0 entry point)
-            assert!(cfg!(feature = "report-es2"), "glGetStringi({i}) null");
+            if !cfg!(feature = "report-es2") {
+                panic!("glGetStringi({i}) null");
+            }
             // SAFETY: plain GL call.
             unsafe { glGetError() };
             return;
