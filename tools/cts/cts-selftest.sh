@@ -968,6 +968,13 @@ malicheck 50 mali-fail-triage-selftest.sh 18
 malicheck 51 mali-deqp-build-selftest.sh 30
 # 52: mali-family-tree.py builds the tree table of the compile-refused cases by family.
 malicheck 52 mali-family-tree-selftest.sh 19
+# 52b: t6-deqp-images.sh --run, the NanoPC-T6 whole-tree run: the board, the
+# console (a tty, or the lease's serial adapter as rfc2217://) and the hand at
+# the power switch from the environment by name, never a value; a tree on a
+# fake console (a pty playing canned board output) whose hung row stops an
+# unattended run with INCOMPLETE.txt, the resume, a busy console, a silent
+# board, and the dry run through tools/board.sh itself.
+malicheck 52b t6-deqp-run-selftest.sh 27
 
 # 58: es2-tree-gate.py on synthetic whole-tree records (plan #351): a Pi 4 and
 # an i.MX8MP record that pass, and the Fail, crash, no-result, unaccepted

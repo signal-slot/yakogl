@@ -41,6 +41,7 @@ tools/cts/
   deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, NanoPC-T6, Verdin iMX95)
   pi4-deqp-images.sh           stage 2, Pi 4 (deqp-tree-images.sh rpi_4b)
   t6-deqp-images.sh            stage 2, NanoPC-T6 Zephyr (deqp-tree-images.sh nanopc_t6, mali-gles2-tree.txt)
+                               --run: the built tree on the board (console from the lease, --unattended)
   imx95-deqp-images.sh         stage 2, Verdin iMX95 Zephyr (deqp-tree-images.sh verdin_imx95/mimx9596/a55, mali-gles2-tree.txt)
   pi4-full-tree.txt            the whole GLES2 tree for the Pi 4, 29 images
   pi4-gles3-tree.txt           the whole GLES3 tree for the Pi 4, 91 images
@@ -1207,6 +1208,51 @@ export DEQP_WORK=<stage 1: cts-build-zephyr.sh with BOARD=nanopc_t6>
 tools/cts/t6-deqp-images.sh tools/cts/mali-gles2-tree.txt build/t6-img
 TREE_IMAGE_DIR=build/t6-img tools/board.sh nanopc-t6 tree tools/cts/mali-gles2-tree.txt records/nanopc-t6/<tree>
 ```
+
+`t6-deqp-images.sh --run` is that last line for a farm session: it takes the
+board, the console and the hand at the power switch from the environment by
+variable name and never prints or writes a value (`t6-deqp-images.sh --help`
+lists every name).
+
+```sh
+tools/cts/t6-deqp-images.sh --run --unattended --dry-run tools/cts/mali-gles2-tree.txt build/t6-img <outside-the-checkout>/<tree>
+tools/cts/t6-deqp-images.sh --run --unattended tools/cts/mali-gles2-tree.txt build/t6-img <outside-the-checkout>/<tree>
+```
+
+- The board is `BOARD_HOST`, else the lease's `RESOURCE_NANOPC_T6_SSH`
+  (`target:nanopc-t6`).
+- The console is `BOARD_UART` or `T6_UART` (a local tty, or
+  `rfc2217://<host>:<port>`), else the lease of `target:nanopc-t6-console`:
+  `<P>_HOST` and `<P>_PORT` for `<P>` = `$T6_CONSOLE_LEASE`,
+  `RESOURCE_NANOPC_T6_CONSOLE` or `RESOURCE_SERIAL_NANOPC_T6`. The farm's
+  console is a serial adapter on the network, not a tty of the host: host and
+  port become the `rfc2217://` form, which the runner under `board.sh`
+  (`driver/tools/kexec-zephyr/nanopc-t6.sh`, through `t6-uart-rfc2217.py`)
+  opens per row, sets to 1500000 8N1 and only reads. The adapter takes one
+  client at a time: nothing else may hold the console during the run (a
+  second client is told "busy", and the row is refused).
+- The hand at the power switch is `T6_HAND=<name>` for an attended run, as
+  before. `--unattended` (or `T6_UNATTENDED=1`) is for a run with nobody at
+  the board, which has no remote power control: no `T6_HAND` is needed, and
+  each row's record says "hand at the power switch: nobody (unattended run
+  ...)". `T6_HAND` set beside it stays an attended run.
+- `--dry-run` contacts no board: it names where the three come from and
+  prints `board.sh`'s own dry run of the tree (each image is checked for the
+  T6's watchdog marker and the 256 MiB window).
+
+The record directory must lie outside any checkout (the runner's rule). When
+a row's board does not come back into Armbian within the runner's bound (a
+hang, or a reset that did not reach Armbian: `board.sh`'s rc 5), a row is
+refused (rc 3) or the board stops answering, the tree stops at that row and
+`<tree>/INCOMPLETE.txt`, printed as well, records the row, the reason
+("incomplete (hang or reset)" for rc 5), the rows left and how to resume:
+after a hang a person power-cycles the board; the same command then skips the
+rows that have a finished run. The stopped row's run directory is its record
+of the stop and counts as run until it is moved out of `<tree>`. The exit
+code is `board.sh`'s. Self-test without a board:
+`tools/cts/t6-deqp-run-selftest.sh` (a pty that plays canned board output as
+the console, a fake `board.sh` for the rows, `board.sh` itself for the dry
+run; `cts-selftest.sh` check 52b).
 
 The Verdin iMX95's (Mali-G310) tree is the T6's rows, `mali-gles2-tree.txt`
 as it is, built by the same builder (`imx95-deqp-images.sh` is
