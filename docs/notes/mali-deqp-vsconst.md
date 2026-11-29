@@ -220,6 +220,38 @@ the NanoPC-T6):
   `fs_log2` and `fs_atan` (step 4 above), 9 `random.trigonometric`, and
   `invariance.*.common_subexpression_{0,3}` (6, not studied).
 
+**State at `c668bf8b`** (HOST-ONLY, the retry of `lower-vsconst` after
+`lower-vsloop` merged; nothing was checked on the NanoPC-T6). The probe
+below was run at `82326463`; `src/shaderc/**` is the same at both commits:
+
+- Steps 1 and 3 are in the tip (`65a9ba11`, `acd108f9`). This retry changed
+  no compiler code: nothing of this refusal is left in the six loop
+  references to lower.
+- The six `dynloop_*` and `mixloop_*` references still refuse first in the
+  vertex walk's "a constant times a product with a constant" arm
+  (`nir.rs:2659`, `MaliError::ArithConstant`): `coords = coords * 0.5` of
+  two unrolled passes, `fmul(fmul(x, 0.5), 0.5)`. That is the
+  constant-product refusal, not this one. Plan #387's train 4 (`eba60c7c`,
+  not merged) does not take them either: its K2, K4a and K5 folds leave all
+  six at the same text.
+- A scratch probe outside the commit folded that product as Mesa's words
+  have it (`fmul(x, 0.25)`, then `fmul(x, 0.125)`). Behind it each
+  reference stops at another item's refusal:
+  - `dynloop_tmp_array`, `dynloop_matrix_subscript` and
+    `mixloop_vector_subscript`: "a loop in a vertex shader" (the read loop
+    to the uniform bound: `guessed_trips` in `nir_fs.rs` returns none for a
+    loop that reads elements, since it does not make the per-element
+    `ICMP_OR.s32.lt` and `MUX.v2i16` guards; `lower-vsloop2`).
+  - `dynloop_varying_array`, `mixloop_tmp_array` and
+    `mixloop_varying_array`: "a varying lane left unwritten", the text plan
+    #377's `lower-varylink-unwritten` works on (not merged at this tip, and
+    not checked against these three; why a fully written `v_color` gets
+    this text under the probe was not studied).
+- So the order for these six is: the constant product in a loop's carried
+  value (fp16 after `nir_lower_mediump`; the words are in section 3.1 and
+  3.2), then the guarded partial unroll with the fp16 NaN `7e007e00` word,
+  then the unwritten-lane text. None of the three is this refusal.
+
 ## 5. The test
 
 `tests/mali_deqp_vsconst.rs`:
