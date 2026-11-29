@@ -703,6 +703,14 @@ Cases: `invariant_interp_storage_precision`, `interp_storage_precision`,
   and the `ditrp` of `x0` carries `iter_mode` centroid while `x1`'s carries
   pixel, or is the flat move from `coff + 2`. Owner if it fails:
   `src/shaderc/online/powervr`. If the board passes them, the 7 move to S-0.
+- **Host investigation (plan #400, `cause-centroid`).**
+  `docs/notes/pvr-centroid-scalar.md`: the 7 programs link with the
+  layout of their non-centroid twins (vtxout 4/5, coefficient sets 4/8),
+  differ from them only in the `ditrp` mode, carry the same iterator words
+  as Mesa's pco and write white in `tests/usc_exec`. Candidates 1 and 2
+  above are ruled out on the host; the board passes a lone scalar centroid
+  varying (`differing_interpolation_2`). The cause stays open until the
+  board experiment of that note's section 5 runs.
 
 ### 11.9 S-F: GL_EXT_draw_buffers_indexed is not claimed (9 NotSupported)
 
