@@ -398,6 +398,66 @@ Not candidates:
   kicks and waits a scene would give kicks and waits a frame in every GM
   record (`driver/samples/zephyr/glmark2/src/main.cpp`).
 
+## Board records
+
+### Baseline at `7183f671` (2026-11-29, item `am62p-gm-before`)
+
+One GM image, the `GM` row of `tools/cts/common-images.sh am62p
+tools/cts/common-tree.txt build/common/am62p-7183f671 GM` (the glmark2
+sample, its default 33-scene list), built from origin/main `7183f671` and
+run on the Verdin AM62P with
+`tools/board.sh am62p run <image> records/am62p glmark2-7183f671`
+(`BOARD_BOOT=uboot-mmc`). The console went through the feed bridge
+(`tools/cts/README.md`, "The console under a farm console lease"); the
+relay left out the `I: render: hc dwords`, `hrt[N]` and `HWRT` register
+dumps, and nothing else. No timing claim rests on `console.ts`. The record
+is kept on the runner host (gitignored), as every board record is.
+
+Commit `7183f671`, `records/am62p/20261129-0222-glmark2-7183f671-c7e9033a/`,
+terrain 79.991 ms a frame:
+
+```
+board.sh am62p glmark2-7183f671 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=410s unsupported=0
+```
+
+(The last eight hex digits of the directory name are the image's sha256,
+not the commit. `parse.py` read the same fields from it.)
+
+| | terrain | shadow | refract |
+|---|---|---|---|
+| `FPS` / `FrameTime` | 13 / **79.991 ms** | 95 / **10.582 ms** | 29 / **34.911 ms** |
+| `glmark2-frame` gl / swap / frame us | 78966 / 902 / 79870 over 126 frames | 386 / 10174 / 10560 over 947 | 33972 / 859 / 34832 over 288 |
+| kicks a frame (`glmark2-counters`) | **51.01** (6427 / 126) | 3.00 (2841 / 947) | 13.00 (3744 / 288) |
+| waits a frame | **48.87** (6158 / 126) | 1.00 (946 / 947) | 10.99 (3165 / 288) |
+| reposts, `wait_timeouts` | 126 (**1.00 a frame**), 0 | 0, 0 | 1, 0 |
+| `glmark2-steps` sum | 250 us | 229 us | 22 us |
+
+Whole run: glmark2 score 489, 33 scenes ran, 0 failed, 0 unsupported, GL
+errors 0, GPU resets 0, `glmark2: PASS`.
+
+Against the predictions (`am62p-terrain-host-after.md`, "Board values to
+expect", and `am62p-board-runbook.md`, arm 1):
+
+- **Kicks: 51.01 a frame, the 51 predicted.** The window's dead clear
+  (`4255adf1`) is gone on the board as on the host (52 -> 51). The 0.7
+  setup kicks the prediction allowed for (51.7, from the kick-times
+  build's count) do not show in this counter: 6427 is 51 x 126 + 1.
+- **Terrain 79.991 ms**, inside the 79.9 to 82.0 ms range and at its low
+  end (the range with the 20 us poll). It is within 0.02 ms of arm A of
+  2026-11-27 (`02a2ed23`, 80.011 ms, `pvr-mip-three-levels.md`), so main
+  between the two commits did not move terrain.
+- **Waits 48.87 a frame**, about 2 under the "about 51" predicted: some
+  frame-set waits find their fence already complete.
+- **The 20 ms fence is still once a frame**: reposts 126 over 126 frames,
+  8 re-post lines printed (the first 8, as `render.rs` prints), each
+  `site=frame set` with `last_posted` 3 above the waited fence. So the
+  stall sits in a frame-set wait with 3 kicks posted beyond it, not in the
+  swap (swap 0.90 ms, under the 1 ms predicted). This answers the second
+  bullet of "Open" below for `7183f671`.
+- **gl 78.97 ms a frame**, inside the 78.7 to 80.8 ms predicted.
+- Shadow 10.58 ms and refract 34.91 ms: unchanged from the figures above
+  (10.6 ms, 35 to 37 ms).
+
 ## Open
 
 - What the firmware does for ~0.9 ms between the post of a queued kick and
