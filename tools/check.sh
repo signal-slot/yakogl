@@ -2006,6 +2006,41 @@ step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declare
 tests_row gc_scene_kicks_depth_tpu
 step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
   knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
+# The GC depth-sample host tests of plan #417. Knob-off rows (feature set
+# host-test,gpu-vivante,shaderc-online) run the file as its header says; a
+# knob-gated #[test] of a file is not compiled there, so these rows use
+# cargo_test and not tests_as_declared. The knob-on rows use $KNOBS_CONFIG;
+# knobs_file_tests (every declared test must pass) only for a file with no
+# #[ignore] test, the two with one use cargo_test.
+tests_row gc_depth_view_precision
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_view_precision.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_depth_view_precision
+tests_row gc_depth_resolve_shader
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_resolve_shader.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_depth_resolve_shader
+tests_row gc_depth_copy_rs
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_copy_rs.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_depth_copy_rs
+tests_row gc_resolve_bytes_counter
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_resolve_bytes_counter.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_resolve_bytes_counter
+tests_row gc_depth_sample_default
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_sample_default.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_depth_sample_default
+tests_row gc_resolve_bytes_counter
+step "test    $KNOBS_CONFIG (tests/gc_resolve_bytes_counter.rs, every declared test)" knobs_file_tests gc_resolve_bytes_counter
+tests_row gc_depth_sample_default
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_default.rs, every declared test)" knobs_file_tests gc_depth_sample_default
+tests_row gc_depth_view_tiled_rt
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_tiled_rt.rs, every declared test)" knobs_file_tests gc_depth_view_tiled_rt
+tests_row gc_depth_view_flushes
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_flushes.rs, every declared test)" knobs_file_tests gc_depth_view_flushes
+tests_row gc_depth_sample_lifetime
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_lifetime.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_sample_lifetime
+tests_row gc_depth_exact_readers
+step "test    $KNOBS_CONFIG (tests/gc_depth_exact_readers.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_exact_readers
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
