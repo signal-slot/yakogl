@@ -288,6 +288,11 @@ reported strings (`tests/es2_report_guard.rs`).
      short (17.63 ms against the 1.15 ms prior's 23.45 ms; case 216 missed
      by 4.65 ms), with 23 kicks gone and 0.25 ms a kick back.
 
+     The same, one line each (Verdin AM62P, A `02a2ed23`, E `074492c5`):
+     - Three levels measured: terrain A 80.011 ms, 51.01 kicks a frame; E 74.189 ms, 28.01 kicks a frame.
+     - Three levels missed: terrain fell 5.82 ms, not about 25 ms; short by 17.63 ms (1.15 ms prior); case 216 missed by 4.65 ms.
+     - Three levels, why (inferred, not measured): render latency, not kick count.
+
      The frame is **not kick-bound** (`am62p-pvr-mipmap-kicks.md`): the
      kick count is no longer the price. Inferred, not measured: what is
      left is render latency, not kick count (case 216 stays at 44.20 ms
