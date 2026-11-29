@@ -322,6 +322,24 @@ Sum of first refusals: 20 + 8 + 9 + 9 + 11 + 12 = 69.
   `deqp_idxloc_*`: stores at a *loop* index) uses the same mask words. Whichever
   lands first writes them, and the other rebases.
 
+## 6a. Status after plan #377 report-draft-2
+
+The fragment int/bool steps of plan #377 item report-draft-2
+(`mali-deqp-intval.md` section 10) reach these references too:
+
+- `fn_arr_int` (form B) is byte-equal: `imul(a, -1)` is `ineg(a)`.
+- `inter_96` (form I) is byte-equal: with a constant taken as an int
+  operand, the dead `iadd(d, -1)` no longer stops the walk before dead
+  code goes.
+- The five `idx_*` (form A) pass their index compares and stop at the
+  arithmetic text (the selects of the dynamic write).
+- `inter_85` (form K) stops at the control-flow text (its branch, which
+  Mesa drops).
+- `fn_arr_bool` (form C) stays at the integer text. Folding `inot(fneu)`
+  to `feq` would compile it with other words than Mesa's, which keeps the
+  `fneu` and its `.not` here, so `Fs::cmp16_other_lane` refuses that fold
+  when another lane of the load is compared too.
+
 ## 7. Reproducing
 
 ```sh
