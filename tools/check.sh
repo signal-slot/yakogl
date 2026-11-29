@@ -2979,6 +2979,19 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mi
     --test mali_deqp_vsconst --test mali_deqp_vsloop --test mali_deqp_vsloop2 \
     --test mali_deqp_vsmix --test mali_deqp_vsuarr --test mali_deqp_vsuniarr \
     --test mali_deqp_vsuniarr2 --test mali_deqp_vsunif
+# The files added since (plans #377 and #367's later tests) and the glmark2
+# verdict table against the checked-in fixture: with the steps above, every
+# tests/mali_deqp_*.rs and tests/mali_glmark2_corpus.rs.
+step "test    $MALI_CONFIG (tests/mali_deqp_{cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,highpfs,irindex4,kfold,newtext,t3gap,t4gap,varydup,varyres,vscprod,vsloop3,vsunif3}.rs, mali_glmark2_corpus.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_cfdead --test mali_deqp_constres \
+    --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
+    --test mali_deqp_fsintres --test mali_deqp_fsunif4 \
+    --test mali_deqp_highpfs --test mali_deqp_irindex4 \
+    --test mali_deqp_kfold --test mali_deqp_newtext --test mali_deqp_t3gap \
+    --test mali_deqp_t4gap --test mali_deqp_varydup --test mali_deqp_varyres \
+    --test mali_deqp_vscprod --test mali_deqp_vsloop3 \
+    --test mali_deqp_vsunif3 --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
 # tests/mali_corpus_diff.rs, checks itself on committed references; then the
 # tool's self-test without Mesa or the CTS: the pairing of single shaders and
