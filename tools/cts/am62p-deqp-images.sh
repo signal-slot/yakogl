@@ -75,6 +75,14 @@
 #                 resolved .config (check-deqp-images.py --pvr-instance-divisor):
 #                 a dropped Kconfig dependency cannot leave a software-path
 #                 image under the hardware arm's name.
+#   YAKOGL_MSAA_FBO  optional, 0 or 1: -DCONFIG_YAKOGL_MSAA_FBO=n/y for every image
+#                 (unset: 1 for DEQP_MODULE=gles3, the Kconfig default n for gles2,
+#                 so the pinned run is unchanged): the crate's msaa-fbo feature, 4x
+#                 framebuffer objects (GL_MAX_SAMPLES 4). Printed on stderr at the
+#                 start; the resolved .config must keep it (else rc=not-msaa-config).
+#                 The directory name does not carry the arm: use a separate
+#                 <out-dir> (tools/cts/am62p-gles3-preflight.sh does not know a
+#                 suffix yet).
 #   driver/src/fw/pvr_fw_blob.h in this checkout: generated from the board's
 #                 firmware by driver/tools/mkfwblob.sh, never committed
 set -euo pipefail
@@ -106,6 +114,13 @@ in_rows() {
 in_rows 0 "${TREE_ROWS:-}" || :
 # rows FILTERS: "<N>\t<dir name>\t<labelled 0|1>\t<render config or ->\t<filter>"
 # per image, the label rule of tools/board.sh tree_rows (TREE_IMAGE_DIR)
+case "${YAKOGL_MSAA_FBO:-}" in
+    '') MSAA= ;;
+    0) MSAA=n ;;
+    1) MSAA=y ;;
+    *) die "YAKOGL_MSAA_FBO must be 0 or 1, not '$YAKOGL_MSAA_FBO'" ;;
+esac
+echo "am62p-deqp-images: YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-unset (gles3: 1, gles2: Kconfig default 0)}" >&2
 rows() {
     awk -v tag="$TAG" '
         /^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ""
@@ -150,9 +165,10 @@ case "$DEQP_MODULE" in
     # CONFIG_YAKOGL_MSAA_FBO=y: the crate's msaa-fbo feature, so the PowerVR reports
     # GL_MAX_SAMPLES 4 (ES 3.0 requires >= 4; state_query, implementation_limits,
     # multisample, fbo.msaa). Only the gles3 images: the ES 2.0 common set is unchanged.
-    gles3) MODARGS="-DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n -DCONFIG_YAKOGL_MSAA_FBO=y" ;;
+    gles3) MODARGS="-DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n"; MSAA=${MSAA:-y} ;;
     *) die "DEQP_MODULE must be gles2 or gles3, not '$DEQP_MODULE'" ;;
 esac
+[ -z "$MSAA" ] || MODARGS="$MODARGS -DCONFIG_YAKOGL_MSAA_FBO=$MSAA"
 case "${DEQP_PVR_NATIVE_3D:-}" in
     '') ;;
     0 | 1) MODARGS="$MODARGS -DCONFIG_DEQP_PVR_NATIVE_3D=$DEQP_PVR_NATIVE_3D" ;;
@@ -188,6 +204,12 @@ rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
         python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" ${conf:+--ms4} \
             $([ "$DEQP_MODULE" = gles3 ] && echo --gles3) ${IDIV:+--pvr-instance-divisor} \
             >> "$B.log" 2>&1 || rc=not-conformance
+    fi
+    # an image built with the arm must keep it in its resolved .config
+    if [ "$rc" = 0 ] && [ -n "$MSAA" ]; then
+        if grep -q "^CONFIG_YAKOGL_MSAA_FBO=y" "$B/zephyr/.config"; then got=y; else got=n; fi
+        echo "yakogl-msaa-fbo: CONFIG_YAKOGL_MSAA_FBO=$got (asked $MSAA)" >> "$B.log"
+        [ "$got" = "$MSAA" ] || rc=not-msaa-config
     fi
     # no zephyr.bin (a failed build) makes sha256sum fail; pipefail with set -e would end the sweep
     bin=$(sha256sum "$B/zephyr/zephyr.bin" 2>/dev/null | cut -c1-16) || bin=
