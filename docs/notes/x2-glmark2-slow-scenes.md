@@ -593,3 +593,21 @@ in the messages of `5b88ff782` and `3dbc4ac9f`). A later run
 (run-x2-common-2, with those fixes already on main) completed GM and GT;
 plan #413's docs-one-commit replaces the figures above with that
 completed run's.
+
+## Stop, 2026-11-29 (plan #355, third try): the board was not reachable, no jump
+
+Checked at main `e921c875`, before any jump, as the plan's rule asks:
+
+- `getent hosts armadillo` returned nothing, and `ssh armadillo` failed with
+  "Could not resolve hostname"; `BOARD_HOST` was unset (no `target:x2` or
+  `target:x2-console` lease reached this task); the worker has no ssh key
+  for the board.
+- No jump was made, no image was built, nothing was installed or persisted.
+  The board was not touched and is as found. No ms a frame exists for
+  `72972ba4`, the tip, or `gc_tiled_rt` on, from this task.
+
+Host side: W1 to W5 of `gc-tiled-wire.md` (and W10) are already on main behind
+`gc_tiled_rt` (default off), with tests (`src/vivante/tiled_rt.rs`,
+`backend_tests_tiled_rt.rs`, `tests/gc_tiled_rt.rs`, listed in
+`tools/check.sh`); nothing new was added here. What is left is the board
+session, from a worker holding a `target:x2` lease.
