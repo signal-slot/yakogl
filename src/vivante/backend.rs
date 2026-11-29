@@ -199,6 +199,11 @@ pub(crate) struct GcState {
     /// (mipmap.rs; 0 for none): what `gc_return_mipmap_chain` waits for
     /// before the GL core reads or writes a chain's texels on the CPU.
     pub(super) mip_fence: i64,
+    /// The kick that holds the last level of the newest GPU-made mipmap
+    /// chain when the chain stays in the open kick (`gc_chain_open_kick`,
+    /// docs/notes/gc-kick-continue.md C5; 0 for none, and always 0 with the
+    /// knob off): what `gc_return_mipmap_chain` waits for then, by kick id.
+    pub(super) mip_kick: u32,
     /// GPU mipmap chains made, and asked for but left to the CPU, since
     /// init (`gc_backend_mip_chains`).
     pub(super) mip_chains: u32,
@@ -260,6 +265,7 @@ impl GcState {
         clear_ps_code: OsalGpuMem::ZERO,
         mipgen_ps_code: OsalGpuMem::ZERO,
         mip_fence: 0,
+        mip_kick: 0,
         mip_chains: 0,
         mip_chains_refused: 0,
         chain_stream: false,
@@ -3527,6 +3533,27 @@ pub(super) fn completed_fence() -> i64 {
         Some(f) => unsafe { f() },
         None => i64::MAX, /* no way to ask: nothing is ever still pending */
     }
+}
+
+/// The GPU mipmap chain stays in the open kick (mipmap.rs,
+/// docs/notes/gc-kick-continue.md C5): no submit before or after the chain,
+/// and `gc_return_mipmap_chain` waits for the chain's kick by its id. Off
+/// unless [`gc_debug_set_chain_open_kick`] turns it on, until a board has
+/// run it.
+static CHAIN_OPEN_KICK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Turn `gc_chain_open_kick` on or off. A Rust-only function, as
+/// [`gc_debug_rs_clear`] (no `no_mangle`, so the archive does not export
+/// it): host tests set it; a board image cannot until a C setter joins the
+/// `test-knobs` switches.
+pub fn gc_debug_set_chain_open_kick(on: bool) {
+    CHAIN_OPEN_KICK.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// `gc_chain_open_kick` is on (off unless [`gc_debug_set_chain_open_kick`]
+/// set it).
+pub(super) fn chain_open_kick_on() -> bool {
+    CHAIN_OPEN_KICK.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// The fence of the kick submitted last (0 before any): what a caller that
