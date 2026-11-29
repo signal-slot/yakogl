@@ -49,6 +49,18 @@
 //!   that follows while the pixel clock arrives (a frame end needs it).
 //!   `DISPIRQ0_INTERRUPTENABLE0` is a plain word; the status latches
 //!   without it (Linux's handler masks the status with it).
+//! - The display engine 0 interrupt block's protection
+//!   (`PERI_DISPLAY_SEERIS.h`): `DISPIRQ0_LOCKUNLOCK` (DPU + 0x381000,
+//!   write-only: a read refuses) takes the keys 0x5651F763 (the unlock
+//!   counter down, not below 0), 0x691DB936 (up, at most 15) and
+//!   0xFBE8B1E6 (freeze: no key has an effect any more); any other value
+//!   changes nothing. The counter is 1 after reset. `DISPIRQ0_LOCKSTATUS`
+//!   (DPU + 0x381004) reads bit 0 while the counter is 0 and bit 8 once
+//!   frozen. While locked a write to the block's other words (0x381008 to
+//!   0x381034) is refused: logged in `refused`, dropped. The header says
+//!   no more than "lock protection is active"; that the raw status still
+//!   latches and reads while locked is this model's choice, the board has
+//!   to show it. [`Display::lock_disp_irq0`] locks it as a test's start.
 //! - Signature0 window 0's CRC is a function of the buffer scanned out
 //!   (the content the test gives an address), the window and the mode: the
 //!   model's stand-in for the hardware's polynomial (U7).
@@ -76,6 +88,13 @@ pub enum Access {
 mod o {
     pub const IRQ_STATUS0: u32 = 0x102c;
     pub const IRQ_CLEAR0: u32 = 0x1020;
+    pub const DIRQ0_LOCKUNLOCK: u32 = 0x38_1000;
+    pub const DIRQ0_LOCKSTATUS: u32 = 0x38_1004;
+    /// The block's words the lock protects: ENABLE0 to STATUS2.
+    pub const DIRQ0_WORDS: core::ops::RangeInclusive<u32> = 0x38_1008..=0x38_1034;
+    pub const KEY_LOCK: u32 = 0x5651_f763;
+    pub const KEY_UNLOCK: u32 = 0x691d_b936;
+    pub const KEY_FREEZE: u32 = 0xfbe8_b1e6;
     pub const DIRQ0_CLEAR0: u32 = 0x38_1020;
     pub const DIRQ0_STATUS0: u32 = 0x38_102c;
     pub const DM_EXTDST0: u32 = 0x200c;
@@ -141,6 +160,18 @@ struct State {
     /// FGENABLE was cleared while running; reads of DISPIRQ0's status since
     /// (`None`: no sequence pending).
     seq_reads: Option<u32>,
+    /// DISPIRQ0's unlock counter, as decrements from its reset value 1
+    /// (so the default state is the reset state): 1 is locked.
+    dirq0_locks: u32,
+    /// Unlock key writes above the reset value (the counter is 1 + this).
+    dirq0_extra: u32,
+    dirq0_frozen: bool,
+}
+
+impl State {
+    fn dirq0_locked(&self) -> bool {
+        self.dirq0_locks > 0
+    }
 }
 
 pub struct Display {
@@ -218,6 +249,14 @@ impl Display {
         self.st.borrow().scanned
     }
 
+    /// DISPIRQ0 locked, as a `KEY_LOCK` write from the reset state leaves
+    /// it (what a boot stage before ours may have done).
+    pub fn lock_disp_irq0(&self) {
+        let mut st = self.st.borrow_mut();
+        st.dirq0_locks = 1;
+        st.dirq0_extra = 0;
+    }
+
     fn powered(&self) -> bool {
         self.sm.borrow().on(13)
     }
@@ -293,7 +332,7 @@ impl Display {
     fn read(&self, addr: usize) -> u32 {
         let (b, off) = Self::block(addr);
         let mut st = self.st.borrow_mut();
-        if !self.powered() || b == "dpu" && FAULTS.contains(&off) {
+        if !self.powered() || b == "dpu" && (FAULTS.contains(&off) || off == o::DIRQ0_LOCKUNLOCK) {
             st.refused.push(Access::R(b, off, 0));
             return 0;
         }
@@ -320,6 +359,7 @@ impl Display {
                 self.tick(&mut st);
                 Self::reg(&st, b, off)
             }
+            ("dpu", o::DIRQ0_LOCKSTATUS) => u32::from(st.dirq0_locked()) | u32::from(st.dirq0_frozen) << 8,
             ("dpu", o::DIRQ0_STATUS0) => {
                 if let Some(n) = st.seq_reads.filter(|_| self.pixel_flows(&st)) {
                     let n = n + 1;
@@ -354,8 +394,24 @@ impl Display {
             st.refused.push(Access::W(b, off, val));
             return;
         }
+        if b == "dpu" && o::DIRQ0_WORDS.contains(&off) && st.dirq0_locked() {
+            st.refused.push(Access::W(b, off, val));
+            return;
+        }
         st.log.push(Access::W(b, off, val));
         match (b, off) {
+            ("dpu", o::DIRQ0_LOCKUNLOCK) => {
+                if !st.dirq0_frozen {
+                    match val {
+                        o::KEY_LOCK if st.dirq0_extra > 0 => st.dirq0_extra -= 1,
+                        o::KEY_LOCK => st.dirq0_locks = 1,
+                        o::KEY_UNLOCK if st.dirq0_locks > 0 => st.dirq0_locks = 0,
+                        o::KEY_UNLOCK => st.dirq0_extra = (st.dirq0_extra + 1).min(14),
+                        o::KEY_FREEZE => st.dirq0_frozen = true,
+                        _ => {}
+                    }
+                }
+            }
             ("dpu", o::IRQ_CLEAR0) => {
                 let s = Self::reg(&st, b, o::IRQ_STATUS0) & !val;
                 st.regs.insert((b, o::IRQ_STATUS0), s);

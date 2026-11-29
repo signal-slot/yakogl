@@ -108,6 +108,96 @@ pub use crate::soc::imx95::dpu::{disp_irq, DISP_IRQ0};
 /// low-true, 119 of 255.
 pub const BACKLIGHT: Pwm = Pwm { channel: 0, period_ns: 6_666_667, level: 119, max: 255, low_true: true };
 
+/// The protection words of the display engine 0 interrupt block, from the
+/// block's base ([`DISP_IRQ0`]): hal_nxp's BSD-3 `PERI_DISPLAY_SEERIS.h`
+/// `DISPIRQ0_LOCKUNLOCK` (write-only, offset 0x381000) and
+/// `DISPIRQ0_LOCKSTATUS` (read-only, offset 0x381004), with the status
+/// bits `LockStatus` (0), `PrivilegeStatus` (4) and `FreezeStatus` (8).
+/// The block has an unlock counter, 1 after reset; a key written to
+/// `LOCKUNLOCK` moves it and "when the counter value is null, lock
+/// protection is active" (the header's text).
+///
+/// Linux never touches either word: NXP's `dpu95-core.c` reads and writes
+/// this block only through `dpu95_disp_irq0_read`/`dpu95_disp_irq0_write`
+/// with `INTERRUPTENABLE(n)`, `INTERRUPTCLEAR(n)` and `INTERRUPTSTATUS(n)`
+/// (`dpu95_irq_hw_init`, `dpu95_disp_irq0_handle`, the generic irq chip's
+/// `regs.ack`/`regs.mask`), and upstream `dc-ic.c`'s regmap tables for the
+/// i.MX 8QXP block start at 0x8. So [`display_down`] does not write a key
+/// either: it reads the status before its wait and, when the block reads
+/// locked, says so and that its own `INTERRUPTCLEAR0`/`INTERRUPTENABLE0`
+/// writes are then not taken ([`log_disp_irq0_lock`]). The keys are named
+/// for the host model and for whoever decides to unlock.
+pub mod disp_irq_lock {
+    pub const LOCKUNLOCK: u32 = 0x00;
+    pub const LOCKSTATUS: u32 = 0x04;
+    /// `LOCKSTATUS.LockStatus`: lock protection is active.
+    pub const LOCKED: u32 = 1 << 0;
+    /// `LOCKSTATUS.PrivilegeStatus`: privilege protection is enabled.
+    pub const PRIVILEGE: u32 = 1 << 4;
+    /// `LOCKSTATUS.FreezeStatus`: keys have no effect until reset.
+    pub const FROZEN: u32 = 1 << 8;
+    /// `LOCKUNLOCK` key: decrements the unlock counter (0: locked).
+    pub const KEY_LOCK: u32 = 0x5651_F763;
+    /// `LOCKUNLOCK` key: increments the unlock counter (at most 15).
+    pub const KEY_UNLOCK: u32 = 0x691D_B936;
+    /// `LOCKUNLOCK` key: freezes the protection status until reset.
+    pub const KEY_FREEZE: u32 = 0xFBE8_B1E6;
+}
+
+/// No line [`display_down`] prints is this long: the board's console cut
+/// the longer ones (the down after the FrameGen stop fix lost part of its
+/// timeout report), so each line carries one value group.
+pub const DIAG_LINE_MAX: usize = 100;
+
+/// `DISPIRQ0_LOCKSTATUS` and what [`display_down`] read back from
+/// `DISPIRQ0_INTERRUPTENABLE0` after it enabled [`SEQ_COMPLETE0`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrqLock {
+    pub lockstatus: u32,
+    pub enable: u32,
+}
+
+impl IrqLock {
+    pub const fn locked(&self) -> bool {
+        self.lockstatus & disp_irq_lock::LOCKED != 0
+    }
+    pub const fn frozen(&self) -> bool {
+        self.lockstatus & disp_irq_lock::FROZEN != 0
+    }
+    /// The enable write was taken: the bit reads back.
+    pub const fn enable_taken(&self) -> bool {
+        self.enable & SEQ_COMPLETE0 != 0
+    }
+    pub const fn state(&self) -> &'static str {
+        match (self.locked(), self.frozen()) {
+            (false, false) => "unlocked",
+            (false, true) => "unlocked, frozen",
+            (true, false) => "locked",
+            (true, true) => "locked, frozen",
+        }
+    }
+}
+
+/// The DISPIRQ0 lock on the console, one value group per line: the status
+/// word, the enable word read back, and for a locked block (or an enable
+/// that did not read back) what that means for the wait. `lvl_err` prints
+/// the two value lines as errors (the timeout's report).
+pub fn log_disp_irq0_lock(env: &impl Env, l: &IrqLock, lvl_err: bool) {
+    let lvl = if lvl_err { crate::env::Level::Err } else { crate::env::Level::Inf };
+    env.log(lvl, format_args!("verdin-imx95 X12: DISPIRQ0 LOCKSTATUS {:#x}: {}", l.lockstatus, l.state()));
+    env.log(
+        lvl,
+        format_args!("verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 {:#010x} (wrote {:#010x})", l.enable, SEQ_COMPLETE0),
+    );
+    if l.locked() {
+        ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 is locked: Linux never unlocks it, nor do we");
+        ylog!(env, Err, "verdin-imx95 X12: locked: INTERRUPTCLEAR0/ENABLE0 writes are not taken");
+        ylog!(env, Err, "verdin-imx95 X12: locked: a SeqComplete0 seen may be stale, or never show");
+    } else if !l.enable_taken() {
+        ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 reads unlocked, yet ENABLE0 did not take bit 20");
+    }
+}
+
 /// The whole X12 picture's configuration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -246,34 +336,29 @@ pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &
 /// both reads with its frame and line index. Both failure paths of
 /// [`display_down`] print it ([`Error::SeqTimeout`],
 /// `display::Error::NotStopped`).
+///
+/// One value group per line, each under [`DIAG_LINE_MAX`]: the time
+/// waited; `FGENABLE` and `FGENSTS`; the DISPIRQ0 status; the frame
+/// counter; its verdict; `FGTIMESTAMP` at the start; at the end. The
+/// timeout adds the block's lock and enable words ([`log_disp_irq0_lock`]).
 pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::StopWait) {
+    ylog!(env, Err, "verdin-imx95 X12: {} after {} us ({} polls)", what, w.waited_us, w.polls);
+    ylog!(env, Err, "verdin-imx95 X12: FGENABLE {} FGENSTS {:#x}", fg.fgenable, fg.fgensts);
+    ylog!(env, Err, "verdin-imx95 X12: DISPIRQ0 INTERRUPTSTATUS0 {:#010x}", w.irq);
+    ylog!(env, Err, "verdin-imx95 X12: frame counter {} -> {} ({} frames)", w.frame_start(), w.frame_end(), w.frames());
+    ylog!(env, Err, "verdin-imx95 X12: {}", w.verdict());
     ylog!(
         env,
         Err,
-        "verdin-imx95 X12: {} after {} us ({} polls): FGENABLE {} FGENSTS {:#x}, DISPIRQ0 INTERRUPTSTATUS0 {:#010x}",
-        what,
-        w.waited_us,
-        w.polls,
-        fg.fgenable,
-        fg.fgensts,
-        w.irq
-    );
-    ylog!(
-        env,
-        Err,
-        "verdin-imx95 X12: frame counter {} -> {} ({} frames): {}",
-        w.frame_start(),
-        w.frame_end(),
-        w.frames(),
-        w.verdict()
-    );
-    ylog!(
-        env,
-        Err,
-        "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} (frame {} line {}) -> 0x{:08x} (frame {} line {})",
+        "verdin-imx95 X12: FGTIMESTAMP start 0x{:08x} (frame {} line {})",
         w.ts_start,
         w.frame_start(),
-        w.line_start(),
+        w.line_start()
+    );
+    ylog!(
+        env,
+        Err,
+        "verdin-imx95 X12: FGTIMESTAMP end 0x{:08x} (frame {} line {})",
         w.ts_end,
         w.frame_end(),
         w.line_end()
@@ -307,6 +392,12 @@ pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::St
 /// first error is returned; the power stays on then. Each failure logs its
 /// wait (frame counter, `FGTIMESTAMP`, `DISPIRQ0_INTERRUPTSTATUS0`) through
 /// [`log_stop_wait`].
+///
+/// Before the wait `DISPIRQ0_LOCKSTATUS` is read, and
+/// `DISPIRQ0_INTERRUPTENABLE0` is read back after step 1's write
+/// ([`IrqLock`], [`log_disp_irq0_lock`]). A locked block is reported and
+/// left locked, as Linux leaves it ([`disp_irq_lock`]); the wait still
+/// runs, since the read of the status word is not a write the lock stops.
 pub fn display_down<T: Transport>(
     t: &mut T,
     m: &impl Mmio,
@@ -321,18 +412,24 @@ pub fn display_down<T: Transport>(
     let enable = irq0 + disp_irq::INTERRUPTENABLE0 as usize;
     let clear = irq0 + disp_irq::INTERRUPTCLEAR0 as usize;
     let status = irq0 + disp_irq::INTERRUPTSTATUS0 as usize;
+    // the block's protection, before anything is written to it
+    let lockstatus = m.read32(irq0 + disp_irq_lock::LOCKSTATUS as usize);
     // 1: a sequence complete left from before is not this stop's; the event
     // enabled as Linux's enable_irq leaves it (nothing else of ours is
     // enabled in this block, so the word is written, not read back)
     m.write32(clear, SEQ_COMPLETE0);
     m.write32(enable, SEQ_COMPLETE0);
+    // whether the enable was taken: a locked block drops the write
+    let lock = IrqLock { lockstatus, enable: m.read32(enable) };
+    log_disp_irq0_lock(env, &lock, false);
     // 2: FrameGen0 off, no shadow token
     m.write32(base + r::DISENG_FRAMEGEN0_FGENABLE as usize, 0);
+    ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
+    ylog!(env, Inf, "verdin-imx95 LVDS down: waiting up to {} us for SeqComplete0", SEQ_COMPLETE_BUDGET_US);
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token), waiting up to {} us for SeqComplete0 in DISPIRQ0 (DPU+{:#x} bit 20)",
-        SEQ_COMPLETE_BUDGET_US,
+        "verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+{:#x} bit 20",
         DISP_IRQ0 + disp_irq::INTERRUPTSTATUS0
     );
     // the frame counter once FrameGen0 was told to stop, so a timeout tells
@@ -355,15 +452,11 @@ pub fn display_down<T: Transport>(
             m.write32(enable, 0);
             let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
             let fg = dpu::fg_status(m, base);
-            ylog!(
-                env,
-                Err,
-                "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}, FGCHSTAT {:#x}; the LDB and the power stay on",
-                waited,
-                comctrl,
-                fg.fgchstat
-            );
+            ylog!(env, Err, "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}", waited, comctrl);
+            ylog!(env, Err, "verdin-imx95 LVDS down: FGCHSTAT {:#x}", fg.fgchstat);
+            ylog!(env, Err, "verdin-imx95 LVDS down: the LDB and the power stay on");
             log_stop_wait(env, "no SeqComplete0", &fg, &wait);
+            log_disp_irq0_lock(env, &lock, true);
             return Err(Error::SeqTimeout { wait, comctrl, fg });
         }
         delay(dpu::POLL_STEP_US);
@@ -372,12 +465,11 @@ pub fn display_down<T: Transport>(
     // 4: masked again
     m.write32(enable, 0);
     let stopped = dpu::wait_stopped(m, base, display::STOP_WAIT_US, &mut delay).map_err(display::Error::NotStopped);
+    ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls)", seq.waited_us, seq.polls);
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls, frame {} -> {}), FGENSTS {}",
-        seq.waited_us,
-        seq.polls,
+        "verdin-imx95 LVDS down: frame {} -> {}, FGENSTS {}",
         seq.frame_start(),
         seq.frame_end(),
         if stopped.is_ok() { "stopped" } else { "running" }
@@ -392,17 +484,9 @@ pub fn display_down<T: Transport>(
     // the pixel link off, the power; no second wait when the first failed
     match stopped {
         Ok(w) => {
-            ylog!(
-                env,
-                Inf,
-                "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls), frame counter {} -> {} (FGTIMESTAMP 0x{:08x} -> 0x{:08x})",
-                w.waited_us,
-                w.polls,
-                w.frame_start(),
-                w.frame_end(),
-                w.ts_start,
-                w.ts_end
-            );
+            ylog!(env, Inf, "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls)", w.waited_us, w.polls);
+            ylog!(env, Inf, "verdin-imx95 X12: frame counter {} -> {}", w.frame_start(), w.frame_end());
+            ylog!(env, Inf, "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} -> 0x{:08x}", w.ts_start, w.ts_end);
             display::stop(t, m, &cfg.display, stream, &mut delay).map_err(Error::Display)
         }
         Err(e) => Err(Error::Display(e)),
