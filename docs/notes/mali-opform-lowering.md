@@ -384,14 +384,17 @@ are O4 to O8 of section 5; each has its own commit. Every
   lane is still `fmul(a, 1.0)` for that rule. No production is admitted
   for it: `Splat@FmaC` no longer occurs. Byte-equal:
   `deqp_opform_matmul_const`.
-- **Not landed: O8's classes SO and CN** (`rnd_splat18`,
-  `rnd_constneg85`). With the gate switched off (a throw-away copy)
-  `rnd_splat18` stops at `Defect(Operand)` (the uniform half splat has no
-  `IADD.v2u16.discard` form), and `rnd_constneg85` compiles 21 words
-  against Mesa's 19: ours multiplies the constant/lane pair by (-1, 1) and
-  adds the constants with two `FADD_IMM.v2f16`, where Mesa has one
-  `FADD.v2f16 r0, u2.w1, r0^.neg`, and the loads stand in another order.
-  Both stay refused with the operand-form text.
+- **O8, class SO.** A uniform's half in both lanes of an output word is
+  `MKVEC.v2i16 u.hN, u.hN` in `select`'s output words, which opt.rs
+  `lower_mkvec_swz` makes Mesa's `IADD.v2u16.discard r1, u2.w0.h00, 0x0`;
+  the gate's `splat` refusal is gone. Byte-equal: `deqp_opform_rnd_splat18`
+  (`vec4(c, c, b, 0.0)`). No other pinned reference moves.
+- **Not landed: O8's class CN** (`rnd_constneg85`). With the gate switched
+  off (a throw-away copy) it compiles 21 words against Mesa's 19: ours
+  multiplies the constant/lane pair by (-1, 1) and adds the constants with
+  two `FADD_IMM.v2f16`, where Mesa has one `FADD.v2f16 r0, u2.w1, r0^.neg`,
+  and the loads stand in another order. It stays refused with the
+  operand-form text.
 - **O6** (class NM). `matneg_mat3` differed from Mesa in two things. The
   gate: `Neg@AddA` and `Mk@NegSrc` are admitted when the colour is the
   sums of a varying's negated lanes with a cross-slot column pair
