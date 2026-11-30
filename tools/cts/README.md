@@ -215,6 +215,8 @@ board's table (or, on the i.MX8MP, one image with the table and a selector).
   with `-DCONFIG_PVR_DEQP_MRT4=y` (four draw buffers; rows PQ1 and PN1 of
   `tools/cts/am62p-pixel-cases.txt`); rows without the marker build as before,
   and `--dry-run` shows the knob as `[CONFIG_PVR_DEQP_MRT4=y]`.
+  `PVR_DEQP_MRT4=1` in the environment gives every row of the run the knob, as if
+  each carried the marker (unset or 0: only the marked rows).
 - **i.MX8M Plus**: section 2c.
 - **Raspberry Pi 4**: section 5.
 

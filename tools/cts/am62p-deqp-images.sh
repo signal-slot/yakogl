@@ -66,6 +66,9 @@
 #                 stage 1 built with MODULE=gles3 as DEQP_WORK, and builds
 #                 the images with CONFIG_DEQP_REPORT_ES2=n (the context
 #                 reports ES 3.0)
+#   PVR_DEQP_MRT4  optional, 1: -DCONFIG_PVR_DEQP_MRT4=y for every image, as if each
+#                 row carried the "(with CONFIG_PVR_DEQP_MRT4=y)" marker (unset or 0:
+#                 only the marked rows get it); --dry-run shows it too
 #   DEQP_PVR_NATIVE_3D  optional, 0 or 1: -DCONFIG_DEQP_PVR_NATIVE_3D=<v> for every
 #                 image (unset: the Kconfig default -1, the library's default)
 #   DEQP_PVR_NATIVE_ARRAY  optional, 0 or 1: -DCONFIG_DEQP_PVR_NATIVE_ARRAY=<v> for every
@@ -131,6 +134,7 @@ rows() {
 if [ "$DRY" = 1 ]; then
     rows "$FILTERS" | while IFS=$'\t' read -r n lab _ conf mrt4 filt; do
         in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
+        [ "${PVR_DEQP_MRT4:-0}" != 1 ] || mrt4=y
         out="$n $lab $filt"
         [ "$conf" = - ] || out="$out [DEQP_GL_CONFIG_NAME=$conf]"
         [ "$mrt4" = - ] || out="$out [CONFIG_PVR_DEQP_MRT4=y]"
@@ -206,6 +210,7 @@ rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf mrt4 filt; do
     B=$OUT/$lab
     [ "$conf" = - ] && conf=
     ROWARGS=
+    [ "${PVR_DEQP_MRT4:-0}" != 1 ] || mrt4=y
     [ "$mrt4" = - ] || ROWARGS=-DCONFIG_PVR_DEQP_MRT4=y
     (cd "$ZEPHYR_WS" && west build -p always -b verdin_am62p/am62p54/a53 -d "$B" \
         "$REPO/driver/samples/zephyr/deqp" -- "-DZEPHYR_MODULES=$MODS" \
