@@ -1024,3 +1024,32 @@ section 11). Their int and bool uniform words follow this note's
 sections 3.3 and 3.4: Mesa narrows neither. `tests/mali_deqp_unitype.rs`
 still ignores `vsapi_struct` (differs) and `fsmulti` (`FragColorLane`),
 for the reasons in the table above.
+
+## lower-fsunif-mp (at c19467b4)
+
+spike-fsunif-mp's patch for `FsUniform` ("a mediump fragment shader
+uniform other than ...") was already at the integration tip as c8ace105,
+unifmp U7 in `docs/notes/mali-unifmp-lowering.md`. One `uniform mediump int`
+whose float fills both lanes of a colour word (`vec4(a, 0, b, a).gbar`,
+`fragment_ops.interaction.basic_shader.88`) is the new `Leaf::IntSplat` in
+`nir_fs.rs` `vectorise`. It is `S32_TO_F32`, then `FADD.f32 .h0`, ATEST
+reading the half, then `MKVEC.v2i16 x.h0, x.h0` (`IADD.v2u16 r1, r0^.h00,
+0x0`). `deqp_unifmp_interaction_88` is byte-equal. No glmark2 verdict
+moves.
+
+The spike measured the patch over 115 cases at 92344e4d. After it, the
+fragment `FsUniform` shapes of the measure (`deqp_shapes/index.tsv`, for
+the next families refresh) are `fs_other` 44, `fs_mat_uniform` 36,
+`fs_int_uniform` 22 and `fs_struct_uniform` 13 (12 Fail, 1 NotSupported).
+
+Earlier lowerings laid the rows of the int, bool and matrix array shapes
+(unifmp U1). Those references now stop first at `FragColorLane` ("a
+gl_FragColor lane other than the varying's own lane or a constant"). Their
+`REFUSED` pins already held that text, but some `#[ignore]` reasons still
+named `FsUniform`. Those reasons now name the real refusal:
+`tests/mali_deqp_fsunif.rs` `arr_bvec4`, `arr_ivec4`, `struct_int_ivec4`;
+`fsunif2.rs` `multi_basic_array`, `multi_nested`; `fsunif3.rs` `random_31`,
+`random_34`, `random_62`, `random_93`. The fragment references that still
+refuse with `FsUniform` are fsunif `mat4_add_float` and `mat2_mul_mat2`
+(a matrix's halves across its fp16 pairs), fsunif4's S3, S5 and S9, and
+unifmp's `REFUSED` list.

@@ -109,7 +109,7 @@ fn refusals_pinned() {
 /// conversion: the one float is the `MUX.v2i16` of the mask between
 /// `0x3c00` and 0.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a bvec4 array, select.rs:628)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a bvec4 array; its rows are laid, unifmp U1)"]
 fn arr_bvec4() {
     mali_ref::assert_matches("deqp_fsunif_arr_bvec4");
 }
@@ -117,7 +117,7 @@ fn arr_bvec4() {
 /// Twelve 32-bit words in FAU u2..u7 (`caps->int16` is off: no integer is
 /// narrowed); each lane one `ICMP_OR/AND.u32.eq.m1` against its constant.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (an ivec4 array, select.rs:628)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (an ivec4 array; its rows are laid, unifmp U1)"]
 fn arr_ivec4() {
     mali_ref::assert_matches("deqp_fsunif_arr_ivec4");
 }
@@ -136,7 +136,7 @@ fn arr_mat4() {
 /// `m1` u2.w1..u4.w0, `m2[3]` u4.w1..u5.w1, `m3[3]` u6.w0..u11.w1 (20
 /// words).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (int and ivec4 arrays in a struct, select.rs:628)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (int and ivec4 arrays in a struct; its rows are laid, unifmp U1)"]
 fn struct_int_ivec4() {
     assert_matches_members("deqp_fsunif_struct_int_ivec4");
 }
