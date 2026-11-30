@@ -19,9 +19,8 @@
 //! - a level no texture can have (20, -1): GL_INVALID_VALUE, the attachment
 //!   as it was; layer 4 of the 4-layer array: an incomplete attachment;
 //! - a level past the storage's level count (level 4 of the 2D storage, level
-//!   3 of the array): ES 3.0.6 4.4.4.1 wants an incomplete attachment. The
-//!   build answers complete: those two cases are ignored, naming the defect
-//!   (the level is bounded by the full mip chain, not TEXTURE_IMMUTABLE_LEVELS);
+//!   3 of the array): ES 3.0.6 4.4.4.1 wants an incomplete attachment (the
+//!   level is bounded by TEXTURE_IMMUTABLE_LEVELS, `attachment_storage`);
 //! - glTexImage2D on the immutable texture: GL_INVALID_OPERATION, and the
 //!   attachment stays complete and draws as before.
 //!
@@ -503,7 +502,6 @@ fn texstorage_2d_level_2_with_a_colour_mask_is_drawn_with_the_format_channels() 
 /// the value of TEXTURE_IMMUTABLE_LEVELS"; GL_INVALID_VALUE is also
 /// accepted). Back at level 3 it is complete again and draws at 8x8.
 #[test]
-#[ignore = "defect: an attachment's level is bounded by the texture's full mip chain (framebuffer.rs attachment_storage, `t.chain_levels`), not by an immutable storage's level count (`immutable_levels`): level 4 of a 4-level 64x64 glTexStorage2D, or level 3 of a 3-level glTexStorage3D array, attaches with GL_NO_ERROR and glCheckFramebufferStatus answers GL_FRAMEBUFFER_COMPLETE (ES 3.0.6 4.4.4.1 wants GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT); all twelve formats on the V3D build"]
 fn texstorage_2d_a_level_past_the_storage_is_incomplete() {
     let _g = context();
     for r in ROWS {
@@ -650,7 +648,6 @@ fn texstorage_3d_a_layer_past_the_array_is_incomplete() {
 /// Level 3 of a 3-level array storage: incomplete (or GL_INVALID_VALUE), as
 /// for glTexStorage2D.
 #[test]
-#[ignore = "defect: an attachment's level is bounded by the texture's full mip chain (framebuffer.rs attachment_storage, `t.chain_levels`), not by an immutable storage's level count (`immutable_levels`): level 4 of a 4-level 64x64 glTexStorage2D, or level 3 of a 3-level glTexStorage3D array, attaches with GL_NO_ERROR and glCheckFramebufferStatus answers GL_FRAMEBUFFER_COMPLETE (ES 3.0.6 4.4.4.1 wants GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT); all twelve formats on the V3D build"]
 fn texstorage_3d_a_level_past_the_storage_is_incomplete() {
     let _g = context();
     for r in ROWS {
