@@ -366,3 +366,30 @@ at "a fragment varying load or conversion"; `rnd_splat18` at
   Mesa's per-read narrowing (section 5's note). `deqp_intrnd_dead_cond_fs`
   (`Mk@MulB` under a uniform's word, byte-equal with the gate off) is left
   to its own test's owner (`tests/mali_deqp_intrnd.rs`).
+
+## 10. Landed (plan #387, item `mali-train-3c`)
+
+HOST-ONLY: byte-compares against the references, no board run. The steps
+are O4 to O8 of section 5; each has its own commit. Every
+`tests/mali_*.rs` target and `cargo test --lib mali` were run after each.
+
+- **O8, class SC only.** `matmul_const`'s splat as an FMA's addend was our
+  own form, not Mesa's: `in0 * v_coords` of a constant matrix, its columns
+  summed, is `v * 1.0 + v * 0.2` in lane x, and the walk had folded the
+  product by 1.0 to `v`, which left `FMA.v2f16 r1, u2.w0, r0.h00, r0.h00`.
+  Mesa's link factors the vector sum first (`fadd(fmul(a, #b), fmul(a,
+  #c))`, `nir_opt_algebraic.py:246`), so the lane is `v * 1.2`:
+  `FMA.v2f16 r1, r0.h00, u2.w0, 0x0.neg` with the FAU word `0x399A3CCD`.
+  `unit_product` (beside `zero_product`) tells the walk's sum arm that a
+  lane is still `fmul(a, 1.0)` for that rule. No production is admitted
+  for it: `Splat@FmaC` no longer occurs. Byte-equal:
+  `deqp_opform_matmul_const`.
+- **Not landed: O8's classes SO and CN** (`rnd_splat18`,
+  `rnd_constneg85`). With the gate switched off (a throw-away copy)
+  `rnd_splat18` stops at `Defect(Operand)` (the uniform half splat has no
+  `IADD.v2u16.discard` form), and `rnd_constneg85` compiles 21 words
+  against Mesa's 19: ours multiplies the constant/lane pair by (-1, 1) and
+  adds the constants with two `FADD_IMM.v2f16`, where Mesa has one
+  `FADD.v2f16 r0, u2.w1, r0^.neg`, and the loads stand in another order.
+  Both stay refused with the operand-form text.
+
