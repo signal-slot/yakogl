@@ -50,21 +50,42 @@
 //!
 //! # fill71's jobs
 //!
-//! The GL table's own path is [`assemble_filled`]: `fill71::fill` maps a
-//! flush (its `glClear`s and draws in GL order) to one `FilledJob` per job,
-//! with the clear draws (Mesa's blitter clear: fill71's clear quad) among
-//! the draws and a new job wherever a whole clear follows queued draws.
-//! `assemble_filled` admits the framebuffer again for limits71's tile size,
-//! turns each `FilledDraw` into a [`Draw71`] ([`draw_of`]: arrays or u16
-//! indices, one instance; the rest is refused by name, [`FILLED_REFUSALS`])
-//! and runs steps 4 to 6 with fill71's `V3dJob71Clear`. The six gl_test
-//! shapes and the 4- and 8-target clears assemble this way
-//! (tests/v3d71_backend71_shapes.rs against tools/v3d/pi5/gl_*.clif).
+//! The GL table's own path is [`assemble_view`]: `fill71::fill_each` maps a
+//! flush (its `glClear`s and draws in GL order) to one `JobView` per job,
+//! handed to a sink, with the clear draws (Mesa's blitter clear: fill71's
+//! clear quad) among the draws and a new job wherever a whole clear follows
+//! queued draws. Inside the sink, `assemble_view` admits the framebuffer
+//! again for limits71's tile size, turns each `DrawView` into a [`Draw71`]
+//! ([`draw_of_view`]: arrays or u16 indices; the rest is refused by name,
+//! [`FILLED_REFUSALS`]) and runs steps 4 to 6 with fill71's
+//! `V3dJob71Clear`.
+//!
+//! # Lent storage (no allocator)
+//!
+//! The product library has no allocator (docs/notes/v3d71-nostd.md, item
+//! N6), so the job's storage is the caller's: a [`Lent71`] lends the stream
+//! pool the predicted uniform streams are filled into ([`LentPlan71`]'s
+//! [`Span71`]s index it), one plan slot and one layout slot per draw. The
+//! builder ([`LentBuilder71`]) writes each draw's layout into its slot and
+//! takes the draws as [`Draws71`] (the views themselves, nothing copied
+//! into a list). Storage too small for a job is a named refusal
+//! ([`LENT_REFUSALS`]); the caller flushes or refuses.
+//!
+//! The owned forms stay for the host tests (`host-test` only), with their
+//! names and signatures: [`assemble`], [`assemble_filled`] (over a
+//! `fill71::FilledJob`), [`plan_draw`], [`check_draw`], [`draw_of`],
+//! [`DrawPlan71`], [`Built71`], [`Builder71`]. Each runs the lent core over
+//! storage of the job's own size; [`Lend71`] runs a [`Builder71`] as a
+//! [`LentBuilder71`]. The six gl_test shapes and the 4- and 8-target clears
+//! assemble this way (tests/v3d71_backend71_shapes.rs against
+//! tools/v3d/pi5/gl_*.clif); tests/v3d71_backend71_lent.rs checks that the
+//! lent form writes the same bytes.
 //!
 //! Every refusal is an [`admit71::Refusal`] (module and reason), the
 //! modules' own text where they have one; this module's own are tagged
 //! `backend71`, the builder's `v3d_job71`.
 
+use super::admit71::reason;
 use super::{admit71, attr71, clearplan71, ffi71, fill71, ident71, record71, rt71, uniform71, zskeep71};
 
 pub use admit71::Refusal;
@@ -73,12 +94,12 @@ pub use admit71::Refusal;
 /// to it (`v3d_job71_alloc_sizes`).
 pub const PAGE_SIZE: u32 = 16 * 1024;
 
-fn refuse(module: &'static str, reason: impl core::fmt::Display) -> Refusal {
-    Refusal { module, reason: format!("{reason}") }
+fn refuse(module: &'static str, why: impl core::fmt::Display) -> Refusal {
+    Refusal { module, reason: reason(format_args!("{why}")) }
 }
 
-fn own(reason: impl core::fmt::Display) -> Refusal {
-    refuse("backend71", reason)
+fn own(why: impl core::fmt::Display) -> Refusal {
+    refuse("backend71", why)
 }
 
 // ---- init ------------------------------------------------------------------
@@ -102,7 +123,7 @@ pub fn init(hub_ident1: u32, hub_ident3: u32) -> Result<Table71, Refusal> {
     if !record71::has_draw_index_record(rev) {
         // ident71 and record71 state the same rule; a disagreement is a bug
         // in one of them, never a guess here
-        return Err(refuse("record71", record71::Refusal::NoDrawIndexRecord { ver: rev.ver, rev: rev.rev }.message()));
+        return Err(refuse("record71", record71::Refusal::NoDrawIndexRecord { ver: rev.ver, rev: rev.rev }));
     }
     Ok(Table71 { ident, rev })
 }
@@ -294,7 +315,100 @@ impl Draw71<'_> {
     }
 }
 
-/// What step 4 predicts the builder writes for one draw.
+/// One uniform stream's words in the stream pool the caller lends:
+/// `pool[start .. start + len]`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Span71 {
+    pub start: usize,
+    pub len: usize,
+}
+
+impl Span71 {
+    /// The stream's words in `pool` (empty when the span is not in it).
+    pub fn of<'p>(&self, pool: &'p [u32]) -> &'p [u32] {
+        self.start.checked_add(self.len).and_then(|end| pool.get(self.start..end)).unwrap_or(&[])
+    }
+}
+
+/// The words the caller lends for a job's predicted uniform streams, filled
+/// from the start.
+#[derive(Debug)]
+pub struct StreamPool71<'p> {
+    words: &'p mut [u32],
+    used: usize,
+}
+
+impl<'p> StreamPool71<'p> {
+    /// An empty pool over `words`.
+    pub fn new(words: &'p mut [u32]) -> StreamPool71<'p> {
+        StreamPool71 { words, used: 0 }
+    }
+
+    /// The number of words filled.
+    pub fn used(&self) -> usize {
+        self.used
+    }
+
+    /// The words filled, the streams' [`Span71`]s index into it.
+    pub fn words(&self) -> &[u32] {
+        &self.words[..self.used]
+    }
+
+    /// The next `n` words, or `None` when they do not fit.
+    fn take(&mut self, n: usize) -> Option<(Span71, &mut [u32])> {
+        let start = self.used;
+        let end = start.checked_add(n).filter(|&e| e <= self.words.len())?;
+        self.used = end;
+        Some((Span71 { start, len: n }, &mut self.words[start..end]))
+    }
+}
+
+/// What step 4 predicts the builder writes for one draw, its streams in the
+/// caller's [`StreamPool71`] (the host-test [`DrawPlan71`] owns them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LentPlan71 {
+    /// The FS, VS and CS uniform streams.
+    pub streams: [Span71; 3],
+    pub attrs: attr71::Plan71,
+    /// The record's description, uniforms addresses 0 (the builder places
+    /// the streams; [`check_lent`] fills them in).
+    pub desc: record71::DrawDesc,
+}
+
+const NO_RECORD: attr71::Record71 = attr71::Record71 {
+    address: 0,
+    vec_size: 0,
+    ty: 0,
+    signed: false,
+    normalized: false,
+    read_as_int: false,
+    cs_values: 0,
+    vs_values: 0,
+    divisor: 0,
+    stride: 0,
+    max_index: 0,
+};
+
+impl LentPlan71 {
+    /// An unused plan slot.
+    pub fn empty() -> LentPlan71 {
+        LentPlan71 {
+            streams: [Span71::default(); 3],
+            attrs: attr71::Plan71 { records: [NO_RECORD; attr71::MAX_ATTRS], count: 0 },
+            desc: record71::DrawDesc::default(),
+        }
+    }
+}
+
+impl Default for LentPlan71 {
+    fn default() -> Self {
+        LentPlan71::empty()
+    }
+}
+
+/// What step 4 predicts the builder writes for one draw, owned (the
+/// host-test form [`plan_draw`] returns).
+#[cfg(feature = "host-test")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawPlan71 {
     /// The FS, VS and CS uniform streams.
@@ -305,12 +419,40 @@ pub struct DrawPlan71 {
     pub desc: record71::DrawDesc,
 }
 
-fn stream(list: &[ffi71::V3dUniform], vp: &uniform71::Viewport, gl: &[u32]) -> Result<Vec<u32>, Refusal> {
-    let words: Vec<uniform71::Word> =
-        list.iter().map(|u| uniform71::Word { contents: u.contents, data: u.data }).collect();
-    let mut out = vec![0u32; words.len()];
-    uniform71::fill(&words, vp, gl, &mut out).map_err(|e| refuse("uniform71", e))?;
-    Ok(out)
+#[cfg(feature = "host-test")]
+impl DrawPlan71 {
+    /// The owned copy of a lent plan whose streams are in `pool`.
+    pub fn from_lent(p: &LentPlan71, pool: &[u32]) -> DrawPlan71 {
+        DrawPlan71 { streams: core::array::from_fn(|s| p.streams[s].of(pool).to_vec()), attrs: p.attrs, desc: p.desc }
+    }
+}
+
+/// The refusals of the lent form that this module names itself (module
+/// `backend71`): the caller's storage is too small for the job.
+pub const LENT_REFUSALS: [&str; 2] = [REF_STREAM_POOL, REF_LENT_DRAWS];
+
+/// The job's predicted uniform streams do not fit the lent pool.
+pub const REF_STREAM_POOL: &str = "the job's uniform streams do not fit the stream pool lent to backend71";
+/// The job has more draws than the lent plan or layout slots.
+pub const REF_LENT_DRAWS: &str = "the job has more draws than the plan and layout slots lent to backend71";
+
+/// The uniform words a draw's three streams take in a [`StreamPool71`].
+pub fn stream_words(d: &Draw71<'_>) -> usize {
+    d.fs_uniforms.len() + d.vs_uniforms.len() + d.cs_uniforms.len()
+}
+
+fn stream(
+    list: &[ffi71::V3dUniform],
+    vp: &uniform71::Viewport,
+    gl: &[u32],
+    pool: &mut StreamPool71<'_>,
+) -> Result<Span71, Refusal> {
+    let (span, out) = pool.take(list.len()).ok_or_else(|| own(REF_STREAM_POOL))?;
+    for (o, u) in out.iter_mut().zip(list) {
+        *o = uniform71::word(uniform71::Word { contents: u.contents, data: u.data }, vp, gl)
+            .map_err(|e| refuse("uniform71", e))?;
+    }
+    Ok(span)
 }
 
 fn vertex_desc(p: &ffi71::V3dVsProg) -> record71::VertexDesc {
@@ -335,31 +477,67 @@ fn vertex_desc(p: &ffi71::V3dVsProg) -> record71::VertexDesc {
     }
 }
 
-/// Step 4 of [`assemble`] for one draw. `dummy_addr` is the indirect
-/// buffer's first byte (the GFXH-930 dummy record's address at 7.1).
-pub fn plan_draw(table: &Table71, d: &Draw71<'_>, dummy_addr: u32) -> Result<DrawPlan71, Refusal> {
+/// Step 4 of [`assemble`] for one draw, its streams filled into `pool`.
+/// `dummy_addr` is the indirect buffer's first byte (the GFXH-930 dummy
+/// record's address at 7.1). On a refusal the pool is as it was.
+pub fn plan_lent(
+    table: &Table71,
+    d: &Draw71<'_>,
+    dummy_addr: u32,
+    pool: &mut StreamPool71<'_>,
+) -> Result<LentPlan71, Refusal> {
+    let mark = pool.used;
+    let r = plan_core(table, d, dummy_addr, pool);
+    if r.is_err() {
+        pool.used = mark;
+    }
+    r
+}
+
+fn plan_core(
+    table: &Table71,
+    d: &Draw71<'_>,
+    dummy_addr: u32,
+    pool: &mut StreamPool71<'_>,
+) -> Result<LentPlan71, Refusal> {
     let vp = uniform71::Viewport { scale: d.st.vp.scale, translate: d.st.vp.translate };
     let streams = [
-        stream(d.fs_uniforms, &vp, d.fs_gl)?,
-        stream(d.vs_uniforms, &vp, d.vs_gl)?,
-        stream(d.cs_uniforms, &vp, d.vs_gl)?,
+        stream(d.fs_uniforms, &vp, d.fs_gl, pool)?,
+        stream(d.vs_uniforms, &vp, d.vs_gl, pool)?,
+        stream(d.cs_uniforms, &vp, d.vs_gl, pool)?,
     ];
     if d.vs.uses_biid || d.cs.uses_biid {
         return Err(own("a program reads the base instance, which v3d_job71 does not write"));
     }
-    let attrs: Vec<attr71::Attr> = d
-        .attrs
-        .iter()
-        .map(|a| attr71::Attr {
+    let mut attrs = [attr71::Attr::disabled(); attr71::MAX_ATTRS];
+    if d.attrs.len() > attrs.len() {
+        // admit71::admit_draw's first two rules, in its order, on a list
+        // the array cannot hold
+        let sep = d.vs.separate_segments || d.cs.separate_segments;
+        attr71::vpm_input_size(sep).map_err(|e| refuse("attr71", e.message()))?;
+        return Err(refuse("attr71", attr71::Refusal71::TooManyAttributes(d.attrs.len()).message()));
+    }
+    for (a, v) in attrs.iter_mut().zip(d.attrs) {
+        *a = attr71::Attr {
             enabled: true,
-            components: a.components,
+            components: v.components,
             gl_type: attr71::GL_FLOAT,
-            stride: u64::from(a.stride),
-            buffer_addr: a.address,
-            divisor: a.divisor,
+            stride: u64::from(v.stride),
+            buffer_addr: v.address,
+            divisor: v.divisor,
             ..attr71::Attr::disabled()
-        })
-        .collect();
+        };
+    }
+    let (plan, desc) = admit_attrs(table, d, &attrs[..d.attrs.len()], dummy_addr)?;
+    Ok(LentPlan71 { streams, attrs: plan, desc })
+}
+
+fn admit_attrs(
+    table: &Table71,
+    d: &Draw71<'_>,
+    attrs: &[attr71::Attr],
+    dummy_addr: u32,
+) -> Result<(attr71::Plan71, record71::DrawDesc), Refusal> {
     let desc = record71::DrawDesc {
         fs: record71::FragmentDesc {
             prog: record71::ProgramDesc {
@@ -385,7 +563,7 @@ pub fn plan_draw(table: &Table71, d: &Draw71<'_>, dummy_addr: u32) -> Result<Dra
     let admitted = admit71::admit_draw(
         table.rev,
         &admit71::Draw {
-            attrs: &attrs,
+            attrs,
             cs_reads: d.cs.vattr_sizes,
             vs_reads: d.vs.vattr_sizes,
             cs_builtins: d.cs.uses_vid || d.cs.uses_iid,
@@ -394,7 +572,17 @@ pub fn plan_draw(table: &Table71, d: &Draw71<'_>, dummy_addr: u32) -> Result<Dra
             programs: desc,
         },
     )?;
-    Ok(DrawPlan71 { streams, attrs: admitted.attrs, desc })
+    Ok((admitted.attrs, desc))
+}
+
+/// Step 4 of [`assemble`] for one draw, owned: [`plan_lent`] over a pool of
+/// the draw's own size.
+#[cfg(feature = "host-test")]
+pub fn plan_draw(table: &Table71, d: &Draw71<'_>, dummy_addr: u32) -> Result<DrawPlan71, Refusal> {
+    let mut words = vec![0u32; stream_words(d)];
+    let mut pool = StreamPool71::new(&mut words);
+    let p = plan_lent(table, d, dummy_addr, &mut pool)?;
+    Ok(DrawPlan71::from_lent(&p, pool.words()))
 }
 
 // ---- the builder -------------------------------------------------------------
@@ -421,7 +609,22 @@ pub struct DrawLayout71 {
     pub attr_records: u32,
 }
 
-/// What the builder hands back for a recorded job.
+/// What the builder hands back for a recorded job; its draws' layouts are
+/// the first `draws` of the slots the caller lent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Finish71 {
+    pub tiling: ffi71::V3dTiling,
+    /// The number of draws recorded.
+    pub draws: usize,
+    /// The generic tile list in the indirect buffer, `[start, end)`.
+    pub tile_list: (u32, u32),
+    pub tile_alloc_size: u32,
+    pub tile_state_size: u32,
+}
+
+/// What the builder hands back for a recorded job, owned (the host-test
+/// [`Builder71`]'s form).
+#[cfg(feature = "host-test")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Built71 {
     pub tiling: ffi71::V3dTiling,
@@ -430,6 +633,20 @@ pub struct Built71 {
     pub tile_list: (u32, u32),
     pub tile_alloc_size: u32,
     pub tile_state_size: u32,
+}
+
+#[cfg(feature = "host-test")]
+impl Built71 {
+    /// The owned form of a lent result and its layouts.
+    pub fn from_finish(f: &Finish71, layouts: &[DrawLayout71]) -> Built71 {
+        Built71 {
+            tiling: f.tiling,
+            layouts: layouts.to_vec(),
+            tile_list: f.tile_list,
+            tile_alloc_size: f.tile_alloc_size,
+            tile_state_size: f.tile_state_size,
+        }
+    }
 }
 
 /// Why the builder did not record the job.
@@ -457,9 +674,59 @@ impl core::fmt::Display for BuildError71 {
     }
 }
 
-/// The C job builder's three calls, over memory the implementation owns.
+/// A job's draws as the builder takes them: [`Draw71`]s, or the
+/// [`fill71::DrawView`]s of a job [`fill71::fill_each`] hands out, each
+/// turned into a [`Draw71`] on the way ([`draw_of_view`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Draws71<'s, 'a> {
+    Draws(&'s [Draw71<'a>]),
+    Views(&'s [fill71::DrawView<'a>]),
+}
+
+impl<'s> Draws71<'s, '_> {
+    pub fn len(&self) -> usize {
+        match self {
+            Draws71::Draws(d) => d.len(),
+            Draws71::Views(v) => v.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Draw `i` (`None` past the end), or its refusal ([`draw_of_view`]).
+    pub fn get(&self, i: usize) -> Option<Result<Draw71<'s>, Refusal>> {
+        match *self {
+            Draws71::Draws(d) => d.get(i).map(|d| Ok(*d)),
+            Draws71::Views(v) => v.get(i).map(draw_of_view),
+        }
+    }
+}
+
+/// The C job builder's three calls, over memory the implementation owns,
+/// writing each draw's layout into the slots the caller lends.
 /// [`CBuilder71`] is the in-process FFI; a host test runs the same C file in
 /// a child process.
+pub trait LentBuilder71 {
+    /// The GPU address of a list's first byte.
+    fn list_gpu(&self, l: List71) -> u32;
+    /// `v3d_job71_begin`, one `v3d_job71_draw` per draw (draw `i`'s layout
+    /// into `layouts[i]`), `v3d_job71_end` and `v3d_job71_alloc_sizes`.
+    fn build_into(
+        &mut self,
+        target: &ffi71::V3dJob71Target,
+        draws: Draws71<'_, '_>,
+        clear: &ffi71::V3dJob71Clear,
+        layouts: &mut [DrawLayout71],
+    ) -> Result<Finish71, BuildError71>;
+    /// The bytes the last [`LentBuilder71::build_into`] wrote into a list.
+    fn list_bytes(&self, l: List71) -> &[u8];
+}
+
+/// The C job builder's three calls, the layouts collected (the host-test
+/// form; [`Lend71`] runs one under the lent core).
+#[cfg(feature = "host-test")]
 pub trait Builder71 {
     /// The GPU address of a list's first byte.
     fn gpu(&self, l: List71) -> u32;
@@ -473,6 +740,48 @@ pub trait Builder71 {
     ) -> Result<Built71, BuildError71>;
     /// The bytes the last [`Builder71::build`] wrote into a list.
     fn bytes(&self, l: List71) -> &[u8];
+}
+
+/// A [`Builder71`] as a [`LentBuilder71`]: its layouts copied into the
+/// lent slots (host-test).
+#[cfg(feature = "host-test")]
+pub struct Lend71<'b, B: Builder71 + ?Sized>(pub &'b mut B);
+
+#[cfg(feature = "host-test")]
+impl<B: Builder71 + ?Sized> LentBuilder71 for Lend71<'_, B> {
+    fn list_gpu(&self, l: List71) -> u32 {
+        self.0.gpu(l)
+    }
+
+    fn build_into(
+        &mut self,
+        target: &ffi71::V3dJob71Target,
+        draws: Draws71<'_, '_>,
+        clear: &ffi71::V3dJob71Clear,
+        layouts: &mut [DrawLayout71],
+    ) -> Result<Finish71, BuildError71> {
+        let mut ds = Vec::with_capacity(draws.len());
+        for index in 0..draws.len() {
+            match draws.get(index) {
+                Some(Ok(d)) => ds.push(d),
+                _ => return Err(BuildError71::Draw { index, code: ffi71::V3D_JOB71_REFUSED }),
+            }
+        }
+        let b = self.0.build(target, &ds, clear)?;
+        let n = b.layouts.len().min(layouts.len());
+        layouts[..n].copy_from_slice(&b.layouts[..n]);
+        Ok(Finish71 {
+            tiling: b.tiling,
+            draws: b.layouts.len(),
+            tile_list: b.tile_list,
+            tile_alloc_size: b.tile_alloc_size,
+            tile_state_size: b.tile_state_size,
+        })
+    }
+
+    fn list_bytes(&self, l: List71) -> &[u8] {
+        self.0.bytes(l)
+    }
 }
 
 /// The in-process C builder over three caller-owned CPU mappings of GPU
@@ -506,17 +815,18 @@ fn ix(l: List71) -> usize {
     }
 }
 
-impl Builder71 for CBuilder71<'_> {
-    fn gpu(&self, l: List71) -> u32 {
+impl LentBuilder71 for CBuilder71<'_> {
+    fn list_gpu(&self, l: List71) -> u32 {
         self.gpu[ix(l)]
     }
 
-    fn build(
+    fn build_into(
         &mut self,
         target: &ffi71::V3dJob71Target,
-        draws: &[Draw71<'_>],
+        draws: Draws71<'_, '_>,
         clear: &ffi71::V3dJob71Clear,
-    ) -> Result<Built71, BuildError71> {
+        layouts: &mut [DrawLayout71],
+    ) -> Result<Finish71, BuildError71> {
         let mut cls: [ffi71::V3dCl; 3] = core::array::from_fn(|i| {
             ffi71::V3dCl::new(self.mem[i].as_mut_ptr(), self.gpu[i], self.mem[i].len() as u32)
         });
@@ -529,8 +839,12 @@ impl Builder71 for CBuilder71<'_> {
         if !unsafe { ffi71::v3d_job71_begin(&mut j, target, bcl, rcl, ind) } {
             return Err(BuildError71::Begin);
         }
-        let mut layouts = Vec::with_capacity(draws.len());
-        for (index, d) in draws.iter().enumerate() {
+        for index in 0..draws.len() {
+            let d = match draws.get(index) {
+                Some(Ok(d)) => d,
+                _ => return Err(BuildError71::Draw { index, code: ffi71::V3D_JOB71_REFUSED }),
+            };
+            let slot = layouts.get_mut(index).ok_or(BuildError71::Draw { index, code: ffi71::V3D_JOB71_FULL })?;
             let mut fs = d.fs;
             fs.uniforms = d.fs_uniforms.as_ptr();
             fs.num_uniforms = d.fs_uniforms.len() as u32;
@@ -571,13 +885,13 @@ impl Builder71 for CBuilder71<'_> {
             if code != ffi71::V3D_JOB71_OK {
                 return Err(BuildError71::Draw { index, code });
             }
-            layouts.push(DrawLayout71 {
+            *slot = DrawLayout71 {
                 fs_uniforms: lo.fs_uniforms,
                 vs_uniforms: lo.vs_uniforms,
                 cs_uniforms: lo.cs_uniforms,
                 record: lo.record,
                 attr_records: lo.attr_records,
-            });
+            };
         }
         let (mut ls, mut le) = (0u32, 0u32);
         // SAFETY: as above.
@@ -588,17 +902,75 @@ impl Builder71 for CBuilder71<'_> {
         // SAFETY: `j` is the job just ended.
         unsafe { ffi71::v3d_job71_alloc_sizes(&j, self.page_size, &mut qms, &mut qts) };
         self.used = [cls[0].used, cls[1].used, cls[2].used];
-        Ok(Built71 { tiling: j.tiling, layouts, tile_list: (ls, le), tile_alloc_size: qms, tile_state_size: qts })
+        Ok(Finish71 {
+            tiling: j.tiling,
+            draws: draws.len(),
+            tile_list: (ls, le),
+            tile_alloc_size: qms,
+            tile_state_size: qts,
+        })
+    }
+
+    fn list_bytes(&self, l: List71) -> &[u8] {
+        &self.mem[ix(l)][..self.used[ix(l)] as usize]
+    }
+}
+
+#[cfg(feature = "host-test")]
+impl Builder71 for CBuilder71<'_> {
+    fn gpu(&self, l: List71) -> u32 {
+        self.list_gpu(l)
+    }
+
+    fn build(
+        &mut self,
+        target: &ffi71::V3dJob71Target,
+        draws: &[Draw71<'_>],
+        clear: &ffi71::V3dJob71Clear,
+    ) -> Result<Built71, BuildError71> {
+        let mut layouts = vec![DrawLayout71::default(); draws.len()];
+        let f = self.build_into(target, Draws71::Draws(draws), clear, &mut layouts)?;
+        Ok(Built71::from_finish(&f, &layouts[..f.draws.min(layouts.len())]))
     }
 
     fn bytes(&self, l: List71) -> &[u8] {
-        &self.mem[ix(l)][..self.used[ix(l)] as usize]
+        self.list_bytes(l)
     }
 }
 
 // ---- the job -----------------------------------------------------------------
 
-/// An assembled job: the decisions and the builder's result.
+/// The storage a job's assembly borrows from its caller: the stream pool
+/// (every draw's three predicted streams), one plan slot and one layout
+/// slot per draw. After an assembly the first [`LentJob71::draws`] plans
+/// and layouts are the job's, their streams in `pool`; the next assembly
+/// overwrites them.
+#[derive(Debug)]
+pub struct Lent71<'l> {
+    pub pool: &'l mut [u32],
+    pub plans: &'l mut [LentPlan71],
+    pub layouts: &'l mut [DrawLayout71],
+}
+
+/// An assembled job in the lent form: the admission, the builder's result,
+/// and the stream pool's words used.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LentJob71 {
+    pub admitted: admit71::FrameAdmitted,
+    pub built: Finish71,
+    /// The words of the lent pool the draws' streams take.
+    pub words: usize,
+}
+
+impl LentJob71 {
+    /// The number of draws recorded.
+    pub fn draws(&self) -> usize {
+        self.built.draws
+    }
+}
+
+/// An assembled job: the decisions and the builder's result (host-test).
+#[cfg(feature = "host-test")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assembled71 {
     pub frame: FramePlan71,
@@ -611,16 +983,15 @@ fn at(ind: &[u8], base: u32, addr: u32, len: usize) -> Option<&[u8]> {
     ind.get(off..off + len)
 }
 
-fn words(b: &[u8]) -> Vec<u32> {
-    b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
-}
-
 /// Step 6 for one draw: the builder's streams, record and attribute records
 /// against the plan. `ind` is the indirect buffer from `ind_gpu`.
-pub fn check_draw(
+#[allow(clippy::too_many_arguments)]
+fn check_core(
     table: &Table71,
     index: usize,
-    plan: &DrawPlan71,
+    streams: [&[u32]; 3],
+    attrs: &attr71::Plan71,
+    desc: &record71::DrawDesc,
     lo: &DrawLayout71,
     ind: &[u8],
     ind_gpu: u32,
@@ -628,25 +999,26 @@ pub fn check_draw(
     let names = ["fragment", "vertex", "coordinate"];
     let addrs = [lo.fs_uniforms, lo.vs_uniforms, lo.cs_uniforms];
     for s in 0..3 {
-        let want = &plan.streams[s];
-        let got = at(ind, ind_gpu, addrs[s], 4 * want.len()).map(words);
-        if got.as_deref() != Some(want.as_slice()) {
+        let want = streams[s];
+        let same = at(ind, ind_gpu, addrs[s], 4 * want.len())
+            .is_some_and(|b| b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).eq(want.iter().copied()));
+        if !same {
             return Err(own(format_args!(
                 "draw {index}: v3d_job71 wrote a {} uniform stream other than uniform71's",
                 names[s]
             )));
         }
     }
-    let mut desc = plan.desc;
+    let mut desc = *desc;
     desc.fs.prog.uniforms = lo.fs_uniforms;
     desc.vs.prog.uniforms = lo.vs_uniforms;
     desc.cs.prog.uniforms = lo.cs_uniforms;
-    let rec = record71::pack_draw(table.rev, &desc).map_err(|e| refuse("record71", e.message()))?;
+    let rec = record71::pack_draw(table.rev, &desc).map_err(|e| refuse("record71", e))?;
     if at(ind, ind_gpu, lo.record, record71::RECORD_SIZE) != Some(&rec[..]) {
         return Err(own(format_args!("draw {index}: v3d_job71 wrote a shader record other than record71's")));
     }
-    for i in 0..plan.attrs.count {
-        let want = attr71::pack(&plan.attrs.records[i]);
+    for i in 0..attrs.count {
+        let want = attr71::pack(&attrs.records[i]);
         let addr = lo.attr_records + (i * attr71::RECORD_BYTES) as u32;
         if at(ind, ind_gpu, addr, attr71::RECORD_BYTES) != Some(&want[..]) {
             return Err(own(format_args!("draw {index}: v3d_job71 wrote attribute record {i} other than attr71's")));
@@ -655,8 +1027,83 @@ pub fn check_draw(
     Ok(())
 }
 
-/// Steps 4 to 6 for a job whose frame is decided: plan every draw, build,
-/// check the tile size and every draw's data.
+/// Step 6 for one draw of the lent form: `plan`'s streams are in `pool`.
+pub fn check_lent(
+    table: &Table71,
+    index: usize,
+    plan: &LentPlan71,
+    pool: &[u32],
+    lo: &DrawLayout71,
+    ind: &[u8],
+    ind_gpu: u32,
+) -> Result<(), Refusal> {
+    let streams = [plan.streams[0].of(pool), plan.streams[1].of(pool), plan.streams[2].of(pool)];
+    check_core(table, index, streams, &plan.attrs, &plan.desc, lo, ind, ind_gpu)
+}
+
+/// Step 6 for one draw: the builder's streams, record and attribute records
+/// against the plan. `ind` is the indirect buffer from `ind_gpu`.
+#[cfg(feature = "host-test")]
+pub fn check_draw(
+    table: &Table71,
+    index: usize,
+    plan: &DrawPlan71,
+    lo: &DrawLayout71,
+    ind: &[u8],
+    ind_gpu: u32,
+) -> Result<(), Refusal> {
+    let streams = [&plan.streams[0][..], &plan.streams[1][..], &plan.streams[2][..]];
+    check_core(table, index, streams, &plan.attrs, &plan.desc, lo, ind, ind_gpu)
+}
+
+/// Steps 4 to 6 for a job whose frame is decided, in the lent storage: plan
+/// every draw, build, check the tile size and every draw's data. Returns the
+/// builder's result and the pool words used.
+fn build_lent(
+    table: &Table71,
+    tile: (u32, u32),
+    target: &ffi71::V3dJob71Target,
+    draws: Draws71<'_, '_>,
+    clear: &ffi71::V3dJob71Clear,
+    builder: &mut dyn LentBuilder71,
+    lent: &mut Lent71<'_>,
+) -> Result<(Finish71, usize), Refusal> {
+    let n = draws.len();
+    // every draw's own refusal first (draw_of_view), then the plans
+    for i in 0..n {
+        if let Some(Err(e)) = draws.get(i) {
+            return Err(e);
+        }
+    }
+    if n > lent.plans.len() || n > lent.layouts.len() {
+        return Err(own(REF_LENT_DRAWS));
+    }
+    let ind_gpu = builder.list_gpu(List71::Ind);
+    let mut pool = StreamPool71::new(&mut *lent.pool);
+    for i in 0..n {
+        let Some(Ok(d)) = draws.get(i) else { return Err(own(REF_LENT_DRAWS)) };
+        lent.plans[i] = plan_lent(table, &d, ind_gpu, &mut pool)?;
+    }
+    let words = pool.used();
+    let built = builder.build_into(target, draws, clear, &mut *lent.layouts).map_err(|e| refuse("v3d_job71", e))?;
+    let got = (built.tiling.tile_w, built.tiling.tile_h);
+    if got != tile {
+        return Err(own(format_args!("v3d_job71 chose a {}x{} tile, limits71 {}x{}", got.0, got.1, tile.0, tile.1)));
+    }
+    if built.draws != n {
+        return Err(own("v3d_job71 recorded another number of draws"));
+    }
+    let ind = builder.list_bytes(List71::Ind);
+    let pool = &lent.pool[..words];
+    for (i, (p, lo)) in lent.plans[..n].iter().zip(&lent.layouts[..n]).enumerate() {
+        check_lent(table, i, p, pool, lo, ind, ind_gpu)?;
+    }
+    Ok((built, words))
+}
+
+/// [`build_lent`] over storage of the job's own size, the plans and the
+/// layouts collected (host-test).
+#[cfg(feature = "host-test")]
 fn build_checked(
     table: &Table71,
     tile: (u32, u32),
@@ -665,26 +1112,19 @@ fn build_checked(
     clear: &ffi71::V3dJob71Clear,
     builder: &mut dyn Builder71,
 ) -> Result<(Vec<DrawPlan71>, Built71), Refusal> {
-    let ind_gpu = builder.gpu(List71::Ind);
-    let plans = draws.iter().map(|d| plan_draw(table, d, ind_gpu)).collect::<Result<Vec<_>, _>>()?;
-    let built = builder.build(target, draws, clear).map_err(|e| refuse("v3d_job71", e))?;
-    let got = (built.tiling.tile_w, built.tiling.tile_h);
-    if got != tile {
-        return Err(own(format_args!("v3d_job71 chose a {}x{} tile, limits71 {}x{}", got.0, got.1, tile.0, tile.1)));
-    }
-    if built.layouts.len() != draws.len() {
-        return Err(own("v3d_job71 recorded another number of draws"));
-    }
-    let ind = builder.bytes(List71::Ind);
-    for (i, (p, lo)) in plans.iter().zip(&built.layouts).enumerate() {
-        check_draw(table, i, p, lo, ind, ind_gpu)?;
-    }
-    Ok((plans, built))
+    let mut pool = vec![0u32; draws.iter().map(stream_words).sum()];
+    let mut plans = vec![LentPlan71::empty(); draws.len()];
+    let mut layouts = vec![DrawLayout71::default(); draws.len()];
+    let mut lent = Lent71 { pool: &mut pool, plans: &mut plans, layouts: &mut layouts };
+    let (built, _) = build_lent(table, tile, target, Draws71::Draws(draws), clear, &mut Lend71(builder), &mut lent)?;
+    let plans = plans.iter().map(|p| DrawPlan71::from_lent(p, &pool)).collect();
+    Ok((plans, Built71::from_finish(&built, &layouts)))
 }
 
 /// One job: the frame, its draws in order, through `builder`. Steps 1 to 6
 /// of the module docs; the first refusal ends it (nothing may then be
 /// submitted).
+#[cfg(feature = "host-test")]
 pub fn assemble(
     table: &Table71,
     frame: &Frame71<'_>,
@@ -700,7 +1140,7 @@ pub fn assemble(
 
 /// The refusals of the fill71 path that this module names itself (module
 /// `backend71`): what fill71 can describe but [`Draw71`] (and so the
-/// [`Builder71`] calls) does not carry yet.
+/// [`LentBuilder71`] calls) does not carry yet.
 pub const FILLED_REFUSALS: [&str; 2] = [REF_INDEX_TYPE, REF_TARGET];
 
 /// An indexed draw of 8-bit or 32-bit indices. The GL core widens both to
@@ -710,7 +1150,57 @@ pub const REF_INDEX_TYPE: &str =
     "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only";
 const REF_TARGET: &str = "fill71's target descriptor is not the framebuffer's (size or render target count)";
 
-/// A fill71 draw as the builder takes it. The views point into `fd`.
+/* fill71 lends a program's uniform list as `&[uniform71::Word]`; `Draw71`
+ * carries `&[ffi71::V3dUniform]`. They are the same two u32 at the same
+ * offsets (fill71 asserts it too), so the list is read in place. */
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<uniform71::Word>() == size_of::<ffi71::V3dUniform>());
+    assert!(align_of::<uniform71::Word>() == align_of::<ffi71::V3dUniform>());
+    assert!(offset_of!(uniform71::Word, contents) == offset_of!(ffi71::V3dUniform, contents));
+    assert!(offset_of!(uniform71::Word, data) == offset_of!(ffi71::V3dUniform, data));
+};
+
+fn ffi_list(list: &[uniform71::Word]) -> &[ffi71::V3dUniform] {
+    // SAFETY: `Word` and `V3dUniform` have the same size, alignment and
+    // field offsets (asserted above), both are two plain u32, and the slice
+    // keeps the borrow of `list`.
+    unsafe { core::slice::from_raw_parts(list.as_ptr().cast::<ffi71::V3dUniform>(), list.len()) }
+}
+
+fn indices_of(indexed: bool, index_type: u32, buffer: u32, buffer_bytes: u32, offset: u32) -> Option<Indices71> {
+    indexed.then_some(Indices71 { index_type, buffer, buffer_bytes, offset })
+}
+
+/// A draw [`fill71::fill_each`] lends, as the builder takes it. The views
+/// point into `v` and the lists and blocks it borrows.
+pub fn draw_of_view<'v>(v: &'v fill71::DrawView<'_>) -> Result<Draw71<'v>, Refusal> {
+    if v.indexed && v.index_type != ffi71::V3D_INDEX_TYPE_16 {
+        return Err(own(REF_INDEX_TYPE));
+    }
+    Ok(Draw71 {
+        st: v.state,
+        fs: v.fs,
+        vs: v.vs,
+        cs: v.cs,
+        instances: v.instances,
+        fs_uniforms: ffi_list(v.fs_uniforms),
+        vs_uniforms: ffi_list(v.vs_uniforms),
+        cs_uniforms: ffi_list(v.cs_uniforms),
+        fs_gl: v.fs_block(),
+        vs_gl: v.vs_words,
+        vs_writes_psiz: v.vs_writes_psiz,
+        attrs: v.attrs(),
+        prim: v.prim,
+        count: v.count,
+        first: v.first,
+        indices: indices_of(v.indexed, v.index_type, v.index_buffer, v.index_buffer_bytes, v.index_offset),
+    })
+}
+
+/// A fill71 draw as the builder takes it. The views point into `fd`
+/// (host-test: [`fill71::FilledDraw`] is the owned form).
+#[cfg(feature = "host-test")]
 pub fn draw_of(fd: &fill71::FilledDraw) -> Result<Draw71<'_>, Refusal> {
     if fd.indexed && fd.index_type != ffi71::V3D_INDEX_TYPE_16 {
         return Err(own(REF_INDEX_TYPE));
@@ -731,12 +1221,7 @@ pub fn draw_of(fd: &fill71::FilledDraw) -> Result<Draw71<'_>, Refusal> {
         prim: fd.prim,
         count: fd.count,
         first: fd.first,
-        indices: fd.indexed.then_some(Indices71 {
-            index_type: fd.index_type,
-            buffer: fd.index_buffer,
-            buffer_bytes: fd.index_buffer_bytes,
-            offset: fd.index_offset,
-        }),
+        indices: indices_of(fd.indexed, fd.index_type, fd.index_buffer, fd.index_buffer_bytes, fd.index_offset),
     })
 }
 
@@ -744,16 +1229,20 @@ pub fn draw_of(fd: &fill71::FilledDraw) -> Result<Draw71<'_>, Refusal> {
 /// count; limits71's tile size). fill71 has already admitted the same
 /// framebuffer: this is the tile size the builder must choose.
 pub fn admit_framebuffer(fb: &fill71::Framebuffer<'_>) -> Result<admit71::FrameAdmitted, Refusal> {
-    let colors: Vec<admit71::ColorTarget> = fb
-        .colors
-        .iter()
-        .map(|c| admit71::ColorTarget {
-            gl_format: c.gl_format,
-            uses: admit71::BufferUse::default(),
-            clear_color: None,
-            sampled: false,
-        })
-        .collect();
+    let unused =
+        admit71::ColorTarget { gl_format: 0, uses: admit71::BufferUse::default(), clear_color: None, sampled: false };
+    let mut colors = [unused; ffi71::V3D_JOB71_MAX_RTS];
+    let n = fb.colors.len();
+    if n > colors.len() {
+        // admit_frame's first two rules, in its order, on a list the array
+        // cannot hold
+        rt71::check_size(fb.width, fb.height).map_err(|e| refuse("rt71", e.as_str()))?;
+        rt71::check_targets(n as u32).map_err(|e| refuse("rt71", e.as_str()))?;
+        return Err(refuse("rt71", rt71::Refusal71::TooManyTargets.as_str()));
+    }
+    for (c, b) in colors.iter_mut().zip(fb.colors) {
+        c.gl_format = b.gl_format;
+    }
     let ds = fb.ds.map(|d| admit71::DepthStencil {
         gl_format: d.gl_format,
         depth: admit71::BufferUse::default(),
@@ -762,15 +1251,44 @@ pub fn admit_framebuffer(fb: &fill71::Framebuffer<'_>) -> Result<admit71::FrameA
     admit71::admit_frame(&admit71::Frame {
         width: fb.width,
         height: fb.height,
-        colors: &colors,
+        colors: &colors[..n],
         depth_stencil: ds,
         msaa: false,
         double_buffer: false,
     })
 }
 
+fn target_is(t: &ffi71::V3dJob71Target, fb: &fill71::Framebuffer<'_>) -> Result<(), Refusal> {
+    if t.width != fb.width || t.height != fb.height || t.rts as usize != fb.colors.len() {
+        return Err(own(REF_TARGET));
+    }
+    Ok(())
+}
+
+/// One job [`fill71::fill_each`] hands its sink, through `builder`, in the
+/// storage `lent` gives: the clear draws (clearplan71's `Draw`, fill71's
+/// clear quads) included. The frame decisions (loads, stores, clear values)
+/// are fill71's `JobView::clear`; steps 4 to 6 of the module docs check
+/// every draw. Call it inside the sink: the view's draws are valid there
+/// only. A clear quad's caller writes its `DrawView::quad` where the quad's
+/// attribute reads before the job runs; that is not checked here.
+pub fn assemble_view(
+    table: &Table71,
+    fb: &fill71::Framebuffer<'_>,
+    job: &fill71::JobView<'_, '_>,
+    builder: &mut dyn LentBuilder71,
+    lent: &mut Lent71<'_>,
+) -> Result<LentJob71, Refusal> {
+    let admitted = admit_framebuffer(fb)?;
+    target_is(&job.target, fb)?;
+    let (built, words) =
+        build_lent(table, admitted.tile, &job.target, Draws71::Views(job.draws), &job.clear, builder, lent)?;
+    Ok(LentJob71 { admitted, built, words })
+}
+
 /// An assembled fill71 job: the admission, the draws' predictions and the
-/// builder's result.
+/// builder's result (host-test).
+#[cfg(feature = "host-test")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssembledJob71 {
     pub admitted: admit71::FrameAdmitted,
@@ -779,12 +1297,14 @@ pub struct AssembledJob71 {
 }
 
 /// One of fill71's jobs ([`fill71::fill`] on `fb`) through `builder`: the
-/// clear draws (clearplan71's `Draw`, fill71's clear quads) and the jobs a
-/// clear after queued draws opens (one [`fill71::FilledJob`] each) included.
-/// The frame decisions (loads, stores, clear values) are fill71's
+/// host-test form of [`assemble_view`], over storage of the job's own size.
+/// The clear draws (clearplan71's `Draw`, fill71's clear quads) and the jobs
+/// a clear after queued draws opens (one [`fill71::FilledJob`] each) are
+/// included. The frame decisions (loads, stores, clear values) are fill71's
 /// `FilledJob::clear`; steps 4 to 6 of the module docs check every draw.
 /// A clear quad's caller writes its `FilledDraw::quad` where the quad's
 /// attribute reads before the job runs; that is not checked here.
+#[cfg(feature = "host-test")]
 pub fn assemble_filled(
     table: &Table71,
     fb: &fill71::Framebuffer<'_>,
@@ -792,11 +1312,8 @@ pub fn assemble_filled(
     builder: &mut dyn Builder71,
 ) -> Result<AssembledJob71, Refusal> {
     let admitted = admit_framebuffer(fb)?;
-    let t = &job.target;
-    if t.width != fb.width || t.height != fb.height || t.rts as usize != fb.colors.len() {
-        return Err(own(REF_TARGET));
-    }
+    target_is(&job.target, fb)?;
     let draws = job.draws.iter().map(draw_of).collect::<Result<Vec<_>, _>>()?;
-    let (plans, built) = build_checked(table, admitted.tile, t, &draws, &job.clear, builder)?;
+    let (plans, built) = build_checked(table, admitted.tile, &job.target, &draws, &job.clear, builder)?;
     Ok(AssembledJob71 { admitted, draws: plans, built })
 }
