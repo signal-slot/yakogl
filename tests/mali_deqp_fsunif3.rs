@@ -126,7 +126,7 @@ fn random_9() {
 /// `uniform_api.random.31`: nested structs with `ivec4[2]`, `int[1]` and
 /// `vec2[2]` members.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (ivec4 and int arrays in nested structs)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (ivec4 and int arrays in nested structs; its rows are laid, unifmp U1)"]
 fn random_31() {
     assert_matches_members("deqp_fsunif3_random_31");
 }
@@ -134,7 +134,7 @@ fn random_31() {
 /// `uniform_api.random.34`: `int[4]` and `ivec2[2]` (one element read each),
 /// `mat2`, `mat3` and `vec3`.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (int and ivec2 arrays, mat2, mat3)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (int and ivec2 arrays, mat2, mat3; its rows are laid, unifmp U1)"]
 fn random_34() {
     mali_ref::assert_matches("deqp_fsunif3_random_34");
 }
@@ -143,7 +143,7 @@ fn random_34() {
 /// `mat2`, an unread `samplerCube`; every uniform word is 0
 /// (`--zero-uniforms`).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a bvec2 array and matrices in a struct)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a bvec2 array and matrices in a struct; its rows are laid, unifmp U1)"]
 fn random_62() {
     mali_ref::assert_matches("deqp_fsunif3_random_62");
 }
@@ -167,7 +167,7 @@ fn random_81() {
 /// `uniform_api.random.93`: a `bvec4[2]`, an `ivec3`, a struct of `bvec2`,
 /// `samplerCube` and `bvec4`; every uniform word is 0 (`--zero-uniforms`).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a bvec4 array, a struct with a sampler)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a bvec4 array, a struct with a sampler; its rows are laid, unifmp U1)"]
 fn random_93() {
     mali_ref::assert_matches("deqp_fsunif3_random_93");
 }

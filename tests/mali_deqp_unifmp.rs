@@ -126,7 +126,7 @@ fn interaction_16() {
 
 /// `fragment_ops.interaction.basic_shader.88`: `vec4(a, 0, b, a).gbar` of a
 /// `uniform mediump int a` (the int's float in both lanes of the colour's
-/// second word; site `nir_fs.rs:10360`).
+/// second word; nir_fs.rs `Leaf::IntSplat`, unifmp U7).
 #[test]
 fn interaction_88() {
     assert_matches("interaction_88");

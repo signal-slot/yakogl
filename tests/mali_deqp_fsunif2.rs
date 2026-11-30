@@ -101,14 +101,14 @@ fn struct_mat_nested() {
 
 /// `float[3]`, `ivec3[3]` and `bvec2[3]` in one program.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (ivec3 and bvec2 arrays)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (ivec3 and bvec2 arrays; its rows are laid, unifmp U1)"]
 fn multi_basic_array() {
     mali_ref::assert_matches("deqp_fsunif2_multi_basic_array");
 }
 
 /// Three nested structs of float and vec4 arrays.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (nested structs of arrays)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (nested structs of arrays; its rows are laid, unifmp U1)"]
 fn multi_nested() {
     assert_matches_members("deqp_fsunif2_multi_nested");
 }
