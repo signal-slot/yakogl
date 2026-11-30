@@ -4288,6 +4288,17 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)" no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
   step "tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)" no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
   step "tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)" no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
+  # The AM62P GLES3 stage's tools, each self-test on fixtures or a throwaway
+  # tree (tools/cts/<name>-selftest.sh). Host only, no board. A change of the
+  # script or of its self-test is a tools/cts change, which reaches the tools
+  # scope (scope_of_path), so each row runs when either changes.
+  step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
+  step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
+  step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+  step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
   # fake board (ssh, scp and deqp-gles2 stubs: a clean run, a crash with
   # resume, a hang, a panthor reset, lost ssh, --dry-run without ssh, the hold
