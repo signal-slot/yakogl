@@ -5,9 +5,9 @@
 //! the mip chain of a single non-power-of-two 2D image, and what it still
 //! refuses.
 //!
-//! The binding is the one the GL core hands this backend once it lays such
-//! a chain out (the core half, `npot_mip_chains` in src/gl/texture.rs, is a
-//! separate item): level l is `max(w >> l, 1)` x `max(h >> l, 1)`, every
+//! The binding is the one the GL core hands this backend, which lays such
+//! a chain out (`npot_mip_chains` in src/gl/texture.rs;
+//! `tests/mali_npot_mip.rs` drives it through the GL API): level l is `max(w >> l, 1)` x `max(h >> l, 1)`, every
 //! level on level 0's row pitch, each starting on the next
 //! [`MIP_LEVEL_ALIGN`] bytes after the one before (`chain_layout_npot` with
 //! `lvl_align` 64). The expected offsets are computed here from that rule,
