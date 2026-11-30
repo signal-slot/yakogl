@@ -16,9 +16,9 @@
 //!
 //! RGBA8, RGB8 (RGBA8888 with alpha ignored), RGB565, RGBA4 and RGB5_A1 are
 //! held as RGBA8888 (src/gl/framebuffer.rs `renderbuffer_surf_format`);
-//! SRGB8_ALPHA8 is its own surface and RGB10_A2 is RGBA8888 too on this back
-//! end in this build (`rgb10a2_surface()`). The integer formats are pinned to what the GL core
-//! does today.
+//! SRGB8_ALPHA8 is its own surface and so is RGB10_A2, the 10/10/10/2 word
+//! (`rgb10a2_surface()`, tests/pvr_rgb10a2_rb.rs). The integer formats are
+//! pinned to what the GL core does today.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr_formats
@@ -943,10 +943,16 @@ fn resolve_format(read: &Fbo, format: GLenum) -> (GLenum, Fbo) {
     (err(), dst)
 }
 
+/// COLOUR as the 10/10/10/2 word (R in the low bits, round to nearest).
+const COLOUR10: u32 = 256 | 512 << 10 | 767 << 20 | 3 << 30;
+
 /// The word the 4x kick's store leaves per pixel for `format`'s drawn COLOUR.
 fn painted_word(format: GLenum) -> u32 {
-    let _ = format;
-    packed(COLOUR8)
+    if format == GL_RGB10_A2 {
+        COLOUR10
+    } else {
+        packed(COLOUR8)
+    }
 }
 
 /// Draw COLOUR over the whole of a 4x FBO of `format`, resolve it into a 1x
@@ -1015,14 +1021,14 @@ fn rgb5_a1() {
     check(GL_RGB5_A1, COLOUR8, 8);
 }
 
-/// GL_RGB10_A2 is RGBA8888 on the PowerVR in this build
-/// (`rgb10a2_surface()` is false: `rt_format_drawable(GLES_SURF_RGB10_A2)` is
-/// not true, docs/es3/pvr-formats.md section 10.1), so two bits of each
-/// colour are lost and alpha is widened: the colour reads back within 4.
+/// GL_RGB10_A2 is the 10/10/10/2 surface on the PowerVR
+/// (`rgb10a2_surface()`: `rt_format_drawable(GLES_SURF_RGB10_A2)`,
+/// docs/es3/pvr-formats.md section 10.1): the 4x store's 10-bit word is
+/// resolved as such and reads back as COLOUR's bytes within 1.
 #[test]
 fn rgb10_a2() {
     let _g = context();
-    check(GL_RGB10_A2, COLOUR8, 4);
+    check(GL_RGB10_A2, COLOUR8, 1);
 }
 
 /// The sRGB word is stored and read back as written (the resolve of 8-bit
