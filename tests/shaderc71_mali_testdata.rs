@@ -47,14 +47,19 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 const MIN_PAIRS: usize = 1800;
 /// The pairs the 4.2 back end does not compile and link, by key. Pinned by
 /// name: a pair added that compiles changes nothing here.
+/// `pan_tex_ref/vcube_layers` (e5cae672) is a `#version 310 es` pair, a Mali
+/// reference for its cube_noseam variant: the V3D compiles GLSL ES 1.00 and
+/// 3.00 only, so it is refused at 4.2 and 7.1 alike.
 const NOT_COMPILED_42: &[&str] = &[
     "deqp_defects_encode_max_cond_float",
     "deqp_defects_encode_reduced",
     "deqp_misc3_bind_max_cond_mat4",
     "gm2_locals_vsum",
+    "pan_tex_ref/vcube_layers",
 ];
 /// The pairs the 7.1 back end does not compile, by key.
-const NOT_COMPILED_71: &[&str] = &["deqp_defects_encode_max_cond_float", "deqp_defects_encode_reduced"];
+const NOT_COMPILED_71: &[&str] =
+    &["deqp_defects_encode_max_cond_float", "deqp_defects_encode_reduced", "pan_tex_ref/vcube_layers"];
 
 fn pairs(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf, PathBuf)>) {
     for e in std::fs::read_dir(dir).expect("tools/mali/testdata is readable") {
