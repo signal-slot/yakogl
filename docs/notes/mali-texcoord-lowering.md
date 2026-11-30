@@ -17,6 +17,11 @@ At main **`7183f671`** (this note's commit base) `nir_fs.rs` and `mod.rs` are by
 `nir.rs` and `select.rs` changed), so the line numbers below hold there, and `refusals_pinned` of both
 test files and `tools/mali/route.sh measure` give this text for all 19 references. The per-reference
 line probe and the case counts were not run again at `7183f671`.
+At main **`2bcf9a25`** `nir_fs.rs` still has the same 13 `Err(MaliError::TexCoord)` returns, each
+252 lines lower than at `45bea714` (`26fa9b4b8` and `857cdeb2d` add lines before the first one).
+The 40 lines before and 10 after each return are the same as at `45bea714`, so no arm changed.
+`refusals_pinned` passes there. The sites at `2bcf9a25` are given under the table in section 1. The
+line probe and the case counts were not run again at `2bcf9a25`.
 Nothing here was run on a board. The board rows it starts from are the Verdin iMX95 (Mali-G310) ones. Mesa paths
 are relative to `src/` of the 26.2.1 tree.
 
@@ -76,6 +81,11 @@ No other `TexCoord` site is reached. `nir_fs.rs` has 13 such returns; the other 
 references the two test files pin stops at the site of its group (measured at `45bea714`): the
 three `deqp_fmaloc_tc_cube_*` at 8708, `tc_2d_scalar` at 13196, and the 15 `deqp_texcoord_*` as in
 section 2.
+
+At main `2bcf9a25` every site is 252 lines lower: the three reached sites are `nir_fs.rs:8960`
+(implicit cube arm), `8923` (bias cube arm) and `13448` (`select`). The other ten are 8867, 8995,
+9032, 9037, 9076, 9124, 9151, 9160, 10821 and 13096. Sections 2 and 4 keep the `45bea714`
+numbers, so add 252 to them.
 
 **Earlier material for this text** (searched in `docs/notes/` and `tools/mali/testdata/` before
 drawing anything; none of it is repeated or redrawn here):
