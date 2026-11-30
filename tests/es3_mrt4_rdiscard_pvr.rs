@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GL_RASTERIZER_DISCARD with four colour targets, through the real PowerVR
-//! back end under `HOST_DRAW_TARGETS` = 4 (item rdisc4-pvr of plan #368; RC14,
+//! back end at four draw targets (item rdisc4-pvr of plan #368; RC14,
 //! docs/notes/mrt4-v3d-pvr.md section 2).
 //!
-//! `backend::DRAW_TARGETS` is 3, so the stand-in count makes the GL core
-//! accept four draw buffers. The platform is the one of
+//! `backend::DRAW_TARGETS` is 3; the count is set to four by
+//! `set_draw_targets`, the file's one write of it, through the PowerVR's test
+//! knob `pvr_debug_set_draw_targets(n)` as tests/es3_mrt4_pvr.rs does (the
+//! host stand-in `backend::HOST_DRAW_TARGETS` is left unset), so the GL core
+//! accepts four draw buffers. The platform is the one of
 //! tests/es3_mrt4_clear_pvr.rs (host memory, the C command generators stood
 //! in for, every kick kept): what the back end records is `PvrRenderKick`'s
 //! `frag.num_rt` (the EOT program is selected by it), `frag.pbe_word[rt]` and
@@ -28,13 +31,14 @@
 //! (the board's: docs/notes/mrt4-v3d-pvr.md section 5).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_rdiscard_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_rdiscard_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-powervr",
     feature = "shaderc-online",
+    feature = "test-knobs",
     not(feature = "report-es2"),
     not(feature = "no-shader-table"),
     target_os = "linux",
@@ -45,7 +49,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::consts::*;
@@ -494,15 +497,23 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// The one context and backend of the file, with four draw targets stood in.
-/// The tests take turns.
+/// The one write of the draw-target count in this file: the PowerVR's test
+/// knob `pvr_debug_set_draw_targets(n)` (src/pvr/debug.rs), as
+/// tests/es3_mrt4_pvr.rs does. Called before the back end is brought up.
+fn set_draw_targets(n: u8) {
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    assert_eq!(yakogl::backend::draw_targets(), usize::from(n));
+}
+
+/// The one context and backend of the file, at four draw targets. The tests
+/// take turns.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
             osal_set_ops(osal());
-            yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            set_draw_targets(4);
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
