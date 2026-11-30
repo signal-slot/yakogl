@@ -2541,7 +2541,7 @@ fn equal_varying_lanes_are_merged_as_mesa_26_2_1() {
 /// conversion (deqp_varylink_swz_xx, byte-equal in
 /// tests/mali_deqp_varylink.rs). Equal lanes beside another lane read
 /// (`in0.xxy`) are the distinct lanes' conversions, the merged lane read
-/// from its first one's (deqp_varylink2_swz_mixed, byte-equal in
+/// from its first one's (deqp_varylink2_swz_mixed, mediump_vec4_abba, byte-equal in
 /// tests/mali_deqp_varylink2.rs): the fragment shader compiles. Equal lanes
 /// of two varyings have no reference: the fragment shader is refused by
 /// name, and compiles where the vertex shader stores no equal lanes.
