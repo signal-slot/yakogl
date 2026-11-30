@@ -12,7 +12,9 @@ The patch is **for an experiment branch, not main**. This commit holds this
 note alone. The patch touches `src/pvr/backend.rs`, `src/pvr/internal.rs`,
 `tools/shaders/**` and `src/pvr/backend_tests.rs`, which belong to plans
 #325 and #301 while they run. It was applied in a local tree only. No board
-was run.
+was run when this note was written. **The board result (2026-11-30) is part
+(6): no gain.** Kicks fell from 51 to 31 a frame, and terrain went from 79.956
+to 218.789 ms a frame.
 
 **Result on the host.**
 
@@ -1094,6 +1096,116 @@ Not a new session file.
   kick. Case 216's ms against arm E's in the same session tells. The kick
   times build (`CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES`) gives the tail's
   post -> frag when the frame ends in a chain.
+
+## (6) Board result: E1 on the AM62P, 2026-11-30
+
+Plan #329, item `pvr-mip-tail-e1-board` (#1199). One session on the Verdin
+AM62P (`target:am62p`, console through `target:am62p-console`), glmark2 GM
+images only (the item's two runs; no gl_test case 216/219, no dEQP read-back).
+
+**Verdict on E1: no gain. It makes terrain 2.7 times slower (79.956 to
+218.789 ms a frame) and refract 2.0 times slower (34.919 to 68.335 ms),
+although the kicks fell exactly as predicted (51.0 to 31.0 a frame).** The
+tail kick costs far more than the kicks it saves. **The default does not
+change:** `Backend::mip_cpu_tail` stays off, and E1's tail route stays off
+main. Nothing in the tree was changed by this item.
+
+### The two images
+
+Both are from origin/main `774e9cf8` (the tip at the start of the lease,
+fetched over HTTPS). Both were built with `tools/cts/cts-common.sh am62p build
+build/e1/am62p-<sha8> GM` and run with `BOARD_BOOT=uboot-mmc tools/board.sh
+am62p run <GM image> records/am62p <name>`. `board.sh am62p gm` is the
+i.MX8MP's verb only, so this is the route `am62p-gm-before` used.
+
+- **before**: `774e9cf8` as it is. GM image sha256 `db961f8f…`.
+- **after (E1)**: `8463b33c`, a local experiment commit on `774e9cf8`, never
+  pushed. It holds the diff of part (1), rebased by hand, and
+  `src/pvr/internal.rs` regenerated as part (1) orders (`--verify`: "is what
+  the list's 48 lines make", sha256 `762a4e34…`). GM image sha256
+  `9efb338c…`. The console's build line reads `sample: build tree=8463b33cd`.
+  - The diff did not apply as it is on `774e9cf8`: three levels a render
+    (`pvr-mip-three-levels`, off by default) had landed in the same places.
+    Six conflicts were "keep both" (the list line, the `Backend` and
+    `FbLoad` fields, the program upload, the two free/tally lists). In
+    `mip_chain_gpu`'s level loop the tail plan is taken only when three
+    levels a render is off (`let tail = if last + 1 == n && !three {
+    mip_tail_plan(&lv, n) } else { None }`), so with the defaults the loop is
+    part (1)'s.
+  - The tail program on this compiler: 4158 dwords and 219 temporaries (part
+    (1)'s 3898 dwords at `ea371491`), 44 uniform dwords.
+
+### Records
+
+| run | commit | records path | verdict line |
+|---|---|---|---|
+| before | `774e9cf8` | `records/am62p/20261130-2016-glmark2-e1-before-774e9cf8-db961f8f` | `board.sh am62p glmark2-e1-before-774e9cf8 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e8,6184003f,00258320 back_after=418s unsupported=0` |
+| E1 | `8463b33c` (`774e9cf8` + part (1)) | `records/am62p/20261130-2024-glmark2-e1-tail-8463b33c-9efb338c` | `board.sh am62p glmark2-e1-tail-8463b33c rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e8,6184003f,00258320 back_after=415s unsupported=0` |
+
+The record directories are on the task machine that ran the session only
+(gitignored). Both runs: glmark2 score 488, 33 scenes, 0 failed, 0
+unsupported, 0 GL errors, 0 incomplete-texture draws, 0 resets.
+
+### Terrain and the other mipmapping scenes
+
+From `tools/hostharness/terrain-records/parse.py` and the console's
+`glmark2-frame:` and `glmark2-counters:` lines.
+
+| value | before `774e9cf8` | E1 `8463b33c` |
+|---|---|---|
+| terrain ms a frame (`FPS:` line) | **79.956** (13 FPS) | **218.789** (5 FPS) |
+| terrain frames timed | 126 | 46 |
+| `glmark2-frame` gl / swap / frame, us | 78935 / 906 / 79842 | 181242 / 36434 / 217677 |
+| kicks a frame | **51.008** | **31.022** (-20, the prediction) |
+| waits a frame | 48.873 | 28.696 |
+| draws a frame | 60.008 | 40.022 |
+| tiles a frame | 22488 | 16302 |
+| reposts (scene total / a frame) | 126 / 1.0 | 184 / 4.0 |
+| re-post lines, `site=` | 8 printed, all `frame set` | 8 printed, 6 `frame set`, 2 `swap` |
+| wait_timeouts | 0 | 0 |
+| refract ms a frame | 34.919 | **68.335** |
+| refract kicks / reposts a frame | 13.0 / 0.003 (1 in 288 frames) | 9.0 / 1.0 (149 in 148 frames) |
+| shadow ms a frame | 10.582 | 10.582 |
+| texture-filter=mipmap ms (one chain at setup) | 1.089 | 1.085 |
+
+Every other scene is within 0.03 ms. Pictures: every `glmark2-picture` line is
+`black no` in both runs. Each mean is within 2 of the other run's (terrain's
+mean is `119 129 44` in both). The probes differ, but these scenes are
+animated and the E1 run timed a third as many terrain frames, so the probes
+say nothing about the tail levels' bytes. The read-back of part (3) step 3
+was not run.
+
+### Why: the measured reason
+
+- **The kicks fell as predicted, and the frame grew.** 20 fewer kicks were
+  meant to save about 20 x c (13 to 23 ms). Instead terrain grew by 138.8 ms
+  with 5 tail kicks a frame (about 27.8 ms per tail kick). Refract grew by
+  33.4 ms with one tail kick a frame, and 4 fewer level kicks.
+- **Each tail kick is met by a 20 ms fence re-post.** Re-posts went from 1 to
+  4 a frame on terrain and from about 0 to 1 a frame on refract: about one
+  per 800x600-class tail (terrain's 3 chains of 800x600 and refract's
+  1600x1200 one share the same 44 x 31 tail surface). Their fence had not
+  moved 20 ms after it was posted. The swap grew from 0.9 to 36.4 ms on
+  terrain and from 0.9 to 37.7 ms on refract: the frame's end now waits for
+  the last chain's tail kick.
+- **Reading.** The tail kick runs for tens of milliseconds on the GPU. Part
+  (1) predicted under a millisecond. That fits its program:
+  - 219 temporaries leave few USC instances in flight;
+  - each pixel's leaf loop runs a different number of times (up to 256
+    `textureLod`s for the deepest level's texel), so a task runs as long as
+    its slowest pixel;
+  - 5120 dependent look-ups an 800x600 tail.
+
+  This session cannot split the ~28 to 33 ms between shading time and a
+  kick that waited for its re-post: the GM image has no kick times. Either
+  way, the route costs more than one queued kick (c about 1 ms), so it
+  cannot gain in this form.
+- **What it would take.** A tail program with one fixed trip count per level
+  and few temporaries, for example part (5)'s three levels a render, which is
+  the same idea with bounded taps. A per-kick time is needed first. The
+  kick-times build (`CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES`) or the HWPerf arm
+  (`am62p-hwperf-board`) gives the tail kick's post -> frag. gl_test case 216
+  on the E1 commit gives 24.00 kicks and its ms.
 
 ## Appendix A: the rig test (scratch, `src/pvr/backend_tests.rs`, appended)
 
