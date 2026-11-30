@@ -194,6 +194,10 @@ fn vs_tex2d_cube() {
 /// compare), and dEQP's own text compiles with other words than Mesa's
 /// (the struct's members read as fp32) around the same two handle words.
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 lands the two sampler handles in other FAU words than the ES 3.0 build's, whose shape this test pins; the ES 3.0 rows pin them"
+)]
 fn compiler_pinned() {
     let mut changed = Vec::new();
     changed.extend(mali_ref::refusal_change("vs_tex2d_cube", REFUSAL));
