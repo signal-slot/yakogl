@@ -264,6 +264,8 @@
 #       tools/cts/imx8mp-full-tree.txt records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>
 # (each of the 29 entries one kexec-dev boot with its selector, its console
 # in its run directory; tools/cts/x2-deqp-selftest.sh checks it without a board).
+# The Pi 4's whole tree (pi4-full-tree.txt, one image per row) ends its tally the
+# same way, with --table tools/cts/pi4-full-tree.txt (29 rows); the exit status is the gate's.
 # "diff <a> <b>" compares two trees: per mustpass case (consoles) or per row
 # (results.tsv).
 #
@@ -3857,13 +3859,19 @@ consoles_with_deqp() {
 # NotSupported against BOARD_ACCEPTED; returns the gate's exit status. Any
 # other board or tree: nothing printed, 0.
 es2_stage1() {
-    local dir=$1
-    [ "$BOARD" = x2 ] && [ -f "$dir/tree.txt" ] || return 0
-    awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
+    local dir=$1 table=()
+    if [ "$BOARD" = pi4 ]; then
+        # the Pi 4's rows are images (tree.txt's filter column is the table line, or there is no
+        # tree.txt): the gate reads the consoles, the table says how many rows there must be
+        table=(--table "$HERE/cts/pi4-full-tree.txt")
+    else
+        [ "$BOARD" = x2 ] && [ -f "$dir/tree.txt" ] || return 0
+    fi
+    [ "$BOARD" = pi4 ] || awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
         "$dir/tree.txt" || return 0
     echo "== stage 1 (tools/cts/es2-tree-gate.py; NotSupported against ${BOARD_ACCEPTED:-tools/cts/es2-accepted.txt})"
     python3 "$HERE/cts/es2-tree-gate.py" --accepted "${BOARD_ACCEPTED:-$HERE/cts/es2-accepted.txt}" \
-        --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" "$dir"
+        --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" "${table[@]}" "$dir"
 }
 
 cmd_tally() {
@@ -3894,7 +3902,11 @@ cmd_tally() {
         return
     fi
     mapfile -t cons < <(consoles_with_deqp "${runs[@]}")
-    [ ${#cons[@]} -gt 0 ] || { echo "== no dEQP lines in these consoles"; return 0; }
+    if [ ${#cons[@]} -eq 0 ]; then
+        echo "== no dEQP lines in these consoles"
+        [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+        return 0
+    fi
     echo "== per record (deqp-uart-tally.py)"
     for c in "${cons[@]}"; do
         # the verdict line, and (a capture that lost lines) the "Lost in capture" lines after it
@@ -3907,6 +3919,9 @@ cmd_tally() {
             "$(grep -ac 'GPU reset (recovery' "$c")"
     done
     python3 "$HERE/cts/deqp-uart-tally.py" --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" --table "${cons[@]}"
+    # the Pi 4's whole tree ends with stage 1's verdict too (its exit status is the gate's)
+    [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+    return 0
 }
 
 cmd_diff() {
