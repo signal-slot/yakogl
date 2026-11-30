@@ -726,6 +726,8 @@ fn respecify_changes_the_gen_keeps_the_id() {
     program();
     let a = draw();
     assert_eq!(a.samples, 4);
+    let again = draw();
+    assert_eq!((again.id, again.gen), (a.id, a.gen), "a redraw without a storage call keeps the gen");
     let mut prev = a.gen;
     for samples in [2, 0, 4, 4] {
         GONE.lock().unwrap().clear();
@@ -741,4 +743,42 @@ fn respecify_changes_the_gen_keeps_the_id() {
         assert_eq!((d.ids[0], d.gens[0]), (d.id, d.gen));
         prev = d.gen;
     }
+}
+
+/// (8) A 4x renderbuffer deleted while attached to a framebuffer that is not
+/// bound: the image stays (ES 3.0 4.4.2.3 detaches from the bound one only),
+/// nothing is named gone, and a draw into that framebuffer carries the same
+/// id and gen. When the framebuffer goes, the id is named gone once.
+#[test]
+fn delete_while_attached_elsewhere_keeps_identity_until_the_fbo_goes() {
+    let _g = context_gone();
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    program();
+    let before = draw();
+    assert_eq!(before.samples, 4);
+    assert_ne!(before.id, 0);
+    assert_ne!(before.gen, 0);
+    GONE.lock().unwrap().clear();
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteRenderbuffers(1, &fbo.rbs[0]);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(GONE.lock().unwrap().is_empty(), "the image is still held by the framebuffer");
+    // SAFETY: a name this test made.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    let after = draw();
+    assert_eq!(after.samples, 4);
+    assert_eq!((after.id, after.gen), (before.id, before.gen), "the same image: the same id and gen");
+    assert_eq!((&after.ids, &after.gens), (&before.ids, &before.gens));
+    GONE.lock().unwrap().clear();
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo.fb);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(*GONE.lock().unwrap(), vec![before.id], "freed with the last framebuffer that held it");
 }
