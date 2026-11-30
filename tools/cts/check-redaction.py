@@ -23,9 +23,15 @@ plus the classes that scanner lacks:
                  words board and host, and github.com (the public remote).
                  Board variables in the repo: BOARD_HOST, BOARD_UART,
                  PI4_HOST, PI4_UART, PI5_HOST, PI5_UART, T6_UART.
+                 A placeholder user does not hide a literal host: the
+                 user may be $VAR, ${VAR}, $(cmd) or <name>, the host is
+                 still checked. The -l USER HOST form of ssh is read the
+                 same way as USER at HOST.
 
-Shell quoting is normalised first (adjacent empty quotes, quoted fragments,
-quoted hosts), and the line is scanned in both forms.
+Each line is scanned twice: as written, and as the shell reads it once
+quoting is gone (shell_words below), so a value split or wrapped by quotes
+is seen whole: root''@''name, "root"@"name", ro"ot"@'name', $'name',
+s''sh, 10"."0... and an escaped root\\@name all become the plain word.
 
 Output `path:line: class: masked`, exit 0 clean, 1 hits, 2 unreadable.
 tools/cts/check-redaction-selftest.sh checks it.
@@ -52,7 +58,14 @@ RE_SSHCMD = re.compile(r"\b(?:ssh|scp|sftp|rsync)\b")
 # or a shell line continuation), or shell punctuation. Without the backslash
 # the host of a format string reads as `192.0.2.9\n`, past the placeholder
 # check, which is a false positive on the tool's own selftest.
-RE_USERHOST = re.compile(r"(?<![\w.$-])([A-Za-z_][\w-]*)@([^\s'\"\\`;|&)>]+)")
+RE_USERHOST = re.compile(
+    r"(?<![\w.$-])(\$\{\w+\}|\$\(\w+\)|\$\w+|<[\w-]+>|[A-Za-z_][\w-]*)"
+    r"@([^\s'\"\\`;|&)>]+)")
+# ssh -l USER [options] HOST: the login given as an option, not as user@.
+RE_SSH_L = re.compile(
+    r"\bssh\s+(?:-[bcDEeFIiJmOopQRSWw]\s*\S+\s+|-\w+\s+)*?-l\s*\S+\s+"
+    r"(?:-[bcDEeFIiJLmOopQRSWw]\s*\S+\s+|-\w+\s+)*"
+    r"([^\s'\"\\`;|&)>-][^\s'\"\\`;|&)>]*)")
 PLACEHOLDER_HOSTS = {"board", "host", "localhost", "github.com"}
 
 
@@ -88,33 +101,67 @@ def extra_hits(line):
         for m in RE_USERHOST.finditer(line, c.end()):
             if not host_is_placeholder(m.group(2)):
                 hits.append((m.start(2), "ssh-host", m.group(2)))
+        for m in RE_SSH_L.finditer(line):
+            if "@" not in m.group(1) and not host_is_placeholder(m.group(1)):
+                hits.append((m.start(1), "ssh-host", m.group(1)))
     return hits
 
 
 _base_scan = base.scan_line
 
 
-def unquote(line):
-    """The line as a shell reads it once quoting is gone: `root''@''host`,
-    `"root"@"host"`, `ro"ot"@'host'`, `s''sh`, `192"."0.2.7` become the plain
-    word. Empty quote pairs go first, then every remaining quote character.
-    Backslashes stay (a printf `\\n` must not glue onto the word before it)."""
-    prev = None
-    while prev != line:
-        prev = line
-        line = line.replace("''", "").replace('""', "")
-    return line.replace("'", "").replace('"', "")
+def shell_words(line):
+    """The line with shell quoting removed, as the shell would read each
+    word: '...' kept literally, "..." with \\" \\\\ \\$ \\` unescaped,
+    $'...' and $"..." without the $, an empty quote pair gone, and outside
+    quotes a backslash before punctuation dropped (root\\@name). A backslash
+    before a letter or digit stays (a printf `\\n` must not glue an n onto
+    the word before it), and an unterminated quote is kept as a character
+    (an apostrophe in prose)."""
+    out = []
+    i, n = 0, len(line)
+    while i < n:
+        c = line[i]
+        if c == "$" and i + 1 < n and line[i + 1] in "'\"":
+            i += 1
+            continue
+        if c in "'\"":
+            j = i + 1
+            buf = []
+            while j < n and line[j] != c:
+                if c == '"' and line[j] == "\\" and j + 1 < n \
+                        and line[j + 1] in '"\\$`':
+                    j += 1
+                buf.append(line[j])
+                j += 1
+            if j < n:
+                out.extend(buf)
+                i = j + 1
+                continue
+            out.append(c)
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n and not line[i + 1].isalnum() \
+                and not line[i + 1].isspace():
+            out.append(line[i + 1])
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def scan_line(line):
     if base.MARKER in line:
         return []
     hits = _base_scan(line) + extra_hits(line)
-    plain = unquote(line)
-    if plain != line:  # a hit only the unquoted form shows: quoting was the evasion
-        seen = {(c, t) for _p, c, t in hits}
-        hits += [h for h in _base_scan(plain) + extra_hits(plain)
-                 if (h[1], h[2]) not in seen]
+    plain = shell_words(line)
+    if plain != line:  # what only the unquoted form shows: quoting hid it
+        seen = {(cls, text) for _c, cls, text in hits}
+        for h in _base_scan(plain) + extra_hits(plain):
+            if (h[1], h[2]) not in seen:
+                seen.add((h[1], h[2]))
+                hits.append(h)
     return sorted(hits)
 
 
