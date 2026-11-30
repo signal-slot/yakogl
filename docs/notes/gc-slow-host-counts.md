@@ -947,7 +947,8 @@ these frames, `gc-slow-terrain.md` "The mipmap path on the board"), so the
 open kick is not submitted early.
 
 **Built, host-measured** (`tests/gc_chain_open_kick.rs`, knob
-`gc_chain_open_kick`, a Rust-only setter, default off): the kicks of a warm
+`gc_chain_open_kick`: `gc_debug_set_chain_open_kick`, `test-knobs` only,
+default off): the kicks of a warm
 frame, knob off to on, in both GPU models, are terrain 11 to 1, shadow 2 to
 2, refract 3 to 2, as predicted. Waits outside the swap in the `Lag` model:
 terrain 11 to 0, refract 2 to 0, shadow 0. The draws and RS jobs of each

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GC7000 (i.MX8MP): the GPU mipmap chain stays in the open kick
-//! (`gc_chain_open_kick`, the Rust-only `gc_debug_set_chain_open_kick`,
+//! (`gc_chain_open_kick`, `gc_debug_set_chain_open_kick`,
 //! docs/notes/gc-kick-continue.md C5) beside the same chain with the knob
 //! off, which submits the frame before the chain and the chain itself before
 //! glGenerateMipmap returns (src/vivante/mipmap.rs `chain_gpu`).
@@ -39,10 +39,10 @@
 //! after it; [`KNOB`] keeps another test of this file out meanwhile.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_chain_open_kick -- --nocapture
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_chain_open_kick -- --nocapture
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
+#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "test-knobs"))]
 
 #[path = "common/gc_scenes.rs"]
 mod gc_scenes;
@@ -73,9 +73,9 @@ static KNOB: Mutex<()> = Mutex::new(());
 /// frames, and a check that every counted frame is the same.
 fn frame(on: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
-    gc_debug_set_chain_open_kick(on);
+    gc_debug_set_chain_open_kick(i32::from(on));
     let r = std::panic::catch_unwind(|| run_full(gpu, scene, Hooks::default()));
-    gc_debug_set_chain_open_kick(false);
+    gc_debug_set_chain_open_kick(0);
     let (frames, _, streams) = r.unwrap_or_else(|e| std::panic::resume_unwind(e));
     assert!(frames.windows(2).all(|w| w[0] == w[1]), "the counted frames differ: {frames:?}");
     assert!(streams.windows(2).all(|w| w[0] == w[1]), "the counted frames' streams differ: {streams:?}");
@@ -453,7 +453,7 @@ fn chain_run(on: bool) -> ChainRun {
     let level0 = texels(W, W, 5);
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     let _s = gc_scenes::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    gc_debug_set_chain_open_kick(on);
+    gc_debug_set_chain_open_kick(i32::from(on));
     with_platform(|p| *p = Platform::default());
     // SAFETY: KNOB and SERIAL are held; the tables are statics.
     let ctx = unsafe {
@@ -519,7 +519,7 @@ fn chain_run(on: bool) -> ChainRun {
         assert_eq!(level_rows(t, 0), level0, "level 0 untouched");
         ChainRun { levels, generate_kicks, first_ask, second_ask }
     }));
-    gc_debug_set_chain_open_kick(false);
+    gc_debug_set_chain_open_kick(0);
     // SAFETY: the context made above.
     unsafe {
         yakogl::gl::context::gl_context_destroy(ctx);
