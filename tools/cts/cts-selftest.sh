@@ -57,6 +57,11 @@
 # one board's common record), by exit status.
 # Check 72 runs common-images-fw-blob-selftest.sh (common-images.sh's AM62P
 # firmware-header step from PVR_FW_BLOB), by exit status.
+# Checks 73 and 74 run the plan #413 one-commit glmark2 selftests, by exit
+# status: 73 glmark2-one-commit-acceptance-selftest.sh (the six acceptance
+# checks on the fake trees of testdata/glmark2-one-commit-acceptance/), 74
+# glmark2-one-commit-issues-selftest.sh (the #1196, #1209, #15, #17 and #1606
+# texts from synthetic records against their .expected files).
 set -u
 
 HERE=$(dirname "$0")
