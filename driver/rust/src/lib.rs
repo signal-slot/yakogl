@@ -62,7 +62,6 @@ pub mod model_rk3588_display;
 #[cfg(test)]
 pub mod model_stm32mp2;
 
-/// errno numbers, one table per C library ([`errno_numbers`]).
 pub mod errno_numbers;
 
 /// The errno values the entry points return (negated): Zephyr's numbering
