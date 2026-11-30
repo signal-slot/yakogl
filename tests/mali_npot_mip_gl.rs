@@ -340,7 +340,7 @@ fn an_npot_texture_is_complete_and_drawn_with_level_0_only_today() {
 
 /// What panfrost does: the whole chain of the NPOT image, down to 1x1.
 #[test]
-#[ignore = "D-NPOTMIP: the GL core lays no NPOT chain out for the Mali (npot_mip_chains, src/gl/texture.rs:1308, false for mip_level_align != 0) and the Mali refuses one it was given (NOT_BUILT_TEXTURE_NPOT_CHAIN, src/mali/backend.rs:2337), so refract's 1600x1200 keeps one level"]
+#[ignore = "D-NPOTMIP part A: the GL core lays no NPOT chain out for the Mali (npot_mip_chains, src/gl/texture.rs, false for mip_level_align != 0), so refract's 1600x1200 keeps one level; the Mali back end describes such a chain in place (part B, docs/notes/mali-npot-mip.md)"]
 fn an_npot_texture_gets_the_full_chain_as_panfrost_builds_it() {
     let _g = context();
     program();
