@@ -849,3 +849,83 @@ Not decided here: that the three ready trains stay three pull requests (5a and 5
 different functions); the G310 = G610 check of the 15 `deqp_texcoord_*` and 16 `deqp_vsloop_*` references
 (`g310-equiv-2`/`-3` lists); adding `--test mali_deqp_fclres`, `mali_deqp_irdef` and the other residue tests
 to the Mali family row of `tools/check.sh` (the notes call it a planner or `check.sh` item).
+
+### 5.6b Residue steps of ctrlres, fmares, varyres, posvaryres and the unowned groups (plan #387, item `schedule-refresh-4`)
+
+Docs only. It follows 5.6a (the numbers there stay) and, like it, does not re-decide trains 3b, 3c or 4.
+**Sources.** Step list, order and dependencies: `mali-ctrlres-lowering.md` (2, 4), `mali-fmares-lowering.md` (3, 4),
+`mali-varyres-lowering.md` (3, 5), `mali-posvaryres-lowering.md` (3, 5). **Cases** are the first-refusal counts of
+`mali-train5-forecast.md` (its section 3 and the per-family tables 2.2-2.7, the host measure at `d207ede50`), or, where
+marked "note", of the design note when the forecast groups them differently. They are upper bounds (a lifted case may
+meet its next refusal). Step ids: `CT-` ctrlres (the note's steps; `CT-CR1` is its CR1), `FM-` fmares (K6/K7 cut in
+a highp sub-step `h` and a lowp/mediump sub-step `m`), `VR-` varyres, `PV-` posvaryres, `VL-X` and `IR-X` the unowned
+groups. Trains: `mali-train-5e` (fragment walk: control flow and varying loads) and `mali-train-5f` (vertex walk:
+fma, varying stores) are new; 5a-5d are 5.6a's. `mali-train-5g` is the group of steps that are not ready.
+
+#### Every step, with train, order and forecast
+
+| Step | Owner (train) | Order in the train | Cases | Forecast source | Depends on | Ready |
+|---|---|--:|--:|---|---|---|
+| **VR-VR3** (the 8 `varyres_rnd_*` plus `varyload_basic8`, `varyload_cond36` that `81b3ce19` compiles with other words) | 5e | 1 | 12 | forecast 2.4 | `varyload-lower-1`/`81b3ce19` is already merged in 3c, so VR3 cannot go "into 3c" as the note wanted: it is 5e's first commit, and until it lands the 12 stay `DIFFERS` | ready |
+| **VR-VR1a** (highp vector beside a scalar varying, `layout`) | 5e | 2 | 54 | forecast 2.4 | VR3 (same `conversion_order`/`layout`); rebases after `varyload-lower-1` | ready |
+| **VR-VR1b** (scalar first) | 5e | 3 | 16 | 2.4 | VR1a | ready |
+| **VR-VR1c** (three highp varyings) | 5e | 4 | 6 | 2.4 | VR1b | ready |
+| **VR-VR2** (`colour_keeps_whole` through dead stores) | 5e | 5 | 3 | 2.4 | `varyload-lower-1` (reuse `overwritten_stores`) | ready |
+| **CT-2 disc-forms** | 5e | 6 | 12 | 2.2 | cf-dead (train 4 commit 1); the fragment integer compare (landed). Kept in 5e, not at the end of train 4: train 4 is already long and the step needs nothing from it beyond cf-dead | ready |
+| **CT-3 fs-select32** | 5e | 7 | 11 | 2.2 | cf-dead; `lower-fsint` (plan #402) and 5c's FS-FR1/FR3 (fragment integer compares) | ready |
+| **CT-CR1 fs-nested-select** | 5e | 8 | 6 | 2.2 | CT-3 (same commit series, the select applied recursively) | ready |
+| **CT-5 fs-mask-logic** | 5e | 9 | 7 | 2.2 | CT-3, CT-CR1 | ready |
+| **CT-4 vs-nested-select** | 5f | 1 | 9 net (10 first refusals; `combined.66` meets `Arithmetic`) | 2.2 | cf-dead; intval-vs16 (done). `nir.rs`, so it is in the vertex train and not beside CT-3 | ready |
+| **FM-K6a h** (const matrix column, highp) | 5f | 2 | 12 for K6 highp as a whole (K6a+b+c highp) | note (fmares 4); 2.3 has K6a 9, K6b 9, K6c 6 | K4 (train 4 commit 10), `Nir`'s catch-all arms: add after the `is_mat_term`/`is_fmod`/`is_cross`/`is_mix`/`is_reflect` arms | ready |
+| **FM-K6b h** (attribute matrix column) | 5f | 3 | (in the 12) | as above | K6a h | ready |
+| **FM-K6c h** (attribute times uniform matrix) | 5f | 4 | (in the 12) | as above | K6b h | ready |
+| **FM-K7a h, K7b h** (`refract`, scalar `reflect`, highp) | 5f | 5 | 6 for K7 highp (note); 2.3: K7a 17, K7b 2 | note (fmares 4) | **K5 first** (train 4 commit 11; `builtin_call.rs` order; A7 for `asin`/`acos`) | ready |
+| **FM-K6 m** (K6 lowp/mediump halves: `fmares_k6_const_{lowp,mediump}*`, `_dyn_{mediump,lowp}*`) | 5f | 6 | 12 | note (fmares 4) | K5's fp16 vertex arithmetic (`FMA.v2f16`), so after K5 and FM-K6 h | ready |
+| **FM-K7 m** (K7 lowp/mediump: `fmares_k7_refract_mediump_vec4`, `_inv_*`, `_reflect_mediump_float`) | 5f | 7 | 13 | note (fmares 4) | K5; FM-K7 h; FM-K6 m (the fp16 arms) | ready |
+| **PV-PV6** (stand-alone vertex compile keeps the `nir.rs:8766` check for builds with known reads) | 5f | 8 | 2 | posvaryres 5 | none; `basic70` then meets `ArithConstant` | ready |
+| **PV-PV5** (`MAX_CONSTS` > 16 constant varying lanes; it also sizes a cache key in `backend.rs`) | 5f | 9 | 1 | posvaryres 5 | none | ready |
+| **PV-PV4a** (store at the counter of an unrolled loop) | 5f | 10 | 2 | posvaryres 5 | fold of the counter on the store side; 32-bit int sum | ready |
+| **PV-PV3** (dynamic store into a varying array, fp32, one mask builder) | 5f | 11 | 16 | posvaryres 5 | none (no fp16); 13 of its 16 fragment shaders meet `Arithmetic`/`FsVaryingLoad`/`ColourForm` next | ready |
+| **VT3 check** (vsunif V3 narrowing and run-time read tree, `vsunif_vec_subscript`, `vsunif_tmp_array`, `DIFFERS` at the note's tip) | 5f | 12 (before PV2) | 0 new | posvaryres 3.1, 5 | not a new step: 3b's/vsunif's V3; the first commit of 5f that finds it still `DIFFERS` must land it first | check, then ready |
+| **PV-PV2** (store into a local array or matrix column; replaces the array part of VT2) | 5f | 13 | 21 | posvaryres 5 | **VT3 (see below)**; reuses PV3's mask builder | ready after VT3 |
+| **PV-PV1** (store into a local vector; replaces the vector part of VT2) | 5f | 14 | 15 | posvaryres 5 | **VT3**; PV2 (same fp16 `MUX` code) | ready after VT3 |
+| **PV-PV4b** (loop with a uniform bound) | 5g | - | 1 | posvaryres 5 | PV4a; vertex loop steps for a uniform bound (5b VL-V3..) | not ready |
+| **PV-P5** (thread-local storage, `VaryingNotFromAttribute`) | 5g | last | 1 | posvaryres 5 | storage step; stays last | not ready |
+| **VL-X** (the 26 NotSupported vsloop cases the G310-based note does not list: `*_iterations.{sequence,function_call_inout}_vertex` 12, vector/matrix/array `dynamic_write_dynamic_loop_read` 10, struct `dynamic_loop_*` 4) | 5g | - | 26 | forecast 2.6 | VL-V3 and VL-V6 of 5b; they are kept loops in Mesa's terms. No reference, no step text: first step is to draw the references, then decide V3/V6 or its own step | not ready: **owner is 5b's loop owner** |
+| **VR-VR1 inflow** (the 11 new `FsVaryingLoad` cases: `step.highp_float_vec{2,3}`, `refract.highp_vec{2,3}_float`, five `random.*` ones) | 5g | - | 11 | forecast 2.4 | VR1a/VR1b (the highp vector-with-scalar shapes are probably VR1's); the five `random` ones may meet other texts. No reference measured | not ready; **owner is VR1's** |
+| **IR-X** (the 3 `Defect(IrIndex)` cases with no step: `discard.{function_,}static_loop_texture` 2, `uniform_api.random.99` vertex 1) | 5g | - | 3 | forecast 2.7 | none known; no design in `mali-irdef.md` | not ready: needs a root cause and a reference |
+
+The seven `Defect(IrIndex)` cases the forecast leaves outside train 4 are 4 already placed in 5.6a (`IR-R3`: the two
+`not.bvec{3,4}` in 5a; `IR-R4`: the two `scalar_conversion.*.56` in 5c) and the 3 above (`IR-X`).
+The `loops` row of ctrlres (24 NotSupported) stays with train 4's loop steps and is not counted here.
+
+#### Trains
+
+| Train | Touches | Steps in commit order | Cases | After |
+|---|---|---|--:|---|
+| **mali-train-5e** (fragment walk: varying loads, control flow) | `nir_fs.rs`: `conversion_order`, `layout`, `colour_keeps_whole`, `walk_if16`, `Fs` selects | VR3, VR1a, VR1b, VR1c, VR2, CT-2, CT-3, CT-CR1, CT-5 | 12 + 54 + 16 + 6 + 3 + 12 + 11 + 6 + 7 = **127** | train 3c (merged), train 4 commit 1 (cf-dead), 5c (FS-FR1/FR3), `lower-fsint` |
+| **mali-train-5f** (vertex walk: fma, nested selects, varying stores) | `nir.rs`: the catch-all `Ffma` arms, `vs_fmod`, the store at `:8693`, `:8766`; `mod.rs:2180` | CT-4, FM-K6 h (a, b, c), FM-K7 h, FM-K6 m, FM-K7 m, PV6, PV5, PV4a, PV3, (VT3), PV2, PV1 | 9 + 12 + 6 + 12 + 13 + 2 + 1 + 2 + 16 + 21 + 15 = **109** | train 4 (K4, K5, cf-dead), 5b (same `nir.rs` walk) |
+| **mali-train-5g** (not ready, after the ready ones) | stores, loops, `IrIndex` | PV4b, P5, VL-X, VR1 inflow, IR-X | 1 + 1 + 26 + 11 + 3 = **42** | the ready trains; the missing references named above |
+
+Forecasts for FM: K6 24 (K6 h 12 + K6 m 12) and K7 19 (K7 h 6 + K7 m 13); the forecast's finer cut (K6a 9, K6b 9, K6c 6, K7a 17,
+K7b 2) is the same 43 cases cut by shape and is not used for the order. The ctrlres 46 = 12 + 11 + 6 + 10 + 7 (CT-2, CT-3, CT-CR1, CT-4,
+CT-5), counted with CT-4's 10 first refusals; 5e/5f above use 9 net for CT-4, so 5f's total is 109 net (110 gross).
+
+**The VT3 constraint for PV1 and PV2.** Every PV1 and PV2 reference narrows the attribute to fp16 and selects at fp16
+(`V2F32_TO_V2F16`, `FMA.v2f16`, `MUX.v2i16`). Compiled at fp32 the 36 cases (PV1 15 + PV2 21) would
+compile to words that are not Mesa's, which the project does not accept. **PV1 and PV2 land with or after VT3** (vsunif's V3: the
+fp16 narrowing; the 10 `_dyn` reads also need its run-time read tree), never before. PV3 is fp32 throughout and does not wait. PV1-PV3
+replace VT2 of 5: 52 cases (PV1 12 + PV2 21 + PV3 16 + PV4a 2 + PV4b 1 as `VaryingForm`, plus PV1's 3 `PositionLane`) against
+VT2's 50 (the note: 59 cases in all with PV4-PV6 and P5). VT2 is not scheduled again: a train that still lists it lists PV1-PV3.
+
+**Why this grouping.** 5e is the fragment half: VR1 edits `layout` and `conversion_order`, ctrlres 2/3/CR1/5 edit `walk_if16` and
+the fragment select, and both need the fragment integer steps already in 5c, so one train follows 5c. 5f is the vertex half: all of
+CT-4, FM-K6/K7 and PV edit `nir.rs`; K6/K7 and the PV stores add arms, so they share one train and one rebase on 5b. 5g holds every
+step without a design or a reference; per the owner's rule they follow the ready trains and do not delay them. `CT-2` could end
+train 4 right after cf-dead; it stays in 5e because train 4 is already long (the choice the ctrlres note left to this item). If the
+pull request is too long, 5e cuts after VR2 and 5f after PV6/PV5/PV4a (the ones that need no other step).
+
+**Not decided here.** `g310-equiv-3` has not yet checked the 54 new posvaryres references (G310 against G610); `mali_ref` does not
+compare varying descriptors, so PV3's and PV4's layouts are unchecked. The line numbers are the notes' (`349f989f`, `7183f671`,
+`d207ede50`) and not the tip's; each train's first commit re-runs its note's instrument. `lower-train-3` (`ae2fe717c`) edits the
+same compiler files and is not rebased into this text.
