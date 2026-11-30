@@ -3080,22 +3080,41 @@ impl<'s> Fs<'s> {
         )) && !self.prec.highp
     }
 
+    /// `v` is the 32-bit mask of an fp32 compare of two varyings' lanes as
+    /// loaded (a highp shader's, or the late rule's of [`Fs::varying_cmp16`]).
+    fn varying_fcmp32(&self, v: Val) -> bool {
+        let varying = |x: Val| self.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+        matches!(v, Val::Lane(n, 0) if matches!(
+            self.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 32, width: 1, src: [a, b, _] } if varying(a) && varying(b)
+        ))
+    }
+
     /// `iand(p, q)` of two fp32 compares' masks ([`Fs::fcmp32`]) that no
     /// rule of nir_opt_algebraic.py rewrites: the `&&` stays a `iand`,
     /// which `va_fuse_cmp` makes one `FCMP_AND.f32` (deqp_intval_reslib_
     /// int_vs's `float(b) <= atemp && atemp <= float(b + 1)`, `atemp` on
     /// either side). A constant operand (the rules of :918, :1162-1165,
-    /// :1206-1214), an operand shared in the same place (:1158-1161) or
-    /// the same compare with its sources swapped (:749-750) is another
-    /// program in Mesa, with no reference: refused.
+    /// :1206-1214) other than one constant shared in opposite places (no
+    /// rule takes it, deqp_intval3_reslib_const_int_vs), an operand shared
+    /// in the same place (:1158-1161) or the same compare with its sources
+    /// swapped (:749-750) is another program in Mesa, with no reference:
+    /// refused.
     fn and_fcmp32(&self, p: Val, q: Val) -> bool {
         let (Some((Alu::Fcmp(c), [a, b, _])), Some((Alu::Fcmp(d), [x, y, _]))) = (self.alu_of(p), self.alu_of(q))
         else {
             return false;
         };
+        let k = |v: &Val| matches!(v, Val::Const(_));
+        /* one constant in each, the same, in opposite places: `c >= x &&
+         * y >= c` of the link's constant varying (deqp_intval3_reslib_const_
+         * int_vs's `float(b) <= atemp && atemp <= float(b + 1)`, `atemp`
+         * folded to 123.5: `FCMP_OR.f32.ge.m1 r1, r1^, u2.w1, 0x0`, then
+         * `FCMP_AND.f32.ge.m1 r0, u2.w1, r0^, r1^`) */
+        let crossed = (k(&a) && !k(&b) && k(&y) && !k(&x) && a == y) || (k(&b) && !k(&a) && k(&x) && !k(&y) && b == x);
         self.fcmp32(p)
             && self.fcmp32(q)
-            && ![a, b, x, y].iter().any(|v| matches!(v, Val::Const(_)))
+            && (crossed || ![a, b, x, y].iter().any(k))
             && a != x
             && b != y
             && !(c == d && a == y && b == x)
@@ -3401,6 +3420,18 @@ impl<'s> Fs<'s> {
                 }
                 self.node(Alu::B2f, [p, u, u], at)
             }
+            /* `b2f` of an fp32 compare of two varyings' lanes, into
+             * a mediump colour: `f2fmp(b2f32(c))` is `b2f16(c)`
+             * (nir_opt_algebraic.py:1980), the lowp `step`'s form at fp32
+             * (deqp_intval3_opfs_step_vec3_highp: `FCMP_OR.f32.ge.m1 r0,
+             * r0^, r4^, 0x0`, then `MUX.v2i16 r0, 0x0, 0x3C000000.h11,
+             * r0^.h00` per lane) */
+            AluOp::B2f if self.varying_fcmp32(p) => self.node(Alu::B2f, [p, u, u], at),
+            /* `step(edge, x)` of highp varyings' lanes is
+             * `b2f(inot(flt(x, edge)))`: the `inot` folds into `fge`
+             * ([`Fs::inverse_compare`]; deqp_intval3_opfs_step_vec3_highp's
+             * `FCMP_OR.f32.ge.m1`) */
+            AluOp::Bnot | AluOp::Inot if self.varying_fcmp32(p) => self.inverse_compare(p),
             /* `float(b)` of a 32-bit boolean (dEQP's `vec4(RES, RES, RES,
              * 1.0)` of an int `isOk`, deqp_intval_reslib_int_fs): the
              * `bcsel_pan(b, 1.0, 0.0)` the colour's store folds into its
@@ -5799,8 +5830,12 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
      * in a highp tree, where Mesa reads it at fp32: no reference */
     /* or an integer's conversion and the fp32 arithmetic on it
      * ([`Fs::fp32_lane`]), fp32 in Mesa's program whatever takes it
-     * (deqp_mixprec2_seq_side's `in0 = float(in1)`) */
-    let copies = highp_locals_copy(m, &prec, vals, f.ir_live, &|v| f.hp32(v, 0) || f.fp32_lane(v))?;
+     * (deqp_mixprec2_seq_side's `in0 = float(in1)`); or the `b2f` of an
+     * fp32 compare of varyings' lanes ([`varying_cmp_b2f`]), a select of
+     * constants with no precision (deqp_intval3_opfs_step_vec3_highp's
+     * `highp vec3 res = step(in0, in1)`) */
+    let copies =
+        highp_locals_copy(m, &prec, vals, f.ir_live, &|v| f.hp32(v, 0) || f.fp32_lane(v) || varying_cmp_b2f(&f, v))?;
     f.mixed |= !copies || (f.fc_copy && f.frag16.is_some());
     /* a global highp `const` whose highp operations GLSL folds whole */
     f.mixed |= prec.highp_consts && !highp_consts_fold(m);
@@ -8391,9 +8426,9 @@ fn walk_nodes(
                      * `isOk(float a, int b)`, `float(b) <= atemp` of the
                      * mediump `atemp = a + 0.5` (deqp_intval_reslib_int_vs:
                      * `F16_TO_F32 r0, r0^.h0`, `FCMP_OR.f32.ge.m1`). Another
-                     * operand (a constant, which an algebraic rule may fold
-                     * into the integer's compare; a varying's lane) has no
-                     * reference */
+                     * operand (a constant not read through a local, which an
+                     * algebraic rule may fold into the integer's compare; a
+                     * varying's lane) has no reference */
                     if f.int_float(x) || f.int_float(y) {
                         let local = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::LoadLocal { index: None, .. }));
                         let mut xy = [x, y];
@@ -8401,6 +8436,12 @@ fn walk_nodes(
                             *v = match *v {
                                 v if f.int_float(v) => v,
                                 v if f.is_f16(v) && local(k) => f.widen_local(v)?,
+                                /* a constant the link made of a vertex
+                                 * shader's constant varying, `atemp = a +
+                                 * 0.5` folded: the fp32 word in the FAU
+                                 * (deqp_intval3_reslib_const_int_vs:
+                                 * `FCMP_OR.f32.ge.m1 r1, r1^, u2.w1, 0x0`) */
+                                v @ Val::Const(_) if local(k) => v,
                                 _ => return Err(MaliError::IntValue),
                             };
                         }
@@ -10457,6 +10498,95 @@ fn reaches(f: &Fs<'_>, root: Val, e: Val) -> bool {
     false
 }
 
+/// Every node that reads input node `node` is an fp32 compare of one lane:
+/// a scalar one, or `step`'s (the inverse of an IR compare a `Bnot`
+/// reads, [`Fs::inverse_compare`]: GLSL's builtin compares
+/// lane by lane, builtin_functions.cpp `_step`, where this front end makes
+/// one vector `b2f(!(x < edge))`); not a lane of a vector compare
+/// ([`Fs::is_vector_node`]: `greaterThan` keeps the varying whole,
+/// deqp_mixprec4_gt_vec2). Its mask
+/// only `b2f`s read ([`varying_cmp_b2f`]): `f2fmp(b2f32(c))` is `b2f16(c)`
+/// (nir_opt_algebraic.py:1980), so no vector conversion of the highp
+/// varying is left at the link and it keeps the lanes read
+/// (deqp_intval3_opfs_step_vec3_highp's `step(v_in0.zxy, v_in1.yzx)`: the
+/// vertex shader stores `.v3` of each, the fragment shader loads `.v4`
+/// and `.v2` of the packed six lanes).
+fn hp_compares_only(f: &Fs<'_>, m: &Module<'_>, node: u16) -> bool {
+    let order = &f.nir.order[..f.nir.len];
+    let reads = |nd: &NirNode, v: &dyn Fn(Val) -> bool| match nd.kind {
+        Kind::Alu(op) => nd.src[..op.arity()].iter().any(|&s| v(s)),
+        Kind::Phi => nd.src[..2].iter().any(|&s| v(s)),
+        Kind::Tex => nd.src.iter().any(|&s| v(s)),
+        _ => false,
+    };
+    let mut any = false;
+    for &id in order {
+        let nd = f.nir.nodes[id as usize];
+        if !reads(&nd, &|s| matches!(s, Val::Lane(n, _) if n == node)) {
+            continue;
+        }
+        any = true;
+        /* `step`'s: its IR compare read by a `Bnot` */
+        let at = f.origin[id as usize] as u32;
+        let stepped = m.instrs.iter().any(|op| matches!(op, ir::Op::Alu(AluOp::Bnot, s) if s[0].val.0 == at));
+        let lane_wise = !f.is_vector_node(id) || stepped;
+        if !matches!(nd, NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 32, .. }) || !lane_wise {
+            return false;
+        }
+        let mask = Val::Lane(id, 0);
+        let b2f_only = order.iter().all(|&j| {
+            let r = f.nir.nodes[j as usize];
+            !reads(&r, &|s| s == mask) || varying_cmp_b2f(f, Val::Lane(j, 0))
+        });
+        if !b2f_only {
+            return false;
+        }
+    }
+    any
+}
+
+/// Where every varying input node is read only by fp32 compares whose
+/// masks only `b2f`s read ([`hp_compares_only`]): each slot's rank in the
+/// order the compares read their operands' slots (each compare's first
+/// operand, then its second). Mesa's `nir_opt_move` puts each load before
+/// its first reader, so of two slots whose variables are first read by the
+/// same statement, the slot the first compare reads first is loaded first
+/// (deqp_intval3_opfs_step_vec3_highp: slot 1's `v_in1.y` of `v_in1.y >=
+/// v_in0.z`, `LD_VAR_BUF_IMM ... .v2 ... index:0x10` before slot 0's
+/// `.v4`). None otherwise: the slots in their own order.
+fn compare_slot_rank(f: &Fs<'_>, m: &Module<'_>) -> Option<[u8; MAX_VARYINGS]> {
+    let order = &f.nir.order[..f.nir.len];
+    let mut any = false;
+    for &id in order {
+        if matches!(f.nir.nodes[id as usize].kind, Kind::Input { loc, .. } if (loc as usize) < MAX_VARYINGS) {
+            if !hp_compares_only(f, m, id) {
+                return None;
+            }
+            any = true;
+        }
+    }
+    if !any {
+        return None;
+    }
+    let mut rank = [u8::MAX; MAX_VARYINGS];
+    let mut next = 0u8;
+    for &id in order {
+        let nd = f.nir.nodes[id as usize];
+        if !matches!(nd, NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 32, .. }) {
+            continue;
+        }
+        for s in &nd.src[..2] {
+            let Some((loc, c)) = f.input_lane(*s) else { continue };
+            let Some(Some((slot, _))) = f.lane_of.get(loc as usize).map(|l| l[c as usize & 3]) else { continue };
+            if let Some(r) = rank.get_mut(slot as usize).filter(|r| **r == u8::MAX) {
+                *r = next;
+                next += 1;
+            }
+        }
+    }
+    Some(rank)
+}
+
 /// Mesa's link keeps every lane of varying `loc` (its input node `node`),
 /// not only the lanes the program reads (`roots`): true when GLSL's
 /// `lower_precision` converts it in a tree it lowers. The pass converts
@@ -10546,7 +10676,8 @@ fn kept_whole(
         && m.instrs
             .iter()
             .enumerate()
-            .any(|(i, op)| f.ir_live.get(i).copied().unwrap_or(false) && swizzle(i, op).count_ones() > 1);
+            .any(|(i, op)| f.ir_live.get(i).copied().unwrap_or(false) && swizzle(i, op).count_ones() > 1)
+        && !hp_compares_only(f, m, node);
     if vector_fne || vector_hp {
         return Ok(true);
     }
@@ -11189,6 +11320,7 @@ pub fn layout(f: &mut Fs<'_>, m: &Module<'_>, order: Option<super::link::Varying
      * pass shrinks it before: v3x_v3z_p3's `.v4` of which p.x alone is
      * read); a slot no one reads is not loaded (`nir_opt_dce`), though the
      * vertex shader stores it (v3x_v3x_p1) */
+    let rank = compare_slot_rank(f, m);
     let mut slots = [FsVarying::NONE; MAX_VARYINGS];
     let mut nslots = 0;
     for slot in 0..s.div_ceil(4) as usize {
@@ -11210,7 +11342,17 @@ pub fn layout(f: &mut Fs<'_>, m: &Module<'_>, order: Option<super::link::Varying
         if f.nvar >= MAX_VARYINGS {
             return Err(MaliError::VaryingLocation);
         }
-        let k = f.varyings[..f.nvar].iter().position(|x| x.key() > v.key()).unwrap_or(f.nvar);
+        /* equal first reads: the earlier slot first, or where only
+         * compares read the slots, the slot the first compare reads first
+         * ([`compare_slot_rank`]) */
+        let r = |x: &FsVarying| match rank {
+            Some(rk) if x.location < POINT_COORD => rk.get(x.location as usize).copied().unwrap_or(u8::MAX),
+            _ => 0,
+        };
+        let k = f.varyings[..f.nvar]
+            .iter()
+            .position(|x| x.key() > v.key() || (x.key() == v.key() && r(x) > r(&v)))
+            .unwrap_or(f.nvar);
         f.varyings.copy_within(k..f.nvar, k + 1);
         f.varyings[k] = v;
         f.nvar += 1;
@@ -11604,6 +11746,53 @@ fn lone_select(f: &Fs<'_>, v: Val) -> bool {
     }
 }
 
+/// `v` is the 16-bit `b2f` of an fp32 compare of two varyings' lanes
+/// ([`lane_tree`]'s arm of [`Leaf::Word`] operands): a lane alone, its
+/// mask's `MUX.v2i16 0x0, 0x3C000000.h11, m.h00`. After a constant in its
+/// colour word, the lane is the word's high half (deqp_fsint2_step_lowp_vec2's
+/// `color.yz = step(in0, in1)`: `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`).
+fn varying_cmp_b2f(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let Some((Alu::B2f, [m @ Val::Lane(mn, 0), ..])) = f.alu_of(v) else { return false };
+    f.nir.nodes[n as usize].bits == 16
+        && f.nir.nodes[mn as usize].bits == 32
+        && matches!(f.alu_of(m), Some((Alu::Fcmp(_), [a, b, _]))
+            if [a, b].iter().all(|&x| f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)))
+}
+
+/// `v` is such a `b2f` ([`varying_cmp_b2f`]) of a mediump shader whose
+/// compare is a lane of a vector compare that `nir_opt_vectorize` pairs
+/// with another lane before the late rule (each operand the same value
+/// in both, or one aligned pair of a varying's components): Mesa keeps
+/// that pair one fp16 compare, its `b2f` the `.f1` result
+/// (deqp_intval3_opfs_step_float_vec2_mediump's `step(v_in0.z, v_in1.yx)`:
+/// `FCMP_OR.v2f16.ge.f1 r0, r1^.h10, r0^.h00, 0x0`), which these nodes do
+/// not draw. Of `step(v_in0.wy, v_in1.yx)` the `w` and `y` lanes pair no
+/// way, so each compare is fp32 (deqp_fsint2_step_lowp_vec2).
+fn fp16_cmp_pairs(f: &Fs<'_>, v: Val) -> bool {
+    let Some((Alu::B2f, [Val::Lane(c, 0), ..])) = f.alu_of(v) else { return false };
+    if f.prec.highp {
+        return false;
+    }
+    let nd = f.nir.nodes[c as usize];
+    let pairs = |x: Val, y: Val| {
+        x == y
+            || match (f.input_lane(x), f.input_lane(y)) {
+                (Some((v, i)), Some((w, j))) => v == w && i / 2 == j / 2,
+                _ => false,
+            }
+    };
+    let at = f.origin[c as usize];
+    (0..f.nir.n).any(|k| {
+        let o = f.nir.nodes[k];
+        k != c as usize
+            && f.origin[k] == at
+            && o.kind == nd.kind
+            && pairs(nd.src[0], o.src[0])
+            && pairs(nd.src[1], o.src[1])
+    })
+}
+
 /// `v` is a 16-bit select that [`bcsel_const_ops`] made: a mediump
 /// compare's mask with a computed operand, a constant on one side and a
 /// computed fp16 sum or product on the other (gm2_nbshrf_6's `refract`). As a lane
@@ -11920,6 +12109,16 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * f1, 1.0 - f0, 1.0 - f1)` of `f0 = (x + y) * 0.5` and `f1 = 0.5 +
          * (x - y) * 0.5`: one `FMA.v2f16` a lane on `r0.h00`, then
          * `MKVEC.v2i16 r2, r1.h0, r2^.h0`) */
+        /* two `b2f`s of fp32 compares of varyings' lanes ([`varying_cmp_b2f`]):
+         * each compare and its `MUX.v2i16` alone, the word packed
+         * (deqp_intval3_opfs_step_vec3_highp's `color.xy`: `MKVEC.v2i16 r0,
+         * r0^.h0, r1^.h0`) */
+        _ if a != b && varying_cmp_b2f(f, a) && varying_cmp_b2f(f, b) => {
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         _ if scalar_pair(f, pr, a, b) => {
             pr.hint = None;
             let x = lane_tree(f, pr, a, pair, ubo)?;
@@ -11933,8 +12132,9 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * then `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`) */
         (None, Some(_))
             if matches!(a, Val::Const(_))
-                && f.is_split(b)
-                && f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3])) =>
+                && ((varying_cmp_b2f(f, b) && !fp16_cmp_pairs(f, b))
+                    || (f.is_split(b)
+                        && f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3])))) =>
         {
             let Val::Const(c) = a else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let half = f16(c)?;

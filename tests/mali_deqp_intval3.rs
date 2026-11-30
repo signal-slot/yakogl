@@ -30,7 +30,9 @@
 //! of their result from Mesa's link (a constant varying moved into the
 //! fragment shader's FAU, or every varying dead): `mali_ref` runs the GL
 //! core's link, which may not reach the same program (`tests/mali_ref`'s
-//! module comment). They are pinned like the rest until a lowering says.
+//! module comment). They are pinned like the rest until a lowering says;
+//! `reslib_const_int_vs` is byte-equal through that link since plan #377
+//! item lower-intval-fs-rest.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval3
@@ -54,6 +56,11 @@ const LOWERED: &[&str] = &[
     "opfs_pre_decrement_result_int_mediump",
     /* plan #377 item report-draft-2: `bool(uniform float)` */
     "rsg_sconv72_fs",
+    /* plan #377 item lower-intval-fs-rest: the highp `step`'s fp32
+     * compares into the mediump colour, and `isOk` of the link's constant
+     * varying (one constant in opposite places of `FCMP_AND`) */
+    "opfs_step_vec3_highp",
+    "reslib_const_int_vs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -86,11 +93,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* past the `b2f` by a constant (plan #402 item lower-fsint): the
      * colour's lanes next */
     ("opfs_step_float_vec2_mediump", FRAGCOLOR),
-    /* the highp lanes' compares stay fp32 since plan #402's
-     * lower-mixprec3 (`FCMP_OR.f32`, Mesa's), their `b2f` into the
-     * mediump colour next */
-    ("opfs_step_vec3_highp", INT_VALUE),
-    ("reslib_const_int_vs", INT_VALUE),
     ("rsg_cond12_fs", CONTROL_FLOW),
     ("rsg_condcomb80_fs", CONTROL_FLOW),
     ("rsg_exp76_fs", ARITH),
@@ -197,7 +199,9 @@ fn opfs_sequence_bool_vec2_mediump() {
 }
 
 /// `shaders.operator.common_functions.step.mediump_float_vec2_fragment`:
-/// `step` is `FCMP_OR.v2f16.ge.f1` (a 1.0/0.0 result).
+/// `step` is `FCMP_OR.v2f16.ge.f1` (a 1.0/0.0 result): Mesa pairs the two
+/// lanes' compares (`v_in0.z` in both, `v_in1.yx` one aligned pair), which
+/// the colour's pair graph does not draw (`nir_fs.rs` `fp16_cmp_pairs`).
 #[test]
 #[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn opfs_step_float_vec2_mediump() {
@@ -205,9 +209,9 @@ fn opfs_step_float_vec2_mediump() {
 }
 
 /// `shaders.operator.common_functions.step.highp_vec3_fragment`: `step` at
-/// highp is `FCMP_OR.f32.ge.m1` and a `MUX.v2i16` to 1.0/0.0.
+/// highp is `FCMP_OR.f32.ge.m1` and a `MUX.v2i16` to 1.0/0.0; the link
+/// keeps the varyings' lanes read (`.v3` stores, a `.v2` load first).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn opfs_step_vec3_highp() {
     mali_ref::assert_matches("deqp_intval3_opfs_step_vec3_highp");
 }
@@ -215,7 +219,6 @@ fn opfs_step_vec3_highp() {
 /// `shaders.constants.int_0_vertex`: the int `isOk` of a constant varying,
 /// which Mesa's link moves into the FAU (no varying program).
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_const_int_vs() {
     mali_ref::assert_matches("deqp_intval3_reslib_const_int_vs");
 }
