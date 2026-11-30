@@ -84,7 +84,7 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 | N2 | `test    $V3D71_CONFIG (--lib)` | `cargo_test --libtest --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --lib`, like `v3d_lib_tests` (`:1862-1897`) with its own ignored list file (`build/check/v3d71-ignored.txt`) | No | `v3d`; the unit tests of `src/v3d/*71.rs` and `backend71.rs` | `backend71` |
 | N3 | `test    $V3D71_CONFIG (tests/v3d71_backend.rs, ...)` | one `cargo_test --test <name>` per new integration test that needs `gpu-v3d71` (the existing `tests/v3d71_*.rs` need only `gpu-v3d` and stay in E2). Named rows, as `:1919-1989` do, each with `tests_row`/`--test` so `check_tests_reach.py` narrows them | No. Tests that need `V3D_SHC`/`MESA_V3D_TREE` skip inside the test and their input is E1's | tests: `tests` narrowed (`:255-258`); `src/v3d/*` → `v3d` | `backend71`, `cases71`, `mip71` (each adds its own target in its own commit) |
 | N4 | `test    $V3D71_CONFIG (every tests/ target)` | `cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --tests`, as `:1903-1905`: runs `v3d71_*.rs` on the 7.1 selection too | No | `scope v3d tests` | `backend71` |
-| N5 | `clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)`, and a `v3d71` line in the "no test knob in the artefact" row | the 7.1 library as the images link it, in two edits and no new `step` line: one entry of `TARGET_CONFIGS` (`:3915-3920`; the loop at `:3928-3933` makes the clippy row) and one `knob_sets v3d71` line in `check_knobs_absent` (`:4676-4680`). Exact text in section 3.1 | No (cargo; without the `aarch64-unknown-none` target the whole block is already red, `:3943-3946`) | `v3d`, from `config_scopes` (`:486-491`: `*gpu-v3d*` matches `gpu-v3d71`) for the clippy row; the knob row's own `scope pvr vivante v3d` (`:4682`) | `#387` (the `check.sh` holder) pastes section 3.1 |
+| N5 | `clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)`, and a `v3d71` line in the "no test knob in the artefact" row | the 7.1 library as the images link it, in two edits and no new `step` line: one entry of `TARGET_CONFIGS` (`:3915-3920`; the loop at `:3929-3934` makes the clippy row) and one `knob_sets v3d71` line in `check_knobs_absent` (`:4676-4680`). Exact text in section 3.1 | No (cargo; without the `aarch64-unknown-none` target the whole block is already red, `:3943-3946`) | `v3d`, from `config_scopes` (`:486-491`: `*gpu-v3d*` matches `gpu-v3d71`) for the clippy row; the knob row's own `scope pvr vivante v3d` (`:4682`) | `#387` (the `check.sh` holder) pastes section 3.1 |
 | N6 | `zephyr  rpi5 gl_test image, -Werror on our C files` (and an optional N6b, `zephyr  rpi5 deqp image (dEQP-GLES2), -Werror on our C files`) | `zephyr_werror_image rpi_5 gl_test rpi5` after the Pi 4 row (`:5503-5504`), inside the `ZEPHYR_WS` block (`:5466`). No `-D`: `boards/rpi_5.conf` sets `CONFIG_YAKOGL_GPU_V3D=y` and `CONFIG_YAKOGL_GPU_V3D71=y`, as the Pi 4 row takes `rpi_4b.conf` with none. Exact text in section 3.1 | **Yes**, `ZEPHYR_WS`, the one gap of `:5613`. No firmware (`needs_pvr_fw_blob`, `needs_mali_csffw` not needed). N6b also needs the rpi_5 dEQP stage-1 tree and gaps without it | `scope v3d v3d71 gltest drivers samples`: `src/v3d/*` → `v3d`; `driver/src/v3d/*`, `tools/v3d/*`, `src/shaderc/online/v3d/*` → `v3d v3d71` (`:240`); `driver/tools/pvrlab/*` → `gltest`; `driver/samples/*`, `driver/zephyr/*` → `samples`, `drivers`; `src/osal/*`, `src/gl/*` are `all` | `#387` pastes section 3.1; the files the rows build exist since `gltest71` (`85afd0cf`) and `deqp-rpi5` (`35c98f25`) |
 | N7 | `zephyr  rpi_5 probe images`: **no new row** | new probes land in E4's loop automatically (`:4579-4589`). `texprobe71`'s `rpi5_tex` and any later probe need a `CMakeLists.txt` and `prj.conf` and nothing else | as E4 | `tools/probes/*` → `samples` | `texprobe71` (and every later probe), no check.sh edit |
 | N8 | `tools   board.sh pi5 gl_test verdicts (rpi5_gl_test replay)` | extend `board_selftest.sh` (so row `:4258` carries it): replays of a recorded `gl_test` image's `v3d_gl_test` record end and verdict lines on `pi5-fake` (`boardprep71` did the record-end part; `texverdict71` adds `v3d_tex`/`v3d_cube`). The verdict reader is `tools/cts/pi5-gltest-verdicts.sh` (six lines, a FAIL named by its `draw refused:` line, exit 1 on a missing case, an unnamed FAIL or no record end); until the first board record it is proven on a synthetic console by `pi5-gltest-verdicts-selftest.sh`, a `tools` row of its own (`tools/check_selftests.py`) | No (host replay) | `tools` | `boardprep71` (done), `texverdict71`, `board71` for the six cases' recorded replay |
@@ -93,11 +93,12 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 | N11 | P12 gate: the v3d71 row (E1) at 0 gaps | not a new row: E1 must pass with an aarch64 C compiler on the runner (see section 5) | **Yes**: that compiler only (measured 2026-11-24). `MESA_V3D_TREE` and `V3D_SHC` are **not** needed: unset `MESA_V3D_TREE` means the vendored reference build, and `gltest_mesa71*` pass on it; set to a tree without `build-v3d` it is a gap, so leave it unset or point it at a built tree | `v3d71` | the P12 closer (no item yet; see section 5) |
 | N12 | P13: `dEQP-GLES2` and `glmark2` rows for the Pi 5 | image builders for `rpi_5` (`deqp-tree-images.sh rpi_5`, `images-selftest.sh:380-381` and `:456-465`) and a `board-stage.sh pi5 deqp\|ms4` stage | No in the gate (host rows only); real runs are board sessions | `tools` | P13 items (`deqp71plan` designs them) |
 
-### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5985431)
+### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5cae672d)
 
-`tools/check.sh` was read at e5985431 (2026-11-29) for this subsection; every
-`:N` below is a line of that file (the same lines as at 82326463: no commit
-between the two touches it). The rows use the syntax of the rows next to
+`tools/check.sh` was read at e5cae672d (2026-11-30) for this subsection; every
+`:N` below is a line of that file. The row text is unchanged from 82326463;
+only the loop lines moved by one (`:3929-3934`, an entry was added to the
+list above it) and the `zephyr_werror_image` end (`:5098`). The rows use the syntax of the rows next to
 them: a `scope` line, then `step "<label>" <function> <args>`, with a
 `needs <file> <how>` line before a row whose input may be absent (as
 `:5597-5599` do for `GLMARK2_SRC`). Nothing here has been run; what each row is
@@ -136,7 +137,7 @@ N5a covers the GPU part. No `yakogl-capi` step is proposed.
   "osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table"
 ```
 
-The loop at `:3928-3933` then prints the row
+The loop at `:3929-3934` then prints the row
 `clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)`,
 scope `v3d` (`config_scopes`, `:488`). No new `step` line. The runner part of
 the gl_test archive (`gl-test-runner`) is GPU-independent and already has its
@@ -176,7 +177,7 @@ the Pi 4 gl_test row (`:5503-5504`). The next row (`:5508`) sets its own
     step "zephyr  rpi5 gl_test image, -Werror on our C files" zephyr_werror_image rpi_5 gl_test rpi5
 ```
 
-`zephyr_werror_image` (`:5059-5099`) passes `-DYAKOGL_WERROR=ON`, builds in
+`zephyr_werror_image` (`:5059-5098`) passes `-DYAKOGL_WERROR=ON`, builds in
 `build/zephyr-werror/rpi5`, then checks that `yakogl_zephyr_present` is defined
 exactly when `CONFIG_YAKOGL=y` and `CONFIG_YAKOGL_BOARD=y`. The rpi_5 gl_test
 image leaves `YAKOGL_BOARD` off: its watchdog and mailbox
