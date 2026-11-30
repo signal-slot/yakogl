@@ -3744,7 +3744,8 @@ fn back_to_back_loop_exits_are_counted() {
 /// ([1153, 2412, 260] with 59 cuts -> [880, 2365, 226] with 12; ES 2 build
 /// [1074, 2227, 166] with 48 -> [817, 2192, 222] with 1). Plan #419
 /// noise-fix1 (select.rs `step_compare`: step() is one comparison and a
-/// select): fs hoists 880 -> 875, ES 2 build 817 -> 812.
+/// select): fs hoists 880 -> 875, ES 2 build 817 -> 812. 2026-11-30, #7104
+/// (a kept loop carries only the live lanes): fs 875 -> 876 with 8 cuts.
 /// Pinned: a change to hoist or to what reaches it moves these.
 #[test]
 fn the_hoist_windows_cuts_are_counted() {
@@ -3775,7 +3776,7 @@ fn the_hoist_windows_cuts_are_counted() {
     }
     assert_eq!(
         (hoists, cuts),
-        if es2 { ([812, 2192, 222], [1, 0, 0]) } else { ([875, 2365, 226], [9, 3, 0]) },
+        if es2 { ([812, 2192, 222], [1, 0, 0]) } else { ([876, 2365, 226], [8, 3, 0]) },
         "the hoist counts moved"
     );
 }
@@ -4192,9 +4193,10 @@ const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
 /// comparison or of a Bnot of one (step()) one comparison and a select
 /// (select.rs `step_compare`): fs 10577 -> 10549 / ES2 9384 -> 9356 (the
 /// femtovg conic programs 23 of it), vs and cs unchanged; all agree with
-/// the IR.
-const OURS_TOTALS: (usize, [usize; 3]) = (198, [10549, 5394, 4369]);
-const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9356, 4654, 3801]);
+/// the IR. 2026-11-30, #7104: a kept loop carries only the local lanes live
+/// at its head or after it: fs 10549 -> 10520, ES2 9356 -> 9349.
+const OURS_TOTALS: (usize, [usize; 3]) = (198, [10520, 5394, 4369]);
+const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9349, 4654, 3801]);
 
 // ---------------------------------------------------------------------------
 // Four colour targets (RC14).

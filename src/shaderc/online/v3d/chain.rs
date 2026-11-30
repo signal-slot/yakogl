@@ -1989,11 +1989,14 @@ mod tests {
          * 2026-11-28 (plan #419 noise-fix1, select.rs `step_compare`): a
          * B2f of a comparison or of a Bnot of one (step()) is the
          * comparison's flag and one select, 28 words fewer (20_340 to
-         * 20_312; report-es2 17_839 to 17_811). */
+         * 20_312; report-es2 17_839 to 17_811).
+         * 2026-11-30 (#7104): a counted loop makes a phi only of the lanes
+         * live at its head or after it, not of every lane its body writes:
+         * 29 words fewer (20_312 to 20_283; report-es2 17_811 to 17_804). */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_811, 0x549f_d118_4457_e891)
+            (17_804, 0x6543_fe51_addc_f349)
         } else {
-            (20_312, 0x3f1a_3ef0_c577_bb79)
+            (20_283, 0x3a79_f89d_2b02_7d07)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }
