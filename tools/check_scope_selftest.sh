@@ -703,5 +703,23 @@ out=$(plan tests/msaa_hw_gc_api.rs)
 expect "msaa: msaa_hw_gc_api reaches its row" '^plan  test    host-test,gpu-vivante \(tests/msaa_hw_gc_api.rs\)$' "$out"
 out=$(plan tests/pvr_msaa_rb.rs)
 expect "msaa: pvr_msaa_rb reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_msaa_rb.rs\)$' "$out"
+# The msaa-fbo rows (one a GPU): every tests/ file that names the feature in a
+# cfg is in one of their lists, so no msaa-fbo arm goes unrun; and a change of
+# each GPU's back end reaches its row. The lists are read from check.sh's
+# msaa_fbo_row lines, not planned one file at a time: a row's `--test`
+# targets reach it from tests/ like any row's (checked above), and 35 plans
+# would add minutes to this row.
+msaa_rows=$(awk '/^msaa_fbo_row /{f=1} f{print} f && !/\\$/{f=0}' tools/check.sh)
+for f in $(grep -l 'feature = "msaa-fbo"' tests/*.rs) tests/es3_msaa_gl_off.rs; do
+  b=$(basename "$f" .rs)
+  expect "msaa-fbo: $f is in an msaa_fbo_row list" "(^| )$b( |\$)" "$msaa_rows"
+done
+out=$(plan tests/es3_msaa_mali_zs.rs)
+expect "msaa-fbo: a listed tests/ file reaches its msaa-fbo row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(the msaa-fbo arms, 5 files\)$' "$out"
+for gc in "v3d:host-test,gpu-v3d,shaderc-online,no-shader-table" "pvr:host-test,gpu-powervr,shaderc-online" \
+  "vivante:host-test,gpu-vivante,shaderc-online" "mali:host-test,gpu-mali,shaderc-online,no-shader-table"; do
+  out=$(plan "src/${gc%%:*}/backend.rs")
+  expect "msaa-fbo: src/${gc%%:*}/backend.rs reaches its msaa-fbo row" "^plan  test    ${gc#*:},msaa-fbo \\(the msaa-fbo arms, [0-9]+ files\\)\$" "$out"
+done
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
