@@ -685,27 +685,24 @@ done
 This is the **without** arm: the library as it builds today (`msaa-fbo` off,
 `GL_MAX_SAMPLES` 1).
 
-**With `msaa-fbo`.** The script has no feature switch. A cargo feature reaches
-the host library only through `capi/yakogl_capi.cmake`, which maps CMake
-options to cargo features (`gpu-<GPU>`, `shaderc-online`, `report-es2`,
-`test-knobs`, ...) when `cmake -S <repo> -B <library dir>` configures
-`build/host-deqp/lib[-powervr|-v3d]-es3`. The script passes only
-`-DYAKOGL_OSAL`, `-DYAKOGL_GPU`, `-DYAKOGL_SHADERC`, `-DYAKOGL_REPORT_ES2` and
-`-DYAKOGL_SHARED`, and CMake keeps the other cache entries of an existing build
-directory. So the with arm sets the option that maps to `msaa-fbo` once in that
-library directory, then runs the script (`YAKOGL_MSAA_FBO` is the option in
-`capi/yakogl_capi.cmake` and `CMakeLists.txt`, OFF by default):
+**With `msaa-fbo`.** A cargo feature reaches the host library only through
+`capi/yakogl_capi.cmake`, which maps CMake options to cargo features
+(`gpu-<GPU>`, `shaderc-online`, `report-es2`, `test-knobs`, ...);
+`YAKOGL_MSAA_FBO` (OFF by default) is the option for `msaa-fbo`. Pass it with
+`--lib-cmake-arg` (or `LIB_CMAKE_ARGS`): the library then builds in a
+directory of its own (`lib[-powervr|-v3d]-es3-x<cksum>`), so the shared
+directory stays without the feature and nothing has to be set back, and
+`--compare` lists the cases whose status moved against the without run:
 
 ```sh
-cmake -S . -B build/host-deqp/lib-v3d-es3 -DYAKOGL_MSAA_FBO=ON   # lib-es3, lib-powervr-es3
-GPU=v3d OUT=$PWD/build/host-deqp/msaa-v3d-on-fbo.msaa \
-  tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fbo.msaa.
+tools/cts/host-deqp-run.sh --module=gles3 --gpu=v3d --lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON \
+  --compare=$PWD/build/host-deqp/msaa-v3d-off-fbo.msaa \
+  --out=$PWD/build/host-deqp/msaa-v3d-on-fbo.msaa dEQP-GLES3.functional.fbo.msaa.
 ```
 
-Set it back to `OFF` before a without run: the library directory is shared,
-the run directories (`OUT=`) are not. Check that
-`build/host-deqp/lib-*-es3-build.log` shows the feature on cargo's line.
-**Until the back ends read the feature (items after `msaa-feature`) the with run changes nothing.**
+`OUT/commit` records `lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`, and the library
+directory's `CMakeCache.txt` says `YAKOGL_MSAA_FBO:BOOL=ON`. The runs of
+2026-11-30 are (d2) of the note.
 
 **Reading the counts.** Each run ends with `OUT/summary.txt`: the per-group
 table (Pass, Fail, NotSupported, ... per case group, `--by-group 3`) and the

@@ -523,11 +523,93 @@ selects as the script ran them (`fbo.msaa.` 70, `fbo_max_samples.` 16,
 `rbo_multisample_max.` 12), so the totals differ from (d)'s Fail counts for
 the same group names.
 
-### (d2) HOST-ONLY rerun with `msaa-fbo` (to be filled by item `deqp-rerun`)
+### (d2) HOST-ONLY rerun without and with `msaa-fbo` (2026-11-30)
 
-Same three tables per back end and the same filters, one `OUT` per run, with
-the option of README section 2b on; the Pass/Fail/NotSupported moves against
-(d1) are the point, not the render verdicts. Placeholder: no rerun yet.
+**HOST-ONLY: the linux OSAL keeps the command stream and every read-back is
+black, so no Pass or Fail from a case that compares pixels is a render
+verdict; the statuses that mean something are NotSupported and the API
+errors.** Not a board result: nothing here belongs in `tools/cts/RESULTS.md`.
+
+- yakogl commit `61b6a3751` for all 18 runs (each `OUT/commit` says so; the
+  runs with the feature add `lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`).
+- VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`, `fetch_sources.py`,
+  the `targets/yakogl` files of `tools/cts/cts-yakogl-target.patch` (the
+  `HOST_DEQP_CTS` tree of `tools/cts/deps.toml`); `deqp-gles3` alone built
+  from it.
+- Two arms per back end and filter: the arm without the feature first, then
+  the arm with it, compared case by case (`--compare`). The option goes in
+  through `--lib-cmake-arg`, which gives the library a build directory of its
+  own (`lib[-powervr|-v3d]-es3-x1159629895`, `YAKOGL_MSAA_FBO:BOOL=ON` in its
+  `CMakeCache.txt`), so the shared directory stays `OFF` and nothing has to
+  be set back:
+
+```sh
+B=$PWD/build/host-deqp    # GPU in vivante powervr v3d; G as in (d1), <name> is G without its last dot
+tools/cts/host-deqp-run.sh --module=gles3 --gpu=$GPU --cts=<VK-GL-CTS> \
+  --out=$B/msaa-$GPU-off-<name> dEQP-GLES3.functional.<G>
+tools/cts/host-deqp-run.sh --module=gles3 --gpu=$GPU --cts=<VK-GL-CTS> \
+  --lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON --compare=$B/msaa-$GPU-off-<name> \
+  --out=$B/msaa-$GPU-on-<name> dEQP-GLES3.functional.<G>
+```
+
+Every run began all of its cases in one process (no abort, no panic, no
+case left unrun). The arm without the feature gave (d1)'s counts and
+messages on all three back ends. Each cell below is "without → with":
+
+| vivante (`GPU=vivante`), without → with `msaa-fbo` | cases | Pass | Fail | NotSupported | CompatibilityWarning |
+|---|---:|---:|---:|---:|---:|
+| `fbo.msaa.` | 70 | 0 → 0 | 38 → 39 | 32 → 31 | 0 → 0 |
+| `multisample.fbo_max_samples.` | 16 | 9 → 9 | 7 → 7 | 0 → 0 | 0 → 0 |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 → 5 | 7 → 5 | 0 → 0 | 0 → 2 |
+
+| powervr (`GPU=powervr`), without → with `msaa-fbo` | cases | Pass | Fail | NotSupported | CompatibilityWarning |
+|---|---:|---:|---:|---:|---:|
+| `fbo.msaa.` | 70 | 0 → 0 | 38 → 39 | 32 → 31 | 0 → 0 |
+| `multisample.fbo_max_samples.` | 16 | 9 → 9 | 7 → 7 | 0 → 0 | 0 → 0 |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 → 5 | 7 → 5 | 0 → 0 | 0 → 2 |
+
+| v3d (`GPU=v3d`), without → with `msaa-fbo` | cases | Pass | Fail | NotSupported | CompatibilityWarning |
+|---|---:|---:|---:|---:|---:|
+| `fbo.msaa.` | 70 | 0 → 0 | 38 → 39 | 32 → 31 | 0 → 0 |
+| `multisample.fbo_max_samples.` | 16 | 9 → 6 | 7 → 10 | 0 → 0 | 0 → 0 |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 → 5 | 7 → 5 | 0 → 0 | 0 → 2 |
+
+Cases whose status moved (`--compare`), the same on the three back ends
+unless a back end is named:
+
+| group | case | without → with | back ends |
+|---|---|---|---|
+| `fbo.msaa.` | `4_samples.rgba16f` | NotSupported (`Sample count not supported`) → Fail (`Image comparison failed`) | all three |
+| `multisample.fbo_max_samples.` | `constancy_alpha_to_coverage`, `constancy_both`, `constancy_both_inverted` | Pass → Fail (`glDrawArrays`: `GL_INVALID_OPERATION` at `es3fMultisampleTests.cpp:345`) | v3d only |
+| `rasterization.fbo.rbo_multisample_max.` | `primitives.lines_wide`, `interpolation.lines_wide` | Fail → CompatibilityWarning | all three |
+
+Failures by message in the arm with `msaa-fbo`:
+
+| group | back end | count | message |
+|---|---|---:|---|
+| `fbo.msaa.` | powervr, v3d | 35 | `Image comparison failed` (a black read-back, meaningless) |
+| `fbo.msaa.` | vivante | 23 | `Image comparison failed` (meaningless) |
+| `fbo.msaa.` | vivante | 12 | `GL_INVALID_OPERATION at es3fFboTestCase.cpp:90`: the six depth and stencil formats at 2 and 4 samples. The call is the case's resolve, `glBlitFramebuffer(..., GL_DEPTH_BUFFER_BIT\|GL_COLOR_BUFFER_BIT, GL_NEAREST)` in the case log; the same call is `GL_NO_ERROR` on powervr and v3d (the GC7000UL has no `ds_write`, (g)) |
+| `fbo.msaa.` | all three | 4 | `compareThreshold(color, green)` at `es3fFboMultisampleTests.cpp:346` (`renderbuffer_resize.*`, meaningless) |
+| `multisample.fbo_max_samples.` | vivante, powervr | 7 | `Failed` (meaningless) |
+| `multisample.fbo_max_samples.` | v3d | 6 / 4 | `Failed` / `GL_INVALID_OPERATION` from `glDrawArrays` at `es3fMultisampleTests.cpp:345`: the three moved cases and `proportionality_alpha_to_coverage` (a Fail in both arms). All four draw with alpha to coverage into the 4x FBO |
+| `rasterization.fbo.rbo_multisample_max.` | all three | 3 / 1 / 1 | `Incorrect rasterization` / `Found invalid pixel values` / `Found invalid pixels` (meaningless) |
+
+**What the arm with `msaa-fbo` shows.** The host facts are the API errors and
+the NotSupported counts. The 34 `Got GL_INVALID_OPERATION at
+es3fFboTestCase.cpp:154` of `fbo.msaa.` are gone on all three back ends:
+`glRenderbufferStorageMultisample` keeps 2 and 4 samples, and those cases
+now reach their image comparison, which reads black here. The 31
+NotSupported left are 19 `Sample count not supported` (the eighteen 8-sample
+cases and `2_samples.rgba16f`) and 12 `Format not supported` (the float
+colour formats). Two API errors remain, one back end each: the 12
+depth/stencil resolve blits on vivante and the 4 alpha-to-coverage draws on
+v3d; powervr has none. `fbo_max_samples.` draws into framebuffer objects
+with 4 samples where the arm without the feature said 1 (`of size (512,
+512) with 4 samples` in the case log, also at 64 and 256). The cause of
+each failure is in (h); the Mali has no host dEQP library
+(`host-deqp-run.sh` takes `vivante`, `powervr` or `v3d`), so it is not in
+this rerun.
 
 ### (d3) What each group compares, and the depth/stencil resolve destination
 
@@ -933,11 +1015,16 @@ Landed (sha8 on the integration tip):
   `9273dfba`. Pure, not wired.
 - V3D job builder: per-RT 4x sample buffers and typed 4x targets: `4bcb55c3`.
 - `gl_test` case 223 `msaarbo`, built, not run: `080b6f9e`.
+- The 4x framebuffer objects and their resolve on the PowerVR, the V3D, the
+  GC7000UL and the Mali, behind the cargo feature `msaa-fbo` (`Cargo.toml`):
+  host-tested, BOARD-UNVERIFIED; without the feature the capability is 0
+  everywhere.
+- The gate rows: `tools/check.sh` runs each back end's multisample test
+  files with `msaa-fbo` on (the "multisample test files" rows, one per back
+  end) and has a row for every other multisample test file.
+- The host dEQP rerun (d2) of `fbo.msaa`, `multisample.fbo_max_samples` and
+  `rasterization.fbo.rbo_multisample_max` per back end, at `61b6a3751`.
 
 Not landed:
 
-- The 4x FBOs and their resolve on PowerVR, V3D, GC7000UL and Mali; the
-  capability is 0 everywhere.
-- The gate rows for the `msaa-fbo` feature and `tests/es3_msaa_v3d.rs`.
-- The host dEQP rerun (d2) of `fbo.msaa`, `multisample.fbo_max_samples` and
-  `rasterization.fbo.rbo_multisample_max` per back end.
+- Board runs of the three groups: every count of (d1) and (d2) is HOST-ONLY.
