@@ -17,8 +17,12 @@
 //! |---|---|---:|---|---|
 //! | `struct_arr_dynidx`: `uniform S s[2]`, `S` holding a `T b[3]` of `mediump float` and `vec2 b[2]`, read at `uniform int` indices | `struct_arr_dynidx` | 1 NotSupported (`shaders.struct.uniform.nested_struct_array_dynamic_index_vertex`) | `UniformPrecision` | none: `deqp_unif2_arr_struct_array` reads the same struct at constant indices (the other case, `nested_struct_array_vertex`), `deqp_t3gap_vsunif_nested_struct_array_dynidx` is a local struct |
 //!
-//! The refused one is `#[ignore]`d with its refusal pinned
-//! (`refusals_pinned` runs now).
+//! Plan #402's `lower-vsuniarr` lifts the `UniformPrecision` refusal (a
+//! struct member is fp32 in the block whatever its precision, an array on
+//! its path or not: mod.rs, nir.rs `vs_is_member32`): `struct_arr_dynidx`
+//! now compiles but differs ([`DIFFERS`]; the first difference is in its
+//! test's comment), as `deqp_vsunif_struct_dynidx` does: Mesa addresses the
+//! struct array with `LD_PKA` where ours is a select tree.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsunif3
@@ -26,15 +30,14 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::UniformPrecision`, without the `Valhall: ` prefix and the
-/// ` is not lowered yet` suffix.
-const VS_PRECISION: &str = "a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member,";
-
 /// The references the lowering makes byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("struct_arr_dynidx", VS_PRECISION)];
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] = &["struct_arr_dynidx"];
+
+/// Every refused reference with its refusal. None now.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -47,8 +50,13 @@ fn refusals_pinned() {
         })
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+    let mut listed: Vec<String> = REFUSED
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(MATCHED.iter().copied())
+        .chain(DIFFERS.iter().copied())
+        .map(str::to_string)
+        .collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsunif3_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -59,7 +67,21 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member (a nested struct array uniform read at uniform int indices), the struct array lowering of mali-deqp-vsunif3.md"]
+fn differences_pinned() {
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_vsunif3_{name}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
+    }
+}
+
+/// Compiles. `vs.position` differs in its FAU words alone. The first
+/// differing instruction of `vs.varying` is `[0]`: ours `IADD_IMM.i32` of
+/// an index and an `ICMP_OR.u32.eq` / `CSEL.u32.eq` select tree over the
+/// struct array's words, Mesa's `IMUL.i32` / `LSHIFT_OR.i32` / `IADD`
+/// addressing and `LD_PKA.i32`. The varying is 122 words ours, 100 Mesa's.
+#[test]
+#[ignore = "compiles but differs: vs.varying instruction 0 (a select tree against Mesa's IMUL / LSHIFT_OR addressing and LD_PKA)"]
 fn struct_arr_dynidx() {
     mali_ref::assert_matches("deqp_vsunif3_struct_arr_dynidx");
 }

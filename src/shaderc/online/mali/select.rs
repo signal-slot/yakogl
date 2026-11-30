@@ -312,6 +312,15 @@ pub struct UboLayout {
     /// ([`UboLayout::vectorized`]): (first word, words).
     joined: [(u16, u16); MAX_JOINED],
     njoined: usize,
+    /// Bit k % 32 of word k / 32: row k is a struct member's (a vertex
+    /// shader's layout, [`UboLayout::vs`]); its split loads join.
+    member: [u32; MAX_LAYOUT_ROWS / 32],
+}
+
+/// The struct variable a uniform row is a member of (`s` of `s[1].b[0].a`).
+fn struct_var(name: &str) -> Option<&str> {
+    let (base, _) = name.split_once('.')?;
+    (!base.starts_with("gl_")).then(|| base.split_once('[').map_or(base, |(b, _)| b))
 }
 
 /// The joined loads a vertex shader's layout names
@@ -339,6 +348,7 @@ impl UboLayout {
         split: [0; MAX_LAYOUT_ROWS / 32],
         joined: [(0, 0); MAX_JOINED],
         njoined: 0,
+        member: [0; MAX_LAYOUT_ROWS / 32],
     };
 
     /// The rows the layout holds, one per uniform or array element (its
@@ -438,12 +448,25 @@ impl UboLayout {
     /// A vertex shader's: the uniforms its program reads.
     pub fn vs(m: &Module<'_>, vs: &nir::Nir<'_>) -> Result<UboLayout, MaliError> {
         let mut l = UboLayout::NONE;
-        for u in m.uniforms.iter().filter(|u| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
-            let used = vs.order[..vs.len].iter().any(|&id| match vs.nodes[id as usize].kind {
+        let reads = |u: &crate::shaderc::online::ir::UniformDecl<'_>| {
+            vs.order[..vs.len].iter().any(|&id| match vs.nodes[id as usize].kind {
                 nir::Kind::Uniform { dword, .. } => dword >= u.dword_off && dword < u.dword_off + u.dwords.max(1),
                 nir::Kind::UniformIdx { dword, .. } => dword == u.dword_off,
                 _ => false,
-            });
+            })
+        };
+        let in_block =
+            |u: &&crate::shaderc::online::ir::UniformDecl<'_>| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK;
+        for u in m.uniforms.iter().filter(in_block) {
+            /* a struct variable's member the shader does not read keeps
+             * its words when another member is read: Mesa's block holds
+             * every member of a used struct uniform, packed
+             * (deqp_unif2_arr_struct_array: `s[0].b[1].a` at word 6 beside
+             * `s[0].b[1].b[0].x` at 7, one load); it is never pushed */
+            let used = reads(u)
+                || struct_var(u.name).is_some_and(|v| {
+                    m.uniforms.iter().filter(in_block).any(|o| struct_var(o.name) == Some(v) && reads(o))
+                });
             if !used {
                 continue;
             }
@@ -468,7 +491,13 @@ impl UboLayout {
                     _ => false,
                 }
             });
+            let first = l.n;
             l.push_uniform(u, comps, halves)?;
+            if struct_var(u.name).is_some() {
+                for k in first..l.n {
+                    l.member[k / 32] |= 1 << (k % 32);
+                }
+            }
         }
         l.join_loads(vs);
         Ok(l)
@@ -519,7 +548,12 @@ impl UboLayout {
         while usize::from(w) < WORDS.min(usize::from(self.words)) {
             let Some((first, n)) = self.load_of(w) else { break };
             let row = self.rows[..self.n].iter().position(|r| w >= r.word && w < r.word + r.words());
-            let apart = row.is_none_or(|k| self.rows[k].halves || self.split[k / 32] & (1 << (k % 32)) != 0);
+            /* a struct member's split row joins: its element's offset is a
+             * constant (`nir_lower_uniforms_to_ubo` aligns the load by it) */
+            let apart = row.is_none_or(|k| {
+                self.rows[k].halves
+                    || (self.split[k / 32] & (1 << (k % 32)) != 0 && self.member[k / 32] & (1 << (k % 32)) == 0)
+            });
             let last = (first..first + n).rev().find(|&x| read.get(usize::from(x)) == Some(&true));
             if let (false, Some(last), Some(l)) = (apart, last, loads.get_mut(nloads)) {
                 *l = Some((first, last + 1 - first));
