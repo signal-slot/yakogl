@@ -495,7 +495,7 @@ counted here.
 | S-B MAX_VERTEX_OUTPUT_COMPONENTS 60 | 2 (state_query) | `src/gl` | **fixed** (64, `tests/es3_pvr_vout64.rs`); board confirm |
 | S-C RGB10_A2 renderbuffer held as RGBA8 | 1 (state_query) | `src/backend.rs` mask + `src/pvr` | open |
 | S-D random.83 vertex shader over 64 KiB | 1 (uniform_api) | `src/shaderc/online/powervr` | **fixed** `a0ee07e3`; board confirm |
-| S-E centroid scalar varyings, image wrong | 7 (qualification_order) | unknown until the board (likely `src/shaderc/online/powervr`) | no host verdict |
+| S-E centroid scalar varyings, image wrong | 7 (qualification_order) | `src/shaderc/online/powervr` | host: a repeated output write over the constant registers (11.8, `docs/notes/pvr-centroid-scalar.md`); fix and board check open |
 | S-F GL_EXT_draw_buffers_indexed not claimed | 9 NotSupported (state_query) | — | not an ES 3.0 requirement; no fix |
 
 Sums: state_query 18 + 4 + 2 + 1 = 25 Fail, plus 9 NotSupported (S-F) = 34.
@@ -696,13 +696,19 @@ Cases: `invariant_interp_storage_precision`, `interp_storage_precision`,
   pixel, or is the flat move from `coff + 2`. Owner if it fails:
   `src/shaderc/online/powervr`. If the board passes them, the 7 move to S-0.
 - **Host investigation (plan #400, `cause-centroid`).**
-  `docs/notes/pvr-centroid-scalar.md`: the 7 programs link with the
-  layout of their non-centroid twins (vtxout 4/5, coefficient sets 4/8),
-  differ from them only in the `ditrp` mode, carry the same iterator words
-  as Mesa's pco and write white in `tests/usc_exec`. Candidates 1 and 2
-  above are ruled out on the host; the board passes a lone scalar centroid
-  varying (`differing_interpolation_2`). The cause stays open until the
-  board experiment of that note's section 5 runs.
+  `docs/notes/pvr-centroid-scalar.md`: candidates 1 and 2 above are ruled
+  out on the host (the fragment programs equal their non-centroid twins but
+  for the `ditrp` mode, carry pco's iterator words and write white in
+  `tests/usc_exec`; the board passes a lone scalar centroid varying,
+  `differing_interpolation_2`). The difference from pco is in the *vertex*
+  program: `x0 = 1.0; x1 = 2.0;` becomes one `uvsw.write` of repeat 2 from
+  special 64 (`assemble.rs` `build_output_writes`), a repeat over the
+  constant registers that the reference compiler never emits, and of the
+  dEQP vertex shaders scanned only these seven (and seven that never draw)
+  have it. That the hardware does not step a special source under a repeat
+  is inferred, not measured. The fix (no fusion over the special bank), its
+  host test and the board check are in that note's sections 5 and 6; the
+  assertions proposed under **Change** hold today and would not catch it.
 
 ### 11.9 S-F: GL_EXT_draw_buffers_indexed is not claimed (9 NotSupported)
 
