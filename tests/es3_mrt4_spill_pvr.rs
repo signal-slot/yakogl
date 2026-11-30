@@ -14,17 +14,26 @@
 //! registers. Mesa emits every spilled target from its tile buffer
 //! (pvr_arch_cmd_buffer.c). Pinned here:
 //!
-//! - passing: widths (2,2,2) (three RGBA16F targets, one spill at the last
-//!   one, `Eot3Tb`) give three PBE states and the three-emit program;
-//! - `#[ignore]`d, defect D2: four RGBA16F targets (2,2,2,2, `eot4_tb2`) and
-//!   RGBA32F, RGBA16F x3 (4,2,2,2, `eot4_tb3`) must give four PBE states, a
-//!   four-pair end-of-tile program with the spilled emits reading tile
-//!   buffers, and both / all three spilled targets stored.
+//! - passing: widths (2,2,2) (three RGBA16F targets, one spill, at the last
+//!   target, `Eot3Tb`) give three PBE states, the three-emit tile-buffer
+//!   program, and the spilled target emitted from tile buffer 0;
+//! - `#[ignore]`d, defect D2: four RGBA16F targets (2,2,2,2, `eot4_tb2`)
+//!   must give four PBE states, a four-pair end-of-tile program with both
+//!   spilled emits reading tile buffers, and both spilled targets stored;
+//! - `#[ignore]`d, measured on this tip: one spill at the last of FOUR
+//!   targets (1,1,1,2, `eot4_tb1`) is not emitted either (`num_rt` 3);
+//! - three spills (4,2,2,2, `eot4_tb3`): the only width-4 first target that
+//!   can sit beside float targets is RGBA32F, which this tip refuses
+//!   (GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, not colour-renderable), so the
+//!   refusal is pinned instead of the end-of-tile emit.
 //!
-//! The expected values are what `mrt_layout::layout` returns. If a list is
-//! refused on the tip (GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT) (item pvr-budget-fb),
-//! the test pins the refusal instead and says so; a refused list needs no
-//! end-of-tile pin. Not measurable on the host: what the PBE stores.
+//! The expected values are what `mrt_layout::layout` returns. Item
+//! pvr-budget-fb (running beside this one) may make glCheckFramebufferStatus
+//! answer GL_FRAMEBUFFER_UNSUPPORTED for lists past the four 32-bit output
+//! registers, which is every list here. On this tip none of them is refused
+//! for that; the passing case accepts GL_FRAMEBUFFER_UNSUPPORTED as the
+//! other allowed answer (and says so on stderr), the ignored defect cases
+//! need the list complete. Not measurable on the host: what the PBE stores.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_spill_pvr
@@ -804,10 +813,12 @@ fn draw(formats: &[GLenum]) -> Result<Frame, GLenum> {
 use yakogl::pvr::mrt_layout::{layout, EotProgram};
 
 /// The CR_EVENT_PIXEL_PDS_INFO of the tile-buffer programs the stand-in
-/// driver reports (`event_pixel_pds_info_tb_n[3]` and `[4]`).
+/// driver reports (`event_pixel_pds_info_tb_n[2]`, `[3]` and `[4]`, as
+/// `EotProgram::pds_info` picks them).
 fn tb_info(p: EotProgram) -> u32 {
     match p {
-        EotProgram::Eot3Tb => 0x73,
+        EotProgram::Eot2Tb1 => 0x72,
+        EotProgram::Eot3Tb | EotProgram::Eot3Tb12 => 0x73,
         EotProgram::Eot4Tb { .. } => 0x74,
         EotProgram::Plain { .. } => panic!("not a tile-buffer program"),
     }
@@ -845,7 +856,15 @@ fn three_rgba16f_targets_emit_the_last_from_a_tile_buffer() {
     let formats = [GL_RGBA16F; 3];
     let l = layout(&[2, 2, 2]).unwrap();
     assert_eq!(l.program, EotProgram::Eot3Tb);
-    let f = draw(&formats).expect("complete");
+    assert_eq!((l.output_regs, l.tile_buffers), (4, 1));
+    let f = match draw(&formats) {
+        Ok(f) => f,
+        Err(GL_FRAMEBUFFER_UNSUPPORTED) => {
+            eprintln!("(2,2,2) refused with GL_FRAMEBUFFER_UNSUPPORTED (item pvr-budget-fb): no end-of-tile pin");
+            return;
+        }
+        Err(st) => panic!("(2,2,2): status 0x{st:x}: {:?}", logs()),
+    };
     assert_layout_emitted(&formats, &f);
     assert_eq!(emits(&f.eot[0].1, 3), [(0, 0), (2, 1), (0, 2)]);
 }
@@ -868,11 +887,18 @@ fn four_rgba16f_targets_emit_both_spilled_from_tile_buffers() {
     assert_eq!(emits(&f.eot[0].1, 4), [(0, 0), (2, 1), (0, 2), (0, 3)]);
 }
 
-/// Four RGBA8 targets and an RGBA16F last (1,1,1,2): one spill, at the last
-/// of four targets (`Eot4Tb { spilled: 1 }`). On this tip the fourth target
-/// is not emitted either (`num_rt` 3, info 0x63): a second form of D2.
+/// Three RGBA8 targets and an RGBA16F last (1,1,1,2): one spill, at the last
+/// of four targets (`Eot4Tb { spilled: 1 }`). Measured on this tip: the
+/// fourth target is not emitted (`num_rt` 3, info 0x63, "colour attachment 3
+/// needs output register 4 of 4: not emitted"), so the back end's
+/// `frame_tile_buffers` gate in src/pvr/backend.rs (the end-of-tile emit
+/// loop) did not take it.
+/// Why (the draw's tile-buffer count, or another gate) is not settled here.
+/// Other one-spill orders: (2,1,1,1) is refused at the draw (one float
+/// class on several outputs beside another class, not built), and
+/// (1,1,2,1) also stops at num_rt 3.
 #[test]
-#[ignore = "defect: the last of four targets, spilled to tile buffer 0, is not emitted (eot4_tb1 chosen); docs/notes/pvr-mrt4-budget.md 4.2"]
+#[ignore = "defect: the last of four targets, spilled to tile buffer 0, is not emitted (eot4_tb1 chosen, num_rt 3); cause not settled"]
 fn four_targets_with_one_spill_emit_the_last_from_a_tile_buffer() {
     let _g = rig(4);
     let formats = [GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RGBA16F];
@@ -883,11 +909,13 @@ fn four_targets_with_one_spill_emit_the_last_from_a_tile_buffer() {
 }
 
 /// Three spills (4,2,2,2: RGBA32F first, `Eot4Tb { spilled: 3 }`): the
-/// framebuffer is refused on this tip (RGBA32F is not colour-renderable
-/// without a float-render extension, item pvr-budget-fb), so the refusal is
-/// pinned and no end-of-tile pin exists. When the list becomes complete this
-/// test fails: replace it by the `eot4_tb2` case's checks with
-/// `assert_layout_emitted` (all three spilled emits, info 0x74).
+/// framebuffer is refused on this tip (GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT:
+/// RGBA32F is not colour-renderable without a float-render extension), so
+/// the refusal is pinned and no end-of-tile pin exists; GL_FRAMEBUFFER_
+/// UNSUPPORTED (item pvr-budget-fb, if its check answers first) is the other
+/// allowed refusal. When the list becomes complete this test fails: replace
+/// it by the `eot4_tb2` case's checks with `assert_layout_emitted` (all
+/// three spilled emits, info 0x74), ignored while D2 stands.
 #[test]
 fn three_spills_are_refused_by_the_framebuffer() {
     let _g = rig(4);
@@ -895,5 +923,10 @@ fn three_spills_are_refused_by_the_framebuffer() {
     let l = layout(&[4, 2, 2, 2]).unwrap();
     assert_eq!(l.program, EotProgram::Eot4Tb { spilled: 3 });
     assert_eq!(l.program.spilled_mask(), 0b1110);
-    assert_eq!(draw(&formats).err(), Some(GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT));
+    let st = draw(&formats).err();
+    assert!(
+        matches!(st, Some(GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT | GL_FRAMEBUFFER_UNSUPPORTED)),
+        "(4,2,2,2): {st:x?}: {:?}",
+        logs()
+    );
 }
