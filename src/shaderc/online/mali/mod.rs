@@ -148,6 +148,9 @@ pub enum MaliError {
     /// A vertex shader uniform that is not highp (Mesa keeps it as fp16)
     /// other than the lowered shapes (nir.rs `fp16_uniform`: a float,
     /// vec2, vec3, vec4 or mat4, neither an array nor a struct member).
+    /// No ES 1.00 source reaches it since plan #402 lower-vsuniarr made
+    /// every struct member, an array on its path or not, an fp32 word
+    /// (tests.rs `unreachable_from_es100`); the guard stays.
     UniformPrecision,
     /// A mediump fragment shader's uniform other than the referenced shape
     /// (one vec4 read in its own lane pairs, Mesa's fp16 block). A highp
@@ -1585,6 +1588,9 @@ fn compile_stage<'s>(
         let mut vs = nir::build(m, scratch, reads, moved, &fp16m)?;
         marks.note(Table::NirNodes, vs.n);
         let ubo = select::UboLayout::vs(m, &vs)?;
+        /* the narrowings of mediump struct-member words that read one
+         * joined load become pairs (nir.rs `pair_narrowings`) */
+        nir::pair_narrowings(&mut vs, &ubo)?;
         marks.note(Table::UboRows, ubo.rows());
         /* an `LD_PKA` reads the block from memory: the frame uploads it in
          * this layout (uniarray_vs) */
@@ -1594,19 +1600,13 @@ fn compile_stage<'s>(
         /* an fp16 uniform is lowered (nir.rs `fp16_uniform`), and a struct's
          * member is fp32 whatever its precision (lower_precision.cpp:1029-1031
          * asks for a float base type; vsstruct_partial's `val.a` is `u5.w1`,
-         * its `f2f32(f2fmp(x))` folded), a nested struct's too when no
-         * array is on its path (`uniform_precision` does not look those
-         * up; deqp_vsunif_struct_int's `s.b.b`; deqp_unif2_arr_struct_array's
-         * `s[0].b[1].b[0]` is another program): any other uniform not highp
-         * has no reference */
+         * its `f2f32(f2fmp(x))` folded), a nested struct's too, an array
+         * on its path or not (deqp_vsunif_struct_int's `s.b.b`;
+         * deqp_unif2_arr_struct_array's `s[0].b[1].b[0]`, its mediump reads
+         * narrowed where read, nir.rs `vs_is_member32`): any other uniform
+         * not highp has no reference */
         for u in m.uniforms.iter().filter(|u| ubo.word(u.dword_off).is_some()) {
-            /* (a matrix member under an array of structs whose declaration
-             * [`member_precision`] reads, which the walk narrows: nir.rs
-             * `member16`, deqp_vsuniarr_nested_mat's `u_var.m1.ms2[0].mss0`) */
-            let member = u.name.contains('.')
-                && (prec(u.name).is_some()
-                    || !u.name.contains('[')
-                    || nir::matrix_cols(u.gl_type).is_some() && member_precision(precision, u.name).is_some());
+            let member = u.name.contains('.');
             /* a bool has no precision (GLSL ES 1.00 section 4.5.2: the
              * qualifier applies to floats and ints) and is a 32-bit word
              * of 0 / ~0 in Mesa (`UniformBooleanTrue`), whatever the

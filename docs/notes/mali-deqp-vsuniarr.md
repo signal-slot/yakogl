@@ -158,3 +158,58 @@ it to `MATCHED`.
   `vs_cmp_and` already make for a mat2).
 - Mesa's push order is not always the declaration order (`multi`,
   `unused_bvec4`).
+
+## 6. Shape status after `lower-vsuniarr` (HOST-ONLY)
+
+Plan #387's `mali-train-3b` (`00ec223e2`, `c31320197`) took most of the
+lowering this note's section 5 asks for before plan #402's
+`lower-vsuniarr` landed. That work covers the vector `==` chains
+(`vs_reduce`), the product chains of compare results (`vs_mask_tree`,
+`vs_chain_step`), plain mediump matrix arrays (nir.rs `matrix_array`,
+select.rs `UboLayout::push_uniform`) and the two-lane fp16 `FADD_IMM`
+(`vs_vectorize16`). Plan #377's `lower-uniarray-rest` (`d7741d6e6`)
+then narrowed a struct's mediump matrix members, arrays or not (nir.rs
+`member16`), and ordered the compare trees as Mesa's algebraic worklist
+does (`andtree.rs`). `lower-vsuniarr` adds proto-vsunif2's
+struct-member part of proto-vsuniarr-tip's combined diff. The rest of that
+diff (its own compare-chain and `vectorize16` code, and a `push_uniform`
+arm for fp32 matrix arrays) was already replaced by train 3b's code at the
+tip and was left out. This change adds:
+
+- A struct member is an fp32 word in the block whatever its precision,
+  whether or not an array is on its path (mod.rs: any dotted name is a
+  member). A mediump operand narrows the member's word where it reads it
+  (nir.rs `vs_is_member32`, its arms in `vs_uniform16` and `vs_alu16u`).
+- After `UboLayout::vs`, two such narrowings of words in one joined load
+  and in one aligned pair become one `V2F32_TO_V2F16` (nir.rs
+  `pair_narrowings`, called from mod.rs before any variant).
+- A used struct variable keeps the words of the members it does not read.
+  Those words are never pushed. The split rows of a struct member join
+  (select.rs `struct_var`, `UboLayout.member`).
+- `UniformPrecision` is no longer reachable from ES 1.00 source (tests.rs
+  `unreachable_from_es100`).
+
+| Reference | Before | Now |
+|---|---|---|
+| vsuniarr `bvec4`, `ivec4`, `mat4`, `multi`, `unused_bvec4` | matched (train 3b) | matched |
+| vsuniarr `struct_mat`, `nested_mat`, `unused_mat2` | matched (`lower-uniarray-rest`) | matched |
+| vsuniarr2 `mat3_part` | matched (train 3b) | matched |
+| vsuniarr2 `struct_mat4_arr`, `struct_vec3_mat2` | `UniformArray` | `UniformArray`: a mediump float or vector member beside a narrowed matrix member (Mesa narrows it, the walk keeps it fp32) |
+| vsuniarr2 `struct_nested` | `IntValue` | `IntValue` |
+| vsuniarr2 `mat2_struct`, `mat4_mixed`, `bvec3_part` | `IntValue` | `IntValue` |
+| vsuniarr2 `ivec3_part` | fragment `gl_FragColor` lane | unchanged |
+| unif2 `arr_mat_array` | matched (train 3b) | matched |
+| unif2 `arr_struct_array` | `UniformPrecision` | matched (compared with gl_ref.py's member values) |
+| vsunif3 `struct_arr_dynidx` | `UniformPrecision` | differs: a select tree where Mesa uses `LD_PKA` addressing, as `deqp_vsunif_struct_dynidx` |
+| newtext `ftl_struct_in_array_both` | fragment too large | fragment too large: its vertex shader compiles (`lower-uniarray-rest`), the fragment shader stops first |
+
+The audit's `m1_uniform_initial_mat4_vs`, vs16ref's `uapi_bvec3_mix` and
+`uapi_bvec4_mix`, and the vsuarr, vsuniarr and vsuniarr2 pins were already
+moved by train 3b and `lower-uniarray-rest`. They are unchanged here, and
+so is the lib gap test's `UniformArray` probe (`uniform mat2 u[2]`, a plain
+mat2 array read in part). No glmark2 verdict moves.
+
+Left: a mediump non-matrix member beside a narrowed matrix member
+(`struct_mat4_arr`, `struct_vec3_mat2`), the plain mat2 array read in part
+(the lib probe), the `IntValue` chains above, and
+`LD_PKA` addressing of struct arrays read at run-time indices.

@@ -11,8 +11,8 @@
 //! struct shapes (`arr_struct_array`, `fs_struct_uniform`,
 //! `vs_mediump_struct`, `vs_struct_uniform`) were first drawn when `gl_ref.py`
 //! could not set struct members (every uniform 0) and were redrawn with member
-//! values (note, section 4a: only FAU data moved); they are refused, so no test
-//! compares them.
+//! values (note, section 4a: only FAU data moved); `arr_struct_array` compiles
+//! and is compared with those values, the other three are refused.
 //!
 //! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the rest stay
 //! `#[ignore]`d with their whole refusal ([`REFUSED`], asserted exactly by
@@ -35,20 +35,14 @@ const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a 
 /// spike-uniform-rest3: nir.rs `array_element` of int and bool arrays,
 /// `vs_b2f_and`, `vs_reduce`'s bvec2 arm; select.rs `UboLayout::fs16`).
 const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// A vertex shader uniform kept fp16 Mesa's way other than the plain ones:
-/// `arr_struct_array`'s members of a struct array's nested struct array
-/// (`s[0].b[1].b[0]`), since plan #377's spike-uniarray-rest2 took its
-/// `float(s[0].c)` (nir.rs `int_float_only`).
-const VS_PRECISION: &str = "Valhall: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
-const LOWERED: &[&str] = &["arr_mat_array", "fs_mat_uniform", "vs_mat_uniform"];
+const LOWERED: &[&str] = &["arr_mat_array", "arr_struct_array", "fs_mat_uniform", "vs_mat_uniform"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("arr_bool_array", LANE),
     ("arr_int_array", LANE),
-    ("arr_struct_array", VS_PRECISION),
     ("fs_bool_uniform", LANE),
     ("fs_int_uniform", LANE),
     ("fs_other", FS_OTHER),
@@ -118,6 +112,21 @@ fn arr_mat_array() {
     mali_ref::assert_matches("deqp_unif2_arr_mat_array");
 }
 
+/// The struct array's members of a nested struct array (`s[0].b[1].a`,
+/// `s[0].b[1].b[0].x`): fp32 in the block whatever their precision, each
+/// mediump read narrowed where read and the two words of one load paired
+/// into one `V2F32_TO_V2F16` (nir.rs `vs_is_member32`, `pair_narrowings`;
+/// select.rs `UboLayout::vs` keeps the unread members' words, a struct
+/// member's split rows join). Compared with gl_ref.py's member values
+/// (the redrawn reference, section 4a of the note).
+#[test]
+fn arr_struct_array() {
+    let r = mali_ref::Reference::load("deqp_unif2_arr_struct_array");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "deqp_unif2_arr_struct_array: differs from its reference:\n{}", d.join("\n"));
+}
+
 /// An ignored test per refused reference: the byte-compare the lowering enables.
 macro_rules! refused {
     ($($name:ident),* $(,)?) => {$(
@@ -132,7 +141,6 @@ macro_rules! refused {
 refused!(
     arr_bool_array,
     arr_int_array,
-    arr_struct_array,
     fs_bool_uniform,
     fs_int_uniform,
     fs_other,
