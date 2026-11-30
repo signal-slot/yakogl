@@ -1992,6 +1992,16 @@ step "test    $KNOBS_CONFIG (tests/gc_scene_kicks_tiled.rs, every declared test)
 tests_row gc_ts_resolve_interp
 step "test    host-test,gpu-vivante (tests/gc_ts_resolve_interp.rs, every declared test)" \
   knobs_file_tests gc_ts_resolve_interp "host-test,gpu-vivante"
+# W12b's TS-aware depth read, bit-exact against the full read over a
+# synthetic depth TS (tests/gc_depth_format_ts.rs) and on seeded random
+# surfaces (tests/gc_depth_format_ts_props.rs), no knob. The whole-suite
+# rows build both; these rows require every #[test] of each to run and pass.
+tests_row gc_depth_format_ts
+step "test    host-test,gpu-vivante (tests/gc_depth_format_ts.rs, every declared test)" \
+  knobs_file_tests gc_depth_format_ts "host-test,gpu-vivante"
+tests_row gc_depth_format_ts_props
+step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every declared test)" \
+  knobs_file_tests gc_depth_format_ts_props "host-test,gpu-vivante"
 # glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
 # (tests/gc_scene_kicks_tiled_rt.rs, plan #355): the scene harness needs
 # report-es2, so no other row compiles the file. Linted and run here; every
