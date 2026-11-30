@@ -95,8 +95,9 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 
 ### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5cae672d)
 
-`tools/check.sh` was read at e5cae672d (2026-11-30) for this subsection; every
-`:N` below is a line of that file. The row text is unchanged from 82326463;
+`tools/check.sh` was read at e5cae672d (2026-11-30) for this subsection and
+re-checked at the tip 02df5b0c0: its last commit is f03d7d0c8, which is before
+e5cae672d, so every `:N` below is a line of that file at both. The row text is unchanged from 82326463;
 only the loop lines moved by one (`:3929-3934`, an entry was added to the
 list above it) and the `zephyr_werror_image` end (`:5098`). The rows use the syntax of the rows next to
 them: a `scope` line, then `step "<label>" <function> <args>`, with a
