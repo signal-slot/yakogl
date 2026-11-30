@@ -60,9 +60,9 @@ mipmap group.
 | M2 | `2d.min_lod.*`, `2d.max_lod.*` | 8 | MIN_LOD / MAX_LOD dropped by the GL core: SAMPLER_WORD0 minlod/maxlod always 0..levels-1 | **fixed at `349f989f5`** (host-pinned; no board run yet) |
 | M3 | `cube.base_level.*`, `cube.min_lod.*` | 8 | as M1/M2 for the native cube (baselevel 0, LOD range 0..levels-1) | **fixed at `349f989f5`** (host-pinned; no board run yet) |
 | M4 | `cube.max_level.linear_linear` | 1 | in one frame, a MAX_LEVEL 0 cell rewrites the native cube's full-chain copy in place as a one-level copy (and the next cell writes it back) while the earlier cells' draws still read it | **needs src/gl (named, section 4)** |
-| M5 | `3d.basic.*` POT (12), `3d.affine.*` (12), `3d.bias.*` (4) | 28 | the default arm samples a 3D texture as a level-0 slice grid: no mip levels, REPEAT/MIRROR lost on every axis | fixed on the native-3D arm at `e179ad48`; **default OFF** (`PVR_NATIVE_3D_DEFAULT = 0`). Design: flip the default (section 5) |
-| M6 | `3d.basic.*_npot` | 12 | as M5, plus NPOT level layout | native arm, `e179ad48` (NPOT level twiddle); **default OFF**. Design: section 5 |
-| M7 | `3d.min_lod.*`, `3d.max_lod.*`, `3d.max_level.*` | 12 | as M5. On the native arm the copy also ignored BASE_LEVEL/LOD range, and a copy rewritten for the next cell changed earlier cells | native arm, **fixed at `e90122b8`** (host-pinned); **default OFF**. Design: section 5 |
+| M5 | `3d.basic.*` POT (12), `3d.affine.*` (12), `3d.bias.*` (4) | 28 | the default arm samples a 3D texture as a level-0 slice grid: no mip levels, REPEAT/MIRROR lost on every axis | fixed on the native-3D arm at `e179ad48`; the native arm is the default (`PVR_NATIVE_3D_DEFAULT = 1`, section 5) |
+| M6 | `3d.basic.*_npot` | 12 | as M5, plus NPOT level layout | native arm, `e179ad48` (NPOT level twiddle); default ON (section 5) |
+| M7 | `3d.min_lod.*`, `3d.max_lod.*`, `3d.max_level.*` | 12 | as M5. On the native arm the copy also ignored BASE_LEVEL/LOD range, and a copy rewritten for the next cell changed earlier cells | native arm, **fixed at `e90122b8`** (host-pinned); default ON (section 5) |
 | M8 | `3d.projected.*` | 12 | as M5. On the native arm, 5 of 12 still failed: the TPU's per-quad implicit LOD over a perspective varying, because the exact plane gradients (`pvr_proj_lod`) cover 2D and cube but not 3D | **open**: fix design section 6 (src/shaderc/online/powervr), plus the section 5 flip |
 | | | **85** | | 20 fixed at the tip (M1-M3), 1 needs src/gl (M4), 64 wait on the native-3D default (M5-M8), of which M8 also needs the section 6 change |
 
@@ -199,9 +199,11 @@ PowerVR's kick numbering that `tests/es3_pvr_3d_lod.rs` uses):
 
 Today the first assertion fails at cell 9 (one shared address).
 
-## 5. M5-M7: native 3D textures, default OFF at the tip
+## 5. M5-M7: native 3D textures, default ON
 
-**On the default arm** (`pvr_native_3d` = 0) a 3D texture is glsl2usc's
+`PVR_NATIVE_3D_DEFAULT` is 1 (`src/shaderc/mod.rs`, the flip this section
+designed). **On the grid arm** (`pvr_set_native_3d(0)`,
+`DEQP_PVR_NATIVE_3D=0`; the default before the flip) a 3D texture is glsl2usc's
 slice grid. `Sel::vol_uv` samples level 0 of one 2D image and clamps u, v
 and the slice index (`docs/notes/pvr-3d-native.md`, "The defect"). Every
 `mipmap.3d` case draws a different colour per level and wraps (clamp,
@@ -210,8 +212,7 @@ repeat, mirror), so all 64 fail. This is the same cause as K5 and as the
 bias on a ND texture", `texture-failure-map.md` 2.1). `6df551233` made it
 compile, so at `ad2b5ed` it fails on the picture like the rest.
 
-**On the native arm** (`CONFIG_DEQP_PVR_NATIVE_3D=1`, `DEQP_PVR_NATIVE_3D=1`
-for `tools/cts/am62p-deqp-images.sh`):
+**On the native arm** (the default; `CONFIG_DEQP_PVR_NATIVE_3D` -1 or 1):
 
 - `src/shaderc/online/powervr/select.rs:1526-1548` samples a sampler3D as
   pco does: `smp` with `dmn` 3d over TEXTYPE_3D. The TPU picks the level,
@@ -237,8 +238,8 @@ for `tools/cts/am62p-deqp-images.sh`):
 Pass (board-n3d confirms the NPOT layout), M7 12 Pass (host-pinned only),
 and M8 7 Pass with about 5 Fail until section 6 lands.
 
-**Fix design: make native 3D the default.** In `src/shaderc/mod.rs:342`,
-set `PVR_NATIVE_3D_DEFAULT` to 1, and update its doc comment (:329-338).
+**Native 3D is the default.** `PVR_NATIVE_3D_DEFAULT` is 1 in
+`src/shaderc/mod.rs`; no board has run the new default yet.
 `pvr_set_native_3d(0)` and `DEQP_PVR_NATIVE_3D=0` keep the grid for A/B.
 This is not a src/gl change (`src/gl/native_vol.rs` already exists and is
 used behind the switch). Gate: `board-n3d` shows M5-M7 Pass and nothing

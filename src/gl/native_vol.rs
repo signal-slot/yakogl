@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The PowerVR's native 3D texture: a twiddled copy of a 3D texture that the
-//! TPU samples as its own TEXTYPE_3D, behind `pvr_native_3d` (default OFF).
+//! TPU samples as its own TEXTYPE_3D, behind `pvr_native_3d` (default ON;
+//! `pvr_set_native_3d(0)` keeps the grid of slices).
 //! The design and the reason for it are docs/notes/pvr-3d-native.md.
 //!
 //! YakoGL stores a 3D texture as a grid of slices, `cols` across, and the
