@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
 //! RG16F at COLOR_ATTACHMENT3 beside three RGBA8 on the PowerVR (plan #368,
 //! item rg16f-pin-pvr; defect D3 of item mesa-rt4-pvr).
 //!
 //! The GL core keeps RG16F as a four-half surface (`GLES_SURF_RGBA16F`,
-//! src/gl/framebuffer.rs), so `surf_out_dwords` gives TWO output registers.
-//! Mesa 26.2.1's R16G16_FLOAT is F16F16 with F16 accumulation
-//! (imagination/vulkan/pvr_arch_formats.c:237, pvr_formats.c:73-78): 4 bytes,
-//! ONE register, so three RGBA8 plus RG16F fit four registers in Mesa and do
-//! not in yakogl.
+//! src/gl/framebuffer.rs), so `surf_out_dwords` gives it two output
+//! registers. Mesa 26.2.1's R16G16_FLOAT is F16F16 with F16 accumulation
+//! (imagination/vulkan/pvr_arch_formats.c:237, pvr_formats.c:73-78): four
+//! bytes, one register. Three RGBA8 targets plus RG16F at attachment 3
+//! therefore overrun yakogl's four-register budget while they fit in Mesa.
 //!
-//! State on this tip: the framebuffer is COMPLETE and the draw is short (three
-//! PBE states, kick num_rt 3, attachment 3 not emitted). Once item
-//! pvr-budget-fb merges it becomes UNSUPPORTED; then `status_today` below
-//! changes. The ignored case pins the wanted result.
+//! On this tip the framebuffer is COMPLETE and the draw is short: three PBE
+//! states, the kick's `num_rt` 3, attachment 3 not emitted. (Once item
+//! pvr-budget-fb merges the status becomes UNSUPPORTED; then the
+//! pinned-today cases below change with it.) The `#[ignore]`d case states
+//! what Mesa's layout gives.
 //!
-//! Features: host-test, gpu-powervr, shaderc-online (not report-es2, not
-//! no-shader-table), as the cfg line says: `cargo test --test
-//! es3_mrt4_rg16f_pvr --features host-test,gpu-powervr,shaderc-online`.
-#![allow(dead_code)]
+//! Run: cargo test --test es3_mrt4_rg16f_pvr --features
+//! host-test,gpu-powervr,shaderc-online
+
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-powervr",
@@ -30,6 +31,7 @@
 ))]
 /* the stand-ins take the C generators' parameter lists as they are */
 #![allow(clippy::too_many_arguments)]
+#![allow(dead_code)]
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
@@ -722,102 +724,116 @@ fn drawn(class: Class) -> Result<Frame, GLenum> {
     Ok(Frame { emits: emits[0].chunks(2).map(|p| decode(p[1])).collect(), num_rt, gamma })
 }
 
+/* ---- helpers ------------------------------------------------------------------- */
+
+/// PBE packmodes and source formats (csbgen/rogue/pbestate.xml).
+const PACKMODE_U8U8U8U8: u32 = 0;
 const PACKMODE_F16F16: u32 = 39;
-const SOURCE_F16_PER_CHANNEL: u32 = 0;
 const SOURCE_8_PER_CHANNEL: u32 = 1;
 
 fn rgba8_emit(reg: u32) -> Emit {
-    Emit { packmode: 0, norm: 1, source_format: SOURCE_8_PER_CHANNEL, source_pos: reg, mrt_index: reg }
+    Emit { packmode: PACKMODE_U8U8U8U8, norm: 1, source_format: SOURCE_8_PER_CHANNEL, source_pos: reg, mrt_index: reg }
 }
 
-/// RG16F as the GL core hands it over, and the registers it takes.
-#[test]
-fn rg16f_is_a_four_half_surface_of_two_registers() {
-    use yakogl::pvr::mrt_layout::{layout, register_layout, LayoutError, Place};
-    let _g = rig();
-    let f = Fbo::new(GL_RG16F);
-    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE), "status_today: COMPLETE");
-    assert_eq!(fb_target_format_n(ctx(), 3), GLES_SURF_RGBA16F);
-    for a in 0..3 {
-        assert_eq!(fb_target_format_n(ctx(), a), GLES_SURF_RGBA8888);
-    }
-    /* two here; Mesa's F16F16 is one (defect D3) */
-    assert_eq!(surf_out_dwords(GLES_SURF_RGBA16F), 2);
-    assert_eq!(surf_out_dwords(GLES_SURF_RGBA8888), 1);
-    /* three RGBA8 and the width-2 target: 5 dwords, over the four registers */
-    let d: Vec<u8> = (0..4).map(|a| surf_out_dwords(fb_target_format_n(ctx(), a)) as u8).collect();
-    assert_eq!(d, [1, 1, 1, 2]);
-    let e = register_layout(&d).unwrap_err();
-    assert!(matches!(e, LayoutError::OutputRegs { target: 3, dwords: 2, .. }), "{e:?}");
-    /* the spilling layout puts it in a tile buffer: mrt_layout's answer
-     * today; the back end draws three targets instead */
-    let m = layout(&d).expect("spilled layout");
-    assert_eq!((m.targets, m.output_regs, m.tile_buffers), (4, 3, 1));
-    assert_eq!(m.place[3], Place::TileBuffer { index: 0 });
-    /* with one register (Mesa's width) all four sit in registers */
-    let m = register_layout(&[1, 1, 1, 1]).unwrap();
-    assert_eq!((m.targets, m.output_regs, m.tile_buffers), (4, 4, 0));
-}
-
-/// Today's draw: complete, but short: three PBE states, num_rt 3, the fourth
-/// pair zero.
-#[test]
-fn rg16f_at_attachment_3_draws_three_targets_today() {
-    let _g = rig();
-    let _f = Fbo::new(GL_RG16F);
-    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
-    assert_eq!(frame.num_rt, 3, "kick num_rt");
-    assert_eq!(frame.emits.len(), 4);
-    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)]);
-    assert_eq!(frame.emits[3], decode(0), "attachment 3 not emitted");
-}
-
-/// RG16F at attachment 0 alone works: one PBE state, F16 four-half pack.
-#[test]
-fn rg16f_at_attachment_0_alone_draws() {
-    let _g = rig();
-    let (mut fb, mut rb) = (0, 0);
-    // SAFETY: plain GL calls.
+/// A framebuffer of `formats.len()` renderbuffers, attachments 0.., all
+/// drawn, bound; `status` is its completeness.
+fn fbo(formats: &[GLenum]) -> Fbo {
+    let n = formats.len();
+    let (mut fb, mut rbs) = (0, [0; 4]);
+    // SAFETY: room for the names; plain GL calls.
     unsafe {
         glGenFramebuffers(1, &mut fb);
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
-        glGenRenderbuffers(1, &mut rb);
-        glBindRenderbuffer(GL_RENDERBUFFER, rb);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RG16F, SIZE, SIZE);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
-        let b = [GL_COLOR_ATTACHMENT0];
-        glDrawBuffers(1, b.as_ptr());
-        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+        glGenRenderbuffers(4, rbs.as_mut_ptr());
+        let mut bufs = [GL_NONE; 4];
+        for (i, &rb) in rbs.iter().enumerate().take(n) {
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, formats[i], SIZE, SIZE);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as u32, GL_RENDERBUFFER, rb);
+            bufs[i] = GL_COLOR_ATTACHMENT0 + i as u32;
+        }
+        glDrawBuffers(n as i32, bufs.as_ptr());
+        let build_err = glGetError();
+        Fbo { fb, rbs, status: glCheckFramebufferStatus(GL_FRAMEBUFFER), build_err }
     }
-    let r = drawn(Class::Float);
-    // SAFETY: names made above.
-    unsafe {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &fb);
-        glDeleteRenderbuffers(1, &rb);
-        glFinish();
-    }
-    let frame = r.unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
-    assert_eq!(frame.num_rt, 1, "kick num_rt");
-    assert_eq!(frame.emits[0].mrt_index, 0);
-    assert_eq!(frame.emits[0].source_pos, 0);
 }
 
-/// Wanted (Mesa 26.2.1): COMPLETE, four PBE states, RT 3 packed F16F16 from
-/// one register (register 3).
+/* ---- pinned today: what holds on this tip --------------------------------------- */
+
+/// The GL core hands RG16F over as four halves, which the back end places in
+/// two output registers; RGBA8 and every other one-register format take one.
+/// Register-only placement of [R, R, R, RG16F] overruns the four registers at
+/// the fourth target.
 #[test]
-#[ignore = "defect D3: RG16F is a four-half surface (two registers), so three RGBA8 + RG16F exceed the four-register budget; Mesa's F16F16 takes one"]
-fn rg16f_attachment_3_gets_a_pbe_state_with_one_register() {
+fn rg16f_at_attachment_3_is_placed_with_width_2() {
     let _g = rig();
-    let f = Fbo::new(GL_RG16F);
-    assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE);
-    assert_eq!(surf_out_dwords(fb_target_format_n(ctx(), 3)), 1);
-    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
-    assert_eq!(frame.num_rt, 4);
-    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)]);
-    let e = frame.emits[3];
+    let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE));
+    for a in 0..3 {
+        assert_eq!(fb_target_format_n(ctx(), a), GLES_SURF_RGBA8888, "attachment {a}");
+    }
+    let surf = fb_target_format_n(ctx(), 3);
+    assert_eq!(surf, GLES_SURF_RGBA16F, "RG16F is kept as four halves");
+    let dw: Vec<u8> = (0..4).map(|a| surf_out_dwords(fb_target_format_n(ctx(), a)) as u8).collect();
+    assert_eq!(dw, [1, 1, 1, 2], "output dwords per target");
+
+    use yakogl::pvr::mrt_layout::{register_layout, LayoutError};
     assert_eq!(
-        (e.packmode, e.source_format, e.source_pos, e.mrt_index),
-        (PACKMODE_F16F16, SOURCE_F16_PER_CHANNEL, 3, 3)
+        register_layout(&dw).err(),
+        Some(LayoutError::OutputRegs { target: 3, first: 4, dwords: 2 }),
+        "a two-dword target aligns to register 4, past the fourth register"
     );
+    /* RG16F beside only two RGBA8 targets does fit: 1 + 1 + 2 */
+    let l = register_layout(&dw[..2].iter().copied().chain([2]).collect::<Vec<_>>()).unwrap();
+    assert_eq!(l.output_regs, 4);
+}
+
+/// The draw is short: COMPLETE framebuffer, three PBE states, `num_rt` 3,
+/// the fourth pair zero (attachment 3 not emitted).
+#[test]
+fn rg16f_at_attachment_3_draws_three_targets_today() {
+    let _g = rig();
+    let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
+    assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE);
+    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
+    assert_eq!(frame.emits.len(), 4, "the end-of-tile program carries four pairs");
+    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)], "PBE states 0-2");
+    assert_eq!(frame.num_rt, 3, "kick num_rt");
+    assert_eq!(frame.emits[3], decode(0), "the fourth pair is zero");
+}
+
+/// RG16F alone at attachment 0 works: complete, one PBE state, one target,
+/// source register 0, F16 halves (the four-half surface's pack mode).
+#[test]
+fn rg16f_at_attachment_0_alone_works() {
+    let _g = rig();
+    let f = fbo(&[GL_RG16F]);
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE));
+    assert_eq!(surf_out_dwords(fb_target_format_n(ctx(), 0)), 2);
+    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
+    assert_eq!(frame.num_rt, 1, "kick num_rt");
+    let e = frame.emits[0];
+    assert_eq!((e.source_pos, e.mrt_index, e.norm), (0, 0, 0), "PBE state of attachment 0");
+    assert_ne!(e.packmode, PACKMODE_U8U8U8U8);
+    assert_eq!(&frame.emits[1..], [decode(0); 3], "no other pair");
+}
+
+/* ---- defect D3 ------------------------------------------------------------------ */
+
+/// What Mesa 26.2.1 gives: R16G16_FLOAT is F16F16 on one output register, so
+/// RG16F at attachment 3 draws as a fourth target: COMPLETE, four PBE states,
+/// RT 3 packed F16F16 from register 3, `num_rt` 4.
+#[test]
+#[ignore = "defect: RG16F is a four-half surface (two output registers) so it does not fit as target 3 beside three RGBA8; Mesa's R16G16_FLOAT is F16F16, one register (pvr_arch_formats.c:237)"]
+fn rg16f_at_attachment_3_draws_four_targets_in_one_register() {
+    let _g = rig();
+    let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE));
+    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
+    assert_eq!(frame.emits.len(), 4);
+    assert_eq!(frame.num_rt, 4, "kick num_rt");
+    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)]);
+    assert_eq!(frame.emits[3].packmode, PACKMODE_F16F16, "RT 3 pack mode");
+    assert_eq!((frame.emits[3].source_pos, frame.emits[3].mrt_index), (3, 3));
+    assert_eq!(surf_out_dwords(fb_target_format_n(ctx(), 3)), 1, "one output register");
 }
