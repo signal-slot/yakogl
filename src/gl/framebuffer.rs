@@ -562,6 +562,9 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
             || a.level < 0
             || a.level as u32 >= t.chain_levels as u32
             || a.level as usize >= CAP_MIP_LEVELS
+            /* ES 3.0.6 4.4.4.1: a level past an immutable storage's level
+             * count is no attachment, whatever the full chain would hold */
+            || (t.immutable && t.immutable_levels > 0 && a.level as u32 >= u32::from(t.immutable_levels))
             || a.layer < 0
             || a.layer as u32 >= t.layers.max(1) as u32
         {
