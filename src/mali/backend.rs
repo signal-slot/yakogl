@@ -283,7 +283,8 @@ pub const NOT_BUILT_TEXTURE_TYPE: &str =
 /// A mip chain of a non-power-of-two cube map or 2D array: the GL core lays
 /// none out for this backend (`npot_mip_chains` is false for stacked
 /// layers), so one would not be where [`level_at`] looks. A single 2D
-/// image's chain is described in place (docs/notes/mali-npot-mip.md).
+/// image holds its chain and is described in place
+/// (docs/notes/mali-npot-mip.md).
 pub const NOT_BUILT_TEXTURE_NPOT_CHAIN: &str =
     "mali: a mip chain of a non-power-of-two cube map or 2D array is not built yet";
 /// An imported image's texture is copied (its rows are not
@@ -2558,6 +2559,14 @@ pub(super) fn texture_of(
         }
     }
     Ok(sampled(t, &f, level))
+}
+
+/// [`texture_of`] for a host test of `tests/`: on the host `mali_draw`
+/// returns `-ENODEV` before it builds any texture, so a test that wants the
+/// descriptor's levels asks for one binding here.
+#[cfg(feature = "host-test")]
+pub fn host_texture_of(bind: &backend::GlesTextureBind, data: &mut Pool) -> Result<frame::SampledTexture, FrameError> {
+    texture_of(Some(bind), data)
 }
 
 /// GL's wrap mode as the sampler's.
