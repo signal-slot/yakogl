@@ -128,6 +128,14 @@ out=$("$S" "$T/lab.txt" "$T/o3" t 2>/dev/null); rc=$?
 [ "$rc" = 0 ] && ok "rc 0" || bad "rc=$rc: $out"
 check "A1.built" "A1 rc=0 sha256=" "$(cat "$T/o3/A1.built" 2>&1)"
 check "B2.built" "B2 rc=1 sha256=none" "$(cat "$T/o3/B2.built" 2>&1)"
+# the MRT4 marker: -DCONFIG_PVR_DEQP_MRT4=y for the row that carries it, not for the others
+printf '# image M1: x (with CONFIG_PVR_DEQP_MRT4=y)\ndEQP-GLES2.a.*\n# image M2: y\ndEQP-GLES2.c.*\n' > "$T/mrt4.txt"
+out=$("$S" --dry-run "$T/mrt4.txt" "$T/o3m" t 2>&1)
+check "dry-run shows MRT4 for M1" "1 M1 dEQP-GLES2.a.* [CONFIG_PVR_DEQP_MRT4=y]" "$out"
+absent "dry-run: no MRT4 for M2" "M2 dEQP-GLES2.c.* [" "$out"
+"$S" "$T/mrt4.txt" "$T/o3m" t >/dev/null 2>&1
+check "M1 west gets MRT4" "-DCONFIG_PVR_DEQP_MRT4=y" "$(cat "$T/o3m/M1/zephyr/zephyr.bin" 2>&1)"
+absent "M2 west has no MRT4" "CONFIG_PVR_DEQP_MRT4" "$(cat "$T/o3m/M2/zephyr/zephyr.bin" 2>&1)"
 
 echo
 echo "== 5. missing tools are named, not a cryptic failure mid-sweep"
