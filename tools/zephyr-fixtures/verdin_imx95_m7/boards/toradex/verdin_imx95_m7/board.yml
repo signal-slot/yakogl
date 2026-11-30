@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+board:
+  extend: verdin_imx95
+  variants:
+  - name: ddr
+    qualifier: mimx9596/m7

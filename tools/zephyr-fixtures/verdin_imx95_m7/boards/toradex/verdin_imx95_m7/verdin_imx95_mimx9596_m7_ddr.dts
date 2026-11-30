@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/dts-v1/;
+
+#include "verdin_imx95_mimx9596_m7.dts"
+
+/ {
+	chosen {
+		zephyr,sram = &ddr;
+		/delete-property/ zephyr,flash;
+	};
+
+	ddr: memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 DT_SIZE_M(42)>;
+	};
+};

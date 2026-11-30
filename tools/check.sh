@@ -263,7 +263,7 @@ path_scopes() {
   tools/check_live_tests.py) echo all ;;
   tools/mali/*) echo mali ;;
   tools/osal/*) echo osal ;;
-  driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
+  driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/zephyr-fixtures/* | tools/host-replay/*) echo samples ;;
   driver/rust/* | driver/*) echo drivers ;;
   # A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
   # second file of a new tool): a change of it can break the row that runs it
@@ -5447,6 +5447,57 @@ zephyr_verdin_imx95_triangle_image() {
   nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_lvds_up$' ||
     { echo "zephyr.elf does not link yd_imx95_lvds_up (the X12 picture)"; return 1; }
 }
+# The Verdin iMX95 with none of yakogl's GPU, display or record, as another
+# Zephyr application uses driver/ as a module (A55 and M7 images of one
+# board). Built with -Werror on our C files:
+#  - the A55 (verdin_imx95/mimx9596/a55): Zephyr's hello_world, once without
+#    and once with the logger. The board glue (CONFIG_YAKOGL_VERDIN_IMX95:
+#    the PSCI reset, WDOG3) and the drivers crate with its log shim
+#    (yd_zephyr.c) build and link without CONFIG_YAKOGL_GPU_*, the display
+#    drivers or the record.
+#  - the Cortex-M7 (verdin_imx95/mimx9596/m7 and m7/ddr): the M7 targets
+#    come from another module's board extension, so the stand-in
+#    tools/zephyr-fixtures/verdin_imx95_m7 (a BOARD_ROOT) adds them. With
+#    this module in ZEPHYR_MODULES the configuration reaches no
+#    FATAL_ERROR ("libyakogl_drivers.a is built for aarch64 only"), the
+#    board glue is off and no yakogl source is compiled.
+zephyr_verdin_imx95_minimal_images() {
+  local d=build/zephyr-werror cfg s n v fx="$PWD/tools/zephyr-fixtures/verdin_imx95_m7"
+  zephyr_werror_image verdin_imx95/mimx9596/a55 ws:zephyr/samples/hello_world verdin_imx95-hello || return 1
+  zephyr_werror_image verdin_imx95/mimx9596/a55 ws:zephyr/samples/hello_world verdin_imx95-hello-log \
+    -DCONFIG_LOG=y || return 1
+  for v in verdin_imx95-hello verdin_imx95-hello-log; do
+    cfg="$d/$v/zephyr/.config"
+    grep -q '^CONFIG_YAKOGL_VERDIN_IMX95=y$' "$cfg" ||
+      { echo "$v: the board glue is not on (CONFIG_YAKOGL_VERDIN_IMX95)"; return 1; }
+    if grep -qE '^CONFIG_(YAKOGL_GPU_[A-Z0-9_]+|YAKOGL_BOARD|YAKOGL_BOARD_RECORD_RUST|YAKOGL_VERDIN_IMX95_(DISPLAY|RECORD_BBM|GPU_PROBE))=y$' "$cfg"; then
+      echo "$v: a GPU, display or record option of yakogl is on; the image is meant to have none"
+      return 1
+    fi
+    s=$(nm --defined-only "$d/$v/zephyr/zephyr.elf") || return 1
+    for n in verdin_imx95_reset yd_wdog32_arm; do
+      grep -q " $n\$" <<<"$s" || { echo "$v: zephyr.elf does not link $n"; return 1; }
+    done
+  done
+  zephyr_werror_image verdin_imx95/mimx9596/m7 ws:zephyr/samples/hello_world verdin_imx95-m7-hello \
+    "-DBOARD_ROOT=$fx" || return 1
+  zephyr_werror_image verdin_imx95/mimx9596/m7/ddr ws:zephyr/samples/hello_world verdin_imx95-m7-ddr-hello \
+    "-DBOARD_ROOT=$fx" || return 1
+  for v in verdin_imx95-m7-hello verdin_imx95-m7-ddr-hello; do
+    cfg="$d/$v/zephyr/.config"
+    grep -q '^CONFIG_ARM64=y$' "$cfg" && { echo "$v: not an M7 image"; return 1; }
+    grep -q '^CONFIG_YAKOGL_VERDIN_IMX95=y$' "$cfg" &&
+      { echo "$v: the A55 board glue is on in an M7 image"; return 1; }
+    [ -e "$d/$v/modules/yakogl-drivers/libyakogl_drivers.a" ] &&
+      { echo "$v: the aarch64 drivers crate was built for an M7 image"; return 1; }
+    # no source of this repository is compiled into the image
+    if grep -E '^build [^ ]*\.o(bj)?: ' "$d/$v/build.ninja" | grep -F "$PWD/" |
+      grep -vF -e "$PWD/tools/zephyr-fixtures" -e "$PWD/$d/" | grep -q .; then
+      echo "$v: a source of this repository is compiled into an M7 image"
+      return 1
+    fi
+  done
+}
 # Every Zephyr image under tools/probes/verdin_imx95/ (a directory with a
 # CMakeLists.txt and a prj.conf: imx95_wdog, imx95_scmi, imx95_ident,
 # imx95_fw, imx95_dsi_ids, imx95_lvds_ids as present;
@@ -5722,6 +5773,12 @@ if [ "$QUICK" -eq 0 ]; then
     fi
     step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
       zephyr_verdin_imx95_glmark2_image "$mali_csffw"
+    # The Verdin iMX95 with none of yakogl's GPU, display or record: Zephyr's
+    # hello_world for the A55 (with and without the logger) and for the M7
+    # targets (a stand-in board extension), -Werror on our C files.
+    scope drivers samples
+    step "zephyr  verdin_imx95 minimal images: A55 hello_world (no GPU, display, record) and M7 hello_world (no yakogl source), -Werror" \
+      zephyr_verdin_imx95_minimal_images
     scope drivers samples
     step "zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files" \
       zephyr_rpi5_probe_images
