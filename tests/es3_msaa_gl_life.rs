@@ -717,7 +717,8 @@ fn reattached_renderbuffer_has_another_id() {
 
 /// (7) glRenderbufferStorageMultisample again, with another sample count, 0,
 /// and the same count: the id stays, the gen changes each time, and
-/// `attachment_gone` names the id (the old samples are undefined).
+/// `attachment_gone` names the id (the old samples are undefined). A redraw
+/// without a storage call keeps both.
 #[test]
 fn respecify_changes_the_gen_keeps_the_id() {
     let _g = context_gone();
@@ -726,6 +727,11 @@ fn respecify_changes_the_gen_keeps_the_id() {
     program();
     let a = draw();
     assert_eq!(a.samples, 4);
+    /* only a storage call moves the gen: a redraw keeps it (src/backend.rs) */
+    GONE.lock().unwrap().clear();
+    let again = draw();
+    assert_eq!((again.id, again.gen), (a.id, a.gen), "a redraw changes nothing");
+    assert!(GONE.lock().unwrap().is_empty(), "no attachment_gone for a redraw");
     let mut prev = a.gen;
     for samples in [2, 0, 4, 4] {
         GONE.lock().unwrap().clear();
