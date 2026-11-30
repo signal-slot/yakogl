@@ -91,8 +91,8 @@ RULES = [
      "int-rt-gc.md 6.1, 6.2", "integer MRT clusters B1 (48) and B2 (24)"),
     ("FO-RANDOM", {F}, r"^fragment_out\.random\.", None, "known",
      "int-rt-gc.md 6.3-6.6", "random draw-buffer mixes: clusters C, D1-D3, E1, E3"),
-    ("FO-ARRAY-FLOAT", {F}, r"^fragment_out\.array\.float\.", None, "open",
-     "int-rt-gc.md 6.7 (not named in the cluster table)", "float array draw buffers"),
+    ("FO-ARRAY-FLOAT", {F}, r"^fragment_out\.array\.float\.", None, "known",
+     "docs/notes/pvr-fragout-array-float.md", "three RG16F/RGBA16F outputs: the third is spilled to tile buffer 0 and draws wrong"),
 
     # --- state_query, uniform_api, qualification_order (backend-caps.md 11)
     ("S-A", {F}, r"^(?:implementation_limits\.max_(?:color_attachments|draw_buffers)|"
@@ -104,8 +104,8 @@ RULES = [
      "backend-caps.md 11.6", "GL_RGB10_A2 renderbuffer held as RGBA8"),
     ("S-D", {F}, r"^uniform_api\.random\.83$", None, "known",
      "backend-caps.md 11.7", "vertex shader did not fit the shader image (fixed a0ee07e3)"),
-    ("S-E", {F}, r"^shaders\.qualification_order\.variables\.valid", None, "open",
-     "backend-caps.md 11.8", "centroid scalar varyings, image wrong; cause open"),
+    ("S-E", {F}, r"^shaders\.qualification_order\.variables\.valid", None, "known",
+     "docs/notes/pvr-centroid-scalar.md", "centroid scalar varyings: a repeated output write over the constant registers"),
     ("S-F", {NS}, r"^(?:state_query\.indexed\.|negative_api\.fragment\..*i$|draw_buffers_indexed\.)", None, "known",
      "backend-caps.md 11.9", "GL_EXT_draw_buffers_indexed (and advanced blend) not claimed; not ES 3.0"),
 
@@ -115,8 +115,8 @@ RULES = [
      "modf writes two outputs (more than 4 output dwords)"),
     ("SH-PREC-MAT", {F, QW}, r"^shaders\.builtin_functions\.precision\.(?:matrixcompmult|outerproduct|transpose)", None, "open",
      "shader-failure-map.md 2 (builtin_functions)", "matrix precision functions: results outside dEQP's bound"),
-    ("SH-PREC", {F, QW}, r"^shaders\.builtin_functions\.precision\.", None, "open",
-     "shader-failure-map.md 2 (builtin_functions)", "precision cases outside the bound (sign, tanh, ...)"),
+    ("SH-PREC", {F, QW}, r"^shaders\.builtin_functions\.precision\.", None, "known",
+     "docs/notes/pvr-precision-scalar.md", "precision cases outside the bound (sign, tanh, ...)"),
     ("SH-DERIV", {F}, r"^shaders\.derivate\.", None, "known",
      "shader-failure-map.md 2 (derivate)", "RGBA32UI / 4-sample surface of the derivative texture cases"),
     ("SH-FRAGDEPTH", {F}, r"^shaders\.fragdepth\.", None, "open",
@@ -131,22 +131,22 @@ RULES = [
      "texture-failure-map.md 2.1 (filtering); docs/notes/pvr-3d-mipmap-hang.md", "2D array stacking; 3D slice grid; NPOT levels"),
     ("T-FORMAT", {F}, r"^texture\.format\.", None, "known",
      "texture-failure-map.md 2.1 (format.sized)", "integer / sized formats sampled or uploaded wrongly"),
-    ("T-UNITS", {F}, r"^texture\.units\.", None, "open",
-     "texture-failure-map.md 2.1 (units)", "mixed-type texture units; format list shared with sized formats"),
-    ("T-VERTEX", {F}, r"^texture\.vertex\.", None, "open",
-     "texture-failure-map.md 2.1 (vertex)", "texture fetch from the vertex shader"),
+    ("T-UNITS", {F}, r"^texture\.units\.", None, "known",
+     "docs/notes/pvr-tex-units.md", "mixed-type texture units: each row fails by a defect another family records"),
+    ("T-VERTEX", {F}, r"^texture\.vertex\.", None, "known",
+     "docs/notes/pvr-vertex-texture-es3.md", "2D array and 3D fetches from the vertex shader take the stacked / slice-grid path"),
     ("T-MIPMAP", {F}, r"^texture\.mipmap\.", None, "known",
      "texture-failure-map.md 2.1 (mipmap.3d)", "3D mip selection, bias on 3D, NPOT levels"),
-    ("T-SWIZZLE", {F}, r"^texture\.swizzle\.", None, "open",
-     "texture-failure-map.md 2.1 (swizzle)", "sampler swizzle state; not format-bound"),
+    ("T-SWIZZLE", {F}, r"^texture\.swizzle\.", None, "known",
+     "docs/notes/pvr-tex-swizzle-es3.md", "sampler swizzle state; fixed at the tip"),
 
     # --- vertex_arrays
-    ("VA", {F}, r"^vertex_arrays\.single_attribute\.", None, "open",
-     "shader-failure-map.md 2 (output_types, int2_10_10_10)", "vertex attribute formats"),
+    ("VA", {F}, r"^vertex_arrays\.single_attribute\.", None, "known",
+     "docs/notes/pvr-vertex-arrays-es3.md", "packed and half-float vertex attribute conversion in the GL core"),
 
     # --- rasterization quality warnings
-    ("QW-RAST", {QW}, r"^rasterization\.", None, "open",
-     "shader-failure-map.md 2", "projected interpolation / multisampled wide lines"),
+    ("QW-RAST", {QW}, r"^rasterization\.", None, "known",
+     "docs/notes/pvr-rasterization-qw.md", "line varying weights; 4x wide line is a parallelogram (accepted hardware behaviour)"),
 
     # --- NotSupported (texture-failure-map.md 3, backend-caps.md 3-4, srgb.md)
     ("NS-ASTC", {NS}, r"^texture\.(?:compressed\.astc|wrap\.astc_)", None, "known",
