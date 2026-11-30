@@ -258,6 +258,8 @@ path_scopes() {
   # tools rows that run its self-tests
   driver/tools/uboot-mp2/*) echo tools ;;
   tools/yakogl-tools/*) echo toolscrate ;;
+  # the HWPerf log decoder and its self-test (tools/pvr-hwperf/decode_selftest.sh)
+  tools/pvr-hwperf/*) echo tools ;;
   tools/release/redaction-scan.allow) echo tests ;;
   # it decides which test targets the whole-suite rows build (cargo_test)
   tools/check_live_tests.py) echo all ;;
