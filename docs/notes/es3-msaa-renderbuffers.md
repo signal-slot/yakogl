@@ -46,8 +46,11 @@ is measured on a board is said so; everything else is a reading of code.
 
 - `YakoglBackend` gets a last field `max_samples: u32`: the most samples a
   renderbuffer can have on this back end. **0 = single-sampled only, the
-  default for every back end.** 4 is the only other value anyone sets (a
-  request for 2 is rounded up, (b)). The value 1 is not used.
+  default for every back end.** 4 is the only other value a real back end
+  sets (a request for 2 is rounded up, (b)). The value 1 is not used. The
+  GL core does not clamp a larger value to 4 (src/gl/msaa.rs): a table that
+  says 8 (tests/es3_msaa_gl_counts8.rs) reports GL_MAX_SAMPLES 8, lists
+  GL_SAMPLES {8, 4} and stores a request of 5..=8 as 8.
 - A cargo feature **`msaa-fbo`**, off by default, is the only thing that
   makes a back end's table say 4: each back end's `backend()` writes
   `max_samples: if cfg!(feature = "msaa-fbo") { 4 } else { 0 }`, and only
