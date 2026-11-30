@@ -100,6 +100,22 @@ pub const SEQ_COMPLETE0: u32 = 1 << 20;
 /// `dpu::POLL_STEP_US`.
 pub const SEQ_COMPLETE_BUDGET_US: u32 = 1_000_000;
 
+/// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15): ExtDst0 is the
+/// display stream's master, the pixel-engine end whose sync FrameGen0's
+/// enable, disable and sequence complete follow. NXP's Linux sets it
+/// (`dpu95.h:44` `EXTDST_MASTER`, `dpu95-core.c` `dpu95_dm_extdst0_master`,
+/// lf-6.12.y df24f942) and so does NXP's U-Boot (`imx95_dpu.c:297`, the
+/// write at `:791`, lf_v2025.04 99518e6b), each with
+/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` = 0. Ours never did: the board read
+/// 0x0 at DPU + 0x2020 (vi95-down-board-check3), and after `FGENABLE` = 0
+/// FrameGen0 ran on at 60 frames a second with no sequence complete
+/// (vi95-down-latch-study). [`display_up`] writes both words; their proper
+/// home is `soc::imx95::dpu::configure`.
+pub const EXTDST_MASTER: u32 = 1 << 15;
+/// How long [`display_down`] watches the frame counter once FrameGen0 was
+/// stopped (three frames at 60 Hz): [`frame_counter_stopped`].
+pub const FRAME_CHECK_US: u32 = 50_000;
+
 /// The display engine 0 interrupt block and its group 0 words
 /// ([`dpu::DISP_IRQ0`], [`dpu::disp_irq`], with their sources).
 pub use crate::soc::imx95::dpu::{disp_irq, DISP_IRQ0};
@@ -306,6 +322,12 @@ pub fn backlight_off<T: Transport>(t: &mut T, m: &impl Mmio, cfg: &Config) -> Re
 pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &Config) -> Result<Up, Error> {
     let mut delay = |us: u32| env.busy_wait_us(us);
     let prepared = display::prepare(t, m, &cfg.display, &cfg.stream, &mut delay).map_err(Error::Display)?;
+    // ExtDst0 the display master, as Linux and U-Boot make it, before the
+    // pixel clock arrives and FrameGen0 starts ([`EXTDST_MASTER`])
+    let base = cfg.display.dpu;
+    m.write32(base + dpu::DOMAINMASK_EXTDST0_STATIC as usize, EXTDST_MASTER);
+    m.write32(base + dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC as usize, 0);
+    log_master(env, m, base, "after the write");
     let words = ldb::words(&prepared.mode, cfg.ldb_form);
     ldb::up(m, cfg.ldb, &words, &mut delay);
     let stream = display::start(m, &cfg.display, &prepared, &mut delay).map_err(Error::Display)?;
@@ -327,6 +349,37 @@ pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &
         cfg.backlight.max
     );
     Ok(Up { stream, ldb, tpm_hz, backlight })
+}
+
+/// `DOMAINMASK_EXTDST0_STATIC` and `DOMAINMASK_SEERIS_DISPLAY_STATIC` read
+/// back, one line, `when` naming the moment; a master bit that did not read
+/// back gets a second line, as an error. Returns the bit.
+pub fn log_master(env: &impl Env, m: &impl Mmio, base: usize, when: &str) -> bool {
+    let ext = m.read32(base + dpu::DOMAINMASK_EXTDST0_STATIC as usize);
+    let disp = m.read32(base + dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC as usize);
+    ylog!(env, Inf, "verdin-imx95 X12: EXTDST0_STATIC {:#010x} DISPLAY_STATIC {:#010x} {}", ext, disp, when);
+    let master = ext & EXTDST_MASTER != 0;
+    if !master {
+        ylog!(env, Err, "verdin-imx95 X12: ExtDst0 is not the display master: the disable will not latch");
+    }
+    master
+}
+
+/// Whether FrameGen0's frame counter stopped: `FGTIMESTAMP`'s frame index
+/// read, then again [`FRAME_CHECK_US`] later, one console line either way.
+/// The pixel clock must still run (before the LDB goes), or a frozen
+/// counter says nothing.
+pub fn frame_counter_stopped(m: &impl Mmio, env: &impl Env, base: usize) -> bool {
+    let shift = r::diseng_framegen0_fgtimestamp::FRAMEINDEX_SHIFT;
+    let a = dpu::fg_timestamp(m, base) >> shift;
+    env.busy_wait_us(FRAME_CHECK_US);
+    let b = dpu::fg_timestamp(m, base) >> shift;
+    if a == b {
+        ylog!(env, Inf, "verdin-imx95 X12: frame counter stopped: frame {} over {} us", a, FRAME_CHECK_US);
+    } else {
+        ylog!(env, Err, "verdin-imx95 X12: frame counter NOT stopped: frame {} -> {} in {} us", a, b, FRAME_CHECK_US);
+    }
+    a == b
 }
 
 /// One failed FrameGen0 wait on the console. Both failure paths of
@@ -418,6 +471,13 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// ([`IrqLock`], [`log_disp_irq0_lock`]). A locked block is reported and
 /// left locked, as Linux leaves it ([`disp_irq_lock`]); the wait still
 /// runs, since the read of the status word is not a write the lock stops.
+///
+/// The disable latches only with ExtDst0 the display master, which
+/// [`display_up`] sets ([`EXTDST_MASTER`]); before step 2 the two words are
+/// read back and logged ([`log_master`]). The register order of the stop is
+/// unchanged: no `FGSLR` token, no `FGSTCTRL` write. After the wait (also on
+/// its timeout), while the pixel clock still runs, one line says whether the
+/// frame counter stopped ([`frame_counter_stopped`]).
 pub fn display_down<T: Transport>(
     t: &mut T,
     m: &impl Mmio,
@@ -442,6 +502,8 @@ pub fn display_down<T: Transport>(
     // whether the enable was taken: a locked block drops the write
     let lock = IrqLock { lockstatus, enable: m.read32(enable) };
     log_disp_irq0_lock(env, &lock, false);
+    // whether the disable can latch: ExtDst0 the display master
+    log_master(env, m, base, "before the stop");
     // 2: FrameGen0 off, no shadow token
     m.write32(base + r::DISENG_FRAMEGEN0_FGENABLE as usize, 0);
     ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
@@ -479,6 +541,7 @@ pub fn display_down<T: Transport>(
             ylog!(env, Err, "verdin-imx95 LVDS down: the LDB and the power stay on");
             log_stop_wait(env, "no SeqComplete0", &fg, &wait);
             log_disp_irq0_lock(env, &lock, true);
+            frame_counter_stopped(m, env, base);
             return Err(Error::SeqTimeout { wait, comctrl, fg });
         }
         delay(dpu::POLL_STEP_US);
@@ -501,6 +564,8 @@ pub fn display_down<T: Transport>(
             log_stop_wait(env, "FrameGen0 still running", fg, w);
         }
     }
+    // the frame counter, while the pixel clock still runs
+    frame_counter_stopped(m, env, base);
     // 5: the pixel clock goes
     ldb::down(m, cfg.ldb);
     // the pixel link off, the power; no second wait when the first failed

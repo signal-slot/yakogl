@@ -49,6 +49,13 @@
 //!   that follows while the pixel clock arrives (a frame end needs it).
 //!   `DISPIRQ0_INTERRUPTENABLE0` is a plain word; the status latches
 //!   without it (Linux's handler masks the status with it).
+//! - With [`Faults::master_needed`] (the board, vi95-down-latch-study):
+//!   FrameGen0's disable latches only while ExtDst0 is the display master,
+//!   `DOMAINMASK_EXTDST0_STATIC` (DPU + 0x2020) bit 15 (NXP's `dpu95.h:44`
+//!   `EXTDST_MASTER`). An `FGENABLE` = 0 written while it is clear leaves
+//!   FrameGen0 running: `FGENABLE` reads 0, `FGENSTS` 1, the frame counter
+//!   moves while the pixel clock arrives, and the sequence complete (bit 20)
+//!   never sets, as vi95-down-board-check3 saw. `FGENABLE` = 1 ends it.
 //! - The display engine 0 interrupt block's protection
 //!   (`PERI_DISPLAY_SEERIS.h`): `DISPIRQ0_LOCKUNLOCK` (DPU + 0x381000,
 //!   write-only: a read refuses) takes the keys 0x5651F763 (the unlock
@@ -98,6 +105,9 @@ mod o {
     pub const DIRQ0_CLEAR0: u32 = 0x38_1020;
     pub const DIRQ0_STATUS0: u32 = 0x38_102c;
     pub const DM_EXTDST0: u32 = 0x200c;
+    /// `DOMAINMASK_EXTDST0_STATIC` and its `is_display_master` bit.
+    pub const DM_EXTDST0_STATIC: u32 = 0x2020;
+    pub const EXTDST_MASTER: u32 = 1 << 15;
     pub const ED0_STATICCONTROL: u32 = 0x11_0008;
     pub const ED0CFG_STATIC: u32 = 0x11_1008;
     pub const ED0CFG_DYNAMIC: u32 = 0x11_100c;
@@ -141,6 +151,9 @@ pub struct Faults {
     /// arrives (for the LDB route: the PLL runs and the LDB's
     /// `LVDS_PHY_CLOCK_CONTROL` has not gated its clocks).
     pub frame_end_needed: bool,
+    /// As the board: the disable latches only while ExtDst0 is the display
+    /// master (module text).
+    pub master_needed: bool,
 }
 
 #[derive(Default)]
@@ -157,6 +170,9 @@ struct State {
     sig_valid: bool,
     /// FGENABLE was cleared while running; the frame has not ended.
     fg_ending: bool,
+    /// FGENABLE was cleared while running with ExtDst0 not the display
+    /// master ([`Faults::master_needed`]): FrameGen0 runs on.
+    fg_unlatched: bool,
     /// FGENABLE was cleared while running; reads of DISPIRQ0's status since
     /// (`None`: no sequence pending).
     seq_reads: Option<u32>,
@@ -276,7 +292,7 @@ impl Display {
     fn running(&self, st: &State) -> bool {
         let pix = self.pixel_flows(st);
         let fgen = Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0;
-        (fgen || self.faults.fg_stuck && st.frames_running > 0) && pix
+        (fgen || st.fg_unlatched || self.faults.fg_stuck && st.frames_running > 0) && pix
     }
 
     fn path_complete(st: &State) -> bool {
@@ -432,6 +448,15 @@ impl Display {
                 }
             }
             ("dpu", o::FG_ENABLE) => {
+                let master = Self::reg(&st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
+                if val & 1 != 0 {
+                    st.fg_unlatched = false;
+                } else if self.faults.master_needed && !master {
+                    // not latched: FrameGen0 runs on, no sequence complete
+                    st.fg_unlatched = st.fg_unlatched || self.running(&st);
+                    st.regs.insert((b, off), val);
+                    return;
+                }
                 if val & 1 == 0 && self.running(&st) {
                     st.seq_reads = Some(0);
                 }
