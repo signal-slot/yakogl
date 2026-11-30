@@ -525,8 +525,8 @@ replaces it.
   `yakogl: draws refused 0` in all 23): no hang, no refusal and no run cut by
   the lifetime. All 447 Fail and 30 QualityWarning are `functional.texture.*`
   (filtering 248, mipmap 78 Fail + 30 QualityWarning, size 74, format 32,
-  wrap 15): the colour-texture class (b). Image time 2.7 to 65.9 s (shard 116, run again on 2026-11-30 with its
-  verdict from `judge` over the console), except
+  wrap 15): the colour-texture class (b). Image time 2.7 to 46.0 s (shard 116, run again on 2026-11-30 from an
+  image built at origin/main `66fcaa3a`, its verdict from `judge` over the console), except
   shard 117 (125 `texture.filtering.2d` cases, 125 of 125 Fail) at 413.3 s, 68.9 % of the 600 s lifetime and
   the longest shard of the sweep; its return took 474 s (the other
   shards 46 to 122 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
@@ -593,7 +593,7 @@ the slice 2, slice 6 and shard 116 images are rebuilds at the same commit, the
 same size and footprint), stage 1 VK-GL-CTS `93bca01861b0`. Records
 `records/stm32mp257f-dk/20261125-1736-shard-0000-b1f62b39` through
 `20261128-0708-shard-0137-fd9f2dea`, one per shard
-(`<YYYYMMDD-HHMM>-shard-NNNN-<sha8>`), and `20261130-0700-shard-0116-b2a67664`
+(`<YYYYMMDD-HHMM>-shard-NNNN-<sha8>`), and `20261130-2149-shard-0116-43e332f6`
 for shard 116's rerun; the logs are `tools/cts/log/2026-11-mp2-gles2-p9/s1` to
 `s6`.
 
@@ -662,7 +662,9 @@ ended on its own PSCI SYSTEM_RESET. No shard needed a re-split. The runner
 lines with `rc=4 verdict=failed` (22 shards, slices 4 and 6) are shards whose
 record says that cases failed (`result=record:APP`), not board faults. Shard
 116 was run again on 2026-11-30 only because its first log had no judge
-verdict line; it gave the same 33 Pass and 92 Fail. The open causes are the
+verdict line, and then again the same day from an image built at origin/main
+`66fcaa3a` (the first rerun came from a staging checkout that is not on
+origin/main); both gave the same 33 Pass and 92 Fail. The open causes are the
 three failure classes (cause section below), not hangs.
 
 Time against the 600 s lifetime (`times.tsv`, 138 rows; image time is the
@@ -676,11 +678,11 @@ time, which holds the image run):
 | 3 | 46..68 (23) | 2,875 | 236.2 s | 4.7-23.0 s | 67, 23.0 s | 3.8 % | 1,414 s | 45-83 s | 2026-11-26 |
 | 4 | 69..91 (23) | 2,875 | 275.0 s | 4.4-19.1 s | 77, 19.1 s | 3.2 % | 1,437 s | 44-83 s | 2026-11-26/27 |
 | 5 | 92..114 (23) | 2,875 | 145.9 s | 3.8-9.6 s | 92, 9.6 s | 1.6 % | 1,306 s | 46-70 s | 2026-11-27 |
-| 6 | 115..137 (23) | 2,769 | 738.3 s | 2.7-413.3 s | 117 (`texture.filtering.2d`) 413.3 s | 68.9 % | 1,899 s | 46-474 s | 2026-11-28, 116 on 2026-11-30 |
-| **all** | **138** | **17,144** | **1,922.7 s (32.0 min)** | median 8.2 s | **117, 413.3 s** | **68.9 %** | **8,890 s (2 h 28 min)** | 44-474 s | |
+| 6 | 115..137 (23) | 2,769 | 718.4 s | 2.7-413.3 s | 117 (`texture.filtering.2d`) 413.3 s | 68.9 % | 1,881 s | 46-474 s | 2026-11-28, 116 on 2026-11-30 |
+| **all** | **138** | **17,144** | **1,902.8 s (31.7 min)** | median 8.2 s | **117, 413.3 s** | **68.9 %** | **8,872 s (2 h 28 min)** | 44-474 s | |
 
 Four shards used 5 % of the lifetime or more: 13 (159.5 s, 26.6 %, the five
-`flush_finish.*` cases wait by design), 116 (65.9 s, 11.0 %), 117 (413.3 s,
+`flush_finish.*` cases wait by design), 116 (46.0 s, 7.7 %), 117 (413.3 s,
 68.9 %) and 119 (35.1 s, 5.9 %), the last three colour-texture shards where
 most cases fail. Shard 117 is the one to watch: a shard plan with a larger
 budget, or a slower failure path, would cut it. Every other shard stayed under
