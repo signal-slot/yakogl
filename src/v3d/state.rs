@@ -62,20 +62,10 @@ pub fn unsupported(d: &GlesDraw) -> Option<Refusal> {
     if d.alpha_to_coverage {
         return Some("alpha-to-coverage is not implemented");
     }
-    /* glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (ES 3.0 4.2.1): the
-     * list starts at attachment 1 (`out_shift`), and the job's RT k is
-     * `targets[k]`. A clear has no fragment outputs: the TLB clear and the
-     * clear quad (`clear_mrt`, one output per RT of the job) both address
-     * the RTs in that order, so a shifted clear reaches the right
-     * attachments. A draw's shader writes output i to RT i (Mesa's mapping,
-     * draw buffer i is RT i), so its output 1 would reach RT 0.
-     * [`draw_buffer_order`] gives the draw with its RTs in draw-buffer order
-     * (out_shift 0, so this does not refuse it); until the back end's
-     * `draw_call` applies it, the draw is refused rather than drawn with the
-     * wrong output (review R-09). */
-    if d.targets[0].out_shift != 0 && d.index_count != 0 {
-        return Some("draw buffer 0 is GL_NONE while a later draw buffer is written");
-    }
+    /* glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (ES 3.0 4.2.1,
+     * review R-09) is not refused: the back end's `draw_call` puts the
+     * job's RTs in draw-buffer order first ([`draw_buffer_order`]), so the
+     * shader's output i reaches draw buffer i. */
     /* the GL core's second index list of one draw (`index_count2`): not
      * recorded here; a clear has none */
     if d.index_count != 0 && d.index_count2 != 0 {
@@ -1210,26 +1200,25 @@ mod tests {
     }
 
     /// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (review R-09): the GL
-    /// core's list starts at attachment 1 (`out_shift` 1), and the job reads
-    /// output 0 into RT 0, so the draw is refused; no shift is not. A clear
-    /// of the same list (no index count, no fragment outputs) is not
-    /// refused: its RTs are the list's targets in order.
+    /// core's list starts at attachment 1 (`out_shift` 1). Neither the draw
+    /// nor a clear of it is refused: the back end draws it in draw-buffer
+    /// order ([`draw_buffer_order`]), which is not refused either.
     #[test]
-    fn a_draw_whose_draw_buffer_0_is_none_is_unsupported() {
+    fn a_draw_whose_draw_buffer_0_is_none_is_supported() {
         let mut d = GlesDraw::ZERO;
         d.target_gpu = 0x2000;
         d.num_targets = 1;
         d.index_count = 3;
         d.targets[0] = GlesDrawTarget { gpu: 0x2000, w: 8, h: 8, format: GLES_SURF_RGBA8888, out_shift: 1 };
-        assert_eq!(unsupported(&d), Some("draw buffer 0 is GL_NONE while a later draw buffer is written"));
+        assert_eq!(unsupported(&d), None, "a shifted draw is drawn");
         d.targets[0].out_shift = 0;
         assert_eq!(unsupported(&d), None);
         (d.targets[0].out_shift, d.index_count, d.do_clear) = (1, 0, true);
         assert_eq!(unsupported(&d), None, "a shifted clear is drawn");
-        /* the same draw in draw-buffer order is not refused */
+        /* the same draw in draw-buffer order */
         (d.targets[0].out_shift, d.index_count, d.do_clear) = (1, 3, false);
         let r = draw_buffer_order(&d).expect("a shifted list moves");
-        assert_eq!(unsupported(&r), None);
+        assert_eq!((refusal(&r), unsupported(&r)), (None, None));
     }
 
     /// [`draw_buffer_order`]: RT n is draw buffer n. {NONE, ATT1, NONE,
@@ -1250,7 +1239,7 @@ mod tests {
         d.per_target_mask = true;
         d.target_color_mask = [0xf, 0, 0x3, 0];
         d.clear_target_mask = 0b100;
-        assert_eq!(unsupported(&d), Some("draw buffer 0 is GL_NONE while a later draw buffer is written"));
+        assert_eq!(unsupported(&d), None, "the back end orders it, not refuses it");
 
         let r = draw_buffer_order(&d).expect("a shifted list moves");
         let gpus: Vec<u64> = r.targets.iter().map(|t| t.gpu).collect();
