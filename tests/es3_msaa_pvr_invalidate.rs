@@ -13,6 +13,9 @@
 //! invalidate are undefined; what is checked is: no GL error, no crash, the
 //! 4x kicks (samples 4) the draws make, the back end told which ids are gone,
 //! and the region drawn after the invalidate resolving to the draw's colour.
+//! Cases: colour, depth, colour+depth, depth/stencil and stencil alone (a
+//! DEPTH24_STENCIL8 attachment), glInvalidateSubFramebuffer, a resolve with
+//! no draw after the invalidate, and invalidation followed by re-storage.
 //! HOST-ONLY: the "GPU" is a stand-in that paints memory; nothing here is
 //! board-verified.
 //!
@@ -653,6 +656,7 @@ fn context() -> MutexGuard<'static, ()> {
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
         glFinish();
     }
     SEEN.lock().unwrap().clear();
@@ -1086,4 +1090,84 @@ fn invalidate_then_restorage_then_draw_and_resolve() {
             assert_eq!(px[y * 8 + x], COLOUR8, "drawn ({x},{y})");
         }
     }
+}
+
+/// A bound 8x8 framebuffer with a 4x RGBA8 colour renderbuffer and a 4x
+/// DEPTH24_STENCIL8 one on GL_DEPTH_STENCIL_ATTACHMENT.
+fn framebuffer_ds() -> Fbo {
+    let mut fb = 0;
+    // SAFETY: room for one name; plain GL call.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    }
+    let mut fbo = Fbo { fb, rbs: Vec::new() };
+    for (format, point) in [(GL_RGBA8, GL_COLOR_ATTACHMENT0), (GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT)] {
+        let (e, rb) = storage(4, format);
+        fbo.rbs.push(rb);
+        assert_eq!(e, GL_NO_ERROR, "4x storage of {format:#x}");
+        // SAFETY: a renderbuffer this test made.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb) };
+    }
+    // SAFETY: plain GL calls.
+    unsafe {
+        assert_eq!(err(), GL_NO_ERROR);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    fbo
+}
+
+/// Depth/stencil invalidation of a 4x DEPTH24_STENCIL8 attachment (`att` is
+/// GL_DEPTH_STENCIL_ATTACHMENT or GL_STENCIL_ATTACHMENT): the back end is told
+/// the depth/stencil id is gone, so the PowerVR may skip its load; the
+/// stencil-tested (ALWAYS, REPLACE) and depth-tested partial draw after it is
+/// a 4x kick with depth, and the drawn columns resolve to COLOUR.
+fn ds_invalidate_then_partial_draw_and_resolve(att: GLenum) {
+    let _g = context();
+    let fbo = framebuffer_ds();
+    // SAFETY: plain GL calls.
+    unsafe {
+        glClearStencil(0);
+        glClear(GL_STENCIL_BUFFER_BIT);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glEnable(GL_STENCIL_TEST);
+        glStencilFunc(GL_ALWAYS, 1, 0xff);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    }
+    clear([0.0; 4]);
+    program([1.0, 0.0, 0.0, 1.0], 0.5);
+    assert_eq!(draw(&FULL, 3).samples, 4);
+    GONE.lock().unwrap().clear();
+    assert_eq!(invalidate(GL_FRAMEBUFFER, &[att]), GL_NO_ERROR);
+    assert!(GONE.lock().unwrap().contains(&ds_id(fbo.rbs[1])), "attachment_gone: {:?}", GONE.lock().unwrap());
+    assert!(!GONE.lock().unwrap().contains(&rb_id(fbo.rbs[0])), "colour kept: {:?}", GONE.lock().unwrap());
+    rig::with_platform(|p| p.paint = Some(edge_image()));
+    program(COLOUR, 0.0);
+    let s = draw(&EDGE, 6);
+    assert_eq!(s.samples, 4);
+    assert_ne!(s.depth_id, 0);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
+    }
+    let (e, dst) = resolve_blit(&fbo, false);
+    assert_eq!(e, GL_NO_ERROR, "{:?}", rig::logs());
+    let px = pixels(&dst);
+    for y in 0..8 {
+        for x in 0..3 {
+            assert_eq!(px[y * 8 + x], COLOUR8, "drawn ({x},{y})");
+        }
+    }
+}
+
+#[test]
+fn depth_stencil_invalidate_then_partial_draw_and_resolve() {
+    ds_invalidate_then_partial_draw_and_resolve(GL_DEPTH_STENCIL_ATTACHMENT);
+}
+
+#[test]
+fn stencil_invalidate_then_partial_draw_and_resolve() {
+    ds_invalidate_then_partial_draw_and_resolve(GL_STENCIL_ATTACHMENT);
 }
