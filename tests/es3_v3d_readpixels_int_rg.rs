@@ -1,33 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! V3D (Raspberry Pi 4): glReadPixels from the wide store of an R or RG
-//! integer texture (gap G2 of docs/notes/v3d-format-matrix.md, plan #383).
+//! V3D (Raspberry Pi 4): glReadPixels of an R or RG integer texture (gap G2 of
+//! docs/notes/v3d-format-matrix.md, plan #383). The twelve formats (R8I ..
+//! RG32UI) are kept and drawn as their store's wide surface (R8I in RGBA8I,
+//! RG32UI in RGBA32UI; `WIDE_INT_RT`, src/gl/framebuffer.rs), and a read-back
+//! gives 0, 0, 1 in the channels the format lacks, whatever the store holds
+//! there (ES 3.0 4.3.2; 48ed224f's design).
 //!
-//! The twelve formats (R8I .. RG32UI) as textures are held in the
-//! four-channel store of the same type and width and drawn as that wide
-//! surface; read-back gives the format's channels and 0, 0, 1 for the absent
-//! ones (ES 3.0 4.3.2). At attachment 0 of a TEXTURE_2D, at layer 1 of a
-//! TEXTURE_2D_ARRAY and at level 1 of a mipmapped TEXTURE_2D, each format:
+//! Held, for each of the twelve formats at attachment 0 as a TEXTURE_2D, as
+//! layer 1 of a TEXTURE_2D_ARRAY and as level 1 of a TEXTURE_2D:
 //!
-//! - glClearBuffer{i,ui}v then glReadPixels(GL_RGBA_INTEGER, GL_INT /
-//!   GL_UNSIGNED_INT) gives the cleared R (and G), absent channels 0, 0, 1;
-//! - GL_IMPLEMENTATION_COLOR_READ_FORMAT / _TYPE answer GL_RGBA_INTEGER and
-//!   GL_INT / GL_UNSIGNED_INT;
-//! - a read with a wrong format or type is GL_INVALID_OPERATION (and leaves
-//!   the buffer alone);
-//! - a sub-rectangle at a non-zero offset of a store whose texels differ per
-//!   pixel (glTexSubImage2D, so the wide row stride matters) reads back the
-//!   right texels.
+//! 1. after glClearBuffer{i,ui}v, glReadPixels(GL_RGBA_INTEGER, GL_INT or
+//!    GL_UNSIGNED_INT) gives the cleared R (and G), sign-extended or not as
+//!    the format says, and 0, 0, 1 in the absent channels;
+//! 2. GL_IMPLEMENTATION_COLOR_READ_FORMAT / _TYPE are GL_RGBA_INTEGER and
+//!    GL_INT (signed) or GL_UNSIGNED_INT (unsigned);
+//! 3. a read with another format or type (the other signedness, GL_RGBA with
+//!    GL_UNSIGNED_BYTE or GL_FLOAT, GL_RED_INTEGER, GL_RG_INTEGER, a narrower
+//!    integer type) is GL_INVALID_OPERATION and writes nothing;
+//! 4. a sub-rectangle at a non-zero offset reads the right texels of the wide
+//!    store: the store is filled with a value per texel and channel at the
+//!    wide surface's texel size (hidden channels included, which must still
+//!    read 0, 0, 1), through the address the back end was handed, and each
+//!    pixel read is compared with its own position's value;
+//! 5. the same through the GL: texels uploaded with glTexSubImage2D / 3D in
+//!    the format's own layout read back at a non-zero offset.
 //!
-//! What it cannot see: the GPU. The back end is a stand-in (see
-//! tests/es3_v3d_fbo_int_rg.rs). Nothing here is verified on hardware.
+//! What it cannot see: the GPU. The back end is a stand-in whose clear stores
+//! the values it was handed, rows tightly packed; nothing is drawn, so no
+//! shader is compiled. (4) uses the even widths 8 and 4, where the stand-in's
+//! tight rows and the core's pair-padded pitch are the same. Nothing here is
+//! verified on hardware.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_v3d_readpixels_int_rg
 //! ```
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
-#![allow(dead_code)]
 
 use core::ffi::{c_char, c_void};
 use std::sync::atomic::Ordering;
@@ -36,7 +45,6 @@ use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::consts::*;
 use yakogl::gl::es3::*;
 use yakogl::gl::framebuffer::*;
-use yakogl::gl::program::*;
 use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
@@ -65,52 +73,31 @@ unsafe extern "C" fn b_ok() -> i32 {
     0
 }
 
-/// What the back end was handed by one call, and what the V3D made of it.
+/// One clear as the back end was handed it.
 #[derive(Clone, Debug)]
 struct Seen {
-    /// An application draw (vertices), not a clear alone.
-    draws: bool,
-    /// `targets[..num_targets]`: (gpu, w, h, format).
-    targets: Vec<(u64, u32, u32, u8)>,
-    color_mask: u8,
-    /// The job state's (colormask, rt_colormask_own, rt_colormask) of a
-    /// draw the V3D takes.
-    job: Option<(u32, bool, u32)>,
-    /// `state::refusal` / `state::unsupported`, or the job builder's reason.
+    /// Target 0: (gpu, w, h, format).
+    target: (u64, u32, u32, u8),
+    /// `state::refusal` / `state::unsupported`.
     refused: Option<&'static str>,
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 
-/// Records each draw; a clear of an integer target stores the low bits of
-/// the four raw values in the target's layout, little endian, rows tightly
-/// packed (the stand-in's own layout: the GL core reads back what it was told).
+/// Records each clear of an integer target and stores the low bits of the
+/// four raw values in target 0's layout, little endian, rows tightly packed
+/// (the stand-in's own layout: the GL core reads back what it was told).
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
-    let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
-    let refused = state::refusal(d).or_else(|| state::unsupported(d)).or_else(|| {
-        if d.index_count != 0 {
-            state::job_state(d).err()
-        } else {
-            None
-        }
-    });
-    let job = (d.index_count != 0)
-        .then(|| state::job_state(d).ok())
-        .flatten()
-        .map(|st| (st.colormask, st.rt_colormask_own, st.rt_colormask));
-    SEEN.lock().unwrap().push(Seen {
-        draws: d.index_count != 0,
-        targets: d.targets[..n].iter().map(|t| (t.gpu, t.w, t.h, t.format)).collect(),
-        color_mask: d.color_mask,
-        job,
-        refused,
-    });
     let t = &d.targets[0];
     let Some(l) = backend::gles_surf_int_layout(t.format) else { return 0 };
     if !d.do_clear || t.gpu == 0 {
         return 0;
     }
+    SEEN.lock().unwrap().push(Seen {
+        target: (t.gpu, t.w, t.h, t.format),
+        refused: state::refusal(d).or_else(|| state::unsupported(d)),
+    });
     let bpp = backend::gles_surf_bytes_per_pixel(t.format) as usize;
     let v = d.clear_rgba.map(f32::to_bits);
     let step = l.bits as usize / 8;
@@ -264,30 +251,43 @@ const ROWS: [Row; 12] = [
 ];
 
 impl Row {
-    fn ty(&self) -> &'static str {
+    fn read_type(&self) -> GLenum {
         if self.signed {
-            "ivec4"
+            GL_INT
         } else {
-            "uvec4"
+            GL_UNSIGNED_INT
         }
     }
-    /// The read-back of a clear of 5, 6, 7, 8: the format's channels, then
-    /// 0, 0, 1 for the absent ones (ES 3.0 4.3.2).
-    fn expected(&self) -> [u32; 4] {
-        if self.channels == 1 {
-            [5, 0, 0, 1]
+    /// The format's bits per channel.
+    fn bits(&self) -> u32 {
+        backend::gles_surf_int_layout(self.surf).unwrap().bits as u32
+    }
+    /// The four values the clear is given: a negative R for a signed format,
+    /// an R with the top bit of the channel set for an unsigned one, so a
+    /// read-back that extends the wrong way shows.
+    fn clear_values(&self) -> [u32; 4] {
+        if self.signed {
+            [-5i32 as u32, 6, 7, 8]
         } else {
-            [5, 6, 0, 1]
+            [(1u32 << (self.bits() - 1)) + 5, 6, 7, 8]
+        }
+    }
+    /// `v` as GL_RGBA_INTEGER reads it from this format: the format's
+    /// channels, then 0, 0, 1 for the absent ones (ES 3.0 4.3.2).
+    fn as_read(&self, v: [u32; 4]) -> [u32; 4] {
+        if self.channels == 1 {
+            [v[0], 0, 0, 1]
+        } else {
+            [v[0], v[1], 0, 1]
         }
     }
 }
 
-/* ---- attachments, a program, a draw, a clear, a read-back ----------------- */
+/* ---- attachments, a clear, a read-back ----------------------------------- */
 
 /// What carries the format at attachment 0.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
-    Renderbuffer,
     Texture2d,
     /// Layer 1 of a 3-layer TEXTURE_2D_ARRAY.
     ArrayLayer,
@@ -295,13 +295,14 @@ enum Kind {
     Level1,
 }
 
-/// A bound framebuffer with the format at attachment 0, and whatever else
-/// was attached; dropped, it unbinds and deletes them.
+const KINDS: [Kind; 3] = [Kind::Texture2d, Kind::ArrayLayer, Kind::Level1];
+
+/// A bound framebuffer with the format at attachment 0; dropped, it unbinds
+/// and deletes it and its texture.
 struct Fbo {
     fb: GLuint,
-    tex: Vec<GLuint>,
-    rbs: Vec<GLuint>,
-    /// Width of the attached level (the read-back's size).
+    tex: GLuint,
+    /// Width and height of the attached level.
     w: GLsizei,
 }
 
@@ -311,164 +312,356 @@ impl Drop for Fbo {
         unsafe {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glDeleteFramebuffers(1, &self.fb);
-            glDeleteTextures(self.tex.len() as GLsizei, self.tex.as_ptr());
-            glDeleteRenderbuffers(self.rbs.len() as GLsizei, self.rbs.as_ptr());
-            glUseProgram(0);
+            glDeleteTextures(1, &self.tex);
         }
     }
 }
 
 fn fbo(r: &Row, kind: Kind) -> Fbo {
-    let (mut fb, mut name) = (0, 0);
-    let mut f = Fbo { fb: 0, tex: vec![], rbs: vec![], w: 8 };
+    let (mut fb, mut tex) = (0, 0);
+    let mut w = 8;
     // SAFETY: room for one name each; the layer and level named are there.
     unsafe {
         glGenFramebuffers(1, &mut fb);
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
-        f.fb = fb;
+        glGenTextures(1, &mut tex);
         match kind {
-            Kind::Renderbuffer => {
-                glGenRenderbuffers(1, &mut name);
-                glBindRenderbuffer(GL_RENDERBUFFER, name);
-                glRenderbufferStorage(GL_RENDERBUFFER, r.ifmt, 8, 8);
-                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, name);
-                f.rbs.push(name);
-            }
             Kind::Texture2d | Kind::Level1 => {
                 let (levels, level) = if matches!(kind, Kind::Level1) { (3, 1) } else { (1, 0) };
-                glGenTextures(1, &mut name);
-                glBindTexture(GL_TEXTURE_2D, name);
+                glBindTexture(GL_TEXTURE_2D, tex);
                 glTexStorage2D(GL_TEXTURE_2D, levels, r.ifmt, 8, 8);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, name, level);
-                f.tex.push(name);
-                f.w = 8 >> level;
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, level);
+                w = 8 >> level;
             }
             Kind::ArrayLayer => {
-                glGenTextures(1, &mut name);
-                glBindTexture(GL_TEXTURE_2D_ARRAY, name);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
                 glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, r.ifmt, 8, 8, 3);
-                glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, name, 0, 1);
-                f.tex.push(name);
+                glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tex, 0, 1);
             }
         }
     }
     assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}: storage and attach", r.name);
-    f
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{} {kind:?}", r.name);
+    Fbo { fb, tex, w }
 }
 
-/* ---- read-back ------------------------------------------------------------ */
-
-const KINDS: [Kind; 3] = [Kind::Texture2d, Kind::ArrayLayer, Kind::Level1];
-
-fn read_type(r: &Row) -> GLenum {
-    if r.signed {
-        GL_INT
-    } else {
-        GL_UNSIGNED_INT
-    }
-}
-
-/// Clear attachment 0 with the four values and read the whole `w` x `w`.
-fn clear_with(r: &Row, v: [GLint; 4]) {
+/// glClearBuffer{i,ui}v of draw buffer 0 with [`Row::clear_values`]; the
+/// clear the back end was handed for it (the last one: a clear is sent at
+/// glFinish at the latest).
+fn clear(r: &Row, what: &str) -> Seen {
+    let v = r.clear_values();
+    SEEN.lock().unwrap().clear();
     // SAFETY: four values.
     unsafe {
         if r.signed {
-            glClearBufferiv(GL_COLOR, 0, v.as_ptr());
+            glClearBufferiv(GL_COLOR, 0, v.as_ptr() as *const GLint);
         } else {
-            glClearBufferuiv(GL_COLOR, 0, v.as_ptr() as *const GLuint);
+            glClearBufferuiv(GL_COLOR, 0, v.as_ptr());
+        }
+        glFinish();
+    }
+    assert_eq!(err(), GL_NO_ERROR, "{} {what}: the clear", r.name);
+    let s = core::mem::take(&mut *SEEN.lock().unwrap());
+    let s = s.into_iter().last().unwrap_or_else(|| panic!("{} {what}: the back end saw no clear", r.name));
+    assert_eq!(s.refused, None, "{} {what}", r.name);
+    s
+}
+
+/// glReadPixels of `w` x `h` at (`x`, `y`) as GL_RGBA_INTEGER with the
+/// format's type, into a buffer of 0xa5a5a5a5 words.
+fn read(r: &Row, x: GLint, y: GLint, w: GLsizei, h: GLsizei, what: &str) -> Vec<[u32; 4]> {
+    let mut px = vec![[0xa5a5_a5a5u32; 4]; (w * h) as usize];
+    // SAFETY: room for w x h pixels of four 32-bit values.
+    unsafe { glReadPixels(x, y, w, h, GL_RGBA_INTEGER, r.read_type(), px.as_mut_ptr() as *mut c_void) };
+    assert_eq!(err(), GL_NO_ERROR, "{} {what}: glReadPixels", r.name);
+    px
+}
+
+fn read_pair() -> (GLenum, GLenum) {
+    let (mut fmt, mut ty): (GLint, GLint) = (0, 0);
+    // SAFETY: one GLint each.
+    unsafe {
+        glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_FORMAT, &mut fmt);
+        glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_TYPE, &mut ty);
+    }
+    (fmt as GLenum, ty as GLenum)
+}
+
+/// The value the pattern of [`fill_store`] holds in channel `ch` of texel
+/// (`x`, `y`), as GL_RGBA_INTEGER reads a channel of that width: negative in
+/// R for a signed format, all within 7 bits otherwise.
+fn pattern(r: &Row, x: u32, y: u32, ch: u32) -> u32 {
+    let v = 1 + x + 8 * y + 16 * ch;
+    if r.signed && ch == 0 {
+        (v as i32).wrapping_neg() as u32
+    } else {
+        v
+    }
+}
+
+/// Fill the whole store the back end was handed (`s.target`) with
+/// [`pattern`], all four channels of the wide surface, at the surface's texel
+/// size, rows tightly packed.
+fn fill_store(r: &Row, s: &Seen) {
+    let (gpu, w, h, format) = s.target;
+    let l = backend::gles_surf_int_layout(format).unwrap();
+    let bpp = backend::gles_surf_bytes_per_pixel(format) as usize;
+    let step = l.bits as usize / 8;
+    assert_eq!(bpp, step * 4, "{}: four channels to a texel", r.name);
+    for y in 0..h {
+        for x in 0..w {
+            for ch in 0..4u32 {
+                let v = pattern(r, x, y, ch).to_le_bytes();
+                // SAFETY: the stand-in's GPU address is the store's CPU
+                // address (m_gpu_alloc); texel (x, y) of a w x h surface of
+                // bpp bytes lies inside the attached level or layer.
+                unsafe {
+                    let p = (gpu as *mut u8).add((y * w + x) as usize * bpp + ch as usize * step);
+                    core::ptr::copy_nonoverlapping(v.as_ptr(), p, step);
+                }
+            }
         }
     }
 }
 
-/// A clear then a RGBA_INTEGER read: R (and G) as cleared, absent channels 0, 0, 1.
-#[test]
-fn clear_reads_back_with_absent_channels_0_0_1() {
+/// The clear's target is the wide store of `r`: four channels of the
+/// format's width and signedness, at the attached level's size.
+fn expect_wide_target(r: &Row, s: &Seen, w: GLsizei, what: &str) {
+    let (gpu, tw, th, format) = s.target;
+    assert_ne!(gpu, 0, "{} {what}: the store", r.name);
+    assert_eq!((tw, th), (w as u32, w as u32), "{} {what}: the level's size", r.name);
+    let l = backend::gles_surf_int_layout(format).unwrap();
+    let want = backend::gles_surf_int_layout(r.surf).unwrap();
+    assert_eq!(
+        (l.bits, l.signed, l.channels),
+        (want.bits, want.signed, 4),
+        "{} {what}: the wide store, {}",
+        r.name,
+        gles_surf_name(format)
+    );
+}
+
+/* ---- (1) the cleared values read back, absent channels 0, 0, 1 ------------- */
+
+fn clear_reads_back(kind: Kind) {
     let _g = context();
-    for r in ROWS {
-        for kind in KINDS {
-            let f = fbo(&r, kind);
-            assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{} {kind:?}", r.name);
-            // a value that fits all widths, and one negative for the signed
-            let v: [GLint; 4] = if r.signed { [-5, 6, 7, 8] } else { [5, 6, 7, 8] };
-            clear_with(&r, v);
-            let mut px = vec![0xdead_beefu32; (f.w * f.w * 4) as usize];
-            // SAFETY: room for w x w pixels of four 32-bit values.
+    for r in &ROWS {
+        let what = format!("{kind:?}");
+        let f = fbo(r, kind);
+        let s = clear(r, &what);
+        expect_wide_target(r, &s, f.w, &what);
+        let want = r.as_read(if r.signed {
+            r.clear_values()
+        } else {
+            // an unsigned channel is zero-extended
+            let v = r.clear_values();
+            [v[0] & (u32::MAX >> (32 - r.bits())), v[1], v[2], v[3]]
+        });
+        let px = read(r, 0, 0, f.w, f.w, &what);
+        for (n, p) in px.iter().enumerate() {
+            assert_eq!(*p, want, "{} {what}: pixel {n}", r.name);
+        }
+    }
+}
+
+#[test]
+fn texture_2d_clear_reads_back_with_0_0_1_in_the_absent_channels() {
+    clear_reads_back(Kind::Texture2d);
+}
+
+#[test]
+fn texture_2d_array_layer_clear_reads_back_with_0_0_1_in_the_absent_channels() {
+    clear_reads_back(Kind::ArrayLayer);
+}
+
+#[test]
+fn texture_2d_level_1_clear_reads_back_with_0_0_1_in_the_absent_channels() {
+    clear_reads_back(Kind::Level1);
+}
+
+/// A layer's clear and read-back are that layer's: layers 0 and 2 of the
+/// array, cleared to other values through their own attachment first, still
+/// hold them after layer 1 was cleared and read.
+#[test]
+fn texture_2d_array_layer_read_is_that_layer() {
+    let _g = context();
+    for r in &ROWS {
+        let f = fbo(r, Kind::ArrayLayer);
+        let other: [u32; 4] = [9, 10, 11, 12];
+        for layer in [0, 2] {
+            // SAFETY: the layer is there; four values.
             unsafe {
-                glReadPixels(0, 0, f.w, f.w, GL_RGBA_INTEGER, read_type(&r), px.as_mut_ptr() as *mut c_void);
+                glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, f.tex, 0, layer);
+                if r.signed {
+                    glClearBufferiv(GL_COLOR, 0, other.as_ptr() as *const GLint);
+                } else {
+                    glClearBufferuiv(GL_COLOR, 0, other.as_ptr());
+                }
+                glFinish();
             }
-            assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}: read", r.name);
-            let want = [v[0] as u32, if r.channels == 2 { v[1] as u32 } else { 0 }, 0, 1];
-            for (n, p) in px.chunks(4).enumerate() {
-                assert_eq!(p, want, "{} {kind:?}: pixel {n}", r.name);
+        }
+        // SAFETY: the layer is there.
+        unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, f.tex, 0, 1) };
+        let s1 = clear(r, "layer 1");
+        fill_store(r, &s1);
+        for layer in [0, 2] {
+            // SAFETY: the layer is there.
+            unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, f.tex, 0, layer) };
+            let px = read(r, 0, 0, 8, 8, "another layer");
+            for (n, p) in px.iter().enumerate() {
+                assert_eq!(*p, r.as_read(other), "{} layer {layer}: pixel {n}", r.name);
             }
         }
     }
 }
 
-/// The implementation's own read format and type for an integer attachment.
+/* ---- (2) the implementation's read pair ------------------------------------ */
+
 #[test]
-fn implementation_read_format_and_type() {
+fn implementation_color_read_pair_is_rgba_integer_with_the_formats_signedness() {
     let _g = context();
-    for r in ROWS {
+    for r in &ROWS {
         for kind in KINDS {
-            let _f = fbo(&r, kind);
-            let (mut fmt, mut ty) = (0, 0);
-            // SAFETY: one value each.
-            unsafe {
-                glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_FORMAT, &mut fmt);
-                glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_TYPE, &mut ty);
-            }
-            assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}", r.name);
-            assert_eq!(fmt as GLenum, GL_RGBA_INTEGER, "{} {kind:?}: read format", r.name);
-            assert_eq!(ty as GLenum, read_type(&r), "{} {kind:?}: read type", r.name);
+            let f = fbo(r, kind);
+            let pair = read_pair();
+            assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}: the queries", r.name);
+            assert_eq!(pair, (GL_RGBA_INTEGER, r.read_type()), "{} {kind:?}", r.name);
+            // and the pair it names reads the cleared values
+            clear(r, "read pair");
+            let mut px = [0xa5a5_a5a5u32; 4];
+            // SAFETY: one pixel of four 32-bit values.
+            unsafe { glReadPixels(f.w - 1, f.w - 1, 1, 1, pair.0, pair.1, px.as_mut_ptr() as *mut c_void) };
+            assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}: glReadPixels with the pair", r.name);
+            assert_eq!((px[2], px[3]), (0, 1), "{} {kind:?}: absent B and A", r.name);
+            assert_eq!(px[1], if r.channels == 1 { 0 } else { 6 }, "{} {kind:?}: G", r.name);
         }
     }
 }
 
-/// A wrong format or type is GL_INVALID_OPERATION and writes nothing.
+/* ---- (3) another format or type is GL_INVALID_OPERATION -------------------- */
+
 #[test]
-fn wrong_format_or_type_is_invalid_operation() {
+fn a_read_with_another_format_or_type_is_invalid_operation_and_writes_nothing() {
     let _g = context();
-    for r in ROWS {
+    for r in &ROWS {
         for kind in KINDS {
-            let _f = fbo(&r, kind);
-            clear_with(&r, [5, 6, 7, 8]);
-            let wrong_int = if r.signed { GL_UNSIGNED_INT } else { GL_INT };
-            let cases: [(GLenum, GLenum, &str); 5] = [
-                (GL_RGBA, GL_UNSIGNED_BYTE, "RGBA/UNSIGNED_BYTE"),
-                (GL_RGBA, GL_FLOAT, "RGBA/FLOAT"),
-                (GL_RGBA_INTEGER, wrong_int, "RGBA_INTEGER with the other signedness"),
-                (GL_RGBA_INTEGER, GL_FLOAT, "RGBA_INTEGER/FLOAT"),
-                (GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, "RGBA_INTEGER/UNSIGNED_BYTE"),
+            let _f = fbo(r, kind);
+            clear(r, "wrong pair");
+            let other_sign = if r.signed { GL_UNSIGNED_INT } else { GL_INT };
+            let narrow = if r.signed { GL_BYTE } else { GL_UNSIGNED_BYTE };
+            let pairs = [
+                (GL_RGBA_INTEGER, other_sign),
+                (GL_RGBA_INTEGER, narrow),
+                (GL_RGBA_INTEGER, if r.signed { GL_SHORT } else { GL_UNSIGNED_SHORT }),
+                (GL_RGBA, GL_UNSIGNED_BYTE),
+                (GL_RGBA, GL_FLOAT),
+                (GL_RGBA, r.read_type()),
+                (GL_RED_INTEGER, r.read_type()),
+                (GL_RG_INTEGER, r.read_type()),
+                (GL_RGB_INTEGER, r.read_type()),
             ];
-            for (fmt, ty, what) in cases {
-                let mut px = [0xdead_beefu32; 4];
-                // SAFETY: room for one pixel of four 32-bit values.
-                unsafe { glReadPixels(0, 0, 1, 1, fmt, ty, px.as_mut_ptr() as *mut c_void) };
-                assert_eq!(err(), GL_INVALID_OPERATION, "{} {kind:?}: {what}", r.name);
-                assert_eq!(px, [0xdead_beefu32; 4], "{} {kind:?}: {what}: nothing written", r.name);
+            for (fmt, ty) in pairs {
+                let mut px = [0xa5a5_a5a5u32; 16];
+                // SAFETY: room for 2 x 2 pixels of four 32-bit values, the
+                // most any pair here would write.
+                unsafe { glReadPixels(0, 0, 2, 2, fmt, ty, px.as_mut_ptr() as *mut c_void) };
+                assert_eq!(err(), GL_INVALID_OPERATION, "{} {kind:?}: {fmt:#x}/{ty:#x}", r.name);
+                assert_eq!(px, [0xa5a5_a5a5u32; 16], "{} {kind:?}: {fmt:#x}/{ty:#x} wrote", r.name);
             }
+            // the right pair still reads after the refused ones
+            let px = read(r, 0, 0, 1, 1, "after the refused pairs");
+            assert_eq!((px[0][2], px[0][3]), (0, 1), "{} {kind:?}", r.name);
         }
     }
 }
 
-/// Upload distinct texels, then read a 3 x 2 rectangle at (2, 3): the wide
-/// store's row stride and pixel size decide whether the right texels come back.
-#[test]
-fn sub_rectangle_at_an_offset_reads_the_right_texels() {
+/* ---- (4) a sub-rectangle at a non-zero offset ------------------------------ */
+
+/// The store holds [`pattern`] in all four channels; every rectangle read
+/// gives each pixel its own position's R (and G), and 0, 0, 1 for the absent
+/// channels although the store holds other values there.
+fn sub_rectangles_read(kind: Kind) {
     let _g = context();
-    for r in ROWS {
+    for r in &ROWS {
+        let what = format!("{kind:?}");
+        let f = fbo(r, kind);
+        let s = clear(r, &what);
+        expect_wide_target(r, &s, f.w, &what);
+        fill_store(r, &s);
+        let w = f.w;
+        // (x, y, width, height): the whole level, an inner rectangle, one
+        // pixel at the far corner, one row and one column off the origin
+        let rects = [
+            (0, 0, w, w),
+            (w / 4 + 1, w / 4, w / 2, w / 2 - 1),
+            (w - 1, w - 1, 1, 1),
+            (1, w - 2, w - 1, 1),
+            (w - 3, 1, 1, w - 1),
+        ];
+        for (x, y, rw, rh) in rects {
+            let px = read(r, x, y, rw, rh, &what);
+            for j in 0..rh {
+                for i in 0..rw {
+                    let (tx, ty) = ((x + i) as u32, (y + j) as u32);
+                    let want = r.as_read([pattern(r, tx, ty, 0), pattern(r, tx, ty, 1), 0, 0]);
+                    assert_eq!(
+                        px[(j * rw + i) as usize],
+                        want,
+                        "{} {what}: texel ({tx}, {ty}) of the {rw}x{rh} read at ({x}, {y})",
+                        r.name
+                    );
+                }
+            }
+        }
+        // a read that passes the right and top edges: the pixels inside are
+        // the texels', those outside are left as they were
+        let px = read(r, w - 2, w - 1, 3, 2, &what);
+        for i in 0..2 {
+            let (tx, ty) = ((w - 2 + i) as u32, (w - 1) as u32);
+            let want = r.as_read([pattern(r, tx, ty, 0), pattern(r, tx, ty, 1), 0, 0]);
+            assert_eq!(px[i as usize], want, "{} {what}: texel ({tx}, {ty}) of the clipped read", r.name);
+        }
+        for n in [2, 3, 4, 5] {
+            assert_eq!(px[n], [0xa5a5_a5a5; 4], "{} {what}: pixel {n} outside the level", r.name);
+        }
+    }
+}
+
+#[test]
+fn texture_2d_sub_rectangle_reads_the_wide_stores_texels() {
+    sub_rectangles_read(Kind::Texture2d);
+}
+
+#[test]
+fn texture_2d_array_layer_sub_rectangle_reads_the_wide_stores_texels() {
+    sub_rectangles_read(Kind::ArrayLayer);
+}
+
+#[test]
+fn texture_2d_level_1_sub_rectangle_reads_the_wide_stores_texels() {
+    sub_rectangles_read(Kind::Level1);
+}
+
+/* ---- (5) the same through an upload ---------------------------------------- */
+
+/// Upload distinct texels with glTexSubImage2D / 3D in the format's own
+/// layout, then read a rectangle at a non-zero offset: the upload's widening
+/// into the store and the read's row stride and texel size must agree.
+#[test]
+fn an_uploaded_sub_rectangle_reads_the_right_texels() {
+    let _g = context();
+    for r in &ROWS {
         // TEXTURE_2D, layer 1 of an array, level 1 (4x4)
         for kind in KINDS {
-            let f = fbo(&r, kind);
+            let f = fbo(r, kind);
             let w = f.w as usize;
             let level = if matches!(kind, Kind::Level1) { 1 } else { 0 };
-            let tex = f.tex[0];
+            let tex = f.tex;
             let ch = r.channels as usize;
             // texel (x, y) = [10 + y * w + x, 20 + y * w + x]: fits R8 signed
             let val = |x: usize, y: usize, c: usize| if c == 0 { 10 } else { 20 } + (y * w + x) as u32;
             // the upload's type matches the format's width (ES 3.0 table 3.2)
-            let bits = backend::gles_surf_int_layout(r.surf).unwrap().bits as usize;
+            let bits = r.bits() as usize;
             let upload_ty = match (bits, r.signed) {
                 (8, true) => GL_BYTE,
                 (8, false) => GL_UNSIGNED_BYTE,
@@ -531,7 +724,7 @@ fn sub_rectangle_at_an_offset_reads_the_right_texels() {
                     rw as GLsizei,
                     rh as GLsizei,
                     GL_RGBA_INTEGER,
-                    read_type(&r),
+                    r.read_type(),
                     px.as_mut_ptr() as *mut c_void,
                 );
             }
