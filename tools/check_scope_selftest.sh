@@ -724,5 +724,27 @@ out=$(plan tests/es3_pvr_3d_rt.rs)
 expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
 out=$(plan tests/pvr_array_rt.rs)
 expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
+# The msaa-fbo rows (one a GPU, check.sh's msaa_fbo_row): their files are read
+# from the tree, so no list is pinned here. A change of each GPU's back end
+# plans its row, a tests/ file with the header line plans its GPU's row, and
+# every tests/ file naming `feature = "msaa-fbo"` carries a header line of one
+# of the four sets for its own name, which is what puts it in a row.
+msaa_sets="host-test,gpu-v3d,shaderc-online,no-shader-table host-test,gpu-powervr,shaderc-online
+host-test,gpu-vivante,shaderc-online host-test,gpu-mali,shaderc-online,no-shader-table"
+for gs in v3d:gpu-v3d pvr:gpu-powervr vivante:gpu-vivante mali:gpu-mali; do
+  out=$(plan "src/${gs%%:*}/backend.rs")
+  expect "msaa-fbo: src/${gs%%:*}/backend.rs plans its msaa-fbo row" \
+    "^plan  test    host-test,${gs#*:},[a-z,-]*msaa-fbo \\(the msaa-fbo arms, [0-9]+ files\\)\$" "$out"
+done
+out=$(plan tests/es3_msaa_mali_zs.rs)
+expect "msaa-fbo: an msaa-fbo test file plans its row" \
+  '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(the msaa-fbo arms, [0-9]+ files\)$' "$out"
+for f in $(grep -l 'feature = "msaa-fbo"' tests/*.rs); do
+  b=$(basename "$f" .rs) hdr=
+  for s in $msaa_sets; do
+    grep -qxF "//! cargo test --no-default-features --features $s,msaa-fbo --test $b" "$f" && hdr=$s
+  done
+  expect "msaa-fbo: $f carries an msaa-fbo header line" '.' "$hdr"
+done
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]

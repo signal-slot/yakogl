@@ -47,6 +47,8 @@
 //! host-test,gpu-powervr,shaderc-online --test depth_resolve_pvr_edges` (and
 //! with `,report-es2` for the stencil kept apart, and with `,msaa-fbo` for
 //! the 4x layout).
+//!
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test depth_resolve_pvr_edges
 
 /// The packed D24S8 word kick `fence` stores at word `i` of its
 /// depth/stencil buffer: six extremes first (depth 0, all ones, the top bit

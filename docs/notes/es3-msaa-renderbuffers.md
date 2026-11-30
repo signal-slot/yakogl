@@ -640,6 +640,29 @@ forbid pixels and say nothing about the 4x draw. (h)'s first table was read
 on `ec4237fc`, before `v3d-msaa-fbo`; its vivante and powervr columns are
 this rerun's counts, its v3d column is replaced by the v3d table above.
 
+**Rerun on `6b70218e` (2026-11-30), HOST-ONLY.** The same 18 runs (both arms,
+the off arm first, `--lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON` with
+`--compare=<off>` for the on arm, VK-GL-CTS `93bca01`), at yakogl main
+`6b70218e` with the gate's `msaa-fbo` rows uncommitted on top (no `src/`
+change; the script printed `library and harness from 6b70218e5-dirty`). Every
+case of every run began; the library directories' `CMakeCache.txt` say
+`YAKOGL_MSAA_FBO:BOOL=ON` for the on arm and `OFF` for the off arm. The off
+arm repeats (d1) on all three. The on arm gives the same statuses as the
+tables above on all three back ends (the same 1, 0 and 2 moved cases on
+vivante and powervr, 1, 3 and 2 on v3d) with one change of message:
+
+- **vivante, the 12 depth/stencil `fbo.msaa` cases no longer end in the
+  blit's `GL_INVALID_OPERATION at es3fFboTestCase.cpp:90`.** `64117b9d` (the
+  vivante `ds_write` for depth/stencil blit destinations, `gc-ds-write`, not
+  in `8c02fb25c`) accepts the depth/stencil resolve blit, so they reach the
+  black read-back like the PowerVR's and the V3D's: `fbo.msaa.` on vivante is
+  35 `Image comparison failed` and 4 `renderbuffer_resize`, the same messages
+  as powervr and v3d. The status stays Fail (black read-back, no render
+  verdict); the cause table's vivante column for those 12 is now (d3)(b)'s
+  black read-back. `gc-ds-scale-convert` is not re-measured by this.
+- v3d: the 4 alpha-to-coverage draw refusals are unchanged (3 Pass -> Fail
+  against the off arm).
+
 ### (d3) What each group compares, and the depth/stencil resolve destination
 
 Read from VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`; every
@@ -1044,11 +1067,16 @@ Landed (sha8 on the integration tip):
   `9273dfba`. Pure, not wired.
 - V3D job builder: per-RT 4x sample buffers and typed 4x targets: `4bcb55c3`.
 - `gl_test` case 223 `msaarbo`, built, not run: `080b6f9e`.
+- The gate's `msaa-fbo` rows (`tools/check.sh`, one a GPU, the feature on:
+  every tests/ file whose header line names the GPU's set with `,msaa-fbo`,
+  read from the tree when the gate runs; `check_scope_selftest.sh` requires
+  that every file with an `msaa-fbo` arm carries such a line) and the host
+  dEQP reruns (d2): item `deqp-rerun`.
 
 Not landed:
 
 - The 4x FBOs and their resolve on PowerVR, V3D, GC7000UL and Mali; the
   capability is 0 everywhere.
-- The gate rows for the `msaa-fbo` feature and `tests/es3_msaa_v3d.rs`.
-- The host dEQP rerun (d2) of `fbo.msaa`, `multisample.fbo_max_samples` and
-  `rasterization.fbo.rbo_multisample_max` per back end.
+- Board runs of `fbo.msaa`, `multisample.fbo_max_samples` and
+  `rasterization.fbo.rbo_multisample_max` with `msaa-fbo` (the host reruns
+  (d2) have no render verdict).

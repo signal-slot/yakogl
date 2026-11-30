@@ -2677,17 +2677,51 @@ step "test    $V3D_CONFIG (tests/v3d_varyings_compile.rs)" \
 # nothing under report-es2.
 step "test    $V3D_CONFIG (tests/es3_ubo_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_ubo_v3d
-# The `msaa-fbo` feature (no effect yet) builds with each GPU's host
-# configuration, so a later item that reads it starts from a tree that
-# compiles.
-msaa_fbo_builds() {
-  local c
-  for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-mali,shaderc-online,no-shader-table; do
-    cargo check --no-default-features --features "$c,msaa-fbo" --lib || return 1
-  done
+# The `msaa-fbo` feature (Cargo.toml; docs/notes/es3-msaa-renderbuffers.md):
+# each back end's multisample tests with it on, so `max_samples` is 4 and the
+# 4x framebuffer object is drawn, stored and resolved. No whole-suite row turns
+# the feature on, so these are its only test rows: most of these files compile
+# only with it, and the others hold the arm a `cfg(feature = "msaa-fbo")`
+# selects. One row a GPU, all of its files in one cargo run (these rows build
+# each GPU's library with the feature, so the earlier `cargo check --lib` of
+# the four configurations is gone). A row's files are read from the tree when
+# the gate runs, not listed here: every tests/<name>.rs with the header line
+#   //! cargo test --no-default-features --features <GPU's set>,msaa-fbo --test <name>
+# so a file main adds later is in its row with no edit of this script.
+# tools/check_scope_selftest.sh requires that every tests/ file naming
+# `feature = "msaa-fbo"` carries such a line. HOST-ONLY: the stand-ins and the
+# command-stream models pin words and CPU resolves, not a board.
+msaa_fbo_tests() {
+  awk -v p="//! cargo test --no-default-features --features $1,msaa-fbo --test " '
+    index($0, p) == 1 {
+      n = substr($0, length(p) + 1); sub(/[ \t]+$/, "", n)
+      f = FILENAME; sub(/^tests\//, "", f); sub(/\.rs$/, "", f)
+      if (n == f) print n
+    }' tests/*.rs | sort -u
 }
-step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
+msaa_fbo_none() {
+  echo "check.sh: no tests/*.rs carries the header line for $1,msaa-fbo" >&2
+  return 1
+}
+msaa_fbo_row() {
+  local feat=$1 t
+  local -a args=()
+  for t in $(msaa_fbo_tests "$feat"); do args+=(--test "$t"); done
+  if [ "${#args[@]}" -eq 0 ]; then
+    step "test    $feat,msaa-fbo (the msaa-fbo arms, no files)" msaa_fbo_none "$feat"
+    return 0
+  fi
+  step "test    $feat,msaa-fbo (the msaa-fbo arms, $((${#args[@]} / 2)) files)" \
+    cargo_test --no-fail-fast --no-default-features --features "$feat,msaa-fbo" "${args[@]}"
+}
+msaa_fbo_row "$V3D_CONFIG"
+scope pvr
+msaa_fbo_row host-test,gpu-powervr,shaderc-online
+scope vivante
+msaa_fbo_row host-test,gpu-vivante,shaderc-online
+scope mali
+msaa_fbo_row host-test,gpu-mali,shaderc-online,no-shader-table
+scope v3d
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs

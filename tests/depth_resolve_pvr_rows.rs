@@ -58,6 +58,8 @@
 //! 4x case); the timing of a 1600x1200
 //! resolve: the same with `--release` and
 //! `-- --nocapture resolve_1600x1200_timing`.
+//!
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test depth_resolve_pvr_rows
 
 /// The packed D24S8 word kick `fence` stores at word `i` of its
 /// depth/stencil buffer: six extremes first (depth 0, all ones, the top bit
