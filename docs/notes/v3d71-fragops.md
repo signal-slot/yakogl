@@ -69,8 +69,8 @@ at `D:1236`) emits each group only when its dirty bit is set:
 | `POINT_SIZE` | rasterizer; **every draw at ver 42** (binner-FIFO workaround, comment `E:421-431`) | `E:432-437` |
 | `LINE_WIDTH` | rasterizer | `E:439-443` |
 | clipper / viewport | viewport | `E:445-523` |
-| `BLEND_ENABLES`, `BLEND_CFG` | blend | `E:525-570` |
-| `COLOR_WRITE_MASKS` | blend | `E:572-585` |
+| `BLEND_ENABLES`, `BLEND_CFG` | blend | `E:525-569` |
+| `COLOR_WRITE_MASKS` | blend | `E:571-585` |
 | `BLEND_CONSTANT_COLOR` | blend colour | `E:587-598` |
 | `STENCIL_CFG` | ZSA, stencil reference | `E:600-619` |
 
@@ -87,7 +87,7 @@ tests/v3d71_job71_fixed.rs (`EMISSIONS`) pins the counts.
 |---|---|---|---|---|
 | `BLEND_ENABLES` (83) | `E:528-531`: `mask = blend->blend_enables`. `blend_enables` is per target with independent blend, else `(1 << max_rts) - 1` when RT 0 blends (`S:148-156`, `max_rts = V3D_MAX_RENDER_TARGETS(V3D_VERSION)`, `S:147`). Mask 0 under software blend (`E:564-568`) | `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:773`, `Mask` 8 bits | the same packet. The value at 4.2 is `0xf`, at 7.1 `0xff`: `max_rts` is 4 below 71 and 8 at 71 (`V3D_MAX_RENDER_TARGETS`, `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h:44`). The emit loops at `E:534` and `E:575` read it from `devinfo.max_render_targets` (set from the same macro, `third_party/mesa-26.2.1/src/broadcom/common/v3d_device_info.c:82`) | **emitted.** Rust: `src/v3d/draw71.rs:1549-1563` (`0xff` without independent blend). C: `driver/src/v3d/v3d_job71.c:560` (`0xff`) or the zero mask |
 | `BLEND_CFG` (84) | `emit_rt_blend` `E:95-123`. It writes nothing for a target with `blend_enable` off (`E:101-103`) and passes every factor through `v3d_factor` (`E:34-80`). Callers: one per target with independent blend (`E:535-539`); two packets, the alpha-less targets' mask and the others', when some but not all targets lack alpha (`E:540-558`); else one with mask `(1 << max_rts) - 1` (`E:559-562`) | 42: `X:777`, `Render Target Mask` 4 bits at 24. 71: `X:787`, 8 bits at 24 | only the mask width. The six other fields sit at the same bits | **emitted, one packet.** Rust: `to_cfg` `src/v3d/draw71.rs:1527`, one per enabled target with independent blend, else one `0xff`. C: one `0xff` packet (`driver/src/v3d/v3d_job71.c:563`). fill71 refuses independent blend whose targets differ (`REF_ONE_BLEND`, `src/v3d/fill71.rs:715`) |
-| `COLOR_WRITE_MASKS` (87) | `E:572-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: `src/v3d/draw71.rs:1565`, eight nibbles. C: `driver/src/v3d/v3d_job71.c:577`, one mask in all eight. fill71 refuses differing per-target masks (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:634`) and drops A on a target without alpha (`src/v3d/fill71.rs:735-738`) |
+| `COLOR_WRITE_MASKS` (87) | `E:571-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: `src/v3d/draw71.rs:1565`, eight nibbles. C: `driver/src/v3d/v3d_job71.c:577`, one mask in all eight. fill71 refuses differing per-target masks (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:634`) and drops A on a target without alpha (`src/v3d/fill71.rs:735-738`) |
 | `BLEND_CONSTANT_COLOR` (86) | `E:587-598`: the four `hf` halves, R and B swapped under `swap_color_rb`. `v3d_set_blend_color` makes the halves with `_mesa_float_to_half`, no clamp (`S:49-59`). The state tracker hands `BlendColorUnclamped` (`SB:359`) | `X:797`, four F16 | none | **emitted by C** on every draw (`driver/src/v3d/v3d_job71.c:582`). Rust has `BlendCcolor` (`src/v3d/draw71.rs:1028`) but it is not in `StatePackets71`. glue71 clamps to 0..1 (`src/v3d/glue71.rs:718`) and fill71 rounds to halves (`halves` `src/v3d/fill71.rs:672`) |
 
 Blend details that decide the packets:
@@ -185,11 +185,11 @@ For a target without alpha the state tracker also rewrites the factors with
 `v3d_factor` rewrites the destination-alpha factors again (`E:57-64`,
 `E:73-76`); the two agree for the RGB8 row.
 
-**`BLEND_ENABLES`** (`X:773`; `E:525-570`): `Mask` is the `blend_enables` bit
+**`BLEND_ENABLES`** (`X:773`; `E:525-569`): `Mask` is the `blend_enables` bit
 set of the targets that passed the test above; it is 0 when no target blends
 (`E:564-568`, the same branch as software blend).
 
-**`COLOR_WRITE_MASKS`** (`X:804`; `E:572-585`): nibble `i` is
+**`COLOR_WRITE_MASKS`** (`X:804`; `E:571-585`): nibble `i` is
 `~glColorMask(i) & 0xf` (`E:83-92`). The state tracker promotes an RGB mask
 `0x7` to `0xf` for an RGB draw buffer (`SB:258-260`), so an RGB8 target that
 writes R, G and B carries `0xf` in `ColorMask` and a clear nibble.
