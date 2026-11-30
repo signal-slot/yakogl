@@ -6,26 +6,39 @@
 //! partly read PLAIN matrix arrays that `deqp_vsuniarr_*`, `deqp_vsuniarr2_*`
 //! and `deqp_unif2_*` leave out (they read every element of a mat4 array, or a
 //! mat3 element, or are struct members). The refusal is
-//! `MaliError::UniformArray`, in the vertex shader, for the highp one; at the
-//! tip `mat4_part`, `mat4_col`, `mat2_part` and `mat4_first` are byte-equal
-//! (`mat4_first` since lower-uniarray-rest's `fmax` tree model, which orders
-//! its FADD_IMM words as Mesa does), `mat4_mul` is refused by the fused
-//! multiply-add. The
-//! matched ones run ([`MATCHED`]); the rest are `#[ignore]`d. `refusals_pinned` runs now and
-//! holds each refusal's exact text, so a lowering must move its pin.
+//! `MaliError::UniformArray`, in the vertex shader. The matched ones run
+//! ([`MATCHED`]); the rest are `#[ignore]`d. `refusals_pinned` runs now and
+//! holds each refusal's exact text, so a lowering must move its pin;
+//! `differences_pinned` fails once a [`DIFFERS`] one becomes byte-equal.
 //!
-//! The shaders are hand-made in dEQP's `uniform_api` style (not taken from a
-//! dEQP run; the dEQP sources were not built for this item). Measured on the
-//! host at the tip (HOST-ONLY, `compile_pair`).
+//! Two sets. The first six are hand-made in dEQP's `uniform_api` style:
 //!
-//! | Reference | Declaration | Read |
-//! |---|---|---|
-//! | `mat4_part` | `uniform mediump mat4 u_var[4]` | `u_var[1]` and `[3]` (mediump) |
-//! | `mat4_highp` | `uniform highp mat4 u_var[3]` | `u_var[1]` alone (highp) |
-//! | `mat4_col` | `uniform mediump mat4 u_var[3]` | one column, `u_var[2][1]` |
-//! | `mat2_part` | `uniform mediump mat2 u_var[4]` | `u_var[3]` alone |
-//! | `mat4_first` | `uniform mediump mat4 u_var[3]` and a `float` | `u_var[0]` and the float |
-//! | `mat4_mul` | `uniform mediump mat4 u_var[2]` | `gl_Position = u_var[1] * a_position` |
+//! | Reference | Declaration | Read | Verdict at the tip |
+//! |---|---|---|---|
+//! | `mat4_part` | `uniform mediump mat4 u_var[4]` | `u_var[1]` and `[3]` (mediump) | byte-equal |
+//! | `mat4_highp` | `uniform highp mat4 u_var[3]` | `u_var[1]` alone (highp) | refused: a uniform array |
+//! | `mat4_col` | `uniform mediump mat4 u_var[3]` | one column, `u_var[2][1]` | byte-equal |
+//! | `mat2_part` | `uniform mediump mat2 u_var[4]` | `u_var[3]` alone | byte-equal |
+//! | `mat4_first` | `uniform mediump mat4 u_var[3]` and a `float` | `u_var[0]` and the float | byte-equal (since lower-uniarray-rest's `fmax` tree model) |
+//! | `mat4_mul` | `uniform mediump mat4 u_var[2]` | `gl_Position = u_var[1] * a_position` | refused: a fused multiply-add |
+//!
+//! The other five are dEQP-GLES2's own shaders (`uniform_api.random.71`, `75`,
+//! `99`), taken from the `.qpa` of a HOST-ONLY `tools/mali/deqp-host-measure.sh`
+//! run at 7183f671 over the refusal's 193 cases (slices
+//! `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055`); four are cut to one
+//! shape each (the `.license` files name the removed lines; the fragment
+//! shader is random.99's, which reads no uniform). The 31 cases still refused
+//! with the uniform-array text in that run are struct-member arrays whose
+//! vertex shaders equal `deqp_vsuniarr_*`, `deqp_vsuniarr2_*` or
+//! `deqp_vsuarr_init_*` ones; they get no reference here.
+//!
+//! | Reference | dEQP case | Arrays read by the vertex shader | Verdict at the tip |
+//! |---|---|---|---|
+//! | `r71_mat` | `random.71`, bool compare removed | `mediump mat4 u_var0[5]` at `[0]`, `[2]`, `[4]` | byte-equal |
+//! | `r75_mat` | `random.75`, five compares removed | `mediump mat4 u_var3[3]` at `[1]` | byte-equal |
+//! | `r99_mat` | `random.99`, bool compare removed | `mediump mat4 u_var2[3]` at `[0]`, `[2]` (zero constants) | byte-equal |
+//! | `r75_mix` | `random.75`, struct compare removed | `mat4 u_var2`, `mat4 u_var3[3]` at `[1]`, `vec4 u_var4[5]` at `[0]`, `[2]`, `[4]` | differs: FAU words 11-18 (ours zero, Mesa sixteen fp16 halves) |
+//! | `r99` | `random.99`, verbatim | `bool u_var0[1]` at `[0]`, `mediump mat4 u_var2[3]` at `[0]`, `[2]` | refused: back-end defect IrIndex |
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsuniarr3
@@ -36,15 +49,23 @@ mod mali_ref;
 /// The refusal, without the `Valhall: ` prefix.
 const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 const FMA: &str = "a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
+/// The back-end defect of `r99`: a bool compare (a bool array element, or a
+/// plain bool) beside a mat4 compared to zero constants (an array element or a
+/// plain mat4). Without the bool compare it compiles (`r99_mat`).
+const IRINDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 
 /// The references the compiler makes byte-equal.
-const MATCHED: &[&str] = &["mat4_part", "mat4_col", "mat2_part", "mat4_first"];
+const MATCHED: &[&str] = &["mat4_part", "mat4_col", "mat2_part", "mat4_first", "r71_mat", "r75_mat", "r99_mat"];
 
-/// The references that compile with other words than Mesa's (none now).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's. `r75_mix`:
+/// refused as "an integer or boolean value" at 7183f671, it compiles at
+/// b89554513 with Mesa's instructions, but FAU words 11-18 of both vertex
+/// variants are zero where Mesa's hold sixteen fp16 halves (48.0 to 63.0, the
+/// probe values of a mediump mat4).
+const DIFFERS: &[&str] = &["r75_mix"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("mat4_highp", UNIFORM_ARRAY), ("mat4_mul", FMA)];
+const REFUSED: &[(&str, &str)] = &[("mat4_highp", UNIFORM_ARRAY), ("mat4_mul", FMA), ("r99", IRINDEX)];
 
 #[test]
 fn refusals_pinned() {
@@ -118,4 +139,40 @@ fn mat4_first() {
 #[ignore = "refused: a fused multiply-add (matrix product of an array element)"]
 fn mat4_mul() {
     mali_ref::assert_matches("deqp_vsuniarr3_mat4_mul");
+}
+
+/// `random.71` without its bool compare: `u_var0[0]`, `[2]`, `[4]` of a
+/// `mediump mat4 u_var0[5]`.
+#[test]
+fn r71_mat() {
+    mali_ref::assert_matches("deqp_vsuniarr3_r71_mat");
+}
+
+/// `random.75` cut to `u_var3[1]` of a `mediump mat4 u_var3[3]`.
+#[test]
+fn r75_mat() {
+    mali_ref::assert_matches("deqp_vsuniarr3_r75_mat");
+}
+
+/// `random.99` without its bool compare: `u_var2[0]` and `[2]` of a
+/// `mediump mat4 u_var2[3]`, each compared to zeros.
+#[test]
+fn r99_mat() {
+    mali_ref::assert_matches("deqp_vsuniarr3_r99_mat");
+}
+
+/// `random.75` without its struct compare: a mat4, a mat4 array element and
+/// three vec4 array elements.
+#[test]
+#[ignore = "differs: FAU words 11-18 of the vertex shader are zero (differences_pinned)"]
+fn r75_mix() {
+    mali_ref::assert_matches("deqp_vsuniarr3_r75_mix");
+}
+
+/// `random.99` verbatim: a bool array element beside a zero-compared mat4
+/// array.
+#[test]
+#[ignore = "refused: back-end defect IrIndex (a bool compare beside a mat4 compared to zeros)"]
+fn r99() {
+    mali_ref::assert_matches("deqp_vsuniarr3_r99");
 }
