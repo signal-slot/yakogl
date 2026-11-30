@@ -182,7 +182,7 @@ The rules of `tools/probes/rpi_5/README.md` apply. A run that does not come
 back is reported as needing a person.
 
 Host checks: `sh tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh`
-(the verdict script, 229 checks), `sh tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh`
+(the verdict script, 237 checks), `sh tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh`
 (the decision header `src/swap_check.h`, the placement after the END on
 `rpi5_dlmap`'s layout included, 215 checks),
 `sh tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh` (the write
