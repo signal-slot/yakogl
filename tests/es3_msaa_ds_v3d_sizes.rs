@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The 4x depth/stencil resolve blit on the V3D at dEQP's sizes 119x131
-//! (fbo.msaa) and 40x40 (multisample.fbo_max_samples) and at one size that is
-//! a whole number of 4x tiles (64x64), through the GL API, the real GL core
-//! and the real V3D back end (`draw_call`, `v3d_depth_resolve`,
-//! `v3d_stencil_resolve`, `v3d_ds_write`) on the host (plan #339, item
-//! v3d-msaa-ds-size-tests). docs/notes/es3-msaa-renderbuffers.md (f1), (g).
+//! The 4x depth/stencil resolve on the V3D at the sizes dEQP draws (119x131
+//! in fbo.msaa, 40x40 in multisample.fbo_max_samples) and at one size that
+//! is a whole number of 4x tiles (64x64), for DEPTH24_STENCIL8,
+//! DEPTH_COMPONENT16 and DEPTH_COMPONENT32F, through the GL API, the real GL
+//! core and the real V3D back end (`draw_call`) on the host (plan #339, item
+//! v3d-msaa-ds-size-tests). docs/notes/es3-msaa-renderbuffers.md (f1), (g), (h).
 //!
-//! Each size and format (DEPTH24_STENCIL8, DEPTH_COMPONENT16 and, where the
-//! GL core reports it, DEPTH_COMPONENT32F): a 4x FBO of RGBA8 plus the
-//! depth/stencil renderbuffer, a clear and a depth/stencil-tested draw, then
-//! `glBlitFramebuffer(.., GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT,
-//! GL_NEAREST)` into a 1x FBO of the same format.
+//! Each case: a 4x FBO of RGBA8 plus the depth format (each reports 4
+//! samples in glGetInternalformativ), a clear and a depth/stencil-tested
+//! draw, a GL_NEAREST resolve blit of depth (and stencil) into a new, never
+//! drawn 1x FBO of the same formats (dEQP's `resolveFbo`, the note's (d3)(b)),
+//! then a depth/stencil-tested draw into the 1x FBO. The job builder is
+//! stood in for (as in es3_msaa_v3d_sizes.rs) and draws no pixels; ES has no
+//! depth read-back, so the planes are read through the back end's CPU
+//! resolves (`v3d_depth_resolve`, `v3d_stencil_resolve`), as
+//! tests/es3_blit_ds_v3d.rs reads them.
 //!
-//! What the host sees is the job the back end builds (the job builder is
-//! stood in for, as in tests/es3_msaa_v3d_sizes.rs, and draws no pixels): the
-//! 4x job's target is the FBO's size with the depth/stencil attached, and the
-//! blit's result, GL_NO_ERROR or the refusal the V3D answers today. Depth and
-//! stencil VALUES of the resolve (sample 0: Mesa's `v3d_tlb_blit`,
-//! `decimate SAMPLE_0`) need the store of a sample-0 copy, which the job
-//! builder does not emit yet (the note's V3D item (3)): the tests pin what the
-//! stack answers now, and that it is the same at every size. BOARD-UNVERIFIED:
-//! no Pi 4 run.
+//! What holds at every size (the legality the first pass of this file pinned
+//! in 02fe690c9, kept): the 4x job of the frame's size with its depth stored,
+//! the resolve blit answered GL_NO_ERROR and repeated as it ran, and the
+//! ES 3.0 4.3.3 refusals — a scaled resolve and a GL_LINEAR depth/stencil
+//! blit answer GL_INVALID_OPERATION.
+//!
+//! What fails today, pinned by the `today_*` tests: the 4x depth/stencil
+//! buffer is not readable (both resolves answer 1 for a 4x buffer), so the
+//! GL core's blit leaves the destination at the clear it gave it (depth 1.0,
+//! stencil 0) without an error: the drawn depth and stencil are lost. The
+//! `expected_*` tests (`#[ignore]`d, owner src/v3d: a sample-0 store of the
+//! 4x depth/stencil, note (f1) point 3) want the source readable and the
+//! destination equal to its sample 0. The drawn values themselves are
+//! BOARD-UNVERIFIED (no Pi 4 run).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_ds_v3d_sizes
@@ -34,7 +43,6 @@
     feature = "msaa-fbo",
     not(feature = "report-es2")
 ))]
-#![allow(dead_code)]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;
@@ -48,13 +56,14 @@ use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::draw::*;
 use yakogl::gl::framebuffer::*;
+use yakogl::gl::names::{self, Kind};
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps, OsalV3dCpuOf};
-use yakogl::v3d::backend::yakogl_backend_v3d;
+use yakogl::v3d::backend::{v3d_depth_resolve, v3d_stencil_resolve, yakogl_backend_v3d};
 use yakogl::v3d::ffi::*;
 use yakogl::v3d::kick::V3dKick;
 
@@ -511,7 +520,7 @@ fn err() -> GLenum {
     }
 }
 
-/* ---- framebuffers, the program, the draw ------------------------------- */
+/* ---- framebuffers with depth and stencil, the program, the draws ------- */
 
 struct Fbo {
     fb: GLuint,
@@ -526,39 +535,55 @@ impl Drop for Fbo {
             glDeleteFramebuffers(1, &self.fb);
             glDeleteRenderbuffers(self.rbs.len() as GLsizei, self.rbs.as_ptr());
             glUseProgram(0);
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_STENCIL_TEST);
         }
     }
 }
 
-/// A bound `w`x`h` framebuffer with one RGBA8 renderbuffer and a
-/// depth/stencil one of `ds` (the attachment point follows the format), both
-/// of `samples` (0: plain storage). `None` when the GL core refuses the
-/// storage (the format is not reported).
-fn framebuffer(samples: GLsizei, ds: GLenum, w: GLsizei, h: GLsizei) -> Option<Fbo> {
-    let (mut fb, mut rb, mut zb) = (0, 0, 0);
-    // SAFETY: room for one name each; plain GL calls.
+/// The depth/stencil renderbuffer formats of the file.
+const D24S8: GLenum = GL_DEPTH24_STENCIL8;
+const D16: GLenum = GL_DEPTH_COMPONENT16;
+const D32F: GLenum = GL_DEPTH_COMPONENT32F;
+
+/// The attachment point of a depth/stencil format, and the blit mask of it.
+fn attachment(fmt: GLenum) -> GLenum {
+    if fmt == D24S8 {
+        GL_DEPTH_STENCIL_ATTACHMENT
+    } else {
+        GL_DEPTH_ATTACHMENT
+    }
+}
+
+fn blit_mask(fmt: GLenum) -> GLbitfield {
+    if fmt == D24S8 {
+        GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT
+    } else {
+        GL_DEPTH_BUFFER_BIT
+    }
+}
+
+/// A bound `w`x`h` framebuffer with an RGBA8 renderbuffer and a `fmt`
+/// depth/stencil renderbuffer, both of `samples` (0: plain storage); storage
+/// and completeness are asserted.
+fn framebuffer(samples: GLsizei, fmt: GLenum, w: GLsizei, h: GLsizei) -> Fbo {
+    let (mut fb, mut rb) = (0, [0; 2]);
+    // SAFETY: room for the names; plain GL calls.
     unsafe {
         glGenFramebuffers(1, &mut fb);
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
-        glGenRenderbuffers(1, &mut rb);
-        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glGenRenderbuffers(2, rb.as_mut_ptr());
+        glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w, h);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
-        glGenRenderbuffers(1, &mut zb);
-        glBindRenderbuffer(GL_RENDERBUFFER, zb);
-        while glGetError() != GL_NO_ERROR {}
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, ds, w, h);
-        let fbo = Fbo { fb, rbs: vec![rb, zb] };
-        if err() != GL_NO_ERROR {
-            return None;
-        }
-        let point = if ds == GL_DEPTH24_STENCIL8 { GL_DEPTH_STENCIL_ATTACHMENT } else { GL_DEPTH_ATTACHMENT };
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, zb);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, fmt, w, h);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment(fmt), GL_RENDERBUFFER, rb[1]);
         glViewport(0, 0, w, h);
-        assert_eq!(err(), GL_NO_ERROR, "{w}x{h} at {samples} samples, {ds:#x}");
-        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{w}x{h} {ds:#x}");
-        Some(fbo)
+        assert_eq!(err(), GL_NO_ERROR, "{w}x{h} {fmt:#x} at {samples} samples");
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{w}x{h} {fmt:#x}");
     }
+    Fbo { fb, rbs: rb.to_vec() }
 }
 
 fn shader(ty: GLenum, text: &str) -> GLuint {
@@ -595,32 +620,31 @@ fn program() {
     }
 }
 
-/// Clear colour, depth 0.5 and stencil 3, then draw the triangle of the lower
-/// left half of the frame with depth (LESS) and stencil (REPLACE 7) on,
-/// flushed; what the back end was handed and what the job builder recorded.
-fn clear_and_draw(stencil: bool) -> (GlSeen, Seen) {
-    static TRI: [f32; 12] = [-1.0, -1.0, 0.25, 1.0, 1.0, -1.0, 0.25, 1.0, -1.0, 1.0, 0.25, 1.0];
+/// Clear colour, depth 1 and stencil 0, then draw the triangle of the lower
+/// left half at depth `z` with the depth test LESS (and, with stencil,
+/// REPLACE by 1), flushed; what the back end was handed and what the job
+/// builder recorded.
+fn draw_ds(fmt: GLenum, z: f32) -> (GlSeen, Seen) {
+    let tri: [f32; 12] = [-1.0, -1.0, z, 1.0, 1.0, -1.0, z, 1.0, -1.0, 1.0, z, 1.0];
     seen(|s| *s = Seen::default());
-    // SAFETY: TRI is static and outlives the draw.
+    // SAFETY: `tri` outlives the draw (glFinish).
     unsafe {
         glClearColor(0.0, 0.0, 1.0, 1.0);
-        glClearDepthf(0.5);
-        glClearStencil(3);
+        glClearDepthf(1.0);
+        glClearStencil(0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
-        if stencil {
+        if fmt == D24S8 {
             glEnable(GL_STENCIL_TEST);
-            glStencilFunc(GL_ALWAYS, 7, 0xff);
+            glStencilFunc(GL_ALWAYS, 1, 0xff);
             glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
         }
         glBindBuffer(GL_ARRAY_BUFFER, 0);
-        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, TRI.as_ptr() as *const c_void);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, tri.as_ptr() as *const c_void);
         glEnableVertexAttribArray(0);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glFinish();
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_STENCIL_TEST);
     }
     let s = seen(core::mem::take);
     assert_eq!(err(), GL_NO_ERROR, "{:?}", s.log);
@@ -628,95 +652,273 @@ fn clear_and_draw(stencil: bool) -> (GlSeen, Seen) {
     (d, s)
 }
 
-/// The blit of the depth and stencil (as the format has them) of `read` into
-/// `dst`, same rectangle, GL_NEAREST: the error it raised.
-fn resolve_ds(read: &Fbo, dst: &Fbo, w: GLint, h: GLint, mask: GLbitfield) -> GLenum {
+/// The resolve blit of the depth (and stencil) of `read` into `dst`, same
+/// rectangle, GL_NEAREST: the blit's first error.
+fn resolve_ds(read: &Fbo, dst: &Fbo, fmt: GLenum, w: GLint, h: GLint) -> GLenum {
     // SAFETY: plain GL calls on names this test made.
     unsafe {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, read.fb);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
         while glGetError() != GL_NO_ERROR {}
-        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, mask, GL_NEAREST);
+        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, blit_mask(fmt), GL_NEAREST);
     }
     err()
 }
 
-/// One size and format at 4x: the draw as the real `draw_call` takes it (a
-/// 4x job of the FBO's size), then the depth/stencil resolve blit into a 1x
-/// FBO of the same format. The blit's answer is returned.
-fn ds_resolve(w: u32, h: u32, ds: GLenum) -> Option<GLenum> {
-    let _g = context();
-    let has_stencil = ds == GL_DEPTH24_STENCIL8;
-    let fbo = framebuffer(4, ds, w as GLsizei, h as GLsizei)?;
+/// A depth/stencil-tested draw (depth 0.75 LESS, stencil EQUAL 1) into the
+/// bound 1x framebuffer after the resolve: what the back end was handed and
+/// what the job builder recorded.
+fn test_draw_1x(fmt: GLenum) -> (GlSeen, Seen) {
+    let tri: [f32; 12] = [-1.0, -1.0, 0.75, 1.0, 1.0, -1.0, 0.75, 1.0, -1.0, 1.0, 0.75, 1.0];
+    seen(|s| *s = Seen::default());
+    // SAFETY: `tri` outlives the draw (glFinish).
+    unsafe {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        if fmt == D24S8 {
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_EQUAL, 1, 0xff);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, tri.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glFinish();
+    }
+    let s = seen(core::mem::take);
+    assert_eq!(err(), GL_NO_ERROR, "{:?}", s.log);
+    let d = s.gl.iter().rev().find(|d| d.draws).cloned().expect("the test draw reached the back end");
+    (d, s)
+}
+
+/* ---- reading the planes back ------------------------------------------- */
+
+/// glGetInternalformativ(GL_RENDERBUFFER, `fmt`, GL_SAMPLES): every count.
+fn sample_counts(fmt: GLenum) -> Vec<GLint> {
+    let mut n: GLint = -1;
+    // SAFETY: one GLint, then `n` of them.
+    unsafe { glGetInternalformativ(GL_RENDERBUFFER, fmt, GL_NUM_SAMPLE_COUNTS, 1, &mut n) };
+    assert_eq!(err(), GL_NO_ERROR, "GL_NUM_SAMPLE_COUNTS of {fmt:#x}");
+    let mut v = vec![-1; n.max(0) as usize];
+    if n > 0 {
+        // SAFETY: room for `n` GLints.
+        unsafe { glGetInternalformativ(GL_RENDERBUFFER, fmt, GL_SAMPLES, n, v.as_mut_ptr()) };
+        assert_eq!(err(), GL_NO_ERROR, "GL_SAMPLES of {fmt:#x}");
+    }
+    v
+}
+
+/// The id the V3D back end keeps renderbuffer `rb`'s depth and stencil
+/// under (tests/es3_blit_ds_v3d.rs `ds_id`).
+fn ds_id(rb: GLuint) -> u32 {
+    let c = context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
+}
+
+/// A plane as the back end's CPU resolve reads it: its return code (0 read,
+/// 1 nothing it can read, else a failure) and the `w` x `h` values (row 0 is
+/// GL's y 0), pre-filled with `fill` so that an answer of 1 leaves them so.
+struct Planes {
+    depth_rc: i32,
+    depth: Vec<f32>,
+    /// None for a format without stencil.
+    stencil: Option<(i32, Vec<u8>)>,
+}
+
+const DEPTH_FILL: f32 = -7.0;
+const STENCIL_FILL: u8 = 0xa5;
+
+fn planes(fmt: GLenum, rb: GLuint, w: u32, h: u32) -> Planes {
+    let id = ds_id(rb);
+    let n = (w * h) as usize;
+    let (mut depth, mut stencil) = (vec![DEPTH_FILL; n], vec![STENCIL_FILL; n]);
+    // SAFETY: `w` x `h` elements each, pitch `w`; every job completed
+    // (glFinish, and the blit waited for the GPU).
+    let (depth_rc, stencil_rc) = unsafe {
+        (
+            v3d_depth_resolve(id, depth.as_mut_ptr(), w, h, w),
+            if fmt == D24S8 { v3d_stencil_resolve(id, stencil.as_mut_ptr(), w, h, w) } else { 1 },
+        )
+    };
+    Planes { depth_rc, depth, stencil: (fmt == D24S8).then_some((stencil_rc, stencil)) }
+}
+
+/* ---- one format at one size ---------------------------------------------- */
+
+/// What one case saw: the 4x source's planes after its draw, and the 1x
+/// destination's after the resolve blit and after the tested draw.
+struct Outcome {
+    src: Planes,
+    dst: Planes,
+}
+
+/// One format at one size, dEQP fbo.msaa's shape: a 4x FBO of RGBA8 plus
+/// `fmt` (the format reports 4 samples), cleared and drawn with depth 0.5
+/// (stencil REPLACE 1) over the lower left half; a GL_NEAREST resolve blit
+/// of depth (and stencil) into a new, never drawn 1x FBO of the same formats
+/// (the GL core clears it first, `gl-ds-dst-clear`); then a depth/stencil
+/// tested draw into the 1x FBO.
+///
+/// Asserted on every case (what holds today): the 4x storage, completeness
+/// and job (the frame's size, `msaa`, depth cleared and stored), the blit's
+/// absence of error, repeated, and the ES 3.0 4.3.3 refusals of a scaled and
+/// a GL_LINEAR blit, and the 1x job of the tested draw (the frame's size,
+/// not `msaa`, its depth loaded). The planes are returned for the callers to
+/// compare.
+fn run(fmt: GLenum, w: u32, h: u32) -> Outcome {
+    let counts = sample_counts(fmt);
+    assert!(counts.contains(&4), "{fmt:#x} reports 4 samples: {counts:?}");
+    let src = framebuffer(4, fmt, w as GLsizei, h as GLsizei);
+    let mut rb_samples = -1;
+    // SAFETY: one value; the renderbuffer is this framebuffer's.
+    unsafe {
+        glBindRenderbuffer(GL_RENDERBUFFER, src.rbs[1]);
+        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &mut rb_samples);
+    }
+    assert_eq!(rb_samples, 4, "{w}x{h} {fmt:#x}");
     program();
-    let (d, s) = clear_and_draw(has_stencil);
-    assert_eq!((d.samples, d.rc), (4, 0), "{w}x{h} {ds:#x}: {:?}", s.log);
-    assert_eq!(s.jobs.len(), 1, "{w}x{h} {ds:#x}: one 4x job: {:?}", s.log);
-    let t = s.jobs[0];
-    assert_eq!((t.width, t.height, t.msaa), (w, h, true), "{w}x{h} {ds:#x}: {t:?}");
-    let dst = framebuffer(0, ds, w as GLsizei, h as GLsizei).expect("1x storage of a reported format");
-    let mask = GL_DEPTH_BUFFER_BIT | if has_stencil { GL_STENCIL_BUFFER_BIT } else { 0 };
-    let e = resolve_ds(&fbo, &dst, w as GLint, h as GLint, mask);
-    /* the same blit again after the resolve: the answer does not depend on
-     * the first one having run */
-    let e2 = resolve_ds(&fbo, &dst, w as GLint, h as GLint, mask);
-    assert_eq!(e, e2, "{w}x{h} {ds:#x}: a repeated resolve answers as the first");
-    /* a scaled or shifted resolve is the ES 3.0 error at every size */
+    let (d, s) = draw_ds(fmt, 0.5);
+    assert_eq!((d.samples, d.rc), (4, 0), "{w}x{h} {fmt:#x}: {:?}", s.log);
+    assert!(d.id.0 != 0 && d.id.1 != 0, "{d:?}");
+    assert_eq!(d.id, (d.ids[0], d.gens[0]), "target_id is targets[0]'s");
+    assert_eq!(d.targets.len(), 1, "{d:?}");
+    assert_eq!(s.jobs.len(), 1, "{w}x{h} {fmt:#x}: {:?}", s.log);
+    assert_eq!((s.jobs[0].width, s.jobs[0].height, s.jobs[0].msaa), (w, h, true), "{:?}", s.jobs[0]);
+    let c = s.clears.last().expect("the 4x job's clear record");
+    assert!(c.zs_address != 0 && c.zs_store && !c.zs_load, "4x depth cleared and stored: {c:?}");
+    assert_eq!(c.z, 1.0, "the clear depth");
+    if fmt == D24S8 {
+        assert_eq!(c.stencil, 0, "the clear stencil");
+    }
+    let src_planes = planes(fmt, src.rbs[1], w, h);
+
+    let dst = framebuffer(0, fmt, w as GLsizei, h as GLsizei);
+    let e = resolve_ds(&src, &dst, fmt, w as GLint, h as GLint);
+    assert_eq!(e, GL_NO_ERROR, "{w}x{h} {fmt:#x}: the depth/stencil resolve blit");
+    /* the same blit again: the answer does not depend on the first one
+     * having run */
+    let e2 = resolve_ds(&src, &dst, fmt, w as GLint, h as GLint);
+    assert_eq!(e2, e, "{w}x{h} {fmt:#x}: a repeated resolve answers as the first");
+    /* ES 3.0 4.3.3 at every size: a depth/stencil blit is neither scaled
+     * nor LINEAR (the second destination of dEQP's case is the 1x FBO) */
     // SAFETY: plain GL calls on names this test made.
     unsafe {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo.fb);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, src.fb);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
         while glGetError() != GL_NO_ERROR {}
-        glBlitFramebuffer(0, 0, w as GLint, h as GLint, 0, 0, w as GLint / 2, h as GLint / 2, mask, GL_NEAREST);
+        glBlitFramebuffer(
+            0,
+            0,
+            w as GLint,
+            h as GLint,
+            0,
+            0,
+            (w / 2) as GLint,
+            (h / 2) as GLint,
+            blit_mask(fmt),
+            GL_NEAREST,
+        );
     }
-    assert_eq!(err(), GL_INVALID_OPERATION, "{w}x{h} {ds:#x}: scaled resolve");
+    assert_eq!(err(), GL_INVALID_OPERATION, "{w}x{h} {fmt:#x}: scaled resolve");
     // SAFETY: as above.
     unsafe {
-        glBlitFramebuffer(0, 0, w as GLint, h as GLint, 0, 0, w as GLint, h as GLint, mask, GL_LINEAR);
+        glBlitFramebuffer(0, 0, w as GLint, h as GLint, 0, 0, w as GLint, h as GLint, blit_mask(fmt), GL_LINEAR);
     }
-    assert_eq!(err(), GL_INVALID_OPERATION, "{w}x{h} {ds:#x}: GL_LINEAR on depth/stencil");
-    Some(e)
+    assert_eq!(err(), GL_INVALID_OPERATION, "{w}x{h} {fmt:#x}: GL_LINEAR on depth/stencil");
+    let dst_planes = planes(fmt, dst.rbs[1], w, h);
+
+    // SAFETY: plain GL call.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, dst.fb) };
+    let (d2, s2) = test_draw_1x(fmt);
+    assert_eq!((d2.samples, d2.rc), (1, 0), "{w}x{h} {fmt:#x}: {:?}", s2.log);
+    assert_ne!(d2.id, d.id, "the destination is another target");
+    assert_eq!(s2.jobs.len(), 1, "{w}x{h} {fmt:#x}: {:?}", s2.log);
+    assert_eq!((s2.jobs[0].width, s2.jobs[0].height, s2.jobs[0].msaa), (w, h, false), "{:?}", s2.jobs[0]);
+    let c2 = s2.clears.last().expect("the 1x job's clear record");
+    assert!(c2.zs_address != 0 && c2.zs_address != c.zs_address, "1x depth is its own buffer: {c2:?} vs {c:?}");
+    drop(dst);
+    drop(src);
+    Outcome { src: src_planes, dst: dst_planes }
 }
 
-const FORMATS: [GLenum; 3] = [GL_DEPTH24_STENCIL8, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT32F];
+/// Today: the V3D keeps the 4x depth/stencil in a 4x buffer only, which its
+/// CPU resolves do not read (`v3d_depth_resolve` / `v3d_stencil_resolve`
+/// answer 1 for a 4x buffer, src/v3d/backend.rs). The GL core takes that as
+/// "the source holds nothing" (src/gl/blit.rs `read_plane`) and leaves the
+/// destination as it was, without an error: the destination keeps the clear
+/// the GL core gave it before the blit (depth 1.0, stencil 0) everywhere,
+/// so the drawn depth 0.5 and stencil 1 of the lower left half are lost.
+fn today(fmt: GLenum, w: u32, h: u32) {
+    let _g = context();
+    let o = run(fmt, w, h);
+    assert_eq!(o.src.depth_rc, 1, "{w}x{h} {fmt:#x}: the 4x depth is not readable today");
+    assert!(o.src.depth.iter().all(|&v| v == DEPTH_FILL), "nothing read");
+    if let Some((rc, _)) = &o.src.stencil {
+        assert_eq!(*rc, 1, "{w}x{h} {fmt:#x}: the 4x stencil is not readable today");
+    }
+    assert_eq!(o.dst.depth_rc, 0, "{w}x{h} {fmt:#x}: the 1x destination depth reads back");
+    let bad: Vec<_> = o.dst.depth.iter().enumerate().filter(|(_, &v)| v != 1.0).take(4).collect();
+    assert!(bad.is_empty(), "{w}x{h} {fmt:#x}: destination depth stays 1.0: {bad:?}");
+    if let Some((rc, st)) = &o.dst.stencil {
+        assert_eq!(*rc, 0, "{w}x{h} {fmt:#x}: the 1x destination stencil reads back");
+        assert!(st.iter().all(|&v| v == 0), "{w}x{h} {fmt:#x}: destination stencil stays 0");
+    }
+}
 
-fn all_formats(w: u32, h: u32) {
-    let mut answers = Vec::new();
-    for ds in FORMATS {
-        if let Some(e) = ds_resolve(w, h, ds) {
-            answers.push((ds, e));
+/// Expected (ES 3.0 4.3.3, docs/notes/es3-msaa-renderbuffers.md (f1) point 3
+/// and (g)): the 4x depth and stencil are readable as one sample (sample 0)
+/// a pixel, and the resolve blit copies exactly that into the destination,
+/// every pixel. Owner: src/v3d (a sample-0 depth/stencil store beside the 4x
+/// one, for `v3d_depth_resolve` / `v3d_stencil_resolve` to read). The job
+/// builder is stood in for and draws no pixels, so the host compares the
+/// destination with what the source reads back, not with the drawn 0.5 / 1
+/// (those are BOARD-UNVERIFIED, no Pi 4 run).
+fn expected(fmt: GLenum, w: u32, h: u32) {
+    let _g = context();
+    let o = run(fmt, w, h);
+    assert_eq!(o.src.depth_rc, 0, "{w}x{h} {fmt:#x}: the 4x depth reads back as sample 0");
+    assert_eq!(o.dst.depth_rc, 0, "{w}x{h} {fmt:#x}: the 1x destination depth reads back");
+    let bad: Vec<_> = (0..o.src.depth.len())
+        .filter(|&i| o.src.depth[i] != o.dst.depth[i])
+        .take(4)
+        .map(|i| (i, o.src.depth[i], o.dst.depth[i]))
+        .collect();
+    assert!(bad.is_empty(), "{w}x{h} {fmt:#x}: destination depth is the source's sample 0: {bad:?}");
+    if let (Some((src_rc, src_st)), Some((dst_rc, dst_st))) = (&o.src.stencil, &o.dst.stencil) {
+        assert_eq!((*src_rc, *dst_rc), (0, 0), "{w}x{h} {fmt:#x}: both stencils read back");
+        assert!(src_st == dst_st, "{w}x{h} {fmt:#x}: destination stencil is the source's sample 0");
+    }
+}
+
+/// The sizes: fbo.msaa's (119x131), multisample.fbo_max_samples' (40x40),
+/// and one of whole 32x32 4x tiles (64x64).
+macro_rules! sizes {
+    ($($name:ident: $fmt:expr;)*) => {$(
+        mod $name {
+            use super::*;
+            #[test]
+            fn today_119x131() { today($fmt, 119, 131); }
+            #[test]
+            fn today_40x40() { today($fmt, 40, 40); }
+            #[test]
+            fn today_64x64() { today($fmt, 64, 64); }
+            #[test]
+            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
+            fn expected_119x131() { expected($fmt, 119, 131); }
+            #[test]
+            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
+            fn expected_40x40() { expected($fmt, 40, 40); }
+            #[test]
+            #[ignore = "owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3)"]
+            fn expected_64x64() { expected($fmt, 64, 64); }
         }
-    }
-    assert_eq!(answers.len(), FORMATS.len(), "{w}x{h}: D24S8, D16 and D32F are all multisample-renderable");
-    /* the resolve blit is legal (ES 3.0 4.3.3: same rectangle, same format,
-     * NEAREST) and the V3D takes it at every size */
-    assert!(answers.iter().all(|a| a.1 == GL_NO_ERROR), "{w}x{h}: {answers:?}");
+    )*};
 }
 
-/// fbo.msaa's size: not a multiple of the tile either way.
-#[test]
-fn ds_119x131() {
-    all_formats(119, 131);
-}
-
-/// multisample.fbo_max_samples' size: one whole tile and a part of the next.
-#[test]
-fn ds_40x40() {
-    all_formats(40, 40);
-}
-
-/// A whole number of 4x tiles (32x32 each).
-#[test]
-fn ds_64x64() {
-    all_formats(64, 64);
-}
-
-/// The blit's answer is the same at every size: the size does not change
-/// what the V3D does with a 4x depth/stencil source.
-#[test]
-fn answer_is_size_independent() {
-    for ds in FORMATS {
-        let a: Vec<_> = [(119, 131), (40, 40), (64, 64)].iter().map(|&(w, h)| ds_resolve(w, h, ds)).collect();
-        assert!(a.iter().all(|x| *x == a[0]), "{ds:#x}: {a:?}");
-    }
+sizes! {
+    depth24_stencil8: D24S8;
+    depth_component16: D16;
+    depth_component32f: D32F;
 }
