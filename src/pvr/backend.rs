@@ -7125,7 +7125,8 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         }
         /* the sampler's w axis is not used: the layer is an address, not a
          * coordinate (section 3.4) */
-        tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
+        let smp = tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
+        tex_desc_gather(w, smp);
         return;
     }
     if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
@@ -7234,7 +7235,15 @@ fn tex_lod_clamp(lod: f32) -> u32 {
 /// the levels allow. A negative bound is LOD 0, which GL's choice reads
 /// the same way (a LOD at most 0 magnifies). Mesa packs a Vulkan
 /// sampler's minLod and maxLod into the same two fields.
-fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Option<(f32, f32)>) {
+///
+/// Returns SAMPLER_WORD0 as packed into dwords 8 and 9, for
+/// [`tex_desc_gather`].
+fn tex_desc_sampler_lod(
+    w: &mut [u32],
+    t: &GlesTextureBind,
+    levels: u32,
+    lod: Option<(f32, f32)>,
+) -> csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
     w[12] = t.compare_op as u32;
     w[13] = shadow_filter_word(t, levels);
     let filter =
@@ -7262,32 +7271,62 @@ fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Op
         maxlod = maxlod.min(tex_lod_clamp(hi));
         minlod = tex_lod_clamp(lo).min(maxlod);
     }
-    let w0 = csb_pack!(
+    let smp = csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
+        /* LOD bias 0, minlod 0 but for a native volume's MIN_LOD */
+        dadjust: csb::ROGUE_TEXSTATE_DADJUST_ZERO_UINT,
+        minlod,
+        maxlod,
+        addrmode_u: tpu_addrmode(t.wrap_s),
+        addrmode_v: tpu_addrmode(t.wrap_t),
+        /* the third axis is sampled only by the native 3D texture; the
+         * 2D, emulated cube and array targets address inside one tall 2D
+         * image and never read it */
+        addrmode_w: if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
+            tpu_addrmode(t.wrap_r)
+        } else {
+            csb::ROGUE_TEXSTATE_ADDRMODE_CLAMP_TO_EDGE
+        },
+        magfilter: filter(t.linear_filter),
+        minfilter: filter(t.min_linear),
+        mipfilter: levels > 1 && t.mip_filter == 2,
+        ..Default::default()
+    };
+    let w0 = csb_pack!(ROGUE_TEXSTATE_SAMPLER_WORD0_pack, 2, smp);
+    w[8] = w0[0];
+    w[9] = w0[1];
+    smp
+}
+
+/// The gather sampler of a descriptor, dwords 16..19 (Mesa's
+/// `pvr_sampler_descriptor.gather_words`, pvr_common.h:198-202; what pco's
+/// `nir_load_smp_state_pco(.flags = tg4)` reads, pco_nir_tex.c:515-521), as
+/// Mesa builds it from the sampler's own words (pvr_arch_sampler.c:220-232):
+/// SAMPLER_WORD0 `smp` with `mipfilter` off and both filters LINEAR in
+/// dwords 16 and 17 -- its address modes, LOD clamps and bias are the
+/// sampler's -- and SAMPLER_WORD1 (dwords 10 and 11) copied to 18 and 19.
+///
+/// A PCF gather replaces the level and wants the raw 2x2 footprint at that
+/// one level whatever the bind's filters are: through the sampler's own
+/// words a `*_MIPMAP_*` bind hands the TPU its mipmap filter and POINT
+/// filters with the gather (docs/notes/pvr-pcf.md). Written for the native
+/// 2D array, whose mipmap PCF faulted on the AM62P (texture.shadow
+/// 2d_array linear_mipmap_*, pixel case PM1); every other texture type
+/// leaves the four dwords 0, as before.
+fn tex_desc_gather(w: &mut [u32], smp: csb::ROGUE_TEXSTATE_SAMPLER_WORD0) {
+    let g0 = csb_pack!(
         ROGUE_TEXSTATE_SAMPLER_WORD0_pack,
         2,
         csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
-            /* LOD bias 0, minlod 0 but for a native volume's MIN_LOD */
-            dadjust: csb::ROGUE_TEXSTATE_DADJUST_ZERO_UINT,
-            minlod,
-            maxlod,
-            addrmode_u: tpu_addrmode(t.wrap_s),
-            addrmode_v: tpu_addrmode(t.wrap_t),
-            /* the third axis is sampled only by the native 3D texture; the
-             * 2D, emulated cube and array targets address inside one tall 2D
-             * image and never read it */
-            addrmode_w: if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
-                tpu_addrmode(t.wrap_r)
-            } else {
-                csb::ROGUE_TEXSTATE_ADDRMODE_CLAMP_TO_EDGE
-            },
-            magfilter: filter(t.linear_filter),
-            minfilter: filter(t.min_linear),
-            mipfilter: levels > 1 && t.mip_filter == 2,
-            ..Default::default()
+            mipfilter: false,
+            minfilter: csb::ROGUE_TEXSTATE_FILTER_LINEAR,
+            magfilter: csb::ROGUE_TEXSTATE_FILTER_LINEAR,
+            ..smp
         }
     );
-    w[8] = w0[0];
-    w[9] = w0[1];
+    w[16] = g0[0];
+    w[17] = g0[1];
+    w[18] = w[10];
+    w[19] = w[11];
 }
 
 /// Sampler meta word 1 (dword 13, Mesa's PCO_SAMPLER_META_RSVD0, which no
@@ -9115,7 +9154,8 @@ fn stage_sampler_count(sh: Option<&ShcShader>) -> u32 {
 /// texture directly, with no uniform reflection). Each slot gets the named
 /// texture for its binding, or a 1x1 black texture (the zeroed border page)
 /// so a stray sample never faults. Descriptor words: image 0..3, image meta
-/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19 (unused).
+/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19 (the
+/// native 2D array's, [`tex_desc_gather`]; 0 otherwise).
 fn build_desc_block(
     b: &mut Backend,
     sh: Option<&ShcShader>,

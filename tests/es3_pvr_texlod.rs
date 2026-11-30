@@ -138,7 +138,13 @@ fn min_and_max_lod_reach_the_sampler() {
             let w = texture_descriptor(&t);
             assert_eq!(lods(&w), (96, 208), "{name} compare {compare}");
             assert_eq!(w[0..8], before[0..8], "{name}: the image words stay");
-            assert_eq!(w[10..], before[10..], "{name}: the rest stays");
+            assert_eq!(w[10..16], before[10..16], "{name}: the rest stays");
+            assert_eq!(w[18..], before[18..], "{name}: the rest stays");
+            /* the gather sampler (16, 17; the native array's, 0 elsewhere)
+             * keeps the sampler's clamp, as Mesa's does */
+            let gather = [w[16], w[17]];
+            assert!(gather == [0, 0] || lods(&[0, 0, 0, 0, 0, 0, 0, 0, w[16], w[17]]) == (96, 208), "{name}");
+            assert_eq!(gather == [0, 0], before[16..18] == [0, 0], "{name}");
             /* the words are TexLod's, spelled out */
             let l = TexLod { min_lod: 1.5, max_lod: 3.25, ..TexLod::DEFAULT };
             assert_eq!(w, texture_descriptor_lod(&bind_with_compare(ty, compare), &l), "{name}");
