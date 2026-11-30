@@ -58,9 +58,9 @@ unsafe extern "C" fn b_ok() -> i32 {
 static SEEN: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
 /// Records the targets of each draw; a clear fills every target it names
-/// (all of them, or those in `clear_target_mask`) with the clear colour in the target's layout (unorm bytes for a colour
-/// surface, the raw 32-bit values for an integer one), rows at the
-/// pair-padded pitch.
+/// (all of them, or those in `clear_target_mask`) with the clear colour in
+/// the target's layout (unorm bytes for a colour surface, the raw 32-bit
+/// values for an integer one), rows at the pair-padded pitch.
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
     let n = d.num_targets.max(1) as usize;
@@ -176,6 +176,9 @@ fn context() -> MutexGuard<'static, ()> {
             assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
         }
     });
+    // Every test runs at four targets, whatever an earlier one left behind.
+    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    assert_eq!(backend::draw_targets(), 4, "four-target stand-in");
     // SAFETY: plain GL calls.
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -374,37 +377,32 @@ fn mip_level_1_as_attachment_3() {
     release(fb, low, &[m]);
 }
 
-/// Level 1 of a cube face, a level of a cube map beside a face-0 colour on
-/// slot 3 of a second framebuffer: level 0 of the same face and the other
-/// faces' level 1 stay zero.
+/// Level 1 of a two-level cube map's face as attachment 3, for three faces
+/// (a fresh cube each): level 0 of every face and level 1 of the five other
+/// faces stay zero.
 #[test]
 fn cube_face_mip_level_1_as_attachment_3() {
     let _g = context();
-    let c = cube(2);
     for face in [0u32, 3, 5] {
         let tgt = GL_TEXTURE_CUBE_MAP_POSITIVE_X + face;
+        let c = cube(2);
         let (fb, low) = fbo(c, tgt, 1);
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "face {face} level 1");
-        assert_eq!(param(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE), tgt as GLint);
-        assert_eq!(param(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL), 1);
+        assert_eq!(param(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE), tgt as GLint, "face query, face {face}");
+        assert_eq!(param(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL), 1, "level query, face {face}");
         clear_all();
+        for s in 0..3 {
+            assert!(uniform(&read_slot(s, W), BYTES[s as usize]), "face {face}: slot {s}");
+        }
         assert!(uniform(&read_slot(3, W), BYTES[3]), "face {face}: slot 3");
         for other in 0..6 {
             let t = GL_TEXTURE_CUBE_MAP_POSITIVE_X + other;
-            let l1 = read_image(c, t, 1, W);
-            let l0 = read_image(c, t, 0, BIG);
-            assert!(uniform(&l0, [0; 4]), "face {face}: face {other} level 0 must not change");
-            if other == face {
-                assert!(uniform(&l1, BYTES[3]), "face {face}: the attached level");
-            } else if other < face || face == 0 || other > face {
-                // Faces cleared in an earlier iteration keep their colour.
-                assert!(uniform(&l1, BYTES[3]) || uniform(&l1, [0; 4]), "face {face}: face {other} level 1");
-            }
+            assert!(uniform(&read_image(c, t, 0, BIG), [0; 4]), "face {face}: face {other} level 0 must not change");
+            let want = if other == face { BYTES[3] } else { [0; 4] };
+            assert!(uniform(&read_image(c, t, 1, W), want), "face {face}: face {other} level 1");
         }
-        release(fb, low, &[]);
+        release(fb, low, &[c]);
     }
-    // SAFETY: name made above.
-    unsafe { glDeleteTextures(1, &c) };
 }
 
 /// Re-attaching a slot to another image while its glClearBuffer is still
@@ -443,7 +441,7 @@ fn face_colour(face: u32) -> [u8; 4] {
 /// it lands on the last face only (faces 0-4 read zero); the same on
 /// attachment 0 is the control below.
 #[test]
-#[ignore = "defect: a glClearBuffer pending when glFramebufferTexture2D re-attaches the slot lands on the new attachment, not the old (src/gl/draw.rs pending clear, flushed at draw/read-back only)"]
+#[ignore = "defect: a glClearBuffer pending when glFramebufferTexture2D (src/gl/framebuffer.rs) re-attaches the slot lands on the new image, not the old; glFramebufferTexture2D does not call draw::flush_pending_clear (src/gl/draw.rs); slot 0 alike"]
 fn faces_cleared_in_turn_stay_apart() {
     let _g = context();
     let got = clear_then_reattach(3);
@@ -453,8 +451,9 @@ fn faces_cleared_in_turn_stay_apart() {
 }
 
 /// The same sequence on attachments 0 and 3, mostly recorded: it shows whether
-/// the defect above is slot-3 specific (it is not: both lose faces 0-4). It asserts only what holds on both
-/// today: the last face has its colour.
+/// the defect above is slot-3 specific (it is not: both lose faces 0-4 at
+/// bb51b3aa). It asserts only what holds on both today: the last face has its
+/// colour.
 #[test]
 fn reattach_after_a_clear_last_face_is_right_on_slot_0_and_3() {
     let _g = context();
