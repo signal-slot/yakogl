@@ -38,7 +38,7 @@ Portable GL ES 2.0 state machine that records into `struct gl_context`
 | `gl/tf.rs`, `gl/tf_capture.rs` | Transform feedback: the objects, bindings and begin/pause/resume state, and the CPU capture ("Transform feedback" below). |
 | `gl/names.rs`   | Object names past the fixed pools ("Object names past the pools" below). |
 | `gl/etc1.rs`    | ETC1 decoded on the CPU for a back end whose texture unit has none. |
-| `gl/native_cube.rs`, `gl/native_array.rs`, `gl/native_vol.rs` | The PowerVR's native cube map (`pvr_native_cube`, default off), 2D array (`pvr_native_array`) and 3D texture (`pvr_native_3d`, default off): twiddled copies the TPU samples as its own type. |
+| `gl/native_cube.rs`, `gl/native_array.rs`, `gl/native_vol.rs` | The PowerVR's native cube map (`pvr_native_cube`), 2D array (`pvr_native_array`) and 3D texture (`pvr_native_3d`), each default on: twiddled copies the TPU samples as its own type. |
 | `gl/es3_level_tests.rs`, `gl/es3_format_tests.rs` and the other `*_tests.rs` | Host unit tests of the modules above, compiled into the crate under `cfg(test)`. |
 | `gl/etc2.rs`, `gl/etc2_store.rs` | ETC2/EAC decoding and the stored texels of the formats decoded at upload (`docs/notes/etc2-eac.md`). |
 | `gl/float_pack.rs` | Half-float and R11F_G11F_B10F conversions for `glReadPixels` and uploads. |
