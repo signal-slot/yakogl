@@ -137,8 +137,8 @@ RULES = [
      "texture-failure-map.md 2.1 (vertex)", "texture fetch from the vertex shader"),
     ("T-MIPMAP", {F}, r"^texture\.mipmap\.", None, "known",
      "texture-failure-map.md 2.1 (mipmap.3d)", "3D mip selection, bias on 3D, NPOT levels"),
-    ("T-SWIZZLE", {F}, r"^texture\.swizzle\.", None, "open",
-     "texture-failure-map.md 2.1 (swizzle)", "sampler swizzle state; not format-bound"),
+    ("T-SWIZZLE", {F}, r"^texture\.swizzle\.", None, "known",
+     "docs/notes/pvr-tex-swizzle-es3.md (fixed by 2df189df)", "swizzle not in the texture state at ad2b5ed; 83/83 pass at b25997e4"),
 
     # --- vertex_arrays
     ("VA", {F}, r"^vertex_arrays\.single_attribute\.", None, "open",

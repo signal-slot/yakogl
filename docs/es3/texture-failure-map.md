@@ -99,7 +99,7 @@ number for this subgroup. `RES` = `tools/cts/RESULTS.md`. Sources are
 | `shadow.cube` | 144 | same, pooled in 432 | same | same, `:1093` | `samplerCubeShadow` | pvr-shadow; sized-formats-gl |
 | `shadow.2d_array` | 144 | same, pooled in 432 | same; plus RES row "(shadow, 15dde808)": 2d_array fails 18 of 24 per filter even with NEAREST | same, `:1124` | `sampler2DArrayShadow`: stacked-image sampling | pvr-shadow; pvr-2darray; sized-formats-gl |
 | `size.2d` / `size.cube` | 36 / 42 | pooled in image 19f above (≤ 137 with mipmap); no message names `size` | none recorded | `es3fTextureSizeTests.cpp:346-` (formats l8, rgba4444, rgba5551, rgba8888 `:378`) | texture sizes up to 2048 | none recorded |
-| `swizzle.single_channel` / `multi_channel` | 20 / 63 | pooled in image 20 (specification+swizzle+units+vertex, **raw 1,518**); RES §1r names `texture.swizzle` among the "Image comparison failed" (675) groups | "Image comparison failed" | `es3fTextureSwizzleTests.cpp:240-` (formats alpha, luminance, luminance_alpha, r8, rg8, rgb8, rgba8 only; `GL_TEXTURE_SWIZZLE_{R,G,B,A}` x red/green/blue/alpha/zero/one) | the sampler swizzle state of 8-bit formats; no ES 3.0 sized format is needed | **none** (not format-bound; cause unknown) |
+| `swizzle.single_channel` / `multi_channel` | 20 / 63 | pooled in image 20 (specification+swizzle+units+vertex, **raw 1,518**); RES §1r names `texture.swizzle` among the "Image comparison failed" (675) groups | "Image comparison failed" | `es3fTextureSwizzleTests.cpp:240-` (formats alpha, luminance, luminance_alpha, r8, rg8, rgb8, rgba8 only; `GL_TEXTURE_SWIZZLE_{R,G,B,A}` x red/green/blue/alpha/zero/one) | the sampler swizzle state of 8-bit formats; no ES 3.0 sized format is needed | fixed by `2df189df`: 83/83 pass on the AM62P at b25997e4 (`docs/notes/pvr-tex-swizzle-es3.md`) |
 | `units.{2,4,8,all}_units` | 159 | pooled in image 20; named among the "Image comparison failed" groups | "Image comparison failed" | `es3fTextureUnitTests.cpp:1192-` (format list `:87-93`: **all** ES 3.0 colour formats including rgba32i/ui, r8i, rgb10_a2ui, r11f_g11f_b10f) | several bound textures of mixed type per draw | sized-formats-gl and formats-pvr for the format list; the rest unknown (**none** recorded) |
 | `vertex.2d` / `.cube` | 39 / 39 | pooled in image 20; named among the "Image comparison failed" groups | "Image comparison failed" | `es3fVertexTextureTests.cpp:1972-` (groups `:1983-1998`) | `texture2D`/`textureCube` from the vertex shader | none recorded |
 | `vertex.2d_array` | 39 | pooled in image 20 | same | `es3fVertexTextureTests.cpp:1363` (`sampler2DArray` in the vertex shader) | array fetch from the vertex shader | pvr-2darray (a reading: the same stacked-image sampling) |
@@ -312,8 +312,8 @@ Counts are the best the repository gives (raw upper bounds unless marked).
    12 `_npot` 3D ones (tex3d-levels). The rest: no cause recorded.
 5. **`mipmap.3d.bias`: 4**, the selector refusal "a bias on a ND texture" - no
    item (shaderc; not part of pvr-shadow).
-6. **`swizzle`: no item at all** (83 cases; the failures, if any, are inside
-   the pool in 1).
+6. **`swizzle`: fixed.** 83/83 pass on the AM62P at b25997e4 since
+   `2df189df` (`docs/notes/pvr-tex-swizzle-es3.md`).
 
 The mustpass-exact figures are few: `format` 334, `shadow` 432, `wrap` 0, and
 the group total 2,612. Everything else needs the host dEQP run

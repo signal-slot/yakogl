@@ -145,9 +145,11 @@ the three); `tests/es3_pvr_swizzle.rs` of 4.1 was run at the tip.
 None for this group. Follow-ups outside this note's files:
 
 - `tools/cts/am62p-notpass-causes.py`: the T-SWIZZLE rule matches no line of
-  the current TSV and still says `open`. It can become `known` with the
-  document `docs/notes/pvr-tex-swizzle-es3.md (fixed by 2df189df)`, as K2's
-  rule does, so a regression would be sorted under a documented cause.
+  the current TSV. It is now `known` with the document
+  `docs/notes/pvr-tex-swizzle-es3.md (fixed by 2df189df)`, as K2's rule is,
+  so a regression would be sorted under a documented cause.
+  `docs/es3/texture-failure-map.md` points its swizzle row and open item 6
+  here.
 - Not covered by dEQP's group and not checked here: a swizzle on the other
   PowerVR texture kinds (cube, 2D array, 3D slice grid and native 3D,
   integer and float classes, a depth texture). `compose_tex_swizzle` runs
