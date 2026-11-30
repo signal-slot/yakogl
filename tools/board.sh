@@ -235,6 +235,13 @@
 #      from next_offset loses nothing. Bytes appended before step 2's capture
 #      starts are skipped, so the loop may begin at once.
 #   4. wait for board.sh's verdict line and exit code as for a bridge run.
+# BOARD_CONSOLE_LOG=<path> (pi5 only) names the same mode: board.sh then runs
+# as with BOARD_UART=file:<path>, whatever BOARD_UART or PI5_UART say, so a
+# task that leases the console but has no BOARD_UART can make a record. No
+# UART or bridge is opened; the file is followed for the end line (BOARD_END_RE,
+# else the pi5 default) within the run's bound (RUN_BOUND), and meta.txt adds
+# console_via=the farm's console connection (BOARD_CONSOLE_LOG). Unset or empty:
+# nothing changes. Other boards ignore it (x2 has X2_CONSOLE_LOG).
 #
 # "tree" runs a table of images one after the other (resumable: a row whose
 # run directory has an INDEX.txt is skipped), then tallies. The table is one
@@ -363,6 +370,9 @@
 #                      boot), am62p kexec-dev 1500/600, imx8mp and x2 kexec-dev
 #                      1500 in all; nanopc-t6: not read, the runner's bound is
 #                      the image's own, from its watchdog marker)
+#   BOARD_CONSOLE_LOG  pi5 run and probe: the console file the session agent fills from
+#                      the leased console's MCP; the same as BOARD_UART=file:<path>,
+#                      and it wins over BOARD_UART ('The pi5 console file' above)
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -407,6 +417,8 @@ usage() {
     sed -n '7,19p' "$SELF" >&2
     echo "   pi5 with a leased console (the bridge answers busy): BOARD_UART=file:<path>, fed by" \
         "tools/console_unescape.py from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
+    echo "   pi5 without BOARD_UART: BOARD_CONSOLE_LOG=<path> is the same file mode (no UART opened; the end line" \
+        "and RUN_BOUND as usual; the record notes the farm's console connection)" >&2
     exit 2
 }
 [ $# -ge 2 ] || usage
@@ -527,6 +539,8 @@ pi5)
     LEGACY_RE=$END_RE_DEFAULT
     BOARD_HOST=${BOARD_HOST:-${PI5_HOST:-}}
     BOARD_UART=${BOARD_UART:-${PI5_UART:-}}
+    # BOARD_CONSOLE_LOG: the console file mode without BOARD_UART (header)
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
     UART_VAR=PI5_UART
     BOARD_END_RE=${BOARD_END_RE:-}
     # no HDMI timings: cmdline.txt carries video= for the capture device, and
@@ -829,6 +843,9 @@ console_file_start() {
     meta console_capture file
     meta console_file_start "$(date '+%F %T') offset $CF_OFF"
     meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte $CF_OFF: console.raw; console.txt derived, stamped when board.sh read it"
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+        meta console_via "the farm's console connection (BOARD_CONSOLE_LOG, filled from the leased console's MCP)"
+    fi
 }
 
 # console_from_file [final]: the file's bytes since the last call appended to
