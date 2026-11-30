@@ -25,7 +25,7 @@
 //! No pass may show state of another pass. The frame is repeated, with the FBO
 //! texture kept and with it re-created, to catch stale per-program state.
 //!
-//! Not a tools/check.sh row (a later check-rows item adds it).
+//! A tools/check.sh row of its own (plan #395's coverage rows).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_program_switch
@@ -36,7 +36,7 @@
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
+use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::buffer::glBindBuffer;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
