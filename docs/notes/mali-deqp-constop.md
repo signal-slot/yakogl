@@ -904,3 +904,62 @@ have moved since it was written. `:61` (terrain fs 1637) now stops at
 (`nir_fs.rs:1053`) declines two folds, and the walk takes another path. `:27` (effect2d 3c3d) stops at the texture look-up rule.
 `gm2_arithconst_3/4` (`tests/mali_arith_const.rs`) are byte-equal at the
 tip.
+
+## 12. The libm calls of constants (lower-constfold-rest, at 0f179a05)
+
+**Item lower-constfold-rest, plan #377, from spike-constop-nonfinite.**
+Three of the item's five families already matched at `0f179a05`: the
+fp16 `rcp` folds (`deqp_cfold2_zero_operand_rcp16`, `_const_other_rcp16`,
+`_random_mixed_rcp16`) and `deqp_vsconst_fsdiv_highp_mat2`, `_mat3`. The
+rest were the transcendental calls of constants in a highp fragment shader.
+
+**Cause.** The GLSL front end of Mesa folds `log2`, `exp2`, `pow`, `exp`,
+`log` and `atan` of constant arguments once, with the C library at fp32
+(`mesa_fold::fold_glsl`, `docs/notes/mali-libm-fold.md` 1.1). Our front end
+expands them first (builtin_call.rs: `pow(x, y)` as `exp2(y * log2(x))`,
+`exp(x)` as `exp2(x * LOG2_E)`, `log(x)` as `log2(x) * LN_2`, `atan` as a
+polynomial with a sign fix-up) and the fragment walk folded each operation.
+That rounds more than once: `pow(1.7, 3.5)` is `0x40ccfc0f` in Mesa,
+`0x40ccfc0e` op by op; `atan(2.0)` is `0x3f8db70d`, the polynomial
+`0x3f8db716`. Before this item the walk refused the expansion with
+`ConstantFold` or `ArithConstant`.
+
+**What landed.** `nir_fs.rs`:
+
+- `libm_call` recognises, per lane, a highp `Flog2` of a constant, an
+  `Fexp2` of a constant, of `fmul(y, flog2(x))` (pow) or of
+  `fmul(x, LOG2_E)` (exp), and `fmul(flog2(x), LN_2)` (log). The fragment
+  walk's ALU arm folds the whole call with `fold_glsl` when every lane is
+  such a call of zero or normal constants; a result that is not zero or a
+  normal float stays `ConstantFold`.
+- In the `atan_sign` arm, when every lane of `x` is a zero or normal
+  constant, the lane is `atanf(x)` through `fold_glsl(Libm::Atan, ..)`
+  instead of the `iand`/`ior` sign fix-up of the folded polynomial.
+
+**Tests moved.** `tests/mali_deqp_cfold2.rs`:
+`const_call_transcendental_log2`, `_pow`, `_atan` are byte-equal and
+un-ignored (`MATCHED`). `tests/mali_deqp_arith.rs`:
+`constexpr_fexp2_fs_highp` (8 cases of
+`shaders.constant_expressions.builtin_functions.exponential.exp2_float_fragment`)
+is byte-equal (`LOWERED`). `tests/mali_deqp_newtext.rs`: the pin of
+`ftl_struct_in_array_both` moves to "an integer or boolean value"; that
+move came with an earlier lowering on the tip, not with this fold.
+
+**glmark2 verdicts: none moved.** `mali_glmark2_corpus` passes against the
+corpus of `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb), and
+`MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
+byte-identical.
+
+**Left:**
+
+| Reference | Stops at | What it needs |
+|---|---|---|
+| `deqp_arith_constexpr_flog2_vs_highp`, `_fexp2_vs_highp` | `Arithmetic` (vertex walk, `nir.rs`) | the vertex walk still refuses `Flog2`/`Fexp2`/`Fpow` of a constant; the same `fold_glsl` per call applies there (plan #367's vertex ARITH or a new item) |
+| `deqp_vsconst2` atan of 0.0 (three tests) | `ConstantFold` (the fp16 `rcp(0)` of a mediump `atan`) | `fold_rcp16(±0)` = ±inf, item lower-rcp16-zero |
+| `deqp_constop_ce_atan_separate_fs` | `ArithConstant` | unchanged pin (this item leaves `tests/mali_deqp_constop*.rs` alone). It is the two-argument `atan(-1.0, -1.0)`, whose expansion meets the `ffma` by ±1.0 rule before the fold of this section; an `atan2f` fold of the two constants would apply |
+
+`MaliError::Fp16Inexact`'s doc comment ("an inexact colour ... constant of a
+highp shader") and the "inexact fp16 rcp" wording in
+`docs/notes/mali-deqp-vsconst.md` and `mali-deqp-cfold2.md` are slightly
+stale. The message strings stay as they are because
+`mali-family-refusals.txt` pins them.

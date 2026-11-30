@@ -46,6 +46,7 @@ use crate::gl::consts::{
 };
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{self, AluOp, Es100Tex, IoKind, IoSlot, Module, Node};
+use crate::shaderc::online::mesa_fold;
 
 /// The vectorised operations and operands of the colour: a pair node is
 /// named by a `u8` ([`P::Op`]), so up to 255 (case 166's sixteen look-ups
@@ -5123,6 +5124,24 @@ impl<'s> Fs<'s> {
         {
             return Err(MaliError::ArithConstant);
         }
+        /* `log2`, `exp2`, `pow`, `exp` and `log` of constants: the GLSL
+         * front end folds the call with the C library at fp32
+         * ([`libm_call`]), once, where the op-by-op fold of our expansion
+         * rounds three times (`pow(1.7, 3.5)`: 0x40ccfc0f, op by op
+         * 0x40ccfc0e; deqp_cfold2_const_call_transcendental_*,
+         * deqp_arith_constexpr_fexp2_fs_highp). A result that is not zero or
+         * a normal float has no reference */
+        if (0..w).any(|i| libm_call(m, a, srcs, vals, i).is_some()) {
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (f, x, y) = libm_call(m, a, srcs, vals, i).ok_or(MaliError::ConstantFold)?;
+                let r = mesa_fold::fold_glsl(f, x, y).to_bits();
+                if !nir::plain(r) {
+                    return Err(MaliError::ConstantFold);
+                }
+                *o = Val::Const(r);
+            }
+            return Ok(out);
+        }
         /* atan's sign fix-up: the front end's `fabs(t) * fsign(x)`
          * (builtin_call.rs `atan`, whose `t` is `ffma(fabs(u), res,
          * bias)`) is Mesa's `nir_copysign(t, x)` (nir_builtin_builder.h:
@@ -5135,6 +5154,25 @@ impl<'s> Fs<'s> {
             let at = |s: ir::Src, c: u8| {
                 vals.get(s.val.0 as usize).map_or(Val::Undef, |v| v[s.swizzle[c as usize & 3] as usize & 3])
             };
+            /* `atan` of a constant: the GLSL front end's `atanf` of the
+             * argument (deqp_cfold2_const_call_transcendental_atan's
+             * 0x3f8db70d, where the polynomial folded op by op gives
+             * 0x3f8db716) */
+            let konst = |i: usize| match at(x, srcs[1].swizzle[i]) {
+                Val::Const(c) if nir::plain(c) => Some(f32::from_bits(c)),
+                _ => None,
+            };
+            if (0..w).all(|i| konst(i).is_some()) {
+                for (i, o) in out.iter_mut().enumerate().take(w) {
+                    let c = konst(i).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let r = mesa_fold::fold_glsl(mesa_fold::Libm::Atan, c, 0.0);
+                    if !nir::plain(r.to_bits()) {
+                        return Err(MaliError::ConstantFold);
+                    }
+                    *o = Val::Const(r.to_bits());
+                }
+                return Ok(out);
+            }
             for i in 0..w {
                 let sign = self.op32(Alu::Iand, [at(x, srcs[1].swizzle[i]), Val::Const(0x8000_0000), u], id)?;
                 let mag = self.op32(Alu::Iand, [at(t, srcs[0].swizzle[i]), Val::Const(0x7fff_ffff), u], id)?;
@@ -6977,9 +7015,7 @@ fn walk_kept_loop(
              * fragment shader 3678, gm2_intloop_uniform_fs, `U16_TO_U32`
              * copies, plan #367's) has no reference here */
             let v = match v {
-                Val::Const(k) if bits == 16 => {
-                    Val::Const(u32::from(crate::shaderc::online::mesa_fold::f32_to_f16(f32::from_bits(k))))
-                }
+                Val::Const(k) if bits == 16 => Val::Const(u32::from(mesa_fold::f32_to_f16(f32::from_bits(k)))),
                 _ if bits == 16 => return Err(MaliError::LoopMediump),
                 _ => v,
             };
@@ -9532,6 +9568,67 @@ fn sampler_array_element(m: &Module<'_>, b: u8) -> bool {
     m.uniforms
         .iter()
         .any(|u| u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK && b > u.binding && b - u.binding < u.array_len)
+}
+
+/// Lane `i` of IR source `s` of a value whose lanes are `vals`, when it
+/// is a zero or normal float constant.
+fn const_lane(vals: &[[Val; 4]], s: ir::Src, i: usize) -> Option<f32> {
+    match vals.get(s.val.0 as usize)?[s.swizzle[i & 3] as usize & 3] {
+        Val::Const(c) if nir::plain(c) => Some(f32::from_bits(c)),
+        _ => None,
+    }
+}
+
+/// Lane `i` of the highp IR operation `a` as the libm call the GLSL front
+/// end folds when its arguments are constants: builtin_call.rs expands
+/// `pow(x, y)` as `exp2(fmul(y, log2(x)))`, `exp(x)` as `exp2(fmul(x,
+/// LOG2_E))` and `log(x)` as `fmul(log2(x), LN_2)`; `log2` and `exp2` are
+/// their own. Mesa's folder computes the call once at fp32
+/// (`mesa_fold::fold_glsl`, docs/notes/mali-libm-fold.md 1.1). Some((f, x,
+/// y)) of the call and its operands; None when a source is no constant or
+/// the operation no such call. The inner `log2` and `fmul` of an
+/// expansion fold too: their constants are read by nothing else.
+fn libm_call(
+    m: &Module<'_>,
+    a: AluOp,
+    srcs: &[ir::Src; 3],
+    vals: &[[Val; 4]],
+    i: usize,
+) -> Option<(mesa_fold::Libm, f32, f32)> {
+    use mesa_fold::Libm;
+    let def = |s: ir::Src| match m.def(s.val) {
+        Some(ir::Op::Alu(op, ss)) => Some((*op, *ss)),
+        _ => None,
+    };
+    /* the lane of an inner operation's source read through the outer
+     * source's swizzle */
+    let inner = |s: ir::Src, t: ir::Src| const_lane(vals, t, s.swizzle[i & 3] as usize);
+    let is = |x: Option<f32>, k: f32| x.is_some_and(|x| x.to_bits() == k.to_bits());
+    match a {
+        AluOp::Flog2 => Some((Libm::Log2, const_lane(vals, srcs[0], i)?, 0.0)),
+        AluOp::Fexp2 => match def(srcs[0]) {
+            Some((AluOp::Fmul, [p, q, _])) => {
+                if let Some((AluOp::Flog2, [x, ..])) = def(q) {
+                    let xl = const_lane(vals, x, q.swizzle[srcs[0].swizzle[i & 3] as usize & 3] as usize)?;
+                    return Some((Libm::Pow, xl, inner(srcs[0], p)?));
+                }
+                if is(inner(srcs[0], q), core::f32::consts::LOG2_E) {
+                    return Some((Libm::Exp, inner(srcs[0], p)?, 0.0));
+                }
+                Some((Libm::Exp2, const_lane(vals, srcs[0], i)?, 0.0))
+            }
+            _ => Some((Libm::Exp2, const_lane(vals, srcs[0], i)?, 0.0)),
+        },
+        AluOp::Fmul => {
+            let (AluOp::Flog2, [x, ..]) = def(srcs[0])? else { return None };
+            if !is(const_lane(vals, srcs[1], i), core::f32::consts::LN_2) {
+                return None;
+            }
+            let xl = const_lane(vals, x, srcs[0].swizzle[i & 3] as usize)?;
+            Some((Libm::Log, xl, 0.0))
+        }
+        _ => None,
+    }
 }
 
 /// The sources `t` and `x` of atan's `fabs(t) * fsign(x)`, `t` the
