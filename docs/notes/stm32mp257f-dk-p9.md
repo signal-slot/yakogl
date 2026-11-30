@@ -8,9 +8,11 @@ i.MX8MP's failures, and the line-width decision Q11 (`:890`). The DK's first
 triangle has run on the board (`docs/notes/stm32mp257f-dk-bringup.md:696`,
 2026-11-23). **Status: both suites and the Q11 board test have run on the board
 (2026-11-24), all from origin/main `a5f1dc8e`, and the gl_test set again on
-2026-11-25 from origin/main `670913e1`, timed; results in section 6. Sections
-1-5 are the procedure as written beforehand; section 6 corrects what the runs
-showed.**
+2026-11-25 from origin/main `670913e1`, timed. The dEQP-GLES2 list-shard sweep
+from origin/main `66fcaa3a` is complete (138 shards, 2026-11-25 to 2026-11-30):
+the P9 result, its diff against the i.MX8MP and the per-shard times are in
+section 6, "The full sweep". Sections 1-5 are the procedure as written
+beforehand; section 6 corrects what the runs showed.**
 
 Citations are `file:line` on the tree this note was written on. The VK-GL-CTS
 facts (section 4) are from the CTS source on its `main` branch, read for this
@@ -344,11 +346,20 @@ checks and a failure of any is a defect in the emulation.
 - Run order: gl_test regression set (section 2, 3), then the dEQP shards.
 - The 17 wide-line names stay out of the first sweep (exclude file) and come
   back after step (1) of the recommendation.
-- Not verified when this was written: the DK's hardware behaviour for wide
-  lines; whether the 49 default gl_test cases finish inside the 100 s
-  lifetime (answered in section 6: 14.4 s of 100 s for all 50); the time per
-  dEQP shard on the DK; the `state_query.floats.aliased_line_width_range_*`
-  checks.
+- Not verified when this was written, and what section 6 answered: the DK's
+  hardware behaviour for wide lines (answered: a line is as wide as asked up
+  to 16 px, Q11 option A with the range [1, 16]); whether the 49 default
+  gl_test cases finish inside the 100 s lifetime (answered: 14.4 s of 100 s
+  for all 50); the time per dEQP shard on the DK (answered: 2.7 to 413.3 s of
+  the 600 s lifetime, "The full sweep").
+- Still not verified: the `state_query.floats.aliased_line_width_range_*`
+  checks (not read in the CTS source); the 21 excluded names in the
+  list-shard sweep (they ran only in the `a5f1dc8e` Q11 shard; they come back
+  with the Q11 follow-up); the cause of the DK-only failures (a source study,
+  not board-confirmed); why the colour-texture shard 117 takes 413 s; per-case
+  times (the serial capture has no time stamps); and a judge verdict line for
+  the shard logs other than shard 116's (their `deqp:` lines are the
+  console's own text, but the logs carry the runner's blind line only).
 - A finished DK row replaces the current text in `tools/cts/RESULTS.md` and
   `tools/cts/STATUS.md` (CLAUDE.md) and gets an issue update on #1281 and #7;
   the Q11 decision goes back into the pre-study's Q11 row.
@@ -456,7 +467,7 @@ Failure classes (observed, not root-caused):
 - NotSupported: negative_api compressedtexsubimage2d 9, multisample 16,
   clip_control 8, msrtt 1.
 
-### dEQP-GLES2 list-shard sweep at `66fcaa3a` (six slices, in progress)
+### dEQP-GLES2 list-shard sweep at `66fcaa3a` (six slices, complete)
 
 The sweep is run again from a flat case list. It uses one image from origin/main
 `66fcaa3a` for all six slices, `mp2-deqp-shards.py --budget-ms 12500`,
@@ -517,7 +528,7 @@ replaces it.
   wrap 15): the colour-texture class (b). Image time 2.7 to 65.9 s (shard 116, run again on 2026-11-30 with its
   verdict from `judge` over the console), except
   shard 117 (125 `texture.filtering.2d` cases, 125 of 125 Fail) at 413.3 s, 68.9 % of the 600 s lifetime and
-  the longest shard of the sweep so far; its return took 474 s (the other
+  the longest shard of the sweep; its return took 474 s (the other
   shards 46 to 122 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
   at <n> ms`, and `times.tsv` has the rows. Each shard's per-case lines were
   read from the serial console (the farm's serial tool saves the capture
@@ -574,6 +585,109 @@ forecast still owes belongs to slice 6, where the class (b)
 texture groups sit whole: `texture.filtering.2d` 136, `texture.filtering.cube`
 112, `texture.size` 80, `texture.wrap` 58, `texture.format` 32,
 `texture.mipmap` 66 new (484 of the 1,496), plus 12 shared mipmap names.
+
+### The full sweep (slices 1-6): the P9 dEQP-GLES2 result
+
+All 138 shards of the list-shard sweep, built from `66fcaa3a` (origin/main;
+the slice 2, slice 6 and shard 116 images are rebuilds at the same commit, the
+same size and footprint), stage 1 VK-GL-CTS `93bca01861b0`. Records
+`records/stm32mp257f-dk/20261125-1736-shard-0000-b1f62b39` through
+`20261128-0708-shard-0137-fd9f2dea`, one per shard
+(`<YYYYMMDD-HHMM>-shard-NNNN-<sha8>`), and `20261130-0700-shard-0116-b2a67664`
+for shard 116's rerun; the logs are `tools/cts/log/2026-11-mp2-gles2-p9/s1` to
+`s6`.
+
+**17,144 cases, 17,144 with a result: Pass 15,717, Fail 1,360, NotSupported
+34, QualityWarning 33, no other status, 0 without a result.** The i.MX8MP's
+row at `0fbe61a3` is 17,318 Pass, 0 Fail, 34 NotSupported, 19 other over
+17,371 cases begun (its patterns run 206 cases outside the list; the DK's
+list run leaves out the 21 Q11 names).
+
+```sh
+python3 -I tools/cts/mp2-p9-diff.py tools/cts/log/*-mp2-gles2-*/s*/shard-*.log   # exit 1 (new > 0)
+python3 -I tools/cts/mp2-p9-diff.py --report-only tools/cts/log/*-mp2-gles2-*/s*/shard-*.log   # exit 0
+```
+
+Both print the same classes and the same last line; with
+`--exclude=tools/cts/mp2-deqp-gles2-exclude.txt` the line gains `, excluded 21`:
+
+`mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0`
+
+- **shared 12**: `texture.mipmap.cube.generate.{l8_fastest, la88_fastest}`
+  and `{rgb565, rgb888, rgba4444, rgba5551, rgba8888}_{fastest, nicest}`,
+  which Fail on the DK and are in the i.MX8MP's failing column (among its 19
+  "other", warnings there).
+- **new 1,348**, every one in a known class, none unclassified:
+  class (a) fragment and vertex arithmetic 874 (slices 2-5: the
+  `shaders.*` groups, `random` 359 of them, `binary_operator` 102, `indexing`
+  70, `common_functions` 65, `swizzles` 63, `unary_operator` 58,
+  `constant_expressions` 40, `matrix` 30, `exponential` 22, `sequence` 21,
+  `geometric` 14, `angle_and_trigonometry` 14, `functions` 13,
+  `conversions` 9, `selection` 3, `struct` 2, `builtin_variable` 1,
+  `algorithm` 1, less the 13 `random.texture` names counted under (b));
+  class (b) colour texture 460 (`texture.filtering` 248, `texture.size` 74,
+  `texture.mipmap` 66, `texture.format` 32, `texture.wrap` 15, the 12
+  `fbo.render.color.mix_*` of slice 1 and the 13
+  `shaders.random.texture.fragment.*` of slice 5); class (c)
+  `fragment_ops.interaction.basic_shader` 14. 874 + 460 + 14 = 1,348.
+- **fixed 5**, read with section 3's Q11 caveat: none of the five is a
+  wide-line name (all 21 of those are excluded, so none can turn
+  NotSupported here), and none is a NotSupported. They are
+  `rasterization.interpolation.basic.{line_strip, lines}`,
+  `rasterization.interpolation.projected.lines` and
+  `texture.mipmap.cube.generate.a8_{fastest, nicest}`, all five
+  **QualityWarning** on the DK. The i.MX8MP's results.tsv lists them among
+  its 19 "other" (warnings, the TSV cannot tell a warning from a failure), and
+  `mp2-p9-diff.py` counts a DK warning as non-failing (`:35-38`). So they are
+  warnings on both boards, not fixes.
+- **missing 0**: every mustpass name of the 83 groups has a result. 0
+  accepted names changed state: the 34 NotSupported are the i.MX8MP's
+  accepted 34 (`clip_control` 8, `multisample.*` 16,
+  `multisampled_render_to_texture.readpixels` 1,
+  `negative_api.texture.compressedtexsubimage2d_*` 9).
+
+The per-group table in the i.MX8MP's format is
+`tools/cts/mp2-gles2-66fcaa3a.results.tsv`, written by
+`python3 -I tools/cts/mp2-deqp-results.py --exclude tools/cts/mp2-deqp-gles2-exclude.txt tools/cts/log/2026-11-mp2-gles2-p9/s*/shard-*.log`
+(83 rows; begun 17,144, passed 15,717, failed 1,360, notsup 34, other 33,
+noresult 0). Its failing column lists warnings as the baseline's does, so
+`mp2-p9-diff.py` over that TSV reads the 33 warnings as failures and prints
+`shared 17, new 1376, fixed 0`; the shard logs, which keep the status, give
+the line above, which is the P9 result.
+
+**Hangs and refusals of the Vivante back end: none.** All 138 logs end
+`deqp: summary: <n> cases begun, <n> with a result, 0 without` and print
+`yakogl: draws refused 0`; no log has an `mp2: lifetime` line, and every run
+ended on its own PSCI SYSTEM_RESET. No shard needed a re-split. The runner
+lines with `rc=4 verdict=failed` (22 shards, slices 4 and 6) are shards whose
+record says that cases failed (`result=record:APP`), not board faults. Shard
+116 was run again on 2026-11-30 only because its first log had no judge
+verdict line; it gave the same 33 Pass and 92 Fail. The open causes are the
+three failure classes (cause section below), not hangs.
+
+Time against the 600 s lifetime (`times.tsv`, 138 rows; image time is the
+layer's `PSCI SYSTEM_RESET at <n> ms`, "back" the runner's reboot-to-ssh
+time, which holds the image run):
+
+| slice | shards | cases | image time, sum | image time per shard | longest shard | of 600 s | back, sum | back per shard | run |
+| --- | ---: | ---: | ---: | --- | --- | ---: | ---: | --- | --- |
+| 1 | 0..22 (23) | 2,875 | 334.0 s | 4.1-159.5 s | 13 (`flush_finish.*`) 159.5 s | 26.6 % | 1,518 s | 47-207 s | 2026-11-25 |
+| 2 | 23..45 (23) | 2,875 | 193.4 s | 3.5-17.6 s | 26, 17.6 s | 2.9 % | 1,316 s | 45-73 s | 2026-11-26 |
+| 3 | 46..68 (23) | 2,875 | 236.2 s | 4.7-23.0 s | 67, 23.0 s | 3.8 % | 1,414 s | 45-83 s | 2026-11-26 |
+| 4 | 69..91 (23) | 2,875 | 275.0 s | 4.4-19.1 s | 77, 19.1 s | 3.2 % | 1,437 s | 44-83 s | 2026-11-26/27 |
+| 5 | 92..114 (23) | 2,875 | 145.9 s | 3.8-9.6 s | 92, 9.6 s | 1.6 % | 1,306 s | 46-70 s | 2026-11-27 |
+| 6 | 115..137 (23) | 2,769 | 738.3 s | 2.7-413.3 s | 117 (`texture.filtering.2d`) 413.3 s | 68.9 % | 1,899 s | 46-474 s | 2026-11-28, 116 on 2026-11-30 |
+| **all** | **138** | **17,144** | **1,922.7 s (32.0 min)** | median 8.2 s | **117, 413.3 s** | **68.9 %** | **8,890 s (2 h 28 min)** | 44-474 s | |
+
+Four shards used 5 % of the lifetime or more: 13 (159.5 s, 26.6 %, the five
+`flush_finish.*` cases wait by design), 116 (65.9 s, 11.0 %), 117 (413.3 s,
+68.9 %) and 119 (35.1 s, 5.9 %), the last three colour-texture shards where
+most cases fail. Shard 117 is the one to watch: a shard plan with a larger
+budget, or a slower failure path, would cut it. Every other shard stayed under
+4 %. The 12,500 ms budget (100 ms a case) is therefore right for every group
+but the colour-texture ones while they fail.
+
+`mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`
 
 ### Q11: the measured line width
 
