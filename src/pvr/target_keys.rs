@@ -6,7 +6,7 @@
 //! end logs.
 
 use crate::backend::{gles_surf_is_srgb, GlesDraw};
-use crate::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_out_layout, SHC_MIXED_MAX_TARGETS};
+use crate::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_layout, SHC_MIXED_MAX_TARGETS};
 
 /// A slot with no target (`gpu` 0) before the last present one.
 pub const REFUSE_GL_NONE: &str =
@@ -17,7 +17,10 @@ pub const REFUSE_SRGB: &str =
 /// More targets than a mixed key carries (`SHC_MIXED_MAX_TARGETS`).
 pub const REFUSE_MIX_TARGETS: &str =
     "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment, past the three draw buffers a mixed key carries";
-/// A layout past the pixel's four output registers.
+/// A layout past the pixel's four output registers that no end-of-tile
+/// program spills (`shc_mixed_layout` gives none). Every list of up to
+/// SHC_MIXED_MAX_TARGETS targets has a captured program, so no list reaches
+/// this line today; it stays for a spill without one.
 pub const REFUSE_FOUR_REGISTERS: &str =
     "yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers";
 /// The list is not a mix (or a format has no per-target key): the line the
@@ -25,7 +28,9 @@ pub const REFUSE_FOUR_REGISTERS: &str =
 pub const REFUSE_NOT_A_MIX: &str =
     "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment";
 /// Several attachments of one integer layout whose packed dwords pass the
-/// pixel's four output registers (two RGBA32UI).
+/// pixel's four output registers in a layout `mrt_layout::layout` does not
+/// give (every list of up to four attachments has one and is drawn: two
+/// RGBA32UI spill the second to a tile buffer).
 pub const REFUSE_ONE_LAYOUT_PAST_FOUR: &str =
     "yakogl/pvr: draw refused: integer colour attachments of one layout past the pixel's four output registers";
 /// Blending in a mix: the mixed key carries no blend.
@@ -38,7 +43,8 @@ pub const REFUSE_MIX_MASK: &str =
 
 /// The dense per-target keys of draw buffers 0.. and how many are present.
 /// `Err` is the refusal line: a GL_NONE gap, an sRGB target, more than
-/// `SHC_MIXED_MAX_TARGETS` targets, or a layout past four registers.
+/// `SHC_MIXED_MAX_TARGETS` targets, or a layout past four registers that no
+/// end-of-tile program spills.
 pub fn draw_target_keys(d: &GlesDraw) -> Result<([u32; SHC_MIXED_MAX_TARGETS], usize), &'static str> {
     let n = (d.num_targets as usize).clamp(1, d.targets.len());
     // Target 0 is the frame's own (`target_*`), as `int_targets_drawn` reads it.
@@ -63,7 +69,7 @@ pub fn draw_target_keys(d: &GlesDraw) -> Result<([u32; SHC_MIXED_MAX_TARGETS], u
         };
         *k = t;
     }
-    if shc_mixed_out_layout(&keys[..=last]).is_none() {
+    if shc_mixed_layout(&keys[..=last]).is_none() {
         return Err(REFUSE_FOUR_REGISTERS);
     }
     Ok((keys, last + 1))
@@ -138,10 +144,20 @@ mod tests {
 
     #[test]
     fn past_four_registers() {
+        /* the second of two spills to a tile buffer (`eot2_tb1`) */
         let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert_eq!(draw_target_keys(&d).map(|l| l.1), Ok(2));
+        assert!(draw_mixed_key(&d).is_ok());
+        /* the last of three spills to a tile buffer (`eot3_tb`): the list
+         * has its keys, and a mix of them its mixed key */
         let d = draw(&[GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA16F]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert_eq!(draw_target_keys(&d).map(|l| l.1), Ok(3));
+        assert_eq!(draw_mixed_key(&d), Err(REFUSE_NOT_A_MIX));
+        let d = draw(&[GLES_SURF_R32I, GLES_SURF_R16I, GLES_SURF_RGBA32UI]);
+        assert!(draw_mixed_key(&d).is_ok());
+        /* the two after an RGBA32UI both spill (`eot3_tb12`) */
+        let d = draw(&[GLES_SURF_RGBA32UI, GLES_SURF_R32I, GLES_SURF_R16I]);
+        assert!(draw_mixed_key(&d).is_ok());
     }
 
     #[test]

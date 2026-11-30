@@ -76,13 +76,23 @@ fn refuse_srgb() {
 
 #[test]
 fn refuse_four_registers() {
-    // RGBA32UI takes four registers, the RGBA8 one more
-    assert_eq!(draw_target_keys(&draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI])), Err(REFUSE_FOUR_REGISTERS));
-    // three two-register targets
+    // No list of up to three targets is refused for the four registers any
+    // more: what passes them is stored to tile buffers, and every such spill
+    // has its end-of-tile program (`REFUSE_FOUR_REGISTERS` stays for a spill
+    // without one, which no list has today).
+    // RGBA32UI takes four registers, the RGBA8 one more: the RGBA32UI
+    // target in tile buffer 0 (`eot2_tb1`)
+    assert_eq!(draw_target_keys(&draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI])).map(|l| l.1), Ok(2));
+    assert!(draw_mixed_key(&draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI])).is_ok());
+    // RGBA32UI first: the two after it both spill (`eot3_tb12`)
+    assert!(draw_mixed_key(&draw(&[GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888, GLES_SURF_R32UI])).is_ok());
+    // three two-register targets: the last spills to a tile buffer
+    // (`eot3_tb`), so the list has its keys; one class everywhere is no mix
     assert_eq!(
         draw_mixed_key(&draw(&[GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA16F])),
-        Err(REFUSE_FOUR_REGISTERS)
+        Err(REFUSE_NOT_A_MIX)
     );
+    assert!(draw_mixed_key(&draw(&[GLES_SURF_R32I, GLES_SURF_R16I, GLES_SURF_RGBA32UI])).is_ok());
 }
 
 #[test]
