@@ -388,11 +388,26 @@ and `v3d_packet.xml` lists the texture data formats `RGB8_ETC2` (32),
 TMU does have an ETC2 RGBA8 type. The refusal was a missing driver path, and
 the tip removes it for the four classes (455c3bb5).
 
-Which causes can still end an image on the board: only (c). (a), (b) and (d)
-cannot abort at the tip by their return codes (T14a's (c) is sized on the host by `texture-2048.conf`, not yet run on the board); whether their cases pass or
-fail as one case each is for the board. Board sessions `board1` and `board2` of
-plan #398 confirm or move each entry: a case that still refuses there stays on
-its issue draft, not reported as fixed.
+Result at `625b9f5c` (record
+`tools/cts/log/2026-11-pi4-gles3-625b9f5c-aborts2/`, plan #398, Pi 4, images
+built from origin/main): every one of the eleven cases of the `b1b5b845`
+aborts session ran as its own one-case image to a result; no image aborted
+and no console has a `draw refused:` line or a ResourceError. b7c1484e
+(refusals of legal GL state answer `-ENOTSUP`) is behind every row. The seven
+cases of the `b1b5b845-aborts2` list above also have a result there, all Pass.
+
+| Cause | Case (`dEQP-GLES3.functional.`) | At `625b9f5c` | Moving commits |
+| --- | --- | --- | --- |
+| (a) | S03a1 `shaders.builtin_functions.precision.abs.highp_fragment.vec2` | Pass | 6d2e7d0d (4096x4096 targets, the A5 split); b7c1484e |
+| (b) | T05ca `texture.format.compressed.etc2_eac_rgba8_cube_pot`; T05cb `...etc2_rgb8_cube_npot`; T05cc `...etc2_rgb8_cube_pot`; T17a1 `texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot` | Pass (all four) | 455c3bb5 (ETC2/EAC sampled), 333a19f7 (ETC2/EAC rows and block layout), 765cbf81 (multi-row ETC2 block order); b7c1484e |
+| (c) | T14a1 `texture.units.8_units.only_cube.2` | **Fail**, 'Image comparison failed'; no longer an out-of-memory refusal, no abort | none in `src/v3d`: the code path is unchanged since `b1b5b845` and still answers `-E2BIG` on `rpi_4b.conf`. What moved it is the image's memory: a6219832 (`texture-2048.conf`, 112 MiB carve-out, 32 MiB tiled copies; sized by 3a9b0515, d3295967) and 4d23bc3d (the tree builds the 8_units images with that file) |
+| (d) | TF1a1 `transform_feedback.array.interleaved.lines.highp_mat3`; TF1b1 `...array.separate.lines.highp_mat3`; TF2a1 `...basic_types.interleaved.lines.lowp_mat4`; TF2b1 `...basic_types.separate.lines.highp_mat4`; TF2c1 `...random_full_array_capture.interleaved.lines.1` | Pass (all five) | 6581f22b (fragment inputs 24..63, 15 varying vectors), 218c90ec (varying-flags packet count); b7c1484e |
+
+Still refused at `625b9f5c`: none. The one non-Pass of the eleven is (c)'s
+`8_units.only_cube.2`, a Fail whose console cube dump reads NaN/inf; the
+record's README ('Refusing cases') drafts it as a new item (e). The other
+cases of that session's 55 Fails are not refusals (54 shaders: mat4 outputs
+past the V3D's 3 draw targets, section G).
 
 ## G. The 3 draw targets: the FR2 errors and the S03a link fails
 
