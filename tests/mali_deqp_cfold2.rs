@@ -121,9 +121,9 @@ fn cfold2_const_other_inot() {
 }
 
 /// `5-1 + 2*3 - 9/3` folds in the vertex shader (step A; the quotient in
-/// `vs_idiv`): the fragment shader's `isOk(float, int)` compare is next.
+/// `vs_idiv`), and the fragment shader's `isOk(float, int)` compare of the
+/// folded constant is `FCMP_AND.f32` with it in opposite places: byte-equal.
 #[test]
-#[ignore = "refused: an integer or boolean value (the fragment shader's int compare)"]
 fn cfold2_const_other_iabs() {
     mali_ref::assert_matches("deqp_cfold2_const_other_iabs");
 }
@@ -213,7 +213,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_cfold2_random_mixed_rcp_inf", "a fused multiply-add other than a matrix product's (a built-in function's)"),
     ("deqp_cfold2_random_mixed_rsq_inf", ARITH),
     ("deqp_cfold2_const_other_inot", CONSTANT_PRODUCT),
-    ("deqp_cfold2_const_other_iabs", "an integer or boolean value"),
 ];
 
 /// The references that compile byte-equal (their tests run).
@@ -226,6 +225,8 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_zero_operand_rcp16",
     "deqp_cfold2_const_other_rcp16",
     "deqp_cfold2_random_mixed_rcp16",
+    /* plan #377 item lower-intval-fs-rest: `isOk`'s crossed constant */
+    "deqp_cfold2_const_other_iabs",
     /* the libm calls of constants, folded once at fp32 (`libm_call`) */
     "deqp_cfold2_const_call_transcendental_log2",
     "deqp_cfold2_const_call_transcendental_pow",

@@ -1148,3 +1148,82 @@ Not taken here:
 - `step`, `cond_compound_fs`, `reslib_const_int_vs` (the link's constant
   varying), `rsg_swizzle12_fs` (a uniform form), `light_amount_0_16`
   (UBO), `bvec4_cmp_fs` (IrIndex), and the colour-lane references.
+
+## 11. The fragment `step`'s `b2f` of fp32 compares, and `isOk` of a constant varying (lower-intval-fs-rest), done
+
+Plan #377 item lower-intval-fs-rest (HOST-ONLY, at ad99d0d2). It takes
+two of the three fragment shapes spike-intval-fs-rest measured at
+349f989f (`b2f(compare) * const`, 27 cases; the link's constant varying
+in an int compare, 9; the 16/32-bit mask mix in `bvecN`, 8). No new
+reference was needed: the existing `deqp_intval3_*`, `deqp_fsint2_*`,
+`deqp_mixres_*` and `deqp_cfold2_*` ones are the byte-equal targets. All
+the changes are in `nir_fs.rs`:
+
+- **`b2f` of an fp32 compare of two varyings' lanes** (`Fs::int_lane`'s
+  `B2f` and `Bnot` arms on `Fs::varying_fcmp32`). Of a highp `step(edge,
+  x)` beside the mediump colour, the front end's `b2f(!(x < edge))` folds
+  its `inot` into `fge` (`Fs::inverse_compare`), and `f2fmp(b2f32(c))` is
+  `b2f16(c)` (nir_opt_algebraic.py:1980): `FCMP_OR.f32.ge.m1`, then
+  `MUX.v2i16 r, 0x0, 0x3C000000.h11, m.h00` per lane, the form the lowp
+  scalar `step` already had. The highp local that holds it
+  (`highp vec3 res`) is no fp32 value meeting a fp16 one
+  (`highp_locals_copy`'s island now takes the `b2f`).
+- **The link of those varyings** (`kept_whole`, `hp_compares_only`). A
+  highp varying read only by `step`'s lane-by-lane compares (GLSL's
+  builtin compares each lane, builtin_functions.cpp `_step`) keeps only
+  the lanes read: `.v3` stores in the vertex shader, the six lanes packed
+  in a `.v4` and a `.v2` slot. A vector compare (`greaterThan`, a lane of
+  one IR instruction that no `Bnot` reads) still keeps the varying whole,
+  as deqp_mixprec4_gt_vec2 and deqp_irindex_load_vec3_cmp measure.
+- **The load order** (`compare_slot_rank`). When only such compares read
+  the varyings and two slots have the same first read, the slot the first
+  compare reads first is loaded first (`nir_opt_move`: slot 1's
+  `v_in1.y` of `v_in1.y >= v_in0.z`, `LD_VAR_BUF_IMM ... .v2 ... index:0x10`
+  before slot 0).
+- **The colour pairs of such a `b2f`** (`vectorise`). Two of them in one
+  word: each compare and `MUX` alone, the word packed (`MKVEC.v2i16 r0,
+  r0^.h0, r1^.h0`). A constant then one, as a word or as an operation's
+  operand: `MKVEC.v2i16 r1, 0x0.h0, r1^.h0` (the lowp `step(v_in0.wy,
+  v_in1.yx)`, whose `w` and `y` lanes pair no way, so each compare is
+  fp32). Where Mesa's `nir_opt_vectorize` would pair the two lanes' compares
+  (`step(v_in0.z, v_in1.yx)`: one scalar operand, one aligned pair) Mesa
+  keeps one `FCMP_OR.v2f16.ge.f1` (`fp16_cmp_pairs`), which these nodes do
+  not draw: that colour stays refused with the gl_FragColor lane text.
+- **`isOk` of the link's constant varying** (`and_fcmp32`, the compare
+  arm's integer operand). `a + 0.5` of the constant `v_out0` folds to one
+  fp32 constant read through the local `atemp`; the `&&` of `float(b) <=
+  c` and `c <= float(b + 1)` has the one constant in opposite places, which
+  no rule of nir_opt_algebraic.py rewrites: `FCMP_OR.f32.ge.m1 r1, r1^,
+  u2.w1, 0x0`, then `FCMP_AND.f32.ge.m1 r0, u2.w1, r0^, r1^`.
+
+Byte-equal now, with their `#[ignore]` dropped:
+
+- `deqp_intval3`: `opfs_step_vec3_highp` (`step.highp_*`, 7 cases in
+  `mali-deqp-intval3.md` section 2), `reslib_const_int_vs`
+  (`constants.int_0..4_vertex`, `constant_expressions.trivial.int_vertex`,
+  6 cases there).
+- `deqp_fsint2`: `step_lowp_vec2`.
+- `deqp_mixres`: `hp_step` (its pin was the mixed-precision text).
+- `deqp_cfold2`: `const_other_iabs` (the same `isOk` of a folded
+  constant).
+
+The case counts are those of the shapes' rows in the earlier measures;
+this item ran no new HOST-ONLY dEQP measure. Ignored across intval3,
+intval4 and intval5: 34 before this item, 32 after.
+
+`tools/mali/corpus-verdicts.txt` and `tests/fixtures/mali_glmark2_verdicts.txt`
+do not move (`mali_glmark2_corpus` on a corpus generated from
+`$GLMARK2_SRC`: 52 of 69 shaders compile, 23 of 33 scenes compile-clean,
+no verdict changed).
+
+Left (the integer/boolean text, or the colour lanes past it):
+
+- `step` of a scalar edge and an aligned pair at mediump
+  (`deqp_intval3_opfs_step_float_vec2_mediump`, `step.mediump_float_vec*`):
+  the two-lane `FCMP_OR.v2f16.ge.f1` whose halves two colour words read.
+- The 16/32-bit mask mix in `bvecN` (`deqp_fsint_conv_bool_float_int_to_bvec3`,
+  `deqp_fsintres_vcomb_int_bool_bvec2`), `cond_complex_fs`,
+  `cond_compound_fs`, `deqp_intrnd_int_uniform_lanes_fs` and
+  `deqp_fsintres_fn_arr_bool`, as section 10 left them.
+- fclane's `float(mask32) * varying` colour lanes (the 22 intval4/intval5
+  references of report-draft-2).

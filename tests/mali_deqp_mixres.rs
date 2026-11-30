@@ -22,7 +22,8 @@
 //! that train 3c's M2-4c and M2-1 also do), changes three of them, and it or
 //! train 3c may land before or after this test: it makes `hp_lt_vec3` and
 //! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with [`FORM`] (the
-//! next refusal once the dead store goes) and `hp_step` with [`INT`]. So a
+//! next refusal once the dead store goes) and `hp_step` with the integer or
+//! boolean text (byte-equal since plan #377 item lower-intval-fs-rest). So a
 //! pin is the outcome at 7183f671 (the same at 0179615c) plus the outcomes
 //! measured at 81b3ce19, and any of them passes. When a lowering step moves
 //! a reference to another outcome, the same commit updates its pin, drops its `#[ignore]` if it is
@@ -77,14 +78,14 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_sin", Refused(MIX), &[]),
     ("hp_sqrt_float", Refused(MIX), &[]),
     ("hp_sqrt_vec4", Refused(MIX), &[]),
-    ("hp_step", Refused(MIX), &[Refused(INT)]),
+    /* plan #377 item lower-intval-fs-rest */
+    ("hp_step", Lowered, &[]),
     ("hp_tan", Refused(MIX), &[]),
     ("rnd_block_store", Refused(MIX), &[Refused(FORM)]),
     ("rnd_cond1", Refused(MIX), &[]),
 ];
 
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-const INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -288,7 +289,6 @@ fn hp_sqrt_vec4() {
 /// step MR3): `FCMP_OR.f32.ge` of the fp32 varying lanes, the `MUX.v2i16`
 /// to 1.0 or 0.0 at fp16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_step() {
     mali_ref::assert_matches("deqp_mixres_hp_step");
 }
