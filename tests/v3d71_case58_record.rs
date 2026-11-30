@@ -427,6 +427,21 @@ fn case58_is_three_jobs_with_one_two_and_no_draws() {
     // job 3: the empty box clears nothing
 }
 
+/// The clear colour as the tile buffer holds it, RGBA8 packed with R in the
+/// low byte: opaque blue.
+const PACKED_BLUE: u32 = 0xffff_0000;
+
+#[test]
+fn every_job_clears_the_64x64_target_to_blue_in_the_tile_buffer() {
+    for (n, j) in case58_jobs().iter().enumerate() {
+        assert_eq!(j.target.rts, 1, "job {}", n + 1);
+        assert_eq!((j.target.width, j.target.height), (SIZE, SIZE), "job {}", n + 1);
+        // the full blue clear is the tile buffer's: nothing is loaded
+        assert_eq!(j.clear.load_rts, 0, "job {}: the full clear loads nothing", n + 1);
+        assert_eq!(j.clear.color[0][0], PACKED_BLUE, "job {}: blue, alpha 1", n + 1);
+    }
+}
+
 #[test]
 fn the_clear_quads_cover_the_box_at_16_16_and_nothing_else() {
     let jobs = case58_jobs();
