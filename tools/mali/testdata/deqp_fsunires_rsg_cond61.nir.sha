@@ -1,0 +1,5 @@
+vs ssa : 62523563d9ab5fc56e6c3b606cbed62fac31eafbdb67375ae31e2fcf70a71c2a : nir_inline_functions,nir_split_var_copies,nir_lower_var_copies
+vs.position select : b5c9c872f9c76cab56a23fc9f9d3530d6b78579f75221b18b9c35978ea663a23
+vs.varying select : 35f23570d3a3cedba03a2ee364f6b368e18c4a6ea1eab35c58f99835917064e9
+fs ssa : c269968d91e54d15bb7733f8c11392a881d9e5fca108509e26f5001e3fa4a013 : nir_inline_functions
+fs select : c761966860131fba8027d7c3c02a3d1895e7cb4ecc8519340faa42cc52c7c55e
