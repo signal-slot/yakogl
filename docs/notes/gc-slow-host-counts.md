@@ -953,6 +953,18 @@ it from the counters first: kicks 11 to 1 and `frame_open` waits (PERF page
 is more than the model: look for a third effect. A refract D above +2.4 ms
 is not the chain's overlap: look at the resolve.
 
+Host counts with the knob wired (`tests/gc_chain_open_kick.rs`, the shared
+harness, both GPU models; `gc_debug_set_chain_open_kick`, `test-knobs` only,
+default off). Kicks a warm frame, knob off to on: terrain 11 to 1, shadow 2
+to 2, refract 3 to 2, as predicted. Waits outside the swap in the `Lag`
+model: terrain 11 to 0, refract 2 to 0, shadow 0 and 0; the harness counts 2
+for refract with the knob off where the table above says 1, and none with it
+on. The draws and RS jobs of a frame are the same on and off (terrain 51
+draws, shadow 3, refract 12). A 64x64 chain read back through
+`return_mipmap_chain` is the same bytes on and off; with the knob on the
+read-back submits the chain's kick (1 kick, 1 wait). No board number: the ms
+a frame above stay predictions until an X2 session runs the knob.
+
 ### gc_tiled_sample, W10: a single-level tiled shadow sampled directly
 
 Changes: a 2D texture with one level and a shadow in step is sampled from the
