@@ -127,6 +127,60 @@ regen "$R"
 sed -i "s/^# rows 0-.*/# rows 0-$((N - 1)): build $SHA8, run 2026-11-30/" "$R/docs/es3/am62p-gles3-notpass.tsv"
 expect gen-resplit-no-note 1 "^c1 FAIL .*rows $N of" -- --root "$R"
 
+# the re-split a plan commits: the generator gives functional.vertex_arrays an
+# image of its own (OWN), so exactly one row of the table becomes two (N + 1
+# rows), and the TSV is the one gles3-notpass.py --splice --tree <new table>
+# --resplit R=2 itself writes for the two new rows
+R=$(fixture gen-own)
+G="$R/tools/cts/gen-am62p-gles3-tree.py"
+python3 -I - "$G" <<'EOF'
+import sys
+s = open(sys.argv[1]).read()
+assert "OWN = {\n" in s
+open(sys.argv[1], "w").write(s.replace("OWN = {\n", "OWN = {\n    'functional.vertex_arrays',\n", 1))
+EOF
+python3 -I "$G" >/dev/null || fail "gen-own: the patched generator does not write its table"
+GN=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$R/tools/cts/am62p-gles3-tree.txt")
+# the re-split base row: the first data line the two tables do not share
+GR=$(python3 -I - "$HERE/am62p-gles3-tree.txt" "$R/tools/cts/am62p-gles3-tree.txt" <<'EOF'
+import sys
+a, b = ([l for l in open(p).read().splitlines() if l.strip() and not l.startswith("#")] for p in sys.argv[1:])
+print(next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a)))
+EOF
+)
+if [ "$GN" -ne $((N + 1)) ]; then
+	fail "gen-own: the patched generator writes $GN rows, want $((N + 1)) (is vertex_arrays already alone?)"
+else
+	git -C "$R" -c user.name=t -c user.email=t@t commit -q -am 'generator re-split'
+	T="$R/docs/es3/am62p-gles3-notpass.tsv"
+	grep "^dEQP-GLES3.functional.vertex_arrays\." "$HERE/gles3-mustpass.txt" | head -2 |
+		sed 's/$/\tFail\tbad/' >"$WORK/gen-own-src.tsv"
+	grep '^#' "$T" >"$WORK/gen-own-old.tsv"
+	python3 -I "$HERE/gles3-notpass.py" --splice "$WORK/gen-own-old.tsv" --rows "$GR-$((GR + 1))" \
+		--tree "$R/tools/cts/am62p-gles3-tree.txt" --resplit "$GR=2" --commit "$SHA8" --date 2026-12-01 \
+		-o "$T" "$WORK/gen-own-src.tsv" >/dev/null 2>"$WORK/stderr" ||
+		fail "gen-own: the splice refuses the re-split rows: $(cat "$WORK/stderr")"
+	grep -q "^# rows 0-$((N - 1)) ($GR re-split as ${GR}a-${GR}b): build $SHA8, " "$T" ||
+		fail "gen-own: the splice wrote another header: $(grep '^# rows' "$T")"
+	expect gen-own 0 "^c1 PASS rows 0-$((N - 1)) of $GN tree images .*$SHA8" \
+		'^c2 PASS ' '^c3 PASS ' '^c4 PASS ' -- --root "$R" --sha "$SHA"
+	# the same with the parts named one by one
+	sed -i "/^# rows 0-/c\\# rows 0-$((GR - 1)): build $SHA8, run 2026-11-30\\n# rows ${GR}a-${GR}b: build $SHA8, run 2026-12-01" "$T"
+	[ "$GR" -eq $((N - 1)) ] || sed -i "/^# rows ${GR}a-/a\\# rows $((GR + 1))-$((N - 1)): build $SHA8, run 2026-11-30" "$T"
+	expect gen-own-subrows 0 "^c1 PASS rows 0-$((N - 1)) of $GN tree images" -- --root "$R" --sha "$SHA"
+	# negative: part a missing, part a of a second build, the re-split not
+	# named. Only c1 is asked for, so c3 gets a generator that does nothing
+	# (its real --self-test costs seconds on each acceptance call).
+	printf 'import sys\nsys.exit(0)\n' >"$G"
+	sed -i "s/^# rows ${GR}a-${GR}b: /# rows ${GR}b: /" "$T"
+	expect gen-own-part-missing 1 "^c1 FAIL .*rows $GR are re-split with parts missing" -- --root "$R"
+	sed -i "/^# rows ${GR}b: /a\\# rows ${GR}a: build fedcba98, run 2026-12-02" "$T"
+	expect gen-own-part-two-builds 1 '^c1 FAIL .*2 builds \(01234567, fedcba98\)' -- --root "$R"
+	sed -i "/^# rows /d" "$T"
+	sed -i "1i\\# rows 0-$((N - 1)): build $SHA8, run 2026-11-30" "$T"
+	expect gen-own-unnamed 1 "^c1 FAIL .*rows $N of 0-$N have no header range" -- --root "$R"
+fi
+
 # --- c1 fail ----------------------------------------------------------------
 R=$(fixture c1-two)
 sed -i "s/^# rows 0-.*/# rows 0-10: build b25997e4, run 2026-11-22\n# rows 11-$((N - 1)): build ad2b5ed, run 2026-10-13\/14/" \

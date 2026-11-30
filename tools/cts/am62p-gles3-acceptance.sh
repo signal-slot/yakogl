@@ -25,7 +25,8 @@
 #       end may carry a re-split suffix (22a-22d): it counts for its row.
 #       A header 'rows 0-45 (21 re-split as 21a-21b)' over a tree the
 #       generator re-split (47 table rows) counts base rows: N is the table's
-#       row count minus the extra parts the parenthesis names.
+#       row count minus the extra parts the parenthesis names. Parts named
+#       one by one ('rows 21a-21b') count the same way.
 #       With --sha, that one build is --sha.
 #   c2  no line of the TSV starts with 'NoResult'.
 #   c3  python3 tools/cts/gen-am62p-gles3-tree.py --check and --self-test
@@ -157,7 +158,21 @@ except gles3_rows.RowsError as e:
     out(False, "unreadable '# rows' header: %s" % e)
 if not parsed:
     out(False, "the TSV has no '# rows <a>-<b>: build <sha8>, run <date>' header line")
-builds = sorted({b.lower() for b in gles3_rows.builds(parsed)})
+# Sub-rows named one by one ('# rows 21a-21b: ...', or '21b' alone with 21a
+# elsewhere) are the parts of a re-split row too: k parts, the highest letter
+# (or the count of labels, if more), add k - 1 tree rows unless the
+# parenthesis already named that row.
+labs = {}
+for keys, _b, _r in parsed:
+    for base, lab in keys:
+        if lab:
+            labs.setdefault(base, set()).add(lab)
+for base, ls in sorted(labs.items()):
+    if str(base) in resplit_rows:
+        continue
+    k = max([len(ls)] + [ord(x) - ord("a") + 1 for x in ls if len(x) == 1])
+    extra += k - 1
+builds =sorted({b.lower() for b in gles3_rows.builds(parsed)})
 if len(builds) != 1:
     probs.append("the header names %d builds (%s), not one" % (len(builds), ", ".join(builds)))
 # The header counts base rows: a tree the generator re-split has n tree rows
