@@ -86,6 +86,13 @@ AM62P common row of main `b884868c`. Two sessions now show the knob-on run a
 little slower; the likely source is the firmware's unmasked trace groups,
 but this session did not check that.
 
+`tools/cts/pr-c3-check.sh` reads this record as FAIL ("the glmark2 scenes
+that complete differ: [build] use-vbo=true ... [terrain] ..."). It uses the
+same parser and so sees the two keying artifacts above as scenes present in
+one log only. In both logs build use-vbo=true and terrain have their FPS line
+(905 and 890, 13 and 13); no scene is absent or "Set up failed" in either.
+The tools were not changed in this session.
+
 ## board.sh verdict lines
 
     board.sh am62p pr-regress-GT-off rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=114s
