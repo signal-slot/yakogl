@@ -514,10 +514,11 @@ replaces it.
   `yakogl: draws refused 0` in all 23): no hang, no refusal and no run cut by
   the lifetime. All 447 Fail and 30 QualityWarning are `functional.texture.*`
   (filtering 248, mipmap 78 Fail + 30 QualityWarning, size 74, format 32,
-  wrap 15): the colour-texture class (b). Image time 2.7 to 45.1 s, except
+  wrap 15): the colour-texture class (b). Image time 2.7 to 65.9 s (shard 116, run again on 2026-11-30 with its
+  verdict from `judge` over the console), except
   shard 117 (125 `texture.filtering.2d` cases, 125 of 125 Fail) at 413.3 s, 68.9 % of the 600 s lifetime and
   the longest shard of the sweep so far; its return took 474 s (the other
-  shards 46 to 97 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
+  shards 46 to 122 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
   at <n> ms`, and `times.tsv` has the rows. Each shard's per-case lines were
   read from the serial console (the farm's serial tool saves the capture
   whole; the logs are that capture, redacted, with the runner's output on top).
