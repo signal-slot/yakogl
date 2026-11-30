@@ -85,7 +85,9 @@ fn smps(image: &[u8]) -> Vec<BTreeMap<&'static str, u32>> {
             if ops_for(r, ph).any(|o| o.name == "smp") {
                 let mut f: BTreeMap<&str, u32> = NAMES.iter().map(|n| (*n, r.get(n).unwrap_or(0))).collect();
                 let lo = g.lower.as_ref().map(srcs).unwrap_or([None; 6]);
+                f.insert("image", lo[0].map_or(u32::MAX, |o| o.index));
                 f.insert("data", lo[1].map_or(u32::MAX, |o| o.index));
+                f.insert("state", lo[2].map_or(u32::MAX, |o| o.index));
                 out.push(f);
             }
         }
@@ -231,6 +233,67 @@ fn a_shadow_look_up_is_the_plain_sample_and_a_one_channel_gather() {
     let fields = with_native_array(false, || compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap());
     assert_eq!(fields.len(), 3, "the stacked array shadow look-up: the plain sample and two gathers");
     assert!(fields[1..].iter().all(|g| g["sbmode"] == rawdata && g["tao"] == 0), "{fields:?}");
+}
+
+/// The sampler state each sample reads (`smp` s2): the descriptor's words
+/// 8..11 (image + 8), but for the PCF gathers of a native 2D array, which
+/// read its gather sampler, words 16..19 (image + 16: Mesa's
+/// `gather_words`, LINEAR with no mipmap filter, which the back end fills
+/// for the native array alone, src/pvr/backend.rs `tex_desc_gather`).
+/// Through words 8..11 a `*_MIPMAP_*` bind handed the TPU its mipmap filter
+/// with a gather at a replaced level, and texture.shadow 2d_array
+/// linear_mipmap_* faulted on the AM62P (pixel case PM1). The gathers keep
+/// their form (`tao`, the level replaced); the plain compare sample, the 2D,
+/// stacked-array and cube gathers keep words 8..11.
+#[test]
+fn a_native_array_gather_reads_the_gather_sampler() {
+    let rawdata = enum_value("sbmode", "rawdata");
+    let replace = enum_value("lodm", "replace");
+    /* (sampler, expression, native array, gathers read the gather sampler) */
+    let cases: &[(&str, &str, bool, bool)] = &[
+        ("sampler2DArrayShadow", "texture(s, c)", true, true),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g, g.yx)", true, true),
+        ("sampler2DArrayShadow", "textureGradOffset(s, c, g, g.yx, ivec2(1, -1))", true, true),
+        ("sampler2DArrayShadow", "texture(s, c)", false, false),
+        ("sampler2DShadow", "texture(s, c.xyz)", true, false),
+        ("sampler2DShadow", "textureLod(s, c.xyz, l)", true, false),
+        ("sampler2DShadow", "textureGrad(s, c.xyz, g, g.yx)", true, false),
+        ("samplerCubeShadow", "texture(s, c)", true, false),
+    ];
+    for (sampler, e, native, gather_words) in cases {
+        let mut fs = fragment(sampler, &format!("o = vec4({e});"));
+        if *sampler == "sampler2DArrayShadow" && !native {
+            fs = fs.replace("uniform highp", "uniform float pvr_layers_s;\nuniform highp");
+        }
+        let fields = with_native_array(*native, || {
+            compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap_or_else(|m| panic!("{e}: {m}"))
+        });
+        assert!(fields.len() >= 3, "{sampler} {e}: the plain sample and the gathers: {fields:?}");
+        let image = fields[0]["image"];
+        assert_eq!(image % 20, 0, "{sampler} {e}: a descriptor slot");
+        assert_eq!(fields[0]["sbmode"], 0, "{sampler} {e}: the plain sample first");
+        assert_eq!(fields[0]["state"], image + 8, "{sampler} {e}: the plain sample reads words 8..11");
+        let want = image + if *gather_words { 16 } else { 8 };
+        for g in &fields[1..] {
+            assert_eq!((g["sbmode"], g["chan"], g["image"]), (rawdata, 1, image), "{sampler} {e}: a gather");
+            assert_eq!(g["state"], want, "{sampler} {e} native {native}: the gather's sampler state");
+            if *sampler == "sampler2DArrayShadow" {
+                assert_eq!(
+                    (g["tao"], g["lodm"], g["pplod"]),
+                    (u32::from(*native), replace, 1),
+                    "{sampler} {e}: the gather's layer address and level"
+                );
+            }
+        }
+    }
+    /* textureLod, like a bias, has no sampler2DArrayShadow form in GLSL
+     * ES 3.00 (section 8.8): the level comes from the quad or textureGrad,
+     * and the front end refuses it */
+    let fs = fragment("sampler2DArrayShadow", "o = vec4(textureLod(s, c, l));");
+    assert!(
+        with_native_array(true, || compile_with(Stage::Fragment, &fs, |_, _| ())).is_err(),
+        "textureLod(sampler2DArrayShadow) is not ES 3.00"
+    );
 }
 
 type InputFn<'a> = dyn Fn(&str, u32) -> u32 + 'a;

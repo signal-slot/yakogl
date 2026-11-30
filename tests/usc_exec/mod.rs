@@ -982,13 +982,16 @@ fn run_binary_decoded(
                     return Err("an smp reading its descriptor or data from the wrong file".into());
                 }
                 /* The descriptor layout every smp of the corpus uses: the
-                 * image at a multiple of 20, its sampler state 8 after it,
-                 * and special register 0 in s3. */
+                 * image at a multiple of 20, its sampler state 8 after it
+                 * -- 16 after it for a native 2D array's gather, which reads
+                 * the descriptor's gather sampler (chain.rs
+                 * GATHER_SAMPLER_DWORD) -- and special register 0 in s3. */
                 let sampler = lo[2].ok_or("smp with no sampler")?;
                 let s3 = up[3].ok_or("smp with no s3")?;
+                let state = if gather && r.get("tao") == Some(1) { 16 } else { 8 };
                 if image.index % 20 != 0
                     || regbank.name_of(sampler.bank) != Some("shared")
-                    || sampler.index != image.index + 8
+                    || sampler.index != image.index + state
                     || regbank.name_of(s3.bank) != Some("special")
                     || s3.index != 0
                 {

@@ -1900,6 +1900,12 @@ fn encode_srgb_outputs<'a>(sel: Selected<'a>, a: &'a Arena<'a>) -> Result<Select
 /// (src/pvr/backend.rs TEX_DESC_DWORDS). Every `smp` in the corpus reads
 /// its image at shared 20*i and its sampler at 20*i+8.
 pub const TEX_DESC_DWORDS: u16 = 20;
+/// A descriptor's sampler state (SAMPLER_WORD0 and 1), its dwords 8..11.
+pub const SAMPLER_DWORD: u16 = 8;
+/// A descriptor's gather sampler, dwords 16..19 (Mesa's
+/// `pvr_sampler_descriptor.gather_words`): written by the back end for the
+/// native 2D array only, read by that array's PCF gathers.
+pub const GATHER_SAMPLER_DWORD: u16 = 16;
 
 /// Expand selection's sample markers into what the builder emits, as pco
 /// emits it for `texture2D` (measured with pco_shc build-new):
@@ -2245,6 +2251,17 @@ fn expand_samples<'a>(
         }
         zeroed[..usize::from(first_zero)].fill(false);
         let shared = |r: u16| SelSrc::Fixed { bank: Bank::Shared, reg: r, mods: Mods::default() };
+        /* The sampler state: the descriptor's words 8..11, but for a gather
+         * on the native 2D array (`tao`), which reads the gather sampler of
+         * words 16..19 -- pco's `nir_load_smp_state_pco(.flags = tg4)`
+         * (pco_nir_tex.c:515-521), Mesa's `gather_words`: LINEAR min and
+         * mag, no mipmap filter, the bind's address modes and LOD clamp
+         * (src/pvr/backend.rs tex_desc_gather). Through words 8..11 a
+         * `*_MIPMAP_*` bind's PCF gather at a replaced level faulted on the
+         * AM62P (texture.shadow 2d_array linear_mipmap_*, PM1). Only the
+         * native array's descriptor fills 16..19; every other gather keeps
+         * 8..11. */
+        let state = if gather && layer { GATHER_SAMPLER_DWORD } else { SAMPLER_DWORD };
         out.push(
             a,
             SelGroup {
@@ -2255,7 +2272,7 @@ fn expand_samples<'a>(
                 srcs: [
                     Some(shared(TEX_DESC_DWORDS * slot)),
                     Some(temp(data)),
-                    Some(shared(TEX_DESC_DWORDS * slot + 8)),
+                    Some(shared(TEX_DESC_DWORDS * slot + state)),
                 ],
             },
         )
