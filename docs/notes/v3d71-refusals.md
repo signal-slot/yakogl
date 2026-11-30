@@ -339,8 +339,8 @@ GL core and checks each reason against the double-quoted text here.
 | table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1437` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
 | table71 "the draw does not fit an empty job's control lists" | `table71.rs:1596` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
 | table71 "out of GPU memory for the binner's buffers" | `table71.rs:1512` | | | none |
-| texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:383` (`target_of`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
-| texglue71 `Array2d` "texture glue 7.1: a 2D array texture is not laid out by texture71" | `texglue71.rs:382` | a `sampler2DArray` look-up | `GL_TEXTURE_2D_ARRAY` | none |
+| texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:337` (`target_of`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
+| texglue71 `Array2d` "texture glue 7.1: a 2D array texture is not laid out by texture71" | `texglue71.rs:334` | a `sampler2DArray` look-up | `GL_TEXTURE_2D_ARRAY` | none |
 | texglue71 `ReturnSize`, `BorderClass`, `*Code` | `texglue71.rs:331-377` | the program's TMU output size is not the format's; a border colour of the other class; a code outside the GL core's enums | | none |
 | table71tex `REF_NO_CPU` "V3D 7.1: a sampled texture has no CPU view of its texels to copy" | `table71tex.rs:73` | the binding has no `cpu` (the copy is tiled on the CPU) | an EGLImage without a mapping | none |
 | table71tex `REF_MEMORY` "V3D 7.1: out of GPU memory for a texture's tiled copy" | `table71tex.rs:74` | | | none |
