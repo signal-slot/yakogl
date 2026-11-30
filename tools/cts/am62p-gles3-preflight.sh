@@ -8,12 +8,13 @@
 #                                      [--rows <a>-<b> | <i,j,...>] [--gltest-img <dir>] [--skip-table]
 # Defaults: commit = git rev-parse origin/main, table = tools/cts/am62p-gles3-tree.txt,
 # img-dir = build/deqp/am62p-gles3-<sha8> (board-stage.sh am62p gles3 names it so; with an arm it is
-# ...[-n3d0|-n3d1][-narr0|-narr1][-idiv0|-idiv1], give that directory), rows = all (the spec grammar of TREE_ROWS, from 0).
+# ...[-n3d0|-n3d1][-narr0|-narr1][-idiv0|-idiv1][-msaa0|-msaa1], give that directory), rows = all (the spec grammar of TREE_ROWS, from 0).
 # Checks: (a) gen-am62p-gles3-tree.py --check; (b) check-gles3-tree.py on the table (every mustpass case
 # matched once); (c) every selected row's image is built rc=0 from --commit; (d) RUN_BOUND >= 900 and
 # RETURN_BOUND = 240 in the environment (board.sh's own defaults, 780 s and 180 s for a dEQP image, are not
 # enough for the 3D rows); (e) ZEPHYR_WS, DEQP_WORK or GLES3_WORK, PVR_FW_BLOB, BOARD_UART set or unset (a value
-# is never printed); (f) the DEQP_PVR_NATIVE_3D and DEQP_PVR_NATIVE_ARRAY arms, read from the image directory name.
+# is never printed); (f) the DEQP_PVR_NATIVE_3D, DEQP_PVR_NATIVE_ARRAY, DEQP_PVR_INSTANCE_DIVISOR and YAKOGL_MSAA_FBO arms,
+# read from the image directory name.
 # The image layout is am62p-deqp-images.sh's: a row with a '# image <LABEL>:' line in the table has
 # <img-dir>/<LABEL>.built = '<LABEL> rc=<rc> sha256=<hash|none>' (a 'build=<describe>' field, if present, must be
 # a clean hash of the commit); any other row is 'img<N> rc=<rc> bin=<hash|none>' in <img-dir>/build.out (the
@@ -119,11 +120,11 @@ else
 		*-dirty*) bad "image directory name says a modified tree ('-dirty')" ;;
 		am62p-gles3-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] | am62p-gles3-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-*)
 			dtag=${name#am62p-gles3-}; dtag=${dtag:0:8}; arm=${name#am62p-gles3-????????}
-			case $arm in
-				'' | -n3d[01] | -narr[01] | -idiv[01] | -n3d[01]-narr[01] | -n3d[01]-idiv[01] | -narr[01]-idiv[01] | -n3d[01]-narr[01]-idiv[01]) ;;
-				*) bad "image directory name has an unknown suffix '$arm'"; dtag='' ;;
-			esac ;;
-		*) bad "image directory name carries no build identity (am62p-gles3-<sha8>[-n3d0|1][-narr0|1][-idiv0|1])" ;;
+			# each arm at most once, in this order (board-stage.sh's)
+			if ! [[ $arm =~ ^(-n3d[01])?(-narr[01])?(-idiv[01])?(-msaa[01])?$ ]]; then
+				bad "image directory name has an unknown suffix '$arm'"; dtag=''
+			fi ;;
+		*) bad "image directory name carries no build identity (am62p-gles3-<sha8>[-n3d0|1][-narr0|1][-idiv0|1][-msaa0|1])" ;;
 	esac
 	# (f) the native 3D arm
 	case $arm in
@@ -139,6 +140,10 @@ else
 	case $arm in
 		*-idiv1*) ok "arm: DEQP_PVR_INSTANCE_DIVISOR=1" ;;
 		*-idiv0*) ok "arm: DEQP_PVR_INSTANCE_DIVISOR=0" ;;
+	esac
+	case $arm in
+		*-msaa1) ok "arm: YAKOGL_MSAA_FBO=1 (4x MSAA framebuffer objects)" ;;
+		*-msaa0) ok "arm: YAKOGL_MSAA_FBO=0 (GL_MAX_SAMPLES 1)" ;;
 	esac
 	if [ -n "$dtag" ] && [ -n "$sha8" ]; then
 		if [ "$dtag" = "$sha8" ]; then ok "image directory is commit $sha8"

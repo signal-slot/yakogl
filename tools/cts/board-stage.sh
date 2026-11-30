@@ -95,6 +95,11 @@
 #                     path). Like native 3D, the arm is named in the build and
 #                     record directories (...-idiv1) and in stage-notes.txt;
 #                     with both arms set the suffix is ...-n3d1-idiv1.
+#   YAKOGL_MSAA_FBO   0|1: am62p-deqp-images.sh's arm, -DCONFIG_YAKOGL_MSAA_FBO=n/y
+#                     for every image (the crate's msaa-fbo feature, GL_MAX_SAMPLES
+#                     4 on the PowerVR; unset: y, the gles3 images' default). Named
+#                     last in the build and record directories (...-msaa0,
+#                     ...-n3d1-idiv1-msaa1) and in stage-notes.txt.
 #   BOARD_STAGE_DRY_RUN=1  print the commands, the rows and the directories,
 #                     build and run nothing (needs no deps layout or board)
 #
@@ -214,13 +219,19 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     1) arm=$arm-idiv1 ;;
     *) die "DEQP_PVR_INSTANCE_DIVISOR must be 0 or 1, not '$DEQP_PVR_INSTANCE_DIVISOR'" ;;
     esac
+    # last: am62p-gles3-preflight.sh accepts the arms in this order only
+    case "${YAKOGL_MSAA_FBO:-}" in
+    '') ;;
+    0 | 1) arm=$arm-msaa$YAKOGL_MSAA_FBO ;;
+    *) die "YAKOGL_MSAA_FBO must be 0 or 1, not '$YAKOGL_MSAA_FBO'" ;;
+    esac
     G3_BUILD=build/deqp/am62p-gles3-$H8$arm
     G3_REC=records/am62p/deqp-gles3-$H8$arm
     G3_TREE=tools/cts/am62p-gles3-tree.txt
     if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "board-stage.sh: am62p gles3 at $H8 (dry run: nothing is built or run)"
-        echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  rows: ${TREE_ROWS:-all}"
-        echo "board-stage.sh\$ DEQP_MODULE=gles3 DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-} DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-} DEQP_WORK=${GLES3_WORK:-<DEQP_WORK>-gles3} tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8"
+        echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  msaa-fbo: ${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}  rows: ${TREE_ROWS:-all}"
+        echo "board-stage.sh\$ DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-} DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-} DEQP_WORK=${GLES3_WORK:-<DEQP_WORK>-gles3} tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8"
         tools/cts/am62p-deqp-images.sh --dry-run "$G3_TREE" "$G3_BUILD" "$H8" | sed 's/^/  /'
         echo "board-stage.sh\$ TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 tools/board.sh am62p tree $G3_TREE $G3_REC"
         exit 0
@@ -465,14 +476,15 @@ gles3)
         echo "commit $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
         echo "DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}"
         echo "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}"
+        echo "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}"
         echo "TREE_ROWS=${TREE_ROWS:-all}"
         echo "gles3 stage 1: $G3_WORK"
     } >> "$G3_REC/stage-notes.txt"
-    echo "board-stage.sh\$ DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $redir $G3_BUILD/build.out"
+    echo "board-stage.sh\$ DEQP_MODULE=gles3 ${YAKOGL_MSAA_FBO:+YAKOGL_MSAA_FBO=$YAKOGL_MSAA_FBO }DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $redir $G3_BUILD/build.out"
     if [ "$redir" = '>>' ]; then
-        DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
+        DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
     else
-        DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
+        DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
     fi || die "gles3 image build failed ($G3_BUILD/build.out)" 1
     TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 \
         run tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1

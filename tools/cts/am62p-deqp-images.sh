@@ -82,6 +82,8 @@
 #                 default n. 0 builds the 1x arm of a gles3 image, 1 the 4x arm
 #                 of a gles2 image. The value in use is printed before image 1
 #                 as "am62p-deqp-images: YAKOGL_MSAA_FBO=<0|1> (<set|default>)".
+#                 When set, an image whose resolved .config does not carry the
+#                 asked value is not built (rc=msaa-mismatch; the value is in its log).
 #   driver/src/fw/pvr_fw_blob.h in this checkout: generated from the board's
 #                 firmware by driver/tools/mkfwblob.sh, never committed
 set -euo pipefail
@@ -208,6 +210,13 @@ rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
         python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" ${conf:+--ms4} \
             $([ "$DEQP_MODULE" = gles3 ] && echo --gles3) ${IDIV:+--pvr-instance-divisor} \
             >> "$B.log" 2>&1 || rc=not-conformance
+    fi
+    # YAKOGL_MSAA_FBO set: the resolved .config must carry the asked value (a Kconfig
+    # dependency that drops the symbol would otherwise build the other arm unseen)
+    if [ "$rc" = 0 ] && [ "$MSAA_HOW" = set ]; then
+        if grep -qx 'CONFIG_YAKOGL_MSAA_FBO=y' "$B/zephyr/.config"; then got=y; else got=n; fi
+        echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$YAKOGL_MSAA_FBO resolved CONFIG_YAKOGL_MSAA_FBO=$got" >> "$B.log"
+        [ "$got" = "$MSAA_KCONFIG" ] || rc=msaa-mismatch
     fi
     # no zephyr.bin (a failed build) makes sha256sum fail; pipefail with set -e would end the sweep
     bin=$(sha256sum "$B/zephyr/zephyr.bin" 2>/dev/null | cut -c1-16) || bin=
