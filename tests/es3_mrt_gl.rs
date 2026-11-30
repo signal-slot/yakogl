@@ -360,7 +360,7 @@ fn es2_build_keeps_its_answers() {
 #[cfg(not(feature = "report-es2"))]
 mod es3 {
     use super::*;
-    use yakogl::backend::{GLES_SURF_R32I, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI};
+    use yakogl::backend::{GLES_SURF_R32I, GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI};
 
     /// The limits are the back end's: 4 with a four-target back end, the
     /// build's own count without one (4 on the PowerVR, 3 on the GC7000 and
@@ -598,7 +598,21 @@ mod es3 {
 
     /* ---- the clear of several mixed attachments: what the back end gets --- */
 
+    /// Four attachments of four formats, the last one cleared as floats:
+    /// RGBA16F, and GL_SRGB8_ALPHA8 in a PowerVR build. There the four must
+    /// fit the pixel's four 32-bit output registers or the framebuffer is
+    /// GL_FRAMEBUFFER_UNSUPPORTED (src/gl/framebuffer.rs
+    /// `pvr_output_budget_ok`, plan #368 item pvr-budget-fb): RGBA16F is a
+    /// pair, five registers with the other three; sRGB beside others is one
+    /// (tests/es3_mrt4_budget_pvr.rs has the over-budget answers).
+    #[cfg(not(feature = "gpu-powervr"))]
     const MIXED: [GLenum; 4] = [GL_RGBA8, GL_RGBA8UI, GL_R32I, GL_RGBA16F];
+    #[cfg(not(feature = "gpu-powervr"))]
+    const MIXED_3_SURF: u8 = yakogl::backend::GLES_SURF_RGBA16F;
+    #[cfg(feature = "gpu-powervr")]
+    const MIXED: [GLenum; 4] = [GL_RGBA8, GL_RGBA8UI, GL_R32I, GL_SRGB8_ALPHA8];
+    #[cfg(feature = "gpu-powervr")]
+    const MIXED_3_SURF: u8 = yakogl::backend::GLES_SURF_SRGB8_A8;
 
     /// ES 3.0 has glColorMask and one scissor box, no per-buffer mask
     /// (glColorMaski is ES 3.2): a clear of several draw buffers carries one
@@ -617,7 +631,8 @@ mod es3 {
     }
 
     /// The four mixed attachments reach the back end as four targets of
-    /// their own formats: float, unsigned, signed and half-float classes.
+    /// their own formats: float, unsigned, signed and half-float (sRGB on
+    /// the PowerVR, `MIXED`) classes.
     #[test]
     fn mixed_attachments_keep_their_formats() {
         let _g = context();
@@ -630,7 +645,7 @@ mod es3 {
         }
         let c = last_clear();
         let formats: Vec<u8> = c.targets.iter().map(|t| t.3).collect();
-        assert_eq!(formats, [GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI, GLES_SURF_R32I, GLES_SURF_RGBA16F]);
+        assert_eq!(formats, [GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI, GLES_SURF_R32I, MIXED_3_SURF]);
         assert!(c.do_clear && c.clear_target_mask == 0, "glClear: every target");
         release(fb, &rbs);
     }
@@ -768,7 +783,7 @@ mod es3 {
         assert_eq!(err(), GL_NO_ERROR);
         let c = last_clear();
         assert_eq!(c.clear_target_mask, 1 << 3);
-        assert_eq!((c.targets[3].0, c.targets[3].3), (gpus[3], GLES_SURF_RGBA16F));
+        assert_eq!((c.targets[3].0, c.targets[3].3), (gpus[3], MIXED_3_SURF));
         assert_eq!(c.clear_bits, f.map(f32::to_bits));
 
         // SAFETY: four readable words each.

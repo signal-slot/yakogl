@@ -13,6 +13,14 @@ the `pvr-budget-note` handoff (issue #6237) already held as an
 `#[ignore]`d defect. Line numbers are of commit `38132404`; grep the
 quoted name when they drift.
 
+Status: item `pvr-budget-fb` has landed the check (`pvr_output_budget_ok`
+in `src/gl/framebuffer.rs`, `gpu-powervr` only), and the test is no longer
+ignored. "Today" below is the state before it. One answer differs from the
+tables: four attachments of one integer layout (four RG32UI, RGBA16I/UI,
+RGBA32I/UI) stay `GL_FRAMEBUFFER_COMPLETE`, because the back end now draws
+them spilled to tile buffers (issue #313, `tests/pvr_int_spill.rs`); that
+is section 4, point 3's rule.
+
 Related notes: `docs/notes/mrt4-v3d-pvr.md` (the plan's design note; its
 section 2.3, `docs/notes/mrt4-v3d-pvr.md:292-320`, gives the same budget
 rule against Mesa's allocator), and `docs/notes/pvr-int-mixed-targets.md`
