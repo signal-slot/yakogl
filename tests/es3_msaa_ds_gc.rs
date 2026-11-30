@@ -543,3 +543,63 @@ fn ds_write_checks_the_rectangle_and_waits_for_a_pending_kick() {
     assert_eq!(words[0] & 0xff, 9);
     shutdown();
 }
+
+/// A renderbuffer drawn 1x, then 4x, then 1x keeps its depth and stencil
+/// through the moves: 1 to 4 broadcasts a pixel into its 2x2 block, 4 to 1
+/// takes sample 0 (word (2x, 2y)).
+#[test]
+fn a_plane_moves_between_1x_and_4x_surfaces() {
+    let _g = init();
+    let one = DsKey { scale: 1, ..KEY };
+    let (w, h) = (37u32, 11u32);
+    draw(one, w, h, 1, [true, true], [None, None]);
+    let (words1, stride1) = seed(one);
+    let before: Vec<u32> = words1.to_vec();
+    /* the 4x draw takes the planes over: every pixel fills its block */
+    draw(KEY, w, h, 2, [true, true], [None, None]);
+    assert_eq!(ds_cache::planes_of(KEY), Some([Plane::LIVE; 2]));
+    assert_eq!(ds_cache::planes_of(one), Some([Plane::UNDEFINED; 2]), "the 1x surface gave them up");
+    let (mem, bytes) = ds_cache::memory_of(KEY).expect("a 4x surface");
+    let stride4 = ds_cache::stride_of(KEY).expect("a 4x surface") as usize / 4;
+    // SAFETY: as `seed`: guard + bytes + guard, live until shutdown.
+    let w4 = unsafe { core::slice::from_raw_parts_mut((mem.cpu as *mut u8).add(GUARD) as *mut u32, bytes / 4) };
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let want = before[y * stride1 + x];
+            for (dy, dx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                assert_eq!(w4[(2 * y + dy) * stride4 + 2 * x + dx], want, "4x word ({}, {})", 2 * y + dy, 2 * x + dx);
+            }
+        }
+    }
+    /* the 4x draw changes sample 0 of some pixels; the 1x draw gets those */
+    let mut want = before.clone();
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            if (x + y) % 3 == 0 {
+                let v = word_at(y + 100, x + 7);
+                w4[2 * y * stride4 + 2 * x] = v;
+                want[y * stride1 + x] = v;
+            }
+        }
+    }
+    draw(one, w, h, 3, [true, true], [None, None]);
+    assert_eq!(ds_cache::planes_of(one), Some([Plane::LIVE; 2]));
+    assert_eq!(ds_cache::planes_of(KEY), Some([Plane::UNDEFINED; 2]));
+    let (mem, bytes) = ds_cache::memory_of(one).expect("a 1x surface");
+    // SAFETY: as above.
+    let w1 = unsafe { core::slice::from_raw_parts((mem.cpu as *const u8).add(GUARD) as *const u32, bytes / 4) };
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            assert_eq!(w1[y * stride1 + x], want[y * stride1 + x], "1x word ({y}, {x})");
+        }
+    }
+    /* and the plane reads back through the resolve from the 1x surface */
+    let mut out = vec![SENTINEL_S; (w * h) as usize];
+    assert_eq!(resolve_stencil(ID, &mut out, w, h, w), 0);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            assert_eq!(out[y * w as usize + x], stencil_of(want[y * stride1 + x]), "stencil ({x}, {y})");
+        }
+    }
+    shutdown();
+}
