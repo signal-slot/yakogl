@@ -160,6 +160,24 @@ rc=$?
 cp "$tmp/t6_hello.bin" "$root/boot/yakogl/t6_hello.bin"
 check "prompt-go dry run: a dEQP image fed for 600 s waits its own 683 s after go (rc $rc)" \
 	"$([ "$rc" = 0 ] && grep -qF 'lifetime 600 s, proof 0: the image ends by 683 s after go at the latest' <<<"$out"; echo $?)"
+# an image of a6957f560 or later also carries the feeder's first-feed line,
+# which starts like the marker: it is taken (session uboot-s1d refused every
+# probe for it); two arm markers are still refused
+mkdir "$tmp/feed"
+mkimg "$tmp/feed/t6_hello.bin" 'T6:G go: SCTLR_EL2 '
+printf 'yakogl-wdt: nanopc_t6 first feed at %%lld ms\0' >>"$tmp/feed/t6_hello.bin"
+cp "$tmp/feed/t6_hello.bin" "$root/boot/yakogl/t6_hello.bin"
+out=$(fake_go "$tmp/feed/t6_hello.bin" t6_cold)
+rc=$?
+check "prompt-go dry run: the first-feed line beside the marker is taken (rc $rc)" \
+	"$([ "$rc" = 0 ] && grep -qF 'dry run: nothing was written' <<<"$out"; echo $?)"
+printf 'yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 90; alive_s 5; proof 0; load 0x10000000\0' >>"$tmp/feed/t6_hello.bin"
+cp "$tmp/feed/t6_hello.bin" "$root/boot/yakogl/t6_hello.bin"
+out=$(fake_go "$tmp/feed/t6_hello.bin" t6_cold)
+rc=$?
+cp "$tmp/t6_hello.bin" "$root/boot/yakogl/t6_hello.bin"
+check "prompt-go dry run: two arm markers are refused (rc $rc)" \
+	"$([ "$rc" = 3 ] && grep -qF "no single 'yakogl-wdt: nanopc_t6' marker" <<<"$out"; echo $?)"
 out=$(fake_go "$tmp/t6_hello.bin" t6_display)
 rc=$?
 check "prompt-go: t6_display is not a probe of the go route (rc $rc)" "$([ "$rc" = 2 ]; echo $?)"

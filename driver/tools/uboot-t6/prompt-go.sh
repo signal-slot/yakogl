@@ -140,7 +140,9 @@ footprint=$(od -A n -t u8 -j 16 -N 8 "$IMG" | tr -d ' ')
 [ "$footprint" -ge "$size" ] || footprint=$size
 [ "$footprint" -le "$WINDOW_SIZE" ] || refuse "the image needs $footprint bytes, the window has $WINDOW_SIZE"
 strs=$(strings -n 20 "$IMG")
-markers=$(grep '^yakogl-wdt: nanopc_t6 ' <<<"$strs" || true)
+# The arm marker only: since a6957f560 the image also carries the feeder's
+# "yakogl-wdt: nanopc_t6 first feed at %lld ms", which is no marker.
+markers=$(grep '^yakogl-wdt: nanopc_t6 WDT0 armed at boot;' <<<"$strs" || true)
 re='^yakogl-wdt: nanopc_t6 WDT0 armed at boot; top ([0-9]+); lifetime_s ([0-9]+); alive_s ([0-9]+); proof ([01]); load (0x[0-9a-fA-F]+)$'
 [[ "$markers" =~ $re ]] || refuse "$IMG carries no single 'yakogl-wdt: nanopc_t6' marker: its watchdog is not armed at boot"
 top=${BASH_REMATCH[1]} lifetime=${BASH_REMATCH[2]} proof=${BASH_REMATCH[4]} load=${BASH_REMATCH[5]}

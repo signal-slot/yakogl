@@ -150,7 +150,15 @@ root shell.
    `next_offset`, for up to 240 s in all (the wrappers' `boot_wait`).
 2. As soon as it matches, `serial_write` one space with `newline:"none"`.
    U-Boot's `bootdelay` is 1 s, so make this the very next call, with no
-   other call in between.
+   other call in between, **in the same tool-call block** as the
+   `serial_expect` of step 3.1: the lease runs one block's calls in order,
+   so the write goes out as soon as the expect returns. A write in the
+   next model turn comes too late. Session uboot-s1d (2026-11-30) missed
+   autoboot that way twice: once after the autoboot line, and once after
+   U-Boot proper's banner, about 500 console bytes earlier. The one-block
+   form stopped autoboot (`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`).
+   If the expect times out, the space is still written. By then Linux
+   has booted and one space with no CR does nothing at its shell.
 
 Results:
 
