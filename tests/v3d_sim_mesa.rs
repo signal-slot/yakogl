@@ -1984,9 +1984,13 @@ const MESA_SURVIVORS: &[&str] = &[
 
 /// The same for OUR code: mutants that agreed on every control draw once
 /// the gl_test pairs were back (2026-10-25). Measured, not diagnosed, as
-/// [`MESA_SURVIVORS`].
+/// [`MESA_SURVIVORS`]. es100/xlink's vertex shader joined on 2026-11-30
+/// (plan #419 noise-fix2: its packing changed, order.rs `reorder_before`,
+/// so the first mutable instruction is another one, which no draw tells
+/// from the plain read).
 const OUR_SURVIVORS: &[&str] = &[
     "es100/deriv.vert + es100/texbranch.frag fs instruction 49: fmul a -> a.l",
+    "es100/xlink.vert + es100/xlink.frag vs instruction 6: fmul a -> a.l",
     "gl_test_es100/passthrough.vert + es100/uniidx_c.frag fs instruction 1: fmul a -> a.l",
 ];
 
@@ -2911,34 +2915,37 @@ const PIN_POPULATION: (usize, usize, usize) = (4, 0, 12);
 /// Words per pin, ours then Mesa's, (fs, vs, cs), measured 2026-11-11 with
 /// the keys of pairs.txt; ours again 2026-11-27 (chain.rs `PAIRING`: every
 /// coordinate shader 21 -> 20, the 32-bit vertex shaders 1 to 6 fewer,
-/// shadow2d_proj 18 -> 16; none longer). The vertex and coordinate shaders
-/// of the quad pairs are the same program (20 / 21 and 20 / 18: ours loads
+/// shadow2d_proj 18 -> 16; none longer) and 2026-11-30 (order.rs
+/// `reorder_before`, plan #419 noise-fix2: every coordinate shader 20 ->
+/// 19, shadowarr_grad 31 -> 28, grad2d 32 -> 29, grad3d_offset 38 -> 34;
+/// none longer). The vertex and coordinate shaders
+/// of the quad pairs are the same program (20 / 21 and 19 / 18: ours loads
 /// the attributes at the top, Mesa's layout). The fragment shaders: a shadow
 /// look-up is Mesa's sequence plus our f16 pack of the one result and the
 /// `v_xy * 0.5 + 0.5` kept as two ops (+4); the gradient forms compute the
 /// level from the size words with one LOG where Mesa uses a LOG and the
-/// RSQRT/RECIP pairs (2D: 32 / 31, 3D with the offset: 38 / 39); the cube
+/// RSQRT/RECIP pairs (2D: 29 / 31, 3D with the offset: 34 / 39); the cube
 /// gradient forms pay for the per-lane major-axis select of the face
 /// (84 / 71, 83 / 71); vol_offset's two look-ups are serialised by the
 /// output FIFO rule where Mesa queues them (29 / 21).
 #[cfg(not(feature = "report-es2"))]
 const PIN_WORDS: [(&str, [usize; 3], [usize; 3]); 16] = [
-    ("quad.vert + shadow2d.frag", [14, 20, 20], [10, 21, 18]),
-    ("quad.vert + shadow2d_lod_offset.frag", [23, 20, 20], [15, 21, 18]),
-    ("quad.vert + shadow2d_proj.frag", [16, 20, 20], [15, 21, 18]),
-    ("quad.vert + shadowcube.frag", [21, 20, 20], [17, 22, 18]),
-    ("quad.vert + shadowcube_grad.frag", [83, 20, 20], [71, 22, 18]),
-    ("quad.vert + shadowarr.frag", [15, 20, 20], [11, 21, 18]),
-    ("quad.vert + shadowarr_grad.frag", [31, 20, 20], [31, 21, 18]),
-    ("quad.vert + grad2d.frag", [32, 20, 20], [31, 21, 18]),
-    ("quad.vert + gradcube.frag", [84, 20, 20], [71, 22, 18]),
-    ("quad.vert + grad3d_offset.frag", [38, 20, 20], [39, 21, 18]),
-    ("quad.vert + vol_offset.frag", [29, 20, 20], [21, 21, 18]),
-    ("vsret32.vert + passcol.frag", [9, 28, 20], [8, 23, 18]),
-    ("vsret32v4.vert + passcol.frag", [9, 29, 20], [9, 27, 18]),
-    ("vsret32i.vert + passcol.frag", [9, 32, 20], [9, 31, 18]),
-    ("vsmixed.vert + passcol.frag", [9, 40, 20], [9, 36, 18]),
-    ("vsshadow.vert + passcol.frag", [9, 30, 20], [6, 25, 18]),
+    ("quad.vert + shadow2d.frag", [14, 20, 19], [10, 21, 18]),
+    ("quad.vert + shadow2d_lod_offset.frag", [23, 20, 19], [15, 21, 18]),
+    ("quad.vert + shadow2d_proj.frag", [16, 20, 19], [15, 21, 18]),
+    ("quad.vert + shadowcube.frag", [21, 20, 19], [17, 22, 18]),
+    ("quad.vert + shadowcube_grad.frag", [83, 20, 19], [71, 22, 18]),
+    ("quad.vert + shadowarr.frag", [15, 20, 19], [11, 21, 18]),
+    ("quad.vert + shadowarr_grad.frag", [28, 20, 19], [31, 21, 18]),
+    ("quad.vert + grad2d.frag", [29, 20, 19], [31, 21, 18]),
+    ("quad.vert + gradcube.frag", [84, 20, 19], [71, 22, 18]),
+    ("quad.vert + grad3d_offset.frag", [34, 20, 19], [39, 21, 18]),
+    ("quad.vert + vol_offset.frag", [29, 20, 19], [21, 21, 18]),
+    ("vsret32.vert + passcol.frag", [9, 28, 19], [8, 23, 18]),
+    ("vsret32v4.vert + passcol.frag", [9, 29, 19], [9, 27, 18]),
+    ("vsret32i.vert + passcol.frag", [9, 32, 19], [9, 31, 18]),
+    ("vsmixed.vert + passcol.frag", [9, 40, 19], [9, 36, 18]),
+    ("vsshadow.vert + passcol.frag", [9, 30, 19], [6, 25, 18]),
 ];
 
 /// Why our compiler did not produce a program.
@@ -3490,7 +3497,9 @@ fn our_programs_agree_with_the_ir_and_with_mesa() {
     );
     assert_eq!(
         (compared_total, mutants_caught, mutants_none),
-        if es2 { (44_182, 365, 27) } else { (49_526, 408, 30) },
+        /* 2026-11-30 (plan #419 noise-fix2): one mutant fewer caught in
+         * each build, es100/xlink's vertex shader (OUR_SURVIVORS). */
+        if es2 { (44_182, 364, 27) } else { (49_526, 407, 30) },
         "the controls moved"
     );
     // A mutant no draw could compare is a blind spot, so each pair that has
@@ -3597,12 +3606,15 @@ fn our_programs_agree_with_the_ir_and_with_mesa() {
      * new register choice gives them nothing to trade (femtovg's
      * fill_color.glyph: a destination is written between the two LDTMUs;
      * fill_image_gradient.glyph and its nodiscard form: the second
-     * destination's old value is read before the second LDTMU). */
+     * destination's old value is read before the second LDTMU).
+     * 2026-11-30 (order.rs `reorder_before`, plan #419 noise-fix2; both
+     * builds): two more LDTMU trades are not applicable for that last
+     * reason, femtovg's fill_image_gradient and its nodiscard form. */
     assert_eq!(
         ours_counts,
         if es2 {
             [
-                ("LDTMU destinations", 46, 4),
+                ("LDTMU destinations", 44, 6),
                 ("P0 texture index", 50, 0),
                 ("P1 output type", 50, 0),
                 ("TMUT <-> TMUB sources", 5, 45),
@@ -3611,7 +3623,7 @@ fn our_programs_agree_with_the_ir_and_with_mesa() {
             ]
         } else {
             [
-                ("LDTMU destinations", 52, 5),
+                ("LDTMU destinations", 50, 7),
                 ("P0 texture index", 58, 0),
                 ("P1 output type", 58, 0),
                 ("TMUT <-> TMUB sources", 7, 50),
@@ -3744,7 +3756,12 @@ fn back_to_back_loop_exits_are_counted() {
 /// ([1153, 2412, 260] with 59 cuts -> [880, 2365, 226] with 12; ES 2 build
 /// [1074, 2227, 166] with 48 -> [817, 2192, 222] with 1). Plan #419
 /// noise-fix1 (select.rs `step_compare`: step() is one comparison and a
-/// select): fs hoists 880 -> 875, ES 2 build 817 -> 812.
+/// select): fs hoists 880 -> 875, ES 2 build 817 -> 812. Plan #419
+/// noise-fix2 (order.rs `reorder_before`: where the packing of an order
+/// made before allocation is kept, a vertex or coordinate shader's loads
+/// are already beside their readers, so hoist moves far fewer):
+/// [875, 2365, 226] with 12 cuts -> [984, 1078, 56] with 23; ES 2 build
+/// [812, 2192, 222] with 1 -> [917, 890, 56] with 3.
 /// Pinned: a change to hoist or to what reaches it moves these.
 #[test]
 fn the_hoist_windows_cuts_are_counted() {
@@ -3775,7 +3792,7 @@ fn the_hoist_windows_cuts_are_counted() {
     }
     assert_eq!(
         (hoists, cuts),
-        if es2 { ([812, 2192, 222], [1, 0, 0]) } else { ([875, 2365, 226], [9, 3, 0]) },
+        if es2 { ([917, 890, 56], [3, 0, 0]) } else { ([984, 1078, 56], [14, 9, 0]) },
         "the hoist counts moved"
     );
 }
@@ -3891,7 +3908,10 @@ fn executed_instruction_counts_are_pinned() {
 /// comparison, or of a Bnot of one (step()), pushes the comparison's flag
 /// itself and selects 1.0 or 0.0 (select.rs `step_compare`, plan #419
 /// noise-fix1): the 20 conic runs 2 or 3 fewer (5674 -> 5628), the rest
-/// unchanged. Mesa's
+/// unchanged; since the chain also keeps a shorter packing allocated on a
+/// list order made before allocation (order.rs `reorder_before`, plan #419
+/// noise-fix2): 42 of the 70 runs fewer, none longer (5628 -> 5450;
+/// filter_image 58 -> 57, its nodiscard form 47). Mesa's
 /// for the same runs, printed by the test:
 /// cluster fill_image.nodiscard 68, rounded 78; filter_image 65 (ours 2574
 /// on a0b4b403, when the counted loop always ran its 25 passes: the
@@ -3904,32 +3924,32 @@ const EXECUTED_FS_COUNTS: &[(&str, usize)] = &[
     ("cluster fill_color.glyph.nodiscard.frag", 58),
     ("cluster fill_color.nodiscard.frag", 39),
     ("cluster fill_color.nodiscard.noscissor.frag", 16),
-    ("cluster fill_gradient.frag", 85),
-    ("cluster fill_gradient.glyph.frag", 108),
-    ("cluster fill_gradient.glyph.nodiscard.frag", 99),
-    ("cluster fill_gradient.nodiscard.frag", 83),
-    ("cluster fill_gradient.nodiscard.noscissor.frag", 63),
-    ("cluster fill_gradient_conic.frag", 110),
-    ("cluster fill_gradient_conic.glyph.frag", 135),
-    ("cluster fill_gradient_conic.glyph.nodiscard.frag", 125),
-    ("cluster fill_gradient_conic.nodiscard.frag", 108),
-    ("cluster fill_gradient_conic.nodiscard.noscissor.frag", 87),
-    ("cluster fill_image.frag", 68),
-    ("cluster fill_image.glyph.frag", 93),
-    ("cluster fill_image.glyph.nodiscard.frag", 86),
-    ("cluster fill_image.nodiscard.frag", 67),
-    ("cluster fill_image.nodiscard.noscissor.frag", 48),
-    ("cluster fill_image_gradient.frag", 82),
-    ("cluster fill_image_gradient.glyph.frag", 107),
-    ("cluster fill_image_gradient.glyph.nodiscard.frag", 99),
-    ("cluster fill_image_gradient.nodiscard.frag", 81),
-    ("cluster fill_image_gradient.nodiscard.noscissor.frag", 60),
+    ("cluster fill_gradient.frag", 79),
+    ("cluster fill_gradient.glyph.frag", 103),
+    ("cluster fill_gradient.glyph.nodiscard.frag", 96),
+    ("cluster fill_gradient.nodiscard.frag", 77),
+    ("cluster fill_gradient.nodiscard.noscissor.frag", 55),
+    ("cluster fill_gradient_conic.frag", 104),
+    ("cluster fill_gradient_conic.glyph.frag", 125),
+    ("cluster fill_gradient_conic.glyph.nodiscard.frag", 123),
+    ("cluster fill_gradient_conic.nodiscard.frag", 102),
+    ("cluster fill_gradient_conic.nodiscard.noscissor.frag", 80),
+    ("cluster fill_image.frag", 67),
+    ("cluster fill_image.glyph.frag", 91),
+    ("cluster fill_image.glyph.nodiscard.frag", 84),
+    ("cluster fill_image.nodiscard.frag", 66),
+    ("cluster fill_image.nodiscard.noscissor.frag", 45),
+    ("cluster fill_image_gradient.frag", 77),
+    ("cluster fill_image_gradient.glyph.frag", 103),
+    ("cluster fill_image_gradient.glyph.nodiscard.frag", 97),
+    ("cluster fill_image_gradient.nodiscard.frag", 76),
+    ("cluster fill_image_gradient.nodiscard.noscissor.frag", 56),
     ("cluster fill_image_gradient_conic.frag", 103),
     ("cluster fill_image_gradient_conic.glyph.frag", 128),
     ("cluster fill_image_gradient_conic.glyph.nodiscard.frag", 121),
     ("cluster fill_image_gradient_conic.nodiscard.frag", 102),
     ("cluster fill_image_gradient_conic.nodiscard.noscissor.frag", 81),
-    ("cluster filter_image.frag", 58),
+    ("cluster filter_image.frag", 57),
     ("cluster filter_image.nodiscard.frag", 47),
     ("cluster stencil.frag", 17),
     ("cluster stencil.nodiscard.frag", 8),
@@ -3939,32 +3959,32 @@ const EXECUTED_FS_COUNTS: &[(&str, usize)] = &[
     ("rounded fill_color.glyph.nodiscard.frag", 67),
     ("rounded fill_color.nodiscard.frag", 48),
     ("rounded fill_color.nodiscard.noscissor.frag", 16),
-    ("rounded fill_gradient.frag", 94),
-    ("rounded fill_gradient.glyph.frag", 117),
-    ("rounded fill_gradient.glyph.nodiscard.frag", 108),
-    ("rounded fill_gradient.nodiscard.frag", 92),
-    ("rounded fill_gradient.nodiscard.noscissor.frag", 63),
-    ("rounded fill_gradient_conic.frag", 119),
-    ("rounded fill_gradient_conic.glyph.frag", 144),
-    ("rounded fill_gradient_conic.glyph.nodiscard.frag", 134),
-    ("rounded fill_gradient_conic.nodiscard.frag", 117),
-    ("rounded fill_gradient_conic.nodiscard.noscissor.frag", 87),
-    ("rounded fill_image.frag", 77),
-    ("rounded fill_image.glyph.frag", 102),
-    ("rounded fill_image.glyph.nodiscard.frag", 95),
-    ("rounded fill_image.nodiscard.frag", 76),
-    ("rounded fill_image.nodiscard.noscissor.frag", 48),
-    ("rounded fill_image_gradient.frag", 91),
-    ("rounded fill_image_gradient.glyph.frag", 116),
-    ("rounded fill_image_gradient.glyph.nodiscard.frag", 108),
-    ("rounded fill_image_gradient.nodiscard.frag", 90),
-    ("rounded fill_image_gradient.nodiscard.noscissor.frag", 60),
+    ("rounded fill_gradient.frag", 88),
+    ("rounded fill_gradient.glyph.frag", 112),
+    ("rounded fill_gradient.glyph.nodiscard.frag", 105),
+    ("rounded fill_gradient.nodiscard.frag", 86),
+    ("rounded fill_gradient.nodiscard.noscissor.frag", 55),
+    ("rounded fill_gradient_conic.frag", 113),
+    ("rounded fill_gradient_conic.glyph.frag", 134),
+    ("rounded fill_gradient_conic.glyph.nodiscard.frag", 132),
+    ("rounded fill_gradient_conic.nodiscard.frag", 111),
+    ("rounded fill_gradient_conic.nodiscard.noscissor.frag", 80),
+    ("rounded fill_image.frag", 76),
+    ("rounded fill_image.glyph.frag", 100),
+    ("rounded fill_image.glyph.nodiscard.frag", 93),
+    ("rounded fill_image.nodiscard.frag", 75),
+    ("rounded fill_image.nodiscard.noscissor.frag", 45),
+    ("rounded fill_image_gradient.frag", 86),
+    ("rounded fill_image_gradient.glyph.frag", 112),
+    ("rounded fill_image_gradient.glyph.nodiscard.frag", 106),
+    ("rounded fill_image_gradient.nodiscard.frag", 85),
+    ("rounded fill_image_gradient.nodiscard.noscissor.frag", 56),
     ("rounded fill_image_gradient_conic.frag", 112),
     ("rounded fill_image_gradient_conic.glyph.frag", 137),
     ("rounded fill_image_gradient_conic.glyph.nodiscard.frag", 130),
     ("rounded fill_image_gradient_conic.nodiscard.frag", 111),
     ("rounded fill_image_gradient_conic.nodiscard.noscissor.frag", 81),
-    ("rounded filter_image.frag", 58),
+    ("rounded filter_image.frag", 57),
     ("rounded filter_image.nodiscard.frag", 47),
     ("rounded stencil.frag", 17),
     ("rounded stencil.nodiscard.frag", 8),
@@ -4050,7 +4070,11 @@ const EXECUTED_FS_COUNTS: &[(&str, usize)] = &[
 /// comparison, or of a Bnot of one (step()), pushes the comparison's flag
 /// itself and selects 1.0 or 0.0 (select.rs `step_compare`, plan #419
 /// noise-fix1): the 10 conic programs 2 or 3 fewer (3263 -> 3240), none
-/// longer, as below.
+/// longer, then a shorter packing allocated on a list order made before
+/// allocation kept (order.rs `reorder_before`, plan #419 noise-fix2): 21
+/// of the 35 programs fewer (3240 -> 3151: fill_gradient 105 -> 99,
+/// fill_image 88 -> 87, fill_image_gradient 102 -> 97, filter_image 85 ->
+/// 84), none longer, as below.
 /// Mesa's
 /// for the same programs: fill_image 94, fill_color 67.
 const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
@@ -4059,32 +4083,32 @@ const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
     ("fill_color.glyph.nodiscard.frag", 78),
     ("fill_color.nodiscard.frag", 59),
     ("fill_color.nodiscard.noscissor.frag", 16),
-    ("fill_gradient.frag", 105),
-    ("fill_gradient.glyph.frag", 128),
-    ("fill_gradient.glyph.nodiscard.frag", 119),
-    ("fill_gradient.nodiscard.frag", 103),
-    ("fill_gradient.nodiscard.noscissor.frag", 63),
-    ("fill_gradient_conic.frag", 130),
-    ("fill_gradient_conic.glyph.frag", 155),
-    ("fill_gradient_conic.glyph.nodiscard.frag", 145),
-    ("fill_gradient_conic.nodiscard.frag", 128),
-    ("fill_gradient_conic.nodiscard.noscissor.frag", 87),
-    ("fill_image.frag", 88),
-    ("fill_image.glyph.frag", 113),
-    ("fill_image.glyph.nodiscard.frag", 106),
-    ("fill_image.nodiscard.frag", 87),
-    ("fill_image.nodiscard.noscissor.frag", 48),
-    ("fill_image_gradient.frag", 102),
-    ("fill_image_gradient.glyph.frag", 127),
-    ("fill_image_gradient.glyph.nodiscard.frag", 119),
-    ("fill_image_gradient.nodiscard.frag", 101),
-    ("fill_image_gradient.nodiscard.noscissor.frag", 60),
+    ("fill_gradient.frag", 99),
+    ("fill_gradient.glyph.frag", 123),
+    ("fill_gradient.glyph.nodiscard.frag", 116),
+    ("fill_gradient.nodiscard.frag", 97),
+    ("fill_gradient.nodiscard.noscissor.frag", 55),
+    ("fill_gradient_conic.frag", 124),
+    ("fill_gradient_conic.glyph.frag", 145),
+    ("fill_gradient_conic.glyph.nodiscard.frag", 143),
+    ("fill_gradient_conic.nodiscard.frag", 122),
+    ("fill_gradient_conic.nodiscard.noscissor.frag", 80),
+    ("fill_image.frag", 87),
+    ("fill_image.glyph.frag", 111),
+    ("fill_image.glyph.nodiscard.frag", 104),
+    ("fill_image.nodiscard.frag", 86),
+    ("fill_image.nodiscard.noscissor.frag", 45),
+    ("fill_image_gradient.frag", 97),
+    ("fill_image_gradient.glyph.frag", 123),
+    ("fill_image_gradient.glyph.nodiscard.frag", 117),
+    ("fill_image_gradient.nodiscard.frag", 96),
+    ("fill_image_gradient.nodiscard.noscissor.frag", 56),
     ("fill_image_gradient_conic.frag", 123),
     ("fill_image_gradient_conic.glyph.frag", 148),
     ("fill_image_gradient_conic.glyph.nodiscard.frag", 141),
     ("fill_image_gradient_conic.nodiscard.frag", 122),
     ("fill_image_gradient_conic.nodiscard.noscissor.frag", 81),
-    ("filter_image.frag", 85),
+    ("filter_image.frag", 84),
     ("filter_image.nodiscard.frag", 74),
     ("stencil.frag", 17),
     ("stencil.nodiscard.frag", 8),
@@ -4192,9 +4216,14 @@ const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
 /// comparison or of a Bnot of one (step()) one comparison and a select
 /// (select.rs `step_compare`): fs 10577 -> 10549 / ES2 9384 -> 9356 (the
 /// femtovg conic programs 23 of it), vs and cs unchanged; all agree with
-/// the IR.
-const OURS_TOTALS: (usize, [usize; 3]) = (198, [10549, 5394, 4369]);
-const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9356, 4654, 3801]);
+/// the IR. Plan #419 noise-fix2, the shorter of that packing and the ones
+/// allocated on a list order made before allocation (order.rs
+/// `reorder_before`, chain.rs `shortest_before`: one limit and one round
+/// at 4 threads, three limits at 2): [10549, 5394, 4369] -> [10431, 5314,
+/// 4279] / ES2 [9356, 4654, 3801] -> [9255, 4577, 3725], no stage of any
+/// program longer and none at another thread count; all agree with the IR.
+const OURS_TOTALS: (usize, [usize; 3]) = (198, [10431, 5314, 4279]);
+const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9255, 4577, 3725]);
 
 // ---------------------------------------------------------------------------
 // Four colour targets (RC14).

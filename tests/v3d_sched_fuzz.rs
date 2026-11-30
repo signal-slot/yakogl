@@ -66,6 +66,7 @@ use yakogl::shaderc::online::v3d::decode::{decode, same_instr};
 use yakogl::shaderc::online::v3d::encode::encode;
 use yakogl::shaderc::online::v3d::isa::{small_imm_value, AddOp, Cond, Instr, MulOp, Pf, Uf};
 use yakogl::shaderc::online::v3d::listing::write_instr;
+use yakogl::shaderc::online::v3d::order::reorder_before;
 use yakogl::shaderc::online::v3d::sched::schedule;
 use yakogl::shaderc::online::v3d::select::{Dst, FlagOp, Operand, Selected, Uniform, VOp, V};
 use yakogl::shaderc::online::v3d::sim::{self, Env, FsInputs, Inputs, LANES};
@@ -878,6 +879,64 @@ fn seeded_random_straight_line_programs_keep_their_values() {
     );
     assert!(failures.is_empty(), "{} of {PROGRAMS} programs failed; the first:\n{}", failures.len(), failures[0]);
     assert!(packed_words < single_words, "the scheduler packed nothing: {packed_words} >= {single_words} words");
+}
+
+/// `ops` in the list order made before allocation with at most `limit`
+/// values live (`order::reorder_before`, the order `chain.rs` allocates
+/// again on).
+fn ordered_before(ops: &[VOp], vregs: u32, limit: u32) -> Vec<VOp> {
+    let _turn = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let sel = Selected {
+        ops,
+        fragment: true,
+        vregs,
+        vattr_sizes: [0; 16],
+        vpm_output_rows: 0,
+        uses_vid: false,
+        uses_iid: false,
+        uses_center_w: false,
+        implicit_point_varyings: false,
+        writes_z: false,
+        disable_ez: false,
+    };
+    store::with_scratch(|a| reorder_before(&sel, limit, a).map(|o| o.to_vec()))
+        .expect("the scratch region")
+        .expect("the order fits the scratch")
+}
+
+/// The order made before allocation is the same program: every operation
+/// once, and the values of the selected order, at a limit that holds
+/// nearly every operation back (2), at limits that bind now and then, and
+/// at one that never does. An order the 4 threads' registers do not fit is
+/// counted, not a failure: the chain drops such an order too.
+#[test]
+fn orders_made_before_allocation_keep_their_values() {
+    let (mut ran, mut refused, mut moved) = (0usize, 0usize, 0usize);
+    let mut failures = Vec::new();
+    for n in 0..PROGRAMS {
+        let seed = SEEDS[n % SEEDS.len()] ^ n as u64;
+        let p = generate(seed);
+        let want = eval(&p.ops);
+        for limit in [2, 5, 9, 14, 20, 1000] {
+            let o = ordered_before(&p.ops, p.vregs, limit);
+            let count = |l: &[VOp], op: &VOp| l.iter().filter(|x| *x == op).count();
+            if o.len() != p.ops.len() || p.ops.iter().any(|op| count(&o, op) != count(&p.ops, op)) {
+                failures.push(format!("program {n} (seed {seed:#x}), limit {limit}: not the same operations: {o:?}"));
+                continue;
+            }
+            moved += usize::from(o != p.ops);
+            match check(&o, p.vregs, &want) {
+                Ok(_) => ran += 1,
+                Err(e) if e.starts_with("allocate: DoesNotFit") => refused += 1,
+                Err(e) => failures.push(format!("program {n} (seed {seed:#x}), limit {limit}: {e}")),
+            }
+        }
+    }
+    println!(
+        "v3d_sched_fuzz orders before allocation: {ran} ran ({moved} not the selected order), {refused} did not fit"
+    );
+    assert!(failures.is_empty(), "{} orders failed; the first:\n{}", failures.len(), failures[0]);
+    assert!(ran > 5 * PROGRAMS && moved > PROGRAMS, "{ran} ran, {moved} moved: the orders were hardly tested");
 }
 
 /// The generator is deterministic: the same seed gives the same program.

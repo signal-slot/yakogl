@@ -22,6 +22,16 @@
 //! 900, 115, 125) are not reachable on V3D 4.2, whose two register-file read
 //! ports serve both halves of a word.
 //!
+//! Since then, plan #419's noise-1000-study: change #1 (item noise-fix1,
+//! `select.rs` `step_compare`: step() is one comparison and a select, 62
+//! operations fewer) brought the noise FS to 1028 words, and change #2 (item
+//! noise-fix2, `order.rs` `reorder_before` and `chain.rs` `BEFORE_SLACK`:
+//! the list order made before allocation, with a limit on the values live
+//! at once, tried at three limits at 2 threads and one at 4, and kept
+//! when shorter) to 980, the
+//! terrain VS to 150 (still 4 threads), the CS to 79 and the FS to 141. The
+//! test asserts the noise FS at 1000 words or fewer beside its exact pin.
+//!
 //! The programs are compiled as the note's section 1 and
 //! `tests/v3d_varyings_compile.rs` do: `lower::compile_to_ir` per stage, then
 //! `chain::compile_program(vs, fs, Prim::Triangles, Target { vpm_size: 65536 })`
@@ -140,7 +150,8 @@ fn own(wrong: &mut Vec<String>) {
 
 /// 24 add and 24 mul steps in two independent chains; a perfect pairing is
 /// about 30 words (target, not a pin). 54 words before `PAIRING`.
-const CHAINS: Stage = (46, 4, 38, 37);
+/// 46 until the order made before allocation (`order.rs` `reorder_before`).
+const CHAINS: Stage = (43, 4, 38, 37);
 const HASH: Stage = (181, 4, 166, 68);
 
 #[test]
@@ -157,7 +168,9 @@ fn terrain_sched_words() {
             };
             let tex_vs = format!("{MACROS}{}", rd("terrain-texture.vert"));
             let noise = format!("{MACROS}{FPREC}{}", rd("terrain-noise.frag"));
-            check(&mut wrong, &[Pin { name: "noise fs", which: 2, want: NOISE_FS }], compile(&tex_vs, &noise));
+            let got = compile(&tex_vs, &noise);
+            check(&mut wrong, &[Pin { name: "noise fs", which: 2, want: NOISE_FS }], got);
+            assert!(got.2 .0 <= NOISE_FS_AT_MOST, "the noise FS is {} words, more than {NOISE_FS_AT_MOST}", got.2 .0);
 
             let t_vs = format!("{MACROS}{}", rd("terrain.vert"));
             let t_fs = format!("{MACROS}{FPREC}{}", rd("terrain.frag"));
@@ -177,14 +190,18 @@ fn terrain_sched_words() {
 
 // glmark2's programs (words, threads, add words, mul words); the counts
 // before and Mesa's in the header.
-const NOISE_FS: Stage = (1028, 2, 844, 746);
-const TERRAIN_VS: Stage = (154, 4, 109, 98);
-const TERRAIN_CS: Stage = (87, 4, 60, 54);
+const NOISE_FS: Stage = (980, 2, 844, 746);
+/// The noise FS's bound of plan #419's noise-1000-study, whatever the pin.
+const NOISE_FS_AT_MOST: usize = 1000;
+const _: () = assert!(NOISE_FS.0 <= NOISE_FS_AT_MOST);
+const TERRAIN_VS: Stage = (150, 4, 109, 98);
+const TERRAIN_CS: Stage = (79, 4, 60, 54);
 // The terrain FS: 146 words (add 89) until plan #419's item fs-rsqrt-cse,
 // which made `length(lVector)` and `normalize(lVector)` share one `rsqrt`
 // (`select.rs` `Sel::rsqrts`): one SFU operation fewer, and one word more,
 // the list order's tie at the top of the program (the two texture
 // coordinates' lanes in swapped registers, so `tmut` and `tmus` take a word
 // each), a change of the allocation and the list order, not of the
-// rsqrt's own stretch.
-const TERRAIN_FS: Stage = (147, 4, 88, 119);
+// rsqrt's own stretch. 141 since the order made before allocation
+// (noise-fix2).
+const TERRAIN_FS: Stage = (141, 4, 88, 119);
