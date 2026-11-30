@@ -39,8 +39,14 @@ prints nothing), so the counts are origin/main's too.
   between the `mul` and the store of its lane. `retarget_last_to`
   (`select.rs:781-788`) only retargets the last instruction, so each tap
   pays one `mov t.y, tmp.y`. `bloom_v`'s 5 extra over `bloom_h` have the same
-  cause. This is a new item ("rank T" below). It removes 9 in tilt_v and 5
-  in bloom_v (2.8 ms). The sr patch does not remove them (71 against 62).
+  cause. This was a new item when the note was written ("rank T" below). It
+  landed in `a0497f7e`: a product is retargeted past a constant-lane store,
+  removing 9 in tilt_v and 5 in bloom_v (2.8 ms modelled). tilt_v is 29
+  instructions today (after rank 5', `148091b1`; etnaviv 46). The sr patch
+  alone did not remove them (71 against 62). See "What landed" in
+  `gc-terrain-shaders.md` (line "a product retargeted past a constant-lane
+  store (T)") and "What landed after the sr patch and the unroll" in
+  `gc-terrain-shaders-rest.md`.
 - **Rank 5 as ranked (pack the offset `mul`s four to a vec4) removes
   nothing on our selection.** Our per-tap `mul` already writes the vec2's
   lane through the retarget, where etnaviv spends a `mov` per tap to take
