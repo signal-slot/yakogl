@@ -121,7 +121,10 @@ in_rows 0 "${TREE_ROWS:-}" || :
 # rows FILTERS: "<N>\t<dir name>\t<labelled 0|1>\t<render config or ->\t<mrt4 y or ->\t<filter>"
 # per image, the label rule of tools/board.sh tree_rows (TREE_IMAGE_DIR)
 rows() {
+    # m starts as "-": an empty field would collapse under read's IFS=tab and shift the
+    # filter into mrt4 (row 1 of an unlabelled table then built MRT4=y with an empty filter)
     awk -v tag="$TAG" '
+        BEGIN { m = "-" }
         /^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ""; m = "-"
           if (index($0, "(with CONFIG_PVR_DEQP_MRT4=y)")) m = "y"
           if (match($0, /\(with DEQP_GL_CONFIG_NAME=[A-Za-z0-9_]+\)/)) {

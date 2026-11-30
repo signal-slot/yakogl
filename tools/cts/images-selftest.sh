@@ -29,7 +29,7 @@ unset BOARD BOARD_UART DEQP_MODULE DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_WORK \
     ZEPHYR_VENV ZEPHYR_WORKSPACE ZEPHYR_WS LANGUAGE LC_CTYPE LC_MESSAGES GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR
 # what board-stage.sh and the Pi 4 builder read besides the above
 unset BOARD_BOOT BOARD_HDMI_TIMINGS BOARD_HOST CTS CCFARM_DEPS_DIR CONNECTED_DEPS_DIR DEQP_WORK_GLES3 \
-    DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
+    DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
 export LANG=C LC_ALL=C
 # git: the host's ~/.gitconfig (commit.gpgsign, hooks, templates, safe.directory) must not reach the
 # scratch repository; HOME is the scratch directory
@@ -61,7 +61,9 @@ printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") 
 : > "$T/work/build/modules/gles2/libdeqp-gles2-package.a"
 cat > "$T/bin/west" <<'EOF'
 #!/bin/bash
-# fake west: "list" prints nothing; "build" honours -d DIR and the filter in CONFIG_DEQP_CASE
+# fake west: "list" prints nothing; "build" honours -d DIR and the filter in CONFIG_DEQP_CASE;
+# the .config carries CONFIG_YAKOGL_MSAA_FBO=y when the last -D of it is y (NOMSAA in the
+# filter: a Kconfig dependency that drops it)
 [ "$1" = list ] && exit 0
 args="$*"
 while [ $# -gt 0 ]; do [ "$1" = -d ] && { d=$2; break; }; shift; done
@@ -70,7 +72,12 @@ case "$args" in *FAILME*) echo "fake west: failing" >&2; exit 1 ;; esac
 case "$args" in *NOIMAGE*) exit 0 ;; esac
 echo "$args" > "$d/zephyr/zephyr.bin"
 echo "${ZEPHYR_BASE:-}" > "$d/zephyr/zephyr_base"
-: > "$d/zephyr/.config"
+msaa=$(printf '%s\n' "$args" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]' | tail -n 1)
+case "$msaa:$args" in
+*=y:*NOMSAA*) : > "$d/zephyr/.config" ;;
+*=y:*) echo CONFIG_YAKOGL_MSAA_FBO=y > "$d/zephyr/.config" ;;
+*) : > "$d/zephyr/.config" ;;
+esac
 EOF
 chmod +x "$T/bin/west"
 cp "$T/bin/west" "$T/west.fake"   # section 6 removes it; section 7 puts it back
@@ -80,7 +87,7 @@ S=$R/tools/cts/am62p-deqp-images.sh
 # TREE_ROWS in the shell would select rows, a node's IMX8MP_OUT / DEQP_STAGE1_GLES3 would replace
 # the stage 1 path the X2 checks expect, ...)
 unset WEST_VENV TREE_ROWS DEQP_MODULE ZEPHYR_BASE CLUSTER_DIR DEQP_GL_CONFIG_NAME BOARD IMX8MP_BOARD \
-    IMX8MP_OUT DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR \
+    IMX8MP_OUT DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO \
     IMX8MP_CONSOLE WDOG_SELF_ARM DRYRUN ZEPHYR_MODULES
 export ZEPHYR_WS=$T/ws DEQP_WORK=$T/work PATH="$T/bin:$PATH"
 git init -q "$R" 2>/dev/null
@@ -719,6 +726,57 @@ out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_NATIVE_3D=0 DEQP_PVR_INS
 [ "$rc" = 0 ] && check "both arms compose (-n3d0-idiv1)" "-n3d0-idiv1" "$out" || bad "both arms: rc=$rc: $out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_INSTANCE_DIVISOR=2 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
 [ "$rc" = 2 ] && check "board-stage refuses arm 2 (rc 2)" "DEQP_PVR_INSTANCE_DIVISOR must be 0 or 1" "$out" || bad "board-stage arm 2: rc=$rc: $out"
+
+echo
+echo "== 10. YAKOGL_MSAA_FBO: the 4x MSAA framebuffer-object arm"
+# unset keeps the west arguments (gles2: no -D of it, gles3: the module's =y); 0/1 give
+# one -DCONFIG_YAKOGL_MSAA_FBO=n/y, are printed, and are checked against the resolved
+# .config (rc=not-msaa-config); board-stage.sh names the arm last in its directories
+printf 'dEQP-GLES2.a.*\n' > "$T/msaa.txt"
+out=$("$S" "$T/msaa.txt" "$T/msaau" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm unset: sweep rc 0" || bad "arm unset: rc=$rc: $out"
+absent "arm unset: west gets no msaa argument (gles2)" "CONFIG_YAKOGL_MSAA_FBO" "$(cat "$T/msaau/img1-t/zephyr/zephyr.bin")"
+check "arm unset: the default is printed" "am62p-deqp-images: YAKOGL_MSAA_FBO=0 (default)" "$out"
+check "arm unset: the resolved value in the image's log" "CONFIG_YAKOGL_MSAA_FBO resolved 0 (asked 0)" "$(cat "$T/msaau/img1-t.log")"
+out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaa.txt" "$T/msaa1" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm 1: sweep rc 0" || bad "arm 1: rc=$rc: $out"
+check "row 1 of an unlabelled table: west gets its filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+absent "row 1 of an unlabelled table: no MRT4" "CONFIG_PVR_DEQP_MRT4" "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+check "row 1 of an unlabelled table: the dry run shows its filter" "1 img1-t dEQP-GLES2.a.*" "$("$S" --dry-run "$T/msaa.txt" "$T/msaa1" t 2>&1)"
+check "arm 1: west gets the Kconfig on" "-DCONFIG_YAKOGL_MSAA_FBO=y" "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+check "arm 1: printed" "am62p-deqp-images: YAKOGL_MSAA_FBO=1 (set)" "$out"
+check "arm 1: built" "img1 rc=0 bin=" "$out"
+check "arm 1: the resolved value in the image's log" "CONFIG_YAKOGL_MSAA_FBO resolved 1 (asked 1)" "$(cat "$T/msaa1/img1-t.log")"
+out=$(YAKOGL_MSAA_FBO=0 "$S" "$T/msaa.txt" "$T/msaa0" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm 0: sweep rc 0" || bad "arm 0: rc=$rc: $out"
+check "arm 0: west gets the Kconfig off" "-DCONFIG_YAKOGL_MSAA_FBO=n" "$(cat "$T/msaa0/img1-t/zephyr/zephyr.bin")"
+check "arm 0: built" "img1 rc=0 bin=" "$out"
+mkdir -p "$T/work3m/cts" "$T/work3m/build/modules/gles3" && : > "$T/work3m/build/modules/gles3/libdeqp-gles3-package.a"
+printf 'dEQP-GLES3.a.*\n' > "$T/msaa3.txt"
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3.txt" "$T/msaa3u" t 2>&1); rc=$?
+a=$(cat "$T/msaa3u/img1-t/zephyr/zephyr.bin" 2>&1)
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=y ] \
+    && ok "gles3 arm unset: the module's one =y" || bad "gles3 arm unset: rc=$rc: $a"
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m YAKOGL_MSAA_FBO=0 "$S" "$T/msaa3.txt" "$T/msaa30" t 2>&1); rc=$?
+a=$(cat "$T/msaa30/img1-t/zephyr/zephyr.bin" 2>&1)
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=n ] \
+    && ok "gles3 arm 0: one =n, the 1x arm" || bad "gles3 arm 0: rc=$rc: $a"
+check "gles3 arm 0: built" "img1 rc=0 bin=" "$out"
+printf 'dEQP-GLES2.NOMSAA.*\n' > "$T/msaad.txt"
+out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaad.txt" "$T/msaad" t 2>&1); rc=$?
+[ "$rc" = 0 ] && check "arm 1, symbol dropped by Kconfig: rc=not-msaa-config" "img1 rc=not-msaa-config" "$out" || bad "arm 1 dropped: rc=$rc: $out"
+out=$(YAKOGL_MSAA_FBO=2 "$S" "$T/msaa.txt" "$T/msaax" t 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/msaax/img1-t" ] && ok "arm 2: rc 2 before image 1 is built" || bad "arm 2: rc=$rc: $out"
+check "arm 2 names the variable" "YAKOGL_MSAA_FBO must be 0 or 1" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+[ "$rc" = 0 ] && absent "board-stage, arm unset: no msaa directory" "-msaa" "$out" || bad "board-stage arm unset: rc=$rc: $out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_INSTANCE_DIVISOR=1 YAKOGL_MSAA_FBO=1 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+n=$(printf '%s\n' "$out" | grep -c -- '-idiv1-msaa1')
+[ "$rc" = 0 ] && [ "$n" = 2 ] && ok "board-stage arm 1: build and record directory end in -idiv1-msaa1" || bad "board-stage msaa1: rc=$rc n=$n: $out"
+check "board-stage arm 1: the dry run echoes the arm on the command" "YAKOGL_MSAA_FBO=1 DEQP_PVR_NATIVE_3D" "$out"
+check "board-stage arm 1: the dry run prints the arm" "msaa-fbo: 1" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 YAKOGL_MSAA_FBO=2 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+[ "$rc" = 2 ] && check "board-stage refuses msaa arm 2 (rc 2)" "YAKOGL_MSAA_FBO must be 0 or 1" "$out" || bad "board-stage msaa 2: rc=$rc: $out"
 
 echo
 if [ "$fail" = 0 ]; then echo "images-selftest: all checks passed"; else echo "images-selftest: $fail check(s) FAILED"; exit 1; fi
