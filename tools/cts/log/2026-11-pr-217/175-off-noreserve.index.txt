@@ -1,0 +1,20 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build v0.1.0-4844-g1973d640c
+board: am62p
+boot: uboot-mmc (a row)
+name: pr-regress-175R-off
+image: zephyr.bin sha256 34c23fa08d10d663571e9a6fee966feca398a9bff3af36d89635eb0d31ae8a14 size 3476896 footprint 51658752
+image build: YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=v0.1.0-4844-g1973d640c
+image zephyr: af17c0c8aa2a
+build line printed at boot: Hxsample: build tree=v0.1.0-4844-g1973d640c table=6c5b8a70
+started: 2026-11-30 08:12:55
+ended: 2026-11-30 08:14:41
+verdict: board.sh am62p pr-regress-175R-off rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=82s
+phase scan: netboot-scan: verdict=done back=yes lines=265 hooks=pr-regress-175R-off-34c23fa08d10d663-1796026375 fetched_bytes=3476896 spl1=+0.0s hook=+2.5s cleared=+2.5s fetched=+2.5s go=+2.5s zephyr=+3.2s rti_armed=+2.7s reset=+38.0s linux=+41.8s
+records:
+  none (the console has no yk-record line: the image prints none)
+files (sha256, lines):
+137017e8f08f096b9415f750edb52c3fa2003a12bb20ec94b1c9664f89bf2b6c  282  console.raw
+0414db82efe049d1a921576d4f10ca6afffc8d70e46eaa55d09b4936dfeafefe  283  console.ts
+a69466f0c30a4271c4f42024f1aada72b1a61e00bc1bf50b0cc7c331659e2278  283  console.txt
+16966eb09fd98bdc05f40ae2e79a5e1937c979f521bfefe76370b877f433597d  22  meta.txt

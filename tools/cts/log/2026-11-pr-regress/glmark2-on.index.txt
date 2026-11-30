@@ -1,0 +1,22 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build v0.1.0-4844-g1973d640c
+board: am62p
+boot: uboot-mmc (a row)
+name: pr-regress-GM-on
+image: zephyr.bin sha256 096d871aaa5632a1afe16aa379ab6fef45627dabad6cc24f0cbd8eb90aaf4f2d size 13735664 footprint 157560832
+image build: YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=v0.1.0-4844-g1973d640c
+image zephyr: af17c0c8aa2a
+build line printed at boot: sample: build tree=v0.1.0-4844-g1973d640c table=6c5b8a70
+started: 2026-11-30 08:03:33
+ended: 2026-11-30 08:10:49
+verdict: board.sh am62p pr-regress-GM-on rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e4,6184003f,00258320 back_after=410s unsupported=0
+phase scan: netboot-scan: verdict=done back=yes lines=746 hooks=pr-regress-GM-on-096d871aaa5632a1-1796025814 fetched_bytes=13735664 spl1=+0.0s hook=+2.5s cleared=+2.5s fetched=+2.6s go=+2.7s zephyr=+3.3s rti_armed=+2.8s reset=+364.8s linux=+368.5s
+records:
+  record 1/1: 594b1201 fc3f01e4 6184003f 00258320
+  GLMARK2 (18) seq 1: score 484 status 1 (pass) scenes ran 33 failed 0 unsupported 0 size 800x600 on-screen; first failed: none; unsupported: none, none; GL errors raised 0, draws that sampled an incomplete texture 0
+  verdict record: 594b1201 fc3f01e4 6184003f 00258320
+files (sha256, lines):
+7961e86effc04528321a07bd837f4a25a2e7bf6900ea9c87a6800c48f5aab6e0  763  console.raw
+2c191db55f391f43562516a0da0943ebd60bef2339b05332978721e69e2f18d8  764  console.ts
+45f3593777735d00b889cf3e62e77b6a2eca86cc47ca544c64a127c1c9f138e8  764  console.txt
+97aa660f22ce7a6644bf4a133c6ea0bb15b3955377a0afa7f8ec565929f69197  22  meta.txt
