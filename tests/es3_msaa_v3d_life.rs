@@ -3,8 +3,10 @@
 //! The life of a 4x renderbuffer on the V3D, through the GL API, the real GL
 //! core and the real V3D back end (`draw_call`) on the host: delete after a
 //! draw and a resolve, a new renderbuffer (which may reuse the name or the
-//! address), re-storage as 1x and back as 4x between draws, and deletion
-//! while attached. The harness is tests/es3_msaa_v3d_sizes.rs (the job
+//! address), re-storage as 1x and back as 4x between draws, deletion while
+//! attached, the kept-samples load (a redraw loads, a new renderbuffer or new
+//! storage does not), a same-size 4x-over-4x re-storage, and a resolve from a
+//! deleted attachment. The harness is tests/es3_msaa_v3d_sizes.rs (the job
 //! builder is stood in for and draws no pixels), so what is checked is the
 //! bookkeeping: the draw identity (`target_id` / `target_gen`) of each draw,
 //! the job's kept-samples load, completeness, errors and the resolved bytes
@@ -788,4 +790,125 @@ fn delete_while_attached() {
     assert_eq!((d2.samples, d2.rc), (4, 0), "{:?}", s2.log);
     assert_eq!(resolve(fb).0, GL_NO_ERROR);
     cleanup(fb, &[rb2]);
+}
+
+/* ---- the kept-samples load -------------------------------------------------- */
+
+/// A redraw without a clear on the same 4x renderbuffer loads its kept
+/// samples: the loaded side of `load_rt0` every "not loaded" above rests on.
+#[test]
+fn redraw_without_clear_loads_kept_samples() {
+    let _g = context();
+    program();
+    let fb = new_fbo_no_rb();
+    let rb = attach_new(4);
+    let (d1, s1) = draw(true);
+    assert_eq!((d1.samples, d1.rc), (4, 0), "{:?}", s1.log);
+    assert!(!s1.clears.last().expect("the job ended").load_rt0, "the first job clears");
+    let (d2, s2) = draw(false);
+    assert_eq!((d2.samples, d2.rc), (4, 0), "{:?}", s2.log);
+    assert_eq!(d2.id, d1.id, "the same renderbuffer draws again");
+    assert!(s2.clears.last().expect("the job ended").load_rt0, "the second job loads what the first kept");
+    cleanup(fb, &[rb]);
+}
+
+/// A new renderbuffer — which may reuse the deleted one's name — loads nothing
+/// on its first draw and only its own samples on its second: what the deleted
+/// renderbuffer kept is not carried over.
+#[test]
+fn new_renderbuffer_loads_only_its_own_samples() {
+    let _g = context();
+    program();
+    let fb = new_fbo_no_rb();
+    let old = attach_new(4);
+    let (d0, s0) = draw(true);
+    assert_eq!((d0.samples, d0.rc), (4, 0), "{:?}", s0.log);
+    // SAFETY: a name made here.
+    unsafe { glDeleteRenderbuffers(1, &old) };
+    assert_eq!(err(), GL_NO_ERROR);
+    let rb = attach_new(4);
+    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+    let (d1, s1) = draw(false);
+    assert_eq!((d1.samples, d1.rc), (4, 0), "{:?}", s1.log);
+    assert_ne!(d1.id, d0.id, "a new renderbuffer is a new identity even when it reuses the name");
+    assert!(!s1.clears.last().expect("the job ended").load_rt0, "a never-drawn 4x target has nothing to load");
+    let (d2, s2) = draw(false);
+    assert_eq!(d2.id, d1.id);
+    assert!(s2.clears.last().expect("the job ended").load_rt0, "the second job loads what the first drew here");
+    cleanup(fb, &[rb]);
+}
+
+/* ---- re-store 4x over 4x, and the resolve at a deletion ---------------------- */
+
+/// Re-storing as 4x again with the same parameters between draws is still new
+/// storage: a new generation on the same id, and nothing loads for the next
+/// draw even though the redraw before the re-storage would have loaded.
+#[test]
+fn restore_4x_over_4x_is_new_storage() {
+    let _g = context();
+    program();
+    let fb = new_fbo_no_rb();
+    let rb = attach_new(4);
+    let (d1, _) = draw(true);
+    let (d2, s2) = draw(false);
+    assert_eq!(d2.id, d1.id, "{:?}", s2.log);
+    assert!(s2.clears.last().expect("the job ended").load_rt0, "the redraw before the re-storage loads");
+    // SAFETY: the renderbuffer made here, still the bound one.
+    unsafe { glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, W, H) };
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+    let (d3, s3) = draw(false);
+    assert_eq!((d3.samples, d3.rc), (4, 0), "{:?}", s3.log);
+    assert_eq!(d3.id.0, d1.id.0, "the id is the renderbuffer's");
+    assert_ne!(d3.id.1, d1.id.1, "the same parameters re-specified are a new generation");
+    assert!(!s3.clears.last().expect("the job ended").load_rt0, "new storage: nothing to load");
+    cleanup(fb, &[rb]);
+}
+
+/// Delete the 4x renderbuffer that is the read side of a resolve: the blit is
+/// refused (GL_INVALID_FRAMEBUFFER_OPERATION on the incomplete read
+/// framebuffer), not served from the samples the deletion gave up.
+#[test]
+fn resolve_from_a_deleted_attachment_is_refused() {
+    let _g = context();
+    program();
+    let fb = new_fbo_no_rb();
+    let rb = attach_new(4);
+    let (d, s) = draw(true);
+    assert_eq!((d.samples, d.rc), (4, 0), "{:?}", s.log);
+    // SAFETY: a name made here.
+    unsafe { glDeleteRenderbuffers(1, &rb) };
+    assert_eq!(err(), GL_NO_ERROR);
+    let (e, _) = resolve(fb);
+    assert_eq!(e, GL_INVALID_FRAMEBUFFER_OPERATION, "the resolve is refused, not served from old samples");
+    cleanup(fb, &[]);
+}
+
+/// A live 4x renderbuffer keeps its (id, gen) pair when another one is
+/// deleted: the deleted one's identity is not handed around, and the survivor
+/// still loads its kept samples.
+#[test]
+fn deleting_another_renderbuffer_leaves_the_survivor_its_identity() {
+    let _g = context();
+    program();
+    let fb1 = new_fbo_no_rb();
+    let rb1 = attach_new(4);
+    let (d1, s1) = draw(true);
+    assert_eq!((d1.samples, d1.rc), (4, 0), "{:?}", s1.log);
+    let fb2 = new_fbo_no_rb();
+    let rb2 = attach_new(4);
+    let (d2, s2) = draw(true);
+    assert_eq!((d2.samples, d2.rc), (4, 0), "{:?}", s2.log);
+    assert_ne!(d1.id.0, d2.id.0, "two live renderbuffers have two ids");
+    // SAFETY: a name made here: the first framebuffer's renderbuffer.
+    unsafe { glDeleteRenderbuffers(1, &rb1) };
+    assert_eq!(err(), GL_NO_ERROR);
+    // SAFETY: plain GL calls on a framebuffer made here.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fb2) };
+    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+    let (d3, s3) = draw(false);
+    assert_eq!(d3.id, d2.id, "the survivor keeps its pair");
+    assert!(s3.clears.last().expect("the job ended").load_rt0, "the survivor's kept samples load");
+    cleanup(fb2, &[rb2]);
+    cleanup(fb1, &[]);
 }
