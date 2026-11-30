@@ -1304,3 +1304,188 @@ measure shows 3a alone does not take any text under the line. Train 3b's and
 Section 19.2's recommendation (3c before 3b) therefore stands.
 
 Sections 18 and 19 are unchanged.
+
+## 21. Ranked refusal texts after train 3 at `f54ef3d5f` (HOST-ONLY)
+
+Plan #387 item `host-measure-4`, acceptance criterion c2. Section 20's method
+rerun at the integration tip `f54ef3d5f9e9a9416d60d74bc007ab7ab226b303`,
+which contains trains 3a, 3b and 3c (`mali-train-3c`: mixprec2 M2-1..3,
+opform O4-O8, varyload-lower-1; its last commits `e25f38538` M2-3, `edbf4dc20`
+O8, `cef56f73e` O4 and `1500a0300` O6 are below the tip). HOST-ONLY: compile
+and link outcomes of `deqp-gles2` against the Mali C pair on the Linux OSAL;
+the board status quoted is the NanoPC-T6's at `37305608`, never the host's.
+No compiler change.
+
+- Cases: the 10,597 of the slices `2026-11-15-t6-gles2-S{1..4}-37305608`;
+  CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`, `external/fetch_sources.py`
+  run, then `tools/cts/cts-yakogl-target.patch` applied (the script prepares
+  the tree itself).
+- Command (4 cores): `tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS"
+  --out "$PWD/build/measure" --jobs 3 --chunk 100`, then
+  `python3 -I tools/mali/host-rank.py build/measure` (exit 1: texts at or above 100).
+- **None of the chunk processes crashed** (no `c_NNN.crashed` file).
+  **4,339 cases meet a compile or link refusal** (1,355 vertex, 2,984
+  fragment/link; 3,868 Fail, 471 NotSupported by the board's status), against
+  4,693 in section 20: **354 fewer**. 6,258 other cases have no host refusal
+  (not passes: the host reads black).
+- As in section 20, `host-rank.py` shows 50 short-form rows; the table below
+  merges them by `MaliError` variant (43 variants, same 4,339). Its
+  `Sec. 20` column is section 20.1's count of the same variant.
+
+### 21.1 Every refusal text produced, ranked
+
+`Change` is this count minus section 20's. `At the line` is criterion c2 (100
+or more). `Owner and design step` names the note of the step that would lift
+the text; "done" means the note's references are merged, not that the step is
+built. 43 texts; counts sum to 4,339.
+
+| # | Refusal text (`MaliError`) | vs / fs | Cases | Fail | NS | dEQP groups (top 3) | Sec. 20 | Change | At the line | Owner and design step |
+|--:|---|---|--:|--:|--:|---|--:|--:|---|---|
+| 1 | `Arithmetic` | 438 / 677 | 1115 | 1004 | 111 | shaders.random 439, shaders.operator 251, shaders.indexing 103 | 1406 | -291 | **at or above** | `mali-arithres-lowering.md` §4 (arithres steps for the new forms; arithres-refs done); open train 1/2 steps (A5-A7, pair trees: train 4 commit 7, `highpfs`); train5-forecast-a |
+| 2 | `ColourForm` | 0 / 1075 | 1075 | 1070 | 5 | uniform_api.value 435, shaders.operator 297, shaders.random 123 | 955 | +120 | **at or above** | `mali-fclres-lowering.md` §3-4 (S1, S2, S6a/c, S8, S11a-c, S14a/b); fclres-refs done, train5-forecast-a; no lowering item yet |
+| 3 | `ArithConstant` | 256 / 102 | 358 | 286 | 72 | shaders.random 173, shaders.indexing 106, shaders.invariance 18 | 354 | +4 | **at or above** | `mali-constres-lowering.md` (CF-B/C/D, N3, K8, A8, done as refs) and `mali-vscprod-lowering.md` §5 (vertex, 256 of the cases); train 4 commits 9-11 (K2, K4, K5); train5-forecast-b |
+| 4 | `IntValue` | 193 / 21 | 214 | 214 | 0 | uniform_api.value 143, uniform_api.random 26, uniform_api.info_query 24 | 153 | +61 | **at or above** | `mali-fsintres-lowering.md` §5 (fragment, 21 cases); the 193 vertex cases (shapes `float_compare` 88, `bvec_relational` 58, `ivec_operator` 18, int and bool uniform 29) are beyond `mali-intval-vs16-lowering.md`, which landed in train 2: **no design step for them is named in a note at this tip** |
+| 5 | `FsOperandForm` | 0 / 185 | 185 | 185 | 0 | shaders.operator 71, shaders.random 69, shaders.matrix 21 | 195 | -10 | **at or above** | `mali-opform-lowering.md` §6 (cases O1-O8 do not move); O5, O7, O8-CN, O3-HO, O1 open (mali-train-3c handoff); step 4a pair trees train 4 commit 7 |
+| 6 | `TexCoord` | 0 / 174 | 174 | 174 | 0 | texture.specification 96, uniform_api.value 35, shaders.random 30 | 198 | -24 | **at or above** | `mali-texcoord-lowering.md` §4 (texcoord-design running; not final); T1 cube sequence train 4 commit 12; train5-forecast-b |
+| 7 | `FsVaryingLoad` | 0 / 136 | 136 | 136 | 0 | shaders.operator 94, shaders.random 34, shaders.indexing 4 | 130 | +6 | **at or above** | `mali-varyres-lowering.md` §3 (varyres-refs done; 136 cases are the residue beyond varyload-lower-1, landed in 3c) |
+| 8 | `FsUniform` | 0 / 122 | 122 | 121 | 1 | shaders.random 67, shaders.matrix 36, fragment_ops.interaction 6 | 117 | +5 | **at or above** | `mali-unifmp-lowering.md` §5 FM4-FM7 (FM1-FM3 landed 3a; FM4-FM7 in 3c: residue 122 remains); `mali-deqp-fsunif*.md` |
+| 9 | `LoopVertex` | 117 / 0 | 117 | 2 | 115 | shaders.loops 78, shaders.indexing 28, shaders.struct 5 | 194 | -77 | **at or above** | `mali-vsloop-lowering.md` V1-V7 (V1 plan #402 `lower-vsloop`, 77 lines); train 4 commits 13-17; train5-forecast-b. 115 of 117 are NotSupported |
+| 10 | `FusedMultiplyAdd` | 116 / 0 | 116 | 116 | 0 | shaders.operator 42, shaders.random 34, shaders.matrix 24 | 116 | +0 | **at or above** | `mali-fmares-lowering.md` §3 (K6, K7, what K4 leaves); K4/K5 train 4 (mali-train-4, ready) |
+| 11 | `ControlFlow` | 33 / 74 | 107 | 86 | 21 | shaders.random 56, shaders.loops 20, fragment_ops.interaction 12 | 103 | +4 | **at or above** | `mali-ctrlres-lowering.md` §4 (CT1 steps 2-5, new inflow); cf-dead train 4 commit 1 (`mali-cfdead-lowering.md`) |
+| 12 | `TexKind` | 0 / 64 | 64 | 64 | 0 | shaders.random 54, shaders.texture_functions 6, texture.mipmap 4 | 59 | +5 | under | `mali-texmiscres-lowering.md` (review); texmisc-lower-3..5 |
+| 13 | `TexVertex` | 61 / 0 | 61 | 61 | 0 | uniform_api.value 44, uniform_api.random 11, uniform_api.info_query 6 | 61 | +0 | under | `mali-texmiscres-lowering.md` (review); texmisc 4b item 10 |
+| 14 | `MixedPrecision` | 0 / 57 | 57 | 51 | 6 | shaders.operator 38, shaders.random 8, shaders.loops 6 | 92 | -35 | under | `mali-mixprec2-lowering.md` M2-2, M2-4a/c (open); `mali-mixres-lowering.md` (review): MX3, MX5 |
+| 15 | `VaryingForm` | 52 / 0 | 52 | 2 | 50 | shaders.indexing 49, shaders.struct 3 | 52 | +0 | under | `mali-posvaryres-lowering.md`; 50 of 52 NotSupported |
+| 16 | `Defect(IrIndex)` | 1 / 48 | 49 | 49 | 0 | shaders.matrix 24, shaders.conversions 16, shaders.discard 2 | 48 | +1 | under | `mali-deqp-irindex4.md` (irdefect-design done; train 4 commits 4 and 6: load_mat3, mat4_pair_unread) |
+| 17 | `FragCoordMediump` | 0 / 37 | 37 | 37 | 0 | shaders.conversions 32, shaders.random 4, shaders.functions 1 | 40 | -3 | under | `mali-texmiscres-lowering.md` (review) |
+| 18 | `LoopMediump` | 0 / 32 | 32 | 0 | 32 | shaders.loops 24, shaders.indexing 4, shaders.struct 4 | 53 | -21 | under | `mali-loops2-lowering.md` LS3-LS7 (train 4 commits 13-14) |
+| 19 | `NegZeroShared` | 18 / 12 | 30 | 30 | 0 | shaders.random 30 | 30 | +0 | under | `mali-constres-lowering.md` N3 |
+| 20 | `ConstantFold` | 0 / 29 | 29 | 29 | 0 | shaders.constant_expressions 16, shaders.random 7, shaders.invariance 6 | 29 | +0 | under | `mali-constres-lowering.md` CF-B/C/D |
+| 21 | `FragmentTooLarge` | 0 / 29 | 29 | 29 | 0 | uniform_api.value 20, uniform_api.info_query 6, uniform_api.random 3 | 19 | +10 | under | `mali-newtext-lowering.md` (done as refs); no lowering item |
+| 22 | `AlgebraicForm` | 1 / 25 | 26 | 26 | 0 | shaders.matrix 25, shaders.random 1 | 28 | -2 | under | `mali-constres-lowering.md` K8 |
+| 23 | `LoopForm` | 0 / 21 | 21 | 0 | 21 | shaders.indexing 18, shaders.return 3 | 21 | +0 | under | `mali-loops2-lowering.md` LS2/LS9-LS11 (train 4) |
+| 24 | `DiscardForm` | 0 / 20 | 20 | 16 | 4 | shaders.discard 20 | 20 | +0 | under | `mali-ctrlres-lowering.md` CT1 `disc-forms` |
+| 25 | `VaryingDuplicate` | 10 / 6 | 16 | 7 | 9 | shaders.indexing 9, shaders.conversions 6, shaders.random 1 | 50 | -34 | under | `mali-varydup-lowering.md` |
+| 26 | `AttributeNumbering` | 12 / 0 | 12 | 12 | 0 | shaders.random 12 | 12 | +0 | under | `mali-varydup-lowering.md` |
+| 27 | `Rebalance` | 8 / 2 | 10 | 10 | 0 | shaders.random 5, shaders.invariance 3, shaders.functions 2 | 10 | +0 | under | `mali-constres-lowering.md` A8 |
+| 28 | `GuardMediump` | 0 / 10 | 10 | 0 | 10 | shaders.loops 10 | 10 | +0 | under | `mali-loops2-lowering.md` LS5 |
+| 29 | `Defect(LaneCycle)` | 0 / 10 | 10 | 10 | 0 | shaders.random 10 | 11 | -1 | under | `mali-newtext-lowering.md`; fix C train 4 commit 5 |
+| 30 | `UniformIndexed` | 5 / 4 | 9 | 0 | 9 | shaders.indexing 9 | 9 | +0 | under | no item (under the line) |
+| 31 | `LinkedVertexNotLowered` | 8 / 0 | 8 | 8 | 0 | attribute_location.bind_aliasing 8 | 8 | +0 | under | `mali-varydup-lowering.md` |
+| 32 | `Defect(Encode)` | 6 / 0 | 6 | 6 | 0 | attribute_location.bind_aliasing 6 | 6 | +0 | under | DF1 (defects-ref, done); no lowering item |
+| 33 | `link: varying offsets` | 0 / 6 | 6 | 6 | 0 | shaders.random 6 | 14 | -8 | under | `mali-newtext-lowering.md` |
+| 34 | `UboFallback` | 5 / 0 | 5 | 5 | 0 | light_amount.10omni 1, light_amount.12omni 1, light_amount.14omni 1 | 5 | +0 | under | `mali-newtext-lowering.md` |
+| 35 | `VaryingNotFromAttribute` | 4 / 0 | 4 | 3 | 1 | shaders.random 3, shaders.indexing 1 | 4 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 36 | `PositionLane` | 3 / 0 | 3 | 0 | 3 | shaders.indexing 3 | 3 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 37 | `TexLanes` | 0 / 3 | 3 | 3 | 0 | shaders.random 2, shaders.struct 1 | 3 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 38 | `UniformPrecision` | 3 / 0 | 3 | 2 | 1 | shaders.struct 3 | 17 | -14 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 39 | `UniformArray` | 3 / 0 | 3 | 3 | 0 | uniform_api.random 3 | 53 | -50 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 40 | `TooManyValues` | 2 / 0 | 2 | 2 | 0 | uniform_api.random 2 | 2 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 41 | `Fp16Inexact` | 0 / 1 | 1 | 1 | 0 | shaders.matrix 1 | 1 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 42 | `PrecisionUnknown` | 0 / 1 | 1 | 1 | 0 | shaders.random 1 | 1 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| 43 | `TexHighp` | 0 / 1 | 1 | 1 | 0 | state_query.shader 1 | 1 | +0 | under | `mali-posvaryres-lowering.md` / `mali-newtext-lowering.md` (residue notes) |
+| | **Total** | 1355 / 2984 | 4339 | 3868 | 471 | | 4693 | -354 | | |
+
+### 21.2 Criterion c2 verdict
+
+**c2 is not met.** Eleven texts are at or above 100 must-pass cases:
+`Arithmetic` 1,115, `ColourForm` 1,075, `ArithConstant` 358, `IntValue` 214,
+`FsOperandForm` 185, `TexCoord` 174, `FsVaryingLoad` 136, `FsUniform` 122,
+`LoopVertex` 117, `FusedMultiplyAdd` 116 and `ControlFlow` 107. They are the
+same eleven as sections 19 and 20; the next, `TexKind` (64), is under. Together
+the eleven are 3,819 of the 4,339 cases.
+
+What train 3 moved (sections 20 to 21): `Arithmetic` -291, `LoopVertex` -77
+(3b: vertex loops now compile or move on), `MixedPrecision` -35 (3c, 92 to
+57), `UniformArray` -50 (3b, 53 to 3), `VaryingDuplicate` -34,
+`TexCoord` -24, `LoopMediump` -21, `UniformPrecision` -14. Forward moves, as
+mali-train-3c's handoff expected: cases left `MixedPrecision` and operand form
+for the next refusal: `ColourForm` +120, `IntValue` +61 (the vertex
+shapes `float_compare` 88 and `bvec_relational` 58, which 3b's vertex uniform
+steps may have let past `UniformArray`/`UniformPrecision`: an inference, not checked case by case; 193 vertex of the 214),
+`FragmentTooLarge` +10, `FsUniform` +5, `TexKind` +5. `FsOperandForm` fell only
+195 to 185; `FsVaryingLoad` rose 130 to 136 although 3c landed varyload-lower-1.
+No new compile of a `random.*` shader with a uniform half splat was looked for
+in this measure (it counts refusals, not compiles; the compile is not a pass).
+
+Design step per text at or above the line:
+
+- `Arithmetic` 1,115: `mali-arithres-lowering.md` §4 plus train 4's pair
+  trees (step 4a). Both are designed; none is built.
+- `ColourForm` 1,075: `mali-fclres-lowering.md` §3-4 (S1, S2, S6, S8, S11,
+  S14). Designed, not built. The largest single text now.
+- `ArithConstant` 358: constres (CF-B/C/D, N3, K8, A8), vscprod, and train 4's
+  K2/K4/K5. Designed, not built.
+- `IntValue` 214: the 21 fragment cases have `mali-fsintres-lowering.md`.
+  **The 193 vertex cases (the vs16 shapes `float_compare`, `bvec_relational`,
+  `ivec_operator`, int/bool uniform) have no design step in a note at this
+  tip**: they are a new first refusal after 3b and need an owner.
+- `FsOperandForm` 185: opform's remaining O-steps (O5, O7, O8-CN, O3-HO, O1)
+  and step 4a. Designed, not built.
+- `TexCoord` 174: `mali-texcoord-lowering.md` (texcoord-design still running,
+  so the step list is not final) and T1.
+- `FsVaryingLoad` 136: `mali-varyres-lowering.md` §3. Designed, not built.
+- `FsUniform` 122: unifmp FM4-FM7 landed in 3c as far as the plan says; the
+  residue 122 has no step named in a note at this tip (`mali-deqp-fsunif*.md`
+  list its shapes). **None exists yet** beyond what the schedule already
+  placed; it is 22 over the line.
+- `LoopVertex` 117: `mali-vsloop-lowering.md` V1-V7 (V1 is plan #402's
+  `lower-vsloop`); 115 of the 117 are NotSupported on the board, so it
+  moves the pass count by only 2 cases.
+- `FusedMultiplyAdd` 116: `mali-fmares-lowering.md` K6/K7 and train 4's K4/K5.
+  Unchanged by train 3.
+- `ControlFlow` 107: `mali-ctrlres-lowering.md` CT1 steps 2-5 and train 4's
+  cf-dead.
+
+### 21.3 Appendix: the per-case measure by case group
+
+Case group (the two name parts after `functional`) to first refusal text and
+cases; the rows of `build/measure/measure.tsv` of this run, which is not
+committed.
+
+| Case group | Cases | First refusal text: cases |
+|---|--:|---|
+| shaders.random | 1174 | Arithmetic 439, ArithConstant 173, ColourForm 123, FsOperandForm 69, FsUniform 67, ControlFlow 56, TexKind 54, FsVaryingLoad 34, FusedMultiplyAdd 34, TexCoord 30, NegZeroShared 30, AttributeNumbering 12, Defect(LaneCycle) 10, MixedPrecision 8, ConstantFold 7, link: varying offsets 6, Rebalance 5, FragCoordMediump 4, IntValue 3, VaryingNotFromAttribute 3, Defect(IrIndex) 2, TexLanes 2, VaryingDuplicate 1, AlgebraicForm 1, PrecisionUnknown 1 |
+| shaders.operator | 813 | ColourForm 297, Arithmetic 251, FsVaryingLoad 94, FsOperandForm 71, FusedMultiplyAdd 42, MixedPrecision 38, ArithConstant 16, ControlFlow 2, Defect(IrIndex) 2 |
+| uniform_api.value | 703 | ColourForm 435, IntValue 143, TexVertex 44, TexCoord 35, Arithmetic 26, FragmentTooLarge 20 |
+| shaders.indexing | 359 | ArithConstant 106, Arithmetic 103, VaryingForm 49, LoopVertex 28, ColourForm 25, LoopForm 18, VaryingDuplicate 9, UniformIndexed 9, FsVaryingLoad 4, LoopMediump 4, PositionLane 3, VaryingNotFromAttribute 1 |
+| shaders.matrix | 223 | ColourForm 82, FsUniform 36, AlgebraicForm 25, FusedMultiplyAdd 24, Defect(IrIndex) 24, FsOperandForm 21, ArithConstant 4, Arithmetic 4, FsVaryingLoad 1, MixedPrecision 1, Fp16Inexact 1 |
+| shaders.loops | 141 | LoopVertex 78, LoopMediump 24, ControlFlow 20, GuardMediump 10, MixedPrecision 6, Arithmetic 3 |
+| shaders.conversions | 119 | Arithmetic 53, FragCoordMediump 32, Defect(IrIndex) 16, FsOperandForm 8, VaryingDuplicate 6, IntValue 4 |
+| shaders.constant_expressions | 110 | Arithmetic 66, ArithConstant 16, ConstantFold 16, FusedMultiplyAdd 7, IntValue 3, ColourForm 2 |
+| uniform_api.info_query | 109 | ColourForm 60, IntValue 24, TexCoord 8, FragmentTooLarge 6, TexVertex 6, Arithmetic 5 |
+| texture.specification | 96 | TexCoord 96 |
+| shaders.swizzles | 93 | Arithmetic 93 |
+| uniform_api.random | 81 | ColourForm 30, IntValue 26, TexVertex 11, TexCoord 3, FragmentTooLarge 3, UniformArray 3, TooManyValues 2, Arithmetic 1, FsUniform 1, Defect(IrIndex) 1 |
+| fragment_ops.interaction | 57 | Arithmetic 25, ControlFlow 12, FsOperandForm 7, FsUniform 6, ColourForm 5, ArithConstant 1, FsVaryingLoad 1 |
+| shaders.struct | 55 | Arithmetic 17, ColourForm 12, FsUniform 6, LoopVertex 5, LoopMediump 4, ControlFlow 3, VaryingForm 3, UniformPrecision 3, MixedPrecision 1, TexLanes 1 |
+| shaders.invariance | 36 | ArithConstant 18, FusedMultiplyAdd 9, ConstantFold 6, Rebalance 3 |
+| shaders.functions | 32 | Arithmetic 11, ArithConstant 8, MixedPrecision 3, IntValue 2, LoopVertex 2, Rebalance 2, ControlFlow 1, ColourForm 1, Defect(IrIndex) 1, FragCoordMediump 1 |
+| shaders.discard | 24 | DiscardForm 20, Defect(IrIndex) 2, TexCoord 2 |
+| shaders.return | 16 | FsOperandForm 6, LoopVertex 4, LoopForm 3, FsVaryingLoad 2, ControlFlow 1 |
+| shaders.linkage | 14 | FsUniform 6, ControlFlow 3, ColourForm 3, FsOperandForm 1, Defect(IrIndex) 1 |
+| attribute_location.bind_aliasing | 14 | LinkedVertexNotLowered 8, Defect(Encode) 6 |
+| shaders.conditionals | 11 | ControlFlow 7, IntValue 4 |
+| shaders.builtin_variable | 10 | Arithmetic 9, ControlFlow 1 |
+| default_vertex_attrib.mat4 | 8 | ArithConstant 8 |
+| default_vertex_attrib.vec4 | 8 | ArithConstant 8 |
+| shaders.texture_functions | 6 | TexKind 6 |
+| shaders.constants | 5 | IntValue 5 |
+| shaders.algorithm | 4 | Arithmetic 3, ControlFlow 1 |
+| texture.mipmap | 4 | TexKind 4 |
+| attribute_location.bind | 1 | FsOperandForm 1 |
+| attribute_location.bind_time | 1 | FsOperandForm 1 |
+| flush_finish.finish | 1 | Arithmetic 1 |
+| flush_finish.finish_wait | 1 | Arithmetic 1 |
+| flush_finish.flush | 1 | Arithmetic 1 |
+| flush_finish.flush_wait | 1 | Arithmetic 1 |
+| flush_finish.wait | 1 | Arithmetic 1 |
+| shaders.misc | 1 | Arithmetic 1 |
+| light_amount.10omni | 1 | UboFallback 1 |
+| light_amount.12omni | 1 | UboFallback 1 |
+| light_amount.14omni | 1 | UboFallback 1 |
+| light_amount.16dir | 1 | UboFallback 1 |
+| light_amount.16omni | 1 | UboFallback 1 |
+| state_query.shader | 1 | TexHighp 1 |
+
+Sections 18, 19 and 20 are unchanged.
