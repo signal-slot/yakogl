@@ -95,9 +95,10 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 
 ### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5985431)
 
-`tools/check.sh` was read at e5985431 (2026-11-29) for this subsection; every
-`:N` below is a line of that file (the same lines as at 82326463: no commit
-between the two touches it). The rows use the syntax of the rows next to
+`tools/check.sh` was read at e5985431 (2026-11-29) for this subsection and
+re-checked at the tip 89c55d2e2 (2026-11-30): its last commit is f03d7d0c8,
+which is before e5985431, so every `:N` below is a line of that file at both
+(the same lines as at 82326463: no commit since touches it). The rows use the syntax of the rows next to
 them: a `scope` line, then `step "<label>" <function> <args>`, with a
 `needs <file> <how>` line before a row whose input may be absent (as
 `:5597-5599` do for `GLMARK2_SRC`). Nothing here has been run; what each row is
