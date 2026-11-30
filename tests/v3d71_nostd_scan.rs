@@ -32,6 +32,7 @@ const FILES: &[&str] = &[
     "draw71.rs",
     "glue71.rs",
     "fill71.rs",
+    "backend71.rs",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
