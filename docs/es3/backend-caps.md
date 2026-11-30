@@ -253,7 +253,7 @@ es3_caps -- --nocapture` prints them per build):
 | SRGB8_A8 | sampled | sampled | sampled |
 | RGB565, RGBA16F, R16F | sampled | sampled | sampled ([C] `v3d/texture.rs:185-188`, `:201-205`: `tmu_format` rows from Mesa's table). Hw has them [M] `v3dx_format_table.c:81,100,90` |
 | R11F_G11F_B10F, RGB9_E5, RGB10_A2UI, RGBA8_SNORM | sampled | sampled ([C] `src/backend.rs:240-257`, `GC_SAMPLED_TEXFMTS`; `src/vivante/texture.rs:112-113` for the two float classes). Hw: R11F_G11F_B10F `EXT_B10G11R11F` and RGB9_E5 `E5B9G9R9` are texture formats [M] `etnaviv_format.c:186-187`; snorm with HALTI1 [M] `etnaviv_format.c:156` | sampled ([C] `src/backend.rs:233-247`). Hw has all four [M] `v3dx_format_table.c:146,147,75,69` |
-| RGB10_A2 | **not sampled** on purpose: the descriptor decodes it, but ES 3.0 makes GL_RGB10_A2 renderable and mipmappable, so it stays in RGBA8 (two bits lost) until the PowerVR renders the class ([C] `backend.rs:177-180`) | not sampled | **sampled** in its own class since `03f4bbd9` (`GLES_TEXFMT_RGB10A2` in `V3D_SAMPLED_TEXFMTS`, [C] `src/backend.rs:262-267`: `tmu_format` type 9; the same bit makes the 10/10/10/2 render surface drawable ([C] `src/backend.rs:571-572`, the surface `735e24e8` and `089cf587`); a field-wise CPU mipmap chain — the TFU path, step 4 of the note, is not built; `docs/notes/v3d-rgb10a2.md`; host-tested `tests/es3_formats_v3d.rs`, `tests/es3_int_rt_v3d.rs`, `6770479e`). Hw [M] `v3dx_format_table.c:71` |
+| RGB10_A2 | **sampled** in its own class (`GLES_TEXFMT_RGB10A2` in `PVR_SAMPLED_TEXFMTS`, [C] `src/backend.rs`; TPU A2R10B10G10 UNORM), and the same bit makes the 10/10/10/2 render surface drawable as the one colour attachment (`docs/es3/pvr-formats.md` 10.1; host-tested `tests/pvr_rgb10a2_rb.rs`, no AM62P run yet) | not sampled | **sampled** in its own class since `03f4bbd9` (`GLES_TEXFMT_RGB10A2` in `V3D_SAMPLED_TEXFMTS`, [C] `src/backend.rs:262-267`: `tmu_format` type 9; the same bit makes the 10/10/10/2 render surface drawable ([C] `src/backend.rs:571-572`, the surface `735e24e8` and `089cf587`); a field-wise CPU mipmap chain — the TFU path, step 4 of the note, is not built; `docs/notes/v3d-rgb10a2.md`; host-tested `tests/es3_formats_v3d.rs`, `tests/es3_int_rt_v3d.rs`, `6770479e`). Hw [M] `v3dx_format_table.c:71` |
 | RGBA8UI/I, RGBA16UI/I, RGBA32UI/I (integer samplers) | sampled (an `isampler2D` / `usampler2D`, and the cube, 3D and 2D-array integer samplers, a 3D look-up at its nearest slice; `docs/es3/pvr-formats.md` section 10.1) | sampled: RGBA8UI/I, RGBA16UI/I as `EXT_A8B8G8R8I` / `EXT_A16B16G16R16I` with CONFIG2's sign bit, RGBA32UI/I as two G32R32I planes (a second sampler slot; `docs/es3/gc-formats.md` section 3; `8f019dae`; host only, the i.MX8MP run is pending; a non-identity texture swizzle is refused by name). Hw: integer sampling with HALTI2, 128-bit integer with HALTI5, both met [M] `etnaviv_screen.c:419-429` | sampled ([C] `src/backend.rs:233-247`; `isampler2D` / `usampler2D` / cube only). Hw has all [M] `v3dx_format_table.c:122-123,129-130,136-137` |
 | R32UI/I, RG32UI/I and the narrow classes R8/RG8 snorm, R8UI/I, RG8UI/I, R16UI/I, RG16UI/I (GL-core classes 26-39) | not sampled: stored in the RGBA class (`docs/notes/gl-texture-classes-es3.md`) | sampled in their own classes: `EXT_R32I` / `EXT_G32R32I` (HALTI5, [M] `etnaviv_format.c:286-291`), `EXT_R8_SNORM` / `EXT_G8R8_SNORM` / `EXT_R8I` / `EXT_G8R8I` / `EXT_R16I` / `EXT_G16R16I` ([M] `etnaviv_format.c:89-91,102-103,119-121,147-148`); in `GC_SAMPLED_TEXFMTS` since `b5e04b14` and `gc-narrow-flip`; host only | not sampled: stored in the RGBA class |
 | RGBA32F | sampled (GL_RGBA32F itself stored as RGBA16F halves, `sized_format`) | sampled as two G32R32F planes ([C] `src/backend.rs` `GC_SAMPLED_TEXFMTS`, `8f019dae`; docs/es3/gc-formats.md section 3), GL_RGBA32F, RGB32F and RG32F stored in the class (`src/gl/texture.rs` `rgba32f_own_class`, `681b728b`; RGB32F stores alpha 1); host only, the board has not sampled it (i.MX8MP run pending, issue #24) | sampled at the TMU's 32-bit output ([C] `src/backend.rs:233-247`). Hw has it [M] `v3dx_format_table.c:101` |
@@ -493,7 +493,7 @@ counted here.
 | S-0 fixed after ad2b5ed | 20 (state_query 18, uniform_block 2) | — | host Pass at `31cdaefc`; board confirm |
 | S-A three draw targets | 4 (state_query) | `src/backend.rs`, the PowerVR arm (the shared back-end table, not `src/gl`) | open; board-gated |
 | S-B MAX_VERTEX_OUTPUT_COMPONENTS 60 | 2 (state_query) | `src/gl` | **fixed** (64, `tests/es3_pvr_vout64.rs`); board confirm |
-| S-C RGB10_A2 renderbuffer held as RGBA8 | 1 (state_query) | `src/backend.rs` mask + `src/pvr` | open |
+| S-C RGB10_A2 renderbuffer held as RGBA8 | 1 (state_query) | `src/backend.rs` mask + `src/pvr` | **fixed** on the host (`tests/pvr_rgb10a2_rb.rs`); board confirm |
 | S-D random.83 vertex shader over 64 KiB | 1 (uniform_api) | `src/shaderc/online/powervr` | **fixed** `a0ee07e3`; board confirm |
 | S-E centroid scalar varyings, image wrong | 7 (qualification_order) | `src/shaderc/online/powervr` | host: a repeated output write over the constant registers (11.8, `docs/notes/pvr-centroid-scalar.md`); fix and board check open |
 | S-F GL_EXT_draw_buffers_indexed not claimed | 9 NotSupported (state_query) | — | not an ES 3.0 requirement; no fix |
@@ -590,7 +590,16 @@ with `implementation_limits.max_vertex_output_components` (other family)
 
 Case: `state_query.rbo.renderbuffer_component_size_color`. For GL_RGB10_A2,
 dEQP wants RED/GREEN/BLUE/ALPHA sizes of 10/10/10/2 (or more). The PowerVR
-build answers 8/8/8/8.
+build answered 8/8/8/8.
+
+**Fixed on the host** (item fix-rgb10a2-rb): `GLES_TEXFMT_RGB10A2` is in
+`PVR_SAMPLED_TEXFMTS`, and the GL draw key of a single RGB10_A2 target is
+the back end's halves class (`gl::draw::target_rt_class`); the PBE word of
+step 1 below was already there (`6ccf7fdc`). Host test
+`tests/pvr_rgb10a2_rb.rs`; RGB10_A2 beside another colour attachment is
+refused by name until `src/target_key.rs` has a per-target key
+(`docs/es3/pvr-formats.md` 10.1). The AM62P run is pending. What follows is
+the analysis as written before the fix.
 
 - **Cause.** `src/gl/framebuffer.rs:2322-2323` reports 10/10/10/2 only when
   `rgb10a2_surface()` holds (`:438-446`). That is

@@ -220,8 +220,9 @@ attachment, plus depth/stencil, as `fbo.msaa` needs).
 on the PowerVR (so the whole 8-bit group of (b)2 is the one existing 4x RGBA8
 case), SRGB8_ALPHA8 draws (`SRGB_RT`, the PBE's gamma on store: whether the
 PBE's downscale averages before or after the gamma is unmeasured; dEQP
-compares with a tolerance), RGB10_A2 is stored RGBA8 on this back end (two bits
-lost, `backend-caps.md`): the `rgb10_a2` row is a risk, not a promise.
+compares with a tolerance), RGB10_A2 is its own 10/10/10/2 surface on this back
+end (`docs/es3/pvr-formats.md` 10.1; the 4x store is host-tested only,
+`tests/es3_msaa_pvr_formats.rs`): the `rgb10_a2` row is a risk, not a promise.
 R16F, RG16F, RGBA16F follow the single-sample float RT rows.
 **Resolve and implicit resolve.** The job-end resolve is the PBE's `downscale`
 store (item 7 of (b)); no TPU resolve pass is needed. (Mesa's pvr is a Vulkan driver; this note did
@@ -798,7 +799,7 @@ told the sample count and the shader's `sno` naming the sample.
 |---|---|---|---|---|
 | RGBA8 | PBE `downscale`, source 8 per channel, U8U8U8U8 | stored value (normalised, no gamma) | `pvr_arch_job_common.c:282`, `:39-79`, `pvr_arch_formats.c:105` | `pbe_reg_words` `src/pvr/backend.rs:896-915`, called with `downscale = b.samples > 1` at `:8958` (window only) |
 | SRGB8_ALPHA8 | PBE `downscale`, F16 source, `gamma` on | linear (F16), encoded on store | `pvr_arch_job_common.c:56-60`, `:166-171`, `pvr_arch_formats.c:213` | `gamma: gles_surf_is_srgb` `backend.rs:914`; F16 source `:1017-1021`; order of average and encode: **board only** |
-| RGB10_A2 | PBE `downscale`, F16 source, no gamma | unorm value | `pvr_arch_formats.c:223` | stored as RGBA8 today (note (d)): **board only** |
+| RGB10_A2 | PBE `downscale`, F16 source, no gamma | unorm value | `pvr_arch_formats.c:223` | its own surface, `pbe_emit_words` packmode A2R10B10G10 over F16 (`docs/es3/pvr-formats.md` 10.1); the averaging on silicon: **board only** |
 | depth | transfer pass, `PVR_RESOLVE_SAMPLE0` (average is the PBE only for a depth-only format with `gs_rta_support`) | none | `pvr_arch_cmd_buffer.c:4041-4057`, `:3737-3738`, `pvr_arch_job_transfer.c:2098-2105` | window/CPU path: `ds_resolve` `backend.rs:4259`, `pvr_backend_depth_resolve` `:4909`; the hardware sample-0 position: **board only** |
 | stencil | same transfer pass (the PBE refuses stencil) | none | `pvr_arch_cmd_buffer.c:4053` | `pvr_backend_stencil_resolve` `backend.rs:4982`; sample position **board only** |
 
