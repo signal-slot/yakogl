@@ -44,6 +44,14 @@
 //! draws, early depth       0       2       0       0       0       0
 //! ```
 //!
+//! A third column per scene, `gc_tiled_rt` on with `gc_tiled_sample` on
+//! (W10, `gc_debug_set_tiled_sample`: a single-level shadow sampled straight
+//! from the open stream, its copy back left owed; the `on_sample` field): in
+//! all three scenes every count equals the knob-on column, so it is not drawn
+//! in the table above. Terrain keeps its 2 copy backs (why no draw after a
+//! terrain shadow takes the `Sampled` path is not traced here); shadow and
+//! refract take no shadow, so W10 has nothing to sample.
+//!
 //! What it shows: with the knob on only terrain takes a tiled shadow, two
 //! draws (which two is the census's to say, tiled-qualify-census: depth-tested
 //! draws into a colour target with a renderbuffer depth); shadow's and refract's depth
@@ -114,8 +122,10 @@ const fn s(
     StreamCounts { rs_tile_in, rs_copy_back, rs_other, draws, draws_tiled_shadow, draws_early_z }
 }
 
-/// One scene's frame, a GPU model and the knob: the most over the counted
-/// frames, and a check that every counted frame is the same.
+/// One scene's frame, a GPU model and the knobs (`on`: `gc_tiled_rt`;
+/// `sample`: `gc_tiled_sample`, which acts only with `gc_tiled_rt` on): the
+/// most over the counted frames, and a check that every counted frame is the
+/// same.
 fn frame(on: bool, sample: bool, gpu: Gpu, scene: fn() -> Box<dyn FnMut()>) -> (Counts, StreamCounts) {
     let _k = KNOB.lock().unwrap_or_else(|e| e.into_inner());
     gc_debug_set_tiled_rt(i32::from(on));
