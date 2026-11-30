@@ -18,7 +18,8 @@
 #      clean tree (exit 0), one with a Fail, a Crash, a case without a result
 #      and an unaccepted NotSupported (exit 1), and one row built from the
 #      real tools/cts/gles2-mustpass.txt and es2-accepted.txt (the defaults);
-#   4. no stage-1 block for an x2 GLES3 tree or another board's GLES2 tree.
+#   4. no stage-1 block for an x2 GLES3 tree or the iMX8MP's GLES2 tree;
+#   5. tally pi4 of a 29-row tree prints the same verdict lines (pi4-full-tree.txt).
 # Needs cargo (yakogl-tools, built once as tools/board_selftest.sh does).
 set -u
 export LC_ALL=C
@@ -185,6 +186,28 @@ printf '594b0801 00000002 00000002 ffff0004\n' > "$R/20261127-1200-e01-$SHA8/snv
 tally imx8mp "$R"
 want "imx8mp GLES2 tree: unchanged, no stage-1 block, exit 0" \
     '[ "$rc" = 0 ] && ! grep -q "^== stage 1\|^stage1:" <<<"$out" && grep -q "^TALLY (2 entries)" <<<"$out"' "$out"
+
+echo "== 5. the Pi 4's whole tree: stage 1's verdict lines too (tally pi4)"
+# 29 rows (tools/cts/pi4-full-tree.txt), the real mustpass cases dealt out over them
+R5=$D/records/pi4/20261127-1600-deqp-gles2-abcd1234
+mkdir -p "$R5"
+for i in $(seq 0 28); do
+    n=$(printf 'e%02d' "$i")
+    printf '%s\t%s\t-\t-\n' "$n" "$D/x2.bin" >> "$R5/tree.txt"
+    mapfile -t part < <(printf '%s\n' "${lines[@]}" | awk -v i="$i" 'NR % 29 == i')
+    xrow "$R5" "$n" 0 "${part[@]}"
+done
+sed -i 's/^board=x2$/board=pi4/; s/^boot=kexec-dev$/boot=uboot-tftp/' "$R5"/*/meta.txt
+out=$("$B" pi4 tally "$R5" 2>&1)
+rc=$?
+want "pi4 tree of 29 rows: exit 0, Fail 0, NoResult 0, crashes 0, NotSupported 34, all accepted, stage1: PASS" \
+    '[ "$rc" = 0 ] && grep -qx "Fail 0" <<<"$out" && grep -qx "NoResult 0" <<<"$out" && grep -qx "crashes 0" <<<"$out" &&
+     grep -qx "NotSupported 34" <<<"$out" && grep -qx "NotSupported names: all in es2-accepted.txt" <<<"$out" &&
+     grep -qx "stage1: PASS" <<<"$out"' "$out"
+rm -rf "$R5/20261127-1200-e28-$SHA8"
+out=$("$B" pi4 tally "$R5" 2>&1)
+rc=$?
+want "pi4 tree short of a row: exit 1, stage1: FAIL" '[ "$rc" = 1 ] && grep -q "^stage1: FAIL (" <<<"$out"' "$out"
 
 echo "x2-deqp-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]

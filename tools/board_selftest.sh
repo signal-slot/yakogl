@@ -1853,7 +1853,8 @@ same "per-record dEQP verdicts (deqp-uart-tally.py) equal for TF and XT" "$S/a" 
 gold "$P: recoveries lines without the name" > "$S/a"
 sed -nE '/^20261003-1300-(TF|XT)-0123abcd /s/^[^ ]* *//p' "$S/new-tally.txt" > "$S/b"
 same "recoveries lines equal" "$S/a" "$S/b"
-sed -n '/^== mustpass:/,$p' "$S/new-tally.txt" > "$S/blk"
+# (the Pi 4 tally's stage-1 block after the table is not a table row)
+sed -n '/^== mustpass:/,$p' "$S/new-tally.txt" | sed '/^== stage 1/,$d' > "$S/blk"
 # The old runner tallied the whole mustpass (17,136 of it "none": groups TF and
 # XT never selected). The tally is scoped to the records' case filters now, so
 # the golden's result-bearing rows are the reference: every group row with a
