@@ -611,6 +611,14 @@ expect "tests: a fixture a tool reads is every row" 'scopes: all' "$(plan tests/
 # the glmark2 corpus test runs from a wrapper row, the knob tests from theirs
 expect "tests: glmark2_corpus selects its corpus row" '^plan  test    glmark2 corpus' "$(plan tests/glmark2_corpus.rs)"
 expect "tests: gc_kick_diff selects its knob row" '^plan  test    .*tests/gc_kick_diff.rs' "$(plan tests/gc_kick_diff.rs)"
+# the depth-sample tests of plan #417 reach their $KNOBS_CONFIG rows (the six
+# with a test-knobs side); their knob-off binaries run in the whole-suite rows
+expect "tests: gc_depth_sample_default selects its knob row" '^plan  test    .*tests/gc_depth_sample_default\.rs' "$(plan tests/gc_depth_sample_default.rs)"
+expect "tests: gc_resolve_bytes_counter selects its knob row" '^plan  test    .*tests/gc_resolve_bytes_counter\.rs' "$(plan tests/gc_resolve_bytes_counter.rs)"
+expect "tests: gc_depth_view_tiled_rt selects its knob row" '^plan  test    .*tests/gc_depth_view_tiled_rt\.rs' "$(plan tests/gc_depth_view_tiled_rt.rs)"
+expect "tests: gc_depth_view_flushes selects its knob row" '^plan  test    .*tests/gc_depth_view_flushes\.rs' "$(plan tests/gc_depth_view_flushes.rs)"
+expect "tests: gc_depth_sample_lifetime selects its knob row" '^plan  test    .*tests/gc_depth_sample_lifetime\.rs' "$(plan tests/gc_depth_sample_lifetime.rs)"
+expect "tests: gc_depth_exact_readers selects its knob row" '^plan  test    .*tests/gc_depth_exact_readers\.rs' "$(plan tests/gc_depth_exact_readers.rs)"
 # The tree key row (scope treekey): every .rs file the scan reads reaches it,
 # a test file with a GPU's scope too, and so does the scan itself; a document
 # and a tools/cts script do not (TREE_KEY_SCAN_DIRS in tools/check.sh).

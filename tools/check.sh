@@ -2006,6 +2006,41 @@ step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declare
 tests_row gc_scene_kicks_depth_tpu
 step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
   knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
+# The depth-sample host tests of plan #417 (docs/notes/gc-depth-sample.md,
+# docs/notes/gc-depth-sample-wire.md): rows for the `test-knobs` side of six
+# files, the dtpu-mode tests no row above compiles (the product default's mode 4
+# path, the D24X8 depth view of the sampled surface, its flushes, the surface's
+# lifetime, the CPU readers that stay on the resolve, the resolve-engine copy,
+# the CPU-pass byte counter). Their knob-off binaries are already built and run
+# by the whole-suite row `host-test,gpu-vivante,shaderc-online`
+# (tools/check_live_tests.py calls gc_depth_view_precision,
+# gc_depth_resolve_shader, gc_depth_copy_rs, gc_resolve_bytes_counter and
+# gc_depth_sample_default live in it), so no knob-off row is added here: one
+# would build the same units and run the same binary a second time in every
+# full run. The three files with no knob-gated test need no row at all. Every
+# #[test] of the four files that declare no #[ignore] must pass
+# (tests_as_declared); tests/gc_depth_sample_lifetime.rs and
+# tests/gc_depth_exact_readers.rs run as-is, each holding one #[ignore]: a GL
+# core defect named at the test, and the draw test waiting on the src/gl
+# change #397 has not made.
+tests_row gc_depth_sample_default
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_default.rs, every declared test)" \
+  knobs_file_tests gc_depth_sample_default
+tests_row gc_resolve_bytes_counter
+step "test    $KNOBS_CONFIG (tests/gc_resolve_bytes_counter.rs, every declared test)" \
+  knobs_file_tests gc_resolve_bytes_counter
+tests_row gc_depth_view_tiled_rt
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_tiled_rt.rs, every declared test)" \
+  knobs_file_tests gc_depth_view_tiled_rt
+tests_row gc_depth_view_flushes
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_flushes.rs, every declared test)" \
+  knobs_file_tests gc_depth_view_flushes
+tests_row gc_depth_sample_lifetime
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_lifetime.rs, run as-is: one #[ignore])" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_sample_lifetime
+tests_row gc_depth_exact_readers
+step "test    $KNOBS_CONFIG (tests/gc_depth_exact_readers.rs, run as-is: one #[ignore])" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_exact_readers
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \

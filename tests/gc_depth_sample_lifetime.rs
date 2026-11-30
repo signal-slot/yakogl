@@ -638,7 +638,10 @@ fn knob_off_resolves_once_a_frame() {
             scene,
             Hooks {
                 after_init: Some(Box::new(|| {
-                    assert_eq!(gc_debug_set_depth_tpu(0), 0, "the knob starts at 0");
+                    /* the knob's earlier value is the product default or a
+                    sibling test's: a fresh process (nextest) and a shared
+                    one (libtest) differ, so only the new value is asserted */
+                    gc_debug_set_depth_tpu(0);
                 })),
                 ..Hooks::default()
             },
