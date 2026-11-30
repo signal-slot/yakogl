@@ -21,7 +21,7 @@
 //! and has passed [`super::verify`]. Anything the chain does not build yet is
 //! refused by name ([`V3dError::NotYet`]), never emitted wrong.
 
-use super::alloc::{allocate_from, AllocError, Rule, RF_FIRST, RF_FIRST_NO_PAYLOAD};
+use super::alloc::{allocate_from, rf_end, AllocError, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
 use super::encode::{encode_program, ProgramEncodeError};
 use super::isa::Instr;
 use super::prepare::{fragment_inputs, prepare_fragment_with, prepare_vertex_with, PrepError, SOp};
@@ -309,7 +309,10 @@ fn vertex<'a>(
 /// measured too, and the shortest of them is kept when it is no longer than
 /// the 2 threads' code: the 2 threads' code otherwise. So no stage is
 /// longer, and a stage that fits 4 threads from rf3 keeps its registers and
-/// words. glmark2 terrain's vertex shader (30 values live across its
+/// words. Then, at the thread count and the first register so chosen, the
+/// orders made before allocation are measured ([`shortest_before`]) and a
+/// shorter one of them kept; they change neither. glmark2 terrain's vertex
+/// shader (30 values live across its
 /// look-up's thread switch, 29 registers from rf3 to rf31): 156 words at 2
 /// threads -> 154 at 4, Mesa 26.2.1's count and threads.
 fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Code<'a>, u32), V3dError> {
@@ -329,17 +332,25 @@ fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Cod
         }
         Err(e) => return Err(e.into()),
     };
-    let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0 };
-    let (mut way, mut step, n) = shortest(sel, way, &[PAIRING], a)?;
+    let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0, before: 0 };
+    let plain = way;
+    let (mut way, mut step, mut n) = shortest(sel, plain, &[PAIRING], a)?;
+    let (mut plain, mut pairings): (Way, &[(Rule, u32)]) = (plain, &[PAIRING]);
     if low {
-        let w4 = Way { single_seg, threads: 4, rf_first: RF_FIRST_NO_PAYLOAD, rule: Rule::PLAIN, rounds: 0 };
+        let p4 = Way { single_seg, threads: 4, rf_first: RF_FIRST_NO_PAYLOAD, rule: Rule::PLAIN, rounds: 0, before: 0 };
         /* an error of the 4 threads' walks is not the program's: the 2
          * threads' code stands */
-        if let Ok((w4, s4, Some(n4))) = shortest(sel, w4, &[PAIRING, PAIRING_4], a) {
+        if let Ok((w4, s4, Some(n4))) = shortest(sel, p4, &[PAIRING, PAIRING_4], a) {
             if n.is_none_or(|n| n4 <= n) {
-                (way, step) = (w4, s4);
+                (way, step, n) = (w4, s4, Some(n4));
+                (plain, pairings) = (p4, &[PAIRING, PAIRING_4]);
             }
         }
+    }
+    /* the thread count and the registers are settled: only now the orders
+     * made before allocation, which change neither */
+    if let Some(n) = n {
+        (way, step) = shortest_before(sel, plain, pairings, (way, step, n), a);
     }
     match walk(sel, way, Some(step), a)? {
         Walked::Code(code) => Ok((code, way.threads)),
@@ -379,6 +390,74 @@ fn shortest(
     }
     Ok(best)
 }
+
+/// `best` (a way, its step and its words), or the first shorter packing
+/// that [`walk`] makes for `plain`'s threads and registers by one of
+/// `pairings` on an order made before allocation (order.rs
+/// `reorder_before`), at each of the thread count's limits ([`BEFORE_4`],
+/// [`BEFORE_2`]). An error of such a walk (its order does not fit the
+/// registers, the scratch is too small) is not the program's: `best`
+/// stands. The scratch is left as it was.
+fn shortest_before(
+    sel: &Selected<'_>,
+    plain: Way,
+    pairings: &[(Rule, u32)],
+    best: (Way, u32, usize),
+    a: &Arena<'_>,
+) -> (Way, u32) {
+    let mut best = best;
+    let registers = rf_end(plain.threads).map_or(0, |end| u32::from(end - plain.rf_first) + u32::from(ACCS));
+    let (slack, most_rounds) = if plain.threads == 4 { BEFORE_4 } else { BEFORE_2 };
+    if super::order::on() {
+        let mark = a.used();
+        for &(rule, rounds) in pairings {
+            for limit in slack.iter().filter_map(|&s| registers.checked_sub(s)).filter(|&l| l > 0) {
+                let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, ..plain };
+                if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
+                    if n < best.2 {
+                        best = (way, step, n);
+                    }
+                }
+                // SAFETY: a walk that measures returns numbers only.
+                unsafe { a.reset_to(mark) };
+            }
+        }
+    }
+    (best.0, best.1)
+}
+
+/// The orders made before allocation that [`shortest_before`] tries for a
+/// program at 2 threads: their limits, as the registers a thread has (its
+/// register file from the first one handed out, and r0..r4) less each of
+/// these (53, 51 and 40 values live at once for a fragment shader), and the
+/// most rounds of a pairing walked on each (all of them).
+///
+/// The list order follows the longest path, so on virtual registers, with
+/// no edge from a shared physical one, it starts every chain it can; the
+/// limit is what keeps a long program within its registers, and the
+/// accumulators free for the short values [`PAIRING`] wants there. No one
+/// limit is the best: the words do not fall steadily with it, and past
+/// some point the order no longer fits. glmark2 terrain's noise fragment
+/// shader (2 threads, 66 registers, 1028 words without), by limit, after
+/// 3, 2 and 1 rounds (2026-11-30): 55: 1025, 1025, 1025; 53: 982, 982,
+/// 1002; 51: 980, 985, 988; 49: 999, 1007, 1007; 47: 989, 994, 1003; 46:
+/// 987, 999, 1004; 44: 989, 997, 1007; 42: 997, 999, 1009; 40: 988, 994,
+/// 1007; 36: 1007 and 30: 1033 after 3; 60 and more: does not fit. So
+/// several limits are tried and the shortest kept, which makes no stage
+/// longer by construction; each of the three here brings that shader
+/// below 1000 words by itself. Each is one more walk of the program, which
+/// is what the compile costs for it, and why only a program at 2 threads
+/// (a long one: the corpus has two such stages) is given three.
+const BEFORE_2: (&[u32], u32) = (&[13, 15, 26], u32::MAX);
+
+/// The same for a program at 4 threads: one limit (19 values live at once
+/// for a fragment shader, 22 for a vertex shader allocated from rf0) and
+/// one round, 4 packings beside the 10 of the plain order and [`PAIRING`].
+/// Half the registers, and short programs: most of what the order gains is
+/// there at once. glmark2 terrain at this limit, 1 round and 3 (2026-11-30):
+/// its fragment shader 147 -> 141 and 141 (138 at limit 14 after 3), its
+/// coordinate shader 87 -> 79 and 79, its vertex shader 154 -> 150 and 150.
+const BEFORE_4: (&[u32], u32) = (&[15], 1);
 
 /// The second way to the words ([`build`]), for the pairing of the add and
 /// the mul halves. A word has two register-file read ports, and an
@@ -423,6 +502,10 @@ struct Way {
     rf_first: u8,
     rule: Rule,
     rounds: u32,
+    /// Not 0: the program is first put in the list order made before
+    /// allocation with at most this many values live (order.rs
+    /// [`reorder_before`]), and allocated on that.
+    before: u32,
 }
 
 /// What [`walk`] found.
@@ -435,7 +518,8 @@ enum Walked<'a> {
 }
 
 /// The packings of one [`Way`], as numbered steps: step 0 the selected
-/// order under the first allocation; step 1 its list order (order.rs) under
+/// order (with `way.before`, the order made of it before allocation, in
+/// its place from here on) under the first allocation; step 1 its list order (order.rs) under
 /// the same allocation; then per round, the last list order under a new
 /// allocation made on it, and that allocation's list order. With `only`,
 /// that step's code and nothing else packed. Without, each step is packed,
@@ -447,7 +531,10 @@ fn walk<'a>(sel: &Selected<'_>, way: Way, only: Option<u32>, a: &Arena<'a>) -> R
     let strict = way.rule == Rule::PLAIN;
     let mut best: Option<(u32, usize)> = None;
     let mut cur = *sel;
-    let mut al = allocate_from(sel, way.threads, way.rule, way.rf_first, a)?;
+    if way.before != 0 {
+        cur = Selected { ops: super::order::reorder_before(sel, way.before, a)?, ..*sel };
+    }
+    let mut al = allocate_from(&cur, way.threads, way.rule, way.rf_first, a)?;
     let steps = if super::order::on() { 2 + 2 * way.rounds } else { 1 };
     for step in 0..steps {
         let r: Result<(), V3dError> = (|| {
@@ -1989,11 +2076,16 @@ mod tests {
          * 2026-11-28 (plan #419 noise-fix1, select.rs `step_compare`): a
          * B2f of a comparison or of a Bnot of one (step()) is the
          * comparison's flag and one select, 28 words fewer (20_340 to
-         * 20_312; report-es2 17_839 to 17_811). */
+         * 20_312; report-es2 17_839 to 17_811).
+         * 2026-11-30 (plan #419 noise-fix2, order.rs `reorder_before`,
+         * `shortest_before`): the shorter of the packing before and the
+         * ones allocated on a list order made before allocation, 288 words
+         * fewer (20_312 to 20_024; report-es2 17_811 to 17_557), no stage
+         * of any program longer and none at another thread count. */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_811, 0x549f_d118_4457_e891)
+            (17_557, 0xdb3d_1b94_a2e4_cea2)
         } else {
-            (20_312, 0x3f1a_3ef0_c577_bb79)
+            (20_024, 0x1212_bb62_bc75_6a0b)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }

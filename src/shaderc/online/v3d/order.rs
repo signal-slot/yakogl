@@ -41,6 +41,12 @@
 //! Uniform loads take no edge among themselves: the uniform stream is built
 //! from the words' order afterwards (sched.rs), and a branch's or back
 //! edge's stream offset from their positions, which never cross a region.
+//!
+//! The same order can be made before allocation ([`reorder_before`]): the
+//! graph's registers are then the virtual ones, the rest of it the same
+//! (r5, the flags, rtop, the outside effects), and a limit on the values
+//! live at once stands in for the registers. `chain.rs` allocates on such
+//! an order and keeps its packing when it is the shorter one.
 
 use super::alloc::{Allocation, Reg};
 use super::isa::{AddOp, BranchCond, Cond, MulOp};
@@ -71,6 +77,9 @@ pub fn on() -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Res {
     Reg(Reg),
+    /// A virtual register, in an order made before allocation
+    /// ([`reorder_before`]).
+    V(u32),
     Flags,
     Rtop,
     Side,
@@ -114,10 +123,10 @@ fn side(op: &VOp) -> bool {
 type Set = [Option<Res>; 4];
 
 /// The resources `op` reads and writes.
-fn access(op: &VOp, al: &Allocation<'_>) -> (Set, Set) {
+fn access(op: &VOp, al: Option<&Allocation<'_>>) -> (Set, Set) {
     let mut r: Set = [None; 4];
     let mut w: Set = [None; 4];
-    let reg = |v: V| Res::Reg(al.reg[v.0 as usize]);
+    let reg = |v: V| al.map_or(Res::V(v.0), |al| Res::Reg(al.reg[v.0 as usize]));
     let mut nr = 0;
     for o in op.uses() {
         let x = match o {
@@ -179,8 +188,111 @@ fn latency(op: &VOp, res: Res) -> u32 {
 
 /// `sel`'s operations in a list scheduler's order, region by region.
 pub fn reorder<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> Result<&'a [VOp], ArenaError> {
+    reorder_by(sel, Some(al), 0, a)
+}
+
+/// `sel`'s operations in a list scheduler's order made before allocation:
+/// the registers of the graph are the virtual ones, so no edge comes from
+/// two values sharing a physical register, and independent work that the
+/// selected order keeps apart (and an allocation made on that order then
+/// ties together by its register reuse) can meet in one word.
+///
+/// Such an order starts every chain that is ready, and each one started is
+/// a value more to keep: unlimited, a long program no longer fits its
+/// registers. So at most `limit` values are live at once: with that many
+/// live, an operation that would add one is not picked while another can
+/// be, now or within the next two cycles (an operation's latency at most);
+/// after those, the first ready operation in `sel`'s own order is, alone.
+/// The count is of virtual registers, those live into and out of the region
+/// included; it is a bound on the order, not a promise that the allocator
+/// fits it, which the caller finds out by allocating (chain.rs `walk`).
+pub fn reorder_before<'a>(sel: &Selected<'_>, limit: u32, a: &Arena<'a>) -> Result<&'a [VOp], ArenaError> {
+    reorder_by(sel, None, limit, a)
+}
+
+/// The live values of the region being ordered ([`reorder_before`]).
+struct Press<'x> {
+    limit: i32,
+    /// Live now: at the region's start, then as operations are picked.
+    live: i32,
+    /// One past the region's last operation, in the program's order.
+    end: u32,
+    /// Per virtual register, its last read in the program's order (its
+    /// definition when nothing reads it).
+    last: &'x [u32],
+    /// Per virtual register, its reads in this region not picked yet.
+    left: &'x mut [u32],
+}
+
+impl Press<'_> {
+    /// The virtual registers `op` reads, each once, with its reads.
+    fn reads(op: &VOp) -> [Option<(usize, u32)>; 2] {
+        let [x, y] = op.uses().map(|o| o.vreg().map(|v| v.0 as usize));
+        match (x, y) {
+            (Some(x), Some(y)) if x == y => [Some((x, 2)), None],
+            _ => [x.map(|x| (x, 1)), y.map(|y| (y, 1))],
+        }
+    }
+
+    /// By how many values picking `op` changes the live count: one more for
+    /// a result something still reads, one fewer for each operand read here
+    /// for the last time.
+    fn delta(&self, op: &VOp) -> i32 {
+        let made = op.def().is_some_and(|v| self.left[v.0 as usize] > 0 || self.last[v.0 as usize] >= self.end);
+        let ended = Self::reads(op).into_iter().flatten();
+        let ended = ended.filter(|&(v, n)| self.last[v] < self.end && self.left[v] == n).count();
+        i32::from(made) - ended as i32
+    }
+
+    fn fits(&self, op: &VOp) -> bool {
+        let d = self.delta(op);
+        d <= 0 || self.live + d <= self.limit
+    }
+
+    fn pick(&mut self, op: &VOp) {
+        self.live += self.delta(op);
+        for (v, n) in Self::reads(op).into_iter().flatten() {
+            self.left[v] -= n;
+        }
+    }
+}
+
+fn reorder_by<'a>(
+    sel: &Selected<'_>,
+    al: Option<&Allocation<'_>>,
+    limit: u32,
+    a: &Arena<'a>,
+) -> Result<&'a [VOp], ArenaError> {
     let ops = sel.ops;
     let mut out: AVec<'a, VOp> = AVec::with_capacity(a, ops.len())?;
+    /* before allocation: each value's last read, and the values live before
+     * each operation (defined before it, read at it or later) */
+    let nv = if al.is_none() { sel.vregs as usize } else { 0 };
+    let last = a.alloc_filled(nv, 0u32)?;
+    let left = a.alloc_filled(nv, 0u32)?;
+    let live_before = a.alloc_filled(if al.is_none() { ops.len() + 1 } else { 0 }, 0i32)?;
+    if al.is_none() {
+        let def = a.alloc_filled(nv, NONE)?;
+        for (i, op) in ops.iter().enumerate() {
+            for v in op.uses().into_iter().filter_map(|o| o.vreg()) {
+                last[v.0 as usize] = i as u32;
+            }
+            if let Some(v) = op.def() {
+                def[v.0 as usize] = i as u32;
+                last[v.0 as usize] = i as u32;
+            }
+        }
+        /* a value nothing reads after its definition is never live, and one
+         * with no definition is the allocator's to refuse */
+        for v in (0..nv).filter(|&v| def[v] != NONE && last[v] > def[v]) {
+            live_before[def[v] as usize + 1] += 1;
+            live_before[last[v] as usize + 1] -= 1;
+        }
+        for i in 1..live_before.len() {
+            live_before[i] += live_before[i - 1];
+        }
+    }
+    let slots = SLOTS + nv;
     /* Everything a region allocates above this mark (its edges, tables and
      * lists) is dead once its operations are in `out`, so the next region
      * starts from the mark: without it the regions of one stage add up
@@ -199,7 +311,21 @@ pub fn reorder<'a>(sel: &Selected<'_>, al: &Allocation<'_>, a: &Arena<'a>) -> Re
             VOp::BackEdge { cond, .. } | VOp::FwdBranch { cond, .. } => cond != BranchCond::Always,
             _ => false,
         });
-        region(&ops[start..end], al, a, conditional, &mut out)?;
+        let mut press = match al {
+            Some(_) => None,
+            None => {
+                for v in ops[start..end].iter().flat_map(|op| op.uses()).filter_map(|o| o.vreg()) {
+                    left[v.0 as usize] += 1;
+                }
+                Some(Press { limit: limit as i32, live: live_before[start], end: end as u32, last, left: &mut *left })
+            }
+        };
+        region(&ops[start..end], al, slots, press.as_mut(), a, conditional, &mut out)?;
+        if al.is_none() {
+            for v in ops[start..end].iter().flat_map(|op| op.uses()).filter_map(|o| o.vreg()) {
+                left[v.0 as usize] = 0;
+            }
+        }
         if end < ops.len() {
             out.push(a, ops[end])?;
         }
@@ -224,10 +350,17 @@ fn slot(r: Res) -> usize {
         Res::Flags => 6 + 256,
         Res::Rtop => 6 + 256 + 1,
         Res::Side => 6 + 256 + 2,
+        Res::V(v) => SLOTS + v as usize,
     }
 }
 
 const NONE: u32 = u32::MAX;
+
+/// The cycles [`reorder_before`]'s limit holds every ready operation back
+/// before one is picked past it: an operation's latency at most (an SFU
+/// result, an ldvary's C term), after which whatever would free a value is
+/// ready.
+const STALL: u32 = 2;
 
 /// A branch's delay slots (sched.rs branch_back).
 const BRANCH_SLOTS: i32 = 3;
@@ -251,7 +384,9 @@ const BRANCH_SLOTS: i32 = 3;
 /// fixup_pipelined_ldvary, qpu_schedule.c).
 fn region<'a>(
     ops: &[VOp],
-    al: &Allocation<'_>,
+    al: Option<&Allocation<'_>>,
+    slots: usize,
+    mut press: Option<&mut Press<'_>>,
     a: &Arena<'a>,
     conditional: bool,
     out: &mut AVec<'a, VOp>,
@@ -262,10 +397,10 @@ fn region<'a>(
     }
     let r5 = slot(Res::Reg(Reg::Acc(5)));
     let mut edges: AVec<'a, (u32, u32, i32, bool)> = AVec::with_capacity(a, 4 * n)?;
-    let last_write = a.alloc_filled(SLOTS, NONE)?;
+    let last_write = a.alloc_filled(slots, NONE)?;
     /* the reads of each resource since its last write, a list through
      * node_next (at most four reads an operation) */
-    let head = a.alloc_filled(SLOTS, NONE)?;
+    let head = a.alloc_filled(slots, NONE)?;
     let node_op = a.alloc_filled(4 * n, 0u32)?;
     let node_next = a.alloc_filled(4 * n, NONE)?;
     let mut nodes = 0usize;
@@ -375,9 +510,17 @@ fn region<'a>(
     let mut left = n;
     let mut varyings_left = ops.iter().filter(|op| matches!(op, VOp::Ldvary { .. })).count();
     let mut cycle = 0i32;
+    /* cycles in a row in which the live values' limit left nothing to pick */
+    let mut stalled = 0u32;
     while left > 0 {
         let mut picked = [usize::MAX; 3];
+        /* At the limit for longer than a latency: one operation past it,
+         * the first ready one in the order given, which is selection's and
+         * finishes what it began before it begins anything else. */
+        let relaxed = stalled > STALL;
+        let mut past = usize::MAX;
         for (slot_no, u) in [Unit::Add, Unit::Mul, Unit::Sig].into_iter().enumerate() {
+            let fits = |k: usize| relaxed || press.as_ref().is_none_or(|p| p.fits(&ops[k]));
             let in_cycle = |k: usize| picked.contains(&k);
             /* a pending ldvary flushes this cycle when each of its soft
              * predecessors is emitted or picked in this cycle */
@@ -401,11 +544,25 @@ fn region<'a>(
             /* Mesa's ldvary pipelining: while a varying is still to be
              * loaded, a uniform load waits, unless nothing else is ready */
             let skip = varyings_left > 0 && cand.clone().any(|k| ready(k) && !is_load(k));
-            picked[slot_no] = cand
-                .filter(|&k| unit(&ops[k]) == u && !(skip && is_load(k)) && ready(k))
-                .max_by_key(|&k| (height[k], core::cmp::Reverse(k)))
-                .unwrap_or(usize::MAX);
+            let cand = cand.filter(|&k| unit(&ops[k]) == u && !(skip && is_load(k)) && ready(k) && fits(k));
+            if relaxed {
+                /* nothing is picked beside it, so `picked` stays empty for
+                 * the other units' `ready` */
+                past = past.min(cand.min().unwrap_or(usize::MAX));
+                continue;
+            }
+            picked[slot_no] = cand.max_by_key(|&k| (height[k], core::cmp::Reverse(k))).unwrap_or(usize::MAX);
+            if let (Some(p), Some(op)) = (press.as_mut(), ops.get(picked[slot_no])) {
+                p.pick(op);
+            }
         }
+        if relaxed {
+            picked[0] = past;
+            if let (Some(p), Some(op)) = (press.as_mut(), ops.get(past)) {
+                p.pick(op);
+            }
+        }
+        stalled = if press.is_some() && picked == [usize::MAX; 3] { stalled + 1 } else { 0 };
         for &k in picked.iter().filter(|&&k| k != usize::MAX) {
             state[k] = 1;
             left -= 1;
