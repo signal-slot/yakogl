@@ -20,6 +20,9 @@
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",
+    // a gpu-v3d71 build has the 7.1 table only: `yakogl_backend_v3d` and the
+    // 4.2 job builder this rig reaches are not in it (src/v3d/backend.rs)
+    not(feature = "gpu-v3d71"),
     feature = "shaderc-online",
     not(feature = "report-es2"),
     target_os = "linux",
@@ -731,6 +734,7 @@ fn check(kind: Kind) {
     let _g = rig();
     let mut fb = 0;
     let mut images: Vec<(GLuint, bool)> = Vec::new();
+    let mut texs: Vec<GLuint> = Vec::new();
     let sz = match kind {
         Kind::Face(_) => 8,
         Kind::Level(l) => 32 >> l,
@@ -741,6 +745,7 @@ fn check(kind: Kind) {
         glBindFramebuffer(GL_FRAMEBUFFER, fb);
         for i in 0..3 {
             let t = storage(GL_TEXTURE_2D, 1, sz);
+            texs.push(t);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, t, 0);
         }
         let a3 = GL_COLOR_ATTACHMENT3;
@@ -750,6 +755,7 @@ fn check(kind: Kind) {
         };
         let base = if matches!(kind, Kind::Face(_)) { 8 } else { 32 };
         let t = storage(tgt, levels, base);
+        texs.push(t);
         let sel = |i: u32| match kind {
             Kind::Face(_) => (GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0),
             Kind::Level(_) => (GL_TEXTURE_2D, i as i32),
@@ -827,8 +833,16 @@ fn check(kind: Kind) {
             &p[..4]
         );
     }
-    // SAFETY: plain GL call.
-    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
+    // SAFETY: names this test generated.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        for (f, _) in &images {
+            glDeleteFramebuffers(1, f);
+        }
+        glDeleteFramebuffers(1, &fb);
+        glDeleteTextures(texs.len() as i32, texs.as_ptr());
+        assert_eq!(glGetError(), GL_NO_ERROR, "{kind:?}: cleanup");
+    }
 }
 
 #[test]
