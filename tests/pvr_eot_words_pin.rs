@@ -23,10 +23,10 @@
 //! are refused today and are not drawn here.
 //!
 //! Integer targets past the pixel's four output registers (issue #313) are
-//! pinned the same way where every target has one integer layout: three
-//! RG32I, two and three RGBA32UI, each with the tile-buffer end-of-tile
-//! program of its layout and source position 0 on the targets loaded back
-//! from tile buffers.
+//! pinned the same way: three RG32I, two and three RGBA32UI, and RGBA8
+//! beside RGBA32UI, each with the tile-buffer end-of-tile program of its
+//! layout and source position 0 on the targets loaded back from tile
+//! buffers.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_eot_words_pin
@@ -897,6 +897,13 @@ fn two_rgba32ui_spill_the_second() {
 #[test]
 fn three_rgba32ui_spill_the_last_two() {
     pin_spilled(&[&RGBA32UI, &RGBA32UI, &RGBA32UI], 1, 0x2001, &[0x0008_0580, 0x0009_0580, 0x000a_0580]);
+}
+
+/* an RGBA8 target beside RGBA32UI, either way round */
+#[test]
+fn rgba32ui_beside_rgba8_spills_the_second() {
+    pin_spilled(&[&RGBA8, &RGBA32UI], 1, 0x2002, &[0x0008_2000, 0x0009_0580]);
+    pin_spilled(&[&RGBA32UI, &RGBA8], 1, 0x2002, &[0x0008_0580, 0x0009_2000]);
 }
 
 /* The output-register dword count per format, as the source position of a
