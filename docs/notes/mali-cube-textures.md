@@ -311,11 +311,12 @@ the level pitch, `bytes` the stack
 `height / layers`. The alternative, `native_layered_textures: true` (the
 GC7000's: `height` is a face's), also changes `npot_mip_chains`
 (`src/gl/texture.rs:1036-1038`) and the 3D layout (`src/gl/texture.rs:1240`),
-so non-power-of-two chains would start to exist for the Mali and meet
-`NOT_BUILT_TEXTURE_NPOT_CHAIN`. **Recommendation: keep `false`** and divide by
-`layers` in `level_at`; flipping it is a separate decision. A
-non-power-of-two cube keeps one level on the Mali today (the core's rule for
-`layers > 1` with `mip_level_align != 0`), which the descriptor's `levels` must
+so non-power-of-two cube and array chains would start to exist for the Mali
+and meet `NOT_BUILT_TEXTURE_NPOT_CHAIN` (a single non-power-of-two 2D image's
+chain is described in place, docs/notes/mali-npot-mip.md).
+**Recommendation: keep `false`** and divide by `layers` in `level_at`;
+flipping it is a separate decision. A non-power-of-two cube keeps one level
+on the Mali today (the core's rule for `layers > 1` with `mip_level_align != 0`), which the descriptor's `levels` must
 follow (`levels_of`).
 
 The vertex stage's textures are in `GlesDraw::vs_textures`
