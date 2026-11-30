@@ -2634,17 +2634,40 @@ step "test    $V3D_CONFIG (tests/v3d_varyings_compile.rs)" \
 # nothing under report-es2.
 step "test    $V3D_CONFIG (tests/es3_ubo_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_ubo_v3d
-# The `msaa-fbo` feature (no effect yet) builds with each GPU's host
-# configuration, so a later item that reads it starts from a tree that
-# compiles.
-msaa_fbo_builds() {
-  local c
-  for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-mali,shaderc-online,no-shader-table; do
-    cargo check --no-default-features --features "$c,msaa-fbo" --lib || return 1
-  done
+# The `msaa-fbo` feature (Cargo.toml; docs/notes/es3-msaa-renderbuffers.md):
+# each back end's multisample tests with it on, so `max_samples` is 4 and the
+# 4x framebuffer object is drawn, stored and resolved. No whole-suite row turns
+# the feature on, so these are its only test rows: most of these files compile
+# only with it, and the others hold the arm a `cfg(feature = "msaa-fbo")`
+# selects. One row a GPU, all of its files in one cargo run, so the feature
+# costs one more build of each GPU's host configuration (these rows build its
+# library, so the earlier row's four `cargo check --lib` are gone).
+# tools/check_scope_selftest.sh requires that every tests/ file naming
+# `feature = "msaa-fbo"` is in one of the lists. HOST-ONLY: the stand-ins
+# and the command-stream models pin words and CPU resolves, not a board.
+msaa_fbo_row() {
+  local feat=$1 t
+  local -a args=()
+  shift
+  for t in "$@"; do args+=(--test "$t"); done
+  step "test    $feat,msaa-fbo (the msaa-fbo arms, $# files)" \
+    cargo_test --no-fail-fast --no-default-features --features "$feat,msaa-fbo" "${args[@]}"
 }
-step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
+msaa_fbo_row "$V3D_CONFIG" es3_msaa_ds_v3d_sizes es3_msaa_gl_off es3_msaa_v3d es3_msaa_v3d_clear \
+  es3_msaa_v3d_formats es3_msaa_v3d_life es3_msaa_v3d_mrt es3_msaa_v3d_sizes es3_msaa_v3d_switch es3_msaa_v3d_window
+scope pvr
+msaa_fbo_row host-test,gpu-powervr,shaderc-online depth_resolve_pvr_edges depth_resolve_pvr_rows \
+  es3_msaa_ds_pvr_sizes es3_msaa_ds_resolve es3_msaa_pvr es3_msaa_pvr_formats es3_msaa_pvr_invalidate \
+  es3_msaa_pvr_life es3_msaa_pvr_mrt es3_msaa_pvr_order es3_msaa_pvr_sizes es3_msaa_pvr_switch \
+  es3_msaa_pvr_window pvr_msaa_ds_blit pvr_msaa_rb pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe
+scope vivante
+msaa_fbo_row host-test,gpu-vivante,shaderc-online es3_msaa_ds_gc_sizes es3_msaa_gc es3_msaa_gc_clear \
+  es3_msaa_gc_formats es3_msaa_gc_invalidate es3_msaa_gc_life es3_msaa_gc_mrt es3_msaa_gc_pad \
+  es3_msaa_gc_switch es3_msaa_gc_window
+scope mali
+msaa_fbo_row host-test,gpu-mali,shaderc-online,no-shader-table es3_msaa_mali es3_msaa_mali_clear \
+  es3_msaa_mali_order es3_msaa_mali_sizes es3_msaa_mali_zs
+scope v3d
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
