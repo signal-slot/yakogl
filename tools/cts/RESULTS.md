@@ -690,7 +690,7 @@ shared Mali compiler work's, not new defects.
 | 20 | `[buffer] …map:interleave=true` | 31 FPS | refused |
 | 21 | `[ideas] speed=duration` | refused: FS integer or boolean value | refused |
 | 22 | `[jellyfish] <default>` | refused: VS constant product | refused |
-| 23 | `[terrain] <default>` | refused: FS arithmetic other than + - * and texture look-up beside another (x6), then a NULL data abort in glmark2 `Mesh::render_vbo`, image down, WDOG3 reset (run 1 only) | refused, then glmark2 abort |
+| 23 | `[terrain] <default>` | no frame time: crash after the `4d26` refusal (FS arithmetic other than + - * and texture look-up beside another, x6 shaders), a NULL data abort in glmark2 `Mesh::render_vbo`, no end line, image down, WDOG3 reset (run 1 only; record `records/verdin-imx95/20261128-0813-glmark2-92344e4d`, main `92344e4d`) | refused, then glmark2 abort |
 | 24 | `[shadow] <default>` | refused: FS gl_FragColor lane | refused |
 | 25 | `[refract] <default>` | refused: FS constant product | refused |
 | 26 | `[conditionals] fragment-steps=0:vertex-steps=0` | 51 FPS | refused |
