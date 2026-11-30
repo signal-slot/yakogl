@@ -3676,6 +3676,19 @@ fn vs_lane16(vs: &Nir<'_>, v: Val, narrow: bool) -> Option<Val> {
     }
 }
 
+/// The lane `v` is a 32-bit uniform word read by a mediump operand
+/// (`narrow`): a struct member's, which Mesa's block keeps fp32 while
+/// lower_precision gives the read the member's own precision
+/// (lower_precision.cpp:362-370), so a mediump expression narrows the word
+/// where it reads it (`f2fmp`; deqp_unif2_arr_struct_array: `FADD.f32 r0.h0,
+/// u7.w1, 0x0.neg`, two words of one load `V2F32_TO_V2F16`). A plain
+/// mediump float uniform is fp16 in the block ([`fp16_uniform`]), so a
+/// 32-bit float word under a mediump operand is a member's.
+pub(super) fn vs_is_member32(vs: &Nir<'_>, v: Val, narrow: bool) -> bool {
+    narrow
+        && matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }))
+}
+
 /// The lane is an fp16 uniform's ([`Kind::Uniform`] at 16 bits, or an
 /// fp16 array element read at a run-time index, [`uniform_idx16`], or a
 /// mediump matrix member's narrowed words, [`vs_is_member16`]), read
@@ -3743,6 +3756,12 @@ fn vs_uniform16(
                 v if vs_lane16(vs, v, narrow).is_some() => {
                     uni |= vs_is_uniform16(vs, v);
                     half &= vs_is_f16(vs, v);
+                    any = true;
+                }
+                /* a mediump struct member's fp32 word, narrowed where read */
+                v if vs_is_member32(vs, v, narrow) => {
+                    uni = true;
+                    half = false;
                     any = true;
                 }
                 _ => return Ok(false),
@@ -4302,6 +4321,16 @@ fn vs_alu16u(
         for i in 0..width {
             x[k][i] = match lane(w, s[k], i) {
                 c @ Val::Const(_) => c,
+                /* a mediump struct member's fp32 word: its own `f2f16`
+                 * (`FADD.f32 r.h0, u.w, 0x0.neg`), paired later
+                 * ([`pair_narrowings`]) */
+                v if vs_lane16(vs, v, narrow).is_none() && vs_is_member32(vs, v, narrow) => {
+                    let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src: [v, u, u], bits: 16, width: 1 };
+                    match vs.nodes[..vs.n].iter().position(|y| *y == nd) {
+                        Some(i) => Val::Lane(i as u16, 0),
+                        None => Val::Lane(vs.push_node(nd)?, 0),
+                    }
+                }
                 v => match vs_lane16(vs, v, narrow).ok_or(MaliError::Defect(Defect::IrIndex))? {
                     l if vs_is_f16(vs, l) => l,
                     Val::Lane(i, c) => vs_narrow_input(vs, i, c)?,
@@ -9577,6 +9606,73 @@ pub(super) fn bcsel_fadd16(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), 
         }
         dce(vs, None);
     }
+}
+
+/// `nir_opt_vectorize` of the one-word narrowings of mediump struct-member
+/// words ([`vs_is_member32`]) once the block's loads are known
+/// ([`select::UboLayout::vs`], its `nir_opt_load_store_vectorize` joins):
+/// two `f2f16`s of words of one joined load, in one aligned word pair, in
+/// one block, become one two-lane `f2f16` (`V2F32_TO_V2F16`, bi_vectorize_filter
+/// gives `f2f16` width 2 before v11), the earlier one's word first, in the
+/// earlier one's place; the later word's load moves before it
+/// (deqp_unif2_arr_struct_array: `s[0].b[1].a` and `s[0].b[1].b[0].x`,
+/// words 6 and 7 of one load). Then [`dce`].
+pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), MaliError> {
+    let word = |vs: &Nir<'_>, v: Val| -> Option<(u16, u16)> {
+        let Val::Lane(n, c) = v else { return None };
+        let NirNode { kind: Kind::Uniform { dword, .. }, bits: 32, .. } = vs.nodes[n as usize] else { return None };
+        Some((n, ubo.word(dword + u16::from(c))?))
+    };
+    let narrowing = |vs: &Nir<'_>, id: u16| -> Option<(u16, u16)> {
+        match vs.nodes[id as usize] {
+            NirNode { kind: Kind::Alu(Alu::F2f16), src: [v, Val::Undef, Val::Undef], bits: 16, width: 1 } => {
+                word(vs, v)
+            }
+            _ => None,
+        }
+    };
+    let mut gone = [0u64; MAX_NODES / 64];
+    let is_gone = |g: &[u64; MAX_NODES / 64], n: u16| g[n as usize / 64] & (1 << (n % 64)) != 0;
+    let mut k = 0;
+    while k < vs.len {
+        let a = vs.order[k];
+        k += 1;
+        let Some((_, wa)) = narrowing(vs, a).filter(|_| !is_gone(&gone, a)) else { continue };
+        let Some(load) = ubo.vectorized(wa) else { continue };
+        let pair = |w: u16| (w - load.0) / 2;
+        let found = (k..vs.len).map(|j| vs.order[j]).find(|&b| {
+            !is_gone(&gone, b)
+                && vs.block[b as usize] == vs.block[a as usize]
+                && narrowing(vs, b)
+                    .is_some_and(|(_, wb)| wb != wa && wb >= load.0 && wb < load.0 + load.1 && pair(wb) == pair(wa))
+        });
+        let Some(b) = found else { continue };
+        let Some((nb, _)) = narrowing(vs, b) else { continue };
+        let (sa, sb) = (vs.nodes[a as usize].src[0], vs.nodes[b as usize].src[0]);
+        vs.nodes[a as usize] = NirNode { kind: Kind::Alu(Alu::F2f16), src: [sa, sb, Val::Undef], bits: 16, width: 2 };
+        for x in 0..vs.n {
+            for s in vs.nodes[x].src.iter_mut() {
+                match *s {
+                    Val::Lane(n, 0) if n == b => *s = Val::Lane(a, 1),
+                    Val::Pair(n, Swz::H00) if n == b => *s = Val::Pair(a, Swz::H11),
+                    _ => {}
+                }
+            }
+        }
+        gone[b as usize / 64] |= 1 << (b % 64);
+        /* the later word's load stands before the joined narrowing */
+        let at = vs.order[..vs.len].iter().position(|&x| x == a);
+        let lb = vs.order[..vs.len].iter().position(|&x| x == nb);
+        if let (Some(at), Some(lb)) = (at, lb) {
+            if lb > at {
+                vs.order.copy_within(at..lb, at + 1);
+                vs.order[at] = nb;
+                k += 1;
+            }
+        }
+    }
+    dce(vs, None);
+    Ok(())
 }
 
 /// The late fusion, last instruction first (nir_search.c's worklist pops
