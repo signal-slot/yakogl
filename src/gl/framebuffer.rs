@@ -2956,7 +2956,8 @@ fn renderbuffer_storage_args_ok(
 }
 
 /// `samples` is the count glRenderbufferStorageMultisample stores
-/// ([`msaa::stored_samples`]: 0, 1, or 4 on a back end that keeps samples;
+/// ([`msaa::stored_samples`]: 0, 1, or one of the back end's counts, 4 or
+/// more, on a back end that keeps samples;
 /// 0 from glRenderbufferStorage), kept as
 /// GL_RENDERBUFFER_SAMPLES by an ES 3.0 build only: ES 2.0 has neither the
 /// query nor the multisample completeness rule.
@@ -3845,9 +3846,10 @@ fn log_available() -> bool {
 
 /// The stored count is [`msaa::stored_samples`] of the back end's maximum
 /// ([`msaa::backend_max_samples`], the back end table's `max_samples`; 0 on
-/// every real back end today, 4 in the host tests' stand-in): with 4, a
-/// request of 1..=4 stores 4 and a framebuffer of it draws 4 samples
-/// ([`draw_samples`]). With 0,
+/// back ends without the capability, 4 or more on one with it): a request
+/// of 1..=max rounds up to the smallest count the back end lists (4 for 1..=4,
+/// 8 for 5..=8 on a back end of 8) and a framebuffer of it draws that many
+/// samples ([`draw_samples`]). With 0,
 /// multisampled renderbuffers are single-sampled, GL_MAX_SAMPLES is 1, so a
 /// conformant caller never asks for more (one that does gets
 /// GL_INVALID_OPERATION). One sample is kept as GL_RENDERBUFFER_SAMPLES 1
@@ -3897,7 +3899,7 @@ pub unsafe extern "C" fn glRenderbufferStorageMultisample(
             return;
         }
     };
-    /* the samples are four times the surface: past note (b)3's cap a
+    /* past note (b)3's cap on the samples (those of a 2048x2048 4x one) a
      * multisampled renderbuffer is GL_OUT_OF_MEMORY (never with 1 sample) */
     if msaa::oom(stored, width as u32, height as u32) {
         c.set_error(GL_OUT_OF_MEMORY, FN);
@@ -4267,7 +4269,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
      * the pname one of the two, and bufSize not negative (dEQP
      * negative_api.state.get_internalformativ). The counts are
      * msaa::internalformat_sample_counts: one, 1, while the back end keeps
-     * no samples. */
+     * no samples, else the back end's counts from GL_MAX_SAMPLES down. */
     /* ES 3.0 table 3.13's integer colour formats and RGB10_A2 are
      * renderable formats the query must know (dEQP-GLES3 state_query.
      * internal_format.*_samples, 20 cases); an ES 3.0 build makes
@@ -4313,6 +4315,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
         return;
     }
     let counts = msaa::internalformat_sample_counts(internalformat, msaa::backend_max_samples(), integer);
+    let counts = counts.as_slice();
     if pname == GL_NUM_SAMPLE_COUNTS {
         // SAFETY: `params` is non-null with room for bufSize >= 1 values (not
         // necessarily aligned).

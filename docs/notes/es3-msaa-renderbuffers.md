@@ -46,8 +46,9 @@ is measured on a board is said so; everything else is a reading of code.
 
 - `YakoglBackend` gets a last field `max_samples: u32`: the most samples a
   renderbuffer can have on this back end. **0 = single-sampled only, the
-  default for every back end.** 4 is the only other value anyone sets (a
-  request for 2 is rounded up, (b)). The value 1 is not used.
+  default for every back end.** 4 is the value the back ends set (a
+  request for 2 is rounded up, (b)); a back end that keeps more says so
+  (8, 16) and the GL core follows it, (b)1. The value 1 is not used.
 - A cargo feature **`msaa-fbo`**, off by default, is the only thing that
   makes a back end's table say 4: each back end's `backend()` writes
   `max_samples: if cfg!(feature = "msaa-fbo") { 4 } else { 0 }`, and only
@@ -77,15 +78,23 @@ is measured on a board is said so; everything else is a reading of code.
 
 1. **Counts.** `glRenderbufferStorageMultisample(samples)` with
    `0 <= samples <= max_samples` stores `GL_RENDERBUFFER_SAMPLES = 0` for 0
-   and **4 for any request 1..=max_samples** (ES 3.0 4.4.2.1: "at least"; Mesa
-   rounds 2 to 4 the same way). `samples > max_samples` stays
+   and, for a request 1..=max_samples, **the smallest of the back end's
+   counts that holds it** (ES 3.0 4.4.2.1: "at least"; Mesa rounds 2 to 4 the
+   same way). The back end's counts are `max_samples` itself and every power
+   of two below it down to 4 (`msaa::sample_counts`: 4 gives {4}, 8 {8, 4},
+   16 {16, 8, 4}), so on a back end of 8 a request of 3 stores 4 and 5 stores
+   8. `samples > max_samples` stays
    `GL_INVALID_OPERATION`, which is why the 8-sample dEQP rows stay
    `NotSupported` (they read `GL_MAX_SAMPLES` first). With `max_samples == 0`
    a request of 1 keeps today's behaviour (`rb.samples = 1`: "sample buffers"
    for completeness, one sample in fact), and every other count is refused as
-   today. `GL_MAX_SAMPLES` is `max(max_samples, 1)`.
-   `glGetInternalformativ(GL_SAMPLES / GL_NUM_SAMPLE_COUNTS)` answers 4 / 1
-   for a multisample-renderable format and 0 counts for the others.
+   today. `GL_MAX_SAMPLES` is `max(max_samples, 1)` (at most 255: a
+   renderbuffer's and a draw's count are `u8`).
+   `glGetInternalformativ(GL_SAMPLES / GL_NUM_SAMPLE_COUNTS)` answers those
+   counts, largest first (led by `GL_MAX_SAMPLES`), for a
+   multisample-renderable format and 0 counts for the others. No list
+   allocates: the library is `no_std` without `alloc`, so the counts are a
+   fixed array and a length (`msaa::SampleCounts`).
 2. **Formats.** The ES 3.0 core list (RGBA8, SRGB8_ALPHA8, RGB10_A2, RGB8,
    RGB565, RGBA4, RGB5_A1, R8, RG8, and the depth/stencil formats) plus the
    float ones the back end draws single-sampled
@@ -98,9 +107,10 @@ is measured on a board is said so; everything else is a reading of code.
 3. **Storage.** The GL core allocates **only the single-sample storage**
    (`rb.mem`, resolved size, as today). It never allocates samples. Size cap:
    `glRenderbufferStorageMultisample` with `samples > 1` and
-   `width * height > 2048 * 2048` is `GL_OUT_OF_MEMORY` (the samples are four
-   times the surface per attachment, 64 MiB at RGBA8); the cap is the GL
-   core's, one constant, see (e).
+   `width * height * samples > 2048 * 2048 * 4` is `GL_OUT_OF_MEMORY` (a 4x
+   attachment of 2048x2048 holds 64 MiB of samples at RGBA8; an 8x one gets
+   the same budget, 2048x1024); the cap is the GL core's, one constant, see
+   (e).
 4. **Draw.** `GlesDraw.samples` is `framebuffer_samples` for an FBO (4 or 1),
    in the draw and the clear builders alike; sample coverage, alpha-to-coverage
    and the sample mask then apply to an FBO through the same field. Every

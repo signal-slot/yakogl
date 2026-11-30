@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! ES 3.0 multisample renderbuffers on a back end whose `max_samples` is 8:
-//! does the GL core follow the back end's count, or clamp it to 4?
+//! the GL core follows the back end's count instead of clamping it to 4.
 //! (docs/notes/es3-msaa-renderbuffers.md (b)1, (b)2, (b)10.)
 //!
 //! The stand-in back end and helpers are copied from tests/es3_msaa_gl.rs.
@@ -478,10 +478,10 @@ fn inside(i: usize, r: [GLint; 4]) -> bool {
 
 const FULL: [GLint; 4] = [0, 0, 8, 8];
 
-/* ---- today: src/gl follows the back end's maximum, not its counts ---------
- * Defect (owner: GL core, src/gl): GL_MAX_SAMPLES reads 8, but the sample
- * lists and the stored count are clamped to 4 (one count, {4}). The passing
- * tests pin that; the ignored ones state the expected behaviour. */
+/* ---- the GL core follows the back end's counts -------------------------
+ * GL_MAX_SAMPLES, the GL_SAMPLES list, the stored count and the draw all
+ * reach 8 (src/gl/msaa.rs `sample_counts`: {8, 4} on this back end). Until
+ * 2026-11-30 the list and the stored count were clamped to 4. */
 
 #[test]
 fn max_samples_is_eight() {
@@ -489,19 +489,8 @@ fn max_samples_is_eight() {
     assert_eq!(geti(GL_MAX_SAMPLES), 8);
 }
 
-/// Today: one count, 4.
+/// {8, 4}: descending, led by GL_MAX_SAMPLES.
 #[test]
-fn internalformat_counts_today() {
-    let _g = context_ms8();
-    assert_eq!(internalformat(GL_RGBA8, GL_NUM_SAMPLE_COUNTS, 1), (vec![1], GL_NO_ERROR));
-    let (v, e) = internalformat(GL_RGBA8, GL_SAMPLES, 4);
-    assert_eq!((v[0], e), (4, GL_NO_ERROR));
-    assert_eq!(&v[1..], &[-777; 3], "nothing written past the one count");
-}
-
-/// Expected: {8, 4} or {8, 4, 2}, descending, led by GL_MAX_SAMPLES.
-#[test]
-#[ignore = "owner: GL core (src/gl), GL_SAMPLES lists only 4 whatever max_samples says"]
 fn internalformat_counts_descend_from_eight() {
     let _g = context_ms8();
     let (n, e) = internalformat(GL_RGBA8, GL_NUM_SAMPLE_COUNTS, 1);
@@ -514,20 +503,18 @@ fn internalformat_counts_descend_from_eight() {
     assert!(v.iter().all(|&c| (1..=8).contains(&c)), "{v:?}");
 }
 
-/// Today: every request of 1..=8 stores 4; 9 is GL_INVALID_OPERATION.
+/// Exactly {8, 4}, and nothing written past bufSize.
 #[test]
-fn storage_clamps_to_four_today() {
+fn internalformat_counts_are_eight_four() {
     let _g = context_ms8();
-    for n in [3, 5, 8] {
-        let (e, rb) = storage(n, GL_RGBA8);
-        assert_eq!((e, rb_samples(rb)), (GL_NO_ERROR, 4), "request {n}");
-    }
-    assert_eq!(storage(9, GL_RGBA8).0, GL_INVALID_OPERATION);
+    assert_eq!(internalformat(GL_RGBA8, GL_NUM_SAMPLE_COUNTS, 1), (vec![2], GL_NO_ERROR));
+    assert_eq!(internalformat(GL_DEPTH24_STENCIL8, GL_SAMPLES, 4), (vec![8, 4, -777, -777], GL_NO_ERROR));
+    assert_eq!(internalformat(GL_RGBA8, GL_SAMPLES, 1), (vec![8], GL_NO_ERROR));
+    assert_eq!(internalformat(GL_RGBA8UI, GL_NUM_SAMPLE_COUNTS, 1), (vec![0], GL_NO_ERROR));
 }
 
-/// Expected: the stored count is at least the request and at most 8.
+/// The stored count is at least the request and at most 8.
 #[test]
-#[ignore = "owner: GL core (src/gl), glRenderbufferStorageMultisample clamps the stored count to 4"]
 fn storage_keeps_at_least_the_request() {
     let _g = context_ms8();
     for n in [3, 5, 8] {
@@ -539,24 +526,18 @@ fn storage_keeps_at_least_the_request() {
     assert_eq!(storage(9, GL_RGBA8).0, GL_INVALID_OPERATION);
 }
 
-/// Today: a request of 8 and a request of 4 both store 4, so the FBO is complete.
+/// A request rounds up to the next listed count: 1..=4 store 4, 5..=8 store 8.
 #[test]
-fn eight_colour_with_four_depth_is_complete_today() {
+fn storage_rounds_up_to_a_listed_count() {
     let _g = context_ms8();
-    let fbo = framebuffer(8, &[GL_RGBA8]).unwrap();
-    let (e, d) = storage(4, GL_DEPTH_COMPONENT16);
-    assert_eq!(e, GL_NO_ERROR);
-    // SAFETY: plain GL call on a name this test made.
-    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d) };
-    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
-    // SAFETY: a name this test made.
-    unsafe { glDeleteRenderbuffers(1, &d) };
-    drop(fbo);
+    for n in 1..=8 {
+        let (e, rb) = storage(n, GL_RGBA8);
+        assert_eq!((e, rb_samples(rb)), (GL_NO_ERROR, if n <= 4 { 4 } else { 8 }), "request {n}");
+    }
 }
 
-/// Expected: 8x colour next to 4x depth is INCOMPLETE_MULTISAMPLE.
+/// 8x colour next to 4x depth is INCOMPLETE_MULTISAMPLE.
 #[test]
-#[ignore = "owner: GL core (src/gl), an 8 sample request stores 4, so the counts never differ"]
 fn eight_colour_with_four_depth_is_incomplete() {
     let _g = context_ms8();
     let fbo = framebuffer(8, &[GL_RGBA8]).unwrap();
@@ -572,18 +553,23 @@ fn eight_colour_with_four_depth_is_incomplete() {
     drop(fbo);
 }
 
-/// Today: a draw into an FBO stored from a request of 8 reaches the back end with samples 4.
+/// 8x colour next to 8x depth is complete.
 #[test]
-fn draw_into_requested_eight_is_four_today() {
+fn eight_colour_with_eight_depth_is_complete() {
     let _g = context_ms8();
-    let _fbo = framebuffer(8, &[GL_RGBA8]).unwrap();
-    program();
-    assert_eq!(draw().samples, 4);
+    let fbo = framebuffer(8, &[GL_RGBA8]).unwrap();
+    let (e, d) = storage(8, GL_DEPTH_COMPONENT16);
+    assert_eq!(e, GL_NO_ERROR);
+    // SAFETY: plain GL call on a name this test made.
+    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &d) };
+    drop(fbo);
 }
 
-/// Expected: GlesDraw.samples == 8.
+/// GlesDraw.samples == 8.
 #[test]
-#[ignore = "owner: GL core (src/gl), the FBO keeps 4 samples where 8 were asked, so GlesDraw.samples is 4"]
 fn draw_into_eight_is_eight_samples() {
     let _g = context_ms8();
     let _fbo = framebuffer(8, &[GL_RGBA8]).unwrap();
@@ -591,7 +577,17 @@ fn draw_into_eight_is_eight_samples() {
     assert_eq!(draw().samples, 8);
 }
 
-/// An 8x-to-1x resolve of the same size is not an error (today the source holds 4).
+/// The OUT_OF_MEMORY cap is a budget of samples: an 8x renderbuffer gets
+/// half the pixels of a 4x one.
+#[test]
+fn eight_sample_size_cap() {
+    let _g = context_ms8();
+    assert_eq!(storage_sized(8, GL_RGBA8, 2048, 1024).0, GL_NO_ERROR);
+    assert_eq!(storage_sized(8, GL_RGBA8, 2048, 1025).0, GL_OUT_OF_MEMORY);
+    assert_eq!(storage_sized(4, GL_RGBA8, 2048, 2048).0, GL_NO_ERROR);
+}
+
+/// An 8x-to-1x resolve of the same size is not an error.
 #[test]
 fn resolve_blit_from_requested_eight() {
     let _g = context_ms8();
