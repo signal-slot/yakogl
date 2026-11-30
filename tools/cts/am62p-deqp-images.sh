@@ -31,6 +31,19 @@
 # [tag]          defaults to the checkout's short hash
 # --dry-run      print "<N> <dir name> <filter>" per image and build nothing
 #                (needs none of the environment below)
+# mustpass       with DEQP_MODULE=gles3 every row's patterns are replaced by the names
+#                of the cases of tools/cts/gles3-mustpass.txt (MUSTPASS=<file> to name
+#                another) that they match, so an image never compiles in or runs a
+#                case outside the mustpass list. A case outside it can end a slice:
+#                texture.units.all_units.only_cube.1 (not in the mustpass list) hits a
+#                ResourceError (the unit-0..N cube set needs more than the 64 MiB C
+#                heap), which on the AM62P stopped tree row 40 (img41, texture.vertex)
+#                and left 174 mustpass cases without a result; no mustpass case needs
+#                more than 64 MiB (the largest, all_units.only_cube.0, takes 59 MiB and
+#                passes). A row that matches no mustpass case is refused. The name list
+#                is longer than one argument may be, so it reaches the build as a
+#                Kconfig fragment (EXTRA_CONF_FILE), not as a -D.
+#                --dry-run prints the expanded list; --cases prints "<N> <case>" per case.
 # TREE_ROWS      optional, as for tools/board.sh tree: 3,5-9 builds (and prints)
 #                only those rows, counted from 0, so image N is row N-1 and
 #                TREE_ROWS=7-16 is images 8-17. This is how an interrupted
@@ -90,6 +103,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "am62p-deqp-images: $*" >&2; exit 2; }
 DRY=0
 [ "${1:-}" = --dry-run ] && { DRY=1; shift; }
+[ "${1:-}" = --cases ] && { DRY=2; shift; }
 [ $# -ge 2 ] || die "usage: $0 [--dry-run] <filters.txt> <out-dir> [tag]"
 FILTERS=$1; OUT=$2; TAG=${3:-$(git -C "$REPO" rev-parse --short=8 HEAD)}
 [ -f "$FILTERS" ] || die "no filter file $FILTERS"
@@ -123,8 +137,37 @@ rows() {
         { n++; lab = (l != "") ? l : "img" n "-" tag
           printf "%d\t%s\t%d\t%s\t%s\n", n, lab, (l != ""), (c != "" ? c : "-"), $0; l = ""; c = "" }' "$1"
 }
+# mustpass_rows: the rows() lines with field 5 narrowed to the mustpass cases it matches
+# (gles3 only; the ES 2.0 rows pass through). dEQP's pattern: '*' wildcards, and a name
+# without one also covers the cases under it.
+MUSTPASS=${MUSTPASS:-$HERE/gles3-mustpass.txt}
+mustpass_rows() {
+    if [ "${DEQP_MODULE:-gles2}" != gles3 ]; then cat; return; fi
+    [ -f "$MUSTPASS" ] || die "no mustpass list $MUSTPASS"
+    python3 -I -c '
+import re, sys
+mp = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
+for line in sys.stdin:
+    f = line.rstrip("\n").split("\t", 4)
+    pats = []
+    for p in f[4].split(","):
+        pats.append(re.compile("(?:" + ".*".join(map(re.escape, p.split("*"))) + ")(?:\\..*)?\\Z"))
+    sel = [c for c in mp if any(r.match(c) for r in pats)]
+    if not sel:
+        sys.exit("am62p-deqp-images: row %s matches no mustpass case" % f[0])
+    f[4] = ",".join(sel)
+    print("\t".join(f))
+' "$MUSTPASS"
+}
+if [ "$DRY" = 2 ]; then
+    rows "$FILTERS" | mustpass_rows | while IFS=$'\t' read -r n _ _ _ filt; do
+        in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
+        echo "$filt" | tr ',' '\n' | sed "s/^/$n /"
+    done
+    exit 0
+fi
 if [ "$DRY" = 1 ]; then
-    rows "$FILTERS" | while IFS=$'\t' read -r n lab _ conf filt; do
+    rows "$FILTERS" | mustpass_rows | while IFS=$'\t' read -r n lab _ conf filt; do
         in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
         if [ "$conf" = - ]; then echo "$n $lab $filt"; else echo "$n $lab $filt [DEQP_GL_CONFIG_NAME=$conf]"; fi
     done
@@ -193,15 +236,16 @@ esac
 case "$MSAA_KCONFIG" in y) MSAA=1 ;; *) MSAA=0 ;; esac
 echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$MSAA ($MSAA_HOW)"
 unset DEQP_GL_CONFIG_NAME
-rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
+rows "$FILTERS" | mustpass_rows | while IFS=$'\t' read -r n lab labelled conf filt; do
     in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
     B=$OUT/$lab
     [ "$conf" = - ] && conf=
+    mkdir -p "$OUT"; printf 'CONFIG_DEQP_CASE="%s"\n' "$filt" > "$B.case.conf"
     (cd "$ZEPHYR_WS" && west build -p always -b verdin_am62p/am62p54/a53 -d "$B" \
         "$REPO/driver/samples/zephyr/deqp" -- "-DZEPHYR_MODULES=$MODS" \
         -DDEQP_SRC="$DEQP_WORK/cts" -DDEQP_BUILD="$DEQP_WORK/build" $MODARGS \
         "-DCONFIG_DEQP_GL_CONFIG_NAME=\"$conf\"" \
-        "-DCONFIG_DEQP_CASE=\"$filt\"") > "$B.log" 2>&1 < /dev/null && rc=0 || rc=$?
+        "-DEXTRA_CONF_FILE=$B.case.conf") > "$B.log" 2>&1 < /dev/null && rc=0 || rc=$?
     # the resolved Kconfig must still be a conformance image (the compiler, REPORT_ES2, no
     # precompiled tier, the render config the row asks for); one that is not is not built
     if [ "$rc" = 0 ]; then
