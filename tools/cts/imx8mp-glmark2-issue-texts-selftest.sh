@@ -12,7 +12,11 @@ if [ -z "${TMPDIR:-}" ]; then
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/imx8mp-glmark2-issue-texts.py
-skel=$here/../../docs/notes/imx8mp-glmark2-pictures-by-eye.md
+# The skeleton is the committed fixture, not docs/notes/imx8mp-glmark2-pictures-by-eye.md:
+# mk numbers the rows that still read `not yet looked at`, so a note with rows
+# filled in by a board session shifted the numbers (rows 11 and 33 were no longer
+# the 11th and 33rd) and the last check needs a note nobody has filled in.
+skel=$here/testdata/imx8mp-glmark2-verdicts/skeleton.md
 d=$(mktemp -d "$TMPDIR/issue-texts.XXXXXX") || exit 2
 trap 'rm -rf "$d"' EXIT
 fail=0
