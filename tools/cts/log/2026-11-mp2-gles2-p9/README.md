@@ -220,3 +220,16 @@ console=external` and the console; it gave the same 33 Pass and 92 Fail.
   (15,717 Pass, 1,360 Fail, 34 NotSupported, 33 QualityWarning).
 - Times: image time 2.7 to 65.9 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
   lifetime, back_after 474 s). `times.tsv` has the 23 rows.
+
+Build ids and provenance (the `build <id>` in each log's first runner line, which
+is the checkout's commit at stage time; checked against origin/main fetched on
+2026-11-30):
+
+| Build id | Shards | Subject | On origin/main |
+|---|---|---|---|
+| `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | 115 and 117..137 (22 logs) | GL-on-mock pin: Mali blend shader words in the report-es2 build | yes, an ancestor of origin/main |
+| `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | 116, the 2026-11-30 rerun only | cts: DK dEQP-GLES2 sweep slice 6 (shards 115..137): 2,292 Pass, 447 Fail, 30 QualityWarning, 0 without a result | **no**, not an ancestor of origin/main: a commit of the sweep's own topic branch |
+
+Both ids are staging checkouts, not the image's source: the images are the
+`66fcaa3a` builds described above, as each log's provenance says, and
+`3965f1fe7` only labels the checkout the rerun was staged from.
