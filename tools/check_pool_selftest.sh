@@ -16,7 +16,8 @@
 # jobserver" in the shared target directory, where every later build of the
 # unit replays it), and a diagnostic of that kind that cargo stored earlier is
 # removed before the rows run -- tested on the file a real cargo wrote, and the
-# live case stays red (a probe whose jobserver cannot be opened).
+# live case stays red (a probe whose jobserver cannot be opened). And a
+# self-test row whose self-test exits 77 is a gap, not a failure.
 set -u
 # grep, sort and the tools the rows call print localized messages: compare C.
 export LC_ALL=C LANG=C LANGUAGE=C
@@ -183,6 +184,17 @@ if printf '%s\n' "$out" | grep -q 'purged the cached'; then
 fi
 checks=$((checks + 1))
 cmp -s "$stored" "$dir/stored.nested" || { echo "FAIL nested: a check.sh inside a row edited the stored output"; fails=$((fails + 1)); }
+# A self-test row (selftest_row) whose self-test exits 77, a host input it
+# needs missing (no cc, for one), is a gap row with the self-test named, not
+# a failure; the control: one that exits 1 is still a failed row.
+printf 'echo "selftest: no cc"\nexit 77\n' > "$dir/st77.sh"
+printf 'echo "selftest: 1 failed"\nexit 1\n' > "$dir/st1.sh"
+out=$(YAKOGL_DEMO_SELFTEST="$dir/st77.sh" demo 1)
+expect "selftest 77: a gap row" '^gap   demo    selftest: an input is missing \(a gap is not a pass\)' "$out"
+expect "selftest 77: the self-test is named" "^check.sh: $dir/st77.sh exited 77: a host input it needs is missing, so the row is a gap" "$out"
+expect "selftest 77: the counts" '^check.sh: 5 ok, 2 failed, 2 gap\(s\)' "$out"
+out=$(YAKOGL_DEMO_SELFTEST="$dir/st1.sh" demo 1)
+expect "selftest 1: still a failed row" '^check.sh: 5 ok, 3 failed, 1 gap\(s\)' "$out"
 # The sweep: a directory whose lock is held is not swept, whatever its pid
 # says; one whose lock is free is. (Pid 999999999 is not a live process.)
 mkdir -p "$dir/tmp/yakogl-check-js.999999999.held"
@@ -196,7 +208,7 @@ exec 6>&-
 out=$(TMPDIR="$abs/tmp" probe 'true')
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
-PLANNED=32
+PLANNED=36
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]

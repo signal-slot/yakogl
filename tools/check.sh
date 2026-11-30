@@ -470,7 +470,10 @@ no_board_env() {
 # selftest_row <path>: a self-test that takes no argument, without the board
 # variables and with a temporary directory of its own under the gitignored
 # build/ (several refuse to write under /tmp or without TMPDIR), removed when
-# the self-test is over.
+# the self-test is over. Exit 77 is the self-test saying a host input it needs
+# is missing (no cc, for one): the row is a gap, not a pass and not a failure
+# of the code, as the v3d71 row's check71.d scripts; the marker file tells
+# run_row (tools/check_pool_selftest.sh pins it).
 selftest_row() {
   local t=$1 tmp run=bash status=0
   case "$t" in *.py) run=python3 ;; esac
@@ -479,6 +482,10 @@ selftest_row() {
   mkdir -p "$tmp" || return 1
   no_board_env env TMPDIR="$tmp" "$run" "$t" || status=$?
   rm -rf "$tmp"
+  if [ "$status" -eq 77 ] && [ -n "${ROW_SEQ-}" ]; then
+    echo "check.sh: $t exited 77: a host input it needs is missing, so the row is a gap (not a pass)"
+    : > "$ROWS/$ROW_SEQ.gap"
+  fi
   return "$status"
 }
 
@@ -1761,6 +1768,10 @@ if [ "${1-}" = "--pool-demo" ]; then
   # YAKOGL_DEMO_ROW: one more row, a command of the caller's
   # (tools/check_pool_selftest.sh runs a probe of the jobserver in it).
   [ -z "${YAKOGL_DEMO_ROW-}" ] || step "demo    ${YAKOGL_DEMO_ROW_NAME:-extra}" sh -c "$YAKOGL_DEMO_ROW"
+  # YAKOGL_DEMO_SELFTEST: one more row, a self-test of the caller's run as
+  # the self-test rows run theirs (tools/check_pool_selftest.sh: exit 77 is a
+  # gap).
+  [ -z "${YAKOGL_DEMO_SELFTEST-}" ] || step "demo    selftest" selftest_row "$YAKOGL_DEMO_SELFTEST"
   summary
 fi
 
@@ -5210,9 +5221,9 @@ zephyr_werror_image() {
 # gc_triangle makes no GL call, so no present hook is linked: its image rows
 # leave that check out.
 zephyr_triangle_image() { NO_PRESENT_CHECK=1 zephyr_werror_image "$@"; }
-# Every Zephyr image under tools/probes/rpi_5/ (a directory with a
-# CMakeLists.txt and a prj.conf: rpi5_hello, rpi5_wdog, rpi5_dtb, rpi5_ident,
-# rpi5_clear as present), built for rpi_5 with -Werror on our C files. One
+# Every Zephyr image under tools/probes/rpi_5/ (each directory with a
+# CMakeLists.txt and a prj.conf, whichever probes are there: no fixed list;
+# common/ has neither file), built for rpi_5 with -Werror on our C files. One
 # row for all of them, so a new probe needs no new row.
 zephyr_rpi5_probe_images() {
   local d name n=0
