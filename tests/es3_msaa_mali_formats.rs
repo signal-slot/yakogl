@@ -859,6 +859,23 @@ fn rgb10_a2() {
     check(GL_RGB10_A2, 1);
 }
 
+/// ES 3.0.6 4.3.3: a blit whose read framebuffer has SAMPLE_BUFFERS 1 is
+/// GL_INVALID_OPERATION when the formats of the read and draw buffers
+/// differ: a drawn 4x RGBA8 FBO does not resolve into a 1x RGB565 one,
+/// though both are RGBA8888 storage on the Mali.
+#[test]
+fn a_resolve_into_another_format_is_invalid_operation() {
+    let _g = context();
+    gpu::reset();
+    let fbo = four_x(GL_RGBA8);
+    program();
+    clear_to([0.0; 4]);
+    draw(&FULL);
+    let (e, _) = resolve_format(&fbo, GL_RGB565);
+    assert_eq!(e, GL_INVALID_OPERATION, "RGBA8 4x into RGB565 1x");
+    while err() != GL_NO_ERROR {}
+}
+
 #[test]
 fn every_format_reports_four_samples() {
     let _g = context();
