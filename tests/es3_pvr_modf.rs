@@ -38,7 +38,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::backend::{GlesDraw, GlesDrawTarget, GLES_SURF_R32UI, GLES_SURF_RG32UI, GLES_SURF_RGBA32UI};
 use yakogl::pvr::backend::int_targets_drawn;
-use yakogl::pvr::target_keys::{REFUSE_FOUR_REGISTERS, REFUSE_NOT_A_MIX};
+use yakogl::pvr::target_keys::REFUSE_NOT_A_MIX;
 use yakogl::shaderc::online::powervr::chain::{compile_fragment_for, compile_vertex};
 use yakogl::shaderc::online::powervr::decode::decode_group;
 use yakogl::shaderc::online::powervr::isa::ops_for;
@@ -445,9 +445,11 @@ fn several_int_targets_are_drawn_only_with_their_program() {
 /// `ivec2` one: an R32UI attachment beside an RG32UI one under the mixed key
 /// of the two. The program writes register 0, then the pair 2-3 (a
 /// two-dword target on an even register, 1 a hole), spans four registers,
-/// and the back end draws it; under one layout's key it does not. RGBA8
-/// beside RGBA32UI passes the pixel's four registers and stays refused by
-/// name, whatever the program (a mix that spills has no mixed key).
+/// and the back end draws it; under one layout's key it does not. R32UI
+/// beside RGBA32UI passes the pixel's four registers: the mixed key of the
+/// two compiles with output 0 in register 0 and output 1's four dwords
+/// stored to tile buffer 0, and the back end draws that program and no
+/// other.
 #[test]
 fn two_integer_layouts_are_drawn_under_their_mixed_key() {
     let src = "#version 300 es\n\
@@ -473,7 +475,33 @@ fn two_integer_layouts_are_drawn_under_their_mixed_key() {
     let short = ShcShader { num_outputs: 3, ..fs };
     assert_eq!(int_targets_drawn(&d, Some(&short)), Err(REFUSE_NOT_A_MIX), "fewer registers than the span");
 
-    let mut wide = executor_draw(0, 2, &fs);
+    /* R32UI beside RGBA32UI (dEQP fragment_out.random.18's shape) */
+    let wsrc = "#version 300 es\n\
+                flat in highp float vtx_out_out0;\n\
+                flat in highp vec4 vtx_out_out1;\n\
+                layout(location = 0) out highp uint o_out0;\n\
+                layout(location = 1) out highp uvec4 o_out1;\n\
+                void main (void)\n{\n\
+                \to_out0 = floatBitsToUint(vtx_out_out0);\n\
+                \to_out1 = floatBitsToUint(vtx_out_out1);\n\
+                }\n";
+    let wkey = shc_blend_key_mixed(&[u32_key(1), u32_key(4)]).expect("a mix past the registers has its key");
+    let wrec = compile_for(wsrc, wkey).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(wrec.blend_key, wkey);
+    assert_eq!((wrec.num_outputs, wrec.num_tile_buffers), (1, 1), "register 0 and tile buffer 0");
+    /* pixel output register 0 (special 32) is the one written; the stores'
+     * `nop` ends the program */
+    let wops = ops(&wrec.image);
+    let written: Vec<u32> =
+        wops.iter().filter_map(|(_, d)| d.filter(|(b, i)| *b == 0 && (32..36).contains(i)).map(|(_, i)| i)).collect();
+    assert_eq!(written, [32], "output 0 alone in the registers: {wops:?}");
+    assert_eq!(wops.last().map(|o| o.0), Some("nop"));
+    assert_eq!(tile_stores(&wrec.image), 4, "output 1's four dwords");
+    let wfs = record(&wrec);
+    let mut wide = executor_draw(GLES_SURF_R32UI, 2, &wfs);
     wide.targets[1].format = GLES_SURF_RGBA32UI;
-    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_FOUR_REGISTERS));
+    assert_eq!(int_targets_drawn(&wide, Some(&wfs)), Ok(()));
+    assert_eq!(int_targets_drawn(&wide, Some(&fs)), Err(REFUSE_NOT_A_MIX), "another list's program");
+    let unstored = ShcShader { num_tile_buffers: 0, ..wfs };
+    assert_eq!(int_targets_drawn(&wide, Some(&unstored)), Err(REFUSE_NOT_A_MIX), "nothing stored");
 }
