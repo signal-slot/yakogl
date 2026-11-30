@@ -553,6 +553,54 @@ Left: a mediump float or vector member narrowed lane by lane (the
 the model (`mat4_mixed`: the int and bool conditions join the `iand` tree
 as 32-bit booleans; the model would need `ieq`/`inot`/`umax` leaves).
 
+## 13. `runtime_index` (lower-uniarr-dynidx, from spike-res5)
+
+The uniarray shape `runtime_index` is 9 cases at 14e7a742, all
+NotSupported on the board. It has two sub-shapes.
+
+- **A, 1 case:** `shaders.indexing.uniform_array.float_dynamic_read_vertex`.
+  It is lowered. The vertex walk's `uniform_idx16` (nir.rs) takes a mediump
+  `float` array's element as well as the vec2, vec3 and vec4 forms. The
+  block holds a float element as one fp16 half in a word of its own, the
+  same stride as a vec2's. So the offset is the vec2 form's: `LSHIFT_OR.i32`
+  by 2, then `IADD_IMM.i32` of the array's byte offset. The load
+  (select.rs `idx16_fetch`) is `LD_PKA.i16`, not `.i32`, and it is sunk to
+  the element's first reader as before.
+  - Reference: `tools/mali/testdata/deqp_res_runtime_index_float_dyn_vs`,
+    made by `tools/mali/deqp_ref.sh` (the default, shim, instrument). The
+    pair is the vec2 case's text with the float type, as
+    `createUniformArrayCase` writes it (`float(0.0)`,
+    `vec4(res, 0.0, 0.0, 1.0)`).
+  - `gl_ref.py` sets no array element (`u_arr[4]` at location -1), so the
+    array's words are 0 in the draw. The int indices are set (16, 32, 48,
+    64).
+  - Test: `tests/mali_deqp_uniarr_dyn.rs` `float_dyn_vs` is byte-equal.
+    Both halves of the patch are needed: without the `.i16`, `vs.varying`
+    differs in its words (35 against 35).
+  - No glmark2 verdict moves (`mali_glmark2_corpus` passes unchanged).
+- **B, 8 cases:** `{float,vec2,vec3,vec4}_dynamic_loop_read_{fragment,vertex}`,
+  `for (int i = 0; i < ui_four; i++) res += u_arr[i];`. This is still
+  refused with `a uniform read at a run-time index other than ...` (the
+  pins in `tests/mali_deqp_loops2.rs` `fs_idx_uni_float` and
+  `fs_idx_uni_vec4`, and in `tests/mali_deqp_idxloc.rs`
+  `deqp_idxloc_fs_uni_vec3`, are unchanged). The loop's bound is a uniform,
+  so the walk keeps it. Mesa unrolls it partially:
+  `find_array_access_via_induction` takes `u_arr[i]`'s deref as a guess of
+  4 trips, the same as a local array's (`read_trips`, the
+  `deqp_loops2_fs_idx_tmp_float_dldl` ladder of `ICMP_OR.s32.lt` against
+  `ui_four`). The fragment reference `deqp_loops2_fs_idx_uni_float` is 30
+  words.
+  - What it needs: `array_trips` (nir_fs.rs) must also take a
+    `LoadUniformIdx` indexed by the counter, not only the local-array
+    ladder. Each guarded pass must read its element at the folded counter
+    (a constant-index read). The pass past the end must read element 4,
+    which is a UBO word past the array, not the local array's undefined
+    NaN, so `past_end_lanes` needs a uniform form. The vertex side needs the
+    same in the VS kept-loop path (nir.rs).
+  - References still to make: FS vec2 and the four VS loop pairs.
+  - This was left as too large for this item (see the handoff of
+    lower-uniarr-dynidx).
+
 ## Open
 
 - ~~The exact generated GLSL of A-F is not read~~. The `indexing` and

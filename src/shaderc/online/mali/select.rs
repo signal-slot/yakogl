@@ -1329,14 +1329,15 @@ fn idx16_offset(p: &mut Prog<'_>, ubo: &UboLayout, dword: u16, comps: u8, idx: S
     Ok(off)
 }
 
-/// The fp16 element's load at its byte offset ([`idx16_offset`]): a vec2's
+/// The fp16 element's load at its byte offset ([`idx16_offset`]): a
+/// float's half `LD_PKA.i16` (deqp_res_runtime_index_float_dyn_vs); a vec2's
 /// pair `LD_PKA.i32`; a vec3's six bytes `LD_PKA.i48` (two registers, the z
 /// in the second's low half); a vec4's eight `LD_PKA.i64`; split into its
 /// words (nir_fs.rs `ubo_fetch`).
 fn idx16_fetch(p: &mut Prog<'_>, off: u16, comps: u8) -> Result<[u16; 4], MaliError> {
     let s = [Src::ssa(off), Src::of(Idx::Const(0))];
     if comps <= 2 {
-        let ld = alu(p, Op::LdPka { words: 1, half: false }, &s)?;
+        let ld = alu(p, Op::LdPka { words: 1, half: comps == 1 }, &s)?;
         return Ok([ld; 4]);
     }
     let ld = alu(p, Op::LdPka { words: 2, half: comps == 3 }, &s)?;
