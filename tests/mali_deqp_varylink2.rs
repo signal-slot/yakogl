@@ -12,8 +12,12 @@
 //! of `docs/notes/mali-posvary-lowering.md`), and `swz_mixed`,
 //! `mediump_vec4_yyw`, `mediump_vec3_bbg` and `mediump_vec4_aaag` (nir_fs.rs
 //! `convert_inputs16`: equal lanes beside a distinct lane, the distinct
-//! lanes paired by their place in the compacted slot). `prec_mixed`
-//! compiles with other words than Mesa's ([`DIFFERS`]). Every other
+//! lanes paired by their place in the compacted slot), and `mat2`,
+//! `mediump_vec4_abba`, `mediump_vec3_xyyx` and `float_to_mat4` (plan
+//! #377's lower-equal-lanes: a mediump matrix varying's columns stored
+//! whole, each converted where it is read; `docs/notes/mali-deqp-varylink.md`).
+//! `prec_mixed`, `scalar_uniform` and `int_to_mat2` compile with other words than Mesa's
+//! ([`DIFFERS`]). Every other
 //! reference is refused at the tip: each test is `#[ignore]`d with its
 //! refusal quoted.
 //! `refusals_pinned` runs now and asserts each reference's exact current
@@ -34,16 +38,18 @@ const COLOUR_FORM: &str =
 const NO_ATTRIBUTE: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 
 /// Each reference and the refusal it meets at the tip.
-const PINS: [(&str, &str); 4] =
-    [("mat2", EQUAL), ("loop_bcast", EQUAL), ("vec_uniform", COLOUR_FORM), ("loop_uniform", NO_ATTRIBUTE)];
+const PINS: [(&str, &str); 3] = [("loop_bcast", EQUAL), ("vec_uniform", COLOUR_FORM), ("loop_uniform", NO_ATTRIBUTE)];
 
 /// The references that compile with other words than Mesa's:
 /// `prec_mixed`'s fragment sum `var.x + var.y + var.z + var.w` of the merged
 /// `z` and `w` is two `FADD.v2f16` of `z` where Mesa makes one `FMA.v2f16
 /// z, 2.0, x + y` (a rewrite of `(a + b) + b` no rule of ours makes);
 /// `scalar_uniform`'s fragment shader compiles since plan #402's
-/// lower-mixprec3, in 10 words where Mesa's are 9.
-const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform"];
+/// lower-mixprec3, in 10 words where Mesa's are 9;
+/// `int_to_mat2`'s fragment shader pairs the loaded lane with the
+/// propagated 0.0 otherwise than Mesa (`U16_TO_U32` for column 0's `(x,
+/// 0.0)`, `MKVEC.v2i16` for column 1's `(0.0, x)`).
+const DIFFERS: &[&str] = &["prec_mixed", "scalar_uniform", "int_to_mat2"];
 
 /// `out0 = in0.grg`: Mesa merges lane 2 into lane 0 at the link and stores
 /// two lanes (`VAR0.xy`); the fragment shader converts lanes 0 and 1 as a
@@ -84,11 +90,43 @@ fn prec_mixed() {
 }
 
 /// `out0 = mat2(in0)`: the matrix is one packed vec4; Mesa merges nothing
-/// and stores all four lanes, the two 0.0 included.
+/// and stores all four lanes, the two 0.0 included; the fragment shader
+/// converts each column right before its first reader.
 #[test]
-#[ignore = "refused at the link: two varying lanes of equal value (Mesa's link merges them); pinned by refusals_pinned"]
 fn mat2() {
     mali_ref::assert_matches("deqp_varylink2_mat2");
+}
+
+/// `out0 = in0.abba`: lanes 0 and 3, and 1 and 2, equal. Mesa stores two
+/// lanes (`VAR0.xy`); the fragment shader converts them as one pair and
+/// reads lanes 2 and 3 from it.
+#[test]
+fn mediump_vec4_abba() {
+    mali_ref::assert_matches("deqp_varylink2_mediump_vec4_abba");
+}
+
+/// `out0 = in0.xyyx` of a vec3 attribute: as `abba`, two lanes stored.
+#[test]
+fn mediump_vec3_xyyx() {
+    mali_ref::assert_matches("deqp_varylink2_mediump_vec3_xyyx");
+}
+
+/// `out0 = mat4(in0)`: as `mat2`, sixteen lanes stored over four slots,
+/// the diagonal four times and the twelve 0.0 too.
+#[test]
+fn float_to_mat4() {
+    mali_ref::assert_matches("deqp_varylink2_float_to_mat4");
+}
+
+/// `out0 = mat2(int(a_in0))`: the `i2f` is one scalar, so Mesa's link
+/// merges the diagonal and propagates the two 0.0: one lane stored
+/// (`VAR0.x`), one `.f32` load. Compiles; the vertex program is Mesa's, the
+/// fragment shader's fp16 pairs of the loaded lane with the propagated
+/// 0.0 are not ([`DIFFERS`]).
+#[test]
+#[ignore = "compiles with other words than Mesa's: fp16 pairs of a lane and a propagated 0.0; pinned by refusals_pinned"]
+fn int_to_mat2() {
+    mali_ref::assert_matches("deqp_varylink2_int_to_mat2");
 }
 
 /// `v_color = vec3(res)` of a run-time loop's sum: Mesa stores the one

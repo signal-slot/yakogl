@@ -16723,11 +16723,20 @@ fn fold16(a: AluOp, p: Val, q: Val) -> Result<u32, MaliError> {
 /// 0x0.neg` and the subtraction's `r0^.h00`). Equal lanes beside another
 /// lane read are the distinct lanes' conversions, each merged lane read
 /// from its first lane's (deqp_varylink2_swz_mixed: `out0 = in0.grg`, one
-/// `.v2` load, `V2F32_TO_V2F16 r0, r0^, r1^`, lane 2 read as lane 0); the
-/// distinct lanes pair by their place in the slot the link compacted
-/// (deqp_varylink2_mediump_vec4_yyw, _vec3_bbg, _vec4_aaag). Equal lanes
-/// of two varyings have no reference: refused by name.
-pub fn convert_inputs16(f: &mut Fs<'_>) -> Result<(), MaliError> {
+/// `.v2` load, `V2F32_TO_V2F16 r0, r0^, r1^`, lane 2 read as lane 0;
+/// deqp_varylink2_mediump_vec4_abba: the pair of the two distinct lanes
+/// converted, the merged lanes read from it); the distinct lanes pair by
+/// their place in the slot the link compacted
+/// (deqp_varylink2_mediump_vec4_yyw, _vec3_bbg, _vec4_aaag). Equal lanes of two varyings have no reference:
+/// refused by name.
+///
+/// A matrix column's conversion (`matrix`: bit `l` for each fragment
+/// varying location that is a matrix's column, mod.rs `matrix_inputs`)
+/// stands right before its first fp16 reader, not after the load: the
+/// GLSL front end's `lower_precision` converts the column where the
+/// expression reads it (deqp_varylink2_mat2: the load, column 0's
+/// `V2F32_TO_V2F16` and subtraction, then column 1's).
+pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
     let defect = MaliError::Defect(Defect::IrIndex);
     f.inputs16 = true;
     /* the lanes read: bit c of word (input node) */
@@ -16753,8 +16762,9 @@ pub fn convert_inputs16(f: &mut Fs<'_>) -> Result<(), MaliError> {
             }
         }
     }
-    /* the lanes read, as laid out: (slot, lane), the input node */
-    let mut places = [((0u8, 0u8), 0usize); 4 * MAX_VARYINGS];
+    /* the lanes read, as laid out: (slot, lane), the input node, its lane
+     * there, the lane's conversion */
+    let mut places = [((0u8, 0u8), 0usize, 0u8, Val::Undef); 4 * MAX_VARYINGS];
     let mut nplaces = 0;
     for n in 0..f.nir.n {
         if read[n] == 0 {
@@ -16762,22 +16772,35 @@ pub fn convert_inputs16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         let Kind::Input { loc, .. } = f.nir.nodes[n].kind else { return Err(defect) };
         let of = *f.lane_of.get(loc as usize).ok_or(defect)?;
-        /* the lanes read that the link laid out as an earlier lane read */
+        let column = |l: u8| matrix & 1u32.checked_shl(u32::from(l)).unwrap_or(0) != 0;
+        /* the lanes read that the link laid out as an earlier lane read
+         * of this load, and that lane (`from`); and those laid out as a
+         * lane of an earlier column of a matrix, read from that column's
+         * conversion (`other`: deqp_varylink2_int_to_mat2's `mat2(in0)` of
+         * an int, whose diagonal the link merges, one `.f32` load) */
         let mut merged = 0u8;
         /* the earlier lane read of the same place, for each merged lane */
         let mut from = [0usize; 4];
         let mut first_at = [None::<(u8, u8)>; 4];
+        let mut other = [Val::Undef; 4];
         for c in (0..4).filter(|&c| read[n] & 1 << c != 0) {
             let Some(at) = of[c] else { continue };
             first_at[c] = Some(at);
             match places[..nplaces].iter().find(|x| x.0 == at) {
-                Some(&(_, m)) if m == n => {
+                Some(&(_, m, ..)) if m == n => {
                     merged |= 1 << c;
                     from[c] = (0..c).find(|&d| first_at[d] == Some(at)).ok_or(defect)?;
                 }
+                Some(&(_, m, _, v))
+                    if column(loc)
+                        && v != Val::Undef
+                        && matches!(f.nir.nodes[m].kind, Kind::Input { loc: l, .. } if column(l)) =>
+                {
+                    other[c] = v;
+                }
                 Some(_) => return Err(MaliError::VaryingDuplicate),
                 None => {
-                    *places.get_mut(nplaces).ok_or(defect)? = (at, n);
+                    *places.get_mut(nplaces).ok_or(defect)? = (at, n, c as u8, Val::Undef);
                     nplaces += 1;
                 }
             }
@@ -16785,12 +16808,26 @@ pub fn convert_inputs16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         /* the lanes converted (one per place), each merged one read in place
          * of the earlier lane of its place (deqp_varylink2_swz_mixed:
          * `in0.grg`, lanes 0 and 1 converted as a pair, lane 2 read from
-         * lane 0's conversion) */
-        let lanes = read[n] & !merged;
-        let at = f.origin[n];
+         * lane 0's conversion; deqp_varylink2_mediump_vec4_abba, `in0.abba`:
+         * lanes 0 and 1 one pair, 3 and 2 read from them) */
+        let elsewhere = (0..4).filter(|&c| other[c] != Val::Undef).fold(0u8, |b, c| b | 1 << c);
+        let lanes = read[n] & !merged & !elsewhere;
+        let mut at = f.origin[n];
         /* in the order right after the load, lane by lane: a node's place
-         * among those of one key is its place in the order */
+         * among those of one key is its place in the order; a matrix
+         * column's right before its first fp16 reader, at its key */
         let mut after = f.nir.order[..f.nir.len].iter().position(|&x| x as usize == n).ok_or(defect)? + 1;
+        if matrix & 1u32.checked_shl(u32::from(loc)).unwrap_or(0) != 0 {
+            let reads_n = |id: u16| {
+                let nd = f.nir.nodes[id as usize];
+                matches!(nd.kind, Kind::Alu(op) if nd.bits == 16
+                    && nd.src[..op.arity()].iter().any(|s| matches!(*s, Val::Lane(x, _) if x as usize == n)))
+            };
+            if let Some(k) = (after..f.nir.len).find(|&k| reads_n(f.nir.order[k])) {
+                after = k;
+                at = f.origin[f.nir.order[k] as usize];
+            }
+        }
         let mut conv = [Val::Undef; 4];
         /* the lane paired with lane `c`: the next one when both are read
          * and `c` is even; with a lane merged, the one at the next place of
@@ -16841,6 +16878,12 @@ pub fn convert_inputs16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         for c in (0..4).filter(|&c| merged & 1 << c != 0) {
             conv[c] = conv[from[c]];
+        }
+        for c in (0..4).filter(|&c| elsewhere & 1 << c != 0) {
+            conv[c] = other[c];
+        }
+        for p in places[..nplaces].iter_mut().filter(|p| p.1 == n) {
+            p.3 = conv[p.2 as usize & 3];
         }
         for id in 0..f.nir.n {
             let nd = f.nir.nodes[id];
