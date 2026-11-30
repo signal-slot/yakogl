@@ -19,6 +19,9 @@ unset MESA_V3D_TREE
 # And MESA_PAN_TREE: the pan_shc row is a gap without it and a plan row with
 # it; the plans below are made without it.
 unset MESA_PAN_TREE
+# And MESA_ETNA_TREE: the ST row's hwdb, golden and shader-table checks are
+# gaps without it and plan rows with it; the plans below are made without it.
+unset MESA_ETNA_TREE
 # And DEQP_GLES3_TEST_DIR: without the corpus the shaderc rows carry a gap
 # naming it; the plans below are made without it.
 unset DEQP_GLES3_TEST_DIR
@@ -210,6 +213,10 @@ want driver/UPSTREAM.zephyr-rpi_zero_2w drivers
 want tools/probes/stm32mp257f_dk/mp2_hello/src/main.c samples
 want tools/vivante/gate_st.sh vivante
 want tools/vivante/gate_st_selftest.sh vivante
+want tools/vivante/gate_st_table.sh vivante
+want tools/vivante/mesa-cs-golden.patch vivante
+want tools/vivante/etna_shc.c vivante
+want tests/reference/vivante_blobs_st.rs "pvr treekey"
 want tools/host-replay/common.sh samples
 want driver/rust/src/lib.rs "drivers treekey"
 want driver/CMakeLists.txt drivers
@@ -378,15 +385,34 @@ expect "stm32mp257f_dk without ZEPHYR_WS: the zephyr images gap" "^gap   zephyr 
 checks=$((checks + 1))
 ! printf '%s\n' "$out" | grep -qE '^(plan|ok) +zephyr  stm32mp257f_dk' ||
   { echo "FAIL stm32mp257f_dk without ZEPHYR_WS: an image row is planned"; fails=$((fails + 1)); }
-# its GPU row's host check: the gate_st.sh self-test (no Mesa tree), planned
-# on a change of the script; the script's hwdb and golden checks need
-# MESA_ETNA_TREE, which no runner's layout has, so they are no rows
+# its GPU row's host checks: the two self-tests (no Mesa tree) are planned on
+# a change of a script; the hwdb, golden and shader-table checks need
+# MESA_ETNA_TREE and are each a gap naming it without one, a row with one
+# (plan mode runs nothing, so the directory only has to exist)
 out=$(plan tools/vivante/gate_st.sh)
-checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE 'gate_st\.sh (hwdb|golden)' ||
-  { echo "FAIL gate_st: a row runs a check that needs MESA_ETNA_TREE"; fails=$((fails + 1)); }
 expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
+expect "gate_st: the table self-test row" '^plan  tools   tools/vivante/gate_st_table_selftest.sh \(no Mesa tree\)$' "$out"
+expect "gate_st: hwdb is a gap without MESA_ETNA_TREE" '^gap   vivante gate_st.sh hwdb: no MESA_ETNA_TREE ' "$out"
+expect "gate_st: golden is a gap without MESA_ETNA_TREE" '^gap   vivante gate_st.sh golden: no MESA_ETNA_TREE ' "$out"
+expect "gate_st: the table is a gap without MESA_ETNA_TREE" '^gap   vivante gate_st_table.sh: no MESA_ETNA_TREE ' "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -qE '^(plan|ok) .*gate_st(_table)?\.sh' ||
+  { echo "FAIL gate_st: a check that needs MESA_ETNA_TREE is planned without it"; fails=$((fails + 1)); }
 expect "gate_st: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
+out=$(MESA_ETNA_TREE=$PWD/build/check/plan-notmesa plan tools/vivante/gate_st_table.sh)
+expect "gate_st with a tree: the hwdb row" '^plan  run     vivante gate_st.sh hwdb: ' "$out"
+expect "gate_st with a tree: the golden row" '^plan  run     vivante gate_st.sh golden: ' "$out"
+expect "gate_st with a tree: the table row" '^plan  run     vivante gate_st_table.sh: ' "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -qE '^gap   vivante gate_st' ||
+  { echo "FAIL gate_st with a tree: a gap is planned"; fails=$((fails + 1)); }
+# the ST table itself (it scopes as pvr) reaches its check and no hwdb or golden row
+out=$(plan tests/reference/vivante_blobs_st.rs)
+expect "ST table: its check (a gap without MESA_ETNA_TREE)" '^gap   vivante gate_st_table.sh: no MESA_ETNA_TREE ' "$out"
+expect "ST table: its self-test row" '^plan  tools   tools/vivante/gate_st_table_selftest.sh' "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -qE '^(plan|gap) .*gate_st\.sh (hwdb|golden)' ||
+  { echo "FAIL ST table: the hwdb or golden check is reached"; fails=$((fails + 1)); }
 out=$(plan tools/probes/rpi_5/rpi5_hello/src/main.c)
 expect "rpi_5 probe: the probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
 expect "rpi_5 probe: the fdt_walk host row (or its dtc gap)" '^(plan  test    rpi_5 fdt_walk host test|gap   rpi_5 fdt_walk host test: dtc is not on PATH)' "$out"
