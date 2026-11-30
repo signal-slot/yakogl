@@ -30,7 +30,9 @@
 //! - `#[ignore]`d, what panfrost does: the chain of 1600x1200 runs down to
 //!   1x1 by the floor rule, 11 levels (1600, 800, 400, 200, 100, 50, 25, 12,
 //!   6, 3, 1 wide), so the Mali's binding must carry 11 levels and the
-//!   trilinear mip filter.
+//!   trilinear mip filter. The Mali half is in (it describes such a chain in
+//!   place, src/mali/npot_mip_tests.rs); the GL core half is the open item of
+//!   docs/notes/mali-npot-mip.md.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_npot_mip_gl
@@ -340,7 +342,7 @@ fn an_npot_texture_is_complete_and_drawn_with_level_0_only_today() {
 
 /// What panfrost does: the whole chain of the NPOT image, down to 1x1.
 #[test]
-#[ignore = "D-NPOTMIP: the GL core lays no NPOT chain out for the Mali (npot_mip_chains, src/gl/texture.rs:1308, false for mip_level_align != 0) and the Mali refuses one it was given (NOT_BUILT_TEXTURE_NPOT_CHAIN, src/mali/backend.rs:2337), so refract's 1600x1200 keeps one level"]
+#[ignore = "D-NPOTMIP core half: the GL core lays no NPOT chain out for the Mali (npot_mip_chains in src/gl/texture.rs is false for mip_level_align != 0), so refract's 1600x1200 keeps one level; the Mali half describes one in place (docs/notes/mali-npot-mip.md)"]
 fn an_npot_texture_gets_the_full_chain_as_panfrost_builds_it() {
     let _g = context();
     program();

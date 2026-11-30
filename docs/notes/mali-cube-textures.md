@@ -316,7 +316,9 @@ so non-power-of-two chains would start to exist for the Mali and meet
 `layers` in `level_at`; flipping it is a separate decision. A
 non-power-of-two cube keeps one level on the Mali today (the core's rule for
 `layers > 1` with `mip_level_align != 0`), which the descriptor's `levels` must
-follow (`levels_of`).
+follow (`levels_of`); the back end refuses such a stack's chain by name. A
+single non-power-of-two 2D image's chain is described in place
+(docs/notes/mali-npot-mip.md).
 
 The vertex stage's textures are in `GlesDraw::vs_textures`
 (`src/gl/draw.rs:3810-3814`); `tex-vs` makes the vertex resource table's
