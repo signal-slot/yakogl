@@ -2627,6 +2627,68 @@ step "test    host-test,gpu-vivante (tests/msaa_hw_gc_api.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test msaa_hw_gc_api
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_msaa_rb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_msaa_rb
+# The multisample test files no row above names, each with the feature set
+# of its header. The whole-directory V3D row and the suite rows build them
+# too; a row of its own says which file failed and is what a change of the
+# file alone reaches. tests/es3_rgb10a2_packmsaa_fallback.rs pins the builds
+# without the RGB10_A2 class: the PowerVR and the GC7000UL with the knobs,
+# and the V3D under report-es2.
+for t in es3_mrt4_msaa_v3d es3_msaa_gl_blit_errors es3_msaa_gl_counts2 es3_msaa_gl_counts8 es3_msaa_gl_ds_formats \
+  es3_msaa_gl_ds_only es3_msaa_gl_invalidate es3_msaa_gl_layer es3_msaa_gl_mixed_size es3_msaa_gl_off \
+  es3_msaa_gl_order es3_msaa_gl_rbsamples es3_msaa_gl_readbuf es3_msaa_gl_restore es3_msaa_gl_scissor \
+  es3_msaa_gl_shared es3_msaa_gl_switch \
+  es3_rgb10a2_msaa_v3d es3_v3d_int_rg_msaa; do
+  step "test    $V3D_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test "$t"
+done
+for t in es3_mrt4_msaa_pvr es3_msaa_ds_resolve pvr_invalidate_unbind_blit_msaa; do
+  step "test    host-test,gpu-powervr,shaderc-online (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test "$t"
+done
+step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_ds_gc.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_ds_gc
+for pk in host-test,gpu-powervr,shaderc-online,test-knobs host-test,gpu-vivante,shaderc-online,test-knobs \
+  "$V3D_CONFIG,report-es2"; do
+  step "test    $pk (tests/es3_rgb10a2_packmsaa_fallback.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$pk" --test es3_rgb10a2_packmsaa_fallback
+done
+# The multisample test files with `msaa-fbo` on, one row per back end. Under
+# the feature a back end reports `max_samples` 4, and these files draw into a
+# 4x framebuffer object and resolve it; without it they hold no test, or pin
+# the one-sample behaviour (the rows above), so no other row runs what is
+# under `#[cfg(feature = "msaa-fbo")]`. Each row is in its back end's scope
+# and names every file it runs, so a change of one of them reaches it;
+# tests/es3_msaa_gl_off.rs rides the V3D row (its header's second line: the
+# capability-off stand-in answers the same whatever the library is built
+# with). `scope v3d` comes back for the rows below.
+MSAA_FBO_PVR_TESTS="es3_msaa_pvr es3_msaa_pvr_clear es3_msaa_pvr_formats es3_msaa_pvr_invalidate es3_msaa_pvr_life
+es3_msaa_pvr_mrt es3_msaa_pvr_order es3_msaa_pvr_sizes es3_msaa_pvr_switch es3_msaa_pvr_window
+es3_msaa_ds_pvr_sizes es3_msaa_ds_resolve pvr_msaa_ds_blit pvr_msaa_rb
+depth_resolve_pvr_edges depth_resolve_pvr_rows pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe"
+MSAA_FBO_GC_TESTS="es3_msaa_gc es3_msaa_gc_clear es3_msaa_gc_formats es3_msaa_gc_invalidate es3_msaa_gc_life
+es3_msaa_gc_mrt es3_msaa_gc_order es3_msaa_gc_pad es3_msaa_gc_switch es3_msaa_gc_window es3_msaa_ds_gc_sizes"
+MSAA_FBO_V3D_TESTS="es3_msaa_v3d es3_msaa_v3d_clear es3_msaa_v3d_formats es3_msaa_v3d_invalidate es3_msaa_v3d_life
+es3_msaa_v3d_mrt es3_msaa_v3d_order es3_msaa_v3d_sizes es3_msaa_v3d_switch es3_msaa_v3d_window es3_msaa_ds_v3d_sizes es3_msaa_gl_off"
+# msaa_fbo_step <back end's name> <features> <target>...: one row that runs
+# those targets of tests/ with those features (`step` reads the `--test`
+# names, so a change confined to one of the files reaches the row)
+msaa_fbo_step() {
+  local who=$1 f=$2 t
+  local -a pick=()
+  shift 2
+  for t in "$@"; do pick+=(--test "$t"); done
+  step "test    $f (the $who's multisample test files)" \
+    cargo_test --no-fail-fast --no-default-features --features "$f" "${pick[@]}"
+}
+scope pvr
+# shellcheck disable=SC2086 # a list of test target names
+msaa_fbo_step PowerVR host-test,gpu-powervr,shaderc-online,msaa-fbo $MSAA_FBO_PVR_TESTS
+scope vivante
+# shellcheck disable=SC2086
+msaa_fbo_step GC7000UL host-test,gpu-vivante,shaderc-online,msaa-fbo $MSAA_FBO_GC_TESTS
+scope v3d
+# shellcheck disable=SC2086
+msaa_fbo_step V3D "$V3D_CONFIG,msaa-fbo" $MSAA_FBO_V3D_TESTS
 # The graphicsfuzz bubblesort_flag shaders through the PowerVR online chain and the USC byte model.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_metamorph_bubblesort.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_metamorph_bubblesort
@@ -2677,9 +2739,9 @@ step "test    $V3D_CONFIG (tests/v3d_varyings_compile.rs)" \
 # nothing under report-es2.
 step "test    $V3D_CONFIG (tests/es3_ubo_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_ubo_v3d
-# The `msaa-fbo` feature (no effect yet) builds with each GPU's host
-# configuration, so a later item that reads it starts from a tree that
-# compiles.
+# The `msaa-fbo` feature builds with each GPU's host configuration (the
+# library alone; the rows that run its tests are the "multisample test
+# files" rows).
 msaa_fbo_builds() {
   local c
   for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
@@ -2973,6 +3035,10 @@ step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" m
 # behaviour and the ignored tests of the 4x result (not run).
 step "test    $MALI_CONFIG (tests/es3_msaa_mali.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" --test es3_msaa_mali
+# The same with `msaa-fbo` on: the 4x draws and resolves of that file and the
+# Mali files that hold tests only under the feature (msaa_fbo_step above).
+msaa_fbo_step Mali "$MALI_CONFIG,msaa-fbo" es3_msaa_mali es3_msaa_mali_clear es3_msaa_mali_formats \
+  es3_msaa_mali_order es3_msaa_mali_sizes es3_msaa_mali_zs
 # The GL-on-mock pins of the NanoPC-T6 dEQP-GLES2 fixes: each draws through the
 # GL core on the Mali mock (feature sets are those of each file's header).
 # mali_zs_sharing and the second mali_vcube_magswitch run need `report-es2`:
@@ -3145,16 +3211,13 @@ step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_
     --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
     --test es3_depth_image_switch_mali
 # The six of them whose header names a second run with `report-es2` (it
-# changes which cases they compile and what they pin), and the four
-# multisample files whose crate-level cfg needs `msaa-fbo`
-# (tests/es3_msaa_mali.rs, above, does not: it runs in the plain build).
+# changes which cases they compile and what they pin). The multisample files
+# whose crate-level cfg needs `msaa-fbo` run in the Mali's "multisample test
+# files" row above.
 step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,shadow_pass,glmark2_startup_queries,vs_cube_edge_gl,vs_tex2d_cube_gl}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
     --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
     --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
-step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
-    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.

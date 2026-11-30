@@ -724,5 +724,81 @@ out=$(plan tests/es3_pvr_3d_rt.rs)
 expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
 out=$(plan tests/pvr_array_rt.rs)
 expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
+out=$(plan tests/es3_mrt4_msaa_v3d.rs)
+expect "msaa: es3_mrt4_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_mrt4_msaa_v3d.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_blit_errors.rs)
+expect "msaa: es3_msaa_gl_blit_errors reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_blit_errors.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_counts2.rs)
+expect "msaa: es3_msaa_gl_counts2 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_counts2.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_counts8.rs)
+expect "msaa: es3_msaa_gl_counts8 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_counts8.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_ds_formats.rs)
+expect "msaa: es3_msaa_gl_ds_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_ds_formats.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_ds_only.rs)
+expect "msaa: es3_msaa_gl_ds_only reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_ds_only.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_invalidate.rs)
+expect "msaa: es3_msaa_gl_invalidate reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_invalidate.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_layer.rs)
+expect "msaa: es3_msaa_gl_layer reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_layer.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_mixed_size.rs)
+expect "msaa: es3_msaa_gl_mixed_size reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_mixed_size.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_off.rs)
+expect "msaa: es3_msaa_gl_off reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_off.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_order.rs)
+expect "msaa: es3_msaa_gl_order reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_order.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_rbsamples.rs)
+expect "msaa: es3_msaa_gl_rbsamples reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_rbsamples.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_readbuf.rs)
+expect "msaa: es3_msaa_gl_readbuf reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_readbuf.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_restore.rs)
+expect "msaa: es3_msaa_gl_restore reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_restore.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_scissor.rs)
+expect "msaa: es3_msaa_gl_scissor reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_scissor.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_shared.rs)
+expect "msaa: es3_msaa_gl_shared reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_shared.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_switch.rs)
+expect "msaa: es3_msaa_gl_switch reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_switch.rs\)$' "$out"
+out=$(plan tests/es3_rgb10a2_msaa_v3d.rs)
+expect "msaa: es3_rgb10a2_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_rgb10a2_msaa_v3d.rs\)$' "$out"
+out=$(plan tests/es3_v3d_int_rg_msaa.rs)
+expect "msaa: es3_v3d_int_rg_msaa reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_v3d_int_rg_msaa.rs\)$' "$out"
+out=$(plan tests/es3_mrt4_msaa_pvr.rs)
+expect "msaa: es3_mrt4_msaa_pvr reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_mrt4_msaa_pvr.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_resolve.rs)
+expect "msaa: es3_msaa_ds_resolve reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_msaa_ds_resolve.rs\)$' "$out"
+out=$(plan tests/pvr_invalidate_unbind_blit_msaa.rs)
+expect "msaa: pvr_invalidate_unbind_blit_msaa reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_invalidate_unbind_blit_msaa.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_gc.rs)
+expect "msaa: es3_msaa_ds_gc reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_msaa_ds_gc.rs\)$' "$out"
+out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
+expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its host-test,gpu-powervr,shaderc-online,test-knobs row" '^plan  test    host-test,gpu-powervr,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its host-test,gpu-vivante,shaderc-online,test-knobs row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+# the rows with msaa-fbo on, one per back end: a file the row runs reaches it
+# (two or three of each row's files), and so does a change of the back end;
+# another back end's file or source does not
+msaa_fbo_pvr='test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(the PowerVR'"'"'s multisample test files\)$'
+for t in es3_msaa_pvr pvr_msaa_ds_blit es3_msaa_ds_resolve es3_msaa_pvr_clear es3_msaa_pvr_invalidate \
+  depth_resolve_pvr_edges pvr_pr_eligibility; do
+  expect "msaa-fbo: $t reaches the PowerVR's row" "^plan  $msaa_fbo_pvr" "$(plan "tests/$t.rs")"
+done
+expect "msaa-fbo: src/pvr/draw.rs reaches the PowerVR's row" "^plan  $msaa_fbo_pvr" "$(plan src/pvr/draw.rs)"
+msaa_fbo_gc='test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(the GC7000UL'"'"'s multisample test files\)$'
+for t in es3_msaa_gc es3_msaa_ds_gc_sizes es3_msaa_gc_window es3_msaa_gc_order; do
+  expect "msaa-fbo: $t reaches the GC7000UL's row" "^plan  $msaa_fbo_gc" "$(plan "tests/$t.rs")"
+done
+expect "msaa-fbo: src/vivante/backend.rs reaches the GC7000UL's row" "^plan  $msaa_fbo_gc" "$(plan src/vivante/backend.rs)"
+msaa_fbo_v3d='test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(the V3D'"'"'s multisample test files\)$'
+for t in es3_msaa_v3d es3_msaa_gl_off es3_msaa_v3d_life es3_msaa_v3d_switch es3_msaa_v3d_invalidate es3_msaa_v3d_order; do
+  expect "msaa-fbo: $t reaches the V3D's row" "^plan  $msaa_fbo_v3d" "$(plan "tests/$t.rs")"
+done
+expect "msaa-fbo: src/v3d/job.rs reaches the V3D's row" "^plan  $msaa_fbo_v3d" "$(plan src/v3d/job.rs)"
+msaa_fbo_mali='test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(the Mali'"'"'s multisample test files\)$'
+for t in es3_msaa_mali es3_msaa_mali_zs es3_msaa_mali_formats; do
+  expect "msaa-fbo: $t reaches the Mali's row" "^plan  $msaa_fbo_mali" "$(plan "tests/$t.rs")"
+done
+expect "msaa-fbo: src/mali/backend.rs reaches the Mali's row" "^plan  $msaa_fbo_mali" "$(plan src/mali/backend.rs)"
+expect "msaa-fbo: a PowerVR file does not reach the V3D's row" "^skip  $msaa_fbo_v3d" "$(plan tests/es3_msaa_pvr_sizes.rs)"
+expect "msaa-fbo: a V3D change does not reach the GC7000UL's row" "^skip  $msaa_fbo_gc" "$(plan src/v3d/job.rs)"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
