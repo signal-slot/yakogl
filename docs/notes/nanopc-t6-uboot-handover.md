@@ -419,6 +419,35 @@ rebooted. Exit 0 is the console read at 1500000; 6 is the slot busy, 8 the
 adapter not confirming 1500000, 10 bytes that are not the line (another
 rate).
 
+Session uboot-s1d (2026-11-30, images at main 7f8ef00ec, the lease route
+of driver/tools/uboot-t6/lease-route.md; log
+`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) was the first of plan
+#408's sessions to reach the prompt. The lease now opens the line at
+1500000. Three things were found:
+
+- The space that stops autoboot has to go out in the same tool-call block
+  as the `serial_expect` that sees the autoboot line. One model turn is
+  longer than `bootdelay` 1 s. Try 1 waited for U-Boot proper's banner and
+  still missed. Try 2 used one block and stopped at `=> `. lease-route.md
+  step 3 now says so.
+- `prompt-go.sh` refused every probe image built after a6957f560 (exit 3):
+  its marker grep also matched the feeder's `yakogl-wdt: nanopc_t6 first
+  feed at %lld ms`. It now takes only the arm marker (selftest.sh).
+- `version`, `help`, `printenv` and `bdinfo` answered as in section 4.
+  U-Boot 2026.07_armbian, `bootcmd=bootflow scan -lb`, `bootdelay=1`,
+  "Loading Environment from nowhere", nothing reserved in
+  0x10000000-0x1fffffff. Then `dm tree` (844 devices): after its CR the
+  lease delivered no byte for about 15 minutes, and a ctrl-c drew no
+  answer. The adapter still held the lease's slot. In try 1 the same
+  stream had shown nothing of the kernel's boot output and came back
+  afterwards. A large burst stops the adapter's stream (issue #11874).
+  The run is code 5: the board is at the U-Boot prompt and needs a
+  person.
+
+So sections 1, 2, 6 and 7 are still not measured from U-Boot's state.
+Until the adapter keeps up with a burst, a reads run has to do without
+`dm tree` and `clk dump`, or a person has to stand by the power switch.
+
 Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
 for the first time and behaved as documented: exit 6 (slot busy), the board
 read correctly as a NanoPC-T6 with `/dev/ttyS2` at 1500000. Nothing was

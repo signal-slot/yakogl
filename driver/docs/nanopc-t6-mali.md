@@ -809,7 +809,12 @@ milestones (Zephyr booted by U-Boot), as on every board.
   #408's sessions stopped before the prompt (log slices
   `tools/cts/log/2026-11-t6-uboot-s1-cbb55860/` and
   `tools/cts/log/2026-11-25-t6-uboot-65af54b5/`; uboot-s1c and uboot-s2c
-  left no t6-uboot log; see "Open").
+  left no t6-uboot log; see "Open"). uboot-s1d (2026-11-30, the lease
+  route, `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) reached the
+  prompt and read `version`, `help`, `printenv` and `bdinfo`. Then the
+  serial adapter stopped delivering bytes during `dm tree`'s burst, and the
+  board was left at U-Boot for a person
+  (docs/notes/nanopc-t6-uboot-handover.md section 5).
 - **Z2**: AS0 page tables; a GPU cache flush round trip. Host side done
   2026-10-26 (design, builder, register sequence, the `t6_mmu` image and its
   gate row; below, "Z2: AS0 and a cache flush"). **PASS on the board

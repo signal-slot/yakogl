@@ -1,0 +1,12 @@
+uboot-s1d session (plan #408), 2026-11-30, NanoPC-T6, lease console route; measured on the NanoPC-T6
+build: t6_hello t6_cold t6_gpu t6_fw t6_submit at main 7f8ef00ec, cmake -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON, all exit 0
+preflight.sh (T6_CONSOLE=lease, T6_HAND=none): all ok, exit 0
+prompt-go.sh dry runs: exit 0 on each probe image with this branch's fix (the marker grep takes only the arm marker; before it,
+  every image built after a6957f560 was refused, exit 3, for its 'yakogl-wdt: nanopc_t6 first feed at %lld ms' string)
+prompt reads try 1: exit 4. Waiting for U-Boot's banner and writing the space one model turn later lands after the 1 s bootdelay.
+prompt reads try 2: the expect and the write in one tool-call block (the lease runs them in order) stopped autoboot.
+  version, help, printenv, bdinfo answered; then 'dm tree': no byte from the lease after its CR, for about 15 min.
+  Exit 5, the board at U-Boot, needs a person (T6_HAND none); the staging stays until the board is back in Armbian.
+stopping causes: (1) the lease route's step 3 needs the expect and the write in one block (fixed in lease-route.md);
+  (2) the adapter stopped delivering bytes in a large burst: the kernel's boot output in try 1 (the stream came back
+  afterwards) and 'dm tree' (844 devices) in try 2 (it did not come back), issue #11874
