@@ -2,30 +2,32 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The V3D 7.1 fragment-op draw state, as Mesa's v3d driver emits it
 
-Design input for refs71b (the Mesa reference pins) and compose71d (the
-composition into the 7.1 back end: `src/v3d/draw71.rs`, `glue71.rs`,
-`fill71.rs`, `table71.rs` and the C job builder `driver/src/v3d/v3d_job71.c`).
-For each binning-list packet of blend, colour write masks, stencil and depth/Z,
-this note gives Mesa's emit site, the ver 42 / ver 71 difference, and whether
+Design input behind refs71b (the Mesa 7.1 reference dumps, `9e8c8fc9`) and
+compose71d (the composition into the 7.1 back end: `src/v3d/draw71.rs`,
+`glue71.rs`, `fill71.rs`, `table71.rs` and the C job builder
+`driver/src/v3d/v3d_job71.c`; `8bc24775`, `03d3a80e9`, `5edb3140b`). For each
+binning-list packet of blend, colour write masks, stencil and depth/Z, this
+note gives Mesa's emit site, the ver 42 / ver 71 difference, and whether
 yakogl's 7.1 path emits it. Sections 3 and 4 give the gap and the
-refs71b/compose71d split. Written from Mesa 26.2.1 and yakogl at eea79206, and read again at
-69c50a42 (the cited 7.1 sources did not change between the two).
-Nothing here was run on a board.
+refs71b/compose71d split. Written from Mesa 26.2.1 (tag `mesa-26.2.1`, commit
+da14d65e) and yakogl at 2c9e602f1, and read again at fbdede7b5 (the fill71
+lines moved with `f05b50a81`; the Mesa tree is pinned, so its numbers did
+not). Nothing here was run on a board.
 
 ## 0. Sources and how they are cited
 
 * Vendored, cited by their `third_party/` path:
   `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml` (the packet XML,
-  shortened to `X:<line>` after the first use) and
+  shortened to `X:<line>` after the first use),
   `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h` and
   `third_party/mesa-26.2.1/src/broadcom/common/v3d_device_info.c`.
 * **Not vendored.** `third_party/mesa-26.2.1/` holds only
   `v3dx_format_table.*` of the Gallium v3d driver. It does not hold
-  `v3dx_emit.c`, `v3dx_state.c`, `v3dx_draw.c` or `v3dx_rcl.c`, and it holds
-  none of the state tracker. Those are cited by their path in the same
-  Mesa 26.2.1 release (commit da14d65e, the tag `UPSTREAM` names), each with a
-  letter so that the docs reference checker does not take the citation for an
-  in-tree path:
+  `v3dx_emit.c`, `v3dx_state.c`, `v3dx_draw.c`, `v3dx_rcl.c` or
+  `v3d_program.c`, and it holds none of the state tracker. Those are cited by their path in the same
+  Mesa 26.2.1 release (commit `da14d65e`, the tag `UPSTREAM` names), each
+  with a letter: the cited file is not an in-tree path, and the letter keeps
+  that visible.
 
   | letter | Mesa 26.2.1 path |
   |---|---|
@@ -34,6 +36,7 @@ Nothing here was run on a board.
   | `D` | `src/gallium/drivers/v3d/v3dx_draw.c` |
   | `R` | `src/gallium/drivers/v3d/v3dx_rcl.c` |
   | `C` | `src/gallium/drivers/v3d/v3d_context.c` |
+  | `P` | `src/gallium/drivers/v3d/v3d_program.c` |
   | `SD` | `src/mesa/state_tracker/st_atom_depth.c` |
   | `SR` | `src/mesa/state_tracker/st_atom_rasterizer.c` |
   | `SB` | `src/mesa/state_tracker/st_atom_blend.c` |
@@ -50,11 +53,12 @@ Nothing here was run on a board.
 * "the C builder" is `driver/src/v3d/v3d_job71.c`'s `emit_state`
   (`driver/src/v3d/v3d_job71.c:439`). It writes the bytes the Pi 5 runs.
   `draw71::translate` (`src/v3d/draw71.rs:1420`) computes the values, and
-  `fill71::build_draw` (`src/v3d/fill71.rs:685`) copies them into the C
-  builder's `v3d_job71_state`. In the product build the Rust `pack`
-  functions are host-test only (prim71nostd), so "emitted" below means
-  emitted by the C builder. Where the values differ, the Rust value and the C
-  value are given separately.
+  `fill71::build_draw` (`src/v3d/fill71.rs:982`) copies them into the C
+  builder's `v3d_job71_state`. In the product build the Rust `pack` functions
+  are host-test only (`cfg(feature = "host-test")`, `src/v3d/draw71.rs`;
+  `docs/notes/v3d71-nostd.md` item N3), so "emitted" below means emitted by
+  the C builder. Where the values differ, the Rust value and the C value are
+  given separately.
 
 ## 1. When Mesa emits the group
 
@@ -63,16 +67,17 @@ at `D:1236`) emits each group only when its dirty bit is set:
 
 | group | dirty bits | Mesa lines |
 |---|---|---|
-| `CLIP_WINDOW` | viewport, scissor, rasterizer | `E:259` |
+| `CLIP_WINDOW` | `V3D_DIRTY_SCISSOR \| V3D_DIRTY_VIEWPORT \| V3D_DIRTY_RASTERIZER_SCISSOR` | `E:229-230`, emit at `E:259` |
 | `CFG_BITS` | rasterizer, ZSA, prim mode, blend | `E:294-405` |
 | `DEPTH_OFFSET` | rasterizer, and only with `offset_tri` | `E:407-420` |
-| `POINT_SIZE` | rasterizer; **every draw at ver 42** (binner-FIFO workaround, comment `E:421-431`) | `E:432-437` |
+| `POINT_SIZE` | rasterizer; **every draw at ver 42** (binner-FIFO workaround, comment `E:422-431`) | `E:432-437` |
 | `LINE_WIDTH` | rasterizer | `E:439-443` |
 | clipper / viewport | viewport | `E:445-523` |
 | `BLEND_ENABLES`, `BLEND_CFG` | blend | `E:525-569` |
 | `COLOR_WRITE_MASKS` | blend | `E:571-585` |
 | `BLEND_CONSTANT_COLOR` | blend colour | `E:587-598` |
 | `STENCIL_CFG` | ZSA, stencil reference | `E:600-619` |
+| `SAMPLE_STATE` | sample mask | `E:728-735` |
 
 The C builder has no dirty tracking. It writes every packet on every draw in
 Mesa's order (`driver/src/v3d/v3d_job71.c:437-438`, "with every dirty bit
@@ -85,10 +90,10 @@ tests/v3d71_job71_fixed.rs (`EMISSIONS`) pins the counts.
 
 | packet (opcode) | Mesa | XML | ver 42 vs 71 | yakogl 7.1 |
 |---|---|---|---|---|
-| `BLEND_ENABLES` (83) | `E:528-531`: `mask = blend->blend_enables`. `blend_enables` is per target with independent blend, else `(1 << max_rts) - 1` when RT 0 blends (`S:148-156`, `max_rts = V3D_MAX_RENDER_TARGETS(V3D_VERSION)`, `S:147`). Mask 0 under software blend (`E:564-568`) | `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:773`, `Mask` 8 bits | the same packet. The value at 4.2 is `0xf`, at 7.1 `0xff`: `max_rts` is 4 below 71 and 8 at 71 (`V3D_MAX_RENDER_TARGETS`, `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h:44`). The emit loops at `E:534` and `E:575` read it from `devinfo.max_render_targets` (set from the same macro, `third_party/mesa-26.2.1/src/broadcom/common/v3d_device_info.c:82`) | **emitted.** Rust: `src/v3d/draw71.rs:1549-1563` (`0xff` without independent blend). C: `driver/src/v3d/v3d_job71.c:560` (`0xff`) or the zero mask |
-| `BLEND_CFG` (84) | `emit_rt_blend` `E:95-123`. It writes nothing for a target with `blend_enable` off (`E:101-103`) and passes every factor through `v3d_factor` (`E:34-80`). Callers: one per target with independent blend (`E:535-539`); two packets, the alpha-less targets' mask and the others', when some but not all targets lack alpha (`E:540-558`); else one with mask `(1 << max_rts) - 1` (`E:559-562`) | 42: `X:777`, `Render Target Mask` 4 bits at 24. 71: `X:787`, 8 bits at 24 | only the mask width. The six other fields sit at the same bits | **emitted, one packet.** Rust: `to_cfg` `src/v3d/draw71.rs:1527`, one per enabled target with independent blend, else one `0xff`. C: one `0xff` packet (`driver/src/v3d/v3d_job71.c:563`). fill71 refuses independent blend whose targets differ (`REF_ONE_BLEND`, `src/v3d/fill71.rs:715`) |
-| `COLOR_WRITE_MASKS` (87) | `E:571-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: `src/v3d/draw71.rs:1565`, eight nibbles. C: `driver/src/v3d/v3d_job71.c:577`, one mask in all eight. fill71 refuses differing per-target masks (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:634`) and drops A on a target without alpha (`src/v3d/fill71.rs:735-738`) |
-| `BLEND_CONSTANT_COLOR` (86) | `E:587-598`: the four `hf` halves, R and B swapped under `swap_color_rb`. `v3d_set_blend_color` makes the halves with `_mesa_float_to_half`, no clamp (`S:49-59`). The state tracker hands `BlendColorUnclamped` (`SB:359`) | `X:797`, four F16 | none | **emitted by C** on every draw (`driver/src/v3d/v3d_job71.c:582`). Rust has `BlendCcolor` (`src/v3d/draw71.rs:1028`) but it is not in `StatePackets71`. glue71 clamps to 0..1 (`src/v3d/glue71.rs:718`) and fill71 rounds to halves (`halves` `src/v3d/fill71.rs:672`) |
+| `BLEND_ENABLES` (83) | `E:528-531`: `mask = blend->blend_enables`. `blend_enables` is per target with independent blend, else `(1 << max_rts) - 1` when RT 0 blends (`S:148-156`; `max_rts = V3D_MAX_RENDER_TARGETS(V3D_VERSION)` at `S:148`). Mask 0 under software blend (`E:564-568`) | `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:773`, `Mask` 8 bits | the same packet. The value at 4.2 is `0xf`, at 7.1 `0xff`: `max_rts` is 4 below 71 and 8 at 71 (`V3D_MAX_RENDER_TARGETS`, `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h:44`). The emit loops at `E:534` and `E:575` read it from `devinfo.max_render_targets` (set from the same macro, `third_party/mesa-26.2.1/src/broadcom/common/v3d_device_info.c:82`) | **emitted.** Rust: `src/v3d/draw71.rs:1549-1563` (`0xff` without independent blend). C: `driver/src/v3d/v3d_job71.c:560` (`0xff`, `all_rts` of `V3D_JOB71_MAX_RTS` 8) or the zero mask |
+| `BLEND_CFG` (84) | `emit_rt_blend` `E:95-123`. It writes nothing for a target with `blend_enable` off (`E:101-103`) and passes every factor through `v3d_factor` (`E:34-80`). Callers: one per target with independent blend (`E:535-539`); two packets, the alpha-less targets' mask and the others', when some but not all targets lack alpha (`E:540-558`); else one with mask `(1 << max_rts) - 1` (`E:559-562`) | 42: `X:777`, `Render Target Mask` 4 bits at 24. 71: `X:787`, 8 bits at 24 | only the mask width. The six other fields sit at the same bits | **emitted, one packet.** Rust: `to_cfg` `src/v3d/draw71.rs:1527`, one per enabled target with independent blend, else one `0xff`. C: one `0xff` packet (`driver/src/v3d/v3d_job71.c:563`). fill71 refuses independent blend whose targets differ (`REF_ONE_BLEND`, `src/v3d/fill71.rs:1015-1021`) |
+| `COLOR_WRITE_MASKS` (87) | `E:571-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`, which 26.2.1 never sets — the bullet below), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: `src/v3d/draw71.rs:1565-1568`, eight nibbles. C: `driver/src/v3d/v3d_job71.c:577-579`, one mask in all eight. fill71 refuses differing per-target masks (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:926`) and drops A on a target without alpha (`src/v3d/fill71.rs:1035-1038`) |
+| `BLEND_CONSTANT_COLOR` (86) | `E:587-598`: the four `hf` halves, R and B swapped under `swap_color_rb`. `v3d_set_blend_color` makes the halves with `_mesa_float_to_half`, no clamp (`S:49-59`). The state tracker hands `BlendColorUnclamped` (`SB:359`) | `X:797`, four F16 | none | **emitted by C** on every draw (`driver/src/v3d/v3d_job71.c:582`). Rust has `BlendCcolor` (`src/v3d/draw71.rs:1028`) but it is not in `StatePackets71`. glue71 clamps to 0..1 (`src/v3d/glue71.rs:718`) and fill71 rounds to halves (`halves` `src/v3d/fill71.rs:964`) |
 
 Blend details that decide the packets:
 
@@ -103,17 +108,19 @@ Blend details that decide the packets:
   or `V3D_DEBUG=soft_blend` (`S:121-131`), or when a target format has no
   TLB blend (`v3d_fb_needs_soft_blend`, `S:515-525`). GL ES 3.0 has no dual
   source.
-* `swap_color_rb` is cleared at `S:547`. Only BGRA-ordered targets set it
-  (also used by `D:1716`). No 7.1 target row of yakogl is BGRA-ordered.
-* MIN and MAX: gallium hands `ONE, ONE` as the factors. draw71 does the same
-  (`src/v3d/draw71.rs:1528-1537`).
+* `swap_color_rb` is zeroed at `S:547` and read at `E:85`, `E:589-595`,
+  `D:1716` and `P:626`. No code in Mesa 26.2.1 ever sets it, so
+  its R/B swap never takes effect. No 7.1 target row of yakogl is BGRA-ordered
+  either (`src/v3d/fill71.rs:259-261`).
+* MIN and MAX: gallium hands `ONE, ONE` as the factors (`SB:294-299`,
+  `SB:310-315`). draw71 does the same (`src/v3d/draw71.rs:1528-1537`).
 
 ### 2.2 Stencil
 
 | packet (opcode) | Mesa | XML | ver 42 vs 71 | yakogl 7.1 |
 |---|---|---|---|---|
-| `STENCIL_CFG` (80) front | packed once at CSO creation (`S:224-245`): `front_config = true`, `back_config = !back->enabled`, write and test masks, function, the three ops through `translate_stencil_op`. Emitted when `stencil[0].enabled`, with the reference patched in per draw (`E:604-610`) | `X:761` | none | **emitted.** Rust: `face_cfg` and `src/v3d/draw71.rs:1574`. C: `emit_stencil_face` (`driver/src/v3d/v3d_job71.c:421`, call at `driver/src/v3d/v3d_job71.c:592`). Reference clamped to 8 bits (`src/v3d/draw71.rs:1410`) |
-| `STENCIL_CFG` (80) back | `S:246-264`: `front_config = false`, `back_config = true`. Emitted when `stencil[1].enabled` (`E:612-618`). The state tracker enables the back face only for two-sided state | `X:761` | none | **emitted** when the faces differ (`src/v3d/glue71.rs:496`, as `_TestTwoSide`) |
+| `STENCIL_CFG` (80) front | packed once at CSO creation (`S:224-245`): `front_config = true`, `back_config = !back->enabled`, write and test masks, function, the three ops through `translate_stencil_op`. Emitted when `stencil[0].enabled`, with the reference patched in per draw (`E:604-610`) | `X:761` | none | **emitted.** Rust: `face_cfg` (`src/v3d/draw71.rs:1399`, called at `src/v3d/draw71.rs:1575`). C: `emit_stencil_face` (`driver/src/v3d/v3d_job71.c:421`, call at `driver/src/v3d/v3d_job71.c:592`). Reference clamped to 8 bits (`src/v3d/draw71.rs:1410`) |
+| `STENCIL_CFG` (80) back | `S:246-264`: `front_config = false`, `back_config = true`. Emitted when `stencil[1].enabled` (`E:612-618`). The state tracker enables the back face only for two-sided state | `X:761` | none | **emitted** when the faces differ (`src/v3d/glue71.rs:496`, as `_TestTwoSide`; draw71's second call at `src/v3d/draw71.rs:1578`) |
 
 The ZSA state's `ez_state` (`S:189-218`) also reads the stencil state: a
 stencil test that is not a no-op disables early-Z. That only matters once
@@ -128,17 +135,17 @@ early-Z is enabled (section 2.4).
 | `Enable Forward Facing Primitive` | `E:305-310`: off under rasterizer discard; always on for points and lines, else `!(cull & FRONT)` | bit 0 | bit 0 | the same rule. Rasterizer discard never reaches the back end: the GL core stops the draw (`src/gl/context.rs:1053-1055`) |
 | `Enable Reverse Facing Primitive` | `E:311-314`: `!(cull & BACK)`, **for every primitive** | bit 1 | bit 1 | `!(polygon && cull_back)`: on for a point or line draw under `GL_CULL_FACE`/`GL_BACK`, where Mesa has it off. Lines and points are forward facing, so nothing draws differently; the bit differs from Mesa's |
 | `Clockwise Primitives` | `front_ccw` (`E:315-319`, "seems backwards"). `front_ccw` is flipped for a user FBO (`SR:77-92`) | bit 2 | bit 2 | `front_cw ^ flip_y` (`src/v3d/draw71.rs:1467`) |
-| `Enable Depth Offset` | `offset_tri` (`E:321-322`) for every primitive | bit 3 | bit 3 | Rust: `polygon_offset` (Mesa's rule). C: `offset_tri = polygon_offset && polygon` (`src/v3d/fill71.rs:746`). For a point or line draw with `GL_POLYGON_OFFSET_FILL` on, the C bit is 0 where Mesa's is 1, and the C job writes no `DEPTH_OFFSET` |
+| `Enable Depth Offset` | `offset_tri` (`E:321-322`) for every primitive | bit 3 | bit 3 | Rust: `polygon_offset` (Mesa's rule). C: `offset_tri = polygon_offset && polygon` (`src/v3d/fill71.rs:1046`). For a point or line draw with `GL_POLYGON_OFFSET_FILL` on, the C bit is 0 where Mesa's is 1, and the C job writes no `DEPTH_OFFSET` |
 | `Line Rasterization` | `PERP_END_CAPS` under line smoothing, else `DIAMOND_EXIT` (`E:366-372`) | 2 bits at 4 (`X:842`) | 1 bit at 4 (`X:861`) | always 0, diamond exit (GL ES has no line smoothing) |
 | `Depth Bounds Test Enable` | never set by the Gallium driver | none | bit 5 (`X:860`) | 0 |
 | `Rasterizer Oversample Mode` | `multisample \|\| sample_mask != 0xf` (`E:332-334`) | 2 bits at 6 | 2 bits at 6 | 0. A multisampled draw is refused (`Refusal71::Multisample`) |
 | `Z Clamp Mode` | **71 only**: `depth_clamp` (`E:402`) | none | bit 10 (`X:858`) | 0 (GL ES has no `GL_DEPTH_CLAMP`) |
 | `Direct3D Wireframe` / `Point-fill` | polygon mode (`E:374-393`) | bits 11, 20 | bits 11, 20 | 0 (GL ES has no polygon mode) |
 | `Depth-Test Function` | `depth_func` when the depth test is on, else `ALWAYS` (`E:350-361`) | 3 bits at 12 | 3 bits at 12 | the same |
-| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, 3f499a50). **C: `depth_test && depth_write`** (`src/v3d/fill71.rs:752`, used at `driver/src/v3d/v3d_job71.c:490`). The C job writes 1 for `GL_EQUAL` with the depth mask on, where Mesa writes 0. gl_depthfuncs' EQUAL draw has the mask on. No test compares the C job's `CFG_BITS` with that reference, so this is not pinned (section 3, item G1) |
-| `Early Z enable`, `Early Z updates enable` | **42 only** (`E:346-357`: `job->ez_state`) | bits 16, 17 (`X:836-837`) | **gone** | not in `CfgBits`. At 7.1 early-Z is only the render list's `Early-Z disable` and direction (`X:1044`, also at 4.2 `X:1002`; Mesa `R:729-748` from `first_ez_state`) and the shader record's `Turn off early-z test` (`X:1268`, Mesa `D:574-575`). yakogl keeps early-Z off (`EarlyZ71`, `early_z` `src/v3d/draw71.rs:1281`) |
+| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, `3f499a50`). **C: `depth_test && depth_write`** (`src/v3d/fill71.rs:1052`, used at `driver/src/v3d/v3d_job71.c:490`). The C job writes 1 for `GL_EQUAL` with the depth mask on, where Mesa writes 0. gl_depthfuncs' EQUAL draw has the mask on. No test compares the C job's `CFG_BITS` with that reference, so this is not pinned (section 3, item G1) |
+| `Early Z enable`, `Early Z updates enable` | **42 only** (`E:346-348` and `E:353-356`: `job->ez_state`) | bits 16, 17 (`X:836-837`) | **gone** | not in `CfgBits`. At 7.1 early-Z is only the render list's `Early-Z disable` and direction (`X:1044`, also at 4.2 `X:1002`; Mesa `R:729-748` from `first_ez_state`) and the shader record's `Turn off early-z test` (`X:1268`, Mesa `D:574-575`). yakogl keeps early-Z off (`EarlyZ71`, `early_z` `src/v3d/draw71.rs:1281`) |
 | `Stencil enable` | `stencil[0].enabled` (`E:363-364`) | bit 18 | bit 18 | the same |
-| `Blend enable` | `blend_enables && !framebuffer_soft_blend && !use_software` (`E:339-341`) | bit 19 | bit 19 | RT 0's enable, or "any target" with independent blend |
+| `Blend enable` | `blend_enables && !framebuffer_soft_blend && !use_software` (`E:339-341`) | bit 19 | bit 19 | RT 0's enable, or "any target" with independent blend (`src/v3d/fill71.rs:1071-1072`) |
 | `Direct3D Provoking Vertex` | `flatshade_first` (`E:336-337`) | bit 21 | bit 21 | 0 (GL ES's last-vertex convention) |
 | `Z Clipping mode` | **71 only** (`E:395-400`): `clip_halfz ? ZERO_TO_ONE : MIN_ONE_TO_ONE`, and `NONE` when neither `depth_clip_near` nor `depth_clip_far` is set | none | 2 bits at 22 (`X:850`, enum `X:322`) | `MIN_ONE_TO_ONE` (GL ES has no `glClipControl` and no depth clamp) |
 
@@ -146,18 +153,18 @@ early-Z is enabled (section 2.4).
 
 | packet (opcode) | Mesa | XML | ver 42 vs 71 | yakogl 7.1 |
 |---|---|---|---|---|
-| `DEPTH_OFFSET` (106) | prepacked at CSO creation (`S:97-101`): `depth_offset_factor = offset_scale`, `depth_offset_units = offset_units`, `limit = offset_clamp`. The state tracker passes `OffsetUnits` unscaled (`SR:160-163`). Emitted on a rasterizer change with `offset_tri` (`E:407-420`) | `X:894`: `Limit` float, units and factor f187 | **42 only**: a second packing with `units * 256` for a Z16 buffer (`S:103-112`, chosen at `E:409-414`). 7.1 has one packing | **emitted.** Rust: `src/v3d/draw71.rs:1495` (`f187` keeps the top 16 bits, as Mesa's packer does). C: `driver/src/v3d/v3d_job71.c:497`. `limit` is 0, because GL ES has no offset clamp (`src/v3d/glue71.rs:502`) |
-| `CLIPPER_Z_SCALE_AND_OFFSET` (111) | `E:479-488` | `X:929` | none | **emitted** (C `driver/src/v3d/v3d_job71.c:523`) |
-| `CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND` (112) | **71 only**: chosen when `fabsf(scale[2]) < 0.01f` (`E:464-478`) | `X:934` (min_ver 71) | 7.1 only | **not emitted**: refused as `Refusal71::DepthScaleTooSmall` (`src/v3d/draw71.rs:1503`). The C builder refuses it too (`driver/src/v3d/v3d_job71.c:512-515`) |
-| `CLIPPER_Z_MIN_MAX_CLIPPING_PLANES` (109) | `E:489-493`, `util_viewport_zmin_zmax(.., clip_halfz)` | `X:914` | none | **emitted**, for the -1..1 case only |
+| `DEPTH_OFFSET` (106) | prepacked at CSO creation (`S:97-101`): `depth_offset_factor = offset_scale`, `depth_offset_units = offset_units`, `limit = offset_clamp`. The state tracker passes `OffsetUnits` unscaled (`SR:160-163`). Emitted on a rasterizer change with `offset_tri` (`E:407-420`) | `X:894`: `Limit` float, units and factor f187 | **42 only**: a second packing with `units * 256` for a Z16 buffer (`S:103-112`, chosen at `E:409-414`). 7.1 has one packing | **emitted.** Rust: `src/v3d/draw71.rs:1495-1497` (`f187` keeps the top 16 bits of the f32, as Mesa's packer does: `util_bitpack_uint(fui(..) >> 16, ..)`, `third_party/mesa-26.2.1/src/broadcom/cle/gen_pack_header.py:317`). C: `driver/src/v3d/v3d_job71.c:497-500`. `limit` is 0, because GL ES has no offset clamp (`src/v3d/glue71.rs:502`) |
+| `CLIPPER_Z_SCALE_AND_OFFSET` (111) | `E:480-488` | `X:929` | none | **emitted** (C `driver/src/v3d/v3d_job71.c:523`) |
+| `CLIPPER_Z_SCALE_AND_OFFSET_NO_GUARDBAND` (112) | **71 only**: chosen when `fabsf(scale[2]) < 0.01f` (`E:464-478`) | `X:934` (min_ver 71) | 7.1 only | **not emitted**: refused as `Refusal71::DepthScaleTooSmall` (`src/v3d/draw71.rs:1503-1504`). The C builder refuses it too (`driver/src/v3d/v3d_job71.c:512-515`) |
+| `CLIPPER_Z_MIN_MAX_CLIPPING_PLANES` (109) | `E:489-493`, `util_viewport_zmin_zmax(.., clip_halfz)` | `X:914` | none | **emitted** (C `driver/src/v3d/v3d_job71.c:528`, Rust `src/v3d/draw71.rs:1509`). Our viewport transform is the -1..1 one only (`viewport_xform`, `src/v3d/draw71.rs:1320`), as GL's is |
 | `DEPTH_BOUNDS_TEST_LIMITS` (93) | not emitted by the Gallium driver | `X:826` (min_ver 71) | 7.1 only | not emitted (no GL ES state) |
-| `POINT_SIZE` (104) | `max(point_size, 0.125)` (HW-2726, `S:90-93`). Emitted on a rasterizer change, or on every draw at ver 42 (`E:432-437`) | `X:886` | how often it is emitted | **emitted by C** with 1.0 (`driver/src/v3d/v3d_job71.c:505`). `PointSize` spec in Rust (`src/v3d/draw71.rs:986`), not in `StatePackets71` |
-| `LINE_WIDTH` (105) | `v3d_get_real_line_width` (`C:207-220`): under smoothing `floorf(sqrt2 * w) + 3`. The state tracker clamps the width (`SR:244-249`) | `X:890` | none | **emitted by C** with the GL core's width (`driver/src/v3d/v3d_job71.c:508`). `LineWidth` spec in Rust (`src/v3d/draw71.rs:1007`), not in `StatePackets71` |
+| `POINT_SIZE` (104) | `max(point_size, 0.125)` (HW-2726, `S:90-93`). Emitted on a rasterizer change, or on every draw at ver 42 (`E:432-437`) | `X:886` | how often it is emitted | **emitted by C** with 1.0 (`driver/src/v3d/v3d_job71.c:505-507`). `PointSize` spec in Rust (`src/v3d/draw71.rs:986`), not in `StatePackets71` |
+| `LINE_WIDTH` (105) | `v3d_get_real_line_width` (`C:207-220`): under smoothing `floorf(sqrt2 * w) + 3`. The state tracker clamps the width (`SR:244-249`) | `X:890` | none | **emitted by C** with the GL core's width (`driver/src/v3d/v3d_job71.c:508-510`). `LineWidth` spec in Rust (`src/v3d/draw71.rs:1007`), not in `StatePackets71` |
 
 The viewport and clip packets belong to the group but are not fragment ops:
 `CLIP_WINDOW` (`E:259`, `X:900`), `CLIPPER_XY_SCALING` (42: 1/256 pixel,
 `X:919`, `E:446-452`; 71: 1/64 pixel, `X:924`, `E:454-461`) and
-`VIEWPORT_OFFSET` (`E:495-520`, `X:907`). All three are emitted by draw71 and
+`VIEWPORT_OFFSET` (`E:495-522`, `X:907`). All three are emitted by draw71 and
 the C builder. The 7.1 rasterization rules are docs/notes/v3d71-raster.md.
 
 ### 2.5 Field by field: which GL state sets which field
@@ -166,11 +173,12 @@ All Mesa lines are in Mesa 26.2.1 (letters of section 0). XML names are those
 of `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml`. "ver" means the
 field is the same at 4.2 and 7.1 unless a branch is named.
 
-**`BLEND_CFG`** (`X:787` at 7.1; `E:105-120`). Fields are set per target `i`
+**`BLEND_CFG`** (`X:787` at 7.1; `E:105-123`). Fields are set per target `i`
 by `st_update_blend`: a target gets `blend_enable` only if `GL_BLEND` is on
 for it, it is not an integer draw buffer and its colour mask is not 0
 (`SB:281-284`, `SB:290`); without `GL_ARB_draw_buffers_blend` the target uses
-the state of buffer 0 (`SB:286-287`, `j`).
+the state of buffer 0 (the loop's `j`, `SB:281`, raised to `i` at `SB:287-288`
+only with the extension).
 
 | XML field | gallium field | GL state | Mesa |
 |---|---|---|---|
@@ -178,10 +186,10 @@ the state of buffer 0 (`SB:286-287`, `j`).
 | `Color blend mode` | `rgb_func` | `glBlendEquation[Separate]` RGB | `SB:291-292`, `E:108` |
 | `Color blend src factor` / `dst factor` | `rgb_src_factor` / `rgb_dst_factor` | `glBlendFunc[Separate]` SrcRGB / DstRGB; `ONE`, `ONE` for MIN and MAX | `SB:294-304`, `E:109-114` |
 | `Alpha blend mode` | `alpha_func` | equation A | `SB:307-308`, `E:116` |
-| `Alpha blend src factor` / `dst factor` | `alpha_src_factor` / `alpha_dst_factor` | SrcA / DstA; `ONE`, `ONE` for MIN and MAX | `SB:310-322`, `E:117-120` |
+| `Alpha blend src factor` / `dst factor` | `alpha_src_factor` / `alpha_dst_factor` | SrcA / DstA; `ONE`, `ONE` for MIN and MAX | `SB:310-321`, `E:117-122` |
 
 For a target without alpha the state tracker also rewrites the factors with
-`fix_xrgb_alpha` when `_BlendForceAlphaToOneDraw` is set (`SB:324-329`), and
+`fix_xrgb_alpha` when `_BlendForceAlphaToOneDraw` is set (`SB:323-328`), and
 `v3d_factor` rewrites the destination-alpha factors again (`E:57-64`,
 `E:73-76`); the two agree for the RGB8 row.
 
@@ -199,7 +207,8 @@ target (`SB:239-247`).
 **`BLEND_CONSTANT_COLOR`** (`X:797`): `Red`, `Green`, `Blue`, `Alpha` (F16)
 from `glBlendColor` unclamped (`SB:359`), through `v3d_set_blend_color`
 (`S:49-59`, `_mesa_float_to_half`), emitted when the blend colour is dirty
-(`E:587-598`). R and B swap under `swap_color_rb` (`E:589-595`).
+(`E:587-598`). R and B swap under `swap_color_rb` (`E:589-595`), which
+26.2.1 never sets (section 2.1).
 
 **`STENCIL_CFG`** (`X:761`; `S:224-264`, `E:600-619`): `Stencil Write Mask`
 from `glStencilMask[Separate]` (`SD:107`, `SD:118`), `Stencil Test Mask` from
@@ -208,7 +217,7 @@ Function` from its function (`SD:102`, `SD:113`), `Stencil Pass Op`,
 `Depth Test Fail Op`, `Stencil Test Fail Op` from `glStencilOp` zpass, zfail,
 fail (`SD:103-105`, `SD:114-116`; `translate_stencil_op`, `S:162-175`),
 `Stencil Ref Value` from the reference of `glStencilFunc` (`SD:108`, `SD:119`;
-patched in at `E:608-609`, `E:616-617`), and `Front Config` / `Back Config`
+patched in at `E:607-608`, `E:615-616`), and `Front Config` / `Back Config`
 as in section 2.2. `CFG_BITS.Stencil enable` follows `stencil[0].enabled`,
 which is `GL_STENCIL_TEST` on and a stencil buffer present (`SD:100-101`).
 The back packet exists only when `_mesa_stencil_is_two_sided` (`SD:110-111`).
@@ -221,7 +230,8 @@ The back packet exists only when `_mesa_stencil_is_two_sided` (`SD:110-111`).
 **`DEPTH_OFFSET`** (`X:894`): `Depth Offset Factor` from `glPolygonOffset`
 factor (`SR:162`, `S:98`), `Depth Offset Units` from its units (`SR:161`,
 `S:99`), `Limit` from `OffsetClamp` (`SR:163`, `S:100`; 0 in GL ES). The
-enable is `CFG_BITS.Enable Depth Offset` = `offset_tri` = `GL_POLYGON_OFFSET_FILL`.
+enable is `CFG_BITS.Enable Depth Offset` = `offset_tri` =
+`GL_POLYGON_OFFSET_FILL` (`SR:160`).
 
 ### 2.6 Sample state
 
@@ -229,18 +239,18 @@ enable is `CFG_BITS.Enable Depth Offset` = `offset_tri` = `GL_POLYGON_OFFSET_FIL
 Mesa emits it when `V3D_DIRTY_SAMPLE_STATE` is set (`E:728-735`) with
 `Coverage` 1.0 always ("`SampleCoverage` was handled at the frontend level by
 converting to sample_mask", `E:730-731`) and `Mask = job->msaa ? sample_mask :
-0xf` (`E:734`). `sample_mask` comes from `st_update_sample_state`: under
-multisampling it is the `glSampleCoverage` bits and `glSampleMaski`
-(`SM:112-138`); `v3d_set_sample_mask` keeps its low four bits
-(`S:71-75`). The same group's `CFG_BITS.Rasterizer Oversample Mode` uses
-`sample_mask != 0xf` (`E:332-334`). It is not a 7.1 difference. yakogl: the C
-builder writes `Coverage` 1.0 and `Mask` 0xf, every draw
-(`driver/src/v3d/v3d_job71.c:609-612`), which equals Mesa's single-sample
-packet. A multisampled draw is refused.
+0xf` (`E:734`). `sample_mask` comes from `st_update_sample_state`
+(`SM:113-141`): under multisampling it is the `glSampleCoverage` bits and
+`glSampleMaski` (`SM:119-136`); `v3d_set_sample_mask` keeps its low four bits
+(`S:71-75`, `V3D_MAX_SAMPLES` 4, `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h:41`). The same group's
+`CFG_BITS.Rasterizer Oversample Mode` uses `sample_mask != 0xf`
+(`E:332-334`). It is not a 7.1 difference. yakogl: the C builder writes
+`Coverage` 1.0 and `Mask` 0xf, every draw (`driver/src/v3d/v3d_job71.c:609-612`), which
+equals Mesa's single-sample packet. A multisampled draw is refused.
 
 ## 3. The gap against draw71 and the C builder
 
-Rust's `StatePackets71` (`src/v3d/draw71.rs:1294`) holds `CLIP_WINDOW`,
+Rust's `StatePackets71` (`src/v3d/draw71.rs:1294-1310`) holds `CLIP_WINDOW`,
 `CFG_BITS`, `DEPTH_OFFSET`, the three clipper packets, `VIEWPORT_OFFSET`,
 `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and
 `EarlyZ71`. The C builder writes those and also `POINT_SIZE`, `LINE_WIDTH`,
@@ -249,7 +259,7 @@ Rust's `StatePackets71` (`src/v3d/draw71.rs:1294`) holds `CLIP_WINDOW`,
 weight, what differs from Mesa:
 
 * **G1. `Z updates enable` under `GL_EQUAL` in the C job.** fill71 hands
-  `depth_writemask = depth_test && depth_write` (`src/v3d/fill71.rs:752`)
+  `depth_writemask = depth_test && depth_write` (`src/v3d/fill71.rs:1052`)
   instead of draw71's `cfg.z_updates_enable`. Under `GL_EQUAL` the C job
   writes 1 where Mesa and `draw71::translate` write 0. Writing a Z equal to
   the stored Z changes no pixel, so the picture is the same. The packet bytes
@@ -262,7 +272,7 @@ weight, what differs from Mesa:
   draw framebuffer's alpha bits (`dst_alpha_one`, `src/v3d/glue71.rs:441`, the
   `blend_factor` rule `src/v3d/glue71.rs:395`). fill71 refuses a blend that
   reads destination alpha when any target lacks alpha
-  (`REF_RGB_BLEND_ALPHA`, `src/v3d/fill71.rs:731`). draw71 also has
+  (`REF_RGB_BLEND_ALPHA`, `src/v3d/fill71.rs:1024-1031`). draw71 also has
   `Refusal71::BlendReadsMissingAlpha` (`src/v3d/draw71.rs:1523`) for a
   `DrawState` that was not rewritten. Lifting this needs two `BLEND_CFG`
   packets in the C builder (one packet today) and a Mesa reference (R-a,
@@ -291,7 +301,7 @@ weight, what differs from Mesa:
   3.0 has no state for any of them.
 * **G7. Not refused yet:** a blend on a target format without TLB blend
   (Mesa's `v3d_fb_needs_soft_blend`, `S:515-525`). The 7.1 colour rows are
-  RGBA8, RGB8 and SRGB8_ALPHA8 (`src/v3d/fill71.rs:251-253`), and all three
+  RGBA8, RGB8 and SRGB8_ALPHA8 (`src/v3d/fill71.rs:259-261`), and all three
   blend in the TLB, so nothing reaches it today. A float or integer colour
   row added to fill71 must decide it (integer formats never blend in GL).
 * **G8. Dirty tracking.** The C builder emits all packets on every draw
@@ -303,15 +313,19 @@ weight, what differs from Mesa:
 Both items are merged. This section is the split as they did it and what is
 still open, for the follow-up items.
 
-**refs71b (references only, no back-end code).** Mesa 7.1 CLIF dumps of GL
-shapes from `tools/v3d/pi5/src/gl_shapes.py`, built against Mesa with
-`build-v3d` on a host (tools/v3d/README.md; no board). The fragment-op
-shapes are `gl_blend` (equations and `glBlendColor`), `gl_blendsub`
-(SUBTRACT, REVERSE_SUBTRACT, MIN, SRC_ALPHA_SATURATE), `gl_depthfunc`,
-`gl_depthfuncs` (every function with the mask on, then LESS with it off),
-`gl_stencilops`, `gl_colormask`, `gl_writemask` and `gl_mrt4`/`gl_mrt8`.
-The primitive shapes are `gl_indexed`, `gl_instanced`, `gl_prims` and
-`gl_primswide`. References still missing, one per gap:
+**refs71b (references only, no back-end code; `9e8c8fc9`).** Mesa 7.1 CLIF
+dumps of GL shapes from `tools/v3d/pi5/src/gl_shapes.py`, built against Mesa
+with `build-v3d` on a host (tools/v3d/README.md; no board). gl_shapes.py
+names its shapes `blend`, `blendsub`, `depthfunc`, `depthfuncs`,
+`stencilops`, `colormask`, `writemask`, `mrt4`, `mrt8`, `indexed`,
+`instanced`, `prims`, `primswide`; the dumps carry the `gl_` prefix
+(`tools/v3d/pi5/gl_blend.clif` ...). The fragment-op shapes are `gl_blend`
+(equations and one `glBlendColor`), `gl_blendsub` (SUBTRACT, REVERSE_SUBTRACT,
+MIN, SRC_ALPHA_SATURATE), `gl_depthfunc`, `gl_depthfuncs` (every function
+with the mask on, then LESS with it off), `gl_stencilops`, `gl_colormask`,
+`gl_writemask` and `gl_mrt4`/`gl_mrt8`. The primitive shapes are
+`gl_indexed`, `gl_instanced`, `gl_prims` and `gl_primswide`. References still
+missing, one per gap:
 
 | ref | shape to add to gl_shapes.py | for |
 |---|---|---|
@@ -320,17 +334,20 @@ The primitive shapes are `gl_indexed`, `gl_instanced`, `gl_prims` and
 | R-c | `glPolygonOffset(f, u)` with non-zero factor and units on a triangle, then a line and a point draw with `GL_POLYGON_OFFSET_FILL` and `GL_CULL_FACE` on | G4, and the `DEPTH_OFFSET` values (no shape has polygon offset today; every dump has `Enable Depth Offset` 0) |
 | R-d | `glBlendColor` changed between two draws of one job | the per-draw `BLEND_CONSTANT_COLOR` values |
 
-**compose71d (composition and pins, host tests only).** It composes the
-pure 7.1 modules (`attr71`, `rt71`, `draw71`, `frame71`, `prim71`) and
-compares them with refs71b's dumps: tests/v3d71_compose4.rs (`gl_blend`,
-`gl_depthfunc`, `gl_stencilops` and the three primitive shapes) and
-tests/v3d71_compose5.rs (`gl_blendsub`, `gl_depthfuncs`, `gl_primswide`; it
-runs `depth_equal_z_updates_off` with the mask on). Next to it,
-tests/v3d71_job71_fixed.rs compares the C builder's `POINT_SIZE`,
-`LINE_WIDTH`, `BLEND_CONSTANT_COLOR`, `SAMPLE_STATE` and flag packets with
-the same dumps, and tests/v3d71_stencilops.rs compares `STENCIL_CFG` per
-draw. compose71d does not reach the C job's copies of the draw71 packets:
-G1 is in that hole.
+**compose71d (composition and pins, host tests only; `8bc24775`,
+`5edb3140b`).** It composes the pure 7.1 modules (`attr71`, `rt71`, `draw71`,
+`frame71`, `prim71`) and compares them with refs71b's dumps:
+tests/v3d71_compose4.rs (`gl_blend`, `gl_depthfunc`, `gl_stencilops` and the
+three primitive shapes) and tests/v3d71_compose5.rs (`gl_blendsub`,
+`gl_depthfuncs`, `gl_primswide`; it runs `depth_equal_z_updates_off` with the
+mask on; its `gap_*` tests pack `LINE_WIDTH`, `POINT_SIZE` and `BLEND_CCOLOR`
+with the reference's values and compare the bytes with the dumps' packets).
+Next to it, tests/v3d71_job71_fixed.rs (`03d3a80e9`) compares the C builder's
+`POINT_SIZE`, `LINE_WIDTH`, `BLEND_CONSTANT_COLOR`, `SAMPLE_STATE` and flag
+packets with the same dumps, and its `PINNED` value-difference list is empty:
+at every draw of those three shapes the C job's values are Mesa's.
+tests/v3d71_stencilops.rs compares `STENCIL_CFG` per draw. compose71d does
+not reach the C job's copies of the draw71 packets: G1 is in that hole.
 
 Each follow-up item should touch one side: a reference item adds a dump and
 changes no code, and a composition item changes fill71 or the C builder and
@@ -348,7 +365,7 @@ adds the test that pins it against the dump. Each new pin is a new
 ## 5. Not decided here (decisions for the owner or a later item)
 
 * Whether `StatePackets71` should hold `POINT_SIZE`, `LINE_WIDTH` and
-  `BLEND_CONSTANT_COLOR` (pkt71 gave them packet specs). Mesa emits all
+  `BLEND_CONSTANT_COLOR` (`3f499a50` gave them packet specs). Mesa emits all
   three in this group (`E:432-443`, `E:587-598`).
 * Whether early-Z is enabled at 7.1. That needs `ez_state` (`S:189-218`),
   `v3d_update_job_ez` (`D:918`) and the render list's direction (`R:729-748`),
@@ -373,5 +390,5 @@ What this note leaves unanswered:
   yakogl's rewritten single packet for a mixed alpha MRT is not known (G2,
   R-a).
 * The four Gallium files are not vendored (section 0), so every `E:`, `S:`,
-  `D:`, `R:`, `C:` and `SD:`/`SR:`/`SB:`/`SM:` line is checkable only against the
-  cached tree or the 26.2.1 tag. A different Mesa tag moves them.
+  `D:`, `R:`, `C:` and `SD:`/`SR:`/`SB:`/`SM:` line is checkable only against
+  the cached tree or the 26.2.1 tag. A different Mesa tag moves them.
