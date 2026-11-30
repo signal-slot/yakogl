@@ -1,0 +1,16 @@
+uboot-s1d session (plan #408), 2026-11-30, NanoPC-T6, lease console route
+build: t6_hello t6_cold t6_gpu t6_fw t6_submit at origin/main 62086fa97, west build -b nanopc_t6, YAKOGL_WERROR=ON, all exit 0
+preflight.sh (T6_CONSOLE=lease, T6_HAND=none): all ok, exit 0
+/boot fingerprint check: 422 entries, sha256 ccfd6ab1... matches; stage x4 exit 0
+prompt-go.sh dry run (no --go) on each probe image: exit 3, REFUSED
+  "carries no single 'yakogl-wdt: nanopc_t6' marker: its watchdog is not armed at boot"
+  cause: since a6957f560 (feed-first-line) the images also carry "yakogl-wdt: nanopc_t6 first feed at %lld ms";
+  prompt-go.sh:143 greps '^yakogl-wdt: nanopc_t6 ' and matches the whole two-line result against a one-line regex.
+  The images do carry the one arm marker ("WDT0 armed at boot; top 13; lifetime_s 60; alive_s 5; proof 0; load 0x10000000").
+  By lease-route.md step 1 a refused image is not run: t6_cold would have stopped here even with the reads done.
+prompt reads try 1: exit 4 (autoboot missed: the space reached U-Boot after its 1 s bootdelay)
+prompt reads try 2: exit 12 (no byte from the adapter at all after try 1's kernel burst)
+stopping causes: (1) the lease route cannot hit U-Boot's 1 s autoboot window with serial_expect + serial_write;
+  (2) the adapter's stream stops in the kernel's boot output and does not come back for the next boot;
+  (3) prompt-go.sh's marker guard refuses every probe image built after a6957f560.
+undo: stage.sh undo exit 0, /boot as before, board in Armbian (new boot_id)

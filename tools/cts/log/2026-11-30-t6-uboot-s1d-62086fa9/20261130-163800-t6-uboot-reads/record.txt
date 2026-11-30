@@ -1,0 +1,14 @@
+uboot-s1d, prompt reads, try 1 of 2 (lease console route, driver/tools/uboot-t6/lease-route.md)
+images: origin/main 62086fa97 (COMMIT, SHA256SUMS in the session directory); staged t6_cold, t6_gpu, t6_fw, t6_submit under /boot/yakogl
+/boot fingerprint before staging: 422 entries, listing sha256 ccfd6ab1db1cb6ae95dabe02aafb28fa7a47c20f001c1571c8389d90900c13ee (matches the expected one)
+T6_HAND: none
+step 2: boot_id read over ssh (kept out of the record), systemctl reboot
+step 3: serial_expect 'Hit any key to stop autoboot' matched at stream offset 6205 (U-Boot countdown "1");
+        the one space (serial_write, newline none) was the very next call but landed at offset 6760,
+        after "Hit any key to stop autoboot: 0" and inside 'bootflow scan' (U-Boot bootdelay=1 s).
+result: run's exit 4 (autoboot missed, Linux booted); nothing else was written to the line
+step 5: no 'login:' on the UART (the adapter's stream stopped at offset 10502, inside the kernel's output, issue #11874);
+        boot_id over ssh: NEW (Linux back)
+prompt-reads.py record on this transcript: exit 4, "no U-Boot prompt ... nothing may be typed" (refused, nothing written); this record was written by hand
+uart.log: the lease transcript from the autoboot line to the end of the saved read (t6-lease-transcript.py, 1 chunk, offsets 6205-6810)
+then: stage.sh undo (exit 0), stage.sh stage x4 (exit 0 each), retry once (next record)

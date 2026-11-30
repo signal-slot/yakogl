@@ -1,0 +1,9 @@
+uboot-s1d, prompt reads, try 2 of 2 (the one retry after try 1's exit 4)
+step 2: boot_id read over ssh, systemctl reboot
+step 3: serial_expect 'Hit any key to stop autoboot' from offset 10502: timed out at 120 s with no byte at all;
+        serial_status: offset still 10502, connected, rfc2217 at 1500000. The adapter delivered nothing from this boot
+        (no DDR, SPL, U-Boot or kernel text): its stream had stopped during try 1's kernel output and did not resume.
+result: run's exit 12 (no autoboot line, nothing written to the line)
+boot_id over ssh: NEW (Armbian back by itself through bootcmd; uptime 0 min)
+session stopped here: t6_cold, t6_gpu, t6_fw and t6_submit were not run
+then: stage.sh undo exit 0; /boot listing sha256 back to ccfd6ab1db1cb6ae95dabe02aafb28fa7a47c20f001c1571c8389d90900c13ee, /boot/yakogl absent
