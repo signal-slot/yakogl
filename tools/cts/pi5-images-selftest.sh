@@ -56,9 +56,11 @@ none=$("$tool" --dry-run "$table" "$img" NOSUCHLABEL 2>"$w/err"); rc=$?
 if [ $rc = 2 ] && [ -z "$none" ] && grep -q 'unknown image label NOSUCHLABEL' "$w/err"; then
 	ok "an unknown label: exit 2, named on stderr, nothing listed"
 else bad "unknown label: rc $rc, out '$none', err '$(cat "$w/err")'"; fi
-"$tool" --dry-run "$table" "$img" "$first" NOSUCHLABEL >/dev/null 2>"$w/err"; rc=$?
-if [ $rc = 2 ] && grep -q 'NOSUCHLABEL' "$w/err"; then ok "a known and an unknown label: exit 2"
-else bad "known+unknown label: rc $rc"; fi
+both=$("$tool" --dry-run "$table" "$img" "$first" NOSUCHLABEL 2>"$w/err"); rc=$?
+if [ $rc = 2 ] && [ -z "$both" ] && [ "$(grep -c 'unknown image label' "$w/err")" = 1 ] &&
+	grep -q 'unknown image label NOSUCHLABEL' "$w/err"; then
+	ok "a known and an unknown label: exit 2, only the unknown named, nothing listed"
+else bad "known+unknown label: rc $rc, out '$both', err '$(cat "$w/err")'"; fi
 
 # a missing table is refused
 "$tool" --dry-run "$w/no-such-table" "$img" >/dev/null 2>&1; rc=$?
