@@ -2842,6 +2842,10 @@ step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_program_hi
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_program_hint
 step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_texslot_mark
+# GL_TEXTURE_SRGB_DECODE_EXT in the core's texture and sampler state (the
+# sampler overrides the texture; no back end reads it yet).
+step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
 scope v3d
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_more_clears.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_more_clears
