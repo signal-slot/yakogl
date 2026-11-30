@@ -526,11 +526,119 @@ selects as the script ran them (`fbo.msaa.` 70, `fbo_max_samples.` 16,
 `rbo_multisample_max.` 12), so the totals differ from (d)'s Fail counts for
 the same group names.
 
-### (d2) HOST-ONLY rerun with `msaa-fbo` (to be filled by item `deqp-rerun`)
+### (d2) HOST-ONLY rerun with `msaa-fbo` on `8c02fb25c` (2026-11-30)
 
-Same three tables per back end and the same filters, one `OUT` per run, with
-the option of README section 2b on; the Pass/Fail/NotSupported moves against
-(d1) are the point, not the render verdicts. Placeholder: no rerun yet.
+**HOST-ONLY: the linux OSAL keeps the command stream and every read-back is
+black, so no Pass or Fail from a case that compares pixels is a render
+verdict; what moved and means something is NotSupported, the API errors and
+the sample count a case logs.** Not a board result: nothing here belongs in
+`tools/cts/RESULTS.md`.
+
+- yakogl commit `8c02fb25c` (`8c02fb25c833016a8c00f10d4e61aa8fc589de78`; every
+  `OUT/commit` reads `8c02fb25c <gpu> gles3 lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`).
+  At this commit all three back ends report `GL_MAX_SAMPLES` 4 with the
+  feature; `gc-msaa-pad` and `gc-ds-read` are in, `gc-ds-write`,
+  `gc-ds-scale-convert` and the Mali items are not.
+- VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c` as (d1) (the
+  `HOST_DEQP_CTS` tree of `tools/cts/deps.toml`).
+- Commands (README section 2b), `GPU` in `vivante powervr v3d`, the three
+  filters of (d1):
+
+```sh
+tools/cts/host-deqp-run.sh --module=gles3 --gpu=$GPU --cts=<VK-GL-CTS> \
+  --lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON \
+  --out=build/host-deqp/msaa-$GPU-on-<name> dEQP-GLES3.functional.<G>
+```
+
+- An **off arm on the same commit** (the same lines without
+  `--lib-cmake-arg`, `OUT` `msaa-$GPU-off-<name>`) gave (d1)'s counts and
+  messages again on all three back ends (0/38/32, 9/7/0, 5/7/0), so the last
+  column below (`--compare-only=<off>,<on>`) is also the move against (d1).
+  Every case of every run began; no chunk needed a second process.
+
+| vivante (`GPU=vivante`), `msaa-fbo` on | cases | Pass | Fail | NotSupported | CompatibilityWarning | against the off arm |
+|---|---:|---:|---:|---:|---:|---|
+| `fbo.msaa.` | 70 | 0 | 39 | 31 | 0 | 1 NotSupported -> Fail (`4_samples.rgba16f`) |
+| `multisample.fbo_max_samples.` | 16 | 9 | 7 | 0 | 0 | none |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 | 5 | 0 | 2 | 2 Fail -> CompatibilityWarning (`interpolation.lines_wide`, `primitives.lines_wide`) |
+
+| powervr (`GPU=powervr`), `msaa-fbo` on | cases | Pass | Fail | NotSupported | CompatibilityWarning | against the off arm |
+|---|---:|---:|---:|---:|---:|---|
+| `fbo.msaa.` | 70 | 0 | 39 | 31 | 0 | 1 NotSupported -> Fail (`4_samples.rgba16f`) |
+| `multisample.fbo_max_samples.` | 16 | 9 | 7 | 0 | 0 | none |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 | 5 | 0 | 2 | 2 Fail -> CompatibilityWarning (`interpolation.lines_wide`, `primitives.lines_wide`) |
+
+| v3d (`GPU=v3d`), `msaa-fbo` on | cases | Pass | Fail | NotSupported | CompatibilityWarning | against the off arm |
+|---|---:|---:|---:|---:|---:|---|
+| `fbo.msaa.` | 70 | 0 | 39 | 31 | 0 | 1 NotSupported -> Fail (`4_samples.rgba16f`) |
+| `multisample.fbo_max_samples.` | 16 | 6 | 10 | 0 | 0 | 3 Pass -> Fail (`constancy_alpha_to_coverage`, `constancy_both`, `constancy_both_inverted`) |
+| `rasterization.fbo.rbo_multisample_max.` | 12 | 5 | 5 | 0 | 2 | 2 Fail -> CompatibilityWarning (`interpolation.lines_wide`, `primitives.lines_wide`) |
+
+**What moved, and what is a host fact.**
+
+- The 34 `Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154` of (d1) are
+  gone on all three: `glRenderbufferStorageMultisample` takes 2 and 4 samples,
+  both FBOs of every case are `GL_FRAMEBUFFER_COMPLETE`, and the
+  `fbo_max_samples` cases log `Using FBO of size (512, 512) with 4 samples`.
+  The status stays Fail because the next thing each case does is compare a
+  black read-back.
+- `fbo.msaa.4_samples.rgba16f` runs (it was `Sample count not supported`) and
+  fails the black comparison; `2_samples.rgba16f` stays `Sample count not
+  supported`. The 31 NotSupported are 19 `Sample count not supported` (18 of
+  `8_samples`, and that one) and 12 `Format not supported` (the float formats
+  without `color-buffer-float`: 4 in each sample count).
+- The two `lines_wide` cases of `rbo_multisample_max` end
+  CompatibilityWarning instead of Fail: with `GL_RENDERBUFFER_SAMPLES` above 1
+  a failing wide-line verification is lenient ((d3),
+  `es3fRasterizationTests.cpp:631-636`). On the host this is still the black
+  read-back; it confirms (d3)'s reading that these two rows cannot fail on the
+  verifier alone at 4 samples.
+- **vivante, 12 cases: an API error, real on the host.** Every depth/stencil
+  case of `fbo.msaa.{2,4}_samples` ends `GL_INVALID_OPERATION at
+  es3fFboTestCase.cpp:90`: `glBlitFramebuffer` refuses the depth or stencil
+  plane (`a depth blit ... into a renderbuffer of a back end without the
+  ds_write entry`, and the stencil message for `stencil_resolve`). This is
+  (g)'s GC7000UL row; `gc-ds-write` (in review at this commit) and
+  `gc-ds-scale-convert` own it, and `deqp-rerun2` re-measures it.
+- **powervr and v3d: no API error in `fbo.msaa`.** All 35 failing 2- and
+  4-sample cases, the 12 depth/stencil ones included, reach the image
+  comparison, so the depth/stencil blit of (g) is accepted on both
+  (`gl-ds-dst-clear`, `pvr-ds-undrawn`, V3D's `depth_resolve`).
+- **v3d, 4 cases: an API error, real on the host, and a status regression
+  against the off arm.** `constancy_alpha_to_coverage`, `constancy_both`,
+  `constancy_both_inverted` (Pass at 1 sample) and
+  `proportionality_alpha_to_coverage` (Fail before, another message) end
+  `glDrawArrays(GL_TRIANGLES, 0, 3): glGetError() returned
+  GL_INVALID_OPERATION at es3fMultisampleTests.cpp:345`; the library logs
+  `yakogl/v3d: draw refused: alpha-to-coverage is not implemented`
+  (`src/v3d/state.rs`, `unsupported`: the V3D 4.2 has no control-list bit for
+  alpha-to-coverage, Mesa computes it in the fragment shader). At 1 sample the
+  state was inert; on a 4x FBO the refusal is reached. This is not in (c2) or
+  (h): **with `msaa-fbo` the V3D gains 4 failing `fbo_max_samples` rows (and
+  the same 4 of `fbo_4_samples`, not run here) until the V3D draws
+  alpha-to-coverage**, on a board as on the host.
+
+**Each failing case, one cause.** `F` is the count on vivante / powervr / v3d.
+
+| cases | F | cause |
+|---|---|---|
+| `fbo.msaa.{2,4}_samples.` colour: `r8 rg8 rgb8 rgb565 rgba4 rgb5_a1 rgba8 srgb8_alpha8 rgb10_a2 r16f rg16f`, and `4_samples.rgba16f` | 23 / 23 / 23 | `Image comparison failed`: black read-back against the reference render ((d3), `colorCompare`); no host cause, (h) row 1 |
+| `fbo.msaa.{2,4}_samples.` depth/stencil: `depth_component16 depth_component24 depth_component32f depth24_stencil8 depth32f_stencil8 stencil_index8` | 12 / 12 / 12 | vivante: the blit's `GL_INVALID_OPERATION` above, (g) GC7000UL row (`gc-ds-write`, `gc-ds-scale-convert`). powervr, v3d: `Image comparison failed`, black read-back ((d3)(b)); the blit is accepted |
+| `fbo.msaa.renderbuffer_resize.{nonms_to_nonms,nonms_to_ms,ms_to_nonms,ms_to_ms}` | 4 / 4 / 4 | `compareThreshold(color, green)` at `es3fFboMultisampleTests.cpp:346`: black read-back against green ((d3)); no GL error on the way, unchanged from (d1) |
+| `multisample.fbo_max_samples.{num_samples_polygon,num_samples_line,depth}` | 3 / 3 / 3 | `Failed`: one colour (black) where `numSamples + 1` are wanted ((d3), `NumSamplesCase`) |
+| `multisample.fbo_max_samples.stencil` | 1 / 1 / 1 | `Failed`: black read-back ((d3), `SampleStencilCase`) |
+| `multisample.fbo_max_samples.proportionality_sample_coverage{,_inverted}` | 2 / 2 / 2 | `Failed`: the red sum never reaches `0xff * numPixels` on a black read-back ((d3)) |
+| `multisample.fbo_max_samples.proportionality_alpha_to_coverage` | 1 / 1 / 1 | vivante, powervr: as the row above. v3d: the alpha-to-coverage draw refusal above ((c2), `src/v3d/state.rs`) |
+| `multisample.fbo_max_samples.constancy_{alpha_to_coverage,both,both_inverted}` | 0 / 0 / 3 | v3d only: the alpha-to-coverage draw refusal above. vivante and powervr Pass, which a black read-back gives for free (no green pixel, (d3)) |
+| `rasterization.fbo.rbo_multisample_max.primitives.{triangles,lines,points}` | 3 / 3 / 3 | `Incorrect rasterization`: black read-back against the analytic coverage ((d3), FULL must be white) |
+| `rasterization.fbo.rbo_multisample_max.interpolation.triangles` | 1 / 1 / 1 | `Found invalid pixel values`: black read-back ((d3)) |
+| `rasterization.fbo.rbo_multisample_max.fill_rules.clipped_full` | 1 / 1 / 1 | `Found invalid pixels`: black read-back ((d3)) |
+
+Sums: 39 + 7 + 5 on vivante and powervr, 39 + 10 + 5 on v3d. The Pass
+counts (9 or 6, and 5) are black-read-back passes of cases that count or
+forbid pixels and say nothing about the 4x draw. (h)'s first table was read
+on `ec4237fc`, before `v3d-msaa-fbo`; its vivante and powervr columns are
+this rerun's counts, its v3d column is replaced by the v3d table above.
 
 ### (d3) What each group compares, and the depth/stencil resolve destination
 

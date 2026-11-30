@@ -687,27 +687,26 @@ done
 This is the **without** arm: the library as it builds today (`msaa-fbo` off,
 `GL_MAX_SAMPLES` 1).
 
-**With `msaa-fbo`.** The script has no feature switch. A cargo feature reaches
-the host library only through `capi/yakogl_capi.cmake`, which maps CMake
-options to cargo features (`gpu-<GPU>`, `shaderc-online`, `report-es2`,
-`test-knobs`, ...) when `cmake -S <repo> -B <library dir>` configures
-`build/host-deqp/lib[-powervr|-v3d]-es3`. The script passes only
-`-DYAKOGL_OSAL`, `-DYAKOGL_GPU`, `-DYAKOGL_SHADERC`, `-DYAKOGL_REPORT_ES2` and
-`-DYAKOGL_SHARED`, and CMake keeps the other cache entries of an existing build
-directory. So the with arm sets the option that maps to `msaa-fbo` once in that
-library directory, then runs the script (`YAKOGL_MSAA_FBO` is the option in
-`capi/yakogl_capi.cmake` and `CMakeLists.txt`, OFF by default):
+**With `msaa-fbo`.** The feature reaches the host library through the CMake
+option `YAKOGL_MSAA_FBO` (`CMakeLists.txt`, `capi/yakogl_capi.cmake`, OFF by
+default), which the script takes as a library option
+(`--lib-cmake-arg=`, or `LIB_CMAKE_ARGS`; `EXTRA_FEATURES=msaa-fbo` gives the
+same library under another key):
 
 ```sh
-cmake -S . -B build/host-deqp/lib-v3d-es3 -DYAKOGL_MSAA_FBO=ON   # lib-es3, lib-powervr-es3
 GPU=v3d OUT=$PWD/build/host-deqp/msaa-v3d-on-fbo.msaa \
-  tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fbo.msaa.
+  tools/cts/host-deqp-run.sh --lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON \
+  dEQP-GLES3.functional.fbo.msaa.
 ```
 
-Set it back to `OFF` before a without run: the library directory is shared,
-the run directories (`OUT=`) are not. Check that
-`build/host-deqp/lib-*-es3-build.log` shows the feature on cargo's line.
-**Until the back ends read the feature (items after `msaa-feature`) the with run changes nothing.**
+A run with a library option builds its own library directory
+(`build/host-deqp/lib[-powervr|-v3d]-es3-x<cksum>`), so the with arm never
+changes the library of a without run and nothing has to be set back.
+`OUT/commit` records the option (`lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`), and
+the library directory's `CMakeCache.txt` has `YAKOGL_MSAA_FBO:BOOL=ON`.
+`--compare=<the without run's OUT>` prints each case whose status moved.
+All three back ends (`vivante`, `powervr`, `v3d`) report `GL_MAX_SAMPLES` 4
+with it.
 
 **Reading the counts.** Each run ends with `OUT/summary.txt`: the per-group
 table (Pass, Fail, NotSupported, ... per case group, `--by-group 3`) and the
