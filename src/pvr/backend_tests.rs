@@ -6224,8 +6224,8 @@ fn integer_targets_refuse_partial_masks_and_company() {
 
     /* the same RGBA8 + R32UI draw under the program of its mixed key is
      * drawn; under blending or a colour mask that keeps some channels (the
-     * mixed key carries neither) it is refused by name, and so are a mix
-     * past the pixel's four registers and an sRGB attachment in the mix */
+     * mixed key carries neither) it is refused by name, and so is an sRGB
+     * attachment in the mix */
     use super::super::target_keys::*;
     let mut fs = ShcShader::ZERO;
     fs.meta_off = SHC_NO_META;
@@ -6258,15 +6258,29 @@ fn integer_targets_refuse_partial_masks_and_company() {
     /* every channel off is the ISP's: nothing of the mask reaches the program */
     let off = GlesDraw { color_write: false, color_mask: 0, ..m };
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
-    for (why, formats) in [
-        (REFUSE_FOUR_REGISTERS, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]),
-        (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]),
-    ] {
+    {
+        let (why, formats) = (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
         let mut w = m;
         two_targets(&mut w, formats);
         assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
         assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
         assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
+    }
+    /* a mix past the pixel's four registers (RGBA8 beside RGBA32UI): the
+     * second attachment is stored to tile buffer 0 (`eot2_tb1`). Under
+     * another list's program the draw is refused; the program of its own
+     * mixed key, which spans RGBA8's one register and stores one target, is
+     * accepted, and one that stores nothing is not */
+    {
+        let mut w = m;
+        two_targets(&mut w, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]);
+        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(REFUSE_NOT_A_MIX));
+        assert_eq!(draw(&w), -util::ENOTSUP);
+        let key = super::super::target_keys::draw_mixed_key(&w).expect("a mix");
+        let own = ShcShader { blend_key: key, num_outputs: 1, num_tile_buffers: 1, ..fs };
+        assert_eq!(int_targets_drawn(&w, Some(&own)), Ok(()));
+        let stores_nothing = ShcShader { num_tile_buffers: 0, ..own };
+        assert_eq!(int_targets_drawn(&w, Some(&stores_nothing)), Err(REFUSE_NOT_A_MIX));
     }
     /* two RGBA32UI, one layout past the four registers: the second is
      * stored to a tile buffer (tests/pvr_int_spill.rs), so the list is

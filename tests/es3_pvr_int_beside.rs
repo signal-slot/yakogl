@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The draws of dEQP-GLES3 `fragment_out.random.*` with an integer colour
-//! attachment beside an attachment of another layout that the PowerVR back
-//! end still refuses, each with its framebuffer and the line it is refused
-//! with (plan #325 item mrt-frameload; RC1 and RC14 of
-//! docs/es3-cts-failures.md).
+//! attachment beside an attachment of another layout: the ones the PowerVR
+//! back end still refuses, each with its framebuffer and the line it is
+//! refused with, and the ones past the pixel's four output registers, which
+//! are drawn through tile buffers (plan #325 item mrt-frameload; RC1 and
+//! RC14 of docs/es3-cts-failures.md; issue #313).
 //!
-//! The lists are the cases a host run of `fragment_out.` ends with
+//! The lists are the cases a host run of `fragment_out.` ended with
 //! `glDrawElements: GL_INVALID_OPERATION` for (`GPU=powervr MODULE=gles3
 //! tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fragment_out.`, the CTS
 //! at 93bca01, HOST-ONLY): fourteen at three draw buffers, and twenty
 //! four-attachment ones that `backend::DRAW_TARGETS` 4 lets link (at three
 //! they fail at the link: an output location past the draw buffers). The
 //! run's fifteenth three-buffer case, random.65 (RGBA16F beside R8), has no
-//! integer attachment and is not here. None of the thirty-four is a defect
-//! of `pvr_backend_draw`'s own: each is refused for one of three reasons
-//! that the back end cannot lift alone, and this file pins which, so a list
-//! that changes its reason (or starts to be drawn) is seen:
+//! integer attachment and is not here. This file pins the answer of each, so
+//! a list that changes its reason (or starts to be drawn) is seen:
 //!
-//! - **The four output registers** (`REFUSE_FOUR_REGISTERS`): a BXS-4-64
-//!   pixel has four 32-bit output registers and the attachments' dwords do
-//!   not fit them in draw-buffer order (`mrt_layout::register_layout`
-//!   refuses the list with `OutputRegs`). The answer designed for such a
-//!   framebuffer is GL_FRAMEBUFFER_UNSUPPORTED from the GL core
-//!   (docs/notes/pvr-mrt4-budget.md, plan #368 item `pvr-budget-fb`), which
-//!   dEQP reads as NotSupported. `mrt_layout::layout` spills the
-//!   attachments that do not fit to tile buffers, each list with a captured
-//!   end-of-tile program (`eot3_tb`, `eot2_tb1`, `eot3_tb12`), and lists of
-//!   one integer layout are drawn that way (tests/pvr_int_spill.rs, issue
-//!   #313); these eleven are mixes, and the mixed key still has no layout
-//!   for a mix past the registers (`target_key::shc_mixed_out_layout`), so
-//!   no variant exists to draw with.
+//! - **The four output registers**: a BXS-4-64 pixel has four 32-bit output
+//!   registers and the attachments' dwords do not fit them in draw-buffer
+//!   order (`mrt_layout::register_layout` refuses the list with
+//!   `OutputRegs`). `mrt_layout::layout` spills the first attachment that
+//!   does not fit and every one after it to tile buffers, each list with a
+//!   captured end-of-tile program (`eot3_tb`, `eot2_tb1`, `eot3_tb12`).
+//!   Lists of one integer layout are drawn that way (tests/pvr_int_spill.rs)
+//!   and so are these eleven mixes: the mixed key has the same layout
+//!   (`target_key::shc_mixed_layout`), and the draw is accepted under the
+//!   variant of that key which spans the layout's registers and stores its
+//!   spilled attachments. Without that variant it is refused
+//!   (`REFUSE_NOT_A_MIX`), never drawn with another program's packing.
 //! - **SRGB8_ALPHA8 in a mix** (`REFUSE_SRGB`): the sRGB class has no slot
 //!   code in the mixed key (plan #368 item `pvr-srgb-mix`,
 //!   docs/notes/pvr-blend-multi.md section 3).
@@ -57,7 +55,7 @@ use yakogl::pvr::backend::{int_targets_drawn, surf_out_dwords};
 use yakogl::pvr::mrt_layout::{layout, register_layout, EotProgram, LayoutError};
 use yakogl::pvr::target_keys::*;
 use yakogl::shaderc::ShcShader;
-use yakogl::target_key::shc_mixed_out_layout;
+use yakogl::target_key::{shc_mixed_layout, shc_mixed_out_layout};
 
 /* The surfaces the GL core keeps dEQP's renderbuffers as
  * (`renderbuffer_surf_format`, src/gl/framebuffer.rs): GL_R8, GL_RG8,
@@ -157,19 +155,17 @@ const FOUR_IN_A_MIX: &[(u32, &[u8], bool)] = &[
 ];
 
 #[test]
-fn lists_past_the_four_output_registers_are_refused_by_the_budget() {
+fn lists_past_the_four_output_registers_spill_to_tile_buffers() {
     for &(case, fmts, spill) in PAST_FOUR_REGISTERS {
         let d = draw(fmts);
         let dw = dwords(fmts);
-        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-        /* the budget rule itself: the registers refuse the list */
+        /* the registers alone refuse the list */
         assert!(
             matches!(register_layout(&dw), Err(LayoutError::OutputRegs { .. })),
             "random.{case}: {dw:?} gives {:?}",
             register_layout(&dw)
         );
-        /* and what the tile buffers would make of it */
+        /* what the tile buffers make of it */
         let l = layout(&dw).unwrap_or_else(|e| panic!("random.{case}: {dw:?} gives {e:?}"));
         let with_tb = match (l.program, l.tile_buffers) {
             (EotProgram::Eot3Tb, 1) => Spill::Eot3Tb,
@@ -178,6 +174,28 @@ fn lists_past_the_four_output_registers_are_refused_by_the_budget() {
             other => panic!("random.{case}: {dw:?} gives {other:?}"),
         };
         assert_eq!(with_tb, spill, "random.{case}");
+        /* the mixed key's layout is the same one, and no register-only
+         * layout exists */
+        let (keys, n) = draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+        assert_eq!(n, fmts.len(), "random.{case}");
+        assert_eq!(shc_mixed_out_layout(&keys[..n]), None, "random.{case}");
+        let m = shc_mixed_layout(&keys[..n]).unwrap_or_else(|| panic!("random.{case}: no layout"));
+        assert_eq!((m.span, m.spilled), (l.output_regs, l.tile_buffers), "random.{case}");
+        /* drawn under the variant of its key that spans those registers
+         * and stores those attachments, and under no other program */
+        let mut fs = ShcShader::ZERO;
+        fs.blend_key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+        fs.num_outputs = m.span;
+        fs.num_tile_buffers = m.spilled;
+        assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()), "random.{case}");
+        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        let stores_fewer = ShcShader { num_tile_buffers: m.spilled - 1, ..fs };
+        assert_eq!(int_targets_drawn(&d, Some(&stores_fewer)), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        let spans_more = ShcShader { num_outputs: m.span + 1, ..fs };
+        assert_eq!(int_targets_drawn(&d, Some(&spans_more)), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        /* the key carries no blend and no colour mask: refused by name */
+        assert_eq!(int_targets_drawn(&GlesDraw { blend: true, ..d }, Some(&fs)), Err(REFUSE_MIX_BLEND));
+        assert_eq!(int_targets_drawn(&GlesDraw { color_mask: 0b0111, ..d }, Some(&fs)), Err(REFUSE_MIX_MASK));
     }
 }
 
