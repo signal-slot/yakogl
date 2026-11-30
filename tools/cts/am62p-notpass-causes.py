@@ -145,8 +145,10 @@ RULES = [
      "shader-failure-map.md 2 (output_types, int2_10_10_10)", "vertex attribute formats"),
 
     # --- rasterization quality warnings
-    ("QW-RAST", {QW}, r"^rasterization\.", None, "open",
-     "shader-failure-map.md 2", "projected interpolation / multisampled wide lines"),
+    ("QW-RAST", {QW}, r"^rasterization\.", None, "known",
+     "docs/notes/pvr-rasterization-qw.md",
+     "PowerVR line rules, accepted: 1 px lines take major-axis weights (dEQP QualityWarning); "
+     "4x wide lines stay the non-antialiased parallelogram (dEQP CompatibilityWarning)"),
 
     # --- NotSupported (texture-failure-map.md 3, backend-caps.md 3-4, srgb.md)
     ("NS-ASTC", {NS}, r"^texture\.(?:compressed\.astc|wrap\.astc_)", None, "known",
