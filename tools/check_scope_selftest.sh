@@ -161,6 +161,9 @@ want tests/mali_deqp_vsloop2.rs "mali treekey"
 want tests/mali_deqp_fsunif2.rs "mali treekey"
 want tests/mali_deqp_varyload.rs "mali treekey"
 want tests/mali_deqp_vsmix.rs "mali treekey"
+want tests/mali_deqp_fsunif4.rs "mali treekey"
+want tests/mali_deqp_irindex4.rs "mali treekey"
+want tests/mali_deqp_vsloop3.rs "mali treekey"
 want tools/mali/testdata/deqp_vsunif_x.expect.json mali
 want tools/mali/testdata/deqp_vsloop_x.expect.json mali
 want tools/mali/testdata/deqp_fsunif_x.expect.json mali
@@ -171,6 +174,9 @@ want tools/mali/testdata/deqp_vsloop2_x.expect.json mali
 want tools/mali/testdata/deqp_fsunif2_x.expect.json mali
 want tools/mali/testdata/deqp_varyload_x.expect.json mali
 want tools/mali/testdata/deqp_vsmix_x.expect.json mali
+want tools/mali/testdata/deqp_fsunif4_x.expect.json mali
+want tools/mali/testdata/deqp_irindex4_x.expect.json mali
+want tools/mali/testdata/deqp_vsloop3_x.expect.json mali
 want tests/mali_ref_selftest.rs "mali treekey"
 want tests/mali_ref/mod.rs "mali treekey"
 want tools/mali/testdata/deqp_colourpair_ck_lane.expect.json mali
