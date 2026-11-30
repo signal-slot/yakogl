@@ -154,8 +154,9 @@ struct pvr_render_frag_regs {
  * every firmware word is without the partial-render knob. With the knob a
  * filled block gives the 3D_PR its pbe_word and eot_pds_data (and both
  * commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is not
- * zero; pds_pr_bgnd is not written yet. Fixed-width fields with explicit
- * padding (120 bytes), mirrored by src/osal/render.rs and
+ * zero; pds_pr_bgnd is written only at a probe placement
+ * (pvr_render_pr_bgnd_placement), not by default. Fixed-width fields with
+ * explicit padding (120 bytes), mirrored by src/osal/render.rs and
  * driver/rust/src/gpu/pvr/render.rs. */
 struct pvr_render_frag_pr {
 	/* The SPM colour scratch the PR EOT stores the tiles to and the
@@ -314,6 +315,10 @@ extern bool pvr_render_fl_ready_pages;
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render").
  * Off until gl_test case 175 (refusehang) and glmark2 have run with it. */
 extern bool pvr_render_partial_render;
+/* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: a board probe under the
+ * partial-render knob, where the 3D_PR carries frag_pr.pds_pr_bgnd (0 none,
+ * the default; 1 placement A, dwords 64..69; 2 placement B, dwords 62..67). */
+extern uint32_t pvr_render_pr_bgnd_placement;
 /* Build the static end-of-tile PDS program for four PBE states
  * (PVR_RENDER_MAX_RT pairs) rather than PVR_RENDER_EOT_PDS_PAIRS (three).
  * The firmware runs that one program, at PVR_RENDER_EOT_PDS_CODE_OFF, for
