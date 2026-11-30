@@ -3,7 +3,8 @@
 //! Byte-compare of the Mali online compiler against the Mesa 26.2.1
 //! references `tools/mali/testdata/deqp_texmiscres_*` (plan #387, item
 //! texmiscres-refs, `docs/notes/mali-texmiscres-lowering.md`): the dEQP-GLES2
-//! shapes whose first refusal at the main tips `7183f671` and `14a8225c` is
+//! shapes whose first refusal at the tips `7183f671`, `14a8225c` and
+//! `f7b9a2229` (the last four references, drawn at that tip) is
 //! `MaliError::TexVertex`, `MaliError::TexKind` or `MaliError::FragCoordMediump`
 //! and that no `deqp_texmisc_*` or `deqp_fmaloc_*` reference covers. Every
 //! reference was drawn with `tools/mali/deqp_ref.sh --instrument shim` (Mesa
@@ -60,6 +61,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("tv_rnd_2d_ivec", TEXT_TV),
     ("tv_rnd_cube_ivec2", TEXT_TV),
     ("tv_rnd_cube_mixed", TEXT_TV),
+    /* drawn at f7b9a2229 (the note's section 2.2: the inflow after train 3c) */
+    ("tk_rnd_proj_sub_int", TEXT_TK),
+    ("tk_allf_proj_atan", TEXT_TK),
+    ("tk_rnd_bias_sum_dead_cubes", TEXT_TK),
+    ("fcm_rnd_exp_int_lanes", TEXT_FCM),
 ];
 
 const TEXT_TV: &str = "Valhall: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum, is not lowered yet";
@@ -93,6 +99,10 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("tv_rnd_2d_ivec", 41),
     ("tv_rnd_cube_ivec2", 36),
     ("tv_rnd_cube_mixed", 10),
+    ("tk_rnd_proj_sub_int", 15),
+    ("tk_allf_proj_atan", 45),
+    ("tk_rnd_bias_sum_dead_cubes", 22),
+    ("fcm_rnd_exp_int_lanes", 32),
 ];
 
 /// `shaders.conversions.vector_combine.bool_ivec2_to_vec3_fragment`: a three-lane fp16 harness of a bool lane and two `ftrunc` lanes (step 2, width 3).
@@ -254,6 +264,34 @@ fn tv_rnd_cube_ivec2() {
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_cube_mixed() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_mixed");
+}
+
+/// `shaders.random.texture.fragment.45`: `texture2DProj(a, vec3(e, d, c) - vec3(-3.25, true, b))`, fp32 differences beside an int uniform lane and a constant lane (step 3, computed coordinate).
+#[test]
+#[ignore = "refused; pinned by refusals_pinned"]
+fn tk_rnd_proj_sub_int() {
+    mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_sub_int");
+}
+
+/// `shaders.random.all_features.fragment.74`: `atan(texture2DProj(a, b))`, the projection of a varying read whole and Mesa's fp16 `atan` kernel on the four texel lanes (step 3, then the arithmetic family's `atan`).
+#[test]
+#[ignore = "refused; pinned by refusals_pinned"]
+fn tk_allf_proj_atan() {
+    mali_ref::assert_matches("deqp_texmiscres_tk_allf_proj_atan");
+}
+
+/// `shaders.random.texture.fragment.73`: two dead cube look-ups with a bias, then `texture2D(a, vec2(e, d) + c, b + float(b))`: an fp16 coordinate sum, the bias `b + b` in fp16 and the 8.8 pack (step 4).
+#[test]
+#[ignore = "refused; pinned by refusals_pinned"]
+fn tk_rnd_bias_sum_dead_cubes() {
+    mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_sum_dead_cubes");
+}
+
+/// `shaders.random.exponential.fragment.15`: `exp` of a vec4 of two `ftrunc` lanes and two zeros, refused at `alu16`'s catch-all (`Fexp2`, 4 lanes); Mesa's fp32 `FEXP` kernel per lane between fp16 words (TM2).
+#[test]
+#[ignore = "refused; pinned by refusals_pinned"]
+fn fcm_rnd_exp_int_lanes() {
+    mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_exp_int_lanes");
 }
 
 fn on_disk() -> Vec<String> {
