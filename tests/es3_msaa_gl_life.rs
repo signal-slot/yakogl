@@ -742,3 +742,44 @@ fn respecify_changes_the_gen_keeps_the_id() {
         prev = d.gen;
     }
 }
+
+/// (8) A 4x colour renderbuffer deleted while attached to a framebuffer that
+/// is not bound: ES 3.0 4.4.2.3 detaches from the bound framebuffer only, so
+/// the image stays, nothing is named gone, and a draw into that framebuffer
+/// carries the same id and gen. `attachment_gone` names the id once, when the
+/// framebuffer that held the image goes.
+#[test]
+fn delete_while_attached_to_unbound_fbo_keeps_the_id_until_the_fbo_goes() {
+    let _g = context_gone();
+    let mut fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    program();
+    let s = draw();
+    assert_eq!(s.samples, 4);
+    assert_ne!(s.id, 0);
+    assert_ne!(s.gen, 0);
+    GONE.lock().unwrap().clear();
+    /* the test deletes the name itself; Fbo's drop must not delete a reused one */
+    let rb = fbo.rbs.pop().unwrap();
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteRenderbuffers(1, &rb);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(GONE.lock().unwrap().is_empty(), "the framebuffer still holds the image: {:?}", GONE.lock().unwrap());
+    // SAFETY: a name this test made.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    let d = draw();
+    assert_eq!(d.samples, 4);
+    assert_eq!((d.id, d.gen), (s.id, s.gen), "the same image: the same id and gen");
+    assert_eq!((&d.ids, &d.gens), (&s.ids, &s.gens));
+    GONE.lock().unwrap().clear();
+    // SAFETY: names this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo.fb);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(*GONE.lock().unwrap(), vec![s.id], "freed with the framebuffer that held it");
+}
