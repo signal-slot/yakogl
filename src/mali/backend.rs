@@ -484,6 +484,12 @@ struct TargetKey {
     /// Colour targets 1.. of a draw of several, in order, `None` past the
     /// last ([`colour_targets`]): another set is another frame.
     more: [Option<SampleKey>; DRAW_TARGETS - 1],
+    /// `GlesDraw::target_id` / `target_gen`: the renderbuffer behind colour
+    /// target 0 and its storage generation (0 for the window, a texture or
+    /// an EGLImage). The sample store's key ([`sample_id`]); another
+    /// renderbuffer in the same memory is another target.
+    id: u32,
+    gen: u32,
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -577,18 +583,20 @@ const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, mem: OsalGpuMem::ZERO };
 /// back once a sample (the per-sample preload), not the resolved colour into
 /// all four (gl_test case 214 splitkick, issue #32).
 ///
-/// The slots are a [`MsaaStore`] keyed on the colour target's GPU address
-/// (`GlesDraw::target_gpu`, generation 0), the way the PowerVR keys its
-/// `MsStore`: the GL draw carries no attachment identity yet. The address
-/// alone is not the target, so the slot also keeps the target's layout
-/// ([`SampleKey`]: size, row stride, format), compared on every lookup; a
-/// slot of another layout is freed and made again. A slot stops being
-/// loadable ([`crate::msaa_store::Slot::mark_cleared`]) when a frame that
-/// does not keep its samples writes the address (a single-sample draw into
-/// the same memory), and goes when the memory is released
-/// ([`mali_texture_released`]: a deleted or respecified renderbuffer, whose
-/// new storage can come back at the same address) or its surface goes
-/// ([`mali_attachment_gone`]).
+/// The slots are a [`MsaaStore`] keyed on the renderbuffer behind the colour
+/// target, `(GlesDraw::target_id, target_gen)` ([`sample_id`]), so that a
+/// deleted or respecified renderbuffer never meets its old samples, whatever
+/// address its new storage gets; a target with no renderbuffer (the 4x
+/// window) keeps its address as the key, generation 0. The slot also keeps
+/// the target's layout ([`SampleKey`]: address, size, row stride, format),
+/// compared on every lookup; a slot of another layout is freed and made
+/// again. A slot stops being loadable
+/// ([`crate::msaa_store::Slot::mark_cleared`]) when a frame that does not
+/// keep its samples writes its memory (a single-sample draw into the same
+/// memory), and goes when its renderbuffer goes ([`mali_attachment_gone`]:
+/// deletion, respecification, a whole invalidate) or its surface goes; the
+/// release of the memory ([`mali_texture_released`]) frees any slot whose
+/// target overlaps it, a second guard.
 #[derive(Clone, Copy)]
 struct SampleMem {
     /// Four planes of the target (the OSAL keeps it until the kicks that
@@ -596,6 +604,18 @@ struct SampleMem {
     mem: OsalGpuMem,
     /// The target whose samples it holds.
     key: SampleKey,
+}
+
+/// The sample store's id and generation for target `key`: the renderbuffer's
+/// `(target_id, target_gen)` (`GlesDraw`, `ds_object_id(serial, false)`,
+/// below bit 30). A target with no renderbuffer (the window, id 0) keeps its
+/// address, tagged with bit 63 so that it never meets a renderbuffer id.
+fn sample_id(key: &TargetKey) -> (u64, u32) {
+    if key.id != 0 {
+        (u64::from(key.id), key.gen)
+    } else {
+        (1 << 63 | key.gpu, 0)
+    }
 }
 
 /// A slot that leaves the store: its memory back to the OSAL.
@@ -649,8 +669,8 @@ impl SampleKey {
 /// stride: 0x4000 for case 214's 64x64 RGB8, splitref section 4.2,
 /// [`msaa_hw::store_surface_stride`]), and whether it holds samples a frame
 /// loads ([`crate::msaa_store::Slot::needs_load`]). The slot is looked up by
-/// `t.gpu` and made when there is none; one kept for another layout at that
-/// address is freed first. None, so that the frame averages into the target
+/// [`sample_id`] and made when there is none; one kept for another layout
+/// or generation of that id is freed first. None, so that the frame averages into the target
 /// as without a store: the per-sample preload did not build at init (its
 /// line was logged), the target's rows are not a multiple of 64 bytes (the
 /// preload reads the store as a texture,
@@ -662,16 +682,17 @@ fn sample_store(g: &mut MaliState, key: &TargetKey, t: &frame::Target) -> Option
     }
     let plane = msaa_hw::store_surface_stride(t.row_stride, t.height)?;
     let want = SampleKey::of(key);
-    if g.samples.get(t.gpu).is_some_and(|s| s.handle.key != want) {
-        g.samples.gone(t.gpu, free_sample_mem);
+    let (id, gen) = sample_id(key);
+    if g.samples.get(id).is_some_and(|s| s.handle.key != want) {
+        g.samples.gone(id, free_sample_mem);
     }
     /* four planes of the target's rows: its row stride (a multiple of 64,
      * so of the texel's bytes) as the packed width */
     let bpp = t.format.bytes();
     let size = msaa_hw::sample_size(t.row_stride / bpp, t.height, bpp);
     let slot = g.samples.get_or_alloc(
-        t.gpu,
-        0,
+        id,
+        gen,
         size,
         |bytes| {
             let mut mem = OsalGpuMem::ZERO;
@@ -3064,6 +3085,8 @@ impl TargetKey {
             ds_w: d.ds_w,
             ds_h: d.ds_h,
             more,
+            id: d.target_id,
+            gen: d.target_gen,
         }
     }
 
@@ -3284,7 +3307,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
     if o.kept.is_some() {
-        if let Some(s) = g.samples.get(o.target.gpu).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
+        if let Some(s) = g.samples.get(sample_id(&o.key).0).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
             s.mark_stored();
         }
     }
@@ -3757,7 +3780,9 @@ fn end_open_for(g: &mut MaliState, why: &str) {
 /// A depth or stencil object is gone (deleted and held by no framebuffer,
 /// or its storage specified again): its planes hold nothing GL keeps
 /// (`ds_retention`). An open frame that uses it is ended first, so its
-/// draws run and its planes are recorded before they are forgotten.
+/// draws run and its planes are recorded before they are forgotten. The
+/// same id names a colour renderbuffer (`GlesDraw::target_id`): the slot
+/// of the sample store kept for it is freed ([`sample_store`]).
 pub extern "C" fn mali_attachment_gone(id: u32) {
     // SAFETY: as in `mali_init`.
     let g = unsafe { STATE.get() };
@@ -3773,9 +3798,16 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
     }
     /* a surface going names its own depth/stencil, `0x8000_0000 | page`
      * of its colour buffer (`backend::attachment_gone`): its samples go too
-     * (a surface's memory EGL frees without `texture_released`). A 4x
-     * renderbuffer's go with its storage ([`mali_texture_released`]) */
+     * (a surface's memory EGL frees without `texture_released`) */
     drop_samples(g, true, surface);
+    /* a colour renderbuffer going (`ds_object_id(serial, false)`, the
+     * `GlesDraw::target_id` form) frees its slot: an open frame that keeps
+     * its samples is ended first, so that its draws run into the slot before
+     * it goes (the OSAL keeps the memory until that kick completed) */
+    if g.open.is_some_and(|o| o.kept.is_some() && o.key.id == id) {
+        end_open_for(g, "its renderbuffer went");
+    }
+    g.samples.gone(u64::from(id), free_sample_mem);
     for p in g.planes.iter_mut().filter(|p| p.id == id) {
         *p = NO_PLANE;
     }
