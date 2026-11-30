@@ -368,7 +368,7 @@ fn read_type(r: &Row) -> GLenum {
     }
 }
 
-/// Clear attachment 0 with the four values and read the whole `w` x `w`.
+/// Clear attachment 0 with the four values (glClearBufferiv / uiv).
 fn clear_with(r: &Row, v: [GLint; 4]) {
     // SAFETY: four values.
     unsafe {
@@ -390,6 +390,7 @@ fn clear_reads_back_with_absent_channels_0_0_1() {
             assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{} {kind:?}", r.name);
             // a value that fits all widths, and one negative for the signed
             let v: [GLint; 4] = if r.signed { [-5, 6, 7, 8] } else { [5, 6, 7, 8] };
+            SEEN.lock().unwrap().clear();
             clear_with(&r, v);
             let mut px = vec![0xdead_beefu32; (f.w * f.w * 4) as usize];
             // SAFETY: room for w x w pixels of four 32-bit values.
@@ -397,6 +398,22 @@ fn clear_reads_back_with_absent_channels_0_0_1() {
                 glReadPixels(0, 0, f.w, f.w, GL_RGBA_INTEGER, read_type(&r), px.as_mut_ptr() as *mut c_void);
             }
             assert_eq!(err(), GL_NO_ERROR, "{} {kind:?}: read", r.name);
+            // the read flushed the clear, which reached the back end on the store's
+            // wide surface (four channels of the format's type and width)
+            let seen = SEEN.lock().unwrap().last().cloned();
+            let s = seen.unwrap_or_else(|| panic!("{} {kind:?}: the back end saw no clear", r.name));
+            assert_eq!(s.refused, None, "{} {kind:?}: the clear", r.name);
+            let t = s.targets[0];
+            assert_eq!((t.1, t.2), (f.w as u32, f.w as u32), "{} {kind:?}: the level's size", r.name);
+            let l = backend::gles_surf_int_layout(t.3)
+                .unwrap_or_else(|| panic!("{} {kind:?}: not an integer surface", r.name));
+            let own = backend::gles_surf_int_layout(r.surf).unwrap();
+            assert_eq!(
+                (l.bits, l.signed, l.channels),
+                (own.bits, own.signed, 4),
+                "{} {kind:?}: the wide store",
+                r.name
+            );
             let want = [v[0] as u32, if r.channels == 2 { v[1] as u32 } else { 0 }, 0, 1];
             for (n, p) in px.chunks(4).enumerate() {
                 assert_eq!(p, want, "{} {kind:?}: pixel {n}", r.name);
@@ -452,7 +469,8 @@ fn wrong_format_or_type_is_invalid_operation() {
     }
 }
 
-/// Upload distinct texels, then read a 3 x 2 rectangle at (2, 3): the wide
+/// Upload distinct texels, then read a w/2 x 2 rectangle at (w/4, w/2 + 1)
+/// (4 x 2 at (2, 5) of 8 x 8; 2 x 1 at (1, 3) of level 1's 4 x 4): the wide
 /// store's row stride and pixel size decide whether the right texels come back.
 #[test]
 fn sub_rectangle_at_an_offset_reads_the_right_texels() {
