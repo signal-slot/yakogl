@@ -840,8 +840,10 @@ nothing cannot show the fix), `tests/es3_tex_filtering.rs` pins the binds.
 The V3D fills both (`18027de1`): `tmu_swizzle` composes the format's swizzle
 with `GlesTextureBind::swizzle` into the texture shader state, and
 `sampler().wrap_r` is `wrap(b.wrap_r)`; unit tests in `src/v3d/texture.rs`.
-Left, each a back-end site: PowerVR `build_tex_desc` (`swiz0..3`,
-`addrmode_w`; 3D itself is RC15), GC7000UL `texdesc_swizzle_*` and
+The PowerVR fills both (`2df189df`): `compose_tex_swizzle` composes the
+format's swizzle with the bind's into the texture state's `swiz0..3`, and
+`wrap_r` reaches `addrmode_w` of the native 3D texture (`tests/es3_pvr_swizzle.rs`;
+3D itself is RC15). Left, each a back-end site: GC7000UL `texdesc_swizzle_*` and
 `samp_wwrap`, plus V3D 3D sampling (the 3D look-up is fixed on the host, G6:
 `functional.samplers` 42 / 42 pass at `26d1c4a2`, HOST-ONLY; 32 V3D draws of
 `shaders.texture_functions.texture{,proj}grad{,offset}.*sampler3d_*` still answer
