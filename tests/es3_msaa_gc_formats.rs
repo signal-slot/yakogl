@@ -19,6 +19,14 @@
 //! board-unverified part is the same as in es3_msaa_gc.rs: the GPU model
 //! stands in for the PE and the RS.
 //!
+//! One format fails today: SRGB8_ALPHA8 reads red as blue after the
+//! resolve (the GL core reads the sRGB renderbuffer as R,G,B,A while the
+//! back end stores it A8R8G8B8). It is pinned
+//! (`pin_srgb_red_reads_back_blue_today`) beside an ignored expected test
+//! (`srgb_red_reads_back_as_red`); the other sRGB tests draw green, which a
+//! red/blue swap leaves alone. Every test needs `msaa-fbo`; without it the
+//! file has no tests.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_formats
 //! ```
@@ -684,19 +692,16 @@ const HALF_EDGE_X: f32 = 8.5 / SIZE as f32 * 2.0 - 1.0;
 
 /// The pixel `[r, g, b, a]` lies within one step of `want` on each channel
 /// (the RS's rounding of an average of two is a board fact).
-
 fn near(got: [u8; 4], want: [u8; 4]) -> bool {
     got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)
 }
 
 /// Queue the layers the next 4x draws write (module doc, the GPU model).
-
 fn expect_layers(layers: impl IntoIterator<Item = Layer>) {
     with_platform(|p| p.layers.extend(layers));
 }
 
 /// Every sample in `rgba`.
-
 fn all(rgba: [u8; 4]) -> Layer {
     Layer::Paint(Box::new(move |_, _| Some(rgba)))
 }
@@ -704,13 +709,11 @@ fn all(rgba: [u8; 4]) -> Layer {
 /// The samples of the quad `[-1, HALF_EDGE_X]`: sample columns 0..=16, pixel
 /// 8's left two samples (the edge at pixel 8.5 puts sample column 16, centre
 /// 8.25, inside and column 17, centre 8.75, outside).
-
 fn left_half_edge(rgba: [u8; 4]) -> Layer {
     Layer::Paint(Box::new(move |sx, _| (sx <= 16).then_some(rgba)))
 }
 
 /// The samples of the quad `[HALF_EDGE_X, 1]`: sample columns 17 and on.
-
 fn right_half_edge(rgba: [u8; 4]) -> Layer {
     Layer::Paint(Box::new(move |sx, _| (sx >= 17).then_some(rgba)))
 }
@@ -723,7 +726,6 @@ const BLACK8: [u8; 4] = [0, 0, 0, 255];
 
 /// The draws into a 4x scratch since `mark` (their scratch addresses), and
 /// whether every queued layer was taken.
-
 fn ms_draws_since(mark: usize) -> Vec<u64> {
     // SAFETY: a plain GL call.
     unsafe { glFinish() };
@@ -743,17 +745,19 @@ fn ms_draws() -> usize {
 /* ---- the formats -------------------------------------------------------------- */
 
 /// Each colour-renderable sized format, the surface the GL core stores it in
-/// (`GlesDraw::targets[0].1`), and the per-channel step of its precision: a
-/// colour sent through the format reads back within one step (RGB565's green
-/// has 6 bits, 4 per 8-bit step at the worst; RGBA4 steps by 17).
-const FORMATS: [(GLenum, &str, u8, u8); 7] = [
-    (GL_RGBA8, "RGBA8", GLES_SURF_RGBA8888, 1),
-    (GL_RGB8, "RGB8", GLES_SURF_RGBA8888, 1),
-    (GL_RGB565, "RGB565", GLES_SURF_RGBA8888, 8),
-    (GL_RGBA4, "RGBA4", GLES_SURF_RGBA8888, 17),
-    (GL_RGB5_A1, "RGB5_A1", GLES_SURF_RGBA8888, 128),
-    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGBA8888, 1),
-    (GL_SRGB8_ALPHA8, "SRGB8_ALPHA8", GLES_SURF_SRGB8_A8, 1),
+/// (`GlesDraw::targets[0].1`), and the per-channel tolerance of its
+/// precision in 8-bit steps, R,G,B,A: one step of the format's own channel
+/// (`ceil(255 / (2^bits - 1))`, 9 for 5 bits, 5 for 6, 17 for 4, 85 for the
+/// 2-bit alpha, 255 for the 1-bit alpha), at least 1 for the RS's rounding of
+/// an average (es3_msaa_gc.rs `near`).
+const FORMATS: [(GLenum, &str, u8, [u8; 4]); 7] = [
+    (GL_RGBA8, "RGBA8", GLES_SURF_RGBA8888, [1, 1, 1, 1]),
+    (GL_RGB8, "RGB8", GLES_SURF_RGBA8888, [1, 1, 1, 0]),
+    (GL_RGB565, "RGB565", GLES_SURF_RGBA8888, [9, 5, 9, 0]),
+    (GL_RGBA4, "RGBA4", GLES_SURF_RGBA8888, [17, 17, 17, 17]),
+    (GL_RGB5_A1, "RGB5_A1", GLES_SURF_RGBA8888, [9, 9, 9, 255]),
+    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGBA8888, [1, 1, 1, 85]),
+    (GL_SRGB8_ALPHA8, "SRGB8_ALPHA8", GLES_SURF_SRGB8_A8, [1, 1, 1, 1]),
 ];
 
 /// The colour a format's tests draw, float and bytes: red, but green for
@@ -787,8 +791,8 @@ fn resolve_into(read: &Fbo, format: GLenum) -> (GLenum, Fbo) {
     (e, dst)
 }
 
-fn within(got: [u8; 4], want: [u8; 4], step: u8) -> bool {
-    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= step)
+fn within(got: [u8; 4], want: [u8; 4], step: [u8; 4]) -> bool {
+    (0..4).all(|i| got[i].abs_diff(want[i]) <= step[i])
 }
 
 /// The expected readback of `rgba` in a format: alpha is 1 where the format
@@ -873,7 +877,7 @@ fn every_format_averages_a_half_covered_edge() {
                 within(
                     edge,
                     expected(name, [c8[0] / 2 + c8[0] % 2, c8[1] / 2 + c8[1] % 2, c8[2] / 2 + c8[2] % 2, 255]),
-                    step.max(1)
+                    step
                 ),
                 "{name}: edge {edge:?}"
             );
@@ -906,23 +910,38 @@ fn integer_formats_report_no_samples_and_refuse_storage() {
     });
 }
 
-/// Red into a 4x SRGB8_ALPHA8 FBO reads back as red. Today it reads blue:
-/// the GPU model of es3_msaa_gc.rs stores every 4x draw as B,G,R,A (the PE's
-/// RGBA8888 rule, `rt_rgba8888_is_bgra`) while the GL core reads an sRGB
-/// surface as R,G,B,A (`gl/blit.rs`: only RGBA8888 and XRGB8888 are BGRA).
-/// Whether the board's PE writes the sRGB format in RGBA order, or the
-/// back end swaps red and blue for it, is unverified (GC7000UL board check,
-/// note (f3)); the owner is the Vivante back end or this model, by that fact.
+/// Red drawn into a 4x SRGB8_ALPHA8 FBO and resolved into a 1x one.
+fn srgb_red_resolved() -> [u8; 4] {
+    let fbo = framebuffer_of(4, GL_SRGB8_ALPHA8, None).unwrap();
+    with_platform(|p| p.layers.extend([all(BLACK8), all(RED8)]));
+    clear(BLACK);
+    assert_eq!(draw(RED).samples, 4);
+    let (e, _dst) = resolve_into(&fbo, GL_SRGB8_ALPHA8);
+    assert_eq!(e, GL_NO_ERROR);
+    pixel(8)
+}
+
+/// Pin of today: red into a 4x SRGB8_ALPHA8 FBO reads back blue. The back
+/// end draws an sRGB target as A8R8G8B8 (`vivante/backend.rs`
+/// `pe_color_format`, its default arm), so the samples, and the RS resolve
+/// of them (`msaa_hw/gc.rs` `rs_resolve_format_of_surface`, also A8R8G8B8),
+/// lie B,G,R,A, as the GPU model writes them. The GL core reads a
+/// renderbuffer as B,G,R,A only when its surface is RGBA8888
+/// (`gl/blit.rs`, the renderbuffer arm of the attachment image:
+/// `surf == GLES_SURF_RGBA8888 && rt_rgba8888_is_bgra()`), so the sRGB
+/// bytes are taken as R,G,B,A and red and blue trade places.
 #[test]
-#[ignore = "an sRGB 4x FBO's red/blue order: the GPU model stores B,G,R,A, the GL core reads R,G,B,A; board-unverified (es3-msaa-renderbuffers.md (f3))"]
+fn pin_srgb_red_reads_back_blue_today() {
+    on_gc7000(|| assert_eq!(srgb_red_resolved(), [0, 0, 255, 255]));
+}
+
+/// Expected: red into a 4x SRGB8_ALPHA8 FBO reads back as red. Owner: the
+/// GL core's read of an sRGB renderbuffer on a back end whose PE stores
+/// B,G,R,A (`gl/blit.rs`, see [`pin_srgb_red_reads_back_blue_today`]); or
+/// the Vivante back end, if the board's PE stores the sRGB format R,G,B,A
+/// after all (GC7000UL board check, es3-msaa-renderbuffers.md (f3)).
+#[test]
+#[ignore = "GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue"]
 fn srgb_red_reads_back_as_red() {
-    on_gc7000(|| {
-        let fbo = framebuffer_of(4, GL_SRGB8_ALPHA8, None).unwrap();
-        with_platform(|p| p.layers.extend([all(BLACK8), all(RED8)]));
-        clear(BLACK);
-        assert_eq!(draw(RED).samples, 4);
-        let (e, _dst) = resolve_into(&fbo, GL_SRGB8_ALPHA8);
-        assert_eq!(e, GL_NO_ERROR);
-        assert_eq!(pixel(8), RED8);
-    });
+    on_gc7000(|| assert_eq!(srgb_red_resolved(), RED8));
 }
