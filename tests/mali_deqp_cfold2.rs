@@ -42,9 +42,11 @@
 //! moves `zero_operand_inot`, `random_mixed_icmp`, `random_mixed_inot`,
 //! `const_other_inot` and `const_other_iabs` to their next refusal;
 //! `zero_operand_icmp` compiles and differs by the vertex walk's fp32
-//! mediump sums ([`DIFFERS`]); `const_call_transcendental_atan` keeps the
-//! refusal (its `iand` is left unfolded: the folded `atan` is not Mesa's
-//! `atanf`, step B). Every other test is ignored
+//! mediump sums ([`DIFFERS`]); `const_call_transcendental_log2`, `_pow`
+//! and `_atan` are byte-equal since the fragment walk folds a libm call of
+//! constants once at fp32, as the GLSL front end does (`nir_fs.rs`
+//! `libm_call` and the `atan_sign` arm; `docs/notes/mali-deqp-constop.md`,
+//! "The libm calls of constants"). Every other test is ignored
 //! with its refusal quoted; the lowering removes the `ignore`, moves the name
 //! from `REFUSALS` to `MATCHED` in the same commit. `refusals_pinned` runs
 //! now: it asserts each ignored reference's exact current refusal, that each
@@ -57,22 +59,25 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-macro_rules! cfold_ref {
-    ($($test:ident => $name:literal,)*) => {
-        $(
-            #[test]
-            #[ignore = "refused: a constant operation on or to a value that is not a finite normal float"]
-            fn $test() {
-                mali_ref::assert_matches($name);
-            }
-        )*
-    };
+/// `log2(float(100.0))`: the GLSL front end's `log2f` of the constant
+/// (`nir_fs.rs` `libm_call`), the compare against the uniform left.
+#[test]
+fn cfold2_const_call_transcendental_log2() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_log2");
 }
 
-cfold_ref! {
-    cfold2_const_call_transcendental_log2 => "deqp_cfold2_const_call_transcendental_log2",
-    cfold2_const_call_transcendental_pow => "deqp_cfold2_const_call_transcendental_pow",
-    cfold2_const_call_transcendental_atan => "deqp_cfold2_const_call_transcendental_atan",
+/// `pow(1.7, 3.5)`: one `powf` (0x40ccfc0f), not our expansion's `exp2`,
+/// `fmul` and `log2` folded op by op (0x40ccfc0e).
+#[test]
+fn cfold2_const_call_transcendental_pow() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_pow");
+}
+
+/// `atan(2.0)`: `atanf` at the sign fix-up (0x3f8db70d), not the
+/// polynomial folded op by op (0x3f8db716).
+#[test]
+fn cfold2_const_call_transcendental_atan() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_atan");
 }
 
 /// The unrolled counter's compares fold and the selects of `arr[i]` with
@@ -196,9 +201,6 @@ fn cfold2_random_mixed_rcp16() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_rcp16");
 }
 
-/// `MaliError::ConstantFold`.
-const CONSTANT_FOLD: &str = "a constant operation on or to a value that is not a finite normal float";
-
 /// The next refusals of the references whose constants fold (step A).
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
 const CONSTANT_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
@@ -212,9 +214,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_cfold2_random_mixed_rsq_inf", ARITH),
     ("deqp_cfold2_const_other_inot", CONSTANT_PRODUCT),
     ("deqp_cfold2_const_other_iabs", "an integer or boolean value"),
-    ("deqp_cfold2_const_call_transcendental_log2", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_transcendental_pow", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_transcendental_atan", CONSTANT_FOLD),
 ];
 
 /// The references that compile byte-equal (their tests run).
@@ -227,6 +226,10 @@ const MATCHED: &[&str] = &[
     "deqp_cfold2_zero_operand_rcp16",
     "deqp_cfold2_const_other_rcp16",
     "deqp_cfold2_random_mixed_rcp16",
+    /* the libm calls of constants, folded once at fp32 (`libm_call`) */
+    "deqp_cfold2_const_call_transcendental_log2",
+    "deqp_cfold2_const_call_transcendental_pow",
+    "deqp_cfold2_const_call_transcendental_atan",
 ];
 
 /// The references that compile with other words than Mesa's:

@@ -101,6 +101,11 @@ const LOWERED: &[&str] = &[
      * `e1`'s (nir_fs.rs `swapped_compares`), `1.0 / (e1 - e0)` one
      * `FRCP.f16` of the computed lane */
     "op_common_smoothstep_fs_mediump",
+    /* a libm call of a constant in a highp fragment shader, folded once at
+     * fp32 as the GLSL front end does (`nir_fs.rs` `libm_call`; 8 cases of
+     * shaders.constant_expressions.builtin_functions.exponential
+     * .exp2_float_fragment) */
+    "constexpr_fexp2_fs_highp",
 ];
 
 /// The references that compile with other words than Mesa's. None yet.
@@ -147,8 +152,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("constexpr_fcos_fs_highp", ARITH),
     /* constexpr.fcos vs highp: 4 cases of shaders.constant_expressions.builtin_functions.trigonometry.cos_float_vertex */
     ("constexpr_fcos_vs_highp", ARITH),
-    /* constexpr.fexp2 fs highp: 8 cases of shaders.constant_expressions.builtin_functions.exponential.exp2_float_fragment */
-    ("constexpr_fexp2_fs_highp", ARITH),
     /* constexpr.fexp2 vs highp: 8 cases of shaders.constant_expressions.builtin_functions.exponential.exp2_float_vertex */
     ("constexpr_fexp2_vs_highp", ARITH),
     /* constexpr.flog2 vs highp: 12 cases of shaders.constant_expressions.builtin_functions.exponential.log2_float_vertex */
@@ -409,8 +412,9 @@ fn constexpr_fcos_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fcos_vs_highp");
 }
 
+/// `exp2(float(6.7))` folded once by the GLSL front end's `exp2f`
+/// (`nir_fs.rs` `libm_call`): byte-equal.
 #[test]
-#[ignore = "refused: arith (constexpr.fexp2, fs, highp; 8 cases)"]
 fn constexpr_fexp2_fs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fexp2_fs_highp");
 }
