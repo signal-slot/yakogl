@@ -45,32 +45,41 @@ causes, not the results of a session.
 
 Re-measured at `14a8225c1` (main, 2026-11-29; `tests/mali_glmark2_corpus.rs` over the corpus, 69 shaders, 52 compile, 31 programs link, equal to `tests/fixtures/mali_glmark2_verdicts.txt`, and equal to those at `5a24fedb`; host only, glmark2 `22c527cb`,
 `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
-all 33 scenes). `clean` = every shader compiles; that says nothing about the
+all 33 scenes), then moved by plan #367's lower-train-3 (made on main `61b58efbd`, measured again on `5b63925e1`,
+2026-11-30): rows 7, 8, 10, 21, 22 and 24 below are the fixture's lines
+after it, checked with `tests/mali_glmark2_corpus.rs` against a corpus
+generated at that commit (69 shaders, 57 compile, 36 of 36 pairs link; the
+harness run with the Mali library was not repeated). `clean` = every shader compiles; that says nothing about the
 picture. The codes are section 2's. A stage gives its first refusal only.
 
 | # | scene | verdict | first refusal per shader |
 |---|---|---|---|
-| 0-6, 9, 12-19 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer` | **clean** | — |
-| 7 | `shading:shading=phong` | refused | FS `8a64` `ARITH_CONST` |
-| 8 | `shading:shading=cel` | refused | FS `fea0` `ARITH_CONST` |
-| 10 | `bump:bump-render=normals` | refused | FS `487d` `TEX_SWIZZLE` |
+| 0-6, 9, 10, 12-19 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer` | **clean** | — |
+| 7 | `shading:shading=phong` | refused | FS `8a64` `FRAGCOLOR_LANE` |
+| 8 | `shading:shading=cel` | refused | FS `fea0` `FS_OPERAND` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
 | 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
-| 21 | `jellyfish` | refused | VS `08a2` `ARITH_CONST` |
-| 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26`, `e043`, `bdfd`, `bbba`, `8c86` `TEX_MULTI` |
+| 21 | `jellyfish` | refused | VS `08a2` `ALGEBRAIC_FORM` |
+| 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26` `TEX_MULTI` |
 | 23 | `shadow` | refused | FS `cf4b` `FRAGCOLOR_LANE` |
-| 24 | `refract` | refused | FS `3fae` `ARITH_CONST` |
+| 24 | `refract` | refused | FS `3fae` `TEX_MULTI` |
 | 25-31 | `conditionals`, `function`, `loop` (all but 32) | **clean** | — |
 | 32 | `loop:…:fragment-uniform=true` | refused | FS `3678` `LOOP_FP16` |
 
-**Compile-clean (23)**: 0-6, 9, 12-19, 25-31. **Refused (10)**: 7, 8, 10, 11,
-20, 21, 22, 23, 24, 32. Against the measurement at `b08baac7` (16 clean)
-scenes 2, 3, 4, 6, 9, 12 and 29 moved to clean (`NONFINITE_CONST`,
-`TEX_COORD`, the `3c3d` look-up and `FRAGCOORD_FP16` are lowered); scene 10's
-refusal is now `TEX_SWIZZLE`, 11's `TEX_MULTI`, 20's `FS_OPERAND`, 23's
-`FRAGCOLOR_LANE`; no shader moved back. In the glmark2 run the nine refused
-scenes other than terrain end with exit status 3 at `Failed to add fragment
-shader` (`vertex` for 21); terrain gets past its refusals and ends with exit status 139 (SIGSEGV in glmark2 itself) with no scene-end line.
+**Compile-clean (24)**: 0-6, 9, 10, 12-19, 25-31. **Refused (9)**: 7, 8, 11,
+20, 21, 22, 23, 24, 32. Lower-train-3 moved scene 10 to clean (`487d`,
+`docs/notes/mali-tex-swizzle.md`), lowered `ARITH_CONST` in all four of its
+shaders (`8a64`, `fea0`, `3fae`, `08a2`: each now stops at the next family,
+above) and terrain's four tilt-shift shaders (`e043`, `bdfd`, `bbba`,
+`8c86`, `docs/notes/mali-tilt-shift.md`); no shader moved back. At `5a24fedb`
+(23 clean), against the measurement at `b08baac7` (16 clean), scenes 2, 3,
+4, 6, 9, 12 and 29 had moved to clean (`NONFINITE_CONST`, `TEX_COORD`, the
+`3c3d` look-up and `FRAGCOORD_FP16` are lowered) and the refusals of 11, 20
+and 23 had become `TEX_MULTI`, `FS_OPERAND` and `FRAGCOLOR_LANE`. In the
+glmark2 run at `5a24fedb` the nine refused scenes other than terrain (then
+7, 8, 10, 11, 20, 21, 23, 24, 32) ended with exit status 3 at `Failed to add
+fragment shader` (`vertex` for 21); terrain got past its refusals and ended
+with exit status 139 (SIGSEGV in glmark2 itself) with no scene-end line.
 
 ## 2. The causes still open
 
@@ -81,18 +90,17 @@ later one).
 
 | code | message (start) | shaders | scenes | alone |
 |---|---|---|---|---:|
-| `ARITH_CONST` | a constant product in a shape Mesa's algebraic rules move or fold | FS `8a64` `fea0` `3fae`; VS `08a2` | 7, 8, 21, 24 | 3 (7, 8, 24) |
-| `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `e043` `bdfd` `bbba` `8c86` | 11, 22 | 1 (11) |
-| `TEX_SWIZZLE` | a texture result's lanes other than its own pairs in order | FS `487d` | 10 | 1 |
-| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `c565` | 20 | 0 (with `1aca`) |
-| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `cf4b` `1aca` | 20, 23 | 1 (23) |
+| `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `3fae` | 11, 22, 24 | 2 (11, 24) |
+| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `8a64` `cf4b` `1aca` | 7, 20, 23 | 2 (7, 23) |
+| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `fea0` `c565` | 8, 20 | 1 (8; 20 with `1aca`) |
+| `ALGEBRAIC_FORM` | a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) | VS `08a2` | 21 | 1 |
 | `LOOP_FP16` | a loop Mesa keeps (a run-time bound) in a mediump fragment shader | FS `3678` | 32 | 1 |
 | `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
 
 Order of scenes unblocked (greedy, arithmetic of the table, not a
-measurement): `ARITH_CONST` 7, 8, 24 (26 clean); `TEX_MULTI` 11 (27);
-`TEX_SWIZZLE` 10 (28); `FRAGCOLOR_LANE` 23 (29); `FRAGCOLOR_LANE` + `FS_OPERAND` 20 (30);
-`LOOP_FP16` 32 (31); then 21 (`08a2`) and 22 (`ARITH` and `TEX_MULTI`) for 33.
+measurement): `TEX_MULTI` 11, 24 (26 clean); `FRAGCOLOR_LANE` 7, 23 (28);
+`FS_OPERAND` 8 and, with `FRAGCOLOR_LANE`, 20 (30); `ALGEBRAIC_FORM` 21 (31);
+`LOOP_FP16` 32 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
 
 ## 3. What the host harness shows past the compiler
 
@@ -115,7 +123,8 @@ From the all-scenes run at `eacc70f5` (section "How it was made"):
   an unlinked program, not a defect of the GL core.
 - **terrain (22) crashes in glmark2 itself** (SIGSEGV, rc 139, no scene-end
   line) after seven fragment shaders are refused (`1637`, `c549`, `4d26`
-  `ARITH`; `e043`, `bdfd`, `bbba`, `8c86` `TEX_MULTI`). In
+  `ARITH`; `e043`, `bdfd`, `bbba`, `8c86` `TEX_MULTI`; since lower-train-3
+  only `1637`, `c549` and `4d26` are, section 1). In
   `TerrainRenderer::init_program()` (`src/scene-terrain/terrain-renderer.cpp`)
   `if (!Scene::load_shaders_from_strings(...)) return;` goes on with the
   unlinked program, and `TerrainRenderer::render` reaches

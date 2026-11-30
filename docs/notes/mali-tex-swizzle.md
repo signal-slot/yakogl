@@ -35,6 +35,8 @@ graph, and `Word::Tex` of a highp shader's colour.
 | gm2_texswz_4 | `t.wzyx`, highp | the same in the highp colour: `Word::TexSwapped`; ATEST on the high lane of the second word, the look-up word's low half | `ATEST .. r0.h0`, `IADD.v2u16 r1, r1^.h10`, `IADD.v2u16 r2, r0^.h10`, two `MOV.i32` | `word_of`, the highp store |
 | gm2_texswz_5 | `mix(a, b, 1.0 - c)` of three look-ups, mediump (terrain's blend shape) | productions `(Tex, NegSrc)` and `(Tex, FmaC)` | `FADD.v2f16 r0, 0x3C000000.h11, r0.neg`, `FADD.v2f16 r4, r4^, r2.neg`, `FMA.v2f16 r0, r0^, r4^, r2^` | `ADMITTED` (tests.rs population) |
 | gm2_texswz_6 | `g = dot(c.rgb, k)`, `vec4(g, g, g, c.a)`, mediump (terrain fs d697) | a word of a computed lane then a texel alone: `Leaf::Pack { x: g, y: TexLane(j, 3) }`; ATEST on the texel's half | `FMA.v2f16` chain of `r1.h00`, `r0.h11`, `r0.h00`; `ATEST .. r1.h1`; `IADD.v2u16 r2, r0.h00`; `MKVEC.v2i16 r1, r0^.h0, r1^.h1` | `vectorise` arm after `mixed_word` |
+| gm2_texswz_7 | `u_m * vec4(t.xyz * 2.0 - 1.0, 1.0)`, mediump (bump fs 487d's normal) | one lane of a vector operation on texels in both lanes of a column's product: the pair (`n.x`, `n.x`) went down to (`t.x`, `t.x`), `TexLanes`. Now `vectorise` reads it as [`Leaf::Part`] of the operation's x, y pair (`lane_tree`; `texel_op`), z an operation of its own placed after that pair | `FMA.v2f16.discard r0, r0^, 0x40000000.h11, 0x3C000000.neg.h11`, `FMA.v2f16 r1, r1^.h00, ..`, then `FMA.v2f16 r2, u2.w0, r0.h11, u2.w1` per column | `vectorise` `a == b` arm, `lane_tree` place |
+| gm2_texswz_8 | 487d's lighting: `normalize` of that product, `max(dot(n, L), 0.0)`, `pow(max(dot(n, H), 0.0), 100.0)`, mediump | as case 7; words 0..16 are Mesa's | from word 17 Mesa computes `(n.z * L.z) * rsq` (nir_opt_algebraic.py:2394), we compute `(n.z * rsq) * L.z`: 46 words against 44 | lower-constprod-rest (as gm2_nonfin_1) |
 
 ## 2. Rules kept narrow
 
@@ -54,6 +56,22 @@ stays (`tests/mali_tex_swizzle.rs`
   `MixedPrecision`.
 
 ## 3. glmark2
+
+proto-scene10-487d: with cases 7 and 8, bump fs 487d (scene 10, `bump:bump-render=normals`) compiles, and scene 10
+becomes compile-clean: 24 of 33 scenes (`tests/mali_glmark2_corpus.rs`, 53 of 69 shaders, 32 of 32 pairs linked).
+`tools/mali/corpus-verdicts.txt` does not move. The rest of this section is lower-tex-swizzle's measurement.
+
+**gm2_fsarith_6 compiles and is not Mesa's bytes** (lower-train-3 step 3). It is 487d's shape with
+uniform light vectors (plan #367 ref-fs-arith-lit), refused at `TexLanes` before this step. Our 55 words
+against Mesa's 54 are the same instructions with the same operands, in the same order, except where three
+constants come from: the look-up's descriptor word `0x20001800`, `pow`'s exponent 100.0 and its scale 24
+are FAU words in Mesa (`MOV.i32 r2, u8.w0`; `MOV.i32 r3, u9.w0`; `FMA_RSCALE.f32 r1, u8.w1, ..`) and
+immediates here (`IADD_IMM.i32 r2, 0x0, #0x20001800`; `#0x42C80000`; `#0x18`, one word more, because Mesa
+reads the exponent from the FAU as the `FMA_RSCALE`'s operand). The two colour factors that are FAU words
+on both sides sit at other slots for it (`u8.w0`, `u8.w1` against Mesa's `u9.w1`, `u10.w0`). The values
+computed are the same bit for bit. Which constants Mesa pushes beside a shader's uniforms is not
+transcribed for this shape: gm2_texswz_8, the same shader with constant light vectors, has them as our
+compiler has them. `tests/mali_487d.rs` pins the word counts and the first differing word (1). No owner.
 
 With the change, `tests/mali_glmark2_corpus.rs` (corpus of
 `tools/hostharness/glmark2/run.sh`, glmark2 22c527cb) moves terrain fs d697

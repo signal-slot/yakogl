@@ -13,6 +13,15 @@ their lines at `56b5878a` (the `nir.rs` guard moved from :2628 to :2634;
 `glsl.rs` and `mod.rs` did not change). The case counts are those of
 `6e9e515c` and were not measured again.
 
+**Since plan #367 lower-train-3 (step 2):** the F3 fold (`fmul(#a, fmul(b,
+#c))` → `fmul(fmul(a, c), b)` at fp32) is in `Nir::alu`, guarded to shaders
+with no 16-bit tree and no exact arithmetic (`Nir::medium_build`,
+`exact_build`). `attrib_mat4` is byte-equal and in `LOWERED`
+(tests/mali_deqp_vscprod.rs); the other 13 references keep their refusal.
+The guard is where this note's steps take over: each mediump or invariant
+form needs its own byte-compare before the guard narrows
+(mali-constprod-lowering.md section 9.1).
+
 The text is `MaliError::ArithConstant` (`src/shaderc/online/mali/mod.rs:461`):
 "a constant product in a shape Mesa's algebraic rules move or fold (a
 constant times a product with a constant, a negation of a negation, a
