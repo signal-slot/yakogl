@@ -283,22 +283,24 @@ Totals: 18 + 4 + 9 + 2 + 6 + 1 + 23 + 8 + 6 + 1 + 6 + 0 = **84**.
 
 `tests/mali_deqp_mixres.rs` (features `--no-default-features --features
 host-test,gpu-mali,shaderc-online,no-shader-table`). Each reference has
-an `assert_matches` test: the four byte-equal at the tip (`hp_mat3_add`,
-`hp_mat4_sub`, `hp_mat2_div`, `hp_mat4_div`) run as plain tests, the 22
-others are `#[ignore]`d. `references_parse` checks the files and
-`FS_WORDS`. `refusals_pinned` accepts a reference's outcome at 7183f671,
-or the one measured at 81b3ce19 (`lower-mixprec3`, the M2-1 and M2-4c
-mechanism train 3c also lands) (`PINS`):
+an `assert_matches` test. `references_parse` checks the files and
+`FS_WORDS`; `refusals_pinned` holds each reference's outcome (`PINS`).
 
-* `hp_lt_vec3` and `hp_bin_eq_vec3`: byte-equal at 81b3ce19;
-* `rnd_block_store`: refused with `FsOperandForm` at 81b3ce19, the next
-  refusal once its dead store is gone;
-* `hp_step`: `IntValue` at 81b3ce19 (the text of its older base).
+Plan #402's `lower-mixprec3` (the M2-1 and M2-4c mechanism train 3c also
+lands) has landed since the table of section 4 was measured, with the
+outcomes its 81b3ce19 column predicts:
 
-So the pins stay green whether train 3c's M2-1 and M2-4c, or this item,
-land first. The test passes at 7183f671. A step that moves a reference to
-another outcome updates its pin in the same commit, and drops the
-`#[ignore]` of a reference it makes byte-equal.
+* `hp_lt_vec3` and `hp_bin_eq_vec3` are byte-equal: plain tests now, with
+  the four of the fp32 folds (`hp_mat3_add`, `hp_mat4_sub`, `hp_mat2_div`,
+  `hp_mat4_div`, byte-equal with it as before). 6 plain tests, 20
+  `#[ignore]`d;
+* `rnd_block_store` is refused with `FsOperandForm`, the next refusal now
+  that its overwritten store is dead;
+* `hp_step` is refused with `IntValue` (its fp32 compare is lowered; the
+  `b2f` into the mediump colour is next).
+
+A step that moves a reference to another outcome updates its pin in the
+same commit, and drops the `#[ignore]` of a reference it makes byte-equal.
 
 ## 6. Reproducing
 

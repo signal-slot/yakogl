@@ -10797,21 +10797,24 @@ fn a_program_s_vertex_shader_stores_only_what_its_fragment_shader_reads_as_mesa_
 /// deqp_posvary_flat_lane_vec4_v86), so the vertex shader compiles.
 /// `vec4(m, m, n, e)` is the same with no constant lane. The program's
 /// fragment shader, compiled with the moved lane, reads its colour in an
-/// order no reference draws: those refusals are the program's.
+/// order no reference draws: that refusal is the program's. The first
+/// one's fragment shader, a scalar flat lane and one interpolated lane
+/// converted at their first read, links since plan #402's lower-mixprec3
+/// (nir_fs.rs `Conversions::lazy`).
 #[test]
 fn a_vertex_shader_refused_without_its_equal_lanes_reports_that_refusal() {
     let fs = "precision mediump float; varying mediump vec4 d; void main() { gl_FragColor = d; }";
-    for (body, want) in
-        [("d = vec4(1.0, n, m, m);", MaliError::FsVaryingLoad), ("d = vec4(m, m, n, e);", MaliError::ColourForm)]
-    {
+    for (body, want) in [("d = vec4(1.0, n, m, m);", None), ("d = vec4(m, m, n, e);", Some(MaliError::ColourForm))] {
         let vs = format!(
             "attribute vec4 p; attribute float m; attribute float e; uniform mediump float n; \
              varying mediump vec4 d; void main() {{ gl_Position = p; {body} }}"
         );
         assert!(compile_alone(SHC_STAGE_VERTEX, &vs).is_ok(), "{body}: the code generator");
-        match link_records(&vs, fs) {
-            Err(r) => assert!(r.step == RouteStep::VsLinked && r.is(want), "{body}: {r:?}"),
-            Ok(_) => panic!("{body}: the program links"),
+        match (link_records(&vs, fs), want) {
+            (Err(r), Some(want)) => assert!(r.step == RouteStep::VsLinked && r.is(want), "{body}: {r:?}"),
+            (Err(r), None) => panic!("{body}: {r:?}"),
+            (Ok(_), Some(_)) => panic!("{body}: the program links"),
+            (Ok(_), None) => {}
         }
     }
 }
