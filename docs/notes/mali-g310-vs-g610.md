@@ -589,6 +589,42 @@ The forecast of `docs/notes/mali-gles2-forecast.md` section 8 (10,960 Pass,
 compiler commits; the measured gain comes mostly from the others, cause BW
 (277 cases) above all. Its hardware expectation ("no difference") held.
 
+## Third extension: the residue references
+
+The residue items (`ctrlres`, `fmares`, `varyres`, `texmiscres`,
+`posvaryres`, `varydupres`, `newtexts`, `mixres`, `constres`) added 217
+references that the earlier checks did not cover. Same method as the second
+extension: `tools/mali/g310_check.sh` on Mesa 26.2.1's unmodified drm-shim,
+each reference drawn with the first option set that reproduces the committed
+G610 file, then drawn for the G310v2 and compared per region (words, FAU,
+`work_reg_count`, `preload`, VA). `.bind` and `--mat-columns` references need
+no extra handling: `g310_check.py` carries those option sets since the second
+extension, so none was skipped. Nothing in `tools/mali/testdata` changed.
+
+| Prefix (`deqp_<prefix>_*`) | Compared | Equal |
+| --- | --- | --- |
+| ctrlres | 15 | 15 |
+| fmares | 14 | 14 |
+| varyres | 26 | 26 |
+| texmiscres | 27 | 27 |
+| posvaryres | 54 | 54 |
+| varydup (the `varydupres` item's) | 4 | 4 |
+| newtext | 30 | 30 |
+| mixres | 26 | 26 |
+| constres | 21 | 21 |
+| **Total** | **217** | **217** |
+
+`217 identical, 0 differ, 0 skipped`: each reference's G610 redraw equals
+the committed file and its G310v2 extract is identical to it, in every
+field. There is no difference to explain, and no new issue is needed. With
+the 350 of the second extension, the claim now covers every
+`*.expect.json` at `92eb6974`. Not covered: references that
+`lower-train-2` or later items add after this tip.
+
+Data: `tools/mali/g310_equiv3/verdicts.txt` (one line per reference with its
+verdict), `counts.tsv` (the table above) and `run.sh` (the rerun, about 8
+minutes with the shim built; needs `CONNECTED_DEPS_DIR`).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
