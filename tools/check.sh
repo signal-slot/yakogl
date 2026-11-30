@@ -3159,6 +3159,12 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,
 step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
     --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
+# tests/mali_glmark2_program_switch.rs, left out above for its unused-import
+# warning (a test row fails on a warning); the import is gone now. mali_locals
+# still has no row: it is one of the three files cov-run-mali saw fail.
+step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_program_switch
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
