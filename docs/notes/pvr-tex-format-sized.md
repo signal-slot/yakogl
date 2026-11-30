@@ -271,7 +271,7 @@ combination fails: the ETC2A_RGBA format with `gamma` on.
 `gamma: true` (`backend.rs:1362`). That sets TEXSTATE_IMAGE_WORD0 bit 3
 and changes nothing else. The host unit test
 `a_compressed_srgb_texture_is_the_etc2_descriptor_with_the_tpu_gamma`
-(`backend.rs:12097`) pins that `s[0] == l[0] | 1 << 3` and that the other
+(`backend.rs:12150`) pins that `s[0] == l[0] | 1 << 3` and that the other
 words match. This is what Mesa's `pvr_arch_pack_tex_state` does for
 VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK (`docs/es3/pvr-formats.md:406`,
 `docs/es3/srgb.md` 4.3). The upload is the linear class's, and
@@ -294,6 +294,12 @@ decodes, so it cannot tell the hypotheses below apart.
   `third_party/`, only `csbgen`. For example it could set `twocomp_gamma`,
   or a different format value. The citation in `srgb.md` 4.3 is from the
   file as read when that note was written.
+  **Answered 2026-11-30: yes.** Mesa 26.2.1's `pvr_arch_tex_state.c:308-309`
+  sets `IMAGE_WORD1.alpha_msb` for this format, and yakogl clears it on
+  every ETC texture. `docs/notes/pvr-etc2-eac.md` 6 has the reading, the
+  `src/pvr` fix with its host test, and how the board check below reads
+  under it (R 128, G and B about 55, A about 55). Not confirmed on the
+  board.
 
 **Board check that decides it (gl_test, AM62P).** Upload one 4x4
 SRGB8_ALPHA8_ETC2_EAC block. Use an ETC2 RGB half of one flat colour
@@ -380,13 +386,13 @@ Two board steps are left:
    `rgba32f` lines become Pass, the 150 F1-F4 lines stay Pass, and the 16
    sRGB R8/RG8 lines stay `NotSupported`.
 2. **F6.** Run the gl_test check of section 3.3 to decide H1/H2/H3, then
-   land the matching fix with its host test and rerun rows 39 and 41. Row
-   39 holds `texture.format.*` (the 4 lines) and row 41 `texture.wrap.*`
-   (the 36), so the 4 + 36 `etc2_eac_srgb8_alpha8` lines need both images.
+   land the matching fix with its host test and rerun rows 39 and 44. Row
+   39 holds `texture.format.*` (the 4 lines) and row 44 `texture.wrap.*`
+   (the 36; row 41 in the 46-image table of the 2026-11-28 run), so the
+   4 + 36 `etc2_eac_srgb8_alpha8` lines need both images.
 
 T-FORMAT is closed when both steps end with 0 lines. Row 39 also holds
-`texture.filtering.cube`, `texture.mipmap`, `texture.shadow` and
-`texture.size`, whose causes are separate.
+`texture.filtering.cube` and `texture.mipmap`, whose causes are separate.
 
 If some lines still fail on the board, read the group and the message
 against this table. Each row is a contingency, not a known defect:
