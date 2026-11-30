@@ -225,9 +225,10 @@ Limits of this design:
   stencil. The fix is a GL-core stencil store per texture, resolved with
   `stencil_resolve` and seeded with `ds_write(DS_PLANE_STENCIL)` at the
   switch. It works only where both entries exist, and it is a follow-up.
-- Where there is no `ds_write` (GC7000UL, Mali, and the V3D until
-  v3d-ds-write lands), stencil to a texture stays refused, as stencil
-  between renderbuffers is today.
+- Where there is no `ds_write` (the Mali, and the V3D until v3d-ds-write
+  lands), stencil to a texture stays refused, as stencil between
+  renderbuffers is. The GC7000UL has had one since gc-ds-write
+  (`gc_ds_write`, ds_cache.rs `write_plane`).
 - The cost is one resolve and one seed per image switch (a CPU detile on
   the V3D and the GC7000). glmark2 draws only 2D shadow maps, so it is not
   affected.
