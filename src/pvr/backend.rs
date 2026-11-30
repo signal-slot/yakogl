@@ -1151,8 +1151,9 @@ const fn unorm_halves(fmt: u8) -> bool {
 /// `shc_blend_key_target(SHC_RT_SRGB, masked)` (`powervr::blend`). Only the
 /// PBE differs from the sRGB target's: the pack mode and no gamma
 /// ([`pbe_emit_words`], [`pbe_reg_words`]). The GL core's own table still
-/// says RGBA8 for RGB10_A2, which it never hands this back end
-/// ([`rt_format_drawable`], docs/es3/pvr-formats.md section 10.1).
+/// says the one-dword class for RGB10_A2; its draw path asks this function
+/// for a single target (`gl::draw::target_rt_class`), and beside other
+/// targets the draw is refused by name (docs/es3/pvr-formats.md section 10.1).
 pub const fn rt_class(fmt: u8) -> u32 {
     if fmt == GLES_SURF_RGB10_A2 {
         crate::shaderc::SHC_RT_SRGB
