@@ -505,6 +505,48 @@ colour attachments past the four output registers. glmark2-es2 draws no
 integer colour attachment, so it is not expected to move these figures
 (not measured).
 
+### Baseline at `59a30c3a` (2026-11-30, item `am62p-gm-before`)
+
+The same GM image row, built from origin/main `59a30c3a` (the tip at the
+session) with `tools/cts/cts-common.sh am62p build
+build/common/am62p-59a30c3a`, and run on the Verdin AM62P with
+`tools/board.sh am62p run <image> records/am62p glmark2-59a30c3a`
+(`BOARD_BOOT=uboot-mmc`). `board.sh` captured the console from the serial
+bridge itself this time (no feed relay), so the console is whole. The
+record is kept on the host that ran it (gitignored).
+
+Commit `59a30c3a`, `records/am62p/20261130-0707-glmark2-59a30c3a-a01efc3c/`,
+terrain 79.964 ms a frame:
+
+```
+board.sh am62p glmark2-59a30c3a rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=415s unsupported=0
+```
+
+(`a01efc3c` is the image's sha256. `parse.py` read the same fields.)
+
+| | terrain | shadow | refract |
+|---|---|---|---|
+| `FPS` / `FrameTime` | 13 / **79.964 ms** | 95 / **10.582 ms** | 29 / **34.921 ms** |
+| `glmark2-frame` gl / swap / frame us | 78938 / 904 / 79844 over 126 frames | 386 / 10173 / 10560 over 947 | 33980 / 860 / 34841 over 288 |
+| kicks a frame (`glmark2-counters`) | **51.01** (6427 / 126) | 3.00 (2841 / 947) | 13.00 (3744 / 288) |
+| waits a frame | **48.87** (6158 / 126) | 1.00 (946 / 947) | 10.99 (3165 / 288) |
+| reposts, `wait_timeouts` | 126 (**1.00 a frame**), 0 | 0, 0 | 1, 0 |
+| `glmark2-steps` sum | 250 us | 229 us | 22 us |
+
+Whole run: glmark2 score 489, 33 scenes ran, 0 failed, 0 unsupported, GL
+errors 0, GPU resets 0, `glmark2: PASS`.
+
+Against the 51-kick prediction (`am62p-terrain-host-after.md`, "Board
+values to expect"): **51.01 kicks a frame, as predicted**, with the same
+counts as at `7183f671` (6427 kicks and 6158 waits over 126 frames).
+Terrain's 79.964 ms is inside the 79.9 to 82.0 ms range and 0.03 ms from
+the `7183f671` run. Waits are 48.87 a frame against "about 51". The 20 ms
+fence is still once a frame: 126 reposts over 126 frames, 8 re-post lines,
+each `site=frame set` with `last_posted` 3 above the waited fence; the
+swap is 0.90 ms. Shadow and refract are unchanged. Nothing on the PowerVR
+path changed between `7183f671` and `59a30c3a` but `e4f6c202` (above), and
+the figures agree with that.
+
 ## Open
 
 - What the firmware does for ~0.9 ms between the post of a queued kick and
