@@ -807,7 +807,8 @@ use yakogl::pvr::mrt_layout::{layout, EotProgram};
 /// driver reports (`event_pixel_pds_info_tb_n[3]` and `[4]`).
 fn tb_info(p: EotProgram) -> u32 {
     match p {
-        EotProgram::Eot3Tb => 0x73,
+        EotProgram::Eot2Tb1 => 0x72,
+        EotProgram::Eot3Tb | EotProgram::Eot3Tb12 => 0x73,
         EotProgram::Eot4Tb { .. } => 0x74,
         EotProgram::Plain { .. } => panic!("not a tile-buffer program"),
     }
