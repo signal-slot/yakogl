@@ -111,6 +111,9 @@ KNOWN_UNRESOLVED = {
                   "(the offarm files; rule 3 cannot pair them either)",
     "case_varyorder": "the VS is GLSL the case writes at run time",
     "isd_link": "the VS is GLSL the case writes at run time",
+    "case_dtpu": "two programs' FS (decode_fs, raw_fs) is GLSL written inline "
+                 "in the case, not a tools/shaders file",
+    "case_shadowcmp": "both halves are GLSL written inline in the case",
 }
 
 
@@ -208,6 +211,14 @@ def runtime_buffers(body):
     return set(re.findall(r"\bchar\s+(\w+)\s*\[", body))
 
 
+def inline_sources(body):
+    """Names the function sets to GLSL written inline in gl_test.c:
+    `static const char *const decode_fs = "#version 100\\n" ...`. Such a half
+    is no tools/shaders file, so a link call with one names no pair, and the
+    source beside it is used up by that call, as with runtime_buffers."""
+    return set(re.findall(r"\bconst\s+char\s*\*\s*(?:const\s+)?(\w+)\s*=\s*\"", body))
+
+
 def program_rows(body):
     """The rows of a table of programs: an initializer row naming both halves,
     `{ "rsg's pair", gl_test_f3_vs_src, gl_test_f3_fs_src },`. gl_test links
@@ -235,7 +246,9 @@ def gl_test_pairs():
       - a buffer the case fills at run time (runtime_buffers): no pair, and the
         source beside it is used up by that call -- offering it to another call
         of the same function invents a program gl_test never links, and an
-        invented program is a build failure, not a spare row.
+        invented program is a build failure, not a spare row;
+      - GLSL written inline in the function (inline_sources): the same, since
+        the half is no tools/shaders file.
     A table that holds both halves names its programs by its rows
     (program_rows), which the same rule asks for before pairing across it.
     """
@@ -250,7 +263,8 @@ def gl_test_pairs():
         if not calls:
             continue
         buffers = runtime_buffers(body)
-        direct, runtime = [], []
+        inline = inline_sources(body)
+        direct, runtime, inlined = [], [], []
         for a in calls:
             ids = [i for x in a for i in re.findall(r"\b\w+\b", x)]
             named = [i for i in ids if re.fullmatch(SYM, i)]
@@ -259,13 +273,15 @@ def gl_test_pairs():
                 direct.append((named[0], named[1]))
             elif built:
                 runtime.append((named, built))
+            elif any(i in inline for i in ids):
+                inlined.append((named, [i for i in ids if i in inline]))
         rows = program_rows(body)
         for vs, fs in direct:
             sym_pairs.append((vs, fs, "gl_test.c %s" % name))
         for vs, fs in rows:
             sym_pairs.append((vs, fs, "gl_test.c %s (a table of programs)" % name))
         used = {s for p in direct + rows for s in p}
-        for named, built in runtime:
+        for named, _ in runtime + inlined:
             used.update(named)
         if runtime:
             unresolved.append("%s: links %d, direct %d, half built at run time: %s"
@@ -273,6 +289,12 @@ def gl_test_pairs():
                                  "; ".join("%s with %s"
                                            % (", ".join(n) or "no named half", b[0])
                                            for n, b in runtime)))
+        if inlined:
+            unresolved.append("%s: links %d, direct %d, half inline GLSL: %s"
+                              % (name, len(calls), len(direct),
+                                 "; ".join("%s with %s"
+                                           % (", ".join(n) or "no named half", b[0])
+                                           for n, b in inlined)))
         if len(direct) == len(calls):
             continue
         syms = set(re.findall(r"\b%s\b" % SYM, body))
