@@ -810,6 +810,16 @@ pub struct Nir<'s> {
     /// ([`invariant_values`]): the inexact rules of [`Nir::alu`] are not
     /// applied to it.
     exact_build: bool,
+    /// The vertex shader has a tree Mesa computes at 16 bits (a value of
+    /// `Prec::Medium`): lower_precision narrows it before NIR's folds, so
+    /// the fp32 fold of a constant times a product with a constant
+    /// ([`Nir::alu`]) is not Mesa's in such a tree
+    /// (deqp_vscprod_degrees_mediump_vec3, deqp_vscprod_inv_loop0_mediump),
+    /// and a shader that has one beside the folded product compiles to
+    /// other words than Mesa's once the fold lets it through
+    /// (deqp_vscprod_rnd_expr24: its mediump products are fp16 pairs in
+    /// Mesa). Both are refused as before.
+    medium_build: bool,
     /// The IR values no output of the vertex shader reads, one flag per
     /// value ([`vs_ir_dead`]; all false until the walk sets them): their
     /// precision class decides nothing ([`vs_class_of`]).
@@ -1469,6 +1479,7 @@ impl<'s> Nir<'s> {
             late_fold: false,
             exact: scratch.alloc_filled(MAX_NODES, false).map_err(oom)?,
             exact_build: false,
+            medium_build: false,
             ir_dead: scratch.alloc_filled(MAX_VALUES, false).map_err(oom)?,
             counted: 0,
             output_inputs: 0,
@@ -2741,18 +2752,55 @@ impl<'s> Nir<'s> {
                 return self.alu(Alu::Fabs, inner, Val::Undef, Val::Undef);
             }
             Alu::Fabs if self.is_alu(a, Alu::Fabs) => return Ok(a),
-            /* a constant times a product with a constant: GLSL IR's
-             * `reassociate_constant` (opt_algebraic.cpp:175-215, :276-282)
-             * folds the two constants in the front end, in an order not
-             * transcribed. A product with a value is left as written
-             * (panfrost runs no nir_opt_algebraic_before_ffma; measured:
-             * `2.0 * x / u` is `ffma(fadd(x, x), frcp(u), ...)`) */
+            /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
+             * (nir_opt_algebraic.py:2406, inexact, no use count): the
+             * constants folded at fp32 and the product with the value run
+             * through the rules of a constant again, `* 1.0` the value
+             * itself, `* -1.0` an fneg, `* 2.0` the late `fadd(b, b)`.
+             * gm2_cprod_4 (jellyfish 08a2's `t / 15.0 * 15.0`: 1/15 at fp32
+             * times 15.0 is 1.0, the sine's argument `FMA.f32 r3, r1,
+             * 0x38000000.h1, u11.w0`, `t` itself) and gm2_cprod_5
+             * (`t / 15.0 * 30.0` is `t * 2.0`, which the distributive rule
+             * takes with `pos.y / 0.5`: `FADD.f32 r3, r1, u11.w0`, then
+             * `FADD.f32 r3, r3^, r3^`). GLSL IR's `reassociate_constant`
+             * (opt_algebraic.cpp:175-215) folds the same pair where the
+             * tree is grafted, to the same constant. A product with a
+             * value is left as written (panfrost runs no
+             * nir_opt_algebraic_before_ffma; measured: `2.0 * x / u` is
+             * `ffma(fadd(x, x), frcp(u), ...)`). A folded constant that is
+             * not a plain normal float stays refused, and so does the fold
+             * in an invariant output's exact arithmetic (the rule is
+             * inexact) and in a shader with a tree Mesa computes at 16
+             * bits ([`Nir::medium_build`]) */
             Alu::Fmul
                 if self.user
                     && consts[..2].iter().any(|c| c.is_some())
                     && (self.is_const_product(a) || self.is_const_product(b)) =>
             {
-                return Err(MaliError::ArithConstant);
+                if self.exact_build || self.medium_build {
+                    return Err(MaliError::ArithConstant);
+                }
+                let (k, p) = if consts[0].is_some() { (consts[0], b) } else { (consts[1], a) };
+                let Val::Lane(n, _) = p else { return Err(MaliError::ArithConstant) };
+                let nd = self.nodes[n as usize];
+                let inner = |v: Val| match v {
+                    Val::Const(c) => Some(c),
+                    _ => None,
+                };
+                let (c, x) = match (inner(nd.src[0]), inner(nd.src[1])) {
+                    (Some(c), None) => (c, nd.src[1]),
+                    (None, Some(c)) => (c, nd.src[0]),
+                    _ => return Err(MaliError::ArithConstant),
+                };
+                let (Some(k), true) = (k, bits == 32 && nd.bits == 32 && nd.width == 1) else {
+                    return Err(MaliError::ArithConstant);
+                };
+                let r = f32::from_bits(k) * f32::from_bits(c);
+                if !plain(r.to_bits()) {
+                    return Err(MaliError::ArithConstant);
+                }
+                self.note_user(Prod::Folded);
+                return self.alu(Alu::Fmul, Val::Const(r.to_bits()), x, Val::Undef);
             }
             /* `ffma(1.0, a, b)` is `fadd(a, b)` and `ffma(-1.0, a, b)` is
              * `fadd(fneg(a), b)` (nir_opt_algebraic.py:311-314, a
@@ -7324,6 +7372,7 @@ fn walk<'s>(
     let steps = vs_steps(m, scratch)?;
     vs_ir_dead(m, steps, scratch, vs.ir_dead)?;
     let exact_values = invariant_values(m, scratch)?;
+    vs.medium_build = (0..m.instrs.len()).any(|i| m.prec_of(ValueId(i as u32)) == Prec::Medium);
     let live = vs_ir_live(m, scratch)?;
     let mut k = 0;
     while k < steps.len() {
@@ -8176,6 +8225,8 @@ fn walk<'s>(
                                     (la[i], lb[i]) = (unneg(la[i]).unwrap_or(la[i]), unneg(lb[i]).unwrap_or(lb[i]));
                                 }
                             }
+                            let swap: [bool; 4] =
+                                core::array::from_fn(|i| i < n && unneg(la[i]).is_none() && unneg(lb[i]).is_some());
                             let (va, vb) = (|i: usize| la[i], |i: usize| lb[i]);
                             if let Some(c) = const_dot(n, va, vb)? {
                                 vs.note_user(Prod::Folded);
@@ -8185,7 +8236,16 @@ fn walk<'s>(
                             } else {
                                 let mut acc = vs.alu(Alu::Fmul, va(n - 1), vb(n - 1), Val::Undef)?;
                                 for i in (0..n - 1).rev() {
-                                    acc = vs.alu(Alu::Ffma, va(i), vb(i), acc)?;
+                                    /* each term is an `fmul` before the late
+                                     * fusion: `fmul(a, fneg(b))` is
+                                     * `fneg(fmul(b, a))` (nir_opt_algebraic.py
+                                     * :2387, `a` bound to the fneg's source),
+                                     * fused as `ffma(fneg(b), a, acc)`, the
+                                     * negated factor first (gm2_cprod_6's
+                                     * `dot(n, -eye)`: `FMA.f32 r0, r2^.neg,
+                                     * r5^, r0^.neg`) */
+                                    let (p, q) = if swap[i] { (vb(i), va(i)) } else { (va(i), vb(i)) };
+                                    acc = vs.alu(Alu::Ffma, p, q, acc)?;
                                 }
                                 acc
                             }

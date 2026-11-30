@@ -2,8 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): look-ups beside another at a mediump computed coordinate (TEX_MULTI)
 
-**Status: gm2_texmulti_1..3 and gm2_constfold_1..3 byte-equal; gm2_texmulti_4..6
-stay refused** (plan #367 lower-fma, issues #32/#33). The TEX_MULTI family of
+**Status: gm2_texmulti_1..3, _5, _6 and gm2_constfold_1..3 byte-equal;
+gm2_texmulti_4 stays refused** (_5 and _6, terrain's tilt-shift:
+mali-tilt-shift.md) (plan #367 lower-fma, issues #32/#33). The TEX_MULTI family of
 docs/notes/mali-glmark2-forecast.md: the Mali online compiler
 (`src/shaderc/online/mali/`) took several fragment look-ups only at a vec2
 varying read whole or two constants (`MaliError::TexCount`, "a fragment
@@ -98,15 +99,15 @@ separable pass, 7f17's shape), _2 (the effect2d Laplace kernel, 3c3d), _3
 | Reference | Shape | Mesa | Why not here |
 |---|---|---|---|
 | gm2_texmulti_4 | 7 taps stepped by a mediump uniform | `(3u, 2u)` as one `FMA.v2f16` of `(3.0, 2.0)` by `u.h00`, `vec2(3u, 0)` by `U16_TO_U32`, the tap `FMA.v2f16 (3u, 0), (-1, 1), v` | `vec2(fneg(a), 0.0)` folded into an `ffma` by `(-1, 1)`, and products of two taps paired: not in the walk's rules |
-| gm2_texmulti_5 | terrain's tilt-shift, the step from `v_uv.y`, 5 vertical taps | `abs`, a product pair, `MKVEC.v2i16 0x0.h0, s.h1`, taps as `FMA.v2f16` | as _4, plus the step's arithmetic |
-| gm2_texmulti_6 | the tilt-shift at tilt 0.0, 3 horizontal taps | the centre tap (at the varying) scheduled first, the `-s` tap last | as _5, plus Mesa's scheduler reordering the look-ups |
+| gm2_texmulti_5 | terrain's tilt-shift, the step from `v_uv.y`, 5 vertical taps | `abs`, a product pair, `MKVEC.v2i16 0x0.h0, s.h1`, taps as `FMA.v2f16` | byte-equal since proto-terrain-fs (mali-tilt-shift.md) |
+| gm2_texmulti_6 | the tilt-shift at tilt 0.0, 3 horizontal taps | the centre tap (at the varying) scheduled first, the `-s` tap last | byte-equal since proto-terrain-fs (mali-tilt-shift.md) |
 | gm2_constfold_4 | the non-separable blur, `t * K1 * K1` | the two constants folded into one (inexact in fp16) | the walk keeps both products when their product is inexact (`Fs::op`, deqp_constop_op_degrees): ARITH_CONST |
 
-So desktop blur's separable passes and effect2d's Laplace kernel compile;
-terrain's four tilt-shift shaders and the non-separable blur stay refused.
-The next step for terrain is the `vec2(fneg(a), 0.0)` → `ffma(vec2(a, 0.0),
-(-1, 1), v)` form of gm2_texmulti_4 and the step arithmetic of _5, then the
-look-up order of _6.
+So desktop blur's separable passes and effect2d's Laplace kernel compile,
+and terrain's four tilt-shift shaders do since proto-terrain-fs
+(mali-tilt-shift.md: the step arithmetic of _5, and the `ffma(vec, (1, -1),
+v)` of a negated step); the non-separable blur and gm2_texmulti_4's uniform
+step stay refused.
 
 ## 4. effect2d's kernels (plan #367 lower-nonfinite-const, step effect2d)
 
@@ -136,3 +137,29 @@ Results (`tests/mali_effect2d_tex.rs`): gm2_fx2d_1, _2 and _3 are
 byte-equal. The reference sweep shows no other change. glmark2: `3c3d`
 compiles, so scene 12 is compile-clean (21 to 22 of 33).
 `tools/mali/corpus-verdicts.txt` does not move.
+
+## 5. A highp coordinate (plan #367 lower-train-3 step 4, proto-scene11-77c5)
+
+bump fs `77c5` (scene 11) is mediump but declares its coordinate varying
+highp (`HIGHP_OR_DEFAULT`). Its taps `v + vec2(k, 0.0)` are fp32
+arithmetic: lower_precision lowers nothing that reads a highp varying.
+Mesa (gm2_hpmulti_1, _2):
+
+- keeps each moved lane one `FADD_IMM.f32` of the loaded word
+  (`FADD_IMM.f32 r0, r0, #0x3E800000`);
+- folds the other lane's `+ 0.0` to the loaded word, because 32-bit NIR
+  vectors are scalar by then (`bi_vectorize_filter`), so the scalar
+  `fadd(a, 0.0)` folds;
+- reads the words with no conversion (`TEX_SINGLE ... @r0:r1`;
+  `tex_highp` already skips `F16_TO_F32` for fp32 lanes). The texels and
+  the colour stay fp16.
+
+`pair_coords` leaves such a coordinate unpaired and folds the zero lane;
+`multi_forms` admits `fadd(highp lane, constant)` at 32 bits. Both cases
+are byte-equal (`tests/mali_77c5.rs`), and no other reference of
+`tools/mali/testdata` changes. 77c5 does not compile yet: it next stops,
+with the same TEX_MULTI text, at its lit colour, which reads other varyings
+beside the look-ups (`NormalEye - height_factor * dh.x * TangentEye`, then
+normalize, dot, max and pow). That form has no reference; admitting it as
+it is reaches a back-end defect (`IrIndex`), so it stays refused and is
+pinned in the test.

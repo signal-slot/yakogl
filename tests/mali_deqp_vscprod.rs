@@ -28,14 +28,18 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_vscprod_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* form F3, `fmul(#a, fmul(b, #c))` folded at fp32 in a shader with no
+     * 16-bit tree and no invariant output (plan #367 lower-train-3 step 2,
+     * `Nir::medium_build`) */
+    "attrib_mat4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("attrib_mat4", TEXT_CPROD),
     ("degrees_mediump_vec3", TEXT_CPROD),
     ("idx_matrix_mat2_static", TEXT_CPROD),
     ("idx_tmp_float_static", TEXT_CPROD),
@@ -83,7 +87,6 @@ const MESA_WORDS: &[(&str, &str, &str, usize)] = &[
 /// `vec4(a_value[1] / 10.0 + 1.0) / 2.0` and its halves summed and halved
 /// (`default_vertex_attrib.mat4.vertex_attrib_1f`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn attrib_mat4() {
     mali_ref::assert_matches("deqp_vscprod_attrib_mat4");
 }

@@ -65,7 +65,9 @@ nm[3].xy`, so `u2.w0` is dwords 12-13 and `u2.w1` 20-21
   a value that is not a finite normal float; its constant `lsp` vector is
   read by `length` and a difference); not analysed further.
 - gm2_fsarith_6 (bump normal map): a texel read `.xyz` (TEX_SWIZZLE,
-  lower-tex-swizzle).
+  lower-tex-swizzle). Compiles since plan #367 lower-train-3 step 3, the
+  same instructions as Mesa's with three constants as immediates where
+  Mesa pushes them (mali-tex-swizzle.md section 3).
 - gm2_fsarith_7 (shadow map): refused as `Arithmetic` at `sc / sc.w`
   (`frcp` of a varying's lane, which no reference draws alone); behind it
   a computed look-up coordinate (TEX_COORD).
