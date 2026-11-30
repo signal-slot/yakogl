@@ -224,6 +224,12 @@ rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf mrt4 filt; do
             $([ "$DEQP_MODULE" = gles3 ] && echo --gles3) ${IDIV:+--pvr-instance-divisor} \
             >> "$B.log" 2>&1 || rc=not-conformance
     fi
+    # the resolved .config must keep the arm that was asked for
+    if [ "$rc" = 0 ]; then
+        if grep -q "^CONFIG_YAKOGL_MSAA_FBO=y" "$B/zephyr/.config"; then got=1; else got=0; fi
+        echo "yakogl-msaa-fbo: CONFIG_YAKOGL_MSAA_FBO resolved $got (asked $MSAA)" >> "$B.log"
+        [ "$got" = "$MSAA" ] || rc=not-msaa-config
+    fi
     # no zephyr.bin (a failed build) makes sha256sum fail; pipefail with set -e would end the sweep
     bin=$(sha256sum "$B/zephyr/zephyr.bin" 2>/dev/null | cut -c1-16) || bin=
     echo "img$n rc=$rc bin=${bin:-none}"
