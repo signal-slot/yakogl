@@ -1,0 +1,1 @@
+board.sh am62p img01-color rc=0 boot=uboot-ospi row resets=0

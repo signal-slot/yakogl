@@ -1,0 +1,1 @@
+board.sh am62p img01-color rc=4 verdict=done_lossy boot=uboot-ospi row resets=0 lost=many
