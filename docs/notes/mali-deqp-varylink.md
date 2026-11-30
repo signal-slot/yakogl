@@ -1104,5 +1104,56 @@ still refused.
 Left: `mat2` and the other `scalar_to_matrix` cases (spike-smallrest's
 patch B: the conversion of a shared-slot column must be placed at its first
 reader, and the `bool_to_mat*` / `int_to_mat*` vertex programs must be
-studied), `prec_mixed`'s rewrite, and the 9 NS `loop_bcast` cases (the
+studied; `mat2` and `float_to_mat4` taken by lower-equal-lanes below), `prec_mixed`'s rewrite, and the 9 NS `loop_bcast` cases (the
 vertex fp16 loop).
+
+## Lowering: equal lanes of a matrix varying (item lower-equal-lanes, 2026-11-30)
+
+Plan #377, from spike-equal-lanes' handoff and section 5 of
+`mali-deqp-varylink2.md` (steps 2 and 3). First made on 7183f671; redone
+on the tip after lower-smallrest (above) had landed the equal lanes beside
+a distinct lane in `convert_inputs16`. Two changes on top of it:
+
+- **A mediump matrix varying stored with a constant lane** (`nir.rs` walk,
+  `matrix`). Each column is one `f2f32` of a vector to the link, so its
+  lanes resolve to the conversion's components: none is an equal class
+  (`lane_at`), none trips the `seen` check, and the constant lanes stay
+  stored (`kept`, as before). The GLSL linker packs the columns into one
+  varying (`packed:out0[0],out0[1]`). `mat2(in0)`: four stores `in0, 0.0,
+  0.0, in0`; `mat4(in0)`: sixteen. A matrix with no `kept` lane (an int's
+  `mat2(in0)`, whose `i2f` is one scalar) merges and propagates as any
+  varying does: one store, as Mesa's.
+- **A matrix column's conversion where the column is read** (`nir_fs.rs`
+  `convert_inputs16`, new `matrix` argument; `mod.rs` `matrix_inputs`, one
+  bit per fragment varying location that is a matrix column). The
+  conversion stands right before the column's first fp16 reader, at that
+  reader's key, not after the load (GLSL's `lower_precision` converts the
+  column inside the expression): the load, column 0's conversions and
+  subtraction, then column 1's. A lane of a later column that the link
+  merged into an earlier column's lane reads that column's conversion
+  (`other`; `int_to_mat2`'s diagonal). Each place now keeps its lane's
+  conversion so the later column can find it.
+
+Results (`tests/mali_deqp_varylink2.rs`):
+
+| reference | before | now |
+|---|---|---|
+| `mat2` | refused, equal | byte-equal, un-ignored |
+| `float_to_mat4` (new test) | refused, equal | byte-equal |
+| `mediump_vec4_abba` (new test) | no test (lower-smallrest's rule; not measured) | byte-equal |
+| `mediump_vec3_xyyx` (new test) | no test (lower-smallrest's rule; not measured) | byte-equal |
+| `int_to_mat2` (new test) | refused, equal | compiles, differs (`DIFFERS`): the vertex program is Mesa's; the fragment shader pairs the loaded lane with the propagated 0.0 differently (Mesa: `U16_TO_U32` for column 0's `(x, 0.0)`, `MKVEC.v2i16` for column 1's `(0.0, x)`) |
+| `loop_bcast` | refused, equal | unchanged |
+
+No glmark2 verdict moved (`mali_glmark2_corpus` passes against the
+unchanged fixture), so neither `tests/fixtures/mali_glmark2_verdicts.txt`
+nor `tools/mali/corpus-verdicts.txt` changed.
+
+**Part 4 of the spike (step 4: `loop_bcast`, a component of a vector op
+over a kept loop's phi) is not landed.** The spike's handoff says
+`loop_bcast` would then compile but differ until the kept loop's mediump
+scalar is carried as fp16 (lower-vsloop or its successor). It waits for
+that loop item, which should move `loop_bcast` from `PINS` to `DIFFERS` or
+to byte-equal. `fsload_dup_phi` (equal lanes out of `if` joins,
+`random.conditionals.combined.85`) stays refused and still has no
+reference.
