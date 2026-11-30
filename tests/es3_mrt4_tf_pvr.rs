@@ -263,9 +263,8 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
     }
 }
 
-/// The current program: gl_InstanceID shifts the triangle along x, the
-/// per-instance attribute `k` (location 1) is the flat value; four RGBA8
-
+/// `cap` is the position doubled, `k` its x plus 10; o3 reads `cap` so the
+/// varying is live in the fragment stage too.
 const VS: &str = "#version 300 es\nlayout(location = 0) in vec4 p;\nout vec4 cap;\nout float k;\n\
     void main() { cap = p * 2.0; k = p.x + 10.0; gl_Position = p; }\n";
 const FS: &str = "#version 300 es\nprecision highp float;\nin vec4 cap;\nin float k;\n\
