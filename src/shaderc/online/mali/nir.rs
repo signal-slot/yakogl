@@ -1401,13 +1401,14 @@ pub(super) fn index16_only(g: &Nir<'_>, dword: u16) -> bool {
     any
 }
 
-/// A vertex shader's read of a mediump vec2, vec3 or vec4 array's element
-/// at an int uniform's index ([`fp16_uniform`]: the block holds it as fp16
-/// halves, a word an element of two lanes, two of three or four): Mesa's
-/// 16-bit `load_ubo(0, base + (index << 2 or 3))`, `LSHIFT_OR.i32` by the
-/// byte table's 2 or 3, `IADD_IMM.i32` of the base, `LD_PKA.i32`, `.i48`
-/// or `.i64` (deqp_uniarray_dyn_vec{2,3,4}_vs, the fragment walk's
-/// `ubo_offset` and `ubo_fetch` in nir_fs.rs), as a 16-bit
+/// A vertex shader's read of a mediump float, vec2, vec3 or vec4 array's
+/// element at an int uniform's index ([`fp16_uniform`]: the block holds it
+/// as fp16 halves, a word an element of one or two lanes, two of three or
+/// four): Mesa's 16-bit `load_ubo(0, base + (index << 2 or 3))`,
+/// `LSHIFT_OR.i32` by the byte table's 2 or 3, `IADD_IMM.i32` of the base,
+/// `LD_PKA.i16` (a float's half), `.i32`, `.i48` or `.i64`
+/// (deqp_res_runtime_index_float_dyn_vs, deqp_uniarray_dyn_vec{2,3,4}_vs,
+/// the fragment walk's `ubo_offset` and `ubo_fetch` in nir_fs.rs), as a 16-bit
 /// [`Kind::UniformIdx`] node whose lanes are the element's, two a register
 /// ([`vs_is_word16`]). Any other array or index form has no reference
 /// ([`MaliError::UniformIndexed`]).
@@ -1423,6 +1424,7 @@ pub(super) fn uniform_idx16(
         NirNode { kind: Kind::Uniform { dword, .. }, bits: 32, .. }
             if uniform_of(m, dword).is_ok_and(|(i, _)| i.gl_type as u32 == GL_INT)));
     let shape = match u.gl_type as u32 {
+        GL_FLOAT => comps == 1,
         GL_FLOAT_VEC2 => comps == 2,
         GL_FLOAT_VEC3 => comps == 3,
         GL_FLOAT_VEC4 => comps == 4,
