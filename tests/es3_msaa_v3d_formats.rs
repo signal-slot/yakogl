@@ -739,22 +739,15 @@ fn split() -> (Vec<usize>, Vec<usize>) {
     (on, off)
 }
 
-/// The sample counts the GL core answers, per format: 4 for the 8-bit and
-/// packed formats and the 16F ones the V3D draws; the names it cannot (the
-/// 32F ones, R11F_G11F_B10F) list the 1 a single-sample store keeps, or none.
+/// The sample counts the GL core answers, per format, pinned exactly: 4 for
+/// the 8-bit, packed and 16F formats; the 32F names are no renderbuffer
+/// format of the GL core (GL_INVALID_ENUM at the query).
 #[test]
 fn sample_counts_per_format() {
     let _g = context();
-    for (name, f, _, _) in COLOUR {
-        let c = sample_counts(*f);
-        assert!(
-            matches!(&c, Ok(v) if v == &[4] || v == &[1] || v.is_empty()) || c == Err(GL_INVALID_ENUM),
-            "{name}: {c:?}"
-        );
-    }
-    for name in ["RGBA8", "RGB8", "RGB565", "RGBA4", "RGB5_A1", "RGB10_A2", "SRGB8_ALPHA8", "R8", "RG8"] {
-        let (_, f, _, _) = COLOUR.iter().find(|c| c.0 == name).unwrap();
-        assert_eq!(sample_counts(*f), Ok(vec![4]), "{name}");
+    for (name, f, bits, _) in COLOUR {
+        let want = if bits[0] == 32 { Err(GL_INVALID_ENUM) } else { Ok(vec![4]) };
+        assert_eq!(sample_counts(*f), want, "{name}");
     }
 }
 
@@ -794,7 +787,7 @@ fn draw_in(samples: GLsizei, format: GLenum, name: &str) -> (Fbo, Result<(GlSeen
 fn draw_and_resolve_per_format() {
     let _g = context();
     let (on, _) = split();
-    assert!(on.len() >= 9, "the 8-bit and packed formats at least: {on:?}");
+    assert_eq!(on.len(), 13, "the 8-bit, packed and 16F formats: {on:?}");
     for i in on {
         let (name, f, _, float) = COLOUR[i];
         let (_one, r1) = draw_in(0, f, name);
@@ -823,7 +816,7 @@ fn draw_and_resolve_per_format() {
 fn resolve_per_format() {
     let _g = context();
     let (on, _) = split();
-    assert!(on.len() >= 9, "the 8-bit and packed formats at least: {on:?}");
+    assert_eq!(on.len(), 13, "the 8-bit, packed and 16F formats: {on:?}");
     for i in on {
         let (name, f, _, float) = COLOUR[i];
         let fbo = framebuffer(4, f).unwrap_or_else(|e| panic!("{name}: storage {e:#x}"));
@@ -841,11 +834,13 @@ fn resolve_per_format() {
 fn unreported_formats_are_refused_at_4x() {
     let _g = context();
     let (_, off) = split();
+    assert_eq!(off.iter().map(|&i| COLOUR[i].0).collect::<Vec<_>>(), ["RGBA32F", "RG32F", "R32F"]);
     for i in off {
         let (name, f, _, _) = COLOUR[i];
         let c = sample_counts(f);
         let r = framebuffer(4, f);
-        assert!(r.is_err(), "{name}: counts {c:?}: 4 samples must not be stored at 1x");
+        assert_eq!(c, Err(GL_INVALID_ENUM), "{name}");
+        assert_eq!(r.err(), Some(GL_INVALID_ENUM), "{name}: 4 samples must not be stored at 1x");
         // SAFETY: a plain GL call.
         unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
     }
