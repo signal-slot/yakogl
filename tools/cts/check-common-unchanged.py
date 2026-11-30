@@ -7,9 +7,14 @@
     tools/cts/check-common-unchanged.py --board <board> ...   (default am62p)
 
 Input is either the saved output of `tools/cts/board-stage.sh am62p common`
-(its common-tally lines: `GM glmark2 rc=0 verdict=done ...`,
+(its common-tally lines: the verdict line `GM glmark2 rc=0 verdict=done ...`,
 `    glmark2 score N; scenes ran R, failed F, unsupported U; ...`,
-`GT gl_test rc=0 verdict=done ...`, `    gl_test passed P of T ...; failing: ...`)
+`GT gl_test rc=0 verdict=done ...`, `    gl_test passed P of T ...; failing: ...`.
+common-tally.py prints a verdict line as "<tree row label> <run name> rc=...",
+and tools/board.sh tree names a run after its row label, so the board's common
+rows carry the label doubled (`GM GM rc=0 verdict=done ...`, `GT GT ...`); a run
+named by its tool carries it once (`GM glmark2 ...`, `GT gl_test ...`). Both
+forms name the same fields and both are read.)
 or the record directory records/<board>/common-<sha8> (tools/cts/common-tally.py
 is run over it; CHECK_COMMON_TALLY names another tally program). RESULTS.md
 defaults to the file beside this script. Its common table row for the board
@@ -54,7 +59,7 @@ def baseline(results, board):
 def read_text(src, board):
     if os.path.isdir(src):
         tally = os.environ.get("CHECK_COMMON_TALLY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "common-tally.py")
-        p = subprocess.run([sys.executable, tally, board, src], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, "-I", tally, board, src], capture_output=True, text=True)
         return p.stdout + p.stderr
     try:
         return open(src, encoding="utf-8", errors="replace").read()
@@ -66,12 +71,19 @@ def check(text, base):
     scenes0, _failed0, passed0, run0, gtfail0 = base
     diffs = []
     verdicts = {}
-    for m in re.finditer(r"^(GM|GT)\s+(glmark2|gl_test)\b.*?\bverdict=(\w+)", text, re.M):
+    # A verdict line reads "<tree row label> <run name> rc=... verdict=...". On a
+    # common-tree row the row label (GM / GT) and the run name are the same word
+    # (board.sh tree names the run after its row), so a board run doubles the label:
+    # 'GM GM rc=0 verdict=done ...', 'GT GT ...'; a run named by its tool carries it
+    # once: 'GM glmark2 ...', 'GT gl_test ...'. The backreference accepts each label
+    # doubled, and the tool name keeps the single form.
+    for m in re.finditer(r"^(GM|GT)\s+(glmark2|gl_test|\1)\b.*?\bverdict=(\w+)", text, re.M):
         verdicts[m.group(1)] = m.group(3)
     for lab, name in (("GM", "glmark2"), ("GT", "gl_test")):
         v = verdicts.get(lab)
         if v is None:
-            diffs.append("missing verdict: no '%s %s ... verdict=' line" % (lab, name))
+            diffs.append("missing verdict: no '%s %s ... verdict=' or '%s %s ... verdict=' line"
+                         % (lab, name, lab, lab))
         elif v != "done":
             diffs.append("%s %s verdict=%s, the row has done" % (lab, name, v))
     m = re.search(r"^\s+glmark2 score (\S+); scenes ran (\d+), failed (\d+), unsupported (\d+)", text, re.M)
