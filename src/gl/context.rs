@@ -637,6 +637,12 @@ pub struct GlTexture {
     /// them as an image of that class. GL enums of the compressed names fit
     /// 16 bits. Sits in what was padding.
     pub decoded_from: u16,
+    /// GL_TEXTURE_SRGB_DECODE_EXT is GL_SKIP_DECODE_EXT (EXT_texture_sRGB_
+    /// decode): an sRGB texture is sampled without the sRGB-to-linear
+    /// conversion. false (zeroed) is the default, GL_DECODE_EXT. A bound
+    /// sampler object overrides it (`texture.rs` `srgb_decode_for_unit`).
+    /// Sits in what was padding.
+    pub srgb_skip_decode: bool,
 }
 
 impl GlTexture {
