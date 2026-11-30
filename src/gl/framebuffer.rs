@@ -561,6 +561,13 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
                 && ext_float.is_none())
             || a.level < 0
             || a.level as u32 >= t.chain_levels as u32
+            /* an immutable storage has no level past its own count (ES 3.0.6
+             * 4.4.4.1); the V3D's wide integer stores are judged by it */
+            || (cfg!(feature = "gpu-v3d")
+                && int_format.is_some()
+                && t.immutable
+                && t.immutable_levels > 0
+                && a.level as u32 >= u32::from(t.immutable_levels))
             || a.level as usize >= CAP_MIP_LEVELS
             || a.layer < 0
             || a.layer as u32 >= t.layers.max(1) as u32
