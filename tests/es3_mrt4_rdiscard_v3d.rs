@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! GL_RASTERIZER_DISCARD with four colour targets over the V3D host back end
 //! (rdisc4-v3d, plan #368 RC14), the draw-target count at four through the
-//! stand-in `v3d_debug_set_draw_targets` (one place, `set_draw_targets`; the
+//! test knob `v3d_debug_set_draw_targets` (one place, `set_draw_targets`; the
 //! host stand-in `backend::HOST_DRAW_TARGETS` is left unset). The rig is
 //! tests/es3_mrt4_v3d.rs's: the real GL core and V3D back end, the job
 //! builder stood in for (every job's target, clear words and draw count are
@@ -52,11 +52,11 @@ use std::sync::{Mutex, OnceLock};
 
 use yakogl::v3d::ffi::*;
 
-/// The one place the draw-target count is set: the host stand-in
-/// `backend::HOST_DRAW_TARGETS` today. The `knob` item replaces this body
-/// with `v3d_debug_set_draw_targets(n)` (and `backend::TEST_DRAW_TARGETS`).
+/// The one place the draw-target count is set: the V3D's test knob
+/// `v3d_debug_set_draw_targets(n)` (src/v3d/debug.rs), as
+/// tests/es3_mrt4_v3d.rs does.
 fn set_draw_targets(n: u8) {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
 }
 
 /* ---- the real layout and packers, built from driver/src/v3d/v3d_tex.c ------ */
