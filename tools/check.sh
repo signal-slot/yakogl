@@ -2611,6 +2611,15 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_tex_lod_words.rs)"
 # GL_MAX_VERTEX_OUTPUT_COMPONENTS 64 on the PowerVR.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_vout64.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_vout64
+# A slice of a volume or a layer of a 2D array rendered into in the open frame
+# for another framebuffer, then sampled (dEQP-GLES3 fbo and
+# texture.specification 3D / 2D-array): the frame is submitted and the sampled
+# image is the one that was drawn; a feedback loop keeps the grid or the
+# stacked image. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_rt
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_rt
 # Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
 # regression guard that pins the provoking vertex (the last), the flat flags
 # and the native primitive of every mode. Compiles to nothing under report-es2.
