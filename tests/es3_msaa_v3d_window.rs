@@ -30,16 +30,6 @@
 #![cfg(feature = "msaa-fbo")]
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 
-//! ```
-
-#![cfg(all(
-    feature = "host-test",
-    feature = "shaderc-online",
-    feature = "gpu-v3d",
-    feature = "msaa-fbo",
-    not(feature = "report-es2")
-))]
-
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;
 use std::ffi::CString;
