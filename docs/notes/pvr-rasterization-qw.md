@@ -7,7 +7,8 @@ Plan #400, item `cause-rastqw`. This is an investigation only. No file under
 at integration tip `7183f671`, 2026-11-29, against VK-GL-CTS `93bca01` (the
 revision `tools/cts/README.md` names) and Mesa 26.2.1's PowerVR Vulkan driver.
 `tools/cts/am62p-notpass-causes.py` files these lines under `QW-RAST`
-("projected interpolation / multisampled wide lines", status `open`).
+("projected interpolation / multisampled wide lines", status `open`); since
+this note the row is `known` and points here.
 
 Result: both groups are how the BXS-4-64 rasterizes lines. Neither is a state
 word the driver sets wrongly, and neither is a defect. All 9 are accepted.
