@@ -810,6 +810,9 @@ fn tb_info(p: EotProgram) -> u32 {
         EotProgram::Eot3Tb => 0x73,
         EotProgram::Eot4Tb { .. } => 0x74,
         EotProgram::Plain { .. } => panic!("not a tile-buffer program"),
+        // The integer spills of e4f6c202 (tests/pvr_int_spill.rs); none of
+        // this test's layouts reaches them.
+        p @ (EotProgram::Eot2Tb1 | EotProgram::Eot3Tb12) => panic!("{p:?}: not a layout of this test"),
     }
 }
 
