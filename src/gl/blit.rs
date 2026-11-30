@@ -1357,8 +1357,16 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
             }
         }
     }
-    let src = read_image(c, read);
-    let (dsts, ndst) = draw_images(c);
+    /* each image is cut to its framebuffer's size, the smallest of its
+     * attachments (`framebuffer::fb_extent`); the pitch stays the image's */
+    let src = read_image(c, read).map(|mut s| {
+        (s.w, s.h) = framebuffer::clip_to_extent(c, read, s.w, s.h);
+        s
+    });
+    let (mut dsts, ndst) = draw_images(c);
+    for d in dsts.iter_mut().flatten() {
+        (d.w, d.h) = framebuffer::clip_to_extent(c, draw, d.w, d.h);
+    }
     /* what the GL core cannot copy, refused after every check below */
     let mut refused = 0u8;
     /* an integer image the GL core has no copy for is refused by name, never
