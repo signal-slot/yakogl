@@ -1245,6 +1245,31 @@ else
     printf '%s\n' "$cfb_out" | tail -8 | sed 's/^/        | /'
 fi
 
+# 73: glmark2-one-commit-acceptance-selftest.sh runs the six one-commit
+# acceptance checks on the fake trees of testdata/glmark2-one-commit-acceptance/
+# (the pass tree and one fail-<cN> overlay per check); this row is its exit
+# status.
+echo
+echo "== 73. glmark2-one-commit-acceptance-selftest.sh"
+if oca_out=$(bash "$HERE/glmark2-one-commit-acceptance-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-acceptance: the six checks pass on the pass tree and fail alone per check"
+else
+    bad "glmark2-one-commit-acceptance-selftest.sh failed"
+    printf '%s\n' "$oca_out" | tail -8 | sed 's/^/        | /'
+fi
+
+# 74: glmark2-one-commit-issues-selftest.sh builds synthetic common records
+# and judges the issue comment texts of glmark2-one-commit-issues.py against
+# its .expected files, the commit-agreement refusals and the redaction scan.
+echo
+echo "== 74. glmark2-one-commit-issues-selftest.sh"
+if oci_out=$(bash "$HERE/glmark2-one-commit-issues-selftest.sh" 2>&1); then
+    ok "glmark2-one-commit-issues: the issue comment texts from synthetic records"
+else
+    bad "glmark2-one-commit-issues-selftest.sh failed"
+    printf '%s\n' "$oci_out" | tail -8 | sed 's/^/        | /'
+fi
+
 if [ "$fail" -eq 0 ]; then
     echo "== all checks passed"
 else
