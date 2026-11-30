@@ -71,6 +71,12 @@ struct PlaneKey {
     plane: u8,
 }
 
+/// `k` is the plane `pk` at any scale: the contents follow the object from a
+/// 1x surface to a 4x one and back ([`copy_plane`]).
+fn same_plane(k: Option<PlaneKey>, pk: PlaneKey) -> bool {
+    k.is_some_and(|k| PlaneKey { scale: pk.scale, ..k } == pk)
+}
+
 impl DsKey {
     /// Plane `p`'s identity; `None` when that attachment point is empty.
     fn plane(&self, p: usize) -> Option<PlaneKey> {
@@ -419,7 +425,7 @@ pub fn select_in(
              * would even refuse the draw), and no other surface or parked
              * entry holds it any more */
             for (j, e) in c.entries.iter_mut().enumerate() {
-                if let Some(e) = e.as_mut().filter(|e| j != slot && e.key.plane(p) == Some(pk)) {
+                if let Some(e) = e.as_mut().filter(|e| j != slot && same_plane(e.key.plane(p), pk)) {
                     e.planes[p] = Plane::UNDEFINED;
                 }
             }
@@ -431,7 +437,9 @@ pub fn select_in(
         }
         let holder = (0..ENTRIES).find(|&j| {
             j != slot
-                && c.entries[j].as_ref().is_some_and(|e| e.key.plane(p) == Some(pk) && e.planes[p] != Plane::UNDEFINED)
+                && c.entries[j]
+                    .as_ref()
+                    .is_some_and(|e| same_plane(e.key.plane(p), pk) && e.planes[p] != Plane::UNDEFINED)
         });
         let now = match holder {
             Some(j) => {
@@ -563,6 +571,10 @@ fn copy_plane(
         );
         return Err(-crate::util::ENOTSUP);
     }
+    let (ss, ds) = (s.key.scale.max(1) as usize, d.key.scale.max(1) as usize);
+    if ss != ds {
+        return convert_plane(c, from, to, p, guard, finish);
+    }
     if s.stride != d.stride {
         crate::glog_once!(
             "vivante: the {} of object 0x{:x} is in a surface of another row stride ({} against {} bytes): not \
@@ -611,6 +623,77 @@ fn copy_plane(
     for (sw, dw) in sb.as_chunks::<4>().0.iter().zip(db.as_chunks_mut::<4>().0.iter_mut()) {
         let (sv, dv) = (u32::from_ne_bytes(*sw), u32::from_ne_bytes(*dw));
         *dw = ((dv & !mask) | (sv & mask)).to_ne_bytes();
+    }
+    // SAFETY: as above.
+    unsafe { osal::cache_flush(dst.cpu, dst.size) };
+    Ok(())
+}
+
+/// [`copy_plane`] between surfaces of another scale (a 1x one and a 4x one,
+/// the 4x one twice as wide and high, both `Linear`): going 2 to 1 pixel
+/// (x, y) takes the word (2x, 2y) of the source, sample 0 as
+/// [`resolve_plane`] reads it; going 1 to 2 gives all four words of the 2x2
+/// block the source's pixel, as colour's `SampleLoad::Broadcast` does. The
+/// pixels both surfaces have are converted, the destination's other plane's
+/// bits are kept, and the source is left as it is. Another layout, or a
+/// scale that is neither 1 nor 2, is `-ENOTSUP`.
+fn convert_plane(
+    c: &mut Cache,
+    from: usize,
+    to: usize,
+    p: usize,
+    guard: usize,
+    finish: &mut impl FnMut() -> i32,
+) -> Result<(), i32> {
+    let (Some(s), Some(d)) = (c.entries[from].as_ref(), c.entries[to].as_ref()) else { return Err(-1) };
+    let (ss, ds) = (s.key.scale as usize, d.key.scale as usize);
+    if s.layout != Layout::Linear || d.layout != Layout::Linear || !matches!((ss, ds), (1, 2) | (2, 1)) {
+        crate::glog_once!(
+            "vivante: the {} of object 0x{:x} moves between scale {} and {} surfaces ({:?} to {:?}): not \
+             converted, the draw is refused",
+            if p == DEPTH { "depth" } else { "stencil" },
+            if p == DEPTH { d.key.depth_id } else { d.key.stencil_id },
+            ss,
+            ds,
+            s.layout,
+            d.layout
+        );
+        return Err(-crate::util::ENOTSUP);
+    }
+    let (sstr, dstr) = (s.stride as usize, d.stride as usize);
+    let cols = (sstr / 4 / ss).min(dstr / 4 / ds);
+    let rows = (s.rows as usize / ss).min(d.rows as usize / ds);
+    let (src, dst) = (s.mem, d.mem);
+    let (sbytes, dbytes) = (sstr * s.rows as usize, dstr * d.rows as usize);
+    let rc = finish();
+    if rc != 0 {
+        return Err(rc);
+    }
+    // SAFETY: two live allocations of this cache (distinct surfaces); the
+    // GPU is idle (finish above).
+    let (Some(sb), Some(db)) = (unsafe { src.bytes_mut() }, unsafe { dst.bytes_mut() }) else {
+        crate::glog_once!("vivante: a depth/stencil surface has no CPU mapping: the plane is not copied");
+        return Err(-1);
+    };
+    // SAFETY: the whole CPU mappings.
+    unsafe {
+        osal::cache_invd(src.cpu, src.size);
+        osal::cache_invd(dst.cpu, dst.size);
+    }
+    let mask = PLANE_MASK[p];
+    let (Some(sb), Some(db)) = (sb.get(guard..guard + sbytes), db.get_mut(guard..guard + dbytes)) else {
+        return Err(-crate::util::EINVAL);
+    };
+    let rd = |b: &[u8], at: usize| u32::from_ne_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+    for y in 0..rows {
+        for x in 0..cols {
+            let sv = rd(sb, (y * ss * sstr) + x * ss * 4) & mask;
+            for (dy, dx) in (0..ds).flat_map(|dy| (0..ds).map(move |dx| (dy, dx))) {
+                let at = (y * ds + dy) * dstr + (x * ds + dx) * 4;
+                let dv = rd(db, at);
+                db[at..at + 4].copy_from_slice(&((dv & !mask) | sv).to_ne_bytes());
+            }
+        }
     }
     // SAFETY: as above.
     unsafe { osal::cache_flush(dst.cpu, dst.size) };
