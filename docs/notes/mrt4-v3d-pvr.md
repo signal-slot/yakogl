@@ -566,7 +566,7 @@ the register-budget check of `glCheckFramebufferStatus` is missing.
    trusted.** The kick writes render target i's two PBE REG words (lo/hi
    dword pairs of `pbe_word[i][0]` and `pbe_word[i][1]`) at 3D-command dword
    `30 + 4 * i` (`PBE_STRIDE_DW` 4, `driver/rust/src/gpu/pvr/render.rs:58`;
-   the copy loop at `:1524-1530`, its partial-render twin at `:1562-1566`),
+   the copy loop at `:1524-1530`, its partial-render twin at `:1561-1565`),
    so **RT 3's pair is dwords 42-45**. The stride 4 was measured on the board
    for RT 0-2 only; RT 3 is extrapolated. The DDK 25.2 `RGXFWIF_CMD3D`
    register struct is not in `third_party/ti-img-rogue-ddk-25.2` (only
