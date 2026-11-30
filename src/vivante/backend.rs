@@ -3538,22 +3538,33 @@ pub(super) fn completed_fence() -> i64 {
 /// The GPU mipmap chain stays in the open kick (mipmap.rs,
 /// docs/notes/gc-kick-continue.md C5): no submit before or after the chain,
 /// and `gc_return_mipmap_chain` waits for the chain's kick by its id. Off
-/// unless [`gc_debug_set_chain_open_kick`] turns it on, until a board has
-/// run it.
-static CHAIN_OPEN_KICK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// unless this is set, until a board has run it. A test knob: it and its
+/// setter exist only with the `test-knobs` feature, and a build without it
+/// submits every chain before glGenerateMipmap returns, as before.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub static mut gc_debug_chain_open_kick: i32 = 0;
 
-/// Turn `gc_chain_open_kick` on or off. A Rust-only function, as
-/// [`gc_debug_rs_clear`] (no `no_mangle`, so the archive does not export
-/// it): host tests set it; a board image cannot until a C setter joins the
-/// `test-knobs` switches.
-pub fn gc_debug_set_chain_open_kick(on: bool) {
-    CHAIN_OPEN_KICK.store(on, core::sync::atomic::Ordering::Relaxed);
+/// Set [`gc_debug_chain_open_kick`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_chain_open_kick(on: i32) {
+    // SAFETY: single-threaded by contract; a plain store of an int.
+    unsafe { core::ptr::addr_of_mut!(gc_debug_chain_open_kick).write(on) }
 }
 
-/// `gc_chain_open_kick` is on (off unless [`gc_debug_set_chain_open_kick`]
-/// set it).
+/// `gc_debug_chain_open_kick` is set; false in a build without `test-knobs`.
 pub(super) fn chain_open_kick_on() -> bool {
-    CHAIN_OPEN_KICK.load(core::sync::atomic::Ordering::Relaxed)
+    #[cfg(feature = "test-knobs")]
+    {
+        // SAFETY: single-threaded by contract; a plain read of an int only
+        // the setter writes.
+        unsafe { core::ptr::addr_of!(gc_debug_chain_open_kick).read() != 0 }
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
+    }
 }
 
 /// The fence of the kick submitted last (0 before any): what a caller that

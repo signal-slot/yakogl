@@ -1991,6 +1991,15 @@ tests_row gc_kick_diff
 step "test    $KNOBS_CONFIG (tests/gc_kick_diff.rs, every declared test)" knobs_file_tests gc_kick_diff
 tests_row gc_tiled_rt
 step "test    $KNOBS_CONFIG (tests/gc_tiled_rt.rs, every declared test)" knobs_file_tests gc_tiled_rt
+# The mipmap chain in the open kick behind gc_chain_open_kick
+# (docs/notes/gc-kick-continue.md C5; tests/gc_chain_open_kick.rs) and the
+# knob-on W4/W5 words of gc_tiled_rt against Mesa's golden
+# (tests/gc_tiled_ez_golden.rs): both need test-knobs, so no other row
+# compiles them. Every #[test] of each must pass.
+tests_row gc_chain_open_kick
+step "test    $KNOBS_CONFIG (tests/gc_chain_open_kick.rs, every declared test)" knobs_file_tests gc_chain_open_kick
+tests_row gc_tiled_ez_golden
+step "test    $KNOBS_CONFIG (tests/gc_tiled_ez_golden.rs, every declared test)" knobs_file_tests gc_tiled_ez_golden
 # W10, a single-level shadow sampled directly behind gc_tiled_sample
 # (tests/gc_tiled_sample.rs); glmark2's slow scenes with gc_tiled_rt off and
 # on beside the knob-off ceilings (tests/gc_scene_kicks_tiled.rs, the knobs
@@ -4454,8 +4463,8 @@ step "tools   board-sudo-setup.sh --dry-run runs from a clean environment" \
 # The test knobs the "no test knob" row requires of each GPU's test-knobs
 # archive (check_knobs_absent, below); here because that row's key holds
 # them.
-KNOB_VIVANTE_SYMBOLS="gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
-gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
+KNOB_VIVANTE_SYMBOLS="gc_debug_chain_open_kick gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
+gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_chain_open_kick gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
 gc_debug_set_narrow_la gc_debug_set_tiled_rt gc_debug_set_tiled_sample gc_debug_tiled_rt gc_debug_tiled_sample gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
 KNOB_POWERVR_SYMBOLS="pvr_debug_narrow_la pvr_debug_set_draw_targets pvr_debug_set_narrow_la pvr_debug_set_split_zs pvr_debug_split_zs"
 # The V3D's v3d_debug_msaa and v3d_debug_set_msaa are product code (the

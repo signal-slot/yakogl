@@ -197,10 +197,10 @@ applies to.
   file is resolve-wide's while that item runs. Land C4 after it.
 - **C5. The mipmap chain stays in the open kick.** Applies on top of
   mip-one-kick. Built behind the knob `gc_chain_open_kick`
-  (`gc_debug_set_chain_open_kick`, a Rust-only function as
-  `gc_debug_rs_clear`, default off; `tests/gc_chain_open_kick.rs`). A board
-  session needs a C setter under `test-knobs` first (a `tools/check.sh`
-  change: `KNOB_VIVANTE_SYMBOLS`).
+  (`gc_debug_chain_open_kick` and its C setter
+  `gc_debug_set_chain_open_kick`, `test-knobs` only, default off, both in
+  `tools/check.sh`'s `KNOB_VIVANTE_SYMBOLS`; `tests/gc_chain_open_kick.rs`),
+  so a `test-knobs` board image can set it.
   With the knob on, `mip_fence` stays for the knob-off path and a new
   `mip_kick` holds the chain's kick; the error paths keep their
   `gc_finish`.
