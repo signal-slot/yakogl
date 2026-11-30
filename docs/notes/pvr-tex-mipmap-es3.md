@@ -6,10 +6,11 @@ Roadmap stage 4 (ES 3.0), plan #400. This note splits cause T-MIPMAP of
 `docs/es3/am62p-gles3-notpass.tsv` into sub-causes. For each one it says
 whether origin/main fixes it, and gives a fix design with a host test for
 those still open. Nothing here was run on a board for this note. Code
-references are at **`7183f6713`**, the origin/main tip when this was
-written. Its `src/pvr`, `src/gl`, `driver/src/pvr` and every part of
-`src/shaderc` outside `online/mali` are byte-identical to `2340445f0` and
-`14e7a742`.
+references are at **`d3b3b408a`**, the origin/main tip when this was
+last checked. Every file cited below is unchanged since `7183f6713`, where
+the note was first drafted, except `src/pvr/backend.rs`: its one change
+since (`e4f6c2025`, integer colour attachments spilled to tile buffers)
+lies past every line cited here.
 
 ## 1. Where the 85 come from
 
@@ -53,7 +54,7 @@ mipmap group.
 
 ## 2. Sub-causes and their state at the tip
 
-| id | cases | count | cause | state at `7183f6713` |
+| id | cases | count | cause | state at `d3b3b408a` |
 |---|---|---|---|---|
 | M1 | `2d.base_level.*` | 4 | GL_TEXTURE_BASE_LEVEL never reached a 2D bind: sampled and sized from level 0 | **fixed at `4c0bcd77` + `349f989f5`** (host-pinned; no board run yet) |
 | M2 | `2d.min_lod.*`, `2d.max_lod.*` | 8 | MIN_LOD / MAX_LOD dropped by the GL core: SAMPLER_WORD0 minlod/maxlod always 0..levels-1 | **fixed at `349f989f5`** (host-pinned; no board run yet) |
@@ -330,7 +331,7 @@ Board check: `3d.projected.*` 12 of 12 in a native-3D image.
 | `b25997e4`, default (the TSV's row 39, run 2026-11-28) | **Fail, seen** (fixes not in the build) | **Fail, seen** | **Fail, seen** (grid) | **Fail, seen** (grid) |
 | `472630df`, default (plan #400's pin) | Fail (fixes not in the build) | Fail | Fail (grid) | Fail (grid) |
 | `472630df`, `DEQP_PVR_NATIVE_3D=1` (board-n3d) | Fail | Fail | Pass expected | ~7 Pass / ~5 Fail |
-| `349f989f5` or later (tip `7183f6713`), default | Pass expected | Fail | Fail (grid) | Fail (grid) |
+| `349f989f5` or later (tip `d3b3b408a`), default | Pass expected | Fail | Fail (grid) | Fail (grid) |
 | after section 4 + section 5 + section 6 | Pass | Pass | Pass | Pass |
 
 Apart from the `b25997e4` row, these are predictions. Only the board can
