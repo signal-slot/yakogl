@@ -2656,6 +2656,9 @@ out=$(BOARD_HOST=tester@pi5-fake.example BOARD_UART="file:$S/pi5con-dry/feed.con
 check "pi5 dry run, BOARD_UART=file:: rc 0, the console file checked and followed, no probe, capture, stty or fd scan, the path never printed" \
     eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
           ! grep -q "am62p_netboot_uart.py\|stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console\|pi5-fake" <<<"$out" && untouched'
+out=$(BOARD_HOST=tester@pi5-fake.example BOARD_CONSOLE_LOG="$S/pi5con-dry/feed.console" BOARD_UART= dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 dry run, BOARD_CONSOLE_LOG: the same file mode with no BOARD_UART, no bridge or device, the path never printed" \
+    eval '[ "$rc" = 0 ] && grep -q "follow <BOARD_UART> from its size now" <<<"$out" && ! grep -q "stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console\|pi5-fake" <<<"$out"'
 out=$(BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
 check "pi4 dry run, BOARD_UART=file:: no file mode (the pi4's console as before: stty and the fd scan of that path)" \
     eval 'grep -q "stty -F file:" <<<"$out" && ! grep -q "follow .* from its size now" <<<"$out"'

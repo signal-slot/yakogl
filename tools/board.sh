@@ -363,6 +363,14 @@
 #                      boot), am62p kexec-dev 1500/600, imx8mp and x2 kexec-dev
 #                      1500 in all; nanopc-t6: not read, the runner's bound is
 #                      the image's own, from its watchdog marker)
+#   BOARD_CONSOLE_LOG  pi5 run and probe only: the same as BOARD_UART=file:<path> (the pi5
+#                      console file above), under the name an item with the console lease
+#                      uses: a file the caller appends the MCP serial tool's text to.
+#                      Set, no UART is opened (BOARD_UART is ignored, not required); the
+#                      run follows the file from its start, waits for BOARD_END_RE (or the
+#                      pi5 default) within the usual bound, copies the text into
+#                      console.raw / console.txt, and meta.txt says the console came
+#                      through the farm's console connection. Rest of the run unchanged.
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -529,6 +537,8 @@ pi5)
     BOARD_UART=${BOARD_UART:-${PI5_UART:-}}
     UART_VAR=PI5_UART
     BOARD_END_RE=${BOARD_END_RE:-}
+    # BOARD_CONSOLE_LOG: the console file mode under another name
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART=file:$BOARD_CONSOLE_LOG; fi
     # no HDMI timings: cmdline.txt carries video= for the capture device, and
     # the pi4's hdmi_timings lines are not written (nor required)
     BOARD_HDMI_TIMINGS=
@@ -828,7 +838,7 @@ console_file_start() {
     : > "$RD/console.txt"
     meta console_capture file
     meta console_file_start "$(date '+%F %T') offset $CF_OFF"
-    meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte $CF_OFF: console.raw; console.txt derived, stamped when board.sh read it"
+    meta console "console file (BOARD_UART=file: or BOARD_CONSOLE_LOG; the console came through the farm's console connection, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte $CF_OFF: console.raw; console.txt derived, stamped when board.sh read it"
 }
 
 # console_from_file [final]: the file's bytes since the last call appended to
