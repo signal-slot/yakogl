@@ -136,7 +136,9 @@ constructor would build it from the list it decodes to. The conditions
 4. at least one is an integer layout, and they are not all the **same**
    integer layout (one layout everywhere keeps today's
    `shc_blend_key_int_rt` key, section 2.4);
-5. the register rule of section 3 fits them in four registers.
+5. the register rule of section 3 fits them in four registers, or (issue
+   #313) the targets that do not fit spill to tile buffers an end-of-tile
+   program loads back (section 3, `shc_mixed_out_places`).
 
 Worked values (the tests of section 6 pin these):
 
@@ -431,15 +433,24 @@ Examples:
 | R32UI, RGBA16F | 0, 2 | 4 | r0, r1 hole, r2-r3 halves |
 | RGBA8, R32I, RGBA16F | 0, 1, 2 | 4 | r0, r1, r2-r3 |
 | RGBA16F, R32UI, RGBA8 | 0, 2, 3 | 4 | r0-r1, r2, r3 |
-| RGBA8, RGBA32UI | - | - | refused: RGBA32UI would take r2-r5 |
-| RGBA32UI, R8UI | - | - | refused: r4 does not exist |
+| RGBA8, RGBA32UI | 0, tile buffer 0 | 1 | r0; RGBA32UI would take r2-r5 and is spilled |
+| RGBA32UI, R8UI | 0, tile buffer 0 | 4 | r0-r3; r4 does not exist, R8UI is spilled |
 
 Limit: four registers in all (CR_USC_PIXEL_OUTPUT_CTRL is programmed for
-four, `backend.rs:8804-8808`). So an RGBA32I/UI target is never drawn in
-a mix: it takes all four registers alone, and a mix has two targets at
-least. dEQP's `common.modf` `vec3` / `vec4` cases (two
-RGBA32UI) stay refused for the same reason in the one-layout path; this
-design does not change that (tile buffers would).
+four, `backend.rs:8804-8808`). So an RGBA32I/UI target in a mix
+never shares the registers: it takes all four alone, and a mix has two
+targets at least. Since issue #313 such a list is drawn through tile
+buffers, as `src/pvr/mrt_layout.rs` `layout` places it: the first target
+that does not fit the registers and every one after it are stored to tile
+buffers 0, 1 (never back-filled), and the end-of-tile program captured for
+that shape loads each back (`eot2_tb1`: two targets, the second spilled;
+`eot3_tb`: three, the last; `eot3_tb12`: three, the last two).
+`shc_mixed_out_places` gives the starts of the targets that fit, the
+registers they span and the spilled count; `shc_mixed_out_layout` keeps
+answering `None` for such a list. A spilled mix needs an integer target
+for its key (a float-class list past the registers keeps its one-class
+path). dEQP's `common.modf` `vec3` / `vec4` cases (two RGBA32UI) are the
+one-layout path's and are drawn the same way (`tests/pvr_int_spill.rs`).
 
 ### 3.1 What each target's dwords hold
 
@@ -625,7 +636,7 @@ The refused cases and their exact log lines, in check order:
 |---|---|
 | a slot with no target (`gpu` 0) before the last target | `yakogl/pvr: draw refused: a GL_NONE draw buffer between an integer colour attachment and another (not built)` |
 | an SRGB8_ALPHA8 attachment in the mix | `yakogl/pvr: draw refused: an SRGB8_ALPHA8 colour attachment beside an integer one (not built)` |
-| the layout passes four registers (section 3; any RGBA32I/UI in a mix) | `yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers` |
+| the layout passes four registers with a spill no end-of-tile program emits (section 3; no list of two or three targets since `eot2_tb1` and `eot3_tb12`) | `yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers` |
 | a colour clear (`do_clear`, alone, a quad or fused into the draw) under a mask that keeps some channels of an attachment past the first, or of an integer attachment 0 (`mix_clear_refused`; a float attachment 0 takes the masked clear program and is drawn; checked before the draw's other refusals) | `yakogl/pvr: clear refused: a colour mask that keeps some channels of a colour attachment beside an integer one (not built)` (`REFUSE_MIX_CLEAR_MASK`) |
 | blending enabled (`d.blend`) | `yakogl/pvr: draw refused: blending with an integer colour attachment beside another (not built)` |
 | a colour mask that keeps some channels (`d.color_mask & 0xf` neither 0 nor `0xf`), which covers every mask that keeps only some of an integer target's channels | `yakogl/pvr: draw refused: a colour mask that keeps some channels, with an integer colour attachment beside another (not built)` |

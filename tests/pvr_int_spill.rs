@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 The Android Open Source Project
-//! PowerVR: integer colour attachments of one layout past the pixel's four
-//! output registers are drawn, the attachments that do not fit through tile
-//! buffers (issue #313, family "PowerVR: integer attachments past four
+//! PowerVR: integer colour attachments past the pixel's four output
+//! registers are drawn, of one layout or beside an attachment of another,
+//! the attachments that do not fit through tile buffers (issue #313, family "PowerVR: integer attachments past four
 //! output registers need a tile-buffer spill").
 //!
 //! A BXS-4-64 pixel has four 32-bit output registers. dEQP-GLES3's shader
@@ -27,6 +27,12 @@
 //! pco, tools/pco_shc/usc_blobs.txt): `eot2_tb1` for two targets with the
 //! second spilled, `eot3_tb12` for three with the last two, `eot4_tb2` and
 //! `eot4_tb3` for four with the last two and three.
+//!
+//! A MIX past the registers (an integer attachment beside one of another
+//! layout: the eleven lists of `fragment_out.random`, seeds 9 11 18 31 50
+//! 53 62 85 89 92 97) is drawn the same way under its mixed key
+//! (`target_key::shc_blend_key_mixed`, whose places with the spill are
+//! `shc_mixed_out_places`): `eot3_tb`, `eot2_tb1` or `eot3_tb12`.
 //!
 //! Through the GL core on the host (the real `pvr_backend_draw`, the
 //! PowerVR command generators and the kick stood in for, as
@@ -88,7 +94,9 @@ use yakogl::shaderc::online::powervr::chain::compile_fragment_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
 use yakogl::shaderc::{shc_blend_key_int_rt, ShcIntRt};
-use yakogl::target_key::gles_surf_target_key;
+use yakogl::target_key::{
+    gles_surf_target_key, shc_blend_key_mixed, shc_mixed_out_layout, shc_mixed_out_places, shc_target_key_dwords,
+};
 
 /* ---- the platform ------------------------------------------------------------ */
 
@@ -893,6 +901,105 @@ fn a_partial_colour_mask_over_spilled_targets_is_not_drawn() {
     let (_, frame) = try_draw(VS, &vector_fs("uvec4", 2));
     assert!(frame.is_none(), "not drawn: {:?}", logs());
     assert!(KICKS.lock().unwrap().is_empty(), "no kick");
+}
+
+/* ---- a mix: an integer attachment beside one of another layout ------------------ */
+
+/// `fragment_out.random.<seed>` of dEQP-GLES3: the eleven lists with an
+/// integer attachment beside an attachment of another layout whose dwords
+/// pass the four output registers (tests/es3_pvr_int_beside.rs), as the
+/// renderbuffer formats dEQP makes, and the end-of-tile program and tile
+/// buffers of each.
+const RANDOM_MIXES: &[(u32, &[GLenum], (EotProgram, u8))] = &[
+    (9, &[GL_R32I, GL_R16I, GL_RGBA32UI], (EotProgram::Eot3Tb, 1)),
+    (11, &[GL_RG32I, GL_RGBA32I], (EotProgram::Eot2Tb1, 1)),
+    (18, &[GL_R32UI, GL_RGBA32I], (EotProgram::Eot2Tb1, 1)),
+    (31, &[GL_RG8UI, GL_RGBA32UI, GL_RG32I], (EotProgram::Eot3Tb12, 2)),
+    (50, &[GL_R16UI, GL_RGBA16UI, GL_RG8], (EotProgram::Eot3Tb, 1)),
+    (53, &[GL_RG8I, GL_RGBA32UI], (EotProgram::Eot2Tb1, 1)),
+    (62, &[GL_R16I, GL_RG8I, GL_RGBA32I], (EotProgram::Eot3Tb, 1)),
+    (85, &[GL_RGBA8UI, GL_RGBA16UI, GL_RG8UI], (EotProgram::Eot3Tb, 1)),
+    (89, &[GL_R32UI, GL_RGBA32UI, GL_RG16UI], (EotProgram::Eot3Tb12, 2)),
+    (92, &[GL_RGBA16I, GL_RGBA32I], (EotProgram::Eot2Tb1, 1)),
+    (97, &[GL_RG8I, GL_RG32I, GL_RGBA8UI], (EotProgram::Eot3Tb, 1)),
+];
+
+/// The GLSL type of an output written to a renderbuffer of `format`.
+fn output_type(format: GLenum) -> &'static str {
+    match format {
+        GL_R16I | GL_R32I => "int",
+        GL_RG8I | GL_RG32I => "ivec2",
+        GL_RGBA16I | GL_RGBA32I => "ivec4",
+        GL_R16UI | GL_R32UI => "uint",
+        GL_RG8UI | GL_RG16UI => "uvec2",
+        GL_RGBA8UI | GL_RGBA16UI | GL_RGBA32UI => "uvec4",
+        GL_RG8 => "vec2",
+        other => panic!("no output type for {other:#x}"),
+    }
+}
+
+/// The eleven lists are drawn through the GL core with the variant of their
+/// mixed key: the attachments that fit in the registers at the mixed key's
+/// starts, the first that does not and every one after it in tile buffers,
+/// emitted by the captured program of that layout. They were refused by
+/// name ("integer and other colour attachments past the pixel's four output
+/// registers") while the shared key gave a mix past the registers no key.
+#[test]
+fn the_eleven_random_mixes_past_four_registers_draw() {
+    for &(seed, formats, want) in RANDOM_MIXES {
+        let name = format!("random.{seed}");
+        let _g = rig();
+        let _f = Fbo::new(formats);
+        let n = formats.len();
+
+        /* the key the GL core gives the draw: the mixed key of the list */
+        let targets: Vec<u32> = (0..n)
+            .map(|i| {
+                gles_surf_target_key(fb_target_format_n(ctx(), i as u8)).unwrap_or_else(|| panic!("{name}: a key"))
+            })
+            .collect();
+        let key = shc_blend_key_mixed(&targets).unwrap_or_else(|| panic!("{name}: a mixed key"));
+        assert_eq!(yakogl::gl::target_keys::draw_mixed_key(ctx()), Some(key), "{name}: the GL core's mixed key");
+
+        /* where each attachment goes: the walk of the end-of-tile emit and
+         * the key's own places agree */
+        let dwords: Vec<u8> = targets.iter().map(|&t| shc_target_key_dwords(t).unwrap() as u8).collect();
+        let lay = layout(&dwords).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!((lay.program, lay.tile_buffers), want, "{name}: the layout");
+        assert_eq!(shc_mixed_out_layout(&targets), None, "{name}: past the four registers");
+        let (starts, span, spilled) = shc_mixed_out_places(&targets).unwrap_or_else(|| panic!("{name}: places"));
+        assert_eq!((span, spilled), (lay.output_regs, lay.tile_buffers), "{name}: registers and tile buffers");
+
+        let mut fs = String::from("#version 300 es\nprecision highp float;\nprecision highp int;\n");
+        for (i, &f) in formats.iter().enumerate() {
+            fs += &format!("layout(location = {i}) out {} o{i};\n", output_type(f));
+        }
+        fs += "void main() {\n";
+        for (i, &f) in formats.iter().enumerate() {
+            fs += &format!("    o{i} = {}({});\n", output_type(f), i + 1);
+        }
+        fs += "}\n";
+
+        /* the draw is accepted: one kick of every target, the end-of-tile
+         * program of the layout, each attachment's source and index */
+        let frame = drawn(VS, &fs).unwrap_or_else(|e| panic!("{name}: draw error {e:#x}: {:?}", logs()));
+        assert_eq!(frame.num_rt as usize, n, "{name}: kick num_rt");
+        assert_eq!(frame.doutu, slot(lay.program), "{name}: the end-of-tile program ({})", lay.program.name());
+        for (i, e) in frame.emits[..n].iter().enumerate() {
+            let in_tb = matches!(lay.place[i], Place::TileBuffer { .. });
+            assert_eq!(in_tb, i + usize::from(spilled) >= n, "{name}: the spilled attachments are the last");
+            let pos = if in_tb { 0 } else { u32::from(starts[i]) };
+            assert_eq!(u32::from(lay.place[i].source_pos()), pos, "{name}: target {i}, the key's start");
+            assert_eq!((e.source_pos, e.mrt_index, e.source_format), (pos, i as u32, SOURCE_8), "{name}: target {i}");
+        }
+        assert!(frame.emits[n..].iter().all(|e| *e == decode(0)), "{name}: no further state");
+        let bad = ["refused", "no fragment shader variant", "not emitted"];
+        assert!(!logs().iter().any(|l| bad.iter().any(|b| l.contains(b))), "{name}: {:?}", logs());
+
+        /* the program of the mixed key: the registers of the attachments
+         * that fit, the tile buffers of the others, the key itself */
+        assert_eq!(record_for(&fs, key), Ok((span, spilled, key)), "{name}: the record");
+    }
 }
 
 /* ---- the executor's matrix results: four targets ---------------------------------- */

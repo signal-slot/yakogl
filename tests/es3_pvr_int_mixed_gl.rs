@@ -28,19 +28,19 @@
 //! blending, each with an integer attachment beside another.
 //!
 //! Past the pixel's four output registers (issue #313, dEQP
-//! `fragment_out.array.{int,uint}`): three targets of one integer layout
+//! `fragment_out.array.{int,uint}` and `fragment_out.random`): three targets
 //! whose last one does not fit store it to tile buffer 0, and the
 //! end-of-tile program is the one that loads it back (`eot3_tb`, the static
-//! slot `eot_doutu_src0_tb_n[3]`), its PBE state reading from dword 0: D,
-//! three RG32UI, and E, three RGBA16I (the layout's own key, compiled per
-//! target). Checked: the draw is accepted, the kick's targets, the
-//! end-of-tile program, each PBE state, and the record of the key's program
-//! (its registers, its tile buffer, its key). The byte model has no
-//! tile-buffer store, so a spilled program is not run through it
-//! (tests/es3_pvr_mrt4.rs reads the stores). A MIX past the four registers
-//! (RGBA8 beside RGBA32UI; `fragment_out.random` seed 9's R32I, R16I,
-//! RGBA32UI) stays refused by name: the shared key functions
-//! (src/target_key.rs) give it no mixed key.
+//! slot `eot_doutu_src0_tb_n[3]`), its PBE state reading from dword 0. D,
+//! three RG32UI and E, three RGBA16I, are one integer layout everywhere
+//! (the layout's own key, compiled per target); F, R32I + R16I + RGBA32UI
+//! (`fragment_out.random` seed 9), is a mix. G, RGBA8 + RGBA32UI, is two
+//! targets with the second spilled (`eot2_tb1`, `eot_doutu_src0_tb_n[2]`;
+//! refused by name until that program was captured). Checked: the draw is
+//! accepted, the kick's targets, the end-of-tile program, each PBE state,
+//! and the record of the key's program (its registers, its tile buffer, its
+//! key). The byte model has no tile-buffer store, so a spilled program is
+//! not run through it (tests/es3_pvr_mrt4.rs reads the stores).
 //!
 //! HOST-ONLY: no GPU runs and no pixel is read back. The draws are made
 //! without a colour clear (the clear of a mix is the item pvr-clear-load's).
@@ -85,7 +85,7 @@ use yakogl::pvr::ffi::*;
 use yakogl::shaderc::online::powervr::chain::compile_fragment_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
-use yakogl::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_out_layout};
+use yakogl::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_out_layout, shc_mixed_out_places};
 
 mod usc_exec;
 
@@ -897,10 +897,14 @@ fn mix_c_rgba16f_r32ui_rgba8_draws() {
 /* ---- past the four output registers: the last target in a tile buffer ----------- */
 
 const S16S16S16S16: u32 = 0x09;
+const U32U32U32U32: u32 = 0x0b;
 const U32U32: u32 = 0x28;
-/// The stood-in static slot (`p_query`) `eot_doutu_src0_tb_n[3]`: three
-/// emits with the last from tile buffer 0 (`eot3_tb`).
+const S16: u32 = 0x32;
+/// The stood-in static slots (`p_query`): `eot_doutu_src0_tb_n[3]`, three
+/// emits with the last from tile buffer 0 (`eot3_tb`), and `[2]`, two emits
+/// with the second from tile buffer 0 (`eot2_tb1`).
 const DOUTU_EOT3_TB: u64 = 0x2003;
+const DOUTU_EOT2_TB1: u64 = 0x2002;
 
 /// One list whose last target spills: the attachments' formats, the
 /// fragment shader, the PBE state of each attachment (the spilled one from
@@ -959,6 +963,48 @@ void main() {
     doutu: DOUTU_EOT3_TB,
 };
 
+/// F: dEQP `fragment_out.random` seed 9's list, R32I at r0, R16I at r1 and
+/// RGBA32UI, which needs four registers of its own, in tile buffer 0.
+const SPILL_F: Spill = Spill {
+    name: "F: R32I + R16I + RGBA32UI",
+    formats: &[GL_R32I, GL_R16I, GL_RGBA32UI],
+    fs: "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out int o0;
+layout(location = 1) out int o1;
+layout(location = 2) out uvec4 o2;
+void main() {
+    o0 = -5;
+    o1 = 7;
+    o2 = uvec4(1u, 2u, 3u, 4u);
+}
+",
+    pbe: &[emit(S32, 0, SOURCE_8, 0, 0), emit(S16, 0, SOURCE_8, 1, 1), emit(U32U32U32U32, 0, SOURCE_8, 0, 2)],
+    span: 2,
+    doutu: DOUTU_EOT3_TB,
+};
+
+/// G: RGBA8 at r0 and RGBA32UI, which needs the four registers to itself,
+/// in tile buffer 0: two targets with the second spilled.
+const SPILL_G: Spill = Spill {
+    name: "G: RGBA8 + RGBA32UI",
+    formats: &[GL_RGBA8, GL_RGBA32UI],
+    fs: "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out uvec4 o1;
+void main() {
+    o0 = vec4(1.0);
+    o1 = uvec4(1u, 2u, 3u, 4u);
+}
+",
+    pbe: &[emit(U8U8U8U8, 1, SOURCE_8, 0, 0), emit(U32U32U32U32, 0, SOURCE_8, 0, 1)],
+    span: 1,
+    doutu: DOUTU_EOT2_TB1,
+};
+
 /// The record of the fragment program `src` under the variant `key`: its
 /// `num_outputs`, `num_tile_buffers` and `blend_key`.
 fn record_for(src: &str, key: u32) -> (u8, u8, u32) {
@@ -979,18 +1025,21 @@ fn check_spill(m: &Spill) {
     let _f = Fbo::new(m.formats);
     let n = m.formats.len();
 
-    /* the key the GL core gives the draw: every attachment has one integer
-     * layout, so the layout's own key and no mixed key */
+    /* the key the GL core gives the draw: the mixed key of a mix, the
+     * layout's own key where every attachment has one integer layout */
     let targets: Vec<u32> = (0..n)
         .map(|i| {
             gles_surf_target_key(fb_target_format_n(ctx(), i as u8)).unwrap_or_else(|| panic!("{}: a key", m.name))
         })
         .collect();
     assert_eq!(shc_mixed_out_layout(&targets), None, "{}: past the four registers", m.name);
-    assert!(targets.iter().all(|t| *t == targets[0]), "{}: one layout everywhere", m.name);
-    assert_eq!(shc_blend_key_mixed(&targets), None, "{}: no mixed key", m.name);
-    assert_eq!(yakogl::gl::target_keys::draw_mixed_key(ctx()), None, "{}: the GL core's mixed key", m.name);
-    let key = targets[0];
+    let (_, span, spilled) = shc_mixed_out_places(&targets).unwrap_or_else(|| panic!("{}: places", m.name));
+    assert_eq!((span, spilled), (m.span, 1), "{}: registers spanned, targets spilled", m.name);
+    let mixed = shc_blend_key_mixed(&targets);
+    assert_eq!(yakogl::gl::target_keys::draw_mixed_key(ctx()), mixed, "{}: the GL core's mixed key", m.name);
+    let one_layout = targets.iter().all(|t| *t == targets[0]);
+    assert_eq!(mixed.is_none(), one_layout, "{}: a mix has a mixed key, one layout none", m.name);
+    let key = mixed.unwrap_or(targets[0]);
 
     /* the draw is accepted: one kick of every target, the end-of-tile
      * program that loads the last one back from tile buffer 0, and each
@@ -1018,6 +1067,16 @@ fn spill_e_three_rgba16i_draw() {
     check_spill(&SPILL_E);
 }
 
+#[test]
+fn spill_f_r32i_r16i_rgba32ui_draws() {
+    check_spill(&SPILL_F);
+}
+
+#[test]
+fn spill_g_rgba8_beside_rgba32ui_draws() {
+    check_spill(&SPILL_G);
+}
+
 /// A colour mask that keeps some channels is still refused with an integer
 /// attachment beside another: no frame, no kick.
 #[test]
@@ -1029,27 +1088,5 @@ fn partial_color_mask_stays_refused_by_name() {
     let (e, frame) = try_draw(MIX_A.fs);
     assert!(frame.is_none(), "refused, not drawn: {e:#x}: {:?}", logs());
     assert!(logs().iter().any(|l| l.contains("refused")), "named: {:?}", logs());
-    assert!(KICKS.lock().unwrap().is_empty(), "no kick");
-}
-
-/// An RGBA32UI attachment beside RGBA8 needs five output registers: refused
-/// by name (the pixel has four), not drawn with the wrong packing.
-#[test]
-fn rgba32ui_beside_rgba8_stays_refused_by_name() {
-    let _g = rig();
-    let _f = Fbo::new(&[GL_RGBA8, GL_RGBA32UI]);
-    let fs = "#version 300 es
-precision highp float;
-precision highp int;
-layout(location = 0) out vec4 o0;
-layout(location = 1) out uvec4 o1;
-void main() {
-    o0 = vec4(1.0);
-    o1 = uvec4(1u, 2u, 3u, 4u);
-}
-";
-    let (e, frame) = try_draw(fs);
-    assert!(frame.is_none() && e == GL_INVALID_OPERATION, "refused, not drawn: {e:#x}: {:?}", logs());
-    assert!(logs().iter().any(|l| l.contains("draw refused")), "named: {:?}", logs());
     assert!(KICKS.lock().unwrap().is_empty(), "no kick");
 }
