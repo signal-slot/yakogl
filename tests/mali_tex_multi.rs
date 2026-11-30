@@ -77,16 +77,14 @@ fn gm2_constfold_3_negzero_weight_matches_its_reference() {
 
 /// The shapes with no byte-equal lowering yet stay refused: a step that is
 /// a mediump uniform (gm2_texmulti_4, `FMA.v2f16` of `vec2(3u, 0)` by
-/// `(-1, 1)` in Mesa) and terrain's tilt-shift, its step computed from the
-/// varying (gm2_texmulti_5, _6, whose centre tap Mesa also moves); the
-/// non-separable blur's `t * K1 * K1` (gm2_constfold_4) is the
-/// constant-product gap, Mesa folding the two inexact constants.
+/// `(-1, 1)` in Mesa); the non-separable blur's `t * K1 * K1`
+/// (gm2_constfold_4) is the constant-product gap, Mesa folding the two
+/// inexact constants. Terrain's tilt-shift (gm2_texmulti_5, _6) is
+/// byte-equal (`tests/mali_terrain_fs.rs`).
 #[test]
 fn the_unmeasured_forms_stay_refused() {
     let pins = [
         ("gm2_texmulti_4", MULTI),
-        ("gm2_texmulti_5", MULTI),
-        ("gm2_texmulti_6", MULTI),
         ("gm2_constfold_4", "a constant product in a shape Mesa's algebraic rules move or fold"),
     ];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();

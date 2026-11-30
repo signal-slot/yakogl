@@ -1776,6 +1776,14 @@ pub struct Fs<'s> {
     /// _ck_madd).
     split: [Val; 8],
     nsplit: usize,
+    /// The lanes of a local vector a flattened `if` selects whole
+    /// ([`walk_if16`]): `nir_opt_peephole_select` makes one vector
+    /// `bcsel` of the local's phi, a lane the two sides agree on included,
+    /// and `nir_lower_alu_width` splits it into lane pairs only after the
+    /// last `bcsel(a, b, b)` fold (gm2_fcsel_2: `MUX.v2i16 r1, u2.w0, u2.w1,
+    /// r0.h00` of the xy words, `MUX.v2i16 r0, 0x0, 0x0, r0^.h00` of z).
+    vsel: [Val; 8],
+    nvsel: usize,
     pcoord_key: u32,
     /// gl_FragCoord's first read in a highp shader ([`FRAG_Z`]).
     fz_key: u32,
@@ -2041,6 +2049,11 @@ impl<'s> Fs<'s> {
         v != Val::Undef && self.split[..self.nsplit].contains(&v)
     }
 
+    /// Lane `v` is a lane of a local vector's select ([`Fs::vsel`]).
+    fn is_vsel(&self, v: Val) -> bool {
+        v != Val::Undef && self.vsel[..self.nvsel].contains(&v)
+    }
+
     /// Operand `v` of an fp16 operation the walk folds away: a varying's
     /// lane is marked [`Fs::folded`].
     fn fold(&mut self, v: Val) -> Val {
@@ -2103,7 +2116,16 @@ impl<'s> Fs<'s> {
             /* `* -1.0` is an fneg (nir_opt_algebraic.py:296) */
             (AluOp::Fmul, Rule::Negate) => self.neg(if cx { y } else { x }, at),
             /* `fmul(fneg(a), b)` is `fneg(fmul(a, b))` (nir_opt_algebraic.py:2387) */
-            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => Err(MaliError::ArithConstant),
+            /* `fmul(fneg(a), fneg(b))` is that rule twice, then
+             * `fneg(fneg(m))` is `m` (:230, :161-167): `fmul(a, b)`. The
+             * dot product of a negated vector with itself is one
+             * (`normalize(-p)`: gm2_cprod_1, cel fs fea0, phong fs 8a64) */
+            (AluOp::Fmul, _) if neg(self, x) && neg(self, y) => {
+                let (Some((_, [a, ..])), Some((_, [b, ..]))) = (self.alu_of(x), self.alu_of(y)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                self.node(Alu::Fmul, [a, b, Val::Undef], at)
+            }
             (AluOp::Fmul, _) if neg(self, x) || neg(self, y) => {
                 let (n, other) = if neg(self, x) { (x, y) } else { (y, x) };
                 let Some((_, [inner, ..])) = self.alu_of(n) else { return Err(MaliError::Defect(Defect::IrIndex)) };
@@ -5772,6 +5794,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         folded: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
         nsplit: 0,
+        vsel: [Val::Undef; 8],
+        nvsel: 0,
         pcoord_key: u32::MAX,
         fz_key: u32::MAX,
         inputs: [None; MAX_VARYINGS],
@@ -6329,8 +6353,49 @@ fn walk_if16(
         _ => Err(MaliError::ControlFlow),
     };
     for (l, lanes) in locals.iter_mut().enumerate().take(f.nl) {
+        /* a local of float constants the sides set apart in a lane, under
+         * an fp16 compare: Mesa's one vector `bcsel` of the phi keeps a
+         * lane of equal constants a select too ([`Fs::vsel`]; gm2_fcsel_2's
+         * z). A lane an earlier such `if` selected counts as a constant: a
+         * chain of `if`s is a chain of vector selects (gm2_fcsel_4). Only
+         * under a compare of sums and products of varying lanes
+         * ([`plain_cmp`]), the one the references draw. A boolean's lanes
+         * (`true` is all ones, [`sel`]'s refusal) and a constant that is no
+         * normal fp16 value (an int's) stay as they were, and so does a
+         * scalar local, whose `bcsel`s `nir_opt_vectorize` leaves one lane
+         * each (cond_sequence's `out0` and `out1`: `MUX.v2i16 r1, 0x0,
+         * 0x3C000000.h11, r0.h00`, `MUX.v2i16 r0, 0x3C000000.h11, 0x0,
+         * r0^.h00`, then `MKVEC.v2i16`) */
+        let then_lanes = f.table(then_locals)[l];
+        let float16 = |v: Val| matches!(v, Val::Const(k) if k != u32::MAX && f16_rtne(k).is_some()) || f.is_vsel(v);
+        let whole = cmp16
+            && plain_cmp(f, cond)
+            && (0..4).all(|c| {
+                (float16(then_lanes[c]) && float16(lanes[c])) || (then_lanes[c], lanes[c]) == (Val::Undef, Val::Undef)
+            })
+            && (0..4).any(|c| then_lanes[c] != lanes[c])
+            && (0..4).filter(|&c| lanes[c] != Val::Undef).count() > 1;
         for (c, e) in lanes.iter_mut().enumerate() {
             let t = f.table(then_locals)[l][c];
+            if whole && t != Val::Undef && !(t == *e && f.is_vsel(t)) {
+                /* a lane of the vector `bcsel`, not CSE'd with another
+                 * lane of it: `nir_opt_cse` sees the vector, and the lanes
+                 * of the operations that read it stay apart (gm2_fcsel_5's
+                 * x and z blends, each its own `FMA.v2f16`) */
+                let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [cond, t, *e], bits: 16, width: 1 };
+                let id = f.nir.push_node(nd)?;
+                f.origin[id as usize] = join as u16;
+                let v = Val::Lane(id, 0);
+                if !f.is_vsel(v) {
+                    if f.nvsel == f.vsel.len() {
+                        return Err(MaliError::ControlFlow);
+                    }
+                    f.vsel[f.nvsel] = v;
+                    f.nvsel += 1;
+                }
+                *e = v;
+                continue;
+            }
             *e = match (t, *e) {
                 _ if t == *e => t,
                 /* a side that leaves it undefined (`nir_opt_undef`) */
@@ -8947,6 +9012,13 @@ fn walk_nodes(
                         if p == Val::Undef || q == Val::Undef {
                             return Err(MaliError::ColourForm);
                         }
+                        /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
+                         * (nir_opt_algebraic.py:2389): `dot(-p, -p)`'s lanes
+                         * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
+                        let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
+                            (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
+                            _ => (p, q),
+                        };
                         acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                     }
                     out = [acc; 4];
@@ -11633,6 +11705,10 @@ struct Pairs {
     /// The colour lane the next [`lane_tree`] call stands for (taken by
     /// it): the lane of a vector operation it is ([`Fs::pair_lane`]).
     hint: Option<usize>,
+    /// The next [`lane_tree`] call (taken by it) stands for a lane that is
+    /// both lanes of a source ([`vectorise`]'s splat of a vector operation
+    /// on a look-up's texels, gm2_texswz_7).
+    splat: bool,
     /// Per node, the pair of scalar operations `nir_opt_vectorize` makes it
     /// one of, (low, high) ([`mates`]).
     mate: [Option<(u16, u16)>; MAX_NODES],
@@ -12125,6 +12201,24 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let y = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Pack { x, y })
         }
+        /* a constant, then an `if`'s select of two constants on a computed
+         * fp16 compare, as a word of the colour (the colour written in both
+         * arms, whose equal lanes the output's per-lane stores fold): the
+         * select a lane alone, its constants the splat words the `MUX`
+         * reads, the constant first (gm2_fcsel_1: `MUX.v2i16 r0, u2.w0,
+         * u2.w1, r0^.h00` of 0x34CD34CD and 0x38CD38CD, then `MKVEC.v2i16
+         * r0, 0x0.h0, r0^.h0`) */
+        (None, Some((Alu::Bcsel, [m, Val::Const(_), Val::Const(_)])))
+            if matches!(a, Val::Const(_))
+                && const_select(f, b)
+                && f.alu_of(m).is_some_and(|(_, s)| s.iter().take(2).any(|&v| f.alu_of(v).is_some()))
+                && f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3])) =>
+        {
+            let Val::Const(c) = a else { return Err(MaliError::Defect(Defect::IrIndex)) };
+            let half = f16(c)?;
+            let x = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Lane { x, half, first: true })
+        }
         /* a constant, then a computed lane of such a pair, as a word of
          * the colour: the lane alone and the constant first,
          * `MKVEC.v2i16 <constant>.h0, x.h0` (deqp_colourpair_rnd_fs_zk_tree's
@@ -12164,6 +12258,58 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         _ if a == b && f.alu_of(a).is_some() && (vec_tree(f, a) || !f.wide(a)) => {
             return lane_tree(f, pr, a, pair, ubo);
         }
+        /* one lane in both of a vector operation on an fp16 look-up's
+         * texels: the operation stays one of two lanes (its last lane of an
+         * odd width one of its own), the lane read through its half (bump
+         * 487d's `NormalMatrix * vec4(t.xyz * 2.0 - 1.0, 1.0)`,
+         * gm2_texswz_7: `FMA.v2f16 r0, r0^, 0x40000000.h11, ..` of x and
+         * y, `FMA.v2f16 r1, r1^.h00, ..` of z, then each column's
+         * `FMA.v2f16 r2, u2.w0, r0.h11, u2.w1`) */
+        _ if a == b && f.pair_lane(a, None).is_some() && texel_op(f, a) => {
+            pr.splat = true;
+            return lane_tree(f, pr, a, pair, ubo);
+        }
+        /* a lane of the colour a second `if` sets from arithmetic on a
+         * local's select of constants ([`Fs::vsel`]), beside a constant:
+         * the arithmetic folded into each side of the local's select
+         * (`fadd(bcsel(a, #b, #c), #d)` is `bcsel(a, fadd(b, d), fadd(c,
+         * d))`, the late rules on the lane `nir_opt_shrink_vectors` left
+         * alone), `nir_opt_vectorize` pairs that select with the local's
+         * own, and the second select reads its two halves (gm2_fcsel_3's
+         * z: `MUX.v2i16 r0, u3.w0, u3.w0, r0^.h00` of 0x399A0000, then
+         * `MUX.v2i16 r0, r0^.h00, r0^.h11, r1^.h00` and `MKVEC.v2i16 r2,
+         * r0^.h0, u4.w1.h0`) */
+        (Some((Alu::Bcsel, [m, t, e])), None)
+            if matches!(b, Val::Const(_))
+                && f.is_vsel(e)
+                && const_select(f, e)
+                && plain_cmp(f, m)
+                && f.alu_of(t).is_some()
+                && sides_folded(f, t, e).is_some() =>
+        {
+            let (Val::Const(c), Some((Alu::Bcsel, [m1, Val::Const(et), Val::Const(ee)]))) = (b, f.alu_of(e)) else {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            };
+            let (tt, te) = sides_folded(f, t, e).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            /* the pair stands where the local's select does, the second
+             * compare where its select does (`nir_move_comparisons`) */
+            let at = (f.key(e), pair);
+            let mask1 = mask_node(f, pr, m1, at, ubo)?;
+            let word = |lo: u32, hi: u16| -> Result<u32, MaliError> { Ok(u32::from(f16(lo)?) | u32::from(hi) << 16) };
+            let kt = pr.push(P::Leaf(Leaf::Const(word(et, tt)?)), at)?;
+            let ke = pr.push(P::Leaf(Leaf::Const(word(ee, te)?)), at)?;
+            let both = pr.push(P::Op(Alu::Bcsel, [mask1, kt, ke]), at)?;
+            let lo = lone_node(pr, P::Leaf(Leaf::Part { x: both, h: 0 }), place)?;
+            let hi = lone_node(pr, P::Leaf(Leaf::Part { x: both, h: 1 }), place)?;
+            let mask2 = mask_node(f, pr, m, place, ubo)?;
+            let x = lone_node(pr, P::Op(Alu::Bcsel, [mask2, hi, lo]), place)?;
+            let half = f16(c)?;
+            if half == 0 {
+                P::Leaf(Leaf::Zext(x))
+            } else {
+                P::Leaf(Leaf::Lane { x, half, first: false })
+            }
+        }
         /* a computed lane then a constant (dEQP's operator colour, `vec4(res,
          * 0.0, 0.0, 1.0) * scale + bias`: the pair a vec2 of the lane and the
          * constant). `vec2(fneg@16(x), b)` is `fmul(vec2(x, b), vec2(-1.0,
@@ -12179,14 +12325,25 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * then `MKVEC.v2i16 r2, r0^.h0, u4.w0.h0`) */
         (Some((op, _)), None)
             if matches!(b, Val::Const(_))
-                && (op != Alu::Bcsel || lone_select(f, a) || computed_select(f, a))
+                && (op != Alu::Bcsel
+                    || lone_select(f, a)
+                    || computed_select(f, a)
+                    || (f.is_vsel(a) && vsel_select(f, a))
+                    || vsel_operand(f, a))
                 && (!is_transc(op) || raw_transc(f, a))
                 && !is_deriv(op) =>
         {
             let Val::Const(c) = b else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let half = f16(c)?;
+            /* the late rule is on a `vec2` the lowering of a scalar
+             * `fneg` made; one lane of a vector `fneg` (`normalize(-p)`'s
+             * `fneg(fmul(p, r))` by :2387, its z lane beside the colour's
+             * 1.0) is negated alone and packed (gm2_cprod_1: `FADD.v2f16
+             * r1, r1^.neg.h00, 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0,
+             * u2.w0.h0`) */
+            let lone_neg = |v: Val| matches!(v, Val::Lane(n, _) if !f.is_vector_node(n));
             match f.alu_of(a) {
-                Some((Alu::Fneg, [x, ..])) => {
+                Some((Alu::Fneg, [x, ..])) if lone_neg(a) => {
                     let v = match (f.alu_of(x), f.input_lane(x)) {
                         (None, Some((loc, i))) if half == 0 => {
                             let (k, i) = index(f, loc, i)?;
@@ -12242,6 +12399,36 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let y = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Pack { x, y })
         }
+        /* two lanes of a local vector's select of constants ([`Fs::vsel`]):
+         * one `bcsel_pan` of two lanes on the compare's mask, its sides the
+         * constants' words (gm2_fcsel_2: `MUX.v2i16 r1, u2.w0, u2.w1, r0.h00`
+         * of 0x34CD0000 and 0x38CD0000) */
+        (Some((Alu::Bcsel, sa)), Some((Alu::Bcsel, sb)))
+            if sa[0] == sb[0] && f.is_vsel(a) && f.is_vsel(b) && vsel_select(f, a) && vsel_select(f, b) =>
+        {
+            let mask = mask_node(f, pr, sa[0], place, ubo)?;
+            let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
+            let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
+            P::Op(Alu::Bcsel, [mask, t, e])
+        }
+        /* a second `if` on a computed fp16 compare that sets the local
+         * again from arithmetic on it: one `bcsel_pan` of two lanes, the
+         * then side the arithmetic's pair (an operand of it the local's
+         * select, [`Fs::vsel`]), the else side the local's select
+         * (gm2_fcsel_3: `FMA.v2f16 r3, u3.w1, r2, r3^` of `0.3 * c + 0.7 *
+         * k`, then `MUX.v2i16 r2, r2^, r3^, r0.h00`) */
+        (Some((Alu::Bcsel, sa)), Some((Alu::Bcsel, sb)))
+            if sa[0] == sb[0]
+                && f.is_vsel(sa[2])
+                && f.is_vsel(sb[2])
+                && plain_cmp(f, sa[0])
+                && f.alu_of(sa[0]).is_some_and(|(_, s)| s.iter().take(2).any(|&v| f.alu_of(v).is_some())) =>
+        {
+            let mask = mask_node(f, pr, sa[0], place, ubo)?;
+            let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
+            let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
+            P::Op(Alu::Bcsel, [mask, t, e])
+        }
         /* a flattened `if`'s selects ([`walk_if16`]) of one compare: of a
          * uniform's aligned pairs, one `bcsel_pan` of two lanes
          * (cflow_68_armselect: `MUX.v2i16 r1, u2.w0, u2.w1, r0.h00`, the
@@ -12251,6 +12438,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         (Some((Alu::Bcsel, sa)), Some((Alu::Bcsel, sb))) if sa[0] == sb[0] => {
             let k = |v: Val| matches!(v, Val::Const(_));
             if [sa[1], sa[2], sb[1], sb[2]].iter().all(|&v| k(v)) {
+                /* constants under a varying's compare: Mesa's one
+                 * `MUX.v2i16 r1, u2.w0, u2.w1, r2^.h00` of two pushed pairs
+                 * (vbranch_7), not lowered */
+                if varying_cmp(f, sa[0]) {
+                    return Err(MaliError::FsOperandForm);
+                }
                 let x = select_lane(f, pr, a, pair, ubo)?;
                 let y = select_lane(f, pr, b, pair, ubo)?;
                 P::Leaf(Leaf::Pack { x, y })
@@ -12269,10 +12462,16 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
                 P::Op(Alu::Bcsel, [mask, t, e])
             } else {
-                let c = cmp_node(f, pr, sa[0], ubo)?;
+                /* a compare of a varying's lane stands before its first
+                 * select (`nir_opt_move`'s `nir_move_comparisons`,
+                 * bifrost_nir.c:375-381), after the sides' nodes
+                 * (vbranch_1: `FMA.v2f16 r1, r0, 0x38000000.h11,
+                 * 0x0.neg`, then `FCMP_OR.v2f16.lt.m1 r2, ..`) */
+                let at = varying_cmp(f, sa[0]).then_some(place);
+                let c = cmp_node(f, pr, sa[0], ubo, at)?;
                 let t = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
                 let e = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
-                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) {
+                if [t, e].iter().any(|&x| pr.form(x) != Form::Uniform) && !varying_cmp(f, sa[0]) {
                     return Err(MaliError::FsOperandForm);
                 }
                 P::Op(Alu::Bcsel, [c, t, e])
@@ -12417,6 +12616,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
             let z = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
             P::Op(Alu::Ffma, [x, y, z])
+        }
+        /* the `fneg` of `fmul(fneg(a), b)`'s rule (:2387) stands after
+         * every lane's product of the instruction ([`late_neg`]) */
+        (Some((Alu::Fneg, sa)), Some((Alu::Fneg, sb))) if late_neg(f, a) && late_neg(f, b) => {
+            let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
+            return pr.push(P::Op(Alu::Fneg, [x, 0, 0]), (place.0, place.1 + 2));
         }
         (Some((op @ (Alu::Fneg | Alu::Fabs), sa)), Some((o2, sb))) if o2 == op => {
             P::Op(op, [vectorise(f, pr, sa[0], sb[0], pair, ubo)?, 0, 0])
@@ -13080,20 +13285,153 @@ fn cmp_leaf(f: &Fs<'_>, pr: &mut Pairs, v: Val, ubo: &UboLayout) -> Result<(u8, 
     Ok((x, swz))
 }
 
+/// `v` is a 16-bit select of one lane on its own fp16 compare whose sides
+/// are both constants: a flattened `if`'s select of the colour
+/// ([`vectorise`]'s arm of a constant and such a select).
+fn const_select(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let nd = f.nir.nodes[n as usize];
+    match f.alu_of(v) {
+        Some((Alu::Bcsel, [m, Val::Const(_), Val::Const(_)])) => nd.bits == 16 && f.mask16(m) && plain_cmp(f, m),
+        _ => false,
+    }
+}
+
+/// `v` is a 16-bit select of one lane on a computed fp16 compare whose
+/// else side is a lane of a chain of a local's selects ([`vsel_select`])
+/// and whose then side is arithmetic: the lane of a blend under a later
+/// `if`, of one lane (gm2_fcsel_5's z: `FMA.v2f16 r2, u3.w0, r3.h00,
+/// u3.w1`, then `MUX.v2i16 r2, r3^.h00, r2^.h00, r0.h00`). A chain of one
+/// select of constants folds the blend into its sides instead
+/// ([`sides_folded`]).
+fn vsel_operand(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let nd = f.nir.nodes[n as usize];
+    match f.alu_of(v) {
+        Some((Alu::Bcsel, [m, t, e])) => {
+            nd.bits == 16
+                && f.mask16(m)
+                && plain_cmp(f, m)
+                && f.is_vsel(e)
+                && vsel_select(f, e)
+                && !const_select(f, e)
+                && f.alu_of(t).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// `v` is a 16-bit select of one lane on its own fp16 compare whose sides
+/// are each a constant or a lane of a local vector's select
+/// ([`Fs::vsel`]): a chain of `if`s that set a local to constants
+/// (gm2_fcsel_4: `MUX.v2i16 r2, r2^, 0x0, r1.h00` of the second `if`).
+fn vsel_select(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let nd = f.nir.nodes[n as usize];
+    match f.alu_of(v) {
+        Some((Alu::Bcsel, [m, t, e])) => {
+            nd.bits == 16
+                && f.mask16(m)
+                && plain_cmp(f, m)
+                && [t, e].iter().all(|&x| matches!(x, Val::Const(_)) || f.is_vsel(x))
+        }
+        _ => false,
+    }
+}
+
+/// `m` is an fp16 compare whose operands are sums and products of varying
+/// lanes and constants (the compares gm2_fcsel_1..5 draw). Mesa pairs
+/// other operand trees of two `if`s' compares (`nir_opt_vectorize` across
+/// the `if`s: gm2_nonfin_5's `max(dot(N, L), 0.0)` as one
+/// `FADD.v2f16.clamp_0_inf` of two lanes), which the lone lanes of
+/// [`mask_node`] do not: such a select keeps its refusal.
+fn plain_cmp(f: &Fs<'_>, m: Val) -> bool {
+    fn plain(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+        match (v, f.alu_of(v)) {
+            (Val::Const(_), _) => true,
+            (_, None) => f.input_lane(v).is_some(),
+            (_, Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Ffma), s))) => {
+                depth < 6 && s[..op.arity()].iter().all(|&x| plain(f, x, depth + 1))
+            }
+            _ => false,
+        }
+    }
+    matches!(f.alu_of(m), Some((Alu::Fcmp(_), [a, b, _])) if plain(f, a, 0) && plain(f, b, 0))
+}
+
+/// Lane `t`, fp16 arithmetic of constants and of `e`, a select of two
+/// constants ([`const_select`]), folded for each side of `e`: Some((`t`
+/// with `e`'s then side, with its else side)) as fp16 halves, each
+/// operation rounded to fp16 as `nir_opt_constant_folding` folds a 16-bit
+/// one. None for another operation or operand.
+fn sides_folded(f: &Fs<'_>, t: Val, e: Val) -> Option<(u16, u16)> {
+    let Some((Alu::Bcsel, [_, Val::Const(et), Val::Const(ee)])) = f.alu_of(e) else { return None };
+    let (et, ee) = (f16_rtne(et)?, f16_rtne(ee)?);
+    fn eval(f: &Fs<'_>, v: Val, e: Val, side: u16, depth: u8) -> Option<u16> {
+        if v == e {
+            return Some(side);
+        }
+        let h = |x: f32| f16_rtne(x.to_bits());
+        let val = |x: u16| f32::from_bits(super::select::f16_bits(x));
+        match (v, f.alu_of(v)) {
+            (Val::Const(k), _) => f16_rtne(k),
+            (_, Some((op, s))) if depth < 4 => {
+                let mut x = [0f32; 3];
+                for (i, o) in x.iter_mut().enumerate().take(op.arity()) {
+                    *o = val(eval(f, s[i], e, side, depth + 1)?);
+                }
+                match op {
+                    Alu::Fadd => h(x[0] + x[1]),
+                    Alu::Fmul => h(x[0] * x[1]),
+                    Alu::Ffma => h(crate::shaderc::online::mesa_fold::fma32(x[0], x[1], x[2])),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+    Some((eval(f, t, e, et, 0)?, eval(f, t, e, ee, 0)?))
+}
+
+/// The mask of fp16 compare `m` of computed lanes as a node of one lane
+/// (as [`lane_tree`]'s `Bcsel` arm makes it), read by a select of two
+/// lanes through its low half (gm2_fcsel_2: `FCMP_OR.v2f16.ge.m1 r0,
+/// r0^.h00, 0x2E660000.h11, 0x0`, then `MUX.v2i16 r1, u2.w0, u2.w1,
+/// r0.h00`).
+fn mask_node(f: &Fs<'_>, pr: &mut Pairs, m: Val, place: (u32, u8), ubo: &UboLayout) -> Result<u8, MaliError> {
+    let Some((c @ Alu::Fcmp(_), s)) = f.alu_of(m) else { return Err(MaliError::FsOperandForm) };
+    let x = lane_tree(f, pr, s[0], place.1, ubo)?;
+    let y = lane_tree(f, pr, s[1], place.1, ubo)?;
+    lone_node(pr, P::Op(c, [x, y, 0]), place)
+}
+
 /// A flattened `if`'s compare ([`walk_if16`]) as a node of one lane, its
 /// operands a uniform's half or a constant's (`FCMP_OR.v2f16.lt.m1 r0,
 /// 0x38000000.h11, u4.w0.h00, ..`, cflow_68_armselect), made once for all
 /// the selects that read it (`nir_opt_cse`). Another operand has no
 /// reference ([`MaliError::FsOperandForm`]).
-fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, MaliError> {
+fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout, at: Option<(u32, u8)>) -> Result<u8, MaliError> {
     let Some((op @ Alu::Fcmp(_), s)) = f.alu_of(c) else { return Err(MaliError::FsOperandForm) };
     let mut leaf = [Leaf::Const(0); 2];
     for (l, v) in leaf.iter_mut().zip(s) {
-        *l = match (f.alu_of(v), f.uniform_dword(v), v) {
-            (_, _, Val::Const(k)) => Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?)),
-            (None, Some(d), _) => {
+        let varying = f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS);
+        *l = match (f.alu_of(v), f.uniform_dword(v), varying, v) {
+            (_, _, _, Val::Const(k)) => Leaf::Const(u32::from(f16_rtne(k).ok_or(MaliError::Fp16Inexact)?)),
+            (None, Some(d), _, _) => {
                 let (w, half, base) = ubo.half(d).ok_or(MaliError::FsUniform)?;
                 Leaf::Uniform { base, comp: (w - base) as u8, swz: if half == 0 { Swz::H00 } else { Swz::H11 } }
+            }
+            /* a varying's lane ([`varying_cmp`]): its half of the pair the
+             * colour converts whole (vbranch_1: `FCMP_OR.v2f16.lt.m1
+             * r2, 0x38000000.h11, r0.h00, 0x0` of `V2F32_TO_V2F16 r0, r0^,
+             * r1^`); a lane converted alone (Mesa's `FADD.f32 r1.h0, r2^,
+             * 0x0.neg`, then `r1^.h00`) is not lowered */
+            (None, None, Some((loc, c)), _) => {
+                let (k, c) = index(f, loc, c)?;
+                if !pair_read(f, k, c) {
+                    return Err(MaliError::FsOperandForm);
+                }
+                Leaf::Half { k, h: c / 2, swz: if c % 2 == 0 { Swz::H00 } else { Swz::H11 } }
             }
             _ => return Err(MaliError::FsOperandForm),
         };
@@ -13105,7 +13443,7 @@ fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, M
     }) {
         return Ok(i as u8);
     }
-    let place = (f.key(c), 0);
+    let place = at.unwrap_or((f.key(c), 0));
     let mut x = [0u8; 2];
     for (n, l) in x.iter_mut().zip(leaf) {
         *n = pr.push(P::Leaf(l), place)?;
@@ -13116,11 +13454,25 @@ fn cmp_node(f: &Fs<'_>, pr: &mut Pairs, c: Val, ubo: &UboLayout) -> Result<u8, M
     Ok(n)
 }
 
+/// Compare `c` of a flattened `if` reads a varying's lane: its selects
+/// take any pair of sides ([`vectorise`]'s), `MUX.v2i16 r0, r0^, r1^,
+/// r2^.h00` of the varying's converted pair and its product
+/// (vbranch_1), where a compare of uniforms selects only between
+/// uniforms (cflow_68_armselect).
+fn varying_cmp(f: &Fs<'_>, c: Val) -> bool {
+    let Some((Alu::Fcmp(_), s)) = f.alu_of(c) else { return false };
+    let varying =
+        |v: Val| f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+    /* two varying lanes: Mesa's compare of the two narrowed values is
+     * folded back to fp32 (`FCMP_OR.f32.lt.m1 r0, r1^, r0^`), not lowered */
+    varying(s[0]) != varying(s[1])
+}
+
 /// Lane `v`, a flattened `if`'s select of two constants ([`vectorise`]),
 /// as a node of one lane: `MUX.v2i16 else, then, c.h00`.
 fn select_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
     let Some((Alu::Bcsel, [c, t, e])) = f.alu_of(v) else { return Err(MaliError::FsOperandForm) };
-    let c = cmp_node(f, pr, c, ubo)?;
+    let c = cmp_node(f, pr, c, ubo, None)?;
     let place = (f.key(v), pair);
     let mut x = [0u8; 2];
     for (n, k) in x.iter_mut().zip([t, e]) {
@@ -13352,6 +13704,21 @@ fn mixed_word(f: &Fs<'_>, a: Val, b: Val) -> Option<(Val, (u8, u8))> {
     }
 }
 
+/// Lane `v` is an fadd, fmul or ffma whose tree reads a texel of an fp16
+/// look-up (bump 487d's `t.xyz * 2.0 - 1.0`, the late rules' `fadd(fadd(t,
+/// t), -1.0)`; [`vectorise`]'s splat of a vector operation's lane).
+fn texel_op(f: &Fs<'_>, v: Val) -> bool {
+    fn walk(f: &Fs<'_>, v: Val, depth: u8) -> bool {
+        match f.alu_of(v) {
+            Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Ffma), s)) if depth < 8 => {
+                s[..op.arity()].iter().any(|&x| f.texel(x).is_some_and(|(j, _)| f.tex_f16(j)) || walk(f, x, depth + 1))
+            }
+            _ => false,
+        }
+    }
+    walk(f, v, 0)
+}
+
 /// The node of the pair of lanes (`a`, `b`) [`lane_tree`] takes a half of:
 /// the cached one (`nir_opt_cse` of the pair), else [`vectorise`]'s. A pair
 /// asked for again while its own [`vectorise`] is still open is a cycle:
@@ -13386,13 +13753,14 @@ fn pair_node(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
 /// `%12 = ffma %4.z, 0.5, %9`; `FMA.v2f16 %35^.h00, u268[1].h11, u256.neg`
 /// then `FMA.v2f16 %27^.h00, u269.h11, %9^.h00`).
 fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> Result<u8, MaliError> {
-    let place = (f.key(v), pair);
+    let mut place = (f.key(v), pair);
     /* a lane of a vector operation ([`Fs::pair_lane`]): `nir_lower_alu_width`
      * keeps its lanes in pairs, so the lane is a half of its pair's
      * operation (gm2_fsarith_1's `nm * vec4(n, 1.0)`, x and y one
      * `FMA.v2f16` that the dot product reads as `r2.h11` and `r2.h00`); the
      * last lane of an odd width is an operation of its own, below */
     let hint = pr.hint.take();
+    let splat = core::mem::take(&mut pr.splat);
     if let Some((lanes, i, w)) = f.pair_lane(v, hint) {
         let h = i / 2;
         /* a pair the walk split ([`Fs::split`]) is no operation of two
@@ -13407,6 +13775,15 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
             let (a, b) = (lanes[2 * h], lanes[2 * h + 1]);
             let x = pair_node(f, pr, a, b, h as u8, ubo)?;
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place);
+        }
+        /* the last lane of an odd width on a look-up's texels, read as both
+         * lanes of a source ([`Pairs::splat`]), stands after its pair's
+         * operation (gm2_texswz_7: x and y's `FMA.v2f16 r0, r0^, ..`, then
+         * z's `FMA.v2f16 r1, r1^.h00, ..`). Another reader of such a lane
+         * (a normalize's dot product of the vector with itself,
+         * tests/mali_glmark2_bump_draw.rs) keeps the place it asks for */
+        if splat && 2 * h + 1 >= w && texel_op(f, v) {
+            place.1 = h as u8;
         }
     }
     /* a scalar operation `nir_opt_vectorize` paired with another of the
@@ -13461,6 +13838,12 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * folded into its producer by opt.rs (gm2_fsmisc_4, gm2_fsarith_1) */
         (Some((op @ Alu::Fclamp(clamp::ZERO_ONE | clamp::ZERO_INF), s)), ..) => {
             P::Op(op, [lane_tree(f, pr, s[0], pair, ubo)?, 0, 0])
+        }
+        /* the `fneg` of `fmul(fneg(a), b)`'s rule (:2387) of a vector's
+         * last lane, after every lane's product ([`late_neg`]) */
+        (Some((Alu::Fneg, s)), ..) if late_neg(f, v) => {
+            let x = lane_tree(f, pr, s[0], pair, ubo)?;
+            return lone_node(pr, P::Op(Alu::Fneg, [x, 0, 0]), (place.0, place.1 + 2));
         }
         /* an fneg of a uniform's component, a source modifier of its
          * reader (75: `FADD.v2f16 r1, 0x3C000000.h11, u2.w1.neg.h00`) */
@@ -13735,6 +14118,26 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             mate[u as usize] = Some((u, v as u16));
             mate[v] = Some((u, v as u16));
         }
+    }
+}
+
+/// Lane `v` is the `fneg` that `fmul(fneg(a), b)`'s rule makes of a vector
+/// product (nir_opt_algebraic.py:2387, [`Fs::op`]): an `fneg` of an `fmul`
+/// of the same IR instruction, both lanes of a vector operation. Mesa's
+/// replacement is a vector `fmul`, then a vector `fneg`, each split by
+/// `nir_lower_alu_width` afterwards: every pair's product stands before
+/// every pair's negation (gm2_cprod_1's `normalize(-vp.xyz)`: the xy and z
+/// `FMA.v2f16` by the `FRSQ.f16`, then the two `FADD.v2f16 .neg`), as
+/// `sqrt`'s `frcp` after both pairs' `frsq` ([`lane_tree`]).
+fn late_neg(f: &Fs<'_>, v: Val) -> bool {
+    match (v, f.alu_of(v)) {
+        (Val::Lane(n, _), Some((Alu::Fneg, [s @ Val::Lane(m, _), ..]))) => {
+            matches!(f.alu_of(s), Some((Alu::Fmul, _)))
+                && f.key(s) == f.key(v)
+                && f.is_vector_node(n)
+                && f.is_vector_node(m)
+        }
+        _ => false,
     }
 }
 
@@ -14071,6 +14474,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         open: [(Val::Undef, Val::Undef); 16],
         nopen: 0,
         hint: None,
+        splat: false,
         mate: [None; MAX_NODES],
     };
     mates(f, &mut pr.mate);
@@ -15772,6 +16176,11 @@ fn coord_pair(
     depth: u8,
 ) -> Result<Option<Val>, MaliError> {
     let half = |v: u32| f16_rtne(v).map(u32::from).ok_or(MaliError::Fp16Inexact);
+    if depth == 0 {
+        if let Some(v) = tilt_pair(f, a, b, at, origin)? {
+            return Ok(Some(v));
+        }
+    }
     match (a, b) {
         (Val::Const(p), Val::Const(q)) => return Ok(Some(Val::Const(half(p)? | half(q)? << 16))),
         /* TEX_DEPENDENT (docs/notes/mali-tex-dependent.md): an fp16
@@ -15817,6 +16226,191 @@ fn coord_pair(
         }
     }
     let id = f.nir.insert_before(*at, NirNode { kind: x.kind, src, bits: 16, width: 2 })?;
+    f.origin[id as usize] = origin;
+    *at += 1;
+    Ok(Some(Val::Pair(id, Swz::H01)))
+}
+
+/// An fp16 one-lane operation of `f` at `v`: its node.
+fn alu16(f: &Fs<'_>, v: Val) -> Option<(u16, NirNode)> {
+    match v {
+        Val::Lane(n, 0) => match f.nir.nodes[n as usize] {
+            nd @ NirNode { kind: Kind::Alu(_), bits: 16, width: 1, .. } => Some((n, nd)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Every reader of node `from`'s lane 0 reads `to` instead.
+fn redirect(f: &mut Fs<'_>, from: u16, to: Val) {
+    for k in 0..f.nir.len {
+        let u = f.nir.order[k] as usize;
+        let arity = f.nir.nodes[u].arity();
+        for s in 0..arity {
+            if f.nir.nodes[u].src[s] == Val::Lane(from, 0) {
+                f.nir.nodes[u].src[s] = to;
+            }
+        }
+    }
+}
+
+/// TEX_MULTI's tilt-shift step (terrain fs 8c86, bbba, bdfd, e043;
+/// tools/mali/testdata/gm2_texmulti_5, _6; docs/notes/mali-tilt-shift.md):
+/// the step `s = Step * abs(Tilt - v.y) / abs(1.0 - Tilt)` and its
+/// multiples `k * s` the coordinates read, as Mesa has them before the
+/// vectorizer. GLSL IR's `reassociate_constant` (opt_algebraic.cpp) folds
+/// a product of a product with a constant and another constant at fp32,
+/// rounded to fp16 once (`(0.004 * a) * 2.0` is `0.008 * a`), and
+/// `fmul(a, 1.0)` is `a` (nir_opt_algebraic.py); equal products are one
+/// (`nir_opt_cse`). Only the one-lane fp16 nodes the computed coordinates
+/// read are rewritten: the colour's products keep the walk's form
+/// (gm2_constfold_4's constant-product gap stays [`MaliError::ArithConstant`]).
+fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    /* the one-lane fp16 nodes under the computed coordinates */
+    let mut under = [false; MAX_NODES];
+    let mut stack = [0u16; 64];
+    let mut sp = 0;
+    for j in 0..f.nlook {
+        let t = f.look_ups[j];
+        if !t.live() || t.coord != TexCoord::Computed {
+            continue;
+        }
+        for v in &f.nir.nodes[t.node as usize].src[..2] {
+            if let Some((n, _)) = alu16(f, *v) {
+                if sp == stack.len() {
+                    return Err(MaliError::TooManyValues);
+                }
+                stack[sp] = n;
+                sp += 1;
+            }
+        }
+    }
+    while sp > 0 {
+        sp -= 1;
+        let n = stack[sp];
+        if core::mem::replace(&mut under[n as usize], true) {
+            continue;
+        }
+        let nd = f.nir.nodes[n as usize];
+        let Kind::Alu(op) = nd.kind else { continue };
+        for v in &nd.src[..op.arity()] {
+            if let Some((m, _)) = alu16(f, *v) {
+                if sp == stack.len() {
+                    return Err(MaliError::TooManyValues);
+                }
+                stack[sp] = m;
+                sp += 1;
+            }
+        }
+    }
+    /* a product read by the colour too keeps its form */
+    let coord_only =
+        |f: &Fs<'_>, n: u16| f.nir.uses(n).all(|(u, _)| under[u as usize] || f.nir.nodes[u as usize].kind == Kind::Tex);
+    for k in 0..f.nir.len {
+        let id = f.nir.order[k];
+        if !under[id as usize] {
+            continue;
+        }
+        let nd = f.nir.nodes[id as usize];
+        if nd.kind != Kind::Alu(Alu::Fmul) || nd.bits != 16 || nd.width != 1 || !coord_only(f, id) {
+            continue;
+        }
+        let Some(c) = nd.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
+        let Val::Const(kc) = nd.src[c] else { continue };
+        let x = nd.src[1 - c];
+        if kc == F32_ONE {
+            redirect(f, id, x);
+            continue;
+        }
+        /* (a * #b) * #c: a * #(b * c), the inner product's operand order */
+        let Some((m, inner)) = alu16(f, x) else { continue };
+        if inner.kind != Kind::Alu(Alu::Fmul) || !under[m as usize] {
+            continue;
+        }
+        let Some(b) = inner.src[..2].iter().position(|v| matches!(v, Val::Const(_))) else { continue };
+        let Val::Const(kb) = inner.src[b] else { continue };
+        let folded = (f32::from_bits(kb) * f32::from_bits(kc)).to_bits();
+        if f16_rtne(folded).is_none() {
+            continue;
+        }
+        let mut src = inner.src;
+        src[b] = Val::Const(folded);
+        f.nir.nodes[id as usize].src = src;
+    }
+    /* `nir_opt_cse` of the products made equal */
+    for k in 0..f.nir.len {
+        let id = f.nir.order[k];
+        if !under[id as usize] {
+            continue;
+        }
+        let nd = f.nir.nodes[id as usize];
+        if let Some(&e) = f.nir.order[..k].iter().find(|&&e| under[e as usize] && f.nir.nodes[e as usize] == nd) {
+            redirect(f, id, Val::Lane(e, 0));
+        }
+    }
+    nir::dce(&mut f.nir, None);
+    Ok(())
+}
+
+/// A tilt-shift coordinate ([`tilt_steps`]): `v + vec2(0.0, g)` or `v +
+/// vec2(g, 0.0)` over the converted varying pair, the lanes
+/// `(v.x + 0.0, v.y + g)`, as Mesa draws it (gm2_texmulti_5, _6): the vector `vec2(0.0, t)`
+/// of the step `t` (`MKVEC.v2i16 r4, 0x0.h0, r3.h1`; `vec2(t, 0.0)` is
+/// `U16_TO_U32`, opt.rs), shared by the taps that read it, then `fadd(v,
+/// vec)` for `g = t` (`FADD.v2f16 r3, r2, r3^`) and `ffma(vec, (1, -1),
+/// v)` for `g = -t` (`FMA.v2f16 r5, r4, u2.w0, r2`, the negated lane's
+/// factor -1.0). Any other pair: None.
+fn tilt_pair(f: &mut Fs<'_>, a: Val, b: Val, at: &mut usize, origin: u16) -> Result<Option<Val>, MaliError> {
+    /* each lane `fadd(<conversion lane>, g)`, the conversion's own lanes */
+    let lane = |f: &Fs<'_>, v: Val, c: u8| -> Option<(u16, Val)> {
+        let (_, nd) = alu16(f, v)?;
+        if nd.kind != Kind::Alu(Alu::Fadd) {
+            return None;
+        }
+        let Val::Lane(p, pc) = nd.src[0] else { return None };
+        let pn = f.nir.nodes[p as usize];
+        (pc == c && pn.kind == Kind::Alu(Alu::F2f16) && pn.bits == 16 && pn.width == 2).then_some((p, nd.src[1]))
+    };
+    let (Some((p, ga)), Some((q, gb))) = (lane(f, a, 0), lane(f, b, 1)) else { return Ok(None) };
+    if p != q {
+        return Ok(None);
+    }
+    let zero = |v: Val| v == Val::Const(0);
+    let (g, hi) = match (zero(ga), zero(gb)) {
+        (true, false) => (gb, true),
+        (false, true) => (ga, false),
+        _ => return Ok(None),
+    };
+    /* the step `t` and whether the lane reads it negated */
+    let (t, neg) = match alu16(f, g) {
+        Some((_, NirNode { kind: Kind::Alu(Alu::Fneg), src, .. })) if alu16(f, src[0]).is_some() => (src[0], true),
+        Some(_) => (g, false),
+        None => return Ok(None),
+    };
+    let src = if hi { [Val::Const(0), t, Val::Undef] } else { [t, Val::Const(0), Val::Undef] };
+    let vec = NirNode { kind: Kind::Alu(Alu::Vec2), src, bits: 16, width: 2 };
+    /* one vector per step: the first tap's, before it */
+    let seen = f.nir.order[..f.nir.len].iter().copied().find(|&n| f.nir.nodes[n as usize] == vec);
+    let vid = match seen {
+        Some(n) => n,
+        None => {
+            let id = f.nir.insert_before(*at, vec)?;
+            f.origin[id as usize] = origin;
+            *at += 1;
+            id
+        }
+    };
+    let v = Val::Pair(p, Swz::H01);
+    let w = Val::Pair(vid, Swz::H01);
+    let nd = if neg {
+        /* (1.0, -1.0) of the negated lane, fp16 halves */
+        let k = if hi { 0xbc00_3c00 } else { 0x3c00_bc00 };
+        NirNode { kind: Kind::Alu(Alu::Ffma), src: [w, Val::Const(k), v], bits: 16, width: 2 }
+    } else {
+        NirNode { kind: Kind::Alu(Alu::Fadd), src: [v, w, Val::Undef], bits: 16, width: 2 }
+    };
+    let id = f.nir.insert_before(*at, nd)?;
     f.origin[id as usize] = origin;
     *at += 1;
     Ok(Some(Val::Pair(id, Swz::H01)))
@@ -15964,6 +16558,24 @@ fn pair_coords(f: &mut Fs<'_>) -> Result<(), MaliError> {
             continue;
         }
         let nd = f.nir.nodes[t.node as usize];
+        /* a coordinate of a highp varying's island ([`Fs::hp32`]): fp32
+         * lanes, each its own operation, read by the look-up as they are
+         * (gm2_hpmulti_1: `FADD_IMM.f32 r0, r0, #0x3E800000`, the `y + 0.0`
+         * folded to the load's lane, then `TEX_SINGLE ... @r0:r1`) */
+        if nd.src[..2].iter().all(|&v| f.hp32(v, 0)) {
+            /* a lane's sum with a zero is the lane: NIR's 32-bit vectors
+             * are scalars by then (`bi_vectorize_filter`), and the scalar
+             * `fadd(a, 0.0)` folds (nir_opt_algebraic.py, no signed zero
+             * to keep in GLSL ES) */
+            for k in 0..2 {
+                if let Some((Alu::Fadd, [x, y, _])) = f.alu_of(nd.src[k]) {
+                    if f.hp_lane(x) && f.is_const(y, &[0, F32_NEG_ZERO]) {
+                        f.nir.nodes[t.node as usize].src[k] = x;
+                    }
+                }
+            }
+            continue;
+        }
         let mut at = f.nir.order[..f.nir.len].iter().position(|&x| x == t.node).ok_or(defect)?;
         let origin = [nd.src[0], nd.src[1]]
             .iter()
@@ -16012,13 +16624,15 @@ fn dep_coord(f: &Fs<'_>, v: Val, seen: &mut [bool; MAX_NODES], depth: u8) -> Opt
 }
 
 /// The forms of TEX_MULTI ([`multi16`]) measured byte-equal to Mesa 26.2.1's
-/// drm-shim (tools/mali/testdata/gm2_texmulti_1..3), checked once
+/// drm-shim (tools/mali/testdata/gm2_texmulti_1..3, _5, _6), checked once
 /// [`pair_coords`] made the coordinates pairs: each computed coordinate
-/// the converted vec2 varying plus a constant pair (`FADD_IMM.v2f16`), the
-/// colour sums and products of texels and constants. A coordinate of
-/// another form (a uniform step, gm2_texmulti_4; one computed from the
-/// varying, terrain's tilt-shift, gm2_texmulti_5 and _6), and any other
-/// operation, uniform or value, is refused as before
+/// the converted vec2 varying plus a constant pair (`FADD_IMM.v2f16`) or,
+/// terrain's tilt-shift ([`tilt_pair`]), plus a step vector `vec2(0.0, t)`
+/// (`fadd`, or `ffma` by `(1, -1)` for `-t`) whose step is fp16 sums,
+/// products, `abs` and negations of the varying's lanes and constants read
+/// by nothing else; the colour sums and products of texels and constants.
+/// A coordinate of another form (a uniform step, gm2_texmulti_4), and any
+/// other operation, uniform or value, is refused as before
 /// ([`MaliError::TexCount`]); a product of a constant product with another
 /// constant is the constant-product gap ([`MaliError::ArithConstant`]).
 fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
@@ -16045,6 +16659,27 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
             if matches!(node(src[0]), Some(NirNode { kind: Kind::Tex, .. })))
     };
     let colour = |v: Val| colour1(v) || neg_texel(v);
+    /* a tilt-shift step ([`tilt_steps`], [`tilt_pair`]): the one-lane fp16
+     * nodes under a coordinate's `vec2(0.0, t)`, read by nothing else */
+    let mut step = [false; MAX_NODES];
+    for k in (0..f.nir.len).rev() {
+        let id = f.nir.order[k];
+        let nd = f.nir.nodes[id as usize];
+        let vec = matches!(nd, NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. });
+        if !vec && !step[id as usize] {
+            continue;
+        }
+        let Kind::Alu(op) = nd.kind else { continue };
+        for v in &nd.src[..op.arity()] {
+            if let Some((m, _)) = alu16(f, *v) {
+                step[m as usize] = true;
+            }
+        }
+    }
+    let vec_of = |v: Val| {
+        matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::Vec2), bits: 16, width: 2, .. }))
+            && matches!(v, Val::Pair(_, Swz::H01))
+    };
     /* TEX_DEPENDENT (gm2_nbshrf_8, _9; docs/notes/mali-tex-dependent.md):
      * when a coordinate reads an earlier look-up's texel, every coordinate
      * of fp16 pair sums and products over the converted varyings, constant
@@ -16063,10 +16698,45 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
     for &id in &f.nir.order[..f.nir.len] {
         let nd = f.nir.nodes[id as usize];
         let read_by_tex = f.nir.uses(id).any(|(u, _)| f.nir.nodes[u as usize].kind == Kind::Tex);
+        if step[id as usize] && !dep[id as usize] {
+            let only =
+                f.nir.uses(id).all(|(u, _)| step[u as usize] || f.nir.nodes[u as usize].kind == Kind::Alu(Alu::Vec2));
+            let op_ok = matches!(nd.kind, Kind::Alu(Alu::Fadd | Alu::Fmul | Alu::Fabs | Alu::Fneg));
+            if !(only && op_ok && nd.bits == 16 && nd.width == 1) {
+                return Err(MaliError::TexCount);
+            }
+            continue;
+        }
         let ok = match nd.kind {
             _ if dep[id as usize] => true,
             Kind::Input { .. } | Kind::Store { .. } | Kind::Tex => true,
             Kind::Alu(Alu::F2f16) => conv(Val::Lane(id, 0)),
+            /* a tilt-shift coordinate's vector: a step lane beside 0.0 */
+            Kind::Alu(Alu::Vec2) => {
+                nd.bits == 16
+                    && nd.width == 2
+                    && (nd.src[0] == Val::Const(0)) != (nd.src[1] == Val::Const(0))
+                    && f.nir
+                        .uses(id)
+                        .all(|(u, _)| f.nir.uses(u).any(|(t, _)| f.nir.nodes[t as usize].kind == Kind::Tex))
+            }
+            /* and its coordinate: `fadd(v, vec)`, `ffma(vec, (1, -1), v)` */
+            Kind::Alu(Alu::Fadd) if read_by_tex && vec_of(nd.src[1]) => {
+                nd.bits == 16 && nd.width == 2 && conv(nd.src[0]) && matches!(nd.src[0], Val::Pair(_, Swz::H01))
+            }
+            Kind::Alu(Alu::Ffma) if read_by_tex => {
+                nd.bits == 16
+                    && nd.width == 2
+                    && vec_of(nd.src[0])
+                    && matches!(nd.src[1], Val::Const(_))
+                    && conv(nd.src[2])
+                    && matches!(nd.src[2], Val::Pair(_, Swz::H01))
+            }
+            /* a highp coordinate's lane: `FADD_IMM.f32` of a highp
+             * varying's lane and a constant (gm2_hpmulti_1, _2) */
+            Kind::Alu(Alu::Fadd) if read_by_tex && nd.bits == 32 => {
+                nd.width == 1 && f.hp_lane(nd.src[0]) && matches!(nd.src[1], Val::Const(_))
+            }
             /* a coordinate: `FADD_IMM.v2f16` of the converted pair */
             Kind::Alu(Alu::Fadd) if read_by_tex => {
                 nd.bits == 16
@@ -17178,6 +17848,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         revector_coords(f)?;
     }
     if multi16(f) {
+        tilt_steps(f)?;
         pair_coords(f)?;
         nir::dce(&mut f.nir, None);
         multi_forms(f)?;

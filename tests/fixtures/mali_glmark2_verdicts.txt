@@ -14,13 +14,13 @@
 5 shading:shading=gouraud vs 83cd: ok
 6 shading:shading=blinn-phong-inf fs 994f: ok
 6 shading:shading=blinn-phong-inf vs 78e3: ok
-7 shading:shading=phong fs 8a64: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+7 shading:shading=phong fs 8a64: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
 7 shading:shading=phong vs e5f2: ok
-8 shading:shading=cel fs fea0: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+8 shading:shading=cel fs fea0: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 8 shading:shading=cel vs e5f2: ok
 9 bump:bump-render=high-poly fs d442: ok
 9 bump:bump-render=high-poly vs 78e3: ok
-10 bump:bump-render=normals fs 487d: Valhall: a texture result's lanes other than its own pairs in order (a swizzle, a lane alone) is not lowered yet
+10 bump:bump-render=normals fs 487d: ok
 10 bump:bump-render=normals vs 51d0: ok
 11 bump:bump-render=height fs 77c5: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 11 bump:bump-render=height vs 270a: ok
@@ -56,17 +56,17 @@
 20 ideas:speed=duration vs c265: ok
 21 jellyfish fs 22fc: ok
 21 jellyfish fs 8ee5: ok
-21 jellyfish vs 08a2: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+21 jellyfish vs 08a2: Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet
 21 jellyfish vs 14ac: ok
 22 terrain fs 1637: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 22 terrain fs 4d26: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 22 terrain fs 895a: ok
-22 terrain fs 8c86: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
-22 terrain fs bbba: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
-22 terrain fs bdfd: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
+22 terrain fs 8c86: ok
+22 terrain fs bbba: ok
+22 terrain fs bdfd: ok
 22 terrain fs c549: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 22 terrain fs d697: ok
-22 terrain fs e043: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
+22 terrain fs e043: ok
 22 terrain vs 18bc: ok
 22 terrain vs 8b69: ok
 23 shadow fs 4748: ok
@@ -75,7 +75,7 @@
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
-24 refract fs 3fae: Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet
+24 refract fs 3fae: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
 24 refract fs 928e: ok
 24 refract vs 37f4: ok
 24 refract vs 7215: ok

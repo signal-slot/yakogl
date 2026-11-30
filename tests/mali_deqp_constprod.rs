@@ -23,6 +23,10 @@ mod mali_ref;
 /// prefix: each has a byte-compare test below, not ignored.
 const LOWERED: &[&str] = &[
     "alg_constmat_fs",
+    /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)` at fp32, in a
+     * shader with no 16-bit tree and no invariant output (plan #367
+     * lower-train-3 step 2; mali-vscprod-lowering.md form F3) */
+    "constchain_attrib_vs",
     /* its constant chain is in a `gl_FragColor` store a later one replaces,
      * dead since plan #387 mali-train-3c (mixprec2 M2-1, nir_fs.rs
      * `replaced_stores`) */
@@ -57,10 +61,6 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     (
         "chainlit_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_attrib_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
@@ -155,7 +155,6 @@ fn chainlit_vs() {
 }
 
 #[test]
-#[ignore = "refused: default_vertex_attrib.vec4.vertex_attrib_1f (pinned by refusals_pinned)"]
 fn constchain_attrib_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_attrib_vs");
 }

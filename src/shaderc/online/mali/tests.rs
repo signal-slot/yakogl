@@ -1261,9 +1261,11 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * (cflow_148_texbranch, nir_fs.rs `kept16`): one over a varying,
          * or whose look-up reads a varying, has no reference there
          * (`branch_forms`); its side's arithmetic flattened into selects
-         * reaches the operand forms instead */
+         * reaches the operand forms instead: a varying's compare selects
+         * any pair (vbranch_*, tests/mali_varying_branch.rs), a
+         * uniform's only uniforms (cflow_68_armselect) */
         (FS, "precision mediump float; varying vec4 v; varying vec2 uv; uniform sampler2D s; void main(){ vec4 c = v; if (v.x > 0.5) c = texture2D(s, uv); gl_FragColor = c; }", MaliError::ControlFlow),
-        (FS, "precision mediump float; varying vec4 v; void main(){ vec4 c = v; if (v.x > 0.5) c = v * v; gl_FragColor = c; }", MaliError::FsOperandForm),
+        (FS, "precision mediump float; uniform vec4 u; varying vec4 v; void main(){ vec4 c = v; if (u.x > 0.5) c = v * v; gl_FragColor = c; }", MaliError::FsOperandForm),
         /* the three intloop references no lowering takes yet, each at its
          * own gap (docs/notes/mali-loop-break.md, Part 2 status) */
         (FS, include_str!("../../../../tools/mali/testdata/intloop_loop_nested.frag"), MaliError::LoopMediump),
