@@ -810,6 +810,9 @@ fn tb_info(p: EotProgram) -> u32 {
         EotProgram::Eot3Tb => 0x73,
         EotProgram::Eot4Tb { .. } => 0x74,
         EotProgram::Plain { .. } => panic!("not a tile-buffer program"),
+        /* the integer spills of two and three attachments (issue #313): no
+         * list of this file has them */
+        EotProgram::Eot2Tb1 | EotProgram::Eot3Tb12 => panic!("no list here has {p:?}"),
     }
 }
 
