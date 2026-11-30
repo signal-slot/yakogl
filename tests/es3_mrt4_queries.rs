@@ -442,14 +442,19 @@ fn draw_buffer3_lists_with_and_without_gaps() {
     assert_eq!(geti(GL_DRAW_BUFFER3), GL_NONE as GLint);
 }
 
-/// ES 3.0 6.1.? table 6.?: the initial draw buffers of a framebuffer object are
-/// COLOR_ATTACHMENT0 and then GL_NONE.
+/// ES 3.0 4.2.1: the initial draw buffers of a framebuffer object are
+/// COLOR_ATTACHMENT0 and then GL_NONE; the default framebuffer's is GL_BACK.
 #[test]
-#[ignore = "defect: src/gl/framebuffer.rs:184-185 (draw_buffer) answers COLOR_ATTACHMENTi for an object with no draw-buffer state yet; ES 3.0 says GL_NONE past buffer 0 (the doc comment at :176 records the choice)"]
 fn fresh_fbo_draw_buffer3_is_none() {
     let _g = context(4);
     let _f = fbo();
     assert_eq!(geti(GL_DRAW_BUFFER0), GL_COLOR_ATTACHMENT0 as GLint);
+    for i in 1..4 {
+        assert_eq!(geti(GL_DRAW_BUFFER0 + i), GL_NONE as GLint, "DRAW_BUFFER{i}");
+    }
+    // SAFETY: plain GL call.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
+    assert_eq!(geti(GL_DRAW_BUFFER0), GL_BACK as GLint);
     assert_eq!(geti(GL_DRAW_BUFFER3), GL_NONE as GLint);
 }
 
