@@ -460,12 +460,10 @@ answers one question.
 
 ### 4.1 The gl_test case 245 `mrt4`
 
-Plan #335's `case_mrt4` (`driver/tools/pvrlab/gl_test.c`; `gc-mrt4-board-check.md`
-section 2 gives its body and C sketch, as case 222). At the tip the name table
-(`case_names[]`, ends at `[243] = "divmix"`) and the dispatch switch end at
-243 and **222 is taken (`dtpu`)**, so #335's case carries the number 245 in
-this plan; it does not exist in the tree yet, and this plan adds nothing to
-it. What the case draws, for these two GPUs: four 64x64 `GL_RGBA8` texture
+Case 245 `mrt4` (`case_es3mrt4`, body in `driver/tools/pvrlab/gl_test_es3_mrt4.inc`,
+included by `gl_test.c`; `case_names[245]` is `"mrt4"` and the dispatch switch has
+`case 245`; 222 is `dtpu`; `gc-mrt4-board-check.md` section 2 has the GC7000UL
+sketch of the same case). It is in the tree. What the case draws, for these two GPUs: four 64x64 `GL_RGBA8` texture
 attachments, `glDrawBuffers(4, ATT0..ATT3)`; a four-output fragment shader
 (`o0..o3` = red, green, blue, yellow); and four parts read back at the
 centre through `glReadBuffer` between the stages — (1) a clear to grey
@@ -477,11 +475,18 @@ fail mask `expect_int("mrt4 fail mask (...)", fail, 0)` (bits 0-3 the clear,
 PowerVR register-budget cases, listed below);
 a `GL_MAX_DRAW_BUFFERS` below 4 returns the skip code (`-3`,
 `RC_SKIPPED`, `driver/tools/pvrlab/runner/src/lib.rs`) as case 106 does for 3.
-RGBA8 on both GPUs: on the PowerVR it is four one-dword targets, layout 1,1,1,1,
-`eot4`, no tile buffer (section 2.3), so the case proves the *plain* fourth
-emit and nothing about the spilled forms; a second PowerVR check on a spilled
-layout (e.g. RGBA8, RGBA8, RGBA16F, RGBA8: `eot4_tb`) is a follow-up of the
-`pvr-backend` item, not of this case.
+Parts 1-4 are RGBA8 on both GPUs: on the PowerVR that is four one-dword
+targets, layout 1,1,1,1, `eot4`, no tile buffer (section 2.3), so they prove
+the *plain* fourth emit. Part 5 (`es3mrt4_pairs`) adds the PowerVR register
+budget (`pvr-mrt4-budget.md`: four 32-bit output registers, a 64-bit format
+takes two): (a) `GL_RGBA16F` at attachment 0 beside `GL_RGBA8` at 1-2 (2+1+1 =
+four registers) must be `GL_FRAMEBUFFER_COMPLETE` and draw red, green, blue
+into attachments 0-2 (a spilled layout); (b) `GL_RGBA16F` at 0 and 1 beside
+`GL_RGBA8` at 2-3 (2+2+1+1 = six registers) must answer
+`GL_FRAMEBUFFER_UNSUPPORTED` on the PowerVR, while the V3D answers COMPLETE and
+draws all four. Any other renderer prints "not checked" for (b). Other spilled
+layouts, such as RGBA8, RGBA8, RGBA16F, RGBA8 (`eot4_tb`), are not drawn by
+the case.
 
 The case body compiles in every image and is inert without the knob; the
 capability, not the case, is what the opt-in builds. Lines to read, per
@@ -665,6 +670,13 @@ independently (GC7000UL is plan #335's).
    image recorded; the Pi 4 / AM62P `RESULTS.md` row and `STATUS.md` summary
    updated by the board session, and a comment on the board issue (#313 for
    the Pi 4, #316 or #320 for the AM62P) with the record, as CLAUDE.md asks.
+1a. **PowerVR only: the AM62P firmware stride is checked** (§4.3 step 2).
+   The board run must record the `pvr fw-stride: case 245 RT3 PBE pair
+   dk[42..45] MATCH pbe_word[3]` line, with the verbose dump rows
+   (`cmd3d[24]`-`cmd3d[48]`), before case 245's `PASS` counts as item 1's
+   proof. A `MISMATCH` (or a fault or a wrong attachment 3) blocks the flip:
+   RT 3's PBE register pair at 3D-command dwords 42-45 is not where the
+   firmware reads it, and the stride is a new item first.
 2. **The dEQP count probes come out better, not worse**: `max_draw_buffers`
    and `max_color_attachments` `Pass`, and no row that passed before turns
    `Fail` (the `fbo.*`, `state_query.*`, `shaders.*` rows that read
