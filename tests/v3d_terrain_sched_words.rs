@@ -177,7 +177,7 @@ fn terrain_sched_words() {
 
 // glmark2's programs (words, threads, add words, mul words); the counts
 // before and Mesa's in the header.
-const NOISE_FS: Stage = (1090, 2, 872, 830);
+const NOISE_FS: Stage = (1028, 2, 844, 746);
 const TERRAIN_VS: Stage = (154, 4, 109, 98);
 const TERRAIN_CS: Stage = (87, 4, 60, 54);
 // The terrain FS: 146 words (add 89) until plan #419's item fs-rsqrt-cse,
