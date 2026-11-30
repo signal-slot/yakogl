@@ -6,7 +6,10 @@
 //! the rpi5 board layer already carries: linked twice they fail the link),
 //! and the Pi 4 branch (`CONFIG_YAKOGL_GPU_V3D`) keeps its sources. The V3D71
 //! branch clears `CONFIG_YAKOGL_GPU_V3D` so the Pi 4 branch is skipped for
-//! rpi_5, and it must come first for that to work.
+//! rpi_5, and it must come first for that to work. The V3D71 branch demands
+//! the board layer's watchdog and mailbox instead (a FATAL_ERROR without
+//! `YAKOGL_RPI5_WDOG` and `YAKOGL_RPI5_MBOX`), and the Pi 4 branch keeps
+//! `rpi_wdog.c` behind `V3D_RPI_WDOG`, default ON, with its QEMU-off arm.
 //!
 //! The feature set of the other V3D 7.1 tests (the file needs none of it):
 //!
@@ -80,4 +83,36 @@ fn each_board_source_is_named_once_in_the_file() {
     for s in [src("v3d71_board.c"), src("v3d_board.c")].iter().map(String::as_str).chain(RPI4_SOURCES) {
         assert_eq!(c.matches(s).count(), 1, "{s}");
     }
+}
+
+/// The text from `head` to the first `endif()` line after it, at any depth.
+fn arm<'a>(body: &'a str, head: &str) -> &'a str {
+    let at = body.find(head).unwrap_or_else(|| panic!("no {head:?}"));
+    let rest = &body[at..];
+    &rest[..rest.find("endif()").expect("closing endif()")]
+}
+
+#[test]
+fn v3d71_branch_demands_the_board_layers_watchdog_and_mailbox() {
+    let (_, b) = branch(&code(), "CONFIG_YAKOGL_GPU_V3D71");
+    // the two pieces the rpi4 sources would have given arrive through the
+    // board layer: without them the configure step stops, not the link
+    let demand = arm(&b, "if(NOT CONFIG_YAKOGL_RPI5_WDOG OR NOT CONFIG_YAKOGL_RPI5_MBOX)");
+    assert!(demand.contains("message(FATAL_ERROR"), "{demand}");
+    // one clock for the record's deadline and the reset, as RPI_WDOG_HOLD_S is on the Pi 4
+    let clock = arm(&b, "if(NOT CONFIG_YAKOGL_RPI5_WDOG_HOLD_S EQUAL CONFIG_V3D_DEQP_LIFETIME_S)");
+    assert!(clock.contains("message(FATAL_ERROR"), "{clock}");
+}
+
+#[test]
+fn pi4_branch_keeps_the_watchdog_behind_its_option_default_on() {
+    let (_, b) = branch(&code(), "CONFIG_YAKOGL_GPU_V3D");
+    let option = b.lines().find(|l| l.trim_start().starts_with("option(V3D_RPI_WDOG ")).expect("option(V3D_RPI_WDOG");
+    assert!(option.trim_end().ends_with(" ON)"), "{option}");
+    let wdog = arm(&b, "if(V3D_RPI_WDOG)");
+    let (on, off) = wdog.split_once("else()").expect("the QEMU-off arm");
+    assert!(on.contains("target_sources(app PRIVATE \"${V3D_BOARD}/rpi_wdog.c\")"), "{on}");
+    assert!(!off.contains("rpi_wdog.c") && off.contains("V3D_NO_RPI_WDOG"), "{off}");
+    // the mailbox and the frame-buffer console are not behind the option
+    assert!(!wdog.contains("rpi_mbox.c") && !wdog.contains("fbcon.c"), "{wdog}");
 }
