@@ -3,8 +3,9 @@
 # STM32MP257F-DK dEQP-GLES2 sweep (roadmap P9), six slices
 
 The DK's dEQP-GLES2 sweep from `docs/notes/stm32mp257f-dk-p9.md` (dEQP section),
-cut into six board sessions (slices). All six use the image built from
-origin/main `66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e`, and **one shard plan**.
+cut into six board sessions (slices). All six use images built from
+origin/main `66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e` (the runner's checkout commits are in
+"Builds named in the logs"), and **one shard plan**.
 Do not rebuild or re-plan between slices; only slice 2 stood in a rebuild at
 the same commit, because slice 1's binary was not on its host (Image row below).
 
@@ -17,6 +18,31 @@ the same commit, because slice 1's binary was not on its host (Image row below).
 | Runner bound | `RUN_BOUND=700` |
 | Case list | `cases.txt`: `mp2-deqp-gles2.txt` (83 groups) minus `mp2-deqp-gles2-exclude.txt` (21 names), 17,144 cases. `tools/cts/mp2-deqp-list-check.sh` prints `ok, 83 groups, 21 excluded, 17144 mustpass cases to run`. The sweep's dry run prints `17144 cases` |
 | Shard plan | `python3 -I tools/cts/mp2-deqp-shards.py cases.txt --out shards --budget-ms 12500` (no `--times`, so 100 ms a case): 138 shards, 137 with 125 cases and the last with 19. `manifest.tsv` maps shard to slice |
+
+## Builds named in the logs
+
+Each log's runner line `board-stm32mp2.sh <board-host>: shard-NNNN: build <id>` names
+the commit of the *runner's checkout*, not the image. The image is always the
+one built at origin/main `66fcaa3a` (tables above and below); the logs and the
+`# provenance:` line of shard 116 say the same. Checked with
+`git merge-base --is-ancestor <id> origin/main` against `refs/connected/origin/remotes/origin/main`
+(`fbdede7b5`) and a fresh `git fetch` of main over HTTPS:
+
+| Slice | Shards | `build` id in the log | Ancestor of origin/main |
+|---|---|---|---|
+| 1-5 | 0..114 | `66fcaa3a` (`66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e`) | yes |
+| 6 | 115, 117..137 (22 logs) | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | yes |
+| 6 | 116 (the rerun of 2026-11-30) | `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | **no** |
+
+`3965f1fe7` is not an origin/main commit: it is the integration commit "cts: DK
+dEQP-GLES2 sweep slice 6 (shards 115..137) ..." (parent `d40203e6`, which is on
+origin/main) that carried the slice-6 logs, and the shard-116 rerun's runner ran
+from that checkout. It changes only the slice-6 logs and `times.tsv`; the image
+of that run is still the fresh `66fcaa3a` build (sha256 `a5d64b20...`; the runner
+line's `image sha256 b2a67664...` is the shard-list slot image). The
+other 22 slice-6 runs used a checkout at `14afa7748`, which is on origin/main.
+The logs name no image build other than `66fcaa3a`; whether the `14afa7748`
+and `3965f1fe7` checkouts also differ from `66fcaa3a` outside the runner was not checked.
 
 ## Slices
 
