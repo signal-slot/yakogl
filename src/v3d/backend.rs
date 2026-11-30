@@ -6976,6 +6976,26 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     let Some(d) = (unsafe { draw.as_ref() }) else {
         return -EINVAL;
     };
+    /* glDrawBuffers({GL_NONE, ..., GL_COLOR_ATTACHMENTk, ...}) (ES 3.0
+     * 4.2.1, review R-09): the GL core hands the list from its first
+     * written draw buffer (`out_shift`), and the shader writes output i to
+     * RT i (docs/notes/v3d-fragment-out.md). The job takes the draw in
+     * draw-buffer order (`state::draw_buffer_order`): RT n is draw buffer
+     * n, a GL_NONE one configured with no address, never loaded or stored,
+     * its write mask 0. A clear goes the same way, so a clear and the draws
+     * after it share one job. A list it cannot move (past four draw
+     * buffers) is malformed. */
+    let ordered;
+    let d = match state::draw_buffer_order(d) {
+        Some(o) => {
+            ordered = o;
+            &ordered
+        }
+        None => d,
+    };
+    if d.targets[0].out_shift != 0 {
+        return refuse(g, "a glDrawBuffers list past the four draw buffers");
+    }
     if let Some(why) = state::refusal(d) {
         return refuse(g, why);
     }
@@ -6985,9 +7005,11 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     drop_stale_copies(g, d);
     /* target_gpu 0: no colour buffer (DRAWS_WITHOUT_COLOUR), a job at
      * address 0. Such a framebuffer always has a depth or stencil
-     * attachment (the GL core's status), and is single-sampled. */
+     * attachment (the GL core's status), and is single-sampled. With
+     * several RTs it is a list whose draw buffer 0 is GL_NONE in
+     * draw-buffer order (above): RT 0 has no address, the later RTs do. */
     let addr = if d.target_gpu == 0 {
-        if !d.ds_persist {
+        if !d.ds_persist && d.num_targets <= 1 {
             return refuse(g, "a draw with no colour target and no depth/stencil buffer");
         }
         if d.samples == 4 {

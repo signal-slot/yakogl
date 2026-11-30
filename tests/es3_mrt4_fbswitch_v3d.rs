@@ -866,12 +866,10 @@ fn a_list_of_only_rt3_survives_binds() {
 }
 
 /// The draw into A with {NONE, NONE, NONE, COLOR_ATTACHMENT3} stores RT 3
-/// only. Ignored: a draw with draw buffer 0 GL_NONE and a later one written
-/// is refused ("draw refused: draw buffer 0 is GL_NONE while a later draw
-/// buffer is written", GL_INVALID_OPERATION from glDrawArrays): the
-/// clears of such a list are wired (R-09), the draw is not.
+/// only: the back end's `draw_call` puts the job's RTs in draw-buffer order
+/// (`state::draw_buffer_order`, review R-09), so output 3 reaches RT 3 and
+/// RT 0..2 have no address.
 #[test]
-#[ignore = "defect: V3D refuses a draw whose draw buffer 0 is GL_NONE while draw buffer 3 is written: src/v3d/state.rs unsupported(), state::draw_buffer_order not yet applied by draw_call (review R-09)"]
 fn only_rt3_draws_and_survives_binds() {
     let _g = rig();
     let p4 = program(VS3, FS3_MRT4);

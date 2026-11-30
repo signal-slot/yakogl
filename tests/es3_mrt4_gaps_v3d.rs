@@ -16,17 +16,11 @@
 //! writes, `targets[0].out_shift` says how many leading draw buffers it
 //! dropped, later gaps are `gpu` 0 targets. The V3D back end draws a list
 //! whose draw buffer 0 is written (`{ATT0, NONE, NONE, ATT3}`: four RTs, RT 1
-//! and RT 2 configured with address 0, RT 3 stored into attachment 3). It
-//! clears a list with a non-zero `out_shift` (a clear has no fragment
-//! outputs, so the job's RT k is the list's k-th target) and REFUSES a draw
-//! into one by name (`state::unsupported`, src/v3d/state.rs: "draw buffer 0
-//! is GL_NONE while a later draw buffer is written"): the shader writes
-//! output i to RT i, and mapping the job's RTs back to draw-buffer order is
-//! `src/v3d/backend.rs`'s: `state::draw_buffer_order` gives the draw with RT
-//! n as draw buffer n (address 0 for a GL_NONE one), and the back end's
-//! `draw_call` does not apply it yet. So three of the four shapes are
-//! cleared but not drawn today. The plain tests pin this; the `#[ignore]`d
-//! one holds ES 3.0's answer, named `defect: ...`.
+//! and RT 2 configured with address 0, RT 3 stored into attachment 3). A
+//! list with a non-zero `out_shift` is drawn and cleared in draw-buffer
+//! order: the shader writes output i to RT i, so the back end's `draw_call`
+//! applies `state::draw_buffer_order` (src/v3d/state.rs, review R-09), RT n
+//! is draw buffer n and a GL_NONE one has address 0.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_gaps_v3d
@@ -518,7 +512,7 @@ struct Shape {
 
 /// The one list with a written draw buffer 0 that the V3D draws today.
 const GAP_AT_0_3: Shape = Shape { name: "{A0,NONE,NONE,A3}", attached: &[0, 1, 2, 3], list: [A[0], N, N, A[3]] };
-/// The lists whose draw the V3D refuses today (`out_shift` 3, 1 and 3); their clears are drawn.
+/// The lists whose draw buffer 0 is GL_NONE (`out_shift` 3, 1 and 3).
 const SHIFTED_LISTS: [Shape; 3] = [
     Shape { name: "{NONE,NONE,NONE,A3}", attached: &[0, 1, 2, 3], list: [N, N, N, A[3]] },
     Shape { name: "{NONE,A1,NONE,A3}", attached: &[0, 1, 2, 3], list: [N, A[1], N, A[3]] },
@@ -811,31 +805,11 @@ fn a0_none_none_a3_clearbuffer_of_a_none_slot_clears_nothing() {
     }
 }
 
-/* ---- the lists that start at a later attachment: cleared, draw refused -- */
+/* ---- the lists that start at a later attachment ------------------------- */
 
-/// `{NONE,NONE,NONE,A3}`, `{NONE,A1,NONE,A3}` and a framebuffer whose only
-/// colour attachment is 3 have `out_shift` 3, 1 and 3: the back end refuses
-/// the draw ("draw buffer 0 is GL_NONE while a later draw buffer is
-/// written") and records nothing for it.
-#[test]
-fn lists_with_draw_buffer_0_none_refuse_the_draw() {
-    let _g = rig();
-    for sh in &SHIFTED_LISTS {
-        let fb = Fb::new(sh.attached);
-        fb.list(&sh.list);
-        let p = program(&[0, 1, 2, 3]);
-        let r = capture(|| draw(p));
-        assert!(r.seen.draws.is_empty(), "{}: nothing drawn", sh.name);
-        assert_eq!(r.refused, 1, "{}: refused", sh.name);
-        assert_eq!(r.error, GL_INVALID_OPERATION, "{}: the refusal is a GL error", sh.name);
-        assert_eq!(read(3), [0; 4], "{}: attachment 3 untouched", sh.name);
-    }
-}
-
-/// A clear of a shifted list is not refused (a clear has no fragment
-/// outputs, so the job's RT k is the list's k-th target): glClear clears the
-/// attachments the list writes and leaves the others alone, glClearBuffer of
-/// a GL_NONE draw buffer clears nothing.
+/// A clear of a shifted list (in draw-buffer order, as its draws): glClear
+/// clears the attachments the list writes and leaves the others alone,
+/// glClearBuffer of a GL_NONE draw buffer clears nothing.
 #[test]
 fn lists_with_draw_buffer_0_none_clear_their_draw_buffers() {
     let _g = rig();
@@ -873,11 +847,10 @@ fn lists_with_draw_buffer_0_none_clear_their_draw_buffers() {
 }
 
 /// A glClear left pending and then a draw into a shifted list: the GL core
-/// fuses the clear into the draw, and the back end refuses the draw (R-09),
-/// so the fused clear goes with it. Pins today's answer until the draw is
-/// drawn (`defect_shifted_lists_draw_attachment_3`).
+/// fuses the clear into the draw, and the back end draws both in
+/// draw-buffer order (R-09): one job, the clear reaches attachment 3 only.
 #[test]
-fn a_clear_fused_into_a_refused_shifted_draw_is_refused_with_it() {
+fn a_clear_fused_into_a_shifted_draw_is_drawn_with_it() {
     let _g = rig();
     let sh = &SHIFTED_LISTS[0];
     let fb = Fb::new(sh.attached);
@@ -887,8 +860,12 @@ fn a_clear_fused_into_a_refused_shifted_draw_is_refused_with_it() {
         clear_all();
         draw(p);
     });
-    assert_eq!((r.refused, r.error, r.seen.draws.len()), (1, GL_INVALID_OPERATION, 0), "{:?}", r.seen.log);
-    assert_eq!(read(3), [0; 4], "the fused clear was not recorded");
+    assert_eq!((r.refused, r.error, r.seen.draws.len()), (0, GL_NO_ERROR, 1), "{:?}", r.seen.log);
+    assert_eq!(r.seen.jobs.len(), 1, "{:?}", r.seen.log);
+    assert_eq!(read(3), clear_bytes(), "the fused clear reaches attachment 3");
+    for att in 0..3 {
+        assert_eq!(read(att), [0; 4], "GL_NONE draw buffer {att}: attachment {att} untouched");
+    }
 }
 
 /* ---- ES 3.0's answer for those lists ------------------------------------ */
@@ -899,8 +876,7 @@ fn a_clear_fused_into_a_refused_shifted_draw_is_refused_with_it() {
 /// GL_NONE one, so RT 3 stores attachment 3 and takes output 3, and four RTs
 /// are configured.
 #[test]
-#[ignore = "defect: the V3D refuses a draw into a glDrawBuffers list whose draw buffer 0 is GL_NONE (review R-09): src/v3d/state.rs draw_buffer_order builds the job's RTs in draw-buffer order, but src/v3d/backend.rs draw_call does not apply it yet (and opens no job for target_gpu 0 with several RTs)"]
-fn defect_shifted_lists_draw_attachment_3() {
+fn shifted_lists_draw_attachment_3() {
     let _g = rig();
     for sh in &SHIFTED_LISTS {
         let fb = Fb::new(sh.attached);

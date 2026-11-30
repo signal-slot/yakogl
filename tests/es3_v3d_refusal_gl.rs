@@ -551,10 +551,11 @@ fn refused_output_without_a_slot() -> GLenum {
     }
 }
 
-/// "draw buffer 0 is GL_NONE while a later draw buffer is written": the list
-/// {GL_NONE, GL_COLOR_ATTACHMENT1} over two attachments, a draw of FS2;
-/// refused with -ENOTSUP (`state::unsupported`).
-fn refused_draw_buffer_zero_none() -> GLenum {
+/// The list {GL_NONE, GL_COLOR_ATTACHMENT1} over two attachments, a draw of
+/// FS2. Refused with -ENOTSUP ("draw buffer 0 is GL_NONE while a later draw
+/// buffer is written") until the back end drew it in draw-buffer order
+/// (review R-09).
+fn draw_buffer_zero_none() -> GLenum {
     let fb = fbo(&[GL_RGBA8, GL_RGBA8], W, H);
     program(FS2);
     // SAFETY: plain GL calls.
@@ -594,15 +595,18 @@ fn an_output_without_a_slot_is_invalid_operation() {
 
 /* ---- refused with -ENOTSUP before v3d-refuse-enotsup: the GL core's mapping holds ---- */
 
-/// The V3D's `refuse_unsupported()` answers -ENOTSUP, and the GL core turns it
-/// into GL_INVALID_OPERATION, never GL_OUT_OF_MEMORY: the mapping of
-/// src/gl/draw.rs `submit_draw`, through the real back end. (The other
-/// `-ENOTSUP` name, alpha-to-coverage, needs a multisampled target, which
-/// the GL core does not make for a framebuffer: `glRenderbufferStorageMultisample`
+/// No longer a refusal (review R-09): a draw into {GL_NONE,
+/// GL_COLOR_ATTACHMENT1} raises nothing and logs no refusal. The mapping of
+/// -ENOTSUP to GL_INVALID_OPERATION (src/gl/draw.rs `submit_draw`) stays
+/// pinned through the real back end by
+/// `an_output_without_a_slot_is_invalid_operation`. (The other `-ENOTSUP`
+/// name, alpha-to-coverage, needs a multisampled target, which the GL core
+/// does not make for a framebuffer: `glRenderbufferStorageMultisample`
 /// answers GL_INVALID_OPERATION. The same holds for the two 4x refusals.)
 #[test]
-fn an_enotsup_refusal_is_invalid_operation() {
+fn a_draw_buffer_zero_none_list_is_no_longer_refused() {
     let _g = rig();
-    assert_eq!(refused_draw_buffer_zero_none(), GL_INVALID_OPERATION, "{:?}", log_lines());
+    assert_eq!(draw_buffer_zero_none(), GL_NO_ERROR, "{:?}", log_lines());
+    assert!(!log_lines().iter().any(|l| l.contains("draw refused")), "{:?}", log_lines());
     still_usable();
 }

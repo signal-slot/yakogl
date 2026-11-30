@@ -580,11 +580,14 @@ entry keeps its ES 3.0 rules for whoever resolves it anyway.
   group's key (`shader_key`) holds the shift, so a stream that mixes
   shifted and unshifted draws remaps each one (a key without it would let
   the second draw keep the first one's remap). The PowerVR (its
-  output registers are laid out from output 0 and read in target order), the
-  V3D and the Mali cannot, so each refuses a draw with a non-zero
+  output registers are laid out from output 0 and read in target order) and
+  the Mali cannot, so each refuses a draw with a non-zero
   `out_shift` by name (`draw buffer 0 is GL_NONE while a later draw buffer
   is written`, -ENOTSUP, so `GL_INVALID_OPERATION`); none draws the wrong
-  output. When no draw buffer writes at all, the draw and the clear
+  output. The V3D 4.2 draws it in draw-buffer order: its `draw_call` applies
+  `state::draw_buffer_order` (the job's RT n is draw buffer n, a GL_NONE one
+  configured with no address), so output n reaches RT n (review R-09).
+  When no draw buffer writes at all, the draw and the clear
   take a zero colour mask instead, which every backend honours.
 - Colour attachments of different sizes: `report-es2` makes such a
   framebuffer `GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS` (ES 2.0.25 4.4.5, "All
