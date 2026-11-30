@@ -178,6 +178,13 @@ read, with the redactions of step 4 and with non-ASCII bytes and CRs dropped.
 Every `deqp:` line is as the console printed it; nothing is written from totals.
 In shard 132 the serial line lost the `reboot: Restarting system` line and a few
 bytes after it; the capture there starts at `systemd-shutdown: Rebooting.`.
+Shard 116 was run again on 2026-11-30 (its first log had no `judge` verdict
+line): a fresh build at `66fcaa3a` (10,808,384 bytes, the same footprint,
+sha256 `a5d64b20213470b321c1926d4e2bb0cae713e236d64e541f69719c7bd920c338`),
+hook installed before it and uninstalled after it (`install absent`). Its log
+carries a `# provenance:` and a `# console:` line, then the `judge` verdict
+`rc=4 verdict=failed ... row boot_verdict=complete result=record:APP ...
+console=external` and the console; it gave the same 33 Pass and 92 Fail.
 
 - **2,769 cases, 2,769 with a result: 2,292 Pass, 447 Fail, 0 NotSupported, 30 QualityWarning.**
   All Fail and QualityWarning are `functional.texture.*`.
@@ -185,5 +192,5 @@ bytes after it; the capture there starts at `systemd-shutdown: Rebooting.`.
   `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, 0 accepted
   names that changed state, 0 mustpass names missing: all 17,144 cases have a result
   (15,717 Pass, 1,360 Fail, 34 NotSupported, 33 QualityWarning).
-- Times: image time 2.7 to 45.1 s except shard 117 at 413.3 s (68.9 % of the
+- Times: image time 2.7 to 65.9 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
   lifetime, back_after 474 s). `times.tsv` has the 23 rows.
