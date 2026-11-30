@@ -27,6 +27,10 @@
 #                name, so a DEQP_GL_CONFIG_NAME left in the environment
 #                (the Kconfig default reads it) cannot turn a sweep image
 #                into a multisample one.
+#                A marker "(with CONFIG_PVR_DEQP_MRT4=y)" on that line (tools/cts/am62p-pixel-cases.txt
+#                rows PQ1 and PN1) builds the image with -DCONFIG_PVR_DEQP_MRT4=y, the
+#                four-draw-buffer knob (driver/samples/zephyr/deqp/Kconfig); --dry-run
+#                shows it as [CONFIG_PVR_DEQP_MRT4=y]. A row without the marker is built as before.
 # <out-dir>      build directories go to <out-dir>/img<N>-<tag> (or <LABEL>)
 # [tag]          defaults to the checkout's short hash
 # --dry-run      print "<N> <dir name> <filter>" per image and build nothing
@@ -104,22 +108,26 @@ in_rows() {
 }
 # the rows run in a pipeline subshell, where die would end only the loop: refuse a bad spec here
 in_rows 0 "${TREE_ROWS:-}" || :
-# rows FILTERS: "<N>\t<dir name>\t<labelled 0|1>\t<render config or ->\t<filter>"
+# rows FILTERS: "<N>\t<dir name>\t<labelled 0|1>\t<render config or ->\t<mrt4 y or ->\t<filter>"
 # per image, the label rule of tools/board.sh tree_rows (TREE_IMAGE_DIR)
 rows() {
     awk -v tag="$TAG" '
-        /^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ""
+        /^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ""; m = "-"
+          if (index($0, "(with CONFIG_PVR_DEQP_MRT4=y)")) m = "y"
           if (match($0, /\(with DEQP_GL_CONFIG_NAME=[A-Za-z0-9_]+\)/)) {
               c = substr($0, RSTART + 6, RLENGTH - 7); sub(/^DEQP_GL_CONFIG_NAME=/, "", c) }
           next }
         /^[[:space:]]*(#|$)/ { next }
         { n++; lab = (l != "") ? l : "img" n "-" tag
-          printf "%d\t%s\t%d\t%s\t%s\n", n, lab, (l != ""), (c != "" ? c : "-"), $0; l = ""; c = "" }' "$1"
+          printf "%d\t%s\t%d\t%s\t%s\t%s\n", n, lab, (l != ""), (c != "" ? c : "-"), m, $0; l = ""; c = ""; m = "-" }' "$1"
 }
 if [ "$DRY" = 1 ]; then
-    rows "$FILTERS" | while IFS=$'\t' read -r n lab _ conf filt; do
+    rows "$FILTERS" | while IFS=$'\t' read -r n lab _ conf mrt4 filt; do
         in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
-        if [ "$conf" = - ]; then echo "$n $lab $filt"; else echo "$n $lab $filt [DEQP_GL_CONFIG_NAME=$conf]"; fi
+        out="$n $lab $filt"
+        [ "$conf" = - ] || out="$out [DEQP_GL_CONFIG_NAME=$conf]"
+        [ "$mrt4" = - ] || out="$out [CONFIG_PVR_DEQP_MRT4=y]"
+        echo "$out"
     done
     exit 0
 fi
@@ -173,13 +181,15 @@ esac
 [ -f "$DEQP_WORK/build/modules/$DEQP_MODULE/libdeqp-$DEQP_MODULE-package.a" ] || die "$DEQP_WORK has no $DEQP_MODULE stage 1 (cts-build-zephyr.sh MODULE=$DEQP_MODULE)"
 
 unset DEQP_GL_CONFIG_NAME
-rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf filt; do
+rows "$FILTERS" | while IFS=$'\t' read -r n lab labelled conf mrt4 filt; do
     in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
     B=$OUT/$lab
     [ "$conf" = - ] && conf=
+    ROWARGS=
+    [ "$mrt4" = - ] || ROWARGS=-DCONFIG_PVR_DEQP_MRT4=y
     (cd "$ZEPHYR_WS" && west build -p always -b verdin_am62p/am62p54/a53 -d "$B" \
         "$REPO/driver/samples/zephyr/deqp" -- "-DZEPHYR_MODULES=$MODS" \
-        -DDEQP_SRC="$DEQP_WORK/cts" -DDEQP_BUILD="$DEQP_WORK/build" $MODARGS \
+        -DDEQP_SRC="$DEQP_WORK/cts" -DDEQP_BUILD="$DEQP_WORK/build" $MODARGS $ROWARGS \
         "-DCONFIG_DEQP_GL_CONFIG_NAME=\"$conf\"" \
         "-DCONFIG_DEQP_CASE=\"$filt\"") > "$B.log" 2>&1 < /dev/null && rc=0 || rc=$?
     # the resolved Kconfig must still be a conformance image (the compiler, REPORT_ES2, no

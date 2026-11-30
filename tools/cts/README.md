@@ -211,6 +211,10 @@ board's table (or, on the i.MX8MP, one image with the table and a selector).
   The multisample.* group needs dEQP's 4x multisampled config, a second image
   (`tools/cts/am62p-ms4-tree.txt`, section 2d); the 17 images of the full tree
   run on the single-sampled config, where those 16 cases are NotSupported.
+  A `# image <LABEL>: ... (with CONFIG_PVR_DEQP_MRT4=y)` line builds that row
+  with `-DCONFIG_PVR_DEQP_MRT4=y` (four draw buffers; rows PQ1 and PN1 of
+  `tools/cts/am62p-pixel-cases.txt`); rows without the marker build as before,
+  and `--dry-run` shows the knob as `[CONFIG_PVR_DEQP_MRT4=y]`.
 - **i.MX8M Plus**: section 2c.
 - **Raspberry Pi 4**: section 5.
 
