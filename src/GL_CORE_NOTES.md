@@ -554,7 +554,9 @@ entry keeps its ES 3.0 rules for whoever resolves it anyway.
   means glDrawBuffers was never called on the object, and then output i
   writes attachment i (gl_test 55 es3mrt draws two attachments that way). ES 3.0
   says the initial value past buffer 0 is `GL_NONE`; that difference is
-  kept, and `GL_DRAW_BUFFERi` answers what is written.
+  kept for the draw and the blit (`framebuffer::draw_buffer`), while
+  `GL_DRAW_BUFFERi` answers ES 3.0's initial state, `GL_COLOR_ATTACHMENT0`
+  then `GL_NONE` (`framebuffer::draw_buffer_state`).
 - A draw's colour targets are built from the table (`draw::resolve_targets`):
   slot i is draw buffer i, which writes attachment i or nothing (ES 3.0 makes
   buffer i `GL_COLOR_ATTACHMENTi` or `GL_NONE`, so a fragment output keeps its
