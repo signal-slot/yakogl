@@ -733,3 +733,119 @@ other, so the design items run in parallel and no commit's reference file is ano
 What the order does not decide: whether loops stay in the same pull request as the rest (they are
 15-20 commits of their own; the owner's rule says as few as the dependencies allow, and nothing here
 forces a split except size); K5's A7; the two `undescribed` rows.
+
+### 5.6a Train 5: the steps of the seven residue notes (plan #387, item `schedule-refresh-3`; the section the item calls "5.6")
+
+Number: `5.6` above is already "Forecast against the 100-case line"; this section is added at the end and is
+named 5.6a so that no earlier heading moves, as 5.5a was. Docs only: no code, test or issue changes. It
+does not re-decide trains 3b, 3c or 4. It places what those trains do not cover; the ctrlres, fmares,
+varyres, posvaryres, texmiscres and unowned groups are `schedule-refresh-4`'s.
+
+**Sources.** `mali-fclres-lowering.md` (section 5), `mali-arithres-lowering.md` (4), `mali-vscprod-lowering.md` (5, 6),
+`mali-irdef.md` (3, 5), `mali-texcoord-lowering.md` (4, 5), `mali-fsintres-lowering.md` (5, 6, 6a),
+`mali-vsloop-lowering.md` (4). Step ids are prefixed by family because `R1`-`R4` mean different things in
+fclres and irdef: `FC-` fclres, `AR-` arithres, `VP-` vscprod (the note's VC), `IR-` irdef, `TC-` texcoord, `FS-` fsintres
+(the note's FR), `VL-` vsloop (the note's V). **Cases** is each note's host forecast, an upper bound (a lifted
+case may meet its next refusal); where a note gives none it says "none". **G310 lines** is the Verdin iMX95
+run of 2026-11-25 for the *family*; the notes count lines per family, not per step, so a step carries its
+family's figure in the first row of the family only.
+
+| Family | G310 lines | Refusal text |
+|---|--:|---|
+| `FC-` fclres | 946 | a `gl_FragColor` lane other than the varying's own lane or a constant |
+| `AR-` arithres | 886 fragment, 623 vertex | fragment arithmetic, vertex arithmetic (`Arithmetic`) |
+| `VP-` vscprod | 304 | vertex constant product (`ArithConstant`) |
+| `IR-` irdef | 207 | `Defect(IrIndex)` (42 cases still at the host measure of `6e9e515c`) |
+| `TC-` texcoord | 202 | texture coordinate (`TexCoord`) |
+| `FS-` fsintres | 197 | an integer or boolean value, fragment (69 cases after `lower-fsint`) |
+| `VL-` vsloop | 179 | vertex loop (`LoopVertex`; 187 cases with the 8 dynamic nested loops) |
+
+#### Every step
+
+"Ready" = its note gives the design and every reference the step needs. "Not ready" = the note says a
+reference or a design is missing, or the step belongs to another note/item; named in the last column.
+
+| Step | What (site) | Cases | Depends on | Pins it moves (`tests/mali_deqp_*.rs`, from `REFUSED` to `LOWERED`/`DIFFERS`, `#[ignore]` dropped) | Ready |
+|---|---|--:|---|---|---|
+| **IR-R3** | colour lanes refreshed after `vectorize16` (`select_highp`, `pairs16`); one line, byte-equal | 2 | none | `irdef`: `deqp_irdef_not_bvec{3,4}` | ready |
+| **FC-R1** | `(K, computed lane)` arm in `vectorise`; `Fneg(U)` folds into `.neg` | 157 | none; edits `vectorise` after train 4's commits 4-7 | `fclres`: `k0_sub_vec2_mp`, `k0_mul_vec2_lp`, `k0_min_vec2_mp`, `kneg_random`; also `highpfs_pt_add_vec2`, `intrnd_dead_ivec_uniform_fs`, `misc2_algebraic_random46` | ready |
+| **FC-R2** | two lanes of one load that are no pair: `Leaf::Straddle`, re-pair with `MKVEC.v2i16` | 145 | FC-R1 (same function); `vecsub_loop` needs F2C or stays refused | `fclres`: `swz_*`, `matsub_loop`, `vecsub_loop`; `fclane_vec3_local`, `highpfs_pt_*_vec4` | ready (`vecsub_loop` waits on F2C) |
+| **AR-AR1** | fragment vector kernels as pairs (`vectorise`, `Leaf::RawLane`, narrowing groups) | 31 | **HF1 of highpfs first or together** (train 4 commit 8); FC-R2 (same `vectorise`) | `arithres`: `fsvec_*` (7); re-run `mali_deqp_arith`, `mali_deqp_highpfs` | ready |
+| **IR-R1** | pair only two live lanes in `lane_tree`; `split_lanes` answers `Ok(false)` | 20 | **train 4 commit 6 (mat4_pair_unread) is the same fix**: if it landed, this step is only the move of the other references; else after FC-R1 | `irdef`: `deqp_irdef_mat4_*`, `deqp_irindex_mat4_pair_unread`, `deqp_irindex3_*` | ready |
+| **IR-R2** | `move_loads` arity of the two-lane `F2f16`, **with** the compact-load pairing (`MKVEC.v2i16` across loads) and the single-lane `all` of a `vec3` compare; must not land alone (18 cases would move to "compiled, not Mesa's") | 18 | train 4 commit 4 (load_mat3, same references); IR-R1 | `irdef`: `deqp_irdef_mat3_{vertex,combine,linkage,datatypes}`, `deqp_irindex_load_mat3` | ready (as one step with the pairing) |
+| **FC-R3** | pair arms for `Fceil`/`Ffloor`, shared `Frcp`, `B2f` of a compare, folded `F2f32` | 43 | FC-R2; `Fexp2`/`Flog2` (6) wait on AR-AR1's kernels | `fclres`: `div_vec3_lp`, `sign_vec4_mp`, `f2f32_swizzle`, `exp_vec4_mp` | ready (the 6 exp/log after AR-AR1) |
+| **AR-AR3** | `FRCP.f16` of a computed mediump lane (`Frcp` arm) | 9 | none; random cases then meet `Bcsel` (F4) | `arithres`: `fsrcp_prod` (+ boundary `fsrcp_diff` stays byte-equal) | ready |
+| **AR-AR4** | highp `mat3` division: `FRCP.f32` in `hp32`, shared reciprocal factored, column FMA chains | 4 | none | `arithres`: `matdiv_hp_mat3_float`, `matdiv_hp_mat3_mat3`; the `dynamic_*` cases have no reference | ready for the 2 uniform references; the `dynamic_*` part **not ready** (`gl_ref.py` cannot bind matrix attribute columns) |
+| **VP-VC2** | `fmul(#a, fmul(b, #c))` folded constants first, in `Nir::alu`; not for exact values; dead products dropped first | 129 | VP-VC1 (the exactness test); `NF3` of 3b and the `IndexedLocal` follow-up wait on it | `vscprod`: six `idx_*`, `rnd_expr24`, `rnd_sconv4`, `cfold2_{zero_operand,const_other}_inot` | ready |
+| **VP-VC1** | stop refusing where Mesa keeps the products (vector build/conversion; `invariant gl_Position`, needs `glsl.rs`) | 28 | none | `vscprod`: `degrees_mediump_vec3`, `radians_highp_float`, `inv_loop0_mediump`, `inv_loop3_lowp`, `inv_cse2_mediump`, `constprod_constchain_{degrees,loop}_vs` | ready |
+| **VP-VC3** | factor `a*b + a*c` then VC2 | 16 | VP-VC2 | `vscprod`: `attrib_mat4`, `constprod_constchain_attrib_vs` | ready |
+| **AR-AR5** | the zero lane of an int vector `==` (`vs_reduce`, one zero lane only) | 32 | none; keep refusing two or more zero lanes | `arithres`: `vsmixz_struct_ivec4`, `vsmixz_random77`; re-run `mali_deqp_vsuarr`, `_vsuniarr` | ready |
+| **AR-AR2** | vertex vec3/vec4 kernels (`wide` refusal), bias word moved once | 27 | AR-AR1's narrowing groups; the mediump `exp`/`log` vec4 cases need arith step 6 (V12/V13) | `arithres`: `vswide_*` (6) | ready |
+| **TC-TC2** | cube direction of constants or uniform words in `cube_dir_measured` (the implicit arm) | 69 | train 4 commit 12 (T1) and `varyload-lower-1` of 3c (same `walk_nodes`); **before TC1** | `texcoord`: `fmaloc_tc_cube_const`, `texcoord_uapi_*`, `texcoord_rnd_add_const`, `texcoord_rnd_swizzle_const` | ready |
+| **TC-TC1** | cube face (`tex-cube-face`, fmaloc mechanism 1) | 86 | TC2 (one `CubeDir` rewrite); if train 4's T1 landed it, only the moves are left | `fmaloc`/`texcoord`: `fmaloc_tc_cube_face`; `fstex_cubeface0..3` in `src/shaderc/online/mali/tests.rs` | ready |
+| **TC-TC4** | mixed lanes in the implicit arm (per-lane conversions) | 7 | TC1 | `fmaloc_tc_cube_rnd_sub`, `texcoord_rnd_int_lane` | ready (0 compile: next texts are other families') |
+| **TC-TC3** | widen `select`'s lone computed 2D pair (`varying_coord_tree`) | 6 | `lower-train-2`'s TEX_COORD2 (landed as `a27396fa`) | `texcoord_rnd_2d_*`, `fmaloc_tc_2d_scalar`, `texcoord_disc_texture` | ready |
+| **FS-FR1** | index ladder of a store at a run-time index in `Fs::int_lane` (`ICMP_OR.s32.lt.m1`, `LSHIFT_AND/OR.i32`) | 20 | after `lower-fsint` (plan #402) and **after train 3b's VT2** (reuse its mask helpers); LS7 of train 4 writes the same words: first lander writes them | `fsintres`: five `idx_*`, `deqp_intval3_idx_tmp_vec3_dynwrite_fs` | ready |
+| **FS-FR3** | `Bnot`/`Inot` of any 16-bit mask; `mask_op` takes 16-bit with 32-bit | 9 | `lower-fsint` | `fsintres`: `fn_arr_bool`, `vcomb_int_bool_bvec2`; `deqp_intval3_reslib_func_bool_fs`, `deqp_intval4_uapi_bool_fs`, `deqp_fsint_conv_bool_float_int_to_bvec3` | ready |
+| **FS-FR2** | `imul` by a constant that folds late (through `out`/`inout` and array copy) | 8 | K4 (train 4 commit 10, `mesa_fold.rs`) | `fsintres`: `fn_arr_int` (byte-equal after plan #377 report-draft-2), `deqp_intval3_reslib_inout_int_fs` | ready |
+| **FS-FR5** | narrow the guards at `:3092`/`:3111`; `f2b` of a lane (random conversions) | 11 | FS-FR1, FS-FR3 | `fsintres`: `rnd_sconv68`; `deqp_intrnd_int_uniform_lanes_fs`, `deqp_intrnd_*`, `deqp_intval3_rsg_sconv72_fs` | ready |
+| **FS-FR6** | dead/foldable ints (forms I, K) and the `b2f`/mask-logic remnants (G, L, M = intval-rest M2) | 12 | cf-dead (train 4 commit 1); `inter_96` already byte-equal | `fsintres`: `inter_85`, `inter_96` | form I/K ready; the two `struct.*nested_struct_array_dynamic_index` and `trigonometric.fragment.70` **not ready** (undrawn, one case each) |
+| **IR-R4** | `IntWide` operand under `fneg` gets a value (`operand` set-up) | 2 | none | `irindex2`: `deqp_irindex2_op_val` (no new reference) | ready |
+| **VL-V1a/V1b** | return in a one-pass loop; fp16 `wrapper_unroll` of `unconditional_break` | 2 + 4 | plan #402 `lower-vsloop` (`cbb6b45b`) landed; V1b with V3 (same mediump pair) | `loops2`: `deqp_loops2_vs_for_uni_unconditional_break`; the 3 `RefusedOrMatched` entries of `vsloop` (`do_con_conditional_body`, `fn_return_in_loop_if`, `for_dyn_infinite_with_unconditional_break_last`) turn into matches | ready |
+| **VL-V3** | kept loop, one exit and selects (drop trailing `continue`, `for(;;)` form, `MUX.v2i16` in `vs_kept_begin`/`vs_kept_end`; step 4 `int(a_one + 0.5)`) | 36 | train 4 commit 15 (LS1, LS8, LS2-vs: the vertex kept walk); V2 landed | `vsloop`: `for_dyn_double_continue`, `do_uni_double_continue`, `for_uni_infinite_with_conditional_break`, `do_dyn_infinite_with_conditional_break`; `loops2` LP8/LP6 | ready (18 dynamic forms byte-equal only with step 4) |
+| **VL-V5** | nested and sequenced kept loops (second `KeptLoop` record) | 24 | VL-V3 | `vsloop`: `do_uni_nested_sequence`, `wh_uni_nested_tricky_dataflow_1`, `for_dyn_nested_tricky_dataflow_1`, `do_dyn_nested_tricky_dataflow_2` | ready |
+| **VL-V4** | kept loop with two exits (OR the break mask; second exit edge; return as break plus value) | 8 | VL-V3 | `vsloop`/`loops2`: `mixed_break_continue`, `deqp_loops2_vs_ret_dyn`, `_dynamic_loop_never` | ready |
+| **VL-V6** | vector subscript writes in a kept loop (write and read ladders) | 18 | VL-V3; VP-VC2 and K2-K5 (all 18 then meet `ArithConstant`); FS-FR1's ladder words (same idxloc family) | idxloc `V4`/`IL-V` pins | ready (0 compile before VC2) |
+| **VL-V7** | `mixed_return_break_continue`, `return_after_loop_sequence`, `struct_dyn_nested_array` | 3 | VL-V4, VL-V5; V3 plus V1's unroll inside a kept loop, `STRUCT_VALUES` | `deqp_loops3_vs_fn_{mixed,after_seq}`, `deqp_vsloop2_struct_dyn_nested_array` | ready, last (3 cases) |
+| **FC-R5** | constant `mat * mat` folded before the colour (`mesa_fold.rs`, Mesa's bits) | 17 | the fold helper's first caller (K4/K2 of train 4 or VP-VC2) | `fclres`: `mat3_mul_const_mp` | ready |
+| **FC-R6** | `(lane, I2f(int expr))` and a lane read as a pair's high half (`conv_form`) | 25 | intval for `I2f` of int expressions; FS-FR1/FR5 | `fclres`: `struct_local_int`, `link_conv_random`, `mixcol_lz_rnd`, `mixcol_ck_rnd_other` | ready |
+| **FC-R4** | varying layout: `mat2`/`mat3` columns packed as Mesa, on both sides; do not merge a duplicated output | 57 | the varylink owners; vertex `vs.varying` words must stay byte-equal | `fclres`: `mat2_add_mp`, `vec2_mat2_mul_mp`, `mat3_add_hp`, `link_dup_mat2` | **not ready**: edits the varylink code, no step of this note's design says which owner or commit; vertex packing "if not Mesa's" unmeasured |
+| **FC-F2C** | `fclane-lower-3`'s S3/S4/S5/S9 (not this note's step) | 428 | the intval masks; no prototype diff survives | existing `fclane` references | **not ready**: a design item of the fclane family, no step text of its own in the seven notes; listed so that 428 cases have an owner |
+| **TC-TC2b** | harness over two or more look-ups (`gl_FragColor` lane 40, fclane family); a cube array element other than the first (`TexArrayElement` 20) | 0 of this text | TC2; texmisc design for `TexArrayElement` (no item) | `texcoord_uapi_struct_cube`, `_uapi_unused_cube_elem`, `_uapi_array_in_struct`, `_uapi_struct_in_array` | **not ready**: owned by other texts' designs |
+| **TC-TC5** | the direction shapes in the bias arm | 16 | TC4 and texmisc's `TexKind` bias step (no item) | `texcoord_rnd_bias_*` | **not ready** (0 pass: all 16 meet `TexKind`) |
+| **VP mixed swap** | `glsl.rs:1633`, `random.all_features.vertex.17/.94`, with constprod S3's `reassoc_mixed_vs` | 2 | VP-VC3 | none | left out (below 100, different function) |
+
+Steps the notes name that are not new work: `VL-V1` is plan #402 `lower-vsloop` (`cbb6b45b`, in review); `VL-V2` is landed;
+`FS-FR4` is intval-rest's step for `deqp_intval_reslib_int_vs` (nothing new; draw `random.conditionals.fragment.70`
+first); `FS-FR6`'s G, L, M are intval-rest M2; `IR-R2`'s and `IR-R1`'s old references are train 4's commits 4 and 6.
+
+#### Order by cases, and the trains
+
+All steps start after train 3c (merged) and train 4 (ready). Grouping by the function each edits, because a
+train's commits rebase on each other and not on the others'; the owner's rule is one PR per train, a commit
+per step, a failing step left out and named. No step needs a second pull request for a dependency: every
+cross-train edge is on train 4 or earlier.
+
+| Train | Touches | Steps, in commit order | Cases | After |
+|---|---|---|--:|---|
+| **mali-train-5a** (fragment lane trees) | `nir_fs.rs`: `vectorise`, `lane_tree`, `split_lanes`, `move_loads`, `select_highp`, the `Frcp` arm, `hp32` | IR-R3, FC-R1, FC-R2, AR-AR1, IR-R1, IR-R2, FC-R3, AR-AR3, AR-AR4 (uniform part) | 429 | train 4 commits 4-8 (load_mat3, fix C, mat4_pair_unread, 4a, highpfs) |
+| **mali-train-5b** (vertex walk) | `nir.rs`: `Nir::alu`, `vs_reduce`, the `wide` arm, `vs_kept_begin`/`vs_kept_end`; `glsl.rs` (invariance) | VP-VC1, VP-VC2, VP-VC3, AR-AR5, AR-AR2, VL-V1a/V1b, VL-V3, VL-V5, VL-V4, VL-V6, VL-V7 | 327 | train 4 commits 9 (K2) and 15 (LS1, LS8, LS2-vs); plan #402 `lower-vsloop` |
+| **mali-train-5c** (fragment walk: textures and ints) | `nir_fs.rs`: `walk_nodes` cube arms, `cube_dir_measured`, `varying_coord_tree`, `Fs::int_lane`, `mask_op`, `operand`; `mesa_fold.rs` | TC-TC2, TC-TC1, TC-TC4, TC-TC3, FS-FR1, FS-FR3, FS-FR2, FS-FR5, FS-FR6 (I, K), IR-R4 | 230 | train 4 commits 1 (cf-dead), 10 (K4), 12 (T1); `lower-fsint`; train 3b's VT2 |
+| **mali-train-5d** (not ready, after the ready ones) | varylink, `mesa_fold.rs`, fclane mechanism C, bias arm | FC-R5, FC-R6, FC-R4, FC-F2C, TC-TC2b, TC-TC5, AR-AR4 (`dynamic_*`), FS-FR4, FS-FR6 (undrawn cases) | 543 (17 + 25 + 57 + 428 + 16) plus the undrawn cases | the ready trains; each step's missing reference or design (table above) |
+
+Case totals: 5a: 2 + 157 + 145 + 31 + 20 + 18 + 43 + 9 + 4 = **429**. 5b: 28 + 129 + 16 + 32 + 27 + 6 + 36 + 24 + 8 +
+18 + 3 = **327**. 5c: 69 + 86 + 7 + 6 + 20 + 9 + 8 + 11 + 12 + 2 = **230**.
+These are upper bounds, first refusals and not passes.
+
+Why this grouping and order.
+- **5a first**: the largest forecast (FC-R1 157, FC-R2 145 are the two biggest ready steps of the seven notes),
+  all in `vectorise`; the three `IrIndex` fixes and the two arithmetic pair steps edit the same function, so
+  they must share a train (as 5.5a said for fix C and train 4's `vectorise` steps). IR-R3 goes first because it
+  is one line and byte-equal. IR-R2 is not a separate commit from the pairing it needs.
+- **5b second**: VC2 (129) is the largest single vertex step, and unblocks NF3 of 3b and the `IndexedLocal`
+  follow-up. VC1 goes before VC2 (VC2 needs VC1's exactness test). The vertex kept-loop steps follow
+  because they read VC2 (V6) and train 4's loop commits. If the pull request is too long the cut is after AR-AR2
+  (everything but the loops).
+- **5c third**: the texcoord steps cannot start before train 4's T1 and `varyload-lower-1`; the int steps need
+  `lower-fsint`, cf-dead and K4. TC2 goes before TC1 (note 4: cheapest, same predicate).
+- **5d last**: not ready.
+- **Train 4 collisions**: IR-R1 and IR-R2 are train 4's commits 6 and 4 seen from the `IrIndex` side; whoever
+  lands second reconciles `refusals_pinned` of `mali_deqp_irdef`. VP-VC1..3 were proposed by the vscprod note
+  as train 4's commits 9a-9c: if the train 4 owner takes them there, they leave 5b and nothing else changes.
+  TC1, TC2, TC4 are what train 4's commit 12 leaves of the texcoord note; if commit 12 lands all of them, 5c starts
+  at TC3.
+
+Not decided here: that the three ready trains stay three pull requests (5a and 5c both edit `nir_fs.rs` but
+different functions); the G310 = G610 check of the 15 `deqp_texcoord_*` and 16 `deqp_vsloop_*` references
+(`g310-equiv-2`/`-3` lists); adding `--test mali_deqp_fclres`, `mali_deqp_irdef` and the other residue tests
+to the Mali family row of `tools/check.sh` (the notes call it a planner or `check.sh` item).
