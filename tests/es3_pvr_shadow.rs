@@ -236,17 +236,17 @@ fn a_shadow_look_up_is_the_plain_sample_and_a_one_channel_gather() {
 }
 
 /// The sampler state each sample reads (`smp` s2): the descriptor's words
-/// 8..11 (image + 8), but for the PCF gathers of a native 2D array, which
-/// read its gather sampler, words 16..19 (image + 16: Mesa's
-/// `gather_words`, LINEAR with no mipmap filter, which the back end fills
-/// for the native array alone, src/pvr/backend.rs `tex_desc_gather`).
-/// Through words 8..11 a `*_MIPMAP_*` bind handed the TPU its mipmap filter
-/// with a gather at a replaced level, and texture.shadow 2d_array
-/// linear_mipmap_* faulted on the AM62P (pixel case PM1). The gathers keep
-/// their form (`tao`, the level replaced); the plain compare sample, the 2D,
-/// stacked-array and cube gathers keep words 8..11.
+/// 8..11 (image + 8) for the plain compare sample, and for every PCF gather
+/// -- 2D, native and stacked 2D array, cube -- its gather sampler, words
+/// 16..19 (image + 16: Mesa's `gather_words`, LINEAR with no mipmap
+/// filter, src/pvr/backend.rs `tex_desc_gather`). Through words 8..11 a
+/// `*_MIPMAP_*` bind handed the TPU its mipmap filter or a POINT filter with
+/// a gather at a replaced level: texture.shadow 2d_array linear_mipmap_*
+/// faulted on the AM62P (pixel case PM1) and the 2D and cube *_mipmap_*
+/// cases failed (G-POINT, G-MIP, docs/notes/pvr-shadow-es3.md). The gathers
+/// keep their form (`tao`, the level replaced).
 #[test]
-fn a_native_array_gather_reads_the_gather_sampler() {
+fn every_gather_reads_the_gather_sampler() {
     let rawdata = enum_value("sbmode", "rawdata");
     let replace = enum_value("lodm", "replace");
     /* (sampler, expression, native array, gathers read the gather sampler) */
@@ -254,11 +254,11 @@ fn a_native_array_gather_reads_the_gather_sampler() {
         ("sampler2DArrayShadow", "texture(s, c)", true, true),
         ("sampler2DArrayShadow", "textureGrad(s, c, g, g.yx)", true, true),
         ("sampler2DArrayShadow", "textureGradOffset(s, c, g, g.yx, ivec2(1, -1))", true, true),
-        ("sampler2DArrayShadow", "texture(s, c)", false, false),
-        ("sampler2DShadow", "texture(s, c.xyz)", true, false),
-        ("sampler2DShadow", "textureLod(s, c.xyz, l)", true, false),
-        ("sampler2DShadow", "textureGrad(s, c.xyz, g, g.yx)", true, false),
-        ("samplerCubeShadow", "texture(s, c)", true, false),
+        ("sampler2DArrayShadow", "texture(s, c)", false, true),
+        ("sampler2DShadow", "texture(s, c.xyz)", true, true),
+        ("sampler2DShadow", "textureLod(s, c.xyz, l)", true, true),
+        ("sampler2DShadow", "textureGrad(s, c.xyz, g, g.yx)", true, true),
+        ("samplerCubeShadow", "texture(s, c)", true, true),
     ];
     for (sampler, e, native, gather_words) in cases {
         let mut fs = fragment(sampler, &format!("o = vec4({e});"));

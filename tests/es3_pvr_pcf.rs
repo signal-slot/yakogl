@@ -655,9 +655,8 @@ fn the_program_computes_the_model_for_every_filter() {
 /// replaced level wants whatever the bind's filters are, and what the
 /// mipmap PCF of a 2D array needs on the AM62P (texture.shadow 2d_array
 /// linear_mipmap_*, pixel case PM1), for every filter the one shadow
-/// program serves. The binds that pass there through the sampler's own
-/// words -- the 2D sampler under a mipmap filter, the stacked array -- keep
-/// the four dwords 0.
+/// program serves. The 2D and stacked-array binds carry the same gather
+/// sampler (G-POINT, G-MIP: docs/notes/pvr-shadow-es3.md section 4).
 #[test]
 fn a_native_array_descriptor_carries_the_gather_sampler() {
     use yakogl::backend::*;
@@ -723,11 +722,14 @@ fn a_native_array_descriptor_carries_the_gather_sampler() {
     assert_eq!(linear[16..20], linear[8..12]);
     assert_eq!(maxlod(linear[16], linear[17]), 0);
 
-    /* the other layouts gather through their own sampler words: 16..19 stay 0 */
+    /* the 2D and stacked-array binds carry it too: every gather reads it
+     * (docs/notes/pvr-shadow-es3.md section 4; tests/pvr_shadow_gather.rs) */
     for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_2D_ARRAY] {
         for mip in 0..3 {
             let w = texture_descriptor(&bind(type_, 1, 1, mip, 6, GLES_WRAP_CLAMP_TO_EDGE));
-            assert_eq!(w[16..20], [0; 4], "type {type_} mip {mip}");
+            assert_eq!(w[16], w[8], "type {type_} mip {mip}");
+            assert_eq!(w[17], w[9] & !MIP, "type {type_} mip {mip}: LINEAR both ways already, no mipmap filter");
+            assert_eq!(w[18..20], w[10..12], "type {type_} mip {mip}");
         }
     }
 }

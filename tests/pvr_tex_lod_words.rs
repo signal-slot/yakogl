@@ -112,7 +112,9 @@ fn texaddr(iw1: u64) -> u64 {
     bits(iw1, 16, 53) << 2
 }
 
-/* ---- GL's defaults: today's words ---- */
+/* ---- GL's defaults: today's words (dwords 16..19: the gather sampler,
+ * LINEAR both ways with no mipmap filter, src/pvr/backend.rs
+ * tex_desc_gather) ---- */
 
 #[test]
 fn the_defaults_pack_the_words_of_before() {
@@ -122,28 +124,28 @@ fn the_defaults_pack_the_words_of_before() {
             bind(GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, 64, 64, 2, 7, (1, 1)),
             [
                 0x60000a64, 0x003f00fc, 0x0000803f, 0x78200004, 0x00004000, 0, 0, 0x00000140, 0xc0000fff, 0x02002350,
-                0, 0, 0, 0x00000611, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0x00000611, 0, 0, 0xc0000fff, 0x02002250, 0, 0,
             ],
         ),
         (
             bind(GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, 64, 64, 0, 1, (0, 1)),
             [
                 0x60000a64, 0x003f00fc, 0x0000003f, 0x18200004, 0x00004000, 0, 0, 0x00000140, 0x20000fff, 0x02002240,
-                0, 0, 0, 0x00000003, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0x00000003, 0, 0, 0x20000fff, 0x02002250, 0, 0,
             ],
         ),
         (
             bind(GLES_TEXFMT_RGBA8, GLES_TEXTYPE_CUBE_TWIDDLED_PROBE, 64, 64, 2, 7, (1, 1)),
             [
                 0x60000a63, 0x003f00fc, 0x00008057, 0x08200004, 0x00004000, 0, 0, 0x00000140, 0xc0000fff, 0x02002350,
-                0, 0, 0, 0x00000611, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0x00000611, 0, 0, 0xc0000fff, 0x02002250, 0, 0,
             ],
         ),
         (
             bind(GLES_TEXFMT_ETC2_RGB, GLES_TEXTYPE_2D, 64, 64, 2, 7, (1, 1)),
             [
                 0x20000a81, 0x003f00fe, 0x00008007, 0x00600004, 0x00018000, 0, 0, 0x0000011f, 0xc0000fff, 0x02002350,
-                0, 0, 0, 0x00000611, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0x00000611, 0, 0, 0xc0000fff, 0x02002250, 0, 0,
             ],
         ),
     ];
@@ -154,6 +156,7 @@ fn the_defaults_pack_the_words_of_before() {
         let mut want = *want;
         if cfg!(feature = "report-es2") && t.type_ == GLES_TEXTYPE_CUBE_TWIDDLED_PROBE {
             want[11] |= 0x8000_0000;
+            want[19] |= 0x8000_0000; /* the gather sampler's copy */
         }
         assert_eq!(texture_descriptor(t), want, "case {i}: the builder's default words");
         assert_eq!(texture_descriptor_lod(t, &TexLod::DEFAULT), want, "case {i}: the defaults spelled out");
