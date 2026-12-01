@@ -1157,3 +1157,80 @@ that loop item, which should move `loop_bcast` from `PINS` to `DIFFERS` or
 to byte-equal. `fsload_dup_phi` (equal lanes out of `if` joins,
 `random.conditionals.combined.85`) stays refused and still has no
 reference.
+
+## Lowering: stores at a run-time index into a local not yet written (item lower-dynwrite, 2026-12-01)
+
+Plan #377 item `lower-dynwrite`, from spike-posunwritten's patch. HOST-ONLY:
+compile, link and byte-compare results; nothing ran on a board.
+
+**The cause.** At the integration tip no case refused with `a gl_Position
+lane left unwritten` (`MaliError::PositionLane`) or `a varying lane left
+unwritten` (`MaliError::VaryingForm`) is a varying that is declared and never
+written. Each one is a vertex shader that stores into a local vector, array,
+matrix or varying array at a run-time index (`tmp[ui_zero] = x`) before
+anything else writes it. The front end turns the store into
+`bcsel(index == k, x, tmp[k])` for each element, and `tmp[k]` is still undef.
+In the vertex walk (`nir.rs` `walk`, just before the undef-operand check), an
+undef operand made the whole lane undef. That lane then reached `alu_sized`,
+which is why the text says "gl_Position" for `dot`'s three cases, or reached a
+varying store (`VaryingForm`). These are `mali-posvaryres-lowering.md`'s PV1
+to PV4 and `mali-vsunif-lowering.md`'s V2.
+
+**The change.** In the vertex walk, a `Bcsel` with a defined condition and
+exactly one undef arm becomes its other arm. This is the rule of Mesa 26.2.1's
+`nir_opt_undef.c` (`opt_undef_csel`), checked in the vendored tree. The fold
+is exact: the undef arm may take any value, so taking the other arm is a valid
+choice for every index, and it is the one Mesa makes. This change is in
+`nir.rs` only. The fragment walk already did the same (`nir_fs.rs`,
+deqp_varylink_unwritten).
+
+**Most of the newly compiling programs differ from Mesa's words.** Every
+byte-compare stays exact; the ones that differ are pinned as `DIFFERS`, not
+compared loosely. They differ in two ways:
+
+- **fp16.** For a mediump local, Mesa narrows the values and selects at fp16
+  (`V2F32_TO_V2F16`, `FMA.v2f16`, `MUX.v2i16`, a `0x30003000` FAU constant
+  where ours is `0x3e000000`). The vertex walk computes them at fp32. This is
+  step V3 of `mali-vsunif-lowering.md`, not done at the tip.
+- **The index.** For an array, a matrix or a varying array, Mesa splits the
+  index with the `ICMP_OR.s32.lt` bisection of `nir_lower_indirect_derefs`.
+  Our front end compares the index with each element in turn (an equality
+  select per element). PV3's varying arrays are fp32 in both, so this is
+  their only difference.
+
+These programs should compute the right values: the fold is exact, and fp32
+holds every fp16 value. But no reference confirms their words, and about 48
+dEQP-GLES2 cases that the T6 reported NotSupported (a refused compile of the
+optional indexing shaders) will now run on the board.
+
+Results at `e9c11a3a`, feature set
+`host-test,gpu-mali,shaderc-online,no-shader-table`:
+
+| test | moved |
+|---|---|
+| `tests/mali_deqp_posvaryres.rs` | `struct_local_loop` byte-equal (`LOWERED`, un-ignored); `struct_unif_loop` byte-equal with its struct members set as drawn (`LOWERED_MEMBERS`, `mali_ref::differences_members(.., true)`, un-ignored); 40 compile and differ (`DIFFERS`): `vec{2,3,4}_*` (fp16), `tmp_*` and `mat*` (fp16 and the `lt` bisection), `var_*_static`, `var_*_sloop` except `vec3` (the bisection), `struct_unif_dloop` (no guarded region for its uniform bound, PV4b); 9 now refused with another text: the eight `var_*_{dyn,dloop}` with `arithmetic other than ...` (their fragment shader's run-time read), `var_vec3_sloop` with the gl_FragColor lane text; the three `rnd_*` are unchanged |
+| `tests/mali_deqp_vsunif.rs` | `varying_array` refused → `DIFFERS`; `DESIGN` `vec2_dynwrite`, `tmp_dynwrite`, `mat2_dynwrite` refused → `Ok(false)` |
+| `tests/mali_deqp_unif2.rs` | `vs_int_uniform` (refused with `a loop in a vertex shader`: the first `arr[i] = ...` of its unrolled loop) → `DIFFERS_DYNWRITE` (fp16) |
+| `tests/mali_deqp_loops2.rs` | `vs_idx_{tmp_float,tmp_vec4,mat3}_dynw_dlr` leave `OPEN_STEPS` for `IDX_DIFFERS` (fp16, the bisection); `vs_idx_vec3_dynsubw_dlr` moves to `two varying lanes of equal value` |
+| `tests/mali_deqp_intvalvs.rs` | `rnd75`'s pin was already red at the tip (it meets the gl_FragColor lane text, unrelated to this change). Re-pinned with the same lines as plan #387 mali-train-4 |
+
+Every `tests/mali_deqp_*.rs` passes (682 passed, 0 failed, 890 ignored).
+`mali_glmark2_corpus` passes against a corpus built with
+`tools/hostharness/glmark2/run.sh` (powervr), with the same verdicts with and
+without the change (57 of 69 shaders compile, 36 of 36 pairs link, 24 of 33
+scenes are compile-clean). So neither `tests/fixtures/mali_glmark2_verdicts.txt`
+nor `tools/mali/corpus-verdicts.txt` changed. `--lib` under the same feature
+set: 28 tests fail at the tip and 17 with the change, and no test that passed
+starts failing. The 11 it fixes are `gl::tf_tests::online::*` and
+`gl::tf_capture_tests::separate_buffers_take_every_type`, whose ES3 vertex
+shader stores `arr[i] = a.xy` in a loop. The 17 that still fail are plan
+#360's `src/gl` tests.
+
+What this leaves: V3 (fp16 mediump vertex values) would make the `vec*`,
+`tmp_*`, `mat*` and `vsunif_*_dynwrite` cases and `vs_int_uniform`
+byte-equal, with VT3's read tree for the `_dyn` reads. Mesa's `lt` bisection
+for stores at a run-time index would then fix `var_*` and the select trees of
+`tmp_*`/`mat*`. spike-posunwritten measured, at `04a636b8`, that both texts
+have 0 first refusals once the change lands. Of its 55 cases, 41 compile; 8
+move to `arithmetic other than ...`, 4 to `a fragment varying load ...`, 2
+to the gl_FragColor lane text and 3 to `two varying lanes of equal value`.

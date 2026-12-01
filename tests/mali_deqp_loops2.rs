@@ -52,6 +52,9 @@ const GUARD_MEDIUMP: &str = "a break or continue behind a run-time condition in 
 /// `MaliError::ConstantProduct`: the `invariance.*.loop_*` pairs once their
 /// constant loop is unrolled (plan #402 `lower-vsloop`).
 const CONST_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)";
+/// `MaliError::EqualLanes`: `vs_idx_vec3_dynsubw_dlr` once the store at a
+/// run-time index into a local is folded (plan #377 `lower-dynwrite`).
+const EQUAL_LANES: &str = "two varying lanes of equal value (Mesa's link merges them)";
 /// `MaliError::LoopForm`.
 const LOOP_FORM: &str = "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,";
 
@@ -380,10 +383,7 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_for_dyn_infinite_with_conditional_break", "LP8", LOOP_VERTEX),
     ("vs_wh_uni_infinite_with_conditional_break", "LP8", LOOP_VERTEX),
     ("vs_wh_dyn_double_continue", "LP8", LOOP_VERTEX),
-    ("vs_idx_tmp_float_dynw_dlr", "IDX", LOOP_VERTEX),
-    ("vs_idx_tmp_vec4_dynw_dlr", "IDX", LOOP_VERTEX),
-    ("vs_idx_mat3_dynw_dlr", "IDX", LOOP_VERTEX),
-    ("vs_idx_vec3_dynsubw_dlr", "IDX", LOOP_VERTEX),
+    ("vs_idx_vec3_dynsubw_dlr", "IDX", EQUAL_LANES),
 ];
 
 #[test]
@@ -414,6 +414,23 @@ fn open_steps_compares() {
     }
 }
 
+/// The `IDX` references of [`OPEN_STEPS`] that compile since plan #377
+/// `lower-dynwrite` folds a select with one undef arm (the first store at a
+/// run-time index into a local, `nir_opt_undef`'s `opt_undef_csel`), with
+/// other words than Mesa's: fp32 where Mesa narrows the mediump values to
+/// fp16, and an equality select per element where Mesa bisects the index
+/// with `lt` (`docs/notes/mali-deqp-varylink.md`, lower-dynwrite).
+const IDX_DIFFERS: &[&str] = &["vs_idx_tmp_float_dynw_dlr", "vs_idx_tmp_vec4_dynw_dlr", "vs_idx_mat3_dynw_dlr"];
+
+#[test]
+fn idx_differences_pinned() {
+    for name in IDX_DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused again: {e}"));
+        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
+    }
+}
+
 #[test]
 fn references_listed() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
@@ -430,7 +447,7 @@ fn references_listed() {
         .iter()
         .map(|(n, _)| n.to_string())
         .chain(COMPILED.iter().map(|(n, _)| n.to_string()))
-        .chain(MATCHED.iter().chain(DIFFERS).map(|n| n.to_string()))
+        .chain(MATCHED.iter().chain(DIFFERS).chain(IDX_DIFFERS).map(|n| n.to_string()))
         .collect();
     listed.extend(OPEN_STEPS.iter().map(|(n, _, _)| n.to_string()));
     listed.sort();

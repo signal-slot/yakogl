@@ -52,7 +52,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("multi_nsa27", TEXT_INT),
     ("rnd64", TEXT_INT),
     ("rnd71", TEXT_INT),
-    ("rnd75", TEXT_INT),
+    /* the gl_FragColor lane text at the integration tip 96142ed2 (the pin
+     * was red there) */
+    ("rnd75", TEXT_COLOUR),
     ("rnd76", TEXT_INT),
     ("rnd82", TEXT_INT),
     ("rnd90", TEXT_INT),
@@ -62,6 +64,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("tex_sia6", TEXT_INT),
 ];
 
+const TEXT_COLOUR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
