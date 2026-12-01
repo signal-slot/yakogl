@@ -23,21 +23,21 @@
 //! features. A defect is an `#[ignore]` naming the file:line at fault.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_queries
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_queries
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_queries
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_queries
 //! ```
 
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",
     any(feature = "gpu-v3d", feature = "gpu-powervr"),
+    feature = "test-knobs",
     not(feature = "report-es2"),
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
 
 use core::ffi::{c_char, c_void};
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
@@ -138,13 +138,27 @@ static BACKEND: YakoglBackend = YakoglBackend {
     max_samples: 0,
 };
 
+/// THE one write of the draw-target count in this file: the build's test
+/// knob (`v3d_debug_set_draw_targets` / `pvr_debug_set_draw_targets`, needs
+/// `test-knobs`; 0 restores the build's default). A build with neither GPU
+/// feature keeps the `backend::HOST_DRAW_TARGETS` stand-in.
+#[allow(dead_code)]
+fn set_draw_targets(n: u8) {
+    #[cfg(feature = "gpu-v3d")]
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
+    #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-v3d")))]
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+}
+
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
 /// A context whose back end answers `targets` draw targets.
 fn context(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    set_draw_targets(targets);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

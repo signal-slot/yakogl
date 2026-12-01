@@ -25,23 +25,23 @@
 //! queries only, until the entry points exist and can be named here.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_indexed
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_indexed
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_indexed
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_indexed
 //! ```
 
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",
     any(feature = "gpu-v3d", feature = "gpu-powervr"),
+    feature = "test-knobs",
     not(feature = "report-es2")
 ))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::Once;
-use yakogl::backend::{GlesHeap, YakoglBackend, HOST_DRAW_TARGETS};
+use yakogl::backend::{GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
@@ -131,6 +131,20 @@ static BACKEND: YakoglBackend = YakoglBackend {
     max_samples: 0,
 };
 
+/// THE one write of the draw-target count in this file: the build's test
+/// knob (`v3d_debug_set_draw_targets` / `pvr_debug_set_draw_targets`, needs
+/// `test-knobs`; 0 restores the build's default). A build with neither GPU
+/// feature keeps the `backend::HOST_DRAW_TARGETS` stand-in.
+#[allow(dead_code)]
+fn set_draw_targets(n: u8) {
+    #[cfg(feature = "gpu-v3d")]
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
+    #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-v3d")))]
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+}
+
 static LIBRARY: Mutex<()> = Mutex::new(());
 static CONTEXT: Once = Once::new();
 
@@ -145,7 +159,7 @@ fn context() -> MutexGuard<'static, ()> {
             yakogl::backend::g_backend = &BACKEND;
             /* the four-target stand-in, set before the context is made (what
              * testutil::backend_draws_targets(4) does) */
-            HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            set_draw_targets(4);
             assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
         }
     });
