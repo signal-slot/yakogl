@@ -684,6 +684,10 @@ out=$(plan tests/es3_msaa_pvr.rs)
 expect "msaa: es3_msaa_pvr reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_pvr.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gc.rs)
 expect "msaa: es3_msaa_gc reaches its msaa-fbo row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_pad.rs)
+expect "msaa: es3_msaa_gc_pad reaches its msaa-fbo row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
+out=$(plan src/msaa_hw/gc.rs)
+expect "msaa: msaa_hw/gc.rs reaches the es3_msaa_gc_pad row" '^plan  test .*\(tests/es3_msaa_gc_pad.rs\)$' "$out"
 out=$(plan tests/es3_msaa_mali.rs)
 expect "msaa: es3_msaa_mali reaches its msaa-fbo row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_mali.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_blitmask.rs)
