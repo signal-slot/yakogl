@@ -162,7 +162,12 @@ const REFUSALS: &[(&str, &str)] = &[
 /// unroll limit is kept: `vs_do_con_101_iterations` is Mesa's words with the
 /// cap's; `vs_wh_con_101_iterations` (`while (i++ < 101)`) is `false`, its
 /// `i + 1` before the compare of the old `i` (Mesa's after), as the fragment
-/// twin `fs_wh_con_101_iterations`.
+/// twin `fs_wh_con_101_iterations`. The three vertex `function_call_inout`
+/// loops (LP6) compile since plan #402 `lower-vsloop3`: the inlined `inout`
+/// parameter gives the carried pair back unchanged (nir.rs `vs_kept_end`)
+/// and `while (i++ < n)`'s counter is split as Mesa's
+/// `opt_split_alu_of_phi` splits it (`vs_split_alu_of_phi`); all three are
+/// Mesa's words with the cap's.
 const COMPILED: &[(&str, bool)] = &[
     ("fs_disc_texture", false),
     ("fs_do_con_select_iteration_count", true),
@@ -196,10 +201,13 @@ const COMPILED: &[(&str, bool)] = &[
     ("vs_do_dyn_basic_highp_float", false),
     ("vs_do_uni_basic_highp_float", true),
     ("vs_do_uni_basic_mediump_float", true),
+    ("vs_do_uni_function_call_inout", true),
     ("vs_for_dyn_basic_mediump_float", true),
     ("vs_for_uni_basic_lowp_float", true),
+    ("vs_for_uni_function_call_inout", true),
     ("vs_wh_con_101_iterations", false),
     ("vs_wh_dyn_basic_highp_float", true),
+    ("vs_wh_dyn_function_call_inout", true),
 ];
 
 /// The vertex loops plan #402's `lower-vsloop` (step 1, `nir.rs`
@@ -318,7 +326,9 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// `LP1` `*_only_continue` and other `IDX` ones have no loop in Mesa's words
 /// (plain `mali_ref::assert_matches`). Steps LP4 and LP5 (vertex loops with
 /// no loop in Mesa's words) left this table for [`MATCHED`] and
-/// [`DIFFERS`] with plan #402's `lower-vsloop`.
+/// [`DIFFERS`] with plan #402's `lower-vsloop`; the LP6 vertex
+/// `function_call_inout` ones left it for [`COMPILED`] with
+/// `lower-vsloop3`.
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
@@ -346,9 +356,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_do_uni_nested_tricky_dataflow_1", "LP3", CONTROL_FLOW),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
-    ("vs_for_uni_function_call_inout", "LP6", LOOP_VERTEX),
-    ("vs_wh_dyn_function_call_inout", "LP6", LOOP_VERTEX),
-    ("vs_do_uni_function_call_inout", "LP6", LOOP_VERTEX),
     ("vs_for_dyn_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_uni_sequence", "LP7", LOOP_VERTEX),
     ("vs_do_dyn_sequence", "LP7", LOOP_VERTEX),
