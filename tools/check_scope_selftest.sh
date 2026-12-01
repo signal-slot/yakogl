@@ -237,6 +237,9 @@ want driver/tools/uboot-mp2/oneshot_selftest.sh tools
 want driver/tools/uboot-mp2/qemu/run.sh tools
 want tools/env/build-gate-image.sh tools
 want tools/hostharness/glmark2/run.sh tools
+want tools/pvr-hwperf/decode.py tools
+want tools/pvr-hwperf/decode_selftest.sh tools
+want tools/pvr-hwperf/some_tool.sh tools
 want tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt tools
 want docs/standalone-boot.md docs
 want website/index.html docs
