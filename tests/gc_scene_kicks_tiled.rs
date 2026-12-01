@@ -16,7 +16,9 @@
 //!   (a tiled shadow's resolve at the end of its span);
 //! * RS other: fills (`rs_clear.rs`) and linear copies;
 //! * draws that took a tiled shadow: draw commands issued with
-//!   SUPER_TILED in PE_DEPTH_CONFIG (only a shadow draw sets it);
+//!   SUPER_TILED in PE_DEPTH_CONFIG (a shadow draw sets it, and so does a
+//!   depth-only pass with a super-tiled depth surface, W12a's no-colour
+//!   arm, `backend::depth_only_tiled`);
 //! * draws with early depth: draw commands issued with EARLY_Z in
 //!   PE_DEPTH_CONFIG.
 //!
@@ -40,8 +42,8 @@
 //! RS copy back             0       2       0       0       0       0
 //! RS other                 9       9       3       3       4       4
 //! draws                    51      51      3       3       12      12
-//! draws, tiled shadow      0       2       0       0       0       0
-//! draws, early depth       0       2       0       0       0       0
+//! draws, tiled shadow      0       2       0       1       0       0
+//! draws, early depth       0       2       0       1       0       0
 //! ```
 //!
 //! A third column per scene, `gc_tiled_rt` on with `gc_tiled_sample` on
@@ -50,15 +52,20 @@
 //! all three scenes every count equals the knob-on column, so it is not drawn
 //! in the table above. Terrain keeps its 2 copy backs (why no draw after a
 //! terrain shadow takes the `Sampled` path is not traced here); shadow and
-//! refract take no shadow, so W10 has nothing to sample.
+//! refract take no colour shadow, so W10 has nothing to sample.
 //!
-//! What it shows: with the knob on only terrain takes a tiled shadow, two
-//! draws (which two is the census's to say, tiled-qualify-census: depth-tested
-//! draws into a colour target with a renderbuffer depth); shadow's and refract's depth
-//! targets are textures, which `tiled_rt::spec_of` refuses, so their streams
-//! are the knob-off ones word for word in count. The kicks do not change: a
-//! shadow is tiled in and copied back inside the stream that draws into it.
-//! Terrain's extra RS kicks are one tile-in and two copy backs.
+//! What it shows: with the knob on only terrain takes a tiled colour shadow,
+//! two draws (which two is the census's to say, tiled-qualify-census:
+//! depth-tested draws into a colour target with a renderbuffer depth).
+//! Shadow's depth pass (no colour target, a depth texture) takes W12a's
+//! no-colour arm: its depth surface super-tiled under SINGLE_BUFFER(2) with
+//! early depth, no RS copy, and the window's draws sample that surface in
+//! place (dtpu mode 4, `depth_sample::tiled_view_binding`), so still no CPU
+//! depth resolve. Refract's 1600x1200 pass has a colour target and a depth
+//! texture, which `tiled_rt_spec` refuses (`ds_cache::pe_private`), so its
+//! stream is the knob-off one in count. The kicks do not change: a shadow is
+//! tiled in and copied back inside the stream that draws into it. Terrain's
+//! extra RS kicks are one tile-in and two copy backs.
 //!
 //! The knob-off column is `gc_scene_kicks.rs`'s run on the feature set below
 //! (no `report-es2`: the harness's depth textures are sized there, see
@@ -221,12 +228,15 @@ fn terrain_with_gc_tiled_rt_on_beside_off() {
 /// no CPU depth resolve and so no wait outside the swap (the CPU resolve of
 /// mode 0 had 1, its `wait_kick`), and the swap's own wait in `Lag`; 3
 /// draws, 3 RS fills.
-/// Knob on: every count the same and no draw takes a shadow or early depth.
-/// The depth pass renders into a depth texture, and the window's draws
-/// into the window: `tiled_rt::spec_of` refuses a target whose depth is a
-/// texture (and the window), so W4 and W5 do not reach this scene today. That
-/// is the scene's finding for the board: the knob moves nothing in shadow's
-/// frame, so a session A gain in shadow would not come from it.
+/// Knob on: the depth pass (no colour target, a depth texture) takes W12a's
+/// no-colour arm (`backend::depth_only_tiled`): its depth surface is
+/// super-tiled and it has early depth, 1 draw in each of those columns (0
+/// before the arm: the pass took `ds_cache::pe_private`'s refusal and stayed
+/// linear). The kicks, waits and RS jobs are knob off's: no shadow, no RS
+/// copy, and the window's draws sample the super-tiled surface in place
+/// (dtpu mode 4, `depth_sample::tiled_view_binding`), so no CPU depth
+/// resolve either. The window's draws stay linear. `gc_tiled_sample` adds
+/// nothing (no colour shadow to sample).
 #[test]
 fn shadow_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
@@ -234,8 +244,8 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
         run: shadow,
         ceilings: (OFF_SHADOW_LAG, OFF_SHADOW_DONE),
         off: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
-        on: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
-        on_sample: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
+        on: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
+        on_sample: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
     });
 }
 
@@ -245,9 +255,11 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
 /// (mode 4) no CPU depth resolve, 2 waits outside the swap and the swap's own
 /// in `Lag` (mode 0's CPU resolve had 1 outside, its `wait_kick`, and none in
 /// the swap); 12 draws, 4 RS fills.
-/// Knob on: every count the same and no draw takes a shadow or early depth,
-/// for shadow's reason: the 1600x1200 pass has a depth texture, the bunny
-/// draws into the window.
+/// Knob on: every count the same and no draw takes a shadow or early depth.
+/// The 1600x1200 pass has a colour target with a depth texture, which
+/// `tiled_rt_spec` refuses (`ds_cache::pe_private`), and it is not a
+/// depth-only pass, so W12a's no-colour arm does not reach it either; the
+/// bunny draws into the window.
 #[test]
 fn refract_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
