@@ -3086,6 +3086,14 @@ fn is_cross(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
 fn vs_fmod(vs: &mut Nir<'_>, x: Val, y: Val, neg_floor: Val) -> Result<Val, MaliError> {
     let floor = match vs_alu_of(vs, neg_floor) {
         Some((Alu::Fneg, [f, ..])) => f,
+        /* `mod` of constants (kfold K4a): the GLSL front end folds `x - y *
+         * floor(x / y)` unfused at fp32, which is `x + y * -floor` as
+         * [`Nir::alu`] folds each step (deqp_kfold_k4_mod_vec4_vs: `mod(87.65,
+         * 3.7)` is the mediump varying's `0x411A`) */
+        _ if [x, y, neg_floor].iter().all(|v| matches!(v, Val::Const(_))) => {
+            let p = vs.alu(Alu::Fmul, y, neg_floor, Val::Undef)?;
+            return vs.alu(Alu::Fadd, x, p, Val::Undef);
+        }
         _ => return Err(MaliError::FusedMultiplyAdd),
     };
     let p = vs.alu(Alu::Fmul, y, floor, Val::Undef)?;

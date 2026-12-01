@@ -16,6 +16,21 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
 (`mali-libm-fold.md`); it is declared and has one caller today
 (`glsl.rs` `Tree::libm_lane`, negzero N2).
 
+**K4 landed** in two parts. Plan #377's `lower-constfold-transc`
+(adfc4e1b7): a front-end `ffma` of three constants passes the `1.0`/`-1.0`
+guard of `nir_fs.rs` `Fs::op` and folds, and atan2 of constants is the C
+library's `atan2` (`atan2_arc`), which made `k4_atan2_vec4_fs`,
+`k4_reflect_vec3_fs`, `k4_refract_{float,vec4}_fs`,
+`constprod_foldcall_reflect_fs` and `constop_ce_atan_separate_fs`
+byte-equal. Plan #387's `mali-train-4`, the rest of K4a: `nir.rs`
+`vs_fmod` folds the whole `mod` when `neg_floor` is a constant, and `sqrt`
+of a constant is the front end's `sqrtf` in the fragment walk too
+(`acos(1.0)`'s expansion holds `sqrt(0.0)`, and `frcp(frsq(0.0))` is no
+fold of it). With it `k4_acos_vec2_fs`, `k4_mod_{vec4,vec3_float}_vs`,
+`constprod_foldcall_acos_fs`, `constprod_fma_foldcall_mod_vs` and
+`audit_k1_cexpr_length_vec3_fs` (the `sqrt` fold) are in their `LOWERED`
+lists: all seven `k4_*` are byte-equal.
+
 ## 1. How this was measured
 
 - **Host measure:** `tools/mali/deqp-host-measure.sh --cts
