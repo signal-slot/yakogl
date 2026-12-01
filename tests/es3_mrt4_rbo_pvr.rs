@@ -342,24 +342,21 @@ fn rbo_on_slot_3_beside_textures_reads_back_its_own_clear() {
 #[test]
 fn every_32_bit_format_on_slot_3_is_complete() {
     let _g = context();
-    for f in [
-        GL_RGBA8,
-        GL_RGB8,
-        GL_RG8,
-        GL_R8,
-        GL_RGB565,
-        GL_RGBA4,
-        GL_RGB5_A1,
-        GL_RGB10_A2,
-        GL_RGBA8UI,
-        GL_RGBA8I,
-        GL_R32UI,
-        GL_RG16UI,
-    ] {
+    for f in
+        [GL_RGBA8, GL_RGB8, GL_RG8, GL_R8, GL_RGB565, GL_RGBA4, GL_RGB5_A1, GL_RGBA8UI, GL_RGBA8I, GL_R32UI, GL_RG16UI]
+    {
         let (fb, texs, rb) = fbo(true, f, W, W);
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "format {f:#x}");
         release(fb, &texs, rb);
     }
+    /* GL_RGB10_A2 is not one of them on the PowerVR: its own 10/10/10/2
+     * surface is accumulated as four halves in two output registers
+     * (`pvr::backend::surf_out_dwords`), five with the three before it, past
+     * the pixel's four (src/gl/framebuffer.rs `pvr_output_budget_ok`, plan
+     * #368 item pvr-budget-fb) */
+    let (fb, texs, rb) = fbo(true, GL_RGB10_A2, W, W);
+    assert_eq!(status(), GL_FRAMEBUFFER_UNSUPPORTED, "GL_RGB10_A2");
+    release(fb, &texs, rb);
 }
 
 #[test]
