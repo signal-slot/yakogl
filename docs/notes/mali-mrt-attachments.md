@@ -52,6 +52,18 @@ FAIL to REFUSED (draw). The back end now draws it (`src/mali/backend.rs`):
 - What a frame keeps per target: the sample store is dropped when the frame
   writes any of its targets, and a released texture ends the open frame when
   it is any of its targets (`TargetKey::writes`).
+- A 4x frame of several targets (mali-msaa-mrt, `msaa-fbo`): every target is
+  at target 0's sample count. Each of targets 1.. has its own slot of the
+  sample store, keyed on its own renderbuffer (`GlesDraw::target_ids[k]`,
+  `TargetKey::more_ids`), and writes its four samples there (Writeback MSAA
+  LAYERED, `OpenFrame::more_stores`). The same kick then resolves each slot
+  into its target in a resolve frame of its own (`frame::resolve_frame`).
+  The frame starts from a whole clear, so these slots are only written,
+  never reloaded. A target whose slot could not be allocated averages its
+  samples into its memory. Deleting any of the renderbuffers ends the open
+  frame and frees its slot (`mali_attachment_gone`). The host test is
+  `two_4x_colour_targets_keep_and_resolve_their_own_samples`
+  (tests/es3_msaa_mali.rs). It has not been checked on the board.
 - `check_targets` checks each target's format (`NOT_BUILT_TARGET_FORMAT`, the
   same four formats as target 0) and size. `out_shift` is still refused for
   every draw (`NOT_BUILT_OUTPUT_SHIFT`).
@@ -94,7 +106,7 @@ A draw of several targets is still refused, each case by name:
 | Targets of different sizes | `NOT_BUILT_TARGET_SIZES` |
 | A GL_NONE draw buffer between targets | `NOT_BUILT_TARGET_GAP` |
 | Target 0 at another pitch than the linear pitch for its width (a mip level) | `NOT_BUILT_TARGETS_PITCH` |
-| 4x, a Z/S preload, a blend shader | `frame::NOT_BUILT_MRT` |
+| Targets of different sample counts, a Z/S preload, a blend shader | `frame::NOT_BUILT_MRT` |
 
 The preload refusal is the one dEQP's MRT cases are most likely to meet next.
 The pitch check guards target 0 only. A target 1.. that is a level past 0

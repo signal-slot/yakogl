@@ -192,8 +192,8 @@ pub const INVALID_NO_TARGET: &str =
 pub const INVALID_TARGET_COUNT: &str = "mali: the draw has more colour targets than the backend reports";
 /* A draw of several colour targets (`GlesDraw::num_targets`), refused by
  * name for what the frame of several does not build ([`check`],
- * [`open_frame`]; frame::NOT_BUILT_MRT for a 4x one, a Z/S preload or a
- * blend shader). */
+ * [`open_frame`]; frame::NOT_BUILT_MRT for a Z/S preload or a blend
+ * shader). A 4x one keeps every target's samples ([`sample_store`]). */
 /// Targets 1.. of another size than target 0 (ES 3.0 draws the
 /// intersection; the frame's targets are of one size, frame::INVALID_MRT_SIZE).
 pub const NOT_BUILT_TARGET_SIZES: &str = "mali: several colour targets of different sizes are not built yet";
@@ -491,6 +491,10 @@ struct TargetKey {
     /// renderbuffer in the same memory is another target.
     id: u32,
     gen: u32,
+    /// `GlesDraw::target_ids[k]` / `target_gens[k]` of colour targets 1..
+    /// (`more[k - 1]`), (0, 0) past the last: the sample store's key of
+    /// each ([`sample_id_of`]), as `id` / `gen` are target 0's.
+    more_ids: [(u32, u32); DRAW_TARGETS - 1],
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -612,12 +616,26 @@ struct SampleMem {
 /// below bit 30). A target with no renderbuffer (the window, id 0) keeps its
 /// address, tagged with bit 63 so that it never meets a renderbuffer id.
 fn sample_id(key: &TargetKey) -> (u64, u32) {
-    if key.id != 0 {
-        (u64::from(key.id), key.gen)
+    sample_id_of(key.id, key.gen, key.gpu)
+}
+
+/// [`sample_id`] of a colour target with renderbuffer `id` (0: none),
+/// storage generation `gen` and memory at `gpu`: target 0's, or one of
+/// targets 1.. ([`TargetKey::more_ids`]).
+fn sample_id_of(id: u32, gen: u32, gpu: u64) -> (u64, u32) {
+    if id != 0 {
+        (u64::from(id), gen)
     } else {
-        (1 << 63 | key.gpu, 0)
+        (1 << 63 | gpu, 0)
     }
 }
+
+/// The sample store's slots: the shared default ([`MSAA_SLOTS`]), and at
+/// least one a colour target of a draw ([`DRAW_TARGETS`]), so that the slots
+/// of a 4x frame of several targets, each touched as the frame opens, never
+/// evict one another (the least recently used slot goes, one of an earlier
+/// frame's).
+const SAMPLE_SLOTS: usize = if DRAW_TARGETS > MSAA_SLOTS { DRAW_TARGETS } else { MSAA_SLOTS };
 
 /// A slot that leaves the store: its memory back to the OSAL.
 fn free_sample_mem(mut s: SampleMem) {
@@ -627,7 +645,7 @@ fn free_sample_mem(mut s: SampleMem) {
 /// The sample store's slots whose target `pick` names: forgotten as
 /// loadable (`free` false), or freed (`free` true).
 fn drop_samples(g: &mut MaliState, free: bool, pick: impl Fn(&SampleKey) -> bool) {
-    let mut ids = [0u64; MSAA_SLOTS];
+    let mut ids = [0u64; SAMPLE_SLOTS];
     for (id, s) in ids.iter_mut().zip(g.samples.iter().filter(|s| pick(&s.handle.key))) {
         *id = s.id;
     }
@@ -677,13 +695,20 @@ impl SampleKey {
 /// preload reads the store as a texture,
 /// [`frame::NOT_BUILT_PRELOAD_STRIDE`]), or the OSAL gave no memory (its
 /// line is logged by [`alloc`]).
-fn sample_store(g: &mut MaliState, key: &TargetKey, t: &frame::Target) -> Option<(u64, u32, bool)> {
+///
+/// Each colour target of a 4x draw of several has its own slot, keyed on
+/// its own renderbuffer (`GlesDraw::target_ids[k]`, [`TargetKey::more_ids`]):
+/// `want` is the target's layout, `(id, gen)` its [`sample_id_of`].
+fn sample_store(
+    g: &mut MaliState,
+    want: SampleKey,
+    (id, gen): (u64, u32),
+    t: &frame::Target,
+) -> Option<(u64, u32, bool)> {
     if g.sample_preload.n == 0 || msaa_hw::sample_words(t.samples) != msaa_hw::sample_words(msaa_hw::SAMPLES_4X) {
         return None;
     }
     let plane = msaa_hw::store_surface_stride(t.row_stride, t.height)?;
-    let want = SampleKey::of(key);
-    let (id, gen) = sample_id(key);
     if g.samples.get(id).is_some_and(|s| s.handle.key != want) {
         g.samples.gone(id, free_sample_mem);
     }
@@ -908,7 +933,7 @@ struct MaliState {
     /// keep no samples ([`sample_store`]).
     sample_preload: PreloadProgram,
     /// The sample store, a slot a 4x target ([`SampleMem`]).
-    samples: MsaaStore<SampleMem>,
+    samples: MsaaStore<SampleMem, SAMPLE_SLOTS>,
     /// The blend shaders compiled so far ([`blend_shader`]).
     blend_shaders: [BlendShaderProgram; BLEND_SHADERS],
     /// Kicks submitted, and waits made.
@@ -1617,8 +1642,9 @@ fn depth_only(d: &GlesDraw) -> bool {
 
 /// What a draw of several colour targets must be ([`check`]): targets 1..
 /// stored, each of target 0's size and of a format the frame renders,
-/// target 0 at the linear pitch the others are taken at, single-sampled,
-/// and a colour clear one whole clear of every target.
+/// target 0 at the linear pitch the others are taken at, and a colour
+/// clear one whole clear of every target. A 4x draw keeps every target's
+/// samples ([`open_frame`]).
 fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     let not_built = |why| Err(FrameError::NotBuilt(why));
     let n = usize::from(d.num_targets);
@@ -1638,9 +1664,6 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     if u64::from(backend::draw_pitch(d)) * u64::from(format.bytes()) != u64::from(linear_row_stride(d.target_w, format))
     {
         return not_built(NOT_BUILT_TARGETS_PITCH);
-    }
-    if d.samples > 1 {
-        return not_built(frame::NOT_BUILT_MRT);
     }
     /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target k) */
     let every = (1u8 << n) - 1;
@@ -3075,11 +3098,14 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
 impl TargetKey {
     fn of(d: &GlesDraw, row_stride: u32, format: frame::TargetFormat) -> TargetKey {
         let mut more = [None; DRAW_TARGETS - 1];
+        let mut more_ids = [(0, 0); DRAW_TARGETS - 1];
         let n = usize::from(d.num_targets).clamp(1, DRAW_TARGETS);
-        for (m, t) in more.iter_mut().zip(&d.targets[1..n]) {
+        for (k, t) in d.targets[1..n].iter().enumerate() {
             /* `check` refused a gap and a format the frame does not render */
             let format = surface_format(t.format).unwrap_or(format);
-            *m = Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
+            more[k] =
+                Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
+            more_ids[k] = (d.target_ids[k + 1], d.target_gens[k + 1]);
         }
         TargetKey {
             gpu: d.target_gpu,
@@ -3096,7 +3122,24 @@ impl TargetKey {
             more,
             id: d.target_id,
             gen: d.target_gen,
+            more_ids,
         }
+    }
+
+    /// Colour targets 1.. that are there, each with its layout and its
+    /// sample store key ([`sample_id_of`]): `(k, layout, key)` for
+    /// `more[k]`.
+    fn more_keys(&self) -> impl Iterator<Item = (usize, SampleKey, (u64, u32))> + '_ {
+        self.more
+            .iter()
+            .zip(&self.more_ids)
+            .enumerate()
+            .filter_map(|(k, (m, &(id, gen)))| m.map(|m| (k, m, sample_id_of(id, gen, m.gpu))))
+    }
+
+    /// Whether renderbuffer `id` is behind one of its colour targets.
+    fn names_colour(&self, id: u32) -> bool {
+        self.id == id || self.more_ids.iter().zip(&self.more).any(|(&(i, _), m)| m.is_some() && i == id)
     }
 
     fn has_zs(&self) -> bool {
@@ -3110,9 +3153,9 @@ impl TargetKey {
 }
 
 /// The frame's colour targets 1.. ([`TargetKey::more`]) as the frame
-/// builder takes them ([`frame::begin_frame_targets`]): single-sampled, at
-/// the GL core's linear pitch of their width ([`NOT_BUILT_TARGETS_PITCH`]).
-/// Returns them and their count.
+/// builder takes them ([`frame::begin_frame_targets`]): at the draw's
+/// sample count, at the GL core's linear pitch of their width
+/// ([`NOT_BUILT_TARGETS_PITCH`]). Returns them and their count.
 fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize) {
     let none =
         frame::Target { gpu: 0, width: 0, height: 0, row_stride: 0, format: frame::TargetFormat::Rgba8888, samples: 1 };
@@ -3125,7 +3168,7 @@ fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize)
             height: m.h,
             row_stride: m.row_stride,
             format: m.format,
-            samples: 1,
+            samples: u32::from(key.samples),
         };
         n += 1;
     }
@@ -3192,11 +3235,27 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
         frame::begin_frame_targets(&mut a.desc, &mut cs, &more[..n])?
     };
     f.alpha_bits = key.alpha_bits;
-    let store = if target.samples == 4 && !depth_only { sample_store(g, &key, &target) } else { None };
+    let store = if target.samples == 4 && !depth_only {
+        sample_store(g, SampleKey::of(&key), sample_id(&key), &target)
+    } else {
+        None
+    };
+    /* each of targets 1.. of a 4x frame of several keeps its samples in its
+     * own slot; the frame starts cleared (`NOT_BUILT_TARGETS_PRELOAD`
+     * above), so a slot is only written, never loaded */
+    if target.samples == 4 {
+        for (k, m, id) in key.more_keys() {
+            if let Some((gpu, surface_stride, _)) = sample_store(g, m, id, &more[k]) {
+                f.more_stores[k] = Some(frame::SampleStore { gpu, surface_stride, reload: false, resolve: false });
+            }
+        }
+    }
     let mut kept = None;
-    if let Some((gpu, surface_stride, needs_load)) = store {
+    if store.is_some() || f.more_stores.iter().any(Option::is_some) {
         let bin = upload_preload(&mut a.code, &g.sample_preload)?;
         kept = Some(frame::FrameShader { binary: bin, preload: g.sample_preload.preload });
+    }
+    if let Some((gpu, surface_stride, needs_load)) = store {
         /* a whole clear loads nothing; otherwise the slot's samples when it
          * holds some, else the resolved target into every sample */
         let read = msaa_hw::colour_preload_source(clear.is_some(), Some(needs_load))
@@ -3281,6 +3340,14 @@ fn submit_open(g: &mut MaliState) -> i32 {
         if let (Some(store), Some(p)) = (o.frame.sample_store, o.kept) {
             frame::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
         }
+        /* and those of each of targets 1.. that keeps them, one resolve
+         * frame a target, each averaging its own store into its memory */
+        let (more, _) = colour_targets(&o.key);
+        for (store, t) in o.frame.more_stores.iter().zip(&more) {
+            if let (Some(store), Some(p)) = (*store, o.kept) {
+                frame::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
+            }
+        }
         Ok((a.tops(), cs.words().len()))
     });
     let (tops, words) = match built {
@@ -3315,8 +3382,16 @@ fn submit_open(g: &mut MaliState) -> i32 {
     g.kicks += 1;
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
-    if o.kept.is_some() {
+    if o.frame.sample_store.is_some() {
         if let Some(s) = g.samples.get(sample_id(&o.key).0).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
+            s.mark_stored();
+        }
+    }
+    for (k, m, (id, _)) in o.key.more_keys() {
+        if o.frame.more_stores[k].is_none() {
+            continue;
+        }
+        if let Some(s) = g.samples.get(id).filter(|s| s.handle.key == m) {
             s.mark_stored();
         }
     }
@@ -3813,7 +3888,7 @@ pub extern "C" fn mali_attachment_gone(id: u32) {
      * `GlesDraw::target_id` form) frees its slot: an open frame that keeps
      * its samples is ended first, so that its draws run into the slot before
      * it goes (the OSAL keeps the memory until that kick completed) */
-    if g.open.is_some_and(|o| o.kept.is_some() && o.key.id == id) {
+    if g.open.is_some_and(|o| o.kept.is_some() && o.key.names_colour(id)) {
         end_open_for(g, "its renderbuffer went");
     }
     g.samples.gone(u64::from(id), free_sample_mem);
