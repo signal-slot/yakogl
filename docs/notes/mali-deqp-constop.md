@@ -1015,3 +1015,58 @@ byte-identical.
 vertex walk still refuses these with `Arithmetic` (section 12; plan #367's
 vertex ARITH). `deqp_vsconst2`'s mediump atan of 0.0 stops at the fp16
 `rcp(0)` fold (lower-rcp16-zero).
+
+## 14. The constant `fdot` (lower-constop-fdot, at aeb05c1e)
+
+**Item lower-constop-fdot, plan #377** (from spike-res6). This is the constop
+shape `const_other`. It is the six cases
+`shaders.invariance.{highp,mediump,lowp}.common_subexpression_{0,3}`, all Fail
+on the board at 14e7a742. constres-lowering calls it CR-1. Each case's second
+program writes `v_unrelated = vec4(0.0)` in the vertex shader under an
+invariant `gl_Position`. The fragment shader is the same in all six:
+`mediump float blue = dot(v_unrelated, vec4(1.0))`. The link propagates the
+constant varying, so the dot is a 16-bit `fdot4` of constant lanes. NIR folds
+it, and the colour reads the folded 0.0 (Mesa's fragment program is 7 words).
+The mediump fragment walk refused it with `ConstantFold`: the all-constant
+`Fdot` arm of `walk_nodes` took every such dot for one the front end had
+failed to fold.
+
+**What landed:**
+
+- `nir_fs.rs` `fold_fdot16`, used by that arm. It is `nir_opt_constant_folding`
+  of the 16-bit `fdot2/3/4`. Each operand is rounded to fp16. The products and
+  sums are done in `float` on the halves, in `binop_reduce`'s order
+  (nir_opcodes.py:687-698): `(w + z) + (y + x)` for `fdot4`, `(z + y) + x` for
+  `fdot3`. The result is rounded once (`round16`). A result that is not finite,
+  or out of fp16's normal range, is still refused with `ConstantFold`.
+- `nir.rs` `Nir::alu`: the distributive rule `fadd(fmul(a, b), fmul(a, c))`
+  (nir_opt_algebraic.py:246, an inexact `~fadd`) is no longer applied while
+  `exact_build` holds. These are values an invariant output reads, which Mesa
+  keeps exact. Before this, `common_subexpression_3`'s highp vertex shader
+  factored `a_input.xxyx * 0.7 + a_input.yxyz * 0.7` into one product. Mesa
+  keeps the two products, then their sum.
+
+**References.** `deqp_constres_cdot_cse0_highp` and `_cdot_cse3_mediump`
+already existed (plan #387 constres-refs). This item added
+`deqp_res_const_other_{cse0_mediump,cse0_lowp,cse3_highp,cse3_lowp}`. Each is
+the second program of its case, formatted from VK-GL-CTS 93bca01's
+`es2fShaderInvarianceTests.cpp` with that precision's arguments, and drawn with
+`tools/mali/deqp_ref.sh --instrument shim`.
+
+**Outcome** (`tests/mali_deqp_constfdot.rs`):
+
+- Both highp pairs are byte-equal (`cse0_highp`, `cse3_highp`).
+- The fragment program of all six is byte-equal (`fragment`: each reference's
+  fragment shader beside a highp vertex shader that writes the same constant
+  varying).
+- The four mediump and lowp pairs compile but differ in `vs.position` only
+  (`VERTEX_DIFFERS`, pinned by `outcomes_pinned`). Mesa's lower_precision
+  builds those vertex shaders at 16 bits (`V2F32_TO_V2F16` of the attribute,
+  then `FMA.v2f16`), while the vertex walk builds them at fp32. That is the
+  mediump vertex precision work (M3), not this shape.
+
+`tests/mali_deqp_constres.rs` follows: `cdot_cse0_highp` moves to `LOWERED`
+and `cdot_cse3_mediump` to `DIFFERS`, for the same vertex reason.
+
+**glmark2 verdicts:** see the item's report. `mali_glmark2_corpus` was run
+with the fixture as it stands.

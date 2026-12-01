@@ -1462,6 +1462,31 @@ fn fold_rcp16(c: u32) -> Result<u32, MaliError> {
     round16((1.0 / f32::from_bits(super::select::f16_bits(h))).to_bits())
 }
 
+/// `nir_opt_constant_folding` of a 16-bit `fdot2/3/4` of constant lanes
+/// (`n` lanes of fp32 bits): each operand rounded to fp16 (lower_precision's constants),
+/// the products and sums in `float` on the halves in `binop_reduce`'s order
+/// (nir_opcodes.py:687-698: `(w + z) + (y + x)` of the products for
+/// `fdot4`, `(z + y) + x` for `fdot3`, `y + x` for `fdot2`) and the result
+/// rounded once to nearest even, returned as the fp32 bits of the half
+/// ([`round16`]). An operand that is not a half, or a result out of fp16's
+/// normal range, has no reference: refused.
+fn fold_fdot16(n: usize, p: [u32; 4], q: [u32; 4]) -> Result<u32, MaliError> {
+    let h = |b: u32| f16_rtne(b).map(|h| f32::from_bits(super::select::f16_bits(h))).ok_or(MaliError::ConstantFold);
+    let mut m = [0.0f32; 4];
+    for (i, o) in m.iter_mut().enumerate().take(n) {
+        *o = h(p[i])? * h(q[i])?;
+    }
+    let r = match n {
+        2 => m[1] + m[0],
+        3 => (m[2] + m[1]) + m[0],
+        _ => (m[3] + m[2]) + (m[1] + m[0]),
+    };
+    if !r.is_finite() {
+        return Err(MaliError::ConstantFold);
+    }
+    round16(r.to_bits())
+}
+
 /// Lane `i` of IR source `s` as Mesa's GLSL front end folds a built-in call
 /// on constant expressions, at fp32 before lower_precision narrows it
 /// (ast_function.cpp:657-664, `constant_expression_value`;
@@ -9244,11 +9269,19 @@ fn walk_nodes(
                     _ => 4,
                 };
                 let x = |f: &mut Fs<'_>, k: usize, i: usize| f.fp16_operand(lane(vals, s[k], i));
-                /* a dot of constants is the front end's fold ([`builtin16`]):
-                 * one that did not fold (a lane past fp16's range) has no
-                 * reference */
+                /* a dot of constants the link made (`dot(v_unrelated,
+                 * vec4(1.0))` of a varying the vertex shader writes as
+                 * constants, invariance.*.common_subexpression_{0,3}):
+                 * NIR's fold of the 16-bit `fdot` ([`fold_fdot16`]); the
+                 * colour reads the folded lane (deqp_constres_cdot_*) */
                 if (0..n).all(|i| (0..2).all(|k| matches!(lane(vals, s[k], i), Val::Const(_)))) {
-                    return Err(MaliError::ConstantFold);
+                    let c = |k: usize| {
+                        core::array::from_fn(|i| match lane(vals, s[k], i) {
+                            Val::Const(b) if i < n => b,
+                            _ => 0,
+                        })
+                    };
+                    out = [Val::Const(fold_fdot16(n, c(0), c(1))?); 4];
                 }
                 /* by a vector of 1.0s: `fmul(a, 1.0)` is `a` and `ffma(a,
                  * 1.0, b)` `fadd(a, b)` (nir_opt_algebraic.py:311-314), the
@@ -9256,7 +9289,7 @@ fn walk_nodes(
                  * `dot(v_unrelated, vec4(1.0))`: `FADD.v2f16 r1, r1^.h00,
                  * r1^.h11` of z and w, then `r0.h11, r1^.h00` of y and
                  * `r0^.h00, r1^.h00` of x) */
-                if let Some(k) = (0..2).find(|&k| (0..n).all(|i| lane(vals, s[k], i) == Val::Const(F32_ONE))) {
+                else if let Some(k) = (0..2).find(|&k| (0..n).all(|i| lane(vals, s[k], i) == Val::Const(F32_ONE))) {
                     let mut acc = x(f, 1 - k, n - 1);
                     for i in (0..n - 1).rev() {
                         let p = x(f, 1 - k, i);

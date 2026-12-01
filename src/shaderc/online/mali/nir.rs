@@ -2716,8 +2716,12 @@ impl<'s> Nir<'s> {
              * `fmul %2.y, 10.0`); NIR saw the two products as distinct
              * instructions where this graph may hold one node (the CSE here
              * is eager), so `fadd(x, x)` of a product is the same rule, not
-             * nir_opt_algebraic.py:274's `fmul(a, 2.0)` */
-            Alu::Fadd if bits == 32 && self.user => {
+             * nir_opt_algebraic.py:274's `fmul(a, 2.0)`. The rule is
+             * inexact (`~fadd`): not in an invariant output's exact
+             * arithmetic (deqp_res_const_other_cse3_highp's `x * (a + b +
+             * c)` of `a_input.xxyx * 0.7` and `a_input.yxyz * 0.7`: Mesa's
+             * two products, then their sum) */
+            Alu::Fadd if bits == 32 && self.user && !self.exact_build => {
                 let product = |v: Val| match v {
                     Val::Lane(n, 0) => match self.nodes[n as usize] {
                         NirNode { kind: Kind::Alu(Alu::Fmul), src, bits: 32, width: 1 } => Some((n, [src[0], src[1]])),
