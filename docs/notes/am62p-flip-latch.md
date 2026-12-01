@@ -660,6 +660,89 @@ needs the raw console has to run the image again. The light glmark2
 scene (the read-ahead look) was not made: the GM image already has the
 board layer, but the session went into finding why case 248 did not show.
 
+### Camera look, glmark2 light scene (2026-12-01)
+
+Plan #329 item `am62p-camera-glmark2`, on the Verdin AM62P with its console
+and the tailvision camera (`target:am62p-camera`). The light-scene look that
+the runbook's arm 3, step 4 (`am62p-board-runbook.md`) and the case 248
+look above left open.
+
+**Result: no torn frame, and the bottom lines are only partly in view.**
+206 pictures at 3 ms exposure through the two scenes: 0 torn. The bottom
+lines under the scenes' moving edges are below the camera's frame, so this
+look cannot answer the read-ahead's "bottom 10 to 13 lines" question
+(`am62p-dss-readahead.md`) either. **It confirms the decision below:
+`wait_vblank` stays not wired.** The look adds no defect, and the
+decision's reason (gl_test's default-interval swaps) is not about tearing.
+
+**The image.** The glmark2 board image from main `4ab1aa89`
+(`4ab1aa89f`, the console's `sample: build tree=4ab1aa89f table=6c5b8a70`).
+It is the sample's own `prj.conf` (`CONFIG_YAKOGL_BOARD=y`, the four-buffer
+`display_busy` path, `app 1`) and the `GM` row's west arguments
+(`common-images.sh --dry-run am62p tools/cts/common-tree.txt <dir> GM`),
+plus one scene restriction through the sample's Kconfig:
+
+```
+'-DCONFIG_GLMARK2_ARGS="-b build:use-vbo=true:duration=60 -b texture:texture-filter=nearest:duration=60"'
+```
+
+Image sha256 `ad55db54`. The firmware header came from `$PVR_FW_BLOB`
+(`common-images.sh --place-fw-blob`). Both scenes are the runbook's light
+pair, 60 s each instead of 10 s. Run with `BOARD_BOOT=uboot-mmc tools/board.sh
+am62p run <image> <logdir>`. The camera on the same lease:
+`rpicam-vid --mode 2304:1296:10 --width 2304 --height 1296 --framerate 4
+--shutter 3000 --gain 12 --codec mjpeg --segment 1 -t 128000` over ssh on the
+camera's Pi. Without `--width/--height` rpicam-vid writes 640x480, which is
+what run 1 got, too coarse to judge. The MJPEG encoder kept about 1.9 frames a
+second at full size.
+
+| run | records | console | camera |
+|---|---|---|---|
+| 1 | `records/am62p/camgm-4ab1aa89/20261201-2211-zephyr-ad55db54/` | `[build] ... FPS: 902 FrameTime: 1.109 ms`, `[texture] ... FPS: 1050 FrameTime: 0.953 ms`, score 975; `dss stats before hold t=121077 ms: vsyncs 7108 app_frames 117086 underflows 0 sync_lost 0 go_timeouts 0 go_waits 110055 safety_flips 0 app 1` | 517 pictures at 640x480, not judged |
+| 2 | `records/am62p/camgm2-4ab1aa89/20261201-2216-zephyr-ad55db54/` | `[build] ... FPS: 902 FrameTime: 1.109 ms`, `[texture] ... FPS: 1052 FrameTime: 0.951 ms`, score 976; `dss stats before hold t=121077 ms: vsyncs 7108 app_frames 117216 underflows 0 sync_lost 0 go_timeouts 0 go_waits 110187 safety_flips 0 app 1` (after the hold: `vsyncs 8286`, the rest the same) | **241 pictures at 2304x1296: 87 in build, 119 in texture, 35 of the held last frame; 0 torn** |
+
+The verdict lines:
+
+```
+board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f03cf,6108003f,00258320 back_after=194s unsupported=0
+board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f03d0,6108003f,00258320 back_after=199s unsupported=0
+```
+
+As in the case 248 look, swaps do not wait for the display:
+117216 frames in 120 s against 7108 vsyncs (59.2 a second), about one frame
+in 16.5 shown. `go_waits` 110187 matches `app_frames - vsyncs` = 110108
+(0.07 %).
+
+**What was judged.** The 206 pictures of the two scenes (`c0000` to
+`c0205`), read as contact sheets of the panel and at full size where an
+object reached the bottom. `build` is the white horse turning on black;
+`texture` is the crate turning on black. A tear would show as a horizontal
+row where the horse's outline steps sideways, or where the crate's straight
+edges kink, at one row across the whole object. None of the 206 has one:
+every crate edge is straight, and every horse outline is unbroken. Both
+scenes turn their object only a degree or two in one panel period. A tear
+would shift an edge by a few pixels at most, so these scenes see a tear
+less well than case 248's 64-pixel bar jump. 206 pictures exclude
+frequent tears, not rare ones.
+
+**The bottom lines.** The panel's bottom edge is in the camera's frame only
+at the panel's left side. In the 2304x1296 frame it runs from about row 1250
+at the panel's left edge (column 1110) down to the frame's last row (1295)
+near column 1330. Right of that it is below the frame. That left part of
+the window stays black in both scenes. Where the horse's hooves and the
+crate's corners reach the bottom (columns 1400 to 1900), roughly the last
+50 to 60 panel rows are out of view. This is an estimate from the slope of
+the edge and from the panel's height in the frame. The visible bottom
+strip shows no discontinuity. Answering the "bottom 10 to 13 lines"
+question needs the camera moved so that the whole lower edge is in view,
+an owner's action on the rig. The case 248 look above has the same limit.
+
+**Kept.** The pictures are under `records/am62p/camgm2-4ab1aa89-camera/`
+(the 241 JPEGs, `times.txt` with each picture's capture time on the
+camera's clock, and `scan.txt`, a per-picture row-discontinuity scan of the
+bright mask) and `records/am62p/camgm-4ab1aa89-camera/` (run 1's 517).
+`records/` is gitignored: they are on this task machine only.
+
 ## Decision: wait_vblank (2026-11)
 
 Plan #329 item `am62p-vblank-decide`, on main `4a04fec2`. The question of
