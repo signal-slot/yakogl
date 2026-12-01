@@ -5,7 +5,9 @@
 The DK's dEQP-GLES2 sweep from `docs/notes/stm32mp257f-dk-p9.md` (dEQP section),
 cut into six board sessions (slices). All six use images built from
 origin/main `66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e` (the runner's checkout commits are in
-"Builds named in the logs"), and **one shard plan**.
+"Builds named in the logs"), and **one shard plan**; the one exception is shard
+116's log, the 2026-12-01 rerun from an image built at origin/main
+`e9dce3189a9f8f779beee2b82eeb6c74f930c5ca` (slice 6 section).
 Do not rebuild or re-plan between slices; only slice 2 stood in a rebuild at
 the same commit, because slice 1's binary was not on its host (Image row below).
 
@@ -22,27 +24,27 @@ the same commit, because slice 1's binary was not on its host (Image row below).
 ## Builds named in the logs
 
 Each log's runner line `board-stm32mp2.sh <board-host>: shard-NNNN: build <id>` names
-the commit of the *runner's checkout*, not the image. The image is always the
-one built at origin/main `66fcaa3a` (tables above and below); the logs and the
-`# provenance:` line of shard 116 say the same. Checked with
+the commit of the *runner's checkout*, not the image. The image is the one
+built at origin/main `66fcaa3a` (tables above and below) for every log but
+shard 116's, whose image and runner checkout are both origin/main `e9dce3189`
+(its `# provenance:` line says so). Checked with
 `git merge-base --is-ancestor <id> origin/main` against `refs/connected/origin/remotes/origin/main`
-(`fbdede7b5`) and a fresh `git fetch` of main over HTTPS:
+(`fbdede7b5`) and a fresh `git fetch` of main over HTTPS (for `e9dce3189`:
+main fetched over HTTPS on 2026-12-01, tip `42dca8bff`):
 
 | Slice | Shards | `build` id in the log | Ancestor of origin/main |
 |---|---|---|---|
 | 1-5 | 0..114 | `66fcaa3a` (`66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e`) | yes |
 | 6 | 115, 117..137 (22 logs) | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | yes |
-| 6 | 116 (the rerun of 2026-11-30) | `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | **no** |
+| 6 | 116 (the rerun of 2026-12-01; image built at the same commit) | `e9dce3189` (`e9dce3189a9f8f779beee2b82eeb6c74f930c5ca`) | yes |
 
-`3965f1fe7` is not an origin/main commit: it is the integration commit "cts: DK
-dEQP-GLES2 sweep slice 6 (shards 115..137) ..." (parent `d40203e6`, which is on
-origin/main) that carried the slice-6 logs, and the shard-116 rerun's runner ran
-from that checkout. It changes only the slice-6 logs and `times.tsv`; the image
-of that run is still the fresh `66fcaa3a` build (sha256 `a5d64b20...`; the runner
-line's `image sha256 b2a67664...` is the shard-list slot image). The
-other 22 slice-6 runs used a checkout at `14afa7748`, which is on origin/main.
-The logs name no image build other than `66fcaa3a`; whether the `14afa7748`
-and `3965f1fe7` checkouts also differ from `66fcaa3a` outside the runner was not checked.
+The shard-116 log of 2026-11-30 came from a runner checkout at `3965f1fe7`,
+an integration commit that is not on origin/main (its image was a `66fcaa3a`
+build). The 2026-12-01 rerun replaced it, with both the image and the runner
+checkout at origin/main `e9dce3189`, so every committed log now names an
+origin/main commit. The other 22 slice-6 runs used a checkout at `14afa7748`,
+which is on origin/main; whether that checkout also differs from `66fcaa3a`
+outside the runner was not checked.
 
 ## Slices
 
@@ -205,12 +207,21 @@ Every `deqp:` line is as the console printed it; nothing is written from totals.
 In shard 132 the serial line lost the `reboot: Restarting system` line and a few
 bytes after it; the capture there starts at `systemd-shutdown: Rebooting.`.
 Shard 116 was run again on 2026-11-30 (its first log had no `judge` verdict
-line): a fresh build at `66fcaa3a` (10,808,384 bytes, the same footprint,
-sha256 `a5d64b20213470b321c1926d4e2bb0cae713e236d64e541f69719c7bd920c338`),
-hook installed before it and uninstalled after it (`install absent`). Its log
-carries a `# provenance:` and a `# console:` line, then the `judge` verdict
-`rc=4 verdict=failed ... row boot_verdict=complete result=record:APP ...
-console=external` and the console; it gave the same 33 Pass and 92 Fail.
+line), from a runner checkout at `3965f1fe7`, which is not on origin/main. That
+log is replaced by a third run on 2026-12-01 from an image built at origin/main
+`e9dce3189` (`e9dce3189a9f8f779beee2b82eeb6c74f930c5ca`; stage 1 VK-GL-CTS
+`93bca01861b0`, `-O2`, the DK's own; stage 2 `board-stage.sh stm32mp257f-dk
+deqp`): 10,891,152 bytes, footprint `0xa0000000..0xabef7000`, sha256
+`2def6f84f15434c9a691dccc5f6d9e6302f8b5f456484b578f85e46d73733594`; the shard
+list slot written by `mp2-deqp-slot.py` (sha256 `82d054283626121b...`, the
+runner line's `image sha256`), the same 125 names as `manifest.tsv` row 116.
+The runner ran from the same `e9dce3189` checkout, with the hook installed
+before it and uninstalled after it (`install absent`, stock boot files
+unchanged since install). Its log carries a `# provenance:` and a `# console:`
+line, then the `judge` verdict `rc=4 verdict=failed boot=uboot-sd row
+boot_verdict=complete result=record:APP back_after=101s ... console=external`
+and the console; it gave the same 33 Pass and 92 Fail as both earlier runs, in
+46.3 s of image time (7.7 % of the lifetime).
 
 - **2,769 cases, 2,769 with a result: 2,292 Pass, 447 Fail, 0 NotSupported, 30 QualityWarning.**
   All Fail and QualityWarning are `functional.texture.*`.
@@ -218,18 +229,18 @@ console=external` and the console; it gave the same 33 Pass and 92 Fail.
   `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, 0 accepted
   names that changed state, 0 mustpass names missing: all 17,144 cases have a result
   (15,717 Pass, 1,360 Fail, 34 NotSupported, 33 QualityWarning).
-- Times: image time 2.7 to 65.9 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
+- Times: image time 2.7 to 46.3 s (shard 116's 2026-12-01 rerun) except shard 117 at 413.3 s (68.9 % of the
   lifetime, back_after 474 s). `times.tsv` has the 23 rows.
 
 Build ids and provenance (the `build <id>` in each log's first runner line, which
 is the checkout's commit at stage time; checked against origin/main fetched on
-2026-11-30):
+2026-11-30, and for `e9dce3189` on 2026-12-01):
 
 | Build id | Shards | Subject | On origin/main |
 |---|---|---|---|
 | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | 115 and 117..137 (22 logs) | GL-on-mock pin: Mali blend shader words in the report-es2 build | yes, an ancestor of origin/main |
-| `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | 116, the 2026-11-30 rerun only | cts: DK dEQP-GLES2 sweep slice 6 (shards 115..137): 2,292 Pass, 447 Fail, 30 QualityWarning, 0 without a result | **no**, not an ancestor of origin/main: a commit of the sweep's own topic branch |
+| `e9dce3189` (`e9dce3189a9f8f779beee2b82eeb6c74f930c5ca`) | 116, the 2026-12-01 rerun (image built at this commit too) | v3d71: table71 records with a fixed queue and pools in its static state | yes, an ancestor of origin/main |
 
-Both ids are staging checkouts, not the image's source: the images are the
-`66fcaa3a` builds described above, as each log's provenance says, and
-`3965f1fe7` only labels the checkout the rerun was staged from.
+`14afa7748` is a staging checkout, not the image's source: those 22 images are
+the `66fcaa3a` builds described above, as each log's provenance says. Shard
+116's image is the `e9dce3189` build, from the same checkout the runner ran.
