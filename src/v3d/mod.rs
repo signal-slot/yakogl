@@ -25,11 +25,12 @@
 //! GL core's draws onto (docs/notes/v3d71-table71.md). Each of them is also
 //! host-tested on its own through `#[path]` (tests/v3d71_*.rs).
 //!
-//! The pure 7.1 modules are in the library only in a `host-test` build: they
-//! build their results in `Vec`s and `String`s (and `prim71` names `std`),
-//! and the product library is `no_std` with no allocator (src/lib.rs). Until
-//! they have a `no_std` form, a product `gpu-v3d71` build carries the table
-//! alone, which refuses every draw by name (`table71::REF_NO_RECORDING`).
+//! The pure 7.1 modules and `backend71` are in every `gpu-v3d71` build: their
+//! recording forms are core-only (no allocator, as the product library is
+//! `no_std`, src/lib.rs). Only the texture modules (`table71tex`,
+//! `texfill71`, `texglue71`, `texture71`, `tfuplan71`, `mip71`) keep their
+//! `Vec`s and `String`s and stay `host-test`: the table's texture path is a
+//! refusing stub without it.
 
 pub mod backend;
 pub mod clear_mrt;
@@ -40,37 +41,39 @@ pub mod kick;
 pub mod state;
 pub mod texture;
 
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod admit71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 #[allow(clippy::if_same_then_else)]
 pub mod attr71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
+pub mod backend71;
+#[cfg(feature = "gpu-v3d71")]
 pub mod clearplan71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod draw71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod ffi71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod fill71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod format71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod glue71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod ident71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod limits71;
 #[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
 pub mod mip71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod prim71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod record71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 #[allow(clippy::eq_op)]
 pub mod rt71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod sampler71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod table71;
@@ -80,15 +83,15 @@ pub mod table71tex;
 pub mod texfill71;
 #[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
 pub mod texglue71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod texstate71;
 #[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
 pub mod texture71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod texuni71;
 #[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
 pub mod tfuplan71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod uniform71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod zskeep71;

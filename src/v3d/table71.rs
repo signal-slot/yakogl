@@ -100,24 +100,16 @@
 //! Both refusals end when the table keeps a D24S8 buffer per `ds_id`
 //! (docs/notes/v3d71-table71.md section 2.1); that is not in this cut.
 //!
-//! # A product build records nothing yet
+//! # The product build
 //!
-//! The recording path itself is core-only (no `Vec`, `String`, `Box`; the
-//! texture path below stays host-test); what keeps it out of the product
-//! library is src/v3d/mod.rs, which opens the 7.1 modules in the next step
-//! (docs/notes/v3d71-nostd.md item N8).
-//!
-//! The pure 7.1 modules are in the library only in a `host-test` build
-//! (src/v3d/mod.rs: they build their results in `Vec`s and `String`s, and
-//! the product library is `no_std` without an allocator). The recording
-//! path is therefore `host-test` only too; in a product `gpu-v3d71` build
-//! every draw and clear is still refused by [`REF_NO_RECORDING`]. `backend71`
-//! and `backend71tex` are not in src/v3d/mod.rs either: they are included
-//! here with `#[path]` until that file names them. When the recording path
-//! leaves `host-test`, the 7.1 image must build the texture path's C too
-//! (driver/src/v3d/v3d_tex71.c, v3d_tfu71.c and v3d_tiling_mesa.c; the 7.1
-//! list of zephyr/CMakeLists.txt has v3d_job71.c only), as the host rig
-//! does (tests/v3d71_table_rig/mod.rs).
+//! The recording path is core-only (no `Vec`, `String`, `Box`) and is in
+//! every `gpu-v3d71` build: src/v3d/mod.rs opens the 7.1 modules and
+//! `backend71` to `gpu-v3d71` (docs/notes/v3d71-nostd.md item N8). The
+//! texture path stays `host-test`; `backend71tex` is included here with
+//! `#[path]` for it. When the texture path leaves `host-test`, the 7.1 image
+//! must build its C too (driver/src/v3d/v3d_tex71.c, v3d_tfu71.c and
+//! v3d_tiling_mesa.c; the 7.1 list of zephyr/CMakeLists.txt has v3d_job71.c
+//! only), as the host rig does (tests/v3d71_table_rig/mod.rs).
 //!
 //! # Textures and mip chains (P10; src/v3d/table71tex.rs)
 //!
@@ -148,17 +140,12 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::backend::*;
 
+#[allow(unused_imports)]
+use super::{admit71, attr71, backend71, clearplan71, ffi71, fill71, ident71, record71, rt71, uniform71, zskeep71};
+/// backend71tex's siblings (it is included below with `#[path]`).
 #[cfg(feature = "host-test")]
 #[allow(unused_imports)]
-use super::{
-    admit71, attr71, clearplan71, ffi71, fill71, ident71, record71, rt71, texfill71, texuni71, uniform71, zskeep71,
-};
-
-/// The job assembly (its siblings are this module's imports above).
-#[cfg(feature = "host-test")]
-#[allow(dead_code)]
-#[path = "backend71.rs"]
-mod backend71;
+use super::{texfill71, texuni71};
 
 /// The textured job assembly (P10): backend71's, with the sampler bindings.
 #[cfg(feature = "host-test")]
@@ -169,12 +156,6 @@ mod backend71tex;
 /// The table's name (`GL_RENDERER`'s backend half), as section 1 of
 /// docs/notes/v3d71-table71.md names it.
 pub const NAME: &core::ffi::CStr = c"Broadcom V3D 7.1 (Raspberry Pi 5)";
-
-/// The refusal of every draw and clear in a product build, which has no
-/// recording path yet (module docs): the log line is `yakogl/v3d71: draw
-/// refused: ` followed by this.
-pub const REF_NO_RECORDING: &str =
-    "V3D 7.1: the table records no draw or clear in this build (the 7.1 modules are host-test only)";
 
 /// A `glClear` that needs a clear quad (masked or scissored) when the clear
 /// program did not build: the 4.2 table's string (src/v3d/backend.rs
@@ -250,12 +231,11 @@ pub fn inited() -> bool {
     INITED.load(Ordering::Relaxed)
 }
 
-/// The recording path (module docs): `host-test` builds only. A refusal is a
+/// The recording path (module docs). A refusal is a
 /// fixed 192-byte `Reason71` in the product build and the clear program is
 /// held inline: there is no allocator to box either
 /// (docs/notes/v3d71-nostd.md), so `Fail`, the results that carry it and
 /// `ClearProgram` are large by design.
-#[cfg(feature = "host-test")]
 #[allow(clippy::result_large_err, clippy::large_enum_variant)]
 mod rec {
     use core::ffi::c_void;
@@ -2530,22 +2510,11 @@ mod rec {
 /// Init: the VPM and hub identity checks and the job arenas (`host-test`);
 /// nothing in a product build, which records nothing.
 pub extern "C" fn v3d71_init() -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        rec::init()
-    }
-    #[cfg(not(feature = "host-test"))]
-    {
-        if !INITED.swap(true, Ordering::Relaxed) {
-            REFUSED.store(0, Ordering::Relaxed);
-        }
-        0
-    }
+    rec::init()
 }
 
 /// Shutdown: waits for the job in flight and frees what init allocated.
 pub extern "C" fn v3d71_shutdown() {
-    #[cfg(feature = "host-test")]
     rec::shutdown();
     INITED.store(false, Ordering::Relaxed);
 }
@@ -2557,93 +2526,47 @@ pub extern "C" fn v3d71_shutdown() {
 /// `draw` is null or a valid `GlesDraw` whose pointers are live for the
 /// call.
 pub unsafe extern "C" fn v3d71_draw(draw: *const GlesDraw) -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        // SAFETY: the caller's contract, passed on.
-        unsafe { rec::draw(draw) }
-    }
-    #[cfg(not(feature = "host-test"))]
-    {
-        let _ = draw;
-        REFUSED.fetch_add(1, Ordering::Relaxed);
-        crate::glog_once!("{}{}", REFUSAL_PREFIX, REF_NO_RECORDING);
-        -crate::util::ENOTSUP
-    }
+    // SAFETY: the caller's contract, passed on.
+    unsafe { rec::draw(draw) }
 }
 
 /// Flush: submit the open frame's jobs; does not wait for them.
 pub extern "C" fn v3d71_flush() -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        rec::flush()
-    }
-    #[cfg(not(feature = "host-test"))]
-    0
+    rec::flush()
 }
 
 /// Finish: flush, then wait for the job in flight.
 pub extern "C" fn v3d71_finish() -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        rec::finish()
-    }
-    #[cfg(not(feature = "host-test"))]
-    0
+    rec::finish()
 }
 
 /// Finish the previous frame: at most one job is outstanding and it is the
 /// last submitted (the 7.1 OSAL runs one job at a time), so there is none
 /// before it to wait for.
 pub extern "C" fn v3d71_finish_previous() -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        rec::finish_previous()
-    }
-    #[cfg(not(feature = "host-test"))]
-    0
+    rec::finish_previous()
 }
 
 /// The kick being recorded: the open frame's, or the next one's (the jobs
 /// submitted + 1). 0, "no kick", before init and in a product build, which
 /// submits nothing.
 pub extern "C" fn v3d71_kick_id() -> u32 {
-    #[cfg(feature = "host-test")]
-    {
-        if inited() {
-            rec::kick_id()
-        } else {
-            0
-        }
+    if inited() {
+        rec::kick_id()
+    } else {
+        0
     }
-    #[cfg(not(feature = "host-test"))]
-    0
 }
 
 /// Whether `kick_id` has still to complete: the kick being recorded, and
 /// the job in flight until the OSAL completed it.
 pub extern "C" fn v3d71_kick_pending(kick_id: u32) -> bool {
-    #[cfg(feature = "host-test")]
-    {
-        inited() && rec::kick_pending(kick_id)
-    }
-    #[cfg(not(feature = "host-test"))]
-    {
-        let _ = kick_id;
-        false
-    }
+    inited() && rec::kick_pending(kick_id)
 }
 
 /// Wait for `kick_id`: submits it first when it is the open frame.
 pub extern "C" fn v3d71_wait_kick(kick_id: u32) -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        rec::wait_kick(kick_id)
-    }
-    #[cfg(not(feature = "host-test"))]
-    {
-        let _ = kick_id;
-        0
-    }
+    rec::wait_kick(kick_id)
 }
 
 /// glGenerateMipmap through the 7.1 TFU (P10): 1 when the chain was made
@@ -2653,16 +2576,8 @@ pub extern "C" fn v3d71_wait_kick(kick_id: u32) -> i32 {
 /// # Safety
 /// `b` is null or a live binding for the call.
 pub unsafe extern "C" fn v3d71_generate_mipmap(b: *const GlesTextureBind, levels: u32) -> i32 {
-    #[cfg(feature = "host-test")]
-    {
-        // SAFETY: the caller's contract, passed on.
-        unsafe { rec::generate_mipmap(b, levels) }
-    }
-    #[cfg(not(feature = "host-test"))]
-    {
-        let _ = (b, levels);
-        0
-    }
+    // SAFETY: the caller's contract, passed on.
+    unsafe { rec::generate_mipmap(b, levels) }
 }
 
 /// The chain the TFU made goes back into the GL core's storage.
@@ -2671,22 +2586,14 @@ pub unsafe extern "C" fn v3d71_generate_mipmap(b: *const GlesTextureBind, levels
 /// `b` is null or a live binding for the call.
 pub unsafe extern "C" fn v3d71_return_mipmap_chain(b: *const GlesTextureBind, levels: u32) {
     let _ = levels;
-    #[cfg(feature = "host-test")]
     // SAFETY: the caller's contract, passed on.
-    unsafe {
-        rec::return_mipmap_chain(b)
-    };
-    #[cfg(not(feature = "host-test"))]
-    let _ = b;
+    unsafe { rec::return_mipmap_chain(b) };
 }
 
 /// Texel storage is released: the copies of it are dropped (once no job
 /// can sample them).
 pub extern "C" fn v3d71_texture_released(base_gpu: u64, bytes: u64) {
-    #[cfg(feature = "host-test")]
     rec::texture_released(base_gpu, bytes);
-    #[cfg(not(feature = "host-test"))]
-    let _ = (base_gpu, bytes);
 }
 
 /// The tiled copies the table holds (a host test's view).
@@ -2721,10 +2628,7 @@ pub extern "C" fn v3d71_heap_base(_heap: GlesHeap) -> u64 {
 /// # Safety
 /// Both pointers are null or writable.
 pub unsafe extern "C" fn v3d71_counters(kicks: *mut u32, waits: *mut u32) {
-    #[cfg(feature = "host-test")]
     let (k, w) = if inited() { rec::counters() } else { (0, 0) };
-    #[cfg(not(feature = "host-test"))]
-    let (k, w) = (0, 0);
     // SAFETY: the caller's contract.
     unsafe {
         if let Some(p) = kicks.as_mut() {

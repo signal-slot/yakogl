@@ -197,13 +197,6 @@ fn a_draw_without_a_target_is_refused_by_name() {
     assert_eq!(osal_counts(), (0, 0));
 }
 
-/// A product build has no recording path yet and says so by name.
-#[test]
-fn the_product_builds_refusal_names_the_host_test_only_modules() {
-    assert!(table71::REF_NO_RECORDING.starts_with("V3D 7.1: "));
-    assert!(table71::REF_NO_RECORDING.contains("host-test"));
-}
-
 /// With nothing recorded, the job hooks succeed and submit nothing; the
 /// kick being recorded is the first one, pending until it has run
 /// (src/backend.rs, `YakoglBackend::kick_id` and `kick_pending`).
