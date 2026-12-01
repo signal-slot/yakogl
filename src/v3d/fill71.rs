@@ -1049,7 +1049,7 @@ fn build_draw<'a>(
         offset_clamp: st.offset_clamp,
         line_width: d.line_width,
         depth_enabled: st.depth_test,
-        depth_writemask: st.depth_test && st.depth_write,
+        depth_writemask: pk.cfg.z_updates_enable,
         depth_func: compare_code(st.depth_func),
         stencil_enabled: st.stencil_test,
         stencil_back_enabled: st.stencil_test && st.stencil_two_sided,
