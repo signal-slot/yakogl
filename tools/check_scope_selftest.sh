@@ -235,6 +235,7 @@ want tools/board_stm32mp2_uboot_selftest.sh tools
 want tools/board_stm32mp2_standalone_selftest.sh tools
 want tools/uboot_env.py tools
 want tools/mp2_uboot_console.py tools
+want tools/x2_uboot_console.py tools
 want tools/uboot_env_mp2_selftest.py tools
 want driver/tools/uboot-mp2/selftest.sh tools
 want driver/tools/uboot-mp2/oneshot_selftest.sh tools
