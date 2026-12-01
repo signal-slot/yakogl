@@ -337,22 +337,28 @@ fn rbo_on_slot_3_beside_textures_reads_back_its_own_clear() {
 #[test]
 fn every_32_bit_format_on_slot_3_is_complete() {
     let _g = context();
-    for f in [
-        GL_RGBA8,
-        GL_RGB8,
-        GL_RG8,
-        GL_R8,
-        GL_RGB565,
-        GL_RGBA4,
-        GL_RGB5_A1,
-        GL_RGB10_A2,
-        GL_RGBA8UI,
-        GL_RGBA8I,
-        GL_R32UI,
-        GL_RG16UI,
-    ] {
+    for f in
+        [GL_RGBA8, GL_RGB8, GL_RG8, GL_R8, GL_RGB565, GL_RGBA4, GL_RGB5_A1, GL_RGBA8UI, GL_RGBA8I, GL_R32UI, GL_RG16UI]
+    {
         let (fb, texs, rb) = fbo(true, f, W, W);
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "format {f:#x}");
+        release(fb, &texs, rb);
+    }
+}
+
+/// GL_RGB10_A2 is 32 bits a pixel in memory but drawn as four halves, two
+/// output registers (`pvr::backend::surf_out_dwords`, Mesa's
+/// R16G16B16A16_FLOAT pack): beside three RGBA8 textures that is five, past
+/// the four, so GL_FRAMEBUFFER_UNSUPPORTED (item pvr-budget-fb, plan #368).
+/// Alone on slot 3 behind three GL_NONE draw buffers it is the same: each
+/// GL_NONE slot before a written one still takes its register (the back
+/// end's `out_shift`).
+#[test]
+fn rgb10_a2_on_slot_3_is_past_the_four_registers() {
+    let _g = context();
+    for mixed in [true, false] {
+        let (fb, texs, rb) = fbo(mixed, GL_RGB10_A2, W, W);
+        assert_eq!(status(), GL_FRAMEBUFFER_UNSUPPORTED, "beside textures: {mixed}");
         release(fb, &texs, rb);
     }
 }

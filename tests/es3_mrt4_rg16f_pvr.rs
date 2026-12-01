@@ -11,11 +11,13 @@
 //! bytes, one register. Three RGBA8 targets plus RG16F at attachment 3
 //! therefore overrun yakogl's four-register budget while they fit in Mesa.
 //!
-//! On this tip the framebuffer is COMPLETE and the draw is short: three PBE
-//! states, the kick's `num_rt` 3, attachment 3 not emitted. (Once item
-//! pvr-budget-fb merges the status becomes UNSUPPORTED; then the
-//! pinned-today cases below change with it.) The `#[ignore]`d case states
-//! what Mesa's layout gives.
+//! On this tip, since item pvr-budget-fb, the framebuffer is
+//! GL_FRAMEBUFFER_UNSUPPORTED (src/gl/framebuffer.rs `pvr_output_budget_ok`:
+//! five dwords past the four output registers) and its draw is refused as an
+//! incomplete framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION, no kick). Before
+//! it the frame was COMPLETE and the draw short (three PBE states, the kick's
+//! `num_rt` 3, attachment 3 not emitted). The `#[ignore]`d case states what
+//! Mesa's layout gives.
 //!
 //! Run: cargo test --test es3_mrt4_rg16f_pvr --features
 //! host-test,gpu-powervr,shaderc-online
@@ -768,7 +770,8 @@ fn fbo(formats: &[GLenum]) -> Fbo {
 fn rg16f_at_attachment_3_is_placed_with_width_2() {
     let _g = rig();
     let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
-    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE));
+    /* over the budget: UNSUPPORTED since item pvr-budget-fb */
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_UNSUPPORTED));
     for a in 0..3 {
         assert_eq!(fb_target_format_n(ctx(), a), GLES_SURF_RGBA8888, "attachment {a}");
     }
@@ -788,18 +791,18 @@ fn rg16f_at_attachment_3_is_placed_with_width_2() {
     assert_eq!(l.output_regs, 4);
 }
 
-/// The draw is short: COMPLETE framebuffer, three PBE states, `num_rt` 3,
-/// the fourth pair zero (attachment 3 not emitted).
+/// The draw is refused as an incomplete framebuffer
+/// (`GL_INVALID_FRAMEBUFFER_OPERATION`): no end-of-tile program, no kick
+/// (item pvr-budget-fb). Before it the frame was COMPLETE and drawn short:
+/// three PBE states, `num_rt` 3, the fourth pair zero.
 #[test]
-fn rg16f_at_attachment_3_draws_three_targets_today() {
+fn rg16f_at_attachment_3_is_refused_today() {
     let _g = rig();
     let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
-    assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE);
-    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
-    assert_eq!(frame.emits.len(), 4, "the end-of-tile program carries four pairs");
-    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)], "PBE states 0-2");
-    assert_eq!(frame.num_rt, 3, "kick num_rt");
-    assert_eq!(frame.emits[3], decode(0), "the fourth pair is zero");
+    assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED);
+    assert_eq!(drawn(Class::Float).err(), Some(GL_INVALID_FRAMEBUFFER_OPERATION), "{:?}", logs());
+    assert!(EMITS.lock().unwrap().is_empty(), "no end-of-tile program");
+    assert!(KICKS.lock().unwrap().is_empty(), "no kick");
 }
 
 /// RG16F alone at attachment 0 works: complete, one PBE state, one target,
