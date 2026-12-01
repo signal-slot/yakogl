@@ -2022,6 +2022,40 @@ step "test    host-test,gpu-vivante (tests/gc_depth_format_ts.rs, every declared
 tests_row gc_depth_format_ts_props
 step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every declared test)" \
   knobs_file_tests gc_depth_format_ts_props "host-test,gpu-vivante"
+# Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
+# register words, tiled chain), no knob: every #[test] of each must pass.
+# gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented
+# differences from etnaviv), which tests_as_declared refuses, so they run plain.
+tests_row gc_ts_sizes
+step "test    host-test,gpu-vivante (tests/gc_ts_sizes.rs, every declared test)" \
+  knobs_file_tests gc_ts_sizes "host-test,gpu-vivante"
+tests_row gc_rs_clear_depth_mask
+step "test    host-test,gpu-vivante (tests/gc_rs_clear_depth_mask.rs, every declared test)" \
+  knobs_file_tests gc_rs_clear_depth_mask "host-test,gpu-vivante"
+tests_row gc_layout_props
+step "test    host-test,gpu-vivante (tests/gc_layout_props.rs, every declared test)" \
+  knobs_file_tests gc_layout_props "host-test,gpu-vivante"
+tests_row gc_tex_layout_etnaviv
+step "test    host-test,gpu-vivante (tests/gc_tex_layout_etnaviv.rs, every declared test)" \
+  knobs_file_tests gc_tex_layout_etnaviv "host-test,gpu-vivante"
+tests_row gc_pe_zs_rules
+step "test    host-test,gpu-vivante (tests/gc_pe_zs_rules.rs, ignored etnaviv mismatches left out)" \
+  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_zs_rules
+tests_row gc_early_z_rules
+step "test    host-test,gpu-vivante (tests/gc_early_z_rules.rs, every declared test)" \
+  knobs_file_tests gc_early_z_rules "host-test,gpu-vivante"
+tests_row gc_pe_overwrite_rules
+step "test    host-test,gpu-vivante (tests/gc_pe_overwrite_rules.rs, ignored etnaviv mismatches left out)" \
+  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_overwrite_rules
+tests_row gc_tiled_regs_mesa
+step "test    host-test,gpu-vivante (tests/gc_tiled_regs_mesa.rs, every declared test)" \
+  knobs_file_tests gc_tiled_regs_mesa "host-test,gpu-vivante"
+tests_row gc_tiled_regs_ts
+step "test    host-test,gpu-vivante (tests/gc_tiled_regs_ts.rs, every declared test)" \
+  knobs_file_tests gc_tiled_regs_ts "host-test,gpu-vivante"
+tests_row gc_tiled_chain
+step "test    host-test,gpu-vivante (tests/gc_tiled_chain.rs, every declared test)" \
+  knobs_file_tests gc_tiled_chain "host-test,gpu-vivante"
 # glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
 # (tests/gc_scene_kicks_tiled_rt.rs, plan #355): the scene harness needs
 # report-es2, so no other row compiles the file. Linted and run here; every
@@ -4286,6 +4320,8 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # The six one-commit glmark2 acceptance checks on fake trees (testdata/
   # glmark2-one-commit-acceptance/), one case per check. Host only.
   step "tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees)" no_board_env bash tools/cts/glmark2-one-commit-acceptance-selftest.sh
+  # tools/cts/x2-glmark2-scenes-selftest.sh: the X2 scene runner without a board. Host only.
+  step "tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)" no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
   scope tools
   # tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
   # rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
