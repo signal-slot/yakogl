@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-#   tools/cts/x2-common.sh --commit <rev> [--dry-run]
+#   tools/cts/x2-common.sh --commit <rev> [--boot kexec-dev|uboot-mmc] [--own] [--dry-run]
 #   tools/cts/x2-common.sh --self-test
 #
 # The i.MX8MP common set (GM = glmark2-es2 800x600, 33 scenes; GT = gl_test,
@@ -64,6 +64,17 @@
 #   X2C_WEST, X2C_MODULES_SH, X2C_BOARD_SH  stubs for the self-test
 #                 (X2C_BOARD_SH default: tools/board.sh of the worktree)
 #
+# --boot FORM   kexec-dev (default: today's behaviour) or uboot-mmc (Atmark's
+#               U-Boot loads the image from the eMMC; the backend of board.sh
+#               x2). FORM is passed as BOARD_BOOT to the worktree's board.sh, and
+#               the verdict line in every run's INDEX.txt must say boot=FORM:
+#               a record that names another boot is redacted and refused (exit 3).
+# --own         the records are the X2's own board, not the Verdin's stand-in:
+#               records/x2/common-<sha8>/ and records/x2/<YYYYMMDD-HHMM>-x2-common-<sha8>/,
+#               with a file 'board.txt' holding 'board: armadillo-x2' and
+#               'boot: <form>' instead of measured-on. Needs --boot uboot-mmc:
+#               kexec-dev is a development form and makes no own rows (exit 2).
+#
 # --dry-run builds nothing and touches no board: it prints the commit, the
 # directories and the commands. --self-test needs no board and no environment.
 set -uo pipefail
@@ -75,11 +86,15 @@ ZBOARD=armadillo_x2/mimx8ml8/a53
 MARKER='gc_wdog_arm: armed'
 
 die() { echo "x2-common: $1" >&2; exit "${2:-2}"; }
-usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--dry-run] | --self-test"; }
+usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] | --self-test"; }
 
 # ---- the record steps (also what the self-test runs against stubs) -------------
 # write_marker DIR
 write_marker() {
+    if [ "${OWN:-0}" = 1 ]; then
+        printf 'board: armadillo-x2\nboot: %s\n' "$BOOT" > "$1/board.txt"
+        return
+    fi
     printf 'measured-on: armadillo-x2\nnote: i.MX 8M Plus, GC7000UL; stands in for the Verdin i.MX8MP (farm rule of 2026-11-27)\n' > "$1/measured-on"
 }
 # ms_table GMDIR > table: scene, ms/frame, fps (common-tally.py's glmark2_speed on console.txt)
@@ -98,15 +113,31 @@ for s in sp["scenes"]:
 print("# score %s, %d scenes" % (sp["score"], len(sp["scenes"])))
 EOF
 }
+# redact_rec REC: console-redact.py over every file but the pictures, with the
+# login name of BOARD_HOST as --user. Every path that leaves a record runs it.
+redact_rec() {
+    local user=${BOARD_HOST%%@*}
+    [ "$user" = "${BOARD_HOST:-}" ] && user=
+    find "$1" -type f ! -name '*.jpg' -print0 | xargs -0 -r python3 -I "$HERE/console-redact.py" ${user:+--user "$user"} > /dev/null ||
+        die "redaction failed in $1" 4
+}
+# check_boot REC FORM: every run directory's INDEX.txt (the verdict line) names boot=FORM
+check_boot() {
+    local d n=0
+    for d in "$1"/*-GM-* "$1"/*-GT-*; do
+        [ -d "$d" ] || continue
+        n=$((n + 1))
+        grep -qE "(^| )boot=$2( |\$)" "$d/INDEX.txt" 2> /dev/null || return 1
+    done
+    [ "$n" -gt 0 ]
+}
 # finish_record REC DATED: marker, redaction, ms table, tally, dated copy
 finish_record() {
-    local rec=$1 dated=$2 gm user=${BOARD_HOST%%@*}
-    [ "$user" = "${BOARD_HOST:-}" ] && user=
+    local rec=$1 dated=$2 gm
     gm=$(find "$rec" -maxdepth 1 -type d -name '*-GM-*' | sort | tail -1)
     [ -n "$gm" ] || die "no GM run directory in $rec" 4
     [ -f "$gm/console.txt" ] || die "the GM run has no console.txt (BOARD_UART): the per-scene figures need it" 4
-    find "$rec" -type f ! -name '*.jpg' -print0 | xargs -0 -r python3 -I "$HERE/console-redact.py" ${user:+--user "$user"} > /dev/null ||
-        die "redaction failed in $rec" 4
+    redact_rec "$rec"
     write_marker "$rec"
     ms_table "$gm" > "$rec/ms-per-scene.tsv" || die "cannot make the per-scene table" 4
     python3 -I "$HERE/common-tally.py" imx8mp "$rec" > "$rec/tally.txt" 2>&1
@@ -152,12 +183,13 @@ self_test() {
 #!/bin/bash
 # stub: x2 tree <table> <out>; writes what the real one does, with an address in it
 echo "board.sh $*" >> "$STUB_LOG"
+echo "boot-env ${BOARD_BOOT-unset}" >> "$STUB_LOG"
 echo "ping-seen $(head -2 "$(command -v ping)" | tail -1) ssh-to=$X2C_PING_SSH" >> "$STUB_LOG"
 out=$4; mkdir -p "$out"; echo rows > "$out/tree.txt"
 for l in GM GT; do
     d=$out/20261128-1200-$l-abcd1234; mkdir -p "$d"
     echo "board=x2 board_measured=Armadillo-X2" > "$d/meta.txt"
-    echo "verdict=done" > "$d/INDEX.txt"
+    echo "board.sh x2 $l rc=0 verdict=done boot=${STUB_BOOT:-${BOARD_BOOT:-kexec-dev}} row boot_verdict=complete" > "$d/INDEX.txt"
     if [ $l = GM ]; then
         { echo "glmark2: score 100: 33 scenes ran, 0 failed, 0 unsupported"
           echo "[build] use-vbo=false: FPS: 50 FrameTime: 20.000 ms"
@@ -220,8 +252,50 @@ EOF
     cmp -s "$T/kexec_zephyr" "$T/work/tree-$s8/driver/tools/kexec-zephyr/kexec_zephyr" && ok "X2_TOOLS' loader is copied into the worktree board.sh reads" || bad "X2_TOOLS not copied"
     grep -q "ping-seen # x2-common ping shim: ssh stands in for ping ssh-to=user@host.invalid" "$T/log" && ok "an unpingable board host: board.sh's return check pings through the ssh shim" || bad "ping shim: $(grep ping-seen "$T/log")"
     ! grep -qE '/boot|fsbla|fip-|metadata|mmcblk|modprobe|insmod|tailscale|sshd' "$T/log" && ok "no boot, eMMC, module, tailscale or sshd command" || bad "forbidden command in log"
+    grep -q "boot-env kexec-dev" "$T/log" && ok "the default boot is kexec-dev (BOARD_BOOT passed to board.sh)" || bad "default boot: $(grep boot-env "$T/log")"
+    [ ! -e "$T/records/x2" ] && ok "a default run writes no own record" || bad "default run wrote records/x2"
     out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" 2>&1); rc=$?
     { [ $rc = 2 ] && [[ $out == *"exists"* ]]; } && ok "an existing record is never overwritten" || bad "overwrite: rc $rc: $out"
+
+    # --boot and --own
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --boot 2>&1); rc=$?
+    [ $rc = 2 ] && ok "--boot without a value: exit 2" || bad "--boot without a value: rc $rc"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --boot tryboot 2>&1); rc=$?
+    [ $rc = 2 ] && ok "--boot with another form: exit 2" || bad "--boot tryboot: rc $rc"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --own 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"--own needs --boot uboot-mmc"* ]]; } && ok "--own without --boot: exit 2" || bad "--own alone: rc $rc: $out"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --own --boot kexec-dev 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"--own needs --boot uboot-mmc"* ]]; } && ok "--own with kexec-dev: exit 2" || bad "--own kexec-dev: rc $rc: $out"
+    [ ! -e "$T/records/x2" ] && ok "refused --own left no record" || bad "refused --own left records/x2"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$off" --boot uboot-mmc --own 2>&1); rc=$?
+    [ $rc = 3 ] && ok "--own: a commit off main is still refused: exit 3" || bad "--own off-main: rc $rc"
+    : > "$T/log"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --boot uboot-mmc --own 2>&1); rc=$?
+    [ $rc = 0 ] || bad "--own run: rc $rc: $out"
+    local orec=$T/records/x2/common-$s8 odated
+    grep -q "boot-env uboot-mmc" "$T/log" && ok "--boot uboot-mmc is BOARD_BOOT of board.sh" || bad "boot env: $(grep boot-env "$T/log")"
+    [ -d "$orec" ] && ok "own record records/x2/common-<sha8>" || bad "no $orec"
+    odated=$(ls -d "$T"/records/x2/*-x2-common-"$s8" 2> /dev/null | head -1)
+    [[ $odated =~ /[0-9]{8}-[0-9]{4}-x2-common-$s8$ ]] && ok "own dated copy" || bad "no own dated copy: $odated"
+    for d in "$orec" "$odated"; do
+        { grep -qx 'board: armadillo-x2' "$d/board.txt" && grep -qx 'boot: uboot-mmc' "$d/board.txt" && [ ! -e "$d/measured-on" ]; } 2> /dev/null &&
+            ok "own marker (board, boot) and no stand-in note in ${d##*/}" || bad "own marker in ${d##*/}"
+    done
+    [ ! -e "$T/records/imx8mp/common-$s8-own" ] && [ "$(ls "$T/records/imx8mp" | wc -l)" = 2 ] && ok "--own writes nothing under records/imx8mp" || bad "--own touched records/imx8mp"
+    ! grep -rqE '192\.0\.2|ttyUSB' "$orec" && ok "own record redacted" || bad "own record not redacted"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --boot uboot-mmc --own 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"exists"* ]]; } && ok "--own: an existing record is never overwritten" || bad "--own overwrite: rc $rc"
+    # a record whose verdict names another boot is refused, and redacted first
+    rm -rf "$T/records" "$T/work"
+    out=$("${E[@]}" STUB_BOOT=kexec-dev bash "$HERE/x2-common.sh" --commit "$sha" --boot uboot-mmc --own 2>&1); rc=$?
+    { [ $rc = 3 ] && [[ $out == *"does not name boot=uboot-mmc"* ]]; } && ok "a verdict naming another boot: exit 3" || bad "boot mismatch: rc $rc: $out"
+    ls -d "$T"/records/x2/*-x2-common-* > /dev/null 2>&1 && bad "mismatch run wrote a dated copy" || ok "mismatch run: no dated copy"
+    [ ! -e "$T/records/x2/common-$s8/board.txt" ] && ok "mismatch run: no marker" || bad "mismatch run wrote the marker"
+    [ -d "$T/records/x2/common-$s8" ] && ! grep -rqE '192\.0\.2|ttyUSB' "$T/records/x2/common-$s8" && ok "mismatch run: the record is redacted" || bad "mismatch record not redacted"
+    rm -rf "$T/records" "$T/work"
+    out=$("${E[@]}" STUB_BOOT=uboot-mmc bash "$HERE/x2-common.sh" --commit "$sha" 2>&1); rc=$?
+    [ $rc = 3 ] && ok "default boot, verdict naming uboot-mmc: exit 3" || bad "default mismatch: rc $rc"
+    rm -rf "$T/records" "$T/work"
     if grep -rqE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' "$HERE/x2-common.sh"; then bad "an address-like token in the script"; else ok "no address in the script"; fi
     [ $fail = 0 ] && echo "x2-common --self-test: all ok" || echo "x2-common --self-test: $fail failed"
     [ $fail = 0 ]
@@ -229,17 +303,24 @@ EOF
 }
 
 # ---- arguments --------------------------------------------------------------------
-COMMIT= DRY=0
+COMMIT= DRY=0 BOOT=kexec-dev OWN=0
 while [ $# -gt 0 ]; do
     case $1 in
     --self-test) [ $# -eq 1 ] || usage; self_test ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
+    --boot)
+        [ $# -ge 2 ] || die "--boot needs kexec-dev or uboot-mmc"
+        case $2 in kexec-dev | uboot-mmc) BOOT=$2 ;; *) die "--boot: '$2' is not kexec-dev or uboot-mmc" ;; esac
+        shift 2 ;;
+    --own) OWN=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h | --help) sed -n '5,66p' "$0"; exit 0 ;;
+    -h | --help) sed -n '5,80p' "$0"; exit 0 ;;
     *) usage ;;
     esac
 done
 [ -n "$COMMIT" ] || usage
+[ "$OWN" = 0 ] || [ "$BOOT" = uboot-mmc ] ||
+    die "--own needs --boot uboot-mmc: kexec-dev is a development form and makes no own rows"
 for v in ZEPHYR_WS GLMARK2_SRC BOARD_HOST BOARD_UART; do
     [ -n "${!v:-}" ] || die "set $v (the environment names the machine; see the header)"
 done
@@ -253,8 +334,9 @@ git -C "$REPO" merge-base --is-ancestor "$SHA" "$MAIN_REF" ||
 S8=$(git -C "$REPO" rev-parse --short=8 "$SHA")
 WORK=${X2C_WORK:-$REPO/build/x2-common}
 RECS=${X2C_RECORDS:-$REPO/records}
-REC=$RECS/imx8mp/common-$S8
-DATED=$RECS/imx8mp/$(date +%Y%m%d-%H%M)-x2-common-$S8
+if [ "$OWN" = 1 ]; then RD=$RECS/x2; else RD=$RECS/imx8mp; fi
+REC=$RD/common-$S8
+DATED=$RD/$(date +%Y%m%d-%H%M)-x2-common-$S8
 WT=$WORK/tree-$S8
 IMGS=$WORK/img-$S8
 BOARD_SH=${X2C_BOARD_SH:-$WT/tools/board.sh}
@@ -264,7 +346,7 @@ if [ "$DRY" = 1 ]; then
     echo "x2-common: dry run: $S8 ($SHA) is on $MAIN_REF"
     echo "  worktree $WT; images $IMGS/{GM,GT}; record $REC; dated copy $DATED"
     echo "  west build -b $ZBOARD glmark2 / gl_test (CONFIG_GC_BOARD_WDOG_SELF_ARM=y)"
-    echo "  TREE_IMAGE_DIR=$IMGS board.sh x2 tree tools/cts/common-tree.txt $REC"
+    echo "  BOARD_BOOT=$BOOT TREE_IMAGE_DIR=$IMGS board.sh x2 tree tools/cts/common-tree.txt $REC"
     exit 0
 fi
 [ ! -e "$REC" ] || die "$REC exists: a run never overwrites a record, move it away"
@@ -305,15 +387,20 @@ if [ "$TOOLS" != "$WT/driver/tools/kexec-zephyr" ]; then
     mkdir -p "$WT/driver/tools/kexec-zephyr" && cp "$TOOLS/kexec_zephyr" "$TOOLS/snvs_lpgpr" "$WT/driver/tools/kexec-zephyr/" ||
         die "cannot copy kexec_zephyr and snvs_lpgpr from X2_TOOLS into $WT"
 fi
-mkdir -p "$RECS/imx8mp" || die "cannot create $RECS/imx8mp"
+mkdir -p "$RD" || die "cannot create $RD"
 ping_shim "$WORK/ping-shim"
-echo "x2-common: board.sh x2 tree common-tree.txt $REC"
-env -u TREE_PREV -u TREE_IMAGE -u SEL -u NETBOOT_NO_WATCHDOG TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
-    "$BOARD_SH" x2 tree "$WT/tools/cts/common-tree.txt" "$REC" < /dev/null 2>&1 | tee "$RECS/imx8mp/.x2-common-$S8.log"
+echo "x2-common: board.sh x2 tree common-tree.txt $REC (BOARD_BOOT=$BOOT)"
+env -u TREE_PREV -u TREE_IMAGE -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
+    "$BOARD_SH" x2 tree "$WT/tools/cts/common-tree.txt" "$REC" < /dev/null 2>&1 | tee "$RD/.x2-common-$S8.log"
 rc=${PIPESTATUS[0]}
-[ -d "$REC" ] && mv "$RECS/imx8mp/.x2-common-$S8.log" "$REC/x2-common.log"
+[ -d "$REC" ] && mv "$RD/.x2-common-$S8.log" "$REC/x2-common.log"
 [ "$rc" = 0 ] || { [ -d "$REC" ] && finish_record "$REC" "$DATED" > /dev/null 2>&1; die "board.sh x2 tree rc=$rc: a partial record, if any, is in $REC" "$rc"; }
+if ! check_boot "$REC" "$BOOT"; then
+    redact_rec "$REC"
+    die "the record's verdict line does not name boot=$BOOT (INDEX.txt in $REC): refused" 3
+fi
 finish_record "$REC" "$DATED"
 echo "x2-common: record $REC"
 echo "x2-common: dated copy $DATED"
-echo "x2-common: measured on the Armadillo-X2 (stands in for the Verdin i.MX8MP)"
+if [ "$OWN" = 1 ]; then echo "x2-common: the Armadillo-X2's own record, boot $BOOT"
+else echo "x2-common: measured on the Armadillo-X2 (stands in for the Verdin i.MX8MP)"; fi
