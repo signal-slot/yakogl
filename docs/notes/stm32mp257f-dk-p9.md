@@ -525,11 +525,11 @@ replaces it.
   `yakogl: draws refused 0` in all 23): no hang, no refusal and no run cut by
   the lifetime. All 447 Fail and 30 QualityWarning are `functional.texture.*`
   (filtering 248, mipmap 78 Fail + 30 QualityWarning, size 74, format 32,
-  wrap 15): the colour-texture class (b). Image time 2.7 to 65.9 s (shard 116, run again on 2026-11-30 with its
-  verdict from `judge` over the console), except
+  wrap 15): the colour-texture class (b). Image time 2.7 to 45.1 s (shard 116, run again on 2026-12-01 from an origin/main
+  `aeb05c1eb` image with its verdict from `judge` over the console), except
   shard 117 (125 `texture.filtering.2d` cases, 125 of 125 Fail) at 413.3 s, 68.9 % of the 600 s lifetime and
   the longest shard of the sweep; its return took 474 s (the other
-  shards 46 to 122 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
+  shards 46 to 104 s). Image time per shard is the layer's `PSCI SYSTEM_RESET
   at <n> ms`, and `times.tsv` has the rows. Each shard's per-case lines were
   read from the serial console (the farm's serial tool saves the capture
   whole; the logs are that capture, redacted, with the runner's output on top).
@@ -676,11 +676,11 @@ time, which holds the image run):
 | 3 | 46..68 (23) | 2,875 | 236.2 s | 4.7-23.0 s | 67, 23.0 s | 3.8 % | 1,414 s | 45-83 s | 2026-11-26 |
 | 4 | 69..91 (23) | 2,875 | 275.0 s | 4.4-19.1 s | 77, 19.1 s | 3.2 % | 1,437 s | 44-83 s | 2026-11-26/27 |
 | 5 | 92..114 (23) | 2,875 | 145.9 s | 3.8-9.6 s | 92, 9.6 s | 1.6 % | 1,306 s | 46-70 s | 2026-11-27 |
-| 6 | 115..137 (23) | 2,769 | 738.3 s | 2.7-413.3 s | 117 (`texture.filtering.2d`) 413.3 s | 68.9 % | 1,899 s | 46-474 s | 2026-11-28, 116 on 2026-11-30 |
-| **all** | **138** | **17,144** | **1,922.7 s (32.0 min)** | median 8.2 s | **117, 413.3 s** | **68.9 %** | **8,890 s (2 h 28 min)** | 44-474 s | |
+| 6 | 115..137 (23) | 2,769 | 717.5 s | 2.7-413.3 s | 117 (`texture.filtering.2d`) 413.3 s | 68.9 % | 1,881 s | 46-474 s | 2026-11-28, 116 on 2026-12-01 |
+| **all** | **138** | **17,144** | **1,901.9 s (31.7 min)** | median 8.2 s | **117, 413.3 s** | **68.9 %** | **8,872 s (2 h 28 min)** | 44-474 s | |
 
 Four shards used 5 % of the lifetime or more: 13 (159.5 s, 26.6 %, the five
-`flush_finish.*` cases wait by design), 116 (65.9 s, 11.0 %), 117 (413.3 s,
+`flush_finish.*` cases wait by design), 116 (45.1 s, 7.5 %), 117 (413.3 s,
 68.9 %) and 119 (35.1 s, 5.9 %), the last three colour-texture shards where
 most cases fail. Shard 117 is the one to watch: a shard plan with a larger
 budget, or a slower failure path, would cut it. Every other shard stayed under
