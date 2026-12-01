@@ -17,7 +17,7 @@
 //! GL_COLOR_ATTACHMENT3 is no read buffer.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_copytex_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_copytex_v3d
 //! ```
 #![cfg(all(
     feature = "host-test",
@@ -25,7 +25,8 @@
     feature = "shaderc-online",
     not(feature = "report-es2"),
     target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    feature = "test-knobs"
 ))]
 #![allow(dead_code)]
 
@@ -561,7 +562,7 @@ mod trampolines {
             while glGetError() != GL_NO_ERROR {}
         }
         with_platform(|p| p.log.clear());
-        yakogl::backend::HOST_DRAW_TARGETS.store(4, core::sync::atomic::Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
         g
     }
 
@@ -923,7 +924,7 @@ fn copy_tex_sub_image_3d_from_integer_attachment_3_is_refused() {
 fn at_three_targets_read_buffer_3_is_refused() {
     let _g = rig();
     let _fb = Fb::new(&[RGBA8; 3]);
-    yakogl::backend::HOST_DRAW_TARGETS.store(3, core::sync::atomic::Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(3);
     for n in 0..3 {
         // SAFETY: a four-element array.
         unsafe { glClearBufferfv(GL_COLOR, n as GLint, colour(n).as_ptr()) };

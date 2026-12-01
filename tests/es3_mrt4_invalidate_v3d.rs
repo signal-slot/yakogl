@@ -27,7 +27,7 @@
 //!   invalidation on (plan #186) and a `GlesDraw` field for it.
 //!
 //! Run: `cargo test --no-default-features --features
-//! host-test,gpu-v3d,shaderc-online,no-shader-table --test
+//! host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test
 //! es3_mrt4_invalidate_v3d`.
 
 #![cfg(all(
@@ -35,7 +35,8 @@
     feature = "gpu-v3d",
     feature = "shaderc-online",
     target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    feature = "test-knobs"
 ))]
 /* the fakes and trampolines take the C functions' parameter lists as they are */
 #![allow(clippy::too_many_arguments)]
@@ -45,7 +46,6 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 
 use yakogl::gl::consts::*;
@@ -557,12 +557,12 @@ fn rig() -> MutexGuard<'static, ()> {
 
 /// The back end draws four targets (`DRAW_TARGETS` = 4 for the V3D).
 fn four() {
-    yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
 }
 
 /// The build as it is: `DRAW_TARGETS` (3).
 fn as_built() {
-    yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
 }
 
 fn logs() -> Vec<String> {

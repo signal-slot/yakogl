@@ -51,11 +51,10 @@ use std::sync::{Mutex, OnceLock};
 
 use yakogl::v3d::ffi::*;
 
-/// The one place the draw-target count is set: the host stand-in
-/// `backend::HOST_DRAW_TARGETS` today. The `knob` item replaces this body
-/// with `v3d_debug_set_draw_targets(n)` (and `backend::TEST_DRAW_TARGETS`).
+/// The one place the draw-target count is set: the test knob
+/// `v3d_debug_set_draw_targets(n)`.
 fn set_draw_targets(n: u8) {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
 }
 
 /* ---- the real layout and packers, built from driver/src/v3d/v3d_tex.c ------ */
