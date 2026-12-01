@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of check-gles3-failures-doc.py: a passing doc, a wrong count, a
 # missing family, a family with no rows, an absent section (exit 2), and
-# today's docs/es3-cts-failures.md (exit 2 naming the section).
+# today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
+# c35b3702, agrees with the triage).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
@@ -53,7 +54,7 @@ run absent 2 "section '## AM62P failures by cause family' is absent"
 rc=0
 python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \
   "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
-if [ "$rc" != 2 ] || ! grep -q "AM62P failures by cause family" "$tmp/out"; then
+if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
   cat "$tmp/out" >&2; fail "current doc: exit $rc"
 fi
 # no arguments: the defaults run and print a verdict (0, 1 or 2, never a crash)
