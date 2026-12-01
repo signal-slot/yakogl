@@ -38,21 +38,28 @@ this section is the history of how that was found and is left as written.
   unchanged, `alloc.rs` keeps r0..r4 for short values. Noise FS words
   1495 -> 1090 (Mesa 1161), terrain VS 172 -> 156 (Mesa 154), FS 160 -> 146
   (Mesa 153), CS 97 -> 87 (Mesa 92); `wait.ns` 28.33 -> 25.58 ms.
-- **Noise FS below 1000 words (`205bf675e`, host, noise-fix2).** On top of
-  vs-4threads and noise-fix1: noise FS 1028 -> **980** words at 2 threads,
-  terrain VS 154 -> 150 (4 threads), FS 147 -> 141, CS 87 -> 79 (Mesa 1161,
-  154, 153, 92; details in `v3d-terrain-shaders.md`, "After `205bf675e`").
-  Not measured on the board in this note: the last measured Pi 4 figure
-  stays 31.899 ms (`3e950f0f`); board-final's record, against the baseline
-  `records/pi4/20261129-1658-terrain-mid-2ce76eb6-fe979ce9/`, was not
-  available to this edit. Row 1 below stays "done in part" until it is.
-- **What is left** is "What is left, ranked (current)" below: 25.6 of the
-  31.9 ms is the CPU waiting for the GPU jobs (render plus TFU about 27 ms).
-  The CPU work outside the waits is about 6 ms. Job 4 (the terrain draw) is
-  still 8.8 ms: its VS ran at 2 threads where Mesa gets 4 (on the host it
-  now compiles at 4 threads in 154 words, Mesa's count, item vs-4threads;
-  not yet measured on the board), the FS computes `rsqrt` twice, and
-  look-up placement is not Mesa's.
+- **Noise FS below 1000 words (`205bf675e`, noise-fix2), measured.** On top of
+  vs-4threads, fs-rsqrt-cse and noise-fix1: noise FS 1028 -> **980** words at
+  2 threads, terrain VS 154 -> 150 (4 threads), FS 147 -> 141, CS 87 -> 79
+  (Mesa 1161, 154, 153, 92; details in `v3d-terrain-shaders.md`, "After
+  `205bf675e`"). Pi 4, `3e950f0f` -> `b0bf7175` (the origin/main tip holding
+  `205bf675e`; between them only docs, i.MX95 and V3D 7.1 commits): terrain
+  31.900 -> **31.057 ms** a frame (32 -> 33 fps), noise entry `render`
+  5789 -> **5207 us** (-582), terrain entry (job 4) 8840 -> **8581 us**
+  (-259), `wait.ns` 25.584 -> **24.741 ms**; the blur entries did not move.
+  Records `records/pi4/20261201-0554-terrain-before-3e950f0f-2900ea6b/` and
+  `records/pi4/20261201-0545-terrain-final-b0bf7175-032bf336/` ("After
+  `205bf675e`" below). Neither target is met (noise about 5000, terrain
+  about 7000 us). Change #3 of noise-1000-study (more pairing rounds, about
+  975 words) was measured on the host and rejected: 0 words gained, nothing
+  landed, so 980 is final.
+- **What is left** is "What is left, ranked (current)" below: 24.7 of the
+  31.1 ms is the CPU waiting for the GPU jobs (render 23.7 ms plus TFU about
+  2.6 ms). The CPU work outside the waits is about 6.3 ms. Job 4 (the terrain
+  draw) is still 8.6 ms of render and 3.5 ms of bin; its VS (150 words, 4
+  threads) and FS (141) are already at or below Mesa's counts, so the gap to
+  the model's 7 ms is not shader words (plan #419's job 4 render and bin studies left no note;
+  look-up placement is the open part).
 - **Rows 2 and 3 of that table are blocked on the GL core (2026-11-27).**
   Neither is exact in `src/v3d/**` alone: row 2 needs the per-draw
   magnification proof in `src/gl/draw.rs` (plan #397), row 3 needs a
@@ -394,11 +401,11 @@ estimate or a bound taken from a note, except where it says measured**. Each row
 the board record value (a field of the `glmark2-jobs`, `glmark2-counters` or
 `glmark2-frame` line, read as `parse.py` reads it) that would confirm it.
 The rows that are not shaders sum to about 1 to 4.5 ms (row 8 at most 0.07).
-Row 1 (shaders) was the largest and is measured (-2.85 ms at `3e950f0f`).
+Row 1 (shaders) was the largest and is measured (-2.85 ms at `3e950f0f`, a further -0.84 ms at `b0bf7175`).
 
 | # | candidate | gain | note | confirming record value |
 |---|---|---|---|---|
-| 1 | **Pair the add and mul halves better in the V3D scheduler** (plan #419; the change landed in the allocator, `src/shaderc/online/v3d/alloc.rs`, `3e950f0f`; `sched.rs` rules unchanged) for the noise pass of job 2 and the terrain draw of job 4. **Done in part, measured.** Host words, ours before -> after (Mesa 26.2.1 for V3D 4.2 beside, measured by `v3d_shc`): noise FS **1495 -> 1090** at 2 threads (Mesa **1161**; floor about 872 to 900), terrain VS **172 -> 156** at 2 threads (Mesa **154** at 4), terrain FS **160 -> 146** (Mesa **153**), terrain CS **97 -> 87** (Mesa **92**); the blur FSs 80, 48 -> 78, 47. Tests: `tests/v3d_terrain_sched_words.rs` (add and mul counts, words), `tests/v3d_terrain_noise_sim.rs`, `tests/v3d_sched_fuzz.rs`; `tests/es2_report_guard.rs` answers unchanged. What stays: the VS at 2 threads (register pressure; Mesa gets 4), a duplicate `rsqrt` in the FS and look-up placement | **measured, Pi 4, `ce73e98e` -> `3e950f0f`: terrain 34.745 -> 31.899 ms a frame (-2.85 ms, 29 -> 32 fps)**; noise entry `render` **7930 -> 5790 us** (-2.14 ms; the model said about 5000), terrain entry (job 4) **9394 -> 8847 us** (-0.55 ms; the model said about 7000: only a quarter of it); `wait.ns` 28.33 -> 25.58 ms. The prediction of 4.4 to 4.6 ms was high by 1.6 ms because job 4 moved by 0.55 ms, not 2 ms. The blur entries were not the cause: they read 0.29 to 4.4 ms and did not move (see the confirming column) | `v3d-terrain-shaders.md` (sections 4 and 5), `v3d-blur-jobs.md`, `v3d-terrain-gpu.md`, `3e950f0f`'s message | after the change, job 4's `render` 8847 us is the remainder; the VS at 4 threads (Mesa), the duplicate `rsqrt` and look-up placement are the next levers of row 1. Blur entries read (frame 10, `render`, before -> after): bloom H 459 -> 457 us, bloom V 287 -> 287 us, tilt-shift H 2797 -> 2807 us, tilt-shift V (entry 1) 4443 -> 4445 us: none near 7 to 9 ms and none moved by the change, so the blur entries confirm the model and a TMU cache study is **not** indicated |
+| 1 | **Pair the add and mul halves better in the V3D scheduler** (plan #419; the change landed in the allocator, `src/shaderc/online/v3d/alloc.rs`, `3e950f0f`; `sched.rs` rules unchanged) for the noise pass of job 2 and the terrain draw of job 4. **Done in part, measured.** Host words, ours before -> after (Mesa 26.2.1 for V3D 4.2 beside, measured by `v3d_shc`): noise FS **1495 -> 1090** at 2 threads (Mesa **1161**; floor about 872 to 900), terrain VS **172 -> 156** at 2 threads (Mesa **154** at 4), terrain FS **160 -> 146** (Mesa **153**), terrain CS **97 -> 87** (Mesa **92**); the blur FSs 80, 48 -> 78, 47. Tests: `tests/v3d_terrain_sched_words.rs` (add and mul counts, words), `tests/v3d_terrain_noise_sim.rs`, `tests/v3d_sched_fuzz.rs`; `tests/es2_report_guard.rs` answers unchanged. What stays: the VS at 2 threads (register pressure; Mesa gets 4), a duplicate `rsqrt` in the FS and look-up placement | **measured, Pi 4, `ce73e98e` -> `3e950f0f`: terrain 34.745 -> 31.899 ms a frame (-2.85 ms, 29 -> 32 fps)**; noise entry `render` **7930 -> 5790 us** (-2.14 ms; the model said about 5000), terrain entry (job 4) **9394 -> 8847 us** (-0.55 ms; the model said about 7000: only a quarter of it); `wait.ns` 28.33 -> 25.58 ms. The prediction of 4.4 to 4.6 ms was high by 1.6 ms because job 4 moved by 0.55 ms, not 2 ms. The blur entries were not the cause: they read 0.29 to 4.4 ms and did not move (see the confirming column) | `v3d-terrain-shaders.md` (sections 4 and 5), `v3d-blur-jobs.md`, `v3d-terrain-gpu.md`, `3e950f0f`'s message | **second measurement (noise-fix2 and the VS/FS changes), Pi 4, `3e950f0f` -> `b0bf7175`, record `20261201-0545-terrain-final-b0bf7175-032bf336` against `20261201-0554-terrain-before-3e950f0f-2900ea6b`: terrain 31.900 -> 31.057 ms (-0.84 ms, 32 -> 33 fps); noise entry `render` 5789 -> 5207 us (-582; 1090 -> 980 words, x0.899 for x0.899: the noise job scales with its words; about 941 words would read 5000 us); terrain entry (job 4) 8840 -> 8581 us (-259, -2.9 %; about 7000 not reached, its VS/FS at 150/141 words are at or below Mesa's 154/153); `wait.ns` 25.584 -> 24.741 ms.** Change #3 (more pairing rounds, about 975 words, about 5180 us) was measured on the host and rejected: 0 words gained, nothing landed. Row 1 is done as far as the scheduler goes. Job 4's `render` 8581 us is the remainder; what is left of it is not shader words (look-up placement, the TMU). Blur entries read (frame 10, `render`, before -> after): bloom H 460 -> 460 us, bloom V 287 -> 289, tilt-shift H 2803 -> 2807, tilt-shift V (entry 1) 4447 -> 4442: none near 7 to 9 ms and none moved. So the blur entries confirm the model and a TMU cache study is **not** indicated (the first run, `ce73e98e` -> `3e950f0f`, read the same: bloom H 459 -> 457, bloom V 287 -> 287, tilt-shift H 2797 -> 2807, tilt-shift V 4443 -> 4445 us) |
 | 2 | **TFU chain bytes: skip a chain no draw reads below level 0.** Exact part: the lazy chain plus a magnification proof drops bloom V's 256x256 chain (5 to 4 TFU chains a frame). The rest (chains read at lambda 0.0001 to 0.019) is not exact under ES 2.0. **Blocked in the GL core (2026-11-27, item `tfu-skip-chain`): not exact in `src/v3d/**` alone.** A lazy chain alone skips none of terrain's 5 chains (`lazy-mip-chain.md` answer 1); the exact skip is rule M's per-draw proof — that the draw's sampler never minifies: magnification only, or the min filter reads no level below 0 (explicit LOD, `texture2DLod` in the vertex shader or a `bias` in the fragment shader, counts as able to minify) — and that proof belongs to the GL core's draw preparation, `src/gl/draw.rs` (plan #397): the backend sees the `glGenerateMipmap` call's state, not the next draw's sampling. Without the proof the terrain TFU count stays at 5 a frame. The item ended with this finding: no commit, no new test. **The exact part is not backend-only**: it needs the magnification proof in `src/gl/draw.rs` (plan #397); the backend cannot make it alone **What #397 must change (pointers at `origin/main` `14a8225c1`, 2026-11-29; read, not edited):** the proof is a new function in `src/gl/draw.rs` run where the draw's texture bindings are filled (`src/gl/draw.rs:5068-5071`, `tb.target_kick`, `tb.depth_id`) — per bound sampler, whether it can read below level 0 (`min_filter_uses_mipmaps`, `src/gl/draw.rs:3706`; `mip_levels_needed`, `src/gl/draw.rs:3744`; explicit LOD or bias counts as able to) — and a flag on `GlesTextureBind` (`src/backend.rs`, the struct next to `YakoglBackend::generate_mipmap`, `src/backend.rs:1831`) that tells the backend the chain is never read below level 0. The `glGenerateMipmap` call itself reaches the backend before the next draw: the GL core calls `backend::generate_mipmap` at `src/gl/texture.rs:4911` (the wrapper `src/backend.rs:2497`), and `v3d_generate_mipmap` (`src/v3d/backend.rs:2554`) queues the TFU job there. So #397 must also make that call lazy (hand the chain to the backend at the first draw that reads a level below 0, or never) and carry the flag per draw. Adding a field to `GlesTextureBind` means grepping every literal of it in `tests/` and `src/` (CLAUDE.md rule, as for `YakoglBackend {`). | **0.10 ms exact, a prediction** (`lazy-mip-chain.md`, a prediction, unlocked only by the proof above); 0.1 to 1.8 ms with the inexact chains (`v3d-terrain-gpu.md` candidate 2). `v3d-tfu-raster-chain.md` adds nothing here: the chains already run on the TFU (`tile.ns` 0.16 ms a frame, `tiled.n` 0) | `lazy-mip-chain.md`, `v3d-terrain-gpu.md`, `terrain-mip-usage.md` | `glmark2-counters` terrain: `mip.queued` 4.986 to about 3.99 a frame (unreachable until the proof exists); `glmark2-jobs` frame 10: `tfu` count 5 to 4 and its sum 2632 us down by about 113 us |
 | 3 | **D16 depth for a `DEPTH_COMPONENT16` renderbuffer** (Z only, as Mesa; the backend keeps D24S8, 5.76 MB of depth traffic a frame). **Blocked in the GL core (2026-11-27, items `d16-study` and `d16-depth`): the backend cannot learn the renderbuffer's depth format, and a guess is not exact under ES 2.0.** `GlesDraw` names the depth buffer by id, generation and size (`depth_id`, `ds_w`, `ds_h`) and carries no format the way `GlesDrawTarget` carries a `GLES_SURF_*` colour format, so `src/v3d/**` cannot pick the storage from a fact. It needs a depth-format field on the backend draw record — for example `GlesDraw.depth_bits` — in `src/backend.rs` (plan #417), filled by `src/gl/draw.rs` (plan #397). The items ended with this finding: no commit, no new test. **Blocked**: the backend gets no depth format, and it needs `GlesDraw.depth_bits` (`src/backend.rs`, plan #417, and `src/gl/draw.rs`, plan #397) **What #397 must change (pointers at `origin/main` `14a8225c1`, 2026-11-29; read, not edited):** (a) `src/backend.rs:1266` `GlesDraw`: add `pub depth_bits: u8` beside `ds_w`/`ds_h` (`src/backend.rs:1334-1335`) and set it in `GlesDraw::ZERO` (`src/backend.rs:1545`); (b) `src/gl/draw.rs:3163` `resolve_ds_storage` fills the depth fields: it resets them at line 3166, gives the window surface's D24S8 24 bits at 3172-3173, and for an FBO reads the attachment through `ds_identity` (`src/gl/draw.rs:3227`), which returns only (id, gen, w, h): extend it to return the renderbuffer's `internalformat` (`rb.internalformat`, `src/gl/context.rs:830`) and map it through the existing `AttachmentBits` table (`src/gl/framebuffer.rs:2426`, `GL_DEPTH_COMPONENT16 => depth: 16`; `src/gl/framebuffer.rs:2379`) into `d.depth_bits`, 16 only for a `DEPTH_COMPONENT16` renderbuffer, 24 otherwise (textures and D24S8 keep 24); (c) the renderbuffer's format is recorded where `renderbuffer_storage` (`src/gl/framebuffer.rs:2963`) stores `rb.internalformat` (`src/gl/framebuffer.rs:3002`, `3013`), so no new record is needed there; (d) `src/v3d/**` reads it where the Target is built from the draw (`ds_owners: [d.depth_id, d.stencil_id]`, `src/v3d/backend.rs:7036`; the field `src/v3d/backend.rs:785`) and picks the storage in `zs_buf` (`src/v3d/backend.rs:1684`, layout `zs_layout(.., cpp)` at `src/v3d/backend.rs:1663`, called from `target_zs_bufs`, `src/v3d/backend.rs:2968`); the buffer key must include the depth bits (the reuse test at `src/v3d/backend.rs:1699` compares `(w, h, msaa, s8)`). Adding the field means grepping every `GlesDraw {` literal in `tests/` and `src/` (CLAUDE.md rule: `grep -rl 'GlesDraw {' tests src`, 33 files today) and rechecking against the latest main. | **about 0.4 ms, a prediction** on the overlay job, plus up to 0.2 ms hidden in the terrain draw (`v3d-blur-jobs.md` candidate 1, bytes at 4.4 MB/ms); it stays a prediction until the field exists | `v3d-blur-jobs.md`, `v3d-depth-store-terrain.md` (the traffic) | `glmark2-jobs` frame 10: `render` of entry 7 (the overlay, 1754 us now) down about 0.4 ms; `glmark2-frame` frame down about the same |
 | 4 | **Overlap job N+1's bin with job N's render** (a second tile-state and binner pool, 6.8 MiB) | **0.2 to 2 ms estimated, likely under 1** (`v3d-bin-overlap.md`). The board `bin` values bound the pairs that can hide at **0.29 ms** (`pi4-terrain-board-jobs.md`: the sum of min(bin N+1, render N)). Job 4's 3.53 ms bin follows the 191 us render of job 3 and hides only after a reorder, which is not this candidate | `v3d-bin-overlap.md`, `pi4-terrain-board-jobs.md` | `glmark2-jobs` frame 10: `bin` sum 3672 us (entry 4 is 3529 of it) and the `bin` of entries 2 and 5 to 8 (about 0.1 ms, the part that can hide). After a change: `glmark2-frame` frame and `wait.ns` down by that sum; `idle` stays near 95 us |
@@ -888,6 +895,40 @@ its commit, both commits ancestors of origin/main):
 - after: `records/pi4/20261128-0126-glmark2-3e950f0f-6b9aa4fb/`
 
 Rows 2 and 3 were not run: nothing was built (they wait on `src/gl`).
+
+### Noise-FS change (`3e950f0f` -> `b0bf7175`, plan #419, board-final)
+
+The same board and runner, images built from origin/main commits: `3e950f0f`
+run again as the baseline (it reproduced the earlier record: noise 5789
+against 5790 us, job 4 8840 against 8847 us, 31.9 against 31.899 ms) and
+`b0bf7175`, the tip holding `205bf675e` (noise FS 980 words; vs-4threads,
+fs-rsqrt-cse and noise-fix1 are in it too, so the change below is theirs
+together; board-mid's `2ce76eb6` record was not on the machine, so it cannot
+be split). Both runs: `verdict=done`, score 195, 33 of 33 scenes, 0 GPU
+resets. Frame 10, `render`:
+
+| | `3e950f0f` | `b0bf7175` | change |
+|---|---:|---:|---:|
+| terrain, ms a frame | 31.900 (32 fps) | **31.057** (33 fps) | -0.84 |
+| noise entry (job 2) | 5789 us | **5207 us** | -582 |
+| terrain entry (job 4) | 8840 us | **8581 us** | -259 |
+| bloom H (entry 5) | 460 us | 460 us | 0 |
+| bloom V (entry 6) | 287 us | 289 us | +2 |
+| tilt-shift H (entry 8) | 2803 us | 2807 us | +4 |
+| tilt-shift V (entry 1) | 4447 us | 4442 us | -5 |
+| `glmark2-frame` frame / gl | 31866 / 23595 us | 31002 / 22736 us | -864 / -859 |
+| `wait.ns` a frame | 25.584 ms | **24.741 ms** | -0.843 |
+
+TFU 5 jobs, 2633 -> 2639 us; `mip.queued` 4.987 -> 4.988 a frame. The
+`glmark2-jobs` sums of the after record: render 23748 us, bin 3688 us, prep
+25233 us, idle 91 us. Records:
+
+- before: `records/pi4/20261201-0554-terrain-before-3e950f0f-2900ea6b/`
+- after: `records/pi4/20261201-0545-terrain-final-b0bf7175-032bf336/`
+
+Two earlier attempts at `b0bf7175` (`20261201-0528-...`, `no_end_line`;
+`20261201-0537-...`, stopped) are not measurements. The console was passed
+to the runner through a pty with `RUN_BOUND=1200` (below).
 
 ### How the console was captured (session-specific)
 
