@@ -241,14 +241,16 @@ pub const NOT_BUILT_EMPTY_TARGET: &str = "mali frame: a target with no pixels";
 /// framebuffer descriptor's 3-bit `Render Target Count` minus one).
 pub const MAX_COLOUR_TARGETS: usize = 8;
 /// A frame of several colour targets ([`begin_frame_targets`]) that is
-/// more than its draws and its clear: more than [`MAX_COLOUR_TARGETS`], a
-/// 4x one, one with a sample store, a colour or depth/stencil preload (each
-/// draws back target 0 only), or a draw with a blend shader (the
-/// descriptor of target 0 only). Mesa's reference is a cleared
+/// more than its draws and its clear: more than [`MAX_COLOUR_TARGETS`],
+/// targets of different sample counts, a sample store that reloads or
+/// resolves (a frame of several targets starts cleared and writes its
+/// samples back, [`OpenFrame::more_stores`]), a colour or depth/stencil
+/// preload (each draws back target 0 only), or a draw with a blend shader
+/// (the descriptor of target 0 only). Mesa's reference is a cleared
 /// single-sampled frame of two and of three RGBA8 targets
 /// (tools/mali/testdata/fsout_55_es3mrt.trace, fsout_106_mrt3.trace).
 pub const NOT_BUILT_MRT: &str =
-    "mali frame: several colour targets with more than 8 targets, 4 samples, a sample store, a preload or a blend shader are not built yet";
+    "mali frame: several colour targets with more than 8 targets, mixed sample counts, a sample store reload, a preload or a blend shader are not built yet";
 /// A frame's colour targets of different sizes: the caller's defect (GL's
 /// framebuffer is the intersection of its attachments, ES 3.0 4.4.4.2; the
 /// GL core gives targets of one size).
@@ -1786,6 +1788,14 @@ pub struct OpenFrame {
     /// in order, `None` past the last; target 0 is the `t` every call
     /// takes. All `None`: a frame of one target.
     pub more_targets: [Option<Target>; MAX_COLOUR_TARGETS - 1],
+    /// The sample stores of colour targets 1.. of a 4x frame of several
+    /// (`more_targets[k]`'s is `more_stores[k]`), as [`OpenFrame::sample_store`]
+    /// is target 0's: a target with one writes its four samples back there
+    /// (LAYERED), one without averages them into its memory. Such a frame
+    /// starts cleared, so a store here only ever has `reload` and `resolve`
+    /// off ([`OpenFrame::check_targets`]); each is resolved into its target
+    /// by its own [`resolve_frame`] after the frame.
+    pub more_stores: [Option<SampleStore>; MAX_COLOUR_TARGETS - 1],
     /// A draw blended or colour-masked into an RGBA16F target (one that
     /// reads the destination: `pan_blend_is_opaque` false): the fixed-function
     /// unit blends it in the tile buffer, so the frame's RGBA16F targets are
@@ -1832,18 +1842,34 @@ impl OpenFrame {
                 return Err(FrameError::Invalid(INVALID_MRT_SIZE));
             }
         }
-        let plain = self.colour_targets(t).all(|m| m.samples == 1)
-            && self.sample_store.is_none()
+        /* every target at target 0's sample count; a 4x frame of several
+         * keeps each target's samples in its own store (or averages them),
+         * written back only: it starts cleared, so nothing is reloaded and
+         * the resolve is a frame of its own a target */
+        let written_only = |s: &SampleStore| !s.reload && !s.resolve;
+        let plain = self.colour_targets(t).all(|m| m.samples == t.samples)
+            && self.sample_store.as_ref().is_none_or(written_only)
+            && self.more_stores.iter().flatten().all(written_only)
+            && (t.samples == 4 || self.more_stores.iter().all(Option::is_none))
             && self.colour_preload.is_none()
             && self.zs_preload.is_none();
         require(plain, NOT_BUILT_MRT)
     }
 
+    /// The stores the frame writes its samples back to and resolves after
+    /// it ([`resolve_frame`]): target 0's unless the frame is itself a
+    /// resolve, and each of targets 1..'s.
+    pub fn stores_written(&self) -> usize {
+        usize::from(self.sample_store.is_some_and(|s| !s.resolve)) + self.more_stores.iter().flatten().count()
+    }
+
     /// What a frame with no colour surface must not have
     /// ([`INVALID_DEPTH_ONLY`]).
     fn check_depth_only(&self) -> Result<(), FrameError> {
-        let has_colour_state =
-            self.colour_preload.is_some() || self.sample_store.is_some() || self.more_targets[0].is_some();
+        let has_colour_state = self.colour_preload.is_some()
+            || self.sample_store.is_some()
+            || self.more_targets[0].is_some()
+            || self.more_stores.iter().any(Option::is_some);
         if self.no_colour && has_colour_state {
             return Err(FrameError::Invalid(INVALID_DEPTH_ONLY));
         }
@@ -2145,6 +2171,7 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         programs: ProgramCache::default(),
         sample_store: None,
         more_targets,
+        more_stores: [None; MAX_COLOUR_TARGETS - 1],
         float_blend: false,
         no_colour: false,
         alpha_bits: 8,
@@ -2213,7 +2240,7 @@ pub fn add_draw(
     let (desc_top, cs_len, before) = (desc.top(), cs.words().len(), *open);
     /* a frame that keeps its samples is followed in its stream by the
      * resolve ([`resolve_frame`]) */
-    let end_words = END_FRAME_WORDS + if open.sample_store.is_some_and(|s| !s.resolve) { RESOLVE_WORDS } else { 0 };
+    let end_words = END_FRAME_WORDS + open.stores_written() * RESOLVE_WORDS;
     let room = |cs: &Stream| {
         if cs.capacity() - cs.words().len() < end_words {
             Err(FrameError::Cs(CsError::StreamFull { capacity: cs.capacity() }))
@@ -2262,15 +2289,20 @@ pub fn end_frame(
         return Err(FrameError::Invalid(INVALID_NO_ZS));
     }
     let store = open.sample_store;
-    if let Some(s) = store {
+    let holds = |s: &SampleStore, t: &Target| {
         let plane = u64::from(t.row_stride) * u64::from(t.height);
-        let ok = t.samples == 4
+        t.samples == 4
             && s.gpu.is_multiple_of(64)
             && s.surface_stride.is_multiple_of(64)
-            && u64::from(s.surface_stride) >= plane;
-        if !ok {
-            return Err(FrameError::Invalid(INVALID_SAMPLE_STORE));
-        }
+            && u64::from(s.surface_stride) >= plane
+    };
+    let more_ok = open.more_stores.iter().zip(&open.more_targets).all(|(s, m)| match (s, m) {
+        (Some(s), Some(m)) => holds(s, m),
+        (Some(_), None) => false,
+        (None, _) => true,
+    });
+    if store.is_some_and(|s| !holds(&s, t)) || !more_ok {
+        return Err(FrameError::Invalid(INVALID_SAMPLE_STORE));
     }
     /* without a sample store, a 4x target is a 4x view of a single-sampled
      * image: Mesa's preload reads the image's sample count
@@ -2416,18 +2448,25 @@ pub fn end_frame(
      * extension (`pan_emit_rts`, pan_desc.c:1324-1340), each at its offset
      * in the tile buffer: the bytes a sample of the targets before it times
      * the tile's pixels and samples (0 and 4096 for fsout_55_es3mrt's two
-     * RGBA8 targets, 8192 for fsout_106_mrt3's third). Targets 1.. are
-     * single-sampled without a store ([`OpenFrame::check_targets`]) */
+     * RGBA8 targets, 8192 for fsout_106_mrt3's third). Targets 1.. are at
+     * target 0's sample count ([`OpenFrame::check_targets`]): at 4x each
+     * writes its samples to its own store ([`OpenFrame::more_stores`]),
+     * LAYERED as target 0's, or without one averages them into its memory */
     let mut internal_buffer_offset = 0;
     if open.no_colour {
         desc.write(fbd, rt_at, &dummy_render_target().pack()?)?;
     }
     for (i, ti) in open.colour_targets(t).enumerate().filter(|_| !open.no_colour) {
         let (internal_format, writeback_format) = ti.format.formats();
-        let (writeback_msaa, writeback_buffer) = if i == 0 {
-            (writeback_msaa, writeback_buffer)
-        } else {
-            (Msaa::SINGLE, RtBuffer { base: ti.gpu, row_stride: ti.row_stride, surface_stride: 0 })
+        let (writeback_msaa, writeback_buffer) = match open.more_stores.get(i.wrapping_sub(1)).copied().flatten() {
+            _ if i == 0 => (writeback_msaa, writeback_buffer),
+            Some(s) => {
+                (Msaa::LAYERED, RtBuffer { base: s.gpu, row_stride: ti.row_stride, surface_stride: s.surface_stride })
+            }
+            None => (
+                if ti.samples > 1 { Msaa::AVERAGE } else { Msaa::SINGLE },
+                RtBuffer { base: ti.gpu, row_stride: ti.row_stride, surface_stride: 0 },
+            ),
         };
         let mut rt = RgbRenderTarget {
             writeback_mode: WritebackMode::COMPAT,
