@@ -9,7 +9,7 @@ board and, since the Force_Disable stop, comes down: `display down: 0`**
 (board session 7, 2026-12-01, origin/main 19ad0c3c4, which carries
 vi95-force-disable-fix as 2c46ac282; "Session 7" below; records
 `20261201-1844-triangle-19ad0c3c` and `20261201-1846-gl_test-panel-19ad0c3c`
-under `records/verdin-imx95/`, gitignored). Up to session 6 (d6a14ec3) it
+under `records/verdin-imx95/`, gitignored). Session 9 (2026-12-01, origin/main 6be494d5) repeated both runs with the same result; its records `20261201-2200-triangle-6be494d5` and `20261201-2200-gl_test-panel-6be494d5` pass `tools/cts/imx95-redact-check.py --check`. Up to session 6 (d6a14ec3) it
 did not come down. The rest of this paragraph and the next ones are that
 history. First seen 2026-11-27, main 70a3f06f, images started from U-Boot
 with `ext4load` and `go` (records `20261127-1520-triangle-70a3f06f` and
