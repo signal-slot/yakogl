@@ -218,6 +218,10 @@ path_scopes() {
   # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
   # reached by an edit of the document alone, and no other tools row is.
   docs/es2-cts-failures.md) echo "docs ctsdoc" ;;
+  # The AM62P family table and the not-pass list it counts (added together in
+  # c35b3702) are read by the row that runs check-gles3-failures-doc.py on them
+  # (es3doc); a docs-only edit of either is checked by that row.
+  docs/es3-cts-failures.md | docs/es3/am62p-gles3-notpass.tsv) echo "docs es3doc" ;;
   # The i.MX8MP glmark2 by-eye note's verdict table (the 33 verdicts) is linted
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
@@ -4335,6 +4339,8 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope tools ctsdoc
   step "tools   es2-cts-failures.md's Mali block equals the tally of its slices" \
     python3 -I tools/cts/mali-deqp-tally.py --check-doc docs/es2-cts-failures.md --log tools/cts/log
+  scope tools es3doc
+  step "tools   es3-cts-failures.md agrees with the AM62P not-pass triage" python3 -I tools/cts/check-gles3-failures-doc.py
   scope tools
   # The Mali glmark2 build recipe (--dry-run on stubs), the tally of a run
   # directory and the symbol check of glmark2-es2 against the panthor-gles

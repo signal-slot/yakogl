@@ -251,6 +251,12 @@ want website/data.js "docs onecommit"
 want docs/release/checklist.md "docs onecommit"
 want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
+# c35b3702 changed these two paths (git show --name-only c35b3702): the AM62P
+# family table and the not-pass list. Both are read by the row that runs
+# check-gles3-failures-doc.py on the live document, which they must reach; with
+# the docs scope alone its own gate passed and main went red (2026-11-30).
+want docs/es3-cts-failures.md "docs es3doc"
+want docs/es3/am62p-gles3-notpass.tsv "docs es3doc"
 # the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
@@ -303,6 +309,10 @@ same "es2-cts-failures.md: the shared rows and its block check" "$(rows 'plan|ga
 tools   es2-cts-failures.md's Mali block equals the tally of its slices" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
+# c35b3702: the diff of that commit selects the row that checks the document.
+out=$(plan "docs/es3-cts-failures.md
+docs/es3/am62p-gles3-notpass.tsv")
+expect "c35b3702: the es3-cts-failures.md check row is reached" "^plan  tools   es3-cts-failures.md agrees with the AM62P not-pass triage" "$out"
 out=$(plan src/v3d/job.rs)
 expect "v3d: its clippy row" '^plan  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 expect "v3d: its image" '^plan  zephyr  rpi4 ' "$out"
