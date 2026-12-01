@@ -443,3 +443,11 @@ producer writes, wraps and drops as (c) says):
 task comes out once and in order, `fw_drops` 0; the same producer without
 the read index drops); `hwperf_off_writes_nothing`. The drain test in
 `fwinit.rs` now expects `RIdx` at the write index.
+
+Fix: the reader's minimum hardware-data size is 56 bytes
+(`MIN_HW_DATA_SIZE`, `RGX_HWPERF_HW_DATA` up to `ui32KickEndTime`,
+`rgx_hwperf_common.h:636-667`), not 60. The firmware's TA/3D packets on the
+AM62P board (session am62p-hwperf-board) carry 56 bytes of hardware data,
+so every drain reported `tasks=0`. `hw_data_of_56_bytes_counts_as_a_task`
+pins it (a 56-byte packet pair is one task; 48 bytes is still `BadSize`).
+Follows 064010026; host-tested only.
