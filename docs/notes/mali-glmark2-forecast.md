@@ -43,13 +43,19 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `14a8225c1` (main, 2026-11-29; `tests/mali_glmark2_corpus.rs` over the corpus, 69 shaders, 52 compile, 31 programs link, equal to `tests/fixtures/mali_glmark2_verdicts.txt`, and equal to those at `5a24fedb`; host only, glmark2 `22c527cb`,
-`GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> mali`,
-all 33 scenes), then moved by plan #367's lower-train-3 (made on main `61b58efbd`, measured again on `5b63925e1`,
-2026-11-30): rows 7, 8, 10, 21, 22 and 24 below are the fixture's lines
-after it, checked with `tests/mali_glmark2_corpus.rs` against a corpus
-generated at that commit (69 shaders, 57 compile, 36 of 36 pairs link; the
-harness run with the Mali library was not repeated). `clean` = every shader compiles; that says nothing about the
+Re-measured at `129b0f57f` (the integration tip: lower-train-3 landed,
+2026-11-30; host only, glmark2 `22c527cb`), with
+`tests/mali_glmark2_corpus.rs` over a corpus generated at that commit
+(`GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> powervr`;
+the shader texts are GPU-independent and the powervr pass holds every entry —
+the Mali harness run was not repeated, as it was not at lower-train-3
+itself). The
+test prints **69 shaders, 57 compiled; 36 pairs tried, 36 linked; 24 of 33
+scenes compile-clean: [0, 1, 2, 3, 4, 5, 6, 9, 10, 12, 13, 14, 15, 16, 17,
+18, 19, 25, 26, 27, 28, 29, 30, 31]**, equal to
+`tests/fixtures/mali_glmark2_verdicts.txt`. The rows below are that fixture:
+lower-train-3's lines (`61b58efbd`, measured at `5b63925e1`), none of which
+moved here, none moved back. `clean` = every shader compiles; that says nothing about the
 picture. The codes are section 2's. A stage gives its first refusal only.
 
 | # | scene | verdict | first refusal per shader |
@@ -101,6 +107,46 @@ Order of scenes unblocked (greedy, arithmetic of the table, not a
 measurement): `TEX_MULTI` 11, 24 (26 clean); `FRAGCOLOR_LANE` 7, 23 (28);
 `FS_OPERAND` 8 and, with `FRAGCOLOR_LANE`, 20 (30); `ALGEBRAIC_FORM` 21 (31);
 `LOOP_FP16` 32 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
+
+**Gone.** At `129b0f57f` the six codes are the corpus's whole refusal set:
+every other family the forecast of `95f20610` named compiles its glmark2
+shaders or stops at one of these. `ARITH_CONST` (lower-arith-const
+`420ea31e4`), the vertex `ARITH` and `FMA` of conditionals, function and loop
+(lower-vs-arith), `CONST_FOLD`, the `-0.0` fold (lower-const-fold), the
+fragment `ARITH` of the lit and blur kernels (lower-fs-arith), `TEX_COORD`
+and jellyfish `8ee5`'s `FRAGCOLOR_LANE` (lower-texcoord-lane `5244a7f57`),
+`TEX_VERTEX` `18bc` (lower-tex-vertex `80403eba6`), `FAU_PAGE`
+(lower-fau-page `443c62f5d`), `INT_VALUE` and the counted vertex loops
+(lower-int-loops `011bade01`, lower-ideas `17a30a209`, lower-train-2
+`a27396fa0`), `FRAGCOORD_FP16` (lower-fragcoord16 `989699406`), and the
+look-up, `849c` and `NONFINITE_CONST` refusals (lower-fma `ceebd3aee`,
+lower-nonfinite-const `d9b4a26d7` with its train).
+
+**The prototypes at lower-train-2's base `13259474`**, each with its item.
+`CONTROL_FLOW` is gone as a refusal: no glmark2 shader stops on an `if`
+first, and the corpus's one real branch — a fragment branch on a varying
+lane around a texture look-up — is lowered by lower-train-3
+(`docs/notes/mali-varying-branch.md`) (proto-control-flow). `LOCALS` is
+gone: `MAX_LOCALS` is 256 since lower-locals `74308a712` and the most a
+glmark2 shader uses is 195 (terrain fs `1637`, its calls inlined)
+(proto-locals). The varying link rules are gone: none of glmark2's 48
+`<vs>+<fs>` pairs is refused at link once both stages compile
+(proto-link-rules); at this tip the corpus tries the 36 whose two stages
+compile and all 36 link. The int loops are not a first refusal either, but
+the family is not empty: two defects — a rewritten index ladder losing the
+front end's exact widths, and a loop node's `origin` read as the operation
+it belongs to — make an unrolled loop compile differently from its
+hand-unrolled body, behind `1aca` of 20 and `4d26` of 22; with the fix
+(proto-int-loop, a part of lower-train-4) each stops where its body stops
+(`1aca` at `FS_OPERAND`), and its two-pass loop forms compile with words
+other than Mesa's (a colour's z and w lanes paired where Mesa keeps two
+scalar `FMA.v2f16`), a cause no glmark2 shader reaches yet. Vertex shaders:
+`08a2` is the only one left refused (proto-vs-left) — a constant product
+whose fp32 form lower-train-3 folds (`gm2_cprod_4`) while `08a2` itself
+refuses in its 16-bit tree (`medium_build`), the guard plan #387 narrows
+(`mali-constprod-lowering.md` section 9.1, `mali-vscprod-lowering.md`).
+Behind the `FS_OPERAND`s of `fea0` and `c565` lower-train-3 left
+`CMP_PAIR` (reference `gm2_nonfin_5`) with no lowering item of its own.
 
 ## 3. What the host harness shows past the compiler
 
