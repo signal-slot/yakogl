@@ -57,12 +57,18 @@ host count, not a board measurement):
   blended into the same target (one tile-in). Each pass ends with its copy
   back: 3 RS jobs a frame more, and the same kicks, waits, `finish()` calls,
   CPU copies and depth resolves as off.
-- **shadow and refract**: nothing changes. Their offscreen depth is a depth
-  texture the next pass samples, so it is not private to the pixel engine
-  (`ds_cache::pe_private`) and no draw qualifies; the window's draws do not
-  either. W4 and W5 cannot speed these two scenes up; session A measures
-  terrain's gain only, and theirs has to come from depth-sample-gc
-  (`gc-depth-sample.md`).
+- **shadow and refract**: their offscreen depth is a depth texture the next
+  pass samples, so it is not private to the pixel engine
+  (`ds_cache::pe_private`) and no shadow draw qualifies; the window's draws
+  do not either. Since W12a's no-colour arm (`backend::depth_only_tiled`,
+  `ds_cache::depth_only_tiled_ok`), shadow's depth pass, which has no colour
+  target, draws into a super-tiled depth surface with early depth, and the
+  window's draws sample it in place in dtpu modes 1 and 4
+  (`depth_sample::tiled_view_binding`): one early-depth draw a frame more,
+  no RS job, kick or wait. Refract's distance pass has a colour target, so
+  nothing changes there; its gain has to come from depth-sample-gc
+  (`gc-depth-sample.md`). The texture unit reading a PE-written super-tiled
+  D24S8 surface with the MMU off is W12's open board question.
 
 Where the code differs from the design below:
 

@@ -279,6 +279,29 @@ pub fn pe_private(gl: &GlesDraw, scale: u32) -> bool {
         && [gl.depth_id, gl.stencil_id].iter().all(|id| id & (TEXTURE | WINDOW) == 0)
 }
 
+/// May the depth buffer of this draw, a depth-only pass, be laid out
+/// `SuperTiled` (W12a's no-colour arm, docs/notes/gc-tiled-wire.md; glmark2
+/// shadow's depth pass)? No colour surface (`target_gpu` 0: the pixel engine
+/// is given the dummy surface with no components, `ensure_no_colour_surface`
+/// in backend.rs), scale 1, a depth plane, neither plane the window's (bit
+/// 31), and no stencil plane but the depth object's own.
+///
+/// Unlike [`pe_private`] (which a draw into a tiled colour shadow needs, and
+/// which stays as it is), a depth texture (bit 30) and depth texels the CPU
+/// wrote are allowed: every CPU path reads and writes a `SuperTiled` surface
+/// through `layout::offset` ([`seed_depth`], [`resolve_depth`],
+/// [`copy_plane`]), and the texture unit samples it super-tiled
+/// (depth_sample.rs, [`depth_view_layout`]). The backend asks this only with
+/// `gc_tiled_rt` on (`backend::depth_only_tiled`).
+pub fn depth_only_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
+    const WINDOW: u32 = 1 << 31;
+    scale == 1
+        && gl.target_gpu == 0
+        && gl.depth_id != 0
+        && (gl.stencil_id == 0 || gl.stencil_id == gl.depth_id)
+        && [gl.depth_id, gl.stencil_id].iter().all(|id| id & WINDOW == 0)
+}
+
 /// What [`select`] made current.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Selected {
@@ -717,11 +740,10 @@ fn convert_plane(
 ///
 /// A `SuperTiled` surface (W12a groundwork) takes each texel at its place
 /// there (`layout::offset`, the offsets `depth_format::write_super_tiled`
-/// writes, with the same rounding: `depth_unorm24`). No caller reaches that
-/// today: texels come only with `GlesDraw::depth_texels`, and a draw that
-/// carries them is not `pe_private` (above), the condition every
-/// `SuperTiled` surface was selected under (src/vivante/backend.rs:744 and
-/// :3374); a surface of a key keeps its layout while a plane is live.
+/// writes, with the same rounding: `depth_unorm24`). Texels come only with
+/// `GlesDraw::depth_texels`, which a `pe_private` draw (above) never carries;
+/// with `gc_tiled_rt` on, a depth-only pass into a depth texture
+/// ([`depth_only_tiled_ok`]) can bring them to a `SuperTiled` surface.
 fn seed_depth(
     c: &mut Cache,
     slot: usize,
@@ -816,13 +838,13 @@ fn seed_depth(
 ///
 /// A `SuperTiled` surface (W12a groundwork) is read through
 /// `depth_format::read_super_tiled`: the same floats, bit for bit, as the
-/// linear read of the same words (tests/gc_depth_resolve.rs). Only a
-/// surface whose objects carry neither bit 30 (texture) nor bit 31 (window)
-/// leaves `Linear` (`pe_private`, required at src/vivante/backend.rs:744 for
-/// the `SuperTiled` of src/vivante/backend.rs:3374, both behind
-/// `tiled_rt_on()`): with `gc_tiled_rt` off no surface reaches this path.
+/// linear read of the same words (tests/gc_depth_resolve.rs). A surface
+/// leaves `Linear` only behind `tiled_rt_on()`: a `pe_private` one under a
+/// tiled colour shadow, or a depth-only pass's ([`depth_only_tiled_ok`]);
+/// with `gc_tiled_rt` off no surface reaches this path.
 /// With it on, a depth texture's resolve (`ds_object_id(.., true)` at
-/// src/gl/texture.rs:738, bit 30) still never does; an ES 3.0 depth blit
+/// src/gl/texture.rs:738, bit 30) does when a depth-only pass drew it
+/// super-tiled ([`depth_only_tiled_ok`]); an ES 3.0 depth blit
 /// from a renderbuffer (src/gl/blit.rs:1035, bit 30 clear) does, and until
 /// W12a was answered 1 (nothing read). Any other layout answers 1.
 ///
@@ -1254,6 +1276,26 @@ pub fn depth_view_gen(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32
         e.used_by = kick;
     }
     Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.key.depth_gen))
+}
+
+/// [`depth_view`] in either layout the texture unit can sample, with the
+/// layout last: `Linear` (what [`depth_view`] answers) or `SuperTiled` (a
+/// depth-only pass's surface with `gc_tiled_rt` on, [`depth_only_tiled_ok`]).
+/// `None` for no live single-sampled depth plane of `id`, or another layout.
+pub fn depth_view_layout(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, Layout)> {
+    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
+    let e = cache()
+        .entries
+        .iter_mut()
+        .flatten()
+        .find(|e| id != 0 && mine(e.key.plane(DEPTH)) && e.planes[DEPTH].is_live())?;
+    if !matches!(e.layout, Layout::Linear | Layout::SuperTiled) {
+        return None;
+    }
+    if kick != 0 {
+        e.used_by = kick;
+    }
+    Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.layout))
 }
 
 /// Keep the clear values of a surface that is let go.

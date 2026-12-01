@@ -143,9 +143,13 @@ tools/cts/x2-glmark2-scenes.sh --commit origin/main --conf CONFIG_GLMARK2_GC_TIL
 
 The per-scene expectations from the host profile stay in
 `imx8mp-glmark2-cpu.md` ("Slow scenes on the board"). On the host the knob
-changes only terrain's streams (`tests/gc_scene_kicks_tiled_rt.rs`;
-`gc-tiled-wire.md`, "Status"): shadow and refract render the same streams
-off and on, so session A's on run of those two is a control, not a gain.
+changes terrain's streams and, since W12a's no-colour arm, shadow's depth
+pass (a super-tiled depth surface with early depth, sampled in place;
+`tests/gc_scene_kicks_tiled_rt.rs`; `gc-tiled-wire.md`, "Status"). Refract
+renders the same streams off and on, so session A's on run of it is a
+control, not a gain; shadow's on run is also the first board answer to
+W12's question (the texture unit reading a PE-written super-tiled depth
+surface with the MMU off).
 
 ## Stop, 2026-11-21 (plan #355)
 

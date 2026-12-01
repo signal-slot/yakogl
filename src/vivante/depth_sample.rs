@@ -146,17 +146,49 @@ fn view(id: u32, kick: u32) -> Option<DepthView> {
     Some(DepthView { gpu, stride, rows })
 }
 
+/// The live depth plane of GL object `id` when its surface is `SuperTiled`
+/// (a depth-only pass's with `gc_tiled_rt` on, `ds_cache::depth_only_tiled_ok`);
+/// `kick` != 0 keeps the surface until that kick completed. Only a depth
+/// texture's id (bit 30, `gl::context::ds_object_id(.., true)`) is answered:
+/// a renderbuffer cannot be sampled, and the super-tiled plane of one (a
+/// `pe_private` draw's under a tiled colour shadow) stays refused, as
+/// tests/gc_depth_view_tiled_rt.rs pins.
+fn tiled_view(id: u32, kick: u32) -> Option<DepthView> {
+    const TEXTURE: u32 = 1 << 30;
+    if id & TEXTURE == 0 {
+        return None;
+    }
+    match super::ds_cache::depth_view_layout(id, super::backend::GC_DEPTH_GUARD_BYTES, kick)? {
+        (gpu, stride, rows, Layout::SuperTiled) => Some(DepthView { gpu, stride, rows }),
+        _ => None,
+    }
+}
+
+/// Does mode `mode` sample a super-tiled depth surface in place
+/// ([`tiled_view_binding`])? The D24X8 modes, 1 and 4 (the product default);
+/// the raw view (2) reads row-linear bytes and mode 3 copies a linear surface.
+fn samples_tiled(mode: i32) -> bool {
+    matches!(mode, DEPTH_TPU_D24X8 | DEPTH_TPU_D24X8_FLUSH)
+}
+
 /// `crate::backend::samples_rendered_depth`'s GC answer: no in mode 0 (the
 /// CPU resolve, set by the knob only); otherwise yes when `id`'s depth plane is Live here,
 /// single-sampled, and covers `w` x `h`. In mode 3 the RS copy must also be
 /// possible: a surface [`copy_bytes`] takes and its buffer in the pool (made
 /// now, so a refused shape or no memory leaves the draw on the CPU resolve).
+/// In modes 1 and 4 a `SuperTiled` plane answers yes too when the texture
+/// unit can address it ([`tiled_view_binding`]); in modes 2 and 3 it is left
+/// to the CPU resolve, which reads that layout.
 /// No wait and no CPU access of the surface.
 pub fn gc_depth_sampled(id: u32, w: u32, h: u32) -> bool {
     match mode() {
         DEPTH_TPU_OFF => false,
         DEPTH_TPU_RSCOPY => id != 0 && copy_ready(id, w, h),
-        _ => id != 0 && view(id, 0).is_some_and(|v| v.covers(w, h)),
+        m => {
+            id != 0
+                && (view(id, 0).is_some_and(|v| v.covers(w, h))
+                    || samples_tiled(m) && tiled_view(id, 0).is_some_and(|v| v.covers(w, h) && shape_ok(&v)))
+        }
     }
 }
 
@@ -258,6 +290,26 @@ pub fn binding(t: &GlesTextureBind, kick: u32) -> Result<GlesTextureBind, i32> {
         return copy_binding_live(t, kick);
     }
     let v = view(t.depth_id, kick);
+    if v.is_none() && samples_tiled(mode) {
+        if let Some(tv) = tiled_view(t.depth_id, kick) {
+            let b = tiled_view_binding(t, Some(tv));
+            match &b {
+                Ok(_) => crate::glog_once!(
+                    "vivante: dtpu mode {mode}: a {}x{} depth texture sampled from its super-tiled depth surface (stride {})",
+                    t.width,
+                    t.height,
+                    tv.stride
+                ),
+                Err(_) => crate::glog_once!(
+                    "vivante: dtpu mode {mode}: a {}x{} depth texture with a depth compare (op {}), a swizzle the view cannot keep, or a super-tiled surface it does not fit; the draw is refused",
+                    t.width,
+                    t.height,
+                    t.compare_op
+                ),
+            }
+            return b;
+        }
+    }
     let b = view_binding(t, mode, v);
     match (&b, v) {
         (Ok(_), Some(v)) => crate::glog_once!(
@@ -674,6 +726,19 @@ pub fn copy_binding(t: &GlesTextureBind, v: Option<DepthView>, copy: Option<u64>
     copy_sampler_words(t, &v, copy)?;
     let b = view_binding(t, DEPTH_TPU_D24X8, Some(v))?;
     Ok(GlesTextureBind { format: GC_TEXFMT_DEPTH_COPY, base_gpu: copy, ..b })
+}
+
+/// The binding `emit_slot` describes in modes 1 and 4 instead of `t` when
+/// its depth plane lies in a `SuperTiled` surface `v` (a depth-only pass's
+/// with `gc_tiled_rt` on, W12a's no-colour arm): the surface itself sampled
+/// as Mesa samples its own depth resource, D24X8 with TILED addressing and
+/// HALIGN SUPER_TILED ([`copy_sampler_words`] at `v.gpu`; the class
+/// [`GC_TEXFMT_DEPTH_COPY`], whose descriptor `texture::build_descriptor`
+/// writes so). The pixel engine wrote the surface super-tiled
+/// (`PE_DEPTH_CONFIG` SUPER_TILED), the layout of an RS copy (b).1 makes, so
+/// no copy is needed. The refusals are [`copy_binding`]'s.
+pub fn tiled_view_binding(t: &GlesTextureBind, v: Option<DepthView>) -> Result<GlesTextureBind, i32> {
+    copy_binding(t, v, v.map(|v| v.gpu))
 }
 
 /// [`binding`] in mode 3: the live buffer of `t.depth_id` at its surface's
@@ -1116,5 +1181,37 @@ mod guard_tests {
         }
         #[cfg(not(feature = "test-knobs"))]
         assert!(!gc_depth_sampled((1 << 30) | 1, 64, 64), "no live surface: the CPU resolve");
+    }
+
+    /// W12a's no-colour arm: a depth texture whose plane lies in a
+    /// super-tiled surface is sampled from that surface itself, D24X8 with
+    /// TILED addressing and HALIGN SUPER_TILED at the surface's own address
+    /// (no copy), the (R, R, R, 1) of mode 1, and every texel addressed
+    /// where `layout::offset` puts the PE's super-tiled word. Mode 2's raw
+    /// bytes and mode 3's copy do not sample it; a compare and a surface the
+    /// texture does not fit are refused as for the view.
+    #[test]
+    fn a_super_tiled_depth_surface_is_sampled_in_place() {
+        let t = depth_texture(NO_COMPARE, [0; 4]);
+        let b = tiled_view_binding(&t, Some(SURFACE)).expect("the in-place binding");
+        assert_eq!(b.format, GC_TEXFMT_DEPTH_COPY);
+        assert_eq!(b.base_gpu, SURFACE.gpu, "the surface itself, no copy");
+        assert_eq!(b.stride_texels * 4, SURFACE.stride);
+        assert_eq!((b.depth_luminance, b.no_alpha, b.mip_levels, b.depth_id), (1, 1, 1, 0));
+        let sw = copy_sampler_words(&t, &SURFACE, SURFACE.gpu).unwrap();
+        assert_eq!(sw.layout(), Some(Layout::SuperTiled));
+        assert_eq!(sw.lod0, SURFACE.gpu);
+        assert_eq!(sw.linear_stride, SURFACE.stride);
+        for (x, y) in [(0, 0), (3, 0), (4, 0), (0, 4), (17, 9), (63, 63)] {
+            let want = SURFACE.gpu + layout::offset(Layout::SuperTiled, x, y, 4, SURFACE.stride) as u64;
+            assert_eq!(sw.texel_addr(x, y), Some(want), "texel ({x}, {y})");
+        }
+        assert!(samples_tiled(DEPTH_TPU_D24X8) && samples_tiled(DEPTH_TPU_D24X8_FLUSH));
+        assert!(!samples_tiled(DEPTH_TPU_RAW8888) && !samples_tiled(DEPTH_TPU_RSCOPY) && !samples_tiled(DEPTH_TPU_OFF));
+
+        assert_eq!(tiled_view_binding(&depth_texture(FIXED | 1, [0; 4]), Some(SURFACE)).err(), Some(-ENOTSUP));
+        assert_eq!(tiled_view_binding(&t, None).err(), Some(-ENOTSUP));
+        let small = DepthView { rows: 32, ..SURFACE };
+        assert_eq!(tiled_view_binding(&t, Some(small)).err(), Some(-ENOTSUP), "64 rows do not fit 32");
     }
 }
