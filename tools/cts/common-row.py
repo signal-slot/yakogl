@@ -15,7 +15,11 @@ speed and pictures come from a glmark2-pages.txt (`tools/board.sh imx8mp gm ...
 pictures`, `gm-lines`) found in the GM run directory, in RECORD, or in
 RECORD's parent; its score, GL errors and gl_test count come from INDEX.txt.
 The board is read from the path (records/<board>/...) or --board (am62p, pi4,
-imx8mp); the commit (sha8) from the directory name common-<sha8>.
+imx8mp, x2); the commit (sha8) from the directory name common-<sha8>.
+The Armadillo-X2 (records/x2/...) is its own board: its row is made only from records whose
+runs say `boot: uboot-mmc` (x2-common.sh --own) or `boot=uboot-mmc` on the verdict line; a
+kexec-dev or unrecorded boot is refused (exit 2). Its pictures use the imx8mp column (same GPU).
+An X2 record under records/imx8mp stays the Verdin's stand-in, unchanged.
 
 It prints (a) a verdict block ending in one line 'VERDICT: pass' or 'VERDICT:
 fail <reasons>', (b) the RESULTS.md 'Common set' row, (c) the README table
@@ -38,15 +42,17 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BOARDS = {"am62p": "AM62P", "imx8mp": "i.MX8MP", "pi4": "Pi 4"}
+BOARDS = {"am62p": "AM62P", "imx8mp": "i.MX8MP", "pi4": "Pi 4", "x2": "Armadillo-X2"}
+X2_BOOT = "uboot-mmc"  # the only boot form an X2 row may come from (the support gate); kexec-dev is development
 SLOW = ("terrain", "shadow", "refract")
 WANT_SCENES = 33
 RUN_RE = re.compile(r"^(\d{8})-(\d{4})-(GM|GT)-([0-9a-f]{8}|probe)$")
-CITE_RE = re.compile(r"records/(am62p|pi4|imx8mp)/\d{8}-\d{4}-[A-Za-z0-9._-]+-[0-9a-f]{8}/?$")
+CITE_RE = re.compile(r"records/(am62p|pi4|imx8mp|x2)/\d{8}-\d{4}-[A-Za-z0-9._-]+-[0-9a-f]{8}/?$")
 
 
 def load_tally():
@@ -93,6 +99,28 @@ def index_verdict(rundir):
     return v.get("verdict"), v.get("resets"), text
 
 
+def run_boot(rundir):
+    """the boot form a run directory records: 'boot: <form>' (x2-common.sh --own, board.sh's INDEX.txt)
+    or boot=<form> on the verdict line; None when it says nothing"""
+    for n in ("meta.txt", "INDEX.txt"):
+        t = rd(os.path.join(rundir, n)) or ""
+        m = re.search(r"^boot: (\S+)", t, re.M) or re.search(r"^verdict: .*?\bboot=(\S+)", t, re.M)
+        if m:
+            return m.group(1)
+    return None
+
+
+def x2_boot_form(record, runs):
+    """the X2's boot form of a record, or ValueError: only uboot-mmc gives a row"""
+    for lab in ("GM", "GT"):
+        f = run_boot(runs[lab])
+        if f != X2_BOOT:
+            raise ValueError("%s: no row for the Armadillo-X2: the %s run's boot is %s, only %s gives a row "
+                             "(kexec-dev runs are development runs, never rows)" % (
+                                 rel(record), lab, f if f else "not recorded", X2_BOOT))
+    return X2_BOOT
+
+
 def fmt_ms(v):
     return "%.2f" % v
 
@@ -114,6 +142,8 @@ def analyse(record, board, ct, cite=None):
             raise ValueError("%s has no %s run directory" % (rel(record), lab))
     d = {"board": board, "sha8": sha8, "record": record, "fails": [], "notes": [],
          "gm": runs["GM"], "gt": runs["GT"]}
+    if board == "x2":
+        d["boot"] = x2_boot_form(record, runs)
     date = RUN_RE.match(os.path.basename(runs["GM"])).group(1)
     d["date"] = "%s-%s-%s" % (date[:4], date[4:6], date[6:])
     fails = d["fails"]
@@ -189,7 +219,7 @@ def analyse(record, board, ct, cite=None):
 
     # ---- pictures
     table = ct.read_picture_table()
-    judged = ct.judge_pictures(ct.glmark2_pictures(text), table, board)
+    judged = ct.judge_pictures(ct.glmark2_pictures(text), table, "imx8mp" if board == "x2" else board)  # the X2 has the GC7000UL: the imx8mp column
     d["pic"] = {}
     if judged is None:
         d["pic_states"] = {}
@@ -281,12 +311,13 @@ def results_row(d):
     gm += "; **%s**; %s" % (slow_text(d), ptxt)
     gt = "%s (GT `%s`, `verdict=%s`)" % (gt_text(d), rel(d["record"]) + "/" + os.path.basename(d["gt"]) + "/",
                                          d["gt_verdict"])
-    return "| %s | %s | %s | %s |" % (BOARDS[d["board_key"]], gm, gt, d["resets"] if d["resets"] is not None else "absent")
+    name = BOARDS[d["board_key"]] + (" (%s)" % d["boot"] if d.get("boot") else "")
+    return "| %s | %s | %s | %s |" % (name, gm, gt, d["resets"] if d["resets"] is not None else "absent")
 
 
 def readme_cell(d):
     return "| %s | %s (main `%s`, %s) |" % (
-        {"am62p": "AM62P", "pi4": "Raspberry Pi 4", "imx8mp": "i.MX8MP"}[d["board_key"]], d["score"], d["sha8"], d["date"])
+        {"am62p": "AM62P", "pi4": "Raspberry Pi 4", "imx8mp": "i.MX8MP", "x2": "Armadillo-X2"}[d["board_key"]], d["score"], d["sha8"], d["date"])
 
 
 def js(v):
@@ -334,7 +365,7 @@ def verdict_block(d):
          "glmark2 score: %s; GM verdict=%s, resets %s" % (d["score"], d["gm_verdict"], d["resets"]),
          "gl_test: %s; GT verdict=%s" % (gt_text(d), d["gt_verdict"]),
          "pictures (glmark2-pictures.txt column %s): %s" % (
-             d["board_key"], ", ".join("%s %d" % kvp for kvp in sorted(pics.items())) or "none")]
+             "imx8mp" if d["board_key"] == "x2" else d["board_key"], ", ".join("%s %d" % kvp for kvp in sorted(pics.items())) or "none")]
     for s in d["mismatch"]:
         L.append("  picture mismatch: %s: %s" % (s, d["pic"][s][1]))
     L.append("recorded, not judged: " + slow_text(d))
@@ -357,7 +388,7 @@ def render(record, board=None, cite=None):
     if key is None:
         key = next((p for p in parts if p in BOARDS), None)
     if key not in BOARDS:
-        raise ValueError("the board is not in the path (records/<board>/...): pass --board am62p|pi4|imx8mp")
+        raise ValueError("the board is not in the path (records/<board>/...): pass --board am62p|pi4|imx8mp|x2")
     d = analyse(record, key, ct, cite)
     d["board_key"] = key
     out = [verdict_block(d), "",
@@ -368,7 +399,7 @@ def render(record, board=None, cite=None):
 
 
 # ---------------------------------------------------------------- self test
-def synth(root, board, sha8, scenes=33, gl_error=False, name="common"):
+def synth(root, board, sha8, scenes=33, gl_error=False, name="common", boot=None):
     base = os.path.join(root, "records", board, "20261125-1200-%s-%s" % (name, sha8)
                         if name != "common" else "common-%s" % sha8)
     gm = os.path.join(base, "20261125-1200-GM-aaaaaaaa")
@@ -378,7 +409,7 @@ def synth(root, board, sha8, scenes=33, gl_error=False, name="common"):
     ref = {}
     for line in open(os.path.join(HERE, "glmark2-pictures.txt"), encoding="utf-8"):
         p = [x.strip() for x in line.rstrip("\n").split(" | ", 2)]
-        if len(p) == 3 and p[0] == board:
+        if len(p) == 3 and p[0] == ("imx8mp" if board == "x2" else board):
             ref[p[1]] = p[2]
     infos = list(ref)[:WANT_SCENES]
     assert len(infos) == WANT_SCENES, "glmark2-pictures.txt has %d scenes for %s" % (len(ref), board)
@@ -403,7 +434,7 @@ def synth(root, board, sha8, scenes=33, gl_error=False, name="common"):
         with open(os.path.join(d, "meta.txt"), "w") as f:
             f.write("name=x\n")
         with open(os.path.join(d, "INDEX.txt"), "w") as f:
-            f.write("verdict: %s\nrecords:\n  GLMARK2 score 468 status 0 (ok) scenes ran 33 failed 0 unsupported 0\n" % v)
+            f.write(("boot: %s (own)\n" % boot if boot else "") + "verdict: %s\nrecords:\n  GLMARK2 score 468 status 0 (ok) scenes ran 33 failed 0 unsupported 0\n" % v)
     with open(os.path.join(gt, "console.txt"), "w") as f:
         f.write("gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; 0 skipped)\n")
     return base
@@ -478,6 +509,20 @@ def self_test():
         o6, _ = render(b6)
         check("i.MX8MP record", "VERDICT: pass" in o6 and "49 of 49 run passed, 1 skipped" in o6
               and "terrain 250.00 ms (4 FPS)" in o6, o6)
+        # the Armadillo-X2: its own row from uboot-mmc, refused from kexec-dev or an unrecorded boot
+        o7, d7 = render(synth(root, "x2", "00000072", name="x2u", boot="uboot-mmc"))
+        row7 = next((l for l in o7.split("\n") if l.startswith("| Armadillo-X2")), "")
+        check("x2 uboot-mmc row", "VERDICT: pass" in o7 and "uboot-mmc" in row7 and "Armadillo-X2" in row7, o7)
+        check("x2 data.js key", '"glmark2.x2"' in o7)
+        for form, sh in (("kexec-dev", "00000081"), (None, "00000082")):
+            try:
+                render(synth(root, "x2", sh, name="x2k", boot=form))
+                check("x2 %s refused" % form, False, "rendered")
+            except ValueError as e:
+                check("x2 %s refused" % form, "no row for the Armadillo-X2" in str(e), str(e))
+        cli = subprocess.run([sys.executable, os.path.abspath(__file__), synth(root, "x2", "00000091", name="x2c",
+                              boot="kexec-dev")], capture_output=True, text=True)
+        check("x2 kexec-dev exit status", cli.returncode != 0 and "kexec-dev" in cli.stderr, cli.returncode)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     if fails:
