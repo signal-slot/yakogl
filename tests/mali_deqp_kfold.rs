@@ -62,6 +62,12 @@ const LOWERED: &[&str] = &[
     "k4_reflect_vec3_fs",
     "k4_refract_float_fs",
     "k4_refract_vec4_fs",
+    /* K2 (mali-train-4): a product of negated literals, or a negated
+     * literal times a product of literals, is the front end's constant
+     * (glsl.rs `Tree::const_product`) */
+    "k2_chain_conv_combined",
+    "k2_chain_swizzle_fs",
+    "k2_neglit_expr_vs",
 ];
 
 /// The references that compile with other words than Mesa's: fix C's
@@ -75,12 +81,10 @@ const REFUSED: &[(&str, &str)] = &[
     /* past the cycle (plan #402 fix-irindex), at the three-factor
      * product's operand form */
     ("c_conv74_fs", TEXT_OPERAND),
-    ("k2_chain_cond_vs", TEXT_CONST),
-    ("k2_chain_conv_combined", TEXT_CONST),
-    ("k2_chain_swizzle_fs", TEXT_CONST),
-    ("k2_neglit_conv_fs", TEXT_CONST),
-    ("k2_neglit_expr_vs", TEXT_CONST),
-    ("k2_neglit_texture_fs", TEXT_CONST),
+    /* past K2's fold (plan #387 mali-train-4): the next text */
+    ("k2_chain_cond_vs", TEXT_ARITH),
+    ("k2_neglit_conv_fs", TEXT_OPERAND),
+    ("k2_neglit_texture_fs", TEXT_ARITH),
     ("k2_neglit_trig_vs", TEXT_CONST),
     ("k5_acos_highp_vec4_vs", TEXT_FMA),
     ("k5_asin_mediump_vs", TEXT_FMA),
@@ -91,6 +95,7 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
+const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
 const TEXT_NONFINITE: &str =
@@ -173,14 +178,12 @@ fn k2_chain_cond_vs() {
 /// `shaders.random.scalar_conversion.combined.20`: `float(61.75) *
 /// float(0.5) * -0.25`; Mesa's fragment program is a constant colour.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_chain_conv_combined() {
     mali_ref::assert_matches("deqp_kfold_k2_chain_conv_combined");
 }
 
 /// `shaders.random.swizzle.fragment.2`: `const float f = 16.0 * 0.25 * -0.25`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_chain_swizzle_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_chain_swizzle_fs");
 }
@@ -194,7 +197,6 @@ fn k2_neglit_conv_fs() {
 
 /// `shaders.random.basic_expression.vertex.42`: `(-8.0 * -1.5)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k2_neglit_expr_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_expr_vs");
 }

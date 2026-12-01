@@ -181,12 +181,24 @@ impl<'s> Pass<'_, '_, 's> {
         if depth > MAX_DEPTH {
             return false;
         }
-        self.m.nodes_of(r).iter().all(|nd| match *nd {
+        let nodes = self.m.nodes_of(r);
+        nodes.iter().enumerate().all(|(j, nd)| match *nd {
             IrNode::Instr(id) => {
                 if self.need.get(id.0 as usize) != Some(&false) {
                     return false;
                 }
                 match self.m.instr(id) {
+                    /* a local stored to itself (`gl_FragColor =
+                     * gl_FragColor;`, the load just before the store)
+                     * changes nothing (deqp_constprod_chainlit_fs) */
+                    Some(&IrOp::StoreLocal { local, index: None, src, .. })
+                        if src.swizzle == crate::shaderc::online::ir::SWIZZLE_IDENTITY
+                            && j > 0
+                            && nodes[j - 1] == IrNode::Instr(crate::shaderc::online::ir::InstrId(src.val.0))
+                            && matches!(self.m.def(src.val), Some(&IrOp::LoadLocal { local: l, index: None, .. }) if l == local) =>
+                    {
+                        true
+                    }
                     Some(&IrOp::StoreLocal { local, .. }) => live.locals.get(local.0 as usize) == Some(&false),
                     Some(&IrOp::StoreOutput { slot, .. }) => out_bit(slot).is_some_and(|b| live.outs & (1 << b) == 0),
                     Some(IrOp::Discard) | None => false,
