@@ -2032,11 +2032,22 @@ impl<'s> Fs<'s> {
         }
     }
 
+    /// The node equal to `nd` that `nir_opt_cse` replaces it by: one in
+    /// the current block or a block dominating it. An equal node of a block
+    /// that does not dominate the current one is no source: a kept loop's
+    /// body does not dominate its exit, so `fract(3.0 * d)` after the loop
+    /// is not the body's (gm2_intloop_uniform_fs; plan #367 lower-train-4,
+    /// docs/notes/mali-loop-fp16.md).
+    fn cse_node(&self, nd: &NirNode) -> Option<usize> {
+        let cur = self.nir.cur;
+        (0..self.nir.n).find(|&i| self.nir.nodes[i] == *nd && self.nir.dominates(self.nir.block[i], cur))
+    }
+
     /// A scalar 16-bit node, CSE'd (`nir_opt_cse`), made by IR instruction
     /// `at`.
     fn node(&mut self, op: Alu, src: [Val; 3], at: usize) -> Result<Val, MaliError> {
         let nd = NirNode { kind: Kind::Alu(op), src, bits: 16, width: 1 };
-        if let Some(i) = self.nir.nodes[..self.nir.n].iter().position(|x| *x == nd) {
+        if let Some(i) = self.cse_node(&nd) {
             return Ok(Val::Lane(i as u16, 0));
         }
         let id = self.nir.push_node(nd)?;
@@ -3306,7 +3317,7 @@ impl<'s> Fs<'s> {
     /// CSE'd (`nir_opt_cse`), made by IR instruction `at`.
     fn int32(&mut self, op: Alu, src: [Val; 3], at: usize) -> Result<Val, MaliError> {
         let nd = NirNode { kind: Kind::Alu(op), src, bits: 32, width: 1 };
-        if let Some(i) = self.nir.nodes[..self.nir.n].iter().position(|x| *x == nd) {
+        if let Some(i) = self.cse_node(&nd) {
             return Ok(Val::Lane(i as u16, 0));
         }
         let id = self.nir.push_node(nd)?;
@@ -4071,7 +4082,7 @@ impl<'s> Fs<'s> {
     /// lanes), CSE'd (`nir_opt_cse`), made by IR instruction `at`.
     fn node16(&mut self, op: Alu, src: [Val; 3], width: u8, at: usize) -> Result<Val, MaliError> {
         let nd = NirNode { kind: Kind::Alu(op), src, bits: 16, width };
-        if let Some(i) = self.nir.nodes[..self.nir.n].iter().position(|x| *x == nd) {
+        if let Some(i) = self.cse_node(&nd) {
             return Ok(Val::Lane(i as u16, 0));
         }
         let id = self.nir.push_node(nd)?;
@@ -7111,11 +7122,14 @@ fn walk_kept_loop(
             /* a lone fp16 lane carried: one 16-bit phi of one lane, a
              * constant before the loop its fp16 bits (deqp_loops_fs_float_uni's
              * `mediump float ndx = 0.05`, `IADD_IMM.i32.reconverge r2, 0x0,
-             * #0x2A66`). Another source (a computed lane: glmark2 loop's
-             * fragment shader 3678, gm2_intloop_uniform_fs, `U16_TO_U32`
-             * copies, plan #367's) has no reference here */
+             * #0x2A66`), a computed fp16 lane itself (glmark2 loop's fragment
+             * shader 3678: the `f2f16` of the highp head, `FADD.f32 r0.h0,
+             * r0^, 0x0.neg`, the phi's register; gm2_mploop_1,
+             * gm2_intloop_uniform_fs; docs/notes/mali-loop-fp16.md). A 32-bit
+             * source of a 16-bit phi has no reference */
             let v = match v {
                 Val::Const(k) if bits == 16 => Val::Const(u32::from(mesa_fold::f32_to_f16(f32::from_bits(k)))),
+                Val::Lane(n, _) if bits == 16 && f.nir.nodes[n as usize].bits == 16 => v,
                 _ if bits == 16 => return Err(MaliError::LoopMediump),
                 _ => v,
             };

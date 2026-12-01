@@ -93,5 +93,5 @@
 30 loop:vertex-steps=5:fragment-steps=5:fragment-loop=false vs 3cb0: ok
 31 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false fs c7ea: ok
 31 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false vs 3cb0: ok
-32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true fs 3678: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
+32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true fs 3678: ok
 32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true vs 3cb0: ok
