@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Pins setup-gate-host.sh --check's lines for the Pi 5 rows' inputs: aarch64
-# gcc, dtc, V3D_SHC and ZEPHYR_SDK_INSTALL_DIR, present and missing, with a
-# fake PATH and environment. Nothing is installed; only --check runs.
+# gcc, dtc, V3D_SHC, MESA_V3D_TREE's libraries and ZEPHYR_SDK_INSTALL_DIR,
+# present and missing, with a fake PATH and environment. Nothing is installed; only --check runs.
 set -u
 # The host's locale must not reach the checked children: with LC_ALL naming
 # a locale the host has not installed, every bash child prints a setlocale
@@ -58,6 +58,23 @@ mkdir -p "$t/tree/build-v3d/src/broadcom"
 cp "$t/shc" "$t/tree/build-v3d/src/broadcom/v3d_shc"
 tr=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
 want "shc via MESA_V3D_TREE" '^ok +V3D_SHC .*v3d_shc' "$tr"
+# a built tree without libbroadcom_cle.a: a warn line that says missing and
+# names the library and its ninja command (never ok, never counted unless
+# GATE_FULL_RUN=1); with every library, ok; unset MESA_V3D_TREE, no line
+want "tree without cle" '^warn +MESA_V3D_TREE_libs +missing:.* src/broadcom/cle/libbroadcom_cle.a .*ninja -C .*/build-v3d .*src/broadcom/cle/libbroadcom_cle.a' "$tr"
+checks=$((checks + 1))
+if printf '%s\n' "$tr" | grep -Eq '^(ok|missing) +MESA_V3D_TREE_libs'; then echo "FAIL tree without cle reported ok or counted"; fails=$((fails + 1)); fi
+trf=$(run "$t/hide" MESA_V3D_TREE="$t/tree" GATE_FULL_RUN=1)
+want "tree without cle, GATE_FULL_RUN=1 is missing" '^missing +MESA_V3D_TREE_libs +missing:.*libbroadcom_cle.a' "$trf"
+mkdir -p "$t/tree/build-v3d/src/broadcom/cle" "$t/tree/build-v3d/src/util"
+for l in src/broadcom/libbroadcom_v3d.a src/broadcom/libv3d_neon.a src/util/libmesa_util.a; do : >"$t/tree/build-v3d/$l"; done
+tr1=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
+want "tree lacking only cle names only cle" '^warn +MESA_V3D_TREE_libs +missing: src/broadcom/cle/libbroadcom_cle.a in ' "$tr1"
+: >"$t/tree/build-v3d/src/broadcom/cle/libbroadcom_cle.a"
+tr2=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
+want "tree with every library" '^ok +MESA_V3D_TREE_libs ' "$tr2"
+checks=$((checks + 1))
+if printf '%s\n' "$mi" | grep -Eq 'MESA_V3D_TREE_libs'; then echo "FAIL unset MESA_V3D_TREE printed a libs line"; fails=$((fails + 1)); fi
 e0=$(run "$t/hide")
 want "etna unset is a gap" '^warn +MESA_ETNA_TREE +missing: unset: .*mesa-etna-build.sh' "$e0"
 checks=$((checks + 1))

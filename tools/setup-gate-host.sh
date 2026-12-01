@@ -86,6 +86,10 @@
 # shaderc71_deqp_programs): unset, the layout supplies them (each row is a
 # gap without its corpus); set, the value must hold the entry's marker
 # (a .test file of the library, the harvest's index.tsv).
+# --check also reports the Mesa libraries the v3d rows link from a
+# MESA_V3D_TREE's build-v3d (libbroadcom_cle.a among them, which the v3d_shc
+# target does not build): a `warn` line saying missing with the ninja command,
+# `missing` with GATE_FULL_RUN=1; nothing when MESA_V3D_TREE is unset.
 # --check also reports MESA_ETNA_TREE (the ST Vivante gate rows' Mesa 26.2.1
 # etna tree, issues #7, #1281): ok only when tools/vivante/mesa-etna-build.sh
 # --check accepts it, else a `warn` gap line with the build hint, never ok.
@@ -434,6 +438,32 @@ check_v3d_shc() {
   else
     line warn V3D_SHC "missing: no executable v3d_shc (V3D_SHC or MESA_V3D_TREE): build it in a Mesa 26.2.1 tree and export V3D_SHC (tools/v3d/README.md, Set up once: ninja -C build-v3d src/broadcom/v3d_shc); the gltest_mesa71 row would gap"
   fi
+}
+
+# MESA_V3D_TREE's libraries: the v3d rows of tools/check.sh (job_check) and
+# tools/v3d/check71.d (job71, tex71, triangle71, tiling71, gltest_mesa71)
+# link these from build-v3d when MESA_V3D_TREE names a built tree.
+# libbroadcom_cle.a is not a dependency of the v3d_shc target, so a tree built
+# with only `ninja -C build-v3d src/broadcom/v3d_shc` lacks it and those rows
+# fail to link (the full gate on 4cf4a19a). Reported like V3D_SHC: a `warn`
+# line whose text says missing (never ok, never counted, so the CI job's
+# --check step is unaffected), `missing` with GATE_FULL_RUN=1 like the disk
+# lines. Unset MESA_V3D_TREE (the vendored reference build) and a tree
+# without build-v3d (gate_exports unsets it, the rows gap) print nothing.
+V3D_TREE_LIBS="src/broadcom/libbroadcom_v3d.a src/broadcom/cle/libbroadcom_cle.a src/broadcom/libv3d_neon.a src/util/libmesa_util.a"
+check_v3d_tree_libs() {
+  local tree=${MESA_V3D_TREE:-} l lack="" bad=warn
+  [ -n "$tree" ] && [ -d "$tree/build-v3d" ] || return 0
+  tree=${tree%/}
+  for l in $V3D_TREE_LIBS; do
+    [ -f "$tree/build-v3d/$l" ] || lack="$lack $l"
+  done
+  if [ -z "$lack" ]; then
+    line ok MESA_V3D_TREE_libs "$tree/build-v3d"
+    return
+  fi
+  [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
+  line "$bad" MESA_V3D_TREE_libs "missing:$lack in $tree/build-v3d: build them with ninja -C $tree/build-v3d$lack (tools/v3d/README.md, Set up once); the v3d job_check and check71 rows would fail to link"
 }
 
 # MESA_ETNA_TREE: the Mesa 26.2.1 etnaviv tree of the ST Vivante gate rows
@@ -791,6 +821,7 @@ run_checks() {
   check_aarch64_gcc
   check_zephyr_sdk
   check_v3d_shc
+  check_v3d_tree_libs
   check_mesa_etna_tree
   check_pkgconfig
   check_mali_csffw
