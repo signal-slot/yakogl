@@ -3156,9 +3156,9 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
     --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
     --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
-step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.rs)" \
+step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,life,order,sizes,zs}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
-    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
+    --test es3_msaa_mali_clear --test es3_msaa_mali_life --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
 # tests/mali_glmark2_program_switch.rs, left out above for its unused-import
 # warning (a test row fails on a warning); the import is gone now. mali_locals
 # still has no row: it is one of the three files cov-run-mali saw fail.
