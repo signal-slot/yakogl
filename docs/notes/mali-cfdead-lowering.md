@@ -44,6 +44,9 @@ What it does, and where it stops short of section 5:
   `deqp_ctrlres_vs_nested_long` shows that Mesa's program has such a value
   where the dead `if` stood (`h + 0.001` before the `1.25 + m` written
   ahead of its second use), an order with no rule here.
+- Later commits of the train add: a local stored to itself is no write
+  (K2's `deqp_constprod_chainlit_fs`), and a loop none of whose stores is
+  read after it is deleted whole (loops2 LP1, `*_only_continue`).
 - `nir.rs` `Nir::alu` folds `fadd(#a, fadd(b, #c))`
   (nir_opt_algebraic.py:2410), which `deqp_ctrlflow_vs_statement_side`
   needs once its `if` is gone.
