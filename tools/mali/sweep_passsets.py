@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Mechanical check of the T6 sweep PASS sets and of corpus-verdicts.txt.
 
-    python3 -I tools/mali/sweep_passsets.py [--require <case,case,...>] [--delta] <LOG_DIR>
+    python3 -I tools/mali/sweep_passsets.py [--require <case,case,...>] [--delta]
+                [--dates FILE] [--host-fixed FILE] <LOG_DIR>
     python3 -I tools/mali/sweep_passsets.py corpus <OLD_REV> [<NEW_REV>]
 
 Sets mode. Each record is a directory of LOG_DIR, laid out like
@@ -24,10 +25,26 @@ A record's PASS set is the cases that PASS in every one of its sweep logs.
 A record that holds several sessions (an ours/ and a tip/ours/, several sweep
 pairs) is therefore the intersection over all of them, not its final pair:
 lenient, as a case must pass everywhere to count. The records are ordered by
-the date in their name, then by the commit that first added them. The newest
+the date in their name (`YYYY-MM-DD-...`), then by the commit that first added
+them. A record whose name carries no day (`2026-11-t6-sweep336`) takes its
+date and time from tools/mali/sweep-record-dates.txt (`<record> <YYYY-MM-DD>
+[<HH:MM>]`, the run's date in the record's README.md); such a record without a
+line there cannot be ordered and is an error (exit 2), since its name would
+sort after every day of its month (docs/notes/mali-sweep-shrink.md). The newest
 record's PASS set must contain that of every earlier record: exit 1 and the
 missing cases are named otherwise. A log whose PASS count differs from its
 summary line is an error (exit 2).
+
+A case the newest record lacks because the compiler regressed, which a later
+commit fixed on the host, has a line in tools/mali/sweep-host-fixed.txt:
+`<record> <case> <test file>`, the record that lacks it and the host test
+that pins the fix against its Mesa reference. Such a case is printed as
+`HOST-FIXED case N: ...` and is not a SHRINK of that record. The line counts
+only while that record is the newest: the next board record must PASS the
+case itself. A line is an error (exit 2) when its test file does not exist or
+when the case is PASS in the record it names. --require is not relaxed by it.
+--dates and --host-fixed name other files than the two under tools/mali (the
+self-tests).
 
 --require 8,28,...  each named case must PASS in every sweep log of the newest
 record: exit 1 and one `REQUIRED case N: ...` line per failing case and log,
@@ -51,6 +68,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 CORPUS = "tools/mali/corpus-verdicts.txt"
 SKIP_DIRS = {"base", "baseline", "main", "first", "mesa", "no-helpers", "dropped",
              "in-place", "stride"}
@@ -58,6 +76,50 @@ LOG_SUFFIXES = (".log", ".verdicts.txt")
 VERDICT = re.compile(r"^panthor-gltest: verdict case (\d+) \S+: (\S+)", re.M)
 VERDICT_LINE = re.compile(r"^panthor-gltest: verdict case (\d+) .*$", re.M)
 SUMMARY = re.compile(r"^panthor-gltest: (\d+) case\(s\) run: (.*)$", re.M)
+RECORD_DATES = os.path.join(HERE, "sweep-record-dates.txt")
+DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:-|$)")
+DATE_LINE = re.compile(r"^(\S+)\s+(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\s*$")
+
+
+def read_record_dates(path=RECORD_DATES):
+    """{record name: (date, time or '')} of sweep-record-dates.txt."""
+    dates = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                m = DATE_LINE.match(line)
+                if m and not line.startswith("#"):
+                    dates[m.group(1)] = (m.group(2), m.group(3) or "")
+    except OSError:
+        pass
+    return dates
+
+
+HOST_FIXED = os.path.join(HERE, "sweep-host-fixed.txt")
+FIXED_LINE = re.compile(r"^(\S+)\s+(\d+)\s+(\S+)\s*$")
+
+
+def read_host_fixed(path=HOST_FIXED):
+    """{record name: {case: test file}} of sweep-host-fixed.txt."""
+    fixed = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                m = FIXED_LINE.match(line)
+                if m and not line.startswith("#"):
+                    fixed.setdefault(m.group(1), {})[int(m.group(2))] = m.group(3)
+    except OSError:
+        pass
+    return fixed
+
+
+def record_date(name, dates):
+    """(date, time) a record is ordered by: the day in its name, else its
+    line of sweep-record-dates.txt; None when it has neither."""
+    m = DATED.match(name)
+    if m:
+        return m.group(1), ""
+    return dates.get(name)
 
 
 def parse_log(text):
@@ -163,8 +225,12 @@ def added_time(record):
         return 0
 
 
-def sets_mode(root, required=None, want_delta=False):
+def sets_mode(root, required=None, want_delta=False, dates=None, host_fixed=None):
     problems = []
+    if dates is None:
+        dates = read_record_dates()
+    if host_fixed is None:
+        host_fixed = read_host_fixed()
     per_record = []
     for name in sorted(os.listdir(root)):
         path = os.path.join(root, name)
@@ -175,7 +241,12 @@ def sets_mode(root, required=None, want_delta=False):
     for name, path, logs in per_record:
         s, sweeps = record_passset(logs, full, problems)
         if s is not None:
-            records.append((name[:10], added_time(path), name, s, sweeps))
+            when = record_date(name, dates)
+            if when is None:
+                problems.append("%s: no day in the record's name and no line in %s: "
+                                "it cannot be ordered" % (name, os.path.basename(RECORD_DATES)))
+                when = (name[:10], "")
+            records.append((when, added_time(path), name, s, sweeps))
     records.sort(key=lambda r: (r[0], r[1], r[2]))
     if not records:
         print("sweep_passsets: no sweep record under %s" % root)
@@ -183,9 +254,25 @@ def sets_mode(root, required=None, want_delta=False):
     for _, _, name, s, sweeps in records:
         print("%-32s %3d PASS (%d sweep log(s))" % (name, len(s), len(sweeps)))
     newest = records[-1]
+    # the cases the newest record lacks that a later commit fixed on the host
+    fixed = {}
+    for case, test in sorted(host_fixed.get(newest[2], {}).items()):
+        if case in newest[3]:
+            problems.append("%s: case %d is PASS in %s: drop its line" %
+                            (os.path.basename(HOST_FIXED), case, newest[2]))
+        elif not os.path.isfile(os.path.join(REPO, test)):
+            problems.append("%s: case %d of %s names %s, which does not exist" %
+                            (os.path.basename(HOST_FIXED), case, newest[2], test))
+        else:
+            fixed[case] = test
+    for case, test in sorted(fixed.items()):
+        if any(case in s for _, _, _, s, _ in records[:-1]):
+            print("HOST-FIXED case %d: %s; fixed on the host since (%s), "
+                  "the next board record must PASS it"
+                  % (case, record_line(newest[4], case), test))
     bad = 0
     for _, _, name, s, _ in records[:-1]:
-        missing = sorted(s - newest[3])
+        missing = sorted(s - newest[3] - set(fixed))
         if missing:
             bad += 1
             print("SHRINK %s has %d PASS case(s) the newest (%s) lacks: %s"
@@ -262,11 +349,16 @@ def main(argv):
     if argv[:1] == ["corpus"] and 2 <= len(argv) <= 3:
         return corpus_mode(argv[1], argv[2] if len(argv) == 3 else None)
     required, want_delta, rest = None, False, []
+    dates = host_fixed = None
     args = list(argv)
     while args:
         a = args.pop(0)
         if a == "--delta":
             want_delta = True
+        elif a == "--dates" and args:
+            dates = read_record_dates(args.pop(0))
+        elif a == "--host-fixed" and args:
+            host_fixed = read_host_fixed(args.pop(0))
         elif a == "--require" and args:
             try:
                 required = [int(x) for x in args.pop(0).split(",") if x.strip()]
@@ -276,7 +368,7 @@ def main(argv):
         else:
             rest.append(a)
     if len(rest) == 1 and rest[0] != "corpus":
-        return sets_mode(rest[0], required, want_delta)
+        return sets_mode(rest[0], required, want_delta, dates, host_fixed)
     print(__doc__)
     return 2
 

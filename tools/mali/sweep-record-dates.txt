@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The run date of each sweep record under tools/cts/log whose directory name
+# carries no day, read by tools/mali/sweep_passsets.py to order the records:
+#   <record> <YYYY-MM-DD> [<HH:MM> UTC]
+# The date and time are those the record's README.md gives for its runs. A
+# record named <YYYY-MM-DD>-... needs no line. A sweep record with no day in
+# its name and no line here is an error of sweep_passsets.py (exit 2): by its
+# name alone it would sort after every day of its month and be taken for the
+# newest record (docs/notes/mali-sweep-shrink.md).
+2026-11-t6-sweep336 2026-11-12 00:46
+2026-11-t6-sweep-1a22bd38 2026-11-12 03:52
