@@ -4379,7 +4379,254 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope samples pvr vivante v3d
   step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
   scope tools
-  # Every self-test no row names. At `b72adb59c` (2026-11-16), 53 of the 94
+  # Every self-test that no row above or below names has a row here, named by
+  # its path: its own TMPDIR and no board variables (selftest_row), under the
+  # scope of its own path (the tools scope where the path reaches every row),
+  # which tools/check_scope_selftest.sh checks of each row. In path order; a
+  # `scope` line where the scope changes. Until this list (plan #386) these
+  # were the rows of the loop below, with the same names in the same order. A
+  # self-test that gets a row of its own elsewhere leaves this list: two
+  # selftest_row rows of one path share its TMPDIR.
+  scope drivers
+  step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh
+  step "tools   driver/tools/uboot-t6/console-check-selftest.sh" selftest_row driver/tools/uboot-t6/console-check-selftest.sh
+  step "tools   driver/tools/uboot-t6/preflight-selftest.sh" selftest_row driver/tools/uboot-t6/preflight-selftest.sh
+  scope tools
+  step "tools   tools/board_session_selftest.sh" selftest_row tools/board_session_selftest.sh
+  step "tools   tools/board_stm32mp2_standalone_selftest.sh" selftest_row tools/board_stm32mp2_standalone_selftest.sh
+  step "tools   tools/board_stm32mp2_uboot_selftest.sh" selftest_row tools/board_stm32mp2_uboot_selftest.sh
+  step "tools   tools/check_live_tests_selftest.py" selftest_row tools/check_live_tests_selftest.py
+  step "tools   tools/check_selftests_selftest.sh" selftest_row tools/check_selftests_selftest.sh
+  step "tools   tools/cts/am62p-console-redact-selftest.sh" selftest_row tools/cts/am62p-console-redact-selftest.sh
+  step "tools   tools/cts/am62p-gles3-acceptance-selftest.sh" selftest_row tools/cts/am62p-gles3-acceptance-selftest.sh
+  step "tools   tools/cts/am62p-gles3-e2e-selftest.sh" selftest_row tools/cts/am62p-gles3-e2e-selftest.sh
+  step "tools   tools/cts/am62p-gles3-issues-selftest.sh" selftest_row tools/cts/am62p-gles3-issues-selftest.sh
+  step "tools   tools/cts/am62p-gles3-preflight-selftest.sh" selftest_row tools/cts/am62p-gles3-preflight-selftest.sh
+  step "tools   tools/cts/am62p-gles3-report-selftest.sh" selftest_row tools/cts/am62p-gles3-report-selftest.sh
+  step "tools   tools/cts/am62p-gles3-resplit-selftest.sh" selftest_row tools/cts/am62p-gles3-resplit-selftest.sh
+  step "tools   tools/cts/am62p-gltest-es3-verdicts-selftest.sh" selftest_row tools/cts/am62p-gltest-es3-verdicts-selftest.sh
+  step "tools   tools/cts/am62p-notpass-causes-selftest.sh" selftest_row tools/cts/am62p-notpass-causes-selftest.sh
+  step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
+  step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
+  step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
+  step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
+  step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
+  step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
+  step "tools   tools/cts/console-scan-selftest.sh" selftest_row tools/cts/console-scan-selftest.sh
+  step "tools   tools/cts/deqp-es2-programs-selftest.sh" selftest_row tools/cts/deqp-es2-programs-selftest.sh
+  step "tools   tools/cts/deqp-limits-tally-selftest.sh" selftest_row tools/cts/deqp-limits-tally-selftest.sh
+  step "tools   tools/cts/deqp-uart-tally-selftest.sh" selftest_row tools/cts/deqp-uart-tally-selftest.sh
+  step "tools   tools/cts/forcedpr-expected-selftest.sh" selftest_row tools/cts/forcedpr-expected-selftest.sh
+  step "tools   tools/cts/gles3-issue-drafts-selftest.sh" selftest_row tools/cts/gles3-issue-drafts-selftest.sh
+  step "tools   tools/cts/gles3-notpass-diff-selftest.sh" selftest_row tools/cts/gles3-notpass-diff-selftest.sh
+  step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
+  step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
+  step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
+  step "tools   tools/cts/gles3-status-section-selftest.sh" selftest_row tools/cts/gles3-status-section-selftest.sh
+  step "tools   tools/cts/glmark2-ms-selftest.sh" selftest_row tools/cts/glmark2-ms-selftest.sh
+  step "tools   tools/cts/glmark2-photo-probes-selftest.sh" selftest_row tools/cts/glmark2-photo-probes-selftest.sh
+  step "tools   tools/cts/glmark2-photo-tolerance-selftest.sh" selftest_row tools/cts/glmark2-photo-tolerance-selftest.sh
+  step "tools   tools/cts/glmark2-pictures-column-selftest.sh" selftest_row tools/cts/glmark2-pictures-column-selftest.sh
+  step "tools   tools/cts/host-deqp-compare-selftest.sh" selftest_row tools/cts/host-deqp-compare-selftest.sh
+  step "tools   tools/cts/imx8mp-dtpu-page-selftest.sh" selftest_row tools/cts/imx8mp-dtpu-page-selftest.sh
+  step "tools   tools/cts/imx8mp-es2-regress-selftest.sh" selftest_row tools/cts/imx8mp-es2-regress-selftest.sh
+  step "tools   tools/cts/imx8mp-es2-summary-selftest.sh" selftest_row tools/cts/imx8mp-es2-summary-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-board-selftest.sh" selftest_row tools/cts/imx8mp-gles3-board-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-causes-selftest.sh" selftest_row tools/cts/imx8mp-gles3-causes-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-x2class-selftest.sh" selftest_row tools/cts/imx8mp-gles3-x2class-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-accept-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-accept-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-issue-texts-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-judge-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-judge-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-lookedat-fill-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-lookedat-fill-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-note-fill-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-note-fill-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-pipeline-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-pipeline-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-record-check-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-record-check-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-session-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-session-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-uart-stats-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-uart-stats-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-wrongscene-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-wrongscene-selftest.sh
+  step "tools   tools/cts/imx8mp-gm-perf-selftest.sh" selftest_row tools/cts/imx8mp-gm-perf-selftest.sh
+  step "tools   tools/cts/imx95-deqp-images-selftest.sh" selftest_row tools/cts/imx95-deqp-images-selftest.sh
+  step "tools   tools/cts/imx95-g310-cause-selftest.sh" selftest_row tools/cts/imx95-g310-cause-selftest.sh
+  step "tools   tools/cts/imx95-gles2-accept-selftest.sh" selftest_row tools/cts/imx95-gles2-accept-selftest.sh
+  step "tools   tools/cts/imx95-gles2-analyze-selftest.sh" selftest_row tools/cts/imx95-gles2-analyze-selftest.sh
+  step "tools   tools/cts/imx95-redact-check-selftest.sh" selftest_row tools/cts/imx95-redact-check-selftest.sh
+  step "tools   tools/cts/imx95-rows-tsv-selftest.sh" selftest_row tools/cts/imx95-rows-tsv-selftest.sh
+  step "tools   tools/cts/imx95-t6-diff-selftest.sh" selftest_row tools/cts/imx95-t6-diff-selftest.sh
+  step "tools   tools/cts/imx95-uart-slice-selftest.sh" selftest_row tools/cts/imx95-uart-slice-selftest.sh
+  step "tools   tools/cts/imx95-uboot-row-selftest.sh" selftest_row tools/cts/imx95-uboot-row-selftest.sh
+  step "tools   tools/cts/mali-deqp-run-selftest.sh" selftest_row tools/cts/mali-deqp-run-selftest.sh
+  step "tools   tools/cts/mali-sweep-record-check-selftest.sh" selftest_row tools/cts/mali-sweep-record-check-selftest.sh
+  step "tools   tools/cts/mali-sweep-tally-selftest.sh" selftest_row tools/cts/mali-sweep-tally-selftest.sh
+  step "tools   tools/cts/mp2-deqp-compare-selftest.sh" selftest_row tools/cts/mp2-deqp-compare-selftest.sh
+  step "tools   tools/cts/mp2-display-record-selftest.sh" selftest_row tools/cts/mp2-display-record-selftest.sh
+  step "tools   tools/cts/mp2-glmark2-tally-selftest.sh" selftest_row tools/cts/mp2-glmark2-tally-selftest.sh
+  step "tools   tools/cts/mp2_capcheck_selftest.sh" selftest_row tools/cts/mp2_capcheck_selftest.sh
+  step "tools   tools/cts/mp2_case_times_selftest.sh" selftest_row tools/cts/mp2_case_times_selftest.sh
+  step "tools   tools/cts/mp2_deqp_patshards_selftest.sh" selftest_row tools/cts/mp2_deqp_patshards_selftest.sh
+  step "tools   tools/cts/mp2_deqp_results_selftest.sh" selftest_row tools/cts/mp2_deqp_results_selftest.sh
+  step "tools   tools/cts/mp2_deqp_shards_selftest.sh" selftest_row tools/cts/mp2_deqp_shards_selftest.sh
+  step "tools   tools/cts/mp2_deqp_slot_selftest.sh" selftest_row tools/cts/mp2_deqp_slot_selftest.sh
+  step "tools   tools/cts/mp2_deqp_sweep_selftest.sh" selftest_row tools/cts/mp2_deqp_sweep_selftest.sh
+  step "tools   tools/cts/mp2_gltest_diff_selftest.sh" selftest_row tools/cts/mp2_gltest_diff_selftest.sh
+  step "tools   tools/cts/mp2_gltest_shards_selftest.sh" selftest_row tools/cts/mp2_gltest_shards_selftest.sh
+  step "tools   tools/cts/mp2_group_resplit_selftest.sh" selftest_row tools/cts/mp2_group_resplit_selftest.sh
+  step "tools   tools/cts/mp2_log_redact_check_selftest.sh" selftest_row tools/cts/mp2_log_redact_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_c3_check_selftest.sh" selftest_row tools/cts/mp2_p9_c3_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_diff_selftest.sh" selftest_row tools/cts/mp2_p9_diff_selftest.sh
+  step "tools   tools/cts/mp2_p9_notes_check_selftest.sh" selftest_row tools/cts/mp2_p9_notes_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_record_check_selftest.sh" selftest_row tools/cts/mp2_p9_record_check_selftest.sh
+  step "tools   tools/cts/mrt4-verdict-selftest.sh" selftest_row tools/cts/mrt4-verdict-selftest.sh
+  step "tools   tools/cts/pi4-abort-causes-selftest.sh" selftest_row tools/cts/pi4-abort-causes-selftest.sh
+  step "tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh" selftest_row tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh
+  step "tools   tools/cts/pi4-gles3-resplit-selftest.sh" selftest_row tools/cts/pi4-gles3-resplit-selftest.sh
+  step "tools   tools/cts/pi4-session-readme-selftest.sh" selftest_row tools/cts/pi4-session-readme-selftest.sh
+  step "tools   tools/cts/pi4-tally-selftest.sh" selftest_row tools/cts/pi4-tally-selftest.sh
+  step "tools   tools/cts/pi5-gltest-verdicts-selftest.sh" selftest_row tools/cts/pi5-gltest-verdicts-selftest.sh
+  step "tools   tools/cts/pi5-images-selftest.sh" selftest_row tools/cts/pi5-images-selftest.sh
+  step "tools   tools/cts/pr-c2-check-selftest.sh" selftest_row tools/cts/pr-c2-check-selftest.sh
+  step "tools   tools/cts/pr-c3-check-selftest.sh" selftest_row tools/cts/pr-c3-check-selftest.sh
+  step "tools   tools/cts/pr-c7-check-selftest.sh" selftest_row tools/cts/pr-c7-check-selftest.sh
+  step "tools   tools/cts/pr-configs/selftest.sh" selftest_row tools/cts/pr-configs/selftest.sh
+  step "tools   tools/cts/pr-pin-audit-selftest.sh" selftest_row tools/cts/pr-pin-audit-selftest.sh
+  step "tools   tools/cts/pr-regress-selftest.sh" selftest_row tools/cts/pr-regress-selftest.sh
+  step "tools   tools/cts/pr-verdict-selftest.sh" selftest_row tools/cts/pr-verdict-selftest.sh
+  step "tools   tools/cts/pvr-cmd3d-decode-selftest.sh" selftest_row tools/cts/pvr-cmd3d-decode-selftest.sh
+  step "tools   tools/cts/pvr-fwtrace-pr-selftest.sh" selftest_row tools/cts/pvr-fwtrace-pr-selftest.sh
+  step "tools   tools/cts/readme-glmark2-verdicts-selftest.sh" selftest_row tools/cts/readme-glmark2-verdicts-selftest.sh
+  step "tools   tools/cts/t6-deqp-images-selftest.sh" selftest_row tools/cts/t6-deqp-images-selftest.sh
+  step "tools   tools/cts/t6-lease-transcript-selftest.sh" selftest_row tools/cts/t6-lease-transcript-selftest.sh
+  step "tools   tools/cts/t6-redact-check-selftest.sh" selftest_row tools/cts/t6-redact-check-selftest.sh
+  step "tools   tools/cts/t6-uboot-deqp-compare-selftest.sh" selftest_row tools/cts/t6-uboot-deqp-compare-selftest.sh
+  step "tools   tools/cts/t6-uboot-handover-summary-selftest.sh" selftest_row tools/cts/t6-uboot-handover-summary-selftest.sh
+  step "tools   tools/cts/t6-uboot-log-selftest.sh" selftest_row tools/cts/t6-uboot-log-selftest.sh
+  step "tools   tools/cts/t6-uboot-rows-selftest.sh" selftest_row tools/cts/t6-uboot-rows-selftest.sh
+  step "tools   tools/cts/testdata/am62p-gles3-merge/selftest.py" selftest_row tools/cts/testdata/am62p-gles3-merge/selftest.py
+  step "tools   tools/cts/testdata/check-tree-log/selftest.py" selftest_row tools/cts/testdata/check-tree-log/selftest.py
+  step "tools   tools/cts/tree-verdicts-check-selftest.sh" selftest_row tools/cts/tree-verdicts-check-selftest.sh
+  step "tools   tools/cts/x2-common-selftest.sh" selftest_row tools/cts/x2-common-selftest.sh
+  step "tools   tools/cts/x2-deqp-selftest.sh" selftest_row tools/cts/x2-deqp-selftest.sh
+  step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
+  step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
+  step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
+  step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
+  step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh
+  step "tools   tools/hostharness/terrain-records/compare_selftest.sh" selftest_row tools/hostharness/terrain-records/compare_selftest.sh
+  step "tools   tools/imx95_bbm_record_selftest.sh" selftest_row tools/imx95_bbm_record_selftest.sh
+  step "tools   tools/imx95_mkboot_selftest.py" selftest_row tools/imx95_mkboot_selftest.py
+  scope mali
+  step "tools   tools/mali/c4-check-selftest.sh" selftest_row tools/mali/c4-check-selftest.sh
+  step "tools   tools/mali/deqp-host-measure-selftest.sh" selftest_row tools/mali/deqp-host-measure-selftest.sh
+  step "tools   tools/mali/panthor/board-profile-selftest.sh" selftest_row tools/mali/panthor/board-profile-selftest.sh
+  step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
+  step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
+  step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  scope tools
+  step "tools   tools/mp2_dt_overlap_selftest.sh" selftest_row tools/mp2_dt_overlap_selftest.sh
+  step "tools   tools/mp2_qemu_check_selftest.sh" selftest_row tools/mp2_qemu_check_selftest.sh
+  step "tools   tools/mp2_tftp_preflight_selftest.sh" selftest_row tools/mp2_tftp_preflight_selftest.sh
+  step "tools   tools/mp2_uboot_redact_selftest.py" selftest_row tools/mp2_uboot_redact_selftest.py
+  step "tools   tools/mp2_uboot_session_preflight_selftest.sh" selftest_row tools/mp2_uboot_session_preflight_selftest.sh
+  step "tools   tools/mp2s_boot_manifest_selftest.py" selftest_row tools/mp2s_boot_manifest_selftest.py
+  step "tools   tools/mp2s_bootfs_check_selftest.py" selftest_row tools/mp2s_bootfs_check_selftest.py
+  step "tools   tools/mp2s_build_repro_selftest.sh" selftest_row tools/mp2s_build_repro_selftest.sh
+  step "tools   tools/mp2s_card_roundtrip_selftest.sh" selftest_row tools/mp2s_card_roundtrip_selftest.sh
+  step "tools   tools/mp2s_card_undo_selftest.sh" selftest_row tools/mp2s_card_undo_selftest.sh
+  step "tools   tools/mp2s_comeback_selftest.sh" selftest_row tools/mp2s_comeback_selftest.sh
+  step "tools   tools/mp2s_console_watch_selftest.py" selftest_row tools/mp2s_console_watch_selftest.py
+  step "tools   tools/mp2s_contract_check_selftest.sh" selftest_row tools/mp2s_contract_check_selftest.sh
+  step "tools   tools/mp2s_dispatch_transcript_selftest.py" selftest_row tools/mp2s_dispatch_transcript_selftest.py
+  step "tools   tools/mp2s_env_capacity_selftest.sh" selftest_row tools/mp2s_env_capacity_selftest.sh
+  step "tools   tools/mp2s_env_diff_selftest.sh" selftest_row tools/mp2s_env_diff_selftest.sh
+  step "tools   tools/mp2s_env_plan_selftest.sh" selftest_row tools/mp2s_env_plan_selftest.sh
+  step "tools   tools/mp2s_fakeboard_selftest.sh" selftest_row tools/mp2s_fakeboard_selftest.sh
+  step "tools   tools/mp2s_fixture_matrix_selftest.sh" selftest_row tools/mp2s_fixture_matrix_selftest.sh
+  step "tools   tools/mp2s_fwenv_check_selftest.py" selftest_row tools/mp2s_fwenv_check_selftest.py
+  step "tools   tools/mp2s_guard_selftest.sh" selftest_row tools/mp2s_guard_selftest.sh
+  step "tools   tools/mp2s_hush_lint_selftest.sh" selftest_row tools/mp2s_hush_lint_selftest.sh
+  step "tools   tools/mp2s_image_check_selftest.sh" selftest_row tools/mp2s_image_check_selftest.sh
+  step "tools   tools/mp2s_model_selftest.sh" selftest_row tools/mp2s_model_selftest.sh
+  step "tools   tools/mp2s_model_sim_diff_selftest.sh" selftest_row tools/mp2s_model_sim_diff_selftest.sh
+  step "tools   tools/mp2s_note_undo_selftest.sh" selftest_row tools/mp2s_note_undo_selftest.sh
+  step "tools   tools/mp2s_person_gate_selftest.py" selftest_row tools/mp2s_person_gate_selftest.py
+  step "tools   tools/mp2s_pipeline_selftest.py" selftest_row tools/mp2s_pipeline_selftest.py
+  step "tools   tools/mp2s_plan_model_selftest.sh" selftest_row tools/mp2s_plan_model_selftest.sh
+  step "tools   tools/mp2s_plan_sim_selftest.sh" selftest_row tools/mp2s_plan_sim_selftest.sh
+  step "tools   tools/mp2s_product_card_selftest.sh" selftest_row tools/mp2s_product_card_selftest.sh
+  step "tools   tools/mp2s_protect_scan_selftest.sh" selftest_row tools/mp2s_protect_scan_selftest.sh
+  step "tools   tools/mp2s_record_check_selftest.sh" selftest_row tools/mp2s_record_check_selftest.sh
+  step "tools   tools/mp2s_redact_check_selftest.sh" selftest_row tools/mp2s_redact_check_selftest.sh
+  step "tools   tools/mp2s_report_selftest.sh" selftest_row tools/mp2s_report_selftest.sh
+  step "tools   tools/mp2s_reset_reason_selftest.sh" selftest_row tools/mp2s_reset_reason_selftest.sh
+  step "tools   tools/mp2s_runner_transcript_selftest.sh" selftest_row tools/mp2s_runner_transcript_selftest.sh
+  step "tools   tools/mp2s_script_sim_selftest.sh" selftest_row tools/mp2s_script_sim_selftest.sh
+  step "tools   tools/mp2s_selftest_all_selftest.sh" selftest_row tools/mp2s_selftest_all_selftest.sh
+  step "tools   tools/mp2s_session_e2e_selftest.sh" selftest_row tools/mp2s_session_e2e_selftest.sh
+  step "tools   tools/mp2s_session_selftest.sh" selftest_row tools/mp2s_session_selftest.sh
+  step "tools   tools/mp2s_sim_qemu_diff_selftest.sh" selftest_row tools/mp2s_sim_qemu_diff_selftest.sh
+  step "tools   tools/mp2s_stage_selftest.py" selftest_row tools/mp2s_stage_selftest.py
+  step "tools   tools/mp2s_tree_redact_selftest.py" selftest_row tools/mp2s_tree_redact_selftest.py
+  step "tools   tools/mp2s_uimg_check_selftest.sh" selftest_row tools/mp2s_uimg_check_selftest.sh
+  step "tools   tools/mp2s_undo_order_selftest.sh" selftest_row tools/mp2s_undo_order_selftest.sh
+  step "tools   tools/mp2s_varname_check_selftest.sh" selftest_row tools/mp2s_varname_check_selftest.sh
+  step "tools   tools/mp2s_wdt_facts_check_selftest.sh" selftest_row tools/mp2s_wdt_facts_check_selftest.sh
+  step "tools   tools/mp2s_written_vars_selftest.sh" selftest_row tools/mp2s_written_vars_selftest.sh
+  scope samples
+  step "tools   tools/probes/rpi5_display/decode/decode_selftest.sh" selftest_row tools/probes/rpi5_display/decode/decode_selftest.sh
+  step "tools   tools/probes/rpi5_display/dump2png_selftest.sh" selftest_row tools/probes/rpi5_display/dump2png_selftest.sh
+  step "tools   tools/probes/rpi5_display/fwfb/selftest.sh" selftest_row tools/probes/rpi5_display/fwfb/selftest.sh
+  step "tools   tools/probes/rpi5_display/linux_ref_selftest.sh" selftest_row tools/probes/rpi5_display/linux_ref_selftest.sh
+  step "tools   tools/probes/rpi5_display/mboxdump/selftest.sh" selftest_row tools/probes/rpi5_display/mboxdump/selftest.sh
+  step "tools   tools/probes/rpi5_display/offsets_lint_selftest.sh" selftest_row tools/probes/rpi5_display/offsets_lint_selftest.sh
+  step "tools   tools/probes/rpi5_display/record_selftest.sh" selftest_row tools/probes/rpi5_display/record_selftest.sh
+  step "tools   tools/probes/rpi5_display/report_texts_selftest.sh" selftest_row tools/probes/rpi5_display/report_texts_selftest.sh
+  step "tools   tools/probes/rpi5_display/route_choice_selftest.sh" selftest_row tools/probes/rpi5_display/route_choice_selftest.sh
+  step "tools   tools/probes/rpi5_display/session/run_u3_selftest.sh" selftest_row tools/probes/rpi5_display/session/run_u3_selftest.sh
+  step "tools   tools/probes/rpi5_display/src/plane_match_selftest.sh" selftest_row tools/probes/rpi5_display/src/plane_match_selftest.sh
+  step "tools   tools/probes/rpi5_display/throttled_selftest.sh" selftest_row tools/probes/rpi5_display/throttled_selftest.sh
+  step "tools   tools/probes/rpi5_display/tryboot/render_selftest.sh" selftest_row tools/probes/rpi5_display/tryboot/render_selftest.sh
+  step "tools   tools/probes/rpi5_display/verdicts_selftest.sh" selftest_row tools/probes/rpi5_display/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/display_check/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/display_check/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/display_check/triangle_selftest.sh" selftest_row tools/probes/stm32mp257f_dk/display_check/triangle_selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/env_read/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/env_read/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/linux_display_dump/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/linux_display_dump/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/ramlog/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/ramlog/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/verdict/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/verdict/selftest.sh
+  step "tools   tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh" selftest_row tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh
+  step "tools   tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh" selftest_row tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh
+  scope tools
+  step "tools   tools/pvr-hwperf/decode_selftest.sh" selftest_row tools/pvr-hwperf/decode_selftest.sh
+  step "tools   tools/redact-diff-scan-selftest.sh" selftest_row tools/redact-diff-scan-selftest.sh
+  step "tools   tools/setup-gate-host_selftest.sh" selftest_row tools/setup-gate-host_selftest.sh
+  step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
+  scope v3d v3d71
+  step "tools   tools/v3d/check71_selftest.sh" selftest_row tools/v3d/check71_selftest.sh
+  scope tools
+  step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
+  scope vivante
+  step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
+  step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
+  step "tools   tools/vivante/mesa-etna-build_selftest.sh" selftest_row tools/vivante/mesa-etna-build_selftest.sh
+  step "tools   tools/vivante/resolve-asm-check-selftest.sh" selftest_row tools/vivante/resolve-asm-check-selftest.sh
+  scope tools
+  step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  # A self-test no row names yet (one a commit adds without a row; none on the
+  # tip that added the list above). At `b72adb59c` (2026-11-16), 53 of the 94
   # tracked self-tests were named by no row and by no self-test that runs
   # others (issue #6907): they passed when written and nothing ran them again,
   # so the tool under each could break with the gate green.
@@ -6055,6 +6302,24 @@ if [ "$QUICK" -eq 0 ]; then
     tests_row
   fi
 fi
+# The 7.1 back end's other host tests (plan #386), whose inputs are all in the
+# tree: the pins over tools/shaders, the in-tree dEQP repro shaders and
+# tools/mali/testdata (tree_corpus, deqp_repro, mali_testdata, limits,
+# count_bounds against Mesa's 7.1 counts), the Points and Lines variants
+# (prims), the 4.2-against-7.1 interpreter runs (fs_builtins, clamp), Err and
+# never a panic on malformed GLSL (malformed), byte-identical output on a
+# repeated compile (determinism), and the lints of the
+# known-uncompilable-v3d71*.txt lists and the Mesa 7.1 count tables (lists,
+# ref_tables). The "every tests/ target" row of this feature set runs them as
+# well; this row names them, so a change of the 7.1 back end, of a list or
+# table, or of one of these files reaches them by name.
+scope v3d v3d71 precompile mali
+step "test    $V3D_CONFIG (tests/shaderc71_{clamp,count_bounds,deqp_repro,determinism,fs_builtins,limits,lists,malformed,mali_testdata,prims,ref_tables,tree_corpus}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" \
+    --test shaderc71_clamp --test shaderc71_count_bounds --test shaderc71_deqp_repro \
+    --test shaderc71_determinism --test shaderc71_fs_builtins --test shaderc71_limits \
+    --test shaderc71_lists --test shaderc71_malformed --test shaderc71_mali_testdata \
+    --test shaderc71_prims --test shaderc71_ref_tables --test shaderc71_tree_corpus
 
 # driver/rust/src/soc/imx8mp/regs.rs is generated from NXP's BSD-3 hal_nxp
 # headers (tools/hal-nxp/gen_regs.py), never edited: regenerate and compare.
