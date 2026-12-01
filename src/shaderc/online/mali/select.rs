@@ -1283,6 +1283,12 @@ pub fn vs_variant(
             p.ins[k].src[1] = s;
         }
     }
+    /* the pass counters' values, which the scheduler looks past */
+    for &n in &vs.cap_nodes[..usize::from(vs.ncap)] {
+        if let Some(v) = lanes.get(usize::from(n)).and_then(|l| l[0].ssa_value()) {
+            p.cap.set(v);
+        }
+    }
     preloads(p)
 }
 

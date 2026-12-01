@@ -800,6 +800,12 @@ pub struct Nir<'s> {
     /// locations ([`build`]): a lane's fold that only the back end's
     /// scalarisation lets NIR make ([`vs_fmul`]) is not made.
     numbering_walk: bool,
+    /// The nodes of the pass counters of the kept vertex loops with jumps
+    /// ([`vs_kj_exit`]: each one's phi, its step and its compare with 0),
+    /// `ncap` of them: the scheduler places Mesa's instructions as if they
+    /// were not there (sched.rs `schedule_capped`, [`super::bir::Prog::cap`]).
+    pub cap_nodes: [u16; 3 * MAX_LOOPS],
+    pub ncap: u8,
     /// The walk made such a fold ([`vs_fmul`]).
     late_fold: bool,
     /// The nodes whose arithmetic is exact, one flag per node id: those an
@@ -1478,6 +1484,8 @@ impl<'s> Nir<'s> {
             nonuniform: scratch.alloc_filled(MAX_NODES, false).map_err(oom)?,
             uniform_load: scratch.alloc_filled(MAX_NODES, u16::MAX).map_err(oom)?,
             numbering_walk: false,
+            cap_nodes: [0; 3 * MAX_LOOPS],
+            ncap: 0,
             late_fold: false,
             exact: scratch.alloc_filled(MAX_NODES, false).map_err(oom)?,
             exact_build: false,
@@ -3926,6 +3934,54 @@ fn vs_fabs16(
     Ok(())
 }
 
+/// The operands of a mediump scalar sum `v` that Mesa computes at 16 bits
+/// before an `int()`: lane `c` of the float attribute load `n` (a mediump
+/// source, 32 bits) and the fp32 bits of the constant added to it, when
+/// every reader of the sum is an `f2i`. lower_precision narrows the
+/// attribute (`f2fmp`) and adds at 16 bits, and the conversion reads the
+/// fp16 sum: the dEQP loop cases' `mediump int one = int(a_one + 0.5)`
+/// (deqp_vsloop2_for_dyn_unconditional_continue: `FADD.f32 r0.h0, r0^,
+/// 0x0.neg`, `FADD.v2f16 r0, r0^.h00, 0x38000000.h11`, `F16_TO_S32.rtz r0,
+/// r0^.h0`; plan #402 lower-vsloop2). The constant must be exact at fp16.
+/// None for any other sum, which keeps the fp32 walk.
+fn vs_f2i_sum16(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    v: ValueId,
+    s: &[ir::Src; 3],
+) -> Result<Option<(u16, u8, u32)>, MaliError> {
+    let mut readers = 0;
+    let mut only = true;
+    for op in m.instrs.iter() {
+        let f2i = matches!(op, IrOp::Alu(AluOp::F2i, _));
+        op.for_each_src(|x| {
+            if x.val == v {
+                readers += 1;
+                only &= f2i;
+            }
+        });
+    }
+    if readers == 0 || !only {
+        return Ok(None);
+    }
+    for (a, b) in [(0, 1), (1, 0)] {
+        let (Val::Lane(n, c), Val::Const(k)) = (lane(w, s[a], 0), lane(w, s[b], 0)) else { continue };
+        if !matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { comps: 1, .. }, bits: 32, .. })
+            || !medium_src(vs, m, s[a])?
+        {
+            continue;
+        }
+        let f = f32::from_bits(k);
+        let h = crate::shaderc::online::mesa_fold::f32_to_f16(f);
+        if h == 0 || crate::shaderc::online::mesa_fold::f16_to_f32(h).to_bits() != k {
+            continue;
+        }
+        return Ok(Some((n, c, k)));
+    }
+    Ok(None)
+}
+
 /// A 16-bit node of one lane or two, CSE'd (`nir_opt_cse`).
 fn vs_node16w(vs: &mut Nir<'_>, op: Alu, src: [Val; 3], width: u8) -> Result<u16, MaliError> {
     let nd = NirNode { kind: Kind::Alu(op), src, bits: 16, width };
@@ -5844,11 +5900,14 @@ enum Step {
     /// [`Step::JLoop`].
     LoopEnd(u32),
     /// A loop of [`vs_put_jloop`]'s form, unrolled with its jumps: the
-    /// index of its [`Step::LoopEnd`]. Its body's steps follow.
-    JLoop(u32),
+    /// index of its [`Step::LoopEnd`], and its body (what a loop Mesa keeps
+    /// carries, [`vs_kept_begin`]). Its body's steps follow.
+    JLoop(u32, ir::Range),
     /// An `if` holding a `break` or `continue` in a [`Step::JLoop`] body,
-    /// whose condition folds in each pass: the index of its else side's
-    /// first step. Its then side follows, ended by a [`Step::JElse`].
+    /// whose condition folds in each pass of an unrolled loop (in a kept
+    /// one it is an exit test or a `continue`'s `if`, [`Kj`]): the index of
+    /// its else side's first step. Its then side follows, ended by a
+    /// [`Step::JElse`].
     JIf(ir::Src, u32),
     /// The end of a [`Step::JIf`]'s then side: the index after its else
     /// side.
@@ -5882,6 +5941,23 @@ fn vs_loop_shape(m: &Module<'_>, body: ir::Range) -> bool {
         }
     }
     head
+}
+
+/// The body of a loop as [`vs_loop_shape`] takes it: `body`, or `body` up to
+/// a `continue` that stands in it outside any `if` when that part has the
+/// form (plan #402 lower-vsloop2, docs/notes/mali-deqp-vsloop2.md S2-0).
+/// The front end lowers `continue` as a copy of the loop's step and the
+/// jump, so what follows the jump (the loop's own step) never runs, and a
+/// `continue` that ends a pass is no jump at all:
+/// deqp_vsloop2_for_dyn_unconditional_continue's `{ res = res.yzwx;
+/// continue; }` is Mesa's plain kept loop.
+fn vs_shape_body(m: &Module<'_>, body: ir::Range) -> Option<ir::Range> {
+    if vs_loop_shape(m, body) {
+        return Some(body);
+    }
+    let at = m.nodes_of(body).iter().position(|nd| *nd == IrNode::Continue)?;
+    let cut = ir::Range { first: body.first, len: at as u32 };
+    vs_loop_shape(m, cut).then_some(cut)
 }
 
 /// The steps [`vs_steps`] makes of a loop of [`vs_loop_shape`]'s form.
@@ -6074,8 +6150,9 @@ fn vs_put(steps: &mut [Step], k: &mut usize, s: Step) {
 /// lower-vsloop, docs/notes/mali-deqp-vsloop.md). Its body holds
 /// instructions, `break`, `continue`, `if`s and nested loops; an `if` that
 /// holds a jump is a [`Step::JIf`], whose condition must fold in each pass
-/// (one that does not is a loop Mesa keeps, refused where the walk meets
-/// it); another `if` is flattened as at the top ([`vs_side`]). `before`
+/// (one that does not is a loop Mesa keeps, which the walk takes as one
+/// when its first jump is such, [`vs_jloop_kept`], and refuses else where it
+/// meets the `if`); another `if` is flattened as at the top ([`vs_side`]). `before`
 /// is the list's nodes before the loop ([`vs_counter_after_loop`]).
 ///
 /// Two forms are refused here as loops Mesa keeps: a `return` in the body,
@@ -6127,11 +6204,11 @@ fn vs_put_jloop(m: &Module<'_>, before: &[IrNode], body: ir::Range, steps: &mut 
         }
     }
     let begin = *k;
-    vs_put(steps, k, Step::JLoop(0));
+    vs_put(steps, k, Step::JLoop(0, body));
     vs_put_jnodes(m, nodes, steps, k);
     vs_put(steps, k, Step::LoopEnd(begin as u32));
     if let Some(x) = steps.get_mut(begin) {
-        *x = Step::JLoop((*k - 1) as u32);
+        *x = Step::JLoop((*k - 1) as u32, body);
     }
 }
 
@@ -6144,7 +6221,8 @@ fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step], k: &mut u
             IrNode::Continue => vs_put(steps, k, Step::Cont),
             IrNode::Return => vs_put(steps, k, Step::Refuse(MaliError::LoopVertex)),
             IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_loop_shape(m, body) => {
+            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+                let body = vs_shape_body(m, body).unwrap_or(body);
                 if steps.is_empty() {
                     *k += vs_loop_steps(m, body);
                 } else {
@@ -6365,7 +6443,9 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
             }
             IrNode::If { then_, else_, .. } => flat(then_, else_).map_or(1, |k| k + 3),
             IrNode::Loop { body } if vs_dead_loop(m, body) => 0,
-            IrNode::Loop { body } if vs_loop_shape(m, body) => vs_loop_steps(m, body),
+            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+                vs_loop_steps(m, vs_shape_body(m, body).unwrap_or(body))
+            }
             IrNode::Loop { body } => {
                 let mut c = 0;
                 vs_put_jloop(m, &nodes[..j], body, &mut [], &mut c);
@@ -6389,7 +6469,9 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
             /* a counted or uniform-bounded `for` ([`vs_loop_shape`]) */
             /* a loop with no effect is removed ([`vs_dead_loop`]) */
             IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_loop_shape(m, body) => put_loop(m, body, steps, &mut k),
+            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+                put_loop(m, vs_shape_body(m, body).unwrap_or(body), steps, &mut k)
+            }
             /* any other loop is unrolled with its jumps ([`vs_put_jloop`]);
              * one Mesa keeps is refused there or in the walk
              * (intloop_loop_nested_vs: Mesa keeps the loops as blocks) */
@@ -6438,7 +6520,7 @@ fn vs_ir_dead(m: &Module<'_>, steps: &[Step], scratch: &Arena<'_>, dead: &mut [b
                 Step::LoopBegin(..)
                     | Step::Head(_)
                     | Step::LoopEnd(_)
-                    | Step::JLoop(_)
+                    | Step::JLoop(..)
                     | Step::JIf(..)
                     | Step::JElse(_)
                     | Step::Brk
@@ -6513,7 +6595,7 @@ fn vs_ir_dead(m: &Module<'_>, steps: &[Step], scratch: &Arena<'_>, dead: &mut [b
             | Step::LoopBegin(..)
             | Step::Head(_)
             | Step::LoopEnd(_)
-            | Step::JLoop(_)
+            | Step::JLoop(..)
             | Step::JIf(..)
             | Step::JElse(_)
             | Step::Brk
@@ -6589,6 +6671,14 @@ fn vs_join(
         if let (Some(x), Some(y)) = (neg(vs, a), neg(vs, b)) {
             let s = vs.alu(Alu::Bcsel, c, x, y)?;
             return vs.alu(Alu::Fneg, s, Val::Undef, Val::Undef);
+        }
+        /* two fp16 halves (the pairs a kept loop carries, [`vs_kept_begin`]):
+         * the select is one of 16 bits, on the mask's low half
+         * (deqp_loops2_vs_for_uni_conditional_body's `if (i < 2) res =
+         * res.yzwx;`: `MUX.v2i16 .., c.h00`) */
+        if vs_is_f16(vs, a) && vs_is_f16(vs, b) && vs_is_icmp32(vs, c) {
+            let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, a, b], bits: 16, width: 1 };
+            return Ok(Val::Lane(vs.push_node(nd)?, 0));
         }
         vs.alu(Alu::Bcsel, c, a, b)
     };
@@ -6882,27 +6972,45 @@ const VS_PAIR_LOCALS: usize = 4;
 /// (docs/notes/mali-loop-board-failures.md: `LOOP_CAP` passes at most, so
 /// a large bound cannot run a vertex job past the GPU's timeout). The body
 /// stores no output (no reference).
+///
+/// The loop's state is made in `kept`, in place, and this is no part of the
+/// walk's frame, which every statement of the shader is walked under
+/// (tests/mali_locals.rs bounds the stack of a compile).
+#[inline(never)]
 fn vs_kept_begin(
     vs: &mut Nir<'_>,
     m: &Module<'_>,
     body: ir::Range,
     locals: &mut [[Val; 4]; MAX_LOCALS],
-) -> Result<KeptLoop, MaliError> {
+    deep: bool,
+    kept: &mut Option<KeptLoop>,
+) -> Result<(), MaliError> {
     if vs.nloops >= MAX_LOOPS || vs.nifs >= MAX_IFS {
         return Err(MaliError::BlockTableFull);
     }
     let nodes = m.nodes_of(body);
     let mut masks = [0u8; MAX_LOCALS];
-    for nd in nodes {
-        let IrNode::Instr(id) = *nd else { continue };
+    let mut refused = None;
+    /* `deep`: a loop with jumps ([`Step::JLoop`]) stores under its `if`s too */
+    let mut store = |nd: &IrNode| {
+        let IrNode::Instr(id) = *nd else { return };
         match m.instr(id) {
-            Some(&IrOp::StoreLocal { local, index: None, write_mask, .. }) => {
-                *masks.get_mut(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))? |= write_mask;
-            }
-            Some(IrOp::StoreLocal { .. }) => return Err(MaliError::IndexedLocal),
-            Some(IrOp::StoreOutput { .. }) => return Err(MaliError::LoopVertex),
+            Some(&IrOp::StoreLocal { local, index: None, write_mask, .. }) => match masks.get_mut(local.0 as usize) {
+                Some(x) => *x |= write_mask,
+                None => refused = refused.or(Some(MaliError::Defect(Defect::IrIndex))),
+            },
+            Some(IrOp::StoreLocal { .. }) => refused = refused.or(Some(MaliError::IndexedLocal)),
+            Some(IrOp::StoreOutput { .. }) => refused = refused.or(Some(MaliError::LoopVertex)),
             _ => {}
         }
+    };
+    if deep {
+        vs_visit(m, nodes, None, &mut store);
+    } else {
+        nodes.iter().for_each(&mut store);
+    }
+    if let Some(e) = refused {
+        return Err(e);
     }
     /* a mediump float local the body stores, entering with a run-time
      * value (an attribute's): Mesa carries it at fp16 across the loop, each
@@ -6974,16 +7082,16 @@ fn vs_kept_begin(
     let header = vs.new_block(pre)?;
     vs.cur = header;
     let reg = registration_order(m);
-    let mut order = [(0u16, 0usize); MAX_LOCALS];
+    let mut order = [(0u16, 0u16); MAX_LOCALS];
     let mut nl = 0;
     for (l, &mask) in masks.iter().enumerate() {
         if mask != 0 {
-            order[nl] = (u16::MAX - reg[l], l);
+            order[nl] = (u16::MAX - reg[l], l as u16);
             nl += 1;
         }
     }
     order[..nl].sort_unstable();
-    let mut s = KeptLoop {
+    let s = kept.insert(KeptLoop {
         lp,
         pre,
         header,
@@ -6996,8 +7104,9 @@ fn vs_kept_begin(
         first: vs.n,
         pair_at: [(0, 0); VS_PAIR_LOCALS],
         npair: 0,
-    };
+    });
     for &(_, l) in &order[..nl] {
+        let l = usize::from(l);
         if pair16[l] {
             if s.npair == VS_PAIR_LOCALS {
                 return Err(MaliError::LoopVertex);
@@ -7068,7 +7177,7 @@ fn vs_kept_begin(
     }
     let nd = NirNode { kind: Kind::Phi, src: [Val::Const(limit), Val::Undef, Val::Undef], bits: 32, width: 1 };
     s.cap_phi = vs.push_node(nd)?;
-    Ok(s)
+    Ok(())
 }
 
 /// The head test of kept loop `s` on mask `c` (`if (c) {} else break;`):
@@ -7197,6 +7306,404 @@ fn vs_kept_end(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_L
     vs.nseq += 1;
     vs.loops[s.lp as usize] = LoopRegion { pre: s.pre, header: s.header, latch, exit, seq };
     Ok(())
+}
+
+/// The inverse of compare mask `c`, a new node (nir_opt_algebraic.py:
+/// `inot(ilt(a, b))` is `ige(a, b)`, `inot(flt(a, b))` is `fge(a, b)`): what
+/// `opt_if_simplification` leaves of a test whose taken side is empty
+/// ([`vs_kept_head`]). An unsigned test or another float one has no vertex
+/// reference.
+fn vs_inverse_test(vs: &mut Nir<'_>, c: Val) -> Result<Val, MaliError> {
+    let Val::Lane(n, 0) = c else { return Err(MaliError::LoopVertex) };
+    let nd = vs.nodes[n as usize];
+    let inv = match nd.kind {
+        Kind::Alu(Alu::Icmp(Cmpf::Lt)) => Alu::Icmp(Cmpf::Ge),
+        Kind::Alu(Alu::Icmp(Cmpf::Ge)) => Alu::Icmp(Cmpf::Lt),
+        Kind::Alu(Alu::Icmp(Cmpf::Eq)) => Alu::Icmp(Cmpf::Ne),
+        Kind::Alu(Alu::Icmp(Cmpf::Ne)) => Alu::Icmp(Cmpf::Eq),
+        Kind::Alu(Alu::Fcmp(Cmpf::Lt)) if nd.bits == 32 => Alu::Fcmp(Cmpf::Ge),
+        _ => return Err(MaliError::LoopVertex),
+    };
+    if nd.bits != 32 || nd.width != 1 {
+        return Err(MaliError::LoopVertex);
+    }
+    vs.alu(inv, nd.src[0], nd.src[1], Val::Undef)
+}
+
+/// The value is a 32-bit integer compare's mask, which a loop's jump may
+/// test ([`vs_kj_exit`], [`KjFrame`]).
+fn vs_is_icmp32(vs: &Nir<'_>, v: Val) -> bool {
+    matches!(v, Val::Lane(n, 0) if matches!(vs.nodes[n as usize],
+        NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. }))
+}
+
+/// The nodes of `order[start..]` that `root` reads, itself among them, put
+/// first in their order, the others after them: where the back end's
+/// blocks need them, a test's operands before its branch and what the
+/// walk built since for the code after it. Returns the place of the first
+/// of the others. More than 128 nodes there are refused.
+fn vs_kj_settle(vs: &mut Nir<'_>, start: usize, root: Val) -> Result<usize, MaliError> {
+    let n = vs.len - start;
+    if n > 128 {
+        return Err(MaliError::LoopVertex);
+    }
+    let mut need = 0u128;
+    if let Val::Lane(r, _) = root {
+        if let Some(q) = vs.order[start..vs.len].iter().position(|&x| x == r) {
+            need |= 1 << q;
+        }
+    }
+    for q in (0..n).rev() {
+        if need & (1 << q) == 0 {
+            continue;
+        }
+        for v in vs.nodes[vs.order[start + q] as usize].src {
+            let Val::Lane(x, _) = v else { continue };
+            if let Some(j) = vs.order[start..start + q].iter().position(|&y| y == x) {
+                need |= 1 << j;
+            }
+        }
+    }
+    let mut tmp = [0u16; 128];
+    let mut k = 0;
+    for pass in [true, false] {
+        for q in 0..n {
+            if (need & (1 << q) != 0) == pass {
+                tmp[k] = vs.order[start + q];
+                k += 1;
+            }
+        }
+    }
+    vs.order[start..start + n].copy_from_slice(&tmp[..n]);
+    Ok(start + need.count_ones() as usize)
+}
+
+/// The single exit of a kept loop with jumps (plan #402 lower-vsloop2,
+/// docs/notes/mali-deqp-vsloop2.md): the loop is left when `mask` is set,
+/// or one of `others` is, with the locals `at_exit`: what the loop's
+/// `break`s test, each a compare's mask, Mesa's one terminator of them
+/// (deqp_vsloop2_for_dyn_mixed_break_continue: `LSHIFT_OR.i32` of the
+/// `else if (i == 3) break;` and the head test). The pass counter's test
+/// is OR-ed into `mask` as [`vs_kept_head`] does. The nodes the walk built from `start` on that the
+/// test does not read stand after the branch (`after`), in the block the
+/// body goes on in, or before it with the test first (`!after`: a
+/// `do .. while` whose selects the exit reads). The `if`'s then side is the
+/// `break`.
+fn vs_kj_exit(
+    vs: &mut Nir<'_>,
+    s: &mut KeptLoop,
+    mask: Val,
+    others: &[Val],
+    start: usize,
+    after: bool,
+    at_exit: &[[Val; 4]],
+) -> Result<(), MaliError> {
+    if s.next != Val::Undef || !matches!(mask, Val::Lane(..)) {
+        return Err(MaliError::LoopVertex);
+    }
+    let next = vs.alu(Alu::Iadd, Val::Lane(s.cap_phi, 0), Val::Const(u32::MAX), Val::Undef)?;
+    let stop = vs.alu(Alu::Icmp(Cmpf::Lt), next, Val::Const(0), Val::Undef)?;
+    let mut cond = vs.alu(Alu::Ior, mask, stop, Val::Undef)?;
+    for &o in others {
+        cond = vs.alu(Alu::Ior, o, cond, Val::Undef)?;
+    }
+    s.next = next;
+    for v in [Val::Lane(s.cap_phi, 0), next, stop] {
+        if let (Val::Lane(n, _), Some(slot)) = (v, vs.cap_nodes.get_mut(usize::from(vs.ncap))) {
+            *slot = n;
+            vs.ncap += 1;
+        }
+    }
+    let split = vs_kj_settle(vs, start, cond)?;
+    let before = vs.cur;
+    if vs.order[start..vs.len].iter().any(|&id| vs.block[id as usize] != before) {
+        return Err(MaliError::LoopVertex);
+    }
+    let then_first = vs.new_block(before)?;
+    let else_first = vs.new_block(before)?;
+    let join = vs.new_block(before)?;
+    if after {
+        for q in split..vs.len {
+            vs.block[vs.order[q] as usize] = join;
+        }
+    }
+    vs.cur = join;
+    s.brk = then_first;
+    s.brk_locals[..at_exit.len()].copy_from_slice(at_exit);
+    /* a pair the body stored before the exit: its `vec2` stands in the
+     * latch, first there */
+    let at = vs.len as u16;
+    for &(id, l, c) in &s.phis[..s.nphi] {
+        if c & VS_PAIR == 0 {
+            continue;
+        }
+        let c = usize::from(c & !VS_PAIR);
+        if (at_exit[l as usize][c], at_exit[l as usize][c + 1]) != (Val::Lane(id, 0), Val::Lane(id, 1)) {
+            if let Some(p) = s.pair_at[..s.npair].iter_mut().find(|p| p.0 == l && p.1 == u16::MAX) {
+                p.1 = if after { split as u16 } else { at };
+            }
+        }
+    }
+    if vs.nifs >= MAX_IFS {
+        return Err(MaliError::BlockTableFull);
+    }
+    let seq = vs.nseq;
+    vs.nseq += 1;
+    vs.ifs[vs.nifs] = IfRegion {
+        cond,
+        before,
+        then_first,
+        then_last: then_first,
+        else_first,
+        else_last: else_first,
+        after: join,
+        live: true,
+        guard: false,
+        brk: Some(s.lp),
+        seq,
+        single: false,
+        inot: false,
+    };
+    vs.nifs += 1;
+    Ok(())
+}
+
+/// The selects of a `continue`'s `if` in a kept loop ([`KjFrame`]): per
+/// local lane the two sides leave apart, `bcsel(c, then, else)` at the
+/// lane's width (a carried fp16 half: `MUX.v2i16 .., c.h00`), the locals of
+/// `e` set to them. `swap`: `c` is the inverse of the `if`'s condition
+/// (`bcsel(inot(c), a, b)` is `bcsel(c, b, a)`). The lanes in their order,
+/// as Mesa's NIR has the selects (`NIR_DEBUG=print_vs` of
+/// deqp_vsloop2_for_dyn_conditional_continue: `bcsel_pan %20, %10.x,
+/// %10.y`, then y, z and w); `bi_pressure_schedule` orders the `MUX`es.
+fn vs_kj_join(vs: &mut Nir<'_>, c: Val, swap: bool, t: &[[Val; 4]], e: &mut [[Val; 4]]) -> Result<(), MaliError> {
+    for l in (0..e.len().min(t.len())).rev() {
+        for i in 0..4 {
+            let (a, b) = (t[l][i], e[l][i]);
+            if a == b {
+                continue;
+            }
+            if a == Val::Undef || b == Val::Undef {
+                e[l][i] = Val::Undef;
+                continue;
+            }
+            let (x, y) = if swap { (b, a) } else { (a, b) };
+            e[l][i] = if vs_is_f16(vs, a) && vs_is_f16(vs, b) {
+                let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, x, y], bits: 16, width: 1 };
+                Val::Lane(vs.push_node(nd)?, 0)
+            } else if vs_is_f16(vs, a) || vs_is_f16(vs, b) {
+                return Err(MaliError::LoopVertex);
+            } else {
+                vs.alu(Alu::Bcsel, c, x, y)?
+            };
+        }
+    }
+    Ok(())
+}
+
+/// A `continue` behind a run-time condition in a kept loop: `if (c) { A;
+/// continue; } B` is `if (c) { A } else { B }`, whose sides Mesa makes
+/// selects (`nir_opt_if` and `nir_opt_peephole_select` once the copies of
+/// the loop's step and test the two sides end in are one). The walk takes
+/// the else side first, to the end of the body (the pass a `continue` does
+/// not cut short, whose nodes stand in Mesa's order), then the then side,
+/// whose step and test are the nodes the else side made (CSE), then joins
+/// the two ([`vs_kj_close`]). The locals before the `if` and after the else
+/// side are rows of [`Kj::rows`].
+#[derive(Clone, Copy)]
+struct KjFrame {
+    cond: Val,
+    /// `cond` is the inverse of the `if`'s condition.
+    swap: bool,
+    /// The else side is walked: the walk is in the then side.
+    in_then: bool,
+    /// The then side's steps, its `continue` excluded.
+    then: (usize, usize),
+    /// The exit test each side ends in (the else side's, the then side's):
+    /// the mask the loop is left on.
+    exits: [Option<Val>; 2],
+    /// The nodes and the order's length when the `if` was met.
+    n0: usize,
+    len0: usize,
+}
+
+/// The `if`s of `continue`s one kept loop nests ([`KjFrame`]).
+const KJ_FRAMES: usize = 2;
+
+/// The walk's state of a kept loop with jumps ([`Step::JLoop`]).
+struct Kj<'s> {
+    end: usize,
+    frames: [Option<KjFrame>; KJ_FRAMES],
+    nframes: usize,
+    /// The exit tests met and not yet built ([`vs_kj_flush`]), `npend` of
+    /// them: the mask the loop is left on (`true`) or goes on with, and the
+    /// inverse of the `continue`'s condition it stands behind, if any; and
+    /// the order's length at the first.
+    pend: [(Val, bool, Val); 3],
+    npend: usize,
+    pend_len: usize,
+    /// The locals the walk keeps aside, `nl` (the shader's locals) a row,
+    /// in the scratch arena (not on the walk's stack, which
+    /// tests/mali_locals.rs bounds): row 0 at the pending exit tests, rows
+    /// `1 + 2 * f` and `2 + 2 * f` before frame `f`'s `if` and after its
+    /// else side, the last row [`vs_kj_close`]'s copy.
+    rows: &'s mut [[Val; 4]],
+    nl: usize,
+}
+
+impl Kj<'_> {
+    const PEND: usize = 0;
+    const SPARE: usize = 1 + 2 * KJ_FRAMES;
+
+    fn row(&self, r: usize) -> &[[Val; 4]] {
+        &self.rows[r * self.nl..(r + 1) * self.nl]
+    }
+
+    fn set_row(&mut self, r: usize, locals: &[[Val; 4]; MAX_LOCALS]) {
+        let nl = self.nl;
+        self.rows[r * nl..(r + 1) * nl].copy_from_slice(&locals[..nl]);
+    }
+
+    /// One more test of the pending exit, the first one at the walk's place.
+    fn pend(&mut self, test: (Val, bool, Val), len: usize, locals: &[[Val; 4]; MAX_LOCALS]) {
+        if self.npend == 0 {
+            self.pend_len = len;
+            self.set_row(Self::PEND, locals);
+        }
+        self.pend[self.npend] = test;
+        self.npend += 1;
+    }
+}
+
+/// Builds the exit of the tests kept loop `j` holds ([`Kj::pend`]), where
+/// the walk stands: the later tests' masks first, then the first one's
+/// (the head test's inverse), as Mesa's merged terminator has them
+/// (deqp_vsloop2_for_dyn_mixed_break_continue: `ICMP_AND.u32.eq.m1` of the
+/// `break`, then `ICMP_OR.s32.ge.m1` of the head test).
+fn vs_kj_flush(vs: &mut Nir<'_>, s: &mut KeptLoop, j: &mut Kj<'_>) -> Result<(), MaliError> {
+    if j.npend == 0 {
+        return Ok(());
+    }
+    let n = j.npend;
+    j.npend = 0;
+    let mut masks = [Val::Undef; 3];
+    for i in (0..n).rev() {
+        let (c, on, behind) = j.pend[i];
+        let m = if on { c } else { vs_inverse_test(vs, c)? };
+        masks[i] = if behind == Val::Undef { m } else { vs.alu(Alu::Iand, m, behind, Val::Undef)? };
+    }
+    vs_kj_exit(vs, s, masks[0], &masks[1..n], j.pend_len, true, j.row(Kj::PEND))
+}
+
+/// The end of the innermost `continue`'s `if` of kept loop `j`
+/// ([`KjFrame`]), both its sides walked: `locals` the then side's, set to
+/// the join's. The selects stand where the `if` ended, before what the two
+/// sides share (the loop's step, and its test), as
+/// `nir_opt_peephole_select` leaves them (`NIR_DEBUG=print_vs` of
+/// deqp_vsloop2_do_dyn_double_continue: `ieq_pan`, `i2i16`, the four
+/// `bcsel_pan`, then `iadd`, `imul`, `ige_pan` and the `if` of the exit).
+/// When both sides end in the loop's test (the `do .. while`'s, which each
+/// `continue` copies), that one test is the exit, after the selects.
+#[inline(never)]
+fn vs_kj_close(
+    vs: &mut Nir<'_>,
+    s: &mut KeptLoop,
+    j: &mut Kj<'_>,
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+) -> Result<(), MaliError> {
+    let Some(f) = j.nframes.checked_sub(1).and_then(|i| j.frames[i]) else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    j.nframes -= 1;
+    vs_kj_flush(vs, s, j)?;
+    let nl = j.nl;
+    let (pre, els) = (1 + 2 * j.nframes, 2 + 2 * j.nframes);
+    /* the spare row: the else side's locals as the walk left them */
+    j.rows.copy_within(els * nl..(els + 1) * nl, Kj::SPARE * nl);
+    let exit = match f.exits {
+        [None, None] => None,
+        [Some(a), Some(b)] if a == b => Some(a),
+        _ => return Err(MaliError::LoopVertex),
+    };
+    let len = vs.len;
+    vs_kj_join(vs, f.cond, f.swap, &locals[..nl], &mut j.rows[els * nl..(els + 1) * nl])?;
+    let made = vs.len - len;
+    let mut at = len;
+    for l in 0..nl {
+        for i in 0..4 {
+            let (e, was, before) = (j.row(els)[l][i], j.row(Kj::SPARE)[l][i], j.row(pre)[l][i]);
+            let Val::Lane(n, _) = e else { continue };
+            if locals[l][i] != was || was == before || usize::from(n) < f.n0 {
+                continue;
+            }
+            if let Some(q) = vs.order[..len].iter().position(|&x| x == n) {
+                at = at.min(q);
+            }
+        }
+    }
+    /* a select must stand after what it reads (a value the then side
+     * alone computes stands at the end) */
+    for q in len..vs.len {
+        for v in vs.nodes[vs.order[q] as usize].src {
+            let Val::Lane(n, _) = v else { continue };
+            if vs.order[at..len].contains(&n) {
+                return Err(MaliError::LoopVertex);
+            }
+        }
+    }
+    vs.order[at..vs.len].rotate_right(made);
+    /* the latch's `vec2`s of the pairs the selects made stand at its end,
+     * after the step; the others' move on with what the selects pushed */
+    for p in s.pair_at[..s.npair].iter_mut() {
+        let l = usize::from(p.0);
+        if l < nl && j.row(els)[l] != j.row(Kj::SPARE)[l] {
+            p.1 = u16::MAX;
+        } else if p.1 != u16::MAX && usize::from(p.1) >= at {
+            p.1 += made as u16;
+        }
+    }
+    locals[..nl].copy_from_slice(j.row(els));
+    if let Some(mask) = exit {
+        let start = vs.len;
+        vs_kj_exit(vs, s, mask, &[], start, false, &locals[..nl])?;
+    }
+    Ok(())
+}
+
+/// The first jump of the [`Step::JLoop`] at `steps[k - 1]` tests a value no
+/// pass folds: Mesa keeps the loop (no limiting terminator with a known
+/// trip count, nir_opt_loop_unroll.c). The value folds when the constants
+/// and the locals' constant lanes make it, the locals the body stores read
+/// as constants (what a pass may leave of them).
+#[inline(never)]
+fn vs_jloop_kept(m: &Module<'_>, steps: &[Step], k: usize, body: ir::Range, locals: &[[Val; 4]; MAX_LOCALS]) -> bool {
+    let mut depth = 0usize;
+    let mut cond = None;
+    for s in &steps[k..] {
+        match *s {
+            Step::If(_) => depth += 1,
+            Step::EndIf => depth = depth.saturating_sub(1),
+            Step::JIf(c, _) if depth == 0 => {
+                cond = Some(c);
+                break;
+            }
+            Step::Instr(_) | Step::Else => {}
+            _ if depth == 0 => break,
+            _ => {}
+        }
+    }
+    let Some(cond) = cond else { return false };
+    let mut l = *locals;
+    vs_visit(m, m.nodes_of(body), None, &mut |nd| {
+        if let IrNode::Instr(id) = *nd {
+            if let Some(&IrOp::StoreLocal { local, .. }) = m.instr(id) {
+                if let Some(x) = l.get_mut(local.0 as usize) {
+                    *x = [Val::Const(0); 4];
+                }
+            }
+        }
+    });
+    !super::nir_fs::ir_folds(m, cond.val, &l, 0)
 }
 
 /// The IR values an invariant output reads, one flag per value: glsl's
@@ -7398,6 +7905,8 @@ fn walk<'s>(
     let mut outer = [VsLoop::None; 4];
     let mut nouter = 0;
     let mut kept_loop: Option<KeptLoop> = None;
+    /* the kept loop is one with jumps ([`Kj`]) */
+    let mut kj: Option<Kj> = None;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
     let mut mask_chains = [MaskChain::NONE; MAX_MASK_CHAINS];
     let steps = vs_steps(m, scratch)?;
@@ -7412,6 +7921,13 @@ fn walk<'s>(
         let id = match step {
             Step::Instr(id) => {
                 vs.exact_build = exact_values.get(id.0 as usize).copied().unwrap_or(false);
+                /* a store after an exit test of a kept loop with jumps:
+                 * the test is built first ([`vs_kj_flush`]) */
+                if let (Some(j), Some(s), Some(IrOp::StoreLocal { .. })) =
+                    (kj.as_mut(), kept_loop.as_mut(), m.instr(id))
+                {
+                    vs_kj_flush(&mut vs, s, j)?;
+                }
                 id
             }
             Step::Refuse(e) => return Err(e),
@@ -7472,14 +7988,13 @@ fn walk<'s>(
                 lp = if counted {
                     VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess }
                 } else {
-                    let s = vs_kept_begin(&mut vs, m, body, &mut w.locals)?;
+                    vs_kept_begin(&mut vs, m, body, &mut w.locals, false, &mut kept_loop)?;
                     /* a counted loop kept past the limit with no fp16 pair
                      * carried (a highp one) has no vertex reference
                      * (mali_int_loops.rs `a_counted_loop_of_33_passes_stays_refused`) */
-                    if past_limit && s.npair == 0 {
+                    if past_limit && kept_loop.as_ref().is_some_and(|s| s.npair == 0) {
                         return Err(MaliError::LoopVertex);
                     }
-                    kept_loop = Some(s);
                     VsLoop::Kept
                 };
                 continue;
@@ -7521,7 +8036,27 @@ fn walk<'s>(
             }
             /* a loop unrolled with its jumps ([`vs_put_jloop`]): pass after
              * pass, each jump's condition folded, until a `break` leaves it */
-            Step::JLoop(end) => {
+            /* one whose first jump no pass folds is a loop Mesa keeps
+             * ([`vs_jloop_kept`], [`Kj`]; plan #402 lower-vsloop2) */
+            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, &w.locals) => {
+                vs_kept_begin(&mut vs, m, body, &mut w.locals, true, &mut kept_loop)?;
+                lp = VsLoop::Kept;
+                let nl = m.locals.len().max(1);
+                kj = Some(Kj {
+                    end: end as usize,
+                    frames: [None; KJ_FRAMES],
+                    nframes: 0,
+                    pend: [(Val::Undef, false, Val::Undef); 3],
+                    npend: 0,
+                    pend_len: 0,
+                    rows: scratch
+                        .alloc_filled((Kj::SPARE + 1) * nl, [Val::Undef; 4])
+                        .map_err(|_| MaliError::OutOfScratch)?,
+                    nl,
+                });
+                continue;
+            }
+            Step::JLoop(end, _) => {
                 if !matches!(lp, VsLoop::None) {
                     if matches!(lp, VsLoop::Kept) || nouter == outer.len() {
                         return Err(MaliError::LoopVertex);
@@ -7532,8 +8067,139 @@ fn walk<'s>(
                 lp = VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess: None };
                 continue;
             }
-            /* a jump's condition that does not fold in a pass: a loop Mesa
-             * keeps (`complex_unroll` takes none of these; step 2) */
+            /* in a kept loop: an exit test, or a `continue`'s `if`
+             * ([`KjFrame`]) */
+            Step::JIf(src, at) if kj.is_some() => {
+                let (Some(j), Some(s)) = (kj.as_mut(), kept_loop.as_mut()) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let at = at as usize;
+                let Some(&Step::JElse(x)) = at.checked_sub(1).and_then(|i| steps.get(i)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let x = x as usize;
+                let c = lane(w, src, 0);
+                let end_of_loop = j.end;
+                /* `if (c) {} else break;` (the loop goes on with `c`) and
+                 * `if (c) break;` */
+                let exit = if at - 1 == k && x == at + 1 && matches!(steps[at], Step::Brk) {
+                    Some(false)
+                } else if at - 1 == k + 1 && x == at && matches!(steps[k], Step::Brk) {
+                    Some(true)
+                } else {
+                    None
+                };
+                if let Some(on) = exit {
+                    if !vs_is_icmp32(&vs, c) {
+                        return Err(MaliError::LoopVertex);
+                    }
+                    k = x;
+                    let nl = j.nl;
+                    let same = j.npend == 0 || j.row(Kj::PEND) == &w.locals[..nl];
+                    let Some(fi) = j.nframes.checked_sub(1) else {
+                        /* outside a `continue`'s `if`: one more test of the
+                         * exit, as long as nothing was stored since the last */
+                        if !same {
+                            vs_kj_flush(&mut vs, s, j)?;
+                        }
+                        if j.npend == j.pend.len() || s.next != Val::Undef {
+                            return Err(MaliError::LoopVertex);
+                        }
+                        j.pend((c, on, Val::Undef), vs.len, &w.locals);
+                        continue;
+                    };
+                    let unstored = j.row(1 + 2 * fi) == &w.locals[..nl];
+                    let (npend, full) = (j.npend, j.npend == j.pend.len());
+                    let Some(f) = j.frames[fi].as_mut() else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                    let side = usize::from(f.in_then);
+                    /* a `break` that opens the else side: `if (!c) { if (d)
+                     * break; .. }`, one more test of the exit behind `!c` */
+                    if side == 0 && on && fi == 0 && !f.swap && unstored && same && !full && s.next == Val::Undef {
+                        let ne = vs_inverse_test(&mut vs, f.cond)?;
+                        (f.cond, f.swap) = (ne, true);
+                        let len = if npend == 0 { f.len0 } else { vs.len };
+                        j.pend((c, on, ne), len, &w.locals);
+                        continue;
+                    }
+                    /* a test that ends the side (the `do .. while`'s, which
+                     * each `continue` copies) */
+                    let last = match side {
+                        0 => matches!(steps[k], Step::Cont) || k == end_of_loop,
+                        _ => k == f.then.1,
+                    };
+                    if !last || f.exits[side].is_some() {
+                        return Err(MaliError::LoopVertex);
+                    }
+                    f.exits[side] = Some(if on { c } else { vs_inverse_test(&mut vs, c)? });
+                    continue;
+                }
+                /* `if (c) { .. continue; }`: the else side first */
+                if at < k + 2
+                    || !matches!(steps[at - 2], Step::Cont)
+                    || j.nframes == j.frames.len()
+                    || !vs_is_icmp32(&vs, c)
+                {
+                    return Err(MaliError::LoopVertex);
+                }
+                j.set_row(1 + 2 * j.nframes, &w.locals);
+                j.frames[j.nframes] = Some(KjFrame {
+                    cond: c,
+                    swap: false,
+                    in_then: false,
+                    then: (k, at - 2),
+                    exits: [None; 2],
+                    n0: vs.n,
+                    len0: vs.len,
+                });
+                j.nframes += 1;
+                k = at;
+                continue;
+            }
+            Step::JElse(_) | Step::Brk if kj.is_some() => return Err(MaliError::LoopVertex),
+            /* a `continue` ends the pass: the then side's own, or the
+             * body's last statement (what follows it never runs) */
+            Step::Cont if kj.is_some() => {
+                let Some(j) = kj.as_ref() else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                if let Some(f) = j.nframes.checked_sub(1).and_then(|i| j.frames[i].as_ref()) {
+                    if f.in_then && k - 1 != f.then.1 {
+                        return Err(MaliError::LoopVertex);
+                    }
+                }
+                k = j.end;
+                continue;
+            }
+            Step::LoopEnd(_) if kj.is_some() => {
+                let (Some(j), Some(s)) = (kj.as_mut(), kept_loop.as_mut()) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let mut again = false;
+                while let Some(fi) = j.nframes.checked_sub(1) {
+                    let Some(f) = j.frames[fi].as_mut() else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                    /* the else side is walked: now the then side */
+                    if !f.in_then {
+                        f.in_then = true;
+                        k = f.then.0;
+                        let nl = j.nl;
+                        j.set_row(2 + 2 * fi, &w.locals);
+                        w.locals[..nl].copy_from_slice(j.row(1 + 2 * fi));
+                        again = true;
+                        break;
+                    }
+                    vs_kj_close(&mut vs, s, j, &mut w.locals)?;
+                }
+                if again {
+                    continue;
+                }
+                vs_kj_flush(&mut vs, s, j)?;
+                vs_kept_end(&mut vs, s, &mut w.locals)?;
+                kept_loop = None;
+                lp = VsLoop::None;
+                kj = None;
+                continue;
+            }
+            /* in an unrolled one, a jump's condition that does not fold in a
+             * pass: a loop Mesa keeps whose first jump folded (`complex_unroll`
+             * takes none of these), no reference */
             Step::JIf(src, at) => {
                 match lane(w, src, 0) {
                     Val::Const(0) => k = at as usize,
@@ -7629,6 +8295,17 @@ fn walk<'s>(
                         }
                         vs_join(&mut vs, f.cond, &p, &t, &mut e, &mut phis)?;
                         joined = true;
+                        /* a pair of a kept loop the `if` stored: its latch
+                         * `vec2` stands after the selects, not after the
+                         * side's store ([`vs_latch_vec16`]) */
+                        if let Some(kl) = kept_loop.as_mut().filter(|kl| kl.next != Val::Undef) {
+                            let n = kl.npair;
+                            for q in kl.pair_at[..n].iter_mut() {
+                                if e.locals[usize::from(q.0)] != p.locals[usize::from(q.0)] {
+                                    q.1 = vs.len as u16;
+                                }
+                            }
+                        }
                         f.alu[0] + f.alu[1] + 1
                     }
                 };
@@ -7936,6 +8613,19 @@ fn walk<'s>(
                 let nd = NirNode { kind: Kind::Alu(Alu::Fcmp(Cmpf::Lt)), src: [x, y, Val::Undef], bits: 16, width: 1 };
                 out[0] = Val::Lane(vs.push_node(nd)?, 0);
             }
+            /* the mediump sum an `int()` alone reads, of a mediump
+             * attribute's lane and a constant ([`vs_f2i_sum16`]): fp16 */
+            IrOp::Alu(AluOp::Fadd, s)
+                if width == 1
+                    && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_f2i_sum16(&vs, m, w, ValueId(id.0), &s)?.is_some() =>
+            {
+                let (n, c, k) =
+                    vs_f2i_sum16(&vs, m, w, ValueId(id.0), &s)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let x = vs_narrow_input(&mut vs, n, c)?;
+                let k = Val::Const(u32::from(crate::shaderc::online::mesa_fold::f32_to_f16(f32::from_bits(k))));
+                out[0] = Val::Lane(vs_node16w(&mut vs, Alu::Fadd, [x, k, Val::Undef], 1)?, 0);
+            }
             /* `abs` of a mediump local's lanes (mediump attributes'): fp16,
              * one lane at a time ([`vs_fabs16`]) */
             IrOp::Alu(AluOp::Fabs, s)
@@ -7972,7 +8662,13 @@ fn walk<'s>(
                 let mut xs = [[Val::Undef; 4]; 3];
                 for (k, xk) in xs.iter_mut().enumerate().take(super::nir_fs::ir_arity(a)) {
                     for (i, x) in xk.iter_mut().enumerate().take(width.max(1)) {
-                        *x = vs_widen(&mut vs, lane(w, s[k], i))?;
+                        /* but the fp16 sum an `int()` reads ([`vs_f2i_sum16`]) */
+                        let v = lane(w, s[k], i);
+                        let sum16 = a == AluOp::F2i
+                            && matches!(v, Val::Lane(n, 0) if vs.nodes[n as usize]
+                                == NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, ..vs.nodes[n as usize] }
+                                && matches!(vs.nodes[n as usize].src[1], Val::Const(_)));
+                        *x = if sum16 { v } else { vs_widen(&mut vs, v)? };
                     }
                 }
                 /* a mediump compare against a constant: at 16 bits, every
@@ -8562,6 +9258,9 @@ fn walk<'s>(
                                 };
                                 let (p, q) = (x(0), x(1));
                                 let (op, s0, s1) = match a {
+                                    /* of an fp16 sum ([`vs_f2i_sum16`]):
+                                     * `F16_TO_S32.rtz` */
+                                    AluOp::F2i if vs_is_f16(&vs, p) => (Alu::F2i32, p, Val::Undef),
                                     AluOp::F2i => (Alu::F2i, p, Val::Undef),
                                     AluOp::F2u => (Alu::F2u, p, Val::Undef),
                                     /* `i2f32(f2i32(a))` is `ftrunc(a)`

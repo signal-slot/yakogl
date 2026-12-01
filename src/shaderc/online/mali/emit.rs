@@ -452,7 +452,12 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::I2i32, 32, 1) => ins(p, Op::S16ToS32, &s[..1])?,
         /* `bi_mux_to(.., s2, s1, s0, BI_MUX_INT_ZERO)` as the 32-bit row,
          * each source's half in both (the caller's swizzle) */
-        (Alu::Bcsel, 16, 1 | 2) => ins(p, Op::MuxV2i16, &[s[2], s[1], s[0]])?,
+        (Alu::Bcsel, 16, 2) => ins(p, Op::MuxV2i16, &[s[2], s[1], s[0]])?,
+        /* one lane: the mask's low half in both where the caller selects
+         * none, a 32-bit compare's mask read by a 16-bit select (the
+         * `continue` of a kept vertex loop, deqp_vsloop2_for_dyn_conditional_continue:
+         * `MUX.v2i16 r5, r2.h00, r1.h11, r4.h00` of `ICMP_OR.u32.eq.m1 r4`) */
+        (Alu::Bcsel, 16, 1) => ins(p, Op::MuxV2i16, &[s[2], s[1], lone(s[0])])?,
         (Alu::Ffloor, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtn }, &s[..1])?,
         (Alu::F2i32, 32, 1) => ins(p, Op::F16ToS32, &s[..1])?,
         /* `bi_arshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))`

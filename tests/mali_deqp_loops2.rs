@@ -98,23 +98,13 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_wh_dyn_basic_highp_float", MIXED),
     ("fs_wh_dyn_nested", LOOP_MEDIUMP),
     ("fs_wh_uni_nested", LOOP_MEDIUMP),
-    ("vs_do_dyn_conditional_body", LOOP_VERTEX),
     ("vs_do_dyn_conditional_break", LOOP_VERTEX),
     ("vs_do_dyn_nested_sequence", LOOP_VERTEX),
-    ("vs_do_uni_conditional_body", LOOP_VERTEX),
     ("vs_do_uni_conditional_break", LOOP_VERTEX),
-    ("vs_do_uni_conditional_continue", LOOP_VERTEX),
-    ("vs_do_uni_infinite_with_conditional_break", LOOP_VERTEX),
     ("vs_do_uni_nested", LOOP_VERTEX),
     ("vs_fn_after_seq", LOOP_VERTEX),
     ("vs_fn_mixed", LOOP_VERTEX),
-    ("vs_for_dyn_conditional_body", LOOP_VERTEX),
-    ("vs_for_dyn_conditional_break", LOOP_VERTEX),
     ("vs_for_dyn_nested", LOOP_VERTEX),
-    ("vs_for_uni_conditional_body", LOOP_VERTEX),
-    ("vs_for_uni_conditional_break", LOOP_VERTEX),
-    ("vs_for_uni_conditional_continue", LOOP_VERTEX),
-    ("vs_for_uni_mixed_break_continue", LOOP_VERTEX),
     ("vs_for_uni_nested", LOOP_VERTEX),
     ("vs_for_uni_nested_sequence", LOOP_VERTEX),
     ("vs_for_uni_nested_tricky_dataflow_1", LOOP_VERTEX),
@@ -134,15 +124,8 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_ret_dyn", LOOP_VERTEX),
     ("vs_ret_dynamic_loop_never", LOOP_VERTEX),
     ("vs_ret_static_dyn", LOOP_VERTEX),
-    ("vs_wh_dyn_conditional_body", LOOP_VERTEX),
-    ("vs_wh_dyn_conditional_break", LOOP_VERTEX),
     ("vs_wh_dyn_nested_sequence", LOOP_VERTEX),
-    ("vs_wh_uni_conditional_body", LOOP_VERTEX),
-    ("vs_wh_uni_conditional_break", LOOP_VERTEX),
-    ("vs_wh_uni_conditional_continue", LOOP_VERTEX),
-    ("vs_wh_uni_double_continue", LOOP_VERTEX),
     ("vs_wh_uni_nested", LOOP_VERTEX),
-    ("vs_wh_uni_unconditional_continue", LOOP_VERTEX),
 ];
 
 /// The references whose pair compiles since plan #377's mediump kept loop
@@ -359,9 +342,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_for_uni_function_call_inout", "LP6", LOOP_VERTEX),
     ("vs_wh_dyn_function_call_inout", "LP6", LOOP_VERTEX),
     ("vs_do_uni_function_call_inout", "LP6", LOOP_VERTEX),
-    ("vs_for_uni_unconditional_continue", "LP6", LOOP_VERTEX),
-    ("vs_do_uni_unconditional_continue", "LP6", LOOP_VERTEX),
-    ("vs_wh_dyn_unconditional_continue", "LP6", LOOP_VERTEX),
     ("vs_for_dyn_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_uni_sequence", "LP7", LOOP_VERTEX),
     ("vs_do_dyn_sequence", "LP7", LOOP_VERTEX),
@@ -372,14 +352,7 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("vs_do_uni_nested_tricky_dataflow_1", "LP7", LOOP_VERTEX),
     ("vs_wh_dyn_nested_tricky_dataflow_1", "LP7", LOOP_VERTEX),
     ("vs_for_dyn_nested_tricky_dataflow_2", "LP7", LOOP_VERTEX),
-    ("vs_for_uni_double_continue", "LP8", LOOP_VERTEX),
-    ("vs_wh_dyn_conditional_continue", "LP8", LOOP_VERTEX),
-    ("vs_do_dyn_conditional_continue", "LP8", LOOP_VERTEX),
-    ("vs_wh_uni_mixed_break_continue", "LP8", LOOP_VERTEX),
     ("vs_do_dyn_mixed_break_continue", "LP8", LOOP_VERTEX),
-    ("vs_for_dyn_infinite_with_conditional_break", "LP8", LOOP_VERTEX),
-    ("vs_wh_uni_infinite_with_conditional_break", "LP8", LOOP_VERTEX),
-    ("vs_wh_dyn_double_continue", "LP8", LOOP_VERTEX),
     ("vs_idx_tmp_float_dynw_dlr", "IDX", LOOP_VERTEX),
     ("vs_idx_tmp_vec4_dynw_dlr", "IDX", LOOP_VERTEX),
     ("vs_idx_mat3_dynw_dlr", "IDX", LOOP_VERTEX),
@@ -433,6 +406,72 @@ fn references_listed() {
         .chain(MATCHED.iter().chain(DIFFERS).map(|n| n.to_string()))
         .collect();
     listed.extend(OPEN_STEPS.iter().map(|(n, _, _)| n.to_string()));
+    listed.extend(KEPT_JUMPS.iter().map(|(n, _, _, _)| n.to_string()));
     listed.sort();
     assert_eq!(on_disk, listed, "a deqp_loops2_* reference is not in REFUSALS, or the other way round");
+}
+
+/// The vertex loops Mesa keeps whose body holds an `if`, a `break` or a
+/// `continue` (steps LP6 and LP8 of `docs/notes/mali-loops2-lowering.md`,
+/// V3 and V4 of `mali-vsloop-lowering.md`), which plan #402 `lower-vsloop2`
+/// lowers (nir.rs `Kj`, `docs/notes/mali-deqp-vsloop2.md` section 5): each
+/// with the words of its `vs.varying`, ours and Mesa's. They left
+/// [`REFUSALS`] and [`OPEN_STEPS`]. A `true` one is Mesa's instructions in
+/// Mesa's order with the kept-loop cap's words, compared word by word by
+/// the unit test of its name in `src/shaderc/online/mali/tests.rs`
+/// (`deqp_loops2_<name>_is_mesa_26_2_1_with_the_loop_cap`, `CapEdit`). A
+/// `false` one is a `while (i++ < n)` loop: it compiles to other words than
+/// Mesa's, whose counter is two phis there (`i` and `i + 1`,
+/// `nir_opt_loop`'s `opt_split_alu_of_phi`) where ours is one and a copy,
+/// as [`COMPILED`]'s `vs_wh_con_101_iterations`.
+const KEPT_JUMPS: &[(&str, usize, usize, bool)] = &[
+    ("vs_do_dyn_conditional_body", 37, 34, true),
+    ("vs_do_dyn_conditional_continue", 37, 34, true),
+    ("vs_do_uni_conditional_body", 31, 28, true),
+    ("vs_do_uni_conditional_continue", 31, 28, true),
+    ("vs_do_uni_infinite_with_conditional_break", 28, 24, true),
+    ("vs_do_uni_unconditional_continue", 27, 24, true),
+    ("vs_for_dyn_conditional_body", 36, 33, true),
+    ("vs_for_dyn_conditional_break", 35, 32, true),
+    ("vs_for_dyn_infinite_with_conditional_break", 33, 29, true),
+    ("vs_for_uni_conditional_body", 31, 28, true),
+    ("vs_for_uni_conditional_break", 29, 26, true),
+    ("vs_for_uni_conditional_continue", 31, 28, true),
+    ("vs_for_uni_double_continue", 31, 28, true),
+    ("vs_for_uni_mixed_break_continue", 33, 30, true),
+    ("vs_for_uni_unconditional_continue", 27, 24, true),
+    ("vs_wh_dyn_conditional_body", 37, 36, false),
+    ("vs_wh_dyn_conditional_break", 35, 31, false),
+    ("vs_wh_dyn_conditional_continue", 38, 37, false),
+    ("vs_wh_dyn_double_continue", 38, 37, false),
+    ("vs_wh_dyn_unconditional_continue", 32, 29, true),
+    ("vs_wh_uni_conditional_body", 32, 31, false),
+    ("vs_wh_uni_conditional_break", 30, 26, false),
+    ("vs_wh_uni_conditional_continue", 32, 31, false),
+    ("vs_wh_uni_double_continue", 32, 31, false),
+    ("vs_wh_uni_infinite_with_conditional_break", 28, 24, true),
+    ("vs_wh_uni_mixed_break_continue", 34, 33, false),
+    ("vs_wh_uni_unconditional_continue", 28, 24, false),
+];
+
+/// Each of [`KEPT_JUMPS`] compiles, and its `vs.varying` is the one region
+/// that differs from Mesa's, by the pinned word counts.
+#[test]
+fn kept_jumps_pinned() {
+    let mut moved = Vec::new();
+    for &(name, ours, mesa, _) in KEPT_JUMPS {
+        let full = format!("deqp_loops2_{name}");
+        let r = mali_ref::Reference::load(&full);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(p) => {
+                let d = mali_ref::differences(&r, &p);
+                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                if d.len() != 1 || !d[0].starts_with(&want) {
+                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                }
+            }
+            Err(e) => moved.push(format!("{full}: refused again: {e}")),
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

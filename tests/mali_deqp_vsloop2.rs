@@ -5,10 +5,21 @@
 //! `docs/notes/mali-deqp-vsloop2.md`) against the Mali online compiler: the
 //! vertex-shader loops of the refusal "Valhall: a loop in a vertex shader is
 //! not lowered yet" that Mesa KEEPS as loops (step 2 of the VS loop lowering;
-//! step 1, unrolling, is `tests/mali_deqp_vsloop.rs`). The ones a lowering
-//! takes run ([`MATCHED`]); the rest are `#[ignore]`d with their refusal.
-//! `refusals_pinned` runs now and holds each refusal's exact text (the VS
-//! one: it is compiled first), so a lowering must move its pin.
+//! step 1, unrolling, is `tests/mali_deqp_vsloop.rs`). The ones plan #402
+//! `lower-vsloop2` lowers run ([`MATCHED`]); the rest are `#[ignore]`d with
+//! their refusal. `refusals_pinned` runs now and holds each refusal's exact
+//! text (the VS one: it is compiled first), so a lowering must move its pin.
+//!
+//! A kept loop of this back end carries a pass counter Mesa does not have
+//! (the kept-loop cap, a DELIBERATE deviation:
+//! `docs/notes/mali-loop-board-failures.md`), so a lowered reference is
+//! Mesa's words with the cap's, not Mesa's words: `matched` asserts here
+//! that the pair compiles and that `vs.varying` is the one region that
+//! differs, by the pinned word counts, and the word-by-word compare with
+//! the cap's edits is the unit test of its name in
+//! `src/shaderc/online/mali/tests.rs`
+//! (`deqp_vsloop2_<shape>_is_mesa_26_2_1_with_the_loop_cap`, `CapEdit`;
+//! `cargo test --lib` with the features below), as `tests/mali_ref` says.
 //!
 //! HOST-ONLY measure at `c70d4813` (`tools/mali/deqp-host-measure.sh
 //! --cases`, the 196 cases of the four slices
@@ -55,19 +66,27 @@ mod mali_ref;
 /// `MaliError::LoopVertex`.
 const LOOP_VERTEX: &str = "a loop in a vertex shader";
 
-/// The references the vertex walk makes byte-equal. None yet.
-const MATCHED: &[&str] = &[];
+/// The references the vertex walk lowers (plan #402 `lower-vsloop2`, nir.rs
+/// `Kj`): each with the words of its `vs.varying`, ours and Mesa's. Ours
+/// are Mesa's instructions in Mesa's order with the cap's words (3, or 4
+/// where the exit test is no signed compare the cap's can join: its own
+/// `LSHIFT_OR.i32`), compared word by word in the unit tests (the header).
+const MATCHED: &[(&str, usize, usize)] = &[
+    ("do_dyn_double_continue", 37, 34),
+    ("for_dyn_conditional_continue", 37, 34),
+    ("for_dyn_mixed_break_continue", 38, 35),
+    ("for_dyn_unconditional_continue", 32, 29),
+    ("wh_dyn_infinite_with_conditional_break", 33, 29),
+];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
+/// The three left: a kept loop in a kept loop (the two `nested_tricky`
+/// ones) and the kept loop around an unrolled one over a struct array
+/// uniform have no lowering yet (`docs/notes/mali-deqp-vsloop2.md` 5.4).
 const REFUSED: &[(&str, &str)] = &[
-    ("do_dyn_double_continue", LOOP_VERTEX),
     ("do_dyn_nested_tricky_dataflow_1", LOOP_VERTEX),
-    ("for_dyn_conditional_continue", LOOP_VERTEX),
-    ("for_dyn_mixed_break_continue", LOOP_VERTEX),
-    ("for_dyn_unconditional_continue", LOOP_VERTEX),
     ("struct_dyn_nested_array", LOOP_VERTEX),
-    ("wh_dyn_infinite_with_conditional_break", LOOP_VERTEX),
     ("wh_dyn_nested_tricky_dataflow_2", LOOP_VERTEX),
 ];
 
@@ -83,7 +102,7 @@ fn refusals_pinned() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().map(|(n, _, _)| *n)).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsloop2_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -93,50 +112,42 @@ fn refusals_pinned() {
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
+/// Each of [`MATCHED`] compiles, and its `vs.varying` is the one region
+/// that differs from Mesa's, by the cap's words.
 #[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `for` with `if (i == one*ui_two) continue;`), lowered by lower-vsloop2"]
-fn for_dyn_conditional_continue() {
-    mali_ref::assert_matches("deqp_vsloop2_for_dyn_conditional_continue");
+fn matched() {
+    let mut moved = Vec::new();
+    for &(name, ours, mesa) in MATCHED {
+        let full = format!("deqp_vsloop2_{name}");
+        let r = mali_ref::Reference::load(&full);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(p) => {
+                let d = mali_ref::differences(&r, &p);
+                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                if d.len() != 1 || !d[0].starts_with(&want) {
+                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                }
+            }
+            Err(e) => moved.push(format!("{full}: refused with: {e}")),
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `do_while` with two `continue`s), lowered by lower-vsloop2"]
-fn do_dyn_double_continue() {
-    mali_ref::assert_matches("deqp_vsloop2_do_dyn_double_continue");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `while (true)` left by a `break`), lowered by lower-vsloop2"]
-fn wh_dyn_infinite_with_conditional_break() {
-    mali_ref::assert_matches("deqp_vsloop2_wh_dyn_infinite_with_conditional_break");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `for` with a `continue` and a `break` of one if/else if), lowered by lower-vsloop2"]
-fn for_dyn_mixed_break_continue() {
-    mali_ref::assert_matches("deqp_vsloop2_for_dyn_mixed_break_continue");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (nested divergent `do_while` loops carrying a value), lowered by lower-vsloop2"]
+#[ignore = "refused: a loop in a vertex shader (nested divergent `do_while` loops carrying a value), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
 fn do_dyn_nested_tricky_dataflow_1() {
     mali_ref::assert_matches("deqp_vsloop2_do_dyn_nested_tricky_dataflow_1");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (nested divergent `while` loops carrying a value), lowered by lower-vsloop2"]
+#[ignore = "refused: a loop in a vertex shader (nested divergent `while` loops carrying a value), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
 fn wh_dyn_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_vsloop2_wh_dyn_nested_tricky_dataflow_2");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `for` ending in `continue`), lowered by lower-vsloop2"]
-fn for_dyn_unconditional_continue() {
-    mali_ref::assert_matches("deqp_vsloop2_for_dyn_unconditional_continue");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a uniform-bound loop over a struct array uniform, its inner loop unrolled by the array bound), lowered by lower-vsloop2"]
+#[ignore = "refused: a loop in a vertex shader (a uniform-bound loop over a struct array uniform, its inner loop unrolled by the array bound), no lowering yet (docs/notes/mali-deqp-vsloop2.md 5.4)"]
 fn struct_dyn_nested_array() {
     mali_ref::assert_matches("deqp_vsloop2_struct_dyn_nested_array");
 }
