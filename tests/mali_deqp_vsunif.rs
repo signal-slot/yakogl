@@ -20,7 +20,9 @@
 //! `varying_array` are refused with other texts ([`REFUSED`]). Plan #402's
 //! `lower-vsunif` makes `struct_int` byte-equal ([`MATCHED`]): a nested
 //! struct's member (`s.b.b`) is fp32 in the block whatever its precision,
-//! as a plain struct's member already was.
+//! as a plain struct's member already was. Plan #377's `lower-dynwrite`
+//! makes `varying_array` compile with other words than Mesa's
+//! ([`DIFFERS`]).
 //!
 //! The shapes, HOST-ONLY at `e65567ea` (`tools/mali/deqp-host-measure.sh
 //! --cases` over the 463 cases whose `refusals.tsv` text in the four slices
@@ -85,18 +87,15 @@ mod mali_ref;
 /// reference here was taken for, `UniformType`, is gone since `5e1feec9`).
 const ARITHMETIC: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
-/// `varying_array`: the dynamically written varying array leaves lanes unwritten.
-const VARYING_LANE: &str = "Valhall: a varying lane left unwritten is not lowered yet";
-
 /// The references the compiler makes byte-equal, without the
 /// `deqp_vsunif_` prefix.
 const MATCHED: &[&str] = &["random_dead_int", "struct_int", "struct_local"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["struct_dynidx", "tmp_array", "vec_subscript"];
+const DIFFERS: &[&str] = &["struct_dynidx", "tmp_array", "varying_array", "vec_subscript"];
 
 /// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("struct_cmp", ARITHMETIC), ("varying_array", VARYING_LANE)];
+const REFUSED: &[(&str, &str)] = &[("struct_cmp", ARITHMETIC)];
 
 /// The references with a struct uniform, drawn with its members set.
 const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_struct_array"];
@@ -104,9 +103,6 @@ const STRUCT: &[&str] = &["struct_cmp", "struct_dynidx", "struct_int", "unif_str
 /// `local_equal`, `local_nested_equal`: a vertex `==` of mediump vec3s and
 /// of ints (`nir.rs` `vs_reduce`, its last arm).
 const ARITHMETIC_D: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-
-/// The dynamically indexed local writes (`tmp[ui_k] = ..`).
-const VARYING_LANE_D: &str = "Valhall: a varying lane left unwritten is not lowered yet";
 
 /// The references of plan #387 item `vsuniftype-design`, each with its
 /// state at `8133663c`: `Ok(true)` byte-equal, `Ok(false)` compiles with
@@ -119,12 +115,12 @@ const DESIGN: &[(&str, Result<bool, &str>)] = &[
     ("local_equal", Err(ARITHMETIC_D)),
     ("local_nested_equal", Err(ARITHMETIC_D)),
     ("local_parameter", Ok(true)),
-    ("mat2_dynwrite", Err(VARYING_LANE_D)),
+    ("mat2_dynwrite", Ok(false)),
     ("mat2_subscript", Ok(false)),
-    ("tmp_dynwrite", Err(VARYING_LANE_D)),
+    ("tmp_dynwrite", Ok(false)),
     ("tmp_float_const", Ok(false)),
     ("unif_struct_array", Ok(true)),
-    ("vec2_dynwrite", Err(VARYING_LANE_D)),
+    ("vec2_dynwrite", Ok(false)),
     ("vec2_subscript", Ok(false)),
 ];
 
@@ -305,7 +301,7 @@ fn struct_int() {
 }
 
 #[test]
-#[ignore = "refused: a varying lane left unwritten (the int index of a varying array's dynamic write), lowered by lower-vsunif"]
+#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 136 words ours, 151 Mesa's (an equality select per element against Mesa's `lt` bisection of the index)"]
 fn varying_array() {
     assert_matches("varying_array");
 }
@@ -354,7 +350,7 @@ fn local_parameter() {
 /// `shaders.indexing.matrix_subscript.mat2_dynamic_write_static_read_vertex`:
 /// `tmp[ui_zero] = ..` of a local mediump mat2 (step V2).
 #[test]
-#[ignore = "refused: a varying lane left unwritten (a local mat2 column written at a run-time index; step V2)"]
+#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 28 words ours, 29 Mesa's (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"]
 fn mat2_dynwrite() {
     assert_matches("mat2_dynwrite");
 }
@@ -372,7 +368,7 @@ fn mat2_subscript() {
 /// `shaders.indexing.tmp_array.vec4_dynamic_write_static_read_vertex`:
 /// `arr[ui_k] = ..` of a local `mediump vec4 arr[4]` (step V2).
 #[test]
-#[ignore = "refused: a varying lane left unwritten (a local array written at run-time indices; step V2)"]
+#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.position FAU words (fp32 against Mesa's fp16 MUX.v2i16 and `lt` masks; steps V2, V3)"]
 fn tmp_dynwrite() {
     assert_matches("tmp_dynwrite");
 }
@@ -398,7 +394,7 @@ fn unif_struct_array() {
 /// `shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_component_read_vertex`:
 /// `tmp[ui_zero] = ..` of a local mediump vec2 (step V2).
 #[test]
-#[ignore = "refused: a varying lane left unwritten (a local vec2 written at a run-time subscript; step V2)"]
+#[ignore = "compiles but differs since plan #377 lower-dynwrite: vs.varying 10 words ours, 20 Mesa's (fp32 against Mesa's fp16 MUX.v2i16; step V3)"]
 fn vec2_dynwrite() {
     assert_matches("vec2_dynwrite");
 }
