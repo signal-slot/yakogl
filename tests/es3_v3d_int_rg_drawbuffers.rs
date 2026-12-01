@@ -11,13 +11,13 @@
 //! what `state::refusal`, `state::unsupported` and `state::job_state` make of
 //! each draw; nothing is rasterized and nothing here is verified on hardware.
 //!
-//! At this tip a draw whose list starts with GL_NONE ({NONE, NONE,
-//! ATTACHMENT2}) is refused by name ("draw buffer 0 is GL_NONE while a later
-//! draw buffer is written", src/v3d/state.rs `unsupported`, review R-09).
-//! The cases pin that refusal, check what the GL core hands (the wide store,
-//! the format's mask) and what `state::draw_buffer_order` makes of it (the
-//! RT the back end is to use); the "is drawn" halves are `#[ignore]`d with
-//! that cause. Draws whose list starts with ATTACHMENT0 are taken.
+//! A draw whose list starts with GL_NONE ({NONE, NONE, ATTACHMENT2}) is
+//! drawn in draw-buffer order: the V3D back end's `draw_call` applies
+//! `state::draw_buffer_order` (review R-09), and the stand-in here does the
+//! same before `state::job_state`. The cases check what the GL core hands
+//! (the wide store, the format's mask) and what the reordered draw makes of
+//! it (the RT the back end uses). Draws whose list starts with ATTACHMENT0
+//! are taken as they come.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_v3d_int_rg_drawbuffers
@@ -115,7 +115,8 @@ struct Seen {
     /// `targets[..num_targets]`'s `out_shift`.
     shifts: Vec<u8>,
     color_mask: u8,
-    /// The job state of a draw the V3D takes.
+    /// The job state of a draw the V3D takes (of the reordered draw for a
+    /// list whose draw buffer 0 is GL_NONE, as the back end's `draw_call`).
     job: Option<Job>,
     /// `state::refusal` / `state::unsupported`, or the job builder's reason.
     refused: Option<&'static str>,
@@ -137,14 +138,17 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let d = &*d;
     let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
     let draws = d.index_count != 0;
-    let refused = state::refusal(d).or_else(|| state::unsupported(d)).or_else(|| {
+    /* as the back end's draw_call: the draw in draw-buffer order first */
+    let o = state::draw_buffer_order(d);
+    let od = o.as_ref().unwrap_or(d);
+    let refused = state::refusal(od).or_else(|| state::unsupported(od)).or_else(|| {
         if draws {
-            state::job_state(d).err()
+            state::job_state(od).err()
         } else {
             None
         }
     });
-    let job = if draws && refused.is_none() { state::job_state(d).ok().map(|st| job_of(&st)) } else { None };
+    let job = if draws && refused.is_none() { state::job_state(od).ok().map(|st| job_of(&st)) } else { None };
     let ordered = state::draw_buffer_order(d).map(|o| (targets_of(&o), state::job_state(&o).map(|st| job_of(&st))));
     SEEN.lock().unwrap().push(Seen {
         draws,
@@ -444,15 +448,6 @@ const RGBA8_VAL: &str = "vec4(0.25, 0.5, 0.75, 1.0)";
 /// R8I, RG16UI and RG32I: one of each size, both signs, one and two channels.
 const SUBSET: [Row; 3] = [ROWS[0], ROWS[7], ROWS[10]];
 
-/// The V3D's named refusal of a draw whose draw buffer 0 is GL_NONE
-/// (src/v3d/state.rs `unsupported`, review R-09).
-const LEADING_NONE: &str = "draw buffer 0 is GL_NONE while a later draw buffer is written";
-
-/// Why the "is drawn" cases of a list starting with GL_NONE are ignored.
-const LEADING_NONE_DEFECT: &str = "defect: the V3D refuses a draw whose glDrawBuffers list starts with GL_NONE \
-     (src/v3d/state.rs unsupported, review R-09): state::draw_buffer_order puts the job's RTs in draw-buffer \
-     order, but src/v3d/backend.rs draw_call does not apply it yet";
-
 /// A draw the V3D takes: no GL error, no refusal, a job state.
 fn taken(what: &str, seen: Option<Seen>, e: GLenum) -> (Seen, Job) {
     assert_eq!(e, GL_NO_ERROR, "{what}");
@@ -462,15 +457,14 @@ fn taken(what: &str, seen: Option<Seen>, e: GLenum) -> (Seen, Job) {
     (s, j)
 }
 
-/// A draw whose list starts with GL_NONE, at the tip: the GL core hands it
-/// with the first written attachment as target 0 (`out_shift` the gap), the
-/// V3D refuses it by name, and `state::draw_buffer_order` gives the draw the
-/// back end is to make of it. Returns the draw, the reordered targets and
-/// the reordered draw's job state.
-fn refused_by_name(what: &str, seen: Option<Seen>, e: GLenum) -> (Seen, Vec<Target>, Job) {
+/// A draw whose list starts with GL_NONE: the GL core hands it with the
+/// first written attachment as target 0 (`out_shift` the gap), and the V3D
+/// draws it as `state::draw_buffer_order` makes it (review R-09). Returns
+/// the draw, the reordered targets and the reordered draw's job state.
+fn in_draw_buffer_order(what: &str, seen: Option<Seen>, e: GLenum) -> (Seen, Vec<Target>, Job) {
     assert_eq!(e, GL_NO_ERROR, "{what}");
     let s = seen.unwrap_or_else(|| panic!("{what}: the back end saw no draw"));
-    assert_eq!(s.refused, Some(LEADING_NONE), "{what}");
+    assert_eq!(s.refused, None, "{what}");
     let (t, j) = s.ordered.clone().unwrap_or_else(|| panic!("{what}: no draw-buffer order"));
     let j = j.unwrap_or_else(|e| panic!("{what}: the reordered draw has no job state: {e}"));
     (s, t, j)
@@ -488,7 +482,7 @@ fn is_wide_of(r: &Row, t: Target, what: &str) {
 /// The int texture alone at attachment `at` (2 or 3) behind GL_NONE gaps, as
 /// the GL core hands it and as the back end is to draw it (RT `at`).
 fn check_alone(r: &Row, at: usize, app: u8, what: &str, seen: Option<Seen>, e: GLenum) -> Seen {
-    let (s, t, j) = refused_by_name(what, seen, e);
+    let (s, t, j) = in_draw_buffer_order(what, seen, e);
     assert_eq!(s.targets.len(), 1, "{what}: one target, the gaps before it dropped");
     assert_eq!(s.shifts[0] as usize, at, "{what}: out_shift");
     is_wide_of(r, s.targets[0], what);
@@ -536,8 +530,7 @@ const PARTIAL: [u8; 4] = [0b1101, 0b0010, 0b0011, 0b1100];
 /// Case 1, all twelve: the texture only at ATTACHMENT2, {NONE, NONE,
 /// ATTACHMENT2}. Complete; the GL core hands the wide store with the
 /// format's channels; the RT the back end uses (RT 2 by draw-buffer order)
-/// writes those channels only and RT 0, 1 and 3 nothing. At the tip the
-/// draw is refused by name (pinned here; the "is drawn" half is ignored).
+/// writes those channels only and RT 0, 1 and 3 nothing.
 #[test]
 fn case1_alone_at_attachment_2_is_the_wide_store_with_the_format_mask() {
     let _g = context();
@@ -554,7 +547,6 @@ fn case1_alone_at_attachment_2_is_the_wide_store_with_the_format_mask() {
 
 /// Case 1 drawn: no draw into {NONE, NONE, ATTACHMENT2} may be refused.
 #[test]
-#[ignore = "defect: the V3D refuses a draw whose glDrawBuffers list starts with GL_NONE (src/v3d/state.rs unsupported, review R-09): state::draw_buffer_order puts the job's RTs in draw-buffer order, but src/v3d/backend.rs draw_call does not apply it yet"]
 fn case1_alone_at_attachment_2_is_drawn() {
     let _g = context();
     for r in ROWS {
@@ -563,7 +555,7 @@ fn case1_alone_at_attachment_2_is_drawn() {
         draw_buffers(&[NONE, NONE, A2]);
         program_outs(&[(2, r.ty(), val(&r))]);
         let (seen, e) = draw();
-        taken(&format!("{} at attachment 2 ({LEADING_NONE_DEFECT})", r.name), seen, e);
+        taken(&format!("{} at attachment 2", r.name), seen, e);
     }
 }
 
@@ -633,7 +625,7 @@ fn case3_draw_buffers_changing_between_draws_move_format_and_mask() {
         assert_eq!(s.color_mask, 0xf, "{what}: the integer target's mask does not stay");
         assert_eq!((j.colormask, j.rt_colormask_own), (0xf, false), "{what}: one target, one mask ({j:?})");
 
-        // c. the int texture alone behind three gaps (refused by name at the tip)
+        // c. the int texture alone behind three gaps (drawn in draw-buffer order)
         draw_buffers(&[NONE, NONE, NONE, A3]);
         let (seen, e) = draw();
         check_alone(&r, 3, 0xf, &format!("{} step c: int alone at 3", r.name), seen, e);
@@ -660,7 +652,6 @@ fn case3_draw_buffers_changing_between_draws_move_format_and_mask() {
 /// Case 3 drawn: the step with the int texture alone behind gaps may not be
 /// refused.
 #[test]
-#[ignore = "defect: the V3D refuses a draw whose glDrawBuffers list starts with GL_NONE (src/v3d/state.rs unsupported, review R-09): state::draw_buffer_order puts the job's RTs in draw-buffer order, but src/v3d/backend.rs draw_call does not apply it yet"]
 fn case3_int_alone_behind_gaps_between_other_draws_is_drawn() {
     let _g = context();
     for r in SUBSET {
@@ -672,7 +663,7 @@ fn case3_int_alone_behind_gaps_between_other_draws_is_drawn() {
         let _ = draw();
         draw_buffers(&[NONE, NONE, NONE, A3]);
         let (seen, e) = draw();
-        taken(&format!("{} int alone at 3 ({LEADING_NONE_DEFECT})", r.name), seen, e);
+        taken(&format!("{} int alone at 3", r.name), seen, e);
     }
 }
 
@@ -699,10 +690,11 @@ fn case4_partial_mask_beside_rgba8_is_anded_per_target() {
 /// Under GL_BLEND (default ONE, ZERO), at the tip: beside RGBA8 the draw is
 /// taken with blending for RT 0 only (per-RT BLEND_ENABLES, item
 /// v3d-per-rt-blend-enable, merged), the masks as without blending; alone
-/// behind gaps it is still refused, by the GL_NONE-first name, not by blend.
-/// A later blend change may move these answers: then update this test.
+/// behind gaps it is drawn in draw-buffer order, the integer RT 3 not
+/// blended. A later blend change may move these answers: then update this
+/// test.
 #[test]
-fn blend_beside_rgba8_blends_rt0_only_and_alone_is_refused_by_name() {
+fn blend_beside_rgba8_blends_rt0_only_and_alone_is_drawn_unblended() {
     let _g = context();
     for r in SUBSET {
         let mut f = fbo_empty();
@@ -723,9 +715,8 @@ fn blend_beside_rgba8_blends_rt0_only_and_alone_is_refused_by_name() {
         draw_buffers(&[NONE, NONE, NONE, A3]);
         let (seen, e) = draw();
         let what = format!("{} alone at 3, GL_BLEND", r.name);
-        assert_eq!(e, GL_NO_ERROR, "{what}");
-        let s = seen.unwrap_or_else(|| panic!("{what}: the back end saw no draw"));
-        assert_eq!(s.refused, Some(LEADING_NONE), "{what}");
+        let (_, j) = taken(&what, seen, e);
+        assert_eq!(j.rt_blend_mask & 0b1000, 0, "{what}: the integer RT 3 does not blend ({j:?})");
         // SAFETY: plain GL call.
         unsafe { glDisable(GL_BLEND) };
     }

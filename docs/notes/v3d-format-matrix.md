@@ -428,9 +428,10 @@ same samples through `XYZW`.
     `v3d_job.c` builds) and `tests/es3_v3d_int_rg_mrt_mask_layers.rs`.
     Behind glDrawBuffers gaps (`{A0, NONE, NONE, A3}` beside RGBA8, lists
     changing between draws): `tests/es3_v3d_int_rg_drawbuffers.rs`, which
-    also pins the refusal of a list starting with GL_NONE ("draw buffer 0
-    is GL_NONE while a later draw buffer is written", `state::unsupported`;
-    `draw_call` does not apply `state::draw_buffer_order` yet).
+    also pins that a list starting with GL_NONE is drawn in draw-buffer
+    order (`draw_call` applies `state::draw_buffer_order`, review R-09; the
+    refusal "draw buffer 0 is GL_NONE while a later draw buffer is written"
+    is gone).
   - *Blend enable per RT* by `v3d-per-rt-blend-enable` (`760055af3`, "v3d:
     blend enable per RT reaches the GL core; uneven masks under GL_BLEND
     are drawn"). With `PER_TARGET_BLEND_ENABLE` (`src/gl/draw.rs:2772`,
