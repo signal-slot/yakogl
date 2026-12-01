@@ -752,14 +752,18 @@ enum Outcome {
     /// Complete; the back end refuses the draw by name: an integer
     /// attachment beside another one (`GL_INVALID_OPERATION`).
     RefusedInteger,
-    /// Complete; the back end refuses the draw by name: an RGB10_A2
-    /// attachment (the 10/10/10/2 surface, two output dwords of halves)
-    /// beside another one (`REFUSE_RGB10A2_MRT`, `GL_INVALID_OPERATION`);
-    /// its clear beside the others is refused at the read's flush.
-    RefusedRgb10a2,
     /// The renderbuffer storage is refused (`GL_INVALID_ENUM`), so the
     /// framebuffer is incomplete.
     NotRenderable,
+    /// Attachment 3 takes two output registers and does not fit beside
+    /// three RGBA8 targets: `GL_FRAMEBUFFER_UNSUPPORTED` (item pvr-budget-fb,
+    /// plan #368, the budget of tests/es3_mrt4_budget_pvr.rs), and a draw or
+    /// clear is `GL_INVALID_FRAMEBUFFER_OPERATION`. Before it the frame was
+    /// complete: RG16F drawn as three targets, attachment 3 not emitted;
+    /// RGB10_A2 (the 10/10/10/2 surface, two dwords of halves) refused by
+    /// name by the back end (`REFUSE_RGB10A2_MRT`, `GL_INVALID_OPERATION`),
+    /// its clear beside the others refused at the read's flush.
+    OverBudget,
 }
 
 use Outcome::*;
@@ -775,7 +779,7 @@ const ROWS: [(GLenum, &str, u8, Outcome, bool); 25] = [
     (GL_SRGB8_ALPHA8, "SRGB8_ALPHA8", GLES_SURF_SRGB8_A8, Draws, true),
     /* the 10/10/10/2 surface (tests/pvr_rgb10a2_rb.rs): two output dwords
      * of halves, drawn alone only */
-    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGB10_A2, RefusedRgb10a2, false),
+    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGB10_A2, OverBudget, false),
     (GL_RGB10_A2UI, "RGB10_A2UI", GLES_SURF_RGB10_A2UI, RefusedInteger, true),
     (GL_R8, "R8", GLES_SURF_RGBA8888, Draws, true),
     (GL_RG8, "RG8", GLES_SURF_RGBA8888, Draws, true),
@@ -797,9 +801,10 @@ const ROWS: [(GLenum, &str, u8, Outcome, bool); 25] = [
     (GL_R11F_G11F_B10F, "R11F_G11F_B10F", GLES_SURF_RGBA8888, NotRenderable, true),
     /* RG16F is kept as four halves (the GL core hands RGBA16F over): two
      * registers, so it does NOT fit beside three RGBA8 targets in four
-     * (pvr-budget4-test's): drawn as three targets, attachment 3 not
-     * emitted, where the one-register rows draw four */
-    (GL_RG16F, "RG16F", GLES_SURF_RGBA16F, Draws, false),
+     * (pvr-budget4-test's): GL_FRAMEBUFFER_UNSUPPORTED since item
+     * pvr-budget-fb (before it, drawn as three targets, attachment 3 not
+     * emitted), where the one-register rows draw four */
+    (GL_RG16F, "RG16F", GLES_SURF_RGBA16F, OverBudget, false),
     (GL_RGB565, "RGB565", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGBA4, "RGBA4", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGB5_A1, "RGB5_A1", GLES_SURF_RGBA8888, Draws, true),
@@ -839,8 +844,9 @@ fn four_draw_buffers_are_offered() {
 }
 
 /// Completeness and the surface the GL core hands over for attachment 3, for
-/// each format: every name but GL_R11F_G11F_B10F is a complete framebuffer
-/// beside RGBA8 on 0-2.
+/// each format: every name but GL_R11F_G11F_B10F (not renderable) and
+/// GL_RG16F (past the four output registers, GL_FRAMEBUFFER_UNSUPPORTED, its
+/// draw and clears refused) is a complete framebuffer beside RGBA8 on 0-2.
 #[test]
 fn completeness_and_surface_of_attachment_3() {
     let _g = rig();
@@ -849,6 +855,14 @@ fn completeness_and_surface_of_attachment_3() {
         if outcome == NotRenderable {
             assert_eq!(f.build_err, GL_INVALID_ENUM, "{name}: storage");
             assert_eq!(f.status, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{name}: status");
+            continue;
+        }
+        if outcome == OverBudget {
+            assert_eq!(f.build_err, GL_NO_ERROR, "{name}: building");
+            assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{name}: status");
+            assert_eq!(drawn(class_of(internal)).err(), Some(GL_INVALID_FRAMEBUFFER_OPERATION), "{name}: draw");
+            assert!(KICKS.lock().unwrap().is_empty(), "{name}: no kick");
+            assert_eq!(clear_and_read(internal).0, GL_INVALID_FRAMEBUFFER_OPERATION, "{name}: clear");
             continue;
         }
         assert_eq!(f.build_err, GL_NO_ERROR, "{name}: building");
@@ -870,9 +884,10 @@ fn completeness_and_surface_of_attachment_3() {
 /// pins its state). The end-of-tile data always carries four pairs (the
 /// driver's four-pair program, `pvr::backend::eot_four_rt`). RG16F, kept as
 /// four halves, takes two registers and does not fit beside three RGBA8
-/// targets: it is not emitted (three PBE states, the fourth pair zero), as
-/// pvr-budget4-test's budget says. Before pvr-backend every row came to
-/// three states (`num_targets` clamped to three).
+/// targets: it was drawn short (three PBE states, the fourth pair zero)
+/// until item pvr-budget-fb made it GL_FRAMEBUFFER_UNSUPPORTED (`OverBudget`,
+/// not drawn here). Before pvr-backend every row came to three states
+/// (`num_targets` clamped to three).
 #[test]
 fn four_pbe_states_reach_the_hardware() {
     let _g = rig();
@@ -895,18 +910,19 @@ fn four_pbe_states_reach_the_hardware() {
     }
 }
 
-/// The back end refuses, by name, an integer or an RGB10_A2 attachment 3
-/// beside RGBA8 targets: `GL_INVALID_OPERATION`, no kick. (An sRGB one was
-/// refused the same way until item pvr-srgb-mix of plan #368.)
+/// The back end refuses, by name, an integer attachment 3 beside RGBA8
+/// targets: `GL_INVALID_OPERATION`, no kick. (An sRGB one was refused the
+/// same way until item pvr-srgb-mix of plan #368; an RGB10_A2 one, by its
+/// own name, until item pvr-budget-fb made that framebuffer
+/// GL_FRAMEBUFFER_UNSUPPORTED, `OverBudget`.)
 #[test]
 fn integer_attachment_3_is_refused_by_name_today() {
     let _g = rig();
+    let want = "an integer colour attachment beside another colour attachment";
     for (internal, name, _, outcome, _) in ROWS {
-        let want = match outcome {
-            RefusedInteger => "an integer colour attachment beside another colour attachment",
-            RefusedRgb10a2 => "an RGB10_A2 colour attachment beside another",
-            _ => continue,
-        };
+        if outcome != RefusedInteger {
+            continue;
+        }
         let f = Fbo::new(internal);
         assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE, "{name}");
         assert_eq!(drawn(class_of(internal)).err(), Some(GL_INVALID_OPERATION), "{name}");
@@ -926,12 +942,11 @@ fn integer_attachment_3_is_refused_by_name_today() {
 fn clear_buffer_and_read_of_attachment_3() {
     let _g = rig();
     for (internal, name, _, outcome, _) in ROWS {
-        if outcome == NotRenderable {
+        if outcome == NotRenderable || outcome == OverBudget {
             continue;
         }
         let _f = Fbo::new(internal);
-        let read = if outcome == RefusedRgb10a2 { GL_INVALID_OPERATION } else { GL_NO_ERROR };
-        assert_eq!(clear_and_read(internal), (GL_NO_ERROR, read), "{name}: clear, read");
+        assert_eq!(clear_and_read(internal), (GL_NO_ERROR, GL_NO_ERROR), "{name}: clear, read");
         /* the other clear family for the class is a type mismatch */
         let wrong = if int_class(internal) { 0 } else { 1 };
         // SAFETY: plain GL calls.
