@@ -8031,6 +8031,7 @@ static int case_es3mrt(void)
 		-1, -1, 0,  1, -1, 0,  1, 1, 0,
 		-1, -1, 0,  1, 1, 0,  -1, 1, 0,
 	};
+	static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 	GLuint prog, vb = 0, tex0 = 0, tex1 = 0, fbo = 0;
 	GLint l0, l1;
 	bool ok = true;
@@ -8054,6 +8055,8 @@ static int case_es3mrt(void)
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex0, 0);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D,
 			       GL_TEST_MRT_SAME ? tex0 : tex1, 0);
+	/* a new framebuffer object draws to attachment 0 alone (ES 3.0 4.2.1) */
+	glDrawBuffers(2, both);
 	if (!check_gl_error("mrt attach"))
 		return -1;
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
@@ -14162,7 +14165,7 @@ static int case_ctxclear(void)
  * Each attachment is read with glReadBuffer at the centre. The one recorded
  * check is a fail mask: bits 0-2 the clear, 3-5 the draw, 6-8 the NONE draw,
  * 9-11 the NONE clear, bit n of each group attachment n. Case 55 (es3mrt) is the PowerVR's two-
- * attachment case and never calls glDrawBuffers; this one is the GC7000's.
+ * attachment case, glDrawBuffers of both and no more; this one is the GC7000's.
  * ------------------------------------------------------------------------- */
 static uint32_t mrt3_read(int n)
 {
