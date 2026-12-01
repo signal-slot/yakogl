@@ -100,18 +100,16 @@ pub const SEQ_COMPLETE0: u32 = 1 << 20;
 /// `dpu::POLL_STEP_US`.
 pub const SEQ_COMPLETE_BUDGET_US: u32 = 1_000_000;
 
-/// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15): ExtDst0 is the
-/// display stream's master, the pixel-engine end whose sync FrameGen0's
-/// enable, disable and sequence complete follow. NXP's Linux sets it
-/// (`dpu95.h:44` `EXTDST_MASTER`, `dpu95-core.c` `dpu95_dm_extdst0_master`,
-/// lf-6.12.y df24f942) and so does NXP's U-Boot (`imx95_dpu.c:297`, the
-/// write at `:791`, lf_v2025.04 99518e6b), each with
-/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` = 0. Ours never did: the board read
-/// 0x0 at DPU + 0x2020 (vi95-down-board-check3), and after `FGENABLE` = 0
-/// FrameGen0 ran on at 60 frames a second with no sequence complete
-/// (vi95-down-latch-study). [`display_up`] writes both words; their proper
-/// home is `soc::imx95::dpu::configure`.
-pub const EXTDST_MASTER: u32 = 1 << 15;
+/// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15), with its
+/// sources at [`dpu::EXTDST_MASTER`]. Ours never set it before b1b0bab3:
+/// the board read 0x0 at DPU + 0x2020 (vi95-down-board-check3), and after
+/// `FGENABLE` = 0 FrameGen0 ran on at 60 frames a second with no sequence
+/// complete (vi95-down-latch-study, and again at de7ba37b, record
+/// 20261130-1920-triangle-de7ba37b). `dpu::configure` writes it, with
+/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` = 0, in [`display::prepare`]
+/// (vi95-fgdisable-study); [`display_up`] and [`display_down`] read it back
+/// ([`log_master`]).
+pub const EXTDST_MASTER: u32 = dpu::EXTDST_MASTER;
 /// How long [`display_down`] watches the frame counter once FrameGen0 was
 /// stopped (three frames at 60 Hz): [`frame_counter_stopped`].
 pub const FRAME_CHECK_US: u32 = 50_000;
@@ -322,12 +320,9 @@ pub fn backlight_off<T: Transport>(t: &mut T, m: &impl Mmio, cfg: &Config) -> Re
 pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &Config) -> Result<Up, Error> {
     let mut delay = |us: u32| env.busy_wait_us(us);
     let prepared = display::prepare(t, m, &cfg.display, &cfg.stream, &mut delay).map_err(Error::Display)?;
-    // ExtDst0 the display master, as Linux and U-Boot make it, before the
-    // pixel clock arrives and FrameGen0 starts ([`EXTDST_MASTER`])
-    let base = cfg.display.dpu;
-    m.write32(base + dpu::DOMAINMASK_EXTDST0_STATIC as usize, EXTDST_MASTER);
-    m.write32(base + dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC as usize, 0);
-    log_master(env, m, base, "after the write");
+    // ExtDst0 the display master: dpu::configure wrote it in the prepare,
+    // before the pixel clock arrives and FrameGen0 starts ([`EXTDST_MASTER`])
+    log_master(env, m, cfg.display.dpu, "after the write");
     let words = ldb::words(&prepared.mode, cfg.ldb_form);
     ldb::up(m, cfg.ldb, &words, &mut delay);
     let stream = display::start(m, &cfg.display, &prepared, &mut delay).map_err(Error::Display)?;
@@ -351,10 +346,19 @@ pub fn display_up<T: Transport>(t: &mut T, m: &impl Mmio, env: &impl Env, cfg: &
     Ok(Up { stream, ldb, tpm_hz, backlight })
 }
 
-/// `DOMAINMASK_EXTDST0_STATIC` and `DOMAINMASK_SEERIS_DISPLAY_STATIC` read
-/// back, one line, `when` naming the moment; a master bit that did not read
-/// back gets a second line, as an error. Returns the bit.
+/// The DomainMask block's protection (`DOMAINMASK_MASKLOCKSTATUS`, DPU +
+/// 0x2004) on one line, then `DOMAINMASK_EXTDST0_STATIC` and
+/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` read back on the next, `when` naming
+/// the moment. A locked block gets an error line (the master write was not
+/// taken), and so does a master bit that did not read back. Returns the
+/// bit.
 pub fn log_master(env: &impl Env, m: &impl Mmio, base: usize, when: &str) -> bool {
+    let lockstatus = m.read32(base + dpu::DOMAINMASK_MASKLOCKSTATUS as usize);
+    let lock = IrqLock { lockstatus, enable: 0 };
+    ylog!(env, Inf, "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS {:#x}: {}", lockstatus, lock.state());
+    if lock.locked() {
+        ylog!(env, Err, "verdin-imx95 X12: DOMAINMASK is locked: its writes (the master bit) are not taken");
+    }
     let ext = m.read32(base + dpu::DOMAINMASK_EXTDST0_STATIC as usize);
     let disp = m.read32(base + dpu::DOMAINMASK_SEERIS_DISPLAY_STATIC as usize);
     ylog!(env, Inf, "verdin-imx95 X12: EXTDST0_STATIC {:#010x} DISPLAY_STATIC {:#010x} {}", ext, disp, when);
@@ -380,6 +384,24 @@ pub fn frame_counter_stopped(m: &impl Mmio, env: &impl Env, base: usize) -> bool
         ylog!(env, Err, "verdin-imx95 X12: frame counter NOT stopped: frame {} -> {} in {} us", a, b, FRAME_CHECK_US);
     }
     a == b
+}
+
+/// FrameGen0's words right after `FGENABLE` = 0 ([`dpu::disable_reads`]),
+/// one line: `FGENABLE` 0 says the write was taken; `FGENSTS` 1 is
+/// expected then (the running frame ends first); `FGSTCTRL` is the shadow
+/// control (0x1, `ShdEn`, as `dpu::configure` leaves it).
+pub fn log_disable_reads(env: &impl Env, d: &dpu::DisableReads) {
+    ylog!(
+        env,
+        Inf,
+        "verdin-imx95 X12: after the disable FGENABLE {} FGENSTS {:#x} FGSTCTRL {:#010x}",
+        d.fgenable,
+        d.fgensts,
+        d.fgstctrl
+    );
+    if d.fgenable & r::diseng_framegen0_fgenable::FGEN_MASK != 0 {
+        ylog!(env, Err, "verdin-imx95 X12: FGENABLE still reads 1: the disable write was not taken");
+    }
 }
 
 /// One failed FrameGen0 wait on the console. Both failure paths of
@@ -473,9 +495,12 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// runs, since the read of the status word is not a write the lock stops.
 ///
 /// The disable latches only with ExtDst0 the display master, which
-/// [`display_up`] sets ([`EXTDST_MASTER`]); before step 2 the two words are
-/// read back and logged ([`log_master`]). The register order of the stop is
-/// unchanged: no `FGSLR` token, no `FGSTCTRL` write. After the wait (also on
+/// `dpu::configure` sets in [`display_up`]'s prepare ([`EXTDST_MASTER`]);
+/// before step 2 the DomainMask lock and the two words are read back and
+/// logged ([`log_master`]). Step 2 is `dpu::stop`, `FGENABLE` = 0 alone: no
+/// `FGSLR` token, no `FGSTCTRL` write. Right after it `FGENABLE`, `FGENSTS`
+/// and `FGSTCTRL` are read and printed on one line ([`log_disable_reads`]),
+/// before the first poll. After the wait (also on
 /// its timeout), while the pixel clock still runs, one line says whether the
 /// frame counter stopped ([`frame_counter_stopped`]).
 pub fn display_down<T: Transport>(
@@ -504,9 +529,12 @@ pub fn display_down<T: Transport>(
     log_disp_irq0_lock(env, &lock, false);
     // whether the disable can latch: ExtDst0 the display master
     log_master(env, m, base, "before the stop");
-    // 2: FrameGen0 off, no shadow token
-    m.write32(base + r::DISENG_FRAMEGEN0_FGENABLE as usize, 0);
+    // 2: FrameGen0 off, no shadow token (dpu::stop's one write)
+    dpu::stop(m, base);
+    // whether the write was taken, read before anything else
+    let taken = dpu::disable_reads(m, base);
     ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
+    log_disable_reads(env, &taken);
     ylog!(env, Inf, "verdin-imx95 LVDS down: waiting up to {} us for SeqComplete0", SEQ_COMPLETE_BUDGET_US);
     ylog!(
         env,

@@ -349,6 +349,11 @@ pub fn configure(m: &impl Mmio, base: usize, mode: &VideoMode, t: &Timing, fb: &
     let (wd, ht) = (mode.hactive, mode.vactive);
     // DPU_Init: every unit allowed in ExtDst0's domain.
     w(m, base, r::DOMAINMASK_EXTDST0_DOMAIN_MASK0, 0xffff_ffff);
+    // ExtDst0 the display stream's master, the display static word 0, as
+    // NXP's Linux and U-Boot make them ([`EXTDST_MASTER`]): without it
+    // FrameGen0 ignores FGENABLE = 0 (vi95-fgdisable-study).
+    w(m, base, DOMAINMASK_EXTDST0_STATIC, EXTDST_MASTER);
+    w(m, base, DOMAINMASK_SEERIS_DISPLAY_STATIC, 0);
     // DPU_PreparePathConfig, for this path: ExtDst0's pipeline without
     // shadow loads, its and LayerBlend1's sources disconnected, every
     // FetchLayer0 sublayer's shadow load request sticky.
@@ -537,19 +542,37 @@ pub fn start(m: &impl Mmio, base: usize) {
     w(m, base, r::DISENG_FRAMEGEN0_FGENABLE, r::diseng_framegen0_fgenable::FGEN_MASK);
 }
 
-/// `DPU_StopDisplay(0)`, then FrameGen0's shadow token
-/// (`DPU_TriggerDisplayShadowLoad(0)`), so the cleared `FGENABLE` is
-/// latched at the frame end as [`configure`]'s timing is on the way up.
-/// FrameGen0 runs with `FGSTCTRL.SHDEN` set; without the token the board
-/// read `fgenable 0, fgensts 1` after its stop budget (record
-/// 20261127-1806-triangle-472630df). Linux (`dc_crtc_atomic_disable`,
-/// `dpu95_crtc_disable`) writes no token here but waits up to 1 s for the
-/// DPU's sequence-complete interrupt; the token is this driver's addition,
-/// not yet confirmed on the board. DomainBlend0 gets no token on the way
-/// down, as in Linux.
+/// `DPU_StopDisplay(0)`: `FGENABLE` = 0 and nothing else, as Linux's
+/// `dpu95_fg_disable` (`dpu95_crtc_disable`; upstream
+/// `dc_crtc_atomic_disable`), which then waits up to 1 s for the sequence
+/// complete. `FGENABLE` is not a shadowed word (Linux, U-Boot and the
+/// i.MX 8 DPU driver write it alone), so no `FGSLR` token follows: the
+/// token e10f44b8 added did not stop FrameGen0 on the board (record
+/// 20261130-1920-triangle-de7ba37b, FGSTCTRL 0x1, FGENSTS 1, the frame
+/// counter moving). What makes the disable take is ExtDst0 the display
+/// master, which [`configure`] writes (vi95-fgdisable-study). DomainBlend0
+/// gets no token on the way down either, as in Linux.
 pub fn stop(m: &impl Mmio, base: usize) {
     w(m, base, r::DISENG_FRAMEGEN0_FGENABLE, 0);
-    w(m, base, r::DISENG_FRAMEGEN0_FGSLR, r::diseng_framegen0_fgslr::SHDTOKGEN_MASK);
+}
+
+/// FrameGen0's words read right after `FGENABLE` = 0: whether the write
+/// was taken (`FGENABLE` reads 0), whether FrameGen0 still runs its last
+/// frame (`FGENSTS`), and its shadow control (`FGSTCTRL`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DisableReads {
+    pub fgenable: u32,
+    pub fgensts: u32,
+    pub fgstctrl: u32,
+}
+
+/// Read the three [`DisableReads`] words, in that order.
+pub fn disable_reads(m: &impl Mmio, base: usize) -> DisableReads {
+    DisableReads {
+        fgenable: rd(m, base, r::DISENG_FRAMEGEN0_FGENABLE),
+        fgensts: rd(m, base, r::DISENG_FRAMEGEN0_FGENSTS),
+        fgstctrl: rd(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL),
+    }
 }
 
 /// FrameGen0's state.
@@ -588,6 +611,22 @@ pub const DOMAINMASK_SEERIS_DISPLAY_STATIC: u32 = 0x201c;
 /// `DOMAINMASK_EXTDST0_STATIC` (0x2020): static pixel engine configuration
 /// for ExtDst0.
 pub const DOMAINMASK_EXTDST0_STATIC: u32 = 0x2020;
+/// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15): ExtDst0 is the
+/// display stream's master, the pixel-engine end whose sync FrameGen0's
+/// enable, disable and sequence complete follow. NXP's Linux sets it
+/// (`dpu95.h:44` `EXTDST_MASTER`, `dpu95-core.c` `dpu95_dm_extdst0_master`,
+/// lf-6.12.y df24f942) and so does NXP's U-Boot (`imx95_dpu.c:297`, the
+/// write at `:791`, lf_v2025.04 99518e6b), each with
+/// `DOMAINMASK_SEERIS_DISPLAY_STATIC` = 0. [`configure`] writes both.
+pub const EXTDST_MASTER: u32 = 1 << 15;
+/// `DOMAINMASK_MASKLOCKSTATUS` (0x2004, read-only): the DomainMask block's
+/// protection status, with `MaskLockStatus` (bit 0), `MaskPrivilegeStatus`
+/// (4) and `MaskFreezeStatus` (8), the same bits as `DISPIRQ0_LOCKSTATUS`
+/// (`PERI_DISPLAY_SEERIS.h`). While it reads locked the block's words
+/// (0x2008 to 0x202C, the master bit among them) do not take writes.
+/// `DOMAINMASK_MASKLOCKUNLOCK` (0x2000) is write-only; nothing here writes
+/// it.
+pub const DOMAINMASK_MASKLOCKSTATUS: u32 = 0x2004;
 
 /// The words a failed stop wait logs beside `FGTIMESTAMP`:
 /// `DOMAINMASK_SEERIS_DISPLAY_STATIC` (+0x201C), `DOMAINMASK_EXTDST0_STATIC`

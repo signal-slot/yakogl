@@ -89,8 +89,14 @@ fn prepare_writes() -> Vec<(&'static str, u32, u32)> {
         ("il", 0x20, 0x2),
         ("il", 0x20, 0),
         ("il", 0x0, 0x600),
-        // DPU_Init: ExtDst0's domain mask
+        // DPU_Init: ExtDst0's domain mask; ExtDst0 the display master
+        // (DOMAINMASK_EXTDST0_STATIC 0x2020, is_display_master 1 << 15, NXP's
+        // dpu95.h:44 EXTDST_MASTER) and DOMAINMASK_SEERIS_DISPLAY_STATIC
+        // (0x201C) 0, as Linux's dpu95_dm_extdst0_master and U-Boot's
+        // imx95_dpu.c:791 write them
         ("dpu", 0x200c, 0xffff_ffff),
+        ("dpu", 0x2020, 0x8000),
+        ("dpu", 0x201c, 0),
         // DPU_PreparePathConfig for the path
         ("dpu", 0x11_1008, 0),
         ("dpu", 0x11_100c, 0),
@@ -440,14 +446,16 @@ fn stop_turns_the_link_and_framegen0_off_then_the_power() {
     m.clear_log();
     t.0.borrow_mut().log.clear();
     display::stop(&mut t, &m, &Bases::PHYS, &s, &mut d).unwrap();
-    // enable off, then valid; FrameGen0 off (FGENABLE 0x8C), its shadow
-    // token (FGSLR 0x90 SHDTOKGEN) to latch the disable
-    assert_eq!(m.writes(), vec![("csr", 0x8, 0x2), ("csr", 0x8, 0), ("dpu", 0x2b_008c, 0), ("dpu", 0x2b_0090, 1)]);
-    // the FGENSTS (0x94) poll reads only after the token
+    // enable off, then valid; FrameGen0 off (FGENABLE 0x8C) and nothing
+    // else: no FGSLR (0x90) shadow token, as Linux's dpu95_fg_disable
+    // (vi95-fgdisable-study; the token did not stop FrameGen0 on the board,
+    // record 20261130-1920-triangle-de7ba37b)
+    assert_eq!(m.writes(), vec![("csr", 0x8, 0x2), ("csr", 0x8, 0), ("dpu", 0x2b_008c, 0)]);
+    // the FGENSTS (0x94) poll reads only after the disable
     let log = m.log();
-    let token = log.iter().position(|a| *a == Access::W("dpu", 0x2b_0090, 1)).unwrap();
+    let off = log.iter().position(|a| *a == Access::W("dpu", 0x2b_008c, 0)).unwrap();
     let ensts = log.iter().position(|a| matches!(a, Access::R("dpu", 0x2b_0094, _))).unwrap();
-    assert!(token < ensts, "{log:?}");
+    assert!(off < ensts, "{log:?}");
     assert_eq!(t.0.borrow().log, power_off_reqs());
 }
 
@@ -567,4 +575,30 @@ fn counter_reads_come_first_and_last_in_the_logged_order() {
     assert_eq!(log.iter().filter(|&&o| o == 0x2b_0098).count(), 2);
     assert_eq!((w.polls, w.waited_us), (3, 2 * dpu::POLL_STEP_US));
     assert_eq!((w.frame_start(), w.frame_end(), w.frames()), (8, 9, 1));
+}
+
+/// The words read right after the disable, in order: FGENABLE (+0x2B008C),
+/// FGENSTS (+0x2B0094), FGSTCTRL (+0x2B0008) (`PERI_DISPLAY_SEERIS.h`);
+/// and the DomainMask lock status (+0x2004) and master bit restated from
+/// the header and NXP's `dpu95.h:44`.
+#[test]
+fn the_disable_reads_are_fgenable_fgensts_fgstctrl_in_order() {
+    let m = Fg::new(false, None);
+    let d = dpu::disable_reads(&m, 0x4b00_0000);
+    assert_eq!(*m.log.borrow(), [0x2b_008c, 0x2b_0094, 0x2b_0008]);
+    // the register file reads FGENSTS 1 for ever and FGSTCTRL 0xa3
+    assert_eq!((d.fgenable, d.fgensts, d.fgstctrl), (0, 1, 0xa3));
+    assert_eq!((dpu::DOMAINMASK_MASKLOCKSTATUS, dpu::EXTDST_MASTER), (0x2004, 0x8000));
+}
+
+/// `dpu::stop` writes FGENABLE 0 and no other word.
+#[test]
+fn dpu_stop_writes_fgenable_0_alone() {
+    let (mut t, m) = rig();
+    let mut d = nodelay();
+    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
+    display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
+    m.clear_log();
+    dpu::stop(&m, dpu::DPU_BASE);
+    assert_eq!(m.writes(), vec![("dpu", 0x2b_008c, 0)]);
 }
