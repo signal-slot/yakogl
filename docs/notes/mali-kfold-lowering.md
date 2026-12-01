@@ -31,6 +31,26 @@ fold of it). With it `k4_acos_vec2_fs`, `k4_mod_{vec4,vec3_float}_vs`,
 `audit_k1_cexpr_length_vec3_fs` (the `sqrt` fold) are in their `LOWERED`
 lists: all seven `k4_*` are byte-equal.
 
+**K2 landed** (same train): `glsl.rs` `Tree::neg_products` folds a product
+whose factors are all float literals, as written or negated
+(`Tree::const_product`: binary32 `a * b`, unfused), where it refused
+before: both factors `fneg(ConstF32)`, and the `chain` case when the other
+factor is itself such a product. A chain with a run-time factor, and a
+clamped one, still refuse. Two things its references needed beside the
+fold: `nir.rs` `vs_ir_live` takes the fragment walk's replaced-store rule
+(`nir_fs::replaced_stores`) to a fixed point, so a load only a replaced
+store read is no read (`k2_neglit_expr_vs`: Mesa loads `c` after `d`); and
+cfdead.rs counts a local stored to itself as no write
+(`constprod_chainlit_fs`'s `if (..) gl_FragColor = gl_FragColor;`, whose
+condition's varying Mesa's link removes). Byte-equal:
+`k2_{chain_conv_combined,chain_swizzle_fs,neglit_expr_vs}`,
+`constprod_{chainlit,neglit_pair}_{vs,fs}`, `posvary_flat_sep_rnd13`.
+Next text: `k2_chain_cond_vs` and `k2_neglit_texture_fs` (arithmetic),
+`k2_neglit_conv_fs` (operand form); `k2_neglit_trig_vs` keeps the
+constant-product text (K3's guard in `Nir::alu`, and K5's `acos`).
+
+**Not landed in train 4: K5 and fix C** (see the train's report).
+
 ## 1. How this was measured
 
 - **Host measure:** `tools/mali/deqp-host-measure.sh --cts
