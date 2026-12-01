@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `glDrawBuffers` lists with gaps that reach colour attachment 3, with the
-//! PowerVR build and a four-target stand-in (plan #368 item `pvr-gaps4-test`;
+//! PowerVR build at four draw targets (plan #368 item `pvr-gaps4-test`;
 //! RC14, docs/notes/mrt4-v3d-pvr.md section 2).
 //!
-//! `backend::HOST_DRAW_TARGETS` = 4 stands in for the knob. The GL core is
+//! The test knob `pvr_debug_set_draw_targets(4)` sets four draw targets. The GL core is
 //! driven through the API into a recording back end (as `es3_msaa_pvr`): the
 //! PowerVR's own draw needs the board's job memory, so what is checked is what
 //! the core hands it (target list, `out_shift`, `clear_target_mask`), the
@@ -36,14 +36,19 @@
 //! neighbours).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_gaps_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_gaps_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -205,7 +210,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

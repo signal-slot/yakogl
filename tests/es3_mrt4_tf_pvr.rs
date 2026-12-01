@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Transform feedback beside a four-target draw, with the PowerVR build and
-//! a four-target stand-in (plan #368 item `tf4-pvr`; RC14,
+//! at four draw targets (plan #368 item `tf4-pvr`; RC14,
 //! docs/notes/mrt4-v3d-pvr.md, docs/notes/pvr-mrt4-budget.md).
 //!
-//! `backend::HOST_DRAW_TARGETS` = 4 stands in for the knob (as
-//! `es3_mrt4_instanced_pvr`; `pvr_debug_set_draw_targets` needs `test-knobs`
-//! and is the later spelling, left to the knob-switch item).
+//! The test knob `pvr_debug_set_draw_targets(4)` sets the count (as in
+//! `es3_mrt4_instanced_pvr`).
 //! THIS RIG CANNOT SEE PIXELS: the host back end is a recorder. The GL core
 //! captures transform feedback on the CPU (`src/gl/tf_capture.rs`) and then
 //! hands the draw on as it would without capture, so what is pinned is the
@@ -27,14 +26,19 @@
 //!    capture is unchanged; again under discard.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_tf_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_tf_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::*;
@@ -178,7 +182,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

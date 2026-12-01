@@ -8,9 +8,8 @@
 //! the render kicks and the end-of-tile (EOT) data generations recorded, so
 //! each render pass's render-target count (`frag.num_rt`), PBE words
 //! (`frag.pbe_word`) and EOT pairs are visible. The count is set by
-//! `set_draw_targets`, the file's ONE write of the stand-in
-//! `backend::HOST_DRAW_TARGETS`; the `knob` item replaces its body with
-//! `pvr_debug_set_draw_targets(n)`. Not measurable on the host: what the PBE
+//! `set_draw_targets`, the file's ONE write of the count, through the
+//! PowerVR's test knob `pvr_debug_set_draw_targets(n)`. Not measurable on the host: what the PBE
 //! stores.
 //!
 //! Pinned, with FBO A (four RGBA8 renderbuffers), FBO B (one) and the default
@@ -37,7 +36,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -505,12 +503,12 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// THE one write of the draw-target count in this file. It is the stand-in
-/// `backend::HOST_DRAW_TARGETS` today; the `knob` item replaces its body
-/// with `pvr_debug_set_draw_targets(n)`. Call it before the back end is
-/// brought up (`rig` does): `pvr_render_eot_four_rt` is read from it then.
+/// THE one write of the draw-target count in this file: the PowerVR's test
+/// knob `pvr_debug_set_draw_targets(n)` (src/pvr/debug.rs). Call it before
+/// the back end is brought up (`rig` does): `pvr_render_eot_four_rt` is
+/// read from it then.
 fn set_draw_targets(n: u8) {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
 }
 
 /// The one context of the file, with `targets` draw targets set (3 or 4) and the back end brought up for it: a change of

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glInvalidateFramebuffer and glInvalidateSubFramebuffer (ES 3.0 4.5.1) of
-//! GL_COLOR_ATTACHMENT3 over the PowerVR host back end, under the four-target
-//! stand-in `backend::HOST_DRAW_TARGETS` = 4 (what `DRAW_TARGETS` = 4 would
-//! answer; plan #368 RC14; `pvr_debug_set_draw_targets` needs the
-//! `test-knobs` feature, so the stand-in is used). The PowerVR twin of
+//! GL_COLOR_ATTACHMENT3 over the PowerVR host back end at four draw targets
+//! (the test knob `pvr_debug_set_draw_targets(4)`; plan #368 RC14). The PowerVR twin of
 //! tests/es3_mrt4_invalidate_v3d.rs, on the rig of
 //! tests/es3_mrt4_copytex_pvr.rs: the real GL core and a stand-in back end
 //! that records every `GlesDraw` it is handed. What that record exposes for
@@ -27,13 +25,18 @@
 //!   draw writes them.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_invalidate_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_invalidate_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "gpu-powervr",
+    feature = "shaderc-online",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
@@ -200,7 +203,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -223,9 +226,9 @@ fn context() -> MutexGuard<'static, ()> {
 }
 
 /// Three draw targets, what the build answered before `DRAW_TARGETS` was 4
-/// on the PowerVR (and still answers under `report-es2`): the stand-in at 3.
+/// on the PowerVR (and still answers under `report-es2`): the knob at 3.
 fn three_targets() {
-    backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
 }
 
 fn err() -> GLenum {
@@ -415,7 +418,7 @@ fn errors() {
         inv(GL_FRAMEBUFFER, &ALL4),
         inv_sub(GL_FRAMEBUFFER, &[GL_COLOR_ATTACHMENT3], 0, 0, 4, 4),
     );
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     assert_eq!(r, (GL_INVALID_OPERATION, GL_INVALID_OPERATION, GL_INVALID_OPERATION), "three targets: point 3");
 }
 
