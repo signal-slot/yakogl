@@ -43,49 +43,38 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `129b0f57f` (the integration tip: lower-train-3 landed,
-2026-11-30; host only, glmark2 `22c527cb`), with
-`tests/mali_glmark2_corpus.rs` over a corpus generated at that commit
-(`GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" <out> powervr`;
-the shader texts are GPU-independent and the powervr pass holds every entry —
-the Mali harness run was not repeated, as it was not at lower-train-3
-itself). The
-test prints **69 shaders, 57 compiled; 36 pairs tried, 36 linked; 24 of 33
-scenes compile-clean: [0, 1, 2, 3, 4, 5, 6, 9, 10, 12, 13, 14, 15, 16, 17,
-18, 19, 25, 26, 27, 28, 29, 30, 31]**, equal to
-`tests/fixtures/mali_glmark2_verdicts.txt`. The rows below are that fixture:
-lower-train-3's lines (`61b58efbd`, measured at `5b63925e1`), none of which
-moved here, none moved back. `clean` = every shader compiles; that says nothing about the
-picture. The codes are section 2's. A stage gives its first refusal only.
+Re-measured at `b8ce3f0a4` (the integration tip: lower-train-4 and the
+`LOOP_FP16` and vec-div lowerings landed, 2026-12-01; host only, glmark2
+`22c527cb`). The rows are `tests/fixtures/mali_glmark2_verdicts.txt` as
+that commit pinned it; the test (`tests/mali_glmark2_corpus.rs`) prints **69
+shaders, 59 compiled; 38 pairs tried, 38 linked; 26 of 33 scenes
+compile-clean**. Against `129b0f57f` (24 clean) scenes 23 (`cf4b`) and 32
+(`3678`) moved to clean, and phong `8a64` moved from `FRAGCOLOR_LANE` to
+`FS_OPERAND`; no shader moved back. `clean` = every shader compiles; that
+says nothing about the picture. The codes are section 2's. A stage gives its
+first refusal only.
 
 | # | scene | verdict | first refusal per shader |
 |---|---|---|---|
-| 0-6, 9, 10, 12-19 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer` | **clean** | — |
-| 7 | `shading:shading=phong` | refused | FS `8a64` `FRAGCOLOR_LANE` |
+| 0-6, 9, 10, 12-19, 23, 25-32 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer`, `shadow`, `conditionals`, `function`, `loop` | **clean** | — |
+| 7 | `shading:shading=phong` | refused | FS `8a64` `FS_OPERAND` |
 | 8 | `shading:shading=cel` | refused | FS `fea0` `FS_OPERAND` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
 | 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
 | 21 | `jellyfish` | refused | VS `08a2` `ALGEBRAIC_FORM` |
 | 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26` `TEX_MULTI` |
-| 23 | `shadow` | refused | FS `cf4b` `FRAGCOLOR_LANE` |
 | 24 | `refract` | refused | FS `3fae` `TEX_MULTI` |
-| 25-31 | `conditionals`, `function`, `loop` (all but 32) | **clean** | — |
-| 32 | `loop:…:fragment-uniform=true` | refused | FS `3678` `LOOP_FP16` |
 
-**Compile-clean (24)**: 0-6, 9, 10, 12-19, 25-31. **Refused (9)**: 7, 8, 11,
-20, 21, 22, 23, 24, 32. Lower-train-3 moved scene 10 to clean (`487d`,
-`docs/notes/mali-tex-swizzle.md`), lowered `ARITH_CONST` in all four of its
-shaders (`8a64`, `fea0`, `3fae`, `08a2`: each now stops at the next family,
-above) and terrain's four tilt-shift shaders (`e043`, `bdfd`, `bbba`,
-`8c86`, `docs/notes/mali-tilt-shift.md`); no shader moved back. At `5a24fedb`
-(23 clean), against the measurement at `b08baac7` (16 clean), scenes 2, 3,
-4, 6, 9, 12 and 29 had moved to clean (`NONFINITE_CONST`, `TEX_COORD`, the
-`3c3d` look-up and `FRAGCOORD_FP16` are lowered) and the refusals of 11, 20
-and 23 had become `TEX_MULTI`, `FS_OPERAND` and `FRAGCOLOR_LANE`. In the
-glmark2 run at `5a24fedb` the nine refused scenes other than terrain (then
-7, 8, 10, 11, 20, 21, 23, 24, 32) ended with exit status 3 at `Failed to add
-fragment shader` (`vertex` for 21); terrain got past its refusals and ended
-with exit status 139 (SIGSEGV in glmark2 itself) with no scene-end line.
+**Compile-clean (26)**: 0-6, 9, 10, 12-19, 23, 25-32. **Refused (7)**: 7, 8,
+11, 20, 21, 22, 24. Earlier measurements: at `129b0f57f` (24 clean) scene 10
+had moved to clean (`487d`, `docs/notes/mali-tex-swizzle.md`) with
+`ARITH_CONST` lowered in `8a64`, `fea0`, `3fae` and `08a2` and terrain's
+four tilt-shift shaders (`docs/notes/mali-tilt-shift.md`); at `5a24fedb`
+(23 clean), against `b08baac7` (16 clean), scenes 2, 3, 4, 6, 9, 12 and 29
+had moved to clean. In the glmark2 run at `5a24fedb` the refused scenes
+other than terrain ended with exit status 3 at `Failed to add fragment
+shader` (`vertex` for 21); terrain got past its refusals and ended with exit
+status 139 (SIGSEGV in glmark2 itself) with no scene-end line.
 
 ## 2. The causes still open
 
@@ -97,18 +86,17 @@ later one).
 | code | message (start) | shaders | scenes | alone |
 |---|---|---|---|---:|
 | `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `3fae` | 11, 22, 24 | 2 (11, 24) |
-| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `8a64` `cf4b` `1aca` | 7, 20, 23 | 2 (7, 23) |
-| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `fea0` `c565` | 8, 20 | 1 (8; 20 with `1aca`) |
+| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `8a64` `fea0` `c565` | 7, 8, 20 | 2 (7, 8; 20 with `1aca`) |
+| `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `1aca` | 20 | 0 |
 | `ALGEBRAIC_FORM` | a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) | VS `08a2` | 21 | 1 |
-| `LOOP_FP16` | a loop Mesa keeps (a run-time bound) in a mediump fragment shader | FS `3678` | 32 | 1 |
 | `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
 
 Order of scenes unblocked (greedy, arithmetic of the table, not a
-measurement): `TEX_MULTI` 11, 24 (26 clean); `FRAGCOLOR_LANE` 7, 23 (28);
-`FS_OPERAND` 8 and, with `FRAGCOLOR_LANE`, 20 (30); `ALGEBRAIC_FORM` 21 (31);
-`LOOP_FP16` 32 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
+measurement): `TEX_MULTI` 11, 24 (28 clean); `FS_OPERAND` 7, 8 (30) and,
+with `FRAGCOLOR_LANE`, 20 (31); `ALGEBRAIC_FORM` 21 (32); then 22 (`ARITH` and
+`TEX_MULTI`) for 33.
 
-**Gone.** At `129b0f57f` the six codes are the corpus's whole refusal set:
+**Gone.** At `b8ce3f0a4` the five codes are the corpus's whole refusal set:
 every other family the forecast of `95f20610` named compiles its glmark2
 shaders or stops at one of these. `ARITH_CONST` (lower-arith-const
 `420ea31e4`), the vertex `ARITH` and `FMA` of conditionals, function and loop
