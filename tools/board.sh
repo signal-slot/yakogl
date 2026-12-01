@@ -2824,14 +2824,16 @@ run_kexec() {
     fi
 }
 
-# t6_outside_checkout LOGDIR: refuse a log directory inside a git checkout
+# t6_outside_checkout LOGDIR: refuse a log directory inside a git checkout, unless the checkout ignores it (records/)
 # (nanopc-t6.sh's T6_RECORD_DIR rule: the record holds the board's dmesg and
 # the UART's bytes, which are never committed); LOGDIR need not exist yet
 t6_outside_checkout() {
     local d=$1
     while [ ! -d "$d" ]; do d=$(dirname "$d"); done
-    if [ "$(git -C "$d" rev-parse --is-inside-work-tree 2>/dev/null)" = true ]; then
-        die "$1 is inside a git checkout: nanopc-t6.sh writes its record there, and its record directory must be outside any checkout"
+    # a directory the checkout ignores (records/, gitignored) is never committed either
+    if [ "$(git -C "$d" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] &&
+        ! git -C "$d" check-ignore -q -- "$(realpath -m "$1")" 2>/dev/null; then
+        die "$1 is inside a git checkout and not ignored by it: nanopc-t6.sh writes its record there, and its record directory must be outside any checkout or ignored by it (records/)"
     fi
 }
 
