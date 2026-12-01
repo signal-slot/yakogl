@@ -384,12 +384,15 @@ The enable half of (d) is in, off by default, route 1; no board run yet.
 
 ```
 pvr-hwperf: from=<b> widx=<b> wrap=<b> size=<b> fw_drops=<n> packets=<n> dropped=<n> other=<n> tasks=<n> unmatched=<n> open=<n> overflow=<n> span_ticks=<t> span_ns=<ns> err=None
-pvr-hwperf lane=ta tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns>
-pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns>
+pvr-hwperf lane=ta tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns> k2s_ref_n=<n> k2s_fb_n=<n>
+pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k2s_ns=<ns> k2s_ref_n=<n> k2s_fb_n=<n>
 ```
 
-  `k2s` is kick to start: from the last `FW_BGSTART` before the task's
-  start. The ns assume raw `CR_TIMER` stamps at 800 MHz, which the first
+  `k2s` is kick to start. With a join (below) it is measured from the
+  task's own kick; the tasks that had none use the old mark, the last
+  `FW_BGSTART` before the start. `k2s_ref_n` counts the tasks joined to
+  their own kick, `k2s_fb_n` those on the old mark (`k2s_n` is their sum;
+  the two new fields are at the end of the line, `decode.py` ignores them). The ns assume raw `CR_TIMER` stamps at 800 MHz, which the first
   board run checks (clock, above); the ticks are printed raw for that.
 - Host tests (`driver/rust/src/gpu/pvr/fwinit.rs`): with the flag clear
   the whole carveout hashes as before the change; with it, exactly five
@@ -397,6 +400,45 @@ pvr-hwperf lane=3d tasks=<n> gpu_ticks=<t> gpu_ns=<ns> k2s_n=<n> k2s_ticks=<t> k
 
 Left: a caller (gl_test case 216 or the glmark2 sample), the
 `ui32ExtJobRef` write in `render.rs`, and the board run.
+
+## Kick to start from the task's own kick (item pvr-hwperf-k2s-jobref, plan #329)
+
+The `am62p-hwperf-board` session found the old mark wrong: the last
+`FW_BGSTART` before a start is whichever background task ran last, not the
+post of that task's kick, so with kicks queued behind one another it is
+too late by the whole queue time. Each TA and 3D start packet carries
+`ui32ExtJobRef`, which `render.rs` writes as the kick's `seq`
+(item pvr-hwperf-jobref), and `kick_times::posted` stamps the post time per
+`seq`.
+
+- `kick_times::PostRing` keeps `(seq, cntvct at post)` for the last
+  `KT_RING` (8) kicks beyond their completion (the stamp ring is cleared
+  then). `get(seq)` is `None` for ref 0, an unknown kick or one whose slot
+  a later kick took (a ring overrun).
+- `hwperf::ClockPair` is the pair of readings of the clock section above
+  (`cntvct_el0` and `cntfrq_el0`, `CR_TIMER` and the core clock, read back to
+  back); `cpu_to_cr` puts a post time on the packets' clock:
+  `cr + (cpu - cpu0) * core_hz / (256 * cpu_hz)`.
+- `hwperf::summarize_with(buf, out, Some(&Join { clock, posted }))` (and
+  `drain_with`) measures `start - post` for each task. Without a post time
+  (ref 0, the ring overwrote it, no join) the task falls back to the old
+  mark and counts in `k2s_fb_n`. A post time after the start (a wrong clock
+  pair, a stale ref) also falls back, and `Summary::k2s_neg_n` counts it, so
+  a bad clock shows up and is not hidden. `Task::k2s()` says which source a
+  task used (`K2s::Ref` / `K2s::Fallback`).
+- `summarize` and `drain` are the join-less forms, so today's board call
+  (`pvr_fw_hwperf_drain` -> `yd_pvr_hwperf_drain`) prints `k2s_ref_n=0` and
+  every task in `k2s_fb_n`. **Not wired yet:** the drain's C entry has no
+  `YdPvrRender` (where the post times and the clock pair would come from),
+  and a persistent `PostRing` field would change the `yd_pvr_kick_times`
+  layout mirrored in `yakogl_drivers.h`; both are outside this item (its
+  successor `am62p-hwperf-board2` or a wiring item decides).
+- Host tests (`hwperf.rs`): `clock_pair_converts_cpu_to_cr`,
+  `k2s_joins_each_task_to_its_own_kick` (a kick posted long before its
+  take-up: 530 ticks joined against 30 by the old mark),
+  `k2s_missing_ref_falls_back_and_is_counted` (unknown post and ref 0),
+  `k2s_post_after_start_falls_back` and
+  `k2s_ring_overrun_loses_only_the_old_kicks` (11 kicks through the ring of 8).
 
 ## The read index (item pvr-hwperf-ridx, plan #329)
 
