@@ -2456,6 +2456,15 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
 # in the byte model. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_shadow.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_shadow
+# PowerVR integer colour attachments past the pixel's four output registers
+# (dEQP-GLES3 common.modf vec3/vec4, fragment_out.array.{int,uint}, the
+# precision mat4 executors): eight to sixteen dwords of one integer layout
+# drawn through the GL core, the attachments that do not fit stored to tile
+# buffers and loaded back by the layout's end-of-tile program (eot2_tb1,
+# eot3_tb12, eot4_tb2, eot4_tb3; src/pvr/mrt_layout.rs). Compiles to nothing
+# under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_int_spill.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_int_spill
 # The PowerVR's native 3D texture (docs/notes/pvr-3d-native.md): the smp each
 # sampler3D form compiles to, the record bit, textureSize, and the grid of
 # slices with the switch off. Compiles to nothing under report-es2.
