@@ -807,7 +807,6 @@ fn level_0_is_cleared_before_any_generation() {
 }
 
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked clear only of a texture on fb.color (src/gl/texture.rs flush_clear_into checks color attachment 0 and depth), not of one on colour attachment 1..3: levels 1.. are filtered from the texture before the clear and keep the old texels"]
 fn generate_with_fbo_bound_after_pending_clear() {
     let _g = rig();
     let tex = mip_tex();
@@ -824,7 +823,6 @@ fn generate_with_fbo_bound_after_pending_clear() {
 }
 
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked clear only of a texture on fb.color (src/gl/texture.rs flush_clear_into checks color attachment 0 and depth), not of one on colour attachment 1..3: levels 1.. are filtered from the texture before the clear and keep the old texels"]
 fn generate_after_unbinding_the_fbo() {
     let _g = rig();
     let tex = mip_tex();
@@ -842,7 +840,6 @@ fn generate_after_unbinding_the_fbo() {
 /// A second clear and generation replace the chain: no stale store of the
 /// first colour comes back over the new levels.
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked clear only of a texture on fb.color (src/gl/texture.rs flush_clear_into checks color attachment 0 and depth), not of one on colour attachment 1..3: levels 1.. are filtered from the texture before the clear and keep the old texels"]
 fn second_clear_and_generation_replace_the_chain() {
     let _g = rig();
     let tex = mip_tex();
@@ -866,7 +863,6 @@ fn second_clear_and_generation_replace_the_chain() {
 /// Only slot 3 is cleared after the others were: the chain is slot 3's
 /// colour, never slot 0's (the attachment the generation could confuse).
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked clear only of a texture on fb.color (src/gl/texture.rs flush_clear_into checks color attachment 0 and depth), not of one on colour attachment 1..3: levels 1.. are filtered from the texture before the clear and keep the old texels"]
 fn chain_is_slot_3_when_only_slot_3_is_cleared_last() {
     let _g = rig();
     let tex = mip_tex();
@@ -882,8 +878,8 @@ fn chain_is_slot_3_when_only_slot_3_is_cleared_last() {
 }
 
 /// The same with a glFinish between the clear and the generation (the
-/// pending clear is out): the chain is slot 3's colour, so the ignored pins
-/// above are about the flush alone.
+/// pending clear is out): the chain is slot 3's colour, as in the pins above
+/// that leave the flush to glGenerateMipmap.
 #[test]
 fn generate_after_finish_fbo_bound() {
     let _g = rig();

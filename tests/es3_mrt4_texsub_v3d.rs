@@ -795,13 +795,11 @@ impl Drop for TexFb {
     }
 }
 
-/// DEFECT (see the report): `flush_clear_into` (src/gl/texture.rs) looks at
-/// the framebuffer's colour attachment 0 and depth only, so a clear of
-/// attachment 3 parked for the next draw is not emitted before a
-/// glTexSubImage2D into slot 3's texture, and its kick runs over the upload.
+/// `flush_clear_into` (src/gl/texture.rs) looks at every colour attachment
+/// of the framebuffer, so a clear of attachment 3 pending for the next draw
+/// is emitted before a glTexSubImage2D into slot 3's texture, not over it.
 /// The same upload into slot 0's texture is ordered right (`slot_0_control`).
 #[test]
-#[ignore = "glTexSubImage2D does not flush a parked clear of colour attachment 3 (flush_clear_into checks attachment 0 only): the clear lands over the upload"]
 fn upload_between_clears_shows_in_attachment_3() {
     let _g = rig();
     let fb = TexFb::new();
@@ -909,9 +907,9 @@ fn upload_with_fbo_unbound_survives_clears_of_slots_0_to_2() {
 }
 
 /// As above but slot 3 was cleared before the unbind: that clear is still
-/// parked and lands over the upload (the same defect as the first pin).
+/// pending (for the framebuffer it was recorded for) and goes out before the
+/// upload.
 #[test]
-#[ignore = "a clear of colour attachment 3 parked at glBindFramebuffer(0) lands over a later glTexSubImage2D into slot 3 (flush_clear_into checks attachment 0 only)"]
 fn upload_with_fbo_unbound_after_a_slot_3_clear_survives() {
     let _g = rig();
     let fb = TexFb::new();
