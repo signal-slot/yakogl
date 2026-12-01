@@ -900,7 +900,8 @@ mod es3 {
         /// {GL_NONE, GL_NONE, GL_COLOR_ATTACHMENT2} drops two draw buffers
         /// and clears draw buffer 2 onto target 0. The back ends that read
         /// their output registers from output 0 refuse such a draw instead
-        /// (src/pvr, src/v3d, src/mali); the GC7000 draws it
+        /// (src/pvr, src/mali); the V3D 4.2 draws it in draw-buffer order
+        /// (`state::draw_buffer_order`) and the GC7000 draws it
         /// (src/vivante/backend_tests.rs).
         #[test]
         fn a_dropped_draw_buffer_0_hands_the_back_end_one_dense_target() {
