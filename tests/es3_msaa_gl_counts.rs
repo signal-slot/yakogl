@@ -346,13 +346,10 @@ fn counts_follow_the_installed_table() {
     }
 }
 
-/// Today (owner: GL core, src/gl/msaa.rs `stored_samples` and
-/// `internalformat_sample_counts`): at and above 4 the list and the stored
-/// count follow the table (max_samples 8 lists {8, 4} and stores 8, since
-/// 8bda159c4); below 4 they know 1 only, so a request of the maximum 2
-/// stores 1. The ignored test below states the expected behaviour.
+/// Now (src/gl/msaa.rs `stored_samples` and `internalformat_sample_counts`):
+/// the list and the stored count follow the table, 2 below 4, 8 above it.
 #[test]
-fn list_and_storage_know_only_one_below_four_today() {
+fn list_and_storage_follow_the_table() {
     let _g = context();
     let mut seen = Vec::new();
     for table in TABLES {
@@ -363,11 +360,11 @@ fn list_and_storage_know_only_one_below_four_today() {
     assert_eq!(
         seen,
         [
-            (2, vec![1], (1, 1, 1)),
+            (2, vec![2], (2, 2, 2)),
             (4, vec![4], (4, 4, 4)),
             (8, vec![8, 4], (8, 8, 8)),
             (4, vec![4], (4, 4, 4)),
-            (2, vec![1], (1, 1, 1)),
+            (2, vec![2], (2, 2, 2)),
         ]
     );
 }
@@ -375,7 +372,6 @@ fn list_and_storage_know_only_one_below_four_today() {
 /// Expected (ES 3.0 4.4.2.1, 6.1.15): GL_SAMPLES is led by GL_MAX_SAMPLES,
 /// and every request from 1 to the maximum stores at least what was asked.
 #[test]
-#[ignore = "owner: GL core (src/gl/msaa.rs), the sample list and the stored count are 1 below max_samples 4"]
 fn list_is_led_by_the_maximum_and_storage_keeps_the_request() {
     let _g = context();
     for table in TABLES {

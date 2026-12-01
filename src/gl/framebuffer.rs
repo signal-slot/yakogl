@@ -4271,7 +4271,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
      * negative_api.state.get_internalformativ). The counts are
      * msaa::internalformat_sample_counts: one, 1, while the back end keeps
      * no samples, else its max_samples first, then the powers of two from 4
-     * below it. */
+     * (from 2 when max_samples is below 4) below it. */
     /* ES 3.0 table 3.13's integer colour formats and RGB10_A2 are
      * renderable formats the query must know (dEQP-GLES3 state_query.
      * internal_format.*_samples, 20 cases); an ES 3.0 build makes
