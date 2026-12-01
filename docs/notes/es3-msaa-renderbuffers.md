@@ -1033,6 +1033,101 @@ read black here; they have no host cause beyond the stand-in. Only the
 statuses NotSupported and the API errors (`Got GL_INVALID_OPERATION`) are
 host facts.
 
+## Host test coverage (HOST-ONLY)
+
+State on the tip `0640100260e2` (2026-12-01). The table is built from the
+files `ls tests/ | grep msaa` lists, each file's header read. **Nothing in
+this section was run on hardware**: every file is a host test (stand-in back
+end for the GL core, the real back end over a mock OSAL and GPU model for the
+four GPUs), and the host's "GPU" draws no real pixels. A cell names the
+`tests/es3_*msaa*.rs` file that covers the behaviour on that back end, or `-`
+if none does. A `-` is a gap in the host tests, not a result. Gate rows and
+feature sets are in each file's header and `tools/check.sh`; whether a file
+has a row is not stated here.
+
+| behaviour | GL core | PowerVR | V3D | GC7000UL | Mali |
+|---|---|---|---|---|---|
+| sizes (dEQP 119x131, 40x40, tile edges) | - | `es3_msaa_pvr_sizes.rs` | `es3_msaa_v3d_sizes.rs` | `es3_msaa_gc_pad.rs` | `es3_msaa_mali_sizes.rs` |
+| formats | `es3_msaa_gl_formats.rs`, `es3_msaa_gl_iformat.rs`, `es3_msaa_gl_srgb.rs` | `es3_msaa_pvr_formats.rs` | `es3_msaa_v3d_formats.rs`, `es3_v3d_int_rg_msaa.rs`, `es3_rgb10a2_msaa_v3d.rs` | `es3_msaa_gc_formats.rs` | `es3_msaa_mali_formats.rs` |
+| clear | `es3_msaa_gl_clear.rs` | `es3_msaa_pvr_clear.rs` | `es3_msaa_v3d_clear.rs` | `es3_msaa_gc_clear.rs` | `es3_msaa_mali_clear.rs` |
+| depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs` | `es3_msaa_ds_gc.rs`, `es3_msaa_ds_gc_sizes.rs` | `es3_msaa_mali_zs.rs` |
+| invalidate | `es3_msaa_gl_invalidate.rs` | `es3_msaa_pvr_invalidate.rs` | `es3_msaa_v3d_invalidate.rs` | `es3_msaa_gc_invalidate.rs` | `es3_msaa_mali_invalidate.rs`, `es3_msaa_mali_invalidate_ds.rs` |
+| life/deletion | `es3_msaa_gl_life.rs`, `es3_msaa_gl_restore.rs`, `es3_msaa_gl_shared.rs` | `es3_msaa_pvr_life.rs` | `es3_msaa_v3d_life.rs` | `es3_msaa_gc_life.rs` | `es3_msaa_mali_life.rs` |
+| order (draw/resolve interleaving) | `es3_msaa_gl_order.rs`, `es3_msaa_gl_draws.rs` | `es3_msaa_pvr_order.rs` | `es3_msaa_v3d_order.rs` | `es3_msaa_gc_order.rs` | `es3_msaa_mali_order.rs` |
+| window resolve | `es3_msaa_gl_window.rs` | `es3_msaa_pvr_window.rs` | `es3_msaa_v3d_window.rs` | `es3_msaa_gc_window.rs` | `es3_msaa_mali_window.rs` |
+| target switching | `es3_msaa_gl_switch.rs` | `es3_msaa_pvr_switch.rs` | `es3_msaa_v3d_switch.rs` | `es3_msaa_gc_switch.rs` | - (`es3_msaa_mali_switch.rs` is not on the tip) |
+| sample counts and capability | `es3_msaa_gl.rs`, `es3_msaa_gl_counts.rs`, `es3_msaa_gl_counts2.rs`, `es3_msaa_gl_counts8.rs`, `es3_msaa_gl_rbsamples.rs`, `es3_msaa_gl_query.rs`, `es3_msaa_gl_complete.rs`, `es3_msaa_gl_off.rs`, `es3_msaa_gl_es2ctx.rs`, `es3_msaa_gl_es31_absent.rs` | `es3_msaa_pvr.rs` | `es3_msaa_v3d.rs` | `es3_msaa_gc.rs` | `es3_msaa_mali.rs` |
+| mixed attachment size | `es3_msaa_gl_mixed_size.rs` | - | - | - | - |
+| blit errors and rectangles | `es3_msaa_gl_blit_errors.rs`, `es3_msaa_gl_blitmask.rs`, `es3_msaa_gl_rect.rs`, `es3_msaa_read_errors.rs`, `es3_msaa_gl_copy.rs` | - | - | - | - |
+| scissor and fragment state in a resolve | `es3_msaa_gl_scissor.rs`, `es3_msaa_gl_state.rs` | - | - | - | - |
+| layers, levels, cube faces | `es3_msaa_gl_layer.rs`, `es3_msaa_gl_texdst.rs` | - | - | - | - |
+| read buffer | `es3_msaa_gl_readbuf.rs` | - | - | - | - |
+| several colour targets (extra row) | `es3_msaa_gl_mrt.rs` | `es3_msaa_pvr_mrt.rs`, `es3_mrt4_msaa_pvr.rs` | `es3_msaa_v3d_mrt.rs`, `es3_mrt4_msaa_v3d.rs` | `es3_msaa_gc_mrt.rs` | - |
+| sample mask, alpha to coverage (extra row) | `es3_msaa_gl_coverage.rs` | - | - | - | - |
+| packing fallback (extra row) | - | `es3_rgb10a2_packmsaa_fallback.rs` (PowerVR and GC7000UL builds) | - | `es3_rgb10a2_packmsaa_fallback.rs` | - |
+
+Notes:
+
+- GL core means the stand-in back end of `tests/es3_msaa_gl.rs` (`max_samples`
+  4, 2 or 8; 0 in `es3_msaa_gl_off.rs`); the per-GPU files drive the real
+  back end through the GL API with the `msaa-fbo` feature (the V3D ones with
+  the job builder stood in for).
+- The per-GPU "sample counts and capability" files are the first pins of
+  each back end: `max_samples` gated on `msaa-fbo`, refusals, basic storage.
+- `es3_msaa_ds_gc.rs` (GC7000UL) tests `ds_cache::resolve_plane`;
+  `es3_msaa_ds_resolve.rs` is the PowerVR 12-case `fbo.msaa` depth/stencil
+  trace; `es3_msaa_gc_pad.rs` is the GC7000UL size file.
+- No per-GPU file covers a sub-rectangle resolve, scissor, layers, mixed
+  attachment sizes, blit errors or the read buffer: the GL-core files test the
+  GL core's rules only, with the stand-in doing the resolve, so a back end's
+  own resolve code is not reached by them. The `*_region` items of plan #339
+  are meant to close the rectangle part.
+- Not on the tip: `es3_msaa_mali_switch.rs` (in review).
+
+### `#[ignore]`d tests that pin known defects
+
+Reason strings are the files' own. They are the expected result of a defect
+or a not-built part; they run with `--ignored` and fail today. Some reasons
+were written before later items merged (for example the `es3_mrt4_msaa_*`
+ones say `max_samples` 0 on the stand-in); the file, not this table, is the
+authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
+`es3_msaa_mali_invalidate.rs`, `es3_msaa_mali_invalidate_ds.rs`,
+`es3_msaa_pvr_clear.rs` or `es3_msaa_v3d_invalidate.rs`.
+
+| file | test | reason |
+|---|---|---|
+| `es3_mrt4_msaa_pvr.rs` | `max_samples_is_four` | the stand-in's max_samples is 0 (GL_MAX_SAMPLES 1); the real PowerVR's 4 under msaa-fbo is pinned by tests/pvr_msaa_rb.rs and tests/es3_msaa_pvr.rs, but it refuses a 4x frame of several colour attachments (src/pvr/backend.rs, not built), so this file's 4x four-target class has no back end yet |
+| `es3_mrt4_msaa_pvr.rs` | `a_four_output_4x_draw_has_four_targets_and_samples_four` | the stand-in's max_samples is 0, so glRenderbufferStorageMultisample(4) is GL_INVALID_OPERATION; the real PowerVR (max_samples 4 under msaa-fbo) refuses a draw into several 4x colour attachments by name (tests/pvr_msaa_rb.rs two_colour_attachments_at_four_samples_are_refused): four targets at 4x need a sample store per render target (docs/notes/es3-msaa-renderbuffers.md (c1)), not built |
+| `es3_mrt4_msaa_pvr.rs` | `a_clear_of_four_4x_attachments_has_four_targets_and_samples_four` | the stand-in's max_samples is 0 (no 4x storage); the real PowerVR under msaa-fbo builds no 4x frame of several colour attachments (src/pvr/backend.rs, not built) |
+| `es3_mrt4_msaa_pvr.rs` | `each_attachment_resolves_by_blit` | PowerVR: a PBE downscale store and a sample store per render target, not built (the real back end refuses several 4x colour attachments even under msaa-fbo); the stand-in has max_samples 0 and fills no pixels, so run it against the PowerVR's own host path once that is built |
+| `es3_mrt4_msaa_v3d.rs` | `max_samples_is_four` | owner src/gl/msaa.rs:29 (backend_max_samples is 0 on every back end), docs/notes/v3d-msaa-es3.md (4): GL_MAX_SAMPLES stays 1, V3D answers 4 |
+| `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_storage_and_complete` | owner src/gl/framebuffer.rs:3505 (msaa::stored_samples refuses 4 samples while backend_max_samples is 0): a 4x renderbuffer is GL_INVALID_OPERATION, no FBO is 4x |
+| `es3_mrt4_msaa_v3d.rs` | `four_rgba8_4x_draw_and_resolve_each_attachment` | owner src/gl/framebuffer.rs:3505 (4x storage refused) then src/v3d/backend.rs:6319 ('4x multisampling of several colour attachments'): four 4x targets neither store nor draw |
+| `es3_mrt4_msaa_v3d.rs` | `four_target_4x_draw_is_not_refused_by_draw_call` | owner src/v3d/backend.rs:6319: draw_call refuses a 4x draw with more than one colour target; the job builder (driver/src/v3d/v3d_job.c) keeps one RT's samples |
+| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_ds_v3d_sizes.rs` | (generated by a macro) | owner src/v3d: no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_gc_formats.rs` | `srgb_red_reads_back_as_red` | GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue |
+| `es3_msaa_gc_mrt.rs` | `two_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
+| `es3_msaa_gc_mrt.rs` | `the_most_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
+| `es3_msaa_gl_counts.rs` | `list_is_led_by_the_maximum_and_storage_keeps_the_request` | owner: GL core (src/gl/msaa.rs), the sample list and the stored count are 1 below max_samples 4 |
+| `es3_msaa_gl_counts2.rs` | `internalformat_samples_lists_two` | owner: GL core (src/gl), GL_SAMPLES lists 1 when max_samples is below 4 |
+| `es3_msaa_gl_counts2.rs` | `storage_keeps_at_least_the_request` | owner: GL core (src/gl), glRenderbufferStorageMultisample stores 1 for a request of 2 when max_samples is below 4 |
+| `es3_msaa_gl_counts2.rs` | `two_colour_with_two_depth_keeps_two` | owner: GL core (src/gl), a request of 2 stores 1 when max_samples is below 4 |
+| `es3_msaa_gl_counts2.rs` | `draw_into_two_is_two_samples` | owner: GL core (src/gl), the FBO keeps 1 sample where 2 were asked, so GlesDraw.samples is 1 |
+| `es3_msaa_gl_counts2.rs` | `resolve_blit_from_two_copies_the_resolved_colour` | owner: GL core (src/gl), the source keeps 1 sample, so the back end never sees a multisample draw to resolve |
+| `es3_msaa_gl_mixed_size.rs` | `draw_extent_is_the_smallest_attachment` | GL core, src/gl/framebuffer.rs: the draw extent is colour 0's size, not the smallest attachment |
+| `es3_msaa_gl_mixed_size.rs` | `draw_extent_with_a_smaller_depth_is_the_depth_size` | GL core, src/gl/framebuffer.rs: the draw extent ignores a smaller depth attachment |
+| `es3_msaa_gl_mixed_size.rs` | `full_resolve_stays_inside_the_smallest_extent` | GL core, src/gl/blit.rs: the resolve clips to colour 0's size, not the smallest attachment |
+| `es3_msaa_gl_query.rs` | `renderbuffer_and_attachment_sizes_agree_for_rgb565` | RGB565 renderbuffer sizes are 8/8/8/8, the attachment query's 5/6/5/0: src/gl/framebuffer.rs glGetRenderbufferParameteriv, is_color_format => 8 |
+| `es3_msaa_gl_shared.rs` | `detach_from_a_with_clear_pending` | src/gl/draw.rs: a pending clear of a framebuffer made incomplete by a detach raises GL_INVALID_FRAMEBUFFER_OPERATION at the next blit |
+| `es3_msaa_gl_srgb.rs` | `rgb10_a2_texture_destination` | build-dependent: an RGB10_A2 texture stores as RGBA8 on the non-v3d back ends (docs/notes/es3-msaa-renderbuffers.md (d)), so the resolve compares the stored format; allowed only in a gpu-v3d build |
+| `es3_msaa_mali_formats.rs` | `srgb8_alpha8_4x_resolves` | the Mali draws no SRGB8_ALPHA8 target: GL_INVALID_OPERATION at the clear and the draw |
+| `es3_msaa_pvr.rs` | `no_stale_samples_after_a_same_size_respecification` | note (b)5-6 + (c1): needs the GL core's draw identity GlesDraw::target_id/target_gen (item v3d-msaa-fbo, not on the tip), then the PowerVR's MsStore re-keyed by (target_id, target_gen) through src/msaa_store.rs; today it is keyed by target_gpu/w/h/format |
+| `es3_msaa_pvr_mrt.rs` | `two_4x_targets_resolve_each_to_its_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
+| `es3_msaa_pvr_mrt.rs` | `four_4x_targets_resolve_each_to_their_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
+| `es3_msaa_v3d_formats.rs` | `resolved_clear_colour_per_format` | V3D (src/v3d, driver/src/v3d/v3d_job.c): the host job builder draws no pixels; board-only (BOARD-UNVERIFIED, no Pi 4 run) |
+
 ## (e) Open points and the RC8 row draft
 
 1. **Size cap.** (b)3 sets `width * height > 2048 * 2048` as
