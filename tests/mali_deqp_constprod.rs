@@ -26,6 +26,12 @@ const LOWERED: &[&str] = &[
      * `ffma` lane of three constants, `sqrt` of a constant, the vertex
      * `mod` of constants) */
     "fma_foldcall_mod_vs",
+    /* kfold K2 (mali-train-4): constant products of negated literals and
+     * literal chains fold in glsl.rs `Tree::neg_products` */
+    "chainlit_fs",
+    "chainlit_vs",
+    "neglit_pair_fs",
+    "neglit_pair_vs",
     "foldcall_acos_fs",
     "foldcall_reflect_fs",
     "alg_constmat_fs",
@@ -61,14 +67,6 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "chainlit_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "chainlit_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
     (
         "constchain_degrees_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
@@ -118,14 +116,6 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
-        "neglit_pair_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "neglit_pair_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
         "reassoc_mixed_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
@@ -137,13 +127,11 @@ fn alg_constmat_fs() {
 }
 
 #[test]
-#[ignore = "refused: random.conditionals.fragment.34 (pinned by refusals_pinned)"]
 fn chainlit_fs() {
     mali_ref::assert_matches("deqp_constprod_chainlit_fs");
 }
 
 #[test]
-#[ignore = "refused: random.conditionals.vertex.34 (pinned by refusals_pinned)"]
 fn chainlit_vs() {
     mali_ref::assert_matches("deqp_constprod_chainlit_vs");
 }
@@ -288,13 +276,11 @@ fn litfirst_vs() {
 }
 
 #[test]
-#[ignore = "refused: functions.overloading.user_func_arguments_fragment (pinned by refusals_pinned)"]
 fn neglit_pair_fs() {
     mali_ref::assert_matches("deqp_constprod_neglit_pair_fs");
 }
 
 #[test]
-#[ignore = "refused: functions.overloading.user_func_arguments_vertex (pinned by refusals_pinned)"]
 fn neglit_pair_vs() {
     mali_ref::assert_matches("deqp_constprod_neglit_pair_vs");
 }

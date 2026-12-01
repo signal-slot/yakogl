@@ -1748,7 +1748,17 @@ impl Tree<'_, '_, '_> {
                 matches!(t.instrs.get(c.val.0 as usize)?, IrOp::ConstF32(_)).then_some((id, c))
             };
             let (k, (nid, c)) = match (lit(self, p, 0), lit(self, p, 1)) {
-                (Some(_), Some(_)) => return Err(MaliError::ArithConstant),
+                /* a product of two negated literals is a constant
+                 * expression: the GLSL front end folds it whole before NIR
+                 * (kfold K2; deqp_kfold_k2_neglit_expr_vs's `-8.0 * -1.5`) */
+                (Some(_), Some(_)) => match self.const_product(Src::id(ValueId(p as u32)), 0) {
+                    Some(v) => {
+                        self.instrs[p] = IrOp::ConstF32(v);
+                        any = true;
+                        continue;
+                    }
+                    None => return Err(MaliError::ArithConstant),
+                },
                 (Some(x), None) => (0, x),
                 (None, Some(x)) => (1, x),
                 (None, None) => continue,
@@ -1819,6 +1829,16 @@ impl Tree<'_, '_, '_> {
             if mediump_fragment && w == 1 && !placed && !clamped && !chain {
                 continue;
             }
+            /* a negated literal times a product of literals (`16.0 * 0.25
+             * * -0.25`, deqp_kfold_k2_chain_cond_vs): a constant expression
+             * likewise */
+            if chain && !clamped {
+                if let Some(v) = self.const_product(Src::id(ValueId(p as u32)), 0) {
+                    self.instrs[p] = IrOp::ConstF32(v);
+                    any = true;
+                    continue;
+                }
+            }
             if clamped || chain {
                 return Err(MaliError::ArithConstant);
             }
@@ -1843,6 +1863,27 @@ impl Tree<'_, '_, '_> {
             self.count();
         }
         Ok(())
+    }
+
+    /// The lanes of `s` when it is a product of float literals, each
+    /// literal as written or negated: what the GLSL front end's constant
+    /// folder makes of such an expression before NIR
+    /// (`ir_constant_expression.cpp`: binary32 `a * b`, left to right,
+    /// unfused). `None` when anything else is under it.
+    fn const_product(&self, s: Src, depth: usize) -> Option<[u32; 4]> {
+        if depth > 16 {
+            return None;
+        }
+        let v = match *self.instrs.get(s.val.0 as usize)? {
+            IrOp::ConstF32(v) => v,
+            IrOp::Alu(AluOp::Fneg, [x, ..]) => self.const_product(x, depth + 1)?.map(|b| b ^ 0x8000_0000),
+            IrOp::Alu(AluOp::Fmul, [x, y, _]) => {
+                let (x, y) = (self.const_product(x, depth + 1)?, self.const_product(y, depth + 1)?);
+                core::array::from_fn(|i| (f32::from_bits(x[i]) * f32::from_bits(y[i])).to_bits())
+            }
+            _ => return None,
+        };
+        Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
     }
 
     /// Make a place for `fmul(c, x)` between `x` and its product `p` when
