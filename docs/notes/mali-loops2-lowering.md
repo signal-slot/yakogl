@@ -25,6 +25,15 @@ IL-V), [`mali-deqp-ctrlflow.md`](mali-deqp-ctrlflow.md) (its step 6, the
 `if` in a kept `do`-`while`, is LP2/LP3 here) and
 [`mali-lowering-schedule.md`](mali-lowering-schedule.md) (rows LS1-LS11).
 
+**Landed in train 4** (plan #387, `mali-train-4`): LP1's `only_continue`
+half. `cfdead.rs` deletes a loop none of whose stores is read after it
+(no discard, no `return`, no output store), as `nir_opt_dead_cf` does;
+the six `fs_*_only_continue` references are byte-equal, and so are
+`fs_for_uni_empty_body` and `fs_scope_while`, which compiled to other
+words before. LP1's `unconditional_continue` half (the trailing `continue`
+of a kept loop, a `CapEdit` compare each), LP2, LP3, LP6-LP8 and IDX are
+open.
+
 ## 0. Result in brief
 
 - **202 of the 624 must-pass `functional.shaders.loops.*_iterations.*` cases
