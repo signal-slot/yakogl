@@ -20,8 +20,10 @@ fn constop_ce_asin_fs() {
     mali_ref::assert_matches("deqp_constop_ce_asin_fs");
 }
 
+/// `atan(-1.0, -1.0)`: the C library's `atan2` of the constants
+/// (0xc016cbe4), not atan2's expansion folded op by op (0xc016cbd6):
+/// `nir_fs.rs` `atan2_arc`.
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (atan's expansion of constants; folded, it gives 0xc016cbd6 where Mesa's GLSL body gives 0xc016cbe4), lowered by lower-constop"]
 fn constop_ce_atan_separate_fs() {
     mali_ref::assert_matches("deqp_constop_ce_atan_separate_fs");
 }
@@ -174,8 +176,7 @@ fn constop_struct_param_out_vs() {
 }
 
 /// Every ignored reference above, and the refusal the compiler gives it now.
-const REFUSED: &[(&str, &str)] =
-    &[("deqp_constop_ce_atan_separate_fs", "a constant product in a shape Mesa's algebraic rules move or fold")];
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {

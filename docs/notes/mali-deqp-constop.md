@@ -956,10 +956,62 @@ byte-identical.
 |---|---|---|
 | `deqp_arith_constexpr_flog2_vs_highp`, `_fexp2_vs_highp` | `Arithmetic` (vertex walk, `nir.rs`) | the vertex walk still refuses `Flog2`/`Fexp2`/`Fpow` of a constant; the same `fold_glsl` per call applies there (plan #367's vertex ARITH or a new item) |
 | `deqp_vsconst2` atan of 0.0 (three tests) | `ConstantFold` (the fp16 `rcp(0)` of a mediump `atan`) | `fold_rcp16(±0)` = ±inf, item lower-rcp16-zero |
-| `deqp_constop_ce_atan_separate_fs` | `ArithConstant` | unchanged pin (this item leaves `tests/mali_deqp_constop*.rs` alone). It is the two-argument `atan(-1.0, -1.0)`, whose expansion meets the `ffma` by ±1.0 rule before the fold of this section; an `atan2f` fold of the two constants would apply |
+| `deqp_constop_ce_atan_separate_fs` | `ArithConstant` | byte-equal since section 13. Was: unchanged pin (this item leaves `tests/mali_deqp_constop*.rs` alone). It is the two-argument `atan(-1.0, -1.0)`, whose expansion meets the `ffma` by ±1.0 rule before the fold of this section; an `atan2f` fold of the two constants would apply |
 
 `MaliError::Fp16Inexact`'s doc comment ("an inexact colour ... constant of a
 highp shader") and the "inexact fp16 rcp" wording in
 `docs/notes/mali-deqp-vsconst.md` and `mali-deqp-cfold2.md` are slightly
 stale. The message strings stay as they are because
 `mali-family-refusals.txt` pins them.
+
+## 13. atan2 of constants (lower-constfold-transc, at b0bf7175)
+
+**Item lower-constfold-transc, plan #377** (the transcendental part of the
+cancelled lower-constfold-rest). `log2`, `pow` and one-argument `atan` of
+constants had already landed with section 12 (f7ac95cf): every
+`deqp_cfold2_const_call_transcendental_*` reference was byte-equal at the
+tip, so this item did not touch them. The two-argument
+`atan(-1.0, -1.0)` of `deqp_constop_ce_atan_separate_fs` was left.
+
+**Cause.** With `|y| == |x|` atan2's tangent is the constant 1.0, so the
+polynomial of the inner `atan` begins with `ffma(c, u * u, k)` where `u * u`
+is 1.0. The ffma by ±1.0 rule (`nir_fs.rs`, `alu32_lanes`) refused it with
+`ArithConstant` before any fold. Had the fold gone through op by op, it would
+give 0xc016cbd6, where Mesa's GLSL front end folds the call once to
+0xc016cbe4 (`atan2` of the C library, `mesa_fold::fold_glsl(Libm::Atan2,
+..)`).
+
+**What landed** (`nir_fs.rs`):
+
+- An `ffma` whose three operands are constants in every lane folds, even when
+  one of them is 1.0 or -1.0. A product by ±1.0 is exact, so any rewrite Mesa
+  would make gives the same constant.
+- `atan2_arc` matches atan2's `arc = ffma(b2f(fle(x, 0.0)), pi/2, a)` (the
+  `bcsel(flip, fabs(x), y)` follows the `fle`, builtin_call.rs `atan2`).
+  When every lane of `x` and `y` is a zero or normal constant, `arc` is the
+  magnitude of `fold_glsl(Atan2, y, x)`, and the select after it puts the
+  sign back. If the C result's sign is not the sign of that select's test
+  `flt(fmin(y, 1/t), 0.0)`, the case is refused with `ConstantFold`. That is
+  only `atan2(-0.0, x > 0)`, where C gives -0.0 and the select gives +0.0. A
+  result that is not zero or a normal float is refused with `ConstantFold`
+  too.
+
+**Tests moved.** `tests/mali_deqp_constop.rs`: `ce_atan_separate_fs` is
+byte-equal, and `REFUSED` is now empty. `tests/mali_deqp_kfold.rs`:
+`k4_atan2_vec4_fs`, `k4_reflect_vec3_fs`, `k4_refract_float_fs` and
+`k4_refract_vec4_fs` are byte-equal (`LOWERED`). `k4_acos_vec2_fs` is
+re-pinned to `ConstantFold`. `tests/mali_deqp_constprod.rs`:
+`foldcall_reflect_fs` is byte-equal (`LOWERED`), and `foldcall_acos_fs` is
+re-pinned to `ConstantFold`. The two acos references now stop at the fold
+of `build_asin`'s expansion; that is not this item's work.
+
+**glmark2 verdicts: none moved.** `mali_glmark2_corpus` passes against the
+corpus of `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb, powervr
+run). `MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
+byte-identical.
+
+**Left:** the vertex-shader `deqp_arith_constexpr_flog2_vs_highp` and
+`_fexp2_vs_highp`, and constrnd's `log2(35.625)` of a vertex shader. The
+vertex walk still refuses these with `Arithmetic` (section 12; plan #367's
+vertex ARITH). `deqp_vsconst2`'s mediump atan of 0.0 stops at the fp16
+`rcp(0)` fold (lower-rcp16-zero).

@@ -5357,13 +5357,44 @@ impl<'s> Fs<'s> {
             }
             return Ok(out);
         }
+        /* atan2's `arc = ffma(b2f(x <= 0), pi/2, atan(tan))` of constants
+         * `y`, `x`: the GLSL front end folds `atan(y, x)` once, its `atan2`
+         * of the C library (`mesa_fold::fold_glsl(Libm::Atan2, ..)`;
+         * deqp_constop_ce_atan_separate_fs's `atan(-1.0, -1.0)` is
+         * 0xc016cbe4, our expansion folded op by op 0xc016cbd6). `arc` is
+         * the result's magnitude; the select after it puts the sign back
+         * (`flt(fmin(y, 1/t), 0.0)`), which must agree with the C result's
+         * (`atan2(-0.0, x > 0)` is -0.0, the select's +0.0: refused) */
+        if let Some((xs, ys)) = atan2_arc(m, a, srcs) {
+            let fb = |i: usize| srcs[0].swizzle[i] as usize & 3;
+            let half_pi = |i: usize| const_lane(vals, srcs[1], i).map(f32::to_bits);
+            let konst = |i: usize| Some((const_lane(vals, ys, fb(i))?, const_lane(vals, xs, fb(i))?));
+            if (0..w).all(|i| konst(i).is_some() && half_pi(i) == Some(core::f32::consts::FRAC_PI_2.to_bits())) {
+                for (i, o) in out.iter_mut().enumerate().take(w) {
+                    let (y, x) = konst(i).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let r = mesa_fold::fold_glsl(mesa_fold::Libm::Atan2, y, x);
+                    let t = if x <= 0.0 { y } else { x.abs() };
+                    let neg = y.min(1.0 / t) < 0.0;
+                    if !nir::plain(r.to_bits()) || neg != r.is_sign_negative() {
+                        return Err(MaliError::ConstantFold);
+                    }
+                    *o = Val::Const(r.abs().to_bits());
+                }
+                return Ok(out);
+            }
+        }
         /* any other front-end `ffma` (a matrix product's term) by a
          * constant 1.0 or -1.0: a product by a constant vector is
          * [`Fs::const_mat_product`]'s (algfold_189_mulone.expect.json); a
          * scale of -1.0, or 1.0 beside a scale that is not a constant, in
          * any other shape has no reference. A dot product's own `ffma`s are
-         * made here and fold (`Nir::alu`) */
+         * made here and fold (`Nir::alu`). An `ffma` of three constants
+         * folds whatever rule would move it: its product by 1.0 or -1.0 is
+         * exact (atan's polynomial of `tan` 1.0, `u * u`, in atan2 of
+         * `|y| == |x|`: deqp_constop_ce_atan_separate_fs) */
+        let all_const = (0..w).all(|i| (0..3).all(|k| matches!(lane(k, i), Val::Const(_))));
         if a == AluOp::Ffma
+            && !all_const
             && (0..w).any(|i| [lane(0, i), lane(1, i)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE))))
         {
             return Err(MaliError::ArithConstant);
@@ -9962,6 +9993,29 @@ fn atan_sign(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, 
     let (AluOp::Ffma, [u, _, bias]) = alu(t)? else { return None };
     let shape = matches!(alu(u), Some((AluOp::Fabs, _))) && matches!(alu(bias), Some((AluOp::Bcsel, _)));
     shape.then_some((t, x))
+}
+
+/// The sources `x` and `y` of atan2's `ffma(b2f(flip), pi/2, a)` (the IR
+/// operation `a` over `srcs`), `flip` the `fle(x, 0.0)` and the instruction
+/// after it `bcsel(flip, fabs(x), y)` (builtin_call.rs `atan2`). Lane `j` of
+/// `flip` reads lane `j` of both (through their own swizzles).
+fn atan2_arc(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3]) -> Option<(ir::Src, ir::Src)> {
+    let alu = |v: ir::ValueId| match m.def(v) {
+        Some(ir::Op::Alu(op, ss)) => Some((*op, *ss)),
+        _ => None,
+    };
+    if a != AluOp::Ffma {
+        return None;
+    }
+    let (AluOp::B2f, [flip, ..]) = alu(srcs[0].val)? else { return None };
+    let (AluOp::Fle, [x, ..]) = alu(flip.val)? else { return None };
+    let ident = |s: ir::Src| s.swizzle == [0, 1, 2, 3];
+    if !ident(flip) {
+        return None;
+    }
+    let (AluOp::Bcsel, [c, ax, y]) = alu(ir::ValueId(flip.val.0 + 1))? else { return None };
+    let (AluOp::Fabs, [ax_src, ..]) = alu(ax.val)? else { return None };
+    (c.val == flip.val && ident(c) && ax_src.val == x.val).then_some((x, y))
 }
 
 /// The `fneg(arc)` (its value, and `arc`) of atan2's select whose test is
