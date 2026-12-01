@@ -13,8 +13,9 @@
 //! frame descriptors: ZS SINGLE, colour LAYERED in the draw's frame and AVERAGE in the resolve
 //! frame (the colour is averaged only by the resolve, not by the draw), and that a later draw on the
 //! same framebuffer preloads the depth (pre frame 1 EARLY_ZS_ALWAYS). The
-//! depth/stencil blit resolve into a renderbuffer is refused today
-//! (mali-ds-write owns it): the refusal is pinned, nothing more.
+//! depth/stencil blit resolve into a renderbuffer goes through the Mali's
+//! `ds_write` since mali-ds-write: no error here; its values are
+//! tests/es3_msaa_mali.rs's `a_4x_depth_stencil_fbo_resolves`.
 //! HOST-ONLY: which depth sample the G610 keeps is BOARD-UNVERIFIED.
 //!
 //! ```text
@@ -834,10 +835,12 @@ fn a_later_draw_preloads_the_depth() {
     assert_eq!(f.rt.writeback_msaa, Msaa::LAYERED);
 }
 
-/// Pinned, not tested further (mali-ds-write owns it): a depth/stencil blit
-/// resolve into a renderbuffer is refused with GL_INVALID_OPERATION.
+/// A depth/stencil blit resolve into a renderbuffer raises no error: the
+/// Mali's `ds_write` (mali-ds-write) takes it. Until then it was refused with
+/// GL_INVALID_OPERATION; the values are checked by tests/es3_msaa_mali.rs
+/// (`a_4x_depth_stencil_fbo_resolves`), whose GPU model writes Z/S back.
 #[test]
-fn a_depth_stencil_blit_resolve_is_refused_today() {
+fn a_depth_stencil_blit_resolve_is_no_error() {
     let _g = context();
     let fbo = ds_framebuffer();
     program();
@@ -845,5 +848,5 @@ fn a_depth_stencil_blit_resolve_is_refused_today() {
     draw(&HALF);
     // SAFETY: plain GL call.
     unsafe { glDisable(GL_DEPTH_TEST) };
-    assert_eq!(resolve_blit(&fbo, true).0, GL_INVALID_OPERATION, "no ds_write on the Mali");
+    assert_eq!(resolve_blit(&fbo, true).0, GL_NO_ERROR, "the Mali's ds_write takes the resolve");
 }

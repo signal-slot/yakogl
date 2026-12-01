@@ -570,9 +570,20 @@ struct PlaneEntry {
     plane: Plane,
     /// The attachment pair (`ds_id`) whose buffer holds a live plane.
     ds_id: u32,
+    /// The plane's size, the attachment pair's `ds_w` x `ds_h` when it was
+    /// recorded: what [`mali_ds_write`] makes a buffer of for a plane that
+    /// holds a clear only.
+    w: u32,
+    h: u32,
 }
 
-const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane::UNDEFINED, ds_id: 0 };
+const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane::UNDEFINED, ds_id: 0, w: 0, h: 0 };
+/// The `ds_id`s of the buffers [`mali_ds_write`] makes for a plane that
+/// holds a clear only: bit 15 set and bit 31 clear, `DS_WRITE_PAIR | k` for
+/// `k < PLANES`. The GL core never names a pair so (gl/draw.rs
+/// `resolve_ds_storage`): a window's id has bit 31 set, and a framebuffer
+/// object's two halves are bits 30..16 and 14..0, bit 15 always clear.
+const DS_WRITE_PAIR: u32 = 0x8000;
 /// The planes kept: a depth and a stencil for each depth/stencil buffer.
 const PLANES: usize = 2 * ds_retention::DS_SLOTS;
 const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, mem: OsalGpuMem::ZERO };
@@ -2899,7 +2910,15 @@ fn programs<'a>(d: &GlesDraw, metas: &'a mut Option<(StageMeta, StageMeta)>) -> 
 
 /// Record what object `id`'s `aspect` plane holds. An undefined plane is
 /// no entry. `Err` when every entry holds a plane GL keeps.
-fn set_plane(g: &mut MaliState, id: u32, gen: u32, aspect: usize, plane: Plane, ds_id: u32) -> Result<(), ()> {
+fn set_plane(
+    g: &mut MaliState,
+    id: u32,
+    gen: u32,
+    aspect: usize,
+    plane: Plane,
+    ds_id: u32,
+    (w, h): (u32, u32),
+) -> Result<(), ()> {
     let at = g.planes.iter().position(|p| p.id == id && p.aspect == aspect);
     if plane == Plane::UNDEFINED {
         if let Some(i) = at {
@@ -2908,7 +2927,7 @@ fn set_plane(g: &mut MaliState, id: u32, gen: u32, aspect: usize, plane: Plane, 
         return Ok(());
     }
     let i = at.or_else(|| g.planes.iter().position(|p| p.id == 0)).ok_or(())?;
-    g.planes[i] = PlaneEntry { id, gen, aspect, plane, ds_id };
+    g.planes[i] = PlaneEntry { id, gen, aspect, plane, ds_id, w, h };
     Ok(())
 }
 
@@ -2933,11 +2952,16 @@ fn start_of(g: &MaliState, key: &TargetKey, aspect: usize) -> Start {
 /// The depth/stencil buffer of the attachment pair of `key`, made on first
 /// use: `Err` is the draw's errno (`ds_retention`'s refusals, `-ENOMEM`).
 fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
-    let who = key.objects[0].0 | key.objects[1].0;
-    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == key.ds_id && z.w == key.ds_w && z.h == key.ds_h) {
+    zs_buffer_of(g, key.ds_id, (key.ds_w, key.ds_h), key.objects[0].0 | key.objects[1].0)
+}
+
+/// [`zs_buffer`] for pair `ds_id` of `ds_w` x `ds_h`, `who` the object a
+/// refusal names.
+fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u32) -> Result<usize, Fail> {
+    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == ds_id && z.w == ds_w && z.h == ds_h) {
         return Ok(i);
     }
-    let bytes = 4 * key.ds_w as usize * key.ds_h as usize;
+    let bytes = 4 * ds_w as usize * ds_h as usize;
     /* a free entry whose memory holds it, else one with none. An entry is
      * free when it holds nothing GL keeps (ds_retention): no live plane is
      * in its pair's buffer and the open frame does not use it, so a pair
@@ -2961,11 +2985,11 @@ fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
         g.zsbufs[i].mem = mem;
     }
     /* the old pair, if the size changed, gives its entry up */
-    for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == key.ds_id) {
+    for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == ds_id) {
         z.ds_id = 0;
     }
-    g.zsbufs[i] = ZsBuf { ds_id: key.ds_id, w: key.ds_w, h: key.ds_h, mem: g.zsbufs[i].mem };
-    let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == key.ds_id).count();
+    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, mem: g.zsbufs[i].mem };
+    let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == ds_id).count();
     if held > g.zs_high_water {
         g.zs_high_water = held;
         glog!("mali: depth/stencil buffers: high-water {} of {}", held, ds_retention::DS_SLOTS);
@@ -3018,7 +3042,7 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(z.mem.cpu, bytes) };
-    set_plane(g, id, gen, ds_retention::DEPTH, Plane::LIVE, key.ds_id)
+    set_plane(g, id, gen, ds_retention::DEPTH, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
 
@@ -3089,7 +3113,7 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(d.mem.cpu, 4 * words(&d)) };
-    set_plane(g, id, gen, aspect, Plane::LIVE, key.ds_id)
+    set_plane(g, id, gen, aspect, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
 
@@ -3406,7 +3430,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
                 (false, Start::Value(v)) => Plane::cleared(v),
                 (false, Start::Undefined) => Plane::UNDEFINED,
             };
-            if set_plane(g, id, gen, aspect, plane, o.key.ds_id).is_err() {
+            if set_plane(g, id, gen, aspect, plane, o.key.ds_id, (o.key.ds_w, o.key.ds_h)).is_err() {
                 /* the table is full of planes GL keeps: this one's contents
                  * are in its buffer, but which frame may read them is no
                  * longer known */
@@ -3693,7 +3717,8 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         /* a whole depth/stencil clear and no frame: the plane's value */
         for (aspect, whole) in ds_whole.iter().enumerate() {
             let (id, gen) = key.objects[aspect];
-            if *whole && id != 0 && set_plane(g, id, gen, aspect, Plane::cleared(values[aspect]), 0).is_err() {
+            let size = (key.ds_w, key.ds_h);
+            if *whole && id != 0 && set_plane(g, id, gen, aspect, Plane::cleared(values[aspect]), 0, size).is_err() {
                 return Err(Fail::Errno(ds_retention::refuse("mali", id, PLANES)));
             }
         }
@@ -3967,6 +3992,235 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
         })
     };
     0
+}
+
+/// Write the stencil plane of GL object `id` into `w` x `h` bytes at `dst`,
+/// `pitch` a row (`YakoglBackend::stencil_resolve`), as [`mali_depth_resolve`]
+/// writes the depth: from the buffer of the attachment pair that holds the
+/// plane (`PlaneEntry::ds_id`, its `ZsBuf`), the stencil being the high byte
+/// of each linear D24S8 word (`(word >> 24) as u8`), buffer row `y` at GL's
+/// row `y`; a plane that holds a whole clear only is that value everywhere;
+/// bytes past the buffer are left. The return codes are
+/// [`mali_depth_resolve`]'s: 1 when nothing is held for `id`, -EBUSY when
+/// the open frame still draws into it, -EINVAL for a short buffer. The 4x
+/// frame's Z/S write-back keeps sample 0 (`ZS.MSAA` SINGLE, mali-zs-sample0),
+/// so a 4x stencil resolves to sample 0 of each pixel.
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` bytes, `w <= pitch`.
+pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u32, pitch: u32) -> i32 {
+    // SAFETY: as in `mali_init`.
+    let g = unsafe { STATE.get() };
+    if !g.up || id == 0 || dst.is_null() || w > pitch {
+        return 1;
+    }
+    if g.open.is_some_and(|o| o.key.objects[ds_retention::STENCIL].0 == id) {
+        return -EBUSY;
+    }
+    let Some(e) = g.planes.iter().find(|p| p.id == id && p.aspect == ds_retention::STENCIL) else {
+        return 1;
+    };
+    if !e.plane.is_live() && e.plane.cleared_value().is_none() {
+        return 1;
+    }
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    let len = (h as usize - 1) * pitch as usize + w as usize;
+    if let Some(v) = e.plane.cleared_value() {
+        // SAFETY: the caller's contract: `h` rows of `pitch` bytes, the
+        // last one `w` long at least.
+        let out = unsafe { core::slice::from_raw_parts_mut(dst, len) };
+        ds_retention::fill_stencil_rows(out, w, h, pitch, v as u8);
+        return 0;
+    }
+    let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
+        return 1;
+    };
+    let (zw, zh) = (z.w as usize, z.h as usize);
+    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    if bytes == 0 || bytes > z.mem.size {
+        return -EINVAL;
+    }
+    // SAFETY: a live, CPU-mapped allocation of at least `bytes` (checked
+    // above), which no pending kick writes (the GL core waited); `dst` is
+    // the caller's.
+    let (words, out) = unsafe {
+        osal::cache_invd(z.mem.cpu, bytes);
+        (core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh), core::slice::from_raw_parts_mut(dst, len))
+    };
+    ds_retention::d24s8_stencil_rows(words, zw, 1, 1, z.w, z.h, out, w, h, pitch);
+    0
+}
+
+/// Write the `w` x `h` rectangle at (`x`, `y`) of plane `plane` of GL object
+/// `id` from `src`, `pitch` elements a row (`YakoglBackend::ds_write`; f32
+/// depth or u8 stencil, the layout [`mali_depth_resolve`] and
+/// [`mali_stencil_resolve`] read): row `j` of `src` goes into buffer row
+/// `y + j`, unflipped, as those read it back.
+///
+/// The plane is where those read it:
+/// - live in the buffer of the pair that holds it (`PlaneEntry::ds_id`): the
+///   rectangle goes into the plane's bits of each word, the depth's low 24
+///   ([`ds_retention::depth_unorm24`]) or the stencil's high 8, the other
+///   plane's kept;
+/// - a whole clear only (Cleared): a buffer of the plane's size
+///   (`PlaneEntry::w`, `h`) is made under a pair of its own
+///   ([`DS_WRITE_PAIR`], never a GL-core pair), filled with the clear and
+///   then written, and the plane is recorded live there. The next frame of a
+///   pair that uses the object finds it `Start::Elsewhere` and copies it into
+///   its own buffer ([`take_plane`], docs/notes/mali-zs-sharing.md), as a
+///   plane another framebuffer drew. A Z/S sample store across frames is not
+///   kept: a 4x frame's write-back is single-sampled (sample 0) anyway.
+///
+/// Every submitted frame is waited for before a write (as [`seed_depth`]
+/// does: the buffer may be one a frame in flight still writes back).
+///
+/// An empty rectangle is the GL core's probe (`gl/blit.rs` `dst_writable`):
+/// 0 for a Live plane whose buffer is held or a Cleared one, 1 when nothing
+/// holds it (never drawn, undefined, or its buffer went to another pair: the
+/// GL core then clears it, `clear_undrawn_dst`). -EBUSY when the open frame
+/// uses the object or the pair whose buffer holds the plane (the GL core
+/// submits and waits first, so this is a defect check, as in
+/// [`mali_depth_resolve`]); -EINVAL for a plane other than depth or stencil
+/// or a rectangle past the plane, nothing written; a wait's or the buffer's
+/// errno.
+///
+/// # Safety
+/// `src` holds `h` rows of `pitch` elements of the plane's type, `w <= pitch`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mali_ds_write(
+    id: u32,
+    plane: u32,
+    src: *const c_void,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    pitch: u32,
+) -> i32 {
+    // SAFETY: as in `mali_init`.
+    let g = unsafe { STATE.get() };
+    if !g.up || id == 0 {
+        return 1;
+    }
+    let aspect = match plane {
+        backend::DS_PLANE_DEPTH => ds_retention::DEPTH,
+        backend::DS_PLANE_STENCIL => ds_retention::STENCIL,
+        _ => return -EINVAL,
+    };
+    let Some(i) = g.planes.iter().position(|p| p.id == id && p.aspect == aspect) else {
+        return 1;
+    };
+    let e = g.planes[i];
+    /* a Cleared plane's `ds_id` names no buffer (0 for a clear without a
+     * frame): only a live one's pair is compared */
+    let open_pair = |o: &OpenFrame| e.plane.is_live() && o.key.ds_id == e.ds_id;
+    if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id) || open_pair(&o)) {
+        return -EBUSY;
+    }
+    let held = || g.zsbufs.iter().position(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null());
+    let (live, cleared) = match (e.plane.is_live(), e.plane.cleared_value()) {
+        (true, _) => match held() {
+            Some(b) => (Some(b), None),
+            None => return 1,
+        },
+        (false, Some(v)) if e.w != 0 && e.h != 0 => (None, Some(v)),
+        _ => return 1,
+    };
+    let (pw, ph) = match live {
+        Some(b) => (g.zsbufs[b].w, g.zsbufs[b].h),
+        None => (e.w, e.h),
+    };
+    if x.checked_add(w).is_none_or(|r| r > pw) || y.checked_add(h).is_none_or(|b| b > ph) {
+        return -EINVAL;
+    }
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    if src.is_null() || w > pitch {
+        return -EINVAL;
+    }
+    if let Err((rc, why)) = wait_all(g) {
+        backend::note_work_lost(why, rc);
+        return rc;
+    }
+    let mask = if aspect == ds_retention::DEPTH { 0x00ff_ffff } else { 0xff00_0000 };
+    let bits =
+        |v: u32| if aspect == ds_retention::DEPTH { ds_retention::depth_unorm24(f32::from_bits(v)) } else { v << 24 };
+    let (buf, pair) = match (live, cleared) {
+        (Some(b), _) => (b, e.ds_id),
+        (None, value) => {
+            /* the object's other plane may already be live in a buffer of
+             * its own of this size: both planes go into the one buffer */
+            let sibling = g
+                .planes
+                .iter()
+                .filter(|p| p.id == id && p.aspect != aspect && p.plane.is_live() && p.ds_id & !0x7fff == DS_WRITE_PAIR)
+                .map(|p| p.ds_id)
+                .find(|&ds| g.zsbufs.iter().any(|z| z.ds_id == ds && (z.w, z.h) == (pw, ph)));
+            /* else a pair no live plane names */
+            let named = |ds: u32| g.planes.iter().any(|p| p.ds_id == ds && p.plane.is_live());
+            let Some(pair) = sibling.or_else(|| (0..PLANES as u32).map(|k| DS_WRITE_PAIR | k).find(|&ds| !named(ds)))
+            else {
+                return ds_retention::refuse("mali", id, PLANES);
+            };
+            let b = match zs_buffer_of(g, pair, (pw, ph), id) {
+                Ok(b) => b,
+                Err(f) => return fail_errno(f),
+            };
+            let z = g.zsbufs[b];
+            let n = (pw as usize).saturating_mul(ph as usize);
+            if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
+                return -EINVAL;
+            }
+            let fill = bits(value.unwrap_or(0)) & mask;
+            // SAFETY: a live, CPU-mapped allocation of at least `4 * n`
+            // bytes (checked above), which no frame writes (every one was
+            // waited for, none uses this pair).
+            let words = unsafe {
+                osal::cache_invd(z.mem.cpu, 4 * n);
+                core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, n)
+            };
+            for word in words.iter_mut() {
+                *word = (*word & !mask) | fill;
+            }
+            (b, pair)
+        }
+    };
+    let z = g.zsbufs[buf];
+    let zw = z.w as usize;
+    let n = zw.saturating_mul(z.h as usize);
+    if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
+        return -EINVAL;
+    }
+    // SAFETY: as above: `4 * n` bytes of a CPU-mapped allocation no frame
+    // writes now. `src` is the caller's: `h` rows of `pitch` elements.
+    let words = unsafe {
+        osal::cache_invd(z.mem.cpu, 4 * n);
+        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, n)
+    };
+    for j in 0..h as usize {
+        let row = &mut words[(y as usize + j) * zw + x as usize..][..w as usize];
+        for (i, word) in row.iter_mut().enumerate() {
+            let at = j * pitch as usize + i;
+            // SAFETY: inside the caller's rows (`at` < h * pitch, i < w).
+            let v = unsafe {
+                if aspect == ds_retention::DEPTH {
+                    (src as *const f32).add(at).read_unaligned().to_bits()
+                } else {
+                    u32::from((src as *const u8).add(at).read())
+                }
+            };
+            *word = (*word & !mask) | (bits(v) & mask);
+        }
+    }
+    // SAFETY: the words just written, inside the allocation.
+    unsafe { osal::cache_flush(z.mem.cpu, 4 * n) };
+    match set_plane(g, id, e.gen, aspect, Plane::LIVE, pair, (pw, ph)) {
+        Ok(()) => 0,
+        Err(()) => ds_retention::refuse("mali", id, PLANES),
+    }
 }
 
 /// Where a depth texture's rendered depth is read in place: the linear
@@ -4248,8 +4502,11 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
      * Mesa lays them out */
     linear_row_align: TEXTURE_ROW_ALIGN,
     uniforms_host_only: false,
-    ds_write: None,
-    stencil_resolve: None,
+    /* the depth/stencil blit's planes (src/gl/blit.rs): written into the
+     * pair's linear D24S8 buffer, or one of their own for a plane that holds
+     * a clear only, and the stencil read back from it */
+    ds_write: Some(mali_ds_write),
+    stencil_resolve: Some(mali_stencil_resolve),
     /* 4x framebuffer objects only with the `msaa-fbo` feature: a draw into
      * one keeps its samples in the sample store ([`SampleMem`]) and resolves
      * into the renderbuffer in the same kick (host-tested by
