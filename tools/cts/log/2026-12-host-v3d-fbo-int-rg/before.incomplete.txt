@@ -1,0 +1,12 @@
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8ui
