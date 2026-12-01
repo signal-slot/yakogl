@@ -12,11 +12,14 @@
 //! `vs_mediump_struct`, `vs_struct_uniform`) were first drawn when `gl_ref.py`
 //! could not set struct members (every uniform 0) and were redrawn with member
 //! values (note, section 4a: only FAU data moved); `arr_struct_array` compiles
-//! and is compared with those values, the other three are refused.
+//! and is compared with those values, `vs_struct_uniform` compiles with
+//! other words than Mesa's, the other two are refused.
 //!
-//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the rest stay
-//! `#[ignore]`d with their whole refusal ([`REFUSED`], asserted exactly by
-//! `refusals_pinned`): the lowering that lifts one moves it in the same commit.
+//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
+//! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest
+//! stay `#[ignore]`d with their whole refusal ([`REFUSED`]). `refusals_pinned`
+//! asserts both lists exactly: the lowering that lifts one moves it in the
+//! same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unif2
@@ -37,28 +40,29 @@ const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a 
 const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
-const LOWERED: &[&str] = &["arr_mat_array", "arr_struct_array", "fs_mat_uniform", "vs_mat_uniform"];
+const LOWERED: &[&str] =
+    &["arr_mat_array", "arr_struct_array", "fs_bool_uniform", "fs_int_uniform", "fs_mat_uniform", "vs_mat_uniform"];
+
+/// The references that compile with other words than Mesa's (plan #402
+/// item lower-fsunif-rest, the colour of a 32-bit boolean's float times a
+/// varying's lane): Mesa narrows the varying first (`FADD.f32 r0.h0`) and
+/// selects with `MUX.v2i16 r0, 0x0, r0^.h00, mask.h00` where ours is a
+/// 32-bit `CSEL.u32` then `FADD.f32 .h0`; `arr_int_array` also orders its
+/// `ICMP_OR`/`ICMP_AND` pair differently, `vs_struct_uniform`'s fragment
+/// program is a word longer.
+const DIFFERS: &[&str] = &["arr_bool_array", "arr_int_array", "vs_bool_uniform", "vs_struct_uniform"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arr_bool_array", LANE),
-    ("arr_int_array", LANE),
-    ("fs_bool_uniform", LANE),
-    ("fs_int_uniform", LANE),
     ("fs_other", FS_OTHER),
-    ("fs_struct_uniform", LANE),
-    ("vs_bool_uniform", LANE),
+    /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
+     * at its struct-member guard (mod.rs `reads_member_words_apart`) */
+    ("fs_struct_uniform", FS_OTHER),
     /* the int uniform read as its word since plan #387 intval-vs16
      * (vs16-2); the loop it bounds is next */
     ("vs_int_uniform", LOOP_VS),
     ("vs_mediump_array", LANE),
     ("vs_mediump_struct", LANE),
-    /* the struct's int member read as its word (vs16-2) and its compare
-     * product lowered (plan #387 mali-train-3b: nir.rs `vs_reduce`'s
-     * `ivec4 ==` and `vs_mask_tree`; the vertex words are Mesa's, measured
-     * beside a fragment shader that reads the varying alone); the
-     * fragment shader's colour is next */
-    ("vs_struct_uniform", LANE),
 ];
 
 #[test]
@@ -69,7 +73,7 @@ fn refusals_pinned() {
         .filter_map(|n| n.strip_prefix("deqp_unif2_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_unif2_* reference has no test here");
     let mut changed = Vec::new();
@@ -82,6 +86,16 @@ fn refusals_pinned() {
                     changed.push(format!("{name}: the refusal changed to {e:?}"));
                 }
             }
+        }
+    }
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_unif2_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                changed.push(format!("{name}: now byte-equal; move it to LOWERED"))
+            }
+            Ok(_) => {}
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
         }
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
@@ -127,6 +141,35 @@ fn arr_struct_array() {
     assert!(d.is_empty(), "deqp_unif2_arr_struct_array: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// `uniform bool u_var[3]`, `result *= compare_bool(u_var[i], true)` of
+/// each element times the varying: the three 32-bit words' compares one
+/// `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
+/// `Fs::bool_product`).
+#[test]
+fn fs_bool_uniform() {
+    mali_ref::assert_matches("deqp_unif2_fs_bool_uniform");
+}
+
+/// `uniform mediump int u_var[3]`, as [`fs_bool_uniform`] with
+/// `compare_int`.
+#[test]
+fn fs_int_uniform() {
+    mali_ref::assert_matches("deqp_unif2_fs_int_uniform");
+}
+
+/// An ignored test per reference that compiles with other words than Mesa's.
+macro_rules! differs {
+    ($($name:ident),* $(,)?) => {$(
+        #[test]
+        #[ignore = "differs: see DIFFERS"]
+        fn $name() {
+            mali_ref::assert_matches(concat!("deqp_unif2_", stringify!($name)));
+        }
+    )*};
+}
+
+differs!(arr_bool_array, arr_int_array, vs_bool_uniform, vs_struct_uniform);
+
 /// An ignored test per refused reference: the byte-compare the lowering enables.
 macro_rules! refused {
     ($($name:ident),* $(,)?) => {$(
@@ -138,16 +181,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(
-    arr_bool_array,
-    arr_int_array,
-    fs_bool_uniform,
-    fs_int_uniform,
-    fs_other,
-    fs_struct_uniform,
-    vs_bool_uniform,
-    vs_int_uniform,
-    vs_mediump_array,
-    vs_mediump_struct,
-    vs_struct_uniform,
-);
+refused!(fs_other, fs_struct_uniform, vs_int_uniform, vs_mediump_array, vs_mediump_struct);

@@ -446,6 +446,13 @@ fn read_ladder(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<Ladder> {
     if k == 0 {
         return None;
     }
+    /* one compare between two constants is a `?:` of the source
+     * (`a == 0 ? 1.0 : 0.0`), not an array's read: Mesa keeps its `ieq`
+     * (deqp_fsunif_struct_int_ivec4: `ICMP_OR.u32.eq.m1 r4, u2.w0, 0x0`) */
+    let constant = |x: Src| matches!(m.instrs.get(x.val.0 as usize), Some(IrOp::ConstF32(_) | IrOp::ConstI32(_)));
+    if k == 1 && constant(l.xs[0]) && constant(cur) {
+        return None;
+    }
     l.n = k + 1;
     l.xs[k] = cur;
     let low = l.conds[..k].iter().map(|c| c.0).min()?;

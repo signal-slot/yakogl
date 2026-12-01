@@ -67,6 +67,8 @@ pub const MAX_UBO_READS: usize = 8;
 /// ([`Fs::cmp_product`]); a product past them folds its masks in source
 /// order.
 const MAX_CMP_CHAIN: usize = 32;
+/// The leaves one product of 32-bit booleans' floats holds ([`Fs::bool_product`]).
+const MAX_BOOL_LEAVES: usize = 16;
 
 /// `nir_opt_loop_unroll`'s bounds as bifrost sets them: a loop of at most
 /// `max_unroll_iterations` passes (bifrost_compile.h:140-144, read at
@@ -1825,6 +1827,13 @@ pub struct Fs<'s> {
     /// mask of the product the chain started from.
     cmp_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
     ncmp_chain: usize,
+    /// The `b2f` nodes the walk made of a product of 32-bit booleans'
+    /// floats, each with its two factors: an earlier such node or a leaf
+    /// (a mask), so that the product's leaves in source order are its
+    /// factors' ([`Fs::bool_product`]; three words an entry, not the
+    /// leaves themselves, to keep `Fs` small on the stack, mali_locals).
+    bool_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
+    nbool_chain: usize,
     pub prods: u128,
     /// The texture look-ups the shader makes, in the walk's order (an
     /// unrolled loop's once per pass). Each node is 16 bits wide
@@ -2065,6 +2074,28 @@ impl<'s> Fs<'s> {
         v
     }
 
+    /// `fmul(x, y)` of a 32-bit boolean's float and a varying's lane as
+    /// loaded, or of such a boolean's float and the select of a lane by
+    /// another ([`Fs::op`]): Some((the boolean, whether its float is of its
+    /// `inot` ([`Fs::bool_float`]), the other select's mask, the lane)).
+    fn lane_select_product(&self, x: Val, y: Val) -> Option<(Val, bool, Option<Val>, Val)> {
+        let raw = |v: Val| {
+            self.alu_of(v).is_none() && self.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+        };
+        for (b, v) in [(x, y), (y, x)] {
+            let Some((c, inv)) = self.bool_float(b) else { continue };
+            if raw(v) {
+                return Some((c, inv, None, v));
+            }
+            if let Some((Alu::Bcsel, [m, l, Val::Const(0)])) = self.alu_of(v) {
+                if self.bool32(m) && raw(l) {
+                    return Some((c, inv, Some(m), l));
+                }
+            }
+        }
+        None
+    }
+
     /// One lane of `fmul` or `fadd` under the pair's `rule`. `pair`: `None`
     /// for an operation of one lane; for a lane of the pair walk, whether
     /// the pair's operand is an fneg in each of its lanes, so that the
@@ -2086,6 +2117,24 @@ impl<'s> Fs<'s> {
              * `u_p[58].y * vec4(1.0, 0.0, ..)` keeps its x and y lanes as
              * `ffma %6.yy, (1.0, 0.0), %4` (unitype_166a.stderr) */
             (AluOp::Fmul, Rule::Zero) => Ok(Val::Const(0)),
+            /* the same rule on a 32-bit boolean's float times a varying's
+             * lane (a fragment shader compiled before the link folds the
+             * varying: deqp_fsunif_arr_ivec4's `v_vtxOut * compare(..)`):
+             * the 32-bit select of the lane as loaded, narrowed at the
+             * store ([`bool_colour`]); a select of such a lane times
+             * another boolean's float is the select by both. No reference
+             * draws this program, the linked one is the reference's */
+            (AluOp::Fmul, _) if self.lane_select_product(x, y).is_some() => {
+                let Some((c, inv, m, l)) = self.lane_select_product(x, y) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let c = if inv { self.int32(Alu::Inot, [c, Val::Undef, Val::Undef], at)? } else { c };
+                let c = match m {
+                    Some(m) => self.op32(Alu::Iand, [m, c, Val::Undef], at)?,
+                    None => c,
+                };
+                self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at)
+            }
             /* `fmul(b2f(a), b)` is `bcsel(a, b, 0.0)` (nir_opt_algebraic.py:1695;
              * gm2_fsmisc_8's `step(0.5, x) * y`, `MUX.v2i16 r0, 0x0, r2^, r0^`).
              * By a constant the `b2f` stays and the product its own
@@ -3111,6 +3160,85 @@ impl<'s> Fs<'s> {
         Ok(r)
     }
 
+    /// `v` is the float of a 32-bit boolean: `b2f(m)`, or `bcsel(m, 1.0,
+    /// 0.0)`, or `bcsel(m, 0.0, 1.0)` (the walk's `b2f(inot(m))` with the
+    /// `inot` folded into the select, a `bool == false`): Some((m, whether
+    /// inverted)).
+    fn bool_float(&self, v: Val) -> Option<(Val, bool)> {
+        if !matches!(v, Val::Lane(n, _) if self.nir.nodes[n as usize].bits == 32) {
+            return None;
+        }
+        match self.alu_of(v) {
+            Some((Alu::B2f, [m, ..])) if self.bool32(m) => Some((m, false)),
+            Some((Alu::Bcsel, [m, Val::Const(F32_ONE), Val::Const(0)])) if self.bool32(m) => Some((m, false)),
+            Some((Alu::Bcsel, [m, Val::Const(0), Val::Const(F32_ONE)])) if self.bool32(m) => Some((m, true)),
+            _ => None,
+        }
+    }
+
+    /// The product of two 32-bit booleans' floats `x` and `y` (each a
+    /// `b2f`, or such a product): the float of the `iand` of their masks
+    /// (nir_opt_algebraic.py:1679), the leaves in source order put in a
+    /// balanced tree, each range's later half the first operand. Measured
+    /// (dEQP's `result *= compare(..)` chains): three leaves are
+    /// `iand(iand(m2, m1), m0)` (deqp_fsunif_arr_ivec4), eight
+    /// `iand(iand(iand(m7, m6), iand(m5, m4)), iand(iand(m3, m2), iand(m1,
+    /// m0)))` (deqp_fsunif_struct_int_ivec4). The trees of the shorter
+    /// products the walk made before are left to the dead code.
+    fn bool_product(&mut self, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
+        let u = Val::Undef;
+        let mut leaves = [u; MAX_BOOL_LEAVES];
+        let mut n = 0usize;
+        let mut factors = [u; 2];
+        for (i, v) in [x, y].into_iter().enumerate() {
+            factors[i] = if self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == v) {
+                v
+            } else if let Some((m, inv)) = self.bool_float(v) {
+                if inv {
+                    self.int32(Alu::Inot, [m, u, u], at)?
+                } else {
+                    m
+                }
+            } else {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            };
+            self.bool_leaves(factors[i], &mut leaves, &mut n)?;
+        }
+        fn tree(f: &mut Fs<'_>, l: &[Val], at: usize) -> Result<Val, MaliError> {
+            if l.len() == 1 {
+                return Ok(l[0]);
+            }
+            let mid = l.len() / 2;
+            let hi = tree(f, &l[mid..], at)?;
+            let lo = tree(f, &l[..mid], at)?;
+            f.op32(Alu::Iand, [hi, lo, Val::Undef], at)
+        }
+        let mask = tree(self, &leaves[..n], at)?;
+        let r = self.op32(Alu::B2f, [mask, u, u], at)?;
+        if self.nbool_chain < MAX_CMP_CHAIN && !self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == r) {
+            self.bool_chain[self.nbool_chain] = (r, factors[0], factors[1]);
+            self.nbool_chain += 1;
+        }
+        Ok(r)
+    }
+
+    /// Appends the leaves of `v` in source order to `leaves[..*n]`: an
+    /// entry of `bool_chain`'s, its two factors' leaves; any other value, a
+    /// leaf. More than [`MAX_BOOL_LEAVES`] is refused. An entry's factors
+    /// were made before it, so the walk ends.
+    fn bool_leaves(&self, v: Val, leaves: &mut [Val; MAX_BOOL_LEAVES], n: &mut usize) -> Result<(), MaliError> {
+        if let Some(&(_, a, b)) = self.bool_chain[..self.nbool_chain].iter().find(|e| e.0 == v) {
+            self.bool_leaves(a, leaves, n)?;
+            return self.bool_leaves(b, leaves, n);
+        }
+        if *n >= MAX_BOOL_LEAVES {
+            return Err(MaliError::ColourForm);
+        }
+        leaves[*n] = v;
+        *n += 1;
+        Ok(())
+    }
+
     /// `v` is a 32-bit boolean ([`Fs::mask_lane`]) or the `ior` / `iand`
     /// of two ([`Fs::mask_op`]).
     fn bool32(&self, v: Val) -> bool {
@@ -3276,6 +3404,21 @@ impl<'s> Fs<'s> {
         let u = Val::Undef;
         match (a, b) {
             (Val::Const(x), Val::Const(y)) => Ok(Val::Const(if op == Alu::Ior { x | y } else { x & y })),
+            /* `iand(inot(a), inot(b))` is `inot(ior(a, b))`
+             * (nir_opt_algebraic.py, De Morgan): deqp_fsunif_arr_bvec4's
+             * `u_var[0] == bvec4(true, true, false, false)`, its two false
+             * lanes `LSHIFT_OR.i32 r1, u2.w1, r1^.b00, u2.w0` then `.not` */
+            _ if op == Alu::Iand
+                && self.bool32(a)
+                && self.bool32(b)
+                && self.inot32(a).zip(self.inot32(b)).is_some() =>
+            {
+                let (Some(p), Some(q)) = (self.inot32(a), self.inot32(b)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let o = self.int32(Alu::Ior, [p, q, u], at)?;
+                self.int32(Alu::Inot, [o, u, u], at)
+            }
             _ if self.bool32(a) && self.bool32(b) => self.int32(op, [a, b, u], at),
             _ if self.mask16(a) && self.mask16(b) => self.node(op, [a, b, u], at),
             /* a 32-bit mask, then a 16-bit one: the 16-bit one's `i2i32`
@@ -3330,6 +3473,18 @@ impl<'s> Fs<'s> {
         matches!(v, Val::Lane(n, 0) if self.nir.nodes[n as usize].bits == 32)
             && matches!(self.alu_of(v), Some((Alu::Icmp(_), [x, y, _])) if int(x) && int(y))
             && !self.prec.highp
+    }
+
+    /// `v` is the 32-bit `inot` of a boolean: Some(the boolean).
+    fn inot32(&self, v: Val) -> Option<Val> {
+        match (v, self.alu_of(v)) {
+            (Val::Lane(n, _), Some((Alu::Inot, [b, ..])))
+                if self.nir.nodes[n as usize].bits == 32 && self.bool32(b) =>
+            {
+                Some(b)
+            }
+            _ => None,
+        }
     }
 
     /// A 32-bit integer node of a mediump shader ([`Fs::int_lane`]),
@@ -3574,8 +3729,12 @@ impl<'s> Fs<'s> {
              * ..)`: `IADD.v2u16 r0, r0^.h00, 0x0` then `CSEL.u32.eq r0, r0^,
              * 0x0, 0x0, u4.w0`, [`select_highp`]) */
             AluOp::B2i if self.mask16(p) || self.bool32(p) => self.int32(Alu::B2i, [p, u, u], at),
-            /* `ieq(b, true)` is `b`, `ieq(b, false)` `inot(b)` */
-            AluOp::Ieq | AluOp::Ine if self.mask_lane(p) && matches!(q, Val::Const(0 | u32::MAX)) => {
+            /* `ieq(b, true)` is `b`, `ieq(b, false)` `inot(b)`; not of an
+             * int uniform's word, which is no boolean (deqp_fsunif_arr_ivec4's
+             * `u_var[2].y == -1`: `ICMP_OR.u32.eq.m1 r2, u6.w1, 0xFFFFFFFF`) */
+            AluOp::Ieq | AluOp::Ine
+                if self.mask_lane(p) && !int_word(self, p) && matches!(q, Val::Const(0 | u32::MAX)) =>
+            {
                 let same = (q == Val::Const(u32::MAX)) == (a == AluOp::Ieq);
                 if same {
                     Ok(p)
@@ -3583,7 +3742,9 @@ impl<'s> Fs<'s> {
                     self.int_lane(m, AluOp::Bnot, srcs, [p, u, u], at)
                 }
             }
-            AluOp::Ieq | AluOp::Ine if self.mask_lane(q) && matches!(p, Val::Const(0 | u32::MAX)) => {
+            AluOp::Ieq | AluOp::Ine
+                if self.mask_lane(q) && !int_word(self, q) && matches!(p, Val::Const(0 | u32::MAX)) =>
+            {
                 self.int_lane(m, a, srcs, [q, p, u], at)
             }
             /* `!=` / `==` of two bool uniforms' words: the 32-bit compare of
@@ -5845,6 +6006,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nubo: 0,
         cmp_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         ncmp_chain: 0,
+        bool_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
+        nbool_chain: 0,
         prods: 0,
         look_ups: [TexLookup::NONE; MAX_LOOK_UPS],
         nlook: 0,
@@ -8184,6 +8347,16 @@ fn walk_nodes(
                      * `-0.75 * float(0)` beside `float(d) * a`: the inline
                      * zero of `MKVEC.v2i16 r1, 0x0.h0, r0^.h0`, no FAU half
                      * of 0x8000) */
+                    /* the product of two 32-bit booleans' floats is the
+                     * float of their `iand` (nir_opt_algebraic.py:1679, as
+                     * [`Fs::cmp_product`] at 16 bits), in source order:
+                     * dEQP's `result *= compare(..)` over int and bool
+                     * uniforms (deqp_fsunif_arr_ivec4: the `LSHIFT_AND.i32`
+                     * chain, one `MUX.v2i16`) */
+                    if let (Alu::Fmul, Some(_), Some(_)) = (op, f.bool_float(x), f.bool_float(y)) {
+                        *o = f.bool_product(x, y, at)?;
+                        continue;
+                    }
                     *o = match (pz(x), pz(y)) {
                         (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
                         (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
@@ -9201,7 +9374,7 @@ fn walk_nodes(
                             | GL_BOOL_VEC2
                             | GL_BOOL_VEC3
                             | GL_BOOL_VEC4
-                    ) && u.array_len <= 1
+                    )
                 });
                 /* a float uniform Mesa keeps fp32 (`FsPrecision::fp32_uniforms`):
                  * each lane a 32-bit word narrowed by its own `f2fmp`
@@ -10323,6 +10496,19 @@ impl MatSum {
 /// Mesa's block is [`nir::array_element`]'s). Any other array has no
 /// reference yet ([`MaliError::UniformArray`]).
 pub fn uniform_extent<'m>(m: &Module<'m>, dword: u16) -> Result<(&'m ir::UniformDecl<'m>, u16), MaliError> {
+    /* a matrix array of a fragment shader: its elements' columns one
+     * after the other ([`super::select::UboLayout::fs16`],
+     * deqp_fsunif_arr_mat4); the vertex stage's walk refuses it
+     * ([`nir::uniform_of`]) */
+    if let Some(u) = m.uniforms.iter().find(|u| {
+        u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+            && dword >= u.dword_off
+            && dword < u.dword_off + u.dwords.max(1)
+            && u.array_len > 1
+            && nir::matrix_cols(u.gl_type).is_some()
+    }) {
+        return Ok((u, u.dwords));
+    }
     nir::uniform_of(m, dword)
 }
 
@@ -10842,9 +11028,11 @@ fn kept_whole(
      * integer's float beside a varying's lane): the vector's `f2fmp` is
      * still read whole at the link. Measured: deqp_mixcol_int_uniform's
      * `vec4(e, d, c, b) * a` loads `.v4` where the products read x and z */
+    /* (or a 32-bit select of a lane, [`Fs::op`]'s `fmul` of a 32-bit
+     * boolean's float and a varying's lane: no reference draws it) */
     let fp32_op = order.iter().any(|&id| {
         let nd = f.nir.nodes[id as usize];
-        matches!(nd.kind, Kind::Alu(Alu::Fmul | Alu::Fadd | Alu::Ffma))
+        matches!(nd.kind, Kind::Alu(Alu::Fmul | Alu::Fadd | Alu::Ffma | Alu::Bcsel))
             && nd.bits == 32
             && reads(&nd.src)
             && reached(id, 1)
@@ -17445,8 +17633,26 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         return false;
     }
     let Some(c) = f.colour else { return false };
+    /* or a 32-bit boolean's select of a varying's lane and 0.0, before
+     * the link folds the varying ([`Fs::op`]'s `fmul` of the two) */
     let b2f = |v: Val| match v {
-        Val::Lane(n, _) => matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Alu(Alu::B2f), width: 1, .. }),
+        Val::Lane(n, _) => match f.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::B2f), width: 1, .. } => true,
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, l, Val::Const(0)] } => {
+                f.bool32(m) && f.alu_of(l).is_none() && f.input_lane(l).is_some()
+            }
+            /* or the walk's `b2f(inot(m))` folded into the select, a
+             * `bvec == false` of De Morgan's `inot(ior(..))`
+             * (deqp_audit_m1_cexpr_greaterthan_ivec2_vs: `LSHIFT_OR.i32`
+             * of the two words, `MUX.v2i16 r0, 0x3C000000.h11, 0x0, r0^.h00`) */
+            NirNode {
+                kind: Kind::Alu(Alu::Bcsel),
+                bits: 32,
+                width: 1,
+                src: [m, Val::Const(0), Val::Const(F32_ONE)],
+            } => f.bool32(m),
+            _ => false,
+        },
         _ => false,
     };
     /* or a flattened `if`'s select of two constants on a 16-bit `&&`
@@ -17609,7 +17815,9 @@ fn reduction_order(f: &mut Fs<'_>, lanes: &[Val], accs: &[Val]) -> Result<(), Ma
         let a = node(*acc).ok_or(defect)?;
         for &i in before {
             let Some(e) = node(lanes[i]) else { continue };
-            if !matches!(f.nir.nodes[e as usize].kind, Kind::Alu(Alu::Icmp(_) | Alu::Fcmp(_))) {
+            /* (or a bool word's `inot`, `ieq(b, false)`: deqp_intval4_uapi_bvec4_fs's
+             * `== bvec4(false, true, true, false)`, x's `.not` read last) */
+            if !matches!(f.nir.nodes[e as usize].kind, Kind::Alu(Alu::Icmp(_) | Alu::Fcmp(_) | Alu::Inot)) {
                 continue;
             }
             let Some(from) = f.nir.order[..f.nir.len].iter().position(|&x| x == e) else { continue };
@@ -18320,6 +18528,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     let store_select = |id: usize| {
         !f.prec.highp
             && matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::B2f | Alu::Bcsel), bits: 32, .. })
+            /* (a select of a varying's lane is a 32-bit `CSEL` narrowed at
+             * the store, [`bool_colour`]) */
+            && !matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Lane(..), _], .. })
             && f.nir.uses(id as u16).all(|(u, _)| matches!(f.nir.nodes[u as usize].kind, Kind::Store { .. }))
     };
     let at_store = |id: usize| {
