@@ -343,6 +343,8 @@ bloom blurs (entries 5 and 6) render 457 and 287 us, the tilt-shift H and V
 10 us); none reads 7 to 9 ms, so the render model holds for the blurs and no
 TMU cache study is indicated. Records: `records/pi4/20261128-0119-glmark2-ce73e98e-7770c817/`
 (before), `records/pi4/20261128-0126-glmark2-3e950f0f-6b9aa4fb/` (after).
+The later run at `b0bf7175` (noise 980 words, VS 150, FS 141): noise **5207
+us**, terrain draw **8581 us** ("After `205bf675e`" below).
 
 ## 5. Fix candidates, ranked
 
@@ -353,7 +355,9 @@ entries before the terrain draw; "the terrain entry" is the one before the
 
 1. **Noise: pair the add and mul halves better in the V3D scheduler. Done at
    `3e950f0f`: 1495 -> 1090 words (below Mesa's 1161), render 7930 -> 5790 us
-   measured (the prediction of about 5000 us was not reached).** Before it: 1495
+   measured (the prediction of about 5000 us was not reached); at 980 words
+   (`205bf675e`) 5207 us measured at `b0bf7175`, 5000 us would take about 941
+   words.** Before it: 1495
    words for 872 add and 830 mul operations; a floor of about 872 to 900
    words. Mesa 4.2's count for the same text is now measured (2026-11-27):
    **1161 words**. The floor is a theoretical bound — nothing reaches it;
@@ -386,8 +390,10 @@ entries before the terrain draw; "the terrain entry" is the one before the
 2. **Terrain draw: the same pairing for its VS (172 words for 109 add / 98
    mul) and FS (160 for 89 / 119). Done in part at `3e950f0f`: VS 156 (2
    threads), FS 146, CS 87; the terrain entry's `render` 9394 -> 8847 us
-   measured (about 7000 was predicted). What is left: the VS at 4 threads as
-   Mesa, the FS's duplicate `rsqrt`, look-up placement.** Floors of about 115 and 125, again
+   measured (about 7000 was predicted). The VS at 4 threads and the FS's
+   single `rsqrt` followed (VS 150, FS 141, CS 79 on the host); at
+   `b0bf7175` the entry reads 8581 us measured. What is left is not shader
+   words: look-up placement.** Floors of about 115 and 125, again
    below what Mesa reaches: its measured 4.2 counts for the same programs
    are 154 (VS, at 4 threads), 153 (FS) and 92 (CS) — the reachable
    reference, as in candidate 1. Expected: ALU 8.65 to about 6.5 ms,
@@ -466,7 +472,7 @@ or a test.
 - **Board run:** none in this note's own session; the measured values are
   quoted from `pi4-slow-terrain.md` ("Board runs").
 
-### After `205bf675e` (noise-fix2, host counts; board run not recorded here)
+### After `205bf675e` (noise-fix2: host counts, and the Pi 4 run `3e950f0f` -> `b0bf7175`)
 
 `205bf675e` (shaderc: v3d 4.2 allocates on a list order made before
 allocation) is change #2 of noise-1000-study on top of noise-fix1 and
@@ -476,10 +482,24 @@ below Mesa's 1161); terrain VS (154, 4, 109, 98) -> **(150, 4, 109, 98)**
 (Mesa 154 at 4); terrain FS (147, 4, 88, 119) -> **(141, 4, 88, 119)** (Mesa
 153); terrain CS (87, 4, 60, 54) -> **(79, 4, 60, 54)** (Mesa 92). No thread
 count moved, `tests/v3d_terrain_noise_sim.rs` hashes did not move,
-`tests/es2_report_guard.rs` answers are unchanged. The render model of
-section 4 (about 4.5 ms for the noise entry at 1090 words, 7.8 ms for the
-terrain draw) has no measured value for these counts in this note: the
-Pi 4 run of board-final (baseline record
-`20261129-1658-terrain-mid-2ce76eb6-fe979ce9`) was not available when this
-section was written. Predictions stay the ones in section 4; replace them
-with its record when it is merged.
+`tests/es2_report_guard.rs` answers are unchanged. Change #3 (more pairing rounds, about 975 words) was measured and
+rejected: 0 words gained, nothing landed, so these counts are final.
+
+**Measured on the Pi 4** (`3e950f0f` -> `b0bf7175`, which holds `205bf675e`;
+records `20261201-0554-terrain-before-3e950f0f-2900ea6b` and
+`20261201-0545-terrain-final-b0bf7175-032bf336`; frame 10, `render`):
+
+| job | words | predicted | measured before | measured after |
+|---|---|---:|---:|---:|
+| noise | 1090 -> 980 | about 5000 us (section 5) | 5789 us | **5207 us** (-582) |
+| terrain draw | VS 156 -> 150, FS 146 -> 141 | about 7000 us (section 5) | 8840 us | **8581 us** (-259) |
+
+Noise followed its words: 980/1090 = 0.899 and 5207/5789 = 0.899, so about
+941 words would read 5000 us; the 5000 target is missed by 207 us. The
+terrain draw fell 2.9 %: its words are at or below Mesa's (150 and 141
+against 154 and 153), and the gap to 7000 us is not shader words. The blur
+entries read bloom H 460, bloom V 289, tilt-shift H 2807, tilt-shift V 4442
+us, none near 7 to 9 ms and none moved: the blur model holds and no TMU cache
+study is indicated. Frame 31.900 -> 31.057 ms, `wait.ns` 25.584 -> 24.741
+ms. The change covers vs-4threads, fs-rsqrt-cse, noise-fix1 and noise-fix2
+together; it was not split between them.
