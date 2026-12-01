@@ -3159,16 +3159,16 @@ step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_
     --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
     --test es3_depth_image_switch_mali
 # The six of them whose header names a second run with `report-es2` (it
-# changes which cases they compile and what they pin), and the four
+# changes which cases they compile and what they pin), and the five
 # multisample files whose crate-level cfg needs `msaa-fbo`
 # (tests/es3_msaa_mali.rs, above, does not: it runs in the plain build).
 step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,shadow_pass,glmark2_startup_queries,vs_cube_edge_gl,vs_tex2d_cube_gl}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
     --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
     --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
-step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.rs)" \
+step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,window,zs}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
-    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
+    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
 # tests/mali_glmark2_program_switch.rs, left out above for its unused-import
 # warning (a test row fails on a warning); the import is gone now. mali_locals
 # still has no row: it is one of the three files cov-run-mali saw fail.
