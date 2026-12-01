@@ -157,6 +157,10 @@ fn pos(log: &Log, e: &Ev) -> usize {
 
 const FGENABLE: usize = dm::DPU + 0x2b_008c;
 const FGSLR: usize = dm::DPU + 0x2b_0090;
+/// FrameGen0's `FGSTCTRL` and its `Force_Disable` (bit 30), restated from
+/// `PERI_DISPLAY_SEERIS.h`.
+const FGSTCTRL: usize = dm::DPU + 0x2b_0008;
+const FORCE_DISABLE: u32 = 1 << 30;
 /// `DISPIRQ0_INTERRUPTENABLE0`, `_INTERRUPTCLEAR0`, `_INTERRUPTSTATUS0`
 /// (`PERI_DISPLAY_SEERIS.h`, NXP's `dpu95-core.c` `dpu_base + 0x381000`),
 /// the common-control `IRQ_INTERRUPTSTATUS0` and
@@ -243,6 +247,10 @@ fn the_steps_in_the_notes_order() {
     let _ = sm;
 }
 
+/// The down's order (c1): the backlight off, then FrameGen0's stop
+/// (`FGSTCTRL` with `Force_Disable` set, then `FGENABLE` 0), FrameGen0
+/// read stopped, and only then the LDB (PHY off, `LVDS_PHY_CLOCK_CONTROL`
+/// 0x1E), the pixel link, the LDB PLL and DISPLAY.
 #[test]
 fn down_turns_the_backlight_off_first_then_stops_frame_gen_then_the_ldb_then_the_power() {
     let r = rig();
@@ -255,46 +263,38 @@ fn down_turns_the_backlight_off_first_then_stops_frame_gen_then_the_ldb_then_the
     let log = &r.log;
     let en_off = pos(log, &Ev::W(PCOR, 1 << 4));
     let tpm_off = pos(log, &Ev::Scmi(scmi::PROTO_CLOCK, scmi::CLOCK_CONFIG_SET, vec![154, 0, 0]));
+    let force = pos(log, &Ev::W(FGSTCTRL, FORCE_DISABLE | 1));
+    let fg_off = pos(log, &Ev::W(FGENABLE, 0));
     let phy_off = pos(log, &Ev::W(dm::LDB + 0x8, 0));
     let gate = pos(log, &Ev::W(dm::LDB, 0x1E));
     let pl_off = pos(log, &Ev::W(dm::CSR + 0x8, 0x2));
-    let fg_off = pos(log, &Ev::W(FGENABLE, 0));
     let pll_off = pos(log, &Ev::Scmi(scmi::PROTO_CLOCK, scmi::CLOCK_CONFIG_SET, vec![37, 0, 0]));
     let pd_off = pos(log, &Ev::Scmi(scmi::PROTO_POWER, scmi::POWER_STATE_SET, vec![0, 13, 0x4000_0000]));
     // FrameGen0 stops before any LDB register is touched
-    assert!(en_off < tpm_off && tpm_off < fg_off && fg_off < phy_off);
+    assert!(en_off < tpm_off && tpm_off < force && force + 1 == fg_off && fg_off < phy_off);
     assert!(phy_off < gate && gate < pl_off);
     assert!(pl_off < pll_off && pll_off < pd_off);
-    // no FGSLR shadow token while FrameGen0 stops (Linux's
-    // dpu95_crtc_disable sends none)
+    // no FGSLR shadow token while FrameGen0 stops
     assert!(!log.borrow()[..gate].contains(&Ev::W(FGSLR, 1)));
-    // in the display blocks' own log (reads too): FGENABLE 0, the
-    // sequence complete in DISPIRQ0, the FGENSTS read, then the LDB gate
+    // in the display blocks' own log (reads too): Force_Disable, FGENABLE
+    // 0, the FGENSTS read that says stopped, then the LDB's first write
+    // and its gate
     let dlog = r.m.display.log();
     let at = |a: Access| dlog.iter().position(|x| *x == a).unwrap_or_else(|| panic!("{a:?} not in the log"));
-    let fg_off = at(Access::W("dpu", 0x2b_008c, 0));
-    let seq = dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, v) if v & SEQ_BIT != 0)).unwrap();
-    // the first FGENSTS poll after the sequence complete (the readback
-    // right after FGENABLE 0 reads it once before)
-    let ensts = seq + dlog[seq..].iter().position(|x| matches!(x, Access::R("dpu", 0x2b_0094, _))).unwrap();
+    let force = at(Access::W("dpu", FGSTCTRL_OFF, FORCE_DISABLE | 1));
+    let fg_off = at(Access::W("dpu", FGENABLE_OFF, 0));
+    let first_ldb = dlog.iter().position(|x| matches!(x, Access::W("ldb", ..))).unwrap();
     let gate = at(Access::W("ldb", 0x0, 0x1E));
-    assert!(fg_off < seq && seq < ensts && ensts < gate, "{dlog:?}");
-    // the frame counter is read six times before the LDB gate: after
-    // FGENABLE 0 and before the first sequence-complete poll, when that wait
-    // ends, twice for step 0's window (then its FGENSTS read-back), when
-    // the FGENSTS wait starts and when it ends
-    let first_poll =
-        dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, _))).expect("a DISPIRQ0 poll");
+    // the frame counter is read twice before the LDB: when the wait starts
+    // and when it ends (FGENSTS read 0 at the first poll, no window)
     let ts: Vec<usize> =
         dlog.iter().enumerate().filter(|(_, x)| matches!(x, Access::R("dpu", 0x2b_0098, _))).map(|(i, _)| i).collect();
-    let before_gate: Vec<usize> = ts.into_iter().filter(|&i| i < gate).collect();
-    assert_eq!(before_gate.len(), 6, "{dlog:?}");
-    assert!(fg_off < before_gate[0] && before_gate[0] < first_poll, "{dlog:?}");
-    assert!(seq < before_gate[1] && before_gate[1] < before_gate[2] && before_gate[2] < ensts, "{dlog:?}");
-    let window_sts = before_gate[3]
-        + dlog[before_gate[3]..].iter().position(|x| matches!(x, Access::R("dpu", 0x2b_0094, _))).unwrap();
-    assert!(before_gate[3] < window_sts && window_sts < before_gate[4], "{dlog:?}");
-    assert!(before_gate[4] < before_gate[5] && before_gate[5] < gate, "{dlog:?}");
+    let before: Vec<usize> = ts.into_iter().filter(|&i| i < first_ldb).collect();
+    assert_eq!(before.len(), 2, "{dlog:?}");
+    // the wait's FGENSTS read that says stopped, between the two
+    let stopped = before[0] + dlog[before[0]..].iter().position(|x| *x == Access::R("dpu", FGENSTS_OFF, 0)).unwrap();
+    assert!(force < fg_off && fg_off < before[0] && stopped < before[1], "{dlog:?}");
+    assert!(before[1] < first_ldb && first_ldb < gate, "{dlog:?}");
     assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38) && !sm.sm.borrow().enabled(154));
     assert!(r.m.display.refused().is_empty());
 }
@@ -360,9 +360,10 @@ fn down_waits_for_the_last_frame_before_it_gates_the_ldb() {
     assert!(r.m.display.refused().is_empty());
 }
 
-/// When step 0 froze the counter but `FGENSTS` never reads stopped, the
-/// LDB is still down, the first error comes back and the display's power
-/// stays on.
+/// When `FGENSTS` never reads stopped but the counter stands, the down's
+/// wait judges FrameGen0 stopped at the end of its second window, the LDB
+/// goes down, and `display::stop`'s own `FGENSTS` wait then fails: that
+/// error comes back and the display's power stays on.
 #[test]
 fn a_frame_gen_that_never_stops_still_brings_the_ldb_down_and_returns_not_stopped() {
     let mut r = rig();
@@ -371,79 +372,63 @@ fn a_frame_gen_that_never_stops_still_brings_the_ldb_down_and_returns_not_stoppe
     let cfg = Config::verdin(FB);
     let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
     r.log.borrow_mut().clear();
+    r.env.lines.borrow_mut().clear();
     let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
     let Error::Display(display::Error::NotStopped(fg)) = e else { panic!("{e:?}") };
-    // the wait ran the whole 1 s and the error carries the frame counter
+    // the second wait ran the whole 1 s and the error carries the counter
     let w = fg.stop.expect("the frame counter is in the error");
     assert_eq!(w.waited_us, display::STOP_WAIT_US);
     assert!(w.frozen(), "{w:?}");
     assert!(r.log.borrow().contains(&Ev::W(dm::LDB, 0x1E)));
     assert!(sm.sm.borrow().on(13));
+    let lines = r.env.lines.borrow();
+    assert!(
+        lines.contains(&"verdin-imx95 X12: FrameGen0 stopped after 100000 us (1001 polls): counter still".to_string()),
+        "{lines:?}"
+    );
 }
 
-/// The down waits for FrameGen0's sequence complete (DISPIRQ0
-/// `INTERRUPTSTATUS0` bit 20, where Linux takes it) before it touches the
-/// LDB, in Linux's `dpu95_crtc_disable` order: a stale bit cleared and the
-/// event enabled in DISPIRQ0, `FGENABLE` = 0 with no `FGSLR` token, the bit
-/// polled until it sets (here on the fifth read), cleared, the event
-/// masked again, and only then the LDB's clocks gated.
+/// The down's DISPIRQ0 handling, in Linux's `dpu95_crtc_disable` order
+/// around the stop: a stale bit cleared and the event enabled, then
+/// `FGSTCTRL.Force_Disable` and `FGENABLE` = 0 with no `FGSLR` token, the
+/// wait on FrameGen0 itself (not on the common-control word), the status
+/// read once at the wait's end (bit 20 seen here), cleared, the event
+/// masked again, and only then the LDB's clocks gated. The lines in order.
 #[test]
-fn down_gates_the_ldb_only_after_frame_gen_reports_its_sequence_complete() {
-    let mut r = rig();
+fn down_reads_the_sequence_complete_after_the_stop_and_gates_the_ldb_last() {
+    let r = rig();
     let mut sm = r.sm;
     let cfg = Config::verdin(FB);
     let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
-    r.m.display.seq_after = Some(5);
     r.log.borrow_mut().clear();
     r.m.display.clear_log();
     r.env.lines.borrow_mut().clear();
     display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
     assert_eq!(lv::SEQ_COMPLETE0, SEQ_BIT);
-    assert_eq!(lv::SEQ_COMPLETE_BUDGET_US, 200_000);
     assert_eq!(lv::DISP_IRQ0 + lv::disp_irq::INTERRUPTSTATUS0, DIRQ0_STATUS0);
 
     let dlog = r.m.display.log();
     let at = |a: Access| dlog.iter().position(|x| *x == a).unwrap_or_else(|| panic!("{a:?} not in the log"));
     let cleared = at(Access::W("dpu", DIRQ0_CLEAR0, SEQ_BIT));
     let enabled = at(Access::W("dpu", DIRQ0_ENABLE0, SEQ_BIT));
-    let fg_off = at(Access::W("dpu", 0x2b_008c, 0));
+    let force = at(Access::W("dpu", FGSTCTRL_OFF, FORCE_DISABLE | 1));
+    let fg_off = at(Access::W("dpu", FGENABLE_OFF, 0));
     let masked = at(Access::W("dpu", DIRQ0_ENABLE0, 0));
     let gate = at(Access::W("ldb", 0x0, 0x1E));
-    let polls: Vec<usize> = dlog
-        .iter()
-        .enumerate()
-        .filter(|(i, a)| *i > fg_off && *i < masked && matches!(a, Access::R("dpu", DIRQ0_STATUS0, _)))
-        .map(|(i, _)| i)
-        .collect();
-    assert!(cleared < enabled && enabled < fg_off, "{dlog:?}");
-    // no shadow token between the stop and the gate
-    assert!(!dlog[fg_off..gate].contains(&Access::W("dpu", 0x2b_0090, 1)), "{dlog:?}");
-    // the common-control word is not what is waited on
-    assert!(!dlog[fg_off..gate].iter().any(|a| matches!(a, Access::R("dpu", COMCTRL_STATUS0, _))), "{dlog:?}");
-    // five polls, the fifth saw the bit, all before the gate; no LDB
-    // register touched before the fifth
-    assert_eq!(polls.len(), 5, "{dlog:?}");
-    assert!(matches!(dlog[polls[4]], Access::R(_, _, v) if v & SEQ_BIT != 0), "{dlog:?}");
-    assert!(polls[4] < gate, "{dlog:?}");
-    assert!(!dlog[..polls[4]].iter().any(|a| matches!(a, Access::W("ldb", ..))), "{dlog:?}");
-    // the bit cleared after it was seen, the event masked, then the gate
+    let seen = dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, v) if v & SEQ_BIT != 0)).unwrap();
     let reclear = dlog.iter().rposition(|a| *a == Access::W("dpu", DIRQ0_CLEAR0, SEQ_BIT)).unwrap();
-    assert!(polls[4] < reclear && reclear < masked && masked < gate, "{dlog:?}");
+    assert!(cleared < enabled && enabled < force && force < fg_off, "{dlog:?}");
+    assert!(fg_off < seen && seen < reclear && reclear < masked && masked < gate, "{dlog:?}");
+    // one status read before the gate, no token, the common-control word
+    // not read
+    let reads = dlog[..gate].iter().filter(|a| matches!(a, Access::R("dpu", DIRQ0_STATUS0, _))).count();
+    assert_eq!(reads, 1, "{dlog:?}");
+    assert!(!dlog[fg_off..gate].contains(&Access::W("dpu", 0x2b_0090, 1)), "{dlog:?}");
+    assert!(!dlog[fg_off..gate].iter().any(|a| matches!(a, Access::R("dpu", COMCTRL_STATUS0, _))), "{dlog:?}");
     assert_eq!(r.m.display.peek("dpu", DIRQ0_STATUS0) & SEQ_BIT, 0);
-    // four poll steps waited between the five reads
-    let waits: Vec<u32> = r
-        .log
-        .borrow()
-        .iter()
-        .filter_map(|e| match e {
-            Ev::Wait(us) => Some(*us),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(&waits[..4], &[dpu::POLL_STEP_US; 4]);
     let lines = r.env.lines.borrow();
-    // the model's FrameGen0 reads stopped at once once FGENABLE is 0 (the
-    // board may read FGENSTS 0x1 there: its running frame ends first)
+    // the model's FrameGen0 reads stopped at once (the board reads FGENSTS
+    // 0x1 right after the disable: its running frame ends first)
     assert_eq!(
         lines[..9],
         [
@@ -451,86 +436,107 @@ fn down_gates_the_ldb_only_after_frame_gen_reports_its_sequence_complete() {
             "verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)",
             "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked",
             "verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop",
-            "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)",
-            "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x00000001",
-            "verdin-imx95 LVDS down: waiting up to 200000 us for SeqComplete0",
-            "verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+0x38102c bit 20",
-            "verdin-imx95 LVDS down: SeqComplete0 after 400 us (5 polls)",
+            "verdin-imx95 LVDS down: FGSTCTRL Force_Disable, FGENABLE 0",
+            "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x40000001",
+            "verdin-imx95 LVDS down: waiting up to 1000000 us for FGENSTS 0 or a still counter",
+            "verdin-imx95 LVDS down: SeqComplete0 seen",
+            "verdin-imx95 X12: FrameGen0 stopped after 0 us (1 polls): FGENSTS 0",
         ]
     );
-    // step 0 froze the counter: the ladder ends there
-    assert!(lines[9].starts_with("X12: stop step 0 linux: FGEN=0; EN 0 STS 0 ST 0x1; "), "{lines:?}");
-    assert!(lines[9].ends_with(" frozen"), "{lines:?}");
-    assert_eq!(lines[10], "X12: FrameGen0 stopped by step 0 linux");
-    assert!(lines[11].starts_with("verdin-imx95 LVDS down: frame "), "{lines:?}");
-    assert!(lines[11].ends_with(", FGENSTS stopped"), "{lines:?}");
+    assert!(lines[9].starts_with("verdin-imx95 X12: frame counter "), "{lines:?}");
+    assert!(lines[10].starts_with("verdin-imx95 X12: FGTIMESTAMP 0x"), "{lines:?}");
+    assert_eq!(lines.len(), 11, "{lines:?}");
     drop(lines);
     assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
     assert!(r.m.display.refused().is_empty());
 }
 
-/// FrameGen0 never stops, as on the board at f3c96af4: no sequence
-/// complete in step 0's 200 ms, and no step of the ladder freezes the
-/// counter. The down returns the timeout with what the DPU read, and leaves
-/// the LDB's clocks ungated and the display's power on.
+/// FrameGen0 never stops, not even under `Force_Disable` (the model's
+/// `Never`): no `FGENSTS` 0 and the counter moving in every window over the
+/// whole 1 s. The down returns `FgRunning` with that wait, writes no LDB
+/// register after the stop, and leaves the LDB's clocks ungated and the
+/// display's power on (c1).
 #[test]
-fn a_sequence_that_never_completes_times_out_and_leaves_the_ldb_clocks_on() {
+fn a_frame_gen_that_never_stops_returns_fg_running_and_leaves_the_ldb_clocks_on() {
+    for (seq_after, stuck, stops) in [(None, false, StopsOn::Never), (Some(1), true, StopsOn::Disable)] {
+        let mut r = rig();
+        let mut sm = r.sm;
+        let cfg = Config::verdin(FB);
+        r.m.display.faults.fg_stuck = stuck;
+        let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
+        r.m.display.seq_after = seq_after;
+        r.m.display.stops_on = stops;
+        r.log.borrow_mut().clear();
+        r.env.lines.borrow_mut().clear();
+        let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
+        let Error::FgRunning { wait, fg } = e else { panic!("{e:?}") };
+        assert_eq!(wait.waited_us, display::STOP_WAIT_US);
+        assert_eq!(wait.polls, display::STOP_WAIT_US / dpu::POLL_STEP_US + 1);
+        assert!(!wait.frozen() && !wait.still && wait.frames() > 0, "{wait:?}");
+        assert_eq!((fg.fgenable, fg.fgensts), (0, 1));
+        // the event is masked again on the way out
+        assert_eq!(r.m.display.peek("dpu", DIRQ0_ENABLE0), 0);
+        let log = r.log.borrow();
+        let waited: u32 = log
+            .iter()
+            .filter_map(|e| match e {
+                Ev::Wait(us) => Some(*us),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(waited, display::STOP_WAIT_US);
+        // FrameGen0 was told to stop; no LDB register was written after it
+        let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
+        assert!(!log[fg_off..].iter().any(|e| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a))));
+        drop(log);
+        // the LDB still reads as the up left it (`ldb::up`: 0x14, not gated)
+        assert_eq!(r.m.display.peek("ldb", 0x0), 0x14);
+        assert!(sm.sm.borrow().on(13) && sm.sm.borrow().enabled(38));
+        let lines = r.env.lines.borrow();
+        let seen = if seq_after.is_some() { "seen" } else { "not seen" };
+        let i = lines.iter().position(|l| *l == format!("verdin-imx95 LVDS down: SeqComplete0 {seen}")).unwrap();
+        assert_eq!(
+            lines[i + 1],
+            "verdin-imx95 LVDS down: FrameGen0 not stopped: the LDB and the power stay on",
+            "{lines:?}"
+        );
+        assert!(lines[i + 2].starts_with("verdin-imx95 LVDS down: FGCHSTAT 0x"), "{lines:?}");
+        assert_eq!(lines[i + 3], "verdin-imx95 X12: FrameGen0 still running after 1000000 us (10001 polls)");
+        assert!(!lines.iter().any(|l| l.contains("FrameGen0 stopped after")), "{lines:?}");
+    }
+}
+
+/// FrameGen0 itself decides, not the sequence complete: with no
+/// SeqComplete0 the down still completes, by `FGENSTS` 0; and with
+/// `FGENSTS` stuck at 1 the counter that stood over the second window
+/// decides (the LDB then goes down).
+#[test]
+fn the_stop_is_judged_by_fgensts_or_a_still_counter_not_the_sequence_complete() {
+    let (res, lines, r) = down_lines(None, false, StopsOn::Disable, false);
+    res.unwrap();
+    assert!(lines.contains(&"verdin-imx95 LVDS down: SeqComplete0 not seen".to_string()), "{lines:?}");
+    assert!(lines.contains(&"verdin-imx95 X12: FrameGen0 stopped after 0 us (1 polls): FGENSTS 0".to_string()));
+    assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38));
+
     let mut r = rig();
-    let mut sm = r.sm;
+    r.m.display.faults.ensts_stuck = true;
     let cfg = Config::verdin(FB);
-    let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
-    r.m.display.seq_after = None;
-    r.m.display.stops_on = StopsOn::Never;
+    let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
     r.log.borrow_mut().clear();
-    let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
-    let Error::SeqTimeout { wait, comctrl, fg } = e else { panic!("{e:?}") };
-    assert_eq!(wait.waited_us, lv::SEQ_COMPLETE_BUDGET_US);
-    assert_eq!(wait.polls, lv::SEQ_COMPLETE_BUDGET_US / dpu::POLL_STEP_US + 1);
-    assert_eq!((wait.irq & SEQ_BIT, comctrl & SEQ_BIT), (0, 0));
-    // the counter moved over step 0's wait: FrameGen0 ran on
-    assert!(!wait.frozen(), "{wait:?}");
-    // the event is masked again on the way out
-    assert_eq!(r.m.display.peek("dpu", DIRQ0_ENABLE0), 0);
-    assert_eq!(fg.fgenable, 0);
+    let _ = display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream);
     let log = r.log.borrow();
-    let waited: u32 = log
+    // two windows waited (100 ms in poll steps) before the LDB's first write
+    let first_ldb = log.iter().position(|e| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a)));
+    let first_ldb = first_ldb.expect("the LDB goes down");
+    let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
+    let waited: u32 = log[fg_off..first_ldb]
         .iter()
         .filter_map(|e| match e {
             Ev::Wait(us) => Some(*us),
             _ => None,
         })
         .sum();
-    // step 0's 200 ms, then one window per step, within the 1 s
-    assert_eq!(waited, lv::SEQ_COMPLETE_BUDGET_US + 6 * lv::FRAME_CHECK_US);
-    assert!(waited <= lv::STOP_LADDER_BUDGET_US);
-    // FrameGen0 was told to stop; no LDB register was written after it
-    let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
-    assert!(!log[fg_off..].iter().any(|e| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a))));
-    drop(log);
-    // the LDB still reads as the up left it (`ldb::up`: 0x14, not gated)
-    assert_eq!(r.m.display.peek("ldb", 0x0), 0x14);
-    assert!(sm.sm.borrow().on(13) && sm.sm.borrow().enabled(38));
-    assert!(r.env.lines.borrow().iter().any(|l| l.contains("no SeqComplete0 in 200000 us: COMCTRL 0x")));
-}
-
-/// The frame counter decides, not the sequence complete: a FrameGen0 that
-/// stops on `FGENABLE` = 0 without a SeqComplete0 is judged stopped by step
-/// 0, and the down completes with the LDB gated after that judgement.
-#[test]
-fn a_frozen_counter_without_a_sequence_complete_is_stopped_by_step_0() {
-    let mut r = rig();
-    let mut sm = r.sm;
-    let cfg = Config::verdin(FB);
-    let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
-    r.m.display.seq_after = None;
-    r.env.lines.borrow_mut().clear();
-    display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
-    let lines = r.env.lines.borrow();
-    assert!(lines.iter().any(|l| l.contains("no SeqComplete0 in 200000 us: COMCTRL 0x")), "{lines:?}");
-    let i = lines.iter().position(|l| l == "X12: FrameGen0 stopped by step 0 linux").expect("{lines:?}");
-    assert!(lines[i - 1].starts_with("X12: stop step 0 linux: ") && lines[i - 1].ends_with(" frozen"), "{lines:?}");
-    assert!(!lines.iter().any(|l| l.starts_with("X12: stop step 1")), "{lines:?}");
-    assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
+    assert_eq!(waited, 2 * lv::FRAME_CHECK_US);
 }
 
 /// The lines of one failed wait, from the first `X12: <what> after` on.
@@ -544,54 +550,54 @@ fn failure_lines(env: &LogEnv, what: &str) -> Vec<String> {
 /// A timeout prints the wait, one value group per line: the time, the
 /// FrameGen0 state, the raw DISPIRQ0 status, the frame counter, its
 /// verdict, FGTIMESTAMP at the start and at the end, then the three
-/// status words (+0x201C, +0x2020, +0x2B0008), one line each.
-/// Here no step stops FrameGen0: the counter moved one frame over step 0's
-/// wait (its two reads are frames of the model).
+/// status words (+0x201C, +0x2020, +0x2B0008), one line each. Here nothing
+/// stops FrameGen0 (the model's frames are its reads, so the counter moved
+/// over the 1 s); `FGSTCTRL` reads with `Force_Disable` set by the stop.
 #[test]
-fn a_sequence_timeout_logs_the_frame_counter_the_timestamps_and_the_irq_status() {
+fn a_stop_timeout_logs_the_frame_counter_the_timestamps_and_the_irq_status() {
     let mut r = rig();
     let mut sm = r.sm;
     let cfg = Config::verdin(FB);
     let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
     r.m.display.seq_after = None;
     r.m.display.stops_on = StopsOn::Never;
-    // words the three extra reads must show (read when step 0's wait ends,
-    // before the ladder writes FGSTCTRL)
+    // words the three extra reads must show (read when the wait ends)
     r.m.write32(dm::DPU + 0x201c, 0x1111_0001);
     r.m.write32(dm::DPU + 0x2020, 0x2222_8002);
     r.m.write32(dm::DPU + 0x2b_0008, 0x3333_0003);
     r.env.lines.borrow_mut().clear();
     let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
-    let Error::SeqTimeout { wait, .. } = e else { panic!("{e:?}") };
+    let Error::FgRunning { wait, .. } = e else { panic!("{e:?}") };
     assert_eq!(
         (wait.reads.display_static, wait.reads.extdst0_static, wait.reads.fgstctrl),
-        (0x1111_0001, 0x2222_8002, 0x3333_0003)
+        (0x1111_0001, 0x2222_8002, 0x7333_0003)
     );
     let (f, ts) = (wait.frame_start(), wait.ts_start);
     let (g, te) = (wait.frame_end(), wait.ts_end);
-    assert_eq!(g, f + 1);
-    let l = failure_lines(&r.env, "no SeqComplete0");
+    let n = wait.frames();
+    assert!(n > 0 && g == f + n, "{wait:?}");
+    let l = failure_lines(&r.env, "FrameGen0 still running");
     assert_eq!(
         l,
         vec![
-            "verdin-imx95 X12: no SeqComplete0 after 200000 us (2001 polls)".to_string(),
+            "verdin-imx95 X12: FrameGen0 still running after 1000000 us (10001 polls)".to_string(),
             "verdin-imx95 X12: FGENABLE 0 FGENSTS 0x1".to_string(),
             format!("verdin-imx95 X12: DISPIRQ0 INTERRUPTSTATUS0 {:#010x}", wait.irq),
-            format!("verdin-imx95 X12: frame counter {f} -> {g} (1 frames)"),
+            format!("verdin-imx95 X12: frame counter {f} -> {g} ({n} frames)"),
             "verdin-imx95 X12: moving: FrameGen0 still runs frames".to_string(),
             format!("verdin-imx95 X12: FGTIMESTAMP start 0x{ts:08x} (frame {f} line 0)"),
             format!("verdin-imx95 X12: FGTIMESTAMP end 0x{te:08x} (frame {g} line 0)"),
             "verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x11110001".to_string(),
             "verdin-imx95 X12: DPU+0x2020 EXTDST0_STATIC 0x22228002".to_string(),
-            "verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x33330003".to_string(),
+            "verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x73330003".to_string(),
         ]
     );
 }
 
-/// A FrameGen0 that keeps running after the disable and never completes
-/// its sequence: the counter moved over the 1 s, and the line says so.
+/// A FrameGen0 that keeps running after the disable: the counter moved
+/// over the 1 s, and the line says so.
 #[test]
-fn a_sequence_timeout_with_a_running_frame_gen_says_moving() {
+fn a_stop_timeout_with_a_running_frame_gen_says_moving() {
     let mut r = rig();
     let mut sm = r.sm;
     let cfg = Config::verdin(FB);
@@ -600,10 +606,10 @@ fn a_sequence_timeout_with_a_running_frame_gen_says_moving() {
     r.m.display.faults.fg_stuck = true;
     r.env.lines.borrow_mut().clear();
     let e = display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap_err();
-    let Error::SeqTimeout { wait, fg, .. } = e else { panic!("{e:?}") };
+    let Error::FgRunning { wait, fg } = e else { panic!("{e:?}") };
     assert!(!wait.frozen() && wait.frames() > 0, "{wait:?}");
     assert_eq!(fg.fgensts, 1);
-    let l = failure_lines(&r.env, "no SeqComplete0");
+    let l = failure_lines(&r.env, "FrameGen0 still running");
     assert_eq!(l[1], "verdin-imx95 X12: FGENABLE 0 FGENSTS 0x1", "{l:?}");
     assert_eq!(l[4], "verdin-imx95 X12: moving: FrameGen0 still runs frames", "{l:?}");
     assert!(l[5].starts_with(&format!("verdin-imx95 X12: FGTIMESTAMP start 0x{:08x} ", wait.ts_start)), "{l:?}");
@@ -613,8 +619,9 @@ fn a_sequence_timeout_with_a_running_frame_gen_says_moving() {
     assert!(l[9].starts_with("verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x"), "{l:?}");
 }
 
-/// The NotStopped path (step 0 froze the counter, FGENSTS stayed 1)
-/// prints the same report for its FGENSTS wait.
+/// The NotStopped path (the down's wait judged the still counter, FGENSTS
+/// stayed 1, `display::stop`'s FGENSTS wait timed out) prints the same
+/// report for that wait.
 #[test]
 fn a_frame_gen_still_running_logs_the_same_report() {
     let mut r = rig();
@@ -727,17 +734,12 @@ fn the_failure_report_fits_with_the_widest_values() {
             lv::log_disp_irq0_lock(&r.env, &lv::IrqLock { lockstatus, enable }, true);
         }
     }
-    // every step's line with all-ones read-backs and the largest frame
-    // index (18 bits), frozen and moving
-    let all = dpu::DisableReads { fgenable: u32::MAX, fgensts: u32::MAX, fgstctrl: u32::MAX };
-    let top = u32::MAX >> 14;
-    for step in dpu::StopStep::LADDER {
-        for frames in [(top, top), (top - 1, top)] {
-            lv::log_stop_step(&r.env, step, &all, frames);
-        }
-    }
+    // the read-back after the disable, all ones and all zeroes (its two
+    // error lines)
+    lv::log_disable_reads(&r.env, &dpu::DisableReads { fgenable: u32::MAX, fgensts: u32::MAX, fgstctrl: u32::MAX });
+    lv::log_disable_reads(&r.env, &dpu::DisableReads { fgenable: 1, fgensts: 0, fgstctrl: 0 });
     lines.extend(r.env.lines.borrow().iter().cloned());
-    assert!(lines.len() >= 20 + 6 * 2 + 12);
+    assert!(lines.len() >= 20 + 12 + 5);
     for l in &lines {
         assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
     }
@@ -746,7 +748,7 @@ fn the_failure_report_fits_with_the_widest_values() {
 /// The `StopWait` of a down that timed out, for a test to overwrite.
 fn timed_out() -> dpu::StopWait {
     match down_lines(None, false, StopsOn::Never, false).0 {
-        Err(Error::SeqTimeout { wait, .. }) => wait,
+        Err(Error::FgRunning { wait, .. }) => wait,
         e => panic!("{e:?}"),
     }
 }
@@ -811,17 +813,17 @@ fn a_locked_dispirq0_is_reported_and_left_locked() {
         ]
     );
     // the lock is reported before FrameGen0 is told to stop
-    let stop = lines.iter().position(|l| l.contains("FGENABLE 0 (no FGSLR token)")).unwrap();
+    let stop = lines.iter().position(|l| l.contains("FGSTCTRL Force_Disable, FGENABLE 0")).unwrap();
     assert!(i < stop, "{lines:?}");
 }
 
-/// Locked, no sequence complete and no step stops FrameGen0: the
+/// Locked, no sequence complete and nothing stops FrameGen0: the
 /// timeout's report ends with the lock and the enable word again, as
 /// errors, after the wait's lines (the last of them is the FGSTCTRL word).
 #[test]
 fn a_timeout_with_a_locked_dispirq0_repeats_the_lock_in_its_report() {
     let (res, lines, _) = down_lines(None, false, StopsOn::Never, true);
-    assert!(matches!(res, Err(Error::SeqTimeout { .. })), "{res:?}");
+    assert!(matches!(res, Err(Error::FgRunning { .. })), "{res:?}");
     let end = lines.iter().position(|l| l.starts_with("verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x")).unwrap();
     assert_eq!(
         lines[end + 1..],
@@ -901,7 +903,8 @@ fn the_sequence_complete_is_only_in_the_display_interrupt_block() {
     assert!(!dlog.iter().any(|a| matches!(a, Access::R("dpu", COMCTRL_STATUS0, v) if v & SEQ_BIT != 0)));
 }
 
-/// The success line names the time waited and the frame counter values.
+/// The success line names the time waited, the polls and what decided
+/// (`FGENSTS 0` or `counter still`), then the frame counter values.
 #[test]
 fn a_stop_that_succeeds_logs_the_wait_and_the_frame_counter() {
     let r = rig();
@@ -912,7 +915,7 @@ fn a_stop_that_succeeds_logs_the_wait_and_the_frame_counter() {
     display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
     let lines = r.env.lines.borrow();
     let i = lines.iter().position(|l| l.contains("FrameGen0 stopped after")).expect("a success line");
-    assert!(lines[i].contains(" us (") && lines[i].ends_with(" polls)"), "{}", lines[i]);
+    assert!(lines[i].contains(" us (") && lines[i].ends_with(" polls): FGENSTS 0"), "{}", lines[i]);
     assert!(lines[i + 1].starts_with("verdin-imx95 X12: frame counter "), "{}", lines[i + 1]);
     assert!(lines[i + 2].starts_with("verdin-imx95 X12: FGTIMESTAMP 0x"), "{}", lines[i + 2]);
 }
@@ -949,7 +952,7 @@ fn the_master_bit_is_bit_15_of_extdst0_static() {
 
 /// The model as vi95-down-board-check3 saw the board: after the old up the
 /// disable does not latch. `FGENABLE` reads 0, `FGENSTS` 1, the counter
-/// moves, no sequence complete in 1 s: the down returns the timeout
+/// moves, no sequence complete in 1 s: the down returns `FgRunning`
 /// (-ETIMEDOUT at the C entry) and says the counter did not stop.
 #[test]
 fn the_old_sequence_without_the_display_master_times_out_with_a_moving_counter() {
@@ -959,7 +962,7 @@ fn the_old_sequence_without_the_display_master_times_out_with_a_moving_counter()
     assert_eq!(r.m.display.peek("dpu", EXTDST0_STATIC), 0);
     r.env.lines.borrow_mut().clear();
     let e = display_down(&mut r.sm, &r.m, &r.env, &cfg, &stream).unwrap_err();
-    let Error::SeqTimeout { wait, fg, .. } = e else { panic!("{e:?}") };
+    let Error::FgRunning { wait, fg } = e else { panic!("{e:?}") };
     assert_eq!((fg.fgenable, fg.fgensts), (0, 1));
     assert_eq!(wait.irq & SEQ_BIT, 0);
     assert!(!wait.frozen() && wait.frames() > 0, "{wait:?}");
@@ -973,13 +976,8 @@ fn the_old_sequence_without_the_display_master_times_out_with_a_moving_counter()
     ] {
         assert!(lines.iter().any(|x| x == l), "no {l:?} in {lines:?}");
     }
-    // every step tried, each moving: the master bit is none of their writes
-    for step in dpu::StopStep::LADDER {
-        let head = format!("X12: stop step {} {}: ", step.index(), step.name());
-        let l = lines.iter().find(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no {head:?} in {lines:?}"));
-        assert!(l.ends_with(" moving"), "{l}");
-    }
-    assert!(lines.contains(&"verdin-imx95 LVDS down: no stop step froze FrameGen0".to_string()), "{lines:?}");
+    let not_stopped = "verdin-imx95 LVDS down: FrameGen0 not stopped: the LDB and the power stay on";
+    assert!(lines.contains(&not_stopped.to_string()), "{lines:?}");
     assert_eq!(lines.last().unwrap(), "verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)");
     for l in lines.iter() {
         assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
@@ -1016,17 +1014,11 @@ fn the_new_sequence_makes_extdst0_the_master_and_the_disable_latches() {
         .iter()
         .position(|l| l == "verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop")
         .expect("the read-back before the stop");
-    let stop = lines.iter().position(|l| l.contains("FGENABLE 0 (no FGSLR token)")).unwrap();
+    let stop = lines.iter().position(|l| l.contains("FGSTCTRL Force_Disable, FGENABLE 0")).unwrap();
     assert!(before < stop, "{lines:?}");
-    assert!(lines.iter().any(|l| l.starts_with("verdin-imx95 LVDS down: SeqComplete0 after ")), "{lines:?}");
-    let i = lines.iter().position(|l| l.starts_with("X12: stop step 0 linux: ")).expect("{lines:?}");
-    assert!(lines[i].ends_with(" frozen"), "{lines:?}");
-    assert_eq!(lines[i + 1], "X12: FrameGen0 stopped by step 0 linux");
-    assert!(!lines.iter().any(|l| l.contains("not the display master") || l.ends_with(" moving")), "{lines:?}");
+    assert!(lines.contains(&"verdin-imx95 LVDS down: SeqComplete0 seen".to_string()), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("not the display master") || l.contains("not stopped")), "{lines:?}");
     assert!(lines.iter().any(|l| l.starts_with("verdin-imx95 X12: FrameGen0 stopped after ")), "{lines:?}");
-    // the counter line comes while the pixel clock still runs: before the
-    // LDB gate
-    assert!(pos(log, &Ev::Wait(lv::FRAME_CHECK_US)) < pos(log, &Ev::W(dm::LDB, 0x1E)));
     assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
     assert!(r.m.display.refused().is_empty(), "{:?}", r.m.display.refused());
 }
@@ -1070,15 +1062,16 @@ const DM_LOCKSTATUS: u32 = 0x2004;
 const FGSTCTRL_OFF: u32 = 0x2b_0008;
 const FGENSTS_OFF: u32 = 0x2b_0094;
 
-/// The disable sequence vi95-fgdisable-study chose, in the display blocks'
-/// own log: the DomainMask lock and the master bit read (ExtDst0 the
-/// master, written in the up's `dpu::configure`), `FGENABLE` = 0 as the
-/// one write, then `FGENABLE`, `FGENSTS` and `FGSTCTRL` read back at once,
-/// all before the first DISPIRQ0 poll and long before the LDB's clocks are
-/// gated (`LVDS_PHY_CLOCK_CONTROL` = 0x1E). No `FGSLR` token and no
-/// `FGSTCTRL` write anywhere in the down.
+/// The disable in the display blocks' own log: the DomainMask lock and the
+/// master bit read (ExtDst0 the master, written in the up's
+/// `dpu::configure`), `FGSTCTRL` read and written back with
+/// `Force_Disable` set (0x1 -> 0x40000001), `FGENABLE` = 0, then
+/// `FGENABLE`, `FGENSTS` and `FGSTCTRL` read back at once, all before the
+/// wait and long before the LDB's clocks are gated
+/// (`LVDS_PHY_CLOCK_CONTROL` = 0x1E). Those two are FrameGen0's only
+/// writes before the gate; no `FGSLR` token anywhere in the down.
 #[test]
-fn the_disable_is_fgenable_0_read_back_at_once_before_the_ldb_gate() {
+fn the_disable_is_force_disable_then_fgenable_0_read_back_before_the_ldb_gate() {
     let r = rig();
     let mut sm = r.sm;
     let cfg = Config::verdin(FB);
@@ -1095,8 +1088,8 @@ fn the_disable_is_fgenable_0_read_back_at_once_before_the_ldb_gate() {
     let dlog = r.m.display.log();
     let fg_off = dlog.iter().position(|x| *x == Access::W("dpu", FGENABLE_OFF, 0)).unwrap();
     let gate = dlog.iter().position(|x| *x == Access::W("ldb", 0x0, 0x1E)).unwrap();
-    let first_poll = dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, _))).unwrap();
-    let offs: Vec<(char, u32)> = dlog[fg_off - 3..fg_off + 4]
+    let first_poll = dlog.iter().position(|x| matches!(x, Access::R("dpu", 0x2b_0098, _))).unwrap();
+    let offs: Vec<(char, u32)> = dlog[fg_off - 5..fg_off + 4]
         .iter()
         .map(|a| match *a {
             Access::R(_, o, _) => ('R', o),
@@ -1109,6 +1102,8 @@ fn the_disable_is_fgenable_0_read_back_at_once_before_the_ldb_gate() {
             ('R', DM_LOCKSTATUS),
             ('R', EXTDST0_STATIC),
             ('R', DISPLAY_STATIC),
+            ('R', FGSTCTRL_OFF),
+            ('W', FGSTCTRL_OFF),
             ('W', FGENABLE_OFF),
             ('R', FGENABLE_OFF),
             ('R', FGENSTS_OFF),
@@ -1116,17 +1111,22 @@ fn the_disable_is_fgenable_0_read_back_at_once_before_the_ldb_gate() {
         ],
         "{dlog:?}"
     );
-    assert!(matches!(dlog[fg_off - 2], Access::R(_, _, v) if v & 0x8000 != 0), "{dlog:?}");
+    assert!(matches!(dlog[fg_off - 4], Access::R(_, _, v) if v & 0x8000 != 0), "{dlog:?}");
+    assert_eq!(dlog[fg_off - 1], Access::W("dpu", FGSTCTRL_OFF, FORCE_DISABLE | 1), "{dlog:?}");
     assert!(fg_off + 3 < first_poll && first_poll < gate, "{dlog:?}");
-    // the one FrameGen0 write before the gate; no token, no FGSTCTRL write
+    // FrameGen0's two writes before the gate; no token anywhere
     let fg_writes: Vec<&Access> =
         dlog[..gate].iter().filter(|a| matches!(a, Access::W("dpu", 0x2b_0000..=0x2b_ffff, _))).collect();
-    assert_eq!(fg_writes, [&Access::W("dpu", FGENABLE_OFF, 0)], "{dlog:?}");
-    assert!(!dlog.iter().any(|a| matches!(a, Access::W("dpu", 0x2b_0090 | FGSTCTRL_OFF, _))), "{dlog:?}");
-    // its line follows the FGENABLE line, under DIAG_LINE_MAX
+    assert_eq!(
+        fg_writes,
+        [&Access::W("dpu", FGSTCTRL_OFF, FORCE_DISABLE | 1), &Access::W("dpu", FGENABLE_OFF, 0)],
+        "{dlog:?}"
+    );
+    assert!(!dlog.iter().any(|a| matches!(a, Access::W("dpu", 0x2b_0090, _))), "{dlog:?}");
+    // its line follows the stop's line, under DIAG_LINE_MAX
     let lines = r.env.lines.borrow();
-    let i = lines.iter().position(|l| l == "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)").unwrap();
-    assert_eq!(lines[i + 1], "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x00000001");
+    let i = lines.iter().position(|l| l == "verdin-imx95 LVDS down: FGSTCTRL Force_Disable, FGENABLE 0").unwrap();
+    assert_eq!(lines[i + 1], "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x40000001");
     assert_eq!(lines[i - 2], "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked");
     for l in lines.iter() {
         assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
@@ -1160,8 +1160,8 @@ fn a_locked_domainmask_is_reported_before_the_stop() {
     assert!(r.env.lines.borrow().iter().any(|l| l.contains("ExtDst0 is not the display master")));
 }
 
-/// A disable that did not take (`FGENABLE` still 1) gets an error line
-/// after the values.
+/// A disable that did not take (`FGENABLE` still 1, `Force_Disable` not
+/// set) gets an error line each after the values.
 #[test]
 fn an_fgenable_that_reads_1_after_the_disable_is_an_error_line() {
     let r = rig();
@@ -1171,6 +1171,7 @@ fn an_fgenable_that_reads_1_after_the_disable_is_an_error_line() {
         [
             "verdin-imx95 X12: after the disable FGENABLE 1 FGENSTS 0x1 FGSTCTRL 0x00000001",
             "verdin-imx95 X12: FGENABLE still reads 1: the disable write was not taken",
+            "verdin-imx95 X12: FGSTCTRL Force_Disable reads 0: the write was not taken",
         ]
     );
 }
@@ -1187,16 +1188,42 @@ const STOPS: [StopsOn; 7] = [
     StopsOn::Never,
 ];
 
-/// The step each hypothesis is stopped by (`None`: no step).
-fn stopped_by(stops: StopsOn) -> Option<u32> {
-    match stops {
-        StopsOn::Disable => Some(0),
-        StopsOn::Token => Some(1),
-        StopsOn::ShdenOff => Some(2),
-        StopsOn::SyncTrigger => Some(3),
-        StopsOn::SeqTrigger => Some(4),
-        StopsOn::ForceDisable => Some(5),
-        StopsOn::Never => None,
+/// The down writes `Force_Disable` and `FGENABLE` = 0 and nothing else of
+/// the ladder's: it stops a FrameGen0 that takes a plain disable and one
+/// that needs `Force_Disable` (the board, session 6); under every other
+/// hypothesis FrameGen0 runs on and the down returns `FgRunning` with no
+/// LDB register written after the stop (c1).
+#[test]
+fn the_down_stops_a_frame_gen_that_takes_force_disable_and_no_other_candidate() {
+    for stops in STOPS {
+        let (res, lines, r) = down_lines(Some(1), false, stops, false);
+        let log = r.log.borrow();
+        let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
+        let ldb = |e: &Ev| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a));
+        let first_ldb = log[fg_off..].iter().position(ldb).map(|i| i + fg_off);
+        // none of the ladder's other writes: no token, no ShdEn clear, no
+        // ExtDst0 or DomainBlend0 trigger
+        let dlog = r.m.display.log();
+        let gate = dlog.iter().position(|a| *a == Access::W("ldb", 0x0, 0x1E)).unwrap_or(dlog.len());
+        assert!(
+            !dlog[..gate]
+                .iter()
+                .any(|a| matches!(a, Access::W("dpu", FGSLR_OFF | ED0_TRIGGER | DB0_CONTROLTRIGGER, _))),
+            "{stops:?}: {dlog:?}"
+        );
+        assert!(!dlog.iter().any(|a| matches!(a, Access::W("dpu", FGSTCTRL_OFF, 0))), "{stops:?}");
+        if matches!(stops, StopsOn::Disable | StopsOn::ForceDisable) {
+            res.unwrap_or_else(|e| panic!("{stops:?}: {e:?} {lines:?}"));
+            assert!(first_ldb.is_some(), "{stops:?}");
+            assert!(lines.iter().any(|l| l.ends_with("polls): FGENSTS 0")), "{stops:?}: {lines:?}");
+            assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38), "{stops:?}");
+        } else {
+            assert!(matches!(res, Err(Error::FgRunning { .. })), "{stops:?}: {res:?}");
+            assert_eq!(first_ldb, None, "{stops:?}");
+            assert_eq!(r.m.display.peek("ldb", 0x0), 0x14, "{stops:?}");
+            assert!(r.sm.sm.borrow().on(13), "{stops:?}");
+        }
+        assert!(r.m.display.refused().is_empty(), "{stops:?}: {:?}", r.m.display.refused());
     }
 }
 
@@ -1206,187 +1233,74 @@ const ED0_TRIGGER: u32 = 0x11_1014;
 const DB0_CONTROLTRIGGER: u32 = 0x2a_000c;
 const FGSLR_OFF: u32 = 0x2b_0090;
 
-/// The ladder's order, names and console writes, its budget within
-/// Linux's 1 s, and the window of three frames at 60 Hz.
+/// c1, as the board will run it (`Force_Disable` needed, the frame in
+/// flight ends only while the pixel clock runs; and the same with
+/// `FGENSTS` stuck, judged by the still counter): in the down's log the
+/// `Force_Disable` write, `FGENABLE` = 0 and the read that judged FrameGen0
+/// stopped all come before the `LVDS_PHY_CLOCK_CONTROL` 0x1E write and
+/// before any other LDB write; and the success line is printed before the
+/// LDB goes down.
 #[test]
-fn the_ladder_is_six_steps_within_one_second() {
-    let names: Vec<(u32, &str, &str)> =
-        dpu::StopStep::LADDER.iter().map(|s| (s.index(), s.name(), s.writes())).collect();
-    assert_eq!(
-        names,
-        [
-            (0, "linux", "FGEN=0"),
-            (1, "token", "FGEN=0 SLR"),
-            (2, "shden-off", "SHDEN=0 FGEN=0"),
-            (3, "pipeline", "ED0TRIG DB0TOK SLR"),
-            (4, "seq-trigger", "ED0TRIG=0x10"),
-            (5, "force-disable", "FORCEDIS=1 FGEN=0"),
-        ]
-    );
-    assert_eq!(
-        (lv::SEQ_COMPLETE_BUDGET_US, lv::FRAME_CHECK_US, lv::STOP_LADDER_BUDGET_US),
-        (200_000, 50_000, 1_000_000)
-    );
-    const { assert!(lv::SEQ_COMPLETE_BUDGET_US + 6 * lv::FRAME_CHECK_US <= lv::STOP_LADDER_BUDGET_US) };
+fn frame_gen_is_judged_stopped_before_any_ldb_write() {
+    for ensts_stuck in [false, true] {
+        let mut r = rig();
+        r.m.display.stops_on = StopsOn::ForceDisable;
+        r.m.display.faults.frame_end_needed = true;
+        r.m.display.faults.ensts_stuck = ensts_stuck;
+        let cfg = Config::verdin(FB);
+        let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
+        r.m.display.clear_log();
+        r.env.lines.borrow_mut().clear();
+        let res = display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream);
+        // FGENSTS stuck: display::stop's second wait fails after the LDB
+        assert_eq!(res.is_ok(), !ensts_stuck, "{res:?}");
+        let dlog = r.m.display.log();
+        let at = |a: Access| dlog.iter().position(|x| *x == a).unwrap_or_else(|| panic!("{a:?} not in {dlog:?}"));
+        let force = at(Access::W("dpu", FGSTCTRL_OFF, FORCE_DISABLE | 1));
+        let fg_off = at(Access::W("dpu", FGENABLE_OFF, 0));
+        let first_ldb = dlog.iter().position(|a| matches!(a, Access::W("ldb", ..))).unwrap();
+        let gate = at(Access::W("ldb", 0x0, 0x1E));
+        // the judging read: FGENSTS 0, or the counter's last read before
+        // the LDB (the second window's end)
+        let judged = if ensts_stuck {
+            dlog[..first_ldb].iter().rposition(|a| matches!(a, Access::R("dpu", 0x2b_0098, _))).unwrap()
+        } else {
+            fg_off + dlog[fg_off..].iter().position(|a| *a == Access::R("dpu", FGENSTS_OFF, 0)).unwrap()
+        };
+        assert!(force < fg_off && fg_off < judged && judged < first_ldb && first_ldb <= gate, "{dlog:?}");
+        let lines = r.env.lines.borrow();
+        let ok = lines.iter().position(|l| l.starts_with("verdin-imx95 X12: FrameGen0 stopped after ")).unwrap();
+        let want = if ensts_stuck { "counter still" } else { "FGENSTS 0" };
+        assert!(lines[ok].ends_with(want), "{lines:?}");
+    }
 }
 
-/// With nothing stopping FrameGen0 every step runs, in order, each with its
-/// own writes (restated offsets and values) after the window of the step
-/// before: step 0's `FGENABLE` = 0, then 1: `FGENABLE` 0 and the `FGSLR`
-/// token; 2: `FGSTCTRL` with `ShdEn` cleared (0x1 -> 0x0), `FGENABLE` 0; 3:
-/// ExtDst0's sync trigger, DomainBlend0's token, the `FGSLR` token; 4:
-/// ExtDst0's `trigger_sequence_complete` (0x10); 5: `FGSTCTRL` with
-/// `Force_Disable` (bit 30), `FGENABLE` 0. One line per step, in order.
+/// Up, down, up, down on one board: the second up's `dpu::configure`
+/// clears `Force_Disable` (`FGSTCTRL` 0x40000001 -> 0x1) before
+/// `FGENABLE` = 1, FrameGen0 runs in sync again (`FGENABLE` 1, the up
+/// returns), and the second down stops it the same way. The model holds a
+/// start under the bit, and needs it to stop (`StopsOn::ForceDisable`).
 #[test]
-fn the_ladder_tries_the_steps_in_order_with_their_writes() {
-    let (res, lines, r) = down_lines(Some(1), false, StopsOn::Never, false);
-    assert!(matches!(res, Err(Error::SeqTimeout { .. })), "{res:?}");
-    let ladder_reg = |a: usize| {
-        let o = (a - dm::DPU) as u32;
-        (0x2b_0000..=0x2b_ffff).contains(&o) || o == ED0_TRIGGER || o == DB0_CONTROLTRIGGER
-    };
-    // the writes to FrameGen0, ExtDst0's trigger and DomainBlend0's trigger
-    // in the down, each tagged with the windows waited before it
-    let mut windows = 0;
-    let mut seen: Vec<(u32, u32, u32)> = Vec::new();
-    let log = r.log.borrow();
-    let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
-    for e in log[fg_off..].iter() {
-        match *e {
-            Ev::Wait(lv::FRAME_CHECK_US) => windows += 1,
-            Ev::W(a, v) if (dm::DPU..dm::DPU + 0x40_0000).contains(&a) && ladder_reg(a) => {
-                seen.push((windows, (a - dm::DPU) as u32, v))
-            }
-            _ => {}
-        }
-    }
-    assert_eq!(
-        seen,
-        [
-            (0, FGENABLE_OFF, 0),
-            (1, FGENABLE_OFF, 0),
-            (1, FGSLR_OFF, 1),
-            (2, FGSTCTRL_OFF, 0x0),
-            (2, FGENABLE_OFF, 0),
-            (3, ED0_TRIGGER, 1),
-            (3, DB0_CONTROLTRIGGER, 1),
-            (3, FGSLR_OFF, 1),
-            (4, ED0_TRIGGER, 0x10),
-            (5, FGSTCTRL_OFF, 0x4000_0000),
-            (5, FGENABLE_OFF, 0),
-        ]
-    );
-    assert_eq!(windows, 6);
-    let steps: Vec<&String> = lines.iter().filter(|l| l.starts_with("X12: stop step ")).collect();
-    assert_eq!(steps.len(), 6, "{lines:?}");
-    for (i, step) in dpu::StopStep::LADDER.iter().enumerate() {
-        let head = format!("X12: stop step {} {}: {}; EN 0 STS 1 ST 0x", i, step.name(), step.writes());
-        assert!(steps[i].starts_with(&head) && steps[i].ends_with(" moving"), "{}", steps[i]);
-    }
-    // FGSTCTRL as read back after each window: SHDEN until step 2, then
-    // clear, then Force_Disable from step 5
-    let st: Vec<&str> = steps.iter().map(|l| l.split("; ").nth(1).unwrap().rsplit(' ').next().unwrap()).collect();
-    assert_eq!(st, ["0x1", "0x1", "0x0", "0x0", "0x0", "0x40000000"]);
+fn an_up_after_a_down_clears_force_disable_and_frame_gen_runs_again() {
+    let mut r = rig();
+    r.m.display.stops_on = StopsOn::ForceDisable;
+    r.m.display.faults.frame_end_needed = true;
+    let cfg = Config::verdin(FB);
+    let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
+    display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
+    assert_eq!(r.m.display.peek("dpu", FGSTCTRL_OFF), FORCE_DISABLE | 1);
+    assert_eq!(r.m.display.peek("dpu", FGENABLE_OFF), 0);
+    r.log.borrow_mut().clear();
+    let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
+    let cleared = pos(&r.log, &Ev::W(FGSTCTRL, 1));
+    let start = pos(&r.log, &Ev::W(FGENABLE, 1));
+    assert!(cleared < start);
+    assert_eq!(r.m.display.peek("dpu", FGSTCTRL_OFF) & FORCE_DISABLE, 0);
+    assert_eq!(r.m.display.peek("dpu", FGENABLE_OFF), 1);
+    assert!(dpu::fg_status(&r.m, dm::DPU).in_sync());
+    assert_eq!(r.m.display.scanned(), Some(FB.addr));
+    display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
+    assert_eq!(r.m.display.peek("dpu", FGSTCTRL_OFF), FORCE_DISABLE | 1);
+    assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38));
     assert!(r.m.display.refused().is_empty(), "{:?}", r.m.display.refused());
-}
-
-/// For each step the model can be stopped by, the ladder stops at that
-/// step: the steps before it are moving, it is frozen, the line naming it
-/// follows, no later step is written, and the down completes (LDB down,
-/// LDB PLL and DISPLAY off).
-#[test]
-fn the_ladder_stops_at_the_first_frozen_step() {
-    for stops in STOPS {
-        let Some(k) = stopped_by(stops) else { continue };
-        let (res, lines, r) = down_lines(Some(1), false, stops, false);
-        res.unwrap_or_else(|e| panic!("{stops:?}: {e:?} {lines:?}"));
-        let steps: Vec<&String> = lines.iter().filter(|l| l.starts_with("X12: stop step ")).collect();
-        assert_eq!(steps.len() as u32, k + 1, "{stops:?}: {lines:?}");
-        for (i, l) in steps.iter().enumerate() {
-            let want = if i as u32 == k { " frozen" } else { " moving" };
-            assert!(l.ends_with(want), "{stops:?}: {l}");
-        }
-        let step = dpu::StopStep::LADDER[k as usize];
-        let i = lines.iter().position(|l| l.starts_with(&format!("X12: stop step {k} "))).unwrap();
-        assert_eq!(lines[i + 1], format!("X12: FrameGen0 stopped by step {k} {}", step.name()), "{stops:?}");
-        // the windows: one per step tried, no more
-        let windows = r.log.borrow().iter().filter(|e| **e == Ev::Wait(lv::FRAME_CHECK_US)).count();
-        assert_eq!(windows as u32, k + 1, "{stops:?}");
-        // no later step's writes: Force_Disable only when step 5 ran
-        let force =
-            r.m.display.log().iter().any(|a| matches!(a, Access::W("dpu", FGSTCTRL_OFF, v) if v & 1 << 30 != 0));
-        assert_eq!(force, k == 5, "{stops:?}");
-        assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38), "{stops:?}");
-        assert!(r.m.display.refused().is_empty(), "{stops:?}: {:?}", r.m.display.refused());
-    }
-}
-
-/// c1: the LDB's clock gate (`LVDS_PHY_CLOCK_CONTROL` = 0x1E) and every
-/// other LDB write come only after the step that froze the counter, its
-/// window waited and its counter read twice; with no step freezing it the
-/// down writes no LDB register at all.
-#[test]
-fn no_ldb_write_comes_before_a_step_froze_the_counter() {
-    for stops in STOPS {
-        let (res, _, r) = down_lines(Some(1), false, stops, false);
-        let log = r.log.borrow();
-        let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
-        let ldb = |e: &Ev| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a));
-        let first_ldb = log[fg_off..].iter().position(ldb).map(|i| i + fg_off);
-        match stopped_by(stops) {
-            Some(k) => {
-                res.unwrap();
-                let first_ldb = first_ldb.expect("the LDB goes down");
-                let gate = pos(&r.log, &Ev::W(dm::LDB, 0x1E));
-                let last_window = log.iter().rposition(|e| *e == Ev::Wait(lv::FRAME_CHECK_US)).unwrap();
-                let windows = log[..first_ldb].iter().filter(|e| **e == Ev::Wait(lv::FRAME_CHECK_US)).count();
-                assert_eq!(windows as u32, k + 1, "{stops:?}");
-                assert!(last_window < first_ldb && first_ldb <= gate, "{stops:?}");
-                // in the display blocks' log: the frozen window's second
-                // counter read comes before any LDB write
-                let dlog = r.m.display.log();
-                let first_dldb = dlog.iter().position(|a| matches!(a, Access::W("ldb", ..))).unwrap();
-                let frozen_read = dlog[..first_dldb].iter().rposition(|a| matches!(a, Access::R("dpu", 0x2b_0098, _)));
-                assert!(frozen_read.is_some(), "{stops:?}");
-            }
-            None => {
-                assert!(matches!(res, Err(Error::SeqTimeout { .. })), "{res:?}");
-                assert_eq!(first_ldb, None, "{stops:?}");
-                assert_eq!(r.m.display.peek("ldb", 0x0), 0x14);
-            }
-        }
-    }
-}
-
-/// No step stops it: the down returns the same timeout as before the
-/// ladder, after every step's line, the line that says so, the wait's
-/// report and the lock lines; nothing is gated, the LDB PLL and DISPLAY
-/// stay on. A FrameGen0 that sends SeqComplete0 and still runs takes the
-/// same path, its report headed `SeqComplete0 but no stop`.
-#[test]
-fn when_no_step_stops_it_the_down_returns_the_timeout_and_gates_nothing() {
-    let (res, lines, r) = down_lines(None, false, StopsOn::Never, false);
-    let Err(Error::SeqTimeout { wait, fg, .. }) = res else { panic!("{res:?}") };
-    assert_eq!((wait.irq & SEQ_BIT, fg.fgenable, fg.fgensts), (0, 0, 1));
-    assert!(!r.log.borrow().contains(&Ev::W(dm::LDB, 0x1E)));
-    assert!(r.sm.sm.borrow().on(13) && r.sm.sm.borrow().enabled(38));
-    let last_step = lines.iter().position(|l| l.starts_with("X12: stop step 5 force-disable: ")).unwrap();
-    assert_eq!(
-        lines[last_step + 1..last_step + 5],
-        [
-            "verdin-imx95 LVDS down: no stop step froze FrameGen0",
-            "verdin-imx95 LVDS down: FGCHSTAT 0x100",
-            "verdin-imx95 LVDS down: the LDB and the power stay on",
-            "verdin-imx95 X12: no SeqComplete0 after 200000 us (2001 polls)",
-        ]
-    );
-    assert!(!lines.iter().any(|l| l.contains("stopped by step")), "{lines:?}");
-
-    let (res, lines, r) = down_lines(Some(1), true, StopsOn::Disable, false);
-    assert!(matches!(res, Err(Error::SeqTimeout { .. })), "{res:?}");
-    assert!(lines.iter().any(|l| l.starts_with("verdin-imx95 LVDS down: SeqComplete0 after ")), "{lines:?}");
-    assert!(lines.iter().any(|l| l.starts_with("verdin-imx95 X12: SeqComplete0 but no stop after ")), "{lines:?}");
-    // the LDB still reads as the up left it (`ldb::up`: 0x14, not gated)
-    assert_eq!(r.m.display.peek("ldb", 0x0), 0x14);
-    assert!(r.sm.sm.borrow().on(13));
 }

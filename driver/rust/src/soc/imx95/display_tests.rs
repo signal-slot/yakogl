@@ -13,6 +13,7 @@ use super::dpu::{self, Form, Framebuffer, Refusal, Route};
 use super::sm::Status;
 use super::sm_mock::{req, writes, Req, Sm, C, F, P, PERM_SET};
 use crate::firmware::scmi::{self, Transport};
+use crate::mmio::Mmio;
 use crate::model_imx95_display::{Access, Display};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -446,11 +447,15 @@ fn stop_turns_the_link_and_framegen0_off_then_the_power() {
     m.clear_log();
     t.0.borrow_mut().log.clear();
     display::stop(&mut t, &m, &Bases::PHYS, &s, &mut d).unwrap();
-    // enable off, then valid; FrameGen0 off (FGENABLE 0x8C) and nothing
-    // else: no FGSLR (0x90) shadow token, as Linux's dpu95_fg_disable
-    // (vi95-fgdisable-study; the token did not stop FrameGen0 on the board,
-    // record 20261130-1920-triangle-de7ba37b)
-    assert_eq!(m.writes(), vec![("csr", 0x8, 0x2), ("csr", 0x8, 0), ("dpu", 0x2b_008c, 0)]);
+    // enable off, then valid; FrameGen0 off: FGSTCTRL (0x8) with
+    // Force_Disable (bit 30) set and ShdEn (bit 0) kept, then FGENABLE
+    // (0x8C) 0, and nothing else: no FGSLR (0x90) shadow token (it did not
+    // stop FrameGen0 on the board, records 20261130-1920-triangle-de7ba37b
+    // and 20261201-0833-triangle-d6a14ec3)
+    assert_eq!(
+        m.writes(),
+        vec![("csr", 0x8, 0x2), ("csr", 0x8, 0), ("dpu", 0x2b_0008, 0x4000_0001), ("dpu", 0x2b_008c, 0)]
+    );
     // the FGENSTS (0x94) poll reads only after the disable
     let log = m.log();
     let off = log.iter().position(|a| *a == Access::W("dpu", 0x2b_008c, 0)).unwrap();
@@ -502,7 +507,7 @@ fn the_stop_budget_is_one_second_in_poll_steps() {
 /// A register file that reads FGENSTS 1 for ever, FGTIMESTAMP frozen or
 /// moving, and logs the reads.
 struct Fg {
-    moving: bool,
+    moves: std::cell::Cell<u32>,
     stop_at_poll: Option<u32>,
     log: RefCell<Vec<u32>>,
     ts: std::cell::Cell<u32>,
@@ -511,8 +516,13 @@ struct Fg {
 
 impl Fg {
     fn new(moving: bool, stop_at_poll: Option<u32>) -> Fg {
+        Fg::moving_for(if moving { u32::MAX } else { 0 }, stop_at_poll)
+    }
+
+    /// The counter moves on the first `reads` `FGTIMESTAMP` reads only.
+    fn moving_for(reads: u32, stop_at_poll: Option<u32>) -> Fg {
         Fg {
-            moving,
+            moves: std::cell::Cell::new(reads),
             stop_at_poll,
             log: RefCell::new(vec![]),
             ts: std::cell::Cell::new(7 << 14 | 100),
@@ -532,7 +542,8 @@ impl crate::mmio::Mmio for Fg {
                 u32::from(self.stop_at_poll.is_none_or(|p| n < p))
             }
             0x2b_0098 => {
-                if self.moving {
+                if self.moves.get() > 0 {
+                    self.moves.set(self.moves.get() - 1);
                     self.ts.set(self.ts.get() + (1 << 14));
                 }
                 self.ts.get()
@@ -591,56 +602,104 @@ fn the_disable_reads_are_fgenable_fgensts_fgstctrl_in_order() {
     assert_eq!((dpu::DOMAINMASK_MASKLOCKSTATUS, dpu::EXTDST_MASTER), (0x2004, 0x8000));
 }
 
-/// `dpu::stop` writes FGENABLE 0 and no other word.
+/// `dpu::stop` sets `FGSTCTRL.Force_Disable` (0x2B0008 bit 30), keeping
+/// the word's other bits (`ShdEn`, bit 0, as `configure` leaves it), then
+/// writes `FGENABLE` (0x2B008C) 0, and no other word: the stop board
+/// session 6 found (d6a14ec3).
 #[test]
-fn dpu_stop_writes_fgenable_0_alone() {
+fn dpu_stop_sets_force_disable_then_fgenable_0() {
     let (mut t, m) = rig();
     let mut d = nodelay();
     let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
     display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
     m.clear_log();
     dpu::stop(&m, dpu::DPU_BASE);
-    assert_eq!(m.writes(), vec![("dpu", 0x2b_008c, 0)]);
-}
-
-/// The stop ladder's words at the DPU, step by step on one running
-/// FrameGen0 (offsets and values restated from `PERI_DISPLAY_SEERIS.h`:
-/// `FGENABLE` 0x2B008C, `FGSLR` 0x2B0090, `FGSTCTRL` 0x2B0008 with `ShdEn`
-/// bit 0 and `Force_Disable` bit 30, ExtDst0's `PIXENGCFG` trigger
-/// 0x111014 with `Sync_Trigger` bit 0 and `trigger_sequence_complete` bit
-/// 4, DomainBlend0's `CONTROLTRIGGER` 0x2A000C). `FGSTCTRL` holds `ShdEn`
-/// after `configure` (0x1), so step 2 writes 0x0 and step 5 0x40000000.
-#[test]
-fn each_stop_step_writes_its_words_in_order() {
-    let (mut t, m) = rig();
-    let mut d = nodelay();
-    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
-    display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
-    type Writes = Vec<(&'static str, u32, u32)>;
-    let want: [(dpu::StopStep, Writes); 6] = [
-        (dpu::StopStep::Linux, vec![("dpu", 0x2b_008c, 0)]),
-        (dpu::StopStep::Token, vec![("dpu", 0x2b_008c, 0), ("dpu", 0x2b_0090, 1)]),
-        (dpu::StopStep::ShdenOff, vec![("dpu", 0x2b_0008, 0), ("dpu", 0x2b_008c, 0)]),
-        (dpu::StopStep::Pipeline, vec![("dpu", 0x11_1014, 1), ("dpu", 0x2a_000c, 1), ("dpu", 0x2b_0090, 1)]),
-        (dpu::StopStep::SeqTrigger, vec![("dpu", 0x11_1014, 0x10)]),
-        (dpu::StopStep::ForceDisable, vec![("dpu", 0x2b_0008, 0x4000_0000), ("dpu", 0x2b_008c, 0)]),
-    ];
-    assert_eq!(want.iter().map(|w| w.0).collect::<Vec<_>>(), dpu::StopStep::LADDER);
-    for (step, writes) in want {
-        m.clear_log();
-        dpu::stop_step(&m, dpu::DPU_BASE, step);
-        assert_eq!(m.writes(), writes, "{step:?}");
-    }
+    assert_eq!(m.writes(), vec![("dpu", 0x2b_0008, 0x4000_0001), ("dpu", 0x2b_008c, 0)]);
+    // the other FGSTCTRL bits survive: a word with the sync modes set
+    m.write32(dpu::DPU_BASE + 0x2b_0008, 0x1f);
+    m.clear_log();
+    dpu::stop(&m, dpu::DPU_BASE);
+    assert_eq!(m.writes(), vec![("dpu", 0x2b_0008, 0x4000_001f), ("dpu", 0x2b_008c, 0)]);
     assert!(m.refused().is_empty(), "{:?}", m.refused());
 }
 
-/// `watch_frames` reads `FGTIMESTAMP` (0x2B0098), waits the window, reads it
-/// again, and gives the two frame indexes (bits 31:14).
+/// Up, down, up: `configure` clears `Force_Disable` (it writes `FGSTCTRL`
+/// with `ShdEn` alone, 0x1), so the second start runs FrameGen0 in sync
+/// with `FGENABLE` 1. Without the clear the model holds a start under the
+/// bit (module text of `model_imx95_display`) and the start times out.
 #[test]
-fn watch_frames_reads_the_frame_index_around_the_window() {
+fn an_up_after_a_down_clears_force_disable_and_runs_again() {
+    let (mut t, m) = rig();
+    let mut d = nodelay();
+    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
+    let s = display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
+    display::stop(&mut t, &m, &Bases::PHYS, &s, &mut d).unwrap();
+    assert_eq!(m.peek("dpu", 0x2b_0008), 0x4000_0001);
+    m.clear_log();
+    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
+    // the clear comes before the start
+    let log = m.log();
+    let clear = log.iter().position(|a| *a == Access::W("dpu", 0x2b_0008, 0x1)).expect("FGSTCTRL 0x1");
+    let s = display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
+    let log = m.log();
+    let start = log.iter().position(|a| *a == Access::W("dpu", 0x2b_008c, 1)).unwrap();
+    assert!(clear < start, "{log:?}");
+    assert_eq!(m.peek("dpu", 0x2b_0008) & 1 << 30, 0);
+    assert_eq!(m.peek("dpu", 0x2b_008c), 1);
+    assert!(dpu::fg_status(&m, dpu::DPU_BASE).in_sync());
+    display::stop(&mut t, &m, &Bases::PHYS, &s, &mut d).unwrap();
+
+    // the model's hold: a start with the bit still set does not run
+    let (mut t, m) = rig();
+    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
+    m.write32(dpu::DPU_BASE + 0x2b_0008, 0x4000_0001);
+    let e = display::start(&m, &Bases::PHYS, &p, &mut d).unwrap_err();
+    assert!(matches!(e, Error::NoSync(st) if st.fgensts == 0), "{e:?}");
+}
+
+/// `wait_halted` with `FGENSTS` reading 1 for ever: a counter that never
+/// moves is judged at the end of the second window, not the first
+/// (`still`); the counter is read at the start and at each window's end.
+#[test]
+fn a_still_counter_stops_the_wait_at_the_second_window() {
+    assert_eq!(dpu::STOP_WINDOW_US, 50_000);
     let m = Fg::new(false, None);
-    let mut waited = Vec::new();
-    let (a, b) = dpu::watch_frames(&m, 0x4b00_0000, 50_000, &mut |us| waited.push(us));
-    assert_eq!((a, b, waited), (7, 7, vec![50_000]));
-    assert_eq!(*m.log.borrow(), [0x2b_0098, 0x2b_0098]);
+    let mut waited = 0;
+    let w = dpu::wait_halted(&m, 0x4b00_0000, 1_000_000, 50_000, &mut |us| waited += us).unwrap();
+    assert!(w.still, "{w:?}");
+    assert_eq!((w.waited_us, w.polls, waited), (100_000, 1001, 100_000));
+    assert_eq!((w.frame_start(), w.frame_end()), (7, 7));
+    // FGTIMESTAMP: the start, two window ends, the end of the wait
+    assert_eq!(m.log.borrow().iter().filter(|&&o| o == 0x2b_0098).count(), 4);
+}
+
+/// A counter that moves in the first window (the frame in flight) and
+/// then stands is stopped at the second; one that also moves in the second
+/// is stopped at the third.
+#[test]
+fn a_counter_that_moves_in_the_first_window_is_judged_by_the_next() {
+    for (moves, at) in [(2, 100_000), (3, 150_000)] {
+        let m = Fg::moving_for(moves, None);
+        let w = dpu::wait_halted(&m, 0x4b00_0000, 1_000_000, 50_000, &mut |_| {}).unwrap();
+        assert!(w.still && w.waited_us == at, "{moves}: {w:?}");
+        assert_eq!(w.frames(), moves - 1, "{moves}: {w:?}");
+    }
+}
+
+/// `FGENSTS` 0 ends the wait at once, without a still counter; a counter
+/// that moves in every window and `FGENSTS` 1 run the whole budget into a
+/// timeout that says moving.
+#[test]
+fn fgensts_0_ends_the_wait_and_a_moving_counter_times_out() {
+    let m = Fg::new(true, Some(3));
+    let w = dpu::wait_halted(&m, 0x4b00_0000, 1_000_000, 50_000, &mut |_| {}).unwrap();
+    assert!(!w.still, "{w:?}");
+    assert_eq!((w.polls, w.waited_us), (3, 2 * dpu::POLL_STEP_US));
+    let m = Fg::new(true, None);
+    let mut waited = 0;
+    let st = dpu::wait_halted(&m, 0x4b00_0000, 1_000_000, 50_000, &mut |us| waited += us).unwrap_err();
+    let w = st.stop.unwrap();
+    assert_eq!((w.waited_us, w.polls, waited, w.still), (1_000_000, 10_001, 1_000_000, false));
+    assert!(!w.frozen() && w.frames() > 0, "{w:?}");
+    assert_eq!(st.fgensts, 1);
 }

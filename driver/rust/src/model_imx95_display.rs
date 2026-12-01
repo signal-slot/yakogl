@@ -70,6 +70,13 @@
 //!   [`StopsOn::SeqTrigger`]); `FGSTCTRL.Force_Disable` (bit 30) set
 //!   ([`StopsOn::ForceDisable`]). [`StopsOn::Never`]: nothing stops it, as
 //!   the board. Offsets and bits restated from `PERI_DISPLAY_SEERIS.h`.
+//! - `FGSTCTRL.Force_Disable` (bit 30) set holds a start off: an
+//!   `FGENABLE` = 1 written while the bit is set starts no frame (no
+//!   `EnSts`, no sync, the counter stands) until an `FGSTCTRL` write clears
+//!   the bit. That is the bit's name, the board has not shown it: the down
+//!   sets the bit (board session 6, d6a14ec3), so the up must clear it.
+//!   Whether the bit stops a FrameGen0 that runs is the hypothesis's
+//!   ([`StopsOn`]), not this rule's.
 //! - With [`Faults::ensts_stuck`] `FGENSTS.EnSts` reads 1 whatever
 //!   FrameGen0 does (the counter may stand).
 //! - The DomainMask block's protection (`PERI_DISPLAY_SEERIS.h`):
@@ -236,6 +243,8 @@ struct State {
     dirq0_frozen: bool,
     /// The DomainMask block reads locked ([`Display::lock_domainmask`]).
     dm_locked: bool,
+    /// `FGENABLE` = 1 came while `Force_Disable` was set (module text).
+    held: bool,
 }
 
 impl State {
@@ -386,7 +395,8 @@ impl Display {
 
     fn running(&self, st: &State) -> bool {
         let pix = self.pixel_flows(st);
-        let fgen = Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0;
+        // an FGENABLE = 1 written under Force_Disable runs nothing
+        let fgen = Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0 && !st.held;
         (fgen || st.fg_unlatched || self.faults.fg_stuck && st.frames_running > 0) && pix
     }
 
@@ -550,6 +560,7 @@ impl Display {
                 let master = Self::reg(&st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
                 if val & 1 != 0 {
                     st.fg_unlatched = false;
+                    st.held = Self::reg(&st, "dpu", o::FG_STCTRL) & o::FG_FORCE_DISABLE != 0;
                 } else if self.faults.master_needed && !master || !self.disable_takes(&st) {
                     // not latched: FrameGen0 runs on, no sequence complete
                     st.fg_unlatched = st.fg_unlatched || self.running(&st);
@@ -573,6 +584,12 @@ impl Display {
                 if val & 1 == 0 && !self.faults.fg_stuck {
                     st.frames_running = 0;
                 }
+            }
+            ("dpu", o::FG_STCTRL) => {
+                if val & o::FG_FORCE_DISABLE == 0 {
+                    st.held = false;
+                }
+                st.regs.insert((b, off), val);
             }
             _ => {
                 st.regs.insert((b, off), val);

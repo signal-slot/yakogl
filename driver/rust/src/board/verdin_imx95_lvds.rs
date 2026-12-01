@@ -93,20 +93,12 @@ pub mod rgpio {
 /// software interrupts only and `disp_irq0_reg` at `dpu_base + 0x381000`
 /// for `DPU95_IRQ_DISENGCFG_SEQCOMPLETE0` (`dpu95_dec_seqcomplete0_irq_handler`
 /// -> `dpu95_disp_irq0_handle`). The board check after 211ed16a polled the
-/// common-control word for 1 s and never saw the bit.
+/// common-control word for 1 s and never saw the bit, and no board session
+/// saw it in DISPIRQ0 either (sessions 4 to 6). [`display_down`] enables
+/// it, reads whether it came after the stop and reports it, but does not
+/// wait for it: the stop is judged by FrameGen0 itself
+/// ([`dpu::wait_halted`]).
 pub const SEQ_COMPLETE0: u32 = 1 << 20;
-/// How long [`display_down`]'s step 0 waits for [`SEQ_COMPLETE0`], polled
-/// every `dpu::POLL_STEP_US`: 200 ms, twelve frames of the panel's 60 Hz
-/// where the frame `FGENABLE` = 0 ends takes at most one (16.7 ms). Linux
-/// waits up to 1 s (`HZ`, `DPU95_CRTC_WAIT_FOR_COMPLETION_TIMEOUT`); that
-/// second is now the whole ladder's ([`STOP_LADDER_BUDGET_US`]). The board
-/// waited the full 1 s at f3c96af4 and saw 60 frames go by.
-pub const SEQ_COMPLETE_BUDGET_US: u32 = 200_000;
-/// The whole stop ladder's budget: step 0's wait and every step's
-/// [`FRAME_CHECK_US`] window together stay within Linux's 1 s.
-pub const STOP_LADDER_BUDGET_US: u32 = 1_000_000;
-const _: () =
-    assert!(SEQ_COMPLETE_BUDGET_US + dpu::StopStep::LADDER.len() as u32 * FRAME_CHECK_US <= STOP_LADDER_BUDGET_US);
 
 /// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15), with its
 /// sources at [`dpu::EXTDST_MASTER`]. Ours never set it before b1b0bab3:
@@ -118,10 +110,11 @@ const _: () =
 /// (vi95-fgdisable-study); [`display_up`] and [`display_down`] read it back
 /// ([`log_master`]).
 pub const EXTDST_MASTER: u32 = dpu::EXTDST_MASTER;
-/// How long [`display_down`] watches the frame counter after each step of
-/// its stop ladder (three frames at 60 Hz): [`dpu::watch_frames`],
-/// [`log_stop_step`].
-pub const FRAME_CHECK_US: u32 = 50_000;
+/// The window [`display_down`] watches FrameGen0's frame counter over
+/// ([`dpu::STOP_WINDOW_US`], three frames at 60 Hz): FrameGen0 counts as
+/// stopped when the counter stood still over a window after the first, or
+/// as soon as `FGENSTS` reads 0, within `display::STOP_WAIT_US` (1 s).
+pub const FRAME_CHECK_US: u32 = dpu::STOP_WINDOW_US;
 
 /// The display engine 0 interrupt block and its group 0 words
 /// ([`dpu::DISP_IRQ0`], [`dpu::disp_irq`], with their sources).
@@ -260,16 +253,15 @@ impl Config {
 pub enum Error {
     /// The DPU side: power and LDB PLL, routing, DPU, FrameGen0's sync.
     Display(display::Error),
-    /// The down: no step of the stop ladder ([`stop_ladder`]) froze
-    /// FrameGen0's frame counter. `wait` is step 0's wait for
-    /// [`SEQ_COMPLETE0`] (up to [`SEQ_COMPLETE_BUDGET_US`] after `FGENABLE`
-    /// was cleared): the time, the polls, `FGTIMESTAMP` after the disable and
-    /// at the end (the frame counter), the last [`DISP_IRQ0`]
-    /// `INTERRUPTSTATUS0`; `comctrl` the common-control block's
-    /// `IRQ_INTERRUPTSTATUS0` after the ladder (for the record), `fg`
-    /// FrameGen0's state then. No LDB register was written; the LDB's clocks
-    /// and the display's power were left on.
-    SeqTimeout { wait: dpu::StopWait, comctrl: u32, fg: dpu::FgStatus },
+    /// The down: FrameGen0 did not stop after `FGSTCTRL.Force_Disable` and
+    /// `FGENABLE` = 0 (`dpu::stop`) within `display::STOP_WAIT_US`:
+    /// `FGENSTS` never read 0 and its frame counter never stood still over
+    /// a [`FRAME_CHECK_US`] window after the first. `wait` is that wait
+    /// (the time, the polls, `FGTIMESTAMP` at its start and end, the last
+    /// [`DISP_IRQ0`] `INTERRUPTSTATUS0`, the status words), `fg` FrameGen0's
+    /// state at its end. No LDB register was written; the LDB's clocks and
+    /// the display's power were left on.
+    FgRunning { wait: dpu::StopWait, fg: dpu::FgStatus },
     /// TPM5's clock over SCMI: the message (CLOCK_CONFIG_SET 0x07 or
     /// CLOCK_RATE_GET 0x06) and what came back; the picture is up, dark.
     BacklightClock { msg: u8, fault: Fault },
@@ -380,61 +372,11 @@ pub fn log_master(env: &impl Env, m: &impl Mmio, base: usize, when: &str) -> boo
     master
 }
 
-/// One step of the stop ladder on one line under [`DIAG_LINE_MAX`]:
-/// `X12: stop step <n> <name>: <writes>; EN e STS s ST 0x...; A->B
-/// <frozen|moving>`, with `FGENABLE`'s `FgEn`, `FGENSTS`'s `EnSts` and
-/// `PanicStat`, `FGSTCTRL` read after the window, and the frame index at
-/// the start and the end of the [`FRAME_CHECK_US`] window. Returns whether
-/// the counter stood (frozen).
-pub fn log_stop_step(env: &impl Env, step: dpu::StopStep, d: &dpu::DisableReads, frames: (u32, u32)) -> bool {
-    let frozen = frames.0 == frames.1;
-    let sts = r::diseng_framegen0_fgensts::ENSTS_MASK | r::diseng_framegen0_fgensts::PANICSTAT_MASK;
-    let lvl = if frozen { crate::env::Level::Inf } else { crate::env::Level::Err };
-    env.log(
-        lvl,
-        format_args!(
-            "X12: stop step {} {}: {}; EN {} STS {} ST {:#x}; {}->{} {}",
-            step.index(),
-            step.name(),
-            step.writes(),
-            d.fgenable & r::diseng_framegen0_fgenable::FGEN_MASK,
-            d.fgensts & sts,
-            d.fgstctrl,
-            frames.0,
-            frames.1,
-            if frozen { "frozen" } else { "moving" }
-        ),
-    );
-    frozen
-}
-
-/// The stop ladder after step 0's wait (the module text of
-/// [`display_down`]): step 0's frame watch, then each further
-/// [`dpu::StopStep`] in [`dpu::StopStep::LADDER`] order until one leaves the
-/// frame counter standing over its [`FRAME_CHECK_US`] window. Each step
-/// prints its [`log_stop_step`] line. Returns the step that froze it, or
-/// `None` when every step left it moving. Writes nothing outside the DPU.
-pub fn stop_ladder(m: &impl Mmio, env: &impl Env, base: usize) -> Option<dpu::StopStep> {
-    let mut delay = |us: u32| env.busy_wait_us(us);
-    for step in dpu::StopStep::LADDER {
-        // step 0's write (FGENABLE = 0) was done before its wait
-        if step != dpu::StopStep::Linux {
-            dpu::stop_step(m, base, step);
-        }
-        let frames = dpu::watch_frames(m, base, FRAME_CHECK_US, &mut delay);
-        let reads = dpu::disable_reads(m, base);
-        if log_stop_step(env, step, &reads, frames) {
-            ylog!(env, Inf, "X12: FrameGen0 stopped by step {} {}", step.index(), step.name());
-            return Some(step);
-        }
-    }
-    None
-}
-
-/// FrameGen0's words right after `FGENABLE` = 0 ([`dpu::disable_reads`]),
-/// one line: `FGENABLE` 0 says the write was taken; `FGENSTS` 1 is
-/// expected then (the running frame ends first); `FGSTCTRL` is the shadow
-/// control (0x1, `ShdEn`, as `dpu::configure` leaves it).
+/// FrameGen0's words right after the stop ([`dpu::stop`],
+/// [`dpu::disable_reads`]), one line: `FGENABLE` 0 says the write was
+/// taken; `FGENSTS` 1 is expected then (the running frame ends first);
+/// `FGSTCTRL` reads 0x40000001 (`Force_Disable` set, `ShdEn` as
+/// `dpu::configure` leaves it) when the bit was taken.
 pub fn log_disable_reads(env: &impl Env, d: &dpu::DisableReads) {
     ylog!(
         env,
@@ -447,10 +389,13 @@ pub fn log_disable_reads(env: &impl Env, d: &dpu::DisableReads) {
     if d.fgenable & r::diseng_framegen0_fgenable::FGEN_MASK != 0 {
         ylog!(env, Err, "verdin-imx95 X12: FGENABLE still reads 1: the disable write was not taken");
     }
+    if d.fgstctrl & r::diseng_framegen0_fgstctrl::FORCE_DISABLE_MASK == 0 {
+        ylog!(env, Err, "verdin-imx95 X12: FGSTCTRL Force_Disable reads 0: the write was not taken");
+    }
 }
 
 /// One failed FrameGen0 wait on the console. Both failure paths of
-/// [`display_down`] print it ([`Error::SeqTimeout`],
+/// [`display_down`] print it ([`Error::FgRunning`],
 /// `display::Error::NotStopped`).
 ///
 /// One value group per line, each under [`DIAG_LINE_MAX`]: what ended it
@@ -495,8 +440,8 @@ pub fn log_stop_wait(env: &impl Env, what: &str, fg: &dpu::FgStatus, w: &dpu::St
 /// other error is short and is printed whole.
 pub fn log_down_error(env: &impl Env, e: &Error) {
     match e {
-        Error::SeqTimeout { .. } => {
-            ylog!(env, Err, "verdin-imx95 X12: the down stopped: SeqTimeout (the wait: lines above)")
+        Error::FgRunning { .. } => {
+            ylog!(env, Err, "verdin-imx95 X12: the down stopped: FgRunning (the wait: lines above)")
         }
         Error::Display(display::Error::NotStopped(_)) => {
             ylog!(env, Err, "verdin-imx95 X12: the down stopped: NotStopped (the wait: lines above)")
@@ -508,58 +453,48 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// The backlight off, FrameGen0 stopped, the LDB down, then stream 0 and the
 /// display's power (the LDB PLL and DISPLAY).
 ///
-/// FrameGen0 is stopped first as Linux stops it (NXP's `dpu95-crtc.c`
+/// FrameGen0 is stopped in Linux's order (NXP's `dpu95-crtc.c`
 /// `dpu95_crtc_disable`; upstream `dc-crtc.c` `dc_crtc_atomic_disable` has
-/// the same steps for the i.MX 8QXP), which is step 0 of the stop ladder:
+/// the same steps for the i.MX 8QXP), with the one write the board needs:
 /// 1. `enable_irq(dec_seq_complete_irq)`: [`SEQ_COMPLETE0`] enabled in the
 ///    display engine 0 interrupt block ([`DISP_IRQ0`]), a stale one cleared
 ///    first;
-/// 2. `dpu95_fg_disable`: `FGENABLE` = 0 and nothing else, no `FGSLR`
-///    shadow token (Linux writes that token only in `atomic_enable` and
-///    `atomic_flush`, never at the disable);
-/// 3. `DPU95_CRTC_WAIT_FOR_COMPLETION_TIMEOUT(dec_seq_complete_done)`: the
-///    bit polled in that block's `INTERRUPTSTATUS0`, up to
-///    [`SEQ_COMPLETE_BUDGET_US`] (200 ms of Linux's 1 s), cleared when seen;
-/// 4. `disable_irq`: the bit masked again;
-/// 5. `dpu95_fg_disable_clock`: only then the pixel clock (the LDB) goes.
+/// 2. the disable, [`dpu::stop`]: `FGSTCTRL.Force_Disable` (bit 30) set,
+///    then `FGENABLE` = 0. Linux writes `FGENABLE` = 0 alone; on this board
+///    that never stopped FrameGen0, and of the six candidates board session
+///    6 tried (the stop ladder, d6a14ec3) only `Force_Disable` with
+///    `FGENABLE` = 0 did, after the frame in flight (U28). No `FGSLR`
+///    token;
+/// 3. the wait, [`dpu::wait_halted`]: `FGENSTS` polled every
+///    `dpu::POLL_STEP_US`, and the frame counter (`FGTIMESTAMP`) read at the
+///    end of every [`FRAME_CHECK_US`] window. FrameGen0 is stopped when
+///    `FGENSTS` reads 0, or when the counter stood still over a window
+///    after the first (the frame in flight ends in the first), within
+///    `display::STOP_WAIT_US` (1 s, Linux's `HZ`). Whether SeqComplete0 came
+///    is read and reported, not waited for: no board session saw it;
+/// 4. `disable_irq`: the bit cleared if seen, masked again;
+/// 5. `dpu95_fg_disable_clock`: only then the pixel clock goes, the LDB's
+///    clocks gated (`ldb::down`, `LVDS_PHY_CLOCK_CONTROL` = 0x1E), then
+///    `display::stop` (the pixel link, the power).
 ///
-/// The board (f3c96af4, U28) never got past 3: FrameGen0 ran on at 60 Hz
-/// after `FGENABLE` = 0. So between 4 and 5 the down judges FrameGen0 by its
-/// frame counter, and escalates ([`stop_ladder`]): after step 0 and after
-/// each further [`dpu::StopStep`] it reads the frame index, waits
-/// [`FRAME_CHECK_US`], reads it again, and prints one line, `X12: stop step
-/// <n> <name>: ...` ([`log_stop_step`]). The first step whose counter stood
-/// ends the ladder with `X12: FrameGen0 stopped by step <n> <name>`; the
-/// steps after it are not written. The steps add up (step n runs with the
-/// writes of the steps before it), in [`dpu::StopStep::LADDER`] order: 0
-/// `linux`, 1 `token`, 2 `shden-off`, 3 `pipeline`, 4 `seq-trigger`, 5
-/// `force-disable`. Step 0's wait and the six windows take at most
-/// [`STOP_LADDER_BUDGET_US`] (Linux's 1 s).
+/// On success it prints `X12: FrameGen0 stopped after N us (P polls):
+/// <FGENSTS 0 | counter still>`, the frame counter and `FGTIMESTAMP`, and
+/// returns `Ok`. When FrameGen0 did not stop nothing more is touched: no LDB
+/// register is written, the LDB and the power stay on, and
+/// [`Error::FgRunning`] comes back after [`log_stop_wait`]'s report and the
+/// DISPIRQ0 lock lines. The LDB's gate is never written before FrameGen0
+/// was judged stopped (c1): the pixel clock comes through the LDB, and a
+/// counter judged without it says nothing. Should `display::stop`'s own
+/// `FGENSTS` wait then fail, the LDB is down and
+/// `display::Error::NotStopped` comes back with the power on.
 ///
-/// Once a step stopped it, `FGENSTS` is waited for (`dpu::wait_stopped`),
-/// then the LDB's clocks are gated and stream 0 and the power go
-/// (`display::stop`): the down returns `Ok`. When `FGENSTS` still reads
-/// running the LDB is still brought down and `display::Error::NotStopped`
-/// comes back; the power stays on then. When no step stops it nothing
-/// more is touched: no LDB register is written, the LDB and the power stay
-/// on, and [`Error::SeqTimeout`] comes back (step 0's wait in it), after
-/// [`log_stop_wait`]'s report and the DISPIRQ0 lock lines. The LDB's
-/// `LVDS_PHY_CLOCK_CONTROL` gate (0x1E) is never written before a step froze
-/// the counter: the pixel clock comes through the LDB, and a counter judged
-/// without it says nothing.
-///
-/// Before the wait `DISPIRQ0_LOCKSTATUS` is read, and
-/// `DISPIRQ0_INTERRUPTENABLE0` is read back after step 1's write
-/// ([`IrqLock`], [`log_disp_irq0_lock`]). A locked block is reported and
-/// left locked, as Linux leaves it ([`disp_irq_lock`]); the wait still
-/// runs, since the read of the status word is not a write the lock stops.
-///
-/// The disable latches only with ExtDst0 the display master, which
-/// `dpu::configure` sets in [`display_up`]'s prepare ([`EXTDST_MASTER`]);
-/// before step 2 the DomainMask lock and the two words are read back and
-/// logged ([`log_master`]). Right after `FGENABLE` = 0, `FGENABLE`, `FGENSTS`
-/// and `FGSTCTRL` are read and printed on one line ([`log_disable_reads`]),
-/// before the first poll.
+/// Before the stop `DISPIRQ0_LOCKSTATUS` is read, and
+/// `DISPIRQ0_INTERRUPTENABLE0` read back after step 1's write ([`IrqLock`],
+/// [`log_disp_irq0_lock`]); a locked block is reported and left locked, as
+/// Linux leaves it ([`disp_irq_lock`]). The DomainMask lock and ExtDst0's
+/// master bit are read back and logged ([`log_master`]). Right after the
+/// disable, `FGENABLE`, `FGENSTS` and `FGSTCTRL` are read and printed on one
+/// line ([`log_disable_reads`]).
 pub fn display_down<T: Transport>(
     t: &mut T,
     m: &impl Mmio,
@@ -573,7 +508,6 @@ pub fn display_down<T: Transport>(
     let irq0 = base + DISP_IRQ0 as usize;
     let enable = irq0 + disp_irq::INTERRUPTENABLE0 as usize;
     let clear = irq0 + disp_irq::INTERRUPTCLEAR0 as usize;
-    let status = irq0 + disp_irq::INTERRUPTSTATUS0 as usize;
     // the block's protection, before anything is written to it
     let lockstatus = m.read32(irq0 + disp_irq_lock::LOCKSTATUS as usize);
     // 1: a sequence complete left from before is not this stop's; the event
@@ -586,85 +520,60 @@ pub fn display_down<T: Transport>(
     log_disp_irq0_lock(env, &lock, false);
     // whether the disable can latch: ExtDst0 the display master
     log_master(env, m, base, "before the stop");
-    // 2: FrameGen0 off, no shadow token (dpu::stop's one write): step 0
+    // 2: Force_Disable, then FGENABLE = 0 (dpu::stop)
     dpu::stop(m, base);
-    // whether the write was taken, read before anything else
+    // whether the writes were taken, read before anything else
     let taken = dpu::disable_reads(m, base);
-    ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
+    ylog!(env, Inf, "verdin-imx95 LVDS down: FGSTCTRL Force_Disable, FGENABLE 0");
     log_disable_reads(env, &taken);
-    ylog!(env, Inf, "verdin-imx95 LVDS down: waiting up to {} us for SeqComplete0", SEQ_COMPLETE_BUDGET_US);
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+{:#x} bit 20",
-        DISP_IRQ0 + disp_irq::INTERRUPTSTATUS0
+        "verdin-imx95 LVDS down: waiting up to {} us for FGENSTS 0 or a still counter",
+        display::STOP_WAIT_US
     );
-    // the frame counter once FrameGen0 was told to stop, so a timeout tells
-    // a frozen counter (no pixel clock) from a moving one
-    let ts_start = dpu::fg_timestamp(m, base);
-    // 3: FrameGen0's sequence complete, polled as dpu's waits poll
-    let mut waited = 0;
-    let mut polls = 0;
-    let (wait, seq) = loop {
-        let irq = m.read32(status);
-        polls += 1;
-        let done = irq & SEQ_COMPLETE0 != 0;
-        if done || waited >= SEQ_COMPLETE_BUDGET_US {
-            let ts_end = dpu::fg_timestamp(m, base);
-            let reads = dpu::stop_reads(m, base);
-            if done {
-                m.write32(clear, SEQ_COMPLETE0);
-            }
-            break (dpu::StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads }, done);
-        }
-        delay(dpu::POLL_STEP_US);
-        waited += dpu::POLL_STEP_US;
-    };
-    // 4: masked again
-    m.write32(enable, 0);
+    // 3: FrameGen0 judged while the pixel clock still runs
+    let halted = dpu::wait_halted(m, base, display::STOP_WAIT_US, FRAME_CHECK_US, &mut delay);
+    // 4: the sequence complete, read and reported; cleared, masked again
+    let seq = match &halted {
+        Ok(w) => w.irq,
+        Err(fg) => fg.stop.map_or(0, |w| w.irq),
+    } & SEQ_COMPLETE0
+        != 0;
     if seq {
-        ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls)", wait.waited_us, wait.polls);
-    } else {
-        let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
-        ylog!(env, Err, "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}", waited, comctrl);
+        m.write32(clear, SEQ_COMPLETE0);
     }
-    // the ladder: step 0 judged, then the candidates until one freezes the
-    // frame counter, while the pixel clock still runs
-    if stop_ladder(m, env, base).is_none() {
-        let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
-        let fg = dpu::fg_status(m, base);
-        ylog!(env, Err, "verdin-imx95 LVDS down: no stop step froze FrameGen0");
-        ylog!(env, Err, "verdin-imx95 LVDS down: FGCHSTAT {:#x}", fg.fgchstat);
-        ylog!(env, Err, "verdin-imx95 LVDS down: the LDB and the power stay on");
-        let what = if seq { "SeqComplete0 but no stop" } else { "no SeqComplete0" };
-        log_stop_wait(env, what, &fg, &wait);
-        log_disp_irq0_lock(env, &lock, true);
-        return Err(Error::SeqTimeout { wait, comctrl, fg });
-    }
-    let stopped = dpu::wait_stopped(m, base, display::STOP_WAIT_US, &mut delay).map_err(display::Error::NotStopped);
+    m.write32(enable, 0);
+    ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 {}", if seq { "seen" } else { "not seen" });
+    let w = match halted {
+        Ok(w) => w,
+        Err(fg) => {
+            ylog!(env, Err, "verdin-imx95 LVDS down: FrameGen0 not stopped: the LDB and the power stay on");
+            ylog!(env, Err, "verdin-imx95 LVDS down: FGCHSTAT {:#x}", fg.fgchstat);
+            let wait = fg.stop.unwrap_or_default();
+            log_stop_wait(env, "FrameGen0 still running", &fg, &wait);
+            log_disp_irq0_lock(env, &lock, true);
+            return Err(Error::FgRunning { wait, fg });
+        }
+    };
     ylog!(
         env,
         Inf,
-        "verdin-imx95 LVDS down: frame {} -> {}, FGENSTS {}",
-        wait.frame_start(),
-        wait.frame_end(),
-        if stopped.is_ok() { "stopped" } else { "running" }
+        "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls): {}",
+        w.waited_us,
+        w.polls,
+        if w.still { "counter still" } else { "FGENSTS 0" }
     );
-    if let Err(display::Error::NotStopped(fg)) = &stopped {
-        if let Some(w) = &fg.stop {
-            log_stop_wait(env, "FrameGen0 still running", fg, w);
-        }
-    }
-    // 5: the pixel clock goes
+    ylog!(env, Inf, "verdin-imx95 X12: frame counter {} -> {}", w.frame_start(), w.frame_end());
+    ylog!(env, Inf, "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} -> 0x{:08x}", w.ts_start, w.ts_end);
+    // 5: the pixel clock goes, then the pixel link off and the power
     ldb::down(m, cfg.ldb);
-    // the pixel link off, the power; no second wait when the first failed
-    match stopped {
-        Ok(w) => {
-            ylog!(env, Inf, "verdin-imx95 X12: FrameGen0 stopped after {} us ({} polls)", w.waited_us, w.polls);
-            ylog!(env, Inf, "verdin-imx95 X12: frame counter {} -> {}", w.frame_start(), w.frame_end());
-            ylog!(env, Inf, "verdin-imx95 X12: FGTIMESTAMP 0x{:08x} -> 0x{:08x}", w.ts_start, w.ts_end);
-            display::stop(t, m, &cfg.display, stream, &mut delay).map_err(Error::Display)
+    display::stop(t, m, &cfg.display, stream, &mut delay).map_err(|e| {
+        if let display::Error::NotStopped(fg) = &e {
+            if let Some(w) = &fg.stop {
+                log_stop_wait(env, "FrameGen0 still running", fg, w);
+            }
         }
-        Err(e) => Err(Error::Display(e)),
-    }
+        Error::Display(e)
+    })
 }
