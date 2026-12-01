@@ -15,6 +15,8 @@
 # --partial alone and beside the Verdin slice, takes --run-date for the Run lines, and lines of both boards in one
 # slice are refused.
 # Reset and hang rows (--scan, x2-faults-*.txt): marker-led README lines, counted by report.py's fault_events.
+# A record's meta.txt (case 7: fake X2 records, a ping-less return and a refused jump) is copied as eNN.meta.txt
+# with the reader keys only, redacted; times.py's fallback then times the ping-less entry from the copy.
 # Host only, no argument; scratch under $TMPDIR (else the current directory), never /tmp.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -285,6 +287,58 @@ sed 's/e52 rc=0 verdict=done /e52 rc=0 verdict=done_with_resets /' "$slice/x2-fa
 run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/f2.txt" > "$tmp/f2.md" 2>&1
 grep -q '^- WDOG1 e52: ' "$tmp/f2.md" && ! grep -q 'last case' "$tmp/f2.md" && ok "fault: verdict alone gives the WDOG1 line" || bad "fault: verdict-only line"
 grep -q '^## Resets and hangs' "$tmp/x/slice/README.md" && bad "a clean slice has the fault section" || ok "a clean slice has no fault section"
+
+# 7. each entry's board.sh meta.txt is copied beside the README as eNN.meta.txt: the reader keys only, redacted.
+# Fake X2 records: e52 came back without ping (back_after=?s in its verdict line; two run directories, the later
+# counts), e53's jump was refused, both with lines a slice must not carry (a login, an address, a container, a
+# console path). imx8mp-gles3-times.py then times e52 from the copy (88 s) and skips e53.
+# The login and the address are put together here, so that this file holds neither (tools/release/redaction-scan.py
+# reads every tracked file).
+g=$tmp/g
+glogin="root""@armadillo"
+gaddr="10.20.30"; gaddr=$gaddr.40
+mkdir -p "$g/runs/20261128-0050-e52-89abcdef" "$g/runs/20261128-0102-e52-89abcdef" "$g/runs/20261128-0109-e53-89abcdef" \
+	"$g/runs/20261128-0120-e54-89abcdef" "$g/runs/20261128-0130-e99-89abcdef"
+printf 't_reboot=5\njump=ok\nback=0\n' > "$g/runs/20261128-0050-e52-89abcdef/meta.txt"
+{
+	printf 'board=x2\nhost=%s\nconsole=serial device /dev/ttyUSB3: console.txt\ncontainers_stopped=demo_app\n' "$glogin"
+	printf 't_reboot=100\njump=ok\nlost=1\nlost=12\nback=1\nt_back=190\nrc_cycle=0\nup=%s\n' "$gaddr"
+	printf 'timeline=jump 0s, ping n/a (no reply from %s; a new boot_id over ssh is the return), ssh back 88s, route --crash\n' "$gaddr"
+	printf 'ended=2026-11-28 01:05:00\n'
+} > "$g/runs/20261128-0102-e52-89abcdef/meta.txt"
+printf 'board=x2\njump=refused\nrefused_rc=3\nrefused=loader refused: %s kexec -p\nended=2026-11-28 01:09:30\n' "$glogin" \
+	> "$g/runs/20261128-0109-e53-89abcdef/meta.txt"
+printf 'jump=ok\nback=1\n' > "$g/runs/20261128-0130-e99-89abcdef/meta.txt"
+sed -e '/ e52 /s/back_after=41s/back_after=?s/' -e '/ e53 /s/rc=0 verdict=done /rc=3 verdict=refused /' \
+	-e '/ e53 /s/ back_after=38s//' "$slice/x2-lines.txt" | grep -v 'e53-p0' > "$tmp/g-lines.txt"
+run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --records "$g/runs" --out "$g/slice" \
+	> "$tmp/g.log" 2>&1 && ok "meta: slice with records holding a meta.txt written" || bad "meta: refused: $(cat "$tmp/g.log")"
+[ -f "$g/slice/e52.meta.txt" ] && [ -f "$g/slice/e53.meta.txt" ] && ok "meta: e52.meta.txt and e53.meta.txt copied" \
+	|| bad "meta: no eNN.meta.txt copy"
+[ "$(LC_ALL=C ls "$g/slice")" = "$(printf 'README.md\ne52.meta.txt\ne53.meta.txt')" ] \
+	&& ok "meta: nothing else in the slice (no copy for a record without meta.txt or outside the rows, no scratch)" \
+	|| bad "meta: slice holds: $(ls -A "$g/slice" | tr '\n' ' ')"
+[ "$(cut -d= -f1 "$g/slice/e52.meta.txt" | tr '\n' ' ')" = "t_reboot jump lost back t_back rc_cycle timeline " ] \
+	&& grep -qx 'lost=12' "$g/slice/e52.meta.txt" && grep -qx 't_back=190' "$g/slice/e52.meta.txt" \
+	&& grep -q '^timeline=.*ssh back 88s' "$g/slice/e52.meta.txt" \
+	&& ok "meta: e52 holds the reader keys of the later run directory, the last value of each" || bad "meta: e52 keys: $(cat "$g/slice/e52.meta.txt")"
+[ "$(cut -d= -f1 "$g/slice/e53.meta.txt" | tr '\n' ' ')" = "jump refused_rc refused " ] && grep -qx 'jump=refused' "$g/slice/e53.meta.txt" \
+	&& grep -qx 'refused_rc=3' "$g/slice/e53.meta.txt" && ok "meta: e53 holds jump=refused, refused_rc and refused" \
+	|| bad "meta: e53 keys: $(cat "$g/slice/e53.meta.txt")"
+grep -qE "armadillo|${gaddr//./\\.}|ttyUSB|demo_app|^(board|host|console|up|ended)=" "$g/slice"/e5?.meta.txt \
+	&& bad "meta: a copy holds a login, an address or a key no reader uses" || ok "meta: logins, addresses and unused keys are not copied"
+python3 -I "$redact" --check "$g/slice/e52.meta.txt" "$g/slice/e53.meta.txt" > "$tmp/r.txt" 2>&1 \
+	&& ok "meta: redact --check passes on the copies" || bad "meta: redact: $(cat "$tmp/r.txt")"
+python3 -I "$redact" --check "$g/slice" > "$tmp/r.txt" 2>&1 && ok "meta: redact --check passes on the slice directory" \
+	|| bad "meta: redact (directory): $(cat "$tmp/r.txt")"
+python3 -I "$here/imx8mp-gles3-times.py" --tsv "$g/slice" > "$tmp/g-times.txt" 2> "$tmp/g-times.err"
+grep -q "	e52	88	" "$tmp/g-times.txt" && ok "meta: times.py times the ping-less e52 from e52.meta.txt (88 s)" \
+	|| bad "meta: times.py: $(cat "$tmp/g-times.txt" "$tmp/g-times.err")"
+run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --records "$g/runs" > "$tmp/g.md" 2>&1
+[ -z "$(find "$g/runs" "$PWD" -maxdepth 1 -name 'e5?.meta.txt' 2>/dev/null)" ] && grep -q '^## Verdict lines' "$tmp/g.md" \
+	&& ok "meta: without --out no copy is written" || bad "meta: a copy without --out"
+[ -z "$(find "$tmp/a/slice" "$tmp/x/slice" -name '*.meta.txt')" ] && ok "meta: records without a meta.txt give no copy" \
+	|| bad "meta: a copy from records without meta.txt"
 
 echo "slice-selftest: $nok ok, $nfail failed"
 [ "$nfail" = 0 ]

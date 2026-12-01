@@ -47,6 +47,12 @@ captured, recoveries not observed"); without all three the output is exactly as 
 Without --out the README goes to stdout; with --out it is DIR/README.md. Before it is written or printed,
 imx8mp-gles3-redact.py --check must find nothing in it (exit 1 on a hit, nothing written). The check's scratch
 file is under --out, else $TMPDIR, else the current directory; never /tmp or /var/tmp.
+With --out and --records, every entry of the slice whose run directory (`<YYYYMMDD-HHMM>-e<NN>-<sha8>`, the last
+by name when an entry has several) holds a meta.txt gets it copied beside the README as e<NN>.meta.txt, the
+optional file imx8mp-gles3-times.py reads when a verdict line has no numeric back_after (a refused X2 jump, a
+ping-less return). Only the lines whose key a reader uses are copied (META_KEYS: jump, refused_rc, refused, lost,
+back, back_after, t_reboot, t_back, rc_cycle, timeline; the last value of a key, as board.sh's mget reads it),
+through imx8mp-gles3-redact.py --fix; a copy that still fails --check refuses the slice (exit 1, nothing written).
 """
 import argparse, os, re, subprocess, sys, tempfile
 
@@ -150,6 +156,62 @@ def run_dirs(records):
                 if m:
                     seen.add(int(m.group(1)))
     return seen
+
+
+# The meta.txt keys the slice readers use (imx8mp-gles3-times.py's meta_time reads jump, refused_rc, back, timeline's
+# 'ssh back <n>s', t_reboot, t_back and lost). Every other line of a record's meta.txt stays in the record.
+META_KEYS = ('jump', 'refused_rc', 'refused', 'lost', 'back', 'back_after', 't_reboot', 't_back', 'rc_cycle',
+             'timeline')
+
+
+def meta_files(records, want):
+    """{entry: path of the meta.txt in its run directory}; of several run directories of one entry, the last by name."""
+    found = {}
+    for r in records:
+        for root, dirs, files in os.walk(os.path.normpath(r)):
+            dirs.sort()
+            b = os.path.basename(root)
+            m = RUN_DIR.search(b)
+            if m and int(m.group(1)) in want and 'meta.txt' in files:
+                e = int(m.group(1))
+                if e not in found or b >= found[e][0]:
+                    found[e] = (b, os.path.join(root, 'meta.txt'))
+    return {e: p for e, (_, p) in found.items()}
+
+
+def meta_text(path):
+    """The reader keys of a meta.txt, one 'key=value' line each (the last value of a key), in the file's order."""
+    kv = {}
+    with open(path, errors='replace') as f:
+        for l in f:
+            k, eq, v = l.rstrip('\n').partition('=')
+            if eq and k in META_KEYS:
+                kv.pop(k, None)
+                kv[k] = v
+    return ''.join('%s=%s\n' % x for x in kv.items())
+
+
+def redact(mode, p):
+    return subprocess.run([sys.executable, '-I', os.path.join(HERE, 'imx8mp-gles3-redact.py'), mode, p],
+                          capture_output=True, text=True)
+
+
+def redacted_metas(metas, parent):
+    """({entry: redacted text}, None), or (None, message) when a copy still fails the redact check after --fix."""
+    out = {}
+    with tempfile.TemporaryDirectory(prefix='.slice-redact.', dir=parent) as t:
+        for e in sorted(metas):
+            name = 'e%02d.meta.txt' % e
+            p = os.path.join(t, name)
+            with open(p, 'w') as f:
+                f.write(meta_text(metas[e]))
+            redact('--fix', p)
+            r = redact('--check', p)
+            if r.returncode != 0:
+                return None, (r.stdout + r.stderr).replace(p, name)
+            with open(p, errors='replace') as f:
+                out[e] = f.read()
+    return out, None
 
 
 def read_results(path):
@@ -400,13 +462,25 @@ def main():
         if a.out:
             os.makedirs(a.out, exist_ok=True)
         ok, msg = redact_ok(text, scratch_parent(a.out))
+        metas = None
+        if ok and a.out and a.records:
+            lo, hi = parse_rows(a.rows)
+            metas, mmsg = redacted_metas(meta_files(a.records, range(lo - 1, hi)), a.out)
     except (Refuse, OSError) as e:
         print('slice: refused: %s' % e, file=sys.stderr)
         return 2
     if not ok:
         print('slice: the README fails the redact check, nothing written:\n%s' % msg, file=sys.stderr)
         return 1
+    if a.out and a.records and metas is None:
+        print('slice: a meta.txt copy fails the redact check, nothing written:\n%s' % mmsg, file=sys.stderr)
+        return 1
     if a.out:
+        for e, t in (metas or {}).items():
+            q = os.path.join(a.out, 'e%02d.meta.txt' % e)
+            with open(q + '.part', 'w') as f:
+                f.write(t)
+            os.replace(q + '.part', q)
         p = os.path.join(a.out, 'README.md')
         with open(p + '.part', 'w') as f:
             f.write(text)
