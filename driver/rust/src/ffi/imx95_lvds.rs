@@ -14,7 +14,8 @@
 //!   its one GPIO (the backlight enable) as a register.
 //! - flip: `soc::imx95::display::flip`, as the X4 path's.
 //! - down: `display_down`: the backlight, FrameGen0 (its sequence complete
-//!   waited for), the LDB, stream 0 and the power.
+//!   waited for, then the stop ladder until a step freezes its frame
+//!   counter), the LDB, stream 0 and the power.
 //!
 //! The state the C side keeps is [`YdImx95Lvds`]; `Stream0` is rebuilt
 //! from it for each call (the panel's mode, [`Route::Lvds`] with the pixel
@@ -222,8 +223,8 @@ pub fn down_on<T: Transport>(
             // value group per line; here only the error's name, so the line
             // is not cut at the console
             lv::log_down_error(env, &e);
-            // FrameGen0's sequence never completed: its own code, apart
-            // from a stop that failed after it (-EIO)
+            // no step of the stop ladder stopped FrameGen0: its own code,
+            // apart from a stop that failed after it (-EIO)
             match e {
                 lv::Error::SeqTimeout { .. } => -ETIMEDOUT,
                 _ => -EIO,
@@ -280,10 +281,11 @@ pub unsafe extern "C" fn yd_imx95_lvds_flip(
     flip_on(&m, env, b, fb, d)
 }
 
-/// The picture down: the backlight (enable low, PWM, TPM5's clock), the LDB,
-/// then stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (FrameGen0's
-/// sequence complete never set: the LDB and the power left on; logged),
-/// `-EIO` (any other stop; logged), `-ENODEV`.
+/// The picture down: the backlight (enable low, PWM, TPM5's clock),
+/// FrameGen0 (the stop ladder, one console line per step tried), the LDB,
+/// then stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (no step of the
+/// ladder froze FrameGen0's frame counter: the LDB and the power left on;
+/// logged), `-EIO` (any other stop; logged), `-ENODEV`.
 ///
 /// # Safety
 /// As [`yd_imx95_lvds_up`].
@@ -308,6 +310,7 @@ pub unsafe extern "C" fn yd_imx95_lvds_down(
 mod tests {
     use super::*;
     use crate::board::verdin_imx95_lvds_tests::{rig, FB};
+    use crate::model_imx95_display::StopsOn;
     use crate::soc::imx95::{display as disp, dpu, ldb};
 
     const H: &str = include_str!("../../include/yakogl_drivers.h");
@@ -390,7 +393,10 @@ mod tests {
         let mut r = rig();
         let mut d = YdImx95Lvds::default();
         assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
+        // as the board at f3c96af4: no sequence complete, no step of the
+        // stop ladder freezes the frame counter
         r.m.display.seq_after = None;
+        r.m.display.stops_on = StopsOn::Never;
         assert_eq!(down_on(&mut r.sm, &r.m, &r.env, &PHYS, &mut d), -ETIMEDOUT);
         assert_eq!((d.state, d.stop), (STATE_DOWN, STOP_DISPLAY));
         let lines = r.env.lines.borrow();
@@ -402,19 +408,24 @@ mod tests {
 
     /// No line of a failed down through the C entry's logic reaches 100
     /// characters (the error's `Debug` form did: the console cut it), with
-    /// DISPIRQ0 unlocked and locked, the sequence missing or FrameGen0 stuck.
+    /// DISPIRQ0 unlocked and locked, the sequence missing, no step of the
+    /// stop ladder freezing FrameGen0, FrameGen0 stuck, or its `FGENSTS`
+    /// stuck after a frozen counter.
     #[test]
     fn every_line_of_a_failed_down_is_under_100_characters() {
-        for (seq_after, stuck, locked, rc, name) in [
-            (None, false, false, -ETIMEDOUT, "SeqTimeout"),
-            (None, true, true, -ETIMEDOUT, "SeqTimeout"),
-            (Some(1), true, false, -EIO, "NotStopped"),
+        for (seq_after, stuck, ensts, stops, locked, rc, name) in [
+            (None, false, false, StopsOn::Never, false, -ETIMEDOUT, "SeqTimeout"),
+            (None, true, false, StopsOn::Disable, true, -ETIMEDOUT, "SeqTimeout"),
+            (Some(1), true, false, StopsOn::Disable, false, -ETIMEDOUT, "SeqTimeout"),
+            (Some(1), false, true, StopsOn::Disable, false, -EIO, "NotStopped"),
         ] {
             let mut r = rig();
             let mut d = YdImx95Lvds::default();
             r.m.display.faults.fg_stuck = stuck;
+            r.m.display.faults.ensts_stuck = ensts;
             assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
             r.m.display.seq_after = seq_after;
+            r.m.display.stops_on = stops;
             if locked {
                 r.m.display.lock_disp_irq0();
             }
