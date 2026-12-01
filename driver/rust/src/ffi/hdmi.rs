@@ -16,6 +16,7 @@ use crate::ip::dw_hdmi_tx::PhyIf;
 use crate::ip::lcdifv3::{self as lcdif, Layer, Panic};
 use crate::mmio::{Hw, Mmio};
 use crate::soc::imx8mp::hdmi::ClockSel;
+use crate::soc::imx8mp::hdmi_boot;
 use crate::soc::imx8mp::hdmi_chain::{self as chain, Bases, Config, TestPicture};
 use crate::video::VideoMode;
 use crate::ylog;
@@ -373,6 +374,80 @@ pub unsafe extern "C" fn yd_imx8mp_hdmi_layer_control(data: *const YdImx8mpHdmiD
     }
 }
 
+// ---- adopt or cold at boot (soc::imx8mp::hdmi_boot) --------------------------
+
+/// `YD_IMX8MP_HDMI_BOOT_AUTO` / `_ADOPT` / `_COLD`: the build's choice.
+pub mod boot_choice {
+    pub const AUTO: u32 = 0;
+    pub const ADOPT: u32 = 1;
+    pub const COLD: u32 = 2;
+}
+
+/// `struct yd_imx8mp_hdmi_boot`: the answer and what LCDIF3 was found
+/// scanning (all 0 when nothing could be read).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdImx8mpHdmiBoot {
+    pub phys: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pitch: u32,
+    pub bytes_pp: u32,
+    /// 1 adopt, 0 cold.
+    pub adopt: u32,
+    /// [`hdmi_boot::Why`] (`YD_IMX8MP_HDMI_BOOT_WHY_*`).
+    pub why: u32,
+}
+
+const _: () = assert!(size_of::<YdImx8mpHdmiBoot>() == 32);
+const _: () = assert!(offset_of!(YdImx8mpHdmiBoot, width) == 8);
+const _: () = assert!(offset_of!(YdImx8mpHdmiBoot, adopt) == 24);
+const _: () = assert!(offset_of!(YdImx8mpHdmiBoot, why) == 28);
+
+/// Decide adopt or cold on `d`'s mapped bases (reads only).
+pub fn boot_decide(m: &impl Mmio, d: &YdImx8mpHdmiData, choice: u32) -> Result<YdImx8mpHdmiBoot, i32> {
+    let c = match choice {
+        boot_choice::AUTO => hdmi_boot::Choice::Auto,
+        boot_choice::ADOPT => hdmi_boot::Choice::Adopt,
+        boot_choice::COLD => hdmi_boot::Choice::Cold,
+        _ => return Err(-EINVAL),
+    };
+    let r = hdmi_boot::decide(m, &bases(d), c);
+    let s = r.found.unwrap_or(lcdif::Scanout { width: 0, height: 0, pitch: 0, bytes_pp: 0, phys: 0 });
+    Ok(YdImx8mpHdmiBoot {
+        phys: s.phys,
+        width: s.width,
+        height: s.height,
+        pitch: s.pitch,
+        bytes_pp: s.bytes_pp,
+        adopt: u32::from(r.adopt),
+        why: r.why as u32,
+    })
+}
+
+/// 1 adopt, 0 cold, `-EINVAL` for an unknown `choice`; `*out` is filled
+/// on 0 and 1. Writes no register.
+///
+/// # Safety
+/// `data` valid for the call, its bases mapped; `out` writable.
+#[no_mangle]
+pub unsafe extern "C" fn yd_imx8mp_hdmi_boot_decide(
+    data: *const YdImx8mpHdmiData,
+    choice: u32,
+    out: *mut YdImx8mpHdmiBoot,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe {
+        match boot_decide(&Hw::new(), &*data, choice) {
+            Ok(b) => {
+                *out = b;
+                b.adopt as i32
+            }
+            Err(e) => e,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,5 +557,62 @@ mod tests {
         // and a mode that does not match the devicetree is refused
         let mut d = data(&m);
         assert_eq!(on(&m, &YdImx8mpHdmiConfig { hactive: 1280, ..adopt_cfg }, &mut d, &e, 0x9000_0000, 0), -EINVAL);
+    }
+
+    #[test]
+    fn boot_decide_maps_the_choice_and_the_answer() {
+        use hdmi_boot::Why;
+        // the reset state: auto goes cold, nothing found
+        let m = HdmiModel::new();
+        let d = data(&m);
+        let b = boot_decide(&m, &d, boot_choice::AUTO).unwrap();
+        assert_eq!(b, YdImx8mpHdmiBoot { why: Why::HdmimixOff as u32, ..Default::default() });
+        assert_eq!(boot_decide(&m, &d, boot_choice::ADOPT).unwrap().adopt, 1);
+        assert_eq!(boot_decide(&m, &d, 3), Err(-EINVAL));
+        // a running chain: auto adopts and says what it scans
+        let e = TestEnv::default();
+        let mut d = data(&m);
+        assert_eq!(on(&m, &X2, &mut d, &e, 0x9000_0000, 0), 0);
+        m.clear_log();
+        let b = boot_decide(&m, &d, boot_choice::AUTO).unwrap();
+        assert_eq!(
+            b,
+            YdImx8mpHdmiBoot {
+                phys: 0x9000_0000,
+                width: 1920,
+                height: 1200,
+                pitch: 7680,
+                bytes_pp: 4,
+                adopt: 1,
+                why: Why::Running as u32
+            }
+        );
+        let c = boot_decide(&m, &d, boot_choice::COLD).unwrap();
+        assert_eq!((c.adopt, c.why, c.phys), (0, Why::Forced as u32, 0));
+        assert!(m.writes().is_empty(), "deciding writes nothing");
+    }
+
+    #[test]
+    fn the_boot_numbers_are_the_headers() {
+        use hdmi_boot::Why;
+        const H: &str = include_str!("../../include/yakogl_drivers.h");
+        let def = |name: &str| -> u32 {
+            let l = H.lines().find(|l| l.starts_with(&format!("#define {name} "))).expect(name);
+            l.split_whitespace().nth(2).expect(name).trim_end_matches('u').parse().expect(name)
+        };
+        assert_eq!(def("YD_IMX8MP_HDMI_BOOT_AUTO"), boot_choice::AUTO);
+        assert_eq!(def("YD_IMX8MP_HDMI_BOOT_ADOPT"), boot_choice::ADOPT);
+        assert_eq!(def("YD_IMX8MP_HDMI_BOOT_COLD"), boot_choice::COLD);
+        for (name, why) in [
+            ("RUNNING", Why::Running),
+            ("FORCED", Why::Forced),
+            ("HDMIMIX_OFF", Why::HdmimixOff),
+            ("APB_CLOCK_OFF", Why::ApbClockOff),
+            ("LCDIF_GATED", Why::LcdifGated),
+            ("LCDIF_STOPPED", Why::LcdifStopped),
+            ("NO_FRAME_BUFFER", Why::NoFrameBuffer),
+        ] {
+            assert_eq!(def(&format!("YD_IMX8MP_HDMI_BOOT_WHY_{name}")), why as u32, "{name}");
+        }
     }
 }

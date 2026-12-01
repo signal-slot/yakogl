@@ -15,6 +15,8 @@ pub mod ccm;
 mod dsi_chain_tests;
 pub mod gpc;
 pub mod hdmi;
+// Adopt or cold at boot (the Armadillo-X2's two starts).
+pub mod hdmi_boot;
 pub mod hdmi_chain;
 #[cfg(test)]
 mod hdmi_golden;

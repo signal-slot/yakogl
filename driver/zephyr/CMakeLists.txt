@@ -117,7 +117,13 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP)
   zephyr_include_directories("${DISP_SRC}")
   if(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI)
     # The HDMI chain from cold (yakogl,imx8mp-hdmi): the imx8mp_display_*
-    # API is its shim's, built with the Rust drivers below; nothing here.
+    # API is its shim's, built with the Rust drivers below. With the X2's
+    # boot-time switch the adopt driver is built too, as imx8mp_adopt_*,
+    # and the shim hands it every call when it adopts.
+    if(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+      zephyr_library_named(imx8mp_display)
+      zephyr_library_sources("${DISP_SRC}/imx8mp_lcdif.c" "${DISP_SRC}/imx8mp_lcdif_adopt.c")
+    endif()
   elseif(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_LCDIF_RUST AND NOT CONFIG_DT_HAS_YAKOGL_IMX8MP_DISPLAY_ENABLED)
     # No chain to own: the adopt-only yakogl,imx8mp-lcdif device (below)
     # provides the imx8mp_display_* API; nothing here.
