@@ -130,3 +130,53 @@ references drawn again were byte-equal to their committed `.expect.json`:
 Counts for criterion c4: lowering `sequence` frees 6 cases, and lowering
 `function_call_inout` frees 6. That is 12 of the VS loop refusals at the
 tip, all Fail on the board.
+
+## 5. What `lower-vsloop3` took (plan #402)
+
+The lowering is in `src/shaderc/online/mali/nir.rs`. It is a rebase of
+`proto-vsloop3` onto the tip after `lower-vsloop2`. Items 1 and 5 are
+taken as written. Item 2 was already on the tip in lower-vsloop2's own form.
+Item 4 is replaced by a placement order. Item 3 is not taken.
+
+- **`function_call_inout`: taken, all six cases.** The three
+  `deqp_vsloop3_*_function_call_inout` and the three
+  `deqp_loops2_vs_{for_uni,wh_dyn,do_uni}_function_call_inout` are Mesa's
+  words plus the kept-loop cap's. `CapEdit` unit tests in
+  `src/shaderc/online/mali/tests.rs` check them word by word.
+  `tests/mali_deqp_vsloop3.rs` `MATCHED` and `tests/mali_deqp_loops2.rs`
+  `COMPILED` pin the word counts.
+  - `vs_kept_end` unwraps the inlined highp `inout` parameter's `f2f32` of an
+    fp16 lane at the latch (`f2f16(f2f32(x))` is `x`).
+  - `vs_split_alu_of_phi` is Mesa's `opt_split_alu_of_phi`
+    (nir_opt_if.c:370). It splits the `while (i++ < n)` counter.
+    - It runs only on a kept loop without jumps (a header with two
+      predecessors).
+    - It runs only when the latch (Mesa's continue block) holds work, which
+      is `nir_block_contains_work`: something other than a `vec` or `mov`.
+      The inlined `inout` call's `f2f32` is that work. A body of
+      `res = res.yzwx` alone and a `do_while`'s empty block after its test
+      are not.
+    - This one condition replaces the prototype's two fitted ones: "the
+      counter is read after the loop" and "a compare reads the step". It
+      also keeps `deqp_loops2_vs_wh_dyn_unconditional_continue` unsplit, as
+      Mesa leaves it.
+  - The split runs before the latch's pair `vec2`s are placed. Its step
+    then stands after the body's last store, as a `for`'s step does, so the
+    `vec2`s keep Mesa's order (`res.zw`'s first). The prototype's `<=` at
+    the "moves one on" test (item 4) gave this order for this loop. It also
+    broke five kept-jump references (`deqp_vsloop_do_uni_double_continue`,
+    `deqp_loops2_vs_do_*_conditional_{body,continue}`,
+    `deqp_vsloop2_do_dyn_double_continue`), so it is not taken.
+- **`sequence`: not taken.** With item 3 (the second loop entering on the
+  first loop's fp16 pairs), the three `deqp_vsloop3_*_sequence` compile.
+  Their `vs.varying` still differs from Mesa's beyond the cap's 3 words:
+  38/33, 39/32 and 45/38 words, ours/Mesa. The cases are:
+  - the register copies between the two loops;
+  - `while`'s `i + 1` before the compare;
+  - the `do_while` exit's `MKVEC.v2i16` where Mesa has `MOV.i32`.
+
+  They stay refused and pinned with `LOOP_VERTEX`, as do
+  `deqp_loops2_vs_*_sequence` (LP7).
+
+For criterion c4, the 6 `function_call_inout` cases leave the VS loop
+refusal. The 6 `sequence` cases remain.

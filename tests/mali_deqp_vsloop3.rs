@@ -13,6 +13,12 @@
 //! `refusals_pinned` runs now and holds each refusal's exact text, so a
 //! lowering must move its pin.
 //!
+//! `lower-vsloop3` takes `function_call_inout` (all three here, Mesa's words
+//! with the kept-loop cap's): the inlined `inout` parameter's widened lanes
+//! go back into the carried fp16 pair unchanged, and `while (i++ < n)`'s
+//! counter is split as `opt_split_alu_of_phi` splits it. `sequence` stays
+//! refused (the note's section 5).
+//!
 //! Neither shape is in the 196 VS loop cases of
 //! `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055/refusals.tsv`: at
 //! `8ff01055` all 12 cases (`loops.{for,while,do_while}_{uniform,dynamic}_iterations.{sequence,function_call_inout}_vertex`,
@@ -45,19 +51,26 @@ mod mali_ref;
 /// `MaliError::LoopVertex`.
 const LOOP_VERTEX: &str = "a loop in a vertex shader";
 
-/// The references the vertex walk makes byte-equal. None yet.
-const MATCHED: &[&str] = &[];
+/// The references the vertex walk lowers (plan #402 `lower-vsloop3`, nir.rs
+/// `vs_kept_end`'s `inout` copy-back and `vs_split_alu_of_phi`): each with
+/// the words of its `vs.varying`, ours and Mesa's. Ours are Mesa's
+/// instructions in Mesa's order with the kept-loop cap's 3 words, compared
+/// word by word in the unit tests
+/// `deqp_vsloop3_<name>_is_mesa_26_2_1_with_the_loop_cap`
+/// (src/shaderc/online/mali/tests.rs, `CapEdit`).
+const MATCHED: &[(&str, usize, usize)] = &[
+    ("do_dyn_function_call_inout", 32, 29),
+    ("for_dyn_function_call_inout", 32, 29),
+    ("wh_uni_function_call_inout", 30, 27),
+];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
-const REFUSED: &[(&str, &str)] = &[
-    ("do_dyn_function_call_inout", LOOP_VERTEX),
-    ("do_uni_sequence", LOOP_VERTEX),
-    ("for_dyn_function_call_inout", LOOP_VERTEX),
-    ("for_uni_sequence", LOOP_VERTEX),
-    ("wh_dyn_sequence", LOOP_VERTEX),
-    ("wh_uni_function_call_inout", LOOP_VERTEX),
-];
+/// The three `sequence` ones are left: taking the first loop's fp16 pairs
+/// into the second loop makes them compile, but with words that differ from
+/// Mesa's beyond the cap (`docs/notes/mali-deqp-vsloop3.md` section 5).
+const REFUSED: &[(&str, &str)] =
+    &[("do_uni_sequence", LOOP_VERTEX), ("for_uni_sequence", LOOP_VERTEX), ("wh_dyn_sequence", LOOP_VERTEX)];
 
 #[test]
 fn refusals_pinned() {
@@ -71,7 +84,7 @@ fn refusals_pinned() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().map(|(n, _, _)| *n)).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsloop3_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -79,6 +92,28 @@ fn refusals_pinned() {
         .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop3_{name}"), text))
         .collect();
     assert!(changed.is_empty(), "{}", changed.join("\n"));
+}
+
+/// Each of [`MATCHED`] compiles, and its `vs.varying` is the one region
+/// that differs from Mesa's, by the cap's words.
+#[test]
+fn matched() {
+    let mut moved = Vec::new();
+    for &(name, ours, mesa) in MATCHED {
+        let full = format!("deqp_vsloop3_{name}");
+        let r = mali_ref::Reference::load(&full);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(p) => {
+                let d = mali_ref::differences(&r, &p);
+                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                if d.len() != 1 || !d[0].starts_with(&want) {
+                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                }
+            }
+            Err(e) => moved.push(format!("{full}: refused with: {e}")),
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
 #[test]
@@ -97,22 +132,4 @@ fn wh_dyn_sequence() {
 #[ignore = "refused: a loop in a vertex shader (two uniform-bound `do_while` loops in sequence on one counter), the sequence lowering of mali-deqp-vsloop3.md"]
 fn do_uni_sequence() {
     mali_ref::assert_matches("deqp_vsloop3_do_uni_sequence");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `for` whose body is an inlined `inout` call), the inout lowering of mali-deqp-vsloop3.md"]
-fn for_dyn_function_call_inout() {
-    mali_ref::assert_matches("deqp_vsloop3_for_dyn_function_call_inout");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a uniform-bound `while` whose body is an inlined `inout` call), the inout lowering of mali-deqp-vsloop3.md"]
-fn wh_uni_function_call_inout() {
-    mali_ref::assert_matches("deqp_vsloop3_wh_uni_function_call_inout");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (a divergent `do_while` whose body is an inlined `inout` call), the inout lowering of mali-deqp-vsloop3.md"]
-fn do_dyn_function_call_inout() {
-    mali_ref::assert_matches("deqp_vsloop3_do_dyn_function_call_inout");
 }

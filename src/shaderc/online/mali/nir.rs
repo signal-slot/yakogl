@@ -7310,8 +7310,14 @@ fn vs_kept_head(vs: &mut Nir<'_>, s: &mut KeptLoop, c: Val, locals: &[[Val; 4]; 
 /// values (the latch's), the exit block follows, entered by the head
 /// test's `break` alone, with the locals there. A load or look-up first
 /// made in the loop (its node would stand in a block the exit does not
-/// follow) has no reference.
-fn vs_kept_end(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_LOCALS]) -> Result<(), MaliError> {
+/// follow) has no reference. `split`: the loop has no jumps, so its header
+/// has two predecessors ([`vs_split_alu_of_phi`]).
+fn vs_kept_end(
+    vs: &mut Nir<'_>,
+    s: &mut KeptLoop,
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    split: bool,
+) -> Result<(), MaliError> {
     if s.next == Val::Undef {
         return Err(MaliError::LoopVertex);
     }
@@ -7323,6 +7329,24 @@ fn vs_kept_end(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_L
         }
     }
     let latch = vs.cur;
+    for &(id, l, c) in &s.phis[..s.nphi] {
+        if c & VS_PAIR != 0 {
+            continue;
+        }
+        let v = locals[l as usize][c as usize];
+        /* a lane the body leaves as it found it (`nir_opt_remove_phis`) */
+        if v == Val::Lane(id, 0) || v == Val::Undef {
+            return Err(MaliError::LoopVertex);
+        }
+        vs.nodes[id as usize].src[1] = v;
+    }
+    vs.nodes[s.cap_phi as usize].src[1] = s.next;
+    /* before the pairs' `vec2`s: the split's step stands after the
+     * body's last store, as a `for`'s step does, so the `vec2`s go before
+     * it (deqp_vsloop3_wh_uni_function_call_inout) */
+    if split {
+        vs_split_alu_of_phi(vs, s, latch, locals)?;
+    }
     /* a pair's `vec2` at the latch, the later pair's first
      * (deqp_loops_vs_for_uni: `MKVEC.v2i16 r1, r3.h1, r0.h0` of `res.zw`
      * before `res.xy`'s, as the fragment walk's `walk_kept_loop`) */
@@ -7331,7 +7355,22 @@ fn vs_kept_end(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_L
             continue;
         }
         let c = usize::from(c & !VS_PAIR);
-        let (v0, v1) = (locals[l as usize][c], locals[l as usize][c + 1]);
+        /* a lane a highp local took from the pair and gave back unchanged
+         * (an inlined `inout` parameter, deqp_vsloop3_*_function_call_inout's
+         * `coords = coords.yzwx`): `f2f16(f2f32(x))` is `x` for an fp16 `x`
+         * (nir_opt_algebraic.py), so the pair takes `x` */
+        let unwiden = |v: Val| match v {
+            Val::Lane(n, 0) => match vs.nodes[n as usize] {
+                NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, Val::Undef, Val::Undef], bits: 32, width: 1 }
+                    if vs_is_f16(vs, x) =>
+                {
+                    x
+                }
+                _ => v,
+            },
+            _ => v,
+        };
+        let (v0, v1) = (unwiden(locals[l as usize][c]), unwiden(locals[l as usize][c + 1]));
         if (v0, v1) == (Val::Lane(id, 0), Val::Lane(id, 1)) || !vs_is_f16(vs, v0) || !vs_is_f16(vs, v1) {
             return Err(MaliError::LoopVertex);
         }
@@ -7346,18 +7385,6 @@ fn vs_kept_end(vs: &mut Nir<'_>, s: &mut KeptLoop, locals: &mut [[Val; 4]; MAX_L
             }
         }
     }
-    for &(id, l, c) in &s.phis[..s.nphi] {
-        if c & VS_PAIR != 0 {
-            continue;
-        }
-        let v = locals[l as usize][c as usize];
-        /* a lane the body leaves as it found it (`nir_opt_remove_phis`) */
-        if v == Val::Lane(id, 0) || v == Val::Undef {
-            return Err(MaliError::LoopVertex);
-        }
-        vs.nodes[id as usize].src[1] = v;
-    }
-    vs.nodes[s.cap_phi as usize].src[1] = s.next;
     let exit = vs.new_block(s.brk)?;
     vs.cur = exit;
     *locals = s.brk_locals;
@@ -7763,6 +7790,106 @@ fn vs_jloop_kept(m: &Module<'_>, steps: &[Step], k: usize, body: ir::Range, loca
         }
     });
     !super::nir_fs::ir_folds(m, cond.val, &l, 0)
+}
+
+/// `opt_split_alu_of_phi` (nir_opt_if.c) on kept loop `s` at its latch:
+/// an integer `iadd` in the header of a 32-bit phi and a constant, whose
+/// value on entry folds, becomes a phi of its own: that constant from the
+/// pre-header, and the `iadd` of the phi's latch value at the end of the
+/// latch. Every reader of the header's `iadd` reads the new phi, which
+/// stands after the header's phis. The `while (i++ < n)` counter
+/// (deqp_vsloop3_wh_uni_function_call_inout: `IADD_IMM.i32.reconverge r3,
+/// 0x0, #0x1` in the pre-header, `IADD_IMM.i32 r3, r5, #0x1` and `MOV.i32
+/// r2, r5^` in the latch). The pass counter's own step is not split (Mesa
+/// has no pass counter); a compare, a conversion or a `mov` never is.
+///
+/// Mesa splits nothing when the continue block, our `latch`, holds no work
+/// (`nir_block_contains_work`: only `vec`s and `mov`s, nir_opt_if.c:400-405,
+/// so as not to fight `opt_loop_peel_initial_break`): the `res = res.yzwx`
+/// body (deqp_loops2_vs_wh_dyn_unconditional_continue, the first loop of
+/// deqp_vsloop3_wh_dyn_sequence) and a `do_while`'s empty block after its
+/// test (deqp_vsloop3_do_dyn_function_call_inout). The inlined `inout`
+/// call's work is its parameter's `f2f32` (the highp parameter, before
+/// nir_opt_algebraic folds `f2f16(f2f32(x))`). A loop with a `continue`
+/// (a header of more than two predecessors) is never split: the caller
+/// passes only the jump-free kept loop.
+fn vs_split_alu_of_phi(
+    vs: &mut Nir<'_>,
+    s: &mut KeptLoop,
+    latch: u8,
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+) -> Result<(), MaliError> {
+    let work = (s.first..vs.n).any(|j| {
+        vs.block[j] == latch
+            && !matches!(vs.nodes[j].kind, Kind::Phi | Kind::Alu(Alu::Vec2))
+            && Val::Lane(j as u16, 0) != s.next
+    });
+    if !work {
+        return Ok(());
+    }
+    let phi_of = |vs: &Nir<'_>, v: Val| -> Option<u16> {
+        let Val::Lane(n, 0) = v else { return None };
+        s.phis[..s.nphi]
+            .iter()
+            .find(|p| p.0 == n && p.2 & VS_PAIR == 0)
+            .map(|p| p.0)
+            .filter(|&n| vs.nodes[n as usize].bits == 32 && vs.nodes[n as usize].width == 1)
+    };
+    let mut k = 0;
+    while k < vs.len {
+        let id = vs.order[k];
+        k += 1;
+        if usize::from(id) < s.first || vs.block[id as usize] != s.header || Val::Lane(id, 0) == s.next {
+            continue;
+        }
+        let nd = vs.nodes[id as usize];
+        let NirNode { kind: Kind::Alu(Alu::Iadd), src: [a, b, _], bits: 32, width: 1 } = nd else { continue };
+        let (Some(p), Val::Const(c)) = (phi_of(vs, a), b) else { continue };
+        let Val::Const(init) = vs.nodes[p as usize].src[0] else { continue };
+        let latch_v = vs.nodes[p as usize].src[1];
+        let prev = Val::Const(init.wrapping_add(c));
+        /* the copy at the end of the latch, then the phi after the header's */
+        let copy =
+            vs.push_node(NirNode { kind: Kind::Alu(Alu::Iadd), src: [latch_v, b, Val::Undef], bits: 32, width: 1 })?;
+        let last_phi = (0..vs.len)
+            .filter(|&j| {
+                vs.block[vs.order[j] as usize] == s.header && matches!(vs.nodes[vs.order[j] as usize].kind, Kind::Phi)
+            })
+            .max()
+            .ok_or(MaliError::Defect(Defect::IrIndex))?;
+        let np = vs.insert_before(
+            last_phi + 1,
+            NirNode { kind: Kind::Phi, src: [prev, Val::Lane(copy, 0), Val::Undef], bits: 32, width: 1 },
+        )?;
+        vs.block[np as usize] = s.header;
+        if last_phi + 1 < k {
+            k += 1;
+        }
+        /* the body's places move one on */
+        for q in s.pair_at[..s.npair].iter_mut().filter(|q| q.1 != u16::MAX && usize::from(q.1) > last_phi) {
+            q.1 += 1;
+        }
+        /* `nir_def_replace`: every reader of the `iadd` reads the phi */
+        let (from, to) = (Val::Lane(id, 0), Val::Lane(np, 0));
+        for j in 0..vs.n {
+            if j == usize::from(np) {
+                continue;
+            }
+            for x in vs.nodes[j].src.iter_mut() {
+                if *x == from {
+                    *x = to;
+                }
+            }
+        }
+        for l in locals.iter_mut().chain(s.brk_locals.iter_mut()) {
+            for x in l.iter_mut() {
+                if *x == from {
+                    *x = to;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The IR values an invariant output reads, one flag per value: glsl's
@@ -8264,7 +8391,7 @@ fn walk<'s>(
                     continue;
                 }
                 vs_kj_flush(&mut vs, s, j)?;
-                vs_kept_end(&mut vs, s, &mut w.locals)?;
+                vs_kept_end(&mut vs, s, &mut w.locals, false)?;
                 kept_loop = None;
                 lp = VsLoop::None;
                 kj = None;
@@ -8316,7 +8443,7 @@ fn walk<'s>(
                     }
                     VsLoop::Kept => {
                         let mut s = kept_loop.take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        vs_kept_end(&mut vs, &mut s, &mut w.locals)?;
+                        vs_kept_end(&mut vs, &mut s, &mut w.locals, true)?;
                         lp = VsLoop::None;
                     }
                     VsLoop::None => return Err(MaliError::Defect(Defect::IrIndex)),
