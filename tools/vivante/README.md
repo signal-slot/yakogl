@@ -764,12 +764,13 @@ comparison against `testdata/hwdb-compare-st-6205.txt`, and the signature of
 modes 1, 8 and 15 on the two shim rows. Exit 0 pass, 1 mismatch, 2 gap (no
 tree: the check was not run), 64 usage. `gate_st_selftest.sh` checks the
 script without a tree. The gate (`tools/check.sh`, Vivante scope) runs it and
-`gate_st_tree_selftest.sh`, which runs both checks on a real tree:
+`gate_st_tree_selftest.sh`, which runs both checks, and `gate_st_table.sh`
+below, on a real tree:
 `MESA_ETNA_TREE` when it is set, or the layout's tree when
 `tools/cts/deps-env.sh --present` finds it complete. Without either, it runs
 `mesa-etna-build.sh` under the dependency layout first (about 10 minutes with
 2 jobs, once per machine; a no-op once the tree matches the checkout's inputs).
-A tree that cannot be made, or that `gate_st.sh` finds incomplete (exit 2),
+A tree that cannot be made, or that a check finds incomplete (exit 2),
 fails that row, and so does a step past its bound: the build
 `GATE_ST_TREE_BUILD_TIMEOUT` seconds (default 5400), each check
 `GATE_ST_TREE_CHECK_TIMEOUT` (default 900); the downloads of
@@ -792,7 +793,11 @@ missing: the check was not run, and a gap is never a pass; 64 usage.
 gap cases (no tree, a missing directory, a tree without the tool, a
 non-executable `ETNA_SHC`, a missing `glslangValidator`), a match, a mismatch
 that names its rows, a generator crash (exit 1, neither a pass nor a gap), the
-usage exit, and `bash -n` of the scripts.
+usage exit, and `bash -n` of the scripts. On a real tree the check runs in
+`gate_st_tree_selftest.sh`'s row, after `hwdb` and `golden` and against the
+tree's own `etna_shc` (the script unsets `ETNA_SHC`). That row is in the
+Vivante scope and the table scopes as pvr, so a pull request that edits only
+the table does not reach it; the nightly run on main does.
 
 To get a Mesa 26.2.1 tree with `etna_shc` and the cs-golden drm-shim build:
 `tools/vivante/mesa-etna-build.sh [--tarball <mesa-26.2.1.tar.xz>] [<dir>]`.

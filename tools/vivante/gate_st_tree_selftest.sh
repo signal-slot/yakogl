@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# gate_st_tree_selftest.sh - the two checks of tools/vivante/gate_st.sh, hwdb
-# and golden, on a real Mesa 26.2.1 etnaviv tree: the STM32MP257F's GPU row
-# (model 0x8000, revision 0x6205; issues #7, #1281). Host only, no board.
+# gate_st_tree_selftest.sh - the three host checks of the STM32MP257F's GPU
+# row (model 0x8000, revision 0x6205; issues #7, #1281) on a real Mesa 26.2.1
+# etnaviv tree: the two of tools/vivante/gate_st.sh, hwdb and golden, and
+# tools/vivante/gate_st_table.sh, the ST shader table
+# (tests/reference/vivante_blobs_st.rs) against the tree's etna_shc. Host
+# only, no board.
 #
 #   tools/vivante/gate_st_tree_selftest.sh
 #
@@ -31,15 +34,20 @@
 # of the gate (a change of check.sh reaches all of them): two pull requests
 # that did so (#16004, #17045) did not finish within their limits, and a third
 # (#17468) that also edited two files of the tools scope (251 more rows) did
-# not either.
+# not either. The shader-table check is here for the same reason (#22779
+# gave it and the two above rows of their own in check.sh and did not pass).
+# What that costs: the table scopes as pvr, so a pull request that edits only
+# tests/reference/vivante_blobs_st.rs does not reach this row; the nightly
+# run on main, which runs every row, does.
 #
-# Prints "N ok, M failed" and exits 0 only if both checks passed. A tree that
-# cannot be made, or that gate_st.sh finds incomplete (its exit 2, a gap), is
-# a failure here, never a pass.
+# Prints "N ok, M failed" and exits 0 only if the three checks passed. A tree
+# that cannot be made, or that a check finds incomplete (its exit 2, a gap:
+# for the table also a missing glslangValidator), is a failure here, never a
+# pass.
 
 set -u
 export LC_ALL=C
-unset MESA_ETNA_BUILD GATE_ST_WANT_FILE
+unset MESA_ETNA_BUILD GATE_ST_WANT_FILE ETNA_SHC GATE_ST_TABLE_GEN
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -105,4 +113,15 @@ for sub in hwdb golden; do
 	*) fail "gate_st.sh $sub on $tree exited $status" ;;
 	esac
 done
+
+# The ST shader table against the tree's own etna_shc (ETNA_SHC and
+# GATE_ST_TABLE_GEN are unset above: either would replace what is checked).
+status=0
+MESA_ETNA_TREE=$tree timeout -k 30 "$CHECK_TIMEOUT" "$HERE/gate_st_table.sh" || status=$?
+case $status in
+0) pass "gate_st_table.sh on $tree" ;;
+124 | 137) fail "gate_st_table.sh on $tree did not finish within ${CHECK_TIMEOUT}s" ;;
+2) fail "gate_st_table.sh: the tree $tree has no etna_shc, or glslangValidator is missing (its gap line is above); the check was not run" ;;
+*) fail "gate_st_table.sh on $tree exited $status" ;;
+esac
 finish
