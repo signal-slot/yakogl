@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! PowerVR: a slice of a 3D texture rendered into through a framebuffer
 //! (glFramebufferTextureLayer) is the slice a `sampler3D` then reads, on the
-//! grid of slices (`pvr_native_3d` 0, the default) and on the TPU's own
-//! volume (`pvr_native_3d` 1), for a float format (RGBA8) and an R/RG
+//! grid of slices (`pvr_native_3d` 0) and on the TPU's own volume
+//! (`pvr_native_3d` 1, the default), for a float format (RGBA8) and an R/RG
 //! integer one (RG16I). This is the host test of docs/es3/fbo-fix-designs.md
 //! sections 4 and 5, the AM62P's 24 dEQP-GLES3 fbo.color.tex3d.* fails
 //! (docs/es3/am62p-gles3-notpass.tsv).
@@ -640,7 +640,7 @@ fn grid_lookup(desc: &[u32], layers: u32, c: [f32; 3]) -> ([u32; 4], u8) {
 
 /* ---------------------------------------------------------- the tests -- */
 
-/// (a) The grid of slices, the switch off (its default): each slice renders
+/// (a) The grid of slices, the switch off (the default is on): each slice renders
 /// at its grid cell at the grid's pitch, reads back as drawn, and the
 /// sampling bind and descriptor are the grid's.
 fn grid_arm(fm: &Fmt) {

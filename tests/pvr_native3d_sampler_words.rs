@@ -10,14 +10,15 @@
 //! the PowerVR's own descriptor builder (`pvr::backend::texture_descriptor`,
 //! what `pvr_backend_draw` packs for the same bind).
 //!
-//! - The switch as it boots (`pvr_native_3d`, `PVR_NATIVE_3D_DEFAULT`): OFF.
+//! - The switch off (`pvr_set_native_3d(0)`, a board's
+//!   `CONFIG_DEQP_PVR_NATIVE_3D=0`, the host's `YAKOGL_PVR_NATIVE_3D=0`).
 //!   The draw binds the grid of slices (GLES_TEXTYPE_3D), one level; the
 //!   descriptor is not a TEXTYPE_3D image, its third address mode is
 //!   CLAMP_TO_EDGE whatever WRAP_R says, and BASE_LEVEL, MAX_LEVEL, MIN_LOD
-//!   and MAX_LOD reach no word. This is the path #1285's note describes, and
-//!   it is still what a build that does not set the switch runs.
-//! - The switch on (`pvr_set_native_3d(1)`, a board's
-//!   `CONFIG_DEQP_PVR_NATIVE_3D`, the host's `YAKOGL_PVR_NATIVE_3D=1`): the
+//!   and MAX_LOD reach no word. This is the path #1285's note describes.
+//! - The switch on, as it boots (`pvr_native_3d`, `PVR_NATIVE_3D_DEFAULT`
+//!   1; `pvr_set_native_3d(1)`, a board's `CONFIG_DEQP_PVR_NATIVE_3D` -1 or
+//!   1, the host's `YAKOGL_PVR_NATIVE_3D=1`): the
 //!   draw binds the twiddled copy (GLES_TEXTYPE_3D_TWIDDLED); IMAGE_WORD0's
 //!   textype is 3D with the base level's size, IMAGE_WORD1 has its depth and
 //!   the levels from BASE_LEVEL capped by MAX_LEVEL, and SAMPLER_WORD0 has
@@ -350,18 +351,39 @@ fn addrmodes(w: &[u32]) -> (u64, u64, u64) {
     ((s >> 41) & 7, (s >> 44) & 7, (s >> 56) & 7)
 }
 
-/// The switch boots OFF, and a program compiled so samples the volume as
-/// the grid of slices: one level of a non-3D image, CLAMP_TO_EDGE on the
-/// third axis for every WRAP_R, and the same words whatever BASE_LEVEL,
-/// MAX_LEVEL, MIN_LOD and MAX_LOD say. Native 3D is NOT the default at this
-/// commit (#1285: a board image samples natively only when it sets the
-/// switch, `CONFIG_DEQP_PVR_NATIVE_3D`). When the default is turned on this
-/// test is the one to change.
+/// The switch boots ON: a program compiled at the default samples the
+/// TPU's own 3D texture, the twiddled copy, with WRAP_R in the sampler's
+/// third address mode. A board image that leaves
+/// `CONFIG_DEQP_PVR_NATIVE_3D` at -1 runs this path.
 #[test]
-fn the_default_is_the_grid_of_slices_without_wrap_r_or_a_level_range() {
+fn the_default_is_the_native_3d_texture() {
     let _g = context();
-    assert_eq!(PVR_NATIVE_3D_DEFAULT, 0, "pvr_native_3d boots off");
+    assert_eq!(PVR_NATIVE_3D_DEFAULT, 1, "pvr_native_3d boots on");
     pvr_set_native_3d(PVR_NATIVE_3D_DEFAULT);
+    let p = volume_program();
+    let tex = volume();
+    parami(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    parami(GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT);
+    parami(GL_TEXTURE_WRAP_R, GL_REPEAT);
+    let (b, w) = draw(p);
+    assert_eq!(b.type_, GLES_TEXTYPE_3D_TWIDDLED, "the twiddled copy, not the grid");
+    assert_eq!(textype(&w), TEXTYPE_3D, "IMAGE_WORD0.textype 3D");
+    assert_eq!(addrmodes(&w), (ADDRMODE_CLAMP_TO_EDGE, ADDRMODE_FLIP, ADDRMODE_REPEAT));
+    assert_eq!(levels(&w), (5, 1, 0), "the whole chain");
+    done(p, tex);
+}
+
+/// The switch off: a program compiled so samples the volume as the grid of
+/// slices: one level of a non-3D image, CLAMP_TO_EDGE on the third axis for
+/// every WRAP_R, and the same words whatever BASE_LEVEL, MAX_LEVEL, MIN_LOD
+/// and MAX_LOD say.
+#[test]
+fn off_is_the_grid_of_slices_without_wrap_r_or_a_level_range() {
+    let _g = context();
+    with_native_3d(false, off_grid_of_slices);
+}
+
+fn off_grid_of_slices() {
     let p = volume_program();
     let tex = volume();
     parami(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

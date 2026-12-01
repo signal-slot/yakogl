@@ -255,7 +255,7 @@ checks dEQP's three "with lod base" rows for sampler2D and isampler2D.
 
 ### 4.4 V-WRAP (19), V-MIP (67), V-FETCH (8), TS-3D (8): one fix, the native 3D default
 
-**Cause (unchanged at the default).** A 3D texture is a grid of slices
+**Cause (the grid, `pvr_set_native_3d(0)`; the default before the flip).** A 3D texture is a grid of slices
 sampled as one 2D image (`docs/notes/pvr-3d-native.md`, "The defect"):
 
 - Look-ups (`src/shaderc/online/powervr/select.rs:1678-1760`, `vol_uv` `:4434`) mix the two slices
@@ -299,7 +299,7 @@ sampled as one 2D image (`docs/notes/pvr-3d-native.md`, "The defect"):
   record sets bit 2, with `mip_levels` from `native_vol::sampled_levels`
   (7 for dEQP's `tex3DMipmap*`, 1 for `tex3DFixed`).
 
-**Fix design.**
+**Fix design** (done: the default is on, `PVR_NATIVE_3D_DEFAULT` is 1).
 
 1. Set `PVR_NATIVE_3D_DEFAULT` to 1 (`src/shaderc/mod.rs:342`).
 2. Update its doc comment (`:329-337`, "default OFF until a board run says
