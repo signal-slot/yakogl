@@ -807,3 +807,44 @@ shader after every NIR pass with the pass's name (in `<out>.stdout`).
   mat4, mat4_mat2, the cube sampler, `uniform_api.random`) go through the
   same code. Their chains are longer (`compare_mat3` is three `compare_vec3`
   products), so a reference is still needed before claiming them.
+
+### 8.2 The 32-bit compares (`lower-mixprec-cmp32`)
+
+Item `lower-mixprec-cmp32` (plan #377), 2026-12-01, on the integration tip
+95f312f6. Host only. It was to apply spike-mixprec-rest4's patch: three
+hunks in `nir_fs.rs` and four test files. The patch was already on the tip
+when the item ran. Plan #402's lower-mixprec3 had landed the same work as
+a263c846, so this item adds no code:
+
+- **Highp compare arm** (`walk_nodes`, the mediump `Flt`/`Fle`/`Feq` arm).
+  A compare whose operands are highp varying lanes (`Fs::hp_lane`) or
+  constants is built with `Fs::op32` on the raw lanes, `FCMP_OR.f32`. It
+  does not go through `fp16_operand`, so the shader is not marked mixed.
+- **`grafted_locals`**: a vector local assigned a whole swizzle of a varying
+  (`varying_swizzle`) is grafted, as well as a single lane.
+- **`swapped_compares`**: a vector `Flt`/`Fle` of two such locals swaps its
+  two varying loads' keys. Mesa loads the first NIR source first
+  (`gt_vec2`, `le_vec2`).
+- **Pins**: `mixprec4` all six byte-equal, `mixprec3` `hp_bvec4`, `mixcol`
+  `hp_bool` (`MATCHED`), and `irindex` `load_vec3_cmp` (`LOWERED`). None is
+  ignored.
+- **Order against later lowerings.** The finished results that have not
+  landed yet (lower-train-4 44a7496c, lower-dynwrite 5bb5da83, lower-vsloop2
+  cab59ff3, mali-train-4 bd2786aa) do not change `grafted_locals`,
+  `swapped_compares` or `order_keys`. Only lower-train-4 touches `nir_fs.rs`,
+  in `vectorise` and `select`. The grafting rule therefore reorders nothing
+  those results add.
+- **Checks** (`host-test,gpu-mali,shaderc-online,no-shader-table`,
+  `--no-fail-fast`):
+  - 93 of the 94 `tests/mali_deqp_*.rs` binaries pass. The one that fails
+    is `mali_deqp_intvalvs` `refusals_pinned`: `rnd75` now stops at "a
+    gl_FragColor lane other than the varying's own lane or a constant".
+    That pin is plan #402's repin-intvalvs (7d6f5d4f), which has not landed
+    yet. It is not part of this family.
+  - `mali_glmark2_corpus` passes against the corpus `run.sh` made from
+    glmark2 22c527cb: 69 shaders, 57 compiled, 24 of 33 scenes
+    compile-clean. `tests/fixtures/mali_glmark2_verdicts.txt` does not move.
+- **Left in `MixedPrecision`:** `mixprec2` ×10; `mixcol` `hp_param`,
+  `hp_seq` and `int_uniform_struct` (highp arithmetic, out-params and struct
+  members meeting mediump; docs/notes/mali-mixprec2-lowering.md); and
+  `irindex` `sqrt_op_value`.
