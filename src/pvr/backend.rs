@@ -7117,6 +7117,10 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
             );
             w[10] = w1[0];
             w[11] = w1[1];
+            /* the gather sampler's SAMPLER_WORD1 is a copy of this one
+             * (`tex_desc_gather`, Mesa's memcpy) */
+            w[18] = w1[0];
+            w[19] = w1[1];
         }
         return;
     }
@@ -7165,8 +7169,7 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         }
         /* the sampler's w axis is not used: the layer is an address, not a
          * coordinate (section 3.4) */
-        let smp = tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
-        tex_desc_gather(w, smp);
+        tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
         return;
     }
     if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
@@ -7276,14 +7279,9 @@ fn tex_lod_clamp(lod: f32) -> u32 {
 /// the same way (a LOD at most 0 magnifies). Mesa packs a Vulkan
 /// sampler's minLod and maxLod into the same two fields.
 ///
-/// Returns SAMPLER_WORD0 as packed into dwords 8 and 9, for
-/// [`tex_desc_gather`].
-fn tex_desc_sampler_lod(
-    w: &mut [u32],
-    t: &GlesTextureBind,
-    levels: u32,
-    lod: Option<(f32, f32)>,
-) -> csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
+/// Also writes the gather sampler of dwords 16..19 from the same words
+/// ([`tex_desc_gather`]), which every PCF gather reads.
+fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Option<(f32, f32)>) {
     w[12] = t.compare_op as u32;
     w[13] = shadow_filter_word(t, levels);
     let filter =
@@ -7334,7 +7332,7 @@ fn tex_desc_sampler_lod(
     let w0 = csb_pack!(ROGUE_TEXSTATE_SAMPLER_WORD0_pack, 2, smp);
     w[8] = w0[0];
     w[9] = w0[1];
-    smp
+    tex_desc_gather(w, smp);
 }
 
 /// The gather sampler of a descriptor, dwords 16..19 (Mesa's
@@ -7348,10 +7346,14 @@ fn tex_desc_sampler_lod(
 /// A PCF gather replaces the level and wants the raw 2x2 footprint at that
 /// one level whatever the bind's filters are: through the sampler's own
 /// words a `*_MIPMAP_*` bind hands the TPU its mipmap filter and POINT
-/// filters with the gather (docs/notes/pvr-pcf.md). Written for the native
-/// 2D array, whose mipmap PCF faulted on the AM62P (texture.shadow
-/// 2d_array linear_mipmap_*, pixel case PM1); every other texture type
-/// leaves the four dwords 0, as before.
+/// filters with the gather (docs/notes/pvr-pcf.md,
+/// docs/notes/pvr-shadow-es3.md section 4: G-POINT and G-MIP, the 2D and
+/// cube `*_MIPMAP_*` texture.shadow fails on the AM62P; the native 2D
+/// array's mipmap PCF faulted there, pixel case PM1). Written for every
+/// texture type, as every gather reads it (chain.rs
+/// `GATHER_SAMPLER_DWORD`). A cube's SAMPLER_WORD1 under `REPORT_ES2`
+/// (`cemedge_dontfilter`) is written after this, into 10..11 and 18..19
+/// both.
 fn tex_desc_gather(w: &mut [u32], smp: csb::ROGUE_TEXSTATE_SAMPLER_WORD0) {
     let g0 = csb_pack!(
         ROGUE_TEXSTATE_SAMPLER_WORD0_pack,
@@ -9207,8 +9209,8 @@ fn stage_sampler_count(sh: Option<&ShcShader>) -> u32 {
 /// texture directly, with no uniform reflection). Each slot gets the named
 /// texture for its binding, or a 1x1 black texture (the zeroed border page)
 /// so a stray sample never faults. Descriptor words: image 0..3, image meta
-/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19 (the
-/// native 2D array's, [`tex_desc_gather`]; 0 otherwise).
+/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19
+/// ([`tex_desc_gather`]).
 fn build_desc_block(
     b: &mut Backend,
     sh: Option<&ShcShader>,
