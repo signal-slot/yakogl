@@ -262,6 +262,12 @@ path_scopes() {
   # it decides which test targets the whole-suite rows build (cargo_test)
   tools/check_live_tests.py) echo all ;;
   tools/mali/*) echo mali ;;
+  # the HWPerf drain-log decoder and its self-test: the tools scope, where the
+  # loop over tools/check_selftests.py already gives the self-test its row.
+  # The whole directory, so a future script or fixture there reaches the tools
+  # rows and not every row (its README.md stays a docs row: the `*/*.md` arm
+  # comes first).
+  tools/pvr-hwperf/*) echo tools ;;
   tools/osal/*) echo osal ;;
   driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
   driver/rust/* | driver/*) echo drivers ;;
