@@ -1,0 +1,269 @@
+10:52:03 [ 1820.052903] IOCTL failed: 0000000054cac926 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+10:52:04 [ 1821.386571] watchdog: watchdog0: watchdog did not stop!
+10:52:06 [ 1823.074339] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+10:52:06 [ 1823.083797] watchdog: watchdog0: watchdog did not stop!
+10:52:06 [ 1823.185519] failed to disconnect on suspend
+10:52:06 [ 1823.191778] reboot: Restarting system
+10:52:06 �
+10:52:07 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:07 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+10:52:07 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+10:52:07 SPL initial stack usage: 17088 bytes
+10:52:07 Trying to boot from MMC1
+10:52:07 Authentication passed
+10:52:07 Authentication passed
+10:52:07 Authentication passed
+10:52:07 Loading Environment from nowhere... OK
+10:52:07 init_env from device 9 not supported!
+10:52:07 Authentication passed
+10:52:07 Authentication passed
+10:52:07 Starting ATF on ARM64 core...
+10:52:07 
+10:52:07 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+10:52:07 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+10:52:07 
+10:52:07 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:07 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+10:52:07 SPL initial stack usage: 1920 bytes
+10:52:07 HW CFG: 0x00
+10:52:07 Trying to boot from MMC1
+10:52:07 Authentication passed
+10:52:07 Authentication passed
+10:52:09 
+10:52:09 
+10:52:09 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:09 
+10:52:09 SoC:   AM62PX SR1.0 HS-FS
+10:52:09 DRAM:  2 GiB
+10:52:09 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+10:52:09 Core:  161 devices, 34 uclasses, devicetree: separate
+10:52:09 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+10:52:09 Loading Environment from MMC... OK
+10:52:09 In:    serial@2800000
+10:52:09 Out:   serial@2800000
+10:52:09 Err:   serial@2800000
+10:52:09 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+10:52:09 Serial#: 08641335
+10:52:09 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+10:52:09 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+10:52:09 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+10:52:09 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+10:52:09 
+10:52:09 Hit any key to stop autoboot:  0 
+10:52:09 yakogl-netboot: once=pr-regress-off-gltest-0064354da73143ff-1796035900
+10:52:09 Saving Environment to MMC... Writing to MMC(0)... OK
+10:52:09 yakogl-netboot: cleared
+10:52:09 3476896 bytes read in 41 ms (80.9 MiB/s)
+10:52:09 yakogl-netboot: go 0x82000000
+10:52:09 ## Starting application at 0x82000000 ...
+10:52:09 H sample: build tree=5f6eb9239 table=6c5b8a70
+10:52:09 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+10:52:09 board: watchdog armed
+10:52:09 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+10:52:09 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+10:52:09 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+10:52:09 I: DSS rev 0x64040901
+10:52:09 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x84e23d40
+10:52:09 I: TISCI: power domain 237 on
+10:52:09 I: TISCI: power domain 242 on
+10:52:09 I: TISCI: GPU clock 237/3 = 800000000 Hz
+10:52:09 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+10:52:09 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+10:52:09 I: CORE_ID = 0x002400350068031c -> BVNC 192.0.2.0
+10:52:09 I: PowerVR BXS-4-64 MC1 alive (BVNC 192.0.2.0)
+10:52:09 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+10:52:09 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+10:52:09 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+10:52:09 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+10:52:09 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+10:52:09 I: runtime cfg: ActivePMLatency 5 ms
+10:52:09 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+10:52:09 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+10:52:09 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+10:52:09 I: FW boot: firmware_started=0x1 after ~1 ms
+10:52:09 I: GPU bring-up milestone 4 complete (firmware booted)
+10:52:09 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+10:52:09 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+10:52:09 I: D-PHY: 307812500 bit/s per lane, band 5
+10:52:09 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+10:52:10 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+10:52:10 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+10:52:10 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+10:52:10 W: bridge up, video on, IRQ_STAT 0x00, at 276 ms
+10:52:10 W: backlight on at 280 ms
+10:52:10 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+10:52:10 *** Booting Zephyr OS build af17c0c8aa2a ***
+10:52:10 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+10:52:10 Secondary CPU core 1 (MPID:0x1) is up
+10:52:10 Secondary CPU core 2 (MPID:0x2) is up
+10:52:10 Secondary CPU core 3 (MPID:0x3) is up
+10:52:10 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+10:52:10 gl_test: the list 175 (1 cases) on one context
+10:52:10 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+10:52:10 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+10:52:10 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+10:52:10 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+10:52:10 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+10:52:10 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+10:52:10 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+10:52:10 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+10:52:10 I: osal(zephyr): ready (regs=0xfd80000)
+10:52:10 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+10:52:10 I: render: hc dwords: 00000000 03ff03ff 00000088 00000000 00000088 00000000 00000000 00002000 0003f03f 00000100 00000000 00400000 00400000 00000000 00000000 00000000
+10:52:10 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+10:52:10 I: render: hrt[24]: 00000000 00000000 00e8f000 00000080 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00e8b000 00000080 00ea1000 00000080
+10:52:10 I: render: hrt[40]: 00e91000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: HWRT 1024x1024 x1 te_screen=0x0003f03f mtile1=0x00400000 mtile2=0x00400000 isp_mtile=0x00100010 stride=256 rgn=1024 tpc=8192 teaa=0
+10:52:10 W: render: fence 1 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=finish last_posted=1
+10:52:10 I: render: hc dwords: 00000000 03ff03ff 00000088 00000000 00000088 00000000 00000000 00002000 0003f03f 00000100 00000000 00400000 00400000 00000000 00000000 00000000
+10:52:10 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+10:52:10 I: render: hrt[24]: 00000000 00000000 00ea6000 00000080 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ea2000 00000080 00eb8000 00000080
+10:52:10 I: render: hrt[40]: 00ea8000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+10:52:10 I: render: HWRT 1024x1024 x1 te_screen=0x0003f03f mtile1=0x00400000 mtile2=0x00400000 isp_mtile=0x00100010 stride=256 rgn=1024 tpc=8192 teaa=0
+10:52:10 W: render: fence 2 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (2 so far) site=finish last_posted=2
+10:52:10 W: render: fence 3 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (3 so far) site=finish last_posted=3
+10:52:10 W: render: fence 4 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (4 so far) site=finish last_posted=4
+10:52:10 W: render: fence 5 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (5 so far) site=finish last_posted=5
+10:52:10 W: render: fence 6 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (6 so far) site=finish last_posted=6
+10:52:10 W: render: fence 7 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (7 so far) site=finish last_posted=7
+10:52:11 W: render: fence 8 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (8 so far) site=finish last_posted=8
+10:52:13 I: FWCCB: FREELIST_GROW id=1 -> +256 pages (768 listed, 768 in reserve, pool 0/0)
+10:52:13 I: FWCCB: grow ack: KCCB r/w=35/35 after 1 ms; fl cur=768 top=739 ready=0 pending=0 alloc=28/0 base=0xfa00000000 cur_dev=0xfa00003400
+10:52:13 I: FWCCB: UPDATE_STATS element=2 (out of memory) adjust=1 (seen 1)
+10:52:13 I: render: at grow request 1 (sampled when the batch was first read): last submitted 15, last fragment done 14; 1 kicks in flight: 0 with TA done and 3D pending, 1 with TA pending
+10:52:14 gl_test: refusehang: 15 frames, the last of 707 quads asked for a grow: requests 1 (served 1, refused 0), notices 1, re-posts 15, stop 0, partial renders 0
+10:52:14 gl_test: case 175 refusehang: FAIL
+10:52:14 gl_test: all: 1 of 1 cases failed (0 passed; 0 timed out; first failure case 175 at index 0; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 3
+10:52:14 gl_test: done
+10:52:14 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+10:52:14 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 15; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+10:52:14 I: render pool summary: 59200 KiB, bump 18496 KiB now, 18496 KiB high-water; top 4096 KiB now, 11480 KiB high-water
+10:52:14 I: render pool general: free 12 KiB in 2 ranges, largest 8 KiB; 4 reused, 30 bumped, 0 refused; 9 frees (7424 KiB)
+10:52:14 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+10:52:14 I: render pool usc: free 0 KiB in 0 ranges, largest none; 0 reused, 43 bumped, 0 refused; 0 frees (0 KiB)
+10:52:14 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+10:52:14 I: render freelists: 1 grow requests, 1 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+10:52:14 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 1, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+10:52:14 osal(zephyr): ds slots: none allocated, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+10:52:14 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+10:52:14 gl_test: FAILED (rc=-1)
+10:52:14 I: dss stats before hold t=4921 ms: vsyncs 273 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+10:52:34 I: dss stats after hold t=24933 ms: vsyncs 1451 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+10:52:34 I: sample done (-1): resetting the SoC
+10:52:34 �
+10:52:34 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:34 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+10:52:35 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+10:52:35 SPL initial stack usage: 17088 bytes
+10:52:35 Trying to boot from MMC1
+10:52:35 Authentication passed
+10:52:35 Authentication passed
+10:52:35 Authentication passed
+10:52:35 Loading Environment from nowhere... OK
+10:52:35 init_env from device 9 not supported!
+10:52:35 Authentication passed
+10:52:35 Authentication passed
+10:52:35 Starting ATF on ARM64 core...
+10:52:35 
+10:52:35 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+10:52:35 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+10:52:35 
+10:52:35 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:35 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+10:52:35 SPL initial stack usage: 1920 bytes
+10:52:35 HW CFG: 0x00
+10:52:35 Trying to boot from MMC1
+10:52:35 Authentication passed
+10:52:35 Authentication passed
+10:52:37 
+10:52:37 
+10:52:37 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+10:52:37 
+10:52:37 SoC:   AM62PX SR1.0 HS-FS
+10:52:37 DRAM:  2 GiB
+10:52:37 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+10:52:37 Core:  161 devices, 34 uclasses, devicetree: separate
+10:52:37 MMC:   mmc@fa10000: 0, mmc@fa00000: 1
+10:52:37 Loading Environment from MMC... OK
+10:52:37 In:    serial@2800000
+10:52:37 Out:   serial@2800000
+10:52:37 Err:   serial@2800000
+10:52:37 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+10:52:37 Serial#: 08641335
+10:52:37 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+10:52:37 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+10:52:37 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for mdio@f00: addr 7
+10:52:37 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+10:52:37 
+10:52:37 Hit any key to stop autoboot:  0 
+10:52:37 6188160 bytes read in 55 ms (107.3 MiB/s)
+10:52:37 288 bytes read in 20 ms (13.7 KiB/s)
+10:52:37 Failed to load '/safeui/zephyr_a53.bin'
+10:52:37 SafeUI images not found, booting Linux
+10:52:37 7[r[999;999H[6n8MMC: no card present
+10:52:37 No EFI system partition
+10:52:37 No EFI system partition
+10:52:37 Failed to persist EFI variables
+10:52:37 No EFI system partition
+10:52:37 Failed to persist EFI variables
+10:52:37 No EFI system partition
+10:52:37 Failed to persist EFI variables
+10:52:37 ** Booting bootflow '<NULL>' with efi_mgr
+10:52:37 Loading Boot0000 'mmc 0' failed
+10:52:37 EFI boot manager: Cannot load any image
+10:52:37 Boot failed (err=-14)
+10:52:37 MMC: no card present
+10:52:37 MMC: no card present
+10:52:37 MMC: no card present
+10:52:37 MMC: no card present
+10:52:37 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+10:52:37 6956 bytes read in 21 ms (323.2 KiB/s)
+10:52:37 75135 bytes read in 22 ms (3.3 MiB/s)
+10:52:37 65 bytes read in 21 ms (2.9 KiB/s)
+10:52:37 Working FDT set to 90200000
+10:52:37 Applying Overlay: <board-host>_panel-cap-touch-7inch-dsi_overlay.dtbo
+10:52:37 4693 bytes read in 22 ms (208 KiB/s)
+10:52:38 11272338 bytes read in 121 ms (88.8 MiB/s)
+10:52:38 13381763 bytes read in 94 ms (135.8 MiB/s)
+10:52:38    Uncompressing Kernel Image to 0
+10:52:38 ## Flattened Device Tree blob at 90200000
+10:52:38    Booting using the fdt blob at 0x90200000
+10:52:38 Working FDT set to 90200000
+10:52:38    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+10:52:38    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+10:52:38 Working FDT set to fc19d000
+10:52:38 
+10:52:38 Starting kernel ...
+10:52:38 
+10:52:39 [    1.084682] debugfs: File ':bus@f0000:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+10:52:39 [    1.085019] debugfs: File ':bus@f0000:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+10:52:40 [    1.694934] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+10:52:40 [    1.758311] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+10:52:40 [    1.770047] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@1
+10:52:40 [    1.779260] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /bus@f0000/dsi@30500000/port@0
+10:52:40 [    1.791980] OF: graph: no port node found in /bus@f0000/dss@30220000/oldi-txes/oldi@1/ports
+10:52:40 Starting systemd-udevd version 255.21^
+10:52:41 sysroot.readonly configuration value: 0 (fs writable: 1)
+10:52:41 Using legacy ostree bind mount for /
+10:52:47 [    8.461499] omap-mailbox 29000000.mailbox: no available mbox devices found
+10:52:47 [    8.553474] vdec 30210000.video-codec: OPP table not found in device tree
+10:52:47 [    8.577918] omap-mailbox 29020000.mailbox: no available mbox devices found
+10:52:47 [    8.681178] omap-mailbox 29030000.mailbox: no available mbox devices found
+10:52:47 [    8.983017] remoteproc remoteproc0: request_firmware failed: -2
+10:52:47 [    8.990692] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+10:52:47 [    8.998654] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+10:52:47 [    8.998666] k3_r5_rproc bus@f0000:bus@b00000:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+10:53:11 
+10:53:11 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+10:53:11 
+10:53:15 <board-host> login: 
