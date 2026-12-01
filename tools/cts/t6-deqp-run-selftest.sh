@@ -112,6 +112,7 @@ while IFS=$'\t' read -r lab img _ _; do
 	else
 		echo "fake board.sh: BOARD_UART is no readable free tty" > "$rd/uart.log"
 	fi
+	if [ "$lab" = "${FAKE_SLOW:-}" ]; then sleep 30; fi
 	if [ "$lab" = "${FAKE_HANG:-}" ]; then
 		printf 'jump=ok\nrc_cycle=5\n' > "$rd/meta.txt"
 		echo "no Armbian 780 s after the jump: unattended run, nobody at the power switch: incomplete (hang or reset)" > "$rd/record.txt"
@@ -135,10 +136,13 @@ h=$(run "$S" --help 2>&1)
 chk "--help names --run, --unattended, T6_HAND, T6_CONSOLE_CMD, BOARD_UART and the lease's console variables" \
 	'for w in "--run" "--unattended" "T6_UNATTENDED=1" "T6_HAND" "T6_CONSOLE_CMD" "BOARD_UART" "RESOURCE_NANOPC_T6_CONSOLE" "INCOMPLETE.txt"; do grep -qF -- "$w" <<<"$h" || exit 1; done'
 
-# 2. neither T6_HAND nor --unattended: exit 2, the board untouched
-out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
-chk "no T6_HAND and no --unattended: exit 2 naming both, board.sh not started (rc $rc)" \
-	'[ $rc = 2 ] && grep -qF "T6_HAND=<name>" <<<"$out" && grep -qF -- "--unattended" <<<"$out" && [ ! -e "$FAKE_LOG.env" ]'
+# 2. neither T6_HAND nor --unattended: unattended is the default (legacy T6_HAND optional)
+out=$(FAKE_HANG=R2 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$W/rec0" 2>&1); rc=$?
+chk "no T6_HAND and no --unattended: runs unattended, T6_HAND handed to board.sh names nobody (rc $rc)" \
+	'[ $rc = 5 ] && grep -qF "unattended (default)" <<<"$out" && grep -qx "fake board.sh: BOARD_HOST=set BOARD_UART=/dev/pts/[0-9]* T6_HAND=nobody T6_UNATTENDED=1 via=T6_CONSOLE_CMD" "$FAKE_LOG.env"'
+out=$(T6_UNATTENDED=0 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$W/rec0b" 2>&1); rc=$?
+chk "T6_UNATTENDED=0 without T6_HAND: exit 2 (rc $rc)" '[ $rc = 2 ] && grep -qF "T6_UNATTENDED=0 without T6_HAND" <<<"$out"'
+rm -rf "$W/rec0" "$W/rec0b"; : > "$FAKE_LOG.rows"; rm -f "$FAKE_LOG.stty"
 
 # 3. no console at all: exit 2
 out=$(run "$S" --run --unattended "$T" "$W/img" "$R" 2>&1); rc=$?
@@ -214,6 +218,14 @@ chk "--dry-run with T6_CONSOLE_CMD: the console command is not started, board.sh
 # 10. both a console command and a tty: refused
 out=$(T6_CONSOLE_CMD="sh $W/console.sh" BOARD_UART=/dev/null T6_UNATTENDED=1 run "$S" --run "$T" "$W/img" "$W/rec4" 2>&1); rc=$?
 chk "T6_CONSOLE_CMD and BOARD_UART both set: exit 2 (rc $rc)" '[ $rc = 2 ] && grep -qF "set one console" <<<"$out"'
+
+# 10b. a row that does not finish in T6_ROW_TIMEOUT stops the tree (rc 124), recorded
+RT=$W/rec6
+out=$(FAKE_SLOW=R2 T6_ROW_TIMEOUT=2 T6_ROW_POLL=1 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$RT" 2>&1); rc=$?
+chk "row timeout: R2 stopped after T6_ROW_TIMEOUT, rc 124, ROW-TIMEOUT.txt, INCOMPLETE.txt names it, R3 not run (rc $rc)" \
+	'[ $rc = 124 ] && grep -qF "R2" "$RT/ROW-TIMEOUT.txt" && grep -qF "stopped: rc 124" "$RT/INCOMPLETE.txt" && grep -qF "row timeout" "$RT/INCOMPLETE.txt" && ! ls -d "$RT"/*-R3-* > /dev/null 2>&1'
+chk "console verdicts: R1 judged from its uart.log, R2 a timeout, tally printed" \
+	'grep -q "^[0-9-]*-R2-[0-9a-f]* verdict=timeout" "$RT/console-verdicts.txt" && grep -q "^[0-9-]*-R1-[0-9a-f]* verdict=" "$RT/console-verdicts.txt" && grep -qF "console verdicts of 2 row(s)" <<<"$out"'
 
 # 11. the bridge's own self-test (pty raw/no echo, drop while closed, restart, read only)
 pout=$(run python3 -I "$HERE/t6-console-pty.py" --self-test 2>&1); prc=$?

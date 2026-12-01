@@ -241,7 +241,7 @@ fi
 # printed), an unattended hang stopping the tree with INCOMPLETE.txt (row,
 # reason, rows left, resume command), the resume, a busy console named. Its
 # count is pinned like images-selftest's.
-T6_RUN_SELFTEST_CHECKS=22
+T6_RUN_SELFTEST_CHECKS=25
 echo
 echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
 t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
@@ -252,6 +252,44 @@ if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -eq "$T6_RUN_SELFTEST_CHECKS" ]; then
 else
     bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok of $T6_RUN_SELFTEST_CHECKS ok; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
 fi
+
+# 20d. t6-console-verdict.py: the unattended T6 runner judges a row from its
+# console text alone. Synthetic transcripts (no board data): a pass (dEQP's
+# summary line, then the reset), a reset (PSCI SYSTEM_RESET and U-Boot's banner
+# without a summary), a crash (ZEPHYR FATAL ERROR), a timeout (started, then
+# silent; with --elapsed below --timeout it is still running) and no boot.
+echo
+echo "== 20d. t6-console-verdict.py: pass, reset, crash, timeout and noboot from console text"
+v_dir=$(mktemp -d "${TMPDIR:-.}/t6-verdict.XXXXXX")
+printf '12:00:01 T6:A EL2\r\nT6:B console up\r\n*** Booting Zephyr OS ***\n\0Test case '"'"'dEQP-GLES2.a.b'"'"'..\ndeqp: Pass dEQP-GLES2.a.b\ndeqp: summary: 3 cases begun, 3 with a result, 0 without\nt6: PSCI SYSTEM_RESET at 900 ms\n' > "$v_dir/pass.log"
+printf 'T6:B console up\nTest case '"'"'dEQP-GLES2.a.c'"'"'..\ndeqp: Pass dEQP-GLES2.a.b\nt6: run over: PSCI SYSTEM_RESET at 5 ms\nU-Boot SPL 2024.01\n' > "$v_dir/reset.log"
+printf 'T6:B console up\nTest case '"'"'dEQP-GLES2.a.d'"'"'..\nZEPHYR FATAL ERROR 3 on CPU 0\n' > "$v_dir/crash.log"
+printf 'T6:B console up\nTest case '"'"'dEQP-GLES2.a.hang'"'"'..\n' > "$v_dir/hang.log"
+printf 'U-Boot 2024.01\nStarting kernel ...\n' > "$v_dir/noboot.log"
+: > "$v_dir/empty.log"
+v_ok=1
+v_chk() { # name expected-verdict expected-rc expected-text [options]
+    local name=$1 want=$2 wrc=$3 text=$4 line vrc
+    shift 4
+    line=$(python3 -I "$HERE/t6-console-verdict.py" "$@" "$v_dir/$name.log")
+    vrc=$?
+    if [ "$vrc" -eq "$wrc" ] && [[ $line == "verdict=$want "* ]] && [[ $line == *"$text"* ]]; then
+        ok "t6-console-verdict.py: $name -> $want (rc $vrc)"
+    else
+        bad "t6-console-verdict.py: $name: wanted $want/$wrc with '$text', got rc $vrc '$line'"
+        v_ok=0
+    fi
+}
+v_chk pass pass 0 "begun=3 results=3 without=0"
+v_chk reset reset 3 "last_case=dEQP-GLES2.a.c"
+v_chk crash crash 4 "last_case=dEQP-GLES2.a.d"
+v_chk hang timeout 5 "last_case=dEQP-GLES2.a.hang"
+v_chk hang timeout 5 "last_case=dEQP-GLES2.a.hang" --timeout 600 --elapsed 700
+v_chk hang running 7 "last_case=dEQP-GLES2.a.hang" --timeout 600 --elapsed 100
+v_chk noboot noboot 6 "no start line"
+v_chk empty noboot 6 "no start line"
+v_chk missing noboot 6 "no console"
+rm -rf "$v_dir"
 
 # ---- 21: cts-summary.py --by-message tallies failures by their detail -------
 #
