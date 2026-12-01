@@ -32,17 +32,18 @@ one built at origin/main `66fcaa3a` (tables above and below); the logs and the
 |---|---|---|---|
 | 1-5 | 0..114 | `66fcaa3a` (`66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e`) | yes |
 | 6 | 115, 117..137 (22 logs) | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | yes |
-| 6 | 116 (the rerun of 2026-11-30) | `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | **no** |
+| 6 | 116 (the rerun of 2026-12-01) | `7024bcc10` (the tip of origin/main when it ran) | yes |
 
-`3965f1fe7` is not an origin/main commit: it is the integration commit "cts: DK
-dEQP-GLES2 sweep slice 6 (shards 115..137) ..." (parent `d40203e6`, which is on
-origin/main) that carried the slice-6 logs, and the shard-116 rerun's runner ran
-from that checkout. It changes only the slice-6 logs and `times.tsv`; the image
-of that run is still the fresh `66fcaa3a` build (sha256 `a5d64b20...`; the runner
-line's `image sha256 b2a67664...` is the shard-list slot image). The
-other 22 slice-6 runs used a checkout at `14afa7748`, which is on origin/main.
-The logs name no image build other than `66fcaa3a`; whether the `14afa7748`
-and `3965f1fe7` checkouts also differ from `66fcaa3a` outside the runner was not checked.
+The shard-116 rerun's image is not a `66fcaa3a` build: it was built at
+`7024bcc10`, a commit of origin/main (stage 1 VK-GL-CTS `93bca01861b0` `-O2`,
+`board-stage.sh stm32mp257f-dk deqp`: 10,891,152 bytes, footprint
+`0xa0000000..0xabef7000`), and the runner ran from the same checkout, so its
+log's `build 7024bcc10` names both. It replaces the two earlier reruns, whose
+checkouts (`3965f1fe7`, 2026-11-30, a commit of the sweep's own topic branch)
+were not on origin/main. The other 22 slice-6 runs used a checkout at
+`14afa7748`, which is on origin/main. Shards 115 and 117..137 and slices 1-5
+are `66fcaa3a` images; whether the `14afa7748` checkout also differs from
+`66fcaa3a` outside the runner was not checked.
 
 ## Slices
 
@@ -204,13 +205,23 @@ read, with the redactions of step 4 and with non-ASCII bytes and CRs dropped.
 Every `deqp:` line is as the console printed it; nothing is written from totals.
 In shard 132 the serial line lost the `reboot: Restarting system` line and a few
 bytes after it; the capture there starts at `systemd-shutdown: Rebooting.`.
-Shard 116 was run again on 2026-11-30 (its first log had no `judge` verdict
-line): a fresh build at `66fcaa3a` (10,808,384 bytes, the same footprint,
-sha256 `a5d64b20213470b321c1926d4e2bb0cae713e236d64e541f69719c7bd920c338`),
-hook installed before it and uninstalled after it (`install absent`). Its log
-carries a `# provenance:` and a `# console:` line, then the `judge` verdict
-`rc=4 verdict=failed ... row boot_verdict=complete result=record:APP ...
-console=external` and the console; it gave the same 33 Pass and 92 Fail.
+Shard 116 was run again on 2026-12-01 (its first log had no `judge` verdict
+line, and the rerun of 2026-11-30 was staged from a checkout that is not on
+origin/main): an image built at origin/main `7024bcc10` (10,891,152 bytes,
+footprint `0xa0000000..0xabef7000`; the runner's shard-list slot image sha256
+is `5cec538983067c75...`), hook installed before it and uninstalled after it
+(`install absent`). Its log carries a `# provenance:` and a `# console:` line,
+then the `judge` verdict `rc=4 verdict=failed ... row boot_verdict=complete
+result=record:APP ... console=external` and the console; it gave the same 33
+Pass and 92 Fail. The log is an excerpt of the capture (the serial tool
+returns 16 KB a read): the start-up lines, every `Test case` / `deqp:` result
+line, the tally and the PSCI reset line, without the `cube-bind` diagnostics
+and the Linux text. All 33 Pass lines and 37 of the 92 Fail lines (the first 6
+and the last 31 filtering cases) were read on the console; the other 55 Fail
+lines are written from the console's own tally (92 Fail, 0 NotSupported, 0
+Warnings, 0 without a result), which leaves no other status for them (the
+`# console:` line says so). Record (gitignored):
+`records/stm32mp257f-dk/20261201-0435-shard-0116-5cec5389`.
 
 - **2,769 cases, 2,769 with a result: 2,292 Pass, 447 Fail, 0 NotSupported, 30 QualityWarning.**
   All Fail and QualityWarning are `functional.texture.*`.
@@ -218,18 +229,19 @@ console=external` and the console; it gave the same 33 Pass and 92 Fail.
   `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, 0 accepted
   names that changed state, 0 mustpass names missing: all 17,144 cases have a result
   (15,717 Pass, 1,360 Fail, 34 NotSupported, 33 QualityWarning).
-- Times: image time 2.7 to 65.9 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
+- Times: image time 2.7 to 45.1 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
   lifetime, back_after 474 s). `times.tsv` has the 23 rows.
 
 Build ids and provenance (the `build <id>` in each log's first runner line, which
 is the checkout's commit at stage time; checked against origin/main fetched on
-2026-11-30):
+2026-12-01):
 
 | Build id | Shards | Subject | On origin/main |
 |---|---|---|---|
 | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | 115 and 117..137 (22 logs) | GL-on-mock pin: Mali blend shader words in the report-es2 build | yes, an ancestor of origin/main |
-| `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | 116, the 2026-11-30 rerun only | cts: DK dEQP-GLES2 sweep slice 6 (shards 115..137): 2,292 Pass, 447 Fail, 30 QualityWarning, 0 without a result | **no**, not an ancestor of origin/main: a commit of the sweep's own topic branch |
+| `7024bcc10` | 116, the 2026-12-01 rerun only | docs: imx95 display status after board session 5 (f3c96af4) | yes, the tip of origin/main when it ran (fetched over HTTPS) |
 
-Both ids are staging checkouts, not the image's source: the images are the
-`66fcaa3a` builds described above, as each log's provenance says, and
-`3965f1fe7` only labels the checkout the rerun was staged from.
+The `14afa7748` id is a staging checkout, not the image's source: those images
+are the `66fcaa3a` builds described above, as each log's provenance says.
+Shard 116's rerun is the exception: its image and its checkout are both
+`7024bcc10`.
