@@ -748,3 +748,70 @@ fn respecify_changes_the_gen_keeps_the_id() {
         prev = d.gen;
     }
 }
+
+/// (8) glGenRenderbuffers after a delete: the name may or may not come back
+/// (pinned below as observed); either way the new 4x storage is a new target
+/// with its own id, and the old id was announced gone exactly once.
+#[test]
+fn generated_name_after_delete_is_a_new_target() {
+    let _g = context_gone();
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    let depth = attach_depth();
+    program();
+    let old = draw();
+    let old_name = fbo.rbs[0];
+    GONE.lock().unwrap().clear();
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &old_name) };
+    let (e, rb) = storage(4, GL_RGBA8);
+    assert_eq!(e, GL_NO_ERROR);
+    /* today's core hands the freed name out again */
+    assert_eq!(rb, old_name, "name reuse is how the core numbers renderbuffers");
+    // SAFETY: a name this test made.
+    unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb) };
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    let new = draw();
+    assert_eq!(new.samples, 4);
+    assert_ne!(new.id, 0);
+    assert_ne!(new.id, old.id, "a reused name is not the old target");
+    assert_eq!((new.ids[0], new.gens[0]), (new.id, new.gen));
+    let gone = GONE.lock().unwrap().clone();
+    assert_eq!(gone.iter().filter(|g| **g == old.id).count(), 1, "{gone:?}");
+    /* the new storage call names its own id too (nothing to free yet): the
+     * order is the old one's delete, then the new one's storage */
+    assert_eq!(gone, vec![old.id, new.id], "{gone:?}");
+    // SAFETY: names this test made.
+    unsafe {
+        glDeleteRenderbuffers(1, &rb);
+        glDeleteRenderbuffers(1, &depth);
+    }
+}
+
+/// (9) A 4x colour renderbuffer deleted while attached to an FBO that is
+/// not bound is an orphan the FBO still renders with (ES 3.0 4.4.2.1): no
+/// `attachment_gone` yet, the resolve still works and writes the draw's
+/// pixels; the id is announced gone once, when the FBO itself is deleted.
+#[test]
+fn deleted_while_attached_to_an_unbound_fbo_resolves_then_goes() {
+    let _g = context_gone();
+    let src = framebuffer(4, &[GL_RGBA8]).unwrap();
+    let depth = attach_depth();
+    program();
+    let d = draw();
+    assert_eq!(d.samples, 4);
+    let dst = framebuffer(0, &[GL_RGBA8]).unwrap();
+    GONE.lock().unwrap().clear();
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &src.rbs[0]) };
+    assert_eq!(err(), GL_NO_ERROR);
+    assert!(GONE.lock().unwrap().is_empty(), "an orphan is not gone: {:?}", GONE.lock().unwrap());
+    assert_eq!(blit(src.fb, dst.fb, FULL, FULL), GL_NO_ERROR);
+    assert!(pixels(dst.fb).iter().any(|p| *p != [0u8; 4]), "the orphan's draw resolved");
+    // SAFETY: a name this test made.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
+    // SAFETY: a name this test made.
+    unsafe { glDeleteFramebuffers(1, &src.fb) };
+    assert_eq!(*GONE.lock().unwrap(), vec![d.id], "gone once, when the last holder let go");
+    // SAFETY: names this test made.
+    unsafe { glDeleteRenderbuffers(1, &depth) };
+}
