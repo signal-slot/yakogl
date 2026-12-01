@@ -4290,10 +4290,9 @@ fn depth_view(g: &MaliState, id: u32, w: u32, h: u32, frame: Option<&TargetKey>)
 /// write of the buffer ([`seed_depth`], [`take_plane`]) waits for every
 /// frame first.
 ///
-/// The GL core asks this once `crate::backend::samples_rendered_depth` has
-/// its `gpu-mali` case (a separate change of src/backend.rs). Until then it
-/// is not asked, every draw samples the resolved texels as before, and
-/// tests/mali_depth_in_place.rs asks it from its draw hook.
+/// The GL core asks this through the `gpu-mali` case of
+/// `crate::backend::samples_rendered_depth` (`gl::texture::depth_for_draw`);
+/// tests/mali_depth_in_place.rs checks the whole path.
 pub extern "C" fn mali_depth_sampled(id: u32, w: u32, h: u32) -> bool {
     if !DEPTH_IN_PLACE.load(Ordering::Relaxed) {
         return false;

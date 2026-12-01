@@ -2,36 +2,31 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! G1 of the glmark2 GL audit (scenes 24 shadow and 25 refract): on the
 //! Mali, a draw that samples a depth texture a depth-only pass has just
-//! rendered can read the attachment pair's D24S8 buffer in place, as Z24X8
-//! UNORM, as Mesa panfrost samples a depth resource, instead of the R32F
-//! texels `mali_depth_resolve` converts on the CPU.
-//!
-//! This is the back end's half: `mali::backend::mali_depth_sampled` (the
-//! answer `backend::samples_rendered_depth` will give on the Mali) and the
-//! texture descriptor a draw whose binding carries `depth_id` gets. The GL
-//! core's half is the `gpu-mali` case of `backend::samples_rendered_depth`
-//! (src/backend.rs), a separate item: until it lands, the draw hook below
-//! plays it. It asks `mali_depth_sampled` for the depth object the depth
-//! pass drew into (`GlesDraw::depth_id`) and, on yes, gives the sampling
-//! draw's binding that id, as `gl::texture::depth_for_draw` does. A binding
-//! that already carries one (the GL core's case) is passed on as it is.
+//! rendered reads the attachment pair's D24S8 buffer in place, as Z24X8
+//! UNORM, as Mesa panfrost samples a depth resource. Before, the GL core
+//! waited for the depth pass in the middle of the frame and
+//! `mali_depth_resolve` converted every word of the buffer into the R32F
+//! texels on the CPU (`backend::samples_rendered_depth` had no Mali case).
 //!
 //! The real Mali back end runs over a mock OSAL whose fences complete only
-//! when waited for. The mock's `submit` plays the depth pass's Z/S
-//! write-back (as tests/mali_shadow_pass.rs does) and records the
-//! `ZS Target` base, and it reads every `RUN_IDVS`'s fragment resource table
-//! (r4) to find the texture descriptor the sampling draw was built with.
-//! Three frames of glmark2 shadow's two passes then check that:
+//! when waited for, so every wait the GL core or the back end makes is
+//! counted. The mock's `submit` plays the depth pass's Z/S write-back (as
+//! tests/mali_shadow_pass.rs does) and records the `ZS Target` base, and it
+//! reads every `RUN_IDVS`'s fragment resource table (r4) to find the
+//! texture descriptor the sampling draw was built with. Three frames of
+//! glmark2 shadow's two passes then check that:
 //!
-//! - `mali_depth_sampled` answers yes for the depth pass's object, and the
-//!   sampling draw's binding names it;
+//! - no wait is made between the depth pass's draw and the sampling draw
+//!   (the depth pass is submitted, not waited for);
+//! - the sampling draw's binding names the depth object
+//!   (`GlesTextureBind::depth_id`);
 //! - its texture descriptor reads the depth buffer: Z24X8 UNORM, a RAW32
 //!   clump, the `ZS Target`'s address and row stride, the texture's size,
 //!   one level, and the red channel read as (d, d, d, 1) under the ES 2.0
 //!   report (GL_OES_depth_texture) or (d, 0, 0, 1) under ES 3.0.
 //!
-//! With `mali::backend::DEPTH_IN_PLACE` off, `mali_depth_sampled` answers
-//! no: the draw reads the R32F texels, and no texture reads the buffer.
+//! With `mali::backend::DEPTH_IN_PLACE` off the same frames take the old
+//! path: one wait before the sampling draw, and the R32F texels.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_depth_in_place
@@ -276,34 +271,16 @@ struct Seen {
     num_textures: u8,
     tex_format: u8,
     depth_id: u32,
-    /// `mali_depth_sampled`'s answer for the last depth pass's object.
-    sampled: bool,
     waits: u32,
     mali: i32,
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
-/// The depth object the last depth-only draw rendered (`GlesDraw::depth_id`).
-static DEPTH_OBJECT: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
-    let mut dr = *d;
+    let dr = &*d;
     let waits = WAITS.load(Ordering::Relaxed);
-    if dr.target_gpu == 0 && dr.depth_id != 0 {
-        DEPTH_OBJECT.store(dr.depth_id, Ordering::Relaxed);
-    }
-    /* the GL core's half (`backend::samples_rendered_depth`), played here
-     * until its gpu-mali case lands: see the header */
-    let id = DEPTH_OBJECT.load(Ordering::Relaxed);
-    let mut sampled = false;
-    if dr.num_textures > 0 && dr.target_gpu != 0 && id != 0 {
-        let t = &mut dr.textures[0];
-        sampled = yakogl::mali::backend::mali_depth_sampled(id, t.width, t.height);
-        if sampled && t.depth_id == 0 && t.format == backend::GLES_TEXFMT_R32F {
-            t.depth_id = id;
-        }
-    }
-    let mali = yakogl::mali::backend::mali_draw(&dr);
+    let mali = yakogl::mali::backend::mali_draw(d);
     let t = &dr.textures[0];
     SEEN.lock().unwrap().push(Seen {
         index_count: dr.index_count,
@@ -311,7 +288,6 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         num_textures: dr.num_textures,
         tex_format: t.format,
         depth_id: if dr.num_textures > 0 { t.depth_id } else { 0 },
-        sampled,
         waits,
         mali,
     });
@@ -524,8 +500,8 @@ fn depth_descriptor(base: u64, what: &str) -> TexSeen {
 }
 
 /// Three frames of glmark2 shadow sample the depth pass's buffer in place:
-/// `mali_depth_sampled` answers yes, the binding names the depth object,
-/// and the draw's texture descriptor reads the D24S8 buffer as Z24X8 UNORM.
+/// no wait between the passes, the binding names the depth object, and the
+/// draw's texture descriptor reads the D24S8 buffer as Z24X8 UNORM.
 #[test]
 fn shadow_frames_sample_the_depth_buffer_in_place() {
     let _g = context();
@@ -533,9 +509,9 @@ fn shadow_frames_sample_the_depth_buffer_in_place() {
     let (tex, fbo) = depth_target();
     for (i, z) in [0.0f32, -0.5, 0.75].into_iter().enumerate() {
         let what = format!("frame {i}");
-        let (_waits, s) = frame(tex, fbo, z, &what);
-        assert!(s.sampled, "{what}: mali_depth_sampled answered no for the depth pass's object");
-        assert_eq!(s.depth_id, DEPTH_OBJECT.load(Ordering::Relaxed), "{what}: the binding names the depth object");
+        let (waits, s) = frame(tex, fbo, z, &what);
+        assert_eq!(waits, 0, "{what}: the GL core waited for the depth pass before the sampling draw");
+        assert_ne!(s.depth_id, 0, "{what}: the binding names no depth object: the texels were resolved");
         assert_eq!(s.tex_format, backend::GLES_TEXFMT_R32F, "{what}: the GL core's binding is the R32F texture");
         let (base, stride) = ZS_SEEN.lock().unwrap().expect("the depth pass's ZS target");
         assert_eq!(stride, 4 * N as u32, "{what}: the D24S8 buffer's row stride");
@@ -554,16 +530,16 @@ fn shadow_frames_sample_the_depth_buffer_in_place() {
     assert_eq!(backend::draws_refused(), 0);
 }
 
-/// With the switch off `mali_depth_sampled` answers no: the draw reads the
-/// R32F texels, and no texture of the sampling kick reads the buffer.
+/// With the switch off the same frames resolve the depth on the CPU: the
+/// GL core waits for the depth pass, and the draw reads the R32F texels.
 #[test]
 fn with_depth_in_place_off_the_depth_is_resolved() {
     let _g = context();
     yakogl::mali::backend::DEPTH_IN_PLACE.store(false, Ordering::Relaxed);
     let (tex, fbo) = depth_target();
     let r = std::panic::catch_unwind(|| {
-        let (_waits, s) = frame(tex, fbo, 0.0, "resolved frame");
-        assert!(!s.sampled, "the switch is off");
+        let (waits, s) = frame(tex, fbo, 0.0, "resolved frame");
+        assert!(waits >= 1, "the CPU resolve waits for the depth pass");
         assert_eq!(s.depth_id, 0, "the texels are the texture");
         let (base, _) = ZS_SEEN.lock().unwrap().expect("the depth pass's ZS target");
         assert!(TEX_SEEN.lock().unwrap().iter().all(|t| t.plane.pointer != base), "no texture reads the buffer");
