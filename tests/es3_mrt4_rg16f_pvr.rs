@@ -10,10 +10,12 @@
 //! ONE register, so three RGBA8 plus RG16F fit four registers in Mesa and do
 //! not in yakogl.
 //!
-//! State on this tip: the framebuffer is COMPLETE and the draw is short (three
-//! PBE states, kick num_rt 3, attachment 3 not emitted). Once item
-//! pvr-budget-fb merges it becomes UNSUPPORTED; then `status_today` below
-//! changes. The ignored case pins the wanted result.
+//! State on this tip: the framebuffer is GL_FRAMEBUFFER_UNSUPPORTED since item
+//! pvr-budget-fb (src/gl/framebuffer.rs `pvr_output_budget_ok`: five dwords
+//! do not fit the pixel's four output registers), and its draw and clear are
+//! refused as an incomplete framebuffer, nothing kicked. Before it the
+//! framebuffer was COMPLETE and the draw short (three PBE states, kick num_rt
+//! 3, attachment 3 not emitted). The ignored case pins the wanted result.
 //!
 //! Features: host-test, gpu-powervr, shaderc-online (not report-es2, not
 //! no-shader-table), as the cfg line says: `cargo test --test
@@ -736,7 +738,7 @@ fn rg16f_is_a_four_half_surface_of_two_registers() {
     use yakogl::pvr::mrt_layout::{layout, register_layout, LayoutError, Place};
     let _g = rig();
     let f = Fbo::new(GL_RG16F);
-    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE), "status_today: COMPLETE");
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_UNSUPPORTED), "status_today: UNSUPPORTED");
     assert_eq!(fb_target_format_n(ctx(), 3), GLES_SURF_RGBA16F);
     for a in 0..3 {
         assert_eq!(fb_target_format_n(ctx(), a), GLES_SURF_RGBA8888);
@@ -750,7 +752,8 @@ fn rg16f_is_a_four_half_surface_of_two_registers() {
     let e = register_layout(&d).unwrap_err();
     assert!(matches!(e, LayoutError::OutputRegs { target: 3, dwords: 2, .. }), "{e:?}");
     /* the spilling layout puts it in a tile buffer: mrt_layout's answer
-     * today; the back end draws three targets instead */
+     * today; the back end would draw three targets instead, so the
+     * framebuffer is UNSUPPORTED */
     let m = layout(&d).expect("spilled layout");
     assert_eq!((m.targets, m.output_regs, m.tile_buffers), (4, 3, 1));
     assert_eq!(m.place[3], Place::TileBuffer { index: 0 });
@@ -759,17 +762,15 @@ fn rg16f_is_a_four_half_surface_of_two_registers() {
     assert_eq!((m.targets, m.output_regs, m.tile_buffers), (4, 4, 0));
 }
 
-/// Today's draw: complete, but short: three PBE states, num_rt 3, the fourth
-/// pair zero.
+/// Today's draw: refused as an incomplete framebuffer
+/// (GL_INVALID_FRAMEBUFFER_OPERATION), no kick. Before item pvr-budget-fb it
+/// was complete but short: three PBE states, num_rt 3, the fourth pair zero.
 #[test]
-fn rg16f_at_attachment_3_draws_three_targets_today() {
+fn rg16f_at_attachment_3_is_not_drawn_today() {
     let _g = rig();
     let _f = Fbo::new(GL_RG16F);
-    let frame = drawn(Class::Float).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
-    assert_eq!(frame.num_rt, 3, "kick num_rt");
-    assert_eq!(frame.emits.len(), 4);
-    assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)]);
-    assert_eq!(frame.emits[3], decode(0), "attachment 3 not emitted");
+    assert_eq!(drawn(Class::Float).err(), Some(GL_INVALID_FRAMEBUFFER_OPERATION), "{:?}", logs());
+    assert!(KICKS.lock().unwrap().is_empty(), "no kick: {:?}", logs());
 }
 
 /// RG16F at attachment 0 alone works: one PBE state, F16 four-half pack.
