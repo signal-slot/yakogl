@@ -43,6 +43,7 @@ tools/cts/
   t6-deqp-images.sh            stage 2, NanoPC-T6 Zephyr (deqp-tree-images.sh nanopc_t6, mali-gles2-tree.txt)
                                --run: the tree on the board (console from the lease or T6_CONSOLE_CMD, --unattended)
   t6-console-pty.py            T6_CONSOLE_CMD's bytes as a read-only pty for the T6 runner
+  t6-console-verdict.py        one T6 row's console text -> pass, reset, crash, timeout or noboot (the unattended runner)
   imx95-deqp-images.sh         stage 2, Verdin iMX95 Zephyr (deqp-tree-images.sh verdin_imx95/mimx9596/a55, mali-gles2-tree.txt)
   pi4-full-tree.txt            the whole GLES2 tree for the Pi 4, 29 images
   pi4-gles3-tree.txt           the whole GLES3 tree for the Pi 4, 91 images
