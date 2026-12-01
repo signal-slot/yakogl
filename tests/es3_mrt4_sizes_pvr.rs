@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Four colour attachments of different sizes on the PowerVR host path
 //! (pvr-sizes4-test, plan #368), through the GL API and the real GL core,
-//! with `backend::HOST_DRAW_TARGETS` standing in four draw targets (the
+//! at four draw targets (the test knob `pvr_debug_set_draw_targets(4)`; the
 //! pattern of tests/es3_msaa_pvr.rs).
 //!
 //! ES 3.0 4.4.4.2 allows attachments of different sizes and 4.4.1 renders
@@ -30,14 +30,19 @@
 //! hands it, so nothing is `#[ignore]`d.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_sizes_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_sizes_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -205,7 +210,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

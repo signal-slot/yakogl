@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glClear and glClearBuffer* reaching the fourth PowerVR draw buffer, through
-//! the real PowerVR back end under `HOST_DRAW_TARGETS` = 4 (item
+//! the real PowerVR back end at four draw targets (item
 //! pvr-clear4-test of plan #368; docs/notes/mrt4-v3d-pvr.md section 2;
 //! docs/es3-cts-failures.md RC14).
 //!
 //! `backend::DRAW_TARGETS` is 3, so no build hands the back end a fourth
-//! target. The stand-in count makes the GL core accept four draw buffers and
+//! target. The knob's count makes the GL core accept four draw buffers and
 //! hand the back end four `GlesDraw::targets`; the back end keeps as many
 //! as the driver's end-of-tile program moves (src/pvr/backend.rs
-//! `eot_four_rt`: four under the stand-in, set before the backend's init;
+//! `eot_four_rt`: four under the knob, set before the backend's init;
 //! `Backend::eot_pairs` clamps the draw's `num_targets`). The platform is the
 //! one of tests/depth_resolve_pvr_backend.rs (host memory, the C command
 //! generators stood in for), and it keeps every kick: what the back end
@@ -33,11 +33,12 @@
 //! (the board's: docs/notes/mrt4-v3d-pvr.md section 5).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_clear_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_clear_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -50,7 +51,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::consts::*;
@@ -507,7 +507,7 @@ fn rig() -> MutexGuard<'static, ()> {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
             osal_set_ops(osal());
-            yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(SIZE as u32, SIZE as u32);

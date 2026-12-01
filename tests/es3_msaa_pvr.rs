@@ -36,12 +36,13 @@
 //! PowerVR's sample store (`MsStore`) can be keyed by it.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_msaa_pvr
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "shaderc-online",
     feature = "gpu-powervr",
     not(feature = "report-es2"),
@@ -54,8 +55,6 @@
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-#[cfg(not(feature = "msaa-fbo"))]
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 #[cfg(not(feature = "msaa-fbo"))]
 use yakogl::backend::{self, GlesHeap, YakoglBackend};
@@ -769,7 +768,7 @@ static ONCE: Once = Once::new();
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(not(feature = "msaa-fbo"))]
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: the tables are statics or leaked; the lock above
         // serialises the tests.

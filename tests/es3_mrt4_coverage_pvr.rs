@@ -9,7 +9,7 @@
 //! allows 4x renderbuffers and draws them with `GlesDraw::samples` 4; the
 //! real PowerVR refuses a 4x draw of several colour attachments by name, see
 //! tests/es3_mrt4_msaa_pvr.rs) and four draw targets
-//! (`backend::HOST_DRAW_TARGETS`), and records what the GL core hands it:
+//! (the test knob `pvr_debug_set_draw_targets(4)`), and records what the GL core hands it:
 //! `sample_mask`, `alpha_to_coverage`, the targets and the fragment variant
 //! (`uses_discard`, `blend_key`, the USC words). It fills no pixels, so the
 //! pixel results are not checked. What the PowerVR back end derives from
@@ -22,14 +22,19 @@
 //! same state whatever the other outputs' alphas are.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_coverage_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_coverage_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -176,7 +181,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

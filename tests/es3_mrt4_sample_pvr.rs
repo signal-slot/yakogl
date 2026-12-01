@@ -21,8 +21,8 @@
 //! surface of pass 2, that pass 2's four surfaces are four others (so T3 is
 //! not stored over), and the roles swapped for pass 3.
 //!
-//! The count is set by `set_draw_targets`, the stand-in
-//! `backend::HOST_DRAW_TARGETS`, as in tests/es3_mrt4_pvr.rs.
+//! The count is set by `set_draw_targets`, the PowerVR's test knob
+//! `pvr_debug_set_draw_targets(n)`, as in tests/es3_mrt4_pvr.rs.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_sample_pvr
@@ -33,7 +33,6 @@
 #![allow(clippy::too_many_arguments)]
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -516,12 +515,12 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// THE one write of the draw-target count in this file. It is the stand-in
-/// `backend::HOST_DRAW_TARGETS` today; the `knob` item replaces its body
-/// with `pvr_debug_set_draw_targets(n)`. Call it before the back end is
-/// brought up (`rig` does): `pvr_render_eot_four_rt` is read from it then.
+/// THE one write of the draw-target count in this file: the PowerVR's test
+/// knob `pvr_debug_set_draw_targets(n)` (src/pvr/debug.rs). Call it before
+/// the back end is brought up (`rig` does): `pvr_render_eot_four_rt` is
+/// read from it then.
 fn set_draw_targets(n: u8) {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
 }
 
 /// The one context of the file, with `targets` draw targets set (3 or 4) and the back end brought up for it: a change of

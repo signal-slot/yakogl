@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Renderbuffer-backed GL_COLOR_ATTACHMENT3 on the PowerVR host back end
-//! under a four-target stand-in (`backend::HOST_DRAW_TARGETS` = 4; plan #368).
+//! at four draw targets (the test knob `pvr_debug_set_draw_targets(4)`; plan #368).
 //!
 //! Renderbuffers of 32-bit-per-pixel formats only (docs/notes/pvr-mrt4-budget.md:
 //! four 32-bit output registers) on slot 3, alone and beside textures on slots
@@ -13,13 +13,18 @@
 //! mock back end fills the targets of a clear; what the GPU writes is not seen.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_rbo_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_rbo_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "gpu-powervr",
+    feature = "shaderc-online",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
@@ -170,7 +175,7 @@ fn context() -> MutexGuard<'static, ()> {
             osal_set_ops(&OSAL);
             backend::g_backend = &BACKEND;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
         }
     });

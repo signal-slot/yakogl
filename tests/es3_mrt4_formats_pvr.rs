@@ -3,6 +3,7 @@
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -15,7 +16,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::backend::{self, *};
@@ -545,7 +545,7 @@ fn shader(type_: GLenum, src: &CStr) -> GLuint {
 }
 
 /// The one context and backend of the file, set up once; the tests take turns.
-/// The four-target stand-in is on for the whole file.
+/// Four draw targets (the test knob) are on for the whole file.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ONCE.call_once(|| {
@@ -554,7 +554,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
             assert!(!CTX.is_null(), "{:?}", logs());
@@ -822,7 +822,7 @@ fn int_class(internal: GLenum) -> bool {
 
 /* ---- the tests ----------------------------------------------------------------- */
 
-/// The stand-in gives the GL core four draw buffers, and glDrawBuffers takes
+/// The knob gives the GL core four draw buffers, and glDrawBuffers takes
 /// all four attachments.
 #[test]
 fn four_draw_buffers_are_offered() {

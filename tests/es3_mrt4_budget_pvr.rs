@@ -30,7 +30,7 @@
 //! them:
 //!
 //! - an RGBA8-class frame, and RGBA16F x4, is drawn short: the back end
-//!   keeps four attachments under the stand-in (item pvr-backend, plan #368;
+//!   keeps four attachments under the knob (item pvr-backend, plan #368;
 //!   three before it) and stops emitting where the next target would pass
 //!   register 3 (only the last attachment of three is emitted from a tile
 //!   buffer) — GL_NO_ERROR, a short kick;
@@ -70,11 +70,12 @@
 //! (pack mode, norm, source format, `source_pos`, `mrt_index`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_budget_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_budget_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -87,10 +88,8 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
-use yakogl::backend;
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
 use yakogl::gl::draw::glDrawArrays;
@@ -620,7 +619,7 @@ fn shader(type_: GLenum, src: &CStr) -> GLuint {
 }
 
 /// The one context and backend of the file, set up once; the tests take
-/// turns. The four-target stand-in is on for the whole file.
+/// turns. Four draw targets (the test knob) are on for the whole file.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ONCE.call_once(|| {
@@ -629,7 +628,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
             assert!(!CTX.is_null(), "{:?}", logs());
@@ -956,7 +955,7 @@ const FITS: [Fit; 4] = [
 
 /* ---- the tests ------------------------------------------------------------------- */
 
-/// The stand-in gives the GL core four draw buffers, and every OVER row is a
+/// The knob gives the GL core four draw buffers, and every OVER row is a
 /// layout `mrt_layout::register_layout` refuses by name (past the fourth
 /// output register), while every FITS row it places on `regs`.
 #[test]

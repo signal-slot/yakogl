@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glBlitFramebuffer and glInvalidateFramebuffer (ES 3.0 4.3.3 and 4.5.1) on
-//! GL_COLOR_ATTACHMENT3 over the PowerVR host build, under the four-target
-//! stand-in `backend::HOST_DRAW_TARGETS` = 4 (what `DRAW_TARGETS` = 4 would
-//! answer; plan #368 RC14, docs/notes/mrt4-v3d-pvr.md). The V3D halves are
+//! GL_COLOR_ATTACHMENT3 over the PowerVR host build at four draw targets
+//! (the test knob `pvr_debug_set_draw_targets(4)`; plan #368 RC14, docs/notes/mrt4-v3d-pvr.md).
+//! The V3D halves are
 //! tests/es3_mrt4_blit_v3d.rs and tests/es3_mrt4_invalidate_v3d.rs; the rig
 //! is tests/es3_readback4_pvr.rs's: the real GL core (the blit is its CPU
 //! copy over the attachments' storage, src/gl/blit.rs) and the smallest
@@ -35,8 +35,8 @@
 //!   is accepted (no error) alone, with 0..2, with the depth/stencil points,
 //!   whole and as a sub-rectangle, on the draw, read and combined targets,
 //!   and as a point with no image; GL_COLOR_ATTACHMENT4 (m =
-//!   GL_MAX_COLOR_ATTACHMENTS = 4) is GL_INVALID_OPERATION; with the stand-in
-//!   off (three, the build as it is) GL_COLOR_ATTACHMENT3 is past the limit
+//!   GL_MAX_COLOR_ATTACHMENTS = 4) is GL_INVALID_OPERATION; at three draw
+//!   targets (the build's own count) GL_COLOR_ATTACHMENT3 is past the limit
 //!   and GL_INVALID_OPERATION;
 //! * the invalidation records nothing in the back end: it hands the stand-in
 //!   no draw and adds nothing to `attachment_gone`, and the draw after it
@@ -53,13 +53,18 @@
 //! load-and-store is the passing pin before them.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_blit_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_blit_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "gpu-powervr",
+    feature = "shaderc-online",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
@@ -226,7 +231,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -249,9 +254,9 @@ fn context() -> MutexGuard<'static, ()> {
 }
 
 /// Three draw targets, what the build answered before `DRAW_TARGETS` was 4
-/// on the PowerVR (and still answers under `report-es2`): the stand-in at 3.
+/// on the PowerVR (and still answers under `report-es2`): the knob at 3.
 fn three_targets() {
-    backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
 }
 
 fn err() -> GLenum {
@@ -670,7 +675,7 @@ fn invalidate_colour_attachment_4_is_invalid_operation() {
     assert_eq!(get(GL_MAX_COLOR_ATTACHMENTS), 3);
     let r =
         (inv(GL_FRAMEBUFFER, &[GL_COLOR_ATTACHMENT3]), inv_sub(GL_FRAMEBUFFER, &[GL_COLOR_ATTACHMENT3], 0, 0, 4, 4));
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     assert_eq!(r, (GL_INVALID_OPERATION, GL_INVALID_OPERATION), "three targets: point 3 is past the limit");
 }
 

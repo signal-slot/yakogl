@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Instanced draws that write four colour targets, with the PowerVR build
-//! and a four-target stand-in (plan #368 item `inst4-pvr`; RC14,
+//! at four draw targets (plan #368 item `inst4-pvr`; RC14,
 //! docs/notes/mrt4-v3d-pvr.md, docs/notes/pvr-mrt4-budget.md).
 //!
-//! `backend::HOST_DRAW_TARGETS` = 4 stands in for the knob (as
-//! `es3_mrt4_gaps_pvr`; `pvr_debug_set_draw_targets` is the later spelling).
+//! The test knob `pvr_debug_set_draw_targets(4)` sets the count (as in
+//! `es3_mrt4_gaps_pvr`).
 //! THIS RIG CANNOT SEE PIXELS of an instanced draw: the PowerVR's own draw
 //! needs the board's job memory and the host back end here is a recorder.
 //! What is pinned is what the GL core hands the back end for a
@@ -29,14 +29,19 @@
 //!    layer's four-target EOT/PBE state is pinned by `es3_mrt4_pvr`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_instanced_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_instanced_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -177,7 +182,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
