@@ -3149,16 +3149,16 @@ step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_
     --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
     --test es3_depth_image_switch_mali
 # The six of them whose header names a second run with `report-es2` (it
-# changes which cases they compile and what they pin), and the four
+# changes which cases they compile and what they pin), and the five
 # multisample files whose crate-level cfg needs `msaa-fbo`
 # (tests/es3_msaa_mali.rs, above, does not: it runs in the plain build).
 step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,shadow_pass,glmark2_startup_queries,vs_cube_edge_gl,vs_tex2d_cube_gl}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
     --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
     --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
-step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.rs)" \
+step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,invalidate,order,sizes,zs}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
-    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
+    --test es3_msaa_mali_clear --test es3_msaa_mali_invalidate --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
