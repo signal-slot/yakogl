@@ -1,0 +1,120 @@
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2d.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.tex3d.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.color.texcube.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8i Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8ui Received GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT.
+dEQP-GLES3.functional.fbo.invalidate.format.r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.invalidate.format.rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8i_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8 // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8i // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8ui // GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT returned
