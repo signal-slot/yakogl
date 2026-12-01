@@ -1068,6 +1068,46 @@ pub fn fb_depth_stencil_only_size(c: &GlContext) -> Option<(u32, u32)> {
     attachment_storage(c, a).map(|s| (s.w, s.h)).filter(|&(w, h)| w != 0 && h != 0)
 }
 
+/// The size of framebuffer object `fb` (ES 3.0 4.4.4.2 has no same-size
+/// rule; rendering "will be limited to the largest area that can fit in all
+/// of the attachments"): the smallest width and the smallest height over
+/// its depth and stencil images and the colour attachments its draw buffers
+/// write. An attachment no draw buffer names (or one whose draw buffer is
+/// GL_NONE) is written by nothing and is no size, as the V3D's frame rule
+/// pins it (docs/notes/v3d-mrt-sizes.md, tests/es3_mrt4_sizes_v3d.rs).
+/// The colour of a blit is limited to it (`blit::blit_framebuffer`). A
+/// draw or a clear hands the back end each image's own size instead
+/// (`GlesDraw::target_w/h` is the frame attachment's storage, `targets[k]`
+/// and `ds_w/h` the others'): the back ends lay each image out by those
+/// sizes and render their intersection themselves. glReadPixels reads the
+/// read buffer's own image (past the framebuffer is undefined). None with
+/// nothing that counts attached.
+pub(super) fn fb_extent(c: &GlContext, fb: &GlFramebuffer) -> Option<(u32, u32)> {
+    let written = |n: usize| fb.num_draw_buf == 0 || (n < fb.num_draw_buf as usize && fb.draw_buf[n] >= 0);
+    let colours = core::iter::once(&fb.color).chain(fb.color_n.iter()).enumerate();
+    colours
+        .filter(|&(n, _)| written(n))
+        .map(|(_, a)| a)
+        .chain([&fb.depth, &fb.stencil])
+        .filter(|a| a.type_ != GL_NONE)
+        .filter_map(|a| attachment_storage(c, a))
+        .map(|s| (s.w, s.h))
+        .reduce(|(w, h), (sw, sh)| (w.min(sw), h.min(sh)))
+}
+
+/// `w` x `h` of an image of framebuffer `name` cut to the framebuffer's
+/// size ([`fb_extent`]); the window (0) is one image and keeps its own. The
+/// image's row pitch stays its own width's: only the region shrinks.
+pub(super) fn clip_to_extent(c: &GlContext, name: GLuint, w: u32, h: u32) -> (u32, u32) {
+    if name == 0 {
+        return (w, h);
+    }
+    match c.framebuffer_ref(name).and_then(|fb| fb_extent(c, fb)) {
+        Some((ew, eh)) => (w.min(ew), h.min(eh)),
+        None => (w, h),
+    }
+}
+
 /// Colour attachment `n` of a framebuffer object: 0 is the frame's own
 /// colour attachment, 1.. is `GL_COLOR_ATTACHMENTn` (`color_n[n-1]`).
 fn color_attachment(fb: &GlFramebuffer, n: u8) -> Option<&GlAttachment> {
