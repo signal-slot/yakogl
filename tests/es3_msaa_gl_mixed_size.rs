@@ -3,9 +3,16 @@
 //! ES 3.0 attachments of different sizes in one 4x framebuffer, on the 4x
 //! stand-in back end of tests/es3_msaa_gl.rs (its helpers are copied here).
 //! ES 3.0 4.4.4 has no size rule: the framebuffer is complete, and drawing
-//! and resolving are limited to the smallest attachment. The tests pin what
-//! the GL core hands the back end today; an expected result that differs is
-//! `#[ignore]`d and names its GL-core cause.
+//! and resolving are limited to the smallest attachment. A draw hands the
+//! back end every image's own size (`GlesDraw::target_w/h` the frame
+//! attachment's storage, `targets[k]` each colour slot's, `ds_w/h` the
+//! depth/stencil plane's): the back ends lay each image out by its size
+//! (GC7000UL's slot-0 stride and PowerVR's attachment loads read it) and
+//! render the intersection of them, so the GL core's part is that the
+//! smallest of those sizes is the framebuffer's. The resolve blit is the GL
+//! core's own: it clips to the read framebuffer's size
+//! (`framebuffer::fb_extent`), the smallest attachment, and writes nothing
+//! past it.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_mixed_size
@@ -61,6 +68,8 @@ struct Seen {
     samples: u8,
     /// `target_w`, `target_h`.
     target: (u32, u32),
+    /// `target_pitch` (0: the pair-padded width of `target_w`).
+    pitch: u32,
     /// Each of `targets[..num_targets]` as (w, h).
     targets: Vec<(u32, u32)>,
     /// `ds_w`, `ds_h`.
@@ -69,8 +78,9 @@ struct Seen {
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 
-/// The 4x targets drawn since the last `finish`: (`target_gpu`, w, h).
-static PENDING: Mutex<Vec<(u64, u32, u32)>> = Mutex::new(Vec::new());
+/// The 4x targets drawn since the last `finish`: (`target_gpu`, w, h, row
+/// pitch in pixels).
+static PENDING: Mutex<Vec<(u64, u32, u32, u32)>> = Mutex::new(Vec::new());
 
 /// The colour the stand-in's job-end resolve leaves in an RGBA8 target.
 const RESOLVED: [u8; 4] = [0x40, 0x80, 0xc0, 0xff];
@@ -81,11 +91,12 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         draws: d.index_count != 0,
         samples: d.samples,
         target: (d.target_w, d.target_h),
+        pitch: d.target_pitch,
         targets: d.targets[..(d.num_targets as usize).min(d.targets.len())].iter().map(|t| (t.w, t.h)).collect(),
         ds: (d.ds_w, d.ds_h),
     });
     if d.samples > 1 {
-        PENDING.lock().unwrap().push((d.target_gpu, d.target_w, d.target_h));
+        PENDING.lock().unwrap().push((d.target_gpu, d.target_w, d.target_h, backend::draw_pitch(d)));
     }
     0
 }
@@ -94,10 +105,13 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
 /// 4x renderbuffer drawn holds the resolved colour, and not before (a copy
 /// that did not wait reads the zeros the storage was made with).
 unsafe extern "C" fn b_finish_resolve() -> i32 {
-    for (gpu, w, h) in core::mem::take(&mut *PENDING.lock().unwrap()) {
-        /* the stand-in OSAL's gpu address is the CPU pointer; RGBA8 rows of w*4 */
-        let px = core::slice::from_raw_parts_mut(gpu as *mut [u8; 4], (w * h) as usize);
-        px.fill(RESOLVED);
+    for (gpu, w, h, pitch) in core::mem::take(&mut *PENDING.lock().unwrap()) {
+        /* the stand-in OSAL's gpu address is the CPU pointer; RGBA8 rows of
+         * `pitch` pixels, of which the frame's `w` are drawn */
+        let px = core::slice::from_raw_parts_mut(gpu as *mut [u8; 4], (pitch * h) as usize);
+        for row in px.chunks_mut(pitch as usize) {
+            row[..w as usize].fill(RESOLVED);
+        }
     }
     0
 }
@@ -472,30 +486,42 @@ fn four_x_colours_of_different_sizes_are_complete() {
     assert_eq!(s.targets, vec![(64, 64), (32, 48)], "each target keeps its own size");
 }
 
-/// Today `GlesDraw::target_w/h` are the frame attachment's own size (here
-/// colour 0, 64x64); nothing takes the minimum over the attachments.
+/// The intersection a back end renders: the smallest width and height
+/// over the frame target, every colour slot and the depth/stencil plane
+/// (0x0 planes, no depth/stencil, are no size).
+fn extent(s: &Seen) -> (u32, u32) {
+    let ds = Some(s.ds).filter(|&(w, h)| w != 0 && h != 0);
+    core::iter::once(s.target)
+        .chain(s.targets.iter().copied())
+        .chain(ds)
+        .reduce(|(w, h), (a, b)| (w.min(a), h.min(b)))
+        .unwrap()
+}
+
+/// `GlesDraw::target_w/h` are the frame attachment's own storage (here
+/// colour 0, 64x64, laid out 64 pixels a row: `target_pitch` 0 says the
+/// pair-padded width); attachment 1 keeps its own 32x48. Either order.
 #[test]
-fn draw_extent_is_the_frame_attachments_own_size_today() {
+fn draw_hands_each_attachment_its_own_size() {
     let _g = context_ms4();
     let (_f, s) = two_colours((64, 64), (32, 48));
-    assert_eq!(s.target, (64, 64));
-    /* the smaller one first: the extent is the smallest only by position */
+    assert_eq!((s.target, s.pitch), ((64, 64), 0));
+    assert_eq!(s.targets, vec![(64, 64), (32, 48)]);
     let (_f2, s2) = two_colours((32, 48), (64, 64));
     assert_eq!(s2.target, (32, 48));
     assert_eq!(s2.targets, vec![(32, 48), (64, 64)]);
 }
 
-/// ES 3.0: the framebuffer is the smallest attachment, and a draw reports
-/// that extent. GL-core cause: src/gl/framebuffer.rs (`frame_attachment` /
-/// `fb_target_pitched_n` give one attachment's size, no minimum over them),
-/// read by src/gl/draw.rs into `GlesDraw::target_w/h`.
+/// ES 3.0: the framebuffer is the smallest attachment. What the draw hands
+/// the back end intersects to it in both orders, and the GL core's own
+/// size of the framebuffer agrees (the resolve below clips to it).
 #[test]
-#[ignore = "GL core, src/gl/framebuffer.rs: the draw extent is colour 0's size, not the smallest attachment"]
 fn draw_extent_is_the_smallest_attachment() {
     let _g = context_ms4();
     let (_f, s) = two_colours((64, 64), (32, 48));
-    assert_eq!(s.target, (32, 48));
-    assert_eq!(s.targets, vec![(32, 48), (32, 48)]);
+    assert_eq!(extent(&s), (32, 48));
+    let (_f2, s2) = two_colours((32, 48), (64, 64));
+    assert_eq!(extent(&s2), (32, 48));
 }
 
 /* ---- a 4x depth attachment smaller than the colour ----------------------- */
@@ -512,7 +538,7 @@ fn four_x_colour_with_a_smaller_four_x_depth() {
     program();
     let s = draw();
     assert_eq!(s.samples, 4);
-    assert_eq!(s.target, (64, 64));
+    assert_eq!(s.target, (64, 64), "the colour's own storage");
     assert_eq!(s.ds, (40, 40), "the depth plane keeps its own size");
 }
 
@@ -529,11 +555,11 @@ fn four_x_colour_with_a_smaller_four_x_depth_stencil() {
     assert_eq!((s.samples, s.target, s.ds), (4, (64, 64), (40, 40)));
 }
 
-/// ES 3.0: with a 40x40 depth the framebuffer is 40x40 and the draw says so.
-/// GL-core cause: src/gl/framebuffer.rs (no minimum over the colour and
-/// depth sizes; `GlesDraw::target_w/h` come from colour 0 alone).
+/// ES 3.0: with a 40x40 depth the framebuffer is 40x40: the draw hands the
+/// depth's size beside the colour's, so the intersection is 40x40 (the V3D
+/// does not intersect with `ds_w/h` yet: docs/notes/v3d-mrt-sizes.md (e) 4,
+/// tests/es3_mrt_sizes_v3d.rs, a back-end item).
 #[test]
-#[ignore = "GL core, src/gl/framebuffer.rs: the draw extent ignores a smaller depth attachment"]
 fn draw_extent_with_a_smaller_depth_is_the_depth_size() {
     let _g = context_ms4();
     let mut f = Fb::new();
@@ -541,7 +567,7 @@ fn draw_extent_with_a_smaller_depth_is_the_depth_size() {
     f.rb(GL_DEPTH_ATTACHMENT, 4, GL_DEPTH_COMPONENT16, 40, 40);
     program();
     let s = draw();
-    assert_eq!(s.target, (40, 40));
+    assert_eq!(extent(&s), (40, 40));
 }
 
 /* ---- the resolve blit ---------------------------------------------------- */
@@ -559,25 +585,9 @@ fn full_rectangle_resolve_into_a_64x64_target_is_accepted() {
     assert_eq!(blit(src.fb, dst.fb, [0, 0, 64, 64], [0, 0, 64, 64]), GL_NO_ERROR);
 }
 
-/// Today the resolve copies colour 0's whole 64x64: pixels outside the
-/// smallest extent (32x48) are written too.
-#[test]
-fn full_resolve_copies_the_whole_colour_attachment_today() {
-    let _g = context_ms4();
-    let src = drawn_mixed();
-    let mut dst = Fb::new();
-    dst.rb(C0, 0, GL_RGBA8, 64, 64);
-    assert_eq!(blit(src.fb, dst.fb, [0, 0, 64, 64], [0, 0, 64, 64]), GL_NO_ERROR);
-    let px = pixels(dst.fb, 64, 64);
-    assert_eq!(count_in(&px, 64, 32, 48), (32 * 48, 64 * 64 - 32 * 48));
-}
-
 /// ES 3.0: the read framebuffer is the smallest attachment (32x48); the
 /// source rectangle is clipped to it and nothing outside it is written.
-/// GL-core cause: src/gl/blit.rs clips to colour 0's size, and
-/// src/gl/framebuffer.rs gives no minimum extent for it to clip to.
 #[test]
-#[ignore = "GL core, src/gl/blit.rs: the resolve clips to colour 0's size, not the smallest attachment"]
 fn full_resolve_stays_inside_the_smallest_extent() {
     let _g = context_ms4();
     let src = drawn_mixed();
