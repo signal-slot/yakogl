@@ -16,7 +16,7 @@
 //! a colour attachment at or past MAX_COLOR_ATTACHMENTS as that error).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_copytex_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_readbuf_v3d
 //! ```
 #![cfg(all(
     feature = "host-test",
@@ -24,7 +24,8 @@
     feature = "shaderc-online",
     not(feature = "report-es2"),
     target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    feature = "test-knobs"
 ))]
 #![allow(dead_code)]
 
@@ -560,7 +561,7 @@ mod trampolines {
             while glGetError() != GL_NO_ERROR {}
         }
         with_platform(|p| p.log.clear());
-        yakogl::backend::HOST_DRAW_TARGETS.store(4, core::sync::atomic::Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
         g
     }
 

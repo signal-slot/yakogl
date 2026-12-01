@@ -31,9 +31,15 @@
 //! of attachment 3 between two draws starts another job.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_sizes_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_sizes_v3d
 //! ```
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    feature = "gpu-v3d",
+    not(feature = "report-es2"),
+    feature = "test-knobs"
+))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;
@@ -480,7 +486,7 @@ static ONCE: Once = Once::new();
 /// starts with nothing recorded and nothing pending.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::backend::HOST_DRAW_TARGETS.store(4, core::sync::atomic::Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {

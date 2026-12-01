@@ -21,14 +21,19 @@
 //! The GLSL cases are es3_mrt4_glsl's.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_gl_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_gl_v3d
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    feature = "gpu-v3d",
+    not(feature = "report-es2"),
+    feature = "test-knobs"
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -174,7 +179,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

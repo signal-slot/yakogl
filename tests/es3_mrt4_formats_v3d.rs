@@ -44,9 +44,15 @@
 //!   `state::rt_format` has no row for them.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_formats_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_formats_v3d
 //! ```
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    feature = "gpu-v3d",
+    not(feature = "report-es2"),
+    feature = "test-knobs"
+))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;
@@ -444,7 +450,7 @@ fn rig() -> Rig {
         while glGetError() != GL_NO_ERROR {}
     }
     seen(|s| *s = Seen::default());
-    yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
     yakogl::gl::framebuffer::HOST_R32F_RT.store(true, Ordering::Relaxed);
     Rig(g)
 }
@@ -454,7 +460,7 @@ struct Rig(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
         yakogl::gl::framebuffer::HOST_R32F_RT.store(false, Ordering::Relaxed);
     }
 }
@@ -868,7 +874,7 @@ fn the_stand_in_is_four_and_goes_back_to_zero() {
     // releases the lock, so this is what the last rig left. Without the lock
     // the next test's rig may have stored its 4 already.
     let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    assert_eq!(yakogl::backend::HOST_DRAW_TARGETS.load(Ordering::Relaxed), 0);
+    assert_eq!(yakogl::backend::KNOB_DRAW_TARGETS.load(Ordering::Relaxed), 0);
 }
 
 /// Whether `name` is in glGetString(GL_EXTENSIONS).
@@ -1118,7 +1124,7 @@ fn readback_of_attachment_3_rgb10_a2ui() {
 #[test]
 fn without_the_stand_in_attachment_3_is_refused() {
     let _g = rig();
-    yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
     let mut rb = 0;
     // SAFETY: plain GL calls.
     let e = unsafe {

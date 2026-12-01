@@ -45,14 +45,15 @@
 //! it). No `#[ignore]` pin: no defect showed.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_sample_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_sample_v3d
 //! ```
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",
     feature = "shaderc-online",
     feature = "no-shader-table",
-    not(feature = "report-es2")
+    not(feature = "report-es2"),
+    feature = "test-knobs"
 ))]
 #![allow(dead_code)]
 
@@ -67,7 +68,7 @@ use yakogl::v3d::ffi::*;
 /// The draw-target count, through the host stand-in `backend::HOST_DRAW_TARGETS`
 /// (the one place; the knob item's setter would replace this body).
 fn set_draw_targets(n: u8) {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
 }
 
 /* ---- the real layout and packers, built from driver/src/v3d/v3d_tex.c ------ */
