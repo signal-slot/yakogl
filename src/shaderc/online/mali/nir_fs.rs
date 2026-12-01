@@ -12269,7 +12269,11 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * gm2_fsarith_1's `vec3(0.1) + vec3(0.8 * d)`); a vector operation's
          * lanes CSE'd into one are paired as an operation of two lanes, by
          * the arms below ([`Fs::wide`]) */
-        _ if a == b && f.alu_of(a).is_some() && (vec_tree(f, a) || !f.wide(a)) => {
+        /* the same of a vector's divisor lane (`sc / sc.w`: `fdiv` of a
+         * vector by a scalar is `fmul(v, frcp(s).xxxx)`, the `frcp` one lane
+         * of the wide instruction, [`splat_rcp`]; gm2_nbshrf_3's `FRCP.f16
+         * r1, r1^.h00`, then `FMA.v2f16 r0, r0^, r1^.h00, 0x0.neg`) */
+        _ if a == b && f.alu_of(a).is_some() && (vec_tree(f, a) || !f.wide(a) || splat_rcp(f, a)) => {
             return lane_tree(f, pr, a, pair, ubo);
         }
         /* one lane in both of a vector operation on an fp16 look-up's
@@ -12588,6 +12592,7 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) => {
             let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
             let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
+            divided_pair(f, pr, sa, sb, x, y)?;
             P::Op(Alu::Fmul, [x, y, 0])
         }
         /* a `min` or `max` whose two lanes read varying lanes of different
@@ -12628,6 +12633,7 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         (Some((Alu::Ffma, sa)), Some((Alu::Ffma, sb))) => {
             let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
             let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
+            divided_pair(f, pr, sa, sb, x, y)?;
             let z = vectorise(f, pr, sa[2], sb[2], pair, ubo)?;
             P::Op(Alu::Ffma, [x, y, z])
         }
@@ -14451,6 +14457,45 @@ fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
     splat(b) && splat(c) && !others
 }
 
+/// `v` is the reciprocal of a vector divide's divisor lane (`fdiv(v,
+/// s.xxxx)` is `fmul(v, frcp(s))`, the `frcp` made by the wide IR
+/// instruction): one lane, read in both halves by the pair's product
+/// (`.h00`), not an operation of two lanes. A `normalize`'s or a
+/// `reflect`'s form is [`vec_tree`]'s (docs/notes/mali-vec-div.md).
+fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
+    matches!(f.alu_of(v), Some((Alu::Frcp, _))) && f.wide(v) && !vec_tree(f, v)
+}
+
+/// A product of two lanes by a divisor's reciprocal ([`splat_rcp`], in
+/// either source `k` of both lanes' operations): the dividend `x` or `y`
+/// beside it must be an aligned pair of one load's lanes in order (Mesa
+/// vectorises the divide on the dividend's own lanes, gm2_nbshrf_3's
+/// `r0^` of `sc.xy`). A swizzled dividend (deqp_fclres_div_vec3_lp's
+/// `v_in0.zxy / v_in1.x`: Mesa divides the load's pairs in their order,
+/// then swizzles the quotients with `MKVEC.v2i16`) or a computed one has
+/// no lowering here.
+fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
+    let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+    for (k, other) in [(1, x), (0, y)] {
+        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) {
+            return Err(MaliError::ColourForm);
+        }
+    }
+    Ok(())
+}
+
+/// Pair node `x` is a varying's first two lanes times the reciprocal of
+/// one of its lanes (`p = sc / sc.w; texture2D(m, p.st)`, shadow fs cf4b,
+/// gm2_nbshrf_3 and _5): `FRCP.f16` of the lane, then `FMA.v2f16 r0, r0^,
+/// r1^.h00, 0x0.neg` of the pair (docs/notes/mali-vec-div.md).
+fn divided_coord_tree(pr: &Pairs, x: u8) -> bool {
+    let P::Op(Alu::Fmul, [a, r, _]) = pr.nodes[x as usize] else { return false };
+    let P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }) = pr.nodes[a as usize] else { return false };
+    let P::Op(Alu::Frcp, [w, ..]) = pr.nodes[r as usize] else { return false };
+    pr.scalar[r as usize]
+        && matches!(pr.nodes[w as usize], P::Leaf(Leaf::Splat { k: j, .. } | Leaf::Half { k: j, .. }) if j == k)
+}
+
 fn mark(pr: &Pairs, x: u8, live: &mut [bool; MAX_PAIRS]) {
     if live[x as usize] {
         return;
@@ -14645,7 +14690,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * varying trees (gm2_constfold_5, 6: `TextureCoord +
                  * vec2(k, 0.0)`, Mesa's `FADD_IMM.v2f16`) and uniforms
                  * have no reference here */
-                if !frag_coord_tree(&pr, xy) && !varying_coord_tree(&pr, xy) {
+                if !frag_coord_tree(&pr, xy) && !varying_coord_tree(&pr, xy) && !divided_coord_tree(&pr, xy) {
                     return Err(MaliError::TexCoord);
                 }
                 pr.note(xy, Place::Output, &mut f.prods);
@@ -15214,7 +15259,22 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 let mask = row(p, &mut rows, Row { op: Alu::Fcmp(cmpf), bits: 16, width: 1 }, &s)?;
                 p.push(Ins::new(Op::DiscardB32, &[], &[Src::ssa(mask).swz(Swz::H00)]))?;
             }
-            _ => op(p, &pr, x, &lv, &mut val, &mut rows)?,
+            _ => {
+                /* an operation whose source operation is not emitted yet:
+                 * its place stands after the reader's (a divisor's
+                 * reciprocal, [`splat_rcp`], under `normalize(k - v.xyz /
+                 * v.w)`, phong 8a64 and gm2_cprod_2: Mesa loads the second
+                 * varying first and places the `FRCP` after it). No
+                 * reference draws that order here: refused, not a defect
+                 * (docs/notes/mali-vec-div.md) */
+                if let P::Op(o, s) = pr.nodes[x as usize] {
+                    let pending = |y: u8| matches!(pr.nodes[y as usize], P::Op(..)) && val[y as usize].is_none();
+                    if s[..o.arity()].iter().any(|&y| pending(y)) {
+                        return Err(MaliError::FsOperandForm);
+                    }
+                }
+                op(p, &pr, x, &lv, &mut val, &mut rows)?
+            }
         }
     }
     /* the colour's own lanes, converted at its store

@@ -66,12 +66,14 @@ fn gm2_cprod_6_a_dot_with_a_negated_vector_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_cprod_6");
 }
 
-/// phong's lighting is past the constant products, at its next family:
-/// `vp.xyz / vp.w`'s colour lanes (FRAGCOLOR_LANE).
+/// phong's lighting is past the constant products and, since plan #367
+/// lower-train-4 (vec-div), past `vp.xyz / vp.w`'s splat: its next family
+/// is the order of its operations (FS_OPERAND: the reciprocal placed after
+/// its reader; docs/notes/mali-vec-div.md).
 #[test]
 fn gm2_cprod_2_stops_at_its_next_family() {
     let moved =
-        mali_ref::refusal_change("gm2_cprod_2", "a gl_FragColor lane other than the varying's own lane or a constant");
+        mali_ref::refusal_change("gm2_cprod_2", "a fragment shader operand of a form or in a place no reference draws");
     assert!(moved.is_none(), "{}", moved.unwrap_or_default());
 }
 
