@@ -20,6 +20,46 @@ Counts are first-refusal cases of the host
 measure, never a render verdict. The G310 needs no separate work
 ([`mali-g310-vs-g610.md`](mali-g310-vs-g610.md)).
 
+**Step CD landed** (plan #387, `mali-train-4`, commit 1 of train 4):
+`src/shaderc/online/mali/cfdead.rs` runs before `glsl::passes` in
+`compile_module_on`, in `lowered_vs_constants` and in `live_varying_loads`.
+What it does, and where it stops short of section 5:
+
+- CD-a uses the vertex walk's constant (`nir::ir_const_lane`, `fold_int`)
+  with the four integer identities. `vs_const_cond` stays in the walk; the
+  pass has removed its `if`s before the walk sees them. The undef side
+  (5, point 3) needed nothing: `deqp_posvary_unwritten_declared_dead_read`
+  was byte-equal already.
+- CD-b is a backward liveness over the node tree. A vertex varying is dead
+  when the program's fragment shader does not read it (`reads`); a vertex
+  shader compiled alone that is refused for control flow is compiled again
+  as the vertex shader of a fragment shader that reads none
+  (`compile_lowered`), so the refusal waits for the link, where Mesa
+  compiles it.
+- **An `if` inside a loop is never touched** (the loop steps decide on the
+  body as written: `deqp_loops2_*_infinite_with_conditional_break` and
+  `*_ret_dynamic_loop_never` compiled to other words otherwise).
+- **A dropped side that holds an operation the kept program may compute
+  again later keeps its `if`** (`Pass::twins`):
+  `deqp_ctrlres_vs_nested_long` shows that Mesa's program has such a value
+  where the dead `if` stood (`h + 0.001` before the `1.25 + m` written
+  ahead of its second use), an order with no rule here.
+- `nir.rs` `Nir::alu` folds `fadd(#a, fadd(b, #c))`
+  (nir_opt_algebraic.py:2410), which `deqp_ctrlflow_vs_statement_side`
+  needs once its `if` is gone.
+
+Byte-equal with it: `deqp_cfdead_{fs_int_dead_local,fs_self_compare,
+vs_varying_overwritten,vs_unread_nested}`, `deqp_ctrlflow_{disc_basic_never,
+fs_float_cond_colour_read,vs_statement_side,vs_varying_else_side,
+vs_varying_one_side}`, `deqp_fsint2_rnd_cond9`,
+`deqp_cfold2_random_mixed_icmp`, `deqp_arith_other_ball_vs_none`,
+`deqp_gaps_mixprec_fs_varying_other`, `deqp_intval_rsg_cond_fs`. Still
+refused, with their next text: `fs_colour_stored_again` (operand form),
+`fs_float_cond_dead` and `vs_const_nested` (the colour lane, step RL1),
+`vs_dead_local` (control flow: its second `if` is kept),
+`deqp_ctrlflow_vs_nested_combined` and `deqp_ctrlflow_fs_side_effect_ternary`
+(control flow). Step RL has not landed.
+
 Where the two steps were described before:
 
 - **cf-dead**: `mali-deqp-ctrlflow.md` section 5, step 1 ("fold an `if`

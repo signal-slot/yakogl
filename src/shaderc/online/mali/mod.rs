@@ -51,6 +51,7 @@ pub mod bir;
 pub mod blend;
 pub mod blend_nir;
 mod blend_nir_rules;
+mod cfdead;
 pub mod emit;
 pub mod fau;
 pub mod flow;
@@ -1345,6 +1346,12 @@ fn compile_module_on<'s>(
         use super::ast::Precision;
         precision.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
     };
+    /* the `if`s Mesa leaves no trace of, ahead of everything (cfdead.rs);
+     * a varying the program's fragment shader does not read is dead in a
+     * vertex shader, unless the link moves an expression here that may */
+    let varying = |loc: u8| !moved.is_empty() || reads.is_none_or(|r| r.iter().any(|&(l, mask)| l == loc && mask != 0));
+    let folded = cfdead::pass(m, &varying, scratch)?.map(|f| f.module(m));
+    let m = folded.as_ref().unwrap_or(m);
     let rw = glsl::passes(m, m.stage == SHC_STAGE_FRAGMENT && fs.highp, &fp16, scratch)?;
     let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
     let m = rewritten.as_ref().unwrap_or(m);
@@ -2362,6 +2369,18 @@ fn compile_lowered<'s>(
             let fs = FsPrecision { consts, ..FsPrecision::of_explicit(&l.module, src, scratch).map_err(refused)? };
             compile_module_on(&l.module, decls.uniforms, fs, None, &[], order, scratch)
         }
+        /* a vertex shader refused for an `if` that only a varying's store
+         * keeps (cfdead.rs): Mesa compiles a vertex shader for its program
+         * alone, where the link has removed the varyings the fragment
+         * shader does not read, so the refusal waits for the link. The
+         * record answers glCompileShader as the program of a fragment
+         * shader that reads none (deqp_cfdead_vs_unread_nested); the link
+         * builds the program's vertex shader for its fragment shader's
+         * reads, and refuses there when a read keeps the `if` */
+        Err(MaliError::ControlFlow) if stage == SHC_STAGE_VERTEX => {
+            compile_module_on(&l.module, decls.uniforms, fs, Some(&[]), &[], order, scratch)
+                .map_err(|_| MaliError::ControlFlow)
+        }
         r => r,
     }
     .map_err(refused)?;
@@ -2456,8 +2475,12 @@ fn lowered_vs_constants<'s>(
     };
     /* built as for a fragment shader that reads nothing: no lane is stored,
      * so none is refused for what it holds */
-    let rw = glsl::passes(&l.module, false, &fp16, scratch).map_err(refused)?;
-    let m = rw.map_or(l.module, |(instrs, shape)| shape.module(instrs, &l.module));
+    /* without the `if`s Mesa removes (cfdead.rs); every varying is kept,
+     * the fragment shader's reads are not known here */
+    let folded = cfdead::pass(&l.module, &|_| true, scratch).map_err(refused)?.map(|f| f.module(&l.module));
+    let lm = folded.as_ref().unwrap_or(&l.module);
+    let rw = glsl::passes(lm, false, &fp16, scratch).map_err(refused)?;
+    let m = rw.map_or(*lm, |(instrs, shape)| shape.module(instrs, lm));
     /* and a struct's mediump matrix members, as `compile_stage` gives them
      * (nir.rs `member16`) */
     let fp16m = |name: &str| {
@@ -2659,6 +2682,9 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
 /// only it reads, is dead (femtovg's `scissor` in the stencil program).
 fn live_varying_loads(m: &ir_mod::Module<'_>, scratch: &Arena<'_>) -> Result<[u8; select::MAX_VARYINGS], CompileError> {
     let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
+    /* an `if` Mesa removes reads nothing (cfdead.rs) */
+    let cf = cfdead::pass(m, &|_| true, scratch).map_err(refused)?.map(|f| f.module(m));
+    let m = cf.as_ref().unwrap_or(m);
     let exact = exact_values(m, scratch)?;
     let folded = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
     let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(|| oom(()))?;

@@ -54,7 +54,8 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("cfd_div_highp_mat4", TEXT_MIX, &[EQUAL]),
     ("cfd_trig_fragment_3", TEXT_CF, &[TEXT_ARITH]),
     ("n3_allfeat_vertex_87", TEXT_NZ, &[]),
-    ("n3_cond_combined_10", TEXT_NZ, &[]),
+    /* past the -0.0 once its dead `if`s are gone (cfdead.rs): the kept `if` */
+    ("n3_cond_combined_10", TEXT_CONTROL, &[]),
     ("n3_cond_fragment_17", TEXT_NZ, &[]),
     ("n3_cond_vertex_17", TEXT_NZ, &[]),
     /* past the `lane_tree`/`vectorise` cycle (plan #402 fix-irindex; it
@@ -74,6 +75,7 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
 
 const TEXT_CF: &str =
     "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
+const TEXT_CONTROL: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 const TEXT_NZ: &str = "Valhall: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
 const TEXT_ALG: &str = "Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet";
 const TEXT_RB: &str = "Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet";

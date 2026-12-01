@@ -18,9 +18,9 @@
 //! the vertex walk's mediump compares at fp16. The rest stay `#[ignore]`d with their refusal
 //! ([`REFUSED`], asserted exactly by `refusals_pinned`): the lowering that
 //! lifts one must move it in the same commit. `rsg_cond_fs` gets its result
-//! from Mesa's link (the dead varyings removed), which `mali_ref` cannot
-//! reach: it stays ignored and is covered by the unit tests of
-//! `src/shaderc/online/mali/tests.rs`.
+//! from Mesa's link (the dead varyings removed): byte-equal since the
+//! fragment shader's dead `if`s are removed before the link's reads
+//! (cfdead.rs, plan #387 mali-train-4).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval
@@ -55,18 +55,16 @@ const LOWERED: &[&str] = &[
     "rsg_conv_vs",
     "uniapi_bool_initial_vs",
     "uniapi_bool_vs",
+    /* plan #387 mali-train-4, cf-dead (cfdead.rs): the fragment shader's
+     * dead `if`s are gone before the link's reads, so no varying is left */
+    "rsg_cond_fs",
 ];
 
 /// The references that compile with other words than Mesa's: none.
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    /* its vertex shader compiles since step 2; its fragment shader reads
-     * the varyings Mesa's link removes as dead, which `mali_ref` cannot
-     * reach */
-    ("rsg_cond_fs", "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn opfs_add_int_mediump() {
@@ -182,7 +180,6 @@ fn reslib_mixed_fs() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (its fragment shader reads the varyings Mesa's link removes as dead); not comparable by mali_ref"]
 fn rsg_cond_fs() {
     mali_ref::assert_matches("deqp_intval_rsg_cond_fs");
 }
