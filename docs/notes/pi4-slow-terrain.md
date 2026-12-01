@@ -38,6 +38,14 @@ this section is the history of how that was found and is left as written.
   unchanged, `alloc.rs` keeps r0..r4 for short values. Noise FS words
   1495 -> 1090 (Mesa 1161), terrain VS 172 -> 156 (Mesa 154), FS 160 -> 146
   (Mesa 153), CS 97 -> 87 (Mesa 92); `wait.ns` 28.33 -> 25.58 ms.
+- **Noise FS below 1000 words (`205bf675e`, host, noise-fix2).** On top of
+  vs-4threads and noise-fix1: noise FS 1028 -> **980** words at 2 threads,
+  terrain VS 154 -> 150 (4 threads), FS 147 -> 141, CS 87 -> 79 (Mesa 1161,
+  154, 153, 92; details in `v3d-terrain-shaders.md`, "After `205bf675e`").
+  Not measured on the board in this note: the last measured Pi 4 figure
+  stays 31.899 ms (`3e950f0f`); board-final's record, against the baseline
+  `records/pi4/20261129-1658-terrain-mid-2ce76eb6-fe979ce9/`, was not
+  available to this edit. Row 1 below stays "done in part" until it is.
 - **What is left** is "What is left, ranked (current)" below: 25.6 of the
   31.9 ms is the CPU waiting for the GPU jobs (render plus TFU about 27 ms).
   The CPU work outside the waits is about 6 ms. Job 4 (the terrain draw) is

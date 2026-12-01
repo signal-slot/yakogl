@@ -177,12 +177,12 @@ terrain VS only); the other rows are the 7.1 x 1.24 estimates.
 
 | program (job) | stage | ours words | ours threads | ours add / mul halves used | ours look-ups (`retire`) | ours `ldtmu` (16-bit words) | ours `thrsw` | ours `ldunif` / uniforms | spills | Mesa 7.1 words, threads | Mesa 4.2 words (est. unless marked) |
 |---|---|---:|---:|---|---:|---:|---:|---|---:|---|---:|
-| noise (`terrain-noise.frag`) | fs | **1495** (1090 at `3e950f0f`) | **2** | 872 / 830 | 0 | 0 | 3 | 21 / 21 | 0 | not compiled (translator) | **1161, measured** |
+| noise (`terrain-noise.frag`) | fs | **1495** (1090 at `3e950f0f`, 1028 at noise-fix1, **980** at `205bf675e`) | **2** | 872 / 830 | 0 | 0 | 3 | 21 / 21 | 0 | not compiled (translator) | **1161, measured** |
 | normal map | fs | 35 | 4 | 16 / 17 | 3 | 3 | 3 | 3 / 9 | 0 | 28, 4 | 35 |
 | luminance (set-up only) | fs | 14 | 4 | 6 / 7 | 1 | 2 | 3 | 3 / 5 | 0 | 15, 4 | 19 |
-| terrain (`terrain.frag`) | fs | 160 (146 at `3e950f0f`) | 4 | 89 / 119 | 5 | 9 | 5 | 39 / 49 | 0 | 136, 4 | **153, measured** |
-| terrain (`terrain.vert`) | vs | 172 (156 at `3e950f0f`; 154 at 4 threads since item vs-4threads) | **2** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | **154 at 4, measured** |
-| terrain (`terrain.vert`) | cs (bin) | 97 (87 at `3e950f0f`) | 4 | 60 / 54 | 1 | 1 | 3 | 63 / 65 | 0 | not in the table | **92, measured** |
+| terrain (`terrain.frag`) | fs | 160 (146 at `3e950f0f`, 147 before `205bf675e`, **141** at it) | 4 | 89 / 119 | 5 | 9 | 5 | 39 / 49 | 0 | 136, 4 | **153, measured** |
+| terrain (`terrain.vert`) | vs | 172 (156 at `3e950f0f` at 2 threads; 154 at **4** threads since item vs-4threads; **150** at 4 at `205bf675e`) | **4** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | **154 at 4, measured** |
+| terrain (`terrain.vert`) | cs (bin) | 97 (87 at `3e950f0f`, **79** at `205bf675e`) | 4 | 60 / 54 | 1 | 1 | 3 | 63 / 65 | 0 | not in the table | **92, measured** |
 | bloom H / V (radius 2) | fs | 48 / 50 | 4 | 22 / 31 | 5 | 10 | 5 | - / 16 | 0 | 39 / 40, 4 | 48 / 50 |
 | overlay | fs | 14 | 4 | 4 / 8 | 1 | 2 | 3 | 1 / 3 | 0 | 14, 4 | 17 |
 | tilt-shift H (radius 4) | fs | **78** | 4 | 38 / 56 | 9 | 18 | 7 | 10 / 28 | 0 | 64, 4 | 79 |
@@ -465,3 +465,21 @@ or a test.
   models larger, never smaller.
 - **Board run:** none in this note's own session; the measured values are
   quoted from `pi4-slow-terrain.md` ("Board runs").
+
+### After `205bf675e` (noise-fix2, host counts; board run not recorded here)
+
+`205bf675e` (shaderc: v3d 4.2 allocates on a list order made before
+allocation) is change #2 of noise-1000-study on top of noise-fix1 and
+vs-4threads. V3D 4.2 words, threads, add, mul, before -> after: noise FS
+(1028, 2, 844, 746) -> **(980, 2, 844, 746)** (below the 1000 aimed at, and
+below Mesa's 1161); terrain VS (154, 4, 109, 98) -> **(150, 4, 109, 98)**
+(Mesa 154 at 4); terrain FS (147, 4, 88, 119) -> **(141, 4, 88, 119)** (Mesa
+153); terrain CS (87, 4, 60, 54) -> **(79, 4, 60, 54)** (Mesa 92). No thread
+count moved, `tests/v3d_terrain_noise_sim.rs` hashes did not move,
+`tests/es2_report_guard.rs` answers are unchanged. The render model of
+section 4 (about 4.5 ms for the noise entry at 1090 words, 7.8 ms for the
+terrain draw) has no measured value for these counts in this note: the
+Pi 4 run of board-final (baseline record
+`20261129-1658-terrain-mid-2ce76eb6-fe979ce9`) was not available when this
+section was written. Predictions stay the ones in section 4; replace them
+with its record when it is merged.
