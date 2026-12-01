@@ -494,12 +494,12 @@ fn colour_and_depth(colour: GLsizei, depth: GLsizei) -> (GLenum, GLint, GLint) {
     got
 }
 
-/* ---- today: src/gl follows the back end's maximum, not its count ----------
- * Defect (owner: GL core, src/gl): GL_MAX_SAMPLES reads 2 and requests above
- * 2 are refused, but src/gl/msaa.rs keeps samples only when max_samples >= 4:
- * below that the sample list is {1}, a request of 1 or 2 stores 1 and a draw
- * reaches the back end with one sample. The passing tests pin that; the
- * ignored ones state the expected behaviour. */
+/* ---- src/gl follows the back end's count below 4 too -------------------------
+ * GL_MAX_SAMPLES reads 2 and requests above 2 are refused; src/gl/msaa.rs
+ * lists {2}, a request of 1 or 2 stores 2 and a draw reaches the back end
+ * with two samples. ES 3.0's minimum of 4 is the back end's business: the GL
+ * core reports what the back end says (docs/notes/es3-msaa-renderbuffers.md).
+ * Until the below-4 fix, the list was {1} and every request stored 1. */
 
 #[test]
 fn max_samples_is_two() {
@@ -507,25 +507,15 @@ fn max_samples_is_two() {
     assert_eq!(geti(GL_MAX_SAMPLES), 2);
 }
 
-/// One count, both today and expected.
+/// One count.
 #[test]
 fn internalformat_num_sample_counts_is_one() {
     let _g = context_ms2();
     assert_eq!(internalformat(GL_RGBA8, GL_NUM_SAMPLE_COUNTS, 1), (vec![1], GL_NO_ERROR));
 }
 
-/// Today: the one count is 1.
+/// GL_SAMPLES lists {2}, led by GL_MAX_SAMPLES.
 #[test]
-fn internalformat_samples_lists_one_today() {
-    let _g = context_ms2();
-    let (v, e) = internalformat(GL_RGBA8, GL_SAMPLES, 4);
-    assert_eq!((v[0], e), (1, GL_NO_ERROR));
-    assert_eq!(&v[1..], &[-777; 3], "nothing written past the one count");
-}
-
-/// Expected: GL_SAMPLES lists {2}, led by GL_MAX_SAMPLES.
-#[test]
-#[ignore = "owner: GL core (src/gl), GL_SAMPLES lists 1 when max_samples is below 4"]
 fn internalformat_samples_lists_two() {
     let _g = context_ms2();
     let (v, e) = internalformat(GL_RGBA8, GL_SAMPLES, 4);
@@ -533,11 +523,11 @@ fn internalformat_samples_lists_two() {
     assert_eq!(&v[1..], &[-777; 3], "nothing written past the one count");
 }
 
-/// Today: a request of 1 or 2 stores 1 (0 stays 0).
+/// A request of 1 or 2 is rounded to the one listed count, 2 (0 stays 0).
 #[test]
-fn storage_of_one_and_two_stores_one_today() {
+fn storage_of_one_and_two_stores_two() {
     let _g = context_ms2();
-    for (n, stored) in [(0, 0), (1, 1), (2, 1)] {
+    for (n, stored) in [(0, 0), (1, 2), (2, 2)] {
         let (e, rb) = storage(n, GL_RGBA8);
         assert_eq!((e, rb_samples(rb)), (GL_NO_ERROR, stored), "request {n}");
         // SAFETY: a name this test made.
@@ -545,9 +535,8 @@ fn storage_of_one_and_two_stores_one_today() {
     }
 }
 
-/// Expected: the stored count is at least the request and at most 2.
+/// The stored count is at least the request and at most 2.
 #[test]
-#[ignore = "owner: GL core (src/gl), glRenderbufferStorageMultisample stores 1 for a request of 2 when max_samples is below 4"]
 fn storage_keeps_at_least_the_request() {
     let _g = context_ms2();
     for n in [1, 2] {
@@ -574,7 +563,7 @@ fn storage_of_three_and_four_is_invalid_operation() {
     }
 }
 
-/// 2x colour with 2x depth is complete (today both store 1).
+/// 2x colour with 2x depth is complete.
 #[test]
 fn two_colour_with_two_depth_is_complete() {
     let _g = context_ms2();
@@ -583,16 +572,15 @@ fn two_colour_with_two_depth_is_complete() {
     assert_eq!(c, d);
 }
 
-/// Expected: both attachments keep 2 samples.
+/// Both attachments keep 2 samples.
 #[test]
-#[ignore = "owner: GL core (src/gl), a request of 2 stores 1 when max_samples is below 4"]
 fn two_colour_with_two_depth_keeps_two() {
     let _g = context_ms2();
     assert_eq!(colour_and_depth(2, 2), (GL_FRAMEBUFFER_COMPLETE, 2, 2));
 }
 
 /// A 2x attachment next to a single-sampled one (samples 0) is
-/// GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE, either way round (today 1 next to 0).
+/// GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE, either way round.
 #[test]
 fn two_with_single_sampled_is_incomplete_multisample() {
     let _g = context_ms2();
@@ -600,29 +588,19 @@ fn two_with_single_sampled_is_incomplete_multisample() {
     assert_eq!(colour_and_depth(0, 2).0, GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE);
 }
 
-/// Today: requests of 2 and of 1 both store 1, so the two together are complete.
+/// Requests of 2 and of 1 both store 2, so the two together are complete.
 #[test]
-fn two_with_requested_one_is_complete_today() {
+fn two_with_requested_one_is_complete() {
     let _g = context_ms2();
-    assert_eq!(colour_and_depth(2, 1), (GL_FRAMEBUFFER_COMPLETE, 1, 1));
+    assert_eq!(colour_and_depth(2, 1), (GL_FRAMEBUFFER_COMPLETE, 2, 2));
 }
 
-/// Today: a draw into an FBO stored from a request of 2 reaches the back end with one sample.
+/// GlesDraw.samples == 2.
 #[test]
-fn draw_into_requested_two_is_one_sample_today() {
-    let _g = context_ms2();
-    let _fbo = framebuffer(2, &[GL_RGBA8]).unwrap();
-    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
-    program();
-    assert_eq!(draw().samples, 1);
-}
-
-/// Expected: GlesDraw.samples == 2.
-#[test]
-#[ignore = "owner: GL core (src/gl), the FBO keeps 1 sample where 2 were asked, so GlesDraw.samples is 1"]
 fn draw_into_two_is_two_samples() {
     let _g = context_ms2();
     let _fbo = framebuffer(2, &[GL_RGBA8]).unwrap();
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
     program();
     assert_eq!(draw().samples, 2);
 }
@@ -639,10 +617,9 @@ fn resolve_blit_from_requested_two() {
     assert_eq!(blit(src.fb, dst.fb, FULL, FULL), GL_NO_ERROR);
 }
 
-/// Expected: the resolve waits for the 2x job and copies what the back end
-/// resolved (the stand-in resolves only draws it was handed with samples > 1).
+/// The resolve waits for the 2x job and copies what the back end resolved
+/// (the stand-in resolves only draws it was handed with samples > 1).
 #[test]
-#[ignore = "owner: GL core (src/gl), the source keeps 1 sample, so the back end never sees a multisample draw to resolve"]
 fn resolve_blit_from_two_copies_the_resolved_colour() {
     let _g = context_ms2();
     let dst = framebuffer(0, &[GL_RGBA8]).unwrap();

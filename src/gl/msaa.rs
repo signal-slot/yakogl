@@ -3,8 +3,8 @@
 //! The multisample renderbuffer rules of ES 3.0 as pure functions
 //! (docs/notes/es3-msaa-renderbuffers.md, (a) and (b) items 1-3 and 10).
 //!
-//! Each takes the back end's `max_samples` (below 4 = single-sampled only,
-//! 4 or more = the samples it keeps) as a plain argument, so the rules are tested without a
+//! Each takes the back end's `max_samples` (0 or 1 = single-sampled only,
+//! 2 or more = the samples it keeps) as a plain argument, so the rules are tested without a
 //! context. GL_MAX_SAMPLES (state.rs) asks [`max_samples_query`],
 //! glRenderbufferStorageMultisample [`stored_samples`] and [`oom`],
 //! glGetInternalformativ [`internalformat_sample_counts`] and the framebuffer
@@ -27,8 +27,9 @@ pub(crate) const MS_SAMPLES: u32 = 4;
 pub(crate) const MS_MAX_PIXELS: u64 = 2048 * 2048;
 
 /// The samples the back end keeps for a multisampled renderbuffer: the
-/// current table's `YakoglBackend.max_samples` (0 = only single-sampled
-/// storage, 4 or more = the most it keeps), 0 with no table installed. Every real back end says 0 until
+/// current table's `YakoglBackend.max_samples` (0 or 1 = only single-sampled
+/// storage, 2 or more = the most it keeps; ES 3.0's minimum of 4 is the back
+/// end's business, the GL core reports what it says), 0 with no table installed. Every real back end says 0 until
 /// its own item turns the capability on; host tests swap in a table that
 /// says 4.
 pub(crate) fn backend_max_samples() -> u32 {
@@ -54,12 +55,12 @@ pub(crate) fn max_samples_query(max: u32) -> i32 {
 /// a request, or the error it raises (ES 3.0 4.4.2). `integer_format` is the
 /// ES 3.0 colour-renderable integer class, which has no multisampled storage.
 ///
-/// With `max` at least 4, 1..=max gives the smallest count of
+/// With `max` at least 2, 1..=max gives the smallest count of
 /// [`supported_counts`] that is at least the request (ES 3.0 4.4.2.1 allows
-/// "at least"): 1..=4 gives 4, and on a back end that keeps 8, 5..=8 gives 8.
-/// With `max` below 4 a request of 1 keeps what the code stores today (1:
-/// sample buffers for completeness, one sample in fact); any larger count up
-/// to `max` gives 1 as well, past it is refused.
+/// "at least"): with `max` 4, 1..=4 gives 4; on a back end that keeps 8,
+/// 5..=8 gives 8; on one that keeps 2, 1..=2 gives 2. With `max` 0 or 1 a
+/// request of 1 stores 1 (sample buffers for completeness, one sample in
+/// fact); past `max` (at least 1) is refused.
 pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> Result<u32, GLenum> {
     if requested < 0 {
         return Err(GL_INVALID_VALUE);
@@ -71,17 +72,21 @@ pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> 
     if requested > max.max(1) || integer_format {
         return Err(GL_INVALID_OPERATION);
     }
-    if max < MS_SAMPLES {
+    if max < 2 {
         return Ok(1);
     }
-    Ok(if requested <= MS_SAMPLES { MS_SAMPLES } else { requested.next_power_of_two().min(max) })
+    /* the smallest listed count at least the request; `max` leads the list
+     * and is at least the request, so there is one */
+    Ok(supported_counts(max).filter(|&c| c >= requested).last().unwrap_or(max))
 }
 
-/// The sample counts a back end that keeps `max` (at least 4) samples
-/// supports, largest first: `max` itself, then every power of two from 4 up
-/// that is below it (8 gives {8, 4}, 4 gives {4}, 6 gives {6, 4}).
+/// The sample counts a back end that keeps `max` (at least 2) samples
+/// supports, largest first: `max` itself, then every power of two below it
+/// from 4 up, or from 2 up when `max` is below 4 (8 gives {8, 4}, 4 gives
+/// {4}, 6 gives {6, 4}, 3 gives {3, 2}, 2 gives {2}).
 fn supported_counts(max: u32) -> impl Iterator<Item = u32> {
-    let below = (MS_SAMPLES.trailing_zeros()..32).rev().map(|b| 1u32 << b).filter(move |&p| p < max);
+    let floor = if max >= MS_SAMPLES { MS_SAMPLES } else { 2 };
+    let below = (0..32).rev().map(|b| 1u32 << b).filter(move |&p| p >= floor && p < max);
     core::iter::once(max).chain(below)
 }
 
@@ -143,12 +148,12 @@ pub(crate) fn multisample_renderable(internalformat: GLenum) -> bool {
 
 /// glGetInternalformativ GL_SAMPLES: the counts the format supports, largest
 /// first ([`supported_counts`], led by `max`); GL_NUM_SAMPLE_COUNTS is its
-/// length. With `max` below 4 a
+/// length. With `max` 0 or 1 a
 /// non-integer format lists the 1 [`stored_samples`] keeps (what the query
 /// answered before the back end had a say); an integer format lists none
 /// (ES 3.0 6.1.15).
 pub(crate) fn internalformat_sample_counts(internalformat: GLenum, max: u32, integer_format: bool) -> SampleCounts {
-    if max >= MS_SAMPLES {
+    if max >= 2 {
         if multisample_renderable(internalformat) {
             SampleCounts::from_iter(supported_counts(max))
         } else {
@@ -290,6 +295,30 @@ mod tests {
             }
             assert_eq!(stored_samples(max as i32 + 1, max, false), Err(GL_INVALID_OPERATION));
         }
+    }
+
+    #[test]
+    fn sample_counts_follow_max_below_four() {
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 2, false).as_slice(), &[2]);
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 3, false).as_slice(), &[3, 2]);
+        assert!(internalformat_sample_counts(GL_R32F, 2, false).as_slice().is_empty());
+        assert!(internalformat_sample_counts(GL_RGBA8UI, 2, true).as_slice().is_empty());
+    }
+
+    #[test]
+    fn stored_samples_below_four_round_up_to_a_listed_count() {
+        for max in [2u32, 3] {
+            let listed = internalformat_sample_counts(GL_RGBA8, max, false);
+            for n in 1..=max as i32 {
+                let got = stored_samples(n, max, false).unwrap();
+                let want = listed.as_slice().iter().rev().find(|&&c| c >= n).copied().unwrap();
+                assert_eq!(got as i32, want, "max {max} request {n}");
+            }
+            assert_eq!(stored_samples(max as i32 + 1, max, false), Err(GL_INVALID_OPERATION));
+            assert_eq!(stored_samples(1, max, true), Err(GL_INVALID_OPERATION));
+        }
+        assert_eq!(stored_samples(1, 1, false), Ok(1));
+        assert_eq!(stored_samples(2, 1, false), Err(GL_INVALID_OPERATION));
     }
 
     #[test]

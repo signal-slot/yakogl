@@ -3033,7 +3033,7 @@ fn renderbuffer_storage_args_ok(
 }
 
 /// `samples` is the count glRenderbufferStorageMultisample stores
-/// ([`msaa::stored_samples`]: 0, 1, or 4 and up on a back end that keeps samples;
+/// ([`msaa::stored_samples`]: 0, 1, or a listed count of 2 and up on a back end that keeps samples;
 /// 0 from glRenderbufferStorage), kept as
 /// GL_RENDERBUFFER_SAMPLES by an ES 3.0 build only: ES 2.0 has neither the
 /// query nor the multisample completeness rule.
@@ -4344,8 +4344,8 @@ pub unsafe extern "C" fn glGetInternalformativ(
      * the pname one of the two, and bufSize not negative (dEQP
      * negative_api.state.get_internalformativ). The counts are
      * msaa::internalformat_sample_counts: one, 1, while the back end keeps
-     * no samples, else its max_samples first, then the powers of two from 4
-     * below it. */
+     * no samples, else its max_samples first, then the powers of two below
+     * it from 4 (from 2 when max_samples is 2 or 3). */
     /* ES 3.0 table 3.13's integer colour formats and RGB10_A2 are
      * renderable formats the query must know (dEQP-GLES3 state_query.
      * internal_format.*_samples, 20 cases); an ES 3.0 build makes
