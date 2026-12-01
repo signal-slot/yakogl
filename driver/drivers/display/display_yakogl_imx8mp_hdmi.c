@@ -19,6 +19,16 @@
  *    and the Qt glue already call, so an image moves from the adopt driver
  *    (yakogl,imx8mp-lcdif-adopt) to this one by devicetree and Kconfig only.
  *
+ * Adopt or cold at boot (CONFIG_YAKOGL_X2_DISPLAY_SWITCH, the Armadillo-X2's
+ * devicetree with both nodes): init asks the Rust decision
+ * (driver/rust/src/soc/imx8mp/hdmi_boot.rs; register reads only) whether
+ * LCDIF3 scans a frame buffer, prints one line naming the path ("x2 display:
+ * adopt (...)" / "x2 display: cold (...)", with the mode), and from then on
+ * hands every call either to the adopt driver -- src/display/
+ * imx8mp_lcdif_adopt.c, compiled as imx8mp_adopt_*, so a kexec start whose
+ * LCDIF3 runs is served exactly as before -- or to the cold path here.
+ * CONFIG_YAKOGL_X2_DISPLAY_ADOPT / _COLD force the answer.
+ *
  * Binding: dts/bindings/display/yakogl,imx8mp-hdmi.yaml. Design and board
  * plan: driver/docs/x2-hdmi-cold.md.
  */
@@ -61,7 +71,93 @@ struct hdmi_data {
 	struct k_mutex lock;
 	struct imx8mp_display_info info;
 	bool mapped;
+	/* The boot decision handed the display to the adopt driver; the last
+	 * buffer given to it (for blanking off). */
+	bool adopt;
+	uint64_t adopt_fb;
+	uint32_t adopt_pitch;
 };
+
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+BUILD_ASSERT(DT_HAS_COMPAT_STATUS_OKAY(yakogl_imx8mp_lcdif_adopt),
+	     "the boot-time switch needs the yakogl,imx8mp-lcdif-adopt node");
+
+/* src/display/imx8mp_lcdif_adopt.c under the switch's names. */
+int imx8mp_adopt_on(uintptr_t fb_phys, uint32_t pitch);
+int imx8mp_adopt_set_fb(uintptr_t fb_phys);
+uint64_t imx8mp_adopt_scanout(void);
+void imx8mp_adopt_backlight_on(void);
+void imx8mp_adopt_off(void);
+const struct imx8mp_display_info *imx8mp_adopt_info(void);
+bool imx8mp_adopt_is_running(void);
+unsigned int imx8mp_adopt_health(void);
+int imx8mp_adopt_bridge_irq_stat(void);
+void imx8mp_adopt_geometry(uint32_t *width, uint32_t *height);
+uint32_t imx8mp_adopt_layer_control(void);
+
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_ADOPT)
+#define BOOT_CHOICE YD_IMX8MP_HDMI_BOOT_ADOPT
+#define BOOT_FORCED "forced by CONFIG_YAKOGL_X2_DISPLAY_ADOPT"
+#elif defined(CONFIG_YAKOGL_X2_DISPLAY_COLD)
+#define BOOT_CHOICE YD_IMX8MP_HDMI_BOOT_COLD
+#define BOOT_FORCED "forced by CONFIG_YAKOGL_X2_DISPLAY_COLD"
+#else
+#define BOOT_CHOICE YD_IMX8MP_HDMI_BOOT_AUTO
+#define BOOT_FORCED "forced"
+#endif
+
+static const char *boot_why(uint32_t why)
+{
+	switch (why) {
+	case YD_IMX8MP_HDMI_BOOT_WHY_RUNNING:
+		return "LCDIF3 scanning a frame buffer";
+	case YD_IMX8MP_HDMI_BOOT_WHY_FORCED:
+		return BOOT_FORCED;
+	case YD_IMX8MP_HDMI_BOOT_WHY_HDMIMIX_OFF:
+		return "HDMIMIX off";
+	case YD_IMX8MP_HDMI_BOOT_WHY_APB_CLOCK_OFF:
+		return "HDMI APB clock off";
+	case YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_GATED:
+		return "LCDIF3 gated or in reset";
+	case YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_STOPPED:
+		return "LCDIF3 not scanning";
+	case YD_IMX8MP_HDMI_BOOT_WHY_NO_FRAME_BUFFER:
+		return "LCDIF3 layer not in DRAM";
+	default:
+		return "?";
+	}
+}
+
+/* Decide, and say so in one line on the console (printk: whatever the log
+ * level, the records show it). */
+static void boot_decide(const struct hdmi_cfg *cfg, struct hdmi_data *d)
+{
+	struct yd_imx8mp_hdmi_boot b = {0};
+	int rc = yd_imx8mp_hdmi_boot_decide(&d->yd, BOOT_CHOICE, &b);
+
+	d->adopt = rc == 1;
+	if (rc < 0) {
+		printk("x2 display: cold (decision failed: %d), %ux%u at %u Hz\n", rc,
+		       cfg->yd.hactive, cfg->yd.vactive, cfg->yd.pixel_clock_hz);
+	} else if (d->adopt && b.width != 0u) {
+		printk("x2 display: adopt (%s), %ux%u %u bpp pitch %u at 0x%llx\n",
+		       boot_why(b.why), b.width, b.height, b.bytes_pp * 8u, b.pitch,
+		       (unsigned long long)b.phys);
+	} else if (d->adopt) {
+		printk("x2 display: adopt (%s), no layer found to adopt\n", boot_why(b.why));
+	} else if (b.width != 0u) {
+		printk("x2 display: cold (%s: %ux%u at 0x%llx), %ux%u at %u Hz\n",
+		       boot_why(b.why), b.width, b.height, (unsigned long long)b.phys,
+		       cfg->yd.hactive, cfg->yd.vactive, cfg->yd.pixel_clock_hz);
+	} else {
+		printk("x2 display: cold (%s), %ux%u at %u Hz\n", boot_why(b.why),
+		       cfg->yd.hactive, cfg->yd.vactive, cfg->yd.pixel_clock_hz);
+	}
+}
+#define ADOPTING(d) ((d)->adopt)
+#else
+#define ADOPTING(d) false
+#endif
 
 static int hdmi_init(const struct device *dev)
 {
@@ -79,6 +175,13 @@ static int hdmi_init(const struct device *dev)
 	}
 	yd_env_init(&d->env, (void *)dev);
 	d->mapped = true;
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+	boot_decide(cfg, d);
+	if (d->adopt) {
+		/* Nothing beyond the decision's reads: the adopt driver's. */
+		return 0;
+	}
+#endif
 	/* Reads only what is reachable: HDMIMIX may well be off here. */
 	LOG_INF("hdmi: health 0x%x at init", yd_imx8mp_hdmi_health(&d->yd));
 	return 0;
@@ -91,6 +194,17 @@ static int hdmi_on(const struct device *dev, uint64_t fb_phys, uint32_t pitch)
 	int rc;
 
 	k_mutex_lock(&d->lock, K_FOREVER);
+	if (ADOPTING(d)) {
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+		rc = imx8mp_adopt_on((uintptr_t)fb_phys, pitch);
+		if (rc == 0 && fb_phys != 0u) {
+			d->adopt_fb = fb_phys;
+			d->adopt_pitch = pitch;
+		}
+#endif
+		k_mutex_unlock(&d->lock);
+		return rc;
+	}
 	rc = yd_imx8mp_hdmi_on(&cfg->yd, &d->yd, &d->env, fb_phys, pitch);
 	d->info.on = d->yd.on != 0;
 	d->info.adopted = d->yd.adopted != 0;
@@ -110,7 +224,16 @@ static int hdmi_set_fb(const struct device *dev, uint64_t fb_phys)
 	int rc;
 
 	k_mutex_lock(&d->lock, K_FOREVER);
-	rc = yd_imx8mp_hdmi_set_fb(&d->yd, &d->env, fb_phys);
+	if (ADOPTING(d)) {
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+		rc = imx8mp_adopt_set_fb((uintptr_t)fb_phys);
+		if (rc == 0) {
+			d->adopt_fb = fb_phys;
+		}
+#endif
+	} else {
+		rc = yd_imx8mp_hdmi_set_fb(&d->yd, &d->env, fb_phys);
+	}
 	k_mutex_unlock(&d->lock);
 	return rc;
 }
@@ -120,7 +243,13 @@ static void hdmi_off(const struct device *dev)
 	struct hdmi_data *d = dev->data;
 
 	k_mutex_lock(&d->lock, K_FOREVER);
-	yd_imx8mp_hdmi_off(&d->yd, &d->env);
+	if (ADOPTING(d)) {
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+		imx8mp_adopt_off();
+#endif
+	} else {
+		yd_imx8mp_hdmi_off(&d->yd, &d->env);
+	}
 	d->info.on = false;
 	k_mutex_unlock(&d->lock);
 }
@@ -128,6 +257,16 @@ static void hdmi_off(const struct device *dev)
 /* ---- Zephyr display API ------------------------------------------------ */
 
 #if defined(CONFIG_DISPLAY)
+static bool hdmi_is_on(const struct hdmi_data *d)
+{
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+	if (d->adopt) {
+		return imx8mp_adopt_info()->on;
+	}
+#endif
+	return d->yd.on != 0;
+}
+
 static int hdmi_write(const struct device *dev, const uint16_t x, const uint16_t y,
 		      const struct display_buffer_descriptor *desc, const void *buf)
 {
@@ -139,7 +278,7 @@ static int hdmi_write(const struct device *dev, const uint16_t x, const uint16_t
 	    desc->height != cfg->yd.vactive || desc->frame_incomplete) {
 		return -ENOTSUP;
 	}
-	if (!d->yd.on) {
+	if (!hdmi_is_on(d)) {
 		return hdmi_on(dev, (uint64_t)(uintptr_t)buf, (uint32_t)desc->pitch * 4u);
 	}
 	return hdmi_set_fb(dev, (uint64_t)(uintptr_t)buf);
@@ -157,6 +296,9 @@ static int hdmi_blanking_off(const struct device *dev)
 
 	/* Scanning resumes on the last buffer; before the first write there
 	 * is none, and the first write starts the display. */
+	if (ADOPTING(d)) {
+		return d->adopt_fb != 0 ? hdmi_on(dev, d->adopt_fb, d->adopt_pitch) : 0;
+	}
 	return d->yd.fb != 0 ? hdmi_on(dev, d->yd.fb, d->yd.pitch) : 0;
 }
 
@@ -255,9 +397,25 @@ DEVICE_DT_INST_DEFINE(0, hdmi_init, NULL, &hdmi_data0, &hdmi_cfg0, POST_KERNEL,
 
 #define DEV DEVICE_DT_INST_GET(0)
 
+/* Under the switch, an adopting image hands each call to the adopt driver. */
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+#define TO_ADOPT(call)                                                                         \
+	do {                                                                                   \
+		if (hdmi_data0.adopt) {                                                        \
+			return call;                                                           \
+		}                                                                              \
+	} while (0)
+#else
+#define TO_ADOPT(call) do { } while (0)
+#endif
+
 int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 {
 	int rc = hdmi_on(DEV, fb_phys, pitch);
+
+	if (ADOPTING(&hdmi_data0)) {
+		return rc;   /* the adopt driver logged it */
+	}
 
 	LOG_INF("hdmi: on = %d (stage %u, %s), PLL P %u M %u S %u -> %u Hz (%d ppm), "
 		"%u.%03u Hz",
@@ -275,6 +433,7 @@ int imx8mp_display_set_fb(uintptr_t fb_phys)
 
 uint64_t imx8mp_display_scanout(void)
 {
+	TO_ADOPT(imx8mp_adopt_scanout());
 	return hdmi_data0.mapped ? yd_imx8mp_hdmi_scanout(&hdmi_data0.yd) : 0;
 }
 
@@ -282,6 +441,11 @@ uint64_t imx8mp_display_scanout(void)
  * has nothing to do. */
 void imx8mp_display_backlight_on(void)
 {
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+	if (hdmi_data0.adopt) {
+		imx8mp_adopt_backlight_on();
+	}
+#endif
 }
 
 void imx8mp_display_off(void)
@@ -291,32 +455,43 @@ void imx8mp_display_off(void)
 
 const struct imx8mp_display_info *imx8mp_display_info(void)
 {
+	TO_ADOPT(imx8mp_adopt_info());
 	return &hdmi_data0.info;
 }
 
 bool imx8mp_display_is_running(void)
 {
+	TO_ADOPT(imx8mp_adopt_is_running());
 	return hdmi_data0.mapped && yd_imx8mp_hdmi_is_running(&hdmi_data0.yd);
 }
 
 unsigned int imx8mp_display_health(void)
 {
+	TO_ADOPT(imx8mp_adopt_health());
 	return hdmi_data0.mapped ? yd_imx8mp_hdmi_health(&hdmi_data0.yd) : 0u;
 }
 
 /* No SN65DSI84 is this driver's to ask. */
 int imx8mp_display_bridge_irq_stat(void)
 {
+	TO_ADOPT(imx8mp_adopt_bridge_irq_stat());
 	return -ENODEV;
 }
 
 void imx8mp_display_geometry(uint32_t *width, uint32_t *height)
 {
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+	if (hdmi_data0.adopt) {
+		imx8mp_adopt_geometry(width, height);
+		return;
+	}
+#endif
 	*width = hdmi_cfg0.yd.hactive;
 	*height = hdmi_cfg0.yd.vactive;
 }
 
 uint32_t imx8mp_display_layer_control(void)
 {
+	TO_ADOPT(imx8mp_adopt_layer_control());
 	return hdmi_data0.mapped ? yd_imx8mp_hdmi_layer_control(&hdmi_data0.yd) : 0u;
 }

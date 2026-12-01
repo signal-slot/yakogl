@@ -2238,6 +2238,31 @@ uint64_t yd_imx8mp_hdmi_scanout(const struct yd_imx8mp_hdmi_data *data);
 bool yd_imx8mp_hdmi_is_running(const struct yd_imx8mp_hdmi_data *data);
 uint32_t yd_imx8mp_hdmi_layer_control(const struct yd_imx8mp_hdmi_data *data);
 
+/* Adopt or cold at boot (soc::imx8mp::hdmi_boot): the build's choice ... */
+#define YD_IMX8MP_HDMI_BOOT_AUTO  0u   /* adopt what scans a frame buffer, else cold */
+#define YD_IMX8MP_HDMI_BOOT_ADOPT 1u
+#define YD_IMX8MP_HDMI_BOOT_COLD  2u
+/* ... and why the answer is what it is (struct yd_imx8mp_hdmi_boot.why) */
+#define YD_IMX8MP_HDMI_BOOT_WHY_RUNNING         0u /* LCDIF3 scans a frame buffer */
+#define YD_IMX8MP_HDMI_BOOT_WHY_FORCED          1u /* the build's choice */
+#define YD_IMX8MP_HDMI_BOOT_WHY_HDMIMIX_OFF     2u
+#define YD_IMX8MP_HDMI_BOOT_WHY_APB_CLOCK_OFF   3u /* HDMI_APB_CLK_ROOT or CCGR95 */
+#define YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_GATED     4u /* block control clocks/resets */
+#define YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_STOPPED   5u /* not timing frames */
+#define YD_IMX8MP_HDMI_BOOT_WHY_NO_FRAME_BUFFER 6u /* the layer is not in DRAM */
+
+struct yd_imx8mp_hdmi_boot {
+	uint64_t phys;         /* what LCDIF3 scans (all 0: nothing read) */
+	uint32_t width, height, pitch, bytes_pp;
+	uint32_t adopt;        /* 1 adopt, 0 cold */
+	uint32_t why;          /* YD_IMX8MP_HDMI_BOOT_WHY_* */
+};
+
+/* 1 adopt, 0 cold (*out filled), -EINVAL for an unknown choice. Reads only;
+ * a forced cold reads nothing. */
+int yd_imx8mp_hdmi_boot_decide(const struct yd_imx8mp_hdmi_data *data, uint32_t choice,
+			       struct yd_imx8mp_hdmi_boot *out);
+
 /* ---- i.MX 8M Plus LCDIFv3 (ip::lcdifv3; yakogl,imx8mp-lcdif) and the
  * Samsung MIPI DSI host (ip::samsung_dsim; yakogl,samsung-dsim): the Verdin's
  * LCDIF1 -> DSIM -> SN65DSI84 chain, and any LCDIFv3 adopted as it runs.
@@ -2576,6 +2601,10 @@ _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, stage) == 108, "yd_imx8mp_hd
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, error) == 112, "yd_imx8mp_hdmi_data.error");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, on) == 116, "yd_imx8mp_hdmi_data.on");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, adopted) == 117, "yd_imx8mp_hdmi_data.adopted");
+_Static_assert(sizeof(struct yd_imx8mp_hdmi_boot) == 32, "struct yd_imx8mp_hdmi_boot");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, width) == 8, "yd_imx8mp_hdmi_boot.width");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, adopt) == 24, "yd_imx8mp_hdmi_boot.adopt");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, why) == 28, "yd_imx8mp_hdmi_boot.why");
 _Static_assert(sizeof(struct yd_env) == 56, "struct yd_env");
 _Static_assert(offsetof(struct yd_env, ctx) == 0, "yd_env.ctx");
 _Static_assert(offsetof(struct yd_env, busy_wait_us) == 8, "yd_env.busy_wait_us");

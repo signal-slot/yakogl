@@ -174,7 +174,8 @@ how (open question 1).
 | `driver/drivers/display/display_yakogl_imx8mp_hdmi.c` | the Zephyr device (display API with CONFIG_DISPLAY: write = flip by address, blanking on/off, capabilities ARGB8888) and the `imx8mp_display_*` facade the samples call |
 | `driver/dts/bindings/display/yakogl,imx8mp-hdmi.yaml` | binding |
 | `driver/boards/atmark/armadillo_x2/armadillo_x2_mimx8ml8_a53.dts` | `hdmi: display@32fd8000`, next to the adopt node |
-| `driver/zephyr/Kconfig`, `CMakeLists.txt` | `YAKOGL_DRV_DISPLAY_IMX8MP_HDMI` (default n while the adopt node exists: the choice), its init priority; the crate's `imx8mp` feature |
+| `driver/zephyr/Kconfig`, `CMakeLists.txt` | `YAKOGL_DRV_DISPLAY_IMX8MP_HDMI`, its init priority; the `YAKOGL_X2_DISPLAY` choice (auto / adopt / cold) when the adopt node exists too; the crate's `imx8mp` feature |
+| `driver/rust/src/soc/imx8mp/hdmi_boot.rs` | adopt or cold at boot, from register reads (`yd_imx8mp_hdmi_boot_decide`) |
 
 **Devicetree / Kconfig.** One node, `yakogl,imx8mp-hdmi`, reg-names
 `hdmi lcdif phy blk pvi gpc ccm`, the mode as flat panel-timing properties
@@ -183,9 +184,13 @@ how (open question 1).
 `lcdif-pixclk-rising`, `lcdif-desc3-extra`, `lcdif-noc-hurry`) that are left
 out until the dump states them. `force-cold`, `power-cycle`, `stop-after`,
 `test-picture` are the bring-up controls. The X2 devicetree carries both
-nodes; `CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI=y` picks the cold driver (the adopt
-one is built otherwise), so the adopt route keeps working until the cold path
-is proven, then the adopt node goes.
+nodes, and the image decides at boot (`YAKOGL_X2_DISPLAY`, default auto;
+`driver/rust/src/soc/imx8mp/hdmi_boot.rs` has the conditions): adopt when
+LCDIF3 scans a frame buffer (the kexec start; the adopt driver serves it as
+before), else the cold path (the U-Boot `go` start). The console says which:
+`x2 display: adopt (...)` or `x2 display: cold (...)`.
+`CONFIG_YAKOGL_X2_DISPLAY_ADOPT=y` / `CONFIG_YAKOGL_X2_DISPLAY_COLD=y` force
+either path.
 
 **Coordination with group E step 3.** `ip::lcdifv3` is the LCDIF module step 3
 foresees: base address from the devicetree, no knowledge of what sits
@@ -290,8 +295,10 @@ preferred one).
 
 ### (b) First cold run: kexec crash route, Linux's display off first
 
-An image built with `-DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI=y` (and the dump's
-properties in the devicetree). Build evidence (2026-10-01): gc_gl_triangle for
+An image built with `-DCONFIG_YAKOGL_X2_DISPLAY_COLD=y` (until 2026-12-01:
+`-DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI=y`, which now only means "the HDMI
+driver is built", as it always is on the X2; and the dump's properties in the
+devicetree). Build evidence (2026-10-01): gc_gl_triangle for
 `armadillo_x2/mimx8ml8/a53` links with it (`yd_imx8mp_hdmi_*` in the image, no
 FP/SIMD instruction in libyakogl_drivers.a) and, without the option, still
 links the adopt driver. gc_slint at 1920x1200 needs the scaled UI of the

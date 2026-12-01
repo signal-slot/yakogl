@@ -389,8 +389,9 @@ config YAKOGL_DRV_DISPLAY_IMX8MP_HDMI
 	  driver/docs/x2-hdmi-cold.md.
 
 	  A board whose devicetree also has a yakogl,imx8mp-lcdif-adopt node
-	  keeps the adopt driver unless this is set: until the cold path is
-	  proven on the board, choosing it is a deliberate y.
+	  gets this from YAKOGL_X2_DISPLAY (the choice decides at boot whether
+	  to adopt or to bring the chain up), unless
+	  YAKOGL_DRV_DISPLAY_IMX8MP_LCDIF_RUST serves the adopt node.
 
 config YAKOGL_DRV_DISPLAY_IMX8MP_HDMI_INIT_PRIORITY
 	int "Init priority of yakogl,imx8mp-hdmi"
@@ -400,6 +401,46 @@ config YAKOGL_DRV_DISPLAY_IMX8MP_HDMI_INIT_PRIORITY
 	  POST_KERNEL. Init only maps the registers and reads the health
 	  word; the bring-up runs in imx8mp_display_on() (or the first
 	  display_write()).
+
+choice YAKOGL_X2_DISPLAY
+	prompt "Armadillo-X2: adopt LCDIF3 or bring HDMI up from cold, decided at boot"
+	depends on DT_HAS_YAKOGL_IMX8MP_HDMI_ENABLED && DT_HAS_YAKOGL_IMX8MP_LCDIF_ADOPT_ENABLED
+	depends on !DT_HAS_YAKOGL_IMX8MP_DISPLAY_ENABLED && !YAKOGL_DRV_DISPLAY_IMX8MP_LCDIF_RUST
+	default YAKOGL_X2_DISPLAY_AUTO
+	help
+	  A devicetree with both a yakogl,imx8mp-lcdif-adopt and a
+	  yakogl,imx8mp-hdmi node (the Armadillo-X2) gets both drivers: the
+	  HDMI driver (display_yakogl_imx8mp_hdmi.c) owns the imx8mp_display_*
+	  API and at init either hands every call to the adopt driver
+	  (src/display/imx8mp_lcdif_adopt.c, unchanged: what a kexec'd image
+	  has always done) or keeps them for its cold bring-up. One console
+	  line says which: "x2 display: adopt (...)" or "x2 display: cold
+	  (...)", with the mode. The decision is
+	  driver/rust/src/soc/imx8mp/hdmi_boot.rs (register reads only).
+
+config YAKOGL_X2_DISPLAY_AUTO
+	bool "Auto: adopt LCDIF3 when it scans a frame buffer, else cold"
+	select YAKOGL_DRV_DISPLAY_IMX8MP_HDMI
+	help
+	  Adopt when HDMIMIX is powered, LCDIF3's clocks run, it is scanning
+	  and its layer is in DRAM (Linux left it so: the kexec start);
+	  otherwise the cold bring-up (the U-Boot `go` start).
+
+config YAKOGL_X2_DISPLAY_ADOPT
+	bool "Always adopt (as before; a dark LCDIF3 is refused)"
+	select YAKOGL_DRV_DISPLAY_IMX8MP_HDMI
+
+config YAKOGL_X2_DISPLAY_COLD
+	bool "Always cold (a running chain is stopped and powered off first)"
+	select YAKOGL_DRV_DISPLAY_IMX8MP_HDMI
+
+endchoice
+
+config YAKOGL_X2_DISPLAY_SWITCH
+	def_bool YAKOGL_X2_DISPLAY_AUTO || YAKOGL_X2_DISPLAY_ADOPT || YAKOGL_X2_DISPLAY_COLD
+	help
+	  The boot-time switch is built: the adopt driver's functions are
+	  compiled as imx8mp_adopt_* and the HDMI driver dispatches to them.
 
 config YAKOGL_DRV_DISPLAY_IMX8MP_ADOPT
 	def_bool DT_HAS_YAKOGL_IMX8MP_LCDIF_ADOPT_ENABLED && !DT_HAS_YAKOGL_IMX8MP_DISPLAY_ENABLED && \

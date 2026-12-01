@@ -15,6 +15,11 @@
  *
  * Built instead of imx8mp_display.c (zephyr/CMakeLists.txt), so the samples
  * and the Qt glue call the same functions on either kind of board.
+ *
+ * With CONFIG_YAKOGL_X2_DISPLAY_SWITCH (the Armadillo-X2's boot-time adopt
+ * or cold choice) the same functions are compiled as imx8mp_adopt_*: the
+ * HDMI driver (drivers/display/display_yakogl_imx8mp_hdmi.c) owns the
+ * imx8mp_display_* names and calls these when it decided to adopt.
  */
 #define DT_DRV_COMPAT yakogl_imx8mp_lcdif_adopt
 
@@ -32,6 +37,12 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1,
 	     "exactly one yakogl,imx8mp-lcdif-adopt node");
 
 #define NODE DT_DRV_INST(0)
+
+#if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+#define FACADE(name) imx8mp_adopt_##name
+#else
+#define FACADE(name) imx8mp_display_##name
+#endif
 
 /* The two LCDIFv3 layer registers the adopt path writes besides the address
  * (imx8mp_lcdif.c has the whole map; these two are all this file needs). */
@@ -69,39 +80,39 @@ static int adopt_init(const struct device *dev)
 DEVICE_DT_INST_DEFINE(0, adopt_init, NULL, NULL, NULL, POST_KERNEL,
 		      CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_INIT_PRIORITY, NULL);
 
-const struct imx8mp_display_info *imx8mp_display_info(void)
+const struct imx8mp_display_info *FACADE(info)(void)
 {
 	return &s_info;
 }
 
-bool imx8mp_display_is_running(void)
+bool FACADE(is_running)(void)
 {
 	return s_lcdif != 0 && lcdif_is_running(s_lcdif);
 }
 
-uint32_t imx8mp_display_layer_control(void)
+uint32_t FACADE(layer_control)(void)
 {
 	return s_lcdif != 0 ? lcdif_layer_control(s_lcdif) : 0u;
 }
 
-void imx8mp_display_geometry(uint32_t *width, uint32_t *height)
+void FACADE(geometry)(uint32_t *width, uint32_t *height)
 {
 	*width = DT_PROP(NODE, hactive);
 	*height = DT_PROP(NODE, vactive);
 }
 
-unsigned int imx8mp_display_health(void)
+unsigned int FACADE(health)(void)
 {
-	return imx8mp_display_is_running() ? IMX8MP_DISPLAY_HEALTH_LCDIF_RUNNING : 0u;
+	return FACADE(is_running)() ? IMX8MP_DISPLAY_HEALTH_LCDIF_RUNNING : 0u;
 }
 
 /* No SN65DSI84 is this driver's to ask. */
-int imx8mp_display_bridge_irq_stat(void)
+int FACADE(bridge_irq_stat)(void)
 {
 	return -ENODEV;
 }
 
-uint64_t imx8mp_display_scanout(void)
+uint64_t FACADE(scanout)(void)
 {
 	uint32_t w, h, pitch, bpp;
 	uint64_t phys;
@@ -112,7 +123,7 @@ uint64_t imx8mp_display_scanout(void)
 	return phys;
 }
 
-int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
+int FACADE(on)(uintptr_t fb_phys, uint32_t pitch)
 {
 	uint32_t w, h, run_pitch, bpp;
 	uint64_t phys;
@@ -192,7 +203,7 @@ int imx8mp_display_on(uintptr_t fb_phys, uint32_t pitch)
 	return 0;
 }
 
-int imx8mp_display_set_fb(uintptr_t fb_phys)
+int FACADE(set_fb)(uintptr_t fb_phys)
 {
 	if (!s_info.on) {
 		return -ENODEV;
@@ -212,11 +223,11 @@ int imx8mp_display_set_fb(uintptr_t fb_phys)
 /* The backlight is the previous kernel's and stays as it is: nothing to turn
  * on after the first frame (the board layer calls this on every i.MX8MP
  * display driver, see imx8mp_display.h). */
-void imx8mp_display_backlight_on(void)
+void FACADE(backlight_on)(void)
 {
 }
 
-void imx8mp_display_off(void)
+void FACADE(off)(void)
 {
 	/* Nothing downstream is ours to stop, so "off" gives the panel back
 	 * the buffer, pitch and format the previous kernel was scanning. */
