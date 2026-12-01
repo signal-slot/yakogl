@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to
 #                tools/cts/log/<YYYY-MM-DD>-pr-<name>/
@@ -38,6 +38,16 @@
 #                run only warns). The watchdog arguments are the ordinary
 #                legs'. The exit status is pr-verdict's. PR_CONFIGS_DIR
 #                overrides the fragments' directory (the selftest uses it).
+#                Board-session order for the pds_pr_bgnd placement probes
+#                (all knob on, cap 512, case 217, judged `--expect pr`):
+#                217-control (= 217-on: the control), 217-bgndA-on (fragment
+#                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
+#                217-bgndB-on (placement B = 2). The probes' fragments carry
+#                run C's settings (cap 0, no reserve); this script's -D cap
+#                512 wins, and the image's .config is checked for the cap and
+#                the placement. Give each leg its own <name> (the log
+#                directory is tools/cts/log/<date>-pr-<name>/, as
+#                pr-c2-check.sh scans).
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
 # --dry-run      print the build and run commands, build and run nothing; the
@@ -63,7 +73,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -105,20 +115,26 @@ while [ $# -gt 0 ]; do
     esac
 done
 FRAG=
+PLACE=
+FLEG=
 if [ -n "$LEG" ]; then
     case "$LEG" in
     217-off) LKNOB=off ;;
-    217-on) LKNOB=on ;;
-    *) die "--leg takes 217-off or 217-on, not '$LEG'" ;;
+    217-on | 217-control) LKNOB=on ;;
+    217-bgndA-on) LKNOB=on PLACE=1 ;;
+    217-bgndB-on) LKNOB=on PLACE=2 ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
     esac
+    FLEG=$LEG
+    [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
     [ -z "$CAP" ] || [ "$CAP" = 512 ] || die "--leg $LEG uses the 512-page cap; --cap-pages $CAP disagrees"
     [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
     KNOB=$LKNOB CAP=512 CASES=217
-    FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$LEG.conf
+    FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
     if [ ! -f "$FRAG" ]; then
-        MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$LEG.conf is missing (pr-217-configs adds it); nothing was built"
+        MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$FLEG.conf is missing; nothing was built"
         [ "$DRY" = 1 ] || die "$MSG"
         echo "pr-session.sh: warning: $MSG" >&2
     fi
@@ -240,7 +256,9 @@ for i in "${!LABELS[@]}"; do
         "-DZEPHYR_MODULES=$MODS" "-DYAKOGL_DIR=$REPO" "${ARM[@]}" "${OVERLAY[@]}" ${!e}) > "$BUILD/$l.log" 2>&1 < /dev/null ||
         die "$l build failed ($BUILD/$l.log)" 1
     # the knob and cap in the image's .config, not only on the command line
-    for kv in "CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP"; do
+    CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+    [ -z "$PLACE" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$PLACE")
+    for kv in "${CHK[@]}"; do
         want=$kv
         [ "${kv##*=}" != n ] || want="# ${kv%=n} is not set"
         grep -qxF "$want" "$BUILD/$l/zephyr/.config" || die "$l: .config lacks '$want' (the overlay did not take)" 1

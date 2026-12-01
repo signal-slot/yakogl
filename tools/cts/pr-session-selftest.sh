@@ -64,6 +64,35 @@ for k in off on; do
     has "$l" "pr-session.sh t --leg 217-$k" "217-$k: command line"
     lacks "$l" 'GLMARK2|secret|10[.]9[.]8[.]7' "217-$k: no glmark2/board address"
 done
+# the placement probe legs, against the committed fragments (no stand-ins):
+# fragment found, Kconfig symbols declared, verdict command found, and the
+# control leg is 217-on's own line
+REPO=$(cd "$HERE/../.." && pwd)
+real() { env -i PATH="$PATH" BOARD_HOST=secret-user@10.9.8.7 "$S" "$@" --allow-local --dry-run 2>&1; }
+for lp in control:217-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2; do
+    IFS=: read -r n frag pl <<< "$lp"
+    l=$(real t --leg 217-$n) || { fail "leg 217-$n failed"; continue; }
+    lacks "$l" 'warning|is missing' "217-$n: fragment found"
+    has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y' "217-$n: knob"
+    has "$l" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512' "217-$n: cap"
+    has "$l" 'CONFIG_GL_TEST_CASES="217"' "217-$n: case"
+    has "$l" "-DEXTRA_CONF_FILE=$HERE/pr-configs/gl_test-$frag.conf" "217-$n: fragment"
+    has "$l" 'pr-verdict.py --expect pr .*<label>[.]log 217' "217-$n: verdict command"
+    has "$l" "pr-session.sh t --leg 217-$n" "217-$n: command line"
+    has "$l" 'results: tools/cts/log/[0-9-]+-pr-t/' "217-$n: log directory"
+    [ -f "$HERE/pr-configs/gl_test-$frag.conf" ] || fail "217-$n: fragment file absent"
+    # every CONFIG_ symbol of the fragment is declared in a Kconfig file
+    for sym in $(grep -oE '^CONFIG_[A-Za-z0-9_]+' "$HERE/pr-configs/gl_test-$frag.conf" | sed 's/^CONFIG_//'); do
+        grep -qE "^(menu)?config[[:space:]]+$sym[[:space:]]*\$" "$REPO/driver/zephyr/Kconfig" "$REPO/driver/samples/zephyr/gl_test/Kconfig" ||
+            fail "217-$n: CONFIG_$sym is declared in no Kconfig"
+    done
+    if [ "$pl" != 0 ]; then
+        grep -qx "CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$pl" "$HERE/pr-configs/gl_test-$frag.conf" ||
+            fail "217-$n: fragment lacks placement $pl"
+    fi
+done
+[ -f "$HERE/pr-verdict.py" ] || fail "pr-verdict.py not found"
+real t --leg 217-control | diff -q <(real t --leg 217-on | grep -v 'command:\|session t\|^results') <(real t --leg 217-control | grep -v 'command:\|session t\|^results') > /dev/null || fail "217-control differs from 217-on"
 # a missing fragment: a clear refusal in a real run, a warning in a dry run
 miss=$(env -i PATH="$PATH" PR_CONFIGS_DIR="$FD/none" "$S" t --leg 217-on --allow-local 2>&1) && fail "a missing fragment was accepted"
 has "$miss" 'gl_test-217-on.conf is missing' "missing fragment"
