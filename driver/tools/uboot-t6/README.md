@@ -28,8 +28,12 @@ Status:
   sessions"). `console-check.sh` ("Before a session: the console") now
   finds either cause before anything is rebooted; it ran once on the
   board (uboot-s1b, 2026-11-26): exit 6, slot busy, the board read as a
-  T6 with `/dev/ttyS2` at 1500000. No session of plan #408 has reached
-  the prompt. uboot-s1c stopped before any board change (one connect to
+  T6 with `/dev/ttyS2` at 1500000. Up to uboot-s1c no session of plan
+  #408 reached the prompt. uboot-s1d did, over the lease route
+  ([lease-route.md](lease-route.md); the route to use when the lease holds
+  the adapter). It stopped when the adapter's stream stalled in `dm tree`
+  (issue #11874; docs/notes/nanopc-t6-uboot-handover.md, section 4 (d)).
+  uboot-s1c stopped before any board change (one connect to
   the adapter answered busy), uboot-s2c did not start without s1c, and
   neither left a `tools/cts/log/*-t6-uboot-*` slice. The causes, still
   open: the adapter's slot is held by the lease's
@@ -266,6 +270,13 @@ The run on 2026-11-12 (record `20261112-184729-t6-uboot-reads`): 27 commands
 answered, Linux's login 19 s after `reset`, exit 0.
 
 ### The lease console route
+
+When the lease holds the adapter, run the session as
+[lease-route.md](lease-route.md) describes. It is the whole session
+through the lease's serial tools, step by step, and the route uboot-s1d
+used on 2026-11-30 (`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`).
+This section and "The lease console route (`check`, `judge`)" below
+describe the tools it calls.
 
 On the farm the lease's console server holds the adapter's one client slot,
 so `--go` cannot open the UART: the agent types through the lease's serial

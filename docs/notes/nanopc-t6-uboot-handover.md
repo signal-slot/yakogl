@@ -294,36 +294,54 @@ at `SET_CPLL_HZ` in normal mode), so `gpu_clock_set` writes CPLL / 5. PD_GPU is
 off, so the QoS words were not read. DCDC1's state was not read (no `pmic`
 command).
 
-(d) The measured hand-over from an image start (plan #408, items uboot-s1c
-and uboot-s2c; written 2026-11-28 by item handover-docs2 from the committed
-logs only). **Nothing below was measured.** The two sessions that were to
-read these values left no log slice in the tree: no
-`tools/cts/log/*-t6-uboot-s1c-*/` and no `tools/cts/log/*-t6-uboot-s2c-*/`
-exists at main 29108faa, and their reports say they stopped before any
-board change, for three causes: the serial adapter's one client slot held
-by the lease's own console server, no `T6_HAND` in the environment, and no
-fetch access to `origin` for preflight check (c). The board was left in
-Armbian, nothing staged.
+(d) The measured hand-over from an image start (plan #408). Written
+2026-11-28 by item handover-docs2 for uboot-s1c/s2c, and updated
+2026-12-01 by item handover-docs3 for uboot-s1d/s2d, from the committed
+logs only.
+
+- uboot-s1c and uboot-s2c left no log slice (no
+  `tools/cts/log/*-t6-uboot-s1c-*/` or `*-t6-uboot-s2c-*/`). Their reports
+  say they stopped before any board change, for three causes: the adapter's
+  one client slot held by the lease's own console server, no `T6_HAND`, and
+  no fetch access to `origin` for preflight check (c).
+- uboot-s1d (2026-11-30, images at main 7f8ef00ec, the lease route of
+  driver/tools/uboot-t6/lease-route.md; log
+  `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) reached the prompt
+  on its second try and read `version`, `help`, `printenv` and `bdinfo`.
+  The fifth command of the plan, `dm tree` (844 devices), stopped the
+  adapter's stream (issue #11874). The reads run ended with code 5, the
+  board left at the U-Boot prompt for a person (`T6_HAND` none). No image
+  was started, so no `t6-uboot-go` record was made. `prompt-reads.py`
+  types `dm tree` before the CRU, PMU, WDT0 and UART2 words, so none of
+  them was read.
+- uboot-s2d (gl_test, triangle, dEQP-GLES2 rows) did not start. It waits
+  for t6_cold, t6_gpu, t6_fw and t6_submit to pass from U-Boot, and for the
+  adapter stall to be fixed or worked around. It left no log slice.
 
 | What | Value | Source |
 |---|---|---|
-| Prompt reads, the section 3 list with the section 6 gate words | not read | no `prompt-reads.sh --go` record since 2026-11-12 |
-| `CLKGATE_CON(15)` (0xfd7c083c), `PCLK_WDT0` bit 0 and `TCLK_WDT0` bit 1, decoded by the section 6 table | not read | same |
+| U-Boot version, environment, load window | **Measured, unchanged from (c)**: U-Boot 2026.07_armbian (built Oct 11 2026), `bootcmd=bootflow scan -lb`, `bootdelay=1`, `boot_targets=mmc1 nvme mmc0 scsi usb pxe dhcp spi`, environment "from nowhere". `bdinfo`: the same three DRAM banks, `relocaddr` 0xefec1000, `sp start` 0xedbd07d0. Below 4 GiB it reserves only 0xecbcd000-0xecbcffff and 0xecbd07d0-0xefffffff, so 0x10000000-0x1fffffff is free | s1d `20261130-184922-t6-uboot-reads/answers.txt` (`version`, `help`, `printenv`, `bdinfo`) |
+| Prompt reads, the section 3 list with the section 6 gate words | stopped at `dm tree`, the fifth command; exit 5 | same record, `record.txt` |
+| `CLKGATE_CON(15)` (0xfd7c083c), `PCLK_WDT0` bit 0 and `TCLK_WDT0` bit 1, decoded by the section 6 table | not read (planned after `dm tree`) | same |
 | `GLB_RST_CON` (0xfd7c0c10), raw; Armbian 0x0000ffdf | not read | same |
 | `GLB_RST_ST` (0xfd7c0c04), raw; Armbian 0x00000002 | not read | same |
-| WDT0 `WDT_CR`, `WDT_TORR`, `COMP_PARAM_1`, `COMP_VERSION`, `COMP_TYPE` | not read | same (read only when both gates read open) |
-| UART2 `LCR`/`USR` and its CRU clock select | not read | same |
-| `gpu_clock_set`: keep, move or refuse | not in a committed log. Predicted **move** from section 4 (c) (SPLL, CPLL 1500 MHz normal) | the 2026-11-24 go records below carry `t6_gpu` PASS, but no log slice of them is in the tree |
-| The supply read (RK806 `POWER_EN0`, DCDC1) and `PD_GPU` before `gpu_up` | not in a committed log. `PD_GPU` off at the prompt (section 4 (c)) | same |
-| WDT0 arm (`T6:A3`, predicted `period_ms` 22369 for TOP 13) and the feeder's first feed | not in a committed log | same |
-| `CNTFRQ_EL0` at entry (`T6:A`) | not in a committed log | same |
-| Return route (PSCI `SYSTEM_RESET` or WDT0), and `GLB_RST_CON` after a WDT0 return | not in a committed log, so section 6's WDT0 reset proof is still open | same |
+| WDT0 `WDT_CR`, `WDT_TORR`, `COMP_PARAM_1`, `COMP_VERSION`, `COMP_TYPE` | not read (read only when both gates read open) | same |
+| UART2 `LCR`/`USR` and its CRU clock select | not read. The lease opened the line at 1500000 and U-Boot answered at that rate | same; s1d `record.txt` |
+| PD_GPU, `CLKSEL_CON(158)`, the CPLL at the prompt | not read again; the 2026-11-12 values of (c) are the only ones | same |
+| `gpu_clock_set`: keep, move or refuse | not run (no image started). Predicted **move** from (c): SPLL, CPLL 1500 MHz normal | no t6_gpu or t6_cold go record from plan #408. The 2026-11-24 go records below carry `t6_gpu` PASS, but no log slice of them is in the tree |
+| The supply read (RK806 `POWER_EN0`, DCDC1) and `PD_GPU` before `gpu_up` | not run. `PD_GPU` was off at the 2026-11-12 prompt (c) | same |
+| WDT0 arm (`T6:A3`, predicted `period_ms` 22369 for TOP 13) and the feeder's first feed | not run | same |
+| `CNTFRQ_EL0` at entry (`T6:A`) | not run | same |
+| Return route (PSCI `SYSTEM_RESET` or WDT0), and `GLB_RST_CON` after a WDT0 return | not run, so section 6's WDT0 reset proof is still open | same |
 
 The block is made by `tools/cts/t6-uboot-handover-summary.py` from a
-session's `prompt-reads.sh --go` record and its `t6_cold` and `t6_gpu` go
-records; the next session that reaches the prompt replaces the "not read"
-cells with its output and names its log slice under "Records
-(t6-uboot-go)" below.
+session's `prompt-reads.sh --go` record (or `prompt-reads.py record` on the
+lease route) and its `t6_cold` and `t6_gpu` go records. The next session
+that gets past the reads replaces the "not read" and "not run" cells with
+its output, and names its log slice under "Records (t6-uboot-go)" below.
+Before it, the reads have to get past `dm tree`: either the adapter keeps
+up with a burst, or the plan reads the `md.l` words before `dm tree` and
+`clk dump` (a `prompt-reads.py` change; section 5).
 
 Records (t6-uboot-go). The directories a measured value would rest on, all
 the ones the tree names:
@@ -343,6 +361,14 @@ the ones the tree names:
   (adapter `busy`), `stage.sh undo` exit 0; no reboot, no go record.
 - uboot-s1b (2026-11-26): `console-check.sh` exit 6, no log slice.
 - uboot-s1c, uboot-s2c: no log slice (above).
+- `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/` (item uboot-s1d,
+  2026-11-30, the lease route): `20261130-184632-t6-uboot-reads` (try 1,
+  autoboot missed, exit 4, Linux back; written by hand) and
+  `20261130-184922-t6-uboot-reads` (try 2, stopped at the prompt,
+  `version` to `bdinfo` answered, no byte after `dm tree`, exit 5). These
+  are reads records. No `t6-uboot-go` record was made: t6_cold, t6_gpu,
+  t6_fw and t6_submit were staged under /boot/yakogl and not started.
+- uboot-s2d: not started, no log slice.
 
 ## 5. The proposed ext4load route
 
@@ -391,9 +417,10 @@ commands; U-Boot starting an image by itself has not run. (The
 script draft t6-zephyr.cmd, which needed `setexpr`, `icache` and `dcache`,
 was removed.)
 
-Board sessions (plan #408, item uboot-s1, issue #4627). None of plan
-#408's sessions has reached the prompt (the earlier `prompt-go.sh` runs of
-2026-11-24 did: section 4 (d), "Records (t6-uboot-go)"). The three attempts
+Board sessions (plan #408, item uboot-s1, issue #4627). Up to uboot-s1c,
+none of plan #408's sessions reached the prompt (the earlier `prompt-go.sh`
+runs of 2026-11-24 did: section 4 (d), "Records (t6-uboot-go)").
+uboot-s1d was the first to reach it (below). The three attempts
 of 2026-11-25 (at cbb55860 and 65af54b5, where
 t6_cold, t6_gpu, t6_fw and t6_submit were staged with `stage.sh` and every
 dry run of `prompt-reads.sh` and `prompt-go.sh` exited 0, then `stage.sh
@@ -447,6 +474,16 @@ of driver/tools/uboot-t6/lease-route.md; log
 So sections 1, 2, 6 and 7 are still not measured from U-Boot's state.
 Until the adapter keeps up with a burst, a reads run has to do without
 `dm tree` and `clk dump`, or a person has to stand by the power switch.
+`prompt-reads.py` types `dm tree` fifth, before every `md.l`, and decides
+`pmic dump` from its answer. A reads run that is to get the gate words
+past the stall needs the `md.l` words first and `dm tree` and `clk dump`
+last, or left out. That is a code change to `prompt-reads.py` and its
+replay self-test, not done here. After a stall the adapter stays silent
+across the next reboot too, so it has to be reconnected before the next
+boot is watched. When s1d's turn ended the board was at the U-Boot prompt,
+t6_cold, t6_gpu, t6_fw and t6_submit were still staged under /boot/yakogl
+(`stage.sh undo` once Armbian is back), and the lease still reported the
+line connected. uboot-s2d did not start (section 4 (d)).
 
 Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
 for the first time and behaved as documented: exit 6 (slot busy), the board
@@ -463,9 +500,10 @@ first, its images rebuilt at one origin/main commit and each copied to
 The serial lease's registration now gives the stored baud 1500000 and a raw
 TCP stream with a shell prompt, and RFC 2217 at 1500000 for the session only;
 `console-check.sh` has to confirm that before a reboot. Measured at the
-prompt since 2026-11-12: nothing (uboot-s1c and uboot-s2c stopped before
-any board change, section 4 (d)). Section 4 (c) holds the only values read
-from U-Boot. A session's measured block comes from
+prompt since 2026-11-12: only uboot-s1d's `version`, `help`, `printenv`
+and `bdinfo` of 2026-11-30, which match section 4 (c) (uboot-s1c and
+uboot-s2c stopped before any board change, section 4 (d)). Section 4 (c)
+holds the only CRU and PMU words read from U-Boot. A session's measured block comes from
 `tools/cts/t6-uboot-handover-summary.py` run on its `t6-uboot-go` record.
 
 Load addresses, from source (U-Boot v2026.07, file:line), and confirmed on the
