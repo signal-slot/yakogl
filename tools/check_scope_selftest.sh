@@ -144,6 +144,9 @@ want tests/mali_draw_oom_es2.rs "mali treekey"
 want tests/mali_rgb565_stencil_es2.rs "mali treekey"
 want tests/mali_draw_inval_es2.rs "mali treekey"
 want tests/mali_glmark2_blend_draw.rs "mali treekey"
+# plan #367 check-rows-367c: lower-train-3's compiler pins and mali_npot_mip
+want tests/mali_fea0.rs "mali treekey"
+want tests/mali_npot_mip.rs "mali treekey"
 # plan #377's dEQP byte-compare tests, their shared module, and the
 # deqp_<family>_* references they read
 want tests/mali_deqp_intval.rs "mali treekey"
@@ -355,6 +358,11 @@ expect "mali: the pan_ref_diff self-test needs no Mesa tree" '^plan  run     mal
 expect "mali: the route_cells self-test" '^plan  run     mali route_cells self-test$' "$out"
 expect "mali: route.sh measure runs" '^plan  run     mali route.sh measure on tools/mali/testdata' "$out"
 expect "mali: not every row" '^check.sh: .*\(--changed HEAD, scopes: mali \)' "$out"
+# check-rows-367c: lower-train-3's pins, mali_npot_mip and mali_locals reach their rows
+out=$(plan tests/mali_terrain_fs.rs)
+expect "mali: a lower-train-3 pin reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_\{487d,77c5,constprod_left,fea0,fragcolor_lane,terrain_fs,varying_branch,npot_mip\}\.rs\)$' "$out"
+out=$(plan tests/mali_locals.rs)
+expect "mali: mali_locals reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_locals\.rs\)$' "$out"
 out=$(plan driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c)
 expect "nanopc_t6 glue: its image" '^plan  zephyr  nanopc_t6 t6_hello image' "$out"
 expect "nanopc_t6 glue: the GPU sample's image" '^plan  zephyr  nanopc_t6 t6_gpu image' "$out"

@@ -3100,8 +3100,8 @@ step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
 # GL-on-mock pins, the glmark2 scene pins through the GL core, and the ES 3.0
 # depth/stencil blit and depth image pins. They are CI's rows, not part of
 # the --local set (`local` is not repeated). Not here, because the row would
-# be red or prove nothing at f1e5a2b06: mali_locals and
-# mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin is
+# be red or prove nothing at f1e5a2b06: mali_locals (its row is further down
+# now) and mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin is
 # older than the compiler), mali_glmark2_program_switch (its build warns, and
 # a test row fails on a warning) and mali_glmark2_corpus (it skips without the
 # generated corpus; the glmark2 corpus row is its place).
@@ -3161,10 +3161,23 @@ step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,zs}.
     --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_zs
 # tests/mali_glmark2_program_switch.rs, left out above for its unused-import
 # warning (a test row fails on a warning); the import is gone now. mali_locals
-# still has no row: it is one of the three files cov-run-mali saw fail.
+# has its own row below.
 step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_glmark2_program_switch
+# Plan #367's check-rows-367c: the compiler pins lower-train-3 added (glmark2
+# scenes 7, 8, 10, 11, 21, 22 and 24), D-NPOTMIP's texture-descriptor pin
+# (tests/mali_npot_mip.rs) and, in a row of its own because it takes about
+# four minutes in a debug build, mali_locals (it passes again since the
+# compiler caught up with its pin). Feature sets are those of each header.
+step "test    $MALI_CONFIG (tests/mali_{487d,77c5,constprod_left,fea0,fragcolor_lane,terrain_fs,varying_branch,npot_mip}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_487d --test mali_77c5 --test mali_constprod_left --test mali_fea0 \
+    --test mali_fragcolor_lane --test mali_terrain_fs --test mali_varying_branch \
+    --test mali_npot_mip
+step "test    $MALI_CONFIG (tests/mali_locals.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_locals
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
