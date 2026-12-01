@@ -140,7 +140,7 @@ grep -qxF "# rows 0-2 (1 re-split as 1a-1b): build $a, run 2026-11-22/25" "$tmp/
   || fail "re-split header: $(grep '^# rows' "$tmp/rs-new.tsv")"
 [ "$(grep -c '^# rows' "$tmp/rs-new.tsv")" = 1 ] || fail "one build is one header line"
 body=$(grep -v '^#' "$tmp/rs-new.tsv")
-want=$(printf 'Fail\tdEQP-GLES3.a.0\tmsg a0\tfamA\nFail\tdEQP-GLES3.b.0\tnew b0\t\nFail\tdEQP-GLES3.b.1\told b1\tfamB\nFail\tdEQP-GLES3.c.0\tmsg c0\tfamC')
+want=$(printf 'Fail\tdEQP-GLES3.a.0\tmsg a0\tfamA\nFail\tdEQP-GLES3.b.0\tnew b0\tfamB\nFail\tdEQP-GLES3.b.1\told b1\tfamB\nFail\tdEQP-GLES3.c.0\tmsg c0\tfamC')
 [ "$body" = "$want" ] || fail "re-split rows: newest source wins, an unreported case keeps OLD: $body"
 
 # A second splice of the new TSV (the header now names the re-split row, no

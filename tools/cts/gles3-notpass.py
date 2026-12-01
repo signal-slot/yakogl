@@ -642,12 +642,16 @@ def merge_ranges_resplit(old, base_rows, commit, date, resplit, whole):
             for lo, hi, c, ds in out]
 
 
-def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, board, resplit=None):
+def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, board, resplit=None, stats=None):
     """The spliced TSV text and the number of mustpass cases of the rows.
     resplit ({base row: parts}, added to the re-split rows OLD's header
     names) says the tree has more rows than the base table: the header then
     counts base rows, and a case of a re-split row that no source reports
-    keeps OLD's line instead of becoming NoResult."""
+    keeps OLD's line instead of becoming NoResult. Header lines of OLD that
+    this function does not write (the family column's description) are kept
+    after the ranges. A replaced case with the same case and outcome as in
+    OLD keeps OLD's extra columns; stats['unfamilied'] counts the other
+    replaced cases (empty extra columns) when OLD has such columns."""
     owner, nrows = case_rows(tree_text, mustpass)
     header_lines = [l for l in old_text.splitlines() if l.startswith("#")]
     rs = header_resplits(header_lines)
@@ -691,8 +695,17 @@ def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, boar
                 kept[c] = old_of[c]
     width = max([len(p) for p in kept.values()] + [3])
     lines = {c: "\t".join(p + [""] * (width - len(p))) for c, p in kept.items()}
+    unfamilied = 0
     for c, l in new.items():
-        lines[c] = l + "\t" * (width - 3)
+        extra = []
+        o = old_of.get(c)
+        if o and o[0] == l.split("\t")[0]:
+            extra = o[3:]
+        elif width > 3:
+            unfamilied += 1
+        lines[c] = l + "\t" + "\t".join(extra + [""] * (width - 3 - len(extra))) if width > 3 else l
+    if stats is not None:
+        stats["unfamilied"] = unfamilied
     if rs:
         run_base = sorted({bases[r] for r in rows})
         whole = {b for b in run_base if b not in rs or {r for r in range(nrows) if bases[r] == b} <= rows}
@@ -714,6 +727,14 @@ def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, boar
                         for lo, hi, c, d, r in ranges)
     else:
         head += "".join("# rows %d-%d: build %s, run %s\n" % r for r in ranges)
+    own = set(head.splitlines())
+    for h in header:
+        if not (h in own or RANGE_LINE.match(h) or LEGACY_LINE.match(h)
+                or h.startswith("# SPDX-") or h.startswith("# dEQP-GLES3 on the ")
+                or h.startswith("# (tools/cts/gles3-mustpass.txt)") or h.startswith("# <outcome> <case>")
+                or h.startswith("# (no status in any source)") or h.startswith("# the run date per row")
+                or h.startswith("# counts once, its parts")):
+            head += h + "\n"
     body = "".join(lines[c] + "\n" for c in sorted(lines, key=order.get))
     return head + body, len(mine)
 
@@ -918,6 +939,27 @@ def splice_self_test(check):
     check("splice: the first splice's rows survive the second",
           body2 == ["Fail\tdEQP-GLES3.a.2\tnew msg\t", "NoResult\tdEQP-GLES3.a.3\t\t",
                     "Fail\tdEQP-GLES3.b.0\tx\t", "Fail\tdEQP-GLES3.c.0\tkeep c\tfamC"], "(%s)" % body2)
+    # family header and families
+    fold = old.replace("Written by", "Written by", 1) + "# 4th column: the cause family\n# second family line\n"
+    st = {}
+    t3, _ = splice(fold, tree, "0-0", {"dEQP-GLES3.a.0": ("Fail", "new", "s"),
+                                       "dEQP-GLES3.a.1": ("Fail", "other outcome", "s"),
+                                       "dEQP-GLES3.a.2": ("Fail", "brand new", "s")},
+                   must, "2222222", "2026-11-21", "X", None, st)
+    check("splice: family header lines survive",
+          t3.endswith("# rows 1-2: build 1111111, run 2026-10-13/14\n# 4th column: the cause family\n"
+                      "# second family line\n" + "".join(l + "\n" for l in t3.splitlines() if not l.startswith("#")))
+          and t3.count("# 4th column") == 1, "(%s)" % t3)
+    b3 = [l for l in t3.splitlines() if not l.startswith("#")]
+    check("splice: same case and outcome keeps its family, others are empty and counted",
+          b3[:4] == ["Fail\tdEQP-GLES3.a.0\tnew\tfamA", "Fail\tdEQP-GLES3.a.1\tother outcome\t",
+          "Fail\tdEQP-GLES3.a.2\tbrand new\t", "NoResult\tdEQP-GLES3.a.3\t\t"]
+          and st["unfamilied"] == 3, "(%s %s)" % (b3, st))
+    t4, _ = splice(t3, tree, "0-0", {"dEQP-GLES3.a.0": ("Fail", "new", "s"),
+                                     "dEQP-GLES3.a.1": ("Fail", "other outcome", "s"),
+                                     "dEQP-GLES3.a.2": ("Fail", "brand new", "s")},
+                   must, "2222222", "2026-11-21", "X")
+    check("splice: splicing a row's own cases back is byte-identical", t4 == t3)
     for name, spec, res, word in (
             ("a reported case outside the rows is refused", "0-0",
              {"dEQP-GLES3.b.0": ("Fail", "x", "s")}, "dEQP-GLES3.b.0"),
@@ -974,8 +1016,9 @@ def main():
                 tree = os.path.join(HERE, "am62p-gles3-tree.txt")
             with open(tree, encoding="utf-8") as f:
                 tree_text = f.read()
+            stats = {}
             text, n = splice(old, tree_text, a.rows, results, read_mustpass(a.mustpass),
-                             commit, a.date, a.board, resplit)
+                             commit, a.date, a.board, resplit, stats)
         except NotpassError as e:
             sys.stderr.write("gles3-notpass: %s\n" % e)
             return 1
@@ -985,6 +1028,9 @@ def main():
         else:
             sys.stdout.write(text)
         sys.stderr.write("commit %s, rows %s: %d mustpass case(s) replaced\n" % (commit, a.rows, n))
+        if stats.get("unfamilied"):
+            sys.stderr.write("gles3-notpass: %d spliced case(s) have an empty family, to re-triage\n"
+                             % stats["unfamilied"])
         return 0
     if a.pi4:
         try:
