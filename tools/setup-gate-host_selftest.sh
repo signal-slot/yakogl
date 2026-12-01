@@ -58,6 +58,11 @@ mkdir -p "$t/tree/build-v3d/src/broadcom"
 cp "$t/shc" "$t/tree/build-v3d/src/broadcom/v3d_shc"
 tr=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
 want "shc via MESA_V3D_TREE" '^ok +V3D_SHC .*v3d_shc' "$tr"
+want "cle missing in tree" '^missing +MESA_V3D_TREE_cle .*libbroadcom_cle.a.*ninja -C .*src/broadcom/cle/libbroadcom_cle.a' "$tr"
+mkdir -p "$t/tree/build-v3d/src/broadcom/cle"
+: >"$t/tree/build-v3d/src/broadcom/cle/libbroadcom_cle.a"
+tr2=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
+want "cle present in tree" '^ok +MESA_V3D_TREE_cle ' "$tr2"
 e0=$(run "$t/hide")
 want "etna unset is a gap" '^warn +MESA_ETNA_TREE +missing: unset: .*mesa-etna-build.sh' "$e0"
 checks=$((checks + 1))

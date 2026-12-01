@@ -26,8 +26,12 @@ cp <this dir>/v3d_shc.c src/broadcom/
 patch -p1 < <this dir>/mesa-v3d_shc.patch   # adds the meson target
 meson setup build-v3d -Dgallium-drivers=v3d -Dvulkan-drivers= -Dplatforms= \
     -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dllvm=disabled -Dtools=
-ninja -C build-v3d src/broadcom/v3d_shc
+ninja -C build-v3d src/broadcom/v3d_shc src/broadcom/cle/libbroadcom_cle.a
 ```
+
+The second target is what the v3d rows `job_check` and `check71` link
+(`tools/check.sh`); `setup-gate-host.sh --check` reports a tree without it as
+missing.
 
 Run it on SPIR-V made the way `tools/vivante/glsl2vivante.py` makes it
 (`glslangValidator -G`):
