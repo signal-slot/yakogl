@@ -62,6 +62,9 @@ MAGIC, DEQP = 0x594B, 8
 # Verdin; x2 is the Armadillo-X2, same i.MX 8M Plus and GC7000UL). The judging
 # does not look at it; only the header line names it.
 BOARDS = {"imx8mp": "Verdin i.MX8MP", "x2": "Armadillo-X2"}
+# boards named by any verdict line read, record or not (a line with no record
+# still says which board ran)
+SEEN = set()
 
 
 def counts(tb, tp, tf, tn, to):
@@ -128,6 +131,7 @@ def read_text(path, bl=None):
         if not m or m.group(3):
             continue
         rest = m.group(0)
+        SEEN.add(BOARDS[m.group(1)])
         i = int(m.group(2))
         clean = m.group(4) == "0" and "verdict=done" in rest and \
             re.search(r"resets=(absent|0)\b", rest) is not None
@@ -196,7 +200,7 @@ def main(argv):
         print("es2 regress: baseline has %d entries, not 29" % len(bl),
               file=sys.stderr)
         return 2
-    names = sorted({r["board"] for r in got.values() if "board" in r})
+    names = sorted({r["board"] for r in got.values() if "board" in r} | SEEN)
     print("es2 regress: board %s (baseline: Verdin i.MX8MP stage 1)" %
           (", ".join(names) if names else "not named by the records"))
     n = w = m = 0

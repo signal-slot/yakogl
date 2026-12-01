@@ -178,6 +178,12 @@ expect two-words 2 'e03: record=594b08cc,.* neither .absent. nor three or four h
 gen "$T/st.md" 0 28 stale3
 expect stale-record 1 'e03 WORSE passed 994->0 bad 0->994 (row not clean)' "$T/st.md"
 
+# a line with no record still names its board (board.sh's first argument), never "not named"
+printf 'board.sh x2 e05 rc=5 verdict=no_record resets=absent record=absent\n' > "$T/nr_x2.md"
+expect no-record-x2 1 '^es2 regress: board Armadillo-X2 (baseline' "$T/nr_x2.md"
+printf 'board.sh imx8mp e05 rc=5 verdict=no_record resets=absent record=absent\n' > "$T/nr_v.md"
+expect no-record-verdin 1 '^es2 regress: board Verdin i.MX8MP (baseline' "$T/nr_v.md"
+
 # bad input
 expect no-args 2 'baseline' --help
 expect bad-path 2 'es2 regress:' "$T/nonexistent"

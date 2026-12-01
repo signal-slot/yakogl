@@ -67,6 +67,12 @@ gen "$T/a.md" 0 14 imx8mp
 gen "$T/b.md" 15 28 x2
 expect mixed 0 'board Armadillo-X2, Verdin i.MX8MP' "$T/a.md" "$T/b.md"
 expect missing 1 'es2 summary: 15/29 entries' "$T/a.md"
+# a line with no record still names its board, never "not named"
+printf 'board.sh x2 e05 rc=5 verdict=no_record resets=absent record=absent\n' > "$T/nr_x2.md"
+expect no-record-x2 1 '^es2 summary: board Armadillo-X2 (baseline' "$T/nr_x2.md"
+expect no-record-x2-line 1 'es2 summary: measured on the Armadillo-X2' "$T/nr_x2.md"
+printf 'board.sh imx8mp e05 rc=5 verdict=no_record resets=absent record=absent\n' > "$T/nr_v.md"
+expect no-record-verdin 1 '^es2 summary: board Verdin i.MX8MP (baseline' "$T/nr_v.md"
 expect bad-path 2 'es2 summary:' "$T/nonexistent"
 expect help 2 'baseline' --help
 
