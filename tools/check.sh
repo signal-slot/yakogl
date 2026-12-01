@@ -3049,6 +3049,11 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fc
     --test mali_deqp_vsloop3 --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
 step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
   cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
+# The T6 sweep records' PASS sets only grow (tools/mali/sweep_passsets.py
+# --delta on tools/cts/log) and case 128 uniidxj byte-equal to its Mesa
+# reference (docs/notes/mali-sweep-shrink.md); it runs python3 and git.
+step "test    $MALI_CONFIG (tests/mali_sweep_shrink.rs)" \
+  cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_sweep_shrink
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
 # tests/mali_corpus_diff.rs, checks itself on committed references; then the
 # tool's self-test without Mesa or the CTS: the pairing of single shaders and
@@ -3836,12 +3841,12 @@ if command -v cc >/dev/null 2>&1; then
   }
   scope mali
   # sweep_passsets.py (sweep PASS sets across board records, corpus
-  # verdicts between revisions) on synthetic records; 25 planned tests.
+  # verdicts between revisions) on synthetic records; 28 planned tests.
   sweep_passsets_selftest() {
     local out
     out=$(python3 -I tools/mali/test_sweep_passsets.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
+    printf '%s\n' "$out" | grep -q '^Ran 28 tests in ' || { echo "sweep_passsets: not the 28 planned tests"; return 1; }
   }
   # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
   # test compares bir.rs with) on small tables written in the test: it reads

@@ -294,6 +294,63 @@ class NextT6Record(unittest.TestCase):
             self.assertNotIn(name, out)
         self.assertIn("delta 2026-11-07-t6-step4a -> 2026-11-12-t6-next:", out)
 
+    def commit_record(self, name, runs, date):
+        """A record committed in a git repository at self.root on `date`."""
+        if not os.path.isdir(os.path.join(self.root, ".git")):
+            for args in (["init", "-q"], ["config", "user.email", "t@example.org"],
+                         ["config", "user.name", "t"]):
+                subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        self.record(name, runs)
+        env = dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-q", "-m", name], cwd=self.root, check=True,
+                       capture_output=True, env=env)
+
+    def test_month_only_record_is_dated_by_its_commit(self):
+        # as text 2026-11-t6 sorts after 2026-11-26; its commit dates it 11-12
+        self.commit_record("2026-11-t6-sweep-a", [{1, 2}, {1, 2}], "2026-11-12T04:00:00Z")
+        self.commit_record("2026-11-26-t6-sweep-b", [{1, 2, 3}, {1, 2, 3}], "2026-11-26T00:05:00Z")
+        rc, out = tool("--delta", self.root)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("delta 2026-11-t6-sweep-a -> 2026-11-26-t6-sweep-b:", out)
+        # a month-only record committed after the dated one is the newest
+        self.commit_record("2026-11-t6-sweep-c", [{1}, {1}], "2026-11-28T00:00:00Z")
+        rc, out = tool(self.root)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SHRINK 2026-11-26-t6-sweep-b has 2 PASS case(s) the newest "
+                      "(2026-11-t6-sweep-c) lacks: 2 3", out)
+
+    def test_month_only_record_outside_git_sorts_first_in_its_month(self):
+        self.record("2026-11-26-t6-sweep-b", [{1, 2, 3}, {1, 2, 3}])
+        self.record("2026-11-t6-sweep-a", [{1, 2}, {1, 2}])
+        self.record("2026-10-30-t6-sweep-z", [{1}, {1}])
+        rc, out = tool("--delta", self.root)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("delta 2026-11-t6-sweep-a -> 2026-11-26-t6-sweep-b:", out)
+        self.assertLess(out.index("2026-10-30-t6-sweep-z"), out.index("2026-11-t6-sweep-a"))
+
+    def test_fixed_case_counts_only_for_its_newest_record(self):
+        fixed = os.path.join(self.root, "fixed.txt")
+        # the test path is from the repository's top; this tool exists there
+        write(fixed, "# comment\n2026-11-26-t6-b 2 tools/mali/sweep_passsets.py fixed later\n")
+        self.record("2026-11-12-t6-a", [{1, 2}, {1, 2}])
+        self.record("2026-11-26-t6-b", [{1, 3}, {1, 3}])
+        rc, out = tool("--fixed", fixed, self.root)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("FIXED 2026-11-26-t6-b case 2: tools/mali/sweep_passsets.py: fixed later", out)
+        self.assertNotIn("SHRINK", out)
+        # a newer record must pass the case itself
+        self.record("2026-11-30-t6-c", [{1, 3}, {1, 3}])
+        rc, out = tool("--fixed", fixed, self.root)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SHRINK 2026-11-12-t6-a has 1 PASS case(s) the newest (2026-11-30-t6-c) lacks: 2", out)
+        self.assertNotIn("FIXED", out)
+        # a line naming no existing test is an error
+        write(fixed, "2026-11-30-t6-c 2 tests/no_such_test.rs gone\n")
+        rc, out = tool("--fixed", fixed, self.root)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("no such test tests/no_such_test.rs", out)
+
 
 class CorpusMode(unittest.TestCase):
     def setUp(self):
