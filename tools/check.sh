@@ -2692,6 +2692,16 @@ msaa_fbo_builds() {
   done
 }
 step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
+# The four back ends' main 4x test files with `msaa-fbo` on (each also runs
+# in the plain build above, where it pins today's one-sample behaviour).
+step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/es3_msaa_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr
+step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" --test es3_msaa_v3d
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
+step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_mali.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
