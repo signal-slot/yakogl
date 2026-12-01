@@ -7309,21 +7309,35 @@ fn vs_ir_live<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], Mal
     let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
     let overwritten = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
     overwritten_stores(m, m.nodes_of(m.body), scratch, overwritten)?;
-    for (l, op) in live.iter_mut().zip(m.instrs) {
-        *l = matches!(op, IrOp::StoreOutput { .. } | IrOp::Discard);
-    }
-    for n in m.nodes {
-        if let IrNode::If { cond, .. } = n {
-            if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                *l = true;
+    /* and, to a fixed point, a whole store of a local among `main`'s own
+     * statements that a later one replaces before a live value loads it
+     * (nir_fs.rs `replaced_stores`, the fragment walk's rule): a load only
+     * a replaced store read is no read (deqp_kfold_k2_neglit_expr_vs:
+     * `v_color = vec4(c, ..) - ..; v_color = v_color; v_color = vec4(d,
+     * e, b, d);`, where Mesa's program loads `c` for the later `a = c`
+     * alone, after `d`) */
+    let pending = scratch.alloc_filled(m.locals.len(), None::<u32>).map_err(oom)?;
+    for _ in 0..=m.instrs.len() {
+        for (l, op) in live.iter_mut().zip(m.instrs) {
+            *l = matches!(op, IrOp::StoreOutput { .. } | IrOp::Discard);
+        }
+        for n in m.nodes {
+            if let IrNode::If { cond, .. } = n {
+                if let Some(l) = live.get_mut(cond.val.0 as usize) {
+                    *l = true;
+                }
             }
         }
-    }
-    super::mark_reads(m, live, live_local, |i| overwritten[i]);
-    /* an overwritten store is marked with its local's other stores, and
-     * read nothing (the `folded` closure above): it is no store at all */
-    for (l, o) in live.iter_mut().zip(overwritten.iter()) {
-        *l &= !*o;
+        live_local.fill(false);
+        super::mark_reads(m, live, live_local, |i| overwritten[i]);
+        /* an overwritten store is marked with its local's other stores, and
+         * read nothing (the `folded` closure above): it is no store at all */
+        for (l, o) in live.iter_mut().zip(overwritten.iter()) {
+            *l &= !*o;
+        }
+        if !super::nir_fs::replaced_stores(m, live, pending, overwritten) {
+            break;
+        }
     }
     Ok(live)
 }
