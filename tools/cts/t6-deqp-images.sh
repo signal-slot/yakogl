@@ -12,7 +12,8 @@
 #   tools/cts/t6-deqp-images.sh --help
 #
 # --run runs the built images on the board (the console from the farm's
-# lease or T6_CONSOLE_CMD, T6_HAND or --unattended): its section below.
+# lease or T6_CONSOLE_CMD; unattended by default, T6_HAND=<name> is the legacy
+# attended mode): its section below.
 #
 # --dry-run is the builder's: "<LABEL> <filter>" per selected row, no
 # environment, nothing built (images-selftest.sh 7f compares these lines byte
@@ -106,7 +107,7 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 #   only path out of the board; with neither, exit 2.
 #
 #   Who is at the power switch (the board has no remote power control):
-#     T6_HAND=<name>  an attended run, as before: the person who cuts the
+#     T6_HAND=<name>  the legacy attended run: the person who cuts the
 #                     power when a row hangs.
 #     --unattended or T6_UNATTENDED=1  an agent's run with nobody there: no
 #                     T6_HAND needed (T6_HAND set wins). This script gives
@@ -116,7 +117,20 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 #                     Armbian ends as a hang or reset (rc 5), board.sh stops
 #                     the tree at that row (never keep booting), and this
 #                     script stops cleanly and records the row incomplete.
-#   Neither: exit 2 before anything runs.
+#   Neither set: unattended (the default; --unattended and T6_UNATTENDED=1
+#   say the same). T6_UNATTENDED=0 without T6_HAND: exit 2.
+#
+#   Per row: T6_ROW_TIMEOUT=<seconds> (default 3600): a row whose run
+#   directory has no INDEX.txt that long after it began is stopped (the
+#   tree's process group is killed), ROW-TIMEOUT.txt says which, rc 124 and
+#   the stop is INCOMPLETE.txt as for a hang. T6_ROW_POLL (default 2 s) is
+#   the check's period. After the tree (also after a stop) every row's
+#   uart.log, the row's full console, is judged from its text by
+#   t6-console-verdict.py (pass: dEQP's summary line; reset: PSCI
+#   SYSTEM_RESET, a bootloader banner or a WDT0 line without one; crash:
+#   ZEPHYR FATAL ERROR; timeout: started and never ended; noboot: no start
+#   line): console-verdict.txt in the row's directory, all rows in
+#   <out-dir>/console-verdicts.txt, and a tally line on stdout.
 #
 # When the tree stops before its end (board.sh's exit not 0: a row that hung
 # or reset, rc 5; a refusal, rc 3, e.g. a busy console or a board that does
@@ -144,24 +158,25 @@ t6_run() {
 	table=${pos[0]} img=${pos[1]} out=${pos[2]}
 	[ -f "$table" ] || rdie "no table $table"
 	[ -d "$img" ] || rdie "no image directory $img (build it first: $0 $table $img)"
-	case "$unatt" in '' | 0) unatt=0 ;; 1) ;; *) rdie "T6_UNATTENDED='$unatt': 1 or 0/unset" ;; esac
+	case "$unatt" in '') unatt=1 ;; 0) unatt=0 ;; 1) ;; *) rdie "T6_UNATTENDED='$unatt': 1 or 0/unset" ;; esac
 	# the record directory: outside any checkout (nanopc-t6.sh's rule)
 	p=$out
 	while [ ! -d "$p" ]; do p=$(dirname "$p"); done
-	[ "$(git -C "$p" rev-parse --is-inside-work-tree 2>/dev/null)" != true ] ||
-		rdie "$out is inside a git checkout: the record holds the board's dmesg and console bytes, which are never committed; use a directory outside it"
-	# the hand
+	{ [ "$(git -C "$p" rev-parse --is-inside-work-tree 2>/dev/null)" != true ] ||
+		(cd "$p" && git check-ignore -q -- "$(realpath -m "$out")"); } ||
+		rdie "$out is inside a git checkout and not gitignored: the record holds the board's dmesg and console bytes, which are never committed; use a directory outside it, or one under records/ (gitignored)"
+	# the hand: unattended is the default; T6_HAND=<name> is the legacy mode
 	if [ -n "${T6_HAND:-}" ] && [ "$T6_HAND" != "$T6_NOBODY" ]; then
-		echo "t6-deqp-images: --run: attended: T6_HAND is set (a hang waits for that person)"
+		echo "t6-deqp-images: --run: attended (legacy): T6_HAND is set (a hang waits for that person)"
 		unset T6_UNATTENDED
-	elif [ "$unatt" = 1 ]; then
+	else
+		[ "$unatt" = 0 ] && [ "${T6_UNATTENDED:-}" = 0 ] &&
+			rdie "T6_UNATTENDED=0 without T6_HAND: nobody is named for the power switch; set T6_HAND=<name> or leave both unset (unattended is the default)"
 		attended=0
 		# nanopc-t6.sh --go wants a name at the switch and writes it into each
 		# row's record: in an unattended run that name says nobody is there
 		export T6_UNATTENDED=1 T6_HAND=$T6_NOBODY
-		echo "t6-deqp-images: --run: unattended (T6_UNATTENDED=1): nobody at the power switch; a row that hangs or resets is recorded incomplete and the tree stops there"
-	else
-		rdie "who is at the power switch? set T6_HAND=<name> (attended), or --unattended / T6_UNATTENDED=1 (an agent's run: a hang stops the tree, recorded as incomplete)"
+		echo "t6-deqp-images: --run: unattended (default): nobody at the power switch; a row that hangs or resets is recorded incomplete and the tree stops there"
 	fi
 	# the board
 	if [ -z "${BOARD_HOST:-}" ] && [ -n "${RESOURCE_NANOPC_T6_SSH:-}" ]; then
@@ -216,10 +231,67 @@ t6_run() {
 	mkdir -p "$out" || rdie "cannot create $out"
 	log=$out/run-$(date +%Y%m%d-%H%M%S).log
 	echo "t6-deqp-images: --run: tree of $table, images $img, record $out (board.sh's lines also in $log)"
-	TREE_IMAGE_DIR=$img "${bridge[@]}" bash "$bsh" nanopc-t6 tree "$table" "$out" < /dev/null 2>&1 | tee "$log"
-	rc=${PIPESTATUS[0]}
+	# board.sh in its own process group, its lines into $log (shown as they
+	# come); a row whose run directory has no INDEX.txt T6_ROW_TIMEOUT seconds
+	# after it began is stopped here (the tree's one hard per-row bound is
+	# the board's WDT0; this one also covers a console or ssh that hangs)
+	local rto=${T6_ROW_TIMEOUT:-3600} poll=${T6_ROW_POLL:-2} t0 bp tp b d
+	case "$rto$poll" in *[!0-9.]* | '') rdie "T6_ROW_TIMEOUT and T6_ROW_POLL are numbers of seconds" ;; esac
+	t0=$(date +%s)
+	: > "$log"
+	rm -f "$out/ROW-TIMEOUT.txt"
+	TREE_IMAGE_DIR=$img setsid "${bridge[@]}" bash "$bsh" nanopc-t6 tree "$table" "$out" < /dev/null > "$log" 2>&1 &
+	bp=$!
+	tail -n +1 -f --pid=$bp "$log" &
+	tp=$!
+	while kill -0 "$bp" 2> /dev/null; do
+		sleep "$poll"
+		d=$(ls -1dt "$out"/*/ 2> /dev/null | head -1)
+		d=${d%/}
+		[ -n "$d" ] && [ ! -f "$d/INDEX.txt" ] || continue
+		b=$(stat -c %W "$d" 2> /dev/null)
+		{ [ -n "$b" ] && [ "$b" != 0 ]; } || b=$(stat -c %Y "$d")
+		[ "$b" -ge "$t0" ] || continue
+		if [ $(($(date +%s) - b)) -ge "${rto%.*}" ]; then
+			echo "t6-deqp-images: --run: row timeout: ${d##*/} has run $(($(date +%s) - b)) s (T6_ROW_TIMEOUT=${rto%.*}) without finishing; the tree is stopped" | tee -a "$log" > "$out/ROW-TIMEOUT.txt"
+			kill -TERM -- "-$bp" 2> /dev/null || kill -TERM "$bp" 2> /dev/null
+			sleep 1
+			kill -KILL -- "-$bp" 2> /dev/null
+			break
+		fi
+	done
+	wait "$bp" 2> /dev/null
+	rc=$?
+	[ ! -s "$out/ROW-TIMEOUT.txt" ] || rc=124
+	wait "$tp" 2> /dev/null
+	t6_verdicts "$out"
 	t6_stop_report "$rc" "$out" "$log" "$resume"
 	return "$rc"
+}
+
+# t6_verdicts OUT: every row directory's uart.log judged from its console
+# text (t6-console-verdict.py: pass, reset, crash, timeout, noboot); one line
+# per row into <out>/console-verdicts.txt and console-verdict.txt in the
+# row's directory, and the tally on stdout
+t6_verdicts() {
+	local out=$1 d v n=0 tally=() lab
+	: > "$out/console-verdicts.txt"
+	for d in "$out"/*/; do
+		d=${d%/}
+		[ -f "$d/uart.log" ] || continue
+		v=$(python3 -I "$HERE/t6-console-verdict.py" "$d/uart.log")
+		# a row stopped by the row timeout is a timeout whatever its console says
+		if [ -s "$out/ROW-TIMEOUT.txt" ] && grep -qF "${d##*/}" "$out/ROW-TIMEOUT.txt"; then v="verdict=timeout ${v#verdict=* }"; fi
+		echo "$v" > "$d/console-verdict.txt"
+		echo "${d##*/} $v" >> "$out/console-verdicts.txt"
+		n=$((n + 1))
+	done
+	[ "$n" = 0 ] && return 0
+	for lab in pass reset crash timeout noboot; do
+		v=$(grep -c " verdict=$lab" "$out/console-verdicts.txt")
+		[ "$v" = 0 ] || tally+=("$lab=$v")
+	done
+	echo "t6-deqp-images: --run: console verdicts of $n row(s) (each row's console-verdict.txt, all in $out/console-verdicts.txt): ${tally[*]}"
 }
 
 # t6_row_state OUT LABEL IMAGE: done | incomplete <dir> | left
@@ -273,6 +345,7 @@ t6_stop_report() {
 			why+="; see ${d%/}/kexec.log and ${d%/}/meta.txt"
 		fi
 		;;
+	124) why="row timeout: $(sed -n '1s/^t6-deqp-images: --run: //p' "$out/ROW-TIMEOUT.txt"); the board may stay where the image left it until its power is cut" ;;
 	*) why="board.sh ended with rc $rc (see $log)" ;;
 	esac
 	{
