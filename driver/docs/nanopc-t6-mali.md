@@ -805,16 +805,19 @@ milestones (Zephyr booted by U-Boot), as on every board.
   tool typing the commands at the prompt, `t6_hello` and `t6_gpu` passed on
   2026-11-24 (records `20261124-103406-t6-uboot-go`,
   `20261124-103839-t6-uboot-go`; tools/cts/RESULTS.md, "by U-Boot's `go`"),
-  a development result whose hand-over lines are in no committed log. Plan
-  #408's sessions stopped before the prompt (log slices
+  a development result whose hand-over lines are in no committed log. Up
+  to uboot-s1c, plan #408's sessions stopped before the prompt (log slices
   `tools/cts/log/2026-11-t6-uboot-s1-cbb55860/` and
   `tools/cts/log/2026-11-25-t6-uboot-65af54b5/`; uboot-s1c and uboot-s2c
   left no t6-uboot log; see "Open"). uboot-s1d (2026-11-30, the lease
-  route, `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) reached the
-  prompt and read `version`, `help`, `printenv` and `bdinfo`. Then the
-  serial adapter stopped delivering bytes during `dm tree`'s burst, and the
-  board was left at U-Boot for a person
-  (docs/notes/nanopc-t6-uboot-handover.md section 5).
+  route, `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`, records
+  `20261130-184632-t6-uboot-reads` and `20261130-184922-t6-uboot-reads`)
+  reached the prompt and read `version`, `help`, `printenv` and `bdinfo`,
+  the same as on 2026-11-12. Then the serial adapter stopped delivering
+  bytes during `dm tree`'s burst (issue #11874), and the board was left at
+  U-Boot for a person. No image was started and no `t6-uboot-go` record
+  was made. uboot-s2d did not start
+  (docs/notes/nanopc-t6-uboot-handover.md, sections 4 (d) and 5).
 - **Z2**: AS0 page tables; a GPU cache flush round trip. Host side done
   2026-10-26 (design, builder, register sequence, the `t6_mmu` image and its
   gate row; below, "Z2: AS0 and a cache flush"). **PASS on the board
@@ -848,7 +851,8 @@ milestones (Zephyr booted by U-Boot), as on every board.
   Armbian. The sign-off form (U-Boot starting the image) has not run;
   by `go` typed at the prompt it passed on 2026-11-24 (record
   `20261124-105135-t6-uboot-go`). gl_test and dEQP-GLES2 have not run
-  from U-Boot (plan #408's uboot-s2c left no t6-uboot log).
+  from U-Boot (plan #408's uboot-s2c and uboot-s2d left no t6-uboot log;
+  s2d waits for session 1 to pass from U-Boot).
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -2930,7 +2934,12 @@ What is left needs a run from U-Boot or a job from Zephyr:
   uboot-s1c and uboot-s2c stopped before any board change too and left no
   `tools/cts/log/*-t6-uboot-s1c-*/` or `*-t6-uboot-s2c-*/` slice: the
   adapter's slot held by the lease's console server, no `T6_HAND`, no
-  fetch access to `origin`. The seven `t6-uboot-go` records of 2026-11-24
+  fetch access to `origin`. Session uboot-s1d (2026-11-30, the lease
+  route; `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) reached the
+  prompt. `version`, `help`, `printenv` and `bdinfo` answered as on
+  2026-11-12. The adapter's stream then stopped during `dm tree` (issue
+  #11874), before any `md.l`. So neither the CRU words nor the WDT0 gates
+  were read again, and no image was started. The seven `t6-uboot-go` records of 2026-11-24
   (t6_hello to t6_submit, t6_cold, triangle; verdict PASS each) show that
   `gpu_up` passes from U-Boot's state, but their hand-over lines are in no
   committed log, so keep, move or refuse, the supply read, PD_GPU, the WDT0
