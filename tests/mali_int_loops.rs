@@ -190,10 +190,14 @@ fn an_int_uniform_in_arithmetic_compiles() {
     assert!(mali_ref::compile_pair(vs, FS).is_ok(), "the pair compiles");
 }
 
-/// The fragment half of the int-loop family is not this lowering's: glmark2
-/// loop's fragment shader 3678 keeps a mediump loop of a uniform bound,
-/// refused in `nir_fs.rs` `walk_kept_loop` (gm2_intloop_uniform_fs).
+/// The fragment half of the int-loop family, glmark2 loop's fragment shader
+/// 3678's mediump loop of a uniform bound (gm2_intloop_uniform_fs), compiles
+/// since plan #367 lower-train-4 (LOOP_FP16); its words are compared with
+/// the loop cap's edits in `tests/mali_loop_fp16.rs`.
 #[test]
-fn the_mediump_fragment_kept_loop_stays_refused() {
-    mali_ref::assert_refused_ref("gm2_intloop_uniform_fs", "a loop Mesa keeps");
+fn the_mediump_fragment_kept_loop_compiles() {
+    let r = Reference::load_unset("gm2_intloop_uniform_fs");
+    if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
+        panic!("gm2_intloop_uniform_fs: refused: {e}");
+    }
 }

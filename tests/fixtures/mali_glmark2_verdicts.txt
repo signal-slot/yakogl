@@ -14,7 +14,7 @@
 5 shading:shading=gouraud vs 83cd: ok
 6 shading:shading=blinn-phong-inf fs 994f: ok
 6 shading:shading=blinn-phong-inf vs 78e3: ok
-7 shading:shading=phong fs 8a64: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
+7 shading:shading=phong fs 8a64: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 7 shading:shading=phong vs e5f2: ok
 8 shading:shading=cel fs fea0: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 8 shading:shading=cel vs e5f2: ok
@@ -71,7 +71,7 @@
 22 terrain vs 8b69: ok
 23 shadow fs 4748: ok
 23 shadow fs 928e: ok
-23 shadow fs cf4b: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
+23 shadow fs cf4b: ok
 23 shadow vs 37f4: ok
 23 shadow vs 6964: ok
 23 shadow vs b9d1: ok
@@ -93,5 +93,5 @@
 30 loop:vertex-steps=5:fragment-steps=5:fragment-loop=false vs 3cb0: ok
 31 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false fs c7ea: ok
 31 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false vs 3cb0: ok
-32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true fs 3678: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
+32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true fs 3678: ok
 32 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true vs 3cb0: ok
