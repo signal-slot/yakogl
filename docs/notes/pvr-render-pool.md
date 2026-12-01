@@ -2999,6 +2999,10 @@ frame side, read (Mesa 26.2.1)" below.
     (404) and **stops with the knob on** in `[shadow]` (cause 4, no grow
     request, no out-of-memory notice, partial renders 0): a knob-on-only
     stop, not explained.
+  - Acceptance c3 is met: `tools/cts/pr-c3-check.sh` prints OK on
+    `tools/cts/log/2026-11-pr-regress/` (the knob-off and knob-on rows of
+    2026-12-01 are also in `tools/cts/RESULTS.md`, `4b52dda8e`): identical
+    pass sets, no new resets.
   - `tools/cts/log/2026-11-pr-217/`: **case 217** at the 512-page cap, knob
     off: stop cause 2 (the known negative). Knob on: the at-maximum wait
     line, **one partial render by the firmware, the kick complete, no stop,
@@ -3008,6 +3012,9 @@ frame side, read (Mesa 26.2.1)" below.
     pixel count. Run C's configuration with `pds_pr_bgnd` at placement A and
     at placement B: the same pixel count again, no stop, 0 recoveries. The
     count is also that of run C of 2026-11-02, before the frame side landed.
+    With the knob on case 217 completes, but its read-back differs; the
+    `pds_pr_bgnd` placement probe (control against A and B in one session)
+    is pending.
 - **Earlier records** (parts 1 and 4 only, before the frame side):
   `tools/cts/log/2026-10-31-pr-neg175/` (case 175 off TIMEOUT cause 4, on
   PASS with one partial render), `tools/cts/log/2026-10-31-pr-negative/`
