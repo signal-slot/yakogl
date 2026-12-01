@@ -104,7 +104,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
     let indices: Vec<u16> = if d.index_buf_gpu == 0 {
         Vec::new()
     } else {
-        core::slice::from_raw_parts(p, n).chunks_exact(2).map(|q| u16::from_ne_bytes([q[0], q[1]])).collect()
+        core::slice::from_raw_parts(p, n).as_chunks::<2>().0.iter().map(|q| u16::from_ne_bytes(*q)).collect()
     };
     let a = &d.attribs[0];
     SEEN.lock().unwrap().push(Seen {

@@ -96,7 +96,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         a2c: d.alpha_to_coverage,
         // SAFETY: the variant lives in the draw path's cache for this call.
         fs: unsafe { d.fs.as_ref() }
-            .map_or((0, 0, Vec::new()), |f| (f.uses_discard as u32, f.blend_key as u32, f.usc_words().to_vec())),
+            .map_or((0, 0, Vec::new()), |f| (f.uses_discard as u32, f.blend_key, f.usc_words().to_vec())),
     });
     0
 }
