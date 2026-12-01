@@ -16,8 +16,10 @@ The "What each landed part does" tables are the 2026-10-30 reading of
 parts 1 and 4 (cites moved to the code of 2026-11-21 where a line shifted).
 The test table, "What is open on parts 1 and 4" and "What a knob-on run can
 reach today" were refreshed on 2026-11-21 against the tip (3cb260c2). The
-current status is the paragraph "Status, 2026-11-21" in
-docs/notes/pvr-render-pool.md; the facts:
+current status is the paragraph "Status, 2026-12-01" in
+docs/notes/pvr-render-pool.md; the facts below are that day's, with the
+board results of 2026-12-01 added (the tables further down were not read
+again):
 
 - **Implemented**, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER` (default
   n, driver/zephyr/Kconfig): parts 1 and 4 (`f73eded7`) and the frame side:
@@ -25,23 +27,37 @@ docs/notes/pvr-render-pool.md; the facts:
   `frag_pr` block (`62b08d4b`), the load shader under `tools/pco_shc`
   (`cfb0a032`), `src/pvr/pr_zs.rs` (`6f550632`), the 3D_PR built from
   `frag_pr` (`f1b3f8d7`), and the backend filling `frag_pr` and
-  `pds_pr_bgnd` (`1311a675`). Stated gaps: `pds_pr_bgnd` is not written into
-  the 3D_PR command; the Z/S words of `pr_zs.rs` have no `frag_pr` field.
-- **Measured on the board** (parts 1 and 4 only, before the frame side):
-  `tools/cts/log/2026-10-31-pr-neg175/` (case 175 knob off TIMEOUT cause 4;
-  knob on PASS, one partial render, HWR 0),
-  `tools/cts/log/2026-10-31-pr-negative/` (case 217 knob off, 256 layers:
-  NOT EXERCISED), `tools/cts/log/2026-11-02-pr-217probe/` (crossing between
-  976 and 1220 layers; knob on at the 512 cap: stop cause 2, partial renders
-  0; knob on without cap: one partial render, depth equal, colour mostly the
-  clear).
-- **Known blocker:** case 217 at the 512-page cap ends in the at-maximum stop
-  (cause 2, `ccb.rs` `at_maximum`, not gated by the knob) with the knob on.
-- **Nothing with the frame side has run on the board.** The three board
-  record directories above are all from images built before the frame side
-  (before `f1b3f8d7` and `1311a675`). Case 175/217 knob on with the frame
-  side, and the regression set knob off and on, are not measured
-  (board-regress, waiting for the board).
+  `pds_pr_bgnd` (`1311a675`). Stated gap: where the
+  firmware reads `pds_pr_bgnd` in the 3D_PR command is not known; by default
+  it is not written, and a probe option writes it at placement A or B
+  (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, `042f953f4`).
+- **Measured on the board with the frame side, 2026-12-01** (images from
+  `5f8b8dc9`, on origin/main; both knob states):
+  - `tools/cts/log/2026-11-pr-regress/`: case 175 (no grow reserve) knob off
+    TIMEOUT, stop cause 4; knob on PASS, one partial render, no stop, GPU
+    recoveries 0. The regression set is the same off and on: gl_test default
+    list 50 of 50 both, glmark2 common set 33 scenes both, score 489 and
+    484, 0 resets. glmark2 with one kick in flight (d320c8a5's
+    configuration): 404 with the knob off; with the knob on a stop in
+    `[shadow]` (cause 4, no grow request, no out-of-memory notice).
+  - `tools/cts/log/2026-11-pr-217/`: case 217 at the 512-page cap, knob off
+    stop cause 2; knob on the at-maximum wait (`9b2e88bc`), one partial
+    render, kick complete, no stop, 0 recoveries, `FAIL pixels` (1,001,186
+    of 1,048,576). The run-C pair without cap and reserve: off stop cause 4,
+    on one partial render and the same pixel count; the same count with
+    `pds_pr_bgnd` at placement A and at placement B.
+- **Earlier records** (parts 1 and 4 only, before the frame side):
+  `tools/cts/log/2026-10-31-pr-neg175/`,
+  `tools/cts/log/2026-10-31-pr-negative/`,
+  `tools/cts/log/2026-11-02-pr-217probe/` (crossing between 976 and 1220
+  layers; run C's `FAIL pixels` had the same pixel count as today's).
+- **The 2026-11-21 blocker is gone:** with the knob on, case 217 at the cap
+  no longer ends in the at-maximum stop (`9b2e88bc`).
+- **Open after the session:** the colour after a partial render (case 217
+  knob on is FAIL, so acceptance c2's knob-on leg is not met; placements A
+  and B do not change it); case 217's partial-render counter reading 0 at
+  the cap when `glFinish` returns; the knob-on stop of glmark2 `[shadow]`
+  with one kick in flight.
 
 Every behaviour below exists only with the knob
 (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, driver/zephyr/Kconfig:69, off by
