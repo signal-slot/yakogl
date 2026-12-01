@@ -402,6 +402,12 @@ expect "verdin_imx95 probe: the probe images row" '^plan  zephyr  verdin_imx95 p
 # its sample directory plans the row
 out=$(plan driver/samples/zephyr/glmark2/CMakeLists.txt)
 expect "verdin_imx95 glmark2 sample: the glmark2 iMX95 image row" '^plan  zephyr  verdin_imx95 glmark2 image' "$out"
+# the Verdin iMX95's minimal A55 and M7 images: the board glue's Kconfig and the
+# M7 stand-in board extension plan the row
+for p in driver/zephyr/lib/board/verdin_imx95/Kconfig tools/zephyr-fixtures/verdin_imx95_m7/boards/toradex/verdin_imx95_m7/board.yml; do
+  out=$(plan "$p")
+  expect "verdin_imx95 minimal images: the row ($p)" '^plan  zephyr  verdin_imx95 minimal images' "$out"
+done
 out=$(plan driver/zephyr/lib/board/rpi5/rpi_wdog.c)
 expect "board layer: the rpi_5 probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
 # the Raspberry Pi Zero 2 W's carried files: its image row and the row that
