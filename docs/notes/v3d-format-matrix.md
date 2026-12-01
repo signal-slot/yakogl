@@ -412,6 +412,17 @@ same samples through `XYZW`.
   `invalidate.format`, `render.recreate_color`, `render.resize` 12
   each. The 8 still incomplete are `invalidate.{sub,whole}.unbind_blit_msaa_*`
   (no integer format). The board counts are the next Pi 4 tree run's.
+  Re-measured for the record (2026-12-01, HOST-ONLY: host verdicts never
+  compare a picture): `fa85a835` against `4782426f`, each run as `MODULE=gles3
+  GPU=v3d tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fbo.` (VK-GL-CTS
+  `93bca01`, 2,028 of 2,028 cases began in both), then `--compare` of the two
+  run directories. Pass 561 to 573, Fail 1,212 to 1,200, NotSupported 255 both;
+  `--compare`: "12 case(s) changed", all Fail to Pass (the twelve
+  `completeness.renderable.texture.color0.<R/RG int>`), 0 Pass to non-Pass
+  lines. On the twelve formats as the colour attachment (depth/stencil
+  completeness cases left out, they are expected incomplete) "Framebuffer
+  checked is incomplete" goes from 12 cases to 0 and cases whose log names
+  INCOMPLETE_ATTACHMENT from 96 to 0.
 - **G3 One BLEND_CFG for every render target; colour mask and blend enable
   are per RT.** Open only in the BLEND_CFG half. History: BLEND_ENABLES
   carried `mask = 1` (RT 0 only) when this note was written; `684ef106`
