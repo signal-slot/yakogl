@@ -90,6 +90,9 @@ struct Seen {
     /// `GlesDraw::target_id` / `target_gen`: the renderbuffer behind
     /// colour target 0, the Mali's sample store key.
     target: (u32, u32),
+    /// `GlesDraw::target_ids[k]` / `target_gens[k]` of each of
+    /// `targets[..num_targets]`: the sample store key of each colour target.
+    ids: Vec<(u32, u32)>,
     /// What `mali_draw` answered ([`TAKEN`] for a draw it takes, `-ENOTSUP`
     /// a refusal by name).
     mali: i32,
@@ -106,6 +109,19 @@ const SAMPLE_POS: [(f32, f32); 4] = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.6
 
 /// The colour the test's fragment shader writes.
 const COLOUR: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
+/// The colour the two-output shader ([`program_two`]) writes to output 1;
+/// output 0 is [`COLOUR`]. The model gives render target `i` of a frame of
+/// several [`rt_colour`]`(i)`.
+const COLOUR_1: [f32; 4] = [0.75, 0.25, 0.5, 1.0];
+
+/// What the test's shaders write to render target `rt`.
+fn rt_colour(rt: usize) -> [f32; 4] {
+    if rt == 0 {
+        COLOUR
+    } else {
+        COLOUR_1
+    }
+}
 
 fn bytes(rgba: [f32; 4]) -> [u8; 4] {
     rgba.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)
@@ -498,7 +514,10 @@ mod gpu {
     #[derive(Clone, Debug)]
     pub struct Frame {
         pub params: FramebufferParameters,
+        /// Render target 0 (`rts[0]`).
         pub rt: RgbRenderTarget,
+        /// Every render target, `Render Target Count` of them.
+        pub rts: Vec<RgbRenderTarget>,
         pub zs: Option<ZsTarget>,
         pub preload: Option<Preload>,
         /// The application triangles it rasterised.
@@ -564,7 +583,11 @@ mod gpu {
         let ext = fbd + Framebuffer::LENGTH as u64;
         let zs = (ptr & 2 != 0).then(|| ZsCrcExtension::unpack_as(&read::<64>(ext), &LINEAR_ZS).unwrap().zs);
         let rt_at = ext + if ptr & 2 != 0 { 64 } else { 0 };
-        let rt = RgbRenderTarget::unpack_as(&read::<64>(rt_at), &["Writeback Format"]).unwrap();
+        let count = params.render_target_count.max(1) as u64;
+        let rts: Vec<RgbRenderTarget> = (0..count)
+            .map(|i| RgbRenderTarget::unpack_as(&read::<64>(rt_at + 64 * i), &["Writeback Format"]).unwrap())
+            .collect();
+        let rt = rts[0];
         let preload = (params.pre_frame_0 != PrePostFrameShaderMode::NEVER).then(|| {
             let dcd = Draw::unpack(&read::<{ Draw::LENGTH }>(params.frame_shader_dcds)).unwrap();
             let table = dcd.shader.resources & !63;
@@ -575,6 +598,14 @@ mod gpu {
         });
         let (w, h, n) = (params.width, params.height, params.sample_count as usize);
         assert!(n == 1 || n == 4, "{n} samples");
+        /* render target 0, then each of targets 1.. of a frame of several
+         * (cleared: the frame builder preloads target 0 only) */
+        for (i, rt) in rts.iter().enumerate().skip(1) {
+            assert!(preload.is_none(), "a frame of several targets preloads none");
+            let mut tile = vec![[rt.clear.color_0.to_le_bytes(); 4]; (w * h) as usize];
+            draw_tile(&mut tile, tris, w, h, n, rt_colour(i));
+            write_back(rt, &tile, w, h, n);
+        }
         /* the tile buffer: its start */
         let mut tile: Vec<[[u8; 4]; 4]> = (0..w * h)
             .map(|i| {
@@ -599,7 +630,14 @@ mod gpu {
                 }
             })
             .collect();
-        /* the draws: a covered sample takes the shader's constant */
+        draw_tile(&mut tile, tris, w, h, n, COLOUR);
+        write_back(&rt, &tile, w, h, n);
+        Frame { params, rt, rts, zs, preload, draws: tris.len() }
+    }
+
+    /// The draws into one render target's tile buffer: a covered sample
+    /// takes the shader's constant for that target, `colour`.
+    fn draw_tile(tile: &mut [[[u8; 4]; 4]], tris: &[[f32; 12]], w: u32, h: u32, n: usize, colour: [f32; 4]) {
         for tri in tris {
             for y in 0..h {
                 for x in 0..w {
@@ -610,13 +648,16 @@ mod gpu {
                             ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0)
                         };
                         if covered(tri, cx, cy) {
-                            *sample = bytes(COLOUR);
+                            *sample = bytes(colour);
                         }
                     }
                 }
             }
         }
-        /* the writeback */
+    }
+
+    /// One render target's writeback, by its `Writeback MSAA`.
+    fn write_back(rt: &RgbRenderTarget, tile: &[[[u8; 4]; 4]], w: u32, h: u32, n: usize) {
         let b = rt.writeback_buffer;
         for y in 0..h {
             for x in 0..w {
@@ -642,7 +683,6 @@ mod gpu {
                 }
             }
         }
-        Frame { params, rt, zs, preload, draws: tris.len() }
     }
 
     unsafe extern "C" fn w_draw(d: *const GlesDraw) -> i32 {
@@ -663,7 +703,8 @@ mod gpu {
     /// # Safety
     /// The caller holds the file's lock.
     pub unsafe fn install() {
-        backend::HOST_DRAW_TARGETS.store(1, Ordering::Relaxed);
+        /* the Mali's own draw-buffer limit (`mali::backend::DRAW_TARGETS`) */
+        backend::HOST_DRAW_TARGETS.store(yakogl::mali::backend::DRAW_TARGETS as u8, Ordering::Relaxed);
         osal_set_ops(&OSAL);
         // SAFETY: a table of entry points and plain values; the copy is
         // leaked, so it outlives every call through it.
@@ -701,6 +742,7 @@ fn record(d: &GlesDraw, mali: i32) {
         samples: d.samples,
         depth_id: d.depth_id,
         target: (d.target_id, d.target_gen),
+        ids: (0..n).map(|k| (d.target_ids[k], d.target_gens[k])).collect(),
         mali,
     });
 }
@@ -1491,4 +1533,139 @@ fn a_whole_invalidate_frees_the_slot_by_id() {
     let p = frames[0].preload.expect("a frame with no clear starts from the image");
     assert_eq!((p.samples, p.plane.pointer), (1, again.gpu), "the image into every sample, not the dropped samples");
     drop(fbo);
+}
+
+/// The current program: two float outputs, [`COLOUR`] to location 0 and
+/// [`COLOUR_1`] to location 1.
+#[cfg(feature = "msaa-fbo")]
+fn program_two() {
+    let v = shader(GL_VERTEX_SHADER, "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n");
+    let f = shader(
+        GL_FRAGMENT_SHADER,
+        "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+         void main() { o0 = vec4(0.25, 0.5, 0.75, 1.0); o1 = vec4(0.75, 0.25, 0.5, 1.0); }\n",
+    );
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1);
+        glUseProgram(p);
+    }
+}
+
+/// [`check_halves`] for a target whose covered samples are `colour`.
+#[cfg(feature = "msaa-fbo")]
+fn check_halves_of(pixels: &[[u8; 4]], colour: [u8; 4], what: &str) {
+    for y in 0..8 {
+        for x in 0..8 {
+            let p = pixels[y * 8 + x];
+            if x + y == 7 {
+                for c in 0..4 {
+                    let half = i32::from(colour[c]) / 2;
+                    assert!((i32::from(p[c]) - half).abs() <= 1, "{what}: edge pixel ({x},{y}) {p:?}");
+                }
+            } else if x + y < 7 {
+                assert_eq!(p, colour, "{what}: interior pixel ({x},{y})");
+            } else {
+                assert_eq!(p, [0; 4], "{what}: outside pixel ({x},{y})");
+            }
+        }
+    }
+}
+
+/// A 4x FBO of two RGBA8 colour renderbuffers (mali-msaa-mrt), cleared and
+/// drawn with a half-covered triangle in one frame: the frame's two render
+/// targets each write their four samples back to their own slot of the
+/// sample store (Writeback MSAA LAYERED, keyed on each renderbuffer's
+/// `GlesDraw::target_ids[k]`), and the same kick resolves each slot into its
+/// renderbuffer in a resolve frame of its own (the words,
+/// [`assert_kept_and_resolved`]). Resolve blits of attachment 0 and of
+/// attachment 1 then read each renderbuffer's half-covered edge in its own
+/// colour; deleting the renderbuffers frees both slots.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn two_4x_colour_targets_keep_and_resolve_their_own_samples() {
+    use yakogl::mali::genxml::v10::Msaa;
+    use yakogl::msaa_hw::mali as hw;
+    let _g = context();
+    let mut fb = 0;
+    // SAFETY: room for one name; plain GL calls.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    }
+    let mut fbo = Fbo { fb, rbs: Vec::new() };
+    for point in [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1] {
+        let (e, rb) = storage(4, GL_RGBA8);
+        assert_eq!(e, GL_NO_ERROR);
+        fbo.rbs.push(rb);
+        // SAFETY: a renderbuffer this test made.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb) };
+    }
+    let bufs = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+    // SAFETY: plain GL calls; two draw buffers.
+    unsafe {
+        glDrawBuffers(2, bufs.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    program_two();
+    /* a frame of several targets starts from a whole clear (the Mali
+     * preloads target 0 only): the clear and the draw in one frame */
+    // SAFETY: plain GL calls.
+    unsafe {
+        glClearColor(0.0, 0.0, 0.0, 0.0);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    let s = draw(&HALF);
+    assert_eq!((s.samples, s.mali, s.targets.len()), (4, TAKEN, 2), "{s:?}");
+    let rbs: Vec<u64> = s.targets.iter().map(|t| t.0).collect();
+    assert_ne!(rbs[0], rbs[1]);
+    assert_eq!(s.ids[0], s.target);
+    assert!(s.ids[1].0 != 0 && s.ids[1].0 != s.ids[0].0, "each renderbuffer has its own id: {:?}", s.ids);
+
+    let frames = gpu::frames();
+    let [.., draw, r0, r1] = &frames[..] else { panic!("the draw's frame and two resolves: {frames:#?}") };
+    assert_eq!((draw.params.render_target_count, draw.params.sample_count), (2, 4));
+    assert!(draw.preload.is_none());
+    let plane = hw::store_surface_stride(64, 8).unwrap();
+    let mut stores = Vec::new();
+    for (i, rt) in draw.rts.iter().enumerate() {
+        assert_eq!(rt.writeback_msaa.0, hw::ResolveMode::Layered.msaa(), "target {i} keeps its samples");
+        assert_eq!(rt.writeback_buffer.surface_stride, plane, "target {i}");
+        assert!(!rbs.contains(&rt.writeback_buffer.base), "target {i}'s samples beside its renderbuffer");
+        stores.push(rt.writeback_buffer.base);
+    }
+    assert_ne!(stores[0], stores[1], "a slot a target");
+    /* each resolve frame: one target, its slot read back a sample at a
+     * time, averaged into its renderbuffer */
+    for (i, r) in [r0, r1].into_iter().enumerate() {
+        assert_eq!((r.draws, r.params.render_target_count), (0, 1), "resolve {i}");
+        let p = r.preload.expect("the resolve reads the samples back");
+        assert_eq!((p.samples, p.plane.pointer, p.plane.slice_stride), (4, stores[i], plane), "resolve {i}");
+        assert_eq!(r.rt.writeback_msaa, Msaa::AVERAGE, "resolve {i}");
+        assert_eq!(r.rt.writeback_buffer.base, rbs[i], "resolve {i} into renderbuffer {i}");
+    }
+    assert_kept_and_resolved(&[draw.clone(), r0.clone()], rbs[0]);
+
+    for (i, point) in bufs.into_iter().enumerate() {
+        let dst = framebuffer(0, false).expect("a single-sample target");
+        // SAFETY: plain GL calls on names this test made.
+        unsafe {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo.fb);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+            glReadBuffer(point);
+            glBlitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        assert_eq!(err(), GL_NO_ERROR, "resolve blit of attachment {i}");
+        check_halves_of(&read_pixels(dst.fb), bytes(rt_colour(i)), &format!("attachment {i}"));
+    }
+    assert!(stores.iter().all(|&g| gpu::live(g)), "both slots kept while the renderbuffers live");
+    drop(fbo);
+    assert!(stores.iter().all(|&g| !gpu::live(g)), "deleting the renderbuffers frees both slots");
 }

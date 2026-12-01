@@ -1037,7 +1037,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("two targets of different sizes", why(&two_sizes), not_built(NOT_BUILT_TARGET_SIZES)),
             ("an R16F second target", why(&two_r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
             ("two targets, the first at another pitch", why(&two_level), not_built(NOT_BUILT_TARGETS_PITCH)),
-            ("two targets at 4x", why(&two_4x), not_built(frame::NOT_BUILT_MRT)),
+            ("two targets at 4x are built", why(&two_4x), built),
             ("two targets and no clear", why(&two_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
             ("a masked clear of two targets", why(&two_masked), not_built(NOT_BUILT_TARGETS_CLEAR)),
             ("a scissored clear of two targets", why(&two_scissored), not_built(NOT_BUILT_TARGETS_CLEAR)),
