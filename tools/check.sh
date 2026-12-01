@@ -4133,11 +4133,12 @@ if command -v python3 >/dev/null 2>&1; then
   step "tools   gl_test shader sources have table rows" python3 -I tools/vivante/check_gl_test_blobs.py
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
   # of tools/vivante/gate_st.sh, which needs no Mesa tree. The script's own
-  # two checks (hwdb, golden) need a Mesa 26.2.1 tree with the etnaviv
-  # drm-shim build (MESA_ETNA_TREE), which the dependency layout
-  # (tools/cts/deps-env.sh) does not carry; as rows they would be a gap on
-  # every runner, so they are run by hand (tools/vivante/README.md) until the
-  # layout carries the tree.
+  # two checks (hwdb, golden) and the shader-table check need a Mesa 26.2.1
+  # etna tree (MESA_ETNA_TREE; tools/vivante/mesa-etna-build.sh makes one).
+  # Gate rows run them through tools/vivante/gate_st_hwdb_tree_selftest.sh,
+  # gate_st_golden_tree_selftest.sh and gate_st_table_tree_selftest.sh: each
+  # passes with MESA_ETNA_TREE pointing at such a tree and is a named gap
+  # (exit 77) without one, never a pass.
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
