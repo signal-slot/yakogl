@@ -11199,10 +11199,21 @@ fn colour_keeps_whole(m: &Module<'_>, loc: u8, all_read: bool) -> Result<bool, M
             continue;
         }
         let (mut mine, mut beside, mut reaching, mut other) = (false, false, false, false);
+        let lane = |i: usize| ir_colour_lane(m, src.val, src.swizzle[i] & 3, 0);
+        /* this varying's lanes in the colour's first pair and an indexed
+         * uniform element's second word in its second, as declared
+         * (sweep128_uniidxj: `vec4(v_color.rg, fcols[fidx].ba)` loads
+         * `.v4`); any other place of such an element's lane has no
+         * reference */
+        let beside_element = mask == 0xf
+            && (0..2).all(|i| lane(i) == ColourLane::Varying(loc))
+            && (2..4).all(|i| lane(i) == ColourLane::UniformIdx(i as u8));
         for i in (0..4).filter(|&i| mask & 1 << i != 0) {
-            match ir_colour_lane(m, src.val, src.swizzle[i] & 3, 0) {
+            match lane(i) {
                 ColourLane::Varying(l) if l == loc => mine = true,
                 ColourLane::Varying(_) | ColourLane::Const | ColourLane::PointCoord => beside = true,
+                ColourLane::UniformIdx(_) if beside_element => beside = true,
+                ColourLane::UniformIdx(_) => other = true,
                 ColourLane::Unknown(reach) if reach & 1 << (loc & 31) != 0 => reaching = true,
                 ColourLane::Unknown(_) => other = true,
             }
@@ -11236,6 +11247,9 @@ enum ColourLane {
     Varying(u8),
     Const,
     PointCoord,
+    /// This lane of a uniform array's element read at a run-time index
+    /// (mediump: `kept_whole` answers a highp one before).
+    UniformIdx(u8),
     /// Another value: the varying locations it may read (all of them when
     /// not known).
     Unknown(u32),
@@ -11253,6 +11267,7 @@ fn ir_colour_lane(m: &Module<'_>, v: ir::ValueId, c: u8, depth: u8) -> ColourLan
         Some(&ir::Op::LoadInput { slot: IoSlot::Varying(l), .. }) => ColourLane::Varying(l),
         Some(&ir::Op::LoadInput { slot: IoSlot::PointCoord, .. }) => ColourLane::PointCoord,
         Some(&ir::Op::ConstF32(_)) => ColourLane::Const,
+        Some(&ir::Op::LoadUniformIdx { .. }) => ColourLane::UniformIdx(c),
         Some(&ir::Op::LoadLocal { local, index: None, .. }) if !ir_colour_local(m, local) => {
             let mut stores = m.instrs.iter().filter_map(|op| match *op {
                 ir::Op::StoreLocal { local: l, index: None, src, write_mask }
@@ -15502,7 +15517,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 let lanes = lv.frag_lanes.map(|l| l.ok_or(MaliError::Defect(Defect::IrIndex)));
                 lv.frag = Some(frag16(p, [lanes[0]?, lanes[1]?], &mut rows)?);
             }
-            UBO if vec4 => ubo_load(p, f, &mut lv, &mut rows)?,
+            UBO if vec4 => ubo_load(p, f, &mut lv, &mut rows, false)?,
             OFFSET => ubo_offset(p, f, x as usize, &mut lv, &mut rows)?,
             UBO => ubo_fetch(p, f, x as usize, &mut lv)?,
             /* `demote_if`: `DISCARD.b32` of the 16-bit mask's low half
@@ -15528,7 +15543,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         conversion(p, f, k as usize, c, &conv_form, &mut lv, &mut rows)?;
     }
     if ubo_at_store && (0..pr.n).any(ubo_leaf) {
-        ubo_load(p, f, &mut lv, &mut rows)?;
+        /* the colour reads the element's second word and nothing else of it */
+        let high = (0..pr.n).filter(|&i| ubo_leaf(i)).all(|i| matches!(pr.nodes[i], P::Leaf(Leaf::Ubo(1))));
+        ubo_load(p, f, &mut lv, &mut rows, high)?;
     }
     /* the fp32 operations of the colour's lanes ([`Leaf::Wide32`]): the
      * operation where the expression stands, before the store's
@@ -19352,7 +19369,14 @@ struct Leaves {
 /// mode descriptor the constant 0), split into its two words. The array
 /// starts the block (its byte offset is the shift alone; any other base has
 /// no reference and is refused at the walk, [`MaliError::UniformIndexed`]).
-fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128) -> Result<(), MaliError> {
+///
+/// `high`: only the element's second word is read, whole, by the colour
+/// store (`fcols[fidx].ba`). Mesa loads the components read
+/// (`nir_opt_shrink_vectors` narrows the `load_ubo` to `.zw`, the offset
+/// `iadd`ed by their four bytes): `IADD_IMM.i32 r1, r1^, #0x4` then
+/// `LD_PKA.i32 @r1, r1^, 0x0`, one word (sweep128_uniidxj.expect.json,
+/// gl_test case 128; docs/notes/mali-sweep-shrink.md).
+fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128, high: bool) -> Result<(), MaliError> {
     if f.nubo != 1 {
         return Err(MaliError::Defect(Defect::IrIndex));
     }
@@ -19379,6 +19403,13 @@ fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128) -> R
         return Err(MaliError::UniformIndexed);
     }
     let off = row(p, rows, Row { op: Alu::Ishl, bits: 32, width: 1 }, &[idx, Src::of(Idx::Const(shift))])?;
+    if high {
+        let s = [Src::of(Idx::Const(4)), Src::ssa(off)];
+        let off = row(p, rows, Row { op: Alu::Iadd, bits: 32, width: 1 }, &s)?;
+        let ld = alu(p, Op::LdPka { words: 1, half: false }, &[Src::ssa(off), Src::of(Idx::Const(0))])?;
+        lv.ubo_words = [None, Some(ld)];
+        return Ok(());
+    }
     let ld = alu(p, Op::LdPka { words: words as u8, half: false }, &[Src::ssa(off), Src::of(Idx::Const(0))])?;
     let w = split(p, ld, words as usize)?;
     lv.ubo_words = [Some(w[0]), Some(w[1])];
