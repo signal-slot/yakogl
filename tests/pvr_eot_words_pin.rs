@@ -29,11 +29,12 @@
 //! from tile buffers.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_eot_words_pin
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_eot_words_pin
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -44,7 +45,6 @@
 #![allow(clippy::too_many_arguments)]
 
 use core::ffi::{c_char, c_void, CStr};
-use core::sync::atomic::Ordering;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, Once};
 
@@ -511,21 +511,21 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// Holds the file's lock; puts the stand-in back to 0 (the build's own
+/// Holds the file's lock; puts the knob back to 0 (the build's own
 /// count) when a test ends, passed or not.
 struct Rig(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        yakogl::pvr::debug::pvr_debug_set_draw_targets(0);
     }
 }
 
 /// The one context and back end of the file; the tests take turns. The
-/// stand-in claims `targets` colour targets (0: the build's own count).
+/// knob claims `targets` colour targets (0: the build's own count).
 fn rig(targets: u8) -> Rig {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {

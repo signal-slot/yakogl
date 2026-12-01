@@ -23,8 +23,8 @@
 //! while `backend::DRAW_TARGETS` was 3 on the PowerVR (RC14). With four draw
 //! targets every one of the 54 programs compiles and links, and the chain
 //! builds each fragment shader; the three-column and two-column shapes of the
-//! same functions linked all along. The tests set the count through the host
-//! stand-in `backend::HOST_DRAW_TARGETS`, so they hold whatever the build's
+//! same functions linked all along. The tests set the count through the test
+//! knob `pvr_debug_set_draw_targets(n)`, so they hold whatever the build's
 //! own count is.
 //!
 //! The render check runs the fragment case's built USC bytes through the host
@@ -38,9 +38,9 @@
 //! HOST-ONLY: compile, link and the byte model; nothing is drawn on a GPU.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mat4_precision
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_mat4_precision
 //! ```
-#![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(feature = "shaderc-online", feature = "test-knobs", feature = "gpu-powervr", not(feature = "report-es2")))]
 use core::ffi::{c_char, c_void, CStr};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
@@ -213,12 +213,12 @@ fn program(vs_src: &str, fs_src: &str) -> Result<GLuint, String> {
     }
 }
 
-/// The draw targets the GL core allows while `f` runs (the host stand-in;
+/// The draw targets the GL core allows while `f` runs (the test knob;
 /// 0 afterwards, the build's own count).
 fn with_targets<R>(n: u8, f: impl FnOnce() -> R) -> R {
-    yakogl::backend::HOST_DRAW_TARGETS.store(n, std::sync::atomic::Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
     let r = f();
-    yakogl::backend::HOST_DRAW_TARGETS.store(0, std::sync::atomic::Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(0);
     r
 }
 

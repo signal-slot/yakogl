@@ -38,8 +38,8 @@
 //! buffers, its key). The matrix cases are the 54 dEQP programs, both
 //! stages, generated as tests/pvr_mat4_precision.rs generates them.
 //!
-//! Four draw buffers come from the host stand-in
-//! (`backend::HOST_DRAW_TARGETS`); the PowerVR's own count is RC14's.
+//! Four draw buffers come from the test knob `pvr_debug_set_draw_targets(4)`;
+//! the PowerVR's own count is RC14's.
 //!
 //! HOST-ONLY: no GPU runs and no pixel is read back. The byte model has no
 //! tile-buffer store, so the programs are not run through it
@@ -49,11 +49,12 @@
 //! are made without a clear.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_int_spill
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_int_spill
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -66,7 +67,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::backend;
@@ -569,8 +569,8 @@ fn shader(type_: GLenum, src: &str) -> GLuint {
 }
 
 /// The one context and backend of the file, set up once; the tests take turns.
-/// Four draw buffers are on for the whole file (the host stand-in
-/// `backend::HOST_DRAW_TARGETS`: the executor's four-column matrix results
+/// Four draw buffers are on for the whole file (the test knob
+/// `pvr_debug_set_draw_targets(4)`: the executor's four-column matrix results
 /// take four, whatever the build's own count is).
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -583,7 +583,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
             assert!(!CTX.is_null(), "{:?}", logs());

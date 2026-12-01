@@ -42,8 +42,6 @@
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-#[cfg(not(feature = "msaa-fbo"))]
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 #[cfg(not(feature = "msaa-fbo"))]
 use yakogl::backend::{self, GlesHeap, YakoglBackend};
@@ -764,8 +762,6 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    #[cfg(not(feature = "msaa-fbo"))]
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
     ONCE.call_once(|| {
         // SAFETY: the tables are statics or leaked; the lock above
         // serialises the tests.
