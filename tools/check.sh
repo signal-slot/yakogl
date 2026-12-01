@@ -257,6 +257,9 @@ path_scopes() {
   # the DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
   # tools rows that run its self-tests
   driver/tools/uboot-mp2/*) echo tools ;;
+  # the PowerVR HWPerf drain-log decoder: its self-test (decode_selftest.sh)
+  # is a tools row (tools/check_selftests.py); its README is docs above
+  tools/pvr-hwperf/*) echo tools ;;
   tools/yakogl-tools/*) echo toolscrate ;;
   tools/release/redaction-scan.allow) echo tests ;;
   # it decides which test targets the whole-suite rows build (cargo_test)

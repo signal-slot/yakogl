@@ -239,6 +239,10 @@ want tools/uboot_env_mp2_selftest.py tools
 want driver/tools/uboot-mp2/selftest.sh tools
 want driver/tools/uboot-mp2/oneshot_selftest.sh tools
 want driver/tools/uboot-mp2/qemu/run.sh tools
+
+# the PowerVR HWPerf decoder's directory reaches the tools rows (its self-test's)
+want tools/pvr-hwperf/decode.py tools
+want tools/pvr-hwperf/fixture.sh tools
 want tools/env/build-gate-image.sh tools
 want tools/hostharness/glmark2/run.sh tools
 want tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt tools
