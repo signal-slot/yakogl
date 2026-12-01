@@ -9,7 +9,7 @@ triangle has run on the board (`docs/notes/stm32mp257f-dk-bringup.md:696`,
 2026-11-23). **Status: both suites and the Q11 board test have run on the board
 (2026-11-24), all from origin/main `a5f1dc8e`, and the gl_test set again on
 2026-11-25 from origin/main `670913e1`, timed. The dEQP-GLES2 list-shard sweep
-from origin/main `66fcaa3a` is complete (138 shards, 2026-11-25 to 2026-11-30):
+from origin/main `66fcaa3a` is complete (138 shards, 2026-11-25 to 2026-12-01):
 the P9 result, its diff against the i.MX8MP and the per-shard times are in
 section 6, "The full sweep". Sections 1-5 are the procedure as written
 beforehand; section 6 corrects what the runs showed.**
@@ -589,13 +589,15 @@ texture groups sit whole: `texture.filtering.2d` 136, `texture.filtering.cube`
 ### The full sweep (slices 1-6): the P9 dEQP-GLES2 result
 
 All 138 shards of the list-shard sweep, built from `66fcaa3a` (origin/main;
-the slice 2, slice 6 and shard 116 images are rebuilds at the same commit, the
-same size and footprint), stage 1 VK-GL-CTS `93bca01861b0`. Records
+the slice 2 and slice 6 images are rebuilds at the same commit, the same size
+and footprint), stage 1 VK-GL-CTS `93bca01861b0`. Records
 `records/stm32mp257f-dk/20261125-1736-shard-0000-b1f62b39` through
 `20261128-0708-shard-0137-fd9f2dea`, one per shard
-(`<YYYYMMDD-HHMM>-shard-NNNN-<sha8>`), and `20261130-0700-shard-0116-b2a67664`
-for shard 116's rerun; the logs are `tools/cts/log/2026-11-mp2-gles2-p9/s1` to
-`s6`.
+(`<YYYYMMDD-HHMM>-shard-NNNN-<sha8>`), and
+`20261201-1427-deqp-shard0116-0a312a44` for shard 116, run again on
+2026-12-01 from an image built at origin/main `aeb05c1e` (its log replaces
+the 2026-11-30 rerun, whose image was not built from an origin/main commit);
+the logs are `tools/cts/log/2026-11-mp2-gles2-p9/s1` to `s6`.
 
 **17,144 cases, 17,144 with a result: Pass 15,717, Fail 1,360, NotSupported
 34, QualityWarning 33, no other status, 0 without a result.** The i.MX8MP's
@@ -662,7 +664,8 @@ ended on its own PSCI SYSTEM_RESET. No shard needed a re-split. The runner
 lines with `rc=4 verdict=failed` (22 shards, slices 4 and 6) are shards whose
 record says that cases failed (`result=record:APP`), not board faults. Shard
 116 was run again on 2026-11-30 only because its first log had no judge
-verdict line; it gave the same 33 Pass and 92 Fail. The open causes are the
+verdict line, and once more on 2026-12-01 from an image built at origin/main
+`aeb05c1e`; every run gave the same 33 Pass and 92 Fail. The open causes are the
 three failure classes (cause section below), not hangs.
 
 Time against the 600 s lifetime (`times.tsv`, 138 rows; image time is the
