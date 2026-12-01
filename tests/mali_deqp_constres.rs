@@ -32,11 +32,16 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_constres_` prefix. None at `349f989f`.
-const LOWERED: &[&str] = &[];
+/// `deqp_constres_` prefix. CR-1's highp case since plan #377
+/// lower-constop-fdot (nir_fs.rs `fold_fdot16`).
+const LOWERED: &[&str] = &["cdot_cse0_highp"];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// CR-1's mediump case: its fragment program is byte-equal since
+/// lower-constop-fdot (tests/mali_deqp_constfdot.rs `fragment`); its mediump
+/// vertex shader is built at fp32 where Mesa builds fp16 (`V2F32_TO_V2F16`,
+/// `FMA.v2f16`), the vertex precision work (M3), not this shape.
+const DIFFERS: &[&str] = &["cdot_cse3_mediump"];
 
 /// An alternative outcome of [`REFUSED`]: the pair compiles byte-equal.
 const EQUAL: &str = "(compiles byte-equal)";
@@ -45,8 +50,6 @@ const EQUAL: &str = "(compiles byte-equal)";
 /// other outcomes the unlanded results of other items give it.
 const REFUSED: &[(&str, &str, &[&str])] = &[
     ("bcd_cond_vertex_8", TEXT_ALG, &[]),
-    ("cdot_cse0_highp", TEXT_CF, &[]),
-    ("cdot_cse3_mediump", TEXT_CF, &[]),
     ("cfd_allfeat_fragment_40", TEXT_CF, &[]),
     /* past the constant fold since plan #402's lower-mixprec3, at the
      * mixed-precision refusal; lower-vsconst 2c0c6596 (vsconst step D)
@@ -124,15 +127,16 @@ fn bcd_cond_vertex_8() {
 
 /// CR-1: `dot(v_unrelated, vec4(1.0))` of a varying the link made constant
 /// (`invariance.highp.common_subexpression_0`): Mesa folds it, FS 7 words.
+/// Byte-equal since lower-constop-fdot.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn cdot_cse0_highp() {
     mali_ref::assert_matches("deqp_constres_cdot_cse0_highp");
 }
 
-/// CR-1, the mediump `common_subexpression_3`.
+/// CR-1, the mediump `common_subexpression_3`: compiles, the vertex shader
+/// differs ([`DIFFERS`]).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in the mediump vertex shader; pinned by refusals_pinned"]
 fn cdot_cse3_mediump() {
     mali_ref::assert_matches("deqp_constres_cdot_cse3_mediump");
 }
