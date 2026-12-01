@@ -50,8 +50,19 @@ mod mesa_fold;
 /// `k4_refract_vec4_fs` since plan #377's lower-constfold-transc: an `ffma`
 /// of three constants folds (a product by 1.0 or -1.0 among them), and
 /// atan2 of constants is the C library's `atan2` (nir_fs.rs `atan2_arc`).
-const LOWERED: &[&str] =
-    &["c_expr58_fs", "k4_atan2_vec4_fs", "k4_reflect_vec3_fs", "k4_refract_float_fs", "k4_refract_vec4_fs"];
+/// `k4_acos_vec2_fs` and the two `k4_mod_*` since plan #387's mali-train-4
+/// (K4): `sqrt` of a constant is the front end's `sqrtf` in the fragment
+/// walk too, and the vertex `mod` of constants folds (nir.rs `vs_fmod`).
+const LOWERED: &[&str] = &[
+    "c_expr58_fs",
+    "k4_acos_vec2_fs",
+    "k4_atan2_vec4_fs",
+    "k4_mod_vec3_float_vs",
+    "k4_mod_vec4_vs",
+    "k4_reflect_vec3_fs",
+    "k4_refract_float_fs",
+    "k4_refract_vec4_fs",
+];
 
 /// The references that compile with other words than Mesa's: fix C's
 /// colour products since plan #402's fix-irindex (they were
@@ -71,9 +82,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("k2_neglit_expr_vs", TEXT_CONST),
     ("k2_neglit_texture_fs", TEXT_CONST),
     ("k2_neglit_trig_vs", TEXT_CONST),
-    ("k4_acos_vec2_fs", TEXT_NONFINITE),
-    ("k4_mod_vec3_float_vs", TEXT_FMA),
-    ("k4_mod_vec4_vs", TEXT_FMA),
     ("k5_acos_highp_vec4_vs", TEXT_FMA),
     ("k5_asin_mediump_vs", TEXT_FMA),
     ("k5_atan2_mediump_vs", TEXT_FMA),
@@ -85,8 +93,6 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
-const TEXT_NONFINITE: &str =
-    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -211,7 +217,6 @@ fn k2_neglit_trig_vs() {
 
 /// `constant_expressions.builtin_functions.trigonometry.acos_vec2_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_acos_vec2_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_acos_vec2_fs");
 }
@@ -225,14 +230,12 @@ fn k4_atan2_vec4_fs() {
 
 /// `constant_expressions.builtin_functions.common.mod_vec3_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec3_float_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec3_float_vs");
 }
 
 /// `constant_expressions.builtin_functions.common.mod_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec4_vs");
 }
