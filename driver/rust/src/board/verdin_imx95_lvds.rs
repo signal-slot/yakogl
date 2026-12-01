@@ -158,6 +158,114 @@ pub mod disp_irq_lock {
     pub const KEY_FREEZE: u32 = 0xFBE8_B1E6;
 }
 
+/// FrameGen0's words the down's token path and its Force_Disable fallback
+/// write or read ([`display_down`]), as offsets from the DPU's base (the
+/// FrameGen0 unit at DPU + 0x2B0000), with their sources. Linux line
+/// numbers are NXP's linux-imx `lf-6.12.y`
+/// (`drivers/gpu/drm/imx/dpu95/`) and upstream `master`
+/// (`drivers/gpu/drm/imx/dc/`, the i.MX 8QXP's FrameGen, whose block puts
+/// the same words at other offsets) as read on 2026-12-01; the header is
+/// hal_nxp 1e91007b `mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph/PERI_DISPLAY_SEERIS.h`
+/// (sha256 fd242931..., the one `tools/hal-nxp/gen_regs.py` pins).
+///
+/// What Linux does with them when it stops FrameGen0 (`dpu95-crtc.c:458-463`
+/// `dpu95_crtc_disable`; upstream `dc-crtc.c:308-313`
+/// `dc_crtc_atomic_disable`): `enable_irq(seq complete)`, `FGENABLE` = 0,
+/// the wait for the sequence complete (up to `HZ`), `disable_irq`, the
+/// pixel clock off. Neither driver writes `FGSLR` or `FGSTCTRL` there: the
+/// token goes out only just before `FGENABLE` = 1 (`dpu95-crtc.c:432`
+/// `atomic_enable`, upstream `dc-crtc.c:275`), with `FGSTCTRL.ShdEn` set
+/// once at probe (`dpu95-framegen.c:151`, from `dpu95_fg_hw_init` :377)
+/// and the token's source local (`dpu95-crtc.c:199`). The token after
+/// `FGENABLE` = 0 is ours, the hypothesis the board's -116 left first
+/// (FrameGen0 running on with ExtDst0 the master, FGSTCTRL 0x1).
+/// `Force_Disable` is the header's alone: neither driver names it.
+pub mod fg_stop {
+    /// `FGSTCTRL`, FrameGen0's static control: `dpu95-framegen.c:18`
+    /// (`FGSTCTRL 0x8`); `PERI_DISPLAY_SEERIS.h:1707`
+    /// (`DISENG_FRAMEGEN0_FGSTCTRL`, offset 0x2B0008).
+    pub const FGSTCTRL: u32 = 0x2B_0008;
+    /// `FGSTCTRL.ShdEn`: `dpu95.h:49` (`SHDEN BIT(0)`), set by
+    /// `dpu95-framegen.c:151`; `PERI_DISPLAY_SEERIS.h:22718`.
+    pub const SHDEN: u32 = 1 << 0;
+    /// `FGSTCTRL.Force_Disable`: `PERI_DISPLAY_SEERIS.h:22742`
+    /// (`..._FGSTCTRL_diseng_framegen0_Force_Disable_MASK` 0x40000000; the
+    /// header carries no description). `dpu95-framegen.c:19-22` names no
+    /// other `FGSTCTRL` field than the sync modes.
+    pub const FORCE_DISABLE: u32 = 1 << 30;
+    /// `FGSLR`, FrameGen0's shadow load request: `dpu95-framegen.c:78`
+    /// (`FGSLR 0x90`; upstream `dc-fg.c:68`, 0x6c in the 8QXP block);
+    /// `PERI_DISPLAY_SEERIS.h:1741` (`__O`, offset 0x2B0090): write-only,
+    /// never read (a read faulted on the board, 2026-11-25).
+    pub const FGSLR: u32 = 0x2B_0090;
+    /// `FGSLR.ShdTokGen`: `dpu95-framegen.c:79`, written alone by
+    /// `dpu95_fg_shdtokgen` (`dpu95-framegen.c:251-254`; upstream
+    /// `dc-fg.c:69`, `dc_fg_shdtokgen` :208-211);
+    /// `PERI_DISPLAY_SEERIS.h:23358`.
+    pub const SHDTOKGEN: u32 = 1 << 0;
+    /// `FGENSTS`: `dpu95-framegen.c:81` (`FGENSTS 0x94`);
+    /// `PERI_DISPLAY_SEERIS.h:1742` (offset 0x2B0094).
+    pub const FGENSTS: u32 = 0x2B_0094;
+    /// `FGENSTS.EnSts`: `dpu95-framegen.c:82` (`ENSTS BIT(0)`);
+    /// `PERI_DISPLAY_SEERIS.h:23366`.
+    pub const ENSTS: u32 = 1 << 0;
+}
+
+/// How long the Force_Disable fallback waits for `FGENSTS.EnSts` to clear:
+/// 100 ms, six frames of the panel's 60 Hz (the running frame ends within
+/// one, 16.7 ms), polled every `dpu::POLL_STEP_US`.
+pub const FORCE_STOP_BUDGET_US: u32 = 100_000;
+
+/// Which path of [`display_down`] stopped FrameGen0, as its console line
+/// names it (`verdin-imx95 X12: FrameGen0 <name>`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopPath {
+    /// `FGENABLE` = 0 and the `FGSLR` token: `FGENSTS` cleared within the
+    /// token path's wait.
+    Token,
+    /// `FGENSTS` still set after the token path; `FGSTCTRL.Force_Disable`
+    /// cleared it.
+    Force,
+    /// Neither did.
+    NotStopped,
+}
+
+impl StopPath {
+    pub const fn name(self) -> &'static str {
+        match self {
+            StopPath::Token => "stopped by token",
+            StopPath::Force => "stopped by force",
+            StopPath::NotStopped => "not stopped",
+        }
+    }
+}
+
+/// `FGENSTS` and `FGSTCTRL` on one line, `when` naming the moment (`before
+/// the stop`, `after the token`, `after the force`).
+pub fn log_fg_words(env: &impl Env, when: &str, d: &dpu::DisableReads) {
+    ylog!(env, Inf, "verdin-imx95 X12: {} FGENSTS {:#x} FGSTCTRL {:#010x}", when, d.fgensts, d.fgstctrl);
+}
+
+/// The fallback: `FGSTCTRL.Force_Disable` set (read, modify, write; the
+/// other bits kept), then `FGENSTS` waited for up to
+/// [`FORCE_STOP_BUDGET_US`]. Four lines: why, the word before and after the
+/// write, and [`log_fg_words`] `after the force`.
+pub fn force_disable(
+    m: &impl Mmio,
+    env: &impl Env,
+    base: usize,
+    delay: &mut impl FnMut(u32),
+) -> Result<dpu::StopWait, dpu::FgStatus> {
+    ylog!(env, Err, "verdin-imx95 X12: FGENSTS still set after the token: FGSTCTRL Force_Disable");
+    let a = base + fg_stop::FGSTCTRL as usize;
+    let before = m.read32(a);
+    m.write32(a, before | fg_stop::FORCE_DISABLE);
+    ylog!(env, Inf, "verdin-imx95 X12: FGSTCTRL {:#010x} -> {:#010x} (Force_Disable)", before, m.read32(a));
+    let res = dpu::wait_stopped(m, base, FORCE_STOP_BUDGET_US, delay);
+    log_fg_words(env, "after the force", &dpu::disable_reads(m, base));
+    res
+}
+
 /// No line [`display_down`] prints is this long: the board's console cut
 /// the longer ones (the down after the FrameGen stop fix lost part of its
 /// timeout report), so each line carries one value group.
@@ -469,24 +577,36 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// 1. `enable_irq(dec_seq_complete_irq)`: [`SEQ_COMPLETE0`] enabled in the
 ///    display engine 0 interrupt block ([`DISP_IRQ0`]), a stale one cleared
 ///    first;
-/// 2. `dpu95_fg_disable`: `FGENABLE` = 0 and nothing else, no `FGSLR`
-///    shadow token (Linux writes that token only in `atomic_flush`, with
-///    the ExtDst and DomainBlend ones, never at the disable);
+/// 2. `dpu95_fg_disable`: `FGENABLE` = 0; then, beyond Linux (which writes
+///    no token at the disable, [`fg_stop`]), the `FGSLR.ShdTokGen` shadow
+///    token, the board's first hypothesis for a disable that does not
+///    take (`verdin-imx95 X12: FGSLR token written`);
 /// 3. `DPU95_CRTC_WAIT_FOR_COMPLETION_TIMEOUT(dec_seq_complete_done)`: the
 ///    bit polled in that block's `INTERRUPTSTATUS0`, up to
 ///    [`SEQ_COMPLETE_BUDGET_US`], then cleared;
 /// 4. `disable_irq`: the bit masked again;
 /// 5. `dpu95_fg_disable_clock`: only then the pixel clock (the LDB) goes.
 ///
-/// FrameGen0 ends the frame it is running after `FGENABLE` is cleared, and
-/// the pixel clock comes through the LDB, so the LDB's clocks stay until the
-/// sequence completes and FrameGen0 reads stopped (`FGENSTS`). When the
-/// sequence does not complete nothing more is touched: the LDB and the power
-/// stay on and [`Error::SeqTimeout`] comes back. When it completes but
-/// FrameGen0 still reads running, the LDB is still brought down and the
-/// first error is returned; the power stays on then. Each failure logs its
-/// wait (frame counter, `FGTIMESTAMP`, `DISPIRQ0_INTERRUPTSTATUS0`) through
-/// [`log_stop_wait`].
+/// Between 4 and 5 `FGENSTS` judges the token path: waited for up to
+/// `display::STOP_WAIT_US` when the sequence completed (the running frame
+/// ends first), read once when it did not. While it still reads set the
+/// fallback writes `FGSTCTRL.Force_Disable` ([`force_disable`]) and waits
+/// up to [`FORCE_STOP_BUDGET_US`]. One line names the path
+/// (`verdin-imx95 X12: FrameGen0 stopped by token|stopped by force|not
+/// stopped`, [`StopPath`]); `FGENSTS` and `FGSTCTRL` are printed before the
+/// stop, after the token and after the force ([`log_fg_words`]).
+///
+/// FrameGen0 ends the frame it is running after it takes the disable, and
+/// the pixel clock comes through the LDB, so the LDB's clocks stay until
+/// FrameGen0 reads stopped. When neither path stopped it and the sequence
+/// never completed nothing more is touched: the LDB and the power stay on
+/// and [`Error::SeqTimeout`] comes back (its `fg` read after the
+/// fallback). When the sequence completed but FrameGen0 still reads
+/// running, the LDB is still brought down and `display::Error::NotStopped`
+/// (the fallback's wait) is returned; the power stays on then. Each failure
+/// logs its wait (frame counter, `FGTIMESTAMP`, `DISPIRQ0_INTERRUPTSTATUS0`)
+/// through [`log_stop_wait`]. `Force_Disable` is left set once written: the
+/// power-off resets the word, and `dpu::configure` keeps the bit.
 ///
 /// Before the wait `DISPIRQ0_LOCKSTATUS` is read, and
 /// `DISPIRQ0_INTERRUPTENABLE0` is read back after step 1's write
@@ -497,10 +617,9 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// The disable latches only with ExtDst0 the display master, which
 /// `dpu::configure` sets in [`display_up`]'s prepare ([`EXTDST_MASTER`]);
 /// before step 2 the DomainMask lock and the two words are read back and
-/// logged ([`log_master`]). Step 2 is `dpu::stop`, `FGENABLE` = 0 alone: no
-/// `FGSLR` token, no `FGSTCTRL` write. Right after it `FGENABLE`, `FGENSTS`
-/// and `FGSTCTRL` are read and printed on one line ([`log_disable_reads`]),
-/// before the first poll. After the wait (also on
+/// logged ([`log_master`]). Step 2 is `dpu::stop` (`FGENABLE` = 0) and the
+/// token. Right after them `FGENABLE`, `FGENSTS` and `FGSTCTRL` are read
+/// and printed on one line ([`log_disable_reads`]), before the first poll. After the wait (also on
 /// its timeout), while the pixel clock still runs, one line says whether the
 /// frame counter stopped ([`frame_counter_stopped`]).
 pub fn display_down<T: Transport>(
@@ -529,11 +648,14 @@ pub fn display_down<T: Transport>(
     log_disp_irq0_lock(env, &lock, false);
     // whether the disable can latch: ExtDst0 the display master
     log_master(env, m, base, "before the stop");
-    // 2: FrameGen0 off, no shadow token (dpu::stop's one write)
+    log_fg_words(env, "before the stop", &dpu::disable_reads(m, base));
+    // 2: FrameGen0 off (dpu::stop's one write), then the FGSLR shadow token
     dpu::stop(m, base);
+    m.write32(base + fg_stop::FGSLR as usize, fg_stop::SHDTOKGEN);
     // whether the write was taken, read before anything else
     let taken = dpu::disable_reads(m, base);
-    ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)");
+    ylog!(env, Inf, "verdin-imx95 LVDS down: FGENABLE 0, then the FGSLR token");
+    ylog!(env, Inf, "verdin-imx95 X12: FGSLR token written");
     log_disable_reads(env, &taken);
     ylog!(env, Inf, "verdin-imx95 LVDS down: waiting up to {} us for SeqComplete0", SEQ_COMPLETE_BUDGET_US);
     ylog!(
@@ -548,37 +670,61 @@ pub fn display_down<T: Transport>(
     // 3: FrameGen0's sequence complete, polled as dpu's waits poll
     let mut waited = 0;
     let mut polls = 0;
-    let seq = loop {
+    let (seq, done) = loop {
         let irq = m.read32(status);
         polls += 1;
         let done = irq & SEQ_COMPLETE0 != 0;
         if done || waited >= SEQ_COMPLETE_BUDGET_US {
             let ts_end = dpu::fg_timestamp(m, base);
             let reads = dpu::stop_reads(m, base);
-            let wait = dpu::StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads };
             if done {
                 m.write32(clear, SEQ_COMPLETE0);
-                break wait;
             }
-            // 4 also on the way out
-            m.write32(enable, 0);
-            let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
-            let fg = dpu::fg_status(m, base);
-            ylog!(env, Err, "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}", waited, comctrl);
-            ylog!(env, Err, "verdin-imx95 LVDS down: FGCHSTAT {:#x}", fg.fgchstat);
-            ylog!(env, Err, "verdin-imx95 LVDS down: the LDB and the power stay on");
-            log_stop_wait(env, "no SeqComplete0", &fg, &wait);
-            log_disp_irq0_lock(env, &lock, true);
-            frame_counter_stopped(m, env, base);
-            return Err(Error::SeqTimeout { wait, comctrl, fg });
+            break (dpu::StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads }, done);
         }
         delay(dpu::POLL_STEP_US);
         waited += dpu::POLL_STEP_US;
     };
-    // 4: masked again
+    // 4: masked again (also when the sequence never completed)
     m.write32(enable, 0);
-    let stopped = dpu::wait_stopped(m, base, display::STOP_WAIT_US, &mut delay).map_err(display::Error::NotStopped);
-    ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls)", seq.waited_us, seq.polls);
+    let comctrl = if done {
+        ylog!(env, Inf, "verdin-imx95 LVDS down: SeqComplete0 after {} us ({} polls)", seq.waited_us, seq.polls);
+        0
+    } else {
+        let comctrl = m.read32(base + r::IRQ_INTERRUPTSTATUS0 as usize);
+        ylog!(env, Err, "verdin-imx95 LVDS down: no SeqComplete0 in {} us: COMCTRL {:#010x}", waited, comctrl);
+        comctrl
+    };
+    // the token path's verdict: FGENSTS, waited for once the sequence
+    // completed (its frame ends first), read once when it did not
+    let budget = if done { display::STOP_WAIT_US } else { 0 };
+    let token = dpu::wait_stopped(m, base, budget, &mut delay);
+    log_fg_words(env, "after the token", &dpu::disable_reads(m, base));
+    // the fallback only while FGENSTS still reads set
+    let (path, stopped) = match token {
+        Ok(w) => (StopPath::Token, Ok(w)),
+        Err(_) => match force_disable(m, env, base, &mut delay) {
+            Ok(w) => (StopPath::Force, Ok(w)),
+            Err(fg) => (StopPath::NotStopped, Err(fg)),
+        },
+    };
+    if path == StopPath::NotStopped {
+        ylog!(env, Err, "verdin-imx95 X12: FrameGen0 {}", path.name());
+    } else {
+        ylog!(env, Inf, "verdin-imx95 X12: FrameGen0 {}", path.name());
+    }
+    if let (false, Err(fg)) = (done, &stopped) {
+        // no sequence complete and FGENSTS still set: nothing more is
+        // touched, the LDB and the power stay on
+        let fg = dpu::FgStatus { stop: None, ..*fg };
+        ylog!(env, Err, "verdin-imx95 LVDS down: FGCHSTAT {:#x}", fg.fgchstat);
+        ylog!(env, Err, "verdin-imx95 LVDS down: the LDB and the power stay on");
+        log_stop_wait(env, "no SeqComplete0", &fg, &seq);
+        log_disp_irq0_lock(env, &lock, true);
+        frame_counter_stopped(m, env, base);
+        return Err(Error::SeqTimeout { wait: seq, comctrl, fg });
+    }
+    let stopped = stopped.map_err(display::Error::NotStopped);
     ylog!(
         env,
         Inf,

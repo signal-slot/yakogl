@@ -13,8 +13,10 @@
 //!   serves only the waits and the log: the X12 path has no I2C and drives
 //!   its one GPIO (the backlight enable) as a register.
 //! - flip: `soc::imx95::display::flip`, as the X4 path's.
-//! - down: `display_down`: the backlight, FrameGen0 (its sequence complete
-//!   waited for), the LDB, stream 0 and the power.
+//! - down: `display_down`: the backlight, FrameGen0 (`FGENABLE` = 0, the
+//!   `FGSLR` token, its sequence complete waited for, `FGSTCTRL`
+//!   Force_Disable when `FGENSTS` still reads set), the LDB, stream 0 and
+//!   the power.
 //!
 //! The state the C side keeps is [`YdImx95Lvds`]; `Stream0` is rebuilt
 //! from it for each call (the panel's mode, [`Route::Lvds`] with the pixel
@@ -280,9 +282,11 @@ pub unsafe extern "C" fn yd_imx95_lvds_flip(
     flip_on(&m, env, b, fb, d)
 }
 
-/// The picture down: the backlight (enable low, PWM, TPM5's clock), the LDB,
-/// then stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (FrameGen0's
-/// sequence complete never set: the LDB and the power left on; logged),
+/// The picture down: the backlight (enable low, PWM, TPM5's clock),
+/// FrameGen0 (the token, then Force_Disable as the fallback), the LDB, then
+/// stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (FrameGen0's sequence
+/// complete never set and neither path stopped it: the LDB and the power
+/// left on; logged),
 /// `-EIO` (any other stop; logged), `-ENODEV`.
 ///
 /// # Safety
@@ -308,6 +312,7 @@ pub unsafe extern "C" fn yd_imx95_lvds_down(
 mod tests {
     use super::*;
     use crate::board::verdin_imx95_lvds_tests::{rig, FB};
+    use crate::model_imx95_display::Takes;
     use crate::soc::imx95::{display as disp, dpu, ldb};
 
     const H: &str = include_str!("../../include/yakogl_drivers.h");
@@ -390,7 +395,9 @@ mod tests {
         let mut r = rig();
         let mut d = YdImx95Lvds::default();
         assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
+        // as the board: neither the token nor Force_Disable stops FrameGen0
         r.m.display.seq_after = None;
+        r.m.display.faults.disable_takes = Takes::Never;
         assert_eq!(down_on(&mut r.sm, &r.m, &r.env, &PHYS, &mut d), -ETIMEDOUT);
         assert_eq!((d.state, d.stop), (STATE_DOWN, STOP_DISPLAY));
         let lines = r.env.lines.borrow();
@@ -405,14 +412,15 @@ mod tests {
     /// DISPIRQ0 unlocked and locked, the sequence missing or FrameGen0 stuck.
     #[test]
     fn every_line_of_a_failed_down_is_under_100_characters() {
-        for (seq_after, stuck, locked, rc, name) in [
-            (None, false, false, -ETIMEDOUT, "SeqTimeout"),
-            (None, true, true, -ETIMEDOUT, "SeqTimeout"),
-            (Some(1), true, false, -EIO, "NotStopped"),
+        for (seq_after, stuck, takes, locked, rc, name) in [
+            (None, false, Takes::Never, false, -ETIMEDOUT, "SeqTimeout"),
+            (None, true, Takes::Write, true, -ETIMEDOUT, "SeqTimeout"),
+            (Some(1), true, Takes::Write, false, -EIO, "NotStopped"),
         ] {
             let mut r = rig();
             let mut d = YdImx95Lvds::default();
             r.m.display.faults.fg_stuck = stuck;
+            r.m.display.faults.disable_takes = takes;
             assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
             r.m.display.seq_after = seq_after;
             if locked {

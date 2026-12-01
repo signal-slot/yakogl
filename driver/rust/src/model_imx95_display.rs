@@ -56,6 +56,18 @@
 //!   FrameGen0 running: `FGENABLE` reads 0, `FGENSTS` 1, the frame counter
 //!   moves while the pixel clock arrives, and the sequence complete (bit 20)
 //!   never sets, as vi95-down-board-check3 saw. `FGENABLE` = 1 ends it.
+//! - [`Faults::disable_takes`] (with the master bit set): what makes an
+//!   `FGENABLE` = 0 written while FrameGen0 runs take. [`Takes::Write`],
+//!   the default, is the write itself. Under [`Takes::Token`] the write
+//!   alone leaves FrameGen0 running as without the master bit (`FGENABLE`
+//!   reads 0, `FGENSTS` 1, the frame counter moves, no sequence complete)
+//!   until `FGSLR.ShdTokGen` (DPU + 0x2B0090 bit 0) is written while
+//!   `FGENABLE` reads 0: the disable then takes as the write's would have
+//!   (the sequence complete counts from there). Under [`Takes::Force`] the
+//!   token does nothing either and `FGSTCTRL.Force_Disable` (DPU + 0x2B0008
+//!   bit 30) set is what takes it; `Force_Disable` takes it under
+//!   [`Takes::Token`] too. Under [`Takes::Never`] nothing does, as the board
+//!   at f3c96af4 (FGSTCTRL 0x1, FGENSTS 1, 60 frames a second).
 //! - The DomainMask block's protection (`PERI_DISPLAY_SEERIS.h`):
 //!   `DOMAINMASK_MASKLOCKUNLOCK` (DPU + 0x2000) is write-only (a read
 //!   refuses); `DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004) reads 0 (unlocked)
@@ -134,6 +146,11 @@ mod o {
     pub const FG_PKICK: u32 = 0x2b_002c;
     pub const FG_INCTRL: u32 = 0x2b_0080;
     pub const FG_ENABLE: u32 = 0x2b_008c;
+    /// `FGSTCTRL` and its `Force_Disable` bit; `FGSLR` and `ShdTokGen`.
+    pub const FG_STCTRL: u32 = 0x2b_0008;
+    pub const FG_FORCE_DISABLE: u32 = 1 << 30;
+    pub const FG_SLR: u32 = 0x2b_0090;
+    pub const FG_SHDTOKGEN: u32 = 1 << 0;
     pub const FG_ENSTS: u32 = 0x2b_0094;
     pub const FG_TIMESTAMP: u32 = 0x2b_0098;
     pub const FG_CHSTAT: u32 = 0x2b_009c;
@@ -166,6 +183,22 @@ pub struct Faults {
     /// As the board: the disable latches only while ExtDst0 is the display
     /// master (module text).
     pub master_needed: bool,
+    /// What takes FrameGen0's disable (module text).
+    pub disable_takes: Takes,
+}
+
+/// What makes the model's FrameGen0 take `FGENABLE` = 0 (module text).
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Takes {
+    /// The write itself.
+    #[default]
+    Write,
+    /// The write, then the `FGSLR` shadow token.
+    Token,
+    /// The write, then `FGSTCTRL.Force_Disable`; the token does nothing.
+    Force,
+    /// Nothing: FrameGen0 runs on.
+    Never,
 }
 
 #[derive(Default)]
@@ -475,7 +508,7 @@ impl Display {
                 let master = Self::reg(&st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
                 if val & 1 != 0 {
                     st.fg_unlatched = false;
-                } else if self.faults.master_needed && !master {
+                } else if self.faults.master_needed && !master || self.faults.disable_takes != Takes::Write {
                     // not latched: FrameGen0 runs on, no sequence complete
                     st.fg_unlatched = st.fg_unlatched || self.running(&st);
                     st.regs.insert((b, off), val);
@@ -496,9 +529,42 @@ impl Display {
                     st.frames_running = 0;
                 }
             }
+            ("dpu", o::FG_SLR) => {
+                st.regs.insert((b, off), val);
+                if val & o::FG_SHDTOKGEN != 0 && self.faults.disable_takes == Takes::Token {
+                    self.take_disable(&mut st);
+                }
+            }
+            ("dpu", o::FG_STCTRL) => {
+                st.regs.insert((b, off), val);
+                if val & o::FG_FORCE_DISABLE != 0 && matches!(self.faults.disable_takes, Takes::Token | Takes::Force) {
+                    self.take_disable(&mut st);
+                }
+            }
             _ => {
                 st.regs.insert((b, off), val);
             }
+        }
+    }
+
+    /// A disable that ran on ([`State::fg_unlatched`]) takes now, as a
+    /// latched `FGENABLE` = 0 would have: the sequence complete counts from
+    /// here, the running frame ends first under
+    /// [`Faults::frame_end_needed`], the counter stops unless
+    /// [`Faults::fg_stuck`]. Not while `FGENABLE` reads 1, nor without the
+    /// master bit when it is needed.
+    fn take_disable(&self, st: &mut State) {
+        let master = Self::reg(st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
+        if !st.fg_unlatched || Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0 || self.faults.master_needed && !master {
+            return;
+        }
+        st.fg_unlatched = false;
+        st.seq_reads = Some(0);
+        if self.faults.frame_end_needed && st.frames_running > 0 {
+            st.fg_ending = true;
+        }
+        if !self.faults.fg_stuck {
+            st.frames_running = 0;
         }
     }
 }
