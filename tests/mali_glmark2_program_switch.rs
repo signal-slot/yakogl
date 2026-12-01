@@ -36,7 +36,7 @@
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
+use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::buffer::glBindBuffer;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
