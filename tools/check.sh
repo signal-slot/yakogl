@@ -2302,6 +2302,12 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_rgba32f_pvr.rs)" \
 # of the channels the format lacks. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_fbo_channels.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fbo_channels
+# The PowerVR's RGBA32F colour target (#313, fix-rgba32f-render): four raw
+# 32-bit lanes (the RGBA32UI variant, PBE pack mode F32F32F32F32), the clear
+# colour as float bits, glReadPixels and the blit as full floats, and the
+# refusal beside another attachment. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
 scope v3d
 # The V3D samples the ES 3.0 storage classes (formats-v3d): each class's
 # texture shader state record (packed by the real driver/src/v3d/v3d_tex.c)
