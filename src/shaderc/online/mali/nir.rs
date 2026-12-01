@@ -8690,6 +8690,15 @@ fn walk<'s>(
                      * the `abs` of two lanes only). A reduction reads its
                      * operands whole at lane 0 */
                     let reduces = matches!(a, AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 | AluOp::Bany | AluOp::Ball);
+                    /* a select with one undef arm is its other arm
+                     * (nir_opt_undef.c `opt_undef_csel`): the `bcsel(i ==
+                     * k, x, old)` the front end makes of a store at a
+                     * run-time index (`tmp[ui_zero] = x`) into a local not
+                     * yet written (deqp_posvaryres_struct_local_loop) */
+                    if a == AluOp::Bcsel && x(0) != Val::Undef && (x(1) == Val::Undef) != (x(2) == Val::Undef) {
+                        *o = if x(1) == Val::Undef { x(2) } else { x(1) };
+                        continue;
+                    }
                     if !reduces && (0..super::nir_fs::ir_arity(a)).any(|k| x(k) == Val::Undef) {
                         *o = Val::Undef;
                         continue;

@@ -27,7 +27,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const LOOP_VS: &str = "Valhall: a loop in a vertex shader is not lowered yet";
 /// `fs_other`'s fragment shader alone (glCompileShader, before the link
 /// folds `b` and `c`): `d * b` of a uniform and a varying lane in one pair.
 const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
@@ -52,15 +51,18 @@ const LOWERED: &[&str] =
 /// program is a word longer.
 const DIFFERS: &[&str] = &["arr_bool_array", "arr_int_array", "vs_bool_uniform", "vs_struct_uniform"];
 
+/// The references that compile with other words than Mesa's since plan
+/// #377 lower-dynwrite (a select with one undef arm folded to its other
+/// arm, the first `arr[i] = ...` store of `vs_int_uniform`'s loop): Mesa
+/// keeps the mediump values at fp16 (vsunif V3), ours are fp32.
+const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
+
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("fs_other", FS_OTHER),
     /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
      * at its struct-member guard (mod.rs `reads_member_words_apart`) */
     ("fs_struct_uniform", FS_OTHER),
-    /* the int uniform read as its word since plan #387 intval-vs16
-     * (vs16-2); the loop it bounds is next */
-    ("vs_int_uniform", LOOP_VS),
     ("vs_mediump_array", LANE),
     ("vs_mediump_struct", LANE),
 ];
@@ -73,7 +75,8 @@ fn refusals_pinned() {
         .filter_map(|n| n.strip_prefix("deqp_unif2_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        LOWERED.iter().chain(DIFFERS).chain(DIFFERS_DYNWRITE).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_unif2_* reference has no test here");
     let mut changed = Vec::new();
@@ -88,7 +91,7 @@ fn refusals_pinned() {
             }
         }
     }
-    for name in DIFFERS {
+    for name in DIFFERS.iter().chain(DIFFERS_DYNWRITE) {
         let r = mali_ref::Reference::load(&format!("deqp_unif2_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
             Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
@@ -169,6 +172,7 @@ macro_rules! differs {
 }
 
 differs!(arr_bool_array, arr_int_array, vs_bool_uniform, vs_struct_uniform);
+differs!(vs_int_uniform);
 
 /// An ignored test per refused reference: the byte-compare the lowering enables.
 macro_rules! refused {
@@ -181,4 +185,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(fs_other, fs_struct_uniform, vs_int_uniform, vs_mediump_array, vs_mediump_struct);
+refused!(fs_other, fs_struct_uniform, vs_mediump_array, vs_mediump_struct);
