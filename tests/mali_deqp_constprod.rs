@@ -40,6 +40,9 @@ const LOWERED: &[&str] = &[
     "fma_foldcall_refract_vs",
     "fma_matmul_const_vs",
     "fma_matmul_mat_vs",
+    /* its `ffma`s of three constants fold, a product by 1.0 or -1.0 among
+     * them (plan #377 lower-constfold-transc, nir_fs.rs `all_const`) */
+    "foldcall_reflect_fs",
     "litfirst_vs",
 ];
 
@@ -109,11 +112,7 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     (
         "foldcall_acos_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "foldcall_reflect_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
+        "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet",
     ),
     (
         "litfirst_mat_fs",
@@ -268,7 +267,6 @@ fn foldcall_acos_fs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.geometric.reflect_float_fragment (pinned by refusals_pinned)"]
 fn foldcall_reflect_fs() {
     mali_ref::assert_matches("deqp_constprod_foldcall_reflect_fs");
 }
