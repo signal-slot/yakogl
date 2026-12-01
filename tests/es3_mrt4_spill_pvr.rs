@@ -873,9 +873,15 @@ fn three_rgba16f_targets_emit_the_last_from_a_tile_buffer() {
 /// back end emits only the last attachment from a tile buffer, so on this
 /// tip the kick has two PBE states (`num_rt` 2, info 0x62) and attachments 2
 /// and 3 are never stored ("colour attachment 2 needs output register 4 of
-/// 4: not emitted").
+/// 4: not emitted"). On the current tip the run never gets that far: the
+/// four-RGBA16F list is GL_FRAMEBUFFER_UNSUPPORTED (`pvr_output_budget_ok`
+/// holds a four-target float list to the four output registers), so
+/// `draw(..).expect("complete")` panics with status 0x8cdd. The rig's
+/// shader/compiler stand-ins are not at fault (no output-count check is hit);
+/// D2 is not reachable through the GL core for float targets until the
+/// budget check admits a spilled layout.
 #[test]
-#[ignore = "defect: the end-of-tile emit stops at the first target past the output registers (eot4_tb2 chosen, one tile-buffer emit possible); docs/notes/pvr-mrt4-budget.md 4.2"]
+#[ignore = "fails at draw(..).expect(\"complete\"): glCheckFramebufferStatus answers GL_FRAMEBUFFER_UNSUPPORTED (pvr_output_budget_ok, item pvr-budget-fb), so the eot4_tb2 emit is never reached; docs/notes/pvr-mrt4-budget.md 4.2"]
 fn four_rgba16f_targets_emit_both_spilled_from_tile_buffers() {
     let _g = rig(4);
     let formats = [GL_RGBA16F; 4];
@@ -896,9 +902,11 @@ fn four_rgba16f_targets_emit_both_spilled_from_tile_buffers() {
 /// Why (the draw's tile-buffer count, or another gate) is not settled here.
 /// Other one-spill orders: (2,1,1,1) is refused at the draw (one float
 /// class on several outputs beside another class, not built), and
-/// (1,1,2,1) also stops at num_rt 3.
+/// (1,1,2,1) also stops at num_rt 3. Those were measured before item
+/// pvr-budget-fb; now the list is refused as GL_FRAMEBUFFER_UNSUPPORTED and
+/// `draw(..).expect("complete")` panics first.
 #[test]
-#[ignore = "defect: the last of four targets, spilled to tile buffer 0, is not emitted (eot4_tb1 chosen, num_rt 3); cause not settled"]
+#[ignore = "fails at draw(..).expect(\"complete\"): glCheckFramebufferStatus answers GL_FRAMEBUFFER_UNSUPPORTED (pvr_output_budget_ok, item pvr-budget-fb), so the eot4_tb1 emit is never reached; docs/notes/pvr-mrt4-budget.md 4.2"]
 fn four_targets_with_one_spill_emit_the_last_from_a_tile_buffer() {
     let _g = rig(4);
     let formats = [GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RGBA16F];
