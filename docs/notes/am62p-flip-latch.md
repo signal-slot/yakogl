@@ -327,8 +327,9 @@ commits on one GO drop the first; `go_stuck`).
 
 - The board cell check for C: one glmark2 run on the AM62P, ms/frame per
   scene against the 462 run, and a look at the panel (or the display dump)
-  for a torn frame. Not done yet (the board item after the
-  implementation).
+  for a torn frame. The glmark2 run is in "Board result"; the panel look
+  was made on 2026-12-01 ("Camera look (2026-12-01)" below): no torn frame
+  in 120 short-exposure pictures.
 - Whether the DSS has finished fetching the old buffer when the frame end
   latches the new address (line-buffer read-ahead). `ti_dss7.rs` quotes the
   TRM: the new configuration is used "at the end of the current frame", so
@@ -504,8 +505,8 @@ reference table `tools/cts/glmark2-pictures.txt` is not changed here.
   `records/am62p/common-bc43ea09/20261018-1739-GM-47b4a10a` would make it.
 - The display held every buffer at least once (the log-once line), the frame
   times show no cost, and the run ended with 0 underflows and 0 sync losses.
-- Not done: a look at the panel (or the display dump) for a torn frame in a
-  light scene (the first "Left" item above); the line-buffer read-ahead question.
+- Not done in this run: a look at the panel for a torn frame (made later, in
+  "Camera look (2026-12-01)" below); the line-buffer read-ahead question.
 
 ### Camera look procedure
 
@@ -579,6 +580,85 @@ shots excludes nothing but frequent tears: say so in those words, and repeat
 with more shots before calling the panel clean. The result goes into this
 note's "Board result", not into the Decision, which this subsection leaves as
 it is.
+
+### Camera look (2026-12-01)
+
+Plan #329 item `am62p-camera-tear`, on the Verdin AM62P with its console and
+the tailvision camera (`target:am62p-camera`). All images are built from main
+`72a66e4a` (`72a66e4afde158a16d147785d4d01e28765d1b8d`, the console's `sample: build tree=72a66e4af
+table=6c5b8a70`), gl_test case 248 only, `BOARD_BOOT=uboot-mmc`.
+
+**Result: no torn frame.** 120 pictures at 3 ms exposure through 60 s of
+moving bars: 0 torn. 83 hold one sharp frame; 37 hold the panel's change
+from one frame to the next, either as both bar phases in uniform grey or as a
+smooth fade from top to bottom (the rows the panel had rewritten by then).
+None has a sharp horizontal line with bars at one phase above it and the
+other phase below it. 120 pictures exclude frequent tears, not rare ones.
+The DSS counters of the same run agree: 0 underflows, 0 sync losses, 0 GO
+timeouts, 0 safety flips.
+
+**The image the procedure names shows nothing on the panel.** The gl_test
+sample's AM62P build leaves `CONFIG_YAKOGL_BOARD` unset (the glmark2
+sample's `prj.conf` sets it), so `yakogl_zephyr_present`
+(`driver/zephyr/lib/board/common/board.c:35`) is not linked. EGL then has no
+display, the window is single-buffered and never reaches the DSS. Run 1, the
+procedure's image (`common-images.sh --cases 248` plus
+`-DEXTRA_CFLAGS=-DGL_TEST_TEAR_FRAMES=6000`, sha256 `e80f9aea`): `gl_test:
+tear: frames 6000, ms 7612, swaps 6000`, `dss vsyncs 466`, and `dss stats
+before hold ... app_frames 0`. The panel stayed dark in the camera. The look
+was therefore made with the same west line plus `-DCONFIG_YAKOGL_BOARD=y`.
+That build changes no file, and it is the four-buffer `display_busy` path of
+the glmark2 image (`CONFIG_YAKOGL_BOARD_DISPLAY_BUSY=y`, `app 1`).
+
+**Swaps do not wait for the display.** This is the design of option C:
+`present` does not wait, and `display_busy` only keeps EGL out of buffers
+the display may scan. 150000 frames take 139.8 s, about 1073 frames a
+second, against 8245 vsyncs (59.0 a second). The panel shows about one
+frame in 18. `go_waits` 141826 matches `app_frames - vsyncs` = 149999 - 8254
+= 141745 (0.06 %). The runbook's prediction "T about 100 s" for 6000 frames
+assumed swaps that wait; 6000 frames take 6 to 8 s. So a look needs about
+150000 frames (the 16-bit counter wraps; it still reads mod 65536).
+
+**The camera.** `take_screenshot` with `calibrate_camera` locked a 49.6 ms
+shutter. That is about three panel periods, so each picture holds two or
+three frames at half grey, and its row-by-row readout makes horizontal shade
+boundaries with no tear behind them (run 4: 10 pictures, none usable to
+judge). The pictures that count were taken over ssh on the camera's Pi
+(exclusive lease) with `rpicam-vid --mode 2304:1296:10 --framerate 4
+--shutter 3000 --gain 12 --codec mjpeg --segment 1 -t 60000`, about a fifth
+of a panel period. Only `take_screenshot` with `screen=` finds no AM62P
+panel: the panel is the lower-right screen of the raw frame, and its bottom
+edge is at the frame's edge. The bottom few lines may be outside the
+picture, so this look cannot answer the read-ahead's "bottom 10 to 13 lines"
+question.
+
+| run | image (sha256) | console | camera |
+|---|---|---|---|
+| 1 | procedure's, 6000 frames (`e80f9aea`) | `frames 6000, ms 7612`, `dss vsyncs 466`, `app_frames 0` | panel dark |
+| 2 | procedure's, 60000 frames (`464d5908`) | `frames 60000, ms 74403`, `dss vsyncs 4397`, `app_frames 0` | panel dark |
+| 3 | + board layer, 6000 frames (`b4088f60`) | `frames 6000, ms 5861`, `dss vsyncs 364`, `app_frames 5999`, `go_waits 5671`, counters 0 | 1 picture at 49.6 ms (blurred), then the hold |
+| 4 | + board layer, 150000 frames (`67d472f5`) | `frames 150000, ms 139913`, `dss vsyncs 8252`, `app_frames 149999`, `go_waits 141824`, counters 0 | 10 pictures at 49.6 ms, multi-frame, not judged |
+| 5 | the same image as 4 | `frames 150000, ms 139791`, `dss vsyncs 8245`, `app_frames 149999`, `go_waits 141826`, counters 0 | **120 pictures at 3 ms, 0 torn** |
+
+Run 5's verdict line:
+
+```
+board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=219s
+```
+
+Every run ended `rc=0 verdict=done ... resets=0`, and case 248 passed in
+all five. The record was
+`records/am62p/teard-72a66e4a/20261201-0009-zephyr-67d472f5/`, and the
+other runs were `records/am62p/{tear,tear60k,tearb,tearc}-72a66e4a/`.
+**Those record directories, with their consoles, are lost.** They were in
+a scratch worktree that was removed after the session, and the console
+lines above were copied from them before that. The camera pictures were
+kept separately: `records/am62p/teard-72a66e4a-camera/` (gitignored, on
+the task machine only) holds the 120 pictures, the four contact sheets,
+and the per-picture scans `scan.txt` / `cls.txt`. A later session that
+needs the raw console has to run the image again. The light glmark2
+scene (the read-ahead look) was not made: the GM image already has the
+board layer, but the session went into finding why case 248 did not show.
 
 ## Decision: wait_vblank (2026-11)
 
@@ -669,3 +749,26 @@ table (present that does not wait, `display_busy`, `wait_vblank` answering
 
 No code changed: `tests/egl_swap_timeline.rs`, `tests/egl_swap_latch.rs`
 and `tests/es2_report_guard.rs` are unchanged and pass.
+
+**Confirmed by the camera look (2026-12-01): `wait_vblank` stays not
+wired.** The panel look ("Camera look (2026-12-01)" above) found 0 torn
+frames in 120 pictures at 3 ms exposure. The run was gl_test case 248 at
+main `72a66e4a` on the four-buffer `display_busy` path, with
+`am62p_dss_wait_vsync` not wired as `wait_vblank`. Its verdict line is
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row
+boot_verdict=done result=legacy:gl_test_all resets=0 record=absent
+back_after=219s` and its record was
+`records/am62p/teard-72a66e4a/20261201-0009-zephyr-67d472f5/` (since lost;
+the console lines are quoted above, and the pictures are in
+`records/am62p/teard-72a66e4a-camera/`). The DSS
+counters were 0 (underflows, sync losses, GO timeouts, safety flips). Swaps
+ran at about 1073 a second against 59.0 vsyncs a second, and the panel
+stayed whole. So the look gives no reason to wire a vertical sync to avoid
+tearing. The decision's reason (gl_test's default-interval swaps would gain
+a vertical period each) is unchanged. `tests/egl_swap_vblank_am62p.rs`
+passes at `72a66e4a` and on this commit (`cargo test --no-default-features
+--features host-test,gpu-powervr --test egl_swap_vblank_am62p`: 6 passed).
+One caveat: case 248 reaches the panel only when the gl_test image is built
+with `CONFIG_YAKOGL_BOARD=y`. Without it, the gl_test image's window
+surfaces have no `present`, and the wiring question does not arise for
+windows there either.
