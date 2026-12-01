@@ -2657,8 +2657,9 @@ check "pi5 dry run, BOARD_UART=file:: rc 0, the console file checked and followe
     eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
           ! grep -q "am62p_netboot_uart.py\|stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console\|pi5-fake" <<<"$out" && untouched'
 out=$(BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
-check "pi4 dry run, BOARD_UART=file:: no file mode (the pi4's console as before: stty and the fd scan of that path)" \
-    eval 'grep -q "stty -F file:" <<<"$out" && ! grep -q "follow .* from its size now" <<<"$out"'
+check "pi4 dry run, BOARD_UART=file:: the file mode as the pi5's (file checked and followed, no stty, no fd scan, the path never printed)" \
+    eval 'grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console" <<<"$out"'
 
 # the busy bridge (the leased console's MCP holds it): the pi5's refusal names the file mode
 eval "$(sed -n '/^pi4_uart_free() {/,/^}/p' "$B")"
