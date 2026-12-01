@@ -3047,6 +3047,17 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fc
     --test mali_deqp_texcoord --test mali_deqp_texmiscres --test mali_deqp_varydup \
     --test mali_deqp_varyres --test mali_deqp_vsconst2 --test mali_deqp_vscprod \
     --test mali_deqp_vsloop3 --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
+# The fourth part (plan #377's check-rows-now): the family pins that came
+# after the three steps above, same feature set (each file's header) and form.
+# mali_deqp_intvalvs has a row of its own: at c74d2030 its refusals_pinned
+# fails (rnd75's pin is older than the compiler), and alone it does not hide
+# the other three behind one red row.
+step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,fsunires,uniarr_dyn}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_algrewrite --test mali_deqp_fsunires --test mali_deqp_uniarr_dyn
+step "test    $MALI_CONFIG (tests/mali_deqp_intvalvs.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_intvalvs
 step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
   cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
