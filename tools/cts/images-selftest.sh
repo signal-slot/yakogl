@@ -88,7 +88,7 @@ S=$R/tools/cts/am62p-deqp-images.sh
 # the stage 1 path the X2 checks expect, ...)
 unset WEST_VENV TREE_ROWS DEQP_MODULE ZEPHYR_BASE CLUSTER_DIR DEQP_GL_CONFIG_NAME BOARD IMX8MP_BOARD \
     IMX8MP_OUT DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO \
-    IMX8MP_CONSOLE WDOG_SELF_ARM DRYRUN ZEPHYR_MODULES
+    IMX8MP_CONSOLE WDOG_SELF_ARM DRYRUN ZEPHYR_MODULES MUSTPASS
 export ZEPHYR_WS=$T/ws DEQP_WORK=$T/work PATH="$T/bin:$PATH"
 git init -q "$R" 2>/dev/null
 
@@ -753,6 +753,9 @@ check "arm 0: west gets the Kconfig off" "-DCONFIG_YAKOGL_MSAA_FBO=n" "$(cat "$T
 check "arm 0: built" "img1 rc=0 bin=" "$out"
 mkdir -p "$T/work3m/cts" "$T/work3m/build/modules/gles3" && : > "$T/work3m/build/modules/gles3/libdeqp-gles3-package.a"
 printf 'dEQP-GLES3.a.*\n' > "$T/msaa3.txt"
+# gles3 images are built from mustpass cases only (am62p-deqp-images.sh): a small list stands in
+printf 'dEQP-GLES3.a.one\ndEQP-GLES3.a.two\ndEQP-GLES3.b.three\n' > "$T/mp3.txt"
+export MUSTPASS=$T/mp3.txt
 out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3.txt" "$T/msaa3u" t 2>&1); rc=$?
 a=$(cat "$T/msaa3u/img1-t/zephyr/zephyr.bin" 2>&1)
 [ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=y ] \
@@ -762,6 +765,15 @@ a=$(cat "$T/msaa30/img1-t/zephyr/zephyr.bin" 2>&1)
 [ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=n ] \
     && ok "gles3 arm 0: one =n, the 1x arm" || bad "gles3 arm 0: rc=$rc: $a"
 check "gles3 arm 0: built" "img1 rc=0 bin=" "$out"
+check "gles3: the image's cases are the mustpass cases its row matches, as a Kconfig fragment" \
+    'CONFIG_DEQP_CASE="dEQP-GLES3.a.one,dEQP-GLES3.a.two"' "$(cat "$T/msaa30/case-conf/img1-t.conf" 2>&1)"
+check "gles3 --cases: '<N> <case>' per mustpass case, none outside the list" "$(printf '1 dEQP-GLES3.a.one\n1 dEQP-GLES3.a.two')" \
+    "$(DEQP_MODULE=gles3 "$S" --cases "$T/msaa3.txt" "$T/msaa3c" t 2>&1)"
+printf 'dEQP-GLES3.none.*\n' > "$T/msaa3n.txt"
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3n.txt" "$T/msaa3n" t 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/msaa3n/img1-t" ] && check "gles3: a row matching no mustpass case is refused, nothing built" \
+    "matches no case of" "$out" || bad "gles3 row without mustpass cases: rc=$rc: $out"
+unset MUSTPASS
 printf 'dEQP-GLES2.NOMSAA.*\n' > "$T/msaad.txt"
 out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaad.txt" "$T/msaad" t 2>&1); rc=$?
 [ "$rc" = 0 ] && check "arm 1, symbol dropped by Kconfig: rc=not-msaa-config" "img1 rc=not-msaa-config" "$out" || bad "arm 1 dropped: rc=$rc: $out"
