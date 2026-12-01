@@ -1,0 +1,12 @@
+uboot-s1e session (plan #408), 2026-12-01, NanoPC-T6, lease console route; measured on the NanoPC-T6
+build: t6_cold t6_gpu t6_fw t6_submit at main 95f312f6 (the clone-time main ref), cmake -GNinja -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON, all exit 0
+host tools: integration tip 42dca8bf (lease route with autoboot-route's step 3 and reads-order-stall's prompt-reads.py); uboot-t6 selftest.sh: 65 checks, 0 failed
+preflight.sh (T6_CONSOLE=lease, T6_HAND=none): all ok, exit 0
+prompt-go.sh dry runs: exit 0 on each of the four images; each ends by 143 s after go at the latest (WDT0 TOP 13, lifetime 60 s, proof 0)
+stage.sh stage: exit 0 for each image; the /boot fingerprint (422 entries) is kept on the host outside the session directory
+prompt reads: step 3 stopped autoboot on the first try ('uclasses' at 5926, ctrl-u at 5965, autoboot line at 6189, '=> ' at 6258).
+  version and help answered; the stream then stopped (no echo of 'printenv', no byte for 5 min 30 s). The lease cannot reattach:
+  code 5, stall; the board at U-Boot's prompt with /boot/yakogl staged; needs a person (T6_HAND none).
+not run: t6_cold, t6_gpu, t6_fw, t6_submit (the session stops at its first failure); stage.sh undo (needs Armbian back)
+stopping cause: the console adapter stopped passing bytes after help's 4942-byte answer (issue #11874), before any md.l word;
+  the lease's serial tools have no reattach (lease-route step 4a.3, the "lease reattach" farm need)
