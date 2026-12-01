@@ -602,3 +602,45 @@ fn dpu_stop_writes_fgenable_0_alone() {
     dpu::stop(&m, dpu::DPU_BASE);
     assert_eq!(m.writes(), vec![("dpu", 0x2b_008c, 0)]);
 }
+
+/// The stop ladder's words at the DPU, step by step on one running
+/// FrameGen0 (offsets and values restated from `PERI_DISPLAY_SEERIS.h`:
+/// `FGENABLE` 0x2B008C, `FGSLR` 0x2B0090, `FGSTCTRL` 0x2B0008 with `ShdEn`
+/// bit 0 and `Force_Disable` bit 30, ExtDst0's `PIXENGCFG` trigger
+/// 0x111014 with `Sync_Trigger` bit 0 and `trigger_sequence_complete` bit
+/// 4, DomainBlend0's `CONTROLTRIGGER` 0x2A000C). `FGSTCTRL` holds `ShdEn`
+/// after `configure` (0x1), so step 2 writes 0x0 and step 5 0x40000000.
+#[test]
+fn each_stop_step_writes_its_words_in_order() {
+    let (mut t, m) = rig();
+    let mut d = nodelay();
+    let p = display::prepare(&mut t, &m, &Bases::PHYS, &cfg(), &mut d).unwrap();
+    display::start(&m, &Bases::PHYS, &p, &mut d).unwrap();
+    type Writes = Vec<(&'static str, u32, u32)>;
+    let want: [(dpu::StopStep, Writes); 6] = [
+        (dpu::StopStep::Linux, vec![("dpu", 0x2b_008c, 0)]),
+        (dpu::StopStep::Token, vec![("dpu", 0x2b_008c, 0), ("dpu", 0x2b_0090, 1)]),
+        (dpu::StopStep::ShdenOff, vec![("dpu", 0x2b_0008, 0), ("dpu", 0x2b_008c, 0)]),
+        (dpu::StopStep::Pipeline, vec![("dpu", 0x11_1014, 1), ("dpu", 0x2a_000c, 1), ("dpu", 0x2b_0090, 1)]),
+        (dpu::StopStep::SeqTrigger, vec![("dpu", 0x11_1014, 0x10)]),
+        (dpu::StopStep::ForceDisable, vec![("dpu", 0x2b_0008, 0x4000_0000), ("dpu", 0x2b_008c, 0)]),
+    ];
+    assert_eq!(want.iter().map(|w| w.0).collect::<Vec<_>>(), dpu::StopStep::LADDER);
+    for (step, writes) in want {
+        m.clear_log();
+        dpu::stop_step(&m, dpu::DPU_BASE, step);
+        assert_eq!(m.writes(), writes, "{step:?}");
+    }
+    assert!(m.refused().is_empty(), "{:?}", m.refused());
+}
+
+/// `watch_frames` reads `FGTIMESTAMP` (0x2B0098), waits the window, reads it
+/// again, and gives the two frame indexes (bits 31:14).
+#[test]
+fn watch_frames_reads_the_frame_index_around_the_window() {
+    let m = Fg::new(false, None);
+    let mut waited = Vec::new();
+    let (a, b) = dpu::watch_frames(&m, 0x4b00_0000, 50_000, &mut |us| waited.push(us));
+    assert_eq!((a, b, waited), (7, 7, vec![50_000]));
+    assert_eq!(*m.log.borrow(), [0x2b_0098, 0x2b_0098]);
+}

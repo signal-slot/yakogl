@@ -56,6 +56,22 @@
 //!   FrameGen0 running: `FGENABLE` reads 0, `FGENSTS` 1, the frame counter
 //!   moves while the pixel clock arrives, and the sequence complete (bit 20)
 //!   never sets, as vi95-down-board-check3 saw. `FGENABLE` = 1 ends it.
+//! - What makes FrameGen0 take the disable is [`Display::stops_on`], one
+//!   hypothesis per board outcome (U28: on the board at f3c96af4 nothing
+//!   the down wrote did). [`StopsOn::Disable`], the default, is the model
+//!   above: `FGENABLE` = 0 latches. Under any other, an `FGENABLE` = 0
+//!   written while FrameGen0 runs leaves it running as without the master
+//!   bit (`FGENABLE` reads 0, `FGENSTS` 1, the counter moves, no sequence
+//!   complete), until the hypothesis's own write comes with `FGENABLE` 0:
+//!   an `FGSLR.ShdTokGen` strobe ([`StopsOn::Token`]); an `FGENABLE` = 0
+//!   written while `FGSTCTRL.ShdEn` (bit 0) is clear ([`StopsOn::ShdenOff`]);
+//!   ExtDst0's `PIXENGCFG` `Sync_Trigger` (DPU + 0x111014 bit 0,
+//!   [`StopsOn::SyncTrigger`]) or `trigger_sequence_complete` (bit 4,
+//!   [`StopsOn::SeqTrigger`]); `FGSTCTRL.Force_Disable` (bit 30) set
+//!   ([`StopsOn::ForceDisable`]). [`StopsOn::Never`]: nothing stops it, as
+//!   the board. Offsets and bits restated from `PERI_DISPLAY_SEERIS.h`.
+//! - With [`Faults::ensts_stuck`] `FGENSTS.EnSts` reads 1 whatever
+//!   FrameGen0 does (the counter may stand).
 //! - The DomainMask block's protection (`PERI_DISPLAY_SEERIS.h`):
 //!   `DOMAINMASK_MASKLOCKUNLOCK` (DPU + 0x2000) is write-only (a read
 //!   refuses); `DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004) reads 0 (unlocked)
@@ -129,6 +145,15 @@ mod o {
     pub const FL0_BASE0: u32 = 0x1d_0018;
     pub const FL0_BASEMSB0: u32 = 0x1d_001c;
     pub const FL0_LAYERPROPERTY0: u32 = 0x1d_0048;
+    /// `PIXENGCFG` ExtDst0 trigger bits: `Sync_Trigger`,
+    /// `trigger_sequence_complete`.
+    pub const ED0_SYNC_TRIGGER: u32 = 1 << 0;
+    pub const ED0_SEQ_TRIGGER: u32 = 1 << 4;
+    /// `FGSTCTRL` and its `ShdEn` and `Force_Disable` bits; `FGSLR`.
+    pub const FG_STCTRL: u32 = 0x2b_0008;
+    pub const FG_SHDEN: u32 = 1 << 0;
+    pub const FG_FORCE_DISABLE: u32 = 1 << 30;
+    pub const FG_SLR: u32 = 0x2b_0090;
     pub const FG_HTCFG1: u32 = 0x2b_000c;
     pub const FG_VTCFG1: u32 = 0x2b_0014;
     pub const FG_PKICK: u32 = 0x2b_002c;
@@ -166,6 +191,21 @@ pub struct Faults {
     /// As the board: the disable latches only while ExtDst0 is the display
     /// master (module text).
     pub master_needed: bool,
+    /// `FGENSTS.EnSts` reads 1 for ever (module text).
+    pub ensts_stuck: bool,
+}
+
+/// What makes the model's FrameGen0 take `FGENABLE` = 0 (module text).
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopsOn {
+    #[default]
+    Disable,
+    Token,
+    ShdenOff,
+    SyncTrigger,
+    SeqTrigger,
+    ForceDisable,
+    Never,
 }
 
 #[derive(Default)]
@@ -215,6 +255,8 @@ pub struct Display {
     /// The read of `DISPIRQ0_INTERRUPTSTATUS0` after the stop on which the
     /// sequence complete sets (`None`: it never does).
     pub seq_after: Option<u32>,
+    /// What takes the disable (module text).
+    pub stops_on: StopsOn,
 }
 
 impl Display {
@@ -226,6 +268,39 @@ impl Display {
             lag: 2,
             content: BTreeMap::new(),
             seq_after: Some(1),
+            stops_on: StopsOn::Disable,
+        }
+    }
+
+    /// An `FGENABLE` = 0 written now takes, by [`Self::stops_on`].
+    fn disable_takes(&self, st: &State) -> bool {
+        let stctrl = Self::reg(st, "dpu", o::FG_STCTRL);
+        match self.stops_on {
+            StopsOn::Disable => true,
+            StopsOn::ShdenOff => stctrl & o::FG_SHDEN == 0,
+            StopsOn::ForceDisable => stctrl & o::FG_FORCE_DISABLE != 0,
+            _ => false,
+        }
+    }
+
+    /// A strobe or bit the hypothesis names, written while FrameGen0 ran on
+    /// after `FGENABLE` = 0: it stops.
+    fn late_stop(&self, st: &mut State, off: u32, val: u32) {
+        if !st.fg_unlatched || Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0 {
+            return;
+        }
+        let hit = match (self.stops_on, off) {
+            (StopsOn::Token, o::FG_SLR) => val & 1 != 0,
+            (StopsOn::SyncTrigger, o::ED0CFG_TRIGGER) => val & o::ED0_SYNC_TRIGGER != 0,
+            (StopsOn::SeqTrigger, o::ED0CFG_TRIGGER) => val & o::ED0_SEQ_TRIGGER != 0,
+            (StopsOn::ForceDisable, o::FG_STCTRL) => val & o::FG_FORCE_DISABLE != 0,
+            _ => false,
+        };
+        if hit {
+            st.fg_unlatched = false;
+            if !self.faults.fg_stuck {
+                st.frames_running = 0;
+            }
         }
     }
 
@@ -379,7 +454,7 @@ impl Display {
                 if st.fg_ending && self.pixel_flows(&st) {
                     st.fg_ending = false;
                 }
-                u32::from(self.running(&st) || st.fg_ending)
+                u32::from(self.running(&st) || st.fg_ending || self.faults.ensts_stuck)
             }
             ("dpu", o::FG_TIMESTAMP) => {
                 self.tick(&mut st);
@@ -475,7 +550,7 @@ impl Display {
                 let master = Self::reg(&st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
                 if val & 1 != 0 {
                     st.fg_unlatched = false;
-                } else if self.faults.master_needed && !master {
+                } else if self.faults.master_needed && !master || !self.disable_takes(&st) {
                     // not latched: FrameGen0 runs on, no sequence complete
                     st.fg_unlatched = st.fg_unlatched || self.running(&st);
                     st.regs.insert((b, off), val);
@@ -492,6 +567,9 @@ impl Display {
                     st.fg_ending = true;
                 }
                 st.regs.insert((b, off), val);
+                if val & 1 == 0 {
+                    st.fg_unlatched = false;
+                }
                 if val & 1 == 0 && !self.faults.fg_stuck {
                     st.frames_running = 0;
                 }
@@ -499,6 +577,9 @@ impl Display {
             _ => {
                 st.regs.insert((b, off), val);
             }
+        }
+        if b == "dpu" {
+            self.late_stop(&mut st, off, val);
         }
     }
 }

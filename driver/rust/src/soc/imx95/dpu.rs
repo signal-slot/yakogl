@@ -556,6 +556,145 @@ pub fn stop(m: &impl Mmio, base: usize) {
     w(m, base, r::DISENG_FRAMEGEN0_FGENABLE, 0);
 }
 
+/// One rung of the X12 down's FrameGen0 stop ladder (the board's
+/// `display_down`; driver/docs/imx95-display.md U28): what is written to
+/// stop FrameGen0 when the rungs before it left its frame counter moving.
+/// The rungs add up: rung n runs with the writes of rungs 0 to n-1 still in
+/// place. [`StopStep::LADDER`] is their order: Linux's own disable first,
+/// then what NXP's Linux and U-Boot write around FrameGen0 (the shadow
+/// token, the shadow enable, the pipeline's shadow loads), then what only
+/// the register header names (a trigger and a bit neither driver writes).
+/// The offsets and bits are hal_nxp's BSD-3 `PERI_DISPLAY_SEERIS.h`
+/// (1e91007b) through [`super::regs`]; NXP's lf-6.12.y `dpu95-framegen.c`
+/// (FrameGen at DPU + 0x2B0000, `FGSTCTRL` 0x8, `FGENABLE` 0x8C, `FGSLR`
+/// 0x90, `FGENSTS` 0x94, `FGTIMESTAMP` 0x98) and U-Boot lf_v2025.04
+/// `imx95_dpu.c` (`framegen[]` 0x2B0000, `FGENABLE` 0x8C) agree with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopStep {
+    /// `FGENABLE` = 0 alone ([`stop`]): Linux's `dpu95_fg_disable` in
+    /// `dpu95_crtc_disable` (`dpu95-crtc.c:459`), U-Boot's
+    /// `imx95_dpu_remove` (`imx95_dpu.c:1028`). The down waits for the
+    /// sequence complete after it.
+    Linux,
+    /// `FGENABLE` = 0 again, then the `FGSLR.ShdTokGen` token, with ExtDst0
+    /// the display master ([`configure`]). Linux sends this token right
+    /// before `FGENABLE` = 1 (`dpu95_crtc_atomic_enable`,
+    /// `dpu95-crtc.c:432-433`; `dpu95_fg_shdtokgen`,
+    /// `dpu95-framegen.c:251`); the board ran it only without the master
+    /// bit (e10f44b8).
+    Token,
+    /// `FGSTCTRL.ShdEn` cleared, then `FGENABLE` = 0 again: with the shadow
+    /// on, the `FGENABLE` read-back may be the shadow and not the active
+    /// word. Linux sets `ShdEn` at its init (`dpu95_fg_hw_init`,
+    /// `dpu95-framegen.c:373-377`); U-Boot never writes `FGSTCTRL`
+    /// (`imx95_dpu_video_init`, `imx95_dpu.c:785-830`) and stops with
+    /// `FGENABLE` = 0 alone.
+    ShdenOff,
+    /// The pipeline's shadow loads as Linux sends them around
+    /// `FGENABLE` = 1, in its order: ExtDst0's `PIXENGCFG` `Sync_Trigger`,
+    /// DomainBlend0's `CONTROLTRIGGER.ShdTokGen`, then `FGSLR.ShdTokGen`
+    /// (`dpu95_crtc_atomic_enable`, `dpu95-crtc.c:430-432`; Linux's
+    /// `atomic_flush` sends the ExtDst one to a disabled CRTC too, `:399-408`;
+    /// U-Boot `imx95_dpu.c:821-822`).
+    Pipeline,
+    /// ExtDst0's `PIXENGCFG` `trigger_sequence_complete` (bit 4): defined
+    /// by Linux (`dpu95-extdst.c:31` `TRIGGER_SEQUENCE_COMPLETE`) and
+    /// U-Boot (`imx95_dpu.c:190`) and by the header, written by neither.
+    SeqTrigger,
+    /// `FGSTCTRL.Force_Disable` (bit 30), then `FGENABLE` = 0 again: in the
+    /// header only (no text with it), written by neither driver; last, as
+    /// the least known.
+    ForceDisable,
+}
+
+impl StopStep {
+    /// The order the down tries them in.
+    pub const LADDER: [StopStep; 6] = [
+        StopStep::Linux,
+        StopStep::Token,
+        StopStep::ShdenOff,
+        StopStep::Pipeline,
+        StopStep::SeqTrigger,
+        StopStep::ForceDisable,
+    ];
+
+    /// The rung's number in [`Self::LADDER`].
+    pub const fn index(self) -> u32 {
+        self as u32
+    }
+
+    /// The name the console prints.
+    pub const fn name(self) -> &'static str {
+        match self {
+            StopStep::Linux => "linux",
+            StopStep::Token => "token",
+            StopStep::ShdenOff => "shden-off",
+            StopStep::Pipeline => "pipeline",
+            StopStep::SeqTrigger => "seq-trigger",
+            StopStep::ForceDisable => "force-disable",
+        }
+    }
+
+    /// Its writes as the console prints them, in their order: `FGEN=0`
+    /// `FGENABLE` = 0; `SHDEN=0` and `FORCEDIS=1` `FGSTCTRL`'s bit cleared or
+    /// set (read-modify-write); `ED0TRIG=0x10` ExtDst0's `PIXENGCFG` trigger
+    /// word written 0x10. A bare name is a one-shot strobe written 1: `SLR`
+    /// `FGSLR.ShdTokGen`, `ED0TRIG` ExtDst0's `Sync_Trigger`, `DB0TOK`
+    /// DomainBlend0's `CONTROLTRIGGER.ShdTokGen`.
+    pub const fn writes(self) -> &'static str {
+        match self {
+            StopStep::Linux => "FGEN=0",
+            StopStep::Token => "FGEN=0 SLR",
+            StopStep::ShdenOff => "SHDEN=0 FGEN=0",
+            StopStep::Pipeline => "ED0TRIG DB0TOK SLR",
+            StopStep::SeqTrigger => "ED0TRIG=0x10",
+            StopStep::ForceDisable => "FORCEDIS=1 FGEN=0",
+        }
+    }
+}
+
+/// Write rung `step`'s words ([`StopStep::writes`], in that order).
+pub fn stop_step(m: &impl Mmio, base: usize, step: StopStep) {
+    use r::diseng_framegen0_fgstctrl as st;
+    match step {
+        StopStep::Linux => stop(m, base),
+        StopStep::Token => {
+            stop(m, base);
+            w(m, base, r::DISENG_FRAMEGEN0_FGSLR, r::diseng_framegen0_fgslr::SHDTOKGEN_MASK);
+        }
+        StopStep::ShdenOff => {
+            modify(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL, st::SHDEN_MASK, 0);
+            stop(m, base);
+        }
+        StopStep::Pipeline => {
+            w(m, base, r::PIXENG_EXTDST0CFG_EXTDST0_TRIGGER, r::pixeng_extdst0cfg_extdst0_trigger::SYNC_TRIGGER_MASK);
+            w(m, base, r::DISENG_DOMAINBLEND0_CONTROLTRIGGER, r::diseng_domainblend0_controltrigger::SHDTOKGEN_MASK);
+            w(m, base, r::DISENG_FRAMEGEN0_FGSLR, r::diseng_framegen0_fgslr::SHDTOKGEN_MASK);
+        }
+        StopStep::SeqTrigger => w(
+            m,
+            base,
+            r::PIXENG_EXTDST0CFG_EXTDST0_TRIGGER,
+            r::pixeng_extdst0cfg_extdst0_trigger::SEQUENCE_COMPLETE_MASK,
+        ),
+        StopStep::ForceDisable => {
+            modify(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL, st::FORCE_DISABLE_MASK, st::FORCE_DISABLE_MASK);
+            stop(m, base);
+        }
+    }
+}
+
+/// FrameGen0's frame index (`FGTIMESTAMP` 31:14) read, then again `window_us`
+/// later: `(a, b)`. Equal means frozen (with the pixel clock running: the
+/// generator stopped).
+pub fn watch_frames(m: &impl Mmio, base: usize, window_us: u32, delay_us: &mut impl FnMut(u32)) -> (u32, u32) {
+    let shift = r::diseng_framegen0_fgtimestamp::FRAMEINDEX_SHIFT;
+    let a = fg_timestamp(m, base) >> shift;
+    delay_us(window_us);
+    let b = fg_timestamp(m, base) >> shift;
+    (a, b)
+}
+
 /// FrameGen0's words read right after `FGENABLE` = 0: whether the write
 /// was taken (`FGENABLE` reads 0), whether FrameGen0 still runs its last
 /// frame (`FGENSTS`), and its shadow control (`FGSTCTRL`).
@@ -590,9 +729,9 @@ pub struct FgStatus {
 /// the sequence complete): the time waited, the polls, `FGTIMESTAMP` (frame
 /// index in bits 31:14, line index in 13:0) read when the wait began and
 /// when it ended, and display engine 0's raw `DISPIRQ0_INTERRUPTSTATUS0`
-/// at the end. A timestamp that did not move over the wait says the pixel
-/// clock is dead ([`Self::frozen`]); one that moved says FrameGen0 still
-/// ran frames.
+/// at the end. A timestamp that did not move over the wait says no frame
+/// ran: FrameGen0 or its pixel clock stopped ([`Self::frozen`]); one that
+/// moved says FrameGen0 still ran frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StopWait {
     pub waited_us: u32,
@@ -669,7 +808,7 @@ impl StopWait {
     /// The verdict the console prints after a failed wait.
     pub const fn verdict(&self) -> &'static str {
         if self.frozen() {
-            "frozen: the pixel clock is dead"
+            "frozen: FrameGen0 or its pixel clock stopped"
         } else {
             "moving: FrameGen0 still runs frames"
         }
