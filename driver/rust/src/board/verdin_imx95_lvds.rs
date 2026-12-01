@@ -102,11 +102,13 @@ pub const SEQ_COMPLETE0: u32 = 1 << 20;
 /// second is now the whole ladder's ([`STOP_LADDER_BUDGET_US`]). The board
 /// waited the full 1 s at f3c96af4 and saw 60 frames go by.
 pub const SEQ_COMPLETE_BUDGET_US: u32 = 200_000;
-/// The whole stop ladder's budget: step 0's wait and every step's
-/// [`FRAME_CHECK_US`] window together stay within Linux's 1 s.
+/// The whole stop ladder's budget: step 0's wait, every step's
+/// [`FRAME_CHECK_US`] window and the one second window of the step whose
+/// `FGENSTS` read 0 ([`stop_ladder`]) together stay within Linux's 1 s.
 pub const STOP_LADDER_BUDGET_US: u32 = 1_000_000;
-const _: () =
-    assert!(SEQ_COMPLETE_BUDGET_US + dpu::StopStep::LADDER.len() as u32 * FRAME_CHECK_US <= STOP_LADDER_BUDGET_US);
+const _: () = assert!(
+    SEQ_COMPLETE_BUDGET_US + (dpu::StopStep::LADDER.len() as u32 + 1) * FRAME_CHECK_US <= STOP_LADDER_BUDGET_US
+);
 
 /// `DOMAINMASK_EXTDST0_STATIC.is_display_master` (bit 15), with its
 /// sources at [`dpu::EXTDST_MASTER`]. Ours never set it before b1b0bab3:
@@ -382,14 +384,18 @@ pub fn log_master(env: &impl Env, m: &impl Mmio, base: usize, when: &str) -> boo
 
 /// One step of the stop ladder on one line under [`DIAG_LINE_MAX`]:
 /// `X12: stop step <n> <name>: <writes>; EN e STS s ST 0x...; A->B
-/// <frozen|moving>`, with `FGENABLE`'s `FgEn`, `FGENSTS`'s `EnSts` and
+/// <frozen|ended|moving>`, with `FGENABLE`'s `FgEn`, `FGENSTS`'s `EnSts` and
 /// `PanicStat`, `FGSTCTRL` read after the window, and the frame index at
-/// the start and the end of the [`FRAME_CHECK_US`] window. Returns whether
-/// the counter stood (frozen).
+/// the start and the end of the [`FRAME_CHECK_US`] window. `ended`: the
+/// counter moved, but `FGENSTS.EnSts` reads 0 after the window (the frame
+/// in flight finished, as step 5 on the board at d6a14ec3); [`stop_ladder`]
+/// then watches a second window. Returns whether the counter stood
+/// (frozen).
 pub fn log_stop_step(env: &impl Env, step: dpu::StopStep, d: &dpu::DisableReads, frames: (u32, u32)) -> bool {
     let frozen = frames.0 == frames.1;
+    let ended = !frozen && !ensts_running(d);
     let sts = r::diseng_framegen0_fgensts::ENSTS_MASK | r::diseng_framegen0_fgensts::PANICSTAT_MASK;
-    let lvl = if frozen { crate::env::Level::Inf } else { crate::env::Level::Err };
+    let lvl = if frozen || ended { crate::env::Level::Inf } else { crate::env::Level::Err };
     env.log(
         lvl,
         format_args!(
@@ -402,6 +408,38 @@ pub fn log_stop_step(env: &impl Env, step: dpu::StopStep, d: &dpu::DisableReads,
             d.fgstctrl,
             frames.0,
             frames.1,
+            if frozen {
+                "frozen"
+            } else if ended {
+                "ended"
+            } else {
+                "moving"
+            }
+        ),
+    );
+    frozen
+}
+
+/// `FGENSTS.EnSts` as read after a step's window: FrameGen0 still runs.
+pub const fn ensts_running(d: &dpu::DisableReads) -> bool {
+    d.fgensts & r::diseng_framegen0_fgensts::ENSTS_MASK != 0
+}
+
+/// The second window of a step whose counter moved while `FGENSTS` read 0
+/// after it ([`stop_ladder`]), on one line under [`DIAG_LINE_MAX`]: `X12:
+/// stop step <n> <name>: STS 0, again A->B <frozen|moving>`. Returns whether
+/// the counter stood.
+pub fn log_second_window(env: &impl Env, step: dpu::StopStep, frames: (u32, u32)) -> bool {
+    let frozen = frames.0 == frames.1;
+    let lvl = if frozen { crate::env::Level::Inf } else { crate::env::Level::Err };
+    env.log(
+        lvl,
+        format_args!(
+            "X12: stop step {} {}: STS 0, again {}->{} {}",
+            step.index(),
+            step.name(),
+            frames.0,
+            frames.1,
             if frozen { "frozen" } else { "moving" }
         ),
     );
@@ -410,10 +448,16 @@ pub fn log_stop_step(env: &impl Env, step: dpu::StopStep, d: &dpu::DisableReads,
 
 /// The stop ladder after step 0's wait (the module text of
 /// [`display_down`]): step 0's frame watch, then each further
-/// [`dpu::StopStep`] in [`dpu::StopStep::LADDER`] order until one leaves the
-/// frame counter standing over its [`FRAME_CHECK_US`] window. Each step
-/// prints its [`log_stop_step`] line. Returns the step that froze it, or
-/// `None` when every step left it moving. Writes nothing outside the DPU.
+/// [`dpu::StopStep`] in [`dpu::StopStep::LADDER`] order until one stops
+/// FrameGen0. A step stops it when the frame counter stands over its
+/// [`FRAME_CHECK_US`] window, or when the counter moved but `FGENSTS.EnSts`
+/// reads 0 after the window (the frame in flight finished) and the counter
+/// then stands over a second window. Board session 6 (d6a14ec3) saw the
+/// second kind: step 5 `force-disable` read `STS 0` after one more frame
+/// (3650->3651), which the frozen test alone judged moving. Each step
+/// prints its [`log_stop_step`] line, a second window its
+/// [`log_second_window`] line. Returns the step that stopped it, or `None`
+/// when every step left it running. Writes nothing outside the DPU.
 pub fn stop_ladder(m: &impl Mmio, env: &impl Env, base: usize) -> Option<dpu::StopStep> {
     let mut delay = |us: u32| env.busy_wait_us(us);
     for step in dpu::StopStep::LADDER {
@@ -423,7 +467,10 @@ pub fn stop_ladder(m: &impl Mmio, env: &impl Env, base: usize) -> Option<dpu::St
         }
         let frames = dpu::watch_frames(m, base, FRAME_CHECK_US, &mut delay);
         let reads = dpu::disable_reads(m, base);
-        if log_stop_step(env, step, &reads, frames) {
+        let stopped = log_stop_step(env, step, &reads, frames)
+            || !ensts_running(&reads)
+                && log_second_window(env, step, dpu::watch_frames(m, base, FRAME_CHECK_US, &mut delay));
+        if stopped {
             ylog!(env, Inf, "X12: FrameGen0 stopped by step {} {}", step.index(), step.name());
             return Some(step);
         }
@@ -529,12 +576,16 @@ pub fn log_down_error(env: &impl Env, e: &Error) {
 /// each further [`dpu::StopStep`] it reads the frame index, waits
 /// [`FRAME_CHECK_US`], reads it again, and prints one line, `X12: stop step
 /// <n> <name>: ...` ([`log_stop_step`]). The first step whose counter stood
-/// ends the ladder with `X12: FrameGen0 stopped by step <n> <name>`; the
-/// steps after it are not written. The steps add up (step n runs with the
-/// writes of the steps before it), in [`dpu::StopStep::LADDER`] order: 0
-/// `linux`, 1 `token`, 2 `shden-off`, 3 `pipeline`, 4 `seq-trigger`, 5
-/// `force-disable`. Step 0's wait and the six windows take at most
-/// [`STOP_LADDER_BUDGET_US`] (Linux's 1 s).
+/// (in its window, or in a second window after `FGENSTS` read 0:
+/// [`stop_ladder`]) ends the ladder with `X12: FrameGen0 stopped by step <n>
+/// <name>`; the steps after it are not written. The steps add up (step n
+/// runs with the writes of the steps before it), in
+/// [`dpu::StopStep::LADDER`] order: 0 `linux`, 1 `token` (the `FGSLR`
+/// shadow token), 2 `shden-off`, 3 `pipeline`, 4 `seq-trigger`, 5
+/// `force-disable` (`FGSTCTRL.Force_Disable`, the fallback; the only one
+/// that stopped FrameGen0 on the board, d6a14ec3). Step 0's wait, the six
+/// windows and one second window take at most [`STOP_LADDER_BUDGET_US`]
+/// (Linux's 1 s). `dpu::configure` clears `Force_Disable` in the next up.
 ///
 /// Once a step stopped it, `FGENSTS` is waited for (`dpu::wait_stopped`),
 /// then the LDB's clocks are gated and stream 0 and the power go

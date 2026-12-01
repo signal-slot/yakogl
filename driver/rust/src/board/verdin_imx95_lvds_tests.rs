@@ -731,13 +731,16 @@ fn the_failure_report_fits_with_the_widest_values() {
     // index (18 bits), frozen and moving
     let all = dpu::DisableReads { fgenable: u32::MAX, fgensts: u32::MAX, fgstctrl: u32::MAX };
     let top = u32::MAX >> 14;
+    let ended = dpu::DisableReads { fgensts: 0, ..all };
     for step in dpu::StopStep::LADDER {
         for frames in [(top, top), (top - 1, top)] {
             lv::log_stop_step(&r.env, step, &all, frames);
+            lv::log_stop_step(&r.env, step, &ended, frames);
+            lv::log_second_window(&r.env, step, frames);
         }
     }
     lines.extend(r.env.lines.borrow().iter().cloned());
-    assert!(lines.len() >= 20 + 6 * 2 + 12);
+    assert!(lines.len() >= 20 + 6 * 2 * 3 + 12);
     for l in &lines {
         assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
     }
@@ -1227,7 +1230,85 @@ fn the_ladder_is_six_steps_within_one_second() {
         (lv::SEQ_COMPLETE_BUDGET_US, lv::FRAME_CHECK_US, lv::STOP_LADDER_BUDGET_US),
         (200_000, 50_000, 1_000_000)
     );
-    const { assert!(lv::SEQ_COMPLETE_BUDGET_US + 6 * lv::FRAME_CHECK_US <= lv::STOP_LADDER_BUDGET_US) };
+    // six windows and one second window
+    const { assert!(lv::SEQ_COMPLETE_BUDGET_US + 7 * lv::FRAME_CHECK_US <= lv::STOP_LADDER_BUDGET_US) };
+}
+
+/// One down as board session 6 saw it (d6a14ec3): only `Force_Disable`
+/// stops FrameGen0, after the frame in flight (`Faults::frame_in_flight`).
+fn session6_down() -> (Result<(), Error>, Vec<String>, Rig, Config) {
+    let mut r = rig();
+    let cfg = Config::verdin(FB);
+    let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
+    r.m.display.seq_after = None;
+    r.m.display.stops_on = StopsOn::ForceDisable;
+    r.m.display.faults.frame_in_flight = true;
+    r.env.lines.borrow_mut().clear();
+    r.m.display.clear_log();
+    let res = display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream);
+    let lines = r.env.lines.borrow().clone();
+    (res, lines, r, cfg)
+}
+
+/// Board session 6 (d6a14ec3): steps 0 to 4 moving with `FGENSTS` 1, step
+/// 5 `force-disable` one frame on with `FGENSTS` 0, which the frozen test
+/// alone judged moving (-116). Now step 5's line says `ended`, a second
+/// window finds the counter standing, step 5 is named, and the down
+/// completes: the LDB gated after that window, the LDB PLL and DISPLAY off.
+#[test]
+fn force_disable_ending_the_frame_in_flight_stops_framegen0() {
+    let (res, lines, r, _) = session6_down();
+    res.unwrap_or_else(|e| panic!("{e:?} {lines:?}"));
+    let steps: Vec<&String> = lines.iter().filter(|l| l.starts_with("X12: stop step ")).collect();
+    assert_eq!(steps.len(), 7, "{lines:?}");
+    for l in &steps[..5] {
+        assert!(l.contains("; EN 0 STS 1 ST 0x") && l.ends_with(" moving"), "{l}");
+    }
+    let (a, b) = {
+        let f = steps[5].rsplit("; ").next().unwrap();
+        let ab = f.split(' ').next().unwrap();
+        let (a, b) = ab.split_once("->").unwrap();
+        (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())
+    };
+    assert_eq!(b, a + 1, "{}", steps[5]);
+    assert_eq!(
+        *steps[5],
+        format!("X12: stop step 5 force-disable: FORCEDIS=1 FGEN=0; EN 0 STS 0 ST 0x40000000; {a}->{b} ended")
+    );
+    assert_eq!(*steps[6], format!("X12: stop step 5 force-disable: STS 0, again {b}->{b} frozen"));
+    let i = lines.iter().position(|l| l == steps[6].as_str()).unwrap();
+    assert_eq!(lines[i + 1], "X12: FrameGen0 stopped by step 5 force-disable");
+    assert!(!lines.iter().any(|l| l.contains("no stop step")), "{lines:?}");
+    // seven windows, all before the first LDB write; the gate after them
+    let log = r.log.borrow();
+    let ldb = |e: &Ev| matches!(*e, Ev::W(a, _) if (dm::LDB..dm::LDB + 0x1_0000).contains(&a));
+    let fg_off = log.iter().position(|e| *e == Ev::W(FGENABLE, 0)).unwrap();
+    let first_ldb = log[fg_off..].iter().position(ldb).expect("the LDB goes down") + fg_off;
+    let windows = log[fg_off..first_ldb].iter().filter(|e| **e == Ev::Wait(lv::FRAME_CHECK_US)).count();
+    assert_eq!(windows, 7);
+    assert!(first_ldb <= pos(&r.log, &Ev::W(dm::LDB, 0x1E)));
+    assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38));
+    assert!(r.m.display.refused().is_empty(), "{:?}", r.m.display.refused());
+}
+
+/// The down leaves `FGSTCTRL.Force_Disable` set; the next up clears it in
+/// `dpu::configure` (`ShdEn` kept) and FrameGen0 runs again: the frame
+/// counter moves, and a second down stops it the same way.
+#[test]
+fn the_up_after_a_force_disable_down_clears_it_and_runs() {
+    let (res, _, mut r, cfg) = session6_down();
+    res.unwrap();
+    let a = dm::DPU + FGSTCTRL_OFF as usize;
+    assert_eq!(r.m.display.peek("dpu", FGSTCTRL_OFF) & 1 << 30, 1 << 30);
+    let up = display_up(&mut r.sm, &r.m, &r.env, &cfg).unwrap();
+    assert_eq!(r.m.read32(a), 0x1);
+    let ts = dm::DPU + 0x2b_0098;
+    let t0 = r.m.read32(ts);
+    assert_ne!(r.m.read32(ts), t0);
+    r.env.lines.borrow_mut().clear();
+    display_down(&mut r.sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
+    let lines = r.env.lines.borrow();
+    assert!(lines.iter().any(|l| l == "X12: FrameGen0 stopped by step 5 force-disable"), "{lines:?}");
 }
 
 /// With nothing stopping FrameGen0 every step runs, in order, each with its
