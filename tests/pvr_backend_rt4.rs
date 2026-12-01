@@ -3,7 +3,8 @@
 //! The PowerVR back end at four colour targets (item pvr-backend of plan
 //! #368; docs/notes/mrt4-v3d-pvr.md sections 2.2 and 2.3; docs/es3-cts-
 //! failures.md RC14), through the GL core and the REAL back end on a host
-//! platform, under the stand-in `backend::HOST_DRAW_TARGETS`.
+//! platform, at the count its test knob `pvr_debug_set_draw_targets(n)`
+//! sets.
 //!
 //! The back end decides in one place (`pvr::backend::eot_four_rt`, from
 //! `backend::draw_targets()`) whether it draws four targets; the driver's
@@ -11,7 +12,7 @@
 //! `pvr_backend_init` latches the end-of-tile pairs of every render's data
 //! (`pvr_backend_eot_pairs`). Pinned here:
 //!
-//! - with the stand-in at 4: a four-output draw into four RGBA8 targets
+//! - with the knob at 4: a four-output draw into four RGBA8 targets
 //!   kicks `num_rt` 4 with four PBE states on registers 0-3; the end-of-tile
 //!   data of a one-, three- and four-target render, and of the partial
 //!   render, is generated for four pairs, the unused ones zero; a 64-bit
@@ -19,10 +20,10 @@
 //!   gives it; a glClearBuffer of draw buffer 3 loads render targets 0-2 and
 //!   writes render target 3 alone, by a clear-attach program whose one
 //!   output write is register 3;
-//! - with the stand-in at 0: the build's own count, four
+//! - with the knob at 0: the build's own count, four
 //!   (`backend::DRAW_TARGETS` on the PowerVR in the ES 3.0 report), so four
 //!   pairs as well;
-//! - with the stand-in at 3 (the three-target back end, what a `report-es2`
+//! - with the knob at 3 (the three-target back end, what a `report-es2`
 //!   build is): three pairs for every render, three targets at most, as
 //!   before item pvr-backend.
 //!
@@ -33,11 +34,12 @@
 //! platform's memory. Not measurable on the host: what the PBE stores.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_backend_rt4
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_backend_rt4
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -50,7 +52,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -535,13 +536,13 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// The one context of the file, with `targets` draw targets stood in (0:
-/// the build's own three) and the back end brought up for it: a change of
+/// The one context of the file, with `targets` draw targets set by the test
+/// knob (0: the build's own count) and the back end brought up for it: a change
 /// count restarts the back end, as a board brings the driver and the back
 /// end up after the knob. The tests take turns.
 fn rig(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
