@@ -153,7 +153,8 @@ pub(crate) struct GcState {
     /// the guard build it is [`GC_DEPTH_GUARD_BYTES`].
     pub(super) depth_surface_off: u32,
     /// The layout of that surface (`ds_cache::select_in`): `SuperTiled` for a
-    /// draw into a tiled colour shadow ([`tiled_rt`]), else `Linear`.
+    /// draw into a tiled colour shadow ([`tiled_rt`]) or a depth-only pass
+    /// ([`depth_only_tiled`]), else `Linear`.
     pub(super) depth_layout: Layout,
     /// The tiled colour shadow the open stream tracks ([`tiled_rt`]).
     trt: Track,
@@ -963,6 +964,35 @@ fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
     tiled_rt::spec_of(gl)
 }
 
+/// W12a's no-colour arm (docs/notes/gc-tiled-wire.md): a depth-only pass (no
+/// colour target, glmark2 shadow's depth pass into a depth texture) wants its
+/// depth surface super-tiled, drawn under SINGLE_BUFFER(2) with early depth,
+/// as Mesa draws one (its dummy target is not linear, etnaviv_state.c:397-407,
+/// :536-539, and early depth is allowed with no colour buffer, :1005-1023).
+/// The knob is on, the draw has no colour surface in any slot, is single
+/// sampled and not 64-bit, and its depth buffer may leave `Linear`
+/// (`ds_cache::depth_only_tiled_ok`); with the depth test on, or with
+/// `depth_super` (its surface is already super-tiled and holds contents, as
+/// in [`tiled_rt_spec`]). No shadow, no RS copy: the PE writes the surface
+/// itself, and the texture unit samples it super-tiled (depth_sample.rs).
+pub(super) fn depth_only_tiled(gl: &GlesDraw, depth_super: bool) -> bool {
+    tiled_rt_on()
+        && gl.target_gpu == 0
+        && hw_target_list(gl).n == 1
+        && !wide_any(gl)
+        && !ms_via_scratch(gl)
+        && ms_scale(gl) == 1
+        && (gl.depth_test || depth_super)
+        && super::ds_cache::depth_only_tiled_ok(gl, 1)
+}
+
+/// The draw being recorded takes [`depth_only_tiled`]'s arm: the knob is on,
+/// it has no colour target, and its depth surface was made current
+/// super-tiled. Always false with the knob off.
+fn depth_only_arm(gl: &GlesDraw) -> bool {
+    tiled_rt_on() && gl.target_gpu == 0 && g().depth_layout == Layout::SuperTiled
+}
+
 /// Does this draw open with a clear of every channel of the whole target, so
 /// that what the storage held is of no use (no tile-in)? The quad and the
 /// fill both cover the whole target whatever the viewport is.
@@ -982,16 +1012,24 @@ fn clears_whole_colour(gl: &GlesDraw) -> bool {
 /// write (or both) late.
 fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     let gl = d.gl;
-    if d.is_clear || gl.stencil || !gl.depth_test || g().trt.takes(gl.target_gpu).is_none() {
+    if d.is_clear || gl.stencil || !gl.depth_test {
         return None;
     }
+    /* a tiled shadow, or no colour target at all (W12a's no-colour arm) */
+    let color = if g().trt.takes(gl.target_gpu).is_some() {
+        ColorLayout::Tiled
+    } else if depth_only_arm(gl) {
+        ColorLayout::Absent
+    } else {
+        return None;
+    };
     Some(early_z(&EarlyZInput {
         depth_enabled: true,
         depth_func_always: gl.depth_func == GLES_CMP_ALWAYS,
         depth_write: gl.depth_write,
         writes_z: d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG,
         uses_discard: fs_discards(d.fs),
-        ..EarlyZInput::gc7000(ColorLayout::Tiled)
+        ..EarlyZInput::gc7000(color)
     }))
 }
 
@@ -2258,7 +2296,10 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* the depth surface of such a draw is super-tiled, as Mesa describes
      * every depth surface (`ds_cache::select_in`) */
     if g().depth_layout == Layout::SuperTiled {
-        debug_assert!(trt.is_some(), "a super-tiled depth surface is for the draws into a shadow");
+        debug_assert!(
+            trt.is_some() || depth_only_arm(gl),
+            "a super-tiled depth surface is for the draws into a shadow and depth-only passes"
+        );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
     c.state(GC_PE_DEPTH_CONFIG, pe_depth);
@@ -2505,7 +2546,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         GC_PE_LOGIC_OP,
         GC_PE_LOGIC_OP_BASE
             | pe_logic_op_op(GC_LOGIC_OP_COPY)
-            | pe_logic_op_single_buffer(single_buffer(gl, shadow.is_some() || trt.is_some()))
+            | pe_logic_op_single_buffer(single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_arm(gl)))
             | unk24
             | pe_logic_op_srgb(gles_surf_is_srgb(gl.target_format)),
     );
@@ -2548,7 +2589,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if g().trt.takes(d.gl.target_gpu).is_none() {
+    if g().trt.takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
         debug_assert_eq!(ez.ra_word, ra);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
@@ -2852,7 +2893,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     k.u32(g().ms_dest_scratch as u32);
     k.u32(depth_stride);
     k.u32(depth_addr);
-    k.u32(single_buffer(gl, trt.is_some()));
+    k.u32(single_buffer(gl, trt.is_some() || depth_only_arm(gl)));
     true
 }
 
@@ -4008,7 +4049,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         let shadow = tiled_rt::shadow_of(&spec, g().trt.shadow);
         (shadow != 0).then_some((spec, shadow))
     });
-    let ds_layout = if shadow_want.is_some() && super::ds_cache::layout_free(key, Layout::SuperTiled) {
+    /* a depth-only pass takes a super-tiled depth surface and early depth
+     * without a shadow (W12a's no-colour arm) */
+    let depth_only = shadow_want.is_none() && depth_only_tiled(gl, depth_super);
+    let ds_layout = if (shadow_want.is_some() || depth_only) && super::ds_cache::layout_free(key, Layout::SuperTiled) {
         Layout::SuperTiled
     } else {
         shadow_want = None;

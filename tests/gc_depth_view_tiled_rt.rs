@@ -7,8 +7,10 @@
 //! "What this note does not decide": the depth view is LINEAR, and with
 //! `gc_tiled_rt` a depth surface can be SUPER_TILED (9cdeff6d, 9f77146d).
 //!
-//! Today's behaviour, pinned here: a depth surface a draw can sample is never
-//! super-tiled. A sampled depth is a depth *texture*, whose `ds_cache` id has
+//! Today's behaviour, pinned here: a depth surface a draw with a colour
+//! target can sample is never super-tiled (a depth-only pass's can, W12a's
+//! no-colour arm, `ds_cache::depth_only_tiled_ok`, tests/gc_tiled_rt.rs
+//! cases 7-10; it is sampled super-tiled, never as a LINEAR view). A sampled depth is a depth *texture*, whose `ds_cache` id has
 //! bit 30 set (`gl::context::ds_object_id(serial, true)`, the id
 //! `gl::texture::depth_for_draw` passes to `samples_rendered_depth`), and
 //! only a surface `ds_cache::pe_private` accepts (no texture plane, no window
@@ -25,8 +27,9 @@
 //!
 //! The guard is direct as well: `ds_cache::depth_view` (and so
 //! `gc_depth_sampled` and `depth_sample::binding`) refuses a plane whose
-//! surface is not `Linear`, so a live super-tiled plane (a depth
-//! renderbuffer's) is never described LINEAR. No GL call reaches that (a
+//! surface is not `Linear`, and the super-tiled view of depth_sample.rs
+//! answers only a depth texture's id (bit 30), so a live super-tiled plane
+//! of a depth renderbuffer is never described at all. No GL call reaches that (a
 //! renderbuffer cannot be sampled); [`the_depth_view_refuses_a_super_tiled_
 //! plane`] pins the refusal.
 //!

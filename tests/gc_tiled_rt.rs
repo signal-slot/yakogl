@@ -881,3 +881,279 @@ fn a_draw_without_the_depth_test_after_a_shadow_frame_is_drawn() {
     assert_eq!(rs_copies(k).len(), 2, "tile in, copy back");
     all_different(&r.pixels, 64 * 64);
 }
+
+/* ---- W12a's no-colour arm: a depth-only pass ---------------------------------------- */
+
+const SAMPLE_FS: &str =
+    "precision mediump float;\nuniform sampler2D s;\nvoid main() { gl_FragColor = texture2D(s, vec2(0.5)); }\n";
+
+/// What a depth-only scene left: per frame, the depth pass's kicks and the
+/// sampling pass's, and the texture descriptor unit 0 was given in the last
+/// sampling pass (read before the run's memory goes).
+struct DepthRun {
+    depth: Vec<Vec<Vec<u32>>>,
+    sample: Vec<Vec<Vec<u32>>>,
+    desc: Vec<u32>,
+}
+
+impl DepthRun {
+    /// The one kick of frame `n`'s depth pass.
+    fn depth_kick(&self, n: usize) -> &[u32] {
+        assert_eq!(self.depth[n].len(), 1, "frame {n}'s depth pass is one kick");
+        &self.depth[n][0]
+    }
+}
+
+/// `n` words of GPU memory at `gpu`, from the stand-in's allocations.
+fn words_at(gpu: u64, n: usize) -> Vec<u32> {
+    with_platform(|p| {
+        let (&base, a) = p.allocs.range(..=gpu).next_back().expect("an allocation holds the address");
+        let off = (gpu - base) as usize;
+        assert!(off + 4 * n <= a.size, "0x{gpu:x}: {n} words past the allocation");
+        // SAFETY: the allocation holds `size` bytes.
+        let bytes = unsafe { core::slice::from_raw_parts(a.mem.as_ptr() as *const u8, a.size) };
+        bytes[off..off + 4 * n].chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+    })
+}
+
+/// glmark2 shadow's shape at `w` x `h`: per frame, a depth-only pass (a
+/// framebuffer with only a depth texture attached, colour writes off, a depth
+/// clear and a depth-tested quad), then a quad into the window that samples
+/// the depth texture, each followed by glFinish. `knob` as [`Scene::knob`];
+/// `dtpu` the depth-sample mode for the run (`None`: the product default).
+fn draw_depth_only(w: u32, h: u32, knob: Option<bool>, dtpu: Option<i32>, frames: u32) -> DepthRun {
+    use yakogl::vivante::depth_sample::{gc_debug_set_depth_tpu, DEPTH_TPU_DEFAULT};
+    on_gc7000(w, h, false, false, || {
+        if let Some(on) = knob {
+            gc_debug_set_tiled_rt(on as i32);
+        }
+        if let Some(m) = dtpu {
+            gc_debug_set_depth_tpu(m);
+        }
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (mut tex, mut fb) = (0, 0);
+            // SAFETY: plain GL calls; null texel data; QUAD is a static.
+            let (depth_prog, sample_prog) = unsafe {
+                glGenTextures(1, &mut tex);
+                glBindTexture(GL_TEXTURE_2D, tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+                glTexImage2D(
+                    GL_TEXTURE_2D,
+                    0,
+                    GL_DEPTH_COMPONENT24 as GLint,
+                    w as GLsizei,
+                    h as GLsizei,
+                    0,
+                    GL_DEPTH_COMPONENT,
+                    GL_UNSIGNED_INT,
+                    core::ptr::null(),
+                );
+                glGenFramebuffers(1, &mut fb);
+                glBindFramebuffer(GL_FRAMEBUFFER, fb);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+                assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glEnableVertexAttribArray(0);
+                glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+                (program(VS, FS), program(VS, SAMPLE_FS))
+            };
+            no_error("setup");
+            let (mut depth, mut sample, mut desc) = (Vec::new(), Vec::new(), Vec::new());
+            for f in 0..frames {
+                let k0 = with_platform(|p| p.kicks.len());
+                // SAFETY: plain GL calls.
+                unsafe {
+                    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+                    glViewport(0, 0, w as GLsizei, h as GLsizei);
+                    glColorMask(0, 0, 0, 0);
+                    glEnable(GL_DEPTH_TEST);
+                    glDepthFunc(GL_LEQUAL);
+                    glUseProgram(depth_prog);
+                    glClear(GL_DEPTH_BUFFER_BIT);
+                    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                    glFinish();
+                }
+                no_error(&format!("frame {f}: the depth pass"));
+                let k1 = with_platform(|p| p.kicks.len());
+                // SAFETY: plain GL calls.
+                unsafe {
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    glColorMask(1, 1, 1, 1);
+                    glDisable(GL_DEPTH_TEST);
+                    glUseProgram(sample_prog);
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, tex);
+                    glUniform1i(glGetUniformLocation(sample_prog, c"s".as_ptr()), 0);
+                    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                    glFinish();
+                }
+                no_error(&format!("frame {f}: the sampling pass"));
+                let (d, s) = with_platform(|p| (p.kicks[k0..k1].to_vec(), p.kicks[k1..].to_vec()));
+                let last = s.last().expect("the sampling pass made a kick");
+                let addr = events(last)
+                    .iter()
+                    .rev()
+                    .find(|(r, _, _)| *r == nte_descriptor_addr(0))
+                    .map(|(_, v, _)| *v)
+                    .expect("unit 0's descriptor address");
+                desc = words_at(u64::from(addr), GC_TEXDESC_BYTES / 4);
+                depth.push(d);
+                sample.push(s);
+            }
+            DepthRun { depth, sample, desc }
+        }));
+        gc_debug_set_depth_tpu(DEPTH_TPU_DEFAULT);
+        r.unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
+
+/// The descriptor word at register offset `reg` (`GC_TEXDESC_*`).
+fn desc_word(d: &[u32], reg: u32) -> u32 {
+    d[reg as usize / 4]
+}
+
+/// (7) A depth-only pass (no colour target; glmark2 shadow's into a depth
+/// texture), knob off: the stream of a run that never set the knob, word for
+/// word, with its depth surface row-linear under SINGLE_BUFFER(1) and late
+/// depth (`ds_cache::pe_private` refuses a depth texture, and nothing else
+/// asks for a layout). Knob on (W12a's no-colour arm,
+/// `backend::depth_only_tiled`): the same writes in the same places, except
+/// three words: PE_DEPTH_CONFIG gains SUPER_TILED, EARLY_Z and DISABLE_ZS,
+/// RA_EARLY_DEPTH is Mesa's early-depth word (0x05000031, as the shadow
+/// draw's of case (3): Mesa allows early depth with no colour buffer,
+/// etnaviv_state.c:1005-1023), and PE_LOGIC_OP's SINGLE_BUFFER is 2 (Mesa's
+/// for its dummy target, :536-539). The same depth surface, the same dummy
+/// colour surface, no RS copy and no shadow.
+///
+/// Deliberate break: drop `depth_only` from `draw_one`'s `ds_layout` and the
+/// knob-on depth pass is the knob-off one.
+#[test]
+fn a_depth_only_pass_takes_a_super_tiled_depth_and_early_depth() {
+    let _g = serial();
+    let never = draw_depth_only(64, 64, None, None, 1);
+    let off = draw_depth_only(64, 64, Some(false), None, 1);
+    let on = draw_depth_only(64, 64, Some(true), None, 1);
+    assert_eq!(off.depth, never.depth, "knob off and knob never set: the depth passes differ");
+    assert_eq!(off.sample, never.sample, "knob off and knob never set: the sampling passes differ");
+
+    let (k_off, k_on) = (off.depth_kick(0), on.depth_kick(0));
+    assert_eq!(draws_at(k_off).len(), 1);
+    assert_eq!(single_buffer(k_off), 1);
+    assert_eq!(reg_at_draw(k_off, GC_PE_DEPTH_CONFIG) & (GC_PE_DEPTH_SUPER_TILED | GC_PE_DEPTH_EARLY_Z), 0);
+    assert_eq!(reg_at_draw(k_off, GC_RA_EARLY_DEPTH), 0x1500_0030, "knob off: late depth");
+
+    assert_eq!(single_buffer(k_on), 2, "SINGLE_BUFFER(2), Mesa's for its dummy target");
+    let pe_on = reg_at_draw(k_on, GC_PE_DEPTH_CONFIG);
+    let pe_off = reg_at_draw(k_off, GC_PE_DEPTH_CONFIG);
+    assert_eq!(pe_on, pe_off | GC_PE_DEPTH_SUPER_TILED | GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS);
+    assert_eq!(reg_at_draw(k_on, GC_RA_EARLY_DEPTH), 0x0500_0031, "Mesa's RA_EARLY_DEPTH");
+    for reg in [pe_pipe_color_addr(0), pe_pipe_depth_addr(0), GC_PE_COLOR_STRIDE, GC_PE_DEPTH_STRIDE] {
+        assert_eq!(reg_at_draw(k_on, reg), reg_at_draw(k_off, reg), "register 0x{reg:x}");
+    }
+    assert_eq!(reg_at_draw(k_on, GC_PE_COLOR_STRIDE), 0, "the dummy colour surface, never written");
+    assert!(rs_copies(k_on).is_empty(), "no RS copy: {:x?}", rs_copies(k_on));
+
+    /* the same writes at the same places but those three words */
+    let (e_off, e_on) = (events(k_off), events(k_on));
+    assert_eq!(e_off.len(), e_on.len(), "the knob changed the depth pass's shape");
+    let changed: std::collections::BTreeSet<u32> = e_off
+        .iter()
+        .zip(&e_on)
+        .inspect(|(a, b)| assert_eq!((a.0, a.2), (b.0, b.2), "the knob moved a write"))
+        .filter(|(a, b)| a.1 != b.1)
+        .map(|(a, _)| a.0)
+        .collect();
+    let want: std::collections::BTreeSet<u32> =
+        [GC_PE_DEPTH_CONFIG, GC_RA_EARLY_DEPTH, GC_PE_LOGIC_OP].into_iter().collect();
+    assert_eq!(changed, want, "the registers the knob changed");
+}
+
+/// (8) The pass after it samples the depth texture straight from the
+/// super-tiled surface, under the depth-sample product default (dtpu mode 4):
+/// D24X8 with TILED addressing and HALIGN SUPER_TILED at the depth surface's
+/// own address (`depth_sample::tiled_view_binding`), where knob off it
+/// samples the row-linear surface (LINEAR addressing, no HALIGN). The
+/// sampling pass's kicks are as many as knob off's: no CPU depth resolve and
+/// no RS copy. Three frames: the surface keeps its layout and address.
+///
+/// Deliberate break: drop the `tiled_view` arm of `depth_sample::binding`
+/// and the knob-on sampling pass is refused (GL_INVALID_OPERATION).
+#[test]
+fn the_super_tiled_depth_is_sampled_in_place() {
+    let _g = serial();
+    let off = draw_depth_only(64, 64, Some(false), None, 3);
+    let on = draw_depth_only(64, 64, Some(true), None, 3);
+    let depth = reg_at_draw(on.depth_kick(0), pe_pipe_depth_addr(0));
+    for f in 0..3 {
+        let k = on.depth_kick(f);
+        assert_eq!(reg_at_draw(k, pe_pipe_depth_addr(0)), depth, "frame {f}: the same depth surface");
+        assert_ne!(reg_at_draw(k, GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_SUPER_TILED, 0, "frame {f}: super-tiled");
+        assert_ne!(reg_at_draw(k, GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_EARLY_Z, 0, "frame {f}: early depth");
+        assert_eq!(on.sample[f].len(), off.sample[f].len(), "frame {f}: the sampling pass's kicks");
+        for s in &on.sample[f] {
+            assert!(rs_copies(s).is_empty(), "frame {f}: an RS copy in the sampling pass");
+        }
+    }
+
+    let c0 = desc_word(&on.desc, GC_TEXDESC_CONFIG0);
+    let c1 = desc_word(&on.desc, GC_TEXDESC_CONFIG1);
+    assert_eq!((c0 >> 20) & 3, GC_TEX_ADDRESSING_TILED, "TILED addressing");
+    assert_eq!((c1 >> 26) & 7, GC_TEXTURE_HALIGN_SUPER_TILED, "HALIGN SUPER_TILED");
+    assert_eq!(c0 & texdesc_format(0x1f), texdesc_format(0x11), "TEXTURE_FORMAT_D24X8");
+    assert_eq!(desc_word(&on.desc, texdesc_lod_addr(0)), depth, "level 0 is the depth surface itself");
+    assert_eq!(desc_word(&on.desc, GC_TEXDESC_LINEAR_STRIDE), 64 * 4);
+    assert_eq!(desc_word(&on.desc, GC_TEXDESC_SLICE), 64 * 4 * 64, "a 64x64-padded level");
+
+    let o0 = desc_word(&off.desc, GC_TEXDESC_CONFIG0);
+    assert_eq!((o0 >> 20) & 3, GC_TEX_ADDRESSING_LINEAR, "knob off: the row-linear view");
+    assert_eq!(desc_word(&off.desc, texdesc_lod_addr(0)), depth, "knob off: the same surface");
+}
+
+/// (9) The depth-sample modes that do not sample a super-tiled surface in
+/// place: mode 0 and mode 2 (the raw row-linear bytes) leave it to the CPU
+/// resolve, which reads that layout (`ds_cache::resolve_depth`), and mode 3's
+/// RS copy takes a linear surface only, so it falls back the same way. Each
+/// still draws (no GL error, `draw_depth_only` checks) with the depth pass
+/// super-tiled, and its sampling pass reads the GL core's resolved texels,
+/// not the surface (level 0 elsewhere).
+#[test]
+fn other_depth_sample_modes_fall_back_to_the_cpu_resolve() {
+    use yakogl::vivante::depth_sample::{DEPTH_TPU_OFF, DEPTH_TPU_RAW8888, DEPTH_TPU_RSCOPY};
+    let _g = serial();
+    for mode in [DEPTH_TPU_OFF, DEPTH_TPU_RAW8888, DEPTH_TPU_RSCOPY] {
+        let on = draw_depth_only(64, 64, Some(true), Some(mode), 2);
+        for f in 0..2 {
+            let k = on.depth_kick(f);
+            assert_ne!(reg_at_draw(k, GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_SUPER_TILED, 0, "mode {mode}, frame {f}");
+        }
+        let depth = reg_at_draw(on.depth_kick(1), pe_pipe_depth_addr(0));
+        assert_ne!(
+            desc_word(&on.desc, texdesc_lod_addr(0)),
+            depth,
+            "mode {mode}: the resolved texels, not the surface"
+        );
+    }
+}
+
+/// (10) `ds_cache::depth_only_tiled_ok`, the predicate of the arm: no colour
+/// surface, scale 1, a depth plane, no window plane, no stencil but the depth
+/// object's own. A depth texture (bit 30) qualifies, unlike
+/// `ds_cache::pe_private`, which stays as it was.
+#[test]
+fn the_depth_only_predicate() {
+    use yakogl::backend::GlesDraw;
+    use yakogl::vivante::ds_cache::{depth_only_tiled_ok, pe_private};
+    const TEX: u32 = 1 << 30;
+    const WIN: u32 = 1 << 31;
+    let d = GlesDraw { depth_id: TEX | 5, ..GlesDraw::ZERO };
+    assert!(depth_only_tiled_ok(&d, 1), "a depth texture with no colour target");
+    assert!(!pe_private(&d, 1), "pe_private still refuses a depth texture");
+    assert!(depth_only_tiled_ok(&GlesDraw { depth_id: 5, ..d }, 1), "a depth renderbuffer");
+    assert!(depth_only_tiled_ok(&GlesDraw { stencil_id: TEX | 5, ..d }, 1), "its own stencil");
+    assert!(!depth_only_tiled_ok(&d, 2), "the 4x scratch");
+    assert!(!depth_only_tiled_ok(&GlesDraw { target_gpu: 0x1000, ..d }, 1), "a colour target");
+    assert!(!depth_only_tiled_ok(&GlesDraw { depth_id: 0, ..d }, 1), "no depth");
+    assert!(!depth_only_tiled_ok(&GlesDraw { depth_id: WIN | 1, stencil_id: WIN | 1, ..d }, 1), "the window");
+    assert!(!depth_only_tiled_ok(&GlesDraw { stencil_id: 6, ..d }, 1), "another stencil object");
+}
