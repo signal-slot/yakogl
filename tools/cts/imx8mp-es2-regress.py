@@ -44,7 +44,10 @@ on counts. Per entry:
     missing  no verdict line (or no usable record) for the entry
 The first line names the board(s) of the verdict lines (board.sh imx8mp =
 Verdin i.MX8MP, board.sh x2 = Armadillo-X2); both are read and judged the same
-way, the board does not change any verdict. Last line: 'es2 regress: <n>/29 entries, <w> worse, <m> missing'. Exit 0 only
+way, the board does not change any verdict. The board is taken from every
+verdict line read, also one with no record (record=absent or none, the entry
+then missing), so an X2 run whose lines have no record still names the
+Armadillo-X2. Last line: 'es2 regress: <n>/29 entries, <w> worse, <m> missing'. Exit 0 only
 if all 29 entries are present and none is worse; 1 otherwise; 2 bad input.
 """
 import os
@@ -120,13 +123,17 @@ def check_words(where, w, clean, kname, b):
     return counts(tb, p, f, n, o)
 
 
-def read_text(path, bl=None):
+def read_text(path, bl=None, boards=None):
+    """The entries' counts; BOARDS (a set, if given) collects the board of
+    every verdict line read, with or without a record."""
     bl = bl or {}
     out = {}
     for ln in open(path, errors="replace"):
         m = LINE.search(ln)
         if not m or m.group(3):
             continue
+        if boards is not None:
+            boards.add(BOARDS[m.group(1)])
         rest = m.group(0)
         i = int(m.group(2))
         clean = m.group(4) == "0" and "verdict=done" in rest and \
@@ -153,7 +160,7 @@ def read_text(path, bl=None):
     return out
 
 
-def read_path(p, bl=None):
+def read_path(p, bl=None, boards=None):
     if os.path.isdir(p):
         for n in ("README.md", "verdicts.txt", "results.tsv"):
             if os.path.isfile(os.path.join(p, n)):
@@ -161,7 +168,15 @@ def read_path(p, bl=None):
                 break
         else:
             raise OSError("no README.md, verdicts.txt or results.tsv in " + p)
-    return read_tsv(p) if p.endswith(".tsv") else read_text(p, bl)
+    return read_tsv(p) if p.endswith(".tsv") else read_text(p, bl, boards)
+
+
+def board_names(got, boards):
+    """The header's board name(s): those of the records, and those of the
+    verdict lines without a record (board.sh x2 = Armadillo-X2)."""
+    names = sorted(set(boards) | {r["board"] for r in got.values()
+                                  if "board" in r})
+    return ", ".join(names) if names else "not named by the records"
 
 
 def bad(c):
@@ -186,9 +201,9 @@ def main(argv):
         return 2
     try:
         bl = read_tsv(base)
-        got = {}
+        got, boards = {}, set()
         for p in args:
-            got.update(read_path(p, bl))
+            got.update(read_path(p, bl, boards))
     except (OSError, ValueError) as e:
         print("es2 regress: " + str(e), file=sys.stderr)
         return 2
@@ -196,9 +211,8 @@ def main(argv):
         print("es2 regress: baseline has %d entries, not 29" % len(bl),
               file=sys.stderr)
         return 2
-    names = sorted({r["board"] for r in got.values() if "board" in r})
     print("es2 regress: board %s (baseline: Verdin i.MX8MP stage 1)" %
-          (", ".join(names) if names else "not named by the records"))
+          board_names(got, boards))
     n = w = m = 0
     for i in sorted(bl):
         b, r = bl[i], got.get(i)

@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # imx8mp-es2-summary-selftest.sh - selftest of imx8mp-es2-summary.py: the real baseline (exit 0), synthetic verdict lines
 # of board.sh imx8mp (Verdin) and board.sh x2 (Armadillo-X2, fake data): the board named in the header, the X2 line
-# only for an X2 record, mixed boards, one entry missing (exit 1) and a bad path (exit 2). Files go under $TMPDIR.
+# for an X2 record or an X2 line with no record, mixed boards, one entry missing (exit 1) and a bad path (exit 2).
+# Files go under $TMPDIR.
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-es2-summary-selftest.sh
 set -u
@@ -67,6 +68,20 @@ gen "$T/a.md" 0 14 imx8mp
 gen "$T/b.md" 15 28 x2
 expect mixed 0 'board Armadillo-X2, Verdin i.MX8MP' "$T/a.md" "$T/b.md"
 expect missing 1 'es2 summary: 15/29 entries' "$T/a.md"
+# board.sh x2 lines with no record (record=absent or none, made-up values): the Armadillo-X2 named from the verdict
+# line itself and the X2 line printed, never 'board not named by the records'
+printf '%s\n' 'board.sh x2 e00 rc=4 verdict=no_record boot=uboot-mmc row resets=absent record=absent back_after=60s' \
+    'board.sh x2 e01 rc=3 verdict=hang boot=uboot-mmc row back_after=90s' > "$T/x2none.md"
+expect x2-no-record 1 '^es2 summary: board Armadillo-X2 (baseline' "$T/x2none.md"
+expect x2-no-record-line 1 'es2 summary: measured on the Armadillo-X2' "$T/x2none.md"
+expect x2-no-record-count 1 'es2 summary: 0/29 entries' "$T/x2none.md"
+out=$(python3 -I "$TOOL" "$T/x2none.md" 2>&1 | grep -c 'not named by the records')
+[ "$out" = 0 ] && echo "ok   x2-no-record-not-unnamed" || { echo "FAIL x2-no-record-not-unnamed"; fails=$((fails + 1)); }
+sed 's/^board.sh x2 /board.sh imx8mp /' "$T/x2none.md" > "$T/vnone.md"
+expect verdin-no-record 1 '^es2 summary: board Verdin i.MX8MP (baseline' "$T/vnone.md"
+out=$(python3 -I "$TOOL" "$T/vnone.md" | grep -c 'measured on the Armadillo-X2')
+[ "$out" = 0 ] && echo "ok   verdin-no-record-no-x2-line" || { echo "FAIL verdin-no-record-no-x2-line"; fails=$((fails + 1)); }
+expect x2-no-record-mixed 1 'board Armadillo-X2, Verdin i.MX8MP' "$T/a.md" "$T/x2none.md"
 expect bad-path 2 'es2 summary:' "$T/nonexistent"
 expect help 2 'baseline' --help
 
