@@ -2578,6 +2578,10 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_msaa_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_msaa_pvr
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_gc.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_gc
+# 4x FBOs at dEQP sizes (119x131, 40x40) on the GC7000UL: needs msaa-fbo (the
+# file has no other variant).
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc_pad.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_pad
 # The remaining multisample test files (stand-in GL core, store, hw words, read errors):
 step "test    $V3D_CONFIG (tests/es3_msaa_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_v3d

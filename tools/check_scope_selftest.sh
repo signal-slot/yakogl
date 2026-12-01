@@ -672,6 +672,10 @@ expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out
 want src/gl/msaa.rs all
 want src/msaa_store.rs all
 want src/msaa_hw/gc.rs all
+out=$(plan tests/es3_msaa_gc_pad.rs)
+expect "msaa: es3_msaa_gc_pad reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
+out=$(plan src/msaa_hw/gc.rs)
+expect "msaa: msaa_hw/gc.rs reaches the es3_msaa_gc_pad row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
 out=$(plan tests/es3_msaa_v3d.rs)
 expect "msaa: es3_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_v3d.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_blitmask.rs)
