@@ -185,6 +185,10 @@ want tools/mali/testdata/deqp_colourpair_ck_lane.expect.json mali
 want tests/mali_deqp_arithres.rs "mali treekey"
 want tests/mali_deqp_varyres.rs "mali treekey"
 want tests/mali_deqp_vsunif3.rs "mali treekey"
+want tests/mali_deqp_algrewrite.rs "mali treekey"
+want tests/mali_deqp_fsunires.rs "mali treekey"
+want tests/mali_deqp_intvalvs.rs "mali treekey"
+want tests/mali_deqp_uniarr_dyn.rs "mali treekey"
 want tests/mali_glmark2_corpus.rs "mali treekey"
 want src/mali/genxml/v10.rs "mali treekey"
 want src/shaderc/online/mali/mod.rs "mali treekey"
@@ -340,6 +344,8 @@ expect "mali: a plan-402 reference reaches the same row" '^plan  test    host-te
 # check rows: a residue deqp test and the glmark2 corpus reach their rows
 out=$(plan tests/mali_deqp_cfdead.rs)
 expect "mali: a residue deqp test reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_\{arithres,' "$out"
+out=$(plan tests/mali_deqp_intvalvs.rs)
+expect "mali: a later deqp test reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_\{algrewrite,fsunires,intvalvs,uniarr_dyn\}\.rs\)' "$out"
 out=$(plan tests/mali_glmark2_corpus.rs)
 expect "mali: the glmark2 compile corpus row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_glmark2_corpus\.rs\)' "$out"
 # A harness script runs in the row that calls it: tools/hostharness/glmark2/run.sh

@@ -37,8 +37,10 @@ const LOWERED: &[&str] = &[];
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message: all of them
-/// the vertex shader's, from `nir.rs` `vs_chain_step`.
+/// Every ignored reference with its whole `MaliError` message: the vertex
+/// shader's, from `nir.rs` `vs_chain_step`, except `rnd75`, whose vertex
+/// shader a later lowering took and whose refusal is now the fragment
+/// shader's ([`TEXT_FRAGCOLOR_LANE`]).
 const REFUSED: &[(&str, &str)] = &[
     ("bb_ais8", TEXT_INT),
     ("bb_nsa9", TEXT_INT),
@@ -52,7 +54,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("multi_nsa27", TEXT_INT),
     ("rnd64", TEXT_INT),
     ("rnd71", TEXT_INT),
-    ("rnd75", TEXT_INT),
+    ("rnd75", TEXT_FRAGCOLOR_LANE),
     ("rnd76", TEXT_INT),
     ("rnd82", TEXT_INT),
     ("rnd90", TEXT_INT),
@@ -63,6 +65,8 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+const TEXT_FRAGCOLOR_LANE: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `vs.varying` region (Mesa's varying
 /// program, the one that holds the product of compares).
