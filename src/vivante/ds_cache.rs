@@ -429,7 +429,7 @@ pub fn select_in(
                     e.planes[p] = Plane::UNDEFINED;
                 }
             }
-            let _ = c.parked.take(pk);
+            let _ = take_parked(&mut c.parked, pk);
             continue;
         }
         if c.entries[slot].as_ref().is_some_and(|e| e.planes[p] != Plane::UNDEFINED) {
@@ -454,7 +454,8 @@ pub fn select_in(
                 }
                 from
             }
-            None => match c.parked.take(pk) {
+            /* parked at any scale: the clear is restored at this surface's */
+            None => match take_parked(&mut c.parked, pk) {
                 Some([parked, _]) => {
                     restore[p] = parked.cleared_value();
                     parked
@@ -700,6 +701,43 @@ fn convert_plane(
     Ok(())
 }
 
+/// The planes parked for `pk` at any scale, removed from the table: a clear
+/// value parked from a 1x surface is the same value in a 4x one (and the
+/// other way), restored by a clear of the surface it is selected into.
+fn take_parked(parked: &mut Parked<PlaneKey, Plane, PARKED>, pk: PlaneKey) -> Option<[Plane; 2]> {
+    let k = parked.iter().find(|q| same_plane(Some(q.key), pk))?.key;
+    parked.take(k)
+}
+
+/// Can the CPU write a plane of a surface at `scale` in `layout`? Scale 1
+/// `Linear` or `SuperTiled`; scale 2 (a 4x FBO) `Linear` only.
+fn cpu_writable(scale: u32, layout: Layout) -> bool {
+    matches!((scale, layout), (1, Layout::Linear | Layout::SuperTiled) | (2, Layout::Linear))
+}
+
+/// Put `v` (plane bits only, `mask`) into pixel (`x`, `y`) of a surface of
+/// `stride` bytes a row in `l` at `scale`: at scale 1 the word at its
+/// `layout::offset`; at scale 2 (`Linear`) every word of its 2x2 block, all
+/// four samples, the broadcast [`convert_plane`] makes going 1 to 2. The
+/// other plane's bits are kept; a word past `px` is left alone.
+fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, mask: u32, v: u32) {
+    let mut put = |at: usize| {
+        let Some(word) = px.get_mut(at..at + 4) else { return };
+        let old = u32::from_ne_bytes([word[0], word[1], word[2], word[3]]);
+        word.copy_from_slice(&((old & !mask) | (v & mask)).to_ne_bytes());
+    };
+    if scale == 1 {
+        put(layout::offset(l, x, y, 4, stride));
+        return;
+    }
+    let (s, stride) = (scale as usize, stride as usize);
+    for dy in 0..s {
+        for dx in 0..s {
+            put((y as usize * s + dy) * stride + (x as usize * s + dx) * 4);
+        }
+    }
+}
+
 /// Make texels `t` the depth plane of surface `slot` (a draw's
 /// `GlesDraw::depth_texels`: the CPU wrote the depth texture since the
 /// plane matched it), the reverse of [`resolve_depth`]: each word's bits
@@ -711,9 +749,11 @@ fn convert_plane(
 /// this is a guard). No tile status (TS mode 0): the pixel engine reads
 /// memory, so the next draw tests against the texels.
 ///
-/// `Err(-ENOTSUP)`, named once in the log, for a 4x surface (scale 2, a
-/// depth texture is single-sampled) or one with no CPU view: the draw is
-/// refused rather than tested against depth the texels no longer hold.
+/// A 4x surface (scale 2, `Linear`) takes texel (x, y) in all four words of
+/// pixel (x, y)'s 2x2 block (`put_pixel`): every sample holds it.
+/// `Err(-ENOTSUP)`, named once in the log, for a 4x `SuperTiled` surface or
+/// one with no CPU view: the draw is refused rather than tested against
+/// depth the texels no longer hold.
 ///
 /// A `SuperTiled` surface (W12a groundwork) takes each texel at its place
 /// there (`layout::offset`, the offsets `depth_format::write_super_tiled`
@@ -751,7 +791,7 @@ fn seed_depth(
     let bytes = e.stride as usize * e.rows as usize;
     // SAFETY: a live allocation of this cache, guard + stride * rows + guard
     // bytes, which no kick uses (waited for above).
-    let all = if scale == 1 { unsafe { e.mem.bytes_mut() } } else { None };
+    let all = if cpu_writable(scale, e.layout) { unsafe { e.mem.bytes_mut() } } else { None };
     let Some(px) = all.and_then(|a| a.get_mut(guard..guard + bytes)) else {
         crate::glog_once!(
             "vivante: draw refused: the depth the CPU wrote into object 0x{:x} cannot go into its surface \
@@ -764,6 +804,19 @@ fn seed_depth(
     // SAFETY: the whole CPU mapping.
     unsafe { osal::cache_invd(e.mem.cpu, e.mem.size) };
     let stride = e.stride as usize;
+    if scale == 2 {
+        /* every sample of a pixel takes its texel */
+        let (cols, rows) = ((t.w as usize).min(stride / 8), (t.h as usize).min(e.rows as usize / 2));
+        for y in 0..rows as u32 {
+            for x in 0..cols as u32 {
+                put_pixel(px, e.layout, e.stride, 2, x, y, PLANE_MASK[DEPTH], t.unorm24(x, y) << 8);
+            }
+        }
+        // SAFETY: as above.
+        unsafe { osal::cache_flush(e.mem.cpu, e.mem.size) };
+        e.planes[DEPTH] = Plane::LIVE;
+        return Ok(());
+    }
     let (cols, rows) = ((t.w as usize).min(stride / 4), (t.h as usize).min(e.rows as usize));
     if e.layout == Layout::SuperTiled {
         for y in 0..rows as u32 {
@@ -1005,7 +1058,9 @@ pub unsafe fn resolve_plane(
 /// the row stride, or at its `layout::offset` in a `SuperTiled` surface. A
 /// depth element becomes bits 31..8 of the word
 /// ([`ds_retention::depth_unorm24`]), a stencil one bits 7..0; the other
-/// plane's bits are kept ([`PLANE_MASK`]).
+/// plane's bits are kept ([`PLANE_MASK`]). A 4x surface (scale 2, `Linear`)
+/// takes each element in all four words of its pixel's 2x2 block, every
+/// sample (`put_pixel`); `x`, `y`, `w` and `h` are in pixels there too.
 ///
 /// The plane is found as [`resolve_plane`] finds it: the surface where it is
 /// not Undefined. A plane that holds a whole clear's value only is first
@@ -1020,9 +1075,10 @@ pub unsafe fn resolve_plane(
 /// Cleared in a surface), 1 when no surface holds it (Undefined: never
 /// drawn, or its contents gone; also a clear value parked when its surface
 /// went to another pair, which has no surface to write into). The answers
-/// in full: 0 written; 1 as the probe's; `-ENOTSUP` for a 4x surface (scale
-/// 2: ES 3.0 forbids a multisample blit destination) or a layout with no
-/// CPU writing; `-EINVAL` for a plane other than the two, a null `src`,
+/// in full: 0 written; 1 as the probe's; `-ENOTSUP` for a scale and layout
+/// with no CPU writing (a 4x `SuperTiled` surface, or any scale but 1 and
+/// 2; ES 3.0 forbids a multisample blit destination, so the GL core's blit
+/// does not ask for a 4x one); `-EINVAL` for a plane other than the two, a null `src`,
 /// `w > pitch` or a rectangle past the surface; a failed `finish`'s code.
 ///
 /// # Safety
@@ -1055,15 +1111,15 @@ pub unsafe fn write_plane(
         return 1;
     };
     let Some(e) = c.entries[slot].as_ref() else { return 1 };
-    if e.key.scale != 1 {
+    let scale = e.key.scale;
+    if !cpu_writable(scale, e.layout) {
         crate::glog_once!(
-            "vivante: a depth/stencil write into the 4x plane of object 0x{:x} is refused (a multisample blit \
-             destination)",
-            id
+            "vivante: a depth/stencil write into the plane of object 0x{:x} is refused: no CPU writing of a \
+             scale {} {:?} surface",
+            id,
+            scale,
+            e.layout
         );
-        return -crate::util::ENOTSUP;
-    }
-    if !matches!(e.layout, Layout::Linear | Layout::SuperTiled) {
         return -crate::util::ENOTSUP;
     }
     if w == 0 || h == 0 {
@@ -1072,7 +1128,9 @@ pub unsafe fn write_plane(
     if src.is_null() || w > pitch {
         return -crate::util::EINVAL;
     }
-    if x as u64 + w as u64 > (e.stride / 4) as u64 || y as u64 + h as u64 > e.rows as u64 {
+    /* the rectangle is in pixels: a 4x surface has `scale` words a pixel
+     * on each axis */
+    if x as u64 + w as u64 > (e.stride / 4 / scale) as u64 || y as u64 + h as u64 > (e.rows / scale) as u64 {
         return -crate::util::EINVAL;
     }
     if e.used_by != 0 && pending(e.used_by) {
@@ -1113,10 +1171,7 @@ pub unsafe fn write_plane(
                     u32::from((src as *const u8).add(at).read())
                 }
             });
-            let o = layout::offset(l, x + col, y + r, 4, stride);
-            let Some(word) = px.get_mut(o..o + 4) else { continue };
-            let old = u32::from_ne_bytes([word[0], word[1], word[2], word[3]]);
-            word.copy_from_slice(&((old & !mask) | v).to_ne_bytes());
+            put_pixel(px, l, stride, scale, x + col, y + r, mask, v);
         }
     }
     // SAFETY: as above.
