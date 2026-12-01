@@ -475,9 +475,22 @@ both now byte-equal and un-ignored:
 
 No other byte-compare moved: every `tests/mali_deqp_*.rs` and
 `mali_glmark2_corpus` pass, and the glmark2 fixture is unchanged.
-`init_bvec4`, `init_ivec4` and `init_multi` still stop at `Arith`, and
+`init_bvec4`, `init_ivec4` and `init_multi` still stopped at `Arith`
+there (since lifted by plan #387's VA1, see below), and
 `init_mat4`, `init_struct_mat` and `init_nested_mat` at `UniformArray`
-(pins unchanged). `struct` and `api_float` of this family are as
+(pins unchanged).
+
+**Later: `init_bvec4`, `init_ivec4`, `init_multi` (plan #387 VA1,
+00ec223e).** All three are byte-equal and un-ignored in
+`tests/mali_deqp_vsuarr.rs`. The shape is a vector `==` against zero over
+every element of an int or bool vector array. nir.rs `vs_reduce` cuts it
+from the last lane first, as Mesa's lower_reduction does: one `umax` chain
+and one `ieq(…, 0)` for ints, one `ior` chain negated once for bools.
+nir.rs `vs_mask_tree` joins the products of the compare results in the
+order of Mesa's select nest. `docs/notes/mali-vsuarr-lowering.md` section 6
+has the details. spike-vsuarr-rest2's narrower patch for the same cases
+was not needed. `deqp_vsuniarr2_ivec3_part`'s vertex shader compiles; it is
+pinned in `DIFFERS` because its fragment shader still differs. `struct` and `api_float` of this family are as
 section 10 left them.
 
 ## 12. What landed (lower-uniarray-rest)
