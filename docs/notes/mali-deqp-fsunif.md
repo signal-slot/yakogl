@@ -2,9 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the mediump fragment-shader uniform refusal at 8ff01055, its shapes and Mesa 26.2.1 references
 
-**Status: study, one shape lowered** (plan #402, items `ref-fsunif` and
-`lower-fsunif`; issue #20). `lower-fsunif` made `struct_basic` byte-equal
-(section 6); the other references stay refused. The references are `tools/mali/testdata/deqp_fsunif_*`, and
+**Status: study, four shapes lowered** (plan #402, items `ref-fsunif`,
+`lower-fsunif` and `lower-fsunif-rest`; issue #20). `lower-fsunif` made
+`struct_basic` byte-equal (section 6), `lower-fsunif-rest` `arr_bvec4`,
+`arr_ivec4` and `struct_int_ivec4` (section 7); `arr_mat4`,
+`mat4_add_float` and `mat2_mul_mat2` stay refused. The references are `tools/mali/testdata/deqp_fsunif_*`, and
 `tests/mali_deqp_fsunif.rs` pins them. Measured HOST-ONLY at the integration
 tip **`7462e3d5c5a5`** (2026-11-25). Nothing in this note was checked on the
 NanoPC-T6. Mesa paths are relative to `src/` of the 26.2.1 tree.
@@ -166,3 +168,66 @@ the NanoPC-T6.
   the `bool_colour`/`int_colour16` routes) did not move: `Leaf::WideInt`
   covers a word beside an int's float, not that pair.
 - No glmark2 verdict moved (`mali_glmark2_corpus` passes unchanged).
+
+## 7. Lowered (`lower-fsunif-rest`, HOST-ONLY)
+
+Measured HOST-ONLY on the tip `7024bcc1` and nothing more; not checked on
+the NanoPC-T6. The change is proto-fsunif-rest's, as rechecked on top of
+lower-fsint (proto-fsunif-rest-fsint), rebased onto that tip.
+
+- **`arr_bvec4`, `arr_ivec4` and `struct_int_ivec4` are byte-equal** and in
+  `MATCHED`. `UboLayout::fs16` already laid their rows at this tip; what
+  refused them was the colour (`a gl_FragColor lane other than ..`).
+  The lowering, in `src/shaderc/online/mali/nir_fs.rs`:
+  - `Fs::bool_product`: `result *= compare(..)` over 32-bit booleans'
+    floats is the float of one `iand` tree of their masks
+    (nir_opt_algebraic.py:1679), the leaves in source order, each range's
+    later half the first operand (three leaves `iand(iand(m2, m1), m0)`,
+    eight the balanced tree of `struct_int_ivec4`). `bool_chain` keeps each
+    product's two factors so that a longer product finds its leaves.
+  - `Fs::lane_select_product`: before the link folds `v_vtxOut`, a
+    boolean's float times the varying's lane is a 32-bit select of the lane
+    (`bcsel(m, lane, 0.0)`), narrowed at the store (`bool_colour`,
+    `select_highp`'s `store_select`).
+  - De Morgan in the mask op: `iand(inot(a), inot(b))` is
+    `inot(ior(a, b))` (`arr_bvec4`'s two false lanes, `LSHIFT_OR.i32` then
+    `.not`); `bool_colour` takes the walk's `bcsel(m, 0.0, 1.0)` that the
+    folded `b2f(inot(m))` becomes.
+  - `ieq(b, true|false)` is no longer folded to `b`/`inot(b)` when `b` is
+    an int uniform's word: an int compared with 0 or -1 is no boolean
+    (`arr_ivec4`'s `u_var[2].y == -1`, `ICMP_OR.u32.eq.m1 r2, u6.w1,
+    0xFFFFFFFF`). Before, the tip folded it as a boolean: a miscompile for
+    the cases that reached the colour.
+  - `glsl.rs` `read_ladder`: one compare between two constants is a `?:`,
+    not an array's read (`struct_int_ivec4`'s `ICMP_OR.u32.eq.m1 r4, u2.w0,
+    0x0`). This works around the heuristic; marking array-index ladders in
+    `lower.rs` would be the real fix.
+  - `uniform_extent` takes a fragment shader's matrix array (its columns in
+    a row), so `arr_mat4` reaches the colour (still refused there).
+- **Pins moved in the same commit** (HOST-ONLY, all from refused unless
+  said): byte-equal: fclane `bcast_compare_bool`, `bcast_compare_int`;
+  fclane2 `struct_basic_int`; intval4 `uapi_{bool,bvec2,bvec3,int,ivec2,ivec3,ivec4}_fs`,
+  `uni_bool_and_or_fs`; intval5 `c_bool3`, `c_bool_not`, `c_bvec2`,
+  `c_bvec3`, `c_bvec4`, `c_int3`, `c_int_k`, `c_int_lt`, `c_int_two`,
+  `c_ivec4`; unif2 `fs_bool_uniform`, `fs_int_uniform`; audit
+  `m1_cexpr_greaterthan_ivec2_vs` (it differed). Compiling with other
+  words (`DIFFERS`): fsunif3 `random_93`; fclane2 `struct_basic_bool`;
+  intval4 `uapi_bvec4_fs`; unif2 `arr_bool_array`, `arr_int_array`,
+  `vs_bool_uniform`, `vs_struct_uniform`; vsuniarr2 `ivec3_part`; arith
+  `uniform_api_bool_compare_vs_none`. unif2 `fs_struct_uniform` now stops
+  at the struct-member guard (`mod.rs` `reads_member_words_apart`,
+  `FsUniform`).
+- **Not Mesa's form yet:** the varying's select. Mesa narrows the varying
+  first (`FADD.f32 r0.h0`) and selects with `MUX.v2i16 r0, 0x0,
+  r0^.h00, mask.h00`; ours is `CSEL.u32` of the 32-bit lane, then `FADD.f32
+  .h0`. It is behind the unif2/arith `DIFFERS` above (`arr_int_array`
+  also orders its `ICMP_OR`/`ICMP_AND` pair differently).
+- **Still refused**, by site (nir_fs.rs, this tree): `mat4_add_float` and
+  `mat2_mul_mat2` at `vectorise`'s fp16 uniform-halves arms (halves that
+  are not an aligned pair; `mat2_mul_mat2` also needs `bi_opt_reorder_push`'s
+  slots), `FsUniform`; `arr_mat4` at the colour (`ColourForm`, the
+  matrix-array pair shape).
+- No glmark2 verdict moved (`mali_glmark2_corpus`: 57 of 69 shaders
+  compiled, 24 of 33 scenes compile-clean, unchanged);
+  `tools/mali/corpus-verdicts.txt`'s `uniidx.frag` line moves to the
+  run-time-index text (`the_corpus_verdicts_are_pinned`).

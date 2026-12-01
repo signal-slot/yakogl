@@ -108,8 +108,12 @@ const LOWERED: &[&str] = &[
     "constexpr_fexp2_fs_highp",
 ];
 
-/// The references that compile with other words than Mesa's. None yet.
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's:
+/// `uniform_api_bool_compare_vs_none`, a 32-bit boolean's float times a
+/// varying's lane since plan #402 lower-fsunif-rest (ours a 32-bit
+/// `CSEL.u32` narrowed at the store, Mesa's the narrowed lane in one
+/// `MUX.v2i16`).
+const DIFFERS: &[&str] = &["uniform_api_bool_compare_vs_none"];
 
 /// `MaliError::Arithmetic`.
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
@@ -365,7 +369,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* uniform_api.bool_compare vs none: 179 cases of uniform_api.value.assigned.by_pointer.get_uniform.basic.bvec2_api_float_both */
     /* its vertex bvec2 compare since plan #377 spike-uniform-rest3; the
      * fragment broadcast colour next */
-    ("uniform_api_bool_compare_vs_none", FORM),
 ];
 
 #[test]
@@ -1178,7 +1181,7 @@ fn random_storeoutput_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: arith (uniform_api.bool_compare, vs, none; 179 cases)"]
+#[ignore = "differs: compiles with other words than Mesa's (uniform_api.bool_compare, vs, none; 179 cases); pinned by refusals_pinned"]
 fn uniform_api_bool_compare_vs_none() {
     mali_ref::assert_matches("deqp_arith_uniform_api_bool_compare_vs_none");
 }

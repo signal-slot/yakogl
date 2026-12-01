@@ -27,31 +27,32 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_intval4_` prefix.
-const LOWERED: &[&str] =
-    &["and_icmp_fs", "bvec2_of_ivec2_fs", "bvec3_cmp_fs", "logical_or_fs", "ne_int_fs", "ne_ivec2_fs", "not_eq_int_fs"];
+const LOWERED: &[&str] = &[
+    "and_icmp_fs",
+    "bvec2_of_ivec2_fs",
+    "bvec3_cmp_fs",
+    "logical_or_fs",
+    "ne_int_fs",
+    "ne_ivec2_fs",
+    "not_eq_int_fs",
+    "uapi_bool_fs",
+    "uapi_bvec2_fs",
+    "uapi_bvec3_fs",
+    "uapi_int_fs",
+    "uapi_ivec2_fs",
+    "uapi_ivec3_fs",
+    "uapi_ivec4_fs",
+    "uni_bool_and_or_fs",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["uapi_bvec4_fs"];
 
 const TEXT0: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-const TEXT1: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TEXT3: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("bvec4_cmp_fs", TEXT0),
-    ("sel_int_fs", TEXT3),
-    ("sel_ivec2_fs", TEXT3),
-    ("uapi_bool_fs", TEXT1),
-    ("uapi_bvec2_fs", TEXT1),
-    ("uapi_bvec3_fs", TEXT1),
-    ("uapi_bvec4_fs", TEXT1),
-    ("uapi_int_fs", TEXT1),
-    ("uapi_ivec2_fs", TEXT1),
-    ("uapi_ivec3_fs", TEXT1),
-    ("uapi_ivec4_fs", TEXT1),
-    ("uni_bool_and_or_fs", TEXT1),
-];
+const REFUSED: &[(&str, &str)] = &[("bvec4_cmp_fs", TEXT0), ("sel_int_fs", TEXT3), ("sel_ivec2_fs", TEXT3)];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -142,63 +143,55 @@ fn sel_ivec2_fs() {
 
 /// `uniform_api` `compare_bool` harness of a scalar `u_var` of type bool (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_bool_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_bool_fs");
 }
 
 /// `uniform_api` `compare_bvec2` harness of a scalar `u_var` of type bvec2 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_bvec2_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_bvec2_fs");
 }
 
 /// `uniform_api` `compare_bvec3` harness of a scalar `u_var` of type bvec3 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_bvec3_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_bvec3_fs");
 }
 
 /// `uniform_api` `compare_bvec4` harness of a scalar `u_var` of type bvec4 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs: compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn uapi_bvec4_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_bvec4_fs");
 }
 
 /// `uniform_api` `compare_int` harness of a scalar `u_var` of type int (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_int_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_int_fs");
 }
 
 /// `uniform_api` `compare_ivec2` harness of a scalar `u_var` of type ivec2 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_ivec2_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_ivec2_fs");
 }
 
 /// `uniform_api` `compare_ivec3` harness of a scalar `u_var` of type ivec3 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_ivec3_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_ivec3_fs");
 }
 
 /// `uniform_api` `compare_ivec4` harness of a scalar `u_var` of type ivec4 (fragment stage).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uapi_ivec4_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_ivec4_fs");
 }
 
 /// `uniform bool u_a, u_b`: `u_a && u_b`, `u_a || u_b`, `u_a != u_b` (a hand-written shape, no dEQP case).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn uni_bool_and_or_fs() {
     mali_ref::assert_matches("deqp_intval4_uni_bool_and_or_fs");
 }

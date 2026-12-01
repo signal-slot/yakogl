@@ -71,8 +71,13 @@ const REFUSED: &[(&str, &str)] = &[
     ("random_62", COLOUR_LANE),
     ("random_80", COLOUR_LANE),
     ("random_81", TOO_LARGE),
-    ("random_93", COLOUR_LANE),
 ];
+
+/// The references that compile but differ from their reference (plan #402
+/// item lower-fsunif-rest): `random_93`, Mesa's `ivec3 == ivec3(0)` one
+/// `CSEL.u32.gt` umax chain and the `bvec`s' all-false compares one
+/// `LSHIFT_OR` chain across leaves.
+const DIFFERS: &[&str] = &["random_93"];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -96,13 +101,23 @@ fn refusals_pinned() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_fsunif3_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
+    let mut changed: Vec<String> = REFUSED
         .iter()
         .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif3_{name}"), text))
         .collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_fsunif3_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                changed.push(format!("{name}: now byte-equal; move it to MATCHED"))
+            }
+            Ok(_) => {}
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
@@ -167,7 +182,7 @@ fn random_81() {
 /// `uniform_api.random.93`: a `bvec4[2]`, an `ivec3`, a struct of `bvec2`,
 /// `samplerCube` and `bvec4`; every uniform word is 0 (`--zero-uniforms`).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a bvec4 array, a struct with a sampler; its rows are laid, unifmp U1)"]
+#[ignore = "differs: Mesa's umax chain for `ivec3 == ivec3(0)` and one LSHIFT_OR chain across leaves; pinned by refusals_pinned"]
 fn random_93() {
     mali_ref::assert_matches("deqp_fsunif3_random_93");
 }

@@ -42,12 +42,6 @@ mod mali_ref;
 
 /// The refusal, without the `Valhall: ` prefix.
 const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
-/// `ivec3_part`: its vertex shader compiles since plan #387 mali-train-3b
-/// (nir.rs `vs_reduce`'s `ivec3 == ivec3(0)`; the vertex words are Mesa's,
-/// measured with the reference's own vertex shader beside a fragment shader
-/// that reads the varying alone); the refusal left is its fragment
-/// shader's.
-const FRAG_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 /// `bvec3_part`: `compare_vec3`'s product of three compares beside two
 /// `compare_bvec3` in one product chain, which nir.rs `vs_chain_step`
 /// refuses (the product is one condition in a later run of Mesa's passes;
@@ -59,13 +53,19 @@ const INT_VALUE: &str = "an integer or boolean value is not lowered yet";
 /// `matrix_array`).
 const MATCHED: &[&str] = &["mat3_part"];
 
+/// The references that compile with other words than Mesa's: `ivec3_part`,
+/// its vertex shader compiling since plan #387 mali-train-3b (nir.rs
+/// `vs_reduce`'s `ivec3 == ivec3(0)`), its fragment colour since plan #402
+/// lower-fsunif-rest (nir_fs.rs `Fs::bool_product`), which compares the
+/// uniform words before Mesa's first `LD_VAR_BUF_IMM`.
+const DIFFERS: &[&str] = &["ivec3_part"];
+
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("struct_mat4_arr", UNIFORM_ARRAY),
     ("mat2_struct", INT_VALUE),
     ("mat4_mixed", INT_VALUE),
     ("struct_vec3_mat2", UNIFORM_ARRAY),
-    ("ivec3_part", FRAG_LANE),
     ("bvec3_part", INT_VALUE),
     ("struct_nested", INT_VALUE),
 ];
@@ -82,13 +82,23 @@ fn refusals_pinned() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsuniarr2_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
+    let mut changed: Vec<String> = REFUSED
         .iter()
         .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsuniarr2_{name}"), text))
         .collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_vsuniarr2_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                changed.push(format!("{name}: now byte-equal; move it to MATCHED"))
+            }
+            Ok(_) => {}
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
@@ -128,7 +138,7 @@ fn struct_vec3_mat2() {
 
 /// `uniform mediump ivec3 u_var0[2]`: `u_var0[1]` is read.
 #[test]
-#[ignore = "refused: a gl_FragColor lane (the fragment shader's; the vertex shader compiles)"]
+#[ignore = "differs: the fragment shader compares the uniform words before Mesa's LD_VAR_BUF_IMM; pinned by refusals_pinned"]
 fn ivec3_part() {
     mali_ref::assert_matches("deqp_vsuniarr2_ivec3_part");
 }

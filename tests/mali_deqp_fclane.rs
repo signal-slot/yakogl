@@ -30,6 +30,10 @@ mod mali_ref;
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fclane_` prefix: each has a byte-compare test below.
 const LOWERED: &[&str] = &[
+    /* plan #402 lower-fsunif-rest: a product of compares of int and bool
+     * uniforms, one `iand` tree (nir_fs.rs `Fs::bool_product`) */
+    "bcast_compare_bool",
+    "bcast_compare_int",
     "mat_cols_sum",
     "mat_elem_pairs",
     "mat_vec_lanes",
@@ -60,9 +64,7 @@ const ARITHMETIC: &str = "Valhall: arithmetic other than +, -, * and a dot or ma
 /// text, as the note's section 5 says).
 const REFUSED: &[(&str, &str)] = &[
     ("bcast_compare_array", COLOUR_FORM),
-    ("bcast_compare_bool", COLOUR_FORM),
     ("bcast_compare_float", COLOUR_FORM),
-    ("bcast_compare_int", COLOUR_FORM),
     ("bcast_const", COLOUR_FORM),
     ("mat4_swz_sum", ARITH_CONSTANT),
     ("op_pair_other", COLOUR_FORM),
@@ -78,7 +80,6 @@ fn bcast_compare_array() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn bcast_compare_bool() {
     mali_ref::assert_matches("deqp_fclane_bcast_compare_bool");
 }
@@ -90,7 +91,6 @@ fn bcast_compare_float() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn bcast_compare_int() {
     mali_ref::assert_matches("deqp_fclane_bcast_compare_int");
 }

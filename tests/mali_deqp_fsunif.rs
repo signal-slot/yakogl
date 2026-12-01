@@ -56,18 +56,16 @@ const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, 
 /// a shader whose floats are all highp, since a matrix local is not
 /// grafted (plan #387 item fclane-lower-1, nir_fs.rs `grafted_locals`);
 /// `struct_basic`, an fp32 struct word beside an int member's float as one
-/// colour word (plan #402 item lower-fsunif, nir_fs.rs `Leaf::WideInt`).
-const MATCHED: &[&str] = &["highp_mat4_add_float", "struct_basic"];
+/// colour word (plan #402 item lower-fsunif, nir_fs.rs `Leaf::WideInt`);
+/// `arr_bvec4`, `arr_ivec4`, `struct_int_ivec4`, the int and bool arrays'
+/// words laid out by `UboLayout::fs16` and the product of their compares
+/// one `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
+/// `Fs::bool_product`).
+const MATCHED: &[&str] = &["arr_bvec4", "arr_ivec4", "highp_mat4_add_float", "struct_basic", "struct_int_ivec4"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("arr_bvec4", COLOUR_LANE),
-    ("arr_ivec4", COLOUR_LANE),
-    ("arr_mat4", COLOUR_LANE),
-    ("struct_int_ivec4", COLOUR_LANE),
-    ("mat4_add_float", FS_UNIFORM),
-    ("mat2_mul_mat2", FS_UNIFORM),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("arr_mat4", COLOUR_LANE), ("mat4_add_float", FS_UNIFORM), ("mat2_mul_mat2", FS_UNIFORM)];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -109,7 +107,6 @@ fn refusals_pinned() {
 /// conversion: the one float is the `MUX.v2i16` of the mask between
 /// `0x3c00` and 0.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a bvec4 array; its rows are laid, unifmp U1)"]
 fn arr_bvec4() {
     mali_ref::assert_matches("deqp_fsunif_arr_bvec4");
 }
@@ -117,7 +114,6 @@ fn arr_bvec4() {
 /// Twelve 32-bit words in FAU u2..u7 (`caps->int16` is off: no integer is
 /// narrowed); each lane one `ICMP_OR/AND.u32.eq.m1` against its constant.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (an ivec4 array; its rows are laid, unifmp U1)"]
 fn arr_ivec4() {
     mali_ref::assert_matches("deqp_fsunif_arr_ivec4");
 }
@@ -136,7 +132,6 @@ fn arr_mat4() {
 /// `m1` u2.w1..u4.w0, `m2[3]` u4.w1..u5.w1, `m3[3]` u6.w0..u11.w1 (20
 /// words).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (int and ivec4 arrays in a struct; its rows are laid, unifmp U1)"]
 fn struct_int_ivec4() {
     assert_matches_members("deqp_fsunif_struct_int_ivec4");
 }
