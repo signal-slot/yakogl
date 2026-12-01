@@ -1,0 +1,19 @@
+uboot-s1e prompt reads (plan #408), 2026-12-01, NanoPC-T6, lease console route; measured on the NanoPC-T6
+images staged before this run: t6_cold t6_gpu t6_fw t6_submit at main 95f312f6 (stage.sh stage, exit 0 each)
+T6_HAND=none; T6_READS_LARGE unset (next/record default skip: no dm tree, no clk dump in the plan)
+step 2: lease offset <start> 0; boot_id kept in working memory only; systemctl reboot over ssh
+step 3 (one block: expect 'uclasses' since 0, then three ctrl-u):
+  'uclasses' matched at stream offset 5926 (Core:  844 devices, 35 uclasses)
+  the three ctrl-u were written at stream offset 5965
+  autoboot line 'Hit any key to stop autoboot: 1' at offset 6189; the countdown printed 0 and U-Boot's '=> ' came at 6258
+  autoboot stopped: the key sent after 'uclasses' and before the autoboot line held in the UART and was taken
+step 4: 'version' (echo ok, CR, answered), 'help' (echo ok, CR, answered, 4942 bytes from the echo to the next prompt, ending at 11404)
+step 4a, stall: 'printenv' written without CR at offset 11404 (echo check); no echo and no byte at all for 5 min 30 s
+  (serial_expect 2 s, serial_read 5 s + 30 s + 30 s + 30 s from 11404, all empty); serial_status: connected, offset 11404,
+  line rfc2217 1500000 8N1 set by the adapter. No CR was sent after 'printenv' (it may sit unentered in U-Boot's line buffer).
+  The lease's tools have no reattach (serial_status/read/write/expect/purge/break/pulse_line only; a new connection to the
+  adapter is not among them), so lease-route step 4a.3 applies: the board needs a person. Nothing more was written.
+  No ctrl-c, no reset. ssh to the board: timed out during banner exchange (the board is not in Linux; boot_id not new).
+run code: 5, stall (prompt-reads.py record exit 5: 'the plan stopped before reset: the plan's next is printenv')
+hand-over md.l words: incomplete, 0 of 18 read (the plan reads version, help, printenv, bdinfo before the md.l words)
+the board was left at U-Boot's prompt with /boot/yakogl staged (t6_cold.bin t6_fw.bin t6_gpu.bin t6_submit.bin); needs a person
