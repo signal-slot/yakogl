@@ -92,6 +92,8 @@ const SAMPLE_POS: [(f32, f32); 4] = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.6
 
 /// The colour the second draws write (the model paints what `draw` hands it).
 const COLOUR: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
+/// The colour the model paints render target 1 (the second fragment output).
+const RT1_COLOUR: [f32; 4] = [0.75, 0.25, 0.5, 1.0];
 /// The colour the first draws write, before the invalidate.
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 
@@ -281,6 +283,8 @@ mod gpu {
     pub struct Frame {
         pub params: FramebufferParameters,
         pub rt: RgbRenderTarget,
+        /// Every render target, `Render Target Count` of them.
+        pub rts: Vec<RgbRenderTarget>,
         pub zs: Option<ZsTarget>,
         pub preload: Option<Preload>,
         /// The application triangles it rasterised.
@@ -346,7 +350,11 @@ mod gpu {
         let ext = fbd + Framebuffer::LENGTH as u64;
         let zs = (ptr & 2 != 0).then(|| ZsCrcExtension::unpack_as(&read::<64>(ext), &LINEAR_ZS).unwrap().zs);
         let rt_at = ext + if ptr & 2 != 0 { 64 } else { 0 };
-        let rt = RgbRenderTarget::unpack_as(&read::<64>(rt_at), &["Writeback Format"]).unwrap();
+        let count = params.render_target_count.max(1) as u64;
+        let rts: Vec<RgbRenderTarget> = (0..count)
+            .map(|i| RgbRenderTarget::unpack_as(&read::<64>(rt_at + 64 * i), &["Writeback Format"]).unwrap())
+            .collect();
+        let rt = rts[0];
         let preload = (params.pre_frame_0 != PrePostFrameShaderMode::NEVER).then(|| {
             let dcd = Draw::unpack(&read::<{ Draw::LENGTH }>(params.frame_shader_dcds)).unwrap();
             let table = dcd.shader.resources & !63;
@@ -357,6 +365,24 @@ mod gpu {
         });
         let (w, h, n) = (params.width, params.height, params.sample_count as usize);
         assert!(n == 1 || n == 4, "{n} samples");
+        /* targets 1.. of a frame of several: cleared, painted RT1_COLOUR */
+        for rt in rts.iter().skip(1) {
+            assert!(preload.is_none(), "a frame of several targets preloads none");
+            let mut tile = vec![[rt.clear.color_0.to_le_bytes(); 4]; (w * h) as usize];
+            for tri in tris {
+                for y in 0..h {
+                    for x in 0..w {
+                        for (s, sample) in tile[(y * w + x) as usize][..n].iter_mut().enumerate() {
+                            let (cx, cy) = sample_at(x, y, s, w, h);
+                            if covered(tri, cx, cy) {
+                                *sample = bytes(RT1_COLOUR);
+                            }
+                        }
+                    }
+                }
+            }
+            write_back(rt, &tile, w, h, n);
+        }
         /* the tile buffer: its start */
         let mut tile: Vec<[[u8; 4]; 4]> = (0..w * h)
             .map(|i| {
@@ -398,7 +424,12 @@ mod gpu {
                 }
             }
         }
-        /* the writeback */
+        write_back(&rt, &tile, w, h, n);
+        Frame { params, rt, rts, zs, preload, draws: tris.len() }
+    }
+
+    /// One render target's writeback, by its `Writeback MSAA`.
+    fn write_back(rt: &RgbRenderTarget, tile: &[[[u8; 4]; 4]], w: u32, h: u32, n: usize) {
         let b = rt.writeback_buffer;
         for y in 0..h {
             for x in 0..w {
@@ -424,7 +455,6 @@ mod gpu {
                 }
             }
         }
-        Frame { params, rt, zs, preload, draws: tris.len() }
     }
 
     unsafe extern "C" fn w_draw(d: *const GlesDraw) -> i32 {
@@ -451,8 +481,8 @@ mod gpu {
     /// # Safety
     /// The caller holds the file's lock.
     pub unsafe fn install() {
-        /* one colour target: this file draws into one at a time */
-        backend::HOST_DRAW_TARGETS.store(1, Ordering::Relaxed);
+        /* the Mali's own draw-buffer limit (`mali::backend::DRAW_TARGETS`) */
+        backend::HOST_DRAW_TARGETS.store(yakogl::mali::backend::DRAW_TARGETS as u8, Ordering::Relaxed);
         osal_set_ops(&OSAL);
         // SAFETY: a table of entry points and plain values; the copy is
         // leaked, so it outlives every call through it.
@@ -869,7 +899,9 @@ fn invalidate_then_resolve_without_a_new_draw_is_accepted() {
     let fbo = framebuffer(4, false);
     clear_black();
     paint(&FULL, RED);
+    GONE.lock().unwrap().clear();
     assert_eq!(invalidate(&[GL_COLOR_ATTACHMENT0]), GL_NO_ERROR);
+    assert!(GONE.lock().unwrap().contains(&rb_ds_id(fbo.rbs[0])), "attachment_gone: {:?}", GONE.lock().unwrap());
     let (e, _dst) = resolve_blit(&fbo);
     assert_eq!(e, GL_NO_ERROR);
     // SAFETY: a framebuffer this test made.
@@ -1029,7 +1061,17 @@ fn invalidate_sub_framebuffer_then_draw_and_resolve() {
     assert!(p.flags.multisample_enable && p.flags.evaluate_per_sample);
     let (e, dst) = resolve_blit(&fbo);
     assert_eq!(e, GL_NO_ERROR);
-    assert_drawn_half(&read_pixels(dst.fb), "after a sub invalidate");
+    let px = read_pixels(dst.fb);
+    assert_drawn_half(&px, "after a sub invalidate");
+    // the samples outside the draw (and outside the invalidated part)
+    // survive the resolve: the first draw's RED shows there.
+    for y in 0..8 {
+        for x in 0..8 {
+            if x + y > 7 {
+                assert_eq!(px[y * 8 + x], bytes(RED), "surviving pixel ({x},{y})");
+            }
+        }
+    }
 }
 
 /// Invalidate, then give the renderbuffer storage again at 4x: the whole
@@ -1062,4 +1104,125 @@ fn invalidate_then_restorage_then_draw_and_resolve() {
     let (e, dst) = resolve_blit(&fbo);
     assert_eq!(e, GL_NO_ERROR);
     assert_drawn_half(&read_pixels(dst.fb), "after an invalidate and re-storage");
+}
+
+/// Two outputs: `o0` to location 0, `o1` to location 1 (the model paints
+/// target 0 the colour `draw` hands it and target 1 [`RT1_COLOUR`]).
+fn program_two() {
+    let v = shader(GL_VERTEX_SHADER, "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n");
+    let f = shader(
+        GL_FRAGMENT_SHADER,
+        "#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\n\
+         void main() { o0 = vec4(0.25, 0.5, 0.75, 1.0); o1 = vec4(0.75, 0.25, 0.5, 1.0); }\n",
+    );
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1);
+        glUseProgram(p);
+    }
+}
+
+/// Resolve blit of colour attachment `point` of `read` into a fresh 1x target.
+fn resolve_blit_of(read: &Fbo, point: GLenum) -> (GLenum, Fbo) {
+    let mut fb = 0;
+    // SAFETY: plain GL calls on names this test made.
+    let dst = unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        let (e, rb) = storage(0, GL_RGBA8);
+        assert_eq!(e, GL_NO_ERROR);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+        Fbo { fb, rbs: vec![rb] }
+    };
+    // SAFETY: plain GL calls on names this test made.
+    unsafe {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, read.fb);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+        glReadBuffer(point);
+        while glGetError() != GL_NO_ERROR {}
+        glBlitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    (err(), dst)
+}
+
+/// Invalidating GL_COLOR_ATTACHMENT1 of a 4x two-target FBO names only
+/// renderbuffer 1 gone and frees only its slot; attachment 0's samples stay
+/// and its resolve still shows the draw's half-covered triangle.
+#[test]
+fn invalidating_attachment1_leaves_attachment0_intact() {
+    let _g = context();
+    let mut fb = 0;
+    // SAFETY: room for one name; plain GL calls.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    }
+    let mut fbo = Fbo { fb, rbs: Vec::new() };
+    for point in [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1] {
+        let (e, rb) = storage(4, GL_RGBA8);
+        assert_eq!(e, GL_NO_ERROR);
+        fbo.rbs.push(rb);
+        // SAFETY: a renderbuffer this test made.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb) };
+    }
+    let bufs = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+    // SAFETY: plain GL calls; two draw buffers.
+    unsafe {
+        glDrawBuffers(2, bufs.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    program_two();
+    // SAFETY: plain GL calls (a frame of several targets starts from a clear).
+    unsafe {
+        glClearColor(0.0, 0.0, 0.0, 0.0);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    let s = draw(&HALF, COLOUR);
+    assert_eq!((s.samples, s.mali, s.targets.len()), (4, TAKEN, 2), "{s:?}");
+    let frames = gpu::frames();
+    let draw_frame = frames.iter().rev().find(|f| f.draws != 0).expect("a frame that drew");
+    assert_eq!(draw_frame.rts.len(), 2);
+    let stores: Vec<u64> = draw_frame.rts.iter().map(|r| r.writeback_buffer.base).collect();
+    assert_ne!(stores[0], stores[1]);
+    assert!(stores.iter().all(|&g| gpu::live(g)), "both slots kept");
+
+    GONE.lock().unwrap().clear();
+    assert_eq!(invalidate(&[GL_COLOR_ATTACHMENT1]), GL_NO_ERROR);
+    {
+        let gone = GONE.lock().unwrap();
+        assert!(gone.contains(&rb_ds_id(fbo.rbs[1])), "attachment 1 told gone: {gone:?}");
+        assert!(!gone.contains(&rb_ds_id(fbo.rbs[0])), "attachment 0 not told gone: {gone:?}");
+    }
+    assert!(!gpu::live(stores[1]), "attachment 1's slot is freed");
+    assert!(gpu::live(stores[0]), "attachment 0's slot survives");
+
+    let (e, dst) = resolve_blit_of(&fbo, GL_COLOR_ATTACHMENT0);
+    assert_eq!(e, GL_NO_ERROR);
+    let px = read_pixels(dst.fb);
+    let c = bytes(COLOUR);
+    for y in 0..8 {
+        for x in 0..8 {
+            let p = px[y * 8 + x];
+            if x + y == 7 {
+                for k in 0..4 {
+                    assert!((i32::from(p[k]) - i32::from(c[k]) / 2).abs() <= 1, "edge ({x},{y}) {p:?}");
+                }
+            } else if x + y < 7 {
+                assert_eq!(p, c, "interior ({x},{y})");
+            } else {
+                assert_eq!(p, [0; 4], "outside ({x},{y})");
+            }
+        }
+    }
+    drop(dst);
+    // The invalidated target's resolve is accepted (contents undefined).
+    let (e, _dst1) = resolve_blit_of(&fbo, GL_COLOR_ATTACHMENT1);
+    assert_eq!(e, GL_NO_ERROR);
 }
