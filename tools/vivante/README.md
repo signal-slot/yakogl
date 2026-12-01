@@ -763,21 +763,19 @@ was given. What the part itself does with a wider line is a board question.
 comparison against `testdata/hwdb-compare-st-6205.txt`, and the signature of
 modes 1, 8 and 15 on the two shim rows. Exit 0 pass, 1 mismatch, 2 gap (no
 tree: the check was not run), 64 usage. `gate_st_selftest.sh` checks the
-script without a tree. The gate (`tools/check.sh`, Vivante scope) runs it and
-`gate_st_tree_selftest.sh`, which runs both checks, and `gate_st_table.sh`
-below, on a real tree:
-`MESA_ETNA_TREE` when it is set, or the layout's tree when
-`tools/cts/deps-env.sh --present` finds it complete. Without either, it runs
-`mesa-etna-build.sh` under the dependency layout first (about 10 minutes with
-2 jobs, once per machine; a no-op once the tree matches the checkout's inputs).
-A tree that cannot be made, or that a check finds incomplete (exit 2),
-fails that row, and so does a step past its bound: the build
-`GATE_ST_TREE_BUILD_TIMEOUT` seconds (default 5400), each check
-`GATE_ST_TREE_CHECK_TIMEOUT` (default 900); the downloads of
-`mesa-etna-build.sh` are bounded too. It has no line of `tools/check.sh`: the gate gives a self-test
-no row names a row under its own path's scope, so only a run whose diff
-reaches the Vivante scope builds the tree, and adding it did not make a pull
-request run every row of the gate.
+script without a tree. `tools/check.sh` has these rows for it (the step
+titles as it prints them), all four in the Vivante scope:
+
+- `tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)`: the self-test.
+- `run     vivante gate_st.sh hwdb: the ST row's hwdb comparison (MESA_ETNA_TREE)`
+- `run     vivante gate_st.sh golden: the ST row's golden command stream (MESA_ETNA_TREE)`
+
+The last two run only when `MESA_ETNA_TREE` is set. Without it each is a
+**gap**, not a pass: a line `gap` naming `vivante gate_st.sh hwdb` or
+`vivante gate_st.sh golden`, "no MESA_ETNA_TREE ... was NOT run". With a tree,
+a script exit 2 (its `gap:` line: an incomplete tree or a missing tool) is a
+gap as well; exit 1 fails the row. The gate does not build the tree;
+`mesa-etna-build.sh` below makes one.
 
 `gate_st_table.sh` (no arguments) is the third host check of the ST row: it
 runs `gen_shader_table.py --st --check`, which regenerates
@@ -793,11 +791,15 @@ missing: the check was not run, and a gap is never a pass; 64 usage.
 gap cases (no tree, a missing directory, a tree without the tool, a
 non-executable `ETNA_SHC`, a missing `glslangValidator`), a match, a mismatch
 that names its rows, a generator crash (exit 1, neither a pass nor a gap), the
-usage exit, and `bash -n` of the scripts. On a real tree the check runs in
-`gate_st_tree_selftest.sh`'s row, after `hwdb` and `golden` and against the
-tree's own `etna_shc` (the script unsets `ETNA_SHC`). That row is in the
-Vivante scope and the table scopes as pvr, so a pull request that edits only
-the table does not reach it; the nightly run on main does.
+usage exit, and `bash -n` of the scripts. In `tools/check.sh` it has two rows (scope Vivante and pvr, because
+`tests/reference/vivante_blobs_st.rs` scopes as pvr):
+
+- `run     vivante gate_st_table.sh: the ST shader table == etna_shc (MESA_ETNA_TREE)`
+- `tools   tools/vivante/gate_st_table_selftest.sh (no Mesa tree)`: the self-test.
+
+Without `MESA_ETNA_TREE` the first is a gap, not a pass (`gap   vivante
+gate_st_table.sh: no MESA_ETNA_TREE ... was NOT compared with etna_shc`); with
+a tree, the script's exit 2 is a gap too and exit 1 fails the row.
 
 To get a Mesa 26.2.1 tree with `etna_shc` and the cs-golden drm-shim build:
 `tools/vivante/mesa-etna-build.sh [--tarball <mesa-26.2.1.tar.xz>] [<dir>]`.
