@@ -436,6 +436,21 @@ check_v3d_shc() {
   fi
 }
 
+# MESA_V3D_TREE's libbroadcom_cle.a: the v3d rows job_check and check71 link
+# it from build-v3d (tools/check.sh), and `ninja src/broadcom/v3d_shc` does
+# not build it. A tree with build-v3d but without it is a reported gap (warn, like V3D_SHC), never
+# a pass (a tree without build-v3d is the tree's own gap, see check.sh).
+check_v3d_cle() {
+  local tree=${MESA_V3D_TREE:-} a
+  [ -n "$tree" ] && [ -d "$tree/build-v3d" ] || return 0
+  a=$tree/build-v3d/src/broadcom/cle/libbroadcom_cle.a
+  if [ -f "$a" ]; then
+    line ok MESA_V3D_TREE_cle "$a"
+  else
+    line warn MESA_V3D_TREE_cle "missing: $a not built: the v3d rows job_check and check71 would not link, a gap: ninja -C $tree/build-v3d src/broadcom/cle/libbroadcom_cle.a (tools/v3d/README.md, Set up once)"
+  fi
+}
+
 # MESA_ETNA_TREE: the Mesa 26.2.1 etnaviv tree of the ST Vivante gate rows
 # (tools/vivante/gate_st.sh, gen_shader_table.py --st; issues #7, #1281). It
 # is validated by tools/vivante/mesa-etna-build.sh --check, which takes the
@@ -791,6 +806,7 @@ run_checks() {
   check_aarch64_gcc
   check_zephyr_sdk
   check_v3d_shc
+  check_v3d_cle
   check_mesa_etna_tree
   check_pkgconfig
   check_mali_csffw
