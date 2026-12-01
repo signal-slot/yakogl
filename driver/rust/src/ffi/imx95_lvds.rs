@@ -13,9 +13,10 @@
 //!   serves only the waits and the log: the X12 path has no I2C and drives
 //!   its one GPIO (the backlight enable) as a register.
 //! - flip: `soc::imx95::display::flip`, as the X4 path's.
-//! - down: `display_down`: the backlight, FrameGen0 (its sequence complete
-//!   waited for, then the stop ladder until a step freezes its frame
-//!   counter), the LDB, stream 0 and the power.
+//! - down: `display_down`: the backlight, FrameGen0 (`FGSTCTRL`
+//!   `Force_Disable` and `FGENABLE` = 0, then `FGENSTS` 0 or a frame counter
+//!   that stands still over a window after the first), the LDB, stream 0
+//!   and the power.
 //!
 //! The state the C side keeps is [`YdImx95Lvds`]; `Stream0` is rebuilt
 //! from it for each call (the panel's mode, [`Route::Lvds`] with the pixel
@@ -124,7 +125,7 @@ fn stream(d: &YdImx95Lvds, cfg: &Config) -> Stream0 {
 
 fn side(e: &lv::Error) -> u32 {
     match e {
-        lv::Error::Display(_) | lv::Error::SeqTimeout { .. } => STOP_DISPLAY,
+        lv::Error::Display(_) | lv::Error::FgRunning { .. } => STOP_DISPLAY,
         _ => STOP_BACKLIGHT,
     }
 }
@@ -223,10 +224,10 @@ pub fn down_on<T: Transport>(
             // value group per line; here only the error's name, so the line
             // is not cut at the console
             lv::log_down_error(env, &e);
-            // no step of the stop ladder stopped FrameGen0: its own code,
-            // apart from a stop that failed after it (-EIO)
+            // FrameGen0 did not stop (the LDB and the power left on): its
+            // own code, apart from a stop that failed after it (-EIO)
             match e {
-                lv::Error::SeqTimeout { .. } => -ETIMEDOUT,
+                lv::Error::FgRunning { .. } => -ETIMEDOUT,
                 _ => -EIO,
             }
         }
@@ -282,10 +283,10 @@ pub unsafe extern "C" fn yd_imx95_lvds_flip(
 }
 
 /// The picture down: the backlight (enable low, PWM, TPM5's clock),
-/// FrameGen0 (the stop ladder, one console line per step tried), the LDB,
-/// then stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (no step of the
-/// ladder froze FrameGen0's frame counter: the LDB and the power left on;
-/// logged), `-EIO` (any other stop; logged), `-ENODEV`.
+/// FrameGen0 (`Force_Disable` and `FGENABLE` = 0, waited for), the LDB,
+/// then stream 0, the LDB PLL and DISPLAY. 0, `-ETIMEDOUT` (FrameGen0 did
+/// not stop within 1 s: the LDB and the power left on; logged), `-EIO` (any
+/// other stop; logged), `-ENODEV`.
 ///
 /// # Safety
 /// As [`yd_imx95_lvds_up`].
@@ -393,8 +394,8 @@ mod tests {
         let mut r = rig();
         let mut d = YdImx95Lvds::default();
         assert_eq!(up_on(&mut r.sm, &r.m, &r.env, &PHYS, FB.addr, FB.stride, &mut d), 0);
-        // as the board at f3c96af4: no sequence complete, no step of the
-        // stop ladder freezes the frame counter
+        // nothing stops FrameGen0, not even Force_Disable: no sequence
+        // complete, FGENSTS 1, the frame counter moving
         r.m.display.seq_after = None;
         r.m.display.stops_on = StopsOn::Never;
         assert_eq!(down_on(&mut r.sm, &r.m, &r.env, &PHYS, &mut d), -ETIMEDOUT);
@@ -402,21 +403,21 @@ mod tests {
         let lines = r.env.lines.borrow();
         assert_eq!(
             lines.last().map(String::as_str),
-            Some("verdin-imx95 X12: the down stopped: SeqTimeout (the wait: lines above)")
+            Some("verdin-imx95 X12: the down stopped: FgRunning (the wait: lines above)")
         );
     }
 
     /// No line of a failed down through the C entry's logic reaches 100
     /// characters (the error's `Debug` form did: the console cut it), with
-    /// DISPIRQ0 unlocked and locked, the sequence missing, no step of the
-    /// stop ladder freezing FrameGen0, FrameGen0 stuck, or its `FGENSTS`
-    /// stuck after a frozen counter.
+    /// DISPIRQ0 unlocked and locked, nothing stopping FrameGen0, FrameGen0
+    /// stuck, or its `FGENSTS` stuck after the LDB was gated (the second
+    /// wait, in `display::stop`).
     #[test]
     fn every_line_of_a_failed_down_is_under_100_characters() {
         for (seq_after, stuck, ensts, stops, locked, rc, name) in [
-            (None, false, false, StopsOn::Never, false, -ETIMEDOUT, "SeqTimeout"),
-            (None, true, false, StopsOn::Disable, true, -ETIMEDOUT, "SeqTimeout"),
-            (Some(1), true, false, StopsOn::Disable, false, -ETIMEDOUT, "SeqTimeout"),
+            (None, false, false, StopsOn::Never, false, -ETIMEDOUT, "FgRunning"),
+            (None, true, false, StopsOn::Disable, true, -ETIMEDOUT, "FgRunning"),
+            (Some(1), true, false, StopsOn::Disable, false, -ETIMEDOUT, "FgRunning"),
             (Some(1), false, true, StopsOn::Disable, false, -EIO, "NotStopped"),
         ] {
             let mut r = rig();

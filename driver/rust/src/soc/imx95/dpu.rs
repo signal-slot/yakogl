@@ -506,9 +506,8 @@ pub fn configure(m: &impl Mmio, base: usize, mode: &VideoMode, t: &Timing, fb: &
     w(m, base, r::DISENG_DOMAINBLEND0_CONTROLTRIGGER, r::diseng_domainblend0_controltrigger::SHDTOKGEN_MASK);
     // DPU_InitDisplayTiming(0). The side-by-side sync modes off and the
     // shadow token local (Linux sets both; they are the reset values the
-    // permissive sources leave). `Force_Disable` (bit 30) cleared too: the
-    // X12 down's stop ladder leaves it set when its step 5 stopped
-    // FrameGen0 ([`StopStep::ForceDisable`]), and a later up has to start.
+    // permissive sources leave). Force_Disable cleared: [`stop`] sets it,
+    // and an up after a down must start FrameGen0 again.
     modify(
         m,
         base,
@@ -545,160 +544,32 @@ pub fn start(m: &impl Mmio, base: usize) {
     w(m, base, r::DISENG_FRAMEGEN0_FGENABLE, r::diseng_framegen0_fgenable::FGEN_MASK);
 }
 
-/// `DPU_StopDisplay(0)`: `FGENABLE` = 0 and nothing else, as Linux's
-/// `dpu95_fg_disable` (`dpu95_crtc_disable`; upstream
-/// `dc_crtc_atomic_disable`), which then waits up to 1 s for the sequence
-/// complete. `FGENABLE` is not a shadowed word (Linux, U-Boot and the
-/// i.MX 8 DPU driver write it alone), so no `FGSLR` token follows: the
-/// token e10f44b8 added did not stop FrameGen0 on the board (record
-/// 20261130-1920-triangle-de7ba37b, FGSTCTRL 0x1, FGENSTS 1, the frame
-/// counter moving). What makes the disable take is ExtDst0 the display
-/// master, which [`configure`] writes (vi95-fgdisable-study). DomainBlend0
-/// gets no token on the way down either, as in Linux.
+/// `DPU_StopDisplay(0)` as the board takes it: `FGSTCTRL.Force_Disable`
+/// (bit 30) set, the word's other bits kept (read, modify, write), then
+/// `FGENABLE` = 0. Linux's `dpu95_fg_disable` (`dpu95_crtc_disable`;
+/// upstream `dc_crtc_atomic_disable`) writes `FGENABLE` = 0 alone, and on
+/// the Verdin iMX95 that does not stop FrameGen0 (board sessions 4 to 6,
+/// record 20261201-0833-triangle-d6a14ec3): it ran on at 60 Hz with
+/// `FGENSTS` 1. Board session 6 tried six candidates in turn (the stop
+/// ladder, d6a14ec3); only `Force_Disable` with `FGENABLE` = 0 stopped it,
+/// after the frame in flight (`FGENSTS` 0, `FGCHSTAT` 0, one frame in 50 ms
+/// where the others ran three). The bit is in hal_nxp's BSD-3
+/// `PERI_DISPLAY_SEERIS.h` (1e91007b) with no text; neither NXP driver
+/// writes it. [`configure`] clears it again, so the next start runs.
+/// No `FGSLR` token: `FGENABLE` is not a shadowed word, and the token did
+/// not stop FrameGen0 on the board (e10f44b8, d6a14ec3). What the disable
+/// also needs is ExtDst0 the display master, which [`configure`] writes
+/// (vi95-fgdisable-study). DomainBlend0 gets no token on the way down
+/// either, as in Linux.
 pub fn stop(m: &impl Mmio, base: usize) {
+    use r::diseng_framegen0_fgstctrl as st;
+    modify(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL, st::FORCE_DISABLE_MASK, st::FORCE_DISABLE_MASK);
     w(m, base, r::DISENG_FRAMEGEN0_FGENABLE, 0);
 }
 
-/// One rung of the X12 down's FrameGen0 stop ladder (the board's
-/// `display_down`; driver/docs/imx95-display.md U28): what is written to
-/// stop FrameGen0 when the rungs before it left its frame counter moving.
-/// The rungs add up: rung n runs with the writes of rungs 0 to n-1 still in
-/// place. [`StopStep::LADDER`] is their order: Linux's own disable first,
-/// then what NXP's Linux and U-Boot write around FrameGen0 (the shadow
-/// token, the shadow enable, the pipeline's shadow loads), then what only
-/// the register header names (a trigger and a bit neither driver writes).
-/// The offsets and bits are hal_nxp's BSD-3 `PERI_DISPLAY_SEERIS.h`
-/// (1e91007b) through [`super::regs`]; NXP's lf-6.12.y `dpu95-framegen.c`
-/// (FrameGen at DPU + 0x2B0000, `FGSTCTRL` 0x8, `FGENABLE` 0x8C, `FGSLR`
-/// 0x90, `FGENSTS` 0x94, `FGTIMESTAMP` 0x98) and U-Boot lf_v2025.04
-/// `imx95_dpu.c` (`framegen[]` 0x2B0000, `FGENABLE` 0x8C) agree with them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StopStep {
-    /// `FGENABLE` = 0 alone ([`stop`]): Linux's `dpu95_fg_disable` in
-    /// `dpu95_crtc_disable` (`dpu95-crtc.c:459`), U-Boot's
-    /// `imx95_dpu_remove` (`imx95_dpu.c:1028`). The down waits for the
-    /// sequence complete after it.
-    Linux,
-    /// `FGENABLE` = 0 again, then the `FGSLR.ShdTokGen` token, with ExtDst0
-    /// the display master ([`configure`]). Linux sends this token right
-    /// before `FGENABLE` = 1 (`dpu95_crtc_atomic_enable`,
-    /// `dpu95-crtc.c:432-433`; `dpu95_fg_shdtokgen`,
-    /// `dpu95-framegen.c:251`); the board ran it only without the master
-    /// bit (e10f44b8).
-    Token,
-    /// `FGSTCTRL.ShdEn` cleared, then `FGENABLE` = 0 again: with the shadow
-    /// on, the `FGENABLE` read-back may be the shadow and not the active
-    /// word. Linux sets `ShdEn` at its init (`dpu95_fg_hw_init`,
-    /// `dpu95-framegen.c:373-377`); U-Boot never writes `FGSTCTRL`
-    /// (`imx95_dpu_video_init`, `imx95_dpu.c:785-830`) and stops with
-    /// `FGENABLE` = 0 alone.
-    ShdenOff,
-    /// The pipeline's shadow loads as Linux sends them around
-    /// `FGENABLE` = 1, in its order: ExtDst0's `PIXENGCFG` `Sync_Trigger`,
-    /// DomainBlend0's `CONTROLTRIGGER.ShdTokGen`, then `FGSLR.ShdTokGen`
-    /// (`dpu95_crtc_atomic_enable`, `dpu95-crtc.c:430-432`; Linux's
-    /// `atomic_flush` sends the ExtDst one to a disabled CRTC too, `:399-408`;
-    /// U-Boot `imx95_dpu.c:821-822`).
-    Pipeline,
-    /// ExtDst0's `PIXENGCFG` `trigger_sequence_complete` (bit 4): defined
-    /// by Linux (`dpu95-extdst.c:31` `TRIGGER_SEQUENCE_COMPLETE`) and
-    /// U-Boot (`imx95_dpu.c:190`) and by the header, written by neither.
-    SeqTrigger,
-    /// `FGSTCTRL.Force_Disable` (bit 30), then `FGENABLE` = 0 again: in the
-    /// header only (no text with it), written by neither driver; last, as
-    /// the least known. The only step that stopped FrameGen0 on the board
-    /// (d6a14ec3, session 6): `FGENSTS` 0 after the frame in flight.
-    /// [`configure`] clears the bit again.
-    ForceDisable,
-}
-
-impl StopStep {
-    /// The order the down tries them in.
-    pub const LADDER: [StopStep; 6] = [
-        StopStep::Linux,
-        StopStep::Token,
-        StopStep::ShdenOff,
-        StopStep::Pipeline,
-        StopStep::SeqTrigger,
-        StopStep::ForceDisable,
-    ];
-
-    /// The rung's number in [`Self::LADDER`].
-    pub const fn index(self) -> u32 {
-        self as u32
-    }
-
-    /// The name the console prints.
-    pub const fn name(self) -> &'static str {
-        match self {
-            StopStep::Linux => "linux",
-            StopStep::Token => "token",
-            StopStep::ShdenOff => "shden-off",
-            StopStep::Pipeline => "pipeline",
-            StopStep::SeqTrigger => "seq-trigger",
-            StopStep::ForceDisable => "force-disable",
-        }
-    }
-
-    /// Its writes as the console prints them, in their order: `FGEN=0`
-    /// `FGENABLE` = 0; `SHDEN=0` and `FORCEDIS=1` `FGSTCTRL`'s bit cleared or
-    /// set (read-modify-write); `ED0TRIG=0x10` ExtDst0's `PIXENGCFG` trigger
-    /// word written 0x10. A bare name is a one-shot strobe written 1: `SLR`
-    /// `FGSLR.ShdTokGen`, `ED0TRIG` ExtDst0's `Sync_Trigger`, `DB0TOK`
-    /// DomainBlend0's `CONTROLTRIGGER.ShdTokGen`.
-    pub const fn writes(self) -> &'static str {
-        match self {
-            StopStep::Linux => "FGEN=0",
-            StopStep::Token => "FGEN=0 SLR",
-            StopStep::ShdenOff => "SHDEN=0 FGEN=0",
-            StopStep::Pipeline => "ED0TRIG DB0TOK SLR",
-            StopStep::SeqTrigger => "ED0TRIG=0x10",
-            StopStep::ForceDisable => "FORCEDIS=1 FGEN=0",
-        }
-    }
-}
-
-/// Write rung `step`'s words ([`StopStep::writes`], in that order).
-pub fn stop_step(m: &impl Mmio, base: usize, step: StopStep) {
-    use r::diseng_framegen0_fgstctrl as st;
-    match step {
-        StopStep::Linux => stop(m, base),
-        StopStep::Token => {
-            stop(m, base);
-            w(m, base, r::DISENG_FRAMEGEN0_FGSLR, r::diseng_framegen0_fgslr::SHDTOKGEN_MASK);
-        }
-        StopStep::ShdenOff => {
-            modify(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL, st::SHDEN_MASK, 0);
-            stop(m, base);
-        }
-        StopStep::Pipeline => {
-            w(m, base, r::PIXENG_EXTDST0CFG_EXTDST0_TRIGGER, r::pixeng_extdst0cfg_extdst0_trigger::SYNC_TRIGGER_MASK);
-            w(m, base, r::DISENG_DOMAINBLEND0_CONTROLTRIGGER, r::diseng_domainblend0_controltrigger::SHDTOKGEN_MASK);
-            w(m, base, r::DISENG_FRAMEGEN0_FGSLR, r::diseng_framegen0_fgslr::SHDTOKGEN_MASK);
-        }
-        StopStep::SeqTrigger => w(
-            m,
-            base,
-            r::PIXENG_EXTDST0CFG_EXTDST0_TRIGGER,
-            r::pixeng_extdst0cfg_extdst0_trigger::SEQUENCE_COMPLETE_MASK,
-        ),
-        StopStep::ForceDisable => {
-            modify(m, base, r::DISENG_FRAMEGEN0_FGSTCTRL, st::FORCE_DISABLE_MASK, st::FORCE_DISABLE_MASK);
-            stop(m, base);
-        }
-    }
-}
-
-/// FrameGen0's frame index (`FGTIMESTAMP` 31:14) read, then again `window_us`
-/// later: `(a, b)`. Equal means frozen (with the pixel clock running: the
-/// generator stopped).
-pub fn watch_frames(m: &impl Mmio, base: usize, window_us: u32, delay_us: &mut impl FnMut(u32)) -> (u32, u32) {
-    let shift = r::diseng_framegen0_fgtimestamp::FRAMEINDEX_SHIFT;
-    let a = fg_timestamp(m, base) >> shift;
-    delay_us(window_us);
-    let b = fg_timestamp(m, base) >> shift;
-    (a, b)
-}
+/// The window [`wait_halted`] watches the frame counter over: 50 ms, three
+/// frames of the X12 panel's 60 Hz.
+pub const STOP_WINDOW_US: u32 = 50_000;
 
 /// FrameGen0's words read right after `FGENABLE` = 0: whether the write
 /// was taken (`FGENABLE` reads 0), whether FrameGen0 still runs its last
@@ -737,7 +608,7 @@ pub struct FgStatus {
 /// at the end. A timestamp that did not move over the wait says no frame
 /// ran: FrameGen0 or its pixel clock stopped ([`Self::frozen`]); one that
 /// moved says FrameGen0 still ran frames.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StopWait {
     pub waited_us: u32,
     pub polls: u32,
@@ -746,6 +617,9 @@ pub struct StopWait {
     pub irq: u32,
     /// The three words read with the end timestamp ([`StopReads`]).
     pub reads: StopReads,
+    /// [`wait_halted`] judged FrameGen0 stopped because its frame index
+    /// stood still over a window after the first, not by `FGENSTS` 0.
+    pub still: bool,
 }
 
 /// DPU-relative offset of `DOMAINMASK_SEERIS_DISPLAY_STATIC` (hal_nxp
@@ -878,17 +752,55 @@ pub fn wait_stopped(
     budget_us: u32,
     delay_us: &mut impl FnMut(u32),
 ) -> Result<StopWait, FgStatus> {
+    wait_stop(m, base, budget_us, None, delay_us)
+}
+
+/// The X12 down's judgement after [`stop`]: as [`wait_stopped`], and
+/// FrameGen0 also counts as stopped when its frame index (`FGTIMESTAMP`
+/// 31:14, read at the end of every `window_us`) stood still over a whole
+/// window after the first ([`StopWait::still`]). The first window is never
+/// judged by the counter: the frame in flight ends in it (board session 6:
+/// one frame after `Force_Disable`, `FGENSTS` 0 at the window's end). So a
+/// stop is `FGENSTS` 0 at any poll, or no frame over the second (or a
+/// later) window; `budget_us` is the ceiling.
+pub fn wait_halted(
+    m: &impl Mmio,
+    base: usize,
+    budget_us: u32,
+    window_us: u32,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<StopWait, FgStatus> {
+    wait_stop(m, base, budget_us, Some(window_us.max(POLL_STEP_US)), delay_us)
+}
+
+fn wait_stop(
+    m: &impl Mmio,
+    base: usize,
+    budget_us: u32,
+    window_us: Option<u32>,
+    delay_us: &mut impl FnMut(u32),
+) -> Result<StopWait, FgStatus> {
+    let shift = r::diseng_framegen0_fgtimestamp::FRAMEINDEX_SHIFT;
     let ts_start = fg_timestamp(m, base);
+    let mut last = ts_start >> shift;
+    let mut windows = 0;
     let mut waited = 0;
     let mut polls = 0;
     loop {
         let mut s = fg_status(m, base);
         polls += 1;
-        let done = !s.running();
+        let mut still = false;
+        if window_us.is_some_and(|win| waited > 0 && waited % win == 0) {
+            let frame = fg_timestamp(m, base) >> shift;
+            windows += 1;
+            still = s.running() && windows >= 2 && frame == last;
+            last = frame;
+        }
+        let done = !s.running() || still;
         if done || waited >= budget_us {
             let irq = disp_irq0_status(m, base);
             let ts_end = fg_timestamp(m, base);
-            let w = StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads: stop_reads(m, base) };
+            let w = StopWait { waited_us: waited, polls, ts_start, ts_end, irq, reads: stop_reads(m, base), still };
             if done {
                 return Ok(w);
             }
