@@ -43,7 +43,7 @@
 <main class="wrap" id="main-content">
 <h1>What runs today</h1>
 <p class="lead">OpenGL ES 2.0 runs on three boards under Zephyr.
-Four more boards are in progress.</p>
+Five more boards are in progress.</p>
 <noscript><p class="note">The tables require JavaScript. The same results are available in
 <a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md">the public board record</a>,
 and their structured values are in <a href="data.js">data.js</a>.</p></noscript>
@@ -62,6 +62,11 @@ and warnings; the <a href="#records">records</a> list them.</p>
 <div class="scroll"><table class="summary-table">
 <thead><tr><th scope="col">Board</th><th scope="col">GPU</th><th scope="col">Where it is</th></tr></thead>
 <tbody>
+<tr id="imx95"><th scope="row"><a href="https://www.toradex.com/computer-on-modules/verdin-arm-family/nxp-imx95">Toradex Verdin iMX95</a></th><td>Arm Mali-G310</td>
+<td>On Zephyr, started by the module's own U-Boot from the eMMC: all 50 <code>gl_test</code> cases pass
+with its LVDS panel lit, and a triangle shows on the panel. Of the 17,165 dEQP-GLES2 cases, 12,545 pass and 4,172 fail;
+glmark2-es2 scores 46 over 32 of its 33 scenes (2026-11-28). The module is not started by <code>tools/board.sh</code> yet.
+<a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md#mali-verdin-imx95-on-zephyr-started-by-u-boot">Details</a></td></tr>
 <tr id="mali"><th scope="row"><a href="https://wiki.friendlyelec.com/wiki/index.php/NanoPC-T6">FriendlyElec NanoPC-T6</a></th><td>Arm Mali-G610</td>
 <td>On the board's Linux, 165 of 256 <code>gl_test</code> cases pass (2026-11-12) and
 dEQP-GLES2 reads 10,950 passes of 17,165 cases (2026-11-24).
