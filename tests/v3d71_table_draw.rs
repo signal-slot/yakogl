@@ -1257,26 +1257,63 @@ fn a_refused_state_is_a_named_refusal() {
     assert!(o.tiles.iter().any(|p| p.name == "CLEAR_RT"));
 }
 
-/// gl_test case 59's read: the window's depth/stencil stays in the tile
-/// buffer in this cut, so a draw that tests stencil an earlier job wrote is
-/// refused by the 4.2 table's string (src/v3d/zskeep71.rs `ReadLost`).
-#[test]
-fn stencil_an_earlier_job_wrote_is_refused_by_the_4_2_name() {
-    let (_g, c) = started();
-    /* job 1 writes stencil: REPLACE on a draw */
+/// Job 1 writes stencil (REPLACE on a draw), `glFinish`, job 2 tests it:
+/// gl_test case 59's read. Returns the second draw's answer.
+fn stencil_across_a_kick(c: &Core) -> i32 {
     let mut d = c.draw(None);
     d.stencil = true;
     (d.stencil_dppass, d.stencil_back_dppass) = (backend::GLES_SOP_REPLACE, backend::GLES_SOP_REPLACE);
     (d.stencil_ref, d.stencil_back_ref) = (1, 1);
     assert_eq!(backend::draw(&d), 0, "{:?}", log_lines());
     assert_eq!(backend::finish(), 0);
-    /* job 2 tests it */
     let mut d = c.draw(None);
     d.stencil = true;
     (d.stencil_func, d.stencil_back_func) = (backend::GLES_CMP_EQUAL, backend::GLES_CMP_EQUAL);
-    assert_eq!(backend::draw(&d), -ENOTSUP);
+    backend::draw(&d)
+}
+
+/// gl_test case 59's read: the table keeps the depth/stencil of a `ds_id`
+/// in a D24S8 buffer of its own (table71.rs `ds_place`), so a draw that
+/// tests stencil an earlier job wrote is recorded: the first job stores the
+/// stencil, the second loads it.
+#[test]
+fn stencil_an_earlier_job_wrote_is_loaded_from_the_kept_buffer() {
+    let (_g, c) = started();
+    assert_eq!(stencil_across_a_kick(&c), 0, "{:?}", log_lines());
+    assert_eq!(backend::finish(), 0);
+    assert_eq!(table71::refused_draws(), 0, "{:?}", log_lines());
+    let ks = kicks();
+    assert_eq!(ks.len(), 2);
+    let defs = packet_defs();
+    let (one, two) = (decode_job(&defs, &ks[0], "job 0"), decode_job(&defs, &ks[1], "job 1"));
+    let zs_store = one
+        .tiles
+        .iter()
+        .any(|p| p.name == "STORE" && p.fields.iter().any(|f| f.0 == "Output Image Format" && f.1 == "43"));
+    let zs_load = two
+        .tiles
+        .iter()
+        .any(|p| p.name == "LOAD" && p.fields.iter().any(|f| f.0 == "Input Image Format" && f.1 == "43"));
+    assert!(zs_store, "job 0 stores no D24S8: {:?}", one.tiles);
+    assert!(zs_load, "job 1 loads no D24S8: {:?}", two.tiles);
+}
+
+/// With every kept slot taken by other ids (`table71::ZS_BUFS`), the id
+/// keeps its planes in the tile buffer only, and the same read is refused
+/// by the 4.2 table's string (src/v3d/zskeep71.rs `ReadLost`).
+#[test]
+fn stencil_an_earlier_job_wrote_is_refused_by_the_4_2_name_without_a_kept_buffer() {
+    let (_g, c) = started();
+    for k in 1..=table71::ZS_BUFS as u32 {
+        let mut d = c.draw(None);
+        (d.ds_id, d.depth_id, d.stencil_id) = (DS_ID + k, DS_ID + k, DS_ID + k);
+        assert_eq!(backend::draw(&d), 0, "{:?}", log_lines());
+    }
+    assert_eq!(backend::finish(), 0);
+    let before = osal_counts().0;
+    assert_eq!(stencil_across_a_kick(&c), -ENOTSUP);
     let want = "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in";
     /* the 4.2 table's line but for the prefix: no module name in front */
     assert_eq!(logs_with(want), [format!("{REFUSAL_PREFIX}{want}")], "{:?}", log_lines());
-    assert_eq!(osal_counts().0, 1, "only the first job");
+    assert_eq!(osal_counts().0, before + 1, "only the first job");
 }
