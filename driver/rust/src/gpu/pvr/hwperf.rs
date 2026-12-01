@@ -178,6 +178,12 @@ pub mod dm {
 /// `offsetof(..., aui32CountBlksStream)` is 60 (`rgx_hwperf_common.h:636-669`,
 /// the assert at `:672`).
 pub const HW_DATA_SIZE: usize = 60;
+/// The smallest hardware-data payload the reader accepts: 56 bytes, the
+/// 14 `u32` of `RGX_HWPERF_HW_DATA` from `ui32DMCyc` to `ui32KickEndTime`
+/// (`rgx_hwperf_common.h:636-667`). The firmware's TA/3D packets on the AM62P
+/// board carry exactly this much (no counter stream, no 60-byte tail), so
+/// requiring `HW_DATA_SIZE` rejected every one (`tasks=0`).
+pub const MIN_HW_DATA_SIZE: usize = 56;
 /// `sizeof(RGX_HWPERF_FW_DATA)`: six `u32` (`rgx_hwperf_common.h:610-617`).
 pub const FW_DATA_SIZE: usize = 24;
 /// `offsetof(RGX_HWPERF_UFO_DATA, aui32StreamData)`: eight `u32`
@@ -337,7 +343,7 @@ fn decode(hdr: &Hdr, off: usize, p: &[u8]) -> Result<Event, Error> {
     // only spells that out without a panic path.
     let w = |o: usize| u32_at(p, o).unwrap_or(0);
     if is_hw(hdr.ty) {
-        short(HW_DATA_SIZE)?;
+        short(MIN_HW_DATA_SIZE)?;
         return Ok(Event::Hw(HwData {
             dm_cyc: w(0),
             frame_num: w(4),
@@ -1075,6 +1081,30 @@ mod tests {
         assert_eq!((s.packets, s.dropped, n), (2, 2, 0));
         assert_eq!((s.unmatched_finish, s.open_at_end), (1, 1));
         assert_eq!(s.kick_to_start_n, 0);
+    }
+
+    #[test]
+    fn hw_data_of_56_bytes_counts_as_a_task() {
+        // The board's packets: 56 bytes of hardware data, no tail.
+        let mut b = Buf::new();
+        for (ty, ts) in [(ev::HW_3DKICK, 100), (ev::HW_3DFINISHED, 400)] {
+            let mut d = [0u32; MIN_HW_DATA_SIZE / 4];
+            d[3] = 0x1000;
+            d[5] = 9;
+            b.pkt(ty, ts, &d);
+        }
+        assert_eq!(b.0.len(), 2 * (HDR_SIZE + MIN_HW_DATA_SIZE));
+        let mut out = [EMPTY_TASK; 4];
+        let (s, n) = summarize(&b.0, &mut out);
+        assert_eq!((s.packets, s.tasks, n, s.error), (2, 1, 1, None));
+
+        // 48 bytes (a 52-byte payload pads to 56) is still refused.
+        let mut c = Buf::new();
+        c.pkt(ev::HW_3DKICK, 5, &[0u32; MIN_HW_DATA_SIZE / 4 - 2]);
+        assert_eq!(
+            Reader::new(&c.0).next(),
+            Some(Err(Error::BadSize { off: 0, size: (HDR_SIZE + MIN_HW_DATA_SIZE - 8) as u32 }))
+        );
     }
 
     #[test]
