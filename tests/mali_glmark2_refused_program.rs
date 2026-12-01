@@ -220,7 +220,12 @@ fn context() -> MutexGuard<'static, ()> {
         }
     });
     SEEN.lock().unwrap().clear();
-    // SAFETY: plain GL call.
+    /* no program current: a test that ends with one in use (as
+     * good_program_draws_after_refusal does) must not reach the next, whose
+     * order the harness does not fix (failed_link_use_program_is_invalid_
+     * operation reads GL_CURRENT_PROGRAM 0) */
+    // SAFETY: plain GL calls.
+    unsafe { glUseProgram(0) };
     while unsafe { glGetError() } != GL_NO_ERROR {}
     g
 }
