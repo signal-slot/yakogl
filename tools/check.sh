@@ -4625,6 +4625,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
   step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
   step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  step "tools   tools/mali/sweep-shrink-selftest.py" selftest_row tools/mali/sweep-shrink-selftest.py
   scope vivante
   step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
   step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
