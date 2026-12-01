@@ -6,7 +6,7 @@ Opened 2026-11-12 from the host-side studies, main `fb51ce43` (plan #349,
 roadmap stage 5, issues #7 and #1281; the pre-study's rows P6 and P7,
 `docs/notes/pre-study-stm32mp257f-dk.md:902-903`). **All eight steps have
 run on the board** (steps 1-6 on 2026-11-21, steps 7-8 on 2026-11-23;
-"Board verdicts" below), but `tools/cts/RESULTS.md` has no DK row and
+steps 1, 2 and 4-6 re-run on 2026-12-01 at `ba860c97`; "Board verdicts" below), but `tools/cts/RESULTS.md` has no DK row and
 `tools/cts/log/` has no DK directory at this tip. Every value in the step sections is marked
 *expected* (a host source gives it) or *derived* (a study's reasoning, cited);
 a board item replaces a step's line in "Board verdicts" with the reading, and
@@ -448,15 +448,139 @@ runner record directory name) and folds the findings into the pre-study
 
 | step | board item | verdict |
 | --- | --- | --- |
-| 1 return trial, ends | gpu-identity | **PASS** 2026-11-21, `20261121-1054-mp2_hello-405d515b`: `verdict=done rc=0`, back after 47 s |
-| 2 return trial, watchdog-caught hang | gpu-identity | **PASS** 2026-11-21, `20261121-1055-mp2_hello_hang-832dda7e`: `verdict=watchdog_reset rc=0`, back after 89 s |
+| 1 return trial, ends | dk-board-report | **PASS** 2026-12-01, built from origin/main `ba860c97`, `20261201-1542-mp2_hello-f6361ddb`: run `board-stm32mp2.sh stm32mp257f-dk mp2_hello rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=61s`, judged on the console `board-stm32mp2.sh stm32mp257f-dk mp2_hello rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=pass:mp2_hello back_after=61s console=external`; excerpt (a) below |
+| 2 return trial, watchdog-caught hang | dk-board-report | **PASS** 2026-12-01, built from `ba860c97`, `20261201-1544-mp2_hello_hang-c1fe3424`: run `board-stm32mp2.sh stm32mp257f-dk mp2_hello_hang rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=84s`, judged `board-stm32mp2.sh stm32mp257f-dk mp2_hello_hang rc=0 verdict=watchdog_reset boot=uboot-sd row boot_verdict=hung result=none back_after=84s console=external`; excerpt (b) below |
 | 3 layer + OP-TEE watchdog armed | gpu-identity | **PASS** 2026-11-21, `20261121-1058-mp2_identify-58f413f3`: `verdict=done rc=0`, back after 59 s |
-| 4 power + identity (`mp2_gpu`) | gpu-identity | **PASS** 2026-11-21 after one fix (`2da6568d`), `20261121-1107-mp2_gpu-9e520020`: `verdict=done rc=0`, back after 59 s; the first run (`20261121-1059-mp2_gpu-e0ee66cb`) `verdict=failed rc=4` |
-| 5 `gc_fence` | fence-clear-rerun | **PASS** 2026-11-26, built from `fda7196d`, `20261126-0941-gc_fence-4e20c7ab`: `gc_fence: fence 1 irqs 1 elapsed 4173 us irq-latency 28 us (completed 1, wait 0)`, `gc_fence: PASS`, `verdict=returned rc=0` (judged `verdict=done … result=record:APP`), PSCI reset at 875 ms, back after 58 s; the card was renumbered across the reboot (`card_before`/`card_after` differ) and the runner resolved it again (runner-card-reresolve) |
-| 6 `gc_clear` | fence-clear-rerun | **PASS** 2026-11-26, built from `fda7196d`, `20261126-0944-gc_clear-d391cc4d`: `gc_clear: 256x128 wrong pixels 0 (clear 1 0, clear 2 0, guard 0)`, `gc_clear: PASS`, `verdict=returned rc=0` (judged `verdict=done … result=record:APP`), PSCI reset at 896 ms, back after 44 s; the card renumbered back, resolved again |
+| 4 power + identity (`mp2_gpu`) | dk-board-report | **PASS** 2026-12-01, built from `ba860c97`, `20261201-1545-mp2_gpu-6b2cfde6`: run `board-stm32mp2.sh stm32mp257f-dk mp2_gpu rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=58s`, judged `board-stm32mp2.sh stm32mp257f-dk mp2_gpu rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu back_after=58s console=external`; excerpt (c) below. (2026-11-21: the first run `20261121-1059-mp2_gpu-e0ee66cb` `verdict=failed rc=4`, fixed in `2da6568d`) |
+| 5 `gc_fence` | dk-board-report | **PASS** 2026-12-01, built from `ba860c97`, `20261201-1547-gc_fence-d1e0b354`: run `board-stm32mp2.sh stm32mp257f-dk gc_fence rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=58s`, judged `board-stm32mp2.sh stm32mp257f-dk gc_fence rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=58s resets=absent record=594b0206,00000001,00000001,0100104d console=external`; the card was renumbered across the reboot (`card_before`/`card_after` differ) and the runner resolved it again; excerpt (d) below |
+| 6 `gc_clear` | dk-board-report | **PASS** 2026-12-01, built from `ba860c97`, `20261201-1550-gc_clear-e3300bfa`: run `board-stm32mp2.sh stm32mp257f-dk gc_clear rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=46s`, judged `board-stm32mp2.sh stm32mp257f-dk gc_clear rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=46s resets=absent record=594b020a,00000001,00000002,01000080 console=external`; renumbered again, resolved again; excerpt (e) below |
 | 7 `gc_triangle` | triangle-rerun | **PASS** 2026-11-23, `20261123-0451-gc_triangle-250f61d4`: `gc_triangle: PASS (0 failing checks)`, all five checks PASS, `verdict=returned rc=0` (judged `verdict=done … result=pass:gc_triangle`), back after 44 s |
 | 8 `gl_test` case 1 (`gc_gl_triangle`) | gltest-board | **PASS** 2026-11-26, built from origin/main `dd6cfa02`, `20261126-0118-gl_test_case1_tally-d3a5c59e`: `gl_test: case 1 uniform: PASS` (10 checks), tally `gl_test: all: 0 of 1 cases failed (1 passed; …)`, `verdict gl-case1 case1=PASS tally=PASS:0/1 final=PASS record=PASS:kind=1`, `verdict=returned rc=0` (judged `verdict=done … result=pass:gl_test`), PSCI reset at 3,312 ms of the 100 s lifetime, back after 60 s; console excerpt `tools/cts/log/2026-11-mp2-gltest-p9/tally/`. The 2026-11-23 run (`20261123-0454-gl_test_case1-ed1e6361`, triangle-rerun) passed the case without the tally line, the defect fixed below |
 | P9 dEQP-GLES2, 17,144 cases (83 groups less the 21 Q11 names) in 138 shards | deqp-s1 .. deqp-s6, p9-report | **Run complete, not pass-clean** 2026-11-25 to 2026-11-30, every image built from origin/main `66fcaa3a` (rebuilds at that commit for slice 2, slice 6 and shard 116), records `20261125-1736-shard-0000-b1f62b39` .. `20261128-0708-shard-0137-fd9f2dea` and `20261130-0700-shard-0116-b2a67664`, logs `tools/cts/log/2026-11-mp2-gles2-p9/`: Pass 15,717, Fail 1,360, NotSupported 34 (the i.MX8MP's accepted 34), QualityWarning 33, 0 without a result; against the i.MX8MP (17,318 / 0 / 34 / 19 at `0fbe61a3`) `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21` — new = (a) shader arithmetic 874 + (b) colour texture 460 + (c) `fragment_ops.interaction` 14, the 5 `fixed` are warnings on both boards. No hang, no refusal (`draws refused 0` and `0 without` in all 138), no run cut by the lifetime; image time 2.7 to 413.3 s a shard (shard 117, 68.9 % of the 600 s lifetime), 1,922.7 s in all. Details and the per-slice time table: `docs/notes/stm32mp257f-dk-p9.md` section 6, "The full sweep" |
+
+### The 2026-12-01 re-run of rows 1, 2, 4, 5 and 6 (dk-board-report)
+
+One session, one lease of the board and its A35 console, in the order
+`mp2_hello`, `mp2_hello_hang`, `mp2_gpu`, `gc_fence`, `gc_clear`. Every image
+was built from origin/main `ba860c97` for `stm32mp257f_dk/stm32mp257fxx/a35`
+with `-DYAKOGL_WERROR=ON` (Zephyr `af17c0c8aa2a`; the hang image adds
+`-DCONFIG_MP2_HELLO_HANG=y`). The sequence was `tools/board-stm32mp2.sh status`,
+`install`, the five `run`s (`MP2_NO_CONSOLE=1`; `MP2_NO_WATCHDOG=1` for the
+two `mp2_hello` images, `--expect-watchdog` for the hang), then `uninstall`.
+The runner cannot open the console from where it runs, so the console was read
+through connected's serial tools and saved verbatim as `console.mcp.txt` in
+each record. The `optee msg` hex dumps and BL2's `INFO` lines were left out.
+The "judged" lines in the table are `tools/board-stm32mp2.sh judge <record>
+console.mcp.txt`. `dk_verdict.py` on the same files gave 0 failed checks in
+all five runs. Every boot of our image was followed by BL2's `Reset reason:
+System reset (SYSRST) (0x2074). Warm boot.`, except the hang (IWDG, below), so
+no run points at the supply. End state: `uninstall` reported `stock boot
+files: unchanged since install`. The 25 files of `/boot` read back with the
+same sha256 as before `install`, and `/boot/yakogl` is gone. The card's
+`u-boot-env` holds no `preboot` and no `yako_*`. Its bytes differ from the
+pre-session image only through U-Boot's own `saveenv` in the hook
+(`api_address` and the copies' flag counters), as in the earlier sessions.
+That partition was not written back by hand: the runner's `restore` leaves
+that to a person with the owner's agreement. The board was back in ST's Linux
+at the end.
+
+(a) `mp2_hello`, the return trial: banner, hand-over state and the PSCI end
+
+```
+yakogl-mp2: hook
+yakogl-mp2: go 0xa0000000
+MP2:A EL2
+MP2:B console up (USART2, polled)
+mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c78 x2=0xf8099c78 x3=0xa0000000 pc=0xa000370c cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+mp2_hello: build ba860c97f
+mp2_hello: PASS: counted 5 s in 5018 ms
+mp2: mp2_hello done: PSCI SYSTEM_RESET at 5022 ms
+NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+```
+
+`verdict handover fields=PASS el=2 m=0 c=0 i=0 x0=0x1 x1=0xf8099c78 pc=0xa000370c cntfrq=40000000 mpidr=0x80000000 psci=0x10001`.
+EL2, with the MMU, D-cache and I-cache off. x0/x1 are `go`'s argc/argv (no DTB
+pointer, Q8 above). The hand-over values are the same as on 2026-11-21.
+
+(b) `mp2_hello_hang`, the watchdog return: hang line, no PSCI line, IWDG reset
+
+```
+mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c68 x2=0xf8099c68 x3=0xa0000000 pc=0xa00036bc cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+mp2_hello: hanging on purpose with interrupts locked, the OP-TEE watchdog must reset
+E/TC:0   Panic 'Watchdog' at /usr/src/debug/optee-os-stm32mp/4.0.0-stm32mp-r3.1/core/drivers/stm32_iwdg.c:218 <stm32_iwdg_it_handler>
+NOTICE:  Reset reason: IWDG system reset (iwdgX_out_rst) (0x2134). Warm boot.
+```
+
+`verdict hang-trial banner=PASS hang-line=PASS no-psci-reset=PASS`, `supply … boot2=PASS:Warm:…,IWDG1SYSRSTF,C1RSTF`.
+
+(c) `mp2_gpu`, power and identity: the SCMI log, model and revision, `HI_INTR_ENBL`, reset to idle
+
+```
+gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 20000 ms of uptime
+mp2_gpu: build ba860c97f
+mp2_gpu: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+mp2_gpu: scmi > 004c0400
+mp2_gpu: scmi < 004c04000000000000000200
+mp2_gpu: scmi > 084c040001000000
+mp2_gpu: scmi < 084c0400000000000008af2f
+mp2_gpu: scmi > 074c0400010000000008af2f
+mp2_gpu: scmi < 074c040000000000
+mp2_gpu: scmi > 084c040001000000
+mp2_gpu: scmi < 084c0400000000000008af2f
+mp2_gpu: scmi > 00440400
+mp2_gpu: scmi < 004404000000000000000200
+mp2_gpu: scmi > 04440400000000000000000000000000
+mp2_gpu: scmi < 0444040000000000
+mp2_gpu: scmi > 0544040000000000
+mp2_gpu: scmi < 054404000000000000000000
+mp2_gpu: rcc gpucfgr 0x00000006 at entry
+mp2_gpu: rcc gpucfgr 0x00000007 (reset held)
+mp2_gpu: rcc reset released after 1 reads
+mp2_gpu: gpu idle 0x7fffffff after 1 reads
+mp2_gpu: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+mp2_gpu: gpu intr_enbl wrote 0xffffffff read 0xffffffff, then 0
+mp2_gpu: reset: rcc 0x00000007 held, 0x00000006 released; idle 0x7fffffff after 1 reads
+mp2_gpu: verdict PASS model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 intr=ok idle=ok
+mp2: mp2_gpu done: PSCI SYSTEM_RESET at 731 ms
+```
+
+Every SCMI request is on the console before it is sent (`scmi >`), and every
+answer has status 0. PERFORMANCE version 0x20000; domain 1 is set to level
+800000000 (`0x2faf0800`) and read back. POWER version 0x20000; domain 0 is
+set on and read back. There was no OP-TEE panic. `verdict gpu-identity
+model=PASS:0x8000 rev=PASS:0x6205 customer=0x15`, `verdict gpu-intr
+readback=PASS:0xffffffff intr=ok`, `verdict gpu-idle
+reset-idle=PASS:0x7fffffff idle=ok verdict=PASS`.
+
+(d) `gc_fence`: the interrupt route and the fence retired with its interrupt
+
+```
+sample: build tree=ba860c97f table=6c5b8a70
+gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_fence: fence 1 irqs 1 elapsed 4173 us irq-latency 11 us (completed 1, wait 0)
+yk-record: 594b0206 00000001 00000001 0100104d
+gc_fence: PASS
+mp2: board: run over: PSCI SYSTEM_RESET at 874 ms
+```
+
+`verdict gc-irq route=PASS:ours igroupr=mismatch` (the parser fix
+`c7c06858` reads it as a pass now), `verdict gc-fence model=PASS retired=PASS
+irq=PASS:1 final=PASS record=PASS:kind=2`.
+
+(e) `gc_clear`: both clears read back through the resolve engine
+
+```
+sample: build tree=ba860c97f table=6c5b8a70
+gc_clear: target 256x128 stride 1024 at GPU 0xfa860000
+gc_clear: 256x128 wrong pixels 0 (clear 1 0, clear 2 0, guard 0)
+yk-record: 594b020a 00000001 00000002 01000080
+gc_clear: PASS
+mp2: board: run over: PSCI SYSTEM_RESET at 895 ms
+```
+
+`verdict gc-clear model=PASS readback=PASS:0 final=PASS record=PASS:kind=2`.
 
 ### The `gl_test` regression set (P9 result, 2026-11-24, `a5f1dc8e`): 5 FAIL, 1 SKIP, 44 PASS
 
