@@ -64,10 +64,12 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("rb_allfeat_vertex_14", TEXT_RB, &[]),
     ("rb_allfeat_vertex_54", TEXT_RB, &[]),
     ("rb_invariance_lowp_cse1", TEXT_RB, &[]),
-    ("sf_div_dynamic_mediump_mat3", TEXT_ALG, &[]),
-    ("sf_mul_dynamic_mediump_mat2", TEXT_ALG, &[]),
-    ("sf_mul_uniform_highp_mat3", TEXT_ALG, &[]),
-    ("sf_mul_uniform_lowp_mat4", TEXT_ALG, &[]),
+    /* CR-4: past the shared-factor sum since its lowering (misc
+     * algebraic_rewrite, Fs::shared_factor), at the next refusal */
+    ("sf_div_dynamic_mediump_mat3", TEXT_FC, &[]),
+    ("sf_mul_dynamic_mediump_mat2", TEXT_FC, &[]),
+    ("sf_mul_uniform_highp_mat3", TEXT_FSOP, &[]),
+    ("sf_mul_uniform_lowp_mat4", TEXT_FSUNIF, &[]),
 ];
 
 const TEXT_CF: &str =
@@ -78,6 +80,9 @@ const TEXT_RB: &str = "Valhall: three or more additions or multiplications in a 
 const TEXT_ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+const TEXT_FC: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const TEXT_FSOP: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
+const TEXT_FSUNIF: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment

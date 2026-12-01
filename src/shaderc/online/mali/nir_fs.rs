@@ -2228,8 +2228,24 @@ impl<'s> Fs<'s> {
              * first and multiplies once (deqp_irindex_mat3_uniform_conv's
              * `u_in0 * v_coords` columns summed: `FADD.v2f16 r1, u2.w0,
              * u2.w1`, .., then one `FMA.v2f16 r1, r0.h00, r1^, 0x0.neg`),
-             * which is not lowered: refused, not two products */
-            (AluOp::Fadd, _) if self.shared_factor(x, y) => Err(MaliError::AlgebraicForm),
+             * the shared factor first and the sum second, as Mesa's
+             * `fmul(a, fadd(b, c))` (nir_opt_algebraic.py:246): the matrix
+             * times (or over) a float's column sums, `res[0][1] + res[1][1]`
+             * (`FADD.v2f16 r0, r0^.h11, r1^.h11`, then `FMA.v2f16 r0,
+             * r2^.h00, r0^.h00, 0x0.neg`); a three-term sum factors twice */
+            (AluOp::Fadd, _) if self.shared_factor(x, y).is_some() => {
+                let (a, b, c) = self.shared_factor(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let sum = self.node(Alu::Fadd, [b, c, Val::Undef], at)?;
+                let n = self.nir.n;
+                let r = self.node(Alu::Fmul, [a, sum, Val::Undef], at)?;
+                /* after every lane's sum of the instruction ([`Fs::key`]) */
+                if let Val::Lane(id, _) = r {
+                    if id as usize >= n {
+                        self.pass[id as usize] = self.pass[id as usize].saturating_add(1);
+                    }
+                }
+                Ok(r)
+            }
             (AluOp::Fadd, _) => self.node(Alu::Fadd, [x, y, Val::Undef], at),
             _ => Err(MaliError::Arithmetic),
         }
@@ -2289,7 +2305,8 @@ impl<'s> Fs<'s> {
     /// `x` and `y` are 16-bit products of one computed value with two
     /// other values that are not both constants ([`Fs::factor`]'s rule on
     /// operands it does not fold): a varying's lane by two uniform lanes.
-    fn shared_factor(&self, x: Val, y: Val) -> bool {
+    /// Some((the shared value, `x`'s other factor, `y`'s other factor)).
+    fn shared_factor(&self, x: Val, y: Val) -> Option<(Val, Val, Val)> {
         let prod = |v: Val| match v {
             Val::Lane(n, _) => match self.nir.nodes[n as usize] {
                 NirNode { kind: Kind::Alu(Alu::Fmul), src: [a, b, _], bits: 16, .. } => Some([a, b]),
@@ -2297,9 +2314,22 @@ impl<'s> Fs<'s> {
             },
             _ => None,
         };
-        let (Some(p), Some(q)) = (prod(x), prod(y)) else { return false };
+        let (p, q) = (prod(x)?, prod(y)?);
         let k = |v: Val| matches!(v, Val::Const(_));
-        p.iter().any(|&a| !k(a) && q.contains(&a)) && !(p.iter().any(|&a| k(a)) && q.iter().any(|&a| k(a)))
+        if p.iter().any(|&a| k(a)) && q.iter().any(|&a| k(a)) {
+            return None;
+        }
+        /* nir_search's order (nir_search.c:660-672, :360-376): bit 0 of
+         * `comb` flips the fadd's sources, bit 1 the first product's, bit
+         * 2 the second's (nir_algebraic.py's pre-order comm_expr_idx); the
+         * first `comb` that binds one `a` in both products wins, so a
+         * three-term column sum is `fadd(c, fadd(a, b))` */
+        (0..8u32).find_map(|comb| {
+            let (s0, s1) = if comb & 1 == 0 { (p, q) } else { (q, p) };
+            let f = |v: [Val; 2], bit: u32| if comb & bit == 0 { v } else { [v[1], v[0]] };
+            let ([a, b], [a2, c]) = (f(s0, 2), f(s1, 4));
+            (a == a2 && !k(a)).then_some((a, b, c))
+        })
     }
 
     /// Lane `v` is a node of a vector IR operation (its lanes CSE'd into
@@ -14586,6 +14616,17 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             .filter(|n| mk_first(n))
             .all(|n| matches!(*n, P::Op(Alu::Fmin | Alu::Fmax, [x, ..]) if packed(x)));
     let admitted = if minmax_pack { admitted | prod(Form::Mk, Place::AbsSrc) } else { admitted };
+    /* a uniform matrix's three columns summed before the product with a
+     * lane ([`Fs::shared_factor`]): `fadd(c, fadd(a, b))`, the third
+     * column's uniform first and the sum of the first two second
+     * (matrix.mul.uniform_mediump_mat3_float_fragment: `FADD.v2f16 r1,
+     * u2.w0, u2.w1`, `FADD.v2f16 r1, u4.w0, r1^`) */
+    let uniform_pair_sum =
+        |y: u8| matches!(pr.nodes[y as usize], P::Op(Alu::Fadd, [a, b, _]) if uniform(a) && uniform(b));
+    let factored =
+        pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fadd, [x, y, _]) if uniform(x) && uniform_pair_sum(y)));
+    let admitted =
+        if factored { admitted | prod(Form::Uniform, Place::AddA) | prod(Form::Op, Place::AddB) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }

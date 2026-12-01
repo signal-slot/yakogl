@@ -29,17 +29,13 @@ mod mali_ref;
 /// prefix: each has a byte-compare test below that is not ignored.
 /// `load_vec3_cmp` since plan #402's lower-mixprec3: the compare of the
 /// highp varying's lanes kept fp32 (nir_fs.rs `walk_nodes`).
-const LOWERED: &[&str] = &["b2f16_pair", "load_vec3_cmp", "pair_hi_unread", "pair_lo_unread", "val16_abs_fold"];
+const LOWERED: &[&str] =
+    &["b2f16_pair", "load_vec3_cmp", "mat3_uniform_conv", "pair_hi_unread", "pair_lo_unread", "val16_abs_fold"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
 const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
-/// `mat3_uniform_conv` past its defect (a matrix local is not grafted,
-/// `nir_fs.rs` `grafted_locals`): the sum of products that share the
-/// varying's lane, which Mesa factors (`Fs::shared_factor`).
-const ALGEBRAIC: &str = "Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet";
 
 /// `sqrt_op_value` past its defect (the two lanes alone as an operand,
 /// `nir_fs.rs` `op`'s `Leaf::Pack`): its highp locals in a mediump shader.
@@ -49,12 +45,7 @@ const MIXED: &str =
 /// Every ignored reference with its whole `MaliError` message: all nine
 /// references met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
 /// site of each); `sqrt_op_value` is past it now ([`MIXED`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("load_mat3", IR_INDEX),
-    ("mat3_uniform_conv", ALGEBRAIC),
-    ("mat4_pair_unread", IR_INDEX),
-    ("sqrt_op_value", MIXED),
-];
+const REFUSED: &[(&str, &str)] = &[("load_mat3", IR_INDEX), ("mat4_pair_unread", IR_INDEX), ("sqrt_op_value", MIXED)];
 
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
@@ -74,8 +65,10 @@ fn load_vec3_cmp() {
     mali_ref::assert_matches("deqp_irindex_load_vec3_cmp");
 }
 
+/// The uniform columns' products by one varying lane summed: factored as
+/// Mesa's `fmul(a, fadd(b, c))` (`Fs::shared_factor`), the columns summed
+/// first (`FADD.v2f16 r1, u2.w0, u2.w1`), then one product.
 #[test]
-#[ignore = "refused: a shape Mesa's algebraic rules rewrite (the sum of the uniform columns' products by one varying lane, which Mesa factors)"]
 fn mat3_uniform_conv() {
     mali_ref::assert_matches("deqp_irindex_mat3_uniform_conv");
 }
