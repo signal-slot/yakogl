@@ -42,7 +42,7 @@ def main(argv):
     except (OSError, ValueError) as e:
         print("es2 summary: " + str(e), file=sys.stderr)
         return 2
-    names = sorted({r["board"] for r in got.values() if "board" in r})
+    names = sorted({r["board"] for r in got.values() if "board" in r} | R.SEEN)
     print("es2 summary: board %s (baseline: Verdin i.MX8MP stage 1)" %
           (", ".join(names) if names else "not named by the records"))
     tot = dict(passed=0, failed=0, notsup=0, other=0, noresult=0)
