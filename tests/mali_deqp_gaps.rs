@@ -30,6 +30,9 @@ const MATCHED: &[&str] = &[
     "intval_int_uniform",
     "intval_other",
     "mixprec_fs_mixed_other",
+    /* plan #387 mali-train-4, cf-dead (cfdead.rs): the `if (true)` of the
+     * inlined function's conditional return is its taken side */
+    "mixprec_fs_varying_other",
 ];
 
 /// The references that compile and differ from their expect.json.
@@ -46,12 +49,7 @@ const DIFFERS: &[&str] = &["loops_fs_kept_for_index", "mixprec_fs_varying_plain"
 const CAPPED: &[&str] = &["loops_fs_kept_while"];
 
 /// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    (
-        "mixprec_fs_varying_other",
-        "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet",
-    ),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// intval/bool_literal: constant nested structs with bool and int fields in
 /// the vertex shader (`constant_expressions.complex_types.nested_struct_vertex`).
@@ -121,7 +119,6 @@ fn mixprec_fs_mixed_other() {
 /// mixprec/fs_varying_other: a function returning one of two swizzles of a
 /// mediump varying (`return.conditional_return_always_fragment`).
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn mixprec_fs_varying_other() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_varying_other");
 }
