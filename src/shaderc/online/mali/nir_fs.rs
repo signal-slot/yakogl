@@ -5933,7 +5933,12 @@ pub(super) fn live_values<'s>(
 /// loop, a jump and a discard end every pending store, and a store of some
 /// lanes ends its local's: only what runs unconditionally and whole
 /// replaces. `pending` is scratch, one entry per local.
-fn replaced_stores(m: &Module<'_>, live: &[bool], pending: &mut [Option<u32>], replaced: &mut [bool]) -> bool {
+pub(super) fn replaced_stores(
+    m: &Module<'_>,
+    live: &[bool],
+    pending: &mut [Option<u32>],
+    replaced: &mut [bool],
+) -> bool {
     let mut out = [None::<u32>; MAX_TARGETS];
     let mut grew = false;
     let mut replace = |at: &mut Option<u32>, by: Option<u32>| {
