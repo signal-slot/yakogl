@@ -4938,6 +4938,15 @@ impl<'s> Fs<'s> {
             /* `a / b` is `a * rcp(b)` from the front end */
             AluOp::Frcp => self.op32(Alu::Frcp, [x, u, u], at),
             /* `lower_fsqrt`: `frcp(frsq(a))` (nir_opt_algebraic.py:1908) */
+            /* of a constant: the GLSL front end's `sqrtf`, as the vertex
+             * walk folds it (`frcp(frsq(0.0))` is no fold of `sqrt(0.0)`;
+             * deqp_kfold_k4_acos_vec2_fs's `acos(1.0)`, whose expansion
+             * holds `sqrt(1.0 - 1.0)`) */
+            AluOp::Fsqrt if matches!(x, Val::Const(_)) => {
+                let Val::Const(c) = x else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                let r = crate::shaderc::online::fold::fold_float(AluOp::Fsqrt, c, 0, 0);
+                r.filter(|r| nir::plain(*r)).map(Val::Const).ok_or(MaliError::ConstantFold)
+            }
             AluOp::Fsqrt => {
                 let r = self.op32(Alu::Frsq, [x, u, u], at)?;
                 self.op32(Alu::Frcp, [r, u, u], at)
@@ -5364,7 +5373,13 @@ impl<'s> Fs<'s> {
          * any other shape has no reference. A dot product's own `ffma`s are
          * made here and fold (`Nir::alu`) */
         if a == AluOp::Ffma
-            && (0..w).any(|i| [lane(0, i), lane(1, i)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE))))
+            && (0..w).any(|i| {
+                [lane(0, i), lane(1, i)].iter().any(|v| matches!(v, Val::Const(F32_ONE | F32_MINUS_ONE)))
+                    /* but a lane of three constants: the fold of a built-in
+                     * on constants (kfold K4a), unfused `a * b + c` as the
+                     * vertex walk's (deqp_kfold_k4_reflect_vec3_fs) */
+                    && !(0..3).all(|k| matches!(lane(k, i), Val::Const(_)))
+            })
         {
             return Err(MaliError::ArithConstant);
         }
