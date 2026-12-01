@@ -446,6 +446,7 @@ redacted `records/x2/`.
 | after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.265** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.6 ms of the frame |
 | D (after minus before `85afd0cf`) | | **-8.7** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.7 ms, about 38 % of the model |
 | `gc_tiled_rt` on (session A) | `0951039c`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.017** | 7 | `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` | console PASS, picture mean 119 129 45 as off; `gc frame` 121.1 ms; `board.sh` `not_back` (key lost at the reset). Against off at `7183f671` in a three-scene image, 153.233: -0.2 ms. The prediction was 0.75 to 1.6 ms (`gc-terrain-overdraw.md`), and the result is not judged (`x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29") |
+| `gc_tiled_rt` off at the tip (session A) | `5ebda616` (contains `25fa1a96`), three-scene image, no knob | **153.335** | 7 | `records/x2/20261130-2358-srt-off-1ced3f69/` | console PASS, picture mean 120 130 45; `gc frame` 122.3 ms, `gc tiled copy` 98 us with the knob off; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
 
 The 85.6 ms between the two before rows is more than the model's 42.5 ms
 for the compiler commits between them; the runs differ by many other
@@ -459,6 +460,26 @@ is not tight. The instruction model overstates it, as the section above
 expected for the texture-bound blurs (the noise pass and the `gc frame`
 split were not timed per step). The ms, not the integer FPS, is the
 measure (162.0, 153.3 and 139 ms are all 7 FPS).
+
+**Session A's measured cause and gain for terrain (2026-12-01, measured on
+the Armadillo-X2 standing in for the Verdin iMX8MP).** `gc_tiled_rt` on
+minus off is -0.3 ms (153.017 at `0951039c` against 153.335 at `5ebda616`;
+against the earlier off run at `7183f671`, 153.233, it is -0.2 ms). The two
+off runs differ by 0.1 ms, so the knob's effect is inside half a
+millisecond of nothing. `gc-slow-host-counts.md` ("Predicted effect of
+gc_tiled_rt") gave a net of -0.9 to +2.3 ms and calls -3 < D < +0.7 "does
+nothing": the measurement is in that band, at the gain side of the net
+range's middle. Read by parts: the `gc frame` wait fell by 1.2 to 1.4 ms
+(121.1 against 122.3 and 122.5 ms), which is the size the early-depth model
+gave (-0.75 to -1.6 ms); the swap rose by 0.7 to 1.0 ms (23.5 against 22.8
+and 22.4 ms) and emit with program setup by about 0.15 ms, which leaves the
+-0.2 to -0.3 ms. Whether the swap's rise is the RS copy-backs cannot be
+told from these runs: the PERF pages were not read. The cause of terrain's 153 ms is unchanged:
+122 ms of each frame is the wait for the GPU's fragment shading (rank 1),
+not the target layout. The pair is not one commit and no run has
+`verdict=done`, so session A is not green
+(`x2-glmark2-slow-scenes.md`, "Session A, knob off at the tip,
+2026-12-01"); the figure is not judged.
 
 The X2 runner: the autostarting `slint-launcher` container made `board.sh x2
 run` refuse in the stops of 2026-11-24 and 25; at the jump of 2026-11-27
