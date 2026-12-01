@@ -668,3 +668,62 @@ Open: only the highp `common_subexpression_0` programs are byte-checked
 against Mesa. The other invariance programs that compile have not been
 compared to Mesa yet. Counting the 12 cases again belongs to a host
 re-measure (families-refresh-4).
+
+## `algebraic_rewrite`: the factored column sums (`lower-algrewrite-factor`, 2026-12-01)
+
+**The shape.** At `14e7a742`, 28 cases had misc `algebraic_rewrite` as their first refusal (spike
+`spike-res3`, a HOST-ONLY measure). They fall into three sub-shapes:
+- **A, 25 cases:** `shaders.matrix.{mul,div}.{dynamic,uniform}_{lowp,mediump}_mat{2,3,4}_float_fragment`
+  and `mul.uniform_highp_mat3_float_fragment`. The colour sums the columns of a matrix times (or over) a float, so
+  it adds two products that share the float's lane: `fadd(fmul(a, b), fmul(a, c))`. Mesa rewrites this into
+  `fmul(a, fadd(b, c))` (`nir_opt_algebraic.py:246`). Our `Fs::op` refused it with `AlgebraicForm`.
+- **B, 2 cases:** `random.basic_expression.{fragment,combined}.4`. A `neg_sum_const` folds to 0.0 (`Fs::op`).
+- **C, 1 case:** `random.conditionals.vertex.8`. A vertex `iadd`/`imul` of a constant and a `bcsel` of two
+  constants (`nir.rs`).
+
+The example pair `deqp_shapes/misc_algebraic_rewrite.{vert,frag}` used to be `matrix.mul.const_highp_mat2_float_fragment`,
+which was lowered long ago. It is now `matrix.div.dynamic_lowp_mat2_float_fragment`. That pair was generated from
+`ShaderMatrixCase::init` (`es2fShaderMatrixTests.cpp`, VK-GL-CTS 93bca01). For a `div` case the float is the uniform
+`u_in1`.
+
+**The lowering (sub-shape A).** It is in `nir_fs.rs`:
+- **The factoring.** When the shared factor is not a constant (and the two products do not both have a constant),
+  `Fs::shared_factor` returns the triple (shared, `x`'s other, `y`'s other). `Fs::op` then makes
+  `fadd(b, c)` first and `fmul(a, sum)` second.
+- **Which triple is taken.** It follows `nir_search`'s order of commutative flips (`nir_search.c:660-672`,
+  `:360-376`): bit 0 flips the `fadd`'s sources, bit 1 the first product's, bit 2 the second's, and the first
+  combination that binds one `a` in both products wins. That order is why a three-term mat3 column sum comes out
+  `fadd(c, fadd(a, b))`: `FADD.v2f16 r1, u2.w0, u2.w1`, then `FADD.v2f16 r1, u4.w0, r1^`.
+- **Ordering.** A new factored `fmul` gets `pass + 1`, so it is ordered after every lane's sum of the same IR
+  instruction (`Fs::key`). This is the spike's device. It works because the low bits of `keys` are sparse here.
+  It has not been checked inside an unrolled loop.
+- **Admission in `select`.** A uniform first in a sum and an operation second in a sum (`(Uniform, AddA)`,
+  `(Op, AddB)`) are admitted only when a sum of a uniform and a sum of two uniforms is present (the factored
+  uniform mat3). Admitting `(Op, AddB)` everywhere made `deqp_arith_matrix_storeout_fs_mediump` and
+  `deqp_posvary_flat_sep_kau_bs26` compile with words that differ from Mesa's.
+
+**Byte-checked** (`tests/mali_deqp_algrewrite.rs`, Mesa 26.2.1):
+- **`deqp_res_algebraic_rewrite`:** the old const pair, a pan_shc reference. The test reads pan_shc's `null` FAU
+  words (driver-filled) as any value, because `tests/mali_ref`'s reader drops them.
+- **`deqp_res_algebraic_rewrite_mul_uniform_lowp_mat3`:** shim. It is byte-equal now and was refused before.
+- **`deqp_irindex_mat3_uniform_conv`:** the mediump mat3 case, now byte-equal (moved to `LOWERED` in
+  `tests/mali_deqp_irindex.rs`).
+- **`deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2`:** the shape pair, shim. It is ignored. `refusals_pinned`
+  pins `ColourForm` for it and for the `deqp_shapes` pair.
+- **`deqp_highpfs_m4_mul_float`** (`mul.dynamic_mediump_mat4`) now refuses `Defect(LaneCycle)` and is re-pinned so.
+- **`tests/mali_deqp_constres.rs`:** its four CR-4 references (`sf_*`) are pinned at their next refusals:
+  `ColourForm` (`sf_div_dynamic_mediump_mat3`, `sf_mul_dynamic_mediump_mat2`), `FsOperandForm`
+  (`sf_mul_uniform_highp_mat3`) and `FsUniform` (`sf_mul_uniform_lowp_mat4`).
+- **glmark2:** the corpus verdicts did not move (52 of 69 compiled, 23 of 33 scenes clean), so
+  `tests/fixtures/mali_glmark2_verdicts.txt` is unchanged.
+
+**What is left.** The spike's counts at `14e7a742` were not re-measured here. After the factoring, the 25 A cases
+refuse elsewhere:
+- **`ColourForm`, 14 cases:** the colour lanes of a factored product (div.dynamic ×6, div.uniform mat3/mat4 ×4,
+  mul.dynamic mat2/mat3 ×4).
+- **`FsUniform`, 6 cases:** matrix-uniform lanes across words (mat2/mat4 uniforms).
+- **`Defect(LaneCycle)`, 2 cases:** mul.dynamic mat4.
+- **`FsOperandForm`, 1 case:** the highp mat3.
+- **Byte-equal, 2 cases:** the mediump and lowp uniform mat3.
+
+Sub-shapes B and C have no study yet.

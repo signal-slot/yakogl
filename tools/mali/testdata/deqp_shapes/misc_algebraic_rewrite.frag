@@ -1,8 +1,8 @@
-const highp mat2 in0 = mat2(0.6, 0.7, -1.0, 0.4);
-varying highp float v_coords;
+varying lowp mat2 v_mat2;
+uniform lowp float u_in1;
 
 void main (void)
 {
-    highp mat2 res = in0 * v_coords;
+    lowp mat2 res = v_mat2 / u_in1;
     gl_FragColor = vec4(res[0][0], res[1][0], res[0][1]+res[1][1], 1.0);
 }
