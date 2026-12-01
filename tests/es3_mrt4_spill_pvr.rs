@@ -3,8 +3,8 @@
 //! The PowerVR end-of-tile emit when two or three of four targets spill to
 //! tile buffers (item spill4-pin-pvr of plan #368; docs/notes/pvr-mrt4-
 //! budget.md section 4.2; defect D2 of item mesa-rt4-pvr), through the GL
-//! core and the REAL back end on a host platform, under the stand-in
-//! `backend::HOST_DRAW_TARGETS` = 4, single sample.
+//! core and the REAL back end on a host platform, at four draw targets
+//! (the test knob `pvr_debug_set_draw_targets(4)`), single sample.
 //!
 //! `mrt_layout::layout` picks `Eot4Tb { spilled: 2 | 3 }` for four targets
 //! whose last two or three do not fit the four output registers, and the
@@ -36,10 +36,11 @@
 //! need the list complete. Not measurable on the host: what the PBE stores.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_spill_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_spill_pvr
 //! ```
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -52,7 +53,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -535,13 +535,13 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// The one context of the file, with `targets` draw targets stood in (0:
-/// the build's own three) and the back end brought up for it: a change of
+/// The one context of the file, with `targets` draw targets set by the
+/// knob (0: the build's own count) and the back end brought up for it: a change of
 /// count restarts the back end, as a board brings the driver and the back
 /// end up after the knob. The tests take turns.
 fn rig(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {

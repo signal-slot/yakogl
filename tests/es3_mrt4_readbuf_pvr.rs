@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glReadBuffer(GL_COLOR_ATTACHMENT0 + i), i = 0..3, followed by glReadPixels
-//! on the PowerVR host back end under a four-target stand-in
-//! (`backend::HOST_DRAW_TARGETS` = 4; plan #368).
+//! on the PowerVR host back end at four draw targets (the test knob
+//! `pvr_debug_set_draw_targets(4)`; plan #368).
 //!
 //! Each of four attachments is cleared to its own value and read back through
 //! its own read buffer: RGBA8, RGBA8UI with GL_RGBA_INTEGER, the
@@ -11,17 +11,22 @@
 //! glReadPixels GL_INVALID_OPERATION; an attachment index past the count is
 //! GL_INVALID_OPERATION (ES 3.0 4.3.1). Every attachment is 32 bits a pixel,
 //! inside the four-register output budget (docs/notes/pvr-mrt4-budget.md).
-//! Rule: a test that sets HOST_DRAW_TARGETS builds at 4 and restores 4 before
+//! Rule: a test that lowers the draw-target count restores 4 before
 //! asserting. HOST-ONLY: what the GPU would write is not seen.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_readbuf_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_readbuf_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "gpu-powervr",
+    feature = "shaderc-online",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::buffer::*;
@@ -174,7 +179,7 @@ fn context() -> MutexGuard<'static, ()> {
             osal_set_ops(&OSAL);
             backend::g_backend = &BACKEND;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
         }
     });
@@ -419,15 +424,15 @@ fn out_of_range_read_buffer_is_invalid_operation() {
     release(fb, texs);
 }
 
-/// At HOST_DRAW_TARGETS 3 slot 3 is out of range; at 4 it reads again.
+/// At three draw targets slot 3 is out of range; at 4 it reads again.
 #[test]
 fn slot_3_follows_the_target_count() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);
     clear_each_rgba8();
-    backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
     let e = set_read_buffer(GL_COLOR_ATTACHMENT0 + 3);
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     assert_eq!(e, GL_INVALID_OPERATION, "glReadBuffer(3) at three targets");
     assert_eq!(set_read_buffer(GL_COLOR_ATTACHMENT0 + 3), GL_NO_ERROR);
     assert_eq!(read_rgba8(0, 0), bytes_of(color_of(3)));

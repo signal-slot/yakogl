@@ -6,7 +6,7 @@
 //! docs/notes/pvr-int-mixed-targets.md).
 //!
 //! Two things meet here that are each only half built today: four draw targets
-//! (`backend::HOST_DRAW_TARGETS` stands in for the knob; the GL core handles
+//! (the test knob `pvr_debug_set_draw_targets(4)` sets the count; the GL core handles
 //! any count) and 4x renderbuffers (docs/notes/es3-msaa-renderbuffers.md: the
 //! GL core refuses a 2 or 4 sample renderbuffer on a back end whose
 //! `max_samples` is 0, as this file's stand-in is; one sample is plain
@@ -28,14 +28,19 @@
 //! once the work lands, each naming the owner and the file and line.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_msaa_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_msaa_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -172,7 +177,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -413,7 +418,7 @@ fn rb_samples(rb: GLuint) -> GLint {
 
 /* ---- pins: what the GL core and the PowerVR pieces do today ------------- */
 
-/// The stand-in answers four draw targets; the multisample cap stays 1.
+/// The knob answers four draw targets; the multisample cap stays 1.
 #[test]
 fn four_targets_and_one_sample_today() {
     let _g = context();

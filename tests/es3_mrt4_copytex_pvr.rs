@@ -2,24 +2,30 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glReadBuffer(GL_COLOR_ATTACHMENT3) followed by glCopyTexImage2D,
 //! glCopyTexSubImage2D and glCopyTexSubImage3D on the PowerVR host back end
-//! under a four-target stand-in (`backend::HOST_DRAW_TARGETS` = 4; plan #368).
+//! at four draw targets (the test knob `pvr_debug_set_draw_targets(4)`;
+//! plan #368).
 //!
 //! Same harness as es3_readback4_pvr.rs: the mock back end fills every target
 //! of a clear with the clear colour, so the copied texels are real and are
 //! read back through a scratch framebuffer. Pinned: the copies take
 //! attachment 3 (not attachment 0), an integer source copied into a float
-//! level is GL_INVALID_OPERATION, and at HOST_DRAW_TARGETS 3 the read buffer
+//! level is GL_INVALID_OPERATION, and at three draw targets the read buffer
 //! GL_COLOR_ATTACHMENT3 itself is GL_INVALID_OPERATION. HOST-ONLY: what the
 //! GPU would write is not seen.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_copytex_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_copytex_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "gpu-powervr",
+    feature = "shaderc-online",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
@@ -170,7 +176,7 @@ fn context() -> MutexGuard<'static, ()> {
             osal_set_ops(&OSAL);
             backend::g_backend = &BACKEND;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert!(!yakogl::gl::context::gl_context_create(8, 8).is_null());
         }
     });
@@ -399,16 +405,16 @@ fn integer_source_into_an_integer_level_is_accepted() {
     release(fb, texs);
 }
 
-/// At HOST_DRAW_TARGETS 3 there is no attachment 3: glReadBuffer refuses it
+/// At three draw targets there is no attachment 3: glReadBuffer refuses it
 /// and the read buffer does not move.
 #[test]
 fn at_three_targets_attachment_3_is_not_a_read_buffer() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);
-    backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
     let e = set_read_buffer(GL_COLOR_ATTACHMENT0 + 3);
     let rb = read_buffer();
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     release(fb, texs);
     assert_eq!(e, GL_INVALID_OPERATION, "glReadBuffer(GL_COLOR_ATTACHMENT3) at 3 targets");
     assert_ne!(rb, (GL_COLOR_ATTACHMENT0 + 3) as GLint, "the read buffer did not move");

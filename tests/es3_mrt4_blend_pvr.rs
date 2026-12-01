@@ -4,7 +4,7 @@
 //! PowerVR (BXS-4-64, AM62P), through the GL API, on the host (plan #368,
 //! pvr-blend4-test). The V3D twin is es3_rt_masks_v3d.rs.
 //!
-//! `backend::HOST_DRAW_TARGETS` stands in for the knob: the GL core then
+//! The test knob `pvr_debug_set_draw_targets(4)` sets four draw targets: the GL core then
 //! reports four draw buffers and hands the back end four targets. The back end
 //! here is a stand-in that records the `GlesDraw` it is handed (the PowerVR's
 //! own draw needs the board's job memory). On the PowerVR blending and the
@@ -24,14 +24,19 @@
 //! target's format only (`gl/draw.rs`, `current_blend_key` and `d.blend`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_blend_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_blend_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -201,7 +206,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
