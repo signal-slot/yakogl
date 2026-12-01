@@ -56,7 +56,10 @@ const LOWERED: &[&str] = &[
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["link_cond47"];
+/// `lanecycle_tex83` since plan #402's fix-irindex (it was
+/// `Defect(LaneCycle)`): the computed lane beside a folded constant is built
+/// alone (nir_fs.rs `lane_tree`), Mesa keeps the pair's product.
+const DIFFERS: &[&str] = &["lanecycle_tex83", "link_cond47"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
@@ -80,7 +83,6 @@ const REFUSED: &[(&str, &str)] = &[
      * shader is behind it */
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
-    ("lanecycle_tex83", TEXT_LANECYCLE),
     ("link_cmp17", concat!(link!(), " ('c')")),
     ("link_cond41", concat!(link!(), " ('g')")),
     ("link_conv17", concat!(link!(), " ('c')")),
@@ -100,7 +102,6 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
 const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
-const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
 const TEXT_TEXLANES: &str =
@@ -204,7 +205,7 @@ fn ftl_struct_in_array_fs() {
 /// `shaders.random.texture.fragment.83`: the `lane_tree`/`vectorise` cycle
 /// (fix C of `docs/notes/mali-deqp-defects.md`) beside a look-up.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn lanecycle_tex83() {
     assert_matches("lanecycle_tex83");
 }

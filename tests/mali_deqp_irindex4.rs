@@ -34,16 +34,21 @@
 //! 05ca62d). The same script reproduces `deqp_irindex_b2f16_pair`, which was
 //! taken from a `.qpa`, byte for byte. Their `.license` files say so.
 //!
-//! [`MINIMAL`] holds the smallest pair per shape: a shader that refuses next to
-//! one that compiles. `minimal_pairs` pins both.
+//! Since plan #402's fix-irindex neither shape meets the defect. U2 is
+//! byte-equal ([`LOWERED`]): `select_highp` reads the colour's lanes again
+//! where `vectorize16` moved them to their pair's halves. U1 is refused by
+//! name ([`REFUSED`]): a lane no root reads is no pair's lane (`nir_fs.rs`
+//! `placed`, `split_lanes`, `vectorise`'s `Leaf::Splat`), and what stops it
+//! next is the operand form of a packed pair of `FRCP.f16`. The smallest
+//! refusing shader of each shape (`minimal_pairs`, the note) compiles now, so
+//! its row went with the fix.
 //!
 //! The references were drawn with `tools/mali/deqp_ref.sh <in>.vert <in>.frag
 //! tools/mali/testdata/deqp_irindex4_<shape> --instrument shim`
 //! (`$CONNECTED_DEPS_DIR/mesa-shim`), and their `.nir.sha` with
 //! `tools/mali/nir_refs.sh 'deqp_irindex4_*'`. `tests/mali_ref` does the
-//! compare. The fix (plan #402 item fix-irindex) moves a shape to [`LOWERED`]
-//! (or [`DIFFERS`]) in the same commit, drops its `#[ignore]` and flips its
-//! row of [`MINIMAL`].
+//! compare. A lowering moves a shape to [`LOWERED`] (or [`DIFFERS`]) in the
+//! same commit and drops its `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex4
@@ -53,41 +58,40 @@ mod mali_ref;
 
 /// The references the fix made byte-equal, without the `deqp_irindex4_`
 /// prefix: each has a byte-compare test below that is not ignored.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["u2_not_bvec3", "u2_not_bvec4"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
+/// U1 past its defect: Mesa's `m * rcp(u)` packs each lane's `FRCP.f16` of
+/// its uniform half (`MKVEC.v2i16`) and reads the pair second in the product
+/// (`FMA.v2f16`), a form `select` does not admit.
+const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("u1_div_mediump", IR_INDEX),
-    ("u1_divassign_mediump", IR_INDEX),
-    ("u2_not_bvec3", IR_INDEX),
-    ("u2_not_bvec4", IR_INDEX),
-];
+const REFUSED: &[(&str, &str)] = &[("u1_div_mediump", FS_OPERAND), ("u1_divassign_mediump", FS_OPERAND)];
 
 #[test]
-#[ignore = "Defect(IrIndex) U1: nir_fs.rs:11014, the `?` in vectorise's guard (mediump mat4 / uniform mat4)"]
+#[ignore = "refused: a fragment shader operand of a form no reference draws (mediump mat4 / uniform mat4: a packed pair of FRCP.f16 second in a product; past Defect(IrIndex) U1); pinned by refusals_pinned"]
 fn u1_div_mediump() {
     mali_ref::assert_matches("deqp_irindex4_u1_div_mediump");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex) U1: nir_fs.rs:11014, the `?` in vectorise's guard (mediump mat4 /= uniform mat4)"]
+#[ignore = "refused: a fragment shader operand of a form no reference draws (mediump mat4 /= uniform mat4: a packed pair of FRCP.f16 second in a product; past Defect(IrIndex) U1); pinned by refusals_pinned"]
 fn u1_divassign_mediump() {
     mali_ref::assert_matches("deqp_irindex4_u1_divassign_mediump");
 }
 
+/// `vec3(not(bvec3))`: the colour's `float(b)` lanes are the halves of
+/// the two-lane `B2f.16` the pairing made (`FCMP_OR.v2f16.ge.f1`).
 #[test]
-#[ignore = "Defect(IrIndex) U2: nir_fs.rs:13498, a 16-bit B2f lane of the colour has no value (vec3(not(bvec3)))"]
 fn u2_not_bvec3() {
     mali_ref::assert_matches("deqp_irindex4_u2_not_bvec3");
 }
 
+/// `vec4(not(bvec4))`: as `u2_not_bvec3`, two pairs.
 #[test]
-#[ignore = "Defect(IrIndex) U2: nir_fs.rs:13498, a 16-bit B2f lane of the colour has no value (vec4(not(bvec4)))"]
 fn u2_not_bvec4() {
     mali_ref::assert_matches("deqp_irindex4_u2_not_bvec4");
 }
@@ -95,7 +99,7 @@ fn u2_not_bvec4() {
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
 /// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
 /// compiles and differs, and the three lists cover every `deqp_irindex4_*`
-/// reference on disk. The fix flips this test: a shape that compiles must
+/// reference on disk. A lowering flips this test: a shape that compiles must
 /// move to [`LOWERED`] or [`DIFFERS`].
 #[test]
 fn refusals_pinned() {
@@ -129,56 +133,6 @@ fn refusals_pinned() {
                 }
             }
             Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-/// The vertex shader of every [`MINIMAL`] pair.
-const MINIMAL_VS: &str = "attribute highp vec4 a_position;
-attribute mediump vec4 a_m;
-varying mediump vec4 m;
-void main() { gl_Position = a_position; m = a_m; }
-";
-
-/// Per shape: the smallest fragment shader that refuses (with its whole
-/// message), next to one that compiles. Each pair differs only in what the
-/// shape needs (docs/notes/mali-deqp-irindex4.md).
-const MINIMAL: &[(&str, &str, &str, &str)] = &[
-    (
-        "U1",
-        "precision mediump float; varying vec4 m; uniform vec4 u;
-         void main() { gl_FragColor = vec4((m * u).zwx, 1.0); }",
-        IR_INDEX,
-        "precision mediump float; varying vec4 m; uniform vec4 u;
-         void main() { gl_FragColor = vec4((m * u).xyz, 1.0); }",
-    ),
-    (
-        "U2",
-        "precision mediump float; varying vec4 m;
-         void main() { bool b = m.x > 0.0; bool c = m.y > 0.0; gl_FragColor = vec4(float(b), float(c), 0.0, 1.0); }",
-        IR_INDEX,
-        "precision mediump float; varying vec4 m;
-         void main() { bool b = m.x > 0.0; gl_FragColor = vec4(float(b), 0.0, 0.0, 1.0); }",
-    ),
-];
-
-/// Each shape's minimal pair: the first shader is refused with exactly its
-/// text, the second compiles. The fix flips the first; the row then goes.
-#[test]
-fn minimal_pairs() {
-    let mut changed = Vec::new();
-    for (shape, refuses, text, compiles) in MINIMAL {
-        match mali_ref::compile_pair(MINIMAL_VS, refuses) {
-            Ok(_) => changed.push(format!("{shape}: the refusing shader now compiles")),
-            Err(e) => {
-                if e != *text {
-                    changed.push(format!("{shape}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-        if let Err(e) = mali_ref::compile_pair(MINIMAL_VS, compiles) {
-            changed.push(format!("{shape}: the compiling shader is now refused: {e}"));
         }
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));

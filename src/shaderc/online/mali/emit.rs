@@ -36,7 +36,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 100] = [
+pub const ROWS: [(Row, &str); 101] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -65,6 +65,9 @@ pub const ROWS: [(Row, &str); 100] = [
     (row(Alu::Icmp(Cmpf::Lt), 32, 1), "nir_op_ilt_pan: ICMP.s32.lt.m1"),
     (row(Alu::B2f, 32, 1), "nir_op_b2f32 as bcsel_pan(c, 1.0, 0.0): MUX.i32.int_zero 0.0, 1.0, c"),
     (row(Alu::B2f, 16, 1), "nir_op_b2f16 as bcsel_pan(i2i16(c), 1.0, 0.0): MUX.v2i16.int_zero 0, 1.0, c.h00"),
+    /* a bvec2's two lanes as floats (tools/mali/testdata/deqp_irindex_b2f16_pair:
+     * the `MUX.v2i16` opt.rs folds into its compare, `FCMP_OR.v2f16.ne.f1`) */
+    (row(Alu::B2f, 16, 2), "nir_op_b2f16 of two lanes as bcsel_pan(c, 1.0, 0.0): MUX.v2i16.int_zero 0, 1.0, c"),
     (row(Alu::Bcsel, 32, 1), "nir_op_bcsel_pan: MUX.i32.int_zero else, then, c"),
     (row(Alu::F2i, 32, 1), "nir_op_f2i32: F32_TO_S32.rtz"),
     (row(Alu::I2f, 32, 1), "nir_op_i2f32: S32_TO_F32"),

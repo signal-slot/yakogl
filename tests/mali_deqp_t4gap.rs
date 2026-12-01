@@ -24,21 +24,22 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal of every reference at the tip: the fragment walk reads a
-/// `mat3` varying load that was never emitted (`mali-deqp-irindex.md` 5.3).
-const IRINDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
+/// Every reference compiles with other words than Mesa's since plan #402's
+/// fix-irindex (`mali-deqp-irindex.md` 5.3: the `mat3` varying's second load
+/// stands before the two-lane conversion that reads it, nir_fs.rs
+/// `move_loads`; Mesa converts each load's lanes apart). It was
+/// `Defect(IrIndex)`.
 const STATE: &[(&str, Result<bool, &str>)] = &[
-    ("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_bool_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_int_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_mat2_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_mat4_to_mat3_vs", Err(IRINDEX)),
-    ("highpfs_l3_varying_type_mat3", Err(IRINDEX)),
-    ("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs", Err(IRINDEX)),
+    ("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_bool_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_int_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_mat2_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_mat4_to_mat3_vs", Ok(false)),
+    ("highpfs_l3_varying_type_mat3", Ok(false)),
+    ("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs", Ok(false)),
 ];
 
 fn reference(name: &str) -> mali_ref::Reference {
@@ -100,72 +101,72 @@ fn refusals_pinned() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_bvec2_int_vec4_bool_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_bool_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_float_bvec4_ivec2_bool_bool_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_int_to_mat3_vs() {
     assert_matches("highpfs_l3_int_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs() {
     assert_matches("highpfs_l3_ivec3_ivec3_ivec3_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_mat2_to_mat3_vs() {
     assert_matches("highpfs_l3_mat2_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_mat4_to_mat3_vs() {
     assert_matches("highpfs_l3_mat4_to_mat3_vs");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_varying_type_mat3() {
     assert_matches("highpfs_l3_varying_type_mat3");
 }
 
-/// Refused with [`IRINDEX`] (train 4 commit 4, `load_mat3` L3).
+/// Compiles and differs ([`STATE`]; train 4 commit 4, `load_mat3` L3).
 #[test]
-#[ignore = "refused: Defect(IrIndex), load_mat3 (train 4 commit 4)"]
+#[ignore = "differs: Mesa converts each load's lanes apart (load_mat3, train 4 commit 4); pinned by state_pinned"]
 fn highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs() {
     assert_matches("highpfs_l3_vec2_ivec2_float_float_int_bool_bool_to_mat3_vs");
 }

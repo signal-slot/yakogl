@@ -11,13 +11,14 @@
 //!
 //! `pair_hi_unread` and `pair_lo_unread` (124 of the 187 cases) are
 //! byte-equal ([`LOWERED`]): `convert_inputs16` converts the varying lanes a
-//! live node reads, not those of a dead `bvec2(v)` lane. Every other
-//! reference is still refused, so its byte-compare is `#[ignore]`d with the
-//! site and the cause, and `refusals_pinned` (not ignored) asserts each
-//! refusal exactly ([`REFUSED`]). The fix (item
-//! irindex-fix) moves a shape to [`LOWERED`] (or to [`DIFFERS`] when it
-//! compiles with other words than Mesa's, or to another refusal text in
-//! [`REFUSED`]) in the same commit and drops the `#[ignore]`.
+//! live node reads, not those of a dead `bvec2(v)` lane. None meets the
+//! defect now (plan #402 item fix-irindex): `load_mat3` compiles with other
+//! words than Mesa's ([`DIFFERS`]) and the rest are refused by name, so
+//! their byte-compares are `#[ignore]`d with the cause, and
+//! `refusals_pinned` (not ignored) asserts each refusal exactly
+//! ([`REFUSED`]) and that each of [`DIFFERS`] compiles and differs. A
+//! lowering moves a shape to [`LOWERED`] in the same commit and drops the
+//! `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex
@@ -32,9 +33,17 @@ mod mali_ref;
 const LOWERED: &[&str] = &["b2f16_pair", "load_vec3_cmp", "pair_hi_unread", "pair_lo_unread", "val16_abs_fold"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+/// `load_mat3` since plan #402's fix-irindex: the second compacted load of
+/// the `mat3` varying stands before the two-lane conversion that reads it
+/// (nir_fs.rs `move_loads`); Mesa converts each load's lanes apart
+/// (`V2F32_TO_V2F16 r1, r2^, r3^`, ours `FADD.f32 r1.h0, r2^, 0x0.neg`
+/// first: 34 `fs.fragment` words, Mesa's 30).
+const DIFFERS: &[&str] = &["load_mat3"];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
+/// `mat4_pair_unread` past its defect (a lane no root reads has no slot:
+/// `nir_fs.rs` `split_lanes`, and `vectorise`'s `Leaf::Splat` of the live
+/// lane): the column sums' operand forms, which no reference draws.
+const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// `mat3_uniform_conv` past its defect (a matrix local is not grafted,
 /// `nir_fs.rs` `grafted_locals`): the sum of products that share the
@@ -48,13 +57,9 @@ const MIXED: &str =
 
 /// Every ignored reference with its whole `MaliError` message: all nine
 /// references met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
-/// site of each); `sqrt_op_value` is past it now ([`MIXED`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("load_mat3", IR_INDEX),
-    ("mat3_uniform_conv", ALGEBRAIC),
-    ("mat4_pair_unread", IR_INDEX),
-    ("sqrt_op_value", MIXED),
-];
+/// site of each); none does now.
+const REFUSED: &[(&str, &str)] =
+    &[("mat3_uniform_conv", ALGEBRAIC), ("mat4_pair_unread", FS_OPERAND), ("sqrt_op_value", MIXED)];
 
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
@@ -64,7 +69,7 @@ fn b2f16_pair() {
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:10690 (src32), a V2F32_TO_V2F16 pair reads a mat3 varying's load that was never emitted"]
+#[ignore = "differs: the mat3 varying's loads stand before their reader now (nir_fs.rs move_loads), Mesa converts each load's lanes apart; pinned by refusals_pinned"]
 fn load_mat3() {
     mali_ref::assert_matches("deqp_irindex_load_mat3");
 }
@@ -81,7 +86,7 @@ fn mat3_uniform_conv() {
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:8146 (index, from vectorise), a mediump mat4 column's lane pair holds a lane the colour never reads"]
+#[ignore = "refused: a fragment shader operand of a form or in a place no reference draws (the mediump mat4 column sums, past the half-read pair); pinned by refusals_pinned"]
 fn mat4_pair_unread() {
     mali_ref::assert_matches("deqp_irindex_mat4_pair_unread");
 }
@@ -113,10 +118,10 @@ fn val16_abs_fold() {
 }
 
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring: `Defect(IrIndex)` for
-/// all nine today), each of [`DIFFERS`] compiles and differs, and the three
-/// lists cover every `deqp_irindex_*` reference on disk. The fix flips this
-/// test: a shape that compiles must move to [`LOWERED`] or [`DIFFERS`].
+/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
+/// compiles and differs, and the three lists cover every `deqp_irindex_*`
+/// reference on disk. A lowering flips this test: a shape that compiles
+/// must move to [`LOWERED`] or [`DIFFERS`].
 #[test]
 fn refusals_pinned() {
     let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")

@@ -38,26 +38,28 @@
 mod mali_ref;
 
 /// The references a fix made byte-equal, without the `deqp_irdef_` prefix.
-const LOWERED: &[&str] = &[];
+/// R3 since plan #402's fix-irindex: `select_highp` reads the colour's lanes
+/// again where `vectorize16` moved them to their pair's halves.
+const LOWERED: &[&str] = &["not_bvec3", "not_bvec4"];
 
-/// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's (hazards). R2
+/// since plan #402's fix-irindex: the second compact `mat3` load stands
+/// before the two-lane conversion that reads it (nir_fs.rs `move_loads`);
+/// Mesa converts each load's lanes apart.
+const DIFFERS: &[&str] = &["mat3_combine", "mat3_datatypes", "mat3_linkage", "mat3_vertex"];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
+/// R1 past its defect since plan #402's fix-irindex (a lane no root reads is
+/// no pair's lane: nir_fs.rs `split_lanes`, `vectorise`'s `Leaf::Splat`):
+/// the column sums' operand forms, which no reference draws.
+const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("mat3_combine", IR_INDEX),
-    ("mat3_datatypes", IR_INDEX),
-    ("mat3_linkage", IR_INDEX),
-    ("mat3_vertex", IR_INDEX),
-    ("mat4_addassign", IR_INDEX),
-    ("mat4_float_lowp", IR_INDEX),
-    ("mat4_mat4", IR_INDEX),
-    ("mat4_postdec", IR_INDEX),
-    ("mat4_preinc", IR_INDEX),
-    ("not_bvec3", IR_INDEX),
-    ("not_bvec4", IR_INDEX),
+    ("mat4_addassign", FS_OPERAND),
+    ("mat4_float_lowp", FS_OPERAND),
+    ("mat4_mat4", FS_OPERAND),
+    ("mat4_postdec", FS_OPERAND),
+    ("mat4_preinc", FS_OPERAND),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -80,7 +82,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (`conversions.matrix_to_matrix.mat3_to_mat3_vertex`; the fragment shader of
 /// all 12 `_vertex` cases of the group).
 #[test]
-#[ignore = "Defect(IrIndex) R2: a compact mat3 load never emitted (src32 at select_highp's node walk)"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
 fn mat3_vertex() {
     mali_ref::assert_matches("deqp_irdef_mat3_vertex");
 }
@@ -88,7 +90,7 @@ fn mat3_vertex() {
 /// R2: `mat3(in0, in1, in2)` of three `vec3` varyings against a `mat3` uniform
 /// (`conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R2: a compact mat3 load never emitted (src32 at select_highp's node walk)"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
 fn mat3_combine() {
     mali_ref::assert_matches("deqp_irdef_mat3_combine");
 }
@@ -96,7 +98,7 @@ fn mat3_combine() {
 /// R2: `out0 = var` of a `varying mat3`, no default int precision
 /// (`linkage.varying_type_mat3`).
 #[test]
-#[ignore = "Defect(IrIndex) R2: a compact mat3 load never emitted (src32 at select_highp's node walk)"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
 fn mat3_linkage() {
     mali_ref::assert_matches("deqp_irdef_mat3_linkage");
 }
@@ -104,7 +106,7 @@ fn mat3_linkage() {
 /// R2: the sum of a `varying mat3`'s nine lanes through a function
 /// (`functions.datatypes.float_mat3_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R2: a compact mat3 load never emitted (src32 at select_highp's node walk)"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
 fn mat3_datatypes() {
     mali_ref::assert_matches("deqp_irdef_mat3_datatypes");
 }
@@ -112,28 +114,28 @@ fn mat3_datatypes() {
 /// R1: `v_mat4 + u_in1`, a mediump `mat4` varying and uniform, the column swizzle sum
 /// (`matrix.add.dynamic_mediump_mat4_mat4_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R1: an unread lane paired in the lane tree (index from split_lanes)"]
+#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_mat4() {
     mali_ref::assert_matches("deqp_irdef_mat4_mat4");
 }
 
 /// R1: `res = v_mat4; res += u_in1;` (`matrix.add_assign.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R1: an unread lane paired in the lane tree (index from split_lanes)"]
+#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_addassign() {
     mali_ref::assert_matches("deqp_irdef_mat4_addassign");
 }
 
 /// R1: `res = ++tmpValue`, both summed into the colour (`matrix.pre_increment.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R1: an unread lane paired in the lane tree (index from split_lanes)"]
+#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_preinc() {
     mali_ref::assert_matches("deqp_irdef_mat4_preinc");
 }
 
 /// R1: `res = tmpValue--`, both summed into the colour (`matrix.post_decrement.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R1: an unread lane paired in the lane tree (index from split_lanes)"]
+#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_postdec() {
     mali_ref::assert_matches("deqp_irdef_mat4_postdec");
 }
@@ -142,7 +144,7 @@ fn mat4_postdec() {
 /// (`matrix.add.dynamic_lowp_mat4_float_fragment`; the mediump sibling is
 /// `deqp_irindex_mat4_pair_unread`).
 #[test]
-#[ignore = "Defect(IrIndex) R1: an unread lane paired in the lane tree (index from split_lanes)"]
+#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_float_lowp() {
     mali_ref::assert_matches("deqp_irdef_mat4_float_lowp");
 }
@@ -150,14 +152,12 @@ fn mat4_float_lowp() {
 /// R3: `vec3(not(greaterThan(v_in0.zxy, vec3(0.0))))` into the colour
 /// (`operator.bool_compare.not.bvec3_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R3: the colour lanes not refreshed after vectorize16 (src32 from select_highp)"]
 fn not_bvec3() {
     mali_ref::assert_matches("deqp_irdef_not_bvec3");
 }
 
 /// R3: the `bvec4` form (`operator.bool_compare.not.bvec4_fragment`).
 #[test]
-#[ignore = "Defect(IrIndex) R3: the colour lanes not refreshed after vectorize16 (src32 from select_highp)"]
 fn not_bvec4() {
     mali_ref::assert_matches("deqp_irdef_not_bvec4");
 }

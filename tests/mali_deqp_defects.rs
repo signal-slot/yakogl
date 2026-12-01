@@ -24,10 +24,13 @@
 //!   `.combined.96` too) and `lanecycle_reduced`
 //!   (`vec4(2.0) * b * vec4(0.0, 0.0, b, 0.0)`).
 //!
-//! None compiles at the tip: each test is ignored with its outcome quoted.
-//! The fix removes the `ignore` and the entry in `PINNED` together.
-//! `defects_pinned` runs now: it asserts each reference's exact refusal
-//! (`Defect(Encode)`, `Defect(LaneCycle)`) and names every one that moved.
+//! None is byte-equal at the tip: each test is ignored with its outcome
+//! quoted. The `lanecycle` ones compile with other words than Mesa's
+//! ([`DIFFERS`]: the cycle is gone, plan #402 fix-irindex). The lowering
+//! removes the `ignore` and the entry in `PINNED` or `DIFFERS` together.
+//! `defects_pinned` runs now: it asserts each pinned reference's refusal,
+//! that each of `DIFFERS` compiles and differs, and names every one that
+//! moved.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_defects
@@ -60,14 +63,14 @@ fn defects_encode_reduced() {
 }
 
 #[test]
-#[ignore = "refused: Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)"]
+#[ignore = "differs: the computed lane is built alone, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_fs() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_fs");
 }
 
 #[test]
-#[ignore = "refused: Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)"]
+#[ignore = "differs: the computed lane is built alone, Mesa keeps the pair's product (one FMA.v2f16); pinned by defects_pinned"]
 fn defects_lanecycle_reduced() {
     let _one = one_at_a_time();
     mali_ref::assert_matches("deqp_defects_lanecycle_reduced");
@@ -77,18 +80,19 @@ fn defects_lanecycle_reduced() {
 /// code waits for the link's locations (#11388; it was `Defect(Encode)`).
 const ENCODE: &str = "a vertex shader whose active attributes take more than 16 locations, without the link's \
                       locations (glBindAttribLocation), is not lowered yet";
-const LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 
-/// Every ignored reference and the refusal its program's compile gives now
+/// Every refused reference and the refusal its program's compile gives now
 /// (the `encode` ones: the program's vertex shader with no bindings; with
-/// their bindings they compile and differ, see their tests; the
-/// `lanecycle` ones: the fragment shader's).
-const PINNED: &[(&str, &str)] = &[
-    ("deqp_defects_encode_max_cond_float", ENCODE),
-    ("deqp_defects_encode_reduced", ENCODE),
-    ("deqp_defects_lanecycle_fs", LANECYCLE),
-    ("deqp_defects_lanecycle_reduced", LANECYCLE),
-];
+/// their bindings they compile and differ, see their tests).
+const PINNED: &[(&str, &str)] =
+    &[("deqp_defects_encode_max_cond_float", ENCODE), ("deqp_defects_encode_reduced", ENCODE)];
+
+/// The references that compile with other words than Mesa's: the
+/// `lanecycle` pair (it was `Defect(LaneCycle)`), its computed lane built
+/// alone (nir_fs.rs `lane_tree`) where Mesa keeps `2b * 0.0` a product of
+/// the pair (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16`; `reduced`: 10
+/// `fs.fragment` words, Mesa's 11).
+const DIFFERS: &[&str] = &["deqp_defects_lanecycle_fs", "deqp_defects_lanecycle_reduced"];
 
 /// The references that compile byte-equal (their tests run): none yet.
 const MATCHED: &[&str] = &[];
@@ -103,16 +107,28 @@ fn defects_pinned() {
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut named: Vec<&str> = PINNED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
+    let mut named: Vec<&str> =
+        PINNED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).chain(DIFFERS.iter().copied()).collect();
     named.sort();
     assert_eq!(on_disk, named, "a deqp_defects_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = PINNED
+    let mut moved: Vec<String> = PINNED
         .iter()
         .filter_map(|(name, text)| {
             let _one = one_at_a_time();
             mali_ref::refusal_change(name, text)
         })
         .collect();
+    for name in DIFFERS {
+        let _one = one_at_a_time();
+        let r = mali_ref::Reference::load(name);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                moved.push(format!("{name}: now byte-equal; move it to MATCHED"))
+            }
+            Ok(_) => {}
+            Err(e) => moved.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 

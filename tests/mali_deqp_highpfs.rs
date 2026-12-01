@@ -44,8 +44,22 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards): the
 /// mediump `vec3 * float` product, whose halves are paired and placed in
-/// another order (the note, step PT3).
-const DIFFERS: &[&str] = &["pt_mul_assign_vec3_float", "pt_mul_vec3_float"];
+/// another order (the note, step PT3); and, since plan #402's fix-irindex,
+/// the `load_mat3` siblings (`l3_*`, they were `Defect(IrIndex)`): a load
+/// only the second lane of a two-lane conversion reads stands before it
+/// (nir_fs.rs `move_loads`, `select_highp`'s load scans), and Mesa converts
+/// each load's lanes apart (`mali-deqp-irindex.md` 5.3).
+const DIFFERS: &[&str] = &[
+    "l3_float_mat3_fs",
+    "l3_float_to_mat3_vs",
+    "l3_mat3_to_mat2_fs",
+    "l3_mat3_to_mat3_vs",
+    "l3_mat3_to_mat4_fs",
+    "l3_vec3x3_to_mat3_fs",
+    "l3_vec3x3_to_mat3_vs",
+    "pt_mul_assign_vec3_float",
+    "pt_mul_vec3_float",
+];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -66,18 +80,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_smoothstep_float_float_vec3", LOAD),
     ("hp_smoothstep_vec3", FORM),
     ("hp_tan_vec3", ARITH),
-    ("l3_float_mat3_fs", IR_INDEX),
-    ("l3_float_to_mat3_vs", IR_INDEX),
-    ("l3_mat3_to_mat2_fs", IR_INDEX),
-    ("l3_mat3_to_mat3_vs", IR_INDEX),
-    ("l3_mat3_to_mat4_fs", IR_INDEX),
-    ("l3_vec3x3_to_mat3_fs", IR_INDEX),
-    ("l3_vec3x3_to_mat3_vs", IR_INDEX),
-    ("m4_add_lowp_float", IR_INDEX),
+    ("m4_add_lowp_float", OPERAND),
     ("m4_mul_float", ALGEBRAIC),
-    ("m4_postdec", IR_INDEX),
-    ("m4_postinc", IR_INDEX),
-    ("m4_sub_float", IR_INDEX),
+    ("m4_postdec", OPERAND),
+    ("m4_postinc", OPERAND),
+    ("m4_sub_float", OPERAND),
     ("pt_add_float_vec2", FORM),
     ("pt_add_vec2", FORM),
     ("pt_add_vec3_float", OPERAND),
@@ -101,8 +108,6 @@ const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a plac
 const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 /// `MaliError::AlgebraicForm`.
 const ALGEBRAIC: &str = "Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet";
-/// `MaliError::Defect(IrIndex)`.
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -280,49 +285,49 @@ fn hp_tan_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.functions.datatypes.float_mat3_fragment` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_float_mat3_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_float_mat3_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_float_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_float_to_mat3_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_fragment` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_mat3_to_mat2_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_mat3_to_mat2_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_mat3_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_mat3_to_mat3_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_fragment` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_mat3_to_mat4_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_mat3_to_mat4_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_vec3x3_to_mat3_fs() {
     mali_ref::assert_matches("deqp_highpfs_l3_vec3x3_to_mat3_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_vertex` (step L3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn l3_vec3x3_to_mat3_vs() {
     mali_ref::assert_matches("deqp_highpfs_l3_vec3x3_to_mat3_vs");
 }
