@@ -82,6 +82,70 @@ seen may be stale or never show. An unlocked block whose enable does not read
 back gets its own line. On the board (session 4, 2026-11-30) the block read
 unlocked and the enable read back as written.
 
+**The FrameGen0 disable fix (vi95-fgdisable-fix, after session 4).** Session
+4 read `DPU+0x2020 EXTDST0_STATIC 0x00000000`: ExtDst0 was never made the
+display master. NXP's Linux (`dpu95.h:44` `EXTDST_MASTER`, `dpu95-core.c`
+`dpu95_dm_extdst0_master`, lf-6.12.y df24f942) and NXP's U-Boot
+(`imx95_dpu.c:297`, `:791`, lf_v2025.04 99518e6b) both write 0x8000 there
+and 0 at `DOMAINMASK_SEERIS_DISPLAY_STATIC` (+0x201C) before FrameGen0
+starts. vi95-fgdisable-study found that, without the master bit, nothing
+latches `FGENABLE` = 0. `FGENABLE` is not a shadowed word: Linux, U-Boot and
+the i.MX 8 DPU driver write it alone. The down's register order already
+matched `dpu95_crtc_disable`. Since this fix, `dpu::configure` writes both
+words right after ExtDst0's domain mask (`DPU_Init`), so the X4 path gets
+them too. The board up no longer writes them itself (b1b0bab3 did), and
+`dpu::stop` is `FGENABLE` = 0 alone: e10f44b8's `FGSLR` token is gone. The
+up and the down also read the DomainMask block's lock,
+`DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004; same bits as DISPIRQ0's;
+`MASKLOCKUNLOCK` at 0x2000 is write-only and never read). Right after the
+disable write, the down reads `FGENABLE`, `FGENSTS` and `FGSTCTRL` and prints
+them on one line. The DISPIRQ0 window is the right one: Linux maps it at DPU
++ 0x381000, and the shared 0x000d8018 decodes as stream 0's per-frame events
+in both blocks, not as an alias (vi95-dispirq0-alias-study, from the
+sources; not checked on the board).
+
+What session 5 should print for the down (`I:`/`E:` level prefixes left
+out). On success:
+
+```
+verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop
+verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)
+verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x00000001
+verdin-imx95 LVDS down: waiting up to 1000000 us for SeqComplete0
+verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+0x38102c bit 20
+verdin-imx95 LVDS down: SeqComplete0 after N us (P polls)       (N up to a frame, ~17000)
+verdin-imx95 LVDS down: frame A -> B, FGENSTS stopped
+verdin-imx95 X12: frame counter stopped: frame F over 50000 us
+verdin-imx95 X12: FrameGen0 stopped after N us (P polls)
+verdin-imx95 X12: frame counter A -> B
+verdin-imx95 X12: FGTIMESTAMP 0x... -> 0x...
+verdin_imx95: display down: 0 after N flip(s)
+```
+
+The `after the disable` line may read `FGENSTS 0x0` if the frame ended
+between the write and the read. Before this, the up prints `X12: DOMAINMASK
+MASKLOCKSTATUS 0x0: unlocked` and `X12: EXTDST0_STATIC 0x00008000
+DISPLAY_STATIC 0x00000000 after the write`.
+
+On failure, the line that decides is `EXTDST0_STATIC ... before the stop`:
+
+- `EXTDST0_STATIC 0x00000000` with `X12: ExtDst0 is not the display master:
+  the disable will not latch`: the master write was not taken. A `DOMAINMASK
+  MASKLOCKSTATUS 0x1: locked` line and `X12: DOMAINMASK is locked: its writes
+  (the master bit) are not taken` say why. That is not a failure of the fix:
+  next, unlock the block or find what locked it.
+- `after the disable FGENABLE 1 ...` with `X12: FGENABLE still reads 1: the
+  disable write was not taken`: the `FGENABLE` write itself was dropped.
+- `EXTDST0_STATIC 0x00008000` and `FGENABLE 0`, and still `no SeqComplete0
+  in 1000000 us: COMCTRL 0x...`, then `log_stop_wait`'s lines with `moving:
+  FrameGen0 still runs frames`, `X12: frame counter NOT stopped: frame A ->
+  B in 50000 us`, `X12: the down stopped: SeqTimeout (the wait: lines
+  above)`, and `display down: -116`: the master bit was not enough. The
+  study's candidates 2 to 4 come next (U28).
+
 **The board** (owner, 2026-11-24; this replaces the statement of
 2026-11-21 the X4 work was built on): a Toradex Verdin iMX95 module ("Toradex
 Verdin iMX95 WB", 8 GB) on a Toradex Mallow carrier with a **Toradex
@@ -692,14 +756,16 @@ FrameGen0 starts), and what the code writes:
 | 5'' | FrameGen0 enabled, `PrimSyncStat` waited for (100 ms) | FGENABLE 1, FGCHSTAT 0x100 | `display::start` |
 | 6 | the backlight: TPM5's clock (154) enabled and read over SCMI; TPM5 channel 0 edge-aligned **low-true** (CnSC 0x24), 150 Hz, 119/255 (Linux: period 6,666,667 ns, duty 3,111,111 ns, polarity inverse, brightness 4 of 7); then GPIO5_IO04 high (RGPIO PSOR, then PDDR); the pads GPIO_IO06 (TPM5_CH0) and XSPI1_DATA4 (GPIO5_IO04) from the board devicetree | Linux's pwm | `board::verdin_imx95_lvds::backlight_on`, `ip::tpm_pwm` (`Pwm::low_true`) |
 
-Down: the enable low, the PWM stopped, TPM5's clock off; FrameGen0 off
-(`FGENABLE` 0), then its shadow token (`FGSLR` = `SHDTOKGEN`, so the
-shadowed disable is latched at the frame end, `dpu::stop`), then
-`FGENSTS` polled until it reads stopped (two frames; its frame ends only
-on the LDB's clock); then the LDB's PHYs and mapper off, every gate set
-(0x1E); the pixel link off; LDBPLL and LDBPLL_VCO off, DISPLAY off. The
-token is not yet confirmed on the board (U28); the host tests pin the
-order (`board::verdin_imx95_lvds_tests`, `soc::imx95::display_tests`).
+Down: the enable low, the PWM stopped, TPM5's clock off. Then FrameGen0 off
+as Linux's `dpu95_crtc_disable`: SeqComplete0 enabled in DISPIRQ0,
+`FGENABLE` = 0 alone (`dpu::stop`, no `FGSLR` token; it latches with ExtDst0
+the display master, which `dpu::configure` set), and up to 1 s for
+SeqComplete0, then `FGENSTS` polled until it reads stopped (its frame ends
+only on the LDB's clock). After that the LDB's PHYs and mapper go off and
+every gate is set (0x1E), then the pixel link goes off, then LDBPLL and
+LDBPLL_VCO, then DISPLAY. The board has not yet confirmed that the down
+completes (U28). The host tests pin the order
+(`board::verdin_imx95_lvds_tests`, `soc::imx95::display_tests`).
 
 **Where the sources disagree and what the code does** (the rule: the dump
 settles a value when it is a fact of this board's wiring or of what Linux
@@ -1026,4 +1092,4 @@ Which result picks which route:
 | U25 | X12: the backlight pads' settings (GPIO_IO06, XSPI1_DATA4): the board devicetree uses TPM6's (FSEL "slightly fast", DSE x4); Linux's pinctrl words for them were not read | `/proc/device-tree` under Linux (the overlay's pinctrl group), or `ml:imx95-verdin.dtsi` |
 | U26 | Half answered on the board (2026-11-27, 70a3f06f): the up line reads `TPM5 at 24000000 Hz` and the camera sees the panel lit, so the clock is AP-NS's to enable and the enable on GPIO5_IO04 rises. Still open, as read: TPM5's SCMI clock (154): AP-NS's permission (Toradex's configuration gives AP-NS the LPTPM5 resource; the clock line was not found in `config_scmi.h` as read) and its rate (24 MHz assumed, as TPM6's); whether GPIO5's registers answer without a clock of ours (Linux drives the enable; our image does not turn any GPIO clock on) | `imx95_lvds_ids` (clock 154's state, rate, permissions); the first cold run (the backlight lights, the enable rises) |
 | U27 | X12: the display CSR's +0x14 (0x1A150A00, a reserved word in the header), `AXCACHE_CONTROL` 0x00330303 and `QOS_SETTING` 0x33 under Linux: written by Linux or reset values? The path writes none of them | `imx95_lvds_ids` reads them after DISPLAY comes on, before any write |
-| U28 | X12: why FrameGen0 does not stop. After `FGENABLE` = 0, `FGENSTS` still reads 1 (`FGCHSTAT` 0x101) when the two-frame wait (about 33 ms) runs out, with the LDB clocks still on (7790a11e's order, on the board 2026-11-27 at 70a3f06f: `display down: -5`, records `20261127-1520-triangle-70a3f06f` and `20261127-1523-gl_test-panel-70a3f06f`). `dpu::stop` wrote `FGENABLE` alone while `FGSTCTRL.SHDEN` is set, so the write may wait in the shadow. Linux writes no token there (`dc_crtc_atomic_disable` in `drivers/gpu/drm/imx/dc/dc-crtc.c` and NXP's `dpu95_crtc_disable`: `FGENABLE` 0, then up to 1 s for the sequence-complete interrupt); the token is ours. `dpu::stop` writes `FGSLR.SHDTOKGEN` after `FGENABLE` = 0 (e10f44b8): the board still read `fgensts 1` with it. The stop now waits up to 1 s as Linux does and reports `FGTIMESTAMP`'s frame index at the start and the end of the wait and the time waited. At 3dbc4ac9 the sequence-complete wait in the common-control word timed out first (`SeqTimeout`, record `20261128-0030-triangle-3dbc4ac9`) and the counter was never logged; since 152eebf4c that wait is on `DISPIRQ0_INTERRUPTSTATUS0` bit 20 as in Linux, and both failure paths print the frame counter, its verdict, `FGTIMESTAMP` and the raw `DISPIRQ0` status (`log_stop_wait`). On the board at de7ba37b (2026-11-30, records `20261130-1920-triangle-de7ba37b`, `20261130-1935-gl_test-panel-de7ba37b`): **moving**. In 1 s the counter ran 60 frames (3620 -> 3680, `FGTIMESTAMP` 0x038900e5 -> 0x03980165), `FGENSTS` 0x1, `FGSTCTRL` 0x1 (SHDEN), DISPIRQ0 unlocked with bit 20 enabled, and its `INTERRUPTSTATUS0` read 0x000d8018, equal to the common-control word. The pixel clock lives; FrameGen0 does not take `FGENABLE` = 0 | the triangle run again: `display down: 0` and the "FrameGen0 stopped after" line, or the failure lines' counters: frozen (the pixel clock is dead: look at what stops it, e.g. the LDB PLL or `DSIP_CLK0_SEL`) or moving (FrameGen0 still runs frames: the disable is not latched) |
+| U28 | X12: why FrameGen0 does not stop. After `FGENABLE` = 0, `FGENSTS` still reads 1 (`FGCHSTAT` 0x101) when the two-frame wait (about 33 ms) runs out, with the LDB clocks still on (7790a11e's order, on the board 2026-11-27 at 70a3f06f: `display down: -5`, records `20261127-1520-triangle-70a3f06f` and `20261127-1523-gl_test-panel-70a3f06f`). `dpu::stop` wrote `FGENABLE` alone while `FGSTCTRL.SHDEN` is set, so the write may wait in the shadow. Linux writes no token there (`dc_crtc_atomic_disable` in `drivers/gpu/drm/imx/dc/dc-crtc.c` and NXP's `dpu95_crtc_disable`: `FGENABLE` 0, then up to 1 s for the sequence-complete interrupt); the token is ours. `dpu::stop` writes `FGSLR.SHDTOKGEN` after `FGENABLE` = 0 (e10f44b8): the board still read `fgensts 1` with it. The stop now waits up to 1 s as Linux does and reports `FGTIMESTAMP`'s frame index at the start and the end of the wait and the time waited. At 3dbc4ac9 the sequence-complete wait in the common-control word timed out first (`SeqTimeout`, record `20261128-0030-triangle-3dbc4ac9`) and the counter was never logged; since 152eebf4c that wait is on `DISPIRQ0_INTERRUPTSTATUS0` bit 20 as in Linux, and both failure paths print the frame counter, its verdict, `FGTIMESTAMP` and the raw `DISPIRQ0` status (`log_stop_wait`). On the board at de7ba37b (2026-11-30, records `20261130-1920-triangle-de7ba37b`, `20261130-1935-gl_test-panel-de7ba37b`): **moving**. In 1 s the counter ran 60 frames (3620 -> 3680, `FGTIMESTAMP` 0x038900e5 -> 0x03980165), `FGENSTS` 0x1, `FGSTCTRL` 0x1 (SHDEN), DISPIRQ0 unlocked with bit 20 enabled, and its `INTERRUPTSTATUS0` read 0x000d8018, equal to the common-control word. The pixel clock lives; FrameGen0 does not take `FGENABLE` = 0. Session 4 also read `DPU+0x2020 EXTDST0_STATIC` 0: ExtDst0 was not the display master, which Linux and U-Boot set (`dpu95.h:44`, `imx95_dpu.c:791`). Since vi95-fgdisable-fix, `dpu::configure` writes it (0x8000, with +0x201C = 0) and `dpu::stop` drops the `FGSLR` token. The down also prints `DOMAINMASK MASKLOCKSTATUS` (+0x2004) and an `after the disable FGENABLE e FGENSTS s FGSTCTRL 0x...` line. The fix is host-tested only | session 5 (both images from one origin/main commit): `EXTDST0_STATIC 0x00008000 ... before the stop`, then `SeqComplete0 after`, `frame counter stopped` and `display down: 0` (the Status section lists the lines). If the master bit reads 0, read the lock line. If it reads 0x8000 and the counter still moves, try the study's candidates 2 to 4 |

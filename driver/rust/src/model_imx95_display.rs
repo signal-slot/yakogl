@@ -56,6 +56,13 @@
 //!   FrameGen0 running: `FGENABLE` reads 0, `FGENSTS` 1, the frame counter
 //!   moves while the pixel clock arrives, and the sequence complete (bit 20)
 //!   never sets, as vi95-down-board-check3 saw. `FGENABLE` = 1 ends it.
+//! - The DomainMask block's protection (`PERI_DISPLAY_SEERIS.h`):
+//!   `DOMAINMASK_MASKLOCKUNLOCK` (DPU + 0x2000) is write-only (a read
+//!   refuses); `DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004) reads 0 (unlocked)
+//!   unless a test locked it ([`Display::lock_domainmask`]): then it reads
+//!   bit 0 and a write to the block's words (0x2008 to 0x202C, the master
+//!   bit's word among them) is refused, logged in `refused` and dropped,
+//!   as the DISPIRQ0 lock below. The model takes no keys for this block.
 //! - The display engine 0 interrupt block's protection
 //!   (`PERI_DISPLAY_SEERIS.h`): `DISPIRQ0_LOCKUNLOCK` (DPU + 0x381000,
 //!   write-only: a read refuses) takes the keys 0x5651F763 (the unlock
@@ -105,6 +112,11 @@ mod o {
     pub const DIRQ0_CLEAR0: u32 = 0x38_1020;
     pub const DIRQ0_STATUS0: u32 = 0x38_102c;
     pub const DM_EXTDST0: u32 = 0x200c;
+    /// `DOMAINMASK_MASKLOCKUNLOCK`, `DOMAINMASK_MASKLOCKSTATUS` and the
+    /// words that lock protects.
+    pub const DM_LOCKUNLOCK: u32 = 0x2000;
+    pub const DM_LOCKSTATUS: u32 = 0x2004;
+    pub const DM_WORDS: core::ops::RangeInclusive<u32> = 0x2008..=0x202c;
     /// `DOMAINMASK_EXTDST0_STATIC` and its `is_display_master` bit.
     pub const DM_EXTDST0_STATIC: u32 = 0x2020;
     pub const EXTDST_MASTER: u32 = 1 << 15;
@@ -182,6 +194,8 @@ struct State {
     /// Unlock key writes above the reset value (the counter is 1 + this).
     dirq0_extra: u32,
     dirq0_frozen: bool,
+    /// The DomainMask block reads locked ([`Display::lock_domainmask`]).
+    dm_locked: bool,
 }
 
 impl State {
@@ -273,6 +287,12 @@ impl Display {
         st.dirq0_extra = 0;
     }
 
+    /// The DomainMask block locked (what a boot stage before ours may have
+    /// done): `DOMAINMASK_MASKLOCKSTATUS` reads 1, its words take no write.
+    pub fn lock_domainmask(&self) {
+        self.st.borrow_mut().dm_locked = true;
+    }
+
     fn powered(&self) -> bool {
         self.sm.borrow().on(13)
     }
@@ -348,7 +368,9 @@ impl Display {
     fn read(&self, addr: usize) -> u32 {
         let (b, off) = Self::block(addr);
         let mut st = self.st.borrow_mut();
-        if !self.powered() || b == "dpu" && (FAULTS.contains(&off) || off == o::DIRQ0_LOCKUNLOCK) {
+        if !self.powered()
+            || b == "dpu" && (FAULTS.contains(&off) || off == o::DIRQ0_LOCKUNLOCK || off == o::DM_LOCKUNLOCK)
+        {
             st.refused.push(Access::R(b, off, 0));
             return 0;
         }
@@ -375,6 +397,7 @@ impl Display {
                 self.tick(&mut st);
                 Self::reg(&st, b, off)
             }
+            ("dpu", o::DM_LOCKSTATUS) => u32::from(st.dm_locked),
             ("dpu", o::DIRQ0_LOCKSTATUS) => u32::from(st.dirq0_locked()) | u32::from(st.dirq0_frozen) << 8,
             ("dpu", o::DIRQ0_STATUS0) => {
                 if let Some(n) = st.seq_reads.filter(|_| self.pixel_flows(&st)) {
@@ -410,7 +433,8 @@ impl Display {
             st.refused.push(Access::W(b, off, val));
             return;
         }
-        if b == "dpu" && o::DIRQ0_WORDS.contains(&off) && st.dirq0_locked() {
+        let dm_locked = o::DM_WORDS.contains(&off) && st.dm_locked;
+        if b == "dpu" && (o::DIRQ0_WORDS.contains(&off) && st.dirq0_locked() || dm_locked) {
             st.refused.push(Access::W(b, off, val));
             return;
         }

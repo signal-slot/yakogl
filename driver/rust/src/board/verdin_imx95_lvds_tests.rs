@@ -274,7 +274,9 @@ fn down_turns_the_backlight_off_first_then_stops_frame_gen_then_the_ldb_then_the
     let at = |a: Access| dlog.iter().position(|x| *x == a).unwrap_or_else(|| panic!("{a:?} not in the log"));
     let fg_off = at(Access::W("dpu", 0x2b_008c, 0));
     let seq = dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, v) if v & SEQ_BIT != 0)).unwrap();
-    let ensts = dlog.iter().position(|x| matches!(x, Access::R("dpu", 0x2b_0094, _))).unwrap();
+    // the first FGENSTS poll after the sequence complete (the readback
+    // right after FGENABLE 0 reads it once before)
+    let ensts = seq + dlog[seq..].iter().position(|x| matches!(x, Access::R("dpu", 0x2b_0094, _))).unwrap();
     let gate = at(Access::W("ldb", 0x0, 0x1E));
     assert!(fg_off < seq && seq < ensts && ensts < gate, "{dlog:?}");
     // the frame counter is read six times before the LDB gate: after
@@ -436,20 +438,24 @@ fn down_gates_the_ldb_only_after_frame_gen_reports_its_sequence_complete() {
         .collect();
     assert_eq!(&waits[..4], &[dpu::POLL_STEP_US; 4]);
     let lines = r.env.lines.borrow();
+    // the model's FrameGen0 reads stopped at once once FGENABLE is 0 (the
+    // board may read FGENSTS 0x1 there: its running frame ends first)
     assert_eq!(
-        lines[..7],
+        lines[..9],
         [
             "verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked",
             "verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)",
+            "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked",
             "verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop",
             "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)",
+            "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x00000001",
             "verdin-imx95 LVDS down: waiting up to 1000000 us for SeqComplete0",
             "verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+0x38102c bit 20",
             "verdin-imx95 LVDS down: SeqComplete0 after 400 us (5 polls)",
         ]
     );
-    assert!(lines[7].starts_with("verdin-imx95 LVDS down: frame "), "{lines:?}");
-    assert!(lines[7].ends_with(", FGENSTS stopped"), "{lines:?}");
+    assert!(lines[9].starts_with("verdin-imx95 LVDS down: frame "), "{lines:?}");
+    assert!(lines[9].ends_with(", FGENSTS stopped"), "{lines:?}");
     drop(lines);
     assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
     assert!(r.m.display.refused().is_empty());
@@ -861,10 +867,13 @@ fn a_stop_that_succeeds_logs_the_wait_and_the_frame_counter() {
 /// The up the down fixes before vi95-down-latch-fix ran: `display::prepare`,
 /// the LDB, `display::start` and the backlight, with no
 /// `DOMAINMASK_EXTDST0_STATIC` write (it reads 0x0, as the board read it).
+/// `dpu::configure` writes the master bit now (vi95-fgdisable-fix), so the
+/// word is put back to 0x0 after the prepare.
 fn old_up(r: &mut Rig, cfg: &Config) -> display::Stream0 {
     let env = &r.env;
     let mut delay = |us: u32| env.busy_wait_us(us);
     let p = display::prepare(&mut r.sm, &r.m, &cfg.display, &cfg.stream, &mut delay).unwrap();
+    r.m.write32(dm::DPU + EXTDST0_STATIC as usize, 0);
     crate::soc::imx95::ldb::up(&r.m, cfg.ldb, &crate::soc::imx95::ldb::words(&p.mode, cfg.ldb_form), &mut delay);
     let stream = display::start(&r.m, &cfg.display, &p, &mut delay).unwrap();
     lv::backlight_on(&mut r.sm, &r.m, cfg).unwrap();
@@ -922,7 +931,8 @@ fn the_old_sequence_without_the_display_master_times_out_with_a_moving_counter()
 }
 
 /// The new up makes ExtDst0 the display master (0x8000 at DPU + 0x2020, 0
-/// at + 0x201C) after `display::prepare` and before the LDB, reads both
+/// at + 0x201C) in `display::prepare` (`dpu::configure`, after the
+/// interleaver) and before the LDB, reads both
 /// back; the down then latches: the sequence completes, FGENSTS stops,
 /// the counter stands, and everything goes down.
 #[test]
@@ -994,4 +1004,115 @@ fn the_models_disable_latches_only_with_the_master_bit() {
     let cfg = Config::verdin(FB);
     let stream = old_up(&mut r, &cfg);
     display_down(&mut r.sm, &r.m, &r.env, &cfg, &stream).unwrap();
+}
+
+/// `DOMAINMASK_MASKLOCKSTATUS` (`PERI_DISPLAY_SEERIS.h`, offset 0x2004),
+/// FrameGen0's `FGSTCTRL` (0x2B0008) and `FGENSTS` (0x2B0094), restated.
+const DM_LOCKSTATUS: u32 = 0x2004;
+const FGSTCTRL_OFF: u32 = 0x2b_0008;
+const FGENSTS_OFF: u32 = 0x2b_0094;
+
+/// The disable sequence vi95-fgdisable-study chose, in the display blocks'
+/// own log: the DomainMask lock and the master bit read (ExtDst0 the
+/// master, written in the up's `dpu::configure`), `FGENABLE` = 0 as the
+/// one write, then `FGENABLE`, `FGENSTS` and `FGSTCTRL` read back at once,
+/// all before the first DISPIRQ0 poll and long before the LDB's clocks are
+/// gated (`LVDS_PHY_CLOCK_CONTROL` = 0x1E). No `FGSLR` token and no
+/// `FGSTCTRL` write anywhere in the down.
+#[test]
+fn the_disable_is_fgenable_0_read_back_at_once_before_the_ldb_gate() {
+    let r = rig();
+    let mut sm = r.sm;
+    let cfg = Config::verdin(FB);
+    let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
+    // the up wrote the master in the prepare, before the LDB and FrameGen0
+    let ulog = r.m.display.log();
+    let uat = |a: Access| ulog.iter().position(|x| *x == a).unwrap_or_else(|| panic!("{a:?} not in the log"));
+    let master = uat(Access::W("dpu", EXTDST0_STATIC, 0x8000));
+    assert!(master < uat(Access::W("dpu", DISPLAY_STATIC, 0)), "{ulog:?}");
+    assert!(master < uat(Access::W("ldb", 0x0, 0x14)) && master < uat(Access::W("dpu", FGENABLE_OFF, 1)));
+    r.m.display.clear_log();
+    r.env.lines.borrow_mut().clear();
+    display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
+    let dlog = r.m.display.log();
+    let fg_off = dlog.iter().position(|x| *x == Access::W("dpu", FGENABLE_OFF, 0)).unwrap();
+    let gate = dlog.iter().position(|x| *x == Access::W("ldb", 0x0, 0x1E)).unwrap();
+    let first_poll = dlog.iter().position(|x| matches!(x, Access::R("dpu", DIRQ0_STATUS0, _))).unwrap();
+    let offs: Vec<(char, u32)> = dlog[fg_off - 3..fg_off + 4]
+        .iter()
+        .map(|a| match *a {
+            Access::R(_, o, _) => ('R', o),
+            Access::W(_, o, _) => ('W', o),
+        })
+        .collect();
+    assert_eq!(
+        offs,
+        [
+            ('R', DM_LOCKSTATUS),
+            ('R', EXTDST0_STATIC),
+            ('R', DISPLAY_STATIC),
+            ('W', FGENABLE_OFF),
+            ('R', FGENABLE_OFF),
+            ('R', FGENSTS_OFF),
+            ('R', FGSTCTRL_OFF),
+        ],
+        "{dlog:?}"
+    );
+    assert!(matches!(dlog[fg_off - 2], Access::R(_, _, v) if v & 0x8000 != 0), "{dlog:?}");
+    assert!(fg_off + 3 < first_poll && first_poll < gate, "{dlog:?}");
+    // the one FrameGen0 write before the gate; no token, no FGSTCTRL write
+    let fg_writes: Vec<&Access> =
+        dlog[..gate].iter().filter(|a| matches!(a, Access::W("dpu", 0x2b_0000..=0x2b_ffff, _))).collect();
+    assert_eq!(fg_writes, [&Access::W("dpu", FGENABLE_OFF, 0)], "{dlog:?}");
+    assert!(!dlog.iter().any(|a| matches!(a, Access::W("dpu", 0x2b_0090 | FGSTCTRL_OFF, _))), "{dlog:?}");
+    // its line follows the FGENABLE line, under DIAG_LINE_MAX
+    let lines = r.env.lines.borrow();
+    let i = lines.iter().position(|l| l == "verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)").unwrap();
+    assert_eq!(lines[i + 1], "verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x0 FGSTCTRL 0x00000001");
+    assert_eq!(lines[i - 2], "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked");
+    for l in lines.iter() {
+        assert!(l.len() < lv::DIAG_LINE_MAX, "{} characters: {l}", l.len());
+    }
+    assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
+    assert!(r.m.display.refused().is_empty(), "{:?}", r.m.display.refused());
+}
+
+/// A DomainMask block that reads locked is named, with what it means for
+/// the master write, before the stop.
+#[test]
+fn a_locked_domainmask_is_reported_before_the_stop() {
+    let r = rig();
+    let mut sm = r.sm;
+    let cfg = Config::verdin(FB);
+    let up = display_up(&mut sm, &r.m, &r.env, &cfg).unwrap();
+    r.m.display.lock_domainmask();
+    r.env.lines.borrow_mut().clear();
+    display_down(&mut sm, &r.m, &r.env, &cfg, &up.stream).unwrap();
+    let lines = r.env.lines.borrow();
+    let i =
+        lines.iter().position(|l| l == "verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x1: locked").expect("{lines:?}");
+    assert_eq!(lines[i + 1], "verdin-imx95 X12: DOMAINMASK is locked: its writes (the master bit) are not taken");
+    assert!(lines[i + 2].starts_with("verdin-imx95 X12: EXTDST0_STATIC 0x00008000 "), "{lines:?}");
+    // the master write is refused when the lock is there before the up
+    let r = rig();
+    let mut sm = r.sm;
+    r.m.display.lock_domainmask();
+    assert!(display_up(&mut sm, &r.m, &r.env, &cfg).is_err());
+    assert!(r.m.display.refused().contains(&Access::W("dpu", EXTDST0_STATIC, 0x8000)));
+    assert!(r.env.lines.borrow().iter().any(|l| l.contains("ExtDst0 is not the display master")));
+}
+
+/// A disable that did not take (`FGENABLE` still 1) gets an error line
+/// after the values.
+#[test]
+fn an_fgenable_that_reads_1_after_the_disable_is_an_error_line() {
+    let r = rig();
+    lv::log_disable_reads(&r.env, &dpu::DisableReads { fgenable: 1, fgensts: 1, fgstctrl: 1 });
+    assert_eq!(
+        *r.env.lines.borrow(),
+        [
+            "verdin-imx95 X12: after the disable FGENABLE 1 FGENSTS 0x1 FGSTCTRL 0x00000001",
+            "verdin-imx95 X12: FGENABLE still reads 1: the disable write was not taken",
+        ]
+    );
 }
