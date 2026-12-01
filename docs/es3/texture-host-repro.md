@@ -361,7 +361,7 @@ run moves the 493 rows' step, not their verdict: integer-result cube fetches
 the board config leaves `-1`, its default) or the stacked one; array
 fetches into RC6 (the stacked tall image unless the image runs the native
 arm, `DEQP_PVR_NATIVE_ARRAY`, `driver/samples/zephyr/deqp/Kconfig:82`); 3D
-fetches into RC15 (`pvr_native_3d`, default off) with #1285's trilinear
+fetches into RC15 (`pvr_native_3d`, default off then; on since the 3D default flip) with #1285's trilinear
 hang (`docs/notes/pvr-3d-mipmap-hang.md`); the 57 `fbo.color` rows into the
 integer cube-face, 3D-slice and array-layer colour attachments, built and
 pinned on the host (`17ea6760`, `90452224`, `tests/es3_pvr_int_mixed_gl.rs`);
