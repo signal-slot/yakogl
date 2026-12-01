@@ -74,7 +74,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("l3_vec3x3_to_mat3_fs", IR_INDEX),
     ("l3_vec3x3_to_mat3_vs", IR_INDEX),
     ("m4_add_lowp_float", IR_INDEX),
-    ("m4_mul_float", ALGEBRAIC),
+    ("m4_mul_float", LANE_CYCLE),
     ("m4_postdec", IR_INDEX),
     ("m4_postinc", IR_INDEX),
     ("m4_sub_float", IR_INDEX),
@@ -99,8 +99,10 @@ const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 /// `MaliError::FsVaryingLoad`.
 const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
-/// `MaliError::AlgebraicForm`.
-const ALGEBRAIC: &str = "Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet";
+/// `MaliError::Defect(LaneCycle)`: `m4_mul_float` past its factored
+/// column sums (`Fs::shared_factor`, docs/notes/mali-deqp-misc.md
+/// "algebraic_rewrite"), a lane pair of the mat4 products in a cycle.
+const LANE_CYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 /// `MaliError::Defect(IrIndex)`.
 const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 
@@ -334,7 +336,7 @@ fn m4_add_lowp_float() {
     mali_ref::assert_matches("deqp_highpfs_m4_add_lowp_float");
 }
 
-/// `dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_fragment` (step M4 (next: constprod K8)).
+/// `dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_fragment` (step M4; constprod K8 factored, then `Defect(LaneCycle)`).
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn m4_mul_float() {
