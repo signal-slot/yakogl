@@ -748,3 +748,63 @@ fn respecify_changes_the_gen_keeps_the_id() {
         prev = d.gen;
     }
 }
+
+/// (8) A 4x colour renderbuffer deleted while attached to the read FBO of a
+/// resolve: the FBO stays complete (depth alone) but has no colour image, so
+/// the blit copies nothing and the single-sample target keeps its contents.
+#[test]
+fn resolve_after_delete_copies_nothing() {
+    let _g = context_gone();
+    let src = drawn_4x();
+    let depth = attach_depth();
+    // the job ends before the delete: the stand-in writes the resolved colour
+    // into storage the GL core may hand out again, which no real back end does
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    let dst = framebuffer(0, &[GL_RGBA8]).unwrap();
+    // SAFETY: names this test made; the delete detaches from the bound FBO only.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, src.fb);
+        glDeleteRenderbuffers(1, &src.rbs[0]);
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+    assert_eq!(blit(src.fb, dst.fb, FULL, FULL), GL_NO_ERROR);
+    let px = pixels(dst.fb);
+    assert!(px.iter().all(|p| *p != RESOLVED), "no stale resolve of the deleted storage: {:?}", &px[..3]);
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &depth) };
+}
+
+/// (9) The deleted name comes back from glGenRenderbuffers with new 4x
+/// storage and is attached again: the same GL name, another target id, and
+/// the resolve reads the new storage.
+#[test]
+fn reused_name_is_another_target() {
+    let _g = context_gone();
+    let fbo = framebuffer(4, &[GL_RGBA8]).unwrap();
+    let old_name = fbo.rbs[0];
+    program();
+    let old = draw();
+    // SAFETY: a name this test made.
+    unsafe { glDeleteRenderbuffers(1, &old_name) };
+    let (e, rb) = storage(4, GL_RGBA8);
+    assert_eq!(e, GL_NO_ERROR);
+    assert_eq!(rb, old_name, "glGenRenderbuffers hands the freed name out again");
+    // SAFETY: a name this test made.
+    unsafe {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo.fb);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    }
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE);
+    draw_unfinished();
+    let new = {
+        let s = SEEN.lock().unwrap();
+        s.iter().rev().find(|s| s.draws).cloned().unwrap()
+    };
+    assert_eq!(new.samples, 4);
+    assert_ne!(new.id, old.id, "the reused name is a new target");
+    assert_ne!(new.gen, 0);
+    let dst = framebuffer(0, &[GL_RGBA8]).unwrap();
+    assert_eq!(blit(fbo.fb, dst.fb, FULL, FULL), GL_NO_ERROR);
+    assert!(pixels(dst.fb).iter().all(|p| *p == RESOLVED), "the resolve reads the new storage");
+}
