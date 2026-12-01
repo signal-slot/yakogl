@@ -29,8 +29,10 @@
 //!
 //! The table is the Mali's in what the GL core reads of it for this: the
 //! layout fields (`mip_level_align`, `linear_row_align`,
-//! `compressed_blocks_in_rows`, ...) and the absent `ds_write` and
-//! `stencil_resolve` come from `yakogl_backend_mali`, and a test checks that.
+//! `compressed_blocks_in_rows`, ...) come from `yakogl_backend_mali`, and a
+//! test checks that. The Mali's `ds_write` and `stencil_resolve` (since
+//! mali-ds-write) are left out: every blit here is depth between textures,
+//! whose texels the GL core writes itself, so neither entry is called.
 //! `draw`, `depth_resolve` and `kick_id` are stand-ins (no GPU on the host):
 //! the draw records `depth_id` and `depth_texels` in order with the resolves,
 //! and `depth_resolve` answers a ramp that depends on the object id and on
@@ -256,15 +258,14 @@ fn err() -> GLenum {
 }
 
 /// The stand-in has the Mali's shape: the layout fields are the Mali's, and
-/// it has `depth_resolve` but no `ds_write` and no `stencil_resolve`.
+/// it has `depth_resolve`. The Mali's `ds_write` and `stencil_resolve` are not
+/// the stand-in's: no test here blits into a renderbuffer or touches stencil.
 #[test]
 fn the_table_has_the_malis_shape() {
     let _g = context();
     assert!(yakogl_backend_mali.depth_resolve.is_some());
-    assert!(yakogl_backend_mali.ds_write.is_none());
-    assert!(yakogl_backend_mali.stencil_resolve.is_none());
-    assert_eq!(BACKEND.ds_write.is_some(), yakogl_backend_mali.ds_write.is_some());
-    assert_eq!(BACKEND.stencil_resolve.is_some(), yakogl_backend_mali.stencil_resolve.is_some());
+    assert!(yakogl_backend_mali.ds_write.is_some() && yakogl_backend_mali.stencil_resolve.is_some());
+    assert!(BACKEND.depth_resolve.is_some());
     assert_eq!(BACKEND.mip_level_align, yakogl_backend_mali.mip_level_align);
     assert_eq!(BACKEND.linear_row_align, yakogl_backend_mali.linear_row_align);
     assert_eq!(BACKEND.native_layered_textures, yakogl_backend_mali.native_layered_textures);

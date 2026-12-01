@@ -1,37 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glBlitFramebuffer between depth/stencil renderbuffers through the GL API
-//! over the Mali (Valhall G610) back end's table, on the host: the 16
-//! `fbo.blit.depth_stencil` shapes of dEQP-GLES3, each pinned at what the
-//! GL core answers today and, `#[ignore]`d, at what a working blit leaves.
+//! over the Mali (Valhall G610) back end, on the host: the 16
+//! `fbo.blit.depth_stencil` shapes of dEQP-GLES3, each checked at what a
+//! working blit leaves.
 //!
-//! HOST-ONLY: an API verdict of the GL core on the Mali's table; no Mali
-//! frame runs and no picture is read (tools/cts/README.md 2b).
+//! HOST-ONLY: an API verdict of the GL core on the Mali's table and the
+//! planes its entries hold; no Mali frame runs and no picture is read
+//! (tools/cts/README.md 2b).
 //!
 //! The Mali's table (`yakogl_backend_mali`, src/mali/backend.rs) has
-//! `depth_resolve` (`mali_depth_resolve`, docs/notes/mali-depth-only.md) but
-//! no `ds_write` and no `stencil_resolve` (src/mali/backend.rs:3731-3732).
-//! src/gl/blit.rs therefore refuses a blit that writes depth
-//! (REFUSED_DEPTH_DST) or touches stencil (REFUSED_STENCIL) between
-//! renderbuffers: GL_INVALID_OPERATION, said once in the log, nothing
-//! copied. tests/es3_blit_ds_v3d.rs has the same 16 shapes over the V3D,
-//! whose table has both entries.
+//! `depth_resolve` (`mali_depth_resolve`, docs/notes/mali-depth-only.md) and,
+//! since mali-ds-write, `ds_write` (`mali_ds_write`) and `stencil_resolve`
+//! (`mali_stencil_resolve`). So src/gl/blit.rs copies every shape on the
+//! CPU: it reads the source plane through the resolves and writes the
+//! destination's rectangle through `ds_write`. The destinations here were
+//! cleared, so the probe finds their planes Cleared, and the write first
+//! makes a buffer of their own filled with the clear. Until mali-ds-write
+//! each shape's `reads_back_the_source` was `#[ignore]`d beside an
+//! `is_refused_today` pin of the GL_INVALID_OPERATION refusal
+//! (REFUSED_DEPTH_DST / REFUSED_STENCIL); the pins are gone with the
+//! refusal. tests/es3_blit_ds_v3d.rs has the same 16 shapes over the V3D.
 //!
-//! The rig is tests/es3_msaa_mali.rs's: the GL core and a stand-in back end
-//! whose table has the Mali's `ds_write` and `stencil_resolve` (none; a test
-//! checks that against `yakogl_backend_mali`) and a `depth_resolve` that
-//! answers planes the test seeds (the real `mali_depth_resolve` needs a Mali
-//! frame that the host does not run).
-//!
-//! Per shape, in a module of its own: `is_refused_today` pins exactly one
-//! GL_INVALID_OPERATION, the destination depth unchanged (read through
-//! `depth_resolve`) and the context usable (a clear and a colour blit
-//! afterwards raise no error). `reads_back_the_source` is `#[ignore]`d: it
-//! holds what a working blit leaves (no error; each destination pixel takes
-//! the nearest source pixel in the planes the mask names, the others keep
-//! their clear; the model of tests/es3_blit_ds.rs). When the Mali gets the
-//! entries, that test's rig must read the planes through the Mali's own
-//! entries (a Mali OSAL rig) in place of the seeded stand-in.
+//! The rig is tests/common/mali_ds_rig.rs: the REAL Mali table over a mock
+//! OSAL whose kicks run nothing. A source's depth is a clear and then the
+//! source picture written through the Mali's `ds_write`; its stencil and
+//! the destination's planes are clears. Everything is read back through
+//! the Mali's own resolves; a depth may be one 24-bit step off (the D24S8
+//! words).
 //!
 //! The renderbuffer formats and framebuffer completeness are the GL core's:
 //! every shape is complete here, so none is pinned as rejected.
@@ -44,10 +40,8 @@
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 
-use core::ffi::{c_char, c_void};
-use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, Once};
-use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
+use yakogl::backend::{DS_PLANE_DEPTH, DS_PLANE_STENCIL};
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::framebuffer::*;
@@ -55,135 +49,24 @@ use yakogl::gl::names::{self, Kind};
 use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::mali::backend::yakogl_backend_mali;
-use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 
-/* ---- a context on the host: the smallest OSAL and back end that make one -- */
-
-unsafe extern "C" fn m_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
-    let p = Box::leak(vec![0u8; size].into_boxed_slice()).as_mut_ptr();
-    // SAFETY: the caller passes a writable descriptor.
-    unsafe {
-        *out = OsalGpuMem { cpu: p as *mut c_void, gpu: p as u64, phys: p as u64, size, impl_: p as *mut c_void }
-    };
-    0
-}
-unsafe extern "C" fn m_gpu_free(_mem: *mut OsalGpuMem) -> i32 {
-    0
-}
-unsafe extern "C" fn m_cache(_cpu: *mut c_void, _n: usize) {}
-unsafe extern "C" fn b_init() -> i32 {
-    0
-}
-unsafe extern "C" fn b_heap_base(_heap: GlesHeap) -> u64 {
-    0x1000_0000
-}
-unsafe extern "C" fn b_ok() -> i32 {
-    0
-}
-unsafe extern "C" fn b_draw(_d: *const GlesDraw) -> i32 {
-    0
-}
-
-/// The depth planes the stand-in keeps, by object id: width, height, depth.
-type Planes = BTreeMap<u32, (u32, u32, Vec<f32>)>;
-static PLANES: Mutex<Planes> = Mutex::new(Planes::new());
-
-unsafe extern "C" fn b_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32 {
-    let planes = PLANES.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((pw, ph, px)) = planes.get(&id) else { return 1 };
-    assert_eq!((*pw, *ph), (w, h));
-    for y in 0..h {
-        for x in 0..w {
-            // SAFETY: the caller's contract: `h` rows of `pitch` floats.
-            unsafe { dst.add((y * pitch + x) as usize).write(px[(y * w + x) as usize]) };
-        }
-    }
-    0
-}
-
-static OSAL: OsalOps = OsalOps {
-    init: None,
-    shutdown: None,
-    gpu_alloc: Some(m_gpu_alloc),
-    gpu_free: Some(m_gpu_free),
-    mmu_map: None,
-    map_phys: None,
-    gpu_write: None,
-    gpu_read: None,
-    cache_flush: Some(m_cache),
-    cache_invd: Some(m_cache),
-    submit: None,
-    wait: None,
-    completed: None,
-    reg_read: None,
-    reg_write: None,
-    query: None,
-    log: None,
-    wait_vblank: None,
-    present: None,
-    lock: None,
-    unlock: None,
-    thread_id: None,
-    display_busy: None,
-};
-
-static BACKEND: YakoglBackend = YakoglBackend {
-    name: c"es3-blit-ds-mali".as_ptr() as *const c_char,
-    native_attrib_formats: 0,
-    rt_rgba8888_is_bgra: false,
-    mip_level_align: 0,
-    compressed_blocks_in_rows: false,
-    native_layered_textures: false,
-    front_facing_shader_variant: false,
-    etc1_decoded_at_upload: false,
-    init: Some(b_init),
-    shutdown: None,
-    draw: Some(b_draw),
-    flush: Some(b_ok),
-    finish: Some(b_ok),
-    finish_previous: None,
-    kick_id: None,
-    kick_pending: None,
-    heap_base: Some(b_heap_base),
-    counters: None,
-    texture_released: None,
-    surface_swapped: None,
-    texture_uploaded: None,
-    max_instance_divisor: 1,
-    wait_kick: None,
-    samples_texel_copies: false,
-    attachment_gone: None,
-    depth_resolve: Some(b_depth_resolve),
-    query_begin: None,
-    query_end: None,
-    query_result: None,
-    generate_mipmap: None,
-    return_mipmap_chain: None,
-    linear_row_align: 0,
-    uniforms_host_only: false,
-    /* the Mali's: none (src/mali/backend.rs:3731-3732) */
-    ds_write: None,
-    stencil_resolve: None,
-    max_samples: 0,
-};
+#[path = "common/mali_ds_rig.rs"]
+mod rig;
 
 /// One context for the whole file; the tests take turns on it.
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
-fn rig() -> MutexGuard<'static, ()> {
+fn context_mali() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: the tables are statics; the lock serialises the tests.
+    // SAFETY: once, before any other GL call; the lock serialises the tests.
+    ONCE.call_once(|| unsafe { rig::install(16, 16) });
+    // SAFETY: plain GL calls.
     unsafe {
-        ONCE.call_once(|| {
-            osal_set_ops(&OSAL);
-            backend::g_backend = &BACKEND;
-            assert!(!context::gl_context_create(16, 16).is_null());
-        });
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         while glGetError() != GL_NO_ERROR {}
     }
-    PLANES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    rig::reset();
     g
 }
 
@@ -254,18 +137,14 @@ fn ds_id(rb: GLuint) -> u32 {
     context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
 }
 
-fn keep_depth(rb: GLuint, w: i32, h: i32, f: impl Fn(u32, u32) -> f32) {
-    let px = (0..h as u32).flat_map(|y| (0..w as u32).map(move |x| (x, y))).map(|(x, y)| f(x, y)).collect();
-    PLANES.lock().unwrap_or_else(|e| e.into_inner()).insert(ds_id(rb), (w as u32, h as u32, px));
+/// The depth plane of `rb` through the Mali's `depth_resolve`.
+fn read_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
+    rig::kept_plane_of(ds_id(rb), DS_PLANE_DEPTH, w as u32, h as u32).into_iter().map(f32::from_bits).collect()
 }
 
-/// The depth plane of `rb` through the table's `depth_resolve`.
-fn read_depth(rb: GLuint, w: i32, h: i32) -> Vec<f32> {
-    let mut v = vec![-1.0f32; (w * h) as usize];
-    // SAFETY: `h` rows of `w` floats.
-    let r = unsafe { (BACKEND.depth_resolve.unwrap())(ds_id(rb), v.as_mut_ptr(), w as u32, h as u32, w as u32) };
-    assert_eq!(r, 0, "the back end holds the depth of the renderbuffer");
-    v
+/// The stencil plane of `rb` through the Mali's `stencil_resolve`.
+fn read_stencil(rb: GLuint, w: i32, h: i32) -> Vec<u8> {
+    rig::kept_plane_of(ds_id(rb), DS_PLANE_STENCIL, w as u32, h as u32).into_iter().map(|b| b as u8).collect()
 }
 
 struct Pair {
@@ -275,17 +154,26 @@ struct Pair {
     dst_rb: GLuint,
 }
 
-/// The source (depth seeded with `src_depth` where the format has depth) and
-/// the destination (seeded with `DST_DEPTH`), bound as read and draw
-/// framebuffers of the blit.
+/// The source (depth `src_depth` where the format has depth, stencil
+/// `SRC_STENCIL` where it has stencil) and the destination (`DST_DEPTH`,
+/// `DST_STENCIL`), each plane made in the Mali by a clear and the picture
+/// written through its `ds_write` ([`rig::keep_plane`]), bound as read and
+/// draw framebuffers of the blit.
 fn pair(s: &Shape) -> Pair {
     let ((sw, sh), (dw, dh)) = s.sizes();
     let (src_fb, src_rb) = ds_fbo(s.format, s.point, sw, sh);
     let (dst_fb, dst_rb) = ds_fbo(s.format, s.point, dw, dh);
+    let ((sw, sh), (dw, dh)) = ((sw as u32, sh as u32), (dw as u32, dh as u32));
+    let (sid, did) = (ds_id(src_rb), ds_id(dst_rb));
     if s.has_depth() {
-        keep_depth(src_rb, sw, sh, src_depth);
-        keep_depth(dst_rb, dw, dh, |_, _| DST_DEPTH);
+        rig::keep_plane(src_fb, sid, DS_PLANE_DEPTH, sw, sh, |x, y| src_depth(x, y).to_bits());
+        rig::keep_plane(dst_fb, did, DS_PLANE_DEPTH, dw, dh, |_, _| DST_DEPTH.to_bits());
     }
+    if s.has_stencil() {
+        rig::keep_plane(src_fb, sid, DS_PLANE_STENCIL, sw, sh, |_, _| u32::from(SRC_STENCIL));
+        rig::keep_plane(dst_fb, did, DS_PLANE_STENCIL, dw, dh, |_, _| u32::from(DST_STENCIL));
+    }
+    rig::reset();
     // SAFETY: plain GL calls on live names.
     unsafe {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fb);
@@ -319,34 +207,11 @@ fn src_of(o: i32, s: i32, d: i32) -> i32 {
     (((o as f64 + 0.5) * s as f64 / d as f64).floor() as i32).min(s - 1)
 }
 
-/// Today: exactly one GL_INVALID_OPERATION, the destination depth as it
-/// was, the context usable.
-fn check_refused(s: Shape) {
-    let _g = rig();
-    let p = pair(&s);
-    let (_, (dw, dh)) = s.sizes();
-    let before = s.has_depth().then(|| read_depth(p.dst_rb, dw, dh));
-    assert_eq!(blit(&s), GL_INVALID_OPERATION, "the blit is refused");
-    assert_eq!(err(), GL_NO_ERROR, "exactly one error");
-    if let Some(before) = before {
-        assert_eq!(read_depth(p.dst_rb, dw, dh), before, "the destination depth is unchanged");
-    }
-    /* usable: a clear and a colour-only blit raise nothing */
-    // SAFETY: plain GL calls on live names.
-    unsafe {
-        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        assert_eq!(glGetError(), GL_NO_ERROR, "a clear after the refusal");
-        glBlitFramebuffer(0, 0, 4, 4, 0, 0, 4, 4, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        assert_eq!(glGetError(), GL_NO_ERROR, "a colour blit after the refusal");
-    }
-    release(&p);
-}
-
 /// What a blit that works leaves: no error; every destination pixel takes
 /// the nearest source pixel in each plane the mask names; a plane it does not
 /// name keeps its clear.
 fn check_readback(s: Shape) {
-    let _g = rig();
+    let _g = context_mali();
     let p = pair(&s);
     let ((sw, sh), (dw, dh)) = s.sizes();
     assert_eq!(blit(&s), GL_NO_ERROR);
@@ -365,26 +230,26 @@ fn check_readback(s: Shape) {
         }
     }
     if s.has_stencil() {
-        let f = yakogl_backend_mali.stencil_resolve.expect("the Mali table has a stencil_resolve entry");
-        let mut v = vec![0xffu8; (dw * dh) as usize];
-        // SAFETY: `dh` rows of `dw` bytes.
-        let r = unsafe { f(ds_id(p.dst_rb), v.as_mut_ptr(), dw as u32, dh as u32, dw as u32) };
-        assert_eq!(r, 0, "the back end holds the stencil of the destination");
         let want = if s.mask & STENCIL != 0 { SRC_STENCIL } else { DST_STENCIL };
-        assert!(v.iter().all(|&b| b == want), "the stencil plane is 0x{want:x}");
+        assert!(read_stencil(p.dst_rb, dw, dh).iter().all(|&b| b == want), "the stencil plane is 0x{want:x}");
     }
+    /* the GL core wrote each plane the mask names once, through ds_write */
+    let planes = [(DEPTH, s.has_depth(), DS_PLANE_DEPTH), (STENCIL, s.has_stencil(), DS_PLANE_STENCIL)];
+    let want: Vec<u32> = planes.iter().filter(|(bit, has, _)| s.mask & bit != 0 && *has).map(|p| p.2).collect();
+    let mut got: Vec<u32> = rig::writes().iter().map(|w| w.1).collect();
+    got.sort();
+    assert_eq!(got, want, "one ds_write a plane the mask names");
+    assert!(rig::writes().iter().all(|w| w.0 == ds_id(p.dst_rb)), "into the destination");
     release(&p);
 }
 
-/// The table is what this file says it is: the Mali's has no `ds_write` and
-/// no `stencil_resolve`, and the stand-in agrees with it in both.
+/// The table the blits go through: the Mali's has all three plane entries
+/// (`ds_write` and `stencil_resolve` since mali-ds-write).
 #[test]
-fn the_mali_table_has_neither_entry() {
+fn the_mali_table_has_both_entries() {
     assert!(yakogl_backend_mali.depth_resolve.is_some());
-    assert!(yakogl_backend_mali.ds_write.is_none(), "the Mali's table has a ds_write");
-    assert!(yakogl_backend_mali.stencil_resolve.is_none(), "the Mali's table has a stencil_resolve");
-    assert_eq!(BACKEND.ds_write.is_some(), yakogl_backend_mali.ds_write.is_some());
-    assert_eq!(BACKEND.stencil_resolve.is_some(), yakogl_backend_mali.stencil_resolve.is_some());
+    assert!(yakogl_backend_mali.ds_write.is_some(), "the Mali's ds_write (mali_ds_write)");
+    assert!(yakogl_backend_mali.stencil_resolve.is_some(), "the Mali's stencil_resolve (mali_stencil_resolve)");
 }
 
 macro_rules! shapes {
@@ -393,11 +258,6 @@ macro_rules! shapes {
             use super::*;
             const S: Shape = Shape { format: $format, point: $point, mask: $mask, scale: $scale };
             #[test]
-            fn is_refused_today() {
-                check_refused(S);
-            }
-            #[test]
-            #[ignore = "needs ds_write/stencil_resolve on the Mali (src/mali/backend.rs:3731)"]
             fn reads_back_the_source() {
                 check_readback(S);
             }

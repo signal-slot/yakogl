@@ -632,7 +632,47 @@ mod gpu {
             .collect();
         draw_tile(&mut tile, tris, w, h, n, COLOUR);
         write_back(&rt, &tile, w, h, n);
+        if let Some(z) = zs {
+            run_zs(&params, &z, tris);
+        }
         Frame { params, rt, rts, zs, preload, draws: tris.len() }
+    }
+
+    /// The frame's linear D24S8 write-back (`ZS.MSAA` SINGLE: sample 0 of
+    /// each pixel): each word starts from the buffer when the frame preloads
+    /// depth/stencil (pre frame 1; the model takes both planes back, so a
+    /// test that relies on the values preloads both or neither) and from the
+    /// frame's `Z Clear` / `S Clear` otherwise; then every triangle whose
+    /// sample 0 of the pixel it covers writes depth 0.5 (the triangles' z 0
+    /// at the default depth range). So the tests that read the values draw
+    /// with a depth test the triangle passes and depth writes on, and no
+    /// stencil writes.
+    fn run_zs(params: &FramebufferParameters, z: &ZsTarget, tris: &[[f32; 12]]) {
+        use yakogl::ds_retention::depth_unorm24;
+        assert_eq!(z.msaa, Msaa::SINGLE);
+        let (w, h, n) = (params.width, params.height, params.sample_count);
+        let preload = params.pre_frame_1 != PrePostFrameShaderMode::NEVER;
+        let clear = depth_unorm24(params.z_clear) | (params.s_clear & 0xff) << 24;
+        for y in 0..h {
+            for x in 0..w {
+                let at = z.base + u64::from(y * z.row_stride + 4 * x);
+                let mut word = if preload { u32::from_le_bytes(read::<4>(at)) } else { clear };
+                let (cx, cy) = if n == 4 {
+                    sample_at(x, y, 0, w, h)
+                } else {
+                    ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0)
+                };
+                if tris.iter().any(|t| covered(t, cx, cy)) {
+                    word = (word & 0xff00_0000) | depth_unorm24(0.5);
+                }
+                put(at, word.to_le_bytes());
+            }
+        }
+    }
+
+    /// The D24S8 word at GPU address `gpu`.
+    pub fn zs_word(gpu: u64) -> u32 {
+        u32::from_le_bytes(read::<4>(gpu))
     }
 
     /// The draws into one render target's tile buffer: a covered sample
@@ -1284,9 +1324,9 @@ fn the_edge_of_an_earlier_job_survives_a_later_one() {
 /// BOARD-UNVERIFIED (note (f4)); the model does not execute depth, so the
 /// values are not checked here (tests/es3_msaa_mali_zs.rs does).
 ///
-/// The destination's depth is a texture: the Mali has no `ds_write` entry,
-/// so a depth blit into a renderbuffer is `GL_INVALID_OPERATION` at any
-/// sample count (pinned below, for 1 sample too), a gap of its own.
+/// The destination's depth is a texture here; a depth blit into a
+/// renderbuffer goes through the Mali's `ds_write` (mali-ds-write), the
+/// 4x one with its values in [`a_4x_depth_stencil_fbo_resolves`].
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn depth_resolve_reads_one_sample_a_pixel() {
@@ -1310,11 +1350,8 @@ fn depth_resolve_reads_one_sample_a_pixel() {
     let frames = gpu::frames();
     let zs = frames[frames.len() - 2].zs.expect("the 4x frame writes its depth back");
     assert_eq!((zs.msaa, zs.surface_stride, zs.row_stride), (Msaa::SINGLE, 0, 4 * 8), "one D24S8 word a pixel");
-    /* into a renderbuffer: refused, as from one sample */
-    assert_eq!(resolve_blit(&fbo, true).0, GL_INVALID_OPERATION, "no ds_write on the Mali");
-    let one = framebuffer(0, true).unwrap();
-    assert_eq!(resolve_blit(&one, true).0, GL_INVALID_OPERATION, "the same at one sample");
-    drop(one);
+    /* into a renderbuffer: through ds_write since mali-ds-write */
+    assert_eq!(resolve_blit(&fbo, true).0, GL_NO_ERROR, "ds_write on the Mali");
     DEPTH_ASKED.lock().unwrap().clear();
     /* into a depth texture: read through depth_resolve */
     let dst = framebuffer(0, false).unwrap();
@@ -1668,4 +1705,264 @@ fn two_4x_colour_targets_keep_and_resolve_their_own_samples() {
     assert!(stores.iter().all(|&g| gpu::live(g)), "both slots kept while the renderbuffers live");
     drop(fbo);
     assert!(stores.iter().all(|&g| !gpu::live(g)), "deleting the renderbuffers frees both slots");
+}
+
+/* ---- with msaa-fbo: depth/stencil planes through ds_write (mali-ds-write) - */
+
+/// The id the Mali keeps renderbuffer `rb`'s depth and stencil under
+/// (`GlesDraw::depth_id` / `stencil_id`, `ds_object_id`).
+#[cfg(feature = "msaa-fbo")]
+fn rb_ds_id(rb: GLuint) -> u32 {
+    use yakogl::gl::names::{self, Kind};
+    let c = yakogl::gl::context::current().expect("a current context");
+    let slot = names::slot_of(c, Kind::Renderbuffer, rb).expect("a renderbuffer name");
+    yakogl::gl::context::ds_object_id(c.renderbuffer_object(slot).expect("a renderbuffer").serial, false)
+}
+
+/// A bound 8x8 framebuffer of an RGBA8 renderbuffer and a DEPTH24_STENCIL8
+/// one at GL_DEPTH_STENCIL_ATTACHMENT, both of `samples`.
+#[cfg(feature = "msaa-fbo")]
+fn ds_framebuffer(samples: GLsizei) -> Fbo {
+    let mut fb = 0;
+    // SAFETY: room for one name; plain GL calls.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    }
+    let mut fbo = Fbo { fb, rbs: Vec::new() };
+    for (format, point) in [(GL_RGBA8, GL_COLOR_ATTACHMENT0), (GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT)] {
+        let (e, rb) = storage(samples, format);
+        assert_eq!(e, GL_NO_ERROR, "{format:#x}");
+        fbo.rbs.push(rb);
+        // SAFETY: a renderbuffer this test made.
+        unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, rb) };
+    }
+    // SAFETY: plain GL call.
+    assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+    fbo
+}
+
+/// Clear the bound framebuffer's depth to `depth` and stencil to `stencil`
+/// (no colour), carried out at once.
+#[cfg(feature = "msaa-fbo")]
+fn clear_ds(depth: f32, stencil: u8) {
+    // SAFETY: plain GL calls.
+    unsafe {
+        glClearDepthf(depth);
+        glClearStencil(GLint::from(stencil));
+        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        glFinish();
+    }
+    assert_eq!(err(), GL_NO_ERROR);
+}
+
+/// The Mali's 8x8 depth plane of object `id` (`mali_depth_resolve`).
+#[cfg(feature = "msaa-fbo")]
+fn mali_depth(id: u32) -> Vec<f32> {
+    let mut v = vec![-1.0f32; 64];
+    // SAFETY: 8 rows of 8 floats.
+    let rc = unsafe { yakogl::mali::backend::mali_depth_resolve(id, v.as_mut_ptr(), 8, 8, 8) };
+    assert_eq!(rc, 0, "the Mali holds the depth of 0x{id:x}");
+    v
+}
+
+/// The Mali's 8x8 stencil plane of object `id` (`mali_stencil_resolve`).
+#[cfg(feature = "msaa-fbo")]
+fn mali_stencil(id: u32) -> Vec<u8> {
+    let mut v = vec![0xa5u8; 64];
+    // SAFETY: 8 rows of 8 bytes.
+    let rc = unsafe { yakogl::mali::backend::mali_stencil_resolve(id, v.as_mut_ptr(), 8, 8, 8) };
+    assert_eq!(rc, 0, "the Mali holds the stencil of 0x{id:x}");
+    v
+}
+
+/// One step of a 24-bit depth: a depth read back from the D24S8 words.
+#[cfg(feature = "msaa-fbo")]
+const D24_STEP: f32 = 1.0 / 16_777_215.0;
+
+#[cfg(feature = "msaa-fbo")]
+fn assert_depth(got: &[f32], want: impl Fn(usize, usize) -> f32, what: &str) {
+    for y in 0..8 {
+        for x in 0..8 {
+            let (g, w) = (got[y * 8 + x], want(x, y));
+            assert!((g - w).abs() <= D24_STEP, "{what}: depth ({x},{y}) {g} want {w}");
+        }
+    }
+}
+
+/// The stencil written into the rectangle (2, 1) 4x5 of [`write_rect`].
+#[cfg(feature = "msaa-fbo")]
+fn rect_stencil(x: usize, y: usize) -> u8 {
+    (0x10 + y * 8 + x) as u8
+}
+/// The depth written into the same rectangle.
+#[cfg(feature = "msaa-fbo")]
+fn rect_depth(x: usize, y: usize) -> f32 {
+    (y * 8 + x) as f32 / 128.0
+}
+#[cfg(feature = "msaa-fbo")]
+fn in_rect(x: usize, y: usize) -> bool {
+    (2..6).contains(&x) && (1..6).contains(&y)
+}
+
+/// Write the rectangle (2, 1) 4x5 of [`rect_depth`] / [`rect_stencil`] into
+/// object `id`'s plane through the Mali's `ds_write`, rows of pitch 6.
+#[cfg(feature = "msaa-fbo")]
+fn write_rect(id: u32, plane: u32) -> i32 {
+    let f = yakogl::mali::backend::yakogl_backend_mali.ds_write.expect("the Mali's table has ds_write");
+    let (x0, y0, w, h, pitch) = (2usize, 1usize, 4usize, 5usize, 6usize);
+    let depth: Vec<f32> = (0..h * pitch).map(|i| rect_depth(x0 + i % pitch, y0 + i / pitch)).collect();
+    let stencil: Vec<u8> = (0..h * pitch).map(|i| rect_stencil(x0 + i % pitch, y0 + i / pitch)).collect();
+    let src = if plane == DS_PLANE_DEPTH { depth.as_ptr() as *const c_void } else { stencil.as_ptr() as *const c_void };
+    // SAFETY: `h` rows of `pitch` elements of the plane's type.
+    unsafe { f(id, plane, src, x0 as u32, y0 as u32, w as u32, h as u32, pitch as u32) }
+}
+
+/// The Mali's table has both entries this item adds.
+#[test]
+fn the_mali_table_has_ds_write_and_stencil_resolve() {
+    let t = &yakogl::mali::backend::yakogl_backend_mali;
+    assert!(t.ds_write.is_some() && t.stencil_resolve.is_some() && t.depth_resolve.is_some());
+}
+
+/// A plane seeded through `ds_write` reads back through
+/// `stencil_resolve`: a D24S8 renderbuffer cleared (stencil 0x5a, depth
+/// 0.25, no frame: the planes hold the clear only) answers the probe 0, the
+/// rectangle written into its stencil reads back there and the clear
+/// everywhere else, and its depth (the other bits of the same words) is
+/// still the clear. Nothing is held before the clear: the probe answers 1.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_seeded_planes_stencil_reads_back() {
+    let _g = context();
+    let fbo = ds_framebuffer(0);
+    let id = rb_ds_id(fbo.rbs[1]);
+    let probe = 0u32;
+    let f = yakogl::mali::backend::yakogl_backend_mali.ds_write.unwrap();
+    // SAFETY: an empty rectangle reads nothing.
+    let p = |plane| unsafe { f(id, plane, &probe as *const u32 as *const c_void, 0, 0, 0, 0, 0) };
+    assert_eq!((p(DS_PLANE_DEPTH), p(DS_PLANE_STENCIL)), (1, 1), "never drawn, never cleared: nothing held");
+    clear_ds(0.25, 0x5a);
+    assert_eq!((p(DS_PLANE_DEPTH), p(DS_PLANE_STENCIL)), (0, 0), "a cleared plane can be written");
+    assert!(mali_stencil(id).iter().all(|&s| s == 0x5a), "the clear alone");
+    assert_eq!(write_rect(id, DS_PLANE_STENCIL), 0);
+    let s = mali_stencil(id);
+    for y in 0..8 {
+        for x in 0..8 {
+            let want = if in_rect(x, y) { rect_stencil(x, y) } else { 0x5a };
+            assert_eq!(s[y * 8 + x], want, "stencil ({x},{y})");
+        }
+    }
+    assert_depth(&mali_depth(id), |_, _| 0.25, "the depth stays the clear");
+    /* the depth too, into the same buffer: the stencil is kept */
+    assert_eq!(write_rect(id, DS_PLANE_DEPTH), 0);
+    assert_depth(&mali_depth(id), |x, y| if in_rect(x, y) { rect_depth(x, y) } else { 0.25 }, "depth");
+    assert_eq!(mali_stencil(id), s, "the stencil bits are kept");
+    /* a rectangle past the plane is refused, nothing written */
+    let row = [0u8; 9];
+    // SAFETY: one row of 9 bytes.
+    assert_eq!(unsafe { f(id, DS_PLANE_STENCIL, row.as_ptr() as *const c_void, 0, 0, 9, 1, 9) }, -yakogl::util::EINVAL);
+    assert_eq!(mali_stencil(id), s);
+}
+
+/// A Cleared destination takes a rectangle in a buffer of its own, and the
+/// next frame of the framebuffer that holds it preloads it: the frame finds
+/// both planes drawn elsewhere, copies them into its pair's buffer
+/// (`take_plane`) and preloads them (pre frame 1, EARLY_ZS_ALWAYS); the
+/// frame's ZS write-back base then holds the rectangle, and both resolves
+/// read it back from there (depth 0.5 where the triangle covers, its depth
+/// written).
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_cleared_destination_takes_a_rectangle_and_a_later_frame_preloads_it() {
+    use yakogl::mali::genxml::v10::PrePostFrameShaderMode;
+    let _g = context();
+    let fbo = ds_framebuffer(0);
+    let id = rb_ds_id(fbo.rbs[1]);
+    clear_ds(0.75, 0x5a);
+    assert_eq!(write_rect(id, DS_PLANE_DEPTH), 0);
+    assert_eq!(write_rect(id, DS_PLANE_STENCIL), 0);
+    gpu::reset();
+    program();
+    // SAFETY: plain GL calls.
+    unsafe {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_ALWAYS);
+    }
+    let s = draw(&HALF);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDepthFunc(GL_LESS);
+        glDisable(GL_DEPTH_TEST);
+    }
+    assert_eq!((s.mali, s.depth_id), (TAKEN, id));
+    let frames = gpu::frames();
+    let f = frames.iter().rev().find(|f| f.zs.is_some() && f.draws == 1).expect("the draw's frame");
+    assert_eq!(f.params.pre_frame_1, PrePostFrameShaderMode::EARLY_ZS_ALWAYS, "the planes are preloaded");
+    let zs = f.zs.unwrap();
+    /* the words the frame wrote back, from what it preloaded */
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            let (ux, uy) = (x as usize, y as usize);
+            let word = gpu::zs_word(zs.base + u64::from(y * zs.row_stride + 4 * x));
+            let stencil = if in_rect(ux, uy) { rect_stencil(ux, uy) } else { 0x5a };
+            assert_eq!((word >> 24) as u8, stencil, "the frame's buffer: stencil ({x},{y})");
+        }
+    }
+    let depth = |x: usize, y: usize| match (x + y < 8, in_rect(x, y)) {
+        (true, _) => 0.5,
+        (false, true) => rect_depth(x, y),
+        (false, false) => 0.75,
+    };
+    assert_depth(&mali_depth(id), depth, "after the frame");
+    let s = mali_stencil(id);
+    for y in 0..8 {
+        for x in 0..8 {
+            assert_eq!(s[y * 8 + x], if in_rect(x, y) { rect_stencil(x, y) } else { 0x5a }, "stencil ({x},{y})");
+        }
+    }
+}
+
+/// A 4x RGBA8 + DEPTH24_STENCIL8 framebuffer, cleared (depth 0.75, stencil
+/// 0x5a) and drawn with a half-covered triangle that passes GL_LESS, resolves
+/// colour, depth and stencil in one blit into a fresh single-sample
+/// framebuffer (whose planes no frame drew: the GL core clears them, and
+/// `ds_write` then takes the copy): no error, the colour edge averaged, the
+/// depth sample 0 of each pixel (0.5 where sample 0 is covered, the 4x
+/// frame's Z/S write-back being SINGLE) and the stencil the clear.
+#[cfg(feature = "msaa-fbo")]
+#[test]
+fn a_4x_depth_stencil_fbo_resolves() {
+    let _g = context();
+    let fbo = ds_framebuffer(4);
+    program();
+    // SAFETY: plain GL calls.
+    unsafe {
+        glEnable(GL_DEPTH_TEST);
+        glClearColor(0.0, 0.0, 0.0, 0.0);
+        glClearDepthf(0.75);
+        glClearStencil(0x5a);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    }
+    let s = draw(&HALF);
+    // SAFETY: plain GL call.
+    unsafe { glDisable(GL_DEPTH_TEST) };
+    assert_eq!((s.samples, s.mali), (4, TAKEN));
+    let dst = ds_framebuffer(0);
+    let did = rb_ds_id(dst.rbs[1]);
+    let all = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
+    // SAFETY: plain GL calls on names this test made.
+    unsafe {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo.fb);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fb);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        while glGetError() != GL_NO_ERROR {}
+        glBlitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, all, GL_NEAREST);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the 4x depth/stencil resolve");
+    check_halves(&read_pixels(dst.fb), |x, y| x + y < 7, |x, y| x + y == 7);
+    assert_depth(&mali_depth(did), |x, y| if x + y < 8 { 0.5 } else { 0.75 }, "sample 0 of each pixel");
+    assert!(mali_stencil(did).iter().all(|&s| s == 0x5a), "the stencil");
+    /* the source keeps its own planes */
+    assert_depth(&mali_depth(rb_ds_id(fbo.rbs[1])), |x, y| if x + y < 8 { 0.5 } else { 0.75 }, "the source");
 }
