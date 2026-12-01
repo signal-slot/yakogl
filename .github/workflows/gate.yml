@@ -382,6 +382,14 @@ jobs:
           exit $rc
           EOS
           chmod +x "$RUNNER_TEMP/gate-run.sh"
+      # The host's facts and its load every 30 s while check.sh runs (cpu
+      # steal and pressure, swap, rustc processes, rows at once):
+      # tools/env/gate-probe.sh; its samples are in the artifact.
+      - name: the gate host's facts, and its load sampled while the gate runs
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          mkdir -p build
+          tools/env/gate-probe.sh start build/gate-probe
       - name: tools/check.sh --no-clippy --changed <merge base> (a pull request, the rows its diff reaches, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:
@@ -432,6 +440,9 @@ jobs:
           for _ in $(seq 20); do kill -0 -- "-$pg" 2>/dev/null || { echo "group $pg ended"; rm -f "$pgfile"; exit 0; }; sleep 1; done
           kill -KILL -- "-$pg" 2>/dev/null && echo "sent KILL to process group $pg"
           rm -f "$pgfile"
+      - name: the gate host's load while the gate ran (summary)
+        if: always() && steps.seen.outputs.run == 'true'
+        run: tools/env/gate-probe.sh stop build/gate-probe
       # A run that ended with "No space left on device" shows here how full
       # the disk was and what filled it (issue #10579); a green run, how much
       # room is left.
@@ -453,4 +464,5 @@ jobs:
           path: |
             build/gate-ci.log
             build/check-fail/
+            build/gate-probe/
           if-no-files-found: ignore
