@@ -23,8 +23,9 @@
 //! Each pair is verbatim from the `.qpa` of `tools/mali/deqp-host-measure.sh`
 //! (VK-GL-CTS 93bca01) and was drawn on Mesa's drm-shim with
 //! `tools/mali/deqp_ref.sh --instrument shim` (`--uniform-values`); the
-//! `.license` files name each case. No reference compiles at the tip:
-//! [`refusals_pinned`] asserts each pair's full first refusal. The lowering
+//! `.license` files name each case. Step CD landed (cfdead.rs): four references
+//! are byte-equal ([`MATCHED`]) and three meet their next text.
+//! [`refusals_pinned`] asserts each refused pair's full first refusal. The lowering
 //! that lifts one moves its entry from [`REFUSALS`] to [`MATCHED`] in the same
 //! commit, and [`compares`] (ignored now) becomes its byte-compare.
 //!
@@ -36,6 +37,8 @@ mod mali_ref;
 
 /// `MaliError::ControlFlow`.
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+/// `MaliError::FsOperandForm`.
+const OPERAND_FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 /// `MaliError::ColourForm`.
 const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
@@ -46,23 +49,15 @@ const COLOUR_FORM: &str =
 /// in the comment (section 2 of the note).
 const REFUSALS: &[(&str, &str, &str)] = &[
     /* cf-dead, fragment shaders */
-    // nir_fs.rs:5673 `walk_if16`: an ivec4 compare, the sides set locals only
-    ("fs_int_dead_local", "shaders.random.conditionals.fragment.90", CONTROL_FLOW),
-    // nir_fs.rs:5673: an ivec3 compare, the colour stored again after the if
-    ("fs_colour_stored_again", "shaders.random.conditionals.fragment.45", CONTROL_FLOW),
-    // nir_fs.rs:5698: `int c = d; if (d >= c)`, true; the colours disagree
-    ("fs_self_compare", "fragment_ops.interaction.basic_shader.58", CONTROL_FLOW),
-    // nir_fs.rs:5714: a 16-bit float compare under a bool, a dead local side
-    ("fs_float_cond_dead", "shaders.random.conditionals.fragment.60", CONTROL_FLOW),
+    // past its dead `if` (cfdead.rs): `Fs::operand`'s form (the note's "after folding")
+    ("fs_colour_stored_again", "shaders.random.conditionals.fragment.45", OPERAND_FORM),
+    // past its dead `if` (cfdead.rs): `gl_FragColor = i.ragb`, step RL1
+    ("fs_float_cond_dead", "shaders.random.conditionals.fragment.60", COLOUR_FORM),
     /* cf-dead, vertex shaders */
-    // nir.rs:5263 `vs_side_at`: a constant-condition if under another
-    ("vs_const_nested", "shaders.random.conditionals.combined.22", CONTROL_FLOW),
+    // past its constant-condition `if`s (cfdead.rs): the fragment shader's `j.bgra`, step RL1
+    ("vs_const_nested", "shaders.random.conditionals.combined.22", COLOUR_FORM),
     // nir.rs:5253: a side past the peephole limit that sets dead values
     ("vs_dead_local", "shaders.random.conditionals.combined.34", CONTROL_FLOW),
-    // nir.rs:5263: a nested if writing `v_color`, stored again after it
-    ("vs_varying_overwritten", "shaders.random.conditionals.vertex.74", CONTROL_FLOW),
-    // nir.rs:6579: a nested if writing varyings the fragment shader never reads
-    ("vs_unread_nested", "shaders.random.conditionals.combined.56", CONTROL_FLOW),
     /* reordered gl_FragColor lanes: nir_fs.rs:11390 `vectorise` */
     // `v_in0.yzwx + v_in1.wzyx`
     ("rl_add_vec4", "shaders.operator.binary_operator.add.mediump_vec4_fragment", COLOUR_FORM),
@@ -75,8 +70,18 @@ const REFUSALS: &[(&str, &str, &str)] = &[
 ];
 
 /// References whose pair compiles and matches Mesa's words byte for byte
-/// (`mali_ref::assert_matches`). Empty until a lowering lifts a refusal.
-const MATCHED: &[&str] = &[];
+/// (`mali_ref::assert_matches`): step CD (cfdead.rs, plan #387
+/// mali-train-4) removes their `if`s before the walks.
+const MATCHED: &[&str] = &[
+    // an ivec4 compare, the sides set locals only (CD-b)
+    "fs_int_dead_local",
+    // `int c = d; if (d >= c)`, true (CD-a)
+    "fs_self_compare",
+    // a nested if writing `v_color`, stored again after it (CD-a, CD-b)
+    "vs_varying_overwritten",
+    // a nested if writing varyings the fragment shader never reads (CD-b)
+    "vs_unread_nested",
+];
 
 fn name(short: &str) -> String {
     format!("deqp_cfdead_{short}")
@@ -96,7 +101,7 @@ fn refusals_pinned() {
 /// The byte-compares that become the gate once a refusal is lifted
 /// (`--ignored`). Each fails at the tip with its refusal.
 #[test]
-#[ignore = "refused at the tip: the cf-dead and reordered-lanes steps of docs/notes/mali-cfdead-lowering.md"]
+#[ignore = "refused: the reordered-lanes step of docs/notes/mali-cfdead-lowering.md, and the cf-dead references that meet another text"]
 fn compares() {
     for (short, ..) in REFUSALS {
         mali_ref::assert_matches(&name(short));

@@ -26,7 +26,7 @@
 //!
 //! | reference | case | shape | fs | verdict at the tip |
 //! |---|---|---|---|---|
-//! | `rnd_cond9` | `random.conditionals.fragment.9` | dead `if`/`else` over int, ivec and bool globals and uniforms (Mesa drops every uniform; the colour is `vec4(s, 0.5, 1, r < q)`, `s` 0 and `q` -1.0) | 9 | refused: control flow (the host's first refusal is not the board's) |
+//! | `rnd_cond9` | `random.conditionals.fragment.9` | dead `if`/`else` over int, ivec and bool globals and uniforms (Mesa drops every uniform; the colour is `vec4(s, 0.5, 1, r < q)`, `s` 0 and `q` -1.0) | 9 | byte-equal: its dead `if`/`else` is removed before the walk (cfdead.rs, plan #387 mali-train-4) |
 //! | `rnd_trig93` | `random.trigonometric.fragment.93` | int and bool constants and globals into `gl_FragColor`, then `asin(vec4) * tan(vec4)` overwrites it | 48 | refused: arithmetic other than +, -, * and abs (the integer/boolean text until lower-fsint) |
 //! | `fn_bvec2_ne` | `functions.datatypes.bool_bvec2_fragment` | `bvec2(v_in0)` into a user function `!(a.x == a.y)`, compared with `uniform bool ref_out0` (`isOk`), the bool in three colour lanes | 14 | byte-equal (lower-fsint) |
 //! | `step_lowp_float` | `operator.common_functions.step.lowp_float_fragment` | lowp `step(float, float)`, one lane, `* 0.5 + 0.25` | 12 | byte-equal (lower-fsint) |
@@ -42,18 +42,16 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The fragment refusal of control flow, `rnd_cond9`'s first on the host.
-const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// `rnd_trig93`'s refusal past its int and bool values (lower-fsint): the
 /// `asin` and `tan`.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// The references the compiler makes byte-equal.
-const MATCHED: &[&str] = &["fn_bvec2_ne", "step_lowp_float", "step_lowp_vec2"];
+const MATCHED: &[&str] = &["fn_bvec2_ne", "step_lowp_float", "step_lowp_vec2", "rnd_cond9"];
 
 /// Every refused reference with its refusal, without the `Valhall: ` prefix
 /// and the ` is not lowered yet` suffix.
-const REFUSED: &[(&str, &str)] = &[("rnd_cond9", CONTROL_FLOW), ("rnd_trig93", ARITH)];
+const REFUSED: &[(&str, &str)] = &[("rnd_trig93", ARITH)];
 
 #[test]
 fn refusals_pinned() {
@@ -80,7 +78,6 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end); on the board at 8ff01055 the first refusal was an integer or boolean value"]
 fn rnd_cond9() {
     mali_ref::assert_matches("deqp_fsint2_rnd_cond9");
 }
