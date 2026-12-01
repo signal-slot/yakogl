@@ -106,6 +106,9 @@ const LOWERED: &[&str] = &[
      * shaders.constant_expressions.builtin_functions.exponential
      * .exp2_float_fragment) */
     "constexpr_fexp2_fs_highp",
+    /* plan #387 mali-train-4, cf-dead (cfdead.rs): `all(bvec)` of a
+     * constant in an `if` whose condition folds */
+    "other_ball_vs_none",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -131,6 +134,11 @@ const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 /// the fp32 result beside the mediump `color` is the highp island's
 /// (`mali-mixcol-lowering.md` M3), not this family's.
 const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+/// `MaliError::ControlFlow`: `other_bany_vs_none` once the `if`s Mesa
+/// leaves no trace of are gone (cfdead.rs).
+const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+/// `MaliError::TexKind`: `random_fexp2_fs_mediump` likewise.
+const TEX_KIND: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
 /// `MaliError::Rebalance`.
 const CHAIN: &str = "Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet";
 
@@ -315,9 +323,8 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.unary.unary_minus fs mediump: 2 cases of shaders.operator.unary_operator.minus.mediump_vec3_fragment */
     ("op_unary_unary_minus_fs_mediump", OPERAND),
     /* other.ball vs none: 4 cases of fragment_ops.interaction.basic_shader.2 */
-    ("other_ball_vs_none", ARITH),
     /* other.bany vs none: 4 cases of fragment_ops.interaction.basic_shader.10 */
-    ("other_bany_vs_none", ARITH),
+    ("other_bany_vs_none", CONTROL_FLOW),
     /* other.bcsel fs mediump: 4 cases of shaders.functions.array_arguments.copy_global_in_on_call_fragment */
     ("other_bcsel_fs_mediump", ARITH),
     /* other.bcsel fs none: 4 cases of shaders.algorithm.hsl_to_rgb_fragment */
@@ -341,7 +348,7 @@ const REFUSED: &[(&str, &str)] = &[
     /* random.fcos fs mediump: 13 cases of shaders.random.all_features.fragment.41 */
     ("random_fcos_fs_mediump", ARITH),
     /* random.fexp2 fs mediump: 33 cases of shaders.random.all_features.fragment.17 */
-    ("random_fexp2_fs_mediump", ARITH),
+    ("random_fexp2_fs_mediump", TEX_KIND),
     /* random.fexp2 vs none: 46 cases of shaders.random.all_features.vertex.11 */
     /* random.flog2 fs mediump: 41 cases of shaders.random.all_features.fragment.1 */
     ("random_flog2_fs_mediump", ARITH),
@@ -1038,13 +1045,12 @@ fn op_unary_unary_minus_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: arith (other.ball, vs, none; 4 cases)"]
 fn other_ball_vs_none() {
     mali_ref::assert_matches("deqp_arith_other_ball_vs_none");
 }
 
 #[test]
-#[ignore = "refused: arith (other.bany, vs, none; 4 cases)"]
+#[ignore = "refused: control flow, past the `if`s cfdead.rs removes (other.bany, vs, none; 4 cases)"]
 fn other_bany_vs_none() {
     mali_ref::assert_matches("deqp_arith_other_bany_vs_none");
 }
@@ -1116,7 +1122,7 @@ fn random_fcos_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: arith (random.fexp2, fs, mediump; 33 cases)"]
+#[ignore = "refused: a texture look-up other than texture2D, past the `if`s cfdead.rs removes (random.fexp2, fs, mediump)"]
 fn random_fexp2_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_random_fexp2_fs_mediump");
 }

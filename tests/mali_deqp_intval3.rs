@@ -67,7 +67,6 @@ const LOWERED: &[&str] = &[
 const DIFFERS: &[&str] = &[];
 
 const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-/// `rsg_condcomb80_fs` past its `!=` of run-time ints (intval-rest M1), and
 /// `rsg_cond12_fs` past its `-1` (report-draft-2): the `if` on it.
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 /// Past the integer values: `rsg_exp76_fs`'s `exp2` (its dead
@@ -94,7 +93,9 @@ const REFUSED: &[(&str, &str)] = &[
      * colour's lanes next */
     ("opfs_step_float_vec2_mediump", FRAGCOLOR),
     ("rsg_cond12_fs", CONTROL_FLOW),
-    ("rsg_condcomb80_fs", CONTROL_FLOW),
+    /* its `if` on `d != d` folds to its untaken side (cfdead.rs): the
+     * colour's lanes next */
+    ("rsg_condcomb80_fs", FRAGCOLOR),
     ("rsg_exp76_fs", ARITH),
     /* every int and bool value dead: the uniform's form next */
     ("rsg_swizzle12_fs", FS_UNIFORM),
@@ -262,7 +263,7 @@ fn rsg_cond12_fs() {
 /// `shaders.random.conditionals.combined.80`: `d != d` of a `uniform ivec4`
 /// folds to false; the colour is the FAU's constants.
 #[test]
-#[ignore = "refused: control flow (the `if` on `d != d`, which Mesa folds to false); pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane (past the `if` on `d != d`, folded by cfdead.rs); pinned by refusals_pinned"]
 fn rsg_condcomb80_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_condcomb80_fs");
 }

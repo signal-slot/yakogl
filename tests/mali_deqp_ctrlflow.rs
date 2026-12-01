@@ -80,7 +80,6 @@ fn ctrlflow_disc_basic_dynamic() {
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_basic_never() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_basic_never");
 }
@@ -110,7 +109,6 @@ fn ctrlflow_disc_static_loop_uniform() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_fs_float_cond_colour_read() {
     mali_ref::assert_matches("deqp_ctrlflow_fs_float_cond_colour_read");
 }
@@ -206,19 +204,16 @@ fn ctrlflow_vs_nested_hsl() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_statement_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_statement_side");
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_varying_else_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_varying_else_side");
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_varying_one_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_varying_one_side");
 }
@@ -234,19 +229,20 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end) i
 /// `MaliError::DiscardForm`.
 const DISCARD_FORM: &str = "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet";
 
+/// `MaliError::NegZeroShared`: `fs_int_cond_colour` past its dead `if` (cfdead.rs).
+const NEG_ZERO: &str = "a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
+
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_disc_basic_always", DISCARD_FORM),
     ("deqp_ctrlflow_disc_basic_dynamic", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_basic_never", DISCARD_FORM),
     ("deqp_ctrlflow_disc_basic_uniform", DISCARD_FORM),
     ("deqp_ctrlflow_disc_function_dynamic", DISCARD_FORM),
     ("deqp_ctrlflow_disc_function_static_loop_always", DISCARD_FORM),
     ("deqp_ctrlflow_disc_static_loop_uniform", DISCARD_FORM),
-    ("deqp_ctrlflow_fs_float_cond_colour_read", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_float_cond_varying", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_frontfacing", CONTROL_FLOW),
-    ("deqp_ctrlflow_fs_int_cond_colour", CONTROL_FLOW),
+    ("deqp_ctrlflow_fs_int_cond_colour", NEG_ZERO),
     ("deqp_ctrlflow_fs_loop_break_continue", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_return_static_loop", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_shaderlib_and", CONTROL_FLOW),
@@ -257,16 +253,24 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_vs_elseif", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_combined", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_hsl", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_statement_side", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_varying_else_side", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_varying_one_side", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_varying_select", CONTROL_FLOW),
 ];
 
 /// The references that compile byte-equal (their tests run): `vs_nested`'s
 /// `if` of a constant condition, and `fs_int_cond`'s `if` whose sides store
-/// nothing live (nir_fs.rs `ir_live`).
-const MATCHED: &[&str] = &["deqp_ctrlflow_vs_nested", "deqp_ctrlflow_fs_int_cond"];
+/// nothing live (nir_fs.rs `ir_live`); and the `if`s Mesa leaves no trace
+/// of, removed before the walks (cfdead.rs, plan #387 mali-train-4):
+/// `disc_basic_never`'s `if (false) discard;`, and the `if`s whose sides
+/// store only what nothing reads after them.
+const MATCHED: &[&str] = &[
+    "deqp_ctrlflow_vs_nested",
+    "deqp_ctrlflow_fs_int_cond",
+    "deqp_ctrlflow_disc_basic_never",
+    "deqp_ctrlflow_fs_float_cond_colour_read",
+    "deqp_ctrlflow_vs_statement_side",
+    "deqp_ctrlflow_vs_varying_else_side",
+    "deqp_ctrlflow_vs_varying_one_side",
+];
 
 #[test]
 fn refusals_pinned() {
