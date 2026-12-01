@@ -9,10 +9,9 @@
 //!   load `.v4`, `V2F32_TO_V2F16 r0, r0^, r1^` of lanes 0 and 1, one
 //!   `FMA.v2f16 r0, r0^, 0x38000000.h11, 0x38000000.h11`, then
 //!   `F16_TO_F32` of each half and the two moves into the staging pair;
-//! - gm2_nbshrf_3 (`sc / sc.w`) and _5 (shadow's whole test) are past the
-//!   fp16 divide (dbdfb25b) and stop at the colour's lanes (FRAGCOLOR_LANE);
-//!   they are pinned so the item that lowers it updates this file and admits
-//!   their `FMA.v2f16 r0, r0^, r1^.h00, 0x0.neg` coordinate.
+//! - gm2_nbshrf_3 (`sc / sc.w`) and _5 (shadow's whole test): byte-equal
+//!   since plan #367 lower-train-4 (vec-div), their `FMA.v2f16 r0, r0^,
+//!   r1^.h00, 0x0.neg` coordinate of the reciprocal's splat.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_texcoord2
@@ -28,14 +27,18 @@ fn gm2_nbshrf_4_matches_its_reference() {
     mali_ref::assert_matches("gm2_nbshrf_4");
 }
 
-/// _3 and _5 divide the varying by its w first: past the divide, refused at
-/// the colour's lanes before their coordinate is looked at.
+/// _3 and _5 divide the varying by its w first: since plan #367
+/// lower-train-4 (vec-div) both are byte-equal, their coordinate
+/// `FMA.v2f16 r0, r0^, r1^.h00, 0x0.neg` of the reciprocal's splat
+/// (`tests/mali_vec_div.rs`, docs/notes/mali-vec-div.md).
 #[test]
-fn gm2_nbshrf_3_and_5_stop_at_the_colour_lanes() {
-    let lane = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-    let moved: Vec<String> =
-        ["gm2_nbshrf_3", "gm2_nbshrf_5"].iter().filter_map(|n| mali_ref::refusal_change(n, lane)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+fn gm2_nbshrf_3_matches_its_reference() {
+    mali_ref::assert_matches("gm2_nbshrf_3");
+}
+
+#[test]
+fn gm2_nbshrf_5_matches_its_reference() {
+    mali_ref::assert_matches("gm2_nbshrf_5");
 }
 
 /// The neighbours of nbshrf_4 that no reference draws keep the `TexCoord`

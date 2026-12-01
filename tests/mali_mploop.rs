@@ -10,7 +10,8 @@
 //!   gl_FragCoord's highp head is `FRSQ.f16` then `FRCP.f16` of one lane
 //!   (`lower_fsqrt`);
 //! - loop fs 3678: a mediump loop to a uniform int bound, which Mesa keeps,
-//!   is still refused (LOOP_FP16).
+//!   compiles since plan #367 lower-train-4 (LOOP_FP16); its words are
+//!   compared with the loop cap's edits in `tests/mali_loop_fp16.rs`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_mploop
@@ -39,10 +40,14 @@ fn gm2_intloop_func_fs_matches_its_reference() {
 }
 
 /// 3678's shape: the loop Mesa keeps, its fp16 value carried across the back
-/// edge. Pinned, so the item that lowers it updates this file.
+/// edge. A kept loop: compiles here, its words compared with the loop cap's
+/// edits in `tests/mali_loop_fp16.rs`.
 #[test]
-fn gm2_mploop_1_the_mediump_kept_loop_stays_refused() {
-    mali_ref::assert_refused_ref("gm2_mploop_1", "a loop Mesa keeps (a run-time bound) in a mediump fragment shader");
+fn gm2_mploop_1_the_mediump_kept_loop_compiles() {
+    let r = mali_ref::Reference::load("gm2_mploop_1");
+    if let Err(e) = mali_ref::compile_pair(&r.vs, &r.fs) {
+        panic!("gm2_mploop_1: refused: {e}");
+    }
 }
 
 const HEAD: &str = "#if defined(GL_FRAGMENT_PRECISION_HIGH)
