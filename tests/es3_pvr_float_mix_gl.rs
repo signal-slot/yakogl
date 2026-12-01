@@ -28,11 +28,12 @@
 //! HOST-ONLY: no GPU runs and no pixel is read back.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_float_mix_gl
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_pvr_float_mix_gl
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -45,10 +46,8 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
-use yakogl::backend;
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
 use yakogl::gl::draw::glDrawArrays;
@@ -555,7 +554,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
             assert!(!CTX.is_null(), "{:?}", logs());

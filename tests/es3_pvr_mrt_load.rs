@@ -23,8 +23,9 @@
 //!
 //! The mixes: RGBA8 + R32UI; RGBA8 + RGBA16I (two dwords at r2-r3); R32I +
 //! RGBA8 (an integer attachment 0); RGBA16F + R32UI + RGBA8. Three draw
-//! buffers, set with `backend::HOST_DRAW_TARGETS` (`DRAW_TARGETS` is not
-//! changed). The words of the loads (texture, texel class, row, registers)
+//! buffers, set with the test knob `pvr_debug_set_draw_targets(3)` (the build's
+//! own `DRAW_TARGETS` is not changed). The words of the loads (texture, texel
+//! class, row, registers)
 //! are pinned by the back end's unit tests (src/pvr/backend_tests.rs,
 //! `a_mixed_integer_and_unorm_framebuffer_pins_its_emit_and_load_words`,
 //! `a_mix_frame_split_mid_way_reloads_every_attachment`).
@@ -32,11 +33,12 @@
 //! HOST-ONLY: no GPU runs and no pixel is read back.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_mrt_load
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_pvr_mrt_load
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -49,10 +51,8 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
-use yakogl::backend;
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
 use yakogl::gl::draw::glDrawArrays;
@@ -554,7 +554,7 @@ fn shader(type_: GLenum, src: &CStr) -> GLuint {
 }
 
 /// The one context and backend of the file, set up once; the tests take
-/// turns. Three draw buffers (`HOST_DRAW_TARGETS`) for the whole file, and
+/// turns. Three draw buffers (the test knob at 3) for the whole file, and
 /// a PDS kick program built per object, so each object's program is seen.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -565,7 +565,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             pvr_backend_set_pds_once(false);
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
