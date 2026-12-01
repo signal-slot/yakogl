@@ -14,7 +14,8 @@
 //! - The 3D image word's `alpha_msb` is the format's.
 //! - The switch's environment value on the host (`YAKOGL_PVR_NATIVE_3D`).
 //!
-//! With the switch off (the default) every form compiles as it did.
+//! With the switch off (`pvr_set_native_3d(0)`; the default is on) every
+//! form compiles as it did.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_fix
@@ -394,17 +395,38 @@ fn a_guarded_fetch_reads_the_first_texels_centre_where_the_arm_is_off() {
  * ------------------------------------------------------------------------- */
 
 /// The host's environment value: exactly `0` or `1`; anything else leaves
-/// the default, which stays OFF.
+/// the default, which is ON (native 3D, `PVR_NATIVE_3D_DEFAULT` 1).
 #[test]
-fn the_environment_switch_takes_0_or_1_and_the_default_stays_off() {
+fn the_environment_switch_takes_0_or_1_and_the_default_is_on() {
     use yakogl::shaderc::switch_setting;
-    assert_eq!(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT, 0);
+    assert_eq!(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT, 1);
     assert_eq!(switch_setting(Some(c"1")), Some(1));
     assert_eq!(switch_setting(Some(c"0")), Some(0));
     for v in [c"", c"2", c"10", c"on", c" 1"] {
         assert_eq!(switch_setting(Some(v)), None, "{v:?}");
     }
     assert_eq!(switch_setting(None), None);
+}
+
+/// With the switch at its default (`PVR_NATIVE_3D_DEFAULT`, what a board
+/// image with `CONFIG_DEQP_PVR_NATIVE_3D=-1` runs) every form samples the TPU's 3D
+/// texture: one `smp` `dmn` 3d, and the record says bit 2.
+#[test]
+fn at_the_default_every_form_samples_natively() {
+    for (decl, e) in [
+        ("uniform highp sampler3D s;", "texture(s, c)"),
+        ("uniform highp sampler3D s;", "texelFetch(s, p, il)"),
+        ("uniform highp isampler3D s;", "vec4(texture(s, c))"),
+        ("uniform highp usampler3D s;", "vec4(texelFetch(s, p, il))"),
+    ] {
+        let src = fragment(decl, &format!("o = {e};"));
+        let (flag, f) = with_native_3d(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT != 0, || {
+            compile_with(&src, |rec, image| (rec.native_cube, smps(image))).unwrap()
+        });
+        assert_eq!(flag, 4, "{e}: the record says native 3D");
+        assert_eq!(f.len(), 1, "{e}");
+        assert_eq!(f[0]["dmn"], enum_value("dmn", "3d"), "{e}: {f:?}");
+    }
 }
 
 /// With the switch off every form compiles as it did before the fixes: the
