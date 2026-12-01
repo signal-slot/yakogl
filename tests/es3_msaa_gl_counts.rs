@@ -346,30 +346,37 @@ fn counts_follow_the_installed_table() {
     }
 }
 
-/// Today (owner: GL core, src/gl/msaa.rs `stored_samples` and
-/// `internalformat_sample_counts`): at and above 4 the list and the stored
-/// count follow the table (max_samples 8 lists {8, 4} and stores 8, since
-/// 8bda159c4); below 4 they know 1 only, so a request of the maximum 2
-/// stores 1. The ignored test below states the expected behaviour.
+/// The rule of src/gl/msaa.rs, stated here from its documentation and not as
+/// a list of what the tables of today give (owner: GL core): at and above 4
+/// the list is `max` followed by every power of two from 4 below it, and a
+/// request of `max` stores `max` for a power-of-two maximum; below 4 the list
+/// and the stored count know 1 only (so a request of the maximum 2 stores 1).
+/// The ignored test below states the expected behaviour for that last case.
+/// Whatever tables `TABLES` holds, each is checked against the rule.
 #[test]
-fn list_and_storage_know_only_one_below_four_today() {
+fn list_and_storage_follow_max_above_four_and_know_one_below() {
     let _g = context();
-    let mut seen = Vec::new();
     for table in TABLES {
         use_table(table);
         let max = table.max_samples as GLint;
-        seen.push((max, rgba8_sample_counts(), fbo_counts(max)));
+        let list = rgba8_sample_counts();
+        let stored = fbo_counts(max);
+        if max >= 4 {
+            let mut want = vec![max];
+            want.extend((2..31).rev().map(|b| 1 << b).filter(|&p| p < max));
+            assert_eq!(list, want, "max_samples {max}");
+            if (max as u32).is_power_of_two() {
+                assert_eq!(stored, (max, max, max as u8), "max_samples {max}: a request of the maximum");
+            }
+        } else {
+            assert_eq!(list, [1], "max_samples {max}");
+            assert_eq!(stored, (1, 1, 1), "max_samples {max}: a request of the maximum");
+        }
     }
-    assert_eq!(
-        seen,
-        [
-            (2, vec![1], (1, 1, 1)),
-            (4, vec![4], (4, 4, 4)),
-            (8, vec![8, 4], (8, 8, 8)),
-            (4, vec![4], (4, 4, 4)),
-            (2, vec![1], (1, 1, 1)),
-        ]
-    );
+    // A floor: the three counts this file exists for are among the tables.
+    for max in [2, 4, 8] {
+        assert!(TABLES.iter().any(|t| t.max_samples as GLint == max), "no table with max_samples {max}");
+    }
 }
 
 /// Expected (ES 3.0 4.4.2.1, 6.1.15): GL_SAMPLES is led by GL_MAX_SAMPLES,
