@@ -621,6 +621,11 @@ What these runs do not show:
   `FGENABLE` = 0, `FGENSTS` stays 0x1 (FrameGen0 does not stop) and
   `display down` returns -116. The camera has no picture of the panel
   between the down and the reset. This is an open defect.
+  Main `5b63925e1` (contains the DISPIRQ0 lock check `9fd695240`) repeated
+  it: DISPIRQ0 was unlocked and `ENABLE0` took bit 20, yet FrameGen0 kept
+  running after `FGENABLE` = 0 (about 60 frames per second, `FGSTCTRL` = 0x1,
+  verdict "moving": the disable is not latched), so the down still did not
+  return 0. Not fixed.
 
 ### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
 
