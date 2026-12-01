@@ -76,7 +76,7 @@ fn negzero_mainbuiltin_fs() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused: an integer or boolean value"]
 fn negzero_mainplain_vs() {
     mali_ref::assert_matches("deqp_negzero_mainplain_vs");
 }
@@ -106,7 +106,8 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_negzero_constglobal_vs", "control flow (if, a loop, a return before the end)"),
     ("deqp_negzero_mainbuiltin_vs", ARITH),
     ("deqp_negzero_mainbuiltin_fs", ARITH),
-    ("deqp_negzero_mainplain_vs", ARITH),
+    /* past the `if`s cfdead.rs removes */
+    ("deqp_negzero_mainplain_vs", "an integer or boolean value"),
     ("deqp_negzero_array_inout_fs", ARITH),
     ("deqp_negzero_array_inout_vs", ARITH),
 ];

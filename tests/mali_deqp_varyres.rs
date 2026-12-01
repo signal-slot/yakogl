@@ -43,7 +43,8 @@ const DIFFERS: &[&str] =
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("ret_never", TEXT_LOAD),
+    /* its `if (false) return` is gone (cfdead.rs): the operand's form next */
+    ("ret_never", TEXT_OPERAND),
     ("rnd_cond75", TEXT_OFFSETS_A),
     ("st_clamp_vec2", TEXT_LOAD),
     ("st_clamp_vec3", TEXT_LOAD),
@@ -58,6 +59,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("st_vec3_float", TEXT_LOAD),
 ];
 
+const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const TEXT_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 
 /// The link's refusal after the fragment shader compiles (plan #402's
