@@ -19,6 +19,11 @@
 //!   does not read. Its sides hold no discard, loop or jump, and no value
 //!   something after the `if` reads.
 //!
+//! * **A dead loop** (loops2 LP1): a loop none of whose stores is read after
+//!   it, with no discard, output store or `return`, is deleted whole, as
+//!   `nir_opt_dead_cf` deletes it (`for (..) { continue; }`). An `if`
+//!   inside a kept loop is never touched.
+//!
 //! The liveness is a backward walk of the node tree: a local is live when a
 //! needed value loads it before a whole store replaces it, an output when
 //! the end of `main` is reached before another store of it. A loop is
@@ -177,7 +182,13 @@ impl<'s> Pass<'_, '_, 's> {
     }
 
     /// Nothing block `r` does is seen after it, `live` being read there.
+    /// `in_loop`: the block is of a loop's body, whose jumps stay inside
+    /// what is judged.
     fn dead(&self, r: Range, live: &Live<'_>, depth: usize) -> bool {
+        self.dead_in(r, live, false, depth)
+    }
+
+    fn dead_in(&self, r: Range, live: &Live<'_>, in_loop: bool, depth: usize) -> bool {
         if depth > MAX_DEPTH {
             return false;
         }
@@ -205,8 +216,12 @@ impl<'s> Pass<'_, '_, 's> {
                     Some(_) => true,
                 }
             }
-            IrNode::If { then_, else_, .. } => self.dead(then_, live, depth + 1) && self.dead(else_, live, depth + 1),
-            _ => false,
+            IrNode::If { then_, else_, .. } => {
+                self.dead_in(then_, live, in_loop, depth + 1) && self.dead_in(else_, live, in_loop, depth + 1)
+            }
+            IrNode::Loop { body } => in_loop && self.dead_in(body, live, true, depth + 1),
+            IrNode::Break | IrNode::Continue => in_loop,
+            IrNode::Return => false,
         })
     }
 
@@ -263,6 +278,17 @@ impl<'s> Pass<'_, '_, 's> {
                     }
                 }
                 IrNode::Loop { body } => {
+                    /* a loop none of whose stores is read after it, with
+                     * no discard and no `return`: `nir_opt_dead_cf` deletes
+                     * it (loops2 LP1: `for (..) { continue; }`,
+                     * deqp_loops2_fs_for_uni_only_continue, the words of a
+                     * shader with no loop) */
+                    if lp.is_none() && self.banned.get(at) != Some(&true) && self.dead_in(body, live, true, depth) {
+                        if let Some(x) = self.verdict.get_mut(at) {
+                            *x = DROP;
+                        }
+                        continue;
+                    }
                     let Some(exit) = self.copy(live) else { return };
                     /* the head's set grows until the body adds nothing */
                     for _ in 0..=live.locals.len() + 128 {
@@ -429,6 +455,7 @@ impl<'s> Pass<'_, '_, 's> {
                 IrNode::If { then_, else_, .. } => {
                     self.twins(then_, kept, depth + 1) || self.twins(else_, kept, depth + 1)
                 }
+                IrNode::Loop { body } => self.twins(body, kept, depth + 1),
                 _ => false,
             })
     }
@@ -454,7 +481,11 @@ impl<'s> Pass<'_, '_, 's> {
                         self.kept(else_, kept, depth + 1);
                     }
                 },
-                IrNode::Loop { body } => self.kept(body, kept, depth + 1),
+                IrNode::Loop { body } => {
+                    if self.verdict.get(r.first as usize + j) != Some(&DROP) {
+                        self.kept(body, kept, depth + 1)
+                    }
+                }
                 _ => {}
             }
         }
@@ -484,6 +515,12 @@ impl<'s> Pass<'_, '_, 's> {
                         any |= self.ban(else_, kept, depth + 1);
                     }
                 },
+                IrNode::Loop { body } if self.verdict.get(at) == Some(&DROP) => {
+                    if self.twins(body, kept, 0) {
+                        self.banned[at] = true;
+                        any = true;
+                    }
+                }
                 IrNode::Loop { body } => any |= self.ban(body, kept, depth + 1),
                 _ => {}
             }
@@ -499,7 +536,9 @@ impl<'s> Pass<'_, '_, 's> {
                     Some(&KEEP) => self.changed(then_, depth + 1) || self.changed(else_, depth + 1),
                     _ => true,
                 },
-                IrNode::Loop { body } => self.changed(body, depth + 1),
+                IrNode::Loop { body } => {
+                    self.verdict.get(r.first as usize + j) == Some(&DROP) || self.changed(body, depth + 1)
+                }
                 _ => false,
             })
     }
@@ -554,6 +593,12 @@ impl<'s> Pass<'_, '_, 's> {
                     _ => {}
                 }
             }
+            if let IrNode::Loop { body } = *nd {
+                if self.verdict.get(r.first as usize + j) == Some(&DROP) {
+                    self.clear(body, instrs, depth + 1);
+                    continue;
+                }
+            }
             *out.get_mut(*n)? = *nd;
             *n += 1;
         }
@@ -593,7 +638,7 @@ pub(super) fn pass<'s>(
     varying: &dyn Fn(u8) -> bool,
     scratch: &Arena<'s>,
 ) -> Result<Option<Folded<'s>>, MaliError> {
-    if !m.nodes.iter().any(|n| matches!(n, IrNode::If { .. })) {
+    if !m.nodes.iter().any(|n| matches!(n, IrNode::If { .. } | IrNode::Loop { .. })) {
         return Ok(None);
     }
     let oom = |_| MaliError::OutOfScratch;
