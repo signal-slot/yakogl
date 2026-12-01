@@ -58,6 +58,23 @@ RESET_RE = re.compile(r"GPU reset \(recovery")
 RECOV_RE = re.compile(r"GPU recoveries (\d+) \(HWR counter (\d+)\)")
 STOP_RE = re.compile(r"render: stopped\b.*")
 TS_RE = re.compile(r"^\d\d:\d\d:\d\d ")
+# A Zephyr driver log line ("<tag>:I: ..." / ":W: ...", with fence numbers and
+# timestamps) the serial console splices into another line. In a glmark2 scene
+# header (the line starts "[scene] ") it runs to the end of the line and is cut;
+# in a gl_test case line it sits before the ": PASS/FAIL/TIMEOUT/SKIP" verdict.
+SPLICE_HDR_RE = re.compile(r"^((?:\d\d:\d\d:\d\d )?\[[\w-]+\] .*?):[IWED]: .*$")
+SPLICE_CASE_RE = re.compile(r"(gl_test: case \d+ [^\n]*?):[IWED]: .*?(?=: (?:PASS|FAIL|TIMEOUT|SKIP)\b)")
+
+
+def unsplice(line):
+    """Remove a spliced driver log fragment from a scene header or case line."""
+    if "gl_test: case " in line:
+        return SPLICE_CASE_RE.sub(r"\1", line)
+    if "FPS: " not in line:
+        m = SPLICE_HDR_RE.match(line)
+        if m:
+            return m.group(1) + ":"
+    return line
 
 
 def read_run(path):
@@ -83,7 +100,7 @@ def parse(text):
     last = None
     resets = 0
     for line in text.splitlines():
-        line = line.rstrip("\r")
+        line = unsplice(line.rstrip("\r"))
         m = CASE_LINE_RE.search(line) or SKIP_RE.search(line)
         if m:
             r["cases"][int(m.group(1))] = m.group(2)
