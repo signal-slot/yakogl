@@ -26,8 +26,15 @@ cp <this dir>/v3d_shc.c src/broadcom/
 patch -p1 < <this dir>/mesa-v3d_shc.patch   # adds the meson target
 meson setup build-v3d -Dgallium-drivers=v3d -Dvulkan-drivers= -Dplatforms= \
     -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dllvm=disabled -Dtools=
-ninja -C build-v3d src/broadcom/v3d_shc
+ninja -C build-v3d src/broadcom/v3d_shc src/broadcom/cle/libbroadcom_cle.a
 ```
+
+`libbroadcom_cle.a` is not a dependency of `v3d_shc`, but the v3d rows of
+`tools/check.sh` (`job_check`) and `tools/v3d/check71.sh` (`job71`, `tex71`,
+`triangle71`, `tiling71`) link it from `build-v3d` when `MESA_V3D_TREE` names
+this tree; without it they fail to link. `tools/setup-gate-host.sh --check`
+names any of the libraries those rows link that the tree lacks, with the
+`ninja` command that builds them.
 
 Run it on SPIR-V made the way `tools/vivante/glsl2vivante.py` makes it
 (`glslangValidator -G`):
