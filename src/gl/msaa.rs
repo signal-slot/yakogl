@@ -57,9 +57,10 @@ pub(crate) fn max_samples_query(max: u32) -> i32 {
 /// With `max` at least 4, 1..=max gives the smallest count of
 /// [`supported_counts`] that is at least the request (ES 3.0 4.4.2.1 allows
 /// "at least"): 1..=4 gives 4, and on a back end that keeps 8, 5..=8 gives 8.
-/// With `max` below 4 a request of 1 keeps what the code stores today (1:
-/// sample buffers for completeness, one sample in fact); any larger count up
-/// to `max` gives 1 as well, past it is refused.
+/// With `max` 2 or 3 the counts are `max` and 2 (3 gives {3, 2}), rounded up
+/// the same way: 1..=2 gives 2. With `max` 0 or 1 a request of 1 keeps what
+/// the code stores today (1: sample buffers for completeness, one sample in
+/// fact); past `max` (at least 1) a request is refused.
 pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> Result<u32, GLenum> {
     if requested < 0 {
         return Err(GL_INVALID_VALUE);
@@ -71,18 +72,29 @@ pub(crate) fn stored_samples(requested: i32, max: u32, integer_format: bool) -> 
     if requested > max.max(1) || integer_format {
         return Err(GL_INVALID_OPERATION);
     }
-    if max < MS_SAMPLES {
+    if max < 2 {
         return Ok(1);
     }
-    Ok(if requested <= MS_SAMPLES { MS_SAMPLES } else { requested.next_power_of_two().min(max) })
+    let least = least_count(max);
+    Ok(if requested <= least { least } else { requested.next_power_of_two().min(max) })
 }
 
 /// The sample counts a back end that keeps `max` (at least 4) samples
 /// supports, largest first: `max` itself, then every power of two from 4 up
 /// that is below it (8 gives {8, 4}, 4 gives {4}, 6 gives {6, 4}).
 fn supported_counts(max: u32) -> impl Iterator<Item = u32> {
-    let below = (MS_SAMPLES.trailing_zeros()..32).rev().map(|b| 1u32 << b).filter(move |&p| p < max);
+    let below = (least_count(max).trailing_zeros()..32).rev().map(|b| 1u32 << b).filter(move |&p| p < max);
     core::iter::once(max).chain(below)
+}
+
+/// The smallest supported count of a back end that keeps `max` (at least 2):
+/// 4 from `max` 4 up, 2 below (a back end that keeps 2 or 3 lists 2 as well).
+fn least_count(max: u32) -> u32 {
+    if max >= MS_SAMPLES {
+        MS_SAMPLES
+    } else {
+        2
+    }
 }
 
 /// What glGetInternalformativ GL_SAMPLES lists: up to 32 counts, largest first.
@@ -148,7 +160,7 @@ pub(crate) fn multisample_renderable(internalformat: GLenum) -> bool {
 /// answered before the back end had a say); an integer format lists none
 /// (ES 3.0 6.1.15).
 pub(crate) fn internalformat_sample_counts(internalformat: GLenum, max: u32, integer_format: bool) -> SampleCounts {
-    if max >= MS_SAMPLES {
+    if max >= 2 {
         if multisample_renderable(internalformat) {
             SampleCounts::from_iter(supported_counts(max))
         } else {
@@ -157,6 +169,7 @@ pub(crate) fn internalformat_sample_counts(internalformat: GLenum, max: u32, int
     } else if integer_format {
         SampleCounts::from_iter(core::iter::empty())
     } else {
+        // max 0 or 1: the one count 1, as before the back end had a say.
         SampleCounts::from_iter(core::iter::once(1))
     }
 }
@@ -206,6 +219,18 @@ mod tests {
     fn stored_samples_past_max_is_invalid_operation() {
         assert_eq!(stored_samples(5, 4, false), Err(GL_INVALID_OPERATION));
         assert_eq!(stored_samples(8, 4, false), Err(GL_INVALID_OPERATION));
+    }
+
+    #[test]
+    fn stored_samples_below_four_rounds_to_a_listed_count() {
+        assert_eq!(stored_samples(1, 2, false), Ok(2));
+        assert_eq!(stored_samples(2, 2, false), Ok(2));
+        assert_eq!(stored_samples(3, 2, false), Err(GL_INVALID_OPERATION));
+        assert_eq!(stored_samples(3, 3, false), Ok(3));
+        assert_eq!(stored_samples(1, 1, false), Ok(1));
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 2, false).as_slice(), &[2]);
+        assert_eq!(internalformat_sample_counts(GL_RGBA8, 3, false).as_slice(), &[3, 2]);
+        assert!(internalformat_sample_counts(GL_RGBA8UI, 2, true).as_slice().is_empty());
     }
 
     #[test]
