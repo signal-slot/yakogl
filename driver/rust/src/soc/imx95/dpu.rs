@@ -506,14 +506,17 @@ pub fn configure(m: &impl Mmio, base: usize, mode: &VideoMode, t: &Timing, fb: &
     w(m, base, r::DISENG_DOMAINBLEND0_CONTROLTRIGGER, r::diseng_domainblend0_controltrigger::SHDTOKGEN_MASK);
     // DPU_InitDisplayTiming(0). The side-by-side sync modes off and the
     // shadow token local (Linux sets both; they are the reset values the
-    // permissive sources leave).
+    // permissive sources leave). `Force_Disable` (bit 30) cleared too: the
+    // X12 down's stop ladder leaves it set when its step 5 stopped
+    // FrameGen0 ([`StopStep::ForceDisable`]), and a later up has to start.
     modify(
         m,
         base,
         r::DISENG_FRAMEGEN0_FGSTCTRL,
         r::diseng_framegen0_fgstctrl::SHDEN_MASK
             | r::diseng_framegen0_fgstctrl::FGSYNCMODE_MASK
-            | r::diseng_framegen0_fgstctrl::FGSHDTOKGENSYNCMODE_MASK,
+            | r::diseng_framegen0_fgstctrl::FGSHDTOKGENSYNCMODE_MASK
+            | r::diseng_framegen0_fgstctrl::FORCE_DISABLE_MASK,
         r::diseng_framegen0_fgstctrl::SHDEN_MASK,
     );
     w(m, base, r::DISENG_DITHER0CFG_POLARITYCTRL0, t.polarity);
@@ -603,7 +606,9 @@ pub enum StopStep {
     SeqTrigger,
     /// `FGSTCTRL.Force_Disable` (bit 30), then `FGENABLE` = 0 again: in the
     /// header only (no text with it), written by neither driver; last, as
-    /// the least known.
+    /// the least known. The only step that stopped FrameGen0 on the board
+    /// (d6a14ec3, session 6): `FGENSTS` 0 after the frame in flight.
+    /// [`configure`] clears the bit again.
     ForceDisable,
 }
 

@@ -72,6 +72,13 @@
 //!   the board. Offsets and bits restated from `PERI_DISPLAY_SEERIS.h`.
 //! - With [`Faults::ensts_stuck`] `FGENSTS.EnSts` reads 1 whatever
 //!   FrameGen0 does (the counter may stand).
+//! - With [`Faults::frame_in_flight`] a hypothesis's late stop (module text
+//!   above) lets the frame in flight finish, as `Force_Disable` did on the
+//!   board at d6a14ec3 (session 6: `STS 0`, the counter 3650 -> 3651 in
+//!   its 50 ms window, then standing): the counter moves one more frame,
+//!   at the second `FGTIMESTAMP` read after the stop, and `FGENSTS` reads
+//!   0. Under [`StopsOn::ForceDisable`] FrameGen0 does not run while
+//!   `Force_Disable` stays set, so an up has to clear it again.
 //! - The DomainMask block's protection (`PERI_DISPLAY_SEERIS.h`):
 //!   `DOMAINMASK_MASKLOCKUNLOCK` (DPU + 0x2000) is write-only (a read
 //!   refuses); `DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004) reads 0 (unlocked)
@@ -193,6 +200,9 @@ pub struct Faults {
     pub master_needed: bool,
     /// `FGENSTS.EnSts` reads 1 for ever (module text).
     pub ensts_stuck: bool,
+    /// As the board at d6a14ec3: a late stop ends after the frame in
+    /// flight (module text).
+    pub frame_in_flight: bool,
 }
 
 /// What makes the model's FrameGen0 take `FGENABLE` = 0 (module text).
@@ -225,6 +235,9 @@ struct State {
     /// FGENABLE was cleared while running with ExtDst0 not the display
     /// master ([`Faults::master_needed`]): FrameGen0 runs on.
     fg_unlatched: bool,
+    /// A late stop with [`Faults::frame_in_flight`]: the `FGTIMESTAMP`
+    /// reads since (`None`: no frame in flight).
+    trail_reads: Option<u32>,
     /// FGENABLE was cleared while running; reads of DISPIRQ0's status since
     /// (`None`: no sequence pending).
     seq_reads: Option<u32>,
@@ -298,6 +311,9 @@ impl Display {
         };
         if hit {
             st.fg_unlatched = false;
+            if self.faults.frame_in_flight {
+                st.trail_reads = Some(0);
+            }
             if !self.faults.fg_stuck {
                 st.frames_running = 0;
             }
@@ -387,7 +403,9 @@ impl Display {
     fn running(&self, st: &State) -> bool {
         let pix = self.pixel_flows(st);
         let fgen = Self::reg(st, "dpu", o::FG_ENABLE) & 1 != 0;
-        (fgen || st.fg_unlatched || self.faults.fg_stuck && st.frames_running > 0) && pix
+        let forced =
+            self.stops_on == StopsOn::ForceDisable && Self::reg(st, "dpu", o::FG_STCTRL) & o::FG_FORCE_DISABLE != 0;
+        (fgen || st.fg_unlatched || self.faults.fg_stuck && st.frames_running > 0) && pix && !forced
     }
 
     fn path_complete(st: &State) -> bool {
@@ -457,6 +475,15 @@ impl Display {
                 u32::from(self.running(&st) || st.fg_ending || self.faults.ensts_stuck)
             }
             ("dpu", o::FG_TIMESTAMP) => {
+                // the frame in flight ends at the second read after the stop
+                if let Some(k) = st.trail_reads {
+                    if k + 1 >= 2 {
+                        st.frame += 1;
+                        st.trail_reads = None;
+                    } else {
+                        st.trail_reads = Some(k + 1);
+                    }
+                }
                 self.tick(&mut st);
                 st.frame << 14
             }
@@ -550,6 +577,7 @@ impl Display {
                 let master = Self::reg(&st, "dpu", o::DM_EXTDST0_STATIC) & o::EXTDST_MASTER != 0;
                 if val & 1 != 0 {
                     st.fg_unlatched = false;
+                    st.trail_reads = None;
                 } else if self.faults.master_needed && !master || !self.disable_takes(&st) {
                     // not latched: FrameGen0 runs on, no sequence complete
                     st.fg_unlatched = st.fg_unlatched || self.running(&st);
