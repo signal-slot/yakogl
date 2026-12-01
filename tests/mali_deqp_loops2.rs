@@ -176,11 +176,9 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_101_iterations", true),
     ("fs_for_uni_compound_statement", true),
     ("fs_for_uni_conditional_body", true),
-    ("fs_for_uni_empty_body", false),
     ("fs_for_uni_function_call_inout", true),
     ("fs_for_uni_single_iteration", true),
     ("fs_idx_mat4_sd", false),
-    ("fs_scope_while", false),
     ("fs_wh_con_101_iterations", false),
     ("fs_wh_dyn_101_iterations", false),
     ("fs_wh_dyn_conditional_body", false),
@@ -243,6 +241,18 @@ const MATCHED: &[&str] = &[
     "vs_wh_con_mixed_break_continue",
     "vs_wh_dyn_infinite_with_unconditional_break_first",
     "vs_wh_uni_only_continue",
+    /* plan #387 mali-train-4, step LP1's `only_continue` half: a loop none
+     * of whose stores is read after it is deleted before the walk, as
+     * `nir_opt_dead_cf` deletes it (cfdead.rs). The two below compiled to
+     * other words before (their dead loop was kept or unrolled) */
+    "fs_for_uni_only_continue",
+    "fs_for_dyn_only_continue",
+    "fs_wh_uni_only_continue",
+    "fs_wh_dyn_only_continue",
+    "fs_do_uni_only_continue",
+    "fs_do_dyn_only_continue",
+    "fs_for_uni_empty_body",
+    "fs_scope_while",
 ];
 
 /// The vertex loops `lower-vsloop` takes whose words differ from Mesa's
@@ -307,12 +317,6 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// no loop in Mesa's words) left this table for [`MATCHED`] and
 /// [`DIFFERS`] with plan #402's `lower-vsloop`.
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
-    ("fs_for_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_for_dyn_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_wh_dyn_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_uni_only_continue", "LP1", CONTROL_FLOW),
-    ("fs_do_dyn_only_continue", "LP1", CONTROL_FLOW),
     ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_wh_uni_unconditional_continue", "LP1", CONTROL_FLOW),
@@ -380,7 +384,7 @@ fn open_steps_refused() {
 /// (`--ignored`). Each fails at the tip with its refusal; a loop Mesa keeps
 /// also needs `CapEdit` (see [`OPEN_STEPS`]).
 #[test]
-#[ignore = "refused at the tip: steps LP1-LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
+#[ignore = "refused: steps LP1 (`unconditional_continue`), LP2, LP3, LP6-LP8 and IDX of docs/notes/mali-loops2-lowering.md"]
 fn open_steps_compares() {
     for (name, _, _) in OPEN_STEPS {
         mali_ref::assert_matches(&format!("deqp_loops2_{name}"));
