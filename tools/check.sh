@@ -2172,6 +2172,9 @@ step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
 step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
+# GL_TEXTURE_SRGB_DECODE_EXT through the 7.1 table's texture bind.
+step "test    $V3D71_CONFIG (tests/v3d71_srgb_decode.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_srgb_decode
 scope v3d
 # The V3D compiler (src/shaderc/online/v3d) and the Mesa QPU packer build.rs
 # compiles for it exist only in `gpu-v3d` builds (docs/source-form.md, F1),

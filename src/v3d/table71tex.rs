@@ -153,6 +153,31 @@ struct Key {
     stand_in: bool,
 }
 
+/// Does the GL core say DECODE for the texture bound on `b`'s unit
+/// (GL_TEXTURE_SRGB_DECODE_EXT, the bound sampler's value first)? True (the
+/// default) when there is no context, no such texture, or the extension is
+/// not exposed. Only 2D and cube bindings are read; Mesa's rule is
+/// st_sampler_view.c:359-361 (`util_format_linear` for SKIP_DECODE).
+fn bound_srgb_decode(b: &GlesTextureBind) -> bool {
+    use crate::gl::consts::{GL_SKIP_DECODE_EXT, GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP};
+    let Some(c) = crate::gl::context::current() else { return true };
+    let unit = usize::from(b.unit);
+    let (name, target) = if b.type_ == GLES_TEXTYPE_CUBE {
+        (c.bound_texture_cube.get(unit).copied(), GL_TEXTURE_CUBE_MAP)
+    } else {
+        (c.bound_texture_2d.get(unit).copied(), GL_TEXTURE_2D)
+    };
+    let Some(name) = name else { return true };
+    let ti =
+        if name == 0 { crate::gl::texture::default_slot(target) } else { c.texture_ref(name).map(|_| name as usize) };
+    let Some(ti) = ti else { return true };
+    let (index, t) = (c.index, &c.objs_ref().textures[ti]);
+    if !t.used {
+        return true;
+    }
+    crate::gl::texture::srgb_decode_for_unit(index, unit, t, ti) != GL_SKIP_DECODE_EXT
+}
+
 impl Key {
     /// The storage a chain belongs to: the key without the stamps.
     fn same_storage(&self, o: &Key) -> bool {
@@ -445,7 +470,7 @@ impl Textures {
                 no_alpha: b.no_alpha != 0,
                 bgra: b.bgra != 0,
                 depth_luminance: b.depth_luminance != 0,
-                srgb_decode: true,
+                srgb_decode: bound_srgb_decode(b),
                 incomplete: false,
                 bo_address: 0,
             }
