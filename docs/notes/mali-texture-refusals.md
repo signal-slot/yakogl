@@ -674,6 +674,19 @@ is a multiple of 16) as written above. The sampler needs no compare state
 resolve writes; the luminance form `(d, d, d, 1)` is the view swizzle for
 `depth_luminance`, as Mesa's `RRR1`.
 
+**Landed 2026-12-01 (B):** a draw samples a rendered depth texture from the
+pair's D24S8 buffer in place. The back end's half is `mali_depth_sampled`
+and the `Z24X8_UNORM` / `RAW32` descriptor a binding with `depth_id` gets
+(03f8b0b7c); the GL core's half is the `gpu-mali` case of
+`backend::samples_rendered_depth` (src/backend.rs), asked by
+`gl::texture::depth_for_draw`: no wait for the depth pass in mid-frame and
+no CPU resolve. The answer is no for a buffer whose row stride the texture
+unit does not read (the 64-byte rule above), for a level above 0 or a
+chain, and with `mali::backend::DEPTH_IN_PLACE` off; the draw then samples
+the R32F texels of A. CPU reads of the texture resolve as before. Pinned by
+tests/mali_depth_in_place.rs (three frames of glmark2 shadow's two passes,
+plain and `report-es2`). Not yet measured on the board.
+
 **Refusals removed** (A): `mali: a depth texture sampled as luminance is not
 built yet` (`NOT_BUILT_TEXTURE_DEPTH`) and, for R32F textures, `mali: a
 texture stored other than RGBA8, sRGB8_A8 or ETC2 (RGB8, RGBA8, RGB8A1) is
