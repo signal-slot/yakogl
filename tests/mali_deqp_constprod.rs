@@ -22,6 +22,12 @@ mod mali_ref;
 /// The references that compile byte-equal, without the `deqp_constprod_`
 /// prefix: each has a byte-compare test below, not ignored.
 const LOWERED: &[&str] = &[
+    /* plan #387 mali-train-4, kfold K4: built-ins on constants (a fragment
+     * `ffma` lane of three constants, `sqrt` of a constant, the vertex
+     * `mod` of constants) */
+    "fma_foldcall_mod_vs",
+    "foldcall_acos_fs",
+    "foldcall_reflect_fs",
     "alg_constmat_fs",
     /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)` at fp32, in a
      * shader with no 16-bit tree and no invariant output (plan #367
@@ -72,10 +78,6 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
-        "fma_foldcall_mod_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
         "fma_geom_reflect_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
@@ -106,14 +108,6 @@ const REFUSED: &[(&str, &str)] = &[
     (
         "fma_trig_atan2_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "foldcall_acos_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "foldcall_reflect_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
         "litfirst_mat_fs",
@@ -188,7 +182,6 @@ fn fma_foldcall_atan_vs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.common.mod_float_vertex (pinned by refusals_pinned)"]
 fn fma_foldcall_mod_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_foldcall_mod_vs");
 }
@@ -262,13 +255,11 @@ fn fma_trig_atan2_vs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.trigonometry.acos_float_fragment (pinned by refusals_pinned)"]
 fn foldcall_acos_fs() {
     mali_ref::assert_matches("deqp_constprod_foldcall_acos_fs");
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.geometric.reflect_float_fragment (pinned by refusals_pinned)"]
 fn foldcall_reflect_fs() {
     mali_ref::assert_matches("deqp_constprod_foldcall_reflect_fs");
 }

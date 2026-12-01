@@ -16,6 +16,19 @@ their reference tables. The shared fold helper is `src/shaderc/online/mesa_fold.
 (`mali-libm-fold.md`); it is declared and has one caller today
 (`glsl.rs` `Tree::libm_lane`, negzero N2).
 
+**K4 landed** (plan #387, `mali-train-4`): K4a as section 3 describes it
+(`nir_fs.rs` `Fs::op`: a front-end `ffma` lane of three constants passes
+the `1.0`/`-1.0` guard and folds unfused; `nir.rs` `vs_fmod`: a constant
+`neg_floor` folds the whole `mod`), plus `sqrt` of a constant as the front
+end's `sqrtf` in the fragment walk (`acos(1.0)`'s expansion holds
+`sqrt(0.0)`, and `frcp(frsq(0.0))` is no fold of it). **K4b needed no
+whole-call fold**: with the guard out of the way the `atan` arm that was
+already there gives Mesa's `c016cbe4`, and `k4_atan2_vec4_fs` and
+`constop_ce_atan_separate_fs` are byte-equal. All seven `k4_*`,
+`constprod_foldcall_{acos,reflect}_fs`, `constprod_fma_foldcall_mod_vs`,
+`constop_ce_atan_separate_fs` and `audit_k1_cexpr_length_vec3_fs` (the
+`sqrt` fold) are in their `LOWERED` lists.
+
 ## 1. How this was measured
 
 - **Host measure:** `tools/mali/deqp-host-measure.sh --cts

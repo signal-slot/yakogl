@@ -46,7 +46,20 @@ mod mesa_fold;
 /// `deqp_kfold_` prefix.
 /// `c_expr58_fs` since plan #402's lower-mixprec3: its varying
 /// conversions (nir_fs.rs `conversion_order`) are Mesa's.
-const LOWERED: &[&str] = &["c_expr58_fs"];
+/// The `k4_*` since plan #387's mali-train-4 (K4): a fragment `ffma` lane
+/// of three constants folds (nir_fs.rs `Fs::op`), `sqrt` of a constant is
+/// the front end's `sqrtf`, and the vertex `mod` of constants folds
+/// (nir.rs `vs_fmod`).
+const LOWERED: &[&str] = &[
+    "c_expr58_fs",
+    "k4_acos_vec2_fs",
+    "k4_atan2_vec4_fs",
+    "k4_mod_vec3_float_vs",
+    "k4_mod_vec4_vs",
+    "k4_reflect_vec3_fs",
+    "k4_refract_float_fs",
+    "k4_refract_vec4_fs",
+];
 
 /// The references that compile with other words than Mesa's: fix C's
 /// colour products since plan #402's fix-irindex (they were
@@ -66,13 +79,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("k2_neglit_expr_vs", TEXT_CONST),
     ("k2_neglit_texture_fs", TEXT_CONST),
     ("k2_neglit_trig_vs", TEXT_CONST),
-    ("k4_acos_vec2_fs", TEXT_CONST),
-    ("k4_atan2_vec4_fs", TEXT_CONST),
-    ("k4_mod_vec3_float_vs", TEXT_FMA),
-    ("k4_mod_vec4_vs", TEXT_FMA),
-    ("k4_reflect_vec3_fs", TEXT_CONST),
-    ("k4_refract_float_fs", TEXT_CONST),
-    ("k4_refract_vec4_fs", TEXT_CONST),
     ("k5_acos_highp_vec4_vs", TEXT_FMA),
     ("k5_asin_mediump_vs", TEXT_FMA),
     ("k5_atan2_mediump_vs", TEXT_FMA),
@@ -208,7 +214,6 @@ fn k2_neglit_trig_vs() {
 
 /// `constant_expressions.builtin_functions.trigonometry.acos_vec2_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_acos_vec2_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_acos_vec2_fs");
 }
@@ -216,42 +221,36 @@ fn k4_acos_vec2_fs() {
 /// `constant_expressions.builtin_functions.trigonometry.atan_separate_vec4_fragment`
 /// (the float case is `deqp_constop_ce_atan_separate_fs`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_atan2_vec4_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_atan2_vec4_fs");
 }
 
 /// `constant_expressions.builtin_functions.common.mod_vec3_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec3_float_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec3_float_vs");
 }
 
 /// `constant_expressions.builtin_functions.common.mod_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_mod_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k4_mod_vec4_vs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.reflect_vec3_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_reflect_vec3_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_reflect_vec3_fs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.refract_float_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_refract_float_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_refract_float_fs");
 }
 
 /// `constant_expressions.builtin_functions.geometric.refract_vec4_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k4_refract_vec4_fs() {
     mali_ref::assert_matches("deqp_kfold_k4_refract_vec4_fs");
 }

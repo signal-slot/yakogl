@@ -61,6 +61,9 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-3b: `compare_vec4`'s and `compare_mat4`'s
      * products as Mesa's selects join them (nir.rs `vs_chain_step`) */
     "m1_uniform_initial_mat4_vs",
+    /* plan #387 mali-train-4 (kfold K4): `sqrt` of a constant is the front
+     * end's `sqrtf` in the fragment walk too */
+    "k1_cexpr_length_vec3_fs",
 ];
 
 /// The references the compiler refuses, with the text of the refusal: a
@@ -88,7 +91,6 @@ const DIFFERS: &[&str] = &[
     "f1_swz_mediump_vec3_x_fs",
     "f1_swz_mediump_vec4_wwwy_fs",
     "f1_uniform_info_mat4_fs",
-    "k1_cexpr_length_vec3_fs",
     "l1_op_greaterthan_mediump_ivec2_fs",
     "m1_cexpr_greaterthan_ivec2_vs",
     "m1_matrix_mul_uniform_highp_mat2_vs",
@@ -383,7 +385,6 @@ fn r1_swz_mediump_vec4_qpts_vs() {
 /// `dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec3_fragment` (cause K1): `length(vec3(1.0))` folds to FAU `3fddb3d8`; Mesa `3fddb3d7` (1 ulp).
 /// Rebuilt from es2fShaderConstExprTests.cpp row through the template of the existing `deqp_constop_ce_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn k1_cexpr_length_vec3_fs() {
     mali_ref::assert_matches("deqp_audit_k1_cexpr_length_vec3_fs");
 }
