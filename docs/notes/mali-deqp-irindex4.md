@@ -147,6 +147,29 @@ conversions that 5.4 (`b2f16_pair`) fixed.
   lanes as the reference draws them. Then check the result against the two
   references.
 
+## What fix-irindex landed
+
+Plan #402 item `fix-irindex`, on `fde9ab6e`. The sites above are
+`c28470db`'s lines; `mali-deqp-irindex.md` section 5 has today's (U1 under
+5.2, U2 as 5.9).
+
+- **U1** is past the defect. A lane the layout placed nowhere is no pair's
+  lane (`nir_fs.rs` `placed`, `split_lanes`, and `vectorise`'s
+  `Leaf::Splat` arm before the guard that looked both lanes up), so the
+  minimal shader `vec4((m * u).zwx, 1.0)` compiles. The two references are
+  refused by name, with the operand-form text: `select` does not admit the
+  packed pair of `FRCP.f16` that Mesa reads second in the product
+  (`MKVEC.v2i16 r0, r7^.h0, r0^.h0`, `FMA.v2f16 r0, r2^, r0^, 0x0.neg`).
+  Admitting it compiles them with 48 `fs.fragment` words against Mesa's 45
+  (plan #402's `proto-irindex4`), so it is left to a lowering.
+- **U2** is byte-equal. `select_highp` moves each colour lane whose store
+  `vectorize16` moved to the store's new source, the half of the two-lane
+  `B2f.16`. The minimal shader compiles.
+- `tests/mali_deqp_irindex4.rs`: `u2_not_bvec3` and `u2_not_bvec4` are in
+  `LOWERED` and run; the two `u1_*` are in `REFUSED` with the operand-form
+  text. Both minimal refusing shaders compile now, so `minimal_pairs` and
+  its rows went with the fix.
+
 ## Caveats
 
 - The sources are reconstructed, not taken from a `.qpa`. An item with a host

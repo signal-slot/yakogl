@@ -57,15 +57,18 @@ mod mali_ref;
 const LOWERED: &[&str] = &[];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+/// `op_val` since plan #402's fix-irindex: the int uniform pair has its
+/// value where an operation reads it (nir_fs.rs `op`'s `Leaf::IntWide`
+/// arm, `int_wide`). Mesa subtracts at fp32 and narrows each lane
+/// (`FADD.f32 r0, u3.w0, r0^.neg`; ours `S32_TO_F32` of both words, one
+/// `V2F32_TO_V2F16`, then `FADD.v2f16`: 10 `fs.fragment` words, Mesa's 12).
+const DIFFERS: &[&str] = &["op_val"];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("op_val", IR_INDEX)];
+/// Every ignored reference with its whole `MaliError` message: none.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:15732 (operand, from op and select), a P::Op operand has no value when read"]
+#[ignore = "differs: the int uniform pair has its value now (nir_fs.rs op, Leaf::IntWide), Mesa subtracts at fp32 and narrows each lane; pinned by refusals_pinned"]
 fn op_val() {
     mali_ref::assert_matches("deqp_irindex2_op_val");
 }

@@ -57,7 +57,9 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("n3_cond_combined_10", TEXT_NZ, &[]),
     ("n3_cond_fragment_17", TEXT_NZ, &[]),
     ("n3_cond_vertex_17", TEXT_NZ, &[]),
-    ("nsz_basic_expression_fragment_4", TEXT_ALG, &[TEXT_LANECYCLE]),
+    /* past the `lane_tree`/`vectorise` cycle (plan #402 fix-irindex; it
+     * was `Defect(LaneCycle)`), at the colour's lanes */
+    ("nsz_basic_expression_fragment_4", TEXT_COLOUR, &[TEXT_ALG]),
     ("nzb_allfeat_fragment_5", TEXT_NZ, &[]),
     ("nzb_allfeat_vertex_40", TEXT_NZ, &[]),
     ("nzd_allfeat_fragment_71", TEXT_NZ, &[]),
@@ -78,7 +80,8 @@ const TEXT_RB: &str = "Valhall: three or more additions or multiplications in a 
 const TEXT_ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
+const TEXT_COLOUR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).

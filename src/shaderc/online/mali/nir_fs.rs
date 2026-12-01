@@ -11466,6 +11466,13 @@ fn is_matrix(gl_type: u16) -> bool {
     (gl::GL_FLOAT_MAT2..=gl::GL_FLOAT_MAT4).contains(&t) || (gl::GL_FLOAT_MAT2x3..=gl::GL_FLOAT_MAT4x3).contains(&t)
 }
 
+/// Lane `c` of the input at `loc` has a slot in the layout ([`index`]
+/// finds it): the layout places only the lanes a root reads, so a lane of a
+/// pair the colour reads one lane of (`(m + w).zwx`'s y) has none.
+fn placed(f: &Fs<'_>, loc: u8, c: u8) -> bool {
+    loc == POINT_COORD || loc == FRAG_Z || f.lane_of.get(loc as usize).is_some_and(|x| x[c as usize & 3].is_some())
+}
+
 /// Lane `c` of the input at `loc`: its load's index and its lane there.
 fn index(f: &Fs<'_>, loc: u8, c: u8) -> Result<(u8, u8), MaliError> {
     let (slot, lane) = if loc == POINT_COORD || loc == FRAG_Z {
@@ -11914,6 +11921,11 @@ fn split_lanes(f: &Fs<'_>, a: Val, b: Val) -> Result<bool, MaliError> {
         return Ok(false);
     }
     let (Some((v, i)), Some((w, j))) = (f.input_lane(a), f.input_lane(b)) else { return Ok(false) };
+    /* a lane the layout placed nowhere is no whole varying's lane, so the
+     * pair is no split sum (deqp_irindex_mat4_pair_unread) */
+    if !placed(f, v, i) || !placed(f, w, j) {
+        return Ok(false);
+    }
     let ((k, i), (e, j)) = (index(f, v, i)?, index(f, w, j)?);
     let whole = |k: u8| f.varyings[k as usize].whole;
     Ok(if k == e { i != j && i / 2 != j / 2 && whole(k) } else { whole(k) && whole(e) })
@@ -12648,6 +12660,14 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             _ => return Err(MaliError::FsUniform),
         },
         _ => match (f.input_lane(a), f.input_lane(b), a, b) {
+            /* a pair one lane of which the colour never reads (no slot,
+             * [`placed`]; deqp_irindex_mat4_pair_unread's column 2 read at
+             * `z, w, x`): the live lane converted alone in both halves */
+            (Some((v, i)), Some((w, j)), ..) if placed(f, v, i) != placed(f, w, j) => {
+                let (loc, c) = if placed(f, v, i) { (v, i) } else { (w, j) };
+                let (k, c) = index(f, loc, c)?;
+                P::Leaf(Leaf::Splat { k, c })
+            }
             (Some((v, i)), Some((w, j)), ..) if index(f, v, i)?.0 == index(f, w, j)?.0 => {
                 let ((k, i), (_, j)) = (index(f, v, i)?, index(f, w, j)?);
                 let comps = f.varyings[k as usize].comps;
@@ -13767,13 +13787,26 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * lanes, nor a pair of sums kept one lane each ([`split_sum`]):
          * each lane its own tree, below */
         let split = f.is_split(lanes[2 * h]) && f.is_split(lanes[(2 * h + 1) & 3]);
+        /* nor a pair whose own [`vectorise`] is building this lane (a
+         * computed lane beside a constant): the lane alone, below, not the
+         * pair again (deqp_defects_lanecycle_reduced's `vec4(2.0) * b *
+         * vec4(0.0, 0.0, b, 0.0)`) */
+        let open = 2 * h + 1 < w && pr.open[..pr.nopen].contains(&(lanes[2 * h], lanes[2 * h + 1]));
         if 2 * h + 1 < w
             && !split
+            && !open
             && !split_sum(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_minmax(f, lanes[2 * h], lanes[2 * h + 1])?
         {
             let (a, b) = (lanes[2 * h], lanes[2 * h + 1]);
             let x = pair_node(f, pr, a, b, h as u8, ubo)?;
+            /* a pair [`vectorise`] made a lane beside a constant: that
+             * lane is its own node, no half of an operation of two */
+            match (pr.nodes[x as usize], i % 2) {
+                (P::Leaf(Leaf::Zext(y) | Leaf::Lane { x: y, first: false, .. }), 0)
+                | (P::Leaf(Leaf::Lane { x: y, first: true, .. }), 1) => return Ok(y),
+                _ => {}
+            }
             return lone_node(pr, P::Leaf(Leaf::Part { x, h: (i % 2) as u8 }), place);
         }
         /* the last lane of an odd width on a look-up's texels, read as both
@@ -15247,12 +15280,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         if let P::Leaf(Leaf::IntWide { base, comp }) = pr.nodes[r as usize] {
             if val[r as usize].is_none() {
-                let mut c = [Src::NULL; 2];
-                for (k, x) in c.iter_mut().enumerate() {
-                    let s = [Src::of(Idx::Ubo { base, comp: comp + k as u8 })];
-                    *x = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?);
-                }
-                val[r as usize] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &c)?));
+                val[r as usize] = Some(Src::ssa(int_wide(p, base, comp, &mut rows)?));
             }
         }
     }
@@ -15557,7 +15585,11 @@ fn move_loads(f: &Fs<'_>, events: &mut [(u8, u32, u8, u16)], scratch: &Arena<'_>
                     return Ok(t.is_some_and(|t| t.load.map(u16::from) == Some(k)));
                 }
                 let Kind::Alu(op) = nd.kind else { return Ok(false) };
-                for v in &nd.src[..op.arity()] {
+                /* a two-lane `f2f16` reads both sources, as [`select_highp`]
+                 * selects it (`V2F32_TO_V2F16`): its second load moves
+                 * before it too (deqp_irindex_load_mat3) */
+                let arity = if op == Alu::F2f16 && nd.width == 2 { 2 } else { op.arity() };
+                for v in &nd.src[..arity] {
                     if load_lane(f, *v)?.is_some_and(|(u, j, _)| !u && j == k) {
                         return Ok(true);
                     }
@@ -17883,7 +17915,19 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     let masks = masks16(f) || inputs16(f);
     let pairs16 = ladder || masks;
     if pairs16 {
+        let before: [Val; 4] = core::array::from_fn(|k| f.nir.nodes[store0 + k].src[0]);
         vectorize16(f)?;
+        /* a colour lane the pairing moved to its pair's high half, as the
+         * stores' sources moved (`vec3(not(bvec3))`'s `float(b)` lanes, one
+         * two-lane `B2f.16`; deqp_irindex4_u2_*: `FCMP_OR.v2f16.ge.f1 r0,
+         * 0x0, r0^, 0x0`, the colour's words its halves): the one-lane node
+         * left behind has no value */
+        for (k, x) in c.iter_mut().enumerate() {
+            let now = f.nir.nodes[store0 + k].src[0];
+            if now != before[k] && *x == before[k] {
+                *x = now;
+            }
+        }
     }
     /* an unrolled pass's fp16 product that found no other lane to pair
      * with: where Mesa schedules the passes' sums against the compares
@@ -18015,6 +18059,8 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         for &id in &f.nir.order[..f.nir.len] {
             let nd = f.nir.nodes[id as usize];
             let arity = match nd.kind {
+                /* a two-lane `f2f16` reads both sources ([`move_loads`]) */
+                Kind::Alu(Alu::F2f16) if nd.width == 2 => 2,
                 Kind::Alu(op) => op.arity(),
                 Kind::Phi => 2,
                 Kind::Tex => 3,
@@ -18063,6 +18109,11 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         for &id in &f.nir.order[..f.nir.len] {
             let nd = f.nir.nodes[id as usize];
             let arity = match nd.kind {
+                /* a two-lane `f2f16` reads both sources ([`move_loads`]):
+                 * a load only its second lane reads is no deferred one
+                 * (deqp_highpfs_l3_mat3_to_mat2_fs's `mat2(in0)`, the
+                 * column's x and y in two compacted loads) */
+                Kind::Alu(Alu::F2f16) if nd.width == 2 => 2,
                 Kind::Alu(op) => op.arity(),
                 Kind::Phi => 2,
                 Kind::Tex => 3,
@@ -19375,6 +19426,18 @@ fn wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -> Result<u16, M
     row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &s)
 }
 
+/// Words `comp` and `comp + 1` of the int uniform load at `base` as floats,
+/// narrowed together ([`Leaf::IntWide`]): an `S32_TO_F32` of each, then
+/// `V2F32_TO_V2F16` of the two.
+fn int_wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -> Result<u16, MaliError> {
+    let mut c = [Src::NULL; 2];
+    for (k, x) in c.iter_mut().enumerate() {
+        let s = [Src::of(Idx::Ubo { base, comp: comp + k as u8 })];
+        *x = Src::ssa(row(p, rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?);
+    }
+    row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &c)
+}
+
 /// Pair node `x` as a source: a conversion, a constant, a uniform word, a
 /// word of the look-up, or an operation already selected.
 fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
@@ -19532,6 +19595,12 @@ fn op(
             }
             P::Leaf(Leaf::Wide { base, comp }) if val[*y as usize].is_none() => {
                 val[*y as usize] = Some(Src::ssa(wide(p, base, comp, rows)?))
+            }
+            /* an int uniform pair read by an operation (an `fneg` of
+             * `vec4(j, i, ..)`), made as the colour's root makes it
+             * (deqp_irindex2_op_val) */
+            P::Leaf(Leaf::IntWide { base, comp }) if val[*y as usize].is_none() => {
+                val[*y as usize] = Some(Src::ssa(int_wide(p, base, comp, rows)?))
             }
             P::Leaf(Leaf::WideLane { base, comp }) if val[*y as usize].is_none() => {
                 let s = [Src::of(Idx::Ubo { base, comp })];

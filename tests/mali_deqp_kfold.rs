@@ -48,14 +48,17 @@ mod mesa_fold;
 /// conversions (nir_fs.rs `conversion_order`) are Mesa's.
 const LOWERED: &[&str] = &["c_expr58_fs"];
 
-/// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's: fix C's
+/// colour products since plan #402's fix-irindex (they were
+/// `Defect(LaneCycle)`), the computed lane beside a folded constant built
+/// alone (nir_fs.rs `lane_tree`) where Mesa keeps the pair's product.
+const DIFFERS: &[&str] = &["c_cmp29_fs", "c_conv29_fs"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("c_cmp29_fs", TEXT_LANECYCLE),
-    ("c_conv29_fs", TEXT_LANECYCLE),
-    ("c_conv74_fs", TEXT_LANECYCLE),
+    /* past the cycle (plan #402 fix-irindex), at the three-factor
+     * product's operand form */
+    ("c_conv74_fs", TEXT_OPERAND),
     ("k2_chain_cond_vs", TEXT_CONST),
     ("k2_chain_conv_combined", TEXT_CONST),
     ("k2_chain_swizzle_fs", TEXT_CONST),
@@ -81,7 +84,7 @@ const REFUSED: &[(&str, &str)] = &[
 const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
 const TEXT_FMA: &str =
     "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
-const TEXT_LANECYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
+const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included) and of its `vs.varying`
@@ -119,7 +122,7 @@ const WORDS: &[(&str, usize, usize)] = &[
 /// `shaders.random.comparison_ops.fragment.29`: `vec4(-1, g, 0, -0.25) *
 /// vec4(f, c, e, d)` with constant-false `f`, `c`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn c_cmp29_fs() {
     mali_ref::assert_matches("deqp_kfold_c_cmp29_fs");
 }
@@ -127,7 +130,7 @@ fn c_cmp29_fs() {
 /// `shaders.random.scalar_conversion.fragment.29`: the same colour product as
 /// `c_cmp29_fs` with other constant globals (the same Mesa words).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn c_conv29_fs() {
     mali_ref::assert_matches("deqp_kfold_c_conv29_fs");
 }

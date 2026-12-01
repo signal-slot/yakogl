@@ -38,8 +38,10 @@
 //! The references were drawn with `tools/mali/deqp_ref.sh <in>.vert <in>.frag
 //! tools/mali/testdata/deqp_irindex3_<shape> --instrument shim`
 //! (`$CONNECTED_DEPS_DIR/mesa-shim`); `tests/mali_ref` does the compare. The
-//! fix (plan #402 item fix-irindex) moves a shape to [`LOWERED`] (or
-//! [`DIFFERS`]) in the same commit and drops its `#[ignore]`.
+//! fix (plan #402 item fix-irindex) took the defect: all three are refused by
+//! name now, at the column sums' operand forms ([`REFUSED`]; the table's
+//! "tip refusal" column is the tip's before it). A lowering moves a shape to
+//! [`LOWERED`] (or [`DIFFERS`]) in the same commit and drops its `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex3
@@ -54,25 +56,30 @@ const LOWERED: &[&str] = &[];
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
+/// Past the defect since plan #402's fix-irindex (a lane no root reads has
+/// no slot: `nir_fs.rs` `split_lanes`, `vectorise`'s `Leaf::Splat`), as
+/// `deqp_irindex_mat4_pair_unread`: the column sums' operand forms, which no
+/// reference draws.
+const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("mat4_mat4", IR_INDEX), ("mat4_addassign", IR_INDEX), ("mat4_preinc", IR_INDEX)];
+const REFUSED: &[(&str, &str)] =
+    &[("mat4_mat4", FS_OPERAND), ("mat4_addassign", FS_OPERAND), ("mat4_preinc", FS_OPERAND)];
 
 #[test]
-#[ignore = "Defect(IrIndex): a mat4 + mat4 of two mediump varyings"]
+#[ignore = "refused: a fragment shader operand of a form no reference draws (a mat4 + mat4 of two mediump varyings, past Defect(IrIndex)); pinned by refusals_pinned"]
 fn mat4_mat4() {
     mali_ref::assert_matches("deqp_irindex3_mat4_mat4");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): mat4 += mat4 of mediump varyings"]
+#[ignore = "refused: a fragment shader operand of a form no reference draws (mat4 += mat4 of mediump varyings, past Defect(IrIndex)); pinned by refusals_pinned"]
 fn mat4_addassign() {
     mali_ref::assert_matches("deqp_irindex3_mat4_addassign");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): ++ of a mediump mat4 varying"]
+#[ignore = "refused: a fragment shader operand of a form no reference draws (++ of a mediump mat4 varying, past Defect(IrIndex)); pinned by refusals_pinned"]
 fn mat4_preinc() {
     mali_ref::assert_matches("deqp_irindex3_mat4_preinc");
 }

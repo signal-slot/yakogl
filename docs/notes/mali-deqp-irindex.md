@@ -223,9 +223,15 @@ that reads it. `deqp_constprod_fma_foldcall_acos_vs` and
 `deqp_fmaloc_fma_const_asin` (the same `isOk` under a constant varying) are
 byte-equal by the same change.
 
-Still `Defect(IrIndex)`: `load_mat3` (18) and `mat4_pair_unread` (10).
-`load_vec3_cmp`, `sqrt_op_value` and `mat3_uniform_conv` are named
+Still `Defect(IrIndex)` then: `load_mat3` (18) and `mat4_pair_unread` (10).
+`load_vec3_cmp`, `sqrt_op_value` and `mat3_uniform_conv` were named
 refusals, as before.
+
+**Landed since (plan #402 item fix-irindex): no reference meets the defect.**
+`load_mat3` compiles and differs from Mesa, `mat4_pair_unread` is refused
+by name (the operand form), and `load_vec3_cmp` is byte-equal since
+lower-mixprec3. Section 5 has each cause with its site, its minimal pair
+and its fix.
 
 ### 2.2 Is it a regression of intval step 1 (`ab9cde96`)?
 
@@ -338,39 +344,37 @@ The 187 cases (prefix `dEQP-GLES2.functional.`), grouped by dEQP group.
 
 ## 5. Root causes
 
-**HOST-ONLY.** Plan #402 item `note-irindex` (criterion c6). This section
-covers every `Defect(IrIndex)`, `Defect(LaneCycle)` and `Defect(Encode)`
-root cause at the tip **`670913e1`**. Line numbers are that commit's. No
-compiler change.
+**HOST-ONLY.** Plan #402 items `note-irindex` (the causes, traced at
+`670913e1`) and `fix-irindex` (the fixes; this section as rewritten with
+them). It covers every `Defect(IrIndex)`, `Defect(LaneCycle)` and
+`Defect(Encode)` root cause the references name. **Line numbers are those
+of the commit that carries this text** (the fix-irindex commit, on
+`fde9ab6e`): each "site" is where the defect was raised before its fix, at
+that line today, and each "fix" is where the fix stands.
 
-- **Sites.** The 14 references were compiled through `tests/mali_ref`'s
-  `compile_pair` in a scratch worktree of `670913e1` (not committed): the
-  nine `deqp_irindex_*`, `deqp_irindex2_op_val`, and the two
-  `deqp_defects_lanecycle_*`. The two `deqp_defects_encode_*` were checked
-  through a 17-attribute minimal pair instead (5.7). In that worktree every
-  `Defect::{IrIndex, LaneCycle, Encode}` construction was made lazy. It
-  prints its `file:line` and the `shaderc/online/mali` frames of a
-  backtrace. The rewrite was in place, so the line numbers are the tip's.
-  Each site below is the first one a compile raises, and it matches the
-  site that `tests/mali_deqp_irindex.rs`, `tests/mali_deqp_irindex2.rs` and
-  `tests/mali_deqp_defects.rs` quote.
-- **Pins at the tip.** Run with
-  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex --test mali_deqp_irindex2 --test mali_deqp_defects -- --include-ignored`.
-  The three `refusals_pinned`/`defects_pinned` tests pass. Every byte-compare
-  fails with its pinned refusal. Six `deqp_irindex_*` references and
-  `deqp_irindex2_op_val` refuse with `Defect(IrIndex)`, the two `lanecycle`
-  references with `Defect(LaneCycle)`, and the two `encode` references with
-  `Defect(Encode)`. Three references are past the defect:
-  `load_vec3_cmp` and `sqrt_op_value` refuse with the mixed-precision text,
-  and `mat3_uniform_conv` with the algebraic-rewrite text.
-- **Minimal pairs.** Each pair was compiled the same way, through
-  `compile_pair` with the vertex shader shown. All fragment shaders begin
+- **Sites.** The sites were first traced at `670913e1` (every
+  `Defect::{IrIndex, LaneCycle, Encode}` construction made lazy and printing
+  its `file:line` with the `shaderc/online/mali` frames) and re-traced at
+  `59422d42` by plan #402's `proto-irindex-tip`. For fix-irindex the two
+  that changed their story (5.3 and 5.9) were traced again on `fde9ab6e`
+  with prints in `src32` and in `select_highp`'s source loop; the others are
+  mapped to today's lines by their code.
+- **Pins after the fix.** Run with
+  `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex --test mali_deqp_irindex2 --test mali_deqp_irindex3 --test mali_deqp_irindex4 --test mali_deqp_defects`.
+  No reference of these five tests meets `Defect(IrIndex)` or
+  `Defect(LaneCycle)` any more, and none met `Defect(Encode)` since
+  `5f934cc6`. What each is now is in the table below; `refusals_pinned` /
+  `defects_pinned` assert it.
+- **Minimal pairs.** Each pair was compiled through `tests/mali_ref`'s
+  `compile_pair` with the vertex shader shown, on `fde9ab6e` (the comment's
+  first outcome) and with the fix (the second). All fragment shaders begin
   `precision mediump float;`, which is left out below. "Compiles" means
   `compile_pair` returned `Ok`, not that the words equal Mesa's. The
   vertex shaders are:
   - `v2`: `attribute vec4 p; attribute vec2 a; varying vec2 v; void main() { gl_Position = p; v = a; }`
   - `m3`: the same with `attribute vec3 a; varying mat3 m; ... m = mat3(a, a, a);`
   - `v4w`: `attribute vec4 a; attribute float c; varying mediump vec4 m; varying mediump float w; ... m = a; w = c;`
+  - `v4`: `attribute highp vec4 a_position; attribute mediump vec4 a_m; varying mediump vec4 m; void main() { gl_Position = a_position; m = a_m; }`
   - `f1`: `attribute float a; varying mediump float b; ... b = a;`
   - `n`: `attribute vec4 p; void main() { gl_Position = p; }`
 - **Case counts.** The counts are the cases of the `8ff01055` slices'
@@ -379,231 +383,339 @@ compiler change.
   directly in the fragment shader, 2 through a link), 9 `Defect(LaneCycle)`
   and 6 `Defect(Encode)`. Each count is split by shape as the HOST-ONLY
   re-measure of `tests/mali_deqp_irindex2.rs`'s header assigns them (at
-  `51af40b3`, whose sites are the same lines as `670913e1`'s).
+  `51af40b3`). They were not re-measured with the fix: what the fix does to
+  the dEQP counts is plan #402's `remeasure-402`.
 
-| Cause | Site (`670913e1`) | References | Cases (host, `51af40b3`) |
-|---|---|---|---|
-| 5.1 unread lane of a highp `V2F32_TO_V2F16` pair | `nir_fs.rs:9642` (`index`) from `src32` `:12701` or `load_lane` `:12481` | `pair_hi_unread`, `pair_lo_unread` | 64 + 60 |
-| 5.2 unread lane in `split_sum`'s test | `nir_fs.rs:9642` (`index`) from `split_lanes` `:9966`, `split_sum` `:9995`, `lane_tree` `:11206` | `mat4_pair_unread` | 20 |
-| 5.3 a second varying load never emitted | `nir_fs.rs:12702` (`src32`, `lv.raw`) | `load_mat3` | 18 |
-| 5.4 no `emit` arm for `B2f` at 16 bits, width 2 | `emit.rs:489` from `row` `nir_fs.rs:15205`, `select_highp` `:14750` | `b2f16_pair` | 15 |
-| 5.5 an fp16 `fabs` read by two readers has no value | `nir_fs.rs:12709` (`src32`, a 16-bit ALU's `val`) | `val16_abs_fold` | 5 |
-| 5.6 `lane_tree`/`vectorise` cycle | `nir_fs.rs:11173` (`pair_node`, `Defect(LaneCycle)`) | `deqp_defects_lanecycle_{fs,reduced}` | 8 (9 on the board) |
-| 5.7 `LD_ATTR_IMM` record past 15 | `pack.rs:180` (`Fill::done`, `Defect(Encode)`) | `deqp_defects_encode_{max_cond_float,reduced}` | 6 |
-| 5.8 an int uniform pair under `fneg` has no value | `nir_fs.rs:15732` (`operand`) from `op` `:15836`, `select` `:12271` | **`deqp_irindex2_op_val`** | 2 |
-| past the defect: a named refusal | `nir_fs.rs:14139` (mixed precision); `:7678` or none (algebraic rewrite); both as `tests/mali_deqp_irindex2.rs` gives them at `51af40b3`, not re-traced | `load_vec3_cmp`, `sqrt_op_value` (mixed precision); `mat3_uniform_conv` (algebraic rewrite) | 6 mixed precision; 8 algebraic rewrite (1 is `mat3_uniform_conv`'s shape, 7 the misc family) |
-| no refusal on the host | none (`compile_pair` succeeds) | none | 9 |
+| Cause | Site of the defect (today's line) | Fixed by | References, and what they are now | Cases (host, `51af40b3`) |
+|---|---|---|---|---|
+| 5.1 unread lane of a highp `V2F32_TO_V2F16` pair | `nir_fs.rs:11481` (`index`) from `src32` `:15705` or `load_lane` `:15481` | `65a9ba11` (`convert_inputs16`, `nir_fs.rs:17641`) | `pair_hi_unread`, `pair_lo_unread`: byte-equal | 64 + 60 |
+| 5.2 unread lane in the mediump lane tree | `nir_fs.rs:11481` (`index`) from `split_lanes` `:11930`, `split_sum` `:11979`, `lane_tree` `:13798`; and from `vectorise`'s match guard `:12671` (U1) | fix-irindex: `placed` `:11472`, `split_lanes` `:11926`, `vectorise`'s `Leaf::Splat` arm `:12666` | `mat4_pair_unread`, `deqp_irindex3_mat4_{mat4,addassign,preinc}`, `deqp_irindex4_u1_*`: refused by name (operand form) | 20 |
+| 5.3 a two-lane conversion's second load stands after it, or nowhere | `nir_fs.rs:15706` (`src32`, `lv.raw`) from `select_highp`'s source loop `:18405` | fix-irindex: the two-lane arity in `move_loads` `:15591` and in `select_highp`'s load scans `:18063`, `:18116` | `load_mat3`: compiles, differs from Mesa | 18 |
+| 5.4 no `emit` arm for `B2f` at 16 bits, width 2 | `emit.rs:549` (`emit`'s fall-through) | `85ef7ea6` (the arm, `emit.rs:402`); its `ROWS` entry `emit.rs:70` is fix-irindex's | `b2f16_pair`: byte-equal | 15 |
+| 5.5 an fp16 `fabs` read by two readers has no value | `nir_fs.rs:15713` (`src32`, a 16-bit ALU's `val`) | `85ef7ea6` (the walk's order, not a modifier fold; see 5.5) | `val16_abs_fold`: byte-equal | 5 |
+| 5.6 `lane_tree`/`vectorise` cycle | `nir_fs.rs:13756` (`pair_node`, `Defect(LaneCycle)`) | fix-irindex: `lane_tree`'s `open` test `:13794` and the lane's own node `:13805-13809` | `deqp_defects_lanecycle_{fs,reduced}`: compile, differ from Mesa | 8 (9 on the board) |
+| 5.7 `LD_ATTR_IMM` record past 15 | `pack.rs:180` (`Fill::done`, `Defect(Encode)`) | `5f934cc6` (`deferred_vertex`, `mod.rs:2395`; `AttribLocationsAtLink`, `mod.rs:2550`) | `deqp_defects_encode_{max_cond_float,reduced}`: refused by name unbound; bound, they compile and differ | 6 |
+| 5.8 an int uniform pair under `fneg` has no value | `nir_fs.rs:19490` (`operand`) from `op` `:19636`, `select` `:15236` | fix-irindex: `op`'s `Leaf::IntWide` arm `:19602`, `int_wide` `:19432` | `deqp_irindex2_op_val`: compiles, differs from Mesa | 2 |
+| 5.9 the colour's copy is stale after `vectorize16` | `nir_fs.rs:15713` (`src32`, a 16-bit ALU's `val`) from `select_highp`'s colour | fix-irindex: `select_highp` `:17918-17930` | `deqp_irindex4_u2_not_bvec{3,4}`: byte-equal | 2 (in the slices as IrIndex), and 5.4's minimal pair |
+| past the defect: a named refusal | `mod.rs:1900` (`if f.mixed`, mixed precision); `nir_fs.rs:2232` (`Fs::op`'s `shared_factor` arm, algebraic rewrite) | not a defect | `sqrt_op_value` (mixed precision); `mat3_uniform_conv` (algebraic rewrite); `load_vec3_cmp` is byte-equal since lower-mixprec3 | 6 mixed precision; 8 algebraic rewrite (1 is `mat3_uniform_conv`'s shape, 7 the misc family) |
+| no refusal on the host | none (`compile_pair` succeeds) | | none | 9 |
 
-Every shape of `tests/mali_deqp_irindex.rs` and `tests/mali_deqp_irindex2.rs`
-maps to one row. `load_vec3_cmp`, `sqrt_op_value` and `mat3_uniform_conv`
-are past their defect. They now refuse with the named texts their tests
-pin (`MIXED`, `ALGEBRAIC`), so the defect fix does not cover them. The
-lowerings of plan #402's `mixprec3` item and the misc family own them.
+Every shape of `tests/mali_deqp_irindex.rs`, `irindex2.rs`, `irindex3.rs`
+and `irindex4.rs` maps to one row. What is left after the fix is lowering,
+not a defect: the operand forms of the mat4 column sums and of U1's packed
+`FRCP.f16` pair, Mesa's per-load conversions of `load_mat3`, the fp32
+subtraction of `op_val`, and the `x * 0.0` lane Mesa keeps in the
+`lanecycle` products (each named in its section).
 
 ### 5.1 An unread lane of a highp two-lane conversion (`pair_hi_unread`, `pair_lo_unread`; 124 cases)
 
-- **Site.** `index` (`nir_fs.rs:9642`) finds no `f.lane_of` entry for the
-  lane. With the second lane unread, it is called from `src32`
-  (`nir_fs.rs:12701`, in `select_highp`'s source loop `:14672`). With the
-  first lane unread, it is called from `load_lane` (`nir_fs.rs:12481`, in
-  `select_highp`'s load-block walk `:14353`).
+- **Site.** `index` (`nir_fs.rs:11481`) found no `f.lane_of` entry for the
+  lane. With the second lane unread, it was called from `src32`
+  (`nir_fs.rs:15705`, in `select_highp`'s source loop `:18405`). With the
+  first lane unread, it was called from `load_lane` (`nir_fs.rs:15481`, in
+  `select_highp`'s load scans `:18080`).
 - **Root cause.** `bvec2(v)` makes one `F2f16` of width 2 over `v.x, v.y`
-  (`V2F32_TO_V2F16`). `select_highp` gives it arity 2 (`:14669`). The
+  (`V2F32_TO_V2F16`). `select_highp` gives it arity 2 (`:18402`). The
   varying layout gives `lane_of` only to the lanes the colour reads. So a
-  pair with one dead lane asks `index` for a lane that has no slot.
+  pair with one dead lane asked `index` for a lane that has no slot.
 - **Minimal pair** (`v2`). The only difference is converting the vector
   versus the lane:
 
   ```glsl
-  varying vec2 v; void main() { gl_FragColor = vec4(float(bvec2(v).x)); }  // Defect(IrIndex), :9642 from src32
+  varying vec2 v; void main() { gl_FragColor = vec4(float(bvec2(v).x)); }  // was Defect(IrIndex) (index from src32); compiles since 65a9ba11
   varying vec2 v; void main() { gl_FragColor = vec4(float(bool(v.x))); }   // compiles
-  varying vec2 v; void main() { gl_FragColor = vec4(float(bvec2(v).y)); }  // Defect(IrIndex), :9642 from load_lane
+  varying vec2 v; void main() { gl_FragColor = vec4(float(bvec2(v).y)); }  // was Defect(IrIndex) (index from load_lane); compiles since 65a9ba11
   varying vec2 v; void main() { gl_FragColor = vec4(float(bool(v.y))); }   // compiles
   ```
 
-- **Fix direction.** Make the two-lane conversion only when both lanes are
-  read, and convert the read lane alone otherwise. Or give the dead lane the
-  slot Mesa's `LD_VAR` loads. Let the two references decide which.
+- **Fix** (`65a9ba11`, section 2.1a). `convert_inputs16`
+  (`nir_fs.rs:17641`) counts the varying lanes a live node reads
+  (`Fs::read`), so the live lane is converted alone, as Mesa does. Both
+  references are byte-equal.
 
-### 5.2 An unread lane in the mediump sum-split test (`mat4_pair_unread`; 20 cases)
+### 5.2 An unread lane in the mediump lane tree (`mat4_pair_unread`, the irindex3 shapes, U1; 20 cases)
 
-- **Site.** `index` (`nir_fs.rs:9642`) is called from `split_lanes`
-  (`:9966`: the `?` on `index(f, w, j)` for the reference and the pair
-  below, on `index(f, v, i)` for `.zwy`). `split_lanes` is called from `split_sum`
-  (`:9995`), and `split_sum` from `lane_tree` (`:11206`). At `3497799a` the
-  same shape failed in `vectorise`. It moved, but it is the same invariant
-  as 5.1, on the mediump colour path.
-- **Root cause.** `lane_tree` asks `split_sum` whether a lane pair of a wide
-  sum (`m + w`) is two sums kept one lane each. `split_lanes` looks up both
-  source lanes through `index`. When the swizzle reads the pair's other lane
-  nowhere (`.zwx` reads `x` but not `y`), that lookup fails with `?` instead
-  of answering "not split". This is a mediump vector, not something specific
-  to mat4: the vec4 pair below shows it.
+- **Site.** `index` (`nir_fs.rs:11481`) was called from `split_lanes`
+  (`:11930`: the `?` on `index(f, w, j)` for the reference and the pair
+  below, on `index(f, v, i)` for `.zwy`). `split_lanes` is called from
+  `split_sum` (`:11979`), and `split_sum` from `lane_tree` (`:13798`). The
+  same lookup failed in a match guard of `vectorise` (`:12671`,
+  `index(f, v, i)?.0 == index(f, w, j)?.0`): a `?` in a guard fails the
+  shader where the arm should not apply. That is shape U1 of
+  `mali-deqp-irindex4.md` (a varying pair times a uniform pair).
+- **Root cause.** The varying layout places only the lanes a root reads
+  (`lane_of`). `lane_tree` asks `split_sum` whether a lane pair of a wide
+  sum (`m + w`) is two sums kept one lane each, and `vectorise` asks whether
+  the two lanes are one load's. Both looked up both source lanes through
+  `index`. When the swizzle reads the pair's other lane nowhere (`.zwx`
+  reads `x` but not `y`), the lookup failed instead of answering "this lane
+  is nowhere". This is a mediump vector, not something specific to mat4:
+  the vec4 pairs below show it.
 - **Minimal pair** (`v4w`). The two shaders differ in one swizzle lane:
 
   ```glsl
   varying mediump vec4 m; varying mediump float w;
-  void main() { gl_FragColor = vec4((m + w).zwx, 1.0); }   // Defect(IrIndex), :9642 from split_lanes
+  void main() { gl_FragColor = vec4((m + w).zwx, 1.0); }   // was Defect(IrIndex) (index from split_lanes); compiles with the fix
   void main() { gl_FragColor = vec4((m + w).zwz, 1.0); }   // compiles
   ```
 
-  `(m + 1.0).zwx` also hits it, and `m.zwx` compiles.
-- **Fix direction.** In `split_lanes`, a lane with no `lane_of` entry is not
-  a whole varying's lane, so answer `Ok(false)`. Then pair or split it as
-  5.1's fix does, and check against `deqp_irindex_mat4_pair_unread`.
+  `(m + w).zwy` and `(m + 1.0).zwx` hit it too and compile with the fix.
+  U1's pair (`v4`): `varying vec4 m; uniform vec4 u;` with
+  `vec4((m * u).zwx, 1.0)` was `Defect(IrIndex)` (the guard) and compiles
+  with the fix; `.xyz` always compiled.
+- **Fix** (fix-irindex). `placed` (`nir_fs.rs:11472`) says whether a lane
+  has a slot. `split_lanes` answers `Ok(false)` for a lane without one
+  (`:11926`). `vectorise` makes a pair one of whose lanes is not placed a
+  `Leaf::Splat` of the live lane (`:12666`, before the guard that looked
+  both up), the conversion of that lane alone in both halves.
+- **What is left.** The minimal pairs compile. The references do not:
+  `deqp_irindex_mat4_pair_unread`, the three `deqp_irindex3_*` and the two
+  `deqp_irindex4_u1_*` are refused by name with the operand-form text
+  (`MaliError::FsOperandForm`), `select`'s admitted-forms check: the column
+  sums read a lane alone first in a sum, and U1 reads a packed pair of
+  `FRCP.f16` second in a product (`FRCP.f16 r0, u3.w1.h11`, `FRCP.f16 r7,
+  u3.w1.h00`, `MKVEC.v2i16 r0, r7^.h0, r0^.h0`, `FMA.v2f16 r0, r2^, r0^,
+  0x0.neg` in Mesa's words). Admitting those forms is a lowering, with one
+  more gap behind it for the two-varying shapes: Mesa stores only the
+  varying lanes the fragment shader reads (83 `vs.varying` words where ours
+  has 134, measured by plan #402's `proto-irindex-mix`).
 
-### 5.3 A conversion reads a varying load that was never emitted (`load_mat3`; 18 cases)
+### 5.3 A two-lane conversion's second load stands after it, or nowhere (`load_mat3`; 18 cases)
 
-- **Site.** `src32` (`nir_fs.rs:12702`). `lv.raw[k][l]` is `None` for the
-  input's load (`ok_or(defect)`; the `defect` is built at `:12696`).
-- **Root cause.** `select_highp` emits a varying's `LD_VAR` only for the
-  loads its load-block walk asked for. A compare that reads two columns of a
-  `mat3` varying, which are two compacted loads, reads the second load's raw
-  value before any path emitted it. The 3497799a DIAG (section 2.1) showed
-  it as `k=1`, `raw=[None; 4]`.
+- **Site.** `src32` (`nir_fs.rs:15706`). `lv.raw[k][l]` was `None` for the
+  input's load (`ok_or(defect)`; the `defect` is built at `:15700`), read
+  from `select_highp`'s source loop (`:18405`).
+- **Root cause.** Not a load that nothing asks for, as this section said
+  before: the load has its event, in the wrong place. A two-lane `F2f16`
+  (`V2F32_TO_V2F16`) reads two sources, and `select_highp` selects it so
+  (`:18402`), but three scans counted its sources with `Alu::arity`, which
+  is 1 for `F2f16`:
+  - `move_loads`' `reads` (`nir_fs.rs:15591`), the `nir_opt_move` of the
+    loads: it did not see the conversion as a reader of its second
+    source's load, so that load moved to a later reader, after the
+    conversion. This is `deqp_irindex_load_mat3` (a column of a `mat3`
+    varying whose lanes are in two compacted loads; the trace on
+    `fde9ab6e`: `k=1`, `raw=None`, reader `F2f16` of `[Lane(1, 0),
+    Lane(1, 1)]`).
+  - `select_highp`'s deferred-load scan (`:18116`): a load that only such a
+    second lane reads counted as read by the colour's conversions alone, so
+    it got no event before the nodes at all. This is
+    `deqp_highpfs_l3_mat3_to_mat2_fs` (`mat2(in0)` of a `mat3` varying).
+  - `select_highp`'s load-block scan (`:18063`), which finds the block a
+    load belongs to from its readers.
 - **Minimal pair** (`m3`). The two shaders differ in reading one column or
   two:
 
   ```glsl
   varying mat3 m;
   void main() { bool k = all(lessThanEqual(m[1], vec3(0.05)));        gl_FragColor = vec4(k, k, k, 1.0); }  // compiles
-  void main() { bool k = all(lessThanEqual(m[0] + m[1], vec3(0.05))); gl_FragColor = vec4(k, k, k, 1.0); }  // Defect(IrIndex), :12702
+  void main() { bool k = all(lessThanEqual(m[0] + m[1], vec3(0.05))); gl_FragColor = vec4(k, k, k, 1.0); }  // was Defect(IrIndex) (src32's lv.raw); compiles with the fix
   ```
 
-  `max(m[0], m[1])` in place of the sum also hits it.
-- **Fix direction.** Emit the load (`load(p, f, k, lv)`) wherever `src32`
-  reads a varying lane whose raw value is not there yet, as `conversion`
-  does. Place it in the order of `deqp_irindex_load_mat3`'s
-  `LD_VAR_BUF_IMM`.
+  `max(m[0], m[1])` in place of the sum hit it too, and so did
+  `mat2 o = mat2(m); ... lessThanEqual(max(o[0], o[1]), vec2(0.05))`
+  (with `o[0]` or `o[1]` alone it compiled). All compile with the fix.
+- **Fix** (fix-irindex). The three scans give a two-lane `F2f16` two
+  sources (`nir_fs.rs:15591`, `:18063`, `:18116`).
+- **What is left.** `deqp_irindex_load_mat3` compiles and differs from
+  Mesa (34 `fs.fragment` words, Mesa's 30; the first difference is ours
+  `FADD.f32 r1.h0, r2^, 0x0.neg` where Mesa has `V2F32_TO_V2F16 r1, r2^,
+  r3^`): Mesa converts each load's lanes apart and packs the column
+  (`MKVEC.v2i16 r1, r1^.h1, r2.h0`). The siblings (`deqp_highpfs_l3_*`,
+  `deqp_irdef_mat3_*`, `deqp_t4gap_highpfs_l3_*`) are the same: they
+  compile and differ.
 
 ### 5.4 No encoding for a two-lane fp16 `B2f` (`b2f16_pair`; 15 cases)
 
 - **Site.** `emit::emit`'s fall-through `_ => Err(Defect(IrIndex))`
-  (`emit.rs:489`), reached through `row` (`nir_fs.rs:15205`) from
-  `select_highp` (`:14750`). The row is `(Alu::B2f, bits 16, width 2)`.
+  (`emit.rs:549`), reached through `row` (`nir_fs.rs:18936`) from
+  `select_highp`. The row is
+  `(Alu::B2f, bits 16, width 2)`.
 - **Root cause.** `select_highp` keeps a `bvec2 -> vec2` conversion as one
-  two-lane fp16 `B2f`, and `emit`'s table has no arm for it. The same row
+  two-lane fp16 `B2f`, and `emit`'s table had no arm for it. The same row
   comes from `vec4(b.x, b.y, ..)` of a `bvec2 b` and from
   `vec2(float(bool(v.x)), float(bool(v.y)))`: the front end vectorises the
   two lanes into it.
 - **Minimal pair** (`v2`). The two shaders differ in the `bvec2` conversion:
 
   ```glsl
-  varying vec2 v; void main() { gl_FragColor = vec4(vec2(bvec2(v)), 0.0, 1.0); }  // Defect(IrIndex), emit.rs:489
+  varying vec2 v; void main() { gl_FragColor = vec4(vec2(bvec2(v)), 0.0, 1.0); }  // was Defect(IrIndex); compiles with the fix
   varying vec2 v; void main() { gl_FragColor = vec4(vec2(v), 0.0, 1.0); }         // compiles
   ```
 
-- **Fix direction.** Add the arm Mesa's words in `deqp_irindex_b2f16_pair`'s
-  `fs.main` show, or split the row into two one-lane `B2f` in
-  `select_highp` if the reference draws two.
+  The first shader met two defects in a row. The arm (`85ef7ea6`) took the
+  first, and the reference `deqp_irindex_b2f16_pair` was byte-equal from
+  then on, but this pair still refused on `fde9ab6e`: its colour reads the
+  two-lane `B2f` through a stale copy, which is 5.9.
+- **Fix.** `85ef7ea6` added the arm (`emit.rs:402`: one `MUX.v2i16` of the
+  mask whole, which `opt.rs` folds into its compare,
+  `FCMP_OR.v2f16.ne.f1`). fix-irindex adds its row to `emit::ROWS`
+  (`emit.rs:70`) and `deqp_irindex_b2f16_pair.frag` to the references that
+  draw the rows (`tests.rs` `fs_reference_sources`), so
+  `the_selection_rows_are_the_references` holds the row to a reference.
 
 ### 5.5 An fp16 `fabs` read by two readers has no value (`val16_abs_fold`; 5 cases)
 
-- **Site.** `src32` (`nir_fs.rs:12709`). `val[n]` of a 16-bit `Kind::Alu`
-  node is `None` (`ok_or(defect)`; the `defect` is built at `:12696`).
-- **Root cause.** In `isOk`'s `abs(a-b) <= eps*abs(b) + eps`, the one
-  `fabs` node (CSE) is read by the compare and by the fused
-  `eps*abs(b) + eps`. One reader takes it as an `.abs` source modifier, so
-  `select_highp` never gives the node a value. The other reads it as a
-  value. The pair shows that both readers are needed. This is still the
-  regression of `0fd576ea` (section 2.2): the reference was byte-equal at
-  `ab9cde96`.
+- **Site.** `src32` (`nir_fs.rs:15713`). `val[n]` of a 16-bit `Kind::Alu`
+  node was `None` (`ok_or(defect)`; the `defect` is built at `:15700`).
+- **Root cause.** Event order, not a modifier fold as this section said
+  before. In `isOk`'s `abs(a-b) <= eps*abs(b) + eps`, the one `fabs` node
+  (CSE) is read by the compare and by the fused `eps*abs(b) + eps`. The
+  node kept the place of the later of the two IR instructions CSE merged,
+  so the fused `Ffma` that reads it was selected before it: the value was
+  made, but after its first reader. The pair shows that both readers are
+  needed. It was a regression of `0fd576ea` (section 2.2): the reference
+  was byte-equal at `ab9cde96`.
 - **Minimal pair** (`n`). The two shaders differ in `abs(r)` versus `r`
   inside the product:
 
   ```glsl
   uniform float r;
-  void main() { bool k = abs(r) <= 0.05 * abs(r) + 0.05; gl_FragColor = vec4(k, k, k, 1.0); }  // Defect(IrIndex), :12709
+  void main() { bool k = abs(r) <= 0.05 * abs(r) + 0.05; gl_FragColor = vec4(k, k, k, 1.0); }  // was Defect(IrIndex); compiles since 85ef7ea6
   void main() { bool k = abs(r) <= 0.05 * r + 0.05;      gl_FragColor = vec4(k, k, k, 1.0); }  // compiles
   ```
 
-  `abs(r) <= abs(r) + 0.05` also hits it, and `r <= 0.05 * abs(r) + 0.05`
-  compiles.
-- **Fix direction.** Give a 16-bit node its value whenever any reader reads
-  it as a value, and fold it into a reader as a modifier only in addition.
-  The test is `deqp_irindex_val16_abs_fold` byte-equal again.
+  `abs(r) <= abs(r) + 0.05` hit it too, and `r <= 0.05 * abs(r) + 0.05`
+  compiled.
+- **Fix** (`85ef7ea6`, section 2.1a). A one-lane fp16 operation CSE'd with
+  a later IR instruction's stands at its first reader's place, as the
+  32-bit ones did (`nir_fs.rs` `walk`, `:5755`). `deqp_irindex_val16_abs_fold`
+  is byte-equal, and so are `deqp_constprod_fma_foldcall_acos_vs` and
+  `deqp_fmaloc_fma_const_asin`.
 
 ### 5.6 The `lane_tree`/`vectorise` cycle (`Defect(LaneCycle)`; 8 cases on the host, 9 in the slices)
 
-- **Site.** `pair_node` (`nir_fs.rs:11173`) refuses a pair that is asked
-  for again while its own `vectorise` is open. The frames are
-  `select :11763 -> vectorise :10260 -> lane_tree :11208 -> pair_node
-  :11177 -> vectorise :10260 -> lane_tree :11208 -> pair_node :11173`.
-  This is the guard of `mali-deqp-defects.md` 4.1. The cycle itself is
-  still there.
+- **Site.** `pair_node` (`nir_fs.rs:13756`) refuses a pair that is asked
+  for again while its own `vectorise` is open. The frames were `select ->
+  vectorise -> lane_tree -> pair_node -> vectorise -> lane_tree ->
+  pair_node`. The guard is that of `mali-deqp-defects.md` 4.1 and stays, as
+  the backstop of a cycle nobody has seen yet.
 - **Root cause.** `mali-deqp-defects.md` 3.2 gives it. In `vectorise`'s
   computed-lane-then-constant arm, a pair `(z, Const)` builds lane `z`
-  alone through `lane_tree`. `lane_tree` asks `Fs::pair_lane(z)` and gets
-  the same pair back, so the same `vectorise` is entered again.
+  alone through `lane_tree`. `lane_tree` asked `Fs::pair_lane(z)` and got
+  the same pair back, so the same `vectorise` was entered again.
 - **Minimal pair** (`f1`). The same value either way; the two shaders
   differ in which factor holds the zero lanes:
 
   ```glsl
   varying mediump float b;
-  void main() { gl_FragColor = vec4(2.0) * b * vec4(0.0, 0.0, b, 0.0); }  // Defect(LaneCycle), :11173
+  void main() { gl_FragColor = vec4(2.0) * b * vec4(0.0, 0.0, b, 0.0); }  // was Defect(LaneCycle); compiles with the fix
   void main() { gl_FragColor = vec4(0.0, 0.0, 2.0, 0.0) * b * vec4(b); }  // compiles
   ```
 
-  `(b + b) * vec4(0.0, 0.0, b, 0.0)` also cycles. Written lane by lane,
-  `vec4(0.0, 0.0, (2.0 * b) * b, (2.0 * b) * 0.0)` compiles.
-- **Fix direction.** Build the computed lane alone without going back
-  through `Fs::pair_lane`, for example with a no-pair flag on that
-  `lane_tree` call. Then keep `2b * 0.0` as a product, as Mesa does
-  (`deqp_defects_lanecycle_reduced`, one `FMA.v2f16`).
+  `(b + b) * vec4(0.0, 0.0, b, 0.0)` cycled too and compiles with the fix.
+- **Fix** (fix-irindex). `lane_tree` does not take the pair path for a
+  pair that is open (`nir_fs.rs:13794`, `pr.open`): the lane is built
+  alone, below. And where it does take a pair that `vectorise` made a lane
+  beside a constant (`Leaf::Zext`, `Leaf::Lane`), it returns that lane's
+  own node, no `Leaf::Part` of the pair (`:13805-13809`): a `Part` of such
+  a leaf never gets a value, which turned the cycle into `Defect(IrIndex)`
+  when only the first half of the fix was tried.
+- **What is left.** `deqp_defects_lanecycle_reduced` compiles and differs
+  (10 `fs.fragment` words, Mesa's 11; `lanecycle_fs` 11 and 12): our front
+  end folds the w lane's `2b * 0.0` to 0.0, and Mesa keeps it as the other
+  lane of the pair's product (`U16_TO_U32 r0, r0^.h0`, then one `FMA.v2f16
+  r0, r1^, r0^, 0x0.neg`). The siblings moved with it:
+  `deqp_kfold_c_{cmp29,conv29}_fs` and `deqp_newtext_lanecycle_tex83`
+  compile and differ, `deqp_kfold_c_conv74_fs` is at the operand-form
+  refusal, and `deqp_constres_nsz_basic_expression_fragment_4` at the
+  colour-lane refusal.
 
 ### 5.7 An attribute record past `LD_ATTR_IMM`'s 4 bits (`Defect(Encode)`; 6 cases)
 
 - **Site.** `Fill::done` (`pack.rs:180`) maps `isa::encode`'s
   `TooWide { value: 16, bits: 4 }` on `attribute_index` to
-  `Defect(Encode)`. The frames are `pack_one :934 -> pack :1015 ->
-  finish_passes mod.rs:949 -> finish :905 -> compile_stage :1510`. This is
-  the vertex shader.
-- **Root cause.** This is `mali-deqp-defects.md` 2.2. The vertex shader is
-  compiled unbound (glCompileShader), and each read attribute location gets
-  a record. More than 16 read locations give record 16, which does not fit
-  the 4-bit field. Unlike the other back ends, the Mali back end does not
-  defer such a shader to the link.
+  `Defect(Encode)`. It was reached from the vertex shader's
+  glCompileShader.
+- **Root cause.** This is `mali-deqp-defects.md` 2.2. The vertex shader was
+  compiled unbound (glCompileShader), and each read attribute location got
+  a record. More than 16 read locations gave record 16, which does not fit
+  the 4-bit field.
 - **Minimal pair.** This is a vertex shader defect, so the pair differs in
   the vertex shader. The fragment shader is `void main() { gl_FragColor =
   vec4(1.0); }`.
 
   ```glsl
   attribute float a0; ... attribute float a15; void main() { gl_Position = vec4(a0 + ... + a15); }  // compiles
-  attribute float a0; ... attribute float a16; void main() { gl_Position = vec4(a0 + ... + a16); }  // Defect(Encode), pack.rs:180
+  attribute float a0; ... attribute float a16; void main() { gl_Position = vec4(a0 + ... + a16); }  // was Defect(Encode), pack.rs:180; since 5f934cc6 refused by name (AttribLocationsAtLink)
   ```
 
-- **Fix direction.** This is fix A of `mali-deqp-defects.md` 4. Past 16
-  locations, defer the compile to the link (`deferred_vertex`), and refuse
-  by name before the packer as a backstop. Then lower
-  `compile_vs_mapped_blocks` (fix B) for the bound program.
+- **Fix** (`5f934cc6`, before fix-irindex; fix A and B of
+  `mali-deqp-defects.md` 4). A vertex shader whose active attributes take
+  more than 16 locations compiles to a record that waits for the link
+  (`deferred_vertex`, `mod.rs:2395`), and `compile_vs_mapped_blocks`
+  (`mod.rs:2918`) builds it at the link's locations. Without the link's
+  locations the program is refused by name (`mod.rs:2550`,
+  `MaliError::AttribLocationsAtLink`), which is what `compile_pair` gives
+  the second shader and what `tests/mali_deqp_defects.rs` pins for the two
+  `encode` references unbound.
+- **Deferred.** fix-irindex changes nothing here; the item's hand-off
+  allowed deferring 5.7, and on `fde9ab6e` nothing of the defect is left to
+  fix. What is left is not a defect: with their bindings the two `encode`
+  references compile and differ from Mesa (the mediump vertex arithmetic is
+  fp32 here and fp16 in Mesa, issue #4536; their tests' `#[ignore]` says
+  so).
 
 ### 5.8 An int uniform pair under a negation has no value (`deqp_irindex2_op_val`; 2 cases)
 
-- **Site.** `operand` (`nir_fs.rs:15732`, the `| P::Op(..)` arm's
-  `val[x].ok_or(..)`, which also serves `Leaf::IntWide`). It is called from
-  `op` (`:15836`, `s[k] = operand(..)`), from `select` (`:12271`). A print at
-  `:15836` in the scratch worktree showed the node: `x = Op(Fneg, [1])`
-  reads `y = Leaf(IntWide { base: 0, comp: 0 })`, whose `val` is `None`.
-  This holds for `deqp_irindex2_op_val` and for both minimal shaders.
-- **Root cause.** A `Leaf::IntWide` gets its value (two `I2f` and one
-  two-lane `F2f16`) only when it is a colour root (`nir_fs.rs:12315-12323`).
-  `op`'s operand set-up (`:15799-15833`) makes `Mk`, `Lanes`, `Wide`,
-  `WideLane`, `Zext`, `Lane` and `Pack` on demand, but not `IntWide`. So an
-  `fneg` of an int uniform pair, which is what `c - vec4(j, i, ..)` and
-  `-vec4(j, i, ..)` become, reads a value nobody made. This is the
-  `sqrt_op_value` site of `3497799a` (section 2.1), now reached by another
-  leaf kind.
+- **Site.** `operand` (`nir_fs.rs:19490`, the `| P::Op(..)` arm's
+  `val[x].ok_or(..)`, which also serves `Leaf::IntWide`). It was called from
+  `op` (`:19636`, `s[k] = operand(..)`), from `select` (`:15236`). The node:
+  `x = Op(Fneg, [1])` reads `y = Leaf(IntWide { base: 0, comp: 0 })`, whose
+  `val` was `None`.
+- **Root cause.** A `Leaf::IntWide` got its value (two `I2f` and one
+  two-lane `F2f16`) only when it is a colour root (`nir_fs.rs:15281-15285`).
+  `op`'s operand set-up (`:19587-19636`) makes `Mk`, `Lanes`, `Wide`,
+  `WideLane`, `Zext`, `Lane` and `Pack` on demand, but did not make
+  `IntWide`. So an `fneg` of an int uniform pair, which is what
+  `c - vec4(j, i, ..)` and `-vec4(j, i, ..)` become, read a value nobody
+  made.
 - **Minimal pair** (`n`). The two shaders differ by one operator:
 
   ```glsl
   uniform int j; uniform int i;
-  void main() { gl_FragColor = vec4(1.0) - vec4(j, i, 0.0, 0.0); }  // Defect(IrIndex), :15732
+  void main() { gl_FragColor = vec4(1.0) - vec4(j, i, 0.0, 0.0); }  // was Defect(IrIndex) (operand); compiles with the fix
   void main() { gl_FragColor = vec4(1.0) + vec4(j, i, 0.0, 0.0); }  // compiles
   ```
 
-  `-vec4(j, i, 0.0, 0.0)` and `uniform ivec2 j; ... vec4(1.0) - vec4(j,
-  0.0, 0.0)` also hit it. `vec4(j, i, 0.0, 0.0)` and
-  `vec4(j, i, 0.0, 0.0) - vec4(1.0)` compile.
-- **Fix direction.** Add a `Leaf::IntWide` arm to `op`'s operand set-up that
-  makes the value as the root path at `:12315` does, if it is not there
-  yet. Check the result against `deqp_irindex2_op_val`.
+  `-vec4(j, i, 0.0, 0.0)` hit it too and compiles with the fix.
+- **Fix** (fix-irindex). `int_wide` (`nir_fs.rs:19432`) makes the value
+  (`S32_TO_F32` of each word, one `V2F32_TO_V2F16`); the colour's root path
+  (`:15283`) and a new `Leaf::IntWide` arm in `op`'s operand set-up
+  (`:19602`) both call it.
+- **What is left.** `deqp_irindex2_op_val` compiles and differs (10
+  `fs.fragment` words, Mesa's 12): Mesa subtracts at fp32, one lane at a
+  time, and narrows after (`S32_TO_F32 r0, u2.w0`, `FADD.f32 r0, u3.w0,
+  r0^.neg`, then `MKVEC.v2i16`); ours narrows the pair and subtracts at
+  fp16.
+
+### 5.9 The colour's copy is stale after `vectorize16` (`deqp_irindex4_u2_*`, `deqp_mixprec4_ge_vec4`; 2 cases as IrIndex)
+
+- **Site.** `src32` (`nir_fs.rs:15713`): `val[n]` of a one-lane 16-bit
+  `B2f` was `None`, read for a colour lane by `select_highp`. This is shape
+  U2 of `mali-deqp-irindex4.md`, and what stood behind
+  `deqp_mixprec4_ge_vec4` before lower-mixprec3 took that reference.
+- **Root cause.** `select_highp` copies the colour's four lanes into `c`
+  (`nir_fs.rs:17847`) before `vectorize16` runs (`:17919`). The pairing
+  folds two one-lane `B2f.16` (`float(b)`, `float(c)`) into one two-lane
+  node and rewrites the stores' sources to its halves, but `c` still named
+  the one-lane nodes left behind, which are dead and never get a value.
+  Only a `TEX_MULTI` shader and a loop unrolled by the array it reads
+  re-read the colour from the stores (`:17955-17959`).
+- **Minimal pair** (`v4`). The two shaders differ in the second boolean
+  lane:
+
+  ```glsl
+  varying vec4 m;
+  void main() { bool b = m.x > 0.0; bool c = m.y > 0.0; gl_FragColor = vec4(float(b), float(c), 0.0, 1.0); }  // was Defect(IrIndex) (src32's 16-bit val); compiles with the fix
+  void main() { bool b = m.x > 0.0;                     gl_FragColor = vec4(float(b), 0.0, 0.0, 1.0); }       // compiles
+  ```
+
+  5.4's minimal pair (`vec4(vec2(bvec2(v)), 0.0, 1.0)`) was this cause too
+  once its arm was there.
+- **Fix** (fix-irindex). `select_highp` notes the stores' sources before
+  `vectorize16` and, after it, moves each colour lane whose store moved to
+  the store's new source (`nir_fs.rs:17918-17930`); a lane the copy had
+  already changed otherwise is left alone. `deqp_irindex4_u2_not_bvec3`
+  and `_bvec4` are byte-equal (`FCMP_OR.v2f16.ge.f1 r0, 0x0, r0^, 0x0`, the
+  colour's words its halves), and so are `deqp_irdef_not_bvec{3,4}`.

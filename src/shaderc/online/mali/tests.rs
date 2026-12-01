@@ -2785,6 +2785,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
      * `ixor` row, `all(bvec == bvec)` and `int(bool)` the 16-bit equality
      * and the widened `b2i32` */
     srcs.extend([td!("deqp_intval_opfs_logical_xor.frag"), td!("deqp_intval_reslib_mixed_fs.frag")]);
+    /* `vec2(bvec2(v))`: the two-lane fp16 `b2f` (plan #402 fix-irindex;
+     * tests/mali_deqp_irindex.rs) */
+    srcs.push(td!("deqp_irindex_b2f16_pair.frag"));
     srcs
 }
 
