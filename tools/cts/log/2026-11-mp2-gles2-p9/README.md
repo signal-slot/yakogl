@@ -32,17 +32,17 @@ one built at origin/main `66fcaa3a` (tables above and below); the logs and the
 |---|---|---|---|
 | 1-5 | 0..114 | `66fcaa3a` (`66fcaa3a2c3ca8cc2aa0be19dbe43cd2e67ee35e`) | yes |
 | 6 | 115, 117..137 (22 logs) | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | yes |
-| 6 | 116 (the rerun of 2026-11-30) | `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | **no** |
+| 6 | 116 (the rerun of 2026-12-01) | `129b0f57f` (`129b0f57f1d06ff73ff7c9bcba531f90939d9f1e`) | yes |
 
-`3965f1fe7` is not an origin/main commit: it is the integration commit "cts: DK
-dEQP-GLES2 sweep slice 6 (shards 115..137) ..." (parent `d40203e6`, which is on
-origin/main) that carried the slice-6 logs, and the shard-116 rerun's runner ran
-from that checkout. It changes only the slice-6 logs and `times.tsv`; the image
-of that run is still the fresh `66fcaa3a` build (sha256 `a5d64b20...`; the runner
-line's `image sha256 b2a67664...` is the shard-list slot image). The
-other 22 slice-6 runs used a checkout at `14afa7748`, which is on origin/main.
-The logs name no image build other than `66fcaa3a`; whether the `14afa7748`
-and `3965f1fe7` checkouts also differ from `66fcaa3a` outside the runner was not checked.
+`129b0f57f` is the checkout the shard-116 rerun's runner ran from; it and
+`14afa7748` (the other 22 slice-6 runs) are ancestors of origin/main (checked
+with `git merge-base --is-ancestor <id> origin/main` against a fresh `git fetch`
+of main over HTTPS). The image of the rerun is a fresh `66fcaa3a` build
+(sha256 `7c5cd67f...`; the runner line's `image sha256 fd092d57...` is the
+shard-list slot image). The logs name no image build other than `66fcaa3a`
+(the image prints `sample: build tree=66fcaa3a2`); whether the `14afa7748` and
+`129b0f57f` checkouts also differ from `66fcaa3a` outside the runner was not
+checked.
 
 ## Slices
 
@@ -201,16 +201,23 @@ The serial tool returns each shard's capture whole (saved to a file when it is
 large), and the logs are that capture: the runner's output, then `console.txt`
 from `judge` over the capture from the Linux `reboot` line to the end of the
 read, with the redactions of step 4 and with non-ASCII bytes and CRs dropped.
-Every `deqp:` line is as the console printed it; nothing is written from totals.
+Every `deqp:` line is as the console printed it; nothing is written from totals
+(shard 116's log, below, is an excerpt of its capture).
 In shard 132 the serial line lost the `reboot: Restarting system` line and a few
 bytes after it; the capture there starts at `systemd-shutdown: Rebooting.`.
-Shard 116 was run again on 2026-11-30 (its first log had no `judge` verdict
-line): a fresh build at `66fcaa3a` (10,808,384 bytes, the same footprint,
-sha256 `a5d64b20213470b321c1926d4e2bb0cae713e236d64e541f69719c7bd920c338`),
+Shard 116 was run again on 2026-12-01 (its first log had no `judge` verdict
+line, and the rerun of 2026-11-30 was staged from a checkout that is not on
+origin/main): a fresh build at `66fcaa3a` (10,808,384 bytes, the same footprint,
+sha256 `7c5cd67f5453b1d7af9622684aecb3193b98f2932b64d498f7cea53664592e28`),
 hook installed before it and uninstalled after it (`install absent`). Its log
 carries a `# provenance:` and a `# console:` line, then the `judge` verdict
 `rc=4 verdict=failed ... row boot_verdict=complete result=record:APP ...
-console=external` and the console; it gave the same 33 Pass and 92 Fail.
+console=external` and the console; it gave the same 33 Pass and 92 Fail. The serial tool returns 16 KB a
+read, so this log keeps the TF-A, U-Boot and image start-up lines, every
+`Test case` / `deqp:` result line, the tally and the return to Linux, and
+leaves out the `cube-bind` diagnostics and the Linux shutdown and boot text
+(its `# console:` line says so); all 125 result lines were read on the
+console.
 
 - **2,769 cases, 2,769 with a result: 2,292 Pass, 447 Fail, 0 NotSupported, 30 QualityWarning.**
   All Fail and QualityWarning are `functional.texture.*`.
@@ -218,7 +225,7 @@ console=external` and the console; it gave the same 33 Pass and 92 Fail.
   `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, 0 accepted
   names that changed state, 0 mustpass names missing: all 17,144 cases have a result
   (15,717 Pass, 1,360 Fail, 34 NotSupported, 33 QualityWarning).
-- Times: image time 2.7 to 65.9 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
+- Times: image time 2.7 to 46.0 s (shard 116's rerun) except shard 117 at 413.3 s (68.9 % of the
   lifetime, back_after 474 s). `times.tsv` has the 23 rows.
 
 Build ids and provenance (the `build <id>` in each log's first runner line, which
@@ -228,8 +235,8 @@ is the checkout's commit at stage time; checked against origin/main fetched on
 | Build id | Shards | Subject | On origin/main |
 |---|---|---|---|
 | `14afa7748` (`14afa77484aa71bfba5ba4afaba1521e7c15278a`) | 115 and 117..137 (22 logs) | GL-on-mock pin: Mali blend shader words in the report-es2 build | yes, an ancestor of origin/main |
-| `3965f1fe7` (`3965f1fe7e3abe4566f20c96d90f959ee6709cfd`) | 116, the 2026-11-30 rerun only | cts: DK dEQP-GLES2 sweep slice 6 (shards 115..137): 2,292 Pass, 447 Fail, 30 QualityWarning, 0 without a result | **no**, not an ancestor of origin/main: a commit of the sweep's own topic branch |
+| `129b0f57f` (`129b0f57f1d06ff73ff7c9bcba531f90939d9f1e`) | 116, the 2026-12-01 rerun only | mali online: lower-train-3, glmark2 scene 10 clean and seven lowerings byte-equal to Mesa | yes, an ancestor of origin/main |
 
 Both ids are staging checkouts, not the image's source: the images are the
 `66fcaa3a` builds described above, as each log's provenance says, and
-`3965f1fe7` only labels the checkout the rerun was staged from.
+`129b0f57f` only labels the checkout the rerun was staged from.

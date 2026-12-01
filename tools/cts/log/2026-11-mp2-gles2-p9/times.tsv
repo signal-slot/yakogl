@@ -116,7 +116,7 @@ index	slice	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	
 113	5	125	12500	3772	600000	0.6	61	125	0	0	0	0	rc=0 verdict=done result=pass:deqp
 114	5	125	12500	3940	600000	0.7	46	125	0	0	0	0	rc=0 verdict=done result=pass:deqp
 115	6	125	12500	3824	600000	0.6	61	125	0	0	0	0	rc=0 verdict=done result=record:APP
-116	6	125	12500	65912	600000	11.0	122	33	92	0	0	0	rc=4 verdict=failed result=record:APP
+116	6	125	12500	46005	600000	7.7	102	33	92	0	0	0	rc=4 verdict=failed result=record:APP
 117	6	125	12500	413324	600000	68.9	474	0	125	0	0	0	rc=4 verdict=failed result=record:APP
 118	6	125	12500	20340	600000	3.4	62	8	103	0	14	0	rc=4 verdict=failed result=record:APP
 119	6	125	12500	35140	600000	5.9	83	0	109	0	16	0	rc=4 verdict=failed result=record:APP
