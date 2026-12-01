@@ -262,6 +262,7 @@ path_scopes() {
   # it decides which test targets the whole-suite rows build (cargo_test)
   tools/check_live_tests.py) echo all ;;
   tools/mali/*) echo mali ;;
+  tools/pvr-hwperf/*) echo tools ;;
   tools/osal/*) echo osal ;;
   driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
   driver/rust/* | driver/*) echo drivers ;;
