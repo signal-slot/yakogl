@@ -794,6 +794,15 @@ non-executable `ETNA_SHC`, a missing `glslangValidator`), a match, a mismatch
 that names its rows, a generator crash (exit 1, neither a pass nor a gap), the
 usage exit, and `bash -n` of the scripts.
 
+The three checks are also rows of `tools/check.sh` by name: `run vivante
+gate_st.sh hwdb` and `run vivante gate_st.sh golden` (Vivante scope) and
+`run vivante gate_st_table.sh` (Vivante and pvr scopes, the table's own).
+Without `MESA_ETNA_TREE` each is a gap line naming it; with one, a script's
+exit 2 is a gap too and exit 1 a failure. The pull request gate
+(`.github/workflows/gate.yml`, the project environment step) runs
+`mesa-etna-build.sh` under the layout before the rows, so its runners have
+the tree; on another host a gap there means "build the tree", as below.
+
 To get a Mesa 26.2.1 tree with `etna_shc` and the cs-golden drm-shim build:
 `tools/vivante/mesa-etna-build.sh [--tarball <mesa-26.2.1.tar.xz>] [<dir>]`.
 It checks the Mesa tarball and five Python sdists against pinned sha256, makes

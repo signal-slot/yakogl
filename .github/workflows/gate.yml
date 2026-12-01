@@ -249,10 +249,25 @@ jobs:
         # Every other entry is a tree a host is prepared with, never
         # built here. The LLVM directories go on PATH first: that build runs
         # clang and llvm-spirv.
+        #
+        # MESA_ETNA_TREE is not a deps.toml entry (tools/cts/deps-env.sh's
+        # header), so --build does not know it: tools/vivante/mesa-etna-build.sh
+        # makes the Mesa 26.2.1 etnaviv tree of check.sh's three ST Vivante
+        # rows (gate_st.sh hwdb, gate_st.sh golden, gate_st_table.sh; issues
+        # #7, #1281) under the layout, from the Mesa tarball PCO_SHC's entry
+        # keeps there when it has it. About 7 minutes, once per runner, and
+        # nothing while the tree's marker matches the checkout's inputs;
+        # bounded, so a stalled download fails the step. Without the tree the
+        # three rows are gaps and the gate red. deps-env.sh prints the
+        # variable below once the tree is complete.
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
           tools/cts/deps-env.sh --build MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS \
             PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU
+          etna=$(tools/cts/deps-env.sh --layout)
+          etna_tar=()
+          [ -f "$etna/downloads/mesa-26.2.1.tar.xz" ] && etna_tar=(--tarball "$etna/downloads/mesa-26.2.1.tar.xz")
+          timeout -k 60 5400 tools/vivante/mesa-etna-build.sh "${etna_tar[@]}" "$etna/mesa-etna-26.2.1"
           tools/cts/deps-env.sh --check
           tools/cts/deps-env.sh >> "$GITHUB_ENV"
           {
