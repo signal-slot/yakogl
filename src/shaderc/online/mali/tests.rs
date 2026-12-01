@@ -3026,17 +3026,25 @@ fn a_vertex_if_over_uniforms_is_byte_equal_to_mesa_26_2_1() {
 /// vsarith_psiz_if's other load and store order), a look-up under the `if`,
 /// a nested `if`. A varying lane one side leaves undefined
 /// (es100/partial_varying.vert) is the unwritten lane's gap.
+///
+/// An `if` that only a varying's store keeps is refused where Mesa compiles
+/// the vertex shader, for its program: alone it is the vertex shader of a
+/// fragment shader that reads no varying, whose link removes the store and
+/// with it the `if` (cfdead.rs; mod.rs `compile_lowered`), and the link
+/// with a fragment shader that reads the varying refuses it.
 #[test]
 fn vertex_ifs_no_reference_draws_are_refused() {
     assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_partial_varying.vert")), MaliError::VaryingForm);
+    assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_psiz_if.vert")), MaliError::ControlFlow);
+    let reads_v = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v; }";
     for src in [
-        td!("vsarith_psiz_if.vert"),
         "attribute vec4 p; uniform sampler2D s; uniform float u; varying vec4 v; void main(){ gl_Position = p; if (u > 0.0) v = texture2DLod(s, p.xy, 0.0); else v = p; }",
         "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { if (u > 1.0) v = p * 2.0; } }",
         /* nine operations on a side, past the peephole's eight */
         "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { float a = u + 1.0; a = a * u + 2.0; a = a * u + 3.0; a = a * u + 4.0; a = a * u + 5.0; v = vec4(a); } }",
     ] {
-        assert_eq!(gap(SHC_STAGE_VERTEX, src), MaliError::ControlFlow, "{src}");
+        assert!(compile_alone(SHC_STAGE_VERTEX, src).is_ok(), "{src}: alone, the refusal waits for the link");
+        assert!(try_compile_linked(src, reads_v).is_err(), "{src}: linked with a fragment shader that reads `v`");
     }
 }
 
@@ -5990,8 +5998,11 @@ fn the_femtovg_programs_byte_equal_to_the_shim_are_counted() {
 fn femtovg_filter_image_fits_the_tables() {
     use super::Table;
     for (name, use_) in [
-        ("filter_image", [214, 22, 1082, 1419, 946, 36, 41, 1, 0]),
-        ("filter_image_nodiscard", [210, 22, 1070, 1411, 936, 34, 41, 1, 0]),
+        /* 1081 NIR instructions since cfdead.rs takes an `if` of a
+         * constant condition before the walk (the program's words did not
+         * move: `the_femtovg_programs_byte_equal_to_the_shim_are_counted`) */
+        ("filter_image", [214, 22, 1081, 1419, 946, 36, 41, 1, 0]),
+        ("filter_image_nodiscard", [210, 22, 1069, 1411, 936, 34, 41, 1, 0]),
     ] {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
         let fs = std::fs::read_to_string(root.join(format!("fvg_{name}.frag"))).expect("the reference");

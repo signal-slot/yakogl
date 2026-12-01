@@ -2674,6 +2674,39 @@ impl<'s> Nir<'s> {
                 self.note_user(Prod::Identity);
                 return Ok(if a == Val::Const(F32_ONE) { b } else { a });
             }
+            /* `fadd(#a, fadd(b, #c))` is `fadd(fadd(a, c), b)`
+             * (nir_opt_algebraic.py:2410, inexact, no use count), the two
+             * constants folded: deqp_ctrlflow_vs_statement_side's `-11.5 +
+             * g - 6.75 * -1.25` is `FADD_IMM.f32 r0, r0^, #0xC0440000`
+             * (`g - 3.0625`, in a shader with a mediump varying:
+             * the sum's nodes are 32-bit ones). As the product's rule
+             * below, a sum that is not a plain float and exact arithmetic
+             * stay refused */
+            Alu::Fadd
+                if self.user
+                    && bits == 32
+                    && consts[..2].iter().any(|c| c.is_some())
+                    && (self.is_const_sum(a) || self.is_const_sum(b)) =>
+            {
+                if self.exact_build {
+                    return Err(MaliError::ArithConstant);
+                }
+                let (Some(k), p) = (if consts[0].is_some() { (consts[0], b) } else { (consts[1], a) }) else {
+                    return Err(MaliError::ArithConstant);
+                };
+                let Val::Lane(n, _) = p else { return Err(MaliError::ArithConstant) };
+                let nd = self.nodes[n as usize];
+                let (c, x) = match (nd.src[0], nd.src[1]) {
+                    (Val::Const(c), x) | (x, Val::Const(c)) if !matches!(x, Val::Const(_)) => (c, x),
+                    _ => return Err(MaliError::ArithConstant),
+                };
+                let r = f32::from_bits(k) + f32::from_bits(c);
+                if !plain(r.to_bits()) {
+                    return Err(MaliError::ArithConstant);
+                }
+                self.note_user(Prod::Folded);
+                return self.alu(Alu::Fadd, Val::Const(r.to_bits()), x, Val::Undef);
+            }
             /* `fadd(fmul(a, b), fmul(a, c))` is `fmul(a, fadd(b, c))`
              * (nir_opt_algebraic.py:246, the distributive law, a commutative
              * match on both products, no use count): the shared factor
@@ -2897,6 +2930,20 @@ impl<'s> Nir<'s> {
             Val::Lane(n, _) => {
                 let nd = self.nodes[n as usize];
                 nd.kind == Kind::Alu(Alu::Fmul) && nd.src[..2].iter().any(|v| matches!(v, Val::Const(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// `v` is a 32-bit scalar sum with a constant.
+    fn is_const_sum(&self, v: Val) -> bool {
+        match v {
+            Val::Lane(n, _) => {
+                let nd = self.nodes[n as usize];
+                nd.kind == Kind::Alu(Alu::Fadd)
+                    && nd.bits == 32
+                    && nd.width == 1
+                    && nd.src[..2].iter().any(|v| matches!(v, Val::Const(_)))
             }
             _ => false,
         }
@@ -6284,7 +6331,7 @@ fn vs_const_cond(m: &Module<'_>, cond: ir::Src) -> Option<bool> {
 /// lanes (deqp_constrnd_int_bits_vs's `const bool l = int(1) * 1 ==
 /// int(int(1.0))`, which Mesa's GLSL front end makes a constant). `None`
 /// for anything else.
-fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> Option<u32> {
+pub(super) fn ir_const_lane(m: &Module<'_>, v: ir::ValueId, l: usize, depth: u32) -> Option<u32> {
     match m.def(v)? {
         IrOp::ConstF32(c) => c.get(l).copied(),
         IrOp::ConstI32(c) => c.get(l).map(|&x| x as u32),
