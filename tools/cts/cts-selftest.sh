@@ -236,12 +236,12 @@ fi
 
 # 20c. tools/cts/t6-deqp-run-selftest.sh: t6-deqp-images.sh --run, the
 # NanoPC-T6 whole-tree runner, on a fake console (canned board lines through
-# t6-console-pty.py's pty) and a fake board.sh: T6_HAND or --unattended
-# required, the console from T6_CONSOLE_CMD or the lease's variables (never
+# t6-console-pty.py's pty) and a fake board.sh: unattended by default (T6_HAND
+# the legacy attended mode), the console from T6_CONSOLE_CMD or the lease's variables (never
 # printed), an unattended hang stopping the tree with INCOMPLETE.txt (row,
 # reason, rows left, resume command), the resume, a busy console named. Its
 # count is pinned like images-selftest's.
-T6_RUN_SELFTEST_CHECKS=22
+T6_RUN_SELFTEST_CHECKS=25
 echo
 echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
 t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
@@ -251,6 +251,25 @@ if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -eq "$T6_RUN_SELFTEST_CHECKS" ]; then
     ok "t6-deqp-run-selftest.sh: $t6r_ok checks passed"
 else
     bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok of $T6_RUN_SELFTEST_CHECKS ok; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
+fi
+
+# 20d. tools/cts/t6-console-row-selftest.sh: the unattended T6 tree run's
+# console handling without a board: t6-console-row.py on synthetic console
+# transcripts (pass, a cut pass, reset by a WDT0 feed stop, a fatal error or
+# U-Boot starting again, hang, running and the row timeout, noboot), then
+# t6-deqp-images.sh --run with no T6_HAND over a fake board.sh whose rows pass,
+# reset and never end: the row timeout stops the stuck row (rc 5, the console
+# kept, recorded incomplete), console-rows.tsv, the resume. Count pinned.
+T6_ROW_SELFTEST_CHECKS=19
+echo
+echo "== 20d. t6-console-row-selftest.sh: the T6 unattended run's console parse (pass, reset, timeout)"
+t6c_out=$(bash "$HERE/t6-console-row-selftest.sh" 2>&1)
+t6c_rc=$?
+t6c_ok=$(printf '%s\n' "$t6c_out" | grep -c '^ok ')
+if [ "$t6c_rc" -eq 0 ] && [ "$t6c_ok" -eq "$T6_ROW_SELFTEST_CHECKS" ]; then
+    ok "t6-console-row-selftest.sh: $t6c_ok checks passed"
+else
+    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok of $T6_ROW_SELFTEST_CHECKS ok; $(printf '%s\n' "$t6c_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # ---- 21: cts-summary.py --by-message tallies failures by their detail -------

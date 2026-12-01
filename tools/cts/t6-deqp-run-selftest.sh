@@ -17,14 +17,17 @@
 # row, rc 5 and a stop for the row named in FAKE_HANG (the board not back),
 # rc 3 for the row named in FAKE_BUSY (the runner's "busy" refusal),
 # nanopc-t6.sh --go's T6_HAND rule and its stty on T6_UART. Also t6-console-pty.py --self-test.
-# Checks: the console reaches the row records, T6_HAND or --unattended is
-# required (unattended, the runner gets a T6_HAND that names nobody), the
+# Checks: the console reaches the row records, the run is unattended by
+# default with neither T6_HAND nor --unattended (the runner gets a T6_HAND
+# that names nobody; T6_HAND is the legacy attended mode), the
 # pty takes the runner's stty, the unattended hang stops the tree with INCOMPLETE.txt (the row,
 # the reason, the rows left, the resume command), the resume runs only the
 # rows left and the hung row stays incomplete, a busy console is named, the
 # lease's console variables become an rfc2217:// BOARD_UART whose value is
-# never printed, and --help names the console and unattended options.
-# cts-selftest.sh runs it (check 20c). No network, no board, about 15 s.
+# never printed, each row's console-row.txt and the tree's console-rows.tsv,
+# and --help names the console and unattended options. The console parse
+# and the row timeout have their own self-test, t6-console-row-selftest.sh.
+# cts-selftest.sh runs it (check 20c). No network, no board, about 20 s.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/t6-deqp-images.sh
@@ -39,7 +42,8 @@ fail=0 n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
 bad() { n=$((n + 1)); echo "FAIL $1"; fail=1; }
 chk() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
-unset T6_HAND T6_UNATTENDED T6_UART BOARD_UART T6_CONSOLE_CMD T6_SCREEN BOARD_SCREEN \
+export T6_POLL_S=1
+unset T6_RECORDS T6_ROW_TIMEOUT T6_HAND T6_UNATTENDED T6_UART BOARD_UART T6_CONSOLE_CMD T6_SCREEN BOARD_SCREEN \
 	RESOURCE_NANOPC_T6_SSH RESOURCE_NANOPC_T6_CONSOLE_HOST RESOURCE_NANOPC_T6_CONSOLE_PORT \
 	RESOURCE_SERIAL_NANOPC_T6_HOST RESOURCE_SERIAL_NANOPC_T6_PORT T6_CONSOLE_LEASE
 
@@ -135,23 +139,36 @@ h=$(run "$S" --help 2>&1)
 chk "--help names --run, --unattended, T6_HAND, T6_CONSOLE_CMD, BOARD_UART and the lease's console variables" \
 	'for w in "--run" "--unattended" "T6_UNATTENDED=1" "T6_HAND" "T6_CONSOLE_CMD" "BOARD_UART" "RESOURCE_NANOPC_T6_CONSOLE" "INCOMPLETE.txt"; do grep -qF -- "$w" <<<"$h" || exit 1; done'
 
-# 2. neither T6_HAND nor --unattended: exit 2, the board untouched
-out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
-chk "no T6_HAND and no --unattended: exit 2 naming both, board.sh not started (rc $rc)" \
-	'[ $rc = 2 ] && grep -qF "T6_HAND=<name>" <<<"$out" && grep -qF -- "--unattended" <<<"$out" && [ ! -e "$FAKE_LOG.env" ]'
+# 2. neither T6_HAND nor --unattended: unattended, the default (a dry run);
+# T6_UNATTENDED=0 without T6_HAND asks for a hand: exit 2
+out=$(BOARD_UART=/dev/null run "$S" --run --dry-run "$T" "$W/img" "$R" 2>&1); rc=$?
+chk "no T6_HAND and no --unattended: unattended by default, board.sh gets the T6_HAND naming nobody (rc $rc)" \
+	'[ $rc = 0 ] && grep -qF "unattended: nobody at the power switch" <<<"$out" && grep -qF "T6_HAND=nobody T6_UNATTENDED=1" "$FAKE_LOG.env" && [ ! -e "$R" ]'
+rm -f "$FAKE_LOG.env" "$FAKE_LOG.hand" "$FAKE_LOG.uart"
+out=$(T6_UNATTENDED=0 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
+chk "T6_UNATTENDED=0 and no T6_HAND: exit 2 naming T6_HAND, board.sh not started (rc $rc)" \
+	'[ $rc = 2 ] && grep -qF "T6_HAND=<name>" <<<"$out" && [ ! -e "$FAKE_LOG.env" ]'
 
 # 3. no console at all: exit 2
-out=$(run "$S" --run --unattended "$T" "$W/img" "$R" 2>&1); rc=$?
+out=$(run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
 chk "no console (no T6_CONSOLE_CMD, T6_UART, BOARD_UART or lease variables): exit 2 (rc $rc)" \
 	'[ $rc = 2 ] && grep -qF "no console" <<<"$out"'
 
-# 4. a record directory inside a checkout is refused
-out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --unattended "$T" "$W/img" "$HERE/t6run-rec" 2>&1); rc=$?
+# 4. a record directory inside a checkout is refused, unless the checkout
+# ignores it (records/, the default records/nanopc-t6)
+out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$HERE/t6run-rec" 2>&1); rc=$?
 chk "a record directory inside the checkout is refused, exit 2 (rc $rc)" \
 	'[ $rc = 2 ] && grep -qF "inside a git checkout" <<<"$out" && [ ! -e "$HERE/t6run-rec" ]'
+if git -C "$HERE" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+	out=$(BOARD_UART=/dev/null run "$S" --run --dry-run "$T" "$W/img" 2>&1); rc=$?
+	chk "no <out-dir>: records/nanopc-t6 of the checkout (gitignored), accepted; the dry run makes nothing (rc $rc)" \
+		'[ $rc = 0 ] && grep -qF "nanopc-t6 tree $T $(cd "$HERE/../.." && pwd)/records/nanopc-t6" <<<"$out"'
+else
+	ok "no <out-dir>: records/nanopc-t6 (not checked: no git checkout around the script)"
+fi
 
 # 5. unattended, the fake console through the pty, R2 hangs
-out=$(FAKE_HANG=R2 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --unattended "$T" "$W/img" "$R" 2>&1); rc=$?
+out=$(FAKE_HANG=R2 T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
 r1=$(ls -d "$R"/*-R1-*/ 2>/dev/null | head -1)
 chk "unattended: board.sh got T6_UNATTENDED=1, T6_HAND naming nobody at the switch, the console as a pty via T6_CONSOLE_CMD" \
 	'grep -qx "fake board.sh: BOARD_HOST=set BOARD_UART=/dev/pts/[0-9]* T6_HAND=nobody T6_UNATTENDED=1 via=T6_CONSOLE_CMD" "$FAKE_LOG.env"'
@@ -165,14 +182,14 @@ inc=$(cat "$R/INCOMPLETE.txt" 2>/dev/null)
 chk "INCOMPLETE.txt: stopped at R2 rc 5, hang or reset, unattended" \
 	'grep -qF "stopped: rc 5 at R2 (rc=5): hang or reset" <<<"$inc" && grep -qF "unattended: nobody at the power switch" <<<"$inc"'
 chk "INCOMPLETE.txt: R2 listed incomplete with its run directory, R3 left, the resume command" \
-	'grep -qE "^  R2 $R/[0-9]{8}-[0-9]{4}-R2-[0-9a-f]{8}$" <<<"$inc" && grep -qx "left (no finished run): 1: R3" <<<"$inc" && grep -qxF "resume: $S --run --unattended $T $W/img $R" <<<"$inc"'
+	'grep -qE "^  R2 $R/[0-9]{8}-[0-9]{4}-R2-[0-9a-f]{8}$" <<<"$inc" && grep -qx "left (no finished run): 1: R3" <<<"$inc" && grep -qxF "resume: $S --run $T $W/img $R" <<<"$inc"'
 chk "the stop's lines are printed too, and board.sh's lines are kept in run-<date>.log" \
 	'grep -qF "t6-deqp-images: --run: left (no finished run): 1: R3" <<<"$out" && grep -qF "=== R2 rc=5" "$R"/run-*.log'
 chk "the console command's text is not printed" '! grep -qF "$W/console.sh" <<<"$out"'
 
 # 6. the resume: only R3 runs, the tree ends, R2 stays incomplete
 : > "$FAKE_LOG.rows"
-out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --unattended "$T" "$W/img" "$R" 2>&1); rc=$?
+out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
 inc=$(cat "$R/INCOMPLETE.txt" 2>/dev/null)
 chk "the resume runs only R3 and ends (rc $rc)" \
 	'[ $rc = 0 ] && [ "$(cat "$FAKE_LOG.rows" | paste -sd" ")" = "R3" ] && grep -qF "R1: finished run, skipped" <<<"$out"'
@@ -182,9 +199,11 @@ chk "after the resume INCOMPLETE.txt keeps R2 as incomplete, nothing left" \
 # 7. the hung row moved aside: the next resume runs it, the tree is complete
 mkdir -p "$W/aside" && mv "$R"/*-R2-* "$W/aside"/
 : > "$FAKE_LOG.rows"
-out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --unattended "$T" "$W/img" "$R" 2>&1); rc=$?
+out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
 chk "with R2's directory moved out, R2 runs again and the tree is complete: INCOMPLETE.txt removed (rc $rc)" \
 	'[ $rc = 0 ] && [ "$(cat "$FAKE_LOG.rows" | paste -sd" ")" = "R2" ] && [ ! -e "$R/INCOMPLETE.txt" ] && grep -qF "the tree is complete" <<<"$out"'
+chk "each row's console read: console-rows.tsv has R1 R2 R3 done, the count line printed" \
+	'[ "$(cut -f1,2 "$R/console-rows.tsv" | tail -n +2 | paste -sd" ")" = "R1	done R2	done R3	done" ] && grep -qF "console: 3 of 3 rows: done 3, reset 0, hang 0, noboot 0, not run 0" <<<"$out" && [ -f "$r1/console-row.txt" ]'
 
 # 8. the lease's console variables: rfc2217://, the value never printed; a busy adapter named
 R2D=$W/rec2
@@ -196,10 +215,10 @@ chk "the lease's RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT become BOARD_UART=rfc2217
 chk "attended: the caller's T6_HAND passed on unchanged, the source named by variable name only, no host or port printed" \
 	'grep -qF "T6_HAND=set" "$FAKE_LOG.env" && [ "$(cat "$FAKE_LOG.hand")" = selftest ] && grep -qF "RESOURCE_NANOPC_T6_CONSOLE_HOST and RESOURCE_NANOPC_T6_CONSOLE_PORT" <<<"$out" && ! grep -qE "console-host-7c4e|port-7c4e" <<<"$out" "$R2D/INCOMPLETE.txt"'
 chk "a busy console stops the tree (rc 3) and INCOMPLETE.txt says the adapter's slot is held (rc $rc)" \
-	'[ $rc = 3 ] && grep -qF "the console is busy: the adapter'"'"'s one client slot is held" "$R2D/INCOMPLETE.txt" && grep -qx "left (no finished run): 3: R1 R2 R3" "$R2D/INCOMPLETE.txt" && grep -qxF "resume: $S --run $T $W/img $R2D" "$R2D/INCOMPLETE.txt"'
+	'[ $rc = 3 ] && grep -qF "the console is busy: the adapter'"'"'s one client slot is held" "$R2D/INCOMPLETE.txt" && grep -qx "left (no finished run): 3: R1 R2 R3" "$R2D/INCOMPLETE.txt" && grep -qxF "resume: T6_HAND=<name> $S --run $T $W/img $R2D" "$R2D/INCOMPLETE.txt"'
 
 # 9. the board from the lease; --dry-run passes board.sh's --dry-run
-out=$(run env -u BOARD_HOST RESOURCE_NANOPC_T6_SSH=root@lease-host-7c4e.invalid BOARD_UART=/dev/null T6_UNATTENDED=1 \
+out=$(run env -u BOARD_HOST RESOURCE_NANOPC_T6_SSH=root@lease-host-7c4e.invalid BOARD_UART=/dev/null \
 	"$S" --run --dry-run "$T" "$W/img" "$W/rec3" 2>&1); rc=$?
 chk "BOARD_HOST from RESOURCE_NANOPC_T6_SSH (not printed), --dry-run reaches board.sh's --dry-run, nothing made (rc $rc)" \
 	'[ $rc = 0 ] && grep -qF "DRY host\$ tree" <<<"$out" && grep -qF "BOARD_HOST=set" "$FAKE_LOG.env" && ! grep -qF lease-host-7c4e <<<"$out" && [ ! -e "$W/rec3" ]'
