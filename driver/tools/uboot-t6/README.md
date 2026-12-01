@@ -278,6 +278,18 @@ used on 2026-11-30 (`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`).
 This section and "The lease console route (`check`, `judge`)" below
 describe the tools it calls.
 
+Two of its steps differ from the wrappers. Step 3 stops autoboot
+without racing `bootdelay` 1 s. One tool-call block waits for U-Boot
+proper's `Core: ... uclasses` line, then writes ctrl-u three times.
+U-Boot keeps such a key in the UART FIFO after its last serial probe,
+and `abortboot_single_key` takes it before the countdown starts. The
+ctrl-u left over erases nothing at the empty prompt. The U-Boot source
+lines are in lease-route.md step 3. Step 4a is the recovery when the
+stream stops after a large answer (issue #11874): write nothing and no
+CR, reattach through the lease once, then send one ctrl-c to see a fresh
+`=> `. Type `reset` only when the decision tool prints it; otherwise the
+board needs a person. A missed autoboot (code 4) is retried once.
+
 On the farm the lease's console server holds the adapter's one client slot,
 so `--go` cannot open the UART: the agent types through the lease's serial
 tools instead, and `prompt-reads.py` still decides every byte typed. Save the

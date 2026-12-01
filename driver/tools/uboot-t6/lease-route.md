@@ -62,8 +62,9 @@ python3 -I -c 'import sys,zlib;print("%08x"%zlib.crc32(open(sys.argv[1],"rb").re
 - Only `/boot/yakogl` is staged, and only through `stage.sh`. Never write
   the eMMC's loader or boot area.
 - The only U-Boot commands typed are the ones `prompt-reads.py next` or
-  `prompt-go.py check` prints, plus the one space that stops autoboot and
-  ctrl-c to drop a mistyped line. Never type `setenv`, `saveenv`,
+  `prompt-go.py check` prints, plus the three ctrl-u that stop autoboot
+  (step 3) and ctrl-c to drop a mistyped line or to see whether U-Boot
+  still answers after a stall (step 4a). Never type `setenv`, `saveenv`,
   `bootcmd` or any environment change. U-Boot's own variables (such as
   `filesize`, which `ext4size` sets) are only read. Never type a command
   from memory. Never send `serial_send_break`.
@@ -139,36 +140,116 @@ wait for the image. If the dry run refuses (exit 3), do not run the image.
 3. `ssh "$BOARD_HOST" systemctl reboot`. This is the command `prompt-lib.sh`
    uses. The ssh connection drops; that is expected.
 
-Write nothing to the line between the reboot and U-Boot's autoboot line.
-Armbian logs root in on this UART, so a byte written there could reach a
-root shell.
+Write nothing to the line between the reboot and step 3's block, and in
+that block nothing but ctrl-u (0x15). Armbian logs root in on this UART, so
+a byte written there could reach a root shell; ctrl-u is the one key that
+is harmless wherever it lands (step 3, "Why ctrl-u").
 
 ### 3. Stop autoboot
 
-1. `serial_expect` with pattern `Hit any key to stop autoboot`, `since`
-   `<start>`. Its cap is 120 s; loop it with `since` at the last
-   `next_offset`, for up to 240 s in all (the wrappers' `boot_wait`).
-2. As soon as it matches, `serial_write` one space with `newline:"none"`.
-   U-Boot's `bootdelay` is 1 s, so make this the very next call, with no
-   other call in between, **in the same tool-call block** as the
-   `serial_expect` of step 3.1: the lease runs one block's calls in order,
-   so the write goes out as soon as the expect returns. A write in the
-   next model turn comes too late. Session uboot-s1d (2026-11-30) missed
-   autoboot that way twice: once after the autoboot line, and once after
-   U-Boot proper's banner, about 500 console bytes earlier. The one-block
-   form stopped autoboot (`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`).
-   If the expect times out, the space is still written. By then Linux
-   has booted and one space with no CR does nothing at its shell.
+U-Boot's `bootdelay` is 1 s (section 4 of the hand-over note) and is never
+changed. One model turn is longer than that, so the key must not wait for
+the autoboot line. It is sent once U-Boot proper has set up its console
+after relocation, and U-Boot keeps it in the UART until it looks for a key.
+
+1. Right after step 2.3, send one tool-call block of exactly these four
+   calls, in this order and with nothing between them:
+
+   | # | Call | Arguments |
+   |---|---|---|
+   | a | `serial_expect` | pattern `uclasses`, `since` `<start>`, the 120 s cap |
+   | b | `serial_write` | `^U` with `escape`, `newline:"none"` |
+   | c | `serial_write` | `^U` with `escape`, `newline:"none"` |
+   | d | `serial_write` | `^U` with `escape`, `newline:"none"` |
+
+   The lease runs one block's calls in order, so b goes out as soon as a
+   returns (checked at Armbian's root shell in uboot-s1d, record
+   `20261130-184632-t6-uboot-reads`). `uclasses` is in U-Boot proper's
+   `Core:  <n> devices, <m> uclasses, devicetree: ...` line. SPL, TF-A
+   and Linux do not print that word. Write `^U` in the same escape form
+   as step 4.4.4's `^C`. If the lease does not take `^U` as the one byte
+   0x15, do not send another key in its place: stop and report it (a
+   space or any printable key left over would stand before the first
+   command's echo).
+2. If a timed out (no `uclasses` within its 120 s), b to d went out anyway,
+   and that is harmless (below). Send the same block again with `since` at
+   a's `next_offset`. Stop after 240 s in all (the wrappers' `boot_wait`).
+3. Then `serial_expect` with pattern `=> `, `since` at a's match offset
+   (or a's `next_offset`), and read on as in step 4.1.
+4. Note in `<rec>/record.txt` the stream offsets of the `uclasses` match,
+   of the autoboot line and of the prompt or of `Starting kernel`. They
+   show how much of the window the block used.
+
+Why this works: these are U-Boot v2026.07's lines (upstream tag
+`v2026.07`, commit ece349ade297; the board runs `U-Boot
+2026.07_armbian`, whose `Hit any key to stop autoboot: %d` line is
+upstream's unkeyed form). Armbian's own U-Boot patches were not read.
+
+- `common/board_r.c:659-661`: in `init_sequence_r`, `serial_initialize`
+  (the console UART probed again after relocation) runs right before
+  `dm_announce`, which prints the `Core: ... uclasses` line
+  (`common/board_r.c:552`). So a byte sent after `uclasses` is seen
+  reaches the UART after its last probe.
+- `drivers/serial/ns16550.c:217-249` with `include/ns16550.h:154-156`:
+  the probe (`ns16550_serial_probe`, `ns16550.c:520`) calls
+  `ns16550_init`, which writes FCR with `UART_FCR_RXSR`, the receive FIFO
+  reset. Bytes that arrive before that probe (in SPL, TF-A, or U-Boot
+  before relocation) are dropped, not kept. The T6's UART2 is
+  `snps,dw-apb-uart` (`ns16550.c:601`), with a 64-byte receive FIFO.
+- `common/autoboot.c:376-390`, `abortboot_single_key`: it prints
+  `Hit any key to stop autoboot: %d` (`print_boot_delay`, line 373), then
+  checks `tstc()` **before** the countdown. A key already waiting is
+  consumed by `getchar()` and stops autoboot at once. The countdown loop
+  (lines 392-411) only adds the 1 s. Nothing flushes input on this path:
+  `console_flush_stdin` runs only on the keyed path with
+  `CONFIG_AUTOBOOT_FLUSH_STDIN` (lines 342-348). The board's line is the
+  unkeyed one; the keyed path prints `CONFIG_AUTOBOOT_PROMPT`, by default
+  `Autoboot in %d seconds` (`boot/Kconfig:1600-1602`).
+- Between the probe and `abortboot`, only `ctrlc()`
+  (`common/console.c:901`) would eat a byte, and it treats anything other
+  than 0x03 as nothing. No `ctrlc()` call was found in the MMC, env,
+  driver-core, serial, clock, pinctrl, power or ethernet code that runs
+  in between. The three writes cover a byte lost anyway.
+
+So the window runs from the `Core:` line to the end of the 1 s countdown:
+MMC, environment, console and network set-up, plus `bootdelay`. Before
+this, the key had to land within the countdown alone, after the autoboot
+line. Session uboot-s1d (2026-11-30) missed that twice by one model turn,
+the first time waiting on U-Boot proper's banner. That banner is printed
+before relocation, so a key sent then is lost to the FIFO reset. Try 2
+then made it with the expect and the write in one block
+(`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`).
+
+Why ctrl-u: `abortboot_single_key` takes any key and consumes only one.
+The other two stay in the FIFO and reach U-Boot's command line. There
+ctrl-u erases the line: `cread_line_process_ch`
+(`common/cli_readline.c:354-358`, `BEGINNING_OF_LINE` and
+`ERASE_TO_EOL`, lines 205-219) prints nothing on an empty line, and so
+does the editing-off reader (`cli_readline.c:585-592`). With
+`CONFIG_CMDLINE_FLUSH_STDIN`, `cli_loop` drops them instead
+(`common/cli.c:299-300`). Either way the console shows `=> ` with
+nothing after it, so the first command's echo check (step 4.4) still
+holds. A space would stand before that echo; ctrl-c would print
+`<INTERRUPT>` lines that `prompt-go.py check` reads as commands outside
+the route. If a timed-out expect sends ctrl-u early, it reaches Linux's
+tty or shell (line kill, nothing runs without a CR). SPL and TF-A do not
+read the console, and the FIFO reset drops it before U-Boot proper.
 
 Results:
 
-- No autoboot line within 240 s: nothing was written. That is run's exit
-  12. Check the boot_id (step 5.2) and report.
-- U-Boot's prompt `=> ` follows: go on to step 4.
-- Linux boots instead (`Starting kernel`, no prompt): that is run's exit 4.
-  Write nothing more. Wait for Linux as in step 5, then unstage (step 7),
-  stage again (step 1) and retry the run from step 2 **at most once**. A
-  second miss stops the session; report it.
+- No `uclasses` and no autoboot line within 240 s: that is run's exit 12.
+  Only ctrl-u went out. Check the boot_id (step 5.2) and report.
+- `=> ` follows `Hit any key to stop autoboot: 0` with nothing after it:
+  go on to step 4.
+- `=> ` with any bytes after it before the first command: type nothing.
+  Ask the decision tool (step 4.2 and 4.3); it decides what comes next.
+- Linux boots instead (`Starting kernel` or `bootflow` lines, no prompt):
+  that is run's exit 4. Write nothing more. Wait for Linux as in step 5,
+  then unstage (step 7), stage again (step 1) and retry the run from
+  step 2 **at most once**, with this same block. A second miss stops the
+  session. Report both runs' offsets (3.4) and the farm need of the
+  report's "expect-and-write" issue: a lease call that writes a byte
+  on a pattern, without a model turn between them.
 
 ### 4. Type the plan one command at a time
 
@@ -245,6 +326,66 @@ Repeat until the decision tool prints `go`, `reset` or nothing to type:
 A go run ends this step with `go 0x10000000`, or with `reset` after an
 answer differed (code 8) or a line was dropped (4.4.4). A reads run ends
 with `reset`.
+
+If step 4.1's reads stop bringing bytes while U-Boot answers a command,
+go to step 4a. Do not type on.
+
+### 4a. The stream stops after a large answer (issue #11874)
+
+The network serial adapter can stop passing bytes after a large burst. In
+uboot-s1d it happened after `dm tree` (844 devices): no byte came for 15
+minutes, while the adapter still answered `busy` (the lease held its
+slot). A new connection to the adapter works again (README, "When the
+UART stream stops"). The bytes sent during the stall are lost. The
+prompt-reads plan therefore reads the `md.l` words first and puts the
+large-output commands last, bounded (item reads-order-stall): a stall
+then costs only the answer it hit.
+
+A stall means: the last command's CR was sent, no fresh `=> ` came, and
+`serial_read` from the last `next_offset` returns no new byte for 60 s.
+At 1500000 baud even `dm tree`'s answer takes well under a second.
+
+1. Write nothing. Do not send CR: an empty line at U-Boot's prompt runs the
+   last command again (`md.l`, or the large answer that stalled). Do not
+   send `reset`, and never cut power or reset the board.
+2. `serial_status`: note the offset and what it says about the
+   connection. Save it under `<raw>` like a read.
+3. Reattach once: make the lease open a new connection to the adapter,
+   if its tools can do that without giving up the lease (for example
+   when `serial_status` shows the connection closed and the lease
+   reconnects). Never connect to the adapter yourself and never start
+   anything on a farm node. If the lease's tools cannot reattach, the
+   board needs a person: stop here and report it, with the farm need of
+   the report's "lease reattach" issue.
+4. After the reattach, `serial_status` again: its offset is `<re>`. Save
+   every later read under `<raw>/reattach/`, not `<raw>`, so the gap
+   never enters a transcript. `serial_read` from `<re>` for 10 s.
+5. Send one ctrl-c (`^C` with `escape`, `newline:"none"`), the key of
+   step 4.4.4, and `serial_expect` `=> ` from `<re>`, 30 s. At U-Boot's
+   prompt it prints `<INTERRUPT>` and a fresh `=> `.
+   - No fresh `=> `: the board's state is unknown. It needs a person; stop.
+   - A fresh `=> `: U-Boot still answers. Make the transcript from the
+     reads before the stall only (`<raw>/*.json`, which run without a gap
+     up to the stall) and keep the run's record (step 6).
+6. Ending the run after a fresh `=> `:
+   - A reads run: whatever reads-order-stall's `prompt-reads.py` says.
+     If `prompt-reads.py next` on the pre-stall transcript prints
+     `reset`, type it as step 4.4 does (the echo check), then go to
+     step 5. If it prints no command, the board needs a person.
+   - A go run before `go`: `prompt-go.py check` on the pre-stall
+     transcript decides in the same way; type only `reset`, and only
+     when it prints `reset`.
+   - After `go` or `reset` nothing is ever written (step 5). A stall
+     there only means the UART stream is gone. Linux back is judged by
+     the boot_id over ssh (step 5.2).
+7. In `<rec>/record.txt`, write by hand: the command that stalled, the
+   offset of its CR, the stall's length, the reattach and `<re>`, the
+   ctrl-c, what was typed after it, and the boot_id outcome (new or
+   not, never the value). The session stops after this run, like any
+   failure. Undo the staging (step 7) only if Linux is back.
+
+A second stall in the same run is not reattached again: stop and report,
+board as it is.
 
 ### 5. After `go` or `reset`, write nothing more
 
@@ -354,16 +495,17 @@ agent reaches by these steps. Each has one meaning, as in `README.md`
 | Code | Meaning | Next |
 |---|---|---|
 | 0 | the plan done or verdict PASS, Armbian back | next image |
-| 4 | autoboot missed, Linux booted | step 7, retry once |
+| 4 | autoboot missed, Linux booted | step 7, retry once (step 3); a second 4 stops the session |
 | 5 | stopped at the U-Boot prompt (echo never matched 3 times, no answer, prompt lost) | needs a person |
 | 5, Linux back | a go run whose dropped line was followed by `reset` (step 4.4.4), new boot_id | stop the session, step 7 |
+| 5, stall | the stream stopped (step 4a); `record.txt` says whether `reset` was typed after the reattach and whether Linux is back | Linux back: stop the session, step 7; otherwise needs a person |
 | 6 | an answer differed or reset entered, no sign of Linux | needs a person |
 | 7 | a command made U-Boot leave the prompt and start Linux | stop the session, step 7 |
 | 8 | an answer differed: no `go`, `reset` entered, Armbian back | stop the session, step 7 |
 | 9 | `go` not answered (no `## Starting application`) | needs a person unless Linux is back |
 | 10 | the image started, no sign of Linux | needs a person |
 | 11 | verdict FAIL, Armbian back | record the cause; a dEQP row goes on, otherwise stop |
-| 12 | no autoboot line, nothing written | stop, report |
+| 12 | no autoboot line; nothing but step 3's ctrl-u written | stop, report |
 
 The wrappers' 1, 2, 3, 40 and 41 do not occur here: their checks are
 steps 0, 1 and 5.2.
@@ -377,6 +519,9 @@ The board needs a person when:
 - Linux is not back within step 5's wait (no login, no new boot_id);
 - a lease tool fails, `t6-lease-transcript.py` exits 3 or 4 while the
   board is at the prompt, or an echo fails 3 times;
+- the stream stopped (step 4a) and the lease could not reattach, no
+  fresh `=> ` answered the ctrl-c, the decision tool printed no `reset`,
+  or it stopped a second time;
 - the board answers something the tools did not foresee while it is
   outside Linux.
 
