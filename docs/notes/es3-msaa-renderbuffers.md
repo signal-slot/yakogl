@@ -641,6 +641,71 @@ forbid pixels and say nothing about the 4x draw. (h)'s first table was read
 on `ec4237fc`, before `v3d-msaa-fbo`; its vivante and powervr columns are
 this rerun's counts, its v3d column is replaced by the v3d table above.
 
+### (d4) HOST-ONLY rerun 2 with `msaa-fbo` on `e95dff970` (2026-12-01)
+
+**HOST-ONLY: the linux OSAL keeps the command stream and every read-back is
+black, so a Fail with `Image comparison failed` or a black-image message is a
+pixel comparison on a black read-back, not a verdict. The moves that mean
+something are an API error turning into a later status, NotSupported, and a
+log line.** Not a board result: nothing here belongs in `tools/cts/RESULTS.md`.
+(d1) and (d2) above stay as `deqp-rerun` recorded them.
+
+- yakogl commit `e95dff970` (`e95dff970fb1c4b487e391356bb2a119f14898f2`; every
+  `OUT/commit` reads `e95dff970 <gpu> gles3
+  lib-cmake-args=-DYAKOGL_EXTRA_FEATURES=msaa-fbo`). In it: `gl-ds-dst-clear`,
+  `pvr-ds-undrawn` (no change needed), `gc-ds-write`, `gc-ds-scale-convert`,
+  `mali-ds-write` and `gc-msaa-pad`. Not in it: `gc-ds-write-scale2`.
+- VK-GL-CTS `93bca01` (`HOST_DEQP_CTS`, built with `deps-env.sh --build`).
+- Commands (README 2b), `GPU` in `vivante powervr v3d`, `MODULE=gles3`,
+  `EXTRA_FEATURES=msaa-fbo`, one `OUT` per run, filters `fbo.msaa.`,
+  `multisample.fbo_max_samples.`, `rasterization.fbo.rbo_multisample_max.`,
+  `fbo.blit.depth_stencil.` and `fbo.invalidate.` (the eight
+  `unbind_blit_msaa` cases read from it; a filter of the case's short name is
+  refused, the script prefixes `dEQP-GLES3.functional.`). Every case began.
+
+| group (cases) | vivante, powervr, v3d: Pass / Fail / NotSupported / CompatibilityWarning |
+|---|---|
+| `fbo.msaa.` (70) | 0 / 39 / 31 / 0 on all three (as (d2)) |
+| `multisample.fbo_max_samples.` (16) | 9 / 7 / 0 / 0 on vivante and powervr; 6 / 10 / 0 / 0 on v3d (as (d2)) |
+| `rasterization.fbo.rbo_multisample_max.` (12) | 5 / 5 / 0 / 2 on all three (as (d2)) |
+| `fbo.blit.depth_stencil.` (28) | 0 / 16 / 12 / 0 on all three; no baseline in (d2) |
+| `fbo.invalidate.*unbind_blit_msaa_*` (8) | 0 / 8 / 0 / 0 on all three; no baseline in (d2) |
+
+**Moves against (d2), case by case.**
+
+| case set | back end | (d2) | now | kind |
+|---|---|---|---|---|
+| `fbo.msaa.{2,4}_samples.{depth_component16,depth_component24,depth_component32f,depth24_stencil8,depth32f_stencil8,stencil_index8}` (12) | vivante | Fail, `GL_INVALID_OPERATION at es3fFboTestCase.cpp:90` (the blit refusal) | Fail, `Image comparison failed` | **meaningful**: the API error is gone, the depth/stencil resolve blit is accepted (`gc-ds-write`, `gc-ds-scale-convert`); the remaining Fail is a pixel comparison on a black read-back, **not a verdict** |
+| the same 12 | powervr, v3d | Fail, `Image comparison failed` | the same | no move |
+| every other `fbo.msaa.` case (58) | all | as (d2) | as (d2) | no move (23 colour, 4 `renderbuffer_resize` black comparisons; 19 `Sample count not supported`, 12 `Format not supported`) |
+| `multisample.fbo_max_samples.`, `rbo_multisample_max.` | all | as (d2) | as (d2) | no move; v3d keeps the 4 alpha-to-coverage `GL_INVALID_OPERATION` at `es3fMultisampleTests.cpp:345` (meaningful, owned by plan #330) |
+
+- **Vivante's depth/stencil error count in `fbo.msaa.` is 12 -> 0.** No case
+  of `fbo.msaa.`, `fbo.blit.depth_stencil.` or the eight invalidate cases
+  ends in an API error on any of the three back ends.
+- **The 1x fallback line.** The size line `yakogl/vivante: a WxH target is
+  not a resolve size (width a multiple of 16, height of 4); drawing
+  single-sampled` is gone from every vivante run (`gc-msaa-pad`). One log-once
+  line remains, `a 4x framebuffer object drawn single-sampled: a colour
+  format the resolve engine does not average`, first at
+  `fbo.msaa.2_samples.r16f` (the float formats, whose `Format not supported`
+  rows end NotSupported anyway); that is the format rule, not the size one.
+- `fbo.blit.depth_stencil.` (1x, no multisample): 16 Fail, all `Image
+  comparison failed` (black read-back, not a verdict), and 12 NotSupported,
+  all `Separate depth and stencil buffers not supported` (the dEQP's own skip
+  for the separate-attachment cases). No `GL_INVALID_OPERATION`, so the
+  `ds_write` of vivante (and the PowerVR and V3D paths) accepts the 1x blits
+  too, `*_scale` included.
+- `fbo.invalidate.{sub,whole}.unbind_blit_msaa_{color,depth,depth_stencil,stencil}`
+  (8): all Fail with `Image comparison failed` on all three; no API error,
+  so a multisample read FBO blitted after `glInvalidateFramebuffer` is
+  accepted. Black read-back, not a verdict.
+- The NotSupported count of (g) / (h) is pinned: **31 in `fbo.msaa.` = 19
+  `Sample count not supported` (18 `8_samples` cases and
+  `2_samples.rgba16f`) + 12 `Format not supported`**, on all three.
+- Not run here: `gc-ds-write-scale2` (the scale-2 plane write and parked
+  clear of the GC7000UL) was not in the tip; Mali has no host dEQP library.
+
 ### (d3) What each group compares, and the depth/stencil resolve destination
 
 Read from VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`; every
