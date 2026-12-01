@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Cases the newest T6 sweep record lacks that a later compiler fixes, each
+# pinned by a host test (tools/mali/sweep_passsets.py, "Fixed since the
+# newest record"; docs/notes/mali-sweep-shrink.md). A line names one record:
+# it stops counting when a newer sweep record lands, which must then PASS
+# the case on the board itself.
+# <newest record> <case> <test> <reason>
+2026-11-26-t6-sweep-d9efa418 128 tests/mali_sweep_shrink.rs uniidxj: REFUSED compile (FsVaryingLoad) at d9efa418 since f4332514; the colour's indexed uniform lanes beside the varying's now compile byte-equal to Mesa 26.2.1 (sweep_uniidx_j)

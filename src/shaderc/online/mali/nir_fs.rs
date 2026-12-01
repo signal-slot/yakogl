@@ -11179,6 +11179,9 @@ fn kept_whole(
 /// - a lane of it beside a constant, another varying's lane or
 ///   gl_PointCoord: `f2f32` reads a vector, the `f2fmp` survives, whole
 ///   (fsload_v4_one, fsload_ctor3-5, cmp_axby, case 105's pointcoordvary);
+/// - a lane of it beside a lane of a uniform array read at a run-time
+///   index: whole (gl_test case 128's `vec4(v_color.rg, fcols[fidx].ba)`,
+///   sweep_uniidx_j: `.v4`, docs/notes/mali-sweep-shrink.md);
 /// - a lane that is unknown but reaches the varying beside a constant
 ///   (a local stored on several paths, `intloop_ifloop`'s `vec4(res.rgb,
 ///   1.0)`): the constant makes a vector all the same, whole.
@@ -11202,7 +11205,9 @@ fn colour_keeps_whole(m: &Module<'_>, loc: u8, all_read: bool) -> Result<bool, M
         for i in (0..4).filter(|&i| mask & 1 << i != 0) {
             match ir_colour_lane(m, src.val, src.swizzle[i] & 3, 0) {
                 ColourLane::Varying(l) if l == loc => mine = true,
-                ColourLane::Varying(_) | ColourLane::Const | ColourLane::PointCoord => beside = true,
+                ColourLane::Varying(_) | ColourLane::Const | ColourLane::PointCoord | ColourLane::UniformIdx => {
+                    beside = true
+                }
                 ColourLane::Unknown(reach) if reach & 1 << (loc & 31) != 0 => reaching = true,
                 ColourLane::Unknown(_) => other = true,
             }
@@ -11215,8 +11220,9 @@ fn colour_keeps_whole(m: &Module<'_>, loc: u8, all_read: bool) -> Result<bool, M
         } else if mine && !reaching && !other {
             /* the varying's lanes alone: cancelled at the link */
         } else {
-            /* beside a value of no measured kind (an operation, a uniform,
-             * a texel: uniidx_j), or an unknown lane of it alone */
+            /* beside a value of no measured kind (an operation, a uniform
+             * read at a constant offset, a texel), or an unknown lane of it
+             * alone */
             unsure = true;
         }
     }
@@ -11236,6 +11242,9 @@ enum ColourLane {
     Varying(u8),
     Const,
     PointCoord,
+    /// A lane of a uniform array read at a run-time index
+    /// (`LoadUniformIdx`).
+    UniformIdx,
     /// Another value: the varying locations it may read (all of them when
     /// not known).
     Unknown(u32),
@@ -11253,6 +11262,7 @@ fn ir_colour_lane(m: &Module<'_>, v: ir::ValueId, c: u8, depth: u8) -> ColourLan
         Some(&ir::Op::LoadInput { slot: IoSlot::Varying(l), .. }) => ColourLane::Varying(l),
         Some(&ir::Op::LoadInput { slot: IoSlot::PointCoord, .. }) => ColourLane::PointCoord,
         Some(&ir::Op::ConstF32(_)) => ColourLane::Const,
+        Some(&ir::Op::LoadUniformIdx { .. }) => ColourLane::UniformIdx,
         Some(&ir::Op::LoadLocal { local, index: None, .. }) if !ir_colour_local(m, local) => {
             let mut stores = m.instrs.iter().filter_map(|op| match *op {
                 ir::Op::StoreLocal { local: l, index: None, src, write_mask }
@@ -15230,6 +15240,12 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * :380-381; uniidx_j: `V2F32_TO_V2F16` of `v_color.rg`, then the
      * element's address and load) */
     let ubo_at_store = vec4 && (0..pr.n).filter(|&i| ubo_leaf(i)).all(|i| roots.contains(&(i as u8)));
+    /* the element's words the live nodes read (bit h: word h) */
+    let ubo_read = (0..pr.n).filter(|&i| live[i]).fold(0u8, |m, i| match pr.nodes[i] {
+        P::Leaf(Leaf::Ubo(h)) => m | 1 << (h & 1),
+        P::Leaf(Leaf::UboLane(c)) => m | 1 << ((c / 2) & 1),
+        _ => m,
+    });
     if vec4 && !ubo_at_store && (0..pr.n).any(ubo_leaf) {
         events[ne] = (key_of(f.origin[f.ubo_idx[0] as usize])?, 0, UBO, 0);
         ne += 1;
@@ -15502,7 +15518,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 let lanes = lv.frag_lanes.map(|l| l.ok_or(MaliError::Defect(Defect::IrIndex)));
                 lv.frag = Some(frag16(p, [lanes[0]?, lanes[1]?], &mut rows)?);
             }
-            UBO if vec4 => ubo_load(p, f, &mut lv, &mut rows)?,
+            UBO if vec4 => ubo_load(p, f, ubo_read, &mut lv, &mut rows)?,
             OFFSET => ubo_offset(p, f, x as usize, &mut lv, &mut rows)?,
             UBO => ubo_fetch(p, f, x as usize, &mut lv)?,
             /* `demote_if`: `DISCARD.b32` of the 16-bit mask's low half
@@ -15528,7 +15544,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         conversion(p, f, k as usize, c, &conv_form, &mut lv, &mut rows)?;
     }
     if ubo_at_store && (0..pr.n).any(ubo_leaf) {
-        ubo_load(p, f, &mut lv, &mut rows)?;
+        ubo_load(p, f, ubo_read, &mut lv, &mut rows)?;
     }
     /* the fp32 operations of the colour's lanes ([`Leaf::Wide32`]): the
      * operation where the expression stands, before the store's
@@ -19352,7 +19368,15 @@ struct Leaves {
 /// mode descriptor the constant 0), split into its two words. The array
 /// starts the block (its byte offset is the shift alone; any other base has
 /// no reference and is refused at the walk, [`MaliError::UniformIndexed`]).
-fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128) -> Result<(), MaliError> {
+///
+/// `read` is the element's words the program reads (bit h: word h). When
+/// only the second is read, Mesa's `nir_opt_shrink_vectors` narrows the
+/// `load_ubo` to that word: its offset 4 bytes on (`IADD_IMM.i32 r1, r1^,
+/// #0x4` after `va_fuse_add_imm`), then `LD_PKA.i32` (gl_test case 128's
+/// `fcols[fidx].ba`, sweep_uniidx_j.expect.json,
+/// docs/notes/mali-sweep-shrink.md). The first word alone has no
+/// reference and keeps the whole load.
+fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, read: u8, lv: &mut Leaves, rows: &mut u128) -> Result<(), MaliError> {
     if f.nubo != 1 {
         return Err(MaliError::Defect(Defect::IrIndex));
     }
@@ -19379,6 +19403,13 @@ fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128) -> R
         return Err(MaliError::UniformIndexed);
     }
     let off = row(p, rows, Row { op: Alu::Ishl, bits: 32, width: 1 }, &[idx, Src::of(Idx::Const(shift))])?;
+    if read == 0b10 {
+        let s = [Src::of(Idx::Const(4)), Src::ssa(off)];
+        let off = row(p, rows, Row { op: Alu::Iadd, bits: 32, width: 1 }, &s)?;
+        let ld = alu(p, Op::LdPka { words: 1, half: false }, &[Src::ssa(off), Src::of(Idx::Const(0))])?;
+        lv.ubo_words = [None, Some(ld)];
+        return Ok(());
+    }
     let ld = alu(p, Op::LdPka { words: words as u8, half: false }, &[Src::ssa(off), Src::of(Idx::Const(0))])?;
     let w = split(p, ld, words as usize)?;
     lv.ubo_words = [Some(w[0]), Some(w[1])];
