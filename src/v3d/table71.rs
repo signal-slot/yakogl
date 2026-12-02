@@ -650,9 +650,13 @@ mod rec {
             osal::gpu_free(&mut b.code);
         }
         g.tex.free_all();
+        /* an arena no frame allocated yet (a shutdown before the first
+         * job) is not the OSAL's: it would refuse the free */
         for mem in [&mut g.bcl, &mut g.rcl, &mut g.ind, &mut g.data, &mut g.tile_alloc, &mut g.tile_state, &mut g.recs]
         {
-            osal::gpu_free(mem);
+            if mem.size != 0 {
+                osal::gpu_free(mem);
+            }
         }
     }
 
