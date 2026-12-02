@@ -1284,7 +1284,25 @@ impl FsPrecision {
                 _ => false,
             };
         }
-        f.mixed |= ast.params.iter().any(|p| float(&p.ty.base) && other(p.ty.precision));
+        /* a named highp parameter of a mediump ES 1.00 shader is a highp
+         * local to the walk, judged as one ([`FsPrecision::highp_locals`],
+         * the same four slots): its value folds or is a highp copy
+         * (deqp_mixprec2_hp_out_param). An unnamed one, or one past the
+         * slots, has no reference: the shader is mixed */
+        for p in ast.params.iter().filter(|p| float(&p.ty.base) && other(p.ty.precision)) {
+            match p.name {
+                Some(name)
+                    if p.ty.precision == Precision::High
+                        && !highp
+                        && pre.version < 300
+                        && nhighp < f.highp_locals.len() =>
+                {
+                    f.highp_locals[nhighp] = name_hash(name);
+                    nhighp += 1;
+                }
+                _ => f.mixed = true,
+            }
+        }
         Ok(f)
     }
 }

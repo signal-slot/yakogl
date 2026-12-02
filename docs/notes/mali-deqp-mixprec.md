@@ -848,3 +848,47 @@ a263c846, so this item adds no code:
   `hp_seq` and `int_uniform_struct` (highp arithmetic, out-params and struct
   members meeting mediump; docs/notes/mali-mixprec2-lowering.md); and
   `irindex` `sqrt_op_value`.
+
+### 8.3 Highp parameters judged as highp locals (`lower-mixprec2-4a`)
+
+Item `lower-mixprec2-4a` (plan #377), 2026-12-02, on the integration tip
+c3f672ec. Host only. It applies spike-mixprec2's patch (step M2-4a of
+docs/notes/mali-mixprec2-lowering.md).
+
+- **The rule** (`FsPrecision::new`, mod.rs). A float parameter declared
+  highp in a mediump ES 1.00 fragment shader no longer sets `mixed` by its
+  declaration. Its name goes into `FsPrecision::highp_locals`, the same
+  four slots the highp locals use, and the walk judges it as one
+  (`highp_locals_copy`): every store to it folds, is a highp varying's
+  island or constants, or is a highp copy of gl_FragCoord. Otherwise the
+  shader is still mixed. An unnamed highp parameter (a prototype's), one
+  past the four slots, a mediump or lowp parameter of a highp shader, and
+  any parameter of an ES 3.00 shader still set `mixed` at the declaration,
+  as before.
+- **Stricter only.** A mediump local with the same name as a highp
+  parameter is judged by `highp_locals_copy` too (the table holds names).
+  That can only refuse more, never compile a shader that was refused.
+- **Pins**:
+  - `mali_deqp_mixprec2` `hp_out_param`
+    (`functions.qualifiers.out_highp_float_fragment`): refused, now
+    byte-equal (`LOWERED`, not ignored).
+  - `mali_deqp_mixres` `hp_inout_param`
+    (`functions.qualifiers.inout_highp_float_fragment`): refused, now
+    byte-equal (`Lowered`, not ignored).
+  - `mali_deqp_mixcol` `hp_param` (`in highp float`) stays refused with
+    the `MixedPrecision` text. spike-mixprec2 found it needs M2-4c (the
+    highp island at fp32), not this step. mali-mixprec2-lowering.md's M2-4a row no longer lists it.
+  - No other ignored `tests/mali_deqp_*.rs` reference changes: running
+    every binary with `--ignored`, with and without the change, gives the
+    same passing set.
+- **Checks** (`host-test,gpu-mali,shaderc-online,no-shader-table`):
+  - all 94 `tests/mali_deqp_*.rs` binaries pass;
+  - `cargo test --lib shaderc::online::mali`: 398 passed;
+  - `mali_glmark2_corpus` passes against the corpus `run.sh` made from
+    glmark2 (`GLMARK2_CORPUS` set, `GM2_WRITE=0`).
+    `tests/fixtures/mali_glmark2_verdicts.txt` and
+    `tools/mali/corpus-verdicts.txt` do not move.
+- **Left in `MixedPrecision`:** `mixprec2` `hp_fract`, `hp_length_vec2`,
+  `hp_sqrt_vec3` and `struct_nested`; `mixcol` `hp_param` and
+  `int_uniform_struct`; the `mixres` `hp_*` shapes still pinned to the text
+  (M2-4c, M2-2).
