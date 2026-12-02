@@ -233,7 +233,7 @@ board's verdict. Page 4 is the one item fb-counters is adding (selector
 v1 CPU mipmap fallbacks, v2 CPU waits outside the swap, v3 KiB of the CPU
 passes over the carve-out that are counted today: the CPU mipmap filter
 (`mipmap.rs:341`) and the CPU tiled copy (`tiled_copy.rs:559`) only
-(`gm_perf_page.h:30-34`). **v3 does not count the CPU depth resolve**:
+(`gm_perf_page.h:30-34`). **[Superseded: `count_resolve_bytes` in `src/vivante/ds_cache.rs` now adds the resolve's bytes to v3; the text below is the state before it landed.] v3 did not count the CPU depth resolve**:
 `ds_cache.rs resolve_depth` adds no bytes, so v3 reads 0 in shadow and refract
 in every mode (the six cells of gm-x2-expect). A resolve-bytes counter does
 not exist yet; it would be one `fetch_add` in `resolve_depth` after
@@ -576,9 +576,15 @@ code 3 of `gc-depth-sample-wire.md`).
 
 | scene | before ms a frame | after ms a frame | page 4 v3 before, KiB a frame | page 4 v3 after, KiB a frame | origin/main commit | record directory under `records/x2/` |
 |---|---:|---:|---:|---:|---|---|
-| shadow | about 500 (the 2 FPS i.MX8MP record `a917d123`, this note's first section) | pending (board run on the Armadillo-X2 in place of the Verdin iMX8MP; no record exists yet) | pending (the `02c5c9af` record holds no figures) | pending (board run) | before `02c5c9af` (not run), after pending (board run) | before `20261127-0538-gm-before-shadow-02c5c9af/` (no figures); after pending (board run) |
-| refract | about 500 (the 2 FPS i.MX8MP record `a917d123`) | pending (board run) | pending (the before run was never reached) | pending (board run) | before `02c5c9af` (not run), after pending (board run) | before none (dry run only); after pending (board run) |
-| terrain (control) | 250 to 333 (the 4 FPS reading, "Answer in short" item 1) | pending (board run) | pending (the before run was never reached) | pending (board run) | before `02c5c9af` (not run), after pending (board run) | before none (dry run only); after pending (board run) |
+| shadow | about 500 (the 2 FPS i.MX8MP record `a917d123`, this note's first section; no X2 before figure was ever measured) | 33.329 ms (31 FPS; console figure, session A below, `7183f671`; page 0 v0 of the `bd489c01` image `9be06df115d785f343d68ec466d0beec376d8d63ef7c2bc0d72ee05ca8aa69de` is in the slow-after-table block, if that has landed) | never measured (the `02c5c9af` run was refused) | **0 KiB** (page 4 words v0..v3 = 0/0/0/0; console figure) | before `02c5c9af` (not run); after page 4 `be85dabb`, image sha256 `fcd5a6f3b14592d2c256f4562d54e60879fd3abd4f1ab03b70133a28568a3e4a` | before `20261127-0538-gm-before-shadow-02c5c9af/` (no figures); after `20261130-1159-gm-shadow-p4-fcd5a6f3/` |
+| refract | 117.69 ms (X2, `dfabc888`; the earlier i.MX8MP record `a917d123` read about 500 ms) | **46.083 ms** (217 frames, 21.7 FPS, glmark2 FrameTime 46.692 ms; page 0, console figure) | never measured | **0 KiB** (v0 = 100, v1 = 0, v2 = 0, v3 = 0; console figure) | before `dfabc888`; after page 0 `0b7f92af`, page 4 `02e515b1` (image `b6a25bc9…709d43`) | after page 4 `20261129-0925-gm-refract-p4-02e515b1/`; page 0 record as named in the gm-x2-refract-p0c session; before record not named here |
+| terrain (control) | no X2 before figure at this commit set: the console-only figure at `72972ba4` was 246.797 ms (41 frames), an older commit, so not a clean before; the 4 FPS reading (250 to 333 ms) is the i.MX8MP's | **163.934 ms** (61 frames; console frame 164.539 ms, 7 FPS; page 0 v0, console figure, `not_back` verdict) | never measured | **0 KiB**, v1 = 0 (console figure) | after `bd489c01` | after page 0 `20261128-1816-gm-terrain-p0-bd489c01/` |
+
+Every figure in this table was **measured on the Armadillo-X2 in place of the
+Verdin iMX8MP** (same i.MX 8M Plus and GC7000UL). Every after figure is a
+**console figure**: `board.sh` reports `not_back` / `record=absent` for X2 jumps
+from task machines (the reset drops the task's ssh key), so the page words
+come from the leased x2-console's `glmark2-perf:` / `yk-record` lines.
 
 Console figures since (measured on the Armadillo-X2, not PERF pages, so
 the table's page cells stay empty; `x2-glmark2-slow-scenes.md`, "Session
@@ -597,12 +603,10 @@ wait. As the host said, the knob does not move these two scenes. Shadow's
 so that time lies between 16.7 and 33.3 ms. No X2 before figure exists for
 these two scenes: the `72972ba4` run stopped after terrain.
 
-The before ms a frame are this note's own i.MX8MP record figures (2 FPS
-for shadow and refract at `a917d123`; 4 FPS for terrain), not X2
-readings: the 2026-11-27 X2 before session produced none, its jump was
-refused (above). No after figure exists in the tree: every after cell
-fills from a board record (the record directory and commit named in the
-same row), and none is written here without one.
+The before ms a frame for shadow are this note's own i.MX8MP record figure
+(2 FPS at `a917d123`), not an X2 reading: the 2026-11-27 X2 before session
+produced none, its jump was refused (above). Refract's before, 117.69 ms at
+`dfabc888`, and every after figure were read on the X2.
 
 **Host prediction for page 4 v3.** The v3 counter now holds the CPU
 depth resolve's bytes (`count_resolve_bytes(w * h * 4)` in
@@ -617,3 +621,21 @@ resolve still runs: an exact-depth reader, a refused view, or the
 (`YAKOGL_GC_DEPTH_TPU=0` against the mode 4 default) the mode 4
 depth-view path engages in shadow and in refract, not in terrain, with
 no GL errors and no refused draws.
+
+### Summary: what the depth view removed (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+
+With the depth view plus texture-cache flush as the default (dtpu mode 4,
+the case 222 verdict code 3), PERF page 4 v3 is **0 KiB a frame** for shadow
+(`be85dabb`), refract (`02e515b1`) and terrain (`bd489c01`): the CPU
+D24S8-to-R32F resolve no longer runs. Refract went from 117.69 ms
+(`dfabc888`) to 46.083 ms at `0b7f92af`, about 2.55 times faster; 45.5 of the
+46.4 ms of its frame now sit in swap (gl calls 0.88 ms, yakogl's timed steps
+0.34 ms). Shadow measures 33.3 ms, two 60 Hz periods, also all in swap. Both
+scenes are now bound by swap / presentation, most likely the GPU, as the
+PowerVR was after `21099fcd` (37 ms for refract). Terrain never used the
+resolve (v3 = 0 and v1 = 0 in every mode), so its 163.934 ms is the control
+and is not an effect of mode 4; its older console figure at `72972ba4`
+(246.797 ms) is from another commit and is no clean before. Every figure is
+a console figure measured on the Armadillo-X2. The "Ranked causes" remark
+above that page 4 v3 does not count the resolve is out of date: the counter
+landed (`count_resolve_bytes`, `src/vivante/ds_cache.rs`).

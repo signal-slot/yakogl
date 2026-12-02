@@ -79,15 +79,21 @@ the product code is (a) plus the flush of "(a).9", the dtpu knob's
 wire-verdict makes mode 4 the product default (`DEPTH_TPU_DEFAULT`).
 Exact-depth readers and non-linear (super-tiled) planes stay on the CPU
 resolve. For what the code-3 precision costs glmark2's shadow and refract,
-see the subsection "(a) Code 3 (check 4 fails, 5 passes)" below. Records
-and commits of the after measurement: —.
+see the subsection "(a) Code 3 (check 4 fails, 5 passes)" below. The after
+measurement (page 4 v3 = 0 KiB for shadow, refract and terrain; refract
+117.69 to 46.083 ms a frame), with its commits and `records/x2/` names, is
+the Armadillo-X2 table in `gc-slow-shadow-refract.md`, "Before and after, one
+row per scene".
 
 Which sections now apply: the "(a)" sections with "(a).9"'s flush and
 "(a).10"'s code-3 variant. The (b) sections (GPU copy) and (c)'s CPU fixes
 are not the default; (b) stays behind knob mode 3 and (c)'s fixes are
 already on main. The record directory, commit and page words are also in
-`gc-depth-sample.md`'s session section; the full image sha256 is missing
-from history (it begins `786dca85`).
+`gc-depth-sample.md`'s session section. The same words were read again by the
+rerun at `7183f671` (image sha256
+`9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c`, record
+`records/x2/20261128-2222-dtpu-x2-7183f671-9fa9bb23/`); the first run's own
+full sha256 is not in any commit (it begins `786dca85`).
 
 ## What holds for every outcome
 
