@@ -394,11 +394,11 @@ fn a_guarded_fetch_reads_the_first_texels_centre_where_the_arm_is_off() {
  * ------------------------------------------------------------------------- */
 
 /// The host's environment value: exactly `0` or `1`; anything else leaves
-/// the default, which stays OFF.
+/// the default, which is ON.
 #[test]
-fn the_environment_switch_takes_0_or_1_and_the_default_stays_off() {
+fn the_environment_switch_takes_0_or_1_and_the_default_is_on() {
     use yakogl::shaderc::switch_setting;
-    assert_eq!(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT, 0);
+    assert_eq!(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT, 1);
     assert_eq!(switch_setting(Some(c"1")), Some(1));
     assert_eq!(switch_setting(Some(c"0")), Some(0));
     for v in [c"", c"2", c"10", c"on", c" 1"] {
