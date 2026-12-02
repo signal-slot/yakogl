@@ -80,18 +80,13 @@ Ten texts block 100 or more cases (rows 1 to 10), as RESULTS.md says; row 11
   `docs/notes/mali-g310-vs-g610.md` predicts: one compiler, one set of words.
   A first-refusal ranking from the iMX95 therefore does not change the order
   of work, and rows 1 to 10 are the same families as the host's top 11.
-- Row 6 `LoopVertex`: the board counts **117**, the host 194 (section 20),
-  because 169 of the host's 194 are `NotSupported` cases and 115 of section
-  21's 117 are too (RESULTS.md: 445 not supported on the board). The iMX95
-  count equals section 21's after-train-3 figure, but `eea792067` has no
-  train 3. I did not reconcile this without the record; the cause is not known. Check against
-  `refusals.tsv` in the record.
-- Row 12 `IntValue`: board **68** vs host fs-only 153 (section 20). The host
-  counts cases refused by the compiler whatever the board status; the board
-  counts the first refusal of must-pass cases and its refusal text may differ
-  in wording for the cases the host merges into one variant. Unreconciled for
-  the same reason; `fsintres` forecasts 69 cases after `lower-fsint`, which
-  matches the board.
+- Row 6 `LoopVertex`: the board counts **117**, the host 194 (section 20; 169
+  of those are `NotSupported`). The iMX95 count equals section 21's
+  after-train-3 figure, yet `eea792067` has no train 3. The cause is not known
+  without the record's `refusals.tsv`.
+- Row 12 `IntValue`: board **68** vs host fs-only 153 (section 20). Not
+  reconciled without the record; `fsintres` forecasts 69 cases after
+  `lower-fsint`, close to the board's figure.
 - Row 11 `MixedPrecision` 83 vs 92: close; 3c's M2 steps take it to 57 on the
   host.
 - Total refused first-refusal cases 4,571 (board) vs 4,693 (host): the board
