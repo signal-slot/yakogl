@@ -8,11 +8,15 @@ FBO-5	1	known	fbo-fix-designs.md 5	3D slice of an R/RG integer format
 FBO-1	1	known	fbo-fix-designs.md 1	R/RG integer colour textures and renderbuffers stored as RGBA (fbo-rint)
 FBO-4	1	known	fbo-fix-designs.md 4	3D slices rendered through an FBO, sampled through the slice grid
 S-F	1	known	backend-caps.md 11.9	GL_EXT_draw_buffers_indexed (and advanced blend) not claimed; not ES 3.0
+SH-MODF	1	known	shader-failure-map.md 2 (builtin_functions); int-rt-gc.md 6.1; docs/notes/pvr-mrt4-budget.md; docs/notes/pvr-int-mixed-targets.md	modf writes two outputs (more than 4 output dwords); fixed at 82d57b468 (two rgba32ui outputs) and e4f6c2025, not yet re-run on the board
+SH-PREC-MAT	1	known	docs/notes/pvr-precision-matrix.md	not a precision defect: matrix results need more than 4 output dwords; fixed at 4b809e3a8 (tile-buffer spill), not yet re-run on the board
+SH-FRAGDEPTH	1	known	docs/notes/gl-fragdepth.md 4; shader-failure-map.md 2 (fragdepth); fbo-fix-designs.md 8	gl_FragDepth written after control flow; the output-lock check was missing, fixed at d2e866618, not yet re-run on the board
 T-SHADOW	1	known	texture-failure-map.md 2.1 (shadow)	shadow look-ups: compare, stacked 2D array, low-quality result
+T-ETC2-SRGBA	2	known	docs/notes/pvr-etc2-eac.md 6; docs/notes/pvr-tex-format-sized.md 3.3 (F6) and 6	ETC2 RGBA sRGB: the texture state's alpha_msb differs from Mesa
 NS-ASTC	1	known	texture-failure-map.md 3	ASTC: not an ES 3.0 requirement
 NS-MSAA-RGBA16F	1	known	docs/notes/es3-msaa-renderbuffers.md (d), row fbo.msaa.{2,4}_samples colour	float multisample colour renderbuffer: stays NotSupported
 NS-MSAA-DEFAULT-FB	1	known	docs/notes/es3-msaa-renderbuffers.md (d), row multisample.default_framebuffer	no 4x EGL config on the dEQP image ("No multisample buffers")
 NS-MULTIVIEW	1	known	fbo-fix-designs.md 10	GL_OVR_multiview is an optional extension, not claimed; not ES 3.0
-total	15	known	14	open	0
+total	20	known	19	open	0
 unattributed	1
 	Fail	dEQP-GLES3.functional.brand_new.family.case	something new
