@@ -34,7 +34,7 @@ mod mali_ref;
 const LOWERED: &[&str] = &[];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["two_rnd_tex112"];
 
 /// Every ignored reference with its whole `MaliError` message. The step of
 /// `docs/notes/mali-fsopform-lowering.md` section 5 that owns each is in
@@ -69,7 +69,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ob_matmul_const_mat4", TEXT_FOF),
     ("ob_rnd_expr0", TEXT_FOF),
     ("sa_add_float_vec4", TEXT_FOF),
-    ("two_rnd_tex112", TEXT_FOF),
     ("x2_exp2_vec4", TEXT_FOF),
 ];
 
@@ -389,8 +388,12 @@ fn sa_add_float_vec4() {
 /// `shaders.random.texture.fragment.112`: `l - vec4(k, 2.0, c, j) + i` then
 /// products: two varyings' lanes taken apart by `vector_mates` with two
 /// loads (`two_loads && pr.apart`). Shape TV, step FO8 (`nir_fs.rs:15344`).
+/// It compiles at 877ee2aee (no row ran this file before), in
+/// 19 fragment words to Mesa's 20: the pair is converted unswapped, its
+/// lanes are negated apart, and the constants are added later than Mesa's
+/// two `FADD_IMM`.
 #[test]
-#[ignore = "refused (FsOperandForm: two varyings' lanes taken apart (`vector_mates`)); pinned by refusals_pinned"]
+#[ignore = "differs: conversion order, lanes negated apart, constants added late (19 words, Mesa 20); pinned by refusals_pinned"]
 fn two_rnd_tex112() {
     assert_matches("two_rnd_tex112");
 }
