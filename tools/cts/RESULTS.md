@@ -588,10 +588,10 @@ ended by themselves and the board came back to its Linux login each time.
 The first five rows do not use the display (the 10.1" LVDS panel on X12). The
 next three rows use it: the probe `imx95_lvds_ids` of the display session of
 2026-11-27 (image built from main `472630df`), then the triangle and gl_test
-with the panel of the board check of 2026-12-01 (images built from main
-`14707e7e`, which contains the FrameGen0 stop fix `152eebf4`, the DISPIRQ0
-lock fix `9fd695240` and the ExtDst0 display-master latch fix; the image
-sha256s are in the records named in the rows), all started
+with the panel of board check 6 (images built from main
+`c71bf452d`, which contains the `FGSTCTRL.Force_Disable` stop of the
+FrameGen0 down (`2c46ac282`; Linux writes no FGSLR token at the disable);
+the image sha256s are in the records named in the rows), all started
 through the U-Boot prompt route of `docs/standalone-boot.md` as above. The
 last row is the one-shot of 2026-11-28 (main `92344e4d`).
 
@@ -603,8 +603,8 @@ last row is the one-shot of 2026-11-28 (main `92344e4d`).
 | The CSF firmware boots from our side | `imx95_fw` | **PASS**: `imx95_fw: PASS GLB 1.5.0, 8 groups, CS features 0x0007085f, suspend 21120/21120`; `MCU_STATUS 0 before, 1 after, booted in 21 us`; the file is the T6's (sha256 `a27847ea…405b`) | `3b1c3a4f1c9fb6a9` | 2026-11-25 01:29 JST | `records/verdin-imx95/20261125-0129-imx95_fw-3b1c3a4f` |
 | gl_test, the regression set, on the GL back end over our kernel side (read-back) | `gl_test` | **50 of 50 cases pass**: `gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...; 0 skipped ...); precompiled hits 0, compiler runs 529`, `gl_test: PASS`, `yk-record: 594b0201 00000001 00000000 00000000`; 166 kicks, 0 restarts, 0 tiler OOMs; `run over: PSCI SYSTEM_RESET at 15677 ms` | `7b3fd24ec664bd07` | 2026-11-25 01:35 JST | `records/verdin-imx95/20261125-0135-gl_test-7b3fd24e` |
 | The X12 LVDS path at reset (read only, DISPLAY on and off) | `imx95_lvds_ids` | **PASS**: `imx95_lvds_ids: PASS lvds csr 0x00000000 0x00000000 0x00000000 0x00000000, dpu id 0x21260400 (the dump's), LDB PLL and TPM5 permitted`; clocks 37/38/80/154 permissions 0xe0000000, 75 none; DISPLAY off at entry; display CSR +0x14/+0x18 reset values, +0x1C 0 (Linux writes 0x33); burst words 0x7fe00204 at reset; U2 (display clocks), U23, U26, U27 answered; U19 not used on X12 | `079c50c9ba66c113` | 2026-11-27 18:01 JST | `records/verdin-imx95/20261127-1801-imx95_lvds_ids-472630df` |
-| First triangle on the X12 LVDS panel, display down after the FGSLR token fix and FGSTCTRL Force_Disable (stop ladder) | `examples/triangle` (`DISPLAY_X12_LVDS=y`) | **PASS, down returns 0** (main `95f312f6a`, the ladder with step 5 as the fallback; board check vi95-down-board-check5): `triangle: PASS`, the panel lit; the down's ladder ran steps 0 to 4 (linux, FGSLR token, shden-off, pipeline, seq-trigger) with FrameGen0 still running, and step 5 `FGSTCTRL.Force_Disable` with `FGENABLE` = 0 stopped it (`FGENSTS` 0 confirmed by a second window), then the LDB was gated and the power turned off: `display down: 0`. The FGSLR token is not the stop; Force_Disable is (Linux never writes it). The log line `LVDS down: frame 3621 -> 3633, FGENSTS stopped` gives the first window's frame range, not the final one, and no line says the LDB was gated and the power off (only `display down: 0` implies it). Camera: the picture during the hold; it cannot show the down darkening the panel, because the PSCI reset follows the down at once (a hold of a few seconds after the down would show it). The serial bridge forwarded through both reboots | image sha256 not in the handoff text (in the record) | 2026-12-01 (JST time not in the handoff text; the record name carries it) | `records/verdin-imx95/20261201-*-triangle-95f312f6` |
-| gl_test with the panel lit, display down after the FGSLR token fix and FGSTCTRL Force_Disable (stop ladder) | `gl_test` (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`) | **panel lit, down returns 0** (main `95f312f6a`; board check vi95-down-board-check5): `gl_test: PASS` with the panel lit (`board_show = 0`); the down as the triangle's: step 5 Force_Disable stops FrameGen0, `display down: 0` (the 50/50 count and the camera's colour bars are not in the handoff text; see the record). The down's other steps (0 to 4) cost a 50 ms window each and never stop FrameGen0 on this board; they could be dropped in a later cleanup | image sha256 not in the handoff text (in the record) | 2026-12-01 (JST time not in the handoff text) | `records/verdin-imx95/20261201-*-gl_test-panel-95f312f6` |
+| First triangle on the X12 LVDS panel, display down with FGSTCTRL Force_Disable | `examples/triangle` (`DISPLAY_X12_LVDS=y`) | **PASS, down returns 0** (main `c71bf452d`; board check 6, item vi95-panel-check6): `triangle: PASS`, the panel lit; the down stops FrameGen0 with `FGSTCTRL.Force_Disable` (with `FGENABLE` = 0), then gates the LDB clocks and turns the power off: `display down: 0`. The triangle holds 60 s before the down (`board: holding 60 s, then the reset`). Camera (`tailvision-imx95`, `rpicam-still`): the picture during the hold, and the panel dark after the down, through the reset and U-Boot. Not in the handoff text (in the record): image sha256, record name and JST time. | not in the handoff text (in the record) | 2026-12-02 (JST time not in the handoff text) | `records/verdin-imx95/<YYYYMMDD-HHMM>-triangle-c71bf452` (date and time not in the handoff text) |
+| gl_test with the panel lit, display down with FGSTCTRL Force_Disable | `gl_test` (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`) | **panel lit, down returns 0** (main `c71bf452d`; board check 6, item vi95-panel-check6): `gl_test: PASS` with the panel lit, `display down: 0`; the down is the triangle's (Force_Disable stops FrameGen0). gl_test holds the panel 30 s and then 0 s before the reset. The N/50 count and the camera's finding for gl_test are not in the handoff text (in the record; only the console's head and tail were saved, the full per-case console is in the bridge node's serial transcript). | not in the handoff text (in the record) | 2026-12-02 (JST time not in the handoff text) | `records/verdin-imx95/<YYYYMMDD-HHMM>-gl_test-panel-c71bf452` (date and time not in the handoff text) |
 | gl_test, one-shot from the eMMC root file system (read-back; `tools/board.sh imx95` refused, so typed by hand at the U-Boot prompt through the installed hook: `setenv yako_file /var/yakogl/<f>; run yako_mmc`, mmc 0:2, no saveenv), then the BBM record read back by a Zephyr reader image | `gl_test` (main `92344e4d`) | **50 of 50 cases pass**, `yk-record: 594b0201 00000001 00000000 00000000`, `run over: PSCI SYSTEM_RESET at 15513 ms`. The BBM GPR4..7 were cleared to 0 first (`imx95_bbm_clear: PASS`); after gl_test's PSCI reset `imx95_bbm_read: PASS record 594b0201 00000001 00000000 00000000`, equal to the console line (`yakogl-tools record --line`: `class=verdict kind=2 name=APP status=pass resets=absent`); the zeros also survived a Linux boot and reboot. The WDOG3 reset was not measured. `imx95_lvds_ids` after the one-shots: PASS. `tools/board.sh imx95 run` (`BOARD_BOOT=uboot-mmc`) refused with rc 3 before any change (`does not answer (ssh key login and sudo -n)`: the image has root and no sudo); its `uboot-mmc` route is on main since `7e77c5cb9` but has not run on the board yet (the board is off the farm, 2026-12-01). bootcmd, `fw_printenv` sha256 and both boot partitions' sha256 unchanged before and after | `b7e059e9…bcf` | 2026-11-28 00:15 JST | `records/verdin-imx95/20261128-0015-oneshot-92344e4d` |
 
 What these runs do not show:
@@ -618,15 +618,11 @@ What these runs do not show:
   U-Boot's boot command through the same installed hook's `yako_once`, armed
   by hand over ssh without the runner. The direct route has not been tried.
 - The X12 panel shows our picture (the triangle and gl_test's colour bars,
-  both camera-confirmed), but the display down still does not work: in both
-  runs of 2026-12-01 (main `14707e7e`, after the ExtDst0 latch fix) the
-  ExtDst0 master bit takes (`0x8000` reads back after the write and before
-  the stop) and DISPIRQ0 is unlocked, yet after `FGENABLE` = 0 FrameGen0
-  keeps running (about 60 frames in the 1 s wait), `FGENSTS` stays 0x1,
-  `FGSTCTRL` reads 0x00000001 and `display down` returns -116 (the log
-  says "no FGSLR token"). Next: an `FGSLR` shadow token with the 1 s wait,
-  then `FGSTCTRL.Force_Disable`. The camera has no picture of the panel
-  between the down and the reset. Open defect.
+  camera-confirmed) and the display down works: at `c71bf452d` it returns 0,
+  FrameGen0 stopped by `FGSTCTRL.Force_Disable` with `FGENABLE` = 0, and the
+  camera shows the panel dark after the down. The values of check 6 not in
+  its handoff (image sha256s, record names, JST times, gl_test's N/50) are
+  in the records. The earlier -116 (main `14707e7e`) was history.
 
 ### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
 
