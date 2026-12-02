@@ -8,14 +8,15 @@ Development measurements on the Armadillo-X2 (kexec-dev, never a row of
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker
 `gc_wdog_arm: armed` (the dry run found it in the image).
 
-**Latest (2026-12-01): session A not green.** The knob-off arm ran at the
-origin/main tip `5ebda616`: terrain 153.3 ms a frame, shadow 33.3 and refract
-46.6, against 153.0, 33.3 and 46.5 with `gc_tiled_rt` on at `0951039c`
-(2026-11-29). All figures come from the console. The knob moves no scene by
-more than 0.4 ms, and the pictures' means match. Not green because no run
-ends `verdict=done` (the lent machine's key is lost at the reset, one jump a
-turn), the two arms are different commits, and gl_test cases 3, 44 and 169
-were not run. See "Session A, knob off at the tip, 2026-12-01" at the end.
+**Latest (2026-12-02): session A not green.** Both arms are now measured at
+one commit, origin/main `5ebda616`: terrain 153.335 ms a frame with
+`gc_tiled_rt` off and 153.261 on, shadow 33.328 and 33.327, refract 46.586
+and 46.520. All figures come from the console. The knob moves no scene by
+more than 0.1 ms, the pictures' means match, and the knob-on pictures on
+HDMI look right. Not green because no run ends `verdict=done` (the lent
+machine's key is lost at the reset, one jump a turn) and gl_test cases 3,
+44 and 169 were not run. See "Session A, knob on at the tip, 2026-12-02"
+at the end.
 
 ## At dfabc888 (plan #413, i.MX8MP stand-in common set)
 
@@ -724,9 +725,14 @@ Left for later turns (one jump a turn from a lent machine):
 
 ## Session A, knob off at the tip, 2026-12-01 (plan #355, item x2-session-a-rerun): measured on the Armadillo-X2, from the console
 
-**session A not green: one jump a turn (the lent machine's ssh key is lost at the reset, so no run ends `verdict=done`), the off and on arms are from different origin/main commits, and gl_test cases 3, 44 and 169 were not run.**
+Verdict of this section, replaced by the one of "Session A, knob on at the
+tip, 2026-12-02" below (the line `w6-default` reads is there): not green on
+2026-12-01, because of one jump a turn (the lent machine's ssh key is lost
+at the reset, so no run ends `verdict=done`), the off and on arms being
+from different origin/main commits, and gl_test cases 3, 44 and 169 not
+run.
 
-That line is the verdict `w6-default` reads. What was measured does not
+What was measured does not
 speak against the knob: with `gc_tiled_rt` on, no scene moves by more than
 0.4 ms, and the picture means match. What is missing is the proof the run
 sheet asks for (`gc-tiled-wire.md`, "Green, and a picture match").
@@ -870,3 +876,130 @@ worker whose key the board keeps):
    CASE record read from the console's `yk-record:` line.
 3. A `verdict=done` needs ssh after the reset. A lent machine does not get
    it; a farm node whose key is persisted on the board does.
+
+## Session A, knob on at the tip, 2026-12-02 (plan #355, item x2-session-a-rerun): measured on the Armadillo-X2, from the console
+
+**session A not green: no run ends `verdict=done` (the lent machine's ssh key is lost at the reset, one jump a turn) and gl_test cases 3, 44 and 169 were not run with the knob on.**
+
+That line is the verdict `w6-default` reads. The glmark2 half of session A
+is now complete as console readings at one commit, and it does not speak
+against the knob: on minus off is under 0.1 ms for every scene, the picture
+values match by their means, and the knob-on pictures were seen on HDMI.
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP; a kexec-dev development run, never a row of
+`tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
+Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
+`records/x2/20261202-0127-srt-on-98912efd/` (gitignored, redacted; the
+`<sha8>` is the image's).
+
+- The next turn of the same item, with the same leases; the console was
+  only read and nothing was typed on the KVM. connected's key install was
+  denied to the task, so this turn again had one jump. Reachability first:
+  `tools/board.sh x2 status` read `board lease: none`, uptime 1410 s,
+  runlevel `default`, `kexec_loaded 0`, `kexec_crash_loaded 0`, crash window
+  `268435456`; no container, HDMI-A-1 at 1920x1080.
+- Commit: origin/main `5ebda616`, the off arm's commit of 2026-12-01 (it
+  contains `25fa1a96`); loader rebuilt from it the same way.
+- Image: the off arm's build plus `-DCONFIG_GLMARK2_GC_TILED_RT=y`, sha256
+  `98912efd294ec3b6...` (the same bytes as the build of 2026-12-01), marker
+  `gc_wdog_arm: armed` present. The console printed `glmark2: gc_tiled_rt=1
+  (tiled render targets; a measurement, not a score)`: an on arm.
+- Command: `X2_STOP_APPS=1 tools/board.sh x2 run <image> records/x2 srt-on`
+  after its dry run. `board_state=openrc settled uptime 1592s kexec=0
+  containers=0 crash_window=268435456 crash_loaded=0`; nothing was stopped;
+  `jump=ok`.
+- Console: `glmark2: score 19: 3 scenes ran, 0 failed, 0 unsupported`,
+  `GPU resets 0, GL errors recorded 0`, `GL errors raised 0`, `yakogl: draws
+  refused 0`, `glmark2: PASS`, `board: resetting the SoC`, U-Boot `reset
+  cause: watchdog`. Record words: `yk-record: 594b120e fc3f0013 610c003f
+  00258320` (`GLMARK2 (18) seq 14: score 19 status 1 (pass) scenes ran 3
+  failed 0 unsupported 0 size 800x600 on-screen`), the off arm's words.
+- board.sh, after the runner's 1500 s wait:
+  `board.sh x2 srt-on rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  The key was lost at the reset again; `INDEX.txt` holds `record 1/1:
+  594b120e fc3f0013 610c003f 00258320` from the console's line, and
+  `tools/board.sh x2 status` afterwards got `Permission denied
+  (publickey,...)`. The board does not need a person: the console shows
+  `armadillo login:`, and no second jump was made.
+
+### Session A table at `5ebda616` (console readings, one commit)
+
+| scene | gc_tiled_rt | commit | ms a frame (FrameTime) | FPS | frames | us a frame: gl / swap / frame | GL steps | picture (crc16, crc16q, mean, black) | verdict line | trust |
+|---|---|---|---:|---:|---:|---|---|---|---|---|
+| terrain | gc_tiled_rt off | 5ebda616 | **153.335** | 7 | 66 | 129907 / 22762 / 152755 | gc frame 122278, program 6469, gc rest 54, gc tiled copy 98, gc emit 529; sum 129672 | 5451, 5b8f, 120 130 45, no | verdict= `board.sh x2 srt-off rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | console only: PASS, 0 resets, 0 GL errors, 0 refused draws; no `verdict=done`, no PERF page |
+| terrain | gc_tiled_rt on | 5ebda616 | **153.261** | 7 | 66 | 129317 / 23278 / 152681 | gc frame 121500, program 6564, gc rest 91, gc tiled copy 99, gc emit 577; sum 129078 | e188, 8e4c, 119 129 45, no | verdict= `board.sh x2 srt-on rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | console only, as off; picture mean within one level of off, and the picture on HDMI is the terrain, whole |
+| shadow | gc_tiled_rt off | 5ebda616 | **33.328** | 31 | 302 | 177 / 33115 / 33293 | sum 124 (gc emit 67) | a444, 1f17, 34 34 34, no | verdict= the off run's line (one image, one jump) | as terrain off |
+| shadow | gc_tiled_rt on | 5ebda616 | **33.327** | 31 | 302 | 182 / 33108 / 33291 | sum 130 (gc emit 69) | 6eb0, afab, 34 34 34, no | verdict= the on run's line | as terrain on; mean equal, the five probes equal to off's; the horse and its shadow on HDMI |
+| refract | gc_tiled_rt off | 5ebda616 | **46.586** | 22 | 217 | 797 / 45496 / 46294 | sum 308 (gc frame 103, gc emit 127) | a1d3, d74a, 24 20 32, no | verdict= the off run's line | as terrain off |
+| refract | gc_tiled_rt on | 5ebda616 | **46.520** | 22 | 218 | 803 / 45443 / 46248 | sum 304 (gc frame 79, gc emit 137) | 0b01, a1e5, 24 20 33, no | verdict= the on run's line | as terrain on; mean within one level; the refracting bunny on HDMI |
+
+No row has `verdict=done`, so none is a session A row by the run sheet;
+each is a console reading of a run that passed.
+
+Gain or loss at one commit, `gc_tiled_rt` on minus off (D):
+
+| scene | D at `5ebda616` | D of 2026-11-29 (on `0951039c`) against this off | predicted (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") | reading |
+|---|---:|---:|---|---|
+| terrain | -0.074 ms | -0.318 ms | net -0.9 to +2.3 ms; "does nothing" for -3 < D < +0.7 | no net effect; 0.05 % of the frame, under the 0.1 to 0.25 ms two runs of one arm differ by |
+| shadow | -0.001 ms | 0.000 ms | 0 (no draw takes a tiled shadow) | unchanged, the control holds |
+| refract | -0.066 ms | -0.041 ms | 0 | unchanged, the control holds |
+
+What it shows:
+
+- **Terrain, by parts:** the `gc frame` wait is 0.78 ms lower with the knob
+  on (121.5 against 122.3 ms) and the swap 0.52 ms higher (23.3 against
+  22.8 ms); program setup, `gc rest` and emit cost 0.18 ms more CPU. The
+  same signs as on 2026-11-29 (-1.2 and +0.7 ms). The early-depth gain is
+  no larger than that 0.8 ms, the low end of the model's 0.75 to 1.6 ms,
+  and what the swap gains back is of the size of the RS copies; the PERF
+  pages that would separate them were not read. `gc tiled copy` is 98 and
+  99 us, the same with the knob off and on.
+- **The two on runs differ by 0.24 ms on terrain** (153.017 at `0951039c`,
+  153.261 here) and the two off runs by 0.10 ms: the knob's D is inside
+  the spread of repeated runs.
+- **Pictures, by value:** means equal within one level a channel for every
+  scene, no arm black; shadow's five probes are equal off and on. The crc16
+  differ in every pair of runs, on against on and off against off as well,
+  so they follow the frame's time, not the knob; the mean decides
+  (`driver/docs/glmark2.md`, "The picture value"), and it matches.
+- **Pictures, by eye** (`target:x2-display`, five screenshots during the on
+  run, nothing typed): terrain is the green and brown hills under a pale
+  sky across the whole 800x600 window, with no tile pattern, band or
+  misplaced block; shadow is the lit horse with its shadow on the grey
+  floor; refract is the blue refracting bunny on black. The window sits at
+  the top left of the 1920x1080 screen, as `board_show` copies it. The off
+  arm was not seen on HDMI (its turn took no screenshot during the
+  scenes), so by eye this is "the on pictures are right", not a
+  side-by-side match.
+- **Not answered:** `verdict=done` for either arm, the PERF pages (so the
+  on arm's page 4 fallbacks against off's), and gl_test cases 3, 44 and
+  169 with the knob on. Whether TS works with the MMU off is
+  x2-ts-probe-rerun's; W7 to W9 stay closed.
+
+`python3 tools/cts/x2-scene-table.py records/x2 --before <off image sha8>`
+on this turn's record (the off record of 2026-12-01 went with that turn's
+scratch space, so there is again no pair; one scene a run, the image's
+sha8 in the commit column):
+
+```
+| commit | gc_tiled_rt | scene | ms a frame | FPS | verdict line |
+|---|---|---|---|---|---|
+| 98912efd | on | terrain | 153.261 | 7 | board.sh x2 srt-on rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row) |
+
+| scene | before commit | after commit | gc_tiled_rt | before ms | after ms | before / after |
+|---|---|---|---|---|---|---|
+
+x2-scene-table: no pair for: terrain (a measured row of 1ced3f69 and of another commit are both needed).
+```
+
+Left for session A to be green:
+
+1. gl_test cases 3, 44 and 169 with the knob on: `IMX8MP_BOARD=x2
+   tools/cts/imx8mp-gltest-build.sh gt0-on 0 -DCONFIG_GL_TEST_GC_TILED_RT=y`
+   (`SEL=3`, `SEL=44`) and `gt144-on 144 -DCONFIG_GL_TEST_GC_TILED_RT=y`
+   (`SEL=25`), one jump each; both images built at `5ebda616` on
+   2026-12-01 with the marker.
+2. A `verdict=done` for each run, and the PERF pages: both need ssh after
+   the reset, which a lent machine does not get. A farm node whose key the
+   board keeps runs the whole run sheet in one session.
