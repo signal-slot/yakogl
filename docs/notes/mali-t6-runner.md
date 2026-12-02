@@ -136,3 +136,26 @@ then replaced.
 - `tools/cts/t6-deqp-run-selftest.sh` (check 20c): the console through
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
+
+## What the first board run of the unattended runner found (2026-12-01, plan #387 board-rerun-2)
+
+- `nanopc-t6.sh` refused every image built after `a6957f560` (the first-feed
+  printk) with "more than one watchdog marker": the printk's format string
+  also starts with `yakogl-wdt: nanopc_t6 `. The marker grep now takes only
+  the `... WDT0 armed at boot` line.
+- A host without an aarch64 Linux gcc cannot build `kexec_zephyr` and
+  `mmio_rd` (the Zephyr SDK's bare-metal gcc fails at the link). Build them
+  natively with the board's own gcc, copy them back, and give the paths as
+  `KEXEC_ZEPHYR` and `MMIO_RD`.
+- The adapter's link goes silent in the middle of a row (#11686); the
+  capture then drops and reopens it (about 30 s), so the end of a short row
+  is lost: the verdict is `hang` or `done_lossy` though the board finished.
+  Sometimes the adapter refuses a new connection (rc 3, `REFUSED: cannot
+  connect`) and the row is not started. A driver that moves such a row's run
+  directory away and runs the same command again (resume) reaches a whole
+  console after a few tries; `T6_UART_SILENT_S=300` made the drops rarer.
+  The runner itself does not retry.
+- A row whose image hangs the board hard (T6S1R20, `texture.wrap.*`) is not reset by WDT0 in time; if the board does not come back
+  (rc 5) nobody can cut the power from the farm.
+- Each built image directory is about 490 MB; keep only `zephyr/zephyr.bin`
+  of a finished one (76 images are 37 GB otherwise).

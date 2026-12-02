@@ -819,7 +819,7 @@ record screen on the capture unit's pictures
 | Z3: the firmware boots | `t6_fw` | **PASS**, `VERDICT t6_fw PASS`: `t6_fw: Z3: rc 0 step 0, 4 ms`, `t6_fw: PASS` | `v0.1.0-986-g988639752` (main `988639752`) | 2026-11-12 11:41 JST | `records/nanopc-t6/20261112-114132-t6` |
 | Z4: one frame submitted from our kernel side | `t6_submit` | **PASS**, `VERDICT t6_submit PASS`: `t6_submit: Z4h: target red 2048 blue 2048 fill 0 other 0 of 4096 pixels`, `t6_submit: PASS` | `v0.1.0-1045-gef86672bf` (main `ef86672bf`) | 2026-11-12 16:42 JST | `records/nanopc-t6/20261112-1642-t6_submit-9dabc1c7` |
 | gl_test, the regression set, on the GL back end over our kernel side | `gl_test` | **50 of 50 cases pass**: `gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...)` | `v0.1.0-1780-g9ad07f55f` (main `9ad07f55f`) | 2026-11-16 02:54 JST | `records/nanopc-t6/20261116-0254-gl_test-6e41d680` |
-| dEQP-GLES2, the whole tree: the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per row (`tools/cts/t6-deqp-images.sh`) | `t6_deqp` | **76 of 76 images reached their `deqp: done` line**; of the must-pass list's 17,165 cases 6,644 pass, 9,545 fail, 973 are not supported, 3 end in a quality warning | `v0.1.0-2217-gde2f2c103` (main `de2f2c103`) | 2026-11-17 21:11 to 22:36 JST | `records/nanopc-t6/20261117-2111-T6S1R01-5660b27f` to `records/nanopc-t6/20261117-2235-T6S4R08-636f18f5`, one per row |
+| dEQP-GLES2, the whole tree: the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per row (`tools/cts/t6-deqp-images.sh --run`, unattended) | `t6_deqp` | **52 of 76 rows ran to their `deqp: done` line with a whole console; 18 more reached it with lost console lines (the adapter's silent link, #11686), 5 ended without it (3 hang, 2 reset), and row T6S1R20 did not run: the board did not come back after its jump and has been unreachable since**. Of the must-pass list's 17,165 cases 12,948 pass, 3,856 fail, 358 are not supported, 3 end in a quality warning; 834 of the failures are cases with no result line in any capture (Lost: T6S1R20 336, T6S1R05 146, T6S1R19 103, T6S2R03 96, T6S4R05 52, others 101), so the pass count is a lower bound. 3,358 must-pass cases have a refused shader compile or link as their first refusal (60 texts; 9,482 on 2026-11-17). Each row was run again until its console was whole, and a case takes its result from the cleanest capture that has it (242 run directories for 76 rows) | build `effdee0f6` (main `effdee0f6`) | 2026-12-01 21:09 to 2026-12-02 03:13 UTC | `records/nanopc-t6/20261201-2110-T6S1R01-f03ae4a8` to `records/nanopc-t6/20261202-0251-T6S1R20-47949d61`, one per row (the other row runs: `records/nanopc-t6-attempts/`) |
 | The triangle on HDMI: the first show adopts the screen Linux left (1920x1080, a 1024x600 window) | `examples/triangle` | **PASS**: `triangle: check PASS (every pixel read back)`, `triangle: PASS`; 0 of 614,400 pixels wrong, 0 of 23 glReadPixels points differ; the triangle is on 10 pictures of the capture unit | `v0.1.0-3106-g79cf24481` (PR #7016), sha256 `64aead21790f1b13` | 2026-11-23 19:27 JST | `records/nanopc-t6/20261123-1927-triangle-7016-64aead21` |
 | glmark2 on HDMI, two scenes (`-b build -b shading`, 800x600): the first double-buffered image, the flip | `driver/samples/zephyr/glmark2` | **PASS**: `glmark2: score 119: 2 scenes ran, 0 failed, 0 unsupported (2 list entries): window 800x600, shown yes, GPU resets 0`, `glmark2: PASS`, `board: screen state 1, 2400 flips`; 0 GL errors, 0 draws refused; the horse and the cat are on the pictures. The score is the display's flip rule (two flips per 60 Hz frame), not the GPU's speed | `v0.1.0-3108-g24e03e6ea` (PR #7016), sha256 `a11fab031a882409` | 2026-11-23 19:49 JST | `records/nanopc-t6/20261123-1949-glmark2-7016-a11fab03` |
 | The Slint cluster on HDMI (1024x600, one window shown in place, shaders compiled on the board) | `examples/slint` | **PASS**: `slint: check PASS (tolerance 1 per channel)`, `slint: PASS`; the five points are within 1 of the AM62P's, 0 sentinel pixels left, 0 of 8192 guard-row pixels changed, FINGERPRINT crc32 `0xec78d0d0`, 0 draws refused; the cluster is on the pictures. 252 frames in 10,017 ms (39.7 ms per frame, 25 per second): where the time goes is not measured yet (#11132) | `v0.1.0-3115-gc4927ee12` (#11130), sha256 `274aa9cfbe70f572` | 2026-11-23 20:10 JST | `records/nanopc-t6/20261123-2010-slint-11130-274aa9cf` |
@@ -935,26 +935,41 @@ record screen on the capture unit's pictures
   "no memory" (issue #6757). That was corrected (#6764) before this
   run.
 - Next: the dEQP-GLES2 image on Zephyr, then the display.
-- dEQP-GLES2: every image ran its row's cases to the `deqp: done` line and
-  the board came back to Armbian after each. The rows' filters also select
-  203 cases that are not in the must-pass list (184 pass, 19 fail), so the
-  images ran 17,368 cases.
-- dEQP-GLES2: 6,644 of the must-pass cases pass, 9,545 fail, 973 are not
-  supported and 3 are quality warnings; none ends in ResourceError. The tree
-  on Armbian above is from a later commit (main `8ff01055`: 10,950 Pass,
-  5,706 Fail, 506 NotSupported); this Zephyr tree has not been rerun since
-  `de2f2c103`.
-- dEQP-GLES2, the 9,564 failures (the 19 outside the must-pass list
-  included) by their result text: 9,482 are a shader compile or a program
-  link that failed, the online compiler's refusals by name (10,489 refused
-  compiles of 40 texts; the two most frequent are "an integer or boolean
-  value", 3,023, and "a `gl_FragColor` lane other than the varying's own lane
-  or a constant", 1,768). The other 82: `GL_INVALID_OPERATION` at the end of
-  `LightAmountTest` 18, "Got invalid error" 14, "Image comparison failed" 13,
-  an error at `glDrawElements` 11, "Failed to retrieve uniform location" 10,
-  `GL_INVALID_OPERATION` at a draw 8, "got invalid value" 4, "expected
-  GL_TRUE" 3, 1 without a text. The picture on the screen was not checked:
-  the images draw to their own surface and read it back.
+- dEQP-GLES2, the run of 2026-12-01/02 (main `effdee0f6`, every image built
+  from it, run by `t6-deqp-images.sh --run` without `T6_HAND`, the console
+  from the farm's RFC 2217 adapter): the helper tools `kexec_zephyr` and
+  `mmio_rd` were built on the board (no aarch64 compiler on the host; the
+  Zephyr SDK's bare-metal gcc does not link them). The adapter's link goes
+  silent in the middle of a row (#11686); the capture then drops and opens
+  the link again, which takes about 30 s, so the end of a row of at most
+  30 s is often lost, and the adapter sometimes refuses a new connection
+  (`REFUSED: cannot connect`, the row is not started). 52 rows have a whole
+  console; each of the other rows was run up to six times and every case
+  takes the status of the cleanest capture that has one. 834 must-pass
+  cases have no result line in any capture and count as failures here.
+  T6S1R20 (`texture.wrap.*`) jumped at 2026-12-02 02:51 UTC and the board
+  never came back (no Armbian after 803 s, the debug console silent, ssh
+  banner timeout); T6S1R19 (same group) has no end line in its capture after 240
+  results. Nobody could cut the power, so the tree stops there. 3 rows have
+  no end line in their best capture (T6S1R19, T6S2R03, T6S3R17 hang) and 2
+  a reset (T6S1R12, T6S4R06). Compared with 2026-11-17 (6,644 pass, 9,545
+  fail, 973 not supported, 3 quality warnings) the pass count is 6,304
+  higher and the refusals 6,124 fewer.
+- dEQP-GLES2, the first refusal of each must-pass case (`python3 -I
+  tools/mali/refusal-rank.py records/nanopc-t6`): 3,358 cases in 60 texts.
+  The top ones: "arithmetic other than +, -, * ..." 1,062; "a gl_FragColor lane
+  other than the varying's own lane or a constant" 686; "a fragment shader
+  operand of a form or in a place no reference draws" 224; "a constant
+  product in a shape Mesa's algebraic rules move or fold" (vs 170);
+  "a texture coordinate other than a vec2 varying read whole or two
+  constants" 160; "an integer or boolean value" 145; "a mediump fragment
+  shader uniform other than ..." 143; "a fused multiply-add other than a
+  matrix product's" 91; "a fragment varying load or conversion of a form no
+  reference draws" 79; "a loop in a vertex shader" 67; "a texture look-up
+  other than texture2D(sampler2D, coordinate)" 67; "control flow" 67. The
+  console carries 256 bytes of a refusal's text, so a few long texts end in
+  the middle of a word and a capture that lost lines leaves 10 or so garbled
+  texts of one case each.
 
 ## Mali: NanoPC-T6 on Zephyr (by U-Boot's `go`)
 

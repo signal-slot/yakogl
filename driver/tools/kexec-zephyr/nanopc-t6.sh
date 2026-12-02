@@ -320,7 +320,7 @@ memsz=$(( (footprint + 4095) / 4096 * 4096 ))
 # pipefail, `strings | grep -q` is 141 (strings killed by SIGPIPE) when grep
 # leaves at a match before strings has finished, which read as "no such line".
 strs=$(strings -n 20 "$IMG")
-markers=$(grep '^yakogl-wdt: nanopc_t6 ' <<<"$strs" || true)
+markers=$(grep '^yakogl-wdt: nanopc_t6 WDT0 armed at boot' <<<"$strs" || true)  # not the first-feed printk's format string (a6957f560), which shares the prefix
 [ -n "$markers" ] || refuse "$IMG carries no 'yakogl-wdt: nanopc_t6' marker: its watchdog is not armed at boot (an image for another board, or built without driver/zephyr/lib/board/nanopc_t6)"
 [ "$(printf '%s\n' "$markers" | wc -l)" -eq 1 ] || refuse "$IMG carries more than one watchdog marker: $markers"
 grep -qxF 'board: watchdog armed' <<<"$strs" || refuse "$IMG lacks the 'board: watchdog armed' line"
