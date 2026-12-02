@@ -4189,12 +4189,16 @@ if command -v python3 >/dev/null 2>&1; then
   # case 63, matattr), not a build error.
   step "tools   gl_test shader sources have table rows" python3 -I tools/vivante/check_gl_test_blobs.py
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
-  # of tools/vivante/gate_st.sh, which needs no Mesa tree. The script's own
-  # two checks (hwdb, golden) need a Mesa 26.2.1 tree with the etnaviv
-  # drm-shim build (MESA_ETNA_TREE), which the dependency layout
-  # (tools/cts/deps-env.sh) does not carry; as rows they would be a gap on
-  # every runner, so they are run by hand (tools/vivante/README.md) until the
-  # layout carries the tree.
+  # of tools/vivante/gate_st.sh, which needs no Mesa tree. The checks on a
+  # Mesa 26.2.1 etnaviv tree (hwdb, golden and the ST shader table) are the
+  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, run by
+  # the loop over self-tests no row names below: they take MESA_ETNA_TREE
+  # (exported above when tools/cts/deps-env.sh --present finds the layout's
+  # tree complete) or make the layout's tree with mesa-etna-build.sh, and gap
+  # only when no tree can be made (tools/vivante/gate_st_tree.sh). They have
+  # no named row here on purpose: a row in this file would make the pull
+  # request that adds it plan every row of the gate (tools/vivante/README.md,
+  # "The gate rows of the ST checks").
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
@@ -4701,9 +4705,10 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope of its own path (the tools scope where the path reaches every row),
   # so a self-test is in the gate from the commit that adds it. One that needs
   # an argument has a row of its own, which names it (host-replay above).
-  # The rows above name every self-test tracked on 2026-12-01, so the tool
-  # prints nothing on that tree: this loop runs a self-test added later until
-  # it gets a named row of its own.
+  # The rows above name most tracked self-tests; this loop runs the rest: one
+  # added later, until it gets a named row of its own, and the three ST tree
+  # rows (tools/vivante/gate_st_*_tree_selftest.sh), which keep no named row
+  # (the ST row's comment above says why).
   if selftests=$(python3 -I tools/check_selftests.py); then
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue
