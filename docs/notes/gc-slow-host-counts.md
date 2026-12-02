@@ -1077,3 +1077,49 @@ which.
   (kicks, waits, RS jobs: the integer rows must come out exactly), then
   session A's ms a frame (the ranges). A row that does not come out is
   recorded where the knob landed, with this prediction beside it.
+
+## Knob combinations at 39ab5456 (`gc_scene_kicks_tiled`)
+
+Read from `tests/gc_scene_kicks_tiled.rs` at origin/main-integration tip
+`39ab5456d` (the file last changed at `36d69654f`). The test pins one warm
+frame (the most over the counted frames) of each scene in the harness's
+stand-in OSAL, GPU model `Lag` (the kick counts are the same in `Done`; only
+waits differ), under the depth-sample default (dtpu mode 4). These are the
+test's own counts, not the baseline columns above (which are the older mean
+of 10 frames with different frame merging): do not mix the two. "RS copies"
+is the test's `rs_tile_in` (linear to TILED) and "copy-backs" its
+`rs_copy_back` (TILED to linear); `rs_other` is fills and linear copies; RS
+total is the sum of the three. Columns: knob off; `gc_tiled_rt` on
+(`gc_debug_set_tiled_rt`); `gc_tiled_rt` and `gc_tiled_sample` on (W10);
+all three of those plus `gc_chain_open_kick` (C5) on.
+
+| scene | knobs | kicks | RS copies (tile-in) | copy-backs | RS other | RS total | draws | draws, tiled shadow / early depth | test line |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| terrain | off | 11 | 2 | 0 | 9 | 11 | 51 | 0 / 0 | 245 |
+| terrain | `gc_tiled_rt` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | 246 |
+| terrain | + `gc_tiled_sample` | 11 | 3 | 2 | 9 | **14** | 51 | 2 / 2 | 247 |
+| terrain | + C5, all on | 1 | 2 | 2 | 9 | **13** | 51 | 2 / 2 | 248 |
+| shadow | off | 2 | 0 | 0 | 3 | 3 | 3 | 0 / 0 | 273 |
+| shadow | `gc_tiled_rt` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 274 |
+| shadow | + `gc_tiled_sample` | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 275 |
+| shadow | all on | 2 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | 276 |
+| refract | off | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 297 |
+| refract | `gc_tiled_rt` | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 298 |
+| refract | + `gc_tiled_sample` | 3 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 299 |
+| refract | all on | 2 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | 300 |
+
+- **Terrain's two copy-backs** stay in every knob-on setting, including
+  `gc_tiled_sample` (test header, lines 49-55: why no later draw takes the
+  `Sampled` path is not traced) and C5. The RS total is 14 with
+  `gc_tiled_rt` (with or without `gc_tiled_sample`) and **13 with C5**: C5
+  leaves 2 tile-ins where the knob alone has 3 (the pins, lines 247-248).
+  C5 is what cuts terrain's kicks, 11 to 1; it does not remove a copy-back.
+- Shadow's one tiled-shadow / early-depth draw is W12a's depth-only arm
+  (lines 258-266, 304-324): no RS copy, in every knob combination with
+  `gc_tiled_rt` on, 0 with it off. Refract's 1600x1200 pass has a colour
+  target and a depth texture, which the tiled rule refuses, so it equals
+  knob off in every count except C5's kicks (3 to 2).
+- Waits in the same pins (Lag, outside the swap / in the swap): terrain
+  11 / 0, then 0 / 1 with C5; shadow 0 / 1; refract 2 / 1, then 0 / 1 with C5.
+  Every count is exact in the test (`assert_eq!`), so this table is what the
+  test fails on.
