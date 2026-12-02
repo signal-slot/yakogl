@@ -1775,6 +1775,11 @@ int run()
     pvr_backend_set_option(PVR_BACKEND_OPT_ONE_IN_FLIGHT, 1);
     printk("glmark2: PVR_BACKEND_OPT_ONE_IN_FLIGHT=1 (one kick in flight; a measurement, not a score)\n");
 #endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR) && defined(CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER)
+    /* The knob is on: the backend fills the kick's frag_pr block. */
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+    printk("glmark2: PVR_BACKEND_OPT_PARTIAL_RENDER=1\n");
+#endif
 #if defined(CONFIG_GLMARK2_GC_TILED_RT)
     /* A measurement arm: tiled render targets and early depth (gc_tiled_rt). */
     gc_debug_set_tiled_rt(1);

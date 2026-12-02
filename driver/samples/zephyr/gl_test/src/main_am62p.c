@@ -54,6 +54,11 @@ int main(void)
 	pvr_backend_set_option(PVR_BACKEND_OPT_FS_TEMPS_MIN, (uint32_t)CONFIG_GL_TEST_PVR_FS_TEMPS_MIN);
 	printk("gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=%d\n", CONFIG_GL_TEST_PVR_FS_TEMPS_MIN);
 #endif
+#if defined(CONFIG_YAKOGL_GPU_POWERVR) && defined(CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER)
+	/* The knob is on: the backend fills the kick's frag_pr block. */
+	pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+	printk("gl_test: PVR_BACKEND_OPT_PARTIAL_RENDER=1\n");
+#endif
 #ifdef CONFIG_PVR_GL_TEST_MRT4
 	{
 		extern int pvr_debug_set_draw_targets(int n);
