@@ -416,9 +416,9 @@ N9 for N8.
 - `src/lib.rs`, `Cargo.toml`, `capi/`: **no change** with option (a).
   (Option (b) would have needed src/lib.rs and capi/src/lib.rs.)
 - `tools/check.sh` (plan #387 holds it): `TARGET_CONFIGS`
-  (tools/check.sh:3532-3537) has no gpu-v3d71 row, so no gate row compiles
-  the product 7.1 library today. This is the row text to add (N8 makes it
-  meaningful):
+  (tools/check.sh:4109-4114) still has no gpu-v3d71 row, so no gate row
+  compiles the product 7.1 library, although it now records through
+  table71. This is the row text to add:
 
   ```
     "osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table"
