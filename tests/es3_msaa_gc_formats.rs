@@ -19,10 +19,8 @@
 //! board-unverified part is the same as in es3_msaa_gc.rs: the GPU model
 //! stands in for the PE and the RS.
 //!
-//! One format fails today: SRGB8_ALPHA8 reads red as blue after the
-//! resolve (the GL core reads the sRGB renderbuffer as R,G,B,A while the
-//! back end stores it A8R8G8B8). It is pinned
-//! (`pin_srgb_red_reads_back_blue_today`) beside an ignored expected test
+//! SRGB8_ALPHA8 is read as B,G,R,A like RGBA8
+//! (the back end stores it A8R8G8B8), so red reads back red
 //! (`srgb_red_reads_back_as_red`); the other sRGB tests draw green, which a
 //! red/blue swap leaves alone. Every test needs `msaa-fbo`; without it the
 //! file has no tests.
@@ -921,27 +919,12 @@ fn srgb_red_resolved() -> [u8; 4] {
     pixel(8)
 }
 
-/// Pin of today: red into a 4x SRGB8_ALPHA8 FBO reads back blue. The back
-/// end draws an sRGB target as A8R8G8B8 (`vivante/backend.rs`
-/// `pe_color_format`, its default arm), so the samples, and the RS resolve
-/// of them (`msaa_hw/gc.rs` `rs_resolve_format_of_surface`, also A8R8G8B8),
-/// lie B,G,R,A, as the GPU model writes them. The GL core reads a
-/// renderbuffer as B,G,R,A only when its surface is RGBA8888
-/// (`gl/blit.rs`, the renderbuffer arm of the attachment image:
-/// `surf == GLES_SURF_RGBA8888 && rt_rgba8888_is_bgra()`), so the sRGB
-/// bytes are taken as R,G,B,A and red and blue trade places.
-#[test]
-fn pin_srgb_red_reads_back_blue_today() {
-    on_gc7000(|| assert_eq!(srgb_red_resolved(), [0, 0, 255, 255]));
-}
-
 /// Expected: red into a 4x SRGB8_ALPHA8 FBO reads back as red. Owner: the
 /// GL core's read of an sRGB renderbuffer on a back end whose PE stores
-/// B,G,R,A (`gl/blit.rs`, see [`pin_srgb_red_reads_back_blue_today`]); or
+/// B,G,R,A (`gl/blit.rs`, `gl/framebuffer.rs` read-back); or
 /// the Vivante back end, if the board's PE stores the sRGB format R,G,B,A
 /// after all (GC7000UL board check, es3-msaa-renderbuffers.md (f3)).
 #[test]
-#[ignore = "GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue"]
 fn srgb_red_reads_back_as_red() {
     on_gc7000(|| assert_eq!(srgb_red_resolved(), RED8));
 }

@@ -210,7 +210,13 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
             if bits.rgba == [0; 4] {
                 return None; /* a depth or stencil renderbuffer */
             }
-            (surf, bits, surf == GLES_SURF_RGBA8888 && backend::rt_rgba8888_is_bgra(), false, None)
+            (
+                surf,
+                bits,
+                (surf == GLES_SURF_RGBA8888 || surf == GLES_SURF_SRGB8_A8) && backend::rt_rgba8888_is_bgra(),
+                false,
+                None,
+            )
         }
     };
     /* the format the application gave a texture, not the one it is stored in
