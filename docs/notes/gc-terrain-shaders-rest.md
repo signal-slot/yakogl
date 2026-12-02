@@ -15,18 +15,23 @@ the differences with that model.
 ## Answer in short
 
 - **Today (`3df3adfc9`, plan #421) the ten shaders are 234 instructions
-  against etnaviv's 279** (475 at `723a75c8`, 338 at `85afd0cf`), pinned by
+  against etnaviv's 281** (the sum of its per-shader values; an earlier text said 279) (475 at `723a75c8`, 338 at `85afd0cf`), pinned by
   `tests/gc_terrain_shader_count.rs`. Instructions (temporaries), ours then
   etnaviv: terrain.frag 75 (12) / 72 (11), terrain.vert 40 (9) / 39 (9),
   tilt_h and tilt_v 29 (10) each / 46 (5), bloom_h and bloom_v 16 (6) each /
   24 (5), normalmap 17 (6) / 21 (4), quad.vert 4 / 4, luminance 6 / 3,
   overlay 2 / 2. The tilt and bloom blurs are shorter than etnaviv's; the
-  two heavy shaders are 3 and 1 above it.
+  two heavy shaders are 3 and 1 above it. The noise shader is 471 against
+  414 (556 at `eae3ac95`, 840 at `964f50f0`): the largest count still above
+  etnaviv's, 57 instructions, about 2.2 ms by the model. Vector packing of
+  the blur taps (rank 6) did not land and is not needed: the blurs are below
+  etnaviv's counts.
 - The model's GPU time of the drawn ones is **50.2 ms** (101.5 at
   `723a75c8`, 70.1 at `85afd0cf`, etnaviv's 59.6), at 0.6 ns, cover x
-  overdraw 1.0. Not measured: terrain's frame on the Armadillo-X2 (standing
-  in for the Verdin i.MX8MP) is 162.0 ms at `85afd0cf`; the after row is not
-  measured (`gc-slow-terrain.md`, "Plan #421").
+  overdraw 1.0. Terrain's frame measured on the Armadillo-X2 (standing in
+  for the Verdin i.MX8MP): 162.544 ms at `85afd0cf`, 153.745 ms at
+  `7183f671` (-8.8 ms against the model's 23.2; `gc-slow-terrain.md`, "Gap
+  to the model").
 - All five ranks below landed (state column of the ranked table). The text
   from here on, up to "Landed", is the state at `723a75c8`.
 
@@ -138,7 +143,7 @@ change and carries etnaviv's and the earlier counts as comments.
 | `terrain-normalmap.frag` (normal map) | fragment | 25 | 23 | 21 | 1.19 | 5 / 4 | 4 / 4 | 0.98 / 0.83 |
 | `terrain-overlay.frag` (bloom overlay) | fragment | 2 | 2 | 2 | 1.00 | 2 / 2 | 4 / 4 | 0.58 / 0.58 |
 | `terrain-texture.vert` (every quad pass) | vertex | 7 | 7 | 4 | 1.75 | 3 / 2 | 4 / 4 | 6 vertices: 0 |
-| `terrain-luminance.frag` (specular map) | fragment | 7 | 7 | 3 | 2.33 | 4 / 3 | 4 / 4 | not in the 52-kick frame |
+| `terrain-luminance.frag` (specular map) | fragment | 7 | 6 at the tip | 3 | 2.33 | 4 / 3 | 4 / 4 | not in the 52-kick frame |
 | **sum of the drawn ones** | | | | | | | | **101.5 / 59.6** |
 
 For reference the same run compiled `terrain-noise.frag` (item
@@ -203,7 +208,7 @@ the same set-up (28), the lighting (37), the epilogue (7).
   because the program has a branch (`alloc.rs:5595`, `:5607`: any program
   with a `target` is skipped). Item 1 removes the branch; the mask
   restriction stays.
-- **The rest (about 8): constants and fusion.** `vec3 * 2.0 - 1.0` is a
+- **The rest (about 8 at `964f50f0`; landed as ranks 3 and 4, see "What landed"): constants and fusion.** `vec3 * 2.0 - 1.0` is a
   `mul` and an `add` (instructions 5, 6; etnaviv: one `mad` with both
   constants in the constant file, its instruction 3), `1.0 - x`
   is `mov -x; add` (instructions 17, 18; etnaviv: `add 1.0, -x` with the
