@@ -62,7 +62,7 @@
 #   NATIVE_3D 0 | 1, GPU=powervr only: the PowerVR's native 3D texture
 #             (pvr_native_3d, docs/notes/pvr-3d-native.md) off or on, the
 #             library's runtime setting YAKOGL_PVR_NATIVE_3D (unset: the
-#             library default, off). The library is the same build either way;
+#             library default, on). The library is the same build either way;
 #             the run directory gets -n3d<v>, so the two arms never share one
 #   LIB_CMAKE_ARGS  extra CMake options for the library's configure line, split on
 #             blanks (e.g. LIB_CMAKE_ARGS="-DFOO=ON -DBAR=1"); --lib-cmake-arg=ARG
