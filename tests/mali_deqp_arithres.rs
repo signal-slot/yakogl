@@ -44,6 +44,9 @@ const LOWERED: &[&str] = &[
     "fsvec_log_vec2",
     "fsvec_sin_lowp_vec3",
     "fsvec_sin_vec2",
+    /* plan #387 mali-train-5a, step AR-AR3: `FRCP.f16` of a product of two
+     * mediump lanes (nir_fs.rs `walk_nodes`' `Frcp` arm) */
+    "fsrcp_prod",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -51,7 +54,6 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("fsrcp_prod", ARITH),
     ("fsvec_pow_vec4", ARITH),
     ("fsvec_tan_vec4", ARITH),
     ("matdiv_hp_mat3_float", ARITH),
@@ -104,7 +106,6 @@ fn fsrcp_diff() {
 
 /// `1.0 / (in0.x * in0.y)`: `FRCP.f16` of a computed mediump lane (a product).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsrcp_prod() {
     mali_ref::assert_matches("deqp_arithres_fsrcp_prod");
 }
