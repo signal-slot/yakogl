@@ -3150,9 +3150,9 @@ step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
 # GL-on-mock pins, the glmark2 scene pins through the GL core, and the ES 3.0
 # depth/stencil blit and depth image pins. They are CI's rows, not part of
 # the --local set (`local` is not repeated). Not here, because the row would
-# be red or prove nothing at f1e5a2b06: mali_locals and
-# mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin is
-# older than the compiler), mali_glmark2_program_switch (its build warns, and
+# be red or prove nothing at f1e5a2b06: mali_locals (its row is below now)
+# and mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin
+# is older than the compiler), mali_glmark2_program_switch (its build warns, and
 # a test row fails on a warning) and mali_glmark2_corpus (it skips without the
 # generated corpus; the glmark2 corpus row is its place).
 scope mali
@@ -3210,11 +3210,24 @@ step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,wind
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
     --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
 # tests/mali_glmark2_program_switch.rs, left out above for its unused-import
-# warning (a test row fails on a warning); the import is gone now. mali_locals
-# still has no row: it is one of the three files cov-run-mali saw fail.
+# warning (a test row fails on a warning); the import is gone now.
 step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_glmark2_program_switch
+# Plan #367's glmark2 pins that no row above named: the compiler pins of the
+# glmark2 shader shapes (mali_locals among them; its refusal pin passes again),
+# the constant fold of built-ins, the sweep-shrink regression, and the GL-level
+# scene draws of desktop, ideas, jellyfish, pulsar and terrain. Feature set of
+# each file's header (the scene draws are compiled out under report-es2).
+step "test    $MALI_CONFIG (tests/mali_{487d,77c5,constprod_left,fea0,fragcolor_lane,libm_fold,locals,loop_fp16,npot_mip,sweep_shrink,terrain_fs,varying_branch,vec_div}.rs, mali_glmark2_{desktop,ideas,jellyfish,pulsar,terrain}_draw.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_487d --test mali_77c5 --test mali_constprod_left --test mali_fea0 \
+    --test mali_fragcolor_lane --test mali_libm_fold --test mali_locals \
+    --test mali_loop_fp16 --test mali_npot_mip --test mali_sweep_shrink \
+    --test mali_terrain_fs --test mali_varying_branch --test mali_vec_div \
+    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw \
+    --test mali_glmark2_jellyfish_draw --test mali_glmark2_pulsar_draw \
+    --test mali_glmark2_terrain_draw
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
