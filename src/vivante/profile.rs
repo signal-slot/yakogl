@@ -96,6 +96,19 @@ pub struct ChipProfile {
 
     /// `GL_ALIASED_LINE_WIDTH_RANGE`, min and max.
     pub line_width_range: [f32; 2],
+
+    /// The core reads a float literal encoded in an instruction source (an
+    /// f20 immediate, `shaderc::online::vivante::build::Src::imm_f32`) right
+    /// in every lane. A MEASURED BEHAVIOUR, not a hardware database bit: no
+    /// row names it. On the STM32MP257F's core about half the threads read
+    /// the payload in lane z with bits 8-10 set (0.5 as 0.9375, 1.0 as
+    /// 1.875, 8.0 as 15.0), which reproduces gl_test case 189 to the byte;
+    /// docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures"
+    /// (a source study, not yet confirmed by a board run). Where it is false
+    /// the online compiler reads every float literal from the constant file
+    /// instead (`select::SelectOptions`); the integer immediates are not
+    /// changed by it.
+    pub reads_lane_z_literals: bool,
 }
 
 /// The i.MX8MP's GC7000UL: NXP `gc7000ULN_v123` (:18839), the ids :18841-18845.
@@ -129,6 +142,8 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     /* what the GL core reports (src/gl/state.rs GL_ALIASED_LINE_WIDTH_RANGE):
      * the wide-line registers are programmed (backend.rs GC_PA_CONFIG_WIDE_LINE) */
     line_width_range: [1.0, 16.0],
+    /* the board's gl_test and dEQP-GLES2 runs read f20 literals right */
+    reads_lane_z_literals: true,
 };
 
 /// The STM32MP257F's GPU: ST `GCNANOULTRA31_VIP2` (:4720), the ids
@@ -164,6 +179,8 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     /* Mesa's range on an emulating core (etnaviv_screen.c:366-368), until a
      * board test says what the wide-line registers do on this part (Q11) */
     line_width_range: [1.0, 1.0],
+    /* the lane-z literal fault (stm32mp257f-dk-p9.md), not yet board-confirmed */
+    reads_lane_z_literals: false,
 };
 
 /// Every part this backend knows.
