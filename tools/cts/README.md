@@ -594,6 +594,8 @@ its own directory, links a library that reports ES 3.0
 `android/cts/main/gles3-main-*.txt`. The argument is a substring filter on
 case names, never a command.
 
+`MODULE=gles3 GPU=powervr` also builds the library with `-DYAKOGL_MSAA_FBO=ON` (the crate's `msaa-fbo`, as the AM62P image sets it); no other GPU or module gets it, and a caller's own `-DYAKOGL_MSAA_FBO=` in `LIB_CMAKE_ARGS` wins.
+
 ```sh
 export CTS=<VK-GL-CTS>                                   # checked out at 93bca01, the revision RESULTS.md uses
 python3 $CTS/external/fetch_sources.py                   # once per checkout
