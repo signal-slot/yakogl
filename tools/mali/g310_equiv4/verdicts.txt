@@ -36,9 +36,9 @@ IDENTICAL deqp_intvalvs_rnd76
 IDENTICAL deqp_intvalvs_rnd82
 IDENTICAL deqp_intvalvs_rnd90
 IDENTICAL deqp_intvalvs_rnd94
-NO-OPTION-SET deqp_intvalvs_tex_ais8 no option set reproduces the G610 reference
-NO-OPTION-SET deqp_intvalvs_tex_nsa9 no option set reproduces the G610 reference
-NO-OPTION-SET deqp_intvalvs_tex_sia6 no option set reproduces the G610 reference
+IDENTICAL deqp_intvalvs_tex_ais8
+IDENTICAL deqp_intvalvs_tex_nsa9
+IDENTICAL deqp_intvalvs_tex_sia6
 IDENTICAL deqp_texmiscres_fcm_rnd_exp_int_lanes
 IDENTICAL deqp_texmiscres_tk_allf_proj_atan
 IDENTICAL deqp_texmiscres_tk_rnd_bias_sum_dead_cubes
