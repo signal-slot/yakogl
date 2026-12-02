@@ -43,30 +43,32 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `b8ce3f0a4` (the integration tip: lower-train-4 and the
-`LOOP_FP16` and vec-div lowerings landed, 2026-12-01; host only, glmark2
-`22c527cb`). The rows are `tests/fixtures/mali_glmark2_verdicts.txt` as
-that commit pinned it; the test (`tests/mali_glmark2_corpus.rs`) prints **69
-shaders, 59 compiled; 38 pairs tried, 38 linked; 26 of 33 scenes
-compile-clean**. Against `129b0f57f` (24 clean) scenes 23 (`cf4b`) and 32
-(`3678`) moved to clean, and phong `8a64` moved from `FRAGCOLOR_LANE` to
-`FS_OPERAND`; no shader moved back. `clean` = every shader compiles; that
+Re-measured at lower-train-5's `VS_POW2` commit (2026-12-01; host only,
+glmark2 `22c527cb`). The rows are `tests/fixtures/mali_glmark2_verdicts.txt`
+as that commit pinned it; the test (`tests/mali_glmark2_corpus.rs`) prints
+**69 shaders, 60 compiled; 39 pairs tried, 39 linked; 27 of 33 scenes
+compile-clean**. Against `b8ce3f0a4` (26 clean) scene 21 (jellyfish vs
+`08a2`, `ALGEBRAIC_FORM`: a vertex `pow(a, 2.0)`,
+`docs/notes/mali-lower5-vspow.md`) moved to clean; no shader moved back.
+Against `129b0f57f` (24 clean) scenes 23 (`cf4b`) and 32 (`3678`) had
+moved to clean at `b8ce3f0a4`, and phong `8a64` from `FRAGCOLOR_LANE` to
+`FS_OPERAND`. `clean` = every shader compiles; that
 says nothing about the picture. The codes are section 2's. A stage gives its
 first refusal only.
 
 | # | scene | verdict | first refusal per shader |
 |---|---|---|---|
-| 0-6, 9, 10, 12-19, 23, 25-32 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer`, `shadow`, `conditionals`, `function`, `loop` | **clean** | — |
+| 0-6, 9, 10, 12-19, 21, 23, 25-32 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer`, `jellyfish`, `shadow`, `conditionals`, `function`, `loop` | **clean** | — |
 | 7 | `shading:shading=phong` | refused | FS `8a64` `FS_OPERAND` |
 | 8 | `shading:shading=cel` | refused | FS `fea0` `FS_OPERAND` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
 | 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
-| 21 | `jellyfish` | refused | VS `08a2` `ALGEBRAIC_FORM` |
 | 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26` `TEX_MULTI` |
 | 24 | `refract` | refused | FS `3fae` `TEX_MULTI` |
 
-**Compile-clean (26)**: 0-6, 9, 10, 12-19, 23, 25-32. **Refused (7)**: 7, 8,
-11, 20, 21, 22, 24. Earlier measurements: at `129b0f57f` (24 clean) scene 10
+**Compile-clean (27)**: 0-6, 9, 10, 12-19, 21, 23, 25-32. **Refused (6)**: 7,
+8, 11, 20, 22, 24. Earlier measurements: at `b8ce3f0a4` 26 clean (21
+refused at `08a2`); at `129b0f57f` (24 clean) scene 10
 had moved to clean (`487d`, `docs/notes/mali-tex-swizzle.md`) with
 `ARITH_CONST` lowered in `8a64`, `fea0`, `3fae` and `08a2` and terrain's
 four tilt-shift shaders (`docs/notes/mali-tilt-shift.md`); at `5a24fedb`
@@ -88,15 +90,22 @@ later one).
 | `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `3fae` | 11, 22, 24 | 2 (11, 24) |
 | `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `8a64` `fea0` `c565` | 7, 8, 20 | 2 (7, 8; 20 with `1aca`) |
 | `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `1aca` | 20 | 0 |
-| `ALGEBRAIC_FORM` | a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) | VS `08a2` | 21 | 1 |
 | `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
 
 Order of scenes unblocked (greedy, arithmetic of the table, not a
-measurement): `TEX_MULTI` 11, 24 (28 clean); `FS_OPERAND` 7, 8 (30) and,
-with `FRAGCOLOR_LANE`, 20 (31); `ALGEBRAIC_FORM` 21 (32); then 22 (`ARITH` and
-`TEX_MULTI`) for 33.
+measurement): `TEX_MULTI` 11, 24 (29 clean); `FS_OPERAND` 7, 8 (31) and,
+with `FRAGCOLOR_LANE`, 20 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
+Where each one stops in the compiler (lower-train-5's measurement):
+`TEX_MULTI` of `77c5` and `3fae` is `multi_forms` (`nir_fs.rs`), which admits
+beside several look-ups only the colour's sums and products of texels and
+constants, so a lit shader's arithmetic after its look-ups has no route;
+phong `8a64`'s `FS_OPERAND` is `select`'s ready-place guard (the `FRCP` of
+`vp.w` placed after its reader; Mesa loads `vn` first, gm2_cprod_2); cel
+`fea0`'s is `cmp_node` (an `if` compare of computed lanes, `attenuation *
+maxNdotL >= 0.1`).
 
-**Gone.** At `b8ce3f0a4` the five codes are the corpus's whole refusal set:
+**Gone.** At `b8ce3f0a4` the five codes were the corpus's whole refusal set
+(`ALGEBRAIC_FORM` since gone too, lower-train-5 `VS_POW2`):
 every other family the forecast of `95f20610` named compiles its glmark2
 shaders or stops at one of these. `ARITH_CONST` (lower-arith-const
 `420ea31e4`), the vertex `ARITH` and `FMA` of conditionals, function and loop
@@ -129,10 +138,11 @@ hand-unrolled body, behind `1aca` of 20 and `4d26` of 22; with the fix
 (`1aca` at `FS_OPERAND`), and its two-pass loop forms compile with words
 other than Mesa's (a colour's z and w lanes paired where Mesa keeps two
 scalar `FMA.v2f16`), a cause no glmark2 shader reaches yet. Vertex shaders:
-`08a2` is the only one left refused (proto-vs-left) — a constant product
-whose fp32 form lower-train-3 folds (`gm2_cprod_4`) while `08a2` itself
-refuses in its 16-bit tree (`medium_build`), the guard plan #387 narrows
-(`mali-constprod-lowering.md` section 9.1, `mali-vscprod-lowering.md`).
+none is left refused since lower-train-5 (`VS_POW2`). `08a2` was the last
+one: at lower-train-2's base it was a constant product refused in its 16-bit
+tree (proto-vs-left; `mali-constprod-lowering.md` section 9.1,
+`mali-vscprod-lowering.md`), and after lower-train-3 its falloff's
+`pow(a, 2.0)` (`docs/notes/mali-lower5-vspow.md`).
 Behind the `FS_OPERAND`s of `fea0` and `c565` lower-train-3 left
 `CMP_PAIR` (reference `gm2_nonfin_5`) with no lowering item of its own.
 
