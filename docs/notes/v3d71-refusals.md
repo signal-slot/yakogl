@@ -335,7 +335,7 @@ GL core and checks each reason against the double-quoted text here.
 | backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:709` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
 | backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:711` | a defect of the caller if it fires | | none |
 | table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:161` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
-| table71 `REF_NO_RECORDING` | `table71.rs:155` | a product build (the recording path is `host-test` only) | every draw | all six on a product image |
+| table71 (no refusal of its own) | `table71.rs` `draw` (`v3d71_draw`), `draw_call`, `flush_queue` | the product `gpu-v3d71` library records every draw through table71 into `v3d_job71` jobs (no `host-test` needed; the old `REF_NO_RECORDING` is gone). Only the refusals in this table and the shared ones above remain | every draw | none: all six record on a product image; 59 is refused by its shared stencil refusal |
 | table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1437` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
 | table71 "the draw does not fit an empty job's control lists" | `table71.rs:1596` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
 | table71 "out of GPU memory for the binner's buffers" | `table71.rs:1512` | | | none |
