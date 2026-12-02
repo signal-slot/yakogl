@@ -1564,7 +1564,7 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
         p if !crate::REPORT_ES2
             && (GL_DRAW_BUFFER0..GL_DRAW_BUFFER0 + context::max_draw_buffers() as GLenum).contains(&p) =>
         {
-            super::framebuffer::draw_buffer(c, (p - GL_DRAW_BUFFER0) as usize) as GLint
+            super::framebuffer::draw_buffer_state(c, (p - GL_DRAW_BUFFER0) as usize) as GLint
         }
         GL_READ_BUFFER => {
             /* the read framebuffer's (ES 3.0 4.3.1) */
