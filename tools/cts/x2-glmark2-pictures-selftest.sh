@@ -214,7 +214,7 @@ git -C "$R" checkout -q -- .
 out=$(ZEPHYR_WS=$T/ws GLMARK2_SRC=$T/glmark2 x2p build "$T/img" 2>&1); rc=$?
 rc_is "build: exit 0" 0 $rc
 is "build: 33 sha256 lines" 33 "$(grep -cE '^gm[0-9]{2}-[a-z0-9-]+ sha256=[0-9a-f]{64} commit='"${MAIN:0:8}"'$' <<< "$out")"
-is "build: only commit and the 33 label dirs remain" "34" "$(ls "$T/img" | wc -l)"
+is "build: only commit, steps.log and the 33 label dirs remain" "35" "$(ls "$T/img" | wc -l)"
 is "build: each label dir holds zephyr.bin and zephyr.bin.sha256 only" "zephyr.bin zephyr.bin.sha256" \
     "$(ls "$T/img"/*/ | grep -v '^$' | grep -v ':$' | sort -u | paste -sd' ')"
 is "build: commit file" "$MAIN" "$(cat "$T/img/commit")"
@@ -290,6 +290,15 @@ agg=$(sha256sum < "$REC/images.sha256" | cut -d' ' -f1)
 is "run: image_sha256 is the manifest's, the last line" "image_sha256=$agg" "$(tail -1 "$REC/meta.txt")"
 is "run: the name's sha8 is the manifest's" "${agg:0:8}" "${REC: -8}"
 absent "run: no scratch path in the kept board.sh output" "$T" "$(cat "$REC"/runs/*.out)"
+# every step of a normal run is logged start and ok, none fails
+SL=$REC/steps.log
+is "steps.log: every line is <UTC time> step=<name> start|ok|fail rc=<n> elapsed=<s>" 0 \
+    "$(grep -vcE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z step=[a-z0-9-]+ (start|ok|fail) rc=[0-9]+ elapsed=[0-9]+$' "$SL")"
+is "steps.log: no failed step" 0 "$(grep -c ' fail ' "$SL")"
+is "steps.log: every start has an ok" "$(grep -c ' start ' "$SL")" "$(grep -c ' ok ' "$SL")"
+is "steps.log: board and shot steps of all 33 scenes ok" 66 "$(grep -cE 'step=(board|shot)-.* ok ' "$SL")"
+check "steps.log: the record check step" "step=record-check ok" "$(cat "$SL")"
+check "run: the step log is on stderr too" "step=board-gm01-" "$out"
 out=$(python3 -I "$CHECK" "$REC" 2>&1); rc=$?
 rc_is "record check: complete (exit 0)" 0 $rc
 check "record check: verdict" "complete (0 problems)" "$out"
@@ -324,6 +333,107 @@ rm -rf "$T/rec3"; mkdir -p "$T/rec3"
 out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_RC_SCENE=2 STUB_RC=5 x2p run "$T/img" "$T/rec3" 2>&1); rc=$?
 rc_is "run: board.sh rc 5 stops the session (exit 5)" 5 $rc
 is "run: no scene after it" 2 "$(grep -c . "$(ls -d "$T"/rec3/*-eye-*)/scenes.txt")"
+
+
+# ---- 6b. bounded steps: a hanging ssh, a hanging shot, the wall limit -------------------
+# a stub ssh/scp on PATH: ssh hangs for ever when STUB_SSH_HANG is set
+mkdir -p "$S/bin"
+cat > "$S/bin/ssh" <<'STUB'
+#!/bin/bash
+echo "ssh $*" >> "$STUB_LOG"
+[ -n "${STUB_SSH_HANG-}" ] && exec sleep 1000
+exit 0
+STUB
+cat > "$S/bin/scp" <<'STUB'
+#!/bin/bash
+echo "scp $*" >> "$STUB_LOG"
+exit 0
+STUB
+# a board.sh that talks to the board through ssh/scp first, then the plain stub
+cat > "$S/board-ssh.sh" <<STUB
+#!/bin/bash
+if [ "\$1" != --dry-run ]; then
+    ssh \$X2_SSH_OPTS board true || exit 5
+    scp \$X2_SSH_OPTS "\$3" board:/tmp/x
+fi
+exec "$S/board.sh" "\$@"
+STUB
+cat > "$S/shot-hang" <<'STUB'
+#!/bin/bash
+echo "shot-hang $1" >> "$STUB_LOG"
+exec sleep 1000
+STUB
+cat > "$S/shot-fail" <<'STUB'
+#!/bin/bash
+echo "shot-fail $1" >> "$STUB_LOG"
+exit 1
+STUB
+cat > "$S/west-hang" <<'STUB'
+#!/bin/bash
+exec sleep 1000
+STUB
+chmod +x "$S"/bin/* "$S"/board-ssh.sh "$S"/shot-hang "$S"/shot-fail "$S"/west-hang
+last_line() { tail -1 "$1/steps.log"; }
+
+# a normal run through the ssh/scp stubs: they are called, with the connect limits
+: > "$STUB_LOG"
+rm -rf "$T/rec4"; mkdir -p "$T/rec4"
+out=$(PATH=$S/bin:$PATH X2P_BOARD_SH=$S/board-ssh.sh BOARD_UART=stub X2_SHOT_CMD="$S/shot" STUB_WAIT_PHOTO=1 \
+    X2_STEP_TIMEOUT_SSH=7 x2p run "$T/img" "$T/rec4" 1 2 2>&1); rc=$?
+rc_is "bounded: a stubbed ssh/scp run exits 0" 0 $rc
+check "bounded: ssh got ConnectTimeout and ServerAliveInterval" "ssh -o ConnectTimeout=7 -o ServerAliveInterval=10" "$(cat "$STUB_LOG")"
+is "bounded: every start has an ok" "$(grep -c ' start ' "$T"/rec4/*-eye-*/steps.log)" "$(grep -c ' ok ' "$T"/rec4/*-eye-*/steps.log)"
+
+# a hanging ssh: the board step times out, the run ends within the limit
+: > "$STUB_LOG"
+rm -rf "$T/rec5"; mkdir -p "$T/rec5"
+t0=$SECONDS
+out=$(PATH=$S/bin:$PATH X2P_BOARD_SH=$S/board-ssh.sh STUB_SSH_HANG=1 BOARD_UART=stub X2_SHOT_CMD="$S/shot" \
+    X2_STEP_TIMEOUT_BOARD=2 x2p run "$T/img" "$T/rec5" 2>&1); rc=$?
+el=$((SECONDS - t0))
+rc_is "hung ssh: the run ends with exit 6" 6 $rc
+[ "$el" -le 20 ] && ok "hung ssh: ended in ${el}s (limit 2 s)" || bad "hung ssh: took ${el}s"
+SL5=$(ls -d "$T"/rec5/*-eye-*)
+check "hung ssh: the last log line names the board step, rc 124" "step=board-gm01-build-use-vbo-false fail rc=124" "$(last_line "$SL5")"
+is "hung ssh: no second scene was started" 1 "$(grep -c 'step=board-.* start ' "$SL5/steps.log")"
+
+# a hanging screenshot: the shot step times out, the board run is stopped, exit 6
+: > "$STUB_LOG"
+rm -rf "$T/rec6"; mkdir -p "$T/rec6"
+t0=$SECONDS
+out=$(BOARD_UART=stub X2_SHOT_CMD="$S/shot-hang" STUB_WAIT_PHOTO=1 X2_STEP_TIMEOUT_SHOT=2 x2p run "$T/img" "$T/rec6" 2>&1); rc=$?
+el=$((SECONDS - t0))
+rc_is "hung shot: the run ends with exit 6" 6 $rc
+[ "$el" -le 20 ] && ok "hung shot: ended in ${el}s" || bad "hung shot: took ${el}s"
+SL6=$(ls -d "$T"/rec6/*-eye-*)
+check "hung shot: the last log line names the shot step" "step=shot-01 fail rc=124" "$(last_line "$SL6")"
+is "hung shot: called once (a timeout is not retried)" 1 "$(grep -c '^shot-hang ' "$STUB_LOG")"
+
+# a failing screenshot is retried once, then the scene is shot=failed
+: > "$STUB_LOG"
+rm -rf "$T/rec7"; mkdir -p "$T/rec7"
+out=$(BOARD_UART=stub X2_SHOT_CMD="$S/shot-fail" X2_STEP_TIMEOUT_SHOT=5 x2p run "$T/img" "$T/rec7" 1 2>&1); rc=$?
+is "failed shot: tried twice, no more" 2 "$(grep -c '^shot-fail ' "$STUB_LOG")"
+check "failed shot: the scene line says failed" "shot=failed" "$(cat "$T"/rec7/*-eye-*/scenes.txt)"
+
+# the wall limit, between scenes
+rm -rf "$T/rec8"; mkdir -p "$T/rec8"
+out=$(BOARD_UART=stub X2_SHOT_CMD="$S/shot" STUB_WAIT_PHOTO=1 X2_RUN_WALL=1 x2p run "$T/img" "$T/rec8" 2>&1); rc=$?
+rc_is "wall: the run ends with exit 6" 6 $rc
+SL8=$(ls -d "$T"/rec8/*-eye-*)
+check "wall: the last log line is the wall step" "step=wall fail rc=124" "$(last_line "$SL8")"
+[ "$(grep -c 'step=board-.* ok ' "$SL8/steps.log")" -lt 33 ] && ok "wall: fewer than 33 scenes ran" || bad "wall: all scenes ran"
+
+# a hanging west build
+t0=$SECONDS
+out=$(ZEPHYR_WS=$T/ws GLMARK2_SRC=$T/glmark2 X2P_WEST=$S/west-hang X2_STEP_TIMEOUT_BUILD=2 x2p build "$T/img-hang" 1 2>&1); rc=$?
+rc_is "hung build: the run ends with exit 6" 6 $rc
+[ $((SECONDS - t0)) -le 20 ] && ok "hung build: ended within the limit" || bad "hung build: too slow"
+check "hung build: the last log line names the west step" "step=west-gm01-build-use-vbo-false fail rc=124" "$(tail -1 "$T/img-hang/steps.log")"
+
+# no ssh, scp or screenshot call in the script outside a timeout wrapper
+raw=$(grep -nE '(^|[^-a-z_])(ssh|scp)[ ]|\$X2_SHOT_CMD' "$SCRIPT" | grep -vE '^[0-9]+:#|timeout|echo |X2_SHOT_CMD:-' || true)
+is "no ssh/scp/screenshot call without timeout" "" "$raw"
 
 # ---- 7. the script itself -----------------------------------------------------------
 bash -n "$SCRIPT" && ok "bash -n" || bad "bash -n"

@@ -491,7 +491,13 @@ cmd_run() {
         [ "$stop" = 0 ] || break
     done <<< "$SEL_ROWS"
     [ "$DRY" = 1 ] && return 0
-    step record-check "$T_CHECK" python3 -I "$RECORD_CHECK" "$REC" > "$REC/.check.out"
+    # the check's exit 1 is its verdict (incomplete record), not a failed step
+    step_log record-check start 0 0
+    local ct0=$SECONDS crc
+    timeout -k 10 "$T_CHECK" python3 -I "$RECORD_CHECK" "$REC" > "$REC/.check.out"
+    crc=$?
+    [ "$crc" -eq 1 ] && crc=0
+    step_end record-check "$T_CHECK" "$ct0" $crc || true
     tail -1 "$REC/.check.out" | sed "s|$REC|<record>|"
     rm -f "$REC/.check.out"
     case $stop in
