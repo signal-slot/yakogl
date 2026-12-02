@@ -489,6 +489,34 @@ rc=$?
 check "cycle: after undo /boot is byte-identical to before stage, modes and links too (rc $rc)" \
 	"$([ "$rc" = 0 ] && [ "$(tree)" = "$tree_before" ]; echo $?)"
 
+# The fingerprint's place: T6_RECORD_DIR (written there, path printed), found
+# again by an undo in a later shell, T6_FINGERPRINT overriding it, and an
+# undo without the file: one line naming the path, only /boot/yakogl
+# removed, exit 4.
+rd=$tmp/records/session
+out=$(T6_RECORD_DIR=$rd fake bash "$here/stage.sh" stage "$tmp/t6_hello.bin")
+rc=$?
+check "fingerprint: stage with T6_RECORD_DIR writes $rd/t6-boot.fingerprint and prints the path (rc $rc)" \
+	"$([ "$rc" = 0 ] && [ -s "$rd/t6-boot.fingerprint" ] && grep -qF "written to $rd/t6-boot.fingerprint" <<<"$out"; echo $?)"
+out=$(env T6_RECORD_DIR=$rd bash -c 'PATH='"$tmp"'/fakebin:$PATH BOARD_HOST=root@t6.invalid bash "$1" undo 2>&1' _ "$here/stage.sh")
+rc=$?
+check "fingerprint: undo in a later shell finds it in T6_RECORD_DIR (rc $rc)" \
+	"$([ "$rc" = 0 ] && [ ! -e "$root/boot/yakogl" ] && grep -q 'stock /boot restored' <<<"$out"; echo $?)"
+fp2=$tmp/elsewhere/fp
+out=$(T6_RECORD_DIR=$rd T6_FINGERPRINT=$fp2 fake bash "$here/stage.sh" stage "$tmp/t6_hello.bin")
+check "fingerprint: T6_FINGERPRINT overrides T6_RECORD_DIR" \
+	"$([ -s "$fp2" ] && grep -qF "written to $fp2" <<<"$out"; echo $?)"
+rm -f "$fp2" "$rd/t6-boot.fingerprint"
+out=$(T6_RECORD_DIR=$rd fake bash "$here/stage.sh" undo)
+rc=$?
+check "fingerprint: undo without the file names the path on one line, removes /boot/yakogl, exits 4 (rc $rc)" \
+	"$([ "$rc" = 4 ] && [ ! -e "$root/boot/yakogl" ] && [ "$(grep -c 'NO FINGERPRINT' <<<"$out")" = 1 ] && grep -qF "NO FINGERPRINT at $rd/t6-boot.fingerprint" <<<"$out" || false; echo $?)"
+check "fingerprint: undo without the file left the stock files alone" "$([ "$(stock)" = "$stock_before" ]; echo $?)"
+rm -f "$rd/t6-boot.fingerprint"
+out=$(env -u T6_RECORD_DIR -u T6_FINGERPRINT PATH=$tmp/fakebin:$PATH BOARD_HOST=root@t6.invalid bash "$here/stage.sh" undo 2>&1)
+rc=$?
+check "fingerprint: no path at all is a usage error (rc $rc)" "$([ "$rc" = 2 ]; echo $?)"
+
 # undo after a stock file changed (a kernel update): /boot/yakogl is removed
 # all the same, the change is named, exit 1.
 out=$(fake bash "$here/stage.sh" stage "$tmp/t6_hello.bin" "$fp")
@@ -520,7 +548,7 @@ rm -r "$root/boot/yakogl"
 
 out=$(fake bash "$here/stage.sh" undo "$tmp/none.fingerprint")
 rc=$?
-check "undo without a fingerprint file is usage (rc $rc)" "$([ "$rc" = 2 ] && [ ! -e "$tmp/none.fingerprint" ]; echo $?)"
+check "undo without a fingerprint file exits 4, creates nothing (rc $rc)" "$([ "$rc" = 4 ] && [ ! -e "$tmp/none.fingerprint" ]; echo $?)"
 
 # A name the prompt would not take: refused before ssh.
 cp "$tmp/t6_hello.bin" "$tmp/bad name.bin"

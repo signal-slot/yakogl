@@ -6,9 +6,15 @@
 # it away again (README.md, "Staging under /boot and the undo"). Over ssh,
 # from Armbian, as root.
 #
-#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <zephyr.bin> <fingerprint>
-#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh check <zephyr.bin> <fingerprint>
-#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo <fingerprint>
+#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <zephyr.bin> [<fingerprint>]
+#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh check <zephyr.bin> [<fingerprint>]
+#   BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo [<fingerprint>]
+#
+# Where the fingerprint lives, first one that is set wins: the <fingerprint>
+# argument; $T6_FINGERPRINT (a file path); $T6_RECORD_DIR/t6-boot.fingerprint
+# (the session's record directory, records/nanopc-t6/..., which outlives one
+# item's scratch space). With none of them set the command is refused (2).
+# The path is printed when the file is written and when it is read.
 #
 # <fingerprint> is a file on THIS host: the sha256 of every regular file and
 # the target of every symbolic link under /boot except /boot/yakogl, sorted
@@ -18,7 +24,9 @@
 # its own change, so a stock file that changed is named. `undo` removes
 # /boot/yakogl even when a stock file changed since `stage` (a kernel update
 # under Armbian does that): it names the difference and exits 1 after the
-# removal.
+# removal. `undo` without the fingerprint file says so on one line naming
+# the path, removes /boot/yakogl (what stage.sh staged) and nothing else,
+# cannot compare /boot with the stock files, and exits 4.
 #
 # A /boot/yakogl that is a symbolic link, or that holds one, is refused by
 # `stage` and `check`: a write through it would land outside /boot/yakogl.
@@ -33,7 +41,9 @@
 #
 # Exit: 0 done and /boot's other files match the fingerprint; 1 something on
 # the board differs (the copy, or a stock file: the message names it); 2
-# usage or a missing tool; 3 refused before anything was written.
+# usage or a missing tool; 3 refused before anything was written; 4 `undo`
+# found no fingerprint file: /boot/yakogl is removed, the stock files are
+# NOT compared.
 set -euo pipefail
 
 STAGE_DIR=/boot/yakogl
@@ -42,13 +52,22 @@ die() { echo "stage.sh: $*" >&2; exit 2; }
 refuse() { echo "stage.sh: REFUSED: $*" >&2; echo "stage.sh: nothing was written on the board." >&2; exit 3; }
 fail() { echo "stage.sh: FAILED: $*" >&2; exit 1; }
 
-usage="usage: stage.sh stage|check <zephyr.bin> <fingerprint> | stage.sh undo <fingerprint> (see the header)"
+usage="usage: stage.sh stage|check <zephyr.bin> [<fingerprint>] | stage.sh undo [<fingerprint>] (see the header)"
 CMD=${1:-}
 case "$CMD" in
-stage | check) [ $# -eq 3 ] || die "$usage"; IMG=$2 FP=$3 ;;
-undo) [ $# -eq 2 ] || die "$usage"; IMG= FP=$2 ;;
+stage | check) [ $# -eq 2 ] || [ $# -eq 3 ] || die "$usage"; IMG=$2 FP=${3:-} ;;
+undo) [ $# -eq 1 ] || [ $# -eq 2 ] || die "$usage"; IMG= FP=${2:-} ;;
 *) die "$usage" ;;
 esac
+if [ -z "$FP" ]; then
+	if [ -n "${T6_FINGERPRINT:-}" ]; then
+		FP=$T6_FINGERPRINT
+	elif [ -n "${T6_RECORD_DIR:-}" ]; then
+		FP=${T6_RECORD_DIR%/}/t6-boot.fingerprint
+	else
+		die "no fingerprint path: give <fingerprint>, or set T6_FINGERPRINT or T6_RECORD_DIR"
+	fi
+fi
 [ -n "${BOARD_HOST:-}" ] || die "set BOARD_HOST=root@<the T6>"
 # shellcheck disable=SC2206  # deliberately word-split
 SSH_OPTS=(${BOARD_SSH_OPTS:-})
@@ -90,6 +109,7 @@ now=$(fingerprint) || refuse "cannot read the fingerprint of /boot"
 [ -n "$now" ] || refuse "the fingerprint of /boot is empty: no stock file found"
 same_as_recorded() { diff <(printf '%s\n' "$1") "$FP" >/dev/null; }
 differed=0
+nofp=0
 if [ -f "$FP" ]; then
 	if ! same_as_recorded "$now"; then
 		diff <(printf '%s\n' "$now") "$FP" | sed 's/^/  /' >&2 || true
@@ -101,8 +121,11 @@ if [ -f "$FP" ]; then
 		echo "stage.sh: /boot matches $FP ($(wc -l <"$FP") entries)"
 	fi
 elif [ "$CMD" = stage ]; then
-	printf '%s\n' "$now" >"$FP" || die "cannot write $FP"
+	mkdir -p "$(dirname "$FP")" && printf '%s\n' "$now" >"$FP" || die "cannot write $FP"
 	echo "stage.sh: /boot's fingerprint written to $FP ($(wc -l <"$FP") entries), before anything on the board"
+elif [ "$CMD" = undo ]; then
+	echo "stage.sh: NO FINGERPRINT at $FP: /boot's stock files cannot be compared; only $STAGE_DIR is removed (exit 4)" >&2
+	nofp=1
 else
 	die "$FP: no such file (stage writes it)"
 fi
@@ -126,6 +149,10 @@ if [ -n "$NAME" ]; then
 	have=$(staged_sha)
 	[ "$have" = "$sha" ] || fail "$STAGE_DIR/$NAME on the board is '$have', not $IMG's $sha"
 	echo "stage.sh: $STAGE_DIR/$NAME is $IMG (sha256 $sha)"
+fi
+if [ "$nofp" = 1 ]; then
+	echo "stage.sh: $STAGE_DIR removed; /boot was NOT compared with the stock files (no fingerprint at $FP)" >&2
+	exit 4
 fi
 after=$(fingerprint) || fail "cannot read the fingerprint of /boot again"
 if ! same_as_recorded "$after"; then
