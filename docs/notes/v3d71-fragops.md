@@ -37,6 +37,8 @@ not). Nothing here was run on a board.
   | `R` | `src/gallium/drivers/v3d/v3dx_rcl.c` |
   | `C` | `src/gallium/drivers/v3d/v3d_context.c` |
   | `P` | `src/gallium/drivers/v3d/v3d_program.c` |
+  | `J` | `src/gallium/drivers/v3d/v3d_job.c` |
+  | `U` | `src/gallium/drivers/v3d/v3d_uniforms.c` |
   | `SD` | `src/mesa/state_tracker/st_atom_depth.c` |
   | `SR` | `src/mesa/state_tracker/st_atom_rasterizer.c` |
   | `SB` | `src/mesa/state_tracker/st_atom_blend.c` |
@@ -327,15 +329,21 @@ names its shapes `blend`, `blendsub`, `depthfunc`, `depthfuncs`,
 MIN, SRC_ALPHA_SATURATE), `gl_depthfunc`, `gl_depthfuncs` (every function
 with the mask on, then LESS with it off), `gl_stencilops`, `gl_colormask`,
 `gl_writemask` and `gl_mrt4`/`gl_mrt8`. The primitive shapes are
-`gl_indexed`, `gl_instanced`, `gl_prims` and `gl_primswide`. References still
-missing, one per gap:
+`gl_indexed`, `gl_instanced`, `gl_prims` and `gl_primswide`. The four references below were listed as missing CLIF dumps. Their Mesa
+source is settled here, so a dump of each shape only has to confirm the
+bytes. Every line is Mesa 26.2.1 through a section-0 letter (`E`, `S`, `SR`,
+`SB`, `C`, `P` are checked against the cached tree):
 
-| ref | shape to add to gl_shapes.py | for |
-|---|---|---|
-| R-a | an RGBA8 + RGB8 MRT, blend on without independent blend, `GL_DST_ALPHA` factors: Mesa's two `BLEND_CFG` packets | G2 |
-| R-b | an RGB8 target with `GL_DST_ALPHA`/`GL_ONE_MINUS_DST_ALPHA`/`GL_SRC_ALPHA_SATURATE`: the rewritten factors in one packet | G2 (the single-target half, which glue71 already does) |
-| R-c | `glPolygonOffset(f, u)` with non-zero factor and units on a triangle, then a line and a point draw with `GL_POLYGON_OFFSET_FILL` and `GL_CULL_FACE` on | G4, and the `DEPTH_OFFSET` values (no shape has polygon offset today; every dump has `Enable Depth Offset` 0) |
-| R-d | `glBlendColor` changed between two draws of one job | the per-draw `BLEND_CONSTANT_COLOR` values |
+| ref | shape to add to gl_shapes.py | for | Mesa source, packet and field it settles |
+|---|---|---|---|
+| R-a | an RGBA8 + RGB8 MRT, blend on without independent blend, `GL_DST_ALPHA` factors | G2 | `BLEND_ENABLES` once (`E:528-530`), then, without `independent_blend_enable`, when `blend_dst_alpha_one` is non-empty and has fewer bits than `job->nr_cbufs` (`E:540-541`): two `BLEND_CFG` packets from `emit_rt_blend` with rt 0's state, the first for the targets in `blend_dst_alpha_one` with `dst_alpha_one` true, the second for the others with it false (`E:551-558`). The mask is the packet's `render_target_mask` field. `blend_dst_alpha_one` bit i is set for a colour buffer whose format's alpha swizzle is `PIPE_SWIZZLE_1` (`S:548-561`, set at `set_framebuffer_state`). The factor rewrite is in `v3d_factor` (`E:34-80`) |
+| R-b | an RGB8 target with `GL_DST_ALPHA`/`GL_ONE_MINUS_DST_ALPHA`/`GL_SRC_ALPHA_SATURATE` | G2 (the single-target half, which glue71 already does) | the same `v3d_factor`: with `dst_alpha_one`, `DST_ALPHA` gives `V3D_BLEND_FACTOR_ONE` (`E:57-60`), `INV_DST_ALPHA` gives `ZERO` (`E:61-64`) and `SRC_ALPHA_SATURATE` gives `ZERO` (`E:73-76`). One `BLEND_CFG` is emitted when all targets or none have the bit (`E:559-562`); the factors reach the `rgb_*`/`alpha_*` factor fields at `E:110-122` |
+| R-c | `glPolygonOffset(f, u)` with non-zero factor and units on a triangle, then a line and a point draw with `GL_POLYGON_OFFSET_FILL` and `GL_CULL_FACE` on | G4, and the `DEPTH_OFFSET` values | `CFG_BITS` `Enable Depth Offset` is `rasterizer->base.offset_tri` for every primitive, with no test of the reduced primitive (`E:321-322`); the state tracker sets `offset_tri` from `Polygon.OffsetFill` only (`SR:158-160`). `Enable Forward Facing Primitive` is forced on for lines and points (`E:305-310`); `Enable Reverse Facing Primitive` is `!(cull_face & BACK)` with no primitive test (`E:311-313`). `DEPTH_OFFSET` is emitted only when the rasterizer is dirty and `offset_tri` is set (`E:407-408`): factor `offset_scale`, units `offset_units`, `limit` `offset_clamp` (`S:97-100`); on 4.2 with a Z16 buffer the units are times 256 (`E:409-414`, `S:107-110`), at 7.1 never |
+| R-d | `glBlendColor` changed between two draws of one job | the per-draw `BLEND_CONSTANT_COLOR` values | `v3d_set_blend_color` stores the colour as four halves (`S:49-58`, `_mesa_float_to_half`) and sets `V3D_DIRTY_BLEND_COLOR`; `BLEND_CONSTANT_COLOR` is emitted when that bit is set, red and blue swapped when `swap_color_rb` (`E:587-597`). The state tracker passes the unclamped colour (`SB:355-361`). A new job sets every dirty bit (`J:436`), so each job starts with one packet; a draw also sets the bit when the fragment shader's blend-constant uniform is used (`U:507-512`) |
+
+The lines
+were read in the cached Mesa 26.2.1 tree; no dump was run for them. R-a to
+R-d were found; none is missing.
 
 **compose71d (composition and pins, host tests only; `8bc24775`,
 `5edb3140b`).** It composes the pure 7.1 modules (`attr71`, `rt71`, `draw71`,
