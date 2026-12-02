@@ -913,8 +913,11 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
   texture, so there is no half-slice shift and no mix of two slices. A
   stacked image is described as the class's STRIDE 2D image over the whole
   stack (`integer_stacked_cube_3d_and_array_descriptors_are_the_class_over_the_stack`
-  in `src/pvr/backend.rs`). Gradients, a projective cube or array and an
-  offset on a stacked texture are still refused by name. The AM62P
+  in `src/pvr/backend.rs`). Gradients (`textureGrad`, `textureProjGrad`) and
+  constant offsets (`textureOffset`, `texelFetchOffset`) on cube, 3D and
+  2D-array textures are no longer refused: 92b93c239 added the gradients
+  and f9744f266 the offsets, for stacked and native layouts alike
+  (`tests/es3_pvr_texgrad.rs`, `tests/es3_pvr_texoffset.rs`). The AM62P
   dEQP-GLES3 run of these is still to do. The GL
   core takes the eight integer sampler types as glUniform1i types and binds
   each the target of its dimension.
