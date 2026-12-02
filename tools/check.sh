@@ -2104,6 +2104,128 @@ tests_row es3_mrt4_pvr
 step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)" \
   knobs_file_tests es3_mrt4_pvr "$KNOBS_POWERVR_CONFIG"
 
+# The four-target host tests (plan #368 RC14, docs/notes/mrt4-v3d-pvr.md):
+# every tests/ file that sets the draw-target count through the V3D's
+# v3d_debug_set_draw_targets or the PowerVR's pvr_debug_set_draw_targets
+# compiles only with `test-knobs` (the file's cfg), so a row without it builds
+# the target empty and "runs 0 tests" while looking green. These rows are the
+# only ones that run them (the files shared by both GPUs, es3_mrt4_glsl,
+# _fragdata, _queries, _scissor and _indexed, appear in both lists, one row
+# per GPU feature set of their headers). A new file that uses either setter
+# joins its list; compare with
+# `grep -l _debug_set_draw_targets tests/*.rs`.
+# Several targets in one cargo run: the step reads each `--test` for the
+# --changed selection.
+MRT4_V3D_TESTS=(
+  --test es3_four_rt_v3d
+  --test es3_fragment_out_v3d
+  --test es3_mrt4_blend_v3d
+  --test es3_mrt4_blit_v3d
+  --test es3_mrt4_clear_v3d
+  --test es3_mrt4_ds_v3d
+  --test es3_mrt4_coverage_v3d
+  --test es3_mrt4_copytex_v3d
+  --test es3_mrt4_cube_v3d
+  --test es3_mrt4_gl_v3d
+  --test es3_mrt4_formats_v3d
+  --test es3_mrt4_glsl
+  --test es3_mrt4_mipgen_v3d
+  --test es3_mrt4_layers_v3d
+  --test es3_mrt4_rdiscard_v3d
+  --test es3_mrt4_queries
+  --test es3_mrt4_rebind_v3d
+  --test es3_mrt4_rbo_v3d
+  --test es3_mrt4_rgb_v3d
+  --test es3_mrt4_srgb_v3d
+  --test es3_mrt4_readbuf_v3d
+  --test es3_mrt_blend_v3d
+  --test es3_mrt4_sample_v3d
+  --test es3_narrow_int_rt_v3d
+  --test es3_readback4_v3d
+  --test es3_rt_masks_v3d
+  --test es3_mrt4_fbswitch_v3d
+  --test es3_mrt4_fragdata
+  --test es3_mrt4_indexed
+  --test es3_mrt4_invalidate_v3d
+  --test es3_mrt4_msaa_v3d
+  --test es3_mrt4_pbo_v3d
+  --test es3_mrt4_scissor
+  --test es3_mrt4_texdel_v3d
+  --test es3_mrt4_tf_v3d
+  --test es3_mrt4_gaps_v3d
+  --test es3_mrt4_instanced_v3d
+  --test es3_mrt4_sizes_v3d
+  --test es3_mrt4_texsub_v3d
+  --test es3_s03a_output_locations_v3d
+)
+MRT4_PVR_TESTS=(
+  --test es3_mrt4_blend_pvr
+  --test es3_mrt4_clear_pvr
+  --test es3_mrt4_copytex_pvr
+  --test es3_mrt4_coverage_pvr
+  --test es3_mrt4_budget_pvr
+  --test es3_mrt4_discard_pvr
+  --test es3_mrt4_fbswitch_pvr
+  --test es3_mrt4_formats_pvr
+  --test es3_mrt4_gaps_pvr
+  --test es3_mrt4_ds_pvr
+  --test es3_mrt4_instanced_pvr
+  --test es3_mrt4_layers_pvr
+  --test es3_mrt4_glsl
+  --test es3_mrt4_invalidate_pvr
+  --test es3_mrt4_msaa_pvr
+  --test es3_mrt4_rbo_pvr
+  --test es3_mrt4_pbo_pvr
+  --test es3_mrt4_queries
+  --test es3_mrt4_sizes_pvr
+  --test es3_mrt4_texsub_pvr
+  --test es3_mrt4_tiles_pvr
+  --test es3_mrt4_rg16f_pvr
+  --test es3_mrt4_spill_pvr
+  --test es3_mrt4_texdel_pvr
+  --test es3_mrt4_tf_pvr
+  --test es3_pvr_int_mixed_gl
+  --test es3_readback4_pvr
+  --test es3_mrt4_fragdata
+  --test es3_mrt4_gl_pvr
+  --test es3_mrt4_indexed
+  --test es3_mrt4_mipgen_pvr
+  --test es3_mrt4_rdiscard_pvr
+  --test es3_mrt4_rebind_pvr
+  --test es3_mrt4_rgb_pvr
+  --test es3_mrt4_scissor
+  --test es3_mrt4_srgb_pvr
+  --test es3_mrt4_blit_pvr
+  --test es3_mrt4_cube_pvr
+  --test es3_mrt4_readbuf_pvr
+  --test es3_mrt4_sample_pvr
+  --test es3_pvr_mrt_load
+  --test es3_pvr_float_mix_gl
+  --test pvr_f16_mrt_gl
+  --test pvr_mat4_precision
+  --test pvr_backend_rt4
+  --test pvr_pr_fill_guard
+  --test pvr_int_spill
+  --test pvr_pr_eligibility
+  --test pvr_eot_words_pin
+  --test pvr_pr_variant_pbe
+)
+scope v3d
+step "test    $KNOBS_V3D_CONFIG (the four-target tests/ files that set v3d_debug_set_draw_targets)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_V3D_CONFIG" "${MRT4_V3D_TESTS[@]}"
+# The ES 2.0 report keeps answering three draw targets on the V3D build
+# (tests/es3_draw_targets_default.rs; its other three feature sets run in the
+# every-target rows of the V3D and PowerVR CONFIGS).
+step "test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 (tests/es3_draw_targets_default.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test es3_draw_targets_default
+scope pvr
+step "test    $KNOBS_POWERVR_CONFIG (the four-target tests/ files that set pvr_debug_set_draw_targets)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" "${MRT4_PVR_TESTS[@]}"
+# The three 4x-sample files of the PowerVR with `msaa-fbo` on (their headers).
+step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/pvr_pr_{fill_guard,variant_pbe,eligibility}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" \
+  --test pvr_pr_fill_guard --test pvr_pr_variant_pbe --test pvr_pr_eligibility
+
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
 # above has the feature, so they test the i.MX8MP's build; these lint it,
@@ -2735,7 +2857,7 @@ step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
 # The four back ends' main 4x test files with `msaa-fbo` on (each also runs
 # in the plain build above, where it pins today's one-sample behaviour).
 step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/es3_msaa_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
 step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" --test es3_msaa_v3d
 step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
