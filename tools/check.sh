@@ -3178,6 +3178,15 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fc
     --test mali_deqp_texcoord --test mali_deqp_texmiscres --test mali_deqp_varydup \
     --test mali_deqp_varyres --test mali_deqp_vsconst2 --test mali_deqp_vscprod \
     --test mali_deqp_vsloop3 --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
+# The fourth part (plan #377's check-rows-now): the family pins that came
+# after the three steps above, same feature set (each file's header) and form.
+# With it every tests/mali_deqp_*.rs has a row.
+step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,ar4dyn,constfdot,fcf2c,fcr4,fr6u,fsunires,intvalvs,irx,tc5,uniarr_dyn,vlx}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_algrewrite --test mali_deqp_ar4dyn --test mali_deqp_constfdot \
+    --test mali_deqp_fcf2c --test mali_deqp_fcr4 --test mali_deqp_fr6u \
+    --test mali_deqp_fsunires --test mali_deqp_intvalvs --test mali_deqp_irx \
+    --test mali_deqp_tc5 --test mali_deqp_uniarr_dyn --test mali_deqp_vlx
 step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
   cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
