@@ -488,6 +488,17 @@ draws all four. Any other renderer prints "not checked" for (b). Other spilled
 layouts, such as RGBA8, RGBA8, RGBA16F, RGBA8 (`eot4_tb`), are not drawn by
 the case.
 
+**What GL does with the budget now.** `glCheckFramebufferStatus` on the
+PowerVR answers `GL_FRAMEBUFFER_UNSUPPORTED` when the colour attachments
+exceed four 32-bit output registers (`src/gl/framebuffer.rs`; pinned by
+`tests/es3_mrt4_budget_pvr.rs`, `tests/es3_mrt4_formats_pvr.rs` and
+`tests/es3_mrt4_rg16f_pvr.rs`). A spilled layout that the back end cannot
+emit is therefore unreachable through GL; it is pinned as UNSUPPORTED in
+`tests/es3_mrt4_spill_pvr.rs`. The AM62P board run must record a verdict
+line for it: `pvr budget: case 245 over-budget 16F+16F+8+8 FBO UNSUPPORTED
+(0x8cdd)` or, on a wrong status, `pvr budget: ... status 0x....` (fail-mask
+bit 19).
+
 The case body compiles in every image and is inert without the knob; the
 capability, not the case, is what the opt-in builds. Lines to read, per
 check (`expect_int`, `gl_test.c`): `gl_test:   mrt4 fail mask (…)  = 0  want 0
@@ -618,7 +629,7 @@ the register-budget check of `glCheckFramebufferStatus` is missing.
    245 mrt4: PASS|FAIL` (the harness's per-case line, `gl_test.c` header);
    a skip prints `gl_test: case 245 mrt4: SKIP (GL_MAX_DRAW_BUFFERS N < 4)`; and
    the image's close, `gl_test: OK (rc=0)` or `gl_test: FAILED (rc=N)`
-   (`main_am62p.c`) — a skip-only run prints `OK`, so the case line, not the
+   (`driver/samples/zephyr/gl_test/src/main_am62p.c`, linked by `driver/samples/zephyr/gl_test/CMakeLists.txt`; the image's boot tooling is `tools/am62p_netboot_uart.py` and `tools/cts/am62p-deqp-images.sh`) — a skip-only run prints `OK`, so the case line, not the
    close, is the verdict.
 4. **Verdict.** `PASS` as 4.2, and only after step 2 recorded `MATCH`.
    `FAIL` reading guide: attachment 3 unchanged (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
@@ -696,6 +707,11 @@ independently (GC7000UL is plan #335's).
    artefact row is green. Case 245 keeps its own `maxdb < 4` skip, so it
    runs as a `SKIP` against a product library and for real against the flipped
    one.
+5a. **PowerVR only: the over-budget FBO is UNSUPPORTED on the board.** The
+   AM62P record carries the verdict line `pvr budget: case 245 over-budget
+   16F+16F+8+8 FBO UNSUPPORTED (0x8cdd)` (§4.1); `GL_FRAMEBUFFER_COMPLETE`
+   there blocks the flip, since the emit loop cannot draw a layout that
+   spills past the last attachment.
 6. **Known gaps recorded as themselves**: the PowerVR emit loop's "only the last
    attachment spills" (§2.3) and `SHC_MIXED_MAX_TARGETS` 3 (§2.3) — a
    four-target mixed-class draw is refused by name until they land, and neither
