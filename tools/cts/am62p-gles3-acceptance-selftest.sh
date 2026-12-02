@@ -5,8 +5,8 @@
 # Self-test of tools/cts/am62p-gles3-acceptance.sh: fixture repositories under
 # mktemp -d in $TMPDIR, each holding a copy of the tree generator, the
 # mustpass list and the tree table, plus a not-pass TSV and a #1285 note made
-# to pass or fail c1-c4. Last, the checked-in tree must give c1 FAIL (its TSV
-# names two builds) and c3 PASS.
+# to pass or fail c1-c4. Last, a TSV header naming two builds must give c1 FAIL
+# and c3 PASS. Reads only testdata/am62p-gles3-acceptance/ and the scripts it runs.
 #
 #   tools/cts/am62p-gles3-acceptance-selftest.sh
 #
@@ -16,12 +16,15 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ACC="$HERE/am62p-gles3-acceptance.sh"
 TOP=$(cd "$HERE/../.." && pwd)
+# every table, list and TSV the cases read is a copy under testdata: the live
+# tree's own (moving) mustpass list, tree table and TSV are the checker's row
+DATA="$HERE/testdata/am62p-gles3-acceptance"
 WORK=$(mktemp -d "${TMPDIR:-$TOP/build}/am62p-acc-selftest.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 BAD=0
 SHA=0123456789abcdef0123456789abcdef01234567
 SHA8=${SHA:0:8}
-N=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$HERE/am62p-gles3-tree.txt")
+N=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$DATA/am62p-gles3-tree.txt")
 
 fail() {
 	echo "FAIL: $*" >&2
@@ -32,7 +35,7 @@ fail() {
 fixture() {
 	local r="$WORK/$1"
 	mkdir -p "$r/tools/cts" "$r/docs/es3" "$r/docs/notes"
-	cp "$HERE/gen-am62p-gles3-tree.py" "$HERE/gles3-mustpass.txt" "$HERE/am62p-gles3-tree.txt" "$r/tools/cts/"
+	cp "$HERE/gen-am62p-gles3-tree.py" "$DATA/gles3-mustpass.txt" "$DATA/am62p-gles3-tree.txt" "$r/tools/cts/"
 	printf '# x\n' >"$r/tools/cts/RESULTS.md"
 	printf '# x\n' >"$r/tools/cts/STATUS.md"
 	printf '# x\n' >"$r/ROADMAP.md"
@@ -142,7 +145,7 @@ EOF
 python3 -I "$G" >/dev/null || fail "gen-own: the patched generator does not write its table"
 GN=$(grep -cv -e '^#' -e '^[[:space:]]*$' "$R/tools/cts/am62p-gles3-tree.txt")
 # the re-split base row: the first data line the two tables do not share
-GR=$(python3 -I - "$HERE/am62p-gles3-tree.txt" "$R/tools/cts/am62p-gles3-tree.txt" <<'EOF'
+GR=$(python3 -I - "$DATA/am62p-gles3-tree.txt" "$R/tools/cts/am62p-gles3-tree.txt" <<'EOF'
 import sys
 a, b = ([l for l in open(p).read().splitlines() if l.strip() and not l.startswith("#")] for p in sys.argv[1:])
 print(next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a)))
@@ -153,11 +156,11 @@ if [ "$GN" -ne $((N + 1)) ]; then
 else
 	git -C "$R" -c user.name=t -c user.email=t@t commit -q -am 'generator re-split'
 	T="$R/docs/es3/am62p-gles3-notpass.tsv"
-	grep "^dEQP-GLES3.functional.vertex_arrays\." "$HERE/gles3-mustpass.txt" | head -2 |
+	grep "^dEQP-GLES3.functional.vertex_arrays\." "$DATA/gles3-mustpass.txt" | head -2 |
 		sed 's/$/\tFail\tbad/' >"$WORK/gen-own-src.tsv"
 	grep '^#' "$T" >"$WORK/gen-own-old.tsv"
 	python3 -I "$HERE/gles3-notpass.py" --splice "$WORK/gen-own-old.tsv" --rows "$GR-$((GR + 1))" \
-		--tree "$R/tools/cts/am62p-gles3-tree.txt" --resplit "$GR=2" --commit "$SHA8" --date 2026-12-01 \
+		--mustpass "$DATA/gles3-mustpass.txt" --tree "$R/tools/cts/am62p-gles3-tree.txt" --resplit "$GR=2" --commit "$SHA8" --date 2026-12-01 \
 		-o "$T" "$WORK/gen-own-src.tsv" >/dev/null 2>"$WORK/stderr" ||
 		fail "gen-own: the splice refuses the re-split rows: $(cat "$WORK/stderr")"
 	grep -q "^# rows 0-$((N - 1)) ($GR re-split as ${GR}a-${GR}b): build $SHA8, " "$T" ||
@@ -267,20 +270,15 @@ expect usage-hex 2 -- --sha xyz1234
 expect usage-short 2 -- --sha abc
 expect usage-root 2 -- --root "$WORK/no-such-dir"
 
-# --- the checked-in tree: two builds today ----------------------------------
-# c3 must pass on the checked-in tree. c1 must say 'N builds' while the TSV's
-# header names more than one build (today: ad2b5ed and b25997e4); once the
-# splice leaves one build the case only asks c1 not to report several.
-CUR_TSV="$TOP/docs/es3/am62p-gles3-notpass.tsv"
-CUR_NB=$(sed -n 's/^# rows [0-9a-z]*-[0-9a-z]*: build \([0-9a-fA-F]*\), run .*/\1/p' "$CUR_TSV" |
+# --- a TSV whose header names two builds ------------------------------------
+# The header of the checked-in TSV as of 2026-12-02 (two builds), over the
+# testdata tree table: c1 must say 'N builds', c3 must pass.
+R=$(fixture two-builds)
+cp "$DATA/am62p-gles3-notpass-two-builds.tsv" "$R/docs/es3/am62p-gles3-notpass.tsv"
+CUR_NB=$(sed -n 's/^# rows [0-9a-z]*-[0-9a-z]*: build \([0-9a-fA-F]*\), run .*/\1/p' "$R/docs/es3/am62p-gles3-notpass.tsv" |
 	tr 'A-F' 'a-f' | sort -u | wc -l)
-if [ "$CUR_NB" -gt 1 ]; then
-	expect current-tree 1 "^c1 FAIL .*$CUR_NB builds" '^c3 PASS ' -- --root "$TOP"
-else
-	out=$(bash "$ACC" --root "$TOP" 2>/dev/null)
-	printf '%s\n' "$out" | grep -q '^c3 PASS ' || fail "current-tree: c3 does not pass: $out"
-	printf '%s\n' "$out" | grep -Eq '^c1 FAIL .*[0-9]+ builds' && fail "current-tree: c1 names several builds: $out"
-fi
+[ "$CUR_NB" -gt 1 ] || fail "two-builds: the testdata TSV names $CUR_NB build(s)"
+expect two-builds 1 "^c1 FAIL .*$CUR_NB builds" '^c3 PASS ' -- --root "$R"
 
 if [ $BAD -eq 0 ]; then
 	echo "am62p-gles3-acceptance self-test ok"
