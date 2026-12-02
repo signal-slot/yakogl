@@ -42,3 +42,21 @@ ci:
   # a 28 GB machine at all.
   vcpus: 8
   memory-gb: 12
+  # What a CI machine is counted as against its host: 2 vCPUs and 5 GB (the
+  # pool's 2 / 4 above applied to it before). Evidence, with the model, in
+  # docs/notes/gate-pool-figures.md. A CI machine has 8 vCPUs and 12 GB, but
+  # measured 1.0-6.1 GiB resident (file cache included) and the 30 of them
+  # together used about 61 cores. orion makes no new machine on a host whose
+  # cpu_pressure (PSI some avg60 x 100) is above 2000, so hosts filled until
+  # just under 20 % of CPU time was waiting; the runs on such hosts took
+  # 2.6x as long for the same rows and 81 % of the long ones hit the
+  # 300-minute limit (4 % on fast hosts). Counting 5 GB instead of 4 admits
+  # about a fifth fewer machines per host (memory is the binding count), so
+  # fewer CI machines run at once: about 39 instead of about 49, still above
+  # the average demand of about 31. 4 vCPUs / 7 GB was rejected: it allows
+  # about 28, below the demand, and the queue would grow. Expected effect on
+  # runs finished per hour across the farm: not lower, since a run on an
+  # uncongested host takes about 1/2.6 of the time and the queue stays empty
+  # at 39 > 31. Confirm as the note says after the file is applied.
+  expected-vcpus: 2
+  expected-memory-gb: 5
