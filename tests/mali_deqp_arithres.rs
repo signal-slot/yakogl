@@ -33,7 +33,18 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_arithres_` prefix.
-const LOWERED: &[&str] = &["fsrcp_diff"];
+const LOWERED: &[&str] = &[
+    "fsrcp_diff",
+    /* plan #387 mali-train-5a, step AR-AR1: `sin`, `cos`, `log2` of a
+     * varying's lanes as a vector, each lane's kernel on the load's fp32 word,
+     * the results narrowed in the pairs nir_opt_vectorize makes (nir_fs.rs
+     * `vector_mates`, `Leaf::RawPair`) or alone */
+    "fsvec_cos_vec3",
+    "fsvec_log2_vec3",
+    "fsvec_log_vec2",
+    "fsvec_sin_lowp_vec3",
+    "fsvec_sin_vec2",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -41,12 +52,7 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("fsrcp_prod", ARITH),
-    ("fsvec_cos_vec3", ARITH),
-    ("fsvec_log2_vec3", ARITH),
-    ("fsvec_log_vec2", ARITH),
     ("fsvec_pow_vec4", ARITH),
-    ("fsvec_sin_lowp_vec3", ARITH),
-    ("fsvec_sin_vec2", ARITH),
     ("fsvec_tan_vec4", ARITH),
     ("matdiv_hp_mat3_float", ARITH),
     ("matdiv_hp_mat3_mat3", ARITH),
@@ -105,21 +111,18 @@ fn fsrcp_prod() {
 
 /// `cos` of a mediump `vec3` (`v_in0.zxy`): three fp32 kernels on the load's words.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsvec_cos_vec3() {
     mali_ref::assert_matches("deqp_arithres_fsvec_cos_vec3");
 }
 
 /// `log2` of a mediump `vec3`: three fp32 `log2` kernels, z narrowed alone, x and y as a pair.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsvec_log2_vec3() {
     mali_ref::assert_matches("deqp_arithres_fsvec_log2_vec3");
 }
 
 /// `log` of a mediump `vec2`: two `log2` kernels, narrowed, times ln 2 at fp16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsvec_log_vec2() {
     mali_ref::assert_matches("deqp_arithres_fsvec_log_vec2");
 }
@@ -133,14 +136,12 @@ fn fsvec_pow_vec4() {
 
 /// `sin` of a lowp `vec3`: the mediump form (lowp is mediump in Mesa).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsvec_sin_lowp_vec3() {
     mali_ref::assert_matches("deqp_arithres_fsvec_sin_lowp_vec3");
 }
 
 /// `sin` of a mediump `vec2` (`v_in0.wy` into `color.yz`): two kernels, each lane narrowed alone.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fsvec_sin_vec2() {
     mali_ref::assert_matches("deqp_arithres_fsvec_sin_vec2");
 }

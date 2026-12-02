@@ -11945,6 +11945,17 @@ enum Leaf {
         k: u8,
         c: u8,
     },
+    /// Lanes `c` and `d` of load `k` as the load's fp32 words, not
+    /// converted: the operand of a `sin`, `cos` or `log2` of two lanes of a
+    /// vector that [`vector_mates`] paired, each lane's expansion in turn
+    /// and the two results narrowed together (deqp_arithres_fsvec_cos_vec3's
+    /// `cos(v_in0.zxy)`: the kernels of `v_in0.x` and `v_in0.y`, then
+    /// `V2F32_TO_V2F16 r0, r0^, r1^`).
+    RawPair {
+        k: u8,
+        c: u8,
+        d: u8,
+    },
     /// Lane `c` of load `k` as the load's fp32 word, not converted: an
     /// operand of the fp32 compare of two varyings' lanes whose `b2f16`
     /// a colour lane takes ([`lane_tree`]; deqp_fsint_step_float_lowp's
@@ -12108,7 +12119,7 @@ impl Pairs {
              * them alone */
             P::Leaf(Leaf::Frag | Leaf::FragLane(_)) => Form::Mk,
             /* read by its `exp2` alone, whose sources are not noted */
-            P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. }) => Form::Half,
+            P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. } | Leaf::RawPair { .. }) => Form::Half,
             /* read by its fp32 compare alone ([`op`]) */
             P::Leaf(Leaf::Word { .. }) => Form::Half,
             P::Leaf(Leaf::Part { .. }) => Form::Half,
@@ -12429,7 +12440,19 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
      * the constant under `color * 0.5 + 0.5` a tree of constants): beside
      * another lane (`vec4(sin(v.x), cos(v.y), ..)`), or second in its
      * word, no reference */
-    if (has_raw_transc(f, a, 0) && !const_tree(f, b, 0)) || has_raw_transc(f, b, 0) {
+    /* nor are two kernels of different operations or instructions; two
+     * lanes of one vector kernel are [`vector_mates`]'s
+     * (deqp_arithres_fsvec_*), and an operation on them is its own pair
+     * over them (`log`'s `* ln 2`) */
+    let kernels = matches!((a, b), (Val::Lane(m, 0), Val::Lane(n, 0))
+        if raw_transc(f, a) && raw_transc(f, b) && f.same_op(a, b) && f.origin[m as usize] == f.origin[n as usize]
+            && pr.apart[m as usize] && pr.apart[n as usize]);
+    let over =
+        !raw_transc(f, a) && !raw_transc(f, b) && f.same_op(a, b) && has_raw_transc(f, a, 0) && has_raw_transc(f, b, 0);
+    if !kernels
+        && !over
+        && ((has_raw_transc(f, a, 0) && !const_tree(f, b, 0)) || (has_raw_transc(f, b, 0) && !const_tree(f, a, 0)))
+    {
         return Err(MaliError::Arithmetic);
     }
     let p = match (f.alu_of(a), f.alu_of(b)) {
@@ -12574,6 +12597,23 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         /* two lanes of a vector operation that [`vector_mates`] paired
          * otherwise: each its own, the word their `vec2`
          * (deqp_fclres_swz_inc_vec4_mp's `MKVEC.v2i16 r2, r0.h0, r1.h0`) */
+        /* the two lanes of a vector kernel that [`vector_mates`] paired:
+         * both expansions on the load's fp32 words, narrowed together
+         * ([`Leaf::RawPair`]) */
+        (Some((op @ (Alu::Fsin | Alu::Fcos | Alu::Flog2), [x, ..])), Some((_, [y, ..])))
+            if kernels
+                && matches!((a, b), (Val::Lane(m, 0), Val::Lane(n, 0)) if pr.mate[m as usize] == Some((m, n))) =>
+        {
+            let (Some((v, i)), Some((w, j))) = (f.input_lane(x), f.input_lane(y)) else {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            };
+            let ((k, c), (e, d)) = (index(f, v, i)?, index(f, w, j)?);
+            if k != e {
+                return Err(MaliError::Arithmetic);
+            }
+            let raw = pr.push(P::Leaf(Leaf::RawPair { k, c, d }), place)?;
+            P::Op(op, [raw, 0, 0])
+        }
         _ if vector_mated_apart(f, pr, a, b)
             || (matches!(f.alu_of(a), Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _))) && mated_apart(pr, a, b)) =>
         {
@@ -13288,6 +13328,7 @@ fn const_then_lane(f: &Fs<'_>, v: Val) -> bool {
     match f.alu_of(v) {
         Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)) => true,
         Some((Alu::Fmin | Alu::Fmax, s)) => s[..2].iter().all(|&x| f.alu_of(x).is_none()),
+        _ if raw_transc(f, v) => true,
         _ => false,
     }
 }
@@ -14273,7 +14314,10 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
             && f.is_vector_node(n)
             && s[..op.arity()].iter().any(|&x| apart(x))
         {
-            return Err(MaliError::ColourForm);
+            /* `tan`'s `1.0 / cos(x)` of a vector kernel's lanes keeps the
+             * kernels' text (deqp_arithres_fsvec_tan_vec4) */
+            let kernel = s[..op.arity()].iter().any(|&x| raw_transc(f, x));
+            return Err(if kernel { MaliError::Arithmetic } else { MaliError::ColourForm });
         }
     }
     /* a scalar operation `nir_opt_vectorize` paired with another of the
@@ -14630,13 +14674,15 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
 /// `FADD.v2f16` of one lane each). An instruction whose own pairs share
 /// their sources is left as it was ([`lane_tree`]).
 /// The lanes of the vector `fadd`, `fmul`, `ffma` ([`Fs::pair_lane`]),
-/// `fmin` or `fmax` that 16-bit lane `v` is one of, and their count.
+/// `fmin`, `fmax`, or `sin`, `cos` or `log2` of a varying's lanes
+/// ([`raw_transc`]) that 16-bit lane `v` is one of, and their count.
 fn vector_lanes(f: &Fs<'_>, v: Val) -> Option<([Val; 4], usize)> {
     if let Some((lanes, _, w)) = f.pair_lane(v, None) {
         return Some((lanes, w));
     }
     let Val::Lane(n, 0) = v else { return None };
-    if f.nir.nodes[n as usize].bits != 16 || !matches!(f.alu_of(v), Some((Alu::Fmin | Alu::Fmax, _))) {
+    let kernel = raw_transc(f, v) && !matches!(f.alu_of(v), Some((Alu::Fpow, _)));
+    if f.nir.nodes[n as usize].bits != 16 || !(kernel || matches!(f.alu_of(v), Some((Alu::Fmin | Alu::Fmax, _)))) {
         return None;
     }
     let o = f.origin[n as usize] as usize;
@@ -14717,7 +14763,10 @@ fn vector_mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES], apart: &
             loc(nodes[0]).is_some() && nodes[..w].iter().all(|&m| loc(m) == loc(nodes[0]))
         });
         /* the instruction's own pairs share their sources: [`lane_tree`]'s */
-        if !swizzled || (0..w / 2).all(|h| own(nodes[2 * h], nodes[2 * h + 1])) {
+        /* a kernel's lanes on the load's fp32 words are narrowed in these
+         * pairs whatever their own are (deqp_arithres_fsvec_*) */
+        let kernel = matches!(op, Alu::Fsin | Alu::Fcos | Alu::Flog2);
+        if !swizzled || (!kernel && (0..w / 2).all(|h| own(nodes[2 * h], nodes[2 * h + 1]))) {
             continue;
         }
         let mut made = [None::<(u16, u16)>; 4];
@@ -15055,6 +15104,7 @@ fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
             | Leaf::Mk { k: j, .. }
             | Leaf::Raw { k: j, .. }
             | Leaf::RawLane { k: j, .. }
+            | Leaf::RawPair { k: j, .. }
             | Leaf::MkInt { k: j, .. },
         ) => j == k,
         P::Leaf(Leaf::Lanes { k: j, e, .. }) => j == k || e == k,
@@ -15407,6 +15457,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
          * read as loaded */
         if let P::Leaf(Leaf::RawLane { k, c } | Leaf::Word { k, c }) = *x {
             used[k as usize] |= 1 << c;
+            continue;
+        }
+        if let P::Leaf(Leaf::RawPair { k, c, d }) = *x {
+            used[k as usize] |= 1 << c | 1 << d;
             continue;
         }
         let (lanes, pair) = match *x {
@@ -20208,7 +20262,9 @@ fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Re
             val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00)
         }
         /* read by its `exp2` alone ([`op`]) */
-        P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. }) => return Err(MaliError::Defect(Defect::IrIndex)),
+        P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. } | Leaf::RawPair { .. }) => {
+            return Err(MaliError::Defect(Defect::IrIndex))
+        }
         P::Leaf(Leaf::Word { k, c }) => {
             Src::ssa(lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))?)
         }
@@ -20269,6 +20325,18 @@ fn op(
         for (d, c) in e.iter_mut().zip([2 * h, 2 * h + 1]) {
             let w = word(c).ok_or(MaliError::Defect(Defect::IrIndex))?;
             *d = Src::ssa(exp2_rows(p, Src::ssa(w), Src::of(Idx::Const(F32_ONE)))?);
+        }
+        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
+        return Ok(());
+    }
+    /* `sin`, `cos`, `log2` of two of a load's fp32 words
+     * ([`Leaf::RawPair`]): each lane's expansion, then one narrowing of the
+     * two */
+    if let P::Leaf(Leaf::RawPair { k, c, d }) = pr.nodes[srcs[0] as usize] {
+        let mut e = [Src::NULL; 2];
+        for (o, c) in e.iter_mut().zip([c, d]) {
+            let w = lv.raw.get(k as usize).and_then(|r| r[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            *o = transc32_rows(p, a, Src::ssa(w), Src::NULL)?;
         }
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
@@ -20427,10 +20495,23 @@ const SINCOS_BIAS: u32 = 0x4940_0000;
 /// With `widen` false `x` is an fp32 value already (a varying's loaded
 /// word, [`Leaf::RawLane`]) and the `F16_TO_F32` is not made.
 fn transc_rows(p: &mut Prog<'_>, rows: &mut u128, a: Alu, x: Src, k: Src, widen: bool) -> Result<u16, MaliError> {
+    let x = if widen { Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[x])?) } else { x };
+    let r = transc32(p, a, x, k, widen)?;
+    row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[r])
+}
+
+/// [`transc_rows`] of a load's fp32 word without its narrowing: the fp32
+/// result (one lane of [`Leaf::RawPair`]'s two, narrowed together).
+fn transc32_rows(p: &mut Prog<'_>, a: Alu, x: Src, k: Src) -> Result<Src, MaliError> {
+    transc32(p, a, x, k, false)
+}
+
+/// The fp32 expansion of [`transc_rows`] on the fp32 value `x` (`widened`:
+/// `x` is a widened fp16 value, whose expansions share nothing).
+fn transc32(p: &mut Prog<'_>, a: Alu, x: Src, k: Src, widen: bool) -> Result<Src, MaliError> {
     let c = |bits: u32| Src::of(Idx::Const(bits));
     let neg = |s: Src| Src { neg: !s.neg, ..s };
     let neg_zero = neg(c(0));
-    let x = if widen { Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &[x])?) } else { x };
     /* `sin` and `cos` of one fp32 word (`tan`'s quotient) share the
      * reduction and both table reads (`nir_opt_cse` of the lowered
      * expansions; deqp_arith_op_angle_tan_fs_mediump: one `FSIN_TABLE.u6`
@@ -20480,5 +20561,5 @@ fn transc_rows(p: &mut Prog<'_>, rows: &mut u128, a: Alu, x: Src, k: Src, widen:
             }
         }
     };
-    row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[r])
+    Ok(r)
 }

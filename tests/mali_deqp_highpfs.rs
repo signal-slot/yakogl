@@ -78,20 +78,20 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("hp_cos_vec3", ARITH),
+    ("hp_cos_vec3", MIXED),
     ("hp_exp2_float", FORM),
     ("hp_exp2_vec2", FORM),
     ("hp_exp_float", ARITH),
     ("hp_exp_vec3", ARITH),
-    ("hp_log2_vec3", ARITH),
-    ("hp_log_vec3", ARITH),
+    ("hp_log2_vec3", MIXED),
+    ("hp_log_vec3", MIXED),
     ("hp_mod_vec3", FORM),
     ("hp_mod_vec3_float", LOAD),
     ("hp_pow_vec3", ARITH),
     ("hp_sign_vec3", ARITH),
-    ("hp_sin_vec2", ARITH),
-    ("hp_sin_vec3", ARITH),
-    ("hp_sin_vec4", ARITH),
+    ("hp_sin_vec2", MIXED),
+    ("hp_sin_vec3", MIXED),
+    ("hp_sin_vec4", MIXED),
     ("hp_smoothstep_float_float_vec3", LOAD),
     ("hp_smoothstep_vec3", FORM),
     ("hp_tan_vec3", ARITH),
@@ -107,6 +107,10 @@ const REFUSED: &[(&str, &str)] = &[
 /// `MaliError::Arithmetic`.
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 /// `MaliError::ColourForm`.
+/// The highp vector kernels past the kernels' check since plan #387
+/// mali-train-5a (step AR-AR1, nir_fs.rs `vector_mates`): their fp32 lanes
+/// beside the fp16 colour are step HF1's.
+const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 /// `MaliError::FsOperandForm`.
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";

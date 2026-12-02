@@ -351,6 +351,17 @@ The float `!=` of V5 is not a step of this note: arith step 6 owns it, and
 narrowing). Lifting it moves the reference to `LOWERED` in
 `tests/mali_deqp_arithres.rs`.
 
+## 4a. What landed (plan #387 item `mali-train-5a`)
+
+Sections 1 to 4 are the design as measured at `7183f6713`. This section is
+the state after train 5a, one row per fragment step (AR2 and AR5 are train
+5b's). "Byte-equal" is `tests/mali_ref`'s compare with the Mesa 26.2.1
+reference.
+
+| Step | Landed | References now byte-equal (`LOWERED`) | Left refused |
+|---|---|---|---|
+| AR1 | partly. A vector `sin`, `cos` or `log2` of a varying's lanes is one of `vector_mates`' instructions (`mali-fclres-lowering.md` 5a, step R2): each lane's kernel runs on the load's fp32 word, and the results are narrowed in the pairs `nir_opt_vectorize` makes of the scalar kernels, by the aligned pair of the varying each reads (`Leaf::RawPair`: both kernels, then one `V2F32_TO_V2F16`), or alone (`Leaf::RawLane`). `vectorise` packs two kernel lanes of a word, takes a kernel second after a constant (`const_then_lane`), and lets an operation on two kernels be its own pair over them (`log`'s `* ln 2`) | `fsvec_sin_vec2`, `fsvec_log_vec2`, `fsvec_cos_vec3`, `fsvec_log2_vec3`, `fsvec_sin_lowp_vec3` | `fsvec_tan_vec4` (all four reductions before the table reads, `FRCP.f16` per cosine half, the quotient reassociated into the scale: step 1.3 of section 4) and `fsvec_pow_vec4` (all `log2`s, the second load, then the `exp2` halves): both keep the `Arithmetic` text. The highp siblings `highpfs_hp_{sin_vec2,sin_vec3,sin_vec4,cos_vec3,log_vec3,log2_vec3}` pass the kernels' check and stop at the mixed-precision text (HF1's) |
+
 ## 5. What this note does not decide
 
 - The owned rows are not re-designed. Section 2 only records that a design
