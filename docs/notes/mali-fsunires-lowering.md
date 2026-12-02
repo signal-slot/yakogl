@@ -369,6 +369,42 @@ needs the VK-GL-CTS host build). The bound now excludes the cases of the
 four shapes above: of the 10 references section 5 names for FR1, 6 are
 byte-equal and 4 stay refused.
 
+### FR2: one uniform half beside another lane, as an operand
+
+`vectorise` makes the `vec2` of the half and the other lane's tree
+(`Leaf::Pack`, the colour-word arm's form) and marks it
+(`Pairs::half_lane`). `select` takes it where the one byte-equal reference
+draws it: first in a product with a varying's pair, the half first.
+`deqp_fsunires_rsg_expr12` is byte-equal. It needed two more things, both
+general:
+
+- **The order of a pair's conversion in a slot of several variables.** Two
+  float varyings the link packed as x, y are each their own `f2fmp` where
+  the expression first reads them, and `nir_opt_vectorize` keeps the first
+  one's lane low. `rsg_expr12` reads `c` (lane 1) before `b` (lane 0):
+  `f2f16 %2.yx`, `V2F32_TO_V2F16 r0, r1^, r0^`. The first read is the first
+  **live** one (`Fs::var_live_key`): the shader reads `b` earlier, in a
+  colour store that a later one replaces. `conversion_order` marks the
+  pair (`Conversions::swap`), and a reader of the pair or of one lane
+  follows the conversion's halves (`half_swz`, `conv_lane`). The rule is
+  applied to programs with a `half_lane` node only; elsewhere the walk
+  keeps what it did.
+- **A `vec2` of two lanes reads what its lanes read**, so a conversion a
+  lane of it needs is made before the operation that reads the `vec2`
+  (`select`'s `reads`).
+
+Five references of FR2's shapes stay refused with the `FsUniform` text:
+
+| Reference | Why | What it needs |
+|---|---|---|
+| `deqp_fsunif4_s5_conv_fs_63` | `MKVEC.v2i16 r1, r2^.h0, u2.w0.h0` (the lane first) times a constant pair. Our words differ only in where the other word's varying pair is converted: Mesa converts it before the `MKVEC` (`f2f16 %2.z`, `f2f16 %2.yx`, then `vec2`, `fmul`, `fmul`), ours before its own reader. Converting every lane an IR instruction reads ahead of its first operation fixes it but moves `deqp_mixcol_lz_rnd_other` and `deqp_varyres_rnd_cmp15` off their references, so the order is finer than that. | Where each variable's `f2fmp` stands among the operations of one instruction. |
+| `deqp_fsunif4_s5_expr_fs_97`, `_74` | Refused before `vectorise`'s arm is reached with these lanes (another `FsUniform` site). | Their site probed again. |
+| `deqp_fsunires_rsg_cmp40`, `deqp_unif2_fs_other` | The lane beside the half is a narrowed `FROUND.f32.rtz` result or a sum `lane_tree` has no form for (`ColourForm` inside the arm, kept as the uniform's text). | Those lanes as lanes alone. |
+
+**Forecast.** Section 5 gave FR2 an upper bound of 15 cases (13 after the
+pending items), not measured again. Of the 6 references it names, 1 is
+byte-equal and 5 stay refused.
+
 ### FR3: a colour word of a constant and a uniform half
 
 - **A constant, then the half** (shape A5) at the colour's first word as
@@ -386,3 +422,18 @@ All three references section 5 names for FR3 are byte-equal, so the
 forecast stays 3 cases (2 after the pending items, section 6).
 `tests/mali_deqp_fsunires.rs`'s `ALSO_REFUSED` is empty now: `inter_64`,
 the one reference with a second text (section 6), is byte-equal.
+
+### Left out
+
+- **FR4** (34 cases): it needs opform O1/O2's regrouping of the result
+  lanes (section 5). O1 is not on main, and O2 only for a uniform matrix
+  plus or minus a lane (`mali-opform-lowering.md`: "Not landed: O1, and
+  O2's constant matrix"; `tests/mali_deqp_opform.rs`'s `LOWERED`).
+- **FR5, FR6, FR7** (16 cases): not landed. A first arm for FR5 (two fp32
+  uniform words that are not consecutive as the `vec2` of each narrowed
+  alone, at the site section 5 names) was tried and lifted none of FR5's
+  six references: five still refuse with `FsUniform` at another site and
+  `deqp_unifmp_highp_vec3_mat3` at `select`'s operand table. FR6 and FR7
+  reuse FR5's narrowing. Their references (`highp_mat3_dyn_mul`,
+  `struct_loop_array`, `struct_sampler_array`, `lk_struct_*`) are refused
+  as before.
