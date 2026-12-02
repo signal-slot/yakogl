@@ -1035,7 +1035,7 @@ host facts.
 
 ## Host test coverage (HOST-ONLY)
 
-State on the tip `0640100260e2` (2026-12-01). The table is built from the
+State on the tip `7aeaa9dcb5c5` (2026-12-02). The table is built from the
 files `ls tests/ | grep msaa` lists, each file's header read. **Nothing in
 this section was run on hardware**: every file is a host test (stand-in back
 end for the GL core, the real back end over a mock OSAL and GPU model for the
@@ -1047,7 +1047,7 @@ has a row is not stated here.
 
 | behaviour | GL core | PowerVR | V3D | GC7000UL | Mali |
 |---|---|---|---|---|---|
-| sizes (dEQP 119x131, 40x40, tile edges) | - | `es3_msaa_pvr_sizes.rs` | `es3_msaa_v3d_sizes.rs` | `es3_msaa_gc_pad.rs` | `es3_msaa_mali_sizes.rs` |
+| sizes (dEQP 119x131, 40x40, tile edges) | `es3_msaa_gl_sizes.rs` | `es3_msaa_pvr_sizes.rs` | `es3_msaa_v3d_sizes.rs` | `es3_msaa_gc_pad.rs` | `es3_msaa_mali_sizes.rs` |
 | formats | `es3_msaa_gl_formats.rs`, `es3_msaa_gl_iformat.rs`, `es3_msaa_gl_srgb.rs` | `es3_msaa_pvr_formats.rs` | `es3_msaa_v3d_formats.rs`, `es3_v3d_int_rg_msaa.rs`, `es3_rgb10a2_msaa_v3d.rs` | `es3_msaa_gc_formats.rs` | `es3_msaa_mali_formats.rs` |
 | clear | `es3_msaa_gl_clear.rs` | `es3_msaa_pvr_clear.rs` | `es3_msaa_v3d_clear.rs` | `es3_msaa_gc_clear.rs` | `es3_msaa_mali_clear.rs` |
 | depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs` | `es3_msaa_ds_gc.rs`, `es3_msaa_ds_gc_sizes.rs` | `es3_msaa_mali_zs.rs` |
@@ -1058,13 +1058,13 @@ has a row is not stated here.
 | target switching | `es3_msaa_gl_switch.rs` | `es3_msaa_pvr_switch.rs` | `es3_msaa_v3d_switch.rs` | `es3_msaa_gc_switch.rs` | `es3_msaa_mali_switch.rs` (was `-` and in review when the table was first written) |
 | sample counts and capability | `es3_msaa_gl.rs`, `es3_msaa_gl_counts.rs`, `es3_msaa_gl_counts2.rs`, `es3_msaa_gl_counts8.rs`, `es3_msaa_gl_rbsamples.rs`, `es3_msaa_gl_query.rs`, `es3_msaa_gl_complete.rs`, `es3_msaa_gl_off.rs`, `es3_msaa_gl_es2ctx.rs`, `es3_msaa_gl_es31_absent.rs` | `es3_msaa_pvr.rs` | `es3_msaa_v3d.rs` | `es3_msaa_gc.rs` | `es3_msaa_mali.rs` |
 | sub-rectangle resolve (equal source and destination rectangles over part of the surface) | - | `es3_msaa_pvr_region.rs` | `es3_msaa_v3d_region.rs` | `es3_msaa_gc_region.rs` | `es3_msaa_mali_region.rs` |
-| mixed attachment size | `es3_msaa_gl_mixed_size.rs` | - | - | - | - |
-| blit errors and rectangles | `es3_msaa_gl_blit_errors.rs`, `es3_msaa_gl_blitmask.rs`, `es3_msaa_gl_rect.rs`, `es3_msaa_read_errors.rs`, `es3_msaa_gl_copy.rs` | - | - | - | - |
-| scissor and fragment state in a resolve | `es3_msaa_gl_scissor.rs`, `es3_msaa_gl_state.rs` | - | - | - | - |
-| layers, levels, cube faces | `es3_msaa_gl_layer.rs`, `es3_msaa_gl_texdst.rs` | - | - | - | - |
+| mixed attachment size | `es3_msaa_gl_mixed_size.rs` | `es3_msaa_pvr_mixed_size.rs` | `es3_msaa_v3d_mixed_size.rs` | `es3_msaa_gc_mixed_size.rs` | `es3_msaa_mali_mixed_size.rs` |
+| blit errors and rectangles | `es3_msaa_gl_blit_errors.rs`, `es3_msaa_gl_blitmask.rs`, `es3_msaa_gl_rect.rs`, `es3_msaa_read_errors.rs`, `es3_msaa_gl_copy.rs` | `es3_msaa_pvr_blit_errors.rs` | `es3_msaa_v3d_blit_errors.rs` | `es3_msaa_gc_blit_errors.rs` | `es3_msaa_mali_blit_errors.rs` |
+| scissor and fragment state in a resolve | `es3_msaa_gl_scissor.rs`, `es3_msaa_gl_state.rs` | `es3_msaa_pvr_scissor.rs` | `es3_msaa_v3d_scissor.rs` | `es3_msaa_gc_scissor.rs` | `es3_msaa_mali_scissor.rs` |
+| layers, levels, cube faces | `es3_msaa_gl_layer.rs`, `es3_msaa_gl_texdst.rs` | `es3_msaa_pvr_texdst.rs` | `es3_msaa_v3d_texdst.rs` | `es3_msaa_gc_texdst.rs` | `es3_msaa_mali_texdst.rs` |
 | read buffer | `es3_msaa_gl_readbuf.rs` | - | - | - | - |
-| several colour targets (extra row) | `es3_msaa_gl_mrt.rs` | `es3_msaa_pvr_mrt.rs`, `es3_mrt4_msaa_pvr.rs` | `es3_msaa_v3d_mrt.rs`, `es3_mrt4_msaa_v3d.rs` | `es3_msaa_gc_mrt.rs` | - |
-| sample mask, alpha to coverage (extra row) | `es3_msaa_gl_coverage.rs` | - | - | - | - |
+| several colour targets (extra row) | `es3_msaa_gl_mrt.rs` | `es3_msaa_pvr_mrt.rs`, `es3_mrt4_msaa_pvr.rs` | `es3_msaa_v3d_mrt.rs`, `es3_mrt4_msaa_v3d.rs` | `es3_msaa_gc_mrt.rs` | `es3_msaa_mali_mrt.rs` |
+| sample mask, alpha to coverage (extra row) | `es3_msaa_gl_coverage.rs` | `es3_msaa_pvr_coverage.rs` | `es3_msaa_v3d_coverage.rs` | `es3_msaa_gc_coverage.rs` | `es3_msaa_mali_coverage.rs` |
 | packing fallback (extra row) | - | `es3_rgb10a2_packmsaa_fallback.rs` (PowerVR and GC7000UL builds) | - | `es3_rgb10a2_packmsaa_fallback.rs` | - |
 
 Notes:
@@ -1085,10 +1085,16 @@ Notes:
   is a stand-in or model that paints memory or colours by draw, so none of
   them checks a real 4x average or the GPU's own rectangle handling
   (HOST-ONLY, BOARD-UNVERIFIED).
-- Still no per-GPU file for scissor, layers, mixed attachment sizes, blit
-  errors or the read buffer: the GL-core files test the GL core's rules only,
-  with the stand-in doing the resolve, so a back end's own resolve code is
-  not reached by them. Per-back-end scissor files are planned.
+- The per-GPU files for scissor, mixed attachment sizes, texture
+  destinations (levels, layers, cube faces), sample mask and alpha to
+  coverage, and blit errors are on the tip for all four GPUs, plus the Mali
+  several-colour-target file. They are HOST-ONLY: the GPU model paints no
+  real 4x average, so they check which pixels are written, the kicks and
+  descriptors the back end emits, and that a refused resolve submits
+  nothing. Still no per-GPU file for the read buffer (the readbuf files
+  are in review, not on the tip), and none for GL-core-only rules beyond the
+  GL files. The coverage files cannot see the shader's coverage computation
+  or sample-level masks (HOST-ONLY, BOARD-UNVERIFIED).
 
 ### `#[ignore]`d tests that pin known defects
 
@@ -1129,10 +1135,20 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_msaa_gl_shared.rs` | `detach_from_a_with_clear_pending` | src/gl/draw.rs: a pending clear of a framebuffer made incomplete by a detach raises GL_INVALID_FRAMEBUFFER_OPERATION at the next blit |
 | `es3_msaa_gl_srgb.rs` | `rgb10_a2_texture_destination` | build-dependent: an RGB10_A2 texture stores as RGBA8 on the non-v3d back ends (docs/notes/es3-msaa-renderbuffers.md (d)), so the resolve compares the stored format; allowed only in a gpu-v3d build |
 | `es3_msaa_mali_formats.rs` | `srgb8_alpha8_4x_resolves` | the Mali draws no SRGB8_ALPHA8 target: GL_INVALID_OPERATION at the clear and the draw |
+| `es3_msaa_mali_mixed_size.rs` | `colour_64x64_with_smaller_depth_40x40` | the Mali refuses a depth/stencil attachment smaller than the colour target by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); ES 3.0 4.4.4 calls the framebuffer complete and the draw must render the intersection |
+| `es3_msaa_mali_mixed_size.rs` | `colour_64x64_with_smaller_depth_stencil_40x24` | the Mali refuses a depth/stencil attachment smaller than the colour target by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); ES 3.0 4.4.4 calls the framebuffer complete and the draw must render the intersection |
+| `es3_msaa_mali_mixed_size.rs` | `colour_and_depth_each_smaller_in_one_dimension` | the Mali refuses a depth/stencil attachment smaller than the colour target by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); ES 3.0 4.4.4 calls the framebuffer complete and the draw must render the intersection |
+| `es3_msaa_mali_mixed_size.rs` | `resolve_rectangle_is_clipped_to_the_intersection` | the Mali refuses a depth/stencil attachment smaller than the colour target by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); ES 3.0 4.4.4 calls the framebuffer complete and the draw must render the intersection |
+| `es3_msaa_mali_mixed_size.rs` | `two_colours_of_different_sizes` | the Mali refuses several colour targets of different sizes by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); the draw must render the intersection |
+| `es3_msaa_mali_mixed_size.rs` | `two_colours_of_different_sizes_small_first` | the Mali refuses several colour targets of different sizes by name (-ENOTSUP, GL_INVALID_OPERATION at the draw); the draw must render the intersection |
 | `es3_msaa_pvr.rs` | `no_stale_samples_after_a_same_size_respecification` | note (b)5-6 + (c1): needs the GL core's draw identity GlesDraw::target_id/target_gen (item v3d-msaa-fbo, not on the tip), then the PowerVR's MsStore re-keyed by (target_id, target_gen) through src/msaa_store.rs; today it is keyed by target_gpu/w/h/format |
+| `es3_msaa_pvr_mixed_size.rs` | `the_kick_is_the_intersection_when_the_depth_is_smaller` | PowerVR kicks the colour size (64x64), not the intersection (32x48) of a 4x FBO with a smaller depth |
 | `es3_msaa_pvr_mrt.rs` | `two_4x_targets_resolve_each_to_its_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
 | `es3_msaa_pvr_mrt.rs` | `four_4x_targets_resolve_each_to_their_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
+| `es3_msaa_v3d_coverage.rs` | `alpha_to_coverage_on_a_4x_fbo_is_drawn` | V3D defect: alpha-to-coverage on a 4x target is refused (-ENOTSUP, src/v3d/state.rs unsupported); issue draft in the item report |
 | `es3_msaa_v3d_formats.rs` | `resolved_clear_colour_per_format` | V3D (src/v3d, driver/src/v3d/v3d_job.c): the host job builder draws no pixels; board-only (BOARD-UNVERIFIED, no Pi 4 run) |
+| `es3_msaa_v3d_mixed_size.rs` | `frame_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
+| `es3_msaa_v3d_mixed_size.rs` | `resolve_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
 
 ## (e) Open points and the RC8 row draft
 
