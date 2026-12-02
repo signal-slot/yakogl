@@ -2,8 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): step FC-F2C, the `gl_FragColor` lanes that are the float of a compare: shapes, Mesa references, lowering steps
 
-**HOST-ONLY design.** Plan #387 item `fcf2c-refs` (issue #7, ROADMAP stage 5).
-No change under `src/` is part of it. It gives step **FC-F2C** of
+**HOST-ONLY design.** Plan #387 items `fcf2c-refs` (sections 1-8) and
+`fcf2c-steps` (section 9: the step text, re-measured at main `901d277b7`)
+(issue #7, ROADMAP stage 5). No change under `src/` is part of it. It gives step **FC-F2C** of
 [`mali-lowering-schedule.md`](mali-lowering-schedule.md) 5.6a (train 5d, "not
 ready: no step text of its own") its step text. FC-F2C is fclane mechanism C
 ([`mali-fclane-lowering.md`](mali-fclane-lowering.md) 4 and 5.2 step 3): the
@@ -231,6 +232,11 @@ Line numbers drift: `mali-train-5a` (running) edits `vectorise`,
 
 ## 5. The lowering steps, in order
 
+**Superseded by section 9** (item `fcf2c-steps`, re-measured at main
+`901d277b7` after train 5a and train IVS): the step ids stay, the counts,
+prerequisites and the order there are current. This section is kept as the
+`758a4bb0a` forecast.
+
 Each step names the references whose pin it moves (from `REFUSED` to
 `LOWERED`, `#[ignore]` dropped) in `tests/mali_deqp_fcf2c.rs` and, for the
 earlier references, in their own test. "Tip" is the forecast of first-refusal
@@ -305,7 +311,215 @@ At 14431 the 18 others are `I2f` of an int node (12, S10), `F2f16`/`F2f32`
   (empty), `FS_WORDS`, `references_parse`, `refusals_pinned`. Run:
   `cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fcf2c`.
 
-## Appendix: the cases per step
+## 9. Step text at main `901d277b7` (item `fcf2c-steps`)
+
+Train 5a (FC-R1, FC-R2, AR-AR1, IR-R1, AR-AR3, ...) and train IVS have
+landed since section 1's `758a4bb0a`; train 5a moved `vectorise` and
+`lane_tree` in `src/shaderc/online/mali/nir_fs.rs`. This section re-measures
+the FC-F2C cases and refusal sites at **main `901d277b7`** (its `src/` is
+byte-equal to the integration tip `37c926741`: the one commit between them
+is a `tools/cts/log` record) and gives every step its text. It replaces
+section 5's counts and order; the shapes of section 2 and the words of
+section 3 stand.
+
+### 9.1 How it was measured
+
+- **Host measure.** `tools/mali/deqp-host-measure.sh --jobs 3 --chunk 100
+  --cases <list>` at `37c926741` (= main's `src/`), CTS `93bca018`, the list
+  being every must-pass case of `functional.uniform_api.*` and
+  `functional.shaders.constant_expressions.*` (1,729 cases; section 1's
+  appendix puts every FC-F2C case in these two groups). All 1,729 began;
+  18 chunk processes exited 1 (dEQP's "not every case passed"), none
+  crashed. `tools/mali/host-rank.py` on it: 554 cases with a host first
+  refusal, **218** of them "a gl_FragColor lane other than the varying's own
+  lane or a constant" (rank 1 in these groups).
+- **Sites.** A scratch worktree of `37c926741` (in `$TMPDIR`, never
+  committed; `git diff src` here is empty) printed `line!()` at every
+  `Err(MaliError::ColourForm)` of `nir_fs.rs` (the substitution keeps the
+  line numbers) and, at the two sites below, the operand trees (`alu_of`,
+  `uniform_dword`, `input_lane`, node kind and bit size). The 885 programs of
+  the measure (`programs/`) and the 41 FC-F2C references (the 15
+  `deqp_fcf2c_*` and the 26 earlier ones of section 2) went through
+  `tests/mali_ref::route` in a scratch test. Every FC-F2C case's fragment
+  shader fires exactly one of two sites:
+
+| Site at `901d277b7` | Function | What reaches it | FC-F2C cases | Steps |
+|---|---|---|--:|---|
+| `nir_fs.rs:13331` | `vectorise`, the final `_` arm of the `(input_lane(a), input_lane(b), a, b)` match | the pair `(chain, 1.0)`: `Bcsel/16(Fcmp(Lt)(Fmax tree of one element, 0.05), Bcsel/16(.., Bcsel/16(.., L, 0), 0), 0)`, one `Bcsel` per array element, struct member or texel, the innermost one selecting the varying `L` | 161 | F2C-1..F2C-4 |
+| `nir_fs.rs:14614` | `lane_tree`, the last `_` arm | a 32-bit `B2f` or `Bcsel` of a 32-bit mask: `B2f/32(Iand/32(Icmp(Eq)/32(W, K), ..))`, `Bcsel/32(W, 0.0, 1.0)`, `Bcsel/32(Iand/Ior/Inot of W.., L, 0)`, `B2f/32(Icmp(Eq)(integer K-tree, W))` | 57 | F2C-5..F2C-7 |
+
+At 13331 each element's own reduction is already built (the `Fmax` tree
+over a `vec4`/`mat4` element's lanes, from `cmp_product`/`and_masks`); what
+is left is only the select *chain across* the elements. The trees are the
+scratch test's dumps, e.g. `deqp_fcf2c_arr_vec4_fs`:
+`Bcsel/16(Fcmp(Lt)/16(Fmax/16(Fmax/16(Fabs(Fadd(..)), Fabs(Fadd(..))),
+Fmax/16(..)), 0.05), Bcsel/16(.., Bcsel/16(.., L0.0, 0), 0), 0)` paired with
+`1.0`. The site lines moved from section 1's 13205/14431 to 13331/14614;
+the arms are the same.
+
+- **What the cases meet next.** In the same scratch worktree a throwaway
+  fold (in `Fs::op`'s `fmul(b2f(a), b)` arm: `bcsel(m, bcsel(m2, c, 0), 0)`
+  made `bcsel(and_masks(m, m2), c, 0)`) was run over the programs and the
+  references: section 9.3's "next" column. It is evidence for the step
+  split only; nothing of it is committed, and it is not Mesa's order
+  (section 9.4).
+
+### 9.2 The cases at `901d277b7`
+
+| Step | Shape (section 2) | First refusal | Inflow | Inflow is behind | Changed since `758a4bb0a` |
+|---|---|--:|--:|---|---|
+| F2C-1 | S4a `float`/`vec4` arrays | **46** | 0 | | none |
+| F2C-2 | S4b `mat4` arrays | **17** | 0 | | none |
+| F2C-3 | S4c struct members | **87** | 0 | | +23: the `_both` cases that were behind the vertex "integer or boolean value" now reach this text (train IVS) |
+| F2C-4 | S4d `sampler2D` arrays | **11** | 11 | `sampler2D_both`: "a vertex shader texture look-up other than 2D or cube ..." (TexVertex, train 5h-v's TV1) | none |
+| F2C-5 | S5 int and bool word compares beside float ones | **42** | 10 | 5 vertex arithmetic (`multiple_nested_structs_arrays.both`: `info_query` + 4 `value.assigned`), 4 vertex "integer or boolean value" (`random.{8,25,29,94}`), 1 TexVertex (`random.55`) | +10: 7 `multiple_basic.both`/`multiple_nested_structs_arrays.both` cases from the inflow (IVS); `random.{5,42,43}` from F2C-6 (they have an `Icmp` in the refused lane: section 9.2's rule); of the former F2C-6 inflow `random.{8,29,55,94}` are now F2C-5's |
+| F2C-6 | S9/S3 bool word logic | **13** | 2 | `random.0` TexVertex, `random.74` vertex "integer or boolean value" | `random.{17,67,71,90}` from the inflow (IVS); `random.{5,42,43}` to F2C-5 |
+| F2C-7 | S9c constant integer expression | **2** | 0 | | none |
+| | | **218** | **23** | | 184 + 57 = 241 before, 218 + 23 = 241 now |
+
+46 + 17 + 87 + 11 + 42 + 13 + 2 = **218**, the measure's 218 first refusals
+with this text in the two groups, so no remainder; 11 + 10 + 2 = **23**
+inflow. The rule that puts a case on a step: at 13331, a `sampler2D` case
+(texel leaves) is F2C-4, a struct case (`F2f16(W)` leaves; `basic_struct`,
+`struct_in_array`, `array_in_struct`, `nested_structs_arrays`,
+`unused_uniforms`, `random.75`) F2C-3, a `mat4` array (`random.80` too)
+F2C-2, the rest (`float`, `vec4` arrays, `random.{60,70}`) F2C-1; at 14614,
+a `constant_expressions` case is F2C-7, a lane with an `Icmp` F2C-5, a lane
+of bool words only F2C-6. The appendix's lists stand with the moves of the
+last column (section 9.7 lists the moved cases).
+
+### 9.3 The steps
+
+"Tip" is the forecast of first-refusal cases a step removes at
+`901d277b7`, "+ inflow" what it removes once the vertex refusal in front is
+gone; both count new compiles, upper bounds of byte-equal programs (the pins
+decide). "Next" is what the cases met with the throwaway fold of 9.1 in
+place. Pins: `tests/mali_deqp_fcf2c.rs` (this family's `REFUSED` list; a
+step moves its references to `LOWERED`, drops the `#[ignore]`) and, for the
+earlier references, their own tests (named per row). Prerequisite trains are
+the schedule's (`mali-lowering-schedule.md` 5.6a-5.6c).
+
+| Step | What it lowers (the words: section 3) | Functions it edits (`nir_fs.rs`) | Tip | + inflow | Next with the throwaway fold | Pins it moves | Must follow |
+|---|---|---|--:|--:|---|---|---|
+| **F2C-1** | (a) The select chain: `bcsel(m, bcsel(m2, c, 0.0), 0.0)` is `bcsel(iand(m, m2), c, 0.0)` (nir_opt_algebraic.py's `bcsel(a, bcsel(b, c, d), d)`), and `iand(flt(x, k), flt(y, k))` is `flt(fmax(x, y), k)`, so a whole chain is one `FCMP_OR.v2f16.lt` of one `FMAX` tree. (b) Mesa's association of that tree across the elements (9.4: not the order the walk meets them). (c) The colour: `_fragment` (varying folded to 1.0 at the link) `FCMP_OR.v2f16.lt.f1` and the broadcast `IADD.v2u16 r, m.h00, 0x0` / `MKVEC.v2i16 m.h0, alpha` / `MOV.i32` x2; `_both` `FCMP_OR.lt.m1`, `LD_VAR_BUF_IMM.f32` of the varying, `FADD.f32 .h0`, `MUX.v2i16 0, v.h00, m.h00`. (d) In `_both` scalar `float` arrays Mesa does **not** pair two elements' sums: each is `FADD.v2f16 u.h00, r` with the constant pair `(K, K)` from the FAU (`MOV.i32 r, uN.wM`), not `MKVEC` + `FADD_IMM` (`deqp_uniarray_api_float` words 0-7) | `Fs::op` (the `fmul(b2f(a), b)` arm builds the chain), `Fs::and_masks`, a chain record beside `Fs::cmp_product`'s `cmp_chain` (the leaves in source order, for (b)); `vectorise` (the pair `(lane, 1.0)` then reaches the broadcast frame `select` already draws for `fclane_bcast_compare_int`; (d) is `vectorise`'s pairing decision for two scalar uniform sums) | **46** | 0 | 46 compile (`program_ok`); the four `deqp_fcf2c_arr_*` references compile with Mesa's word count and differ only in `FMAX` operand order and placement | `arr_float_initial_fs`, `arr_vec4_fs`; `deqp_uniarray_api_float` (`tests/mali_deqp_uniarray.rs`), `deqp_unif2_vs_mediump_array` (`mali_deqp_unif2`), `deqp_fclane_bcast_compare_array` (`mali_deqp_fclane`) | train 5e (it edits `Fs` selects; rebase), FC-R5/FC-R6 of 5d (same file, ready first). Not FC-R4 |
+| **F2C-4** | The texel leaves: three `TEX_SINGLE.slotN.skip.reserved.16.2d.computed` (sampler index from `u2.w0`, `u2.w1`, `u3.w0`), each element's `FADD_IMM.v2f16` of the two texel words and its `FMAX` tree, one compare, the broadcast. Beyond F2C-1 only the look-up placement differs: Mesa issues every look-up before the trees that read them (the throwaway fold put the third `TEX_SINGLE` after the first two trees, words 20-31) | the look-up order in the fragment program (`Fs::op`'s chain record of F2C-1 keeps the leaves; the `Tex` lanes' placement where `vectorise` meets them) | **11** | 11 (after 5h-v's TV1) | 11 compile, `deqp_fcf2c_arr_sampler2d_fs` differs in words 20-31 (look-up and tree order) | `arr_sampler2d_fs` | F2C-1 |
+| **F2C-2** | (a) The `mat4` element trees in Mesa's column order: four columns per element pairwise, then across the elements (3.1 point 5). (b) The assigned `mat4` arrays exceed the pair graph: 3 x 16 lanes of `FADD_IMM` + `FMAX` is more than `MAX_PAIRS` = 255 (`Pairs::push` refuses with `FragmentTooLarge`): newtext's **NT1** (`mali-newtext-lowering.md` 3.1, widen the pair index to `u16`) must land first; the schedule gives NT1 no train | `cmp_product`'s tree order for a `mat4` element (or F2C-1's chain record), `Pairs` (NT1) | **17** (5 without NT1: the two `initial` pairs and `random.80`) | 0 | 5 compile (`arr_mat4_initial_fs`: same 56 words, differs in the tree order, words 6-45); 12 refused `FragmentTooLarge` | `arr_mat4_initial_fs`; `deqp_fsunif_arr_mat4` (`mali_deqp_fsunif`), `deqp_fsunif3_random_80` (`mali_deqp_fsunif3`) | F2C-1; NT1 for 12 |
+| **F2C-3** | Struct members Mesa keeps fp32: two member words narrowed by one `V2F32_TO_V2F16`, lanes re-paired across two converts with `MKVEC.v2i16 a.h1, b.h0`, a lone float member `FADD.f32 r.h0, u, -0`, then `FADD_IMM.v2f16` and F2C-1's fold (3.3). Today the `_both` programs narrow every member word alone (`FADD.f32 .h0` each, constants from the FAU): `deqp_uniarray_struct` is 69 words against Mesa's 54. The `_fragment` programs (varying 1.0 after the link) take `select`'s `bool_colour` route, refused at `reads_member_words_apart` (`mod.rs:1838`, FsUniform) | `vectorise`/`lane_tree` uniform leaves (the pair convert of two fp32 member words, the FsUniform family's narrowing helpers), `reads_member_words_apart` and `bool_colour`'s route in `mod.rs` (FR7) | **87** (43 `_both` after F2C-1; 43 `_fragment` after FR7; `random.75` after NT1) | 0 | 43 compile (all `_both`; the one drawn `_both` reference, `deqp_uniarray_struct`, differs: 69 words against 54); 43 refused FsUniform at `vs_linked` (all `_fragment`); 1 `FragmentTooLarge` (`random.75`) | `struct_float_vec4_fs`, `struct_mat4_mat2_fs`, `sia_float_vec4_fs`, `nested_float_vec4_fs`; `deqp_fclane2_struct_{array,arrmember,basic,nested}_float` (`mali_deqp_fclane2`), `deqp_unif2_vs_mediump_struct` (`mali_deqp_unif2`), `deqp_uniarray_struct` (`mali_deqp_uniarray`), `deqp_intvalvs_rnd75` (`mali_deqp_intvalvs`) | F2C-1; `mali-train-fsunires` (FR5 one-word narrowing, FR6 pair narrowing, FR7 the `bool_colour` member layout); NT1 for `random.75` |
+| **F2C-5** | 32-bit int masks in the colour product (3.5): `ICMP_OR.u32.eq.m1` / `ICMP_AND.u32.eq.m1` (an `Iand` of compares folded into the second compare's `AND`), `ivec == 0` as the `umax` of its lanes (`CSEL.u32.gt a, b, a, b`, nir_opt_algebraic's `iand(ieq(a, 0), ieq(b, 0))` = `ieq(umax(a, b), 0)`), each run of float compares one `FCMP_OR.v2f16.lt.m1` of its `FMAX` tree (two runs in `multi_basic_fs`, `random_42` one), the 16-bit masks widened (`S16_TO_S32`) and joined by `LSHIFT_AND.i32`, the bool words' `LSHIFT_AND.i32` (Mesa's `~0` trues), then `MUX.v2i16 0, 0x3C00.h11, m.h00` and the broadcast | `lane_tree` (an arm for a 32-bit `B2f`/`Bcsel` of a mask, replacing the refusal at 14614), `Fs::mask_op` (16- with 32-bit masks), `Fs::bool_product` / `bool32` (the int compares' `iand` tree in Mesa's order), `Fs::op` (the product of an fp16 compare chain and a 32-bit boolean's float) | **42** | 10 (5 after the vertex arithmetic refusal in front, 4 after the vertex IntValue residue, 1 after 5h-v) | unchanged: all 42 still refused at 14614 (the fold does not reach them) | `multi_basic_fs`, `random_42`; `deqp_fsunif2_multi_{basic_array,nested}` (`mali_deqp_fsunif2`), `deqp_fclane_bcast_compare_float` (`mali_deqp_fclane`), `deqp_unitype_fsmulti` (`mali_deqp_unitype`), `deqp_fsunif3_random_{31,34}` (`mali_deqp_fsunif3`) | F2C-1 (the float runs); train 5c's FS-FR3 (`mask_op` taking 16- with 32-bit masks) |
+| **F2C-6** | Bool words only (3.6): `inot` as `LSHIFT_OR.i32 r, 0, 0.b00, w.not`, `ior`/`iand` chains as `LSHIFT_OR.i32`/`LSHIFT_AND.i32`; beside one 16-bit compare mask Mesa ANDs at 16 bits (`LSHIFT_AND.v2i16 r, m.h00, 0.b00, w`: `random_19`, `random_50`), beside two it widens (`random_89`); `Bcsel(W, 0.0, 1.0)` of one bool word is that `.not` and the `MUX.v2i16`. `random_89` also reads fp32 struct members (`V2F32_TO_V2F16`, F2C-3's narrowing) and keeps alpha a constant (`IADD_IMM.i32 0x3C003C00`, `MKVEC`) | `lane_tree` (F2C-5's arm), `Fs::mask_op` (the 16-bit `iand` of a 32-bit word and a 16-bit mask) | **13** | 2 (`random.0` after 5h-v, `random.74` after the vertex IntValue residue) | unchanged: all 13 still refused at 14614 | `random_19`, `random_47`, `random_50`, `random_89`; `deqp_fsunif3_random_{4,9,62}` (`mali_deqp_fsunif3`) | F2C-5; F2C-3 for `random_89` |
+| **F2C-7** | The integer constant expression folded with Mesa's bits (our NIR keeps `Isub(K, Bcsel(Icmp(Lt)(K, 0), Ineg(Iadd(..)), Iadd(..)))`, the integer division lowered before it is folded), so the lane is `B2f(Icmp(Eq)(7, W))`: `ICMP_OR.u32.eq.m1 r0, 0x7060504.b3, u2.w0, r0^`, `MUX.v2i16`, the broadcast | the integer fold through `mesa_fold.rs` before the walk (the `fold_int` path), then F2C-5's `lane_tree` arm | **2** | 0 | unchanged: refused at 14614 | `const_math_int_fs`; `deqp_fclane_bcast_const` (`mali_deqp_fclane`) | F2C-5; a fragment caller of `mesa_fold.rs` (FC-R5's prerequisite too) |
+| | | | **218** | **23** | | | |
+
+The function names are those at `901d277b7`; the train reads them by name
+(the lines drift). `select` is the colour frame of every row and is not
+edited beyond its callers.
+
+### 9.4 The shapes checked against Mesa's words
+
+No step above is planned as "compiled, not Mesa's": each row's target is the
+`text` of its references' `fs.fragment` region, and where the throwaway fold
+compiled a reference the remaining difference is named in the step.
+
+- **F2C-1 order.** With the fold alone, `deqp_fcf2c_arr_float_initial_fs`
+  compiles to `FMAX u2.w0, u2.w1` then `FMAX u3.w0, r0^`; Mesa's is `FMAX
+  u2.w1, u2.w0` then `FMAX r0^, u3.w0` (every operand pair swapped).
+  `deqp_fcf2c_arr_vec4_fs`: the three element trees are Mesa's (words 0-9,
+  15), but Mesa computes all three before joining them as `fmax(fmax(e2,
+  e1), e0)` (words 10-16: `FMAX r1, r2^.h00, r1^.h00`, `FMAX r0, r1^.h00,
+  r0^.h00`); the incremental fold joins `e0` and `e1` first. Folding with
+  the operands the other way round (`and_masks(m2, m)`) gives the same
+  differences in both. So the association is not a product of the walk's
+  order: F2C-1 records the chain's leaves (as `cmp_chain` does for four
+  leaves) and builds the tree once, in the order the two references show,
+  scalar and vector elements differently. A shape that compiles in another
+  order is a `DIFFERS` entry, not a lowering.
+- **F2C-1 `_both`.** `deqp_uniarray_api_float` compiles to 15 words against
+  Mesa's 18: ours pairs `u[0]`, `u[1]` (`MKVEC.v2i16 u2.w0.h0, u2.w1.h0`,
+  `FADD_IMM`), Mesa reads each element `.h00` with a FAU constant pair
+  (`MOV.i32 r0, u4.w0`, `FADD.v2f16 r0, u2.w1.h00, r0^`; the FAU list gains
+  `27ae27ae`, `45764576`). Step (d).
+- **F2C-2.** `arr_mat4_initial_fs` (no sums) compiles at 56 words with a
+  different tree in words 6-45 (the column pairing). The assigned ones stop
+  at `FragmentTooLarge` before any word.
+- **F2C-3.** `deqp_uniarray_struct` (a `_both` program) compiles to 69 words
+  with one `FADD.f32 .h0` per member against Mesa's 54 with
+  `V2F32_TO_V2F16` pairs; the `_fragment` references stop at FsUniform.
+  `deqp_unif2_vs_mediump_struct` compiles and differs only in the
+  **vertex** shader's FAU words (`vs.position`), outside this family: the
+  step cannot move that pin to `LOWERED` until the vertex side is fixed
+  (vsunif/vsuarr owners); leave it in its test's `DIFFERS` with that reason.
+- **F2C-4.** As F2C-1 plus the look-up placement (words 20-31).
+- **F2C-5, F2C-6, F2C-7** were not reached by the fold; their targets are
+  3.5-3.7, re-read here against `multi_basic_fs`, `random_42`, `random_19`,
+  `random_89` and `const_math_int_fs`. Two details 3.5 did not spell out:
+  the `ivec == 0` lanes are `umax` (`CSEL.u32.gt a, b, a, b`) before one
+  `ICMP_OR.u32.eq.m1`, and the float compares are not always one tree: in
+  `multi_basic_fs` and `random_89` two `FCMP_OR.v2f16.lt.m1` each widen by
+  `S16_TO_S32` and are joined by `LSHIFT_AND.i32` with the 32-bit masks
+  between them (Mesa's `iand` order stops `fmax` from merging them).
+
+### 9.5 Order for `mali-train-5d`
+
+One commit per step, in this order (the schedule's 5d also holds FC-R5,
+FC-R6 and FC-R4; FC-F2C does not wait on FC-R4: no FC-F2C reference has a
+`mat2`/`mat3` varying):
+
+1. FC-R5, FC-R6 (5d-ready, not this note's).
+2. **F2C-1** (46). After 5e is on main.
+3. **F2C-4** (11 + 11 after 5h-v). Small, on F2C-1's chain record.
+4. **NT1** (`mali-newtext-lowering.md` 3.1, widen the pair index; 19 cases of
+   its own in that note at its tip) if no other train has taken it, then
+   **F2C-2** (17; 5 of them do not need NT1, so F2C-2 can land without it
+   and leave 12 at `FragmentTooLarge`).
+5. **F2C-3** (87), after `mali-train-fsunires` (in review) is on main. If it
+   is not, F2C-3 lands its `_both` half (43: the pair narrowing) and the
+   `_fragment` 43 stay at FsUniform's text, not this one.
+6. **F2C-5** (42 + 10), after 5c's FS-FR3.
+7. **F2C-6** (13 + 2).
+8. **F2C-7** (2), after a fragment caller of `mesa_fold.rs`.
+9. FC-R4 (after `fcr4-design`).
+
+Two groups if the train is split: F2C-1, F2C-4, F2C-2 (`Fs::op`, the chain
+record, `vectorise`: 74 cases, 62 without NT1) and F2C-3 (87, gated by
+fsunires), then F2C-5..F2C-7 (`lane_tree`, `mask_op`: 57) after 5c.
+
+### 9.6 Forecast
+
+| | Cases |
+|---|--:|
+| F2C-1 + F2C-4 + F2C-2 (with NT1) | 46 + 11 + 17 = 74 |
+| F2C-3 (with fsunires FR5-FR7 and NT1) | 87 |
+| F2C-5 + F2C-6 + F2C-7 | 42 + 13 + 2 = 57 |
+| **Sum, first refusal at `901d277b7`** | **218** |
+| Inflow once the vertex arithmetic refusal (5 cases), 5h-v (TexVertex) and the vertex IntValue residue are gone | 23 (F2C-4 11, F2C-5 10, F2C-6 2) |
+
+Remainder: none of the 218 is outside a step. The forecast counts compiles:
+a case whose program compiles in another order than Mesa's is counted only
+when its step's references are byte-equal. Without NT1, 13 (12 F2C-2, 1
+F2C-3) stay at `FragmentTooLarge`; without fsunires, 43 F2C-3 stay at
+FsUniform.
+
+### 9.7 Cases that moved since the appendix
+
+- F2C-3 now holds its former inflow (23 `float_vec4_both` cases of
+  `array_in_struct`, `struct_in_array`, `nested_structs_arrays`) as first
+  refusals: 64 + 23 = 87.
+- F2C-5 gains `uniform_api.random.{5,42,43}` (from F2C-6: an `Icmp` in the
+  lane) and, from its inflow, `uniform_api.info_query.multiple_basic.both`,
+  `uniform_api.value.assigned.by_pointer.{get_uniform,render}.multiple_basic.both`,
+  `uniform_api.value.initial.{get_uniform,render}.multiple_basic.both` and
+  `uniform_api.value.initial.{get_uniform,render}.multiple_nested_structs_arrays.both`.
+  Its inflow is now `uniform_api.info_query.multiple_nested_structs_arrays.both`,
+  `uniform_api.value.assigned.{by_pointer,by_value}.{get_uniform,render}.multiple_nested_structs_arrays.both`
+  (vertex arithmetic), `uniform_api.random.{8,25,29,94}` (vertex integer or
+  boolean value), `uniform_api.random.55` (TexVertex); `random.{8,29,55,94}`
+  were F2C-6's inflow.
+- F2C-6 is `uniform_api.random.{4,9,17,19,28,47,50,62,67,71,89,90,97}`; its
+  inflow `uniform_api.random.0` (TexVertex) and `.74` (vertex integer or
+  boolean value).
+- F2C-1, F2C-2, F2C-4 (and its inflow) and F2C-7 are as listed.
+
+## Appendix: the cases per step (at `758a4bb0a`; section 9.7 gives the moves since)
 
 Case names without `dEQP-GLES2.functional.`. "Behind a vertex refusal": the
 case's first host refusal is its vertex shader's (section 1); its fragment
