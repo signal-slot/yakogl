@@ -654,7 +654,7 @@ verdict, not a rerun case. The page words came from the console's
 | item (measured on the Armadillo-X2 in place of the Verdin iMX8MP) | value |
 |---|---|
 | origin/main commit the image was built from | `c8be59f6` (`c8be59f6fb07600ccaa5ef70eb62b34ea82a4281`), measured on the Armadillo-X2 |
-| image sha256 | begins `786dca85`; the full digest is not in any commit or note (the record is gitignored), so it is missing here, not guessed |
+| image sha256 | begins `786dca85`; the full digest of this first run is not in any commit or note (the record is gitignored), so it is missing here, not guessed; the rerun below has its full sha256 |
 | record directory | `records/x2/20261127-0752-dtpu-x2-c8be59f6-786dca85/` (gitignored, redacted) |
 | w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`, from the console's `yk-record` line on the X2; w3 is stated in commit 9f2962fb) |
 | check 5 | passes (P1 within 255 of P0), so the decoder gives no index |
@@ -669,6 +669,44 @@ The verdict is read as the Verdin's (see the previous section on why it
 carries over). Board state afterwards: no container was stopped; the
 board's own lease file expired on its own. A later X2 run needs a key
 that survives the board's reset, else every run ends as rc 5 `not_back`.
+
+### The X2 session of 2026-11-28, rerun (item x2-dtpu-rerun): the same words, full digest
+
+Measured on the Armadillo-X2 in place of the Verdin iMX8MP, with the
+x2-console leased. The run reproduced the second run's page. As before,
+`board.sh` ended `rc=5 verdict=not_back` with `record=absent` (the reset
+drops the task machine's ssh key, so no SNVS read), and the words come from
+the console's `yk-record` line, `yk-record: 594b0cb0 00003091 10000001
+00201000`, plus the `gl_test: dtpu: page 0xb0 ...` line.
+
+| item (measured on the Armadillo-X2 in place of the Verdin iMX8MP) | value |
+|---|---|
+| origin/main commit the image was built from | `7183f6713b44ec9863b28a8a72db9645656465f3` |
+| image sha256 | `9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c` |
+| record directory | `records/x2/20261128-2222-dtpu-x2-7183f671-9fa9bb23/` (gitignored, redacted; console figures) |
+| selector | `SEL=4272` (`0x10b0`) |
+| w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`) |
+| check 3 passed | yes |
+| check 4 | fails, first at index 1 |
+| check 6 | passes (no index) |
+| check 7 (stale cache) | fails, first at index 32 (GL x 32, y 63) |
+| verdict code / outcome | **3** / **(a) plus the texture-cache flush**, knob mode 4; this matches the first run, which can now be read as reproduced |
+
+**Caveat.** `gc_wdog_arm: armed` can never appear on the X2 console: it is
+printed before UART2 starts. A check that wants it there has to accept the
+runner's image-marker check plus U-Boot's `reset cause: watchdog`, or the
+gl_test / board layer must print it again after the console starts (a change
+to `driver/zephyr/**`, named here, not made).
+
+**After measurement.** The default that this verdict selected (dtpu mode 4)
+was then measured on glmark2: page 4 v3 = 0 KiB for shadow, refract and
+terrain, refract 117.69 to 46.083 ms a frame; the figures, commits and
+`records/x2/` names are in the Armadillo-X2 table of
+`gc-slow-shadow-refract.md`.
+
+The earlier section "The X2 session of 2026-11-27 ... the loader refused the
+jump, no verdict" is accurate for that first run only; the two runs after it
+reached the page.
 
 ## The TS-aware depth read: built, not wired (W12b)
 
