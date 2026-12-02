@@ -3,6 +3,8 @@
 
 # Armadillo-X2 (i.MX8MP, GC7000UL): the 33 glmark2-es2 pictures, looked at by eye
 
+**Pointer, 2026-12-02.** The stop record below is history; two of its conclusions are superseded. The owner's rule of 2026-11-27 runs i.MX8MP board work on the Armadillo-X2, recorded rows included, each saying it was measured on the X2, so "Which board this is" (an X2 verdict is never a stage-2 or RESULTS.md row) no longer holds. The slint-launcher container that blocked the jump is handled by `X2_STOP_CONTAINERS=1`, the default of `tools/cts/imx8mp-glmark2-dumps.sh` for the X2. The 33 verdicts live in [`imx8mp-glmark2-pictures-by-eye.md`](imx8mp-glmark2-pictures-by-eye.md), which the X2 now feeds (c1749711 looked at rows 1, 23, 24 and 25 there). No new verdicts are written in this file.
+
 This was to be the X2's contribution to "Pictures by eye" (ROADMAP stage 2
 "Left for the criterion", issue #17): look at the 33 glmark2-es2 scenes at
 800x600 on the X2 panel through the farm's HDMI KVM (`kvm-armadillo-x2`,
