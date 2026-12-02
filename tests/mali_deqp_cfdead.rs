@@ -24,7 +24,8 @@
 //! (VK-GL-CTS 93bca01) and was drawn on Mesa's drm-shim with
 //! `tools/mali/deqp_ref.sh --instrument shim` (`--uniform-values`); the
 //! `.license` files name each case. Step CD landed (cfdead.rs): four references
-//! are byte-equal ([`MATCHED`]) and three meet their next text.
+//! are byte-equal ([`MATCHED`]) and three meet their next text; `rl_add_vec4`
+//! is byte-equal since plan #387 mali-train-5a (step FC-R2).
 //! [`refusals_pinned`] asserts each refused pair's full first refusal. The lowering
 //! that lifts one moves its entry from [`REFUSALS`] to [`MATCHED`] in the same
 //! commit, and [`compares`] (ignored now) becomes its byte-compare.
@@ -59,19 +60,16 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     // nir.rs:5253: a side past the peephole limit that sets dead values
     ("vs_dead_local", "shaders.random.conditionals.combined.34", CONTROL_FLOW),
     /* reordered gl_FragColor lanes: nir_fs.rs:11390 `vectorise` */
-    // `v_in0.yzwx + v_in1.wzyx`
-    ("rl_add_vec4", "shaders.operator.binary_operator.add.mediump_vec4_fragment", COLOUR_FORM),
     // `-v_in0.yzwx`
     ("rl_minus_vec4", "shaders.operator.unary_operator.minus.mediump_vec4_fragment", COLOUR_FORM),
-    // two float varyings of one packed load, (b, a)
-    ("rl_swizzle", "shaders.random.swizzle.fragment.35", COLOUR_FORM),
     // `res[0][0], res[1][0]` of a mat2 varying: lanes 0 and 2 of one load
     ("rl_mat2_sub", "shaders.matrix.sub.dynamic_mediump_mat2_mat2_fragment", COLOUR_FORM),
 ];
 
 /// References whose pair compiles and matches Mesa's words byte for byte
 /// (`mali_ref::assert_matches`): step CD (cfdead.rs, plan #387
-/// mali-train-4) removes their `if`s before the walks.
+/// mali-train-4) removes their `if`s before the walks; `rl_add_vec4` is
+/// train 5a's (step FC-R2).
 const MATCHED: &[&str] = &[
     // an ivec4 compare, the sides set locals only (CD-b)
     "fs_int_dead_local",
@@ -81,6 +79,11 @@ const MATCHED: &[&str] = &[
     "vs_varying_overwritten",
     // a nested if writing varyings the fragment shader never reads (CD-b)
     "vs_unread_nested",
+    // `v_in0.yzwx + v_in1.wzyx`: four sums of one lane each (plan #387
+    // mali-train-5a, step FC-R2: nir_fs.rs `vector_mates`)
+    "rl_add_vec4",
+    // two float varyings of one packed load, (b, a) (the same step)
+    "rl_swizzle",
 ];
 
 fn name(short: &str) -> String {
