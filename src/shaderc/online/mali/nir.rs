@@ -10092,12 +10092,23 @@ fn walk<'s>(
                             Some((Alu::Fmul, [p, q, _])) if vs.is_alu(p, Alu::Flog2) || vs.is_alu(q, Alu::Flog2) => {
                                 let (l, b) = if vs.is_alu(p, Alu::Flog2) { (p, q) } else { (q, p) };
                                 let base = vs_alu_of(&vs, l).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
-                                /* the exponents :1882-1886 rewrite have no
+                                /* `pow(a, 2.0)` of a highp lane is `a * a`
+                                 * (nir_opt_algebraic.py:1883, `fpow(a, 2.0)
+                                 * -> fmul(a, a)`), the product fused with its
+                                 * reader as any other (gm2_vspow_1..3,
+                                 * glmark2 jellyfish vs 08a2's falloff;
+                                 * docs/notes/mali-lower5-vspow.md). The
+                                 * other exponents :1882-1886 rewrite, and a
+                                 * mediump lane (fp16 in Mesa), have no
                                  * reference here */
-                                if matches!(b, Val::Const(c) if matches!(f32::from_bits(c), 1.0 | 2.0 | 3.0 | 4.0)) {
+                                if !medium && b == Val::Const(2.0f32.to_bits()) {
+                                    vs.alu(Alu::Fmul, base, base, Val::Undef)?
+                                } else if matches!(b, Val::Const(c) if matches!(f32::from_bits(c), 1.0 | 2.0 | 3.0 | 4.0))
+                                {
                                     return Err(MaliError::AlgebraicForm);
+                                } else {
+                                    vs.alu(Alu::Fpow, base, b, Val::Undef)?
                                 }
-                                vs.alu(Alu::Fpow, base, b, Val::Undef)?
                             }
                             _ => vs.alu(Alu::Fexp2, x(0), Val::Undef, Val::Undef)?,
                         },

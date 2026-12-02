@@ -56,7 +56,7 @@
 20 ideas:speed=duration vs c265: ok
 21 jellyfish fs 22fc: ok
 21 jellyfish fs 8ee5: ok
-21 jellyfish vs 08a2: Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet
+21 jellyfish vs 08a2: ok
 21 jellyfish vs 14ac: ok
 22 terrain fs 1637: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 22 terrain fs 4d26: Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet
