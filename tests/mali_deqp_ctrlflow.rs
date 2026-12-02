@@ -218,8 +218,9 @@ fn ctrlflow_vs_varying_one_side() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_varying_one_side");
 }
 
+/// Byte-equal since plan #387 mali-train-fsunires, step FR1: cfdead.rs
+/// folds its `if (n > n)` (`flt a, a` is false, nir_opt_algebraic.py:1710).
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
 fn ctrlflow_vs_varying_select() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_varying_select");
 }
@@ -253,7 +254,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_vs_elseif", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_combined", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_nested_hsl", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_varying_select", CONTROL_FLOW),
 ];
 
 /// The references that compile byte-equal (their tests run): `vs_nested`'s
@@ -261,7 +261,8 @@ const REFUSALS: &[(&str, &str)] = &[
 /// nothing live (nir_fs.rs `ir_live`); and the `if`s Mesa leaves no trace
 /// of, removed before the walks (cfdead.rs, plan #387 mali-train-4):
 /// `disc_basic_never`'s `if (false) discard;`, and the `if`s whose sides
-/// store only what nothing reads after them.
+/// store only what nothing reads after them; `vs_varying_select`'s `if (n >
+/// n)`, a float less than itself (plan #387 mali-train-fsunires).
 const MATCHED: &[&str] = &[
     "deqp_ctrlflow_vs_nested",
     "deqp_ctrlflow_fs_int_cond",
@@ -270,6 +271,7 @@ const MATCHED: &[&str] = &[
     "deqp_ctrlflow_vs_statement_side",
     "deqp_ctrlflow_vs_varying_else_side",
     "deqp_ctrlflow_vs_varying_one_side",
+    "deqp_ctrlflow_vs_varying_select",
 ];
 
 #[test]

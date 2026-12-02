@@ -45,8 +45,12 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal: none yet.
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal.
+const MATCHED: &[&str] = &[
+    /* plan #387 mali-train-fsunires, step FR1 (docs/notes/mali-fsunires-lowering.md):
+     * a constant, then a uniform half, second in a sum with a constant pair */
+    "s3_expr_fs_20",
+];
 
 /// The refusal of all eight, without the `Valhall: ` prefix and the ` is
 /// not lowered yet` suffix.
@@ -55,7 +59,6 @@ const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("s3_conv_fs_4", FS_UNIFORM),
-    ("s3_expr_fs_20", FS_UNIFORM),
     ("s3_interaction_30", FS_UNIFORM),
     ("s5_expr_fs_97", FS_UNIFORM),
     ("s5_expr_fs_74", FS_UNIFORM),
@@ -88,7 +91,11 @@ fn refusals_pinned() {
 
 /// S3, `shaders.random.scalar_conversion.fragment.4`: `vec4(c, b, 0.375,
 /// 5.0) * vec4(..)` added to the colour, `b` a mediump float uniform, `c` a
-/// constant (and a mediump `int` uniform `q` in an earlier colour).
+/// constant (and a mediump `int` uniform `q` in an earlier colour). Step FR1
+/// leaves it refused: the colour's `vec4(l, k, j, i) * h` has an `int k`
+/// among the constructor's arguments, so lower_precision leaves the product
+/// at fp32 (`FMA.f32 r0, r0^, u2.w1, 0x0.neg` of the varying, narrowed
+/// after), which the fp16 walk does not draw (nir_fs.rs `Fs::hp_at_fp16`).
 #[test]
 #[ignore = "refused: a mediump fragment shader uniform other than ... (S3: a constant, then a uniform half, as an operand)"]
 fn s3_conv_fs_4() {
@@ -96,16 +103,17 @@ fn s3_conv_fs_4() {
 }
 
 /// S3, `shaders.random.basic_expression.fragment.20`: `c + vec4(1.5, b, b,
-/// a)`, `c` and `a` globals that fold to constants.
+/// a)`, `c` and `a` globals that fold to constants. Byte-equal since step
+/// FR1.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S3: a constant, then a uniform half, as an operand)"]
 fn s3_expr_fs_20() {
     mali_ref::assert_matches("deqp_fsunif4_s3_expr_fs_20");
 }
 
 /// S3, `fragment_ops.interaction.basic_shader.30`: `vec4(e, d, c, b) -
 /// vec4(a, 7.5, -8.0, -7)`, `e` the constant 0, `d` the uniform, `c` and
-/// `a` varyings.
+/// `a` varyings. Step FR1 leaves it refused: its `vec2(0.0, d)` is first in
+/// a sum beside a product, a place no byte-equal reference draws.
 #[test]
 #[ignore = "refused: a mediump fragment shader uniform other than ... (S3: a constant, then a uniform half, as an operand)"]
 fn s3_interaction_30() {

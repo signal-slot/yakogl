@@ -61,6 +61,11 @@ const LOWERED: &[&str] = &[
      * varying (one constant in opposite places of `FCMP_AND`) */
     "opfs_step_vec3_highp",
     "reslib_const_int_vs",
+    /* plan #387 mali-train-fsunires, step FR1: `vec2(b, -3.5)` of a uniform
+     * half and a constant first in a sum, and the other word's `fmul(#a,
+     * fmul(b, #c))` reassociated on the pair (nir_opt_algebraic.py:2406,
+     * nir_fs.rs `walk_nodes`) */
+    "rsg_swizzle12_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
@@ -77,7 +82,6 @@ const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix 
 /// dead (`nir_fs.rs` `ir_live`).
 const FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const FS_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message (all 22 were
 /// the integer/boolean text at `3497799a`).
@@ -97,8 +101,6 @@ const REFUSED: &[(&str, &str)] = &[
      * colour's lanes next */
     ("rsg_condcomb80_fs", FRAGCOLOR),
     ("rsg_exp76_fs", ARITH),
-    /* every int and bool value dead: the uniform's form next */
-    ("rsg_swizzle12_fs", FS_UNIFORM),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -291,9 +293,9 @@ fn rsg_sconv72_fs() {
 }
 
 /// `shaders.random.swizzle.fragment.12`: every int and bool value is a dead
-/// global or folds; no integer op is left.
+/// global or folds; no integer op is left. Byte-equal since step FR1 of
+/// docs/notes/mali-fsunires-lowering.md.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform of another form; pinned by refusals_pinned"]
 fn rsg_swizzle12_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_swizzle12_fs");
 }

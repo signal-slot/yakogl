@@ -77,9 +77,11 @@ least at a computed coordinate (`multi16`), takes the highp route
 3. `multi_forms` admits only what the references draw: each coordinate
    `fadd(<converted pair>, <constant pair>)`, the colour sums and products
    of texels and constants. Anything else is `TexCount` as before; a
-   product of a constant product with another constant (gm2_constfold_4's
-   `t * K1 * K1`, which Mesa folds to one inexact constant) is the
-   constant-product gap, `ArithConstant`.
+   product of a constant product with another constant that reaches this
+   check is the constant-product gap, `ArithConstant`. (gm2_constfold_4's
+   `t * K1 * K1`, which Mesa folds to one inexact constant, no longer
+   reaches it: the walk reassociates the pair, mali-fsunires-lowering.md
+   section 8.)
 4. `vectorize16` pairs the colour's lanes; two texels of one look-up word
    are read through a `vec2` of that word (`Fs::vec16`'s form, no
    instruction).
@@ -101,7 +103,7 @@ separable pass, 7f17's shape), _2 (the effect2d Laplace kernel, 3c3d), _3
 | gm2_texmulti_4 | 7 taps stepped by a mediump uniform | `(3u, 2u)` as one `FMA.v2f16` of `(3.0, 2.0)` by `u.h00`, `vec2(3u, 0)` by `U16_TO_U32`, the tap `FMA.v2f16 (3u, 0), (-1, 1), v` | `vec2(fneg(a), 0.0)` folded into an `ffma` by `(-1, 1)`, and products of two taps paired: not in the walk's rules |
 | gm2_texmulti_5 | terrain's tilt-shift, the step from `v_uv.y`, 5 vertical taps | `abs`, a product pair, `MKVEC.v2i16 0x0.h0, s.h1`, taps as `FMA.v2f16` | byte-equal since proto-terrain-fs (mali-tilt-shift.md) |
 | gm2_texmulti_6 | the tilt-shift at tilt 0.0, 3 horizontal taps | the centre tap (at the varying) scheduled first, the `-s` tap last | byte-equal since proto-terrain-fs (mali-tilt-shift.md) |
-| gm2_constfold_4 | the non-separable blur, `t * K1 * K1` | the two constants folded into one (inexact in fp16) | the walk keeps both products when their product is inexact (`Fs::op`, deqp_constop_op_degrees): ARITH_CONST |
+| gm2_constfold_4 | the non-separable blur, `t * K1 * K1` | the two constants folded into one (inexact in fp16) | byte-equal since plan #387 mali-train-fsunires (the walk's `fmul(#a, fmul(b, #c))` on a pair, nir_opt_algebraic.py:2406; mali-fsunires-lowering.md section 8) |
 
 So desktop blur's separable passes and effect2d's Laplace kernel compile,
 and terrain's four tilt-shift shaders do since proto-terrain-fs

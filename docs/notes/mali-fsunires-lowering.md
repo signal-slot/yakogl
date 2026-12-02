@@ -3,7 +3,9 @@
 # Mali (Valhall, v10): fsunires, the mediump fragment uniform (`FsUniform`) residue after train 3c, a lowering design
 
 Plan #387, item `fsunires-refs`. **HOST-ONLY**: a design and Mesa references.
-The compiler is not changed and nothing ran on a board. Host-measure-4
+Sections 0 to 7 are the design as written at `9ff4131a`, when the compiler
+was not changed; section 8 records what plan #387 item `mali-train-fsunires`
+landed of it. Nothing ran on a board. Host-measure-4
 (`mali-deqp-families.md` section 21) found that `FsUniform` is still the first
 refusal of **122** must-pass dEQP-GLES2 cases after train 3c, and no note
 named a step for them. This note lists the 122 by shape and refusal site,
@@ -289,3 +291,81 @@ so the test passes in either landing order. Re-probe the sites after
 - The Verdin iMX95 line count (472) was not re-measured. Section 1 counts
   first refusals over the NanoPC-T6 slices, the measure that criterion c2
   uses.
+
+## 8. What landed (plan #387, item `mali-train-fsunires`)
+
+HOST-ONLY. Each step is one commit. A reference a step lifts is byte-equal
+with Mesa 26.2.1's words (`tests/mali_ref`), and one it does not make
+byte-equal stays refused with the text it had: no reference moved to
+"compiles with other words". The Mesa side of each finding below was read
+from the shim's NIR pass by pass (`NIR_DEBUG=print` on the driver that
+`tools/mali/drm_shim_ref.sh build` makes).
+
+### FR1: one uniform half beside a constant, as an operand
+
+`vectorise` (`nir_fs.rs`) makes the `vec2` of the half, read in place, and
+the constant's half, in the operand's lane order (`Leaf::Lane`, or
+`Leaf::Zext` for a zero after the half), and marks the node
+(`Pairs::half_const`). `select` takes a marked node only where a
+byte-equal reference draws it; every other reader keeps `FsUniform`:
+
+| Reader | Order in the `vec2` | Other operand | Reference |
+|---|---|---|---|
+| a sum, the `vec2` second | half first, or constant first | a constant pair | `deqp_fsunires_inter_75`, `deqp_fsunif4_s3_expr_fs_20` |
+| a sum, the `vec2` first | half first | a constant pair | `deqp_unifmp_rsg_expr10`, `deqp_intval3_rsg_swizzle12_fs` |
+| a product, the `vec2` first or second | constant first | a constant pair | `deqp_fsunires_inter_9`, `deqp_fsunires_rsg_cmp4` |
+
+Six references are byte-equal: `deqp_fsunires_{inter_75,inter_9,rsg_cmp4}`,
+`deqp_unifmp_rsg_expr10`, `deqp_intval3_rsg_swizzle12_fs` and
+`deqp_fsunif4_s3_expr_fs_20`. Three of them needed a rule of Mesa's that
+the compiler did not have, and each rule also moved references of other
+families:
+
+- **`fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`**
+  (nir_opt_algebraic.py:2406) on a 16-bit pair once both lanes of each
+  constant source are constants (`walk_nodes`). The vec4 operation's own
+  sources are not all constant, so the rule fires after
+  `nir_lower_alu_width`, per pair, and the two constants fold at fp16.
+  `rsg_swizzle12_fs`'s other word needs it (`ffma (-6.5, 1.5), vec2(0.75,
+  k), (5.0, 1.5)`). The product by ln 2 of `log`'s fp32 expansion is no
+  16-bit product and is left alone (`deqp_highpfs_hp_log_vec3`). Also
+  byte-equal by this rule: `deqp_idxloc_fs_tmp_vec2_dl_sl` (it compiled
+  with its second `FMA`'s operands in the other order) and glmark2's
+  non-separable blur `gm2_constfold_4` (it was the constant-product gap).
+- **`flt a, a` is false** (nir_opt_algebraic.py:1710, true of a NaN too)
+  in `cfdead.rs`, also for two reads of one local with no store between
+  them. `inter_9`'s `if (b > float(b)) gl_FragColor = a;` is then dead, so
+  the link drops the varying as Mesa's does (the reference has no varying
+  program). Also byte-equal by this rule:
+  `deqp_ctrlflow_vs_varying_select` (`if (n > n)`) and
+  `deqp_mixres_rnd_block_store` (`if (c > c)`).
+- **A constant-first `MKVEC` of a varying's lane second in a fused product
+  of a constant pair** is admitted (`Pairs::note`): `rsg_swizzle12_fs`'s
+  `MKVEC.v2i16 r0, u2.w1.h0, r0^.h0`, `FMA.v2f16 r0, u3.w0, r0^, u3.w1`.
+
+Four references of this step's shapes stay refused, each with the
+`FsUniform` text it had:
+
+| Reference | Why it is not byte-equal yet | What it needs |
+|---|---|---|
+| `deqp_fsunires_rsg_tex65` | Its second word is `(7, 8.0) + (-6.75, j)`. GLSL packs the constructor's constants `(2.0, 7.0, 8.0)` into one `ir_constant`, so the pair reads `k.yz`, a swizzle across two 16-bit pairs. `nir_lower_alu_width` splits it (`alu_is_swizzled_in_bounds`), `7 - 6.75` folds, and the other lane is a sum of one lane (`FADD.v2f16 r1, 0x48000000.h11, u2.w1.h00`, then `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0`). Whether the pair straddles depends on the `const int q` before it, and the IR does not say whether an int variable is `const`. | A `const` flag on the IR's locals (`ir::VarDecl`, set by the front end), read by `glsl_constant`. With it the split below applies as it is. |
+| `deqp_fsunif4_s3_conv_fs_4` | `vec4(l, k, j, i) * h` has an `int k` among the constructor's arguments, so lower_precision leaves the product at fp32 (`FMA.f32 r0, r0^, u2.w1, 0x0.neg` of the varying, narrowed after). The fp16 walk takes it at fp16 (`Fs::hp_at_fp16`). | The fp32 product of a mediump varying's lane, narrowed after (mixres' family). |
+| `deqp_fsunif4_s3_interaction_30` | Its `vec2(0.0, d)` is first in a sum beside a product. Mesa: `MKVEC.v2i16 r1, 0x0.h0, u2.w0.h0`, `FADD_IMM.v2f16 r1, r1^, #0xC7803800`, the other operand a constant pair once the varying's lane is `MKVEC`ed with its constant. | That place in `select`'s table, and the walk's sum of `(e - a, d - 7.5)` kept as Mesa's two constants. |
+| `deqp_texmiscres_fcm_rnd_cmp_ops` | `vec4(0, b, ..) - vec4(a, int(-2), ..)`: Mesa negates the `vec2` of the half and the constant whole, a source modifier (`FADD.v2f16 r0, u3.w0, r0^.neg`). The walk folds the constant lane's negation and has a negation of one lane. | The vector negation of a `vec2` with a uniform's half, as `deqp_fclres_kneg_random` has it for a varying's lane. |
+
+The split of `rsg_tex65` is in the walk for the cases the IR decides
+(`glsl_constant`): a float variable's class says whether it is `const`
+(precision.rs: a `const` that folds is stored at full width, a mediump
+shader's variable at 16 bits). A pair with a lane that is an operation on
+two constants is split when its constants are GLSL constant expressions
+that straddle, kept when one of them is a variable (`deqp_kfold_c_expr58_fs`:
+`vec4(o, n, m, l)` of a `float m` stays `fmul %6 (0.875, -0.875), %9`). Where
+an int variable leaves it open, a pair with a uniform's half beside a
+constant is refused and any other pair keeps the form it had.
+
+**Forecast.** Section 5 gave FR1 an upper bound of 53 cases (46 after the
+pending items). It was not measured again (`tools/mali/deqp-host-measure.sh`
+needs the VK-GL-CTS host build). The bound now excludes the cases of the
+four shapes above: of the 10 references section 5 names for FR1, 6 are
+byte-equal and 4 stay refused.
+

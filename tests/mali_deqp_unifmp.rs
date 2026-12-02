@@ -46,6 +46,10 @@ const LOWERED: &[&str] = &[
      * aligned pair of each vector they read, an unread lane's partner is one
      * lane (nir_fs.rs `vector_mates`): the column sums of two uniform matrices */
     "mat4_sub_mat4",
+    /* plan #387 mali-train-fsunires, step FR1: one uniform half beside a
+     * constant as an operand, first in a sum with a constant pair (nir_fs.rs
+     * `vectorise`, `Pairs::half_const`) */
+    "rsg_expr10",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -61,7 +65,6 @@ const DIFFERS: &[&str] = &["inv_mediump_cse2"];
 const REFUSED: &[(&str, &str)] = &[
     ("highp_mat3_mul", TEXT_FSU),
     ("highp_vec3_mat3", TEXT_FSU),
-    ("rsg_expr10", TEXT_FSU),
     ("struct_array", TEXT_FSU),
     ("struct_nested", TEXT_FSU),
     ("struct_sampler", TEXT_FSU),
@@ -170,7 +173,6 @@ fn mat4_sub_mat4() {
 /// `shaders.random.basic_expression.fragment.10`: a mediump float uniform's
 /// half beside a constant's and a varying's (`MKVEC.v2i16 u2.w0.h0, u2.w1.h0`).
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside a computed lane); pinned by refusals_pinned"]
 fn rsg_expr10() {
     assert_matches("rsg_expr10");
 }

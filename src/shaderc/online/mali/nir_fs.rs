@@ -1803,6 +1803,17 @@ pub struct Fs<'s> {
     /// _ck_madd).
     split: [Val; 8],
     nsplit: usize,
+    /// The walk took at fp16 a product or sum that lower_precision leaves
+    /// at fp32 (the front end's class) and that reads a varying's lane:
+    /// Mesa computes that lane at fp32 and narrows the result
+    /// (deqp_fsunif4_s3_conv_fs_4's `vec4(l, k, j, i) * h` of an `int k`,
+    /// a constructor with an int's float among its arguments: `FMA.f32 r0,
+    /// r0^, u2.w1, 0x0.neg`, then `FADD.f32 r0.h0, r0^, 0x0.neg`). The
+    /// programs drawn so do not all differ (the lane may fold away), so
+    /// the walk goes on; [`select`] refuses a program that reads a
+    /// uniform's half beside a constant with it, a shape no reference
+    /// draws.
+    hp_at_fp16: bool,
     /// The lanes of a local vector a flattened `if` selects whole
     /// ([`walk_if16`]): `nir_opt_peephole_select` makes one vector
     /// `bcsel` of the local's phi, a lane the two sides agree on included,
@@ -6066,6 +6077,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         folded: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
         nsplit: 0,
+        hp_at_fp16: false,
         vsel: [Val::Undef; 8],
         nvsel: 0,
         pcoord_key: u32::MAX,
@@ -8517,6 +8529,12 @@ fn walk_nodes(
                 /* the rules run on 16-bit lane pairs: a rule holds for a
                  * pair when both its lanes' constants make it */
                 let ident: &[u32] = if a == AluOp::Fmul { &[F32_ONE] } else { &[0, F32_NEG_ZERO] };
+                if !prec.highp
+                    && m.prec_of(ir::ValueId(id.0)) == ir::Prec::High
+                    && (0..w).any(|i| (0..2).any(|k| f.varying_lane(lane(vals, s[k], i))))
+                {
+                    f.hp_at_fp16 = true;
+                }
                 /* an identity constant on every lane of the operation:
                  * nir_opt_algebraic folds it at the link already (`fmul(a,
                  * 1.0)`, `fadd(a, 0.0)`, nir_opt_algebraic.py:292, :236-237,
@@ -8577,6 +8595,81 @@ fn walk_nodes(
                             && (folds(pair) || folds(pair + 1))
                     })
                 };
+                /* The same split where a lane of the pair is an operation
+                 * on two constants: once the pair is two lanes that lane is
+                 * folded (`nir_opt_constant_folding`) and the other is an
+                 * operation of one lane, which `nir_opt_vectorize` pairs
+                 * with nothing. Traced pass by pass on the shim
+                 * (deqp_fsunires_rsg_tex65's `vec4(a, q, 7, 8.0) + vec4(-2.5,
+                 * -1.0, -6.75, j)` of a `const int q`: `fadd %0.yz, %7.zw` of
+                 * the constructor's `(2.0, 7.0, 8.0)` after
+                 * `nir_opt_copy_prop`, two lanes after `nir_lower_alu_width`,
+                 * then `FADD.v2f16 r1, 0x48000000.h11, u2.w1.h00` and
+                 * `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0` of the folded 0.25).
+                 * What GLSL packs is the constructor's constant
+                 * expressions, a `const` variable among them; a variable
+                 * that is not `const` is a value of its own, constant only
+                 * after NIR's folds, and a pair with one is in bounds
+                 * (deqp_kfold_c_expr58_fs's `vec4(o, n, m, l)` of a
+                 * `float m`: `fmul %6 (0.875, -0.875), %9` stays two lanes).
+                 * The IR tells the two apart for a float ([`glsl_constant`])
+                 * and not for an int: there the pair keeps the form it had,
+                 * and one that reads a uniform's half, which no reference
+                 * drew before this split was known, stays refused */
+                let folded =
+                    |i: usize| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)));
+                let mut uncertain = [false; 2];
+                let mut cut = [false; 2];
+                /* a uniform's half beside a constant in the pair */
+                let half_k = |pair: usize| {
+                    (0..2).any(|k| {
+                        let (x, y) = (lane(vals, s[k], pair), lane(vals, s[k], pair + 1));
+                        (f.uniform_dword(x).is_some() && matches!(y, Val::Const(_)))
+                            || (f.uniform_dword(y).is_some() && matches!(x, Val::Const(_)))
+                    })
+                };
+                for ((pair, cut), uncertain) in (0..w).step_by(2).zip(cut.iter_mut()).zip(uncertain.iter_mut()) {
+                    /* (a pair one of NIR's rules folds on both lanes is
+                     * the same value split or not: deqp_kfold_c_cmp29_fs's
+                     * `vec4(-1, g, 0, -0.25) * vec4(f, c, e, d)` of two
+                     * `false`s) */
+                    if pair + 1 >= w
+                        || straddles(pair)
+                        || !(folded(pair) ^ folded(pair + 1))
+                        || (folds(pair) && folds(pair + 1))
+                    {
+                        continue;
+                    }
+                    for src in &s[..2] {
+                        let c = |i: usize| matches!(lane(vals, *src, i), Val::Const(_));
+                        if !(c(pair) && c(pair + 1) && (0..w).any(|i| !c(i))) {
+                            continue;
+                        }
+                        /* the operand the constructor's value itself, lane
+                         * for lane: a swizzle of it reads the packed
+                         * constant otherwise */
+                        let whole = (0..w).all(|i| src.swizzle[i] as usize == i);
+                        let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0).filter(|_| whole);
+                        let mut packed = Some(0usize);
+                        for i in 0..pair + 2 {
+                            packed = match (packed, c(i).then(|| origin(i))) {
+                                (Some(n), Some(Some(k))) => Some(n + usize::from(k && i < pair)),
+                                (Some(n), None) => Some(n),
+                                _ => None,
+                            };
+                        }
+                        let both = (origin(pair), origin(pair + 1));
+                        match (packed, both) {
+                            (_, (Some(false), _) | (_, Some(false))) => {}
+                            (Some(n), (Some(true), Some(true))) => *cut |= n % 2 == 1,
+                            _ => *uncertain = half_k(pair),
+                        }
+                    }
+                }
+                if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
+                    return Err(MaliError::FsUniform);
+                }
+                let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
                 let mut groups = [(0usize, 0usize, false); 4];
                 let mut ng = 0;
                 for pair in (0..w).step_by(2) {
@@ -8647,6 +8740,61 @@ fn walk_nodes(
                                 out[0] = f.op(a, Val::Lane(n, 0), Val::Lane(n, 1), at, rule, Some(vec_neg))?;
                                 continue;
                             }
+                        }
+                    }
+                    /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
+                     * (nir_opt_algebraic.py:2406), on the pair once both
+                     * lanes of each constant source are constants (the vec4
+                     * operation's own sources are not, so the rule waits
+                     * for `nir_lower_alu_width`): the constants folded at
+                     * fp16, first (deqp_intval3_rsg_swizzle12_fs's `vec4(o,
+                     * n, m, l) * vec4(0.75, k, j, -1.0) * vec4(-2.0, -0.75,
+                     * i, 0.25)`: `ffma (-6.5, 1.5), %7, (5.0, 1.5)` of `%7 =
+                     * vec2 0.75, k`, traced on the shim) */
+                    if a == AluOp::Fmul && rule == Rule::None && lanes.len() == 2 && !split {
+                        let (i0, i1) = (lanes.start, lanes.start + 1);
+                        /* a lane of a 16-bit product: its node and sources */
+                        let inner = |f: &Fs<'_>, v: Val| match (v, f.alu_of(v)) {
+                            (Val::Lane(n, _), Some((Alu::Fmul, [p, q, _]))) if f.nir.nodes[n as usize].bits == 16 => {
+                                Some((f.origin[n as usize], [p, q]))
+                            }
+                            _ => None,
+                        };
+                        let mut done = false;
+                        'sides: for k in 0..2 {
+                            let (Val::Const(a0), Val::Const(a1)) = (lane(vals, s[k], i0), lane(vals, s[k], i1)) else {
+                                continue;
+                            };
+                            let (v0, v1) = (lane(vals, s[1 - k], i0), lane(vals, s[1 - k], i1));
+                            let (Some((o0, p0)), Some((o1, p1))) = (inner(f, v0), inner(f, v1)) else { continue };
+                            if o0 != o1 {
+                                continue;
+                            }
+                            /* the inner product's constant source, both lanes */
+                            for j in 0..2 {
+                                let (Val::Const(c0), Val::Const(c1)) = (p0[j], p1[j]) else { continue };
+                                let (b0, b1) = (p0[1 - j], p1[1 - j]);
+                                if matches!((b0, b1), (Val::Const(_), Val::Const(_))) {
+                                    continue;
+                                }
+                                /* `log`'s product by ln 2 is of the fp32
+                                 * expansion, narrowed after it
+                                 * (deqp_highpfs_hp_log_vec3: `FMA.f32 r2,
+                                 * r2^, 0x3F317218, 0x0.neg`): no 16-bit
+                                 * product for the rule to meet */
+                                if [b0, b1].iter().any(|&b| f.alu_of(b).is_some_and(|(o, _)| is_transc(o))) {
+                                    continue;
+                                }
+                                let k0 = Val::Const(fold_const16(AluOp::Fmul, a0, c0)?);
+                                let k1 = Val::Const(fold_const16(AluOp::Fmul, a1, c1)?);
+                                out[i0] = f.op(a, k0, b0, at, rule, Some(vec_neg))?;
+                                out[i1] = f.op(a, k1, b1, at, rule, Some(vec_neg))?;
+                                done = true;
+                                break 'sides;
+                            }
+                        }
+                        if done {
+                            continue;
                         }
                     }
                     for i in lanes.clone() {
@@ -12092,6 +12240,11 @@ struct Pairs {
     /// Per pair node, the `vec2` of two such lanes ([`vectorise`]'s
     /// `vector_mated_apart` arm).
     packed_apart: [bool; MAX_PAIRS],
+    /// Per pair node, the `vec2` of an fp16 uniform's half and a constant
+    /// made as an operation's operand ([`vectorise`]'s arm of
+    /// deqp_fsunires_inter_75): [`select`] takes it only where a reference
+    /// draws it.
+    half_const: [bool; MAX_PAIRS],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
@@ -12151,8 +12304,11 @@ impl Pairs {
          * `MKVEC.v2i16 r3, u2.w0.h0, r0.h0`, then `FMA.v2f16 r1, r1^, r3^,
          * 0x0.neg`); the lane-first one there has no reference (`Mk` at
          * `MulB` stays out of [`ADMITTED`]: deqp_arith_op_binary_mul_assign_fs_mediump) */
+        /* the same second in the fused product of a constant pair
+         * (deqp_intval3_rsg_swizzle12_fs: `MKVEC.v2i16 r0, u2.w1.h0, r0^.h0`,
+         * then `FMA.v2f16 r0, u3.w0, r0^, u3.w1`) */
         let mk_first = matches!(self.nodes[x as usize], P::Leaf(Leaf::Mk { first: true, .. }));
-        if !(mk_first && at == Place::MulB) {
+        if !(mk_first && matches!(at, Place::MulB | Place::FmaB)) {
             *prods |= prod(self.form(x), at);
         }
         /* a one-lane tree's own forms are [`lone_tree`]'s, checked there
@@ -12802,6 +12958,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                             let s = lone_node(pr, P::Leaf(Leaf::Splat { k, c: i }), place)?;
                             pr.push(P::Leaf(Leaf::Zext(s)), place)?
                         }
+                        /* (a uniform's half negated beside a constant
+                         * is a vector negation in the one reference that
+                         * has it, deqp_texmiscres_fcm_rnd_cmp_ops's
+                         * `FADD.v2f16 r0, u3.w0, r0^.neg` of `MKVEC.v2i16
+                         * r0, u2.w0.h0, u2.w1.h0`: not this rule's) */
+                        _ if f.uniform_dword(x).is_some() => return Err(MaliError::FsUniform),
                         _ => vectorise(f, pr, x, b, pair, ubo)?,
                     };
                     let k = pr.push(P::Leaf(Leaf::Const(0x3c00_bc00)), place)?;
@@ -13286,6 +13448,31 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                     let y = lane_tree(f, pr, b, pair, ubo)?;
                     P::Leaf(Leaf::Pack { x, y })
                 }
+                /* one half of the block beside a constant, as an operation's
+                 * operand: the half read in place and the constant's half,
+                 * in the operand's lane order, `MKVEC.v2i16 uN.wM.h0,
+                 * <constant>.h0` (deqp_fsunires_inter_75's `MKVEC.v2i16 r0,
+                 * u2.w0.h0, u2.w1.h0` of `vec2(r, 3.0)`, the constant a
+                 * pushed word; deqp_fsunires_rsg_tex65's `MOV.i32 r0,
+                 * u3.w0`, `MKVEC.v2i16 r0, u2.w0.h0, r0^.h0`, the constant's
+                 * word in another slot than the half) or `MKVEC.v2i16
+                 * <constant>.h0, uN.wM.h0` (deqp_fsunires_inter_9's
+                 * `MKVEC.v2i16 r0, 0x0.h0, u2.w0.h0`, a zero inline) */
+                (None, Some(_), Val::Const(c), _) if !colour_word(f, a, b) => {
+                    let half = f16(c)?;
+                    let x = lane_tree(f, pr, b, pair, ubo)?;
+                    let v = pr.push(P::Leaf(Leaf::Lane { x, half, first: true }), place)?;
+                    pr.half_const[v as usize] = true;
+                    return Ok(v);
+                }
+                (Some(_), None, _, Val::Const(c)) if !colour_word(f, a, b) => {
+                    let half = f16(c)?;
+                    let x = lane_tree(f, pr, a, pair, ubo)?;
+                    let leaf = if half == 0 { Leaf::Zext(x) } else { Leaf::Lane { x, half, first: false } };
+                    let v = pr.push(P::Leaf(leaf), place)?;
+                    pr.half_const[v as usize] = true;
+                    return Ok(v);
+                }
                 (Some(_), ..) | (_, Some(_), ..) => return Err(MaliError::FsUniform),
                 /* a constant, then a load's lane: the constant is the low
                  * half (deqp_colourpair_ck_lane_highpcolour), as a word of
@@ -13333,6 +13520,66 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         },
     };
     pr.push(p, place)
+}
+
+/// Lane `lane` of IR value `v`, read before instruction `at`, is a constant
+/// expression of GLSL (a literal, a `const` variable, an operation on
+/// those), which Mesa's AST-to-HIR folds and a vector constructor packs
+/// with its other constant arguments into one `ir_constant`
+/// (ast_function.cpp `emit_inline_vector_constructor`): `Some(true)`. A
+/// value that is constant only after NIR's folds (a variable that is not
+/// `const`, initialised with a constant) is `Some(false)`, as is every
+/// other value. `None` where the IR does not tell: the front end's class of
+/// a float variable says it (precision.rs: a `const` that folds has no
+/// precision of its own and is stored at full width, [`Prec::High`]; a
+/// variable of a mediump shader is [`Prec::Medium`]), an int variable has
+/// no class.
+fn glsl_constant(m: &Module<'_>, v: ir::ValueId, lane: usize, at: usize, depth: u8) -> Option<bool> {
+    if depth > 8 {
+        return None;
+    }
+    match *m.def(v)? {
+        ir::Op::ConstF32(_) | ir::Op::ConstI32(_) | ir::Op::ConstBool(_) => Some(true),
+        ir::Op::Alu(op, s) => {
+            let mut all = Some(true);
+            for x in &s[..ir_arity(op)] {
+                match glsl_constant(m, x.val, x.swizzle[lane] as usize & 3, at, depth + 1) {
+                    Some(true) => {}
+                    Some(false) => return Some(false),
+                    None => all = None,
+                }
+            }
+            all
+        }
+        ir::Op::LoadLocal { local, index: None, .. } => {
+            let decl = m.locals.get(local.0 as usize)?;
+            if decl.name.is_empty() {
+                /* a constructor's temporary: the store of this lane */
+                let stores = m.instrs[..at.min(v.0 as usize)].iter().rev();
+                for o in stores {
+                    if let ir::Op::StoreLocal { local: l, index: None, src, write_mask } = *o {
+                        if l == local && write_mask >> lane & 1 != 0 {
+                            return glsl_constant(m, src.val, src.swizzle[lane] as usize & 3, at, depth + 1);
+                        }
+                    }
+                }
+                return None;
+            }
+            match (decl.ty.scalar, m.local_prec_of(local)) {
+                (ir::ScalarType::F32, ir::Prec::Medium) => Some(false),
+                (ir::ScalarType::F32, ir::Prec::High) => Some(true),
+                _ => None,
+            }
+        }
+        ir::Op::LoadLocal { .. } => None,
+        _ => Some(false),
+    }
+}
+
+/// Lanes `a` and `b` are a word of the colour (x,y or z,w), not an
+/// operation's operand.
+fn colour_word(f: &Fs<'_>, a: Val, b: Val) -> bool {
+    f.colour.is_some_and(|c| (a, b) == (c[0], c[1]) || (a, b) == (c[2], c[3]))
 }
 
 /// Computed lane `v` is one [`vectorise`] takes second in a word after a
@@ -15293,6 +15540,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         mate: [None; MAX_NODES],
         apart: [false; MAX_NODES],
         packed_apart: [false; MAX_PAIRS],
+        half_const: [false; MAX_PAIRS],
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);
@@ -15450,6 +15698,53 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         });
     let admitted = if packed_sums { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if negated_mk && lane_minus_mk { admitted | prod(Form::Splat, Place::AddA) } else { admitted };
+    /* the `vec2` of a uniform's half and a constant as an operand
+     * ([`Pairs::half_const`]), where a reference draws it and nowhere else:
+     * second in a sum, the half or the constant first (deqp_fsunires_inter_75's
+     * `MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, then `FADD_IMM.v2f16`;
+     * deqp_fsunif4_s3_expr_fs_20), first in a sum the half first
+     * (deqp_unifmp_rsg_expr10, deqp_intval3_rsg_swizzle12_fs's `MKVEC.v2i16
+     * r1, u2.w0.h0, r1^.h0`, `FADD_IMM.v2f16 r1, r1^, #0x44004480`), and in
+     * a product the constant first (deqp_fsunires_rsg_cmp4's `FMA.v2f16 r0,
+     * u2.w1, r0^, 0x0.neg` of `MKVEC.v2i16 r0, 0x0.h0, u2.w0.h0`,
+     * deqp_fsunires_inter_9's `FMA.v2f16 r0, r0^, u2.w1, 0x0.neg`), the
+     * other operand a constant pair. Another reader or place has no
+     * reference and keeps the uniform's refusal
+     * (deqp_fsunif4_s3_interaction_30's sum with a product) */
+    let uni_lane = |x: u8| pr.half_const[x as usize];
+    let mk_at = |n: &P, op: Alu, k: usize| matches!(*n, P::Op(o, s) if o == op && pr.form(s[k]) == Form::Mk && !pr.packed_apart[s[k] as usize]);
+    let only_uni = |op: Alu, k: usize| {
+        pr.nodes[..pr.n].iter().any(|n| mk_at(n, op, k))
+            && pr.nodes[..pr.n].iter().filter(|n| mk_at(n, op, k)).all(|n| matches!(*n, P::Op(_, s) if uni_lane(s[k])))
+    };
+    let fr1 = pr.nodes[..pr.n]
+        .iter()
+        .enumerate()
+        .any(|(i, n)| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x))) && !pr.scalar[i]);
+    let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
+    let const_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
+    let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
+        P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x)) => {
+            let k = usize::from(uni_lane(s[1]));
+            !pr.scalar[i]
+                && konst(s[1 - k])
+                && match (op, k) {
+                    (Alu::Fadd, 1) => true,
+                    (Alu::Fadd, _) => !const_first(s[k]),
+                    (Alu::Fmul, _) => const_first(s[k]),
+                    _ => false,
+                }
+        }
+        _ => true,
+    });
+    if fr1 && !drawn {
+        return Err(MaliError::FsUniform);
+    }
+    if fr1 && f.hp_at_fp16 {
+        return Err(MaliError::FsUniform);
+    }
+    let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
+    let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
@@ -17152,8 +17447,9 @@ fn redirect(f: &mut Fs<'_>, from: u16, to: Val) {
 /// rounded to fp16 once (`(0.004 * a) * 2.0` is `0.008 * a`), and
 /// `fmul(a, 1.0)` is `a` (nir_opt_algebraic.py); equal products are one
 /// (`nir_opt_cse`). Only the one-lane fp16 nodes the computed coordinates
-/// read are rewritten: the colour's products keep the walk's form
-/// (gm2_constfold_4's constant-product gap stays [`MaliError::ArithConstant`]).
+/// read are rewritten: the colour's products keep the walk's form (a
+/// constant-product gap left there stays [`MaliError::ArithConstant`];
+/// gm2_constfold_4's pairs are reassociated by the walk, [`walk_nodes`]).
 fn tilt_steps(f: &mut Fs<'_>) -> Result<(), MaliError> {
     /* the one-lane fp16 nodes under the computed coordinates */
     let mut under = [false; MAX_NODES];
@@ -17634,10 +17930,9 @@ fn multi_forms(f: &Fs<'_>) -> Result<(), MaliError> {
                     && matches!(nd.src[1], Val::Const(_))
             }
             /* a product of a product with a constant and another constant
-             * (gm2_constfold_4's `t * Kernel1 * Kernel1`): Mesa folds the
-             * two constants where the walk keeps both products when their
-             * product is inexact in fp16 ([`Fs::op`]), a constant-product
-             * gap, not this family's */
+             * the walk left (it reassociates a pair's, [`walk_nodes`]:
+             * gm2_constfold_4's `t * Kernel1 * Kernel1`): Mesa folds the
+             * two constants, a constant-product gap, not this family's */
             Kind::Alu(Alu::Fmul) if nd.src[..2].iter().any(|&v| matches!(v, Val::Const(_))) => {
                 let inner = |v: Val| {
                     matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::Fmul), src, .. })
