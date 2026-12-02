@@ -631,48 +631,47 @@ What these runs do not show:
 ### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
 
 glmark2-es2 (`driver/samples/zephyr/glmark2`, `verdin_imx95/mimx9596/a55`) from
-main `92344e4d`, 2026-11-28, images built between 08:13 and 08:31 JST. Both
-images were started by hand at the U-Boot prompt (`ext4load mmc 0:2` and
-`go`, md5 compared), not by the eMMC one-shot and not through
-`tools/board.sh`, so `RUN_BOUND` and `BOARD_END_RE` did not apply. Run 1 used
-the default 33 entries (image sha256 `be5a57e73f20552e`). Run 2 used the
-default list without terrain, set at build time by `CONFIG_GLMARK2_ARGS`
-through an extra conf file (image `71789246867c156e`); there was no source
-change.
+main `e9ba85af` (a descendant of the integration tip `41ae431e`), rerun after
+the display down returned 0. Images were started through the U-Boot
+`yako_once` hook from the eMMC (a key typed over the serial tool arrives after
+U-Boot's 1 s bootdelay; `bootcmd` untouched), not through `tools/board.sh`.
+Run 1 used the default 33 entries, run 2 the default list without terrain
+(`CONFIG_GLMARK2_ARGS`), run 3 a three-scene picture image. The first run was
+main `92344e4d` on 2026-11-28 (score 46, 23 ran, 9 failed, display down -116).
 
-**Score 46**, from run 2, and it covers **32 scenes, not 33**: 23 ran, 9
-failed (refused at glCompileShader), 0 unsupported, 0 GPU resets, 0 GL errors
-recorded; `yk-record: 594b1201 fc87002e 625c903f 00258320`. The console then
-printed `glmark2: FAIL rc=-5` and `verdin_imx95: display down: -116 after 0
-flip(s)` (a known defect), then `run over: PSCI SYSTEM_RESET`.
+**Score 45**, from run 2, and it covers **32 scenes, not 33**: 26 ran, 6
+failed (refused at glCompileShader), 0 unsupported, 0 GL errors recorded. The
+console then printed `glmark2: FAIL rc=-5` (the failed scenes), `verdin_imx95:
+display down: 0 after 0 flip(s)` (the display down now works) and `board: run
+over: PSCI SYSTEM_RESET at 306477 ms`. Three scenes run that were refused at
+`92344e4d` (the shared Mali compiler work since then); the score went from 46
+to 45 with them in the mean. Run 3 (three scenes, picture probes): `glmark2:
+score 34: 3 scenes ran, 0 failed`, `glmark2: PASS`.
 
-Terrain is left out of the total because it stops the image: its shaders are
-refused at glCompileShader, and then glmark2 takes a NULL data abort in
-`Mesh::render_vbo` (mesh.cpp:575); the image goes down and WDOG3 resets the
-board. The default 33-scene list therefore never prints a score. Terrain's
-row below comes from run 1; scenes 1-23 were the same in both runs. The run 2
-failures are the 10 refused scenes minus terrain. The NanoPC-T6's Linux run
+Terrain is still left out of the total because it still has no end line:
+run 1 took a CPU exception on CPU 0 in terrain (`ZEPHYR FATAL ERROR 0`) after
+its shaders were refused, the image goes down and WDOG3 resets the board, so
+the default 33-scene list never prints a score. The NanoPC-T6's Linux run
 aborts in terrain the same way.
 
-The light scenes are capped at 51 FPS (about 19.6 ms a frame, the panel's
-flip rate): the score is limited by the display, not the GPU. The GPU
-carve-out peaked at 22,172 KiB of 107,104 KiB
-(`CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=109674496`), so about 80 MiB of it is
-unused; the libc heap's peak was not measured. The camera (9 pictures, judged
-by eye) shows all correct: build (horse), texture (crate), shading gouraud
-(blue-lit cat), effect2d (Linaro edge lines), desktop (Tux windows with
-shadows), buffer (waving grid), pulsar (colour-graded quad) and loop
-(patterned grid). The refused ideas scene left the last buffer frame on the
-panel. There is no picture of bump high-poly, conditionals or function, and
-no console picture line reports a black frame. The console prints `E: invalid
-file name!!` in both runs (unexplained, an observation). The NanoPC-T6 refused
-31 scenes on 11-11 (main `a57d8104`); most of the difference is compiler work
-since then, not the board.
+The light scenes stay capped near the panel's flip rate (51 FPS at
+`92344e4d`). The camera's finding: the pictures it shows are correct, as at
+`92344e4d` (build, texture, desktop, buffer, pulsar, loop and others).
+Shading has only console picture probes, no camera picture (the camera's
+frames come back 20-30 s late, so a scene needs `:duration=40` to be
+photographed); a shading picture is not done. The refusal reasons are the
+online compiler's, the shared Mali compiler work's, not new defects.
 
-Record `records/verdin-imx95/20261128-0813-glmark2-92344e4d` (pictures in the
-sibling `.camera/` directory, run 1's console `console-run1.txt`, the image
-hashes `images.sha256`). The refusal reasons are the online compiler's, the
-shared Mali compiler work's, not new defects.
+The per-scene column below is that of `92344e4d`; the rerun's per-scene
+table is not in this record, so which three scenes newly run, and each
+scene's FPS at `e9ba85af`, are to be read from the rerun's console. The score
+and the counts above are the rerun's.
+
+Record: the rerun's `records/verdin-imx95/` directory (gitignored; its
+camera pictures sit beside it, because the redact check flags JPEG bytes).
+Image sha256 values are in the rerun's `images.sha256` (not reproduced in the
+handoff). The first run's record is
+`records/verdin-imx95/20261128-0813-glmark2-92344e4d`.
 
 | # | Scene | Verdin iMX95 | NanoPC-T6 (#33, 11-11) |
 | ---: | --- | --- | --- |
@@ -709,7 +708,7 @@ shared Mali compiler work's, not new defects.
 | 31 | `[loop] fragment-loop=false:…` | 51 FPS | refused |
 | 32 | `[loop] fragment-uniform=false:…` | 51 FPS | refused |
 | 33 | `[loop] fragment-uniform=true:…` | refused: FS mediump loop with a run-time bound | refused |
-| | **Total** | **46** (32 scenes, run 2; terrain left out) | no score (one scene with a frame rate) |
+| | **Total** | **45** at `e9ba85af` (32 scenes, run 2: 26 ran, 6 failed; terrain left out; 46 at `92344e4d`) | no score (one scene with a frame rate) |
 
 The module's own Linux and U-Boot, read the same night (read only): the
 stock Linux drives the G310 with `mali_kbase` r50p0 (`arch 10.12.7 r0p0`)
