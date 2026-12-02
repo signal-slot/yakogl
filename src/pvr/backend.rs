@@ -10444,8 +10444,27 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             nvar -= 1;
         }
 
-        st.f32_linear = if fs.uses_w != 0 { nvar } else { 0 };
-        st.f32_npc = if fs.uses_w != 0 { 0 } else { nvar };
+        /* The partitions are laid out in the vertex shader's output order
+         * (smooth, flat, noperspective), so the counts come from its
+         * varyings' interp. A flat output declared f32_linear is
+         * interpolated by the clipper at the guard band. Dwords no varying
+         * accounts for stay in the default class. */
+        let (mut flat, mut npc) = (0u32, 0u32);
+
+        for v in &vs.varyings[..vs.num_varyings as usize] {
+            match v.interp {
+                2 => flat += v.components as u32,
+                1 => npc += v.components as u32,
+                _ => {}
+            }
+        }
+        flat = flat.min(nvar);
+        npc = npc.min(nvar - flat);
+        let smooth = nvar - flat - npc;
+
+        st.f32_flat = flat;
+        st.f32_linear = if fs.uses_w != 0 { smooth } else { 0 };
+        st.f32_npc = npc + if fs.uses_w != 0 { 0 } else { smooth };
     }
     st.usc_varyingsize = coeff.usc_varyingsize;
     st.pds_varyingsize = coeff.pds_varyingsize;
