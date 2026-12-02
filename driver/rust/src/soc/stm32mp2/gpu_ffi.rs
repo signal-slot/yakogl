@@ -1072,7 +1072,7 @@ mod tests {
         want.extend(smc_evs(&UP[..6]));
         want.extend(smc_evs(&CLOSE));
         assert_eq!(bus.events(), want);
-        assert!(lines.contains(&"scmi < 04440400feffffff".to_string()));
+        assert!(lines.iter().any(|l| l == "scmi < 04440400feffffff"));
     }
 
     #[test]
