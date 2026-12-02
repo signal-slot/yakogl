@@ -4,15 +4,24 @@
 
 Design note of ROADMAP stage 5 (the Raspberry Pi 5, issue #7). A product
 `gpu-v3d71` library (`osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table`,
-as zephyr/CMakeLists.txt builds it for the rpi_5 images) carries only
-`src/v3d/table71.rs`, which refuses every draw and clear with
-`REF_NO_RECORDING` (table71.rs:127-128, 1419-1431). The pure 7.1 modules
-are declared `#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]`
-(src/v3d/mod.rs:40-73), and so is table71's recording module `rec`
-(table71.rs:110-118, 178-1388). They build `Vec`s, `String`s and `Box`es
-and some name `std`, while the product crate is `no_std` with no allocator
-(src/lib.rs:31). So the board71 run refused all drawing in gl_test cases 5,
-58, 59, 66, 67 and 102.
+as zephyr/CMakeLists.txt builds it for the rpi_5 images) now records draws
+and clears through the 7.1 table, `src/v3d/table71.rs`: `yakogl_backend_v3d71`
+(table71.rs:2645) is the `g_backend` of that build, and its `draw`
+(table71.rs:1672) and clear hooks call the recording module `rec`
+(table71.rs:240) with no `host-test` feature. The pure 7.1 modules are
+declared `#[cfg(feature = "gpu-v3d71")]` (src/v3d/mod.rs:44-96; only the
+texture modules and test oracles stay behind `host-test`). `REF_NO_RECORDING`
+no longer exists. A draw or clear is refused only by a named reason of the
+recording path (`REF_POOLS`, `REF_CLEAR_PROGRAM`, `REF_NO_TEXTURES`, and the
+refusals of fill71, glue71 and backend71).
+
+The rest of this note is the design that got there (item mod71open, split
+N1 to N9 in section 4). Before it, table71 was a stub that refused every
+draw and clear with `REF_NO_RECORDING`, because the recording modules built
+`Vec`s, `String`s and `Box`es and some named `std`, while the product crate
+is `no_std` with no allocator (src/lib.rs:31); so the board71 run refused
+all drawing in gl_test cases 5, 58, 59, 66, 67 and 102. Section 1 below is
+written against that earlier state.
 
 This note lists every alloc and std use on that path with its bound
 (section 1), describes how the 4.2 table records without an allocator
@@ -404,8 +413,8 @@ N9 for N8.
 - `src/lib.rs`, `Cargo.toml`, `capi/`: **no change** with option (a).
   (Option (b) would have needed src/lib.rs and capi/src/lib.rs.)
 - `tools/check.sh` (plan #387 holds it): `TARGET_CONFIGS`
-  (tools/check.sh:3532-3537) has no gpu-v3d71 row, so no gate row compiles
-  the product 7.1 library today. This is the row text to add (N8 makes it
+  (tools/check.sh:3532-3537) has no gpu-v3d71 row, so no gate row compiled
+  the product 7.1 library when this was written. This is the row text to add (N8 makes it
   meaningful):
 
   ```
