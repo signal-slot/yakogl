@@ -39,6 +39,11 @@ Re-run 2026-11-25 from origin/main `a6f49077` (image sha256 `4e23b31b`) as
 a readiness check: `v3d_triangle: PASS`, 0 of 4096 px wrong, the same
 counts.
 
+The command, as in `../rpi5_triangle/README.md`: `tools/board.sh pi5 run
+build/rpi5_triangle_ours/zephyr/zephyr.bin <logdir outside the checkout>
+rpi5_triangle_ours`; with a leased console add
+`BOARD_CONSOLE_LOG=<console file>` in front (no UART opened).
+
 Recorded in `tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
 Zephyr": the row "M5: the first triangle, our shaders" (commit `dd034db5`)
 and the P10/U8 `rpi5_tex` row, which carries the readiness re-run (commit
