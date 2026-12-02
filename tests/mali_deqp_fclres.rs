@@ -29,7 +29,18 @@ mod mali_ref;
 /// `swz_max_vec4_mp` since plan #387 mali-train-3c (opform O4): a `max`
 /// whose bound is one varying lane in both halves (nir_fs.rs `vectorise`'s
 /// `Fmax | Fmin` arm).
-const LOWERED: &[&str] = &["swz_max_vec4_mp"];
+const LOWERED: &[&str] = &[
+    "swz_max_vec4_mp",
+    /* Plan #387 mali-train-5a, step FC-R1: a constant then a computed lane as
+     * an operation's operand (nir_fs.rs `vectorise`, `const_then_lane`), the
+     * lanes of a product of unaligned varying lanes each alone
+     * (`split_product`), and the negated `vec2` of a constant and a uniform's
+     * lane. */
+    "k0_min_vec2_mp",
+    "k0_mul_vec2_lp",
+    "k0_sub_vec2_mp",
+    "kneg_random",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -40,10 +51,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("div_vec3_lp", TEXT_LANE),
     ("exp_vec4_mp", TEXT_LANE),
     ("f2f32_swizzle", TEXT_LANE),
-    ("k0_min_vec2_mp", TEXT_LANE),
-    ("k0_mul_vec2_lp", TEXT_LANE),
-    ("k0_sub_vec2_mp", TEXT_LANE),
-    ("kneg_random", TEXT_LANE),
     ("link_conv_random", TEXT_LANE),
     ("link_dup_mat2", TEXT_LANE),
     ("mat2_add_mp", TEXT_LANE),
@@ -119,28 +126,24 @@ fn f2f32_swizzle() {
 
 /// `min(in0, in1)` of a mediump vec2 and a float: the (0.0, computed lane) word (S6, `MKVEC.v2i16 r0, 0x0.h0, r0^.h0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k0_min_vec2_mp() {
     mali_ref::assert_matches("deqp_fclres_k0_min_vec2_mp");
 }
 
 /// `in0 *= in1` of lowp vec2s: the (0.0, computed lane) word (S6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k0_mul_vec2_lp() {
     mali_ref::assert_matches("deqp_fclres_k0_mul_vec2_lp");
 }
 
 /// `in0 -= in1` of mediump vec2s: the (0.0, computed lane) word (S6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k0_sub_vec2_mp() {
     mali_ref::assert_matches("deqp_fclres_k0_sub_vec2_mp");
 }
 
 /// shaders.random.basic_expression.combined.76: a (constant, `-uniform`) pair (S6, a uniform in a word).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn kneg_random() {
     mali_ref::assert_matches("deqp_fclres_kneg_random");
 }

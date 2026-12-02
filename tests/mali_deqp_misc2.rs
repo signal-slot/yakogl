@@ -135,9 +135,11 @@ const REBALANCE: &str =
 /// to their next refusal: the operand form of `random13` (its straddling
 /// constant pair, which gave the pair of a computed lane then a constant
 /// asked for again of mali-deqp-defects.md fix C, is one pair since plan
-/// #387 mali-train-3c, mixprec2 M2-1) and the colour's lanes (`random46`).
+/// #387 mali-train-3c, mixprec2 M2-1); `random46`'s is [`VARYING_LOAD`].
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
-const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
+/// `random46` past its `vec2(0.0, c * b)` (plan #387 mali-train-5a, step
+/// FC-R1): Mesa converts the two varyings' pair swapped.
+const VARYING_LOAD: &str = "a fragment varying load or conversion of a form no reference draws";
 const ATTRNUM: &str =
     "a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations";
 
@@ -148,7 +150,7 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_misc2_rebalance_random_fs", REBALANCE),
     ("deqp_misc2_rebalance_random_vs", REBALANCE),
     ("deqp_misc2_algebraic_random13", FS_OPERAND),
-    ("deqp_misc2_algebraic_random46", FRAGCOLOR),
+    ("deqp_misc2_algebraic_random46", VARYING_LOAD),
     ("deqp_misc2_attrnum_zero_lanes", ATTRNUM),
     ("deqp_misc2_attrnum_dead_attrs", ATTRNUM),
 ];
