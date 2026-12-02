@@ -400,7 +400,7 @@ PowerVR half in 0a740915):
 * **The image knobs.** `CONFIG_V3D_GL_TEST_MRT4` in the Pi 4 menu and
   `CONFIG_PVR_GL_TEST_MRT4` in the AM62P menu of
   `driver/samples/zephyr/gl_test/Kconfig` (both `bool`, `default n`,
-  `depends on YAKOGL_TEST_KNOBS`; the `V3D_GL_TEST_MSAA` block is the model: a
+  `select YAKOGL_TEST_KNOBS`, so one flag is enough; the `V3D_GL_TEST_MSAA` block is the model: a
   startup knob whose help names the measurement and says products leave it
   off). `driver/samples/zephyr/gl_test/src/main_rpi4.c` calls `v3d_debug_set_draw_targets(4)` in a block
   beside the `v3d_debug_set_msaa` one (`#ifdef CONFIG_V3D_GL_TEST_MRT4`), and
@@ -408,7 +408,8 @@ PowerVR half in 0a740915):
   `pvr_backend_set_option` line, each **before `gl_test_run`** and before any
   GL context exists. Nothing in `boards/*.conf`: the symbols default n and an
   image turns them on with `-DCONFIG_V3D_GL_TEST_MRT4=y` /
-  `-DCONFIG_PVR_GL_TEST_MRT4=y`.
+  `-DCONFIG_PVR_GL_TEST_MRT4=y` (each selects `YAKOGL_TEST_KNOBS`; product
+  images keep `YAKOGL_TEST_KNOBS` off).
 
 Where the knob joins the gate (item `knob`):
 
