@@ -8990,10 +8990,18 @@ fn walk_nodes(
                          * (deqp_arith_op_angle_tan_fs_mediump: `FRCP.f16 r0,
                          * r0^.h00` of the narrowed cosine) */
                         let tan = matches!(f.alu_of(x), Some((Alu::Fcos, _))) && raw_transc(f, x);
+                        /* and of a product of two mediump lanes (arithres
+                         * AR3; deqp_arithres_fsrcp_prod's `1.0 / (in0.x *
+                         * in0.y)`: `FMA.v2f16 r0, r0^.h00, r0^.h11, 0x0.neg`,
+                         * then `FRCP.f16 r0, r0^.h00`) */
+                        let product = f.is_f16(x)
+                            && matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
+                                if !matches!(p, Val::Const(_)) && !matches!(q, Val::Const(_)));
                         if f.input_lane(x).is_none()
                             && f.uniform_dword(x).is_none()
                             && !smoothstep_den(m, s[0].val)
                             && !tan
+                            && !product
                         {
                             return Err(MaliError::Arithmetic);
                         }
