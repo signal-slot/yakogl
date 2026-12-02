@@ -592,8 +592,8 @@ mod es3 {
         delete_texture(t);
     }
 
-    /// A 3D texture's binding (the grid of slices the PowerVR gets, as the
-    /// AM62P's filtering.3d cases bind) carries wrap R and the swizzle; the
+    /// A 3D texture's binding (the twiddled native copy the PowerVR gets by
+    /// default, as the AM62P's filtering.3d cases bind) carries wrap R and the swizzle; the
     /// draw with the texture's own 2D-array/cube/3D wraps is unchanged. A
     /// code generator that does not select `sampler3D` yet (the V3D's
     /// refusal is at the draw, not here) only skips the draw.
@@ -616,7 +616,10 @@ mod es3 {
         }
         render_quad();
         let b = one_draw();
-        assert_eq!((b.type_, b.layers), (GLES_TEXTYPE_3D, 8));
+        // The PowerVR's native 3D copy is the twiddled type; the other back
+        // ends bind the plain one.
+        assert!(matches!(b.type_, GLES_TEXTYPE_3D | GLES_TEXTYPE_3D_TWIDDLED), "type {}", b.type_);
+        assert_eq!(b.layers, 8);
         assert_eq!(
             (b.wrap_s, b.wrap_t, b.wrap_r),
             (GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_REPEAT, GLES_WRAP_MIRRORED_REPEAT)

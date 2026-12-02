@@ -327,19 +327,19 @@ pub fn native_array_enabled() -> bool {
 }
 
 /// The PowerVR's native 3D texture (`gl::native_vol`,
-/// docs/notes/pvr-3d-native.md), default OFF until a board run says
-/// otherwise: the online compiler samples a sampler3D as Mesa's pco does, an
+/// docs/notes/pvr-3d-native.md), default ON: the online compiler samples a sampler3D as Mesa's pco does, an
 /// `smp` with `dmn` 3d over a TEXTYPE_3D image, so the TPU picks the mip
 /// level, filters across slices and applies the wrap mode on every axis, and
 /// says so in the record (`ShcShader::native_cube` bit 2); the draw binds a
-/// twiddled copy of the volume. Off, a 3D texture stays the grid of slices
-/// glsl2usc's pvr_vol samples: level 0 only, REPEAT lost. Read when a shader
-/// COMPILES.
+/// twiddled copy of the volume. Off (`pvr_set_native_3d(0)`, a board's
+/// `CONFIG_DEQP_PVR_NATIVE_3D=0`, `YAKOGL_PVR_NATIVE_3D=0`), a 3D texture
+/// is the grid of slices glsl2usc's pvr_vol samples: level 0 only, REPEAT
+/// lost. Read when a shader COMPILES.
 #[no_mangle]
 pub static mut pvr_native_3d: i32 = PVR_NATIVE_3D_DEFAULT;
 
 /// [`pvr_native_3d`]'s value at boot.
-pub const PVR_NATIVE_3D_DEFAULT: i32 = 0;
+pub const PVR_NATIVE_3D_DEFAULT: i32 = 1;
 
 /// Set [`pvr_native_3d`].
 #[no_mangle]
