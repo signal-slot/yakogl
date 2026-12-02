@@ -582,3 +582,31 @@ the board's tmpfs only. The run therefore ended `verdict=not_back` (rc 5) and
 was not retried. The console figure is not a board.sh row. Shadow, refract
 and the tip `b947cc22` were not run. Details: `x2-glmark2-slow-scenes.md`,
 "Stop, 2026-11-27 (plan #355, item x2-before-rerun)".
+
+## Session A for terrain: cause and gain at a glance (plan #355, measured on the Armadillo-X2)
+
+All ms are console `FrameTime` readings measured on the Armadillo-X2, which
+stands in for the Verdin i.MX8MP; rows, records and board.sh lines are in the
+table above and in `x2-glmark2-slow-scenes.md`. Pointers, not copies.
+
+| comparison | ms a frame | gain or loss |
+|---|---:|---:|
+| before `72972ba4` (console) to `7183f671` | 247.588 to 153.265 | -94.3 ms (not a clean pair: `x2-glmark2-slow-scenes.md`) |
+| `gc_tiled_rt` off to on, one commit `5ebda616` | 153.335 to 153.261 | **-0.07 ms** (noise 0.1 to 0.25 ms: no net effect) |
+
+- **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
+  table): with `gc_tiled_rt` on, terrain's kicks stay 11, RS tile-in goes 2 to
+  3, RS copy back 0 to 2, draws with early depth 0 to 2. The knob adds RS jobs
+  and removes no work the GPU waits for; early depth rejects about 2.5 % of
+  the pass's fragments (`gc-terrain-overdraw.md`).
+- **The two copy-backs stay** with `gc_tiled_sample` on as well. The test
+  header says why no draw takes the sampled path "is not traced here", and the
+  result of the terrain-copyback-cause investigation is not in this tree; the
+  note's own reading is `gc-slow-host-counts.md:1015-1019` (the chain's level
+  0 is read linear, so the copy-backs wait for W11b's tiled chain, knob
+  `gc_tiled_chain`, not landed). Treat that as the host reading, not a board
+  result.
+- **Verdict.** No session-A run ended `verdict=done` (`board.sh` `not_back`,
+  the lent key is lost at the reset) and gl_test 3, 44 and 169 were not run,
+  so session A is not green. The terrain frame is the GPU's fragment shading
+  (about 122 ms of 153); the knob does not move it.

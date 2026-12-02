@@ -656,3 +656,29 @@ and is not an effect of mode 4; its older console figure at `72972ba4`
 a console figure measured on the Armadillo-X2. The "Ranked causes" remark
 above that page 4 v3 does not count the resolve is out of date: the counter
 landed (`count_resolve_bytes`, `src/vivante/ds_cache.rs`).
+
+## Session A for shadow and refract: cause and gain at a glance (plan #355, measured on the Armadillo-X2)
+
+All ms are console `FrameTime` readings measured on the Armadillo-X2, which
+stands in for the Verdin i.MX8MP; rows and records are in the table of
+console figures above and in `x2-glmark2-slow-scenes.md`.
+
+| scene | `gc_tiled_rt` off, `5ebda616` | on, `5ebda616` | gain or loss |
+|---|---:|---:|---:|
+| shadow | 33.328 | 33.327 | -0.001 ms (none) |
+| refract | 46.586 | 46.520 | -0.066 ms (inside the run spread) |
+
+- **Before:** no X2 before figure at `72972ba4` exists for either scene (the
+  run stopped after terrain). Refract's 117.69 ms at `dfabc888` is an X2
+  reading; shadow's before is the i.MX8MP record's, not an X2 one.
+- **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
+  table): shadow 2 kicks and refract 3 with the knob off and on, RS tile-in
+  and copy back 0 in both. Shadow's depth-only pass does take W12a's no-colour
+  arm with the knob on (1 draw with early depth, no RS copy), which the
+  "knob takes neither scene" bullet above predates; the count of kicks and RS
+  jobs does not move and the board time does not either. Refract's pass has a
+  colour target and a depth texture, which `tiled_rt_spec` refuses.
+- **What the frame is:** the swap's fence wait, i.e. the GPU, 33.1 of 33.3 ms
+  (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
+- **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
+  run: session A is not green, and the figures are not judged.
