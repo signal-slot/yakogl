@@ -3194,6 +3194,10 @@ step "test    $MALI_CONFIG (tests/mali_glmark2_{attribs,buffer_draw,bump_draw,cf
     --test mali_glmark2_shading_draw --test mali_glmark2_startup_queries --test mali_glmark2_tex_upload \
     --test mali_glmark2_texture_filters --test mali_glmark2_two_unit_draw --test mali_glmark2_uniforms \
     --test mali_glmark2_vertex_texture
+step "test    $MALI_CONFIG (tests/mali_glmark2_{desktop_draw,ideas_draw,jellyfish_draw,pulsar_draw,terrain_draw}.rs, tests/mali_sweep_shrink.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw --test mali_glmark2_jellyfish_draw \
+    --test mali_glmark2_pulsar_draw --test mali_glmark2_terrain_draw --test mali_sweep_shrink
 step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_window_mali,depth_image_switch_mali}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
@@ -3899,6 +3903,14 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | tail -4
     printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
   }
+  # sweep-shrink-selftest.py (the --delta records ordered by run date, so
+  # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
+  sweep_shrink_selftest() {
+    local out
+    out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
+    printf '%s\n' "$out" | tail -4
+    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
+  }
   # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
   # test compares bir.rs with) on small tables written in the test: it reads
   # the table's layout in full or fails naming the line; 7 planned tests.
@@ -3956,6 +3968,7 @@ if command -v cc >/dev/null 2>&1; then
   step "run     mali route_cells self-test" route_cells_selftest
   step "run     mali nir_refs self-test" nir_refs_selftest
   step "run     mali sweep_passsets self-test" sweep_passsets_selftest
+  step "run     mali sweep_shrink self-test" sweep_shrink_selftest
   step "run     mali valhall_src_info self-test" valhall_src_info_selftest
   if [ -n "${MESA_PAN_TREE:-}" ]; then
     step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
