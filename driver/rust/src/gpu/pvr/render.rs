@@ -2535,6 +2535,11 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
         // with the 20 s alive window (the common set's round 2).
         if i == STOP_WAIT_MS {
             super::freelist::stop(k, super::freelist::STOP_KICK_TIMEOUT, 0, 0);
+            // The cause-4 stop returns below, before the timeout path's
+            // dump: say the partial-render section once here (log only).
+            if r.cfg.partial_render != 0 {
+                pr_stall_dump(k, r);
+            }
         }
         if k.stop_cause != 0 {
             return stopped(k, fence, who);
@@ -3626,6 +3631,9 @@ mod wait_tests {
         let at = lines.iter().position(|l| *l == AWAIT_LINE).unwrap();
         let stop = lines.iter().position(|l| l.starts_with("render: stopped: a kick that did not complete")).unwrap();
         assert!(at < stop, "the wait line before the stop:\n{log}");
+        // the cause-4 stop prints the pr_diag stall section, once
+        assert_eq!(lines.iter().filter(|l| l.starts_with("render: stall: FW assert")).count(), 1, "log:\n{log}");
+        assert!(lines.iter().position(|l| l.starts_with("render: stall: FW assert")).unwrap() > stop, "log:\n{log}");
     }
 
     /// (iv) Knob on: a partial-render notice after the at-maximum notice
