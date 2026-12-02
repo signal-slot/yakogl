@@ -86,7 +86,7 @@ CELL_RE = re.compile(r"glmark2 cell (\S+(?: \([a-z][a-z ()]+\))?); "
                      r"(?:scenes in (the console|glmark2-pages\.txt) (\d+)|per-scene lines absent \(no console\))")
 AMBER_RE = re.compile(r"^\s*(?:scene (\[[\w-]+\] .*?): amber,|outside any scene:) \d+ lines \((.*)\)\s*$")
 PIC_SUM_RE = re.compile(r"glmark2 pictures against column (\S+): (\d+) scenes, match (\d+)(.*)$")
-PIC_SCENE_RE = re.compile(r"^\s*scene \[([\w-]+)\] .*?: picture (.+?) \((.*)\)\s*$")
+PIC_SCENE_RE = re.compile(r"^\s*scene (\[[\w-]+\] .*?): picture (.+?) \((.*)\)\s*$")
 CELLS_RE = re.compile(r"\b(%s) (\d+(?:\.\d+)?) ms \((\d+) FPS\)" % "|".join(SCENES))
 TABLE_RE = re.compile(r"^\|\s*(\[[\w-]+\] [^|]*?)\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|\s*$")
 MS_SCORE_RE = re.compile(r"glmark2 Score: (\d+|-)")
@@ -256,7 +256,8 @@ def picture_text(v, override):
     # terrain/refract is a match, so the cell can say so
     out = []
     for s in PIC_SCENES:
-        st = states.get(s)
+        # states is keyed by the full scene string; terrain/refract by family
+        st = next((x for k, x in states.items() if k.startswith("[%s] " % s)), None)
         out.append("%s picture %s" % (s, "%s (%s)" % st if st else "match"))
     head = "pictures against `tools/cts/glmark2-pictures.txt` column `%s`: %d scenes, match %s%s" % (
         col, n, match, (", " + rest) if rest else "")
