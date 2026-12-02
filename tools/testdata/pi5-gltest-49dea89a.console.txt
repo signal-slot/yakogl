@@ -1,0 +1,85 @@
+21:05:35 *** Booting Zephyr OS build af17c0c8aa2a ***
+21:05:35 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+21:05:35 v3d_gl_test: build 49dea89a0 (the record at the end or at 75 s)
+21:05:35 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+21:05:35 V3D clock 500000000 -> 960000000 Hz (0)
+21:05:35 v3d_gl_test: the list 5,58,59,66,67,102 (6 cases) on one context
+21:05:35 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+21:05:35 osal(v3d71): PM watchdog armed (8047 ms left of its period)
+21:05:35 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+21:05:35 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+21:05:35 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+21:05:35 osal(v3d71): ready: carve-out 48 MiB at phys 0x2a20000, GPU VA 0x181000..0x3100000
+21:05:35 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+21:05:35 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+21:05:35 yakogl/v3d71: clear program built: 336 bytes of code
+21:05:35 gl_test:   inside (bottom-left)         (16,48) = 0xff00ffff  want 0xff00ffff  ok  [check 1]
+21:05:35 gl_test:   inside edge                  (31,32) = 0xff00ffff  want 0xff00ffff  ok  [check 2]
+21:05:35 gl_test:   outside right                (32,32) = 0xff000000  want 0xff000000  ok  [check 3]
+21:05:35 gl_test:   outside above                (16,31) = 0xff000000  want 0xff000000  ok  [check 4]
+21:05:35 gl_test:   outside (top-right)          (48,16) = 0xff000000  want 0xff000000  ok  [check 5]
+21:05:35 gl_test: case 5 scissor: PASS
+21:05:35 gl_test:   inside the box               (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+21:05:35 gl_test:   inside, at a corner          (17,17) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+21:05:35 gl_test:   left of the box              ( 8,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+21:05:35 gl_test:   right of the box             (56,32) = 0xffff0000  want 0xffff0000  ok  [check 4]
+21:05:35 gl_test:   one row above the box        (32,15) = 0xffff0000  want 0xffff0000  ok  [check 5]
+21:05:35 gl_test:   one row below the box        (32,48) = 0xffff0000  want 0xffff0000  ok  [check 6]
+21:05:35 gl_test:   the clear is after the draw  (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 7]
+21:05:35 gl_test:   the draw is everywhere else  ( 8,32) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+21:05:35 gl_test:   an empty box clears nothing  (32,32) = 0xffff0000  want 0xffff0000  ok  [check 9]
+21:05:35 gl_test: case 58 clearscis: PASS
+21:05:35 gl_test:   a fully masked colour clear does nothing (32,32) = 0xffff0000  want 0xffff0000  ok  [check 1]
+21:05:35 gl_test:   a masked depth clear does nothing (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+21:05:35 gl_test:   the masked bits were not cleared (32,32) = 0xffff0000  want 0xffff0000  ok  [check 3]
+21:05:35 gl_test:   the allowed bits were cleared (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+21:05:35 gl_test: case 59 clearmask: PASS
+21:05:35 gl_test:   full-viewport clear: inside  (16,16) = 0xffffffff  want 0xffffffff  ok  [check 1]
+21:05:35 gl_test:   full-viewport clear: far corner (63,63) = 0xffffffff  want 0xffffffff  ok  [check 2]
+21:05:35 gl_test:   quarter viewport: inside is cleared (16,16) = 0xffff0000  want 0xffff0000  ok  [check 3]
+21:05:35 gl_test:   outside the viewport, right  (63,16) = 0xffff0000  want 0xffff0000  ok  [check 4]
+21:05:35 gl_test:   outside the viewport, below  (16,63) = 0xffff0000  want 0xffff0000  ok  [check 5]
+21:05:35 gl_test:   outside the viewport, corner (63,63) = 0xffff0000  want 0xffff0000  ok  [check 6]
+21:05:35 gl_test:   first pixel past the edge    (32, 0) = 0xffff0000  want 0xffff0000  ok  [check 7]
+21:05:35 gl_test:   scissored clear: inside the box (16,47) = 0xff00ff00  want 0xff00ff00  ok  [check 8]
+21:05:35 gl_test:   scissored clear: outside the box (63,16) = 0xffff0000  want 0xffff0000  ok  [check 9]
+21:05:35 gl_test: case 66 clearvp: PASS
+21:05:35 gl_test:   no depth buffer              (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 1]
+21:05:35 gl_test:   no stencil buffer            (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+21:05:35 gl_test:   RGB target reads alpha 1     (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 3]
+21:05:35 gl_test:   A drew the near quad         (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 4]
+21:05:35 gl_test:   B has its own depth          (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 5]
+21:05:35 gl_test:   stencil box, centre          (32,32) = 0xffff0000  want 0xffff0000  ok  [check 6]
+21:05:35 gl_test:   stencil box, corner          (17,17) = 0xffff0000  want 0xffff0000  ok  [check 7]
+21:05:35 gl_test:   left of the box              ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 8]
+21:05:35 gl_test:   right of the box             (56,32) = 0xff0000ff  want 0xff0000ff  ok  [check 9]
+21:05:35 gl_test:   above the box                (32, 8) = 0xff0000ff  want 0xff0000ff  ok  [check 10]
+21:05:35 gl_test:   below the box                (32,56) = 0xff0000ff  want 0xff0000ff  ok  [check 11]
+21:05:35 gl_test:   one kick box                 (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+21:05:35 gl_test:   one kick outside             ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 13]
+21:05:35 gl_test:   across a kick box            (32,32) = 0xff00ff00  want 0xff00ff00  ok  [check 14]
+21:05:35 gl_test:   across a kick outside        ( 8,32) = 0xff0000ff  want 0xff0000ff  ok  [check 15]
+21:05:35 gl_test: case 67 fbods: PASS
+21:05:35 gl_test:   R+A: (1,0,0,0.5)             0 of 4096 pixels wrong  ok
+21:05:35 gl_test:   G, scissored                 0 of 4096 pixels wrong  ok
+21:05:35 gl_test:   B, fused; quad yellow        0 of 4096 pixels wrong  ok
+21:05:35 gl_test: case 102 maskclear: PASS
+21:05:35 gl_test: all: 0 of 6 cases failed (6 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 12
+21:05:35 gl_test: done
+21:05:35 v3d_gl_test RECORD (the UART), build 49dea89a0, 1 s after boot: DONE
+21:05:35 --- the OSAL ---
+21:05:41 osal(v3d71): jobs 27 submitted, 27 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+21:05:41 osal(v3d71): carve-out 2693632 bytes used now, 2702336 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+21:05:41 osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+21:05:41 log: 0 causes logged once, 0 repeats not printed
+21:05:41 --- the verdicts ---
+21:05:41 
+21:05:41 v3d_gl_test: case 5 PASS
+21:05:41 v3d_gl_test: case 58 PASS
+21:05:41 v3d_gl_test: case 59 PASS
+21:05:41 v3d_gl_test: case 66 PASS
+21:05:41 v3d_gl_test: case 67 PASS
+21:05:41 v3d_gl_test: case 102 PASS
+21:05:41 v3d_gl_test: 6 of 6 cases passed (1245 ms)
+21:05:41 v3d_gl_test: build 49dea89a0
+21:05:41 v3d_gl_test RECORD end, build 49dea89a0
