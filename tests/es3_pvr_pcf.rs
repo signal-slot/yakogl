@@ -733,3 +733,95 @@ fn a_native_array_descriptor_carries_the_gather_sampler() {
         }
     }
 }
+
+/* ---- the gather sampler of a native cube ---------------------------------- */
+
+/// The native cube (`GLES_TEXTYPE_CUBE_TWIDDLED_PROBE`, gl::native_cube)
+/// carries the same gather sampler in dwords 16..19 as the native 2D array
+/// above: SAMPLER_WORD0 with `mipfilter` off and both filters LINEAR,
+/// everything else the sampler's, SAMPLER_WORD1 copied. A cube PCF gather at
+/// a replaced level reads it (pco's `tg4` sampler state; the AM62P's
+/// texture.shadow.cube.linear_mipmap_linear.less_depth_component16 is the
+/// case that needs it). For each filter and wrap mode the cube's gather
+/// words are the 2D array's, and the 2D array's are pinned word for word so
+/// that the cube's side cannot move them.
+#[test]
+fn a_native_cube_descriptor_carries_the_gather_sampler() {
+    use yakogl::backend::*;
+    use yakogl::pvr::backend::texture_descriptor;
+    const MAG: u32 = 3 << 4; /* SAMPLER_WORD0 [36:37], in the high dword */
+    const MIN: u32 = 3 << 6; /* [38:39] */
+    const MIP: u32 = 1 << 8; /* [40] */
+    const LINEAR: u32 = 1 << 4 | 1 << 6;
+    let maxlod = |lo: u32, hi: u32| (lo >> 23 | hi << 9) & 0x3ff;
+    /* a 32x32 depth cube with its full chain (six levels), one face 4 KiB
+     * aligned as gl::native_cube lays it out */
+    let cube = |mag: u8, min: u8, mip: u8, wrap: GlesWrap| GlesTextureBind {
+        format: GLES_TEXFMT_R32F,
+        type_: GLES_TEXTYPE_CUBE_TWIDDLED_PROBE,
+        base_gpu: 0x1_0000_0000,
+        width: 32,
+        height: 32,
+        stride_texels: 32,
+        bytes: 6 * 8192,
+        linear_filter: mag,
+        min_linear: min,
+        mip_filter: mip,
+        mip_levels: 6,
+        wrap_s: wrap,
+        wrap_t: wrap,
+        compare_op: 1,
+        ..GlesTextureBind::ZERO
+    };
+    let array = |mag: u8, min: u8, mip: u8, wrap: GlesWrap| GlesTextureBind {
+        type_: GLES_TEXTYPE_2D_ARRAY_TWIDDLED,
+        layers: 4,
+        bytes: 4 * 8192,
+        ..cube(mag, min, mip, wrap)
+    };
+    let mut seen = 0;
+    for wrap in [GLES_WRAP_REPEAT, GLES_WRAP_MIRRORED_REPEAT, GLES_WRAP_CLAMP_TO_EDGE] {
+        for (mag, min, mip) in
+            (0..2u8).flat_map(|mag| (0..2u8).flat_map(move |min| (0..3u8).map(move |mip| (mag, min, mip))))
+        {
+            let w = texture_descriptor(&cube(mag, min, mip, wrap));
+            let what = format!("cube mag {mag} min {min} mip {mip} wrap {wrap}");
+            assert_eq!(w[0] & 7, 3, "{what}: TEXTYPE_CUBE");
+            assert_eq!(w[16], w[8], "{what}: the low dword (dadjust, minlod, maxlod's low bits) is the sampler's");
+            assert_eq!(w[17], (w[9] & !(MAG | MIN | MIP)) | LINEAR, "{what}: LINEAR both ways, no mipmap filter");
+            assert_eq!(w[18..20], w[10..12], "{what}: SAMPLER_WORD1 copied");
+            /* the sampler's own words are what they were */
+            assert_eq!(w[9] & MIP != 0, mip == 2, "{what}: the sampler's mipfilter");
+            assert_eq!((w[9] & MAG) >> 4, u32::from(mag), "{what}: the sampler's magfilter");
+            assert_eq!((w[9] & MIN) >> 6, u32::from(min), "{what}: the sampler's minfilter");
+            /* the native 2D array's gather sampler, for the same bind */
+            let a = texture_descriptor(&array(mag, min, mip, wrap));
+            assert_eq!(w[16..20], a[16..20], "{what}: the native 2D array's gather words");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 36);
+
+    /* the failing board case's bind: LINEAR_MIPMAP_LINEAR over six levels,
+     * CLAMP_TO_EDGE. The sampler walks the chain with its mipmap filter;
+     * the gather keeps the LOD clamp (maxlod 5.0 = 320, u4.6) and drops the
+     * mipmap filter alone. */
+    let trilinear = texture_descriptor(&cube(1, 1, 2, GLES_WRAP_CLAMP_TO_EDGE));
+    assert_ne!(trilinear[9] & MIP, 0, "the cube sampler's mipmap filter");
+    assert_eq!(maxlod(trilinear[8], trilinear[9]), 320);
+    assert_eq!(maxlod(trilinear[16], trilinear[17]), 320, "the gather keeps the LOD clamp");
+    assert_eq!(trilinear[17], trilinear[9] & !MIP);
+    let nearest_level = texture_descriptor(&cube(1, 1, 1, GLES_WRAP_CLAMP_TO_EDGE));
+    assert_eq!(nearest_level[16..20], trilinear[16..20], "one gather sampler for both mipmap filters");
+
+    /* the native 2D array's words for the same bind, pinned: the cube's
+     * gather does not move them */
+    let a = texture_descriptor(&array(1, 1, 2, GLES_WRAP_CLAMP_TO_EDGE));
+    assert_eq!(a[8..12], PINNED_ARRAY_SAMPLER, "the native 2D array's sampler words");
+    assert_eq!(a[16..20], PINNED_ARRAY_GATHER, "the native 2D array's gather words");
+}
+/// The native 2D array's LINEAR_MIPMAP_LINEAR CLAMP_TO_EDGE sampler words
+/// (dwords 8..11) over six levels, as cc7e8748 and 66d2faaf pack them.
+const PINNED_ARRAY_SAMPLER: [u32; 4] = [0xa000_0fff, 0x0200_2550, 0, 0];
+/// Its gather words (dwords 16..19): the same, the mipmap filter (bit 40) off.
+const PINNED_ARRAY_GATHER: [u32; 4] = [0xa000_0fff, 0x0200_2450, 0, 0];
