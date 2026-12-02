@@ -2,17 +2,29 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1: how the recording path enters the no_std product library
 
-Design note of ROADMAP stage 5 (the Raspberry Pi 5, issue #7). A product
+Design note of ROADMAP stage 5 (the Raspberry Pi 5, issue #7). The product
 `gpu-v3d71` library (`osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table`,
-as zephyr/CMakeLists.txt builds it for the rpi_5 images) carries only
-`src/v3d/table71.rs`, which refuses every draw and clear with
-`REF_NO_RECORDING` (table71.rs:127-128, 1419-1431). The pure 7.1 modules
-are declared `#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]`
-(src/v3d/mod.rs:40-73), and so is table71's recording module `rec`
-(table71.rs:110-118, 178-1388). They build `Vec`s, `String`s and `Box`es
-and some name `std`, while the product crate is `no_std` with no allocator
-(src/lib.rs:31). So the board71 run refused all drawing in gl_test cases 5,
-58, 59, 66, 67 and 102.
+as zephyr/CMakeLists.txt builds it for the rpi_5 images) records draws and
+clears through `src/v3d/table71.rs`. The recording path was opened by commit
+`ba860c97f` ("v3d71: the product gpu-v3d71 library records draws through
+table71", item N8 of section 4), which removed `REF_NO_RECORDING`: the
+product library no longer refuses a draw for want of recording. The 7.1
+modules of the path are declared `#[cfg(feature = "gpu-v3d71")]` in
+src/v3d/mod.rs (only the texture modules `mip71`, `table71tex`, `texfill71`,
+`texglue71`, `texture71` and `tfuplan71` stay `all(gpu-v3d71, host-test)`);
+`backend71` is a module of mod.rs. The recording has no allocator: the queue
+([`QUEUE_CAP`] slots), the uniform, word and stream pools (`LIST_POOL`,
+`WORD_POOL`, `STREAM_POOL`), one fill's scratch and the logged-refusal list
+are fixed arrays in table71's static `State`. A draw that does not fit beside
+the queue submits the queue first; one that does not fit an empty queue is
+refused by name (`REF_POOLS`, the data arena's or the control lists' own
+refusal, docs/notes/v3d71-refusals.md). The texture path stays `host-test`
+(a textured draw is refused with `REF_NO_TEXTURES`).
+
+The rest of this note is the design that led there: the inventory and the
+choice as they were read at `d10fc6d7`, before the items of section 4 were
+merged. Its line numbers and the "refuses every draw" wording describe that
+earlier tree.
 
 This note lists every alloc and std use on that path with its bound
 (section 1), describes how the 4.2 table records without an allocator

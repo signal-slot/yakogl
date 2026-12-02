@@ -335,10 +335,11 @@ GL core and checks each reason against the double-quoted text here.
 | backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:709` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
 | backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:711` | a defect of the caller if it fires | | none |
 | table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:161` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
-| table71 `REF_NO_RECORDING` | `table71.rs:155` | a product build (the recording path is `host-test` only) | every draw | all six on a product image |
-| table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1437` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
-| table71 "the draw does not fit an empty job's control lists" | `table71.rs:1596` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
-| table71 "out of GPU memory for the binner's buffers" | `table71.rs:1512` | | | none |
+| table71 `REF_NO_TEXTURES` "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)" | `table71.rs:217` | a draw that samples a texture in the product library, whose texture modules are host-test only | any textured draw | none |
+| table71 `REF_POOLS` "the draw's uniforms do not fit the 7.1 table's pools" | `table71.rs:214` | one draw's uniform lists or GL blocks above the fixed `LIST_POOL`/`WORD_POOL`/`STREAM_POOL` with the queue empty | large uniform blocks | none |
+| table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1691` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
+| table71 "the draw does not fit an empty job's control lists" | `table71.rs:1857` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
+| table71 "out of GPU memory for the binner's buffers" | `table71.rs:1775` | | | none |
 | texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:337` (`target_of`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
 | texglue71 `Array2d` "texture glue 7.1: a 2D array texture is not laid out by texture71" | `texglue71.rs:334` | a `sampler2DArray` look-up | `GL_TEXTURE_2D_ARRAY` | none |
 | texglue71 `ReturnSize`, `BorderClass`, `*Code` | `texglue71.rs:331-377` | the program's TMU output size is not the format's; a border colour of the other class; a code outside the GL core's enums | | none |
