@@ -261,9 +261,10 @@ Rust's `StatePackets71` (`src/v3d/draw71.rs:1294-1310`) holds `CLIP_WINDOW`,
 `TRANSFORM_FEEDBACK_SPECS` and `OCCLUSION_QUERY_COUNTER`. In order of
 weight, what differs from Mesa:
 
-* **G1. `Z updates enable` under `GL_EQUAL` in the C job.** fill71 hands
-  `depth_writemask = depth_test && depth_write` (`src/v3d/fill71.rs:1052`)
-  instead of draw71's `cfg.z_updates_enable`. Under `GL_EQUAL` the C job
+* **G1 (closed). `Z updates enable` under `GL_EQUAL` in the C job.** fill71
+  handed `depth_writemask = depth_test && depth_write`
+  instead of draw71's `cfg.z_updates_enable`; it now takes the latter
+  (`tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads). Under `GL_EQUAL` the C job
   writes 1 where Mesa and `draw71::translate` write 0. Writing a Z equal to
   the stored Z changes no pixel, so the picture is the same. The packet bytes
   differ from Mesa's, and Z updates under EQUAL would have to be revisited
