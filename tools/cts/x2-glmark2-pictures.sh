@@ -105,7 +105,8 @@
 #            no record, print the board.sh line of each scene, run board.sh
 #            with --dry-run (it touches no board), print the shot hook call
 #            it would make, and read no console.
-# --wall-minutes N   the whole build or run ends after N minutes (default 80):
+# --wall-minutes N   the whole build or run ends after N minutes (default
+#            X2_RUN_WALL, else 80); checked before every step, so between scenes:
 #            every step's timeout is cut to the time left, and a step that
 #            would start with none left is not started ("step wall timeout",
 #            exit 7). A build resumes: the images it finished are kept.
@@ -126,8 +127,9 @@
 # later, to the whole group: board.sh's console capture goes with it). A step
 # that runs out of time stops the build or run with exit 6 and a message naming
 # it. The step log: one line a step and state,
-#   <UTC time> step <name> start|ok|timeout|fail [detail]
-# printed and appended to <record>/steps.log (run; lines from before the record
+#   <UTC time> step=<name> start|ok|fail rc=<n> elapsed=<s> [detail]
+# (start: rc=-; a timeout: fail rc=124 with the detail "timeout ...") on
+# stderr and appended to <record>/steps.log (run; lines from before the record
 # exists are written when it is made) or <out-dir>/steps.log (build); a dry run
 # prints them only. A run stopped by a timeout leaves the board as board.sh
 # left it: its UNDO lines in <record>/runs/<label>.out restore any container
@@ -150,6 +152,7 @@
 #   X2P_POLL         run: seconds between reads of the capture (default 1)
 #   X2P_T_TOOL, X2P_T_BUILD, X2P_T_SCENE, X2P_T_DRY, X2P_T_SHOT, X2P_T_DRAIN,
 #   X2P_T_CHECK, X2P_LOCK_WAIT   the step bounds (above), whole seconds
+#   X2_RUN_WALL      the wall in minutes when --wall-minutes is not given (80)
 #   X2P_WALL_S       the wall in seconds, over --wall-minutes (self-test)
 #
 # Exit: 0 done; 2 usage or environment; 3 refused; 4 a build failed or a scene
@@ -188,7 +191,8 @@ T_CHECK=${X2P_T_CHECK:-120}; secs X2P_T_CHECK "$T_CHECK"
 LOCK_WAIT_X2=${X2P_LOCK_WAIT:-120}; secs X2P_LOCK_WAIT "$LOCK_WAIT_X2"
 case ${X2_SHOT_WAIT:-15} in '' | *[!0-9]*) die "X2_SHOT_WAIT='${X2_SHOT_WAIT:-}': whole seconds" ;; esac
 
-DRY=0 COMMIT=HEAD WALL_MIN=80
+DRY=0 COMMIT=HEAD WALL_MIN=${X2_RUN_WALL:-80}
+secs X2_RUN_WALL "$WALL_MIN"
 while [ $# -gt 0 ]; do
     case $1 in
     --dry-run) DRY=1; shift ;;
@@ -196,7 +200,7 @@ while [ $# -gt 0 ]; do
         [ $# -ge 2 ] || die "--wall-minutes needs a number of minutes"
         secs --wall-minutes "$2"; WALL_MIN=$2; shift 2 ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
-    -h | --help) sed -n '5,156p' "$0"; exit 0 ;;
+    -h | --help) sed -n '5,160p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
@@ -212,14 +216,29 @@ WALL_DESC="$WALL_MIN min"
 [ -z "${X2P_WALL_S:-}" ] || WALL_DESC="$WALL_S s (X2P_WALL_S)"
 
 # ---- the step log and the bounds ----------------------------------------------------
-# fd 7: this script's stdout, where step lines go whatever a call redirects
-exec 7>&1
+# fd 7: this script's stderr, where step lines go whatever a call redirects
+exec 7>&2
 STEPLOG='' STEP_BUF=''
-# step NAME STATE [DETAIL]: "<UTC time> step NAME STATE [DETAIL]", printed and
-# appended to STEPLOG (kept in STEP_BUF until there is one; a dry run keeps none)
+declare -A STEP_T0=()
+RUN_T0=$(date +%s)
+# step NAME STATE [DETAIL]: one line
+#   <UTC time> step=NAME start|ok|fail rc=<n> elapsed=<s>[ DETAIL]
+# on stderr and appended to STEPLOG (kept in STEP_BUF until there is one; a dry
+# run keeps none). STATE timeout is written "fail rc=124 ... timeout DETAIL";
+# a fail takes its rc from STEP_RC (default 1); start has rc=- elapsed=0.
+# elapsed counts from the step's start line (from the script's start for a
+# step that has none: wall, interrupted, build).
 step() {
-    local line
-    line="$(date -u +%Y-%m-%dT%H:%M:%SZ) step $1 $2${3:+ $3}"
+    local line now st=$2 rc=0 d=${3:-} el
+    now=$(date +%s)
+    case $st in
+    start) STEP_T0[$1]=$now; rc=- ;;
+    ok) rc=0 ;;
+    timeout) st=fail rc=124 d="timeout${d:+ $d}" ;;
+    *) st=fail rc=${STEP_RC:-1} ;;
+    esac
+    el=$((now - ${STEP_T0[$1]:-$RUN_T0}))
+    line="$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ) step=$1 $st rc=$rc elapsed=$el${d:+ $d}"
     echo "$line" >&7
     if [ -n "$STEPLOG" ]; then echo "$line" >> "$STEPLOG"; else STEP_BUF+=$line$'\n'; fi
 }
@@ -283,7 +302,7 @@ tmo() {
     124 | 137)
         [ "${#SETSID[@]}" = 0 ] || session_kill "$pid" KILL > /dev/null
         step "$name" timeout "after $T_LEFT s"; rc=124 ;;
-    *) step "$name" fail "rc $rc" ;;
+    *) STEP_RC=$rc step "$name" fail "rc $rc" ;;
     esac
     return $rc
 }
@@ -295,7 +314,7 @@ on_signal() {
         kill -TERM "$p" 2> /dev/null
         [ "${#SETSID[@]}" = 0 ] || session_kill "$p" TERM > /dev/null
     done
-    step interrupted fail "by a signal${CUR_PIDS:+, the running step stopped}"
+    STEP_RC=130 step interrupted fail "by a signal${CUR_PIDS:+, the running step stopped}"
     exit 130
 }
 trap on_signal INT TERM HUP
@@ -487,7 +506,7 @@ cmd_build() {
     if [ -n "$tree" ]; then
         tmo worktree-remove "$T_TOOL" git -C "$REPO" worktree remove --force "$tree" < /dev/null || say "warning: worktree $tree not removed"
     fi
-    step build "$([ "$rc" = 0 ] && echo ok || echo fail)"
+    STEP_RC=$rc step build "$([ "$rc" = 0 ] && echo ok || echo fail)"
     return $rc
 }
 
@@ -631,7 +650,7 @@ cmd_run() {
     else
         step record-check timeout "not started: the wall limit of $WALL_DESC ran out"
     fi
-    step run "$([ "$stop" = 0 ] && [ "$rc" = 0 ] && echo ok || echo fail)" "(stop ${stop}, rc $rc)"
+    STEP_RC=$([ "$stop" = 0 ] && echo "$rc" || echo "$stop") step run "$([ "$stop" = 0 ] && [ "$rc" = 0 ] && echo ok || echo fail)" "(stop ${stop}, rc $rc)"
     case $stop in
     0) return $rc ;;
     3) say "a run was refused: stopped (nothing was retried)" >&2; return 3 ;;
@@ -732,7 +751,7 @@ run_scene() {
         step "board-$l" timeout "after $tb s"
         SCENE_RC=timeout ;;
     0) step "board-$l" ok ;;
-    *) step "board-$l" fail "rc $SCENE_RC" ;;
+    *) STEP_RC=$SCENE_RC step "board-$l" fail "rc $SCENE_RC" ;;
     esac
     [ -n "$rd" ] || rd=$(new_run_dir "$l-$isha8" "$before")
     line=
