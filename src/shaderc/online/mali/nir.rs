@@ -10726,6 +10726,26 @@ fn walk<'s>(
                         /* `%` with a run-time divisor and the unsigned
                          * forms have no reference (ES 1.00 has neither) */
                         AluOp::Udiv | AluOp::Umod | AluOp::Umin | AluOp::Umax => return Err(MaliError::IntValue),
+                        /* `log2`, `exp2`, `pow`, `exp` and `log` of constants:
+                         * the GLSL front end folds the call with the C
+                         * library at fp32 ([`super::nir_fs::libm_call`]), as
+                         * in the fragment walk; `fold::fold_float`'s op-by-op
+                         * fold has no exact form for them
+                         * (deqp_arith_constexpr_flog2_vs_highp,
+                         * deqp_arith_constexpr_fexp2_vs_highp). A result that
+                         * is not zero or a normal float has no reference */
+                        _ if (0..super::nir_fs::ir_arity(a)).all(|i| matches!(x(i), Val::Const(_)))
+                            && super::nir_fs::libm_call(m, a, &s, w.vals, l).is_some() =>
+                        {
+                            let (f, p, q) =
+                                super::nir_fs::libm_call(m, a, &s, w.vals, l).ok_or(MaliError::ConstantFold)?;
+                            let r = crate::shaderc::online::mesa_fold::fold_glsl(f, p, q).to_bits();
+                            if !plain(r) {
+                                return Err(MaliError::ConstantFold);
+                            }
+                            vs.note_user(Prod::Folded);
+                            Val::Const(r)
+                        }
                         /* another operation of constant lanes: the folds
                          * `fold::fold_float` makes exactly (`sign`, an
                          * `exp2` of an integer, ...), which are the bits
