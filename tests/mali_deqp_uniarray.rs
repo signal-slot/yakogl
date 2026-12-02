@@ -100,7 +100,7 @@ fn loop_vec4_fs() {
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value (the vertex shader's product chain of compare_vec4 products)"]
+#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS1)"]
 fn struct_array() {
     mali_ref::assert_matches("deqp_uniarray_struct");
 }
@@ -156,10 +156,11 @@ const REFUSALS: &[(&str, &str)] = &[
      * spike-uniform-rest3 (nir_fs.rs `vectorise`); the colour next */
     ("api_float", "a gl_FragColor lane other than the varying's own lane or a constant"),
     /* the vertex shader's product chain of eight factors, four of them
-     * `compare_vec4`'s own products (nir.rs `vs_chain_step` holds no model
-     * of that order; the words it compiled to before plan #387
-     * mali-train-3b were not Mesa's) */
-    ("struct", "an integer or boolean value"),
+     * `compare_vec4`'s own products, compiles since plan #387
+     * mali-train-ivs IVS1 (the worklist model of andtree.rs; its varying
+     * program is the reference's 58 words); the fragment shader's chain
+     * of the same compares is refused next */
+    ("struct", "a gl_FragColor lane other than the varying's own lane or a constant"),
 ];
 
 #[test]

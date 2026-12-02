@@ -4,20 +4,31 @@
 //! compare results (dEQP's `v *= compare_mat4(..)` chains), as a model of
 //! the pass's worklist (nir_search.c `nir_algebraic_impl`, Mesa 26.2.1):
 //! every ALU instruction is visited last first; a replacement goes before
-//! the instruction it replaces, and only the users of its root are visited
-//! again, at the end of the list; the new instructions themselves wait for
-//! the next run. The rules are the few nir_opt_algebraic.py has for these
-//! products:
+//! the instruction it replaces; the users of its root are visited again, at
+//! the end of the list, when their automaton state changed
+//! ([`Model::state_of`]); the new instructions themselves wait for the
+//! next run. Between two runs stand `nir_opt_constant_folding`,
+//! `nir_opt_dce` and `nir_opt_cse` ([`Model::fold`], [`Model::dce`]). The
+//! rules are the few nir_opt_algebraic.py has for these products:
 //!
 //! * `fmul(a, 1.0)` is `fcanonicalize(a)` (:292), and an `fcanonicalize` of
 //!   a 16-bit value goes (:161);
 //! * `fmul(b2f(a), b2f(b))` is `b2f(iand(a, b))` (:1679), and `fmul(b2f(a),
 //!   b)` is `bcsel(a, fcanonicalize(b), 0.0)` (:1695);
 //! * `bcsel(a, b2f(b), 0.0)` is `b2f(bcsel(a, b, false))` (:926),
-//!   `bcsel(a, b, false)` is `iand(a, b)` (:980), and `bcsel(a, bcsel(b, c,
-//!   d), d)` of a select used once is `bcsel(iand(a, b), c, d)` (:2486);
+//!   `bcsel(a, b, false)` is `iand(a, b)` (:980), `bcsel(a, 1.0, 0.0)` is
+//!   `b2f(a)` (:2067), and `bcsel(a, bcsel(b, c, d), d)` of a select used
+//!   once is `bcsel(iand(a, b), c, d)` (:2486), `d` one value: not a 0.0
+//!   made in the same run, which is its own constant until the CSE;
 //! * `iand(flt(a, c), flt(b, c))`, the first used once, is `flt(fmax(a, b),
 //!   c)` (:1163).
+//!
+//! A statement chain starts at `fmul(f2fmp(1.0), ..)`, whose 1.0 is a
+//! constant only after the first run's folding. Measured run by run with
+//! `NIR_DEBUG=print_vs` on Mesa 26.2.1's drm-shim (deqp_intvalvs_fv_sia6,
+//! six runs; docs/notes/mali-intvalvs-lowering.md section 5.1). A chain with a
+//! boolean word's factor ([`Model::bool_neg`], deqp_vsuniarr3_r99) runs
+//! through the same worklist ([`Model::solve_mask`]).
 //!
 //! The program is the GLSL front end's: a function's calls all stand before
 //! the product of their results (`compare_vec4`'s four compares, then
@@ -65,10 +76,24 @@ const ZERO: u16 = u16::MAX - 2;
 const FALSE: u16 = u16::MAX - 3;
 /// The compares' constant (one for all of them).
 const C: u16 = u16::MAX - 4;
+/// The `f2fmp(1.0)` a statement chain starts from: no constant to the
+/// first run, 1.0 once `nir_opt_constant_folding` ran after it.
+const ONE_RAW: u16 = u16::MAX - 5;
+/// The first of the 0.0 constants a replacement made in the current run:
+/// each is its own `load_const` until `nir_opt_cse` runs after the pass,
+/// so a rule that wants one value twice (`bcsel(a, bcsel(b, c, d), d)`)
+/// does not take two of them, or one and an older 0.0, for the same.
+const ZERO_NEW: u16 = 0xf000;
+const ZERO_NEW_END: u16 = 0xff00;
 
-/// A constant operand, not an instruction.
+/// An operand that is no instruction.
 fn konst(v: u16) -> bool {
-    v >= C
+    v >= ZERO_NEW
+}
+
+/// A 0.0, of this run or older.
+fn zero(v: u16) -> bool {
+    v == ZERO || (ZERO_NEW..ZERO_NEW_END).contains(&v)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -84,11 +109,14 @@ pub struct Model<'s> {
     order: &'s mut [u16],
     len: usize,
     work: &'s mut [u16],
+    /// Per instruction, what nir_search's automaton knows of it
+    /// ([`Model::state_of`]).
+    state: &'s mut [u32],
+    /// The 0.0 constants made in the current run.
+    zeros: u16,
     /// A per-instruction word the caller keeps (the back end's node of a
     /// result).
     pub tag: &'s mut [u32],
-    /// The program has a boolean word's factor ([`Model::bool_neg`]).
-    bools: bool,
 }
 
 /// An operand of a final `fmax`: a leaf or another `fmax`.
@@ -107,8 +135,9 @@ impl<'s> Model<'s> {
             order: scratch.alloc_filled(MAX_INS, 0u16).map_err(oom)?,
             len: 0,
             work: scratch.alloc_filled(MAX_WORK, 0u16).map_err(oom)?,
+            state: scratch.alloc_filled(MAX_INS, 0u32).map_err(oom)?,
+            zeros: 0,
             tag: scratch.alloc_filled(MAX_INS, 0u32).map_err(oom)?,
-            bools: false,
         })
     }
 
@@ -116,7 +145,6 @@ impl<'s> Model<'s> {
     pub fn clear(&mut self) {
         self.n = 0;
         self.len = 0;
-        self.bools = false;
     }
 
     fn push(&mut self, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
@@ -128,7 +156,50 @@ impl<'s> Model<'s> {
         self.n += 1;
         self.order[self.len] = id;
         self.len += 1;
+        self.state[id as usize] = self.state_of(id);
         Ok(id)
+    }
+
+    /// What the automaton of nir_search.c knows of instruction `id`: its
+    /// operation and the class of each source. A user of a replaced
+    /// instruction is visited again only when this changes
+    /// (`nir_algebraic_update_automaton`). The classes are those of the
+    /// automaton nir_algebraic.py builds from nir_opt_algebraic.py's
+    /// patterns (Mesa 26.2.1, its `filter` tables for these operations):
+    /// under `fcanonicalize` only a select of two constants stands apart;
+    /// under `b2f` only a compare with a constant; under `fmul` a
+    /// constant, a `b2f`, a product and a select by which of its arms are
+    /// constants; under `bcsel` and `iand` each operation is its own class
+    /// (an `iand` child by whether it has a constant source).
+    fn state_of(&self, id: u16) -> u32 {
+        let i = self.ins[id as usize];
+        if matches!(i.op, Op::Leaf | Op::BoolLeaf) {
+            return 0;
+        }
+        let k = |v: u16| u32::from(konst(v) && v != ONE_RAW && v != NONE);
+        let class = |v: u16| -> u32 {
+            match v {
+                NONE => 0,
+                ONE_RAW => 2,
+                v if konst(v) => 1,
+                v => {
+                    let c = self.ins[v as usize];
+                    match (i.op, c.op) {
+                        (Op::Fcanon, Op::Bcsel) if k(c.src[1]) + k(c.src[2]) == 2 => 3,
+                        (Op::B2f, Op::Flt) => 3,
+                        (Op::Fmul, Op::Bcsel) => 4 + k(c.src[1]) + 2 * k(c.src[2]),
+                        (Op::Fmul, Op::Fmul) => 8 + (k(c.src[0]) | k(c.src[1])),
+                        (Op::Fmul, Op::B2f) => 10,
+                        (Op::Iand, Op::Iand) => 12 + (k(c.src[0]) | k(c.src[1])),
+                        (Op::Iand, Op::Flt) => 14,
+                        (Op::Bcsel, Op::Leaf) => 2,
+                        (Op::Bcsel, op) => 16 + op as u32,
+                        _ => 2,
+                    }
+                }
+            }
+        };
+        i.op as u32 | class(i.src[0]) << 8 | class(i.src[1]) << 16 | class(i.src[2]) << 24
     }
 
     /// A new instruction right before the one at order position `at`.
@@ -142,7 +213,17 @@ impl<'s> Model<'s> {
         self.order.copy_within(at..self.len, at + 1);
         self.order[at] = id;
         self.len += 1;
+        self.state[id as usize] = self.state_of(id);
         Ok(id)
+    }
+
+    /// A 0.0 a replacement makes: its own constant until the run ends.
+    fn new_zero(&mut self) -> Result<u16, MaliError> {
+        if ZERO_NEW + self.zeros >= ZERO_NEW_END {
+            return Err(MaliError::IntValue);
+        }
+        self.zeros += 1;
+        Ok(ZERO_NEW + self.zeros - 1)
     }
 
     /// A compare's result: its leaf `k`, `flt` and `b2f`; the `b2f`.
@@ -157,16 +238,16 @@ impl<'s> Model<'s> {
     /// false)` is `inot(b)`, :878), under lower_precision's `f2fmp`, which
     /// the first run makes a new 16-bit select; the `f2fmp`.
     pub fn bool_neg(&mut self, k: u16) -> Result<u16, MaliError> {
-        self.bools = true;
         let l = self.push(Op::BoolLeaf, [k, NONE, NONE])?;
         let n = self.push(Op::Inot, [l, NONE, NONE])?;
         let b = self.push(Op::Bcsel, [n, ONE, ZERO])?;
         self.push(Op::F2fmp, [b, NONE, NONE])
     }
 
-    /// The constant 1.0 a statement chain starts from.
+    /// The 1.0 a statement chain starts from (`v = 1.0; v *= ..` is
+    /// `fmul(f2fmp(1.0), ..)` to the first run).
     pub fn one(&self) -> u16 {
-        ONE
+        ONE_RAW
     }
 
     pub fn fmul(&mut self, a: u16, b: u16) -> Result<u16, MaliError> {
@@ -200,6 +281,10 @@ impl<'s> Model<'s> {
     fn run(&mut self) -> Result<bool, MaliError> {
         let mut progress = false;
         let (mut head, mut tail) = (0usize, 0usize);
+        for k in 0..self.len {
+            let id = self.order[k];
+            self.state[id as usize] = self.state_of(id);
+        }
         for k in (0..self.len).rev() {
             self.work[tail] = self.order[k];
             tail += 1;
@@ -213,10 +298,8 @@ impl<'s> Model<'s> {
             }
             let Some(at) = self.pos(id) else { continue };
             let Some(new) = self.rewrite(id, at)? else { continue };
-            /* the users of the replaced instruction read the new root and
-             * are visited again, in program order */
-            let mut k = 0;
-            while k < self.len {
+            /* the users of the replaced instruction read the new root */
+            for k in 0..self.len {
                 let u = self.order[k];
                 if u != id && self.reads(u, id) {
                     for s in self.ins[u as usize].src.iter_mut() {
@@ -224,31 +307,78 @@ impl<'s> Model<'s> {
                             *s = new;
                         }
                     }
-                    /* nir_search.c `add_uses_to_worklist` takes a user
-                     * whose automaton state moved: an `fcanonicalize`
-                     * matches whatever its source is, so it waits for the
-                     * next run. Only a chain with a boolean word's factor
-                     * is modelled so (deqp_vsuniarr3_r99); the others keep
-                     * the measured model (deqp_vsuniarr3_mat4_first's
-                     * joins differ with it) */
-                    if !(self.bools && self.ins[u as usize].op == Op::Fcanon) {
-                        if tail - head >= MAX_WORK {
-                            return Err(MaliError::IntValue);
-                        }
-                        self.work[tail % MAX_WORK] = u;
-                        tail += 1;
-                    }
                 }
-                k += 1;
             }
             gone[id as usize / 64] |= 1 << (id % 64);
             if let Some(p) = self.pos(id) {
                 self.order.copy_within(p + 1..self.len, p);
                 self.len -= 1;
             }
+            /* the users of the new root whose automaton state changed are
+             * visited again, at the end of the list; the new instructions
+             * themselves are not */
+            if !konst(new) {
+                for k in 0..self.len {
+                    let u = self.order[k];
+                    if !self.reads(u, new) {
+                        continue;
+                    }
+                    let st = self.state_of(u);
+                    if st == self.state[u as usize] {
+                        continue;
+                    }
+                    self.state[u as usize] = st;
+                    if tail - head >= MAX_WORK {
+                        return Err(MaliError::IntValue);
+                    }
+                    self.work[tail % MAX_WORK] = u;
+                    tail += 1;
+                }
+            }
             progress = true;
         }
         Ok(progress)
+    }
+
+    /// What stands between two runs beside [`Model::dce`]:
+    /// `nir_opt_constant_folding` (the chain's `f2fmp(1.0)` is 1.0, and so
+    /// is its `fcanonicalize`) and `nir_opt_cse` (the 0.0 constants of the
+    /// run are one).
+    fn fold(&mut self) {
+        self.zeros = 0;
+        for k in 0..self.len {
+            let id = self.order[k] as usize;
+            if matches!(self.ins[id].op, Op::Leaf | Op::BoolLeaf) {
+                continue;
+            }
+            for s in self.ins[id].src.iter_mut() {
+                if *s == ONE_RAW {
+                    *s = ONE;
+                } else if zero(*s) {
+                    *s = ZERO;
+                }
+            }
+        }
+        let mut k = 0;
+        while k < self.len {
+            let id = self.order[k];
+            if self.ins[id as usize].op == Op::Fcanon && self.ins[id as usize].src[0] == ONE {
+                for j in 0..self.len {
+                    let u = self.order[j] as usize;
+                    if !matches!(self.ins[u].op, Op::Leaf | Op::BoolLeaf) {
+                        for s in self.ins[u].src.iter_mut() {
+                            if *s == id {
+                                *s = ONE;
+                            }
+                        }
+                    }
+                }
+                self.order.copy_within(k + 1..self.len, k);
+                self.len -= 1;
+            } else {
+                k += 1;
+            }
+        }
     }
 
     /// The replacement of instruction `id` (at order position `at`), its
@@ -272,8 +402,9 @@ impl<'s> Model<'s> {
                 for (a, b) in [(0, 1), (1, 0)] {
                     if self.is(s[a], Op::B2f) {
                         let c = src0(self, s[a]);
+                        let z = self.new_zero()?;
                         let f = self.insert(at, Op::Fcanon, [s[b], NONE, NONE])?;
-                        return Ok(Some(self.insert(at + 1, Op::Bcsel, [c, f, ZERO])?));
+                        return Ok(Some(self.insert(at + 1, Op::Bcsel, [c, f, z])?));
                     }
                 }
                 Ok(None)
@@ -281,12 +412,12 @@ impl<'s> Model<'s> {
             /* in nir_opt_algebraic.py's order: :926, :928, :971, :980,
              * :983, :2486, :2487, :2488, :2489, then :2067 and :2068 */
             Op::Bcsel => {
-                if self.is(s[1], Op::B2f) && s[2] == ZERO {
+                if self.is(s[1], Op::B2f) && zero(s[2]) {
                     let b = src0(self, s[1]);
                     let i = self.insert(at, Op::Bcsel, [s[0], b, FALSE])?;
                     return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
                 }
-                if s[1] == ZERO && self.is(s[2], Op::B2f) {
+                if zero(s[1]) && self.is(s[2], Op::B2f) {
                     let b = src0(self, s[2]);
                     let i = self.insert(at, Op::Bcsel, [s[0], FALSE, b])?;
                     return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
@@ -325,10 +456,10 @@ impl<'s> Model<'s> {
                         return Ok(Some(self.insert(at + 2, Op::Bcsel, [i, inner[1], s[1]])?));
                     }
                 }
-                if s[1] == ONE && s[2] == ZERO {
+                if s[1] == ONE && zero(s[2]) {
                     return Ok(Some(self.insert(at, Op::B2f, [s[0], NONE, NONE])?));
                 }
-                if s[1] == ZERO && s[2] == ONE {
+                if zero(s[1]) && s[2] == ONE {
                     let n = self.insert(at, Op::Inot, [s[0], NONE, NONE])?;
                     return Ok(Some(self.insert(at + 1, Op::B2f, [n, NONE, NONE])?));
                 }
@@ -382,10 +513,11 @@ impl<'s> Model<'s> {
     /// optimisation loop). Err: the products did not end as one `fmax`
     /// tree of the leaves under one `flt` ([`Model::root`]).
     pub fn solve(&mut self) -> Result<Ref, MaliError> {
-        for _ in 0..32 {
+        for _ in 0..64 {
             if !self.run()? {
                 break;
             }
+            self.fold();
             self.dce();
         }
         self.root().ok_or(MaliError::IntValue)
@@ -453,6 +585,7 @@ impl<'s> Model<'s> {
             if !self.run()? {
                 break;
             }
+            self.fold();
             self.dce();
         }
         self.mask_root().ok_or(MaliError::IntValue)
