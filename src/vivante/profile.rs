@@ -161,9 +161,12 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     multiview_render: true,            // :5199
     pe_advance_blend_part0: true,      // :5160
     tx_unnormalized_coord: true,       // :5202
-    /* Mesa's range on an emulating core (etnaviv_screen.c:366-368), until a
-     * board test says what the wide-line registers do on this part (Q11) */
-    line_width_range: [1.0, 1.0],
+    /* Measured on the board (record 20261125-1540-q11-be8802a9): the wide-line
+     * registers draw wide lines on this part, every width 1..16 at the width
+     * asked. This overrides Mesa's [1,1] for an emulating core
+     * (etnaviv_screen.c:366-368); `wideline_triangle_emu` stays as the hwdb
+     * bit only. */
+    line_width_range: [1.0, 16.0],
 };
 
 /// Every part this backend knows.

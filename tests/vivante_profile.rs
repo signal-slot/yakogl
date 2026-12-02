@@ -34,8 +34,8 @@ fn the_st_profile_is_the_gcnanoultra31_vip2_row() {
     assert!(!p.movai_movar_dirty_data_fix, "st :5553");
     assert!(p.texld_u_fix && p.tx_border_clamp_fix && p.evis && p.fe_draw_direct);
     assert!(p.multiview_render && p.pe_advance_blend_part0 && p.tx_unnormalized_coord);
-    /* an emulating core reports 1.0 at most (etnaviv_screen.c:366-368) */
-    assert_eq!(p.line_width_range, [1.0, 1.0]);
+    /* measured on the board (Q11, record 20261125-1540-q11-be8802a9): wide lines draw, overriding Mesa's 1.0 for an emulating core */
+    assert_eq!(p.line_width_range, [1.0, 16.0]);
 }
 
 /// Without `vivante-st` the backend is built for the i.MX8MP.
@@ -83,7 +83,7 @@ fn the_st_profile_is_what_the_backend_uses_with_vivante_st() {
     assert_eq!(p.streams as usize, state::GC_MAX_VERTEX_ELEMENTS);
     assert_eq!(p.temp_registers - 1, yakogl::vivante::shader::GC_MAX_TEMPS);
     assert_eq!(p.non_power_of_two, backend::NON_POWER_OF_TWO);
-    assert_eq!(backend::LINE_WIDTH_RANGE, [1.0, 1.0]);
+    assert_eq!(backend::LINE_WIDTH_RANGE, [1.0, 16.0]);
 }
 
 #[test]

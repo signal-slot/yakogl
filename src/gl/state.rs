@@ -2826,8 +2826,8 @@ mod tests {
             511.0
         };
         assert_eq!(ps[..2], [1.0, want]);
-        /* the STM32MP257F's row (`vivante-st`) draws width 1 only (Q11) */
-        let lines = if cfg!(feature = "vivante-st") { [1, 1] } else { [1, 16] };
+        /* both Vivante rows draw widths 1..16 (the ST row measured, Q11) */
+        let lines = [1, 16];
         assert_eq!(geti(GL_ALIASED_LINE_WIDTH_RANGE)[..2], lines);
         assert_eq!(lw[..2], [lines[0] as f32, lines[1] as f32]);
         assert_eq!(gl.error(), GL_NO_ERROR);
