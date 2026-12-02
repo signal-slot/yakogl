@@ -12,7 +12,7 @@ outcome and our info log, the text of a `MaliError`
 (`src/shaderc/online/mali/mod.rs`). A board status quoted here (Fail,
 NotSupported) is the NanoPC-T6's own, from the slices, never the host's.
 
-- Section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
+- Section 0b is the newest refresh (tip `c71bf452d`), 0a the one before; section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
   keeps the earlier measure's counts.
 - Tip of the earlier measure: `abcc9013` (plan #377's integration tip at the time of the run, a
   descendant of origin/main `1f051a7b` with the merged items of plans #373
@@ -43,6 +43,36 @@ refusal, its family, its shape and both shader sources (`measure.tsv`,
 `src/<case>.vert|.frag`), per shape one representative pair (`shapes/`), and
 `summary.md` with the tables below. The per-case list (2.6 MB) is not
 committed: rerun the command to get it.
+
+## 0b. Refresh at the tip `c71bf452d` (HOST-ONLY), against `37305608`
+
+Item `families-refresh-6`. **HOST-ONLY**, same method and command as section
+0 (CTS `93bca018`, 3 jobs, 100-case chunks, about 8 minutes with the
+`deqp-gles2` build, no local change to the tree). The measured commit is
+**`c71bf452d`** (`c71bf452dc095aaab2be5601e6f5a5d8d6fdb0d8`, plan #377's
+integration tip). This section and `tools/mali/testdata/deqp_shapes/index.tsv`
+hold the counts at that commit; sections 0a (`41ae431e5`), 0 (`aea9d10d`)
+and 1 to 18 keep the earlier measures. Counts only: no pair added or
+rewritten, the 75 rows of `index.tsv` are the same shapes, every row
+re-measured, `held` column unchanged.
+
+Result: all 10,597 cases began; 3,216 have a first refusal on the host (3,566
+at `41ae431e5`), 9,617 are not reproduced; 106 process exits with code 1, no
+crash row. Cases per taken family (HOST-ONLY first refusal; Fail / NS by the
+board's status): intval 67 / 0 (196 at 0a), varylink 6 / 15, unitype 167 / 1,
+uniarray 6 / 8, constop 41 / 0, mixprec 138 / 6, loops 2 / 122, misc 6 / 0.
+Rows that moved from 0a: intval `ivec_operator` 18 to 2, `bvec_relational` 58
+to 0, `int_uniform` 18 to 3, `bool_uniform` 16 to 10, `float_compare` 75 to
+41; unitype `fs_mat_uniform` 44 to 36, `fs_struct_uniform` 36 to 59;
+uniarray `bool_array` 1 to 2, `array_in_struct` 2 to 3, `struct_array` 0 to 1;
+mixprec `fs_varying_other` 79 to 85, `fs_highp_declared` 33 to 50. Others
+unchanged. A shape that grows received cases from a shape that shrank (the
+first refusal moved on to the next one), not new cases.
+
+The five largest unheld shapes (cases, Fail / NS): unitype `fs_struct_uniform`
+59 (58 / 1), unitype `fs_other` 45 (45 / 0), intval `float_compare` 41
+(41 / 0), unitype `fs_int_uniform` 28 (28 / 0), loops `fs_past_limits` 21
+(0 / 21).
 
 ## 0a. Refresh at the tip `41ae431e5` (HOST-ONLY), against `37305608`
 
