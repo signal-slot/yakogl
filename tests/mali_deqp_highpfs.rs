@@ -86,13 +86,15 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_log2_vec3", MIXED),
     ("hp_log_vec3", MIXED),
     ("hp_mod_vec3", FORM),
-    ("hp_mod_vec3_float", LOAD),
+    /* past its varying load since plan #402's lower-mixprec5 */
+    ("hp_mod_vec3_float", FORM),
     ("hp_pow_vec3", ARITH),
     ("hp_sign_vec3", ARITH),
     ("hp_sin_vec2", MIXED),
     ("hp_sin_vec3", MIXED),
     ("hp_sin_vec4", MIXED),
-    ("hp_smoothstep_float_float_vec3", LOAD),
+    /* past its varying load since plan #402's lower-mixprec5 */
+    ("hp_smoothstep_float_float_vec3", FORM),
     ("hp_smoothstep_vec3", FORM),
     ("hp_tan_vec3", ARITH),
     ("m4_add_lowp_float", OPERAND),
@@ -114,8 +116,6 @@ const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or 
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 /// `MaliError::FsOperandForm`.
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-/// `MaliError::FsVaryingLoad`.
-const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 /// `MaliError::Defect(LaneCycle)`: `m4_mul_float` past its factored
 /// column sums (`Fs::shared_factor`, docs/notes/mali-deqp-misc.md
 /// "algebraic_rewrite"), a lane pair of the mat4 products in a cycle.

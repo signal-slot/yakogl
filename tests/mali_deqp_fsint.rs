@@ -34,8 +34,9 @@
 //! `conv_bool_float_int_to_bvec3` (Mesa pairs the compares of its two
 //! scalar varyings, lanes swapped, which the lowering does not draw), and
 //! for `sequence_bool_vec2_highp` the next one (its `in0 && in1` is dead, as
-//! in `intval3_opfs_sequence_bool_vec2_mediump`; the varying load's text,
-//! [`VARYING_LOAD`]).
+//! in `intval3_opfs_sequence_bool_vec2_mediump`; since plan #402's
+//! lower-mixprec5, past its varying load, the colour lane's text,
+//! [`COLOUR_FORM`]).
 //! The lowering that lifts one moves it to [`MATCHED`] (byte-equal) or
 //! [`DIFFERS`] (compiles with other words than Mesa's) in the same commit and
 //! drops its `#[ignore]`. `fs_words_pinned` checks each reference's
@@ -63,14 +64,15 @@ const MATCHED: &[&str] = &[
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-/// `sequence_bool_vec2_highp`'s refusal since plan #387 item fclane-lower-1:
-/// its highp `v_in1.yx` is kept whole beside `v_in0`'s lane, a packing
-/// nir_fs.rs `layout` does not make.
-const VARYING_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
+/// `sequence_bool_vec2_highp`'s refusal since plan #402's lower-mixprec5,
+/// past its varying load (its highp `v_in1.yx` kept whole beside `v_in0`'s
+/// lane, packed in one slot as Mesa's link does, nir_fs.rs `layout`).
+const COLOUR_FORM: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// Every refused reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] =
-    &[("conv_bool_float_int_to_bvec3", INT_VALUE), ("sequence_bool_vec2_highp", VARYING_LOAD)];
+    &[("conv_bool_float_int_to_bvec3", INT_VALUE), ("sequence_bool_vec2_highp", COLOUR_FORM)];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).

@@ -11542,20 +11542,6 @@ pub fn layout(f: &mut Fs<'_>, m: &Module<'_>, order: Option<super::link::Varying
             whole[loc as usize] |= kept_whole(f, m, loc, node, c, all_read)?;
         }
     }
-    /* a highp varying of a mediump shader kept whole with lanes no one
-     * reads, beside a varying whose read lanes alone are kept: Mesa packs
-     * the whole one's lanes right after the other's
-     * (deqp_mixprec3_hp_vec3_sum: `v_in0.z`, then the four of `v_in1`, the
-     * fragment shader's one `.v4` load across the two), which the slots
-     * below do not: refused */
-    if !f.prec.highp {
-        let hp = |l: usize| f.prec.other >> (f.mat_base(l as u8) & 31) & 1 != 0;
-        let straddles = (0..MAX_VARYINGS).any(|l| whole[l] && hp(l) && read[l] != 0 && read[l] != 0xf)
-            && (0..MAX_VARYINGS).any(|l| !whole[l] && read[l] != 0);
-        if straddles {
-            return Err(MaliError::FsVaryingLoad);
-        }
-    }
     /* the texels the colour reads of each look-up; one it reads reads its
      * coordinate's two lanes (Mesa's DCE takes one the colour does not read) */
     for j in 0..f.nlook {

@@ -33,7 +33,24 @@ mod mali_ref;
 /// `deqp_varyres_` prefix.
 /// `rnd_cmp15` and `rnd_swz47` since plan #402's lower-mixprec3 on the
 /// tip after mali-train-3c (its replaced stores, nir_fs.rs `live_values`).
-const LOWERED: &[&str] = &["interact17", "mp_vec3_postinc", "vary_array_vec2", "rnd_cmp15", "rnd_swz47"];
+/// The eight `st_*` below since plan #402's lower-mixprec5 (VR1a-VR1c: the
+/// highp varying kept whole beside one whose read lanes alone are kept,
+/// packed in one slot as Mesa's link does, nir_fs.rs `layout`).
+const LOWERED: &[&str] = &[
+    "interact17",
+    "mp_vec3_postinc",
+    "vary_array_vec2",
+    "rnd_cmp15",
+    "rnd_swz47",
+    "st_clamp_vec2",
+    "st_clamp_vec3",
+    "st_float_vec2",
+    "st_int_ivec3",
+    "st_ivec2_int",
+    "st_ivec3_int",
+    "st_vec2_float",
+    "st_vec3_float",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// `rnd_cmp6` and `rnd_sconv6` since plan #402's lower-mixprec3 on the tip
@@ -46,21 +63,16 @@ const REFUSED: &[(&str, &str)] = &[
     /* its `if (false) return` is gone (cfdead.rs): the operand's form next */
     ("ret_never", TEXT_OPERAND),
     ("rnd_cond75", TEXT_OFFSETS_A),
-    ("st_clamp_vec2", TEXT_LOAD),
-    ("st_clamp_vec3", TEXT_LOAD),
-    ("st_float_vec2", TEXT_LOAD),
-    ("st_int_ivec3", TEXT_LOAD),
-    ("st_ivec2_int", TEXT_LOAD),
-    ("st_ivec3_int", TEXT_LOAD),
-    ("st_mix_vec2", TEXT_LOAD),
-    ("st_mix_vec3", TEXT_LOAD),
-    ("st_smooth_vec2", TEXT_LOAD),
-    ("st_vec2_float", TEXT_LOAD),
-    ("st_vec3_float", TEXT_LOAD),
+    /* past their varying loads since plan #402's lower-mixprec5 */
+    ("st_mix_vec2", TEXT_MIX),
+    ("st_mix_vec3", TEXT_OPERAND),
+    ("st_smooth_vec2", TEXT_FORM),
 ];
 
 const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const TEXT_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
+const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+const TEXT_FORM: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The link's refusal after the fragment shader compiles (plan #402's
 /// lower-mixprec3), naming the varying (`rnd_cond75`).
@@ -192,44 +204,38 @@ fn rnd_swz47() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz47");
 }
 
-/// `shaders.operator.common_functions.clamp.highp_vec2_float_fragment` (VR1c).
+/// `shaders.operator.common_functions.clamp.highp_vec2_float_fragment` (VR1c, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_clamp_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_clamp_vec2");
 }
 
-/// `shaders.operator.common_functions.clamp.highp_vec3_float_fragment` (VR1c).
+/// `shaders.operator.common_functions.clamp.highp_vec3_float_fragment` (VR1c, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_clamp_vec3() {
     mali_ref::assert_matches("deqp_varyres_st_clamp_vec3");
 }
 
-/// `shaders.operator.binary_operator.add.highp_float_vec2_fragment` (VR1b).
+/// `shaders.operator.binary_operator.add.highp_float_vec2_fragment` (VR1b, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_float_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_float_vec2");
 }
 
-/// `shaders.operator.binary_operator.add.highp_int_ivec3_fragment` (VR1b).
+/// `shaders.operator.binary_operator.add.highp_int_ivec3_fragment` (VR1b, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_int_ivec3() {
     mali_ref::assert_matches("deqp_varyres_st_int_ivec3");
 }
 
-/// `shaders.operator.binary_operator.add.highp_ivec2_int_fragment` (VR1a).
+/// `shaders.operator.binary_operator.add.highp_ivec2_int_fragment` (VR1a, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_ivec2_int() {
     mali_ref::assert_matches("deqp_varyres_st_ivec2_int");
 }
 
-/// `shaders.operator.binary_operator.add.highp_ivec3_int_fragment` (VR1a).
+/// `shaders.operator.binary_operator.add.highp_ivec3_int_fragment` (VR1a, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_ivec3_int() {
     mali_ref::assert_matches("deqp_varyres_st_ivec3_int");
 }
@@ -255,16 +261,14 @@ fn st_smooth_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_smooth_vec2");
 }
 
-/// `shaders.operator.binary_operator.add.highp_vec2_float_fragment` (VR1a).
+/// `shaders.operator.binary_operator.add.highp_vec2_float_fragment` (VR1a, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_vec2_float() {
     mali_ref::assert_matches("deqp_varyres_st_vec2_float");
 }
 
-/// `shaders.operator.binary_operator.add.highp_vec3_float_fragment` (VR1a).
+/// `shaders.operator.binary_operator.add.highp_vec3_float_fragment` (VR1a, byte-equal with lower-mixprec5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn st_vec3_float() {
     mali_ref::assert_matches("deqp_varyres_st_vec3_float");
 }

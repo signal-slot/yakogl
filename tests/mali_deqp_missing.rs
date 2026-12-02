@@ -19,8 +19,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references that compile byte-equal, without the `deqp_missing_` prefix.
-const MATCHED: &[&str] = &["loops_vs_for_constant"];
+/// The references that compile byte-equal, without the `deqp_missing_` prefix:
+/// `mixprec_fs_highp_declared` since plan #402's lower-mixprec5 (the whole
+/// highp varying packed after the other's read lane, nir_fs.rs `layout`).
+const MATCHED: &[&str] = &["loops_vs_for_constant", "mixprec_fs_highp_declared"];
 
 /// The references that compile and differ from their expect.json: the kept
 /// mediump loop's words are Mesa's with the loop cap's (20 words against 17;
@@ -29,13 +31,8 @@ const MATCHED: &[&str] = &["loops_vs_for_constant"];
 /// `deqp_loops_vs_for_uni`).
 const DIFFERS: &[&str] = &["loops_fs_kept_for", "loops_vs_for_uniform"];
 
-/// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    (
-        "mixprec_fs_highp_declared",
-        "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet",
-    ),
-];
+/// Every refused reference with its whole `MaliError` message: none.
+const REFUSED: &[(&str, &str)] = &[];
 
 /// loops/vs_for_constant: a mediump int `for` with a literal bound in the
 /// vertex shader (`loops.for_constant_iterations.basic_mediump_int_vertex`).
@@ -63,7 +60,6 @@ fn loops_fs_kept_for() {
 /// mixprec/fs_highp_declared: a highp float plus vec3 in a fragment shader
 /// whose colour is mediump (`operator.binary_operator.add.highp_float_vec3_fragment`).
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn mixprec_fs_highp_declared() {
     mali_ref::assert_matches("deqp_missing_mixprec_fs_highp_declared");
 }
