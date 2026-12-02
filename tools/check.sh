@@ -2698,6 +2698,10 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
 # sizes, the clear and draw handed over, the read-back round trip.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgb10a2_rb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgb10a2_rb
+# A GL_RGBA32F colour attachment on the PowerVR is a 128-bit render target of
+# full 32-bit floats (fix-rgba32f-render): draw, clear, read-back, blit.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
 # Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
 # regression guard that pins the provoking vertex (the last), the flat flags
 # and the native primitive of every mode. Compiles to nothing under report-es2.
