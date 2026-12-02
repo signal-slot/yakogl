@@ -300,3 +300,15 @@ fn the_measure_reads_uniform_words_as_the_tests_do() {
         }
     }
 }
+
+/// A `null` entry in a reference's FAU list keeps its position (pan_shc
+/// writes `null` for the words the driver fills): `fau_list` returns it as
+/// `None`, so the words after it stay aligned.
+#[test]
+fn a_null_fau_entry_keeps_its_position() {
+    let l = mali_ref::fau_list("[\"3f800000\", null, \"00000010\", null]").expect("a list");
+    assert_eq!(l, vec![Some(0x3f80_0000), None, Some(0x10), None]);
+    assert_eq!(mali_ref::fau_list("null"), None);
+    /* the reference of deqp_res_algebraic_rewrite holds nulls and matches */
+    mali_ref::assert_matches("deqp_res_algebraic_rewrite");
+}
