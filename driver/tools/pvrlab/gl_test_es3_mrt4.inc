@@ -102,12 +102,13 @@ static uint32_t es3mrt4_read_at(int n, int x, int y)
 	return rgba_u32(px[0], px[1], px[2], px[3]);
 }
 
-/* Part 5. fmt[n]: 1 = RGBA16F texture, 0 = RGBA8. Returns the status. When the
+/* Part 5. fmt[n]: 1 = RGBA16F texture, 0 = RGBA8; count attachments are made
+ * (3 for 16F+8+8, 4 for the over-budget list). Returns the status. When the
  * framebuffer is complete and draw is set it draws the quad with all four draw
  * buffers on and leaves the results in outs (floats for RGBA16F, 8-bit
  * otherwise, both as an RGBA8 word). The caller deletes nothing: the helper
  * frees its own objects. */
-static GLenum es3mrt4_pair_fb(GLuint prog, const int fmt[4], int draw, uint32_t out[4])
+static GLenum es3mrt4_pair_fb(GLuint prog, const int fmt[4], int count, int draw, uint32_t out[4])
 {
 	static const GLenum all[4] = {
 		GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3,
@@ -118,7 +119,7 @@ static GLenum es3mrt4_pair_fb(GLuint prog, const int fmt[4], int draw, uint32_t 
 	glGenTextures(4, tex);
 	glGenFramebuffers(1, &fbo);
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-	for (int n = 0; n < 4; n++) {
+	for (int n = 0; n < count; n++) {
 		glBindTexture(GL_TEXTURE_2D, tex[n]);
 		if (fmt[n])
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, TW, TH, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
@@ -128,12 +129,12 @@ static GLenum es3mrt4_pair_fb(GLuint prog, const int fmt[4], int draw, uint32_t 
 	}
 	status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
 	if (status == GL_FRAMEBUFFER_COMPLETE && draw) {
-		glDrawBuffers(4, all);
+		glDrawBuffers(count, all);
 		glUseProgram(prog);
 		glViewport(0, 0, TW, TH);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 		glFinish();
-		for (int n = 0; n < 4; n++) {
+		for (int n = 0; n < count; n++) {
 			if (fmt[n]) {
 				GLfloat f[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
@@ -164,7 +165,7 @@ static uint32_t es3mrt4_pairs(GLuint prog, const uint32_t want[4])
 	int pvr = rend && strstr(rend, "PowerVR") != NULL;
 	int v3d = rend && strstr(rend, "V3D") != NULL;
 
-	st = es3mrt4_pair_fb(prog, pair, 1, out);
+	st = es3mrt4_pair_fb(prog, pair, 3, 1, out);
 	pr_info("gl_test:   mrt4 pair 16F+8+8 status = 0x%04x  want 0x%04x\n", (unsigned)st,
 		(unsigned)GL_FRAMEBUFFER_COMPLETE);
 	if (st != GL_FRAMEBUFFER_COMPLETE) {
@@ -178,7 +179,7 @@ static uint32_t es3mrt4_pairs(GLuint prog, const uint32_t want[4])
 		}
 	}
 
-	st = es3mrt4_pair_fb(prog, over, v3d, out);
+	st = es3mrt4_pair_fb(prog, over, 4, v3d, out);
 	if (pvr) {
 		pr_info("gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x%04x  want 0x%04x (PowerVR)\n",
 			(unsigned)st, (unsigned)GL_FRAMEBUFFER_UNSUPPORTED);
