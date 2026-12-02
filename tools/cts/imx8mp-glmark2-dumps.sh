@@ -58,7 +58,9 @@
 #            listed): rerun that scene, never patch pixels; a PNG of a damaged
 #            dump is renamed <label>.damaged.png, so no bad PNG keeps the
 #            record's name. Hold the target:imx8mp and target:imx8mp-console
-#            leases.
+#            leases. A frame-dump image's own score-0 FAIL (board.sh exit 4, ssh
+#            back, the console's 'N scenes ran, 0 failed' and 'GPU resets 0', no
+#            other FAIL) is the dump's cost: the run decodes and keeps the record.
 # take       the steps of run after board.sh, for the record of a run of this
 #            image that run did not take (one scene, or one set): commit= and
 #            the decode. Only a record with back=1 or a console return (below);
@@ -620,15 +622,15 @@ back=1
 }" > "$f1/meta.txt"
         dump_cost_fail "$f1"; [ $? -eq "$2" ] || { echo "self-test: dump_cost_fail $1" >&2; rc=1; }
     }
-    dcf_case "refuses the dump-cost FAIL" 0 "$ok_l"
-    dcf_case "accepts a FAIL where ssh did not return" 1 "$ok_l" $'board=x2\njump=ok\nrc_cycle=5\n'
-    dcf_case "accepts a failed scene" 1 "${ok_l//0 failed/1 failed}"
-    dcf_case "accepts GPU resets 1" 1 "${ok_l//resets 0/resets 1}"
-    dcf_case "accepts another rc" 1 "${ok_l//rc=-5/rc=-1}"
-    dcf_case "accepts a console without scenes ran" 1 "${ok_l//1 scenes ran/0 scenes ran}"
-    dcf_case "accepts a second FAIL line" 1 "$ok_l"$'\ngl_test: FAILED (rc=1)'
-    dcf_case "accepts a fatal error" 1 "$ok_l"$'\nZEPHYR FATAL ERROR 4'
-    dcf_case "accepts a nonzero score" 1 "${ok_l//Score: 0/Score: 12}"
+    dcf_case "takes the dump-cost FAIL" 0 "$ok_l"
+    dcf_case "refuses a FAIL where ssh did not return" 1 "$ok_l" $'board=x2\njump=ok\nrc_cycle=5\n'
+    dcf_case "refuses a failed scene" 1 "${ok_l//0 failed/1 failed}"
+    dcf_case "refuses GPU resets 1" 1 "${ok_l//resets 0/resets 1}"
+    dcf_case "refuses another rc" 1 "${ok_l//rc=-5/rc=-1}"
+    dcf_case "refuses a console without scenes ran" 1 "${ok_l//1 scenes ran/0 scenes ran}"
+    dcf_case "refuses a second FAIL line" 1 "$ok_l"$'\ngl_test: FAILED (rc=1)'
+    dcf_case "refuses a fatal error" 1 "$ok_l"$'\nZEPHYR FATAL ERROR 4'
+    dcf_case "refuses a nonzero score" 1 "${ok_l//Score: 0/Score: 12}"
     # console_return: only x2, only the opt-in, only jump=ok + rc_cycle=5 without back=1, only reset then login
     (BTARGET=x2; CONSRET=1; console_return "$s1") || { echo "self-test: console_return refuses the reset-then-login record" >&2; rc=1; }
     (BTARGET=x2; CONSRET=0; console_return "$s1") && { echo "self-test: console_return without the opt-in" >&2; rc=1; }
