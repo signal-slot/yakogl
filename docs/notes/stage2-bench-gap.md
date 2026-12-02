@@ -319,14 +319,28 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
   of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
   the RS in the same stream, and early depth into them) behind the test knob
-  `gc_tiled_rt`, default off (commit `9cdeff6d`). The host prediction
-  (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") is that
-  terrain is the only scene the knob changes, by about -14 to +3 ms of about
-  250, and shadow and refract by 0 ms. Their cause is the CPU depth resolve of
-  the 1600x1200 depth texture, which W4 and W5 do not touch
-  (`gc-shadow-refract-cause.md`). No Armadillo-X2 measurement exists yet
-  (before `72972ba4`, the `origin/main` tip, and the knob on): it is pending in
-  `x2-glmark2-slow-scenes.md`, and every figure above is host-derived.
+  `gc_tiled_rt`, default off (commit `9cdeff6d`). Also on main behind knobs,
+  all default off: W10, a single-level shadow sampled directly
+  (`gc_tiled_sample`, `524344221`); W12a's depth-only arm, a super-tiled
+  depth surface and early depth for a pass with no colour target
+  (`44d81e41f`, under `gc_tiled_rt`); and C5, the mipmap chain staying in the
+  open kick (`gc_chain_open_kick`, `b83a1add8`, `a9653e46b`). The host
+  prediction (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") is
+  that terrain is the only scene the knob changes, by about -14 to +3 ms of
+  about 250, and shadow and refract by 0 ms. Their cause is the CPU depth
+  resolve of the 1600x1200 depth texture, which W4 and W5 do not touch
+  (`gc-shadow-refract-cause.md`). Session A on the Armadillo-X2 (same SoC and
+  GPU, not the stage-2 board), both arms at `origin/main` `5ebda616`:
+  `gc_tiled_rt` on differs from off by under 0.1 ms a frame in every scene
+  (terrain 153.335 off, 153.261 on; shadow 33.328 and 33.327; refract 46.586
+  and 46.520), the pictures match and the knob-on HDMI pictures look right.
+  It is not green for W6: no run ends `verdict=done` and gl_test 3, 44 and
+  169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
+  knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
+  W7-W9 (tile status and fast clear, which wait for the tile-status probe with
+  the MMU off), and W11 (a tiled mipmap chain, `gc_tiled_chain`, not on main:
+  only its pure pieces, `71f861def`, are). The X2 figures are development
+  measurements, not RESULTS.md rows.
 - AM62P display: a camera look at the panel for torn frames in a light
   scene, the line-buffer read-ahead question, and whether to wire
   `am62p_dss_wait_vsync` as `wait_vblank` (`docs/notes/am62p-flip-latch.md`).
