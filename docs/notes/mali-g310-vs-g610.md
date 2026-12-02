@@ -625,6 +625,35 @@ Data: `tools/mali/g310_equiv3/verdicts.txt` (one line per reference with its
 verdict), `counts.tsv` (the table above) and `run.sh` (the rerun, about 8
 minutes with the shim built; needs `CONNECTED_DEPS_DIR`).
 
+## Fourth extension: intvalvs, fsunires and the last texmiscres references
+
+Tip `5de1f2168` (main at the rerun; nothing in `tools/mali/testdata` changed between the earlier run's tip `758a4bb0a` and it for these prefixes). The references added since the third extension's tip
+`92eb6974` are the `intvalvs` (20), `fsunires` (19) and four more `texmiscres`
+(`fcm_rnd_exp_int_lanes`, `tk_allf_proj_atan`, `tk_rnd_bias_sum_dead_cubes`,
+`tk_rnd_proj_sub_int`; they came in with `92eb69749` itself, after the third
+extension's 27). Same method: `tools/mali/g310_check.sh --since 92eb69749^`
+on Mesa 26.2.1's unmodified drm-shim. Nothing in `tools/mali/testdata`
+changed.
+
+| Prefix (`deqp_<prefix>_*`) | Compared | Equal | Skipped |
+| --- | --- | --- | --- |
+| intvalvs | 17 | 17 | 3 |
+| fsunires | 19 | 19 | 0 |
+| texmiscres (the four) | 4 | 4 | 0 |
+| **Total** | **40** | **40** | **3** |
+
+`40 identical, 0 differ, 3 skipped`. The three skipped are
+`deqp_intvalvs_tex_ais8`, `_nsa9` and `_sia6`: they bind struct-member
+samplers, which the tree's `gl_ref.py` cannot draw (`NO-OPTION-SET`, no option
+set reproduces the reference). `docs/notes/mali-intvalvs-lowering.md` section
+3.2 records that they were drawn with a scratch copy of `gl_ref.py` and are
+identical on the G310 too; this run did not redo that. So 40 of 40 drawable
+references are equal and no difference needs explaining. Not covered:
+references added after `758a4bb0a`.
+
+Data: `tools/mali/g310_equiv4/verdicts.txt`, `counts.tsv` and `run.sh` (the
+rerun; needs `CONNECTED_DEPS_DIR`).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
