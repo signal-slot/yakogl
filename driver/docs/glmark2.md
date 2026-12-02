@@ -310,14 +310,16 @@ the A55 (the image's lifetime is 1200 s, `boards/verdin_imx95_mimx9596_a55.conf`
 `board.sh` has no end regex for imx95 images (its `END_RE_DEFAULT` is empty),
 so `BOARD_END_RE` matches the sample's two verdict lines, `glmark2: score N: `
 and `glmark2: FAIL rc=`. **These board.sh settings have not been exercised on
-the iMX95**: the first run (2026-11-28) was started by hand from the U-Boot
-prompt (`ext4load mmc 0:2` and `go`). The GPU carve-out
+the iMX95**: the runs (2026-11-28 and the rerun at main `e9ba85af`) were
+started by hand from the U-Boot prompt or through U-Boot's one-shot hook
+`yako_once` (`ext4load mmc 0:2` and `go`). The GPU carve-out
 (`CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=109674496`) peaked at 22,172 KiB of
 107,104 KiB, so about 80 MiB of it is unused; the libc heap's peak was not
 measured. On Mali the default list's terrain is refused at glCompileShader
 and then crashes the image (a NULL data abort in `Mesh::render_vbo`), so a
-full-list run ends in a WDOG3 reset, not in an end line; the 46 recorded in
-`tools/cts/RESULTS.md` is from a list without terrain (`CONFIG_GLMARK2_ARGS`).
+full-list run ends in a WDOG3 reset, not in an end line; the 45 recorded in
+`tools/cts/RESULTS.md` (main `e9ba85af`; 46 at `92344e4d`) is from a list
+without terrain (`CONFIG_GLMARK2_ARGS`).
 
 The common set's GM image is built from the checkout's HEAD by the stage
 script, with `GLMARK2_SRC` naming the pinned upstream checkout (the build
