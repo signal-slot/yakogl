@@ -481,10 +481,8 @@ impl<'s> Pass<'_, '_, 's> {
                         self.kept(else_, kept, depth + 1);
                     }
                 },
-                IrNode::Loop { body } => {
-                    if self.verdict.get(r.first as usize + j) != Some(&DROP) {
-                        self.kept(body, kept, depth + 1)
-                    }
+                IrNode::Loop { body } if self.verdict.get(r.first as usize + j) != Some(&DROP) => {
+                    self.kept(body, kept, depth + 1)
                 }
                 _ => {}
             }
