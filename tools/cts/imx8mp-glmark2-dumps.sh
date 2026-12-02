@@ -392,7 +392,9 @@ cmd_run() {
         r=$(ls -d "$rec"/*-"$rn"-* 2> /dev/null | tail -1)
         if [ "$brc" != 0 ]; then
             # only this run's own record, and only the one failure named above
-            if [ -n "$r" ] && ! grep -Fxq -- "$r" <<< "$before" && console_return "$r"; then
+            if [ -n "$r" ] && ! grep -Fxq -- "$r" <<< "$before" && [ "$brc" = 4 ] && dump_cost_fail "$r"; then
+                echo "$l: board.sh exited 4 (verdict failed): the only failure is the dump image's own score-0 FAIL (the dump's cost); the console shows 'scenes ran, 0 failed' and 'GPU resets 0': the dump is decoded" >&2
+            elif [ -n "$r" ] && ! grep -Fxq -- "$r" <<< "$before" && console_return "$r"; then
                 echo "$l: board.sh exited $brc (ssh did not return); the console shows the image's reset and Linux's login prompt after it: the record is taken (IMX8MP_DUMP_X2_CONSOLE_RETURN=1)" >&2
             else
                 echo "$l: board run failed" >&2; rc=1; continue
@@ -450,6 +452,27 @@ cmd_take() {
     grep -q '^back=1$' "$r/meta.txt" || console_return "$r" ||
         die "take: neither back=1 nor a console return (IMX8MP_DUMP_X2_CONSOLE_RETURN=1: jump=ok, rc_cycle=5, the image's reset and then Linux's login prompt on the console): the run failed, rerun it"
     after_run "$r" "$l" "$arg" "$c" "$img"
+}
+
+# dump_cost_fail RECORD: board.sh's exit 4 (verdict=failed) of a run whose ssh
+# came back (back=1) is only the dump's cost: a frame-dump image always prints
+# "glmark2 Score: 0" and "glmark2: FAIL rc=-5" because its 167 s dump is inside
+# the frame time. True when the console has that Score 0 and that FAIL, the
+# image's own "glmark2: score 0: N scenes ran, 0 failed" (N >= 1) and "GPU
+# resets 0", and no other FAIL (the dump rows are not read) or ZEPHYR FATAL.
+# Not a verdict on the pictures: the dump's own crcs still decide in decode_live.
+dump_cost_fail() {
+    local m=$1/meta.txt f=$1/console.txt
+    grep -q '^back=1$' "$m" 2> /dev/null && [ -s "$f" ] || return 1
+    LC_ALL=C tr -d '\000\r' < "$f" | LC_ALL=C awk '
+        { sub(/^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] /, "") }
+        /^glmark2-fb: / { next }
+        /glmark2 Score: 0 *$/ { sc = 1 }
+        /^glmark2: FAIL rc=-5$/ { fl = 1; next }
+        /^glmark2: score 0: [1-9][0-9]* scenes ran, 0 failed/ { ran = 1 }
+        /GPU resets 0,/ { res = 1 }
+        /FAIL|ZEPHYR FATAL/ { other = 1 }
+        END { exit !(sc && fl && ran && res && !other) }'
 }
 
 # console_return RECORD: IMX8MP_DUMP_X2_CONSOLE_RETURN=1 and RECORD is an x2
@@ -585,6 +608,27 @@ PY
     [ -s "$d/20261128-1300-gm05-texture-0123abcd/gm05-texture.png" ] || { echo "self-test: the whole scene of a damaged set has no PNG" >&2; rc=1; }
     [ ! -e "$d/20261128-1300-gm23-terrain-0123abcd/gm23-terrain.png" ] && [ -s "$d/20261128-1300-gm23-terrain-0123abcd/gm23-terrain.damaged.png" ] ||
         { echo "self-test: the damaged scene of a set keeps a PNG under its name" >&2; rc=1; }
+    # dump_cost_fail: the dump's own score-0 FAIL only, with back=1
+    local f1=$d/dcf ok_l
+    mkdir "$f1"
+    printf 'board=x2\nback=1\n' > "$f1/meta.txt"
+    ok_l=$'glmark2-fb: 0 0000 AAAA\n                                  glmark2 Score: 0 \nglmark2: score 0: 1 scenes ran, 0 failed, 0 unsupported (33 list entries)\nglmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 0\nglmark2: FAIL rc=-5'
+    dcf_case() { # NAME EXPECT(0|1) CONSOLE [META]
+        mkdir -p "$f1"; printf '%s\n' "$3" | awk '{ printf "12:00:%02d %s\r\n", NR % 60, $0 }' > "$f1/console.txt"
+        printf '%s' "${4-board=x2
+back=1
+}" > "$f1/meta.txt"
+        dump_cost_fail "$f1"; [ $? -eq "$2" ] || { echo "self-test: dump_cost_fail $1" >&2; rc=1; }
+    }
+    dcf_case "refuses the dump-cost FAIL" 0 "$ok_l"
+    dcf_case "accepts a FAIL where ssh did not return" 1 "$ok_l" $'board=x2\njump=ok\nrc_cycle=5\n'
+    dcf_case "accepts a failed scene" 1 "${ok_l//0 failed/1 failed}"
+    dcf_case "accepts GPU resets 1" 1 "${ok_l//resets 0/resets 1}"
+    dcf_case "accepts another rc" 1 "${ok_l//rc=-5/rc=-1}"
+    dcf_case "accepts a console without scenes ran" 1 "${ok_l//1 scenes ran/0 scenes ran}"
+    dcf_case "accepts a second FAIL line" 1 "$ok_l"$'\ngl_test: FAILED (rc=1)'
+    dcf_case "accepts a fatal error" 1 "$ok_l"$'\nZEPHYR FATAL ERROR 4'
+    dcf_case "accepts a nonzero score" 1 "${ok_l//Score: 0/Score: 12}"
     # console_return: only x2, only the opt-in, only jump=ok + rc_cycle=5 without back=1, only reset then login
     (BTARGET=x2; CONSRET=1; console_return "$s1") || { echo "self-test: console_return refuses the reset-then-login record" >&2; rc=1; }
     (BTARGET=x2; CONSRET=0; console_return "$s1") && { echo "self-test: console_return without the opt-in" >&2; rc=1; }
