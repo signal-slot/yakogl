@@ -3581,6 +3581,92 @@ fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) -> Result<boo
     }
 }
 
+/// The attribute lane a built-in's fp32 kernel `v` (`sin cos log2 exp2`)
+/// reads: its load and its lane. None for any other value.
+fn vs_kernel_lane(vs: &Nir<'_>, v: Val) -> Option<(Alu, u16, u8)> {
+    match vs_alu_of(vs, v) {
+        Some((op @ (Alu::Fsin | Alu::Fcos | Alu::Flog2 | Alu::Fexp2), [Val::Lane(n, c), ..]))
+            if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) =>
+        {
+            Some((op, n, c))
+        }
+        _ => None,
+    }
+}
+
+/// The order in which a mediump kernel `a` of the operand lanes `x` runs
+/// its lanes: Mesa scalarises the vector's kernel, and `nir_opt_vectorize`
+/// joins the narrowings of two results whose operands are the two lanes of
+/// one aligned pair of the attribute's load, so the kernels run group by
+/// group, a group where its first lane stands
+/// (deqp_arithres_vswide_cos_vec4, `cos(a_in0.yzwx)`: the kernels of x and
+/// w, lanes y and x of the load, one `V2F32_TO_V2F16`, then those of y and
+/// z; vswide_sin_vec3, `sin(a_in0.zxy)`: x alone, then y and z). Lane
+/// order for any other operation and for one or two lanes.
+fn vs_kernel_groups(vs: &Nir<'_>, a: AluOp, x: &[Val; 4], lanes: usize) -> [usize; 4] {
+    let mut ord = [0, 1, 2, 3];
+    if !matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2) || lanes < 3 {
+        return ord;
+    }
+    let key = |i: usize| match x[i] {
+        Val::Lane(n, c) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) => {
+            Some((n, c / 2))
+        }
+        _ => None,
+    };
+    let mut n = 0;
+    let mut done = [false; 4];
+    for i in 0..lanes {
+        if done[i] {
+            continue;
+        }
+        (ord[n], done[i]) = (i, true);
+        n += 1;
+        for j in i + 1..lanes {
+            if !done[j] && key(i).is_some() && key(j) == key(i) && x[j] != x[i] {
+                (ord[n], done[j]) = (j, true);
+                n += 1;
+            }
+        }
+    }
+    ord
+}
+
+/// The narrowings a mediump local's assignment makes of the kernels' results
+/// `x` (`width` lanes, [`vs_stored_sum`]) when the vector has three lanes
+/// or four: one two-lane `f2f16` for two results of one operation whose
+/// operands are the lanes of one aligned pair of an attribute's load
+/// ([`vs_kernel_groups`]: `V2F32_TO_V2F16 r0, r1^, r0^`, the vector's
+/// earlier lane first), each lane the node's lane; any other lane is left
+/// to [`vs_narrow_assigned`]. `done` marks the lanes narrowed here.
+fn vs_narrow_kernels(vs: &mut Nir<'_>, x: &mut [Val; 4], width: usize, done: &mut [bool; 4]) -> Result<(), MaliError> {
+    let u = Val::Undef;
+    let distinct = (0..width).filter(|&i| vs_kernel_lane(vs, x[i]).is_some() && !x[..i].contains(&x[i])).count();
+    if distinct < 3 {
+        return Ok(());
+    }
+    for i in 0..width {
+        let Some((op, n, c)) = vs_kernel_lane(vs, x[i]).filter(|_| !done[i]) else { continue };
+        let mate = (i + 1..width).find(|&j| !done[j] && vs_kernel_lane(vs, x[j]) == Some((op, n, c ^ 1)));
+        if let Some(j) = mate {
+            /* after the pair's second kernel */
+            let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src: [x[i], x[j], u], bits: 16, width: 2 };
+            let at = |v: Val| match v {
+                Val::Lane(n, _) => vs.order[..vs.len].iter().position(|&o| o == n),
+                _ => None,
+            };
+            let f = match (vs.nodes[..vs.n].iter().position(|y| *y == nd), at(x[i]).max(at(x[j]))) {
+                (Some(f), _) => f as u16,
+                (None, Some(k)) if k + 1 < vs.len => vs.insert_before(k + 1, nd)?,
+                _ => vs.push_node(nd)?,
+            };
+            (x[i], x[j]) = (Val::Lane(f, 0), Val::Lane(f, 1));
+            (done[i], done[j]) = (true, true);
+        }
+    }
+    Ok(())
+}
+
 /// A two-lane 16-bit node, CSE'd (`nir_opt_cse`).
 fn vs_node16(vs: &mut Nir<'_>, op: Alu, src: [Val; 3]) -> Result<u16, MaliError> {
     let nd = NirNode { kind: Kind::Alu(op), src, bits: 16, width: 2 };
@@ -3718,6 +3804,14 @@ fn vs_alu16(
     for k in 0..2 {
         for i in 0..width {
             x[k][i] = lane(w, s[k], i);
+        }
+        /* a vec3's or vec4's kernels: narrowed in pairs first */
+        let mut paired = [false; 4];
+        if (0..width).all(|i| matches!(x[k][i], Val::Const(_)) || vs_stored_sum(vs, m, s[k], x[k][i]).unwrap_or(false))
+        {
+            vs_narrow_kernels(vs, &mut x[k], width, &mut paired)?;
+        }
+        for i in (0..width).filter(|&i| !paired[i]) {
             /* the `f2f16` right after the sum ([`vs_narrow_stored`]); of
              * a built-in's result (`max`, `ceil`, a kernel: arith step 2)
              * the vector's conversion after every lane's operation, where
@@ -9685,7 +9779,11 @@ fn walk<'s>(
                     }
                     None => width,
                 };
-                for (l, o) in out.iter_mut().enumerate().take(lanes) {
+                /* a mediump kernel of a vec3 or vec4 runs lane by lane in
+                 * Mesa's narrowing groups ([`vs_kernel_groups`]) */
+                let ord = if medium { vs_kernel_groups(&vs, a, &xs[0], lanes) } else { [0, 1, 2, 3] };
+                for &l in ord.iter().take(lanes) {
+                    let o = &mut out[l];
                     let x = |k: usize| xs[k][l];
                     /* a lane past an operand's: the front end gives a
                      * built-in or a `++` of a narrower local the width of
@@ -9734,11 +9832,14 @@ fn walk<'s>(
                         }
                         let pow = matches!(vs_alu_of(&vs, x(0)), Some((Alu::Fmul, [p, q, _]))
                             if vs.is_alu(p, Alu::Flog2) || vs.is_alu(q, Alu::Flog2));
-                        /* a mediump kernel of more lanes than Mesa's words
-                         * were compared for: `sin`, `cos` of a vec3 or
-                         * vec4, `exp2`, `log2` of a vec4 come in another
-                         * lane order (drawn with the drm-shim, not
-                         * committed): refused, not guessed */
+                        /* a mediump kernel of a vec3 or a vec4 (`sin`,
+                         * `cos` of three lanes or four, `exp2`, `log2` of
+                         * four): compared with Mesa's words for the lanes
+                         * of one attribute's load, which run in its
+                         * narrowing groups ([`vs_kernel_groups`],
+                         * deqp_arithres_vswide_*). Any other operand of
+                         * that many lanes has no reference: refused, not
+                         * guessed */
                         /* (a scalar's operand is one lane in every lane) */
                         let n =
                             (0..lanes).filter(|&i| xs[0][i] != Val::Undef && !xs[0][..i].contains(&xs[0][i])).count();
@@ -9747,7 +9848,22 @@ fn walk<'s>(
                             AluOp::Fexp2 | AluOp::Flog2 => n > 3 && !pow,
                             _ => false,
                         };
-                        if wide {
+                        let load = |v: Val| match v {
+                            Val::Lane(n, _)
+                                if matches!(
+                                    vs.nodes[n as usize],
+                                    NirNode { kind: Kind::Input { .. }, bits: 32, .. }
+                                ) =>
+                            {
+                                Some(n)
+                            }
+                            _ => None,
+                        };
+                        if wide
+                            && !(0..lanes)
+                                .filter(|&i| xs[0][i] != Val::Undef)
+                                .all(|i| load(xs[0][i]).is_some() && load(xs[0][i]) == load(xs[0][0]))
+                        {
                             return Err(MaliError::Arithmetic);
                         }
                         if matches!(a, AluOp::Fsin | AluOp::Fcos | AluOp::Flog2 | AluOp::Fexp2)

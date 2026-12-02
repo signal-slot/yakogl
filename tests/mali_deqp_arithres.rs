@@ -52,6 +52,15 @@ const LOWERED: &[&str] = &[
      * the non-zero ones (nir.rs `vs_reduce`) */
     "vsmixz_random77",
     "vsmixz_struct_ivec4",
+    /* plan #387 mali-train-5b, step AR-AR2: a mediump `sin`, `cos` of a
+     * vec3 or vec4 and `exp2`, `log2` of a vec4 of one attribute's lanes,
+     * the kernels in Mesa's narrowing groups (nir.rs `vs_kernel_groups`,
+     * `vs_narrow_kernels`) */
+    "vswide_cos_vec4",
+    "vswide_exp2_vec4",
+    "vswide_log2_vec4",
+    "vswide_sin_vec3",
+    "vswide_sin_vec4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -64,11 +73,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("matdiv_hp_mat3_float", ARITH),
     ("matdiv_hp_mat3_mat3", ARITH),
     ("vsfne_mediump_vec2", ARITH),
-    ("vswide_cos_vec4", ARITH),
-    ("vswide_exp2_vec4", ARITH),
-    ("vswide_log2_vec4", ARITH),
-    ("vswide_sin_vec3", ARITH),
-    ("vswide_sin_vec4", ARITH),
     ("vswide_tan_vec3", ARITH),
 ];
 
@@ -197,21 +201,18 @@ fn vsmixz_struct_ivec4() {
 
 /// vertex `cos` of a mediump `vec4`: four fp32 kernels, the lanes narrowed in pairs.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vswide_cos_vec4() {
     mali_ref::assert_matches("deqp_arithres_vswide_cos_vec4");
 }
 
 /// vertex `exp2` of a mediump `vec4` (`a_in0` whole): four `FMA_RSCALE`/`F32_TO_S32`/`FEXP` kernels.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vswide_exp2_vec4() {
     mali_ref::assert_matches("deqp_arithres_vswide_exp2_vec4");
 }
 
 /// vertex `log2` of a mediump `vec4`: four `log2` kernels.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vswide_log2_vec4() {
     mali_ref::assert_matches("deqp_arithres_vswide_log2_vec4");
 }
@@ -219,14 +220,12 @@ fn vswide_log2_vec4() {
 /// vertex `sin` of a mediump `vec3` (`a_in0.zxy`): kernels in the swizzle's order, the
 /// bias word moved to a register (`MOV.i32`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vswide_sin_vec3() {
     mali_ref::assert_matches("deqp_arithres_vswide_sin_vec3");
 }
 
 /// vertex `sin` of a mediump `vec4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vswide_sin_vec4() {
     mali_ref::assert_matches("deqp_arithres_vswide_sin_vec4");
 }
