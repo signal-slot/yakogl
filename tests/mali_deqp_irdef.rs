@@ -11,7 +11,7 @@
 //!
 //! | group | cause | cases | references here |
 //! |---|---|--:|---|
-//! | R1 | an unread lane paired in the mediump lane tree (`lane_tree`, `split_lanes`, `vectorise`) | 20 | `mat4_mat4`, `mat4_addassign`, `mat4_preinc`, `mat4_postdec`, `mat4_float_lowp` |
+//! | R1 | an unread lane paired in the mediump lane tree (`lane_tree`, `split_lanes`, `vectorise`) | 20 | `mat4_mat4`, `mat4_addassign`, `mat4_preinc` (byte-equal since plan #387 mali-train-5a), `mat4_postdec`, `mat4_float_lowp` |
 //! | R2 | a compact `mat3` load never emitted before the node walk reads it (`select_highp`, `src32`) | 18 | `mat3_vertex`, `mat3_combine`, `mat3_linkage`, `mat3_datatypes` |
 //! | R3 | the colour lanes not refreshed after `vectorize16` (`select_highp`) | 2 | `not_bvec3`, `not_bvec4` |
 //! | R4 | an int uniform pair under `fneg` has no value (`operand`) | 2 | none new: `deqp_irindex2_op_val` |
@@ -40,7 +40,16 @@ mod mali_ref;
 /// The references a fix made byte-equal, without the `deqp_irdef_` prefix.
 /// R3 since plan #402's fix-irindex: `select_highp` reads the colour's lanes
 /// again where `vectorize16` moved them to their pair's halves.
-const LOWERED: &[&str] = &["not_bvec3", "not_bvec4"];
+const LOWERED: &[&str] = &[
+    "not_bvec3",
+    "not_bvec4",
+    /* R1 since plan #387 mali-train-5a, step IR-R1: a sum's lanes pair only on
+     * one aligned pair of each vector they read, an unread lane's partner is
+     * one lane (nir_fs.rs `vector_mates`) */
+    "mat4_addassign",
+    "mat4_mat4",
+    "mat4_preinc",
+];
 
 /// The references that compile with other words than Mesa's (hazards). R2
 /// since plan #402's fix-irindex: the second compact `mat3` load stands
@@ -48,19 +57,14 @@ const LOWERED: &[&str] = &["not_bvec3", "not_bvec4"];
 /// Mesa converts each load's lanes apart.
 const DIFFERS: &[&str] = &["mat3_combine", "mat3_datatypes", "mat3_linkage", "mat3_vertex"];
 
-/// R1 past its defect since plan #402's fix-irindex (a lane no root reads is
-/// no pair's lane: nir_fs.rs `split_lanes`, `vectorise`'s `Leaf::Splat`):
-/// the column sums' operand forms, which no reference draws.
+/// R1's two left after plan #387 mali-train-5a (step IR-R1): `mat4_postdec`
+/// (the sums of `tmpValue--`'s two matrices) and `mat4_float_lowp` (a sum of
+/// two varyings' lanes with an unread lane: the vertex stage's words are
+/// not Mesa's, nir_fs.rs `vector_mates`), the operand text as before.
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("mat4_addassign", FS_OPERAND),
-    ("mat4_float_lowp", FS_OPERAND),
-    ("mat4_mat4", FS_OPERAND),
-    ("mat4_postdec", FS_OPERAND),
-    ("mat4_preinc", FS_OPERAND),
-];
+const REFUSED: &[(&str, &str)] = &[("mat4_float_lowp", FS_OPERAND), ("mat4_postdec", FS_OPERAND)];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -114,21 +118,18 @@ fn mat3_datatypes() {
 /// R1: `v_mat4 + u_in1`, a mediump `mat4` varying and uniform, the column swizzle sum
 /// (`matrix.add.dynamic_mediump_mat4_mat4_fragment`).
 #[test]
-#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_mat4() {
     mali_ref::assert_matches("deqp_irdef_mat4_mat4");
 }
 
 /// R1: `res = v_mat4; res += u_in1;` (`matrix.add_assign.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_addassign() {
     mali_ref::assert_matches("deqp_irdef_mat4_addassign");
 }
 
 /// R1: `res = ++tmpValue`, both summed into the colour (`matrix.pre_increment.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
 fn mat4_preinc() {
     mali_ref::assert_matches("deqp_irdef_mat4_preinc");
 }

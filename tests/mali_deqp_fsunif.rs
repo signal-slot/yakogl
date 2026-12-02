@@ -60,12 +60,14 @@ const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, 
 /// `arr_bvec4`, `arr_ivec4`, `struct_int_ivec4`, the int and bool arrays'
 /// words laid out by `UboLayout::fs16` and the product of their compares
 /// one `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
-/// `Fs::bool_product`).
-const MATCHED: &[&str] = &["arr_bvec4", "arr_ivec4", "highp_mat4_add_float", "struct_basic", "struct_int_ivec4"];
+/// `Fs::bool_product`); `mat4_add_float`, the column sums of a uniform
+/// `mat4` plus a uniform float read through swizzles (plan #387
+/// mali-train-5a, step IR-R1, nir_fs.rs `vector_mates`).
+const MATCHED: &[&str] =
+    &["arr_bvec4", "arr_ivec4", "highp_mat4_add_float", "mat4_add_float", "struct_basic", "struct_int_ivec4"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] =
-    &[("arr_mat4", COLOUR_LANE), ("mat4_add_float", FS_UNIFORM), ("mat2_mul_mat2", FS_UNIFORM)];
+const REFUSED: &[(&str, &str)] = &[("arr_mat4", COLOUR_LANE), ("mat2_mul_mat2", FS_UNIFORM)];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -140,7 +142,6 @@ fn struct_int_ivec4() {
 /// `.xyz`, `.yzw`, `.zwx`, `.wxy` reads a word whole (`u2.w0`), one half
 /// twice (`u3.w0.h11`, `u2.w1.h00`) or the halves apart in two `FADD.v2f16`.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a mat4's halves across its fp16 pairs, nir_fs.rs:10089)"]
 fn mat4_add_float() {
     mali_ref::assert_matches("deqp_fsunif_mat4_add_float");
 }
