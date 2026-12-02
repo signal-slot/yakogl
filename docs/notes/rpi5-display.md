@@ -152,15 +152,29 @@ ran. The three probes below are proposals, named as they would sit under
 | `rpi5_scanout32` (stage 2) | builds the XRGB8888 plane, takes the firmware's list start from `LPTRS.HEADE` and places it at or above word 32 clear of the firmware span (`swap_check.h:89`, `verdicts.sh:257`), swaps channel 0's pointer at vblank, alternates two buffers, then restores the firmware's list | `u3 snapshot: … heade=<n> words=<n> …`, `u3 dlist: placed word <n> len <n>`, `u3 plane: addr=… fmt=XRGB8888`, `FRCNT` per swap, `u3 restore: PASS` | the list names our buffer, `FRCNT` advances through each swap, the firmware's list is restored byte-equal at the end, the watchdog returns the board |
 | `rpi5_gl_scanout` (after the GL probes) | renders with the 7.1 job (the `rpi5_triangle` path) into a render target, converts or copies it into the plane, reads it back | `rpi5_gl_scanout: 4096 px, 0 wrong` and the plane readback line | the plane holds the rendered image byte-equal |
 
-Observation. The Pi 5 has **no display-observation device**: the farm lists no
-HDMI capture target for it as a resource a session can lease, and the board's
-HDMI0 capture device cannot be read by a probe (`dd:412-434`). So no check
-needs a camera, and none is claimed. Verification is by registers and bytes:
-the list names the buffer, `FRCNT` advances, the pixel valve and HDMI enable
-bits are set, and every byte reads back as written through the CPU mapping
-(`dd:412-434`). A frame from a capture device or a monitor, if someone with
-access takes one, is a confirmation, never the proof (`dd:430-434`). The Linux
-side, under ssh before the Zephyr run, supplies the references
+Observation. Since 2026-11 the farm has `target:rpi5-display`, a NanoKVM on
+the Pi 5's HDMI output (screenshots at 1920x1080; lease it with `target:rpi5`
+when a session must see the picture). What it lets a session check, and what
+it does not:
+
+- It can show that **something scans out**: the firmware's picture before the
+  Zephyr run, a changed picture after hand-over (stage 2's pattern, text rows
+  or the GL triangle), and that the picture returns after the restore. It
+  also shows a black screen or a sink that lost sync, which no register read
+  says (`dd:430-434`).
+- It cannot prove byte equality (a screenshot is scaled, compressed and taken
+  at one instant) nor a torn or one-frame-late swap (Q4's limit). So it is a
+  confirmation, never the proof; registers and byte read-backs stay the
+  verdict (`dd:412-434`), and the capture is attached to the record.
+- Procedure: take a screenshot while Linux runs (reference), lease the
+  capture beside `target:rpi5` for the tryboot run, take one while the image
+  holds its pattern (after the `u3 plane:` line, before the watchdog), and
+  one after the return to Linux. No address of the KVM goes in a file. The
+  serial console (`target:rpi5-console`) is for observing or recovering only.
+- A sink on HDMI0 is what Q6's with-sink half needs; the capture device is the
+  sink, so a no-sink boot cannot be run through it.
+
+The Linux side, under ssh before the Zephyr run, supplies the references
 (`dd:363-376`).
 
 ## 4. Open questions only the board can answer
@@ -385,3 +399,35 @@ side, under ssh before the Zephyr run, supplies the references
 10. **P12/P13 interaction.** Whether the CTS stages need the screen at all:
     a headless `gl_test` does not, so P11 is not on the critical path of
     `board71` (`pre:614`: "may be a separate item after the CTS").
+
+## 5. P11's items, in order
+
+One order answers U3 (`pre:572`) and ends with a GL frame on the screen. The
+detail of the last four is in `docs/notes/rpi5-gl-scanout.md:447-486`
+(items G1-G5); the first rows are what the board already answered above.
+
+1. **Hand-over and plane adopt** (done): `rpi5_display`, `rpi5_mbox`,
+   `rpi5_scanout16`, `rpi5_dispregs` (Q1, Q2 plane half, Q5, Q6 with-sink).
+   Decision: take over the firmware's mode (section 2, option (i)).
+2. **Own list and vblank swap, 32 bpp** (done): `rpi5_scanout32`, Q2 list
+   half and Q4 `yes` (2026-11-27). Registers say it; a `target:rpi5-display`
+   screenshot is a confirmation to add on the next session, not a new probe.
+3. **G1, XBGR8888 plane format** (host, merged as g1-xbgr). Needs nothing.
+4. **G2, probe skeleton `rpi5_gl_scanout`**: two buffers, `gpu_map`, one 7.1
+   render into buffer A, read-back lines, no swap. Needs P9 (the 7.1 table
+   drawing on the board, plan #384's `board71`).
+5. **G3, frame loop**: render into the plane's buffer, swap at vblank, restore.
+   Needs G1 and G2.
+6. **G4, board session** on `target:rpi5` with `target:rpi5-console` (observe
+   only) and, new, `target:rpi5-display` for the three screenshots of
+   section 3. Verdict: byte-equal read-back, `FRCNT` through each swap,
+   `u3 restore: PASS`; the screenshot is attached.
+7. **G5, records**: probe README, the U3 row of `pre:575`, RESULTS.md and
+   STATUS.md in a commit of their own (`CLAUDE.md`, "Board results replace
+   their row").
+8. **Only if a session shows the need**: option (ii), a full mode set for a
+   boot with no sink or HDMI1 (Q6, Q9), and the 3840x2160 buffer of Q7.
+
+U3 is answered when item 6 passes: the Zephyr image shows its own GL frame
+through the firmware's HDMI0 chain and returns the board to Linux. P11 is
+not on `board71`'s path (open question 10).
