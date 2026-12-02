@@ -369,7 +369,7 @@ def judge_picture(value, ref, tol):
     black (all black where the reference is not), absent (no readback), no-reference.
     A None value is a failed readback ("absent"); judge_one_picture() tells it from a line that
     does not parse (unreadable) before it gets here.
-    crc16 is informational: it is named when it differs, never judged."""
+    crc16 is informational: it is named (equal or not), never judged."""
     if value is None:
         return "absent", "the readback failed"
     if ref is None:
@@ -389,7 +389,7 @@ def judge_picture(value, ref, tol):
         off.append("mean %d %d %d vs %d %d %d (off %d)" % (value["mean"] + ref["mean"] + (d,)))
     if off:
         return "mismatch", "; ".join(off)
-    return "match", "" if value["crc16"] == ref["crc16"] else "crc16 %s, reference %s" % (value["crc16"], ref["crc16"])
+    return "match", "crc16 %s, reference %s" % (value["crc16"], ref["crc16"])
 
 
 def judge_one_picture(pictures, info, ref, tol):
@@ -424,7 +424,7 @@ def picture_states(judged):
 
 
 def picture_lines(judged):
-    """the printed picture verdict of a GM row: a summary, then each scene that is not a match;
+    """the printed picture verdict of a GM row: a summary, then every scene (a crc-equal match too);
     nothing when the console has no picture line"""
     if judged is None:
         return []  # a console from before the picture value: nothing to say
@@ -435,8 +435,7 @@ def picture_lines(judged):
                       if k in counts))]
     for s in judged["order"]:
         state, why = judged["scenes"][s]
-        if state != "match" or why:
-            out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
+        out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
     return out
 
 
