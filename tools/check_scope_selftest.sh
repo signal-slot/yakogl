@@ -695,6 +695,128 @@ out=$(plan src/msaa_hw/gc.rs)
 expect "msaa: the GC 4x words reach es3_msaa_gc_pad" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
 out=$(plan tests/es3_msaa_mali.rs)
 expect "msaa: es3_msaa_mali reaches its msaa-fbo row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_mali.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_blit_errors.rs)
+expect "msaa: es3_msaa_gl_blit_errors reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_counts.rs)
+expect "msaa: es3_msaa_gl_counts reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_counts2.rs)
+expect "msaa: es3_msaa_gl_counts2 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_counts8.rs)
+expect "msaa: es3_msaa_gl_counts8 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_ds_formats.rs)
+expect "msaa: es3_msaa_gl_ds_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_ds_only.rs)
+expect "msaa: es3_msaa_gl_ds_only reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_invalidate.rs)
+expect "msaa: es3_msaa_gl_invalidate reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_layer.rs)
+expect "msaa: es3_msaa_gl_layer reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_mixed_size.rs)
+expect "msaa: es3_msaa_gl_mixed_size reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_off.rs)
+expect "msaa: es3_msaa_gl_off reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_order.rs)
+expect "msaa: es3_msaa_gl_order reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_rbsamples.rs)
+expect "msaa: es3_msaa_gl_rbsamples reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_readbuf.rs)
+expect "msaa: es3_msaa_gl_readbuf reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_restore.rs)
+expect "msaa: es3_msaa_gl_restore reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_scissor.rs)
+expect "msaa: es3_msaa_gl_scissor reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_shared.rs)
+expect "msaa: es3_msaa_gl_shared reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_switch.rs)
+expect "msaa: es3_msaa_gl_switch reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_off.rs)
+expect "msaa: es3_msaa_gl_off reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_clear.rs)
+expect "msaa: es3_msaa_v3d_clear reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_formats.rs)
+expect "msaa: es3_msaa_v3d_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_invalidate.rs)
+expect "msaa: es3_msaa_v3d_invalidate reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_life.rs)
+expect "msaa: es3_msaa_v3d_life reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_mrt.rs)
+expect "msaa: es3_msaa_v3d_mrt reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_order.rs)
+expect "msaa: es3_msaa_v3d_order reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_region.rs)
+expect "msaa: es3_msaa_v3d_region reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_sizes.rs)
+expect "msaa: es3_msaa_v3d_sizes reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_switch.rs)
+expect "msaa: es3_msaa_v3d_switch reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_v3d_window.rs)
+expect "msaa: es3_msaa_v3d_window reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_v3d_sizes.rs)
+expect "msaa: es3_msaa_ds_v3d_sizes reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_pvr_sizes.rs)
+expect "msaa: es3_msaa_ds_pvr_sizes reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_resolve.rs)
+expect "msaa: es3_msaa_ds_resolve reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_clear.rs)
+expect "msaa: es3_msaa_pvr_clear reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_formats.rs)
+expect "msaa: es3_msaa_pvr_formats reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_invalidate.rs)
+expect "msaa: es3_msaa_pvr_invalidate reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_life.rs)
+expect "msaa: es3_msaa_pvr_life reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_mrt.rs)
+expect "msaa: es3_msaa_pvr_mrt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_order.rs)
+expect "msaa: es3_msaa_pvr_order reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_region.rs)
+expect "msaa: es3_msaa_pvr_region reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_scissor.rs)
+expect "msaa: es3_msaa_pvr_scissor reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_sizes.rs)
+expect "msaa: es3_msaa_pvr_sizes reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_switch.rs)
+expect "msaa: es3_msaa_pvr_switch reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_pvr_window.rs)
+expect "msaa: es3_msaa_pvr_window reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_resolve.rs)
+expect "msaa: es3_msaa_ds_resolve reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_msaa_ds_resolve.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_gc_sizes.rs)
+expect "msaa: es3_msaa_ds_gc_sizes reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_clear.rs)
+expect "msaa: es3_msaa_gc_clear reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_formats.rs)
+expect "msaa: es3_msaa_gc_formats reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_invalidate.rs)
+expect "msaa: es3_msaa_gc_invalidate reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_life.rs)
+expect "msaa: es3_msaa_gc_life reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_mrt.rs)
+expect "msaa: es3_msaa_gc_mrt reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_order.rs)
+expect "msaa: es3_msaa_gc_order reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_pad.rs)
+expect "msaa: es3_msaa_gc_pad reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_region.rs)
+expect "msaa: es3_msaa_gc_region reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_switch.rs)
+expect "msaa: es3_msaa_gc_switch reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gc_window.rs)
+expect "msaa: es3_msaa_gc_window reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_ds_gc.rs)
+expect "msaa: es3_msaa_ds_gc reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_msaa_ds_gc.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_formats.rs)
+expect "msaa: es3_msaa_mali_formats reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_invalidate.rs)
+expect "msaa: es3_msaa_mali_invalidate reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_invalidate_ds.rs)
+expect "msaa: es3_msaa_mali_invalidate_ds reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_life.rs)
+expect "msaa: es3_msaa_mali_life reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_region.rs)
+expect "msaa: es3_msaa_mali_region reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
+out=$(plan tests/es3_msaa_mali_switch.rs)
+expect "msaa: es3_msaa_mali_switch reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_blitmask.rs)
 expect "msaa: es3_msaa_gl_blitmask reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_blitmask.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_clear.rs)
