@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# mp2-c6-fixtures.txt: the benign hits of acceptance c6/c8 of plan #405
+# (STM32MP257F-DK P9), read by tools/cts/mp2-c6-hits.sh.
+#
+# c6's pattern (board address, host name, UART path, USB serial):
+#   ([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|ttyUSB|ttyACM|tailnet|\.ts\.net
+# found over `git diff 9ef46e58..HEAD`. Every hit that is not a leak is a line
+# here. A hit is classified when EVERY text the pattern matches on the added
+# line fits a class whose file glob covers the file and whose regex fully
+# matches that text (anchored ^(...)$).
+#
+# Format: class <TAB> file glob <TAB> extended regex for the matched text
+# Glob: '*' and '**' both match any characters including '/'; the first class
+# that fits wins, so keep the narrow ones first. Comments start with '#'.
+#
+# The checker and this file match the pattern themselves.
+# checker-self: the pattern and the class regexes written out in this checker.
+checker-self	tools/cts/mp2-c6-*	.*
+checker-self	tools/cts/mp2_c6_*	.*
+# redact-check-fixture: mp2-log-redact-check and its selftest hold the
+# addresses, tty paths and host names they must find or reject (fixtures
+# built from RFC 5737 and example names, never a real one).
+redact-check-fixture	tools/cts/mp2-log-redact-check.sh	.*
+redact-check-fixture	tools/cts/mp2_log_redact_check_selftest.sh	.*
+# sweep-selftest-fixture: mp2_deqp_sweep_selftest.sh writes one fake leak
+# (a TEST-NET-2 address and a made-up tty) into a shard log to see the sweep's
+# redaction step refuse it.
+sweep-selftest-fixture	tools/cts/mp2_deqp_sweep_selftest.sh	198\.51\.100\.[0-9]{1,3}|/dev/tty
+# testnet-doc-addr: the runner's redaction writes the RFC 5737 documentation
+# addresses 192.0.2.n (also 198.51.100.n, 203.0.113.n) into the committed
+# logs in place of the board's own.
+testnet-doc-addr	tools/cts/log/2026-11-mp2-*	192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}
+# binutils-version: the kernel banner of ST's Linux names GNU ld 2.42.0.20240723.
+binutils-version	tools/cts/log/2026-11-mp2-*	2\.42\.0\.202
+# galcore-version: 'Galcore version 6.4.21.1.1058597' of the Vivante kernel driver.
+galcore-version	tools/cts/log/2026-11-mp2-*	6\.4\.21\.1
+# Outside the plan's paths (reported only, other plans' content). These fit
+# classes of the same kinds so the report can say what the hits are.
+# outside-redaction-fixture: redaction and verdict checkers of other boards and
+# their selftests and test data (fixtures, TEST-NET, example names).
+outside-redaction-fixture	tools/*redact*	.*
+outside-redaction-fixture	tools/*rfc2217*	.*
+outside-redaction-fixture	tools/cts/*redact*	.*
+outside-redaction-fixture	tools/cts/testdata/*	.*
+outside-redaction-fixture	tools/cts/*-selftest.sh	.*
+outside-redaction-fixture	tools/cts/glmark2-*	.*
+outside-redaction-fixture	tools/cts/imx8mp-glmark2-*	.*
+outside-redaction-fixture	tools/cts/t6-*	.*
+outside-redaction-fixture	tools/cts/mali-*	.*
+outside-redaction-fixture	tools/board_selftest.sh	.*
+outside-redaction-fixture	driver/tools/*	.*
+# outside-testnet-doc-addr: the same RFC 5737 addresses in other boards' logs
+# (192.0.2.0 stands where a BVNC was redacted as an address).
+outside-testnet-doc-addr	tools/cts/log/*	192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}
+outside-testnet-doc-addr	tools/cts/*	192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}
+# outside-version-string: dotted version, BVNC, spec section or Mesa/CTS
+# release numbers (ES 3.0 4.4.2.1, BVNC 36.53.104.796, V3D 7.1.10.2).
+outside-version-string	tests/*	[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+outside-version-string	docs/*	[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+outside-version-string	driver/rust/*	[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+outside-version-string	tools/v3d/*	[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+outside-version-string	src/*	[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}
+# outside-cts-release: 'vulkan-cts-1.4.6.2-555-g...' in the i.MX95/AM62P dEQP logs.
+outside-cts-release	tools/cts/*	1\.4\.6\.2

@@ -4510,6 +4510,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/mp2-display-record-selftest.sh" selftest_row tools/cts/mp2-display-record-selftest.sh
   step "tools   tools/cts/mp2-glmark2-tally-selftest.sh" selftest_row tools/cts/mp2-glmark2-tally-selftest.sh
   step "tools   tools/cts/mp2_capcheck_selftest.sh" selftest_row tools/cts/mp2_capcheck_selftest.sh
+  step "tools   tools/cts/mp2_c6_hits_selftest.sh" selftest_row tools/cts/mp2_c6_hits_selftest.sh
   step "tools   tools/cts/mp2_case_times_selftest.sh" selftest_row tools/cts/mp2_case_times_selftest.sh
   step "tools   tools/cts/mp2_deqp_patshards_selftest.sh" selftest_row tools/cts/mp2_deqp_patshards_selftest.sh
   step "tools   tools/cts/mp2_deqp_results_selftest.sh" selftest_row tools/cts/mp2_deqp_results_selftest.sh
