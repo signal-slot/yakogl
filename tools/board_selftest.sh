@@ -38,12 +38,13 @@
 #      rows.md, the TALLY line and the diff against the old tree runner's.
 #      And a dEQP-GLES3 table image: records built from the known CRCs of
 #      two GLES3 cases come back with those names (no crc:<hex> left).
-#    - Pi 5: the recorded gl_test console of board71's run in tools/testdata
-#      (pi5-gltest-85afd0cf.console.txt, a redacted excerpt) through the
+#    - Pi 5: the recorded gl_test console of board71b's run in tools/testdata
+#      (pi5-gltest-49dea89a.console.txt, a redacted excerpt) through the
 #      verdict reader tools/cts/pi5-gltest-verdicts.sh: its --selftest (on its
 #      synthetic fixture), the six case verdicts as the board gave them (all
-#      six FAIL: the product build records no draw) and its record end line
-#      against board.sh's pi5 end regex (row N8 of docs/notes/rpi5-gate-rows.md).
+#      six PASS on the recording 7.1 library, 27 GPU jobs), its record end line
+#      against board.sh's pi5 end regex and board.sh pi5's verdict line of the
+#      run (row N8 of docs/notes/rpi5-gate-rows.md).
 # 4. The record's own status (no old runner read it): APP and PROBES records
 #    with a pass, a fail and an undefined status, and the gl_test set's CASE
 #    records (CASE_SET passed, failed and inconsistent; the earlier
@@ -2182,45 +2183,56 @@ check "pi5 gl_test record redacted: no host, UART path or address left, and the 
     eval '! grep -q "pi5-fake\|ttyFAKE5\|10\.20\.30\.40" "$d/console.txt" &&
           says pi5 "$d" "rc=0 verdict=done .*result=legacy:gl_test_record_end"'
 # the verdict reader of row N8 (tools/cts/pi5-gltest-verdicts.sh): called, its
-# parse not redone here. The console is the redacted excerpt of board71's run
-# (records/rpi5/20261127-1119-gltest71-85afd0cf, image built at 85afd0cf): the
-# build line, the one refusal, the six gl_test and record verdict lines and the
-# end line. That image's 7.1 table records nothing (table71::REF_NO_RECORDING,
-# logged once, before case 5, with the "yakogl/v3d71:" prefix the reader does
-# not read yet), so all six cases FAIL and the reader names six defects. The
-# checks pin that reading; when a later image records, its run replaces the
-# excerpt and these expectations (docs/notes/v3d71-gl-table.md section 5).
-# The --selftest keeps its synthetic fixture (tools/testdata/
-# pi5-gltest-synthetic.console.txt): the refusal-path proof of the reader.
+# parse not redone here. The console is the redacted excerpt of board71b's run
+# (records/rpi5/20261202-2103-gltest-49dea89a-17dcff80, image built at origin/main
+# 49dea89a with the recording 7.1 library; the console came from the leased
+# console's serial_read replies through board.sh's file mode): every line from
+# the Zephyr banner to the end line but the "gl_test: px" pictures. All six
+# cases PASS, the OSAL ran 27 jobs and the reader names no defect. The run's
+# meta.txt fields that board.sh's verdict reads are given back to a record
+# here, so board.sh pi5 tally gives the verdict line the run printed. The
+# earlier excerpt (85afd0cf, 2026-11-27: the product build recorded no draw, six
+# FAIL) is gone with it (docs/notes/v3d71-gl-table.md section 5). The --selftest
+# keeps its synthetic fixture (tools/testdata/pi5-gltest-synthetic.console.txt):
+# the refusal-path proof of the reader.
 # gt5_con prints no record lines, so it is no input for this reader.
 V5VERDICT="$HERE/cts/pi5-gltest-verdicts.sh"
-gt5v_console="$TD/pi5-gltest-85afd0cf.console.txt"
+gt5v_console="$TD/pi5-gltest-49dea89a.console.txt"
 gt5v_self=$("$V5VERDICT" --selftest 2>&1); gt5v_self_rc=$?
 gt5v_out=$("$V5VERDICT" "$gt5v_console" 2>"$S/pi5gt-verdicts.err"); gt5v_rc=$?
 gt5v_end=$(grep -a 'v3d_gl_test RECORD end' "$gt5v_console" | tail -1)
 gt5v_build=$(sed -n 's/^pi5-gltest-verdicts: build \([^:]*\): .*/\1/p' "$S/pi5gt-verdicts.err" | tail -1)
 check "pi5 verdict reader --selftest: the fixture accepted, the three mutants rejected (dropped case, unnamed FAIL, no record end)" \
     eval '[ "$gt5v_self_rc" = 0 ] && grep -q "fixture accepted, 3 mutants rejected" <<<"$gt5v_self" && ! grep -q "selftest: FAIL" <<<"$gt5v_self"'
-check "pi5 verdict reader on the recorded console (85afd0cf): exit 1, exactly six verdict lines, in the order 5 58 59 66 67 102" \
-    eval '[ "$gt5v_rc" = 1 ] && [ "$(grep -c . <<<"$gt5v_out")" = 6 ] &&
+check "pi5 verdict reader on the recorded console (49dea89a): exit 0, exactly six verdict lines, in the order 5 58 59 66 67 102" \
+    eval '[ "$gt5v_rc" = 0 ] && [ "$(grep -c . <<<"$gt5v_out")" = 6 ] &&
           [ "$(cut -d" " -f4 <<<"$gt5v_out" | tr "\n" " ")" = "5 58 59 66 67 102 " ]'
-check "pi5 verdict reader on the recorded console: all six cases FAIL (unnamed) as the board gave them, no PASS, no MISSING; the one refusal is the 7.1 table's no-recording line" \
-    eval 'grep -qxF "pi5 gl_test: case 5 scissor: FAIL (unnamed)" <<<"$gt5v_out" &&
-          grep -qxF "pi5 gl_test: case 58 clearscis: FAIL (unnamed)" <<<"$gt5v_out" &&
-          grep -qxF "pi5 gl_test: case 59 clearmask: FAIL (unnamed)" <<<"$gt5v_out" &&
-          grep -qxF "pi5 gl_test: case 66 clearvp: FAIL (unnamed)" <<<"$gt5v_out" &&
-          grep -qxF "pi5 gl_test: case 67 fbods: FAIL (unnamed)" <<<"$gt5v_out" &&
-          grep -qxF "pi5 gl_test: case 102 maskclear: FAIL (unnamed)" <<<"$gt5v_out" &&
-          ! grep -qE ": PASS|: MISSING" <<<"$gt5v_out" &&
-          [ "$(grep -c "draw refused:" "$gt5v_console")" = 1 ] &&
-          grep -qF "yakogl/v3d71: draw refused: V3D 7.1: the table records no draw or clear in this build" "$gt5v_console"'
-check "pi5 verdict reader: the console's 'v3d_gl_test RECORD end' line is there and its build id (85afd0cf) is the one in the reader's summary line (0 PASS, 0 refused, 6 defects)" \
-    eval '[ -n "$gt5v_end" ] && [ "$gt5v_build" = 85afd0cf ] &&
-          grep -q "^pi5-gltest-verdicts: build $gt5v_build: 0 PASS, 0 refused by name, 0 SKIP, 6 defect(s)$" "$S/pi5gt-verdicts.err"'
+check "pi5 verdict reader on the recorded console: all six cases PASS as the board gave them (59 and 67 draw, no refusal), the record's six case lines say PASS and 6 of 6" \
+    eval 'grep -qxF "pi5 gl_test: case 5 scissor: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 58 clearscis: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 59 clearmask: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 66 clearvp: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 67 fbods: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 102 maskclear: PASS" <<<"$gt5v_out" &&
+          [ "$(grep -cE "^[0-9:]{8} v3d_gl_test: case (5|58|59|66|67|102) PASS$" "$gt5v_console")" = 6 ] &&
+          grep -qE "^[0-9:]{8} v3d_gl_test: 6 of 6 cases passed " "$gt5v_console" &&
+          ! grep -q "draw refused:" "$gt5v_console"'
+check "pi5 recorded console: the OSAL ran the cases on the GPU (jobs 27 submitted, 27 completed; no failure, MMU fault or hang), so case 5's PASS answers U11 from the recording library" \
+    eval 'grep -qE "^[0-9:]{8} osal\(v3d71\): jobs 27 submitted, 27 completed \(last rc 0\); .*failed 0; MMU faults 0; .*hung: none$" "$gt5v_console" &&
+          ! grep -q "host-test only" "$gt5v_console"'
+check "pi5 verdict reader: the console's 'v3d_gl_test RECORD end' line is there and its build id (49dea89a0) is the one in the reader's summary line (6 PASS, 0 refused, 0 defects)" \
+    eval '[ -n "$gt5v_end" ] && [ "$gt5v_build" = 49dea89a0 ] &&
+          grep -q "^pi5-gltest-verdicts: build $gt5v_build: 6 PASS, 0 refused by name, 0 SKIP, 0 defect(s)$" "$S/pi5gt-verdicts.err"'
 check "board.sh pi5 END_RE_DEFAULT matches the reader's end line, plain as end_seen reads it: exactly one console line matches it, and it is that end line with the build id the reader read" \
     eval 'gt5v_re=$(grep -aE "$END_RE" <(plain "$gt5v_console")) &&
           [ "$(grep -acE "$END_RE" <(plain "$gt5v_console"))" = 1 ] &&
           [ "${gt5v_re##*build }" = "$gt5v_build" ]'
+d="$S/pi5gt-49dea89a/20261202-2103-gltest-49dea89a-17dcff80"
+mkrun "$d" board=pi5 boot=tryboot name=gltest-49dea89a probe=0 image_build=V3D_BUILD=49dea89a0 \
+    console_capture=file t_reboot=1796245419 end_seen=1 back=1 t_back=1796245794
+cp "$gt5v_console" "$d/console.txt"
+check "board.sh pi5 tally of the recorded run (console file capture): the verdict line the board run printed" \
+    eval '"$B" pi5 tally "$d" 2>&1 | grep -qxF "board.sh pi5 gltest-49dea89a rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:gl_test_record_end resets=0 record=absent back_after=375s"'
 
 echo "== 5. NanoPC-T6 runs through a fake nanopc-t6.sh (T6_RUNNER) and an ssh that answers"
 # The fake runner: what board.sh handed it into $S/t6/args, then the record
