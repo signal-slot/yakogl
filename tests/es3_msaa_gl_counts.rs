@@ -349,12 +349,11 @@ fn counts_follow_the_installed_table() {
 /// The rule of src/gl/msaa.rs, stated here from its documentation and not as
 /// a list of what the tables of today give (owner: GL core): at and above 4
 /// the list is `max` followed by every power of two from 4 below it, and a
-/// request of `max` stores `max` for a power-of-two maximum; below 4 the list
-/// and the stored count know 1 only (so a request of the maximum 2 stores 1).
-/// The ignored test below states the expected behaviour for that last case.
+/// request of `max` stores `max` for a power-of-two maximum; with `max` 2 or 3
+/// the list is `max` and 2, and a request of the maximum 2 stores 2.
 /// Whatever tables `TABLES` holds, each is checked against the rule.
 #[test]
-fn list_and_storage_follow_max_above_four_and_know_one_below() {
+fn list_and_storage_follow_max() {
     let _g = context();
     for table in TABLES {
         use_table(table);
@@ -369,8 +368,8 @@ fn list_and_storage_follow_max_above_four_and_know_one_below() {
                 assert_eq!(stored, (max, max, max as u8), "max_samples {max}: a request of the maximum");
             }
         } else {
-            assert_eq!(list, [1], "max_samples {max}");
-            assert_eq!(stored, (1, 1, 1), "max_samples {max}: a request of the maximum");
+            assert_eq!(list, [2], "max_samples {max}");
+            assert_eq!(stored, (2, 2, 2), "max_samples {max}: a request of the maximum");
         }
     }
     // A floor: the three counts this file exists for are among the tables.
@@ -382,7 +381,6 @@ fn list_and_storage_follow_max_above_four_and_know_one_below() {
 /// Expected (ES 3.0 4.4.2.1, 6.1.15): GL_SAMPLES is led by GL_MAX_SAMPLES,
 /// and every request from 1 to the maximum stores at least what was asked.
 #[test]
-#[ignore = "owner: GL core (src/gl/msaa.rs), the sample list and the stored count are 1 below max_samples 4"]
 fn list_is_led_by_the_maximum_and_storage_keeps_the_request() {
     let _g = context();
     for table in TABLES {
