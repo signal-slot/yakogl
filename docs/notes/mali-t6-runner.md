@@ -79,6 +79,7 @@ directory inside a checkout only when git ignores it.
 | `done` | after the start, `t6: deqp done: PSCI SYSTEM_RESET at N ms` (or `deqp: OK\|FAILED (rc=N)` with nothing after it but the restart) |
 | `reset` | after the start and before an end, `t6: feeding stopped at N ms ... (lifetime over\|no progress)`, `board: fatal error`, `t6: WDT0 arming FAILED`, `FATAL ERROR` / `deqp: fatal` / `deqp: exception`, or U-Boot / DDR / Linux booting again |
 | `hang` | started, but neither an end nor a reset before the capture closed or the row timeout passed |
+| `console-lost` | the board came back into Armbian after the row (`meta.txt` `back=1`, or `record.txt`'s "back in Armbian" line, and no `rc_cycle=5`), but the capture holds no end marker: it has no start (`noboot` otherwise) or stops before the end. The row finished and its console went silent (#11686). It is neither a pass nor a fail |
 | `noboot` | no line of the image at all |
 
 `seconds` is the image's uptime at the end or reset line (or the elapsed
@@ -100,7 +101,7 @@ The run exits 5.
 A complete tree ends with:
 
 ```
-t6-deqp-images: --run: console: 76 of 76 rows: done 76, reset 0, hang 0, noboot 0, not run 0 (records/nanopc-t6/console-rows.tsv)
+t6-deqp-images: --run: console: 76 of 76 rows: done 76, reset 0, hang 0, console-lost 0, noboot 0, not run 0 (records/nanopc-t6/console-rows.tsv)
 t6-deqp-images: --run: the tree is complete: every row of records/nanopc-t6/tree.txt has its record
 ```
 
@@ -121,6 +122,46 @@ does not answer). Unattended, nobody cuts the power, so check that the board
 answers over ssh before resuming. To run an incomplete row again, move its
 run directory out of the records directory first.
 
+### Rerunning the rows whose console was lost
+
+`console-lost` rows are the ones to run again; the runner has no retry of its
+own. Use a new records directory (a row with an `INDEX.txt` in the directory is
+skipped):
+
+```
+# the console-lost rows of an earlier run
+tools/cts/t6-deqp-images.sh --run --rerun-lost-of records/nanopc-t6 <table> <img-dir> records/nanopc-t6-rerun1
+# or the rows named in a file (one label per line; the first field of a line,
+# so a console-rows.tsv works; blank lines, '#' lines and the header are skipped)
+tools/cts/t6-deqp-images.sh --run --rows rows.txt <table> <img-dir> records/nanopc-t6-rerun1
+```
+
+The table is cut to those rows (its `# image` blocks, in the table's order),
+so `tree.txt`, the `console:` line and `console-rows.tsv` cover only them. A
+label that is not a row of the table, a missing file, or no `console-lost` row
+in the earlier directory is exit 2. `--dry-run` behaves as before: nothing is
+touched, no console command is started, and `board.sh --dry-run` is given only
+the listed rows. `--rows` and `--rerun-lost-of` are exclusive. Repeat with the
+rows still `console-lost` in the new directory (its `console-rows.tsv`).
+
+### Merging a rerun into the earlier run's per-case results
+
+```
+tools/cts/t6-deqp-images.sh --merge merged.tsv records/nanopc-t6 records/nanopc-t6-rerun1 [...]
+```
+
+(the work is `t6-console-row.py --merge`). It reads every run directory of
+the given directories, the earlier run first. This is the rule board-rerun-2
+applied by hand. Per row, the captures are ordered from the cleanest (`done`,
+`reset`, `hang`, `console-lost`, `noboot`; within a status, more result lines,
+then the later directory). Per case, the status comes from the cleanest
+capture that has a `deqp: <Status> <case>` line for it. A last line without a
+newline is not read, as its name may be cut. `merged.tsv` has `case status row
+capture verdict`; the summary line names the rows whose best capture still has
+no end. Cases that no capture has are not in the file; the tally counts them
+as the cases without a result, as before. The merge reads consoles, not
+`results.tsv`: turning it into the slice files is the slice tools' step.
+
 Once the tree is complete, the slice tools turn the run directories into
 `results.tsv`/`chunks.tsv` (`tools/cts/mali-deqp-run.sh` and the tally, as
 for the 2026-11-17 run). The RESULTS.md row and the STATUS.md summary are
@@ -130,12 +171,15 @@ then replaced.
 
 - `tools/cts/t6-console-row-selftest.sh` (`cts-selftest.sh` check 20d):
   synthetic consoles through `t6-console-row.py` (pass, reset, timeout,
-  noboot), then a three-row tree with no `T6_HAND` over a fake `board.sh`.
-  The rows pass, reset and never end. The row timeout stops the last row,
-  and the resume is checked.
+  noboot, lost console), then a three-row tree with no `T6_HAND` over a fake
+  `board.sh`. The rows pass, reset and never end. The row timeout stops the
+  last row, and the resume is checked. A second tree has a row with a lost
+  console (`console-lost`, counted on its own), then the rerun of the listed
+  rows (`--rows`, `--rerun-lost-of`, `--dry-run`) and the `--merge`.
 - `tools/cts/t6-deqp-run-selftest.sh` (check 20c): the console through
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
+  `--rows` and `--rerun-lost-of` cut the table, also in a dry run.
 
 ## What the first board run of the unattended runner found (2026-12-01, plan #387 board-rerun-2)
 
@@ -149,12 +193,14 @@ then replaced.
   `KEXEC_ZEPHYR` and `MMIO_RD`.
 - The adapter's link goes silent in the middle of a row (#11686); the
   capture then drops and reopens it (about 30 s), so the end of a short row
-  is lost: the verdict is `hang` or `done_lossy` though the board finished.
+  is lost: the verdict was `hang` or `done_lossy` though the board finished.
+  Since plan #387's item t6-runner-lostrows such a row is `console-lost`, and
+  the rerun and merge modes above take it from there.
   Sometimes the adapter refuses a new connection (rc 3, `REFUSED: cannot
   connect`) and the row is not started. A driver that moves such a row's run
   directory away and runs the same command again (resume) reaches a whole
   console after a few tries; `T6_UART_SILENT_S=300` made the drops rarer.
-  The runner itself does not retry.
+  The runner itself does not retry; the rows are rerun with `--rerun-lost-of`.
 - A row whose image hangs the board hard (T6S1R20, `texture.wrap.*`) is not reset by WDT0 in time; if the board does not come back
   (rc 5) nobody can cut the power from the farm.
 - Each built image directory is about 490 MB; keep only `zephyr/zephyr.bin`

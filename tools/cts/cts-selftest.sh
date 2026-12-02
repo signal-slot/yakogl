@@ -241,7 +241,7 @@ fi
 # printed), an unattended hang stopping the tree with INCOMPLETE.txt (row,
 # reason, rows left, resume command), the resume, a busy console named. Its
 # count is pinned like images-selftest's.
-T6_RUN_SELFTEST_CHECKS=25
+T6_RUN_SELFTEST_CHECKS=29
 echo
 echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
 t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
@@ -260,7 +260,7 @@ fi
 # t6-deqp-images.sh --run with no T6_HAND over a fake board.sh whose rows pass,
 # reset and never end: the row timeout stops the stuck row (rc 5, the console
 # kept, recorded incomplete), console-rows.tsv, the resume. Count pinned.
-T6_ROW_SELFTEST_CHECKS=19
+T6_ROW_SELFTEST_CHECKS=32
 echo
 echo "== 20d. t6-console-row-selftest.sh: the T6 unattended run's console parse (pass, reset, timeout)"
 t6c_out=$(bash "$HERE/t6-console-row-selftest.sh" 2>&1)

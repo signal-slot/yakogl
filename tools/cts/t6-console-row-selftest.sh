@@ -19,7 +19,10 @@
 # T6_ROW_TIMEOUT: rc 5, the fake runner gone, R3's console kept as
 # console.txt, console-row.txt hang, meta.txt rc_cycle=5, INCOMPLETE.txt
 # naming the row timeout, console-rows.tsv done/reset/hang; the resume skips
-# R3. cts-selftest.sh runs it (check 20d). No network, no board, about 15 s.
+# R3. Then a lost console (--back: the board came back, the capture has no end
+# marker: console-lost, counted on its own), the rerun of listed rows (--rows,
+# --rerun-lost-of, with --dry-run) and the merge of a rerun into the earlier
+# run's per-case results (--merge). cts-selftest.sh runs it (check 20d). No network, no board, about 15 s.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 P=$HERE/t6-console-row.py
@@ -113,8 +116,11 @@ cat > "$W/board.sh" <<'EOF'
 # $FAKE_DIR/con-<label>; the row named in FAKE_STUCK never ends (its runner
 # sleeps with the console in <rundir>/<date>-t6/uart.log, as nanopc-t6.sh
 # has it while a row runs)
+dry=0
+[ "$1" = --dry-run ] && { dry=1; shift; }
 [ "$1 $2" = "nanopc-t6 tree" ] || { echo "fake board.sh: bad args $*" >&2; exit 2; }
 table=$3 out=$4
+if [ "$dry" = 1 ]; then grep '^# image ' "$table" | sed 's/^# image \([^:]*\):.*/DRY row \1/'; exit 0; fi
 echo "T6_HAND=$T6_HAND T6_UNATTENDED=${T6_UNATTENDED:-}" > "$FAKE_DIR/env"
 mkdir -p "$out"
 awk -v dir="$TREE_IMAGE_DIR" '/^# image /{l=$3; sub(/:$/,"",l); next} /^#|^$/{next}
@@ -159,13 +165,88 @@ inc=$(cat "$R/INCOMPLETE.txt" 2>/dev/null)
 chk "INCOMPLETE.txt: stopped at R3 rc 5, the row timeout, R3 incomplete, nothing left" \
 	'grep -qF "stopped: rc 5 at R3 (rc=5): row timeout: R3 ran" <<<"$inc" && grep -qE "^  R3 $R/[0-9]{8}-[0-9]{4}-R3-[0-9a-f]{8}$" <<<"$inc" && grep -qx "left (no finished run): 0" <<<"$inc"'
 chk "console-rows.tsv: R1 done (220/3/1/0), R2 reset (612 s), R3 hang; the count line" \
-	'[ "$(tail -n +2 "$R/console-rows.tsv" | cut -f1-4 | sed "s/^\(R3	hang	\)[0-9]*/\1N/" | paste -sd" ")" = "R1	done	7	220/3/1/0 R2	reset	612	- R3	hang	N	-" ] && grep -qF "console: 3 of 3 rows: done 1, reset 1, hang 1, noboot 0, not run 0" <<<"$out"'
+	'[ "$(tail -n +2 "$R/console-rows.tsv" | cut -f1-4 | sed "s/^\(R3	hang	\)[0-9]*/\1N/" | paste -sd" ")" = "R1	done	7	220/3/1/0 R2	reset	612	- R3	hang	N	-" ] && grep -qF "console: 3 of 3 rows: done 1, reset 1, hang 1, console-lost 0, noboot 0, not run 0" <<<"$out"'
 chk "each finished row has its console.txt and console-row.txt; the reset row did not stop the tree" \
 	'for l in R1 R2; do d=$(ls -d "$R"/*-$l-*/); [ -f "$d/console.txt" ] && [ -f "$d/console-row.txt" ] || exit 1; done; [ "$(head -3 "$W/rows" | paste -sd" ")" = "R1 R2 R3" ]'
 : > "$W/rows"
 out=$(run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
 chk "the resume skips every row (R3 incomplete, its directory kept) and ends (rc $rc)" \
 	'[ $rc = 0 ] && [ ! -s "$W/rows" ] && grep -qF "R3: finished run, skipped" <<<"$out" && grep -qE "^  R3 " "$R/INCOMPLETE.txt"'
+
+# ---- a lost console: the row finished, its capture holds no end marker ----
+# the board is back (--back) with a capture that stops: console-lost, not hang;
+# without --back the same capture is a hang; a reset line stays reset
+o=$(cls --back "$C/hang.log"); o2=$(cls --back "$C/noboot.log"); o3=$(cls --back "$C/empty.log")
+chk "console-lost: --back with a started capture that has no end (status console-lost, not hang)" \
+	'[ "$o" = "L	console-lost	-	-	some case output, then nothing" ]'
+chk "console-lost: --back with no line of the image or an empty capture (the console went silent from the start)" \
+	'[ "$(cut -f2 <<<"$o2")" = console-lost ] && [ "$(cut -f2 <<<"$o3")" = console-lost ]'
+o=$(cls --back "$C/pass.log"); o2=$(cls --back "$C/reset-wdt.log"); o3=$(cls --back --elapsed 5 --timeout 60 "$C/hang.log")
+chk "--back changes neither a done nor a reset capture; a live capture before its timeout stays running" \
+	'[ "$(cut -f2 <<<"$o")" = done ] && [ "$(cut -f2 <<<"$o2")" = reset ] && [ "$(cut -f2 <<<"$o3")" = running ]'
+
+# a tree of L1 (whole), L2 (the console went silent, the board is back), L3 (whole)
+T2=$W/tree2.txt
+printf '# image L1:\ndEQP-GLES2.a.*\n# image L2:\ndEQP-GLES2.b.*\n# image L3:\ndEQP-GLES2.c.*\n' > "$T2"
+for l in L1 L2 L3; do
+	mkdir -p "$W/img/$l/zephyr"
+	printf 'image %s\n' "$l" > "$W/img/$l/zephyr/zephyr.bin"
+done
+# per-case lines: a whole capture, and the lost one's partial capture
+res() { printf 'deqp: %s %s\r\n' "$@"; }
+{ boot; res Pass dEQP-GLES2.b.one; res Fail dEQP-GLES2.b.two; } > "$C/L2-lost.log"
+{ boot; res Pass dEQP-GLES2.b.one; res Pass dEQP-GLES2.b.two; res Pass dEQP-GLES2.b.three
+  printf 'deqp: done: 3 passed, 0 failed, 0 not supported, 0 warnings, complete=1\r\nt6: deqp done: PSCI SYSTEM_RESET at 9000 ms (9 feeds)\r\n'; } > "$C/L2-whole.log"
+{ boot; res Pass dEQP-GLES2.a.one
+  printf 'deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings, complete=1\r\nt6: deqp done: PSCI SYSTEM_RESET at 5000 ms (5 feeds)\r\n'; } > "$C/L1-whole.log"
+{ boot; res Pass dEQP-GLES2.c.one
+  printf 'deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings, complete=1\r\nt6: deqp done: PSCI SYSTEM_RESET at 5000 ms (5 feeds)\r\n'; } > "$C/L3-whole.log"
+cp "$C/L1-whole.log" "$W/con-L1"; cp "$C/L2-lost.log" "$W/con-L2"; cp "$C/L3-whole.log" "$W/con-L3"
+rm -f "$W/rows"
+R1D=$W/rec-first
+out=$(run "$S" --run "$T2" "$W/img" "$R1D" 2>&1); rc=$?
+l2=$(ls -d "$R1D"/*-L2-*/ | head -1)
+chk "tree: the row whose console went silent (board back, no end marker) is console-lost, the tree goes on (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(tail -n +2 "$R1D/console-rows.tsv" | cut -f1,2 | paste -sd" ")" = "L1	done L2	console-lost L3	done" ] && [ "$(sed -n 2p "$l2/console-row.txt" | cut -f2)" = console-lost ] && [ "$(paste -sd" " "$W/rows")" = "L1 L2 L3" ]'
+chk "the console: line counts console-lost on its own (not hang, not done)" \
+	'grep -qF "console: 3 of 3 rows: done 2, reset 0, hang 0, console-lost 1, noboot 0, not run 0" <<<"$out"'
+
+# rerun of the listed rows: a file of labels (a console-rows.tsv works too), then the lost rows of the earlier dir
+cp "$C/L2-whole.log" "$W/con-L2"
+rm -f "$W/rows"
+printf '# the rows to run again\nL2\n\n' > "$W/list.txt"
+out=$(run "$S" --run --rows "$W/list.txt" "$T2" "$W/img" "$W/rec-second" 2>&1); rc=$?
+chk "--rows FILE: only the listed row runs and gets a record (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(paste -sd" " "$W/rows")" = L2 ] && [ "$(cut -f1 "$W/rec-second/tree.txt")" = L2 ] && grep -qF "console: 1 of 1 rows: done 1," <<<"$out"'
+rm -f "$W/rows"; cp "$C/L2-lost.log" "$W/con-L2"
+out=$(run "$S" --run --rerun-lost-of "$R1D" "$T2" "$W/img" "$W/rec-third" 2>&1); rc=$?
+chk "--rerun-lost-of DIR: the console-lost rows of the earlier records dir, no other (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(paste -sd" " "$W/rows")" = L2 ] && grep -qF "console: 1 of 1 rows: done 0, reset 0, hang 0, console-lost 1," <<<"$out"'
+: > "$W/rows"
+out=$(BOARD_UART=/dev/null run "$S" --run --dry-run --rerun-lost-of "$R1D" "$T2" "$W/img" "$W/rec-dry" 2>&1); rc=$?
+chk "--dry-run with --rerun-lost-of: nothing runs or is written, the row list is shown (rc $rc)" \
+	'[ $rc = 0 ] && [ ! -s "$W/rows" ] && [ ! -e "$W/rec-dry" ] && grep -qF "only 1 row(s): L2" <<<"$out" && [ "$(grep "^DRY row" <<<"$out" | paste -sd" ")" = "DRY row L2" ]'
+out=$(run "$S" --run --rows "$W/nolist" "$T2" "$W/img" "$W/rec-x" 2>&1); rc1=$?
+printf 'NOPE\n' > "$W/bad.txt"
+out2=$(run "$S" --run --rows "$W/bad.txt" "$T2" "$W/img" "$W/rec-x" 2>&1); rc2=$?
+out3=$(run "$S" --run --rerun-lost-of "$W/rec-second" "$T2" "$W/img" "$W/rec-x" 2>&1); rc3=$?
+chk "a missing list, a label that is no row, and an earlier dir with no console-lost row: exit 2 (rc $rc1 $rc2 $rc3)" \
+	'[ $rc1 = 2 ] && [ $rc2 = 2 ] && grep -qF "NOPE is not a row" <<<"$out2" && [ $rc3 = 2 ] && grep -qF "no console-lost row" <<<"$out3" && [ ! -e "$W/rec-x" ]'
+
+# the merge: the rerun's whole capture replaces the lost row's partial one, other rows kept
+M=$W/merged.tsv
+out=$(run "$S" --merge "$M" "$R1D" "$W/rec-second" 2>&1); rc=$?
+chk "--merge: per case the cleanest capture's status; L2's three cases from the rerun's done capture (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(tail -n +2 "$M" | cut -f1,2,3,5 | paste -sd" ")" = "dEQP-GLES2.a.one	Pass	L1	done dEQP-GLES2.b.one	Pass	L2	done dEQP-GLES2.b.three	Pass	L2	done dEQP-GLES2.b.two	Pass	L2	done dEQP-GLES2.c.one	Pass	L3	done" ] && grep -qF "3 rows, 5 cases" <<<"$out" && grep -qF "no end: 0" <<<"$out"'
+# a rerun that is no cleaner (console-lost again): the earlier capture wins on a tie of status, more lines first; a case only the lost capture has is kept
+out=$(run "$S" --merge "$M" "$W/rec-second" "$R1D" 2>&1); rc=$?
+chk "--merge: the argument order does not outrank cleanliness (done beats console-lost either way) (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(grep -c "console-lost" "$M")" = 0 ] && grep -qP "b.two\tPass" "$M"'
+out=$(run "$S" --merge "$M" "$R1D" "$W/rec-third" 2>&1); rc=$?
+chk "--merge: a rerun lost again adds nothing over the earlier lost capture; its row stays console-lost and is named (rc $rc)" \
+	'[ $rc = 0 ] && grep -qP "b.two\tFail\tL2" "$M" && grep -qF "no end: 1 (L2 console-lost)" <<<"$out"'
+out=$(run "$S" --merge "$M" 2>&1); rc=$?
+chk "--merge with no records dir: exit 2 (rc $rc)" '[ $rc = 2 ]'
 
 echo "t6-console-row-selftest: $n checks, $([ $fail = 0 ] && echo "all ok" || echo "FAILED")"
 [ $fail = 0 ]

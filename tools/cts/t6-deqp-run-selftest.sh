@@ -25,7 +25,8 @@
 # rows left and the hung row stays incomplete, a busy console is named, the
 # lease's console variables become an rfc2217:// BOARD_UART whose value is
 # never printed, each row's console-row.txt and the tree's console-rows.tsv,
-# and --help names the console and unattended options. The console parse
+# and --help names the console and unattended options; --rows and
+# --rerun-lost-of cut the table to the listed rows (also in a dry run). The console parse
 # and the row timeout have their own self-test, t6-console-row-selftest.sh.
 # cts-selftest.sh runs it (check 20c). No network, no board, about 20 s.
 set -u
@@ -80,7 +81,7 @@ printf 'fake board.sh: BOARD_HOST=%s BOARD_UART=%s T6_HAND=%s T6_UNATTENDED=%s v
 	"${BOARD_HOST:+set}" "${BOARD_UART%%://*}" "$hand" "${T6_UNATTENDED:-}" "${T6_UART_VIA:-}" > "$FAKE_LOG.env"
 [ -n "${T6_HAND:-}" ] && printf '%s' "$T6_HAND" > "$FAKE_LOG.hand"
 [ -n "${BOARD_UART:-}" ] && printf '%s' "$BOARD_UART" > "$FAKE_LOG.uart"
-if [ "$dry" = 1 ]; then echo "DRY host\$ tree $table"; exit 0; fi
+if [ "$dry" = 1 ]; then echo "DRY host\$ tree $table"; grep '^# image ' "$table" | sed 's/^# image \([^:]*\):.*/DRY row \1/'; exit 0; fi
 mkdir -p "$out"
 awk -v dir="$TREE_IMAGE_DIR" '/^# image /{l=$3; sub(/:$/,"",l); next} /^#|^$/{next}
 	{printf "%s\t%s/%s/zephyr/zephyr.bin\t-\t%s\n", l, dir, l, $0}' "$table" > "$out/tree.txt"
@@ -203,7 +204,7 @@ out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run "$T" "$W/img" "$R" 2>&1);
 chk "with R2's directory moved out, R2 runs again and the tree is complete: INCOMPLETE.txt removed (rc $rc)" \
 	'[ $rc = 0 ] && [ "$(cat "$FAKE_LOG.rows" | paste -sd" ")" = "R2" ] && [ ! -e "$R/INCOMPLETE.txt" ] && grep -qF "the tree is complete" <<<"$out"'
 chk "each row's console read: console-rows.tsv has R1 R2 R3 done, the count line printed" \
-	'[ "$(cut -f1,2 "$R/console-rows.tsv" | tail -n +2 | paste -sd" ")" = "R1	done R2	done R3	done" ] && grep -qF "console: 3 of 3 rows: done 3, reset 0, hang 0, noboot 0, not run 0" <<<"$out" && [ -f "$r1/console-row.txt" ]'
+	'[ "$(cut -f1,2 "$R/console-rows.tsv" | tail -n +2 | paste -sd" ")" = "R1	done R2	done R3	done" ] && grep -qF "console: 3 of 3 rows: done 3, reset 0, hang 0, console-lost 0, noboot 0, not run 0" <<<"$out" && [ -f "$r1/console-row.txt" ]'
 
 # 8. the lease's console variables: rfc2217://, the value never printed; a busy adapter named
 R2D=$W/rec2
@@ -233,6 +234,23 @@ chk "--dry-run with T6_CONSOLE_CMD: the console command is not started, board.sh
 # 10. both a console command and a tty: refused
 out=$(T6_CONSOLE_CMD="sh $W/console.sh" BOARD_UART=/dev/null T6_UNATTENDED=1 run "$S" --run "$T" "$W/img" "$W/rec4" 2>&1); rc=$?
 chk "T6_CONSOLE_CMD and BOARD_UART both set: exit 2 (rc $rc)" '[ $rc = 2 ] && grep -qF "set one console" <<<"$out"'
+
+# 12. rerun of listed rows: --rows and --rerun-lost-of cut the table, the dry run lists only those rows
+printf '# the rows to run again\nR3\nR1\n' > "$W/list.txt"
+out=$(BOARD_UART=/dev/null run "$S" --run --dry-run --rows "$W/list.txt" "$T" "$W/img" "$W/rec6" 2>&1); rc=$?
+chk "--run --dry-run --rows FILE: board.sh's dry run sees only the listed rows R1 and R3, in the table's order; nothing is made (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(grep "^DRY row" <<<"$out" | paste -sd" ")" = "DRY row R1 DRY row R3" ] && grep -qF "only 2 row(s): R3 R1" <<<"$out" && [ ! -e "$W/rec6" ]'
+mkdir -p "$W/prev"
+printf 'label\tstatus\tseconds\tresult\texit_line\nR1\tdone\t7\t1/0/0/0\tx\nR2\tconsole-lost\t-\t-\ty\nR3\thang\t5\t-\tz\n' > "$W/prev/console-rows.tsv"
+out=$(BOARD_UART=/dev/null run "$S" --run --dry-run --rerun-lost-of "$W/prev" "$T" "$W/img" "$W/rec6" 2>&1); rc=$?
+chk "--run --dry-run --rerun-lost-of DIR: only R2, the console-lost row; a hang row is not on the list (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(grep "^DRY row" <<<"$out" | paste -sd" ")" = "DRY row R2" ]'
+out=$(BOARD_UART=/dev/null run "$S" --run --dry-run --rows "$W/list.txt" --rerun-lost-of "$W/prev" "$T" "$W/img" "$W/rec6" 2>&1); rc=$?
+chk "--rows and --rerun-lost-of together: exit 2 (rc $rc)" '[ $rc = 2 ] && grep -qF "give one" <<<"$out"'
+: > "$FAKE_LOG.rows"
+out=$(T6_CONSOLE_CMD="sh $W/console.sh" run "$S" --run --rows "$W/list.txt" "$T" "$W/img" "$W/rec7" 2>&1); rc=$?
+chk "--run --rows: board.sh runs R1 and R3 only; console-rows.tsv holds those two (rc $rc)" \
+	'[ $rc = 0 ] && [ "$(paste -sd" " "$FAKE_LOG.rows")" = "R1 R3" ] && [ "$(tail -n +2 "$W/rec7/console-rows.tsv" | cut -f1 | paste -sd" ")" = "R1 R3" ]'
 
 # 11. the bridge's own self-test (pty raw/no echo, drop while closed, restart, read only)
 pout=$(run python3 -I "$HERE/t6-console-pty.py" --self-test 2>&1); prc=$?
