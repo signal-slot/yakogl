@@ -103,6 +103,14 @@ static struct {
 /* The firmware side's state (gpu::pvr::render). */
 static struct yd_pvr_render RR;
 
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+/* The state the HWPerf drain joins the kicks' post times from (pvr_fw_boot.c). */
+const struct yd_pvr_render *pvr_render_state(void)
+{
+	return &RR;
+}
+#endif
+
 /* ---------------------------------------------------------------------- */
 
 static void flush(const void *p, size_t n)

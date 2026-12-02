@@ -121,7 +121,11 @@ const _: () = {
 
 // ---- the clock -------------------------------------------------------------
 
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), target_arch = "aarch64", not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    target_arch = "aarch64",
+    not(test)
+))]
 fn now() -> u64 {
     let v: u64;
     // SAFETY: reads the virtual counter, readable at EL1 (Zephyr, the Linux
@@ -129,7 +133,11 @@ fn now() -> u64 {
     unsafe { core::arch::asm!("isb", "mrs {}, cntvct_el0", out(reg) v, options(nomem, nostack)) };
     v
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), target_arch = "aarch64", not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    target_arch = "aarch64",
+    not(test)
+))]
 fn hz() -> u32 {
     let v: u64;
     // SAFETY: as above.
@@ -137,19 +145,27 @@ fn hz() -> u32 {
     v as u32
 }
 /// A host build that is not a test has no counter: nothing is stamped.
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), not(target_arch = "aarch64"), not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    not(target_arch = "aarch64"),
+    not(test)
+))]
 fn now() -> u64 {
     0
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), not(target_arch = "aarch64"), not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    not(target_arch = "aarch64"),
+    not(test)
+))]
 fn hz() -> u32 {
     0
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), test))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"), test))]
 fn now() -> u64 {
     test_clock::get()
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), test))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"), test))]
 fn hz() -> u32 {
     1_000_000
 }
@@ -277,25 +293,50 @@ pub fn poll(k: &YdPvrKm, r: &mut YdPvrRender) {
 /// join through `ext_job_ref` = `seq` ([`super::hwperf::Join`]). Slot
 /// `seq % KT_RING`; a later kick on the same slot overwrites it, and
 /// [`PostRing::get`] then answers `None` for the older `seq`.
+#[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct PostRing {
-    pub slot: [(u32, u64); KT_RING],
+    pub slot: [PostSlot; KT_RING],
 }
+
+/// `struct yd_pvr_post_slot`: one kick's post time (`seq` 0: free).
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct PostSlot {
+    pub t: u64,
+    pub seq: u32,
+    pub pad: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<PostSlot>() == 16);
+    assert!(core::mem::size_of::<PostRing>() == 16 * KT_RING);
+};
 
 impl PostRing {
     /// Kick `seq` was posted at counter value `t` (`seq` 0 is no kick).
     pub fn record(&mut self, seq: u32, t: u64) {
         if seq != 0 {
-            self.slot[seq as usize % KT_RING] = (seq, t);
+            self.slot[seq as usize % KT_RING] = PostSlot { t, seq, pad: 0 };
         }
     }
 
     /// The post time of kick `seq`, or `None` for ref 0, a kick never
     /// recorded or one whose slot a later kick took.
     pub fn get(&self, seq: u32) -> Option<u64> {
-        let (s, t) = self.slot[seq as usize % KT_RING];
-        (seq != 0 && s == seq).then_some(t)
+        let e = self.slot[seq as usize % KT_RING];
+        (seq != 0 && e.seq == seq).then_some(e.t)
     }
+}
+
+/// The kick-posted hook of the HWPerf join (feature `pvr-hwperf`, the
+/// Kconfig knob `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`): kick `seq` was posted
+/// now, by the CPU counter. Without the feature nothing is read or written.
+pub fn post_recorded(r: &mut YdPvrRender, seq: u32) {
+    #[cfg(feature = "pvr-hwperf")]
+    r.post_ring.record(seq, now());
+    #[cfg(not(feature = "pvr-hwperf"))]
+    let _ = (r, seq);
 }
 
 // ---- the reader ------------------------------------------------------------

@@ -1930,6 +1930,19 @@ int yd_pvr_fw_wait_started(struct yd_pvr_km *km);
  * `from`), or -ENODEV when the firmware init did not set HWPerf up. */
 int yd_pvr_hwperf_drain(struct yd_pvr_km *km, uint32_t from, uint32_t core_clock_hz);
 
+struct yd_pvr_render;
+/* The same drain with the kick-to-start measured from each task's own kick:
+ * `r`'s post ring (feature pvr-hwperf) names each kick's post time by the
+ * packets' ext_job_ref (= the kick's seq), and the clock pair (the CPU counter
+ * and its frequency, RGX_CR_TIMER, read back to back before the frames)
+ * converts it to the packets' clock. Same record lines as yd_pvr_hwperf_drain
+ * plus "pvr-hwperf-k2s: source=..." and up to 32 "pvr-hwperf kick ..." lines
+ * (docs/notes/pvr-hwperf.md, driver/tools/pvrlab/README.md case 216). A kick
+ * with no post time falls back to the firmware's background stamp, counted. */
+int yd_pvr_hwperf_drain_join(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
+			     uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
+			     uint32_t core_clock_hz);
+
 /* ---- the render service's firmware side (gpu::pvr::render) ------------- *
  * The render context, the render-target datasets, the client CCBs, the
  * submit and the fence wait; owned by driver/src/pvr_render.c (the static
@@ -1994,6 +2007,16 @@ struct yd_pvr_grow_scene {
 	uint64_t t0;
 };
 
+/* Each kick's post time (CPU counter) by seq % YD_PVR_KT_RING, filled with
+ * pvr-hwperf (gpu::pvr::kick_times::PostRing); seq 0: free slot. */
+struct yd_pvr_post_slot {
+	uint64_t t;
+	uint32_t seq, pad;
+};
+struct yd_pvr_post_ring {
+	struct yd_pvr_post_slot slot[YD_PVR_KT_RING];
+};
+
 /* The last completed kick in microseconds (yd_pvr_render_last_kick_us). */
 #define YD_PVR_KICK_US_GEOM_SEEN (1u << 0)  /* kick_geom_us, geom_err_us valid */
 #define YD_PVR_KICK_US_PREV (1u << 1)       /* frag_frag_us valid */
@@ -2034,6 +2057,7 @@ struct yd_pvr_render {
 	struct yd_pvr_hwrt hwrt[YD_PVR_HWRT_SETS];
 	struct yd_pvr_kick_times kick_times;   /* zero without pvr-kick-times */
 	struct yd_pvr_grow_scene grow_scene;   /* zero without pvr-grow-scene */
+	struct yd_pvr_post_ring post_ring;     /* zero without pvr-hwperf */
 };
 
 /* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 352 bytes: the
@@ -2938,8 +2962,13 @@ _Static_assert(offsetof(struct yd_pvr_render, grow_scene) ==
 	       "yd_pvr_render.grow_scene");
 _Static_assert(sizeof(struct yd_pvr_grow_scene) == 16, "struct yd_pvr_grow_scene");
 _Static_assert(sizeof(struct yd_pvr_render) ==
-	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
+	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16 +
+		       sizeof(struct yd_pvr_post_ring),
 	       "struct yd_pvr_render");
+_Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_KT_RING, "struct yd_pvr_post_ring");
+_Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
+		       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
+	       "yd_pvr_render.post_ring");
 _Static_assert(sizeof(struct yd_pvr_bo) == 24, "struct yd_pvr_bo");
 _Static_assert(offsetof(struct yd_pvr_bo, heap_off) == 16, "yd_pvr_bo.heap_off");
 _Static_assert(sizeof(struct yd_pvr_pool) == YD_PVR_POOL_BYTES, "struct yd_pvr_pool");
