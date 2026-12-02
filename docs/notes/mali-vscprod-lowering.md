@@ -248,6 +248,27 @@ rule Mesa applies, and leaves the rest refused.
 Counts are first refusals; a random shader that passes this guard nearly
 always meets another refusal, so the cases that compile are fewer.
 
+## 5a. What landed (plan #387 item `mali-train-5b`)
+
+Sections 1 to 5 are the design as measured at `6e9e515c`. This section is
+the state after train 5b. "Byte-equal" is `tests/mali_ref`'s compare with
+the Mesa 26.2.1 reference.
+
+**What the design missed.** Section 5 says the steps edit `Nir::alu` only.
+They do not: 13 of the 14 references are mediump chains that Mesa computes
+at 16 bits, and the vertex walk computed them at fp32 (the `Nir::alu` guard
+is where an fp32 chain meets its second constant). With the guard narrowed
+and nothing else, every one of them compiles to other words than Mesa's.
+Each form needs its fp16 lowering in the walk first; the guard
+(`Nir::medium_build`) stays as it was.
+
+| Step | Landed | References now byte-equal (`LOWERED`) | Left refused |
+|---|---|---|---|
+| VC1, F2 (a build or a conversion between the products) | yes. Mediump: a product of a vec3's or vec4's lanes, all of one attribute's load through a mediump source, and one constant is built at 16 bits (`vs_fmul16_input`): the load's lanes narrowed in its aligned pairs of the lanes read (a pair narrowed before is read again), the product one node per narrowed pair and a one-lane node for a lane alone. Highp: an attribute's lane times a constant is a value `vs_stored_sum` narrows where a mediump local takes it, so the next mediump product reads a half. `degrees`' factor in an fp32 product is Mesa's literal 57.29578 (`0x42652EE1`; the front end's `180.0 / PI` is one ulp below), as in the fragment walk | `degrees_mediump_vec3`, `radians_highp_float`; `deqp_constprod_constchain_degrees_vs` | the two-lane and scalar mediump forms of `vs_fmul16_input` (no reference drawn for `degrees`/`radians` of a mediump `float`/`vec2`: they keep the fp32 walk and the guard) |
+| VC1, F4 (invariant `gl_Position`) | partly. The exact products of `value *= k` over a `mediump vec4` copy of an attribute are kept, one 16-bit product per pass, on the narrowed pairs (`vs_fmul16_input`, then `vs_alu16`) | `inv_loop0_mediump`; `deqp_loops2_vs_inv_lowp_loop_1`, `deqp_loops2_vs_inv_mediump_1` (a chain's last products shrunk to the lane read, in `shrink`) | `inv_loop3_lowp` (`gl_Position += ..` in the loop: 99 words against Mesa's 82 with the fp16 path open) and `deqp_loops2_vs_inv_mediump_2` (`a_input + 0.05 * vec4(fract(..), 1.0)`: 72 words against 71) are refused by name in the fp32 arm: an invariant output's sum or product of a 16-bit value and another run-time one; `inv_cse2_mediump` (`1.0e2 * (x + y)`: the sum of two swizzles of the attribute is not narrowed), `deqp_constprod_constchain_loop_vs` (highp `loop_0`: the fp32 guard's `exact_build` refusal) |
+| VC2 | no. `vs_alu16` now refuses by name (`ArithConstant`) a constant times a 16-bit product with a constant outside exact arithmetic, where it built the two products as written before. The fold itself (the constants multiplied at fp16, the folded one first) is not made: with it prototyped the `idx_*` references still differ in the narrowing of `coords`, the stores of the array elements and the scalar chain's one-lane forms (`idx_tmp_vec4_staticloop` 51 words against 30) | | the six `idx_*`, `rnd_expr24`, `rnd_sconv4`, `cfold2_{zero_operand,const_other}_inot` |
+| VC3 | landed before this train: plan #367 lower-train-3 step 2 made `attrib_mat4` and `deqp_constprod_constchain_attrib_vs` byte-equal | (both already `LOWERED`) | |
+
 ## 6. Order relative to the schedule
 
 - K3 had **no item** (`mali-lowering-schedule.md` 2.7, 4b item 6). VC1-VC3

@@ -37,6 +37,11 @@ const LOWERED: &[&str] = &[
      * shader with no 16-bit tree and no invariant output (plan #367
      * lower-train-3 step 2; mali-vscprod-lowering.md form F3) */
     "constchain_attrib_vs",
+    /* vscprod VC1 (mali-train-5b): a highp attribute's lane times a
+     * constant is narrowed where a mediump local takes it, so the mediump
+     * `* 0.04` reads a half and no constant meets another; `degrees`'
+     * factor is Mesa's literal 57.29578 */
+    "constchain_degrees_vs",
     /* its constant chain is in a `gl_FragColor` store a later one replaces,
      * dead since plan #387 mali-train-3c (mixprec2 M2-1, nir_fs.rs
      * `replaced_stores`) */
@@ -68,10 +73,6 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    (
-        "constchain_degrees_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
     (
         "constchain_loop_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
@@ -143,7 +144,6 @@ fn constchain_attrib_vs() {
 }
 
 #[test]
-#[ignore = "refused: operator.angle_and_trigonometry.degrees.highp_vec2_vertex (pinned by refusals_pinned)"]
 fn constchain_degrees_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_degrees_vs");
 }
