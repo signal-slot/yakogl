@@ -52,6 +52,10 @@ pub fn record_resolve(c: &mut GcCmd, state: State, spec: &Spec, shadow: u64) -> 
 /// every kick waited for, and the storage is the newer copy from then on.
 /// No shadow, or one that needs no write-back: nothing recorded, no wait.
 pub fn gc_storage_current(b: &GlesTextureBind) {
+    /* a mip chain held tiled (W11, `gc_tiled_chain`): untiled on the CPU */
+    if super::mipmap::tiled_to_linear_of(b.base_gpu) {
+        return;
+    }
     let Some((spec, shadow)) = wide_target::rs_newer(b.base_gpu) else { return };
     let Some(job) = resolve_of(State::RsNewer(0), &spec, shadow) else { return };
     if backend::rs_resolve_and_finish(&job) != 0 {

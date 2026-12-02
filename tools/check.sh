@@ -2028,6 +2028,12 @@ step "test    host-test,gpu-vivante (tests/gc_depth_format_ts.rs, every declared
 tests_row gc_depth_format_ts_props
 step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every declared test)" \
   knobs_file_tests gc_depth_format_ts_props "host-test,gpu-vivante"
+# W11, the tiled mip chain behind gc_tiled_chain (tests/gc_tiled_chain_wire.rs:
+# terrain's copy backs with gc_tiled_rt, gc_tiled_sample, C5 and the chain
+# on, and the knob-off counts). Needs test-knobs, so no other row compiles
+# it. Every #[test] must pass.
+tests_row gc_tiled_chain_wire
+step "test    $KNOBS_CONFIG (tests/gc_tiled_chain_wire.rs, every declared test)" knobs_file_tests gc_tiled_chain_wire
 # Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
 # register words, tiled chain), no knob: every #[test] of each must pass.
 # gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented
@@ -4782,7 +4788,7 @@ step "tools   board-sudo-setup.sh --dry-run runs from a clean environment" \
 # them.
 KNOB_VIVANTE_SYMBOLS="gc_debug_chain_open_kick gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
 gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_chain_open_kick gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
-gc_debug_set_narrow_la gc_debug_set_tiled_rt gc_debug_set_tiled_sample gc_debug_tiled_rt gc_debug_tiled_sample gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
+gc_debug_set_narrow_la gc_debug_set_tiled_chain gc_debug_set_tiled_rt gc_debug_set_tiled_sample gc_debug_tiled_chain gc_debug_tiled_rt gc_debug_tiled_sample gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
 KNOB_POWERVR_SYMBOLS="pvr_debug_narrow_la pvr_debug_set_draw_targets pvr_debug_set_narrow_la pvr_debug_set_split_zs pvr_debug_split_zs"
 # The V3D's v3d_debug_msaa and v3d_debug_set_msaa are product code (the
 # EGL 4x config switch, src/v3d/backend.rs), in both archives: the row
