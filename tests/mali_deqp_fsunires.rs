@@ -50,6 +50,10 @@ const LOWERED: &[&str] = &[
     /* step FR3: a uniform's half, then 0.0, as the colour's first word
      * (`U16_TO_U32` of the half read in place) */
     "inter_64",
+    /* step FR2: a uniform's half, then a varying's lane, first in a product
+     * with the varying's pair; two float varyings of one slot are one
+     * conversion, the lane read first low (nir_fs.rs `conversion_order`) */
+    "rsg_expr12",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -68,7 +72,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("mat4_div_mat4", TEXT_FSU),
     ("rsg_cmp40", TEXT_FSU),
     ("rsg_cond61", TEXT_FSU),
-    ("rsg_expr12", TEXT_FSU),
     ("rsg_tex65", TEXT_FSU),
     ("struct_loop_array", TEXT_FSU),
     ("struct_sampler_array", TEXT_FSU),
@@ -244,7 +247,9 @@ fn rsg_cmp4() {
 /// `shaders.random.comparison_ops.fragment.40`: `vec4(n, int(m), ...)` of a
 /// `uniform mediump float n` beside a computed lane (Mesa: `MKVEC.v2i16 r2,
 /// u2.w0.h0, r2^.h0` of `n` and the narrowed `FROUND.f32.rtz`).
-/// Shape A3, step FR2 (`nir_fs.rs:12414`).
+/// Shape A3, step FR2 (`nir_fs.rs:12414`). Step FR2 leaves it refused: its
+/// lanes beside the halves are narrowed `FROUND.f32.rtz` results and a
+/// narrowed varying, which no arm makes a lane alone yet.
 #[test]
 #[ignore = "refused (FsUniform: a uniform half beside another lane as an operand); pinned by refusals_pinned"]
 fn rsg_cmp40() {
@@ -266,7 +271,6 @@ fn rsg_cond61() {
 /// narrowed lane, as an operand (Mesa: `MKVEC.v2i16 r1, u2.w0.h0, r0.h0`).
 /// Shape A3, step FR2 (`nir_fs.rs:12414`).
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside another lane as an operand); pinned by refusals_pinned"]
 fn rsg_expr12() {
     assert_matches("rsg_expr12");
 }

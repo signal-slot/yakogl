@@ -1783,6 +1783,10 @@ pub struct Fs<'s> {
     pub nmoved: usize,
     /// Each varying location's first read (`u32::MAX`: not read).
     var_key: [u32; MAX_VARYINGS],
+    /// The same of the reads that are live ([`ir_live`]): where Mesa's
+    /// `f2fmp` of the variable stands once the dead code is gone (a read
+    /// only a replaced colour store took is none).
+    var_live_key: [u32; MAX_VARYINGS],
     /// Each read float varying location's declared components (0: not
     /// read, or not a float), for [`conversion_order`].
     var_comps: [u8; MAX_VARYINGS],
@@ -6073,6 +6077,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         moved: [Moved::NONE; MAX_MOVED],
         nmoved: 0,
         var_key: [u32::MAX; MAX_VARYINGS],
+        var_live_key: [u32::MAX; MAX_VARYINGS],
         var_comps: [0; MAX_VARYINGS],
         folded: [0; MAX_VARYINGS],
         split: [Val::Undef; 8],
@@ -6260,6 +6265,10 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
             ir::Op::LoadInput { slot: IoSlot::Varying(v), .. } => {
                 let k = f.var_key.get_mut(v as usize).ok_or(MaliError::VaryingLocation)?;
                 *k = (*k).min(f.keys[i]);
+                if f.ir_live.get(i).copied().unwrap_or(true) {
+                    let k = f.var_live_key.get_mut(v as usize).ok_or(MaliError::VaryingLocation)?;
+                    *k = (*k).min(f.keys[i]);
+                }
             }
             ir::Op::LoadInput { slot: IoSlot::PointCoord, .. } => f.pcoord_key = f.pcoord_key.min(f.keys[i]),
             ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } => f.fz_key = f.fz_key.min(f.keys[i]),
@@ -12245,6 +12254,9 @@ struct Pairs {
     /// deqp_fsunires_inter_75): [`select`] takes it only where a reference
     /// draws it.
     half_const: [bool; MAX_PAIRS],
+    /// Per pair node, the `vec2` of an fp16 uniform's half and a varying's
+    /// or a computed lane made as an operation's operand, in either order.
+    half_lane: [bool; MAX_PAIRS],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
@@ -13489,6 +13501,24 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                 {
                     P::Leaf(Leaf::Zext(lane_tree(f, pr, a, pair, ubo)?))
                 }
+                /* one half of the block beside a varying's or a computed
+                 * lane, as an operation's operand: the same `vec2`, the
+                 * half read in place (deqp_fsunires_rsg_expr12's `vec4(float(e),
+                 * c, ..) * vec4(c, b, ..)`: `MKVEC.v2i16 r1, u2.w0.h0,
+                 * r0.h0`, then `FMA.v2f16 r0, r1^, r0^, 0x0.neg`), marked
+                 * for [`select`], which takes it only where a reference
+                 * draws it ([`Pairs::half_lane`]). A lane no tree makes
+                 * keeps the uniform's refusal */
+                (Some(_), None, _, o) | (None, Some(_), o, _)
+                    if !matches!(o, Val::Const(_)) && !colour_word(f, a, b) =>
+                {
+                    let form = |e: MaliError| if e == MaliError::ColourForm { MaliError::FsUniform } else { e };
+                    let x = lane_tree(f, pr, a, pair, ubo).map_err(form)?;
+                    let y = lane_tree(f, pr, b, pair, ubo).map_err(form)?;
+                    let v = pr.push(P::Leaf(Leaf::Pack { x, y }), place)?;
+                    pr.half_lane[v as usize] = true;
+                    return Ok(v);
+                }
                 (Some(_), ..) | (_, Some(_), ..) => return Err(MaliError::FsUniform),
                 /* a constant, then a load's lane: the constant is the low
                  * half (deqp_colourpair_ck_lane_highpcolour), as a word of
@@ -13761,7 +13791,37 @@ fn conversion_order(
                 n += 1;
             }
         };
+        /* the first read of the variable a lane of this load is (a
+         * matrix's columns are one variable: its first column's) */
+        let owner_key = |c: u8| -> u32 {
+            let Some(l) =
+                (0..MAX_VARYINGS).find(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == slot && lane == c))
+            else {
+                return 0;
+            };
+            let base = f.mat_base(l as u8);
+            (0..MAX_VARYINGS).filter(|&x| f.mat_base(x as u8) == base).map(|x| f.var_key[x]).min().unwrap_or(0)
+        };
+        /* a slot of several variables, each its own `f2fmp` where it is
+         * first read ([`Conversions::lazy`]): two float varyings of one
+         * aligned pair that a `vec2` with a uniform's half reads odd lane
+         * first are one conversion with that lane low
+         * (deqp_fsunires_rsg_expr12's `vec4(float(e), c, ..) * vec4(c, b,
+         * ..)` of `b`, `c` packed as x, y: `f2f16 %2.yx`, `V2F32_TO_V2F16
+         * r0, r1^, r0^`, then `MKVEC.v2i16 r1, u2.w0.h0, r0.h0` and
+         * `FMA.v2f16 r0, r1^, r0^, 0x0.neg`) */
+        let half_lane = pr.half_lane[..pr.n].iter().any(|&h| h);
+        let live_key = |c: u8| -> u32 {
+            (0..MAX_VARYINGS)
+                .find(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == slot && lane == c))
+                .map_or(u32::MAX, |l| f.var_live_key[l])
+        };
+        let odd_first =
+            |c: u8| out.lazy[k] && half_lane && c & 1 == 0 && tree[k] >> c & 3 == 3 && live_key(c + 1) < live_key(c);
         for c in (0..4).filter(|&c| tree[k] & 1 << c != 0) {
+            if odd_first(c) {
+                push(c + 1, &mut order);
+            }
             push(c, &mut order);
         }
         for r in roots {
@@ -13844,22 +13904,21 @@ fn conversion_order(
                 no -= 1;
             }
         }
+        /* a tree's pair Mesa makes with its odd lane low ([`odd_first`]):
+         * the conversion [`convert`] has, its lanes the other way round
+         * ([`Conversions::swap`]) */
+        for g in mesa[..nm].iter_mut() {
+            let (c, Some(d)) = (g.0, g.1) else { continue };
+            if c & 1 == 1 && d + 1 == c && odd_first(d) && ours[..no].contains(&(d, Some(c))) {
+                *g = (d, Some(c));
+                out.swap[k] |= 1 << d;
+            }
+        }
         /* the same conversions; a tree's at the load, in Mesa's order */
         let same = nm == no && mesa[..nm].iter().all(|g| ours[..no].contains(g));
         if !same {
             return Err(MaliError::FsVaryingLoad);
         }
-        /* the first read of the variable a lane of this load is (a
-         * matrix's columns are one variable: its first column's) */
-        let owner_key = |c: u8| -> u32 {
-            let Some(l) =
-                (0..MAX_VARYINGS).find(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == slot && lane == c))
-            else {
-                return 0;
-            };
-            let base = f.mat_base(l as u8);
-            (0..MAX_VARYINGS).filter(|&x| f.mat_base(x as u8) == base).map(|x| f.var_key[x]).min().unwrap_or(0)
-        };
         let mut n_at = 0;
         for g in mesa[..nm].iter().filter(|g| tree[k] & 1 << g.0 != 0) {
             /* a conversion whose lanes are all of a variable read first
@@ -15557,6 +15616,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         apart: [false; MAX_NODES],
         packed_apart: [false; MAX_PAIRS],
         half_const: [false; MAX_PAIRS],
+        half_lane: [false; MAX_PAIRS],
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);
@@ -15754,6 +15814,24 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         _ => true,
     });
     if fr1 && !drawn {
+        return Err(MaliError::FsUniform);
+    }
+    /* the `vec2` of a uniform's half and another lane as an operand
+     * ([`Pairs::half_lane`]): first in a product with a varying's pair, the
+     * half first (deqp_fsunires_rsg_expr12). Another reader, order or
+     * operand has no byte-equal reference (deqp_fsunif4_s5_conv_fs_63's
+     * `MKVEC.v2i16 r1, r2^.h0, u2.w0.h0` times a constant pair: Mesa
+     * converts the other word's varying pair before it) and keeps the
+     * uniform's refusal */
+    let half_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Pack { x: u, .. }) if uniform(u));
+    let pair_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01 | Swz::H10, .. }));
+    let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
+        P::Op(op, s) if s[..op.arity()].iter().any(|&x| pr.half_lane[x as usize]) => {
+            !pr.scalar[i] && op == Alu::Fmul && pr.half_lane[s[0] as usize] && half_first(s[0]) && pair_leaf(s[1])
+        }
+        _ => true,
+    });
+    if !drawn {
         return Err(MaliError::FsUniform);
     }
     if fr1 && f.hp_at_fp16 {
@@ -16205,9 +16283,20 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             (LOAD | CONV, _) => {}
             (NODE, P::Op(a, srcs)) if (x as usize) < pr.n => {
                 let ar = a.arity().min(3);
-                let reads = |k: u8, c: u8| {
-                    srcs[..ar].iter().any(|&s| leaf_lanes(&pr.nodes[s as usize]).contains(&Some((k, c))))
+                /* (a `vec2` of two lanes alone reads what its lanes do:
+                 * deqp_fsunif4_s5_conv_fs_63's `MKVEC.v2i16 r2, r2^.h0,
+                 * u2.w0.h0` of a varying's lane and a uniform's half) */
+                let lanes = |s: u8| match pr.nodes[s as usize] {
+                    P::Leaf(Leaf::Pack { x, y }) => {
+                        let (l, m) = (leaf_lanes(&pr.nodes[x as usize]), leaf_lanes(&pr.nodes[y as usize]));
+                        [l[0], l[1], m[0], m[1]]
+                    }
+                    n => {
+                        let l = leaf_lanes(&n);
+                        [l[0], l[1], None, None]
+                    }
                 };
+                let reads = |k: u8, c: u8| srcs[..ar].iter().any(|&s| lanes(s).contains(&Some((k, c))));
                 flush(p, &mut lv, &mut rows, &reads)?;
             }
             _ => flush(p, &mut lv, &mut rows, &|_, _| true)?,
@@ -16559,7 +16648,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * lane in its pair's conversion its own half (gm2_fsmisc_2's
                  * `r0^.h1`) */
                 let half = |n: u8| match pr.nodes[n as usize] {
-                    P::Leaf(Leaf::Half { swz: Swz::H11, .. }) => Swz::H11,
+                    P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => half_swz(&lv, k, h, s),
                     P::Leaf(Leaf::Uniform { swz: Swz::H11, .. }) => Swz::H11,
                     P::Leaf(Leaf::TexLane(_, c)) if c % 2 == 1 => Swz::H11,
                     /* a two-lane operation's high lane as its own
@@ -20592,6 +20681,22 @@ fn conv_of(lv: &Leaves, k: u8, c: u8) -> Result<u16, MaliError> {
     lv.conv.get(k as usize).and_then(|x| x[c as usize & 3]).ok_or(MaliError::Defect(Defect::IrIndex))
 }
 
+/// The halves of pair `h` of load `k`'s conversion that `swz` names by the
+/// pair's lanes (`H01`: the even lane, then the odd one): the other way
+/// round when the conversion has its odd lane low ([`Leaves::conv_swap`];
+/// deqp_fsunires_rsg_expr12's `FMA.v2f16 r0, r1^, r0^, 0x0.neg` reads `(c,
+/// b)`, lanes 1 and 0, as the conversion stands).
+fn half_swz(lv: &Leaves, k: u8, h: u8, swz: Swz) -> Swz {
+    let swapped = lv.conv_hi.get(k as usize).is_some_and(|m| m & 1 << ((2 * h) & 3) != 0);
+    match swz {
+        Swz::H01 if swapped => Swz::H10,
+        Swz::H10 if swapped => Swz::H01,
+        Swz::H00 if swapped => Swz::H11,
+        Swz::H11 if swapped => Swz::H00,
+        s => s,
+    }
+}
+
 /// Converted lane `c` of load `k` as a half: the low half of its own
 /// conversion, or the high half of its pair's (deqp_mixprec_rot3's
 /// `MKVEC.v2i16 r2, r0.h1, ...`).
@@ -20646,7 +20751,7 @@ fn int_wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -> Result<u1
 /// word of the look-up, or an operation already selected.
 fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
     Ok(match pr.nodes[x as usize] {
-        P::Leaf(Leaf::Half { k, h, swz }) => Src::ssa(conv_of(lv, k, 2 * h)?).swz(swz),
+        P::Leaf(Leaf::Half { k, h, swz }) => Src::ssa(conv_of(lv, k, 2 * h)?).swz(half_swz(lv, k, h, swz)),
         P::Leaf(Leaf::Splat { k, c }) => conv_lane(lv, k, c)?,
         P::Leaf(Leaf::Const(w)) => Src::of(Idx::Const(w)),
         P::Leaf(Leaf::Uniform { base, comp, swz }) => Src::of(Idx::Ubo { base, comp }).swz(swz),
