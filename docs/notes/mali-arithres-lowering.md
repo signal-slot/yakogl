@@ -364,6 +364,14 @@ reference.
 | AR3 | yes, for a product: `walk_nodes`' `Frcp` arm takes `1.0 / (a * b)` of two mediump lanes that are not constants, beside the difference it already took (`smoothstep_den`); the pair graph builds the product and `FRCP.f16 r, x.h00` reads it. Another computed operand (a sum of products, a `max - min`) keeps the text: no reference draws one | `fsrcp_prod` (`fsrcp_diff` stays byte-equal) | the random `atan(vec4(..) * a)` cases reach the select of arith step 7 next, as section 4 says |
 | AR4 | no, left out of train 5a: both references still stop at the `Frcp` arm (`Arithmetic`). The three parts of section 4 step 4 (`FRCP.f32` of a highp uniform word in the fp32 walk, the shared reciprocal factored out of the column sums, the fused chains of `mat3 / mat3`) are not started | | `matdiv_hp_mat3_float`, `matdiv_hp_mat3_mat3` |
 
+## 4b. What landed (plan #387 item `mali-train-5b`)
+
+The vertex steps, as 4a is for the fragment ones.
+
+| Step | Landed | References now byte-equal (`LOWERED`) | Left refused |
+|---|---|---|---|
+| AR5 | yes. `vs_reduce` builds VA1's chain of `ieq`s (last lane first, the `iand`s) for a constant with exactly one zero lane too, that lane's `ieq(x, 0)` in its place. `vsmixz_struct_ivec4` was drawn with its struct members set and is in `tests/mali_ref`'s `STRUCT_VALUES` | `vsmixz_random77`, `vsmixz_struct_ivec4` | a constant with two or three zero lanes beside a non-zero one keeps the `Arithmetic` text (section 4 step 5.2: no measured case, no reference) |
+
 ## 5. What this note does not decide
 
 - The owned rows are not re-designed. Section 2 only records that a design

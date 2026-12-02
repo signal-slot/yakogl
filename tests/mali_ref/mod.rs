@@ -578,6 +578,7 @@ pub fn uniform_leaves(vs: &str, fs: &str) -> Vec<(String, String)> {
 /// uniform 0. A reference redrawn with the members set joins this list in
 /// the commit that redraws it.
 pub const STRUCT_VALUES: &[&str] = &[
+    "deqp_arithres_vsmixz_struct_ivec4",
     "deqp_boolpix_lk_uniform_struct",
     "deqp_boolpix_lk_uniform_struct_fragment_only_vec4",
     "deqp_boolpix_lk_uniform_struct_partial",

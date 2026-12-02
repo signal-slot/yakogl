@@ -47,6 +47,11 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-5a, step AR-AR3: `FRCP.f16` of a product of two
      * mediump lanes (nir_fs.rs `walk_nodes`' `Frcp` arm) */
     "fsrcp_prod",
+    /* plan #387 mali-train-5b, step AR-AR5: an int vector `==` against a
+     * constant with one zero lane, the lane's `ieq(x, 0)` in the chain of
+     * the non-zero ones (nir.rs `vs_reduce`) */
+    "vsmixz_random77",
+    "vsmixz_struct_ivec4",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -59,8 +64,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("matdiv_hp_mat3_float", ARITH),
     ("matdiv_hp_mat3_mat3", ARITH),
     ("vsfne_mediump_vec2", ARITH),
-    ("vsmixz_random77", ARITH),
-    ("vsmixz_struct_ivec4", ARITH),
     ("vswide_cos_vec4", ARITH),
     ("vswide_exp2_vec4", ARITH),
     ("vswide_log2_vec4", ARITH),
@@ -181,7 +184,6 @@ fn vsfne_mediump_vec2() {
 /// vertex `ivec3 ==` of four array elements, one against `ivec3(2, -9, 0)`:
 /// the zero lane is one more `ICMP_AND.u32.eq.m1` of the element's chain.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vsmixz_random77() {
     mali_ref::assert_matches("deqp_arithres_vsmixz_random77");
 }
@@ -189,7 +191,6 @@ fn vsmixz_random77() {
 /// vertex `u_var.m1 == ivec4(0, 3, 7, 8)` of a struct uniform: z and w as an
 /// `ICMP_OR`/`ICMP_AND` pair, then y, then x's compare with zero.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vsmixz_struct_ivec4() {
     mali_ref::assert_matches("deqp_arithres_vsmixz_struct_ivec4");
 }
