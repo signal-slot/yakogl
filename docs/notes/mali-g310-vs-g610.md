@@ -625,6 +625,34 @@ Data: `tools/mali/g310_equiv3/verdicts.txt` (one line per reference with its
 verdict), `counts.tsv` (the table above) and `run.sh` (the rerun, about 8
 minutes with the shim built; needs `CONNECTED_DEPS_DIR`).
 
+## Fourth extension (references added after 92eb6974, tip 34e59c8df)
+
+`tools/mali/g310_equiv4/run.sh` runs `tools/mali/g310_check.sh --since
+92eb69749` (same method as the third extension, Mesa 26.2.1's unmodified
+drm-shim, per-region words, FAU, `work_reg_count`, `preload`, VA) at
+`34e59c8df`. It reaches 63 references that carry a `.vert`/`.frag` pair:
+
+| Prefix | Compared | Equal | Not compared |
+| --- | --- | --- | --- |
+| deqp_fsunires | 19 | 19 | 0 |
+| deqp_intvalvs | 20 | 17 | 3 |
+| deqp_misc3 | 17 | 17 | 0 |
+| deqp_res (algebraic, const, runtime-index residue) | 7 | 7 | 0 |
+| **Total** | **63** | **60** | **3** |
+
+`60 identical, 0 differ, 3 skipped`; the script exits 0. No difference to
+explain. The three skipped are `deqp_intvalvs_tex_ais8`, `_nsa9` and `_sia6`:
+their struct-member samplers were bound with a scratch `gl_ref.py` when the
+references were drawn (commit `4dd7447d3`), so no option set of
+`g310_check.py` reproduces the committed G610 file (`NO-OPTION-SET`); they
+are not claimed equal. Other `--since` additions (`gm2`, `sweep128`,
+`vbranch`, 23 files in all) have no `.vert`/`.frag` pair and are outside the
+check. No `texmiscres` reference was added after `92eb6974`; the texmiscres
+references were already in the third extension's 27.
+
+Data: `tools/mali/g310_equiv4/verdicts.txt` and `run.sh` (about 7 minutes with
+the shim built; needs `CONNECTED_DEPS_DIR`).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
