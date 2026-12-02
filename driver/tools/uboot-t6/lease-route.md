@@ -44,7 +44,7 @@ Paths are from the checkout's root.
 | `<img>` | the image directory, built from one origin/main commit (`COMMIT`, `SHA256SUMS`) |
 | `<probe>` | `t6_cold`, `t6_gpu`, `t6_fw`, `t6_submit`, `gl_test`, `triangle`, or `deqp` for a dEQP row |
 | `<name>.bin` | the staged file: a build's `zephyr.bin` copied to `<probe>.bin`, or to `<LABEL>.bin` for a row |
-| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` without it exits 4. |
+| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` refuses (exit 4) without it. Export `T6_RECORD_DIR=<session>` once at the start of the session and use the same directory for stage, the go runs and undo. Passing `<fp>` as an argument is the fallback only. |
 | `<session>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>/` (gitignored) |
 | `<rec>` | one run's record: `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-reads` or `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-go`, one per run |
 | `<raw>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>-raw/<run>/`: the saved `serial_read` results, one JSON file per read. It sits beside `<session>`, not in it, so step 6's log copy never takes it. |
@@ -105,11 +105,12 @@ person" rule.
 For each image of the session, before its reboot:
 
 ```sh
-BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh check <img>/<name>.bin <fp>   # only once <fp> exists
-BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh stage <img>/<name>.bin <fp>
+export T6_RECORD_DIR=<session>   # once, at the start of the session
+BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh check <img>/<name>.bin   # only once the fingerprint exists
+BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh stage <img>/<name>.bin
 ```
 
-The first `stage` writes `<fp>` before anything changes on the board.
+The first `stage` writes `$T6_RECORD_DIR/t6-boot.fingerprint` before anything changes on the board.
 After that, `stage` and `check` go on only if `/boot` still matches `<fp>`.
 Exit codes: 0 go on; 1 the copy or a stock file differs; 2 usage or a
 missing tool; 3 refused, nothing written. Anything other than 0 stops the
@@ -476,7 +477,7 @@ step 6's copy.
 ### 7. Undo
 
 ```sh
-BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh undo <fp>
+BOARD_HOST="$BOARD_HOST" driver/tools/uboot-t6/stage.sh undo   # T6_RECORD_DIR as exported at the start
 ```
 
 Run it when the session ends, passed or stopped, and after a missed
