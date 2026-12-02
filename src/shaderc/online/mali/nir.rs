@@ -10092,12 +10092,29 @@ fn walk<'s>(
                             Some((Alu::Fmul, [p, q, _])) if vs.is_alu(p, Alu::Flog2) || vs.is_alu(q, Alu::Flog2) => {
                                 let (l, b) = if vs.is_alu(p, Alu::Flog2) { (p, q) } else { (q, p) };
                                 let base = vs_alu_of(&vs, l).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
-                                /* the exponents :1882-1886 rewrite have no
-                                 * reference here */
-                                if matches!(b, Val::Const(c) if matches!(f32::from_bits(c), 1.0 | 2.0 | 3.0 | 4.0)) {
+                                /* `fexp2(fmul(flog2(a), 2.0))` is `fmul(a,
+                                 * a)` (nir_opt_algebraic.py:1876; jellyfish
+                                 * vs 08a2's `pow(max(1.0 - d / r, 0.0),
+                                 * 2.0)`: one `FMA.f32 r, a, a, 0x0.neg`, no
+                                 * `FPOW_SC_DET`; gm2_pow2_1.._4). Only in a
+                                 * shader with no tree Mesa computes at 16
+                                 * bits ([`Nir::medium_build`], as the
+                                 * constant products' fold): there Mesa's
+                                 * `pow` is 16-bit under lower_precision and
+                                 * its square an `FMA.v2f16`, which this fp32
+                                 * walk does not make. The exponents the
+                                 * rules beside it rewrite have no reference */
+                                let two = b == Val::Const(2.0f32.to_bits());
+                                if matches!(b, Val::Const(c) if matches!(f32::from_bits(c), 1.0 | 3.0 | 4.0))
+                                    || (two && (medium || vs.medium_build))
+                                {
                                     return Err(MaliError::AlgebraicForm);
                                 }
-                                vs.alu(Alu::Fpow, base, b, Val::Undef)?
+                                if two {
+                                    vs.alu(Alu::Fmul, base, base, Val::Undef)?
+                                } else {
+                                    vs.alu(Alu::Fpow, base, b, Val::Undef)?
+                                }
                             }
                             _ => vs.alu(Alu::Fexp2, x(0), Val::Undef, Val::Undef)?,
                         },
