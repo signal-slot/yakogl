@@ -1,34 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gl_test cases 59 (`case_clearmask`, driver/tools/pvrlab/gl_test.c:8178) and
-//! 67 (`case_fbods`, :8727) on the 7.1 host path: each is refused by name.
+//! 67 (`case_fbods`, :8727) on the 7.1 host path: neither is refused any more.
 //!
 //! The GL calls of both cases are replayed through the GL core's entry points
 //! with `yakogl_backend_v3d71` (src/v3d/table71.rs) as `g_backend`, on the
 //! OSAL mock of tests/v3d71_table_rig/mod.rs, as tests/v3d71_table_cases.rs
-//! does (this file keeps only the two cases and what they refuse with; it does
-//! not compare jobs with Mesa's clifs). The refusal is the shared 7.1
-//! read-lost refusal, `zskeep71`'s `ZsRefusal71::ReadLost(Plane71::Stencil)`,
-//! whose message is the 4.2 table's string (src/v3d/backend.rs `fn record`):
+//! does (this file keeps only the two cases and the refusal they no longer
+//! give; it does not compare jobs with Mesa's clifs). Both used to stop at
+//! the shared 7.1 read-lost refusal, `zskeep71`'s
+//! `ZsRefusal71::ReadLost(Plane71::Stencil)`, whose message is the 4.2
+//! table's string (src/v3d/backend.rs `fn record`):
 //!
 //! ```text
 //! the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in
 //! ```
 //!
-//! The table logs it as `yakogl/v3d71: draw refused: <reason>`
-//! (`table71::REFUSAL_PREFIX`), counts it in `table71::refused_draws()`, and
-//! the GL core turns it into `GL_INVALID_OPERATION` with the log line
-//! `glDrawArrays was not recorded (-95)`. Per case:
+//! The table kept depth/stencil in the tile buffer only. It now keeps a
+//! D24S8 buffer per `GlesDraw::ds_id` (table71.rs `ds_place`): the job that
+//! writes the stencil stores it and the next job loads it. Per case, the
+//! place it was refused at is passed with no GL error and no refusal:
 //!
-//! * 59: the three jobs before the last draw are submitted; the draw that
-//!   tests the stencil the third job wrote is refused, and the case stops at
-//!   its "stencil read-back" check;
-//! * 67: frames 1 to 7 are eight jobs (the GL_RGB frame included, drawn, so no
-//!   "fewer than 8 alpha bits" refusal); frame 8's stencil-testing draw, one
-//!   `glFinish` after the stencil clear that wrote its box, is refused.
+//! * 59: the draw that tests the stencil the job before its last `glFinish`
+//!   wrote, the "stencil read-back" check;
+//! * 67: frame 8's stencil-testing draw, one `glFinish` after the stencil
+//!   clear that wrote its box, the "stencil box across a kick" check (the
+//!   GL_RGB frame drawn too: no "fewer than 8 alpha bits" refusal,
+//!   tests/v3d71_refuse67.rs).
 //!
-//! The case-67 refusal "a colour format with fewer than 8 alpha bits" of the
-//! Pi 4's first run is not the one given (tests/v3d71_refuse67.rs).
+//! tests/v3d71_case59_draws.rs gives each case's verdict and job count.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_case59_67_refusal
@@ -39,7 +39,7 @@ mod v3d71_table_rig;
 
 use std::ffi::c_void;
 
-use v3d71_table_rig::{log_lines, logs_with, osal_counts, rig, Rig};
+use v3d71_table_rig::{log_lines, logs_with, rig, Rig};
 use yakogl::backend;
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
@@ -63,7 +63,8 @@ const COLOR_UV_VS: &str = concat!(include_str!("../tools/shaders/gl_test_es100/c
 const COLOR_UV_FS: &str = concat!(include_str!("../tools/shaders/gl_test_es100/color_uv.frag"), "\0");
 
 /// The 4.2 table's string for a read of stencil an earlier job wrote
-/// (src/v3d/backend.rs `fn record`), which zskeep71 repeats.
+/// (src/v3d/backend.rs `fn record`), which zskeep71 repeats: the refusal
+/// neither case gives any more.
 const READS_STENCIL: &str =
     "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in";
 
@@ -440,33 +441,36 @@ impl Drop for Gl {
     }
 }
 
-/// Run `case`: it stops at the check `stops_at` with `GL_INVALID_OPERATION`,
-/// exactly one draw is refused, the log carries the one refusal line with
-/// [`READS_STENCIL`] after the prefix, and `jobs` jobs were submitted.
-fn refused(case: CaseFn, stops_at: &str, jobs: usize) {
+/// Run `case`: it gets past the check `was_refused_at` (the check it used
+/// to stop at) and ends with no GL error, no draw is refused, and the log
+/// has neither [`READS_STENCIL`] nor a draw that was not recorded.
+fn not_refused(case: CaseFn, was_refused_at: &str) {
     let _g = Gl::new();
     // SAFETY: the context is current.
     let r = unsafe { case() };
-    assert_eq!(r, Err(format!("{stops_at}: GL error 0x0502")), "{:?}", log_lines());
-    assert_eq!(table71::refused_draws(), 1, "{:?}", logs_with(REFUSAL_PREFIX));
-    assert_eq!(logs_with(REFUSAL_PREFIX), [format!("{REFUSAL_PREFIX}{READS_STENCIL}")]);
-    assert_eq!(logs_with("glDrawArrays was not recorded (-95)").len(), 1, "{:?}", log_lines());
+    assert_ne!(r, Err(format!("{was_refused_at}: GL error 0x0502")), "{:?}", log_lines());
+    assert_eq!(r, Ok(()), "{:?}", log_lines());
+    assert_eq!(table71::refused_draws(), 0, "{:?}", logs_with(REFUSAL_PREFIX));
+    assert!(logs_with(REFUSAL_PREFIX).is_empty(), "{:?}", log_lines());
+    assert!(logs_with(READS_STENCIL).is_empty(), "{:?}", log_lines());
+    assert!(logs_with("was not recorded").is_empty(), "{:?}", log_lines());
     assert!(logs_with("alpha bits").is_empty(), "{:?}", log_lines());
-    assert_eq!(osal_counts().0, jobs, "the jobs before the refused draw");
 }
 
 #[test]
-fn case_59_is_refused_with_the_stencil_read_lost_reason() {
-    refused(gl::case_clearmask, "stencil read-back", 3);
+fn case_59_is_not_refused_at_the_stencil_read_back() {
+    not_refused(gl::case_clearmask, "stencil read-back");
 }
 
 #[test]
-fn case_67_is_refused_with_the_same_reason_at_frame_8() {
-    refused(gl::case_fbods, "stencil box across a kick", 8);
+fn case_67_is_not_refused_at_frame_8() {
+    not_refused(gl::case_fbods, "stencil box across a kick");
 }
 
 #[test]
-fn the_reason_is_zskeeps_read_lost_stencil_message() {
+fn the_read_lost_reason_is_still_zskeeps_for_a_tile_only_target() {
+    /* the refusal stays for a target with no kept buffer (zskeep71's
+     * TileOnly: no slot or no memory for one); the cases no longer reach it */
     let src = include_str!("../src/v3d/zskeep71.rs");
     assert!(src.contains("the draw reads stencil an earlier job wrote"), "zskeep71 changed its reason");
     assert!(include_str!("../src/v3d/backend.rs").contains(READS_STENCIL));

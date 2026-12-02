@@ -30,16 +30,19 @@
 //! | 58 clear with scissor | recorded | the same against `gl_scisbox.clif` |
 //! | 66 clear not bounded by the viewport | recorded | the same against `gl_viewport.clif` |
 //! | 102 clear under a partial colour mask | recorded | the same against `gl_colormask.clif` |
-//! | 59 clear with write masks | **refused by name** | the last draw (stencil test across a `glFinish`) is `GL_INVALID_OPERATION`, the log names [`READS_STENCIL`], the three jobs before it are submitted |
-//! | 67 FBO limits | **refused by name** | frames 1 to 7 recorded (the GL_RGB frame too), frame 8's draw refused by [`READS_STENCIL`] |
+//! | 59 clear with write masks | recorded | the same against `gl_writemask.clif`; the last draw tests stencil across a `glFinish`, loaded from the kept buffer |
+//! | 67 FBO limits | recorded | the same against `gl_fbods.clif`, frame 8's stencil box loaded across a `glFinish` |
 //!
-//! [`READS_STENCIL`] is the 4.2 table's string (src/v3d/backend.rs
-//! `fn record`; its 7.1 twin is zskeep71's `ReadLost`): the table keeps
-//! depth/stencil in the tile buffer only, so stencil one job wrote cannot be
-//! tested by the next. The refusal "a colour format with fewer than 8 alpha
-//! bits" that the Pi 4's first run printed for case 67 is not in the tree any
-//! more (tests/v3d71_refuse67.rs), so no table can produce it; case 67's
-//! GL_RGB frame is recorded and its refusal is the stencil one.
+//! Cases 59 and 67 test stencil one job wrote in the next. The table keeps
+//! the depth/stencil of each `GlesDraw::ds_id` in a D24S8 buffer
+//! (table71.rs `ds_place`), so the first job stores it and the next loads
+//! it, as Mesa's jobs do; they used to be refused by [`READS_STENCIL`], the
+//! 4.2 table's string (src/v3d/backend.rs `fn record`; its 7.1 twin is
+//! zskeep71's `ReadLost`), when the table kept depth/stencil in the tile
+//! buffer only. The refusal "a colour format with fewer than 8 alpha bits"
+//! that the Pi 4's first run printed for case 67 is not in the tree any more
+//! (tests/v3d71_refuse67.rs), so no table can produce it; case 67's GL_RGB
+//! frame is recorded.
 //!
 //! # The comparison with Mesa
 //!
@@ -667,11 +670,12 @@ const ALLOW: &[(&str, &str, &str, &str)] = &[
     ("scissor", "scissor job 1 bcl draw 1 CLIP.Clip Window Bottom Pixel Coordinate: 32 != 0", "FLIP", "the same: GL's bottom-left 32x32 box is rows 32 to 63 of a top-down surface"),
     ("scisbox", "scisbox job 2 bcl draws: 0 != 1", "EMPTYBOX", "the GL core drops a clear whose scissor box is empty (src/gl/draw.rs plan_clear); Mesa's blitter draws a quad that covers no pixel"),
     ("scisbox", "scisbox job 2 records: 0/0 != 1/1", "EMPTYBOX", "the same: no draw, no record"),
-    ("writemask fbods", "* job * rcl #0 TILE_RENDERING_MODE_CFG_COMMON.Early Depth/Stencil Clear: 1 != 0", "TILEONLY", "the table keeps depth/stencil in the tile buffer only (glue71::DsPlace at address 0): a job with a Z/S buffer stores none of it, so v3d_job71 sets the early clear; Mesa stores the plane the job wrote"),
-    ("writemask fbods", "* job * tiles #* STORE: absent != present", "TILEONLY", "the same: Mesa's store of the depth or stencil plane (what the refused read of cases 59 and 67 would load)"),
+    ("writemask", "writemask job 3 tiles #8 CLEAR_RT: present != absent", "CLEARALL", "v3d_job71 ends every tile with CLEAR_RENDER_TARGETS, Mesa only when the job clears (clear_tlb); this job loads the colour and the kept stencil and clears nothing, and a load replaces what the clear leaves"),
+    ("fbods", "fbods job 8 tiles #8 CLEAR_RT: present != absent", "CLEARALL", "the same: frame 8's second job loads the colour and the kept stencil box"),
     ("fbods", "fbods job * bcl draw * VERTEX_ARRAY_PRIMS.Index of First Vertex: 0 != 6", "FIRST", "glDrawArrays(GL_TRIANGLES, 6, 6): the GL core puts the first vertex into the arrays' offsets (as for the 4.2 table), Mesa into the packet"),
     ("fbods", "fbods job 0 records: 2/2 != 1/1", "RECORDDUP", "two draws with the same programs and arrays: v3d_job71 writes a shader record per draw, Mesa reuses the first"),
     ("fbods", "fbods job 2 rcl #* TILE_RENDERING_MODE_CFG_RENDER_TARGET_PART1.Clear Color low bits: 4278190335 != 1073742079", "RGBALPHA", "frame 3's GL_RGB target keeps alpha 1 (the 4.2 table's rule): its clear writes alpha 1, Mesa's alpha 0.25. The frame is drawn, not refused"),
+    ("fbods", "fbods job [34] tiles #* STORE.Output Image Format: 43 != 42", "D16", "the same: the kept buffer of a GL_DEPTH_COMPONENT16 renderbuffer is the table's D24S8, stored as d24s8, Mesa's d16"),
     ("fbods", "fbods job [34] rcl #0 TILE_RENDERING_MODE_CFG_COMMON.Internal Depth Type: 1 != 2", "D16", "GlesDraw does not carry the depth format: a GL_DEPTH_COMPONENT16 renderbuffer is a 24-bit plane, Mesa's 16 (docs/notes/v3d71-table71.md 2.1, F3)"),
     ("fbods", "fbods job 4 rcl #* TILE_RENDERING_MODE_CFG_ZS_CLEAR_VALUES.Z Clear Value: 1.000000 != 0.000000", "UNDEFZ", "zskeep71 starts an undefined depth plane the job uses at 1.0, Mesa's zeroed job at 0.0"),
 ];
@@ -722,7 +726,8 @@ const COLOR_UV_VS: &str = concat!(include_str!("../tools/shaders/gl_test_es100/c
 const COLOR_UV_FS: &str = concat!(include_str!("../tools/shaders/gl_test_es100/color_uv.frag"), "\0");
 
 /// The 4.2 table's string for a read of stencil an earlier job wrote
-/// (src/v3d/backend.rs `fn record`), which zskeep71 repeats.
+/// (src/v3d/backend.rs `fn record`), which zskeep71 repeats: the refusal
+/// cases 59 and 67 gave before the table kept depth/stencil buffers.
 pub(crate) const READS_STENCIL: &str =
     "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in";
 
@@ -1262,24 +1267,6 @@ pub(crate) fn recorded(shape: &str, case: CaseFn, ref_jobs_total: usize) -> (Gl,
     (g, ks, ours)
 }
 
-/// A case refused by name: it stops at the check `stops_at` with
-/// `GL_INVALID_OPERATION`, one draw is refused, the log names
-/// [`READS_STENCIL`] as the 4.2 table does (the string alone after the
-/// prefix) and the GL core says which call was not recorded; the `jobs`
-/// before it were submitted and are the reference's first ones.
-pub(crate) fn refused(shape: &str, case: CaseFn, stops_at: &str, jobs: usize, ref_jobs_total: usize) -> Vec<Ours> {
-    let _g = Gl::new();
-    // SAFETY: the context is current.
-    let r = unsafe { case() };
-    assert_eq!(r, Err(format!("{stops_at}: GL error 0x0502")), "{shape}: {:?}", log_lines());
-    assert_eq!(table71::refused_draws(), 1, "{shape}: {:?}", refusals());
-    assert_eq!(refusals(), [format!("{REFUSAL_PREFIX}{READS_STENCIL}")], "{shape}");
-    assert_eq!(logs_with("glDrawArrays was not recorded (-95)").len(), 1, "{shape}: {:?}", log_lines());
-    assert!(logs_with("alpha bits").is_empty(), "{shape}: {:?}", log_lines());
-    assert_eq!(osal_counts().0, jobs, "{shape}: the jobs before the refused draw");
-    check_against_mesa(shape, &kicks(), ref_jobs_total)
-}
-
 /// The state packet `name` in effect at draw `n` of a job's binning list.
 fn state_at(o: &Ours, n: usize, name: &str) -> Pk {
     let (_, draws, _) = bcl_split(&o.bcl);
@@ -1369,48 +1356,50 @@ fn case_102_clear_under_a_partial_colour_mask_is_recorded_as_mesas_jobs() {
     assert_eq!(mask(5, 1).as_deref(), Some("0"), "the draw writes every channel");
 }
 
-/// Case 59: **refused by name**. The colour part, the depth part and the
-/// stencil clears with the draw testing `EQUAL 0xff` are three jobs, the
-/// reference's first three; the clear through `glStencilMask(0x0f)` is a
-/// quad that replaces through the mask. The last draw tests the stencil
-/// that third job wrote: the window's depth/stencil is in the tile buffer
-/// only, so it is refused with the 4.2 table's string and the case stops at
-/// its "stencil read-back" check.
+/// Case 59: recorded. The colour part, the depth part and the stencil
+/// clears with the draw testing `EQUAL 0xff` are three jobs; the clear
+/// through `glStencilMask(0x0f)` is a quad that replaces through the mask.
+/// The last draw tests the stencil that third job wrote: the table keeps
+/// the window's depth/stencil in a D24S8 buffer (table71.rs `ds_place`),
+/// the third job stores it and the fourth loads it, as Mesa's do.
 #[test]
-fn case_59_clear_with_write_masks_is_refused_by_the_stencil_name() {
-    let ours = refused("writemask", gl::case_clearmask, "stencil read-back", 3, 4);
-    assert_eq!(ours.iter().map(|o| o.records.len()).collect::<Vec<_>>(), [0, 2, 2]);
+fn case_59_clear_with_write_masks_is_recorded_as_mesas_jobs() {
+    let (_g, _ks, ours) = recorded("writemask", gl::case_clearmask, 4);
+    assert_eq!(ours.iter().map(|o| o.records.len()).collect::<Vec<_>>(), [0, 2, 2, 1]);
     assert!(is_quad(&ours[2], 0) && !is_quad(&ours[2], 1), "the masked stencil clear, then the draw");
+    assert!(ours[2].tiles.iter().any(|p| p.name == "STORE" && p.get("Output Image Format") == Some("43")));
+    assert!(ours[3].tiles.iter().any(|p| p.name == "LOAD" && p.get("Input Image Format") == Some("43")));
 }
 
-/// Case 67: **refused by name**, at frame 8. Frames 1 to 7 are eight jobs,
-/// the reference's first eight, the GL_RGB frame (job 2) among them with
-/// alpha 1: no refusal speaks of alpha bits. Frame 8's draw tests the
-/// stencil box across a `glFinish` and is refused as case 59's.
+/// Case 67: recorded, frame 8 too. The jobs up to frame 8's `glFinish` are
+/// eight, the GL_RGB frame (job 2) among them with alpha 1: no refusal
+/// speaks of alpha bits. Frame 8's draw tests the stencil box across that
+/// `glFinish`: job 7 stores the `GL_STENCIL_INDEX8` buffer's stencil into
+/// the table's kept D24S8 and job 8 loads it.
 #[test]
-fn case_67_fbo_limits_is_refused_by_the_stencil_name_at_frame_8() {
-    let ours = refused("fbods", gl::case_fbods, "stencil box across a kick", 8, 9);
-    assert_eq!(ours.iter().map(|o| o.records.len()).collect::<Vec<_>>(), [2, 1, 0, 1, 1, 2, 3, 2]);
+fn case_67_fbo_limits_is_recorded_as_mesas_jobs() {
+    let (_g, _ks, ours) = recorded("fbods", gl::case_fbods, 9);
+    assert_eq!(ours.iter().map(|o| o.records.len()).collect::<Vec<_>>(), [2, 1, 0, 1, 1, 2, 3, 2, 1]);
+    assert!(ours[8].tiles.iter().any(|p| p.name == "LOAD" && p.get("Input Image Format") == Some("43")));
     /* frame 3: the GL_RGB target is cleared with the tile buffer */
     assert!(ours[2].tiles.iter().any(|p| p.name == "CLEAR_RT"));
 }
 
 /// The board's run: the six cases in `CONFIG_V3D_GL_TEST_CASES`' order in
-/// one context, `reset_state` before each. Four are recorded, 59 and 67 are
-/// refused by the one name, and a refused case leaves nothing behind that
-/// changes the cases after it.
+/// one context, `reset_state` before each. All six are recorded, 59 and 67
+/// through the kept depth/stencil buffers, with no refusal.
 #[test]
-fn the_six_cases_in_the_boards_order_give_four_recorded_and_two_named_refusals() {
+fn the_six_cases_in_the_boards_order_are_all_recorded() {
     let _g = Gl::new();
     let cases: [(u32, CaseFn, Case, usize); 6] = [
         (5, gl::case_scissor, Ok(()), 2),
         (58, gl::case_clearscis, Ok(()), 3),
-        (59, gl::case_clearmask, Err("stencil read-back: GL error 0x0502".to_string()), 3),
+        (59, gl::case_clearmask, Ok(()), 4),
         (66, gl::case_clearvp, Ok(()), 3),
-        (67, gl::case_fbods, Err("stencil box across a kick: GL error 0x0502".to_string()), 8),
+        (67, gl::case_fbods, Ok(()), 9),
         (102, gl::case_maskclear, Ok(()), 6),
     ];
-    let (mut jobs, mut refused) = (0, 0);
+    let mut jobs = 0;
     for (n, case, verdict, kicks) in cases {
         // SAFETY: the context is current.
         let r = unsafe {
@@ -1419,12 +1408,10 @@ fn the_six_cases_in_the_boards_order_give_four_recorded_and_two_named_refusals()
         };
         assert_eq!(r, verdict, "case {n}: {:?}", log_lines());
         jobs += kicks;
-        refused += u32::from(verdict.is_err());
         assert_eq!(osal_counts().0, jobs, "case {n}: its jobs");
-        assert_eq!(table71::refused_draws(), refused, "case {n}: {:?}", refusals());
+        assert_eq!(table71::refused_draws(), 0, "case {n}: {:?}", refusals());
     }
-    /* one cause, logged once (the second is counted) */
-    assert_eq!(refusals(), [format!("{REFUSAL_PREFIX}{READS_STENCIL}")]);
+    assert!(refusals().is_empty() && logs_with(READS_STENCIL).is_empty(), "{:?}", refusals());
     assert_eq!(logs_with("clear program built").len(), 1, "one clear program for the run");
 }
 
