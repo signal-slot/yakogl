@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The frag shader of a plan #387 item ar4dyn-refs pair: dEQP-GLES2.functional.shaders.matrix.div.dynamic_highp_mat3_float_fragment, reconstructed through the ShaderMatrixCase template (VK-GL-CTS 93bca01, modules/gles2/functional/es2fShaderMatrixTests.cpp: the dynamic input is an attribute passed through a varying), docs/notes/mali-ar4dyn-lowering.md.
