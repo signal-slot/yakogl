@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-#   tools/cts/x2-common.sh --commit <rev> [--dry-run]
+#   tools/cts/x2-common.sh --commit <rev> [--dry-run] [--continue]
 #   tools/cts/x2-common.sh --self-test
 #
 # The i.MX8MP common set (GM = glmark2-es2 800x600, 33 scenes; GT = gl_test,
@@ -46,6 +46,28 @@
 # measured-on holds the line 'measured-on: armadillo-x2' (then a note that it
 # stands in for the Verdin i.MX8MP); it is in both directories. A record dir
 # that exists is refused (move it away): a run never overwrites a record.
+#
+# When ssh does not come back after a row's reset (on a lent farm task machine
+# the ssh key installed for the lease does not survive the reset), board.sh
+# ends that row not_back after its 1500 s wait, reads no SNVS words and stops
+# the tree (rc 5). The console (BOARD_UART) still has the row: a not_back run
+# whose console.txt holds its end line ('glmark2: score N: ...' for GM,
+# 'gl_test: all: ...' for GT) is marked in its meta.txt
+#   snvs=not read, ssh did not return after reset
+#   console_only=1 (...)       and console_end=<the end line>
+# and tally.txt gains a 'console-only rows' block with the console's figures
+# (score, scenes ran/failed/unsupported, GL errors, out-of-memory scenes; the
+# gl_test pass/total). common-row.py accepts such runs (its console-only path).
+# A not_back run without the end line is marked console_only=incomplete.
+#   - GM and GT both have a run, each done or console-only: the record is
+#     finished as usual (exit 0, the console-only rows named).
+#   - GM console-only and no GT run (the GT row needs ssh before its jump): the
+#     record is kept without a dated copy, exit 5. Once ssh answers the board
+#     again (connected's lease; this script never installs a key), run again
+#     with --continue: the same commit, the same images (not rebuilt, so
+#     board.sh's tree skips the finished GM run by its image hash), the GT row
+#     into the same record, then the dated copy.
+# --continue needs the record and both built images of an earlier run.
 #
 # Environment (nothing defaults to a machine, address or device):
 #   ZEPHYR_WS     the west workspace (required)
@@ -98,7 +120,82 @@ for s in sp["scenes"]:
 print("# score %s, %d scenes" % (sp["score"], len(sp["scenes"])))
 EOF
 }
-# finish_record REC DATED: marker, redaction, ms table, tally, dated copy
+# last_run REC LABEL: the newest run directory of the row LABEL
+last_run() { find "$1" -maxdepth 1 -type d -name "*-$2-*" | sort | tail -1; }
+# console_only_mark REC: every row's newest run that board.sh ended not_back
+# after its jump (ssh did not return after the reset) gets its console marks in
+# meta.txt: console_only=1 with its end line, else console_only=incomplete
+console_only_mark() {
+    local l d end re
+    for l in GM GT; do
+        d=$(last_run "$1" "$l")
+        { [ -n "$d" ] && [ -f "$d/INDEX.txt" ]; } || continue
+        grep -q '^verdict: .* verdict=not_back ' "$d/INDEX.txt" || continue
+        grep -q '^jump=ok$' "$d/meta.txt" 2> /dev/null || continue
+        grep -q '^console_only=' "$d/meta.txt" && continue
+        if [ $l = GM ]; then re='glmark2: score [0-9]+: [0-9]+ scenes ran, [0-9]+ failed, [0-9]+ unsupported'
+        else re='gl_test: all: [0-9]+ of [0-9]+ cases failed.*'; fi
+        end=$(grep -aoE "$re" "$d/console.txt" 2> /dev/null | tail -1)
+        {
+            echo "snvs=not read, ssh did not return after reset"
+            if [ -n "$end" ]; then
+                echo "console_only=1 (x2-common.sh: the figures are console.txt's; board.sh's verdict not_back stands)"
+                echo "console_end=$end"
+            else
+                echo "console_only=incomplete (x2-common.sh: console.txt has no end line of the row)"
+            fi
+        } >> "$d/meta.txt"
+        echo "x2-common: $l: ssh did not return after the reset; ${end:+finished from the console: $end}${end:-the console has no end line either}"
+    done
+}
+# row_ok REC LABEL: the row's newest run is done or console-only
+row_ok() {
+    local d; d=$(last_run "$1" "$2")
+    [ -n "$d" ] && [ -f "$d/INDEX.txt" ] || return 1
+    grep -q '^verdict: .* verdict=done ' "$d/INDEX.txt" || grep -q '^console_only=1' "$d/meta.txt" 2> /dev/null
+}
+# console_tally REC: tally.txt's block for the console-only rows (nothing without one)
+console_tally() {
+    local gm gt
+    gm=$(last_run "$1" GM); gt=$(last_run "$1" GT)
+    grep -qs '^console_only=' "$gm/meta.txt" "$gt/meta.txt" || return 0
+    python3 -I - "$HERE/common-tally.py" "$gm" "$gt" << 'EOF'
+import importlib.util, os, re, sys
+spec = importlib.util.spec_from_file_location("common_tally", sys.argv[1])
+m = importlib.util.module_from_spec(spec); sys.modules["common_tally"] = m; spec.loader.exec_module(m)
+def rd(p):
+    try:
+        return open(p, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""
+print("x2-common: console-only rows (ssh did not return after the reset: board.sh's verdict not_back stands)")
+for lab, d in (("GM", sys.argv[2]), ("GT", sys.argv[3])):
+    mk = re.search(r"^console_only=(\S+)", rd(os.path.join(d, "meta.txt")) if d else "", re.M)
+    if not mk:
+        continue
+    con = rd(os.path.join(d, "console.txt"))
+    line = "  %s %s: snvs: not read, ssh did not return after reset; " % (lab, os.path.basename(d))
+    if mk.group(1) != "1":
+        print(line + "console: incomplete (no end line), not a result")
+    elif lab == "GM":
+        sp = m.glmark2_speed(con)
+        s = re.findall(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, (\d+) unsupported", con)[-1]
+        gs = m.glmark2_scenes(con)
+        cls = {}
+        for c in list(gs["scenes"].values()) + [gs["outside"]]:
+            for k, v in c.items():
+                cls[k] = cls.get(k, 0) + v
+        oom = sorted(n for n, c in gs["scenes"].items() if c.get("out-of-memory") or c.get("tiled-copy"))
+        print(line + "console: score %s, %s scenes ran, %s failed, %s unsupported; %d per-scene ms/frame lines; "
+              "GL errors %d; out-of-memory scenes %d%s" % (s[0], s[1], s[2], s[3], len(sp["scenes"]),
+              cls.get("gl-error", 0), len(oom), " (%s)" % ", ".join(oom) if oom else ""))
+    else:
+        g = m.gl_test_from_console(con)
+        print(line + "console: gl_test %s of %s passed%s" % (g["passed"], g["total"],
+              ", failing " + ",".join(map(str, g["failing"])) if g["failing"] else ""))
+EOF
+}
+# finish_record REC DATED: marker, redaction, ms table, tally, dated copy (none for an empty DATED)
 finish_record() {
     local rec=$1 dated=$2 gm user=${BOARD_HOST%%@*}
     [ "$user" = "${BOARD_HOST:-}" ] && user=
@@ -111,6 +208,8 @@ finish_record() {
     ms_table "$gm" > "$rec/ms-per-scene.tsv" || die "cannot make the per-scene table" 4
     python3 -I "$HERE/common-tally.py" imx8mp "$rec" > "$rec/tally.txt" 2>&1
     echo "x2-common: tally rc=$? (tally.txt)"
+    console_tally "$rec" >> "$rec/tally.txt" || die "cannot write the console-only rows into tally.txt" 4
+    [ -n "$dated" ] || return 0
     [ ! -e "$dated" ] || die "$dated exists" 4
     mkdir -p "$(dirname "$dated")" && cp -a "$rec" "$dated" || die "cannot write $dated" 4
 }
@@ -229,13 +328,14 @@ EOF
 }
 
 # ---- arguments --------------------------------------------------------------------
-COMMIT= DRY=0
+COMMIT= DRY=0 CONT=0
 while [ $# -gt 0 ]; do
     case $1 in
     --self-test) [ $# -eq 1 ] || usage; self_test ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h | --help) sed -n '5,66p' "$0"; exit 0 ;;
+    --continue) CONT=1; shift ;;
+    -h | --help) sed -n '5,90p' "$0"; exit 0 ;;
     *) usage ;;
     esac
 done
@@ -265,9 +365,18 @@ if [ "$DRY" = 1 ]; then
     echo "  worktree $WT; images $IMGS/{GM,GT}; record $REC; dated copy $DATED"
     echo "  west build -b $ZBOARD glmark2 / gl_test (CONFIG_GC_BOARD_WDOG_SELF_ARM=y)"
     echo "  TREE_IMAGE_DIR=$IMGS board.sh x2 tree tools/cts/common-tree.txt $REC"
+    [ "$CONT" = 0 ] || echo "  --continue: the images and the record of the earlier run are reused, its finished rows skipped"
     exit 0
 fi
-[ ! -e "$REC" ] || die "$REC exists: a run never overwrites a record, move it away"
+if [ "$CONT" = 1 ]; then
+    [ -f "$REC/tree.txt" ] || die "--continue: no earlier record $REC (tree.txt) to continue"
+    for l in GM GT; do
+        { [ -s "$IMGS/$l/zephyr/zephyr.bin" ] && grep -q '^[A-Z]* rc=0 ' "$IMGS/$l.built" 2> /dev/null; } ||
+            die "--continue: no built $l image in $IMGS (a rebuilt image would not be the one the record ran)"
+    done
+else
+    [ ! -e "$REC" ] || die "$REC exists: a run never overwrites a record, move it away (or --continue a console-only one)"
+fi
 
 # ---- the worktree and the two images -----------------------------------------------
 mkdir -p "$WORK" || die "cannot create $WORK"
@@ -283,6 +392,11 @@ MODS=$("${X2C_MODULES_SH:-$HERE/zephyr-modules.sh}" "$ZEPHYR_WS") || die "zephyr
 mkdir -p "$IMGS" || die "cannot create $IMGS"
 build() { # LABEL SAMPLE
     local b=$IMGS/$1
+    if [ "$CONT" = 1 ]; then
+        grep -aqF "$MARKER" "$b/zephyr/zephyr.bin" || die "refused: the $1 image has no watchdog marker '$MARKER'" 3
+        echo "x2-common: --continue: the $1 image of the earlier run ($(cut -d' ' -f3 "$b.built"))"
+        return 0
+    fi
     rm -rf "$b"
     echo "x2-common: west build $2 for $ZBOARD (log $b.log)"
     (cd "$ZEPHYR_WS" && "$WEST" build -p always -b "$ZBOARD" -d "$b" "$WT/driver/samples/zephyr/$2" -- \
@@ -311,7 +425,25 @@ echo "x2-common: board.sh x2 tree common-tree.txt $REC"
 env -u TREE_PREV -u TREE_IMAGE -u SEL -u NETBOOT_NO_WATCHDOG TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
     "$BOARD_SH" x2 tree "$WT/tools/cts/common-tree.txt" "$REC" < /dev/null 2>&1 | tee "$RECS/imx8mp/.x2-common-$S8.log"
 rc=${PIPESTATUS[0]}
-[ -d "$REC" ] && mv "$RECS/imx8mp/.x2-common-$S8.log" "$REC/x2-common.log"
+if [ -d "$REC" ]; then
+    if [ "$CONT" = 1 ] && [ -f "$REC/x2-common.log" ]; then
+        { echo "=== x2-common --continue $(date '+%F %T')"; cat "$RECS/imx8mp/.x2-common-$S8.log"; } >> "$REC/x2-common.log" &&
+            rm -f "$RECS/imx8mp/.x2-common-$S8.log"
+    else
+        mv "$RECS/imx8mp/.x2-common-$S8.log" "$REC/x2-common.log"
+    fi
+    console_only_mark "$REC"
+fi
+# ssh gone after a reset (rc 5): the record from the console when it has every row
+if [ "$rc" = 5 ] && row_ok "$REC" GM; then
+    if row_ok "$REC" GT; then
+        rc=0
+        echo "x2-common: board.sh rc=5 (ssh did not return after a reset); every row is done or finished from the console"
+    elif [ -z "$(last_run "$REC" GT)" ]; then
+        finish_record "$REC" "" > /dev/null 2>&1
+        die "GM finished from the console, GT not run (ssh did not return after GM's reset): once ssh answers the board again, run again with --continue; the record so far is $REC (no dated copy yet)" 5
+    fi
+fi
 [ "$rc" = 0 ] || { [ -d "$REC" ] && finish_record "$REC" "$DATED" > /dev/null 2>&1; die "board.sh x2 tree rc=$rc: a partial record, if any, is in $REC" "$rc"; }
 finish_record "$REC" "$DATED"
 echo "x2-common: record $REC"

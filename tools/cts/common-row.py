@@ -27,6 +27,15 @@ scenes), both rows verdict=done, and gl_test with every run case passed.
 terrain, shadow and refract are recorded, never judged. Exit 0 on pass, 1 on
 fail, 2 on a record it cannot read.
 
+A console-only run (tools/cts/x2-common.sh on the Armadillo-X2): when ssh did
+not come back after the row's reset, board.sh's verdict is not_back and the
+SNVS words were never read. x2-common.sh then marks the run in its meta.txt
+(console_only=1, snvs=not read ...) when its console.txt holds the row's end
+line. Such a run, and only such a run (verdict=not_back, the mark, a
+console.txt), is not failed for its verdict: its figures are the console's,
+judged as any console record's, its verdict is shown as 'not_back
+(console-only)' and a note says the SNVS words were not read.
+
 The row cites the record as records/<board>/<...>/. tools/cts/readme-glmark2-check.py
 --scenes only accepts records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ directly
 under the board: a common-<sha8>/ record is cited as it is and a note says so;
@@ -72,6 +81,16 @@ def rel(path):
         i = len(parts) - 1 - parts[::-1].index("records")
         return "/".join(parts[i:])
     return "/".join(["records"] + parts[-2:])
+
+
+CONSOLE_ONLY_RE = re.compile(r"^console_only=1\b", re.M)
+
+
+def console_only(rundir, verdict):
+    """True for a run x2-common.sh finished from its console: board.sh's verdict not_back
+    (ssh did not return after the reset, no SNVS words), console_only=1 in meta.txt, a console.txt"""
+    return (verdict == "not_back" and os.path.isfile(os.path.join(rundir, "console.txt"))
+            and bool(CONSOLE_ONLY_RE.search(rd(os.path.join(rundir, "meta.txt")) or "")))
 
 
 def kv(line):
@@ -121,7 +140,11 @@ def analyse(record, board, ct, cite=None):
     # ---- glmark2
     gv, gres, gidx = index_verdict(runs["GM"])
     d["gm_verdict"], d["resets"] = gv, gres
-    if gv != "done":
+    if console_only(runs["GM"], gv):
+        d["gm_verdict"] = "not_back (console-only)"
+        d["notes"].append("console-only GM run: ssh did not return after the reset, SNVS not read; "
+                          "the figures are console.txt's (x2-common.sh)")
+    elif gv != "done":
         fails.append("GM verdict=%s" % gv)
     console = rd(os.path.join(runs["GM"], "console.txt"))
     pages = None
@@ -217,7 +240,11 @@ def analyse(record, board, ct, cite=None):
     # ---- gl_test
     tv, _, tidx = index_verdict(runs["GT"])
     d["gt_verdict"] = tv
-    if tv != "done":
+    if console_only(runs["GT"], tv):
+        d["gt_verdict"] = "not_back (console-only)"
+        d["notes"].append("console-only GT run: ssh did not return after the reset, SNVS not read; "
+                          "the pass/total is console.txt's (x2-common.sh)")
+    elif tv != "done":
         fails.append("GT verdict=%s" % tv)
     tcon = rd(os.path.join(runs["GT"], "console.txt"))
     passed = total = None
@@ -459,6 +486,24 @@ def self_test():
                     "gl_test: case 20 etc: FAIL\n")
         o5, _ = render(b5)
         check("gl_test failure fails", "VERDICT: fail" in o5 and "49 of 50" in o5)
+        # console-only runs (x2-common.sh: ssh did not return after the reset): accepted only with the mark
+        b8 = synth(root, "imx8mp", "00000082", name="con")
+        for r in ("20261125-1200-GM-aaaaaaaa", "20261125-1210-GT-bbbbbbbb"):
+            with open(os.path.join(b8, r, "INDEX.txt"), "w") as f:
+                f.write("verdict: board.sh x2 x rc=5 verdict=not_back boot=kexec-dev boot_verdict=not_back "
+                        "result=none resets=0 record=absent\nrecords:\n")
+        o8, _ = render(b8)
+        check("not_back without the mark fails", "VERDICT: fail" in o8 and "GM verdict=not_back" in o8
+              and "GT verdict=not_back" in o8, o8)
+        for r in ("20261125-1200-GM-aaaaaaaa", "20261125-1210-GT-bbbbbbbb"):
+            with open(os.path.join(b8, r, "meta.txt"), "a") as f:
+                f.write("snvs=not read, ssh did not return after reset\nconsole_only=1 (x2-common.sh)\n")
+        o8, _ = render(b8)
+        check("console-only record passes", "VERDICT: pass" in o8 and "verdict=not_back (console-only)" in o8
+              and "console-only GM run" in o8 and "console-only GT run" in o8 and "50 of 50" in o8, o8)
+        os.remove(os.path.join(b8, "20261125-1210-GT-bbbbbbbb", "console.txt"))
+        o8, _ = render(b8)
+        check("console-only mark without console.txt fails", "GT verdict=not_back" in o8 and "VERDICT: fail" in o8, o8)
         # no console: INDEX.txt and glmark2-pages.txt (the i.MX8MP)
         b6 = synth(root, "imx8mp", "00000062", name="imx")
         con = rd(os.path.join(b6, "20261125-1200-GM-aaaaaaaa", "console.txt"))
