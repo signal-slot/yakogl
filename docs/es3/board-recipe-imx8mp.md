@@ -14,7 +14,7 @@ campaign commit `9bc82915e06367b46e3a62b644dbf2bb659d72ad` and are recorded as
 `2026-11-imx8mp-gles3-9bc82915-rows01-13`, `-rows17-34` and `-rows35-51` under `tools/cts/log/`: table
 entries 0-12, 16-33 and 34-50 (48 of 133, 28,459 mustpass cases). Entries 13-15 ran at `9bc82915` on the
 Armadillo-X2 on 2026-11-27 (`2026-11-imx8mp-gles3-9bc82915-rows14-16`, measured on the X2; "Running on the
-Armadillo-X2: the 9bc82915 slices"). **Entries 51-132 have not run at `9bc82915`.** Every verdict line, record word and tally line this file expected has been
+Armadillo-X2: the 9bc82915 slices"). **Entries 51-132 have not run at `9bc82915`.** At the campaign commit `05769bf2` entries 0-12 have run, on the Armadillo-X2 (`2026-11-imx8mp-gles3-x2-05769bf2-rows01-13`, measured on the Armadillo-X2); every X2 row says so. Every verdict line, record word and tally line this file expected has been
 seen; what has never been seen is the console's text, and the sections that were marked **unverified** now say
 what the three sessions measured instead. Board results are recorded under
 `tools/cts/log/<date>-imx8mp-gles3-<slice>/`; open work is issue #2 of signal-slot/yakogl. The commands
@@ -431,19 +431,25 @@ there is nothing in it. What follows for every session so far:
 
 ### Expected verdict lines
 
-Each boot prints the following. This is the format of imx8mp-plan1.md §1, where the same path ran the
-gles2 table:
+What the board printed, quoted verbatim from the READMEs of the two `rows01-13` slices (the first boot, entry 0, of each).
+Verdin i.MX8MP, `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13` (commit `9bc82915`, boot `uboot-mmc`):
 
 ```
-=== e00 (zephyr.bin, selector 0) <YYYY-MM-DD HH:MM:SS>
-board.sh imx8mp e00 rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:DEQP resets=absent record=594b08xx,<w1>,<w2>,<w3> back_after=<n>s uptime=<n>s
-=== e00 rc=0 <YYYY-MM-DD HH:MM:SS>
+board.sh imx8mp e00 rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:DEQP resets=absent record=594b0814,0000012a,00000000,ffff012a back_after=51s uptime=25s
 ```
 
-Seen for every boot of the three slices, this shape exactly (`e00` .. `e50`, and each slice's README quotes
-its rows verbatim). A name page prints the same three lines with `e09-p1` where the row has `e09`, the page
-selector (`0x8009` here), `result=record:DEQP_FAILS` and a w0 of kind `0a`; the slices keep every one of
-them in `verdicts.txt`, the rows and the pages together.
+Armadillo-X2, `tools/cts/log/2026-11-imx8mp-gles3-x2-05769bf2-rows01-13` (commit `05769bf2`, measured on the Armadillo-X2,
+boot `kexec-dev`, so the line says `DEV` and never `row`, and the record has three words):
+
+```
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
+```
+
+All 13 entries of each slice (e00 .. e12) print this shape with `rc=0 verdict=done resets=absent`; each README quotes
+its rows verbatim, and the `9bc82915` slice keeps the page boots in `verdicts.txt`. A name page prints the same line with
+`e09-p1` where the row has `e09`, the page selector (`0x8009` here), `result=record:DEQP_FAILS` and a w0 of kind `0a`.
+What the X2 does differently (the `DEV` boot, three record words, watchdog ends, `back_after` times) is in
+`docs/notes/x2-gc7000ul-board-differences.md`; it is not repeated here.
 
 A DEQP record carries no pass/fail of its own (`status=n/a`), so `verdict=done` means the boot completed
 and left a record. It is also `done` for a row with failing cases, so judge a row by its tally, not by this
