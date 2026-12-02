@@ -95,7 +95,7 @@ gate needs only the hashes, not the commit.
   from kick 5, for the kick four back: 1013 waits of 1000 us against the
   C's 1018. In section I the second pair holds a slot, so the recycles start
   one size sooner (8 against 7). 33,377 lines. Nothing else moves.
-- `render-pr` (Rust only, 15,876 lines; hashed after `rec_normalize.py`
+- `render-pr` (Rust only, 15,913 lines; hashed after `rec_normalize.py`
   like `render`): the render scenario's start with the partial-render knob
   on (`km_api.render_pr`, which sets `cfg.partial_render` as render.rs's
   host tests do in `rig()`; `record_c.c` leaves it NULL). The C of
@@ -110,7 +110,8 @@ gate needs only the hashes, not the commit.
   `filled_frag_pr`: PBE pairs 0xB0..0xB7, EOT data 0xC0): both commands
   carry the SPM scratch flag (flags 0x00080180) and the 3D_PR differs in
   11 dwords (dw15 the PR EOT data, dw30..44 of the PR PBE words dw30..45), each listed
-  against the 3D's; (C) the same kick with the firmware model stopped: the
+  against the 3D's, and the driver's once-per-boot line "render: frag_pr
+  filled (placement 0)"; (C) the same kick with the firmware model stopped: the
   stall dump (FENCE_PR unmet; with the knob on it ends in the pr_diag
   section, `pr_diag::fmt_pr_stall`: the FW assert and HWRT lines, the 80
   words of the 3D command and the HWRT buffer addresses), a refused grow of list 3, the dump again, then
@@ -122,8 +123,9 @@ gate needs only the hashes, not the commit.
   with the knob on and one 1024x600 kick whose `frag_pr` is filled with
   fixed values: SPM scratch at `SC_GENERAL + 0xB000` (1,920,000 bytes), PR
   PBE pairs 0xE0..0xE7, EOT data 0xC8 (44 bytes) and `isp_zlsctl`
-  0x0000000200000034; `pds_pr_bgnd` stays zero (it is not written into the
-  3D_PR yet). Both commands carry the SPM scratch flag (0x00080180) and the
+  0x0000000200000034; `pds_pr_bgnd` stays zero (at placement 0, the
+  default, it is written into neither command), and the kick logs "render:
+  frag_pr filled (placement 0)" once. Both commands carry the SPM scratch flag (0x00080180) and the
   3D_PR differs from the 3D in 13 dwords: dw15 0xc8 (the PR EOT data),
   dw24/25 0x34/0x2 (ISP_ZLSCTL), dw30..44 the PBE words 0xE0..0xE7. Where
   `render-pr` pins the 3D_PR with a zero `isp_zlsctl`, this one pins the

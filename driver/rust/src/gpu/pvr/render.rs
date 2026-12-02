@@ -44,6 +44,7 @@ use crate::km_log;
 use crate::mmio::Mmio;
 use core::ffi::{c_char, c_void, CStr};
 use core::mem::{offset_of, size_of};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Client CCB ring size per data master (32 KiB; wrap mask = size - 1).
 pub const CCCB_SIZE: u32 = 32 * 1024;
@@ -167,8 +168,8 @@ pub struct PvrRenderFragRegs {
 /// here, its ISP_ZLSCTL (dwords 24-25) from `isp_zlsctl` when that is not
 /// zero, and both commands carry `FRAG_FLAGS_SPMSCRATCHBUFFER`.
 /// `spm_scratch_*` and `eot_pds_data_bytes` are the backend's bookkeeping
-/// (no command word); `pds_pr_bgnd` reaches the 3D_PR only at a probe
-/// placement (`cfg.pr_bgnd_placement`), not at the default.
+/// (no command word); `pds_pr_bgnd` reaches the 3D and the 3D_PR only at a
+/// probe placement (`cfg.pr_bgnd_placement`), not at the default.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PvrRenderFragPr {
@@ -183,8 +184,9 @@ pub struct PvrRenderFragPr {
     pub eot_pds_data: u32,
     pub eot_pds_data_bytes: u32,
     /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS. Written into
-    /// the 3D_PR only at a probe placement (`cfg.pr_bgnd_placement`,
-    /// [`pr_bgnd_dw`]); at [`PR_BGND_PLACEMENT_NONE`], the default, not.
+    /// the 3D and the 3D_PR only at a probe placement
+    /// (`cfg.pr_bgnd_placement`, [`pr_bgnd_dw`]); at
+    /// [`PR_BGND_PLACEMENT_NONE`], the default, not.
     pub pds_pr_bgnd: [u64; 3],
     /// The 3D_PR's CR_ISP_ZLSCTL: the frame's with the depth/stencil stores
     /// on (src/pvr/pr_zs.rs, docs/notes/pvr-pr-zs.md). 0: the 3D's word.
@@ -218,20 +220,20 @@ impl PvrRenderFragPr {
 const FRAG_FLAGS_SPMSCRATCHBUFFER: u32 = 0x0008_0000;
 
 /// `cfg.pr_bgnd_placement` (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`
-/// 0, the default): the 3D_PR carries no `frag_pr.pds_pr_bgnd`, every word
+/// 0, the default): neither command carries `frag_pr.pds_pr_bgnd`, every word
 /// is what it was before the option existed.
 pub const PR_BGND_PLACEMENT_NONE: u32 = 0;
-/// Placement A (1, to try first): `pds_pr_bgnd[0..3]` at 3D_PR dwords
+/// Placement A (1, to try first): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords
 /// 64..=69, just before `pds_bgnd` (dwords 70..=75): eight PBE slots of
 /// PBE_STRIDE_DW (dwords 30..=61), the 64-bit tpu_border_colour_table
 /// (62-63), then the PR words.
 pub const PR_BGND_PLACEMENT_A: u32 = 1;
-/// Placement B (2): `pds_pr_bgnd[0..3]` at 3D_PR dwords 62..=67, right
+/// Placement B (2): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords 62..=67, right
 /// after eight PBE slots (dwords 30..=61), the border table after them.
 pub const PR_BGND_PLACEMENT_B: u32 = 2;
 
 /// The first dword of `pds_pr_bgnd[0]` (lo/hi pairs, three words) in the
-/// 3D_PR at placement `p`; `None` at [`PR_BGND_PLACEMENT_NONE`] and at any
+/// 3D and the 3D_PR at placement `p`; `None` at [`PR_BGND_PLACEMENT_NONE`] and at any
 /// value Kconfig's range refuses. Neither candidate is measured: the
 /// firmware reads the PR background words from RGXFWIF_CMD3D's register
 /// block, a DDK user-mode struct (rgx_fwif_client.h) that the vendored
@@ -246,6 +248,21 @@ pub const fn pr_bgnd_dw(p: u32) -> Option<usize> {
         PR_BGND_PLACEMENT_B => Some(62),
         _ => None,
     }
+}
+
+/// Set by the first kick with the knob on whose `frag_pr` is filled: its
+/// "render: frag_pr filled (placement N)" line is said once per boot, so a
+/// board log shows that the back end's fill reached the driver.
+static FRAG_PR_FILLED_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// True the first time it is called on `flag`, false after (the submit path
+/// is serialised; a load and a store, no read-modify-write).
+fn first_time(flag: &AtomicBool) -> bool {
+    if flag.load(Ordering::Relaxed) {
+        return false;
+    }
+    flag.store(true, Ordering::Relaxed);
+    true
 }
 
 const _: () = {
@@ -352,9 +369,9 @@ pub struct YdPvrRenderCfg {
     /// and word is what it was without the knob.
     pub partial_render: u32,
     /// A board probe under `partial_render`: where a filled `frag_pr`'s
-    /// `pds_pr_bgnd` goes in the 3D_PR ([`PR_BGND_PLACEMENT_NONE`] 0: not
-    /// at all, [`PR_BGND_PLACEMENT_A`] 1, [`PR_BGND_PLACEMENT_B`] 2;
-    /// [`pr_bgnd_dw`]). Never the 3D command
+    /// `pds_pr_bgnd` goes in the 3D command and the 3D_PR
+    /// ([`PR_BGND_PLACEMENT_NONE`] 0: not at all, [`PR_BGND_PLACEMENT_A`] 1,
+    /// [`PR_BGND_PLACEMENT_B`] 2; [`pr_bgnd_dw`])
     /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`).
     pub pr_bgnd_placement: u32,
 }
@@ -1618,11 +1635,19 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
                 lohi(&mut dk_pr, 24, p.isp_zlsctl);
             }
             // The PR background PDS at the probe's placement (none by
-            // default): the 3D_PR only, never the 3D command.
+            // default), in both commands: Mesa carries pds_pr_bgnd in the
+            // fragment command and the PR command is a copy of it
+            // (pvr_arch_job_render.c:1077-1083, 1385-1406); the render that
+            // resumes after a partial render is the final 3D, so that is
+            // where the stored tiles are reloaded.
             if let Some(o) = pr_bgnd_dw(r.cfg.pr_bgnd_placement) {
                 for (j, &w) in p.pds_pr_bgnd.iter().enumerate() {
+                    lohi(&mut dk, o + 2 * j, w);
                     lohi(&mut dk_pr, o + 2 * j, w);
                 }
+            }
+            if first_time(&FRAG_PR_FILLED_LOGGED) {
+                km_log!(k, Inf, "render: frag_pr filled (placement {})", r.cfg.pr_bgnd_placement);
             }
         }
         if r.cfg.verbose != 0 {
@@ -4728,15 +4753,16 @@ mod submit_tests {
         }
     }
 
-    /// G7 (pr-bgnd-knob): at placement A (dwords 64..=69) or B (62..=67) a
-    /// filled `frag_pr` puts its three `pds_pr_bgnd` words, lo/hi, at those
-    /// dwords of the 3D_PR; every other 3D_PR word, the whole 3D command,
-    /// the fragment ring's command types and sizes and the geometry ring
-    /// are as at placement none. A zero block (the 3D_PR a byte copy of the
-    /// 3D) and the knob off change no byte of either ring at either
-    /// placement.
+    /// G7 (pr-bgnd-knob, pr-bgnd-3dcmd): at placement A (dwords 64..=69)
+    /// or B (62..=67) a filled `frag_pr` puts its three `pds_pr_bgnd` words,
+    /// lo/hi, at those dwords of the 3D command and of the 3D_PR (the final
+    /// 3D is the render that resumes after a partial render); every other
+    /// word of either command, the fragment ring's command types and sizes
+    /// and the geometry ring are as at placement none. A zero block (the
+    /// 3D_PR a byte copy of the 3D) and the knob off change no byte of
+    /// either ring at either placement.
     #[test]
-    fn g7_placements_a_and_b_put_pds_pr_bgnd_at_their_dwords_of_the_3d_pr_only() {
+    fn g7_placements_a_and_b_put_pds_pr_bgnd_at_their_dwords_of_the_3d_and_the_3d_pr() {
         let c = filled_frag_pr_bgnd();
         let (n3, npr, nf, ng) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &c);
         let npr = npr.expect("a 3D_PR with the knob");
@@ -4747,31 +4773,74 @@ mod submit_tests {
             assert_eq!(pr_bgnd_dw(p), Some(dw), "placement {p}");
             let (d3, pr, f, g) = bgnd_run(1, p, &c);
             let pr = pr.expect("a 3D_PR with the knob");
-            assert_eq!(d3, n3, "placement {p}: the 3D command is untouched");
             assert_eq!(g, ng, "placement {p}: the geometry ring");
             let shape = |r: &[(u32, u32, Vec<u32>)]| r.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>();
             assert_eq!(shape(&f), shape(&nf), "placement {p}: the fragment ring's commands and sizes");
-            assert_eq!(pr[dw..dw + 6], want_words, "placement {p}: pds_pr_bgnd at dw{dw}");
+            assert_eq!(d3[dw..dw + 6], want_words, "placement {p}: pds_pr_bgnd at dw{dw} of the 3D");
+            assert_eq!(pr[dw..dw + 6], want_words, "placement {p}: pds_pr_bgnd at dw{dw} of the 3D_PR");
             for i in (0..80).filter(|&i| !(dw..dw + 6).contains(&i)) {
+                assert_eq!(d3[i], n3[i], "placement {p}: 3D dw{i}");
                 assert_eq!(pr[i], npr[i], "placement {p}: 3D_PR dw{i}");
             }
-            // Only the 3D_PR body differs in the fragment ring.
+            // Only the 3D and 3D_PR bodies differ in the fragment ring.
             for (a, b) in f.iter().zip(&nf) {
-                if a.0 != CCB_CMD_TYPE_3D_PR {
+                if a.0 != CCB_CMD_TYPE_3D_PR && a.0 != CCB_CMD_TYPE_3D {
                     assert_eq!(a, b, "placement {p}: command type {:#x}", a.0);
                 }
             }
-            // A zero block: the 3D_PR stays the byte copy of the 3D.
+            // A zero block: neither command changes, the 3D_PR stays the
+            // byte copy of the 3D.
             let zero = kick(1);
             let (z3, zpr, zf, zg) = bgnd_run(1, p, &zero);
-            let (_, _, zfn, zgn) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
+            let (zn3, _, zfn, zgn) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
+            assert_eq!(z3, zn3, "placement {p}, zero block: the 3D");
             assert_eq!(zpr.as_ref(), Some(&z3), "placement {p}, zero block: the 3D_PR is the 3D's copy");
             assert_eq!((zf, zg), (zfn, zgn), "placement {p}, zero block: both rings");
             // The knob off: the option changes no byte either.
-            let (_, opr, of, og) = bgnd_run(0, p, &c);
-            let (_, _, ofn, ogn) = bgnd_run(0, PR_BGND_PLACEMENT_NONE, &c);
+            let (o3, opr, of, og) = bgnd_run(0, p, &c);
+            let (on3, _, ofn, ogn) = bgnd_run(0, PR_BGND_PLACEMENT_NONE, &c);
             assert!(opr.is_none(), "knob off: no 3D_PR");
+            assert_eq!(o3, on3, "placement {p}, knob off: the 3D");
+            assert_eq!(o3[62..70], [0; 8], "placement {p}, knob off: no pds_pr_bgnd word in the 3D");
             assert_eq!((of, og), (ofn, ogn), "placement {p}, knob off: both rings");
+        }
+    }
+
+    /// pr-bgnd-3dcmd: the once flag answers true exactly once.
+    #[test]
+    fn first_time_is_true_once() {
+        let f = AtomicBool::new(false);
+        assert!(first_time(&f));
+        assert!(!first_time(&f));
+        assert!(!first_time(&f));
+    }
+
+    /// pr-bgnd-3dcmd: the "frag_pr filled" line is said at most once per
+    /// boot (the flag is the process's, so another test may have taken it:
+    /// at most once here), names the placement when it is said, and never
+    /// comes from a zero block or the knob off.
+    #[test]
+    fn the_frag_pr_filled_line_is_said_at_most_once_and_only_for_a_filled_block() {
+        let line = "render: frag_pr filled";
+        let mut t = rig(1);
+        t.r.cfg.pr_bgnd_placement = PR_BGND_PLACEMENT_B;
+        let c = filled_frag_pr_bgnd();
+        let (mut f1, mut f2) = (0u32, 0u32);
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f1), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f2), 0, "log:\n{}", t.log());
+        assert!(FRAG_PR_FILLED_LOGGED.load(Ordering::Relaxed), "a filled block sets the flag");
+        let log = t.log();
+        let said: Vec<&str> = log.lines().filter(|l| l.contains(line)).collect();
+        assert!(said.len() <= 1, "said {} times:\n{log}", said.len());
+        for l in said {
+            assert!(l.contains("(placement 2)"), "{l}");
+        }
+        for knob in [0, 1] {
+            let mut z = rig(knob);
+            let mut f = 0u32;
+            let k = if knob == 0 { filled_frag_pr_bgnd() } else { kick(1) };
+            assert_eq!(submit(&mut z.k, &mut z.r, &k, &mut f), 0, "log:\n{}", z.log());
+            assert!(!z.log().contains(line), "knob {knob}:\n{}", z.log());
         }
     }
 
