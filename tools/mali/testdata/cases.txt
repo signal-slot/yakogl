@@ -413,3 +413,11 @@ gm2_tilt_1  gm2_tilt_1.vert gm2_tilt_1.frag triangles vs.position=equal vs.varyi
 gm2_tilt_2  gm2_tilt_2.vert gm2_tilt_2.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:99:0bc9025c2c7b
 gm2_tilt_3  gm2_tilt_3.vert gm2_tilt_3.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:53:eda2c655134b
 gm2_tilt_4  gm2_tilt_4.vert gm2_tilt_4.frag triangles vs.position=equal vs.varying=equal fs.fragment=differs:mediump:55:05a6791c6f4e
+# #367 lower-train-5: pow(x, 2.0) in a highp vertex shader (jellyfish vs 08a2's light falloff;
+# docs/notes/mali-lower5-pow2.md), drawn without --uniform-values. Our compiler is byte-equal to all four
+# (tests/mali_lower5_pow2.rs). The position programs have gm2_cprod_6's digest; neither that difference of pan_shc's
+# SPIR-V path nor _1's varying program's was taken apart (`unanalysed`).
+gm2_pow2_1  gm2_pow2_1.vert gm2_pow2_1.frag triangles vs.position=differs:unanalysed:38:5e3aae929c53 vs.varying=differs:unanalysed:15:60260dcf58b0 fs.fragment=equal
+gm2_pow2_2  gm2_pow2_2.vert gm2_pow2_2.frag triangles vs.position=differs:unanalysed:38:5e3aae929c53 vs.varying=equal fs.fragment=equal
+gm2_pow2_3  gm2_pow2_3.vert gm2_pow2_3.frag triangles vs.position=differs:unanalysed:38:5e3aae929c53 vs.varying=equal fs.fragment=equal
+gm2_pow2_4  gm2_pow2_4.vert gm2_pow2_4.frag triangles vs.position=differs:unanalysed:38:5e3aae929c53 vs.varying=equal fs.fragment=equal
