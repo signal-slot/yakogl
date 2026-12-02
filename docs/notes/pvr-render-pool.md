@@ -3009,12 +3009,20 @@ frame side, read (Mesa 26.2.1)" below.
     0 recoveries, but `FAIL pixels`** (1,001,186 of 1,048,576 pixels differ,
     the clear colour where a layer is expected). The run-C fallback pair (no
     cap, no reserve): off stop cause 4, on one partial render and the same
-    pixel count. Run C's configuration with `pds_pr_bgnd` at placement A and
-    at placement B: the same pixel count again, no stop, 0 recoveries. The
-    count is also that of run C of 2026-11-02, before the frame side landed.
-    With the knob on case 217 completes, but its read-back differs; the
-    `pds_pr_bgnd` placement probe (control against A and B in one session)
-    is pending.
+    pixel count. The "placement A" and "placement B" images in run C's
+    configuration: the same pixel count again, no stop, 0 recoveries, but
+    **placements A and B were not exercised**: option 17
+    (`PVR_BACKEND_OPT_PARTIAL_RENDER`) was never set on those images, so
+    `frag_pr` was zero, the 3D_PR a byte copy of the 3D command and the
+    placement write never ran. The count is also that of run C of
+    2026-11-02, before the frame side landed. With the knob on case 217
+    completes, but its read-back differs (colour only, depth correct; a
+    16x16-tile model gives exactly 47,390 right pixels and the first bad
+    pixel (48,0)). The placement probe is therefore still pending, in three
+    steps: option 17 on in the samples, `pds_pr_bgnd` written into the 3D
+    command as well as the 3D_PR (Mesa does both; the final 3D resumes after
+    the partial render), then the control/A/B board session
+    (`tools/cts/log/2026-11-pr-217/README.md`).
 - **Earlier records** (parts 1 and 4 only, before the frame side):
   `tools/cts/log/2026-10-31-pr-neg175/` (case 175 off TIMEOUT cause 4, on
   PASS with one partial render), `tools/cts/log/2026-10-31-pr-negative/`
@@ -3026,9 +3034,10 @@ frame side, read (Mesa 26.2.1)" below.
 - **Open after this session:**
   - the colour after a partial render is wrong (case 217 knob on, at the
     cap and in run C's configuration), so acceptance c2's knob-on leg is not
-    met. Writing `pds_pr_bgnd` at placement A or B does not change the
-    picture, so neither is shown to be where the firmware reads it, and the
-    word at fault is not established;
+    met. Placements A and B of `pds_pr_bgnd` were not exercised
+    (`frag_pr` was zero, option 17 never set), so the word at fault is not
+    established; the vendored DDK does not define the layout, so neither
+    placement is ABI-backed (weak lean to A);
   - at the cap, case 217's own partial-render counter reads 0 when its
     `glFinish` returns (the firmware's notice is logged later), so the case
     would print NOT EXERCISED there even with a right picture

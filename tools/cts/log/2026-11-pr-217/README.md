@@ -152,12 +152,30 @@ What the lines show:
 2. **The picture is wrong, and it is the same wrong picture in every knob-on
    run.** 1,001,186 differing pixels, first at (48,0), got the clear colour
    `0xff000000`: the same three numbers at the cap, in run C's
-   configuration, with placement A and with placement B, and the same as run
-   C of `tools/cts/log/2026-11-02-pr-217probe/` (parts 1 and 4 only). So
-   neither the frame side that landed since (`frag_pr`: SPM colour scratch,
-   PR PBE, PR EOT, the Z/S words) nor writing `frag_pr.pds_pr_bgnd` into the
-   3D_PR at dwords 64..69 (A) or 62..67 (B) changes the result on the board.
-   47,390 pixels (4.5 %) are right. Not established here: which word is at
+   configuration, with the "placement A" image and with the "placement B"
+   image, and the same as run C of `tools/cts/log/2026-11-02-pr-217probe/`
+   (parts 1 and 4 only). **Placements A and B were not exercised**: on the
+   board images of 2026-12-01 nothing set backend option 17
+   (`PVR_BACKEND_OPT_PARTIAL_RENDER`), so `frag_pr` was zero, the 3D_PR was a
+   byte copy of the 3D command and the `pds_pr_bgnd` placement write (A:
+   dwords 64..69, B: 62..67) never ran. The identical pixel count says
+   nothing about either placement, and the frame side that landed since (SPM
+   colour scratch, PR PBE, PR EOT, the Z/S words, also filled only when
+   `frag_pr` is) is not shown to change the result either. What the read of
+   the diff (`pr217-diff-read`) found: the mismatch is colour only and depth
+   is correct (no `depth samples differ` line, `217-on.log:129-143`); a
+   16x16 tile model reproduces exactly 47,390 right pixels (1,048,576 -
+   1,001,186) and the first bad pixel (48,0), with the partial render after
+   about layer 1158-1163 of 1220 writing the real target and the final 3D's
+   normal background clearing the touched tiles. The vendored DDK does not
+   define the `pds_pr_bgnd` layout, so neither A nor B is ABI-backed (a weak
+   lean to A). Mesa writes `pds_pr_bgnd` into the 3D command as well, while
+   the probe wrote only the 3D_PR; the final 3D is the render that resumes
+   after the partial render, so it needs the placement too. Follow-up, in
+   order: (1) option 17 on in the gl_test and glmark2 samples when the knob
+   is on; (2) `pds_pr_bgnd` written into the 3D command as well as the 3D_PR;
+   (3) then the control/A/B board session. Which word is at fault is not
+   established here. 47,390 pixels (4.5 %) are right. Not established here: which word is at
    fault. The probe logs carry no line of the driver that names the
    placement; that it was compiled in is known from each image's `.config`
    and from the two images differing from run C's (other sha256, 8 bytes
@@ -177,6 +195,7 @@ What the lines show:
 ## What is left for acceptance c2
 
 - the colour after a partial render (item 2 above): placements A and B of
-  `pds_pr_bgnd` are now measured and do not fix it;
+  `pds_pr_bgnd` were not exercised (`frag_pr` was zero, option 17 never
+  set); the three-step follow-up of item 2 above comes first;
 - the case's partial-render count at the cap (item 3 above), or c2 judged
   in run C's configuration, where the count is read in time.
