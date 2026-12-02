@@ -859,6 +859,11 @@ pub struct Nir<'s> {
     /// member (also in `member_f16`), whose rebuilt 16-bit pairs stand
     /// together ([`rebuild_together`]).
     member_mat: [u64; MAX_NODES / 64],
+    /* Bit n: node n is a 32-bit product the vertex walk built for an
+     * operation the front end classed mediump (one Mesa computes at 16
+     * bits, in a form this walk has no fp16 arm for): not a highp value a
+     * mediump local narrows ([`vs_stored_sum`]). */
+    medium32: [u64; MAX_NODES / 64],
     /// The nodes [`vs_model_mixed`] made for each statement chain's last
     /// value: [`MAX_BOOL_NODES`] a chain, by its place in the walk's
     /// chains.
@@ -1509,6 +1514,7 @@ impl<'s> Nir<'s> {
             members16: false,
             member_f16: [0; MAX_NODES / 64],
             member_mat: [0; MAX_NODES / 64],
+            medium32: [0; MAX_NODES / 64],
             chain_emit: scratch.alloc_filled(MAX_MASK_CHAINS * MAX_BOOL_NODES, 0u16).map_err(oom)?,
             model: super::andtree::Model::new(scratch)?,
         })
@@ -3570,8 +3576,24 @@ fn vs_stored_sum(vs: &Nir<'_>, m: &Module<'_>, s: ir::Src, v: Val) -> Result<boo
                 /* a product of a kernel's result: `tan`'s `sin(x) * (1.0 /
                  * cos(x))`, `log`'s `log2(x) * ln 2`
                  * (deqp_arith_op_angle_tan_vs_highp, op_exponential_log_vs
-                 * _highp). Any other product keeps its form */
-                Alu::Fmul => kernel(src[0]) || kernel(src[1]),
+                 * _highp); a highp attribute's lane times a constant too
+                 * (`radians`, `degrees`: deqp_vscprod_radians_highp_float's
+                 * `color.x = res`, `FMA.f32 r0, r2^, u5.w1, 0x0.neg`, then
+                 * `FADD.f32 r0.h0, r0^, 0x0.neg`, and the mediump `* 25.0 +
+                 * 0.5` reads the half: the conversion stands between the two
+                 * products, so no rule folds their constants). Any other
+                 * product keeps its form */
+                Alu::Fmul => {
+                    let input = |v: Val| {
+                        matches!(v, Val::Lane(n, _)
+                            if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }))
+                    };
+                    let konst = |v: Val| matches!(v, Val::Const(_));
+                    let highp = vs.medium32[n as usize / 64] & (1 << (n % 64)) == 0;
+                    kernel(src[0])
+                        || kernel(src[1])
+                        || (highp && ((input(src[0]) && konst(src[1])) || (konst(src[0]) && input(src[1]))))
+                }
                 _ => kernel(v),
             }
         }
@@ -3834,6 +3856,25 @@ fn vs_alu16(
         x.swap(0, 1);
     }
     let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
+    /* a constant times a 16-bit product with a constant: Mesa folds the two
+     * constants, the folded one first (nir_opt_algebraic.py:2406, an
+     * inexact rule; deqp_vscprod_idx_tmp_vec4_staticloop's `FMA.v2f16 r2,
+     * 0x34000000.h11, r0, r2^`), which is not lowered here: refused by
+     * name. An invariant output's exact products are kept as written
+     * (deqp_vscprod_inv_loop0_mediump: `value *= 1.9`, one `FMA.v2f16 r2,
+     * r2^, u3.w0, 0x0.neg` per pass) */
+    if op == Alu::Fmul && !vs.exact_build {
+        let cprod = |v: Val| {
+            matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize],
+                NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, src: [Val::Const(_), ..] | [_, Val::Const(_), _], .. }))
+        };
+        /* the whole vector's lanes: one with a lane that is no such
+         * product is a vector built of them, which no rule sees through
+         * (deqp_vscprod_degrees_mediump_vec3's `color.xyz = res`) */
+        if (0..2).any(|k| (0..width).all(|i| konst(x[k][i]) && cprod(x[1 - k][i]))) {
+            return Err(MaliError::ArithConstant);
+        }
+    }
     if let Some(k) = vs_identity16(op, &x, width) {
         out[..width].copy_from_slice(&x[1 - k][..width]);
         vs.note_user(Prod::Identity);
@@ -4217,6 +4258,106 @@ fn vs_fabs16(
             None => vs.push_node(nd)?,
         };
         *o = Val::Lane(id, 0);
+    }
+    Ok(())
+}
+
+/// A mediump product of a vec3 or vec4 local's lanes, every one a lane of
+/// one float attribute's 32-bit load through a mediump source, and one
+/// constant in every lane (`degrees(in0)` of `mediump vec3 in0 =
+/// a_in0.zxy`; `value *= 1.9` of `mediump vec4 value = a_input`): the side
+/// of the constant. Mesa computes it at 16 bits ([`vs_fmul16_input`]). The
+/// three- and four-lane forms have a reference
+/// (deqp_vscprod_degrees_mediump_vec3, deqp_vscprod_inv_loop0_mediump);
+/// None for any other, which keeps its walk.
+fn vs_fmul16_input_ok(
+    vs: &Nir<'_>,
+    m: &Module<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    width: usize,
+) -> Result<Option<usize>, MaliError> {
+    for k in 0..2 {
+        let wd = vs_width16(w, s, 2, width);
+        let Val::Const(c) = lane(w, s[k], 0) else { continue };
+        if !(3..=4).contains(&wd) || !(0..wd).all(|i| lane(w, s[k], i) == Val::Const(c)) || half(c).is_err() {
+            continue;
+        }
+        let load = |i: usize| match lane(w, s[1 - k], i) {
+            Val::Lane(n, _) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Input { .. }, bits: 32, .. }) => {
+                Some(n)
+            }
+            _ => None,
+        };
+        let distinct = (0..wd).all(|i| (0..i).all(|j| lane(w, s[1 - k], i) != lane(w, s[1 - k], j)));
+        /* the attribute itself is mediump or lowp: the lanes of a highp
+         * one a mediump local copies (`mediump vec3 coords =
+         * vec3(a_coords)`, deqp_vscprod_idx_tmp_vec3_dynwrite) have no
+         * byte-equal reference */
+        let declared = load(0).is_some_and(|n| match vs.nodes[n as usize].kind {
+            Kind::Input { loc, .. } => m.instrs.iter().enumerate().any(|(i, op)| {
+                matches!(op, IrOp::LoadInput { slot: IoSlot::Attrib(l), .. } if *l == loc)
+                    && m.prec_of(ValueId(i as u32)) == Prec::Medium
+            }),
+            _ => false,
+        });
+        if declared && (0..wd).all(|i| load(i) == load(0)) && distinct && medium_src(vs, m, s[1 - k])? {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
+}
+
+/// [`vs_fmul16_input_ok`]'s product as Mesa's NIR holds it: lower_precision
+/// narrows the attribute's vector (`f2fmp`, cut into the load's aligned
+/// lane pairs of the lanes read: `V2F32_TO_V2F16 r0, r0^, r1^` and
+/// `FADD.f32 r1.h0, r2^, 0x0.neg`), `nir_lower_alu_width` cuts the product
+/// into its lanes and `nir_opt_vectorize` joins the two of one narrowed
+/// pair (`FMA.v2f16 r0, r0^, u5.w1, 0x0.neg`), the third a one-lane
+/// operation (`FMA.v2f16 r1, r1^.h00, u5.w1, 0x0.neg`). The value first, as
+/// the built-in writes it. CSE'd.
+fn vs_fmul16_input(
+    vs: &mut Nir<'_>,
+    w: &Walk<'_>,
+    s: &[ir::Src; 3],
+    k: usize,
+    width: usize,
+    out: &mut [Val; 4],
+) -> Result<(), MaliError> {
+    let u = Val::Undef;
+    let wd = vs_width16(w, s, 2, width);
+    let Val::Const(c) = lane(w, s[k], 0) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let c = Val::Const(half(c)?);
+    /* the narrowings first, where the local's assignment stands: both
+     * lanes of an aligned pair of the load read here, or a pair narrowed
+     * before (deqp_vscprod_inv_loop0_mediump's `a_input.xyz * 0.1` after
+     * `value = a_input`: z is the low half of the pair z, w), as one
+     * two-lane node; any other lane alone */
+    let pair_of = |n: u16, l: u8| NirNode {
+        kind: Kind::Alu(Alu::F2f16),
+        src: [Val::Lane(n, l & !1), Val::Lane(n, l | 1), u],
+        bits: 16,
+        width: 2,
+    };
+    let mut x = [u; 4];
+    let mut whole = [false; 4];
+    for (i, xi) in x.iter_mut().enumerate().take(wd) {
+        let Val::Lane(n, l) = lane(w, s[1 - k], i) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+        whole[i] = (0..wd).any(|j| matches!(lane(w, s[1 - k], j), Val::Lane(n2, l2) if n2 == n && l2 == l ^ 1));
+        let made = vs.nodes[..vs.n].iter().position(|y| *y == pair_of(n, l));
+        *xi = match (whole[i], made) {
+            (_, Some(f)) => Val::Lane(f as u16, l & 1),
+            (true, None) => Val::Lane(vs.push_node(pair_of(n, l))?, l & 1),
+            (false, None) => Val::Lane(vs_node16w(vs, Alu::F2f16, [Val::Lane(n, l), u, u], 1)?, 0),
+        };
+    }
+    for (i, o) in out.iter_mut().enumerate().take(wd) {
+        let Val::Lane(f, h) = x[i] else { return Err(MaliError::Defect(Defect::IrIndex)) };
+        *o = if whole[i] {
+            Val::Lane(vs_node16w(vs, Alu::Fmul, [Val::Lane(f, 0), c, u], 2)?, h)
+        } else {
+            Val::Lane(vs_node16w(vs, Alu::Fmul, [x[i], c, u], 1)?, 0)
+        };
     }
     Ok(())
 }
@@ -9705,6 +9846,16 @@ fn walk<'s>(
             {
                 vs_alu16(&mut vs, a, m, w, &s, width, &mut out)?;
             }
+            /* a mediump product of a mediump local's lanes, one
+             * attribute's, and one constant: fp16 on the load's narrowed
+             * pairs ([`vs_fmul16_input`]) */
+            IrOp::Alu(AluOp::Fmul, s)
+                if vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                    && vs_fmul16_input_ok(&vs, m, w, &s, width)?.is_some() =>
+            {
+                let k = vs_fmul16_input_ok(&vs, m, w, &s, width)?.ok_or(MaliError::Defect(Defect::IrIndex))?;
+                vs_fmul16_input(&mut vs, w, &s, k, width, &mut out)?;
+            }
             /* one over fp16 uniforms and mediump attributes: fp16 too, the
              * uniform's words read whole ([`vs_alu16u`]) */
             IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s)
@@ -9779,6 +9930,54 @@ fn walk<'s>(
                                 == NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, ..vs.nodes[n as usize] }
                                 && matches!(vs.nodes[n as usize].src[1], Val::Const(_)));
                         *x = if sum16 { v } else { vs_widen(&mut vs, v)? };
+                    }
+                }
+                /* an invariant output's sum or product of a 16-bit value
+                 * and another run-time one that no fp16 arm took: the highp
+                 * `gl_Position += vec4(value.xyz / 1.0 + a_input.xyz * 0.1,
+                 * 1.0)` in a loop (deqp_vscprod_inv_loop3_lowp, Mesa's 82
+                 * words against 99 here), the mediump `a_input + 0.05 *
+                 * vec4(fract(value.xyz / 1.0e2), 1.0)`
+                 * (deqp_loops2_vs_inv_mediump_2, Mesa's all at 16 bits).
+                 * Mesa's words are not this fp32 walk's, so they keep the
+                 * refusal they had */
+                if matches!(a, AluOp::Fadd | AluOp::Fmul) && vs.exact_build {
+                    let half16 = |v: Val| matches!(v, Val::Lane(n, _) if vs.nodes[n as usize].bits == 16);
+                    let konst = |v: Val| matches!(v, Val::Const(_));
+                    if (0..2)
+                        .any(|k| (0..width.max(1)).any(|i| half16(lane(w, s[k], i)) && !konst(lane(w, s[1 - k], i))))
+                    {
+                        return Err(MaliError::ArithConstant);
+                    }
+                }
+                /* a constant times a 16-bit product with a constant
+                 * ([`vs_fmul16_input`]'s) that the pair arm did not take (a
+                 * vec3's, whose third lane is alone): Mesa's is fp16 too,
+                 * folded (nir_opt_algebraic.py:2406) or, exact, kept; this
+                 * fp32 walk has neither form: refused by name */
+                if a == AluOp::Fmul && medium {
+                    let cprod = |v: Val| {
+                        matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize],
+                            NirNode { kind: Kind::Alu(Alu::Fmul), bits: 16, src: [_, Val::Const(_), _], .. }))
+                    };
+                    let konst = |v: Val| matches!(v, Val::Const(_));
+                    if (0..2).any(|k| (0..width.max(1)).any(|i| konst(lane(w, s[k], i)) && cprod(lane(w, s[1 - k], i))))
+                    {
+                        return Err(MaliError::ArithConstant);
+                    }
+                }
+                /* `degrees`: Mesa's factor is the literal 57.29578
+                 * (builtin_functions.cpp `_degrees`, 0x42652EE1), the front
+                 * end's `180.0 / PI` in fp32 one ulp below it; this fp32
+                 * product takes Mesa's word, as the fragment walk's
+                 * (deqp_constprod_constchain_degrees_vs's FAU word). At 16
+                 * bits both round to the same half */
+                if a == AluOp::Fmul {
+                    const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
+                    for (k, xk) in xs.iter_mut().enumerate().take(2) {
+                        if matches!(m.def(s[k].val), Some(IrOp::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {
+                            *xk = [Val::Const(DEGREES + 1); 4];
+                        }
                     }
                 }
                 /* a mediump compare against a constant: at 16 bits, every
@@ -10542,6 +10741,16 @@ fn walk<'s>(
                         }
                         _ => return Err(MaliError::Arithmetic),
                     };
+                }
+                /* a mediump product built at 32 bits ([`Nir::medium32`]) */
+                if medium && a == AluOp::Fmul {
+                    for o in out.iter().take(lanes) {
+                        if let Val::Lane(n, _) = *o {
+                            if vs.nodes[n as usize].kind == Kind::Alu(Alu::Fmul) && vs.nodes[n as usize].bits == 32 {
+                                vs.medium32[n as usize / 64] |= 1 << (n % 64);
+                            }
+                        }
+                    }
                 }
                 /* a dot product (and a reduction) is one value, whatever
                  * width the IR gives it */
@@ -12009,6 +12218,41 @@ pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
 /// `nir_opt_shrink_vectors` for the loads: the lanes up to the highest one
 /// read.
 fn shrink(vs: &mut Nir<'_>, m: &Module<'_>) -> Result<(), MaliError> {
+    /* a two-lane 16-bit product by a constant of another such product or
+     * of an attribute's narrowed pair ([`vs_fmul16_input`]) whose high lane
+     * nothing reads is the product of the low lane alone (`FMA.v2f16 r3,
+     * r3^.h00, u3.w0, 0x0.neg`): a chain's last products once only its low
+     * lane is read (deqp_loops2_vs_inv_lowp_loop_1: `value *= 1.1` six
+     * times, `v_unrelated = value` in the third pass and `value.xyz` after
+     * the loop: the z, w pair's last three products). Last first, so that
+     * a shrunk product frees the high lane of the one it reads */
+    for k in (0..vs.len).rev() {
+        let id = vs.order[k];
+        let NirNode { kind: Kind::Alu(Alu::Fmul), src: [Val::Lane(x, 0), c @ Val::Const(_), _], bits: 16, width: 2 } =
+            vs.nodes[id as usize]
+        else {
+            continue;
+        };
+        let chain = match vs.nodes[x as usize] {
+            NirNode { kind: Kind::Alu(Alu::Fmul), src: [_, Val::Const(_), _], bits: 16, width: 2 } => true,
+            NirNode { kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(n, _), ..], bits: 16, width: 2 } => {
+                matches!(vs.nodes[n as usize].kind, Kind::Input { .. })
+            }
+            _ => false,
+        };
+        let high = vs.uses(id).any(|(u, s)| {
+            let un = vs.nodes[u as usize];
+            match un.src[s] {
+                Val::Lane(_, 0) => un.bits == 16 && un.width == 2 && matches!(un.kind, Kind::Alu(_)),
+                Val::Pair(_, Swz::H00) => false,
+                _ => true,
+            }
+        });
+        if chain && !high && vs.uses(id).next().is_some() {
+            vs.nodes[id as usize].width = 1;
+            vs.nodes[id as usize].src = [Val::Lane(x, 0), c, Val::Undef];
+        }
+    }
     for k in 0..vs.len {
         let id = vs.order[k];
         let mut top = 0u8;

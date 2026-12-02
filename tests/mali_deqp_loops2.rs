@@ -121,8 +121,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_idx_vec_w_direct", LOOP_VERTEX),
     ("vs_idx_vec_w_dynsub", LOOP_VERTEX),
     ("vs_inv_highp_1", CONST_PRODUCT),
-    ("vs_inv_lowp_loop_1", CONST_PRODUCT),
-    ("vs_inv_mediump_1", CONST_PRODUCT),
     ("vs_inv_mediump_2", CONST_PRODUCT),
     ("vs_ret_dyn", LOOP_VERTEX),
     ("vs_ret_dynamic_loop_never", LOOP_VERTEX),
@@ -243,6 +241,11 @@ const MATCHED: &[&str] = &[
     "vs_for_con_unconditional_break",
     "vs_for_dyn_only_continue",
     "vs_for_uni_infinite_with_unconditional_break_last",
+    /* vscprod VC1, form F4 (plan #387 mali-train-5b): an invariant
+     * output's exact `value *= 1.1` products, fp16 on the attribute's
+     * narrowed pairs (nir.rs `vs_fmul16_input`) */
+    "vs_inv_lowp_loop_1",
+    "vs_inv_mediump_1",
     "vs_ret_infinite",
     "vs_ret_static",
     "vs_ret_static_loop_always",
