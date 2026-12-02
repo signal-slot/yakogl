@@ -73,8 +73,11 @@ fn compile(src: &str) -> Rec {
 }
 
 /// (name, `sat`, first source temporary, destination temporary, `olchk` of
-/// the group) for every operation.
-fn ops(image: &[u8]) -> Vec<(&'static str, u32, Option<u32>, Option<u32>, Option<u32>)> {
+/// the group) for one operation.
+type Op = (&'static str, u32, Option<u32>, Option<u32>, Option<u32>);
+
+/// Every operation of the image, in order.
+fn ops(image: &[u8]) -> Vec<Op> {
     let mut off = 0usize;
     let mut out = Vec::new();
     while off < image.len() {
