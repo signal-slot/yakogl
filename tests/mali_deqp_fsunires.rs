@@ -39,6 +39,14 @@ const LOWERED: &[&str] = &[
      * aligned pair of each vector they read, an unread lane's partner is one
      * lane (nir_fs.rs `vector_mates`): the column sums of two uniform matrices */
     "mat4_add_mat4",
+    /* plan #387 mali-train-fsunires, step FR1: one fp16 uniform half beside
+     * a constant as an operand of a sum or a product with a constant pair
+     * (nir_fs.rs `vectorise`, `Pairs::half_const`) */
+    "inter_75",
+    "rsg_cmp4",
+    /* the same, and cfdead.rs folds `if (b > float(b))` (`flt a, a`), so
+     * the link drops the varying the dead side read */
+    "inter_9",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -50,15 +58,12 @@ const DIFFERS: &[&str] = &[];
 const REFUSED: &[(&str, &str)] = &[
     ("highp_mat3_dyn_mul", TEXT_FSU),
     ("inter_64", TEXT_FSU),
-    ("inter_75", TEXT_FSU),
-    ("inter_9", TEXT_FSU),
     ("lk_struct_fo_vec4_vec3", TEXT_FSU),
     ("lk_struct_vec4_float", TEXT_FSU),
     ("mat2_add_float", TEXT_FSU),
     ("mat2_div_mat2", TEXT_FSU),
     ("mat4_compmult_dyn", TEXT_FSU),
     ("mat4_div_mat4", TEXT_FSU),
-    ("rsg_cmp4", TEXT_FSU),
     ("rsg_cmp40", TEXT_FSU),
     ("rsg_cond61", TEXT_FSU),
     ("rsg_expr12", TEXT_FSU),
@@ -155,7 +160,6 @@ fn inter_64() {
 /// operand (Mesa: `MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, the constant a
 /// pushed FAU word). Shape A1, step FR1 (`nir_fs.rs:12414`).
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside a constant as an operand); pinned by refusals_pinned"]
 fn inter_75() {
     assert_matches("inter_75");
 }
@@ -165,7 +169,6 @@ fn inter_75() {
 /// the uniform half, as an operand (Mesa: `MKVEC.v2i16 r0, 0x0.h0,
 /// u2.w0.h0`). Shape A2, step FR1 (`nir_fs.rs:12414`).
 #[test]
-#[ignore = "refused (FsUniform: a constant beside a uniform half as an operand); pinned by refusals_pinned"]
 fn inter_9() {
     assert_matches("inter_9");
 }
@@ -239,7 +242,6 @@ fn mat4_div_mat4() {
 /// `MKVEC.v2i16 r0, 0x0.h0, u2.w0.h0`). Shape A2, step FR1
 /// (`nir_fs.rs:12414`).
 #[test]
-#[ignore = "refused (FsUniform: a constant beside a uniform half as an operand); pinned by refusals_pinned"]
 fn rsg_cmp4() {
     assert_matches("rsg_cmp4");
 }
@@ -277,9 +279,15 @@ fn rsg_expr12() {
 /// `shaders.random.texture.fragment.65`: `vec4(a, q, 7, 8.0) + vec4(-2.5,
 /// -1.0, -6.75, j)`: a uniform half, then a constant, as an operand (Mesa:
 /// `MOV.i32 r0, u3.w0`, `MKVEC.v2i16 r0, u2.w0.h0, r0^.h0`).
-/// Shape A1, step FR1 (`nir_fs.rs:12414`).
+/// Shape A1, step FR1 (`nir_fs.rs:12414`). Step FR1 leaves it refused: its
+/// second word is `(7, 8.0) + (-6.75, j)`, where the constructor's packed
+/// constants `(2.0, 7.0, 8.0)` straddle the pair, so Mesa splits the sum
+/// and folds `7 - 6.75` (`FADD.v2f16 r1, 0x48000000.h11, u2.w1.h00`,
+/// `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0`). The straddle counts the `const int
+/// q`, and the IR does not say whether an int variable is `const`
+/// (nir_fs.rs `glsl_constant`).
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside a constant as an operand); pinned by refusals_pinned"]
+#[ignore = "refused (FsUniform: a pair of constants beside a uniform half whose split depends on a const int); pinned by refusals_pinned"]
 fn rsg_tex65() {
     assert_matches("rsg_tex65");
 }

@@ -21,7 +21,7 @@
 //! (81b3ce19: the highp-island compares and the overwritten output stores
 //! that train 3c's M2-4c and M2-1 also do), changes three of them, and it or
 //! train 3c may land before or after this test: it makes `hp_lt_vec3` and
-//! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with [`FORM`] (the
+//! `hp_bin_eq_vec3` byte-equal, refuses `rnd_block_store` with the operand-form text (the
 //! next refusal once the dead store goes) and `hp_step` with the integer or
 //! boolean text (byte-equal since plan #377 item lower-intval-fs-rest). So a
 //! pin is the outcome at 7183f671 (the same at 0179615c) plus the outcomes
@@ -81,12 +81,14 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     /* plan #377 item lower-intval-fs-rest */
     ("hp_step", Lowered, &[]),
     ("hp_tan", Refused(MIX), &[]),
-    ("rnd_block_store", Refused(MIX), &[Refused(FORM)]),
+    /* byte-equal since plan #387 mali-train-fsunires, step FR1: cfdead.rs
+     * folds its `if (c > c)` (`flt a, a` is false, nir_opt_algebraic.py:1710),
+     * the side that read the mediump uniform */
+    ("rnd_block_store", Lowered, &[]),
     ("rnd_cond1", Refused(MIX), &[]),
 ];
 
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-const FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -305,7 +307,6 @@ fn hp_tan() {
 /// (`fragment_ops.interaction.basic_shader.1`, step M2-1): its fp32
 /// product of a mediump uniform and an int uniform leaves no words.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_block_store() {
     mali_ref::assert_matches("deqp_mixres_rnd_block_store");
 }

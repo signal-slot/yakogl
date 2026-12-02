@@ -78,8 +78,11 @@ const REFUSALS: &[(&str, &str)] = &[
 /// (`mali_ref::assert_matches`). `fs_tmp_vec3_sl_dl`: a mediump loop that
 /// reads a local array by its counter under a run-time bound, unrolled by
 /// the array's length (nir_fs.rs `read_trips`; docs/notes/mali-deqp-loops.md
-/// section 15).
-const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl"];
+/// section 15). `fs_tmp_vec2_dl_sl`: its second fp16 `FMA` took its
+/// operands in the other order until the pair's `fmul(#a, fmul(b, #c))` was
+/// reassociated as nir_opt_algebraic.py:2406 does, the folded constant
+/// first (nir_fs.rs `walk_nodes`; plan #387 mali-train-fsunires, step FR1).
+const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl"];
 
 fn refusal(name: &str) -> Result<(), String> {
     let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));
@@ -110,10 +113,9 @@ fn compares() {
     }
 }
 
-/// References that compile at the tip with other words than Mesa's:
-/// `fs_tmp_vec2_dl_sl`'s second fp16 `FMA` takes its operands in the other
-/// order. Not refused, so not in [`REFUSALS`].
-const DIFFERS: &[&str] = &["fs_tmp_vec2_dl_sl"];
+/// References that compile at the tip with other words than Mesa's: none.
+/// Not refused, so not in [`REFUSALS`].
+const DIFFERS: &[&str] = &[];
 
 #[test]
 fn differences_pinned() {

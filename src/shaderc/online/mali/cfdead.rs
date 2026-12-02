@@ -11,8 +11,10 @@
 //!   [`nir::fold_int`]: no second folder), with the integer identities of
 //!   nir_opt_algebraic.py:1704-1707 on one value compared with itself
 //!   (`ieq a, a` and `ige a, a` true, `ilt a, a` and `ine a, a` false;
-//!   deqp_cfdead_fs_self_compare's `int c = d; if (d >= c)`). A float is
-//!   never compared with itself here (`feq a, a` is false for a NaN).
+//!   deqp_cfdead_fs_self_compare's `int c = d; if (d >= c)`), and `flt a, a`
+//!   false (:1710, which holds for a NaN: deqp_fsunires_inter_9's `if (b >
+//!   float(b))`). No other float compare of one value with itself is folded
+//!   (`feq a, a` is false for a NaN).
 //! * **CD-b**: an `if` whose sides write only what nothing reads after it
 //!   is dropped: a local no live value loads later, an output stored again
 //!   on every path before the end, a varying the program's fragment shader
@@ -143,6 +145,18 @@ impl<'s> Pass<'_, '_, 's> {
             return true;
         }
         match (self.m.def(va), self.m.def(vb)) {
+            /* two reads of one local with no store of it between them
+             * (`if (b > float(b))` of a `b` stored more than once): one
+             * value once the locals are SSA values */
+            (
+                Some(&IrOp::LoadLocal { local: p, index: None, comps: pc }),
+                Some(&IrOp::LoadLocal { local: q, index: None, comps: qc }),
+            ) => {
+                let (lo, hi) = (va.0.min(vb.0) as usize, va.0.max(vb.0) as usize);
+                let stored = |o: &IrOp| matches!(*o, IrOp::StoreLocal { local, .. } if local == p);
+                let straight = self.m.instrs.get(lo..hi).is_some_and(|between| !between.iter().any(stored));
+                p == q && pc == qc && straight && self.one_block(lo, hi)
+            }
             (
                 Some(&IrOp::LoadUniform { dword_off: p, comps: pc }),
                 Some(&IrOp::LoadUniform { dword_off: q, comps: qc }),
@@ -152,6 +166,26 @@ impl<'s> Pass<'_, '_, 's> {
             }
             _ => false,
         }
+    }
+
+    /// Instructions `lo` and `hi` are statements of one block with only
+    /// instructions between them (no `if`, loop or jump): the second runs
+    /// whenever the first does, and nothing else between the two.
+    fn one_block(&self, lo: usize, hi: usize) -> bool {
+        let straight = |r: Range| {
+            let nodes = self.m.nodes_of(r);
+            let at = |x: usize| nodes.iter().position(|n| matches!(*n, IrNode::Instr(id) if id.0 as usize == x));
+            match (at(lo), at(hi)) {
+                (Some(i), Some(j)) if i <= j => nodes[i..=j].iter().all(|n| matches!(n, IrNode::Instr(_))),
+                _ => false,
+            }
+        };
+        straight(self.m.body)
+            || self.m.nodes.iter().any(|n| match *n {
+                IrNode::If { then_, else_, .. } => straight(then_) || straight(else_),
+                IrNode::Loop { body } => straight(body),
+                _ => false,
+            })
     }
 
     /// Lane `l` of `s` as a boolean constant, when it is one.
@@ -167,6 +201,11 @@ impl<'s> Pass<'_, '_, 's> {
             IrOp::Alu(op @ (AluOp::Ieq | AluOp::Ile | AluOp::Ilt | AluOp::Ine), [a, b, _]) => {
                 self.same(a, b, lane).then_some(matches!(op, AluOp::Ieq | AluOp::Ile))
             }
+            /* `flt a, a` is false, for a NaN too (nir_opt_algebraic.py:1710;
+             * deqp_fsunires_inter_9's `if (b > float(b)) gl_FragColor = a;`,
+             * whose varying the link then drops: the reference has no
+             * varying program) */
+            IrOp::Alu(AluOp::Flt, [a, b, _]) => self.same(a, b, lane).then_some(false),
             IrOp::Alu(op @ (AluOp::Bany | AluOp::Ball), [a, ..]) => {
                 let n = usize::from(self.m.comps_of(a.val).min(4));
                 let mut acc = op == AluOp::Ball;

@@ -62,7 +62,9 @@ On the TEX_MULTI route (`multi16`), before `pair_coords`:
    `x`. A product of a product with a constant by another constant becomes
    one product, the constant folded at fp32 and kept only when it is a
    finite fp16. Equal nodes are then one node. The colour's products keep
-   the walk's form, so gm2_constfold_4 stays ArithConstant.
+   the walk's form. (gm2_constfold_4 was ArithConstant for that reason
+   until the walk reassociated a pair's `fmul(#a, fmul(b, #c))` itself,
+   plan #387 mali-train-fsunires: mali-fsunires-lowering.md section 8.)
 2. `coord_pair` (from `pair_coords`) first tries `tilt_pair` on a
    coordinate whose lanes are `(v.x + 0.0, v.y + g)` or `(v.x + g, v.y +
    0.0)` over the converted pair. For `g = t` it builds the `Vec2` of `t`
