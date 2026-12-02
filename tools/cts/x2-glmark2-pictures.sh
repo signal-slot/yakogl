@@ -122,8 +122,26 @@
 #                    tools/cts/x2-glmark2-pictures-selftest.sh, puts stubs here)
 #   X2P_POLL         run: seconds between reads of the capture (default 1)
 #
+# Bounded steps (every command that can block runs under `timeout -k 10`):
+#   X2_STEP_TIMEOUT_BOARD   one `board.sh x2 run` (reboot, ssh, kexec jump, scene,
+#                           hold, capture; its ssh/scp are bounded inside board.sh)
+#                           seconds, default 1500
+#   X2_STEP_TIMEOUT_SHOT    one screenshot call ($X2_SHOT_CMD), default 90; a
+#                           plain failure is retried once, a timeout is not
+#   X2_STEP_TIMEOUT_BUILD   one scene's `west build`, default 3600
+#   X2_STEP_TIMEOUT_GIT     one git call, default 120
+#   X2_STEP_TIMEOUT_CHECK   the record check, default 120
+#   X2_STEP_TIMEOUT_SSH     ssh connect limit, default 30; exported with
+#                           ServerAliveInterval as X2_SSH_OPTS for board.sh
+#                           and hooks ("-o ConnectTimeout=.. -o ServerAliveInterval=..")
+#   X2_RUN_WALL             seconds for the whole run, checked between scenes
+#                           (default 4800 = 80 min); then the run ends, logged
+# Every step writes `<UTC ISO time> step=<name> start|ok|fail rc=<n> elapsed=<s>`
+# to <record>/steps.log (run) or <out-dir>/steps.log (build) and to stderr.
+#
 # Exit: 0 done; 2 usage or environment; 3 refused; 4 a build failed or a scene
-# has no picture line; 5 the board did not come back.
+# has no picture line; 5 the board did not come back; 6 a step timed out or
+# the wall limit was reached (the last line of steps.log names the step).
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -144,6 +162,47 @@ MEASURED='Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP
 
 die() { echo "x2-glmark2-pictures: $1" >&2; exit "${2:-2}"; }
 say() { echo "x2-glmark2-pictures: $*"; }
+
+# ---- bounded steps and the step log ------------------------------------------------
+T_SSH=${X2_STEP_TIMEOUT_SSH:-30}
+T_BOARD=${X2_STEP_TIMEOUT_BOARD:-1500}
+T_SHOT=${X2_STEP_TIMEOUT_SHOT:-90}
+T_BUILD=${X2_STEP_TIMEOUT_BUILD:-3600}
+T_GIT=${X2_STEP_TIMEOUT_GIT:-120}
+T_CHECK=${X2_STEP_TIMEOUT_CHECK:-120}
+RUN_WALL=${X2_RUN_WALL:-4800}
+export X2_SSH_OPTS="-o ConnectTimeout=$T_SSH -o ServerAliveInterval=10 -o ServerAliveCountMax=3"
+STEPLOG=
+RUN_T0=$SECONDS
+# step_log NAME start|ok|fail RC ELAPSED
+step_log() {
+    local line
+    line="$(date -u +%Y-%m-%dT%H:%M:%SZ) step=$1 $2 rc=$3 elapsed=$4"
+    [ -n "$STEPLOG" ] && echo "$line" >> "$STEPLOG"
+    echo "$line" >&2
+    return 0
+}
+# step NAME LIMIT CMD...: CMD under timeout, logged; returns its rc. A timeout (124/137)
+# ends the whole run: exit 6, the fail line is the last line of the log.
+step() {
+    local name=$1 lim=$2 t0=$SECONDS rc
+    shift 2
+    step_log "$name" start 0 0
+    timeout -k 10 "$lim" "$@"
+    rc=$?
+    step_end "$name" "$lim" "$t0" $rc
+}
+# step_end NAME LIMIT T0 RC: log the end of a step; a timeout ends the run (exit 6)
+step_end() {
+    local rc=$4
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+        step_log "$1" fail "$rc" $((SECONDS - $3))
+        echo "x2-glmark2-pictures: step $1 timed out after ${2}s: run ended" >&2
+        exit 6
+    fi
+    if [ "$rc" -eq 0 ]; then step_log "$1" ok 0 $((SECONDS - $3)); else step_log "$1" fail "$rc" $((SECONDS - $3)); fi
+    return "$rc"
+}
 
 DRY=0 COMMIT=HEAD
 while [ $# -gt 0 ]; do
@@ -206,9 +265,9 @@ squote() {
 
 # on_main SHA: SHA is an ancestor of MAIN_REF, or a refusal (exit 3)
 on_main() {
-    git -C "$REPO" rev-parse --verify -q "$MAIN_REF^{commit}" > /dev/null ||
+    step git-main-ref "$T_GIT" git -C "$REPO" rev-parse --verify -q "$MAIN_REF^{commit}" > /dev/null ||
         die "no $MAIN_REF in $REPO: cannot show that $1 is on it" 3
-    git -C "$REPO" merge-base --is-ancestor "$1" "$MAIN_REF" 2> /dev/null ||
+    step git-ancestor "$T_GIT" git -C "$REPO" merge-base --is-ancestor "$1" "$MAIN_REF" 2> /dev/null ||
         die "refused: $1 is not an ancestor of $MAIN_REF (only images from a commit on main run on the board)" 3
 }
 
@@ -246,12 +305,12 @@ cmd_build() {
     shift
     select_rows "$@"
     [[ $OUT =~ [:\;[:space:]] ]] && die "out-dir '$OUT': no ':', ';' or blanks (cargo joins build paths into LD_LIBRARY_PATH)"
-    local sha short l a i b want cfg got rc=0 tree= venv ws
-    sha=$(git -C "$REPO" rev-parse --verify -q "$COMMIT^{commit}") || die "no commit $COMMIT in $REPO" 3
+    local sha short l a i b want cfg got rc=0 tree= venv ws t0 wrc
+    sha=$(timeout -k 10 "$T_GIT" git -C "$REPO" rev-parse --verify -q "$COMMIT^{commit}") || die "no commit $COMMIT in $REPO" 3
     on_main "$sha"
     short=${sha:0:8}
-    if [ "$sha" = "$(git -C "$REPO" rev-parse HEAD)" ]; then
-        git -C "$REPO" diff --quiet HEAD -- ||
+    if [ "$sha" = "$(timeout -k 10 "$T_GIT" git -C "$REPO" rev-parse HEAD)" ]; then
+        timeout -k 10 "$T_GIT" git -C "$REPO" diff --quiet HEAD -- ||
             die "refused: tracked changes in $REPO; the images would not be the commit $short" 3
         SRC=$REPO
     else
@@ -282,11 +341,12 @@ cmd_build() {
         die "refused: $OUT holds images of $(head -c 8 "$OUT/commit"), not $short: use another out-dir" 3
     fi
     echo "$sha" > "$OUT/commit"
-    MODS=$("$MODULES_SH" "$ws") || die "zephyr-modules.sh failed"
+    STEPLOG=$OUT/steps.log
+    MODS=$(timeout -k 10 "$T_GIT" "$MODULES_SH" "$ws") || die "zephyr-modules.sh failed"
     if [ "$SRC" != "$REPO" ]; then
         tree=$OUT/tree-$short
         SRC=$tree
-        [ -e "$tree" ] || git -C "$REPO" worktree add --detach -q "$tree" "$sha" || die "cannot check out $short"
+        [ -e "$tree" ] || step git-worktree-add "$T_GIT" git -C "$REPO" worktree add --detach -q "$tree" "$sha" || die "cannot check out $short"
     fi
     say "build $sha: $(grep -c . <<< "$SEL_ROWS") image(s) into $OUT"
     while IFS=$'\t' read -r l a i; do
@@ -298,7 +358,11 @@ cmd_build() {
         b=$OUT/build-$l
         rm -rf "$b" "$OUT/$l"
         west_words "$l" "$a"
-        if ! (cd "$ws" && "$WEST" "${WORDS[@]}") > "$OUT/$l.log" 2>&1 < /dev/null; then
+        step_log "west-$l" start 0 0
+        t0=$SECONDS
+        (cd "$ws" && timeout -k 10 "$T_BUILD" "$WEST" "${WORDS[@]}") > "$OUT/$l.log" 2>&1 < /dev/null
+        wrc=$?
+        if ! step_end "west-$l" "$T_BUILD" "$t0" $wrc; then
             echo "$l rc=failed (see $OUT/$l.log)"; rm -rf "$b"; rc=4; continue
         fi
         want="CONFIG_GLMARK2_ARGS=\"$a\""
@@ -317,7 +381,7 @@ cmd_build() {
         rm -rf "$b" "$OUT/$l.log"
         echo "$l sha256=$(cut -d' ' -f1 "$OUT/$l/zephyr.bin.sha256") commit=$short"
     done <<< "$SEL_ROWS"
-    if [ -n "$tree" ]; then git -C "$REPO" worktree remove --force "$tree" || say "warning: worktree $tree not removed"; fi
+    if [ -n "$tree" ]; then step git-worktree-rm "$T_GIT" git -C "$REPO" worktree remove --force "$tree" || say "warning: worktree $tree not removed"; fi
     return $rc
 }
 
@@ -350,7 +414,7 @@ cmd_run() {
     IMGD=$(cd "$IMGD" && pwd)
     sha=$(head -n1 "$IMGD/commit" 2> /dev/null)
     [[ $sha =~ ^[0-9a-f]{40}$ ]] || die "refused: $IMGD/commit holds no 40-hex commit (build the images with build)" 3
-    git -C "$REPO" cat-file -e "$sha^{commit}" 2> /dev/null || die "refused: commit $sha is not in $REPO" 3
+    timeout -k 10 "$T_GIT" git -C "$REPO" cat-file -e "$sha^{commit}" 2> /dev/null || die "refused: commit $sha is not in $REPO" 3
     on_main "$sha"
     # the selected images, each against its sha256
     while IFS=$'\t' read -r l a i; do
@@ -392,6 +456,8 @@ cmd_run() {
         fi
         mkdir -p "$REC/photos" "$REC/runs"
         REC=$(cd "$REC" && pwd)
+        STEPLOG=$REC/steps.log
+        RUN_T0=$SECONDS
         say "record $REC"
     fi
     while IFS=$'\t' read -r l a i; do
@@ -399,6 +465,11 @@ cmd_run() {
         slug=${l:5}
         img=$IMGD/$l/zephyr.bin
         isha8=$(head -c 8 "$IMGD/$l/zephyr.bin.sha256")
+        if [ "$DRY" != 1 ] && [ $((SECONDS - RUN_T0)) -ge "$RUN_WALL" ]; then
+            step_log wall fail 124 $((SECONDS - RUN_T0))
+            echo "x2-glmark2-pictures: wall limit ${RUN_WALL}s reached before scene $nn: run ended" >&2
+            return 6
+        fi
         echo "== $nn $l ($i)"
         local -a envc=(env -u NETBOOT_NO_WATCHDOG -u SEL X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev)
         if [ "$DRY" = 1 ]; then
@@ -420,9 +491,12 @@ cmd_run() {
         [ "$stop" = 0 ] || break
     done <<< "$SEL_ROWS"
     [ "$DRY" = 1 ] && return 0
-    python3 -I "$RECORD_CHECK" "$REC" | tail -1 | sed "s|$REC|<record>|"
+    step record-check "$T_CHECK" python3 -I "$RECORD_CHECK" "$REC" > "$REC/.check.out"
+    tail -1 "$REC/.check.out" | sed "s|$REC|<record>|"
+    rm -f "$REC/.check.out"
     case $stop in
     0) return $rc ;;
+    124) return 6 ;;
     3) say "a run was refused: stopped (nothing was retried)" >&2; return 3 ;;
     5 | 6) say "the board did not come back (rc $stop): stopped, no retry; it needs a person" >&2; return 5 ;;
     *) say "board.sh failed (rc $stop): stopped, no retry" >&2; return "$stop" ;;
@@ -436,13 +510,16 @@ run_scene() {
     local l=$1 info=$2 nn=$3 slug=$4 img=$5 isha8=$6
     local rcf=$REC/runs/.$l.rc out=$REC/runs/$l.out before rd= cons hold=no shot=none photo line srs
     before=$(ls -d "$REC/runs/"*-"$l-$isha8" 2> /dev/null)
-    rm -f "$rcf"
+    rm -f "$rcf" "$rcf.pid"
     (
         env -u NETBOOT_NO_WATCHDOG -u SEL X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev \
-            "$BOARD_SH" x2 run "$img" "$REC/runs" "$l" < /dev/null
+            timeout -k 10 "$T_BOARD" "$BOARD_SH" x2 run "$img" "$REC/runs" "$l" < /dev/null &
+        echo $! > "$rcf.pid"
+        wait $!
         echo $? > "$rcf"
     ) 2>&1 | tee "$out" &
-    local pipe=$!
+    local pipe=$! bt0=$SECONDS
+    step_log "board-$l" start 0 0
     photo=$REC/photos/$nn-$slug.png
     while :; do
         if [ -z "$rd" ]; then
@@ -455,7 +532,25 @@ run_scene() {
             if [ "$hold" = yes ]; then
                 if [ -n "${X2_SHOT_CMD:-}" ]; then
                     # shellcheck disable=SC2086  # X2_SHOT_CMD is words
-                    if $X2_SHOT_CMD "$photo" < /dev/null && [ -s "$photo" ]; then shot=ok; else shot=failed; fi
+                    shot=failed
+                    local try st0 src
+                    for try in 1 2; do
+                        step_log "shot-$nn" start 0 0
+                        st0=$SECONDS
+                        timeout -k 10 "$T_SHOT" $X2_SHOT_CMD "$photo" < /dev/null
+                        src=$?
+                        if [ $src -eq 124 ] || [ $src -eq 137 ]; then
+                            # stop the board run, then end the session
+                            kill -TERM "$(cat "$rcf.pid" 2> /dev/null)" 2> /dev/null
+                            step_end "shot-$nn" "$T_SHOT" "$st0" $src
+                        fi
+                        if [ $src -eq 0 ] && [ -s "$photo" ]; then
+                            step_end "shot-$nn" "$T_SHOT" "$st0" 0
+                            shot=ok
+                            break
+                        fi
+                        step_end "shot-$nn" "$T_SHOT" "$st0" "$([ $src -ne 0 ] && echo $src || echo 1)"
+                    done
                     say "shot $nn $slug: $shot"
                 else
                     echo "shot-now $nn $slug"
@@ -469,7 +564,8 @@ run_scene() {
     done
     wait "$pipe"
     SCENE_RC=$(cat "$rcf")
-    rm -f "$rcf"
+    rm -f "$rcf" "$rcf.pid"
+    step_end "board-$l" "$T_BOARD" "$bt0" "$SCENE_RC" || true
     [ -n "$rd" ] || rd=$(ls -d "$REC/runs/"*-"$l-$isha8" 2> /dev/null | grep -vxF -- "$before" | tail -1)
     line=
     if [ -n "$rd" ]; then
