@@ -8,7 +8,8 @@
 # environment); this name gives it the board nanopc_t6.
 #
 #   tools/cts/t6-deqp-images.sh [--dry-run] <table> <img-dir> [LABEL...]
-#   tools/cts/t6-deqp-images.sh --run [--dry-run] <table> <img-dir> [<out-dir>]
+#   tools/cts/t6-deqp-images.sh --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
+#   tools/cts/t6-deqp-images.sh --merge <out.tsv> <records-dir>...
 #   tools/cts/t6-deqp-images.sh --help
 #
 # --run runs the built images on the board, unattended (the console from the
@@ -156,23 +157,81 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 # line is also kept in <out-dir>/run-<date>.log. T6_BOARD_SH replaces
 # tools/board.sh (the self-tests, tools/cts/t6-deqp-run-selftest.sh and
 # t6-console-row-selftest.sh, use that seam with a fake console).
+#
+# A row whose console went silent (the adapter's link, #11686): when the
+# board came back into Armbian after the row (meta.txt back=1, or record.txt's
+# "back in Armbian" line, and no rc_cycle=5) but the capture holds no end
+# marker, the row's status in console-row.txt and console-rows.tsv is
+# console-lost, not hang or noboot (a reset line in the capture stays reset).
+# It counts as neither pass nor fail: the console: line has its own count,
+# "... done D, reset R, hang H, console-lost X, noboot B, not run L".
+#
+# Rerunning only some rows (the same command otherwise, same dry-run
+# behaviour; use a new <out-dir>, a row with an INDEX.txt there is skipped):
+#   --rows FILE            the rows named in FILE: one label per line, the
+#                          first field of a line (a console-rows.tsv works);
+#                          blank lines, # lines and the header 'label' are
+#                          ignored. A label that is not a row of the table: exit 2.
+#   --rerun-lost-of DIR    the rows with status console-lost in DIR/console-rows.tsv
+#                          (an earlier records directory); none: exit 2.
+# The table is cut to those rows (its "# image" blocks, in the table's order);
+# board.sh's tree.txt and the console: count then cover only them.
+#
+# Merging a rerun into the earlier run's per-case results:
+#   tools/cts/t6-deqp-images.sh --merge <out.tsv> <earlier-records-dir> <rerun-dir>...
+# writes <out.tsv> (case, status, row, capture, verdict): per row the
+# cleanest capture of any directory (done, reset, hang, console-lost, noboot;
+# then more result lines, then the later directory) and, per case, the status
+# of the cleanest capture that has a result line for it; the rule board-rerun-2
+# used by hand. t6-console-row.py --merge does it; its header says the details.
 t6_run() {
 	local unatt=${T6_UNATTENDED:-} dry=() a pos=() table img out repo src p h q log rc attended=0
+	local rowsf= lostof= want=() prev=
 	for a in "$@"; do
+		case "$prev" in
+		--rows) rowsf=$a; prev=; continue ;;
+		--rerun-lost-of) lostof=$a; prev=; continue ;;
+		esac
 		case "$a" in
 		--unattended) unatt=1 ;;
 		--dry-run) dry=(--dry-run) ;;
+		--rows | --rerun-lost-of) prev=$a ;;
 		-*) echo "t6-deqp-images: --run: unknown option $a" >&2; return 2 ;;
 		*) pos+=("$a") ;;
 		esac
 	done
 	rdie() { echo "t6-deqp-images: --run: $*" >&2; exit 2; }
+	[ -z "$prev" ] || rdie "$prev needs an argument"
+	[ -z "$rowsf" ] || [ -z "$lostof" ] || rdie "--rows and --rerun-lost-of are two ways to name the rows: give one"
 	repo=$(cd "$HERE/../.." && pwd)
 	[ ${#pos[@]} = 2 ] && pos+=("${T6_RECORDS:-$repo/records/nanopc-t6}")
-	[ ${#pos[@]} = 3 ] || rdie "usage: $0 --run [--dry-run] <table> <img-dir> [<out-dir>]"
+	[ ${#pos[@]} = 3 ] || rdie "usage: $0 --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]"
 	table=${pos[0]} img=${pos[1]} out=${pos[2]}
+	local orig_table=$table
 	[ -f "$table" ] || rdie "no table $table"
 	[ -d "$img" ] || rdie "no image directory $img (build it first: $0 $table $img)"
+	# only some rows: the table is cut to them
+	if [ -n "$rowsf" ]; then
+		[ -f "$rowsf" ] || rdie "no row list $rowsf"
+		mapfile -t want < <(sed -e 's/\r$//' "$rowsf" | awk 'NF && $1 !~ /^#/ && $1 != "label" {print $1}')
+	elif [ -n "$lostof" ]; then
+		[ -f "$lostof/console-rows.tsv" ] || rdie "no $lostof/console-rows.tsv (the earlier run's verdicts)"
+		mapfile -t want < <(awk -F'\t' 'NR > 1 && $2 == "console-lost" {print $1}' "$lostof/console-rows.tsv")
+		[ ${#want[@]} != 0 ] || rdie "$lostof/console-rows.tsv has no console-lost row: nothing to rerun"
+	fi
+	if [ -n "$rowsf$lostof" ]; then
+		[ ${#want[@]} != 0 ] || rdie "no row named in $rowsf"
+		for a in "${want[@]}"; do
+			grep -qxF "# image $a:" <(sed -e 's/^\(# image [^:]*:\).*/\1/' "$table") || rdie "row $a is not a row of $table"
+		done
+		T6_CUT=$(mktemp "${TMPDIR:-/tmp}/t6rows.XXXXXX") || rdie "cannot make a temporary table"
+		awk -v rows="${want[*]}" 'BEGIN { n = split(rows, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+			/^# image / { l = $3; sub(/:$/, "", l); on = (l in w) }
+			on { print }' "$table" > "$T6_CUT"
+		trap 'rm -f "$T6_CUT"' EXIT
+		table=$T6_CUT
+		echo "t6-deqp-images: --run: only ${#want[@]} row(s): ${want[*]}"
+	fi
 	case "$unatt" in '' | 1) ;; 0) ;; *) rdie "T6_UNATTENDED='$unatt': 1 (the default) or 0 (attended, with T6_HAND)" ;; esac
 	local tmo=${T6_ROW_TIMEOUT:-1800} poll=${T6_POLL_S:-5}
 	[[ $tmo =~ ^[1-9][0-9]*$ ]] || rdie "T6_ROW_TIMEOUT='$tmo': whole seconds above 0"
@@ -233,7 +292,7 @@ t6_run() {
 		rdie "no console: set T6_CONSOLE_CMD, T6_UART or BOARD_UART, or lease target:nanopc-t6-console (RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT); or BOARD_SCREEN for the screen only"
 	fi
 	local bsh=${T6_BOARD_SH:-$repo/tools/board.sh}
-	local resume="$0 --run $table $img $out"
+	local resume="$0 --run${rowsf:+ --rows $rowsf}${lostof:+ --rerun-lost-of $lostof} ${orig_table:-$table} $img $out"
 	[ "$attended" = 1 ] && resume="T6_HAND=<name> $resume"
 	if [ ${#dry[@]} = 1 ]; then
 		# the dry run starts no console command (it would take the adapter's
@@ -292,13 +351,25 @@ t6_row_console() {
 	return 1
 }
 
+# t6_row_back RUNDIR: 0 when the board came back into Armbian after the row
+# (meta.txt back=1 or record.txt's "back in Armbian" line) and the row was not
+# stopped as a hang (rc_cycle=5)
+t6_row_back() {
+	[ "$(sed -n 's/^rc_cycle=//p' "$1/meta.txt" 2>/dev/null | tail -1)" = 5 ] && return 1
+	grep -qx 'back=1' "$1/meta.txt" 2>/dev/null ||
+		grep -qE 'back in Armbian [0-9]+ s after the jump' "$1/record.txt" 2>/dev/null
+}
+
 # t6_row_classify RUNDIR LABEL [ELAPSED TIMEOUT]: write RUNDIR/console-row.txt
 t6_row_classify() {
-	local rd=$1 lab=$2 c tmp
+	local rd=$1 lab=$2 c tmp back=
+	t6_row_back "$rd" && back=--back
 	tmp=$(mktemp "$rd/.console-row.XXXXXX") || return 1
 	python3 -I "$HERE/t6-console-row.py" --header > "$tmp"
 	if c=$(t6_row_console "$rd"); then
-		python3 -I "$HERE/t6-console-row.py" --label "$lab" ${3:+--elapsed "$3" --timeout "$4"} "$c" >> "$tmp"
+		python3 -I "$HERE/t6-console-row.py" --label "$lab" ${back:+$back} ${3:+--elapsed "$3" --timeout "$4"} "$c" >> "$tmp"
+	elif [ -n "$back" ]; then
+		printf '%s\tconsole-lost\t-\t-\tno console captured\n' "$lab" >> "$tmp"
 	else
 		printf '%s\tnoboot\t-\t-\tno console captured\n' "$lab" >> "$tmp"
 	fi
@@ -352,7 +423,7 @@ t6_watch() {
 # t6_console_rows OUT: OUT/console-rows.tsv (one line per row of tree.txt
 # with a run directory) and the one-line count
 t6_console_rows() {
-	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 st
+	local out=$1 lab _i _s _f rd n=0 m=0 nd=0 nr=0 nh=0 nb=0 nl=0 nc=0 st
 	[ -f "$out/tree.txt" ] || return 0
 	python3 -I "$HERE/t6-console-row.py" --header > "$out/console-rows.tsv"
 	while IFS=$'\t' read -r lab _i _s _f; do
@@ -366,10 +437,11 @@ t6_console_rows() {
 		done) nd=$((nd + 1)) ;;
 		reset) nr=$((nr + 1)) ;;
 		noboot) nb=$((nb + 1)) ;;
+		console-lost) nc=$((nc + 1)) ;;
 		*) nh=$((nh + 1)) ;;
 		esac
 	done < "$out/tree.txt"
-	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, noboot $nb, not run $nl ($out/console-rows.tsv)"
+	echo "t6-deqp-images: --run: console: $n of $m rows: done $nd, reset $nr, hang $nh, console-lost $nc, noboot $nb, not run $nl ($out/console-rows.tsv)"
 }
 
 # t6_row_state OUT LABEL IMAGE: done | incomplete <dir> | left
@@ -452,6 +524,11 @@ if [ "${1:-}" = --run ]; then
 	shift
 	t6_run "$@"
 	exit $?
+fi
+if [ "${1:-}" = --merge ]; then
+	shift
+	[ $# -ge 2 ] || { echo "usage: $0 --merge <out.tsv> <earlier-records-dir> [<rerun-dir>...]" >&2; exit 2; }
+	exec python3 -I "$HERE/t6-console-row.py" --merge "$@"
 fi
 if [ "${1:-}" = --dry-run ]; then
 	exec "$BUILDER" nanopc_t6 "$@"

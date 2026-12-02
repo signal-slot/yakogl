@@ -4,7 +4,9 @@
 """Read one NanoPC-T6 dEQP row's console: did the run start, end, reset or hang?
 
   python3 -I tools/cts/t6-console-row.py [--label L] [--elapsed S --timeout S] CONSOLE
+  python3 -I tools/cts/t6-console-row.py [--back] ... CONSOLE
   python3 -I tools/cts/t6-console-row.py --header
+  python3 -I tools/cts/t6-console-row.py --merge OUT.tsv RECORDS_DIR...
 
 CONSOLE is the row's serial console as captured (uart.log or console.txt of
 the row's run directory, from the jump until the board is back in Armbian;
@@ -39,6 +41,27 @@ status, the first rule that matches:
   running  started, neither yet, --elapsed below --timeout (a live capture)
   noboot   no start line (with --timeout: only once the time is up; before
            that `running`)
+  console-lost
+           with --back (the board came back into Armbian after the row, so
+           the image's run was over by itself): what would be `hang` or
+           `noboot`, a capture that holds no end marker although the row
+           finished. The console went silent (the adapter's link, #11686); it
+           is neither a pass nor a fail of the row, and its dEQP lines may be
+           incomplete. The runner rerun list takes these rows
+           (t6-deqp-images.sh --run --rows / --rerun-lost-of).
+
+--merge OUT.tsv DIR...: merge per-case statuses of several records
+directories (the first is the earlier run, the others reruns) into OUT.tsv.
+Every run directory <YYYYMMDD-HHMM>-<label>-<sha8>[.x] below each DIR is one
+capture of its row (console.txt, else uart.log; its verdict from
+console-row.txt, else read now). The rule board-rerun-2 used by hand: per
+row the captures are ordered from the cleanest (done, then reset, then hang,
+then console-lost, then noboot; within a status the one with more result
+lines, then the later DIR, then the later directory name), and each case
+takes its status from the cleanest capture that has a result line for it
+(`deqp: <Status> <case>`). OUT.tsv: header, then
+`case status row capture verdict` per case, sorted by case; the summary
+(rows, cases, rows still without an end) goes to stdout.
 
 seconds: the uptime of the end or reset line in whole seconds (its N ms), else
 --elapsed for a hang, else '-'. result: `P/F/NS/W` from `deqp: done: P passed,
@@ -50,6 +73,7 @@ Exit 0 whatever the status (2 for a usage error or an unreadable file).
 Self-test: tools/cts/t6-console-row-selftest.sh (cts-selftest.sh check 20d).
 """
 import argparse
+import os
 import re
 import sys
 
@@ -69,6 +93,13 @@ RE_RESET = re.compile(
     r"\bboard: fatal error \d+|\bt6: WDT0 arming FAILED|^FATAL ERROR|\bdeqp: fatal\b|"
     r"\bdeqp: exception\b"
 )
+RE_CASE = re.compile(
+    r"^deqp: (Pass|Fail|NotSupported|QualityWarning|CompatibilityWarning|"
+    r"InternalError|ResourceError|Crash|Timeout) (\S+)"
+)
+RE_RUNDIR = re.compile(r"^\d{8}-\d{4}-(.+)-[0-9a-f]{8}(?:\..*)?$")
+# cleanest first
+ORDER = ["done", "reset", "hang", "console-lost", "noboot", "running"]
 RE_REBOOT = re.compile(r"U-Boot SPL|\bU-Boot 20\d\d\.|^DDR [Vv0-9]|Booting Linux on physical CPU")
 
 
@@ -77,7 +108,7 @@ def clean(line):
     return line[:EXIT_LINE_MAX] if line else "-"
 
 
-def classify(text, elapsed=None, timeout=None):
+def classify(text, elapsed=None, timeout=None, back=False):
     """(status, seconds, result, exit_line) of one row's console text."""
     started = False
     end_rc = None
@@ -117,9 +148,100 @@ def classify(text, elapsed=None, timeout=None):
     if not up:
         return "running", "-", result, clean(last or "")
     secs = str(elapsed) if elapsed is not None else "-"
+    if back:
+        # the board is back in Armbian: the run ended by itself, only its
+        # end marker did not reach the capture
+        return "console-lost", secs, result, clean(last or "")
     if not started:
         return "noboot", secs, result, clean(last or "")
     return "hang", secs, result, clean(last or "")
+
+
+def case_lines(text):
+    """{case: last status} of the result lines of one capture; a last line cut
+    mid-line (no newline) is not read, its name may be cut."""
+    raw = text.replace("\x00", "").replace("\r", "").splitlines()
+    if raw and text[-1] not in "\r\n" and RE_CASE.match(raw[-1].strip()):
+        raw.pop()
+    got = {}
+    for l in raw:
+        m = RE_CASE.match(l.strip())
+        if m:
+            got[m.group(2)] = m.group(1)
+    return got
+
+
+def read_capture(rd, back_default=False):
+    """(verdict, text) of run directory rd, or None without a console."""
+    text = None
+    for n in ("console.txt", "uart.log"):
+        f = os.path.join(rd, n)
+        if os.path.isfile(f):
+            with open(f, "rb") as fh:
+                text = fh.read().decode("utf-8", "replace")
+            break
+    if text is None:
+        return None
+    verdict = None
+    try:
+        with open(os.path.join(rd, "console-row.txt")) as fh:
+            lines = fh.read().splitlines()
+        if len(lines) >= 2:
+            verdict = lines[1].split("\t")[1]
+    except (OSError, IndexError):
+        pass
+    if verdict is None:
+        verdict = classify(text, back=back_default)[0]
+    return verdict, text
+
+
+def merge(out, dirs):
+    caps = {}  # row -> [(rank, n_results, dir_index, name, verdict, rundir, cases)]
+    for di, d in enumerate(dirs):
+        try:
+            names = sorted(os.listdir(d))
+        except OSError as e:
+            print("t6-console-row: %s: %s" % (d, e.strerror), file=sys.stderr)
+            return 2
+        for name in names:
+            m = RE_RUNDIR.match(name)
+            rd = os.path.join(d, name)
+            if not m or not os.path.isdir(rd):
+                continue
+            r = read_capture(rd)
+            if r is None:
+                continue
+            verdict, text = r
+            cases = case_lines(text)
+            rank = ORDER.index(verdict) if verdict in ORDER else len(ORDER)
+            caps.setdefault(m.group(1), []).append((rank, -len(cases), -di, _inv(name), verdict, rd, cases))
+    result = {}
+    unfinished = []
+    for row in sorted(caps):
+        cl = sorted(caps[row])
+        if cl[0][4] != "done":
+            unfinished.append("%s %s" % (row, cl[0][4]))
+        for c in cl:
+            for case, st in c[6].items():
+                if case not in result:
+                    result[case] = (st, row, c[5], c[4])
+    with open(out, "w") as f:
+        f.write("case\tstatus\trow\tcapture\tverdict\n")
+        for case in sorted(result):
+            st, row, rd, v = result[case]
+            f.write("%s\t%s\t%s\t%s\t%s\n" % (case, st, row, rd, v))
+    print("t6-console-row: --merge: %d rows, %d cases in %s; rows whose best capture has no end: %d%s"
+          % (len(caps), len(result), out, len(unfinished), (" (" + ", ".join(unfinished) + ")") if unfinished else ""))
+    return 0
+
+
+class _inv(str):
+    """a string that sorts in reverse: the later directory name first"""
+    def __lt__(self, o):
+        return str.__gt__(self, o)
+
+    def __gt__(self, o):
+        return str.__lt__(self, o)
 
 
 def main(argv):
@@ -128,13 +250,21 @@ def main(argv):
     ap.add_argument("--label", default="-", help="the row's label (first column)")
     ap.add_argument("--elapsed", type=int, help="seconds since the row started (host clock)")
     ap.add_argument("--timeout", type=int, help="the row's timeout in seconds")
-    ap.add_argument("console", nargs="?")
+    ap.add_argument("--back", action="store_true",
+                    help="the board came back into Armbian after the row: a capture with no end is console-lost")
+    ap.add_argument("--merge", metavar="OUT.tsv", help="merge the per-case statuses of the records directories given as arguments")
+    ap.add_argument("console", nargs="*")
     a = ap.parse_args(argv)
     if a.header:
         print(HEADER)
         return 0
-    if not a.console:
-        ap.error("no CONSOLE file")
+    if a.merge:
+        if not a.console:
+            ap.error("--merge needs at least one records directory")
+        return merge(a.merge, a.console)
+    if len(a.console) != 1:
+        ap.error("one CONSOLE file")
+    a.console = a.console[0]
     if (a.timeout is None) != (a.elapsed is None):
         ap.error("--elapsed and --timeout go together")
     try:
@@ -143,7 +273,7 @@ def main(argv):
     except OSError as e:
         print("t6-console-row: %s: %s" % (a.console, e.strerror), file=sys.stderr)
         return 2
-    status, secs, result, line = classify(text, a.elapsed, a.timeout)
+    status, secs, result, line = classify(text, a.elapsed, a.timeout, a.back)
     print("\t".join((a.label, status, secs, result, line)))
     return 0
 
