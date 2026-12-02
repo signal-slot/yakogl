@@ -856,8 +856,8 @@ check "pi5 undo, a tryboot.txt before: the backup copied back (cp -p), compared 
           ! grep -qF "rm -f /boot/firmware/tryboot.txt &&" <<<"$out" && ! grep -q tee <<<"$out"'
 BOARD=pi4
 out=$(STAGED=s.bin TRY_HAD=0 pi4_undo)
-check "pi4 undo: tryboot.txt put back from the backup, whatever TRY_HAD says" \
-    eval 'grep -qF "sudo cp -p /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt" <<<"$out" && ! grep -qF "rm -f /boot/firmware/tryboot.txt &&" <<<"$out"'
+check "pi4 undo, no tryboot.txt before: the run's tryboot.txt removed, no put-back" \
+    eval 'grep -qxF "b: sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out" && ! grep -q "cp " <<<"$out"'
 check "board.sh: no tryboot.txt goes back through a here-string or a captured PREV" \
     eval '! grep -qF "<<<\"\$PREV\"" "$B" && ! grep -q "bget PREV" "$B"'
 unset -f b
@@ -927,11 +927,13 @@ out=$(BOARD=pi5 TRY_HAD=0 STAGED=s.bin
 check "pi5 TRY_HAD=0: the undo printed, no backup made, the run's tryboot.txt removed, the check passes, the directory empty" \
     eval 'grep -q "^note: UNDO, from Linux .*sudo rm -f /boot/firmware/s.bin /boot/firmware/tryboot.txt$" <<<"$out" &&
           ! grep -q "yk-orig" <<<"$out" && [ "$(tail -1 <<<"$out")" = "rc=0" ] && [ -z "$(ls -A "$FW")" ]'
-# a pi4 card without tryboot.txt: refused before anything changed
+# a pi4 card without tryboot.txt (pi4-gm5): as the pi5, no backup, the run's file removed
 rm -rf "$S/fw"; mkdir -p "$FW"
-out=$(BOARD=pi4 TRY_HAD=1 STAGED=s.bin; pi4_try_backup 2>&1); rc=$?
-check "pi4 without tryboot.txt: the backup refuses (rc 3), nothing written" \
-    eval '[ "$rc" = 3 ] && grep -q "die: cannot read /boot/firmware/tryboot.txt" <<<"$out" && [ -z "$(ls -A "$FW")" ]'
+out=$(BOARD=pi4 TRY_HAD=0 STAGED=s.bin
+      pi4_try_backup; ls "$FW"; printf '[all]\n' > "$FW/tryboot.txt"; : > "$FW/s.bin"; pi4_undo; pi4_try_check; echo "rc=$?")
+check "pi4 TRY_HAD=0: the rm -f undo printed, no backup made, the run's tryboot.txt removed, the check passes, the directory empty" \
+    eval 'grep -q "^note: UNDO, from Linux .*sudo rm -f /boot/firmware/s.bin /boot/firmware/tryboot.txt$" <<<"$out" &&
+          ! grep -q "yk-orig" <<<"$out" && [ "$(tail -1 <<<"$out")" = "rc=0" ] && [ -z "$(ls -A "$FW")" ]'
 unset -f b die meta note bget pi4_prechecks pi4_try_backup pi4_try_check pi4_undo pi4_timings_check pi4_uart_free uart_is_file fwcase
 unset DRY IMG_SIZE
 
