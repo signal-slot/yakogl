@@ -1740,6 +1740,11 @@ pub struct Fs<'s> {
     /// The mediump shader holds a loop unrolled by the array it reads
     /// ([`read_trips`]): [`read16`]'s route.
     pub(super) read16: bool,
+    /// [`read16`]'s loop reads a uniform array by its counter
+    /// ([`uniform_read_by_counter`]): the front end's `peephole_select`
+    /// speculates no uniform read, so each pass's guard stays a branch
+    /// for bifrost's call, as Mesa's ladder of deqp_loops2_fs_idx_uni_float.
+    uni_read16: bool,
     /// Each node's IR instruction (its place in NIR's order, [`keys`]).
     origin: &'s mut [u16],
     /// Each node's pass of the unrolled loop that made it (0 outside a
@@ -6062,6 +6067,13 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
                 matches!(*n, Node::Loop { body } if read_trips(m, m.nodes_of(body)).is_some()
                 && !constant_bound(m, m.nodes_of(body)))
             }),
+        uni_read16: !prec.highp
+            && m.nodes.iter().any(|n| {
+                matches!(*n, Node::Loop { body } if read_trips(m, m.nodes_of(body)).is_some()
+                && !constant_bound(m, m.nodes_of(body))
+                && m.nodes_of(body).iter().any(|b| matches!(*b, Node::Instr(id)
+                    if matches!(m.instr(id), Some(ir::Op::LoadUniformIdx { .. })))))
+            }),
         cap_nodes: [0; 3 * nir::MAX_LOOPS],
         ncap: 0,
         origin: scratch.alloc_filled(MAX_NODES, 0u16).map_err(oom)?,
@@ -6878,6 +6890,9 @@ fn reads_array(m: &Module<'_>, v: ir::ValueId, arrays: &impl Fn(ir::LocalId) -> 
     }
     match m.def(v) {
         Some(&ir::Op::LoadLocal { local, .. }) => arrays(local),
+        /* a uniform array's element ([`uniform_read_by_counter`]): the pass
+         * past its end reads past the array, Mesa's undefined read */
+        Some(ir::Op::LoadUniformIdx { .. }) => true,
         Some(&ir::Op::Alu(op, s)) => {
             s[..op.arity()].iter().any(|x| x.val != v && reads_array(m, x.val, arrays, depth + 1))
         }
@@ -17284,6 +17299,11 @@ fn array_trips(m: &Module<'_>, nodes: &[Node], read: bool) -> Option<u32> {
     let Some(&ir::Op::LoadLocal { local: ctr, index: None, .. }) = m.def(a.val) else { return None };
     let counter =
         |s: ir::Src| matches!(m.def(s.val), Some(&ir::Op::LoadLocal { local, index: None, .. }) if local == ctr);
+    if read {
+        if let Some(len) = uniform_read_by_counter(m, nodes, &counter) {
+            return Some(len).filter(|&l| l as usize <= MAX_UNROLL_ITERATIONS);
+        }
+    }
     let konst = |s: ir::Src| matches!(m.def(s.val), Some(ir::Op::ConstI32(_)));
     /* the front end splits a local array into one local per element, of
      * the array's name, and reads or writes element `i` through a ladder of
@@ -17346,6 +17366,27 @@ fn array_trips(m: &Module<'_>, nodes: &[Node], read: bool) -> Option<u32> {
         }
     }
     len.filter(|&l| l as usize <= MAX_UNROLL_ITERATIONS)
+}
+
+/// The length of a uniform array the body `nodes` of a loop reads one
+/// component of at its counter (`counter`), `res += u_arr[i]` of
+/// `shaders.indexing.uniform_array.float_dynamic_loop_read_*`:
+/// `find_array_access_via_induction` takes the uniform's deref as it takes
+/// a local array's (nir_loop_analyze.c:400-427), so Mesa unrolls it by the
+/// array's length, each pass behind its test on the bound, and one more
+/// past the end (deqp_loops2_fs_idx_uni_float). A vector element is not
+/// taken: its passes' selects are not lowered (docs/notes/
+/// mali-deqp-uniarray.md section 15).
+fn uniform_read_by_counter(m: &Module<'_>, nodes: &[Node], counter: &impl Fn(ir::Src) -> bool) -> Option<u32> {
+    nodes.iter().find_map(|n| match *n {
+        Node::Instr(id) => match m.instr(id) {
+            Some(&ir::Op::LoadUniformIdx { len, index, comps: 1, .. }) if len > 0 && counter(index) => {
+                Some(u32::from(len))
+            }
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// The body `nodes` of a loop reads an element of a local array (the
@@ -19149,7 +19190,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     }
     let mut inots = f.nir.inverted_guards();
     f.nir.invert_ladder(&mut inots, read16(f))?;
-    f.nir.peephole_select(nir::PEEPHOLE_LIMIT_GL, true, &inots);
+    f.nir.peephole_select(nir::PEEPHOLE_LIMIT_GL, !f.uni_read16, &inots);
     f.nir.invert_guards(&inots)?;
     f.nir.peephole_select(nir::PEEPHOLE_LIMIT, false, &[false; nir::MAX_IFS]);
     /* a `textureSize`'s null test kept as a branch (its side loads the
