@@ -780,17 +780,24 @@ Done on the host at four targets (plan #368, HOST-ONLY):
   `tests/pvr_render_rt4.rs` and `tests/pvr_backend_rt4.rs`.
 - PowerVR: `PVR_RENDER_MAX_RT` is 4 (`driver/src/pvr_render.h:59`), four PBE
   states and end-of-tile pairs; the pixel's four 32-bit output registers are
-  shared by the targets, wider formats take pairs and a list past them is
-  refused by name (`docs/notes/pvr-mrt4-budget.md`).
+  shared by the targets and wider formats take pairs. When the colour
+  attachments exceed the four registers, `glCheckFramebufferStatus` answers
+  `GL_FRAMEBUFFER_UNSUPPORTED` before the back end sees them
+  (`pvr_output_budget_ok`, `src/gl/framebuffer.rs`;
+  `docs/notes/pvr-mrt4-budget.md`).
+- The tests run through the setters: `tests/es3_mrt4_v3d.rs`,
+  `tests/es3_mrt4_pvr.rs` and the `tests/es3_mrt4_*_{v3d,pvr}.rs` family.
 
-What is left. `DRAW_TARGETS` is still 3 in `src/backend.rs` for the V3D and
-the GC7000UL; the PowerVR arm is 4 in the ES 3.0 report and 3 under
-`report-es2` (`c72c90f8`, plan #325). The flip to 4 is the board sessions'
-(#313 Pi 4, #316/#320 AM62P): gl_test 245 `mrt4` and the RC14 dEQP rows
-with the knob on, then the arm. GC7000UL is plan #335's
-(`docs/notes/gc-mrt4-board-check.md`). The design, board procedure and
-verdict lines are in `docs/notes/mrt4-v3d-pvr.md`, the PowerVR register
-budget in `docs/notes/pvr-mrt4-budget.md`, the per-GPU state in
+What is left. `DRAW_TARGETS` in `src/backend.rs` is 3 for the V3D and the
+GC7000UL; the PowerVR arm is 4 in the ES 3.0 report and 3 under `report-es2`
+(`c72c90f8`, plan #325). `tests/es3_draw_targets_default.rs` pins each
+build's answer with no stand-in set (the V3D's 3 included), so the V3D's
+four targets exist only behind `v3d_debug_set_draw_targets`. The flip of the
+V3D arm to 4, and the PowerVR board checks, wait for the board runs (#313
+Pi 4, #316/#320 AM62P): gl_test 245 `mrt4` and the RC14 dEQP rows with the
+knob on, then the arm. Their procedure is `docs/notes/mrt4-v3d-pvr.md`.
+GC7000UL is plan #335's (`docs/notes/gc-mrt4-board-check.md`). The PowerVR
+register budget is in `docs/notes/pvr-mrt4-budget.md`, the per-GPU state in
 `docs/es3/backend-caps.md`.
 
 ### RC15. PowerVR 3D textures
