@@ -15,12 +15,28 @@ use crate::shaderc::{
     shc_blend_key_int_rt, shc_blend_key_rt, ShcIntRt, SHC_BLEND_KEY_REPLACE, SHC_RT_F16X4, SHC_RT_RGBA8,
 };
 
-/// The most draw buffers a mixed key carries (the PowerVR's
-/// `backend::DRAW_TARGETS`, RC14).
-pub const SHC_MIXED_MAX_TARGETS: usize = 3;
+/// The most draw buffers a mixed key carries: four, one per colour
+/// attachment (`backend::GLES_MAX_TARGETS`, RC14). Slots 0..2 sit at
+/// [10:24], slot 3 at [26:30], the room docs/notes/pvr-int-mixed-targets.md
+/// section 2.3 kept for it ([`shc_mixed_slot_shift`]).
+pub const SHC_MIXED_MAX_TARGETS: usize = 4;
 
-/// Bit 25: the tag of a mixed key ([0:9] and [26:31] clear).
+/// Bit 25: the tag of a mixed key ([0:9] and bit 31 clear).
 pub const SHC_BLEND_KEY_MIXED_TAG: u32 = 1 << 25;
+
+/// The bit a mixed key's slot `i` (its 5-bit slot code) starts at: slots
+/// 0, 1 and 2 at 10, 15 and 20, below the tag; slot 3 at 26, above it. No
+/// other key has [0:9] clear with bit 25 set (a blend key's [0:4] is a blend
+/// factor, never 0; an integer target's [5:6] is its channel count, never
+/// 0), so the fourth slot reuses no bit another key needs to tell itself
+/// apart.
+pub const fn shc_mixed_slot_shift(i: usize) -> u32 {
+    if i < 3 {
+        10 + 5 * i as u32
+    } else {
+        26
+    }
+}
 
 /// Pixel output registers of a pixel (`PVR_BACKEND_MAX_OUT_REGS`).
 const MAX_OUT_REGS: u32 = 4;
@@ -138,7 +154,12 @@ pub struct ShcMixedLayout {
 /// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`
 /// `program_for`: two targets with the last spilled is `eot2_tb1`, three
 /// with the last `eot3_tb`, three with the last two `eot3_tb12`). Every
-/// spill of up to SHC_MIXED_MAX_TARGETS targets has one.
+/// spill of up to three targets has one. Four targets keep their layout only
+/// in the registers: the four-target spill programs (`eot4_tb`, `eot4_tb2`,
+/// `eot4_tb3`) are captured, but the back end does not draw a four-target
+/// mix through them yet (the budget lift, inv-mrt4-budget step 4), so such
+/// a list has no layout and no mixed key, and the back end refuses it by
+/// name (`pvr::target_keys::REFUSE_FOUR_REGISTERS`).
 const fn spill_has_program(targets: usize, spilled: u8) -> bool {
     matches!((targets, spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2))
 }
@@ -215,7 +236,7 @@ pub const fn shc_blend_key_mixed(targets: &[u32]) -> Option<u32> {
         if targets[i] != targets[0] {
             all_same = false;
         }
-        key |= code << (10 + 5 * i);
+        key |= code << shc_mixed_slot_shift(i);
         i += 1;
     }
     if (all_same && targets[0] != SHC_TARGET_KEY_RGB10A2) || shc_mixed_layout(targets).is_none() {
@@ -227,13 +248,13 @@ pub const fn shc_blend_key_mixed(targets: &[u32]) -> Option<u32> {
 /// The per-target keys a mixed key carries and how many; `None` for any
 /// key that is not a canonical mixed key (every other key, section 2.3).
 pub const fn shc_blend_key_mixed_targets(key: u32) -> Option<([u32; SHC_MIXED_MAX_TARGETS], usize)> {
-    if key & 0x3ff != 0 || key >> 26 != 0 || key & SHC_BLEND_KEY_MIXED_TAG == 0 {
+    if key & 0x3ff != 0 || key >> 31 != 0 || key & SHC_BLEND_KEY_MIXED_TAG == 0 {
         return None;
     }
     let mut out = [0u32; SHC_MIXED_MAX_TARGETS];
     let mut n = 0;
     while n < SHC_MIXED_MAX_TARGETS {
-        let code = (key >> (10 + 5 * n)) & 0x1f;
+        let code = (key >> shc_mixed_slot_shift(n)) & 0x1f;
         if code == 0 {
             break;
         }
@@ -246,7 +267,7 @@ pub const fn shc_blend_key_mixed_targets(key: u32) -> Option<([u32; SHC_MIXED_MA
     // Dense: nothing present after the first empty slot.
     let mut j = n + 1;
     while j < SHC_MIXED_MAX_TARGETS {
-        if (key >> (10 + 5 * j)) & 0x1f != 0 {
+        if (key >> shc_mixed_slot_shift(j)) & 0x1f != 0 {
             return None;
         }
         j += 1;
@@ -255,6 +276,7 @@ pub const fn shc_blend_key_mixed_targets(key: u32) -> Option<([u32; SHC_MIXED_MA
     let rebuilt = match n {
         2 => shc_blend_key_mixed(&[out[0], out[1]]),
         3 => shc_blend_key_mixed(&[out[0], out[1], out[2]]),
+        4 => shc_blend_key_mixed(&[out[0], out[1], out[2], out[3]]),
         _ => None,
     };
     match rebuilt {
@@ -374,7 +396,7 @@ pub const fn shc_blend_key_multi_slots(key: u64) -> Option<(u32, [u32; SHC_MULTI
 /// non-integer target, any disabled channel on a present target, or no
 /// blend and no mask with classes that are neither one class (the one-class
 /// replace key) nor a dense blend-free mix of up to
-/// `SHC_MIXED_MAX_TARGETS` targets (the bit-25 mixed key).
+/// `SHC_MIXED_MAX_TARGETS` targets that has a layout (the bit-25 mixed key).
 pub const fn shc_blend_key_needs_multi(blend: u32, slots: [u32; SHC_MULTI_SLOTS]) -> Option<bool> {
     if blend & !MULTI_BLEND_MASK != 0 {
         return None;
@@ -431,6 +453,7 @@ pub const fn shc_blend_key_needs_multi(blend: u32, slots: [u32; SHC_MULTI_SLOTS]
         && match present {
             2 => shc_blend_key_mixed(&[keys[0], keys[1]]).is_some(),
             3 => shc_blend_key_mixed(&[keys[0], keys[1], keys[2]]).is_some(),
+            4 => shc_blend_key_mixed(&[keys[0], keys[1], keys[2], keys[3]]).is_some(),
             _ => false,
         };
     Some(!legacy)
@@ -464,25 +487,35 @@ mod tests {
             pool.push(tk(f));
         }
         let mut built = 0;
+        let mut built4 = 0;
         for &a in &pool {
             for &b in &pool {
                 if let Some(k) = shc_blend_key_mixed(&[a, b]) {
                     built += 1;
-                    assert_eq!(shc_blend_key_mixed_targets(k), Some(([a, b, 0], 2)));
+                    assert_eq!(shc_blend_key_mixed_targets(k), Some(([a, b, 0, 0], 2)));
                     assert!(shc_blend_key_is_mixed(k));
                 }
                 for &c in &pool {
                     if let Some(k) = shc_blend_key_mixed(&[a, b, c]) {
                         built += 1;
-                        assert_eq!(shc_blend_key_mixed_targets(k), Some(([a, b, c], 3)));
+                        assert_eq!(shc_blend_key_mixed_targets(k), Some(([a, b, c, 0], 3)));
+                    }
+                    for &d in &pool {
+                        if let Some(k) = shc_blend_key_mixed(&[a, b, c, d]) {
+                            built4 += 1;
+                            assert_eq!(shc_blend_key_mixed_targets(k), Some(([a, b, c, d], 4)));
+                            assert_eq!(k >> 31, 0, "{k:#x}");
+                        }
                     }
                 }
             }
         }
         assert!(built > 100);
-        // every key the decoder accepts rebuilds to itself (canonical only)
-        for v in 0u32..1 << 15 {
-            let k = (v << 10) | SHC_BLEND_KEY_MIXED_TAG;
+        assert!(built4 > 1000, "{built4} four-target keys");
+        // every key the decoder accepts rebuilds to itself (canonical only):
+        // slots 0..2 at [10:24], slot 3 at [26:30]
+        for v in 0u32..1 << 20 {
+            let k = ((v & 0x7fff) << 10) | ((v >> 15) << 26) | SHC_BLEND_KEY_MIXED_TAG;
             if let Some((o, n)) = shc_blend_key_mixed_targets(k) {
                 assert_eq!(shc_blend_key_mixed(&o[..n]), Some(k));
             }
@@ -510,9 +543,9 @@ mod tests {
         assert_eq!(shc_blend_key_mixed(&[k, F16X4]), Some(tag | 0x08 << 10 | 0x14 << 15));
         assert_eq!(shc_blend_key_mixed(&[k, k]), Some(tag | 0x08 << 10 | 0x08 << 15));
         let three = shc_blend_key_mixed(&[k, k, k]).expect("the last spills (eot3_tb)");
-        assert_eq!(shc_blend_key_mixed_targets(three), Some(([k, k, k], 3)));
-        assert_eq!(shc_mixed_layout(&[k, k, k]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
-        assert_eq!(shc_mixed_out_layout(&[RGBA8, k]), Some(([0, 2, 0], 4)));
+        assert_eq!(shc_blend_key_mixed_targets(three), Some(([k, k, k, 0], 3)));
+        assert_eq!(shc_mixed_layout(&[k, k, k]), Some(ShcMixedLayout { start: [0, 2, 0, 0], span: 4, spilled: 1 }));
+        assert_eq!(shc_mixed_out_layout(&[RGBA8, k]), Some(([0, 2, 0, 0], 4)));
         assert_eq!(shc_blend_key_mixed(&[k]), None, "one target keeps its one-target key");
         // a multi key keeps the code reserved
         assert_eq!(shc_blend_key_multi(0, [0x10, RGB10A2_CODE, 0, 0]), None);
@@ -528,7 +561,12 @@ mod tests {
         assert!(shc_blend_key_mixed(&[RGBA8, F16X4]).is_some(), "a mix of float classes");
         assert_eq!(shc_blend_key_mixed(&[u, u]), None);
         assert_eq!(shc_blend_key_mixed(&[u, u, u]), None);
-        assert_eq!(shc_blend_key_mixed(&[u, u, RGBA8, u]), None);
+        assert_eq!(shc_blend_key_mixed(&[u, u, u, u]), None);
+        assert!(shc_blend_key_mixed(&[u, u, RGBA8, u]).is_some(), "four one-register targets");
+        // four targets past the registers: no layout (the four-target spill
+        // is not drawn yet), so no key
+        assert_eq!(shc_blend_key_mixed(&[RGBA8, RGBA8, RGBA8, F16X4]), None);
+        assert_eq!(shc_blend_key_mixed(&[RGBA8, u, RGBA8, RGBA8, u]), None, "five targets");
         // a masked integer key, a blend key, the sRGB class
         assert_eq!(shc_blend_key_mixed(&[RGBA8, u | shc_blend_key_mask_off(1)]), None);
         assert_eq!(shc_blend_key_mixed(&[RGBA8, shc_blend_key(1, 1, 1, 1, 0, 0)]), None);
@@ -547,6 +585,37 @@ mod tests {
         assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x04 << 15));
         assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x0C << 15));
         assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x10 << 15));
+        // slot 3 after an empty slot 2, bit 31, a reserved slot-3 code
+        let k4 = shc_blend_key_mixed(&[RGBA8, u, RGBA8, RGBA8]).unwrap();
+        assert!(shc_blend_key_is_mixed(k4));
+        assert!(!shc_blend_key_is_mixed(k4 | 1 << 31));
+        assert!(!shc_blend_key_is_mixed(k4 & !(0x1f << 20)));
+        assert!(!shc_blend_key_is_mixed((k4 & !(0x1f << 26)) | 0x04 << 26));
+    }
+
+    /// The fourth slot sits at [26:30] (docs/notes/pvr-int-mixed-targets.md
+    /// section 2.3), the first three where they always were.
+    #[test]
+    fn four_target_key() {
+        let u = tk(GLES_SURF_R8UI);
+        let k3 = shc_blend_key_mixed(&[RGBA8, RGBA8, RGBA8]);
+        assert_eq!(k3, None, "one class");
+        let k = shc_blend_key_mixed(&[RGBA8, RGBA8, RGBA8, u]).unwrap();
+        let code = |t: u32| slot_code(t).unwrap();
+        assert_eq!(k, SHC_BLEND_KEY_MIXED_TAG | 0x10 << 10 | 0x10 << 15 | 0x10 << 20 | code(u) << 26, "{k:#x}");
+        assert_eq!(shc_blend_key_mixed_targets(k), Some(([RGBA8, RGBA8, RGBA8, u], 4)));
+        assert_eq!(
+            shc_mixed_layout(&[RGBA8, RGBA8, RGBA8, u]),
+            Some(ShcMixedLayout { start: [0, 1, 2, 3], span: 4, spilled: 0 })
+        );
+        // a three-target key keeps its value: slot 3 empty is [26:30] clear
+        let m3 = shc_blend_key_mixed(&[RGBA8, tk(GLES_SURF_R32I), F16X4]).unwrap();
+        assert_eq!(m3, 0x034C_C000);
+        assert_eq!(shc_mixed_slot_shift(3), 26);
+        // in budget with a two-register target last: 1, 1, 2 then nothing;
+        // 2, 1, 1 at 0, 2, 3
+        assert!(shc_blend_key_mixed(&[F16X4, u, RGBA8]).is_some());
+        assert_eq!(shc_mixed_out_layout(&[F16X4, u, RGBA8]), Some(([0, 2, 3, 0], 4)));
     }
 
     #[test]
@@ -584,22 +653,22 @@ mod tests {
         let (i32k, i16k) = (tk(GLES_SURF_R32I), tk(GLES_SURF_R16I));
         let (rg, wide) = (tk(GLES_SURF_RG32UI), tk(GLES_SURF_RGBA32UI));
         // dEQP fragment_out.random.9: R32I, R16I, RGBA32UI
-        assert_eq!(l(&[i32k, i16k, wide]), Some(ShcMixedLayout { start: [0, 1, 0], span: 2, spilled: 1 }));
+        assert_eq!(l(&[i32k, i16k, wide]), Some(ShcMixedLayout { start: [0, 1, 0, 0], span: 2, spilled: 1 }));
         assert!(shc_blend_key_is_mixed(shc_blend_key_mixed(&[i32k, i16k, wide]).unwrap()));
-        assert_eq!(l(&[rg, rg, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
-        assert_eq!(l(&[RGBA8, F16X4, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
-        assert_eq!(l(&[RGBA8, rg]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 0 }));
+        assert_eq!(l(&[rg, rg, rg]), Some(ShcMixedLayout { start: [0, 2, 0, 0], span: 4, spilled: 1 }));
+        assert_eq!(l(&[RGBA8, F16X4, rg]), Some(ShcMixedLayout { start: [0, 2, 0, 0], span: 4, spilled: 1 }));
+        assert_eq!(l(&[RGBA8, rg]), Some(ShcMixedLayout { start: [0, 2, 0, 0], span: 4, spilled: 0 }));
         // nothing spilled is `shc_mixed_out_layout`, which gives no layout to a spill
-        assert_eq!(shc_mixed_out_layout(&[RGBA8, rg]), Some(([0, 2, 0], 4)));
+        assert_eq!(shc_mixed_out_layout(&[RGBA8, rg]), Some(([0, 2, 0, 0], 4)));
         assert_eq!(shc_mixed_out_layout(&[i32k, i16k, wide]), None);
         // two targets with the second spilled (`eot2_tb1`): dEQP's modf
         // vec3/vec4 executor is two RGBA32UI
-        assert_eq!(l(&[RGBA8, wide]), Some(ShcMixedLayout { start: [0, 0, 0], span: 1, spilled: 1 }));
-        assert_eq!(l(&[wide, wide]), Some(ShcMixedLayout { start: [0, 0, 0], span: 4, spilled: 1 }));
+        assert_eq!(l(&[RGBA8, wide]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 1, spilled: 1 }));
+        assert_eq!(l(&[wide, wide]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 4, spilled: 1 }));
         // three with the last two spilled (`eot3_tb12`): a register target
         // never follows a spilled one
-        assert_eq!(l(&[wide, RGBA8, RGBA8]), Some(ShcMixedLayout { start: [0, 0, 0], span: 4, spilled: 2 }));
-        assert_eq!(l(&[RGBA8, wide, i32k]), Some(ShcMixedLayout { start: [0, 0, 0], span: 1, spilled: 2 }));
+        assert_eq!(l(&[wide, RGBA8, RGBA8]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 4, spilled: 2 }));
+        assert_eq!(l(&[RGBA8, wide, i32k]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 1, spilled: 2 }));
         assert!(shc_blend_key_mixed(&[wide, i32k, i16k]).is_some());
     }
 
@@ -609,17 +678,19 @@ mod tests {
         let u = tk(GLES_SURF_R32UI);
         let i = tk(GLES_SURF_R32I);
         let rg = tk(GLES_SURF_RG32UI);
-        assert_eq!(l(&[RGBA8, u]), Some(([0, 1, 0], 2)));
-        assert_eq!(l(&[u, i]), Some(([0, 1, 0], 2)));
-        assert_eq!(l(&[RGBA8, rg]), Some(([0, 2, 0], 4)));
-        assert_eq!(l(&[rg, RGBA8]), Some(([0, 2, 0], 3)));
-        assert_eq!(l(&[u, F16X4]), Some(([0, 2, 0], 4)));
-        assert_eq!(l(&[RGBA8, i, F16X4]), Some(([0, 1, 2], 4)));
-        assert_eq!(l(&[F16X4, u, RGBA8]), Some(([0, 2, 3], 4)));
+        assert_eq!(l(&[RGBA8, u]), Some(([0, 1, 0, 0], 2)));
+        assert_eq!(l(&[u, i]), Some(([0, 1, 0, 0], 2)));
+        assert_eq!(l(&[RGBA8, rg]), Some(([0, 2, 0, 0], 4)));
+        assert_eq!(l(&[rg, RGBA8]), Some(([0, 2, 0, 0], 3)));
+        assert_eq!(l(&[u, F16X4]), Some(([0, 2, 0, 0], 4)));
+        assert_eq!(l(&[RGBA8, i, F16X4]), Some(([0, 1, 2, 0], 4)));
+        assert_eq!(l(&[F16X4, u, RGBA8]), Some(([0, 2, 3, 0], 4)));
         assert_eq!(l(&[RGBA8, tk(GLES_SURF_RGBA32UI)]), None);
         assert_eq!(l(&[tk(GLES_SURF_RGBA32UI), tk(GLES_SURF_R8UI)]), None);
         assert_eq!(l(&[]), None);
-        assert_eq!(l(&[RGBA8; 4]), None);
+        assert_eq!(l(&[RGBA8; 4]), Some(([0, 1, 2, 3], 4)), "four one-register targets");
+        assert_eq!(l(&[RGBA8, RGBA8, RGBA8, F16X4]), None, "a four-target spill");
+        assert_eq!(l(&[RGBA8; 5]), None);
         assert_eq!(l(&[1]), None);
     }
 
@@ -808,9 +879,11 @@ mod tests {
         assert!(r(bl, [f, u32c, 0, 0]));
         // Blend where every present target is integer is ignored.
         assert!(!r(bl, [u32c, u32c, 0, 0]));
-        // Blend-free mixes: the bit-25 key up to 3 dense slots; else multi.
+        // Blend-free mixes: the bit-25 key for up to 4 dense slots that keep a
+        // layout; else multi.
         assert!(!r(0, [u32c, f, 0, 0]));
         assert!(!r(0, [f, u32c, h, 0]));
+        assert!(!r(0, [f, u32c, f, u8c]));
         assert!(r(0, [f, u32c, h, f]));
         assert!(r(0, [f, 0, u32c, 0]));
         assert!(r(0, [u8c, u32c, f, h]));
