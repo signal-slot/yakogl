@@ -850,13 +850,15 @@ pub struct Nir<'s> {
     /// them is joined by ([`vs_model_tree`]).
     exprs: &'s mut [ExprProd],
     nexpr: usize,
-    /// The walk read a struct's mediump matrix member ([`member16`]) and a
-    /// mediump float member of another type, which stays fp32 here where
-    /// Mesa narrows it too: no reference (refused, `UniformArray`).
-    members16: (bool, bool),
+    /// The walk read a struct's mediump matrix member ([`member16`]).
+    members16: bool,
     /// Bit n: node n is the load of a struct's mediump `float` / `vecN`
     /// member, by its declaration ([`vs_is_member32`]).
     member_f16: [u64; MAX_NODES / 64],
+    /// Bit n: node n is the load of a column of a struct's mediump matrix
+    /// member (also in `member_f16`), whose rebuilt 16-bit pairs stand
+    /// together ([`rebuild_together`]).
+    member_mat: [u64; MAX_NODES / 64],
     /// The nodes [`vs_model_mixed`] made for each statement chain's last
     /// value: [`MAX_BOOL_NODES`] a chain, by its place in the walk's
     /// chains.
@@ -1504,8 +1506,9 @@ impl<'s> Nir<'s> {
             own_reads: None,
             exprs: scratch.alloc_filled(MAX_EXPRS, ExprProd::NONE).map_err(oom)?,
             nexpr: 0,
-            members16: (false, false),
+            members16: false,
             member_f16: [0; MAX_NODES / 64],
+            member_mat: [0; MAX_NODES / 64],
             chain_emit: scratch.alloc_filled(MAX_MASK_CHAINS * MAX_BOOL_NODES, 0u16).map_err(oom)?,
             model: super::andtree::Model::new(scratch)?,
         })
@@ -5765,13 +5768,14 @@ fn vs_chain_step(
      * select or a product of fp16 compares: the worklist model with every
      * kind of leaf ([`vs_model_mixed`]) */
     /* not beside a struct's mediump matrix member ([`member16`]): its
-     * columns are narrowed a column at a time here, where Mesa pairs the
-     * words by the block's rows (deqp_vsuniarr2_struct_nested's `mat3
-     * m3[4]`, whose chain would compile with other words) */
+     * words are narrowed and paired by load pieces ([`pair_narrowings`]),
+     * but this model's order of them beside the boolean leaves has no
+     * reference (deqp_vsuniarr2_struct_nested's `mat3 m3[4]` with
+     * `compare_bool` and `compare_ivec3`, still refused) */
     let boolean = model.is_none()
         && c.stmt
         && !c.pairwise
-        && !vs.members16.0
+        && !vs.members16
         && (0..n).all(|k| match c.leaf[k] {
             Mask::Cmp16(..) => vs_model_ok(vs, &c.leaf[k..k + 1]),
             Mask::Zero(_) => c.simple & (1 << k) != 0,
@@ -9377,20 +9381,8 @@ fn walk<'s>(
                 if highp_arr && !vs_copied_to_medium(&vs, m, ValueId(id.0))? {
                     return Err(MaliError::UniformArray);
                 }
-                /* beside a narrowed matrix member, a mediump float member
-                 * of another type, which this walk reads at fp32
-                 * (deqp_vsuniarr2_struct_vec3_mat2's `vec3 m0[1]`: Mesa's
-                 * `FADD.f32 r1.h0` and `MKVEC.v2i16` of its lanes): no
-                 * reference */
                 let float = matches!(u.gl_type as u32, GL_FLOAT | GL_FLOAT_VEC2 | GL_FLOAT_VEC3 | GL_FLOAT_VEC4);
-                if member {
-                    vs.members16.0 = true;
-                } else if float && u.name.contains('.') && fp16(u.name) {
-                    vs.members16.1 = true;
-                }
-                if vs.members16 == (true, true) {
-                    return Err(MaliError::UniformArray);
-                }
+                vs.members16 |= member;
                 /* the load Mesa makes: the whole vector, or one column, or
                  * one element of a vec4 array */
                 let (base, size) = if let Some((_, rows, stride)) = matrix_cols(u.gl_type) {
@@ -9429,9 +9421,27 @@ fn walk<'s>(
                         let l = Val::Lane(n, (first as usize + c) as u8);
                         *o = vs.alu(Alu::F2f32, l, Val::Undef, Val::Undef)?;
                     }
-                } else if member || highp_arr {
-                    /* a mediump member's column: its fp32 words narrowed a
-                     * pair at a time (`f2fmp` of the column, cut into its
+                } else if member {
+                    /* a mediump matrix member's column: its fp32 words,
+                     * each narrowed where a mediump operation reads it
+                     * (`f2fmp`, [`vs_is_member32`]), as a float member's.
+                     * Mesa pairs the narrowings by the load pieces the
+                     * block's alignment cuts and the vectorizer joins
+                     * ([`pair_narrowings`], select.rs `UboLayout::load_of`,
+                     * `join_loads`), not by column: a column at an odd
+                     * word pairs across columns, a word alone is `FADD.f32
+                     * .h0`, and `MKVEC.v2i16` rebuilds the column's pairs
+                     * ([`rebuild_together`]; deqp_vsuniarr2_struct_mat4_arr,
+                     * struct_vec3_mat2) */
+                    let n = vs.load(Kind::Uniform { dword: base, comps: size as u8 })?;
+                    vs.member_f16[n as usize / 64] |= 1 << (n % 64);
+                    vs.member_mat[n as usize / 64] |= 1 << (n % 64);
+                    for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                        *o = Val::Lane(n, (first as usize + c) as u8);
+                    }
+                } else if highp_arr {
+                    /* a highp matrix array's column read by mediump
+                     * operations: its fp32 words narrowed a pair at a time (`f2fmp` of the column, cut into its
                      * aligned pairs: `MOV.i32 r0, u6.w0`, `V2F32_TO_V2F16
                      * r0, u5.w1, r0^`, deqp_vsuniarr_unused_mat2), a row
                      * left alone narrowed by itself (a mat3's z), each lane
@@ -11393,7 +11403,33 @@ pub(super) fn bcsel_fadd16(vs: &mut Nir<'_>, scratch: &Arena<'_>) -> Result<(), 
 /// earlier one's place; the later word's load moves before it
 /// (deqp_unif2_arr_struct_array: `s[0].b[1].a` and `s[0].b[1].b[0].x`,
 /// words 6 and 7 of one load). Then [`dce`].
+///
+/// A mediump matrix member's words are such narrowings too (the walk's
+/// `LoadUniform` arm, `member_mat`), so a column pairs by the load pieces
+/// alignment cuts and the vectorizer joins, not by column
+/// (deqp_vsuniarr2_struct_mat4_arr's `m1[1]` from word 17: word 17 alone,
+/// then 18-19, 20-21 across columns 0 and 1, ...). First the 16-bit `vec2`s
+/// that rebuild each column's pairs from its narrowings stand together
+/// ([`rebuild_together`]).
 pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), MaliError> {
+    /* a `vec2` of two one-word narrowings of one matrix member's column:
+     * the column's load */
+    let rebuilt = |vs: &Nir<'_>, id: u16| -> Option<u16> {
+        let NirNode {
+            kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(a, 0), Val::Lane(b, 0), Val::Undef], bits: 16, ..
+        } = vs.nodes[id as usize]
+        else {
+            return None;
+        };
+        let col = |x: u16| match vs.nodes[x as usize] {
+            NirNode {
+                kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(n, _), Val::Undef, Val::Undef], width: 1, ..
+            } if vs.member_mat[n as usize / 64] & (1 << (n % 64)) != 0 => Some(n),
+            _ => None,
+        };
+        col(a).filter(|&n| col(b) == Some(n))
+    };
+    rebuild_together(vs, &rebuilt);
     let word = |vs: &Nir<'_>, v: Val| -> Option<(u16, u16)> {
         let Val::Lane(n, c) = v else { return None };
         let NirNode { kind: Kind::Uniform { dword, .. }, bits: 32, .. } = vs.nodes[n as usize] else { return None };
@@ -11905,6 +11941,77 @@ fn shrink(vs: &mut Nir<'_>, m: &Module<'_>) -> Result<(), MaliError> {
         }
     }
     Ok(())
+}
+
+/// The 16-bit `vec2`s that rebuild one mediump matrix member's column
+/// from its one-word narrowings (`group` names the column's load,
+/// [`vs_member_lane16`]) stand together, in their order, right before the
+/// first reader of any of them in their block: lower_precision's `f2fmp`
+/// of the whole column is one 16-bit vector whose pairs the back end
+/// cuts into `MKVEC.v2i16`s where the vector stood
+/// (deqp_vsuniarr2_struct_mat4_arr: a column's two `MKVEC.v2i16` before
+/// its two `FMAX.v2f16`).
+fn rebuild_together(vs: &mut Nir<'_>, group: &dyn Fn(&Nir<'_>, u16) -> Option<u16>) {
+    let reads = |vs: &Nir<'_>, u: u16, id: u16| {
+        let nd = vs.nodes[u as usize];
+        nd.src[..nd.arity()].iter().any(|v| matches!(*v, Val::Lane(n, _) | Val::Pair(n, _) if n == id))
+    };
+    let pos = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    let mut done = [u16::MAX; 64];
+    let mut nd = 0;
+    let mut k = 0;
+    while k < vs.len {
+        let Some(col) = group(vs, vs.order[k]) else {
+            k += 1;
+            continue;
+        };
+        if done[..nd].contains(&col) || nd == done.len() {
+            k += 1;
+            continue;
+        }
+        done[nd] = col;
+        nd += 1;
+        let block = vs.block[vs.order[k] as usize];
+        /* a column's pairs: two for a mat4's, one for a mat2's */
+        let mut members = [0u16; 4];
+        let mut nm = 0;
+        for j in k..vs.len {
+            let id = vs.order[j];
+            if group(vs, id) == Some(col) && vs.block[id as usize] == block && nm < members.len() {
+                members[nm] = id;
+                nm += 1;
+            }
+        }
+        let members = &members[..nm];
+        let first = (k + 1..vs.len)
+            .find(|&j| group(vs, vs.order[j]) != Some(col) && members.iter().any(|&g| reads(vs, vs.order[j], g)));
+        let Some(f) = first.filter(|&f| vs.block[vs.order[f] as usize] == block) else {
+            k += 1;
+            continue;
+        };
+        /* every member's sources stand before the reader */
+        let ready = members.iter().all(|&g| {
+            let nd = vs.nodes[g as usize];
+            nd.src[..nd.arity()].iter().all(|v| match *v {
+                Val::Lane(n, _) | Val::Pair(n, _) => pos(vs, n).is_none_or(|p| p < f),
+                _ => true,
+            })
+        });
+        if !ready {
+            k += 1;
+            continue;
+        }
+        /* each member, in order, taken out and put right before the reader */
+        let reader = vs.order[f];
+        for &g in members {
+            let (Some(p), Some(_)) = (pos(vs, g), pos(vs, reader)) else { continue };
+            vs.order.copy_within(p + 1..vs.len, p);
+            let r = pos(vs, reader).unwrap_or(vs.len - 1);
+            vs.order.copy_within(r..vs.len - 1, r + 1);
+            vs.order[r] = g;
+        }
+        k += 1;
+    }
 }
 
 /// `nir_opt_move_block` (nir_opt_move.c:46-118) over the one block: walked

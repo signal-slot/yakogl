@@ -3,9 +3,12 @@
 //! Byte-compare of every `tools/mali/testdata/deqp_vsuniarr2_*` reference (Mesa
 //! 26.2.1 on drm-shim, plan #402 item `ref-vsuniarr2b`) against the Mali online
 //! compiler: the `random` shape `tests/mali_deqp_vsuniarr.rs` leaves uncovered.
-//! The refusal is `MaliError::UniformArray`, "a uniform array is not lowered
-//! yet", in the vertex shader. The ones a lowering takes run ([`MATCHED`]); the
-//! rest are `#[ignore]`d with their refusal. `refusals_pinned` runs now and
+//! The refusal was `MaliError::UniformArray`, "a uniform array is not lowered
+//! yet", in the vertex shader; none is left with it since plan #377
+//! lower-vsuniarr2-struct (a mediump struct's matrix member narrowed word by
+//! word and paired by load pieces, nir.rs `pair_narrowings`). The ones a
+//! lowering takes run ([`MATCHED`]); the rest are `#[ignore]`d with their
+//! refusal. `refusals_pinned` runs now and
 //! holds each refusal's exact text, so a lowering must move its pin.
 //!
 //! HOST-ONLY measure at 670913e1 (`deqp-host-measure.sh --cases`, 19 cases of
@@ -40,9 +43,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix.
-const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
-/// `bvec3_part`: `compare_vec3`'s product of three compares beside two
+/// The refusals, without the `Valhall: ` prefix. `bvec3_part`: `compare_vec3`'s product of three compares beside two
 /// `compare_bvec3` in one product chain, which nir.rs `vs_chain_step`
 /// refuses (the product is one condition in a later run of Mesa's passes;
 /// no model of that order).
@@ -58,8 +59,17 @@ const FS_LANE: &str = "a gl_FragColor lane other than the varying's own lane or 
 
 /// The references the compiler makes byte-equal: `mat3_part`, plan #387
 /// mali-train-3b step VA2 (a plain mediump matrix array, nir.rs
-/// `matrix_array`).
-const MATCHED: &[&str] = &["mat3_part", "mat4_mixed"];
+/// `matrix_array`); `struct_mat4_arr` and `struct_vec3_mat2`, plan #377
+/// lower-vsuniarr2-struct: a mediump struct's matrix member is narrowed a
+/// word at a time where a mediump operation reads it, and the narrowings
+/// pair by the load pieces alignment cuts and the vectorizer joins
+/// (select.rs `UboLayout::load_of`, `join_loads`), not by column. A column
+/// at an odd block word pairs across columns (`m1[1]` from word 17:
+/// `V2F32_TO_V2F16` of words 20 and 21), a word alone is `FADD.f32 .h0`,
+/// and `MKVEC.v2i16` rebuilds the column's pairs (nir.rs
+/// `rebuild_together`). Both are drawn with their struct members set
+/// (mali_ref `STRUCT_VALUES`).
+const MATCHED: &[&str] = &["mat3_part", "mat4_mixed", "struct_mat4_arr", "struct_vec3_mat2"];
 
 /// The references that compile with other words than Mesa's: `ivec3_part`,
 /// its vertex shader compiling since plan #387 mali-train-3b (nir.rs
@@ -69,13 +79,7 @@ const MATCHED: &[&str] = &["mat3_part", "mat4_mixed"];
 const DIFFERS: &[&str] = &["ivec3_part"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("struct_mat4_arr", UNIFORM_ARRAY),
-    ("mat2_struct", FS_LANE),
-    ("struct_vec3_mat2", UNIFORM_ARRAY),
-    ("bvec3_part", FS_LANE),
-    ("struct_nested", INT_VALUE),
-];
+const REFUSED: &[(&str, &str)] = &[("mat2_struct", FS_LANE), ("bvec3_part", FS_LANE), ("struct_nested", INT_VALUE)];
 
 #[test]
 fn refusals_pinned() {
@@ -117,7 +121,6 @@ fn mat3_part() {
 
 /// A struct with `mat4 m1[3]`: only `m1[1]` is read.
 #[test]
-#[ignore = "refused: a uniform array (the mediump float member m0 beside the narrowed mat4 m1[3]: m0 stays fp32 here, Mesa narrows it)"]
 fn struct_mat4_arr() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_mat4_arr");
 }
@@ -137,7 +140,6 @@ fn mat4_mixed() {
 
 /// A struct with `vec3 m0[1]` and `mat2 m3[3]`: `m3[0]` and `m3[2]` are read.
 #[test]
-#[ignore = "refused: a uniform array (the mediump vec3 member m0[1] beside the narrowed mat2 m3[3]: Mesa's FADD.f32 .h0 and MKVEC.v2i16 of its lanes)"]
 fn struct_vec3_mat2() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_vec3_mat2");
 }

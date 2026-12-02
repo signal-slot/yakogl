@@ -324,9 +324,17 @@ fn struct_var(name: &str) -> Option<&str> {
 }
 
 /// The joined loads a vertex shader's layout names
-/// ([`UboLayout::vectorized`]); one past them is left apart, as before
-/// the pass was modelled.
-const MAX_JOINED: usize = 8;
+/// ([`UboLayout::vectorized`]). A load past them would be left apart, so
+/// the limit holds every join a block of [`JOIN_LOADS`] loads makes: each
+/// join takes two loads at least (a mediump struct's matrix members,
+/// each word a load of its own and joined by alignment:
+/// deqp_vsuarr_init_struct_mat's 104 member words in about 40 joins).
+const MAX_JOINED: usize = JOIN_LOADS / 2;
+
+/// The loads [`UboLayout::join_loads`] reads, in word order: every word
+/// of a [`MAX_LAYOUT_ROWS`] block alone at worst. Past them nothing
+/// joins.
+const JOIN_LOADS: usize = 256;
 
 /// The rows one stage's layout holds: a mediump fragment shader's array
 /// takes one row an element ([`UboLayout::fs16`]) and the front end's
@@ -542,7 +550,7 @@ impl UboLayout {
         }
         /* the loads in word order: (first word, words), None once joined
          * into an earlier one */
-        let mut loads = [None::<(u16, u16)>; 64];
+        let mut loads = [None::<(u16, u16)>; JOIN_LOADS];
         let mut nloads = 0;
         let mut w = 0u16;
         while usize::from(w) < WORDS.min(usize::from(self.words)) {

@@ -546,7 +546,8 @@ compared with the Mesa 26.2.1 drm-shim references. No board ran them.
   lane by lane (`FADD.f32 r.h0`, `MKVEC.v2i16`). Such a shader is refused
   with this text (`Nir::members16`) rather than compiled to other words.
   That covers `vsuniarr2 struct_mat4_arr` (`float m0`) and
-  `struct_vec3_mat2` (`vec3 m0[1]`).
+  `struct_vec3_mat2` (`vec3 m0[1]`). Lowered since section 14: the
+  pairing follows the load pieces, and `members16` refuses nothing now.
 
 Byte-equal now and un-ignored: `vsuarr init_struct_mat` and
 `init_nested_mat`, and `vsuniarr struct_mat`, `nested_mat` and
@@ -613,6 +614,62 @@ NotSupported on the board. It has two sub-shapes.
   - References still to make: FS vec2 and the four VS loop pairs.
   - This was left as too large for this item (see the handoff of
     lower-uniarr-dynidx).
+
+## 14. Mediump struct members paired by load pieces (lower-vsuniarr2-struct)
+
+spike-vsuniarr2-struct found the rule; this item lands it. HOST-ONLY: the
+bytes were compared with the Mesa 26.2.1 drm-shim references. No board ran
+them.
+
+- **The rule.** Mesa does not narrow a mediump struct member's fp32 words
+  (`V2F32_TO_V2F16`) by column. It pairs them by the load pieces that the
+  block's alignment cuts (select.rs `UboLayout::load_of`) and the
+  vectorizer then joins (`UboLayout::join_loads`). Each joined load is cut
+  into pairs from its first word. A column or a vec3 that starts at an odd
+  block word therefore pairs across columns. In `struct_mat4_arr`,
+  `m1[1]` is words 17-32: word 17 alone, then 18-19, then 20-21 (columns 0
+  and 1), and so on, with word 32 alone. A word with no partner is
+  `FADD.f32 r.h0, u.w, 0x0.neg`, and `MKVEC.v2i16` rebuilds each column's
+  lane pairs (`MKVEC.v2i16 r1, r1^.h0, r2.h0` for column 0's x and y).
+- **The walk** (nir.rs, the `LoadUniform` arm). A mediump matrix member's
+  column (`member16`) is now loaded as fp32 words and marked as a float
+  member's are (`member_f16`, and `member_mat` for the column). It is
+  narrowed one word at a time where a mediump operation reads it
+  (`vs_member_lane16`, through the mediump local of `compare_mat4`). The
+  old path is left for a highp matrix array passed to mediump parameters
+  only (`highp_arr`): one `V2F32_TO_V2F16` per aligned column pair, as
+  before. `pair_narrowings` joins the one-word narrowings by the loads, as
+  it already did for float members. Before that, `rebuild_together` makes
+  a column's rebuilt `vec2`s (two for a mat4's column, one for a mat2's)
+  stand together right before the first reader of any of them. That is
+  where lower_precision's one 16-bit vector of the column stood: both
+  `MKVEC.v2i16`s, then the two `FMAX.v2f16`s.
+- **The latent bug in `join_loads`.** It joined at most 8 loads
+  (`MAX_JOINED`) out of the first 64, and dropped the rest without a word.
+  That did not matter while a column was narrowed whole. Once member words
+  are narrowed alone, `vsuarr init_struct_mat` (104 member words) needs
+  about 40 joins, and past the eighth its words stayed `FADD.f32 .h0`.
+  The limits are now 256 loads (`JOIN_LOADS`, every word of a
+  `MAX_LAYOUT_ROWS` block alone) and `JOIN_LOADS / 2` joins.
+- **The refusal.** `Nir::members16` is a plain flag now (a matrix member
+  was read). It refuses nothing: a float member beside a matrix member is
+  not refused with `UniformArray` any more. It still keeps the boolean
+  worklist model away from such a chain (`struct_nested`).
+- **Test values.** Both references were drawn with their struct members
+  set, so they joined `STRUCT_VALUES` in `tests/mali_ref/mod.rs`.
+
+Byte-equal now and un-ignored in `tests/mali_deqp_vsuniarr2.rs`:
+`struct_mat4_arr` and `struct_vec3_mat2`. Unchanged and still byte-equal:
+`vsuarr init_struct_mat` and `init_nested_mat`, and `vsuniarr struct_mat`,
+`nested_mat` and `unused_mat2`. Every `tests/mali_deqp_*.rs` passes, and so
+do `mali_glmark2_corpus` (no verdict moves, so the fixture and
+`tools/mali/corpus-verdicts.txt` are unchanged) and `--lib
+shaderc::online::mali`. Still pinned: `struct_nested` (an integer or
+boolean value), `mat2_struct` and `bvec3_part` (a gl_FragColor lane), and
+`ivec3_part` (`DIFFERS`, its fragment shader).
+
+Not done: the zero-constant `fabs` vectorization the spike tried
+(`deqp_unitype_vsapi_struct`) is still out.
 
 ## Open
 
