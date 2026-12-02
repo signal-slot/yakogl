@@ -20,6 +20,9 @@
 #   NB_WATCHDOG   what the image must arm, for the refusal text ("the RTI")
 #   NB_MMC        U-Boot's <dev>:<part> of the eMMC partition that holds the
 #                 staged image ("0:1"; "-" on a board without U-Boot)
+#   NB_LOAD       optional: U-Boot's command that reads the file from NB_MMC
+#                 (default "ext4load", the Verdin's; the X2's btrfs partition
+#                 needs the generic "load"). Unset leaves YAKO_MMC unchanged.
 #   YAKO_ADDR     the load and entry address (the image's link address)
 #   DRY           1 for --dry-run: every board, TFTP-root and host action is
 #                 printed and none is run (board reads included)
@@ -51,7 +54,7 @@ die() { echo "$NB_TAG: $1" >&2; exit "${2:-3}"; }
 YAKO_HOOK='if test -n "${yako_once}"; then echo yakogl-netboot: once=${yako_once}; setenv yako_once; if saveenv; then echo yakogl-netboot: cleared; run yako_${yako_src}; else echo yakogl-netboot: saveenv failed, booting Linux; fi; fi; if test -n "${yako_default}"; then run yako_dflt; fi'
 YAKO_DFLT='if test -n "${yako_default_left}"; then if test ${yako_default_left} -gt 0; then setexpr yako_default_left ${yako_default_left} - 1; if saveenv; then echo yakogl-netboot: default ${yako_default}, boots left ${yako_default_left}; setenv yako_file ${yako_default}; run yako_mmc; else echo yakogl-netboot: saveenv failed, booting Linux; fi; else echo yakogl-netboot: default used up, booting Linux; setenv yako_default; setenv yako_default_left; saveenv; fi; else echo yakogl-netboot: default ${yako_default}; setenv yako_file ${yako_default}; run yako_mmc; fi'
 YAKO_NET='setenv autoload no; setenv netretry no; setenv tftptimeout 1000; setenv tftptimeoutcountmax 5; setenv tftpblocksize 1468; setenv tftpwindowsize 8; if dhcp && tftpboot ${yako_addr} ${yako_server}:${yako_file}; then echo yakogl-netboot: go ${yako_addr}; dcache off; icache off; go ${yako_addr}; fi; echo yakogl-netboot: fetch failed, booting Linux'
-YAKO_MMC="if ext4load mmc $NB_MMC \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi; echo yakogl-netboot: mmc load failed, booting Linux"
+YAKO_MMC="if ${NB_LOAD:-ext4load} mmc $NB_MMC \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi; echo yakogl-netboot: mmc load failed, booting Linux"
 HOOK_PREFIX='run yako_hook; '
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o BatchMode=yes)
