@@ -165,7 +165,7 @@ refuses "record not at the commit" "is not at 1234abcd" "$fx/verdicts-clean.txt"
 common=(--board pi4 --commit 1234abcd --record records/imx8mp/20261201-1100-GM-1234abcd)
 refuses "record of another board" "not under records/pi4/" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi5 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
-refuses "unknown board" "want one of am62p, pi4, imx8mp" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
+refuses "unknown board" "want one of am62p, pi4, imx8mp, x2" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi4 --commit 00eeee --record 20261201-1015-GM-1234abcd)
 refuses "commit not a sha8" "not a sha8" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
@@ -176,6 +176,42 @@ python3 -I "$tool" --board pi4 --commit 1234abcd --verdicts "$fx/verdicts-clean.
 python3 -I "$tool" --board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd \
     --verdicts "$fx/verdicts-clean.txt" --prior 'x' >/dev/null 2>&1
 [ "$?" -eq 2 ] && ok "missing --ms: exit 2" || bad "missing --ms: want exit 2"
+
+# 6b. the Armadillo-X2's own row (records/x2/): only in the boot form uboot-mmc,
+#     read from the board.sh verdict line's boot= or a 'boot:' marker file
+common=(--board x2 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
+run "$fx/verdicts-x2.txt" "$fx/ms-clean.md" --record-dir "$tmp/none"
+if [ "$rc" -eq 0 ] && cmp -s "$tmp/out" "$fx/x2.expected"; then
+    ok "x2 uboot-mmc record (verdict line boot=): the expected row"
+else
+    bad "x2 uboot-mmc record: exit $rc; diff against x2.expected:"
+    diff "$fx/x2.expected" "$tmp/out"
+    cat "$tmp/err"
+fi
+mkdir -p "$tmp/rec-ok" "$tmp/rec-kexec"
+grep -v '^board.sh' "$fx/verdicts-x2.txt" >"$tmp/v-x2-nobootline.txt"
+echo 'boot: uboot-mmc' >"$tmp/rec-ok/boot"
+run "$tmp/v-x2-nobootline.txt" "$fx/ms-clean.md" --record-dir "$tmp/rec-ok"
+if [ "$rc" -eq 0 ] && cmp -s "$tmp/out" "$fx/x2.expected"; then
+    ok "x2 uboot-mmc record (boot: marker file): the same row"
+else
+    bad "x2 boot: marker file: exit $rc, '$(cat "$tmp/out")' $(cat "$tmp/err")"
+fi
+sed 's/boot=uboot-mmc/boot=kexec-dev/' "$fx/verdicts-x2.txt" >"$tmp/v-x2-kexec.txt"
+refuses "x2 kexec-dev record (verdict line)" "boot=kexec-dev, want uboot-mmc" "$tmp/v-x2-kexec.txt" "$fx/ms-clean.md" --record-dir "$tmp/none"
+echo 'boot: kexec-dev' >"$tmp/rec-kexec/boot"
+refuses "x2 kexec-dev record (marker file)" "boot=kexec-dev, want uboot-mmc" "$tmp/v-x2-nobootline.txt" "$fx/ms-clean.md" --record-dir "$tmp/rec-kexec"
+refuses "x2 boot form stated twice, differing" "stated twice and differs" "$tmp/v-x2-kexec.txt" "$fx/ms-clean.md" --record-dir "$tmp/rec-ok"
+refuses "x2 record with no boot form" "boot form is not stated" "$tmp/v-x2-nobootline.txt" "$fx/ms-clean.md" --record-dir "$tmp/none"
+sed 's/scenes ran 33, failed 0/scenes ran 32, failed 0/' "$fx/verdicts-x2.txt" >"$tmp/v-x2-32.txt"
+refuses "x2 record with 32 scenes" "want 33 ran, 0 failed" "$tmp/v-x2-32.txt" "$fx/ms-clean.md" --record-dir "$tmp/none"
+refuses "x2 record with a 32-scene time table" "32 timed scenes" "$fx/verdicts-x2.txt" "$tmp/ms-32.md" --record-dir "$tmp/none"
+common=(--board x2 --commit 1234abcd --record records/pi4/20261201-1015-GM-1234abcd)
+refuses "x2 board, record of the pi4" "not under records/x2/" "$fx/verdicts-x2.txt" "$fx/ms-clean.md" --record-dir "$tmp/none"
+common=(--board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
+# a pi4 row never reads a boot form: the x2 verdicts' boot= line changes nothing
+run "$fx/verdicts-x2.txt" "$fx/ms-clean.md" --prior 'terrain 150.00 ms at abcdef12'
+cmp -s "$tmp/out" "$fx/clean.expected" && ok "pi4 row unchanged by a boot= line" || bad "pi4 row changed by a boot= line"
 
 # 7. the clean cell, put into the RESULTS fixture, passes readme-glmark2-check.py
 python3 -I - "$fx/RESULTS.md.in" "$tmp/cell" "$tmp/RESULTS.md" <<'EOF'
