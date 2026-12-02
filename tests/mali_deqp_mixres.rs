@@ -57,7 +57,7 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_cos", Refused(MIX), &[]),
     ("hp_distance", Refused(MIX), &[]),
     ("hp_fract_vec3", Refused(MIX), &[]),
-    ("hp_inout_param", Refused(MIX), &[]),
+    ("hp_inout_param", Lowered, &[]),
     ("hp_log", Refused(MIX), &[]),
     ("hp_log2", Refused(MIX), &[]),
     ("hp_loop_do_while_uniform", Refused(MIX), &[]),
@@ -153,9 +153,8 @@ fn hp_fract_vec3() {
 }
 
 /// An `inout highp float` parameter (`functions.qualifiers.inout_highp_float_fragment`,
-/// step M2-4a): the parameter folds, the rest is fp16.
+/// step M2-4a, lower-mixprec2-4a): the parameter folds, the rest is fp16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_inout_param() {
     mali_ref::assert_matches("deqp_mixres_hp_inout_param");
 }

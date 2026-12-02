@@ -277,9 +277,11 @@ new refusal. Sub-steps, one session each:
   byte-equal).** Stop setting the flag at `mod.rs:1232` (a highp
   parameter whose value folds or is fp16 in Mesa's program) and at
   `nir_fs.rs:4981` (`highp_locals_copy`), where the walk already gives
-  Mesa's words. `hp_out_param` becomes byte-equal. mixcol's `hp_param` and
-  `hp_seq` are the checks: section 7.1 found `hp_seq` byte-equal and
-  `hp_param` differing. Groups: `functions.qualifiers.*_highp_float_fragment`
+  Mesa's words. `hp_out_param` becomes byte-equal. mixcol's `hp_seq` is
+  the check (section 7.1 found it byte-equal). mixcol's `hp_param` is not
+  an M2-4a case: spike-mixprec2 found it needs M2-4c, and it stays
+  refused after M2-4a. M2-4a landed as lower-mixprec2-4a (2026-12-02,
+  mali-deqp-mixprec.md 8.3). Groups: `functions.qualifiers.*_highp_float_fragment`
   and `operator.sequence.no_side_effects.highp_*`. Forecast: 5 off the
   text, and at least `out_highp_float` byte-equal.
 * **M2-4b, fold highp constants at fp32 (7 cases).** For `mod.rs:1207`,
@@ -315,7 +317,7 @@ new refusal. Sub-steps, one session each:
 | step | mechanism | cases off the text | references |
 |---|---|--:|---|
 | M2-1 | overwritten output stores dead, zero half inline | 19 (6 compile) | `rnd_sconv36`, `rnd_swz4`, `rnd_tex140` |
-| M2-4a | declaration-only setters cleared | 5 | `hp_out_param` (+ mixcol `hp_param`, `hp_seq`) |
+| M2-4a | declaration-only setters cleared | 5 | `hp_out_param` (+ mixcol `hp_seq`; mixres `hp_inout_param`) |
 | M2-4b | highp constants folded at fp32 | 7 | `hp_mat2_add` |
 | M2-4c | highp varying island at fp32 | 23 | `hp_fract`, `hp_sqrt_vec3`, `hp_length_vec2` (+ mixprec3/4, mixcol `hp_*`) |
 | M2-2 | fp16 uniform widened into an fp32 op | 9 | `struct_nested` (+ mixcol `int_uniform_struct`) |

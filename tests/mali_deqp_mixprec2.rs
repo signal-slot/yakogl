@@ -39,7 +39,10 @@ mod mali_ref;
 /// integer's fp32 conversion, and a whole store of a local that a later one
 /// replaces is dead like a colour store (`walk_nodes`' `raw`,
 /// `highp_locals_copy`, `replaced_stores`).
-const LOWERED: &[&str] = &["hp_mat2_add", "rnd_sconv36", "seq_side"];
+/// `hp_out_param` since lower-mixprec2-4a (plan #377): a named highp
+/// parameter of a mediump ES 1.00 shader is judged as a highp local
+/// (`FsPrecision::highp_locals`), and its value folds.
+const LOWERED: &[&str] = &["hp_mat2_add", "hp_out_param", "rnd_sconv36", "seq_side"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -48,7 +51,6 @@ const DIFFERS: &[&str] = &[];
 const REFUSED: &[(&str, &str)] = &[
     ("hp_fract", MIX),
     ("hp_length_vec2", MIX),
-    ("hp_out_param", MIX),
     ("hp_sqrt_vec3", MIX),
     /* past their replaced stores (M2-1): the last store's own forms */
     ("rnd_swz4", OPERAND),
@@ -105,7 +107,6 @@ fn hp_mat2_add() {
 /// `func(out highp float a)` storing a constant (`functions.qualifiers.out_highp_float_fragment`):
 /// the highp parameter folds away, the rest is fp16.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_out_param() {
     mali_ref::assert_matches("deqp_mixprec2_hp_out_param");
 }
