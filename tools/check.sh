@@ -2097,6 +2097,36 @@ scope pvr
 tests_row es3_mrt4_pvr
 step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)" \
   knobs_file_tests es3_mrt4_pvr "$KNOBS_POWERVR_CONFIG"
+# The PowerVR MRT host tests that set the draw-target count through
+# pvr_debug_set_draw_targets (fbb08b8b3): each file's crate-level cfg needs
+# test-knobs since then, so the whole-suite row host-test,gpu-powervr,
+# shaderc-online compiles it to nothing and these rows are the only ones that
+# run it. Every #[test] of each must pass (tests_as_declared).
+# tests/pvr_int_spill.rs is issue #313's integer colour attachments past the
+# pixel's four output registers (dEQP-GLES3 common.modf vec3/vec4,
+# fragment_out.array.{int,uint}, the precision mat4 executors): the
+# attachments that do not fit stored to tile buffers and loaded back by the
+# layout's end-of-tile program (eot2_tb1, eot3_tb12, eot4_tb2, eot4_tb3;
+# src/pvr/mrt_layout.rs); tests/es3_pvr_int_mixed_gl.rs and
+# tests/pvr_mat4_precision.rs are its mixed layouts and its 54 dEQP programs,
+# tests/pvr_f16_mrt_gl.rs and tests/es3_pvr_float_mix_gl.rs the float half,
+# tests/es3_pvr_mrt_load.rs and tests/pvr_eot_words_pin.rs the load and the
+# end-of-tile words of every layout.
+for t in pvr_int_spill es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
+  es3_pvr_mrt_load pvr_eot_words_pin; do
+  tests_row "$t"
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
+    knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
+done
+# The partial-render files of the same change declare tests under msaa-fbo
+# and under its absence, so no one feature set runs every declared test:
+# each runs with the knobs alone and with msaa-fbo beside them.
+for t in pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe; do
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test "$t"
+  step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" --test "$t"
+done
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
