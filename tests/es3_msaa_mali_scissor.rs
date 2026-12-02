@@ -695,10 +695,11 @@ fn pair() -> (Fbo, Fbo) {
     (ms, dst)
 }
 
-/// Resolve the whole `N` x `N` surface with the scissor box `sc` (None: the
-/// test stays off) and check the pixels: inside the box `RED`, elsewhere the
-/// `BLUE` sentinel. `sc` of `Some(None)`-like "no overlap" is a box that
-/// misses the surface.
+/// Resolve the whole `N` x `N` surface and check the pixels. `None` leaves
+/// the scissor test off; `Some(box)` turns it on with that box (x0, y0, x1,
+/// y1) before the resolve blit. Pixels inside the box get `RED` (the 4x
+/// content), all others keep the `BLUE` sentinel. A box that misses the
+/// surface completely therefore resolves nothing: every pixel stays `BLUE`.
 fn scissored(sc: Option<Rect>, what: &str) {
     let _g = context();
     let (ms, dst) = pair();
