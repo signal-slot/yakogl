@@ -823,8 +823,7 @@ fn check_descriptors(name: &str, jobs: &[FilledJob], seen: &mut Vec<(&'static st
         /* the target: gl_target (job71_check.c:976-1000) */
         let t = &j.target;
         assert_eq!((t.width, t.height, t.tile_alloc, t.rts), (G_SIZE, G_SIZE, G_TILE, g.rts), "{w}: target");
-        for n in 0..g.rts as usize {
-            let rt = &t.rt[n];
+        for (n, rt) in t.rt.iter().enumerate().take(g.rts as usize) {
             assert_eq!(
                 (rt.address, rt.format, rt.memory_format, rt.height_in_ub_or_stride, rt.r_b_swap),
                 (g_rt(n as u32), V3D_OUTPUT_IMAGE_FORMAT_RGBA8, V3D_MEMORY_FORMAT_UIF_NO_XOR, 8, false),
@@ -859,13 +858,13 @@ fn check_descriptors(name: &str, jobs: &[FilledJob], seen: &mut Vec<(&'static st
         let c = &j.clear;
         let load = if g.load_rt { (1u32 << g.rts) - 1 } else { 0 };
         assert_eq!(c.load_rts, load, "{w}: load_rts");
-        for n in 0..g.rts as usize {
+        for (n, color) in c.color.iter().enumerate().take(g.rts as usize) {
             if load & (1 << n) == 0 {
                 let words = [g.color, 0, 0, 0];
-                if c.color[n] != words && allow("color") {
-                    assert_eq!(c.color[n], [0xff0000ff, 0, 0, 0], "{w}: rt {n} colour (RGBALPHA)");
+                if *color != words && allow("color") {
+                    assert_eq!(*color, [0xff0000ff, 0, 0, 0], "{w}: rt {n} colour (RGBALPHA)");
                 } else {
-                    assert_eq!(c.color[n], words, "{w}: rt {n} clear colour");
+                    assert_eq!(*color, words, "{w}: rt {n} clear colour");
                 }
             }
         }

@@ -1017,8 +1017,8 @@ fn check_core(
     if at(ind, ind_gpu, lo.record, record71::RECORD_SIZE) != Some(&rec[..]) {
         return Err(own(format_args!("draw {index}: v3d_job71 wrote a shader record other than record71's")));
     }
-    for i in 0..attrs.count {
-        let want = attr71::pack(&attrs.records[i]);
+    for (i, record) in attrs.records.iter().take(attrs.count).enumerate() {
+        let want = attr71::pack(record);
         let addr = lo.attr_records + (i * attr71::RECORD_BYTES) as u32;
         if at(ind, ind_gpu, addr, attr71::RECORD_BYTES) != Some(&want[..]) {
             return Err(own(format_args!("draw {index}: v3d_job71 wrote attribute record {i} other than attr71's")));
@@ -1080,9 +1080,9 @@ fn build_lent(
     }
     let ind_gpu = builder.list_gpu(List71::Ind);
     let mut pool = StreamPool71::new(&mut *lent.pool);
-    for i in 0..n {
+    for (i, plan) in lent.plans.iter_mut().take(n).enumerate() {
         let Some(Ok(d)) = draws.get(i) else { return Err(own(REF_LENT_DRAWS)) };
-        lent.plans[i] = plan_lent(table, &d, ind_gpu, &mut pool)?;
+        *plan = plan_lent(table, &d, ind_gpu, &mut pool)?;
     }
     let words = pool.used();
     let built = builder.build_into(target, draws, clear, &mut *lent.layouts).map_err(|e| refuse("v3d_job71", e))?;

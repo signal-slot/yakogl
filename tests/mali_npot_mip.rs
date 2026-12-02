@@ -300,9 +300,9 @@ fn check_chain(s: &Seen, w: u32, h: u32, levels: u32) {
     /* the stand-in's allocator is 16-byte aligned: offsets are the GL core's */
     let base = s.bind.base_gpu;
     let mut at = 0u64;
-    for l in 0..levels as usize {
-        assert_eq!(t.level[l].gpu - base, at, "level {l}");
-        assert_eq!(t.level[l].row_stride, pitch, "level {l} keeps level 0's pitch");
+    for (l, level) in t.level.iter().enumerate().take(levels as usize) {
+        assert_eq!(level.gpu - base, at, "level {l}");
+        assert_eq!(level.row_stride, pitch, "level {l} keeps level 0's pitch");
         let rows = (h >> l).max(1) as u64;
         at = (at + rows * u64::from(pitch)).next_multiple_of(64);
     }

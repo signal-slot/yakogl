@@ -590,9 +590,8 @@ impl Core {
         (d.target_w, d.target_h) = (G_SIZE, G_SIZE);
         d.target_format = GLES_SURF_RGBA8888;
         d.target_alpha_bits = if fb.colors[0].1 == fill71::GL_RGB8 { 0 } else { 8 };
-        for k in 0..n.min(GLES_MAX_TARGETS) {
-            d.targets[k] =
-                GlesDrawTarget { gpu: u64::from(g_rt(k as u32)), w: G_SIZE, h: G_SIZE, format: 0, out_shift: 0 };
+        for (k, target) in d.targets.iter_mut().enumerate().take(n.min(GLES_MAX_TARGETS)) {
+            *target = GlesDrawTarget { gpu: u64::from(g_rt(k as u32)), w: G_SIZE, h: G_SIZE, format: 0, out_shift: 0 };
         }
         d.num_targets = n as u8;
         d.samples = 1;
