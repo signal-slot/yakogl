@@ -2,12 +2,15 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP (Armadillo-X2, Vivante GC7000UL): the 33 glmark2-es2 pictures, looked at by eye
 
-**4 of 33 scenes looked at (rows 1, 23, 24 and 25: build, terrain, shadow and
-refract), all four right, measured on the Armadillo-X2 on 2026-11-28 from the
-origin/main commit `92344e4d`; the UART route is established ("Route finding:
-UART").** The other 29 rows are still the skeleton: their commit, record and
-route cells are placeholders (`-`) and their verdict is `not yet looked at`;
-the next board sessions fill them in. The camera route is not established.
+**12 of 33 scenes looked at, all measured on the Armadillo-X2: rows 1, 23,
+24 and 25 (build, terrain, shadow and refract) right from the frame dump, on
+2026-11-28 from the origin/main commit `92344e4d` (the UART route is
+established, "Route finding: UART"); rows 2 to 9 (build use-vbo=true, the
+three texture filters and the four shadings) seen without a value through the
+HDMI KVM, on 2026-12-02 from origin/main `280e44e9`.** The other 21 rows are
+still the skeleton: their commit, record and route cells are placeholders
+(`-`) and their verdict is `not yet looked at`; the next board sessions fill
+them in. The camera route is not established.
 
 The i.MX8MP column of `tools/cts/glmark2-pictures.txt` is a regression baseline
 that nobody has looked at (`docs/notes/stage2-bench-gap.md`, "Pictures by eye";
@@ -195,14 +198,14 @@ Verdict values: `right`, `wrong` (becomes an entry under "Wrong scenes"),
 | scene | commit | record | route | verdict |
 |---|---|---|---|---|
 | [build] use-vbo=false | 92344e4d | records/imx8mp/20261128-0430-gm01-build-24fee6b1/ | dump | right |
-| [build] use-vbo=true | - | - | - | not yet looked at |
-| [texture] texture-filter=nearest | - | - | - | not yet looked at |
-| [texture] texture-filter=linear | - | - | - | not yet looked at |
-| [texture] texture-filter=mipmap | - | - | - | not yet looked at |
-| [shading] shading=gouraud | - | - | - | not yet looked at |
-| [shading] shading=blinn-phong-inf | - | - | - | not yet looked at |
-| [shading] shading=phong | - | - | - | not yet looked at |
-| [shading] shading=cel | - | - | - | not yet looked at |
+| [build] use-vbo=true | 280e44e9 | records/imx8mp/20261202-2017-gm02-build-97f8e950/ | photograph | seen without a value |
+| [texture] texture-filter=nearest | 280e44e9 | records/imx8mp/20261202-2017-gm03-texture-97f8e950/ | photograph | seen without a value |
+| [texture] texture-filter=linear | 280e44e9 | records/imx8mp/20261202-2017-gm04-texture-97f8e950/ | photograph | seen without a value |
+| [texture] texture-filter=mipmap | 280e44e9 | records/imx8mp/20261202-2017-gm05-texture-97f8e950/ | photograph | seen without a value |
+| [shading] shading=gouraud | 280e44e9 | records/imx8mp/20261202-2017-gm06-shading-97f8e950/ | photograph | seen without a value |
+| [shading] shading=blinn-phong-inf | 280e44e9 | records/imx8mp/20261202-2017-gm07-shading-97f8e950/ | photograph | seen without a value |
+| [shading] shading=phong | 280e44e9 | records/imx8mp/20261202-2017-gm08-shading-97f8e950/ | photograph | seen without a value |
+| [shading] shading=cel | 280e44e9 | records/imx8mp/20261202-2017-gm09-shading-97f8e950/ | photograph | seen without a value |
 | [bump] bump-render=high-poly | - | - | - | not yet looked at |
 | [bump] bump-render=normals | - | - | - | not yet looked at |
 | [bump] bump-render=height | - | - | - | not yet looked at |
@@ -239,14 +242,14 @@ the `imx8mp` column with its notes in `tools/cts/glmark2-pictures.txt` and
 — which the board session replaces with the measured ones.
 
 - **[build] use-vbo=false** (gm01-build): the rearing horse, lit grey on black, drawn from client-side arrays; the same pose and shading as llvmpipe; no missing or stray triangles, no holes, no misbuilt body; the reference moves at most a step, so compare within the picture tolerance, and the value judging is against the `imx8mp` column (probe c on the horse's body, corners black, mean 12 12 12); the UART route finding (dump size, time, rows lost and rerun) is made on this scene; verdict right, route dump, commit 92344e4d, record records/imx8mp/20261128-0430-gm01-build-24fee6b1/, frame crc32 96ef88ed, picdiff mean abs diff 0.89 0.89 0.89; 0.5% of pixels differ by more than 24 in any channel; bbox 217,49-560,557; black board 89.1% ref 89.1%; board probes c a1a1a1, tl 000000, tr 000000, bl 000000, br 000000; ref probes c a4a4a4, tl 000000, tr 000000, bl 000000, br 000000; 0 damaged row(s) left out. Seen (X2, 2026-11-28): the horse as on llvmpipe, a fraction of a rotation step apart: the difference is the silhouette and faint facet edges (0.5% of pixels), black is 89.1% of both pictures; the picture line is `probes c a1a1a1ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2128, crc16q 466e; mean 12 12 12` — the column's probes and mean at 8 bits a channel (the column was read as RGB565 with alpha 00, so its crc16s are not comparable byte for byte). No missing or stray triangle, no hole.
-- **[build] use-vbo=true** (gm02-build): the same horse drawn from VBOs: the picture identical to gm01's and to llvmpipe's; no index or attribute mix-up, no holes — the only difference from gm01 may be speed, never pixels; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[texture] texture-filter=nearest** (gm03-texture): the wood crate (plank front and side panel) sampled by nearest texel: the same crate as llvmpipe; the expected difference is a sparse grid of single pixels at texel boundaries (the texel-selection ties of nearest filtering; the Pi 4 showed 0.1% of pixels); no blur, no swapped or missing face; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[texture] texture-filter=linear** (gm04-texture): the same crate bilinearly filtered: smooth grain, no texel blocks, the whole crate drawn against black (corner probes fall on the background, the lower-left one on the crate's dark edge); verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[texture] texture-filter=mipmap** (gm05-texture): the crate through its mipmap chain: the grain a touch softer than gm04's and even over the whole crate; no shimmer or aliasing in the far planks, no band, seam or tile of a wrong level, no garbage tile, no black face; this scene carries the i.MX8MP's known unexplained value change — the `imx8mp` column has probe tl 000000 where gm03 and gm04 have 181c18 (it arrived with `0d21ab47`, unexplained; `tools/cts/RESULTS.md`, i.MX8MP notes; the mipmap chain offer from GL is issue #1106) — so look at what the tl probe falls on and judge by content whether the picture is an even sub-level haze over the crate (what the Pi 4 judged right) or a dropped or wrong level; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[shading] shading=gouraud** (gm06-shading): the blue cat lit per vertex: the same soft, faintly faceted highlight along the back and the dark underside as llvmpipe, the eyes and ears where they belong; the difference confined to the silhouette and faint triangle edges; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[shading] shading=blinn-phong-inf** (gm07-shading): the glossy cat with the white specular spots on the ear, cheek, back and flank in the same places and sizes as llvmpipe; the difference confined to faint speckle at the highlight fringes where the specular power rounds; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[shading] shading=phong** (gm08-shading): the glossy cat lit per pixel: the bright specular spots on the flank, back, tail, ear and face in the same places and sizes, the smooth falloff around them; the difference confined to speckle at the highlight fringes and the silhouette; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
-- **[shading] shading=cel** (gm09-shading): the green cat in three flat tones: the pale highlight bands on the ear, cheek, flank and tail, the dark shadow band under the body and behind the tail, the mid-green body, with the same band edges as llvmpipe; no missing step, no gradient where a step should be; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
+- **[build] use-vbo=true** (gm02-build): the same horse drawn from VBOs: the picture identical to gm01's and to llvmpipe's; no index or attribute mix-up, no holes — the only difference from gm01 may be speed, never pixels; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm02-build-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: four HDMI captures over the scene's 30 s, the grey horse rearing on black in four poses as it turns, smoothly lit, whole body, legs, mane and tail, no missing or stray triangle, no hole, the same horse as gm01's).
+- **[texture] texture-filter=nearest** (gm03-texture): the wood crate (plank front and side panel) sampled by nearest texel: the same crate as llvmpipe; the expected difference is a sparse grid of single pixels at texel boundaries (the texel-selection ties of nearest filtering; the Pi 4 showed 0.1% of pixels); no blur, no swapped or missing face; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm03-texture-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: two captures, at 5 s and 20 s into the scene (a third at its end is on the gm03/gm04 boundary): the crate's plank front and frame turning, the wood grain, knots and nail heads sharp, lit dark on the face turned from the light, no swapped, missing or black face, no garbage texel, the background black).
+- **[texture] texture-filter=linear** (gm04-texture): the same crate bilinearly filtered: smooth grain, no texel blocks, the whole crate drawn against black (corner probes fall on the background, the lower-left one on the crate's dark edge); verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm04-texture-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: three captures (the first on the gm03/gm04 boundary): the crate turning, its plank front and the top and side faces at a corner view, smooth grain without texel blocks, the faces in their places, no garbage, the background black).
+- **[texture] texture-filter=mipmap** (gm05-texture): the crate through its mipmap chain: the grain a touch softer than gm04's and even over the whole crate; no shimmer or aliasing in the far planks, no band, seam or tile of a wrong level, no garbage tile, no black face; this scene carries the i.MX8MP's known unexplained value change — the `imx8mp` column has probe tl 000000 where gm03 and gm04 have 181c18 (it arrived with `0d21ab47`, unexplained; `tools/cts/RESULTS.md`, i.MX8MP notes; the mipmap chain offer from GL is issue #1106) — so look at what the tl probe falls on and judge by content whether the picture is an even sub-level haze over the crate (what the Pi 4 judged right) or a dropped or wrong level; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm05-texture-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: two captures, the crate front at an angle in both: an even grain over the whole face, no band, seam or tile of a wrong level, no shimmer, no garbage or black tile; the four corners of the 800x600 window are the black background in both (KVM 16 16 16, black in HDMI limited range); the tl probe value is not measured on this route).
+- **[shading] shading=gouraud** (gm06-shading): the blue cat lit per vertex: the same soft, faintly faceted highlight along the back and the dark underside as llvmpipe, the eyes and ears where they belong; the difference confined to the silhouette and faint triangle edges; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm06-shading-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: two captures, the blue cat side-on and three-quarter: soft per-vertex light along the back and the head, the underside and the face turned from the light dark, ears, eyes, legs and tail in place, no specular spot, no hole).
+- **[shading] shading=blinn-phong-inf** (gm07-shading): the glossy cat with the white specular spots on the ear, cheek, back and flank in the same places and sizes as llvmpipe; the difference confined to faint speckle at the highlight fringes where the specular power rounds; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm07-shading-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: two captures of the cat seen from behind: broad white specular highlights on the ear, the haunch and the tail tip, the shadowed side a grey-black, the silhouette whole).
+- **[shading] shading=phong** (gm08-shading): the glossy cat lit per pixel: the bright specular spots on the flank, back, tail, ear and face in the same places and sizes, the smooth falloff around them; the difference confined to speckle at the highlight fringes and the silhouette; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm08-shading-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: three captures, side-on, front and three-quarter: small sharp white specular spots on the flank, the face, the ears and the paws with a smooth falloff, the body an even blue, no speckle or hole).
+- **[shading] shading=cel** (gm09-shading): the green cat in three flat tones: the pale highlight bands on the ear, cheek, flank and tail, the dark shadow band under the body and behind the tail, the mid-green body, with the same band edges as llvmpipe; no missing step, no gradient where a step should be; verdict seen without a value, route photograph, commit 280e44e9, record records/imx8mp/20261202-2017-gm09-shading-97f8e950/, frame crc32 none (no frame dump in this image), picdiff none (photograph; seen: three captures: the green cat in three flat tones, mid-green body, pale highlight patches on the flank, haunch and ear, a dark green band along the shadowed edge, the steps hard with no gradient between them).
 - **[bump] bump-render=high-poly** (gm10-bump): the grey rock drawn from the high-polygon model: the same fine facets and relief, the lit upper right and the dark lower left, in the same pose as llvmpipe; no missing or stray triangles, no holes or cracks; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
 - **[bump] bump-render=normals** (gm11-bump): the low-polygon rock lit through its normal map: the same pitted relief over the flat faces, the lit upper right and the dark lower left; not a flat-shaded rock (the map not sampled), no inverted or noisy relief, no seam; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
 - **[bump] bump-render=height** (gm12-bump): the low-polygon rock with its relief from the height map: the same bumps and pits, the lit upper right and the dark lower left; not a flat-shaded rock, no stair steps or noise in the relief; verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>.
@@ -295,6 +298,29 @@ records are under `records/imx8mp/` on the session machine (gitignored,
 redacted). `92344e4d` is not the origin/main tip of that day: the tip
 (`8c9abf51`) did not build (`capi/Cargo.toml` has the key `vivante-st` twice
 since `110080eb`), so the newest commit before that one was used.
+
+Rows 2 to 9: 8 pictures seen without a value (route `photograph`, no wrong
+one), measured on the Armadillo-X2 from origin/main `280e44e9` in one jump on
+2026-12-02. One image (sha256 `97f8e950...`) ran the eight scenes in table
+order, built from a clean checkout of `280e44e9` by hand with the dumps
+script's west line but `CONFIG_GLMARK2_FRAME_DUMP=n` (the script has no switch
+for it) and each scene given `:duration=30` (30 s a scene instead of 10, so
+the KVM can catch each one; it changes the time per scene, not the picture),
+`CONFIG_GC_BOARD_WDOG_SECONDS=600` and the watchdog arm. `tools/board.sh x2
+run` made the jump (kexec-dev; `jump=ok`); the lease had no console, so
+nothing of the image's own output was read. The HDMI was captured through
+the NanoKVM (1920x1080 JPEG, the 800x600 window at (0,0), the background black
+at 16 16 16 in HDMI limited range): 21 captures 9 to 15 s apart, two to four
+for each scene, mapped to scenes by their capture time and content (horse,
+crate, blue cat, green cat; the three texture scenes and the gouraud,
+blinn-phong-inf and phong cats by time, about 32 s a scene). Each was judged
+by content against the scene's expected picture in the entries below; no
+llvmpipe picture was set beside it on that machine. The image reset the SoC
+a few seconds after the last scene (no 60 s hold seen) and the board came
+back to Linux, which then refused the task machine's ssh key, as in "Route
+finding: UART". The record per scene is
+`records/imx8mp/20261202-2017-<label>-97f8e950/` (its `meta.txt`, with
+`set_record=` naming the jump's record, and its captures under `kvm/`).
 
 To fill in when the table is complete: the count judged (of 33), right and
 wrong, the origin/main commits the images were built from, the method as run,
