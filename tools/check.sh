@@ -4208,6 +4208,8 @@ if command -v python3 >/dev/null 2>&1; then
   step "tools   deqp-uart-tally log verdicts" python3 tools/cts/deqp-uart-tally.py --self-test
   # deqp-precision-values.py: out-of-bound got/expected values of precision cases.
   step "tools   deqp-precision-values on synthetic logs" bash tools/cts/deqp-precision-values-selftest.sh
+  # check-x2-signoff.py: the X2 support-gate rows of RESULTS.md, on synthetic files.
+  step "tools   check-x2-signoff on synthetic rows" bash tools/cts/check-x2-signoff-selftest.sh
   # The mip3 and pr-session selftests run as checks 69-71 of cts-selftest.sh
   # (the row below), once.
   # The common set's tally: board.sh's verdict per row and what it does not
