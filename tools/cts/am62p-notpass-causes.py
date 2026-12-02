@@ -110,17 +110,22 @@ RULES = [
      "backend-caps.md 11.9", "GL_EXT_draw_buffers_indexed (and advanced blend) not claimed; not ES 3.0"),
 
     # --- shaders (shader-failure-map.md section 2, int-rt-gc.md)
-    ("SH-MODF", {F}, r"^shaders\.builtin_functions\.common\.modf", None, "open",
-     "shader-failure-map.md 2 (builtin_functions); int-rt-gc.md 6.1; docs/notes/pvr-mrt4-budget.md",
-     "modf writes two outputs (more than 4 output dwords)"),
-    ("SH-PREC-MAT", {F, QW}, r"^shaders\.builtin_functions\.precision\.(?:matrixcompmult|outerproduct|transpose)", None, "open",
-     "shader-failure-map.md 2 (builtin_functions)", "matrix precision functions: results outside dEQP's bound"),
+    ("SH-MODF", {F}, r"^shaders\.builtin_functions\.common\.modf", None, "known",
+     "shader-failure-map.md 2 (builtin_functions); int-rt-gc.md 6.1; docs/notes/pvr-int-mixed-targets.md 2.2",
+     "modf writes two RGBA32UI outputs, eight dwords past the four output registers; the one-layout "
+     "tile-buffer spill landed at e4f6c2025 (inv-modf) with its host check at 82d57b468, not yet re-run on the board"),
+    ("SH-PREC-MAT", {F, QW}, r"^shaders\.builtin_functions\.precision\.(?:matrixcompmult|outerproduct|transpose)", None, "known",
+     "docs/notes/pvr-precision-matrix.md",
+     "not a precision defect: dEQP writes each matrix column to its own 32-bit integer attachment, past the four "
+     "output registers; fixed at c72c90f8 (four draw buffers) and e4f6c2025 (tile-buffer spill), not yet re-run on the board"),
     ("SH-PREC", {F, QW}, r"^shaders\.builtin_functions\.precision\.", None, "known",
      "docs/notes/pvr-precision-scalar.md", "precision cases outside the bound (sign, tanh, ...)"),
     ("SH-DERIV", {F}, r"^shaders\.derivate\.", None, "known",
      "shader-failure-map.md 2 (derivate)", "RGBA32UI / 4-sample surface of the derivative texture cases"),
-    ("SH-FRAGDEPTH", {F}, r"^shaders\.fragdepth\.", None, "open",
-     "shader-failure-map.md 2 (fragdepth); fbo-fix-designs.md 8", "gl_FragDepth written after control flow"),
+    ("SH-FRAGDEPTH", {F}, r"^shaders\.fragdepth\.", None, "known",
+     "docs/notes/gl-fragdepth.md 4; shader-failure-map.md 2 (fragdepth); fbo-fix-designs.md 8",
+     "gl_FragDepth written after control flow: the depthf ISP feedback group lacked the output-lock check "
+     "(the TSV's pvr-fragdepth-olchk), fixed at d2e866618, not yet re-run on the board"),
     ("SH-TEXFN", {F}, r"^shaders\.texture_functions\.", None, "known",
      "shader-failure-map.md 2 (texture_functions); texture-failure-map.md", "2D-array / 3D / textureSize look-ups"),
 
@@ -129,6 +134,9 @@ RULES = [
      "texture-failure-map.md 2.1 (shadow)", "shadow look-ups: compare, stacked 2D array, low-quality result"),
     ("T-FILTER", {F}, r"^texture\.filtering\.(?:2d|cube|2d_array|3d)\.", None, "known",
      "texture-failure-map.md 2.1 (filtering); docs/notes/pvr-3d-mipmap-hang.md", "2D array stacking; 3D slice grid; NPOT levels"),
+    ("T-ETC2-SRGBA", {F}, r"^texture\.(?:wrap|format\.compressed)\.etc2_eac_srgb8_alpha8", None, "known",
+     "docs/notes/pvr-etc2-eac.md 6; docs/notes/pvr-tex-format-sized.md 3.3 (F6) and 6",
+     "ETC2 RGBA sRGB: the image word clears alpha_msb where Mesa sets it, so the TPU gamma leaves channel 0 linear"),
     ("T-FORMAT", {F}, r"^texture\.format\.", None, "known",
      "texture-failure-map.md 2.1 (format.sized)", "integer / sized formats sampled or uploaded wrongly"),
     ("T-UNITS", {F}, r"^texture\.units\.", None, "known",
