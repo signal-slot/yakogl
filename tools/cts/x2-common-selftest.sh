@@ -5,9 +5,10 @@
 #   tools/cts/x2-common-selftest.sh
 #
 # Host-only checks of tools/cts/x2-common.sh (its --self-test: arguments, the
-# ancestor check, the record layout and the measured-on marker, with stub
+# ancestor check, the record layout, the measured-on marker, --boot and --own
+# (the own marker, the boot named in the verdict, the refusals), with stub
 # board.sh and west in a scratch git repository), plus a syntax check and
-# shellcheck when it is installed. No board, no network, no environment.
+# the shellcheck linter when it is installed. No board, no network, no environment.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/x2-common.sh
