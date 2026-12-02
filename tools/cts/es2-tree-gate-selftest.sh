@@ -11,7 +11,9 @@
 # i.MX8MP selector form record (results.tsv and consoles) that passes, one
 # whose results.tsv disagrees with its console and one whose row has no
 # console; and a directory that is no record (exit 2). Each must give the exit
-# status and the fields named here.
+# status and the fields named here. With --board x2: an X2 own tree (INDEX.txt
+# verdict lines) that passes, one Fail, a missing entry, a mixed image commit, a
+# kexec-dev tree refused, and a DEV verdict line.
 set -u
 
 HERE=$(dirname "$0")
@@ -128,6 +130,54 @@ imx_rec "$D/imx-nocon" 0
 rm -r "$D"/imx-nocon/*-e01-*
 run "i.MX8MP row without a console: names not checkable, exit 1" 1 '^NotSupported 2$' \
     '^stage1: FAIL \(.*names not checkable' "$D/imx-nocon"
+
+# X2 own tree (--board x2): 2 entries stand for the 29; INDEX.txt of each run carries board.sh's verdict line.
+x2_rec() {
+    local rec=$1 boot=${2:-uboot-mmc} word=${3:-row} n d
+    mkdir -p "$rec"
+    printf 'e00\timg.bin\t0\t%s.a.*\ne01\timg.bin\t1\t%s.b.*\n' "$P" "$P" > "$rec/tree.txt"
+    row "$rec" e00 "Pass $P.a.one" "Pass $P.a.two"
+    row "$rec" e01 "Pass $P.b.one" "Pass $P.b.two" "$NS1" "$NS2"
+    for d in "$rec"/2026*; do
+        n=${d##*/}; n=${n#*-*-}; n=${n%-*}
+        printf 'boot: %s\nverdict: board.sh x2 %s rc=0 verdict=done boot=%s %s boot_verdict=complete\n' "$boot" "$n" "$boot" "$word" > "$d/INDEX.txt"
+    done
+}
+run_x2() {
+    local name=$1 want=$2 rec out rc pat
+    shift 2
+    rec=${!#}
+    out=$(python3 "$GATE" --board x2 --table "$D/x2table.txt" --accepted "$D/accepted.txt" --mustpass "$D/mustpass.txt" "$rec" 2>&1)
+    rc=$?
+    [ "$rc" = "$want" ] || { bad "$name: exit $rc, wanted $want"; printf '%s\n' "$out" | sed 's/^/        /'; return; }
+    for pat in "${@:1:$#-1}"; do
+        grep -qE -- "$pat" <<<"$out" || { bad "$name: no line matching '$pat'"; printf '%s\n' "$out" | sed 's/^/        /'; return; }
+    done
+    ok "$name"
+}
+printf 'x\ny\n' > "$D/x2table.txt"
+mkdir -p "$D/x2"
+x2_rec "$D/x2/20261201-1200-deqp-gles2-abcd1234"
+run_x2 "x2 own tree passes: exit 0, verdict line" 0 '^Fail 0$' '^stage1: PASS$' \
+    '^x2-own: PASS dEQP-GLES2 tree 2/2 entries boot=uboot-mmc image=abcd1234 .*NotSupported 2 ' "$D/x2/20261201-1200-deqp-gles2-abcd1234"
+
+x2_rec "$D/x2f"
+sed -i "s/Pass $P.b.two/Fail $P.b.two/" "$D"/x2f/*-e01-*/console.txt
+run_x2 "x2 one Fail: exit 1" 1 '^Fail 1$' '^x2-own: FAIL \(.*Fail 1' "$D/x2f"
+
+x2_rec "$D/x2m"
+rm -r "$D"/x2m/*-e01-*
+run_x2 "x2 missing entry: exit 1" 1 '^x2-own: FAIL \(.*without a (console|run record)' "$D/x2m"
+
+x2_rec "$D/x2c"
+mv "$D"/x2c/*-e01-abcd1234 "$D/x2c/20261112-1200-e01-beef5678"
+run_x2 "x2 mixed commits: exit 1" 1 '^x2-own: FAIL \(.*2 image commits' "$D/x2c"
+
+x2_rec "$D/x2k" kexec-dev DEV
+run_x2 "x2 kexec-dev refused: exit 1" 1 '^x2-own: REFUSED \(development run, not a row' "$D/x2k"
+
+x2_rec "$D/x2n" uboot-mmc DEV
+run_x2 "x2 verdict line not a row: exit 1" 1 '^x2-own: FAIL \(.*not a row' "$D/x2n"
 
 mkdir -p "$D/empty"
 run "no record: exit 2" 2 "$D/empty"
