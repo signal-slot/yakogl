@@ -33,6 +33,8 @@ lacks "$off" 'GLMARK2' "off: no glmark2"
 
 on=$(run t --knob on) || fail "knob on failed"
 has "$on" 'CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=y' "on"
+has "$off" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y' "off: case 175 refuses the grow"
+has "$on" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y' "on: case 175 refuses the grow"
 
 cap=$(run t --knob on --cap-pages 512 --cases '175 176') || fail "cap failed"
 has "$cap" 'CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=512' "cap 512"
@@ -69,7 +71,7 @@ done
 # control leg is 217-on's own line
 REPO=$(cd "$HERE/../.." && pwd)
 real() { env -i PATH="$PATH" BOARD_HOST=secret-user@10.9.8.7 "$S" "$@" --allow-local --dry-run 2>&1; }
-for lp in control:217-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2; do
+for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB-on:217-bgndB-on:2; do
     IFS=: read -r n frag pl <<< "$lp"
     l=$(real t --leg 217-$n) || { fail "leg 217-$n failed"; continue; }
     lacks "$l" 'warning|is missing' "217-$n: fragment found"
