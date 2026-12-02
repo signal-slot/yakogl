@@ -276,6 +276,14 @@ west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr
 #   west build -p always -b rpi_5 driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
 ```
 
+`tools/check.sh` builds the image this way in the row
+`zephyr  rpi5 gl_test image, -Werror on our C files` (into
+`build/zephyr-werror/rpi5`; it needs `ZEPHYR_WS`). The row passes no `-D` for
+the GPU, because `boards/rpi_5.conf` sets `CONFIG_YAKOGL_GPU_V3D71`; the build
+prints `YakoGL: GPU=v3d71 ... gl-test-runner=ON`. The image has no
+`YAKOGL_BOARD`, so it links no present hook, and the row checks that both are
+absent.
+
 Expected results of the six cases (the first board run never reached them,
 see "On the board" below): on the 7.1 host table 4 of 6 pass (5, 58, 66,
 102); case 59 is refused by name, with the 4.2 string ("the draw reads
