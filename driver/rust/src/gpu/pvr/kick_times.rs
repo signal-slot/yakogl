@@ -270,6 +270,34 @@ pub fn poll(k: &YdPvrKm, r: &mut YdPvrRender) {
     }
 }
 
+// ---- post times that outlive the kick (HWPerf's join) -----------------------
+
+/// The post time of each of the last [`KT_RING`] kicks, kept after the kick
+/// completes (the stamp ring above is cleared then), for the HWPerf reader's
+/// join through `ext_job_ref` = `seq` ([`super::hwperf::Join`]). Slot
+/// `seq % KT_RING`; a later kick on the same slot overwrites it, and
+/// [`PostRing::get`] then answers `None` for the older `seq`.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct PostRing {
+    pub slot: [(u32, u64); KT_RING],
+}
+
+impl PostRing {
+    /// Kick `seq` was posted at counter value `t` (`seq` 0 is no kick).
+    pub fn record(&mut self, seq: u32, t: u64) {
+        if seq != 0 {
+            self.slot[seq as usize % KT_RING] = (seq, t);
+        }
+    }
+
+    /// The post time of kick `seq`, or `None` for ref 0, a kick never
+    /// recorded or one whose slot a later kick took.
+    pub fn get(&self, seq: u32) -> Option<u64> {
+        let (s, t) = self.slot[seq as usize % KT_RING];
+        (seq != 0 && s == seq).then_some(t)
+    }
+}
+
 // ---- the reader ------------------------------------------------------------
 
 fn us(ticks: u64, hz: u32) -> u32 {
