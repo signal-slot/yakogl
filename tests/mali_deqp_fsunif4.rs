@@ -50,9 +50,12 @@ const MATCHED: &[&str] = &[
     /* plan #387 mali-train-fsunires, step FR1 (docs/notes/mali-fsunires-lowering.md):
      * a constant, then a uniform half, second in a sum with a constant pair */
     "s3_expr_fs_20",
+    /* step FR3: a constant, then a uniform half, as the colour's first word */
+    "s9_conv_fs_94",
+    "s9_conv_combined_94",
 ];
 
-/// The refusal of all eight, without the `Valhall: ` prefix and the ` is
+/// The refusal of those still refused, without the `Valhall: ` prefix and the ` is
 /// not lowered yet` suffix.
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
@@ -63,8 +66,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("s5_expr_fs_97", FS_UNIFORM),
     ("s5_expr_fs_74", FS_UNIFORM),
     ("s5_conv_fs_63", FS_UNIFORM),
-    ("s9_conv_fs_94", FS_UNIFORM),
-    ("s9_conv_combined_94", FS_UNIFORM),
 ];
 
 #[test]
@@ -150,7 +151,6 @@ fn s5_conv_fs_63() {
 /// vec4(bool(c), a, b, a)`, the constant 0.0 and the uniform `a` as the
 /// colour's first word.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S9: a constant, then a uniform half, as the colour's first word)"]
 fn s9_conv_fs_94() {
     mali_ref::assert_matches("deqp_fsunif4_s9_conv_fs_94");
 }
@@ -160,7 +160,6 @@ fn s9_conv_fs_94() {
 /// and `int` uniforms, two float attributes) that writes only
 /// `gl_Position`.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (S9: a constant, then a uniform half, as the colour's first word)"]
 fn s9_conv_combined_94() {
     mali_ref::assert_matches("deqp_fsunif4_s9_conv_combined_94");
 }

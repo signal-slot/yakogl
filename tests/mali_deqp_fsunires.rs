@@ -47,6 +47,9 @@ const LOWERED: &[&str] = &[
     /* the same, and cfdead.rs folds `if (b > float(b))` (`flt a, a`), so
      * the link drops the varying the dead side read */
     "inter_9",
+    /* step FR3: a uniform's half, then 0.0, as the colour's first word
+     * (`U16_TO_U32` of the half read in place) */
+    "inter_64",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -57,7 +60,6 @@ const DIFFERS: &[&str] = &[];
 /// its test's comment.
 const REFUSED: &[(&str, &str)] = &[
     ("highp_mat3_dyn_mul", TEXT_FSU),
-    ("inter_64", TEXT_FSU),
     ("lk_struct_fo_vec4_vec3", TEXT_FSU),
     ("lk_struct_vec4_float", TEXT_FSU),
     ("mat2_add_float", TEXT_FSU),
@@ -75,16 +77,10 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_FSU: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
-/// The one other text a reference of [`REFUSED`] may refuse with, because
-/// finished work that has not landed at 9ff4131a moves it there:
-/// `inter_64` refuses with [`TEXT_MIXPREC`] on the results of plan #367
-/// `lower-train-3` (ae2fe717) and plan #402 `lower-vsuniarr` (d5c76221),
-/// measured on both. When one of them has landed, the step that lands next
-/// in this family pins the text it finds and empties this list.
-const ALSO_REFUSED: &[(&str, &str)] = &[("inter_64", TEXT_MIXPREC)];
-
-const TEXT_MIXPREC: &str =
-    "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
+/// Another text a reference of [`REFUSED`] may refuse with on finished work
+/// that has not landed: none since step FR3 lifted `inter_64`, the one
+/// reference that had one.
+const ALSO_REFUSED: &[(&str, &str)] = &[];
 
 /// The references drawn with `--uniform-values` whose struct members the
 /// compare must set (`mali_ref::differences_members(.., true)`).
@@ -150,7 +146,6 @@ fn highp_mat3_dyn_mul() {
 /// as the colour's first word (Mesa: `U16_TO_U32 r0, u2.w0.h0`).
 /// Shape A6, step FR3 (`nir_fs.rs:12414`).
 #[test]
-#[ignore = "refused (FsUniform: a uniform half beside a constant in a colour word); pinned by refusals_pinned"]
 fn inter_64() {
     assert_matches("inter_64");
 }
