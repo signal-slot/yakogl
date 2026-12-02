@@ -31,8 +31,10 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_intvalvs_` prefix: IVS1's struct-member float chains.
-const LOWERED: &[&str] = &["fv_ais8", "fv_nsa9", "fv_sia6"];
+/// `deqp_intvalvs_` prefix: IVS1's struct-member float chains and IVS2's
+/// chains of bool and bvec4 compares.
+const LOWERED: &[&str] =
+    &["bb_ais8", "bb_nsa9", "bb_sia6_fff", "bb_sia6_tff", "bb_struct2", "fv_ais8", "fv_nsa9", "fv_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -41,11 +43,6 @@ const DIFFERS: &[&str] = &[];
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
 const REFUSED: &[(&str, &str)] = &[
-    ("bb_ais8", TEXT_INT),
-    ("bb_nsa9", TEXT_INT),
-    ("bb_sia6_fff", TEXT_INT),
-    ("bb_sia6_tff", TEXT_INT),
-    ("bb_struct2", TEXT_INT),
     ("multi_basic", TEXT_INT),
     ("multi_nsa27", TEXT_INT),
     ("rnd64", TEXT_INT),
@@ -95,7 +92,6 @@ const VARYING_WORDS: &[(&str, usize)] = &[
 /// `uniform_api.info_query.array_in_struct.bool_bvec4_vertex`: a struct of a
 /// bool, a bvec4, a `bool[3]` and a `bvec4[3]`: eight compares (OV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn bb_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_bb_ais8");
 }
@@ -103,7 +99,6 @@ fn bb_ais8() {
 /// `uniform_api.info_query.nested_structs_arrays.bool_bvec4_vertex`: the
 /// nested structs with bool and bvec4 leaves: nine compares (OV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn bb_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_bb_nsa9");
 }
@@ -112,7 +107,6 @@ fn bb_nsa9() {
 /// the same three structs with every expected value false: Mesa's one `ior`
 /// chain under a select with swapped arms (OV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn bb_sia6_fff() {
     mali_ref::assert_matches("deqp_intvalvs_bb_sia6_fff");
 }
@@ -120,7 +114,6 @@ fn bb_sia6_fff() {
 /// `uniform_api.info_query.struct_in_array.bool_bvec4_vertex`: three structs
 /// of a bool and a bvec4, the bools compared with true, false, false (OV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn bb_sia6_tff() {
     mali_ref::assert_matches("deqp_intvalvs_bb_sia6_tff");
 }
@@ -129,7 +122,6 @@ fn bb_sia6_tff() {
 /// of a `bool` and a `bvec4`, both compared with false: `compare_bool(..,
 /// false)` then `compare_bvec4(.., bvec4(false))` (OV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn bb_struct2() {
     mali_ref::assert_matches("deqp_intvalvs_bb_struct2");
 }

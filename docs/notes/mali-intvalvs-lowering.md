@@ -576,6 +576,44 @@ not the chain's: Mesa's words for it are `TEX_SINGLE..16`, a
 `FADD_IMM.v2f16 rN, rN^, #<pair>` per register and the `fmax` tree the model
 already gives. 40 of IVS1's 87 first refusals stay for that step.
 
+**IVS2, the chains of bool and bvec4 compares: landed.** `bb_struct2`,
+`bb_sia6_tff`, `bb_sia6_fff`, `bb_ais8` and `bb_nsa9` are byte-equal
+(`LOWERED`). `deqp_vsuniarr2_struct_nested` (`random.74`) is not IVS2's after
+all: its chain has a float, a `mat3` and an `ivec3` beside the bool, which is
+IVS3's mix, and it is still refused. So 57 of the 58 first refusals.
+
+- **The model's boolean leaves** (`andtree.rs`, `Op::Bool`, `Op::Inot`,
+  `Op::Ior`). In the optimisation loop `ieq(a, true)` is `a`, `ieq(a, false)`
+  `inot(a)`, and a vector's `==` stays one boolean (`ball_iequal4`) that no rule
+  looks into. The rules added, by their line in nir_opt_algebraic.py:
+  `bcsel(inot(a), b, c)` is `bcsel(a, c, b)` (:971); the selects of booleans
+  (:927-:929, :978-:983); `bcsel(a, 0.0, 1.0)` is `b2f(inot(a))` (:2068);
+  `bcsel(a, bcsel(b, d, c), d)` is `bcsel(iand(a, inot(b)), c, d)` and the two
+  forms with the inner select in the else arm (:2487-:2489); De Morgan (:1783,
+  :1784); `inot(inot(a))`. The automaton's classes for `inot` and `ior` are in
+  `Model::state_of`.
+- **`nir_opt_constant_folding` between the runs** folds an operation of a
+  select of two constants into the select of the folded constants
+  (nir_opt_constant_folding.c `nir_try_constant_fold_alu`): the
+  `fcanonicalize(bcsel(a, 1.0, 0.0))` that stands between the chain's first
+  factor and the second's select is a second `bcsel(a, 1.0, 0.0)`, so the
+  second run joins the first two factors as `bcsel(iand(b, a), 1.0, 0.0)`.
+  Without it `bb_sia6_tff` joins its three structs in another order.
+- **After the loop** (`vs_model_bool`). The vector's `==` is lowered to the
+  chain of its lanes, last lane first, where the walk made it (`vs_reduce`),
+  and the later runs apply De Morgan up the tree: an `iand` whose two sides
+  are both negated is the `inot` of their `ior`. That is `bb_struct2`'s and
+  `bb_sia6_fff`'s one `ior` chain under a select with swapped arms, and the two
+  `ior` pairs of `bb_ais8` (one from the loop: `m2[0]` and `m2[1]` compared with
+  false in adjacent statements; one from the lowering: `m3[0]`'s w and z). An
+  `inot` that stays is made where its reader stands. The joins stand among the
+  vectors' own nodes in the model's order.
+- The model's program at the end of the loop is Mesa's for each of the five
+  (`bb_ais8`: `iand(iand(iand(V8, V7), iand(V6, inot(b5))), iand(iand(V2, b1),
+  inot(ior(b4, b3))))`).
+- **unif2 U6** (`deqp_unif2_vs_bool_uniform`) differs in its fragment shader
+  only, as before; nothing of it is vertex chain work.
+
 ## 6. Order and dependencies
 
 - **Order: IVS1, IVS2, IVS3.** IVS1 and IVS2 are independent of each other
