@@ -3787,8 +3787,68 @@ fn vs_lane16(vs: &Nir<'_>, v: Val, narrow: bool) -> Option<Val> {
     match vs.nodes[n as usize] {
         NirNode { kind: Kind::Alu(Alu::F2f32), src: [s, ..], .. } if vs_is_f16(vs, s) => Some(s),
         NirNode { kind: Kind::Input { .. }, bits: 32, .. } if narrow => Some(Val::Lane(n, c)),
+        /* a struct member's fp32 word under a mediump reader
+         * ([`vs_is_member32`]), narrowed where read ([`vs_narrow_uniform`]) */
+        NirNode { kind: Kind::Uniform { .. }, bits: 32, .. } if narrow => Some(Val::Lane(n, c)),
         _ => None,
     }
+}
+
+/// Lane `c` of the 32-bit uniform load `n` (a struct member's fp32 word,
+/// [`vs_is_member32`]) narrowed for a 16-bit reader: the word's own
+/// one-lane `f2f16` (`f2fmp` where lower_precision reads the member at its
+/// mediump precision, `FADD.f32 r.h0, u.w, 0x0.neg`), CSE'd; two of one
+/// joined load's aligned word pair are joined later ([`pair_narrowings`]:
+/// deqp_unitype_vsapi_struct's `(m0, m1.x)`, `(m1.y, m1.z)`).
+fn vs_narrow_uniform(vs: &mut Nir<'_>, n: u16, c: u8) -> Result<Val, MaliError> {
+    let u = Val::Undef;
+    Ok(Val::Lane(vs_node16w(vs, Alu::F2f16, [Val::Lane(n, c), u, u], 1)?, 0))
+}
+
+/// Lane `c` of a struct member's fp32 words `n` read at 16 bits as Mesa's
+/// NIR holds it: lower_precision's `f2fmp` of the whole member vector,
+/// cut into one-word narrowings ([`vs_narrow_uniform`]) that
+/// [`pair_narrowings`] joins by the block's words, and the member's 16-bit
+/// vector rebuilt from them (`vec4`, its aligned lane pairs `MKVEC.v2i16`:
+/// deqp_unitype_vsapi_struct's `m1`, narrowed as `(m0, x)`, `(y, z)`, `w`,
+/// rebuilt `MKVEC.v2i16 r0, r1.h1, r0^.h0` of `x, y`). A pair the joins
+/// leave whole is no `MKVEC` ([`pair_narrowings`] reads it through).
+fn vs_member_lane16(vs: &mut Nir<'_>, n: u16, c: u8) -> Result<Val, MaliError> {
+    let Kind::Uniform { comps, .. } = vs.nodes[n as usize].kind else {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    };
+    let lo = c & !1;
+    if lo + 1 >= comps {
+        return vs_narrow_uniform(vs, n, c);
+    }
+    let a = vs_narrow_uniform(vs, n, lo)?;
+    let b = vs_narrow_uniform(vs, n, lo + 1)?;
+    let id = vs_node16(vs, Alu::Vec2, [a, b, Val::Undef])?;
+    Ok(Val::Lane(id, c - lo))
+}
+
+/// [`vs_lane16`]'s 32-bit lane `l` narrowed: an attribute's through the
+/// whole vector's narrowing ([`vs_narrow_input`]); a uniform word alone
+/// ([`vs_narrow_uniform`]), or with `local` (read through a mediump local
+/// that holds the member) as a lane of the member's rebuilt 16-bit vector
+/// ([`vs_member_lane16`]).
+fn vs_narrow32(vs: &mut Nir<'_>, l: Val, local: bool) -> Result<Val, MaliError> {
+    let Val::Lane(n, c) = l else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    match vs.nodes[n as usize].kind {
+        Kind::Uniform { .. } if local => vs_member_lane16(vs, n, c),
+        Kind::Uniform { .. } => vs_narrow_uniform(vs, n, c),
+        _ => vs_narrow_input(vs, n, c),
+    }
+}
+
+/// Source `s` is a load of a local: lower_precision narrows a member
+/// copied whole into a mediump variable (an inlined function's parameter,
+/// deqp_unitype_vsapi_struct's `compare_vec4(u_var.m1, ..)`) at the copy,
+/// the whole vector, where a swizzled read of the member itself
+/// (deqp_unif2_arr_struct_array's `s[0].b[1].b[0].x`) narrows the lanes it
+/// reads.
+fn vs_local_read(m: &Module<'_>, s: ir::Src) -> bool {
+    matches!(m.def(s.val), Some(IrOp::LoadLocal { .. }))
 }
 
 /// The lane `v` is a 32-bit uniform word read by a mediump operand
@@ -3918,15 +3978,15 @@ fn vs_uniform16(
             let v = lane(w, s[k], i);
             match v {
                 Val::Const(_) => {}
-                v if vs_lane16(vs, v, narrow).is_some() => {
-                    uni |= vs_is_uniform16(vs, v);
-                    half &= vs_is_f16(vs, v);
-                    any = true;
-                }
                 /* a mediump struct member's fp32 word, narrowed where read */
                 v if vs_is_member32(vs, v, narrow) => {
                     uni = true;
                     half = false;
+                    any = true;
+                }
+                v if vs_lane16(vs, v, narrow).is_some() => {
+                    uni |= vs_is_uniform16(vs, v);
+                    half &= vs_is_f16(vs, v);
                     any = true;
                 }
                 _ => return Ok(false),
@@ -4024,6 +4084,9 @@ fn vs_fabs16(
     for (i, o) in out.iter_mut().enumerate().take(wd) {
         let x = match vs_lane16(vs, lane(w, s[0], i), narrow).ok_or(MaliError::Defect(Defect::IrIndex))? {
             l if vs_is_f16(vs, l) => l,
+            l @ Val::Lane(n, _) if matches!(vs.nodes[n as usize].kind, Kind::Uniform { .. }) => {
+                vs_narrow32(vs, l, vs_local_read(m, s[0]))?
+            }
             l @ Val::Lane(..) => {
                 let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src: [l, u, u], bits: 16, width: 1 };
                 match vs.nodes[..vs.n].iter().position(|y| *y == nd) {
@@ -4125,7 +4188,15 @@ fn vs_ffract16(
     let wd = vs_width16(w, s, 1, width);
     let mut x = [u; 4];
     for (i, xi) in x.iter_mut().enumerate().take(wd) {
-        *xi = vs_lane16(vs, lane(w, s[0], i), narrow).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        *xi = match vs_lane16(vs, lane(w, s[0], i), narrow).ok_or(MaliError::Defect(Defect::IrIndex))? {
+            /* a struct member's word: its own narrowing */
+            Val::Lane(n, c)
+                if matches!(vs.nodes[n as usize].kind, Kind::Uniform { .. }) && !vs_is_f16(vs, Val::Lane(n, c)) =>
+            {
+                vs_narrow_uniform(vs, n, c)?
+            }
+            l => l,
+        };
     }
     /* the attribute's lanes narrowed in lane order: an aligned pair both
      * lanes of which are read is one `V2F32_TO_V2F16`
@@ -4536,18 +4607,11 @@ fn vs_alu16u(
                 c @ Val::Const(_) => c,
                 /* a mediump struct member's fp32 word: its own `f2f16`
                  * (`FADD.f32 r.h0, u.w, 0x0.neg`), paired later
-                 * ([`pair_narrowings`]) */
-                v if vs_lane16(vs, v, narrow).is_none() && vs_is_member32(vs, v, narrow) => {
-                    let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src: [v, u, u], bits: 16, width: 1 };
-                    match vs.nodes[..vs.n].iter().position(|y| *y == nd) {
-                        Some(i) => Val::Lane(i as u16, 0),
-                        None => Val::Lane(vs.push_node(nd)?, 0),
-                    }
-                }
+                 * ([`pair_narrowings`]); an attribute's lanes the whole
+                 * vector's narrowing */
                 v => match vs_lane16(vs, v, narrow).ok_or(MaliError::Defect(Defect::IrIndex))? {
                     l if vs_is_f16(vs, l) => l,
-                    Val::Lane(i, c) => vs_narrow_input(vs, i, c)?,
-                    _ => return Err(MaliError::Defect(Defect::IrIndex)),
+                    l => vs_narrow32(vs, l, vs_local_read(m, s[k]))?,
                 },
             };
         }
@@ -10853,6 +10917,28 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
                 vs.order.copy_within(at..lb, at + 1);
                 vs.order[at] = nb;
                 k += 1;
+            }
+        }
+    }
+    /* a 16-bit `vec2` of one joined narrowing's lanes 0 and 1 is that
+     * narrowing (`nir_copy_prop`): no `MKVEC` */
+    for v in 0..vs.n {
+        let NirNode {
+            kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(a, 0), Val::Lane(b, 1), Val::Undef], bits: 16, ..
+        } = vs.nodes[v]
+        else {
+            continue;
+        };
+        if a != b || vs.nodes[a as usize].kind != Kind::Alu(Alu::F2f16) || vs.nodes[a as usize].width != 2 {
+            continue;
+        }
+        for x in 0..vs.n {
+            for s in vs.nodes[x].src.iter_mut() {
+                match *s {
+                    Val::Lane(n, l) if n as usize == v => *s = Val::Lane(a, l),
+                    Val::Pair(n, w) if n as usize == v => *s = Val::Pair(a, w),
+                    _ => {}
+                }
             }
         }
     }

@@ -62,15 +62,16 @@ const MATCHED: &[&str] = &[
     /* the column sums of a matrix uniform plus a lane alone (plan #387
      * mali-train-3a, opform O2: nir_fs.rs `uniform_lane_sum`) */
     "fsmat3_mediump",
+    /* the fp32 struct members `m0`, `m1.xyzw` narrowed where a mediump
+     * reader reads them (plan #377 lower-vsunif-prec: nir.rs `vs_lane16`'s
+     * 32-bit uniform arm, `vs_narrow_uniform`), joined `(m0, x)`, `(y, z)`
+     * and `w` alone by the block's words, `m1` rebuilt in `MKVEC` pairs for
+     * the reads through `compare_vec4`'s parameter (`vs_member_lane16`) */
+    "vsapi_struct",
 ];
 
-/// The references that compile with other words than Mesa's.
-/// `vsapi_struct`: Mesa narrows the fp32 struct members (`m0`, `m1.xyzw`)
-/// in pairs `(m0, x)`, `(y, z)` and `w` alone, rebuilds `m1`'s words with
-/// `MKVEC`, and folds the five compares into `fmax(|m0|, fmax(fmax(|w|,
-/// |z|), fmax(|x|, |y|)))` at fp16; the vertex walk compares each member at
-/// fp32 (the fold of `vs_cmp_and` reads 16-bit lanes only).
-const DIFFERS: &[&str] = &["vsapi_struct"];
+/// The references that compile with other words than Mesa's (none now).
+const DIFFERS: &[&str] = &[];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
@@ -163,7 +164,6 @@ fn vsstruct_rip() {
 }
 
 #[test]
-#[ignore = "differs: Mesa narrows the struct members in pairs and folds the five compares into one fp16 fmax tree, the vertex walk compares each at fp32"]
 fn vsapi_struct() {
     mali_ref::assert_matches("deqp_unitype_vsapi_struct");
 }

@@ -1053,3 +1053,56 @@ named `FsUniform`. Those reasons now name the real refusal:
 refuse with `FsUniform` are fsunif `mat4_add_float` and `mat2_mul_mat2`
 (a matrix's halves across its fp16 pairs), fsunif4's S3, S5 and S9, and
 unifmp's `REFUSED` list.
+
+## lower-vsunif-prec (at bb9996c0)
+
+spike-vsunif-prec2's rule, landed. A vertex shader's struct member is
+fp32 in Mesa's block, at any depth and with any arrays on its path
+(lower_precision.cpp:1029-1031 retypes only a float base type, so a
+struct keeps its members fp32). A mediump reader narrows the member with
+`f2f16` where it reads it. Plain mediump `float`, `vec2/3/4` and `mat4`
+uniforms keep their fp16 block halves (`fp16_uniform`, `ubo.half`). The
+"vertex shader uniform that is not highp" refusal in mod.rs stays as a
+guard; members already pass it.
+
+What changed in `src/shaderc/online/mali/nir.rs`:
+
+- `vs_lane16` has a 32-bit `Kind::Uniform` arm when `narrow` is set (a
+  mediump reader). A 32-bit float word under a mediump operand is a
+  member's, because a plain mediump uniform is 16-bit in the block. So
+  every 16-bit path that asks `vs_lane16` now takes a member's word: the
+  mediump `abs` (`vs_abs16` / `vs_fabs16`), `fract` (`vs_ffract16`) and
+  the `fadd`/`fmul`/`ffma`/`fneg` of `vs_uniform16` / `vs_alu16u`.
+- `vs_narrow_uniform(n, c)`: the word's own one-lane `f2f16` (`FADD.f32
+  r.h0, u.w, 0x0.neg`), CSE'd. `pair_narrowings` joins two of them in one
+  aligned word pair of a joined load into one `V2F32_TO_V2F16`, as before.
+- `vs_member_lane16`: a member read through a local that holds it whole
+  (an inlined function's parameter, `compare_vec4(u_var.m1, ..)`). Mesa
+  narrows the whole vector at the copy and reads the lanes from the
+  rebuilt 16-bit vector, a `vec2` of each aligned lane pair. A pair that
+  `pair_narrowings` leaves as one joined narrowing's lanes 0 and 1 is read
+  through (`nir_copy_prop`), so it costs no `MKVEC`. A pair that crosses
+  the joins is `MKVEC.v2i16`. A swizzled read of the member itself
+  (`s[0].b[1].b[0].x`, deqp_unif2_arr_struct_array) narrows only the lanes
+  it reads, with no rebuild (`vs_local_read` tells them apart).
+
+`deqp_unitype_vsapi_struct` (`uniform_api.value.initial.render.
+basic_struct.float_vec4_vertex`) is now byte-equal (moved from `DIFFERS`
+to `MATCHED` in `tests/mali_deqp_unitype.rs`). The joins are `(m0, m1.x)`
+and `(m1.y, m1.z)`, with `m1.w` alone, by the block's words. Then come the
+two `MKVEC`s of `m1`, the `FMAX.v2f16` tree that `vs_cmp_and` builds with
+`.abs` sources, one `FCMP_OR.v2f16.lt.m1` against `0x2a662a66` and
+`S16_TO_S32`. The FAU's fp32 0.05 word goes, because no fp32 compare is
+left.
+
+No other reference moved. In `tests/mali_deqp_unifmp.rs`, `vsuniarr*.rs`
+and `uniarray.rs`, every `#[ignore]` stays and keeps its pin: they stop at
+the fragment `FsUniform`, the integer/boolean refusal, `UniformArray` or
+`FragColorLane`, not at this rule. `mali_glmark2_corpus` and the corpus
+verdicts (`the_corpus_verdicts_are_pinned`) are unchanged.
+
+Shape without a reference: the nested `_vertex` pair of
+`uniform_api.value.*.nested_structs_arrays.*_vertex` (the fragment shader
+of `deqp_fclane2_struct_nested_float` with its compares moved into the
+vertex shader on `v_vtxOut`). It now stops at "an integer or boolean value
+is not lowered yet", after this rule.
