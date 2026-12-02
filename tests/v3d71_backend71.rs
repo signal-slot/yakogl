@@ -617,8 +617,8 @@ fn table() -> backend71::Table71 {
 /// fill71's descriptor for a w x h frame of `n` GL_RGBA8 UIF targets.
 fn rgba8_target(w: u32, h: u32, n: u32, p: &Place) -> ffi71::V3dJob71Target {
     let mut t = ffi71::V3dJob71Target { width: w, height: h, tile_alloc: p.tile_alloc, rts: n, ..Default::default() };
-    for i in 0..n.min(8) as usize {
-        t.rt[i] = ffi71::V3dJob71Rt {
+    for (i, rt) in t.rt.iter_mut().take(n.min(8) as usize).enumerate() {
+        *rt = ffi71::V3dJob71Rt {
             address: p.target + 0x10_0000 * i as u32,
             format: ffi71::V3D_OUTPUT_IMAGE_FORMAT_RGBA8,
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
