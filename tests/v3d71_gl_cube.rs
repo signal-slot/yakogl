@@ -23,11 +23,12 @@
 //! state tracker forces. The copy holds six 64-byte faces.
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
+mod v3d71_clif;
 mod v3d71_table_rig;
 
-use std::collections::HashMap;
 use std::ffi::c_void;
 
+use v3d71_clif::{bits, draws, read, tex_field};
 use v3d71_table_rig::{kicks, live_allocs, log_lines, logs_with, rig, Rig};
 use yakogl::backend;
 use yakogl::gl::buffer::*;
@@ -42,158 +43,9 @@ use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
 use yakogl::v3d::table71::{self, REFUSAL_PREFIX};
 
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const W: GLsizei = 64;
 /// The BO address of the cube's buffer in the reference.
 const BO: u32 = 0xd000;
-
-fn read(rel: &str) -> String {
-    std::fs::read_to_string(format!("{ROOT}/{rel}")).unwrap_or_else(|e| panic!("{rel}: {e}"))
-}
-
-fn hexs(s: &str) -> u32 {
-    u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap()
-}
-
-/// `name_0xBASE+0xOFF` -> BASE + OFF
-fn at(s: &str) -> u32 {
-    let (nb, off) = s.split_once('+').unwrap();
-    hexs(nb.rsplit_once("_0x").unwrap().1) + hexs(off)
-}
-
-struct Job {
-    mem: HashMap<u32, u32>,
-    /// the fragment uniform streams (P0, P1 of sampler 0)
-    streams: Vec<Vec<u32>>,
-}
-
-/// The jobs of a Mesa clif: the binary words of each job's buffers and its
-/// fragment uniform streams (as tools/v3d/pi5/src/texstate71.py reads them).
-fn jobs(clif: &str) -> Vec<Job> {
-    let mut out = Vec::new();
-    let mut mem: HashMap<u32, u32> = HashMap::new();
-    let mut recs: Vec<u32> = Vec::new();
-    let mut unif: Vec<u32> = Vec::new();
-    let mut addr: Option<u32> = None;
-    let finish = |mem: HashMap<u32, u32>, recs: Vec<u32>, unif: Vec<u32>| {
-        let mut streams = Vec::new();
-        for fs in recs {
-            let end = unif.iter().copied().filter(|&a| a > fs).min();
-            let mut s = Vec::new();
-            let mut a = fs;
-            while let Some(&w) = mem.get(&a) {
-                if end.is_some_and(|e| a >= e) {
-                    break;
-                }
-                s.push(w);
-                a += 4;
-            }
-            streams.push(s);
-        }
-        Job { mem, streams }
-    };
-    for raw in clif.lines() {
-        let Some(l) = raw.strip_prefix("MESA: info: ") else { continue };
-        if l == "@wait_render_all_cores" {
-            out.push(finish(std::mem::take(&mut mem), std::mem::take(&mut recs), std::mem::take(&mut unif)));
-            continue;
-        }
-        if let Some(r) = l.strip_prefix("@format binary /* [") {
-            addr = Some(at(r.split(']').next().unwrap()));
-            continue;
-        }
-        if let Some(r) = l.strip_prefix("@format blank ") {
-            if let Some(inner) = r.split('[').nth(1) {
-                let inner = inner.split(']').next().unwrap();
-                let (lo, hi) = inner.split_once("..").unwrap();
-                let (lo, hi) = (at(lo), at(&format!("{}+{hi}", inner.split('+').next().unwrap())));
-                let mut a = lo & !3;
-                while a <= hi {
-                    mem.entry(a).or_insert(0);
-                    a += 4;
-                }
-            }
-            addr = None;
-            continue;
-        }
-        if l.starts_with('@') {
-            addr = None;
-            continue;
-        }
-        let t = l.trim();
-        if let Some(a) = addr.as_mut() {
-            if t.starts_with("0x") && t.split_whitespace().all(|w| w.len() == 10 && w.starts_with("0x")) {
-                for w in t.split_whitespace() {
-                    mem.insert(*a, hexs(w));
-                    *a += 4;
-                }
-                continue;
-            }
-        }
-        if let Some(p) = t.find("Shader Uniforms Address: */ [") {
-            let kind = t[..p].trim_start_matches("/*").trim();
-            let a = hexs(t.rsplit("/* 0x").next().unwrap().split(' ').next().unwrap());
-            unif.push(a);
-            if kind.ends_with("Fragment") {
-                recs.push(a);
-            }
-        }
-    }
-    out
-}
-
-/// One draw of the reference: its texture and sampler records.
-struct Draw {
-    tex: [u32; 6],
-    smp: [u32; 6],
-}
-
-fn draws() -> Vec<Draw> {
-    let mut v = Vec::new();
-    for job in jobs(&read("tools/v3d/pi5/gl_cube.clif")) {
-        for s in &job.streams {
-            assert_eq!(s.len(), 2, "the stream is P0, P1");
-            let (ta, sa) = (s[0] & !0xf, s[1] & !7);
-            v.push(Draw {
-                tex: std::array::from_fn(|k| job.mem[&(ta + 4 * k as u32)]),
-                smp: std::array::from_fn(|k| job.mem[&(sa + 4 * k as u32)]),
-            });
-        }
-    }
-    v
-}
-
-/// Bits `start..start + size` (size <= 32) of a record's words.
-fn bits(w: &[u32], start: u32, size: u32) -> u32 {
-    (0..size).fold(0, |v, k| {
-        let b = start + k;
-        v | ((w[(b / 32) as usize] >> (b % 32)) & 1) << k
-    })
-}
-
-/// (start, size) of a field of the 7.1 "Texture Shader State" struct.
-fn tex_field(xml: &str, name: &str) -> (u32, u32) {
-    let open = "<struct name=\"Texture Shader State\"";
-    let mut from = 0;
-    while let Some(i) = xml[from..].find(open) {
-        let s = from + i;
-        let e = s + xml[s..].find("</struct>").unwrap();
-        let block = &xml[s..e];
-        if block[..block.find('>').unwrap()].contains("min_ver=\"71\"") {
-            let key = format!("<field name=\"{name}\" ");
-            let i = block.find(&key).unwrap_or_else(|| panic!("no field {name}"));
-            let line = &block[i..i + block[i..].find('>').unwrap()];
-            let num = |attr: &str| -> u32 {
-                let k = format!("{attr}=\"");
-                let j = line.find(&k).unwrap() + k.len();
-                line[j..j + line[j..].find('"').unwrap()].parse().unwrap()
-            };
-            return (num("start"), num("size"));
-        }
-        from = e;
-    }
-    panic!("no 7.1 Texture Shader State");
-}
 
 /// The fields `v3d71_cube.rs` lists as UNCARRIED by texture71 (Mesa's values
 /// for this cube; the C packer writes them).
