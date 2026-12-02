@@ -1070,3 +1070,33 @@ and `cdot_cse3_mediump` to `DIFFERS`, for the same vertex reason.
 
 **glmark2 verdicts:** see the item's report. `mali_glmark2_corpus` was run
 with the fixture as it stands.
+
+## 15. log2 and exp2 of constants in the vertex walk (lower-vs-constfold-transc, at f1f8bc63)
+
+**Item lower-vs-constfold-transc, plan #377** (from spike-vs-constfold-transc).
+This lowers what sections 12 and 13 left: the vertex walk (`nir.rs`) refused
+a constant `log2`, `exp2` or `pow` with `Arithmetic`, because its fold of
+constant lanes only takes what `fold::fold_float` makes exactly. Those
+sections called it "plan #367's vertex ARITH", which was wrong: it is the
+same per-call libm fold as the fragment walk's, not an arithmetic form.
+
+**What landed.** `nir_fs::libm_call` is `pub(super)`. The vertex walk calls
+it with `w.vals` and the lane in an arm after the `Udiv | Umod | Umin | Umax`
+arm and before the `fold_float` catch-all. When every operand of the lane is
+a constant and the operation is one of the front end's libm calls (`log2`,
+`exp2`, `pow` as `exp2(log2(x) * y)`, `exp`, `log`), the lane is
+`mesa_fold::fold_glsl` of the call. A result that is not zero or a normal
+float is refused with `ConstantFold`, as in the fragment walk.
+
+**Tests moved.** `tests/mali_deqp_arith.rs`: `constexpr_flog2_vs_highp` and
+`constexpr_fexp2_vs_highp` are byte-equal (`LOWERED`). In
+`tests/mali_deqp_constrnd.rs`, `sqrt_zero_vs` folds its `log2(35.625)` and
+compiles, but it still differs. It moves from the `Arithmetic` pin to
+`DIFFERS`. Mesa rewrites its `sqrt(exp2(a))` into `exp2(0.5 * a)` and folds
+the constants, so it has no `FRSQ.f32` and no `FRCP.f32`. In Mesa's `FMA`
+the constant operand comes first. That rewrite is a separate item.
+
+**glmark2 verdicts: none moved.** `mali_glmark2_corpus` passes against a
+corpus from `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb, powervr
+run). `MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
+byte-identical.

@@ -37,6 +37,11 @@ const LOWERED: &[&str] = &[
     "op_common_mod_fs_mediump",
     "constexpr_fceil_vs_highp",
     "constexpr_fsign_vs_highp",
+    /* plan #377 lower-vs-constfold-transc: the vertex walk folds a
+     * constant `log2` / `exp2` with the front end's libm call
+     * (`nir_fs::libm_call`), as the fragment walk does */
+    "constexpr_fexp2_vs_highp",
+    "constexpr_flog2_vs_highp",
     /* arith step 3: floor, ceil, sign of a mediump varying lane, float `!=`
      * of varying lanes (fp32 at either precision) */
     "op_binary_not_equal_fs_highp",
@@ -172,9 +177,7 @@ const REFUSED: &[(&str, &str)] = &[
     /* constexpr.fcos vs highp: 4 cases of shaders.constant_expressions.builtin_functions.trigonometry.cos_float_vertex */
     ("constexpr_fcos_vs_highp", ARITH),
     /* constexpr.fexp2 vs highp: 8 cases of shaders.constant_expressions.builtin_functions.exponential.exp2_float_vertex */
-    ("constexpr_fexp2_vs_highp", ARITH),
     /* constexpr.flog2 vs highp: 12 cases of shaders.constant_expressions.builtin_functions.exponential.log2_float_vertex */
-    ("constexpr_flog2_vs_highp", ARITH),
     /* constexpr.fsign vs highp: 4 cases of shaders.constant_expressions.builtin_functions.common.sign_float_vertex */
     /* constexpr.fsin fs highp: 9 cases of shaders.constant_expressions.builtin_functions.trigonometry.sin_float_fragment */
     ("constexpr_fsin_fs_highp", ARITH),
@@ -426,13 +429,11 @@ fn constexpr_fexp2_fs_highp() {
 }
 
 #[test]
-#[ignore = "refused: arith (constexpr.fexp2, vs, highp; 8 cases)"]
 fn constexpr_fexp2_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_fexp2_vs_highp");
 }
 
 #[test]
-#[ignore = "refused: arith (constexpr.flog2, vs, highp; 12 cases)"]
 fn constexpr_flog2_vs_highp() {
     mali_ref::assert_matches("deqp_arith_constexpr_flog2_vs_highp");
 }

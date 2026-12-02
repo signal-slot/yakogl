@@ -10161,7 +10161,7 @@ fn const_lane(vals: &[[Val; 4]], s: ir::Src, i: usize) -> Option<f32> {
 /// y)) of the call and its operands; None when a source is no constant or
 /// the operation no such call. The inner `log2` and `fmul` of an
 /// expansion fold too: their constants are read by nothing else.
-fn libm_call(
+pub(super) fn libm_call(
     m: &Module<'_>,
     a: AluOp,
     srcs: &[ir::Src; 3],
