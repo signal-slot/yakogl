@@ -109,6 +109,9 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-4, cf-dead (cfdead.rs): `all(bvec)` of a
      * constant in an `if` whose condition folds */
     "other_ball_vs_none",
+    /* plan #387 mali-train-5a, step FC-R1: the lanes of a product of unaligned
+     * varying lanes each alone (nir_fs.rs `split_product`) */
+    "op_binary_mul_assign_fs_mediump",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -223,8 +226,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("op_binary_equal_vs_mediump", ARITH),
     /* op.binary.equal vs none: 3 cases of shaders.operator.binary_operator.equal.bvec2_vertex */
     ("op_binary_equal_vs_none", ARITH),
-    /* op.binary.mul_assign fs mediump: 4 cases of shaders.operator.binary_operator.mul_assign_effect.mediump_vec3_fragment */
-    ("op_binary_mul_assign_fs_mediump", OPERAND),
     /* op.binary.mul fs mediump: 6 cases of shaders.operator.binary_operator.mul.mediump_float_vec3_fragment */
     ("op_binary_mul_fs_mediump", OPERAND),
     /* op.binary.not_equal vs highp: 6 cases of shaders.operator.binary_operator.not_equal.highp_ivec2_vertex */
@@ -652,7 +653,6 @@ fn op_binary_equal_vs_none() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.binary.mul_assign, fs, mediump; 4 cases)"]
 fn op_binary_mul_assign_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_mul_assign_fs_mediump");
 }

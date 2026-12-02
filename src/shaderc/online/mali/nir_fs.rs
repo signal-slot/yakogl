@@ -12318,7 +12318,20 @@ fn split_minmax(f: &Fs<'_>, a: Val, b: Val) -> Result<bool, MaliError> {
     }
 }
 
-/// [`split_sum`] for operation `want` (`fadd`, `fmin` or `fmax`).
+/// [`split_sum`] of two products of varyings' lanes: the same rule
+/// (deqp_fclres_k0_mul_vec2_lp's `v_in0.wy * v_in1.yx`, `FMA.v2f16 r1,
+/// r1^.h00, r2.h11, 0x0.neg` per lane). A product with a uniform's word or a
+/// computed lane has no reference as two lanes apart
+/// (deqp_fsunires_mat4_compmult_dyn stays refused).
+fn split_product(f: &Fs<'_>, a: Val, b: Val) -> Result<bool, MaliError> {
+    let (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) = (f.alu_of(a), f.alu_of(b)) else { return Ok(false) };
+    if ![sa[0], sa[1], sb[0], sb[1]].iter().all(|&v| f.alu_of(v).is_none() && f.varying_lane(v)) {
+        return Ok(false);
+    }
+    split_op(f, a, b, Alu::Fmul)
+}
+
+/// [`split_sum`] for operation `want` (`fadd`, `fmul`, `fmin` or `fmax`).
 fn split_op(f: &Fs<'_>, a: Val, b: Val, want: Alu) -> Result<bool, MaliError> {
     let (Some((oa, sa)), Some((ob, sb))) = (f.alu_of(a), f.alu_of(b)) else { return Ok(false) };
     if oa != want || ob != want {
@@ -12935,6 +12948,14 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                 },
             }
         }
+        /* the same of two products (deqp_fclres_k0_mul_vec2_lp's `in0 *=
+         * in1` of `v_in0.wy` and `v_in1.yx`: `FMA.v2f16 r1, r1^.h00, r2.h11,
+         * 0x0.neg` per lane) */
+        (Some((Alu::Fmul, _)), Some((Alu::Fmul, _))) if split_product(f, a, b)? => {
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb))) => {
             let x = vectorise(f, pr, sa[0], sb[0], pair, ubo)?;
             let y = vectorise(f, pr, sa[1], sb[1], pair, ubo)?;
@@ -13202,11 +13223,59 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                     let (k, c) = index(f, v, i)?;
                     P::Leaf(Leaf::Mk { k, c, half, first: true })
                 }
+                /* a constant, then one lane of a vector negation (the walk's
+                 * `K - v` is `fadd(K, fneg(v))`, a constant lane of `v`
+                 * folded): NIR's `fneg(vec2(c, x))`, the `vec2` made first
+                 * and the negation a source modifier of its reader
+                 * (deqp_fclres_kneg_random's `vec4(e, h, g, g) - vec4(1.5, f,
+                 * e, d)`: `MKVEC.v2i16 r0, u3.w0.h0, r0^.h0`, then `FADD.v2f16
+                 * r0, u4.w0, r0^.neg`) */
+                (None, None, Val::Const(c), Val::Lane(n, _))
+                    if f.is_vector_node(n) && matches!(f.alu_of(b), Some((Alu::Fneg, _))) =>
+                {
+                    let Some((_, [x, ..])) = f.alu_of(b) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                    let half = f16(c ^ 0x8000_0000)?;
+                    let x = lane_tree(f, pr, x, pair, ubo)?;
+                    /* the negation stands where the lane's does */
+                    let at = (f.key(b), pair);
+                    let v = pr.push(P::Leaf(Leaf::Lane { x, half, first: true }), at)?;
+                    return pr.push(P::Op(Alu::Fneg, [v, 0, 0]), at);
+                }
+                /* a constant, then a computed lane, as an operation's operand:
+                 * the lane alone and the constant first, `MKVEC.v2i16
+                 * <constant>.h0, x.h0` (dEQP's operator colour `color.yz =
+                 * res` under `color * scale + bias`: deqp_fclres_k0_sub_vec2_mp's
+                 * `FADD.v2f16 r1, r1^.h00, r2.neg.h11`, `MKVEC.v2i16 r1,
+                 * 0x0.h0, r1^.h0`, then `FMA.v2f16 r1, r1^, 0x34000000.h11,
+                 * 0x38000000.h11`) */
+                (None, None, Val::Const(c), _) if const_then_lane(f, b) => {
+                    let half = f16(c)?;
+                    let x = lane_tree(f, pr, b, pair, ubo)?;
+                    P::Leaf(Leaf::Lane { x, half, first: true })
+                }
                 _ => return Err(MaliError::ColourForm),
             },
         },
     };
     pr.push(p, place)
+}
+
+/// Computed lane `v` is one [`vectorise`] takes second in a word after a
+/// constant ([`Leaf::Lane`], the constant first): a sum, a product or an
+/// `ffma`, whose lane [`lane_tree`] makes a half of its pair's operation or
+/// an operation of its own as `nir_opt_vectorize` does ([`Fs::pair_lane`],
+/// [`split_sum`], [`split_product`]), or a `min` or `max` of lanes that are
+/// not computed ([`mates`]). A lane of another vector operation (a compare's
+/// `b2f`, deqp_intval3_opfs_step_float_vec2_mediump's `step(in0, in1)`, which
+/// Mesa makes one `FCMP_OR.v2f16.ge.f1 r0, r1^.h10, r0^.h00`; `clamp`'s `min`
+/// of a `max`, deqp_highpfs_pt_clamp_vec2_float_float's `MKVEC.v2i16` of the
+/// two `FMAX` under one `FMIN.v2f16`) has no arm that pairs it: refused.
+fn const_then_lane(f: &Fs<'_>, v: Val) -> bool {
+    match f.alu_of(v) {
+        Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _)) => true,
+        Some((Alu::Fmin | Alu::Fmax, s)) => s[..2].iter().all(|&x| f.alu_of(x).is_none()),
+        _ => false,
+    }
 }
 
 /// Varying location `v` keeps every declared component, in consecutive
@@ -14151,6 +14220,7 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
             && !open
             && !split_sum(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_minmax(f, lanes[2 * h], lanes[2 * h + 1])?
+            && !split_product(f, lanes[2 * h], lanes[2 * h + 1])?
         {
             let (a, b) = (lanes[2 * h], lanes[2 * h + 1]);
             let x = pair_node(f, pr, a, b, h as u8, ubo)?;
@@ -15023,6 +15093,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Fadd, [x, y, _]) if uniform(x) && uniform_pair_sum(y)));
     let admitted =
         if factored { admitted | prod(Form::Uniform, Place::AddA) | prod(Form::Op, Place::AddB) } else { admitted };
+    /* the negated `vec2` of a constant and a lane ([`vectorise`]) second in
+     * a sum, and a lane alone first in that sum and no other
+     * (deqp_fclres_kneg_random: `FADD.v2f16 r1, u4.w1, r1^.neg`, the first
+     * operand a constant pair once the link folds the varying) */
+    let mk_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
+    let neg_mk = |y: u8| matches!(pr.nodes[y as usize], P::Op(Alu::Fneg, [m, ..]) if mk_first(m));
+    let negated_mk = (0..pr.n).any(|y| neg_mk(y as u8));
+    let lane_first = |n: &P| matches!(*n, P::Op(Alu::Fadd, [x, ..]) if pr.form(x) == Form::Splat);
+    let lane_minus_mk =
+        pr.nodes[..pr.n].iter().filter(|n| lane_first(n)).all(|n| matches!(*n, P::Op(_, [_, y, _]) if neg_mk(y)));
+    let admitted = if negated_mk { admitted | prod(Form::Mk, Place::NegSrc) } else { admitted };
+    let admitted = if negated_mk && lane_minus_mk { admitted | prod(Form::Splat, Place::AddA) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }

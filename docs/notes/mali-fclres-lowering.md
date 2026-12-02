@@ -345,6 +345,23 @@ after each (the first design's section 6 lists the rest). Step 5 changes
 vertex words: the vertex references of the varylink and matrix families must
 stay byte-equal.
 
+## 5a. What landed (plan #387 item `mali-train-5a`)
+
+Sections 1 to 5 are the design as measured at `1e1380b1`; this section is
+the state after the train, one row per step. "Byte-equal" is
+`tests/mali_ref`'s compare with the Mesa 26.2.1 reference.
+
+| Step | Landed | References now byte-equal (`LOWERED`) | Left refused |
+|---|---|---|---|
+| R1 | yes: `vectorise`'s `(K, computed lane)` operand arm (`const_then_lane`: a sum, a product, an `ffma`, or a `min`/`max` of lanes that are not computed), `split_product` (the lanes of a product of unaligned varying lanes each alone, as `split_sum`), and the negated `vec2(K, lane)` of a vector difference (`Fneg` over `Leaf::Lane { first: true }`, admitted at `NegSrc`) | `fclres`: `k0_sub_vec2_mp`, `k0_mul_vec2_lp`, `k0_min_vec2_mp`, `kneg_random`; `highpfs`: `pt_add_vec2`, `pt_add_float_vec2`, `pt_mul_vec3`, `pt_mul_assign_vec3`; `arith`: `op_binary_mul_assign_fs_mediump` | `highpfs_pt_clamp_vec2_float_float` (Mesa packs the two `FMAX` and makes one `FMIN.v2f16`: `clamp`'s `min` of a `max` is no lane alone), `intval3_opfs_step_float_vec2_mediump` (one `FCMP_OR.v2f16.ge.f1` of the pair): both keep this text. `intrnd_dead_ivec_uniform_fs` and `misc2_algebraic_random46` pass the lane and now stop at the varying-load text (Mesa converts the two varyings' pair swapped, `V2F32_TO_V2F16 r0, r1^, r0^`: the varyres steps of train 5e). `highpfs_hp_exp2_vec2` and `intval_rsg_cond_fs` keep this text |
+
+`kneg_random`'s fragment shader alone (the shader object, before the link
+folds the varying `g` to a constant) has a lane alone first in the sum,
+`FADD.v2f16 r1, <g>.h00, r1^.neg`: `select` admits that production only
+beside the negated `vec2` and for no other sum. No reference draws the
+shader object's words (Mesa compiles at the link); the linked program is the
+byte-compare.
+
 ## 6. Files
 
 - This note; references `tools/mali/testdata/deqp_fclres_*.{vert,frag,expect.json}`

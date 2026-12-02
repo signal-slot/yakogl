@@ -40,6 +40,13 @@ const LOWERED: &[&str] = &[
     "pt_clamp_vec3",
     "pt_min_vec3",
     "pt_min_vec3_float",
+    /* plan #387 mali-train-5a, step FC-R1: `(0.0, computed lane)` as an
+     * operand (nir_fs.rs `const_then_lane`), products of unaligned varying
+     * lanes apart (`split_product`) */
+    "pt_add_float_vec2",
+    "pt_add_vec2",
+    "pt_mul_assign_vec3",
+    "pt_mul_vec3",
 ];
 
 /// The references that compile with other words than Mesa's (hazards): the
@@ -85,15 +92,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("m4_postdec", OPERAND),
     ("m4_postinc", OPERAND),
     ("m4_sub_float", OPERAND),
-    ("pt_add_float_vec2", FORM),
-    ("pt_add_vec2", FORM),
     ("pt_add_vec3_float", OPERAND),
     ("pt_add_vec4", FORM),
     ("pt_add_vec4_float", FORM),
     ("pt_clamp_vec2_float_float", FORM),
     ("pt_max_vec4", FORM),
-    ("pt_mul_assign_vec3", OPERAND),
-    ("pt_mul_vec3", OPERAND),
     ("pt_mul_vec4", FORM),
     ("pt_sub_float_vec4", OPERAND),
 ];
@@ -377,14 +380,12 @@ fn pt_add_assign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.add.mediump_float_vec2_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_add_float_vec2() {
     mali_ref::assert_matches("deqp_highpfs_pt_add_float_vec2");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.add.mediump_vec2_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_add_vec2() {
     mali_ref::assert_matches("deqp_highpfs_pt_add_vec2");
 }
@@ -450,7 +451,6 @@ fn pt_min_vec3_float() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul_assign_effect.mediump_vec3_fragment` (step PT1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_mul_assign_vec3() {
     mali_ref::assert_matches("deqp_highpfs_pt_mul_assign_vec3");
 }
@@ -470,7 +470,6 @@ fn pt_mul_float_vec4() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul.mediump_vec3_fragment` (step PT1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_mul_vec3() {
     mali_ref::assert_matches("deqp_highpfs_pt_mul_vec3");
 }
