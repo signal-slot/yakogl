@@ -2109,6 +2109,17 @@ scope pvr
 tests_row es3_mrt4_pvr
 step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)" \
   knobs_file_tests es3_mrt4_pvr "$KNOBS_POWERVR_CONFIG"
+# PowerVR integer colour attachments past the pixel's four output registers
+# (issue #313; dEQP-GLES3 common.modf vec3/vec4, fragment_out.array.{int,uint},
+# the precision mat4 executors): eight to sixteen dwords of one integer layout
+# drawn through the GL core, the attachments that do not fit stored to tile
+# buffers and loaded back by the layout's end-of-tile program (eot2_tb1,
+# eot3_tb12, eot4_tb2, eot4_tb3; src/pvr/mrt_layout.rs). The file sets four
+# draw buffers through pvr_debug_set_draw_targets, so it compiles only with
+# test-knobs and no other row runs it; every #[test] of it must pass.
+tests_row pvr_int_spill
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
+  knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
