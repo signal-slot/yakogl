@@ -33,6 +33,16 @@ const LOWERED: &[&str] = &[
      * 16-bit tree and no invariant output (plan #367 lower-train-3 step 2,
      * `Nir::medium_build`) */
     "attrib_mat4",
+    /* step VC1 (plan #387 mali-train-5b), form F2: the product a vector
+     * build or a conversion separates from the next one is kept. The
+     * mediump `degrees` is fp16 on the attribute's narrowed lanes (nir.rs
+     * `vs_fmul16_input`); the highp `radians` is narrowed where the
+     * mediump local takes it (`vs_stored_sum`) */
+    "degrees_mediump_vec3",
+    "radians_highp_float",
+    /* step VC1, form F4: the products of an invariant output's exact
+     * arithmetic are kept, fp16 on the attribute's narrowed pairs */
+    "inv_loop0_mediump",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -40,7 +50,6 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("degrees_mediump_vec3", TEXT_CPROD),
     ("idx_matrix_mat2_static", TEXT_CPROD),
     ("idx_tmp_float_static", TEXT_CPROD),
     ("idx_tmp_vec3_dynwrite", TEXT_CPROD),
@@ -48,9 +57,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("idx_varying_vec2_static", TEXT_CPROD),
     ("idx_vector_vec4_static", TEXT_CPROD),
     ("inv_cse2_mediump", TEXT_CPROD),
-    ("inv_loop0_mediump", TEXT_CPROD),
     ("inv_loop3_lowp", TEXT_CPROD),
-    ("radians_highp_float", TEXT_CPROD),
     ("rnd_expr24", TEXT_CPROD),
     ("rnd_sconv4", TEXT_CPROD),
 ];
@@ -94,7 +101,6 @@ fn attrib_mat4() {
 /// `degrees(in0) * 0.04 + 0.50` of a mediump vec3
 /// (`operator.angle_and_trigonometry.degrees.mediump_vec3_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn degrees_mediump_vec3() {
     mali_ref::assert_matches("deqp_vscprod_degrees_mediump_vec3");
 }
@@ -158,7 +164,6 @@ fn inv_cse2_mediump() {
 /// `value *= 1.9` 13 times under `invariant gl_Position`
 /// (`invariance.mediump.loop_0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn inv_loop0_mediump() {
     mali_ref::assert_matches("deqp_vscprod_inv_loop0_mediump");
 }
@@ -174,7 +179,6 @@ fn inv_loop3_lowp() {
 /// `radians(in0) * 25.0 + 0.50` of a highp float
 /// (`operator.angle_and_trigonometry.radians.highp_float_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn radians_highp_float() {
     mali_ref::assert_matches("deqp_vscprod_radians_highp_float");
 }

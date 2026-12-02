@@ -79,18 +79,18 @@ fn gm2_cprod_2_stops_at_its_next_family() {
 
 /// The fold's guards: a shader with a tree Mesa computes at 16 bits beside
 /// the product (rnd_expr24: Mesa's mediump products are fp16 pairs, which
-/// the fp32 walk behind the fold does not make), a mediump product
-/// (degrees_mediump_vec3) and an invariant output's exact product
-/// (inv_loop0_mediump) keep the constant-product refusal.
+/// the fp32 walk behind the fold does not make) and the invariant outputs'
+/// exact products that no fp16 arm takes (inv_loop3_lowp, inv_cse2_mediump)
+/// keep the constant-product refusal. degrees_mediump_vec3,
+/// inv_loop0_mediump and radians_highp_float are byte-equal since plan #387
+/// mali-train-5b (step VC1; tests/mali_deqp_vscprod.rs).
 #[test]
 fn the_guarded_shapes_stay_refused() {
     let text = "a constant product in a shape Mesa's algebraic rules move or fold";
     let moved: Vec<String> = [
         "deqp_vscprod_rnd_expr24",
-        "deqp_vscprod_degrees_mediump_vec3",
-        "deqp_vscprod_inv_loop0_mediump",
-        "deqp_vscprod_radians_highp_float",
-        "deqp_constprod_constchain_degrees_vs",
+        "deqp_vscprod_inv_loop3_lowp",
+        "deqp_vscprod_inv_cse2_mediump",
         "deqp_constprod_constchain_loop_vs",
     ]
     .iter()
