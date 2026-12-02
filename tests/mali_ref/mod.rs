@@ -603,6 +603,8 @@ pub const STRUCT_VALUES: &[&str] = &[
     "deqp_structmember_uniform_struct",
     "deqp_structmember_uniform_struct_partial",
     "deqp_structmember_uniform_struct_partial_vec4",
+    "deqp_vsuniarr2_struct_mat4_arr",
+    "deqp_vsuniarr2_struct_vec3_mat2",
 ];
 
 /// Dwords of one element of an array row of GL type `ty` (the front end's
