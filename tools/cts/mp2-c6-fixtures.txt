@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # mp2-c6-fixtures.txt: the benign hits of acceptance c6/c8 of plan #405
 # (STM32MP257F-DK P9), read by tools/cts/mp2-c6-hits.sh.
 #
