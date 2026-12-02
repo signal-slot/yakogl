@@ -164,7 +164,16 @@ unsafe extern "C" fn p_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut
 
 unsafe extern "C" fn p_gpu_free(mem: *mut OsalGpuMem) -> i32 {
     // SAFETY: the library passes a live allocation record.
-    let gpu = unsafe { (*mem).gpu } as u32;
+    let (gpu, empty) = unsafe { ((*mem).gpu as u32, (*mem).impl_.is_null()) };
+    /* An empty record is no allocation and its free is 0, as
+     * src/osal/zephyr_v3d71.c's z_gpu_free: table71's shutdown frees every
+     * arena, the ones it never took among them. A refusal here was logged
+     * once per process ("osal: a free of 0 bytes was refused"), so a test
+     * that reads the log for "refused" passed or failed with the runner:
+     * one process per test (nextest) or one per binary (libtest). */
+    if empty {
+        return 0;
+    }
     world(|w| match w.allocs.iter_mut().find(|a| a.0 == gpu && !a.2) {
         Some(a) => {
             a.2 = true;
