@@ -15,9 +15,25 @@
 
 #![cfg(feature = "gpu-vivante")]
 
-use yakogl::vivante::backend::{line_width_range_of, programmed_line_width, LINE_WIDTH_RANGE, NON_POWER_OF_TWO};
+use yakogl::vivante::backend::{
+    line_width_range_of, programmed_line_width, LINE_WIDTH_RANGE, NON_POWER_OF_TWO, READS_LANE_Z_LITERALS,
+};
 use yakogl::vivante::profile::{self, GC7000UL_IMX8MP, GCNANOULTRA31_VIP2_ST, PROFILES};
 use yakogl::vivante::{regs, state};
+
+/// The lane-z literal fault (docs/notes/stm32mp257f-dk-p9.md, "Cause of the
+/// DK-only failures", not yet board-confirmed): the i.MX8MP's row reads f20
+/// float literals right, the ST row does not, and the built part's flag is
+/// ACTIVE's (false with `vivante-st`, so the online compile puts every float
+/// literal in the constant file; src/shaderc/online/select.rs
+/// `lane_z_literal_tests`).
+#[test]
+fn the_lane_z_literal_flag_is_each_rows_and_actives() {
+    assert!(std::hint::black_box(GC7000UL_IMX8MP.reads_lane_z_literals));
+    assert!(!std::hint::black_box(GCNANOULTRA31_VIP2_ST.reads_lane_z_literals));
+    assert_eq!(READS_LANE_Z_LITERALS, profile::ACTIVE.reads_lane_z_literals);
+    assert_eq!(READS_LANE_Z_LITERALS, !cfg!(feature = "vivante-st"));
+}
 
 #[test]
 fn each_profile_gives_its_own_line_width_range() {

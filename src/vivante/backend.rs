@@ -1342,6 +1342,14 @@ pub const DRAWS_WITHOUT_COLOUR: bool = true;
 /// ([`super::profile::ACTIVE`]); the ST part's row sets it too.
 pub const NON_POWER_OF_TWO: bool = super::profile::ACTIVE.non_power_of_two;
 
+/// Whether the built part reads f20 float literals in instruction sources
+/// right ([`super::profile::ChipProfile::reads_lane_z_literals`]): true on
+/// the i.MX8MP's GC7000UL, false on the STM32MP257F (`vivante-st`). The
+/// online compile takes it as its default
+/// (`shaderc::online::select::SelectOptions::BUILT`); false puts every float
+/// literal in the constant file.
+pub const READS_LANE_Z_LITERALS: bool = super::profile::ACTIVE.reads_lane_z_literals;
+
 /// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
 pub const fn line_width_range_of(p: &super::profile::ChipProfile) -> [f32; 2] {
     p.line_width_range
