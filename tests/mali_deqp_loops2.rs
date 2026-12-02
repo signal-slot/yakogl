@@ -88,7 +88,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_idx_mat4_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_tmp_float_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_tmp_vec4_cd", LOOP_MEDIUMP),
-    ("fs_idx_uni_float", "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,"),
     ("fs_idx_uni_vec4", "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,"),
     ("fs_idx_var_vec4_sd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_vec_direct_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
@@ -223,10 +222,14 @@ const COMPILED: &[(&str, bool)] = &[
 /// (nir_fs.rs `read_trips`; docs/notes/mali-deqp-loops.md section 15). No
 /// loop is left, so no cap. `fs_idx_mat4_sd` of that shape is in
 /// [`COMPILED`] (`false`): its swizzled vector products (`coords.yzwx *
-/// 0.5`) pair other lanes than Mesa's.
+/// 0.5`) pair other lanes than Mesa's. `fs_idx_uni_float` is that shape
+/// over a mediump uniform float array (plan #377 `lower-uniarr-dynloop`,
+/// nir_fs.rs `uniform_read_by_counter`; docs/notes/mali-deqp-uniarray.md
+/// section 15): the pass past the end reads the fp16 NaN, as a local's.
 const MATCHED: &[&str] = &[
     "fs_idx_tmp_float_dldl",
     "fs_idx_tmp_vec4_sd",
+    "fs_idx_uni_float",
     "vs_do_con_nested",
     "vs_do_con_nested_sequence",
     "vs_do_con_nested_tricky_dataflow_2",

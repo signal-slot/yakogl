@@ -613,7 +613,8 @@ NotSupported on the board. It has two sub-shapes.
     same in the VS kept-loop path (nir.rs).
   - References still to make: FS vec2 and the four VS loop pairs.
   - This was left as too large for this item (see the handoff of
-    lower-uniarr-dynidx).
+    lower-uniarr-dynidx). The fragment float case is lowered now
+    (section 15).
 
 ## 14. Mediump struct members paired by load pieces (lower-vsuniarr2-struct)
 
@@ -670,6 +671,54 @@ boolean value), `mat2_struct` and `bvec3_part` (a gl_FragColor lane), and
 
 Not done: the zero-constant `fabs` vectorization the spike tried
 (`deqp_unitype_vsapi_struct`) is still out.
+
+## 15. `runtime_index` sub-shape B, dynamic loop reads (lower-uniarr-dynloop)
+
+spike-uniarr-dynloop found the rule; this item lands it. HOST-ONLY: the
+bytes were compared with the Mesa 26.2.1 drm-shim reference. No board ran
+it.
+
+- **The rule** (nir_fs.rs). `array_trips(read = true)`, so `read_trips`,
+  now returns a uniform array's length when the loop body reads one
+  component of it (`LoadUniformIdx`, `comps == 1`) at the loop's counter
+  (`uniform_read_by_counter`). Mesa's `find_array_access_via_induction`
+  takes the uniform's deref as it takes a local array's. So the loop is
+  unrolled by the length as `deqp_loops2_fs_idx_tmp_float_dldl` is: each
+  pass behind its `ICMP_OR.s32.lt` against `ui_four`, and one pass past
+  the end. Each pass's read is the constant-index read (the fold at the
+  `LoadUniformIdx` arm of `walk_nodes`).
+- **The pass past the end.** `reads_array` counts a `LoadUniformIdx` as an
+  array read, so `past_end_lanes` gives the fp16 NaN (`PAST_END_NAN`) for
+  the lanes that pass stores, as for a local array. The constant-index
+  fold still clamps the index 4 to 3, but that read is never used: the
+  lanes are overwritten.
+- **Uniform speculation.** `Fs::uni_read16` (a mediump shader whose
+  `read_trips` loop reads a uniform array) turns off uniform reads in the
+  front end's `peephole_select` call (`PEEPHOLE_LIMIT_GL`). Each pass's
+  guard then stays a branch until bifrost's call, as in Mesa's ladder.
+  The flag covers the whole shader. That fits the dEQP shapes measured,
+  but a shader that also holds other small `if`s reading uniforms would
+  see them kept as branches. No pin moved.
+
+Byte-equal now: `deqp_loops2_fs_idx_uni_float`
+(`float_dynamic_loop_read_fragment`), in `tests/mali_deqp_loops2.rs`
+`MATCHED`. No glmark2 verdict moves: `mali_glmark2_corpus` was run on the
+69-shader corpus with `MALI_GLMARK2_WRITE=1`, and the fixture stayed
+byte-identical. `--lib shaderc::online::mali` passes.
+
+Still refused, with their pins unchanged (`a uniform read at a run-time
+index other than ...`):
+
+- `vec4_dynamic_loop_read_fragment`: `deqp_loops2_fs_idx_uni_vec4`.
+- `vec3_dynamic_loop_read_fragment`: `deqp_idxloc_fs_uni_vec3`.
+- `vec2_dynamic_loop_read_fragment`: it has no reference yet.
+
+A vector element is not taken by `uniform_read_by_counter`. Its passes need
+the pass-3 select rule (the spike's word), which is not lowered. The four
+vertex cases `{float,vec2,vec3,vec4}_dynamic_loop_read_vertex` are still
+refused (measured by spike-uniarr-dynloop on pair texts rebuilt from the
+existing references; this item did not measure them again). They need the same rule in the vertex walk's kept-loop path
+(nir.rs), and none of them has a reference yet.
 
 ## Open
 
