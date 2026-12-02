@@ -324,7 +324,11 @@ struct Region {
     words: Vec<u64>,
     work_reg_count: u8,
     preload: u64,
-    fau: Option<Vec<u32>>,
+    /// `None` for a whole list that is `null`; inside a list a `null`
+    /// word is `None`: pan_shc leaves the words the driver fills (the
+    /// viewport, the uniforms) unspecified, and they compare equal to
+    /// anything.
+    fau: Option<Vec<Option<u32>>>,
 }
 
 fn after<'a>(s: &'a str, key: &str) -> Option<&'a str> {
@@ -340,6 +344,23 @@ fn hex_array(s: &str) -> Option<Vec<u64>> {
     Some(s[1..end].split(',').filter_map(|x| u64::from_str_radix(x.trim().trim_matches('"'), 16).ok()).collect())
 }
 
+/// A `fau` list: a hex word is `Some`, a `null` entry `None`, so the list
+/// keeps its positions (a whole `null` list is `None`).
+pub fn fau_list(s: &str) -> Option<Vec<Option<u32>>> {
+    if s.starts_with("null") {
+        return None;
+    }
+    let end = s.find(']')?;
+    Some(
+        s[1..end]
+            .split(',')
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(|x| if x == "null" { None } else { u32::from_str_radix(x.trim_matches('"'), 16).ok() })
+            .collect(),
+    )
+}
+
 fn region(json: &str, name: &str) -> Option<Region> {
     let r = after(json, name)?;
     let end = r.find("\n  }").unwrap_or(r.len());
@@ -349,7 +370,7 @@ fn region(json: &str, name: &str) -> Option<Region> {
         words: hex_array(after(r, "words")?)?,
         work_reg_count: num("work_reg_count")?.parse().ok()?,
         preload: u64::from_str_radix(after(r, "preload")?.trim_matches('"').get(2..18)?, 16).ok()?,
-        fau: hex_array(after(r, "fau")?).map(|v| v.into_iter().map(|w| w as u32).collect()),
+        fau: fau_list(after(r, "fau")?),
     })
 }
 
@@ -678,8 +699,18 @@ fn facts(
         out.push(format!("{name}: preload ours {preload:#x}, reference {:#x}", r.preload));
     }
     let ours = fau_values(fau, uv);
-    if Some(&ours) != r.fau.as_ref() {
-        out.push(format!("{name}: FAU words ours {ours:08x?}, reference {:08x?}", r.fau));
+    let same = r.fau.as_ref().is_some_and(|t| {
+        /* pan_shc lists the words as they are (an odd count); ours is padded to an even one */
+        let pad = ours.len() == t.len() + 1 && t.len() % 2 == 1 && ours[t.len()] == 0;
+        (t.len() == ours.len() || pad) && t.iter().zip(&ours).all(|(t, o)| t.is_none_or(|t| t == *o))
+    });
+    if !same {
+        /* the reference as before ([w0, w1, ...], `null` for an unspecified word) */
+        let theirs = r.fau.as_ref().map(|t| {
+            let w: Vec<String> = t.iter().map(|w| w.map_or("null".into(), |w| format!("{w:08x}"))).collect();
+            format!("Some([{}])", w.join(", "))
+        });
+        out.push(format!("{name}: FAU words ours {ours:08x?}, reference {}", theirs.as_deref().unwrap_or("None")));
     }
 }
 
