@@ -464,6 +464,14 @@ fn csbgen_texture_descriptors_equal_the_hand_packed_ones() {
         let mut old = [0u32; TEX_DESC_DWORDS as usize];
         build_tex_desc(&mut new, &t, &mut wn);
         old_build_tex_desc(&mut old, &t, &mut wo);
+        /* A stacked 2D array's image meta dwords 4..6 (not packer words)
+         * now keep a native-array program's layer address on the image
+         * itself: layer size 0, the image's own base
+         * (tests/pvr_fbo_tex2darray_layers.rs). The reference above stays
+         * verbatim; its meta words are moved to that rule here. */
+        if t.type_ == GLES_TEXTYPE_2D_ARRAY {
+            (old[4], old[5], old[6]) = (0, t.base_gpu as u32, (t.base_gpu >> 32) as u32);
+        }
         assert_eq!(new, old, "{i}: format {} type {} {}x{}", t.format, t.type_, t.width, t.height);
     }
 }
