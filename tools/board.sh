@@ -390,6 +390,7 @@
 #                      the console; read when BOARD_UART's bridge is held or refused
 #                      (or unset): what it gains from the run's start is console.txt
 #   X2_CONSOLE_WAIT    x2: seconds a held bridge is retried (default 30)
+#   X2_SCP_TIMEOUT     x2: seconds each scp to the board may take (default 300)
 #   X2_STOP_APPS       x2: 1 stops the running containers for the run (above)
 #   X2_STOP_CONTAINERS x2: the same as X2_STOP_APPS (above)
 #   X2_TOOLS           x2: the directory of kexec_zephyr and snvs_lpgpr (default
@@ -1814,12 +1815,20 @@ lpgpr_clear() {
     got=$(lpgpr_words)
     [ "$got" = "$want" ] || die "SNVS LPGPR0..3 read back '$got', not '$want'"
 }
+# x2's copies to the board are bounded: scp under timeout (X2_SCP_TIMEOUT
+# seconds, default 300; KILL 10 s after TERM), with keepalives so a link that
+# stalls after the connect ends the copy instead of blocking it (SSH_OPTS has
+# ConnectTimeout and BatchMode only)
+X2_SCP_TIMEOUT=${X2_SCP_TIMEOUT:-300}
+[ "$BOARD" != x2 ] || case $X2_SCP_TIMEOUT in '' | *[!0-9]* | 0) echo "board.sh: X2_SCP_TIMEOUT='$X2_SCP_TIMEOUT': whole seconds, not 0" >&2; exit 2 ;; esac
+X2_SCP_ALIVE=(-o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 # x2_stage_tools TOOL...: the freestanding tools of driver/tools/kexec-zephyr into X2_DIR
 x2_stage_tools() {
     local t files=()
     for t in "$@"; do files+=("$X2_TOOLS/$t"); done
     b "mkdir -p $X2_DIR" || die "cannot create $X2_DIR on the board"
-    act scp -q "${SSH_OPTS[@]}" "${files[@]}" "$BOARD_HOST:$X2_DIR/" || die "scp of $* failed"
+    act timeout -k 10 "$X2_SCP_TIMEOUT" scp -q "${SSH_OPTS[@]}" "${X2_SCP_ALIVE[@]}" "${files[@]}" "$BOARD_HOST:$X2_DIR/" ||
+        die "scp of $* failed or did not end within X2_SCP_TIMEOUT=$X2_SCP_TIMEOUT s"
 }
 
 # ---- tryboot (pi4) ----------------------------------------------------------------
@@ -3186,7 +3195,8 @@ x2_stage_steps() {
     # 3. the tools and the record, 4. stage and read back
     x2_stage_tools kexec_zephyr snvs_lpgpr
     lpgpr_clear
-    act scp -q "${SSH_OPTS[@]}" "$IMG" "$BOARD_HOST:$X2_DIR/zephyr.bin" || die "scp failed"
+    act timeout -k 10 "$X2_SCP_TIMEOUT" scp -q "${SSH_OPTS[@]}" "${X2_SCP_ALIVE[@]}" "$IMG" "$BOARD_HOST:$X2_DIR/zephyr.bin" ||
+        die "scp of the image failed or did not end within X2_SCP_TIMEOUT=$X2_SCP_TIMEOUT s"
     bget rsha "sync; sha256sum $X2_DIR/zephyr.bin" "$IMG_SHA  zephyr.bin"
     [ "${rsha%% *}" = "$IMG_SHA" ] || die "the staged image reads back as '${rsha%% *}'"
     meta staged "$X2_DIR/zephyr.bin, read back equal"

@@ -93,6 +93,10 @@ grep -v '^#' "$FIX/console.txt" | while IFS= read -r line; do
     printf '%(%H:%M:%S)T %s\n' -1 "$line" >> "$rd/console.txt"
 done
 # the hold: wait for the screenshot when the test takes one
+# a board.sh that never ends (a blocking call), or one that leaves a child
+# holding its output behind (a console capture it did not stop)
+[ "${STUB_HANG-}" = "$nn" ] && exec -a x2p-selftest-hang sleep 600
+[ "${STUB_ORPHAN-}" = "$nn" ] && { (exec -a x2p-selftest-orphan sleep 600) & }
 if [ -n "${STUB_WAIT_PHOTO-}" ] && [ "${STUB_NO_HOLD-}" != "$nn" ]; then
     i=0; while [ $i -lt 50 ] && ! ls "$logdir"/../photos/"$(printf %02d "$nn")"-*.png > /dev/null 2>&1; do sleep 0.1; i=$((i + 1)); done
 else
@@ -170,7 +174,7 @@ is "list: labels are gmNN-<record check slug()>" "$want" "$labels"
 out=$(ZEPHYR_WS=$T/ws GLMARK2_SRC=$T/glmark2 x2p --dry-run build "$T/img" 2>&1); rc=$?
 rc_is "dry-run build: exit 0" 0 $rc
 is "dry-run build: 33 west lines" 33 "$(grep -c '^west build ' <<< "$out")"
-is "dry-run build: nothing built or created" "" "$(ls "$T" | grep -x img)"
+is "dry-run build: nothing built or created" "no" "$([ -e "$T/img" ] && echo yes || echo no)"
 is "dry-run build: west not called" 0 "$(grep -c west-argv-begin "$STUB_LOG")"
 check "dry-run build: board and label build dir" "-b armadillo_x2/mimx8ml8/a53 -d $T/img/build-gm01-build-use-vbo-false " "$out"
 absent "dry-run build: no build dir named after a scene" "build/[" "$out"
@@ -214,9 +218,10 @@ git -C "$R" checkout -q -- .
 out=$(ZEPHYR_WS=$T/ws GLMARK2_SRC=$T/glmark2 x2p build "$T/img" 2>&1); rc=$?
 rc_is "build: exit 0" 0 $rc
 is "build: 33 sha256 lines" 33 "$(grep -cE '^gm[0-9]{2}-[a-z0-9-]+ sha256=[0-9a-f]{64} commit='"${MAIN:0:8}"'$' <<< "$out")"
-is "build: only commit and the 33 label dirs remain" "34" "$(ls "$T/img" | wc -l)"
+is "build: only commit, steps.log and the 33 label dirs remain" "35" "$(ls "$T/img" | wc -l)"
+is "build: the step log has 33 west steps ok" 33 "$(grep -cE '^[0-9TZ:-]{20} step build-gm[0-9]{2}-[a-z0-9-]+ ok$' "$T/img/steps.log")"
 is "build: each label dir holds zephyr.bin and zephyr.bin.sha256 only" "zephyr.bin zephyr.bin.sha256" \
-    "$(ls "$T/img"/*/ | grep -v '^$' | grep -v ':$' | sort -u | paste -sd' ')"
+    "$(for f in "$T/img"/*/*; do basename "$f"; done | sort -u | paste -sd' ')"
 is "build: commit file" "$MAIN" "$(cat "$T/img/commit")"
 is "build: sha256 files verify" 33 "$(for d in "$T"/img/gm*/; do (cd "$d" && sha256sum -c --status zephyr.bin.sha256 && echo ok); done | grep -c ok)"
 # the words west got for gm13: the escaped kernel reaches .config whole
@@ -325,7 +330,105 @@ out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_RC_SCENE=2 STUB_RC=5 x2p run "$T/img" 
 rc_is "run: board.sh rc 5 stops the session (exit 5)" 5 $rc
 is "run: no scene after it" 2 "$(grep -c . "$(ls -d "$T"/rec3/*-eye-*)/scenes.txt")"
 
-# ---- 7. the script itself -----------------------------------------------------------
+# ---- 7. the bounds: every blocking step times out, is named, and leaves nothing --
+leftovers() { ps -eo args= | grep -cE '^x2p-selftest-(hang|orphan|ssh|shot|west)' ; }
+steplines() { cat "$(ls -d "$1"/*-eye-* | head -1)/steps.log"; }
+STEPRE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z step [a-z0-9-]+ (start|ok|timeout|fail)( .*)?$'
+
+# the real board.sh with an ssh that never returns: its first board call blocks
+FK=$T/fake
+mkdir -p "$FK/bin" "$FK/tools" "$FK/img/gm01-build-use-vbo-false" "$FK/rec"
+printf '#!/bin/bash\nexec -a x2p-selftest-ssh sleep 600\n' > "$FK/bin/ssh"
+cp "$FK/bin/ssh" "$FK/bin/scp"
+printf '#!/bin/bash\nexit 1\n' > "$FK/bin/ping"
+printf '#!/bin/sh\nexit 0\n' > "$FK/tools/kexec_zephyr"
+cp "$FK/tools/kexec_zephyr" "$FK/tools/snvs_lpgpr"
+chmod +x "$FK/bin/"* "$FK/tools/"*
+# an image board.sh's own checks accept: an AArch64 Image header, its size, the marker
+python3 -I -c 'import struct, sys
+h = bytearray(64); h[16:24] = struct.pack("<Q", 4096); h[56:60] = b"ARM\x64"
+open(sys.argv[1], "wb").write(bytes(h) + b"image gc_wdog_arm: armed\n")' "$FK/img/gm01-build-use-vbo-false/zephyr.bin"
+(cd "$FK/img/gm01-build-use-vbo-false" && sha256sum zephyr.bin > zephyr.bin.sha256)
+echo "$MAIN" > "$FK/img/commit"
+t0=$(date +%s)
+out=$(PATH="$FK/bin:$PATH" X2P_BOARD_SH="$REAL/tools/board.sh" BOARD_HOST=root@board.invalid BOARD_UART=localhost:9 \
+    X2_CONSOLE_WAIT=0 X2_TOOLS="$FK/tools" BOARD_LOCK="$FK/lock" X2P_T_SCENE=6 x2p run "$FK/img" "$FK/rec" 1 2>&1); rc=$?
+dt=$(($(date +%s) - t0))
+rc_is "hanging ssh: the run ends with exit 6" 6 $rc
+if [ "$dt" -le 40 ]; then ok "hanging ssh: ended in ${dt} s (bound 6 s + 20 s KILL grace)"; else bad "hanging ssh: took ${dt} s"; fi
+check "hanging ssh: the step log names the step" "step board-gm01-build-use-vbo-false timeout after 6 s" "$(steplines "$FK/rec")"
+check "hanging ssh: and the run" "step run timeout at step board-gm01-build-use-vbo-false" "$(steplines "$FK/rec")"
+check "hanging ssh: the message names the step" "step board-gm01-build-use-vbo-false timed out" "$out"
+is "hanging ssh: every step-log line is '<UTC time> step <name> <state>'" 0 "$(steplines "$FK/rec" | grep -cvE "$STEPRE")"
+check "hanging ssh: printed too" "step board-gm01-build-use-vbo-false start (<= 6 s)" "$out"
+sleep 1
+is "hanging ssh: no stub ssh left (board.sh's nested timeouts went with its session)" 0 "$(leftovers)"
+
+# a board.sh that never ends
+rm -rf "$T/rec4"; mkdir -p "$T/rec4"
+t0=$(date +%s)
+out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_HANG=2 X2P_T_SCENE=3 x2p run "$T/img" "$T/rec4" 1 2 3 2>&1); rc=$?
+dt=$(($(date +%s) - t0))
+rc_is "hanging board.sh: exit 6" 6 $rc
+if [ "$dt" -le 30 ]; then ok "hanging board.sh: ended in ${dt} s"; else bad "hanging board.sh: took ${dt} s"; fi
+check "hanging board.sh: step timeout" "step board-gm02-build-use-vbo-true timeout after 3 s" "$(steplines "$T/rec4")"
+is "hanging board.sh: scene 1 done, scene 2 timed out, no scene 3" "rc=0 rc=timeout" \
+    "$(grep -o 'rc=[a-z0-9]*' "$(ls -d "$T"/rec4/*-eye-*)/scenes.txt" | paste -sd' ')"
+sleep 1
+is "hanging board.sh: nothing left" 0 "$(leftovers)"
+
+# a board.sh that ends but leaves a child holding its output (the old script's
+# wait for tee never returned)
+rm -rf "$T/rec5"; mkdir -p "$T/rec5"
+t0=$(date +%s)
+out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_ORPHAN=1 x2p run "$T/img" "$T/rec5" 1 2>&1); rc=$?
+dt=$(($(date +%s) - t0))
+rc_is "orphaned child: the run still ends (exit 0)" 0 $rc
+if [ "$dt" -le 20 ]; then ok "orphaned child: ended in ${dt} s"; else bad "orphaned child: took ${dt} s"; fi
+check "orphaned child: the drain step says so" "step drain-gm01-build-use-vbo-false ok (1 process(es) of board.sh's session were left" "$(steplines "$T/rec5")"
+sleep 1
+is "orphaned child: nothing left" 0 "$(leftovers)"
+
+# a screenshot command that never returns stops the session after its scene
+printf '#!/bin/bash\nexec -a x2p-selftest-shot sleep 600\n' > "$S/shot-hang"
+chmod +x "$S/shot-hang"
+rm -rf "$T/rec6"; mkdir -p "$T/rec6"
+out=$(BOARD_UART=stub X2_SHOT_CMD="$S/shot-hang" X2P_T_SHOT=2 x2p run "$T/img" "$T/rec6" 1 2 2>&1); rc=$?
+rc_is "hanging shot command: exit 6" 6 $rc
+check "hanging shot command: step shot-01 timeout" "step shot-01 timeout after 2 s" "$(steplines "$T/rec6")"
+check "hanging shot command: scene line" "01 gm01-build-use-vbo-false rc=0 holding=yes shot=timeout" "$(cat "$(ls -d "$T"/rec6/*-eye-*)/scenes.txt")"
+is "hanging shot command: no second scene" 1 "$(grep -c . "$(ls -d "$T"/rec6/*-eye-*)/scenes.txt")"
+sleep 1
+is "hanging shot command: nothing left" 0 "$(leftovers)"
+
+# the wall: a step that would outlast it is cut to it, then exit 7
+rm -rf "$T/rec7"; mkdir -p "$T/rec7"
+t0=$(date +%s)
+out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_HANG=1 X2P_WALL_S=3 x2p run "$T/img" "$T/rec7" 1 2>&1); rc=$?
+dt=$(($(date +%s) - t0))
+rc_is "wall limit: exit 7" 7 $rc
+if [ "$dt" -le 30 ]; then ok "wall limit: ended in ${dt} s"; else bad "wall limit: took ${dt} s"; fi
+check "wall limit: the scene's step is cut to the wall" "step board-gm01-build-use-vbo-false start (<= 3 s)" "$(steplines "$T/rec7")"
+check "wall limit: step wall timeout" "step wall timeout after 3 s (X2P_WALL_S), at step board-gm01-build-use-vbo-false" "$(steplines "$T/rec7")"
+out=$(x2p --wall-minutes 0 list 2>&1); rc=$?
+rc_is "--wall-minutes 0 is refused (exit 2)" 2 $rc
+out=$(x2p --wall-minutes x list 2>&1); rc=$?
+rc_is "--wall-minutes x is refused (exit 2)" 2 $rc
+out=$(X2P_T_SCENE=-1 x2p list 2>&1); rc=$?
+rc_is "a step bound that is not whole seconds is refused (exit 2)" 2 $rc
+
+# a west that never returns
+printf '#!/bin/bash\nexec -a x2p-selftest-west sleep 600\n' > "$S/west-hang"
+chmod +x "$S/west-hang"
+out=$(ZEPHYR_WS=$T/ws GLMARK2_SRC=$T/glmark2 X2P_WEST=$S/west-hang X2P_T_BUILD=2 x2p build "$T/img5" 1 2 2>&1); rc=$?
+rc_is "hanging west: exit 6" 6 $rc
+check "hanging west: step build timeout" "step build-gm01-build-use-vbo-false timeout after 2 s" "$(cat "$T/img5/steps.log")"
+check "hanging west: the message names the step" "step build-gm01-build-use-vbo-false timed out" "$out"
+absent "hanging west: no second build" "build-gm02" "$(cat "$T/img5/steps.log")"
+sleep 1
+is "hanging west: nothing left" 0 "$(leftovers)"
+
+# ---- 8. the script itself -----------------------------------------------------------
 bash -n "$SCRIPT" && ok "bash -n" || bad "bash -n"
 if command -v shellcheck > /dev/null; then
     shellcheck -S warning "$SCRIPT" > "$T/sc.txt" 2>&1 && ok "shellcheck -S warning" || bad "shellcheck: $(head -5 "$T/sc.txt")"
