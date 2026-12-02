@@ -100,15 +100,17 @@ it is exactly one of the values above (an integer one with its mask bits
 
 ### 2.2 The mixed key: bit layout
 
-| bits | [26:31] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
-|---|---|---|---|---|---|---|
-| holds | 0 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
+| bits | [31] | [26:30] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
+|---|---|---|---|---|---|---|---|
+| holds | 0 | slot 3 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
 
 - [0:9]: zero.
 - [10:14], [15:19], [20:24]: draw buffer 0, 1, 2, a 5-bit **slot code**
   each (slot `i` at `10 + 5 * i`).
 - [25]: the tag, set (`SHC_BLEND_KEY_MIXED_TAG`).
-- [26:31]: zero.
+- [26:30]: draw buffer 3's slot code (`shc_mixed_slot_shift(3)`), zero for
+  a list of two or three. Added by plan #325 item mrt4-key; see section 2.6.
+- [31]: zero.
 
 Slot code, from the per-target key `t`:
 
@@ -131,10 +133,11 @@ A mixed key is **canonical**: the decoder accepts a key only when the
 constructor would build it from the list it decodes to. The conditions
 (all of them):
 
-1. [0:9] and [26:31] are zero and [25] is set;
+1. [0:9] and [31] are zero and [25] is set;
 2. every slot decodes (no invalid or reserved code), and the slots that are
    present are dense from slot 0 (no `0x00` before a non-zero code);
-3. two or three slots are present;
+3. two, three or four slots are present (four only within the pixel's
+   four output registers, section 2.6);
 4. at least one is an integer layout, and they are not all the **same**
    integer layout (one layout everywhere keeps today's
    `shc_blend_key_int_rt` key, section 2.4);
@@ -178,7 +181,7 @@ differs from a mixed key in a bit the mixed key fixes:
   mixed key has [5:9] zero. Its [10:25] are zero too, so its bit 25 is
   clear.
 - **`SHC_BLEND_KEY_SRGB_ENCODED`** (`0xA000_0000`, `mod.rs:164`): bit 25
-  clear, [29:31] set. A mixed key has bit 25 set and [26:31] zero.
+  clear, [29:31] set. A mixed key has bit 25 set (and [31] zero).
 - **0** (no variant): bit 25 clear.
 
 The V3D, GC7000 and Mali build no blend key at all (`fixed_function_blend`,
@@ -260,7 +263,28 @@ goes through the items above. `const fn` because the GL core's tests
 and the back end compare constants; the bodies need only loops and
 matches.
 
-### 2.6 Four draw buffers: the mixed key past three targets (RC14; key built, draw not wired)
+### 2.6 Four draw buffers: the mixed key past three targets (RC14)
+
+**As built (plan #325 item mrt4-key).** The fourth slot went into the
+32-bit key at [26:30] rather than into the 64-bit multi key designed
+below. The objection below, that "[26:31] must stay zero for the tag
+argument", does not hold. Section 2.3 tells a mixed key apart by [0:9]
+clear and bit 25 set. A blend key's [0:4] is a blend factor (never 0), an
+integer target's [5:6] is its channel count (never 0), and
+`SHC_BLEND_KEY_SRGB_ENCODED` has bit 25 clear. Nothing reads [26:31] of a
+mixed key: the compiler takes a mixed key before it decodes a blend
+(`chain::build_fragment_for`), and the back end, the GL core's variant
+cache and the online cache compare whole keys. `tests/mixed_key_no_collision.rs`
+and the bit-flip sweep of `tests/pvr_mixed_key_spec.rs` pin this. The key
+therefore stays a `u32`: no `blend_key_hi`, no `u64` `blend_variant` and no
+ABI change. `SHC_MIXED_MAX_TARGETS` is 4, and a three-target key keeps its
+value. A four-target list has a layout, and so a key, only within the
+pixel's four output registers (`spill_has_program`: no four-target spill
+yet). One past them is still refused by name (`REFUSE_FOUR_REGISTERS`)
+until the budget lift (inv-mrt4-budget step 4). The 64-bit multi key below
+stays the design for blended or masked draws of several targets
+(`docs/notes/pvr-blend-multi.md`). Host test: `tests/es3_pvr_mrt4_mixed.rs`.
+The text below is the earlier design, kept for that half.
 
 State on the integration tip: the 64-bit multi key and its decoder exist
 (`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/target_key.rs:325,347`,
