@@ -2734,6 +2734,15 @@ step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" --test es3_msaa_v3d
 step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
+# GC7000UL 4x FBOs at the dEQP sizes (119x131, 40x40) and corner sizes,
+# resolved into a guarded single-sample FBO (gc-msaa-pad's padded RS window).
+# The file has only an msaa-fbo variant (without it, it compiles to nothing).
+# A change of the GC's 4x FBO code (src/vivante/msaa_fbo.rs, vivante scope)
+# reaches it as well; src/msaa_hw/gc.rs reaches every row.
+scope v3d vivante
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc_pad.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_pad
+scope v3d
 step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_mali.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali
 # The `color-buffer-float` feature builds with each GPU's host
