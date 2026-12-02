@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of check-gles3-results.py: one passing section, failing ones, and
-# today's RESULTS.md (which must fail naming the 31-image text).
+# a fixture holding the retired 31-image text (reads no live document).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-results.py"
@@ -85,12 +85,12 @@ rc=0
 out=$(python3 -I "$chk" "$tmp/img.md" --tree "$tmp/tree.txt" --mustpass "$tmp/mustpass.txt" --images 46 2>&1) || rc=$?
 [ "$rc" = 0 ] || fail "--images 46 with positional path: exit $rc: $out"
 
-# today's RESULTS.md: while it holds the old record it must fail with both messages.
-if grep -q '31-image table' "$here/RESULTS.md"; then
-  rc=0
-  out=$(python3 -I "$chk" --results "$here/RESULTS.md" 2>&1) || rc=$?
-  [ "$rc" = 1 ] || fail "RESULTS.md: exit $rc, want 1"
-  echo "$out" | grep -q 'stale "31 images"' || fail "RESULTS.md: stale text not named"
-  echo "$out" | grep -q 'images, am62p-gles3-tree.txt has' || fail "RESULTS.md: image count not named"
-fi
+# a RESULTS.md-shaped fixture that still holds the retired 31-image table (the checker's own row checks the
+# live RESULTS.md): it must fail with both messages, against the synthetic 3-image tree.
+rc=0
+out=$(python3 -I "$chk" --results "$here/testdata/check-gles3-results/results-retired-31-image.md" \
+  --tree "$tmp/tree.txt" --mustpass "$tmp/mustpass.txt" 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "retired-table fixture: exit $rc, want 1"
+echo "$out" | grep -q 'stale "31 images"' || fail "retired-table fixture: stale text not named"
+echo "$out" | grep -q 'images, am62p-gles3-tree.txt has' || fail "retired-table fixture: image count not named"
 echo "check-gles3-results-selftest: ok"

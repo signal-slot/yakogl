@@ -5,8 +5,9 @@
 #
 #   sh tools/cts/imx8mp-gles3-e2e-selftest.sh
 #
-# Copies the files the tools read (tools/cts/imx8mp-*, check-imx8mp-gles3-tree.py, gles3-mustpass.txt,
-# RESULTS.md, STATUS.md, docs/es3, docs/es3-cts-failures.md, ROADMAP.md and the three real 9bc82915 slices)
+# Copies the tool scripts (tools/cts/imx8mp-*.py|.sh, check-imx8mp-gles3-tree.py) and the frozen data they read
+# (tools/cts/testdata/imx8mp-gles3-e2e/: mustpass list gzipped, tree tables, RESULTS.md, STATUS.md, ROADMAP.md,
+# docs/es3-cts-failures.md, the i.MX8MP docs and the three real 9bc82915 slices; no live document is read)
 # into a git-free scratch tree under $TMPDIR, adds the 12 synthetic slices and the synthetic ES 2.0 record
 # (imx8mp-gles3-synth.py), then runs merge.py --check, regenerates the not-pass list in the scratch docs,
 # report.py --date 2026-11-14, redact.py --check, es2-regress.py and acceptance.sh --date 2026-11-14.
@@ -14,24 +15,21 @@
 set -u
 : "${TMPDIR:?set TMPDIR to a directory (the scratch tree is never written to /tmp)}"
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
 T=$(mktemp -d "$TMPDIR/imx8mp-e2e.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 fails=0
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 py() { python3 -I "$@"; }
 
-mkdir -p "$T/tools/cts/log" "$T/docs" || exit 2
-cd "$ROOT" || exit 2
-for f in tools/cts/imx8mp-* tools/cts/check-imx8mp-gles3-tree.py tools/cts/gles3-mustpass.txt \
-	tools/cts/RESULTS.md tools/cts/STATUS.md ROADMAP.md docs/es3-cts-failures.md; do
-	[ -f "$f" ] && { mkdir -p "$T/$(dirname "$f")"; cp "$f" "$T/$f"; }
+FIX="$HERE/testdata/imx8mp-gles3-e2e"
+mkdir -p "$T/tools/cts" || exit 2
+# the tools under test are the live scripts; every datum they read is the fixture's frozen copy
+for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/check-imx8mp-gles3-tree.py"; do
+	cp "$f" "$T/tools/cts/" || exit 2
 done
-cp -r docs/es3 "$T/docs/es3" || exit 2
-for d in tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13 tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34 \
-	tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows35-51; do
-	cp -r "$d" "$T/$d" || exit 2
-done
+cp -r "$FIX/." "$T/" || exit 2
+gzip -dc "$FIX/tools/cts/gles3-mustpass.txt.gz" >"$T/tools/cts/gles3-mustpass.txt" || exit 2
+rm -f "$T/tools/cts/gles3-mustpass.txt.gz"
 cd "$T" || exit 2
 py tools/cts/imx8mp-gles3-synth.py "$T" || { echo "FAIL synth"; exit 1; }
 C=tools/cts
@@ -53,6 +51,10 @@ py $C/imx8mp-gles3-redact.py --check $C/log/*-imx8mp-gles3-* $C/log/*-imx8mp-es2
 
 out=$(py $C/imx8mp-es2-regress.py $C/log/2026-11-imx8mp-es2-9bc82915 2>&1); echo "$out" | tail -1
 echo "$out" | grep -q '29/29 entries, 0 worse, 0 missing' || fail "es2-regress"
+
+# a broken campaign must fail: with one slice left out, merge --check names the entries without a record
+out=$(py $C/imx8mp-gles3-merge.py --check $(echo "$D" | sed 1d) 2>&1); rc=$?
+[ $rc -ne 0 ] && echo "$out" | grep -q 'no record' || fail "merge --check accepted a campaign with a slice missing (rc=$rc)"
 
 # p1 needs a git root with a base commit: the scratch tree is committed once
 git init -q "$T" >/dev/null 2>&1
