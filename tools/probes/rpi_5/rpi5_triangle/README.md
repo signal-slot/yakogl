@@ -179,6 +179,13 @@ change to the probe or the driver:
   boot_verdict=complete result=legacy:v3d_triangle_pass resets=0
   back_after=215s`
 
+Recorded in `tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr": both
+rows PASS, `v3d_triangle: PASS` 0 of 4096 px wrong, build `0c58c457`. With a
+leased console, the agent fills a file from the console and starts the run
+as `BOARD_CONSOLE_LOG=<console file> tools/board.sh pi5 run <zephyr.bin>
+<logdir outside the checkout> rpi5_triangle` (no UART opened; `tools/board.sh`
+header, "BOARD_CONSOLE_LOG").
+
 `get_throttled` read 0x0 before and after both. The console of the Mesa run
 after Zephyr's banner:
 
