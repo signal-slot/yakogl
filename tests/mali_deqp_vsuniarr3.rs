@@ -8,15 +8,14 @@
 //! mat3 element, or are struct members). The refusal is
 //! `MaliError::UniformArray`, in the vertex shader. The matched ones run
 //! ([`MATCHED`]); the rest are `#[ignore]`d. `refusals_pinned` runs now and
-//! holds each refusal's exact text, so a lowering must move its pin;
-//! `differences_pinned` fails once a [`DIFFERS`] one becomes byte-equal.
+//! holds each refusal's exact text, so a lowering must move its pin.
 //!
 //! Two sets. The first six are hand-made in dEQP's `uniform_api` style:
 //!
 //! | Reference | Declaration | Read | Verdict at the tip |
 //! |---|---|---|---|
 //! | `mat4_part` | `uniform mediump mat4 u_var[4]` | `u_var[1]` and `[3]` (mediump) | byte-equal |
-//! | `mat4_highp` | `uniform highp mat4 u_var[3]` | `u_var[1]` alone (highp) | refused: a uniform array |
+//! | `mat4_highp` | `uniform highp mat4 u_var[3]` | `u_var[1]` alone (highp) | byte-equal (since lower-vsuniarr3: its columns narrowed a pair of words at a time where `compare_mat4`'s mediump parameters take them) |
 //! | `mat4_col` | `uniform mediump mat4 u_var[3]` | one column, `u_var[2][1]` | byte-equal |
 //! | `mat2_part` | `uniform mediump mat2 u_var[4]` | `u_var[3]` alone | byte-equal |
 //! | `mat4_first` | `uniform mediump mat4 u_var[3]` and a `float` | `u_var[0]` and the float | byte-equal (since lower-uniarray-rest's `fmax` tree model) |
@@ -37,8 +36,8 @@
 //! | `r71_mat` | `random.71`, bool compare removed | `mediump mat4 u_var0[5]` at `[0]`, `[2]`, `[4]` | byte-equal |
 //! | `r75_mat` | `random.75`, five compares removed | `mediump mat4 u_var3[3]` at `[1]` | byte-equal |
 //! | `r99_mat` | `random.99`, bool compare removed | `mediump mat4 u_var2[3]` at `[0]`, `[2]` (zero constants) | byte-equal |
-//! | `r75_mix` | `random.75`, struct compare removed | `mat4 u_var2`, `mat4 u_var3[3]` at `[1]`, `vec4 u_var4[5]` at `[0]`, `[2]`, `[4]` | differs: FAU words 11-18 (ours zero, Mesa sixteen fp16 halves) |
-//! | `r99` | `random.99`, verbatim | `bool u_var0[1]` at `[0]`, `mediump mat4 u_var2[3]` at `[0]`, `[2]` | refused: back-end defect IrIndex |
+//! | `r75_mix` | `random.75`, struct compare removed | `mat4 u_var2`, `mat4 u_var3[3]` at `[1]`, `vec4 u_var4[5]` at `[0]`, `[2]`, `[4]` | byte-equal, compared with gl_ref.py's struct-member values (its draw set them) |
+//! | `r99` | `random.99`, verbatim | `bool u_var0[1]` at `[0]`, `mediump mat4 u_var2[3]` at `[0]`, `[2]` | byte-equal (since lower-vsuniarr3: the `iand` tree of the bool's `inot` and the compares, andtree.rs `Model::bool_neg`) |
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsuniarr3
@@ -46,26 +45,29 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix.
-const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 const FMA: &str = "a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
-/// The back-end defect of `r99`: a bool compare (a bool array element, or a
-/// plain bool) beside a mat4 compared to zero constants (an array element or a
-/// plain mat4). Without the bool compare it compiles (`r99_mat`).
-const IRINDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 
-/// The references the compiler makes byte-equal.
-const MATCHED: &[&str] = &["mat4_part", "mat4_col", "mat2_part", "mat4_first", "r71_mat", "r75_mat", "r99_mat"];
-
-/// The references that compile with other words than Mesa's. `r75_mix`:
-/// refused as "an integer or boolean value" at 7183f671, it compiles at
-/// b89554513 (and 65aabad17) with Mesa's instructions, but FAU words 11-18 of both vertex
-/// variants are zero where Mesa's hold sixteen fp16 halves (48.0 to 63.0, the
-/// probe values of a mediump mat4).
-const DIFFERS: &[&str] = &["r75_mix"];
+/// The references the compiler makes byte-equal. `mat4_highp` and `r99`
+/// since lower-vsuniarr3 (`mat4_highp` was refused as a uniform array,
+/// `r99` with the IrIndex defect: a bool compare beside a mat4 compared to
+/// zero constants). `r75_mix` is compared with the struct members' values
+/// gl_ref.py set (it was compared with zeros, so its FAU words 11-18, the
+/// mediump mat4 `u_var2`'s fp16 halves 48.0 to 63.0, differed).
+const MATCHED: &[&str] = &[
+    "mat4_part",
+    "mat4_highp",
+    "mat4_col",
+    "mat2_part",
+    "mat4_first",
+    "r71_mat",
+    "r75_mat",
+    "r99_mat",
+    "r75_mix",
+    "r99",
+];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("mat4_highp", UNIFORM_ARRAY), ("mat4_mul", FMA), ("r99", IRINDEX)];
+const REFUSED: &[(&str, &str)] = &[("mat4_mul", FMA)];
 
 #[test]
 fn refusals_pinned() {
@@ -78,13 +80,8 @@ fn refusals_pinned() {
         })
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .map(str::to_string)
-        .collect();
+    let mut listed: Vec<String> =
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsuniarr3_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -94,13 +91,15 @@ fn refusals_pinned() {
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_vsuniarr3_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
+/// [`mali_ref::assert_matches`] of a reference whose struct members
+/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
+/// members' values, not with zeros (`mali_ref::differences_members`; the
+/// reference is not in `mali_ref::STRUCT_VALUES`).
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
 /// `uniform mediump mat4 u_var[4]`: `u_var[1]` and `[3]` (mediump).
@@ -111,7 +110,6 @@ fn mat4_part() {
 
 /// `uniform highp mat4 u_var[3]`: `u_var[1]` alone (highp).
 #[test]
-#[ignore = "refused: a uniform array (plain matrix array)"]
 fn mat4_highp() {
     mali_ref::assert_matches("deqp_vsuniarr3_mat4_highp");
 }
@@ -162,17 +160,15 @@ fn r99_mat() {
 }
 
 /// `random.75` without its struct compare: a mat4, a mat4 array element and
-/// three vec4 array elements.
+/// three vec4 array elements; its draw set the unread struct's member.
 #[test]
-#[ignore = "differs: FAU words 11-18 of the vertex shader are zero (differences_pinned)"]
 fn r75_mix() {
-    mali_ref::assert_matches("deqp_vsuniarr3_r75_mix");
+    assert_matches_members("deqp_vsuniarr3_r75_mix");
 }
 
 /// `random.99` verbatim: a bool array element beside a zero-compared mat4
 /// array.
 #[test]
-#[ignore = "refused: back-end defect IrIndex (a bool compare beside a mat4 compared to zeros)"]
 fn r99() {
     mali_ref::assert_matches("deqp_vsuniarr3_r99");
 }

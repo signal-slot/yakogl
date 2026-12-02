@@ -48,6 +48,14 @@ pub enum Op {
     Bcsel,
     Iand,
     Fmax,
+    /// A boolean uniform word's leaf (`src[0]` the leaf's index): a
+    /// statement's `compare_bool(b, false)`, [`Model::bool_neg`].
+    BoolLeaf,
+    Inot,
+    Ior,
+    /// `f2fmp` of a 32-bit select of two constants (lower_precision's of
+    /// `b ? 1.0 : 0.0`): the 16-bit select of the constants' halves.
+    F2fmp,
     Out,
 }
 
@@ -79,6 +87,8 @@ pub struct Model<'s> {
     /// A per-instruction word the caller keeps (the back end's node of a
     /// result).
     pub tag: &'s mut [u32],
+    /// The program has a boolean word's factor ([`Model::bool_neg`]).
+    bools: bool,
 }
 
 /// An operand of a final `fmax`: a leaf or another `fmax`.
@@ -98,6 +108,7 @@ impl<'s> Model<'s> {
             len: 0,
             work: scratch.alloc_filled(MAX_WORK, 0u16).map_err(oom)?,
             tag: scratch.alloc_filled(MAX_INS, 0u32).map_err(oom)?,
+            bools: false,
         })
     }
 
@@ -105,6 +116,7 @@ impl<'s> Model<'s> {
     pub fn clear(&mut self) {
         self.n = 0;
         self.len = 0;
+        self.bools = false;
     }
 
     fn push(&mut self, op: Op, src: [u16; 3]) -> Result<u16, MaliError> {
@@ -140,6 +152,18 @@ impl<'s> Model<'s> {
         self.push(Op::B2f, [f, NONE, NONE])
     }
 
+    /// `b == false ? 1.0 : 0.0` of a boolean word `k` as the products
+    /// first meet it: `bcsel(inot(b), 1.0, 0.0)` (glsl_to_nir's `ieq(b,
+    /// false)` is `inot(b)`, :878), under lower_precision's `f2fmp`, which
+    /// the first run makes a new 16-bit select; the `f2fmp`.
+    pub fn bool_neg(&mut self, k: u16) -> Result<u16, MaliError> {
+        self.bools = true;
+        let l = self.push(Op::BoolLeaf, [k, NONE, NONE])?;
+        let n = self.push(Op::Inot, [l, NONE, NONE])?;
+        let b = self.push(Op::Bcsel, [n, ONE, ZERO])?;
+        self.push(Op::F2fmp, [b, NONE, NONE])
+    }
+
     /// The constant 1.0 a statement chain starts from.
     pub fn one(&self) -> u16 {
         ONE
@@ -161,7 +185,7 @@ impl<'s> Model<'s> {
     /// instruction).
     fn reads(&self, u: u16, id: u16) -> bool {
         let i = self.ins[u as usize];
-        i.op != Op::Leaf && i.src.contains(&id)
+        !matches!(i.op, Op::Leaf | Op::BoolLeaf) && i.src.contains(&id)
     }
 
     fn users(&self, id: u16) -> usize {
@@ -200,11 +224,20 @@ impl<'s> Model<'s> {
                             *s = new;
                         }
                     }
-                    if tail - head >= MAX_WORK {
-                        return Err(MaliError::IntValue);
+                    /* nir_search.c `add_uses_to_worklist` takes a user
+                     * whose automaton state moved: an `fcanonicalize`
+                     * matches whatever its source is, so it waits for the
+                     * next run. Only a chain with a boolean word's factor
+                     * is modelled so (deqp_vsuniarr3_r99); the others keep
+                     * the measured model (deqp_vsuniarr3_mat4_first's
+                     * joins differ with it) */
+                    if !(self.bools && self.ins[u as usize].op == Op::Fcanon) {
+                        if tail - head >= MAX_WORK {
+                            return Err(MaliError::IntValue);
+                        }
+                        self.work[tail % MAX_WORK] = u;
+                        tail += 1;
                     }
-                    self.work[tail % MAX_WORK] = u;
-                    tail += 1;
                 }
                 k += 1;
             }
@@ -245,22 +278,71 @@ impl<'s> Model<'s> {
                 }
                 Ok(None)
             }
+            /* in nir_opt_algebraic.py's order: :926, :928, :971, :980,
+             * :983, :2486, :2487, :2488, :2489, then :2067 and :2068 */
             Op::Bcsel => {
                 if self.is(s[1], Op::B2f) && s[2] == ZERO {
                     let b = src0(self, s[1]);
                     let i = self.insert(at, Op::Bcsel, [s[0], b, FALSE])?;
                     return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
                 }
+                if s[1] == ZERO && self.is(s[2], Op::B2f) {
+                    let b = src0(self, s[2]);
+                    let i = self.insert(at, Op::Bcsel, [s[0], FALSE, b])?;
+                    return Ok(Some(self.insert(at + 1, Op::B2f, [i, NONE, NONE])?));
+                }
+                if self.is(s[0], Op::Inot) {
+                    return Ok(Some(self.insert(at, Op::Bcsel, [src0(self, s[0]), s[2], s[1]])?));
+                }
                 if s[2] == FALSE {
                     return Ok(Some(self.insert(at, Op::Iand, [s[0], s[1], NONE])?));
                 }
-                if self.is(s[1], Op::Bcsel) && self.users(s[1]) == 1 && self.ins[s[1] as usize].src[2] == s[2] {
+                if s[1] == FALSE {
+                    let n = self.insert(at, Op::Inot, [s[0], NONE, NONE])?;
+                    return Ok(Some(self.insert(at + 1, Op::Iand, [n, s[2], NONE])?));
+                }
+                if self.is(s[1], Op::Bcsel) && self.users(s[1]) == 1 {
                     let inner = self.ins[s[1] as usize].src;
-                    let i = self.insert(at, Op::Iand, [s[0], inner[0], NONE])?;
-                    return Ok(Some(self.insert(at + 1, Op::Bcsel, [i, inner[1], s[2]])?));
+                    if inner[2] == s[2] {
+                        let i = self.insert(at, Op::Iand, [s[0], inner[0], NONE])?;
+                        return Ok(Some(self.insert(at + 1, Op::Bcsel, [i, inner[1], s[2]])?));
+                    }
+                    if inner[1] == s[2] {
+                        let n = self.insert(at, Op::Inot, [inner[0], NONE, NONE])?;
+                        let i = self.insert(at + 1, Op::Iand, [s[0], n, NONE])?;
+                        return Ok(Some(self.insert(at + 2, Op::Bcsel, [i, inner[2], s[2]])?));
+                    }
+                }
+                if self.is(s[2], Op::Bcsel) && self.users(s[2]) == 1 {
+                    let inner = self.ins[s[2] as usize].src;
+                    if inner[1] == s[1] {
+                        let o = self.insert(at, Op::Ior, [s[0], inner[0], NONE])?;
+                        return Ok(Some(self.insert(at + 1, Op::Bcsel, [o, s[1], inner[2]])?));
+                    }
+                    if inner[2] == s[1] {
+                        let n = self.insert(at, Op::Inot, [s[0], NONE, NONE])?;
+                        let i = self.insert(at + 1, Op::Iand, [inner[0], n, NONE])?;
+                        return Ok(Some(self.insert(at + 2, Op::Bcsel, [i, inner[1], s[1]])?));
+                    }
+                }
+                if s[1] == ONE && s[2] == ZERO {
+                    return Ok(Some(self.insert(at, Op::B2f, [s[0], NONE, NONE])?));
+                }
+                if s[1] == ZERO && s[2] == ONE {
+                    let n = self.insert(at, Op::Inot, [s[0], NONE, NONE])?;
+                    return Ok(Some(self.insert(at + 1, Op::B2f, [n, NONE, NONE])?));
                 }
                 Ok(None)
             }
+            /* `f2fmp(bcsel(a, #b, #c))` is `bcsel(a, f2fmp(b), f2fmp(c))`
+             * (nir_opt_algebraic.py's f2fmp rules for a select, then
+             * constant folding), a new select this run does not visit */
+            Op::F2fmp if self.is(s[0], Op::Bcsel) => {
+                let b = self.ins[s[0] as usize].src;
+                Ok(Some(self.insert(at, Op::Bcsel, b)?))
+            }
+            /* :1727 */
+            Op::Inot if self.is(s[0], Op::Inot) => Ok(Some(src0(self, s[0]))),
             Op::Iand => {
                 for (a, b) in [(0, 1), (1, 0)] {
                     let (x, y) = (s[a], s[b]);
@@ -338,6 +420,60 @@ impl<'s> Model<'s> {
         self.as_ref(self.ins[f as usize].src[0])
     }
 
+    /// The condition under the output's `b2f`, when the products did not
+    /// end as one `fmax` tree under one `flt` ([`Model::solve`]'s Err) but
+    /// as an `iand` tree whose leaves are such `flt`s and the `inot`s of
+    /// boolean words ([`Model::bool_neg`]): its instruction.
+    pub fn mask_root(&self) -> Option<u16> {
+        fn ok(m: &Model<'_>, v: u16) -> bool {
+            if konst(v) {
+                return false;
+            }
+            let i = m.ins[v as usize];
+            match i.op {
+                Op::Iand => ok(m, i.src[0]) && ok(m, i.src[1]),
+                Op::Flt => m.as_ref(i.src[0]).is_some(),
+                Op::Inot => m.is(i.src[0], Op::BoolLeaf),
+                _ => false,
+            }
+        }
+        let out = self.order[..self.len].iter().copied().find(|&i| self.ins[i as usize].op == Op::Out)?;
+        let b = self.ins[out as usize].src[0];
+        if !self.is(b, Op::B2f) {
+            return None;
+        }
+        let t = self.ins[b as usize].src[0];
+        ok(self, t).then_some(t)
+    }
+
+    /// The runs until none replaces anything, the condition left as
+    /// [`Model::mask_root`] reads it.
+    pub fn solve_mask(&mut self) -> Result<u16, MaliError> {
+        for _ in 0..32 {
+            if !self.run()? {
+                break;
+            }
+            self.dce();
+        }
+        self.mask_root().ok_or(MaliError::IntValue)
+    }
+
+    /// Instruction `id`.
+    pub fn ins(&self, id: u16) -> Ins {
+        self.ins[id as usize]
+    }
+
+    /// The `k`th instruction of the program in its order.
+    pub fn at(&self, k: usize) -> Option<(u16, Ins)> {
+        let id = *self.order[..self.len].get(k)?;
+        Some((id, self.ins[id as usize]))
+    }
+
+    /// An `fmax` tree's operand `v` as [`Model::items`] names it.
+    pub fn ref_of(&self, v: u16) -> Option<Ref> {
+        self.as_ref(v)
+    }
+
     /// The program's leaves and `fmax`es in their order: (instruction id,
     /// the item), an `fmax`'s two operands.
     pub fn items(&self) -> impl Iterator<Item = (u16, Ref, Option<(Ref, Ref)>)> + '_ {
@@ -346,5 +482,82 @@ impl<'s> Model<'s> {
             Ins { op: Op::Fmax, src } => Some((id, Ref::Max(id), Some((self.as_ref(src[0])?, self.as_ref(src[1])?)))),
             _ => None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The condition under `root` as a string: `f(..)` a `flt` of an
+    /// `fmax` tree, `m(a, b)` an `fmax`, `&(a, b)` an `iand`, `!b` a
+    /// word's `inot`, a number a leaf.
+    fn show(m: &Model<'_>, v: u16) -> std::string::String {
+        let i = m.ins(v);
+        match i.op {
+            Op::Leaf => std::format!("{}", i.src[0]),
+            Op::Fmax => std::format!("m({}, {})", show(m, i.src[0]), show(m, i.src[1])),
+            Op::Flt => std::format!("f({})", show(m, i.src[0])),
+            Op::Iand => std::format!("&({}, {})", show(m, i.src[0]), show(m, i.src[1])),
+            Op::Inot => std::format!("!{}", show(m, i.src[0])),
+            Op::BoolLeaf => std::format!("b{}", i.src[0]),
+            op => std::format!("{op:?}"),
+        }
+    }
+
+    /// dEQP-GLES2 uniform_api.random.99's statement chain
+    /// (deqp_vsuniarr3_r99): `v *= compare_bool(b, false)`, then two
+    /// `compare_mat4`s, as Mesa 26.2.1 leaves it (its final NIR with
+    /// `NIR_DEBUG=print_vs`): `iand(iand(iand(flt(c3), inot(b)),
+    /// flt(fmax(c2, fmax(c0, c1)))), flt(fmax(fmax(d3, d2), fmax(d0,
+    /// d1))))`, each column `fmax(fmax(w, z), fmax(x, y))`.
+    #[test]
+    fn a_bool_factor_joins_the_first_matrix_last_column_first() {
+        let mut buf = std::vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut m = Model::new(&arena).unwrap();
+        let mut leaf = 0u16;
+        let mut mat = |m: &mut Model<'_>| {
+            let mut cols = [0u16; 4];
+            for c in &mut cols {
+                let mut l = [0u16; 4];
+                for x in &mut l {
+                    *x = m.leaf(leaf).unwrap();
+                    leaf += 1;
+                }
+                let mut v = l[0];
+                for &f in &l[1..] {
+                    v = m.fmul(v, f).unwrap();
+                }
+                *c = v;
+            }
+            let mut v = cols[0];
+            for &f in &cols[1..] {
+                v = m.fmul(v, f).unwrap();
+            }
+            v
+        };
+        let mut v = m.one();
+        let b = m.bool_neg(100).unwrap();
+        v = m.fmul(v, b).unwrap();
+        let m0 = mat(&mut m);
+        v = m.fmul(v, m0).unwrap();
+        let m2 = mat(&mut m);
+        v = m.fmul(v, m2).unwrap();
+        m.out(v).unwrap();
+        let root = m.solve_mask().unwrap();
+        let col = |k: u16| std::format!("m(m({}, {}), m({}, {}))", k + 3, k + 2, k, k + 1);
+        let want = std::format!(
+            "&(&(&(f({}), !b100), f(m({}, m({}, {})))), f(m(m({}, {}), m({}, {}))))",
+            col(12),
+            col(8),
+            col(0),
+            col(4),
+            col(28),
+            col(24),
+            col(16),
+            col(20)
+        );
+        assert_eq!(show(&m, root), want);
     }
 }

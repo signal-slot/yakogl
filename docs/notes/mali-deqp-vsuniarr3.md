@@ -2,8 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the eleven `deqp_vsuniarr3_*` references (partly read plain matrix arrays)
 
-**Status: study** (plan #402, item `ref-vsuniarr3`; issue #20). HOST-ONLY: no
-compiler change, nothing ran on the NanoPC-T6. Test: `tests/mali_deqp_vsuniarr3.rs`.
+**Status: study, partly lowered** (plan #402, items `ref-vsuniarr3` and
+`lower-vsuniarr3`; issue #20). HOST-ONLY: nothing ran on the NanoPC-T6.
+Test: `tests/mali_deqp_vsuniarr3.rs`. Section 7 is the lowering.
 Earlier notes of this refusal: `mali-deqp-vsuniarr.md`, `mali-deqp-vsuniarr2.md`.
 
 Two sets of references share the prefix. Six are hand-made in dEQP's
@@ -168,7 +169,7 @@ matrix-product consumer.
 | Reference | Source | Arrays read by the vertex shader | Verdict at the tip |
 |---|---|---|---|
 | `mat4_part` | hand-made | `mediump mat4 u_var[4]` at `[1]`, `[3]` | byte-equal (MATCHED) |
-| `mat4_highp` | hand-made | `highp mat4 u_var[3]` at `[1]` | refused: a uniform array is not lowered yet (`#[ignore]`d, pinned) |
+| `mat4_highp` | hand-made | `highp mat4 u_var[3]` at `[1]` | byte-equal (MATCHED) since lower-vsuniarr3 (section 7); refused as a uniform array before |
 | `mat4_col` | hand-made | `mediump mat4 u_var[3]`, column `u_var[2][1]` only | byte-equal (MATCHED) |
 | `mat2_part` | hand-made | `mediump mat2 u_var[4]` at `[3]` | byte-equal (MATCHED) |
 | `mat4_first` | hand-made | `mediump mat4 u_var[3]` at `[0]`, beside a `mediump float` | byte-equal (MATCHED) since lower-uniarray-rest (the `fmax` tree model of `mali/andtree.rs` orders the FADD_IMM/FMAX words as Mesa does); before it, words 0-2, 5-7, 10-12 of the vertex varying were ordered differently |
@@ -176,8 +177,8 @@ matrix-product consumer.
 | `r71_mat` | `random.71`, bool compare removed | `mediump mat4 u_var0[5]` at `[0]`, `[2]`, `[4]` | byte-equal (MATCHED) |
 | `r75_mat` | `random.75`, five compares removed | `mediump mat4 u_var3[3]` at `[1]` | byte-equal (MATCHED) |
 | `r99_mat` | `random.99`, bool compare removed | `mediump mat4 u_var2[3]` at `[0]`, `[2]` (zero constants) | byte-equal (MATCHED) |
-| `r75_mix` | `random.75`, struct compare removed | `mat4 u_var2`, `mat4 u_var3[3]` at `[1]`, `vec4 u_var4[5]` at `[0]`, `[2]`, `[4]` | differs at b89554513: FAU words 11-18 of both vertex variants are zero, Mesa's hold sixteen fp16 halves 48.0 to 63.0, a mediump mat4's probe values (`#[ignore]`d, `differences_pinned`); refused as "an integer or boolean value" at 7183f671 |
-| `r99` | `random.99`, verbatim | `bool u_var0[1]` at `[0]`, `mediump mat4 u_var2[3]` at `[0]`, `[2]` | refused: back-end defect IrIndex (`#[ignore]`d, pinned) |
+| `r75_mix` | `random.75`, struct compare removed | `mat4 u_var2`, `mat4 u_var3[3]` at `[1]`, `vec4 u_var4[5]` at `[0]`, `[2]`, `[4]` | byte-equal (MATCHED) when compared with the struct member's value gl_ref.py set (section 7); it was compared with zeros, so words 11-18 differed. Refused as "an integer or boolean value" at 7183f671 |
+| `r99` | `random.99`, verbatim | `bool u_var0[1]` at `[0]`, `mediump mat4 u_var2[3]` at `[0]`, `[2]` | byte-equal (MATCHED) since lower-vsuniarr3 (section 7); back-end defect IrIndex before |
 
 ## 6. Caveats
 
@@ -191,3 +192,76 @@ matrix-product consumer.
 - The 31 still-refused cases need no new reference. Whether
   `lower-vsuniarr` takes all of them is for that item to check against
   `deqp_vsuniarr_*`, `deqp_vsuniarr2_*` and `deqp_vsuarr_init_*`.
+
+## 7. The lowering (plan #402 item `lower-vsuniarr3`, HOST-ONLY)
+
+Three of the four references left in section 5 are byte-equal now; only
+`mat4_mul` (a fused multiply-add of an array element's matrix product) is
+still refused. Its refusal is not a uniform-array one, so it stays for the
+FMA items.
+
+**`mat4_highp`: a highp matrix array passed to mediump parameters.** Mesa's
+block holds a highp array element as fp32 words. Where `compare_mat4`'s
+mediump parameters take a column, lower_precision narrows it a pair of
+words at a time (`MOV.i32 r0, u6.w0`, `V2F32_TO_V2F16 r0, u5.w1, r0^`),
+as it narrows a struct's mediump matrix member. The walk's `LoadUniform`
+arm (nir.rs) now takes a highp (not fp16) plain matrix array through the
+member path when `vs_copied_to_medium` holds. That test asks that every
+reader of the column be a whole copy into a local that nothing else
+writes, followed down the copies (the inlined parameters), and that every
+operation at the end of the copies be classed mediump. A highp matrix
+array read any other way is still refused as `UniformArray` (no
+reference). The FAU words are u_var[1]'s sixteen fp32 words, as Mesa
+pushes them.
+
+**`r99`: a uniform bool's `== false` in a statement chain of
+`compare_mat4`s.** The IrIndex defect came from `vs_chain_step`. The bool
+factor poisoned the chain (`odd`), but before that verdict the step had
+already dropped the right-hand product's value nodes from the order
+(`drop_prov`). The pairwise arm then read the dropped `b2f`, and select.rs
+found its lane unset. The chain is now modelled.
+
+- The worklist model (andtree.rs) has a boolean word's leaf
+  (`Model::bool_neg`). It starts as `f2fmp(bcsel(inot(b), 1.0, 0.0))`, the
+  form glsl_to_nir and lower_precision leave. It also has the rules
+  nir_opt_algebraic.py applies to it, in the file's order: the f2fmp of a
+  select (a new select that this run does not visit), :928, :971 (the
+  swap), :983, :2487 to :2489, :2067 and :2068 (`b2f(inot(b))`), and :1727.
+- In a program with such a leaf, the model also does what nir_search.c
+  `add_uses_to_worklist` does with an `fcanonicalize` user: it does not
+  re-visit it in the same run (its automaton state does not move). With
+  this, the bool's select joins `compare_mat4`'s last column first, as
+  Mesa's per-pass NIR shows. Chains without a bool keep the measured model
+  (`mat4_first` differs with the rule applied to them).
+- The result is an `iand` tree (`Model::solve_mask`, `mask_root`):
+  `iand(iand(iand(flt(c3), inot(b)), flt(fmax(c2, fmax(c0, c1)))),
+  flt(fmax(fmax(d3, d2), fmax(d0, d1))))`. That is Mesa 26.2.1's final NIR
+  of random.99, measured with `NIR_DEBUG=print_vs` on the drm-shim. The
+  andtree.rs unit test `a_bool_factor_joins_the_first_matrix_last_column_first`
+  pins it.
+- nir.rs `vs_model_mask` builds the tree. Each `fmax` is made where the
+  model has it. Each 16-bit compare is made right before the `iand` that
+  reads it (`nir_move_comparisons`). The word's `inot` goes before that
+  compare, because the `iand` reads it through the `i2i16` that
+  `pan_nir_lower_bool_to_bitsize` puts there. The last `iand` is widened
+  once (`S16_TO_S32`), and the move pass leaves alone an `inot` that only
+  16-bit nodes read (`move_before_users_by`).
+
+`vs_model_ok` accepts a uniform word's `Mask::Neg` as a factor of the
+statement chain itself. `vs_chain_step` models a chain whose only odd
+factors are such words (`MaskChain::odd_other`).
+
+**`r75_mix`: a compare fix, no compiler change.** Its draw set the unread
+struct `u_var0`'s member (`--uniform-values`, since plan #387's
+fclane2-struct), and it is not in `mali_ref::STRUCT_VALUES`. Its FAU words
+were therefore compared with zeros, and the mediump mat4 `u_var2`'s halves
+(words 11-18, 48.0 to 63.0) differed. The test compares it with the
+member values (`differences_members(.., true)`, as `mali_deqp_fsunif`
+does), and it is byte-equal.
+
+Left: `mat4_mul`. The IrIndex defect still shows in other poisoned chains
+that read a dropped value (any chain `vs_chain_step` gives up on after a
+`drop_prov`). No reference other than `r99` shows one, so it was not
+changed. vsuniarr2's `struct_mat4_arr` and `struct_vec3_mat2` (VA3, a
+mediump non-matrix member beside a narrowed matrix member) are unchanged.
+
