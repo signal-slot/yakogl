@@ -13425,8 +13425,12 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                 /* a constant, then a uniform's component, as a word of the
                  * colour: `MKVEC.v2i16 <constant>.h0, u.h0`
                  * (deqp_colourpair_rnd_fs_uniform_tz_ck's `vec2(1.0, a)`:
-                 * `MOV.i32 r1, u2.w0`, `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0`) */
-                (None, Some(_), Val::Const(c), _) if f.colour.is_some_and(|w| (a, b) == (w[2], w[3])) => {
+                 * `MOV.i32 r1, u2.w0`, `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0`),
+                 * the colour's first word as its second
+                 * (deqp_fsunif4_s9_conv_fs_94's `vec4(bool(c), a, b, a)`:
+                 * `MKVEC.v2i16 r0, 0x0.h0, u2.w0.h0`, then `MKVEC.v2i16 r1,
+                 * u2.w1.h0, u2.w0.h0`) */
+                (None, Some(_), Val::Const(c), _) if colour_word(f, a, b) => {
                     let half = f16(c)?;
                     let x = lane_tree(f, pr, b, pair, ubo)?;
                     P::Leaf(Leaf::Lane { x, half, first: true })
@@ -13472,6 +13476,18 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                     let v = pr.push(P::Leaf(leaf), place)?;
                     pr.half_const[v as usize] = true;
                     return Ok(v);
+                }
+                /* a uniform's component, then 0.0, as the colour's first
+                 * word: `MKVEC.v2i16 u.h0, #0`, which bi_lower_mkvec_swz
+                 * makes `U16_TO_U32` of the half read in place
+                 * (deqp_fsunires_inter_64's `vec4(c, float(false), b,
+                 * int(a))`: `U16_TO_U32 r0, u2.w0.h0`). Another constant
+                 * after the half, or the colour's second word (whose high
+                 * half ATEST reads), has no reference */
+                (Some(_), None, _, Val::Const(c))
+                    if f.colour.is_some_and(|w| (a, b) == (w[0], w[1])) && f16(c)? == 0 =>
+                {
+                    P::Leaf(Leaf::Zext(lane_tree(f, pr, a, pair, ubo)?))
                 }
                 (Some(_), ..) | (_, Some(_), ..) => return Err(MaliError::FsUniform),
                 /* a constant, then a load's lane: the constant is the low

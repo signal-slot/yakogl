@@ -369,3 +369,20 @@ needs the VK-GL-CTS host build). The bound now excludes the cases of the
 four shapes above: of the 10 references section 5 names for FR1, 6 are
 byte-equal and 4 stay refused.
 
+### FR3: a colour word of a constant and a uniform half
+
+- **A constant, then the half** (shape A5) at the colour's first word as
+  at its second (`Leaf::Lane { first: true }`, the arm unifmp U2 had for
+  z,w): `deqp_fsunif4_s9_conv_fs_94` and `_combined_94` are byte-equal
+  (`MKVEC.v2i16 r0, 0x0.h0, u2.w0.h0`, then `MKVEC.v2i16 r1, u2.w1.h0,
+  u2.w0.h0`).
+- **The half, then 0.0** (shape A6) as the colour's first word
+  (`Leaf::Zext` of the half read in place): `deqp_fsunires_inter_64` is
+  byte-equal (`U16_TO_U32 r0, u2.w0.h0`). The half before another
+  constant, or as the colour's second word (whose high half ATEST reads),
+  has no reference and keeps `FsUniform`.
+
+All three references section 5 names for FR3 are byte-equal, so the
+forecast stays 3 cases (2 after the pending items, section 6).
+`tests/mali_deqp_fsunires.rs`'s `ALSO_REFUSED` is empty now: `inter_64`,
+the one reference with a second text (section 6), is byte-equal.
