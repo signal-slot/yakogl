@@ -290,22 +290,24 @@ replaces them):
 |---|---|---|
 | 5 scissor | pass | none expected; a `clip window` / `to_pixel` refusal would be a defect (`v3d_job71.c:423-427`) |
 | 58 clear with scissor | pass | none; `clearplan71::NegativeScissor` only for a negative scissor |
-| 59 clear with write masks | **refused by name**: "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in" | `ZsRefusal71::ReadLost(Stencil)` / `backend.rs:3806` |
+| 59 clear with write masks | **pass on the host** (four jobs): the table keeps a D24S8 buffer per `ds_id` (`table71.rs` `ds_place`), so the stencil the third job stores is loaded by the fourth (`tests/v3d71_case59_draws.rs`) | the read-lost stencil string (`ZsRefusal71::ReadLost(Stencil)`) only if every `ZS_BUFS` slot is taken or there is no memory for the buffer |
 | 66 clear not bounded by viewport | pass | none |
-| 67 FBO limits | **not refused at alpha bits any more** (section 7): pass if its stencil frame keeps stencil between jobs; otherwise refused by the same stencil string as 59 | if refused, `ReadLost(Stencil)`; the old alpha string is a regression |
+| 67 FBO limits | **pass on the host** (nine jobs): frame 8's stencil box is stored into the `GL_STENCIL_INDEX8` framebuffer's kept buffer and loaded after the `glFinish`; no alpha-bits refusal (section 7) | as 59; the old alpha string is a regression |
 | 102 clear under partial colour mask | pass | none |
 
-That is 4 or 5 of 6 pass, 59 refused, 67 uncertain between the two. The
-`v3d71-gl-table.md` prediction (4 of 6, 59 and 67 refused) was made before
-the alpha refusal was removed; its section 5 should be re-read against
-section 7 (that note is held by `cfg71audit`, not edited here).
+That is 6 of 6 pass on the host table since it keeps depth/stencil
+between jobs (`tests/v3d71_case59_67_refusal.rs` pins that neither case is
+refused, `tests/v3d71_table_cases.rs` records both as all of Mesa's jobs).
+Before that, 59 and 67 were refused by the read-lost stencil string; the
+`v3d71-gl-table.md` prediction (4 of 6) is from that time.
 
 The board's gl_test log must therefore show, by name, for the six cases:
 
-1. for case 59: the line with `reads stencil an earlier job wrote`;
-2. for case 67: either a pass or the same stencil line; never a
-   `fewer than 8 alpha bits`, `V3D 7.1: ...` or `v3d 7.1: ...` line;
-3. for 5, 58, 66, 102: no `V3D 7.1:`, `v3d 7.1:`, `7.1 draw:`,
+1. for cases 59 and 67: a pass, or (a defect to report) the line with
+   `reads stencil an earlier job wrote`, which the host table no longer
+   reaches; for 67 never a `fewer than 8 alpha bits`, `V3D 7.1: ...` or
+   `v3d 7.1: ...` line;
+2. for 5, 58, 66, 102: no `V3D 7.1:`, `v3d 7.1:`, `7.1 draw:`,
    `texture state 7.1:`, `clear:`, `v3d71 tfu:` or `V3D 4.2: build gpu-v3d`
    line, and no `admit71`/`rt71`/`attr71`/`record71`/`format71`/`limits71`
    tagged reason.
