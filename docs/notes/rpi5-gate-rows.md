@@ -93,6 +93,19 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 | N11 | P12 gate: the v3d71 row (E1) at 0 gaps | not a new row: E1 must pass with an aarch64 C compiler on the runner (see section 5) | **Yes**: that compiler only (measured 2026-11-24). `MESA_V3D_TREE` and `V3D_SHC` are **not** needed: unset `MESA_V3D_TREE` means the vendored reference build, and `gltest_mesa71*` pass on it; set to a tree without `build-v3d` it is a gap, so leave it unset or point it at a built tree | `v3d71` | the P12 closer (no item yet; see section 5) |
 | N12 | P13: `dEQP-GLES2` and `glmark2` rows for the Pi 5 | image builders for `rpi_5` (`deqp-tree-images.sh rpi_5`, `images-selftest.sh:380-381` and `:456-465`) and a `board-stage.sh pi5 deqp\|ms4` stage | No in the gate (host rows only); real runs are board sessions | `tools` | P13 items (`deqp71plan` designs them) |
 
+**As landed (item `gltest71` c1, 2026-12-02).** N6 is in `tools/check.sh` as
+written. N1 and N4 are narrower than the table proposes. N1 is
+`clippy  $V3D71_CONFIG (lib, tests/v3d71_*)`, run as `--lib --test 'v3d71_*'`.
+N4 is `test    $V3D71_CONFIG (every tests/v3d71_* target)`, run as
+`--test 'v3d71_*'`. The reason: in a `gpu-v3d71` build the 4.2 table
+`yakogl_backend_v3d` does not exist, so the library's unit tests
+(`src/v3d/backend_tests.rs`) and about a hundred 4.2 targets of `tests/` that
+import it do not compile. Pull request #23049 used `--tests` and
+`--all-targets`, and its gate failed; locally, both builds stop on those
+targets (rechecked at 78a736dfc: `tests/es3_shadow_v3d.rs` and the lib
+tests fail on the missing `yakogl_backend_v3d`). N2 (a 7.1 `--lib` row) is
+still open, and it needs lib tests that build under `gpu-v3d71`.
+
 ### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5cae672d)
 
 `tools/check.sh` was read at e5cae672d (2026-11-30) for this subsection and
