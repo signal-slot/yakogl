@@ -17,10 +17,10 @@
 //! - passing: widths (2,2,2) (three RGBA16F targets, one spill, at the last
 //!   target, `Eot3Tb`) give three PBE states, the three-emit tile-buffer
 //!   program, and the spilled target emitted from tile buffer 0;
-//! - `#[ignore]`d, defect D2: four RGBA16F targets (2,2,2,2, `eot4_tb2`)
+//! - (pins now assert the refusal, see `assert_refused_over_budget`) defect D2: four RGBA16F targets (2,2,2,2, `eot4_tb2`)
 //!   must give four PBE states, a four-pair end-of-tile program with both
 //!   spilled emits reading tile buffers, and both spilled targets stored;
-//! - `#[ignore]`d, measured on this tip: one spill at the last of FOUR
+//! - (same) measured earlier: one spill at the last of FOUR
 //!   targets (1,1,1,2, `eot4_tb1`) is not emitted either (`num_rt` 3);
 //! - three spills (4,2,2,2, `eot4_tb3`): the only width-4 first target that
 //!   can sit beside float targets is RGBA32F, which this tip refuses
@@ -869,51 +869,71 @@ fn three_rgba16f_targets_emit_the_last_from_a_tile_buffer() {
     assert_eq!(emits(&f.eot[0].1, 3), [(0, 0), (2, 1), (0, 2)]);
 }
 
-/// Four RGBA16F targets (2,2,2,2): `Eot4Tb { spilled: 2 }`. DEFECT D2: the
-/// back end emits only the last attachment from a tile buffer, so on this
-/// tip the kick has two PBE states (`num_rt` 2, info 0x62) and attachments 2
-/// and 3 are never stored ("colour attachment 2 needs output register 4 of
-/// 4: not emitted"). On the current tip the run never gets that far: the
-/// four-RGBA16F list is GL_FRAMEBUFFER_UNSUPPORTED (`pvr_output_budget_ok`
-/// holds a four-target float list to the four output registers), so
-/// `draw(..).expect("complete")` panics with status 0x8cdd. The rig's
-/// shader/compiler stand-ins are not at fault (no output-count check is hit);
-/// D2 is not reachable through the GL core for float targets until the
-/// budget check admits a spilled layout.
+/// A colour set past the four 32-bit output registers is refused by the
+/// framebuffer (`pvr_output_budget_ok`, item pvr-budget-fb): the status is
+/// GL_FRAMEBUFFER_UNSUPPORTED, a draw and a clear raise
+/// GL_INVALID_FRAMEBUFFER_OPERATION, and nothing reaches the back end.
+///
+/// NOTE: a spilled layout (`Eot4Tb`, defect D2 of item mesa-rt4-pvr) is thus
+/// not reachable through GL today. When a later item implements spilling and
+/// the check admits these lists, these pins turn back into layout checks:
+/// `draw(..)` complete, then `assert_layout_emitted` (the rig helpers above
+/// stay for that).
+fn assert_refused_over_budget(formats: &[GLenum]) {
+    assert_eq!(try_fbo(formats), GL_FRAMEBUFFER_UNSUPPORTED, "{formats:x?}: {:?}", logs());
+    let fs = {
+        let mut fs = String::from("#version 300 es\nprecision mediump float;\n");
+        for i in 0..formats.len() {
+            fs += &format!("layout(location = {i}) out vec4 o{i};\n");
+        }
+        fs += "void main() {\n";
+        for i in 0..formats.len() {
+            fs += &format!("o{i} = vec4({}.0, 0.5, 0.25, 1.0);\n", i % 2);
+        }
+        fs + "}\n"
+    };
+    use_program(&fs);
+    let (mut draw_err, mut clear_err) = (0, 0);
+    let f = frame_of(|| {
+        // SAFETY: plain GL calls.
+        unsafe {
+            glViewport(0, 0, SIZE, SIZE);
+            while glGetError() != GL_NO_ERROR {}
+        }
+        draw_triangle();
+        draw_err = error();
+        // SAFETY: plain GL calls.
+        unsafe {
+            while glGetError() != GL_NO_ERROR {}
+            glClearColor(C[0], C[1], C[2], C[3]);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+        clear_err = error();
+    });
+    assert_eq!(draw_err, GL_INVALID_FRAMEBUFFER_OPERATION, "{formats:x?}: draw: {:?}", logs());
+    assert_eq!(clear_err, GL_INVALID_FRAMEBUFFER_OPERATION, "{formats:x?}: clear: {:?}", logs());
+    assert!(f.kicks.is_empty(), "{formats:x?}: no draw reaches the back end");
+    assert!(f.eot.is_empty(), "{formats:x?}: no end-of-tile program is generated");
+}
+
+/// Four RGBA16F targets (2,2,2,2) would be `Eot4Tb { spilled: 2 }`.
 #[test]
-#[ignore = "fails at draw(..).expect(\"complete\"): glCheckFramebufferStatus answers GL_FRAMEBUFFER_UNSUPPORTED (pvr_output_budget_ok, item pvr-budget-fb), so the eot4_tb2 emit is never reached; docs/notes/pvr-mrt4-budget.md 4.2"]
-fn four_rgba16f_targets_emit_both_spilled_from_tile_buffers() {
+fn four_rgba16f_targets_are_unsupported_over_the_register_budget() {
     let _g = rig(4);
-    let formats = [GL_RGBA16F; 4];
     let l = layout(&[2, 2, 2, 2]).unwrap();
     assert_eq!(l.program, EotProgram::Eot4Tb { spilled: 2 });
     assert_eq!(l.program.spilled_mask(), 0b1100);
-    let f = draw(&formats).expect("complete");
-    assert_layout_emitted(&formats, &f);
-    assert_eq!(emits(&f.eot[0].1, 4), [(0, 0), (2, 1), (0, 2), (0, 3)]);
+    assert_refused_over_budget(&[GL_RGBA16F; 4]);
 }
 
-/// Three RGBA8 targets and an RGBA16F last (1,1,1,2): one spill, at the last
-/// of four targets (`Eot4Tb { spilled: 1 }`). Measured on this tip: the
-/// fourth target is not emitted (`num_rt` 3, info 0x63, "colour attachment 3
-/// needs output register 4 of 4: not emitted"), so the back end's
-/// `frame_tile_buffers` gate in src/pvr/backend.rs (the end-of-tile emit
-/// loop) did not take it.
-/// Why (the draw's tile-buffer count, or another gate) is not settled here.
-/// Other one-spill orders: (2,1,1,1) is refused at the draw (one float
-/// class on several outputs beside another class, not built), and
-/// (1,1,2,1) also stops at num_rt 3. Those were measured before item
-/// pvr-budget-fb; now the list is refused as GL_FRAMEBUFFER_UNSUPPORTED and
-/// `draw(..).expect("complete")` panics first.
+/// Three RGBA8 targets and an RGBA16F last (1,1,1,2): `Eot4Tb { spilled: 1 }`,
+/// five registers' worth, refused the same way.
 #[test]
-#[ignore = "fails at draw(..).expect(\"complete\"): glCheckFramebufferStatus answers GL_FRAMEBUFFER_UNSUPPORTED (pvr_output_budget_ok, item pvr-budget-fb), so the eot4_tb1 emit is never reached; docs/notes/pvr-mrt4-budget.md 4.2"]
-fn four_targets_with_one_spill_emit_the_last_from_a_tile_buffer() {
+fn four_targets_with_one_spill_are_unsupported_over_the_register_budget() {
     let _g = rig(4);
-    let formats = [GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RGBA16F];
     let l = layout(&[1, 1, 1, 2]).unwrap();
     assert_eq!(l.program, EotProgram::Eot4Tb { spilled: 1 });
-    let f = draw(&formats).expect("complete");
-    assert_layout_emitted(&formats, &f);
+    assert_refused_over_budget(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RGBA16F]);
 }
 
 /// Three spills (4,2,2,2: RGBA32F first, `Eot4Tb { spilled: 3 }`): the
