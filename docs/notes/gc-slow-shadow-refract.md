@@ -584,27 +584,28 @@ Console figures since (measured on the Armadillo-X2, not PERF pages, so
 the table's page cells stay empty; `x2-glmark2-slow-scenes.md`, "Session
 A, knob on, 2026-11-29"):
 
-| scene | `7183f671`, knob off (2026-11-28, record `20261128-2146-srt-off-7183f671-4f4be113/`, commit `f1eb2730`) | `0951039c`, `gc_tiled_rt` on (2026-11-29, record `20261129-1816-srt-on-0951039c-bd19be6e/`) | `5ebda616`, knob off (2026-12-01, record `20261130-2358-srt-off-1ced3f69/`) |
-|---|---:|---:|---:|
-| shadow | 33.329 ms (31 FPS; gl 176 us, swap 33116 us) | 33.328 ms (31 FPS; gl 181 us, swap 33110 us) | 33.328 ms (31 FPS; gl 177 us, swap 33115 us) |
-| refract | 46.602 ms (22 FPS; gl 793 us, swap 45479 us) | 46.545 ms (22 FPS; gl 811 us, swap 45459 us) | 46.586 ms (22 FPS; gl 797 us, swap 45496 us) |
-| terrain (control) | 153.233 ms | 153.017 ms | 153.335 ms |
+| scene | `7183f671`, knob off (2026-11-28, record `20261128-2146-srt-off-7183f671-4f4be113/`, commit `f1eb2730`) | `0951039c`, `gc_tiled_rt` on (2026-11-29, record `20261129-1816-srt-on-0951039c-bd19be6e/`) | `5ebda616`, knob off (2026-12-01, record `20261130-2358-srt-off-1ced3f69/`) | `5ebda616`, `gc_tiled_rt` on (2026-12-02, record `20261202-0127-srt-on-98912efd/`) |
+|---|---:|---:|---:|---:|
+| shadow | 33.329 ms (31 FPS; gl 176 us, swap 33116 us) | 33.328 ms (31 FPS; gl 181 us, swap 33110 us) | 33.328 ms (31 FPS; gl 177 us, swap 33115 us) | 33.327 ms (31 FPS; gl 182 us, swap 33108 us) |
+| refract | 46.602 ms (22 FPS; gl 793 us, swap 45479 us) | 46.545 ms (22 FPS; gl 811 us, swap 45459 us) | 46.586 ms (22 FPS; gl 797 us, swap 45496 us) | 46.520 ms (22 FPS; gl 803 us, swap 45443 us) |
+| terrain (control) | 153.233 ms | 153.017 ms | 153.335 ms | 153.261 ms |
 
-**Session A's measured cause and gain for shadow and refract (2026-12-01,
-measured on the Armadillo-X2 standing in for the Verdin iMX8MP).**
-`gc_tiled_rt` on minus off at the tip (`5ebda616`, which contains
-`25fa1a96`) is 0.000 ms for shadow and -0.041 ms for refract; the two off
-runs differ by 0.001 and 0.016 ms. That is the prediction of
+**Session A's measured cause and gain for shadow and refract (2026-12-02,
+measured on the Armadillo-X2 standing in for the Verdin iMX8MP).** At one
+commit, `5ebda616` (contains `25fa1a96`), `gc_tiled_rt` on minus off is
+-0.001 ms for shadow and -0.066 ms for refract; two runs of one arm differ
+by up to 0.001 and 0.025 ms. That is the prediction of
 `gc-slow-host-counts.md` ("Predicted effect of gc_tiled_rt"): 0 for both,
 because no draw of theirs takes a tiled shadow. The knob neither gains nor
 loses here. The cause of each frame is the swap's fence wait, the GPU:
-33.1 of shadow's 33.3 ms and 45.5 of refract's 46.6 ms, with 0.2 and 0.8 ms
-of GL-call CPU time. The pictures' means are equal for shadow (34 34 34)
-and within one level for refract (24 20 32 off, 24 20 33 on). These are
-console readings of runs that passed; no run has `verdict=done`, the arms
-are different commits, and session A is not green
-(`x2-glmark2-slow-scenes.md`, "Session A, knob off at the tip,
-2026-12-01").
+33.1 of shadow's 33.3 ms and 45.4 of refract's 46.5 ms, with 0.2 and 0.8 ms
+of GL-call CPU time. The pictures' means are equal for shadow (34 34 34,
+the five probes equal too) and within one level for refract (24 20 32 off,
+24 20 33 on), and both on pictures look right on HDMI. These are console
+readings of runs that passed; no run has `verdict=done` and gl_test 3, 44
+and 169 were not run, so session A is not green
+(`x2-glmark2-slow-scenes.md`, "Session A, knob on at the tip,
+2026-12-02").
 
 Both runs log `dtpu mode 4` for shadow's 1600x1200 depth texture. The CPU
 depth resolve (cause 1) is gone, and each frame is now the swap's fence
