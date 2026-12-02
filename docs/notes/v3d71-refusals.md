@@ -334,25 +334,26 @@ GL core and checks each reason against the double-quoted text here.
 
 | Refusal | Where | Condition | GL feature | Case |
 |---|---|---|---|---|
-| backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:709` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
-| backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:711` | a defect of the caller if it fires | | none |
-| table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:161` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
-| table71 (no refusal of its own) | `table71.rs` `draw` (`v3d71_draw`), `draw_call`, `flush_queue` | the product `gpu-v3d71` library records every draw through table71 into `v3d_job71` jobs (no `host-test` needed; the old `REF_NO_RECORDING` is gone). Only the refusals in this table and the shared ones above remain | every draw | none: all six record on a product image; 59 is refused by its shared stencil refusal |
-| table71 `REF_NO_TEXTURES` "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)" | `table71.rs:217` | a draw that samples a texture in the product library, whose texture modules are host-test only | any textured draw | none |
-| table71 `REF_POOLS` "the draw's uniforms do not fit the 7.1 table's pools" | `table71.rs:214` | one draw's uniform lists or GL blocks above the fixed `LIST_POOL`/`WORD_POOL`/`STREAM_POOL` with the queue empty | large uniform blocks | none |
-| table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1691` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
-| table71 "the draw does not fit an empty job's control lists" | `table71.rs:1857` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
-| table71 "out of GPU memory for the binner's buffers" | `table71.rs:1775` | | | none |
-| texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:337` (`target_of`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
+| backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:1149` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
+| backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:1151` | a defect of the caller if it fires | | none |
+| table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:176` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
+| table71 (no refusal of its own) | `table71.rs:1818` `draw` (`v3d71_draw` at `table71.rs:2678`), `draw_call` (`table71.rs:1895`), `flush_queue` (`table71.rs:1796`) | the product `gpu-v3d71` library records every draw through table71 into `v3d_job71` jobs (no `host-test` needed; the old `REF_NO_RECORDING` is gone). Only the refusals in this table and the shared ones above remain | every draw | none: all six record on a product image; 59 is refused by its shared stencil refusal |
+| table71 `REF_NO_TEXTURES` "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)" | `table71.rs:230` | a draw that samples a texture in the product library, whose texture modules are host-test only | any textured draw | none |
+| table71 `REF_POOLS` "the draw's uniforms do not fit the 7.1 table's pools" | `table71.rs:227` | one draw's uniform lists or GL blocks above the fixed `LIST_POOL`/`WORD_POOL`/`STREAM_POOL` with the queue empty | large uniform blocks | none |
+| table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1837` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
+| table71 "the draw does not fit an empty job's control lists" | `table71.rs:2007` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
+| table71 "out of GPU memory for the binner's buffers" | `table71.rs:1925` | | | none |
+| texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:337` (`target_of`, `texglue71.rs:513`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
 | texglue71 `Array2d` "texture glue 7.1: a 2D array texture is not laid out by texture71" | `texglue71.rs:334` | a `sampler2DArray` look-up | `GL_TEXTURE_2D_ARRAY` | none |
-| texglue71 `ReturnSize`, `BorderClass`, `*Code` | `texglue71.rs:331-377` | the program's TMU output size is not the format's; a border colour of the other class; a code outside the GL core's enums | | none |
+| texglue71 `ReturnSize`, `BorderClass`, `*Code` | `texglue71.rs:331-374` | the program's TMU output size is not the format's; a border colour of the other class; a code outside the GL core's enums | | none |
 | table71tex `REF_NO_CPU` "V3D 7.1: a sampled texture has no CPU view of its texels to copy" | `table71tex.rs:73` | the binding has no `cpu` (the copy is tiled on the CPU) | an EGLImage without a mapping | none |
 | table71tex `REF_MEMORY` "V3D 7.1: out of GPU memory for a texture's tiled copy" | `table71tex.rs:74` | | | none |
 | table71tex `REF_ADDRESS` "V3D 7.1: a texture's tiled copy is not 4 KiB aligned inside the V3D's 32-bit address space" | `table71tex.rs:75` | the OSAL gave such memory | | none |
 | table71tex `REF_CPP` "V3D 7.1: a texture's storage texel size is not the TMU format's" | `table71tex.rs:77` | the GL core's texel class and format71's row disagree in size | | none |
 | table71tex `REF_DEPTH_ID` "V3D 7.1: a depth texture sampled from a rendered depth buffer" | `table71tex.rs:78` | `depth_id` set (the table never answers `samples_rendered_depth`) | | none |
 | table71tex `REF_STORAGE` "V3D 7.1: a texture's storage rows are not at the pitch the copy reads them at" | `table71tex.rs:79` | level 0's `stride_texels` is not `gl_level_layered`'s pitch | | none |
-| backend71tex `REF_ARENA_FULL`, `REF_UNIT_TWICE`, `REF_LISTS`, `REF_UNREAD`, `REF_RECORD_OUTSIDE` | `backend71tex.rs:86-92` | defects of the table if they fire: the dry run sizes the record arena and binds only the units a program reads | | none |
+| backend71 `REF_STREAM_POOL`, `REF_LENT_DRAWS` "the job's uniform streams do not fit the stream pool lent to backend71", "the job has more draws than the plan and layout slots lent to backend71" | `backend71.rs:435-437` | defects of the table if they fire: it lends backend71 pools sized for its own queue | | none |
+| backend71tex `REF_ARENA_FULL`, `REF_UNIT_TWICE`, `REF_LISTS`, `REF_UNREAD`, `REF_RECORD_OUTSIDE` | `backend71tex.rs:86-92` (`REF_BINDINGS` too) | defects of the table if they fire: the dry run sizes the record arena and binds only the units a program reads | | none |
 
 `glGenerateMipmap` refuses nothing by `GL_INVALID_OPERATION`: what the TFU
 cannot make (mip71's, tfuplan71's refusals, `v3d_tfu71_pack` declining, a
