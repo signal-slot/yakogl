@@ -45,6 +45,9 @@ OPTION_SETS = [
     # added for the references drawn with matN attributes (fclane mat_*)
     ["--uniform-values", "--mat-columns"],
     ["--mat-columns"],
+    # struct-member samplers (intvalvs tex_*): gl_ref.py --struct-samplers
+    ["--uniform-values", "--struct-samplers"],
+    ["--struct-samplers"],
 ]
 FIELDS = ("words", "fau", "work_reg_count", "preload", "va")
 STATUSES = ("IDENTICAL", "DIFFERS", "NO-OPTION-SET")

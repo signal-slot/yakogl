@@ -637,10 +637,10 @@ changed.
 
 | Prefix (`deqp_<prefix>_*`) | Compared | Equal | Skipped |
 | --- | --- | --- | --- |
-| intvalvs | 17 | 17 | 3 |
+| intvalvs | 20 | 20 | 0 |
 | fsunires | 19 | 19 | 0 |
 | texmiscres (the four) | 4 | 4 | 0 |
-| **Total** | **40** | **40** | **3** |
+| **Total** | **43** | **43** | **0** |
 
 `40 identical, 0 differ, 3 skipped`. The three skipped are
 `deqp_intvalvs_tex_ais8`, `_nsa9` and `_sia6`: they bind struct-member
@@ -650,6 +650,12 @@ set reproduces the reference). `docs/notes/mali-intvalvs-lowering.md` section
 identical on the G310 too; this run did not redo that. So 40 of 40 drawable
 references are equal and no difference needs explaining. Not covered:
 references added after `758a4bb0a`.
+
+Update: `g310_check.py` now has the option set `--struct-samplers`
+(`gl_ref.py` binds the sampler members of a struct uniform, one texture unit
+each), so the three skipped `deqp_intvalvs_tex_ais8`, `_nsa9` and `_sia6` are
+decided: all three are IDENTICAL on the G310v2 and the G610 (43 identical, 0
+differ, 0 skipped); `verdicts.txt` and `counts.tsv` are that rerun.
 
 Data: `tools/mali/g310_equiv4/verdicts.txt`, `counts.tsv` and `run.sh` (the
 rerun; needs `CONNECTED_DEPS_DIR`).
