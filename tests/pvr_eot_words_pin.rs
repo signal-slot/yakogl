@@ -828,46 +828,18 @@ fn two_rg32i() {
     pin(&[&RG32I, &RG32I], 0x1002, &[0x0008_1480, 0x0009_9480]);
 }
 
-/// Draws `fmts`, which the back end must refuse: `GL_INVALID_OPERATION`, no
-/// kick. Returns the log (the back end names a refusal once a process).
-fn refused(fmts: &[&Fmt]) -> Vec<String> {
-    let _r = rig(0);
-    let tys: Vec<Ty> = fmts.iter().map(|f| f.ty).collect();
-    let gl: Vec<GLenum> = fmts.iter().map(|f| f.gl).collect();
-    let (fb, rbs) = framebuffer(&gl);
-    assert_eq!(err(), GL_NO_ERROR);
-    // SAFETY: plain GL calls; readable enums.
-    unsafe {
-        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
-        glDrawBuffers(fmts.len() as GLsizei, ATT.as_ptr());
-    }
-    assert_eq!(err(), GL_NO_ERROR);
-    use_program(&fs_for(&tys));
-    let before = kicks();
-    draw_triangle();
-    let e = err();
-    let k = kicks();
-    release(fb, &rbs);
-    assert_eq!(
-        e,
-        GL_INVALID_OPERATION,
-        "{} refused: {:?}",
-        fmts.iter().map(|f| f.name).collect::<Vec<_>>().join("+"),
-        logs()
-    );
-    assert_eq!(k, before, "no kick");
-    logs()
-}
-
-/* An RGB10_A2 attachment (two dwords of halves) beside another is refused by
- * name (`REFUSE_RGB10A2_MRT`), in either order and beside itself. */
+/* An RGB10_A2 attachment (two dwords of halves) beside another is drawn
+ * through the mixed key of its own per-target key (item rgb10a2-mrt,
+ * `target_key::SHC_TARGET_KEY_RGB10A2`), in either order and beside itself:
+ * packmode A2R10B10G10 (14), normalised, F16 source, on an even register;
+ * three of them spill the third to tile buffer 0 (`eot3_tb`). */
 #[test]
 fn rgba8_beside_rgb10_a2() {
-    let why = "an RGB10_A2 colour attachment beside another";
-    let mut log = refused(&[&RGBA8, &RGB10_A2]);
-    log.extend(refused(&[&RGB10_A2, &RGBA8]));
-    log.extend(refused(&[&RGB10_A2, &RGB10_A2]));
-    assert!(log.iter().any(|l| l.contains(why)), "{why}: {log:?}");
+    pin(&[&RGBA8, &RGB10_A2], 0x1002, &[0x0008_2000, 0x0001_a700]);
+    pin(&[&RGB10_A2, &RGBA8], 0x1002, &[0x0000_2700, 0x0009_a000]);
+    pin(&[&RGB10_A2, &RGB10_A2], 0x1002, &[0x0000_2700, 0x0001_a700]);
+    pin_spilled(&[&RGB10_A2, &RGB10_A2, &RGB10_A2], 2, 0x2003, &[0x0000_2700, 0x0001_a700, 0x0002_2700]);
+    assert!(!logs().iter().any(|l| l.contains("RGB10_A2 colour attachment beside")), "{:?}", logs());
 }
 
 /* Two RGBA16F and two R32F targets: the GL core keys the draw with the plain
