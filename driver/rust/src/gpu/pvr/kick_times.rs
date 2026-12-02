@@ -133,11 +133,7 @@ fn now() -> u64 {
     unsafe { core::arch::asm!("isb", "mrs {}, cntvct_el0", out(reg) v, options(nomem, nostack)) };
     v
 }
-#[cfg(all(
-    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
-    target_arch = "aarch64",
-    not(test)
-))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), target_arch = "aarch64", not(test)))]
 fn hz() -> u32 {
     let v: u64;
     // SAFETY: as above.
@@ -153,11 +149,7 @@ fn hz() -> u32 {
 fn now() -> u64 {
     0
 }
-#[cfg(all(
-    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
-    not(target_arch = "aarch64"),
-    not(test)
-))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), not(target_arch = "aarch64"), not(test)))]
 fn hz() -> u32 {
     0
 }
@@ -165,7 +157,7 @@ fn hz() -> u32 {
 fn now() -> u64 {
     test_clock::get()
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"), test))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), test))]
 fn hz() -> u32 {
     1_000_000
 }
