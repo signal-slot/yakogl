@@ -5228,6 +5228,9 @@ step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compi
 # every board and backend), so it runs every time.
 scope tools
 step "tools   board.sh dry-run matrix and replays" no_board_env tools/board_selftest.sh
+# board.sh x2 helpers (every blocking step under timeout, step log) with a stub ssh/scp that hangs once.
+scope tools
+step "tools   board.sh x2 timeouts and step log (stub ssh)" no_board_env tools/board-x2-selftest.sh
 # tools/board-stm32mp2.sh, the STM32MP257F-DK's one-shot runner (its U-Boot
 # environment edited on the host with tools/uboot_env.py: the board has no
 # fw_setenv, #1281), without a board: every verb under --dry-run with ssh,
