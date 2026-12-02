@@ -41,8 +41,8 @@
 //! Not re-measured (no dEQP build on this host): MIX matrix.* 11 and the
 //! random shaders (MIX 97, LOAD 16).
 //!
-//! `hp_vec3_fn`, `hp_dot`, `hp_bvec4`, `mp_vec3_scale`, `lp_vec3_scale`
-//! and `vary_array_static` are byte-equal ([`MATCHED`]). Every other
+//! `hp_vec3_fn`, `hp_dot`, `hp_bvec4`, `mp_vec3_scale`, `lp_vec3_scale`,
+//! `vary_array_static` and `hp_vec3_sum` are byte-equal ([`MATCHED`]). Every other
 //! reference is refused, so its test is `#[ignore]`d and
 //! [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec3_*` reference on disk is listed. The lowering that lifts
@@ -59,7 +59,6 @@
 mod mali_ref;
 
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 
 /// The references byte-equal now, their tests running: a highp varying's
 /// arithmetic kept fp32 and narrowed where the mediump `color` takes it
@@ -69,16 +68,18 @@ const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no 
 /// a tree reads converted as one (`V2F32_TO_V2F16`), and
 /// `vary_array_static`, a varying array's elements one variable, each
 /// pair converted at its first reader (nir_fs.rs `conversion_order`).
-const MATCHED: &[&str] = &["hp_vec3_fn", "hp_dot", "hp_bvec4", "mp_vec3_scale", "lp_vec3_scale", "vary_array_static"];
+/// Since plan #402's lower-mixprec5, `hp_vec3_sum`: the packed slot of
+/// `v_in0.z` and `v_in1` (the whole highp varying beside the read lane of
+/// another), which the layout's slots draw as Mesa's link does.
+const MATCHED: &[&str] =
+    &["hp_vec3_fn", "hp_dot", "hp_bvec4", "mp_vec3_scale", "lp_vec3_scale", "vary_array_static", "hp_vec3_sum"];
 
-/// Every refused reference with its whole refusal text: both need the
-/// link side (the vertex shader's stores of the moved sum, the packed
-/// slot of `v_in0.z` and `v_in1`).
+/// Every refused reference with its whole refusal text: it needs the link
+/// side (the vertex shader's stores of the moved sum).
 const REFUSED: &[(&str, &str)] = &[
     /* past its load: the narrowed lane of a sum the link moved into the
      * vertex shader, as the colour's lane */
     ("hp2_sum", FORM),
-    ("hp_vec3_sum", LOAD),
 ];
 
 #[test]
@@ -127,7 +128,6 @@ fn hp2_sum() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn hp_vec3_sum() {
     mali_ref::assert_matches("deqp_mixprec3_hp_vec3_sum");
 }

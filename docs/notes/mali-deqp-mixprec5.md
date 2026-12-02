@@ -51,7 +51,11 @@ Plan #402 item `ref-mixprec5`. Test: `tests/mali_deqp_mixprec5.rs`.
 | `mod_vec2_float` | `common_functions.mod.highp_vec2_float_fragment`; also `highp_vec3_float`, `highp_float` is covered | 2 | LOAD |
 | `lt_vec3` | `float_compare.lessThan.highp_vec3_fragment`; the five operators on vec3 | 5 | MIX |
 
-All six are refused at the tip; `refusals_pinned` holds the texts.
+All six were refused when drawn. The state now (plan #402 item
+`lower-mixprec5`, section "Lowered" below): `lt_vec3`, `mulasg_vec3_float`
+and `div_vec2_float` byte-equal; `refract_vec2` and `mod_vec2_float` refused
+"a gl_FragColor lane other than the varying's own lane or a constant";
+`length_vec3` refused MIX. `refusals_pinned` holds the texts.
 
 ## Shapes left without a reference (cap of six reached)
 
@@ -71,3 +75,43 @@ reference of a different spelling.
 Note: `unary_operator.{plus,post_{in,de}crement_result}.{mediump,lowp}_vec3`
 (6 cases) still refuse at the tip although `deqp_mixprec3_{mp,lp}_vec3_scale`
 exist for them: `lower-mixprec3` is their lowering.
+
+## Lowered (plan #402 item `lower-mixprec5`)
+
+The LOAD refusal of `mulasg_vec3_float`, `div_vec2_float`, `refract_vec2`
+and `mod_vec2_float` came from one check in nir_fs.rs `layout` (plan #387
+fclane-lower-1, 4455e85c4): a highp varying kept whole with lanes no one
+reads (`v_in0`, read `.wy` or `.zxy`), beside a varying whose read lanes
+alone are kept (`v_in1.x`), was refused because the slots did not pack the
+whole one after the other's lane. The slot layout below the check
+(`compact_varyings`' scalar slots, `nir::fill`) draws that packing as Mesa's
+link does by now: with the check removed, every reference it refused that
+now compiles is byte-equal to Mesa. Nothing else changed.
+
+| reference | before | after |
+|---|---|---|
+| `deqp_mixprec5_mulasg_vec3_float` | LOAD | byte-equal |
+| `deqp_mixprec5_div_vec2_float` | LOAD | byte-equal |
+| `deqp_mixprec5_refract_vec2` | LOAD | gl_FragColor lane |
+| `deqp_mixprec5_mod_vec2_float` | LOAD | gl_FragColor lane |
+| `deqp_mixprec3_hp_vec3_sum` | LOAD | byte-equal |
+| `deqp_missing_mixprec_fs_highp_declared` | LOAD | byte-equal |
+| `deqp_audit_l1_op_mul_highp_int_ivec2_fs` | LOAD | byte-equal |
+| `deqp_varyres_st_{clamp_vec2,clamp_vec3,float_vec2,int_ivec3,ivec2_int,ivec3_int,vec2_float,vec3_float}` | LOAD | byte-equal |
+| `deqp_varyres_st_mix_vec2` | LOAD | MIX |
+| `deqp_varyres_st_mix_vec3` | LOAD | fragment shader operand |
+| `deqp_varyres_st_smooth_vec2` | LOAD | gl_FragColor lane |
+| `deqp_fsint_sequence_bool_vec2_highp` | LOAD | gl_FragColor lane |
+| `deqp_highpfs_hp_{mod_vec3_float,smoothstep_float_float_vec3}` | LOAD | gl_FragColor lane |
+
+13 references byte-equal, 8 past their varying load to a later refusal. The
+glmark2 corpus verdicts do not move (26 of 33 scenes compile-clean). HOST-ONLY;
+nothing ran on the board.
+
+Still refused among the shapes this item was given: `refract_vec2`,
+`mod_vec2_float` (the highp result's lanes into the mediump colour's
+`* 0.5 + 0.5`, ColourForm), `length_vec3` (MIX), mixprec3 `hp2_sum`
+(ColourForm, the link moves the sum into the vertex shader), varyload
+`swz41` (LOAD, another site: the vertex store of a lane only an unselected
+lane reads), and the mixcol `hp_param`, `int_uniform_struct` (MIX),
+`ck_rnd_other`, `lz_rnd` (ColourForm) and `f2i_dead` (one FAU word).

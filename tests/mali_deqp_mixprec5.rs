@@ -25,6 +25,9 @@
 //!
 //! Since plan #402's `lower-mixprec3`, `lt_vec3` is byte-equal
 //! ([`MATCHED`]) and `length_vec3` meets the MIX text past its varying load.
+//! Since plan #402's `lower-mixprec5`, `mulasg_vec3_float` and
+//! `div_vec2_float` are byte-equal, and `refract_vec2` and `mod_vec2_float`
+//! meet the gl_FragColor lane text past their varying loads.
 //! Every other reference is refused at the tip, so its test is `#[ignore]`d
 //! and [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec5_*` reference on disk is listed. The lowering that lifts one
@@ -38,22 +41,25 @@
 mod mali_ref;
 
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
+const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references byte-equal now: `lt_vec3` since plan #402's
 /// lower-mixprec3 (its highp compare kept fp32, `FCMP_OR.f32`, nir_fs.rs
-/// `walk_nodes`).
-const MATCHED: &[&str] = &["lt_vec3"];
+/// `walk_nodes`); `mulasg_vec3_float` and `div_vec2_float` since plan
+/// #402's lower-mixprec5 (the whole highp `v_in0` beside the read `v_in1.x`
+/// packed in one slot as Mesa's link does, nir_fs.rs `layout`).
+const MATCHED: &[&str] = &["lt_vec3", "mulasg_vec3_float", "div_vec2_float"];
 
 /// Every refused reference with its whole refusal text.
 const REFUSED: &[(&str, &str)] = &[
-    ("mulasg_vec3_float", LOAD),
-    ("div_vec2_float", LOAD),
-    ("refract_vec2", LOAD),
+    /* its varying load lowered since plan #402's lower-mixprec5: the
+     * highp result's lanes into the mediump colour's `* 0.5 + 0.5` are next */
+    ("refract_vec2", FORM),
     /* its varying load lowered since plan #402's lower-mixprec3: the highp
      * `length` beside the mediump colour is next */
     ("length_vec3", MIX),
-    ("mod_vec2_float", LOAD),
+    /* as refract_vec2 */
+    ("mod_vec2_float", FORM),
 ];
 
 #[test]
@@ -79,19 +85,17 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn mulasg_vec3_float() {
     mali_ref::assert_matches("deqp_mixprec5_mulasg_vec3_float");
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn div_vec2_float() {
     mali_ref::assert_matches("deqp_mixprec5_div_vec2_float");
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn refract_vec2() {
     mali_ref::assert_matches("deqp_mixprec5_refract_vec2");
 }
@@ -103,7 +107,7 @@ fn length_vec3() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn mod_vec2_float() {
     mali_ref::assert_matches("deqp_mixprec5_mod_vec2_float");
 }
