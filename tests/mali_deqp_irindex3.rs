@@ -51,7 +51,9 @@ mod mali_ref;
 
 /// The references the fix made byte-equal, without the `deqp_irindex3_`
 /// prefix: each has a byte-compare test below that is not ignored.
-const LOWERED: &[&str] = &[];
+/// `mat4_preinc` since plan #387 mali-train-5a (step IR-R1, nir_fs.rs
+/// `vector_mates`): the column sums of a varying and a constant.
+const LOWERED: &[&str] = &["mat4_preinc"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -63,8 +65,7 @@ const DIFFERS: &[&str] = &[];
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] =
-    &[("mat4_mat4", FS_OPERAND), ("mat4_addassign", FS_OPERAND), ("mat4_preinc", FS_OPERAND)];
+const REFUSED: &[(&str, &str)] = &[("mat4_mat4", FS_OPERAND), ("mat4_addassign", FS_OPERAND)];
 
 #[test]
 #[ignore = "refused: a fragment shader operand of a form no reference draws (a mat4 + mat4 of two mediump varyings, past Defect(IrIndex)); pinned by refusals_pinned"]
@@ -79,7 +80,6 @@ fn mat4_addassign() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader operand of a form no reference draws (++ of a mediump mat4 varying, past Defect(IrIndex)); pinned by refusals_pinned"]
 fn mat4_preinc() {
     mali_ref::assert_matches("deqp_irindex3_mat4_preinc");
 }

@@ -38,7 +38,15 @@ mod mali_ref;
 /// (nir_fs.rs `vectorise`).
 /// `interaction_88` since plan #377 spike-fsunif-mp: one int uniform's
 /// float in both halves of a colour word (nir_fs.rs `Leaf::IntSplat`).
-const LOWERED: &[&str] = &["rsg_sconv12", "interaction_16", "interaction_88"];
+const LOWERED: &[&str] = &[
+    "rsg_sconv12",
+    "interaction_16",
+    "interaction_88",
+    /* plan #387 mali-train-5a, step IR-R1: a sum's lanes pair only on one
+     * aligned pair of each vector they read, an unread lane's partner is one
+     * lane (nir_fs.rs `vector_mates`): the column sums of two uniform matrices */
+    "mat4_sub_mat4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// `inv_mediump_cse2` since unifmp U2: its fragment program is byte-equal
@@ -53,7 +61,6 @@ const DIFFERS: &[&str] = &["inv_mediump_cse2"];
 const REFUSED: &[(&str, &str)] = &[
     ("highp_mat3_mul", TEXT_FSU),
     ("highp_vec3_mat3", TEXT_FSU),
-    ("mat4_sub_mat4", TEXT_FSU),
     ("rsg_expr10", TEXT_FSU),
     ("struct_array", TEXT_FSU),
     ("struct_nested", TEXT_FSU),
@@ -156,7 +163,6 @@ fn inv_mediump_cse2_fragment() {
 /// `mat4`s subtracted, lanes recombined across the fp16 pairs (site
 /// `nir_fs.rs:10792`).
 #[test]
-#[ignore = "refused (FsUniform: two fp16 uniform halves not an aligned pair); pinned by refusals_pinned"]
 fn mat4_sub_mat4() {
     assert_matches("mat4_sub_mat4");
 }

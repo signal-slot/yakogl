@@ -34,7 +34,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsunires_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* plan #387 mali-train-5a, step IR-R1: a sum's lanes pair only on one
+     * aligned pair of each vector they read, an unread lane's partner is one
+     * lane (nir_fs.rs `vector_mates`): the column sums of two uniform matrices */
+    "mat4_add_mat4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -51,7 +56,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("lk_struct_vec4_float", TEXT_FSU),
     ("mat2_add_float", TEXT_FSU),
     ("mat2_div_mat2", TEXT_FSU),
-    ("mat4_add_mat4", TEXT_FSU),
     ("mat4_compmult_dyn", TEXT_FSU),
     ("mat4_div_mat4", TEXT_FSU),
     ("rsg_cmp4", TEXT_FSU),
@@ -207,7 +211,6 @@ fn mat2_div_mat2() {
 /// matrices interleaved by slot, `FADD.v2f16 r, uN.w0.h11, uN.w1.h11`).
 /// Shape B1, step FR4 (`nir_fs.rs:12375`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
 fn mat4_add_mat4() {
     assert_matches("mat4_add_mat4");
 }
