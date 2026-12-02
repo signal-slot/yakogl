@@ -63,6 +63,71 @@ const VS_VARYING_DIFFERS: &[(&str, usize, usize)] = &[
     ("vdup_vec2_mat2_dyn_mp", 18, 27),
 ];
 
+/// The design's step (`docs/notes/mali-fcr4-lowering.md` section 10) that
+/// lifts each reference of [`REFUSED`] and [`DIFFERS`]; `control` is a
+/// `mat4` control that no FC-R4 step lifts. The refusal site measured at
+/// `37c926741` is the note's table 10.2. The step's commit moves its
+/// references to [`LOWERED`] and runs `cargo test ... -- --ignored
+/// step_pins` with its id in `FCR4_STEP` (the `#[ignore]`d [`step_pins`]).
+const STEPS: &[(&str, &[&str])] = &[
+    (
+        "FC-R4a",
+        &[
+            "mat2_float_add_mp",
+            "mat2_float_mul_lp",
+            "mat2_mat2_div_lp",
+            "mat2_neg_mp",
+            "mat2_postinc_lp",
+            "vec2_mat2_mul_lp",
+        ],
+    ),
+    (
+        "FC-R4b",
+        &[
+            "mat3_float_div_lp",
+            "mat3_float_mul_mp",
+            "mat3_mat3_mul_lp",
+            "mat3_mat3_mul_mp",
+            "mat3_mulassign_mp",
+            "mat3_vec3_mul_mp",
+            "vec3_mat3_mul_mp",
+        ],
+    ),
+    ("FC-R4c", &["mat3_addassign_hp", "mat3_mat3_cmult_hp"]),
+    ("FC-R4d", &["vdup_mat2_vec2_uni_hp"]),
+    ("FC-R4e", &["q_attr_const_mp"]),
+    ("FC-R4f", &["q_comp_const_mp", "q_comp_noconst_mp", "vdup_vec2_mat2_const_lp", "vdup_vec2_mat2_dyn_mp"]),
+    ("control", &["mat4_mat4_mul_mp", "vec4_mat4_mul_mp"]),
+];
+
+/// The references whose program's vertex shader (`compile_vs_linked`) is
+/// measured against Mesa's `vs.varying` with a stand-in fragment shader
+/// that reads every lane of every varying ([`reads_every_lane`]): the
+/// dEQP fragment shaders of these read every lane too, so Mesa's link
+/// keeps the same lanes. The note's section 10.1 (all byte-equal at
+/// `37c926741`); `mat4_*` are left out (the stand-in has more ifs than the
+/// back end takes), `p_mat3_cols_hp` too (its Mesa vertex shader is
+/// compacted to the three lanes its own fragment shader reads).
+const LINKED: &[&str] = &[
+    "mat2_float_add_mp",
+    "mat2_float_mul_lp",
+    "mat2_mat2_div_lp",
+    "mat2_neg_mp",
+    "mat2_postinc_lp",
+    "mat3_addassign_hp",
+    "mat3_float_div_lp",
+    "mat3_float_mul_mp",
+    "mat3_mat3_cmult_hp",
+    "mat3_mat3_mul_lp",
+    "mat3_mat3_mul_mp",
+    "mat3_mulassign_mp",
+    "mat3_vec3_mul_mp",
+    "p_mat2_cols_mp",
+    "p_mat3_float_mp",
+    "vec2_mat2_mul_lp",
+    "vec3_mat3_mul_mp",
+];
+
 /// Every ignored reference.
 const REFUSED: &[&str] = &[
     "q_attr_const_mp",
@@ -122,7 +187,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `mat2 + float`, mediump: `v_mat2` and `v_coords` (5 lanes) beside each other.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_float_add_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_float_add_mp");
@@ -130,7 +195,7 @@ fn mat2_float_add_mp() {
 
 /// `mat2 * float`, lowp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_float_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_float_mul_lp");
@@ -138,7 +203,7 @@ fn mat2_float_mul_lp() {
 
 /// `v_mat2 / v_mat2b`-shape: `mat2 / mat2` of lowp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_mat2_div_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_mat2_div_lp");
@@ -146,7 +211,7 @@ fn mat2_mat2_div_lp() {
 
 /// `-v_mat2` of a mediump `mat2` (the unary shapes: negation, pre/post increment and decrement, unary plus).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_neg_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_neg_mp");
@@ -154,7 +219,7 @@ fn mat2_neg_mp() {
 
 /// `v_mat2++` of a lowp `mat2`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_postinc_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_postinc_lp");
@@ -162,7 +227,7 @@ fn mat2_postinc_lp() {
 
 /// `mat3 += mat3`, highp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4c: refused; pinned by refusals_pinned"]
 fn mat3_addassign_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_addassign_hp");
@@ -170,7 +235,7 @@ fn mat3_addassign_hp() {
 
 /// `mat3 / float`, lowp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_float_div_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_float_div_lp");
@@ -178,7 +243,7 @@ fn mat3_float_div_lp() {
 
 /// `mat3 * float`, mediump (10 lanes).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_float_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_float_mul_mp");
@@ -186,7 +251,7 @@ fn mat3_float_mul_mp() {
 
 /// `matrixCompMult` of highp `mat3`s.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4c: refused; pinned by refusals_pinned"]
 fn mat3_mat3_cmult_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_cmult_hp");
@@ -194,7 +259,7 @@ fn mat3_mat3_cmult_hp() {
 
 /// `mat3 * mat3`, lowp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_mat3_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_lp");
@@ -202,7 +267,7 @@ fn mat3_mat3_mul_lp() {
 
 /// `mat3 * mat3`, mediump.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_mat3_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_mp");
@@ -210,7 +275,7 @@ fn mat3_mat3_mul_mp() {
 
 /// `mat3 *= mat3`, mediump.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_mulassign_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mulassign_mp");
@@ -218,7 +283,7 @@ fn mat3_mulassign_mp() {
 
 /// `mat3 * vec3`, mediump: `v_mat3` and `v_coords` (12 lanes).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_vec3_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_vec3_mul_mp");
@@ -226,7 +291,7 @@ fn mat3_vec3_mul_mp() {
 
 /// `mat4 * mat4`, mediump (control: four whole `v4` slots, no packing).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "control, not FC-R4: refused; pinned by refusals_pinned"]
 fn mat4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat4_mat4_mul_mp");
@@ -234,7 +299,7 @@ fn mat4_mat4_mul_mp() {
 
 /// S14a vertex: `mat2 * vec2` of highp uniforms, `v_color = vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4d: refused; pinned by refusals_pinned"]
 fn vdup_mat2_vec2_uni_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_mat2_vec2_uni_hp");
@@ -242,7 +307,7 @@ fn vdup_mat2_vec2_uni_hp() {
 
 /// S14a vertex: `vec2 * mat2` with a constant lowp matrix, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
 fn vdup_vec2_mat2_const_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_const_lp");
@@ -250,7 +315,7 @@ fn vdup_vec2_mat2_const_lp() {
 
 /// S14a vertex: `vec2 * mat2` of mediump attributes, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
 fn vdup_vec2_mat2_dyn_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_dyn_mp");
@@ -258,7 +323,7 @@ fn vdup_vec2_mat2_dyn_mp() {
 
 /// `vec2 * mat2` in the fragment shader, lowp.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn vec2_mat2_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec2_mat2_mul_lp");
@@ -266,7 +331,7 @@ fn vec2_mat2_mul_lp() {
 
 /// `vec3 * mat3`, mediump.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn vec3_mat3_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec3_mat3_mul_mp");
@@ -274,7 +339,7 @@ fn vec3_mat3_mul_mp() {
 
 /// `vec4 * mat4`, mediump (control).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "control, not FC-R4: refused; pinned by refusals_pinned"]
 fn vec4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec4_mat4_mul_mp");
@@ -303,7 +368,7 @@ fn p_mat3_float_mp() {
 
 /// Probe: `vec4(a_coords.x, a_coords.y, a_coords.x, 1.0)` of a mediump attribute: Mesa keeps both lanes of the repeated value.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4e: refused; pinned by refusals_pinned"]
 fn q_attr_const_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_attr_const_mp");
@@ -311,7 +376,7 @@ fn q_attr_const_mp() {
 
 /// Probe: `res = a_coords * 2.0; vec4(res.x, res.y, res.x, 1.0)`, mediump: the S14a vertex shape with a computed value.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
 fn q_comp_const_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_comp_const_mp");
@@ -319,7 +384,7 @@ fn q_comp_const_mp() {
 
 /// Probe: `res = a_coords * 2.0; vec4(res.x, res.y, res.x, res.y)`, mediump: no constant lane, four own lanes; Mesa still keeps all four.
 #[test]
-#[ignore = "differs; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: differs; pinned by refusals_pinned"]
 fn q_comp_noconst_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_comp_noconst_mp");
@@ -477,6 +542,11 @@ fn refusals_pinned() {
     let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).chain(REFUSED).copied().collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_fcr4_* reference has no outcome here");
+    let mut stepped: Vec<&str> = STEPS.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    stepped.sort_unstable();
+    let mut open: Vec<&str> = REFUSED.iter().chain(DIFFERS).copied().collect();
+    open.sort_unstable();
+    assert_eq!(stepped, open, "STEPS does not name the step of every refused or differing reference");
     let mut changed = Vec::new();
     for name in REFUSED {
         let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
@@ -516,4 +586,112 @@ fn refusals_pinned() {
         }
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
+}
+
+/// The lanes of every varying `vs` declares, in declaration order (a
+/// matrix by columns): `name`, `name.x`, `name[1].y`.
+fn varying_lanes(vs: &str) -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    for l in vs.lines() {
+        let t: Vec<&str> = l.split_whitespace().collect();
+        if t.first() != Some(&"varying") || t.len() < 3 {
+            continue;
+        }
+        let (ty, name) = (t[t.len() - 2], t[t.len() - 1].trim_end_matches(';'));
+        let n = ty.trim_start_matches(|c: char| c.is_ascii_alphabetic()).parse::<usize>().unwrap_or(1);
+        let comp = ["x", "y", "z", "w"];
+        let lanes: Vec<String> = match &ty[..3] {
+            "vec" => (0..n).map(|i| format!("{name}.{}", comp[i])).collect(),
+            "mat" => (0..n * n).map(|i| format!("{name}[{}].{}", i / n, comp[i % n])).collect(),
+            _ => vec![name.to_string()],
+        };
+        v.extend(lanes.into_iter().map(|l| (name.to_string(), l)));
+    }
+    v
+}
+
+/// A fragment shader for `vs` that reads every lane of every varying as
+/// its own: the colour the first four lanes of the varying with the most
+/// lanes, every other lane one `if (lane > 0.5) discard;` (`<` for a highp
+/// shader, the discard form the back end takes there).
+fn reads_every_lane(vs: &str) -> String {
+    let lanes = varying_lanes(vs);
+    let mut count: Vec<(&str, usize)> = Vec::new();
+    for (v, _) in &lanes {
+        match count.iter_mut().find(|c| c.0 == v) {
+            Some(c) => c.1 += 1,
+            None => count.push((v, 1)),
+        }
+    }
+    let widest = count.iter().max_by_key(|c| c.1).map_or("", |c| c.0);
+    let mut colour: Vec<String> = lanes.iter().filter(|(v, _)| v == widest).take(4).map(|(_, l)| l.clone()).collect();
+    let highp = vs.contains("varying highp");
+    let mut body = String::new();
+    for (_, l) in lanes.iter().filter(|(_, l)| !colour.contains(l)) {
+        body.push_str(&format!("    if ({l} {} 0.5) discard;\n", if highp { "<" } else { ">" }));
+    }
+    colour.resize(4, "1.0".to_string());
+    let decls: Vec<&str> = vs.lines().filter(|l| l.trim_start().starts_with("varying")).collect();
+    format!(
+        "precision {} float;\n{}\nvoid main (void)\n{{\n{body}    gl_FragColor = vec4({});\n}}\n",
+        if highp { "highp" } else { "mediump" },
+        decls.join("\n"),
+        colour.join(", ")
+    )
+}
+
+/// Measure of the note's section 10.1, kept as a pin for the steps that
+/// edit the vertex walk (FC-R4e, FC-R4f, and trains 5b and 5f, which edit
+/// `nir.rs` `walk`): the program's vertex shader of each of [`LINKED`],
+/// built for a fragment shader that reads every lane, has Mesa's
+/// `vs.position` and `vs.varying` words. Ignored: the stand-in fragment
+/// shader is not a dEQP shader and may meet another refusal as other
+/// families change; run it with `--ignored linked_vertex_layout`.
+#[test]
+#[ignore = "FC-R4 measure: the program's vertex packing (note 10.1)"]
+fn linked_vertex_layout() {
+    let _one = serial();
+    let mut bad = Vec::new();
+    for name in LINKED {
+        let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
+        let fs = reads_every_lane(&r.vs);
+        let pair = match mali_ref::route(&r.vs, &fs).program {
+            Ok(p) => p,
+            Err(e) => {
+                bad.push(format!("{name}: the stand-in pair is refused at {}: {}", e.step.name(), e.log));
+                continue;
+            }
+        };
+        let end = pair.vs.secondary.map_or(pair.vs.code.len(), |s| s.0 as usize / 8);
+        let start = pair.vs.no_psiz.map_or(0, |o| o as usize / 8);
+        let pos = trimmed(&pair.vs.code[start..end]);
+        let var = trimmed(&pair.vs.code[end..]);
+        let want_pos = region_words(&r.json, "vs.position").and_then(Result::ok).unwrap_or_default();
+        let want_var = region_words(&r.json, "vs.varying").and_then(Result::ok).unwrap_or_default();
+        if pos != want_pos {
+            bad.push(format!("{name}: the program's vs.position differs"));
+        }
+        if var != want_var {
+            bad.push(format!("{name}: the program's vs.varying is {} words, Mesa {}", var.len(), want_var.len()));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The step pins: every reference [`STEPS`] gives to the step named in the
+/// environment variable `FCR4_STEP` (`FC-R4a` .. `FC-R4f`; every step when
+/// unset) is byte-equal to Mesa's. Ignored until the step lands: its commit
+/// runs `FCR4_STEP=FC-R4a cargo test ... -- --ignored step_pins`.
+#[test]
+#[ignore = "FC-R4a..FC-R4f: byte-equal once the step lands (note 10.3)"]
+fn step_pins() {
+    let want = std::env::var("FCR4_STEP").ok();
+    for (step, names) in STEPS.iter().filter(|(s, _)| *s != "control") {
+        if want.as_deref().is_some_and(|w| w != *step) {
+            continue;
+        }
+        for name in *names {
+            mali_ref::assert_matches(&format!("deqp_fcr4_{name}"));
+        }
+    }
 }

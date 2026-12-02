@@ -196,6 +196,11 @@ widens the `matrix` predicate, and keep them byte-equal.
 
 ## 6. Ordered steps, with case counts
 
+Superseded by section 10 (item `fcr4-design`): the steps are re-measured at
+`37c926741` and renamed FC-R4a .. FC-R4f there (R4-1 = FC-R4a, R4-2 = FC-R4b,
+R4-3 = FC-R4c, R4-5 = FC-R4d, R4-4 = FC-R4e + FC-R4f). The table below is kept as
+`fcr4-refs` wrote it.
+
 All steps keep every other reference byte-equal; the test list after each is
 `tests/mali_deqp_fcr4.rs` (move the references it lifts to `LOWERED`, drop their
 `#[ignore]`, update `FS_WORDS`/`REFUSED`, the same commit), `mali_deqp_fclres`,
@@ -263,3 +268,155 @@ references' redraw belongs to each owner.
   <out> --prim triangles --uniform-values --mat-columns`, `pan_ref_diff.py
   extract <out>.trace --draw` for the words; `tools/mali/nir_refs.sh
   'deqp_fcr4_*'` for the `.nir.sha`.
+
+## 10. FC-R4 design: owner, steps, order, forecast (item `fcr4-design`)
+
+Plan #387 item `fcr4-design`; it answers schedule 5.6c's "FC-R4 lacks a design:
+which varylink owner and commit; vertex packing if not Mesa's is unmeasured".
+**Measured at `37c926741`** (the integration tip, equal to `origin/main` of the
+snapshot; GitHub `main` at `901d277b7` on 2026-12-02 adds one `tools/cts/log`
+commit, no compiler change). No change under `src/`; the refusal sites below
+were read from a scratch copy of the tree with an `eprintln!` at each
+`Err(MaliError::ColourForm)` of `nir_fs.rs` (31 sites), thrown away after the
+run. The references and their first refusals are those of section 3: all 23
+`REFUSED`/`DIFFERS` pins are unchanged at this tip (trains 5a and IVS moved none
+of them).
+
+### 10.1 The vertex packing, measured
+
+Two measures, both in `tests/mali_deqp_fcr4.rs`:
+
+- *The vertex shader alone* (`vertex_layout_pinned`, plain compile, no
+  fragment shader): `vs.position` and `vs.varying` byte-equal to Mesa's for all
+  23 refused or differing references but five (below).
+- *The program's vertex shader* (`linked_vertex_layout`, `#[ignore]`d measure):
+  the dEQP fragment shaders are refused, so the link's vertex shader
+  (`compile_vs_linked`, `mod.rs` `fragment_reads` / `link.rs`) cannot be built
+  for them. It is built instead for a stand-in fragment shader that reads every
+  lane of every varying as its own (the colour the widest varying's first four
+  lanes, every other lane one `if (lane > 0.5) discard;`, `<` when highp). The
+  dEQP fragment shaders read every lane too, so Mesa's `nir_opt_varyings`
+  keeps the same lanes and the reference's `vs.varying` is the one to compare.
+
+| reference | program's `vs.varying` ours / Mesa | equal |
+|---|--:|---|
+| `mat2_neg_mp`, `mat2_postinc_lp`, `mat2_mat2_div_lp`, `p_mat2_cols_mp` | 16 / 16 | yes |
+| `mat2_float_add_mp`, `mat2_float_mul_lp` (`mat2` + `float`, 5 lanes) | 21 / 21 | yes |
+| `vec2_mat2_mul_lp` (6 lanes) | 25 / 25 | yes |
+| `mat3_mat3_mul_{mp,lp}`, `mat3_mulassign_mp`, `mat3_float_div_lp`, `mat3_addassign_hp`, `mat3_mat3_cmult_hp` (9 lanes) | 37 / 37 | yes |
+| `mat3_float_mul_mp`, `p_mat3_float_mp` (10 lanes) | 42 / 42 | yes |
+| `mat3_vec3_mul_mp`, `vec3_mat3_mul_mp` (12 lanes, either declaration order) | 50 / 50 | yes |
+
+`vs.position` is equal in every row. Left out: the two `mat4` controls (the
+stand-in has more ifs than the back end takes) and `p_mat3_cols_hp` (its own
+fragment shader reads three lanes, so Mesa's vertex shader is compacted to them;
+the pair is byte-equal as it is).
+
+**Result: for the `mat2`/`mat3` varyings the vertex side is Mesa's, alone and as
+the program's.** The fragment steps FC-R4a .. FC-R4d do not change a vertex
+word, and `link.rs` (`VaryingConsts::push_equal`, `at_fragment`) and
+`nir_fs.rs` `layout` stay as they are.
+
+The five vertex shaders that are not Mesa's are all the S14a shape (a mediump
+or lowp `vec4(res.x, res.y, res.x, 1.0)` or `(.., res.y)` output), alone:
+
+| reference | `vs.varying` ours / Mesa | what differs (word diff) |
+|---|--:|---|
+| `q_attr_const_mp` (`vec4(a.x, a.y, a.x, 1.0)`, no arithmetic) | 12 / 16 | only the merge: Mesa stores `x` a second time (`MOV.i32 r4, u4.w1`, `SHADDX.s64`, `STORE.i32.estream.slot1 @r2`), the constant `1.0` then at the fourth record (`u5.w0`); ours merges `z` into `x` and stores `1.0` at `u4.w1` |
+| `q_comp_const_mp` (`res = a * 2.0`) | 14 / 20 | the merge, and the arithmetic: Mesa `V2F32_TO_V2F16 r0, r0^, r1^`, `FADD.v2f16 r0, r0^, r0^`, `F16_TO_F32 r1, r0.h0`, `F16_TO_F32 r0, r0^.h1`; ours `FADD.f32` twice |
+| `q_comp_noconst_mp` | 9 / 19 | the same arithmetic, and the merge of both `z` and `w` (it compiles: `DIFFERS`) |
+| `vdup_vec2_mat2_const_lp` (`a_coords * const mat2`) | 16 / 21 | the merge, and the product: Mesa `FMA.v2f16 r1, r0.h11, u5.w1, 0x0.neg`, `FMA.v2f16 r0, r0^.h00, u6.w0, r1^`; ours four `FMA.f32` |
+| `vdup_vec2_mat2_dyn_mp` (`a_coords * a_mat2`) | 18 / 27 | the merge, and the product on three converted attribute pairs (`FMA.v2f16 .h11` / `.h00` per column) |
+
+`vdup_mat2_vec2_uni_hp` (highp) is byte-equal alone (11 / 11): Mesa merges `z`
+with `x` and propagates the constant `w` as we do.
+
+### 10.2 The refusal sites, measured
+
+| site at `37c926741` | what refuses | references (the program's step) |
+|---|---|---|
+| `nir_fs.rs:13179`, `vectorise`, the operand pair of two lanes of one load that are in two different conversion pairs and match no arm (the `else` after the `varying_merged` arm) | the colour pairs `res[0][0], res[1][0]`, which reach lanes 0 and 2 of the `mat2`'s load | `mat2_float_add_mp`, `mat2_float_mul_lp`, `mat2_mat2_div_lp`, `mat2_neg_mp`, `mat2_postinc_lp`, `vec2_mat2_mul_lp`, `mat3_float_div_lp`, `mat3_float_mul_mp`, `vec3_mat3_mul_mp` (fs); `q_attr_const_mp`, `q_comp_const_mp`, `vdup_vec2_mat2_const_lp`, `vdup_vec2_mat2_dyn_mp` (vs_linked: the fragment shader compiled with the vertex shader's equal lane); fclres `mat2_add_mp`, `vec2_mat2_mul_mp`, `link_dup_mat2`; control `mat4_mat4_mul_mp` |
+| `nir_fs.rs:13331`, `vectorise`, the last arm of the operand match (no varying lane pair, no uniform word, no constant arm) | an operand pair of two computed lanes of two columns (`z` of one column beside `z` of another, the highp column sums) | `mat3_mat3_mul_mp`, `mat3_mat3_mul_lp`, `mat3_mulassign_mp`, `mat3_vec3_mul_mp`, `mat3_addassign_hp`, `mat3_mat3_cmult_hp` (fs); fclres `mat3_add_hp`; control `vec4_mat4_mul_mp` |
+| `nir_fs.rs:15607`, `select`, the `conv_form` check "a lane converted alone and in a pair is not referenced" | `x` read as the low half of the pair `(x, y)` and again alone beside the constant `w` (`Leaf::Mk` of the `(lane, constant)` arm) | `vdup_mat2_vec2_uni_hp` (vs_linked) |
+
+`q_comp_noconst_mp` compiles (no fragment refusal: after the merge its colour is
+the varying's own lanes) with other words (10.1).
+
+### 10.3 The steps
+
+Each step is one commit; it moves its references from `REFUSED`/`DIFFERS` to
+`LOWERED` in `tests/mali_deqp_fcr4.rs` (and `FS_WORDS` stays), drops their
+`#[ignore]`, runs `FCR4_STEP=<id> cargo test ... --test mali_deqp_fcr4 --
+--ignored step_pins` (every reference `STEPS` gives the step, byte-equal), and
+keeps the regression list of section 6 byte-equal (`mali_deqp_fclres`,
+`_fclane`, `_colourpair`, `_highpfs`, `_mixprec*`, `_varylink*`, `_posvary*`,
+the glmark2 corpus tests). Cases are the host first-refusal cases of section 2
+(`758a4bb0a`; their pins have not moved since).
+
+| step | what (Mesa's words) | edit site | vertex side | cases | references that turn byte-equal |
+|---|---|---|---|--:|---|
+| **FC-R4a** | mediump/lowp `mat2` (alone, beside a `float`, `vec2 * mat2`): the operation runs on each **column's** conversion pair (nir_opt_vectorize groups the matrix's columns before the link compacts them): `FADD.v2f16 r2, r0.neg, 0x0.neg` and `r3, r1.neg` for `-v_mat2`, `FMA.v2f16 r3, r2.h11, r0.h11, 0x0.neg` / `FMA.v2f16 r0, r2.h00, r0^.h00, r3^.h00` per column of `v_coords * v_mat2`; the lane sum `res[0][1] + res[1][1]` is `FADD.v2f16 r0, r0.h11, r1.h11` (the two column results' high halves); the colour words are `MKVEC.v2i16` of halves of those results (`MKVEC.v2i16 r1, r2^.h0, r3^.h0`, `MKVEC.v2i16 r2, r0^.h0, u2.w0.h0`) | `nir_fs.rs` `vectorise`: a new arm ahead of the `13179` refusal for a pair whose two lanes are components of operations on two different aligned pairs of one load: each operation built once on its own column pair (operands `Leaf::Half { .., Swz::H01 }`, the node shared through `pr`, as `lone_node` does), the colour word a `Leaf::Pack { x, y }` of the two results' halves; `select`'s `used`/`conv_form` loop counts those column pairs as pair conversions | none (10.1) | 36 | `mat2_float_add_mp`, `mat2_float_mul_lp`, `mat2_mat2_div_lp`, `mat2_neg_mp`, `mat2_postinc_lp`, `vec2_mat2_mul_lp`; fclres `mat2_add_mp` (fclres `vec2_mat2_mul_mp` only after its redraw with `--mat-columns`, section 8) |
+| **FC-R4b** | the same for mediump/lowp `mat3` (slots `.v4`, `.v4`, `.x`; beside a `float` `.v2`, beside a `vec3` `.v4`): column 1 straddles the slots and is one `MKVEC.v2i16 r5, r1.h1, r2.h0` (the existing aligned-pair-across-slots `Leaf::Lanes` arm), the lone `z` lanes are `.h00`/`.h11` halves of pair results read as both halves of an operand (`FMA.v2f16 r7, r1.h00, u3.w0.h00, r7^.h00`, `FADD.v2f16 r1, r1^.h00, r2^.h11`) and the slot-2 lane is `FADD.f32 r4.h0, r4^, 0x0.neg` | FC-R4a's arm, widened to the three-slot loads and to one half of a pair **operation's** result as both halves of an operand (`.h00`/`.h11` of a node; today a computed lane enters a pair as `Leaf::Lane` beside a constant or as a `scalar` one-lane node, read from the code, not instrumented); the `13331` arm for an operand pair of two such halves | none (10.1) | 12 | `mat3_mat3_mul_mp`, `mat3_mat3_mul_lp`, `mat3_mulassign_mp`, `mat3_vec3_mul_mp`, `vec3_mat3_mul_mp`, `mat3_float_mul_mp`, `mat3_float_div_lp` |
+| **FC-R4c** | highp `mat3`: fp32 throughout (`FADD.f32` per lane, column sums `FADD.f32 r0, r0^, r3^`), three lone narrows `FADD.f32 rN.h0, rN^, 0x0.neg`, then `MKVEC.v2i16 r0, r0^.h0, r1^.h0` and `MKVEC.v2i16 r1, r2^.h0, u6.w1.h0` (the constant `1.0` an FAU half) | `vectorise`'s `13331` arm: a highp pair of two computed fp32 lanes from two columns, each narrowed alone (`lone_node`) and packed (`Leaf::Pack`), as `select_highp`'s existing narrowing does for one column | none (10.1) | 5 | `mat3_addassign_hp`, `mat3_mat3_cmult_hp`; fclres `mat3_add_hp` |
+| **FC-R4d** | highp S14a fragment: the link merged `z` with `x` and propagated `w`; Mesa `LD_VAR_BUF_IMM.v2`, `V2F32_TO_V2F16 r0, r0^, r1^`, `MKVEC.v2i16 r1, r0.h0, u2.w0.h0` (`x` the pair's low half, the constant an FAU half) | `vectorise`'s `(Some((v, i)), None, _, Val::Const(c))` arm: when lane `i` is also read in a pair the colour converts whole (`pair_read`), draw `Leaf::Pack` of its `Leaf::Half { .., Swz::H00/H11 }` and the constant's half instead of `Leaf::Mk`, so `select`'s `conv_form` (`15607`) sees one pair conversion; the sibling of the `varying_merged` arm (which takes the merged lane in word 1's `w`, not `z`) | none (byte-equal alone, 11 / 11) | 4 | `vdup_mat2_vec2_uni_hp` |
+| **FC-R4e** | mediump/lowp output whose value is a vector constructor (`vec4(res.x, res.y, res.x, 1.0)`): Mesa's GLSL lower_precision makes it one `f2f32` of a 4-component vector, so `deduplicate_outputs` sees four different components (section 5) and the constant is no constant to the link: four stores | `nir.rs` `walk`: the `matrix` mask (`nir.rs:10622`, today `columns(o.gl_type) > 1` and a `kept` constant lane) widened to these outputs; `lane_at` (`:10726`) then returns `None` for their lanes (no `push_equal` to `link.rs`) and the `seen` check at the `VaryingDuplicate` refusal (`:10915`, `in_matrix`) lets them through; the constant lane is stored (`kept`, `:10603`). Not for a swizzle of one vector (`deqp_varylink2_mediump_vec4_abba` stays merged) nor any highp output (`vdup_mat2_vec2_uni_hp` stays 11 / 11); the predicate is "constructor", to be confirmed against the NIR of the existing mediump vertex references (section 5) | **yes**: `q_attr_const_mp` 12 -> 16 words (the third store of `x`, measured above); every other vertex reference byte-equal | 0 alone (a prerequisite: each dEQP case of the shape also computes, FC-R4f) | `q_attr_const_mp` (a probe) |
+| **FC-R4f** | the value of such an output at fp16: the attribute pairs narrowed (`V2F32_TO_V2F16`), the product/sum on pairs (`FMA.v2f16 .h11`/`.h00` per column, `FADD.v2f16`), each lane widened before its store (`F16_TO_F32 r1, r0.h0`, `F16_TO_F32 r0, r0^.h1`) | `nir.rs` vertex mediump narrowing: `vs_width16` (`:3974`) and `vs_widen` (`:3538`), the machinery of intval-vs16 M1 and of VT3 ("mediump vertex values at fp16"), extended to a mediump `vecN` tree whose result is FC-R4e's output. Step 0: draw a reference of a `uniform_{lowp,mediump}_*_vertex` S14a case (inputs uniforms; none is drawn, and uniform lanes are convergent, so the merge rule `varymerge_equal` must be checked against it) | **yes**: the four rows of 10.1 after `q_attr_const_mp` | 8 (with FC-R4e) | `q_comp_const_mp`, `q_comp_noconst_mp`, `vdup_vec2_mat2_const_lp`, `vdup_vec2_mat2_dyn_mp`; fclres `link_dup_mat2` |
+| | | | | **65** | |
+
+The two `mat4` controls (`mat4_mat4_mul_mp` at `13179`, `vec4_mat4_mul_mp` at
+`13331`) are not FC-R4 cases (section 2); FC-R4a/b's arm may reach them. If one
+then compiles, the step's commit moves it like the others (`STEPS` names them
+`control`).
+
+### 10.4 Owner and order
+
+The schedule's "varylink owner" resolves, by the measures above, to two owners
+and no `link.rs` edit:
+
+- **FC-R4a, FC-R4b, FC-R4c, FC-R4d** edit `nir_fs.rs` `vectorise` and the
+  `conv_form`/`used` loop of `select`. Train 5a (landed) edited the same
+  `vectorise`. Train 5c edits other functions of `nir_fs.rs` (`walk_nodes`'
+  cube arms, `cube_dir_measured`, `varying_coord_tree`, `Fs::int_lane`,
+  `mask_op`, `operand`): no overlap, no order needed. Train 5e's VR steps edit
+  the varying loads and `colour_keeps_whole`, which feed `select`'s load
+  accounting that FC-R4a and FC-R4d change: **after 5e**. So they are commits
+  of **mali-train-5d**, as the schedule places FC-R4, in the order FC-R5,
+  FC-R6 (the schedule's), then **FC-R4a, FC-R4b, FC-R4c, FC-R4d**, then FC-F2C
+  (whose order `fcf2c-steps` decides; FC-F2C's mechanism C is in `vectorise`
+  too, so whichever lands second rebases on the other).
+- **FC-R4e, FC-R4f** edit `nir.rs` `walk` and the vertex mediump narrowing.
+  Train 5b (running) edits `nir.rs` (`Nir::alu`, `vs_reduce`, the `wide` arm,
+  the kept-loop walk); train 5f edits the vertex varying stores (PV1-PV6 in
+  `walk`, `MAX_CONSTS`) and checks VT3, the same fp16 vertex machinery FC-R4f
+  extends: **after 5b and 5f**. They go as the last two commits of
+  mali-train-5d if 5f has landed by then; otherwise they are cut from 5d into
+  the first train that opens `nir.rs` after 5f. FC-R4e and FC-R4f are one pair:
+  FC-R4e alone moves no dEQP case (only the probe), so they land together.
+
+Nothing here needs the board or the G310 (the references are the G610's; their
+G310 equality is `g310-equiv-5a`'s).
+
+### 10.5 Forecast
+
+Host first-refusal cases (section 2's 65 at `758a4bb0a`; the G310 slice counted
+57): FC-R4a 36, FC-R4b 12, FC-R4c 5, FC-R4d 4, FC-R4e + FC-R4f 8. These are
+ceilings: what a lifted case meets next is not measured. Floors, the dEQP
+cases that are references and so must compile to Mesa's words after their
+step: FC-R4a 7 (6 + fclres `mat2_add_mp`), FC-R4b 7, FC-R4c 3, FC-R4d 1,
+FC-R4f 3 (2 + fclres `link_dup_mat2`): **21 of 65**. The `div` and `mul`
+siblings of FC-R4a/b without a reference (other precisions, `sub`, `div_assign`)
+share their reference's words up to the operation, so they are expected to
+follow; the four undrawn `uniform_*` S14a cases of FC-R4f are the least
+certain (step 0). `host-measure-6` re-ranks at main's tip; the step commits
+should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
+
+### 10.6 Pins added (`tests/mali_deqp_fcr4.rs`)
+
+- Each `#[ignore]` reason names its step (`FC-R4a: refused; ...`); `STEPS`
+  maps every `REFUSED`/`DIFFERS` reference to its step or `control`, and
+  `refusals_pinned` fails if one has none.
+- `step_pins` (`#[ignore]`): with `FCR4_STEP=<id>`, every reference of that
+  step byte-equal; the step's commit runs it.
+- `linked_vertex_layout` (`#[ignore]`): the measure of 10.1 for the 17
+  references of `LINKED`; FC-R4e/f and trains 5b and 5f run it to show the
+  `mat2`/`mat3` packing did not move.
