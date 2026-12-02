@@ -154,7 +154,7 @@ config GL_TEST_PVR_FS_TEMPS_MIN
 
 config PVR_GL_TEST_MRT4
 	bool "Answer 4 draw buffers and colour attachments (a measurement, off in products)"
-	depends on YAKOGL_TEST_KNOBS
+	select YAKOGL_TEST_KNOBS
 	default n
 	help
 	  The image calls pvr_debug_set_draw_targets(4) at startup, before
@@ -509,7 +509,7 @@ config V3D_GL_TEST_MSAA
 
 config V3D_GL_TEST_MRT4
 	bool "Answer 4 draw buffers and colour attachments (a measurement, off in products)"
-	depends on YAKOGL_TEST_KNOBS
+	select YAKOGL_TEST_KNOBS
 	default n
 	help
 	  The image calls v3d_debug_set_draw_targets(4) at startup, before
