@@ -308,9 +308,9 @@ are not cited.
 
 Added after sections 1 to 7, which are left as written (their line numbers
 are cited elsewhere). Everything below was read on `41ae431e5`; each
-`file:line` exists there. Section 7's last row (59 and 67 refused) is still
-true of main; `lift5967` may change it, and then this section's last
-subsection and `v3d71-refusals.md` move with it.
+`file:line` exists there. Section 7's last row (59 and 67 refused) was
+true of main until `lift5967`; section 8.4 and `v3d71-refusals.md` give the
+verdicts after it (both cases drawn through kept D24S8 buffers).
 
 ### 8.1 Texture copy cache and the TFU mip chain
 
@@ -372,24 +372,30 @@ the `gl_texfmt` and `gl_tex2d` record words (`:209`).
 
 ### 8.4 gl_test cases: drawn or refused on main
 
-From `tests/v3d71_gl_table.rs` (`:76-95`) and `tests/v3d71_table_cases.rs`:
+From `tests/v3d71_gl_table.rs` (`:76-95`, all six drawn since `lift5967`) and `tests/v3d71_table_cases.rs`:
 
 | Case | Verdict on main | Where |
 |---|---|---|
-| 5 scissor | drawn, Mesa's 2 jobs, no texture copy | `v3d71_table_cases.rs:1316-1330`; `v3d71_gl_table.rs:78` |
-| 58 clear with scissor | drawn (3 jobs) | `v3d71_table_cases.rs:1331`; `v3d71_gl_table.rs:79` |
-| 66 clear vs viewport | drawn (3 jobs) | `v3d71_table_cases.rs:1345`; `v3d71_gl_table.rs:80` |
-| 102 partial colour mask | drawn (6 jobs) | `v3d71_table_cases.rs:1356`; `v3d71_gl_table.rs:81` |
-| 59 clear with write masks | refused by name `READS_STENCIL`, three jobs before it submitted | `v3d71_table_cases.rs:1379-1383`; string at `:726-727` |
-| 67 FBO limits | frames 1-7 drawn (the GL_RGB frame too), frame 8 refused by the same name | `v3d71_table_cases.rs:1390-1396` |
+| 5 scissor | drawn, Mesa's 2 jobs, no texture copy | `v3d71_table_cases.rs:1303-1317`; `v3d71_gl_table.rs:79` |
+| 58 clear with scissor | drawn (3 jobs) | `v3d71_table_cases.rs:1319`; `v3d71_gl_table.rs:80` |
+| 66 clear vs viewport | drawn (3 jobs) | `v3d71_table_cases.rs:1333`; `v3d71_gl_table.rs:82` |
+| 102 partial colour mask | drawn (6 jobs) | `v3d71_table_cases.rs:1344`; `v3d71_gl_table.rs:84` |
+| 59 clear with write masks | drawn (4 jobs): the third job stores the stencil into the table's kept D24S8 (`table71.rs` `ds_place`, `ZS_BUFS` = 16 slots at `:238`) and the fourth loads it | `v3d71_table_cases.rs:1366-1372`; `tests/v3d71_case59_draws.rs`; `v3d71_gl_table.rs:81` |
+| 67 FBO limits | drawn (9 jobs), frame 8's stencil box loaded from the kept buffer after the `glFinish` | `v3d71_table_cases.rs:1380-1386`; `tests/v3d71_case59_draws.rs`; `v3d71_gl_table.rs:83` |
 
-The refusal string is the 4.2 table's (`READS_STENCIL`,
-`v3d71_table_cases.rs:726`); `v3d71_gl_table.rs:94` checks that
+All six on one context in the board's order, and 59 and 67 alternated past
+`ZS_BUFS` rounds without running out of slots: `tests/v3d71_gl_5967.rs`. The
+named differences from Mesa's jobs are `CLEARALL` and `D16`
+(`v3d71_table_cases.rs:673-679`). The read-lost stencil string
+(`READS_STENCIL`, `v3d71_table_cases.rs:731`) is still given when the table
+keeps no buffer for a target (every slot taken, or no memory;
+`tests/v3d71_table_draw.rs`); `v3d71_gl_table.rs:94` checks that
 `docs/notes/v3d71-refusals.md` lists it. The same file refuses a 3D texture
 and a 2D array texture with `GL_INVALID_OPERATION` and one named log line
 each (`v3d71_gl_table.rs:153-174`; the reasons are `texglue71`'s,
 `:155-156`). Instanced draws and `gl_PointSize` programs are drawn, not
 refused (`v3d71_gl_table.rs:32-35`). The GL core's budget of 8 "was not
-recorded" lines (`src/gl/draw.rs:663` `DRAW_FAIL_LOGS`) is used up by this
-file's tests (`v3d71_gl_table.rs:88-92`), so a new refusing case needs its
-own test binary.
+recorded" lines (`src/gl/draw.rs:663` `DRAW_FAIL_LOGS`) was used up by this
+file's tests before `lift5967` (1 + 1 for 59 and 67, 2 + 4 for the shapes);
+59 and 67 no longer spend it, but a new refusing case still gets its own
+test binary, as `tests/v3d71_gl_5967.rs` does for the one-context checks.
