@@ -748,10 +748,10 @@ mod tests {
         )));
         assert!(lines[0].ends_with("err=None"), "{}", lines[0]);
         // 100 ticks at 800 MHz: 100 * 256 / 0.8 = 32000 ns.
-        assert_eq!(lines[1], "pvr-hwperf lane=ta tasks=2 gpu_ticks=100 gpu_ns=32000 k2s_n=2 k2s_ticks=60 k2s_ns=19200");
+        assert_eq!(lines[1], "pvr-hwperf lane=ta tasks=2 gpu_ticks=100 gpu_ns=32000 k2s_n=2 k2s_ticks=60 k2s_ns=19200 k2s_ref_n=0 k2s_fb_n=2");
         assert_eq!(
             lines[2],
-            "pvr-hwperf lane=3d tasks=2 gpu_ticks=400 gpu_ns=128000 k2s_n=2 k2s_ticks=180 k2s_ns=57600"
+            "pvr-hwperf lane=3d tasks=2 gpu_ticks=400 gpu_ns=128000 k2s_n=2 k2s_ticks=180 k2s_ns=57600 k2s_ref_n=0 k2s_fb_n=2"
         );
 
         // A second stretch: only the new packets.
