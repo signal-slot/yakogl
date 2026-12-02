@@ -24279,6 +24279,26 @@ static int case_forcedpr(void)
 			break;
 		n = n + n / 4u > FPR_P ? FPR_P : n + n / 4u;
 	}
+	/* The firmware's FWCCB UPDATE_STATS (element 1, partial renders) can arrive after the final
+	 * render's fence: at the 512-page cap the board log tools/cts/log/2026-11-pr-217/217-on.log
+	 * has "partial renders 0" at :142 and the UPDATE_STATS at :155, so a counter read right
+	 * after glFinish said NOT EXERCISED for a render that was partial. When nothing failed and
+	 * the counter has not moved, poll it for up to 1 s (10 ms steps, never unbounded) before the
+	 * verdict. On a timeout the counter is read as it is, as before. */
+	if (c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0 && c[8] == c0[8]) {
+		const uint32_t t_wait = now_ms();
+
+		while (c[8] == c0[8] && now_ms() - t_wait < 1000u) {
+#if defined(GL_TEST_HOST) || defined(GL_TEST_USER)
+			struct timespec ts10 = { .tv_sec = 0, .tv_nsec = 10000000L };
+
+			nanosleep(&ts10, NULL);
+#else
+			k_msleep(10);
+#endif
+			pvr_render_fl_counters(c);
+		}
+	}
 	/* a stopped service, a recovery or a timeout leaves nothing worth reading */
 	ok = c[7] == 0 && !timed_out && pvr_render_hwr_recoveries() == hwr0;
 	if (ok) {
