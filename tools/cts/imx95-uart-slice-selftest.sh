@@ -177,7 +177,9 @@ if python3 -I "$here/mali-family-tree.py" --mustpass "$t/mustpass.txt" --familie
 	ok "mali-family-tree.py runs on the slice"
 else bad "mali-family-tree.py runs on the slice"; cat "$t/err"; fi
 has "family tree: the refused case is in its family's row" "$t/family" "$P.a.one"
-if python3 -I "$here/mali-fail-triage.py" "$S" > "$t/triage" 2> "$t/err"; then ok "mali-fail-triage.py runs on the slice"
+# the forecast note and the back end source come from the triage's own fixture, not the live tree
+TFX=$here/testdata/mali-fail-triage
+if python3 -I "$here/mali-fail-triage.py" --forecast "$TFX/forecast.md" --mali-src "$TFX/mali-src.rs" "$S" > "$t/triage" 2> "$t/err"; then ok "mali-fail-triage.py runs on the slice"
 else bad "mali-fail-triage.py runs on the slice"; cat "$t/err"; fi
 has "triage: the WDOG3 row's case is a hang cause" "$t/triage" "hang: WDOG3 feeding stopped"
 has "triage: the lifetime row's case is a hang cause" "$t/triage" "hang: lifetime over"
