@@ -4526,6 +4526,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/mp2_p9_record_check_selftest.sh" selftest_row tools/cts/mp2_p9_record_check_selftest.sh
   step "tools   tools/cts/mrt4-verdict-selftest.sh" selftest_row tools/cts/mrt4-verdict-selftest.sh
   step "tools   tools/cts/pi4-abort-causes-selftest.sh" selftest_row tools/cts/pi4-abort-causes-selftest.sh
+  step "tools   tools/cts/pi4-console-file-selftest.sh" selftest_row tools/cts/pi4-console-file-selftest.sh
   step "tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh" selftest_row tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh
   step "tools   tools/cts/pi4-gles3-resplit-selftest.sh" selftest_row tools/cts/pi4-gles3-resplit-selftest.sh
   step "tools   tools/cts/pi4-session-readme-selftest.sh" selftest_row tools/cts/pi4-session-readme-selftest.sh
