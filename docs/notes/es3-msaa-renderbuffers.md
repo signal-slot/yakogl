@@ -1055,8 +1055,9 @@ has a row is not stated here.
 | life/deletion | `es3_msaa_gl_life.rs`, `es3_msaa_gl_restore.rs`, `es3_msaa_gl_shared.rs` | `es3_msaa_pvr_life.rs` | `es3_msaa_v3d_life.rs` | `es3_msaa_gc_life.rs` | `es3_msaa_mali_life.rs` |
 | order (draw/resolve interleaving) | `es3_msaa_gl_order.rs`, `es3_msaa_gl_draws.rs` | `es3_msaa_pvr_order.rs` | `es3_msaa_v3d_order.rs` | `es3_msaa_gc_order.rs` | `es3_msaa_mali_order.rs` |
 | window resolve | `es3_msaa_gl_window.rs` | `es3_msaa_pvr_window.rs` | `es3_msaa_v3d_window.rs` | `es3_msaa_gc_window.rs` | `es3_msaa_mali_window.rs` |
-| target switching | `es3_msaa_gl_switch.rs` | `es3_msaa_pvr_switch.rs` | `es3_msaa_v3d_switch.rs` | `es3_msaa_gc_switch.rs` | - (`es3_msaa_mali_switch.rs` is not on the tip) |
+| target switching | `es3_msaa_gl_switch.rs` | `es3_msaa_pvr_switch.rs` | `es3_msaa_v3d_switch.rs` | `es3_msaa_gc_switch.rs` | `es3_msaa_mali_switch.rs` (was `-` and in review when the table was first written) |
 | sample counts and capability | `es3_msaa_gl.rs`, `es3_msaa_gl_counts.rs`, `es3_msaa_gl_counts2.rs`, `es3_msaa_gl_counts8.rs`, `es3_msaa_gl_rbsamples.rs`, `es3_msaa_gl_query.rs`, `es3_msaa_gl_complete.rs`, `es3_msaa_gl_off.rs`, `es3_msaa_gl_es2ctx.rs`, `es3_msaa_gl_es31_absent.rs` | `es3_msaa_pvr.rs` | `es3_msaa_v3d.rs` | `es3_msaa_gc.rs` | `es3_msaa_mali.rs` |
+| sub-rectangle resolve (equal source and destination rectangles over part of the surface) | - | `es3_msaa_pvr_region.rs` | `es3_msaa_v3d_region.rs` | `es3_msaa_gc_region.rs` | `es3_msaa_mali_region.rs` |
 | mixed attachment size | `es3_msaa_gl_mixed_size.rs` | - | - | - | - |
 | blit errors and rectangles | `es3_msaa_gl_blit_errors.rs`, `es3_msaa_gl_blitmask.rs`, `es3_msaa_gl_rect.rs`, `es3_msaa_read_errors.rs`, `es3_msaa_gl_copy.rs` | - | - | - | - |
 | scissor and fragment state in a resolve | `es3_msaa_gl_scissor.rs`, `es3_msaa_gl_state.rs` | - | - | - | - |
@@ -1077,12 +1078,17 @@ Notes:
 - `es3_msaa_ds_gc.rs` (GC7000UL) tests `ds_cache::resolve_plane`;
   `es3_msaa_ds_resolve.rs` is the PowerVR 12-case `fbo.msaa` depth/stencil
   trace; `es3_msaa_gc_pad.rs` is the GC7000UL size file.
-- No per-GPU file covers a sub-rectangle resolve, scissor, layers, mixed
-  attachment sizes, blit errors or the read buffer: the GL-core files test the
-  GL core's rules only, with the stand-in doing the resolve, so a back end's
-  own resolve code is not reached by them. The `*_region` items of plan #339
-  are meant to close the rectangle part.
-- Not on the tip: `es3_msaa_mali_switch.rs` (in review).
+- The four `es3_msaa_*_region.rs` files resolve part of a 4x FBO into a 1x
+  FBO with equal source and destination rectangles (inner, edge-touching,
+  odd-sized, two regions in turn). Inside the rectangle they check the
+  resolved colour, outside it the destination's earlier contents. The "GPU"
+  is a stand-in or model that paints memory or colours by draw, so none of
+  them checks a real 4x average or the GPU's own rectangle handling
+  (HOST-ONLY, BOARD-UNVERIFIED).
+- Still no per-GPU file for scissor, layers, mixed attachment sizes, blit
+  errors or the read buffer: the GL-core files test the GL core's rules only,
+  with the stand-in doing the resolve, so a back end's own resolve code is
+  not reached by them. Per-back-end scissor files are planned.
 
 ### `#[ignore]`d tests that pin known defects
 
