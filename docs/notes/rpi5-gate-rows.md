@@ -93,6 +93,24 @@ Feature sets and commands are as `docs/notes/v3d71-gl-table.md` section 4 decide
 | N11 | P12 gate: the v3d71 row (E1) at 0 gaps | not a new row: E1 must pass with an aarch64 C compiler on the runner (see section 5) | **Yes**: that compiler only (measured 2026-11-24). `MESA_V3D_TREE` and `V3D_SHC` are **not** needed: unset `MESA_V3D_TREE` means the vendored reference build, and `gltest_mesa71*` pass on it; set to a tree without `build-v3d` it is a gap, so leave it unset or point it at a built tree | `v3d71` | the P12 closer (no item yet; see section 5) |
 | N12 | P13: `dEQP-GLES2` and `glmark2` rows for the Pi 5 | image builders for `rpi_5` (`deqp-tree-images.sh rpi_5`, `images-selftest.sh:380-381` and `:456-465`) and a `board-stage.sh pi5 deqp\|ms4` stage | No in the gate (host rows only); real runs are board sessions | `tools` | P13 items (`deqp71plan` designs them) |
 
+**In `tools/check.sh` since 2026-12-02: N1, N4 and N6.** N6 is section 3.1's
+two lines, after the Pi 4's gl_test row. The image builds with
+`-DYAKOGL_WERROR=ON` and the row's arguments (exit 0, `YakoGL: GPU=v3d71 ...
+gl-test-runner=ON`), and the present-hook check reads 0 and 0. N1 and N4 are
+narrower than the table above proposes: `clippy  $V3D71_CONFIG (the library
+and tests/v3d71_*.rs)` is `--lib --test 'v3d71_*'` and `test    $V3D71_CONFIG
+(every tests/v3d71_*.rs target)` is `--test 'v3d71_*'`, not `--all-targets`
+and `--tests`. In a `gpu-v3d71` build the 4.2 table `yakogl_backend_v3d` does
+not exist (`src/v3d/backend.rs`), so the library's unit tests
+(`src/v3d/backend_tests.rs`, 11 errors) and the `tests/` targets that name it
+do not compile there. For the same reason N2 (`--lib`) cannot be a row until
+the 4.2 unit tests are gated out of a 7.1 build. The gate runs a test binary's
+tests one process each (nextest), which a plain `cargo test` does not: the
+first run of N4's command that way found `tests/v3d71_table.rs`
+`the_job_hooks_have_nothing_to_do` red, because the rig refused the free of an
+empty record and the library logs the first refusal of a process. The rig now
+frees an empty record as `src/osal/zephyr_v3d71.c` does.
+
 ### 3.1 N5 and N6 as lines to paste into `tools/check.sh` (read at e5cae672d)
 
 `tools/check.sh` was read at e5cae672d (2026-11-30) for this subsection and

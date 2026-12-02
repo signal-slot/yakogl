@@ -2218,6 +2218,23 @@ step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
 step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
+# The 7.1 feature set's lint and its whole-directory row, as the 4.2 set's two
+# rows above, but over the library and tests/v3d71_*.rs only, not --all-targets
+# and --tests: in a gpu-v3d71 build the 4.2 table `yakogl_backend_v3d` does not
+# exist (src/v3d/backend.rs: table71 is the build's g_backend), so the
+# library's own unit tests (src/v3d/backend_tests.rs) and the tests/ targets
+# that name it (tests/es3_*_v3d.rs, tests/v3d_*.rs, ...) do not compile
+# there; they are the 4.2 rows'. Every tests/v3d71_*.rs target does, and most
+# of them need only gpu-v3d: the every-target row above runs those on the 4.2
+# selection, this one runs them all on the 7.1 selection the Pi 5's images
+# link. The targets that open with `#![cfg(feature = "gpu-v3d71")]` (the
+# table, the rig of tests/v3d71_table_rig) hold code in this row only.
+scope v3d v3d71
+step "clippy  $V3D71_CONFIG (the library and tests/v3d71_*.rs)" \
+  cargo clippy --no-default-features --features "$V3D71_CONFIG" --lib --test 'v3d71_*'
+scope v3d v3d71 tests
+step "test    $V3D71_CONFIG (every tests/v3d71_*.rs target)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test 'v3d71_*'
 scope v3d
 # The V3D compiler (src/shaderc/online/v3d) and the Mesa QPU packer build.rs
 # compiles for it exist only in `gpu-v3d` builds (docs/source-form.md, F1),
@@ -5958,6 +5975,12 @@ if [ "$QUICK" -eq 0 ]; then
       stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
     scope v3d gltest drivers samples
     step "zephyr  rpi4 gl_test image, -Werror on our C files" zephyr_werror_image rpi_4b gl_test rpi4
+    # The Pi 5's gl_test image (V3D 7.1, main_rpi5.c on src/osal/zephyr_v3d71.c;
+    # docs/notes/rpi5-gate-rows.md, N6). No -D for the GPU: boards/rpi_5.conf
+    # sets CONFIG_YAKOGL_GPU_V3D71, as the Pi 4's row takes rpi_4b.conf. The
+    # image has no YAKOGL_BOARD (no screen), so no present hook: 0 and 0.
+    scope v3d v3d71 gltest drivers samples
+    step "zephyr  rpi5 gl_test image, -Werror on our C files" zephyr_werror_image rpi_5 gl_test rpi5
     # The examples (examples/README.md): each one built for the three boards
     # (the NanoPC-T6's triangle is with its Mali images below), its board
     # files the board layer's app.conf and app.overlay.
