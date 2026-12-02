@@ -366,6 +366,29 @@ class Merge:
         b, p, f, s, o, _ = r['tally']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
 
+    def mustpass_counts(self, i):
+        """counts() with the cases the mustpass lacks taken out, for --totals only (--notpass keeps counts()).
+        An entry that began more cases than its mustpass has (a filter-only case such as uniform_api.random.23)
+        is complete; a named extra counts as one of the fails, the others as passes (the record says no more)."""
+        c = self.counts(i)
+        if c is None or not isinstance(c[1], int) or c[1] <= c[0]:
+            return c
+        m, b, p, f, s, o, _ = c
+        extra = b - m
+        xf = min(extra, f, len(self.rec[i]['outnames']))
+        f -= xf
+        p = max(0, p - (extra - xf))
+        return m, b, p, f, s, o, max(0, m - p - f - s - o)
+
+    def extras(self):
+        """[(entry, extra count, names)] of entries that began more cases than their mustpass has."""
+        out = []
+        for i in sorted(self.rec):
+            c = self.counts(i)
+            if c is not None and isinstance(c[1], int) and c[1] > c[0]:
+                out.append((i, c[1] - c[0], self.rec[i]['outnames']))
+        return out
+
 
 STATUSES = ('Pass', 'Fail', 'NotSupported', 'QualityWarning', 'CompatibilityWarning', 'ResourceError',
             'InternalError', 'Crash', 'Timeout', 'NoResult')
@@ -474,7 +497,7 @@ def do_totals(m, out):
     out.write('%-6s %8s %8s %8s %8s %8s %8s %8s\n' % ('entry', 'mustpass', 'begun', 'pass', 'fail', 'n.s.', 'other', 'none'))
     tot = [0] * 7
     for i in sorted(m.rec):
-        c = m.counts(i)
+        c = m.mustpass_counts(i)
         if c is None:
             c = (len(m.per[i]), 0, 0, 0, 0, 0, len(m.per[i]))
         out.write('e%-5d %8d %8d %8d %8d %8d %8d %8d\n' % ((i,) + c))
@@ -520,6 +543,9 @@ def run(argv, out=None):
         if label:
             print(label)
         print('checked %d inputs, %d entries with a record: %s' % (len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK'))
+        for i, n, names in m.extras():
+            print('info: e%d began %d case(s) above its %d mustpass (filter-only, counted complete, outside the '
+                  'mustpass totals)%s' % (i, n, len(m.per[i]), ': ' + ', '.join(names) if names else ''))
         for w in shortfalls:
             print(w, file=sys.stderr)
         return 1 if m.problems else 0
@@ -819,6 +845,23 @@ def selftest():
         expect('shortfall: --notpass stdout has no warning', rc == 0 and 'WARNING' not in out and 'WARNING: e2:' in err)
         rc, out, err = call(*base_args, '--check', '--partial', A)
         expect('no shortfall: complete rows print no warning', rc == 0 and 'WARNING' not in err)
+        # begun above the mustpass count (a filter-only case such as uniform_api.random.23): accepted, complete
+        OF = slice_('overfail', c1, [(3, entries[3], 2, 1, 1, 0, 0, 0, 'dEQP-GLES3.e.1')])
+        OP = slice_('overpass', c1, [(3, entries[3], 2, 2, 0, 0, 0, 0, '-')])
+        rc, out, err = call(*base_args, '--check', '--partial', OF)
+        expect('over: one case above the mustpass is accepted, no FAIL line', rc == 0 and 'FAIL' not in out and 'OK' in out)
+        expect('over: one informational line names the extra case',
+               out.count('info: e3 began 1 case(s) above its 1 mustpass') == 1 and 'dEQP-GLES3.e.1' in out)
+        expect('over: not a shortfall', 'shortfall' not in err)
+        rc, out, _ = call(*base_args, '--totals', OF)
+        row = [l.split() for l in out.splitlines() if l.startswith('e3 ')]
+        expect('over: the named extra stays out of the fail total (mustpass 1, begun 2, pass 1, fail 0, none 0)',
+               row == [['e3', '1', '2', '1', '0', '0', '0', '0']])
+        rc, out, _ = call(*base_args, '--totals', OP)
+        row = [l.split() for l in out.splitlines() if l.startswith('e3 ')]
+        expect('over: an unnamed extra stays out of the pass total', row == [['e3', '1', '2', '1', '0', '0', '0', '0']])
+        rc, out, _ = call(*base_args, '--check', '--partial', OP)
+        expect('over: an unnamed extra is still counted in one info line', rc == 0 and 'info: e3 began 1 case(s)' in out)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print('selftest: %s' % ('FAILED (%d)' % len(fails) if fails else 'OK'))
