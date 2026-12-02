@@ -6670,8 +6670,14 @@ fn vs_reduce(vs: &mut Nir<'_>, m: &Module<'_>, w: &Walk<'_>, a: AluOp, s: ir::Sr
      * w and z, then y, then x); against non-zero constants the `ieq`s'
      * `iand` chain (deqp_vsuniarr_ivec4: `ICMP_OR.u32.eq.m1` of z,
      * `ICMP_AND.u32.eq.m1` of w, then y's and x's compares and their
-     * `LSHIFT_AND.i32`). A constant of zero and non-zero lanes has no
-     * reference */
+     * `LSHIFT_AND.i32`). One zero lane beside non-zero ones is in that
+     * chain as any other lane, its `ieq(x, 0)` in its place: a lone zero
+     * compare meets no second one in an `iand`, so no `umax` is made
+     * (deqp_arithres_vsmixz_struct_ivec4's `ivec4(0, 3, 7, 8)`:
+     * `ICMP_OR.u32.eq.m1 r2, u6.w0, 0x0, 0x0` after y's compare;
+     * deqp_arithres_vsmixz_random77's `ivec3(2, -9, 0)`). Two or three
+     * zero lanes beside a non-zero one have no reference: whether a pair
+     * of them folds into a `umax` depends on where they sit in the chain */
     let int_lane = |i: usize| -> Option<(Val, u32)> {
         let j = s.swizzle[i] as usize;
         match (lane(w, cs[0], j), lane(w, cs[1], j)) {
@@ -6697,7 +6703,7 @@ fn vs_reduce(vs: &mut Nir<'_>, m: &Module<'_>, w: &Walk<'_>, a: AluOp, s: ir::Sr
             }
             return vs.alu(Alu::Icmp(Cmpf::Eq), mx, Val::Const(0), u);
         }
-        if zeros != 0 {
+        if zeros > 1 {
             return Err(MaliError::Arithmetic);
         }
         let (p, c) = l(n - 1)?;
