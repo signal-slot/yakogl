@@ -4,8 +4,8 @@
 
 Forecast of the glmark2-es2 run of the `gpu-mali` back end on the
 NanoPC-T6 (issues #20, #7, #33), made on the host from the compiler's
-verdicts, current at main `b08baac7` (2026-11-25). **16 of 33 scenes
-compile-clean, 17 are refused.** Nothing here was rendered: a board run
+verdicts, current at `b8ce3f0a4` (2026-12-01). **26 of 33 scenes
+compile-clean, 7 are refused.** Nothing here was rendered: a board run
 confirms or refutes it. The board's record is `tools/cts/RESULTS.md`
 (section "Mali: NanoPC-T6 glmark2-es2"); this note holds the design and the
 causes, not the results of a session.
@@ -13,8 +13,7 @@ causes, not the results of a session.
 - **Verdicts**: `tests/fixtures/mali_glmark2_verdicts.txt`, pinned by
   `tests/mali_glmark2_corpus.rs` (the first refusal of every shader and
   program; the test fails if one moves back). The fixture last changed in
-  `17a30a20`; no commit since touches it, `src/mali/**` or
-  `src/shaderc/online/mali/**`.
+  `b8ce3f0a4`; no later commit touches it.
 - **glmark2** `22c527cb0556f3a1ac4445aaa52cc532760928d5` (2023.01), the
   commit `tools/hostharness/glmark2/run.sh` pins. Its shader corpus is
   GPL-3.0 text and is never committed.
@@ -34,8 +33,7 @@ causes, not the results of a session.
    every program it links builds; that says nothing about the picture.
 2. **The glmark2 view**: the Mali host harness,
    `GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-mali mali`,
-   run on all 33 scenes at `eacc70f5` (an ancestor of `b08baac7` with the
-   same fixture and the same `src/mali`). It runs the GL core, the online
+   run on all 33 scenes. It runs the GL core, the online
    compiler and the back end's command generation; no stream is executed.
    Its first refusal per scene agrees with the fixture. (The committed
    `tools/hostharness/glmark2/FINDINGS-mali-allscenes.md` still reads 14
@@ -110,31 +108,13 @@ and jellyfish `8ee5`'s `FRAGCOLOR_LANE` (lower-texcoord-lane `5244a7f57`),
 look-up, `849c` and `NONFINITE_CONST` refusals (lower-fma `ceebd3aee`,
 lower-nonfinite-const `d9b4a26d7` with its train).
 
-**The prototypes at lower-train-2's base `13259474`**, each with its item.
-`CONTROL_FLOW` is gone as a refusal: no glmark2 shader stops on an `if`
-first, and the corpus's one real branch — a fragment branch on a varying
-lane around a texture look-up — is lowered by lower-train-3
-(`docs/notes/mali-varying-branch.md`) (proto-control-flow). `LOCALS` is
-gone: `MAX_LOCALS` is 256 since lower-locals `74308a712` and the most a
-glmark2 shader uses is 195 (terrain fs `1637`, its calls inlined)
-(proto-locals). The varying link rules are gone: none of glmark2's 48
-`<vs>+<fs>` pairs is refused at link once both stages compile
-(proto-link-rules); at this tip the corpus tries the 36 whose two stages
-compile and all 36 link. The int loops are not a first refusal either, but
-the family is not empty: two defects — a rewritten index ladder losing the
-front end's exact widths, and a loop node's `origin` read as the operation
-it belongs to — make an unrolled loop compile differently from its
-hand-unrolled body, behind `1aca` of 20 and `4d26` of 22; with the fix
-(proto-int-loop, a part of lower-train-4) each stops where its body stops
-(`1aca` at `FS_OPERAND`), and its two-pass loop forms compile with words
-other than Mesa's (a colour's z and w lanes paired where Mesa keeps two
-scalar `FMA.v2f16`), a cause no glmark2 shader reaches yet. Vertex shaders:
-`08a2` is the only one left refused (proto-vs-left) — a constant product
-whose fp32 form lower-train-3 folds (`gm2_cprod_4`) while `08a2` itself
-refuses in its 16-bit tree (`medium_build`), the guard plan #387 narrows
-(`mali-constprod-lowering.md` section 9.1, `mali-vscprod-lowering.md`).
-Behind the `FS_OPERAND`s of `fea0` and `c565` lower-train-3 left
-`CMP_PAIR` (reference `gm2_nonfin_5`) with no lowering item of its own.
+**Not first refusals.** `CONTROL_FLOW` and `LOCALS` are gone: no glmark2
+shader stops on an `if` or on its locals (`MAX_LOCALS` is 256; the most a
+shader uses is 195, terrain fs `1637`). The varying link rules are gone: all
+38 pairs whose two stages compile link. The vertex shaders are clean except
+jellyfish `08a2`, a constant product whose fp32 form is folded while `08a2`
+refuses in its 16-bit tree (`mali-constprod-lowering.md` section 9.1,
+`mali-vscprod-lowering.md`).
 
 ## 3. What the host harness shows past the compiler
 
@@ -197,9 +177,8 @@ From the all-scenes run at `eacc70f5` (section "How it was made"):
 
 ## 5. Where each cause belongs
 
-The compiler causes are #33 (`TEX_COORD` also #32). Three first refusals have
-no lowering item of their own: `NONFINITE_CONST` (scenes 6, 8-11),
-`FS_OPERAND` `8ee5` (21) and `ARITH` `cf4b` (23). `D-NPOTMIP` and
+The compiler causes are #33. The five families of section 2 are the
+refusals left (scenes 7, 8, 11, 20, 21, 22, 24). `D-NPOTMIP` and
 `D-DEPTHTEX` are #32 if a board picture shows them.
 
 ## 6. How to redo it
