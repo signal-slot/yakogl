@@ -410,6 +410,7 @@ def judge_pictures(pictures, table, column):
     refs = table["columns"].get(column, {})
     missing = pictures.get("missing", {})
     return {"column": column, "order": pictures["order"],
+            "crc16": {s: v["crc16"] for s, v in pictures["scenes"].items() if v},
             "scenes": {s: ("not-in-record", missing[s]) if s in missing else
                        judge_one_picture(pictures, s, refs.get(s), table["tolerance"])
                        for s in pictures["order"]}}
@@ -424,7 +425,8 @@ def picture_states(judged):
 
 
 def picture_lines(judged):
-    """the printed picture verdict of a GM row: a summary, then each scene that is not a match;
+    """the printed picture verdict of a GM row: a summary, then every scene (a match whose crc16
+    equals the reference's has no text from judge_picture(); it is listed as "crc16 X, reference X");
     nothing when the console has no picture line"""
     if judged is None:
         return []  # a console from before the picture value: nothing to say
@@ -435,8 +437,9 @@ def picture_lines(judged):
                       if k in counts))]
     for s in judged["order"]:
         state, why = judged["scenes"][s]
-        if state != "match" or why:
-            out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
+        if state == "match" and not why:
+            why = "crc16 %s, reference %s" % ((judged["crc16"][s],) * 2)
+        out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
     return out
 
 

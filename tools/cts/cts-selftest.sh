@@ -543,6 +543,17 @@ nref=$(python3 "$HERE/common-tally.py" --gm-pictures "$HERE/testdata/glmark2-pic
 pic_expect no-reference "$nref" \
     "glmark2 pictures against column am62p: 3 scenes, match 0, no-reference 3" \
     "scene [jellyfish] <default>: picture no reference"
+# a crc16-equal match is listed like the other matches: every scene has a line (jellyfish: a1b2 both)
+cref=$(python3 "$HERE/common-tally.py" --gm-pictures "$HERE/testdata/glmark2-picture-match.txt" pi4 --table "$pictab" 2>&1)
+pic_expect crc-equal "$cref" \
+    "glmark2 pictures against column pi4: 3 scenes, match 3" \
+    "scene [jellyfish] <default>: picture match (crc16 a1b2, reference a1b2)"
+cn=$(printf '%s\n' "$cref" | grep -c '^scene ')
+if [ "$cn" -eq 3 ]; then
+    ok "--gm-pictures: 3 scene lines for 3 scenes"
+else
+    bad "--gm-pictures: $cn scene line(s), want 3"
+fi
 rm -rf "$pictmp"
 # --gm-picture-lines prints a console as table lines, with the console's own text
 plines=$(python3 "$HERE/common-tally.py" --gm-picture-lines "$HERE/testdata/glmark2-picture-match.txt" pi4 2>/dev/null | grep -c '^pi4 | \[')
