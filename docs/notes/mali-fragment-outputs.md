@@ -21,9 +21,11 @@ framebuffer and render target descriptors) and `.expect.json`
 (`pan_ref_diff.py extract --draw`: the program bytes and FAU words).
 
 `gl_ref.py` got `--mrt N` for this: an ES 3.0 context, N RGBA8 colour
-attachments, `glDrawBuffers(0..N-1)`. (gl_test case 55 itself draws two
-attachments without `glDrawBuffers`; Mesa then writes attachment 0 only, and
-the reference wants both targets.) The second half of case 91 (blending into
+attachments, `glDrawBuffers(0..N-1)`. (gl_test case 55 itself drew two
+attachments without `glDrawBuffers` until 2026-12-02; Mesa then writes
+attachment 0 only, and the reference wants both targets. The case calls
+`glDrawBuffers` for both now, since a new framebuffer object here draws to
+attachment 0 alone as well.) The second half of case 91 (blending into
 an RGBA16F target) is not drawn: `gl_ref.py` has RGBA8 targets only.
 
 **Why the first attempt had no references.** `drm_shim_ref.sh run` put the shim
