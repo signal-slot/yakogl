@@ -602,6 +602,11 @@ check "pi4 BOARD_UART=host:port: rc 0, the bridge capture ('busy' retried), cons
     eval '[ "$rc" = 0 ] && grep -qF "am62p_netboot_uart.py capture bridge:40001 <rundir>/console.raw <rundir>/console.ts &   # '"'"'busy'"'"' retried 12 x 10 s" <<<"$out" &&
           grep -q "derive <rundir>/console.txt" <<<"$out" && ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out" &&
           grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && trydry "$out"'
+out=$(TRY_DRY_HAD=0 BOARD_UART=bridge:40001 BOARD_HOST=user@host BOARD_HDMI_TIMINGS="1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
+rc=$?
+check "pi4 dry run, no tryboot.txt on the fake board (TRY_DRY_HAD=0): rc 0, the rm -f undo printed, no backup, tryboot.txt removed after" \
+    eval '[ "$rc" = 0 ] && grep -q "UNDO, from Linux .*sudo rm -f /boot/firmware/[^ ]* /boot/firmware/tryboot.txt$" <<<"$out" &&
+          ! grep -q "tryboot.txt /boot/firmware/tryboot.txt.yk-orig" <<<"$out" && grep -qF "sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out"'
 out=$(BOARD_UART=bridge:40001 dry pi4 probe "$S/logs" 2>&1)
 check "pi4 BOARD_UART=host:port probe: rc 0, no fd scan" eval '[ $? = 0 ] && ! grep -q "/proc/<pid>/fd" <<<"$out"'
 out=$(BOARD_UART=/dev/ttyACM9 dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
@@ -856,7 +861,10 @@ check "pi5 undo, a tryboot.txt before: the backup copied back (cp -p), compared 
           ! grep -qF "rm -f /boot/firmware/tryboot.txt &&" <<<"$out" && ! grep -q tee <<<"$out"'
 BOARD=pi4
 out=$(STAGED=s.bin TRY_HAD=0 pi4_undo)
-check "pi4 undo: tryboot.txt put back from the backup, whatever TRY_HAD says" \
+check "pi4 undo, no tryboot.txt before: tryboot.txt removed like the pi5's, nothing written" \
+    eval 'grep -qxF "b: sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out" && ! grep -q "tee\|cp " <<<"$out"'
+out=$(STAGED=s.bin TRY_HAD=1 pi4_undo)
+check "pi4 undo, a tryboot.txt before: put back from the backup byte for byte" \
     eval 'grep -qF "sudo cp -p /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt" <<<"$out" && ! grep -qF "rm -f /boot/firmware/tryboot.txt &&" <<<"$out"'
 check "board.sh: no tryboot.txt goes back through a here-string or a captured PREV" \
     eval '! grep -qF "<<<\"\$PREV\"" "$B" && ! grep -q "bget PREV" "$B"'
@@ -932,6 +940,17 @@ rm -rf "$S/fw"; mkdir -p "$FW"
 out=$(BOARD=pi4 TRY_HAD=1 STAGED=s.bin; pi4_try_backup 2>&1); rc=$?
 check "pi4 without tryboot.txt: the backup refuses (rc 3), nothing written" \
     eval '[ "$rc" = 3 ] && grep -q "die: cannot read /boot/firmware/tryboot.txt" <<<"$out" && [ -z "$(ls -A "$FW")" ]'
+# TRY_HAD=0 on a pi4 card (pi4-gm5: no tryboot.txt): as the pi5's, no backup, the run's file removed
+rm -rf "$S/fw"; mkdir -p "$FW"
+out=$(BOARD=pi4 TRY_HAD=0 STAGED=s.bin
+      pi4_try_backup; ls "$FW"; printf '[all]\n' > "$FW/tryboot.txt"; : > "$FW/s.bin"; pi4_undo; pi4_try_check; echo "rc=$?")
+check "pi4 TRY_HAD=0: the undo printed, no backup made, the run's tryboot.txt removed, the check passes, the directory empty (byte-identical to before)" \
+    eval 'grep -q "^note: UNDO, from Linux .*sudo rm -f /boot/firmware/s.bin /boot/firmware/tryboot.txt$" <<<"$out" &&
+          ! grep -q "yk-orig" <<<"$out" && [ "$(tail -1 <<<"$out")" = "rc=0" ] && [ -z "$(ls -A "$FW")" ]'
+# a run's tryboot.txt left on a card that had none fails the check
+rm -rf "$S/fw"; mkdir -p "$FW"; printf '[all]\n' > "$FW/tryboot.txt"
+out=$(BOARD=pi4 TRY_HAD=0 STAGED=s.bin; pi4_try_check; echo "rc=$?")
+check "pi4 TRY_HAD=0, tryboot.txt still there: pi4_try_check fails" eval '[ "$out" = "rc=1" ]'
 unset -f b die meta note bget pi4_prechecks pi4_try_backup pi4_try_check pi4_undo pi4_timings_check pi4_uart_free uart_is_file fwcase
 unset DRY IMG_SIZE
 
