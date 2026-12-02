@@ -208,7 +208,7 @@
 # The pi5 console file (a leased console). While the farm leases the Pi 5's
 # console to a task, the console's MCP server holds its bridge, which takes one
 # client: a capture here gets "busy". Then the console comes from a file the
-# session agent fills: BOARD_UART=file:<path> (pi5 run and probe only; an
+# session agent fills: BOARD_UART=file:<path> (pi5 and pi4 run, tree and probe; an
 # absolute path outside the checkout, e.g. under $TMPDIR). board.sh opens no
 # bridge or device; the pre-check makes the file when it is absent and never
 # truncates it. From the capture's start on (just before the reboot) it takes
@@ -757,7 +757,7 @@ scrub() {
         -e 's/(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)/\1<address>\3/g'
 }
 # uart_shown: BOARD_UART as the dry run and the messages print it
-uart_shown() { if [ "$BOARD" = pi5 ] || uart_is_rfc2217; then echo '<BOARD_UART>'; else echo "$BOARD_UART"; fi; }
+uart_shown() { if [ "$BOARD" = pi5 ] || uart_is_rfc2217 || uart_is_file; then echo '<BOARD_UART>'; else echo "$BOARD_UART"; fi; }
 UART_REAL=
 # die MESSAGE [RC]: the library's die (the pi5's message scrubbed, as note),
 # and a run's refusal kept in its record (run_refused)
@@ -803,10 +803,12 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 
 # ---- the pi5 console file (BOARD_UART=file:<path>; the header's "The pi5
 # console file") ----------------------------------------------------------------
-# uart_is_file: the pi5's console comes from a file the session agent fills
-# from the leased console's MCP (tools/console_unescape.py); no bridge or
-# device is opened. Every other board: never (BOARD_UART as before).
-uart_is_file() { [ "$BOARD" = pi5 ] && [[ ${BOARD_UART:-} == file:?* ]]; }
+# uart_is_file: the pi5's and the pi4's console comes from a file the session
+# agent (or another process) fills from the leased console's MCP
+# (tools/console_unescape.py); it may grow while the run reads it
+# (console_from_file takes the new bytes every 2 s); no bridge or device is
+# opened. Every other board: never (BOARD_UART as before).
+uart_is_file() { { [ "$BOARD" = pi5 ] || [ "$BOARD" = pi4 ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
