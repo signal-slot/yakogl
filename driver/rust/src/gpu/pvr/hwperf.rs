@@ -545,8 +545,68 @@ pub struct Task {
     /// The stamp of the last `FW_BGSTART` before the start (the firmware's
     /// take-up of the post, docs/notes/pvr-hwperf.md (b)), if any.
     pub bg: Option<u64>,
+    /// When the task's own kick was posted, in the packets' ticks
+    /// (`CR_TIMER`), joined through `ext_job_ref` ([`Join`]); `None` when
+    /// there was no join, the ref was 0, or the post time was gone.
+    pub post: Option<u64>,
     /// The stamp of the previous task's finish on the same lane, if any.
     pub prev_finish: Option<u64>,
+}
+
+/// Where a task's kick-to-start came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum K2s {
+    /// From the task's own kick (`ext_job_ref` joined to a post time).
+    Ref(u64),
+    /// From the last `FW_BGSTART` before the start (the old mark): no post
+    /// time was given or found, or it lay after the start (a clock mismatch,
+    /// counted in [`Summary::k2s_neg_n`]).
+    Fallback(u64),
+}
+
+/// The pair of readings that relates the CPU counter to `CR_TIMER`: taken
+/// back to back before the frames (docs/notes/pvr-hwperf.md, "The clock and
+/// its conversion").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClockPair {
+    /// `cntvct_el0` and its frequency (`cntfrq_el0`).
+    pub cpu: u64,
+    pub cpu_hz: u32,
+    /// `RGX_CR_TIMER` read beside it and the GPU core clock in Hz (the timer
+    /// counts [`CLOCKS_PER_TICK`] core clocks a tick).
+    pub cr: u64,
+    pub core_hz: u32,
+}
+
+impl ClockPair {
+    /// A CPU counter value as a `CR_TIMER` value: `cr + (cpu - cpu0) *
+    /// core_hz / (256 * cpu_hz)`, `None` for a zero clock or a result below 0.
+    pub fn cpu_to_cr(&self, cpu: u64) -> Option<u64> {
+        if self.cpu_hz == 0 || self.core_hz == 0 {
+            return None;
+        }
+        let d = i128::from(cpu) - i128::from(self.cpu);
+        let dcr = d * i128::from(self.core_hz) / (i128::from(CLOCKS_PER_TICK) * i128::from(self.cpu_hz));
+        u64::try_from(i128::from(self.cr) + dcr).ok()
+    }
+}
+
+/// How [`summarize_with`] finds a kick's post time: the clock pair and a
+/// lookup from a kick's `seq` (the packets' `ext_job_ref`) to its post time
+/// as a CPU counter value (`kick_times::PostRing::get`).
+#[derive(Clone, Copy)]
+pub struct Join<'a> {
+    pub clock: ClockPair,
+    pub posted: &'a dyn Fn(u32) -> Option<u64>,
+}
+
+impl Join<'_> {
+    fn post_cr(&self, ext: u32) -> Option<u64> {
+        if ext == 0 {
+            return None;
+        }
+        self.clock.cpu_to_cr((self.posted)(ext)?)
+    }
 }
 
 impl Task {
@@ -559,7 +619,19 @@ impl Task {
     /// background-task start before it (its take-up of the KCCB command),
     /// or `None` without one in the stream.
     pub fn kick_to_start_ticks(&self) -> Option<u64> {
-        Some(self.start.saturating_sub(self.bg?))
+        self.k2s().map(|k| match k {
+            K2s::Ref(t) | K2s::Fallback(t) => t,
+        })
+    }
+
+    /// The kick-to-start and its source: from the task's own post time when
+    /// the join gave one at or before the start, else from the last
+    /// `FW_BGSTART`, else `None`.
+    pub fn k2s(&self) -> Option<K2s> {
+        if let Some(p) = self.post.filter(|&p| p <= self.start) {
+            return Some(K2s::Ref(self.start - p));
+        }
+        Some(K2s::Fallback(self.start.saturating_sub(self.bg?)))
     }
 }
 
@@ -591,6 +663,14 @@ pub struct Summary {
     pub lane_tasks: [u32; LANES],
     pub lane_kick_to_start_ticks: [u64; LANES],
     pub lane_kick_to_start_n: [u32; LANES],
+    /// Per [`Lane`]: of those, how many were joined to their own kick
+    /// (`k2s_ref_n`), and how many fell back to the `BGSTART` mark
+    /// (`k2s_fb_n`). A task with neither mark is in neither.
+    pub lane_k2s_ref_n: [u32; LANES],
+    pub lane_k2s_fb_n: [u32; LANES],
+    /// Tasks whose joined post time lay after their start (the clock pair
+    /// is wrong or the ref is stale); they are in `k2s_fb_n`.
+    pub k2s_neg_n: u32,
     /// Ticks from the first to the last packet's stamp.
     pub span_ticks: u64,
     /// The error that stopped the reader, if one did.
@@ -614,6 +694,7 @@ struct Open {
     wt: u32,
     ts: u64,
     bg: Option<u64>,
+    post: Option<u64>,
 }
 
 /// Read every packet of `buf`, pair each lane's start with its finish, write
@@ -621,6 +702,15 @@ struct Open {
 /// first malformed packet and names it in [`Summary::error`]; what came before
 /// it is summarised.
 pub fn summarize(buf: &[u8], out: &mut [Task]) -> (Summary, usize) {
+    summarize_with(buf, out, None)
+}
+
+/// [`summarize`] with the kick-to-start measured from each task's own kick
+/// when `join` is given: the start packet's `ext_job_ref` (the kick's `seq`,
+/// docs/notes/pvr-hwperf.md) names the post time. A task without one (ref 0,
+/// a post time the ring overwrote, or a post after the start) falls back to
+/// the last `FW_BGSTART`; the counts are in [`Summary`].
+pub fn summarize_with(buf: &[u8], out: &mut [Task], join: Option<&Join>) -> (Summary, usize) {
     let mut s = Summary::default();
     let mut open: [[Option<Open>; MAX_OPEN]; LANES] = [[None; MAX_OPEN]; LANES];
     let mut prev_finish: [Option<u64>; LANES] = [None; LANES];
@@ -661,6 +751,7 @@ pub fn summarize(buf: &[u8], out: &mut [Task]) -> (Summary, usize) {
                                 wt: h.work_target,
                                 ts: p.hdr.ts,
                                 bg: last_bg,
+                                post: join.and_then(|j| j.post_cr(h.ext_job_ref)),
                             })
                         }
                         None => s.open_overflow += 1,
@@ -682,13 +773,25 @@ pub fn summarize(buf: &[u8], out: &mut [Task]) -> (Summary, usize) {
                         start: o.ts,
                         finish: p.hdr.ts,
                         bg: o.bg,
+                        post: o.post,
                         prev_finish: prev_finish[lane.idx()],
                     };
                     prev_finish[lane.idx()] = Some(p.hdr.ts);
                     s.tasks += 1;
                     s.gpu_ticks[lane.idx()] += t.gpu_ticks();
                     s.lane_tasks[lane.idx()] += 1;
-                    if let Some(k) = t.kick_to_start_ticks() {
+                    if let Some(m) = t.k2s() {
+                        let k = match m {
+                            K2s::Ref(k) => {
+                                s.lane_k2s_ref_n[lane.idx()] += 1;
+                                k
+                            }
+                            K2s::Fallback(k) => {
+                                s.lane_k2s_fb_n[lane.idx()] += 1;
+                                s.k2s_neg_n += u32::from(t.post.is_some());
+                                k
+                            }
+                        };
                         s.kick_to_start_ticks += k;
                         s.kick_to_start_n += 1;
                         s.lane_kick_to_start_ticks[lane.idx()] += k;
@@ -760,7 +863,10 @@ fn add(a: &mut Summary, b: &Summary) {
         a.lane_tasks[i] += b.lane_tasks[i];
         a.lane_kick_to_start_ticks[i] += b.lane_kick_to_start_ticks[i];
         a.lane_kick_to_start_n[i] += b.lane_kick_to_start_n[i];
+        a.lane_k2s_ref_n[i] += b.lane_k2s_ref_n[i];
+        a.lane_k2s_fb_n[i] += b.lane_k2s_fb_n[i];
     }
+    a.k2s_neg_n += b.k2s_neg_n;
     a.kick_to_start_ticks += b.kick_to_start_ticks;
     a.kick_to_start_n += b.kick_to_start_n;
     a.span_ticks += b.span_ticks;
@@ -783,6 +889,12 @@ fn add(a: &mut Summary, b: &Summary) {
 /// wrap counts as open in one and unmatched in the other, and the ordinal gap
 /// across it is not counted.
 pub fn drain(k: &YdPvrKm, from: u32, out: &mut [Task]) -> Option<Drained> {
+    drain_with(k, from, out, None)
+}
+
+/// [`drain`] with the kick-to-start joined to each task's own kick
+/// ([`summarize_with`]).
+pub fn drain_with(k: &YdPvrKm, from: u32, out: &mut [Task], join: Option<&Join>) -> Option<Drained> {
     let osi = k.heap_cpu(k.fw_config_off + FW_CONFIG_HEAP_ALLOC_GRANULARITY);
     // SAFETY: the OS init's slot of the config region (built by fwinit).
     let (hp_fa, rc_fa) = unsafe { (rd32(osi, OSINIT_HWPERF_DATA), rd32(osi, OSINIT_HWPERF_RUNTIME_CFG)) };
@@ -822,7 +934,7 @@ pub fn drain(k: &YdPvrKm, from: u32, out: &mut [Task]) -> Option<Drained> {
         k.invd(p, len);
         // SAFETY: inside the buffer of `size` bytes fwinit allocated.
         let bytes = unsafe { core::slice::from_raw_parts(p as *const u8, len) };
-        let (s, m) = summarize(bytes, out.get_mut(n..).unwrap_or(&mut []));
+        let (s, m) = summarize_with(bytes, out.get_mut(n..).unwrap_or(&mut []), join);
         n += m;
         add(&mut summary, &s);
     }
@@ -904,14 +1016,16 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
         crate::km_log!(
             k,
             Inf,
-            "pvr-hwperf lane={} tasks={} gpu_ticks={} gpu_ns={} k2s_n={} k2s_ticks={} k2s_ns={}",
+            "pvr-hwperf lane={} tasks={} gpu_ticks={} gpu_ns={} k2s_n={} k2s_ticks={} k2s_ns={} k2s_ref_n={} k2s_fb_n={}",
             lane.name(),
             s.lane_tasks[i],
             s.gpu_ticks[i],
             ticks_to_ns(s.gpu_ticks[i], hz),
             s.lane_kick_to_start_n[i],
             s.lane_kick_to_start_ticks[i],
-            ticks_to_ns(s.lane_kick_to_start_ticks[i], hz)
+            ticks_to_ns(s.lane_kick_to_start_ticks[i], hz),
+            s.lane_k2s_ref_n[i],
+            s.lane_k2s_fb_n[i]
         );
     }
     d.widx.min(i32::MAX as u32) as i32
@@ -988,11 +1102,11 @@ mod tests {
         b.fw(ev::FW_BGEND, t0 + 5, dm::GP);
         b.hw(ev::HW_TAKICK, t0 + 30, seq, 0xA000);
         b.hw(ev::HW_TAFINISHED, t0 + 80, seq, 0xA000);
-        b.ufo(t0 + 82, ufo_ev::UPDATE, dm::TA, &[0x7000, seq - 1, seq]);
+        b.ufo(t0 + 82, ufo_ev::UPDATE, dm::TA, &[0x7000, seq.wrapping_sub(1), seq]);
         b.ufo(t0 + 84, ufo_ev::CHECK_SUCCESS, dm::DM_3D, &[0x7000, seq]);
         b.hw(ev::HW_3DKICK, t0 + 90, seq, 0xA000);
         b.hw(ev::HW_3DFINISHED, t0 + 290, seq, 0xA000);
-        b.ufo(t0 + 292, ufo_ev::UPDATE, dm::DM_3D, &[0x7040, seq - 1, seq]);
+        b.ufo(t0 + 292, ufo_ev::UPDATE, dm::DM_3D, &[0x7040, seq.wrapping_sub(1), seq]);
     }
 
     #[test]
@@ -1038,6 +1152,7 @@ mod tests {
             start: 0,
             finish: 0,
             bg: None,
+            post: None,
             prev_finish: None,
         }; 8];
         let (s, n) = summarize(&b.0, &mut tasks);
@@ -1069,6 +1184,119 @@ mod tests {
         let (s2, n2) = summarize(&b.0, &mut tasks[..1]);
         assert_eq!((n2, s2.tasks, s2.tasks_lost), (1, 4, 3));
         assert_eq!(s2.gpu_ticks, s.gpu_ticks);
+    }
+
+    // ---- k2s joined by ext_job_ref ------------------------------------------
+
+    /// Kicks 1..=n at t0 = 1000 * seq; each TA starts 30 ticks after its
+    /// BGSTART and 3D 90 (see `kick`).
+    fn stream(n: u32) -> Buf {
+        let mut b = Buf::new();
+        for seq in 1..=n {
+            kick(&mut b, 1000 * u64::from(seq), seq);
+        }
+        b
+    }
+
+    /// Clock pair: CPU counter at 1 MHz reads 5000 when CR_TIMER reads 0;
+    /// core clock 256 MHz makes one CR tick one CPU microsecond.
+    const CLK: ClockPair = ClockPair { cpu: 5000, cpu_hz: 1_000_000, cr: 0, core_hz: 256_000_000 };
+
+    fn run(b: &Buf, post: &dyn Fn(u32) -> Option<u64>) -> (Summary, Vec<Task>) {
+        let mut tasks = vec![
+            Task {
+                lane: Lane::Ta,
+                ext_job_ref: 0,
+                int_job_ref: 0,
+                work_target: 0,
+                start: 0,
+                finish: 0,
+                bg: None,
+                post: None,
+                prev_finish: None
+            };
+            16
+        ];
+        let j = Join { clock: CLK, posted: post };
+        let (s, n) = summarize_with(&b.0, &mut tasks, Some(&j));
+        tasks.truncate(n);
+        (s, tasks)
+    }
+
+    #[test]
+    fn clock_pair_converts_cpu_to_cr() {
+        assert_eq!(CLK.cpu_to_cr(5000), Some(0));
+        assert_eq!(CLK.cpu_to_cr(6500), Some(1500));
+        assert_eq!(CLK.cpu_to_cr(4000), None, "before CR_TIMER's zero");
+        assert_eq!(ClockPair { core_hz: 0, ..CLK }.cpu_to_cr(6000), None);
+    }
+
+    #[test]
+    fn k2s_joins_each_task_to_its_own_kick() {
+        // Kick 2 was posted long before the firmware took it up (BGSTART at
+        // 2000, start at 2030): its own post at CR 1500 gives 530 and 590,
+        // where the BGSTART mark says 30 and 90.
+        let post = |seq: u32| Some(5000 + 1000 * u64::from(seq) - if seq == 2 { 500 } else { 10 });
+        let (s, t) = run(&stream(3), &post);
+        assert_eq!(t.len(), 6);
+        let ta: Vec<_> = t.iter().filter(|t| t.lane == Lane::Ta).map(|t| (t.ext_job_ref, t.k2s())).collect();
+        assert_eq!(ta, [(1, Some(K2s::Ref(40))), (2, Some(K2s::Ref(530))), (3, Some(K2s::Ref(40)))]);
+        let d: Vec<_> = t.iter().filter(|t| t.lane == Lane::ThreeD).map(|t| t.kick_to_start_ticks()).collect();
+        assert_eq!(d, [Some(100), Some(590), Some(100)]);
+        assert_eq!((s.lane_k2s_ref_n[Lane::Ta.idx()], s.lane_k2s_fb_n[Lane::Ta.idx()]), (3, 0));
+        assert_eq!(s.kick_to_start_ticks, 40 + 530 + 40 + 100 + 590 + 100);
+        assert_eq!((s.kick_to_start_n, s.k2s_neg_n), (6, 0));
+        // Without a join the old mark stays.
+        let (s0, _) = summarize(&stream(3).0, &mut []);
+        assert_eq!((s0.kick_to_start_ticks, s0.lane_k2s_ref_n, s0.lane_k2s_fb_n[0]), (3 * 120, [0; LANES], 3));
+    }
+
+    #[test]
+    fn k2s_missing_ref_falls_back_and_is_counted() {
+        // Kick 2 has no post time (ring overwrote it); kick 3's packets carry
+        // ref 0 (a header nobody filled).
+        let mut b = Buf::new();
+        kick(&mut b, 1000, 1);
+        kick(&mut b, 2000, 2);
+        kick(&mut b, 3000, 0);
+        let post = |seq: u32| (seq == 1).then_some(5000 + 1000 - 20);
+        let (s, t) = run(&b, &post);
+        assert_eq!(t[0].k2s(), Some(K2s::Ref(50)));
+        assert_eq!(t[2].k2s(), Some(K2s::Fallback(30)));
+        assert_eq!(t[4].k2s(), Some(K2s::Fallback(30)));
+        let (r, f) = (s.lane_k2s_ref_n, s.lane_k2s_fb_n);
+        assert_eq!((r[Lane::Ta.idx()], f[Lane::Ta.idx()], r[Lane::ThreeD.idx()], f[Lane::ThreeD.idx()]), (1, 2, 1, 2));
+        assert_eq!(s.kick_to_start_n, 6);
+        assert_eq!(s.k2s_neg_n, 0);
+    }
+
+    #[test]
+    fn k2s_post_after_start_falls_back() {
+        let post = |_: u32| Some(5000 + 900_000);
+        let (s, t) = run(&stream(1), &post);
+        assert_eq!(t[0].k2s(), Some(K2s::Fallback(30)));
+        assert_eq!((s.k2s_neg_n, s.lane_k2s_fb_n[Lane::Ta.idx()], s.lane_k2s_ref_n[Lane::Ta.idx()]), (2, 1, 0));
+    }
+
+    #[test]
+    fn k2s_ring_overrun_loses_only_the_old_kicks() {
+        use super::super::kick_times::{PostRing, KT_RING};
+        let n = KT_RING as u32 + 3;
+        let mut ring = PostRing::default();
+        for seq in 1..=n {
+            ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+        }
+        // Kicks 1..=3 were overwritten by 9..=11.
+        assert_eq!((ring.get(1), ring.get(3)), (None, None));
+        assert!(ring.get(4).is_some() && ring.get(n).is_some());
+        assert_eq!(ring.get(0), None);
+        assert_eq!(ring.get(n + 1), None);
+        let (s, t) = run(&stream(n), &|q| ring.get(q));
+        for t in t.iter().filter(|t| t.lane == Lane::Ta) {
+            let want = if t.ext_job_ref <= 3 { K2s::Fallback(30) } else { K2s::Ref(40) };
+            assert_eq!(t.k2s(), Some(want), "ref {}", t.ext_job_ref);
+        }
+        assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0]), (KT_RING as u32, 3));
     }
 
     #[test]
@@ -1336,6 +1564,7 @@ mod tests {
         start: 0,
         finish: 0,
         bg: None,
+        post: None,
         prev_finish: None,
     };
 
