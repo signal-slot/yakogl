@@ -168,15 +168,30 @@ pub fn draw_buffer0_none(c: &GlContext) -> bool {
         && c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| fb.num_draw_buf != 0 && fb.draw_buf[0] < 0)
 }
 
-/// GL_DRAW_BUFFERi of the bound draw framebuffer (ES 3.0 4.2.1), `i` below
-/// GL_MAX_DRAW_BUFFERS.
+/// GL_DRAW_BUFFERi of the bound draw framebuffer as glGetIntegerv answers it
+/// (ES 3.0 4.2.1), `i` below GL_MAX_DRAW_BUFFERS.
+///
+/// As [`draw_buffer`], except that a framebuffer object glDrawBuffers never
+/// touched answers its initial state: GL_COLOR_ATTACHMENT0, then GL_NONE.
+/// (Such an object is still drawn with output `i` to attachment `i`, see
+/// GL_CORE_NOTES.md, "Draw buffers".)
+pub fn draw_buffer_state(c: &GlContext, i: usize) -> GLenum {
+    let fresh =
+        c.bound_framebuffer != 0 && c.framebuffer_ref(c.bound_framebuffer).is_none_or(|fb| fb.num_draw_buf == 0);
+    if fresh && i != 0 {
+        return GL_NONE;
+    }
+    draw_buffer(c, i)
+}
+
+/// What draw buffer `i` of the bound draw framebuffer writes, `i` below
+/// GL_MAX_DRAW_BUFFERS (the draw's and the blit's mapping).
 ///
 /// The default framebuffer: GL_BACK or GL_NONE for buffer 0, GL_NONE after.
 /// A framebuffer object after glDrawBuffers: what it recorded. A framebuffer
 /// object glDrawBuffers never touched writes output `i` to attachment `i`
-/// ([`fb_target_n`]), so that is what is answered, although ES 3.0 says the
-/// initial value past buffer 0 is GL_NONE (see GL_CORE_NOTES.md, "Draw
-/// buffers").
+/// ([`fb_target_n`]); the query answers ES 3.0's initial state instead
+/// ([`draw_buffer_state`]).
 pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
     if c.bound_framebuffer == 0 {
         return if i == 0 && !default_draw_none(c) { GL_BACK } else { GL_NONE };
@@ -7165,7 +7180,7 @@ mod tests {
     /// the glGetIntegerv query is ES 3.0's and an ES 2.0 report refuses it
     /// (state.rs), while the draw buffers are state in both.
     fn draw_buffer_q(i: GLenum) -> GLenum {
-        draw_buffer(context::current().expect("a context"), i as usize)
+        draw_buffer_state(context::current().expect("a context"), i as usize)
     }
 
     /// n > 0 with no array, and n < 0 (review R-22): GL_INVALID_VALUE, and
@@ -7215,7 +7230,8 @@ mod tests {
         assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
         assert!(fb_target_n(gl.ctx(), 1).is_some(), "never set: output 1 writes attachment 1");
         if two {
-            assert_eq!(draw_buffer_q(1), GL_COLOR_ATTACHMENT1);
+            assert_eq!(draw_buffer_q(1), GL_NONE, "the initial state (ES 3.0 4.2.1)");
+            assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1, "what it writes");
         }
         // SAFETY: n = 0 reads nothing.
         unsafe { glDrawBuffers(0, core::ptr::null()) };
