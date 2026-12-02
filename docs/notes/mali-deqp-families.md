@@ -44,6 +44,48 @@ refusal, its family, its shape and both shader sources (`measure.tsv`,
 `summary.md` with the tables below. The per-case list (2.6 MB) is not
 committed: rerun the command to get it.
 
+## 0a. Refresh at the tip `41ae431e5` (HOST-ONLY), against `37305608`
+
+Item `families-refresh-5`. **HOST-ONLY**, same method as section 0 below
+(the command above; CTS `93bca018` built by
+`tools/cts/deps-env.sh --build HOST_DEQP_CTS` into `$CONNECTED_DEPS_DIR`, 3
+jobs, 100-case chunks, no local change to the tree). The measured commit is
+**`41ae431e5`** (`41ae431e5fc474dcbe911fd19ad6164d2ba4e929`, plan #377's
+integration tip). This section and
+`tools/mali/testdata/deqp_shapes/index.tsv` hold the counts at that commit;
+sections 0 (`aea9d10d`) and 1 to 18 keep the earlier measures. Not yet in this
+tip: `lower-train-5` (#367) and `host-measure-5` (#387).
+
+Result: all 10,597 cases of the four 37305608 slices began; 3,566 have a
+first compile, link or back-end refusal on the host (any text, taken or not;
+4,709 at `aea9d10d`), 9,402 are not reproduced on the host (compile and link;
+a render verdict is meaningless here); 106 process exits with code 1, no
+crash row. Cases per taken family (HOST-ONLY first refusal; Fail / NS by the
+board's status): intval 196 / 0, varylink 6 / 15, unitype 152 / 1, uniarray
+3 / 8, constop 41 / 0, mixprec 115 / 6, loops 2 / 122, misc 6 / 0.
+`index.tsv` keeps its 75 rows (no new shape appears, no pair added or
+rewritten) and gets one more column, `held`: the plan item that holds the
+shape (a running spike, a ready item, or `#367` where the owner column says
+#367 holds it) or `unheld`, which is what the notes leave without a holder.
+Rows now at 0: intval `scalar_conversion`, `step_sign`; varylink
+`position_unwritten`, `varying_unwritten`; unitype `vs_mediump_struct`;
+uniarray `mat_array`; constop `zero_operand`, `const_call_transcendental`,
+`const_other`; misc none newly. Rows that grew: intval `float_compare` 0 to
+75, `bvec_relational` 0 to 58 (uniform_api cases that reach "an integer or
+boolean value" now that their uniform-array refusal is lowered), `bool_uniform`
+14 to 16; unitype `fs_mat_uniform` 36 to 44, `fs_struct_uniform` 13 to 36,
+`fs_int_uniform` 22 to 28, `fs_other` 44 to 45; constop `neg_zero_variable`
+30 to 33.
+
+The five largest unheld shapes (cases, Fail / NS): intval `float_compare` 75
+(75 / 0), intval `bvec_relational` 58 (58 / 0), unitype `fs_other` 45
+(45 / 0), unitype `fs_struct_uniform` 36 (35 / 1), unitype `fs_int_uniform`
+28 (28 / 0). Held: `fp16_constant` by `lower-rcp16-zero`,
+`neg_zero_variable` by `lower-negzero-r`, `runtime_index` by
+`spike-uniarr-dynloop`, `array_in_struct` by `spike-vsuniarr2-struct`,
+`fs_mat_uniform` by `spike-fsunif-mat`, the three mixprec fs rows by
+`spike-mixprec2`.
+
 ## 0. Refresh at the tip `aea9d10d` (HOST-ONLY), against `37305608`
 
 Item `families-refresh-3` (at `e06f587b`) and `families-refresh-4` (at `aea9d10d`).
