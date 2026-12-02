@@ -17,9 +17,9 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
   are 234 against etnaviv's 279 (`gc-terrain-shaders-rest.md`). Pinned by
   `tests/gc_terrain_shader_count.rs` (`NOISE`). The model prices the noise
   pass's 369 instructions fewer at 14.4 ms a frame at 0.6 ns; no board time
-  of it is measured (terrain's frame on the Armadillo-X2 standing in for the
-  Verdin i.MX8MP: 162.0 ms at `85afd0cf`, the after row not measured,
-  `gc-slow-terrain.md`, "Plan #421").
+  of the noise pass alone is measured (terrain's frame on the Armadillo-X2 standing in for the
+  Verdin i.MX8MP: 162.544 ms at `85afd0cf`, 153.745 ms at `7183f671`:
+  -8.8 ms against the model's 23.2, `gc-slow-terrain.md`, "Plan #421").
 - What is left of the 57 instructions: constant-lane fills with one
   const-vector `mov` (21), `step` as `set.lt` (16), a `mov w, -v` that
   `fuse_mul_add` does not look through (about 8), the gathers and splat
@@ -370,9 +370,9 @@ a write of a product source between, sources over `within_caps` (two
 constant-file registers), and every pair in a shader with an `invariant`
 output (`IoDecl::is_invariant`, so the pragma too). The host interpreter's
 `mad` is a multiply then an add, as Mesa models the GC `mad`, so values stay
-bit for bit; the GC7000's own `mad` rounding is not measured (the invariant
-guard keeps it from mattering for invariance; the X2 frames are where it can
-show). `codegen.rs`, `lower.rs`, `fold.rs`, `ir.rs` are untouched.
+bit for bit; the GC7000's own `mad` rounding is not measured on its own (the invariant
+guard keeps it from mattering for invariance; the X2 frames, 162.544 and
+153.745 ms, carry it with the other changes). `codegen.rs`, `lower.rs`, `fold.rs`, `ir.rs` are untouched.
 
 ## What this does not show
 

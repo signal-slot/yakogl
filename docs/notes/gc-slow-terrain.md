@@ -15,9 +15,9 @@ fragment 148, ...). The compiler changes since then are in "Plan #421: what
 landed, what did not, and the X2 rows" (before `## Plan #355`): the noise
 shader is 471 instructions (etnaviv 414) and the ten other shaders are 234
 (etnaviv 279). On the Armadillo-X2 (standing in for the Verdin i.MX8MP, which
-is away) terrain measured 162.0 ms a frame (7 FPS) at `85afd0cf`, before the
-last three compiler commits, and 153.265 ms (7 FPS) at `7183f671`, which
-holds them (both on the X2; the gain is 8.7 ms, the model said 23 ms).
+is away) terrain measured 162.544 ms a frame (7 FPS) at `85afd0cf`, before the
+last three compiler commits, and 153.745 ms (7 FPS) at `7183f671`, which
+holds them (both on the X2; the gain is 8.8 ms, the model said 23.2 ms).
 
 ## Answer in short
 
@@ -442,9 +442,9 @@ redacted `records/x2/`.
 | row | image commit (origin/main) | ms a frame | FPS | record | state |
 |---|---|---:|---:|---|---|
 | before | `72972ba4` | 247.588 | 5 | `records/x2/20261127-0954-before-72972ba4/` | console PASS; `board.sh` ended `not_back` (the task machine's ssh key was lost at the reset) |
-| before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.0** | 7 | `records/x2/*-before-85afd0cf/` | console PASS |
-| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.265** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.6 ms of the frame |
-| D (after minus before `85afd0cf`) | | **-8.7** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.7 ms, about 38 % of the model |
+| before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.544** | 7 | `records/x2/*-terrain-85afd0cf/` | console PASS; measured on the X2 |
+| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.745** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.0 ms of the frame |
+| D (after minus before `85afd0cf`) | | **-8.8** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.8 ms, about 38 % of the model |
 | `gc_tiled_rt` on (session A) | `0951039c`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.017** | 7 | `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` | console PASS, picture mean 119 129 45 as off; `gc frame` 121.1 ms; `board.sh` `not_back` (key lost at the reset). Against off at `7183f671` in a three-scene image, 153.233: -0.2 ms. The prediction was 0.75 to 1.6 ms (`gc-terrain-overdraw.md`), and the result is not judged (`x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29") |
 | `gc_tiled_rt` off at the tip (session A) | `5ebda616` (contains `25fa1a96`), three-scene image, no knob | **153.335** | 7 | `records/x2/20261130-2358-srt-off-1ced3f69/` | console PASS, picture mean 120 130 45; `gc frame` 122.3 ms, `gc tiled copy` 98 us with the knob off; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
 | `gc_tiled_rt` on at the tip (session A) | `5ebda616`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.261** | 7 | `records/x2/20261202-0127-srt-on-98912efd/` | console PASS, picture mean 119 129 45, right on HDMI; `gc frame` 121.5 ms, `gc tiled copy` 99 us; `board.sh` `not_back` (key lost at the reset). On minus off at this commit: -0.07 ms. Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
@@ -455,12 +455,12 @@ commits and the first is a console figure, so no per-instruction cost is
 drawn from it. Both rows are console readings of the X2, not `board.sh`
 rows, and the PERF pages of neither image were read. The before image was
 not rerun back to back with the after one; the before figure is the
-x2-after record's. Both figures are one run each, so the 8.7 ms carries the
+x2-after record's. Both figures are one run each, so the 8.8 ms carries the
 run-to-run spread of a single run; the gain is real in sign but its size
 is not tight. The instruction model overstates it, as the section above
 expected for the texture-bound blurs (the noise pass and the `gc frame`
 split were not timed per step). The ms, not the integer FPS, is the
-measure (162.0, 153.3 and 139 ms are all 7 FPS).
+measure (162.5, 153.7 and 139 ms are all 7 FPS).
 
 **Session A's measured cause and gain for terrain (2026-12-02, measured on
 the Armadillo-X2 standing in for the Verdin iMX8MP).** At one commit,
