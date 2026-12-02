@@ -105,14 +105,14 @@ first stop code: record its cause, do not retry it.
 |---|---|---|---|
 | 1 | `driver/tools/uboot-t6/preflight.sh <image-dir>` (host only) | 0 | 1 a check printed `FAIL`; 2 usage |
 | 2 | `BOARD_HOST=... T6_UART=... driver/tools/uboot-t6/console-check.sh` | 0 | 1 tool failed; 2 usage; 3 board over ssh; 4 `/dev/ttyS2` not at 1500000; 5 local tty unusable; 6 adapter slot busy; 7 RFC 2217 session not opened; 8 adapter did not confirm 1500000 (tool exit 42); 9 no byte read; 10 bytes read, not the line |
-| 3 | `BOARD_HOST=... driver/tools/uboot-t6/stage.sh stage <dir>/<probe>.bin <dir>/t6-boot.fingerprint` | 0 | 1 the copy or a stock file differs; 2 usage or missing tool; 3 refused, nothing written |
+| 3 | `BOARD_HOST=... T6_RECORD_DIR=... driver/tools/uboot-t6/stage.sh stage <dir>/<probe>.bin` | 0 | 1 the copy or a stock file differs; 2 usage or missing tool; 3 refused, nothing written |
 | 4 | `BOARD_HOST=... T6_HAND=... T6_RECORD_DIR=... T6_UART=... driver/tools/uboot-t6/prompt-reads.sh --go` | 0 | 12 no autoboot line, nothing written; 4 autoboot missed, Linux booted; 5 stopped at the prompt, power cut needed; 6 `reset` entered, no sign of Linux; 7 a command made U-Boot reset the board; 1 board not back in Armbian; 2 usage; 3 refused, board not rebooted; 40 RFC 2217 session or line not set; 41 RFC 2217 tool failed in the run |
 | 5 | `BOARD_HOST=... T6_HAND=... T6_RECORD_DIR=... T6_UART=... driver/tools/uboot-t6/prompt-go.sh <dir>/<probe>.bin <probe> --go` | 0 verdict PASS, Armbian back | 12, 4, 5, 6, 7 as step 4; 8 an answer differed, no `go`, Armbian back; 9 `go` not answered; 10 image started, no sign of Linux, needs a person; 11 verdict FAIL, Armbian back; 1, 2, 3, 40, 41 as step 4 |
 | 6 | `T6_ROUTE=uboot driver/tools/kexec-zephyr/t6-verdict.sh <probe> <record>/image.log` | 0 PASS | 1 FAIL (n of m lines not ok); 2 usage |
 | 7 | `python3 -I tools/cts/t6-uboot-handover-summary.py <reads-record> <t6_gpu-record> [<t6_cold-record>]` | 0 | 2 usage; 3 an address in the input; 4 a record unreadable |
 | 8 | `tools/cts/t6-uboot-rows.sh <image-dir> <out-dir> <LABEL>... --go` | 0 | 2 usage or a refused label or image, nothing run; 3 stopped at a prompt-go code other than 0 or 11 (named in `rows.tsv`) |
 | 9 | `python3 -I tools/cts/t6-uboot-deqp-compare.py --uboot <rows out-dir\|rows.tsv\|record dir> --armbian tools/cts/log/2026-11-24-t6-gles2-S?-8ff01055` | 0 | 2 bad input; 3 only with `--kexec` (a bad kexec file) |
-| 10 | `BOARD_HOST=... driver/tools/uboot-t6/stage.sh undo <dir>/t6-boot.fingerprint` | 0 | 1 `/boot/yakogl` removed but a stock file differs (named); 2 usage; 3 refused; 4 no fingerprint file, `/boot/yakogl` removed, stock files not compared |
+| 10 | `BOARD_HOST=... T6_RECORD_DIR=... driver/tools/uboot-t6/stage.sh undo` | 0 | 1 `/boot/yakogl` removed but a stock file differs (named); 2 usage; 3 refused; 4 no fingerprint file, `/boot/yakogl` removed, stock files not compared |
 | 11 | `tools/cts/t6-redact-check.sh <record>` | 0 | 1 a finding (file, line and kind, never the text); 2 usage or a missing file |
 | 12 | `tools/cts/t6-uboot-log.sh <record> <YYYY-MM-DD> <name> <sha8>`, into `tools/cts/log/<date>-t6-uboot-<name>-<sha8>/` | 0 | 1 refused, something survived redaction (see step 12); 2 usage or no text file; 3 destination exists |
 
@@ -162,8 +162,12 @@ Notes on the steps:
 3. Stage before the first `--go`. The fingerprint file stays on this host
    and the first `stage` writes it before anything changes on the board.
    Copy each build's `zephyr.bin` to `<probe>.bin` first (the staged name is
-   the file's name) and stage each probe image. Keep the fingerprint's path:
-   step 10 needs it, and the undo comes first in any abort.
+   the file's name) and stage each probe image. Export
+   `T6_RECORD_DIR=records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>` once at
+   the start of the session and use the same directory for stage, the go
+   runs and undo: the fingerprint is kept in
+   `$T6_RECORD_DIR/t6-boot.fingerprint`, and `undo` refuses (exit 4) without
+   it. Step 10 needs it, and the undo comes first in any abort.
 4. `prompt-reads.sh` without `--go` is the dry run and changes nothing.
 5. One run per probe, in this order: `t6_cold`, `t6_gpu`, `t6_fw`,
    `t6_submit`, then `gl_test`, `triangle`; `deqp` for the dEQP rows is
@@ -393,15 +397,17 @@ the host, where they are tested without a board (`prompt-go.py
 `../kexec-zephyr/board_lock_selftest.sh`, a gate row).
 
 ```sh
+# once per session: the fingerprint is kept in $T6_RECORD_DIR/t6-boot.fingerprint
+export T6_RECORD_DIR=records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>
 # once per image: stage it (the fingerprint file stays on this host)
-BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <dir>/t6_hello.bin <dir>/t6-boot.fingerprint
+BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <dir>/t6_hello.bin
 # dry run: the image's checks, the staged copy's sha256, the commands; changes nothing
 BOARD_HOST=root@<t6> driver/tools/uboot-t6/prompt-go.sh <dir>/t6_hello.bin t6_hello
 # the run
-BOARD_HOST=root@<t6> T6_HAND=<who> T6_RECORD_DIR=<dir> T6_UART=<tty> \
+BOARD_HOST=root@<t6> T6_HAND=<who> T6_UART=<tty> \
   driver/tools/uboot-t6/prompt-go.sh <dir>/t6_hello.bin t6_hello --go
 # afterwards: take it away again
-BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo <dir>/t6-boot.fingerprint
+BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo
 ```
 
 `prompt-go.sh` refuses an image without the watchdog marker, linked
@@ -601,10 +607,14 @@ exists, goes on only if `/boot` still matches it); every command compares
 `/boot` with it again after its own change.
 
 ```sh
-BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <image>.bin <fingerprint>
-BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh check <image>.bin <fingerprint>
-BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo <fingerprint>
+BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh stage <image>.bin
+BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh check <image>.bin
+BOARD_HOST=root@<t6> driver/tools/uboot-t6/stage.sh undo
 ```
+
+with `T6_RECORD_DIR` exported (see below). Fallback only: the old form
+`stage.sh stage|check <image>.bin <fingerprint>` and
+`stage.sh undo <fingerprint>` still works and wins over the environment.
 
 What it writes on the board, and nothing else: the directory `/boot/yakogl`
 (0755), one file per image in it (0644, written to a `.part` file in the
@@ -615,7 +625,7 @@ or U-Boot's environment, and loads no kernel module. Exit: 0 done and
 differs (named); 2 usage; 3 refused before anything was written; 4 `undo`
 found no fingerprint file (`/boot/yakogl` is removed, the stock files are not compared).
 
-The fingerprint lives in `$T6_FINGERPRINT` if set, else `$T6_RECORD_DIR/t6-boot.fingerprint` (the session's gitignored record directory, so it survives between items); a path argument still wins. The path is printed when it is written.
+The fingerprint lives in `$T6_FINGERPRINT` if set, else `$T6_RECORD_DIR/t6-boot.fingerprint` (the session's gitignored record directory, so it survives between items); a path argument still wins. The path is printed when it is written. `undo` refuses (exit 4) when the fingerprint is missing, so export the same `T6_RECORD_DIR` for stage and undo.
 
 The fingerprint holds the sha256 of every regular file and the target of
 every symbolic link under `/boot` (Armbian's `Image`, `uInitrd` and `dtb`
