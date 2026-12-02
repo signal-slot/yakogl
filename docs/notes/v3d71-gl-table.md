@@ -290,3 +290,93 @@ are not cited.
 | TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:70`, `:186`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
 | G1 (D24S8 Z-only / stencil-only) | Mesa `zs_buffer_from_pipe_bits`; `tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif` | `v3d_job71.c:838-859`, `v3d_job71.h:236-238`; `check71.d/job71.sh:28-33`, `:214-216`; `tools/v3d/job71_check.c:1143,1185` |
 | Section 5 expectation: 4 of 6 pass, 59 refused and 67 refused at frame 8, both by the stencil read-lost name (host) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | 59: `src/v3d/backend.rs:3984-3988`, `zskeep71.rs:484-486` (`tests/v3d71_zskeep.rs:466-467`, `tests/v3d71_glue.rs:1117-1131`); 59 and 67 through the table: `tests/v3d71_case59_67_refusal.rs`; 67's GL_RGB frame drawn: `src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1149-1164` |
+
+## 8. State on main (textures, cube, srgb_decode, gl_test verdicts)
+
+Added after sections 1 to 7, which are left as written (their line numbers
+are cited elsewhere). Everything below was read on `41ae431e5`; each
+`file:line` exists there. Section 7's last row (59 and 67 refused) is still
+true of main; `lift5967` may change it, and then this section's last
+subsection and `v3d71-refusals.md` move with it.
+
+### 8.1 Texture copy cache and the TFU mip chain
+
+- The table samples no GL storage directly. `table71tex::Textures`
+  (`src/v3d/table71tex.rs:297`, `NEW`) keeps a tiled copy per sampled
+  texture, tiled by `copy` (`:367`), keyed by storage, size, levels, layers,
+  type, format, `content_gen` and `target_kick` (`Key`, `:142-153`). A
+  binding with `content_gen` 0 is copied for one draw (`:419-422`).
+- At most `MAX_COPIES` = 64 copies are live (`:66`). `evict` (`:349-364`)
+  marks the least recently used one dead, a copy without a TFU chain first;
+  it does not free it. Dead copies are freed only by `free_dead` (`:312`),
+  which the table calls with an empty queue (`src/v3d/table71.rs:2002`), and
+  `free_all` (`:320`, `table71.rs:1997-1999`).
+- `bind` (`:430`) returns the copy and both records' values or a named
+  refusal. The six `TABLE71TEX_REFUSALS` are at `:71-79`. An incomplete
+  texture binds a 1x1 black stand-in (`:449-455`), 6-layer for a cube.
+- `generate` (`:549`) is the `glGenerateMipmap` answer: 1 when the TFU made
+  levels 1.. in a copy, 0 (named log line, `:553-556`) when the GL core
+  filters. `try_generate` (`:559-622`) copies level 0 into a chain-sized
+  layout, plans the jobs with `mip71::plan`, packs each with
+  `v3d_tfu71_pack` (IOC word, section 3) and runs it with `osal_v3d71_tfu`
+  (`:137`, `TFU_TIMEOUT_US` at `:68`); a failed job kills the copy and the
+  core filters. `return_chain` (`:625`) and `chain_back` (`:329`) write the
+  levels back when the core reads or writes them. The table's hooks are
+  `table71.rs:2394-2421` (`generate_mipmap`, `return_mipmap_chain`,
+  `texture_released`).
+- The assembly of a textured draw is `src/v3d/backend71tex.rs`: records in
+  an `Arena71` (`:100`), `plan_draw` (`:333`), the `TexBuilder71` trait
+  (`:405`) with the C builders behind `CTexBuilder71` (`:435`), and the
+  `check_draw` re-check of every stream and record (module docs `:25-46`).
+  Its host tests are `tests/v3d71_backend71_tex.rs`; the level layout is
+  `tests/v3d71_slices.rs`.
+
+### 8.2 Seamless cube through the GL core
+
+`tests/v3d71_gl_cube.rs` draws six 4x4 faces with NEAREST then LINEAR
+(header `:3-23`) through `yakogl_backend_v3d71` and checks the job
+(`:340-386`): no refusal line (`:353`), one copy of 6 x 64 bytes
+(`:355-358`), the sampler record equal to Mesa's `gl_cube` whole (`:363`),
+texture words 1-3 equal (`:366`), the base the copy's level 0 (`:365`),
+size 4x4x6 and a 64-byte face stride (`:376-378`). There is no seamless bit
+on 7.1; the cube type is the whole of it (`:21-22`), and the wraps are
+CLAMP_TO_EDGE. The cube binding reads its own unit slot
+(`table71tex.rs:165-166`). The board's U8 verdict is the `rpi5_cube_ours`
+row of `tools/cts/RESULTS.md`, not repeated here.
+
+### 8.3 srgb_decode from the core
+
+`bound_srgb_decode` (`table71tex.rs:161-179`) asks the GL core: the bound
+sampler's value first, then the texture's, via
+`gl::texture::srgb_decode_for_unit` (`src/gl/texture.rs:639-643`, `true`
+when the extension is not exposed or there is no context). `bind` passes it
+to the glue as `srgb_decode` (`:473`), so SKIP_DECODE gives the RGBA8
+record's transfer function on a `GL_SRGB8_ALPHA8` texture. Only 2D and cube
+bindings are read (`:162-167`). `tests/v3d71_srgb_decode.rs` checks DECODE
+(`:218`), SKIP_DECODE (`:230`), a sampler over the texture (`:246`), an
+RGBA8 texture unchanged (`:275`) and the extension off (`:289`), against
+the `gl_texfmt` and `gl_tex2d` record words (`:209`).
+
+### 8.4 gl_test cases: drawn or refused on main
+
+From `tests/v3d71_gl_table.rs` (`:76-95`) and `tests/v3d71_table_cases.rs`:
+
+| Case | Verdict on main | Where |
+|---|---|---|
+| 5 scissor | drawn, Mesa's 2 jobs, no texture copy | `v3d71_table_cases.rs:1316-1330`; `v3d71_gl_table.rs:78` |
+| 58 clear with scissor | drawn (3 jobs) | `v3d71_table_cases.rs:1331`; `v3d71_gl_table.rs:79` |
+| 66 clear vs viewport | drawn (3 jobs) | `v3d71_table_cases.rs:1345`; `v3d71_gl_table.rs:80` |
+| 102 partial colour mask | drawn (6 jobs) | `v3d71_table_cases.rs:1356`; `v3d71_gl_table.rs:81` |
+| 59 clear with write masks | refused by name `READS_STENCIL`, three jobs before it submitted | `v3d71_table_cases.rs:1379-1383`; string at `:726-727` |
+| 67 FBO limits | frames 1-7 drawn (the GL_RGB frame too), frame 8 refused by the same name | `v3d71_table_cases.rs:1390-1396` |
+
+The refusal string is the 4.2 table's (`READS_STENCIL`,
+`v3d71_table_cases.rs:726`); `v3d71_gl_table.rs:94` checks that
+`docs/notes/v3d71-refusals.md` lists it. The same file refuses a 3D texture
+and a 2D array texture with `GL_INVALID_OPERATION` and one named log line
+each (`v3d71_gl_table.rs:153-174`; the reasons are `texglue71`'s,
+`:155-156`). Instanced draws and `gl_PointSize` programs are drawn, not
+refused (`v3d71_gl_table.rs:32-35`). The GL core's budget of 8 "was not
+recorded" lines (`src/gl/draw.rs:663` `DRAW_FAIL_LOGS`) is used up by this
+file's tests (`v3d71_gl_table.rs:88-92`), so a new refusing case needs its
+own test binary.
