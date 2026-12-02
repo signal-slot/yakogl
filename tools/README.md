@@ -712,6 +712,13 @@ the end): nothing is armed in the stored U-Boot environment, `bootcmd` is
 never written, everything the line sets is `mp2z_*` and RAM-only, and BL2's
 IWDG bounds a hang at ~32 s (`docs/notes/stm32mp257f-dk-uboot-boot.md`,
 #1281; the scripts and their mkimage step: `driver/tools/uboot-mp2/`).
+
+`tools/x2_uboot_console.py --record DIR [--addr HOST:PORT] [--reboot] [--cmd LINE]... [--file FILE]`:
+the Armadillo-X2's U-Boot prompt over its TCP serial bridge (`BOARD_UART`, never a file). It
+sends only an allow-list of read-only commands (refused before any byte is sent otherwise),
+always ends with `boot` and writes a redacted transcript; `tools/x2_uboot_console_selftest.py`
+runs it against a fake bridge.
+
 `BOARD_BOOT=standalone tools/board.sh [--dry-run] stm32mp257f-dk run
 [--expect-watchdog] <image> <logdir> [name] | status` is `exec`'d to
 `tools/board-stm32mp2.sh` (the one-shot runner above, not the standalone boot
