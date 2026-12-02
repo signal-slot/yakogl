@@ -7,6 +7,9 @@
 #   verdicts-imx8mp.txt  a console-less i.MX8MP GM row (glmark2-pages.txt form)
 #   verdicts-pic.txt     an amber cell the pictures made, terrain and shadow
 #                        mismatch lines named
+#   verdicts-pi4-shape.txt, verdicts-am62p-shape.txt   full tallies shaped like
+#                        the Pi 4 (29/4) and AM62P (27/6) ones: scenes of one
+#                        family with a match and a mismatch, or two mismatches
 #   ms-clean.md          glmark2-ms.py's table of the clean run, 33 timed scenes
 #   cells-clean.txt      its --cells line for the same run
 #   cells-imx8mp.txt     its --cells line for the i.MX8MP run
@@ -119,6 +122,22 @@ if [ "$rc" -eq 0 ] && grep -qF 'match 33; terrain picture match, refract picture
 else
     bad "--pictures override: exit $rc, '$(cat "$tmp/out")' $(cat "$tmp/err")"
 fi
+
+# 4b. pictures keyed by the full scene string, not the family: a Pi 4-shaped
+#     tally (29/4: [desktop] shadow match beside a [desktop] blur mismatch) and
+#     an AM62P-shaped one (27/6, two [buffer] mismatches) are not refused
+for shape in pi4 am62p; do
+    run "$fx/verdicts-$shape-shape.txt" "$fx/ms-clean.md"
+    if [ "$rc" -eq 0 ] && cmp -s "$tmp/out" "$fx/$shape-shape.expected"; then
+        ok "$shape-shaped tally: the expected cell"
+    else
+        bad "$shape-shaped tally: exit $rc, $(cat "$tmp/err"); diff against $shape-shape.expected:"
+        diff "$fx/$shape-shape.expected" "$tmp/out"
+    fi
+done
+# one mismatch line dropped from the AM62P shape: 6 counted, 5 named
+sed '/update-method=map: picture mismatch (mean 8/d' "$fx/verdicts-am62p-shape.txt" >"$tmp/v-am-5.txt"
+refuses "AM62P shape with a mismatch line missing" "counts 6 not-match scenes, the verdict lines name 5" "$tmp/v-am-5.txt" "$fx/ms-clean.md"
 
 # 5. refusals: the run's own counts and lines
 sed 's/scenes ran 33, failed 0/scenes ran 32, failed 1/' "$fx/verdicts-clean.txt" >"$tmp/v-failed.txt"
