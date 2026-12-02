@@ -8344,9 +8344,10 @@ fn walk<'s>(
     let mut position: Option<[Val; 4]> = None;
     let mut point_size: Option<Val> = None;
     let mut varyings: [Option<[Val; 4]>; MAX_VARYINGS] = [None; MAX_VARYINGS];
-    /* a flattened `if` ([`vs_steps`]): its condition, the state before it
+    /* (in the scratch arena: 4 states of 17 kB would put the frame over clippy's
+     * stack threshold) a flattened `if` ([`vs_steps`]): its condition, the state before it
      * and its then side's; `phis`, the varying lanes it wrote ([`vs_join`]) */
-    let mut ifs = [None::<VsIf>; VS_IF_DEPTH];
+    let ifs = scratch.alloc_filled(VS_IF_DEPTH, None::<VsIf>).map_err(|_| MaliError::OutOfScratch)?;
     let mut nifs = 0usize;
     let mut phis = 0u64;
     /* the constant lanes of a mediump vector stored beside computed ones,
@@ -8737,14 +8738,14 @@ fn walk<'s>(
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let f = ifs[nifs].take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let (p, t) = (f.pre, f.then.ok_or(MaliError::Defect(Defect::IrIndex))?);
+                let (p, t) = (&f.pre, f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?);
                 let mut e = VsState { locals: w.locals, position, point_size, varyings };
                 /* the operations this `if` leaves in its parent's side */
                 let left = match f.cond {
                     /* a folded condition: the side it picks */
                     Val::Const(c) => {
                         if c != 0 {
-                            e = t;
+                            e = *t;
                         }
                         f.alu[usize::from(c == 0)]
                     }
@@ -8757,7 +8758,7 @@ fn walk<'s>(
                         {
                             return Err(MaliError::ControlFlow);
                         }
-                        vs_join(&mut vs, f.cond, &p, &t, &mut e, &mut phis)?;
+                        vs_join(&mut vs, f.cond, p, t, &mut e, &mut phis)?;
                         joined = true;
                         /* a pair of a kept loop the `if` stored: its latch
                          * `vec2` stands after the selects, not after the

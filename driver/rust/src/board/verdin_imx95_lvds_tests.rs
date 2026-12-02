@@ -383,7 +383,7 @@ fn a_frame_gen_that_never_stops_still_brings_the_ldb_down_and_returns_not_stoppe
     assert!(sm.sm.borrow().on(13));
     let lines = r.env.lines.borrow();
     assert!(
-        lines.contains(&"verdin-imx95 X12: FrameGen0 stopped after 100000 us (1001 polls): counter still".to_string()),
+        lines.iter().any(|l| l == "verdin-imx95 X12: FrameGen0 stopped after 100000 us (1001 polls): counter still"),
         "{lines:?}"
     );
 }
@@ -514,8 +514,8 @@ fn a_frame_gen_that_never_stops_returns_fg_running_and_leaves_the_ldb_clocks_on(
 fn the_stop_is_judged_by_fgensts_or_a_still_counter_not_the_sequence_complete() {
     let (res, lines, r) = down_lines(None, false, StopsOn::Disable, false);
     res.unwrap();
-    assert!(lines.contains(&"verdin-imx95 LVDS down: SeqComplete0 not seen".to_string()), "{lines:?}");
-    assert!(lines.contains(&"verdin-imx95 X12: FrameGen0 stopped after 0 us (1 polls): FGENSTS 0".to_string()));
+    assert!(lines.iter().any(|l| l == "verdin-imx95 LVDS down: SeqComplete0 not seen"), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "verdin-imx95 X12: FrameGen0 stopped after 0 us (1 polls): FGENSTS 0"));
     assert!(!r.sm.sm.borrow().on(13) && !r.sm.sm.borrow().enabled(38));
 
     let mut r = rig();
@@ -771,9 +771,9 @@ fn an_unlocked_dispirq0_is_read_reported_and_the_down_completes() {
     // as Linux: no key is written, the write-only word is not read
     assert!(!dlog.iter().any(|a| matches!(a, Access::W("dpu", DIRQ0_LOCKUNLOCK, _))));
     assert!(r.m.display.refused().is_empty(), "{:?}", r.m.display.refused());
-    assert!(lines.contains(&"verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked".to_string()), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked"), "{lines:?}");
     assert!(
-        lines.contains(&"verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)".to_string()),
+        lines.iter().any(|l| l == "verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)"),
         "{lines:?}"
     );
     assert!(!lines.iter().any(|l| l.contains("locked:") || l.contains("is locked")), "{lines:?}");
@@ -1016,7 +1016,7 @@ fn the_new_sequence_makes_extdst0_the_master_and_the_disable_latches() {
         .expect("the read-back before the stop");
     let stop = lines.iter().position(|l| l.contains("FGSTCTRL Force_Disable, FGENABLE 0")).unwrap();
     assert!(before < stop, "{lines:?}");
-    assert!(lines.contains(&"verdin-imx95 LVDS down: SeqComplete0 seen".to_string()), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "verdin-imx95 LVDS down: SeqComplete0 seen"), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains("not the display master") || l.contains("not stopped")), "{lines:?}");
     assert!(lines.iter().any(|l| l.starts_with("verdin-imx95 X12: FrameGen0 stopped after ")), "{lines:?}");
     assert!(!sm.sm.borrow().on(13) && !sm.sm.borrow().enabled(38));
