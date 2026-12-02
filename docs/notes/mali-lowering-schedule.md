@@ -929,3 +929,79 @@ pull request is too long, 5e cuts after VR2 and 5f after PV6/PV5/PV4a (the ones 
 compare varying descriptors, so PV3's and PV4's layouts are unchecked. The line numbers are the notes' (`349f989f`, `7183f671`,
 `d207ede50`) and not the tip's; each train's first commit re-runs its note's instrument. `lower-train-3` (`ae2fe717c`) edits the
 same compiler files and is not rebased into this text.
+
+### 5.6c The texmisc steps and the not-ready steps of 5d and 5g, placed (plan #387, item `schedule-refresh-5`)
+
+Docs only; 5.6a and 5.6b above stay as they were. **Counts** are the first-refusal counts of
+`mali-deqp-families.md` section 22 (host-measure-5, `34e59c8df`, HOST-ONLY); **steps** and their order are
+`mali-texmiscres-lowering.md` sections 4 and 6 (its steps 1-6 are `texmisc-lower-1..6` of `mali-deqp-texmisc.md`
+section 4). Line numbers in the notes (`:7885`, `:9430`, `:4333`) are the note's `f7b9a2229` and have moved; each
+step's first commit finds its site by function name and re-runs the note's instrument. Case numbers are upper
+bounds (a lifted case may meet its next refusal).
+
+#### Texts at or above 100 after host-measure-5 (section 22.2)
+
+Marked **>= 100**: `Arithmetic` 1,087, `ColourForm` 753, `FsOperandForm` 231 (no owner), `IntValue` 208,
+`ArithConstant` 202, `TexCoord` 174, `FsUniform` 153, `FusedMultiplyAdd` 110. Under the line, with the texmisc
+texts placed below: `TexKind` 67, `TexVertex` 62, `FragCoordMediump` 37. Placing the texmisc steps does not
+change the count of texts at or above 100: they are all under it.
+
+#### Train `mali-train-5h` (texmisc; new)
+
+| Step | Cases | Text | Edits (file, function) | Must follow | Ready |
+|---|--:|---|---|---|---|
+| **texmisc-lower-1** (TV1, TV1c) | 61 | `TexVertex` | `nir.rs`: `vs_cmp_and` (the fp16 compare fold) to accept `VsTex { medium }` operands; the vertex cube sequence for a constant direction (TV1c); `tests/mali_deqp_texmisc.rs` / `_texmiscres.rs` pins | the vertex train **IVS** and **5b** (same `nir.rs` walk; vs16 M4 is merged, TV-R3 needs vs16's uniform words, TV-R4 needs vsuarr VA1's `ivecN ==` chain: both merged) | ready |
+| **texmisc-lower-2** (FC1) | 32 | `FragCoordMediump` | `nir_fs.rs`: `Fs::alu16` arms for `Fabs` (2 and 4 lanes), width 3 (a pair plus a lone lane), `lone16` accepting a narrowed `I2f`/`Ftrunc` lane, the zero-half pair for `mat4(int)`; order: `tm_fcm_int_to_float`, widths 2, 3, 4 | **5a** and **fsunires** (`nir_fs.rs`, `vectorise`/`lane_tree` and the operand code beside `alu16`); 3 bool-lane cases need `i2b` (landed) | ready |
+| **texmisc-lower-3** (TK1 projection, TK2) | 28 | `TexKind` | `nir_fs.rs`: the `Tex2DProj` arm of `walk_nodes` (`FRCP.f32` of `.z`/`.w`, two `FMA.f32`, `2d.computed`); TK-P2 reads `coord_lane` sums | **5c** (`walk_nodes` cube arms, `varying_coord_tree`, TC1-TC4) and texmisc-lower-1/2 not required | ready after 5c |
+| **texmisc-lower-4** (TK1 bias) | 26 | `TexKind` | `nir_fs.rs`: the `Tex2DBias` arm and `LodMode::ComputedBias` for `dim: D2` (the 8.8 pack) | texmisc-lower-3 (same arms; one look-up session with 3 and TM1) | ready after 3 |
+| **TM1** | 3 | `TexKind` | `nir_fs.rs`: the bias arm of 4: a bias that folds to constant 0 is a plain `2d.computed`; `random.texture.75` also needs 3's projection of constants | with 3 and 4 | ready with 4 |
+| **texmisc-lower-5** (TK3) | 7 | `TexKind` | `nir_fs.rs`: the 8.8 pack on `cube.computed_bias`; the cube sequence of a computed direction | texmisc-lower-4 and **fmaloc T1** (train 4, merged; re-check that its cube sequence is in the tree) | ready after 4 |
+| **texmisc-lower-6** (FC2) | 4 | `FragCoordMediump` | `nir_fs.rs`: the uniform halves of FC-F/FC-H beside step 2's arms | texmisc-lower-2; the opform/mixprec uniform halves (3a/3c, merged) | ready after 2 |
+| **TM2** | 1 | `FragCoordMediump` | `nir_fs.rs`: an `alu16` arm for `Fexp2` (per-lane fp32 `exp` kernel between `F16_TO_F32` and `V2F32_TO_V2F16`; the arith A1b kernels, train 4/5a) | texmisc-lower-2 (the zero-half pair) and 5a's fp32 transcendental kernel | ready after 2 |
+
+Totals: 61 + 32 + 28 + 26 + 3 + 7 + 4 + 1 = **162** (TexKind 64 = 28 + 26 + 3 + 7; FragCoordMediump 37 = 32 + 4 + 1;
+the note counts 67 and 37 from first refusals, three cases of TexKind sit in no step).
+Two sub-trains because the walks differ: **5h-v** = texmisc-lower-1 (vertex, `nir.rs`) after IVS and 5b; **5h-f** =
+texmisc-lower-2, then 3+4+TM1 as one look-up session, then 5, 6, TM2 (fragment, `nir_fs.rs`) after 5a, fsunires, 5c
+and 5e (5e edits `conversion_order`/`layout` and `walk_if16`, not the texture arms, but the same file: rebase,
+not wait). The two touch different files, so 5h-v can run beside 5h-f. If 5h-f is too long, cut after
+texmisc-lower-4 + TM1 (57 cases); steps 5, 6 and TM2 (12) re-measure first (their cases move with every train).
+
+#### Not-ready steps of 5d: what each lacks
+
+| Step | Cases | Missing | Item title for the planner |
+|---|--:|---|---|
+| FC-R5 (const `mat * mat` fold) | 17 | **a prerequisite, not a design**: the first caller of `mesa_fold.rs` in the fragment walk (VP-VC2 of 5b or K2/K4 of train 4); 5.6b/5.6a call it ready, it can only be committed after that caller | "FC-R5: confirm `mesa_fold.rs` has a fragment caller, then lower `mat3_mul_const_mp`" |
+| FC-R6 (`(lane, I2f(int expr))`) | 25 | **a prerequisite**: 5c's FS-FR1/FR5 int lanes; no reference or design missing | "FC-R6: lower `conv_form` after 5c's FS-FR1/FR5" |
+| FC-R4 (`mat2`/`mat3` varying layout) | 57 | **a design**: which varylink owner and commit; vertex packing "if not Mesa's" is unmeasured | "FC-R4 design: varylink owner, commit and the measured vertex packing of `mat2`/`mat3` varyings" (`fcr4-refs` in review draws references) |
+| FC-F2C (`gl_FragColor` lane residue) | 428 | **a design**: no step text, no prototype diff survives (fclane-lower-3's S3/S4/S5/S9) | "FC-F2C design: step text, order and forecast for the 428 lane-residue cases" (`fcf2c-refs` in review) |
+| TC-TC2b (harness over two or more look-ups; cube array element other than the first) | 0 of this text | **a design** for `TexArrayElement` (20) and the multi-look-up harness (`gl_FragColor` lane, 40); **a reference** only for the four `texcoord_uapi_*` | "TC-TC2b: texmisc design for `TexArrayElement` and the multi-look-up harness" (`tc5-refs` in review) |
+| TC-TC5 (direction shapes in the bias arm) | 16 | **a prerequisite and a reference**: texmisc-lower-4 (now placed above); then the 16 `texcoord_rnd_bias_*` all meet `TexKind` first | "TC-TC5: draw direction-in-bias references; lower after texmisc-lower-4" |
+| AR-AR4 `dynamic_*` | not counted | **a reference**: `gl_ref.py` cannot bind matrix attribute columns | "AR-AR4: `gl_ref.py` matrix attribute columns, then the `dynamic_*` references" (`ar4dyn-refs` in review) |
+| FS-FR4 | not counted | **a reference**: draw `random.conditionals.fragment.70` first; the step is intval-rest's | "FS-FR4: Mesa reference for `random.conditionals.fragment.70`" (`fr6u-refs`) |
+| FS-FR6 undrawn | 3 | **a reference**: `struct.*nested_struct_array_dynamic_index` (two) and `trigonometric.fragment.70` | "FS-FR6: Mesa references for the three undrawn cases" (`fr6u-refs`) |
+
+FC-R5 and FC-R6 are the only two whose gap is a train order, not a design or a reference: they can go in 5d at once after
+5c (and the fold-helper caller), so 5d is **5d-ready = FC-R5, FC-R6 (42 cases) after 5c**, and the rest wait for the item
+above that names it. Of the first five rows only FC-F2C (428) is large enough to keep criterion c2 from passing after the
+ready trains: `ColourForm` stays at or above 100 until it has a design.
+
+#### Not-ready steps of 5g: what each lacks
+
+| Step | Cases | Missing | Item title for the planner |
+|---|--:|---|---|
+| PV-PV4b (loop with a uniform bound) | 1 | **a prerequisite**: PV4a (5f) and 5b's vertex loop steps for a uniform bound (VL-V3..); then a reference for the stored shape | "PV4b: Mesa reference for the uniform-bound loop store, after PV4a and VL-V3" |
+| PV-P5 (`VaryingNotFromAttribute`, thread-local storage) | 1 | **a design**: the storage step; stays last | "P5 design: thread-local storage of a varying not from an attribute" |
+| VL-X (26 NotSupported vsloop cases) | 26 | **a reference**, then a decision whether VL-V3/V6 of 5b cover them | "VL-X: Mesa references for the 26 vsloop cases, then V3/V6 or its own step" (`vlx-refs` in review) |
+| VR1 inflow (11 `FsVaryingLoad`) | 11 | **a reference** (none measured); five `random.*` may meet other texts | "VR1 inflow: references for `step.highp_float_vec{2,3}`, `refract.highp_vec{2,3}_float` and the five `random.*`" (`vrinflow-refs` in review) |
+| IR-X (3 `Defect(IrIndex)`) | 3 | **a root cause**, then a reference: `discard.{function_,}static_loop_texture` and `uniform_api.random.99` vertex | "IR-X: root cause of the three IrIndex cases" (`irx-refs` in review) |
+
+5g stays after every ready train; each row becomes a step of the train that edits its file (VL-X in 5b's loop owner,
+VR1 inflow in 5e, IR-X in 5a or 5c) once its item has landed.
+
+#### For the planner
+
+- Not placed by any step still: `FsOperandForm` 231 (no owner, up 46), `FusedMultiplyAdd` 67 cases beyond FM-K6/K7, the
+  23 fragment `ArithConstant` cases, three `TexKind` cases outside texmisc steps. They are at or above 100 (`FsOperandForm`,
+  `FusedMultiplyAdd`) and need steps before the 100-case line is gone.
+- Train order proposal: ready trains as in 5.6a/5.6b, then 5h-v and 5h-f, then 5d-ready, then 5d/5g as their items land.
