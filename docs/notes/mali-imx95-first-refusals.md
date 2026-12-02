@@ -84,10 +84,7 @@ Ten texts block 100 or more cases (rows 1 to 10), as RESULTS.md says; row 11
   because 169 of the host's 194 are `NotSupported` cases and 115 of section
   21's 117 are too (RESULTS.md: 445 not supported on the board). The iMX95
   count equals section 21's after-train-3 figure, but `eea792067` has no
-  train 3. I did not reconcile this without the record; likely the board's
-  `refusal-rank.py` counts only cases whose first refusal precedes a
-  not-supported result, or the later `d0df3bb2e` function_call_inout work
-  (the log shows it near the tip) is already in the image. Check against
+  train 3. I did not reconcile this without the record; the cause is not known. Check against
   `refusals.tsv` in the record.
 - Row 12 `IntValue`: board **68** vs host fs-only 153 (section 20). The host
   counts cases refused by the compiler whatever the board status; the board
