@@ -1184,7 +1184,8 @@ pub const OUTPUT_NEEDS_A_MOVE: &str = "an output component that needs a move fir
 /// Each write names its source register and the output dword it lands in.
 /// `uvsw.write` carries the dword in `imm_addr`, and a group with repeat
 /// count `n` writes `n` consecutive registers to `n` consecutive dwords, so
-/// a run consecutive in both becomes one group exactly as the reference
+/// a run consecutive in both becomes one group (temp and vtxin sources
+/// only; a special-register source is always a repeat-1 group) exactly as the reference
 /// compiler emits it (`es100/texfill.vert` ends `uvsw.write` rpt 2
 /// from Temp0 at `imm_addr` 4, `uvsw.write` rpt 4 from Temp2 at 0,
 /// `uvsw.emit.endtask` with `end`).
@@ -1211,7 +1212,14 @@ pub fn build_output_writes(writes: &[OutWrite], out: &mut [Option<Group>]) -> Re
         let mut run = 1u32;
         while (i + run as usize) < writes.len() && run < cap {
             let x = writes[i + run as usize];
-            if x.bank != w.bank || x.reg as u32 != w.reg as u32 + run || x.addr as u32 != w.addr as u32 + run {
+            /* A repeat over a special register or a constant is not honoured
+             * by the hardware (pvr-centroid-scalar.md): such a write stays a
+             * group of its own. */
+            if w.bank == super::sel::Bank::Special
+                || x.bank != w.bank
+                || x.reg as u32 != w.reg as u32 + run
+                || x.addr as u32 != w.addr as u32 + run
+            {
                 break;
             }
             run += 1;
