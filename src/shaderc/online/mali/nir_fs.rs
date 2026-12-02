@@ -19985,6 +19985,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     for &n in &f.cap_nodes[..usize::from(f.ncap)] {
         if let Some(v) = val.get(usize::from(n)).copied().flatten().and_then(|s| s.ssa_value()) {
             p.cap.set(v);
+            p.cap_words.set(v);
         }
     }
     preloads(p)

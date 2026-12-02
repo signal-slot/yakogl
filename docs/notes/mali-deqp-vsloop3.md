@@ -15,8 +15,10 @@ refusal site of each at the tip.
 
 The references are `tools/mali/testdata/deqp_vsloop3_*`. The test is
 `tests/mali_deqp_vsloop3.rs`: a byte-compare through `tests/mali_ref` per
-reference, each one `#[ignore]`d with its refusal, and a non-ignored
-`refusals_pinned` test that holds each refusal's exact text.
+reference, with its `MATCHED` word counts and a `refusals_pinned` test that
+holds each refusal's exact text. After `lower-vsloop3` (section 5) and
+`lower-vsloop-seq` (section 6) all six references compile and none is
+refused.
 
 ## 1. The cases
 
@@ -179,4 +181,46 @@ Item 4 is replaced by a placement order. Item 3 is not taken.
   `deqp_loops2_vs_*_sequence` (LP7).
 
 For criterion c4, the 6 `function_call_inout` cases leave the VS loop
-refusal. The 6 `sequence` cases remain.
+refusal. The 6 `sequence` cases remained until `lower-vsloop-seq`
+(section 6).
+
+## 6. What `lower-vsloop-seq` took (plan #402)
+
+`lower-vsloop-seq` applies `proto-vsloop-seq`'s diff (written against
+`758a4bb0a`) onto the tip. Every hunk applied. HOST-ONLY: nothing here ran
+on the NanoPC-T6. Mesa 26.2.1's NIR for the six programs
+(`NIR_DEBUG=print_vs` on the drm-shim) showed four gaps after section 5's
+item 3 (the second loop entering on the first loop's fp16 pairs):
+
+| gap | forms | Mesa | fix |
+|---|---|---|---|
+| register copies between the loops | `for` | `mediump int i; for (i = 0; ...)` has no declaration initialiser, so the counter phi comes first in each loop header | front-end table `Module::local_init` (`ir.rs`, `lower.rs`); `nir.rs` `registration_order` treats a constant first store as an initialiser only when the table says so |
+| `i + 1` before the compare | `while` | `bi_iterator_schedule` (bifrost_compile.c, before `bi_pressure_schedule`) moves the step after the compare, so the latch has no `MOV` | `sched.rs` `iterator_schedule`, a transcription |
+| order of the two `vec2`s at the latch | `while` | `zw`'s first | `nir.rs` `vs_kept_end`: a `vec2` that lands at the very end advances `pair_at` too, in jump-free loops only |
+| lanes the second loop pairs | `do_while` | `res` leaves the first loop rotated; Mesa pairs `(w,x)` and `(y,z)`, each a whole first-loop phi | `nir.rs` `vs_pair_groups` |
+
+- **`sequence`: taken, all six cases.** The three `deqp_vsloop3_*_sequence`
+  and the three `deqp_loops2_vs_{for_dyn,wh_uni,do_dyn}_sequence` (LP7's
+  "after the first" half) are Mesa's words plus each loop's 3 cap words,
+  checked word by word by six new `CapEdit` unit tests in
+  `src/shaderc/online/mali/tests.rs`. Ours/Mesa `vs.varying` words:
+  `for_uni` 39/33, `wh_dyn` 44/38, `do_uni` 38/32, `for_dyn` 45/39,
+  `wh_uni` 38/32, `do_dyn` 44/38. `tests/mali_deqp_vsloop3.rs` has no
+  refused reference left; `tests/mali_deqp_loops2.rs` moves the three LP7
+  ones from `OPEN_STEPS` to `COMPILED`.
+- **Pins that moved with it.** Nine `while (i++ < n)` loops with jumps in
+  `tests/mali_deqp_loops2.rs` `KEPT_JUMPS` lose their latch copy (one word
+  each) and stay `false`: Mesa splits `i + 1` into its own phi there
+  (`opt_split_alu_of_phi`), which the walk does not do in loops with jumps.
+  The `deqp_loops2_vs_wh_dyn_unconditional_continue` `CapEdit` list was
+  regenerated, 7 fixes instead of 11.
+- **Reach.** `iterator_schedule` runs on every Mali program, fragment
+  shaders included; it skips the cap's words (`Nir::cap_head` /
+  `Prog::cap_words`, kept apart from `cap_nodes` so no block switches to
+  `schedule_capped`). No fragment reference and no glmark2 verdict moved.
+  `local_init` is left empty by `powervr/unroll.rs` and
+  `vivante/wide128.rs`, which keeps their old behaviour.
+- **Left.** LP7's nested half (`vs_*_nested_sequence`, `vs_*_nested`, the
+  `tricky_dataflow` ones) stays in `OPEN_STEPS`.
+
+For criterion c4, all 12 cases of this note leave the VS loop refusal.

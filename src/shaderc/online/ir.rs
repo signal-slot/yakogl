@@ -924,6 +924,16 @@ pub struct Module<'a> {
     /// full width, by [`LocalId`]. Read it through
     /// [`Module::local_prec_of`].
     pub local_prec: &'a [Prec],
+    /// Whether each local was declared with an initialiser (`int i = 0;`,
+    /// not `int i; ... i = 0;`), by [`LocalId`]: a constant one is
+    /// `ast_to_hir`'s `constant_initializer`, which Mesa stores at the top
+    /// of the function (`nir_lower_variable_initializers`), so the local is
+    /// registered before the others (mali/nir.rs `registration_order`).
+    /// Empty when unknown (a module the front end did not build, or one a
+    /// pass renumbered the locals of): every local then counts as
+    /// declared with its first store. Read it through
+    /// [`Module::local_init_of`].
+    pub local_init: &'a [bool],
 }
 
 impl<'a> Module<'a> {
@@ -945,6 +955,7 @@ impl<'a> Module<'a> {
             uses_front_facing: false,
             prec: &[],
             local_prec: &[],
+            local_init: &[],
         }
     }
 
@@ -1003,6 +1014,15 @@ impl<'a> Module<'a> {
             return Prec::Unknown;
         }
         self.local_prec.get(l.0 as usize).copied().unwrap_or(Prec::Unknown)
+    }
+
+    /// Whether local `l` was declared with an initialiser
+    /// ([`Module::local_init`]); true when the module does not say.
+    pub fn local_init_of(&self, l: LocalId) -> bool {
+        if self.local_init.len() != self.locals.len() {
+            return true;
+        }
+        self.local_init.get(l.0 as usize).copied().unwrap_or(true)
     }
 
     /// The nodes of `r`, or `&[]` when it runs past the array.
