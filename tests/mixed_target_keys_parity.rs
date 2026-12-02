@@ -20,7 +20,10 @@
 //! end's does (`REFUSE_FOUR_REGISTERS`), but every list of up to three
 //! targets has one since the tile-buffer spills have their end-of-tile
 //! programs (item fix-int-spill: RGBA8 + RGBA32UI spills its second target),
-//! so the two agree on every list here.
+//! and so does every four-target list within the pixel's four output
+//! registers (the four-slot key, item mrt4-key of plan #325). A four-target
+//! list past them is where the two differ: the GL side lists its targets,
+//! the back end refuses it by name, and neither has a mixed key.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test mixed_target_keys_parity
@@ -162,7 +165,7 @@ fn surf(f: u32) -> u8 {
     }
 }
 
-type GlKeys = (Option<([u32; 3], usize)>, Option<u32>);
+type GlKeys = (Option<([u32; yakogl::target_key::SHC_MIXED_MAX_TARGETS], usize)>, Option<u32>);
 
 /// The GL side: an FBO with a renderbuffer of `formats[i]` at attachment `i`
 /// (`GL_NONE`: none), every present one a draw buffer, and the keys of it.
@@ -309,4 +312,15 @@ fn the_last_of_three_spilled_agrees() {
     // the shape of dEQP fragment_out.random.9: two registers, then four dwords
     agree(&[GL_R32I, GL_R32UI, GL_RGBA32UI]);
     agree(&[GL_RGBA8, GL_RGBA16F, GL_RG32UI]);
+}
+
+/// Four targets: within the four registers both sides give the four-slot
+/// key; past them neither has a key and the back end names the refusal.
+#[test]
+fn four_targets_agree_within_the_registers() {
+    agree(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_R32UI]);
+    agree(&[GL_R32UI, GL_R32F, GL_R32I, GL_RGBA8]);
+    let f = [GL_RGBA8, GL_RGBA8, GL_R32UI, GL_RGBA16F];
+    assert_eq!(gl_side(&f).1, None);
+    assert_eq!(pvr_keys::draw_mixed_key(&draw_of(&f)), Err(pvr_keys::REFUSE_FOUR_REGISTERS));
 }
