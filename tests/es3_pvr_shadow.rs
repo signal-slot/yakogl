@@ -296,6 +296,47 @@ fn every_gather_reads_the_gather_sampler() {
     );
 }
 
+/// Cube mipmap PCF (texture.shadow.cube.*_mipmap_*, the native cube's
+/// `pcf_cube_taps`): every `samplerCubeShadow` form ES 3.00 has -- the
+/// quad's level, a bias, gradients -- is the compare sample through the
+/// sampler words 8..11 (image + 8) and eight one-texel gathers, four taps at
+/// each of the two levels a MIPMAP_LINEAR filter blends, all through the
+/// gather sampler, words 16..19 (image + 16), which the back end fills for
+/// the native cube (tests/es3_pvr_pcf.rs
+/// a_native_cube_descriptor_carries_the_gather_sampler). The cube does not
+/// follow the native-array switch: the same with it off.
+#[test]
+fn a_cube_mipmap_pcf_gathers_through_the_gather_sampler() {
+    let rawdata = enum_value("sbmode", "rawdata");
+    let replace = enum_value("lodm", "replace");
+    let dmn3d = enum_value("dmn", "3d");
+    let forms = ["texture(s, c)", "texture(s, c, l)", "textureGrad(s, c, g.xyx, g.yxy)"];
+    for e in forms {
+        let fs = fragment("samplerCubeShadow", &format!("o = vec4({e});"));
+        for native in [true, false] {
+            let fields = with_native_array(native, || {
+                compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap_or_else(|m| panic!("{e}: {m}"))
+            });
+            assert_eq!(fields.len(), 9, "{e}: the compare sample and eight gathers: {fields:?}");
+            let image = fields[0]["image"];
+            assert_eq!(image % 20, 0, "{e}: a descriptor slot");
+            assert_eq!(
+                (fields[0]["sbmode"], fields[0]["dmn"], fields[0]["state"]),
+                (0, dmn3d, image + 8),
+                "{e}: the compare sample reads words 8..11"
+            );
+            for (i, g) in fields[1..].iter().enumerate() {
+                assert_eq!(
+                    (g["sbmode"], g["chan"], g["dmn"], g["lodm"], g["pplod"], g["image"]),
+                    (rawdata, 1, dmn3d, replace, 1, image),
+                    "{e} native {native}: gather {i}'s form"
+                );
+                assert_eq!(g["state"], image + 16, "{e} native {native}: gather {i} reads words 16..19");
+            }
+        }
+    }
+}
+
 type InputFn<'a> = dyn Fn(&str, u32) -> u32 + 'a;
 
 fn sampler_marker(name: &str) -> u32 {
