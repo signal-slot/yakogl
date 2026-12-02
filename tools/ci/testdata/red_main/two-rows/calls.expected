@@ -1,0 +1,6 @@
+GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs
+GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc
+GET /repos/signal-slot/yakogl/issues
+GET /repos/signal-slot/yakogl/labels/nightly-red
+POST /repos/signal-slot/yakogl/labels
+POST /repos/signal-slot/yakogl/issues

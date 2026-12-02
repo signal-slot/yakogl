@@ -1,0 +1,9 @@
+check.sh: 15 rows at once
+[32mok    fmt [10s][0m
+[31mFAIL  tools/check-gles3-failures-doc-selftest.sh [4s][0m
+check-gles3-failures-doc-selftest: FAIL: current doc: exit 0
+(whole output: build/check-fail/4242/1.log)
+[32mok    host-test,gpu-vivante [793s][0m
+
+check.sh: 2 ok, 1 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 900s; test binaries: 1 run, 0 skipped (passed on main); runner: cargo-nextest 0.9
+[31mcheck.sh: fix the above before pushing[0m

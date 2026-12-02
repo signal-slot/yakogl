@@ -1,0 +1,3 @@
+[32mok    fmt [10s][0m
+check.sh: 1 ok, 0 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 10s; test binaries: 0 run, 0 skipped (passed on main); runner: cargo-nextest 0.9
+[32mcheck.sh: clean[0m

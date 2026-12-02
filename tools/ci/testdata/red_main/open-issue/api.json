@@ -1,0 +1,49 @@
+{
+ "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs": {
+  "workflow_runs": [
+   {
+    "event": "schedule",
+    "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "html_url": "https://github.com/signal-slot/yakogl/actions/runs/900",
+    "id": 900
+   },
+   {
+    "event": "schedule",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "html_url": "https://github.com/signal-slot/yakogl/actions/runs/800",
+    "id": 800
+   }
+  ]
+ },
+ "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc": {
+  "commits": [
+   {
+    "commit": {
+     "message": "docs: the AM62P family table in es3-cts-failures.md\n\nbody"
+    },
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   {
+    "commit": {
+     "message": "tests: bump @types/node pin (cc @someone)"
+    },
+    "sha": "cccccccccccccccccccccccccccccccccccccccc"
+   }
+  ]
+ },
+ "GET /repos/signal-slot/yakogl/issues": [
+  {
+   "number": 42
+  }
+ ],
+ "GET /repos/signal-slot/yakogl/labels/nightly-red": null,
+ "POST /repos/signal-slot/yakogl/issues": {
+  "number": 101
+ },
+ "POST /repos/signal-slot/yakogl/issues/42/comments": {
+  "id": 1
+ },
+ "POST /repos/signal-slot/yakogl/labels": {
+  "name": "nightly-red"
+ }
+}

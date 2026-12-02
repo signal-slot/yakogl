@@ -1,0 +1,11 @@
+[31mFAIL  test es3_msaa_gl_counts (host-test) [61s][0m
+test list_and_storage_know_only_one_and_four_today ... FAILED
+[31mFAIL  inner-row-of-a-selftest [1s][0m
+(whole output: build/check-fail/777/1.log)
+check.sh: 0 ok, 1 failed, 0 gap(s)
+(whole output: build/check-fail/5150/1.log)
+[31mFAIL  clippy host-test,gpu-powervr: 2 warning(s) [300s][0m
+warning: unneeded `return` statement
+   --> src/pvr/x.rs:10:5
+[32mok    fmt [9s][0m
+check.sh: 1 ok, 2 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 1200s; test binaries: 3 run, 0 skipped (passed on main); runner: cargo-nextest 0.9
