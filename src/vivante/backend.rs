@@ -535,6 +535,48 @@ fn tiled_sample_on() -> bool {
     }
 }
 
+/// W11 (docs/notes/gc-tiled-wire.md): a GPU mipmap chain of a texture whose
+/// level 0 a tiled shadow renders keeps its levels in a TILED chain
+/// (`tex_layout::tiled_chain`), level 0 the shadow itself, sampled tiled with
+/// no RS copy back to linear; the linear storage is written only for a CPU
+/// reader, untiled through `layout::offset` (mipmap.rs, "tiled chains").
+/// Off unless this is set, and it needs [`gc_debug_tiled_rt`] and
+/// [`gc_debug_tiled_sample`] on too. A test knob, as those.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub static mut gc_debug_tiled_chain: i32 = 0;
+
+/// Set [`gc_debug_tiled_chain`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_tiled_chain(on: i32) {
+    // SAFETY: single-threaded by contract; a plain store of an int.
+    unsafe { core::ptr::addr_of_mut!(gc_debug_tiled_chain).write(on) }
+}
+
+/// `gc_debug_tiled_chain`, `gc_debug_tiled_sample` and `gc_debug_tiled_rt`
+/// are all set; false in a build without `test-knobs`.
+pub(super) fn tiled_chain_on() -> bool {
+    #[cfg(feature = "test-knobs")]
+    {
+        // SAFETY: as in `tiled_rt_on`.
+        tiled_sample_on() && unsafe { core::ptr::addr_of!(gc_debug_tiled_chain).read() != 0 }
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
+    }
+}
+
+/// Does a draw into `target` render tiled, and where: the open stream's
+/// `Active` shadow ([`Track::takes`]), or a level of a tiled mip chain while
+/// the chain is recorded (W11, `mipmap::tiled_level_target`; never with
+/// `gc_tiled_chain` off, when no tiled chain exists).
+fn trt_takes(target: u64) -> Option<u64> {
+    let g = g();
+    g.trt.takes(target).or_else(|| (g.chain_stream && super::mipmap::tiled_level_target(target)).then_some(target))
+}
+
 /// The sampler words that read `t` straight from the open stream's shadow
 /// (W10), or `None` for today's descriptor: the knob is on, the stream
 /// tracks a shadow of `t`'s storage that holds its newest pixels and is not
@@ -1016,7 +1058,7 @@ fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
         return None;
     }
     /* a tiled shadow, or no colour target at all (W12a's no-colour arm) */
-    let color = if g().trt.takes(gl.target_gpu).is_some() {
+    let color = if trt_takes(gl.target_gpu).is_some() {
         ColorLayout::Tiled
     } else if depth_only_arm(gl) {
         ColorLayout::Absent
@@ -2288,7 +2330,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* A draw into a tiled shadow takes Mesa's early-depth rule, both halves
      * of it (EARLY_Z, and DISABLE_ZS when nothing is left for the late
      * stage); every other draw is "never" (`draw_ez`). */
-    let trt = if wide_any(gl) || ms_via_scratch(gl) { None } else { g().trt.takes(gl.target_gpu) };
+    let trt = if wide_any(gl) || ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     pe_depth |= match tiled_ez(d) {
         Some(ez) => ez.pe_bits & (GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS),
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
@@ -2589,7 +2631,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if g().trt.takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
+    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
         debug_assert_eq!(ez.ra_word, ra);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
@@ -2830,7 +2872,7 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
      * the draw renders into a tiled shadow, which shadow, and with what
      * layout of depth */
     k.u32(u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
-    let trt = if ms_via_scratch(gl) { None } else { g().trt.takes(gl.target_gpu) };
+    let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     k.u64(trt.unwrap_or(0));
     let ez = draw_ez(d);
     k.u32(ez.pe_bits);
@@ -3210,7 +3252,9 @@ fn frame_submit() -> i32 {
      * being written. The resolve runs at the end of the stream only, so a
      * draw that leaves the 4x target ends the stream (`draw_one`,
      * docs/notes/gc-kick-continue.md D2). */
-    if g.trt.phase.owes_copy_back() {
+    /* a shadow that is level 0 of a tiled mip chain (W11) is the texture's
+     * newest copy itself: nothing is copied back */
+    if g.trt.phase.owes_copy_back() && !super::mipmap::chain_backed(&g.trt) {
         tiled_rt_untile(&mut f.w, &g.trt);
     }
     g.trt = Track::NONE;
@@ -3331,15 +3375,32 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
                 return;
             }
             if cur.phase.owes_copy_back() {
-                tiled_rt_untile(w, &cur);
+                if super::mipmap::chain_backed(&cur) {
+                    /* level 0 of a tiled chain (W11): the newest copy itself */
+                    w.cap += tiled_rt::RESERVE_WORDS;
+                } else {
+                    tiled_rt_untile(w, &cur);
+                }
             }
-            if !clears_whole_colour(gl) {
+            let next = Track { spec, shadow, phase: Phase::Active };
+            /* level 0 of a tiled chain (W11) holds the texture's newest
+             * pixels: nothing to tile in */
+            if !clears_whole_colour(gl) && !super::mipmap::chain_backed(&next) {
                 emit_rs(w, &tiled_rt::tile_in(&spec, shadow));
             }
             w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
-            g.trt = Track { spec, shadow, phase: Phase::Active };
+            g.trt = next;
         }
         None => {
+            if cur.phase.owes_copy_back() && super::mipmap::chain_backed(&cur) {
+                /* level 0 of a tiled chain (W11) stays the newest copy: no
+                 * copy back, and the draw samples the chain tiled
+                 * (`mipmap::tiled_sample`) or made the storage current
+                 * before it was recorded (`mipmap::tiled_settle`) */
+                w.cap += tiled_rt::RESERVE_WORDS;
+                g.trt = Track::NONE;
+                return;
+            }
             if cur.phase.owes_copy_back() {
                 if tiled_sample_on() && !tiled_rt_needs_copy_back(gl, &cur.spec) {
                     g.trt.phase = Phase::Sampled;
@@ -3353,6 +3414,34 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
             }
         }
     }
+}
+
+/// W11, a tiled mip chain made for the first time (mipmap.rs): level 0 of
+/// `spec`'s storage is put into the chain's level 0 at `l0`, in the open
+/// stream (one is opened when none is): the shadow of the storage this stream
+/// still owes is copied back first, then the RS tiles the storage into `l0`.
+/// 0, or -1 when no stream could be opened.
+pub(super) fn tiled_chain_tile_in(spec: &Spec, l0: u64) -> i32 {
+    let g = g();
+    if g.recording && g.trt.phase.owes_copy_back() && g.trt.spec.gpu == spec.gpu {
+        let t = g.trt;
+        tiled_rt_untile(&mut g.frames[g.cur].w, &t);
+        g.trt.phase = Phase::InStep;
+    }
+    let w = &g.frames[g.cur].w;
+    if g.recording && w.used + tiled_rt::RESERVE_WORDS > w.cap && frame_submit() != 0 {
+        return -1;
+    }
+    if !g.recording && frame_open(0, 0, 0) != 0 {
+        return -1;
+    }
+    emit_rs(&mut g.frames[g.cur].w, &tiled_rt::tile_in(spec, l0));
+    0
+}
+
+/// The open stream's shadow ([`Track`]), for mipmap.rs's tiled chains (W11).
+pub(super) fn tiled_rt_track() -> Track {
+    g().trt
 }
 
 /// [`tiled_rt::needs_copy_back`] of draw `gl`: its bindings of both stages,
@@ -3514,7 +3603,7 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         let pixel = (alpha.unwrap_or_else(|| unorm8(a)) << 24) | rs_fill_rgb(gl.target_format, [r, g_, b]);
         /* into a tiled shadow, the fill covers the shadow's whole (exact)
          * size: a constant fill is the same in every layout */
-        let (addr, pitch) = match g().trt.takes(gl.target_gpu) {
+        let (addr, pitch) = match trt_takes(gl.target_gpu) {
             Some(shadow) => (shadow as u32, tiled_rt::stride(w)),
             None => (gl.target_gpu as u32, crate::backend::draw_pitch(gl) * 4),
         };
@@ -4046,7 +4135,9 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * depth test keeps the shadow while its depth is live super-tiled */
     let depth_super = tiled_rt_on() && !super::ds_cache::layout_free(key, Layout::Linear);
     let mut shadow_want = tiled_rt_spec(gl, depth_super).and_then(|spec| {
-        let shadow = tiled_rt::shadow_of(&spec, g().trt.shadow);
+        /* level 0 of the storage's tiled mip chain is its shadow (W11) */
+        let shadow =
+            super::mipmap::tiled_chain_shadow(&spec).unwrap_or_else(|| tiled_rt::shadow_of(&spec, g().trt.shadow));
         (shadow != 0).then_some((spec, shadow))
     });
     /* a depth-only pass takes a super-tiled depth surface and early depth
@@ -4058,6 +4149,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         shadow_want = None;
         Layout::Linear
     };
+    /* a tiled mip chain (W11) this draw reads or writes other than through
+     * its own words or its level-0 shadow: the storage is made current
+     * first, on the CPU (`mipmap::tiled_settle`; nothing without one) */
+    super::mipmap::tiled_settle(gl, shadow_want.map(|w| w.1));
     /* sized for the larger of the storage GL gave and the target: ES 3.0 lets
      * them differ, and the pixel engine addresses it in target pixels */
     let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
@@ -4742,6 +4837,8 @@ fn retire_wide_targets() {
 pub extern "C" fn gc_texture_released(base: u64, bytes: u64) {
     super::wide_target::released(base, bytes);
     tiled_rt_released(base, bytes);
+    /* and a tiled mip chain of it (W11), not untiled: the storage is gone */
+    super::mipmap::tiled_released(base, bytes);
     /* and the kept samples of a 4x target in it (msaa_fbo.rs) */
     super::msaa_fbo::released(base, bytes);
 }

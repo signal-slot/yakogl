@@ -62,6 +62,9 @@ use crate::util::Global;
 use super::backend::{self, g};
 use super::internal::{GC_INTERNAL_MIPGEN_PS, GC_INTERNAL_TABLE};
 use super::regs::GC_TEXDESC_LOD_ALIGN;
+use super::tex_layout::{self, Chain, Layout, MAX_LEVELS};
+use super::tiled_rt::{self, Spec, Track};
+use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 
 /// Bytes per RGBA8 texel.
 const RGBA8_BYTES: u32 = 4;
@@ -123,15 +126,40 @@ pub(super) fn mipgen_ps() -> &'static crate::shaderc::ShcShader {
     &GC_INTERNAL_TABLE[GC_INTERNAL_MIPGEN_PS].shader
 }
 
-/// The draw of level `dst` of the chain at `base` from level `src`, both
-/// `stride` texels a row: a linear RGBA8888 target at the level's address
-/// (the pixel engine's B,G,R,A write, at the chain's pitch), one quad over
-/// the level's extent, no depth or stencil, no blend, every channel, the
-/// quad vertex program and [`mipgen_ps`] with `src` bound as a one-level
-/// linear-filtered CLAMP_TO_EDGE B,G,R,A texture and 1 / the level's size
-/// as the block. Through [`backend::draw_one`], into the chain's stream
+/// One level a [`record_level`] draw writes or samples: its GPU address, row
+/// pitch in texels, GL extent and the bytes it spans.
+#[derive(Clone, Copy)]
+struct LevelSurf {
+    gpu: u64,
+    stride: u32,
+    w: u32,
+    h: u32,
+    bytes: u32,
+}
+
+impl LevelSurf {
+    /// Level `l` of the linear chain at `base`, rows `stride` texels apart.
+    fn linear(base: u64, stride: u32, l: &MipLevel) -> LevelSurf {
+        LevelSurf {
+            gpu: base.wrapping_add(u64::from(l.off)),
+            stride,
+            w: l.w,
+            h: l.h,
+            bytes: stride.wrapping_mul(l.h).wrapping_mul(RGBA8_BYTES),
+        }
+    }
+}
+
+/// The draw of level `dst` from level `src`: a RGBA8888 target at the
+/// level's address and pitch (the pixel engine's B,G,R,A write; linear, or
+/// a level of a tiled chain, which `backend::trt_takes` renders tiled), one
+/// quad over the level's extent, no depth or stencil, no blend, every
+/// channel, the quad vertex program and [`mipgen_ps`] with `src` bound as a
+/// one-level linear-filtered CLAMP_TO_EDGE B,G,R,A texture (a tiled level is
+/// sampled with its chain's words, [`tiled_sample`]) and 1 / the level's
+/// size as the block. Through [`backend::draw_one`], into the chain's stream
 /// ([`chain_gpu`]). 0, or the draw's error.
-fn record_level(base: u64, stride: u32, src: &MipLevel, dst: &MipLevel) -> i32 {
+fn record_level(src: &LevelSurf, dst: &LevelSurf) -> i32 {
     let g = g();
     // SAFETY: single-threaded by contract; `d` and the block are read by
     // draw_one alone until it returns, and nothing else refers to the
@@ -141,13 +169,13 @@ fn record_level(base: u64, stride: u32, src: &MipLevel, dst: &MipLevel) -> i32 {
     let vs = backend::clear_vs();
 
     *d = GlesDraw::ZERO;
-    d.target_gpu = base.wrapping_add(u64::from(dst.off));
+    d.target_gpu = dst.gpu;
     d.target_w = dst.w;
     d.target_h = dst.h;
     d.target_format = GLES_SURF_RGBA8888;
     d.target_alpha_bits = 8; /* the sampled alpha, as the CPU filter averages it */
     /* the chain's one pitch, wider than the level (`draw_pitch`) */
-    d.target_pitch = stride;
+    d.target_pitch = dst.stride;
     d.targets[0] = GlesDrawTarget { gpu: d.target_gpu, w: dst.w, h: dst.h, format: GLES_SURF_RGBA8888, out_shift: 0 };
     d.num_targets = 1;
     d.samples = 1;
@@ -182,11 +210,11 @@ fn record_level(base: u64, stride: u32, src: &MipLevel, dst: &MipLevel) -> i32 {
         format: GLES_TEXFMT_RGBA8,
         type_: GLES_TEXTYPE_2D,
         layers: 1,
-        base_gpu: base.wrapping_add(u64::from(src.off)),
+        base_gpu: src.gpu,
         width: src.w,
         height: src.h,
-        stride_texels: stride,
-        bytes: stride.wrapping_mul(src.h).wrapping_mul(RGBA8_BYTES),
+        stride_texels: src.stride,
+        bytes: src.bytes,
         linear_filter: 1,
         min_linear: 1,
         mip_filter: 0,
@@ -238,10 +266,345 @@ pub(super) fn chain_kick_pending(base: u64, kick_pending: &impl Fn(u32) -> bool)
     r.iter().any(|e| e.0 == base && e.1 != 0 && kick_pending(e.1))
 }
 
-/// Forget every chain ([`backend::gc_shutdown`]).
+/// Forget every chain ([`backend::gc_shutdown`]), and free every tiled one.
 pub(super) fn reset() {
     // SAFETY: as above.
     unsafe { *RECENT.get() = [(0, 0); RECENT_CHAINS] };
+    for i in 0..TILED_CHAINS {
+        tiled_drop(i);
+    }
+}
+
+/* ---- tiled chains (W11, `gc_tiled_chain`) --------------------------------- */
+//
+// docs/notes/gc-tiled-wire.md W11: a texture whose level 0 a tiled shadow
+// renders (`tiled_rt.rs`, W4) keeps its GPU-made chain TILED, laid out by
+// `tex_layout::tiled_chain` (16x4 padding, HALIGN SIXTEEN, each level on 64
+// bytes) in memory of its own, and its level 0 *is* the storage's shadow from
+// then on (`tiled_chain_shadow`). While the entry exists the chain holds the
+// texture's newest texels, every level, and the linear storage is stale:
+//
+// - the shadow's span ends with no RS copy back (`chain_backed`: `frame_submit`
+//   and `tiled_rt_enter`), and a draw into the storage that opens without a
+//   whole clear needs no tile-in;
+// - the levels are drawn tiled (`record_level` into `LevelSurf`s of the chain,
+//   rendered tiled through `backend::trt_takes`), each sampling the one
+//   before tiled;
+// - a draw that samples the texture whole reads the chain ([`tiled_sample`]);
+// - anything else that reads or writes the storage -- a draw that binds it
+//   otherwise, a vertex-stage binding, a draw into it that is not the shadow's,
+//   a CPU reader or writer (`gc_storage_current`, `gc_return_mipmap_chain`) --
+//   makes it current first: every kick waited for, every level untiled on the
+//   CPU through `layout::offset` (`Chain::untile_level`), and the entry freed
+//   ([`tiled_to_linear`]). The next chain made of it starts over.
+//
+// An entry is made only at a glGenerateMipmap whose texture's shadow the open
+// stream tracks: its level 0 is copied back to the storage as before and the
+// RS tiles it into the chain's level 0 (one copy back and one tile-in, once).
+// With the knob off no entry exists and every function here answers "none".
+
+/// Tiled chains kept at once.
+const TILED_CHAINS: usize = 4;
+/// Where a chain starts: a page, as a shadow does (`tiled_rt.rs`).
+const TILED_BASE_ALIGN: u64 = 4096;
+
+struct TiledChain {
+    /// The linear storage's GPU address and CPU view.
+    base: u64,
+    cpu: usize,
+    /// Level 0's size and the storage's pitch in texels.
+    w: u32,
+    h: u32,
+    stride: u32,
+    /// The linear chain's levels (`chain_layout`) and its end.
+    lin: [MipLevel; MAX_LEVELS],
+    lin_end: u32,
+    /// The tiled chain: offsets from `gpu`, level 0 at `gpu`.
+    chain: Chain,
+    gpu: u64,
+    mem: OsalGpuMem,
+}
+
+impl TiledChain {
+    /// Level `l` of the tiled chain, for [`record_level`].
+    fn surf(&self, l: usize) -> LevelSurf {
+        let c = &self.chain.level[l];
+        LevelSurf {
+            gpu: self.gpu + c.offset,
+            stride: c.stride / RGBA8_BYTES,
+            w: c.width,
+            h: c.height,
+            bytes: c.bytes as u32,
+        }
+    }
+
+    /// Does `t` sample this texture whole, as the GL core binds it: then
+    /// [`tiled_sample`] reads the chain for it.
+    fn samples_whole(&self, t: &GlesTextureBind) -> bool {
+        t.base_gpu == self.base
+            && t.type_ == GLES_TEXTYPE_2D
+            && t.format == GLES_TEXFMT_RGBA8
+            && t.layers <= 1
+            && t.base_level == 0
+            && t.depth_id == 0
+            && t.incomplete == 0
+            && (t.width, t.height, t.stride_texels) == (self.w, self.h, self.stride)
+            && u32::from(t.mip_levels) <= self.chain.levels
+    }
+
+    /// Does `t`'s storage overlap the linear chain?
+    fn overlaps(&self, t: &GlesTextureBind) -> bool {
+        t.base_gpu != 0
+            && t.base_gpu < self.base + u64::from(self.lin_end)
+            && self.base < t.base_gpu.saturating_add(u64::from(t.bytes.max(1)))
+    }
+
+    /// Is `gpu` inside the linear chain?
+    fn holds(&self, gpu: u64) -> bool {
+        gpu != 0 && gpu >= self.base && gpu < self.base + u64::from(self.lin_end)
+    }
+}
+
+static TILED: Global<[Option<TiledChain>; TILED_CHAINS]> = Global::new([const { None }; TILED_CHAINS]);
+
+fn tiled() -> &'static mut [Option<TiledChain>; TILED_CHAINS] {
+    // SAFETY: single-threaded by contract; each caller takes it for one step
+    // and holds no reference across a call that takes it again.
+    unsafe { TILED.get() }
+}
+
+/// Free entry `i`, nothing untiled.
+fn tiled_drop(i: usize) {
+    if let Some(mut e) = tiled()[i].take() {
+        osal::gpu_free(&mut e.mem);
+    }
+}
+
+/// The entry of `t`'s chain for [`chain_gpu`], and the spec of the shadow
+/// its level 0 comes from when it is new; `None`: the linear chain as before.
+/// An entry that no longer fits the chain asked for (another size or level
+/// count, or the knob off since) is made current and dropped first.
+fn tiled_plan(t: &GlesTextureBind, levels: u32, lin_end: u32) -> Option<(usize, Option<Spec>)> {
+    let on = backend::tiled_chain_on();
+    if let Some(i) = tiled().iter().position(|e| e.as_ref().is_some_and(|e| e.base == t.base_gpu)) {
+        let fits = tiled()[i]
+            .as_ref()
+            .is_some_and(|e| (e.w, e.h, e.stride, e.chain.levels) == (t.width, t.height, t.stride_texels, levels));
+        if on && fits {
+            return Some((i, None));
+        }
+        tiled_to_linear(i);
+    }
+    if !on
+        || !t.width.is_multiple_of(16)
+        || !t.height.is_multiple_of(4)
+        || levels as usize > MAX_LEVELS
+        || t.cpu.is_null()
+    {
+        return None;
+    }
+    /* level 0 is rendered by a tiled shadow in the open stream */
+    let spec = Spec { gpu: t.base_gpu, w: t.width, h: t.height, pitch: t.stride_texels * RGBA8_BYTES };
+    let trt = backend::tiled_rt_track();
+    if trt.phase == tiled_rt::Phase::None || trt.spec != spec {
+        return None;
+    }
+    let chain = tex_layout::tiled_chain(&tex_layout::Input {
+        width: t.width,
+        height: t.height,
+        levels,
+        bpp: RGBA8_BYTES,
+        layout: Layout::Tiled,
+        ts: tex_layout::Ts::None,
+        rs_align: true,
+        stride_texels: 0,
+        base: 0,
+    })
+    .ok()?;
+    /* level 0 is a shadow's size, which the RS tiles in */
+    if chain.level[0].stride != tiled_rt::stride(t.width)
+        || chain.level[0].bytes != u64::from(spec.pitch) * u64::from(t.height)
+    {
+        return None;
+    }
+    let mut lin = [MipLevel::default(); MAX_LEVELS];
+    chain_layout(t.width, t.height, t.stride_texels, levels, &mut lin)?;
+    let slot = tiled().iter().position(Option::is_none)?;
+    let mut mem = OsalGpuMem::ZERO;
+    let bytes = chain.words.size as usize + TILED_BASE_ALIGN as usize - 1;
+    if osal::gpu_alloc(backend::heap_data(), bytes, OSAL_MEM_DATA, &mut mem) != 0 || mem.cpu.is_null() {
+        if !mem.impl_.is_null() {
+            osal::gpu_free(&mut mem);
+        }
+        glog_once!("yakogl/vivante: no GPU memory for a {}-byte tiled mip chain", chain.words.size);
+        return None;
+    }
+    let gpu = mem.gpu + (mem.gpu.wrapping_neg() & (TILED_BASE_ALIGN - 1));
+    if gpu + chain.words.size > u64::from(u32::MAX) + 1 {
+        osal::gpu_free(&mut mem);
+        return None;
+    }
+    tiled()[slot] = Some(TiledChain {
+        base: t.base_gpu,
+        cpu: t.cpu as usize,
+        w: t.width,
+        h: t.height,
+        stride: t.stride_texels,
+        lin,
+        lin_end,
+        chain,
+        gpu,
+        mem,
+    });
+    Some((slot, Some(spec)))
+}
+
+/// Make entry `i`'s storage current and drop it: every kick waited for, then
+/// every level untiled on the CPU through `layout::offset` into the linear
+/// chain, the bytes counted as the CPU's over the carve-out.
+fn tiled_to_linear(i: usize) {
+    if tiled()[i].is_none() {
+        return;
+    }
+    /* the submit inside finds the shadow chain-backed: no copy back */
+    if backend::gc_finish() != 0 {
+        glog_once!(
+            "yakogl/vivante: the kicks that drew a tiled mip chain did not complete: the CPU untiles what they left"
+        );
+    }
+    let Some(e) = tiled()[i].take() else { return };
+    let mut moved = 0u64;
+    let row = e.stride * RGBA8_BYTES;
+    // SAFETY: `mem` is live until freed below and spans the chain's `size`
+    // bytes from `gpu` (allocated so); the storage's CPU view spans the
+    // linear chain, `lin_end` bytes (the GL core's storage for these levels,
+    // `chain_layout`), and nothing else touches either meanwhile.
+    unsafe {
+        let chain_cpu = (e.mem.cpu as *const u8).add((e.gpu - e.mem.gpu) as usize);
+        let chain = core::slice::from_raw_parts(chain_cpu, e.chain.words.size as usize);
+        let lin = core::slice::from_raw_parts_mut(e.cpu as *mut u8, e.lin_end as usize);
+        for l in 0..e.chain.levels {
+            let m = &e.lin[l as usize];
+            let start = m.off as usize;
+            let len = (row * (m.h - 1) + m.w * RGBA8_BYTES) as usize;
+            e.chain.untile_level(l, chain, &mut lin[start..start + len], row);
+            moved += u64::from(m.w) * u64::from(m.h) * u64::from(RGBA8_BYTES);
+        }
+    }
+    FALLBACK.carveout_cpu_bytes.fetch_add(moved * 2, Ordering::Relaxed);
+    let mut mem = e.mem;
+    osal::gpu_free(&mut mem);
+}
+
+/// The storage at `base` has a tiled chain: made current and dropped
+/// ([`tiled_to_linear`]); true when there was one. For the GL core's CPU
+/// readers and writers (`storage.rs` `gc_storage_current`,
+/// [`gc_return_mipmap_chain`]).
+pub(super) fn tiled_to_linear_of(base: u64) -> bool {
+    match tiled().iter().position(|e| e.as_ref().is_some_and(|e| e.base == base)) {
+        Some(i) => {
+            tiled_to_linear(i);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The GL core drops the storage `[base, base + bytes)`: a tiled chain of
+/// it goes, nothing untiled.
+pub(super) fn tiled_released(base: u64, bytes: u64) {
+    for i in 0..TILED_CHAINS {
+        if tiled()[i].as_ref().is_some_and(|e| e.base >= base && e.base < base.wrapping_add(bytes)) {
+            tiled_drop(i);
+        }
+    }
+}
+
+/// The shadow of `spec` when it is level 0 of its storage's tiled chain.
+pub(super) fn tiled_chain_shadow(spec: &Spec) -> Option<u64> {
+    tiled()
+        .iter()
+        .flatten()
+        .find(|e| e.base == spec.gpu && (e.w, e.h, e.stride * RGBA8_BYTES) == (spec.w, spec.h, spec.pitch))
+        .map(|e| e.gpu)
+}
+
+/// Is the shadow `t` tracks level 0 of a tiled chain (no copy back, no tile-in)?
+pub(super) fn chain_backed(t: &Track) -> bool {
+    t.shadow != 0 && tiled().iter().flatten().any(|e| e.base == t.spec.gpu && e.gpu == t.shadow)
+}
+
+/// Is `target` a level above 0 of a tiled chain (a [`record_level`] draw)?
+pub(super) fn tiled_level_target(target: u64) -> bool {
+    tiled().iter().flatten().any(|e| (1..e.chain.levels).any(|l| e.gpu + e.chain.level[l as usize].offset == target))
+}
+
+/// The descriptor words [`tiled_sample`] gives: CONFIG1's HALIGN bits, the
+/// LINEAR_STRIDE and SLICE words, the levels and each level's address.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TiledWords {
+    pub config1_halign: u32,
+    pub linear_stride: u32,
+    pub slice: u32,
+    pub levels: u32,
+    pub lod: [u64; MAX_LEVELS],
+}
+
+/// The words that read binding `t` from a tiled chain: the texture sampled
+/// whole (its chain's `tex_layout::tiled_chain` words, as many levels as it
+/// binds), or one level of a chain (a [`record_level`] draw's source: that
+/// level alone, its own pitch). `None`: no chain holds it.
+pub(super) fn tiled_sample(t: &GlesTextureBind) -> Option<TiledWords> {
+    for e in tiled().iter().flatten() {
+        let w = &e.chain.words;
+        if e.samples_whole(t) {
+            let levels = u32::from(t.mip_levels).clamp(1, e.chain.levels);
+            let mut lod = [0u64; MAX_LEVELS];
+            for (l, a) in lod.iter_mut().enumerate().take(levels as usize) {
+                *a = e.gpu + w.level_offset[l];
+            }
+            return Some(TiledWords {
+                config1_halign: w.config1_halign,
+                linear_stride: w.linear_stride,
+                slice: w.slice,
+                levels,
+                lod,
+            });
+        }
+        for l in 0..e.chain.levels as usize {
+            let c = &e.chain.level[l];
+            if t.base_gpu == e.gpu + c.offset && (t.width, t.height) == (c.width, c.height) && t.mip_levels <= 1 {
+                let mut lod = [0u64; MAX_LEVELS];
+                lod[0] = t.base_gpu;
+                return Some(TiledWords {
+                    config1_halign: w.config1_halign,
+                    linear_stride: c.stride,
+                    slice: c.bytes as u32,
+                    levels: 1,
+                    lod,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// Before draw `gl` is recorded: a tiled chain it reads or writes other than
+/// through [`tiled_sample`]'s words or its level-0 shadow (`shadow`, the one
+/// the draw renders into, if any) is made current ([`tiled_to_linear`]).
+pub(super) fn tiled_settle(gl: &GlesDraw, shadow: Option<u64>) {
+    for i in 0..TILED_CHAINS {
+        let Some(e) = tiled()[i].as_ref() else { continue };
+        let n = (gl.num_targets as usize).min(gl.targets.len());
+        let via_shadow = shadow == Some(e.gpu) && gl.target_gpu == e.base;
+        let writes = !via_shadow && (e.holds(gl.target_gpu) || gl.targets[..n].iter().any(|t| e.holds(t.gpu)));
+        let fs = &gl.textures[..(gl.num_textures as usize).min(gl.textures.len())];
+        let vs = &gl.vs_textures[..(gl.num_vs_textures as usize).min(gl.vs_textures.len())];
+        let reads = vs.iter().any(|t| e.overlaps(t)) || fs.iter().any(|t| e.overlaps(t) && !e.samples_whole(t));
+        if writes || reads {
+            tiled_to_linear(i);
+        }
+    }
 }
 
 /// [`gc_generate_mipmap`]: the chain, or why it is left to the GL core.
@@ -282,17 +645,43 @@ fn chain_gpu(t: &GlesTextureBind, levels: u32) -> Result<(), &'static str> {
      * after it, and no state group is forgotten (the words are compared
      * anyway; a level's new target still makes its kick boundary). */
     let open_kick = backend::chain_open_kick_on();
+    /* W11 (`gc_tiled_chain`): the levels drawn into the texture's tiled
+     * chain instead, chosen before the submit below ends the shadow's span
+     * ([`tiled_plan`]); with a spec when the chain is new, and its level 0
+     * is tiled in from the storage after the shadow's copy back */
+    let plan = tiled_plan(t, n as u32, end);
     if !open_kick {
         let _ = backend::gc_flush();
         super::dedup::invalidate();
     }
+    if let Some((i, Some(spec))) = plan {
+        let l0 = tiled()[i].as_ref().map_or(0, |e| e.gpu);
+        if backend::tiled_chain_tile_in(&spec, l0) != 0 {
+            tiled_drop(i);
+            let _ = backend::gc_finish();
+            return Err("the tiled chain's level 0 could not be tiled in");
+        }
+    }
     g().chain_stream = true;
     for l in 1..n {
-        if record_level(t.base_gpu, t.stride_texels, &lv[l - 1], &lv[l]) != 0 {
+        let (src, dst) = match plan.and_then(|(i, _)| tiled()[i].as_ref()) {
+            Some(e) => (e.surf(l - 1), e.surf(l)),
+            None => (
+                LevelSurf::linear(t.base_gpu, t.stride_texels, &lv[l - 1]),
+                LevelSurf::linear(t.base_gpu, t.stride_texels, &lv[l]),
+            ),
+        };
+        if record_level(&src, &dst) != 0 {
             g().chain_stream = false;
             /* the levels recorded so far may be in flight, and the CPU
-             * filter is about to rewrite them: wait them out first */
-            let _ = backend::gc_finish();
+             * filter is about to rewrite them: wait them out first (a tiled
+             * chain's level 0 is untiled into the storage for it) */
+            match plan {
+                Some((i, _)) => tiled_to_linear(i),
+                None => {
+                    let _ = backend::gc_finish();
+                }
+            }
             return Err("a level's draw was refused");
         }
     }
@@ -388,11 +777,16 @@ pub unsafe extern "C" fn gc_generate_mipmap(b: *const GlesTextureBind, levels: u
 ///
 /// # Safety
 /// `b` is null or points at a binding that outlives the call.
-pub unsafe extern "C" fn gc_return_mipmap_chain(_b: *const GlesTextureBind, _levels: u32) {
-    let g = g();
-    if !g.inited {
+pub unsafe extern "C" fn gc_return_mipmap_chain(b: *const GlesTextureBind, _levels: u32) {
+    if !g().inited {
         return;
     }
+    /* a chain held tiled (W11): every kick waited for, and untiled */
+    // SAFETY: the caller's contract.
+    if unsafe { b.as_ref() }.is_some_and(|t| tiled_to_linear_of(t.base_gpu)) {
+        return;
+    }
+    let g = g();
     if g.mip_kick != 0 {
         /* `gc_chain_open_kick`: the chain's kick by its id (submitted first
          * when it is still the open one) */

@@ -466,6 +466,29 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     let desc: &mut [u32] = unsafe { core::slice::from_raw_parts_mut(cpu as *mut u32, GC_TEXDESC_BYTES / 4) };
     desc.fill(0);
 
+    /* W11 (`gc_tiled_chain`): a texture whose mip chain is held tiled, or a
+     * level of such a chain a level draw samples, is read from the chain with
+     * `tex_layout::tiled_chain`'s words (TILED, HALIGN SIXTEEN, each level's
+     * own address). None (always with the knob off): the words below. */
+    if let Some(c) = super::mipmap::tiled_sample(t) {
+        let [config0, config1, config2] = format_words(t, true);
+        desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
+        desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | c.config1_halign;
+        desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] = c.linear_stride;
+        desc[GC_TEXDESC_SIZE as usize / 4] = texdesc_size_width(t.width) | texdesc_size_height(t.height);
+        desc[GC_TEXDESC_LOG_SIZE_EXT as usize / 4] =
+            texdesc_log_width(log2_fixp88(t.width)) | texdesc_log_height(log2_fixp88(t.height));
+        desc[GC_TEXDESC_BASELOD as usize / 4] = texdesc_baselod_base(0) | texdesc_baselod_max(c.levels - 1);
+        desc[GC_TEXDESC_VOLUME as usize / 4] = log2_fixp88(1);
+        desc[GC_TEXDESC_SLICE as usize / 4] = c.slice;
+        desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(1);
+        for (lod, a) in c.lod.iter().enumerate().take(c.levels as usize) {
+            desc[texdesc_lod_addr(lod as u32) as usize / 4] = *a as u32;
+        }
+        return gpu;
+    }
+
     /* W10 (`gc_tiled_sample`): a single-level RGBA8 texture whose storage
      * has a TILED shadow in the open stream is sampled from the shadow, with
      * `tiled_rt::sampler_words_of`'s words (TILED, HALIGN SIXTEEN, level 0
