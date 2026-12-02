@@ -31,23 +31,21 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_intvalvs_` prefix. None yet.
-const LOWERED: &[&str] = &[];
+/// `deqp_intvalvs_` prefix: IVS1's struct-member float chains.
+const LOWERED: &[&str] = &["fv_ais8", "fv_nsa9", "fv_sia6"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message: all of them
-/// the vertex shader's, from `nir.rs` `vs_chain_step`.
+/// Every ignored reference with its whole `MaliError` message: the vertex
+/// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
+/// the vertex shader compiles ([`TEXT_LANE`]).
 const REFUSED: &[(&str, &str)] = &[
     ("bb_ais8", TEXT_INT),
     ("bb_nsa9", TEXT_INT),
     ("bb_sia6_fff", TEXT_INT),
     ("bb_sia6_tff", TEXT_INT),
     ("bb_struct2", TEXT_INT),
-    ("fv_ais8", TEXT_INT),
-    ("fv_nsa9", TEXT_INT),
-    ("fv_sia6", TEXT_INT),
     ("multi_basic", TEXT_INT),
     ("multi_nsa27", TEXT_INT),
     ("rnd64", TEXT_INT),
@@ -64,7 +62,8 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 
-/// rnd75 now stops at the fragment shader's gl_FragColor lane first.
+/// The vertex shader compiles (rnd75: to Mesa's words since IVS1) and the
+/// pair stops at the fragment shader's own chain.
 const TEXT_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
@@ -139,7 +138,6 @@ fn bb_struct2() {
 /// float, a vec4, a `float[3]` and a `vec4[3]`: eight compares, scalars and
 /// products mixed (MX).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fv_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_fv_ais8");
 }
@@ -147,7 +145,6 @@ fn fv_ais8() {
 /// `uniform_api.info_query.nested_structs_arrays.float_vec4_vertex`: the
 /// nested structs with arrays of float and vec4 leaves: nine compares (MX).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fv_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_fv_nsa9");
 }
@@ -156,7 +153,6 @@ fn fv_nsa9() {
 /// of a `mediump float` and a `mediump vec4` in an array: six compares, a
 /// scalar and a `compare_vec4` product in turn (condition MX).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fv_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_fv_sia6");
 }
