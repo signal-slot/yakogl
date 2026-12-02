@@ -2103,7 +2103,7 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)
 # above has the feature, so they test the i.MX8MP's build; these lint it,
 # run the library's tests with it (the GL core's line-width range and the
 # back end's clamped wide-line width among them) and the two profile files
-# (ACTIVE is the ST row, the range is 1..1).
+# (ACTIVE is the ST row, the range is 1..16).
 VIVANTE_ST_CONFIG="host-test,vivante-st,shaderc-online"
 scope vivante
 step "clippy  $VIVANTE_ST_CONFIG" cargo clippy --no-default-features --features "$VIVANTE_ST_CONFIG" --all-targets

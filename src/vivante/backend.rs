@@ -1312,7 +1312,7 @@ pub const LINE_WIDTH_RANGE: [f32; 2] = line_width_range_of(super::profile::ACTIV
 
 /// The line width a draw programs (`PA_LINE_WIDTH`, `PA_WIDE_LINE_WIDTH0/1`
 /// take half of it). With `vivante-st` it is clamped to the built part's
-/// [`LINE_WIDTH_RANGE`] ([1.0, 1.0] on the STM32MP257F, Q11): what the GL
+/// [`LINE_WIDTH_RANGE`] ([1.0, 16.0] on the STM32MP257F, Q11): what the GL
 /// core reports is what the hardware is asked to draw. Without it the GL
 /// width is programmed as it was, so the i.MX8MP's streams do not change.
 pub fn programmed_line_width(width: f32) -> f32 {

@@ -25,7 +25,7 @@ fn each_profile_gives_its_own_line_width_range() {
         assert_eq!(line_width_range_of(p), p.line_width_range, "{:?}", p.name);
     }
     assert_eq!(line_width_range_of(&GC7000UL_IMX8MP), [1.0, 16.0]);
-    assert_eq!(line_width_range_of(&GCNANOULTRA31_VIP2_ST), [1.0, 1.0]);
+    assert_eq!(line_width_range_of(&GCNANOULTRA31_VIP2_ST), [1.0, 16.0]);
 }
 
 #[cfg(not(feature = "vivante-st"))]
@@ -49,14 +49,18 @@ fn with_the_imx8mp_active_the_limits_are_todays() {
 fn with_the_st_part_active_the_limits_are_its_row() {
     assert_eq!(profile::ACTIVE, &GCNANOULTRA31_VIP2_ST);
     /* what the GL core reports (src/gl/state.rs GL_ALIASED_LINE_WIDTH_RANGE) */
-    assert_eq!(LINE_WIDTH_RANGE, [1.0, 1.0]);
+    assert_eq!(LINE_WIDTH_RANGE, [1.0, 16.0]);
     assert!(std::hint::black_box(NON_POWER_OF_TWO));
     assert_eq!(regs::GC_NUM_CONSTANTS, profile::ACTIVE.constants);
     assert_eq!(state::GC_MAX_VARYINGS, profile::ACTIVE.varyings as usize);
     assert_eq!(state::GC_MAX_VERTEX_ELEMENTS, profile::ACTIVE.streams as usize);
     assert_eq!(state::GC_MAX_UNIFORM_DWORDS, profile::ACTIVE.constants as usize * 4);
-    /* every width is drawn at the one width the part reports */
-    for w in [0.25, 1.0, 5.0, 16.0, 40.0] {
-        assert_eq!(programmed_line_width(w), 1.0, "{w}");
+    /* widths 1..16 pass through, the rest clamp to the range */
+    for w in 1..=16 {
+        assert_eq!(programmed_line_width(w as f32), w as f32, "{w}");
+    }
+    assert_eq!(programmed_line_width(2.5), 2.5);
+    for (w, want) in [(0.25, 1.0), (16.5, 16.0), (40.0, 16.0)] {
+        assert_eq!(programmed_line_width(w), want, "{w}");
     }
 }

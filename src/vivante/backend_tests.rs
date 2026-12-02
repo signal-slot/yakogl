@@ -1229,8 +1229,8 @@ fn the_draw_command_carries_the_primitive_and_the_counts() {
 
 /// A line list at width 8: the i.MX8MP's build programs half the GL width in
 /// PA_LINE_WIDTH and PA_WIDE_LINE_WIDTH0/1, as before the profile carried
-/// the range; the STM32MP257F's (`vivante-st`, range [1.0, 1.0], Q11)
-/// programs half of the width clamped to its range, 0.5.
+/// the range; the STM32MP257F's (`vivante-st`, range [1.0, 16.0], Q11)
+/// programs half of the width clamped to its range: 4.0 at width 8, 8.0 at 40.
 #[test]
 fn a_wide_line_programs_half_the_active_parts_clamped_width() {
     let rig = Rig::new();
@@ -1238,10 +1238,14 @@ fn a_wide_line_programs_half_the_active_parts_clamped_width() {
     d.prim = GLES_PRIM_LINES;
     d.line_width = 8.0;
     let s = rig.submit(&d);
-    let want = if cfg!(feature = "vivante-st") { 0.5f32 } else { 4.0 };
     for reg in [GC_PA_LINE_WIDTH, GC_PA_WIDE_LINE_WIDTH0, GC_PA_WIDE_LINE_WIDTH1] {
-        assert_eq!(f32::from_bits(s.reg(reg)), want, "reg {reg:#x}");
+        assert_eq!(f32::from_bits(s.reg(reg)), 4.0f32, "reg {reg:#x}");
     }
+    /* past the range: clamped to 16 on the ST row, as given on the i.MX8MP */
+    d.line_width = 40.0;
+    let s2 = rig.submit(&d);
+    let want = if cfg!(feature = "vivante-st") { 8.0f32 } else { 20.0 };
+    assert_eq!(f32::from_bits(s2.reg(GC_PA_LINE_WIDTH)), want);
     assert_ne!(s.reg(GC_PA_CONFIG) & GC_PA_CONFIG_WIDE_LINE, 0);
 }
 
