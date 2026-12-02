@@ -3562,7 +3562,9 @@ pub unsafe fn read_pixels(
     let texture_cpu_order =
         matches!(target_loc(c), Some((MemLoc::Texture(i), ..)) if !c.objs_ref().textures[i].pe_order);
     let bgra = fmt == GLES_SURF_XRGB8888
-        || (fmt == GLES_SURF_RGBA8888 && backend::rt_rgba8888_is_bgra() && !texture_cpu_order);
+        || ((fmt == GLES_SURF_RGBA8888 || fmt == GLES_SURF_SRGB8_A8)
+            && backend::rt_rgba8888_is_bgra()
+            && !texture_cpu_order);
     /* The scan-out surface's fourth byte is the X of XRGB8888 and means
      * nothing; an RGBA8888 target stored B,G,R,A carries the alpha the pixel
      * engine blended and wrote, and keeps it. This was a divergence when the
