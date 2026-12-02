@@ -75,6 +75,11 @@ pvr-kick-times = ["pvr"]
 # every freelist grow request. Opt-in instrument; a Zephyr image takes it
 # from CONFIG_YAKOGL_DRV_GPU_PVR_GROW_SCENE.
 pvr-grow-scene = ["pvr"]
+# Each PowerVR kick's post time by sequence number (gpu::pvr::kick_times::
+# PostRing), which the HWPerf drain joins to the packets' ext_job_ref
+# (yd_pvr_hwperf_drain_join). A Zephyr image takes it from
+# CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF.
+pvr-hwperf = ["pvr"]
 # The Vivante GC7000 kernel side (gpu::vivante): power, identify, reset, MMU,
 # ring, interrupt; i.MX 8M Plus images with YAKOGL_DRV_GPU_VIVANTE, and the
 # STM32MP2's GPU power (YAKOGL_STM32MP2_GPU, over its identity table).

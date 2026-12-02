@@ -33,7 +33,7 @@
 
 use super::ccb::{fwccb_service_with, kccb_doorbell, kccb_post, kccb_probe_slot, put32, KccbCmd};
 use super::fwif::*;
-use super::kick_times::{self, YdPvrKickTimes};
+use super::kick_times::{self, PostRing, YdPvrKickTimes};
 use super::km::{km, YdPvrKm, FL_MAX};
 use super::mem::{bo_alloc, bo_alloc_pm, heap_alloc, round_up, PvrGpuBo, L0_FLAGS_DATA};
 use super::mmu;
@@ -445,6 +445,9 @@ pub struct YdPvrRender {
     /// The application's scene mark (feature `pvr-grow-scene`; zero
     /// without it).
     pub grow_scene: YdPvrGrowScene,
+    /// Each kick's post time by `seq` (feature `pvr-hwperf`; zero without
+    /// it), for the HWPerf drain's kick-to-start join.
+    pub post_ring: PostRing,
 }
 
 /// `struct yd_pvr_grow_scene`: where the application's current scene began
@@ -485,8 +488,11 @@ const _: () = {
     assert!(offset_of!(YdPvrRender, hwrt) == 864);
     assert!(offset_of!(YdPvrRender, kick_times) == 864 + 176 * HWRT_SETS);
     assert!(offset_of!(YdPvrRender, grow_scene) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>());
+    assert!(offset_of!(YdPvrRender, post_ring) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
     assert!(size_of::<YdPvrGrowScene>() == 16);
-    assert!(size_of::<YdPvrRender>() == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
+    assert!(
+        size_of::<YdPvrRender>() == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16 + size_of::<PostRing>()
+    );
 };
 
 // ---- helpers ----------------------------------------------------------------------
@@ -1776,6 +1782,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         r.fwo
     );
     kick_times::posted(k, r, seq, t_submit, mmu_ticks, mmu_synced);
+    kick_times::post_recorded(r, seq);
     *fence_out = seq;
     0
 }

@@ -553,6 +553,18 @@ pub struct Task {
     pub prev_finish: Option<u64>,
 }
 
+const EMPTY_TASK: Task = Task {
+    lane: Lane::Ta,
+    ext_job_ref: 0,
+    int_job_ref: 0,
+    work_target: 0,
+    start: 0,
+    finish: 0,
+    bg: None,
+    post: None,
+    prev_finish: None,
+};
+
 /// Where a task's kick-to-start came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum K2s {
@@ -981,7 +993,19 @@ fn store_ridx(k: &YdPvrKm, hp: *mut u8, ridx: u32) {
 /// field `name=value`, ticks raw and in ns at `core_hz` ([`ticks_to_ns`]).
 /// Returns the write index reached (the next `from`), or -ENODEV.
 pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
-    let Some(d) = drain(k, from, &mut []) else {
+    drain_log_with(k, from, core_hz, None)
+}
+
+/// Per-kick lines [`drain_log_with`] prints at most (one drain's first tasks).
+pub const KICK_LINES: usize = 32;
+
+/// [`drain_log`] with the kick-to-start joined to each task's own kick when
+/// `join` is given: the same record lines, then the source line and the
+/// first [`KICK_LINES`] tasks.
+pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>) -> i32 {
+    let mut tasks = [EMPTY_TASK; KICK_LINES];
+    let out: &mut [Task] = if join.is_some() { &mut tasks } else { &mut [] };
+    let Some(d) = drain_with(k, from, out, join) else {
         crate::km_log!(k, Wrn, "pvr-hwperf: off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)");
         return -crate::errno::ENODEV;
     };
@@ -1028,7 +1052,52 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
             s.lane_k2s_fb_n[i]
         );
     }
+    if let Some(j) = join {
+        let hz = u64::from(core_hz);
+        let (r, f) = (s.lane_k2s_ref_n.iter().sum::<u32>(), s.lane_k2s_fb_n.iter().sum::<u32>());
+        crate::km_log!(
+            k,
+            Inf,
+            "pvr-hwperf-k2s: source={} ref_n={} fb_n={} neg_n={} k2s_ns={} clock_cpu_hz={} clock_core_hz={}",
+            k2s_source(r, f),
+            r,
+            f,
+            s.k2s_neg_n,
+            ticks_to_ns(s.kick_to_start_ticks, hz),
+            j.clock.cpu_hz,
+            j.clock.core_hz
+        );
+        for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
+            let (src, k2s) = match t.k2s() {
+                Some(K2s::Ref(v)) => ("ref", v),
+                Some(K2s::Fallback(v)) => ("fb", v),
+                None => ("none", 0),
+            };
+            crate::km_log!(
+                k,
+                Inf,
+                "pvr-hwperf kick seq={} lane={} src={} k2s_ns={} gpu_ns={}",
+                t.ext_job_ref,
+                t.lane.name(),
+                src,
+                ticks_to_ns(k2s, hz),
+                ticks_to_ns(t.gpu_ticks(), hz)
+            );
+        }
+    }
     d.widx.min(i32::MAX as u32) as i32
+}
+
+/// Which kick-to-start source a stretch used, from its counts of tasks
+/// measured from their own kick (`ref_n`) and from the background stamp
+/// (`fb_n`).
+pub fn k2s_source(ref_n: u32, fb_n: u32) -> &'static str {
+    match (ref_n, fb_n) {
+        (0, 0) => "none",
+        (_, 0) => "own-kick",
+        (0, _) => "fw-bgstart",
+        _ => "mixed",
+    }
 }
 
 /// # Safety
@@ -1038,6 +1107,26 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
 pub unsafe extern "C" fn yd_pvr_hwperf_drain(k: *mut YdPvrKm, from: u32, core_clock_hz: u32) -> i32 {
     // SAFETY: the caller's contract.
     drain_log(unsafe { super::km::km(k) }, from, core_clock_hz)
+}
+
+/// # Safety
+/// `k` as [`yd_pvr_hwperf_drain`]; `r` the render service's state
+/// (driver/src/pvr_render.c), not in use by a submit for the call.
+#[no_mangle]
+pub unsafe extern "C" fn yd_pvr_hwperf_drain_join(
+    k: *mut YdPvrKm,
+    r: *const super::render::YdPvrRender,
+    from: u32,
+    cpu_count: u64,
+    cpu_hz: u32,
+    cr_timer: u64,
+    core_clock_hz: u32,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (k, r) = unsafe { (super::km::km(k), &*r) };
+    let clock = ClockPair { cpu: cpu_count, cpu_hz, cr: cr_timer, core_hz: core_clock_hz };
+    let posted = |seq: u32| r.post_ring.get(seq);
+    drain_log_with(k, from, core_clock_hz, Some(&Join { clock, posted: &posted }))
 }
 
 #[cfg(test)]
@@ -1299,6 +1388,69 @@ mod tests {
         assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0]), (KT_RING as u32, 3));
     }
 
+    // ---- the board path's join: the render's post ring and the clock pair ----
+
+    /// The Join `yd_pvr_hwperf_drain_join` builds, over a render's post ring.
+    fn drain_run(b: &Buf, r: &super::super::render::YdPvrRender) -> (Summary, Vec<Task>) {
+        run(b, &|seq| r.post_ring.get(seq))
+    }
+
+    fn render() -> Box<super::super::render::YdPvrRender> {
+        // SAFETY: the render service's state is plain data, all zero at start.
+        Box::new(unsafe { core::mem::zeroed() })
+    }
+
+    #[test]
+    fn wire_post_ring_records_and_looks_up_by_seq() {
+        let mut r = render();
+        for seq in 1..=3u32 {
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+        }
+        assert_eq!((r.post_ring.get(1), r.post_ring.get(3)), (Some(5990), Some(7990)));
+        assert_eq!(r.post_ring.get(4), None);
+        let (s, t) = drain_run(&stream(3), &r);
+        assert!(t.iter().all(|t| matches!(t.k2s(), Some(K2s::Ref(_)))));
+        assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0], s.k2s_neg_n), (3, 0, 0));
+        assert_eq!(k2s_source(s.lane_k2s_ref_n.iter().sum(), s.lane_k2s_fb_n.iter().sum()), "own-kick");
+    }
+
+    #[test]
+    fn wire_post_ring_wraps_and_the_old_kick_is_a_counted_fallback() {
+        use super::super::kick_times::KT_RING;
+        let mut r = render();
+        let n = KT_RING as u32 * 2 + 1;
+        for seq in 1..=n {
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+        }
+        // Slot 1 now holds kick n (= 17); kicks 1 and 9 are gone, 10..=17 stay.
+        assert_eq!((r.post_ring.get(1), r.post_ring.get(9)), (None, None));
+        assert_eq!(r.post_ring.get(n), Some(5000 + 1000 * u64::from(n) - 10));
+        let (s, _) = drain_run(&stream(n), &r);
+        assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0]), (KT_RING as u32, n - KT_RING as u32));
+        assert_eq!(k2s_source(s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0]), "mixed");
+    }
+
+    #[test]
+    fn wire_ref_not_in_ring_falls_back_and_ref_zero_never_joins() {
+        let mut r = render();
+        r.post_ring.record(1, 5990);
+        let mut b = Buf::new();
+        kick(&mut b, 1000, 1);
+        kick(&mut b, 2000, 77); // never posted through this render
+        kick(&mut b, 3000, 0); // ext_job_ref 0
+
+        // A post recorded for seq 0 is refused, so a ref-0 packet finds nothing.
+        r.post_ring.record(0, 1);
+        assert_eq!(r.post_ring.get(0), None);
+        let (s, t) = drain_run(&b, &r);
+        assert_eq!(t[0].k2s(), Some(K2s::Ref(40)));
+        assert_eq!(t[2].k2s(), Some(K2s::Fallback(30)));
+        assert_eq!(t[4].k2s(), Some(K2s::Fallback(30)));
+        assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0], s.k2s_neg_n), (1, 2, 0));
+        assert_eq!(k2s_source(0, 0), "none");
+        assert_eq!(k2s_source(0, 2), "fw-bgstart");
+    }
+
     #[test]
     fn ordinal_gap_and_unpaired() {
         let mut b = Buf::new();
@@ -1555,18 +1707,6 @@ mod tests {
             }
         }
     }
-
-    const EMPTY_TASK: Task = Task {
-        lane: Lane::Ta,
-        ext_job_ref: 0,
-        int_job_ref: 0,
-        work_target: 0,
-        start: 0,
-        finish: 0,
-        bg: None,
-        post: None,
-        prev_finish: None,
-    };
 
     /// (1) After a drain the read index is the write index reached, written
     /// with one store between two fences and no clean of the line that holds

@@ -978,6 +978,14 @@ void *gl_test_v3d_osal_arg(void);
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
 /* driver/src/pvr_drv.h, only under the HWPerf knob; case 216 drains it */
 extern int pvr_fw_hwperf_drain(void);
+/* the joined drain's clock pair and entry (same header, same knob) */
+struct pvr_hwperf_clock {
+	uint64_t cpu_count;
+	uint64_t cr_timer;
+	uint32_t cpu_hz;
+};
+extern void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
+extern int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
 #endif
 #endif
 #include "osal_internal.h"
@@ -20516,6 +20524,9 @@ static int case_mipchains(void)
 	uint32_t t0 = 0, t1 = 0, pc0[7], pc1[7], complete = 0, seq0 = 0, seq1 = 0, rp0 = 0, rp1 = 0, rt0 = 0, rt1 = 0;
 	uint64_t px_frame = (uint64_t)TW * TH;
 	bool ok = true;
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+	struct pvr_hwperf_clock hwperf_clk = { 0 };
+#endif
 
 	if (es2 && (!ext || !strstr(ext, "GL_OES_texture_npot"))) {
 		pr_info("gl_test: case 216 mipchains: SKIP (an ES 2.0 library without GL_OES_texture_npot)\n");
@@ -20589,6 +20600,9 @@ static int case_mipchains(void)
 	 * start mark; the block between the markers is the measured frames */
 	pr_info("pvr-hwperf-case216: begin\n");
 	(void)pvr_fw_hwperf_drain();
+	pr_info("pvr-hwperf-case216: drain begin: k2s source fw-bgstart (the mark only, not measured)\n");
+	/* the clock pair for the measured drain, read last before the frames */
+	pvr_fw_hwperf_clock(&hwperf_clk);
 #endif
 	seq0 = gl_test_kicks_done();
 	rp0 = gl_test_reposts();
@@ -20613,7 +20627,9 @@ static int case_mipchains(void)
 	rt1 = gl_test_reposts_total();
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
 	/* outside the timed span (t1 is read): the packets of the frames above */
-	(void)pvr_fw_hwperf_drain();
+	pr_info("pvr-hwperf-case216: drain end: k2s source joined to each kick (pvr_fw_hwperf_drain_join; the "
+		"pvr-hwperf-k2s line says own-kick, fw-bgstart or mixed)\n");
+	(void)pvr_fw_hwperf_drain_join(&hwperf_clk);
 	pr_info("pvr-hwperf-case216: end\n");
 #endif
 	/* check 3 */

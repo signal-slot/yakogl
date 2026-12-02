@@ -462,6 +462,28 @@ int pvr_fw_hwperf_drain(void)
 	}
 	return w;
 }
+
+void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c)
+{
+	uint64_t cnt, frq;
+
+	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(cnt)::"memory");
+	c->cr_timer = pvr_rd64(g_regs_saved, 0x0160) & 0xFFFFFFFFFFFFULL;
+	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frq));
+	c->cpu_count = cnt;
+	c->cpu_hz = (uint32_t)frq;
+}
+
+int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c)
+{
+	int w = yd_pvr_hwperf_drain_join(&g_km, pvr_render_state(), g_hwperf_from, c->cpu_count,
+					 c->cpu_hz, c->cr_timer, PVR_CORE_CLOCK_HZ);
+
+	if (w >= 0) {
+		g_hwperf_from = (uint32_t)w;
+	}
+	return w;
+}
 #endif
 
 /* ---- firmware start / stop (the DDK's rgxstartstop.c) ------------------ */
