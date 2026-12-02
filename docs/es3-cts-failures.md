@@ -13,15 +13,16 @@ Layers: **GL core** = `src/gl/**`; **shaderc** = `src/shaderc/**`;
 
 **AM62P**, whole tree (the 46 images of `tools/cts/am62p-gles3-tree.txt` as
 it was at `b25997e4`, rows 0-45) on origin/main `b25997e4`, run 2026-11-22
-to 11-29 in four board sessions, 0 resets: **39,142 pass / 1,542 fail / 1,827 NotSupported /
-125 QualityWarning / 174 without a result**. Every case that is not Pass, with
+to 11-29 in four board sessions, 0 resets, with row 40 (img43, img44) rerun on
+`df957890` on 2026-12-01 (`0640100260`): **39,374 pass / 1,484 fail / 1,827 NotSupported /
+125 QualityWarning / 0 without a result**. Every case that is not Pass, with
 its first message and its cause family: `docs/es3/am62p-gles3-notpass.tsv`.
-The 3,668 rows fall into 40 cause families, listed in
+The 3,436 rows fall into 39 cause families, listed in
 [AM62P failures by cause family](#am62p-failures-by-cause-family): 8 are
 NotSupported cases ES 3.0 allows (1,827 rows), 1 is a QualityWarning dEQP
-accepts (9 rows), 23 have a fix merged on main after `b25997e4`, in review or
-in progress (1,653 rows; the board rerun is pending), and 8 are open (179
-rows). Native 3D textures and native 2D arrays were both off by default at
+accepts (9 rows), 20 have a fix merged on main after `b25997e4`, in review or
+in progress (1,201 rows; the board rerun is pending), and 10 are open (399
+rows, 297 of them the row-40 rerun's, not yet triaged). Native 3D textures and native 2D arrays were both off by default at
 `b25997e4`; those two defaults alone decide 770 Fail rows.
 
 **Pi 4**: 21 of the 91 images of `tools/cts/pi4-gles3-tree.txt`, in two
@@ -140,23 +141,19 @@ after P' has its commit on main and waits for the board rerun
 | Family | Count | Sites | Issue |
 |---|---:|---|---|
 | `legit-notsupported-astc` | 1,274 | NS 1,274; shared; `src/gl/texture.rs:3590`: `stored_compressed_formats` lists no ASTC format; GL_KHR_texture_compression_astc_ldr is not an ES 3.0 requirement (`texture.compressed.astc` 266, `texture.wrap.astc_*` 1,008) | #313; allowed by ES 3.0; fix none |
-| `pvr-3d-slice-grid-default` | 432 | Fail 432; PowerVR; `src/shaderc/mod.rs:339`: `PVR_NATIVE_3D_DEFAULT = 0`: a 3D texture is sampled as a level-0 grid of slices, so no mip levels and REPEAT/MIRRORED_REPEAT lost on every axis (`texture.filtering.3d` 138, `texture.specification` 3D 116, `shaders.texture_functions` 3D samplers 94, `texture.mipmap.3d` 52, `texture.units.*.only_3d` 32). Board: the native-3D arm of rows 22-38 turns their 85 Fails into Pass (`a093354e`) | #1285; fix in review; fix S: the default flip (fix-3d-default) |
+| `pvr-3d-slice-grid-default` | 284 | Fail 432; PowerVR; `src/shaderc/mod.rs:339`: `PVR_NATIVE_3D_DEFAULT = 0`: a 3D texture is sampled as a level-0 grid of slices, so no mip levels and REPEAT/MIRRORED_REPEAT lost on every axis (`texture.filtering.3d` 138, `texture.specification` 3D 116, `shaders.texture_functions` 3D samplers 94, `texture.mipmap.3d` 52, `texture.units.*.only_3d` 32). Board: the native-3D arm of rows 22-38 turns their 85 Fails into Pass (`a093354e`) | #1285; fix in review; fix S: the default flip (fix-3d-default) |
 | `legit-notsupported-color-buffer-float` | 335 | NS 335; shared; `src/backend.rs:453`: R32F, RG32F, RGBA32F, R11F_G11F_B10F targets (and multisample RGBA16F) need GL_EXT_color_buffer_float, not claimed; ES 3.0 allows (`fbo` 214, `fragment_out` 115, `pbo.renderbuffer` 6) | #313; allowed by ES 3.0; fix none (claiming it: `docs/notes/pvr-color-buffer-float.md`, L) |
-| `pvr-2darray-stacked-default` | 310 | Fail 310; PowerVR; `src/shaderc/mod.rs:311`: `PVR_NATIVE_ARRAY_DEFAULT = 0`: a 2D array is sampled as one stacked image, T clamped into the layer (`texture.filtering.2d_array` 115, `texture.shadow.2d_array` 108, `shaders.texture_functions` 2D-array samplers 56, `texture.units.*.only_2d_array` 30, `texstorage3d.size.2d_array_64x32x3_7_levels` 1). After the flip 54 shadow rows keep `pvr-shadow-gather-sampler-words` and 20 NPOT mipmap filtering rows keep `gl-npot-2darray-levels` | #313; fixed after P: `02c5c9af`; fix S (done) |
+| `pvr-2darray-stacked-default` | 279 | Fail 310; PowerVR; `src/shaderc/mod.rs:311`: `PVR_NATIVE_ARRAY_DEFAULT = 0`: a 2D array is sampled as one stacked image, T clamped into the layer (`texture.filtering.2d_array` 115, `texture.shadow.2d_array` 108, `shaders.texture_functions` 2D-array samplers 56, `texture.units.*.only_2d_array` 30, `texstorage3d.size.2d_array_64x32x3_7_levels` 1). After the flip 54 shadow rows keep `pvr-shadow-gather-sampler-words` and 20 NPOT mipmap filtering rows keep `gl-npot-2darray-levels` | #313; fixed after P: `02c5c9af`; fix S (done) |
 | `pvr-int-outputs-past-4-regs` | 174 | QW 90, Fail 84; PowerVR; `src/pvr/backend.rs:6684`: `int_targets_drawn` refuses attachments of one integer layout past the pixel's four output registers (`fragment_out.array.{int,uint}` rg32/rgba16/rgba32 72, `common.modf` vec3/vec4 12); the precision matrix executors' draws are dropped without a GL error and read back as QualityWarning (90, every size but mat4*) | #313; fixed after P: `e4f6c202` (host); fix M (done) |
-| `run-aborted-units-only-cube-resourceerror` | 174 | NoResult 174; PowerVR + tools; `tools/cts/am62p-gles3-tree.txt:49`: img41's filter `texture.units.*` also runs the non-mustpass `texture.units.all_units.only_cube.1`, whose ResourceError (out of memory in the 16-unit cube draw) aborts the run; every `texture.vertex` case after it has no result | new (under #313); fix in progress; fix S: mustpass-only case lists (fix-r40-scope), then rerun-r40 |
 | `pvr-shadow-gather-sampler-words` | 90 | Fail 84, QW 6; PowerVR; `src/pvr/backend.rs:8102`: the per-texel compare gathers its four texels through the texture's own sampler words (POINT for NEAREST, a mip filter for `*_MIPMAP_LINEAR`); Mesa gathers through its own LINEAR sampler, words 16..19, unused here (`texture.shadow.2d` 54, `.cube` 36; `docs/notes/pvr-shadow-es3.md` G-POINT, G-MIP) | new (under #313); partly fixed: G-POINT `ba2cc7d3`; fix M: gather words + chain.rs dword 16 |
 | `legit-notsupported-draw-buffers-indexed` | 89 | NS 89; shared; `src/gl/state.rs:43`: GL_EXT_draw_buffers_indexed and GL_KHR_blend_equation_advanced are not in the extension list; not ES 3.0 | #313; allowed by ES 3.0; fix none |
 | `pvr-draw-targets-3` | 86 | Fail 86; PowerVR; `src/backend.rs:912`: `DRAW_TARGETS` 3 on the PowerVR: GL_MAX_DRAW_BUFFERS and GL_MAX_COLOR_ATTACHMENTS below ES 3.0's 4 (limits and state queries 6), so four-output programs fail to link: `fragment_out.random` four-buffer seeds 26, precision mat4/mat4x2/mat4x3 executors 54 | #313; fixed after P: `c72c90f8`; fix S (done) |
 | `gl-rint-stored-as-rgba` | 84 | Fail 84; shared; `src/gl/framebuffer.rs:1439`: R/RG integer colour textures and renderbuffers are held on an RGBA surface (`fbo.color` 48, `fbo.render` 24, `fbo.invalidate.format` 12; `docs/es3/fbo-fix-designs.md` 1, 5) | #313; fixed after P: `cee5e4e4`; fix M (done) |
-| `gl-npot-2darray-levels` | 76 | Fail 76; shared; `src/gl/texture.rs:1308`: `npot_mip_chains` keeps only level 0 of a NPOT 2D array (`texture.specification` 76; K4, `docs/notes/pvr-npot-array-levels.md`) | new (under #313); open; fix M |
 | `legit-notsupported-srgb-r8-rg8` | 64 | NS 64; shared; `src/gl/state.rs:43`: GL_EXT_texture_sRGB_R8 / RG8 not claimed; not ES 3.0 | #313; allowed by ES 3.0; fix none |
-| `gl-npot-cube-levels` | 56 | Fail 56; shared; `src/gl/draw.rs:3657`: a NPOT cube's native copy keeps only its base level (`texstorage2d` cube 56; K3) | #313; fixed after P: `6cf01844`; fix M (done) |
 | `pvr-etc2-srgb8-alpha8-alpha-msb` | 40 | Fail 40; PowerVR; `src/pvr/backend.rs:1163`: the ETC2_EAC sRGB8_ALPHA8 image word leaves `alpha_msb` clear; Mesa sets it (`texture.wrap.etc2_eac_srgb8_alpha8` 36, `texture.format.compressed` 4; `docs/notes/pvr-etc2-eac.md`) | new (under #313); open; fix S |
 | `gl-texsize-base-level` | 38 | Fail 38; shared; `src/gl/draw.rs:3611`: the draw does not apply GL_TEXTURE_BASE_LEVEL, so `textureSize` answers level 0 (2D 10, cube 10, 2D array 10, 3D 8) | #313; partly fixed: 2D `4c0bcd77`; cube/array in review; fix S |
-| `gl-rgba32f-stored-as-halves` | 37 | Fail 37; shared; `src/gl/texture.rs:6546`: GL_RGBA32F stored as halves: dEQP's +-1e5 texels become infinity (`texture.specification` 14, `shaders.derivate` highp 14, whose source texture is RGBA32F, `texture.format.sized` 8, `texture.units.8_units.only_2d.7` 1) | #313; fixed after P: `ecd9743e`; fix M (done) |
+| `gl-rgba32f-stored-as-halves` | 22 | Fail 37; shared; `src/gl/texture.rs:6546`: GL_RGBA32F stored as halves: dEQP's +-1e5 texels become infinity (`texture.specification` 14, `shaders.derivate` highp 14, whose source texture is RGBA32F, `texture.format.sized` 8, `texture.units.8_units.only_2d.7` 1) | #313; fixed after P: `ecd9743e`; fix M (done) |
 | `legit-notsupported-samples-above-4` | 34 | NS 34; PowerVR; `src/pvr/backend.rs:10598`: 8 samples exceed `max_samples` 4 | #313; allowed by ES 3.0; fix none |
-| `pvr-units-mixed-array-3d` | 28 | Fail 28; PowerVR; `src/shaderc/mod.rs:311`, `src/shaderc/mod.rs:339`: `texture.units.*.mixed` draws hold 2D arrays and 3D textures on the stacked and slice-grid defaults (`docs/notes/pvr-tex-units.md` replay; per case not proven) | #313; fix in review; fix none of its own (the two default flips) |
 | `pvr-narrow-target-lanes` | 25 | Fail 25; PowerVR; `src/pvr/backend.rs:906`: `pbe_swizzle` writes the lanes an R8 / RG8 / RG16F target lacks (`fbo.render.shared_colorbuffer*` 20, `fbo.blit` 3, `fbo.color.blend` 2) | #313; fixed after P: `f764ee20`; fix S (done) |
 | `pvr-f16-array-tilebuffer-spill` | 24 | Fail 24; PowerVR; `src/pvr/mrt_layout.rs:98`: three RG16F / RGBA16F attachments (2 dwords each, RG16F on the RGBA16F surface at `src/gl/framebuffer.rs:856`) spill the third to tile buffer 0 (`eot3_tb`), which draws wrong on the board (`fragment_out.array.float` 24; `docs/notes/pvr-fragout-array-float.md`) | new (under #313); open; fix M |
 | `pvr-fragdepth-olchk` | 21 | Fail 21; PowerVR; `src/shaderc/online/powervr/shapes.rs:629`: `depthf` has no output-lock check, so gl_FragDepth written after control flow does not reach the ISP (`shaders.fragdepth` 11, `fbo.depth.depth_*_clamp` 10) | #313; fixed after P: `d2e86661`; fix S (done) |
@@ -176,16 +173,19 @@ after P' has its commit on main and waits for the board rerun
 | `pvr-srgb-beside-int` | 3 | Fail 3; PowerVR; `src/pvr/backend.rs:6694`: `int_targets_drawn` refuses SRGB8_ALPHA8 in an integer mix (`fragment_out.random` 1, 64, 69) | #313; fixed after P: `240dd87a`; fix S (done) |
 | `pvr-float-class-mix` | 2 | Fail 2; PowerVR; `src/pvr/backend.rs:6829`: only an integer mix gets a per-target key, so RGBA16F beside R8 and R8 beside R16F draw with one key (`fragment_out.random` 65, 3) | #313; fixed after P: `2a632a89`; fix S (done) |
 | `gl-cube-max-level-copy-rewrite` | 1 | Fail 1; shared; `src/gl/draw.rs:4903`: a MAX_LEVEL 0 cell rewrites the native cube's full-chain copy in place while earlier draws of the frame still read it (`texture.mipmap.cube.max_level.linear_linear`; M4) | new (under #313); open; fix M |
-| `open-units-only-cube` | 1 | Fail 1; unknown; `src/gl/draw.rs:3657`: `texture.units.8_units.only_cube.2`: cause not established; the candidate is the NPOT cube levels (`gl-npot-cube-levels`), to be confirmed by the rerun | #313; open; fix ? |
 | `pvr-rgb10a2-rb-as-rgba8` | 1 | Fail 1; shared; `src/gl/framebuffer.rs:864`: without an RGB10A2 class a GL_RGB10_A2 renderbuffer is held as RGBA8 and reports 8-bit components (`state_query.rbo.renderbuffer_component_size_color`) | #313; fix in review; fix S |
 | `pvr-shader-image-64k` | 1 | Fail 1; PowerVR; `src/shaderc/online/powervr/chain.rs:268`: `MAX_IMAGE_BYTES` 64 KiB: the vertex shader of `uniform_api.random.83` does not fit | #313; fixed after P: `a0ee07e3`; fix S (done) |
-| total | 3,668 | | |
+| `RC15-3d` | 56 | Fail 56; unknown; `tools/cts/am62p-gles3-families.txt:71`: `texture.mipmap.3d.*` and `texture.vertex.3d.*` rows of the df957890 rerun of row 40 ("Image comparison failed"); cause not triaged on this build | #313; open; fix ? |
+| `RC7-srgb` | 4 | Fail 4; unknown; `tools/cts/am62p-gles3-families.txt:66`: `*srgb8_alpha8*` rows of the df957890 rerun of row 40 ("Image comparison failed"); cause not triaged on this build | #313; open; fix ? |
+| `uninvestigated-texture-specification` | 188 | Fail 188; unknown; `tools/cts/am62p-gles3-families.txt:86`: `texture.specification.*` rows of the df957890 rerun of row 40 ("Image comparison failed"); not yet assigned a cause family (retriage-reruns) | #313; open; fix ? |
+| `uninvestigated-texture-units` | 49 | Fail 49; unknown; `tools/cts/am62p-gles3-families.txt:87`: `texture.units.*` rows of the df957890 rerun of row 40 ("Image comparison failed"); not yet assigned a cause family (retriage-reruns) | #313; open; fix ? |
+| total | 3,436 | | |
 
-By outcome: Fail 1,542 in 29 families, NotSupported 1,827 in the 8
+By outcome: Fail 1,484 in 28 families, NotSupported 1,827 in the 8
 `legit-notsupported-*` families, QualityWarning 125 (90
 `pvr-int-outputs-past-4-regs`, 20 `shaderc-sign-tanh-values`, 9
 `qw-rasterization-line-rules`, 6 `pvr-shadow-gather-sampler-words`), no result
-174 (`run-aborted-units-only-cube-resourceerror`). Against `ad2b5ed`: the 987
+0 (the row-40 rerun's mustpass-only case lists removed the abort that left 174). Against `ad2b5ed`: the 987
 image-7 ResourceError rows (RC16) and the 11 `texture.filtering.3d` watchdog
 rows of #1285 all have a result now; each 3D `linear_mipmap_linear` case run
 alone in its image finishes in 157-286 s, under the 600 s watchdog.
