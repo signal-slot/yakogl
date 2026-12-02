@@ -857,6 +857,10 @@ pub struct Nir<'s> {
     /// Bit n: node n is the load of a struct's mediump `float` / `vecN`
     /// member, by its declaration ([`vs_is_member32`]).
     member_f16: [u64; MAX_NODES / 64],
+    /// The nodes [`vs_model_mixed`] made for each statement chain's last
+    /// value: [`MAX_BOOL_NODES`] a chain, by its place in the walk's
+    /// chains.
+    chain_emit: &'s mut [u16],
     model: super::andtree::Model<'s>,
 }
 
@@ -1502,6 +1506,7 @@ impl<'s> Nir<'s> {
             nexpr: 0,
             members16: (false, false),
             member_f16: [0; MAX_NODES / 64],
+            chain_emit: scratch.alloc_filled(MAX_MASK_CHAINS * MAX_BOOL_NODES, 0u16).map_err(oom)?,
             model: super::andtree::Model::new(scratch)?,
         })
     }
@@ -5139,8 +5144,8 @@ struct MaskChain {
     vector: bool,
     /// Bit k: factor k is a vector's `==`.
     vecs: u32,
-    /// The nodes [`vs_model_bool`] made for the chain's last value.
-    emit: [u16; MAX_BOOL_NODES],
+    /// How many nodes [`vs_model_mixed`] made for the chain's last value
+    /// ([`Nir::chain_emit`] holds them, by the chain's place).
     nemit: usize,
     /// `root` is not [`vs_mask_tree`]'s (the pairwise arms made it).
     pairwise: bool,
@@ -5160,7 +5165,7 @@ struct MaskChain {
     anchor: [u16; MAX_MASK_CHAIN],
 }
 
-/// The nodes [`vs_model_bool`] makes for one chain: the joins and the
+/// The nodes [`vs_model_mixed`] makes for one chain: the joins and the
 /// `inot`s of 32 factors.
 const MAX_BOOL_NODES: usize = 128;
 
@@ -5183,7 +5188,6 @@ impl MaskChain {
         odd_other: false,
         vector: false,
         vecs: 0,
-        emit: [0; MAX_BOOL_NODES],
         nemit: 0,
         pairwise: false,
         prov: [0; MAX_CHAIN_NODES],
@@ -5614,13 +5618,17 @@ fn vs_mask_tree(vs: &mut Nir<'_>, leaf: &[Mask], natural: bool, anchor: Option<&
 ///   ([`vs_model_tree`], the worklist model: deqp_vsuniarr_unused_mat2,
 ///   deqp_intvalvs_fv_sia6's scalar and `compare_vec4` in turn).
 ///
-/// Any other chain is poisoned: a scalar `bool == false` among the factors
-/// (its `inot` is there before the product is a select, and
-/// `bcsel(inot(a), b, c)` swaps the arms, which joins in another order:
-/// deqp_vsuarr_init_bool), a mix of the two kinds, a longer chain of
-/// products. A poisoned chain of up to three factors keeps the pairwise
-/// arms; a longer one, or one with a vector's `==`, has no reference and
-/// is refused.
+/// Any other statement chain whose factors are compares' own selects of
+/// booleans and integers and fp16 compares or products of them goes to
+/// the worklist model with every kind of leaf ([`vs_model_mixed`]: a
+/// scalar `bool == false`, whose `inot` is there before the product is a
+/// select; a vector's `==`; a mix of selects and products;
+/// deqp_intvalvs_multi_nsa27 has them all).
+///
+/// What is left is poisoned: an expression's product of mixed kinds, a
+/// factor that is neither, a chain beside a struct's matrix member. A
+/// poisoned chain of up to three factors keeps the pairwise arms; a longer
+/// one, or one with a vector's `==`, has no reference and is refused.
 fn vs_chain_step(
     vs: &mut Nir<'_>,
     m: &Module<'_>,
@@ -5753,15 +5761,31 @@ fn vs_chain_step(
         (false, _) if second_nested => Some(true),
         _ => None,
     };
-    /* a statement chain of compares of booleans with a scalar `== false`
-     * or a vector's `==` among them: the worklist model with boolean
-     * leaves ([`vs_model_bool`]) */
+    /* a statement chain no model above holds, each factor a compare's own
+     * select or a product of fp16 compares: the worklist model with every
+     * kind of leaf ([`vs_model_mixed`]) */
+    /* not beside a struct's mediump matrix member ([`member16`]): its
+     * columns are narrowed a column at a time here, where Mesa pairs the
+     * words by the block's rows (deqp_vsuniarr2_struct_nested's `mat3
+     * m3[4]`, whose chain would compile with other words) */
     let boolean = model.is_none()
         && c.stmt
         && !c.pairwise
-        && simple
-        && (c.odd || c.vector)
-        && c.leaf[..n].iter().all(|k| matches!(k, Mask::Pos(_) | Mask::Neg(_)));
+        && !vs.members16.0
+        && (0..n).all(|k| match c.leaf[k] {
+            Mask::Cmp16(..) => vs_model_ok(vs, &c.leaf[k..k + 1]),
+            Mask::Zero(_) => c.simple & (1 << k) != 0,
+            /* a boolean the model does not look into: a bool uniform's
+             * word, an integer compare, or a vector's `==` of such (a
+             * 32-bit float compare would merge with its like by `fmax` in
+             * Mesa, which this model has only at 16 bits) */
+            Mask::Pos(v) | Mask::Neg(v) => {
+                c.simple & (1 << k) != 0
+                    && (word(vs, v)
+                        || matches!(vs_alu_of(vs, v), Some((Alu::Icmp(_) | Alu::Iand | Alu::Ior | Alu::Inot, _)))
+                            && vs_bool_tree(vs, v, 0))
+            }
+        });
     let Some(natural) = model.or(boolean.then_some(false)) else {
         /* beside a vector's `==` the pairwise arms have no reference
          * either (deqp_vsuniarr2_bvec3_part's `compare_vec3` and two
@@ -5779,7 +5803,7 @@ fn vs_chain_step(
     let (leaf, anchor) = (c.leaf, c.anchor);
     let n0 = vs.n;
     let t = if boolean {
-        vs_model_bool(vs, &leaf[..n], c.vecs, &mut c.emit, &mut c.nemit)?
+        vs_model_mixed(vs, &leaf[..n], c.vecs, at, &mut c.nemit)?
     } else if modelled {
         vs_model_tree(vs, &leaf[..n])?
     } else {
@@ -6085,33 +6109,140 @@ fn vs_model_mask(vs: &mut Nir<'_>, leaves: &[Mask], c: u16) -> Result<Mask, Mali
     Ok(Mask::Pos(vs.alu(Alu::I2i32, t, u, u)?))
 }
 
-/// The condition of a statement chain of compares of booleans, as Mesa's
-/// passes leave it (super::andtree with boolean leaves). In the
-/// optimisation loop a scalar `b == true` is the word, `b == false` its
-/// `inot`, and a vector's `==` one boolean (`ball_iequal`); the model gives
-/// the `iand` / `ior` / `inot` tree of those and its order. The vector's
-/// `==` is lowered after the loop, where the walk made it ([`vs_reduce`]:
-/// its lanes' chain, or the `inot` of an `ior` when every lane is compared
-/// with false), and the runs after that leave one more rule to apply: an
-/// `iand` of two `inot`s is the `inot` of their `ior`
-/// (nir_opt_algebraic.py:1783), up the tree while both sides are negated
-/// (deqp_intvalvs_bb_struct2: one `ior` chain of the five words and a
-/// select with swapped arms). An `inot` that stays is made where its
-/// reader stands. `emit` holds the nodes made for the chain's last value,
-/// which go first: each statement's tree is another.
-fn vs_model_bool(
+/// The 32-bit boolean `v` is built of bool uniforms' words and integer
+/// compares alone (`iand`, `ior`, `inot` over them): what [`vs_reduce`]
+/// makes of a `bvecN ==` or an `ivecN ==`.
+fn vs_bool_tree(vs: &Nir<'_>, v: Val, depth: u8) -> bool {
+    let word = |v: Val| matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }));
+    if word(v) {
+        return true;
+    }
+    match vs_alu_of(vs, v) {
+        Some((Alu::Icmp(_), _)) => matches!(v, Val::Lane(n, _) if vs.nodes[n as usize].bits == 32),
+        Some((Alu::Iand | Alu::Ior, [a, b, _])) if depth < 8 => {
+            vs_bool_tree(vs, a, depth + 1) && vs_bool_tree(vs, b, depth + 1)
+        }
+        Some((Alu::Inot, [a, ..])) if depth < 8 => vs_bool_tree(vs, a, depth + 1),
+        _ => false,
+    }
+}
+
+/// What a value of [`vs_model_mixed`]'s program is while its tree is
+/// built (kept in the model's per-instruction word, [`Ev::pack`]).
+#[derive(Clone, Copy)]
+enum Ev {
+    None,
+    /// `flt(x, c)` at 16 bits, the compare (and with `true` the `fabs`)
+    /// still to make.
+    Cmp(Val, bool),
+    /// A 32-bit boolean, with `true` its `inot` still to make.
+    Bool(Val, bool),
+    /// `ieq(x, 0)` of a 32-bit word, the compare still to make.
+    Zero(Val),
+    /// A 32-bit word a zero test reads.
+    Word(Val),
+    /// A 16-bit mask.
+    M16(Val),
+}
+
+impl Ev {
+    fn pack(self) -> Result<u32, MaliError> {
+        let (kind, v, flag) = match self {
+            Ev::None => return Ok(0),
+            Ev::Cmp(v, f) => (1, v, f),
+            Ev::Bool(v, f) => (2, v, f),
+            Ev::Zero(v) => (3, v, false),
+            Ev::Word(v) => (4, v, false),
+            Ev::M16(v) => (5, v, false),
+        };
+        match v {
+            Val::Lane(n, l) => Ok(kind << 29 | u32::from(flag) << 28 | u32::from(n) << 8 | u32::from(l)),
+            _ => Err(MaliError::IntValue),
+        }
+    }
+
+    fn unpack(t: u32) -> Ev {
+        let v = Val::Lane((t >> 8) as u16, t as u8);
+        let flag = t & 1 << 28 != 0;
+        match t >> 29 {
+            1 => Ev::Cmp(v, flag),
+            2 => Ev::Bool(v, flag),
+            3 => Ev::Zero(v),
+            4 => Ev::Word(v),
+            5 => Ev::M16(v),
+            _ => Ev::None,
+        }
+    }
+}
+
+/// The condition of a statement chain no other model of [`vs_chain_step`]
+/// holds, as Mesa's passes leave it (super::andtree, the worklist model
+/// with every kind of leaf): fp16 compares and the products of them
+/// ([`vs_model_tree`]'s leaves), a bool's word, a scalar `bool == false`
+/// (its `inot`), a scalar `int == 0`, and a vector's `==`, which is one
+/// boolean to the optimisation loop (`ball_iequal`). The model gives the
+/// tree and its order: fp16 compares of one constant merge by `fmax` only
+/// where an `iand` holds two of them (deqp_intvalvs_rnd90: `iand(iand(V,
+/// flt(c2)), flt(fmax(c0, c1)))`, two `FCMP_OR`).
+///
+/// The vector's `==` is lowered after the loop, where the walk made it
+/// ([`vs_reduce`]), and the runs after that leave two rules to apply up
+/// the tree: an `iand` of two `inot`s is the `inot` of their `ior`
+/// (nir_opt_algebraic.py:1783; deqp_intvalvs_bb_struct2: one `ior` chain
+/// of the five words and a select with swapped arms), and an `iand` of two
+/// zero tests the zero test of their `umax` (:1383). An `inot` or a
+/// compare that stays is made where its reader stands.
+///
+/// `pan_nir_lower_bool_to_bitsize` gives an `iand` the size of its first
+/// source: a 16-bit compare first makes it 16 bits wide, reading the low
+/// half of a 32-bit second source (deqp_intvalvs_rnd76: `LSHIFT_AND.v2i16
+/// r0, r0^.h00, 0x0.b00, r1^`); a 32-bit first source widens a 16-bit
+/// second (`S16_TO_S32`, deqp_intvalvs_rnd90).
+///
+/// `emit` holds the nodes made for the chain's last value, which go
+/// first: each statement's tree is another.
+fn vs_model_mixed(
     vs: &mut Nir<'_>,
     leaf: &[Mask],
     vecs: u32,
-    emit: &mut [u16; MAX_BOOL_NODES],
+    slot: usize,
     nemit: &mut usize,
 ) -> Result<Mask, MaliError> {
     use super::andtree::Op;
     let u = Val::Undef;
+    let e0 = slot * MAX_BOOL_NODES;
+    if e0 + MAX_BOOL_NODES > vs.chain_emit.len() || *nemit > MAX_BOOL_NODES {
+        return Err(MaliError::Defect(Defect::IrIndex));
+    }
+    /* an fp16 compare or a product of them, down to the compares */
+    fn fp16(vs: &mut Nir<'_>, k: Mask, leaves: &mut [Mask], nl: &mut usize) -> Result<u16, MaliError> {
+        match k {
+            Mask::Cmp16(_, true, _) => {
+                let i = *nl;
+                *leaves.get_mut(i).ok_or(MaliError::IntValue)? = k;
+                *nl += 1;
+                vs.model.leaf(i as u16)
+            }
+            Mask::Cmp16(Val::Lane(r, _), false, _) => {
+                let e = vs_expr_of(vs, r).ok_or(MaliError::IntValue)?;
+                let mut ids = [0u16; 4];
+                for j in 0..usize::from(e.n) {
+                    ids[j] = fp16(vs, e.leaf[j], leaves, nl)?;
+                }
+                let mut v = ids[0];
+                for &f in &ids[1..usize::from(e.n)] {
+                    v = vs.model.fmul(v, f)?;
+                }
+                Ok(v)
+            }
+            _ => Err(MaliError::IntValue),
+        }
+    }
     /* the last value's nodes, when nothing else reads them */
-    let old = &emit[..*nemit];
-    if !old.iter().any(|&id| vs.uses(id).any(|(r, _)| !old.contains(&r))) {
-        for &id in old {
+    let old = |vs: &Nir<'_>, id: u16| vs.chain_emit[e0..e0 + *nemit].contains(&id);
+    if !(0..*nemit).any(|k| vs.uses(vs.chain_emit[e0 + k]).any(|(r, _)| !old(vs, r))) {
+        for k in 0..*nemit {
+            let id = vs.chain_emit[e0 + k];
             if let Some(at) = vs.order[..vs.len].iter().position(|&x| x == id) {
                 vs.order.copy_within(at + 1..vs.len, at);
                 vs.len -= 1;
@@ -6119,40 +6250,77 @@ fn vs_model_bool(
         }
     }
     *nemit = 0;
+    let c = leaf.iter().find_map(|k| match *k {
+        Mask::Cmp16(_, _, c) => Some(c),
+        _ => None,
+    });
+    let mut leaves = [Mask::Pos(Val::Undef); MAX_MODEL_LEAVES];
+    let mut nl = 0usize;
     vs.model.clear();
     let mut v = vs.model.one();
     for (k, &m) in leaf.iter().enumerate() {
-        let neg = matches!(m, Mask::Neg(_)) && vecs & (1 << k) == 0;
-        let e = vs.model.bool_leaf(k as u16, neg)?;
+        let vector = vecs & (1 << k) != 0;
+        let e = match m {
+            Mask::Cmp16(_, _, d) if Some(d) == c => fp16(vs, m, &mut leaves, &mut nl)?,
+            Mask::Cmp16(..) => return Err(MaliError::IntValue),
+            Mask::Zero(_) if !vector => vs.model.zero_leaf(k as u16)?,
+            Mask::Neg(_) if !vector => vs.model.bool_leaf(k as u16, true)?,
+            Mask::Zero(_) | Mask::Neg(_) | Mask::Pos(_) => vs.model.bool_leaf(k as u16, false)?,
+        };
         v = vs.model.fmul(v, e)?;
     }
     vs.model.out(v)?;
     let root = vs.model.solve_bool()?;
-    let mut prog = [(0u16, Op::Out, [0u16; 3]); 2 * MAX_BOOL_NODES];
-    let mut np = 0;
-    for (id, i) in vs.model.program() {
-        *prog.get_mut(np).ok_or(MaliError::IntValue)? = (id, i.op, i.src);
-        np += 1;
-    }
-    /* a value: its node and lane, and whether its `inot` is still to make */
-    let enc = |v: Val, neg: bool| match v {
-        Val::Lane(n, l) => Ok(u32::from(n) << 8 | u32::from(l) | u32::from(neg) << 31),
-        _ => Err(MaliError::IntValue),
-    };
-    let dec = |t: u32| (Val::Lane((t >> 8) as u16, t as u8), t >> 31 != 0);
-    /* a node after `floor` and after what it reads */
-    let mut made = |vs: &mut Nir<'_>, op: Alu, a: Val, b: Val, floor: &mut Option<u16>| -> Result<Val, MaliError> {
-        let nd = NirNode { kind: Kind::Alu(op), src: [a, b, u], bits: 32, width: 1 };
-        let at = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&x| x == id);
-        if let Some(n) = vs.order[..vs.len].iter().copied().find(|&o| vs.nodes[o as usize] == nd) {
-            if floor.and_then(|f| at(vs, f)) < at(vs, n) {
-                *floor = Some(n);
+    /* which values are negated, and which of those have a reader that
+     * takes the `inot` itself (bit 0, bit 1): Mesa's `inot` stands where
+     * the model has it, before the compare of the reader's other side,
+     * which `nir_opt_move` puts last (deqp_vsuniarr3_r99: `LSHIFT_OR.i32
+     * r1, 0x0, 0x0.b00, u5.w1.not`, then the `FCMP_OR.v2f16`, then their
+     * `LSHIFT_AND.v2i16`) */
+    let mut k = 0;
+    while let Some((id, ins)) = vs.model.at(k) {
+        k += 1;
+        let neg = |vs: &Nir<'_>, s: u16| vs.model.tag.get(usize::from(s)).is_some_and(|t| t & 1 != 0);
+        let t = match ins.op {
+            Op::BoolLeaf => {
+                let j = usize::from(ins.src[0]);
+                u32::from(vecs & (1 << j) != 0 && matches!(leaf.get(j), Some(Mask::Neg(_))))
             }
-            return Ok(Val::Lane(n, 0));
+            Op::Inot => u32::from(!neg(vs, ins.src[0])),
+            Op::Iand | Op::Ior => {
+                let both = neg(vs, ins.src[0]) && neg(vs, ins.src[1]);
+                if !both {
+                    for s in &ins.src[..2] {
+                        if let Some(t) = vs.model.tag.get_mut(usize::from(*s)) {
+                            *t |= 2;
+                        }
+                    }
+                }
+                u32::from(both)
+            }
+            _ => 0,
+        };
+        vs.model.tag[usize::from(id)] = t;
+    }
+    let at = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&x| x == id);
+    /* a node after `floor` and after what it reads; one that stands
+     * unread from an earlier statement's tree is made again */
+    let mut made = |vs: &mut Nir<'_>, nd: NirNode, floor: &mut Option<u16>| -> Result<Val, MaliError> {
+        if let Some(n) = vs.order[..vs.len].iter().copied().find(|&o| vs.nodes[o as usize] == nd) {
+            if vs.uses(n).next().is_some() || floor.and_then(|f| at(vs, f)) < at(vs, n) {
+                if floor.and_then(|f| at(vs, f)) < at(vs, n) {
+                    *floor = Some(n);
+                }
+                return Ok(Val::Lane(n, 0));
+            }
+            if let Some(p) = at(vs, n) {
+                vs.order.copy_within(p + 1..vs.len, p);
+                vs.len -= 1;
+            }
         }
         let mut last = floor.and_then(|f| at(vs, f));
-        for s in [a, b] {
-            if let Val::Lane(id, _) = s {
+        for s in nd.src {
+            if let Val::Lane(id, _) | Val::Pair(id, _) = s {
                 last = last.max(at(vs, id));
             }
         }
@@ -6160,53 +6328,128 @@ fn vs_model_bool(
             Some(p) if p + 1 < vs.len => vs.insert_before(p + 1, nd)?,
             _ => vs.push_node(nd)?,
         };
-        *emit.get_mut(*nemit).ok_or(MaliError::IntValue)? = n;
+        if *nemit == MAX_BOOL_NODES {
+            return Err(MaliError::IntValue);
+        }
+        vs.chain_emit[e0 + *nemit] = n;
         *nemit += 1;
         *floor = Some(n);
         Ok(Val::Lane(n, 0))
     };
+    let n32 = |op: Alu, a: Val, b: Val| NirNode { kind: Kind::Alu(op), src: [a, b, Val::Undef], bits: 32, width: 1 };
+    let n16 = |op: Alu, a: Val, b: Val| NirNode { kind: Kind::Alu(op), src: [a, b, Val::Undef], bits: 16, width: 1 };
+    let half = Val::Const(u32::from(c.unwrap_or(0)) * 0x1_0001);
     let mut floor: Option<u16> = None;
-    for &(id, op, src) in &prog[..np] {
-        let t = match op {
+    let mut k = 0;
+    while let Some((id, ins)) = vs.model.at(k) {
+        k += 1;
+        let (op, src) = (ins.op, ins.src);
+        let inot_here = vs.model.tag[usize::from(id)] & 3 == 3;
+        let of = |vs: &Nir<'_>, s: u16| Ev::unpack(vs.model.tag.get(usize::from(s)).copied().unwrap_or(0));
+        let e = match op {
+            Op::Leaf => {
+                let Some(&Mask::Cmp16(x, ..)) = leaves.get(usize::from(src[0])) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                floor = lane_node(x).or(floor);
+                Ev::Cmp(x, true)
+            }
+            Op::Flt => of(vs, src[0]),
+            Op::Fmax => {
+                let (Ev::Cmp(a, al), Ev::Cmp(b, bl), Some(c)) = (of(vs, src[0]), of(vs, src[1]), c) else {
+                    return Err(MaliError::IntValue);
+                };
+                let Mask::Cmp16(m @ Val::Lane(n, _), ..) =
+                    vs_mask_join(vs, Mask::Cmp16(a, al, c), Mask::Cmp16(b, bl, c), floor)?
+                else {
+                    return Err(MaliError::IntValue);
+                };
+                floor = Some(n);
+                Ev::Cmp(m, false)
+            }
             Op::BoolLeaf => {
-                let k = usize::from(src[0]);
-                let vector = vecs & (1 << k) != 0;
-                let (v, neg) = match leaf.get(k) {
-                    Some(&Mask::Pos(v)) => (v, false),
-                    Some(&Mask::Neg(v)) => (v, vector),
+                let j = usize::from(src[0]);
+                let vector = vecs & (1 << j) != 0;
+                let (e, v) = match leaf.get(j) {
+                    Some(&Mask::Pos(v)) => (Ev::Bool(v, false), v),
+                    Some(&Mask::Neg(v)) => (Ev::Bool(v, vector), v),
+                    Some(&Mask::Zero(v)) if vector => (Ev::Zero(v), v),
+                    Some(&Mask::Zero(v)) => (Ev::Word(v), v),
                     _ => return Err(MaliError::IntValue),
                 };
                 /* the vector's own nodes stand at its statement */
                 if let (true, Val::Lane(n, _)) = (vector, v) {
                     floor = Some(n);
                 }
-                enc(v, neg)?
+                e
             }
-            Op::Inot => {
-                let (v, neg) = dec(vs.model.tag[usize::from(src[0])]);
-                enc(v, !neg)?
-            }
+            Op::Ieq0 => match of(vs, src[0]) {
+                Ev::Word(x) => Ev::Zero(x),
+                _ => return Err(MaliError::IntValue),
+            },
+            Op::Umax => match (of(vs, src[0]), of(vs, src[1])) {
+                (Ev::Word(a), Ev::Word(b)) => Ev::Word(made(vs, n32(Alu::Umax, a, b), &mut floor)?),
+                _ => return Err(MaliError::IntValue),
+            },
+            Op::Inot => match of(vs, src[0]) {
+                Ev::Bool(v, neg) => Ev::Bool(v, !neg),
+                _ => return Err(MaliError::IntValue),
+            },
             Op::Iand | Op::Ior => {
-                let (a, an) = dec(vs.model.tag[usize::from(src[0])]);
-                let (b, bn) = dec(vs.model.tag[usize::from(src[1])]);
                 let and = op == Op::Iand;
-                if an && bn {
-                    let o = made(vs, if and { Alu::Ior } else { Alu::Iand }, a, b, &mut floor)?;
-                    enc(o, true)?
-                } else {
-                    let a = if an { made(vs, Alu::Inot, a, u, &mut floor)? } else { a };
-                    let b = if bn { made(vs, Alu::Inot, b, u, &mut floor)? } else { b };
-                    let o = made(vs, if and { Alu::Iand } else { Alu::Ior }, a, b, &mut floor)?;
-                    enc(o, false)?
+                match (of(vs, src[0]), of(vs, src[1])) {
+                    (Ev::Bool(a, true), Ev::Bool(b, true)) => {
+                        Ev::Bool(made(vs, n32(if and { Alu::Ior } else { Alu::Iand }, a, b), &mut floor)?, true)
+                    }
+                    (Ev::Zero(a), Ev::Zero(b)) if and => Ev::Zero(made(vs, n32(Alu::Umax, a, b), &mut floor)?),
+                    (a, b) => {
+                        /* each side as a mask: its value and its width */
+                        let mut side =
+                            |vs: &mut Nir<'_>, e: Ev, floor: &mut Option<u16>| -> Result<(Val, u8), MaliError> {
+                                Ok(match e {
+                                    Ev::Cmp(x, leaf) => {
+                                        let x = if leaf { made(vs, n16(Alu::Fabs, x, u), floor)? } else { x };
+                                        (made(vs, n16(Alu::Fcmp(Cmpf::Lt), x, half), floor)?, 16)
+                                    }
+                                    Ev::Bool(v, true) => (made(vs, n32(Alu::Inot, v, u), floor)?, 32),
+                                    Ev::Bool(v, false) => (v, 32),
+                                    Ev::Zero(x) => (made(vs, n32(Alu::Icmp(Cmpf::Eq), x, Val::Const(0)), floor)?, 32),
+                                    Ev::M16(v) => (v, 16),
+                                    Ev::Word(_) | Ev::None => return Err(MaliError::IntValue),
+                                })
+                            };
+                        let (a, ab) = side(vs, a, &mut floor)?;
+                        let (b, bb) = side(vs, b, &mut floor)?;
+                        let alu = if and { Alu::Iand } else { Alu::Ior };
+                        if ab == 16 {
+                            Ev::M16(made(vs, n16(alu, a, b), &mut floor)?)
+                        } else {
+                            let b = if bb == 16 { made(vs, n32(Alu::I2i32, b, u), &mut floor)? } else { b };
+                            Ev::Bool(made(vs, n32(alu, a, b), &mut floor)?, false)
+                        }
+                    }
                 }
             }
-            Op::B2f | Op::Out => continue,
+            Op::B2f | Op::Out => {
+                vs.model.tag[usize::from(id)] = 0;
+                continue;
+            }
             _ => return Err(MaliError::IntValue),
         };
-        vs.model.tag[usize::from(id)] = t;
+        let e = match e {
+            Ev::Bool(v, true) if inot_here => Ev::Bool(made(vs, n32(Alu::Inot, v, u), &mut floor)?, false),
+            e => e,
+        };
+        vs.model.tag[usize::from(id)] = e.pack()?;
     }
-    let (v, neg) = dec(vs.model.tag[usize::from(root)]);
-    Ok(if neg { Mask::Neg(v) } else { Mask::Pos(v) })
+    match (Ev::unpack(vs.model.tag[usize::from(root)]), c) {
+        (Ev::Cmp(x, leaf), Some(c)) => Ok(Mask::Cmp16(x, leaf, c)),
+        (Ev::Bool(v, true), _) => Ok(Mask::Neg(v)),
+        (Ev::Bool(v, false), _) => Ok(Mask::Pos(v)),
+        (Ev::Zero(x), _) => Ok(Mask::Zero(x)),
+        (Ev::M16(v), _) => Ok(Mask::Pos(made(vs, n32(Alu::I2i32, v, u), &mut floor)?)),
+        _ => Err(MaliError::IntValue),
+    }
 }
 
 /// The node a lane `v` is of.

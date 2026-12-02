@@ -31,10 +31,22 @@
 mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
-/// `deqp_intvalvs_` prefix: IVS1's struct-member float chains and IVS2's
-/// chains of bool and bvec4 compares.
-const LOWERED: &[&str] =
-    &["bb_ais8", "bb_nsa9", "bb_sia6_fff", "bb_sia6_tff", "bb_struct2", "fv_ais8", "fv_nsa9", "fv_sia6"];
+/// `deqp_intvalvs_` prefix: IVS1's struct-member float chains, IVS2's
+/// chains of bool and bvec4 compares and IVS3's chains of mixed kinds.
+const LOWERED: &[&str] = &[
+    "bb_ais8",
+    "bb_nsa9",
+    "bb_sia6_fff",
+    "bb_sia6_tff",
+    "bb_struct2",
+    "fv_ais8",
+    "fv_nsa9",
+    "fv_sia6",
+    "multi_basic",
+    "multi_nsa27",
+    "rnd64",
+    "rnd76",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -43,14 +55,10 @@ const DIFFERS: &[&str] = &[];
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
 const REFUSED: &[(&str, &str)] = &[
-    ("multi_basic", TEXT_INT),
-    ("multi_nsa27", TEXT_INT),
-    ("rnd64", TEXT_INT),
-    ("rnd71", TEXT_INT),
+    ("rnd71", TEXT_LANE),
     ("rnd75", TEXT_LANE),
-    ("rnd76", TEXT_INT),
     ("rnd82", TEXT_INT),
-    ("rnd90", TEXT_INT),
+    ("rnd90", TEXT_LANE),
     ("rnd94", TEXT_INT),
     ("tex_ais8", TEXT_INT),
     ("tex_nsa9", TEXT_INT),
@@ -59,8 +67,9 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 
-/// The vertex shader compiles (rnd75: to Mesa's words since IVS1) and the
-/// pair stops at the fragment shader's own chain.
+/// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
+/// IVS3: to Mesa's words, compared with a pass-through fragment shader)
+/// and the pair stops at the fragment shader's own chain.
 const TEXT_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
@@ -153,7 +162,6 @@ fn fv_sia6() {
 /// `compare_ivec3`, `compare_mat3`, `compare_bvec2` of four plain uniforms
 /// (MV).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn multi_basic() {
     mali_ref::assert_matches("deqp_intvalvs_multi_basic");
 }
@@ -162,7 +170,6 @@ fn multi_basic() {
 /// nested struct uniforms of float, int and bool leaves: 27 compares in one
 /// statement chain (first refused as MX at its fourth).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn multi_nsa27() {
     mali_ref::assert_matches("deqp_intvalvs_multi_nsa27");
 }
@@ -170,7 +177,6 @@ fn multi_nsa27() {
 /// `uniform_api.random.64`: a struct of `ivec2`, `ivec4`, a nested `vec2`
 /// array, `ivec3[]` and `bvec2` (MV, no scalar bool).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd64() {
     mali_ref::assert_matches("deqp_intvalvs_rnd64");
 }
@@ -195,7 +201,6 @@ fn rnd75() {
 /// `compare_ivec2`, `compare_mat2`, expected values all zero (MV: `umax`, 16-
 /// and 32-bit masks in one chain).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd76() {
     mali_ref::assert_matches("deqp_intvalvs_rnd76");
 }
