@@ -198,8 +198,8 @@ pub(crate) const COLOR_BUFFER_FLOAT_EXTENSION: bool =
 /// GL_OES_texture_npot and the depth-texture pair.
 const ES2_ONLY_NAMES: usize = 3;
 /// `GL_ALIASED_LINE_WIDTH_RANGE`: the Vivante part's profile
-/// (`vivante::profile::ACTIVE`: [1.0, 16.0] on the i.MX8MP, [1.0, 1.0] with
-/// `vivante-st`), [1.0, 16.0] elsewhere.
+/// (`vivante::profile::ACTIVE`: [1.0, 16.0] on the i.MX8MP and, measured,
+/// with `vivante-st`), [1.0, 16.0] elsewhere.
 #[cfg(feature = "gpu-vivante")]
 pub(crate) const ALIASED_LINE_WIDTH_RANGE: [f32; 2] = crate::vivante::backend::LINE_WIDTH_RANGE;
 #[cfg(not(feature = "gpu-vivante"))]
@@ -2777,6 +2777,20 @@ mod tests {
         assert_eq!(gl.ctx().line_width, 2.5);
     }
 
+    /// GL ES 2.0 6.1.2 (dEQP-GLES2 state_query.floats.line_width_*): the
+    /// width is returned as set, also above ALIASED_LINE_WIDTH_RANGE; the
+    /// back end clamps it where it programs the width
+    /// (`vivante::backend::programmed_line_width`).
+    #[test]
+    fn line_width_above_the_range_reads_back_as_set() {
+        let gl = TestGl::new(8, 8);
+        // SAFETY: plain GL calls.
+        unsafe { glLineWidth(40.0) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(getf(GL_LINE_WIDTH)[0], 40.0);
+        const { assert!(ALIASED_LINE_WIDTH_RANGE[1] < 40.0) };
+    }
+
     #[test]
     fn float_state_rounds_to_nearest_in_get_integerv() {
         let gl = TestGl::new(8, 8);
@@ -2826,8 +2840,8 @@ mod tests {
             511.0
         };
         assert_eq!(ps[..2], [1.0, want]);
-        /* the STM32MP257F's row (`vivante-st`) draws width 1 only (Q11) */
-        let lines = if cfg!(feature = "vivante-st") { [1, 1] } else { [1, 16] };
+        /* the STM32MP257F's row (`vivante-st`) draws 1..16 too (Q11) */
+        let lines = [1, 16];
         assert_eq!(geti(GL_ALIASED_LINE_WIDTH_RANGE)[..2], lines);
         assert_eq!(lw[..2], [lines[0] as f32, lines[1] as f32]);
         assert_eq!(gl.error(), GL_NO_ERROR);
