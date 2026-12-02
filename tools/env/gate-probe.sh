@@ -17,6 +17,12 @@
 # rustc processes, rows check.sh is running. A row is running when
 # build/check/tests-<pid>/rows/<n>.out exists and <n>.done does not (check.sh
 # creates n.out when the row's command starts; run_row's last act is n.done).
+# gate-cache-trim.sh runs beside the sampler (GATE_CACHE_TRIM_MB, default 3072,
+# 0 = off and not started): above that much Cached it syncs and drops the clean
+# file cache (echo 1 > drop_caches; dirty pages are written first, so no data
+# is lost) and logs a line in <dir>/cache-trim.log. The trim shows in
+# samples.tsv as memavail_kb jumping up between two samples, and the summary
+# counts the trims.
 # GATE_PROBE_INTERVAL (seconds, default 30) and GATE_PROBE_ROWS (the rows
 # directory glob, default build/check/tests-*/rows) are for the self-test.
 set -u
@@ -122,6 +128,11 @@ summary() {
       printf "min MemAvailable %d MiB, max swap used %d MiB\n", mn / 1024, sw / 1024
       printf "rows at once: mean %.2f; rustc: mean %.2f\n", rows/n, ru/n
     }' "$f"
+  if [ -e "$1/cache-trim.log" ]; then
+    printf 'cache trims: %d' "$(grep -c "$(printf '\ttrim\t')" "$1/cache-trim.log")"
+    grep -q "$(printf '\tno-op\t')" "$1/cache-trim.log" && printf ' (drop_caches not writable: no-op)'
+    echo
+  fi
 }
 
 cmd=${1:-}
@@ -134,6 +145,10 @@ case "$cmd" in
     printf '%s\n' "$header" > "$dir/samples.tsv"
     # A session of its own, so the step that starts it can end.
     setsid bash "$0" _loop "$dir" > /dev/null 2>&1 < /dev/null &
+    if [ "${GATE_CACHE_TRIM_MB:-3072}" != 0 ]; then
+      setsid bash "$(dirname "$0")/gate-cache-trim.sh" run "$dir" > /dev/null 2>&1 < /dev/null &
+      echo $! > "$dir/trim.pid"
+    fi
     echo "gate-probe: facts in $dir/facts.txt, sampling every ${interval}s into $dir/samples.tsv"
     ;;
   _loop)
@@ -146,6 +161,11 @@ case "$cmd" in
       pid=$(cat "$dir/pid")
       case "$pid" in ''|*[!0-9]*) ;; *) pkill -TERM -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null ;; esac
       rm -f "$dir/pid"
+    fi
+    if [ -s "$dir/trim.pid" ]; then
+      tpid=$(cat "$dir/trim.pid")
+      case "$tpid" in ''|*[!0-9]*) ;; *) pkill -TERM -P "$tpid" 2>/dev/null; kill "$tpid" 2>/dev/null ;; esac
+      rm -f "$dir/trim.pid"
     fi
     summary "$dir" | tee "$dir/summary.txt"
     ;;
