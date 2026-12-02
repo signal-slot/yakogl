@@ -72,33 +72,46 @@
 //!   everything `glue71`, `fill71` and their modules refuse;
 //! * what the texture path does not sample (texglue71's 3D and 2D array
 //!   textures, table71tex's own; docs/notes/v3d71-refusals.md section 10);
-//! * a depth/stencil the framebuffer keeps between jobs: the table keeps it
-//!   in the tile buffer only (`glue71::DsPlace` at address 0), so a draw
-//!   that reads what an earlier job left is zskeep71's refusal, the 4.2
-//!   table's string (`src/v3d/backend.rs`, `fn record`).
+//! * a read of depth/stencil an earlier job wrote on a target the table
+//!   keeps no buffer for (every [`ZS_BUFS`] slot taken, or no memory: the
+//!   planes then live in the tile buffer only, `glue71::DsPlace` at address
+//!   0): zskeep71's refusal, the 4.2 table's string (`src/v3d/backend.rs`,
+//!   `fn record`).
+//!
+//! # Depth and stencil kept between jobs
+//!
+//! Each `GlesDraw::ds_id` gets a D24S8 buffer of its own on its first draw
+//! with depth/stencil (`rec::ds_place`, the 4.2 table's `zs_buf` without its
+//! lending and reclaiming): UIF without XOR, one level, at a 4 KiB boundary,
+//! the size of the depth/stencil attachment (`ds_w` x `ds_h`, else the
+//! target's), again at a new size when the id comes back resized (the queue
+//! submitted and the job in flight waited for first; the new one holds
+//! nothing). glue71 moves D24, S8 and D24S8 through it; zskeep71 decides per
+//! job what is loaded and stored (`Combined`), so a job that writes stencil
+//! stores it and the next job that tests it loads it. The buffers live until
+//! shutdown.
 //!
 //! # gl_test's six cases (P9; tests/v3d71_table_cases.rs runs them)
 //!
 //! * 5 (scissor), 58 (clear with scissor), 66 (clear not bounded by the
 //!   viewport), 102 (clear under a partial colour mask): recorded whole. The
 //!   scissored and the masked clears are clear quads.
-//! * 59 (clear with write masks): **refused by name**, as on the 4.2 table
-//!   without a kept buffer. Its colour and depth parts and the stencil clear
-//!   through the 0x0f mask (a quad with REPLACE through the mask) are
-//!   recorded; the last draw tests stencil the job before the `glFinish`
-//!   wrote, the window's stencil was in the tile buffer only, and zskeep71
-//!   still refuses that read: "the draw reads stencil an earlier job wrote,
-//!   and the target has no depth/stencil buffer to keep it in". The GL core
-//!   gets -ENOTSUP (`GL_INVALID_OPERATION`) and the log line names it.
-//! * 67 (FBO limits): **refused by the same name**, at its last frame (8):
-//!   the `GL_STENCIL_INDEX8` framebuffer's stencil box is read across a
-//!   `glFinish`. Frames 1 to 7 are recorded, the GL_RGB frame among them: the
-//!   refusal "a colour format with fewer than 8 alpha bits" the Pi 4's first
-//!   run met is no longer in the shared `state.rs` (tests/v3d71_refuse67.rs),
-//!   so nothing produces it on either table.
+//! * 59 (clear with write masks): recorded, four jobs. Its colour and depth
+//!   parts and the stencil clear through the 0x0f mask (a quad with REPLACE
+//!   through the mask) are three; the last draw tests the stencil the third
+//!   stored into the window's kept buffer, and loads it.
+//! * 67 (FBO limits): recorded, nine jobs. Frame 8's stencil box is stored
+//!   into the `GL_STENCIL_INDEX8` framebuffer's kept buffer before the
+//!   `glFinish` and loaded after it. The GL_RGB frame is drawn: the refusal
+//!   "a colour format with fewer than 8 alpha bits" the Pi 4's first run met
+//!   is no longer in the shared `state.rs` (tests/v3d71_refuse67.rs), so
+//!   nothing produces it on either table.
 //!
-//! Both refusals end when the table keeps a D24S8 buffer per `ds_id`
-//! (docs/notes/v3d71-table71.md section 2.1); that is not in this cut.
+//! Both were refused by zskeep71's read-lost stencil name ("the draw reads
+//! stencil an earlier job wrote, and the target has no depth/stencil buffer
+//! to keep it in") while the table kept depth/stencil in the tile buffer
+//! only (tests/v3d71_case59_67_refusal.rs pins that they are not any more,
+//! tests/v3d71_case59_draws.rs their PASS and job counts).
 //!
 //! # The product build
 //!
@@ -217,6 +230,13 @@ pub const REF_POOLS: &str = "the draw's uniforms do not fit the 7.1 table's pool
 pub const REF_NO_TEXTURES: &str =
     "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)";
 
+/// The depth/stencil buffers kept between jobs: one per `GlesDraw::ds_id`,
+/// as the 4.2 table keeps them (`ZsBuf`, src/v3d/backend.rs), each a D24S8
+/// image allocated on the id's first draw. An id that finds no free slot,
+/// or no memory, keeps its planes in the tile buffer as before (zskeep71's
+/// `TileOnly`, whose read across a kick is the named read-lost refusal).
+pub const ZS_BUFS: usize = 16;
+
 static INITED: AtomicBool = AtomicBool::new(false);
 /// The draws refused since init (the 4.2 table's `refused`).
 static REFUSED: AtomicU32 = AtomicU32::new(0);
@@ -246,7 +266,7 @@ mod rec {
     use super::{
         BCL_BYTES_PER_DRAW, BCL_FIXED, DATA_BYTES, DEFAULT_DRAWS_PER_JOB, IND_BYTES_PER_DRAW, IND_FIXED, INITED,
         LIST_POOL, QUAD_BYTES, QUEUE_CAP, RCL_BYTES, RECS_BYTES, REFUSAL_PREFIX, REFUSED, REF_CLEAR_PROGRAM, REF_POOLS,
-        STREAM_POOL, WORD_POOL,
+        STREAM_POOL, WORD_POOL, ZS_BUFS,
     };
     use crate::backend::GlesDraw;
     use crate::osal::{
@@ -259,7 +279,7 @@ mod rec {
     use crate::v3d::backend::{CLEAR_FS, CLEAR_VS};
     use crate::v3d::kick::{V3dKick, V3D_KICK_MAGIC};
     use crate::v3d::zskeep71::Known71;
-    use crate::v3d::{attr71, fill71, glue71, record71, state, uniform71};
+    use crate::v3d::{attr71, ffi71, fill71, glue71, record71, state, uniform71};
 
     pub use tex::{generate_mipmap, return_mipmap_chain, texture_released};
     #[cfg(feature = "host-test")]
@@ -414,6 +434,32 @@ mod rec {
         jobs: usize,
     }
 
+    /// One kept depth/stencil buffer: a D24S8 image (glue71 picks D24S8,
+    /// D24 or S8 moved through it, all four bytes a pixel), UIF without
+    /// XOR, as the 4.2 table lays out its own (only the TLB reads it).
+    #[derive(Clone, Copy)]
+    struct ZsBuf71 {
+        id: u32,
+        w: u32,
+        h: u32,
+        mem: OsalGpuMem,
+        place: glue71::DsPlace,
+    }
+
+    impl ZsBuf71 {
+        const NONE: ZsBuf71 = ZsBuf71 {
+            id: 0,
+            w: 0,
+            h: 0,
+            mem: OsalGpuMem::ZERO,
+            place: glue71::DsPlace { gl_format: None, address: 0, memory_format: 0, height_in_ub: 0 },
+        };
+
+        fn live(&self) -> bool {
+            self.place.address != 0
+        }
+    }
+
     #[derive(Clone, Copy)]
     struct InFlight {
         kick: u32,
@@ -454,6 +500,8 @@ mod rec {
         /// What each depth/stencil identity holds: the first `nds`.
         ds: [(u32, Known71, Known71); HISTORY],
         nds: usize,
+        /// The depth/stencil buffers kept between jobs ([`ZsBuf71`]).
+        zs: [ZsBuf71; ZS_BUFS],
         /// The refusals logged in `log_epoch`: the first `nlogged`.
         logged: [FixedReason71; LOGGED],
         nlogged: usize,
@@ -486,6 +534,7 @@ mod rec {
             nstored: 0,
             ds: [(0, Known71::Untouched, Known71::Untouched); HISTORY],
             nds: 0,
+            zs: [ZsBuf71::NONE; ZS_BUFS],
             logged: [FixedReason71::empty(); LOGGED],
             nlogged: 0,
             log_epoch: 0,
@@ -650,9 +699,17 @@ mod rec {
             osal::gpu_free(&mut b.code);
         }
         g.tex.free_all();
+        for b in g.zs.iter_mut().filter(|b| b.live()) {
+            osal::gpu_free(&mut b.mem);
+            *b = ZsBuf71::NONE;
+        }
+        /* an arena never allocated (init stopped early, or one made on the
+         * first job) is size 0: freeing it would be the OSAL's refused free */
         for mem in [&mut g.bcl, &mut g.rcl, &mut g.ind, &mut g.data, &mut g.tile_alloc, &mut g.tile_state, &mut g.recs]
         {
-            osal::gpu_free(mem);
+            if mem.size != 0 {
+                osal::gpu_free(mem);
+            }
         }
     }
 
@@ -841,6 +898,95 @@ mod rec {
                 None => {}
             }
         }
+    }
+
+    /// Set depth/stencil identity `id`'s history. A kept buffer's id is
+    /// always in the list: when it is full, an id with no kept buffer gives
+    /// its place (unknown again, it is answered as written and not kept,
+    /// the answer that refuses a read: what it was at most).
+    fn set_history(g: &mut State, id: u32, z: Known71, s: Known71) {
+        let at = match g.ds[..g.nds].iter().position(|e| e.0 == id) {
+            Some(i) => i,
+            None if g.nds < HISTORY => {
+                g.nds += 1;
+                g.nds - 1
+            }
+            None => {
+                let zs = &g.zs;
+                match g.ds.iter().position(|e| !zs.iter().any(|b| b.live() && b.id == e.0)) {
+                    Some(i) => i,
+                    /* ZS_BUFS < HISTORY: never */
+                    None => return,
+                }
+            }
+        };
+        g.ds[at] = (id, z, s);
+    }
+
+    /// The D24S8 image of a `w` x `h` kept buffer, UIF without XOR: the
+    /// bytes and the height in UIF blocks (`Height in UB or Stride`). Mesa
+    /// pads the width to four UIF blocks (32 pixels) and the height to one
+    /// (8 rows, two utiles of 4 at 4 bytes a pixel; v3d_setup_slices), and
+    /// its 64x64 zsbuf is UIF (No XOR) with a height of 8
+    /// (tools/v3d/pi5/gl_writemask.clif). The page-cache padding Mesa adds
+    /// for its XOR layout is left out, as the 4.2 table leaves it out.
+    fn zs_layout(w: u32, h: u32) -> Option<(usize, u32)> {
+        let pw = w.checked_next_multiple_of(32)?;
+        let ph = h.checked_next_multiple_of(8)?;
+        let bytes = (pw as usize).checked_mul(ph as usize)?.checked_mul(4)?;
+        Some((bytes, ph / 8))
+    }
+
+    /// Where the table keeps `d`'s depth/stencil (`d.ds_persist`): the kept
+    /// buffer of `d.ds_id`, allocated on its first use and again when the
+    /// id comes back at another size (its contents then undefined, ES 2.0
+    /// 4.4.3: new storage), or the tile buffer only
+    /// (`DsPlace::default()`) when no slot is free or there is no memory.
+    fn ds_place(g: &mut State, s: &mut Store, d: &GlesDraw) -> Result<glue71::DsPlace, Fail> {
+        let (w, h) = if d.ds_w != 0 && d.ds_h != 0 { (d.ds_w, d.ds_h) } else { (d.target_w, d.target_h) };
+        let id = d.ds_id;
+        if let Some(i) = g.zs.iter().position(|b| b.live() && b.id == id) {
+            if (g.zs[i].w, g.zs[i].h) == (w, h) {
+                return Ok(g.zs[i].place);
+            }
+            /* resized under the same id: the queue and the job in flight
+             * may name the old buffer */
+            flush_for_draw(g, s)?;
+            g.open = None;
+            let rc = wait_in_flight(g);
+            if rc < 0 {
+                return Err(Fail::Lost(rc));
+            }
+            osal::gpu_free(&mut g.zs[i].mem);
+            g.zs[i] = ZsBuf71::NONE;
+            set_history(g, id, Known71::Untouched, Known71::Untouched);
+        }
+        let Some(i) = g.zs.iter().position(|b| !b.live()) else {
+            return Ok(glue71::DsPlace::default());
+        };
+        let Some((bytes, height_in_ub)) = zs_layout(w, h) else {
+            return Ok(glue71::DsPlace::default());
+        };
+        /* the image at a 4 KiB boundary, as a Mesa BO */
+        let mut mem = OsalGpuMem::ZERO;
+        if !alloc(&mut mem, bytes + 4096) {
+            glog_once!("yakogl/v3d71: no GPU memory for a depth/stencil buffer: kept in the tile buffer only");
+            return Ok(glue71::DsPlace::default());
+        }
+        let Some(address) = gpu32(mem.gpu.next_multiple_of(4096)) else {
+            osal::gpu_free(&mut mem);
+            return Ok(glue71::DsPlace::default());
+        };
+        let place = glue71::DsPlace {
+            gl_format: None,
+            address,
+            memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
+            height_in_ub,
+        };
+        g.zs[i] = ZsBuf71 { id, w, h, mem, place };
+        /* a new buffer holds nothing GL defines */
+        set_history(g, id, Known71::Untouched, Known71::Untouched);
+        Ok(place)
     }
 
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
@@ -1761,8 +1907,12 @@ mod rec {
         if let Some(r) = glue71::refusal(&probe) {
             return Err(r.into());
         }
-        /* depth/stencil stays in the tile buffer in this cut */
-        let frame = glue71::frame(d, glue71::DsPlace::default())?;
+        /* depth/stencil is kept in a buffer of its own between jobs
+         * (`ds_place`), so a later job loads what an earlier one stored */
+        let mut frame = glue71::frame(d, glue71::DsPlace::default())?;
+        if frame.ds.is_some() {
+            frame = glue71::frame(d, ds_place(g, s, d)?)?;
+        }
         let ds_id = if frame.ds.is_some() { d.ds_id } else { 0 };
         if g.open.as_ref().is_some_and(|o| o.frame != frame || o.ds_id != ds_id) {
             flush_for_draw(g, s)?;

@@ -13,7 +13,7 @@
 //! ```
 //!
 //! The cases' GL calls and the comparison with Mesa are
-//! tests/v3d71_table_cases.rs's (`recorded`, `refused`: each job decoded
+//! tests/v3d71_table_cases.rs's (`recorded`: each job decoded
 //! with v3d_packet.xml at version 71 and compared field by field with the
 //! reference's, every difference named); that file is included here as the
 //! module `cases`, so its own tests run in this binary as well. The OSAL and
@@ -21,10 +21,11 @@
 //!
 //! What this file adds:
 //!
-//! * the six verdicts on the hooked table with the texture path in: 5, 58,
-//!   66 and 102 recorded as Mesa's jobs with no texture copy made, and 59
-//!   and 67 refused by the 4.2 table's stencil name (`cases`' tests), which
-//!   the note lists (section 7);
+//! * the six verdicts on the hooked table with the texture path in: all six
+//!   recorded as Mesa's jobs with no texture copy made, 59 and 67 through
+//!   the table's kept depth/stencil buffers (table71.rs `ds_place`). The 4.2
+//!   table's stencil name they were refused by is still the refusal of a
+//!   target with no kept buffer, and the note lists it (section 7);
 //! * the unsupported shapes a GL program can reach, each refused with
 //!   `GL_INVALID_OPERATION` and one log line `yakogl/v3d71: draw refused:
 //!   <module>: <reason>`, whose reason the note lists in double quotes and
@@ -77,7 +78,9 @@ fn the_six_cases_pass_as_mesas_jobs_or_name_a_listed_refusal() {
     for (shape, case, jobs) in [
         ("scissor", gl::case_scissor as cases::CaseFn, 2),
         ("scisbox", gl::case_clearscis, 3),
+        ("writemask", gl::case_clearmask, 4),
         ("viewport", gl::case_clearvp, 3),
+        ("fbods", gl::case_fbods, 9),
         ("colormask", gl::case_maskclear, 6),
     ] {
         let (g, ks, _) = recorded(shape, case, jobs);
@@ -85,12 +88,9 @@ fn the_six_cases_pass_as_mesas_jobs_or_name_a_listed_refusal() {
         assert!(table71::texture_copies().is_empty(), "{shape}: no texture is sampled");
         drop(g);
     }
-    /* 59 and 67 are refused by READS_STENCIL: `cases`' own tests
-     * (case_59_..., case_67_..., the board's order) run them here, with
-     * `refused`'s checks. Run again they would spend the GL core's budget
-     * of "was not recorded" lines (src/gl/draw.rs DRAW_FAIL_LOGS, 8 a
-     * process), which those tests and the shapes below use up exactly:
-     * 1 + 1 + 2 + 4. The name is the note's. */
+    /* 59 and 67 no longer reach READS_STENCIL; a target the table keeps no
+     * buffer for (no slot or no memory) still does
+     * (tests/v3d71_table_draw.rs), and the name is the note's */
     listed(READS_STENCIL);
 }
 
