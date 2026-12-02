@@ -241,8 +241,9 @@ chain of its own.
 | `rnd90` | `random.90` | MV | 30 | chain (33) |
 | `rnd94` | `random.94` | MV | 74 | chain (67) |
 
-At the tip every one is refused by the vertex compile with exactly "Valhall: an
-integer or boolean value is not lowered yet" (`REFUSED` in
+At `fbdede7b5` every one was refused by the vertex compile with exactly
+"Valhall: an integer or boolean value is not lowered yet". Section 5.1 has what
+each step lifted since (`LOWERED` and `REFUSED` in
 `tests/mali_deqp_intvalvs.rs`).
 
 ### 3.2 How three kinds of pair were drawn
@@ -505,6 +506,70 @@ at the tip (`route`'s `fs`), for the cases of each step.
    groups: `uniform_api.*.multiple_basic.{vertex,both}`,
    `uniform_api.*.multiple_nested_structs_arrays.{vertex,both}`,
    `uniform_api.random.*` (24 cases).
+
+### 5.1 What landed (train `mali-train-ivs`)
+
+The outcome of each step is the test's: `LOWERED` and `REFUSED` in
+`tests/mali_deqp_intvalvs.rs`.
+
+**IVS1, the float chains of struct members: landed.** `fv_sia6`, `fv_ais8` and
+`fv_nsa9` are byte-equal (`LOWERED`). The vertex shaders of `rnd75` and
+`deqp_uniarray_struct` are byte-equal too (their varying programs compared
+with a pass-through fragment shader, not a committed test); both pairs stop at
+their fragment shader's own chain ("a `gl_FragColor` lane other than the
+varying's own lane or a constant"), which `REFUSED` and
+`tests/mali_deqp_uniarray.rs` now pin. What it took, each read from Mesa's NIR
+after every pass (`NIR_DEBUG=print_vs` on the drm-shim):
+
+- **The leaf.** `compare_float(u_var[0].m0, -4.60)` gives the walk the member's
+  load itself as the operand of `a - b`, and the front end classes that load
+  High, so the difference was built at 32 bits. A member the struct declares
+  mediump is now narrowed whatever class the read has (`vs_is_member32`,
+  `Nir::member_f16`). Inside `compare_vec4` the class was Medium already.
+- **The pairs of one member.** Mesa's first `nir_opt_vectorize` sees the four
+  `fadd`s of one `f2fmp(m1)` and joins x with y and z with w; the loads are
+  cut into 16-byte rows only later, so the pair is `vec2(m1.x, m1.y)` of two
+  narrowings (`MKVEC.v2i16 r0, r0^.h1, r2.h0`) unless the two words are one
+  aligned pair. `vs_vectorize16` builds that `vec2` at the join of the two
+  leaves, after the member's last narrowing, and `pair_narrowings` drops it
+  when it is a narrowed pair whole.
+- **Two scalars of one narrowed pair.** The second `nir_opt_vectorize` (after
+  `pan_nir_lower_bool_to_bitsize`) joins two scalar `fadd`s that read the two
+  lanes of one `f2f16` pair, whatever their statements: `fv_ais8`'s
+  `m2[1]` and `m2[2]` (`FADD_IMM.v2f16 r2, r2^, #0x48C9C7F6`). `pair_narrowings`
+  does it once the pairs are known.
+- **A load of its own.** The last three words of the last struct are one load
+  that nothing joined; its first two words narrow as a pair all the same.
+- **The worklist model** (`andtree.rs`) was wrong for a chain that starts with a
+  scalar compare, in three places, and is now nir_search.c's own:
+  1. the chain starts at `fmul(f2fmp(1.0), ..)`: the 1.0 is no constant to the
+     first run (`fmul(b2f(a), b)` gives `bcsel(a, fcanonicalize(f2fmp(1.0)),
+     0.0)`), and `nir_opt_constant_folding` makes it one after it
+     (`bcsel(a, 1.0, 0.0)` is `b2f(a)` in the second run);
+  2. a 0.0 a replacement makes is its own `load_const` until `nir_opt_cse`, so
+     `bcsel(a, bcsel(b, c, d), d)` does not take a select made in the same run;
+  3. a user of a replaced instruction is visited again only when its automaton
+     state changes. The classes were computed from nir_opt_algebraic.py with
+     nir_algebraic.py's `TreeAutomaton` (5,100 states; 169 reachable with the
+     model's operations): `fcanonicalize` tells only a select of two constants
+     apart, `b2f` only a compare with a constant, `fmul` a constant, a `b2f`, a
+     product and a select by its constant arms, `bcsel` and `iand` each
+     operation.
+  With these the model's program after each run is Mesa's (`fv_sia6`: six
+  runs), and every reference that passed before still passes
+  (`mali_deqp_vsuarr`, `mali_deqp_vsuniarr*`, `mali_deqp_uniarray`).
+
+**IVS1, the texel chains: not landed.** `tex_sia6`, `tex_ais8` and `tex_nsa9`
+are still refused with the same text. Their leaves are 32-bit because the
+look-up is built at fp32: the struct's `mediump sampler2D` member is classed
+High like the float member, and the texels reach the `fadd` through
+`compare_vec4`'s parameter, which `vs_tex_read16` does not follow. The same
+program with plain `mediump` samplers is refused by name as a vertex texture
+look-up ("its fp16 texels read by a mediump operation other than a product or
+sum"), so the lowering is the fp16 look-up's (`mali-texmiscres-lowering.md`),
+not the chain's: Mesa's words for it are `TEX_SINGLE..16`, a
+`FADD_IMM.v2f16 rN, rN^, #<pair>` per register and the `fmax` tree the model
+already gives. 40 of IVS1's 87 first refusals stay for that step.
 
 ## 6. Order and dependencies
 

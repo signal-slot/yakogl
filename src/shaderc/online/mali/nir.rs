@@ -854,6 +854,9 @@ pub struct Nir<'s> {
     /// mediump float member of another type, which stays fp32 here where
     /// Mesa narrows it too: no reference (refused, `UniformArray`).
     members16: (bool, bool),
+    /// Bit n: node n is the load of a struct's mediump `float` / `vecN`
+    /// member, by its declaration ([`vs_is_member32`]).
+    member_f16: [u64; MAX_NODES / 64],
     model: super::andtree::Model<'s>,
 }
 
@@ -1498,6 +1501,7 @@ impl<'s> Nir<'s> {
             exprs: scratch.alloc_filled(MAX_EXPRS, ExprProd::NONE).map_err(oom)?,
             nexpr: 0,
             members16: (false, false),
+            member_f16: [0; MAX_NODES / 64],
             model: super::andtree::Model::new(scratch)?,
         })
     }
@@ -3798,10 +3802,15 @@ fn vs_lane16(vs: &Nir<'_>, v: Val, narrow: bool) -> Option<Val> {
 /// where it reads it (`f2fmp`; deqp_unif2_arr_struct_array: `FADD.f32 r0.h0,
 /// u7.w1, 0x0.neg`, two words of one load `V2F32_TO_V2F16`). A plain
 /// mediump float uniform is fp16 in the block ([`fp16_uniform`]), so a
-/// 32-bit float word under a mediump operand is a member's.
+/// 32-bit float word under a mediump operand is a member's. A member the
+/// struct declares mediump is narrowed whatever class the front end gave
+/// the read (`compare_float(u_var[0].m0, -4.60)`: the argument is the
+/// member's load itself, classed High, and Mesa's `f2fmp` stands where the
+/// mediump parameter takes it; deqp_intvalvs_fv_sia6: `V2F32_TO_V2F16 r0,
+/// u5.w1, r0^` of `m0` and `m1.x`).
 pub(super) fn vs_is_member32(vs: &Nir<'_>, v: Val, narrow: bool) -> bool {
-    narrow
-        && matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }))
+    matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. })
+        && (narrow || vs.member_f16[n as usize / 64] & (1 << (n % 64)) != 0))
 }
 
 /// The lane is an fp16 uniform's ([`Kind::Uniform`] at 16 bits, or an
@@ -5126,6 +5135,8 @@ fn vs_mask32(vs: &mut Nir<'_>, k: Mask) -> Result<Val, MaliError> {
 /// r0^.abs.h00, r0^.abs.h11`). Any other pair is returned as it is.
 fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliError> {
     let u = Val::Undef;
+    /* (the `fadd`, the node its lane is of, the lane, the constant, and for
+     * a struct member's word narrowed alone its narrowing and its load) */
     let part = |vs: &Nir<'_>, v: Val| match v {
         Val::Lane(id, 0) => match vs.nodes[id as usize] {
             NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(n, c), Val::Const(k), _], bits: 16, width: 1 }
@@ -5133,18 +5144,97 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
                     || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2)
                     && k <= 0xffff =>
             {
-                Some((id, n, c, k))
+                Some((id, n, c, k, None))
+            }
+            NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(n, 0), Val::Const(k), _], bits: 16, width: 1 }
+                if k <= 0xffff =>
+            {
+                match vs.nodes[n as usize] {
+                    NirNode {
+                        kind: Kind::Alu(Alu::F2f16),
+                        src: [Val::Lane(w, c), Val::Undef, Val::Undef],
+                        bits: 16,
+                        width: 1,
+                    } if vs_is_member32(vs, Val::Lane(w, c), false) => Some((id, w, c, k, Some(n))),
+                    _ => None,
+                }
             }
             _ => None,
         },
         _ => None,
     };
-    let (Some((ix, n, a, ka)), Some((iy, m, b, kb))) = (part(vs, x), part(vs, y)) else { return Ok((x, y)) };
+    let (Some((ix, n, a, ka, sa)), Some((iy, m, b, kb, sb))) = (part(vs, x), part(vs, y)) else { return Ok((x, y)) };
     if n != m || a / 2 != b / 2 || a == b {
         return Ok((x, y));
     }
     let lo = a & !1;
     let n0 = vs.n;
+    let at = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    let (klo, khi) = if a < b { (ka, kb) } else { (kb, ka) };
+    /* two words of one mediump struct member, each narrowed alone until
+     * the block's loads are known ([`pair_narrowings`]): the `vec2` of the
+     * two halves, which is the narrowed pair itself when the two words are
+     * one aligned pair ([`pair_vec2`]; deqp_intvalvs_fv_sia6: `MKVEC.v2i16
+     * r0, r0^.h1, r2.h0` of `m1.x` and `m1.y`, then `FADD_IMM.v2f16 r0,
+     * r0^, #0xBA143D66`, and `FADD_IMM.v2f16 r1, r1^, #0x48C9C7F6` of the
+     * next struct's, whose words are aligned) */
+    if let (Some(na), Some(nb)) = (sa, sb) {
+        let (nlo, nhi) = if a < b { (na, nb) } else { (nb, na) };
+        let vec =
+            NirNode { kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(nlo, 0), Val::Lane(nhi, 0), u], bits: 16, width: 2 };
+        let (Some(px), Some(py)) = (at(vs, ix), at(vs, iy)) else {
+            return Err(MaliError::Defect(Defect::IrIndex));
+        };
+        /* the member is narrowed whole where it is first read (`f2fmp` of
+         * the vector), so the pair stands after the last of its
+         * narrowings, the pairs of one member in lane order */
+        let mut k = px.max(py) + 1;
+        for j in 0..vs.len {
+            let o = vs.order[j];
+            let nd = vs.nodes[o as usize];
+            let narrowing = matches!(nd, NirNode { kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(w, _), ..], bits: 16, width: 1 } if w == n);
+            let earlier = matches!(nd, NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(v, 0), ..], bits: 16, width: 2 }
+                if matches!(vs.nodes[v as usize], NirNode { kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(p, 0), ..], .. }
+                    if matches!(vs.nodes[p as usize], NirNode { kind: Kind::Alu(Alu::F2f16), src: [Val::Lane(w, c), ..], .. } if w == n && c < lo)));
+            if narrowing || earlier {
+                k = k.max(j + 1);
+            }
+        }
+        let v = match vs.order[..vs.len].iter().copied().find(|&o| vs.nodes[o as usize] == vec) {
+            Some(v) => v,
+            None if k < vs.len => vs.insert_before(k, vec)?,
+            None => vs.push_node(vec)?,
+        };
+        let nd = NirNode {
+            kind: Kind::Alu(Alu::Fadd),
+            src: [Val::Lane(v, 0), Val::Const(klo | (khi << 16)), u],
+            bits: 16,
+            width: 2,
+        };
+        let f = match vs.order[..vs.len].iter().copied().find(|&o| vs.nodes[o as usize] == nd) {
+            Some(f) => f,
+            None => {
+                let k = at(vs, v).ok_or(MaliError::Defect(Defect::IrIndex))? + 1;
+                if k < vs.len {
+                    vs.insert_before(k, nd)?
+                } else {
+                    vs.push_node(nd)?
+                }
+            }
+        };
+        /* a pair made at an earlier join of the product stands after the
+         * narrowings the walk made since */
+        if let (Some(pv), Some(pf)) = (at(vs, v), at(vs, f)) {
+            let k = k.min(vs.len);
+            if pf == pv + 1 && pf + 1 < k {
+                vs.order[pv..k].rotate_left(2);
+            }
+        }
+        return Ok((Val::Lane(f, a - lo), Val::Lane(f, b - lo)));
+    }
+    if sa.is_some() || sb.is_some() {
+        return Ok((x, y));
+    }
     /* a mediump matrix member's narrowed pair is one register whole
      * (`FADD_IMM.v2f16 r0, r0^, #0xC666C898`, deqp_vsuniarr_unused_mat2) */
     let word = if vs_is_member16(vs, n) {
@@ -5161,9 +5251,7 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
             }
         }
     }
-    let (klo, khi) = if a < b { (ka, kb) } else { (kb, ka) };
     let nd = NirNode { kind: Kind::Alu(Alu::Fadd), src: [word, Val::Const(klo | (khi << 16)), u], bits: 16, width: 2 };
-    let at = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
     let v = match vs.order[..vs.len].iter().copied().find(|&o| vs.nodes[o as usize] == nd) {
         Some(v) => v,
         None => {
@@ -5339,6 +5427,9 @@ fn vs_mask_tree(vs: &mut Nir<'_>, leaf: &[Mask], natural: bool, anchor: Option<&
 ///   `compare_ivec4`);
 /// * two factors, the second a product (deqp_vs16ref_uapi_struct_int_ivec4's
 ///   `compare_int(..)` then `compare_ivec4(..)`: `umax(a, ..)` last).
+/// * a statement chain of fp16 compares and products of them, any mix
+///   ([`vs_model_tree`], the worklist model: deqp_vsuniarr_unused_mat2,
+///   deqp_intvalvs_fv_sia6's scalar and `compare_vec4` in turn).
 ///
 /// Any other chain is poisoned: a scalar `bool == false` among the factors
 /// (its `inot` is there before the product is a select, and
@@ -5513,7 +5604,7 @@ fn vs_chain_step(
     for id in keep..vs.n {
         let nd = vs.nodes[id];
         let factor = matches!(nd, NirNode { kind: Kind::Uniform { .. }, .. })
-            || matches!(nd, NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 2, .. });
+            || matches!(nd, NirNode { kind: Kind::Alu(Alu::Fadd | Alu::Vec2), bits: 16, width: 2, .. });
         if factor {
             continue;
         }
@@ -8654,6 +8745,9 @@ fn walk<'s>(
                     }
                 } else {
                     let n = vs.load(Kind::Uniform { dword: base, comps: size as u8 })?;
+                    if float && u.name.contains('.') && fp16(u.name) {
+                        vs.member_f16[n as usize / 64] |= 1 << (n % 64);
+                    }
                     for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
                         *o = Val::Lane(n, (first as usize + c) as u8);
                     }
@@ -10606,7 +10700,10 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
         let a = vs.order[k];
         k += 1;
         let Some((_, wa)) = narrowing(vs, a).filter(|_| !is_gone(&gone, a)) else { continue };
-        let Some(load) = ubo.vectorized(wa) else { continue };
+        /* a load of its own holds a member's last words (deqp_intvalvs_fv_sia6:
+         * `m1.yzw` of the last struct, `V2F32_TO_V2F16 r3, u11.w1, r3^` of
+         * y and z and `FADD.f32 r4.h0, u12.w1, 0x0.neg` of w) */
+        let Some(load) = ubo.vectorized(wa).or_else(|| ubo.load_of(wa).filter(|l| l.1 > 1)) else { continue };
         let pair = |w: u16| (w - load.0) / 2;
         let found = (k..vs.len).map(|j| vs.order[j]).find(|&b| {
             !is_gone(&gone, b)
@@ -10636,6 +10733,106 @@ pub fn pair_narrowings(vs: &mut Nir<'_>, ubo: &select::UboLayout) -> Result<(), 
                 vs.order.copy_within(at..lb, at + 1);
                 vs.order[at] = nb;
                 k += 1;
+            }
+        }
+    }
+    /* a `vec2` of the two lanes of one joined narrowing is that narrowing
+     * ([`vs_vectorize16`]'s pair of two words of one member, when the
+     * words are one aligned pair) */
+    for v in 0..vs.n {
+        let NirNode { kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(a, 0), Val::Lane(b, 1), _], bits: 16, width: 2 } =
+            vs.nodes[v]
+        else {
+            continue;
+        };
+        if a != b || vs.nodes[a as usize].width != 2 || vs.nodes[a as usize].kind != Kind::Alu(Alu::F2f16) {
+            continue;
+        }
+        for x in 0..vs.n {
+            for s in vs.nodes[x].src.iter_mut() {
+                if let Val::Lane(n, l) = *s {
+                    if usize::from(n) == v {
+                        *s = Val::Lane(a, l);
+                    }
+                }
+            }
+        }
+    }
+    /* `nir_opt_vectorize` after the loads are joined: two scalar `fadd`s
+     * of a constant that read the two lanes of one joined narrowing are
+     * one two-lane `fadd`, where the later one stood
+     * (deqp_intvalvs_fv_ais8: `compare_float(u_var.m2[1], ..)` and
+     * `compare_float(u_var.m2[2], ..)`, two statements: `V2F32_TO_V2F16
+     * r2, u8.w1, r2^`, `FADD_IMM.v2f16 r2, r2^, #0x48C9C7F6`) */
+    let part = |vs: &Nir<'_>, id: u16| match vs.nodes[id as usize] {
+        NirNode {
+            kind: Kind::Alu(Alu::Fadd),
+            src: [Val::Lane(a, l), Val::Const(k), Val::Undef],
+            bits: 16,
+            width: 1,
+        } if k <= 0xffff
+            && l < 2
+            && vs.nodes[a as usize].width == 2
+            && vs.nodes[a as usize].kind == Kind::Alu(Alu::F2f16)
+            && vs_is_member16(vs, a) =>
+        {
+            Some((a, l, k))
+        }
+        _ => None,
+    };
+    let mut k = 0;
+    while k < vs.len {
+        let x = vs.order[k];
+        k += 1;
+        let Some((a, lx, kx)) = part(vs, x) else { continue };
+        let found = (k..vs.len).find(|&j| {
+            let y = vs.order[j];
+            vs.block[y as usize] == vs.block[x as usize] && part(vs, y).is_some_and(|(b, ly, _)| b == a && ly != lx)
+        });
+        let Some(j) = found else { continue };
+        let y = vs.order[j];
+        let Some((_, _, ky)) = part(vs, y) else { continue };
+        let (klo, khi) = if lx == 0 { (kx, ky) } else { (ky, kx) };
+        vs.nodes[y as usize] = NirNode {
+            kind: Kind::Alu(Alu::Fadd),
+            src: [Val::Lane(a, 0), Val::Const(klo | (khi << 16)), Val::Undef],
+            bits: 16,
+            width: 2,
+        };
+        let ly = 1 - lx;
+        for n in 0..vs.n {
+            if n == usize::from(y) {
+                continue;
+            }
+            for s in vs.nodes[n].src.iter_mut() {
+                match *s {
+                    Val::Lane(v, 0) if v == x => *s = Val::Lane(y, lx),
+                    Val::Lane(v, 0) if v == y => *s = Val::Lane(y, ly),
+                    Val::Pair(v, Swz::H00) if v == x || v == y => {
+                        let l = if v == x { lx } else { ly };
+                        *s = Val::Pair(y, if l == 0 { Swz::H00 } else { Swz::H11 });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        /* what read the earlier one, and what reads that, stands after
+         * the pair, in its order */
+        let mut late = [0u64; MAX_NODES / 64];
+        late[y as usize / 64] |= 1 << (y % 64);
+        let mut to = j;
+        let mut i = k;
+        while i < to {
+            let o = vs.order[i];
+            let reads = vs.nodes[o as usize].src.iter().any(
+                |s| matches!(*s, Val::Lane(v, _) | Val::Pair(v, _) if late[v as usize / 64] & (1 << (v % 64)) != 0),
+            );
+            if reads {
+                late[o as usize / 64] |= 1 << (o % 64);
+                vs.order[i..=to].rotate_left(1);
+                to -= 1;
+            } else {
+                i += 1;
             }
         }
     }
