@@ -53,10 +53,11 @@ fn gm2_fsarith_7_fragment_program_matches_its_reference() {
 }
 
 /// A swizzled dividend (`v.zxy / s`): Mesa divides the load's pairs in
-/// their order and swizzles the quotients after; no lowering here.
+/// their order and swizzles the quotients after (plan #387 mali-train-5a,
+/// step FC-R2: nir_fs.rs `vector_mates`).
 #[test]
-fn a_swizzled_dividend_stays_refused() {
-    mali_ref::assert_refused_ref("deqp_fclres_div_vec3_lp", "a gl_FragColor lane other than the varying's own lane");
+fn a_swizzled_dividend_matches_its_reference() {
+    mali_ref::assert_matches("deqp_fclres_div_vec3_lp");
 }
 
 /// phong's `normalize(k - vp.xyz / vp.w)`: the reciprocal would stand after

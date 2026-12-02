@@ -12067,6 +12067,9 @@ struct Pairs {
     /// Per node, the pair of scalar operations `nir_opt_vectorize` makes it
     /// one of, (low, high) ([`mates`]).
     mate: [Option<(u16, u16)>; MAX_NODES],
+    /// Per node, a lane of a vector operation whose lanes [`vector_mates`]
+    /// paired itself: with its mate ([`Pairs::mate`]), or with none.
+    apart: [bool; MAX_NODES],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
@@ -12563,6 +12566,17 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * (deqp_intval3_opfs_step_vec3_highp's `color.xy`: `MKVEC.v2i16 r0,
          * r0^.h0, r1^.h0`) */
         _ if a != b && varying_cmp_b2f(f, a) && varying_cmp_b2f(f, b) => {
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
+        /* two lanes of a vector operation that [`vector_mates`] paired
+         * otherwise: each its own, the word their `vec2`
+         * (deqp_fclres_swz_inc_vec4_mp's `MKVEC.v2i16 r2, r0.h0, r1.h0`) */
+        _ if vector_mated_apart(f, pr, a, b)
+            || (matches!(f.alu_of(a), Some((Alu::Fadd | Alu::Fmul | Alu::Ffma, _))) && mated_apart(pr, a, b)) =>
+        {
             pr.hint = None;
             let x = lane_tree(f, pr, a, pair, ubo)?;
             let y = lane_tree(f, pr, b, pair, ubo)?;
@@ -14215,9 +14229,13 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * pair again (deqp_defects_lanecycle_reduced's `vec4(2.0) * b *
          * vec4(0.0, 0.0, b, 0.0)`) */
         let open = 2 * h + 1 < w && pr.open[..pr.nopen].contains(&(lanes[2 * h], lanes[2 * h + 1]));
+        /* nor a lane of an instruction whose lanes [`vector_mates`] paired
+         * otherwise: a half of its mate's pair, or alone, below */
+        let mated = matches!(v, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
         if 2 * h + 1 < w
             && !split
             && !open
+            && !mated
             && !split_sum(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_minmax(f, lanes[2 * h], lanes[2 * h + 1])?
             && !split_product(f, lanes[2 * h], lanes[2 * h + 1])?
@@ -14241,6 +14259,21 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * tests/mali_glmark2_bump_draw.rs) keeps the place it asks for */
         if splat && 2 * h + 1 >= w && texel_op(f, v) {
             place.1 = h as u8;
+        }
+    }
+    /* a lane of another vector operation (`floor`, a negation; a `min` or
+     * `max` has [`mates`]) on lanes [`vector_mates`] took apart: Mesa pairs
+     * that operation's own
+     * lanes over the `vec2` of its sources (deqp_fclres_mod_vec3_mp's
+     * `MKVEC.v2i16 r4, r4^.h0, r5^.h0` of two quotients under one
+     * `FROUND.v2f16.rtn r4, r4^`), which no arm here builds: refused */
+    if let (Val::Lane(n, _), Some((op, s))) = (v, f.alu_of(v)) {
+        let apart = |x: Val| matches!(x, Val::Lane(m, 0) if pr.apart.get(m as usize).copied().unwrap_or(false));
+        if !matches!(op, Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fmin | Alu::Fmax)
+            && f.is_vector_node(n)
+            && s[..op.arity()].iter().any(|&x| apart(x))
+        {
+            return Err(MaliError::ColourForm);
         }
     }
     /* a scalar operation `nir_opt_vectorize` paired with another of the
@@ -14576,6 +14609,143 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
             mate[v] = Some((u, v as u16));
         }
     }
+}
+
+/// [`mates`] for the lanes of one vector `fadd`, `fmul`, `ffma`, `fmin` or
+/// `fmax` ([`vector_lanes`]) whose own pairs, lanes `2h` and `2h + 1`, cannot
+/// share their sources: `nir_lower_alu_width` leaves the instruction as
+/// scalar operations and `nir_opt_vectorize` pairs each with the first
+/// earlier one still alone whose sources it shares, each source pair the
+/// same value, two constants, one aligned pair of one varying's components
+/// (`alu_srcs_equal`'s `swizzle[0] & ~1`). Two computed lanes are never
+/// shared: an operation on a computed vector keeps its own pairs, each
+/// source the `vec2` of its two lanes (the same reference's `color * 0.5`
+/// after it). dEQP's operator harness reads `in0 = v_in0.yzwx`: of
+/// `++in0`'s four sums the first and the last share the varying's (x, y)
+/// and the middle two its (z, w) (deqp_fclres_swz_inc_vec4_mp: `FADD.v2f16
+/// r0, r0^.h10, 0x3C000000.h11` and `FADD_IMM.v2f16 r1, r1^, #0x3C003C00`,
+/// then the colour's words `MKVEC.v2i16 r2, r0.h0, r1.h0` and `MKVEC.v2i16
+/// r0, r1^.h1, r0^.h1`). A lane that shares with none is an operation of
+/// one lane (deqp_highpfs_pt_add_vec4's `v_in0.yzwx + v_in1.wzyx`, four
+/// `FADD.v2f16` of one lane each). An instruction whose own pairs share
+/// their sources is left as it was ([`lane_tree`]).
+/// The lanes of the vector `fadd`, `fmul`, `ffma` ([`Fs::pair_lane`]),
+/// `fmin` or `fmax` that 16-bit lane `v` is one of, and their count.
+fn vector_lanes(f: &Fs<'_>, v: Val) -> Option<([Val; 4], usize)> {
+    if let Some((lanes, _, w)) = f.pair_lane(v, None) {
+        return Some((lanes, w));
+    }
+    let Val::Lane(n, 0) = v else { return None };
+    if f.nir.nodes[n as usize].bits != 16 || !matches!(f.alu_of(v), Some((Alu::Fmin | Alu::Fmax, _))) {
+        return None;
+    }
+    let o = f.origin[n as usize] as usize;
+    let w = usize::from(*f.ir_comps.get(o)?).min(4);
+    let lanes = *f.ir_vals.get(o)?;
+    (w > 1 && lanes[..w].contains(&v)).then_some((lanes, w))
+}
+
+fn vector_mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES], apart: &mut [bool; MAX_NODES]) {
+    let mut order = [0u16; MAX_NODES];
+    let mut n = 0;
+    for k in 0..f.nir.n.min(MAX_NODES) {
+        let v = Val::Lane(k as u16, 0);
+        if f.live[k / 64] >> (k % 64) & 1 != 0 && vector_lanes(f, v).is_some_and(|(l, _)| l[0] == v) {
+            order[n] = k as u16;
+            n += 1;
+        }
+    }
+    order[..n].sort_unstable_by_key(|&k| (f.key(Val::Lane(k, 0)), k));
+    for &first in &order[..n] {
+        let Some((lanes, w)) = vector_lanes(f, Val::Lane(first, 0)) else { continue };
+        let Some((op, _)) = f.alu_of(lanes[0]) else { continue };
+        /* every lane its own node of the one operation */
+        let mut nodes = [0u16; 4];
+        let mut distinct = w >= 2;
+        for i in 0..w {
+            match (lanes[i], f.alu_of(lanes[i])) {
+                (Val::Lane(m, 0), Some((o, _))) if o == op && !nodes[..i].contains(&m) => nodes[i] = m,
+                _ => distinct = false,
+            }
+        }
+        if !distinct || nodes[..w].iter().any(|&m| mate[m as usize].is_some()) {
+            continue;
+        }
+        /* the front end's `ffma` of a computed operand (`reflect`'s `I - 2.0
+         * * d * N`) is Mesa's product and difference, fused per lane after
+         * the pairing (deqp_arith_op_geometric_reflect_fs_mediump: two
+         * `FMA.v2f16` products, their `MKVEC.v2i16`, two `FADD.v2f16`, and
+         * the third lane one fused `FMA.v2f16`): not modelled, left as it
+         * was. `mix` of three varyings' lanes is drawn
+         * (deqp_arith_op_common_mix_fs_mediump) */
+        let computed = |m: u16| f.nir.nodes[m as usize].src[..op.arity()].iter().any(|&x| f.alu_of(x).is_some());
+        /* nor is a `min` or `max` of computed lanes (`clamp`'s `min` of its
+         * `max`: [`mates`], [`vectorise`]'s `mated_apart` arm) */
+        if matches!(op, Alu::Ffma | Alu::Fmin | Alu::Fmax) && nodes[..w].iter().any(|&m| computed(m)) {
+            continue;
+        }
+        /* two lanes of one varying, bare: Some(one aligned pair of its
+         * components) */
+        let lanes_of_one = |a: Val, b: Val| match (f.alu_of(a), f.alu_of(b), f.input_lane(a), f.input_lane(b)) {
+            (None, None, Some((v, i)), Some((u, j))) if v == u && (v as usize) < MAX_VARYINGS => Some(i / 2 == j / 2),
+            _ => None,
+        };
+        /* lanes that are not each other's own pair share one value (a
+         * scalar operand in every lane) or one aligned pair */
+        let shares = |x: u16, y: u16| {
+            let (sx, sy) = (f.nir.nodes[x as usize].src, f.nir.nodes[y as usize].src);
+            (0..op.arity()).all(|s| sx[s] == sy[s] || lanes_of_one(sx[s], sy[s]) == Some(true))
+                && (0..op.arity()).any(|s| sx[s] != sy[s])
+        };
+        /* the instruction's own pair reads, per source, components `2h`
+         * and `2h + 1` of one vector: an aligned pair unless the vector is
+         * a varying read through a swizzle (a vector the shader builds,
+         * `c + vec4(e, 1.5, f, -5.5)`, is one value: deqp_newtext_link_bexpr85's
+         * `MKVEC.v2i16 r0, r0^.h0, u2.w0.h0` under `FADD.v2f16 r0, r1^, r0^`) */
+        let own = |x: u16, y: u16| {
+            let (sx, sy) = (f.nir.nodes[x as usize].src, f.nir.nodes[y as usize].src);
+            (0..op.arity()).all(|s| lanes_of_one(sx[s], sy[s]) != Some(false))
+        };
+        /* a source of every lane is a lane of one varying (the harness's
+         * swizzled `in0`): a vector of constants and computed lanes (the
+         * colour's `* scale + bias`) keeps its own pairs */
+        let swizzled = (0..op.arity()).any(|s| {
+            let loc = |m: u16| {
+                let v = f.nir.nodes[m as usize].src[s];
+                f.input_lane(v).filter(|&(l, _)| f.alu_of(v).is_none() && (l as usize) < MAX_VARYINGS).map(|(l, _)| l)
+            };
+            loc(nodes[0]).is_some() && nodes[..w].iter().all(|&m| loc(m) == loc(nodes[0]))
+        });
+        /* the instruction's own pairs share their sources: [`lane_tree`]'s */
+        if !swizzled || (0..w / 2).all(|h| own(nodes[2 * h], nodes[2 * h + 1])) {
+            continue;
+        }
+        let mut made = [None::<(u16, u16)>; 4];
+        for i in 1..w {
+            let found = (0..i).find(|&j| made[j].is_none() && shares(nodes[j], nodes[i]));
+            if let Some(j) = found {
+                made[j] = Some((nodes[j], nodes[i]));
+                made[i] = made[j];
+            }
+        }
+        for i in 0..w {
+            mate[nodes[i] as usize] = made[i];
+            apart[nodes[i] as usize] = true;
+        }
+    }
+}
+
+/// Lanes `a` and `b` are lanes of one vector operation ([`vector_lanes`]) that
+/// [`vector_mates`] did not pair with each other, in this order:
+/// each is its own lane of the word, a half of its pair's operation or an
+/// operation of one lane ([`lane_tree`]).
+fn vector_mated_apart(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
+    let (Val::Lane(na, 0), Val::Lane(nb, 0)) = (a, b) else { return false };
+    let Some((lanes, w)) = vector_lanes(f, a) else { return false };
+    na != nb
+        && lanes[..w].contains(&b)
+        && pr.apart.get(na as usize).copied().unwrap_or(false)
+        && pr.mate.get(na as usize).copied().flatten() != Some((na, nb))
 }
 
 /// Lane `v` is the `fneg` that `fmul(fneg(a), b)`'s rule makes of a vector
@@ -14972,8 +15142,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         hint: None,
         splat: false,
         mate: [None; MAX_NODES],
+        apart: [false; MAX_NODES],
     };
     mates(f, &mut pr.mate);
+    vector_mates(f, &mut pr.mate, &mut pr.apart);
     let mut roots = [0u8; 2];
     let c = f.colour.ok_or(MaliError::NoColour)?;
     /* each further target's two fp16 words: constants only (fsout_106_mrt3:
@@ -15847,6 +16019,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
              * packed vec3s' sum, `V2F32_TO_V2F16 r3, r4^, r5^` of (z, w),
              * then `ATEST .. r3.h1` and `MKVEC.v2i16 r1, r1^.h0, r3^.h1`) */
             P::Leaf(Leaf::Half { h: 1, swz: Swz::H11, .. }) => operand(&pr, y, &lv, &val)?,
+            /* the high lane of an operation of two lanes, its own half
+             * (deqp_highpfs_pt_add_vec4_float's alpha, the second lane of
+             * `in0.wx + in1`: `ATEST .. r1^.h1`) */
+            P::Leaf(Leaf::Part { h: 1, .. }) => operand(&pr, y, &lv, &val)?,
             _ => operand(&pr, y, &lv, &val)?.swz(Swz::H00),
         },
         /* a swapped word's high lane is the look-up word's low half */

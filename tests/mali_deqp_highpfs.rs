@@ -47,15 +47,25 @@ const LOWERED: &[&str] = &[
     "pt_add_vec2",
     "pt_mul_assign_vec3",
     "pt_mul_vec3",
+    /* plan #387 mali-train-5a, step FC-R2: the lanes of a vector operation on
+     * a swizzled varying paired as nir_opt_vectorize pairs them, or each alone
+     * (nir_fs.rs `vector_mates`) */
+    "pt_add_vec3_float",
+    "pt_add_vec4",
+    "pt_add_vec4_float",
+    "pt_max_vec4",
+    "pt_mul_vec4",
+    "pt_mul_assign_vec3_float",
+    "pt_mul_vec3_float",
 ];
 
-/// The references that compile with other words than Mesa's (hazards): the
-/// mediump `vec3 * float` product, whose halves are paired and placed in
-/// another order (the note, step PT3); and, since plan #402's fix-irindex,
-/// the `load_mat3` siblings (`l3_*`, they were `Defect(IrIndex)`): a load
-/// only the second lane of a two-lane conversion reads stands before it
-/// (nir_fs.rs `move_loads`, `select_highp`'s load scans), and Mesa converts
-/// each load's lanes apart (`mali-deqp-irindex.md` 5.3).
+/// The references that compile with other words than Mesa's (hazards):
+/// since plan #402's fix-irindex, the `load_mat3` siblings (`l3_*`, they
+/// were `Defect(IrIndex)`): a load only the second lane of a two-lane
+/// conversion reads stands before it (nir_fs.rs `move_loads`,
+/// `select_highp`'s load scans), and Mesa converts each load's lanes apart
+/// (`mali-deqp-irindex.md` 5.3). The mediump `vec3 * float` products (step
+/// PT3) are byte-equal since plan #387 mali-train-5a ([`LOWERED`]).
 const DIFFERS: &[&str] = &[
     "l3_float_mat3_fs",
     "l3_float_to_mat3_vs",
@@ -64,8 +74,6 @@ const DIFFERS: &[&str] = &[
     "l3_mat3_to_mat4_fs",
     "l3_vec3x3_to_mat3_fs",
     "l3_vec3x3_to_mat3_vs",
-    "pt_mul_assign_vec3_float",
-    "pt_mul_vec3_float",
 ];
 
 /// Every ignored reference with its whole `MaliError` message.
@@ -92,12 +100,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("m4_postdec", OPERAND),
     ("m4_postinc", OPERAND),
     ("m4_sub_float", OPERAND),
-    ("pt_add_vec3_float", OPERAND),
-    ("pt_add_vec4", FORM),
-    ("pt_add_vec4_float", FORM),
     ("pt_clamp_vec2_float_float", FORM),
-    ("pt_max_vec4", FORM),
-    ("pt_mul_vec4", FORM),
     ("pt_sub_float_vec4", OPERAND),
 ];
 
@@ -398,21 +401,18 @@ fn pt_add_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.add.mediump_vec3_float_fragment` (step PT1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_add_vec3_float() {
     mali_ref::assert_matches("deqp_highpfs_pt_add_vec3_float");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.add.mediump_vec4_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_add_vec4() {
     mali_ref::assert_matches("deqp_highpfs_pt_add_vec4");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.add.mediump_vec4_float_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_add_vec4_float() {
     mali_ref::assert_matches("deqp_highpfs_pt_add_vec4_float");
 }
@@ -432,7 +432,6 @@ fn pt_clamp_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.max.mediump_vec4_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_max_vec4() {
     mali_ref::assert_matches("deqp_highpfs_pt_max_vec4");
 }
@@ -457,7 +456,6 @@ fn pt_mul_assign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul_assign_effect.mediump_vec3_float_fragment` (step PT3).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn pt_mul_assign_vec3_float() {
     mali_ref::assert_matches("deqp_highpfs_pt_mul_assign_vec3_float");
 }
@@ -476,14 +474,12 @@ fn pt_mul_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul.mediump_vec3_float_fragment` (step PT3).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn pt_mul_vec3_float() {
     mali_ref::assert_matches("deqp_highpfs_pt_mul_vec3_float");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul.mediump_vec4_fragment` (step PT2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn pt_mul_vec4() {
     mali_ref::assert_matches("deqp_highpfs_pt_mul_vec4");
 }

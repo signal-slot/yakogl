@@ -40,6 +40,13 @@ const LOWERED: &[&str] = &[
     "k0_mul_vec2_lp",
     "k0_sub_vec2_mp",
     "kneg_random",
+    /* Plan #387 mali-train-5a, step FC-R2: the lanes of a vector operation on
+     * a swizzled varying paired as nir_opt_vectorize pairs its scalar
+     * operations (nir_fs.rs `vector_mates`); `div_vec3_lp` (a step FC-R3
+     * reference) is the same pairing of a quotient's products. */
+    "swz_add_vec4_lp",
+    "swz_inc_vec4_mp",
+    "div_vec3_lp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -48,7 +55,6 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("ceil_vec4_mp", TEXT_LANE),
-    ("div_vec3_lp", TEXT_LANE),
     ("exp_vec4_mp", TEXT_LANE),
     ("f2f32_swizzle", TEXT_LANE),
     ("link_conv_random", TEXT_LANE),
@@ -60,8 +66,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("mod_vec3_mp", TEXT_LANE),
     ("sign_vec4_mp", TEXT_LANE),
     ("struct_local_int", TEXT_LANE),
-    ("swz_add_vec4_lp", TEXT_LANE),
-    ("swz_inc_vec4_mp", TEXT_LANE),
     ("vec2_mat2_mul_mp", TEXT_LANE),
     ("vecsub_loop", TEXT_LANE),
 ];
@@ -105,7 +109,6 @@ fn ceil_vec4_mp() {
 
 /// `in0 /= in1` of a lowp vec3 by a float: a pair of `Frcp` of the one scalar (S8, `FRCP.f16` once, `.h00` twice).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn div_vec3_lp() {
     mali_ref::assert_matches("deqp_fclres_div_vec3_lp");
 }
@@ -218,14 +221,12 @@ fn struct_local_int() {
 
 /// `in0 += in1` of a lowp vec4 (`.yzwx`) by a float: (y, z) of one load (S1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn swz_add_vec4_lp() {
     mali_ref::assert_matches("deqp_fclres_swz_add_vec4_lp");
 }
 
 /// `++in0` of a mediump vec4 (`.yzwx`): (y, z) of one load (S1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn swz_inc_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_swz_inc_vec4_mp");
 }

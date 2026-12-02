@@ -112,6 +112,14 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-5a, step FC-R1: the lanes of a product of unaligned
      * varying lanes each alone (nir_fs.rs `split_product`) */
     "op_binary_mul_assign_fs_mediump",
+    /* plan #387 mali-train-5a, step FC-R2: the lanes of a vector operation on
+     * a swizzled varying paired as nir_opt_vectorize pairs them (nir_fs.rs
+     * `vector_mates`) */
+    "op_binary_add_assign_fs_mediump",
+    "op_binary_add_fs_mediump",
+    "op_binary_mul_fs_mediump",
+    "op_binary_sub_assign_fs_mediump",
+    "op_unary_incdec_fs_mediump",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -214,10 +222,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.angle.tan vs highp: 4 cases of shaders.operator.angle_and_trigonometry.tan.highp_float_vertex */
     /* op.angle.tan vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.tan.mediump_float_vertex */
     ("op_angle_tan_vs_mediump", ARITH),
-    /* op.binary.add_assign fs mediump: 8 cases of shaders.operator.binary_operator.add_assign_effect.mediump_vec3_float_fragment */
-    ("op_binary_add_assign_fs_mediump", OPERAND),
-    /* op.binary.add fs mediump: 8 cases of shaders.operator.binary_operator.add.mediump_float_vec3_fragment */
-    ("op_binary_add_fs_mediump", OPERAND),
     /* op.binary.div_assign fs mediump: 28 cases of shaders.operator.binary_operator.div_assign_effect.mediump_float_fragment */
     /* op.binary.div fs mediump: 20 cases of shaders.operator.binary_operator.div.mediump_float_fragment */
     /* op.binary.equal vs highp: 6 cases of shaders.operator.binary_operator.equal.highp_ivec2_vertex */
@@ -226,16 +230,12 @@ const REFUSED: &[(&str, &str)] = &[
     ("op_binary_equal_vs_mediump", ARITH),
     /* op.binary.equal vs none: 3 cases of shaders.operator.binary_operator.equal.bvec2_vertex */
     ("op_binary_equal_vs_none", ARITH),
-    /* op.binary.mul fs mediump: 6 cases of shaders.operator.binary_operator.mul.mediump_float_vec3_fragment */
-    ("op_binary_mul_fs_mediump", OPERAND),
     /* op.binary.not_equal vs highp: 6 cases of shaders.operator.binary_operator.not_equal.highp_ivec2_vertex */
     ("op_binary_not_equal_vs_highp", ARITH),
     /* op.binary.not_equal vs mediump: 12 cases of shaders.operator.binary_operator.not_equal.mediump_ivec2_vertex */
     ("op_binary_not_equal_vs_mediump", ARITH),
     /* op.binary.not_equal vs none: 3 cases of shaders.operator.binary_operator.not_equal.bvec2_vertex */
     ("op_binary_not_equal_vs_none", ARITH),
-    /* op.binary.sub_assign fs mediump: 8 cases of shaders.operator.binary_operator.sub_assign_effect.mediump_vec3_float_fragment */
-    ("op_binary_sub_assign_fs_mediump", OPERAND),
     /* op.binary.sub fs mediump: 8 cases of shaders.operator.binary_operator.sub.mediump_float_vec3_fragment */
     ("op_binary_sub_fs_mediump", OPERAND),
     /* op.bool.all vs none: 3 cases of shaders.operator.bool_compare.all.bvec2_vertex */
@@ -296,7 +296,7 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.exponential.pow vs highp: 4 cases of shaders.operator.exponential.pow.highp_float_vertex */
     /* op.exponential.pow vs mediump: 4 cases of shaders.operator.exponential.pow.mediump_float_vertex */
     /* op.geometric.cross fs mediump: 1 cases of shaders.operator.geometric.cross.mediump_vec3_fragment */
-    ("op_geometric_cross_fs_mediump", OPERAND),
+    ("op_geometric_cross_fs_mediump", FORM),
     /* op.geometric.faceforward fs highp: 4 cases of shaders.operator.geometric.faceforward.highp_float_fragment */
     ("op_geometric_faceforward_fs_highp", ARITH),
     /* op.geometric.faceforward fs mediump: 4 cases of shaders.operator.geometric.faceforward.mediump_float_fragment */
@@ -319,8 +319,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("op_selection_select_fs_mediump", ARITH),
     /* op.selection.select fs none: 4 cases of shaders.operator.selection.bool_fragment */
     ("op_selection_select_fs_none", ARITH),
-    /* op.unary.incdec fs mediump: 12 cases of shaders.operator.unary_operator.post_decrement_effect.mediump_vec3_fragment */
-    ("op_unary_incdec_fs_mediump", OPERAND),
     /* op.unary.unary_minus fs mediump: 2 cases of shaders.operator.unary_operator.minus.mediump_vec3_fragment */
     ("op_unary_unary_minus_fs_mediump", OPERAND),
     /* other.ball vs none: 4 cases of fragment_ops.interaction.basic_shader.2 */
@@ -603,13 +601,11 @@ fn op_angle_tan_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.binary.add_assign, fs, mediump; 8 cases)"]
 fn op_binary_add_assign_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_add_assign_fs_mediump");
 }
 
 #[test]
-#[ignore = "refused: operand (op.binary.add, fs, mediump; 8 cases)"]
 fn op_binary_add_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_add_fs_mediump");
 }
@@ -658,7 +654,6 @@ fn op_binary_mul_assign_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.binary.mul, fs, mediump; 6 cases)"]
 fn op_binary_mul_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_mul_fs_mediump");
 }
@@ -692,7 +687,6 @@ fn op_binary_not_equal_vs_none() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.binary.sub_assign, fs, mediump; 8 cases)"]
 fn op_binary_sub_assign_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_binary_sub_assign_fs_mediump");
 }
@@ -973,7 +967,7 @@ fn op_float_notequal_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.geometric.cross, fs, mediump; 1 cases)"]
+#[ignore = "refused: a gl_FragColor lane (op.geometric.cross, fs, mediump; 1 cases)"]
 fn op_geometric_cross_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_geometric_cross_fs_mediump");
 }
@@ -1033,7 +1027,6 @@ fn op_selection_select_fs_none() {
 }
 
 #[test]
-#[ignore = "refused: operand (op.unary.incdec, fs, mediump; 12 cases)"]
 fn op_unary_incdec_fs_mediump() {
     mali_ref::assert_matches("deqp_arith_op_unary_incdec_fs_mediump");
 }
