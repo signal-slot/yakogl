@@ -113,7 +113,8 @@ integers there. At `14e7a7421`:
   `src/shaderc/mod.rs:314` `PVR_NATIVE_ARRAY_DEFAULT = 1`) is an ordinary
   2D `smp` with the layer's address override (`array_layer_addr`, `:4270`).
   The stacked arm is `:1812-1842`.
-- 3D: `src/shaderc/mod.rs:342` `PVR_NATIVE_3D_DEFAULT = 0`, so the grid arm
+- 3D: when this was written `PVR_NATIVE_3D_DEFAULT` was 0 (it is 1 now,
+  `src/shaderc/mod.rs:346`), so the grid arm
   `select.rs:1678-1760` takes the case. Its integer branch (`:1703-1704`,
   `:1737-1757`) reads the nearest slice whole, with no half-slice shift and
   no mix, through `vol_uv` (`:4434`). The native arm `:1526-1535` takes

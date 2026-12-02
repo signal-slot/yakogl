@@ -2508,6 +2508,11 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d.rs)" \
 # most 48 groups (#1285's cost pin); off it is the grid of slices.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_groups
+# The native 3D texture at the default (PVR_NATIVE_3D_DEFAULT 1): with nothing
+# set a sampler3D record has the native bit, the draw binds the twiddled 3D
+# copy and REPEAT / MIRRORED_REPEAT reach addrmode_u/v/w; off, the grid's clamp.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_wrap3d.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_wrap3d
 # A NPOT PowerVR cube map with a mip chain (dEQP-GLES3 texture.specification
 # *cube_57x57*): the GL core holds the chain packed (texture.rs
 # packed_npot_cube), every level lands where the descriptor the native

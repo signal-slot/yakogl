@@ -1019,7 +1019,7 @@ pub const GLES_TEXTYPE_CUBE_TWIDDLED_PROBE: GlesTexType = 4;
 /// carries the layer size and the base address (docs/es3/pvr-2darray.md).
 pub const GLES_TEXTYPE_2D_ARRAY_TWIDDLED: GlesTexType = 5;
 /// The PowerVR's native 3D texture (`gl::native_vol`, `pvr_native_3d`,
-/// default off): a 3D texture as a Mesa-layout twiddled copy at `base_gpu`
+/// default on): a 3D texture as a Mesa-layout twiddled copy at `base_gpu`
 /// (`bytes` long, `mip_levels` levels), `width` x `height` x `layers` its
 /// level 0, to be described as the TPU's TEXTYPE_3D, whose image word carries
 /// the depth (docs/notes/pvr-3d-native.md).

@@ -6578,7 +6578,7 @@ void main() {{ colour = vec4(0.0); {body} }}
         if cfg!(not(feature = "gpu-powervr")) {
             return;
         }
-        /* the native 3D texture is its own arm (float only, default off);
+        /* the native 3D texture is its own arm (float only, default on);
          * the integer sampler takes the stacked one either way, so the
          * float contrast is the stacked mix */
         let stacked_3d = !crate::shaderc::native_3d_enabled();
