@@ -1307,13 +1307,15 @@ pub const fn line_width_range_of(p: &super::profile::ChipProfile) -> [f32; 2] {
 
 /// The built part's `GL_ALIASED_LINE_WIDTH_RANGE` ([`super::profile::ACTIVE`]):
 /// [1.0, 16.0] on the i.MX8MP's GC7000UL, as the GL core reported before the
-/// profile carried it; [1.0, 1.0] on the STM32MP257F (`vivante-st`).
+/// profile carried it, and on the STM32MP257F (`vivante-st`), as measured
+/// there (Q11, record 20261125-1540-q11-be8802a9).
 pub const LINE_WIDTH_RANGE: [f32; 2] = line_width_range_of(super::profile::ACTIVE);
 
 /// The line width a draw programs (`PA_LINE_WIDTH`, `PA_WIDE_LINE_WIDTH0/1`
 /// take half of it). With `vivante-st` it is clamped to the built part's
-/// [`LINE_WIDTH_RANGE`] ([1.0, 1.0] on the STM32MP257F, Q11): what the GL
-/// core reports is what the hardware is asked to draw. Without it the GL
+/// [`LINE_WIDTH_RANGE`] ([1.0, 16.0] on the STM32MP257F, Q11): what the GL
+/// core reports is what the hardware is asked to draw, while
+/// `glGetFloatv(GL_LINE_WIDTH)` keeps the width as set (GL ES 2.0 6.1.2). Without it the GL
 /// width is programmed as it was, so the i.MX8MP's streams do not change.
 pub fn programmed_line_width(width: f32) -> f32 {
     if cfg!(feature = "vivante-st") {
