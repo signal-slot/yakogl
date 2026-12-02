@@ -48,5 +48,40 @@ if [ "$n" -ge 3 ]; then echo "ok   sampler wrote $((n - 1)) samples"; else echo 
 if grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' "$tmp/live/facts.txt"; then
   echo "FAIL facts hold an IPv4 address"; fail=1
 else echo "ok   facts hold no IPv4 address"; fi
+
+# cache trim: fake meminfo and drop_caches
+trim=$here/gate-cache-trim.sh
+mi() { printf 'MemTotal: 8000000 kB\nCached: %s kB\n' "$1" > "$tmp/meminfo"; }
+run_trim() { # <dir> <mb> <drop path>
+  mkdir -p "$1"
+  GATE_CACHE_TRIM_MB=$2 GATE_CACHE_TRIM_MEMINFO="$tmp/meminfo" GATE_CACHE_TRIM_DROP=$3 "$trim" once "$1"
+}
+: > "$tmp/drop"
+mi 1048576   # 1 GiB
+run_trim "$tmp/t1" 3072 "$tmp/drop"
+check "no trim below threshold" "0" "$(wc -l < "$tmp/drop" | tr -d ' ')"
+[ ! -s "$tmp/t1/cache-trim.log" ] && echo "ok   no log line below threshold" || { echo "FAIL log below threshold"; fail=1; }
+mi 4194304   # 4 GiB
+run_trim "$tmp/t2" 3072 "$tmp/drop"
+check "trim above threshold writes 1" "1" "$(cat "$tmp/drop")"
+check "trim logged with cached MiB" "$(printf 'trim\t4096\t')" "$(cat "$tmp/t2/cache-trim.log")"
+run_trim "$tmp/t3" 3072 "$tmp/nodir/drop"
+check "no-op when not permitted" "$(printf 'no-op\t4096')" "$(cat "$tmp/t3/cache-trim.log")"
+: > "$tmp/drop"
+run_trim "$tmp/t4" 0 "$tmp/drop"
+[ ! -s "$tmp/drop" ] && [ ! -e "$tmp/t4/cache-trim.log" ] && echo "ok   off at 0" || { echo "FAIL off at 0"; fail=1; }
+# the probe starts it, stops it, and counts the trims
+export GATE_CACHE_TRIM_MB=3072 GATE_CACHE_TRIM_INTERVAL=1 GATE_CACHE_TRIM_MEMINFO="$tmp/meminfo" GATE_CACHE_TRIM_DROP="$tmp/drop"
+"$probe" start "$tmp/live2" > /dev/null
+sleep 2.5
+"$probe" stop "$tmp/live2" > "$tmp/live2.out"
+check "probe counts trims" "cache trims: " "$(cat "$tmp/live2.out")"
+sleep 1.5
+if pgrep -f "gate-cache-trim.sh run $tmp/live2" > /dev/null; then echo "FAIL trim helper still running"; fail=1; else echo "ok   trim helper stopped with the probe"; fi
+export GATE_CACHE_TRIM_MB=0
+"$probe" start "$tmp/live3" > /dev/null
+sleep 1.5
+"$probe" stop "$tmp/live3" > "$tmp/live3.out"
+if [ ! -e "$tmp/live3/cache-trim.log" ] && ! grep -q 'cache trims' "$tmp/live3.out"; then echo "ok   probe unchanged at GATE_CACHE_TRIM_MB=0"; else echo "FAIL probe at 0"; fail=1; fi
 if [ "$fail" -eq 0 ]; then echo "gate_probe_selftest: ok"; else echo "gate_probe_selftest: FAIL"; fi
 exit "$fail"
