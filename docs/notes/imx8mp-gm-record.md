@@ -455,3 +455,11 @@ The labelling:
 - `tools/cts/readme-glmark2-check.py` accepts an i.MX8MP row that cites
   `records/x2/` only when its text says "measured on the Armadillo-X2" (or
   "measured on the X2"). Without that note, such a cite does not count.
+
+`--boot kexec-dev|uboot-mmc` (default kexec-dev) is passed as `BOARD_BOOT` to
+the worktree's `board.sh`; the verdict line of every run's `INDEX.txt` must
+say `boot=<form>`, or the record is redacted and refused (exit 3). `--own`
+(only with `--boot uboot-mmc`, else exit 2) writes the X2's own record to
+`records/x2/common-<sha8>/` and `records/x2/<YYYYMMDD-HHMM>-x2-common-<sha8>/`
+with `board.txt` (`board: armadillo-x2`, `boot: <form>`) instead of
+`measured-on`.
