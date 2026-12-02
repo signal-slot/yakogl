@@ -23,6 +23,13 @@
 //! * `iand(flt(a, c), flt(b, c))`, the first used once, is `flt(fmax(a, b),
 //!   c)` (:1163).
 //!
+//! With boolean leaves ([`Model::bool_leaf`], [`Model::zero_leaf`]; the
+//! chains of docs/notes/mali-intvalvs-lowering.md, IVS2 and IVS3) the
+//! selects of booleans (:927-:929, :971, :978-:983, :2068, :2487-:2489),
+//! De Morgan (:1783, :1784) and `iand(ieq(a, 0), ieq(b, 0))` =
+//! `ieq(umax(a, b), 0)` (:1383) apply too; the rules stand at their
+//! `rewrite` arms.
+//!
 //! A statement chain starts at `fmul(f2fmp(1.0), ..)`, whose 1.0 is a
 //! constant only after the first run's folding. Measured run by run with
 //! `NIR_DEBUG=print_vs` on Mesa 26.2.1's drm-shim (deqp_intvalvs_fv_sia6,
@@ -64,6 +71,10 @@ pub enum Op {
     Bool,
     Inot,
     Ior,
+    /// `ieq(x, 0)` of a 32-bit word (`src[0]` a [`Op::Bool`] leaf that
+    /// stands for the word, or an [`Op::Umax`]).
+    Ieq0,
+    Umax,
 }
 
 const NONE: u16 = u16::MAX;
@@ -194,6 +205,7 @@ impl<'s> Model<'s> {
                         (Op::Iand | Op::Ior, Op::Iand) => 12 + (k(c.src[0]) | k(c.src[1])),
                         (Op::Iand | Op::Ior, Op::Flt) => 14,
                         (Op::Iand | Op::Ior, Op::Ior) => 15,
+                        (Op::Iand | Op::Ior, Op::Ieq0) => 17,
                         (Op::Iand | Op::Ior | Op::Inot, Op::Inot) => 16,
                         (Op::Inot, Op::Flt) => 5,
                         (Op::Bcsel, Op::Leaf | Op::Bool) => 2,
@@ -247,6 +259,13 @@ impl<'s> Model<'s> {
             b = self.push(Op::Inot, [b, NONE, NONE])?;
         }
         self.push(Op::B2f, [b, NONE, NONE])
+    }
+
+    /// A scalar `int == 0`'s result: `b2f(ieq(x, 0))` of word `k`.
+    pub fn zero_leaf(&mut self, k: u16) -> Result<u16, MaliError> {
+        let w = self.push(Op::Bool, [k, NONE, NONE])?;
+        let z = self.push(Op::Ieq0, [w, NONE, NONE])?;
+        self.push(Op::B2f, [z, NONE, NONE])
     }
 
     /// The 1.0 a statement chain starts from (`v = 1.0; v *= ..` is
@@ -503,6 +522,11 @@ impl<'s> Model<'s> {
                         return Ok(Some(self.insert(at + 1, Op::Flt, [mx, C, NONE])?));
                     }
                 }
+                /* :1383, two zero tests */
+                if self.is(s[0], Op::Ieq0) && self.is(s[1], Op::Ieq0) {
+                    let m = self.insert(at, Op::Umax, [src0(self, s[0]), src0(self, s[1]), NONE])?;
+                    return Ok(Some(self.insert(at + 1, Op::Ieq0, [m, NONE, NONE])?));
+                }
                 /* :1783, De Morgan */
                 if self.is(s[0], Op::Inot) && self.is(s[1], Op::Inot) {
                     let o = self.insert(at, Op::Ior, [src0(self, s[0]), src0(self, s[1]), NONE])?;
@@ -562,9 +586,10 @@ impl<'s> Model<'s> {
         Ok(self.ins[b as usize].src[0])
     }
 
-    /// The program's instructions in their order.
-    pub fn program(&self) -> impl Iterator<Item = (u16, Ins)> + '_ {
-        self.order[..self.len].iter().map(move |&id| (id, self.ins[id as usize]))
+    /// The `k`th instruction of the program in its order.
+    pub fn at(&self, k: usize) -> Option<(u16, Ins)> {
+        let id = *self.order[..self.len].get(k)?;
+        Some((id, self.ins[id as usize]))
     }
 
     fn runs(&mut self) -> Result<(), MaliError> {

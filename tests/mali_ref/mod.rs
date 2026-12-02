@@ -577,6 +577,8 @@ pub const STRUCT_VALUES: &[&str] = &[
     "deqp_intvalvs_fv_ais8",
     "deqp_intvalvs_fv_nsa9",
     "deqp_intvalvs_fv_sia6",
+    "deqp_intvalvs_multi_nsa27",
+    "deqp_intvalvs_rnd64",
     "deqp_structmember_uniform_struct",
     "deqp_structmember_uniform_struct_partial",
     "deqp_structmember_uniform_struct_partial_vec4",

@@ -609,6 +609,59 @@ IVS3's mix, and it is still refused. So 57 of the 58 first refusals.
 - **unif2 U6** (`deqp_unif2_vs_bool_uniform`) differs in its fragment shader
   only, as before; nothing of it is vertex chain work.
 
+**IVS3, fp16 and 32-bit groups in one chain: landed, but for the chains
+with a vertex look-up or a struct's matrix member.** `multi_basic`,
+`multi_nsa27`, `rnd64` and `rnd76` are byte-equal (`LOWERED`), and so is
+`deqp_vsuniarr2_mat4_mixed` (`random.53`). The vertex shaders of `rnd71`,
+`rnd90`, `deqp_vsuniarr2_mat2_struct` (`random.17`) and
+`deqp_vsuniarr2_bvec3_part` (`random.67`) are byte-equal (compared with a
+pass-through fragment shader); those pairs stop at their fragment shader's
+chain. `deqp_vsuniarr3_r99` (`random.99`, a back-end defect IrIndex in the
+pairwise arms until now) is byte-equal too.
+
+- **One model for every kind of leaf** (`vs_model_mixed`, which took over
+  IVS2's emitter). A statement chain no older model holds goes to the worklist
+  model with fp16 compares and their products, bool words, scalar `== false`
+  (`inot`), scalar `int == 0` (`Op::Ieq0`, with `iand(ieq(a, 0), ieq(b, 0))` =
+  `ieq(umax(a, b), 0)`, :1383) and a vector's `==` as one boolean. Nothing more
+  was needed for the two to four `FCMP_OR` of section 4.3: `iand(flt, flt)`
+  merges only where one `iand` holds two compares, and the model's tree has
+  the 32-bit terms between the others (`rnd90` at the end of the loop:
+  `iand(iand(V, flt(c2)), flt(fmax(c0, c1)))`).
+- **The width rule is the one section 4.3 read.** An `iand` has the size of
+  its first source: a 16-bit compare first makes a 16-bit `iand` that reads
+  the low half of a 32-bit second source (`LSHIFT_AND.v2i16 r0, m16.h00,
+  0x0.b00, m32`), a 32-bit first source widens a 16-bit second
+  (`S16_TO_S32`). It held for all nine chains above. The same rule is
+  `mali-fsintres-lowering.md` 4.4's for the fragment walk, and
+  `mali-bool-and.md` states it.
+- **Where an `inot` and a compare stand.** The `inot` stands where the model
+  has it; a compare is made where its reader stands (`nir_opt_move`). A 32-bit
+  `inot` read by a 16-bit `iand` stays before that `iand`'s compare: its reader
+  is the `i2i16` of `pan_nir_lower_bool_to_bitsize`, and the second
+  `nir_opt_move` moves the compare past that conversion (`deqp_vsuniarr3_r99`'s
+  final NIR: `inot`, `i2i16`, `flt_pan`, `iand`).
+- **What the mixed path does not take**, each still refused with this text:
+  - a chain beside a struct's mediump matrix member (`rnd94`,
+    `deqp_vsuniarr2_struct_nested` = `random.74`): its columns are narrowed a
+    column at a time here, Mesa pairs the words by the block's rows (`random.74`
+    with the guard off: the chain's tree is Mesa's, the narrowing of `mat3
+    m3[2]` is not). That is `mali-vsuarr-lowering.md` VA3's;
+  - a chain with a look-up's compare (`rnd82`; `rnd94` too): the texel leaves
+    of IVS1;
+  - a boolean leaf that is not a bool word, an integer compare or a vector's
+    `==` of those (a 32-bit float compare would merge by `fmax` in Mesa).
+- 48 first refusals were forecast for IVS3. The references that stay are three
+  of the 24 `random` cases (`.74`, `.82`, `.94`); the other `random` cases were
+  not compiled one by one here, so the host measure after the train says how
+  many of the 48 went.
+
+**The three steps together.** `multi_nsa27` (152 words) passes with all three,
+as section 5 said it would. Of the 20 `deqp_intvalvs_*` references 12 are
+`LOWERED`, three stop at the fragment shader with a byte-equal vertex shader
+(`rnd71`, `rnd75`, `rnd90`) and five are still refused in the vertex shader
+(`tex_sia6`, `tex_ais8`, `tex_nsa9`, `rnd82`, `rnd94`).
+
 ## 6. Order and dependencies
 
 - **Order: IVS1, IVS2, IVS3.** IVS1 and IVS2 are independent of each other

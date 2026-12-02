@@ -47,11 +47,19 @@ const UNIFORM_ARRAY: &str = "a uniform array is not lowered yet";
 /// refuses (the product is one condition in a later run of Mesa's passes;
 /// no model of that order).
 const INT_VALUE: &str = "an integer or boolean value is not lowered yet";
+/// The fragment shader's own product chain, which stops the pair once the
+/// vertex shader's compiles (plan #387 mali-train-ivs IVS3, nir.rs
+/// `vs_model_mixed`). The vertex shaders of `mat2_struct` and `bvec3_part`
+/// are Mesa's words (compared with a pass-through fragment shader, not a
+/// committed test). `struct_nested` keeps [`INT_VALUE`]: its chain reads a
+/// struct's `mat3` member, whose narrowing here is not Mesa's, so the
+/// chain is not taken.
+const FS_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references the compiler makes byte-equal: `mat3_part`, plan #387
 /// mali-train-3b step VA2 (a plain mediump matrix array, nir.rs
 /// `matrix_array`).
-const MATCHED: &[&str] = &["mat3_part"];
+const MATCHED: &[&str] = &["mat3_part", "mat4_mixed"];
 
 /// The references that compile with other words than Mesa's: `ivec3_part`,
 /// its vertex shader compiling since plan #387 mali-train-3b (nir.rs
@@ -63,10 +71,9 @@ const DIFFERS: &[&str] = &["ivec3_part"];
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("struct_mat4_arr", UNIFORM_ARRAY),
-    ("mat2_struct", INT_VALUE),
-    ("mat4_mixed", INT_VALUE),
+    ("mat2_struct", FS_LANE),
     ("struct_vec3_mat2", UNIFORM_ARRAY),
-    ("bvec3_part", INT_VALUE),
+    ("bvec3_part", FS_LANE),
     ("struct_nested", INT_VALUE),
 ];
 
@@ -117,14 +124,13 @@ fn struct_mat4_arr() {
 
 /// `uniform mediump mat2 u_var0[4]`: elements 0 and 2 are read.
 #[test]
-#[ignore = "refused: an integer or boolean value (compare_mat2 products beside other compares in one product chain; the mat2 array loads)"]
+#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS3)"]
 fn mat2_struct() {
     mali_ref::assert_matches("deqp_vsuniarr2_mat2_struct");
 }
 
 /// `uniform mediump mat4 u_var0[3]`, every element compared, beside scalars.
 #[test]
-#[ignore = "refused: an integer or boolean value (compare_mat4 products beside int and bool compares in one product chain; the mat4 array loads)"]
 fn mat4_mixed() {
     mali_ref::assert_matches("deqp_vsuniarr2_mat4_mixed");
 }
@@ -145,7 +151,7 @@ fn ivec3_part() {
 
 /// `uniform bvec3 u_var1[5]`: elements 1 and 3 are read.
 #[test]
-#[ignore = "refused: an integer or boolean value (a compare_vec3 product beside compare_bvec3 in one product chain)"]
+#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS3)"]
 fn bvec3_part() {
     mali_ref::assert_matches("deqp_vsuniarr2_bvec3_part");
 }
