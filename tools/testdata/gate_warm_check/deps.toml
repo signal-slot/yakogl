@@ -1,0 +1,35 @@
+# Fixture of tools/env/gate_warm_check_selftest.sh: a small deps.toml in the
+# shape of tools/cts/deps.toml. Entries the gate's environment step fetches
+# itself (LZ4) and a per-board entry are not the image's to prepare.
+[[dep]]
+name = "PCO_SHC"
+path = "PCO_SHC/pco_shc"
+marker = "PCO_SHC/pco_shc"
+
+[[dep]]
+name = "LZ4"
+path = "lz4/bin/lz4"
+marker = "lz4/bin/lz4"
+
+[[dep]]
+name = "MP2_QEMU"
+path = "mp2-qemu/bin/qemu-system-aarch64"
+marker = "mp2-qemu/bin/qemu-system-aarch64"
+
+[[dep]]
+name = "HOST_DEQP_CTS"
+path = "VK-GL-CTS-host"
+marker = "VK-GL-CTS-host/targets/yakogl/yakogl.cmake"
+board = "*"
+
+[[dep]]
+name = "DEQP_ES2_PROGRAMS"
+path = "deqp-es2-programs-da11eb6b"
+marker = "deqp-es2-programs-da11eb6b/index.tsv"
+requires = ["HOST_DEQP_CTS"]
+
+[[dep]]
+name = "IMX8MP_OUT"
+path = "imx8mp-out"
+marker = "imx8mp-out"
+board = "imx8mp"

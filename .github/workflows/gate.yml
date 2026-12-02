@@ -224,6 +224,14 @@ jobs:
         # build tools their entries name (setup-gate-host.sh: the packages
         # first, then deps-env.sh's builds).
         run: tools/setup-gate-host.sh --install-packages
+      - name: a cold machine fails here, in seconds (tools/env/gate-warm-check.sh)
+        if: steps.seen.outputs.run == 'true'
+        # The entries the CI image is meant to prepare (qemu, the CTS host
+        # tree, the dEQP-GLES2 programs, ...) are checked without building
+        # anything. A machine without them is the image's fault; the step
+        # below would rebuild them for 30-60 minutes and then fail on
+        # HOST_DEQP_CTS. This names the missing entries in a minute.
+        run: tools/env/gate-warm-check.sh
       - name: the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
         # The Mali CSF firmware is one file pinned by sha256 in deps.toml
