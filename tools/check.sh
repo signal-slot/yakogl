@@ -4557,6 +4557,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
   step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
   step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  step "tools   tools/env/gate_probe_selftest.sh" selftest_row tools/env/gate_probe_selftest.sh
   step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
   step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
   step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh
@@ -4667,8 +4668,12 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
   step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
   step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  step "tools   tools/mali/sweep-shrink-selftest.py" selftest_row tools/mali/sweep-shrink-selftest.py
   scope vivante
+  step "tools   tools/vivante/gate_st_golden_tree_selftest.sh" selftest_row tools/vivante/gate_st_golden_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_hwdb_tree_selftest.sh" selftest_row tools/vivante/gate_st_hwdb_tree_selftest.sh
   step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
+  step "tools   tools/vivante/gate_st_table_tree_selftest.sh" selftest_row tools/vivante/gate_st_table_tree_selftest.sh
   step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
   step "tools   tools/vivante/mesa-etna-build_selftest.sh" selftest_row tools/vivante/mesa-etna-build_selftest.sh
   step "tools   tools/vivante/resolve-asm-check-selftest.sh" selftest_row tools/vivante/resolve-asm-check-selftest.sh
@@ -4684,7 +4689,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope of its own path (the tools scope where the path reaches every row),
   # so a self-test is in the gate from the commit that adds it. One that needs
   # an argument has a row of its own, which names it (host-replay above).
-  # The rows above name every self-test tracked on 2026-12-01, so the tool
+  # The rows above name every self-test tracked on 2026-12-02, so the tool
   # prints nothing on that tree: this loop runs a self-test added later until
   # it gets a named row of its own.
   if selftests=$(python3 -I tools/check_selftests.py); then
