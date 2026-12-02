@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to
 #                tools/cts/log/<YYYY-MM-DD>-pr-<name>/
@@ -40,7 +40,8 @@
 #                overrides the fragments' directory (the selftest uses it).
 #                Board-session order for the pds_pr_bgnd placement probes
 #                (all knob on, cap 512, case 217, judged `--expect pr`):
-#                217-control (= 217-on: the control), 217-bgndA-on (fragment
+#                217-control (= 217-on), 217-bgnd0-on (placement 0, none: the probes'
+#                control, fragment gl_test-217-bgnd0-on.conf), 217-bgndA-on (fragment
 #                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
 #                217-bgndB-on (placement B = 2). The probes' fragments carry
 #                run C's settings (cap 0, no reserve); this script's -D cap
@@ -73,7 +74,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
 
@@ -121,9 +122,10 @@ if [ -n "$LEG" ]; then
     case "$LEG" in
     217-off) LKNOB=off ;;
     217-on | 217-control) LKNOB=on ;;
+    217-bgnd0-on) LKNOB=on PLACE=0 ;;
     217-bgndA-on) LKNOB=on PLACE=1 ;;
     217-bgndB-on) LKNOB=on PLACE=2 ;;
-    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
     esac
     FLEG=$LEG
     [ "$LEG" != 217-control ] || FLEG=217-on
@@ -182,6 +184,11 @@ SAMPLES=(gl_test)
 EXTRA_0="-DCONFIG_GL_TEST_CASES=\"$CASES\""
 EXTRA_1=
 [ -z "$FRAG" ] || EXTRA_0+=" -DEXTRA_CONF_FILE=$FRAG"
+# case 175 (refusehang) needs the free-list refusal: every grow answered with
+# zero pages (the neg175 images' FL_PROBE_NO_RESERVE=y)
+if [ -z "$LEG" ] && [[ ,$CASES, == *,175,* ]]; then
+    EXTRA_0+=" -DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y"
+fi
 # glmark2's arguments, from GLMARK2_SRC as it is when called: again after the
 # layout is read below, so the build takes the layout's tree, not the caller's
 glm_extra() {

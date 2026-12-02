@@ -18,12 +18,13 @@ names exactly these files.
 
 | fragment | sample | what it is for | record it reproduces |
 |---|---|---|---|
-| `gl_test-175-off.conf` | gl_test | case 175 (refusehang), the knob off: the known negative, the refused grow at A = 0 ends in the 10 s stop | `tools/cts/log/2026-10-31-pr-neg175` image A (`pr-session.sh <name> --knob off`) |
-| `gl_test-175-on.conf` | gl_test | case 175, the knob on: the kick completes through the firmware's partial render | `tools/cts/log/2026-10-31-pr-neg175` image B (`pr-session.sh <name> --knob on`) |
+| `gl_test-175-off.conf` | gl_test | case 175 (refusehang), the knob off, the grow refused (`FL_PROBE_NO_RESERVE=y`): the known negative, the refused grow at A = 0 ends in the 10 s stop | `tools/cts/log/2026-10-31-pr-neg175` image A (`pr-session.sh <name> --knob off`, which passes no reserve for case 175) |
+| `gl_test-175-on.conf` | gl_test | case 175, the knob on, the grow refused (`FL_PROBE_NO_RESERVE=y`): the kick completes through the firmware's partial render | `tools/cts/log/2026-10-31-pr-neg175` image B (`pr-session.sh <name> --knob on`, as above) |
 | `gl_test-217-off.conf` | gl_test | case 217 (forcedpr, acceptance c2), the knob off, list capped at 512 pages, 1220 layers: the known negative — the out-of-memory notice at a list at its maximum ends in the at-maximum stop, cause 2 | `tools/cts/log/2026-11-02-pr-217probe` run A (`pr-session.sh <name> --leg 217-off`); the same cap, case and knob ran earlier in `tools/cts/log/2026-10-31-pr-negative`, at the then-default 256 layers, where the list was not filled |
 | `gl_test-217-on.conf` | gl_test | case 217, the knob on, the same cap and layers: the acceptance run, judged `pr-verdict.py --expect pr` | `tools/cts/log/2026-11-02-pr-217probe` run B (`pr-session.sh <name> --leg 217-on`): the same cause-2 stop, measured before the driver's at-maximum wait landed (`9b2e88bc`) |
 | `gl_test-217-runC-off.conf` | gl_test | case 217 in run C's fallback configuration, the knob off: no cap, no grow reserve, 1220 layers; the list is free to ask, the refused grow stops the run | the knob-off partner of 217probe run C, never run itself (`pr-session.sh <name> --knob off --cap-pages 0 --cases 217`, plus the fragment's `FL_PROBE_NO_RESERVE=y`) |
 | `gl_test-217-runC-on.conf` | gl_test | run C, the knob on: the grow request refused, the firmware's one partial render, the kick complete, the pixels not yet equal (the frame side is pr-frame-colour's) | `tools/cts/log/2026-11-02-pr-217probe` run C (built with `pr-session.sh <name> --knob on --cap-pages 0 --cases 217`'s arguments plus `FL_PROBE_NO_RESERVE=y`) |
+| `gl_test-217-bgnd0-on.conf` | gl_test | the placement control: the same probes' settings with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=0` (none), so it differs from A and B in the placement only | none yet (`pr-session.sh <name> --leg 217-bgnd0-on`) |
 | `gl_test-217-bgndA-on.conf` | gl_test | the `pds_pr_bgnd` placement probe A (to try first): `gl_test-217-runC-on.conf` plus `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=1`, the 3D_PR carrying the kick's `frag_pr.pds_pr_bgnd` at dwords 64..69; a resumed render that reloads its stored tiles says the firmware reads them there | none yet (built with run C's `pr-session.sh` arguments plus `FL_PROBE_NO_RESERVE=y` and the placement) |
 | `gl_test-217-bgndB-on.conf` | gl_test | the placement probe B: the same with `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=2`, dwords 62..67 | none yet (as probe A, placement 2) |
 | `glmark2-d320c8a5-off.conf` | glmark2 | d320c8a5's configuration (one kick in flight), the knob off: the stop of 2026-10-04 | image d320c8a5, docs/notes/pvr-render-pool.md "The one-kick-in-flight run: d320c8a5" (`pr-session.sh <name> --knob off --glmark2 --one-in-flight`) |
@@ -48,7 +49,7 @@ the `--leg` dry run's options and the runC pair against the
 `--knob <off|on> --cap-pages 0 --cases 217` line. In each `-off`/`-on` pair
 the knob is the only difference; `selftest.sh` checks that.
 
-The two `gl_test-217-bgnd{A,B}-on` probes are `gl_test-217-runC-on.conf`
+The two `gl_test-217-bgnd{A,B}-on` probes (and the placement-0 control `gl_test-217-bgnd0-on`) are `gl_test-217-runC-on.conf`
 plus one line, `CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT` (1 for A, 2
 for B; the option defaults to 0, none, and depends on the partial-render
 knob). It is a board probe: neither placement is measured, and no vendored
@@ -91,15 +92,12 @@ board's and the host's, not the session's, so they stay on the command line.
 ## Not in the fragments
 
 - Run C's no reserve (`CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y`) is
-  in the `gl_test-217-runC-*` fragments. `pr-session.sh` has no option that
-  passes it, so a plain `--knob ... --cap-pages 0 --cases 217` build lacks
-  it and reproduces run C only with the fragment; the 175 fragments follow
-  `pr-session.sh` and omit it.
-- The neg175 images also had `CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y`
-  (the `forcedpr-images.sh` flow, image 0ea4c598's refusal config);
-  `pr-session.sh` does not pass it, and the fragments follow
-  `pr-session.sh`. A rebuild of neg175's exact `.config` adds it on the
-  command line.
+  in the `gl_test-217-runC-*` fragments and the bgnd fragments.
+  `pr-session.sh` has no option that passes it for case 217, so a plain
+  `--knob ... --cap-pages 0 --cases 217` build lacks it and reproduces run C
+  only with the fragment. For case 175 the 175 fragments carry it and
+  `pr-session.sh` passes it itself (a run without `--leg` whose cases include
+  175), as the neg175 images were built (their README lists it).
 - Image d320c8a5 was ae18b42d's tree of 2026-10-04 (the ready-pages and
   grow-scene options of that tree) plus one kick in flight. Those options
   are not re-set here: the fragments give d320c8a5's configuration on the
