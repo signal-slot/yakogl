@@ -3135,6 +3135,18 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{zs_words,blend_words_es2,blen
 step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_glmark2_blend_draw
+# Plan #367's check-rows-367c: the lower-train-3 and later Mali pins and the
+# NPOT mip descriptor test, which no row named. Not here: mali_deqp_intvalvs
+# (refusals_pinned fails, the pin is older than the compiler) and
+# mali_glmark2_program_switch (its build warns, and a test row fails on a
+# warning); mali_locals passes now.
+scope mali
+step "test    $MALI_CONFIG (tests/mali_{487d,77c5,constprod_left,deqp_fsunires,deqp_uniarr_dyn,fea0,fragcolor_lane,libm_fold,locals,npot_mip,terrain_fs,varying_branch}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_487d --test mali_77c5 --test mali_constprod_left \
+    --test mali_deqp_fsunires --test mali_deqp_uniarr_dyn --test mali_fea0 \
+    --test mali_fragcolor_lane --test mali_libm_fold --test mali_locals \
+    --test mali_npot_mip --test mali_terrain_fs --test mali_varying_branch
 # Plan #395's coverage rows (gate-coverage-audit, cov-run-mali, cov-run-other):
 # the Mali test files that no row above named. Their crate-level cfg needs
 # `gpu-mali`, which no whole-suite row builds, so they ran nowhere. Feature
@@ -3144,7 +3156,7 @@ step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
 # GL-on-mock pins, the glmark2 scene pins through the GL core, and the ES 3.0
 # depth/stencil blit and depth image pins. They are CI's rows, not part of
 # the --local set (`local` is not repeated). Not here, because the row would
-# be red or prove nothing at f1e5a2b06: mali_locals and
+# be red or prove nothing at f1e5a2b06:
 # mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin is
 # older than the compiler), mali_glmark2_program_switch (its build warns, and
 # a test row fails on a warning) and mali_glmark2_corpus (it skips without the
@@ -3204,8 +3216,7 @@ step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,wind
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
     --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
 # tests/mali_glmark2_program_switch.rs, left out above for its unused-import
-# warning (a test row fails on a warning); the import is gone now. mali_locals
-# still has no row: it is one of the three files cov-run-mali saw fail.
+# warning (a test row fails on a warning); the import is gone now.
 step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_glmark2_program_switch
