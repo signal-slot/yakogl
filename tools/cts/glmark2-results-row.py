@@ -27,7 +27,14 @@ at that commit (--record is the directory name; anything else, e.g. a run
 inside a tree outdir, is refused so the row cites the path the checker reads).
 
 Inputs:
-  --board    am62p, pi4 or imx8mp (the records/<board>/ directory name).
+  --board    am62p, pi4, imx8mp or x2 (the records/<board>/ directory name).
+             x2 is the Armadillo-X2's own row (records/x2/): only in the boot
+             form uboot-mmc, read from a `boot:` marker file in the record
+             directory (--record-dir, default records/x2/<name>/ in the tree)
+             and/or a `boot:` line or the board.sh verdict line's boot= in
+             --verdicts; a record with no stated boot form, two that differ, or
+             any other (kexec-dev) is refused. The cell then ends its record
+             parenthesis with ', boot `uboot-mmc`'.
   --commit   the main commit the run was built from, as a sha8.
   --record   the run directory name <YYYYMMDD-HHMM>-<name>-<sha8>; its sha8
              must equal --commit, and its date becomes the cell's date.
@@ -74,7 +81,12 @@ import sys
 SCENES = ("terrain", "shadow", "refract")
 PIC_SCENES = ("terrain", "refract")
 WANT_RAN = 33
-BOARDS = ("am62p", "pi4", "imx8mp")
+BOARDS = ("am62p", "pi4", "imx8mp", "x2")
+# the Armadillo-X2 (records/x2/) gets a row only in the boot form of the
+# support gate: Zephyr started by U-Boot from the eMMC. kexec-dev runs are
+# development measures and never become rows.
+X2_BOOT = "uboot-mmc"
+BOOT_LINE_RE = re.compile(r"^\s*(?:boot:\s*|.*\bboard\.sh \S+ .*\bboot=)([A-Za-z0-9._-]+)")
 
 VERDICT_RE = re.compile(r"^\s*GM(?:#\d+)? \S+ rc=(\S+) verdict=(\S+) result=\S+ record=([^;]*); ([^;]*);")
 SCORE_RE = re.compile(r"glmark2 score (\d+); scenes ran (\d+), failed (\d+), unsupported (\d+)")
@@ -103,6 +115,37 @@ def read(path, what):
             return f.read()
     except OSError as e:
         raise Refuse("%s %s: %s" % (what, path, e.strerror))
+
+
+def x2_boot(verdicts_text, recdir, rec_name, record_dir):
+    """the X2 record's boot form: a 'boot:' marker file in the record directory
+    (--record-dir, else records/x2/<name>/ under the repository root) and/or a
+    'boot:' line or the board.sh verdict line's boot= in --verdicts; refuses
+    when none says, when two disagree or when it is not uboot-mmc"""
+    forms = {}
+    d = record_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", recdir)
+    for name in ("boot", "boot:"):
+        path = os.path.join(d, name)
+        if os.path.isfile(path):
+            t = read(path, "boot marker")
+            m = re.search(r"^\s*(?:boot\s*[:=]\s*)?([A-Za-z0-9._-]+)\s*$", t, re.M)
+            if m:
+                forms["marker file %s" % name] = m.group(1)
+    for line in verdicts_text.splitlines():
+        m = BOOT_LINE_RE.match(line)
+        if m:
+            forms["--verdicts"] = m.group(1)
+    if not forms:
+        raise Refuse("X2 record %s: its boot form is not stated (no 'boot:' marker file in the record, "
+                     "no board.sh verdict line with boot= in --verdicts)" % rec_name)
+    if len(set(forms.values())) != 1:
+        raise Refuse("X2 record %s: the boot form is stated twice and differs (%s)" % (
+            rec_name, ", ".join("%s: %s" % kv for kv in sorted(forms.items()))))
+    boot = next(iter(forms.values()))
+    if boot != X2_BOOT:
+        raise Refuse("X2 record %s: boot=%s, want %s (kexec-dev and other development runs "
+                     "never become rows)" % (rec_name, boot, X2_BOOT))
+    return boot
 
 
 def counts(text):
@@ -283,7 +326,9 @@ def make_cell(a):
             if badch in a.prior:
                 raise Refuse("--prior contains %r, which would split the table cell" % badch)
 
-    v = parse_verdicts(read(a.verdicts, "--verdicts"), a.allow_no_console)
+    vtext = read(a.verdicts, "--verdicts")
+    boot = x2_boot(vtext, recdir, os.path.basename(rec), a.record_dir) if a.board == "x2" else None
+    v = parse_verdicts(vtext, a.allow_no_console)
     cells, timed, ms_score = parse_ms(read(a.ms, "--ms"))
     if timed is not None and timed != WANT_RAN:
         raise Refuse("--ms table has %d timed scenes, want %d" % (timed, WANT_RAN))
@@ -302,10 +347,11 @@ def make_cell(a):
                   "not read (no console; tally cell %s)" % (v["score"], WANT_RAN, v["cell"]))
     resets = re.sub(r"^resets \((?:record|console count)\) ", "resets ", v["resets"])
     t, s, r = (cells[x] for x in SCENES)
-    out = ("%s; main `%s`, %s (`%s`; GM `verdict=done`, %s, record words `%s`); "
+    bootword = ", boot `%s`" % boot if boot else ""
+    out = ("%s; main `%s`, %s (`%s`; GM `verdict=done`, %s, record words `%s`%s); "
            "**terrain %s ms a frame (%d FPS), shadow %s ms (%d FPS), refract %s ms (%d FPS)** "
            "(slow-scene times recorded, not judged); %s"
-           % (counts, a.commit, date, recdir, resets, v["words"],
+           % (counts, a.commit, date, recdir, resets, v["words"], bootword,
               t[0], t[1], s[0], s[1], r[0], r[1], pics))
     if a.prior:
         out += "; " + a.prior.strip()
@@ -321,6 +367,7 @@ def main(argv):
     ap.add_argument("--ms", required=True)
     ap.add_argument("--pictures")
     ap.add_argument("--prior")
+    ap.add_argument("--record-dir", help="the record directory on disk, to read its 'boot:' marker (X2)")
     ap.add_argument("--allow-no-console", action="store_true")
     a = ap.parse_args(argv)  # a missing required option exits 2 by argparse
     try:
