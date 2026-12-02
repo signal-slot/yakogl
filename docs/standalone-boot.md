@@ -44,14 +44,14 @@ boards on 2026-10-05; the records are
 
 ## Summary
 
-| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 |
-|---|---|---|---|
-| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition |
-| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` |
-| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) |
-| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) |
-| Default forever (the product) | `default <image> forever`, a person present | the same | the same |
-| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` |
+| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (**design, not run**) |
+|---|---|---|---|---|
+| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition | a file in `/var/tmp/yakogl` on the eMMC's partition 5 (btrfs, subvolume `tmp`) |
+| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` | U-Boot 2020.04-at30: `load mmc 2:5`, `go 0x60000000` |
+| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (to be written) |
+| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `board.sh x2 default <image> N` (to be written), only while ABOS's `upgrade_available` is 0 |
+| Default forever (the product) | `default <image> forever`, a person present | the same | the same | the same |
+| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` | at the U-Boot prompt over the serial bridge (`target:x2-console`): `setenv yako_default; saveenv; boot` |
 
 (`board.sh` is `tools/board.sh`.) `default` reboots nothing. It prints the
 exact undo before it changes anything. `forever` refuses unless
@@ -305,6 +305,34 @@ each file once (it renames it after the final ACK) and refuses a file staged
 more than `--max-age` seconds ago, so a later reboot by anyone gets "File not
 found" and boots Linux. Its log is the only witness of the U-Boot leg on the
 i.MX8MP, which has no UART.
+
+## Armadillo-X2
+
+**Design, not run.** Nothing in this section has run on the board. The
+facts, each with its source in Atmark's U-Boot 2020.04-at30 or in the
+board's read-only Linux survey, are in `docs/notes/x2-uboot-boot.md`. The X2
+rows so far are kexec-dev development runs; none of them is a `uboot-mmc`
+row.
+
+The route is the Verdin iMX8M Plus's above, with these differences:
+
+| | Verdin iMX8M Plus | Armadillo-X2 |
+|---|---|---|
+| Boot loader | Toradex U-Boot 2024.07 | Atmark U-Boot 2020.04-at30, under Armadillo Base OS (ABOS) |
+| Where Linux stages the file | `/boot/yakogl` (ext4, `mmc 2:1`) | `/var/tmp/yakogl`: btrfs subvolume `tmp` of `mmcblk2p5`, U-Boot's `mmc 2:5`, path `/tmp/yakogl/<file>`. Fallback: `/var/log/yakogl` (ext4, `mmc 2:3`, 50 MiB) |
+| Load command | `ext4load` | `load` (generic; it reads btrfs, zstd included), or `ext4load` for the fallback |
+| Start | `dcache off; icache off; go 0x60000000` | the same |
+| Environment | `fw_setenv` | `fw_setenv`, from `/etc/fw_env.config`, into the active eMMC boot partition at 0x3FE000 and 0x3FA000. The boot loader's bytes are not touched |
+| The OS's boot count | Torizon's `bootcount` and `altbootcmd` | ABOS's: `bootcount` in the env, counted only while `upgrade_available` is set; `bootlimit=3`; `altbootcmd` runs `rollback`. The hook runs only while `upgrade_available` is 0 and deletes `bootcount` before its `saveenv` |
+| U-Boot's watchdog at `go` | WDOG1, 60 s | WDOG1, **10 s**: the load and the image's early start must fit in it |
+| Display at `go` | MEDIAMIX off | no video driver. MEDIAMIX is on, HDMIMIX and the HDMI PHY are off, so there is nothing to adopt and HDMI comes up from cold (`driver/docs/x2-hdmi-cold.md`) |
+| Console | none on the farm | UART2 through a TCP serial bridge (`target:x2-console`); a person or the bridge can undo `forever` |
+| Record | SNVS LPGPR0..3 | LPGPR1..3. LPGPR0 is U-Boot's POST word (`dead0002`) and is never written |
+
+The steps are those of the Verdin iMX8M Plus in "On the boards". They wait
+for two things from plan #424: the X2 backend of `tools/board.sh` (item B)
+and the first session at the U-Boot prompt (item C). The note's last section
+lists what that session checks.
 
 ## Raspberry Pi 4
 
