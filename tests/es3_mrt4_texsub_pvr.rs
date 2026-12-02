@@ -15,8 +15,9 @@
 //! scissored glClearBufferfv of slot 3: only the box shows the clear; (c)
 //! upload with the framebuffer unbound, bind it, clear slots 0..2: slot 3
 //! keeps the upload. Each passes when the four-slot clear has been finished
-//! before the upload; with that clear still parked it lands over the upload
-//! (ignored pins, the same defect as es3_mrt4_texsub_v3d.rs). Slot 0 is the
+//! before the upload, and with that clear still pending (texture.rs
+//! flush_clear_into sends it out before the upload, whichever colour
+//! attachment holds the texture). Slot 0 is the
 //! control. HOST-ONLY: what the GPU would write is not seen.
 //!
 //! ```text
@@ -357,10 +358,9 @@ fn slot_0_control_upload_between_clears() {
     assert_eq!(got, expect(|x, y| if in_rect(x, y) { GREEN } else { RED }), "slot 0");
 }
 
-/// (a) with slot 3's clear still parked at the upload. DEFECT: the clear is
-/// not flushed before the upload and lands over it.
+/// (a) with slot 3's clear still pending at the upload: the clear goes out
+/// before the upload, not over it.
 #[test]
-#[ignore = "defect: src/gl/texture.rs:874 flush_clear_into checks the bound framebuffer's attachment 0 and depth only, not COLOR_ATTACHMENT1..3: a parked clear of slot 3 lands over the glTexSubImage2D (slot 0 passes)"]
 fn upload_between_clears_sits_inside_the_rectangle() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);
@@ -433,10 +433,9 @@ fn upload_while_unbound_survives_a_clear_of_slots_0_to_2() {
     assert_eq!(s0, expect(|_, _| CYAN), "slot 0 was cleared");
 }
 
-/// (c) with slot 3's clear still parked when the framebuffer is unbound.
-/// DEFECT: the parked clear lands over the later upload.
+/// (c) with slot 3's clear still pending when the framebuffer is unbound:
+/// it goes out to its framebuffer before the later upload.
 #[test]
-#[ignore = "defect: src/gl/texture.rs:874 flush_clear_into checks the bound framebuffer only; a clear of slot 3 parked at glBindFramebuffer(0) lands over a later glTexSubImage2D into slot 3's texture"]
 fn upload_while_unbound_after_a_parked_clear_survives() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);

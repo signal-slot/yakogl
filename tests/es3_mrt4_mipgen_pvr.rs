@@ -282,7 +282,6 @@ fn check_chain(tex: GLuint, slot: usize) {
 }
 
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked glClear only for the bound framebuffer's first colour attachment (texture.rs flush_clear_into reads fb.color), so a chain on COLOR_ATTACHMENT1..3 filters level 0 before the clear lands and levels 1.. stay zero; see report"]
 fn generate_mipmap_framebuffer_unbound() {
     let _g = context();
     let (fb, texs) = rendered(3);
@@ -297,7 +296,6 @@ fn generate_mipmap_framebuffer_unbound() {
 }
 
 #[test]
-#[ignore = "defect: glGenerateMipmap flushes the parked glClear only for the bound framebuffer's first colour attachment (texture.rs flush_clear_into reads fb.color), so a chain on COLOR_ATTACHMENT1..3 filters level 0 before the clear lands and levels 1.. stay zero; see report"]
 fn generate_mipmap_framebuffer_still_bound() {
     let _g = context();
     let (fb, texs) = rendered(3);

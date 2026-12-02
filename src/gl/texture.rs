@@ -943,16 +943,30 @@ pub(crate) fn depth_for_draw(c: &mut GlContext, ti: usize) -> u32 {
 }
 
 /// A glClear waiting to be merged into the next draw renders into texture
-/// `ti` when it is the bound framebuffer's colour or depth attachment: it
-/// goes out now, before a CPU access of the texels that comes after it in
-/// GL's order (it then is one of the kicks waited for).
+/// `ti` when it is one of the colour attachments (any of
+/// COLOR_ATTACHMENT0..3, not only the first: a clear of draw buffer 3 is as
+/// pending as one of draw buffer 0) or the depth attachment of the bound
+/// framebuffer, or of the framebuffer the pending clear was recorded for (a
+/// clear of a framebuffer with texture attachments is not parked, so it
+/// stays pending across a glBindFramebuffer that leaves it): it goes out
+/// now, to its own framebuffer, before a CPU access of the texels that comes
+/// after it in GL's order (it then is one of the kicks waited for).
 fn flush_clear_into(c: &mut GlContext, ti: usize) {
-    let is_target = c.bound_framebuffer != 0
-        && c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| {
-            [&fb.color, &fb.depth].into_iter().any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
-        });
-    if is_target {
-        draw::flush_bound_clear(c); /* a parked clear holds no texture */
+    let has = |c: &GlContext, f: GLuint| {
+        f != 0
+            && c.framebuffer_ref(f).is_some_and(|fb| {
+                core::iter::once(&fb.color)
+                    .chain(fb.color_n.iter())
+                    .chain(core::iter::once(&fb.depth))
+                    .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
+            })
+    };
+    let pc = draw::pending_clear_of(c);
+    let pending_fb = if pc.color || pc.depth || pc.stencil { pc.fb } else { 0 };
+    if has(c, c.bound_framebuffer) || has(c, pending_fb) {
+        /* a parked clear holds no texture; a pending clear of another
+         * framebuffer goes out to that framebuffer (settle_pending_clear) */
+        draw::flush_bound_clear(c);
     }
 }
 
