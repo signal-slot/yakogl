@@ -86,6 +86,9 @@ struct Seen {
     color_write: bool,
     fs_outputs: u8,
     fs_fbfetch: u8,
+    /// What the PowerVR back end's acceptance of a draw of several targets
+    /// with an integer one (`pvr::backend::int_targets_drawn`) says of it.
+    pvr_mix: Result<(), &'static str>,
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
@@ -110,6 +113,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         color_write: d.color_write,
         fs_outputs,
         fs_fbfetch,
+        pvr_mix: yakogl::pvr::backend::int_targets_drawn(d, d.fs.as_ref()),
     });
     0
 }
@@ -503,12 +507,17 @@ fn partial_mask_reaches_four_float_targets() {
 /* ---- integer targets ------------------------------------------------------------ */
 
 /// RGBA8UI at attachment 3 with blending enabled: ES 3.0 4.1.8 says the
-/// integer buffer is not blended, the three float ones are. Today the float
-/// blend variant (more than one output) is refused. Pinned.
+/// integer buffer is not blended, the three float ones are. Today the GL
+/// core hands the back end the variant of the four-slot mixed key, which
+/// carries no blend (item mrt4-key of plan #325; it was refused in the GL
+/// core while the key held three targets), and the PowerVR back end refuses
+/// the blended mix by name. Pinned.
 #[test]
 fn uint_target_3_with_blend_is_refused_today() {
     let _g = context();
-    refused(try_run(&UI3, &UO3, blend_on));
+    let s = run(&UI3, &UO3, blend_on);
+    assert_eq!((s.fs_outputs, s.fs_fbfetch), (4, 0), "the mixed key's variant");
+    assert_eq!(s.pvr_mix, Err(yakogl::pvr::target_keys::REFUSE_MIX_BLEND));
 }
 
 /// Twin of the pin above: the float targets blend, the integer output is
@@ -524,11 +533,14 @@ fn float_blend_variant_beside_integer_target_3() {
 }
 
 /// A mask that keeps some channels on an integer target 3 beside floats:
-/// refused today. Pinned.
+/// the variant of the four-slot mixed key reaches the back end (it carries
+/// no mask), which refuses the masked mix by name. Pinned.
 #[test]
 fn partial_mask_with_uint_target_3_is_refused_today() {
     let _g = context();
-    refused(try_run(&UI3, &UO3, || color_mask(0b0001)));
+    let s = run(&UI3, &UO3, || color_mask(0b0001));
+    assert_eq!((s.fs_outputs, s.fs_fbfetch), (4, 0), "the mixed key's variant");
+    assert_eq!(s.pvr_mix, Err(yakogl::pvr::target_keys::REFUSE_MIX_MASK));
 }
 
 /// An integer target 0 turns the draw's blend flag and variant off for all
