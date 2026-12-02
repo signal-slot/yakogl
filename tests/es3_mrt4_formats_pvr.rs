@@ -749,9 +749,11 @@ enum Outcome {
     /// Complete and drawn: four PBE states when attachment 3 takes one
     /// output register, three when it takes two (it does not fit).
     Draws,
-    /// Complete; the back end refuses the draw by name: an integer
-    /// attachment beside another one (`GL_INVALID_OPERATION`).
-    RefusedInteger,
+    /// Complete and drawn as a mix: an integer attachment 3 beside three
+    /// RGBA8 targets, through the draw's four-slot mixed key
+    /// (`target_key::shc_blend_key_mixed`; refused by name, past the three
+    /// draw buffers the key carried, until item mrt4-key of plan #325).
+    IntegerMix,
     /// The renderbuffer storage is refused (`GL_INVALID_ENUM`), so the
     /// framebuffer is incomplete.
     NotRenderable,
@@ -780,22 +782,22 @@ const ROWS: [(GLenum, &str, u8, Outcome, bool); 25] = [
     /* the 10/10/10/2 surface (tests/pvr_rgb10a2_rb.rs): two output dwords
      * of halves, drawn alone only */
     (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGB10_A2, OverBudget, false),
-    (GL_RGB10_A2UI, "RGB10_A2UI", GLES_SURF_RGB10_A2UI, RefusedInteger, true),
+    (GL_RGB10_A2UI, "RGB10_A2UI", GLES_SURF_RGB10_A2UI, IntegerMix, true),
     (GL_R8, "R8", GLES_SURF_RGBA8888, Draws, true),
     (GL_RG8, "RG8", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGB8, "RGB8", GLES_SURF_RGBA8888, Draws, true),
-    (GL_R8I, "R8I", GLES_SURF_R8I, RefusedInteger, true),
-    (GL_R8UI, "R8UI", GLES_SURF_R8UI, RefusedInteger, true),
-    (GL_R16I, "R16I", GLES_SURF_R16I, RefusedInteger, true),
-    (GL_R16UI, "R16UI", GLES_SURF_R16UI, RefusedInteger, true),
-    (GL_R32I, "R32I", GLES_SURF_R32I, RefusedInteger, true),
-    (GL_R32UI, "R32UI", GLES_SURF_R32UI, RefusedInteger, true),
-    (GL_RG8I, "RG8I", GLES_SURF_RG8I, RefusedInteger, true),
-    (GL_RG8UI, "RG8UI", GLES_SURF_RG8UI, RefusedInteger, true),
-    (GL_RG16I, "RG16I", GLES_SURF_RG16I, RefusedInteger, true),
-    (GL_RG16UI, "RG16UI", GLES_SURF_RG16UI, RefusedInteger, true),
-    (GL_RGBA8I, "RGBA8I", GLES_SURF_RGBA8I, RefusedInteger, true),
-    (GL_RGBA8UI, "RGBA8UI", GLES_SURF_RGBA8UI, RefusedInteger, true),
+    (GL_R8I, "R8I", GLES_SURF_R8I, IntegerMix, true),
+    (GL_R8UI, "R8UI", GLES_SURF_R8UI, IntegerMix, true),
+    (GL_R16I, "R16I", GLES_SURF_R16I, IntegerMix, true),
+    (GL_R16UI, "R16UI", GLES_SURF_R16UI, IntegerMix, true),
+    (GL_R32I, "R32I", GLES_SURF_R32I, IntegerMix, true),
+    (GL_R32UI, "R32UI", GLES_SURF_R32UI, IntegerMix, true),
+    (GL_RG8I, "RG8I", GLES_SURF_RG8I, IntegerMix, true),
+    (GL_RG8UI, "RG8UI", GLES_SURF_RG8UI, IntegerMix, true),
+    (GL_RG16I, "RG16I", GLES_SURF_RG16I, IntegerMix, true),
+    (GL_RG16UI, "RG16UI", GLES_SURF_RG16UI, IntegerMix, true),
+    (GL_RGBA8I, "RGBA8I", GLES_SURF_RGBA8I, IntegerMix, true),
+    (GL_RGBA8UI, "RGBA8UI", GLES_SURF_RGBA8UI, IntegerMix, true),
     (GL_R32F, "R32F", GLES_SURF_R32F, Draws, true),
     /* not colour-renderable in ES 3.0 without GL_EXT_color_buffer_float */
     (GL_R11F_G11F_B10F, "R11F_G11F_B10F", GLES_SURF_RGBA8888, NotRenderable, true),
@@ -910,26 +912,6 @@ fn four_pbe_states_reach_the_hardware() {
     }
 }
 
-/// The back end refuses, by name, an integer attachment 3 beside RGBA8
-/// targets: `GL_INVALID_OPERATION`, no kick. (An sRGB one was refused the
-/// same way until item pvr-srgb-mix of plan #368; an RGB10_A2 one, by its
-/// own name, until item pvr-budget-fb made that framebuffer
-/// GL_FRAMEBUFFER_UNSUPPORTED, `OverBudget`.)
-#[test]
-fn integer_attachment_3_is_refused_by_name_today() {
-    let _g = rig();
-    let want = "an integer colour attachment beside another colour attachment";
-    for (internal, name, _, outcome, _) in ROWS {
-        if outcome != RefusedInteger {
-            continue;
-        }
-        let f = Fbo::new(internal);
-        assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE, "{name}");
-        assert_eq!(drawn(class_of(internal)).err(), Some(GL_INVALID_OPERATION), "{name}");
-        assert!(logs().iter().any(|l| l.contains(want)), "{name}: {want}: {:?}", logs());
-    }
-}
-
 /// `glClearBuffer{f,i,ui}v` of attachment 3 raises no error for any complete
 /// format (the type must match the format's class), and a `glReadPixels` of
 /// it, in the read pair valid for the format, reads for every format: the
@@ -990,13 +972,13 @@ fn attachment_3_gets_its_pbe_state_on_register_3() {
 }
 
 /// An integer attachment 3 beside RGBA8 targets draws: one packed dword on
-/// register 3, not normalised, not sRGB-style F16.
+/// register 3, not normalised, not sRGB-style F16 (the four-slot mixed key,
+/// item mrt4-key of plan #325; tests/es3_pvr_mrt4_mixed.rs pins the key).
 #[test]
-#[ignore = "plan #361 (docs/notes/pvr-int-mixed-targets.md): an integer attachment beside other classes draws up to three draw buffers; past the three draw buffers a mixed key carries the draw is refused by name (GL_INVALID_OPERATION), only its clears are accepted"]
 fn integer_attachment_3_beside_rgba8_draws() {
     let _g = rig();
     for (internal, name, _, outcome, _) in ROWS {
-        if outcome != RefusedInteger {
+        if outcome != IntegerMix {
             continue;
         }
         let _f = Fbo::new(internal);
