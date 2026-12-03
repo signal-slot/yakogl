@@ -4805,6 +4805,25 @@ fn srgb_beside_other_as_rgba8(d: &GlesDraw) -> (GlesDraw, u8) {
     (e, gamma)
 }
 
+/// Does the draw's attachment list hold an SRGB8_ALPHA8 attachment beside an
+/// integer one under a mixed key (`super::target_keys::draw_target_keys`
+/// gives the list, `target_key::SHC_TARGET_KEY_SRGB` its sRGB slot)? Such
+/// an attachment is drawn as it is, not as RGBA8 ([`srgb_beside_other_as_rgba8`]):
+/// the program writes its clamped colour as four halves in two registers
+/// on an even one (`powervr::chain::TargetPack::Class` `SHC_RT_SRGB`), the
+/// PBE state of the SRGB8_ALPHA8 format reads them as an F16 source and
+/// encodes on store (`gamma`, [`pbe_reg_words_absent`]), the frame load
+/// decodes it to halves (the RGBA16F load, [`pixel_class`]) and its clear is
+/// its own quad of the linear colour's clamped halves
+/// ([`clear_by_target_quads`], [`clear_uniform`]): the halves keep the
+/// precision RGBA8's linear bytes lose before the encode.
+fn srgb_slot_in_int_mix(d: &GlesDraw) -> bool {
+    use crate::target_key::SHC_TARGET_KEY_SRGB;
+    super::target_keys::draw_target_keys(d).is_ok_and(|(k, n)| {
+        k[..n].contains(&SHC_TARGET_KEY_SRGB) && k[..n].iter().any(|&t| shaderc::ShcIntRt::of_key(t).is_some())
+    })
+}
+
 /// A draw into several sRGB attachments as this back end draws it: into
 /// RGBA8 attachments whose bytes are already encoded. The fragment shader
 /// encodes its outputs ([`shaderc::SHC_BLEND_KEY_SRGB_ENCODED`]: one output
@@ -7641,8 +7660,10 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   three RG32UI or RGBA16I, `eot3_tb`; two RGBA32UI, `eot2_tb1`; three,
 ///   `eot3_tb12`; four RG32UI, `eot4_tb2`; four RGBA32UI, `eot4_tb3`).
 /// - A mix (integer beside float, or integer layouts that differ, dense, at
-///   most `SHC_MIXED_MAX_TARGETS`, no sRGB): `fs` is the variant of the
-///   draw's mixed key ([`super::target_keys::draw_mixed_key`]) writing the
+///   most `SHC_MIXED_MAX_TARGETS`; an SRGB8_ALPHA8 attachment takes its own
+///   slot, two registers of halves, [`srgb_slot_in_int_mix`]): `fs` is the
+///   variant of the draw's mixed key
+///   ([`super::target_keys::draw_mixed_key`]) writing the
 ///   registers the layout spans. The compiler puts target `i` at
 ///   `shc_mixed_layout`'s start `i` (each after the one before, one of
 ///   two or more dwords on an even register), the walk the end-of-tile emit
@@ -7871,7 +7892,11 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
         glog_once!("{}", REFUSE_RGBA32F_MRT);
         return -util::ENOTSUP;
     }
-    /* An sRGB attachment beside one of another format is drawn as RGBA8
+    /* An sRGB attachment beside an integer one under a mixed key is drawn
+     * as it is: its slot's halves, the PBE encoding on store
+     * ([`srgb_slot_in_int_mix`]); its draw was checked against the mixed
+     * key above ([`int_targets_drawn`]). An sRGB attachment beside one of
+     * another format is drawn as RGBA8
      * whose PBE state encodes it ([`srgb_beside_other_as_rgba8`]). Several
      * sRGB attachments alone are drawn as RGBA8 ones whose bytes are
      * already encoded ([`srgb_targets_as_rgba8`]): a program that does not
@@ -7881,7 +7906,9 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
      * frame's load and clear) are RGBA8's then. */
     let several_srgb;
     p.b.draw_gamma = 0;
-    let d = if ntargets > 1
+    let d = if ntargets > 1 && srgb_slot_in_int_mix(d) {
+        d
+    } else if ntargets > 1
         && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_srgb(t.format))
         && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && !gles_surf_is_srgb(t.format))
     {

@@ -347,6 +347,9 @@ fn target_key_dwords_match_the_model() {
         assert_eq!(shc_target_key_dwords(k), Some(dwords(c) as u32), "{c:?} {k:#x}");
         valid.push(k);
     }
+    // the sRGB slot's key ([`SRGB_KEY`]), two registers
+    assert_eq!(shc_target_key_dwords(SRGB_KEY), Some(2));
+    valid.push(SRGB_KEY);
     // Stray mask or payload bits, reserved slot codes 0x04/0x08/0x0C, width
     // 10 with fewer than four channels: all invalid.
     let mut probes = vec![u32::MAX, 0x1, 0x1f, 0x3ff, 0x2000_0000, 0x0200_0000, 0x4000_0001, 0x8000_0400, 0xA000_0000];
@@ -417,7 +420,8 @@ fn production_refuses_what_the_model_refuses() {
         assert_eq!(shc_blend_key_mixed_targets(k), None, "{k:#x}");
         assert!(!shc_blend_key_is_mixed(k), "{k:#x}");
     }
-    let all: Vec<u32> = lists(3).iter().filter_map(|t| encode(t)).collect();
+    let mut all: Vec<u32> = lists(3).iter().filter_map(|t| encode(t)).collect();
+    all.extend(srgb_lists().iter().filter_map(|t| encode_srgb(t)));
     for &key in &all {
         assert_eq!(key & SHC_BLEND_KEY_MIXED_TAG, SHC_BLEND_KEY_MIXED_TAG);
         for bit in 0..32 {
@@ -508,4 +512,101 @@ fn gles_surf_target_key_agrees_with_the_model() {
         }
     }
     assert_eq!(seen.len(), classes().len(), "the formats and the model's classes differ");
+}
+
+// ---- the sRGB slot: SRGB8_ALPHA8 beside an integer target ----
+
+/// The per-target key of an SRGB8_ALPHA8 slot (`shc_blend_key_target(
+/// SHC_RT_SRGB, 0)`): slot code [`SRGB_CODE`], two output registers (the
+/// clamped colour's halves, which the PBE encodes on store), beside an
+/// integer target. In a list with no integer target the slot is RGBA8's.
+const SRGB_KEY: u32 = 0xA000_0000;
+const SRGB_CODE: u32 = 0x04;
+
+/// A list's classes with its sRGB slots (`None`) as they lay out: RGBA16F's
+/// two registers beside an integer target (the same walk), RGBA8 in a list
+/// with none, which is that list's key as well.
+fn srgb_placed(t: &[Option<Class>]) -> Vec<Class> {
+    let int = t.iter().flatten().any(|&c| is_int(c));
+    t.iter().map(|c| c.unwrap_or(if int { Rgba16f } else { Rgba8 })).collect()
+}
+
+/// The mixed key of a list with sRGB slots: code 0x04 beside an integer
+/// target, else the RGBA8 list's key ([`encode`]).
+fn encode_srgb(t: &[Option<Class>]) -> Option<u32> {
+    let placed = srgb_placed(t);
+    if !t.iter().flatten().any(|&c| is_int(c)) {
+        return encode(&placed);
+    }
+    if !(2..=3).contains(&t.len()) {
+        return None;
+    }
+    model_spill(&placed)?;
+    let mut key = 1u32 << 25;
+    for (i, c) in t.iter().enumerate() {
+        key |= c.map_or(SRGB_CODE, slot_code) << (10 + 5 * i);
+    }
+    Some(key)
+}
+
+fn srgb_keys(t: &[Option<Class>]) -> Vec<u32> {
+    t.iter().map(|c| c.map_or(SRGB_KEY, target_key)).collect()
+}
+
+/// Every list of two or three slots over the note's classes and the sRGB
+/// slot that holds an sRGB slot.
+fn srgb_lists() -> Vec<Vec<Option<Class>>> {
+    let mut cs: Vec<Option<Class>> = classes().into_iter().map(Some).collect();
+    cs.push(None);
+    let mut out = vec![];
+    for &a in &cs {
+        for &b in &cs {
+            out.push(vec![a, b]);
+            for &c in &cs {
+                out.push(vec![a, b, c]);
+            }
+        }
+    }
+    out.retain(|t| t.contains(&None));
+    out
+}
+
+/// For every list with an sRGB slot: the layout, the mixed key and the
+/// decoded list agree with the model. Beside an integer target the slot is
+/// code 0x04 and decodes to [`SRGB_KEY`]; with none, the key is the RGBA8
+/// list's (a float mix keeps its key, one class everywhere has none).
+#[test]
+fn srgb_slot_agrees_with_the_model() {
+    use yakogl::target_key::*;
+    assert_eq!(SHC_TARGET_KEY_SRGB, SRGB_KEY);
+    let (mut beside_int, mut float_only) = (0, 0);
+    for t in srgb_lists() {
+        let k = srgb_keys(&t);
+        let placed = srgb_placed(&t);
+        match model_layout(&placed) {
+            Some((start, span)) => {
+                let (s, n) = shc_mixed_out_layout(&k).unwrap_or_else(|| panic!("{t:?}: no layout"));
+                assert_eq!(&s[..t.len()], &start[..], "{t:?}");
+                assert_eq!(n, span, "{t:?}");
+            }
+            None => assert_eq!(shc_mixed_out_layout(&k), None, "{t:?}"),
+        }
+        assert_eq!(shc_mixed_layout(&k).map(|l| l.spilled), model_spill(&placed), "{t:?}");
+        let want = encode_srgb(&t);
+        assert_eq!(shc_blend_key_mixed(&k), want, "{t:?}");
+        let Some(key) = want else { continue };
+        let (back, n) = shc_blend_key_mixed_targets(key).unwrap_or_else(|| panic!("{t:?}: no decode"));
+        if placed.iter().any(|&c| is_int(c)) {
+            beside_int += 1;
+            assert_eq!(&back[..n], &k[..], "{t:?}");
+        } else {
+            float_only += 1;
+            assert_eq!(&back[..n], &keys(&placed)[..], "{t:?}: the RGBA8 list's");
+        }
+    }
+    assert!(beside_int > 1000 && float_only > 10, "{beside_int} {float_only}");
+    // the worked key: R32UI, then sRGB at r2-r3
+    assert_eq!(encode_srgb(&[Some(R32UI), None]), Some(0x0202_2400));
+    // a code 0x04 slot with no integer target is no key
+    assert!(!shc_blend_key_is_mixed(SHC_BLEND_KEY_MIXED_TAG | 0x10 << 10 | SRGB_CODE << 15));
 }
