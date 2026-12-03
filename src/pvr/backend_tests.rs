@@ -7001,9 +7001,11 @@ fn an_rgb10a2_frame_clears_halves_and_the_pbe_packs_a2r10b10g10() {
 /// through the RGBA16F load program from a texture of the RGB10A2 class
 /// (the TPU's A2R10B10G10 decode). Beside another attachment it is drawn
 /// only by the program of the draw's mixed key (`int_targets_drawn`; the
-/// rig's program is not one, so the draw is refused as not a mix), and
-/// beside an sRGB attachment, which has no per-target key, it is refused by
-/// name ([`REFUSE_RGB10A2_MRT`]).
+/// rig's program is not one, so the draw is refused as not a mix). Beside
+/// an sRGB attachment it is the same mix: the sRGB slot is keyed as RGBA8
+/// (`target_key::gles_surf_mixed_target_key`), so the list has a mixed key
+/// and the rig's program is refused the same way, not as
+/// [`REFUSE_RGB10A2_MRT`].
 #[test]
 fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     let rig = Rig::new();
@@ -7027,8 +7029,9 @@ fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     assert!(rig.logs().iter().any(|l| l == crate::pvr::target_keys::REFUSE_NOT_A_MIX), "{:?}", rig.logs());
     assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
     m.targets[1].format = GLES_SURF_SRGB8_A8;
+    assert!(crate::pvr::target_keys::draw_mixed_key(&m).is_ok(), "sRGB is keyed as RGBA8 in a mix");
     assert_eq!(draw(&m), -util::ENOTSUP);
-    assert!(rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
 }
 
 /// A frame into an sRGB target that does not clear it loads the pixels
