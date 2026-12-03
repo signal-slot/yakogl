@@ -417,6 +417,10 @@ words, as Mesa's, and every other region is equal. The differing words:
 | 18..20, 22 | `FMA.v2f16 r4, r1.h00, r3.h00, ..`; `r0.neg.h11, r2.h11`; `r5^.neg.h00, u2.w0` | the same products with their two factors exchanged | the operand order of a commutative product only (in word 22 the negation also sits on the other factor) |
 | 26..29 | `t * N` first, then `ffma(-I, eta, -(t * N))` | `eta * I` first, then `ffma(-t, N, -(eta * I))` | which of `eta * I - t * N`'s two products the late fusion keeps as the `fmul` |
 
+Since plan #367 lower-train-6 step 1 ([`mali-lower6-dot.md`](mali-lower6-dot.md))
+words 18..20, `dot(N, I)`'s products of the negated `I`, are Mesa's; the
+first differing word is 22 (`tests/mali_fea0.rs`).
+
 Both orders compute `eta * I - t * N` with one fused product and one rounded
 product, so a lane can differ from Mesa's by the rounding of the other
 product (one fp16 ulp). The cause is the order in which FS_REFRACT's walk

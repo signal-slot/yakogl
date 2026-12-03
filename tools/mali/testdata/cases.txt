@@ -379,6 +379,14 @@ gm2_cprod_3  gm2_cprod_3.vert gm2_cprod_3.frag triangles vs.position=differs:mat
 gm2_cprod_4  gm2_cprod_4.vert gm2_cprod_4.frag triangles vs.position=differs:unanalysed:45:17803731f9f9 fs.fragment=equal
 gm2_cprod_5  gm2_cprod_5.vert gm2_cprod_5.frag triangles vs.position=differs:unanalysed:45:cad64bfc704c fs.fragment=equal
 gm2_cprod_6  gm2_cprod_6.vert gm2_cprod_6.frag triangles vs.position=differs:unanalysed:38:5e3aae929c53 vs.varying=differs:unanalysed:56:902a5c18cb6f fs.fragment=equal
+# #367 lower-train-6 step 1: a mediump dot product with a negated operand, its products in rule :2387's operand
+# order and the later dot of the same vectors reading the earlier products (docs/notes/mali-lower6-dot.md).
+# Our compiler is byte-equal to all four (tests/mali_lower6_dot.rs). pan_shc: `mat-order` in the position
+# program, its own varying layout in the varying program (unanalysed) and no lower_precision (`mediump`).
+gm2_l6dot_1  gm2_l6dot_1.vert gm2_l6dot_1.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:34:bd8176b0ae17
+gm2_l6dot_2  gm2_l6dot_2.vert gm2_l6dot_2.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:36:baff76129cd5
+gm2_l6dot_3  gm2_l6dot_3.vert gm2_l6dot_3.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:48:278e6b1b0944
+gm2_l6dot_4  gm2_l6dot_4.vert gm2_l6dot_4.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:48:278e6b1b0944
 # #367 lower-train-3 step 4 (proto-scene11-77c5): TEX_MULTI at a highp computed coordinate (bump fs 77c5;
 # docs/notes/mali-tex-multi.md section 5), drawn with --uniform-values. Our compiler is byte-equal to both
 # (tests/mali_77c5.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).

@@ -55,6 +55,9 @@ pub const MAX_PAIR_NODES: usize = 255;
 
 /// The `demote_if`s one shader may hold ([`Fs::discard`]).
 pub const MAX_DISCARDS: usize = 8;
+/// The dot products with a negated lane a fragment shader may hold
+/// ([`Fs::neg_dots`]).
+const MAX_NEG_DOTS: usize = 8;
 
 /// The colour outputs a shader may write, one a render target
 /// (`BIR_FAU_BLEND_0 ... + 7`, va_pack.c:100-101).
@@ -1733,6 +1736,11 @@ pub struct Fs<'s> {
     /// integer compare ([`walk_if16`]): [`loop16`]'s route, its lanes
     /// converted first (deqp_loops_fs_uncond_break).
     pub(super) sel16: bool,
+    /// The dot products walked with a negated operand whose last lane's
+    /// product is not negated ([`Fs::dot_operands`]): that product's node
+    /// and the chain's last, for [`dot_forms`].
+    neg_dots: [(u16, u16); MAX_NEG_DOTS],
+    n_neg_dots: usize,
     /// The guard being walked ([`walk_guard`]) is that of the pass past a
     /// read array's end ([`read_trips`]): its continue side's float lanes
     /// are the undefined read's, and no pass follows.
@@ -2059,6 +2067,51 @@ impl<'s> Fs<'s> {
             m.def(ir::ValueId(self.origin[n as usize] as u32)),
             Some(ir::Op::Alu(AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4, _))
         )
+    }
+
+    /// One lane's two operands of a mediump `dot`, in the order of Mesa's
+    /// product. `lower_fdot` makes each lane an `fmul` and the chain
+    /// `fadd`s, fused late. An operand that is a negation goes through
+    /// `fmul(fneg(a), b)` -> `fneg(fmul(a, b))` (nir_opt_algebraic.py:2387),
+    /// a commutative match whose `a` is the negated operand wherever it
+    /// stood, and the late fusion's `fadd(fneg(fmul(a, b)), c)` ->
+    /// `ffma(fneg(a), b, c)` keeps that order: the negated operand first
+    /// (gm2_l6dot_1's `dot(n, -l)`: `FMA.v2f16 r3, r2.neg.h11, r0.h11,
+    /// r1.h00`). With `second`, the dot's second vector is a negation as a
+    /// whole (the IR's `fneg`), so a lane of it whose own negation
+    /// cancelled (`-l.z` of `l.z = -(p.z / p.w)`) is first as well.
+    ///
+    /// A product equal to one made before is that one (`nir_opt_cse` reads
+    /// a commutative operation's sources in either order and keeps the
+    /// earlier instruction): a lane whose product was made before takes
+    /// that product's order, negated or not (`dot(n, l)` after `dot(n, -l)`
+    /// reads `l` first, gm2_l6dot_1's `FMA.v2f16 r1, r2.h11, r0.h11,
+    /// r1^.neg.h00`). The walk's order stands for Mesa's here; where
+    /// grafting moves a later statement's dot before an earlier one's it
+    /// does not (docs/notes/mali-lower6-dot.md, "Not lowered").
+    fn dot_operands(&self, p: Val, q: Val, second: bool) -> (Val, Val) {
+        let inner = |v: Val| match self.alu_of(v) {
+            Some((Alu::Fneg, [a, ..])) => (a, true),
+            _ => (v, false),
+        };
+        let ((a, np), (b, nq)) = (inner(p), inner(q));
+        /* Some(the earlier product has `b` first) */
+        let earlier = self.nir.nodes[..self.nir.n].iter().find_map(|nd| match *nd {
+            NirNode { kind: Kind::Alu(Alu::Fmul | Alu::Ffma), src, bits: 16, width: 1 } => {
+                let (x, y) = (inner(src[0]).0, inner(src[1]).0);
+                ((x, y) == (a, b) || (x, y) == (b, a)).then_some((x, y) == (b, a))
+            }
+            _ => None,
+        });
+        let swap = match earlier {
+            None => (second && !np) || (nq && !np),
+            Some(first_b) => first_b,
+        };
+        if swap {
+            (q, p)
+        } else {
+            (p, q)
+        }
     }
 
     /// Node `n` is one lane of a vector operation: its IR instruction made
@@ -6152,6 +6205,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         mixed: prec.mixed,
         inputs16: false,
         sel16: false,
+        neg_dots: [(0, 0); MAX_NEG_DOTS],
+        n_neg_dots: 0,
         past_end: false,
         /* a mediump loop reading a local array by its counter under a
          * run-time bound ([`read_trips`]), which [`kept_loop`] unrolls */
@@ -9573,8 +9628,16 @@ fn walk_nodes(
                     }
                     out = [acc; 4];
                 } else {
+                    /* the second vector a negation (`reflect(-l, n)`'s
+                     * `dot(N, I)`): every lane's product has the negated
+                     * operand first ([`Fs::dot_operands`]) */
+                    let negation = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::Alu(AluOp::Fneg, _)));
+                    let second = negation(1) && !negation(0);
                     let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
+                    let (p, q) = f.dot_operands(p, q, second);
                     let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
+                    let last = acc;
+                    let mut negated = false;
                     for i in (0..n - 1).rev() {
                         let (p, q) = (x(f, 0, i), x(f, 1, i));
                         if p == Val::Undef || q == Val::Undef {
@@ -9585,9 +9648,18 @@ fn walk_nodes(
                          * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
                         let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
                             (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
-                            _ => (p, q),
+                            _ => f.dot_operands(p, q, second),
                         };
+                        negated |= matches!(f.alu_of(p), Some((Alu::Fneg, _)));
                         acc = f.node(Alu::Ffma, [p, q, acc], at)?;
+                    }
+                    /* a negated lane's product over a last lane's that is
+                     * not negated: the form [`dot_forms`] checks */
+                    if let (true, Some((Alu::Fmul, _)), Val::Lane(z, _), Val::Lane(top, _)) =
+                        (negated, f.alu_of(last), last, acc)
+                    {
+                        *f.neg_dots.get_mut(f.n_neg_dots).ok_or(MaliError::FsOperandForm)? = (z, top);
+                        f.n_neg_dots += 1;
                     }
                     out = [acc; 4];
                 }
@@ -15879,6 +15951,26 @@ fn mark(pr: &Pairs, x: u8, live: &mut [bool; MAX_PAIRS]) {
     }
 }
 
+/// The dot products with a negated lane over a last lane's product that
+/// is not negated ([`Fs::neg_dots`]) are in the one form drawn: the walk
+/// made lane `i`'s `ffma(fneg(a), b, acc)`, which is Mesa's when the late
+/// fusion (last instruction first) cannot fuse the last lane's product
+/// into the chain's first `fadd`, because a later instruction reads it
+/// and was fused before (`is_only_used_by_fadd`, nir_search_helpers.h:
+/// the diffuse `dot(n, l)` after `dot(n, -l)`, gm2_l6dot_1; phong's after
+/// `reflect(-l, n)`). With
+/// no later reader Mesa fuses that product instead and pairs the negated
+/// ones (gm2_cprod_2's `FMA.v2f16 r6, r4.h10, r0.h10, 0x0.neg`, then `FMA
+/// .v2f16 r6, r5.h00, r1.h00, r6^.neg.h00`): not lowered, refused by name.
+fn dot_forms(f: &Fs<'_>) -> Result<(), MaliError> {
+    for &(z, top) in &f.neg_dots[..f.n_neg_dots] {
+        if !f.nir.uses(z).any(|(u, _)| u > top) {
+            return Err(MaliError::FsOperandForm);
+        }
+    }
+    Ok(())
+}
+
 /// The fragment program of `f` ([`walk`], [`layout`]) into `p`: the loads
 /// and conversions where their first reads stand, the look-up and the
 /// run-time indexed read where their IR instructions do, each two-lane
@@ -15886,6 +15978,7 @@ fn mark(pr: &Pairs, x: u8, live: &mut [bool; MAX_PAIRS]) {
 /// fneg and fabs as `FABSNEG`, then ATEST and BLEND. `ubo` is the fp16
 /// block's layout ([`UboLayout::fs16`]).
 pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), MaliError> {
+    dot_forms(f)?;
     let mut pr = Pairs {
         nodes: [P::Leaf(Leaf::Const(0)); MAX_PAIRS],
         place: [(0, 0); MAX_PAIRS],
@@ -19583,6 +19676,7 @@ fn store_cmp(
 pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: &Arena<'_>) -> Result<(), MaliError> {
     let oom = |_| MaliError::OutOfScratch;
     let defect = MaliError::Defect(Defect::IrIndex);
+    dot_forms(f)?;
     f.ubo = *ubo;
     let mut c = f.colour.ok_or(MaliError::NoColour)?;
     let store0 = f.nir.n;
