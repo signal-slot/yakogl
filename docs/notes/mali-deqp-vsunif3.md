@@ -132,3 +132,37 @@ would keep the select tree, through a back-end switch in `lower.rs`.
 read indirectly. (3) The VS integer address arithmetic with the
 `nir_opt_algebraic` rules listed above. Then lower `struct_dynidx` and,
 after it, `struct_arr_dynidx`.
+
+## 6. `struct_dynidx` lowered (plan #402 item `lower-vsunif-dynidx`, at `aa1a2644`)
+
+`deqp_vsunif_struct_dynidx` is byte-equal (`MATCHED` in
+`tests/mali_deqp_vsunif.rs`). No new IR op was needed, and `lower.rs` is
+untouched; the Mali back end rebuilds the address from the select tree:
+
+- glsl.rs `Tree::struct_array_reads` (vertex shaders only, before
+  `rebalance`) finds `Bcsel(Ieq(i, 0), s[0].m, Bcsel(Ieq(i, 1), s[1].m,
+  ... s[n-1].m))`, where `i` is an `int` uniform read directly and every
+  `s[k].m` is a row of its own named `v[k].member` with a constant stride,
+  and replaces it with `IrOp::LoadUniformIdx { base_dw, stride_dw, .. }`.
+- nir.rs `uniform_idx_at` makes it `Kind::UniformIdx { stride }`, with
+  `stride` in front-end dwords. 0 means an array's own element, as before.
+- select.rs `struct_offset` emits Mesa's addressing: `ishl` by log2 of the
+  byte stride (an `imul` otherwise), then `iadd` of the member's byte offset.
+  The load is deferred to its first reader, as a vec4 element's is. The
+  struct's words are no longer pushed, so the FAU words match too.
+
+`struct_arr_dynidx` stays `DIFFERS` and `#[ignore]`d: 125 words against
+Mesa's 100. Only its reads indexed directly by an `int` uniform now use
+`LD_PKA`. Its computed and nested indices (`s[ui_two - 1].b[..].b[..]`) keep
+the select tree, because the pass refuses any index that is not a plain `int`
+uniform. Without that guard the reference was refused (`UniformIndexed`),
+which would have moved its pin backwards. What it still needs, from §5:
+
+1. Walking nested select chains (`s[i].b[j].b[k]`) into one byte address.
+   The hook is the `int_uniform` and `element` checks in
+   `struct_array_reads`.
+2. Mesa's offset arithmetic: combining multiplies of the same index,
+   constant folding, and CSE across reads.
+3. Pushing only the words read at constant offsets (ours 38 FAU words,
+   Mesa's 16).
+4. fp16 narrowing of each loaded word, and the `v2f16` arithmetic.

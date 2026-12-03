@@ -1224,10 +1224,18 @@ pub fn vs_variant(
             /* an fp16 element: its offset here, its load deferred to its
              * first reader (`pending`), as the fragment walk's
              * (deqp_uniarray_dyn_vec2_vs: both offsets, then both loads) */
-            nir::Kind::UniformIdx { dword, comps } if nd.bits == 16 => {
+            nir::Kind::UniformIdx { dword, comps, .. } if nd.bits == 16 => {
                 pending[id] = Some(idx16_offset(p, ubo, dword, comps, src(lanes, nd.src[0])?)?);
             }
-            nir::Kind::UniformIdx { dword, comps: 1 } => {
+            /* a struct array's member (nir.rs `uniform_idx_at`): its
+             * offset here, its load deferred to its first reader
+             * (`pending`), as a vec4 element's (deqp_vsunif_struct_dynidx:
+             * the three `.a` offsets first, each `LD_PKA.i32` before the
+             * `FMA.f32` that reads it) */
+            nir::Kind::UniformIdx { dword, comps: 1, stride } if stride > 0 => {
+                pending[id] = Some(struct_offset(p, ubo, dword, stride, src(lanes, nd.src[0])?)?);
+            }
+            nir::Kind::UniformIdx { dword, comps: 1, .. } => {
                 let off = ubo_offset(p, ubo, dword, src(lanes, nd.src[0])?, &mut 0)?;
                 lanes[id][0] = Src::ssa(ubo_fetch(p, off)?);
             }
@@ -1356,6 +1364,33 @@ pub(super) fn ubo_offset(
     let mut off = row(p, nir::Alu::Ishl, &[idx, Src::of(Idx::Const(2))])?;
     if base > 0 {
         off = row(p, nir::Alu::Iadd, &[Src::of(Idx::Const(4 * u32::from(base))), Src::ssa(off)])?;
+    }
+    Ok(off)
+}
+
+/// The byte offset of a uniform struct array's member at a run-time index
+/// (nir.rs `uniform_idx_at`: element 0's member at front-end dword
+/// `dword`, the next element's `stride` dwords on, `idx` the int uniform's
+/// FAU word): NIR's `ishl idx, log2(stride bytes)` (`nir_opt_algebraic`'s
+/// `imul` by a power of two; `LSHIFT_OR.i32 r1, u6.w1, r0.b33, 0x0` of the
+/// byte table `0x3020100`), then `iadd` of the member's byte offset in
+/// Mesa's block (`IADD_IMM.i32 r2, r1, #0xC`; deqp_vsunif_struct_dynidx).
+/// Any other stride is NIR's `imul idx, stride bytes` (`IMUL.i32 r3,
+/// u6.w0, 0x44000000.b3` of deqp_vsunif3_struct_arr_dynidx's 68-byte `S`).
+fn struct_offset(p: &mut Prog<'_>, ubo: &UboLayout, dword: u16, stride: u16, idx: Src) -> Result<u16, MaliError> {
+    let base = ubo.word(dword).ok_or(MaliError::Defect(super::Defect::IrIndex))?;
+    let next = ubo.word(dword + stride).ok_or(MaliError::UniformIndexed)?;
+    let bytes = 4 * u32::from(next.checked_sub(base).ok_or(MaliError::UniformIndexed)?);
+    let mut off = if bytes.is_power_of_two() {
+        let row = emit::Row { op: nir::Alu::Ishl, bits: 32, width: 1 };
+        emit::emit(p, row, &[idx, Src::of(Idx::Const(bytes.trailing_zeros()))])?
+    } else {
+        let row = emit::Row { op: nir::Alu::Imul, bits: 32, width: 1 };
+        emit::emit(p, row, &[idx, Src::of(Idx::Const(bytes))])?
+    };
+    if base > 0 {
+        let row = emit::Row { op: nir::Alu::Iadd, bits: 32, width: 1 };
+        off = emit::emit(p, row, &[Src::of(Idx::Const(4 * u32::from(base))), Src::ssa(off)])?;
     }
     Ok(off)
 }
