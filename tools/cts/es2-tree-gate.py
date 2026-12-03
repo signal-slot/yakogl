@@ -34,6 +34,19 @@ dEQP ended early, no lost lines, no fatal), every NotSupported case is in the ac
 that list is NotSupported (exactly the agreed set: 34 on 2026-11-12). Names of
 NotSupported cases come from consoles only; a record without them cannot pass.
 Exit status: 0 PASS, 1 FAIL, 2 the record is unreadable.
+
+--board x2 judges the Armadillo-X2's own tree (records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>/,
+the support gate's condition 2). On top of the above (the table defaults to
+imx8mp-full-tree.txt, 29 entries) it needs: every entry a run directory with an
+INDEX.txt (tools/board.sh's record) whose "verdict:" line is a row (not DEV),
+names boot=uboot-mmc and verdict=done; every run from one image commit (the
+<sha8> of the run directories, and of the record directory's name when it has
+one); results.tsv numbers alone never stand in for a console. A kexec-dev run
+is refused ("development run, not a row", exit 1). It adds a last line
+
+    x2-own: PASS|FAIL|REFUSED ... (the line a RESULTS row cites)
+
+Other boards are judged as before.
 """
 import argparse
 import fnmatch
@@ -136,7 +149,57 @@ def pick_run(tally, dirs):
     return best
 
 
-def gate(rec, accepted, mustpass, table_rows, tally):
+def x2_check(rec, rows, tally):
+    """the X2-own conditions: (refused, reasons, commits) from the rows' INDEX.txt lines"""
+    refused, reasons, commits, dev = [], [], set(), []
+    miss, notrow, badboot, badver = [], [], [], []
+    for name, _ in rows:
+        run = pick_run(tally, run_dirs(rec, name))
+        if run is None:
+            miss.append(name)
+            continue
+        d = run[0]
+        commits.add(RUN_DIR.match(os.path.basename(d)).group(2))
+        idx = os.path.join(d, "INDEX.txt")
+        try:
+            with open(idx, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            miss.append(name + " (no INDEX.txt)")
+            continue
+        v = next((l[len("verdict: "):] for l in lines if l.startswith("verdict: ")), "")
+        bootl = next((l for l in lines if l.startswith("boot: ")), "")
+        w = v.split()
+        if "boot=kexec-dev" in w or bootl.startswith("boot: kexec-dev"):
+            dev.append(name)
+            continue
+        if "boot=uboot-mmc" not in w:
+            badboot.append(name)
+        if "DEV" in w or "row" not in w:
+            notrow.append(name)
+        if "verdict=done" not in w:
+            badver.append(name)
+    if dev:
+        refused.append("development run, not a row: %d entr%s booted by kexec-dev (%s)"
+                       % (len(dev), "y" if len(dev) == 1 else "ies", ", ".join(dev[:4])))
+    if miss:
+        reasons.append("%d entr%s without a run record: %s" % (len(miss), "y" if len(miss) == 1 else "ies", ", ".join(miss[:6])))
+    if badboot:
+        reasons.append("verdict line without boot=uboot-mmc: " + ", ".join(badboot[:6]))
+    if notrow:
+        reasons.append("verdict line is not a row: " + ", ".join(notrow[:6]))
+    if badver:
+        reasons.append("verdict line without verdict=done: " + ", ".join(badver[:6]))
+    commits.discard("probe")
+    if len(commits) > 1:
+        reasons.append("entries from %d image commits (%s)" % (len(commits), ", ".join(sorted(commits))))
+    m = re.search(r"-deqp-gles2-([0-9a-f]{8})$", os.path.basename(os.path.abspath(rec)))
+    if m and len(commits) == 1 and m.group(1) not in commits:
+        reasons.append("record named %s, entries built at %s" % (m.group(1), next(iter(commits))))
+    return refused, reasons, commits
+
+
+def gate(rec, accepted, mustpass, table_rows, tally, board=None):
     rows = tree_rows(rec)
     tsv = tsv_rows(rec)
     got, fatal_rows = {}, 0
@@ -232,7 +295,23 @@ def gate(rec, accepted, mustpass, table_rows, tally):
         reasons.append("NotSupported names not checkable")
     if absent and not ns_blind and not nocon and not bad:
         reasons.append("%d accepted name(s) not NotSupported (%s)" % (len(absent), ", ".join(absent[:3])))
+    commits = set()
+    if board == "x2":
+        if tsv_ns or tsv_fail or tsv_other or tsv_nr or notes:
+            reasons.append("results.tsv numbers without a console are not a row")
+        refused, xr, commits = x2_check(rec, rows, tally)
+        if refused:
+            out.append("x2-own: REFUSED (%s)" % "; ".join(refused))
+            out.append("stage1: FAIL (%s)" % "; ".join(refused))
+            return out, False
+        reasons += xr
     out.append("stage1: PASS" if not reasons else "stage1: FAIL (%s)" % "; ".join(reasons))
+    if board == "x2":
+        if reasons:
+            out.append("x2-own: FAIL (%s)" % "; ".join(reasons))
+        else:
+            out.append("x2-own: PASS dEQP-GLES2 tree %d/%d entries boot=uboot-mmc image=%s Fail %d NoResult %d crashes %d NotSupported %d (accepted list) record=%s"
+                       % (len(rows), len(rows), next(iter(commits), "?"), n_fail, n_nr, n_crash, n_ns, os.path.basename(os.path.abspath(rec))))
     return out, not reasons
 
 
@@ -243,14 +322,16 @@ def main():
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles2-mustpass.txt"))
     ap.add_argument("--table", help="the board's full-tree table (imx8mp-full-tree.txt, pi4-full-tree.txt): "
                     "the record must have one row per non-comment line")
+    ap.add_argument("--board", choices=["x2"], help="x2: the Armadillo-X2's own uboot-mmc tree (see above)")
     a = ap.parse_args()
     try:
         if not os.path.isdir(a.record):
             raise Unreadable("%s is not a directory" % a.record)
         accepted = names_of(a.accepted, "--accepted")
         mustpass = names_of(a.mustpass, "--mustpass")
-        table_rows = len(names_of(a.table, "--table")) if a.table else None
-        out, ok = gate(a.record, accepted, mustpass, table_rows, load_tally())
+        table = a.table or (os.path.join(HERE, "imx8mp-full-tree.txt") if a.board == "x2" else None)
+        table_rows = len(names_of(table, "--table")) if table else None
+        out, ok = gate(a.record, accepted, mustpass, table_rows, load_tally(), a.board)
     except (Unreadable, OSError) as e:
         print("es2-tree-gate.py: %s" % e, file=sys.stderr)
         return 2
