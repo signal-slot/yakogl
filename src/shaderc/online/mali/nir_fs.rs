@@ -3629,7 +3629,9 @@ impl<'s> Fs<'s> {
     /// its `multiple_basic_array` (three floats, then six int and bool
     /// masks); an int mask, a mat4 compared with zeros, an int mask
     /// (deqp_fcf2c_random_42). The boolean masks are compares or their
-    /// logic, not one bool uniform's word. None: `v` is no such product.
+    /// logic, not one bool uniform's word (`bool == true`); a word's `inot`
+    /// (`bool == false`) is one of two masks only ([`Fs::mix_product`]).
+    /// None: `v` is no such product.
     fn mix_measured(&self, v: Val) -> Option<bool> {
         let e = self.mix_chain[..self.nmix_chain].iter().find(|e| e.0 == v)?;
         let l = &e.2[..e.3 as usize];
@@ -3712,7 +3714,11 @@ impl<'s> Fs<'s> {
              * writes the `inot`) */
             let w = match (v, self.alu_of(v)) {
                 (Val::Lane(w, _), Some((Alu::I2i32, _))) => w,
-                (Val::Lane(w, _), Some((Alu::Inot, [m, ..]))) if matches!(self.alu_of(m), Some((Alu::Ior, _))) => w,
+                (Val::Lane(w, _), Some((Alu::Inot, [m, ..])))
+                    if matches!(self.alu_of(m), Some((Alu::Ior, _))) || self.alu_of(m).is_none() =>
+                {
+                    w
+                }
                 _ => continue,
             };
             self.origin[w as usize] = at as u16;
@@ -3787,8 +3793,11 @@ impl<'s> Fs<'s> {
          * as any other (deqp_unitype_fsmulti's `LSHIFT_OR.i32 r2, 0x0,
          * 0x0.b00, r2^.not`, then `LSHIFT_AND.i32 r0, r2^, 0x0.b00, r0^`
          * with the mat3's widened mask) */
+        /* (one bool word's `== false` is the float of its `inot` too, but
+         * a select with its sides swapped in Mesa's NIR, which pairs by
+         * another rule: below) */
         let ior_inv = |f: &Self, v: Val| match f.bool_float(v) {
-            Some((m, true)) if matches!(f.alu_of(m), Some((Alu::Ior, _))) => Some(m),
+            Some((m, true)) if matches!(f.alu_of(m), Some((Alu::Ior, _))) || f.alu_of(m).is_none() => Some(m),
             _ => None,
         };
         let mut parts = [self.mix_parts(x, 0), self.mix_parts(y, 0)];
@@ -3823,6 +3832,25 @@ impl<'s> Fs<'s> {
         let wide = l[..n].iter().filter(|&&m| self.mask16(m)).count();
         if wide == 0 || wide == n {
             return Ok(None);
+        }
+        /* one bool word's `inot` (`compare_bool(u, false)`): `bcsel(b, 0.0,
+         * x)` in Mesa's NIR, and `bcsel(a, b, bcsel(c, d, b))` is
+         * `bcsel(iand(c, inot(a)), d, b)`: beside one 16-bit compare the
+         * compare is the first source whichever factor comes first, a
+         * 16-bit `iand` (deqp_fcf2c_random_19: `LSHIFT_OR.i32 r1, 0x0,
+         * 0x0.b00, u3.w0.not`, `FCMP_OR.v2f16.lt.m1`, `LSHIFT_AND.v2i16 r0,
+         * r0^.h00, 0x0.b00, r1^`). With more masks it pairs otherwise
+         * (note section 10): no such product is built */
+        let word_not = |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
+        if l[..n].iter().any(|&m| word_not(self, m)) {
+            if n != 2 {
+                return Ok(None);
+            }
+            if word_not(self, l[1]) {
+                l.swap(0, 1);
+                ats.swap(0, 1);
+                ats[1] = ats[1].max(ats[0]);
+            }
         }
         let (leaves, leaf_at) = (l, ats);
         let mut len = n;
