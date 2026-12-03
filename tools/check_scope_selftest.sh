@@ -266,6 +266,10 @@ want website/data.js "docs onecommit"
 want docs/release/checklist.md "docs onecommit"
 want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
+# #23219 (0640100260): each of the two paths alone reaches the es3doc rows that
+# read it as it is; with "docs" alone main went red on 2026-12-01.
+want docs/es3-cts-failures.md "docs es3doc"
+want docs/es3/am62p-gles3-notpass.tsv "docs es3doc"
 # the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
@@ -318,6 +322,11 @@ same "es2-cts-failures.md: the shared rows and its block check" "$(rows 'plan|ga
 tools   es2-cts-failures.md's Mali block equals the tally of its slices" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
+for p in docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv; do
+  out=$(plan "$p")
+  expect "#23219: $p reaches the doc check's self-test" "^plan  tools   check-gles3-failures-doc-selftest.sh " "$out"
+  expect "#23219: $p reaches the not-pass diff self-test" "^plan  tools   tools/cts/gles3-notpass-diff-selftest.sh" "$out"
+done
 out=$(plan src/v3d/job.rs)
 expect "v3d: its clippy row" '^plan  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 expect "v3d: its image" '^plan  zephyr  rpi4 ' "$out"
