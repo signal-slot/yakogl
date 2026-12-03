@@ -2120,6 +2120,30 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)
 tests_row pvr_int_spill
 step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
   knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
+# Its neighbours, the other PowerVR MRT host tests that set the draw-target
+# count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
+# crate-level cfg needs test-knobs since then, so the whole-suite rows compile
+# it to nothing and these rows are the only ones that run it.
+# tests/es3_pvr_int_mixed_gl.rs and tests/pvr_mat4_precision.rs are the
+# spill's mixed layouts and its 54 dEQP programs, tests/pvr_f16_mrt_gl.rs and
+# tests/es3_pvr_float_mix_gl.rs the float half, tests/es3_pvr_mrt_load.rs and
+# tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
+# layout. Every #[test] of each must pass (tests_as_declared).
+for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
+  es3_pvr_mrt_load pvr_eot_words_pin; do
+  tests_row "$t"
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
+    knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
+done
+# The partial-render files of the same change declare tests under msaa-fbo
+# and under its absence, so no one feature set runs every declared test:
+# each runs with the knobs alone and with msaa-fbo beside them.
+for t in pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe; do
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test "$t"
+  step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" --test "$t"
+done
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
