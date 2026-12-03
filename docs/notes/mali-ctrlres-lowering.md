@@ -174,6 +174,21 @@ choice belongs to `schedule-refresh-4`. The 46 are under the 100-case line
 on their own. Together with cf-dead's 52 and the loops' 24 they are
 `ControlFlow`'s 102 and `DiscardForm`'s 20.
 
+### 4a. Landed (plan #387, `mali-train-5f`): the dead part of step 4
+
+`nir.rs` `walk` no longer refuses an `if` under another kept `if` at its
+join. It notes the join's selects and refuses at the end of the walk when a
+stored output reads one. `vs_nested_long` (`random.conditionals.vertex.82`)
+is byte-equal: its nested `if` writes only values a later store overwrites.
+The other nine cases of step 4 stay refused. With the nested selects live,
+`deqp_ctrlflow_vs_elseif` compiles to 10 words against Mesa's 9 (Mesa pairs
+the two compares in one `FCMP_OR.v2f16.ge` of the narrowed attribute against
+a two-constant FAU word) and `vs_nested_bool` to 34 against 28
+(`LSHIFT_AND.i32` of the masks), so they are refused, not compiled to other
+words. `vs_nested_int_bool` is refused earlier with `NegZeroShared`,
+`vs_one_side_lane` by its fragment shader (`FsOperandForm`), and
+`vs_side_over_limit` and `deqp_ctrlflow_vs_nested_hsl` at the peephole limit.
+
 ## 5. Caveats
 
 - HOST-ONLY: a case that compiles on the host is not a board pass.

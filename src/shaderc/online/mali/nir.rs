@@ -2143,6 +2143,12 @@ impl<'s> Nir<'s> {
     /// Node `n` is, or reads through its sources, a node of a kind `f`
     /// accepts.
     fn reads(&self, n: u16, f: impl Fn(Kind) -> bool) -> bool {
+        self.reads_node(n, |_, k| f(k))
+    }
+
+    /// Node `n` is, or reads through its sources, a node `f` accepts by its
+    /// index and kind.
+    fn reads_node(&self, n: u16, f: impl Fn(u16, Kind) -> bool) -> bool {
         let mut seen = [0u64; MAX_NODES.div_ceil(64)];
         let mut stack = [0u16; MAX_NODES];
         let mut sp = 1;
@@ -2155,7 +2161,7 @@ impl<'s> Nir<'s> {
             }
             seen[x / 64] |= 1 << (x % 64);
             let nd = self.nodes[x];
-            if f(nd.kind) {
+            if f(x as u16, nd.kind) {
                 return true;
             }
             for v in nd.src {
@@ -9125,6 +9131,16 @@ fn walk<'s>(
     /* those beside fp16 uniform sums alone: flat ([`uniform_sum16`]) */
     let mut kept_uniform = 0u64;
     let mut joined = false;
+    /* the selects of an `if` under another kept `if`, as node ranges. Mesa
+     * flattens such a pair with words no reference of this walk draws
+     * (deqp_ctrlflow_vs_elseif's paired `FCMP_OR.v2f16`,
+     * deqp_ctrlres_vs_nested_bool's `LSHIFT_AND.i32`), so a shader whose
+     * output reads one is refused. Where every one is dead (the nested `if`
+     * writes values a later store overwrites, which `nir_opt_dce` removes
+     * with its selects) the shader is the one without them:
+     * deqp_ctrlres_vs_nested_long, CT-4 of mali-ctrlres-lowering.md */
+    let mut nested = [(0u16, 0u16); 8];
+    let mut nnested = 0usize;
     /* where Mesa's link resolves each lane (`nir_scalar_resolved`, through
      * `mov` and `vec`): 0 a scalar of its own (the lane's value names it),
      * or 1 + 4 * value + lane, a component of the vector operation `value`
@@ -9522,12 +9538,19 @@ fn walk<'s>(
                         /* a side over the peephole limit stays an `if`
                          * Mesa keeps, as does one under another kept `if`
                          * (no reference flattens two) */
-                        if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL)
-                            || ifs[..nifs].iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)))
-                        {
+                        if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL) {
                             return Err(MaliError::ControlFlow);
                         }
+                        /* one under another kept `if`: its selects are
+                         * noted, and refused at the end of the walk when an
+                         * output reads one (`nested`, below) */
+                        let under = ifs[..nifs].iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
+                        let first = vs.n;
                         vs_join(&mut vs, f.cond, p, t, &mut e, &mut phis)?;
+                        if under && vs.n > first {
+                            *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = (first as u16, vs.n as u16);
+                            nnested += 1;
+                        }
                         joined = true;
                         /* a pair of a kept loop the `if` stored: its latch
                          * `vec2` stands after the selects, not after the
@@ -11132,6 +11155,16 @@ fn walk<'s>(
      * shader's own code (nir_opt_varyings.c:4398-4401) */
     super::motion::apply(&mut vs, &mut varyings, moved)?;
     let p = position.ok_or(MaliError::NoPosition)?;
+    if nnested != 0 {
+        let outs = position.iter().flatten().chain(point_size.iter()).chain(varyings.iter().flatten().flatten());
+        for v in outs {
+            if let Val::Lane(n, _) | Val::Pair(n, _) = *v {
+                if vs.reads_node(n, |x, _| nested[..nnested].iter().any(|r| (r.0..r.1).contains(&x))) {
+                    return Err(MaliError::ControlFlow);
+                }
+            }
+        }
+    }
     if p.contains(&Val::Undef) {
         return Err(MaliError::PositionLane);
     }
