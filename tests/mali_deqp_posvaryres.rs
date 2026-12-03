@@ -52,7 +52,7 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_posvaryres_` prefix.
-const LOWERED: &[&str] = &["rnd_scalar15", "struct_local_loop"];
+const LOWERED: &[&str] = &["rnd_scalar15", "rnd_scalar37", "struct_local_loop"];
 
 /// The references byte-equal when the compare sets the struct members'
 /// values as the draw did (`mali_ref::differences_members(.., true)`;
@@ -109,12 +109,10 @@ const TEXT_FCLANE: &str =
 /// `MaliError::FsOperandForm`: `rnd_basic70`'s fragment shader, once its
 /// vertex shader compiles alone (PV6).
 const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const TEXT_NO_ATTR: &str = "Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("rnd_basic70", TEXT_OPERAND),
-    ("rnd_scalar37", TEXT_NO_ATTR),
     ("var_float_dloop", TEXT_ARITH),
     ("var_float_dyn", TEXT_ARITH),
     ("var_vec2_dloop", TEXT_ARITH),
@@ -256,9 +254,9 @@ fn rnd_scalar15() {
     mali_ref::assert_matches("deqp_posvaryres_rnd_scalar15");
 }
 
-/// `random.scalar_conversion.combined.37`: the random program, every varying lane a constant or a uniform.
+/// `random.scalar_conversion.combined.37`: the random program, every varying lane a constant or a uniform
+/// (PV5: 19 constant lanes, more than the 16 `link::MAX_CONSTS` was).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_scalar37() {
     mali_ref::assert_matches("deqp_posvaryres_rnd_scalar37");
 }
