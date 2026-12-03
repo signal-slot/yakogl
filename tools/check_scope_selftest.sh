@@ -256,6 +256,16 @@ want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
 # the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
+# the gate's workflows reach the self-test that reads them and nothing else;
+# another file under .github/ stays a docs path
+want .github/workflows/gate.yml "docs gatedeps"
+want .github/workflows/gate-warm.yml "docs gatedeps"
+want .github/workflows/pages.yml docs
+# what the gate's dependency step runs is in the tools scope
+want tools/env/gate-deps.sh tools
+want tools/env/gate_deps_selftest.sh tools
+want tools/cts/deps_env.py tools
+want tools/cts/deps.toml tools
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
 # (plan mode runs nothing, so the directory only has to exist).
@@ -304,6 +314,16 @@ tools   redaction scan (self-test, then public classes over HEAD)" "$(rows 'plan
 out=$(plan docs/es2-cts-failures.md)
 same "es2-cts-failures.md: the shared rows and its block check" "$(rows 'plan|gap' "$docs_plan")
 tools   es2-cts-failures.md's Mali block equals the tally of its slices" "$(rows 'plan|gap' "$out")"
+# The gate's workflows are read by tools/env/gate_deps_selftest.sh: an edit
+# of one alone reaches that row and no other beyond the shared ones (both map
+# to the same scopes, above), and a change of what the dependency step runs
+# reaches it with the tools rows, cts-selftest.sh (deps-selftest.sh) among them.
+out=$(plan .github/workflows/gate-warm.yml)
+same "a gate workflow: the shared rows and the self-test that reads it" "$(rows 'plan|gap' "$docs_plan")
+tools   tools/env/gate_deps_selftest.sh" "$(rows 'plan|gap' "$out")"
+out=$(plan tools/cts/deps_env.py)
+expect "deps_env.py: the gate-deps self-test" '^plan  tools   tools/env/gate_deps_selftest\.sh$' "$out"
+expect "deps_env.py: cts-selftest.sh, which runs deps-selftest.sh" '^plan  tools   cts-selftest\.sh ' "$out"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 out=$(plan src/v3d/job.rs)

@@ -228,6 +228,11 @@ path_scopes() {
   # comparison on them: an edit of one alone can make that row fail, so it
   # reaches the row (onecommit) and no other tools row.
   README.md | ROADMAP.md | website/data.js | docs/release/checklist.md) echo "docs onecommit" ;;
+  # The gate's two workflows name the dependency entries a job's machine
+  # builds for itself and the script that builds them (tools/env/gate-deps.sh);
+  # tools/env/gate_deps_selftest.sh reads both files as they are, so an edit
+  # of one alone reaches that row (gatedeps) and no other tools row.
+  .github/workflows/gate.yml | .github/workflows/gate-warm.yml) echo "docs gatedeps" ;;
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo docs ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -4624,6 +4629,15 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
   step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
   step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  # tools/env/gate-deps.sh, the dependency step of a gate job (a cold machine
+  # warns, a failed build ends the step with its output, --warm), on a deps.toml
+  # of the self-test's own; it also reads the two workflows that call it, so
+  # an edit of a workflow alone reaches this row (scope gatedeps,
+  # scope_of_path). A change of tools/cts/deps_env.py, which does the builds,
+  # reaches it through the tools scope.
+  scope tools gatedeps
+  step "tools   tools/env/gate_deps_selftest.sh" selftest_row tools/env/gate_deps_selftest.sh
+  scope tools
   step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
   step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
   step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh

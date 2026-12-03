@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# gate-warm: the gate image gets the dependency entries it lacks.
+#
+# A gate job's machine is a clone of the pool's image, and the image's next
+# generation is captured from a green job on main (tools/env/yakogl-gate.yaml,
+# `refresh: main`). Until this workflow the only job on main was the nightly
+# gate, so the image moved only when every row of tools/check.sh was green on
+# main's tip: not once between 2026-11-19 and 2026-12-03. Entries that joined
+# tools/cts/deps.toml in that time (MP2_QEMU on 2026-11-23, DEQP_ES2_PROGRAMS
+# and the HOST_DEQP_CTS tree it requires on 2026-11-28) were therefore built
+# by every gate job on its own machine: 553 to 1,650 s of each of 34 jobs
+# looked at on 2026-12-03, median 920 s, 19 % of those jobs' time, and seven
+# jobs of 2026-12-01 failed in that build before any row ran (docs/ci.md
+# 3.10).
+#
+# This job does only that part: the packages and the entries of the gate's
+# set (tools/env/gate-deps.sh --warm), judged as every host is
+# (tools/cts/deps-env.sh --check). It runs no row of check.sh, so it is green
+# whatever the state of main's rows, and the machine it leaves is the image's
+# next generation. It runs when a change of what a machine is made of reaches
+# main (the paths below) and by hand; on a machine that has everything it
+# takes about a minute.
+#
+# It runs main's own tree and never a pull request's: what it builds becomes
+# every later job's machine. No secret is used.
+name: gate-warm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/cts/deps.toml
+      - tools/cts/deps_env.py
+      - tools/cts/deps-env.sh
+      - tools/env/gate-deps.sh
+      - tools/setup-gate-host.sh
+      - .github/workflows/gate-warm.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, each to its end: a run that is cut leaves no image.
+concurrency:
+  group: gate-warm
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    runs-on: [self-hosted, Linux, X64, yakogl-gate]
+    # On the image of 2026-11-19 the three entries above took up to 1,650 s
+    # inside a gate job; an image that lacks more takes longer, and one that
+    # lacks the Zephyr workspace or Mesa is the image build's work
+    # (tools/env/gate-image.sh), not this job's.
+    timeout-minutes: 120
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      LC_ALL: C
+    steps:
+      # As in gate.yml: a git configuration of this run's own, so that
+      # actions/checkout can write safe.directory.
+      - name: a git configuration of this run's own
+        run: |
+          : > "$RUNNER_TEMP/gitconfig"
+          echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
+      # The whole history: DEQP_ES2_PROGRAMS's build clones its pinned commit
+      # from this checkout.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: the distro packages deps.toml names, when the image lacks one
+        run: tools/setup-gate-host.sh --install-packages
+      - name: every dependency entry of the gate's set (built when the image lacks it)
+        run: tools/env/gate-deps.sh --warm
+      - name: the verdict every host and image is judged by
+        run: tools/cts/deps-env.sh --check
