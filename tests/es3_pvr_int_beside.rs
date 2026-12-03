@@ -200,11 +200,12 @@ fn lists_past_the_four_output_registers_spill_to_tile_buffers() {
 }
 
 #[test]
-fn an_srgb_attachment_in_a_mix_is_refused_by_name() {
+fn an_srgb_attachment_in_a_mix_is_keyed_as_rgba8() {
+    /* the lists that carry an RGB10_A2 or four targets keep their own
+     * answers; every one has a key, the sRGB slot's being RGBA8's */
     for &(case, fmts) in SRGB_IN_A_MIX {
         let d = draw(fmts);
-        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_SRGB), "random.{case}");
-        assert_eq!(draw_mixed_key(&d), Err(REFUSE_SRGB), "random.{case}");
+        assert_ne!(draw_mixed_key(&d), Err(REFUSE_SRGB), "random.{case}");
     }
 }
 

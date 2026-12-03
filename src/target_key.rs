@@ -11,7 +11,9 @@
 //! own so that the key does not wait on `shaderc/mod.rs`.
 
 use crate::backend::{gles_surf_int_layout, gles_surf_is_srgb, gles_surf_rt_class, GLES_SURF_RGB10_A2};
-use crate::shaderc::{shc_blend_key_int_rt, shc_blend_key_rt, ShcIntRt, SHC_BLEND_KEY_REPLACE, SHC_RT_F16X4};
+use crate::shaderc::{
+    shc_blend_key_int_rt, shc_blend_key_rt, ShcIntRt, SHC_BLEND_KEY_REPLACE, SHC_RT_F16X4, SHC_RT_RGBA8,
+};
 
 /// The most draw buffers a mixed key carries (the PowerVR's
 /// `backend::DRAW_TARGETS`, RC14).
@@ -69,6 +71,16 @@ pub const fn gles_surf_target_key(fmt: u8) -> Option<u32> {
         return Some(shc_blend_key_int_rt(ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed }));
     }
     Some(shc_blend_key_rt(gles_surf_rt_class(fmt)))
+}
+
+/// The per-target key of a slot in a mixed list: [`gles_surf_target_key`],
+/// and for SRGB8_ALPHA8 the RGBA8 key. The back end draws that attachment as
+/// RGBA8 whose PBE state encodes on store (`srgb_beside_other_as_rgba8`).
+pub const fn gles_surf_mixed_target_key(fmt: u8) -> Option<u32> {
+    if gles_surf_is_srgb(fmt) {
+        return Some(shc_blend_key_rt(SHC_RT_RGBA8));
+    }
+    gles_surf_target_key(fmt)
 }
 
 /// The pixel output registers one per-target key's colour takes (section

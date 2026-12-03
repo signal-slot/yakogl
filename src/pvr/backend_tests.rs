@@ -6258,14 +6258,6 @@ fn integer_targets_refuse_partial_masks_and_company() {
     /* every channel off is the ISP's: nothing of the mask reaches the program */
     let off = GlesDraw { color_write: false, color_mask: 0, ..m };
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
-    {
-        let (why, formats) = (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
-        let mut w = m;
-        two_targets(&mut w, formats);
-        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
-        assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
-        assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
-    }
     /* a mix past the pixel's four registers (RGBA8 beside RGBA32UI): the
      * second attachment is stored to tile buffer 0 (`eot2_tb1`). Under
      * another list's program the draw is refused; the program of its own

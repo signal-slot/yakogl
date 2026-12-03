@@ -280,10 +280,9 @@ fn a_gl_none_gap_is_refused_by_name() {
 }
 
 #[test]
-fn srgb_beside_integer_is_refused_by_name() {
+fn srgb_beside_integer_is_keyed_as_rgba8_on_both_sides() {
     for f in [[GL_SRGB8_ALPHA8, GL_R32UI], [GL_R32UI, GL_SRGB8_ALPHA8]] {
-        assert_eq!(gl_side(&f), (None, None));
-        assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_SRGB));
+        agree(&f);
     }
 }
 

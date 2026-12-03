@@ -7825,7 +7825,6 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
         if let Err(why) = int_targets_drawn(d, unsafe { d.fs.as_ref() }) {
             match why {
                 REFUSE_GL_NONE => glog_once!("{}", REFUSE_GL_NONE),
-                REFUSE_SRGB => glog_once!("{}", REFUSE_SRGB),
                 REFUSE_FOUR_REGISTERS => glog_once!("{}", REFUSE_FOUR_REGISTERS),
                 REFUSE_MIX_TARGETS => glog_once!("{}", REFUSE_MIX_TARGETS),
                 REFUSE_ONE_LAYOUT_PAST_FOUR => glog_once!("{}", REFUSE_ONE_LAYOUT_PAST_FOUR),
