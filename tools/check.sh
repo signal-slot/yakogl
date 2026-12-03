@@ -750,22 +750,77 @@ ROW_NEEDS=
 ROW_NEEDS_HOW=
 needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; }
 declare -A LANE_W=() LANE_R=()
+# lane_note <n> <lane> <done-files>: row <n>'s <n>.lanes gets one line
+# "<done-file> <lane>" per done-file it waits for in that lane (lock_wait_deps).
+lane_note() {
+  local f
+  for f in $3; do echo "$f $2" >> "$ROWS/$1.lanes"; done
+}
+# lock_wait_deps <n> <done-files>: wait for the done-files. The seconds spent
+# per lane go to <n>.lw as "<lane> <waited s> <slot-free s>"; a second counts
+# as slot-free when SLOTS minus the rows started and not done is above 0 and
+# check.sh owns the jobserver (JS_OWN=1), else 0. Touches <n>.start.
+lock_wait_deps() {
+  local n=$1 d lane t0 t1 now free
+  for d in $2; do
+    [ ! -e "$d" ] || continue
+    lane=$(awk -v f="$d" '$1 == f { print $2; exit }' "$ROWS/$n.lanes" 2>/dev/null)
+    t0=$EPOCHREALTIME
+    t1=$t0
+    free=0
+    while [ ! -e "$d" ]; do
+      sleep 0.2
+      now=$EPOCHREALTIME
+      if [ "$JS_OWN" -eq 1 ] && [ "$(lock_wait_busy)" -lt "$SLOTS" ]; then
+        free=$(awk -v a="$free" -v b="$now" -v c="$t1" 'BEGIN { printf "%.3f", a + b - c }')
+      fi
+      t1=$now
+    done
+    awk -v l="${lane:-?}" -v a="$t0" -v b="$EPOCHREALTIME" -v f="$free" 'BEGIN { printf "%s %.3f %.3f\n", l, b - a, f }' >> "$ROWS/$n.lw"
+  done
+  : > "$ROWS/$n.start"
+}
+# lock_wait_busy: the rows started and not done.
+lock_wait_busy() {
+  local s d
+  s=$(ls "$ROWS" | grep -c '\.start$')
+  d=$(ls "$ROWS" | grep -c '\.done$')
+  echo $((s - d))
+}
+# lock_wait_summary <rows dir>: the lock-wait report, every line starting
+# "check.sh: lock-wait" (tools/check_pool_selftest.sh drops them: whether a
+# row waited depends on the job count).
+lock_wait_summary() {
+  local dir=$1 locks
+  cat "$dir"/*.lw 2>/dev/null | awk '
+    { w[$1] += $2; f[$1] += $3; tw += $2; tf += $3 }
+    END {
+      for (l in w) printf "check.sh: lock-wait lane %s waited %.1f min, slot free %.1f min\n", l, w[l] / 60, f[l] / 60 | "sort"
+      close("sort")
+      printf "check.sh: lock-wait total waited %.1f min, slot free but no row could start %.1f min\n", tw / 60, tf / 60
+    }'
+  locks=$(cat "$dir"/*.out 2>/dev/null | grep -c 'Blocking waiting for file lock')
+  echo "check.sh: lock-wait cargo file-lock lines: $locks"
+}
 # lane_deps <n> <uses>: the done-files row <n> waits for, in ROW_DEPS, and
 # the lanes updated for the rows after it.
 lane_deps() {
   local n=$1 list=$2 u name me="$ROWS/$1.done"
   ROW_DEPS=
+  : > "$ROWS/$n.lanes"
   case " $list " in *" w:tree "*) ;; *) list="$list r:tree" ;; esac
   for u in $list; do
     name=${u#?:}
     case "$u" in
     w:?*)
       ROW_DEPS="$ROW_DEPS ${LANE_W[$name]-} ${LANE_R[$name]-}"
+      lane_note "$n" "$name" "${LANE_W[$name]-} ${LANE_R[$name]-}"
       LANE_W[$name]=$me
       LANE_R[$name]=
       ;;
     r:?*)
       ROW_DEPS="$ROW_DEPS ${LANE_W[$name]-}"
+      lane_note "$n" "$name" "${LANE_W[$name]-}"
       LANE_R[$name]="${LANE_R[$name]-} $me"
       ;;
     *) echo "check.sh: a uses line names '$u', not w:NAME or r:NAME" >&2; exit 2 ;;
@@ -833,9 +888,7 @@ run_row() (
   deps=$2
   key=$3
   shift 3
-  for d in $deps; do
-    while [ ! -e "$d" ]; do sleep 0.2; done
-  done
+  lock_wait_deps "$n" "$deps"
   # A pool row's first compiler (cargo starts it without a token) is paid
   # for here, and the token goes back when the row's process ends.
   if [ "$JOBS" -gt 1 ]; then
@@ -1688,6 +1741,7 @@ summary() {
     bins_cached=$((bins_cached + c))
   done < "$TEST_STATE/counts"
   echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  lock_wait_summary "$ROWS"
   if [ "$rc" -eq 0 ]; then
     green "check.sh: clean"
   else
