@@ -67,6 +67,11 @@ pub const MAX_UBO_READS: usize = 8;
 /// ([`Fs::cmp_product`]); a product past them folds its masks in source
 /// order.
 const MAX_CMP_CHAIN: usize = 32;
+/// The select chains one shader keeps the leaves of ([`Fs::chain_fold`]) and
+/// the leaves of one (the elements of a uniform array dEQP compares one
+/// after the other).
+const MAX_SEL_CHAIN: usize = 4;
+const MAX_SEL_LEAVES: usize = 5;
 /// The leaves one product of 32-bit booleans' floats holds ([`Fs::bool_product`]).
 const MAX_BOOL_LEAVES: usize = 16;
 
@@ -1872,6 +1877,15 @@ pub struct Fs<'s> {
     /// mask of the product the chain started from.
     cmp_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
     ncmp_chain: usize,
+    /// The select chains the walk folded ([`Fs::chain_fold`]): the node the
+    /// chain is so far (a `bcsel` of the varying, or the `b2f` once the
+    /// link folded the varying to 1.0) and its compares' masks in source
+    /// order, from which each further link builds the whole tree again.
+    sel_chain: [(Val, [Val; MAX_SEL_LEAVES], u8); MAX_SEL_CHAIN],
+    nsel_chain: usize,
+    /// The link folded a varying's lane to 1.0 ([`super::link::FsConsts`]):
+    /// a product of 1.0 and a compare's float starts a select chain.
+    link_one: bool,
     /// The `b2f` nodes the walk made of a product of 32-bit booleans'
     /// floats, each with its two factors: an earlier such node or a leaf
     /// (a mask), so that the product's leaves in source order are its
@@ -2170,8 +2184,17 @@ impl<'s> Fs<'s> {
         let (cx, cy) = (matches!(x, Val::Const(_)), matches!(y, Val::Const(_)));
         let neg = |s: &Self, v: Val| pair != Some(false) && matches!(s.alu_of(v), Some((Alu::Fneg, _)));
         match (a, rule) {
-            (AluOp::Fmul | AluOp::Fadd, Rule::IdentitySecond) => Ok(x),
-            (AluOp::Fmul | AluOp::Fadd, Rule::IdentityFirst) => Ok(y),
+            (AluOp::Fmul | AluOp::Fadd, Rule::IdentitySecond | Rule::IdentityFirst) => {
+                let v = if rule == Rule::IdentitySecond { x } else { y };
+                /* the varying the link folded to 1.0 times a compare's
+                 * float: the start of a select chain ([`Fs::chain_product`]) */
+                if a == AluOp::Fmul && self.link_one {
+                    if let Some(m) = self.b2f16(v).filter(|&m| self.chain_leaf(m).is_some()) {
+                        self.chain_start(v, m);
+                    }
+                }
+                Ok(v)
+            }
             /* `fmul(a, 0.0)` is 0.0 (nir_opt_algebraic.py's inexact rule, in
              * force without `precise`): case 122's `t.w * 0.0` (uniidx_i,
              * no FMA in Mesa's program). Like the others it holds for a
@@ -2210,6 +2233,9 @@ impl<'s> Fs<'s> {
                 };
                 if matches!(b, Val::Const(_)) || self.b2f16(b).is_some() {
                     return Err(MaliError::IntValue);
+                }
+                if let Some(r) = self.chain_fold(m, b, at)? {
+                    return Ok(r);
                 }
                 self.node(Alu::Bcsel, [m, b, Val::Const(0)], at)
             }
@@ -3249,6 +3275,160 @@ impl<'s> Fs<'s> {
             }
         }
         self.mask_op(op, a, b, at)
+    }
+
+    /// The operand `x` and the bound `k` of mask `m` when it is a link of
+    /// dEQP's uniform check, `abs(u - K) < 0.05` of one element of a
+    /// uniform array ([`Fs::chain_mask`]), and the element's kind: 0 a
+    /// float whose `K` is 0.0 (`fabs(u)`), 1 a float's `fabs(fadd(u, -K))`,
+    /// 2 a `vec4`'s tree of four such lanes ([`Fs::cmp_product`]'s
+    /// `fmax(fmax(w, z), fmax(x, y))`).
+    fn chain_leaf(&self, m: Val) -> Option<(Val, Val, u8)> {
+        if !self.mask16(m) {
+            return None;
+        }
+        let (Alu::Fcmp(Cmpf::Lt), [x, k @ Val::Const(_), _]) = self.alu_of(m)? else { return None };
+        let lane = |v: Val| match self.alu_of(v) {
+            Some((Alu::Fabs, [y, ..])) => match self.alu_of(y) {
+                None if self.uniform_dword(y).is_some() => Some(0),
+                Some((Alu::Fadd, [u, Val::Const(_), _]))
+                    if self.alu_of(u).is_none() && self.uniform_dword(u).is_some() =>
+                {
+                    Some(1)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let kind = match self.alu_of(x)? {
+            (Alu::Fabs, _) => lane(x)?,
+            (Alu::Fmax, [p, q, _]) => {
+                for h in [p, q] {
+                    let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
+                    lane(a)?;
+                    lane(b)?;
+                }
+                2
+            }
+            _ => return None,
+        };
+        Some((x, k, kind))
+    }
+
+    /// The one mask of a chain of dEQP's uniform checks, `result *=
+    /// compare(u_var[i], K)` element after element (`leaves`, the compares'
+    /// masks in source order): `bcsel(a, bcsel(b, c, 0.0), 0.0)` is
+    /// `bcsel(iand(a, b), c, 0.0)` (nir_opt_algebraic.py's `bcsel(a,
+    /// bcsel(b, c, d), d)`) and `iand(flt(x, k), flt(y, k))` is `flt(fmax(x,
+    /// y), k)` (:1159), so the chain is one compare of one `fmax` tree. The
+    /// tree's association is the order Mesa's rules met the links in, not
+    /// the walk's, measured on Mesa 26.2.1's drm-shim (docs/notes/
+    /// mali-fcf2c-lowering.md section 10): the elements pair from the
+    /// last one down, a pair `fmax(e[i + 1], e[i])`, the pairs joined
+    /// higher first, and the element left over joined last, second: the
+    /// first element (deqp_uniarray_api_float: `fmax(fmax(e2, e1), e0)`;
+    /// deqp_fcf2c_arr_vec4_fs the same of three `vec4` trees), but the last
+    /// one where the elements are bare `fabs(u)` (a float compared with 0.0:
+    /// deqp_fcf2c_arr_float_initial_fs's `FMAX.v2f16 r0, u2.w1.abs.h00,
+    /// u2.w0.abs.h00`, `FMAX.v2f16 r0, r0^.h00, u3.w0.abs.h00`). None: a
+    /// chain no reference or probe measured (mixed kinds or bounds, more
+    /// elements), which keeps its nested selects and their refusal.
+    fn chain_mask(&mut self, leaves: &[Val], at: usize) -> Result<Option<Val>, MaliError> {
+        let u = Val::Undef;
+        let mut x = [u; MAX_SEL_LEAVES];
+        let Some((_, k, kind)) = leaves.first().and_then(|&m| self.chain_leaf(m)) else { return Ok(None) };
+        for (o, &m) in x.iter_mut().zip(leaves) {
+            match self.chain_leaf(m) {
+                Some((e, kk, kd)) if kk == k && kd == kind => *o = e,
+                _ => return Ok(None),
+            }
+        }
+        let n = leaves.len();
+        if n < 2 {
+            return Ok(None);
+        }
+        /* the element left over: the last of bare lanes, else the first */
+        let (lo, odd) = match (n % 2, kind) {
+            (0, _) => (0, None),
+            (_, 0) => (0, Some(x[n - 1])),
+            _ => (1, Some(x[0])),
+        };
+        let mut tree = u;
+        for i in (0..n / 2).rev() {
+            let pair = self.node(Alu::Fmax, [x[lo + 2 * i + 1], x[lo + 2 * i], u], at)?;
+            tree = if tree == u { pair } else { self.node(Alu::Fmax, [tree, pair, u], at)? };
+        }
+        if let Some(e) = odd {
+            tree = self.node(Alu::Fmax, [tree, e, u], at)?;
+        }
+        Ok(Some(self.node(Alu::Fcmp(Cmpf::Lt), [tree, k, u], at)?))
+    }
+
+    /// `v`, the float of mask `m`, is the first link of a select chain whose
+    /// varying the link folded to 1.0.
+    fn chain_start(&mut self, v: Val, m: Val) {
+        if self.nsel_chain < MAX_SEL_CHAIN && self.chain_of(v).is_none() {
+            let mut l = [Val::Undef; MAX_SEL_LEAVES];
+            l[0] = m;
+            self.sel_chain[self.nsel_chain] = (v, l, 1);
+            self.nsel_chain += 1;
+        }
+    }
+
+    /// The leaves of the select chain whose node so far is `v`.
+    fn chain_of(&self, v: Val) -> Option<usize> {
+        self.sel_chain[..self.nsel_chain].iter().position(|e| e.0 == v)
+    }
+
+    /// `fmul(b2f(m), b)` where `b` is itself the select of a lane and 0.0
+    /// by a compare's mask (`b2f(m0) * v`, [`Fs::op`]), both masks links of
+    /// dEQP's uniform check ([`Fs::chain_leaf`]): the select by the chain's
+    /// one mask ([`Fs::chain_mask`]), `bcsel(flt(fmax tree, k), v, 0.0)`
+    /// (deqp_uniarray_api_float: `FCMP_OR.v2f16.lt.m1`, then `MUX.v2i16 r0,
+    /// 0x0, r1^.h00, r0^.h00` of the varying's lane). None: no such chain.
+    fn chain_fold(&mut self, m: Val, b: Val, at: usize) -> Result<Option<Val>, MaliError> {
+        let Some((Alu::Bcsel, [m0, c, Val::Const(0)])) = self.alu_of(b) else { return Ok(None) };
+        if !matches!(b, Val::Lane(n, _) if self.nir.nodes[n as usize].bits == 16) {
+            return Ok(None);
+        }
+        let (slot, mut leaves, n) = match self.chain_of(b) {
+            Some(i) => (i, self.sel_chain[i].1, self.sel_chain[i].2 as usize),
+            None => {
+                let mut l = [Val::Undef; MAX_SEL_LEAVES];
+                l[0] = m0;
+                (self.nsel_chain, l, 1)
+            }
+        };
+        if n >= MAX_SEL_LEAVES || slot >= MAX_SEL_CHAIN {
+            return Ok(None);
+        }
+        leaves[n] = m;
+        let Some(mask) = self.chain_mask(&leaves[..n + 1], at)? else { return Ok(None) };
+        let r = self.node(Alu::Bcsel, [mask, c, Val::Const(0)], at)?;
+        self.sel_chain[slot] = (r, leaves, (n + 1) as u8);
+        self.nsel_chain = self.nsel_chain.max(slot + 1);
+        Ok(Some(r))
+    }
+
+    /// The same chain once the link folded the varying to 1.0
+    /// ([`Fs::link_one`]): `x`, the chain so far (`b2f` of its mask), times
+    /// the float of the next compare `y` is the `b2f` of the chain's one
+    /// mask, the tree the shader object's rules left (the link's constant
+    /// arrives after them; deqp_fcf2c_arr_vec4_fs: `FCMP_OR.v2f16.lt.f1`
+    /// of `fmax(fmax(e2, e1), e0)`). None: `x` is no such chain.
+    fn chain_product(&mut self, x: Val, y: Val, at: usize) -> Result<Option<Val>, MaliError> {
+        let (Some(i), Some(m)) = (self.chain_of(x), self.cmp_select(y)) else { return Ok(None) };
+        let (mut leaves, n) = (self.sel_chain[i].1, self.sel_chain[i].2 as usize);
+        if n >= MAX_SEL_LEAVES {
+            return Err(MaliError::ColourForm);
+        }
+        leaves[n] = m;
+        /* a chain with no measured tree was refused as the shader object's
+         * nested selects: the same text here */
+        let mask = self.chain_mask(&leaves[..n + 1], at)?.ok_or(MaliError::ColourForm)?;
+        let r = self.node(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?;
+        self.sel_chain[i] = (r, leaves, (n + 1) as u8);
+        Ok(Some(r))
     }
 
     /// The `b2f` of the product of two compare selects `x` and `y`
@@ -6270,6 +6450,9 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nubo: 0,
         cmp_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         ncmp_chain: 0,
+        sel_chain: [(Val::Undef, [Val::Undef; MAX_SEL_LEAVES], 0); MAX_SEL_CHAIN],
+        nsel_chain: 0,
+        link_one: false,
         bool_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         nbool_chain: 0,
         prods: 0,
@@ -8119,7 +8302,10 @@ fn walk_nodes(
                 for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
                     *o = match (konst(c), n) {
                         _ if undef(c) => Val::Undef,
-                        (Some(bits), _) => Val::Const(bits),
+                        (Some(bits), _) => {
+                            f.link_one |= bits == F32_ONE;
+                            Val::Const(bits)
+                        }
                         (None, Some(n)) => Val::Lane(n, c as u8),
                         (None, None) => return Err(MaliError::Defect(Defect::IrIndex)),
                     };
@@ -8529,11 +8715,20 @@ fn walk_nodes(
                 for (i, o) in out.iter_mut().enumerate().take(w) {
                     let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
                     *o = match (f.cmp_select(x), f.cmp_select(y)) {
-                        (Some(_), Some(_)) => f.cmp_product(x, y, at)?,
+                        (Some(_), Some(_)) => match f.chain_product(x, y, at)? {
+                            Some(r) => r,
+                            None => f.cmp_product(x, y, at)?,
+                        },
                         (Some(a), None) | (None, Some(a)) => {
                             let other = if f.cmp_select(x).is_some() { y } else { x };
                             let b = f.node(Alu::B2f, [a, u, u], at)?;
                             match other {
+                                /* the varying the link folded to 1.0: the
+                                 * start of a select chain ([`Fs::chain_product`]) */
+                                Val::Const(F32_ONE) if f.link_one && f.chain_leaf(a).is_some() => {
+                                    f.chain_start(b, a);
+                                    b
+                                }
                                 Val::Const(F32_ONE) => b,
                                 _ => {
                                     let other = f.fp16_operand(other);
@@ -13237,7 +13432,7 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * r0^.neg.h11, r1^.neg.h11`, then `MKVEC.v2i16 r1, r2^.h0, r3^.h0`) */
         _ if column_lanes(f, a, b) => {
             pr.hint = None;
-            let mut lane = |pr: &mut Pairs, v: Val| -> Result<u8, MaliError> {
+            let lane = |pr: &mut Pairs, v: Val| -> Result<u8, MaliError> {
                 let (Val::Lane(n, _), Some((Alu::Fneg, _))) = (v, f.alu_of(v)) else {
                     return lane_tree(f, pr, v, pair, ubo);
                 };
@@ -15481,8 +15676,14 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
         /* an fp16 uniform's two components of one word of the block, in
          * order (deqp_mixprec_cmpv2's `u_var - vec2(..)` of `compare_vec2`'s
          * scalar lanes: one `FADD_IMM.v2f16 r0, u2.w0, #..`) */
+        /* (two components of one load: the elements of a float array are
+         * each its own load and its own word, which `alu_srcs_equal` does
+         * not share: deqp_uniarray_api_float's `u_var[1] - K` and `u_var[2]
+         * - K`, each `MOV.i32 r0, u4.w0` of the constant's word and
+         * `FADD.v2f16 r0, u2.w1.h00, r0^`) */
         _ if f.uniform_dword(a).is_some() || f.uniform_dword(b).is_some() => {
             matches!((f.uniform_dword(a), f.uniform_dword(b)), (Some(d), Some(e)) if d % 2 == 0 && e == d + 1)
+                && matches!((a, b), (Val::Lane(m, _), Val::Lane(n, _)) if f.origin[m as usize] == f.origin[n as usize])
         }
         /* two lanes of one fp16 look-up's texel word, in order
          * (deqp_mixprec_cmptex's `texture2D(..) - vec4(..)` of
@@ -21291,6 +21492,18 @@ fn load(p: &mut Prog<'_>, f: &Fs<'_>, k: usize, lv: &mut Leaves) -> Result<(), M
      * is zero, varyconst_117_uniidxf.expect.json's `.src_flat32 ..., 0x0`) */
     let at = if v.flat { Idx::Lut(0) } else { Idx::Reg(61) };
     p.push(Ins::new(op, &[Dest::ssa(ld)], &[Src::of(at)]))?;
+    /* a load of one component has no `SPLIT`: `bi_emit_split_i32` makes a
+     * `MOV.i32` of it (bifrost_compile.c:166-167), which copy propagation
+     * removes before the scheduler sees the block, so the load's reader
+     * hangs on the load itself in `bi_pressure_schedule`'s DAG
+     * (deqp_uniarray_api_float: the scheduler takes the load, whose value
+     * dies there, before the compare, `FCMP_OR.v2f16.lt.m1`, then
+     * `LD_VAR_BUF_IMM.f32`, `FADD.f32 r1.h0`; with a `SPLIT` between the
+     * load and its conversion the compare ties with it and goes first) */
+    if v.comps == 1 {
+        lv.raw[k][0] = Some(ld);
+        return Ok(());
+    }
     let lanes = split(p, ld, v.comps as usize)?;
     for c in 0..v.comps as usize {
         lv.raw[k][c] = Some(lanes[c]);
