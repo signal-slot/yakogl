@@ -1046,6 +1046,43 @@ fn over_budget_framebuffer_statuses() {
     }
 }
 
+/// The budget counts the attachments the draw-buffer list names (item
+/// budget-db). A fresh FBO with the over-budget RGBA8 x3 + RGBA16F attached
+/// has the default list COLOR_ATTACHMENT0, NONE, NONE, NONE and is
+/// COMPLETE; glDrawBuffers naming all four makes it UNSUPPORTED, and
+/// narrowing the list back makes it COMPLETE again.
+#[test]
+fn budget_counts_the_attachments_the_draw_buffers_name() {
+    let _g = rig();
+    let fmts = [A8, A8, A8, F16];
+    let (mut fb, mut rbs) = (0, [0u32; 4]);
+    // SAFETY: plain GL calls on names made here.
+    unsafe {
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glGenRenderbuffers(4, rbs.as_mut_ptr());
+        for (i, (&fmt, &rb)) in fmts.iter().zip(rbs.iter()).enumerate() {
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, fmt, SIZE, SIZE);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as u32, GL_RENDERBUFFER, rb);
+        }
+        assert_eq!(glGetError(), GL_NO_ERROR);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "default list");
+        let all: Vec<GLuint> = (0..4).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        glDrawBuffers(4, all.as_ptr());
+        assert_eq!(glGetError(), GL_NO_ERROR);
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_UNSUPPORTED, "all four named");
+        glDrawBuffers(3, all.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "first three named");
+        glDrawBuffers(4, all.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_UNSUPPORTED, "all four again");
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+        glDeleteRenderbuffers(4, rbs.as_ptr());
+        glFinish();
+    }
+}
+
 /// Attachments of ONE integer layout past the four registers are not held
 /// to the budget: the frame is complete and the draw kicks every target,
 /// attachment 0 from the registers and the others from tile buffers (issue
