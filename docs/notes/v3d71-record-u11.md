@@ -223,19 +223,19 @@ can exercise the flag and 0 is right for all six.
   readback — a difference with `disable_ez` set would be the flag's whole
   effect. Until then the table keeps 0, which is Mesa's value.
 
-**The board's answer (board71, 2026-11-27): not answered yet.** The first
-gl_test run on the Pi 5 (image built at 85afd0cf, record
-`records/rpi5/20261127-1119-gltest71-85afd0cf`, gitignored) submitted no
-GPU job, so case 5 never reached the record layout: the product build's 7.1
-table refuses every draw and clear by name before a job is built
-(`yakogl/v3d71: draw refused: V3D 7.1: the table records no draw or clear in
-this build (the 7.1 modules are host-test only)`, `table71::REF_NO_RECORDING`),
-case 5 failed on GL error 0x502 after its draw, and the OSAL line reads
-`jobs 0 submitted, 0 completed`. The D0 layout of items 1 to 3 is still
-supported only by the host pins (`tests/v3d71_case5_record.rs`) and by the
-`v3d_triangle` pass. The question stays open for the first run of an image
-whose 7.1 table records (the 7.1 modules built for the product, not only for
-`host-test`): case 5's job completing and its readback matching answer it.
+**The board's answer (board71b, 2026-12-02): confirmed for the record
+layout.** The gl_test image built from origin/main `49dea89a` ran on the
+Pi 5 with the product library recording through the 7.1 table: all six cases
+PASS (`6 of 6 cases passed`), case 5 included, with `jobs 27 submitted, 27
+completed (last rc 0)`, failed 0, MMU faults 0, hung none (record
+`records/rpi5/20261202-2103-gltest-49dea89a-17dcff80`, gitignored; replay row
+N8 of `tools/board_selftest.sh`, commit `cf5b732e1`). Case 5's job
+completing and its readback matching show the D0 shader-record layout is
+read as written. The FEP flag (item 4) is not decided by these cases and
+stays at Mesa's 0; only the `dEQP-GLES3` fragdepth A/B run in P13 can
+show its effect. The earlier run (2026-11-27, image `85afd0cf`, record
+`20261127-1119-gltest71-85afd0cf`) had submitted no job: the product build
+refused every draw by name (`table71::REF_NO_RECORDING`).
 
 ## 6. Left open, for the planner
 

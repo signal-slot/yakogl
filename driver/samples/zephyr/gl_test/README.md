@@ -276,24 +276,22 @@ west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr
 #   west build -p always -b rpi_5 driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
 ```
 
-Expected results of the six cases (the first board run never reached them,
-see "On the board" below): on the 7.1 host table 4 of 6 pass (5, 58, 66,
-102); case 59 is refused by name, with the 4.2 string ("the draw reads
-stencil an earlier job wrote, and the target has no depth/stencil buffer to
-keep it in", `tests/v3d71_refuse.rs`), and stops at its "stencil read-back"
-check. Case 67 draws frames 1 to 7, its GL_RGB frame included with no
-alpha-bits refusal (the 7.1 job loads alpha as 1 and clears mask bit 3 for a
-target with no alpha, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs`), and
-stops at frame 8, whose stencil-testing draw after a `glFinish` gets the same
-named refusal as 59 (`tests/v3d71_case59_67_refusal.rs`;
-`docs/notes/v3d71-gl-table.md`, section 5). The board run (board71b) is still
-to confirm this. Any further refusal must carry a name too. These verdicts need a recording
-library: until the 7.1 table records in the product build, an image fails every
-case with the one named cause given under "On the board".
+Result of the six cases on the board (2026-12-02, image built from
+origin/main `49dea89a`, run through `tools/board.sh pi5`): **6 of 6 PASS**,
+cases 5, 58, 59, 66, 67 and 102, `v3d_gl_test: 6 of 6 cases passed (1245
+ms)`. Cases 59 and 67 are not refused: the 7.1 table keeps a D24S8 buffer
+for them (`docs/notes/v3d71-gl-table.md`, section 5). The OSAL line reads
+`jobs 27 submitted, 27 completed (last rc 0)`, failed 0, MMU faults 0, hung
+none, and the run ends `v3d_gl_test RECORD end, build 49dea89a0`. Any
+further refusal must carry a name.
 
 The PM watchdog is armed for the run: `YAKOGL_RPI5_WDOG_HOLD_S` takes
 `V3D_GL_TEST_HOLD_S`, so the run and its record end before it fires. It
-then brings Linux back, about 210 to 230 s after the image started.
+then brings Linux back, about 210 to 230 s after the image started. That is
+the watchdog reset itself. `back_after` in `board.sh pi5`'s verdict line is
+a different number: the time from the tryboot reboot to ssh answering, which
+includes the firmware and boot time before the image starts: about 380 s on
+this board (375 s in the 2026-12-02 run, 374 s in the first run).
 
 The record is UART only (no file, no screen). A run ends with the line
 `v3d_gl_test RECORD end`, which `tools/board.sh pi5` waits for
@@ -309,21 +307,33 @@ The board's ssh host and console come from the environment only:
 `BOARD_HOST` and `BOARD_UART` (or `PI5_HOST` and `PI5_UART`). Never write a
 value into a file or a commit.
 
-On the board (2026-11-27, `d2dbaa7e`): the first run, one
-`tools/board.sh pi5 run` of the image built from `85afd0cf` (record
-`records/rpi5/20261127-1119-gltest71-85afd0cf`, gitignored, redacted): all
-six cases FAIL for **one** named cause, logged once before case 5 —
-`yakogl/v3d71: draw refused: V3D 7.1: the table records no draw or clear in
-this build (the 7.1 modules are host-test only)` (`table71::REF_NO_RECORDING`):
-the product build of the 7.1 table has no recording path (the 7.1 modules
-compile only under the crate's `host-test` feature, `src/v3d/mod.rs`), so
-no GPU job was submitted (`jobs 0 submitted`), every clear and draw raised
-GL error 0x502, and cases 59 and 67 never reached their own refusals. The
-run printed `v3d_gl_test: 0 of 6 cases passed (205 ms)` and ended
-`v3d_gl_test RECORD end, build 85afd0cf`; the watchdog brought Linux back
-374 s after the reboot. The run replays in `tools/board_selftest.sh` (its
-console excerpt is in `tools/testdata/`). The 5-of-6 expectation above
-awaits an image whose 7.1 back end is built for the product.
+Leased console (`tools/board.sh` header, "The pi5 console file"). While the
+farm leases the Pi 5's console to a task, the console's MCP server holds the
+bridge and a capture from board.sh gets "busy". Then the console comes from a
+file the session agent fills: note the console's offset (`serial_status`
+`current_offset`), start in the background
+`BOARD_UART=file:$TMPDIR/pi5.console tools/board.sh pi5 run <image> <logdir>
+<name>` (or `BOARD_CONSOLE_LOG=<path>`, which names the same mode), and
+loop `serial_read since=<next_offset>`, appending each reply through
+`python3 -I tools/console_unescape.py --json --since <since>` into the file,
+until board.sh exits or the end line is in the file. board.sh opens no
+bridge or device and takes the file's new bytes every 2 s. The path is
+redacted in the record.
+
+On the board:
+
+- 2026-12-02, image built from origin/main `49dea89a` (`west build -p
+  always -b rpi_5`, `-DYAKOGL_WERROR=ON`, 93.11% of sram0), run in console-file
+  mode: 6 of 6 PASS as above; verdict line `board.sh pi5 gltest-49dea89a
+  rc=0 verdict=done boot=tryboot row boot_verdict=complete
+  result=legacy:gl_test_record_end resets=0 record=absent back_after=375s`.
+  Record `records/rpi5/20261202-2103-gltest-49dea89a-17dcff80` (gitignored,
+  redacted); the run replays in `tools/board_selftest.sh` row N8 (commit
+  `cf5b732e1`; its testdata and meta fields change together with any new run).
+- 2026-11-27, `d2dbaa7e`, image `85afd0cf`: all six cases FAIL for one named
+  cause, logged once before case 5, `V3D 7.1: the table records no draw or
+  clear in this build (the 7.1 modules are host-test only)`: the product
+  build had no recording path, `jobs 0 submitted`, `0 of 6 cases passed`.
 
 ## NanoPC-T6 (Mali-G610)
 
