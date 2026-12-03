@@ -8514,10 +8514,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader at the link's attribute locations (MaliError::LinkedVertexNotLowered)"
-    )]
     fn two_attributes_bound_to_one_index_alias_and_link() {
         /* ES 2.0 2.10.4 allows aliasing, and a link error is permitted only
          * when EVERY path through the shader consumes several of a set bound

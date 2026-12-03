@@ -179,10 +179,6 @@ mod online {
     const MAX_FEEDBACKS_FOR_TEST: usize = super::super::tf::MAX_FEEDBACKS;
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn deleting_an_active_object_is_an_error_and_it_survives() {
         let (gl, _be) = fresh();
         let (a, b) = (gen_tf(), gen_tf());
@@ -244,10 +240,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn a_bound_range_cannot_change_while_active_or_paused() {
         let (gl, _be) = fresh();
         ready(&["v"], GL_INTERLEAVED_ATTRIBS, 1);
@@ -314,10 +306,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn varyings_resolve_against_the_vertex_outputs() {
         let (gl, _be) = fresh();
         let (p, ok, log) = link_with(
@@ -384,10 +372,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn link_errors_follow_es3_2_11_8() {
         let (_gl, _be) = fresh();
         let cases: &[(&[&str], GLenum, &str)] = &[
@@ -435,10 +419,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn varyings_apply_at_the_next_link_and_a_failed_link_keeps_none() {
         let (gl, _be) = fresh();
         let (p, ok, _) = link_with(VS, &["v"], GL_INTERLEAVED_ATTRIBS);
@@ -481,10 +461,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn begin_end_pause_resume_rules() {
         let (gl, _be) = fresh();
         let (p0, ok, _) = link_with(VS, &[], GL_INTERLEAVED_ATTRIBS);
@@ -539,10 +515,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn use_program_link_and_bind_are_locked_while_capturing() {
         let (gl, _be) = fresh();
         let p = ready(&["v"], GL_INTERLEAVED_ATTRIBS, 1);
@@ -579,10 +551,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn draws_while_capturing_meet_the_rules_first() {
         let (gl, _be) = fresh();
         ready(&["v"], GL_INTERLEAVED_ATTRIBS, 1);
@@ -675,10 +643,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn rasterizer_discard_stops_draws_and_clears() {
         let (gl, _be) = fresh();
         let (p, ok, _) = link_with(VS, &[], GL_INTERLEAVED_ATTRIBS);
@@ -727,10 +691,6 @@ mod online {
     }
 
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-    )]
     fn discard_does_not_stop_a_capturing_draw_from_being_checked() {
         let (gl, _be) = fresh();
         ready(&["v"], GL_INTERLEAVED_ATTRIBS, 1);
