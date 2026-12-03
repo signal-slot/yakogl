@@ -46,6 +46,10 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test es2_invariance
 //! ```
 //!
+//! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-v3d,shaderc-online
+//!
 //! Compiled only with `shaderc-online` and without `gpu-mali`: otherwise the
 //! file runs zero tests.
 

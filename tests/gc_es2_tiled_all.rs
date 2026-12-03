@@ -14,6 +14,8 @@
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_es2_tiled_all
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 //! ```
 //!
 //! Linux only (the init entry); elsewhere the file runs zero tests.
