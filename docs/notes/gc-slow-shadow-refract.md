@@ -421,11 +421,16 @@ Written at `a54d9357`. Every figure is a host count or cited from a note;
 
 ### The measured cause, as the host gives it
 
-- **The knob takes neither scene.** `tiled_rt_spec`
+- **The knob takes refract's passes and shadow's colour passes not at all; shadow's
+  depth-only pass takes W12a's no-colour arm.** `tiled_rt_spec`
   (`src/vivante/backend.rs:736-750`) and `tiled_rt.rs:140-147` accept a
-  4-byte colour target with the depth test on; the harness's shadow and refract
-  passes (1600x1200) render with a depth **texture**, which `ds_cache::pe_private`
-  (`src/vivante/ds_cache.rs:263-270`) refuses (`tests/gc_scene_kicks_tiled.rs:44-46`).
+  4-byte colour target with the depth test on; refract's passes (1600x1200)
+  render with a depth **texture**, which `ds_cache::pe_private`
+  (`src/vivante/ds_cache.rs:263-270`) refuses. Shadow's depth-only pass has no
+  colour target and gets a super-tiled depth surface with early depth
+  (`backend::depth_only_tiled`, commit `44d81e41f`): 1 draw with early depth and
+  no RS copy, pinned by `tests/gc_scene_kicks_tiled.rs` (header and the
+  depth-only test, commit `36d69654f`).
 - **Counts, a frame, knob off and on, identical** (`:26-42`, `Lag`): shadow
   2 kicks, 1 wait outside the swap, 1 CPU depth resolve, RS other 3, 3 draws;
   refract 3 kicks, 1 wait, 1 resolve, RS other 4, 12 draws; RS tile-in, copy
@@ -674,8 +679,8 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
 - **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
   table): shadow 2 kicks and refract 3 with the knob off and on, RS tile-in
   and copy back 0 in both. Shadow's depth-only pass does take W12a's no-colour
-  arm with the knob on (1 draw with early depth, no RS copy), which the
-  "knob takes neither scene" bullet above predates; the count of kicks and RS
+  arm with the knob on (1 draw with early depth, no RS copy), as the
+  bullet above states; the count of kicks and RS
   jobs does not move and the board time does not either. Refract's pass has a
   colour target and a depth texture, which `tiled_rt_spec` refuses.
 - **What the frame is:** the swap's fence wait, i.e. the GPU, 33.1 of 33.3 ms
