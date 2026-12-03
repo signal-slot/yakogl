@@ -9,22 +9,19 @@
 //! (`nir_opt_algebraic.py:246`) and `Fs::shared_factor` now factors the
 //! same way.
 //!
-//! Two compile byte-equal and run: `const_highp_mat2` (a pan_shc reference,
-//! its FAU words the driver fills `null`, which `mali_ref` compares as any value) and
-//! `mul_uniform_lowp_mat3` (shim). `div_dynamic_lowp_mat2`, the shape's
+//! All three compile byte-equal and run: `const_highp_mat2` (a pan_shc reference,
+//! its FAU words the driver fills `null`, which `mali_ref` compares as any value),
+//! `mul_uniform_lowp_mat3` (shim) and `div_dynamic_lowp_mat2`, the shape's
 //! example pair (`tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.
-//! {vert,frag}`), is past the factoring and refused by the colour lanes of
-//! the factored product; `refusals_pinned` pins that refusal.
+//! {vert,frag}`), whose colour lanes of the factored product are lowered
+//! since plan #387 mali-train-5d, step FC-R4a (`nir_fs.rs` `column_lanes`);
+//! `shape_pair_compiles` checks the shape pair itself.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_algrewrite
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// `MaliError::ColourForm`: the colour lanes of a factored product (the
-/// next refusal of the 14 dynamic/uniform div and dynamic mul cases).
-const COLOUR: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// `MaliError::AlgebraicForm`, which no case of the shape may meet again.
 const ALGEBRAIC: &str = "a shape Mesa's algebraic rules rewrite without a reference";
@@ -50,32 +47,25 @@ fn mul_uniform_lowp_mat3() {
 
 /// `matrix.div.dynamic_lowp_mat2_float_fragment`, the shape's example
 /// (`deqp_shapes/misc_algebraic_rewrite.{vert,frag}`): past
-/// `AlgebraicForm` (`res[0][1] + res[1][1]` factored), refused at the
-/// colour lanes of the factored product (`ColourForm`, no item yet).
+/// `AlgebraicForm` (`res[0][1] + res[1][1]` factored), its colour a lane
+/// of each column's product (`FMA.v2f16` of one lane each) and the factored
+/// sum.
 #[test]
-#[ignore = "refused: ColourForm, the colour lanes of a factored product; pinned by refusals_pinned"]
 fn div_dynamic_lowp_mat2() {
     mali_ref::assert_matches("deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2");
 }
 
-/// Every ignored reference's whole refusal, and the shape pair's, which
-/// is the same program as `div_dynamic_lowp_mat2`'s reference.
+/// The shape pair, the same program as `div_dynamic_lowp_mat2`'s
+/// reference, compiles: no case of the shape meets the factoring's
+/// refusal again.
 #[test]
-fn refusals_pinned() {
+fn shape_pair_compiles() {
     let shape = mali_ref::compile_pair(
         include_str!("../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.vert"),
         include_str!("../tools/mali/testdata/deqp_shapes/misc_algebraic_rewrite.frag"),
     );
-    let r = mali_ref::Reference::load("deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2");
-    for (name, got) in
-        [("misc_algebraic_rewrite", shape), ("div_dynamic_lowp_mat2", mali_ref::compile_pair(&r.vs, &r.fs))]
-    {
-        match got {
-            Ok(_) => panic!("{name}: now compiles; un-ignore div_dynamic_lowp_mat2 if it is byte-equal"),
-            Err(e) => {
-                assert!(!e.contains(ALGEBRAIC), "{name}: refused by the factoring again: {e}");
-                assert_eq!(e, COLOUR, "{name}: the refusal moved");
-            }
-        }
+    if let Err(e) = shape {
+        assert!(!e.contains(ALGEBRAIC), "misc_algebraic_rewrite: refused by the factoring again: {e}");
+        panic!("misc_algebraic_rewrite: refused: {e}");
     }
 }
