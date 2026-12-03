@@ -39,8 +39,18 @@ const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a 
 const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
-const LOWERED: &[&str] =
-    &["arr_mat_array", "arr_struct_array", "fs_bool_uniform", "fs_int_uniform", "fs_mat_uniform", "vs_mat_uniform"];
+/// `vs_mediump_array` since plan #387 mali-train-5d, step F2C-1 (the select
+/// chain over a `vec4` array's elements with the varying kept, nir_fs.rs
+/// `Fs::chain_fold`).
+const LOWERED: &[&str] = &[
+    "arr_mat_array",
+    "arr_struct_array",
+    "fs_bool_uniform",
+    "fs_int_uniform",
+    "fs_mat_uniform",
+    "vs_mat_uniform",
+    "vs_mediump_array",
+];
 
 /// The references that compile with other words than Mesa's (plan #402
 /// item lower-fsunif-rest, the colour of a 32-bit boolean's float times a
@@ -63,7 +73,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
      * at its struct-member guard (mod.rs `reads_member_words_apart`) */
     ("fs_struct_uniform", FS_OTHER),
-    ("vs_mediump_array", LANE),
     ("vs_mediump_struct", LANE),
 ];
 
@@ -160,6 +169,15 @@ fn fs_int_uniform() {
     mali_ref::assert_matches("deqp_unif2_fs_int_uniform");
 }
 
+/// `uniform mediump vec4 u_var[3]` compared element after element in both
+/// stages: the fragment shader's select chain is one compare of one `fmax`
+/// tree, `fmax(fmax(e2, e1), e0)`, and one `MUX.v2i16` of the varying's
+/// lane (plan #387 mali-train-5d, step F2C-1; nir_fs.rs `Fs::chain_fold`).
+#[test]
+fn vs_mediump_array() {
+    mali_ref::assert_matches("deqp_unif2_vs_mediump_array");
+}
+
 /// An ignored test per reference that compiles with other words than Mesa's.
 macro_rules! differs {
     ($($name:ident),* $(,)?) => {$(
@@ -185,4 +203,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(fs_other, fs_struct_uniform, vs_mediump_array, vs_mediump_struct);
+refused!(fs_other, fs_struct_uniform, vs_mediump_struct);
