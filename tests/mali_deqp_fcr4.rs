@@ -40,7 +40,17 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_VERTEX};
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fcr4_` prefix: the probes, which compile today (so the layout of
 /// a matrix's columns, as the fragment shader loads them, is Mesa's).
-const LOWERED: &[&str] = &["p_mat2_cols_mp", "p_mat3_cols_hp", "p_mat3_float_mp"];
+const LOWERED: &[&str] = &[
+    "p_mat2_cols_mp",
+    "p_mat3_cols_hp",
+    "p_mat3_float_mp",
+    /* Plan #387 mali-train-5d, step FC-R4d, landed with fclres step FC-R6
+     * (one mechanism): the colour's second word a lane of the first word's
+     * pair again and the constant alpha is the pair conversion's half and
+     * the constant's (nir_fs.rs `vectorise`: `MKVEC.v2i16 r1, r0.h0,
+     * u2.w0.h0`). */
+    "vdup_mat2_vec2_uni_hp",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// `q_comp_noconst_mp`: the pair compiles (no fragment lane refusal: the four
@@ -94,7 +104,6 @@ const STEPS: &[(&str, &[&str])] = &[
         ],
     ),
     ("FC-R4c", &["mat3_addassign_hp", "mat3_mat3_cmult_hp"]),
-    ("FC-R4d", &["vdup_mat2_vec2_uni_hp"]),
     ("FC-R4e", &["q_attr_const_mp"]),
     ("FC-R4f", &["q_comp_const_mp", "q_comp_noconst_mp", "vdup_vec2_mat2_const_lp", "vdup_vec2_mat2_dyn_mp"]),
     ("control", &["mat4_mat4_mul_mp", "vec4_mat4_mul_mp"]),
@@ -146,7 +155,6 @@ const REFUSED: &[&str] = &[
     "mat3_mulassign_mp",
     "mat3_vec3_mul_mp",
     "mat4_mat4_mul_mp",
-    "vdup_mat2_vec2_uni_hp",
     "vdup_vec2_mat2_const_lp",
     "vdup_vec2_mat2_dyn_mp",
     "vec2_mat2_mul_lp",
@@ -297,9 +305,8 @@ fn mat4_mat4_mul_mp() {
     mali_ref::assert_matches("deqp_fcr4_mat4_mat4_mul_mp");
 }
 
-/// S14a vertex: `mat2 * vec2` of highp uniforms, `v_color = vec4(res.x, res.y, res.x, 1.0)`.
+/// S14a vertex: `mat2 * vec2` of highp uniforms, `v_color = vec4(res.x, res.y, res.x, 1.0)` (step FC-R4d: byte-equal).
 #[test]
-#[ignore = "FC-R4d: refused; pinned by refusals_pinned"]
 fn vdup_mat2_vec2_uni_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_mat2_vec2_uni_hp");
