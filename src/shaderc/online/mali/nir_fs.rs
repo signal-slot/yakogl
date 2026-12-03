@@ -3628,7 +3628,10 @@ impl<'s> Fs<'s> {
     /// `multiple_basic` (a float, an int mask, a mat3, a bool mask);
     /// its `multiple_basic_array` (three floats, then six int and bool
     /// masks); an int mask, a mat4 compared with zeros, an int mask
-    /// (deqp_fcf2c_random_42). The boolean masks are compares or their
+    /// (deqp_fcf2c_random_42); a `vec3` compare, then two int or bool
+    /// masks (deqp_vsuniarr2_bvec3_part); two `mat2` and a `mat3` compared
+    /// with zeros, then an int or bool mask (deqp_vsuniarr2_mat2_struct).
+    /// The boolean masks are compares or their
     /// logic, not one bool uniform's word (`bool == true`); a word's `inot`
     /// (`bool == false`) is one of two masks only ([`Fs::mix_product`]).
     /// None: `v` is no such product.
@@ -3656,8 +3659,20 @@ impl<'s> Fs<'s> {
             2 => (0..2).any(|i| {
                 int(1 - i) && matches!(kind[i], Some((n, zero)) if matches!(n, 1 | 2 | 3 | 4 | 9) || (n == 16 && zero))
             }),
-            3 => int(0) && kind[1] == Some((16, true)) && int(2),
-            4 => f(0, 1) && int(1) && f(2, 9) && int(3),
+            /* (or a `vec3` compare with constants, then two int or bool
+             * masks: deqp_vsuniarr2_bvec3_part) */
+            3 => (int(0) && kind[1] == Some((16, true)) && int(2)) || (kind[0] == Some((3, false)) && int(1) && int(2)),
+            /* (or two `mat2` and a `mat3` compared with zeros, then an int
+             * or bool mask: deqp_vsuniarr2_mat2_struct; the two `mat2`
+             * select chains are one `fmax` tree, `fmax(m1, m0)`, before the
+             * `mat3`'s `S16_TO_S32`) */
+            4 => {
+                (f(0, 1) && int(1) && f(2, 9) && int(3))
+                    || (kind[0] == Some((4, true))
+                        && kind[1] == Some((4, true))
+                        && kind[2] == Some((9, true))
+                        && int(3))
+            }
             9 => (0..3).all(|i| f(i, 1)) && (3..9).all(int),
             _ => false,
         })
