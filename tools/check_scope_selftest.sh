@@ -690,11 +690,19 @@ expect "local: the tree key row" "$treekey" "$out"
 expect "local: no report-es2 pair" '^skip  test    host-test,gpu-powervr,shaderc-online,report-es2$' "$out"
 expect "local: no image" '^skip  zephyr  am62p gl_test image, -Werror' "$out"
 expect "local: no table proof" '^skip  gen     precompiled table gpu-powervr:' "$out"
-# the local set is small, about twenty to thirty rows (20 with the gl_test.c arm with
-# the test knobs); the bound says --local trimmed the plan, not the exact count.
 # One gap: its shaderc-online rows compile tests/es3_shaderc_corpus.rs, and the
 # plans here run without the dEQP corpus (DEQP_GLES3_TEST_DIR unset above).
-expect "local: the summary says so" '^check.sh: (9|[123][0-9]) ok, 0 failed, 1 gap\(s\).*skipped \(--local HEAD, scopes: all\)' "$out"
+expect "local: the summary says so" '^check.sh: [0-9]+ ok, 0 failed, 1 gap\(s\).*skipped \(--local HEAD, scopes: all\)' "$out"
+# The local set is small beside the whole plan (40 of 807 rows on 2026-12-03).
+# The bound says --local trimmed the plan: at most a tenth of the rows, never
+# a count of rows, which every new local row would move (the old bound, 9 to
+# 39 rows, made main red when the Mali rows brought the set to 40).
+local_ok=$(printf '%s\n' "$out" | sed -nE 's/^check\.sh: ([0-9]+) ok, .*$/\1/p' | tail -n 1)
+local_skip=$(printf '%s\n' "$out" | sed -nE 's/^check\.sh: [0-9]+ ok, .* ([0-9]+) skipped \(--local HEAD.*$/\1/p' | tail -n 1)
+checks=$((checks + 1))
+if [ -n "$local_ok" ] && [ -n "$local_skip" ] && [ "$local_ok" -ge 9 ] && [ $((local_ok * 10)) -le $((local_ok + local_skip)) ]; then :; else
+  echo "FAIL local: the set is at least 9 rows and at most a tenth of the plan: ${local_ok:-?} ok, ${local_skip:-?} skipped"; fails=$((fails + 1))
+fi
 expect "local: the corpus gap" '^gap   es3_shaderc_corpus: no dEQP GLES3 corpus at' "$out"
 out=$(local_plan src/v3d/job.rs)
 expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out"
