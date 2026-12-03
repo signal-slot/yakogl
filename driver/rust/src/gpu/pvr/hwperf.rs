@@ -1369,7 +1369,7 @@ mod tests {
 
     #[test]
     fn k2s_ring_overrun_loses_only_the_old_kicks() {
-        use super::super::kick_times::{PostRing, KT_RING};
+        use super::super::kick_times::{PostRing, POST_RING as KT_RING};
         let n = KT_RING as u32 + 3;
         let mut ring = PostRing::default();
         for seq in 1..=n {
@@ -1415,8 +1415,23 @@ mod tests {
     }
 
     #[test]
+    fn wire_post_ring_holds_64_kicks_and_each_task_joins_its_own() {
+        use super::super::kick_times::POST_RING;
+        assert!(POST_RING >= 64);
+        let mut r = render();
+        for seq in 1..=64u32 {
+            r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);
+        }
+        let (s, t) = drain_run(&stream(64), &r);
+        assert!(!t.is_empty());
+        assert!(t.iter().all(|t| matches!(t.k2s(), Some(K2s::Ref(_)))));
+        assert_eq!((s.lane_k2s_ref_n[0], s.lane_k2s_fb_n[0], s.k2s_neg_n), (64, 0, 0));
+        assert_eq!(k2s_source(s.lane_k2s_ref_n.iter().sum(), s.lane_k2s_fb_n.iter().sum()), "own-kick");
+    }
+
+    #[test]
     fn wire_post_ring_wraps_and_the_old_kick_is_a_counted_fallback() {
-        use super::super::kick_times::KT_RING;
+        use super::super::kick_times::POST_RING as KT_RING;
         let mut r = render();
         let n = KT_RING as u32 * 2 + 1;
         for seq in 1..=n {
