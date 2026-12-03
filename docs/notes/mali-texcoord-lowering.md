@@ -278,6 +278,17 @@ not listed here did not land.
   the scheduler are unchanged. Byte-equal: `deqp_fmaloc_tc_cube_face` and `fstex_cubeface0..5` (face 5
   was `ColourForm`; unit test `deqp_cube_faces_are_byte_equal_to_mesa_26_2_1`). Sums of another form
   beside a constant lane stay refused: no reference.
+- **TC4** (landed in part). `cube_difference` (`nir_fs.rs`): the direction `a - b` of two `vec3`
+  varyings, the shader's only two, at the implicit level. `vectorise` pairs x and y and `lane_tree`
+  gives z; the only thing that refused it was the production gate: the re-paired lanes under the
+  negation (`Mk` at `NegSrc`) are admitted for this direction alone, not in `ADMITTED`. Byte-equal:
+  `deqp_fmaloc_tc_cube_rnd_sub`. **Left out:** `deqp_texcoord_rnd_int_lane` (`vec3(d, c, int(b))`,
+  still refused with this text). Its three lanes are fp32 values (`S32_TO_F32` of an int uniform, a raw
+  varying word, `FROUND.f32.rtz` of a raw varying word) and Mesa's `S32_TO_F32` stands before the
+  varying load; `CubeDir::Raw` takes only load words and constants and builds its lanes at the
+  look-up, after the loads. It needs fp32 direction lanes that are rows of their own with their own
+  place in `select`'s events. The other F3 cases (sums of other widths, `gl_FragColor` lanes) are not
+  the measured shape and stay refused too.
 
 ## 7. Not in this note
 

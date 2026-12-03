@@ -131,8 +131,9 @@ fn fmaloc_tc_cube_const() {
 }
 
 /// `textureCube(a, c - b)` of two vec3 varyings (`shaders.random.texture`).
+/// Byte-equal since plan #387 mali-train-5c, step TC-TC4 (nir_fs.rs
+/// `cube_difference`).
 #[test]
-#[ignore = "refused: a texture coordinate other than a vec2 varying read whole or two constants"]
 fn fmaloc_tc_cube_rnd_sub() {
     mali_ref::assert_matches("deqp_fmaloc_tc_cube_rnd_sub");
 }
@@ -206,7 +207,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_atan", FMA),
     ("deqp_fmaloc_fma_atan2", FMA),
     ("deqp_fmaloc_fma_reflect_float", FMA),
-    ("deqp_fmaloc_tc_cube_rnd_sub", TEX_COORD),
     ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
     ("deqp_fmaloc_tk_bias_uniform", TEX_KIND),
     ("deqp_fmaloc_tk_bias_varying", TEX_KIND),
