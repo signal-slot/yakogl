@@ -7,7 +7,9 @@ Run it with `python3 -I tools/ci_stats.py` (standard library only).
 
 Given a window it reads the runs of the workflow, their jobs, the job logs and
 the pull requests merged into main, all read-only through the GitHub REST API
-(token from GH_TOKEN or GITHUB_TOKEN), and prints first the plan's three
+(token from GH_TOKEN or GITHUB_TOKEN; without one the unauthenticated API serves
+runs, jobs, steps and pulls, and the measures that need job logs are printed as
+left out), and prints first the plan's three
 measures, in this order:
 
   1. time to verdict: the check job's started_at to its completed_at (not the
@@ -19,7 +21,12 @@ measures, in this order:
      the number of gate jobs running at the same time, over the window, also
      for pull-request runs and for nightly/by-hand runs apart.
 
-Then: runs and machine-hours by conclusion and per day; the runs the job's own
+Then the acceptance measures: (a) runs cancelled by the 300-minute timeout (the
+job's or a step's duration reaching it), (b) share of runs whose log printed
+`scopes: all` (unknown when no log, never guessed), (c) environment step
+duration and runs over 10 minutes, (d) merged pull requests per day, (e) time to
+verdict, success and failure apart; --before/--after prints two windows next to
+each other. Then: runs and machine-hours by conclusion and per day; the runs the job's own
 timeout cancelled; the scope line of tools/check.sh and how often "scopes: all"
 and each `every row: <path>` line occurred; the failing rows (FAIL lines) of
 each failed run, marked `shared` when the same row also failed in a run of
@@ -102,16 +109,15 @@ class Api:
         return os.path.join(self.cache, f"{kind}-{h}.{ext}")
 
     def _open(self, url, auth=True):
-        if auth and not self.token:
-            raise NoRequest("not cached and no GH_TOKEN/GITHUB_TOKEN to fetch " + url)
         hdr = {"Accept": "application/vnd.github+json", "User-Agent": "ci-stats"}
-        if auth:
+        if auth and self.token:
             hdr["Authorization"] = "Bearer " + self.token
         self.requests += 1
         op = urllib.request.build_opener(_NoRedirect)
         return op.open(urllib.request.Request(url, headers=hdr), timeout=120)
 
     def get_json(self, path, params=None):
+        # without a token this is the unauthenticated REST API (60 requests an hour)
         url = API + path
         if params:
             url += "?" + urllib.parse.urlencode(sorted(params.items()), safe=".:+")
@@ -123,7 +129,9 @@ class Api:
             with self._open(url) as r:
                 data = json.load(r)
         except urllib.error.HTTPError as e:
-            raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
+            hint = "" if self.token or e.code != 403 else \
+                " (rate limit of the unauthenticated API? set GH_TOKEN; what is cached is kept)"
+            raise SystemExit(f"ci_stats: {url}: HTTP {e.code}{hint}")
         with open(f, "w") as fh:
             json.dump(data, fh)
         return data
@@ -134,6 +142,8 @@ class Api:
         if os.path.exists(f):
             with open(f, errors="replace") as fh:
                 return fh.read()
+        if not self.token:   # job logs need a token
+            raise NoRequest("log not cached and no GH_TOKEN/GITHUB_TOKEN to fetch " + url)
         text = ""
         try:
             with self._open(url) as r:
@@ -275,6 +285,18 @@ def env_step(job):
     return None
 
 
+def max_step(job):
+    best = 0.0
+    for s in job.get("steps") or []:
+        a, b = parse_ts(s.get("started_at")), parse_ts(s.get("completed_at"))
+        if a and b:
+            best = max(best, b - a)
+    return best
+
+
+ENV_SLOW_SECS = 600
+
+
 def concurrency(intervals, lo, hi):
     """Time-weighted max, mean and p90 of the count of overlapping intervals
     inside [lo, hi]."""
@@ -317,7 +339,11 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         dur = max(b - a, 0)
         log = parse_log(logs.get(j["id"], ""))
         concl = j.get("conclusion") or "unknown"
+        env = env_step(j)
+        # the job's or a step's duration reaching the limit tells the job's own
+        # timeout from a cancel by hand or by a newer push
         timeout = concl == "cancelled" and (dur >= (TIMEOUT_MIN - 1) * 60
+                                            or max_step(j) >= (TIMEOUT_MIN - 1) * 60
                                             or log["timeout_text"])
         evt = r.get("event", "")
         recs.append({
@@ -325,7 +351,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             "event": evt, "kind": "pr" if evt == "pull_request" else "nightly",
             "created": parse_ts(r.get("created_at")), "start": a, "end": b,
             "secs": dur, "conclusion": concl, "timeout": timeout,
-            "runner": j.get("runner_name"), "env_secs": env_step(j),
+            "runner": j.get("runner_name"), "env_secs": env,
             "log": log})
     # failing rows shared with other branches' runs at about the same main
     win = same_main_hours * 3600
@@ -392,9 +418,12 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         "measures": m,
         "by_conclusion": by_conc,
         "per_day": dict(sorted(per_day.items())),
+        "left_out": [],
         "timeout_runs": [{"run": x["run"], "branch": x["branch"], "hours": x["secs"] / 3600.0,
                           "scopes": x["log"]["scopes"]} for x in recs if x["timeout"]],
+        "run_ids": [x["run"] for x in recs],
         "scope": {"runs_with_scope_line": len(scoped), "scopes_all": len(allr),
+                  "runs": len(recs), "unknown": len(recs) - len(scoped),
                   "share_all": len(allr) / len(scoped) if scoped else None,
                   "every_row_paths": dict(sorted(every.items(), key=lambda kv: (-kv[1], kv[0])))},
         "failed_runs": [{"run": x["run"], "branch": x["branch"], "conclusion": x["conclusion"],
@@ -405,6 +434,8 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
                         for x in recs if x["conclusion"] == "failure"],
         "rows": rowstats,
         "environment": {"runs": len(envs),
+                        "over_10min": [{"run": x["run"], "secs": x["env_secs"]}
+                                       for x in envs if x["env_secs"] > ENV_SLOW_SECS],
                         "secs": dist([x["env_secs"] for x in envs]),
                         "built_entries_runs": [{"run": x["run"], "secs": x["env_secs"],
                                                 "built": x["log"]["built"]}
@@ -439,8 +470,37 @@ def measures_text(m):
     return o
 
 
+def accept_lines(rep):
+    """The five measures of the plan's acceptance checks, as (label, value) pairs."""
+    m, s, e = rep["measures"], rep["scope"], rep["environment"]
+    cancelled = rep["by_conclusion"].get("cancelled", {}).get("runs", 0)
+    ttv = m["time_to_verdict_min"]
+    out = [("(a) runs cancelled by the %d-minute timeout" % TIMEOUT_MIN,
+            f"{len(rep['timeout_runs'])} of {cancelled} cancelled"),
+           ("(b) runs with 'scopes: all'",
+            (f"{s['scopes_all']} of {s['runs_with_scope_line']} with a scope line "
+             f"({100 * s['share_all']:.0f} %)" if s["share_all"] is not None
+             else "unknown (no scope line in any log)")
+            + f"; {s['unknown']} of {s['runs']} runs unknown")]
+    if e["runs"]:
+        out.append(("(c) environment step", f"median {f1(e['secs']['median'])} s, max "
+                    f"{f1(e['secs']['max'])} s; {len(e['over_10min'])} of {e['runs']} runs > 10 min"))
+    else:
+        out.append(("(c) environment step", "no run had the step"))
+    out.append(("(d) merged pull requests per day",
+                f"{m['merged_prs_per_day']:.2f} ({m['merged_prs']} in {m['window']['days']:.2f} days)"))
+    for c in ("success", "failure"):
+        d = ttv.get(c)
+        out.append((f"(e) time to verdict, {c}, min",
+                    f"n={d['n']} median {f1(d['median'])} p90 {f1(d['p90'])}" if d else "no runs"))
+    return out
+
+
 def report_text(rep):
     o = measures_text(rep["measures"])
+    o += ["", "acceptance measures"] + [f"    {k}: {v}" for k, v in accept_lines(rep)]
+    if rep.get("left_out"):
+        o += ["", "measures left out:"] + [f"    {x}" for x in rep["left_out"]]
     o += ["", "runs and machine-hours by conclusion"]
     for c, d in rep["by_conclusion"].items():
         o.append(f"    {c:<10} {d['runs']:>4} runs {d['hours']:>8.1f} h")
@@ -476,6 +536,24 @@ def report_text(rep):
     o += ["", "runner of each job"]
     for r in rep["runners"]:
         o.append(f"    run {r['run']} job {r['job']} {r['runner']} {r['conclusion']} {r['min']:.0f} min")
+    return "\n".join(o)
+
+
+def windows_text(a, b):
+    """--before / --after: the acceptance measures of two windows side by side,
+    each with its run ids."""
+    o = [f"before: {a['measures']['window']['since']} .. {a['measures']['window']['until']}"
+         f"  ({len(a['run_ids'])} runs)",
+         f"after:  {b['measures']['window']['since']} .. {b['measures']['window']['until']}"
+         f"  ({len(b['run_ids'])} runs)", ""]
+    la, lb = dict(accept_lines(a)), dict(accept_lines(b))
+    for k in la:
+        o += [k, f"    before: {la[k]}", f"    after:  {lb[k]}"]
+    o += ["", compare_text(a, b), ""]
+    for name, r in (("before", a), ("after", b)):
+        o.append(f"run ids, {name}: " + (" ".join(map(str, r["run_ids"])) or "-"))
+        for lo in r.get("left_out", []):
+            o.append(f"  {name}: left out: {lo}")
     return "\n".join(o)
 
 
@@ -523,32 +601,68 @@ def main(argv=None):
     ap.add_argument("--row", action="append", metavar="SUBSTR",
                     help="a row label (substring) whose durations to report; repeatable "
                          "(default: the host-test powervr and vivante rows)")
+    ap.add_argument("--before", metavar="FROM..TO",
+                    help="with --after: two windows (UTC, e.g. 2026-11-30T17:09:00Z..2026-12-01T17:45:00Z) "
+                         "printed side by side with their run ids: runs cancelled by the 300-minute "
+                         "timeout, share of full-scope ('scopes: all') runs, environment-step duration (runs over "
+                         "10 minutes), merged-per-day pull requests, time to verdict by success/failure")
+    ap.add_argument("--after", metavar="FROM..TO", help="see --before")
     ap.add_argument("--same-main-hours", type=float, default=6.0,
                     help="a failing row is `shared` when another branch's run created within "
                          "this many hours failed it too (default 6)")
     ap.add_argument("--no-logs", action="store_true", help="do not read job logs")
+    # without a token the runs, jobs, steps and pulls come from the unauthenticated
+    # API; job logs need a token, and what depends on them is printed as left out
     a = ap.parse_args(argv)
     if a.compare:
         ra, rb = (json.load(open(p)) for p in a.compare)
         print(compare_text(ra, rb))
         return 0
-    if not (a.since and a.until):
-        ap.error("--since and --until are required (or --compare)")
-    since, until = parse_ts(a.since), parse_ts(a.until)
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     api = Api(a.cache, token, a.repo)
-    try:
-        runs, jobs, pulls = fetch_all(api, since, until)
-        logs = {}
-        if not a.no_logs:
+
+    def window(since, until):
+        try:
+            runs, jobs, pulls = fetch_all(api, since, until)
+        except NoRequest as e:
+            raise SystemExit("ci_stats: " + str(e))
+        logs, left = {}, []
+        if a.no_logs:
+            left.append("job logs (--no-logs): 'scopes: all' share and failing rows unknown")
+        else:
+            missing = 0
             for r in runs:
                 j = check_job(jobs.get(r["id"], []))
                 if j:
-                    logs[j["id"]] = api.get_log(j["id"])
-    except NoRequest as e:
-        print("ci_stats:", e, file=sys.stderr)
-        return 2
-    rep = analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours)
+                    try:
+                        logs[j["id"]] = api.get_log(j["id"])
+                    except NoRequest:
+                        missing += 1
+            if missing:
+                left.append(f"job logs of {missing} run(s): no GH_TOKEN/GITHUB_TOKEN and not "
+                            "cached; 'scopes: all' share is unknown for them, failing rows "
+                            "and environment build output are not read")
+        rep = analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours)
+        rep["left_out"] = left
+        return rep
+
+    def span(txt):
+        try:
+            x, y = txt.split("..")
+            return parse_ts(x), parse_ts(y)
+        except ValueError:
+            ap.error(f"window {txt!r} is not FROM..TO")
+
+    if a.before or a.after:
+        if not (a.before and a.after):
+            ap.error("--before and --after go together")
+        ra, rb = window(*span(a.before)), window(*span(a.after))
+        print(json.dumps({"before": ra, "after": rb}, indent=1, sort_keys=True)
+              if a.json else windows_text(ra, rb))
+        return 0
+    if not (a.since and a.until):
+        ap.error("--since and --until are required (or --before/--after, or --compare)")
+    rep = window(parse_ts(a.since), parse_ts(a.until))
     print(json.dumps(rep, indent=1, sort_keys=True) if a.json else report_text(rep))
     return 0
 
