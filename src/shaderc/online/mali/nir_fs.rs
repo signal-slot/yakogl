@@ -15644,6 +15644,56 @@ fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
     splat(b) && splat(c) && !others
 }
 
+/// Pair `x` is a sum over one varying's load that nothing else reads, of
+/// the forms `shaders.random.texture.fragment` draws (plan #387
+/// mali-train-5c, step TC-TC3), each byte-equal to Mesa 26.2.1:
+///
+/// - a constant pair minus a `vec2` varying read whole ([`Leaf::Half`] of
+///   its load's one pair): `vec2(false, true) - b`, deqp_texcoord_rnd_2d
+///   _const_sub's `FADD.v2f16 r0, 0x3C000000, r0^.neg`;
+/// - that pair plus itself: `vec2(2, 2) * l` after the late rule,
+///   deqp_texcoord_rnd_2d_splat_mul's `FADD.v2f16 r0, r0^, r0^`;
+/// - a float varying's lane and a constant as a word ([`Leaf::Mk`], the
+///   lane first) plus a constant pair: `vec2(d, c) - vec2(false, b)` of
+///   constants `c` and `b`, deqp_texcoord_rnd_2d_vec_sub's `FADD.f32 r0.h0,
+///   r0^, 0x0.neg`, `MKVEC.v2i16 r0, r0^.h0, u2.w0.h0`, `FADD_IMM.v2f16 r0,
+///   r0^, #0xBC008000`. Some(true): the word first in a sum is a
+///   production outside [`ADMITTED`] ([`select`] admits it here alone).
+///
+/// Then `F16_TO_F32` of each half and the two moves, as
+/// [`varying_coord_tree`]'s. A `vec2` varying plus a constant pair
+/// (gm2_constfold_5's `FADD_IMM.v2f16`), a product by a constant other
+/// than 2.0 and a uniform have no reference here; nor has a load the
+/// colour reads too (deqp_texcoord_disc_texture).
+fn varying_coord_sum(pr: &Pairs, x: u8) -> Option<bool> {
+    let P::Op(Alu::Fadd, [a, b, _]) = pr.nodes[x as usize] else { return None };
+    let whole = |y: u8| match pr.nodes[y as usize] {
+        P::Leaf(Leaf::Half { k, h: 0, swz: Swz::H01 }) => Some(k),
+        _ => None,
+    };
+    let (k, mk) = match (pr.nodes[a as usize], pr.nodes[b as usize]) {
+        (P::Leaf(Leaf::Const(_)), P::Op(Alu::Fneg, [y, ..])) => (whole(y)?, false),
+        (P::Leaf(Leaf::Mk { k, first: false, .. }), P::Leaf(Leaf::Const(_))) => (k, true),
+        _ if a == b => (whole(a)?, false),
+        _ => return None,
+    };
+    /* the load's one reader is the coordinate's pair */
+    let reads_k = |n: &P| match *n {
+        P::Leaf(
+            Leaf::Half { k: j, .. }
+            | Leaf::Splat { k: j, .. }
+            | Leaf::Mk { k: j, .. }
+            | Leaf::Raw { k: j, .. }
+            | Leaf::RawLane { k: j, .. }
+            | Leaf::RawPair { k: j, .. }
+            | Leaf::MkInt { k: j, .. },
+        ) => j == k,
+        P::Leaf(Leaf::Lanes { k: j, e, .. }) => j == k || e == k,
+        _ => false,
+    };
+    (pr.nodes[..pr.n].iter().filter(|n| reads_k(n)).count() == 1).then_some(mk)
+}
+
 /// `v` is the reciprocal of a vector divide's divisor lane (`fdiv(v,
 /// s.xxxx)` is `fmul(v, frcp(s))`, the `frcp` made by the wide IR
 /// instruction): one lane, read in both halves by the pair's product
@@ -15993,11 +16043,34 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                  * varying trees (gm2_constfold_5, 6: `TextureCoord +
                  * vec2(k, 0.0)`, Mesa's `FADD_IMM.v2f16`) and uniforms
                  * have no reference here */
-                if !frag_coord_tree(&pr, xy) && !varying_coord_tree(&pr, xy) && !divided_coord_tree(&pr, xy) {
+                /* a whole vec2 varying's pair times 2.0 is the late rules'
+                 * `fadd(a, a)` (deqp_texcoord_rnd_2d_splat_mul's
+                 * `FADD.v2f16 r0, r0^, r0^`; [`late_rules`] goes over the
+                 * colour's roots only) */
+                if let P::Op(Alu::Fmul, [a, b, _]) = pr.nodes[xy as usize] {
+                    let two = |y: u8| pr.nodes[y as usize] == P::Leaf(Leaf::Const(F16X2_TWO));
+                    let half = |y: u8| matches!(pr.nodes[y as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+                    if two(a) && half(b) {
+                        pr.nodes[xy as usize] = P::Op(Alu::Fadd, [b, b, 0]);
+                    } else if two(b) && half(a) {
+                        pr.nodes[xy as usize] = P::Op(Alu::Fadd, [a, a, 0]);
+                    }
+                }
+                /* the sums `shaders.random.texture` draws over a varying
+                 * nothing else reads ([`varying_coord_sum`]); the lane and
+                 * constant word first in its sum is a production no other
+                 * reference draws, admitted for this coordinate alone */
+                let sum = varying_coord_sum(&pr, xy);
+                if !frag_coord_tree(&pr, xy)
+                    && !varying_coord_tree(&pr, xy)
+                    && !divided_coord_tree(&pr, xy)
+                    && sum.is_none()
+                {
                     return Err(MaliError::TexCoord);
                 }
                 pr.note(xy, Place::Output, &mut f.prods);
-                if f.prods & !ADMITTED != 0 {
+                let admitted = if sum == Some(true) { ADMITTED | prod(Form::Mk, Place::AddA) } else { ADMITTED };
+                if f.prods & !admitted != 0 {
                     return Err(MaliError::FsOperandForm);
                 }
                 Some((xy, true))

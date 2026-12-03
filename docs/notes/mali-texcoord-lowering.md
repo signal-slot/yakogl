@@ -289,6 +289,24 @@ not listed here did not land.
   look-up, after the loads. It needs fp32 direction lanes that are rows of their own with their own
   place in `select`'s events. The other F3 cases (sums of other widths, `gl_FragColor` lanes) are not
   the measured shape and stay refused too.
+- **TC3** (landed in part). `varying_coord_sum` (`nir_fs.rs`), beside `varying_coord_tree` in `select`'s
+  lone computed 2D coordinate: over a varying whose load nothing else reads, a constant pair minus a
+  whole `vec2` varying, that pair times 2.0 (rewritten `fadd(a, a)` at the coordinate: `late_rules`
+  goes over the colour's roots only), and a float varying's lane and a constant as a word plus a
+  constant pair (the word first in a sum, `Mk` at `AddA`, admitted for this coordinate alone).
+  Byte-equal: `deqp_texcoord_rnd_2d_const_sub`, `_rnd_2d_splat_mul`, `_rnd_2d_vec_sub`. **Left out**,
+  both still refused with this text:
+  - `deqp_texcoord_disc_texture`: the colour reads the coordinate's load. With the check bypassed the
+    words are Mesa's but one is out of place: the colour's `FADD.f32 r1.h0, r2^, 0x0.neg` (lane z
+    narrowed) stands at the store here and right after the pair's conversion in Mesa. That is the
+    conversion order of the varying-load steps (train 5e, `conversion_order`), not the coordinate.
+  - `deqp_fmaloc_tc_2d_scalar` (`vec2(true, b)`): Mesa keeps both lanes fp32 (`MOV.i32 r2,
+    0x3F800000`, `MOV.i32 r3, r0^` of the raw load word). `vectorise` makes it a `Leaf::Mk` word,
+    and bypassing the check ends in `Defect(IrIndex)`. It needs a raw fp32 form of the 2D computed
+    coordinate (a constant and a load's word, as `CubeDir::Raw` is for a cube), which no step designs.
+
+After this train the references still refused with the text are `rnd_int_lane` (TC4), `disc_texture`
+and `tc_2d_scalar` (TC3) and the three `rnd_bias_*` (TC5, not in this train).
 
 ## 7. Not in this note
 

@@ -36,6 +36,11 @@ const LOWERED: &[&str] = &[
      * (nir_fs.rs `cube_dir_measured`) */
     "rnd_add_const",
     "rnd_swizzle_const",
+    /* TC-TC3 (plan #387 mali-train-5c): a 2D coordinate that is a sum over
+     * a varying nothing else reads (nir_fs.rs `varying_coord_sum`) */
+    "rnd_2d_const_sub",
+    "rnd_2d_splat_mul",
+    "rnd_2d_vec_sub",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -44,9 +49,6 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("disc_texture", TEXT_TC),
-    ("rnd_2d_const_sub", TEXT_TC),
-    ("rnd_2d_splat_mul", TEXT_TC),
-    ("rnd_2d_vec_sub", TEXT_TC),
     ("rnd_bias_const", TEXT_TC),
     ("rnd_bias_ivec", TEXT_TC),
     ("rnd_bias_mul", TEXT_TC),
@@ -98,21 +100,18 @@ fn disc_texture() {
 
 /// `texture2D(a, vec2(false, true) - b)`, `b` a mediump vec2 varying: one `FADD.v2f16` of the constant pair minus the converted pair (`shaders.random.texture.fragment.43`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_const_sub() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_const_sub");
 }
 
 /// `texture2D(k, vec2(g, g) * l)` with `g` the constant 2: Mesa's `FADD.v2f16 r0, r0^, r0^` of the converted pair (`shaders.random.texture.fragment.85`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_splat_mul() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_splat_mul");
 }
 
 /// `texture2D(a, vec2(d, c) - vec2(false, b))`: a scalar varying and a constant int lane paired by `MKVEC.v2i16` with a pushed fp16 word, then `FADD_IMM.v2f16` (`shaders.random.texture.fragment.11`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_vec_sub() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_vec_sub");
 }
