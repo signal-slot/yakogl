@@ -39,9 +39,8 @@ fn fmaloc_fma_constmat_mat() {
     mali_ref::assert_matches("deqp_fmaloc_fma_constmat_mat");
 }
 
-/// `const mat3 * attribute vec3`.
+/// `const mat3 * attribute vec3` (byte-equal since K6a highp, plan #387 mali-train-5f).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_constmat_vec() {
     mali_ref::assert_matches("deqp_fmaloc_fma_constmat_vec");
 }
@@ -200,7 +199,6 @@ fn fmaloc_tk_rnd_bias() {
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_fmaloc_fma_constmat_vec", FMA),
     ("deqp_fmaloc_fma_attrmat_vec", FMA),
     ("deqp_fmaloc_fma_attrmat_unimat", FMA),
     ("deqp_fmaloc_fma_asin", FMA),

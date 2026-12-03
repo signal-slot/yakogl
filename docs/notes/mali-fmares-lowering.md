@@ -168,6 +168,14 @@ Order: **K4 (7) → K5 (66) → K6 highp (12) → K7 highp (6) → K6 lowp/mediu
 `FusedMultiplyAdd` falls from 116 to 0 after all four; to 43 after K4 and K5
 (below the 100 line from K5 on). Upper bounds, no inflow.
 
+## 5a. Landed (plan #387, `mali-train-5f`)
+
+- **K6a highp**: `nir.rs` `is_const_mat_term` and its arm after `is_reflect`'s
+  (a zero entry's term gone, 1.0 over nothing the lane, any other entry a
+  FAU word of `FMA.f32`; the numbering walk keeps every lane read).
+  `fmares_k6_const_highp_mat4_vec4` and `fmaloc_fma_constmat_vec` are
+  byte-equal. The lowp/mediump `const` products stay refused (K6 m).
+
 ## 6. What this note does not know
 
 - The next refusal of each random K5 case and of the invariance cases after

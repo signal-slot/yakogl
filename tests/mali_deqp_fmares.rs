@@ -31,14 +31,13 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fmares_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &["k6_const_highp_mat4_vec4"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("k6_const_highp_mat4_vec4", TEXT_FMA),
     ("k6_const_lowp_mat4_vec4", TEXT_FMA),
     ("k6_const_mediump_mat2_vec2", TEXT_FMA),
     ("k6_dyn_highp_mat2_mat2", TEXT_FMA),
@@ -79,7 +78,6 @@ const WORDS: &[(&str, usize, usize)] = &[
 
 /// `const highp mat4 * attribute vec4` (K6a; Mesa: `FMA.f32` with the zero entries folded out).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_const_highp_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_const_highp_mat4_vec4");
 }

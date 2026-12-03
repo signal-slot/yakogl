@@ -3258,6 +3258,21 @@ pub(super) fn is_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     is_mat && splat && acc
 }
 
+/// A front-end `ffma` is a term of a `const` matrix's product with a
+/// vector (K6a of docs/notes/mali-fmares-lowering.md): the column a load of
+/// a local (the walk holds its constant lanes), the scale a splat lane of an
+/// attribute's load, the addend the product's earlier terms. A scale that
+/// is a local's lane (a `const` matrix times a matrix built of attribute
+/// lanes, mali_draw_oom's `matrix_mixed_const_attribute_vertex`) has no
+/// reference and stays refused.
+fn is_const_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    let col = matches!(m.def(srcs[0].val), Some(IrOp::LoadLocal { .. }))
+        && matches!(m.def(srcs[1].val), Some(IrOp::LoadInput { .. }));
+    let splat = srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
+    let acc = matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _)));
+    col && splat && acc
+}
+
 /// A matrix product's sum before its last term is one term over a
 /// product, `ffma(c0, x, fmul(c1, y))` (`M * vec4(p.xy, 0.0, 1.0)`, the
 /// `z` term gone), each read once (`is_used_once`: the sum has no user
@@ -10280,6 +10295,42 @@ fn walk<'s>(
                                 held[0] = vs.alu(Alu::Fneg, d2, Val::Undef, Val::Undef)?;
                             }
                             vs.alu(Alu::Ffma, held[0], x(1), x(2))?
+                        }
+                        /* K6a, highp: a `const matN` column times an
+                         * attribute's lane ([`is_const_mat_term`]). A zero
+                         * entry's term is gone (`fmul(a, 0.0)`), an entry of
+                         * 1.0 over nothing yet is the lane itself, any other
+                         * is `FMA.f32 r, #entry, lane, acc`, the entry a
+                         * FAU word (deqp_fmares_k6_const_highp_mat4_vec4:
+                         * `FMA.f32 r0, u5.w1, r3, r0^` of the identity with
+                         * a fourth column). An entry of 1.0 over a sum has
+                         * no reference and stays refused */
+                        AluOp::Ffma if !medium && is_const_mat_term(m, &s) && x(2) == Val::Undef => Val::Undef,
+                        AluOp::Ffma
+                            if !medium
+                                && is_const_mat_term(m, &s)
+                                && matches!(x(0), Val::Const(c) if plain(c))
+                                && (vs.numbering_walk
+                                    || is_zero(x(0))
+                                    || !is_zero(x(2)) && x(0) != Val::Const(F32_ONE)
+                                    || is_zero(x(2))) =>
+                        {
+                            vs.note(Prod::MatProduct);
+                            if vs.numbering_walk {
+                                /* the folds are the back end's, after Mesa
+                                 * numbers the attribute locations
+                                 * ([`vs_fmul`]): every lane stays read */
+                                Val::Lane(vs.push(Kind::Alu(Alu::Ffma), [x(0), x(1), x(2)])?, 0)
+                            } else if is_zero(x(0)) {
+                                vs.late_fold |= !matches!(x(1), Val::Const(_));
+                                x(2)
+                            } else if !is_zero(x(2)) {
+                                vs.alu(Alu::Ffma, x(0), x(1), x(2))?
+                            } else if x(0) == Val::Const(F32_ONE) {
+                                x(1)
+                            } else {
+                                vs.alu(Alu::Fmul, x(0), x(1), Val::Undef)?
+                            }
                         }
                         /* of three constants, the fold of a built-in on
                          * constants ([`Nir::alu`]'s unfused `a * b + c`):
