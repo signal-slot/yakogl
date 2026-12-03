@@ -38,6 +38,11 @@ const LOWERED: &[&str] = &[
     /* Plan #387 mali-train-5d, step F2C-4: the same chain over the texels
      * of a `sampler2D` array's look-ups (`Fs::chain_leaf`'s texel kind). */
     "arr_sampler2d_fs",
+    /* Plan #387 mali-train-5d, step F2C-2: a `mat4`'s four columns joined
+     * as Mesa's rules meet them, `fmax(fmax(c3, c2), fmax(c0, c1))`
+     * (`Fs::cmp_product`'s chain one level up), and the chain over the
+     * array's elements; the elements compared with 0.0 only. */
+    "arr_mat4_initial_fs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -45,7 +50,6 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arr_mat4_initial_fs", TEXT_LANE),
     ("const_math_int_fs", TEXT_LANE),
     ("multi_basic_fs", TEXT_LANE),
     ("nested_float_vec4_fs", TEXT_LANE),
@@ -90,7 +94,6 @@ fn arr_float_initial_fs() {
 
 /// F2C-2: uniform_api.value.initial.render.basic_array.mat4_fragment: `mat4 u_var[3]`, Mesa's column-pair `FMAX` order over 48 lanes.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_mat4_initial_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_mat4_initial_fs");
 }

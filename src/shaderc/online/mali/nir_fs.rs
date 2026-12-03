@@ -66,7 +66,7 @@ pub const MAX_UBO_READS: usize = 8;
 /// The products of compare selects one shader keeps the chain of
 /// ([`Fs::cmp_product`]); a product past them folds its masks in source
 /// order.
-const MAX_CMP_CHAIN: usize = 32;
+const MAX_CMP_CHAIN: usize = 64;
 /// The select chains one shader keeps the leaves of ([`Fs::chain_fold`]) and
 /// the leaves of one (the elements of a uniform array dEQP compares one
 /// after the other).
@@ -1877,6 +1877,9 @@ pub struct Fs<'s> {
     /// mask of the product the chain started from.
     cmp_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
     ncmp_chain: usize,
+    /// Each such product's level: 1 a product of compares (`compare_vec4`'s),
+    /// 2 a product of those (`compare_mat4`'s).
+    cmp_level: [u8; MAX_CMP_CHAIN],
     /// The select chains the walk folded ([`Fs::chain_fold`]): the node the
     /// chain is so far (a `bcsel` of the varying, or the `b2f` once the
     /// link folded the varying to 1.0) and its compares' masks in source
@@ -3312,20 +3315,44 @@ impl<'s> Fs<'s> {
             },
             _ => None,
         };
-        let kind = match self.alu_of(x)? {
-            (Alu::Fabs, _) => lane(x).filter(|&k| k != 3)?,
-            (Alu::Fmax, [p, q, _]) => {
-                let mut texels = 0;
-                for h in [p, q] {
-                    let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
-                    texels += usize::from(lane(a)? == 3) + usize::from(lane(b)? == 3);
-                }
-                match texels {
-                    0 => 2,
-                    4 => 3,
-                    _ => return None,
+        /* a `vec4`'s tree: four lanes, all a uniform's (2; 0 when every
+         * `K` is 0.0) or all texels (3) */
+        let vec4 = |v: Val| -> Option<u8> {
+            let (Alu::Fmax, [p, q, _]) = self.alu_of(v)? else { return None };
+            let (mut texels, mut bare) = (0, 0);
+            for h in [p, q] {
+                let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
+                for l in [lane(a)?, lane(b)?] {
+                    texels += usize::from(l == 3);
+                    bare += usize::from(l == 0);
                 }
             }
+            match (texels, bare) {
+                (0, 4) => Some(0),
+                (0, _) => Some(2),
+                (4, _) => Some(3),
+                _ => None,
+            }
+        };
+        let kind = match self.alu_of(x)? {
+            (Alu::Fabs, _) => lane(x).filter(|&k| k != 3)?,
+            (Alu::Fmax, [p, q, _]) => match vec4(x) {
+                Some(3) => 3,
+                Some(_) => 2,
+                /* a `mat4`'s tree of its four columns' ([`Fs::cmp_product`]),
+                 * every `K` 0.0: with other `K`s Mesa's words of one
+                 * such element alone are not the walk's (measured, note
+                 * 10.2), so that chain keeps its refusal */
+                None => {
+                    for h in [p, q] {
+                        let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
+                        if vec4(a)? != 0 || vec4(b)? != 0 {
+                            return None;
+                        }
+                    }
+                    4
+                }
+            },
             _ => return None,
         };
         Some((x, k, kind))
@@ -3466,23 +3493,70 @@ impl<'s> Fs<'s> {
             return Err(MaliError::Defect(Defect::IrIndex));
         };
         let entry = |f: &Self, v: Val| f.cmp_chain[..f.ncmp_chain].iter().find(|e| e.0 == v).copied();
-        let (mask, leaves, base) = match (entry(self, x), entry(self, y)) {
+        let level =
+            |f: &Self, v: Val| f.cmp_chain[..f.ncmp_chain].iter().position(|e| e.0 == v).map_or(0, |i| f.cmp_level[i]);
+        let (lx, ly) = (level(self, x), level(self, y));
+        let (mask, leaves, base, lv) = match (entry(self, x), entry(self, y)) {
             (Some((_, lx, bx)), None) | (None, Some((_, lx, bx))) => {
                 let leaf = if entry(self, x).is_some() { b } else { a };
                 let leaves = match lx {
                     Val::Undef => leaf,
                     l => self.and_masks(leaf, l, at)?,
                 };
-                (self.and_masks(leaves, bx, at)?, leaves, bx)
+                (self.and_masks(leaves, bx, at)?, leaves, bx, 1)
+            }
+            /* the same chain one level up: a product of products times
+             * one more product (`compare_mat4`'s `((c0 * c1) * c2) * c3` of
+             * `compare_vec4` results) folds the later factors in front,
+             * `iand(iand(c3, c2), iand(c0, c1))`
+             * (deqp_fcf2c_arr_mat4_initial_fs: `FMAX.v2f16 r0, r0^.h00,
+             * r1^.h00` of columns 0 and 1, `FMAX.v2f16 r1, r3^.h00, r2^.h00`
+             * of 3 and 2, `FMAX.v2f16 r0, r1^.h00, r0^.h00`) */
+            (Some((_, l, bx)), Some(_)) if lx == ly + 1 => {
+                /* the first two factors' `fmax` stands with the chain's
+                 * other joins, after the last factor's own tree (the
+                 * rules make it where the chain's last product is) */
+                if let (Some((_, [Val::Lane(n, _), ..])), Val::Lane(yn, _)) = (self.alu_of(bx), y) {
+                    /* where the last factor's own tree ends, after it
+                     * ([`Nir::order`]; the pair graph's nodes of one key
+                     * stand in the order they are made, the factor's first) */
+                    let to = self.origin[yn as usize];
+                    self.origin[n as usize] = to;
+                    /* (with the shorter chains' nodes that read it, which
+                     * nothing reads any more: a node stands no later than
+                     * its first reader, [`walk`]) */
+                    const MOVED: u16 = u16::MAX;
+                    for k in n as usize + 1..self.nir.n {
+                        let moved =
+                            |v: &Val| matches!(*v, Val::Lane(m, _) if m == n || self.origin[m as usize] == MOVED);
+                        if self.nir.nodes[k].src.iter().any(moved) {
+                            self.origin[k] = MOVED;
+                        }
+                    }
+                    for o in self.origin[n as usize + 1..self.nir.n].iter_mut().filter(|o| **o == MOVED) {
+                        *o = to;
+                    }
+                    let len = self.nir.len;
+                    if let Some(from) = self.nir.order[..len].iter().position(|&x| x == n) {
+                        self.nir.order.copy_within(from + 1..len, from);
+                        self.nir.order[len - 1] = n;
+                    }
+                }
+                let leaves = match l {
+                    Val::Undef => b,
+                    l => self.and_masks(b, l, at)?,
+                };
+                (self.and_masks(leaves, bx, at)?, leaves, bx, lx)
             }
             _ => {
                 let m = self.and_masks(a, b, at)?;
-                (m, u, m)
+                (m, u, m, lx.max(ly) + 1)
             }
         };
         let r = self.node(Alu::B2f, [mask, u, u], at)?;
         if self.ncmp_chain < MAX_CMP_CHAIN && entry(self, r).is_none() {
             self.cmp_chain[self.ncmp_chain] = (r, leaves, base);
+            self.cmp_level[self.ncmp_chain] = lv;
             self.ncmp_chain += 1;
         }
         Ok(r)
@@ -6466,6 +6540,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nubo: 0,
         cmp_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         ncmp_chain: 0,
+        cmp_level: [0; MAX_CMP_CHAIN],
         sel_chain: [(Val::Undef, [Val::Undef; MAX_SEL_LEAVES], 0); MAX_SEL_CHAIN],
         nsel_chain: 0,
         link_one: false,
