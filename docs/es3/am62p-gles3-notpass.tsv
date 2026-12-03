@@ -10,7 +10,9 @@
 # rows 5-6: build b25997e4, run 2026-11-22
 # rows 7-9: build ab961f4e, run 2026-12-03
 # rows 10-10: build b25997e4, run 2026-11-22
-# rows 11-21: build b25997e4, run 2026-11-27
+# rows 11-19: build b25997e4, run 2026-11-27
+# rows 20-20: build ab961f4e, run 2026-12-03
+# rows 21-21: build b25997e4, run 2026-11-27
 # rows 22-38: build b25997e4, run 2026-11-29
 # rows 39-39: build b25997e4, run 2026-11-28
 # rows 40-40: build df957890, run 2026-12-01
@@ -878,194 +880,16 @@ Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant
 Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_storage	Image comparison failed	pvr-uvsw-repeat-over-constants
 Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_storage_precision	Image comparison failed	pvr-uvsw-repeat-over-constants
 Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.storage_precision	Image comparison failed	pvr-uvsw-repeat-over-constants
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_bias_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darrayshadow_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_bias_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_bias_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_bias_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_fragment	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_vertex	Fail	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_bias_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_fragment	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_vertex	Fail	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex	Fail	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2dshadow_fragment	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2dshadow_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercubeshadow_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercubeshadow_vertex	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment	Got unexpected texture size	gl-texsize-base-level
 Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment	Got unexpected texture size	gl-texsize-base-level
-Fail	dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex	Got unexpected texture size	gl-texsize-base-level
 NotSupported	dEQP-GLES3.functional.state_query.indexed.blend_equation_advanced_getinteger64i_v	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
 NotSupported	dEQP-GLES3.functional.state_query.indexed.blend_equation_advanced_getintegeri_v	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
 NotSupported	dEQP-GLES3.functional.state_query.indexed.blend_equation_getinteger64i_v	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
@@ -1075,13 +899,6 @@ NotSupported	dEQP-GLES3.functional.state_query.indexed.blend_func_getintegeri_v	
 NotSupported	dEQP-GLES3.functional.state_query.indexed.blend_isenabledi	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
 NotSupported	dEQP-GLES3.functional.state_query.indexed.color_mask_getinteger64i_v	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
 NotSupported	dEQP-GLES3.functional.state_query.indexed.color_mask_getintegeri_v	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530	legit-notsupported-draw-buffers-indexed
-Fail	dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat	Got invalid float value	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64	Got invalid integer value	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat	Got invalid float value	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64	Got invalid integer value	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat	Got invalid float value	gl-vertex-output-components-60
-Fail	dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64	Got invalid integer value	gl-vertex-output-components-60
-Fail	dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color	got invalid value	pvr-rgb10a2-rb-as-rgba8
 NotSupported	dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10	ASTC not supported	legit-notsupported-astc
 NotSupported	dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10_srgb	ASTC not supported	legit-notsupported-astc
 NotSupported	dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x5	ASTC not supported	legit-notsupported-astc
