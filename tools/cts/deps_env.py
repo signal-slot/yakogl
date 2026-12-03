@@ -198,6 +198,19 @@ def fetch(i, deps):
     part.rename(dest)
 
 
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _print_tail(log, n=200):
+    """The last n lines of a build's log, and its path."""
+    lines = log.read_text(errors="replace").splitlines()
+    print(f"---- last {min(n, len(lines))} of {len(lines)} lines of {log}")
+    for l in lines[-n:]:
+        print(l)
+    print(f"---- end of {log}", flush=True)
+
+
 def build(d, by_name, deps, board, done):
     """Make an entry; True when it is usable afterwards. Never touches a present one."""
     name = d["name"]
@@ -224,8 +237,21 @@ def build(d, by_name, deps, board, done):
             print(f"failed   {name}: {i['url']}: {e}")
             return False
     env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board}
-    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env).returncode
+    # The whole output goes to a log file in the layout; a failed build prints
+    # its tail and the path, so the CI log shows why.
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    log = Path(deps) / "logs" / f"{name}-{stamp}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.monotonic()
+    print(f"{_now()} start    {name}  log {log}", flush=True)
+    sys.stdout.flush()
+    with open(log, "wb") as f:
+        rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env,
+                            stdout=f, stderr=subprocess.STDOUT).returncode
+    secs = int(time.monotonic() - t0)
+    print(f"{_now()} end      {name}  exit {rc}  {secs} s", flush=True)
     if rc != 0:
+        _print_tail(log)
         print(f"failed   {name}: the build exited {rc}")
         return False
     if not os.path.exists(marker):
