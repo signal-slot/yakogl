@@ -148,16 +148,17 @@ PY
 )
 check "HOST_DEQP_CTS pins 93bca01 in its own directory, applies the yakogl target and is host-deqp-run.sh's default CTS" "same" "$out"
 # The two dEQP-GLES2 corpora of check.sh's V3D 7.1 corpus rows: in the gate's
-# set (gate.yml builds both), DEQP_GLES2_TEST_DIR at the CTS commit the other
-# entries pin in a directory of its own, DEQP_ES2_PROGRAMS harvested on
-# HOST_DEQP_CTS.
+# set, DEQP_GLES2_TEST_DIR at the CTS commit the other entries pin in a
+# directory of its own, DEQP_ES2_PROGRAMS harvested on HOST_DEQP_CTS. That
+# gate.yml builds both on a machine without them is
+# tools/env/gate_deps_selftest.sh's check, the row a change of the workflow
+# reaches.
 out=$("$ENV_SH" --check 2>&1)
 check "--check has the DEQP_GLES2_TEST_DIR entry" "missing  DEQP_GLES2_TEST_DIR  $L/VK-GL-CTS-gles2-data/data/gles2/shaders/conditionals.test" "$out"
 check "--check has the DEQP_ES2_PROGRAMS entry" "missing  DEQP_ES2_PROGRAMS  $L/deqp-es2-programs-da11eb6b/index.tsv" "$out"
-out=$(python3 -I - "$HERE/deps.toml" "$HERE/../../.github/workflows/gate.yml" <<'PY' 2>&1
+out=$(python3 -I - "$HERE/deps.toml" <<'PY' 2>&1
 import re, sys, tomllib
 deps = {e["name"]: e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"]}
-gate = open(sys.argv[2]).read()
 pin = lambda e: set(re.findall(r"\b[0-9a-f]{40}\b", e["build"]))
 bad = []
 g2 = deps["DEQP_GLES2_TEST_DIR"]
@@ -169,13 +170,10 @@ if any(n != g2["name"] and e.get("path", "").split("/", 1)[0] == top for n, e in
 pr = deps["DEQP_ES2_PROGRAMS"]
 if pr.get("requires") != ["HOST_DEQP_CTS"] or "board" in pr:
     bad.append("DEQP_ES2_PROGRAMS: not a gate entry requiring HOST_DEQP_CTS")
-for n in ("DEQP_GLES2_TEST_DIR", "DEQP_ES2_PROGRAMS"):
-    if not re.search(r"deps-env\.sh --build [^\n]*\b" + n + r"\b", gate):
-        bad.append(f"gate.yml does not build {n}")
 print("; ".join(bad) or "same")
 PY
 )
-check "the dEQP-GLES2 corpora: pinned like DEQP_GLES3_TEST_DIR, in the gate's set, built by gate.yml" "same" "$out"
+check "the dEQP-GLES2 corpora: pinned like DEQP_GLES3_TEST_DIR, in the gate's set" "same" "$out"
 out=$("$ENV_SH" nosuchboard 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "an unknown board exits 2" || bad "an unknown board: rc $rc"
 
@@ -226,7 +224,7 @@ note = "not reproducible"
 name = "D"
 path = "d"
 marker = "d"
-build = 'echo ran >> "\$DEPS/d.runs"; exit 1'
+build = 'echo ran >> "\$DEPS/d.runs"; echo "the reason D failed" >&2; exit 1'
 
 [[dep]]
 name = "E"
@@ -251,6 +249,17 @@ build = 'mkdir -p "\$DEPS/g"'
 [[dep.inputs]]
 url = "file://$T/a.tar"
 sha256_from = "$T/UPSTREAM:fake"
+
+[[dep]]
+name = "H"
+path = "h"
+marker = "h"
+build = '''
+echo "H line 1"
+echo "H line 2"
+test -e "\$DEPS/no-such-file"
+echo "H line 4"
+'''
 
 [[dep]]
 name = "W"
@@ -278,6 +287,35 @@ check "--build C prints the note" "not reproducible" "$out"
 out=$("$ENV_SH" --build D 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a failing build exits 1" || bad "--build D: rc $rc"
 check "a failing build is named" "failed   D" "$out"
+# Why it failed stands just above "failed", also when the output is a pipe
+# (as here): what the build printed, then the command that ended it, between
+# a start and an end line that carry the time and the duration.
+case "$out" in *"start    D"*"the reason D failed"*"end      D  exit 1"*"failed   D: the build exited 1"*) ok "a failing build's output stands between its start and its failed line" ;;
+  *) bad "a failing build's output before the failed line: $out" ;; esac
+printf '%s\n' "$out" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z start    D$' &&
+  ok "a build's start line carries the time" || bad "D's start line: $out"
+printf '%s\n' "$out" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z end      D  exit 1  [0-9]+ s$' &&
+  ok "a build's end line carries its exit status and duration" || bad "D's end line: $out"
+absent "an explicit exit names no failed command" "of its build exited" "$out"
+# H's third line is a command that fails and says nothing.
+out=$("$ENV_SH" --build H 2>&1); rc=$?
+[ "$rc" -eq 1 ] && ok "a build ended by a silent command exits 1" || bad "--build H: rc $rc"
+case "$out" in *"deps-env.sh: H: line 3 of its build exited 1: test -e \"\$DEPS/no-such-file\""*"failed   H: the build exited 1"*) ok "the command that ended a build is named with its line and status" ;;
+  *) bad "the failed command of H: $out" ;; esac
+check "the build's output before that command is there" "H line 2" "$out"
+absent "nothing after the failed command ran" "H line 4" "$out"
+# --fail-fast: the first entry that cannot be made ends the run.
+out=$("$ENV_SH" --build --fail-fast H E B 2>&1); rc=$?
+[ "$rc" -eq 1 ] && ok "--build --fail-fast exits 1 at a failing build" || bad "--build --fail-fast H E B: rc $rc"
+check "--fail-fast names the entries it did not try" "--fail-fast: not tried: E B" "$out"
+absent "--fail-fast does not build the next entry" "start    E" "$out"
+check "--fail-fast names what was not made" "not made: H" "$out"
+out=$("$ENV_SH" --build H E 2>&1); rc=$?
+check "without --fail-fast every entry is tried" "not made: H E" "$out"
+out=$("$ENV_SH" --build --fail-fast B A 2>&1); rc=$?
+[ "$rc" -eq 0 ] && ok "--fail-fast changes nothing when every entry is made" || bad "--build --fail-fast B A: rc $rc: $out"
+out=$("$ENV_SH" --check --fail-fast 2>&1); rc=$?
+[ "$rc" -eq 2 ] && check "--fail-fast without a build is refused" "--fail-fast goes with --build" "$out" || bad "--check --fail-fast: rc $rc: $out"
 out=$("$ENV_SH" --build E 2>&1); rc=$?
 [ "$rc" -eq 1 ] && check "a build that leaves no marker fails" "build finished but" "$out" || bad "--build E: rc $rc"
 out=$("$ENV_SH" --build F 2>&1); rc=$?
@@ -294,7 +332,7 @@ out=$("$ENV_SH" --build W 2>&1); rc=$?
 out=$(BOARD_NAME=am62p "$ENV_SH" --build-missing am62p 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "--build-missing exits 1 while an entry cannot be made" || bad "--build-missing: rc $rc"
 check "--build-missing makes the board's entry" "built    W  $L/w-am62p/done" "$out"
-check "--build-missing names what it could not make" "not made: C D E F" "$out"
+check "--build-missing names what it could not make" "not made: C D E F H" "$out"
 [ "$(wc -l < "$L/d.runs")" -eq 2 ] && ok "--build-missing retried D (still missing)" || bad "D's runs: $(cat "$L/d.runs")"
 
 # The gate workflow builds MALI_CSFFW on a runner without it: the real
