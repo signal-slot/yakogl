@@ -6,9 +6,7 @@
 # (no status in any source). Written by gles3-notpass.py --splice; the build and
 # the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
 # rows 0-0: build b25997e4, run 2026-11-22
-# rows 1-2: build ab961f4e, run 2026-12-03
-# rows 3-3: build b25997e4, run 2026-11-22
-# rows 4-4: build ab961f4e, run 2026-12-03
+# rows 1-4: build ab961f4e, run 2026-12-03
 # rows 5-6: build b25997e4, run 2026-11-22
 # rows 7-9: build ab961f4e, run 2026-12-03
 # rows 10-10: build b25997e4, run 2026-11-22
