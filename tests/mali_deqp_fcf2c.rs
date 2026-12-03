@@ -50,6 +50,11 @@ const LOWERED: &[&str] = &[
      * `Fs::mix_measured` only. */
     "multi_basic_fs",
     "random_42",
+    /* Plan #387 mali-train-5d, step F2C-7: a quotient of two integer
+     * constants is folded before `nir_lower_idiv`'s sequence (nir_fs.rs
+     * `Fs::idiv`), so the constant expression is one constant and the
+     * colour the float of one integer compare. */
+    "const_math_int_fs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -57,7 +62,6 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("const_math_int_fs", TEXT_LANE),
     ("nested_float_vec4_fs", TEXT_LANE),
     ("random_19", TEXT_LANE),
     ("random_47", TEXT_LANE),
@@ -117,7 +121,6 @@ fn arr_vec4_fs() {
 
 /// F2C-7: shaders.constant_expressions.operators.math_int_fragment: an integer constant expression Mesa folds to one constant (`ICMP_OR.u32.eq.m1 r0, 0x7060504.b3, u2.w0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn const_math_int_fs() {
     mali_ref::assert_matches("deqp_fcf2c_const_math_int_fs");
 }
