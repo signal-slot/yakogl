@@ -1,45 +1,27 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Selftest of check-gles3-failures-doc.py: a passing doc, a wrong count, a
-# missing family, a family with no rows, an absent section (exit 2), and
-# today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
-# c35b3702, agrees with the triage).
+# Selftest of check-gles3-failures-doc.py on the fixtures under
+# tools/cts/testdata/gles3-doc/ only: a passing doc, a wrong count, a missing
+# family, a family with no rows, a row with no site, one with no issue, an
+# absent section (exit 2), and the no-argument defaults run in a throwaway tree
+# that holds the fixtures at the default paths. It reads no live document: the
+# live docs/es3-cts-failures.md is checked by the checker's own row in
+# tools/check.sh (scope es3doc, which an edit of that document reaches). Until
+# 2026-12-03 this self-test also pinned the live document "as it is today", so a
+# docs-only edit (c35b3702) passed its own gate and turned main red.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
+fx="$here/testdata/gles3-doc"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-gles3-failures-doc.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "check-gles3-failures-doc-selftest: FAIL: $*" >&2; exit 1; }
 
-printf 'Fail\tdEQP-GLES3.a.1\tm\tFAM-a\nFail\tdEQP-GLES3.a.2\tm\tFAM-a\nFail\tdEQP-GLES3.b.1\tm\n' >"$tmp/np.tsv"
-printf 'FAM-b\tdEQP-GLES3.b.*\n' >"$tmp/fam.txt"
-
-# mk NAME ROWS
-mk() {
-  { printf '## Other\n\ntext\n\n## AM62P failures by cause family\n\n'
-    printf '| Family | Count | Sites | Issue |\n|---|---:|---|---|\n%s\n\n## Next\n' "$2"; } >"$tmp/$1.md"
-}
-A='| `FAM-a` | 2 | `src/x.rs:1` | #1 |'
-B='| FAM-b | 1 | `src/y.rs:2` | #2 |'
-mk pass "$A
-$B"
-mk count "| FAM-a | 3 | \`src/x.rs:1\` | #1 |
-$B"
-mk missing "$A"
-mk extra "$A
-$B
-| FAM-c | 1 | s | #3 |"
-mk nosite "$A
-| FAM-b | 1 | src/y.rs | #2 |"
-mk noissue "$A
-| FAM-b | 1 | \`src/y.rs:2\` | see text |"
-printf '## Other\n' >"$tmp/absent.md"
-
 # run NAME WANT_EXIT WANT_TEXT
 run() {
   rc=0
-  python3 -I "$chk" "$tmp/$1.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+  python3 -I "$chk" "$fx/$1.md" "$fx/notpass.tsv" "$fx/families.txt" >"$tmp/out" 2>&1 || rc=$?
   [ "$rc" = "$2" ] || { cat "$tmp/out" >&2; fail "$1: exit $rc, want $2"; }
   grep -q "$3" "$tmp/out" || { cat "$tmp/out" >&2; fail "$1: output lacks '$3'"; }
 }
@@ -51,14 +33,24 @@ run nosite 1 "has no file:line site"
 run noissue 1 "has no #NNN"
 run absent 2 "section '## AM62P failures by cause family' is absent"
 
-rc=0
-python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \
-  "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
-if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
-  cat "$tmp/out" >&2; fail "current doc: exit $rc"
-fi
-# no arguments: the defaults run and print a verdict (0, 1 or 2, never a crash)
-rc=0
-python3 -I "$chk" >"$tmp/out" 2>&1 || rc=$?
-[ "$rc" -le 2 ] && [ -s "$tmp/out" ] || { cat "$tmp/out" >&2; fail "defaults: exit $rc"; }
+# No arguments: the defaults (paths from the repository root the checker sits
+# in) are read. The checker and the triage it imports are copied into a
+# throwaway tree whose default paths hold the fixtures, so the defaults are
+# tested without reading the live files: the passing fixture gives exit 0, the
+# wrong count exit 1.
+t="$tmp/tree"
+mkdir -p "$t/docs/es3" "$t/tools/cts"
+cp "$chk" "$here/gles3-triage.py" "$t/tools/cts/"
+cp "$fx/notpass.tsv" "$t/docs/es3/am62p-gles3-notpass.tsv"
+cp "$fx/families.txt" "$t/tools/cts/am62p-gles3-families.txt"
+# defaults NAME WANT_EXIT WANT_TEXT
+defaults() {
+  cp "$fx/$1.md" "$t/docs/es3-cts-failures.md"
+  rc=0
+  python3 -I "$t/tools/cts/check-gles3-failures-doc.py" >"$tmp/out" 2>&1 || rc=$?
+  [ "$rc" = "$2" ] || { cat "$tmp/out" >&2; fail "defaults $1: exit $rc, want $2"; }
+  grep -q "$3" "$tmp/out" || { cat "$tmp/out" >&2; fail "defaults $1: output lacks '$3'"; }
+}
+defaults pass 0 "ok, 2 families, 3 rows"
+defaults count 1 "table says 3, triage counts 2"
 echo "check-gles3-failures-doc-selftest: ok"

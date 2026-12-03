@@ -310,6 +310,13 @@ same "docs: only the shared rows" "cargo fmt --check
 sha256  third_party files are the upstream files (UPSTREAM)
 tools   licence audit (SPDX header or allowlist row for every tracked file)
 tools   redaction scan (self-test, then public classes over HEAD)" "$(rows 'plan|gap' "$out")"
+# c35b3702 (2026-11-30): the paths it changed (git show --name-only c35b3702)
+# must plan the row that checks docs/es3-cts-failures.md. With the docs scope
+# alone its own gate passed while the row reading that document failed, and
+# main stayed red for 15.5 h (until 2a355389).
+want docs/es3-cts-failures.md "docs es3doc"
+out=$(plan "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")
+expect "c35b3702: its diff plans the es3-cts-failures.md check" "^plan  tools   es3-cts-failures.md's AM62P family table agrees with the not-pass triage\$" "$out"
 # docs/es2-cts-failures.md holds a block generated from the slices under
 # tools/cts/log/: its own edit reaches the row that compares the two, and no
 # other row beyond the shared ones.
