@@ -34,7 +34,9 @@ mod mali_ref;
 /// The references a lowering step made byte-equal, without the
 /// `deqp_constres_` prefix. CR-1's highp case since plan #377
 /// lower-constop-fdot (nir_fs.rs `fold_fdot16`).
-const LOWERED: &[&str] = &["cdot_cse0_highp"];
+/// CR-4's `sf_div_dynamic_mediump_mat3` since plan #387 mali-train-5d, step
+/// FC-R4b (the factored sum of a `mat3` varying's columns over a float).
+const LOWERED: &[&str] = &["cdot_cse0_highp", "sf_div_dynamic_mediump_mat3"];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// CR-1's mediump case: its fragment program is byte-equal since
@@ -80,7 +82,6 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("rb_invariance_lowp_cse1", TEXT_RB, &[]),
     /* CR-4: past the shared-factor sum since its lowering (misc
      * algebraic_rewrite, Fs::shared_factor), at the next refusal */
-    ("sf_div_dynamic_mediump_mat3", TEXT_COLOUR, &[]),
     ("sf_mul_uniform_highp_mat3", TEXT_FSOP, &[]),
     ("sf_mul_uniform_lowp_mat4", TEXT_FSUNIF, &[]),
 ];
@@ -255,7 +256,6 @@ fn rb_invariance_lowp_cse1() {
 
 /// CR-4: `mat3 / float` of varyings (`matrix.div.dynamic_mediump_mat3_float_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn sf_div_dynamic_mediump_mat3() {
     mali_ref::assert_matches("deqp_constres_sf_div_dynamic_mediump_mat3");
 }

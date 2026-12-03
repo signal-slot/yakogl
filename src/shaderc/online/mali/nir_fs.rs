@@ -2472,7 +2472,36 @@ impl<'s> Fs<'s> {
         let lanes = *self.ir_vals.get(o)?;
         /* the lanes past the last one read are gone (`nir_opt_shrink_vectors`:
          * `vec3(nm * vec4(n, 1.0))`'s `w`, so `z` is an operation of its own) */
-        while w > 1 && !self.read(lanes[w - 1]) {
+        /* (a `vec3` operation on a matrix varying's column has no fourth
+         * lane: deqp_fcr4_mat3_vec3_mul_mp's `v_mat3 * v_coords`, x and y
+         * one `FMA.v2f16` and z its own after it, instruction by
+         * instruction; only the product that is the colour itself, the
+         * chain of `ffma`s under the colour's lanes: the columns of a
+         * `mat3 * mat3` summed into the colour are fused into one another
+         * in Mesa's program, deqp_fcr4_mat3_mat3_mul_mp, and stay refused) */
+        let mat = |l: u8| self.mat_col.checked_shr(u32::from(l)).is_some_and(|m| m & 3 != 0);
+        let chain = || {
+            let mut cur = self.colour.map(|c| c[0]);
+            for _ in 0..4 {
+                let Some(Val::Lane(k, _)) = cur else { break };
+                if self.origin[k as usize] == self.origin[n as usize] {
+                    return true;
+                }
+                cur = match self.alu_of(Val::Lane(k, 0)) {
+                    Some((Alu::Ffma, [_, _, a])) => Some(a),
+                    _ => None,
+                };
+            }
+            false
+        };
+        let column = self.mat_col != 0
+            && self.alu_of(v).is_some_and(|(op, s)| {
+                s[..op.arity()]
+                    .iter()
+                    .any(|&x| self.alu_of(x).is_none() && self.input_lane(x).is_some_and(|(l, _)| mat(l)))
+            })
+            && chain();
+        while w > 1 && ((lanes[w - 1] == Val::Undef && column) || !self.read(lanes[w - 1])) {
             w -= 1;
         }
         /* a value in several lanes (CSE'd) is the lane the reader names, when
@@ -12533,6 +12562,11 @@ struct Pairs {
     /// Per pair node, the `vec2` of two such lanes ([`vectorise`]'s
     /// `vector_mated_apart` arm).
     packed_apart: [bool; MAX_PAIRS],
+    /// Per pair node, the IR instruction (plus one) of an operation on a
+    /// lane of a `vec3` instruction on a matrix varying's column
+    /// ([`column_origin`]), else 0: [`select`] orders the nodes of one key
+    /// by it before their lane pair.
+    org: [u16; MAX_PAIRS],
     /// Per pair node, the `vec2` of an fp16 uniform's half and a constant
     /// made as an operation's operand ([`vectorise`]'s arm of
     /// deqp_fsunires_inter_75): [`select`] takes it only where a reference
@@ -12886,6 +12920,33 @@ fn mated_apart(pr: &Pairs, a: Val, b: Val) -> bool {
     other(na, nb) || other(nb, na)
 }
 
+/// Node `n` is an `ffma` of a dot product's chain of three or four lanes
+/// (one IR instruction: `fmul`, then an `ffma` a lane, each the addend of
+/// the next), not a lane of a vector `ffma`: every other `ffma` of its
+/// instruction is up or down its chain of addends.
+fn dot_chain(f: &Fs<'_>, n: u16) -> bool {
+    let ffma = |k: usize| matches!(f.nir.nodes[k].kind, Kind::Alu(Alu::Ffma));
+    let reaches = |from: usize, to: usize| {
+        let mut cur = from;
+        for _ in 0..4 {
+            if cur == to {
+                return true;
+            }
+            match f.nir.nodes[cur] {
+                NirNode { kind: Kind::Alu(Alu::Ffma), src: [_, _, Val::Lane(a, _)], .. } => cur = a as usize,
+                _ => return false,
+            }
+        }
+        false
+    };
+    let n = n as usize;
+    let others = || (0..f.nir.n).filter(|&k| k != n && f.origin[k] == f.origin[n] && ffma(k));
+    /* (a dot product of four lanes has no reference here: the `mat4`
+     * control deqp_fcr4_vec4_mat4_mul_mp sums two of them, and Mesa appends
+     * the second chain's products to the first's) */
+    ffma(n) && others().count() == 1 && others().all(|k| reaches(n, k) || reaches(k, n))
+}
+
 /// Lanes `a` and `b`, one word of the colour, are sums, products, `ffma`s
 /// (a dot product's chain: deqp_fcr4_vec2_mat2_mul_lp's `v_coords *
 /// v_mat2`, two `FMA.v2f16` of one lane a column, then `MKVEC.v2i16 r1,
@@ -12902,7 +12963,7 @@ fn scalar_pair(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
         match (f.alu_of(v), v) {
             (Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Fneg | Alu::Ffma), s)), Val::Lane(n, _)) if depth < 16 => {
                 let lone = f.nir.nodes[n as usize].bits == 16
-                    && !f.is_vector_node(n)
+                    && (!f.is_vector_node(n) || dot_chain(f, n))
                     && pr.mate.get(n as usize).copied().flatten().is_none();
                 if !lone {
                     return None;
@@ -13980,7 +14041,9 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             },
         },
     };
-    pr.push(p, place)
+    let v = pr.push(p, place)?;
+    pr.org[v as usize] = column_origin(f, a);
+    Ok(v)
 }
 
 /// Lane `lane` of IR value `v`, read before instruction `at`, is a constant
@@ -14194,7 +14257,12 @@ fn conversion_order(
         if bases.count_ones() > 1 && vectors && (f.prec.highp || f.mixed) {
             return Err(MaliError::FsVaryingLoad);
         }
-        if bases.count_ones() > 1 && !vectors {
+        /* (a slot with a matrix varying's lanes is converted at its load,
+         * where `main` starts, the even lane low whichever variable is
+         * read first: deqp_fcr4_vec3_mat3_mul_mp's third slot, the last
+         * column's z and `v_coords`, `V2F32_TO_V2F16 r4, r4^, r5^` and
+         * `V2F32_TO_V2F16 r5, r6^, r7^` right after its load) */
+        if bases.count_ones() > 1 && !vectors && !matrix_slot(f, slot) {
             out.lazy[k] = true;
         }
         /* Mesa's order of the conversions */
@@ -15361,7 +15429,27 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
         }
         _ => return Err(MaliError::ColourForm),
     };
-    lone_node(pr, p, place)
+    let x = lone_node(pr, p, place)?;
+    if matches!(p, P::Op(..)) {
+        pr.org[x as usize] = column_origin(f, v);
+    }
+    Ok(x)
+}
+
+/// The order of lane `v`'s node among the nodes of its key ([`Pairs::org`]):
+/// its IR instruction (plus one) when it is a lane of a three-lane
+/// instruction in a shader with a matrix varying, else 0.
+/// `nir_lower_alu_width` splits each `vec3` operation into its pair and
+/// its last lane where it stands, so the product's instructions follow
+/// each other, each its pair then its lane (deqp_fcr4_mat3_vec3_mul_mp:
+/// `FMA.v2f16 r6, r6^, r5.h00, 0x0.neg`, `FMA.v2f16 r2, r2^.h11, r5.h00,
+/// 0x0.neg`, then the next term's two), where the pair graph's nodes of
+/// one key otherwise stand by lane pair.
+fn column_origin(f: &Fs<'_>, v: Val) -> u16 {
+    match (v, f.pair_lane(v, None)) {
+        (Val::Lane(n, _), Some((_, _, 3))) if f.mat_col != 0 => f.origin[n as usize] + 1,
+        _ => 0,
+    }
 }
 
 /// `nir_opt_vectorize` (nir_opt_vectorize.c) on the scalar 16-bit
@@ -16044,8 +16132,15 @@ fn splat_rcp(f: &Fs<'_>, v: Val) -> bool {
 /// no lowering here.
 fn divided_pair(f: &Fs<'_>, pr: &Pairs, sa: [Val; 3], sb: [Val; 3], x: u8, y: u8) -> Result<(), MaliError> {
     let in_order = |n: u8| matches!(pr.nodes[n as usize], P::Leaf(Leaf::Half { h: 0, swz: Swz::H01, .. }));
+    /* the reciprocal first and a sum second is the factored sum of a
+     * matrix's columns over a float (`fadd(fmul(a, b), fmul(a, c))` is
+     * `fmul(a, fadd(b, c))`, [`Fs::shared_factor`]): the columns' sums on
+     * their pairs, then one product by the reciprocal's lane
+     * (deqp_fcr4_mat3_float_div_lp: `FRCP.f16 r5, u2.w0.h00`, the sums,
+     * `FMA.v2f16 r0, r5.h00, r0^, 0x0.neg`) */
+    let factored = |n: u8| f.mat_col != 0 && matches!(pr.nodes[n as usize], P::Op(Alu::Fadd, _));
     for (k, other) in [(1, x), (0, y)] {
-        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) {
+        if sa[k] == sb[k] && splat_rcp(f, sa[k]) && !in_order(other) && !(k == 0 && factored(other)) {
             return Err(MaliError::ColourForm);
         }
     }
@@ -16105,6 +16200,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         mate: [None; MAX_NODES],
         apart: [false; MAX_NODES],
         packed_apart: [false; MAX_PAIRS],
+        org: [0; MAX_PAIRS],
         half_const: [false; MAX_PAIRS],
         half_lane: [false; MAX_PAIRS],
     };
@@ -16853,7 +16949,8 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         FRAG_WORD => FRAG + 3,
         w => w + 1,
     };
-    events.sort_unstable_by_key(|e| (e.0, e.1, rank(e), e.3));
+    let org = |e: &(u32, u8, u8, u8)| if e.2 == NODE { pr.org[e.3 as usize] } else { 0 };
+    events.sort_unstable_by_key(|e| (e.0, org(e), e.1, rank(e), e.3));
     let mut lv = Leaves {
         conv: [[None; 4]; MAX_VARYINGS],
         conv_hi: [0; MAX_VARYINGS],
