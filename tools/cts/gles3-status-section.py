@@ -7,15 +7,21 @@
       [--tree tools/cts/am62p-gles3-tree.txt] [--mustpass FILE]
       [--families tools/cts/am62p-gles3-families.txt] [--commit SHA] [--top N]
       [--expect-total 42810]
+  python3 -I tools/cts/gles3-status-section.py --self-test
 
 The sibling of gles3-results-section.py (RESULTS.md, English): the TSV reader
 (parse, lines_of) is imported from it, the family rules from gles3-triage.py.
 Prints the "ES 3.0（段階 4）" bullet: build commit, image count, the five counts
 (Pass is the mustpass count minus the TSV rows) and their sum, the per-range
 and rerun commits named in the TSV header, and the largest cause families (the
-TSV's fourth column, else the rule file). Exit 0; 1 when the counts do not add
-to --expect-total (default 42810) or a row has no family; 2 on an unreadable
-file, a malformed header or a missing build commit.
+TSV's fourth column, else the rule file). Without --commit the build is the
+whole-tree build the TSV header names: the build of the 'rows A-B: build SHA,
+run DATE' ranges that covers most rows (a single rerun row names its own
+commit, which is not the whole tree's); a header with no ranges may name it
+once ('build SHA'). --self-test runs on in-memory TSV samples. Exit 0; 1 when
+the counts do not add to --expect-total (default 42810) or a row has no
+family; 2 on an unreadable file, a malformed header or a header naming no
+whole-tree build (pass --commit).
 """
 import argparse
 import collections
@@ -46,6 +52,24 @@ def check_header(tsv):
             raise ValueError('malformed TSV header line: %s' % l[:100])
 
 
+def whole_tree_build(header, ranges):
+    """The build commit of the whole tree, as named in the TSV header.
+
+    The 'rows A-B: build SHA, run DATE' ranges name a build per row range; the
+    whole-tree build is the one named for most rows (check-gles3-notpass-run.py
+    calls it the base build: only a single rerun row may name its own commit,
+    so a rerun's build is not the whole tree's). A header with no ranges names
+    the build once ('build SHA', the one-line form). None when the header names
+    no whole-tree build."""
+    rows = collections.Counter()
+    for a, b, sha, _d in ranges:
+        rows[sha] += int(b) - int(a) + 1
+    if rows:
+        return max(rows, key=lambda c: (rows[c], c))
+    m = re.search(r'\bbuild\s+`?([0-9a-f]{7,40})\b', '\n'.join(header))
+    return m.group(1) if m else None
+
+
 def families(tsv, rules_path):
     tri = load('gles3-triage')
     rules = None
@@ -73,13 +97,10 @@ def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     images = len(rs.lines_of(tree))
     rest = sum(counts.values())
     if commit is None:
-        if ranges:
-            commit = max(ranges, key=lambda r: r[3])[2]
-        else:
-            m = re.search(r'\bbuild\s+`?([0-9a-f]{7,40})\b', '\n'.join(header))
-            if not m:
-                raise ValueError('no build commit: pass --commit or name "build <sha>" in the TSV header')
-            commit = m.group(1)
+        commit = whole_tree_build(header, ranges)
+        if commit is None:
+            raise ValueError('the TSV header names no whole-tree build: pass --commit'
+                             ' or name "build <sha>" for the whole tree in the header')
     if rest > total:
         raise ValueError('%d non-Pass rows exceed the %d mustpass cases' % (rest, total))
     nums = [total - rest] + [counts[k] for k in rs.OUTCOMES]
@@ -112,6 +133,57 @@ def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     return text + '\n', problems
 
 
+def selftest():
+    """Check the build-commit default on small in-memory TSV samples.
+
+    Three cases: a header naming the whole-tree build gives it (even when a
+    single rerun row names a later build of its own), a header naming none is
+    an error asking for --commit, and an explicit --commit overrides.
+    Exit 0 when all pass, 1 otherwise."""
+    mustpass = '\n'.join('dEQP-GLES3.functional.a%d' % i for i in range(4))
+    tree = 'imgA\nimgB\nimgC\n'
+    rows = ('Fail\tdEQP-GLES3.functional.a0\tmsg\tRC1-x\n'
+            'Fail\tdEQP-GLES3.functional.a1\tmsg\tRC1-x\n')
+    tsv = ('# rows 0-1: build b25997e4, run 2026-11-22\n'
+           '# rows 2-2: build df957890, run 2026-12-01\n' + rows)
+    fails = 0
+
+    def check(name, cond, detail):
+        nonlocal fails
+        print('%s %s: %s' % ('ok  ' if cond else 'FAIL', name, detail))
+        fails += 0 if cond else 1
+
+    try:
+        text, problems = build(tsv, tree, mustpass, '', expect=4)
+        check('header build sha', not problems and '全ツリー（b25997e4、' in text
+              and '全ツリー（df957890、' not in text,
+              'the whole-tree build b25997e4, not the rerun row 2 build df957890')
+    except ValueError as e:
+        check('header build sha', False, str(e))
+
+    try:
+        text, problems = build('# dEQP-GLES3 on the AM62P, build abcdef12, run 2026-11-21: cases\n'
+                               + rows, tree, mustpass, '', expect=4)
+        check('one-line header', not problems and '全ツリー（abcdef12、' in text, 'build abcdef12')
+    except ValueError as e:
+        check('one-line header', False, str(e))
+
+    try:
+        build('# rerun deadbeef: rows of the TSV\n' + rows, tree, mustpass, '', expect=4)
+        check('header without build sha', False, 'no error raised')
+    except ValueError as e:
+        check('header without build sha', '--commit' in str(e), str(e))
+
+    try:
+        text, problems = build(tsv, tree, mustpass, '', commit='cafe1234', expect=4)
+        check('--commit override', not problems and '全ツリー（cafe1234、' in text, 'cafe1234')
+    except ValueError as e:
+        check('--commit override', False, str(e))
+
+    print('gles3-status-section selftest: %s' % ('ok' if not fails else '%d failed' % fails))
+    return 1 if fails else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--tsv', default=os.path.join(ROOT, 'docs/es3/am62p-gles3-notpass.tsv'))
@@ -121,7 +193,11 @@ def main():
     ap.add_argument('--commit')
     ap.add_argument('--top', type=int, default=5)
     ap.add_argument('--expect-total', type=int, default=42810)
+    ap.add_argument('--self-test', action='store_true',
+                    help='run on small in-memory TSV samples and exit 0 when all pass')
     a = ap.parse_args()
+    if a.self_test:
+        return selftest()
     try:
         def rd(p):
             with open(p, encoding='utf-8') as fh:
