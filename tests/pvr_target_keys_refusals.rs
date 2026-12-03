@@ -69,9 +69,9 @@ fn refuse_gl_none() {
 }
 
 #[test]
-fn refuse_srgb() {
-    assert_eq!(draw_target_keys(&draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_R32UI])), Err(REFUSE_SRGB));
-    assert_eq!(draw_mixed_key(&draw(&[GLES_SURF_R32UI, GLES_SURF_SRGB8_A8])), Err(REFUSE_SRGB));
+fn srgb_beside_integer_has_a_key() {
+    assert!(draw_target_keys(&draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_R32UI])).is_ok());
+    assert!(draw_mixed_key(&draw(&[GLES_SURF_R32UI, GLES_SURF_SRGB8_A8])).is_ok());
 }
 
 #[test]

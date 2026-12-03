@@ -14121,11 +14121,11 @@ mod tests {
         drop(gl);
         let gl = Gl::new(8, 8);
         mixed_fbo(&gl, &[GL_SRGB8_ALPHA8, GL_R32UI], &a01);
-        assert!(!shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot");
+        assert!(shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot is keyed as RGBA8");
         drop(gl);
         let gl = Gl::new(8, 8);
         mixed_fbo(&gl, &[GL_R32UI, GL_SRGB8_ALPHA8], &a01);
-        assert_eq!(current_blend_key(gl.ctx()), shc_blend_key_int_rt(rt), "an sRGB slot");
+        assert!(shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot is keyed as RGBA8");
 
         drop(gl);
         let gl = Gl::new(8, 8);
