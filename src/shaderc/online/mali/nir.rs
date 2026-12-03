@@ -10703,6 +10703,29 @@ fn walk<'s>(
                             vs.note_user(Prod::Folded);
                             Val::Const(fold::fold_float(AluOp::Fsqrt, c, 0, 0).ok_or(MaliError::ConstantFold)?)
                         }
+                        /* `sqrt(exp2(a))` is `exp2(0.5 * a)`
+                         * (nir_opt_algebraic.py's `('fsqrt', ('fexp2',
+                         * a))`), and the half folds into a constant
+                         * factor of `a` (`exp`'s `a * log2 e`), the
+                         * constant first (deqp_constrnd_sqrt_zero_vs:
+                         * `FMA.f32 r0, u.w, r0^, 0x0.neg` of log2 e / 2,
+                         * one `FEXP.f32` and no `FRSQ`/`FRCP`) */
+                        AluOp::Fsqrt if vs.is_alu(x(0), Alu::Fexp2) => {
+                            let e = vs_alu_of(&vs, x(0)).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
+                            let half = |k: u32| {
+                                let h = f32::from_bits(k) * 0.5;
+                                (h.is_normal() && h * 2.0 == f32::from_bits(k)).then(|| h.to_bits())
+                            };
+                            let m = match vs_alu_of(&vs, e) {
+                                Some((Alu::Fmul, [Val::Const(k), b, _])) | Some((Alu::Fmul, [b, Val::Const(k), _]))
+                                    if !matches!(b, Val::Const(_)) && half(k).is_some() =>
+                                {
+                                    vs.alu(Alu::Fmul, Val::Const(half(k).unwrap_or(k)), b, Val::Undef)?
+                                }
+                                _ => vs.alu(Alu::Fmul, Val::Const(F32_HALF), e, Val::Undef)?,
+                            };
+                            vs.alu(Alu::Fexp2, m, Val::Undef, Val::Undef)?
+                        }
                         AluOp::Fsqrt => {
                             let r = vs.alu(Alu::Frsq, x(0), Val::Undef, Val::Undef)?;
                             vs.alu(Alu::Frcp, r, Val::Undef, Val::Undef)?
