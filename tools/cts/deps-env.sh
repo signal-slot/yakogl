@@ -62,7 +62,22 @@
 set -euo pipefail
 HERE=$(dirname "${BASH_SOURCE[0]}")
 for a in "$@"; do
-  case $a in --check | --layout | --build | --build-missing | --packages)
+  case $a in
+  --check)
+    # MESA_ETNA_TREE is not a deps.toml entry, so deps_env.py's table does not
+    # list it. Print its line after the table, for information: it does not
+    # change the exit status (a missing tree makes the ST Vivante rows gap in
+    # tools/vivante/gate_st_tree.sh; mesa-etna-build.sh builds it).
+    rc=0
+    python3 -I "$HERE/deps_env.py" "$@" || rc=$?
+    etna=$(python3 -I "$HERE/deps_env.py" --layout)/mesa-etna-26.2.1
+    if etna_line=$("$HERE/../vivante/mesa-etna-build.sh" --check "$etna" 2>/dev/null); then
+      printf 'ok       MESA_ETNA_TREE  %s\n' "${etna_line#MESA_ETNA_TREE=}"
+    else
+      printf 'missing  MESA_ETNA_TREE  %s (not built: tools/vivante/mesa-etna-build.sh, tools/vivante/README.md "Building it"; the ST hwdb, golden and shader-table rows gap without it; not counted in this exit status)\n' "$etna"
+    fi
+    exit "$rc" ;;
+  --layout | --build | --build-missing | --packages)
     exec python3 -I "$HERE/deps_env.py" "$@" ;;
   esac
 done

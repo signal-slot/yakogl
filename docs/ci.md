@@ -649,6 +649,25 @@ whose inputs are prepared: false misses. The other inputs `deps-env.sh
 way; treat a `missing` for any of them from a bare shell as unconfirmed until
 it is repeated after the exports.
 
+The Vivante rows' inputs (none of them is a package; each row gaps, never
+passes, without its input):
+
+- `MESA_ETNA_TREE`: the Mesa 26.2.1 etnaviv tree of the ST hwdb, golden-stream
+  and shader-table self-tests (`tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh`,
+  run by check.sh's loop over self-tests; `gate_st.sh` gaps with
+  "MESA_ETNA_TREE ... NOT run"). It is not a `deps.toml` entry: build it once
+  with `tools/vivante/mesa-etna-build.sh` (`tools/vivante/README.md`,
+  "Building it") into `<layout>/mesa-etna-26.2.1`; `deps-env.sh --present`
+  then exports it, `deps-env.sh --check` prints a line for it (not counted in
+  its exit status) and `setup-gate-host.sh --check` reports it (`warn` when
+  missing).
+- `DEQP_GLES2_TEST_DIR` and `DEQP_ES2_PROGRAMS`: the dEQP-GLES2 shader library
+  and the harvested programs of the V3D 7.1 corpus rows
+  (`shaderc71_es2_corpus`, `shaderc71_deqp_programs`). Both are `deps.toml`
+  entries: `tools/cts/deps-env.sh --build DEQP_GLES2_TEST_DIR` (a sparse
+  checkout, network) and `--build DEQP_ES2_PROGRAMS` (needs `HOST_DEQP_CTS`;
+  one mustpass run of minutes); `--present` exports them once built.
+
 ### 3.9 What a test may share with another row, and what it may pin (2026-11-27)
 
 Four pull requests with `debug = false` in `[profile.test]` failed the gate
