@@ -454,10 +454,14 @@ should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
   `vec2_mat2_mul_mp` (its draw without `--mat-columns` does not differ);
   `deqp_cfdead_rl_mat2_sub`; `deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2`
   and its shape pair; and `mat3_float_mul_mp` of FC-R4b (rule 3 alone).
-  `deqp_constres_sf_mul_dynamic_mediump_mat2` compiles with a byte-equal
-  fragment program and differs in `vs.varying` only, the reference's missing
-  `--mat-columns` (section 8): it is in that test's `DIFFERS` until it is
-  drawn again. `deqp_highpfs_m4_mul_float` moved from `Defect(LaneCycle)` to
+  `deqp_constres_sf_mul_dynamic_mediump_mat2` compiled with a byte-equal
+  fragment program and differed in `vs.varying` only, the reference's missing
+  `--mat-columns` (section 8): the train drew it again with `--mat-columns`
+  (section 9's commands on a Mesa 26.2.1 drm-shim build, which reproduce
+  `deqp_fcr4_mat2_float_mul_lp.expect.json` byte for byte; only `vs.varying`
+  moved, 20 to 21 words, the float attribute's own `LD_ATTR_IMM`), and it is
+  byte-equal in every region (`tests/mali_deqp_constres.rs` `LOWERED`).
+  `deqp_highpfs_m4_mul_float` moved from `Defect(LaneCycle)` to
   the operand-form text (rule 3).
   **Left refused: `mat2_postinc_lp`** (and with it the pre/post increment
   and decrement cases): Mesa converts column 1 before column 0, adds 1.0 to
