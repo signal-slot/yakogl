@@ -52,9 +52,8 @@ fn fmaloc_fma_attrmat_vec() {
     mali_ref::assert_matches("deqp_fmaloc_fma_attrmat_vec");
 }
 
-/// `attribute mat4 * uniform mat4` (also `*=`, `matrix.mul_assign`).
+/// `attribute mat4 * uniform mat4` (also `*=`, `matrix.mul_assign`; byte-equal since K6c highp, mali-train-5f).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_attrmat_unimat() {
     mali_ref::assert_matches("deqp_fmaloc_fma_attrmat_unimat");
 }
@@ -200,7 +199,6 @@ fn fmaloc_tk_rnd_bias() {
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_attrmat_vec", FMA),
-    ("deqp_fmaloc_fma_attrmat_unimat", FMA),
     ("deqp_fmaloc_fma_asin", FMA),
     ("deqp_fmaloc_fma_atan", FMA),
     ("deqp_fmaloc_fma_atan2", FMA),
