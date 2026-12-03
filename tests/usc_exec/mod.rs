@@ -384,6 +384,12 @@ fn run_binary_decoded(
             Some("special") if o.index == 33 => Ok(inp.pixout1),
             Some("special") if matches!(o.index, 34 | 35) => Ok(pixout_hi()[o.index as usize - 34]),
             Some("special") if o.index == 44 => Ok(inp.face_ccw),
+            /* `TILED_ST_COMP0..3`, `4..7`: the pixel's offset of output
+             * dword c in a tile buffer ([`set_tile_store`]). */
+            Some("special") if matches!(o.index, 58..=61 | 123..=126) => {
+                let c = if o.index < 123 { o.index - 58 } else { o.index - 123 + 4 };
+                Ok(tile_store().comp[c as usize])
+            }
             Some("special") if matches!(o.index, 97 | 98 | 100 | 101) => {
                 Ok(inp.frag_xy[[97, 98, 100, 101].iter().position(|r| *r == o.index).unwrap_or(0)])
             }
@@ -628,12 +634,39 @@ fn run_binary_decoded(
                 let d = g.dst.as_ref().map(dsts).unwrap_or([None; 2])[0].ok_or("fsinc with no destination")?;
                 temp.insert(d.index, t.to_bits());
             }
+            /* `savmsk.vm` gives the sample coverage mask; `.icm` the input
+             * coverage mask, which the tile-buffer store takes when the
+             * draw is multisampled ([`set_tile_store`]). */
             "savmsk" => {
-                if fname(r, "msk_mode") != Some("vm") {
-                    return Err("a savmsk other than vm".into());
-                }
+                let v = match fname(r, "msk_mode") {
+                    Some("vm") => inp.savmsk,
+                    Some("icm") => tile_store().icm,
+                    _ => return Err("a savmsk other than vm or icm".into()),
+                };
                 let d = g.dst.as_ref().map(dsts).unwrap_or([None; 2])[0].ok_or("savmsk with no destination")?;
-                temp.insert(d.index, inp.savmsk);
+                temp.insert(d.index, v);
+            }
+            /* `st.tiled` (`assemble::build_st_tiled`, pco's `st_immbl_tiled`):
+             * one dword from s0 to the 64-bit address in the pair
+             * `srcseladd` selects, under the mask in `srcmask`'s slot.
+             * Recorded in order ([`take_tile_stores`]); nothing reads the
+             * tile buffer back here. Only the form the builder emits runs. */
+            "st" | "st.tiled" if r.variant().name == "st_immbl_tiled" => {
+                if g.hdr.get("rpt").unwrap_or(1) != 1 || r.get("burstlen") != Some(1) {
+                    return Err("an st.tiled other than one dword, unrepeated".into());
+                }
+                let up = g.upper.as_ref().map(srcs).unwrap_or([None; 6]);
+                let all = [s[0], s[1], s[2], up[3], up[4], up[5]];
+                let slot = |f: &str| -> Result<Operand, String> {
+                    let i = r.get(f).ok_or(format!("st.tiled with no {f}"))? as usize;
+                    all.get(i).copied().flatten().ok_or(format!("st.tiled whose {f} slot s{i} is empty"))
+                };
+                let a = slot("srcseladd")?;
+                let lo = read(a, &temp, &vtx)?;
+                let hi = read(Operand { bank: a.bank, index: a.index + 1 }, &temp, &vtx)?;
+                let data = read(slot("srcseldata")?, &temp, &vtx)?;
+                let mask = read(slot("srcmask")?, &temp, &vtx)?;
+                TILE_STORES.with(|c| c.borrow_mut().push((u64::from(hi) << 32 | u64::from(lo), data, mask)));
             }
             /* The pass feedback: the fragment is kept. Recorded as an
              * output of its own, so a comparison sees whether it was given. */
@@ -1250,6 +1283,40 @@ pub fn set_smp_meta(words: [u32; 2]) {
 /// [`set_smp_meta`]'s words.
 pub fn smp_meta() -> [u32; 2] {
     SMP_META.with(|c| c.get())
+}
+
+/// What the tile-buffer store of a fragment program reads on this thread:
+/// the special registers `TILED_ST_COMP0..7` (the pixel's byte offset of
+/// output dword c in a tile buffer) and `savmsk.icm`'s input coverage mask.
+#[derive(Clone, Copy, Debug)]
+pub struct TileStore {
+    pub comp: [u32; 8],
+    pub icm: u32,
+}
+
+/// [`TileStore`]'s default: dword c at byte 4c, one sample covered.
+pub const TILE_STORE_DEFAULT: TileStore = TileStore { comp: [0, 4, 8, 12, 16, 20, 24, 28], icm: 1 };
+
+std::thread_local! {
+    static TILE_STORE: std::cell::Cell<TileStore> = const { std::cell::Cell::new(TILE_STORE_DEFAULT) };
+    static TILE_STORES: std::cell::RefCell<Vec<(u64, u32, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Sets what [`TileStore`] the byte model reads on this thread.
+#[allow(dead_code)]
+pub fn set_tile_store(t: TileStore) {
+    TILE_STORE.with(|c| c.set(t));
+}
+
+fn tile_store() -> TileStore {
+    TILE_STORE.with(|c| c.get())
+}
+
+/// Every `st.tiled` this thread has run since the last call, in program
+/// order: (address, data dword, mask); taking them clears the list.
+#[allow(dead_code)]
+pub fn take_tile_stores() -> Vec<(u64, u32, u32)> {
+    TILE_STORES.with(|c| std::mem::take(&mut *c.borrow_mut()))
 }
 
 std::thread_local! {

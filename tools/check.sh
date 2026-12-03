@@ -2135,6 +2135,15 @@ for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mi
   step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
     knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
 done
+# PowerVR half-float colour attachments past the pixel's four output
+# registers (issue #313, dEQP-GLES3 fragment_out.array.float rg16f and
+# rgba16f): attachment 2 stored to tile buffer 0 by the program's st.tiled
+# groups, run through the host byte model (tests/usc_exec), and drawn with
+# eot3_tb, the integer spill's path. Three draw buffers through
+# pvr_debug_set_draw_targets: test-knobs only, every #[test] must pass.
+tests_row pvr_fragout_f16_spill
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_fragout_f16_spill.rs, every declared test)" \
+  knobs_file_tests pvr_fragout_f16_spill "$KNOBS_POWERVR_CONFIG"
 # The partial-render files of the same change declare tests under msaa-fbo
 # and under its absence, so no one feature set runs every declared test:
 # each runs with the knobs alone and with msaa-fbo beside them.
