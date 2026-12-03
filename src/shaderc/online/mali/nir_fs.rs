@@ -4732,6 +4732,20 @@ impl<'s> Fs<'s> {
     /// folded into its compare (`ICMP_OR.u32.ge.i1`, opt.rs).
     fn idiv(&mut self, n: Val, d: Val, at: usize) -> Result<Val, MaliError> {
         let u = Val::Undef;
+        /* a quotient of two constants is a constant before any lowering:
+         * GLSL folds the constant expression (`ir_binop_div` of two
+         * `ir_constant`s, C's truncating division), and
+         * nir_opt_constant_folding an `idiv` of constants ahead of
+         * `nir_lower_idiv` (deqp_fcf2c_const_math_int_fs's `const int a =
+         * 5-1 + 2*3 - 9/3`, the 7 of `ICMP_OR.u32.eq.m1 r0, 0x7060504.b3,
+         * u2.w0, r0^`). A zero divisor or the one overflow has no
+         * reference */
+        if let (Val::Const(x), Val::Const(y)) = (n, d) {
+            return match (x as i32).checked_div(y as i32) {
+                Some(q) => Ok(Val::Const(q as u32)),
+                None => Err(MaliError::IntValue),
+            };
+        }
         let a = self.iop(Alu::Iabs, n, u, at)?;
         let b = self.iop(Alu::Iabs, d, u, at)?;
         let sign = self.iop(Alu::Ixor, n, d, at)?;
