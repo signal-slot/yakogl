@@ -2082,6 +2082,49 @@ step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declare
 tests_row gc_scene_kicks_depth_tpu
 step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
   knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
+# Plan #417's GC depth-sample host tests (docs/notes/gc-depth-sample.md,
+# gc-depth-sample-wire.md), each in its header's feature set. Every #[test]
+# of the seven rows-as-declared files must run and pass (tests_as_declared).
+# Three need no knob: the verdict-code-3 precision bound
+# (tests/gc_depth_view_precision.rs), the (b).2 resolve program
+# (tests/gc_depth_resolve_shader.rs) and (b).1's resolve-engine copy
+# (tests/gc_depth_copy_rs.rs); the whole-suite rows build these files and run
+# the other five without them. Behind the knobs: the CPU-pass bytes counter
+# (tests/gc_resolve_bytes_counter.rs) and the dtpu modes with the product
+# default (tests/gc_depth_sample_default.rs), whose test-knobs #[test]s no
+# whole-suite row compiles, the depth view over a tiled render target
+# (tests/gc_depth_view_tiled_rt.rs), and the flushes in front of a sampling
+# draw (tests/gc_depth_view_flushes.rs). The surface-lifetime pins and the
+# exact-reader pins (tests/gc_depth_sample_lifetime.rs,
+# tests/gc_depth_exact_readers.rs) each keep one #[ignore]d defect pin, which
+# tests_as_declared refuses, so they run plain.
+tests_row gc_depth_view_precision
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_view_precision.rs, every declared test)" \
+  knobs_file_tests gc_depth_view_precision "host-test,gpu-vivante,shaderc-online"
+tests_row gc_depth_resolve_shader
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_resolve_shader.rs, every declared test)" \
+  knobs_file_tests gc_depth_resolve_shader "host-test,gpu-vivante,shaderc-online"
+tests_row gc_depth_copy_rs
+step "test    host-test,gpu-vivante,shaderc-online (tests/gc_depth_copy_rs.rs, every declared test)" \
+  knobs_file_tests gc_depth_copy_rs "host-test,gpu-vivante,shaderc-online"
+tests_row gc_resolve_bytes_counter
+step "test    $KNOBS_CONFIG (tests/gc_resolve_bytes_counter.rs, every declared test)" \
+  knobs_file_tests gc_resolve_bytes_counter
+tests_row gc_depth_sample_default
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_default.rs, every declared test)" \
+  knobs_file_tests gc_depth_sample_default
+tests_row gc_depth_view_tiled_rt
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_tiled_rt.rs, every declared test)" \
+  knobs_file_tests gc_depth_view_tiled_rt
+tests_row gc_depth_view_flushes
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_flushes.rs, every declared test)" \
+  knobs_file_tests gc_depth_view_flushes
+tests_row gc_depth_sample_lifetime
+step "test    $KNOBS_CONFIG (tests/gc_depth_sample_lifetime.rs, its ignored defect pin left out)" \
+  cargo_test --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_sample_lifetime
+tests_row gc_depth_exact_readers
+step "test    $KNOBS_CONFIG (tests/gc_depth_exact_readers.rs, its ignored defect pin left out)" \
+  cargo_test --no-default-features --features "$KNOBS_CONFIG" --test gc_depth_exact_readers
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
