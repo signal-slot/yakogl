@@ -655,10 +655,17 @@ pub fn tmu_swizzle(b: &GlesTextureBind) -> [u8; 4] {
 }
 
 /// The sampler state of a binding, as st/mesa's sampler state reaches
-/// `v3d_upload_sampler_state_variant`: GL ES 2.0 has no LOD range and no
-/// bias, so the LOD range is GL's default (-1000, 1000), clamped there; no
-/// border colour (BORDER_0000, the variant Mesa picks for a zero border).
+/// `v3d_upload_sampler_state_variant`: the LOD range is the binding's
+/// GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD (`GlesTextureBind::lod_range`,
+/// the sampler object's when one is bound; GL's default (-1000, 1000)
+/// without one), which `v3d_tex_pack_sampler` clamps to [0, 15] with max
+/// not below min, as Mesa does. It is relative to the texture record's Base
+/// Level ([`state_at`]), as GL's range is relative to level_base (ES 3.0.6
+/// 3.8.11), so it is not re-based. GL ES has no texture LOD bias (a
+/// shader's bias is the look-up's own); no border colour (BORDER_0000, the
+/// variant Mesa picks for a zero border).
 pub fn sampler(b: &GlesTextureBind) -> V3dSampler {
+    let (min_lod, max_lod) = b.lod_range();
     V3dSampler {
         wrap_s: wrap(b.wrap_s),
         wrap_t: wrap(b.wrap_t),
@@ -667,8 +674,8 @@ pub fn sampler(b: &GlesTextureBind) -> V3dSampler {
         min_nearest: b.min_linear == 0,
         mip_nearest: b.mip_filter != 2,
         mip_none: b.mip_filter == 0,
-        min_lod: -1000.0,
-        max_lod: 1000.0,
+        min_lod,
+        max_lod,
         lod_bias: 0.0,
         border_color_mode: V3D_BORDER_COLOR_0000,
     }
