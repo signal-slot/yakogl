@@ -9199,6 +9199,22 @@ fn walk_nodes(
                         }
                         return Err(MaliError::ColourForm);
                     }
+                    /* a product of two constant matrices (the front end's
+                     * `fmul(m1, v.y)`, `ffma(m0, v.x, ..)`, `ffma(m2, v.z,
+                     * ..)` of constant columns and scales): Mesa's NIR has
+                     * the 16-bit `fmul`s and `fadd`s of lower_mat_op_to_vec,
+                     * and `nir_opt_constant_folding` folds each one, its
+                     * result rounded to fp16, long before the late fusion
+                     * ([`fold_const16`], as the sum and product of constants
+                     * above; deqp_fclres_mat3_mul_const_mp's `in0 * in1` and
+                     * the column sum, the FAU words 0x3bad3d71 and
+                     * 0x3c003a67, where the fp32 product rounded once would
+                     * be 0x3bae and 0x3a66) */
+                    if let [Val::Const(p), Val::Const(q), Val::Const(r)] = x {
+                        let pq = fold_const16(AluOp::Fmul, p, q)?;
+                        *o = Val::Const(fold_const16(AluOp::Fadd, pq, r)?);
+                        continue;
+                    }
                     if x[1] == Val::Const(F32_ONE) {
                         if let Some(r) = f.reassoc_last(x[0], x[2], at)? {
                             *o = r;

@@ -47,6 +47,11 @@ const LOWERED: &[&str] = &[
     "swz_add_vec4_lp",
     "swz_inc_vec4_mp",
     "div_vec3_lp",
+    /* Plan #387 mali-train-5d, step FC-R5: an `ffma` of three constants is
+     * folded at fp16, the product and the sum each rounded (nir_fs.rs
+     * `walk_nodes`' `Ffma` arm, `fold_const16`): the product of two constant
+     * matrices and its column sum are two FAU words. */
+    "mat3_mul_const_mp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -61,7 +66,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("link_dup_mat2", TEXT_LANE),
     ("mat2_add_mp", TEXT_LANE),
     ("mat3_add_hp", TEXT_LANE),
-    ("mat3_mul_const_mp", TEXT_LANE),
     ("matsub_loop", TEXT_LANE),
     ("mod_vec3_mp", TEXT_LANE),
     ("sign_vec4_mp", TEXT_LANE),
@@ -184,9 +188,8 @@ fn mat3_add_hp() {
     mali_ref::assert_matches("deqp_fclres_mat3_add_hp");
 }
 
-/// `in0 * in1` of two constant mediump mat3s: the product is not folded (S11 `Ffma`/`Undef`; Mesa folds it to two FAU words).
+/// `in0 * in1` of two constant mediump mat3s: the product and the column sum folded at fp16 to two FAU words (S11a, step FC-R5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mat3_mul_const_mp() {
     mali_ref::assert_matches("deqp_fclres_mat3_mul_const_mp");
 }
