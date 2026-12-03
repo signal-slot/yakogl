@@ -307,14 +307,46 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     G3_BUILD=build/deqp/am62p-gles3-$H8$arm
     G3_REC=records/am62p/deqp-gles3-$H8$arm
     G3_TREE=tools/cts/am62p-gles3-tree.txt
+    # the gles3 mustpass is what the console tally reads; board.sh's own default
+    # is the GLES2 list
+    export BOARD_MUSTPASS=${BOARD_MUSTPASS:-tools/cts/gles3-mustpass.txt}
+    # the environment of the two commands, built once: a dry run prints and
+    # (for the image listing) runs exactly the words the real run uses.
+    # RUN_BOUND and RETURN_BOUND are the caller's (board.sh's defaults when unset).
+    G3_IMG_ENV=(DEQP_MODULE=gles3)
+    G3_BOARD_ENV=("TREE_IMAGE_DIR=$G3_BUILD" "TREE_TAG=$H8" "BOARD_MUSTPASS=$BOARD_MUSTPASS")
+    for v in YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR TREE_ROWS; do
+        [ -n "${!v:-}" ] || continue
+        G3_IMG_ENV+=("$v=${!v}")
+        [ "$v" = TREE_ROWS ] && G3_BOARD_ENV+=("$v=${!v}")
+    done
+    for v in RUN_BOUND RETURN_BOUND; do
+        [ -n "${!v:-}" ] && G3_BOARD_ENV+=("$v=${!v}")
+    done
     if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "board-stage.sh: am62p gles3 at $H8 (dry run: nothing is built or run)"
         echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  msaa-fbo: ${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}  rows: ${TREE_ROWS:-all}"
-        echo "board-stage.sh\$ DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-} DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-} DEQP_WORK=${GLES3_WORK:-<DEQP_WORK>-gles3} tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8"
-        tools/cts/am62p-deqp-images.sh --dry-run "$G3_TREE" "$G3_BUILD" "$H8" | sed 's/^/  /'
-        echo "board-stage.sh\$ TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 tools/board.sh am62p tree $G3_TREE $G3_REC"
+        echo "run bound: ${RUN_BOUND:-unset (board.sh default)}  return bound: ${RETURN_BOUND:-unset (board.sh default)}  mustpass: $BOARD_MUSTPASS"
+        echo "board-stage.sh\$ ${G3_IMG_ENV[*]} DEQP_WORK=${GLES3_WORK:-<DEQP_WORK>-gles3} tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8"
+        env "${G3_IMG_ENV[@]}" tools/cts/am62p-deqp-images.sh --dry-run "$G3_TREE" "$G3_BUILD" "$H8" | sed 's/^/  /'
+        echo "board-stage.sh\$ ${G3_BOARD_ENV[*]} tools/board.sh am62p tree $G3_TREE $G3_REC"
         exit 0
     fi
+fi
+
+# every other set of am62p, imx8mp and pi4: no dry-run description beyond the
+# commands below; a dry run must not reach the layout, the ssh of
+# clear_stale_once or a build, so it names them and stops here
+if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
+    echo "board-stage.sh: $board $what at $H8 (dry run: nothing is built or run, no board is reached)"
+    case "$board:$what" in
+    am62p:deqp) echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt build/deqp/am62p-$H8 $H8 > build/deqp/am62p-$H8/build.out"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/am62p-$H8 TREE_TAG=$H8 tools/board.sh am62p tree tools/cts/am62p-full-tree.txt records/am62p/deqp-$H8" ;;
+    am62p:ms4) echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-ms4-tree.txt build/deqp/am62p-ms4-$H8 > build/deqp/am62p-ms4-$H8/build.out"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/am62p-ms4-$H8 tools/board.sh am62p tree tools/cts/am62p-ms4-tree.txt records/am62p/deqp-ms4-$H8" ;;
+    *) echo "board-stage.sh: no dry-run listing of the $board $what commands" ;;
+    esac
+    exit 0
 fi
 
 # x2: its dry run names the X2 outputs before the layout is read (as the
@@ -561,17 +593,17 @@ gles3)
         echo "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}"
         echo "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}"
         echo "TREE_ROWS=${TREE_ROWS:-all}"
+        echo "RUN_BOUND=${RUN_BOUND:-unset (board.sh default)} RETURN_BOUND=${RETURN_BOUND:-unset (board.sh default)} BOARD_MUSTPASS=$BOARD_MUSTPASS"
         echo "gles3 stage 1: $G3_WORK"
     } >> "$G3_REC/stage-notes.txt"
-    echo "board-stage.sh\$ DEQP_MODULE=gles3 ${YAKOGL_MSAA_FBO:+YAKOGL_MSAA_FBO=$YAKOGL_MSAA_FBO }DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $redir $G3_BUILD/build.out"
+    echo "board-stage.sh\$ ${G3_IMG_ENV[*]} DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $redir $G3_BUILD/build.out"
     if [ "$redir" = '>>' ]; then
-        DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
+        env "${G3_IMG_ENV[@]}" DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
     else
-        DEQP_MODULE=gles3 YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-} DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
+        env "${G3_IMG_ENV[@]}" DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
     fi || die "gles3 image build failed ($G3_BUILD/build.out)" 1
-    TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 \
-        run tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1
-        lossy_check "$G3_REC"
+    run env "${G3_BOARD_ENV[@]}" tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1
+    lossy_check "$G3_REC"
     ;;
 esac
 echo "board-stage.sh: $board $what at $H8 done"
