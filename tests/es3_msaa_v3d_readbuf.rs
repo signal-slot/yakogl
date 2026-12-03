@@ -13,7 +13,14 @@
 //! - glReadBuffer(COLOR_ATTACHMENT1) and a resolve blit into a 1x framebuffer
 //!   gives attachment 1's colour; back to ATTACHMENT0, attachment 0's;
 //! - glReadBuffer(GL_NONE) copies nothing and raises no error, as in the GL
-//!   core.
+//!   core;
+//! - the read buffer is queryable state of the read framebuffer.
+//!
+//! Writing attachment 1 alone (draw buffers {NONE, COLOR_ATTACHMENT1}) is
+//! refused today by the V3D back end, draw and clear alike ("4x multisampling
+//! with no colour target", -EOPNOTSUPP, GL_INVALID_OPERATION): pinned, and the
+//! expected result is an ignored test (owner src/v3d, plan #330; item
+//! v3d-msaa-readbuf-tests2).
 //!
 //! BOARD-UNVERIFIED: no Pi 4 run.
 //!
@@ -40,6 +47,7 @@ use yakogl::gl::buffer::glBindBuffer;
 use yakogl::gl::consts::*;
 use yakogl::gl::context;
 use yakogl::gl::draw::*;
+use yakogl::gl::es3::glClearBufferfv;
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
@@ -721,4 +729,124 @@ fn read_buffer_none_copies_nothing() {
     assert!(is_all(dst.fb, colour(0)));
     assert_eq!(blit_from(src.fb, GL_NONE, dst.fb), GL_NO_ERROR, "no error for a GL_NONE read buffer");
     assert!(is_all(dst.fb, colour(0)), "nothing copied");
+}
+
+/// The read buffer is state of the read framebuffer and queryable.
+#[test]
+fn read_buffer_state_is_queryable() {
+    let _g = context();
+    let (src, _dst) = rig();
+    for k in 0..2 {
+        let mut v: GLint = -1;
+        // SAFETY: plain GL calls; one GLint out.
+        unsafe {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, src.fb);
+            glReadBuffer(GL_COLOR_ATTACHMENT0 + k);
+            glGetIntegerv(GL_READ_BUFFER, &mut v);
+        }
+        assert_eq!(err(), GL_NO_ERROR);
+        assert_eq!(v as GLenum, GL_COLOR_ATTACHMENT0 + k);
+    }
+}
+
+/* ---- attachment 1 alone: draw buffers {NONE, COLOR_ATTACHMENT1} -------- */
+
+/// A 4x framebuffer of two attachments with draw buffers
+/// {NONE, COLOR_ATTACHMENT1} (ES 3.0 needs draw buffer `i` to be
+/// COLOR_ATTACHMENTi or NONE) and the two-output program.
+fn attachment_1_alone() -> Fbo {
+    let src = framebuffer(4, &[GL_RGBA8; 2]).expect("4 samples are legal storage");
+    program(2);
+    // SAFETY: plain GL calls.
+    unsafe {
+        let b = [GL_NONE, GL_COLOR_ATTACHMENT1];
+        glDrawBuffers(2, b.as_ptr());
+    }
+    assert_eq!(err(), GL_NO_ERROR, "draw buffers {{NONE, COLOR_ATTACHMENT1}} are legal");
+    src
+}
+
+/// One triangle, flushed: the errors after glDrawArrays and after glFinish,
+/// and what was recorded.
+fn draw_raw() -> ([GLenum; 2], Seen) {
+    static TRI: [f32; 12] = [-1.0, -1.0, 0.0, 1.0, 3.0, -1.0, 0.0, 1.0, -1.0, 3.0, 0.0, 1.0];
+    seen(|s| *s = Seen::default());
+    // SAFETY: TRI is static and outlives the draw.
+    let e = unsafe {
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, TRI.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        let e = err();
+        glFinish();
+        [e, err()]
+    };
+    (e, seen(core::mem::take))
+}
+
+/// glClearBufferfv(GL_COLOR, 1, ..), flushed: the errors after the clear and
+/// after glFinish, and what was recorded.
+fn clear_1_raw() -> ([GLenum; 2], Seen) {
+    seen(|s| *s = Seen::default());
+    // SAFETY: plain GL calls; four floats in.
+    let e = unsafe {
+        glClearBufferfv(GL_COLOR, 1, [0.0f32, 1.0, 0.0, 1.0].as_ptr());
+        let e = err();
+        glFinish();
+        [e, err()]
+    };
+    (e, seen(core::mem::take))
+}
+
+/// Pin of today's refusal: the V3D refuses a 4x draw whose draw buffer 0 is
+/// GL_NONE (`draw_call` answers -EOPNOTSUPP and logs, once per process,
+/// `yakogl/v3d: draw refused: 4x multisampling with no colour target`); it surfaces as
+/// GL_INVALID_OPERATION and no job is built. Owner: src/v3d (plan #330);
+/// the expected result is `draw_into_attachment_1_alone_resolves`.
+#[test]
+fn draw_into_attachment_1_alone_is_refused() {
+    let _g = context();
+    let _src = attachment_1_alone();
+    let (e, s) = draw_raw();
+    /* the V3D logs its refusal line once per process: the first refused 4x
+     * draw or clear of the file carries it, so only the -95 is pinned here */
+    assert!(s.log.iter().any(|l| l.contains("not recorded (-95)")), "refused: {:?}", s.log);
+    assert!(e.contains(&GL_INVALID_OPERATION), "surfaces as GL_INVALID_OPERATION: {e:x?}");
+    let d = s.gl.iter().find(|d| d.draws).expect("the draw reached the back end");
+    assert_eq!((d.samples, d.rc), (4, -95), "{d:?}");
+    assert!(s.jobs.is_empty(), "no job: {:?}", s.jobs.len());
+}
+
+/// Pin of today's refusal: a 4x glClearBufferfv of draw buffer 1 alone is
+/// refused by the V3D as the draw is; GL_INVALID_OPERATION at the flush and no
+/// clear recorded. Owner: src/v3d (plan #330).
+#[test]
+fn clear_of_attachment_1_alone_is_refused() {
+    let _g = context();
+    let _src = attachment_1_alone();
+    let (e, s) = clear_1_raw();
+    assert!(e.contains(&GL_INVALID_OPERATION), "surfaces as GL_INVALID_OPERATION: {e:x?} {:?}", s.log);
+    assert!(s.gl.iter().any(|d| d.samples == 4 && d.rc == -95), "the V3D answered -EOPNOTSUPP: {:?}", s.gl);
+    assert!(s.clears.is_empty() && s.jobs.is_empty(), "nothing recorded: {:?}", s.log);
+}
+
+/// Expected result: a 4x draw into attachment 1 alone is accepted (a 4x job),
+/// and a resolve with glReadBuffer(COLOR_ATTACHMENT1) gives what the GPU
+/// stored for attachment 1.
+#[test]
+#[ignore = "src/v3d (plan #330): `yakogl/v3d: draw refused: 4x multisampling with no colour target` for draw buffers {NONE, COLOR_ATTACHMENT1}"]
+fn draw_into_attachment_1_alone_resolves() {
+    let _g = context();
+    let src = attachment_1_alone();
+    let (e, s) = draw_raw();
+    assert_eq!(e, [GL_NO_ERROR; 2], "{:?}", s.log);
+    let d = s.gl.iter().rev().find(|d| d.draws).cloned().expect("the draw reached the back end");
+    assert_eq!((d.samples, d.rc), (4, 0), "{:?}", s.log);
+    assert!(!s.jobs.is_empty(), "a 4x job");
+    /* the stand-in GPU: attachment 1's raster target holds its colour */
+    let t1 = *d.targets.last().expect("a colour target");
+    fill(t1.0, colour(1));
+    let dst = framebuffer(0, &[GL_RGBA8]).expect("a single-sample target");
+    assert_eq!(blit_from(src.fb, GL_COLOR_ATTACHMENT1, dst.fb), GL_NO_ERROR);
+    assert!(is_all(dst.fb, colour(1)), "attachment 1: {:?}", &pixels(dst.fb)[..8]);
 }
