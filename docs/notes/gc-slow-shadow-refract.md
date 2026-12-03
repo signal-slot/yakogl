@@ -687,3 +687,45 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
   (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
 - **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
   run: session A is not green, and the figures are not judged.
+
+## gc_tiled_chain on the host (W11, `8ba73f258`)
+
+`gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
+landed in `8ba73f258`. Its host counts are pinned in
+`tests/gc_scene_kicks_chain.rs`. Both of that file's columns, "chain off" and
+"chain on", already have `gc_tiled_rt` and `gc_tiled_sample` on
+(`tests/gc_scene_kicks_chain.rs:5-8`, `:30-35`), so its "chain off" column is
+not `gc_tiled_rt`'s off column. `Lag` counts, `Done` in brackets (kicks,
+waits outside the swap, waits in the swap):
+
+| scene | chain off and on, C5 off | chain off and on, C5 on | RS tile-in / copy back / other, draws, tiled shadow, early depth |
+|---|---|---|---|
+| shadow | 2, 0, 1 (`Done` 2, 0, 0) | the same | 0 / 0 / 3, 3, 1, 1 |
+| refract | 3, 2, 1 (`Done` 3, 0, 0) | 2, 0, 1 (`Done` 2, 0, 0) | 0 / 0 / 4, 12, 0, 0 |
+
+Lines: shadow `tests/gc_scene_kicks_chain.rs:102-104` (counts) and `:109-112` (the
+four columns); refract `:120-122` (counts) and `:127-130` (the four
+columns), C5 off at `:127` and `:129`, C5 on at `:128` and `:130`.
+
+Beside them, `tests/gc_scene_kicks_tiled.rs` pins `gc_tiled_rt` off and on:
+shadow off 2 kicks, 0 waits, 1 swap wait, stream 0 / 0 / 3, 3 draws, 0 tiled,
+0 early depth (`:273`); on the same with 1 tiled-shadow draw and 1 early-depth
+draw (`:274`); with `gc_tiled_sample` on the same as on (`:275`). Refract off,
+on and on with sample: 3 kicks, 2 waits outside the swap, 1 in it, stream
+0 / 0 / 4, 12 draws, 0 tiled, 0 early depth (`:297-299`). So the chain
+columns equal the `gc_tiled_rt`-on pins (shadow `:274`, refract `:298`)
+count for count; only C5 moves refract (to 2 kicks and no wait outside the
+swap, `tests/gc_scene_kicks_tiled.rs:300`).
+
+What the knob changes, in the test headers' words:
+
+- **shadow:** "the chain changes nothing (no chain of a shadowed texture); the
+  depth-only pass is tiled with early depth in every column"
+  (`tests/gc_scene_kicks_chain.rs:98-99`).
+- **refract:** "the chain changes nothing; only C5 does (3 kicks to 2)"
+  (`tests/gc_scene_kicks_chain.rs:117`); the file header says the same for
+  both scenes, "Shadow and refract do not move" (`:15`).
+
+The only scene the chain moves is terrain (its 2 RS copy backs go,
+`tests/gc_scene_kicks_chain.rs:12-15`, `:92-93`); see `gc-slow-terrain.md`.
+These are host counts; no X2 millisecond exists for the chain.
