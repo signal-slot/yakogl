@@ -1800,3 +1800,137 @@ Seven texts are at or above 100: `Arithmetic` 1,055, `ColourForm` 583, `ArithCon
 - The texmisc texts (`TexKind` 67, `TexVertex` 63, `FragCoordMediump` 37) are under the line and placed in 5h-v and 5h-f.
 - `host-rank.py`'s own 44 rows are the same 3,214 cases; its "first text" splits `ArithConstant`, `FsOperandForm`, `FsUniform`,
   `ControlFlow`, `Defect(...)` and `NegZeroShared` by truncation.
+
+## 24. Refusal texts ranked at `45cc999e7af1bb36664e57e8fadbc14f2193a4fb` after trains 5b, 5c, 5e, 5f, 5h-v and fsunires (HOST-ONLY)
+
+Plan #387 item `host-measure-7`. Section 23's method rerun at the integration tip `45cc999e7` (`45cc999e7af1`), which
+contains trains 5b (VP-VC1, AR-AR5/AR2, VL-V*), 5c (TC-TC*, FS-FR*, IR-R4), 5e (VR*, CT-2/3/5), 5f (CT-4, FM-K6/K7 h,
+PV*), 5h-v (TV1, TV1c) and fsunires (FR1-FR3, FR5-FR7). Train 5d is running, 5h-f, 5g, 5v, 5k and the `fsarx-refs` design are
+not merged. HOST-ONLY: compile and link outcomes of `deqp-gles2` against the Mali C pair on the Linux OSAL; the board
+status quoted is the NanoPC-T6's at `37305608`, never the host's. No compiler change, no board run. Sections 18-23 stay as they were.
+
+- Cases: the 10,597 of the slices `2026-11-15-t6-gles2-S{1..4}-37305608`; CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`
+  with `tools/cts/cts-yakogl-target.patch` (prepared by the script in `$CONNECTED_DEPS_DIR/VK-GL-CTS-host`).
+- Command (4 cores): `tools/mali/deqp-host-measure.sh --cts "$CONNECTED_DEPS_DIR/VK-GL-CTS-host" --out "$TMPDIR/m"
+  --jobs 3 --chunk 100`, then `python3 -I tools/mali/host-rank.py "$TMPDIR/m"` (exit 1: six texts at or above 100).
+- 106 processes exited 1 (dEQP's "not every case passed"); **none crashed** (no `c_NNN.crashed`).
+- **2,822 cases meet a compile or link refusal** (`summary.md`: "10597 cases asked, 10597 began on the host, 2822 with a
+  refusal on the host, 9770 not reproduced"; `host-rank.py`: 2,822 of the must-pass list, 7,775 without a host refusal, 0 left
+  out). The table below has the same 2,822 under 35 variants, vs 783 + fs 2,032 + link 7; board status Fail 2,456, NotSupported
+  366. Against 3,214 in section 23: **392 fewer**; against 3,573 in section 22: 751 fewer.
+- Variant per row: the leading words of `host_refusal` mapped to the `MaliError` variant as in section 23 (a mapping script
+  outside the tree; `host-rank.py`'s 42 rows are the same cases split by truncated text). `a cube map look-up through a
+  sampler array element ...` is `TexArrayElement`, a text section 23 did not list.
+
+### 24.1 Every refusal text produced, ranked
+
+`Sec. 23` is the same variant's count in section 23; `Δ23` is this count minus that. Owner names the train of
+`mali-lowering-schedule.md` 5.6 or a design item; "merged" means the train is in this tip, so a merged owner with cases left
+is a residue. 35 texts have cases; counts sum to 2,822.
+
+| # | Refusal text (`MaliError`) | vs / fs | Cases | Fail | NS | dEQP groups (top 3) | Sec. 23 | Δ23 | At the line | Owner (train) and status |
+|--:|---|---|--:|--:|--:|---|--:|--:|---|---|
+| 1 | `Arithmetic` | 308 / 644 | 952 | 833 | 119 | shaders.random 377, shaders.operator 209, shaders.indexing 111 | 1055 | -103 | **at or above** | fragment 644: **`fsarx-refs`** (design, ready, no step yet); vertex 308: 5b AR-AR5/AR2 merged, residue **none** (5v/5k lift cases into it) |
+| 2 | `ColourForm` | 0 / 627 | 627 | 621 | 6 | uniform_api.value 198, shaders.random 123, shaders.operator 114 | 583 | +44 | **at or above** | **5d** FC-R4, FC-R5, FC-R6, FC-F2C (running); +44 are cases lifted off other texts |
+| 3 | `ArithConstant` | 165 / 23 | 188 | 116 | 72 | shaders.indexing 106, shaders.random 52, shaders.invariance 14 | 202 | -14 | **at or above** | vertex 165: **5v** VP-VC2 and **5k** K-chain (VP-VC1 merged in 5b); fragment 23: **none** |
+| 4 | `FsOperandForm` | 0 / 179 | 179 | 179 | 0 | shaders.random 89, shaders.matrix 32, shaders.operator 29 | 176 | +3 | **at or above** | **5g** FO steps (after 5d; `fsopform-refs` merged) |
+| 5 | `FsUniform` | 0 / 152 | 152 | 151 | 1 | shaders.random 55, uniform_api.value 40, shaders.matrix 36 | 168 | -16 | **at or above** | fsunires merged (forecast 122, left -16): **none** for the residue |
+| 6 | `FusedMultiplyAdd` | 101 / 0 | 101 | 101 | 0 | shaders.operator 42, shaders.random 35, shaders.matrix 15 | 110 | -9 | **at or above** | **5k** K5, K9-K12, FM-K6 h/m, FM-K7 h/m (FM-K6/K7 h partly merged in 5f; `fmares2-refs` merged) |
+| 7 | `ControlFlow` | 20 / 57 | 77 | 62 | 15 | shaders.random 38, shaders.loops 14, fragment_ops.interaction 8 | 72 | +5 | under | 5e/5f merged; residue **none** |
+| 8 | `IntValue` | 57 / 17 | 74 | 74 | 0 | uniform_api.value 34, uniform_api.random 17, shaders.random 6 | 71 | +3 | under | 5c FS-FR merged; vertex 57 **none** |
+| 9 | `TexKind` | 0 / 67 | 67 | 67 | 0 | shaders.random 57, shaders.texture_functions 6, texture.mipmap 4 | 67 | +0 | under | 5h-f (after 5d) |
+| 10 | `LoopVertex` | 61 / 0 | 61 | 2 | 59 | shaders.loops 34, shaders.indexing 18, shaders.return 4 | 61 | +0 | under | **5v** V1a/V1b, V3, V5, V4, V6, V7 (5b did not change the count); VL-X in 5g |
+| 11 | `MixedPrecision` | 0 / 58 | 58 | 52 | 6 | shaders.operator 40, shaders.random 8, shaders.loops 6 | 59 | -1 | under | none (mixprec2 M2-2, M2-4; mixres MX3, MX5) |
+| 12 | `FragCoordMediump` | 0 / 37 | 37 | 37 | 0 | shaders.conversions 32, shaders.random 4, shaders.functions 1 | 37 | +0 | under | 5h-f |
+| 13 | `NegZeroShared` | 19 / 14 | 33 | 33 | 0 | shaders.random 33 | 33 | +0 | under | none (constres N3) |
+| 14 | `LoopMediump` | 0 / 32 | 32 | 0 | 32 | shaders.loops 24, shaders.indexing 4, shaders.struct 4 | 32 | +0 | under | none |
+| 15 | `FragmentTooLarge` | 0 / 29 | 29 | 29 | 0 | uniform_api.value 20, uniform_api.info_query 6, uniform_api.random 3 | 29 | +0 | under | none (newtext) |
+| 16 | `TexCoord` | 0 / 25 | 25 | 25 | 0 | shaders.random 23, shaders.discard 2 | 174 | -149 | under | 5c merged; residue **none** |
+| 17 | `LoopForm` | 0 / 21 | 21 | 0 | 21 | shaders.indexing 18, shaders.return 3 | 21 | +0 | under | none |
+| 18 | `AttributeNumbering` | 14 / 0 | 14 | 14 | 0 | shaders.random 14 | 13 | +1 | under | none (varydup) |
+| 19 | `VaryingDuplicate` | 13 / 0 | 13 | 1 | 12 | shaders.indexing 12, shaders.random 1 | 13 | +0 | under | none (varydup) |
+| 20 | `TexArrayElement` | 0 / 13 | 13 | 13 | 0 | uniform_api.value 9, uniform_api.info_query 3, uniform_api.random 1 | 0 | +13 | under | none (new text: the fragment shader of the 5h-v-lifted `TexVertex` cases) |
+| 21 | `Rebalance` | 8 / 2 | 10 | 10 | 0 | shaders.random 5, shaders.invariance 3, shaders.functions 2 | 10 | +0 | under | none (constres A8) |
+| 22 | `GuardMediump` | 0 / 10 | 10 | 0 | 10 | shaders.loops 10 | 10 | +0 | under | none |
+| 23 | `ConstantFold` | 1 / 7 | 8 | 8 | 0 | shaders.random 8 | 7 | +1 | under | none (constres CF-B/C/D) |
+| 24 | `UniformIndexed` | 4 / 3 | 7 | 0 | 7 | shaders.indexing 7 | 8 | -1 | under | none |
+| 25 | `link: varying offsets` | link 7 | 7 | 7 | 0 | shaders.random 7 | 8 | -1 | under | none (fcr4 touches the owner, 5d) |
+| 26 | `UboFallback` | 5 / 0 | 5 | 5 | 0 | light_amount.10omni 1, .12omni 1, .14omni 1 | 5 | +0 | under | none (newtext) |
+| 27 | `VaryingNotFromAttribute` | 5 / 0 | 5 | 2 | 3 | shaders.random 2, shaders.struct 2, shaders.indexing 1 | 8 | -3 | under | 5f PV merged; residue none |
+| 28 | `Defect(LaneCycle)` | 0 / 4 | 4 | 4 | 0 | shaders.matrix 4 | 4 | +0 | under | none |
+| 29 | `DiscardForm` | 0 / 3 | 3 | 0 | 3 | shaders.discard 3 | 18 | -15 | under | 5e CT-2 merged |
+| 30 | `TexLanes` | 0 / 3 | 3 | 3 | 0 | shaders.random 2, shaders.struct 1 | 3 | +0 | under | none |
+| 31 | `Defect(IrIndex)` | 0 / 2 | 2 | 2 | 0 | shaders.discard 2 | 2 | +0 | under | 5g IR-X |
+| 32 | `PrecisionUnknown` | 1 / 1 | 2 | 2 | 0 | shaders.random 2 | 2 | +0 | under | none |
+| 33 | `Fp16Inexact` | 0 / 1 | 1 | 1 | 0 | shaders.matrix 1 | 1 | +0 | under | none |
+| 34 | `AlgebraicForm` | 1 / 0 | 1 | 1 | 0 | shaders.random 1 | 1 | +0 | under | none (constres K8) |
+| 35 | `TexHighp` | 0 / 1 | 1 | 1 | 0 | state_query.shader 1 | 1 | +0 | under | none |
+| 36 | `FsVaryingLoad` | 0 / 0 | 0 | 0 | 0 | | 85 | -85 | under | gone (5e) |
+| 37 | `TexVertex` | 0 / 0 | 0 | 0 | 0 | | 63 | -63 | under | gone (5h-v) |
+| 38 | `TooManyValues` | 0 / 0 | 0 | 0 | 0 | | 2 | -2 | under | gone |
+| | **Total** | 783 / 2032 + link 7 | 2822 | 2456 | 366 | | 3214 | -392 | | |
+
+### 24.2 Texts at or above 100 and who owns them
+
+Six texts are at or above 100: `Arithmetic` 952, `ColourForm` 627, `ArithConstant` 188, `FsOperandForm` 179, `FsUniform` 152
+and `FusedMultiplyAdd` 101. Together 2,199 of the 2,822 cases. Section 23 had seven: `TexCoord` (174 to 25) fell under the
+line (5c). This is what acceptance criterion c2 still needs.
+
+| Text | Cases | Owner | Gap |
+|---|--:|---|---|
+| `Arithmetic` | 952 | fragment 644 (`fsarx-refs`, a design item: no step, no train); vertex 308 | the fragment 644 and the vertex 308 have **no train step**. Of the vertex 308, 119 are board family `intval` (the IVS-lifted cases) |
+| `ColourForm` | 627 | **5d** (running) | owned; 5d's forecast is FC-F2C 428, FC-R4 57, FC-R5 17, FC-R6 25 = 527, so even complete 5d leaves 100 or more unless the lifted cases fall |
+| `ArithConstant` | 188 | vertex 165: **5v** VP-VC2 / **5k**; fragment 23: none | vertex cases are `shaders.indexing` 106 (vscprod idx_*); fragment 23 unowned (below the line by themselves) |
+| `FsOperandForm` | 179 | **5g** (after 5d) | owned but blocked behind 5d |
+| `FsUniform` | 152 | **none** | fsunires is merged and the text kept 152 against a forecast of 122 left; no step is planned for the residue |
+| `FusedMultiplyAdd` | 101 | **5k** | owned; 5k's K5 and K9-K12 are not merged |
+
+**Texts at or above 100 with no owner: `Arithmetic` (952; no step), `FsUniform` (152; none after fsunires).** `ColourForm`,
+`FsOperandForm` and `FusedMultiplyAdd` have a train that is not merged; `ArithConstant`'s vertex 165 has 5v/5k.
+
+### 24.3 What moved since section 23
+
+- Net 3,214 to 2,822 (-392). Fell: `TexCoord` -149 (5c), `Arithmetic` -103 (fragment 645 to 644, vertex 410 to 308),
+  `FsVaryingLoad` -85 (5e), `TexVertex` -63 (5h-v), `DiscardForm` -15, `FsUniform` -16, `ArithConstant` -14, `FusedMultiplyAdd` -9,
+  `VaryingNotFromAttribute` -3, `TooManyValues` -2, two -1. Rose: `ColourForm` +44, `TexArrayElement` +13 (new), `ControlFlow` +5,
+  `IntValue` +3, `FsOperandForm` +3, `AttributeNumbering` +1, `ConstantFold` +1. The rises are lifted cases meeting a later text.
+- Trains against forecast: 5c's targets (`TexCoord` -149, `FsVaryingLoad` -85) and 5h-v's `TexVertex` (-63, forecast 61) fell
+  as forecast. 5b's vertex walk took vertex `Arithmetic` -102 and `ArithConstant` -14 against a forecast of 327; fsunires took
+  `FsUniform` -16 against a forecast of 122. 5f's `FusedMultiplyAdd` fell -9 against 43. The forecasts are upper bounds and a
+  lifted case meets its next text (`ColourForm` +44, `TexArrayElement` +13, `ControlFlow` +5).
+- `LoopVertex` stayed at 61 although 5b lists VL-V1a..V7 (the count is of cases whose first refusal is that text, and the steps
+  5b merged did not remove it; 5v carries V1a/V1b, V3, V5, V4, V6, V7 again).
+- No case-level before/after exists (section 23's measure directory is not kept).
+- Against section 18's tip (`9ac31f30`, 6,196): 2,822, i.e. 3,374 fewer.
+
+### 24.4 For the planner: proposed steps for the unowned texts at 100 or more
+
+**`Arithmetic`, fragment 644 (the largest block, `fsarx-refs` is its design item).** By board family it is `367:ARITH` 346,
+`intval` 72, `varylink` 69, `constop` 52, `367:CONST_FOLD` 37, `loops` 26, `367:FRAGCOLOR_LANE` 22; by dEQP group
+`swizzles.vector_swizzles` 93, `random.exponential.fragment` 72, `random.trigonometric.fragment` 72, `random.all_features.fragment` 66,
+`indexing.vector_subscript` 42, `indexing.tmp_array` 32, `operator.selection` 28, `conversions.vector_combine` 26. Steps:
+1. `fsarx-refs`: group the 644 by refusing site (`arith-sites` method) into steps with shapes, Mesa references and a forecast each; the
+   order: the groups by size, exponential/trigonometric (144) with the fp32 kernels of `mali-arith-lowering.md` A1b first, the
+   vector swizzle cases (93) second.
+2. One train on `nir_fs.rs` after 5d (and 5g unless it is shown not to overlap), a commit per step.
+3. Host re-measure after the train (`host-measure-8`); the line falls only if steps cover 545 of the 644.
+
+**`Arithmetic`, vertex 308 (no owner).** 119 are `intval` (IVS-lifted), 96 `367:ARITH`, 34 `constop`, 34 `367:CONST_FOLD`.
+Steps: (1) measure the first refusal site of the 308 per case (`arith-sites` method, vertex walk in `nir.rs`); (2) steps
+only for sites shared by 20 or more cases; (3) place them in 5v or a following `nir.rs` train (nir.rs serialises 5v and 5k).
+5v's VC2 and 5k's folds will move some of the vertex `ArithConstant` cases into this text again.
+
+**`FsUniform` 152 (no owner).** By shape: `fs_struct_uniform` 59 (intval 29, unitype 19 ...), `fs_mat_uniform` 36, `fs_other` 34,
+`fs_int_uniform` 23. `mali-fsunires-lowering.md` section 6 names FR4 (34 cases, `nir_fs.rs:12375`, halves of two column
+words of a mat2/mat3/mat4) as not in fsunires' train and "with or after opform O1/O2". Steps:
+1. Re-probe the 152 sites at this tip (the note's 112-case residue forecast is exceeded by 40) per case, naming shapes beyond
+   FR4: struct member uniforms (59) and `fs_int_uniform` (23) first.
+2. Plan FR4 with `fsopform-refs`' FO steps in 5g (same pair-graph regrouping, same file), after 5d.
+3. A `fsunires2` design item for the rest (struct uniforms, int uniforms) with references, then a train after 5g.
+
+### 24.5 Other notes
+
+- Owners are of the plan's state at this tip; 5d, 5h-f, 5v, 5k, 5g and `fsarx-refs` are not merged. `host-rank.py`
+  exit 1 (six texts at or above 100) as expected.
+- Items still **over 100 once every named train is merged** are not computable from this measure; expect `ColourForm`
+  (owner 5d, forecast 527 of 627) to stay near the line and `Arithmetic` to stay above it.
