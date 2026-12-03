@@ -10129,6 +10129,9 @@ fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3], 
     let leaf = |v: Val| varying(v) || uniform(v) || matches!(v, Val::Const(_));
     let pair = dir[..2].iter().all(|&v| f.alu_of(v).is_some() && tree(f, v, false, &leaf))
         && (matches!(dir[2], Val::Const(_)) || uniform(dir[2]));
+    /* the difference of two vec3 varyings ([`cube_difference`]), at the
+     * implicit level */
+    let difference = implicit && cube_difference(f, m, dir);
     /* dEQP's cube faces ([`cube_face`]) */
     let face = cube_face(f, dir).is_some();
     /* three constants. Mesa folds nothing of the cube rows; they take the
@@ -10140,7 +10143,43 @@ fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3], 
      * level only: with a bias no reference draws it. A uniform's lane
      * among them has no reference (Mesa would widen its fp16 half) */
     let words = implicit && dir.iter().all(|&v| matches!(v, Val::Const(_)));
-    raw || pair || words || face
+    raw || pair || words || face || difference
+}
+
+/// A mediump cube direction that is `a - b` of two `vec3` varyings, the
+/// shader's only two, lane for lane (deqp_fmaloc_tc_cube_rnd_sub,
+/// `shaders.random.texture.fragment`'s `textureCube(a, c - b)`). Mesa
+/// 26.2.1 narrows the two loads' lanes as pairs, re-pairs `b`'s x and y
+/// across the loads (`MKVEC.v2i16 r3, r1.h1, r2.h0`), subtracts x and y as
+/// one pair (`FADD.v2f16 r0, r0^, r3^.neg`) and z alone (`FADD.v2f16 r1,
+/// r1^.h00, r2^.neg.h11`), then widens each lane: [`vectorise`]'s pair and
+/// [`lane_tree`]'s lane, byte-equal (plan #387 mali-train-5c, step TC-TC4).
+/// The re-paired lanes under the negation are a production no other
+/// reference draws (`Mk` at `NegSrc`), admitted for this direction alone
+/// ([`select`]). Sums, other widths and a third varying have no reference.
+fn cube_difference(f: &Fs<'_>, m: &Module<'_>, dir: [Val; 3]) -> bool {
+    let vec3s = m.inputs.iter().filter(|d| d.kind == IoKind::Varying);
+    vec3s.clone().count() == 2
+        && vec3s.clone().all(|d| d.components == 3 && is_float_varying(d.gl_type))
+        && cube_difference_lanes(f, dir)
+}
+
+/// The lanes of [`cube_difference`]: lane `i` is `a.i - b.i` of two
+/// varyings `a` and `b`, the same two in the three lanes.
+fn cube_difference_lanes(f: &Fs<'_>, dir: [Val; 3]) -> bool {
+    let lane = |i: usize| {
+        let (Alu::Fadd, s) = f.alu_of(dir[i])? else { return None };
+        let (Alu::Fneg, t) = f.alu_of(s[1])? else { return None };
+        if f.alu_of(s[0]).is_some() || f.alu_of(t[0]).is_some() {
+            return None;
+        }
+        let ((a, ca), (b, cb)) = (f.input_lane(s[0])?, f.input_lane(t[0])?);
+        (ca as usize == i && cb as usize == i && a != b && (a.max(b) as usize) < MAX_VARYINGS).then_some((a, b))
+    };
+    match (lane(0), lane(1), lane(2)) {
+        (Some(x), Some(y), Some(z)) => x == y && y == z,
+        _ => false,
+    }
 }
 
 /// The two computed lanes of a cube face ([`cube_face`]) in the direction's
@@ -16009,10 +16048,20 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                      * 0.25`: Mesa's FMA reads -3.0 as a FAU word,
                      * ours its negation, fstex_cubeno_operandform_fmanegk) */
                     pr.note(xy, Place::Output, &mut f.prods);
-                    if f.prods & !ADMITTED != 0 {
+                    /* the difference of two vec3 varyings
+                     * ([`cube_difference`], which the walk admitted): the
+                     * re-paired lanes under the negation, and z a lane
+                     * alone ([`lane_tree`]) */
+                    let difference = cube_difference_lanes(f, nd.src);
+                    let admitted = if difference { ADMITTED | prod(Form::Mk, Place::NegSrc) } else { ADMITTED };
+                    if f.prods & !admitted != 0 {
                         return Err(MaliError::FsOperandForm);
                     }
-                    let z = cube_lane(f, &mut pr, nd.src[2], ubo)?;
+                    let z = if difference {
+                        CubeLane::Node(lane_tree(f, &mut pr, nd.src[2], 0, ubo)?, Swz::H00)
+                    } else {
+                        cube_lane(f, &mut pr, nd.src[2], ubo)?
+                    };
                     Some(CubeDir::Pair(xy, z))
                 }
             }
