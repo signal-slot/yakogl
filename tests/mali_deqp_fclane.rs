@@ -38,6 +38,10 @@ const LOWERED: &[&str] = &[
      * array's elements, one compare of one `fmax` tree (nir_fs.rs
      * `Fs::chain_product`, docs/notes/mali-fcf2c-lowering.md 10) */
     "bcast_compare_array",
+    /* Plan #387 mali-train-5d, step F2C-5: dEQP's `multiple_basic` check,
+     * a float, an ivec3, a mat3 and a bvec2 compare in one product
+     * (nir_fs.rs `Fs::mix_product`). */
+    "bcast_compare_float",
     "mat_cols_sum",
     "mat_elem_pairs",
     "mat_vec_lanes",
@@ -67,7 +71,6 @@ const ARITHMETIC: &str = "Valhall: arithmetic other than +, -, * and a dot or ma
 /// lowered and whose lane operation is another family's has that family's
 /// text, as the note's section 5 says).
 const REFUSED: &[(&str, &str)] = &[
-    ("bcast_compare_float", COLOUR_FORM),
     ("bcast_const", COLOUR_FORM),
     ("mat4_swz_sum", ARITH_CONSTANT),
     ("op_pair_other", COLOUR_FORM),
@@ -87,7 +90,6 @@ fn bcast_compare_bool() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn bcast_compare_float() {
     mali_ref::assert_matches("deqp_fclane_bcast_compare_float");
 }

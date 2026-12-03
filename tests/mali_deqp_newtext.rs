@@ -80,7 +80,10 @@ macro_rules! link {
 const REFUSED: &[(&str, &str)] = &[
     ("fp16_sub_highp_mat3", TEXT_FP16),
     ("ftl_nested_initial", TEXT_FTL),
-    ("ftl_random20", TEXT_FTL),
+    /* a product of mixed masks in no measured arrangement (plan #387
+     * mali-train-5d, F2C-5's nir_fs.rs `Fs::mix_measured`), refused before
+     * the pair graph is filled (it was `TEXT_FTL`) */
+    ("ftl_random20", TEXT_COLOUR),
     /* its fragment shader is FragmentTooLarge again on main 9e57f08c
      * (before this lowering too); the IntValue of the relinked vertex
      * shader is behind it */
@@ -104,6 +107,8 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
+const TEXT_COLOUR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";

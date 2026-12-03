@@ -43,6 +43,13 @@ const LOWERED: &[&str] = &[
      * (`Fs::cmp_product`'s chain one level up), and the chain over the
      * array's elements; the elements compared with 0.0 only. */
     "arr_mat4_initial_fs",
+    /* Plan #387 mali-train-5d, step F2C-5: a product whose masks are
+     * 16-bit compares and 32-bit booleans both, one mask in the pairing
+     * Mesa's rules leave (nir_fs.rs `Fs::mix_product`), an `ivec ==
+     * ivec(0)` as `umax` (`Fs::mask_op`); the arrangements of
+     * `Fs::mix_measured` only. */
+    "multi_basic_fs",
+    "random_42",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -51,10 +58,8 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("const_math_int_fs", TEXT_LANE),
-    ("multi_basic_fs", TEXT_LANE),
     ("nested_float_vec4_fs", TEXT_LANE),
     ("random_19", TEXT_LANE),
-    ("random_42", TEXT_LANE),
     ("random_47", TEXT_LANE),
     ("random_50", TEXT_LANE),
     ("random_89", TEXT_LANE),
@@ -119,7 +124,6 @@ fn const_math_int_fs() {
 
 /// F2C-5: uniform_api.value.assigned.by_pointer.render.multiple_basic.fragment: float, int and bool uniforms: `ICMP_OR`/`ICMP_AND.u32`, `CSEL.u32.gt`, `FCMP_OR.v2f16.lt.m1` widened by `S16_TO_S32`, `LSHIFT_AND.i32`, `MUX.v2i16`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn multi_basic_fs() {
     mali_ref::assert_matches("deqp_fcf2c_multi_basic_fs");
 }
@@ -140,7 +144,6 @@ fn random_19() {
 
 /// F2C-5: uniform_api.random.42: `ivec2`/`ivec3` equalities to zero (`CSEL.u32.gt` maxima, `ICMP_OR.u32.eq.m1`) and a `mat4` element chain.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn random_42() {
     mali_ref::assert_matches("deqp_fcf2c_random_42");
 }
