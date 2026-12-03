@@ -1959,8 +1959,9 @@ struct Backend {
     /// `pvr_backend_surface_swapped`, whatever the option above says): its
     /// kick is the frame's last, so it keeps no samples ([`MsStore`]).
     frame_swapped: bool,
-    /// The samples of a multisampled target across a split ([`MsStore`]).
-    ms: MsStore,
+    /// The samples of the multisampled targets across a split, one store a
+    /// target ([`MsStores`]).
+    ms: MsStores,
     /// Load/clear quads recorded ahead of the app's draws.
     frame_quads: u32,
     /// Tile buffers this frame's fragment shaders spilled outputs into: the
@@ -4416,8 +4417,10 @@ pub extern "C" fn pvr_backend_shutdown() {
         *s = DsBuf::ZERO;
     }
     b.ds_stage.clear();
-    osal::gpu_free(&mut b.ms.mem);
-    b.ms = MsStore::ZERO;
+    for s in b.ms.slot.iter_mut() {
+        osal::gpu_free(&mut s.mem);
+    }
+    b.ms = MsStores::ZERO;
     for m in b.pr.mems() {
         if !m.impl_.is_null() {
             osal::gpu_free(m);
@@ -4924,8 +4927,8 @@ fn record_frame_quad(
      * multisampled image ([`MsStore`]; the descriptor's `smpcnt` is set
      * where it is built, `build_desc_block`), read by the same program at
      * the full sample rate (`loads_samples`), each instance its own sample. */
-    if load_color && b.ms.holds(d) {
-        ld.textures[0].base_gpu = b.ms.mem.gpu;
+    if let Some(s) = b.ms.holding(d).filter(|_| load_color) {
+        ld.textures[0].base_gpu = b.ms.slot[s].mem.gpu;
     }
     /* a list that starts past draw buffer 0 ([`frame_out_base`]): the load
      * writes the register attachment 0 is emitted from (8-bit only,
@@ -6049,9 +6052,16 @@ fn ds_bytes(w: u32, h: u32, samples: u32) -> Option<usize> {
 /// full sample rate ([`fs_sample_rate`]), so each instance reads and writes
 /// its own sample. A kick that stores no samples (a swap's, a 1x frame's)
 /// into the store's target leaves it stale (`valid` false), and the next
-/// frame reloads the resolved colour as before. There is one store, the
-/// most recent such kick's: ES 2.0's one multisampled target is the window
-/// surface, and a second 4x target's split takes the store for itself.
+/// frame reloads the resolved colour as before.
+///
+/// ES 3.0's 4x framebuffer objects (`msaa-fbo`) make several multisampled
+/// targets: an application drawing by turns into two 4x framebuffers, or a
+/// 4x framebuffer and the 4x window, splits each target's frame at every
+/// switch. So there is a store per target, up to [`MS_STORES`] of them
+/// ([`MsStores`]), each keyed by its target (colour address, extent, row
+/// pitch, format, samples); a target beyond them takes the store of the
+/// one stored least recently, whose next frame then reloads its resolved
+/// colour (as when there is no room for a store at all).
 ///
 /// Unmeasured on the board (#1289): that
 /// the PBE's unresolved layout is the TPU's `smpcnt` layout over the same
@@ -6060,6 +6070,9 @@ fn ds_bytes(w: u32, h: u32, samples: u32) -> Option<usize> {
 #[derive(Clone, Copy)]
 struct MsStore {
     mem: OsalGpuMem,
+    /// [`MsStores::clock`] when a kick last stored the target's samples
+    /// here: the slot of the least of them is the one a new target takes.
+    used: u32,
     /// The target the store holds the samples of: its colour address,
     /// extent, row pitch, format and sample count.
     target_gpu: u64,
@@ -6084,37 +6097,150 @@ fn ms_bytes(h: u32, pitch: u32, format: u8, samples: u32) -> Option<usize> {
         .checked_mul(samples as usize)
 }
 
-/// The sample store, allocated or resized for the open frame's target:
-/// `false` (once named in the log) when the pool has no room for it, and the
-/// frame then stores its resolved colour only, as before.
-fn ms_store_ready(b: &mut Backend) -> bool {
-    let (w, h, pitch, format, samples) = (b.target_w, b.target_h, b.target_pitch, b.target_format, b.samples);
-    let Some(bytes) = ms_bytes(h, pitch, format, samples) else { return false };
+/// Sample stores at most: the multisampled targets whose samples are kept
+/// across kicks at once ([`MsStores`]). Four, as an application's (or
+/// dEQP's) alternation between a few 4x targets and the 4x window needs,
+/// without holding a 4x image's memory for every 4x renderbuffer drawn.
+const MS_STORES: usize = 4;
+
+/// The sample stores ([`MsStore`]), one a multisampled target, at most
+/// [`MS_STORES`], the least recently stored one taken for a new target.
+#[derive(Clone, Copy)]
+struct MsStores {
+    slot: [MsStore; MS_STORES],
+    /// Counts the kicks that stored samples: [`MsStore::used`].
+    clock: u32,
+}
+
+/// The sample store for the open frame's target, allocated or resized: its
+/// slot, or `None` (once named in the log) when the pool has no room for
+/// it, and the frame then stores its resolved colour only, as before.
+///
+/// The target's own slot when it has one (same key, or the same address
+/// with another extent, format or count: the renderbuffer specified again);
+/// else an empty slot or one that holds nothing any more (a swapped window
+/// buffer's), the least recently stored first; else the slot stored least
+/// recently, whose target loses its samples (its next frame reloads the
+/// resolved colour). A slot
+/// taken for another key holds nothing until this frame's kick settles.
+fn ms_store_ready(b: &mut Backend) -> Option<usize> {
+    let t = MsStoreTarget {
+        gpu: b.target_gpu,
+        w: b.target_w,
+        h: b.target_h,
+        pitch: b.target_pitch,
+        format: b.target_format,
+        samples: b.samples,
+    };
+    let bytes = ms_bytes(t.h, t.pitch, t.format, t.samples)?;
     let ms = &mut b.ms;
-    if !ms.mem.impl_.is_null() && ms.mem.size >= bytes {
-        return true;
+    let i = ms
+        .slot
+        .iter()
+        .position(|s| s.keyed(&t))
+        .or_else(|| ms.slot.iter().position(|s| s.target_gpu == t.gpu))
+        .unwrap_or_else(|| (0..MS_STORES).min_by_key(|&i| (ms.slot[i].valid, ms.slot[i].used)).unwrap_or(0));
+    let s = &mut ms.slot[i];
+    if !s.keyed(&t) {
+        /* another target's (or none's): it holds nothing for this one, and
+         * the target it held loses its samples */
+        s.valid = false;
+        (s.target_gpu, s.w, s.h, s.pitch, s.format, s.samples) = (t.gpu, t.w, t.h, t.pitch, t.format, t.samples);
+    }
+    if !s.mem.impl_.is_null() && s.mem.size >= bytes {
+        return Some(i);
     }
     /* too small for this target: the old store goes back (the OSAL holds it
      * until the kicks that may still read it have completed) */
-    osal::gpu_free(&mut ms.mem);
-    *ms = MsStore::ZERO;
-    if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut ms.mem) != 0 {
-        ms.mem = OsalGpuMem::ZERO;
+    osal::gpu_free(&mut s.mem);
+    *s = MsStore::ZERO;
+    if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+        s.mem = OsalGpuMem::ZERO;
         glog_once!(
             "pvr_backend: no sample store for the {}x{} {}x target ({} bytes): a split frame reloads its resolved colour",
-            w,
-            h,
-            samples,
+            t.w,
+            t.h,
+            t.samples,
             bytes
         );
-        return false;
+        return None;
     }
-    true
+    Some(i)
+}
+
+impl MsStores {
+    const ZERO: MsStores = MsStores { slot: [MsStore::ZERO; MS_STORES], clock: 0 };
+
+    /// The slot holding every sample of the target draw `d` renders into,
+    /// as the frame `d` opens would render it.
+    fn holding(&self, d: &GlesDraw) -> Option<usize> {
+        self.slot.iter().position(|s| s.holds(d))
+    }
+
+    /// The store whose memory is at `gpu`: a draw binding that address reads
+    /// a target's samples. Nothing else binds a store's address.
+    fn at(&self, gpu: u64) -> Option<&MsStore> {
+        self.slot.iter().find(|s| !s.mem.impl_.is_null() && s.mem.gpu == gpu)
+    }
+
+    /// After a kick into target `t` was submitted: it stored every sample
+    /// in slot `stored` (from [`ms_store_ready`]), or it wrote the target
+    /// without them, and no slot holds that target's samples any more. The
+    /// other targets' slots stay as they are.
+    fn settle(&mut self, t: MsStoreTarget, stored: Option<usize>) {
+        match stored {
+            Some(i) => {
+                self.clock = self.clock.wrapping_add(1);
+                let s = &mut self.slot[i];
+                (s.target_gpu, s.w, s.h, s.pitch) = (t.gpu, t.w, t.h, t.pitch);
+                (s.format, s.samples, s.valid, s.used) = (t.format, t.samples, true, self.clock);
+            }
+            None => {
+                for s in self.slot.iter_mut().filter(|s| s.target_gpu == t.gpu) {
+                    s.valid = false;
+                }
+            }
+        }
+    }
+
+    /// The storage `[base_gpu, end)` is going back to the pool: the slots
+    /// of a target there hold nothing more. Their memory goes back too (the
+    /// OSAL holds it until the kicks that may still read it have completed),
+    /// except while `open` (the open frame's target, whose recorded load
+    /// may bind it) is in the range: that slot only stops counting, and its
+    /// memory is the next target's.
+    fn release(&mut self, base_gpu: u64, end: u64, open: Option<u64>) {
+        let inside = |g: u64| (base_gpu..end).contains(&g);
+        for s in self.slot.iter_mut().filter(|s| s.target_gpu != 0 && inside(s.target_gpu)) {
+            if open.is_some_and(inside) {
+                s.valid = false;
+            } else {
+                osal::gpu_free(&mut s.mem);
+                *s = MsStore::ZERO;
+            }
+        }
+    }
 }
 
 impl MsStore {
-    const ZERO: MsStore =
-        MsStore { mem: OsalGpuMem::ZERO, target_gpu: 0, w: 0, h: 0, pitch: 0, format: 0, samples: 0, valid: false };
+    const ZERO: MsStore = MsStore {
+        mem: OsalGpuMem::ZERO,
+        used: 0,
+        target_gpu: 0,
+        w: 0,
+        h: 0,
+        pitch: 0,
+        format: 0,
+        samples: 0,
+        valid: false,
+    };
+
+    /// Is the store keyed by target `t` (whatever it holds)?
+    fn keyed(&self, t: &MsStoreTarget) -> bool {
+        self.target_gpu == t.gpu
+            && (self.w, self.h, self.pitch) == (t.w, t.h, t.pitch)
+            && (self.format, self.samples) == (t.format, t.samples)
+    }
 
     /// Does the store hold every sample of the target draw `d` renders
     /// into, as the frame `d` opens would render it?
@@ -6126,20 +6252,9 @@ impl MsStore {
             && self.format == d.target_format
             && self.samples == frame_samples(d.samples)
     }
-
-    /// After a kick into target `t` was submitted: it stored every sample
-    /// here (`stored`), or it wrote the target without them.
-    fn settle(&mut self, t: MsStoreTarget, stored: bool) {
-        if stored {
-            (self.target_gpu, self.w, self.h, self.pitch) = (t.gpu, t.w, t.h, t.pitch);
-            (self.format, self.samples, self.valid) = (t.format, t.samples, true);
-        } else if self.valid && self.target_gpu == t.gpu {
-            self.valid = false;
-        }
-    }
 }
 
-/// The open frame's target, as [`MsStore::settle`] records it.
+/// The open frame's target, as [`MsStores::settle`] records it.
 struct MsStoreTarget {
     gpu: u64,
     w: u32,
@@ -6153,7 +6268,7 @@ struct MsStoreTarget {
 /// binds the store's address. Such a draw runs at the full sample rate,
 /// whatever its program.
 fn loads_samples(b: &Backend, d: &GlesDraw) -> bool {
-    !b.ms.mem.impl_.is_null() && d.num_textures == 1 && d.textures[0].base_gpu == b.ms.mem.gpu
+    d.num_textures == 1 && b.ms.at(d.textures[0].base_gpu).is_some()
 }
 
 /// Mark descriptor `w`'s image as one of `samples` samples a texel:
@@ -9288,8 +9403,8 @@ fn build_desc_block(
 
         build_tex_desc(&mut desc[i * DESC..(i + 1) * DESC], bound, &mut b.warned_tex_addr);
         /* the sample store ([`MsStore`]): the target's multisampled image */
-        if t.is_some_and(|t| !b.ms.mem.impl_.is_null() && t.base_gpu == b.ms.mem.gpu) {
-            tex_desc_set_samples(&mut desc[i * DESC..(i + 1) * DESC], b.ms.samples);
+        if let Some(s) = t.and_then(|t| b.ms.at(t.base_gpu)) {
+            tex_desc_set_samples(&mut desc[i * DESC..(i + 1) * DESC], s.samples);
         }
     }
     let rc = arena_put_words(&mut b.gen, &desc[..ns * DESC], 32, None, Some(gpu));
@@ -10790,8 +10905,9 @@ fn flush(p: &mut Pvr) -> i32 {
     /* the emitted attachments that come back from tile buffers, the k-th of
      * them from tile buffer k (0 unless `tb_emit`) */
     let mut tb_emits = 0u32;
-    /* this kick stores every sample of its target too ([`MsStore`]) */
-    let store_samples;
+    /* this kick stores every sample of its target too, in this slot of the
+     * sample stores ([`MsStores`]) */
+    let store_slot;
     {
         let mut col = [0u32; CLEAR_ATTACH_DWORDS as usize];
         let mut ed = [0u32; 3 * PVR_BACKEND_MAX_RT as usize + 2];
@@ -10916,15 +11032,14 @@ fn flush(p: &mut Pvr) -> i32 {
          * registers (source_pos 0), mrt_index 1, through the two-emit
          * end-of-tile program. Not with several attachments or a tile
          * buffer (ES 2.0 has neither at 4x), and not for a z-only frame. */
-        store_samples = b.samples > 1
-            && nrt == 1
-            && b.num_targets <= 1
-            && !tb_emit
-            && b.target_gpu != 0
-            && !b.frame_swapped
-            && ms_store_ready(b);
-        if store_samples {
-            emit[2..4].copy_from_slice(&pbe_emit_words(b.ms.mem.gpu, b.target_format, 0, 1));
+        store_slot =
+            if b.samples > 1 && nrt == 1 && b.num_targets <= 1 && !tb_emit && b.target_gpu != 0 && !b.frame_swapped {
+                ms_store_ready(b)
+            } else {
+                None
+            };
+        if let Some(s) = store_slot {
+            emit[2..4].copy_from_slice(&pbe_emit_words(b.ms.slot[s].mem.gpu, b.target_format, 0, 1));
             nrt = 2;
         }
         if nrt > 1 && b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.mrt_log_left != 0 {
@@ -11120,7 +11235,7 @@ fn flush(p: &mut Pvr) -> i32 {
         /* the sample store's emit (state 1): the target's words again with
          * `downscale` off, so every sample of the tile goes out, linear over
          * the target's own row pitch ([`MsStore`]) */
-        if store_samples && rt == 1 {
+        if store_slot.is_some() && rt == 1 {
             let [w0, w1] = pbe_reg_words(
                 b.target_format,
                 b.target_alpha_bits == 0,
@@ -11227,7 +11342,7 @@ fn flush(p: &mut Pvr) -> i32 {
      * chain level. */
     if b.opt(PVR_BACKEND_OPT_PARTIAL_RENDER) != 0
         && b.target_gpu != 0
-        && (nrt == 1 || store_samples && nrt == 2)
+        && (nrt == 1 || store_slot.is_some() && nrt == 2)
         && !tb_emit
         && b.frame_clip == (0, 0)
     {
@@ -11338,7 +11453,7 @@ fn flush(p: &mut Pvr) -> i32 {
             nrt,
             b.ndraws,
             b.frame_quads,
-            match (b.frame_ds.buf().is_some(), store_samples) {
+            match (b.frame_ds.buf().is_some(), store_slot.is_some()) {
                 (true, true) => ", ds, samples",
                 (true, false) => ", ds",
                 (false, true) => ", samples",
@@ -11356,7 +11471,7 @@ fn flush(p: &mut Pvr) -> i32 {
         format: b.target_format,
         samples: b.samples,
     };
-    b.ms.settle(target, store_samples);
+    b.ms.settle(target, store_slot);
     ds_settle(b);
     if b.swap_drops_zs {
         /* the swap dropped it (pvr_backend_surface_swapped): this kick
@@ -11418,10 +11533,11 @@ pub extern "C" fn pvr_backend_surface_swapped(surface_gpu: u64) {
 /// `YakoglBackend::texture_released`: the GL core is about to free the
 /// storage `[base_gpu, + bytes)` of a texture or renderbuffer. The one thing
 /// this backend keeps for such storage is the sample store of a 4x target
-/// ([`MsStore`], keyed by the target's address): a 4x renderbuffer deleted or
+/// ([`MsStores`], keyed by the target's address): a 4x renderbuffer deleted or
 /// specified again can come back at the same address and size, and its next
-/// frame must not load the samples of the old one. The store's memory stays
-/// (the next 4x target reuses it); only its contents stop counting.
+/// frame must not load the samples of the old one. The store's memory goes
+/// back with it ([`MsStores::release`]; kept for the next 4x target while
+/// the open frame draws into the storage).
 #[no_mangle]
 pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     // SAFETY: single-threaded by contract; taken once per entry point.
@@ -11429,10 +11545,8 @@ pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     if !b.inited {
         return;
     }
-    let end = base_gpu.saturating_add(bytes);
-    if b.ms.valid && (base_gpu..end).contains(&b.ms.target_gpu) {
-        b.ms.valid = false;
-    }
+    let open = b.frame_open.then_some(b.target_gpu);
+    b.ms.release(base_gpu, base_gpu.saturating_add(bytes), open);
 }
 
 #[no_mangle]
@@ -11685,7 +11799,9 @@ pub extern "C" fn pvr_backend_pool_owners() -> u64 {
     }
     /* the sample store ([`MsStore`]) beside the depth/stencil buffers: the
      * per-sample memory a multisampled frame keeps across a split */
-    ds.add(&b.ms.mem);
+    for s in &b.ms.slot {
+        ds.add(&s.mem);
+    }
     /* the partial render's load shader, programs and scratches: nothing
      * unless PVR_BACKEND_OPT_PARTIAL_RENDER built them */
     for m in b.pr.mems() {
