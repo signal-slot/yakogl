@@ -10,7 +10,7 @@
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree
 #   tools/cts/board-stage.sh am62p ms4        the AM62P's 4x multisample tree
 #   tools/cts/board-stage.sh am62p gles3      the AM62P's whole dEQP-GLES3 tree
-#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test image (build only)
+#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
@@ -53,9 +53,9 @@
 # and the console from the sample's board conf (UART2), written under
 # $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT) -- an X2 build never writes the Verdin's
 # image directories beside it. The dependency layout is the imx8mp one (the
-# same host entries; GLMARK2_SRC is not read: glmark2 has no Armadillo-X2
-# image, so x2 common builds the gl_test row alone). The images end at
-# $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
+# same host entries; x2 common also reads GLMARK2_SRC: it builds glmark2
+# 800x600, the sample's default 33 scenes, beside gl_test). The images end at
+# $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/glmark2-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
 # $IMX8MP_OUT/x2/es3-<sha8>; running them is tools/board.sh x2 (a person or
 # the board runner holds the board). x2 gles3 is the whole GLES3 mustpass as
 # one table image (tools/cts/imx8mp-gles3-tree.txt, imx8mp-deqp-build.sh
@@ -189,7 +189,7 @@ clear_stale_once() {
 # needed_deps <layout> <what> [board]: the deps.toml entries a stage reads,
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
-#   common        the glmark2 source (common-images.sh; not board x2 or the DK:
+#   common        the glmark2 source (common-images.sh, and board x2's glmark2 image; not the DK:
 #                 glmark2 has no image for either, they build gl_test alone)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
@@ -202,7 +202,7 @@ clear_stale_once() {
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
+    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
     if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
@@ -323,9 +323,11 @@ if [ "$board" = x2 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: x2 $what at $H8 (dry run: nothing is built; the x2 stage runs no board)"
     case "$what" in
     common)
-        echo "board-stage.sh: x2 common builds the gl_test image alone: glmark2 has no Armadillo-X2 image"
+        echo "board-stage.sh: x2 common builds the gl_test and the glmark2 image (800x600, 33 scenes; needs GLMARK2_SRC)"
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh gltest-$H8 0"
-        echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+        echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
+        echo "board-stage.sh\$ west build -p always -b armadillo_x2/mimx8ml8/a53 -d \$IMX8MP_OUT/x2/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y"
+        echo "  -> \$IMX8MP_OUT/x2/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
     deqp)
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
         echo "  -> \$IMX8MP_OUT/x2/deqp-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
@@ -456,11 +458,21 @@ common)
     elif [ "$board" = x2 ]; then
         # the common set's gl_test row for the X2 (the sweep configuration;
         # one case with SEL=n, the set with SEL=256, tools/board.sh x2 run).
-        # glmark2 has no Armadillo-X2 image: named, not silently skipped.
-        echo "board-stage.sh: x2 common: glmark2 has no Armadillo-X2 image, building the gl_test image alone"
         run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
             die "X2 gl_test image build failed ($IMX8MP_OUT/x2/gltest-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin"
+        # glmark2 (the sample's defaults: 800x600, 33 scenes), the watchdog on
+        gm=$IMX8MP_OUT/x2/glmark2-$H8
+        echo "board-stage.sh\$ west build -p always -b armadillo_x2/mimx8ml8/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
+        ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
+          west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
+            -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
+            -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y ) > "$gm.log" 2>&1 < /dev/null ||
+            die "X2 glmark2 image build failed ($gm.log)" 1
+        [ -s "$gm/zephyr/zephyr.bin" ] || die "X2 glmark2 build wrote no image ($gm.log)" 1
+        grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
+            die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
+        echo "board-stage.sh: X2 image: $gm/zephyr/zephyr.bin"
     else
         run tools/cts/cts-common.sh "$board" build "build/common/$board-$H8" || die "common build failed" 1
         run tools/cts/cts-common.sh "$board" run "build/common/$board-$H8" "records/$board/common-$H8" || die "common run failed" 1

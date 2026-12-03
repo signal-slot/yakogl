@@ -573,6 +573,19 @@ nd() { BOARD_STAGE_SOURCE_ONLY=1 bash -c ". '$HERE/board-stage.sh'; needed_deps 
 out=$(nd imx8mp gles3 x2)
 check "x2 gles3 needs IMX8MP_OUT" "IMX8MP_OUT" "$out"
 absent "x2 gles3 does not need DEQP_STAGE1" "DEQP_STAGE1" "$out"
+# x2 common builds gl_test and glmark2: GLMARK2_SRC is needed, nothing else changes
+check "x2 common needs GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common x2)"
+absent "x2 common does not need DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp common x2)"
+absent "x2 deqp does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp deqp x2)"
+check "dk common still lacks GLMARK2_SRC" "ZEPHYR_WS" "$(nd imx8mp common stm32mp257f-dk)"
+absent "dk common does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common stm32mp257f-dk)"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "x2 common dry run: rc 0" || bad "x2 common dry run: rc=$rc: $out"
+check "x2 common dry run: the gl_test image" "\$IMX8MP_OUT/x2/gltest-" "$out"
+check "x2 common dry run: the glmark2 image" "\$IMX8MP_OUT/x2/glmark2-" "$out"
+check "x2 common dry run: GLMARK2_SRC" "-DGLMARK2_SRC=\$GLMARK2_SRC" "$out"
+check "x2 common dry run: the watchdog" "CONFIG_GC_BOARD_WDOG_SELF_ARM=y" "$out"
+check "x2 common dry run: the marker" "gc_wdog_arm: armed" "$out"
 check "x2 deqp still needs DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp deqp x2)"
 check "am62p gles3 still needs DEQP_WORK" "DEQP_WORK" "$(nd am62p gles3)"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 gles3 2>&1); rc=$?
