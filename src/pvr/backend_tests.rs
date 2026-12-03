@@ -7135,6 +7135,44 @@ fn an_srgb_attachment_beside_another_encodes_its_own_target() {
     assert!(rig.logs().iter().any(|l| l.contains("SRGB8_ALPHA8 draw buffer 0 beside")), "{:?}", rig.logs());
 }
 
+/// An sRGB attachment beside an integer one (the mixed key's sRGB slot,
+/// `target_key::SHC_TARGET_KEY_SRGB`) is drawn as it is, not as RGBA8
+/// (`srgb_slot_in_int_mix`): its halves on the even pair after the integer
+/// attachment, its clear its own quad of the linear colour's clamped halves
+/// through the two-dword clear program moved to register 2 (the background
+/// object cannot carry the mix, `clear_by_target_quads`), its load decoded
+/// by the TPU, and its end-of-tile emit the SRGB8_ALPHA8 one (F16 source)
+/// with the PBE's `gamma` on its slot alone.
+#[test]
+fn an_srgb_attachment_beside_an_integer_one_clears_and_stores_its_own_halves() {
+    let rig = Rig::new();
+    let mut d = rig.draw(0);
+    two_targets(&mut d, [GLES_SURF_R32UI, GLES_SURF_SRGB8_A8]);
+    d.clear_rgba = [0.2, 1.5, -0.5, 1.0];
+    assert_eq!(draw(&d), 0, "{:?}", rig.logs());
+    let b = rig.b();
+    assert_eq!((b.draw_gamma, b.frame_gamma), (0, 0), "no attachment drawn as RGBA8 with gamma");
+    assert_eq!(b.targets[1].format, GLES_SURF_SRGB8_A8, "the attachment kept as it is");
+    assert_eq!(attachment_out_reg(b, 1), Some(2), "the halves on the even pair");
+    assert!(b.frame_loads_color && !b.frame_cleared, "per-attachment quads over the frame's load");
+    let fl = rig.fbload();
+    assert_eq!(fl.loads[1].tex.base_gpu, d.targets[1].gpu, "attachment 1 loaded");
+    assert_eq!(fl.loads[1].tex.format, GLES_TEXFMT_SRGB8_A8, "decoded by the TPU");
+    let h = |v: f32| super::f32_to_f16_bits(v);
+    assert_eq!(fl.clear_pack, [h(0.2) | h(1.0) << 16, h(0.0) | h(1.0) << 16, 0, 0], "attachment 1's clamped halves");
+    assert_eq!(fl.load_draw.fs_usc_gpu, b.clear_fs_at[1][1].gpu, "the two-dword program moved to register 2");
+    assert_eq!(pvr_backend_flush(), 0);
+    let (k, _) = rig.kicks().last().cloned().expect("a kick");
+    assert_eq!(k.frag.num_rt, 2);
+    let emits = rig.eot_emits();
+    let e = emits.last().expect("an end-of-tile program");
+    assert_eq!(e[2..4], pbe_emit_words(d.targets[1].gpu, GLES_SURF_SRGB8_A8, 2, 1), "attachment 1 from register 2");
+    for i in 0..2 {
+        assert_eq!((k.frag.pbe_word[i][0] >> 4) & 1, i as u64, "attachment {i}: PBE gamma");
+    }
+    assert!(!rig.logs().iter().any(|l| l.contains("refused") || l.contains("not cleared")), "{:?}", rig.logs());
+}
+
 /// `n` sRGB attachments, the first the rig's target, each 64x64.
 fn srgb_targets(d: &mut GlesDraw, n: usize) {
     d.target_format = GLES_SURF_SRGB8_A8;

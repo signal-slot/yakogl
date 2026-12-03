@@ -45,6 +45,14 @@
 //! RG32I (the last two in tile buffers 0 and 1, `eot3_tb12`); I, a mix of
 //! float classes alone, RGBA16F, RGBA16F, RGBA8 (`eot3_tb`).
 //!
+//! SRGB8_ALPHA8 beside an integer attachment has its own slot in the mixed
+//! key (`target_key::SHC_TARGET_KEY_SRGB`, slot code 0x04): J, RGBA8I at r0
+//! and SRGB8_ALPHA8's clamped halves at r2-r3 (the first two attachments of
+//! dEQP `fragment_out.random.1`), whose PBE state reads an F16 source and
+//! encodes on store (`gamma`), also cleared per draw buffer (glClearBuffer*)
+//! with and without a draw after the clear; K, SRGB8_ALPHA8 as draw buffer
+//! 0 at r0-r1 beside R32UI at r2.
+//!
 //! HOST-ONLY: no GPU runs and no pixel is read back. The draws are made
 //! without a colour clear (the clear of a mix is the item pvr-clear-load's).
 //! The back end draws the accepted cases (`pvr::backend::
@@ -74,6 +82,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
 use yakogl::gl::draw::glDrawArrays;
+use yakogl::gl::es3::{glClearBufferfv, glClearBufferiv};
 use yakogl::gl::framebuffer::*;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
@@ -87,7 +96,10 @@ use yakogl::pvr::ffi::*;
 use yakogl::shaderc::online::powervr::chain::compile_fragment_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
-use yakogl::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_layout, shc_mixed_out_layout};
+use yakogl::target_key::{
+    gles_surf_mixed_target_key, gles_surf_target_key, shc_blend_key_mixed, shc_mixed_layout, shc_mixed_out_layout,
+    SHC_TARGET_KEY_SRGB,
+};
 
 mod usc_exec;
 
@@ -1225,4 +1237,156 @@ fn a_spilled_mix_under_a_partial_color_mask_stays_refused_by_name() {
     assert!(frame.is_none() && e == GL_INVALID_OPERATION, "refused, not drawn: {e:#x}: {:?}", logs());
     assert!(logs().iter().any(|l| l.contains("draw refused")), "named: {:?}", logs());
     assert!(KICKS.lock().unwrap().is_empty(), "no kick");
+}
+
+/* ---- SRGB8_ALPHA8 beside an integer attachment ------------------------------------ */
+
+const S8S8S8S8: u32 = 0x01;
+
+/// J: RGBA8I at r0, SRGB8_ALPHA8 at r2-r3 (dEQP `fragment_out.random.1`'s
+/// first two attachments). The sRGB colour is clamped and written as halves
+/// (R, G then B, A): (2, 0.5, -1, 1) is (1, 0.5, 0, 1); the PBE encodes them.
+const MIX_J: Mix = Mix {
+    name: "J: RGBA8I + SRGB8_ALPHA8",
+    formats: &[GL_RGBA8I, GL_SRGB8_ALPHA8],
+    fs: "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out ivec4 o0;
+layout(location = 1) out vec4 o1;
+void main() {
+    o0 = ivec4(1, -2, 3, -4);
+    o1 = vec4(2.0, 0.5, -1.0, 1.0);
+}
+",
+    pbe: &[emit(S8S8S8S8, 0, SOURCE_8, 0, 0), emit(U8U8U8U8, 1, SOURCE_F16, 2, 1)],
+    starts: &[0, 2],
+    regs: &[(0, 0xfc03_fe01), (2, 0x3800_3c00), (3, 0x3c00_0000)],
+};
+
+/// K: SRGB8_ALPHA8 as draw buffer 0 at r0-r1, R32UI at r2 (the shape of
+/// dEQP `fragment_out.random.69`, an sRGB attachment before an integer one).
+const MIX_K: Mix = Mix {
+    name: "K: SRGB8_ALPHA8 + R32UI",
+    formats: &[GL_SRGB8_ALPHA8, GL_R32UI],
+    fs: "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out uint o1;
+void main() {
+    o0 = vec4(0.25, 0.5, 0.75, 1.5);
+    o1 = 9u;
+}
+",
+    pbe: &[emit(U8U8U8U8, 1, SOURCE_F16, 0, 0), emit(U32, 0, SOURCE_8, 2, 1)],
+    starts: &[0, 2],
+    regs: &[(0, 0x3800_3400), (1, 0x3c00_3a00), (2, 9)],
+};
+
+/// The PBE REG word 0 `gamma` bit (pbestate.xml REG_WORD0, bit 4) of
+/// attachment `i` of the last kick.
+fn kick_gamma(i: usize) -> u64 {
+    let kicks = KICKS.lock().unwrap();
+    (kicks.last().expect("a kick").1[i][0] >> 4) & 1
+}
+
+/// [`check`] for a list with an sRGB attachment: the per-target keys are
+/// the mixed list's ([`gles_surf_mixed_target_key`]), the sRGB one
+/// [`SHC_TARGET_KEY_SRGB`] (slot code 0x04); the GL core keys the draw with
+/// their mixed key, the back end draws it with nothing refused, the record
+/// of the key spans the layout, and the program writes each target's dwords
+/// where the emit reads them. `gamma` is set on the sRGB attachments alone.
+fn check_srgb(m: &Mix) {
+    let _g = rig();
+    let _f = Fbo::new(m.formats);
+    let n = m.formats.len();
+    let targets: Vec<u32> =
+        (0..n).map(|i| gles_surf_mixed_target_key(fb_target_format_n(ctx(), i as u8)).unwrap()).collect();
+    let srgb: Vec<u64> = m.formats.iter().map(|&f| u64::from(f == GL_SRGB8_ALPHA8)).collect();
+    for (i, t) in targets.iter().enumerate() {
+        assert_eq!(*t == SHC_TARGET_KEY_SRGB, srgb[i] == 1, "{}: target {i}'s key", m.name);
+    }
+    let key = shc_blend_key_mixed(&targets).unwrap_or_else(|| panic!("{}: a mixed key", m.name));
+    let at = srgb.iter().position(|&s| s == 1).unwrap();
+    assert_eq!((key >> (10 + 5 * at)) & 0x1f, 0x04, "{}: the sRGB slot code", m.name);
+    assert_eq!(yakogl::gl::target_keys::draw_mixed_key(ctx()), Some(key), "{}: the GL core's key", m.name);
+    let (starts, span) = shc_mixed_out_layout(&targets).expect("a layout");
+    assert_eq!(&starts[..n], m.starts, "{}: register starts", m.name);
+
+    let frame = drawn(m.fs).unwrap_or_else(|e| panic!("{}: draw error {e:#x}: {:?}", m.name, logs()));
+    assert_eq!(frame.num_rt as usize, n, "{}: kick num_rt", m.name);
+    assert_eq!(frame.emits[..n], *m.pbe, "{}: PBE states", m.name);
+    assert!(frame.emits[n..].iter().all(|e| *e == decode(0)), "{}: no further state", m.name);
+    let gammas: Vec<u64> = (0..n).map(kick_gamma).collect();
+    assert_eq!(gammas, srgb, "{}: the PBE encodes the sRGB attachment alone", m.name);
+    let bad = ["refused", "no fragment shader variant", "not emitted"];
+    assert!(!logs().iter().any(|l| bad.iter().any(|b| l.contains(b))), "{}: {:?}", m.name, logs());
+
+    assert_eq!(record_for(m.fs, key), (span, 0, key), "{}: the record", m.name);
+    let (num_outputs, image) = compile_for(m.fs, key);
+    assert_eq!(num_outputs, span, "{}: the program's registers", m.name);
+    let inp = usc_exec::sentinel_inputs(1.0e30);
+    usc_exec::take_pixout_writes();
+    let out = usc_exec::run_binary(&image, &inp, true).unwrap_or_else(|e| panic!("{}: byte model: {e}", m.name));
+    let order: Vec<u32> = m.regs.iter().map(|r| r.0).collect();
+    assert_eq!(usc_exec::take_pixout_writes(), order, "{}: registers written, in order", m.name);
+    for (reg, want) in m.regs {
+        assert_eq!(out.get(reg), Some(want), "{}: register {reg}: {out:x?}", m.name);
+    }
+    assert_eq!(out.len(), m.regs.len(), "{}: nothing else written: {out:x?}", m.name);
+}
+
+#[test]
+fn mix_j_srgb_beside_rgba8i_draws() {
+    check_srgb(&MIX_J);
+}
+
+#[test]
+fn mix_k_srgb_first_beside_r32ui_draws() {
+    check_srgb(&MIX_K);
+}
+
+/// J's list cleared per draw buffer (glClearBufferiv on the RGBA8I
+/// attachment, glClearBufferfv on the sRGB one), alone and then with a draw
+/// after it: no error, nothing refused or left uncleared, one frame of both
+/// attachments with the sRGB one's PBE state and `gamma`. The sRGB
+/// attachment's clear is its own quad of the linear colour's clamped halves
+/// (src/pvr/backend_tests.rs
+/// `an_srgb_attachment_beside_an_integer_one_clears_and_stores_its_own_halves`
+/// reads it).
+#[test]
+fn mix_j_clears_per_draw_buffer() {
+    let m = &MIX_J;
+    let bad = ["refused", "not cleared", "not emitted"];
+    let ic: [GLint; 4] = [5, -6, 7, -8];
+    let fc: [GLfloat; 4] = [0.2, 1.5, -0.5, 1.0];
+    for then_draw in [false, true] {
+        let _g = rig();
+        let _f = Fbo::new(m.formats);
+        EMITS.lock().unwrap().clear();
+        KICKS.lock().unwrap().clear();
+        with_platform(|p| p.log.clear());
+        // SAFETY: plain GL calls; the colours outlive them.
+        unsafe {
+            glClearBufferiv(GL_COLOR, 0, ic.as_ptr());
+            glClearBufferfv(GL_COLOR, 1, fc.as_ptr());
+            assert_eq!(glGetError(), GL_NO_ERROR, "the clears: {:?}", logs());
+        }
+        assert!(!logs().iter().any(|l| bad.iter().any(|b| l.contains(b))), "the clears: {:?}", logs());
+        let emits = if then_draw {
+            let frame = drawn(m.fs).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
+            assert_eq!(frame.num_rt, 2);
+            frame.emits
+        } else {
+            // SAFETY: plain GL call.
+            unsafe { glFlush() };
+            let emits = EMITS.lock().unwrap().clone();
+            assert_eq!(emits.len(), 1, "one end-of-tile program: {:?}", logs());
+            emits[0].chunks(2).map(|p| decode(p[1])).collect()
+        };
+        assert_eq!(emits[..2], *m.pbe, "PBE states (draw {then_draw})");
+        assert_eq!((kick_gamma(0), kick_gamma(1)), (0, 1), "gamma (draw {then_draw})");
+        assert!(!logs().iter().any(|l| bad.iter().any(|b| l.contains(b))), "draw {then_draw}: {:?}", logs());
+    }
 }

@@ -3129,6 +3129,19 @@ mod tests {
         assert_eq!(out.outputs[1].1, [v(11), v(12), v(13), v(14)], "the clamped channels");
     }
 
+    /// The mixed key's sRGB slot (code 0x04, `target_key::SHC_TARGET_KEY_SRGB`)
+    /// decodes to the sRGB class through `shc_blend_key_class`, not to the
+    /// F16 its class bits [30:31] hold.
+    #[test]
+    fn the_mixed_keys_srgb_slot_decodes_to_the_srgb_class() {
+        use crate::shaderc::{shc_blend_key_int_rt, SHC_RT_SRGB};
+        use crate::target_key::{shc_blend_key_mixed, SHC_TARGET_KEY_SRGB};
+        let key = shc_blend_key_mixed(&[shc_blend_key_int_rt(R32UI), SHC_TARGET_KEY_SRGB]).expect("a mixed key");
+        assert_eq!((key >> 15) & 0x1f, 0x04, "slot 1's code");
+        let (t, n) = mixed_key_targets(key).expect("decodes");
+        assert_eq!(&t[..n], &[TargetPack::Int(R32UI), TargetPack::Class(SHC_RT_SRGB)]);
+    }
+
     /// An sRGB target beside an integer one compiles per target: the integer
     /// target at r0, the hole at r1, the sRGB target's halves at r2-r3.
     #[test]
