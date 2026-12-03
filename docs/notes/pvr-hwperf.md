@@ -616,3 +616,154 @@ join over every kick (see "Left").
   Also print the joined tasks (`src=ref`) apart from the fallen-back ones.
   Then `k2s_ref_n` would read 800 a lane, and kick-to-start would be per kick.
 - The packet stamp's unit (ratio 0.907 against CR_TIMER).
+
+## Board run with every kick joined (item am62p-hwperf-board3, plan #329, 2026-12-03)
+
+Ran on the Verdin AM62P (`target:am62p`, `target:am62p-console`). Both images
+are built from origin/main **`f1792efde`**, which carries the board join
+(`pvr-hwperf-k2s-wire`, `50ce27e91` and `65dff3f2e`) and the 64-kick post ring
+with one drain a frame in case 216 (`pvr-hwperf-ring-depth`, `4eb808c7d`).
+Both are the gl_test sample with `CONFIG_GL_TEST_CASES="216"`; the firmware
+header came from `PVR_FW_BLOB` (not committed). No repository file changed
+for the run.
+
+| image | built as | sha256 (16) | build line |
+|---|---|---|---|
+| A, knob off | `tools/cts/common-images.sh --cases '216' am62p tools/cts/common-tree.txt <dir> GT` | `91025a04ab5f9b7e` | `sample: build tree=f1792efde table=6c5b8a70` |
+| H, knob on | the same west line plus `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y` (buffer default 1024 KiB) | `1aa65e06930dde33` | `tree=f1792efde` |
+
+Both ran through `BOARD_BOOT=uboot-mmc tools/board.sh am62p run` with
+`BOARD_UART` set to the leased console bridge (rfc2217; board.sh read the
+console itself). The records are on the run host only (`records/` is
+gitignored):
+
+- A1, `records/am62p/hw3-A1/20261203-1225-zephyr-91025a04/`:
+  `board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=69s`
+- H1, `records/am62p/hw3-H1/20261203-1227-zephyr-1aa65e06/`:
+  `board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=83s`
+
+| run | ms a frame | kicks a frame | reposts | TA / 3D / TA\|3D busy us | case 216 |
+|---|---|---|---|---|---|
+| A1 (off) | **44.15** | 40.00 | 0 | 655 / 7459 / 7915 | PASS |
+| H1 (on) | **50.00** | 40.00 | 0 | 658 / 7457 / 7916 | PASS |
+
+**The knob costs +5.85 ms a frame** (0.146 ms a kick), the same as
+board2 (+5.85) and the first session (+5.80). Kicks, reposts and busy
+counters are equal on both images. The case takes the drains' own time out of
+its `ms a frame` (`drain_ms`, `gl_test.c`), but not out of the CR_TIMER
+`wall` figure: H1 prints `wall 301446 us`, which holds the ~250 ms of console
+print of each drain, so on H only `ms a frame` is the frame.
+
+### The drains (H1)
+
+21 drains in the `pvr-hwperf-case216` block: the begin mark (`tasks=52`,
+fallback source, not measured) and **one a frame for the 20 measured
+frames**. Each of the 20 has `tasks=80` (40 TA, 40 3D = the frame's 40
+kicks), `fw_drops=0`, `dropped=0`, `unmatched=0`, `open=0`, `err=None`, and
+`pvr-hwperf-k2s: source=own-kick ref_n=80 fb_n=0 neg_n=0` (clock pair
+`cntfrq` 200 MHz, core 800 MHz). **Every one of the 1600 measured tasks is
+timed from its own kick's post** (`k2s_ref_n` 800 a lane, `k2s_fb_n` 0); the
+640 per-kick lines printed are all `src=ref`. The ring fix did what it was
+for. `tools/pvr-hwperf/decode.py` on the console gives the lane tables;
+summed over the 20 drains:
+
+| lane | tasks | GPU us a kick | kick-to-start us a kick (own post) | GPU ms a frame |
+|---|---|---|---|---|
+| ta | 800 | **80.2** | **1099.3** | 3.21 |
+| 3d | 800 | **246.5** | **1696.6** | 9.86 |
+
+### Per kick of the chain (H1, the per-kick lines)
+
+`drain_log_with` prints the first 32 tasks of each drain (`KICK_LINES`), so
+the first 16 kicks of each frame: the render into A (800x600) and A's chain
+(levels 1 to 9), the render into B (256x256) and B's levels 1 to 5. Means over
+the 20 frames, us; *gap* is TA end to 3D start of the same kick
+(3D k2s - TA k2s - TA GPU); *end* is post to 3D end:
+
+| pos | kick | TA k2s | TA GPU | gap | 3D k2s | 3D GPU | end |
+|---|---|---|---|---|---|---|---|
+| 0 | render A 800x600 | **129** | 89 | 156 | 374 | 1213 | 1587 |
+| 1 | A level 1 | 473 | 93 | 987 | 1553 | 568 | 2121 |
+| 2 | A level 2 | 695 | 83 | 1304 | 2082 | 179 | 2261 |
+| 3 | A level 3 | 947 | 67 | 1207 | 2221 | 137 | 2358 |
+| 4 | A level 4 | 743 | 230 | 227 | 1200 | 68 | 1268 |
+| 5 | A level 5 | 833 | 56 | 155 | 1045 | 103 | 1148 |
+| 6 | A level 6 | 982 | 56 | 156 | 1193 | 60 | 1254 |
+| 7 | A level 7 | 1201 | 57 | 157 | 1414 | 103 | 1517 |
+| 8 | A level 8 | 1442 | 55 | 155 | 1652 | 60 | 1712 |
+| 9 | A level 9 | 1367 | 56 | 155 | 1578 | 98 | 1676 |
+| 10 | render B 256x256 | 1232 | 56 | 156 | 1444 | 363 | 1807 |
+| 11 | B level 1 | 1225 | 68 | 219 | 1513 | 137 | 1650 |
+| 12 | B level 2 | 1407 | 55 | 155 | 1617 | 68 | 1686 |
+| 13 | B level 3 | 1399 | 55 | 155 | 1610 | 61 | 1671 |
+| 14 | B level 4 | 1172 | 56 | 155 | 1383 | 60 | 1443 |
+| 15 | B level 5 | 1343 | 56 | 155 | 1554 | 60 | 1614 |
+
+The figures repeat from frame to frame: the 3D k2s of a position spans
+under 0.1 ms over the 20 frames, except the render into B and B's level 1
+and 2 (0.34 to 1.6 ms), the only positions whose queue differs between frames.
+
+- **Idle-GPU take-up: 129 us.** The first kick of the frame (after the
+  glFinish and the drain, so an idle GPU) starts its TA 129 us after its post,
+  in every frame. That is the firmware's own latency from the KCCB post to the
+  TA start, the floor the case-219 pair suggested (120 to 140 us post to
+  geometry).
+- **TA-to-3D hand-off: 155 us.** In 13 of the 16 positions the 3D starts
+  155 to 157 us after its own TA ends. That is firmware time on every kick
+  whose 3D lane is free. In positions 1 to 3 the 3D waits 1.0 to 1.3 ms
+  instead: the 3D lane is still busy with the 800x600 render (1.21 ms) and
+  level 1 (0.57 ms).
+- **GPU time of a small level** (positions 5 to 9 and 12 to 15): TA 55 us,
+  3D 60 to 100 us. The large kicks are the renders (A 1.21 ms, B 0.36 ms of
+  3D) and level 1 (0.57 ms).
+- **Queue.** Past position 0 every kick waits 0.5 to 1.4 ms between its post
+  and its TA start: earlier kicks of the chain hold it. The wait does not grow
+  along the chain from level 5 on (0.8 to 1.4 ms, two or three kicks ahead),
+  so in a chain the CPU posts about as fast as the GPU side takes them. A kick
+  ends 1.94 ms after its post on average (the lane means). By Little's law,
+  40 kicks in 50.0 ms at 1.94 ms each is **1.55 kicks in flight** on average.
+
+### Answer: the split of a mip kick
+
+Per kick of case 216 (knob on 1.25 ms a kick, knob off 1.10 ms):
+
+| part | us a kick | how it was read |
+|---|---|---|
+| GPU execution | **327** on average (TA 80 + 3D 247); a small level 115 to 155 | HWPerf start-to-finish brackets, all 1600 tasks |
+| firmware latency on the kick's own path | **129** post to TA start on an idle GPU; **155** TA end to 3D start on every kick | per-kick lines, own-post join |
+| wait in the queue behind earlier kicks | 1099 (TA) / 1697 (3D) post to start, mean | own-post join; overlaps other kicks' execution, so it is latency, not price |
+| CPU submission and other CPU time | not measured by itself (the log has post to start, not post to post); **at least 0.56 ms a kick** with the knob on, from the frame less the GPU side below | bound |
+
+The bound: if every kick ran its TA, the 155 us hand-off and its 3D one after
+another, with the 3D-to-next-TA hand-off of 150 to 210 us that board2 read from
+stamp differences, the GPU side would be busy at most
+40 x (0.080 + 0.155 + 0.247 + 0.21) = 27.7 ms of the 50.0 ms frame. At least
+22.3 ms a frame (0.56 ms a kick) has no kick on the GPU side, and the
+frame's first kick sees an idle GPU (129 us). **So the ~1.1 to 1.25 ms of a
+case-216 kick (knob on) is about a quarter GPU execution (0.33 ms, 26 %),
+under a third firmware latency (0.155 ms TA-to-3D hand-off on every kick plus
+0.15 to 0.21 ms to the next TA, 0.13 ms on an idle GPU; about 0.37 ms, 30 %),
+and at least 45 % CPU time between posts (0.56 ms or more).**
+The queue (1.1 to 1.7 ms a kick from post to start) lengthens the latency of
+each kick, but most of it overlaps other kicks. Terrain's ~1.8 ms a kick
+(`am62p-slow-terrain.md`) was not run with HWPerf; case 216 has the same
+chains, not terrain's other passes.
+
+### Left
+
+- **The CPU's share in time, not as a bound.** The per-kick lines lack the
+  post-to-post interval: print each kick's post time (cntvct, relative to the
+  drain's first kick) beside `k2s_ns`. Then the CPU submission time of each
+  kick and the GPU's idle stretches are read directly, and the bound above
+  becomes a figure.
+- **The 3D-to-next-TA hand-off** is still from board2's stamp differences.
+  With post times printed it can be read per kick: next TA start less this
+  3D end.
+- `KICK_LINES` (32) shows only the first 16 kicks of each frame; the C and
+  second A chains and the window kick are in the lane totals only.
+- `decode.py` reads neither `k2s_ref_n` / `k2s_fb_n` nor the
+  `pvr-hwperf-k2s:` and `pvr-hwperf kick` lines; the table above came from
+  those lines by hand.
+- The packet stamp's unit (ratio 0.907 against CR_TIMER, board2): not
+  checked again here; the per-frame drain spans (about 274 ms) cover the
+  previous drain's console print as well, so they cannot check it.
