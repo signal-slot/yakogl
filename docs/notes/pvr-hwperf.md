@@ -494,3 +494,124 @@ AM62P board (session am62p-hwperf-board) carry 56 bytes of hardware data,
 so every drain reported `tasks=0`. `hw_data_of_56_bytes_counts_as_a_task`
 pins it (a 56-byte packet pair is one task; 48 bytes is still `BadSize`).
 Follows 064010026; host-tested only.
+
+## Board run with the fixed reader (item am62p-hwperf-board2, plan #329, 2026-12-03)
+
+Ran on the Verdin AM62P (`target:am62p`, `target:am62p-console`). Both images
+are built from origin/main **`f47c42e55`**, which carries `pvr-hwperf-minsize`
+(`4af7c8b3b`), `pvr-hwperf-k2s-jobref` (`9cb847be9`) and the board wiring of
+the join (`50ce27e91`, `65dff3f2e`). Both are the gl_test sample with
+`CONFIG_GL_TEST_CASES="216"`, and the firmware header comes from `PVR_FW_BLOB`
+(not committed). No repository file changed for the run.
+
+| image | built as | sha256 (16) | build line |
+|---|---|---|---|
+| A, knob off | `tools/cts/common-images.sh --cases '216' am62p tools/cts/common-tree.txt <dir> GT` | `14d4596a4af074fc` | `sample: build tree=f47c42e55 table=6c5b8a70` |
+| H, knob on | the same west line plus `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y` (buffer default 1024 KiB) | `9ea7458de505a535` | `tree=f47c42e55` |
+
+Both images ran through `BOARD_BOOT=uboot-mmc tools/board.sh am62p run`, with
+`BOARD_UART` set to the leased console bridge (rfc2217). This time board.sh
+read the console itself: no MCP client was holding the bridge. The records
+are on the run host only (`records/` is gitignored):
+
+- A1, `records/am62p/hw2-A1/20261203-0541-zephyr-14d4596a/`:
+  `board.sh am62p zephyr rc=4 verdict=no_linux boot=uboot-mmc row boot_verdict=no_linux result=none resets=0 record=absent back_after=426s`.
+  The case ran to its end (`gl_test: all: 0 of 1 cases failed`,
+  `gl_test: OK (rc=0)`, `GPU recoveries 0 (HWR counter 0)`). `no_linux` is the
+  console capture's, not the image's: after the reset the capture stops at
+  U-Boot's `Net:` line and resumes 6.5 minutes later at `Hit any key to stop`.
+  The board came back over ssh (`back_after=426s`) and the staged image was
+  removed.
+- H1, `records/am62p/hw2-H1/20261203-0548-zephyr-9ea7458d/`:
+  `board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=65s`.
+
+| run | ms a frame | wall (CR_TIMER) us a frame | kicks a frame | reposts | TA / 3D / TA\|3D busy us | case 216 |
+|---|---|---|---|---|---|---|
+| A1 (off) | **44.20** | 44229 | 40.00 | 0 | 653 / 7462 / 7923 | PASS |
+| H1 (on) | **50.05** | 50026 | 40.00 | 0 | 657 / 7460 / 7918 | PASS |
+
+**The knob's own cost** is +5.85 ms a frame (0.146 ms a kick, +13 %). That
+agrees with the first session (+5.80 ms). Kicks, reposts and busy counters
+are equal on both images, so HWPerf leaves the GPU's work alone and
+lengthens the time between kicks. The knob-on figures below therefore serve for
+ratios only, not for the knob-off frame's budget.
+
+### The measured drain (H1)
+
+```text
+pvr-hwperf: from=36880 widx=852512 wrap=0 size=1048576 fw_drops=0 packets=12965 dropped=0 other=688 tasks=1600 unmatched=0 open=0 overflow=0 span_ticks=2835884 span_ns=907482880 err=None
+pvr-hwperf lane=ta tasks=800 gpu_ticks=200861 gpu_ns=64275520 k2s_n=800 k2s_ticks=6095927 k2s_ns=1950696640 k2s_ref_n=8 k2s_fb_n=792
+pvr-hwperf lane=3d tasks=800 gpu_ticks=615366 gpu_ns=196917120 k2s_n=800 k2s_ticks=5009822 k2s_ns=1603143040 k2s_ref_n=8 k2s_fb_n=792
+pvr-hwperf-k2s: source=mixed ref_n=16 fb_n=1584 neg_n=0 k2s_ns=3553839680 clock_cpu_hz=200000000 clock_core_hz=800000000
+```
+
+- **The reader works on main.** `tasks=1600` is 800 TA and 800 3D, equal to
+  the 800 kicks (`per frame: 40.00 kicks (800 over 20 frames)`). The drain has
+  `fw_drops=0`, `dropped=0`, `err=None`, `unmatched=0`, `open=0` and no wrap. No
+  `3dspm` lane appears, so there is no partial render. The begin drain (the
+  start mark) has `tasks=52`, `err=None`. `tools/pvr-hwperf/decode.py` on the
+  console prints the same means.
+- **Per-kick GPU time (HWPerf start-to-finish brackets, at 320 ns a tick):**
+  TA **80.3 us**, 3D **246.1 us**, 0.326 ms together. That is 29.5 % of the
+  knob-off kick (44.20 / 40 = 1.105 ms). Scaled by the stamp ratio below
+  (x1.103) it is 0.360 ms (32.6 %).
+- **Kick-to-start from each kick's own post: not measured.** Only 16 of the
+  1600 tasks were joined (`ref_n=16`, 8 a lane, `neg_n=0`). The render's post
+  ring holds 8 kicks (`KT_RING`, `driver/rust/src/gpu/pvr/kick_times.rs:31`),
+  and the join runs once at the end of 800 kicks, so only the last 8 kicks
+  still have their post time. The joined values are not printed apart: the
+  per-task lines show the first 32 tasks, which all fell back, and the lane sums mix
+  both kinds. The lane `k2s_ns` means (2.44 ms TA, 2.00 ms 3D) are therefore
+  still the background-stamp figure, which is not per kick (as in the first
+  session).
+- **What the per-task lines show instead.** The 32 printed tasks are seq 27
+  to 42, all `src=fb`. Their k2s is measured from the last `FW_BGSTART`. That mark
+  resets when a group of kicks starts (seq 27, 31, 32, 37), so inside a group the
+  differences between starts are valid in stamp units. Inside the chains seq 32-36
+  and 37-42, consecutive 3D starts are **0.46 to 0.51 ms** apart (one pair is
+  0.15 ms). A level kick's GPU time there is TA about 55 us and 3D 60 to 110 us.
+  Each 3D starts **0.21 ms** after its own TA starts, which is about 0.155 ms
+  after the TA ends. The next kick's TA starts **0.15 to 0.21 ms** after the
+  previous 3D ends. So a queued level kick in a chain costs about 0.47 ms:
+  roughly 0.12 to 0.17 ms on the GPU and 0.30 to 0.36 ms of GPU idle between
+  TA-end and 3D-start and between 3D-end and the next TA.
+  The rest of the frame's 1.25 ms a kick (knob on) falls between groups,
+  where the mark resets, so the GPU went idle there. Over the whole stretch the
+  GPU's TA and 3D brackets add to 261 ms of a 907 ms span (at most 29 % busy,
+  in stamp units).
+
+### Clock
+
+- **CR_TIMER is 800 MHz / 256: confirmed against the ARM timer (cntvct).** At
+  boot, `GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)`.
+  The case's CR_TIMER wall (us a frame) agrees with its ARM-timer ms within 0.07 %
+  on both runs (44229 us against 44.20 ms, 50026 us against 50.05 ms).
+  The join's clock pair reads `cntfrq` 200 MHz and core 800 MHz, and has
+  `neg_n=0` on its 16 tasks.
+- **The HWPerf packet stamp does not run at CR_TIMER's rate.** `span_ticks`
+  2835884 (907.48 ms at 320 ns) covers 20 timed frames of 50.026 ms CR_TIMER
+  wall, 1000.52 ms, a ratio of **0.907** (0.902 in the first session). The
+  stamp therefore counts about 2.83 MHz, not 3.125 MHz, or the span leaves out
+  about 93 ms at its ends, which the frame loop does not account for. The 800 MHz is
+  right for CR_TIMER and does not settle the packet stamp's unit, which stays
+  open. Every HWPerf ns figure above is given at 320 ns a tick. Scaled by
+  1000.52 / 907.48 = 1.103, the ratios between figures do not change.
+
+### Answer: is the ~1.1 to 1.8 ms a mip kick GPU time or the wait before start?
+
+**Mostly the wait before start.** In case 216, the stand-in for terrain's mip
+chains, the GPU executes 0.33 ms (0.36 scaled) of a 1.105 ms knob-off kick.
+Inside a chain about 0.3 ms a kick is GPU idle between the firmware's
+TA-to-3D and 3D-to-next-TA hand-offs. The remainder (about 0.6 ms a kick on
+average) is GPU idle between groups of kicks, where the host posts or waits.
+Terrain itself was not run with HWPerf (its ~1.8 ms a kick in the frame,
+`am62p-slow-terrain.md`). A kick's own post-to-start time still needs the
+join over every kick (see "Left").
+
+### Left
+
+- Make the join cover every kick: a post ring of at least the stretch's kicks
+  (800 for case 216), or a join drain after every frame (40 kicks, so a ring of 64).
+  Also print the joined tasks (`src=ref`) apart from the fallen-back ones.
+  Then `k2s_ref_n` would read 800 a lane, and kick-to-start would be per kick.
+- The packet stamp's unit (ratio 0.907 against CR_TIMER).

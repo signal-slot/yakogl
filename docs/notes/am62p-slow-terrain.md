@@ -621,6 +621,28 @@ what the firmware does in the ~0.9 ms between a queued kick's post and its
 geometry fence is still not measured (the HWPerf arm, item
 `am62p-hwperf-board`).
 
+**HWPerf split of a mip kick (item `am62p-hwperf-board2`, 2026-12-03,
+origin/main `f47c42e55`, gl_test case 216; full record in `pvr-hwperf.md`,
+"Board run with the fixed reader").** Knob off:
+`board.sh am62p zephyr rc=4 verdict=no_linux boot=uboot-mmc row boot_verdict=no_linux result=none resets=0 record=absent back_after=426s`
+(the case ran to `gl_test: OK (rc=0)`. `no_linux` comes from the console capture
+stalling during the Linux boot afterwards), `records/am62p/hw2-A1/20261203-0541-zephyr-14d4596a/`,
+**44.20 ms** a frame. Knob on:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=65s`,
+`records/am62p/hw2-H1/20261203-0548-zephyr-9ea7458d/`, **50.05 ms**. The knob
+costs 5.85 ms a frame (0.146 ms a kick). Both runs have 40.00 kicks and 0
+reposts. The measured drain has **tasks=1600** (800 TA, 800 3D = the kicks),
+`fw_drops=0`, `err=None`. Per kick, GPU time is TA **80.3 us** and 3D
+**246.1 us** (at 320 ns a tick), 0.33 ms of the 1.105 ms knob-off kick (30 %).
+Inside a chain, kicks start every ~0.47 ms, of which ~0.3 ms is GPU idle
+at the TA-to-3D and 3D-to-next-TA hand-offs. The rest falls between groups of
+kicks with the GPU idle. So the per-kick price is **mostly the wait before
+start, not GPU time**. Kick-to-start from each kick's own post is still not
+measured: the 8-slot post ring joined only the last 8 kicks (`ref_n=16` of
+1600). CR_TIMER at 800 MHz / 256 is confirmed against the ARM timer (wall
+50026 us against 50.05 ms). The HWPerf packet stamp spans 0.907 of the timed
+stretch, so its unit stays open.
+
 ## Open
 
 - What the firmware does for ~0.9 ms between the post of a queued kick and
