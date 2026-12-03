@@ -74,6 +74,20 @@ const MAX_SEL_CHAIN: usize = 4;
 const MAX_SEL_LEAVES: usize = 5;
 /// The leaves one product of 32-bit booleans' floats holds ([`Fs::bool_product`]).
 const MAX_BOOL_LEAVES: usize = 16;
+/// The products of mixed masks a shader may hold ([`Fs::mix_product`]) and
+/// the masks of one (dEQP's `multiple_basic_array` has nine).
+const MAX_MIX_CHAIN: usize = 4;
+const MAX_MIX_LEAVES: usize = 12;
+
+/// A product of dEQP's uniform check so far ([`Fs::mix_parts`]): the value
+/// its masks select, the masks in source order, and where each stands.
+#[derive(Clone, Copy)]
+struct MixParts {
+    base: Val,
+    leaf: [Val; MAX_MIX_LEAVES],
+    at: [u16; MAX_MIX_LEAVES],
+    n: usize,
+}
 
 /// `nir_opt_loop_unroll`'s bounds as bifrost sets them: a loop of at most
 /// `max_unroll_iterations` passes (bifrost_compile.h:140-144, read at
@@ -1896,6 +1910,15 @@ pub struct Fs<'s> {
     /// leaves themselves, to keep `Fs` small on the stack, mali_locals).
     bool_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
     nbool_chain: usize,
+    /// The products of dEQP's uniform check that mix 16-bit compare masks
+    /// with 32-bit booleans ([`Fs::mix_product`]): the node the product is
+    /// so far, the value the masks select (a varying's lane, or 1.0 once
+    /// the link folded it) and the masks in source order.
+    mix_chain: [(Val, Val, [Val; MAX_MIX_LEAVES], u8); MAX_MIX_CHAIN],
+    /// Where each of those masks stands (the IR instruction that
+    /// multiplied its factor in).
+    mix_at: [[u16; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
+    nmix_chain: usize,
     pub prods: u128,
     /// The texture look-ups the shader makes, in the walk's order (an
     /// unrolled loop's once per pass). Each node is 16 bits wide
@@ -2186,6 +2209,13 @@ impl<'s> Fs<'s> {
         }
         let (cx, cy) = (matches!(x, Val::Const(_)), matches!(y, Val::Const(_)));
         let neg = |s: &Self, v: Val| pair != Some(false) && matches!(s.alu_of(v), Some((Alu::Fneg, _)));
+        /* a product of dEQP's uniform check over 16-bit compares and
+         * 32-bit booleans ([`Fs::mix_product`]) */
+        if a == AluOp::Fmul && !cx && !cy {
+            if let Some(r) = self.mix_product(x, y, at)? {
+                return Ok(r);
+            }
+        }
         match (a, rule) {
             (AluOp::Fmul | AluOp::Fadd, Rule::IdentitySecond | Rule::IdentityFirst) => {
                 let v = if rule == Rule::IdentitySecond { x } else { y };
@@ -2217,11 +2247,17 @@ impl<'s> Fs<'s> {
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
                 let c = if inv { self.int32(Alu::Inot, [c, Val::Undef, Val::Undef], at)? } else { c };
+                let leaf = c;
                 let c = match m {
                     Some(m) => self.op32(Alu::Iand, [m, c, Val::Undef], at)?,
                     None => c,
                 };
-                self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at)
+                let r = self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at)?;
+                /* its masks in source order, for a later product with a
+                 * 16-bit compare ([`Fs::mix_product`]) */
+                let prev = if x == l || y == l { None } else { Some(if self.bool_float(x).is_some() { y } else { x }) };
+                self.mix_note(r, l, prev, leaf, at);
+                Ok(r)
             }
             /* `fmul(b2f(a), b)` is `bcsel(a, b, 0.0)` (nir_opt_algebraic.py:1695;
              * gm2_fsmisc_8's `step(0.5, x) * y`, `MUX.v2i16 r0, 0x0, r2^, r0^`).
@@ -3297,7 +3333,7 @@ impl<'s> Fs<'s> {
             self.texel16(v)
                 && self
                     .texel(v)
-                    .and_then(|(j, _)| self.look_ups.get(j as usize))
+                    .and_then(|(j, _)| self.look_ups.get(j))
                     .is_some_and(|t| t.cube.is_none() && !t.fetch && !t.array && !t.d3 && !t.shadow)
         };
         let lane = |v: Val| match self.alu_of(v) {
@@ -3471,6 +3507,368 @@ impl<'s> Fs<'s> {
         let mask = self.chain_mask(&leaves[..n + 1], at)?.ok_or(MaliError::ColourForm)?;
         let r = self.node(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?;
         self.sel_chain[i] = (r, leaves, (n + 1) as u8);
+        Ok(Some(r))
+    }
+
+    /// The value `v` selects, its masks in source order and where each
+    /// mask's factor was multiplied in (an IR instruction; a mask of an
+    /// earlier chain or product stands where its node does), when `v` is a
+    /// product of dEQP's uniform check so far ([`Fs::mix_product`]): a
+    /// varying's lane as loaded or 1.0 (no mask yet), a select chain's node
+    /// ([`Fs::chain_fold`], [`Fs::chain_product`]), a nested select of a
+    /// lane by 16-bit masks, the float of one 16-bit mask or of 32-bit
+    /// booleans ([`Fs::bool_product`]'s leaves), the select of a lane by
+    /// 32-bit booleans ([`Fs::lane_select_product`]), or an earlier mixed
+    /// product. The float of one boolean word's `inot` (`bool == false`, a
+    /// select with its sides swapped in Mesa's NIR) is none of them.
+    fn mix_parts(&self, v: Val, depth: u8) -> Option<MixParts> {
+        let none =
+            MixParts { base: Val::Const(F32_ONE), leaf: [Val::Undef; MAX_MIX_LEAVES], at: [0; MAX_MIX_LEAVES], n: 0 };
+        if depth > MAX_MIX_LEAVES as u8 {
+            return None;
+        }
+        if let Some(i) = self.mix_chain[..self.nmix_chain].iter().position(|e| e.0 == v) {
+            let e = &self.mix_chain[i];
+            return Some(MixParts { base: e.1, leaf: e.2, at: self.mix_at[i], n: e.3 as usize });
+        }
+        if v == Val::Const(F32_ONE) {
+            return Some(none);
+        }
+        if self.alu_of(v).is_none() && self.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS) {
+            return Some(MixParts { base: v, ..none });
+        }
+        let origin = |m: Val| match m {
+            Val::Lane(n, _) => self.origin[n as usize],
+            _ => 0,
+        };
+        let push = |mut p: MixParts, m: Val, at: u16| {
+            (p.n < MAX_MIX_LEAVES).then(|| {
+                p.leaf[p.n] = m;
+                p.at[p.n] = at;
+                p.n += 1;
+                p
+            })
+        };
+        if let Some(i) = self.chain_of(v) {
+            let base = match self.alu_of(v) {
+                Some((Alu::Bcsel, [_, b, Val::Const(0)])) => b,
+                Some((Alu::B2f, _)) => Val::Const(F32_ONE),
+                _ => return None,
+            };
+            let mut p = MixParts { base, ..none };
+            for &m in &self.sel_chain[i].1[..self.sel_chain[i].2 as usize] {
+                p = push(p, m, origin(m))?;
+            }
+            return Some(p);
+        }
+        if self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == v) {
+            let mut leaves = [Val::Undef; MAX_BOOL_LEAVES];
+            let mut n = 0usize;
+            self.bool_leaves(v, &mut leaves, &mut n).ok()?;
+            let mut p = none;
+            for &m in &leaves[..n] {
+                p = push(p, m, origin(m))?;
+            }
+            return Some(p);
+        }
+        if let Some((m, inv)) = self.bool_float(v) {
+            return (!inv).then(|| push(none, m, origin(v))).flatten();
+        }
+        if let Some(m) = self.cmp_select(v) {
+            return push(none, m, origin(v));
+        }
+        match self.alu_of(v) {
+            Some((Alu::Bcsel, [m, b, Val::Const(0)])) if self.mask16(m) || self.bool32(m) => {
+                push(self.mix_parts(b, depth + 1)?, m, origin(v))
+            }
+            _ => None,
+        }
+    }
+
+    /// `v` is a mixed product's select of a varying's lane
+    /// ([`Fs::mix_product`]).
+    fn mix_select(&self, v: Val) -> bool {
+        self.mix_chain[..self.nmix_chain].iter().any(|e| e.0 == v && e.1 != Val::Const(F32_ONE))
+            && matches!(v, Val::Lane(n, _) if self.nir.nodes[n as usize].bits == 16)
+    }
+
+    /// The uniform lanes the 16-bit compare mask `m` of dEQP's uniform check
+    /// reads and whether it compares them with zeros alone (no `fadd`), when
+    /// its tree is `fmax`, `fabs` and `fadd` of mediump uniform lanes and
+    /// constants under one compare.
+    fn mix_lanes(&self, m: Val) -> Option<(usize, bool)> {
+        fn walk(f: &Fs<'_>, v: Val, n: &mut usize, zero: &mut bool, depth: u8) -> bool {
+            if depth > 12 {
+                return false;
+            }
+            match f.alu_of(v) {
+                Some((Alu::Fmax, [a, b, _])) => walk(f, a, n, zero, depth + 1) && walk(f, b, n, zero, depth + 1),
+                Some((Alu::Fabs, [a, ..])) => walk(f, a, n, zero, depth + 1),
+                Some((Alu::Fadd, [a, Val::Const(_), _])) => {
+                    *zero = false;
+                    walk(f, a, n, zero, depth + 1)
+                }
+                None if f.uniform_dword(v).is_some() => {
+                    *n += 1;
+                    true
+                }
+                _ => false,
+            }
+        }
+        let Some((Alu::Fcmp(Cmpf::Lt), [x, Val::Const(_), _])) = self.alu_of(m) else { return None };
+        let (mut n, mut zero) = (0, true);
+        (self.mask16(m) && walk(self, x, &mut n, &mut zero, 0)).then_some((n, zero))
+    }
+
+    /// `v` is a product of mixed masks ([`Fs::mix_product`]) and its masks
+    /// are an arrangement measured byte-equal to Mesa 26.2.1's words
+    /// (docs/notes/mali-fcf2c-lowering.md section 10): one compare of a
+    /// float, vec2, vec3, vec4, mat2 or mat3 uniform (or of a mat4 with
+    /// zeros) and one integer or boolean mask, in either order; dEQP's
+    /// `multiple_basic` (a float, an int mask, a mat3, a bool mask);
+    /// its `multiple_basic_array` (three floats, then six int and bool
+    /// masks); an int mask, a mat4 compared with zeros, an int mask
+    /// (deqp_fcf2c_random_42). The boolean masks are compares or their
+    /// logic, not one bool uniform's word. None: `v` is no such product.
+    fn mix_measured(&self, v: Val) -> Option<bool> {
+        let e = self.mix_chain[..self.nmix_chain].iter().find(|e| e.0 == v)?;
+        let l = &e.2[..e.3 as usize];
+        if l.iter().all(|&m| self.mask16(m)) || !l.iter().any(|&m| self.mask16(m)) {
+            return None;
+        }
+        /* a 16-bit mask's lanes and zeros, None for a 32-bit one */
+        let mut kind = [None::<(usize, bool)>; MAX_MIX_LEAVES];
+        for (k, &m) in kind.iter_mut().zip(l) {
+            if self.mask16(m) {
+                match self.mix_lanes(m) {
+                    Some(x) => *k = Some(x),
+                    None => return Some(false),
+                }
+            } else if self.alu_of(m).is_none() {
+                return Some(false);
+            }
+        }
+        let f = |i: usize, lanes: usize| matches!(kind[i], Some((n, _)) if n == lanes);
+        let int = |i: usize| kind[i].is_none();
+        Some(match l.len() {
+            2 => (0..2).any(|i| {
+                int(1 - i) && matches!(kind[i], Some((n, zero)) if matches!(n, 1 | 2 | 3 | 4 | 9) || (n == 16 && zero))
+            }),
+            3 => int(0) && kind[1] == Some((16, true)) && int(2),
+            4 => f(0, 1) && int(1) && f(2, 9) && int(3),
+            9 => (0..3).all(|i| f(i, 1)) && (3..9).all(int),
+            _ => false,
+        })
+    }
+
+    /// Records `r`, the select of lane `base` by the masks of `prev` (an
+    /// earlier such select, or none) and then `leaf`, multiplied in at
+    /// `at`, among the products [`Fs::mix_parts`] knows; nothing when the
+    /// masks of `prev` are not known or the table is full (the select is
+    /// then one mask to a later product, as before).
+    fn mix_note(&mut self, r: Val, base: Val, prev: Option<Val>, leaf: Val, at: usize) {
+        let mut l = [Val::Undef; MAX_MIX_LEAVES];
+        let mut ats = [0u16; MAX_MIX_LEAVES];
+        let (slot, n) = match prev {
+            None => (self.nmix_chain, 0),
+            Some(p) => match self.mix_chain[..self.nmix_chain].iter().position(|e| e.0 == p) {
+                Some(i) => {
+                    l = self.mix_chain[i].2;
+                    ats = self.mix_at[i];
+                    (i, self.mix_chain[i].3 as usize)
+                }
+                None => return,
+            },
+        };
+        if slot >= MAX_MIX_CHAIN || n >= MAX_MIX_LEAVES {
+            return;
+        }
+        l[n] = leaf;
+        ats[n] = at as u16;
+        self.mix_chain[slot] = (r, base, l, (n + 1) as u8);
+        self.mix_at[slot] = ats;
+        self.nmix_chain = self.nmix_chain.max(slot + 1);
+    }
+
+    /// `iand(a, b)` of two masks of dEQP's uniform check, `a` the later
+    /// one, standing at `at`: two 16-bit compares are [`Fs::and_masks`]'s,
+    /// a 32-bit boolean first widens a 16-bit mask (`S16_TO_S32`,
+    /// `LSHIFT_AND.i32`), a 16-bit mask first keeps the `iand` 16 bits wide
+    /// (`LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^`):
+    /// `pan_nir_lower_bool_to_bitsize` gives the `iand` its first source's
+    /// width and puts the widening right before it.
+    fn mix_and(&mut self, a: Val, b: Val, at: usize) -> Result<Val, MaliError> {
+        let r = match (self.mask16(a), self.mask16(b)) {
+            (true, true) => self.and_masks(a, b, at)?,
+            (true, false) => self.node(Alu::Iand, [a, b, Val::Undef], at)?,
+            _ => self.mask_op(Alu::Iand, a, b, at)?,
+        };
+        let Val::Lane(id, _) = r else { return Ok(r) };
+        self.origin[id as usize] = at as u16;
+        let [s0, s1, _] = self.nir.nodes[id as usize].src;
+        for v in [s1, s0] {
+            /* (so does the `inot` of a `bvec == bvec(false)`, which is a
+             * select with its sides swapped until the rule that pairs it
+             * writes the `inot`) */
+            let w = match (v, self.alu_of(v)) {
+                (Val::Lane(w, _), Some((Alu::I2i32, _))) => w,
+                (Val::Lane(w, _), Some((Alu::Inot, [m, ..]))) if matches!(self.alu_of(m), Some((Alu::Ior, _))) => w,
+                _ => continue,
+            };
+            self.origin[w as usize] = at as u16;
+            /* a widening the product so far made (for an `iand` now dead)
+             * moves to this one */
+            /* its dead readers (the `iand`s of the products this one
+             * replaces) no longer hold it where they stood */
+            let mut dead = [0u16; MAX_MIX_LEAVES];
+            let mut nd = 0;
+            for (u, _) in self.nir.uses(w) {
+                if u != id && nd < dead.len() {
+                    dead[nd] = u;
+                    nd += 1;
+                }
+            }
+            /* (nor do their own readers, the dead products' floats: a
+             * node made after its sources, so one pass in the nodes'
+             * order reaches them all) */
+            for &u in &dead[..nd] {
+                self.origin[u as usize] = self.origin[u as usize].max(at as u16);
+                let mut moved = [u; 8];
+                let mut nm = 1;
+                for k in u as usize + 1..self.nir.n {
+                    let reads =
+                        self.nir.nodes[k].src.iter().any(|s| matches!(s, Val::Lane(x, _) if moved[..nm].contains(x)));
+                    if reads && k != id as usize && matches!(self.nir.nodes[k].kind, Kind::Alu(Alu::B2f | Alu::Bcsel)) {
+                        self.origin[k] = self.origin[k].max(at as u16);
+                        if nm < moved.len() {
+                            moved[nm] = k as u16;
+                            nm += 1;
+                        }
+                    }
+                }
+            }
+            let order = &mut self.nir.order[..self.nir.len];
+            let (Some(from), Some(to)) = (order.iter().position(|&x| x == w), order.iter().position(|&x| x == id))
+            else {
+                continue;
+            };
+            if from + 1 < to {
+                order.copy_within(from + 1..to, from);
+                order[to - 1] = w;
+            } else if from > to {
+                /* back to an `iand` in use again */
+                order.copy_within(to..from, to + 1);
+                order[to] = w;
+            }
+        }
+        Ok(r)
+    }
+
+    /// The product `x * y` of dEQP's uniform check (`result *=
+    /// compare_T(u, K)` over floats, ints and bools) whose masks are 16-bit
+    /// compares and 32-bit booleans both: the select by the one mask
+    /// Mesa's rules leave. The shader object's product is a chain of
+    /// selects, `bcsel(m3, bcsel(m2, bcsel(m1, bcsel(m0, v, 0), 0), 0), 0)`
+    /// (`fmul(b2f(a), b)`), and nir_opt_algebraic walks it from its last
+    /// instruction: `bcsel(a, bcsel(b, c, d), d)` is `bcsel(iand(a, b), c,
+    /// d)` pairs the masks from the top, `iand(m3, m2)` and `iand(m1,
+    /// m0)`, the later mask first, each `iand` where its later mask's
+    /// select stood, and the selects it made are met again in the order it
+    /// made them, so the pairs pair in turn and an odd mask at the bottom
+    /// joins last (deqp_fcf2c_multi_basic_fs's float, ivec3, mat3, bvec2:
+    /// `LSHIFT_AND.i32` of the ivec3's mask and the float's widened, of
+    /// the bvec2's and the mat3's widened, then of the two;
+    /// deqp_fsunif2_multi_basic_array's nine). None: `x * y` is no such
+    /// product, or its masks are all of one width (the chains and products
+    /// the other arms make).
+    fn mix_product(&mut self, x: Val, y: Val, at: usize) -> Result<Option<Val>, MaliError> {
+        let one = Val::Const(F32_ONE);
+        /* a `bvec == bvec(false)` is the float of `inot(ior(..))`, a mask
+         * as any other (deqp_unitype_fsmulti's `LSHIFT_OR.i32 r2, 0x0,
+         * 0x0.b00, r2^.not`, then `LSHIFT_AND.i32 r0, r2^, 0x0.b00, r0^`
+         * with the mat3's widened mask) */
+        let ior_inv = |f: &Self, v: Val| match f.bool_float(v) {
+            Some((m, true)) if matches!(f.alu_of(m), Some((Alu::Ior, _))) => Some(m),
+            _ => None,
+        };
+        let mut parts = [self.mix_parts(x, 0), self.mix_parts(y, 0)];
+        for (i, v) in [x, y].into_iter().enumerate() {
+            if let (None, Some(m), Some(_)) = (parts[i], ior_inv(self, v), parts[1 - i]) {
+                let not = self.int32(Alu::Inot, [m, Val::Undef, Val::Undef], at)?;
+                let mut p = MixParts { base: one, leaf: [Val::Undef; MAX_MIX_LEAVES], at: [0; MAX_MIX_LEAVES], n: 1 };
+                p.leaf[0] = not;
+                parts[i] = Some(p);
+            }
+        }
+        let [Some(px), Some(py)] = parts else { return Ok(None) };
+        let (base, first, mut second) = match (px.base == one, py.base == one) {
+            (_, true) => (px.base, px, py),
+            (true, false) => (py.base, py, px),
+            _ => return Ok(None),
+        };
+        /* the factor multiplied in here: its mask stands here */
+        if second.n == 1 {
+            second.at[0] = at as u16;
+        }
+        let n = first.n + second.n;
+        if !(2..=MAX_MIX_LEAVES).contains(&n) {
+            return Ok(None);
+        }
+        let mut l = [Val::Undef; MAX_MIX_LEAVES];
+        let mut ats = [0u16; MAX_MIX_LEAVES];
+        l[..first.n].copy_from_slice(&first.leaf[..first.n]);
+        l[first.n..n].copy_from_slice(&second.leaf[..second.n]);
+        ats[..first.n].copy_from_slice(&first.at[..first.n]);
+        ats[first.n..n].copy_from_slice(&second.at[..second.n]);
+        let wide = l[..n].iter().filter(|&&m| self.mask16(m)).count();
+        if wide == 0 || wide == n {
+            return Ok(None);
+        }
+        let (leaves, leaf_at) = (l, ats);
+        let mut len = n;
+        while len > 1 {
+            let mut next = [Val::Undef; MAX_MIX_LEAVES];
+            let mut next_at = [0u16; MAX_MIX_LEAVES];
+            let mut k = 0;
+            let mut i = len;
+            while i >= 2 {
+                next[k] = self.mix_and(l[i - 1], l[i - 2], ats[i - 1] as usize)?;
+                next_at[k] = ats[i - 1];
+                k += 1;
+                i -= 2;
+            }
+            if i == 1 {
+                next[k] = l[0];
+                next_at[k] = ats[0];
+                k += 1;
+            }
+            /* `next` is top first; the next round reads bottom first */
+            for j in 0..k {
+                l[j] = next[k - 1 - j];
+                ats[j] = next_at[k - 1 - j];
+            }
+            len = k;
+        }
+        let mask = l[0];
+        let r = match (base == one, self.mask16(mask)) {
+            (true, true) => self.node(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
+            (true, false) => self.op32(Alu::B2f, [mask, Val::Undef, Val::Undef], at)?,
+            /* the 16-bit select of the varying's lane, narrowed alone, by
+             * the mask's low half ([`bool_colour`], [`select_highp`]'s
+             * store: `FADD.f32 r1.h0, r1^, 0x0.neg`, `MUX.v2i16 r0, 0x0,
+             * r1^.h00, r0^.h00`; measured on constructed programs whose
+             * vertex shader computes the varying, note section 10) */
+            (false, _) => self.node(Alu::Bcsel, [mask, base, Val::Const(0)], at)?,
+        };
+        /* the product so far gives way to this one */
+        let slot =
+            self.mix_chain[..self.nmix_chain].iter().position(|e| e.0 == x || e.0 == y).unwrap_or(self.nmix_chain);
+        if slot >= MAX_MIX_CHAIN {
+            return Ok(None);
+        }
+        self.mix_chain[slot] = (r, base, leaves, n as u8);
+        self.mix_at[slot] = leaf_at;
+        self.nmix_chain = self.nmix_chain.max(slot + 1);
         Ok(Some(r))
     }
 
@@ -3821,6 +4219,18 @@ impl<'s> Fs<'s> {
                 let o = self.int32(Alu::Ior, [p, q, u], at)?;
                 self.int32(Alu::Inot, [o, u, u], at)
             }
+            /* `iand(ieq(a, 0), ieq(b, 0))` is `ieq(umax(a, b), 0)`
+             * (nir_opt_algebraic.py:1383): an `ivec == ivec(0)` of dEQP's
+             * uniform check, `CSEL.u32.gt r1, u3.w1, u3.w0, u3.w1, u3.w0`
+             * a lane and one `ICMP_OR.u32.eq.m1 r1, r1^, 0x0, 0x0`
+             * (deqp_fcf2c_random_42) */
+            _ if op == Alu::Iand && self.zero_compare(a).zip(self.zero_compare(b)).is_some() => {
+                let (Some(p), Some(q)) = (self.zero_compare(a), self.zero_compare(b)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
+                };
+                let m = self.int32(Alu::Umax, [p, q, u], at)?;
+                self.int32(Alu::Icmp(Cmpf::Eq), [m, Val::Const(0), u], at)
+            }
             _ if self.bool32(a) && self.bool32(b) => self.int32(op, [a, b, u], at),
             _ if self.mask16(a) && self.mask16(b) => self.node(op, [a, b, u], at),
             /* a 32-bit mask, then a 16-bit one: the 16-bit one's `i2i32`
@@ -3851,6 +4261,15 @@ impl<'s> Fs<'s> {
              * to_bvec4) */
             _ if op == Alu::Iand && self.mask16(a) && self.int_compare(b) => self.node(op, [a, b, u], at),
             _ => Err(MaliError::IntValue),
+        }
+    }
+
+    /// The `a` of `v`, a 32-bit `ieq(a, 0)`.
+    fn zero_compare(&self, v: Val) -> Option<Val> {
+        let Val::Lane(n, 0) = v else { return None };
+        match self.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Icmp(Cmpf::Eq)), bits: 32, width: 1, src: [a, Val::Const(0), _] } => Some(a),
+            _ => None,
         }
     }
 
@@ -6546,6 +6965,9 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         link_one: false,
         bool_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         nbool_chain: 0,
+        mix_chain: [(Val::Undef, Val::Undef, [Val::Undef; MAX_MIX_LEAVES], 0); MAX_MIX_CHAIN],
+        mix_at: [[0; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
+        nmix_chain: 0,
         prods: 0,
         look_ups: [TexLookup::NONE; MAX_LOOK_UPS],
         nlook: 0,
@@ -8526,6 +8948,11 @@ fn walk_nodes(
                 for (i, t) in lanes.iter_mut().enumerate() {
                     *t = lane(vals, src, i);
                 }
+                /* a product of mixed masks whose masks are no measured
+                 * arrangement keeps the colour's refusal ([`Fs::mix_measured`]) */
+                if lanes.iter().any(|&v| f.mix_measured(v) == Some(false)) {
+                    return Err(MaliError::ColourForm);
+                }
                 /* an fp16 value stored to a highp output is converted at the
                  * assignment, lane by lane (lower_precision's `f162f`;
                  * mixed_44_hdrsample's four `F16_TO_F32 rN, rK.h0/.h1`), the
@@ -8805,6 +9232,11 @@ fn walk_nodes(
                 let u = Val::Undef;
                 for (i, o) in out.iter_mut().enumerate().take(w) {
                     let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                    /* (masks of both widths: [`Fs::mix_product`]) */
+                    if let Some(r) = f.mix_product(x, y, at)? {
+                        *o = r;
+                        continue;
+                    }
                     *o = match (f.cmp_select(x), f.cmp_select(y)) {
                         (Some(_), Some(_)) => match f.chain_product(x, y, at)? {
                             Some(r) => r,
@@ -8921,6 +9353,13 @@ fn walk_nodes(
                      * dEQP's `result *= compare(..)` over int and bool
                      * uniforms (deqp_fsunif_arr_ivec4: the `LSHIFT_AND.i32`
                      * chain, one `MUX.v2i16`) */
+                    /* (masks of both widths: [`Fs::mix_product`]) */
+                    if op == Alu::Fmul && !matches!(x, Val::Const(_)) && !matches!(y, Val::Const(_)) {
+                        if let Some(r) = f.mix_product(x, y, at)? {
+                            *o = r;
+                            continue;
+                        }
+                    }
                     if let (Alu::Fmul, Some(_), Some(_)) = (op, f.bool_float(x), f.bool_float(y)) {
                         *o = f.bool_product(x, y, at)?;
                         continue;
@@ -18188,6 +18627,22 @@ pub fn mask_colour(f: &Fs<'_>) -> bool {
 fn resized_and_order(f: &mut Fs<'_>) {
     for k in 2..f.nir.len {
         let n = f.nir.order[k] as usize;
+        /* the `inot` of a `bvec == bvec(false)` a mixed product pairs
+         * ([`Fs::mix_and`]) stands right before its `iand`, a compare the
+         * pass moved to that `iand` before it (constructed
+         * `multiple_basic_array` of initial values: `ICMP_OR.u32.eq.m1 r1,
+         * r1^, 0x0, 0x0`, `LSHIFT_OR.i32 r3, 0x0, 0x0.b00, r3^.not`, then
+         * `LSHIFT_AND.i32`) */
+        if let NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, src: [Val::Lane(a, _), Val::Lane(b, _), _], .. } =
+            f.nir.nodes[n]
+        {
+            let not = matches!(f.nir.nodes[a as usize], NirNode { kind: Kind::Alu(Alu::Inot), src: [Val::Lane(m, _), ..], .. }
+                if f.nir.nodes[m as usize].kind == Kind::Alu(Alu::Ior));
+            let cmp = matches!(f.nir.nodes[b as usize].kind, Kind::Alu(Alu::Icmp(_)));
+            if f.nmix_chain > 0 && not && cmp && f.nir.order[k - 2] == a && f.nir.order[k - 1] == b {
+                f.nir.order.swap(k - 2, k - 1);
+            }
+        }
         let NirNode { kind: Kind::Alu(Alu::Iand), bits: 16, src: [Val::Lane(a, _), Val::Lane(b, _), _], .. } =
             f.nir.nodes[n]
         else {
@@ -19765,6 +20220,9 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
             NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, l, Val::Const(0)] } => {
                 f.bool32(m) && f.alu_of(l).is_none() && f.input_lane(l).is_some()
             }
+            /* or the 16-bit select of the lane by a product's mixed masks
+             * ([`Fs::mix_product`]) */
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, .. } => f.mix_select(v),
             /* or the walk's `b2f(inot(m))` folded into the select, a
              * `bvec == false` of De Morgan's `inot(ior(..))`
              * (deqp_audit_m1_cexpr_greaterthan_ivec2_vs: `LSHIFT_OR.i32`
@@ -21024,6 +21482,16 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                         Some((Alu::B2f, [c, ..])) => {
                             let s = [src32(f, &lv, val, c)?];
                             h00(row(p, &mut rows, Row { op: Alu::B2f, bits: 16, width: 1 }, &s)?)
+                        }
+                        /* the select of a varying's lane by a product's
+                         * mixed masks ([`Fs::mix_product`]): the lane
+                         * narrowed alone, then the 16-bit select */
+                        Some((Alu::Bcsel, [c, l, Val::Const(0)])) if f.mix_select(x) => {
+                            let lane = [src32(f, &lv, val, l)?];
+                            let lane = h00(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &lane)?);
+                            let zero = Src::of(Idx::Const(0)).swz(Swz::H00);
+                            let s = [src32(f, &lv, val, c)?.swz(Swz::H00), lane, zero];
+                            h00(row(p, &mut rows, Row { op: Alu::Bcsel, bits: 16, width: 1 }, &s)?)
                         }
                         Some((Alu::Bcsel, [c, Val::Const(t), Val::Const(e)])) => {
                             let k = |b: u32| -> Result<Src, MaliError> {

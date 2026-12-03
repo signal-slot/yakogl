@@ -57,11 +57,6 @@ const MATCHED: &[&str] = &[];
 /// arrays stand since plan #377 spike-uniform-rest3 laid their rows.
 const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
-/// Where the matrix-array shapes stand once their rows are laid (plan #387
-/// item mali-train-3a, unifmp U1, select.rs `UboLayout::fs16`): the compare
-/// chain of every element is more than the pair graph holds.
-const TOO_LARGE: &str = "a fragment colour of more than 255 vectorised operations and operands";
-
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("random_4", COLOUR_LANE),
@@ -70,7 +65,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("random_34", COLOUR_LANE),
     ("random_62", COLOUR_LANE),
     ("random_80", COLOUR_LANE),
-    ("random_81", TOO_LARGE),
+    /* a product of mixed masks in no measured arrangement (plan #387
+     * mali-train-5d, F2C-5's `Fs::mix_measured`), refused before the pair
+     * graph is filled (it was the 255-operation text) */
+    ("random_81", COLOUR_LANE),
 ];
 
 /// The references that compile but differ from their reference (plan #402
@@ -174,7 +172,7 @@ fn random_80() {
 /// `uniform_api.random.81`: nested structs with a `mat4[2]`, a struct with
 /// an `ivec3[4]`, a `mat4[1]`, a `mat4` and an `ivec2`.
 #[test]
-#[ignore = "refused: a fragment colour of more than 255 vectorised operations and operands (mat4 and ivec3 arrays in structs; its rows are laid, unifmp U1)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a product of mixed masks in no measured arrangement, F2C-5)"]
 fn random_81() {
     assert_matches_members("deqp_fsunif3_random_81");
 }
