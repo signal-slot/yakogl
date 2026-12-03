@@ -7887,7 +7887,24 @@ pub fn build<'s>(
     moved: &[super::motion::Moved],
     fp16: &dyn Fn(&str) -> bool,
 ) -> Result<Nir<'s>, MaliError> {
-    let mut vs = walk(m, scratch, reads, moved, fp16, false)?;
+    /* a shader alone whose only refusal is a kept-flat constant lane
+     * beside an interpolated lane (the pair check at the end of [`walk`]):
+     * no fragment shader has asked for both yet, and the program's vertex
+     * shader is built again for its fragment shader's reads, where the
+     * check stays ([`walk`]'s `pair`). The shader object's own record is
+     * the build for a fragment shader that reads nothing, as the link's
+     * constant pass takes it (mod.rs `lowered_vs_constants`;
+     * deqp_posvaryres_rnd_scalar15, whose fragment shader reads `e` alone:
+     * its four lanes flat) */
+    let (walked, reads) = match walk(m, scratch, reads, moved, fp16, false, true) {
+        Err(MaliError::VaryingNotFromAttribute)
+            if reads.is_none() && walk(m, scratch, None, moved, fp16, false, false).is_ok() =>
+        {
+            (walk(m, scratch, Some(&[]), moved, fp16, false, true), Some(&[][..]))
+        }
+        r => (r, reads),
+    };
+    let mut vs = walked?;
     vs.counted = vs.inputs_read()?;
     /* Mesa numbers the attribute locations a load still reads where its
      * IR is vectors (`nir_recompute_io_bases` at the end of
@@ -7920,7 +7937,7 @@ pub fn build<'s>(
             (None, Some((own, n))) => Some(&own[..*n]),
             _ => reads,
         };
-        let numbered = walk(m, scratch, reads, moved, fp16, true).map_err(|e| match e {
+        let numbered = walk(m, scratch, reads, moved, fp16, true, true).map_err(|e| match e {
             MaliError::OutOfScratch => e,
             _ => MaliError::AttributeNumbering,
         })?;
@@ -9143,7 +9160,9 @@ fn end_read_locals(m: &Module<'_>, nodes: &[IrNode], pending: &mut [Option<u32>]
 }
 
 /// The vertex walk of [`build`]; `numbering` models Mesa's IR where it
-/// numbers the attribute locations ([`Nir::numbering_walk`]).
+/// numbers the attribute locations ([`Nir::numbering_walk`]); without `pair` a kept-flat constant lane
+/// beside an interpolated lane is not refused ([`build`] asks whether that
+/// pair is a shader's only refusal).
 fn walk<'s>(
     m: &Module<'_>,
     scratch: &Arena<'s>,
@@ -9151,6 +9170,7 @@ fn walk<'s>(
     moved: &[super::motion::Moved],
     fp16: &dyn Fn(&str) -> bool,
     numbering: bool,
+    pair: bool,
 ) -> Result<Nir<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
         return Err(MaliError::TooManyValues);
@@ -11425,7 +11445,7 @@ fn walk<'s>(
             vs.note(Prod::Varying);
         }
     }
-    if const_flat && classes[..nclasses].iter().any(|l| !l.2) {
+    if pair && const_flat && classes[..nclasses].iter().any(|l| !l.2) {
         return Err(MaliError::VaryingNotFromAttribute);
     }
     /* the convergent lanes that take the interpolated vec4's free words:

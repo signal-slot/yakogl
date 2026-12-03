@@ -245,6 +245,14 @@ nothing" (as `lowered_vs_constants` does) or defer to the link. A reference
 of a fragment shader that reads both lanes is not a dEQP case of this list
 and was not drawn.
 
+**Landed** (plan #387, `mali-train-5f`, PV6): `nir.rs` `build` asks whether
+the pair check is a lone shader's only refusal (`walk`'s `pair`) and, when it
+is, records the shader as the build for a fragment shader that reads nothing;
+the linked build (`compile_vs_for_reads`) keeps the check. `rnd_scalar15` is
+byte-equal (`LOWERED`); `rnd_basic70`'s vertex shader compiles and its
+fragment shader is refused next, with `FsOperandForm` at this tip (not
+`ArithConstant` as measured at `7183f671`).
+
 ### 3.5 P5
 
 Unchanged from `mali-posvary-lowering.md` section 7 and 9: the lane is
