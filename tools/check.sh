@@ -2177,6 +2177,14 @@ cargo_test() {
   while [ -e "$TEST_RUN/logs/$row" ]; do k=$((k + 1)); row=${ROW_SEQ:-0}.$k; done
   local logs="$TEST_RUN/logs/$row" alogs="$PWD/$TEST_RUN/logs/$row"
   mkdir -p "$logs" || return 1
+  # The test targets the row names with `--test`: a named target that holds
+  # no test passes with "running 0 tests" (a file whose #![cfg(feature)] the
+  # row's feature list misses), so it is a red row (zero_test_check).
+  local named_tests=" " ca prev_t=
+  for ca in "${cargo_args[@]}"; do
+    [ "$prev_t" = --test ] && named_tests+="$ca "
+    prev_t=$ca
+  done
   local listing t_build=${EPOCHREALTIME/,/.}
   listing=$(cargo test --no-run --message-format=json-render-diagnostics "${cargo_args[@]}") || {
     echo "cargo_test: the build failed (cargo test --no-run ${cargo_args[*]})"
@@ -2252,7 +2260,7 @@ for line in sys.stdin:
   [ "${YAKOGL_CHECK_VERBOSE-}" = 1 ] &&
     echo "key    row $row: env $envk ($TEST_STATE/env-key), tree $treek_other, lib tree $treek_lib" >&3
   local i=0 ran=0 cached=0 exe dir name kind src label h treek entry
-  local -a labels=() hashes=() states=() exes=()
+  local -a labels=() hashes=() states=() exes=() dirs=()
   while IFS=$'\t' read -r exe dir name kind src; do
     i=$((i + 1))
     label="$name ($kind)"
@@ -2269,6 +2277,7 @@ for line in sys.stdin:
     labels+=("$label")
     hashes+=("$h")
     exes+=("$exe")
+    dirs+=("$dir")
     entry="$TEST_OK_DIR/$h"
     # A recording run runs every binary: one skipped would read nothing,
     # and the record would not know what it reads when it runs.
@@ -2312,6 +2321,10 @@ for line in sys.stdin:
       ! grep -qE '^running 0 tests$|^no tests selected in ' "$logs/$i.log"; then
       # YAKOGL_CHECK_EMPTY_TARGETS=prove: the target was called empty
       failed+=("${labels[i - 1]}: tools/check_live_tests.py calls it empty in this feature set and it ran tests, log $logs/$i.log")
+    elif [ "${states[i - 1]}" = run ] && [[ ${labels[i - 1]} == *" (test)" ]] &&
+      [[ $named_tests == *" ${labels[i - 1]% (test)} "* ]] &&
+      zero_test_check "${exes[i - 1]}" "${dirs[i - 1]}" "${labels[i - 1]% (test)}"; then
+      failed+=("${labels[i - 1]}: the row named this test target and it holds no test (a feature its #![cfg] needs missing from the row's list?), log $logs/$i.log")
     elif [ "${states[i - 1]}" = run ] && [ -n "${YAKOGL_CHECK_RECORD-}" ] && [ ! -e "$logs/norecord" ]; then
       mkdir -p "$TEST_OK_DIR" &&
         cp "$logs/$i.log" "$TEST_OK_DIR/${hashes[i - 1]}.log.tmp" &&
@@ -2327,6 +2340,16 @@ for line in sys.stdin:
     printf '  FAILED binary %s\n' "${failed[@]}"
     return 1
   fi
+}
+
+# zero_test_check <exe> <dir> <target>: succeeds when the test binary lists no
+# test at all (ignored tests count as tests). A target that may be empty is
+# named in YAKOGL_CHECK_ZERO_TESTS_OK (space-separated target names; none today).
+zero_test_check() {
+  [[ " ${YAKOGL_CHECK_ZERO_TESTS_OK-} " == *" $3 "* ]] && return 1
+  local n
+  n=$(cd "$2" && CARGO_MANIFEST_DIR=$2 "$1" --list --format terse 2>/dev/null | grep -c ': \(test\|benchmark\)$')
+  [ "${n:-0}" -eq 0 ]
 }
 
 # declared_tests <source>...: the name of every #[test] function the sources
