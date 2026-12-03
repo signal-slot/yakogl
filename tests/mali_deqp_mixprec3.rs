@@ -41,13 +41,10 @@
 //! Not re-measured (no dEQP build on this host): MIX matrix.* 11 and the
 //! random shaders (MIX 97, LOAD 16).
 //!
-//! `hp_vec3_fn`, `hp_dot`, `hp_bvec4`, `mp_vec3_scale`, `lp_vec3_scale`,
-//! `vary_array_static` and `hp_vec3_sum` are byte-equal ([`MATCHED`]). Every other
-//! reference is refused, so its test is `#[ignore]`d and
-//! [`refusals_pinned`] (running) holds its refusal and checks that every
-//! `deqp_mixprec3_*` reference on disk is listed. The lowering that lifts
-//! one (plan #402 item `lower-mixprec3`) removes its `ignore`, moves it from
-//! [`REFUSED`] to [`MATCHED`] in the same commit. The sources are written
+//! Every reference is byte-equal ([`MATCHED`]) since plan #402's
+//! lower-fraglane. A refused reference would be `#[ignore]`d with its
+//! refusal in [`REFUSED`]; [`refusals_pinned`] (running) holds those and
+//! checks that every `deqp_mixprec3_*` reference on disk is listed. The sources are written
 //! from dEQP's generators in VK-GL-CTS 93bca01 (each `.license` names the
 //! lines), drawn with
 //! `tools/mali/deqp_ref.sh --instrument shim` (GPU g610, `--uniform-values`).
@@ -57,8 +54,6 @@
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references byte-equal now, their tests running: a highp varying's
 /// arithmetic kept fp32 and narrowed where the mediump `color` takes it
@@ -71,16 +66,25 @@ const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 /// Since plan #402's lower-mixprec5, `hp_vec3_sum`: the packed slot of
 /// `v_in0.z` and `v_in1` (the whole highp varying beside the read lane of
 /// another), which the layout's slots draw as Mesa's link does.
-const MATCHED: &[&str] =
-    &["hp_vec3_fn", "hp_dot", "hp_bvec4", "mp_vec3_scale", "lp_vec3_scale", "vary_array_static", "hp_vec3_sum"];
-
-/// Every refused reference with its whole refusal text: it needs the link
-/// side (the vertex shader's stores of the moved sum).
-const REFUSED: &[(&str, &str)] = &[
-    /* past its load: the narrowed lane of a sum the link moved into the
-     * vertex shader, as the colour's lane */
-    ("hp2_sum", FORM),
+/// Since plan #402's lower-fraglane, `hp2_sum`: the narrowed lane of the
+/// sum the link moved into the vertex shader as the colour's lane
+/// (nir_fs.rs `lane_tree`), `v_in1`'s store dropped with its dead load
+/// (mod.rs `program_reads`) and the moved loads ordered by a second
+/// `opt_move` (nir.rs `walk`).
+const MATCHED: &[&str] = &[
+    "hp_vec3_fn",
+    "hp_dot",
+    "hp_bvec4",
+    "mp_vec3_scale",
+    "lp_vec3_scale",
+    "vary_array_static",
+    "hp_vec3_sum",
+    "hp2_sum",
 ];
+
+/// Every refused reference with its whole refusal text: none since
+/// lower-fraglane.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -122,7 +126,6 @@ fn hp_bvec4() {
 /// Mesa's link moves `in0 + in1` into the vertex shader: the fragment
 /// shader loads one fp32 lane.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn hp2_sum() {
     mali_ref::assert_matches("deqp_mixprec3_hp2_sum");
 }
