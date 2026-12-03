@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Cause-family rules for the Raspberry Pi 4 (V3D 4.2) dEQP-GLES3 not-pass list
+# (docs/es3/pi4-gles3-notpass.tsv, built by tools/cts/pi4-gles3-notpass.py; read by
+# tools/cts/gles3-triage.py --families). One rule per line, tab separated:
+#   <family-id> TAB <comma-separated case globs> [TAB <message regex> [TAB <fixing commit>]]
+# Globs (fnmatch) match the full case name, the regex (re.search) the first board
+# message of the row; the first matching line wins, so specific rules come first.
+# Family ids:
+#   ns-allowed-*  a NotSupported that ES 3.0 allows (an extension, an optional format,
+#                 a limit above the ES 3.0 minimum); not a defect, no fix wanted.
+#   *-ns-gap-*    a NotSupported that is a real gap (the driver should support it).
+#   RC<n>-...     the root cause of docs/es3-cts-failures.md; RC8 rows belong to plan #339,
+#                 RC14 rows to plan #368 (MRT, draw-buffer count).
+#   v3d-*         a V3D Fail or ResourceError no RC names yet; the suffix names the
+#                 group and the kind (compile, image). The messages are the board's:
+#                 compile = 'Compile failed' / 'Failed to compile' / 'Shader compilation failed',
+#                 image = 'Image comparison / verification failed'.
+#   qw-*          a QualityWarning (the case passes its tolerance with a warning).
+# No fixing-commit (4th) column is set: no family is known to be fixed on main since
+# its run (a host fix is not a board flip); add one when a commit on main is named.
+#
+# ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
+RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*
+RC8-ns-gap-max-samples	dEQP-GLES3.functional.multisample.fbo_4_samples.*,dEQP-GLES3.functional.multisample.fbo_8_samples.*,dEQP-GLES3.functional.fbo.completeness.samples.*,dEQP-GLES3.functional.fbo.msaa.2_samples.*,dEQP-GLES3.functional.fbo.msaa.4_samples.*	Maximum sample count|Unsupported number of samples|Sample count not supported
+ns-allowed-samples-above-4	dEQP-GLES3.functional.fbo.msaa.8_samples.*	Sample count not supported
+RC8-ns-gap-rasterization-4x-rbo	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	msaa rbo
+ns-allowed-float-render-target	dEQP-GLES3.functional.fbo.msaa.*	Format not supported
+RC8-msaa-fail	dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.fbo_max_samples.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*,dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample,dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+RC8-limit-query-max-samples	dEQP-GLES3.functional.state_query.integers.max_samples_*
+ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_framebuffer.*	No multisample buffers
+#
+# ---- RC14 / plan #368: MRT, draw-buffer count ----
+RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*
+#
+# ---- NotSupported that ES 3.0 allows ----
+ns-allowed-ext-draw-buffers-indexed	dEQP-GLES3.*	GL_EXT_draw_buffers_indexed|GL_KHR_blend_equation_advanced
+ns-allowed-ext-texture-srgb-r8-rg8	dEQP-GLES3.*	GL_EXT_texture_sRGB_R8|GL_EXT_texture_sRGB_RG8
+ns-allowed-astc-not-required-es30	dEQP-GLES3.*	ASTC not supported
+ns-allowed-ext-multiview	dEQP-GLES3.*	Multiview is not supported
+ns-allowed-program-binary-no-formats	dEQP-GLES3.functional.shader_api.program_binary.*	Not supported
+ns-allowed-separate-depth-stencil	dEQP-GLES3.functional.fbo.blit.depth_stencil.*	Separate depth and stencil buffers not supported
+# r11f_g11f_b10f, r32f, rg32f, rgba32f as render targets need GL_EXT_color_buffer_float
+# (rgba16f etc. too); ES 3.0 core does not make them colour-renderable. Every such row
+# of the list names one of those formats.
+ns-allowed-float-render-target	dEQP-GLES3.*	Format not supported|Unsupported attachment format|Renderbuffer format not supported
+#
+# ---- QualityWarning ----
+qw-line-interp-projected	dEQP-GLES3.functional.rasterization.*	projected coordinat
+#
+# ---- ResourceError (GL_OUT_OF_MEMORY on the board) ----
+v3d-oom-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*	OUT_OF_MEMORY
+v3d-oom-builtin-highp-fragment	dEQP-GLES3.functional.shaders.builtin_functions.*	OUT_OF_MEMORY
+RC3-transform-feedback-oom	dEQP-GLES3.functional.transform_feedback.*	OUT_OF_MEMORY
+#
+# ---- shaders: compile failures ----
+v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*
+v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*
+v3d-builtin-compile	dEQP-GLES3.functional.shaders.builtin_functions.*
+v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*
+v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*
+v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*,dEQP-GLES3.functional.shaders.uniform_block.*
+v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*
+v3d-compile-small-metamorphic	dEQP-GLES3.functional.shaders.metamorphic.*
+#
+# ---- fragment_out ----
+v3d-fragout-random-compile	dEQP-GLES3.functional.fragment_out.random.*	ompile
+v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*
+#
+# ---- fbo ----
+v3d-fbo-render-depth-stencil	dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.*,dEQP-GLES3.functional.fbo.render.shared_depth_stencil.*,dEQP-GLES3.functional.fbo.render.stencil_clear.*
+v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*
+v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*
+#
+# ---- texture ----
+RC5-shadow	dEQP-GLES3.functional.texture.shadow.*
+RC2-format-rgba32f	dEQP-GLES3.functional.texture.format.*
+v3d-texture-mipmap	dEQP-GLES3.functional.texture.mipmap.*
+v3d-texture-specification	dEQP-GLES3.functional.texture.specification.*
+v3d-texture-units	dEQP-GLES3.functional.texture.units.*
+v3d-texture-size	dEQP-GLES3.functional.texture.size.*
+#
+# ---- state, API, lifetime ----
+RC10-state-query-integers	dEQP-GLES3.functional.state_query.integers.*,dEQP-GLES3.functional.state_query.integers64.*
+RC10-state-query-misc	dEQP-GLES3.functional.state_query.*
+RC3-transform-feedback-lifetime	dEQP-GLES3.functional.lifetime.*
+G8-negative-api	dEQP-GLES3.functional.negative_api.*
