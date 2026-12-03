@@ -5,7 +5,7 @@
 # The common set's images for one board: one Zephyr image per row of
 # tools/cts/common-tree.txt, from this checkout as it is.
 #
-#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]
+#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp|x2> <table> <img-dir> [LABEL...]
 #
 # <table>    common-tree.txt's form: "# image <LABEL>: ..." and then one line
 #            naming what to build (glmark2, gl_test).
@@ -48,7 +48,7 @@
 #   am62p   CONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y, CONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
 #           ("rti_arm: armed"; the board layer implies the first, but gl_test's
 #           board .conf turns the inherited feeder on, which the self-arm excludes)
-#   imx8mp  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
+#   imx8mp, x2  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
 #           the board layer, not by gl_test)
 #   pi4     nothing ("board: PM watchdog resets", rpi_wdog.c, always built)
 # An image that has neither its board's arm line nor the board layer's
@@ -110,7 +110,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
-[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]"
+[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp|x2> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
 case "$BOARD" in
@@ -122,13 +122,18 @@ imx8mp)
     ZBOARD=verdin_imx8mp/mimx8ml8/a53
     ARM=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
     MARKER='gc_wdog_arm: armed' ;;
+x2)
+    # the Armadillo-X2: the i.MX8MP SoC and GPU on another board (farm rule of 2026-11-27)
+    ZBOARD=armadillo_x2/mimx8ml8/a53
+    ARM=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
+    MARKER='gc_wdog_arm: armed' ;;
 pi4)
     ZBOARD=rpi_4b
     ARM=()
     MARKER='board: PM watchdog resets' ;;
-*) die "board must be am62p, pi4 or imx8mp, not '$BOARD'" ;;
+*) die "board must be am62p, pi4, imx8mp or x2, not '$BOARD'" ;;
 esac
-[ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
+[ -z "$CASES" ] || { [ "$BOARD" != imx8mp ] && [ "$BOARD" != x2 ]; } || die "--cases: gl_test has no case-list option (the i.MX8MP, the X2)"
 NEW_MARKER='board: watchdog armed'
 # the printf format of the build line the image prints first ("sample: build
 # tree=%s ..." from the board layer's sample_glue.c, "v3d_gl_test: build %s", a log prefix the Pi 4 sample keeps),
@@ -249,7 +254,7 @@ while IFS=$'\t' read -r l w; do
         ids=$(grep -oE '(YAKOGL_SAMPLE_TREE|YAKOGL_SAMPLE_TABLE|V3D_BUILD|GC_BUILD_STAMP)=\\"[^\\"]*' "$B/build.ninja" |
             sed 's/\\"//' | sort -u | paste -sd, -)
         if ! grep -aqF "$MARKER" "$bin" && ! grep -aqF "$NEW_MARKER" "$bin"; then rc=no_marker
-        elif [ "$BOARD" != imx8mp ] && ! grep -aqE "$BUILD_FMT" "$bin"; then rc=no_build_line; fi
+        elif [ "$BOARD" != imx8mp ] && [ "$BOARD" != x2 ] && ! grep -aqE "$BUILD_FMT" "$bin"; then rc=no_build_line; fi
     elif [ "$rc" = 0 ]; then
         rc=no_image
     fi

@@ -10,7 +10,7 @@
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree
 #   tools/cts/board-stage.sh am62p ms4        the AM62P's 4x multisample tree
 #   tools/cts/board-stage.sh am62p gles3      the AM62P's whole dEQP-GLES3 tree
-#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test image (build only)
+#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's glmark2 GM and gl_test images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
@@ -53,9 +53,10 @@
 # and the console from the sample's board conf (UART2), written under
 # $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT) -- an X2 build never writes the Verdin's
 # image directories beside it. The dependency layout is the imx8mp one (the
-# same host entries; GLMARK2_SRC is not read: glmark2 has no Armadillo-X2
-# image, so x2 common builds the gl_test row alone). The images end at
-# $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
+# same host entries; x2 common reads GLMARK2_SRC too: it builds the common
+# set's glmark2 GM image as the Verdin's, common-images.sh x2, beside gl_test).
+# The images end at $IMX8MP_OUT/x2/glmark2-<sha8> (a link to glmark2-<sha8>.img/GM,
+# common-images.sh's row directory), $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
 # $IMX8MP_OUT/x2/es3-<sha8>; running them is tools/board.sh x2 (a person or
 # the board runner holds the board). x2 gles3 is the whole GLES3 mustpass as
 # one table image (tools/cts/imx8mp-gles3-tree.txt, imx8mp-deqp-build.sh
@@ -189,8 +190,8 @@ clear_stale_once() {
 # needed_deps <layout> <what> [board]: the deps.toml entries a stage reads,
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
-#   common        the glmark2 source (common-images.sh; not board x2 or the DK:
-#                 glmark2 has no image for either, they build gl_test alone)
+#   common        the glmark2 source (common-images.sh; not the DK: it builds
+#                 gl_test alone)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
@@ -202,7 +203,7 @@ clear_stale_once() {
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
+    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
     if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
@@ -315,7 +316,9 @@ if [ "$board" = x2 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: x2 $what at $H8 (dry run: nothing is built; the x2 stage runs no board)"
     case "$what" in
     common)
-        echo "board-stage.sh: x2 common builds the gl_test image alone: glmark2 has no Armadillo-X2 image"
+        echo "board-stage.sh: x2 common builds the glmark2 GM image and the gl_test image (GLMARK2_SRC is read)"
+        echo "board-stage.sh\$ tools/cts/common-images.sh x2 tools/cts/common-tree.txt \$IMX8MP_OUT/x2/glmark2-$H8.img GM"
+        echo "  -> \$IMX8MP_OUT/x2/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh gltest-$H8 0"
         echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
     deqp)
@@ -448,8 +451,15 @@ common)
     elif [ "$board" = x2 ]; then
         # the common set's gl_test row for the X2 (the sweep configuration;
         # one case with SEL=n, the set with SEL=256, tools/board.sh x2 run).
-        # glmark2 has no Armadillo-X2 image: named, not silently skipped.
-        echo "board-stage.sh: x2 common: glmark2 has no Armadillo-X2 image, building the gl_test image alone"
+        # and the glmark2 GM row, as the Verdin's, from common-images.sh x2
+        X2_OUT=$IMX8MP_OUT/x2
+        mkdir -p "$X2_OUT"
+        run tools/cts/common-images.sh x2 tools/cts/common-tree.txt "$X2_OUT/glmark2-$H8.img" GM ||
+            die "X2 glmark2 image build failed ($X2_OUT/glmark2-$H8.img/GM.log)" 1
+        ln -sfn "glmark2-$H8.img/GM" "$X2_OUT/glmark2-$H8"
+        grep -aqF 'gc_wdog_arm: armed' "$X2_OUT/glmark2-$H8/zephyr/zephyr.bin" ||
+            die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it)" 1
+        echo "board-stage.sh: X2 image: $X2_OUT/glmark2-$H8/zephyr/zephyr.bin"
         run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
             die "X2 gl_test image build failed ($IMX8MP_OUT/x2/gltest-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin"

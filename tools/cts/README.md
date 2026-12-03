@@ -363,7 +363,7 @@ entry in the list stops the run (exit 2) with the same message as before.
 | `am62p` (add) | `PVR_FW_BLOB` |
 | `imx8mp` (add) | `IMX8MP_OUT` |
 | `deqp`, `ms4` (add) | `DEQP_WORK` (am62p, pi4), `DEQP_STAGE1` (imx8mp, x2) |
-| `x2 common` | the three of every image and `IMX8MP_OUT`; no `GLMARK2_SRC` (it builds the gl_test image alone) |
+| `x2 common` | the three of every image and `IMX8MP_OUT`; `GLMARK2_SRC` too (it builds the glmark2 GM image beside gl_test) |
 | `x2 deqp` | the three of every image, `IMX8MP_OUT` and `DEQP_STAGE1` |
 | `stm32mp257f-dk common` | the three of every image; no `IMX8MP_OUT`, no `GLMARK2_SRC` |
 | `stm32mp257f-dk deqp` | the three of every image; no `IMX8MP_OUT`, no `DEQP_STAGE1`: its stage 1 is the DK's own, `DEQP_STAGE1_DK` (no `deps.toml` entry), which the stage checks itself (exit 2 when missing) |

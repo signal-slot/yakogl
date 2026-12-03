@@ -599,6 +599,22 @@ check "dk common dry run: the board" "-b stm32mp257f_dk/stm32mp257fxx/a35" "$out
 check "dk common dry run: the sample" "driver/samples/zephyr/gl_test" "$out"
 check "dk common dry run: the output" "build/common/stm32mp257f-dk-" "$out"
 check "dk common dry run: the watchdog marker" "gc_wdog_arm: armed" "$out"
+# x2 common: the glmark2 GM image (common-images.sh x2) beside gl_test, GLMARK2_SRC read
+out=$(nd imx8mp common x2)
+check "x2 common needs GLMARK2_SRC" "GLMARK2_SRC" "$out"
+check "x2 common needs IMX8MP_OUT" "IMX8MP_OUT" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "x2 common dry run: rc 0" || bad "x2 common dry run: rc=$rc: $out"
+check "x2 common dry run: the glmark2 image" "\$IMX8MP_OUT/x2/glmark2-" "$out"
+check "x2 common dry run: the gl_test image" "\$IMX8MP_OUT/x2/gltest-" "$out"
+check "x2 common dry run: common-images x2" "common-images.sh x2 tools/cts/common-tree.txt" "$out"
+check "x2 common dry run: the watchdog marker" "gc_wdog_arm: armed" "$out"
+absent "x2 common dry run: no 'no Armadillo-X2 image'" "has no Armadillo-X2 image" "$out"
+out=$(cd "$REPO_ROOT" && GLMARK2_SRC=/g tools/cts/common-images.sh --dry-run x2 tools/cts/common-tree.txt /o GM 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "common-images x2 dry run: rc 0" || bad "common-images x2 dry run: rc=$rc: $out"
+check "common-images x2: the X2 board" "-b armadillo_x2/mimx8ml8/a53" "$out"
+check "common-images x2: the watchdog" "CONFIG_GC_BOARD_WDOG_SELF_ARM=y" "$out"
+check "common-images x2: glmark2" "glmark2 -b" "$out"
 for t in "stm32mp257f-dk ms4" "stm32mp257f-dk gles3"; do
     out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
