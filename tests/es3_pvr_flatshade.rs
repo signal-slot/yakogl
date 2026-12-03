@@ -75,6 +75,8 @@ struct DrawRec {
     varyingsize: (u32, u32),
     /// TA_STATE_PPP_CTRL.flatshade_vtx of the draw's PPP block.
     flat_ppp: u32,
+    /// TA_STATE_VARYING0 partition counts: (f32_linear, f32_flat, f32_npc).
+    varying0: (u32, u32, u32),
 }
 
 #[derive(Default)]
@@ -266,6 +268,7 @@ unsafe extern "C" fn pvr_ppp_build_block(
             coeff,
             varyingsize: (st.pds_varyingsize, st.usc_varyingsize),
             flat_ppp: st.flatshade_vtx,
+            varying0: (st.f32_linear, st.f32_flat, st.f32_npc),
         });
     });
     // SAFETY: the backend's buffer holds a PPP block (12 words here).
@@ -785,4 +788,63 @@ fn the_coefficient_program_iterates_a_flat_varying_from_the_last_vertex() {
         "flat_vertex2=1 flat_vertex0=0 gouraud=1",
         "the DOUTI words of the coefficient program"
     );
+}
+
+/// gl_test case 89 "flatlast": a flat vec4 beside a flat uint. TA_STATE_VARYING0
+/// must count all five dwords as f32_flat, not f32_linear (the clipper
+/// interpolates linear outputs at the guard band, so the uint arrived as 0).
+#[test]
+fn flat_varyings_are_counted_flat_in_ta_state_varying0() {
+    const VS: &str = "#version 300 es\nlayout(location = 0) in vec4 pos;\nlayout(location = 1) in vec4 col;\n\
+flat out vec4 v_flat;\nflat out uint v_idx;\n\
+void main() { v_flat = col; v_idx = uint(col.a * 4.0 + 0.5); gl_Position = pos; }\n";
+    const FS: &str = "#version 300 es\nprecision mediump float;\nflat in vec4 v_flat;\nflat in uint v_idx;\n\
+layout(location = 0) out vec4 fragColor;\n\
+void main() { fragColor = vec4(v_flat.rgb, float(v_idx) / 4.0); }\n";
+    let src = |type_: GLenum, text: &str| -> GLuint {
+        let c = std::ffi::CString::new(text).unwrap();
+        // SAFETY: plain GL calls; `c` is NUL-terminated and outlives them.
+        unsafe {
+            let s = glCreateShader(type_);
+            let p = c.as_ptr();
+            glShaderSource(s, 1, &p, core::ptr::null());
+            glCompileShader(s);
+            let mut ok: GLint = 0;
+            glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+            assert_eq!(ok, 1, "online compile failed: {:?}", logs());
+            s
+        }
+    };
+    let _g = rig();
+    use_ctx(0);
+    // SAFETY: the rig's lock serialises the file; the table is restored below.
+    let prog = unsafe {
+        let old = yakogl::shaderc::g_shaderc;
+        yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
+        let (v, f) = (src(GL_VERTEX_SHADER, VS), src(GL_FRAGMENT_SHADER, FS));
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        yakogl::shaderc::g_shaderc = old;
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "link failed: {:?}", logs());
+        p
+    };
+    with_platform(|p| p.draws.clear());
+    clear();
+    // SAFETY: plain GL calls; the arrays are statics.
+    unsafe {
+        glUseProgram(prog);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(1);
+        glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, IDX.as_ptr() as *const c_void);
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+    }
+    end_frame();
+    let got = with_platform(|p| p.draws.last().expect("a PPP block").varying0);
+    assert_eq!(got, (0, 5, 0), "TA_STATE_VARYING0 (linear, flat, npc)");
 }
