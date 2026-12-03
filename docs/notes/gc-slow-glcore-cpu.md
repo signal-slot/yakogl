@@ -238,7 +238,7 @@ Top 10 functions, self: `gc_depth_resolve` 6 748 957 (97.3%), `emit_draw` 22 454
 2. **Terrain's CPU instructions are the back end's copies.** The two CPU
    tiled copies (`tiled_copy.rs:251`) cost 1.07 M plus the `memcpy` and the
    zeroing under them. This is the item `tiled-copy-rs` (RS tiling in the
-   stream, no CPU copy). On the A53 the copies read and write non-cacheable
+   stream, no CPU copy). **Landed (plan #328):** c707598da, `src/vivante/tiled_copy.rs` and `src/vivante/backend.rs`: terrain's rendered vertex-stage maps are tiled by the RS in the stream; the CPU copy figures here are the state before it. On the A53 the copies read and write non-cacheable
    memory, so their time is above their instruction count
    (`v3d-frame-cpu-model.md`, `gc-terrain-tiled-copy.md`).
 3. **Shadow's and refract's instructions are the depth resolve** (items
