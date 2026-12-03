@@ -1050,19 +1050,19 @@ has a row is not stated here.
 | sizes (dEQP 119x131, 40x40, tile edges) | `es3_msaa_gl_sizes.rs` | `es3_msaa_pvr_sizes.rs` | `es3_msaa_v3d_sizes.rs` | `es3_msaa_gc_pad.rs` | `es3_msaa_mali_sizes.rs` |
 | formats | `es3_msaa_gl_formats.rs`, `es3_msaa_gl_iformat.rs`, `es3_msaa_gl_srgb.rs` | `es3_msaa_pvr_formats.rs` | `es3_msaa_v3d_formats.rs`, `es3_v3d_int_rg_msaa.rs`, `es3_rgb10a2_msaa_v3d.rs` | `es3_msaa_gc_formats.rs` | `es3_msaa_mali_formats.rs` |
 | clear | `es3_msaa_gl_clear.rs` | `es3_msaa_pvr_clear.rs` | `es3_msaa_v3d_clear.rs` | `es3_msaa_gc_clear.rs` | `es3_msaa_mali_clear.rs` |
-| depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs` | `es3_msaa_ds_gc.rs`, `es3_msaa_ds_gc_sizes.rs` | `es3_msaa_mali_zs.rs` |
+| depth/stencil | `es3_msaa_gl_ds.rs`, `es3_msaa_gl_ds_only.rs`, `es3_msaa_gl_ds_formats.rs` | `es3_msaa_ds_pvr_sizes.rs`, `es3_msaa_ds_resolve.rs` | `es3_msaa_ds_v3d_sizes.rs`, `es3_msaa_v3d_ds_resolve.rs` | `es3_msaa_ds_gc.rs`, `es3_msaa_ds_gc_sizes.rs`, `es3_msaa_gc_ds_resolve.rs` | `es3_msaa_mali_zs.rs`, `es3_msaa_mali_ds_resolve.rs` |
 | invalidate | `es3_msaa_gl_invalidate.rs` | `es3_msaa_pvr_invalidate.rs` | `es3_msaa_v3d_invalidate.rs` | `es3_msaa_gc_invalidate.rs` | `es3_msaa_mali_invalidate.rs`, `es3_msaa_mali_invalidate_ds.rs` |
-| life/deletion | `es3_msaa_gl_life.rs`, `es3_msaa_gl_restore.rs`, `es3_msaa_gl_shared.rs` | `es3_msaa_pvr_life.rs` | `es3_msaa_v3d_life.rs` | `es3_msaa_gc_life.rs` | `es3_msaa_mali_life.rs` |
+| life/deletion | `es3_msaa_gl_life.rs`, `es3_msaa_gl_restore.rs`, `es3_msaa_gl_shared.rs` | `es3_msaa_pvr_life.rs`, `es3_msaa_pvr_store_keys.rs` (sample store per target across kicks) | `es3_msaa_v3d_life.rs` | `es3_msaa_gc_life.rs` | `es3_msaa_mali_life.rs` |
 | order (draw/resolve interleaving) | `es3_msaa_gl_order.rs`, `es3_msaa_gl_draws.rs` | `es3_msaa_pvr_order.rs` | `es3_msaa_v3d_order.rs` | `es3_msaa_gc_order.rs` | `es3_msaa_mali_order.rs` |
 | window resolve | `es3_msaa_gl_window.rs` | `es3_msaa_pvr_window.rs` | `es3_msaa_v3d_window.rs` | `es3_msaa_gc_window.rs` | `es3_msaa_mali_window.rs` |
 | target switching | `es3_msaa_gl_switch.rs` | `es3_msaa_pvr_switch.rs` | `es3_msaa_v3d_switch.rs` | `es3_msaa_gc_switch.rs` | `es3_msaa_mali_switch.rs` (was `-` and in review when the table was first written) |
-| sample counts and capability | `es3_msaa_gl.rs`, `es3_msaa_gl_counts.rs`, `es3_msaa_gl_counts2.rs`, `es3_msaa_gl_counts8.rs`, `es3_msaa_gl_rbsamples.rs`, `es3_msaa_gl_query.rs`, `es3_msaa_gl_complete.rs`, `es3_msaa_gl_off.rs`, `es3_msaa_gl_es2ctx.rs`, `es3_msaa_gl_es31_absent.rs` | `es3_msaa_pvr.rs` | `es3_msaa_v3d.rs` | `es3_msaa_gc.rs` | `es3_msaa_mali.rs` |
+| sample counts and capability | `es3_msaa_gl_deqp_rows.rs` (the dEQP `fbo_max_samples` / `rbo_multisample_max` setups), `es3_msaa_gl.rs`, `es3_msaa_gl_counts.rs`, `es3_msaa_gl_counts2.rs`, `es3_msaa_gl_counts8.rs`, `es3_msaa_gl_rbsamples.rs`, `es3_msaa_gl_query.rs`, `es3_msaa_gl_complete.rs`, `es3_msaa_gl_off.rs`, `es3_msaa_gl_es2ctx.rs`, `es3_msaa_gl_es31_absent.rs` | `es3_msaa_pvr.rs` | `es3_msaa_v3d.rs` | `es3_msaa_gc.rs` | `es3_msaa_mali.rs` |
 | sub-rectangle resolve (equal source and destination rectangles over part of the surface) | - | `es3_msaa_pvr_region.rs` | `es3_msaa_v3d_region.rs` | `es3_msaa_gc_region.rs` | `es3_msaa_mali_region.rs` |
 | mixed attachment size | `es3_msaa_gl_mixed_size.rs` | `es3_msaa_pvr_mixed_size.rs` | `es3_msaa_v3d_mixed_size.rs` | `es3_msaa_gc_mixed_size.rs` | `es3_msaa_mali_mixed_size.rs` |
 | blit errors and rectangles | `es3_msaa_gl_blit_errors.rs`, `es3_msaa_gl_blitmask.rs`, `es3_msaa_gl_rect.rs`, `es3_msaa_read_errors.rs`, `es3_msaa_gl_copy.rs` | `es3_msaa_pvr_blit_errors.rs` | `es3_msaa_v3d_blit_errors.rs` | `es3_msaa_gc_blit_errors.rs` | `es3_msaa_mali_blit_errors.rs` |
 | scissor and fragment state in a resolve | `es3_msaa_gl_scissor.rs`, `es3_msaa_gl_state.rs` | `es3_msaa_pvr_scissor.rs` | `es3_msaa_v3d_scissor.rs` | `es3_msaa_gc_scissor.rs` | `es3_msaa_mali_scissor.rs` |
 | layers, levels, cube faces | `es3_msaa_gl_layer.rs`, `es3_msaa_gl_texdst.rs` | `es3_msaa_pvr_texdst.rs` | `es3_msaa_v3d_texdst.rs` | `es3_msaa_gc_texdst.rs` | `es3_msaa_mali_texdst.rs` |
-| read buffer | `es3_msaa_gl_readbuf.rs` | - | - | - | - |
+| read buffer | `es3_msaa_gl_readbuf.rs` | `es3_msaa_pvr_readbuf.rs` | `es3_msaa_v3d_readbuf.rs` | `es3_msaa_gc_readbuf.rs` | `es3_msaa_mali_readbuf.rs` |
 | several colour targets (extra row) | `es3_msaa_gl_mrt.rs` | `es3_msaa_pvr_mrt.rs`, `es3_mrt4_msaa_pvr.rs` | `es3_msaa_v3d_mrt.rs`, `es3_mrt4_msaa_v3d.rs` | `es3_msaa_gc_mrt.rs` | `es3_msaa_mali_mrt.rs` |
 | sample mask, alpha to coverage (extra row) | `es3_msaa_gl_coverage.rs` | `es3_msaa_pvr_coverage.rs` | `es3_msaa_v3d_coverage.rs` | `es3_msaa_gc_coverage.rs` | `es3_msaa_mali_coverage.rs` |
 | packing fallback (extra row) | - | `es3_rgb10a2_packmsaa_fallback.rs` (PowerVR and GC7000UL builds) | - | `es3_rgb10a2_packmsaa_fallback.rs` | - |
@@ -1091,10 +1091,36 @@ Notes:
   several-colour-target file. They are HOST-ONLY: the GPU model paints no
   real 4x average, so they check which pixels are written, the kicks and
   descriptors the back end emits, and that a refused resolve submits
-  nothing. Still no per-GPU file for the read buffer (the readbuf files
-  are in review, not on the tip), and none for GL-core-only rules beyond the
-  GL files. The coverage files cannot see the shader's coverage computation
+  nothing. None exists for GL-core-only rules beyond the GL files. The coverage files cannot see the shader's coverage computation
   or sample-level masks (HOST-ONLY, BOARD-UNVERIFIED).
+- The four `es3_msaa_*_readbuf.rs` files draw into a 4x FBO of two colour
+  attachments and check that `glReadBuffer` picks which one a resolve blit
+  copies (attachment 1, back to 0, `GL_NONE` copies nothing and raises no
+  error). Only `es3_msaa_v3d_readbuf.rs` has an `#[ignore]` (1): the V3D
+  refuses draw buffers {NONE, COLOR_ATTACHMENT1} at 4x ("4x multisampling
+  with no colour target"), owner src/v3d (plan #330). The PowerVR file pins
+  the same refusal by name (`clear_of_attachment_1_is_refused_by_name`) with
+  no `#[ignore]`; the GC7000UL file pins that the back end keeps no samples
+  when more than one colour target is enabled (`msaa_fbo::unsupported`,
+  `both_draw_buffers_enabled_keeps_no_samples_today`) and has no `#[ignore]`;
+  the Mali file has none (it draws two 4x targets).
+- The three `es3_msaa_{gc,v3d,mali}_ds_resolve.rs` files blit depth, stencil
+  or both from a 4x FBO to a 1x one and read the destination planes. GC7000UL
+  and Mali have no `#[ignore]` (sample 0 per pixel). The V3D file has 5
+  (`expected_case` for D24S8 depth, stencil and both, D16, D32F): the V3D has
+  no sample-0 store of the 4x depth/stencil, so a blit cannot resolve it
+  (note (f1) point 3; owner src/v3d, plan #330); its `today_case` tests pin
+  the destination staying at its clear.
+- `es3_msaa_gl_deqp_rows.rs` mirrors the GL-core calls of
+  `multisample.fbo_max_samples` and `rasterization.fbo.rbo_multisample_max`
+  on the stand-in with `max_samples` 4 and 8 (query, renderbuffers at that
+  count, completeness, the draw's stored count, an error-free resolve); no
+  `#[ignore]`, and it checks no pixel.
+- `es3_msaa_pvr_store_keys.rs` (6 tests, no `#[ignore]`) checks that draws
+  alternating between several 4x FBOs keep each one's samples, that a target
+  beyond the stores takes the least recently stored one's, and that a kick
+  without a target's samples drops only that target's store. It reads the
+  texture descriptors the kick programs, not pixels.
 
 ### `#[ignore]`d tests that pin known defects
 
