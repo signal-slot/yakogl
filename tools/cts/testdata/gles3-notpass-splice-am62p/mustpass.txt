@@ -1,0 +1,15 @@
+# synthetic: two real mustpass cases per slice
+dEQP-GLES3.functional.attribute_location.bind.float
+dEQP-GLES3.functional.primitive_restart.basic.line_loop.unsigned_byte.draw_elements
+dEQP-GLES3.functional.shaders.builtin_functions.precision.add.highp_fragment.scalar
+dEQP-GLES3.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_bool_bool_to_mat2x3_fragment
+dEQP-GLES3.functional.shaders.indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_fragment
+dEQP-GLES3.functional.shaders.operator.binary_operator.div_assign_result.highp_float_vertex
+dEQP-GLES3.functional.shaders.operator.binary_operator.right_shift_assign_result.highp_int_fragment
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_clamp_clamp
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_clamp_clamp
+dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.2

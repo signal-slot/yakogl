@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rows 39-48: build 78a736df, run 2026-12-06
+NotSupported	dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_clamp_clamp	no ext
+Fail	dEQP-GLES3.functional.vertex_arrays.multiple_attributes.attribute_count.2	x
