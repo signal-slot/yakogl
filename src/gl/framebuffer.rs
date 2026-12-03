@@ -1028,6 +1028,20 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
 /// that writes nothing (a GL_NONE draw buffer before a written one, leading
 /// ones included: `out_shift`) one register.
 ///
+/// Which attachments count: only those the CURRENT draw-buffer list names
+/// (`i < num_draw_buf && draw_buf[i] >= 0`), not every attached one. A
+/// fresh object's list is COLOR_ATTACHMENT0, NONE, NONE, NONE
+/// (`FRAMEBUFFER_ZERO`, `num_draw_buf` 1; fbo-db-default), so four attached
+/// attachments are budgeted on attachment 0 alone until `glDrawBuffers`
+/// names more: that is the registers a draw really uses, and `num_draw_buf`
+/// 0 is no longer a "never called" case that could mean "all". ES 3.0
+/// lets an implementation answer UNSUPPORTED for any reason, but the answer
+/// then changes with glDrawBuffers; it is evaluated each time
+/// glCheckFramebufferStatus runs, and a draw or clear checks completeness
+/// when it runs, so the status is re-evaluated at draw time after any
+/// glDrawBuffers. Counting all attached ones would instead refuse a
+/// framebuffer whose default list draws fine.
+///
 /// Only a list that reaches the fourth slot (RC14's fourth draw buffer, so
 /// only where `backend::draw_targets()` is four) is held to it: a
 /// four-target layout `mrt_layout::register_layout` refuses would be drawn
