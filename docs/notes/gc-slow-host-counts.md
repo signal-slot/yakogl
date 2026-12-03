@@ -1123,3 +1123,32 @@ all three of those plus `gc_chain_open_kick` (C5) on.
   11 / 0, then 0 / 1 with C5; shadow 0 / 1; refract 2 / 1, then 0 / 1 with C5.
   Every count is exact in the test (`assert_eq!`), so this table is what the
   test fails on.
+
+## With gc_tiled_chain on (`gc_scene_kicks_chain`, W11, commit `8ba73f258`)
+
+Commit `8ba73f258` ("vivante: W11, a tiled mip chain behind knob
+gc_tiled_chain (default off)") landed the knob. `tests/gc_scene_kicks_chain.rs`
+pins one warm frame with `gc_tiled_rt` and `gc_tiled_sample` on in every row
+and the chain and C5 (`gc_chain_open_kick`) each off and on. The numbers below
+are read from its source (not re-run for this note); RS total is tile-in +
+copy-back + other.
+
+| scene | chain | C5 | kicks | waits outside / in swap (Lag) | tile-in | copy-backs | RS other | RS total | draws | tiled shadow / early depth | pin |
+|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---|
+| terrain | off | off | 11 | 11 / 0 | 3 | 2 | 9 | 14 | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:90` |
+| terrain | off | on | 1 | 0 / 1 | 2 | 2 | 9 | 13 | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:91` |
+| terrain | **on** | off | 11 | 11 / 0 | 2 | **0** | 9 | **11** | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:92` |
+| terrain | **on** | on | 1 | 0 / 1 | 2 | **0** | 9 | **11** | 51 | 2 / 2 | `tests/gc_scene_kicks_chain.rs:93` |
+| shadow | off or on | off or on | 2 | 0 / 1 | 0 | 0 | 3 | 3 | 3 | 1 / 1 | `tests/gc_scene_kicks_chain.rs:102`, `:104`, rows `:109`-`:112` |
+| refract | off or on | off | 3 | 2 / 1 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `tests/gc_scene_kicks_chain.rs:121`, `:120`, rows `:127`, `:129` |
+| refract | off or on | on | 2 | 0 / 1 | 0 | 0 | 4 | 4 | 12 | 0 / 0 | `tests/gc_scene_kicks_chain.rs:122`, `:120`, rows `:128`, `:130` |
+
+- Waits in the Done column are 0 in every row (`:85`, `:94`, `:103`, `:121`-`:122`).
+- **Terrain**: the chain drops the 2 copy-backs (`:92`, `:93`; the test doc
+  says the shadow's storage is sampled in place, lines 79-81). Kicks, waits,
+  tile-ins, draws and the 2 tiled-shadow / early-depth draws equal the chain-off
+  rows (`:90`, `:91`). RS total 14 to 11 with C5 off, 13 to 11 with C5 on.
+- **Shadow**: the chain changes nothing; every column is the same
+  (`:102`-`:112`, doc line 98-99).
+- **Refract**: the chain changes nothing; only C5 moves it, 3 kicks to 2
+  (`:121`-`:131`, doc line 117).
