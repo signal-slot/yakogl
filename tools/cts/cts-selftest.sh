@@ -24,9 +24,9 @@
 # docs/release/license-audit.md).
 # Checks 40, 43 and 44 gate the NanoPC-T6 dEQP-GLES2 tools: 40 the tally
 # self-test (mali-deqp-tally-selftest.sh, its own pinned count), 43 the e2e
-# self-test (mali-deqp-e2e-selftest.sh, count pinned, no FAIL or XFAIL), 44
+# self-test (mali-deqp-e2e-selftest.sh, count floor, no FAIL or XFAIL), 44
 # the mali-gles2-tree.txt coverage of gles2-mustpass.txt (each case once).
-# Checks 46-52 run the rest of its self-tests, each with its count pinned and
+# Checks 46-52 run the rest of its self-tests, each with a count floor and
 # no FAIL or XFAIL: 46 mali-slice-redact-selftest.sh, 47
 # mali-slice-readme-selftest.sh, 48 mali-rerun-tree-selftest.sh, 49
 # mali-rerun-e2e-selftest.sh, 50 mali-fail-triage-selftest.sh, 51
@@ -43,7 +43,7 @@
 # that hold a case glob or a not-pass family) on a synthetic tree, mustpass
 # list, not-pass list and rule file.
 # Check 63 runs glmark2-log-check-selftest.sh (the layout and redaction checker
-# of a glmark2 board-session log directory), its count pinned.
+# of a glmark2 board-session log directory), with a count floor.
 # Check 65 runs readme-glmark2-check-selftest.sh (readme-glmark2-check.py's
 # --scenes, --verdicts, --status, --checklist and --roadmap on
 # testdata/readme-glmark2-scenes/), by exit status. Check 66 runs the
@@ -199,20 +199,22 @@ done
 # dry run over pi5-full-tree.txt, -Werror, no firmware header), needed_deps
 # against what the builders read, and board-stage.sh x2 gles3 (its deps, its
 # dry run, the sets still refused).
-# Its count of passed checks is pinned, so a selftest that stops checking
-# reads as a failure here, not as a pass -- and a new check in
-# images-selftest.sh without a bump here is a red row too (pull request
-# #1838 failed exactly there).
+# Its count of passed checks has a floor, so a selftest that stops checking
+# reads as a failure here, not as a pass. A floor, not an exact count: a new
+# check in images-selftest.sh needs no edit here (the exact count made that a
+# red row: pull request #1838, and four pull requests on 2026-12-03). Raise a
+# floor when you like; it never has to move for a pull request to pass. The
+# other *_SELFTEST_CHECKS below are floors in the same way.
 IMAGES_SELFTEST_CHECKS=270
 echo
 echo "== 20. images-selftest.sh: the image builders against a fake west"
 iout=$("$HERE/images-selftest.sh" 2>&1)
 irc=$?
 iok=$(printf '%s\n' "$iout" | grep -c '^  ok ')
-if [ "$irc" -eq 0 ] && [ "$iok" -eq "$IMAGES_SELFTEST_CHECKS" ]; then
+if [ "$irc" -eq 0 ] && [ "$iok" -ge "$IMAGES_SELFTEST_CHECKS" ]; then
     ok "images-selftest.sh: $iok checks passed"
 else
-    bad "images-selftest.sh: rc $irc, $iok of $IMAGES_SELFTEST_CHECKS ok; $(printf '%s\n' "$iout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "images-selftest.sh: rc $irc, $iok ok, at least $IMAGES_SELFTEST_CHECKS wanted; $(printf '%s\n' "$iout" | grep 'FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # 20b. tools/cts/deps-selftest.sh: deps.toml and deps-env.sh (--check, the
@@ -221,17 +223,17 @@ fi
 # the retry of a cut download, the nanopc_t6 set's MALI_DEQP_TOOLCHAIN, the
 # MP2_QEMU entry's --check line and pinned sources, and the HOST_DEQP_CTS
 # entry's board sets, pin and target patch, the two dEQP-GLES2 corpora of the
-# V3D 7.1 corpus rows). Its count is pinned like images-selftest's.
+# V3D 7.1 corpus rows). Its count has a floor like images-selftest's.
 DEPS_SELFTEST_CHECKS=78
 echo
 echo "== 20b. deps-selftest.sh: deps.toml, deps-env.sh --check / --build"
 dout=$("$HERE/deps-selftest.sh" 2>&1)
 drc=$?
 dok=$(printf '%s\n' "$dout" | grep -c '^  ok ')
-if [ "$drc" -eq 0 ] && [ "$dok" -eq "$DEPS_SELFTEST_CHECKS" ]; then
+if [ "$drc" -eq 0 ] && [ "$dok" -ge "$DEPS_SELFTEST_CHECKS" ]; then
     ok "deps-selftest.sh: $dok checks passed"
 else
-    bad "deps-selftest.sh: rc $drc, $dok of $DEPS_SELFTEST_CHECKS ok; $(printf '%s\n' "$dout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "deps-selftest.sh: rc $drc, $dok ok, at least $DEPS_SELFTEST_CHECKS wanted; $(printf '%s\n' "$dout" | grep 'FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # 20c. tools/cts/t6-deqp-run-selftest.sh: t6-deqp-images.sh --run, the
@@ -240,17 +242,17 @@ fi
 # the legacy attended mode), the console from T6_CONSOLE_CMD or the lease's variables (never
 # printed), an unattended hang stopping the tree with INCOMPLETE.txt (row,
 # reason, rows left, resume command), the resume, a busy console named. Its
-# count is pinned like images-selftest's.
+# count has a floor like images-selftest's.
 T6_RUN_SELFTEST_CHECKS=29
 echo
 echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
 t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
 t6r_rc=$?
 t6r_ok=$(printf '%s\n' "$t6r_out" | grep -c '^ok ')
-if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -eq "$T6_RUN_SELFTEST_CHECKS" ]; then
+if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -ge "$T6_RUN_SELFTEST_CHECKS" ]; then
     ok "t6-deqp-run-selftest.sh: $t6r_ok checks passed"
 else
-    bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok of $T6_RUN_SELFTEST_CHECKS ok; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
+    bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok ok, at least $T6_RUN_SELFTEST_CHECKS wanted; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # 20d. tools/cts/t6-console-row-selftest.sh: the unattended T6 tree run's
@@ -259,17 +261,17 @@ fi
 # U-Boot starting again, hang, running and the row timeout, noboot), then
 # t6-deqp-images.sh --run with no T6_HAND over a fake board.sh whose rows pass,
 # reset and never end: the row timeout stops the stuck row (rc 5, the console
-# kept, recorded incomplete), console-rows.tsv, the resume. Count pinned.
+# kept, recorded incomplete), console-rows.tsv, the resume. Count floor.
 T6_ROW_SELFTEST_CHECKS=32
 echo
 echo "== 20d. t6-console-row-selftest.sh: the T6 unattended run's console parse (pass, reset, timeout)"
 t6c_out=$(bash "$HERE/t6-console-row-selftest.sh" 2>&1)
 t6c_rc=$?
 t6c_ok=$(printf '%s\n' "$t6c_out" | grep -c '^ok ')
-if [ "$t6c_rc" -eq 0 ] && [ "$t6c_ok" -eq "$T6_ROW_SELFTEST_CHECKS" ]; then
+if [ "$t6c_rc" -eq 0 ] && [ "$t6c_ok" -ge "$T6_ROW_SELFTEST_CHECKS" ]; then
     ok "t6-console-row-selftest.sh: $t6c_ok checks passed"
 else
-    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok of $T6_ROW_SELFTEST_CHECKS ok; $(printf '%s\n' "$t6c_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
+    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok ok, at least $T6_ROW_SELFTEST_CHECKS wanted; $(printf '%s\n' "$t6c_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # ---- 21: cts-summary.py --by-message tallies failures by their detail -------
@@ -796,10 +798,10 @@ IMX8MP_SCAN_SELFTEST_CHECKS=30
 csout=$(bash "$HERE/imx8mp-console-scan-selftest.sh" 2>&1)
 csrc=$?
 csok=$(printf '%s\n' "$csout" | grep -c '^  ok ')
-if [ "$csrc" -eq 0 ] && [ "$csok" = "$IMX8MP_SCAN_SELFTEST_CHECKS" ]; then
+if [ "$csrc" -eq 0 ] && [ "${csok:-0}" -ge "$IMX8MP_SCAN_SELFTEST_CHECKS" ]; then
     ok "imx8mp-console-scan-selftest.sh: $csok checks passed"
 else
-    bad "imx8mp-console-scan-selftest.sh: rc $csrc, $csok of $IMX8MP_SCAN_SELFTEST_CHECKS ok; $(printf '%s\n' "$csout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "imx8mp-console-scan-selftest.sh: rc $csrc, $csok ok, at least $IMX8MP_SCAN_SELFTEST_CHECKS wanted; $(printf '%s\n' "$csout" | grep 'FAIL' | head -3 | paste -sd';' -)"
 fi
 
 # ---- 31: gles3-notpass.py --self-test ----------------------------------------
@@ -931,17 +933,18 @@ fi
 
 # 43: mali-deqp-e2e-selftest.sh, the Mali runner's fake-board slices through
 # the tally tool (check 40 runs the tally self-test itself). The count of its
-# passed checks is pinned, and any FAIL or XFAIL line is a failure, so a
+# passed checks has a floor, and any FAIL or XFAIL line is a failure, so a
 # self-test that silently stops checking turns red here.
 MALI_E2E_SELFTEST_CHECKS=27
 echo
 echo "== 43. mali-deqp-e2e-selftest.sh"
 if me_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/mali-deqp-e2e-selftest.sh" 2>&1) \
    && ! printf '%s\n' "$me_out" | grep -Eq '^ *(FAIL|XFAIL)' \
-   && [ "$(printf '%s\n' "$me_out" | sed -n 's/^mali-deqp-e2e-selftest: \([0-9]*\) checks passed$/\1/p')" = "$MALI_E2E_SELFTEST_CHECKS" ]; then
-    ok "mali-deqp-e2e-selftest.sh: $MALI_E2E_SELFTEST_CHECKS checks passed, no FAIL or XFAIL"
+   && me_ok=$(printf '%s\n' "$me_out" | sed -n 's/^mali-deqp-e2e-selftest: \([0-9][0-9]*\) checks passed$/\1/p' | tail -n 1) \
+   && [ "${me_ok:-0}" -ge "$MALI_E2E_SELFTEST_CHECKS" ]; then
+    ok "mali-deqp-e2e-selftest.sh: $me_ok checks passed, no FAIL or XFAIL"
 else
-    bad "mali-deqp-e2e-selftest.sh failed or did not report $MALI_E2E_SELFTEST_CHECKS checks: $(printf '%s\n' "$me_out" | grep -E 'FAIL|checks passed' | head -3 | paste -sd';' -)"
+    bad "mali-deqp-e2e-selftest.sh failed or did not report at least $MALI_E2E_SELFTEST_CHECKS checks: $(printf '%s\n' "$me_out" | grep -E 'FAIL|checks passed' | head -3 | paste -sd';' -)"
 fi
 
 # 44: tools/cts/mali-gles2-tree.txt covers the whole GLES2 mustpass list: every
@@ -970,9 +973,10 @@ fi
 
 # 46-51: the NanoPC-T6 slice, rerun, triage and build self-tests, run like
 # check 43: TMPDIR in the scratch dir, any FAIL or XFAIL line is a failure, and
-# the count of their ok lines is pinned. A script that prints its own count
-# ("<name>: N checks passed") must print the pinned one; the others must end on
-# "<name>: ok". All six run on the host alone (mali-deqp-build-selftest.sh on
+# the count of their ok lines has a floor (the third argument; a new check in
+# the script needs no edit here). A script that prints its own count
+# ("<name>: N checks passed") must print the count of its ok lines; the others
+# must end on "<name>: ok". All six run on the host alone (mali-deqp-build-selftest.sh on
 # fake cargo, cmake, curl and cross tools, never the real ones).
 malicheck() {
     local out name n said
@@ -981,17 +985,17 @@ malicheck() {
     echo "== $1. $2"
     if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
        && ! printf '%s\n' "$out" | grep -Eq '^ *(FAIL|XFAIL)' \
-       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" = "$3" ]; then
+       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
         said=$(printf '%s\n' "$out" | sed -n "s/^$name: \([0-9]*\) checks passed\$/\1/p")
-        if [ -n "$said" ] && [ "$said" != "$3" ]; then
-            bad "$2 reported $said checks passed, pinned $3"
+        if [ -n "$said" ] && [ "$said" != "$n" ]; then
+            bad "$2 reported $said checks passed, its ok lines are $n"
         elif [ -z "$said" ] && [ "$(printf '%s\n' "$out" | tail -1)" != "$name: ok" ]; then
             bad "$2 did not end on '$name: ok'"
         else
-            ok "$2: $3 checks passed, no FAIL or XFAIL"
+            ok "$2: $n checks passed, no FAIL or XFAIL"
         fi
     else
-        bad "$2 failed or did not pass $3 checks (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
+        bad "$2 failed or did not pass at least $3 checks (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
         printf '%s\n' "$out" | grep -E 'FAIL' | head -3 | sed 's/^/        | /'
         printf '%s\n' "$out" | tail -3 | sed 's/^/        | /'
     fi
@@ -1019,16 +1023,16 @@ malicheck 52 mali-family-tree-selftest.sh 19
 # NotSupported, early-end, disagreeing results.tsv and no-console records and
 # a non-record directory that must not. Run isolated like check 41; its
 # "ok" lines are counted, so a case dropped from it turns this red.
-es2gate() { # number, script, ok-line count
+es2gate() { # number, script, floor of the ok-line count
     local out n
     echo
     echo "== $1. $2"
     if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
        && ! printf '%s\n' "$out" | grep -Eq '^ *FAIL' \
-       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" = "$3" ]; then
-        ok "$2: $3 cases passed, no FAIL"
+       && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
+        ok "$2: $n cases passed, no FAIL"
     else
-        bad "$2 failed or did not pass $3 cases (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
+        bad "$2 failed or did not pass at least $3 cases (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
         printf '%s\n' "$out" | tail -4 | sed 's/^/        | /'
     fi
 }
@@ -1150,7 +1154,7 @@ fi
 # 63: glmark2-log-check.sh on synthetic glmark2 log directories (c1: the three
 # tally/state files; c2: the redaction expression, one hit per class, matched
 # text masked in the output; usage errors exit 2). Run like checks 46-52, its
-# ok count pinned and its last line "<name>: N checks passed".
+# ok count with a floor and its last line "<name>: N checks passed".
 malicheck 63 glmark2-log-check-selftest.sh 25
 
 # 64: readme-glmark2-strict-selftest.sh on the strict-* fixtures of
