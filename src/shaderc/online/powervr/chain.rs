@@ -554,15 +554,18 @@ pub fn build_fragment_for<'a>(
 /// docs/notes/pvr-int-mixed-targets.md section 2.2) carries, draw buffer
 /// `i` at `[i]`, and how many; `None` for every other key, which compiles
 /// as before. A per-target key is an integer target's key
-/// ([`TargetPack::Int`]) or a one-class key `shc_blend_key_rt(class)`
-/// ([`TargetPack::Class`]).
+/// ([`TargetPack::Int`]) or a one-class key ([`TargetPack::Class`]):
+/// `shc_blend_key_rt(class)`, or the sRGB slot's
+/// `shc_blend_key_target(SHC_RT_SRGB, 0)` (slot code 0x04), whose class
+/// [`crate::shaderc::shc_blend_key_class`] reads from the sRGB tag -- the
+/// class bits [30:31] alone would say F16.
 pub fn mixed_key_targets(blend_key: u32) -> Option<([TargetPack; MAX_PACK_TARGETS], usize)> {
     let (keys, n) = crate::target_key::shc_blend_key_mixed_targets(blend_key)?;
     let mut t = [TargetPack::Class(crate::shaderc::SHC_RT_RGBA8); MAX_PACK_TARGETS];
     for (p, &k) in t.iter_mut().zip(&keys[..n]) {
         *p = match crate::shaderc::ShcIntRt::of_key(k) {
             Some(rt) => TargetPack::Int(rt),
-            None => TargetPack::Class(k >> crate::shaderc::SHC_BLEND_KEY_RT_SHIFT),
+            None => TargetPack::Class(crate::shaderc::shc_blend_key_class(k)),
         };
     }
     Some((t, n))
@@ -1288,6 +1291,11 @@ fn build_fragment_with<'a>(
                     }
                     TargetOut::Blended { blend: b, colour, consts: blend_consts.map(|c| base + c), a2one }
                 }
+                /* an sRGB target's colour, clamped by `pack_target_outputs`,
+                 * is packed as RGBA16F's halves */
+                (TargetPack::Class(crate::shaderc::SHC_RT_SRGB), None) => {
+                    TargetOut::Colour { class: crate::shaderc::SHC_RT_F16X4, colour: resolve(comps)? }
+                }
                 (TargetPack::Class(class), None) => TargetOut::Colour { class, colour: resolve(comps)? },
             };
             let place = match slot {
@@ -1651,19 +1659,23 @@ pub enum TargetPack {
     /// dwords with no conversion, as `pack_int_output` packs it.
     Int(crate::shaderc::ShcIntRt),
     /// A float or normalised target of class `SHC_RT_RGBA8`, `_F16X4`,
-    /// `_F16` or `_F32` (`gles_surf_rt_class`; sRGB is not one): packed as
-    /// the single-class program packs it with no blend.
+    /// `_F16` or `_F32` (`gles_surf_rt_class`): packed as the single-class
+    /// program packs it with no blend. `SHC_RT_SRGB`, an SRGB8_ALPHA8
+    /// target beside an integer one: its colour clamped to [0, 1] (`fsat`)
+    /// and packed as RGBA16F's four halves, which the PBE encodes on store,
+    /// as the one-target sRGB replace variant writes it.
     Class(u32),
 }
 
 impl TargetPack {
     /// The pixel output dwords the target's source takes: what
     /// src/pvr/backend.rs `surf_out_dwords` counts for its format (an
-    /// integer layout's packed dwords, two for RGBA16F, one otherwise).
+    /// integer layout's packed dwords, two for RGBA16F and for sRGB's
+    /// halves, one otherwise).
     pub const fn dwords(&self) -> u32 {
         match *self {
             TargetPack::Int(rt) => rt.dwords(),
-            TargetPack::Class(crate::shaderc::SHC_RT_F16X4) => 2,
+            TargetPack::Class(crate::shaderc::SHC_RT_F16X4 | crate::shaderc::SHC_RT_SRGB) => 2,
             TargetPack::Class(_) => 1,
         }
     }
@@ -1767,10 +1779,14 @@ pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
 /// [`pack_int_output`] keeps them), and one with every channel disabled is
 /// left unpacked (it is not written).
 ///
-/// Refused by name: a class outside RGBA8, F16X4, F16 and F32, a list that
-/// [`target_layout`] cannot lay out (empty or too long), an output that is
-/// neither the depth nor a colour at a location the list has, and a masked
-/// integer target spilled to a tile buffer.
+/// An sRGB target's ([`TargetPack::Class`] `SHC_RT_SRGB`) four channels are
+/// each clamped to [0, 1] here (`fsat`, as pco's `nir_fsat` before the F16
+/// pack of an sRGB format), and the tail packs them as RGBA16F's halves.
+///
+/// Refused by name: a class outside RGBA8, F16X4, F16, F32 and sRGB, a list
+/// that [`target_layout`] cannot lay out (empty or too long), an output that
+/// is neither the depth nor a colour at a location the list has, and a
+/// masked integer target spilled to a tile buffer.
 fn pack_target_outputs<'a>(
     sel: Selected<'a>,
     targets: &[TargetPack],
@@ -1779,13 +1795,13 @@ fn pack_target_outputs<'a>(
 ) -> Result<Selected<'a>, ChainError> {
     use super::sel::SelDst;
     use crate::shaderc::online::arena::AVec;
-    use crate::shaderc::{SHC_RT_F16, SHC_RT_F16X4, SHC_RT_F32, SHC_RT_RGBA8};
+    use crate::shaderc::{SHC_RT_F16, SHC_RT_F16X4, SHC_RT_F32, SHC_RT_RGBA8, SHC_RT_SRGB};
     let unsupported = |why| ChainError::Build(BuildError::Unsupported(why));
     let oom = |_| ChainError::OutOfScratch;
-    if targets.iter().any(
-        |t| matches!(t, TargetPack::Class(c) if !matches!(*c, SHC_RT_RGBA8 | SHC_RT_F16X4 | SHC_RT_F16 | SHC_RT_F32)),
-    ) {
-        return Err(unsupported("a per-target class other than RGBA8, F16X4, F16 or F32"));
+    if targets.iter().any(|t| {
+        matches!(t, TargetPack::Class(c) if !matches!(*c, SHC_RT_RGBA8 | SHC_RT_F16X4 | SHC_RT_F16 | SHC_RT_F32 | SHC_RT_SRGB))
+    }) {
+        return Err(unsupported("a per-target class other than RGBA8, F16X4, F16, F32 or sRGB"));
     }
     if target_layout(targets).is_none() {
         return Err(unsupported("attachments of different classes with no layout (none, or more than four)"));
@@ -1816,6 +1832,17 @@ fn pack_target_outputs<'a>(
     let outputs = a.alloc_copy(sel.outputs).map_err(oom)?;
     for (slot, comps) in outputs.iter_mut() {
         let ir::IoSlot::FragColor(loc) = *slot else { continue };
+        if targets[usize::from(loc)] == TargetPack::Class(SHC_RT_SRGB) {
+            /* the unsigned normalised target's colour, clamped before the
+             * halves are packed (the PBE's encode reads them as they are) */
+            for c in comps.iter_mut() {
+                if let Some(x) = *c {
+                    let op = super::sel::SelOp::Machine(super::sel::MachineOp::Fsat);
+                    *c = Some(emit(op, super::sel::OpType::F32, [Some(x), None, None])?);
+                }
+            }
+            continue;
+        }
         let TargetPack::Int(rt) = targets[usize::from(loc)] else { continue };
         let all = (1u32 << rt.channels) - 1;
         let mask = masks.get(usize::from(loc)).copied().unwrap_or(0) & all;
@@ -3071,7 +3098,48 @@ mod tests {
         assert!(pack_target_outputs(sel, &t, &[], &a).is_err());
         let sel =
             Selected { groups: &[], vregs: 10, outputs: &outs[..1], inputs: &[], discard: None, alpha_to_one: None };
-        assert!(pack_target_outputs(sel, &[Class(crate::shaderc::SHC_RT_SRGB)], &[], &a).is_err());
+        assert!(pack_target_outputs(sel, &[Class(crate::shaderc::SHC_RT_SRGB + 1)], &[], &a).is_err());
+    }
+
+    /// An sRGB target beside an integer one ([`TargetPack::Class`]
+    /// `SHC_RT_SRGB`, the mixed key's slot code 0x04): its four channels each
+    /// clamped by one `fsat`, the integer target's value copied; two
+    /// dwords, on an even register.
+    #[test]
+    fn pack_target_outputs_clamps_an_srgb_target() {
+        use super::super::sel::{MachineOp, SelOp, SelSrc};
+        use crate::shaderc::SHC_RT_SRGB;
+        use TargetPack::{Class, Int};
+        let v = |r: u32| Some(SelSrc::Virtual { v: VReg(r), mods: super::super::sel::Mods::default() });
+        let outs = [
+            (ir::IoSlot::FragColor(0), [v(4), v(4), v(4), v(4)]),
+            (ir::IoSlot::FragColor(1), [v(0), v(1), v(2), v(3)]),
+        ];
+        let mut buf = std::vec![0u8; 64 << 10];
+        let a = Arena::new(&mut buf);
+        let sel = Selected { groups: &[], vregs: 10, outputs: &outs, inputs: &[], discard: None, alpha_to_one: None };
+        let t = [Int(R32UI), Class(SHC_RT_SRGB)];
+        assert_eq!(Class(SHC_RT_SRGB).dwords(), 2);
+        assert_eq!(target_out_regs(&t), Some([(0, 1), (2, 2), (0, 0), (0, 0)]));
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("packs");
+        let ops: std::vec::Vec<(SelOp, std::option::Option<SelSrc>)> =
+            out.groups.iter().map(|g| (g.op, g.srcs[0])).collect();
+        let sat = SelOp::Machine(MachineOp::Fsat);
+        assert_eq!(ops, [(SelOp::Copy, v(4)), (sat, v(0)), (sat, v(1)), (sat, v(2)), (sat, v(3))]);
+        assert_eq!(out.outputs[1].1, [v(11), v(12), v(13), v(14)], "the clamped channels");
+    }
+
+    /// An sRGB target beside an integer one compiles per target: the integer
+    /// target at r0, the hole at r1, the sRGB target's halves at r2-r3.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn an_srgb_target_beside_an_integer_one_compiles() {
+        use crate::shaderc::SHC_RT_SRGB;
+        let src = "#version 300 es\nprecision highp float;\nlayout(location = 0) out highp uint o0;\n\
+                   layout(location = 1) out vec4 o1;\nvoid main() { o0 = 7u; o1 = vec4(2.0, 0.5, -1.0, 1.0); }\n";
+        let (outputs, _) =
+            compile_targets(src, &[TargetPack::Int(R32UI), TargetPack::Class(SHC_RT_SRGB)]).expect("compiles");
+        assert_eq!(outputs, 4, "r0, the hole at r1, the halves at r2-r3");
     }
 
     /// RGBA8 beside R32UI: the colour packed (one `pck`) into pixel output
