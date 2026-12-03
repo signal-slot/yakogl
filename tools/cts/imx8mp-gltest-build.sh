@@ -22,6 +22,10 @@
 # Armadillo-X2: IMX8MP_BOARD=x2 builds armadillo_x2/mimx8ml8/a53 (same options, watchdog default included) into
 # $IMX8MP_OUT/x2/<name> (imx8mp-env.sh); without it nothing differs from the Verdin build.
 #
+# MSAA_FBO=1 adds msaa-fbo.conf to the EXTRA_CONF_FILE list (-DEXTRA_CONF_FILE=prj_sweep.conf;msaa-fbo.conf:
+# the crate's msaa-fbo feature, driver/samples/zephyr/gl_test/msaa-fbo.conf, BOARD-UNVERIFIED); unset or 0: the command is
+# unchanged. i.MX8MP images run on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
+#
 # DRYRUN=1 prints the west command and the CONFIG_ lines it asks for, and builds nothing (needs none of the variables).
 #
 # Needs: the variables of imx8mp-env.sh (Zephyr part). Output: $IMX8MP_IMG_OUT/<name>/zephyr/zephyr.bin.
@@ -48,9 +52,11 @@ done
 if [ "$has_wdog" = 0 ] && [ "${WDOG_SELF_ARM:-1}" != 0 ]; then
 	extra+=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
 fi
+conf_files=prj_sweep.conf
+if [ "${MSAA_FBO:-}" = 1 ]; then conf_files="$conf_files;msaa-fbo.conf"; fi
 cmd=(west build -p always -b "${BOARD:-}" -d "${IMX8MP_IMG_OUT:-}/$name" "${YAKOGL_DIR:-}/driver/samples/zephyr/gl_test" --
 	-DZEPHYR_MODULES="${ZEPHYR_MODULES:-}" -DYAKOGL_DIR="${YAKOGL_DIR:-}"
-	-DEXTRA_CONF_FILE=prj_sweep.conf -DGL_TEST_ES100=ON -DCONFIG_GC_GL_TEST_SWEEP_FIRST="$first" ${extra[@]+"${extra[@]}"})
+	"-DEXTRA_CONF_FILE=$conf_files" -DGL_TEST_ES100=ON -DCONFIG_GC_GL_TEST_SWEEP_FIRST="$first" ${extra[@]+"${extra[@]}"})
 if [ "$dry" = 1 ]; then
 	printf '%q ' "${cmd[@]}"; echo
 	for a in ${extra[@]+"${extra[@]}"}; do

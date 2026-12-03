@@ -124,6 +124,13 @@
 #                 default n. 0 builds the 1x arm of a gles3 image, 1 the 4x arm
 #                 of a gles2 image. The value in use is printed before image 1
 #                 as "am62p-deqp-images: YAKOGL_MSAA_FBO=<0|1> (<set|default>)".
+#   MSAA_FBO      optional, 1: every image also gets driver/samples/zephyr/deqp/
+#                 msaa-fbo.conf in its -DEXTRA_CONF_FILE (after the gles3 row's
+#                 case fragment), and YAKOGL_MSAA_FBO is taken as 1 (so the
+#                 resolved-.config check asks for y). Refused together with
+#                 YAKOGL_MSAA_FBO=0. Unset or 0: the commands are as before.
+#                 (i.MX8MP images run on the Armadillo-X2 while the Verdin
+#                 i.MX8MP is away; this script builds the AM62P only.)
 #   driver/src/fw/pvr_fw_blob.h in this checkout: generated from the board's
 #                 firmware by driver/tools/mkfwblob.sh, never committed
 set -euo pipefail
@@ -218,6 +225,7 @@ if [ "$DRY" = 1 ]; then
         out="$n $lab $filt"
         [ "$conf" = - ] || out="$out [DEQP_GL_CONFIG_NAME=$conf]"
         [ "$mrt4" = - ] || out="$out [CONFIG_PVR_DEQP_MRT4=y]"
+        [ "${MSAA_FBO:-}" != 1 ] || out="$out [EXTRA_CONF_FILE+=msaa-fbo.conf]"
         if [ "${DEQP_MODULE:-gles2}" = gles3 ]; then
             out="$out [mustpass: $(printf '%s\n' "$cases" | tr ',' '\n' | grep -c .) cases]"
         fi
@@ -246,6 +254,12 @@ MODS=$("$HERE/zephyr-modules.sh" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
 DEQP_MODULE=${DEQP_MODULE:-gles2}
 # YAKOGL_MSAA_FBO: MSAA_KCONFIG is the y/n an explicit value asks for (empty: the
 # module's own choice below), MSAA what is printed. One -D per image either way.
+case "${MSAA_FBO:-}" in
+    '' | 0) ;;
+    1) [ "${YAKOGL_MSAA_FBO:-}" != 0 ] || die "MSAA_FBO=1 and YAKOGL_MSAA_FBO=0 contradict each other"
+       YAKOGL_MSAA_FBO=1 ;;
+    *) die "MSAA_FBO must be 0 or 1, not '$MSAA_FBO'" ;;
+esac
 case "${YAKOGL_MSAA_FBO:-}" in
     '') MSAA_KCONFIG=; MSAA_HOW=default ;;
     0) MSAA_KCONFIG=n; MSAA_HOW=set ;;
@@ -312,6 +326,13 @@ while IFS=$'\t' read -r n lab labelled conf mrt4 filt cases; do
         mkdir -p "$OUT/case-conf"
         printf 'CONFIG_DEQP_CASE="%s"\n' "$cases" > "$OUT/case-conf/$lab.conf"
         CASEARG="-DEXTRA_CONF_FILE=$OUT/case-conf/$lab.conf"
+    fi
+    # absolute, like the case fragment it joins: Zephyr resolves a relative
+    # EXTRA_CONF_FILE entry against the sample directory, a list that mixes
+    # both is only read right by its search rule, not by eye
+    if [ "${MSAA_FBO:-}" = 1 ]; then
+        if [ "$DEQP_MODULE" = gles3 ]; then CASEARG="$CASEARG;$REPO/driver/samples/zephyr/deqp/msaa-fbo.conf"
+        else ROWARGS="$ROWARGS -DEXTRA_CONF_FILE=$REPO/driver/samples/zephyr/deqp/msaa-fbo.conf"; fi
     fi
     (cd "$ZEPHYR_WS" && west build -p always -b verdin_am62p/am62p54/a53 -d "$B" \
         "$REPO/driver/samples/zephyr/deqp" -- "-DZEPHYR_MODULES=$MODS" \
