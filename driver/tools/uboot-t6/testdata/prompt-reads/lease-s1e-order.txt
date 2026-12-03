@@ -1,0 +1,77 @@
+# Lease-route fixture for prompt-reads.py --self-test (next, record).
+# SYNTHETIC: a made-up console transcript, not a measurement: the order and
+# the stall point of session uboot-s1e (tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6):
+# version, then help with a ~5 kB answer, then printenv written and never
+# echoed or answered, before any md.l word. That order was the old plan's;
+# now `next` refuses it (help is not the plan's next: the md.l words are).
+# expect next=4 record=4
+
+U-Boot SPL 2026.07
+
+U-Boot 2026.07
+
+Model: made up
+Hit any key to stop autoboot:  1 
+=> version
+U-Boot 2026.07
+=> help
+cmd01      - made-up help line 01 for the s1e order fixture, long enough to be a few kB
+cmd02      - made-up help line 02 for the s1e order fixture, long enough to be a few kB
+cmd03      - made-up help line 03 for the s1e order fixture, long enough to be a few kB
+cmd04      - made-up help line 04 for the s1e order fixture, long enough to be a few kB
+cmd05      - made-up help line 05 for the s1e order fixture, long enough to be a few kB
+cmd06      - made-up help line 06 for the s1e order fixture, long enough to be a few kB
+cmd07      - made-up help line 07 for the s1e order fixture, long enough to be a few kB
+cmd08      - made-up help line 08 for the s1e order fixture, long enough to be a few kB
+cmd09      - made-up help line 09 for the s1e order fixture, long enough to be a few kB
+cmd10      - made-up help line 10 for the s1e order fixture, long enough to be a few kB
+cmd11      - made-up help line 11 for the s1e order fixture, long enough to be a few kB
+cmd12      - made-up help line 12 for the s1e order fixture, long enough to be a few kB
+cmd13      - made-up help line 13 for the s1e order fixture, long enough to be a few kB
+cmd14      - made-up help line 14 for the s1e order fixture, long enough to be a few kB
+cmd15      - made-up help line 15 for the s1e order fixture, long enough to be a few kB
+cmd16      - made-up help line 16 for the s1e order fixture, long enough to be a few kB
+cmd17      - made-up help line 17 for the s1e order fixture, long enough to be a few kB
+cmd18      - made-up help line 18 for the s1e order fixture, long enough to be a few kB
+cmd19      - made-up help line 19 for the s1e order fixture, long enough to be a few kB
+cmd20      - made-up help line 20 for the s1e order fixture, long enough to be a few kB
+cmd21      - made-up help line 21 for the s1e order fixture, long enough to be a few kB
+cmd22      - made-up help line 22 for the s1e order fixture, long enough to be a few kB
+cmd23      - made-up help line 23 for the s1e order fixture, long enough to be a few kB
+cmd24      - made-up help line 24 for the s1e order fixture, long enough to be a few kB
+cmd25      - made-up help line 25 for the s1e order fixture, long enough to be a few kB
+cmd26      - made-up help line 26 for the s1e order fixture, long enough to be a few kB
+cmd27      - made-up help line 27 for the s1e order fixture, long enough to be a few kB
+cmd28      - made-up help line 28 for the s1e order fixture, long enough to be a few kB
+cmd29      - made-up help line 29 for the s1e order fixture, long enough to be a few kB
+cmd30      - made-up help line 30 for the s1e order fixture, long enough to be a few kB
+cmd31      - made-up help line 31 for the s1e order fixture, long enough to be a few kB
+cmd32      - made-up help line 32 for the s1e order fixture, long enough to be a few kB
+cmd33      - made-up help line 33 for the s1e order fixture, long enough to be a few kB
+cmd34      - made-up help line 34 for the s1e order fixture, long enough to be a few kB
+cmd35      - made-up help line 35 for the s1e order fixture, long enough to be a few kB
+cmd36      - made-up help line 36 for the s1e order fixture, long enough to be a few kB
+cmd37      - made-up help line 37 for the s1e order fixture, long enough to be a few kB
+cmd38      - made-up help line 38 for the s1e order fixture, long enough to be a few kB
+cmd39      - made-up help line 39 for the s1e order fixture, long enough to be a few kB
+cmd40      - made-up help line 40 for the s1e order fixture, long enough to be a few kB
+cmd41      - made-up help line 41 for the s1e order fixture, long enough to be a few kB
+cmd42      - made-up help line 42 for the s1e order fixture, long enough to be a few kB
+cmd43      - made-up help line 43 for the s1e order fixture, long enough to be a few kB
+cmd44      - made-up help line 44 for the s1e order fixture, long enough to be a few kB
+cmd45      - made-up help line 45 for the s1e order fixture, long enough to be a few kB
+cmd46      - made-up help line 46 for the s1e order fixture, long enough to be a few kB
+cmd47      - made-up help line 47 for the s1e order fixture, long enough to be a few kB
+cmd48      - made-up help line 48 for the s1e order fixture, long enough to be a few kB
+cmd49      - made-up help line 49 for the s1e order fixture, long enough to be a few kB
+cmd50      - made-up help line 50 for the s1e order fixture, long enough to be a few kB
+cmd51      - made-up help line 51 for the s1e order fixture, long enough to be a few kB
+cmd52      - made-up help line 52 for the s1e order fixture, long enough to be a few kB
+cmd53      - made-up help line 53 for the s1e order fixture, long enough to be a few kB
+cmd54      - made-up help line 54 for the s1e order fixture, long enough to be a few kB
+cmd55      - made-up help line 55 for the s1e order fixture, long enough to be a few kB
+cmd56      - made-up help line 56 for the s1e order fixture, long enough to be a few kB
+cmd57      - made-up help line 57 for the s1e order fixture, long enough to be a few kB
+cmd58      - made-up help line 58 for the s1e order fixture, long enough to be a few kB
+cmd59      - made-up help line 59 for the s1e order fixture, long enough to be a few kB
+=> printenv
