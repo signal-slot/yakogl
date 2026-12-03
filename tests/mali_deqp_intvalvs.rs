@@ -50,25 +50,36 @@ const LOWERED: &[&str] = &[
      * of a `mat3` compare and a `bvec4` mask (nir_fs.rs
      * `Fs::mix_product`, two masks). */
     "rnd90",
+    /* Plan #377 intval uniapi: a struct member sampler's look-up is the
+     * member's precision (precision.rs `Scan::medium_sampler`), so the
+     * texels of a `mediump` member are fp16 as in Mesa's chain. */
+    "tex_ais8",
 ];
 
-/// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// The references that compile with other words than Mesa's (hazards):
+/// the words are Mesa's, the order of the texture handle words in the FAU
+/// is not ([`tex_handles_only_differ`]).
+const DIFFERS: &[&str] = &["tex_nsa9", "tex_sia6"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd71", TEXT_LANE),
-    ("rnd75", TEXT_LANE),
-    ("rnd82", TEXT_INT),
-    ("rnd94", TEXT_INT),
-    ("tex_ais8", TEXT_INT),
-    ("tex_nsa9", TEXT_INT),
-    ("tex_sia6", TEXT_INT),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("rnd71", TEXT_LANE), ("rnd75", TEXT_LANE), ("rnd82", TEXT_CUBE_ELEMENT), ("rnd94", TEXT_INT)];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+
+/// A build that reports ES 2.0 (`report-es2`) compiles the `tex_*` vertex
+/// cube look-ups with other words than the ES 3.0 build's (a 2D array's;
+/// `tests/mali_vs_tex2d_cube.rs` says the same of its own), and the
+/// references were drawn by Mesa's ES 3 context: there `refusals_pinned`
+/// checks only that they compile.
+const ES2_TEX: bool = cfg!(feature = "report-es2");
+
+/// rnd82's: its vertex chain compiles since the member sampler's texels
+/// are fp16, and the program stops at the look-up through `m3[1]`.
+const TEXT_CUBE_ELEMENT: &str =
+    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
 /// (rnd90's fragment chain is lowered since F2C-5, [`LOWERED`].)
 /// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
@@ -237,7 +248,10 @@ fn rnd94() {
 /// struct of samplers and sampler arrays: eight `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles a vertex cube look-up with other words than the ES 3.0 build's, whose reference this is ([`ES2_TEX`])"
+)]
 fn tex_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_tex_ais8");
 }
@@ -247,7 +261,7 @@ fn tex_ais8() {
 /// the nested structs with sampler leaves: nine `compare_vec4` of look-ups
 /// (NP). Drawn as `tex_sia6`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's (the FAU handle order); pinned by tex_handles_only_differ"]
 fn tex_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_tex_nsa9");
 }
@@ -257,7 +271,7 @@ fn tex_nsa9() {
 /// vertex texture look-ups, products only (NP). Drawn with struct-member
 /// samplers bound (the note, section 6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's (the FAU handle order); pinned by tex_handles_only_differ"]
 fn tex_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_tex_sia6");
 }
@@ -327,6 +341,39 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// Each of [`DIFFERS`] differs from Mesa's program only in the order of
+/// the texture handle words in the vertex stage's FAU: every word of the
+/// code and every other fact is Mesa's, and the two lists hold the same
+/// handles. Which handle a look-up reads decides which texture unit it
+/// samples; the board checks that each look-up samples its own uniform's
+/// texture (docs/notes/mali-deqp-intval.md section 12).
+#[test]
+#[cfg_attr(feature = "report-es2", ignore = "the ES 3.0 build's words ([`ES2_TEX`])")]
+fn tex_handles_only_differ() {
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+        let d = mali_ref::differences(&r, &pair);
+        assert!(!d.is_empty(), "{name}: now byte-equal; move it to LOWERED");
+        for x in &d {
+            assert!(
+                x.starts_with("vs.position: FAU words ours") || x.starts_with("vs.varying: FAU words ours"),
+                "{name}: a difference other than the FAU words: {x}"
+            );
+            /* "FAU words ours [..], reference Some([..])": the same words */
+            let words = |t: &str| {
+                let mut w: Vec<String> = t.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+                w.sort();
+                w
+            };
+            let (ours, theirs) = x.split_once(", reference ").expect("both lists");
+            let ours = &ours[ours.find('[').expect("[") + 1..ours.rfind(']').expect("]")];
+            let theirs = &theirs[theirs.find('[').expect("[") + 1..theirs.find(']').expect("]")];
+            assert_eq!(words(ours), words(theirs), "{name}: other FAU words than Mesa's, not only another order");
+        }
+    }
+}
+
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
 /// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
 /// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
@@ -355,6 +402,7 @@ fn refusals_pinned() {
     for name in DIFFERS {
         let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(_) if ES2_TEX && name.starts_with("tex_") => {}
             Ok(pair) => {
                 if mali_ref::differences(&r, &pair).is_empty() {
                     changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
@@ -366,6 +414,7 @@ fn refusals_pinned() {
     for name in LOWERED {
         let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
         match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(_) if ES2_TEX && name.starts_with("tex_") => {}
             Ok(pair) => {
                 let d = mali_ref::differences(&r, &pair);
                 if !d.is_empty() {

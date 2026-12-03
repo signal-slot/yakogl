@@ -531,8 +531,15 @@ impl<'x, 'a> Scan<'x, 'a> {
                 self.vars.push(self.a, Var { name, class, folds, medium_sampler, value })?;
             }
             Decl::Struct { name, .. } => {
+                /* bits 0-1 the float default, 2-3 the int one, 4-5 and
+                 * 6-7 the `sampler2D` and `samplerCube` ones (a sampler
+                 * member's precision, [`Scan::medium_sampler`]) */
+                let s = |dim| self.defaults.samplers[sampler_index(SamplerType::new(dim, SamplerRet::Float, false))];
                 if let Some(d) = self.decls.get_mut(id.0 as usize) {
-                    *d = precision_bits(self.defaults.float) | (precision_bits(self.defaults.int) << 2);
+                    *d = precision_bits(self.defaults.float)
+                        | (precision_bits(self.defaults.int) << 2)
+                        | (precision_bits(s(SamplerDim::D2)) << 4)
+                        | (precision_bits(s(SamplerDim::Cube)) << 6);
                 }
                 self.structs.push(self.a, (name, id))?;
             }
@@ -797,13 +804,42 @@ impl<'x, 'a> Scan<'x, 'a> {
     }
 
     /// Whether a look-up through the sampler `e` returns a Medium value:
-    /// the precision of the variable it reads (`variable_referenced`). A
-    /// sampler in a struct reads the struct's variable, which has no
-    /// precision: High.
+    /// the precision of the dereference it reads (`ir_texture::sampler`'s
+    /// `precision()`, ir.h): a variable's, an array element's array's, and
+    /// a struct member's own (`ir_dereference_record::precision()`, the
+    /// field's precision, which `select_gles_precision` resolved against
+    /// the defaults where the struct was declared, ast_to_hir.cpp:8096).
+    /// Mesa 26.2.1 makes the look-up of a `mediump samplerCube` member fp16
+    /// (`TEX_SINGLE...16.cube`, deqp_intval_uniapi_texmixed_vs, and the
+    /// struct text of `tests/mali_vs_tex2d_cube.rs`).
     fn medium_sampler(&self, e: ExprId) -> bool {
         match *self.ast.expr(e) {
             Expr::Ident(n) => self.lookup(n).is_some_and(|v| v.medium_sampler),
             Expr::Index(b, _) => self.medium_sampler(b),
+            Expr::Field(b, member) => {
+                let BaseType::Struct(sname) = self.ty(b) else { return false };
+                let Some(&(_, id)) = self.structs.as_slice().iter().rev().find(|s| s.0 == sname) else {
+                    return false;
+                };
+                let Decl::Struct { members, .. } = *self.ast.decl(id) else { return false };
+                let Some(m) = self.ast.members[members.indices()].iter().find(|m| m.name == member) else {
+                    return false;
+                };
+                let BaseType::Sampler(t) = m.ty.base else { return false };
+                let b = self.decls.get(id.0 as usize).copied().unwrap_or(0);
+                let p = match m.ty.precision {
+                    Precision::Default if t == SamplerType::new(SamplerDim::D2, SamplerRet::Float, false) => {
+                        precision_of((b >> 4) & 3)
+                    }
+                    Precision::Default if t == SamplerType::new(SamplerDim::Cube, SamplerRet::Float, false) => {
+                        precision_of((b >> 6) & 3)
+                    }
+                    /* another sampler type has no predeclared default: the
+                     * one in force now, as a declaration would take it */
+                    p => resolved(p, m.ty.base, &self.defaults),
+                };
+                matches!(p, Precision::Low | Precision::Medium)
+            }
             _ => false,
         }
     }
@@ -1322,6 +1358,30 @@ mod tests {
                     void main(){ v = texture2D(s, p.xy).x * 1.5; gl_Position = p; }");
         assert_eq!(of(&g, |o| matches!(o, Op::Tex { .. })), [H]);
         assert_eq!(alu(&g, AluOp::Fmul), [H]);
+    }
+
+    /// A look-up through a struct member is the member's precision
+    /// (`ir_dereference_record::precision()`, the field's): written, or the
+    /// sampler default where the struct was declared, also through an
+    /// array member's element (deqp_intval_uniapi_texmixed_vs's `mediump
+    /// samplerCube m0`: Mesa's `TEX_SINGLE...16.cube`).
+    #[test]
+    fn a_look_up_through_a_struct_member_is_the_member_s_precision() {
+        for (decl, want) in [
+            ("struct S { mediump samplerCube m; };", M),
+            ("struct S { samplerCube m; };", M),
+            ("struct S { highp samplerCube m; };", H),
+            ("precision highp samplerCube;\nstruct S { samplerCube m; };", H),
+        ] {
+            let g = vs(&format!(
+                "varying highp float v;\n{decl}\nuniform S u;\n\
+                 void main(){{ v = textureCube(u.m, p.xyz).x * 1.5; gl_Position = p; }}"
+            ));
+            assert_eq!(of(&g, |o| matches!(o, Op::Tex { .. })), [want], "{decl}");
+        }
+        let g = vs("varying highp float v;\nstruct S { mediump sampler2D m[2]; };\nuniform S u;\n\
+                    void main(){ v = texture2D(u.m[1], p.xy).x * 1.5; gl_Position = p; }");
+        assert_eq!(of(&g, |o| matches!(o, Op::Tex { .. })), [M]);
     }
 
     /// p6a, p6b: `?:` is a temporary; its condition a tree of its own.

@@ -1227,3 +1227,126 @@ Left (the integer/boolean text, or the colour lanes past it):
   `deqp_fsintres_fn_arr_bool`, as section 10 left them.
 - fclane's `float(mask32) * varying` colour lanes (the 22 intval4/intval5
   references of report-draft-2).
+
+## 12. The `uniform_api` sub-shapes: a struct member sampler's precision (intval uniapi), the vertex stage done
+
+Plan #377, item intval uniapi (HOST-ONLY, at b44a60a5). It covers the four
+references of commit 261a751e (`deqp_intval_uniapi_{texmixed,mixvec,mixm16,
+mixm16odd}`). This item adds one reference and moves the four, with their
+tests, from `tests/mali_deqp_intval.rs` to `tests/mali_deqp_intval_uniapi.rs`.
+
+### Where the compiler refused, and why
+
+`texmixed` (`uniform_api.random.51`, a `_both` case) has a `vec3` uniform, a
+struct's `mediump float m0[3]`, a struct's `mediump samplerCube m0` and a
+`mediump vec3 m1`. Its vertex shader was refused with the integer/boolean
+text in `nir.rs` `vs_chain_step`. The statement chain `v_vtxOut *=
+compare_*(..)` had five factors, four fp16 compares and one 32-bit boolean
+(`Mask::Pos`, the `iand` of four 32-bit `flt`s). No model holds that mix,
+and five factors are too many for the pairwise arms. The 32-bit boolean was
+the texel compare: the walk read the cube's texels as fp32 because the
+precision scan (`src/shaderc/online/precision.rs`, `Scan::medium_sampler`)
+classed a look-up through a struct member sampler as highp. Mesa's code is
+fp16 for that look-up (`TEX_SINGLE.slot0.reserved.16.cube.zero`). Its texel
+compares join the other compares in one fp16 `FMAX` tree and one
+`FCMP_OR.v2f16.lt.m1`.
+
+### What Mesa 26.2.1 does
+
+`find_lowerable_rvalues_visitor::visit_enter(ir_texture *)`
+(lower_precision.cpp:384) takes the look-up's precision from
+`ir->sampler->precision()`. For `u.m` that is `ir_dereference_record::
+precision()` (ir.h), the field's own precision. It is not the precision of
+the struct variable, which has none. `ast_to_hir` set that field precision
+with `select_gles_precision` when the struct was declared
+(ast_to_hir.cpp:8096): the written qualifier, else the default in force
+there (`sampler2D` and `samplerCube` are lowp by default). An array member's
+element (`u.m[1]`) reads the array's precision (`ir_dereference_array::
+precision()`), which is again the field's.
+
+### What changed (`src/shaderc/online/precision.rs`)
+
+- `Scan::medium_sampler` takes `Expr::Field`: the member's written
+  precision, or the struct's sampler default. `Expr::Index` already recursed
+  into it.
+- The struct's entry in `decls` now also keeps the `sampler2D` and
+  `samplerCube` defaults at its declaration (bits 4-7, beside the float and
+  int defaults). Another sampler type has no predeclared default and takes
+  the one in force at the look-up.
+- Unit test: `a_look_up_through_a_struct_member_is_the_member_s_precision`.
+
+That is the whole fix. It is outside `src/shaderc/online/mali/**` because
+the defect is in the front end's precision classes. Only the Mali back end
+reads them (`Module::prec_of`); `lodkey.rs` copies the table and nothing
+else reads it.
+
+### The reference made, and what is byte-equal
+
+- **`deqp_intval_uniapi_texmixed_vs`** (new). `texmixed`'s vertex shader
+  with the fragment shader that dEQP's generator writes for a vertex-only
+  case (`generateFragmentSource` under `CASESHADERTYPE_VERTEX`: the varying
+  as the colour, no uniform). Made with `tools/mali/deqp_ref.sh <vs> <fs>
+  tools/mali/testdata/deqp_intval_uniapi_texmixed_vs --instrument shim
+  --zero-uniforms`, the flags `texmixed` was drawn with, on a shim built
+  from `$CONNECTED_DEPS_DIR/downloads/mesa-26.2.1.tar.xz` by
+  `drm_shim_ref.sh build`. That shim regenerated
+  `deqp_intval_uniapi_texmixed.expect.json` byte for byte first. The whole
+  pair is byte-equal (`texmixed_vs`, in `LOWERED`). Its `vs.position` and
+  `vs.varying` words are `texmixed`'s
+  (`texmixed_vertex_regions_are_texmixed_vs`), so `texmixed`'s vertex
+  stage is Mesa's too.
+- **`texmixed`** now stops at its fragment shader: "a gl_FragColor lane
+  other than the varying's own lane or a constant". That is fcf2c step
+  F2C-3 (`docs/notes/mali-fcf2c-lowering.md` section 9.3): fp32 struct
+  member words narrowed in pairs (`V2F32_TO_V2F16`, the `MKVEC.v2i16
+  a.h1, b.h0` re-pairs), here in one chain with a `vec3` uniform and cube
+  texels (Mesa's 49 fragment words). It is not this family's.
+- **`mixvec`, `mixm16`, `mixm16odd`** keep the vertex integer/boolean
+  refusal (int, bool, bvec and matrix compares in long mixed chains).
+  `mixvec`'s fragment shader would then stop at "a cube map look-up through
+  a sampler array element other than the first".
+
+### What moved with it (the other pins of the same change)
+
+- `tests/mali_deqp_intvalvs.rs`: `tex_ais8` is byte-equal (`LOWERED`).
+  `tex_nsa9` and `tex_sia6` compile (`DIFFERS`). `rnd82`'s refusal moves
+  from the integer/boolean text to the cube array element text above.
+- `tests/mali_vs_tex2d_cube.rs`: dEQP's own struct text
+  (`vs_tex2d_cube_deqp.vert`) is now byte-equal to the plain-uniform
+  reference. `compiler_pinned` asserts that.
+- `tests/mali_deqp_intval.rs`: the four `uniapi` sub-shapes left for the new
+  file. Its `REFUSED` is now empty.
+- A build with `report-es2` compiles a vertex cube look-up as a 2D array's.
+  `tests/mali_vs_tex2d_cube.rs` already said this of its reference. So
+  `tests/mali_deqp_intval_uniapi.rs` is not built there, and
+  `tests/mali_deqp_intvalvs.rs` checks only that the `tex_*` references
+  compile there.
+- `tools/mali/corpus-verdicts.txt` and `tests/fixtures/mali_glmark2_verdicts.txt`
+  do not move. No glmark2 shader declares a sampler in a struct, and the
+  corpus verdict test passes.
+
+### What the board must check (`tex_nsa9`, `tex_sia6`)
+
+Their words are Mesa's. The only difference is the order of the texture
+handle words in the vertex stage's FAU (`tex_handles_only_differ`: the same
+words, another order). In `tex_nsa9`, Mesa's FAU words 17 and 18 hold
+handles 6 and 5 where ours hold 5 and 6. In `tex_sia6`, words 13 to 16 are
+handles 3, 1, 4, 2 in Mesa's and 1, 2, 3, 4 in ours. The handle word a
+look-up reads decides which texture and sampler it uses. So the program is
+right only if our driver gives each handle the unit that the sampler
+uniform of that look-up was set to. The host cannot check this.
+The NanoPC-T6 session must run
+`dEQP-GLES2.functional.uniform_api.info_query.{nested_structs_arrays,struct_in_array}.sampler2D_samplerCube_vertex`
+and the `value.*.render` cases of the same struct sampler shapes. They pass
+only if each look-up samples its own uniform's texture (dEQP fills each
+texture with its own colour). A failure there with these programs is the
+handle order, not the code.
+
+### Not measured
+
+No new HOST-ONLY dEQP measure was run. The fix reaches every vertex shader
+that compares the texels of a `mediump` struct member sampler (the
+`uniform_api` `basic_struct`, `struct_in_array`, `array_in_struct` and
+`nested_structs_arrays` sampler cases, and random cases like
+`random.51`). It also reaches every fragment shader that reads one at
+fp16. How many cases move is left to the next measure.

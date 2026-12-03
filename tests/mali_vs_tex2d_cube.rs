@@ -30,9 +30,11 @@
 //! the vertex stage's sampler and texture descriptors and the resource
 //! table they sit in), and what the compiler does with each text at the tip:
 //! the plain-uniform text is byte-equal (since plan #387's mali-train-5h-v),
-//! dEQP's own compiles with other words than Mesa's and the same two handle
-//! words. A change of either moves its
-//! pin in the same commit.
+//! and so is dEQP's own against the plain-uniform text's reference, the same
+//! two handle words (since plan #377's intval uniapi item: a struct member
+//! sampler's look-up is the member's precision, fp16 texels for these
+//! `mediump` members, `src/shaderc/online/precision.rs`). A change of either
+//! moves its pin in the same commit.
 //!
 //! gl_ref.py's textures are not dEQP's: a 2x2 RGBA8 texture and a 16x16
 //! RGBA8 cube of five levels under `GL_NEAREST_MIPMAP_NEAREST`, where dEQP
@@ -193,8 +195,10 @@ fn vs_tex2d_cube() {
 }
 
 /// At the tip the plain-uniform text is byte-equal (`vs_tex2d_cube`), and
-/// dEQP's own text compiles with other words than Mesa's (the struct's
-/// members read as fp32) around the same two handle words.
+/// so is dEQP's own text against that reference (Mesa's NIR and words of the
+/// two are the same but for the declarations): the struct's `mediump`
+/// sampler members give fp16 texels as plain `mediump` samplers do, each
+/// handle one FAU word, the uniform rows the members'.
 #[test]
 #[cfg_attr(
     feature = "report-es2",
@@ -214,8 +218,8 @@ fn compiler_pinned() {
                     changed.push(format!("dEQP's text: the {what} handle {word:08x} is not one FAU word"));
                 }
             }
-            if mali_ref::differences(&r, &pair).is_empty() {
-                changed.push("dEQP's text: now byte-equal to Mesa's; pin it with a byte-compare".into());
+            if let Some(d) = mali_ref::differences(&r, &pair).first() {
+                changed.push(format!("dEQP's text: no longer byte-equal to Mesa's: {d}"));
             }
         }
         Err(e) => changed.push(format!("dEQP's text: no longer compiles: {e}")),

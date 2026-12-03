@@ -15,9 +15,12 @@
 //! int arithmetic, compares and bool logic in either stage, the rsg
 //! programs' folded literals and the `uniform_api` bool compares; plan #387
 //! intval-vs16 (vs16-1) added `opvs_logical_and` and `opvs_not_equal_bvec3`,
-//! the vertex walk's mediump compares at fp16. The rest stay `#[ignore]`d with their refusal
-//! ([`REFUSED`], asserted exactly by `refusals_pinned`): the lowering that
-//! lifts one must move it in the same commit. `rsg_cond_fs` gets its result
+//! the vertex walk's mediump compares at fp16. A reference refused here
+//! would stay `#[ignore]`d with its refusal ([`REFUSED`], asserted exactly by
+//! `refusals_pinned`; none is now): the lowering that lifts one must move it
+//! in the same commit. The `uniform_api` sub-shapes
+//! `deqp_intval_uniapi_{texmixed,mixvec,mixm16,mixm16odd}*` are pinned by
+//! `tests/mali_deqp_intval_uniapi.rs` (section 12 of the note). `rsg_cond_fs` gets its result
 //! from Mesa's link (the dead varyings removed): byte-equal since the
 //! fragment shader's dead `if`s are removed before the link's reads
 //! (cfdead.rs, plan #387 mali-train-4).
@@ -63,13 +66,16 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's: none.
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("uniapi_mixm16", "Valhall: an integer or boolean value is not lowered yet"),
-    ("uniapi_mixm16odd", "Valhall: an integer or boolean value is not lowered yet"),
-    ("uniapi_mixvec", "Valhall: an integer or boolean value is not lowered yet"),
-    ("uniapi_texmixed", "Valhall: an integer or boolean value is not lowered yet"),
-];
+/// Every ignored reference with its whole `MaliError` message: none (the
+/// `uniform_api` sub-shapes `uniapi_{texmixed,mixvec,mixm16,mixm16odd}*`
+/// are `tests/mali_deqp_intval_uniapi.rs`'s, [`elsewhere`]).
+const REFUSED: &[(&str, &str)] = &[];
+
+/// A reference `tests/mali_deqp_intval_uniapi.rs` pins: a `uniapi_*` one
+/// other than the scalar bool references above.
+fn elsewhere(name: &str) -> bool {
+    name.strip_prefix("uniapi_").is_some_and(|n| !n.starts_with("bool_"))
+}
 
 #[test]
 fn opfs_add_int_mediump() {
@@ -209,44 +215,17 @@ fn uniapi_bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
-#[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
-fn uniapi_mixm16() {
-    mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
-}
-
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
-#[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
-fn uniapi_mixm16odd() {
-    mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
-}
-
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
-#[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
-fn uniapi_mixvec() {
-    mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
-}
-
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
-#[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
-fn uniapi_texmixed() {
-    mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
-}
-
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
 /// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
 /// compiles and differs, and the three lists cover every `deqp_intval_*`
-/// reference on disk.
+/// reference on disk but the ones of `tests/mali_deqp_intval_uniapi.rs`.
 #[test]
 fn refusals_pinned() {
     let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
         .expect("tools/mali/testdata")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .filter_map(|n| n.strip_prefix("deqp_intval_")?.strip_suffix(".expect.json").map(str::to_string))
+        .filter(|n| !elsewhere(n))
         .collect();
     on_disk.sort();
     let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
