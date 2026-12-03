@@ -29,9 +29,10 @@
 //! `tools/mali/deqp-host-measure.sh` (VK-GL-CTS 93bca01); each `.license`
 //! sidecar names the case.
 //!
-//! Only `tk_rnd_bias_proj` compiles (byte-equal since plan #387's
-//! mali-train-3c, [`MATCHED`]); each other test is ignored with its refusal
-//! quoted;
+//! `tk_rnd_bias_proj` compiles (byte-equal since plan #387's
+//! mali-train-3c), and `tv_2d_compare`, `tv_2d_array_compare` and
+//! `tv_rnd_2d` since mali-train-5h-v step TV1 ([`MATCHED`]); each other test
+//! is ignored with its refusal quoted;
 //! the lowering removes the `ignore` and the reference's entry in
 //! `REFUSALS` together, and adds it to `MATCHED`. `refusals_pinned` runs
 //! now: it asserts each ignored reference's exact current refusal, names
@@ -44,8 +45,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+/// Byte-equal since plan #387's mali-train-5h-v step TV1 (nir.rs
+/// `vs_tex_read16` through the inlined parameter, the texel pair in
+/// `vs_vectorize16`).
 #[test]
-#[ignore = "refused: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum"]
 fn texmisc_tv_2d_compare() {
     mali_ref::assert_matches("deqp_texmisc_tv_2d_compare");
 }
@@ -56,14 +59,18 @@ fn texmisc_tv_cube_compare() {
     mali_ref::assert_matches("deqp_texmisc_tv_cube_compare");
 }
 
+/// Byte-equal since plan #387's mali-train-5h-v step TV1 (nir.rs
+/// `vs_tex_read16` through the inlined parameter, the texel pair in
+/// `vs_vectorize16`).
 #[test]
-#[ignore = "refused: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum"]
 fn texmisc_tv_2d_array_compare() {
     mali_ref::assert_matches("deqp_texmisc_tv_2d_array_compare");
 }
 
+/// Byte-equal since plan #387's mali-train-5h-v step TV1 (nir.rs
+/// `vs_tex_read16` through the inlined parameter, the texel pair in
+/// `vs_vectorize16`).
 #[test]
-#[ignore = "refused: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum"]
 fn texmisc_tv_rnd_2d() {
     mali_ref::assert_matches("deqp_texmisc_tv_rnd_2d");
 }
@@ -158,10 +165,7 @@ const FRAG_COORD: &str = "fp16 arithmetic on gl_FragCoord other than on x and y 
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_texmisc_tv_2d_compare", TEX_VERTEX),
     ("deqp_texmisc_tv_cube_compare", TEX_VERTEX),
-    ("deqp_texmisc_tv_2d_array_compare", TEX_VERTEX),
-    ("deqp_texmisc_tv_rnd_2d", TEX_VERTEX),
     ("deqp_texmisc_tv_rnd_cube_array", TEX_VERTEX),
     ("deqp_texmisc_tk_rnd_proj_swizzle", TEX_KIND),
     ("deqp_texmisc_tk_rnd_proj_sum", TEX_KIND),
@@ -177,7 +181,13 @@ const REFUSALS: &[(&str, &str)] = &[
 ];
 
 /// The references that compile byte-equal (their tests run).
-const MATCHED: &[&str] = &["deqp_texmisc_tk_rnd_bias_proj"];
+const MATCHED: &[&str] = &[
+    "deqp_texmisc_tk_rnd_bias_proj",
+    /* mali-train-5h-v, TV1 */
+    "deqp_texmisc_tv_2d_compare",
+    "deqp_texmisc_tv_2d_array_compare",
+    "deqp_texmisc_tv_rnd_2d",
+];
 
 #[test]
 fn refusals_pinned() {
