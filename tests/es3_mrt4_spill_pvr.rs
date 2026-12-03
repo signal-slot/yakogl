@@ -27,6 +27,12 @@
 //!   (GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, not colour-renderable), so the
 //!   refusal is pinned instead of the end-of-tile emit.
 //!
+//! - four-target mixes (plan #325 item mrt4-mix-backend): dEQP
+//!   `fragment_out.random.24` and `.94` (four one-register targets, integer
+//!   beside float) are drawn through the plain four-target program; mixes
+//!   past the registers stay GL_FRAMEBUFFER_UNSUPPORTED until the budget
+//!   lift (inv-mrt4-budget step 4).
+//!
 //! The expected values are what `mrt_layout::layout` returns. Item
 //! pvr-budget-fb (running beside this one) may make glCheckFramebufferStatus
 //! answer GL_FRAMEBUFFER_UNSUPPORTED for lists past the four 32-bit output
@@ -957,4 +963,102 @@ fn three_spills_are_refused_by_the_framebuffer() {
         "(4,2,2,2): {st:x?}: {:?}",
         logs()
     );
+}
+
+/* ---- four-target mixes (plan #325 item mrt4-mix-backend) ------------------------------ */
+
+/// Whether `f` is an integer format, and signed.
+fn int_kind(f: GLenum) -> Option<bool> {
+    match f {
+        GL_R8I | GL_R16I | GL_R32I | GL_RG8I | GL_RG16I | GL_RG32I | GL_RGBA8I | GL_RGBA16I | GL_RGBA32I => Some(true),
+        GL_R8UI | GL_R16UI | GL_R32UI | GL_RG8UI | GL_RG16UI | GL_RG32UI | GL_RGBA8UI | GL_RGBA16UI | GL_RGBA32UI
+        | GL_RGB10_A2UI => Some(false),
+        _ => None,
+    }
+}
+
+/// A fragment shader writing each target `formats[i]` from location `i`
+/// with the output type its format takes.
+fn typed_fs(formats: &[GLenum]) -> String {
+    let ty = |f: GLenum| match int_kind(f) {
+        Some(true) => "ivec4",
+        Some(false) => "uvec4",
+        None => "vec4",
+    };
+    let mut fs = String::from("#version 300 es\nprecision highp float;\nprecision highp int;\n");
+    for (i, &f) in formats.iter().enumerate() {
+        fs += &format!("layout(location = {i}) out highp {} o{i};\n", ty(f));
+    }
+    fs += "void main() {\n";
+    for (i, &f) in formats.iter().enumerate() {
+        let t = ty(f);
+        fs += &format!("o{i} = {t}({});\n", if t == "vec4" { "0.0, 0.5, 0.25, 1.0" } else { "1, 2, 3, 4" });
+    }
+    fs + "}\n"
+}
+
+/// dEQP-GLES3 `fragment_out.random.24` and `.94`: four one-register
+/// targets, integer ones beside a float one, within the pixel's four
+/// output registers. Before the four-slot key (item mrt4-key) the draw was
+/// refused as "past the three draw buffers a mixed key carries"
+/// (GL_INVALID_OPERATION). Now it is drawn under the key's program: one
+/// kick of four PBE states, attachment i from output register i, through
+/// the plain four-target end-of-tile program (no tile buffer).
+#[test]
+fn four_target_mixes_within_the_registers_are_drawn() {
+    let _g = rig(4);
+    for (name, formats) in
+        [("random.24", [GL_RGBA4, GL_R8UI, GL_RG16I, GL_RG16UI]), ("random.94", [GL_RGBA8, GL_R32I, GL_R8I, GL_RGBA8])]
+    {
+        assert_eq!(layout(&[1, 1, 1, 1]).map(|l| l.program), Ok(EotProgram::Plain { targets: 4 }));
+        assert_eq!(try_fbo(&formats), GL_FRAMEBUFFER_COMPLETE, "{name}: {:?}", logs());
+        use_program(&typed_fs(&formats));
+        with_platform(|p| p.log.clear());
+        let f = frame_of(|| {
+            // SAFETY: plain GL call.
+            unsafe { glViewport(0, 0, SIZE, SIZE) };
+            draw_triangle();
+            assert_eq!(error(), GL_NO_ERROR, "{name}: {:?}", logs());
+        });
+        assert!(!logs().iter().any(|l| l.contains("refused") || l.contains("not emitted")), "{name}: {:?}", logs());
+        assert_eq!(f.kicks.len(), 1, "{name}: {:?}", logs());
+        let k = &f.kicks[0];
+        assert_eq!(k.frag.num_rt, 4, "{name}: one PBE state per target");
+        for rt in 0..4 {
+            assert_ne!(k.frag.pbe_word[rt], [0, 0], "{name}: render target {rt}: its PBE words");
+        }
+        assert_eq!(k.frag.event_pixel_pds_info, 0x64, "{name}: the plain four-target end-of-tile program");
+        assert_eq!(f.eot.len(), 1, "{name}");
+        assert_eq!(emits(&f.eot[0].1, 4), [(0, 0), (1, 1), (2, 2), (3, 3)], "{name}: (source_pos, mrt_index)");
+    }
+}
+
+/// A four-target mix past the registers (dEQP `fragment_out.random.21`:
+/// RG8I, RG32I, RG16I, RG16I, `eot4_tb2`; a float-class mix RGBA16F,
+/// RGBA16F, RGBA8, RGBA8, `eot4_tb2`; `random.41`'s RG8UI, RGBA8UI,
+/// RGBA16I, R32I, `eot4_tb`) is still refused by the framebuffer: the
+/// back end emits its spilled targets from their tile buffers
+/// (`frame_spills_per_target`, src/pvr/backend_tests.rs
+/// `a_four_target_float_mix_emits_both_spilled_attachments_from_tile_buffers`),
+/// but the list gets a mixed key and a complete framebuffer only with the
+/// budget lift (inv-mrt4-budget step 4). That item turns these pins into
+/// `assert_layout_emitted` checks.
+#[test]
+fn four_target_mixes_past_the_registers_wait_for_the_budget_lift() {
+    let _g = rig(4);
+    for (formats, program) in [
+        ([GL_RG8I, GL_RG32I, GL_RG16I, GL_RG16I], EotProgram::Eot4Tb { spilled: 2 }),
+        ([GL_RGBA16F, GL_RGBA16F, GL_RGBA8, GL_RGBA8], EotProgram::Eot4Tb { spilled: 2 }),
+        ([GL_RG8UI, GL_RGBA8UI, GL_RGBA16I, GL_R32I], EotProgram::Eot4Tb { spilled: 1 }),
+    ] {
+        let d: Vec<u8> = formats
+            .iter()
+            .map(|&f| match f {
+                GL_RG32I | GL_RGBA16I | GL_RGBA16F => 2,
+                _ => 1,
+            })
+            .collect();
+        assert_eq!(layout(&d).map(|l| l.program), Ok(program), "{formats:x?}");
+        assert_refused_over_budget(&formats);
+    }
 }
