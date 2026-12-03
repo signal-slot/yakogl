@@ -2,14 +2,48 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: can the texture unit sample the D24S8 depth surface?
 
-A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:747`)
+A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
 turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
 a frame in glmark2 `shadow` and `refract` (`docs/notes/gc-depth-resolve.md`,
 `docs/notes/imx8mp-glmark2-cpu.md` "Fix items, in order", item 2). The V3D
 samples its depth buffer itself and says so through
-`backend::samples_rendered_depth` (`src/backend.rs:1858`) and
+`backend::samples_rendered_depth` (`src/backend.rs:2178`) and
 `GlesTextureBind::depth_id`. This note asks whether the GC back end can do the
 same. Nothing here was run on a board.
+
+**State at `45cc999e7` (2026-12-03), plan #355.** The verdict below is
+the design as revised on 2026-11-07; the X2 session answered case `dtpu` and
+the back end took outcome (a) plus a texture-cache flush. What is
+implemented, checked with `git grep` at that tip:
+
+- **The depth view (outcome (a)), the product default.** Knob
+  `gc_debug_depth_tpu` / `gc_debug_set_depth_tpu(mode)` in
+  `src/vivante/depth_sample.rs`; `DEPTH_TPU_DEFAULT` is mode 4
+  (`DEPTH_TPU_D24X8_FLUSH`, the D24X8 view with a flush in front of the
+  sampling draw), the only mode in a build without `test-knobs`.
+  `gc_depth_sampled` (`:183`) is the `gpu-vivante` arm of
+  `backend::samples_rendered_depth` (`src/backend.rs:2178`). Tests:
+  `tests/gc_depth_sample_default.rs` (every mode and the default),
+  `tests/gc_depth_sample.rs` (descriptor words), `tests/gc_depth_view_golden.rs`
+  (Mesa's words), `tests/gc_depth_flush_scenes.rs` (where the flush block
+  lands), `tests/gc_scene_kicks_depth_tpu.rs` (shadow and refract counts).
+- **Outcome (b).1, an RS copy** (mode 3, `DEPTH_TPU_RSCOPY`, test knob
+  only): `depth_sample.rs` (`copy_blit`, `copy_sampler_words`) and
+  `src/vivante/depth_copy.rs` (`CopyPool`), pinned by
+  `tests/gc_depth_copy_knob.rs` and `tests/gc_depth_copy_rs.rs`.
+- **Mode 0** is the CPU resolve (`ds_cache::resolve_depth`), unchanged.
+- **Depth with `gc_tiled_rt` on** (W3, W12a): `ds_cache.rs` keeps a layout
+  per surface (`depth_view_layout`, `:1340`); a super-tiled surface is read
+  through `depth_format`. The view's sampler words for it are pinned by
+  `tests/gc_depth_view_tiled_rt.rs`. Knob `gc_tiled_rt`, default off; see
+  `gc-tiled-wire.md`.
+- **W12b, the TS-aware read:** `depth_format::read_super_tiled_ts` (`:197`),
+  tests `tests/gc_depth_format_ts.rs` and `gc_depth_format_ts_props.rs`; not
+  wired (section "The TS-aware depth read").
+- Test feature sets are in each file's header (`host-test,gpu-vivante,
+  shaderc-online`, plus `test-knobs` where a mode is set). Line numbers
+  after this paragraph are those of the revision that cites them, except
+  the three corrected in the W12b section.
 
 **History.** First written for YakoGL 0.1.0 (`381b0f09`) without the etnaviv
 sources: its verdict was "unknown, leaning yes" by an 8888 view, and four
@@ -735,11 +769,11 @@ above).
 **Wiring order still to do** (`gc-tiled-wire.md` W12):
 
 1. `resolve_depth` and `seed_depth` read and write a SuperTiled surface
-   through `depth_format` (`ds_cache.rs:747`, `:642`; commit `9f77146d`,
+   through `depth_format` (`ds_cache.rs:906`, `:787`; commit `9f77146d`,
    item w12a-resolve-layout). This is the step the code already has, and it
    is unreachable: only a renderbuffer depth blit gets a SuperTiled surface,
    and a depth texture's resolve (`ds_object_id(.., true)`,
-   `src/gl/texture.rs:738`) never does.
+   `src/gl/texture.rs:813`, `:932`) never does.
 2. The W12a wiring: tiled depth textures, so the surface that shadow and
    refract resolve is SuperTiled.
 3. The TS buffer for that depth surface and its emit (TS mode, base, clear
@@ -755,7 +789,7 @@ in `src/v3d/backend.rs`, `GlesTextureBind::depth_id`. **[2026-11-07]** With
 route 2, item 4's shader work goes away. The list is otherwise unchanged and
 keeps its first-version line numbers where they are not marked.
 
-1. **The answer.** `backend::samples_rendered_depth` (`src/backend.rs:1858`)
+1. **The answer.** `backend::samples_rendered_depth` (`src/backend.rs:2178`)
    has V3D and PowerVR arms only. Add a `gpu-vivante` arm calling a new
    `vivante::backend::gc_depth_sampled(id, w, h)`. The GL core's caller
    (`src/gl/texture.rs`, `depth_for_draw`) needs no change: it already asks,
