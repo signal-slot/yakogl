@@ -5648,9 +5648,9 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     d.samples = 4;
     assert_eq!(draw(&d), 0);
     assert_eq!(pvr_backend_flush(), 0);
-    let store = rig.b().ms.mem.gpu;
+    let store = rig.b().ms.slot[0].mem.gpu;
     assert_ne!(store, 0, "the sample store was allocated");
-    assert_eq!(rig.b().ms.mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
+    assert_eq!(rig.b().ms.slot[0].mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
     let (k, _) = rig.kicks()[0].clone();
     assert_eq!(k.frag.num_rt, 2, "the resolved target and the samples");
     let e = rig.eot_emits()[0].clone();
@@ -5663,7 +5663,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(k.frag.pbe_word[1][0] & PBE_WORD0_DOWNSCALE, 0, "the store takes every sample");
     assert_eq!(k.frag.pbe_word[1][0], k.frag.pbe_word[0][0] & !PBE_WORD0_DOWNSCALE, "the same stride and layout");
     assert_eq!(k.frag.pbe_word[1][1], k.frag.pbe_word[0][1], "over the target's extent");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
     /* the owner report claims the store's bytes too */
     let _ = rig.logs();
     let kib = pvr_backend_pool_owners();
@@ -5683,7 +5683,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL], "each instance its own sample");
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 2, "stored again: the frame may go on once more");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
 
     /* a frame that clears does not read them, and holds them when it ends */
     let mut c = d;
@@ -5691,7 +5691,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(draw(&c), 0);
     assert_eq!(rig.b().frame_quads, 0, "no load quad");
     assert_eq!(pvr_backend_flush(), 0);
-    assert!(rig.b().ms.holds(&d), "the clear's kick stored its samples too");
+    assert!(rig.b().ms.holding(&d).is_some(), "the clear's kick stored its samples too");
 }
 
 /// A swap ends the frame: its kick stores the resolved colour only (the
@@ -5706,11 +5706,11 @@ fn a_swap_kick_keeps_no_samples_and_the_next_frame_reloads_the_resolved_colour()
     assert_eq!(pvr_backend_flush(), 0);
     d.do_clear = false;
     assert_eq!(draw(&d), 0);
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu, "the split's reload");
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu, "the split's reload");
     pvr_backend_surface_swapped(d.target_gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 1, "the swap's kick: the resolved colour alone");
-    assert!(!rig.b().ms.holds(&d), "the samples are stale");
+    assert!(rig.b().ms.holding(&d).is_none(), "the samples are stale");
     with_platform(|p| p.kick_usc_rates.clear());
     assert_eq!(draw(&d), 0);
     assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, d.target_gpu, "the resolved colour");
@@ -5740,7 +5740,7 @@ fn a_4x_frame_split_at_the_draw_cap_or_a_full_arena_keeps_its_samples() {
     }
     assert_eq!(rig.kicks().len(), 1, "the draw past the cap split the frame");
     assert_eq!(rig.kicks()[0].0.frag.num_rt, 2, "the first kick stored its samples");
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu);
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL]);
 
