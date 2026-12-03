@@ -646,6 +646,35 @@ a gap, not a pass, and a gap keeps the summary from reading "0 gap(s)". For a
 full walk build the pinned binary and export it first: `tools/cts/deps-env.sh
 --build MP2_QEMU`, then export what `tools/cts/deps-env.sh --present` prints.
 
+#### The Vivante ST rows' tree and the dEQP-GLES2 corpora
+
+Three inputs that a host often lacks. A row whose input cannot be had is a
+gap, never a pass:
+
+- `MESA_ETNA_TREE`: the Mesa 26.2.1 etnaviv tree that the rows
+  `tools/vivante/gate_st_hwdb_tree_selftest.sh`,
+  `tools/vivante/gate_st_golden_tree_selftest.sh` and
+  `tools/vivante/gate_st_table_tree_selftest.sh` use (the STM32MP257F's
+  GC8000 hwdb, golden stream and ST shader table; through
+  `tools/vivante/gate_st_tree.sh`). It is not a `deps.toml` entry. Build it
+  once with `tools/vivante/mesa-etna-build.sh` into
+  `<layout>/mesa-etna-26.2.1` (`tools/vivante/README.md`, "Building it":
+  network once; the packages it needs are in the script's header).
+  `deps-env.sh --present` then exports it as
+  `<layout>/mesa-etna-26.2.1/mesa-26.2.1`. When it is unset, each of the three
+  rows tries to build it first (about 10 minutes with 2 jobs) and is a gap
+  (exit 77) only when that fails. `deps-env.sh --check` prints a line for it
+  that does not count in its exit status. `setup-gate-host.sh --check`
+  prints `warn` while it is missing.
+- `DEQP_GLES2_TEST_DIR` and `DEQP_ES2_PROGRAMS`: the dEQP-GLES2 shader
+  library and the harvested dEQP-GLES2 programs of the V3D 7.1 corpus rows
+  `shaderc71_es2_corpus` and `shaderc71_deqp_programs` (each is a gap without
+  its input). Both are `deps.toml` entries: `tools/cts/deps-env.sh --build
+  DEQP_GLES2_TEST_DIR` (a sparse VK-GL-CTS checkout, a few seconds) and
+  `--build DEQP_ES2_PROGRAMS` (it builds `HOST_DEQP_CTS` first, then one host
+  mustpass run of minutes). `deps-env.sh --check` counts them, and
+  `setup-gate-host.sh --check` checks the marker of a value that is set.
+
 ### 3.8 Free disk check
 
 `setup-gate-host.sh --check` also prints `disk` (the filesystem of
