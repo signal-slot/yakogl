@@ -14,12 +14,17 @@
 #   cells-clean.txt      its --cells line for the same run
 #   cells-imx8mp.txt     its --cells line for the i.MX8MP run
 #   clean.expected, imx8mp.expected   the cells the tool prints for them
+#   x2.expected          the Armadillo-X2's own cell (uboot-mmc), made from
+#                        verdicts-clean.txt with the imx8mp column and a
+#                        records/x2 record whose board.txt says boot: uboot-mmc
 #   README.fixture.md, RESULTS.md.in  a minimal README/RESULTS pair; the
 #                        generated Pi 4 cell replaces @PI4_CELL@
 # Checks: the clean cell; the --cells input form; the console-less shapes with
 # --allow-no-console (green (record and pages), green (record only)); a
 # picture-amber cell the tool prints with terrain's and refract's states; the
-# --pictures override; refusals (exit 2, message on stderr, nothing on stdout)
+# --pictures override; the Armadillo-X2's own cell from a uboot-mmc record
+# (board.txt or the INDEX.txt verdict line), refused for kexec-dev, an
+# unrecorded boot, 32 scenes or another record's directory; refusals (exit 2, message on stderr, nothing on stdout)
 # for a failed scene, a missing scene time, a missing table scene, a GL error,
 # an out-of-memory scene, an out-of-memory line outside any scene, another
 # amber known-bad line, a verdict that is not done, two GM runs in one block,
@@ -139,6 +144,59 @@ done
 sed '/update-method=map: picture mismatch (mean 8/d' "$fx/verdicts-am62p-shape.txt" >"$tmp/v-am-5.txt"
 refuses "AM62P shape with a mismatch line missing" "counts 6 not-match scenes, the verdict lines name 5" "$tmp/v-am-5.txt" "$fx/ms-clean.md"
 
+# 4c. the Armadillo-X2's own row (records/x2): only from a uboot-mmc record,
+#     its boot form read from the record (board.txt 'boot:' or the board.sh
+#     verdict line's boot=); kexec-dev, an unrecorded boot and fewer than 33
+#     scenes refuse
+x2rec="$tmp/records/x2/20261203-0900-GM-1234abcd"
+mkdir -p "$x2rec"
+printf 'board: armadillo-x2\nboot: uboot-mmc\n' >"$x2rec/board.txt"
+sed 's#column pi4#column imx8mp#; s#records/pi4/#records/x2/#' "$fx/verdicts-clean.txt" >"$tmp/v-x2.txt"
+common=(--board x2 --commit 1234abcd --record records/x2/20261203-0900-GM-1234abcd --record-dir "$x2rec")
+run "$tmp/v-x2.txt" "$fx/ms-clean.md"
+if [ "$rc" -eq 0 ] && cmp -s "$tmp/out" "$fx/x2.expected"; then
+    ok "x2 uboot-mmc record (board.txt): the expected cell"
+else
+    bad "x2 uboot-mmc record: exit $rc, $(cat "$tmp/err"); diff against x2.expected:"
+    diff "$fx/x2.expected" "$tmp/out"
+fi
+# the boot form from the board.sh verdict line of the run's INDEX.txt instead
+rm "$x2rec/board.txt"
+printf 'board: x2\nverdict: board.sh x2 glmark2 rc=0 verdict=done boot=uboot-mmc row boot_verdict=complete\n' >"$x2rec/INDEX.txt"
+run "$tmp/v-x2.txt" "$fx/ms-clean.md"
+if [ "$rc" -eq 0 ] && cmp -s "$tmp/out" "$fx/x2.expected"; then
+    ok "x2 uboot-mmc record (INDEX.txt verdict boot=): the expected cell"
+else
+    bad "x2 uboot-mmc record (INDEX.txt): exit $rc, '$(cat "$tmp/out")' $(cat "$tmp/err")"
+fi
+# a kexec-dev record: refused, from the verdict line or from a board.txt mark
+sed -i 's/boot=uboot-mmc/boot=kexec-dev/' "$x2rec/INDEX.txt"
+refuses "x2 kexec-dev record (INDEX.txt)" "boot is kexec-dev in INDEX.txt, only uboot-mmc gives a row" "$tmp/v-x2.txt" "$fx/ms-clean.md"
+rm "$x2rec/INDEX.txt"
+printf 'board: armadillo-x2\nboot: kexec-dev\n' >"$x2rec/board.txt"
+refuses "x2 kexec-dev record (board.txt)" "boot is kexec-dev in board.txt" "$tmp/v-x2.txt" "$fx/ms-clean.md"
+# a uboot-mmc mark beside a kexec-dev board.sh verdict line in --verdicts: refused
+printf 'board: armadillo-x2\nboot: uboot-mmc\n' >"$x2rec/board.txt"
+{ cat "$tmp/v-x2.txt"; echo 'verdict: board.sh x2 glmark2 rc=0 verdict=done boot=kexec-dev row'; } >"$tmp/v-x2-kexec.txt"
+refuses "x2 record whose verdicts say kexec-dev" "boot is kexec-dev in --verdicts" "$tmp/v-x2-kexec.txt" "$fx/ms-clean.md"
+# no boot form anywhere: refused
+rm "$x2rec/board.txt"
+refuses "x2 record without a boot form" "boot form is not recorded" "$tmp/v-x2.txt" "$fx/ms-clean.md"
+common=(--board x2 --commit 1234abcd --record 20261203-0900-GM-1234abcd)
+refuses "x2 record without --record-dir" "boot form is not recorded" "$tmp/v-x2.txt" "$fx/ms-clean.md"
+# fewer than 33 scenes: refused (the run's counts and the --ms table)
+printf 'board: armadillo-x2\nboot: uboot-mmc\n' >"$x2rec/board.txt"
+common=(--board x2 --commit 1234abcd --record records/x2/20261203-0900-GM-1234abcd --record-dir "$x2rec")
+sed 's/scenes ran 33, failed 0/scenes ran 32, failed 0/' "$tmp/v-x2.txt" >"$tmp/v-x2-32.txt"
+refuses "x2 uboot-mmc record of 32 scenes" "scenes ran 32, failed 0, unsupported 0; want 33 ran" "$tmp/v-x2-32.txt" "$fx/ms-clean.md"
+sed '/^| \[loop\] fragment-steps=5:fragment-uniform=true:vertex-steps=5/d' "$fx/ms-clean.md" >"$tmp/ms-x2-32.md"
+refuses "x2 uboot-mmc --ms table of 32 scenes" "32 timed scenes" "$tmp/v-x2.txt" "$tmp/ms-x2-32.md"
+# the record dir must be the --record
+mkdir -p "$tmp/records/x2/20261203-0901-GM-1234abcd"
+common=(--board x2 --commit 1234abcd --record records/x2/20261203-0900-GM-1234abcd --record-dir "$tmp/records/x2/20261203-0901-GM-1234abcd")
+refuses "x2 --record-dir of another record" "is not the record" "$tmp/v-x2.txt" "$fx/ms-clean.md"
+common=(--board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
+
 # 5. refusals: the run's own counts and lines
 sed 's/scenes ran 33, failed 0/scenes ran 32, failed 1/' "$fx/verdicts-clean.txt" >"$tmp/v-failed.txt"
 refuses "failed scene" "want 33 ran, 0 failed" "$tmp/v-failed.txt" "$fx/ms-clean.md"
@@ -184,7 +242,7 @@ refuses "record not at the commit" "is not at 1234abcd" "$fx/verdicts-clean.txt"
 common=(--board pi4 --commit 1234abcd --record records/imx8mp/20261201-1100-GM-1234abcd)
 refuses "record of another board" "not under records/pi4/" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi5 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
-refuses "unknown board" "want one of am62p, pi4, imx8mp" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
+refuses "unknown board" "want one of am62p, pi4, imx8mp, x2" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi4 --commit 00eeee --record 20261201-1015-GM-1234abcd)
 refuses "commit not a sha8" "not a sha8" "$fx/verdicts-clean.txt" "$fx/ms-clean.md"
 common=(--board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd)
