@@ -1,0 +1,5 @@
+2026-12-01T00:00:00.1234567Z ##[group]Run tools/check.sh
+2026-12-01T00:00:01.1234567Z check.sh: --changed 1111111: 5 path(s), scopes: tools docs
+2026-12-01T00:00:02.1234567Z [32mok    fmt [3s][0m
+2026-12-01T00:00:03.1234567Z [32mok    tools,check-gles3-failures-doc-selftest [4s][0m
+2026-12-01T00:00:04.1234567Z 12 ok, 0 failed, 0 gap(s)
