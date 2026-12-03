@@ -34,8 +34,8 @@
 #     without west is "missing", not "ok". A missing entry is reported,
 #     never skipped: a gate run without it would be a gap, not a pass. This
 #     is what every host and image is judged by.
-#   tools/cts/deps-env.sh --build [--board <board>] NAME...
-#   tools/cts/deps-env.sh --build-missing [board]
+#   tools/cts/deps-env.sh --build [--fail-fast] [--board <board>] NAME...
+#   tools/cts/deps-env.sh --build-missing [--fail-fast] [board]
 #     Make entries (NAME is the name or an alias): fetch the entry's inputs
 #     into <layout>/downloads (sha256 checked; a download that is cut or
 #     meets a busy server is tried up to four times, 5, 20 and 60 s apart),
@@ -43,7 +43,15 @@
 #     afterwards. An entry that is
 #     present is never touched; entries it `requires` are made first; an
 #     entry without a build (the firmware header) is reported and fails the
-#     run. For hosts and images, run on purpose: the gate never builds these.
+#     run. A build writes to this program's output between a "start" and
+#     an "end" line that carry the time and the duration, and a command that
+#     ends it is named with its line and exit status, so what a failed build
+#     said stands right above its "failed" line (every line is flushed as it
+#     is written, also into a pipe). With --fail-fast the first entry that
+#     cannot be made ends the run (the others are named as not tried);
+#     without it every entry is tried. For hosts and images, run on purpose;
+#     the gate's job builds only what its image lacks, through
+#     tools/env/gate-deps.sh, which says so loudly.
 #     Install the packages first (--packages).
 #   tools/cts/deps-env.sh --packages <apt|portage|brew>
 #     The distribution packages of all entries, one per line, for a host or

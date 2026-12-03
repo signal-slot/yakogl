@@ -198,6 +198,36 @@ def fetch(i, deps):
     part.rename(dest)
 
 
+def utc():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+# Put before an entry's build, on its first line (so $LINENO counts the
+# build's own lines): a command that ends the build under `bash -e` is named
+# with its exit status. Many of the builds' commands say nothing when they
+# fail (`git fetch -q`, a `test`), and "the build exited 1" alone does not
+# tell which of twelve lines it was.
+NAME_THE_FAILED_COMMAND = (
+    "trap 'rc=$?; echo \"deps-env.sh: {name}: line $LINENO of its build exited $rc: $BASH_COMMAND\" >&2' ERR; "
+    "set -E; "
+)
+
+
+def run_build(d, env):
+    """Run an entry's build; its exit status. The build writes straight to
+    this process's output, as it always did, between a "start" and an "end"
+    line that carry the time and the duration; with the line-buffered output
+    main() sets, what a failed build printed stands right above its "end" and
+    "failed" lines, also in a CI step's log."""
+    name = d["name"]
+    print(f"{utc()} start    {name}")
+    t0 = time.monotonic()
+    script = NAME_THE_FAILED_COMMAND.format(name=name) + d["build"]
+    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", script], cwd=ROOT, env=env).returncode
+    print(f"{utc()} end      {name}  exit {rc}  {int(time.monotonic() - t0)} s")
+    return rc
+
+
 def build(d, by_name, deps, board, done):
     """Make an entry; True when it is usable afterwards. Never touches a present one."""
     name = d["name"]
@@ -224,7 +254,7 @@ def build(d, by_name, deps, board, done):
             print(f"failed   {name}: {i['url']}: {e}")
             return False
     env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board}
-    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env).returncode
+    rc = run_build(d, env)
     if rc != 0:
         print(f"failed   {name}: the build exited {rc}")
         return False
@@ -237,11 +267,19 @@ def build(d, by_name, deps, board, done):
 
 
 def main(argv):
-    mode, board, names = "env", "", []
+    # A line at a time, also into a pipe (a CI step's log). Block-buffered,
+    # every line of this program came out when it ended: a job of 2026-12-01
+    # showed "failed   HOST_DEQP_CTS: the build exited 1" below the whole
+    # output of the QEMU build that ran after it, far from that build's own
+    # last lines.
+    sys.stdout.reconfigure(line_buffering=True)
+    mode, board, names, fail_fast = "env", "", [], False
     args = list(argv)
     while args:
         a = args.pop(0)
-        if a == "--check":
+        if a == "--fail-fast":
+            fail_fast = True
+        elif a == "--check":
             mode = "check"
         elif a == "--present":
             mode = "present"
@@ -272,6 +310,8 @@ def main(argv):
         die(f"unknown board '{board}' (" + " | ".join(BOARDS) + ")")
     if mode == "build" and not names:
         die("--build needs at least one entry name")
+    if fail_fast and mode not in ("build", "build-missing"):
+        die("--fail-fast goes with --build or --build-missing")
 
     all_deps, by_name = load()
     for d in all_deps:
@@ -305,8 +345,15 @@ def main(argv):
         except KeyError as e:
             die(f"unknown entry {e.args[0]}")
     if mode in ("build", "build-missing"):
-        done = {}
-        bad = [d["name"] for d in sel if not build(d, by_name, deps, board, done)]
+        done, bad = {}, []
+        for i, d in enumerate(sel):
+            if build(d, by_name, deps, board, done):
+                continue
+            bad.append(d["name"])
+            if fail_fast:
+                if left := [e["name"] for e in sel[i + 1:]]:
+                    print(f"deps-env.sh: --fail-fast: not tried: {' '.join(left)}")
+                break
         if bad:
             print(f"deps-env.sh: not made: {' '.join(bad)}")
             return 1

@@ -531,7 +531,8 @@ approval for all outside collaborators" for fork pull request workflows
 runners that does not allow public repositories. `gate.yml` uses no
 `pull_request_target` and no `workflow_run`; `pages.yml` runs on
 `ubuntu-latest` on pushes to main and by dispatch only, so no fork reaches
-it.
+it. `gate-warm.yml` (3.10) runs on the `yakogl-gate` runners, on pushes to
+main and by dispatch only: it runs main's tree, never a pull request's.
 
 ### 3.6 The build cache keeps only the units the last runs used (2026-11-23)
 
@@ -734,6 +735,90 @@ a step of gate.yml that watches `build/check/tests-*/rows/*.verdict` for
 `fail` and marks the pull request's status red (or cancels the run) while
 the rest continues; check.sh needs no change for that. Not done: it is a
 policy choice (cancelling would lose the other rows' results).
+
+### 3.10 A gate machine starts with its dependencies (2026-12-03)
+
+**What was found.** A gate job's machine is a clone of the pool's image, and
+the image's next generation is captured from a green job on main
+(`tools/env/yakogl-gate.yaml`, `refresh: main`). The only job on main was the
+nightly gate, so the image moved only when every row was green on main's
+tip. The last green nightly was run 44573953752 (2026-11-19); the 13 nightly
+runs from 2026-11-20 to 2026-12-02 were 10 failures and 3 timeouts. Three
+entries joined `tools/cts/deps.toml` after that image: `MP2_QEMU`
+(977fd0df3, 2026-11-23), and `DEQP_ES2_PROGRAMS` with the `HOST_DEQP_CTS`
+tree it requires (43ba4ca07, 2026-11-28). `gate.yml`'s environment step
+builds an entry the machine lacks, so every job built them on its own
+machine, every time:
+
+| 34 `check` jobs, 2026-11-30 to 2026-12-03 (3 nightly, 31 pull request) | the environment step |
+|---|---|
+| jobs that took under a minute (a warm machine) | 0 of 34 |
+| shortest, median, mean, longest | 553 s, 920 s, 935 s, 1,650 s |
+| share of the 34 jobs' whole time | 18.8 % (8.8 of 47 machine-hours) |
+| of a job whose diff reached few rows (the 9 jobs under 32 minutes) | 76 to 89 % |
+
+(Step times of the jobs API; 34 runs drawn at random from the 100 that ended
+before 2026-12-03 04:10 UTC, on 34 different machines.) At the 400 runs a day
+the gate had on 2026-12-01 that is about 100 machine-hours a day of QEMU,
+dEQP and a mustpass run built again. No machine was special: the seven jobs
+of 2026-12-01 that ended with "failed   HOST_DEQP_CTS: the build exited 1"
+after 28 to 63 minutes ran the same build as every other job, and theirs
+failed. That build clones VK-GL-CTS from GitHub and runs its
+`external/fetch_sources.py` (downloads from several servers, no retry), so
+400 runs a day met whatever those servers did that day; on a farm machine
+cloned from the same image on 2026-12-03 (it lacked the same entries) the
+build passed in 122 s. Why those seven
+failed is not known: this change was made without the repository's token,
+which a run's log needs, and the step hid it at the time: `deps_env.py`
+printed "failed" through a block-buffered pipe, so the line came out when
+the whole step ended, after the output of the QEMU build that still ran
+after the failure (QEMU's 1,879 objects), far from the lines that said why.
+
+**What changed.**
+
+- `.github/workflows/gate-warm.yml` is a second job on main: the packages
+  and every entry of the gate's set (`tools/env/gate-deps.sh --warm`,
+  `tools/cts/deps-env.sh --check`), no row of `check.sh`. It is green
+  whatever the rows' state, so the image no longer waits for a green
+  nightly. It runs when `deps.toml`, `deps_env.py`, `deps-env.sh`,
+  `gate-deps.sh`, `setup-gate-host.sh` or the workflow itself changes on
+  main, and by hand (Actions, gate-warm, "Run workflow" on main). An entry
+  that joins `deps.toml` is in the image once that job ends, not at the next
+  green nightly. A green nightly still makes a generation, with its build
+  cache.
+- `gate.yml`'s environment step builds through `tools/env/gate-deps.sh`. A
+  machine that has every entry prints one line. A machine that had to build
+  one is a **`::warning` annotation** on the run ("cold gate machine": the
+  entries and the seconds of each) and a line of the job's summary; the job
+  goes on. It is not a failure on purpose: on 2026-12-03 that would have
+  failed 34 of 34 jobs for a cause that is not theirs, and the machine that
+  built the entries is as good as a warm one.
+- A build that fails ends the step at once (`deps-env.sh --build
+  --fail-fast`: the entries after it are not tried) as an `::error`
+  annotation. `deps_env.py` writes a line at a time, also into a pipe, so a
+  build's own output stands between its `start` and `end` lines (the time,
+  the exit status, the duration) and right above "failed"; and the command
+  that ended a build is named with its line and exit status (in the form
+  `deps-env.sh: HOST_DEQP_CTS: line 10 of its build exited 128: git ...`),
+  because several of the builds' commands fail without a word. The next
+  failure of `HOST_DEQP_CTS` says why in the step's log.
+
+**What to expect, and how to read it.** Once a gate-warm job on main has
+been green and the pool has taken its machine as the next generation, the
+environment step is seconds on every job: about 15 minutes less per run,
+with no change to how many machines run at once. A pull request whose run
+carries the "cold gate machine" warning after that tells that the image
+lacks an entry again: run gate-warm on main. If gate-warm itself is red, its
+log names the entry and shows the build's output; an entry without a build
+(the firmware header) means the image must be built again
+(`tools/env/gate-image.sh`). The capture is the pool's, not this
+repository's: whether a gate-warm job was taken as a generation shows in the
+next pull request's environment step (seconds, no warning), and that is the
+measurement to repeat on 30 runs after this lands.
+
+`tools/env/gate_deps_selftest.sh` (a row of `check.sh`; a change of either
+workflow alone reaches it, scope `gatedeps`) holds the behaviour above and
+that both workflows build only through `gate-deps.sh`.
 
 ## 5. Steps, in order
 
