@@ -41,7 +41,15 @@ const LOWERED: &[&str] = &["cdot_cse0_highp"];
 /// lower-constop-fdot (tests/mali_deqp_constfdot.rs `fragment`); its mediump
 /// vertex shader is built at fp32 where Mesa builds fp16 (`V2F32_TO_V2F16`,
 /// `FMA.v2f16`), the vertex precision work (M3), not this shape.
-const DIFFERS: &[&str] = &["cdot_cse3_mediump"];
+/// CR-4's `sf_mul_dynamic_mediump_mat2`: its fragment program is byte-equal
+/// since plan #387 mali-train-5d, step FC-R4a (the lanes of a `mat2`
+/// varying's columns; the same shape as `deqp_fcr4_mat2_float_mul_lp`, which
+/// is byte-equal in every region); its `vs.varying` is one word longer than
+/// the reference's, which was drawn without `--mat-columns` and so reads the
+/// matrix's second column for the attribute after it
+/// (docs/notes/mali-fcr4-lowering.md section 8: a redraw, not a compiler
+/// difference).
+const DIFFERS: &[&str] = &["cdot_cse3_mediump", "sf_mul_dynamic_mediump_mat2"];
 
 /// An alternative outcome of [`REFUSED`]: the pair compiles byte-equal.
 const EQUAL: &str = "(compiles byte-equal)";
@@ -73,7 +81,6 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     /* CR-4: past the shared-factor sum since its lowering (misc
      * algebraic_rewrite, Fs::shared_factor), at the next refusal */
     ("sf_div_dynamic_mediump_mat3", TEXT_COLOUR, &[]),
-    ("sf_mul_dynamic_mediump_mat2", TEXT_COLOUR, &[]),
     ("sf_mul_uniform_highp_mat3", TEXT_FSOP, &[]),
     ("sf_mul_uniform_lowp_mat4", TEXT_FSUNIF, &[]),
 ];
@@ -256,7 +263,7 @@ fn sf_div_dynamic_mediump_mat3() {
 /// CR-4: `v_mat2 * v_coords` with `res[0][1] + res[1][1]` summed: Mesa adds
 /// the columns first and multiplies once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in vs.varying only (the reference was drawn without --mat-columns); pinned by refusals_pinned"]
 fn sf_mul_dynamic_mediump_mat2() {
     mali_ref::assert_matches("deqp_constres_sf_mul_dynamic_mediump_mat2");
 }

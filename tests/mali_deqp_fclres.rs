@@ -59,6 +59,13 @@ const LOWERED: &[&str] = &[
      * pair conversion's half (`vectorise`, `lane_srcs`). */
     "link_conv_random",
     "struct_local_int",
+    /* Plan #387 mali-train-5d, step FC-R4a (docs/notes/mali-fcr4-lowering.md
+     * 10.3): the lanes of a mediump `mat2` varying's two columns, each
+     * column's operation on its own conversion pair and the colour's word
+     * the `vec2` of the results' halves (nir_fs.rs `column_lanes`,
+     * `scalar_pair`, `mates`). */
+    "mat2_add_mp",
+    "vec2_mat2_mul_mp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -70,12 +77,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("exp_vec4_mp", TEXT_LANE),
     ("f2f32_swizzle", TEXT_LANE),
     ("link_dup_mat2", TEXT_LANE),
-    ("mat2_add_mp", TEXT_LANE),
     ("mat3_add_hp", TEXT_LANE),
     ("matsub_loop", TEXT_LANE),
     ("mod_vec3_mp", TEXT_LANE),
     ("sign_vec4_mp", TEXT_LANE),
-    ("vec2_mat2_mul_mp", TEXT_LANE),
     ("vecsub_loop", TEXT_LANE),
 ];
 
@@ -178,9 +183,8 @@ fn link_dup_mat2() {
     mali_ref::assert_matches("deqp_fclres_link_dup_mat2");
 }
 
-/// `m0 + m1` of dynamic mediump mat2s: the colour pair reads lanes of two loads (S2).
+/// `m0 + m1` of dynamic mediump mat2s: the colour pair reads a lane of each column's sum (S2, step FC-R4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mat2_add_mp() {
     mali_ref::assert_matches("deqp_fclres_mat2_add_mp");
 }
@@ -243,9 +247,8 @@ fn swz_max_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_swz_max_vec4_mp");
 }
 
-/// `v * m` of a dynamic mediump vec2 and mat2: the colour pair reads lanes of two loads (S2).
+/// `v * m` of a dynamic mediump vec2 and mat2: the colour pair is two dot products, each one lane (S2, step FC-R4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vec2_mat2_mul_mp() {
     mali_ref::assert_matches("deqp_fclres_vec2_mat2_mul_mp");
 }
