@@ -153,12 +153,13 @@ mod tests {
     }
 
     #[test]
-    fn an_srgb_target_is_keyed_as_rgba8() {
+    fn an_srgb_target_beside_an_integer_one_takes_the_srgb_slot() {
         let gl = TestGl::new(8, 8);
         fbo(&[GL_SRGB8_ALPHA8, GL_R32UI], &[A0, A1]);
         let (keys, n) = draw_target_keys(gl.ctx()).unwrap();
         assert_eq!(n, 2);
-        assert_eq!(keys[0], crate::target_key::gles_surf_target_key(crate::backend::GLES_SURF_RGBA8888).unwrap());
+        assert_eq!(keys[0], crate::target_key::SHC_TARGET_KEY_SRGB);
+        assert_eq!(draw_mixed_key(gl.ctx()), crate::target_key::shc_blend_key_mixed(&keys[..2]));
         assert!(draw_mixed_key(gl.ctx()).is_some());
     }
 }

@@ -11,8 +11,9 @@ use crate::target_key::{gles_surf_mixed_target_key, shc_blend_key_mixed, shc_mix
 /// A slot with no target (`gpu` 0) before the last present one.
 pub const REFUSE_GL_NONE: &str =
     "yakogl/pvr: draw refused: a GL_NONE draw buffer between an integer colour attachment and another (not built)";
-/// No longer returned: an SRGB8_ALPHA8 attachment in a mix is keyed as RGBA8
-/// and stored with the PBE's gamma. The name stays for the log match.
+/// No longer returned: an SRGB8_ALPHA8 attachment beside an integer one has
+/// its own slot (`target_key::SHC_TARGET_KEY_SRGB`, halves the PBE encodes).
+/// The name stays for the log match.
 pub const REFUSE_SRGB: &str =
     "yakogl/pvr: draw refused: an SRGB8_ALPHA8 colour attachment beside an integer one (not built)";
 /// More targets than a mixed key carries (`SHC_MIXED_MAX_TARGETS`).
@@ -135,11 +136,15 @@ mod tests {
     }
 
     #[test]
-    fn srgb_is_keyed_as_rgba8() {
+    fn srgb_beside_an_integer_target_takes_the_srgb_slot() {
         let d = draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
-        let e = draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32UI]);
-        assert_eq!(draw_target_keys(&d), draw_target_keys(&e));
+        let (k, n) = draw_target_keys(&d).unwrap();
+        assert_eq!((n, k[0], k[1]), (2, SHC_TARGET_KEY_SRGB, tk(GLES_SURF_R32UI)));
+        assert_ne!(draw_mixed_key(&d), draw_mixed_key(&draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32UI])));
         assert!(draw_mixed_key(&d).is_ok());
+        /* beside float classes alone the slot is RGBA8's */
+        let f = draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_RGBA16F]);
+        assert_eq!(draw_mixed_key(&f), draw_mixed_key(&draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA16F])));
     }
 
     #[test]
