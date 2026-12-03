@@ -21,7 +21,8 @@
 //!   program for the list's spill (`LayoutError::NoProgram`): the key
 //!   refuses exactly the lists the emit has no program for;
 //! - (d) `shc_blend_key_mixed` is `Some` exactly when the list has two or
-//!   more targets, is not one class or layout repeated, and has a layout.
+//!   more targets, is not one class or layout repeated (RGB10_A2's own key
+//!   repeated is a mix), and has a layout.
 //!
 //! HOST-ONLY: pure arithmetic, no GPU.
 //!
@@ -32,7 +33,7 @@
 use yakogl::pvr::mrt_layout::{layout, LayoutError, Place};
 use yakogl::target_key::{
     gles_surf_target_key, shc_blend_key_is_mixed, shc_blend_key_mixed, shc_blend_key_mixed_targets, shc_mixed_layout,
-    shc_mixed_out_layout, shc_target_key_dwords, SHC_MIXED_MAX_TARGETS,
+    shc_mixed_out_layout, shc_target_key_dwords, SHC_MIXED_MAX_TARGETS, SHC_TARGET_KEY_RGB10A2,
 };
 
 #[derive(Default)]
@@ -92,8 +93,9 @@ fn check(fmts: &[u8], keys: &[u32], seen: &mut Seen) {
 
     // (d)
     /* any list of differing classes is a mix, with or without an integer
-     * layout (item fix-float-mix) */
-    let all_same = keys.iter().all(|&k| k == keys[0]);
+     * layout (item fix-float-mix); so is a list of RGB10_A2 alone, which no
+     * one-class key of several targets carries (item rgb10a2-mrt) */
+    let all_same = keys.iter().all(|&k| k == keys[0]) && keys[0] != SHC_TARGET_KEY_RGB10A2;
     let expect = keys.len() >= 2 && !all_same && shc.is_some();
     assert_eq!(mixed.is_some(), expect, "{ctx}: mixed key presence");
 }

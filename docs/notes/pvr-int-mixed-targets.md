@@ -83,6 +83,7 @@ and no colour mask. It is a plain `u32` built only from what
 | RGBA16F | `shc_blend_key_rt(SHC_RT_F16X4)` = `0x4000_0000` | 2 |
 | R16F | `shc_blend_key_rt(SHC_RT_F16)` = `0x8000_0000` | 1 |
 | R32F | `shc_blend_key_rt(SHC_RT_F32)` = `0xC000_0000` | 1 |
+| RGB10_A2 (PowerVR only; item rgb10a2-mrt) | `SHC_TARGET_KEY_RGB10A2` = `shc_blend_key_rt(SHC_RT_F16X4) \| 1 << 10` = `0x4000_0400` | 2 |
 
 The register counts are `surf_out_dwords` of the same formats, which is
 what the emit counts. **sRGB is refused** in a mix (section 5): its
@@ -120,7 +121,8 @@ Slot code, from the per-target key `t`:
 | `0x18` | R16F (`0x10 \| SHC_RT_F16 << 2`) |
 | `0x1C` | R32F (`0x10 \| SHC_RT_F32 << 2`) |
 | `0x04` | reserved (an sRGB class, not built) |
-| `0x08`, `0x0C` | invalid |
+| `0x08` | RGB10_A2 (`SHC_TARGET_KEY_RGB10A2`): four halves in two registers, RGBA16F's output (Mesa `to_pbe_format`, pco_nir_pvfio.c:103-104), packed A2R10B10G10 by the PBE. A list of RGB10_A2 alone is a mix too: the GL core's one-class key of several targets is RGBA8's. Not valid in a multi key (section 3.2) |
+| `0x0C` | invalid |
 
 So a code with its low two bits non-zero is an integer layout, a code with
 them zero and bit 4 set is a float or unorm class: the two never collide.

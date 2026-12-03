@@ -902,7 +902,10 @@ fn ppp_ctrl(pretransform: bool) -> u32 {
 }
 
 /// A draw or clear of several colour attachments one of which is RGB10_A2
-/// (its F16 accumulation has no per-target key yet).
+/// that is not drawn as a mix of its per-target keys
+/// (`target_key::SHC_TARGET_KEY_RGB10A2`): a blend, a colour mask, an sRGB
+/// attachment beside it, more draw buffers than a mixed key carries, or a
+/// clear alone.
 pub const REFUSE_RGB10A2_MRT: &str =
     "yakogl/pvr: draw refused: an RGB10_A2 colour attachment beside another (not built)";
 
@@ -7854,11 +7857,16 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
             }
         }
     }
-    /* An RGB10_A2 attachment is drawn alone: its halves ([`rt_class`], two
-     * output dwords) have no per-target key (`target_key` keys the format as
-     * an RGBA8 slot, one dword of bytes), and the sRGB class's several-target
-     * key encodes. Refused by name, never stored from the wrong packing. */
-    if ntargets > 1 && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && t.format == GLES_SURF_RGB10_A2) {
+    /* An RGB10_A2 attachment beside another is drawn by the program of the
+     * draw's mixed key, its halves at two registers of the layout
+     * (`target_key::SHC_TARGET_KEY_RGB10A2`; [`int_targets_drawn`] accepted
+     * it above). Any other program of several targets writes it as one
+     * dword of bytes or with the sRGB class's encode: refused by name, never
+     * stored from the wrong packing. */
+    if ntargets > 1
+        && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && t.format == GLES_SURF_RGB10_A2)
+        && !(d.index_count != 0 && !d.clear_quad && super::target_keys::draw_mixed_key(d).is_ok())
+    {
         glog_once!("{}", REFUSE_RGB10A2_MRT);
         return -util::ENOTSUP;
     }
