@@ -44,7 +44,7 @@ Paths are from the checkout's root.
 | `<img>` | the image directory, built from one origin/main commit (`COMMIT`, `SHA256SUMS`) |
 | `<probe>` | `t6_cold`, `t6_gpu`, `t6_fw`, `t6_submit`, `gl_test`, `triangle`, or `deqp` for a dEQP row |
 | `<name>.bin` | the staged file: a build's `zephyr.bin` copied to `<probe>.bin`, or to `<LABEL>.bin` for a row |
-| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` refuses (exit 4) without it. Export `T6_RECORD_DIR=<session>` once at the start of the session and use the same directory for stage, the go runs and undo. Passing `<fp>` as an argument is the fallback only. |
+| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` refuses (exit 4) without it. Export `T6_RECORD_DIR=<session>` once at the start of the session and leave the argument out: stage, the go runs and undo all find the file there. An explicit `<fp>` argument and `$T6_FINGERPRINT` still override it (the argument first). |
 | `<session>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>/` (gitignored) |
 | `<rec>` | one run's record: `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-reads` or `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-go`, one per run |
 | `<raw>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>-raw/<run>/`: the saved `serial_read` results, one JSON file per read. It sits beside `<session>`, not in it, so step 6's log copy never takes it. |
