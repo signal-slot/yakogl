@@ -1388,6 +1388,8 @@ const fn hp32_op(a: AluOp) -> bool {
             | AluOp::Fabs
             | AluOp::Frcp
             | AluOp::Frsq
+            | AluOp::Fsqrt
+            | AluOp::Ffract
             | AluOp::Ffloor
             | AluOp::Fceil
             | AluOp::Fdot2
@@ -9215,7 +9217,22 @@ fn walk_nodes(
                         }
                     }
                 }
-                out = f.alu32(m, a, &s, vals, at)?;
+                if a == AluOp::Fsqrt {
+                    /* `lower_fsqrt` on the vector before the lanes are
+                     * split: every lane's `frsq`, then every lane's `frcp`
+                     * (deqp_mixprec2_hp_sqrt_vec3: three `FRSQ.f32`, then
+                     * three `FRCP.f32`) */
+                    let w = width_of(m, ir::ValueId(id.0));
+                    let u = Val::Undef;
+                    for (i, o) in out.iter_mut().enumerate().take(w) {
+                        *o = f.op32(Alu::Frsq, [lane(vals, s[0], i), u, u], at)?;
+                    }
+                    for o in out.iter_mut().take(w) {
+                        *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
+                    }
+                } else {
+                    out = f.alu32(m, a, &s, vals, at)?;
+                }
                 if unfolded_zero_sum(f, m, a, &out) {
                     return Err(MaliError::ArithConstant);
                 }
