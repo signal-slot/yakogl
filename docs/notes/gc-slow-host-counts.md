@@ -503,8 +503,9 @@ cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
 The knob adds work only where a draw qualifies for a tiled shadow
 (`gc-tiled-wire.md`, W4: one 4-byte colour target, `w % 16 == 0`, `h % 4 == 0`,
 depth test on with a depth **renderbuffer**). In this harness that is terrain's
-800x600 pass with the depth16 renderbuffer; shadow's and refract's 1600x1200
-passes have a depth **texture** and are not taken. Why each other draw is
+800x600 pass with the depth16 renderbuffer; refract's 1600x1200 pass has a
+depth **texture** and is not taken. Shadow's depth-only pass (no colour target)
+takes W12a's no-colour arm instead (`tests/gc_scene_kicks_tiled.rs:60-66`). Why each other draw is
 refused is item tiled-qualify-census's, not traced here.
 
 ### Terrain
@@ -580,26 +581,34 @@ separate them):
 | RS jobs, fill | 3 | 3 | 0 |
 | RS jobs, linear to tiled / tiled to linear | 0 / 0 | 0 / 0 | 0 |
 | draws in the streams | 3 | 3 | 0 |
-| draws taking early depth | 0 | 0 | 0 |
-| stream words | 834 | 834 | 0 |
+| draws taking a tiled shadow (SUPER_TILED depth) | 0 | 1 | **+1** |
+| draws taking early depth | 0 | 1 | **+1** |
+| stream words (knob off; not pinned knob on by the test) | 834 | not re-measured | |
 | CPU depth resolves (1600x1200) | 1 | 1 | 0 |
 
-The streams are the same size: no draw is taken (the depth pass renders to a
-depth texture). Predicted change, **host-derived**: **0 ms**. The part of the
+The depth-only pass (the one draw without a colour target) takes W12a's
+no-colour arm: a super-tiled depth surface with early depth, 1 draw of the 3,
+and no RS copy (0 tile-in, 0 copy back); the window's two draws stay linear
+(`tests/gc_scene_kicks_tiled.rs:60-66` header, row `:45-46`, pins
+`:304-322`, `shadow_depth_only_pass_takes_the_tiled_arm`, the same in every
+knob combination). Kicks, waits and RS jobs are knob off's
+(`tests/gc_scene_kicks_tiled.rs:43`). Predicted change, **host-derived**:
+**0 ms** from the removed work, since the part of the
 frame that dominates is not touched: the CPU depth resolve is 350 to 1000 ms on
 the board by its own estimate (`gc-slow-shadow-refract.md`, cause 1, from the
-AM62P's 349 ms for 1.92 M texels), which nothing in W4 or W5 removes
-(depth-sample-gc does, `gc-depth-sample.md`). Even if early depth took the depth
-pass, the cited range is 0 to 1 ms (`gc-tiled-targets.md`, "5. Early depth",
+AM62P's 349 ms for 1.92 M texels), which nothing in W4, W5 or the no-colour arm removes
+(depth-sample-gc does, `gc-depth-sample.md`). Early depth does take the depth
+pass with the knob on; the cited range for it is 0 to 1 ms (`gc-tiled-targets.md`, "5. Early depth",
 shadow; `gc-slow-stream-diff.md`, finding 4).
 
 Reading rule for session A, shadow:
 
-- **Does nothing (the prediction):** |D| within the spread of repeated runs.
-  Shadow stays at its resolve-bound frame with the knob on.
+- **Does nothing measurable (the prediction):** |D| within the spread of
+  repeated runs. Shadow stays at its resolve-bound frame with the knob on,
+  although its depth pass takes early depth.
 - **Helps:** D < 0 beyond the spread can only be early depth on the depth pass
-  or a draw the host harness does not show taking a shadow; at most 1 ms by the
-  cited range. A larger D is not this knob: look for another difference between
+  (1 draw, `tests/gc_scene_kicks_tiled.rs:45-46`) or a draw the host harness
+  does not show taking a shadow; at most 1 ms by the cited range. A larger D is not this knob: look for another difference between
   the two runs.
 - **Hurts:** "shadow got slower by about the cost of one more RS copy a stream:
   the tile-in cost" means a stream with a tiled shadow that the host harness
