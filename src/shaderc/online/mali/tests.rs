@@ -1178,7 +1178,8 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
 fn gap_cases() -> Vec<(u32, String, MaliError)> {
     const FS: u32 = SHC_STAGE_FRAGMENT;
     const VS: u32 = SHC_STAGE_VERTEX;
-    let locals: String = (0..257)
+    /* one past nir.rs MAX_LOCALS (512) */
+    let locals: String = (0..513)
         .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
         .collect();
     let varyings: String = (0..17).map(|i| format!("varying float v{i}; ")).collect();
@@ -1377,10 +1378,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
     .into_iter()
     .map(|(st, src, e)| (st, src.to_string(), e))
     .collect();
-    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a256; }}"), MaliError::TooManyLocals));
+    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a512; }}"), MaliError::TooManyLocals));
     v.push((
         VS,
-        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(1100)),
+        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(2400)),
         MaliError::TooManyValues,
     ));
     v.push((
@@ -4329,8 +4330,8 @@ fn the_tables_high_water_marks_are_measured() {
     assert_eq!(
         got,
         [
-            ("IR values", 118, 2048),
-            ("locals", 2, 256),
+            ("IR values", 118, 4608),
+            ("locals", 2, 512),
             ("NIR instructions", 156, 1536),
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
@@ -6918,7 +6919,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(
         got,
         [
-            ("IR values", 1658, 2048),
+            ("IR values", 1658, 4608),
             ("NIR instructions", 611, 1536),
             ("BIR instructions", 329, 1536),
             ("BIR values", 330, 1536)

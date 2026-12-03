@@ -96,7 +96,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("ubo_light_12omni", TEXT_UBO),
     ("ubo_light_14omni", TEXT_UBO),
     ("ubo_light_16dir", TEXT_UBO),
-    ("values_random79", TEXT_VALUES),
+    /* past the tables since plan #377 lower-irvalues (it was
+     * TooManyValues); the vertex compare chain's integer value is next */
+    ("values_random79", TEXT_INTVALUE),
 ];
 
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
@@ -107,8 +109,7 @@ const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32
 const TEXT_TEXLANES: &str =
     "Valhall: a texture result's lanes other than its own pairs in order (a swizzle, a lane alone) is not lowered yet";
 const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
-const TEXT_VALUES: &str =
-    "Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet";
+const TEXT_INTVALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -368,7 +369,8 @@ fn ubo_light_16dir() {
     assert_matches("ubo_light_16dir");
 }
 
-/// `uniform_api.random.79`: a vertex shader of more than 2048 IR values.
+/// `uniform_api.random.79`: a vertex shader of 3272 IR values and 391
+/// locals (past the old 2048 and 256; tests/mali_deqp_irvalues.rs).
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn values_random79() {
