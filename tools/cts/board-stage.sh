@@ -10,7 +10,7 @@
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree
 #   tools/cts/board-stage.sh am62p ms4        the AM62P's 4x multisample tree
 #   tools/cts/board-stage.sh am62p gles3      the AM62P's whole dEQP-GLES3 tree
-#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test image (build only)
+#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's glmark2 GM and gl_test images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
@@ -53,8 +53,13 @@
 # and the console from the sample's board conf (UART2), written under
 # $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT) -- an X2 build never writes the Verdin's
 # image directories beside it. The dependency layout is the imx8mp one (the
-# same host entries; GLMARK2_SRC is not read: glmark2 has no Armadillo-X2
-# image, so x2 common builds the gl_test row alone). The images end at
+# same host entries, GLMARK2_SRC included for common). x2 common builds the
+# common set's two rows, as the imx8mp common stage does for the Verdin: GM,
+# driver/samples/zephyr/glmark2 with its default scenes (-DGLMARK2_SRC, as
+# common-images.sh's glmark2 row and x2-common.sh's GM build) for
+# armadillo_x2/mimx8ml8/a53 with -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y, checked for
+# the watchdog marker (an image without it stops the stage, exit 1), and the
+# gl_test image. The images end at $IMX8MP_OUT/x2/glmark2-<sha8>,
 # $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
 # $IMX8MP_OUT/x2/es3-<sha8>; running them is tools/board.sh x2 (a person or
 # the board runner holds the board). x2 gles3 is the whole GLES3 mustpass as
@@ -189,8 +194,8 @@ clear_stale_once() {
 # needed_deps <layout> <what> [board]: the deps.toml entries a stage reads,
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
-#   common        the glmark2 source (common-images.sh; not board x2 or the DK:
-#                 glmark2 has no image for either, they build gl_test alone)
+#   common        the glmark2 source (common-images.sh; board x2 too, its GM
+#                 image; not the DK: glmark2 has no DK image, it builds gl_test alone)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
@@ -202,7 +207,7 @@ clear_stale_once() {
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
+    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
     if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
@@ -260,7 +265,7 @@ if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
 fi
 case "$what" in common | deqp) ;; ms4 | gles3)
-    [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
+    [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the glmark2 GM and gl_test images, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
 
 # dry run: name the directory a killed run's stale once-*.bin are looked for,
@@ -319,11 +324,17 @@ fi
 
 # x2: its dry run names the X2 outputs before the layout is read (as the
 # gles3 one above); nothing is built, no board is touched, no deps needed.
+# X2_GM_ARGS: the GM image's cmake arguments after the module list and
+# YAKOGL_DIR (x2-common.sh's GM build; GLMARK2_SRC a placeholder when unset)
+X2_ZBOARD=armadillo_x2/mimx8ml8/a53
+X2_GM_ARGS=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y "-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}")
 if [ "$board" = x2 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: x2 $what at $H8 (dry run: nothing is built; the x2 stage runs no board)"
     case "$what" in
     common)
-        echo "board-stage.sh: x2 common builds the gl_test image alone: glmark2 has no Armadillo-X2 image"
+        echo "board-stage.sh: x2 common builds the glmark2 GM image and the gl_test image"
+        echo "board-stage.sh\$ west build -p always -b $X2_ZBOARD -d \$IMX8MP_OUT/x2/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DZEPHYR_MODULES=<modules> -DYAKOGL_DIR=\$PWD ${X2_GM_ARGS[*]}"
+        echo "  -> \$IMX8MP_OUT/x2/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh gltest-$H8 0"
         echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
     deqp)
@@ -447,6 +458,27 @@ dk_limits() {
         die "DK dEQP image does not fit: footprint $(printf '0x%x..0x%x' "$lo" "$hi") is outside the runner's load window $(printf '0x%x..0x%x' "$DK_WIN_LO" "$DK_WIN_HI")"
     fi
 }
+# x2_gm_build: west build of driver/samples/zephyr/glmark2 for the X2 into
+# $IMX8MP_OUT/x2/glmark2-$H8 (log: the same name with .log), refused without the
+# watchdog marker (board.sh x2 would refuse it); running it is tools/board.sh
+# x2, a board step, never this stage.
+x2_gm_build() {
+    local dir=$IMX8MP_OUT/x2 b mods repo=$PWD
+    b=$dir/glmark2-$H8
+    [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
+    export ZEPHYR_BASE=$ZEPHYR_WS/zephyr ZEPHYR_TOOLCHAIN_VARIANT=${ZEPHYR_TOOLCHAIN_VARIANT:-zephyr}
+    X2_GM_ARGS=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y "-DGLMARK2_SRC=$GLMARK2_SRC")
+    mods=$(tools/cts/zephyr-modules.sh "$ZEPHYR_WS") || die "no zephyr module list for $ZEPHYR_WS"
+    mkdir -p "$dir" || die "cannot create $dir"
+    echo "board-stage.sh\$ west build -p always -b $X2_ZBOARD -d $b driver/samples/zephyr/glmark2 -- ${X2_GM_ARGS[*]}   (log: $b.log)"
+    (cd "$ZEPHYR_WS" && west build -p always -b "$X2_ZBOARD" -d "$b" "$repo/driver/samples/zephyr/glmark2" -- \
+        "-DZEPHYR_MODULES=$mods" "-DYAKOGL_DIR=$repo" "${X2_GM_ARGS[@]}") \
+        > "$b.log" 2>&1 < /dev/null || die "X2 glmark2 image build failed ($b.log)" 1
+    [ -s "$b/zephyr/zephyr.bin" ] || die "X2 glmark2 build wrote no image ($b.log)" 1
+    grep -aqF 'gc_wdog_arm: armed' "$b/zephyr/zephyr.bin" ||
+        die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (board.sh x2 would refuse it): $b/zephyr/zephyr.bin" 1
+    echo "board-stage.sh: X2 image: $b/zephyr/zephyr.bin"
+}
 echo "board-stage.sh: $board $what at $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
 run(){ echo "board-stage.sh\$ $*"; "$@"; }
 case "$what" in
@@ -454,10 +486,10 @@ common)
     if [ "$board" = stm32mp257f-dk ]; then
         dk_build   # gl_test for the DK (the sample's README)
     elif [ "$board" = x2 ]; then
-        # the common set's gl_test row for the X2 (the sweep configuration;
-        # one case with SEL=n, the set with SEL=256, tools/board.sh x2 run).
-        # glmark2 has no Armadillo-X2 image: named, not silently skipped.
-        echo "board-stage.sh: x2 common: glmark2 has no Armadillo-X2 image, building the gl_test image alone"
+        # the common set's GM row for the X2 (glmark2, its default scenes),
+        # then its gl_test row (the sweep configuration; one case with SEL=n,
+        # the set with SEL=256, tools/board.sh x2 run).
+        x2_gm_build
         run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
             die "X2 gl_test image build failed ($IMX8MP_OUT/x2/gltest-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin"

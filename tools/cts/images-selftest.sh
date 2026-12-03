@@ -581,6 +581,22 @@ check "x2 gles3 dry run: the build" "IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build
 check "x2 gles3 dry run: the table" "--table tools/cts/imx8mp-gles3-tree.txt" "$out"
 check "x2 gles3 dry run: the output under x2/" "\$IMX8MP_OUT/x2/es3-" "$out"
 check "x2 gles3 dry run: the stage 1" "DEQP_STAGE1_GLES3" "$out"
+# board-stage.sh x2 common: the X2's glmark2 GM image beside its gl_test image
+# (build only), so it reads GLMARK2_SRC as the imx8mp common stage does
+out=$(nd imx8mp common x2)
+check "x2 common needs GLMARK2_SRC" "GLMARK2_SRC" "$out"
+check "x2 common needs IMX8MP_OUT" "IMX8MP_OUT" "$out"
+absent "x2 common does not need DEQP_STAGE1" "DEQP_STAGE1" "$out"
+out=$(cd "$REPO_ROOT" && env -u GLMARK2_SRC BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "x2 common dry run: rc 0" || bad "x2 common dry run: rc=$rc: $out"
+check "x2 common dry run: the GM board" "-b armadillo_x2/mimx8ml8/a53 -d \$IMX8MP_OUT/x2/glmark2-" "$out"
+check "x2 common dry run: the GM sample" "driver/samples/zephyr/glmark2 --" "$out"
+check "x2 common dry run: the GM watchdog arm" "-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y -DGLMARK2_SRC=<GLMARK2_SRC>" "$out"
+check "x2 common dry run: the GM image under x2/" "\$IMX8MP_OUT/x2/glmark2-" "$out"
+check "x2 common dry run: the gl_test build" "IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh gltest-" "$out"
+check "x2 common dry run: the gl_test image under x2/" "\$IMX8MP_OUT/x2/gltest-" "$out"
+check "x2 common dry run: the watchdog marker" "gc_wdog_arm: armed" "$out"
+absent "x2 common dry run: no 'no Armadillo-X2 image' line" "no Armadillo-X2 image" "$out"
 for t in "x2 ms4" "imx8mp gles3" "pi4 gles3"; do
     out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
