@@ -420,3 +420,11 @@ should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
 - `linked_vertex_layout` (`#[ignore]`): the measure of 10.1 for the 17
   references of `LINKED`; FC-R4e/f and trains 5b and 5f run it to show the
   `mat2`/`mat3` packing did not move.
+
+### 10.7 What landed (item `mali-train-5d`)
+
+- **FC-R4d**: landed with fclres step FC-R6 (one commit, one arm of
+  `vectorise`: the colour's second word a lane of the first word's pair and
+  the constant alpha, drawn as the pair conversion's half beside the
+  constant's). `vdup_mat2_vec2_uni_hp` is byte-equal and in `LOWERED`; its
+  row left `STEPS`.

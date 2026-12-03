@@ -52,6 +52,13 @@ const LOWERED: &[&str] = &[
      * `walk_nodes`' `Ffma` arm, `fold_const16`): the product of two constant
      * matrices and its column sum are two FAU words. */
     "mat3_mul_const_mp",
+    /* Plan #387 mali-train-5d, step FC-R6: a varying's lane, then the float
+     * of two int uniforms' sum, as the colour's second word (nir_fs.rs
+     * `Leaf::MkInt`'s `add`); and the colour's second word a lane of the
+     * first word's pair again and the constant alpha, the lane read as the
+     * pair conversion's half (`vectorise`, `lane_srcs`). */
+    "link_conv_random",
+    "struct_local_int",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -62,14 +69,12 @@ const REFUSED: &[(&str, &str)] = &[
     ("ceil_vec4_mp", TEXT_LANE),
     ("exp_vec4_mp", TEXT_LANE),
     ("f2f32_swizzle", TEXT_LANE),
-    ("link_conv_random", TEXT_LANE),
     ("link_dup_mat2", TEXT_LANE),
     ("mat2_add_mp", TEXT_LANE),
     ("mat3_add_hp", TEXT_LANE),
     ("matsub_loop", TEXT_LANE),
     ("mod_vec3_mp", TEXT_LANE),
     ("sign_vec4_mp", TEXT_LANE),
-    ("struct_local_int", TEXT_LANE),
     ("vec2_mat2_mul_mp", TEXT_LANE),
     ("vecsub_loop", TEXT_LANE),
 ];
@@ -156,11 +161,10 @@ fn kneg_random() {
 }
 
 /// shaders.random.*.vertex.16: `v_color = vec4(b, a, float(a), 1.0)` and a
-/// plain `gl_FragColor = v_color`, refused when the program relinks the
-/// fragment shader (S14b: Mesa's z is the pair's `.h1`, `MKVEC.v2i16 r1,
-/// r0.h1, u2.w0.h0`).
+/// plain `gl_FragColor = v_color`, the fragment shader the program relinks
+/// (S14b, step FC-R6: z is the pair's `.h1`, `MKVEC.v2i16 r1, r0.h1,
+/// u2.w0.h0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv_random() {
     mali_ref::assert_matches("deqp_fclres_link_conv_random");
 }
@@ -215,9 +219,8 @@ fn sign_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_sign_vec4_mp");
 }
 
-/// struct.local return_nested: (a varying lane, `float(int + int)` of uniforms) (S11 lane/`I2f`).
+/// struct.local return_nested: (a varying lane, `float(int + int)` of uniforms) (S11c, step FC-R6: `IADD.s32`, `S32_TO_F32`, the two narrowings, `MKVEC.v2i16` before ATEST).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn struct_local_int() {
     mali_ref::assert_matches("deqp_fclres_struct_local_int");
 }
