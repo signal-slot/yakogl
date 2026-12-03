@@ -52,6 +52,7 @@ check "--check accepts the layout itself as a marker" "ok       GLSL2USC_CACHE  
 absent "--check without a board has no board entry" DEQP_WORK "$out"
 check "--check has the Mali firmware entry" "missing  MALI_CSFFW  $L/mali-csffw/mali_csffw.bin" "$out"
 check "--check has the rustup target entry" "RUST_TARGET_AARCH64_LINUX  $(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/lib" "$out"
+check "--check names MESA_ETNA_TREE (outside deps.toml)" "missing  MESA_ETNA_TREE  $L/mesa-etna-26.2.1/mesa-etna-build.done (no directory $L/mesa-etna-26.2.1;" "$out"
 
 out=$("$ENV_SH" 2>&1)
 check "env prints a name" "ZEPHYR_WS=$L/zephyr-ws" "$out"
