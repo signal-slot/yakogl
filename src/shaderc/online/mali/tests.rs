@@ -1312,8 +1312,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * look-up: no reference draws it (texmore_2's two read a varying) */
         (FS, "precision mediump float; uniform sampler2D s; uniform sampler2D t; uniform vec4 u; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) + texture2D(t, vec2(u.w * 0.5)); }", MaliError::TexCount),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v.yx); }", MaliError::TexCoord),
-        /* a computed coordinate (a constant one is lowered: tex_coord_const) */
-        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 2.0); }", MaliError::TexCoord),
+        /* a computed coordinate (a constant one is lowered: tex_coord_const;
+         * `v * 2.0` too, the late rules' `v + v`: deqp_texcoord_rnd_2d_splat_mul,
+         * `nir_fs::varying_coord_sum`) */
+        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 3.0); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec4 v; void main(){ gl_FragColor = texture2D(s, v.xy); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(s, v).xy, v); }", MaliError::TexCoordShared),
         /* a texel pair neither in order nor swapped (`.yx` is lowered:
