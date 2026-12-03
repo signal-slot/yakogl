@@ -50,6 +50,19 @@ const LOWERED: &[&str] = &[
      * the constant's (nir_fs.rs `vectorise`: `MKVEC.v2i16 r1, r0.h0,
      * u2.w0.h0`). */
     "vdup_mat2_vec2_uni_hp",
+    /* Plan #387 mali-train-5d, step FC-R4a: the colour's first word a lane
+     * of each of a mediump `mat2`'s two columns is the `vec2` of the
+     * halves of each column's own operation (nir_fs.rs `column_lanes`), a
+     * dot product's two chains each one lane (`scalar_pair`), the lanes of
+     * a matrix varying mated only in one aligned pair (`mates`), and the
+     * matrix's load first (`select`). `mat3_float_mul_mp`, a step FC-R4b
+     * reference, is byte-equal with the same `mates` rule. */
+    "mat2_float_add_mp",
+    "mat2_float_mul_lp",
+    "mat2_mat2_div_lp",
+    "mat2_neg_mp",
+    "vec2_mat2_mul_lp",
+    "mat3_float_mul_mp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -80,22 +93,11 @@ const VS_VARYING_DIFFERS: &[(&str, usize, usize)] = &[
 /// references to [`LOWERED`] and runs `cargo test ... -- --ignored
 /// step_pins` with its id in `FCR4_STEP` (the `#[ignore]`d [`step_pins`]).
 const STEPS: &[(&str, &[&str])] = &[
-    (
-        "FC-R4a",
-        &[
-            "mat2_float_add_mp",
-            "mat2_float_mul_lp",
-            "mat2_mat2_div_lp",
-            "mat2_neg_mp",
-            "mat2_postinc_lp",
-            "vec2_mat2_mul_lp",
-        ],
-    ),
+    ("FC-R4a", &["mat2_postinc_lp"]),
     (
         "FC-R4b",
         &[
             "mat3_float_div_lp",
-            "mat3_float_mul_mp",
             "mat3_mat3_mul_lp",
             "mat3_mat3_mul_mp",
             "mat3_mulassign_mp",
@@ -141,14 +143,9 @@ const LINKED: &[&str] = &[
 const REFUSED: &[&str] = &[
     "q_attr_const_mp",
     "q_comp_const_mp",
-    "mat2_float_add_mp",
-    "mat2_float_mul_lp",
-    "mat2_mat2_div_lp",
-    "mat2_neg_mp",
     "mat2_postinc_lp",
     "mat3_addassign_hp",
     "mat3_float_div_lp",
-    "mat3_float_mul_mp",
     "mat3_mat3_cmult_hp",
     "mat3_mat3_mul_lp",
     "mat3_mat3_mul_mp",
@@ -157,7 +154,6 @@ const REFUSED: &[&str] = &[
     "mat4_mat4_mul_mp",
     "vdup_vec2_mat2_const_lp",
     "vdup_vec2_mat2_dyn_mp",
-    "vec2_mat2_mul_lp",
     "vec3_mat3_mul_mp",
     "vec4_mat4_mul_mp",
 ];
@@ -195,7 +191,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `mat2 + float`, mediump: `v_mat2` and `v_coords` (5 lanes) beside each other.
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_float_add_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_float_add_mp");
@@ -203,7 +198,6 @@ fn mat2_float_add_mp() {
 
 /// `mat2 * float`, lowp.
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_float_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_float_mul_lp");
@@ -211,7 +205,6 @@ fn mat2_float_mul_lp() {
 
 /// `v_mat2 / v_mat2b`-shape: `mat2 / mat2` of lowp.
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_mat2_div_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_mat2_div_lp");
@@ -219,7 +212,6 @@ fn mat2_mat2_div_lp() {
 
 /// `-v_mat2` of a mediump `mat2` (the unary shapes: negation, pre/post increment and decrement, unary plus).
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn mat2_neg_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_neg_mp");
@@ -251,7 +243,6 @@ fn mat3_float_div_lp() {
 
 /// `mat3 * float`, mediump (10 lanes).
 #[test]
-#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
 fn mat3_float_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_float_mul_mp");
@@ -330,7 +321,6 @@ fn vdup_vec2_mat2_dyn_mp() {
 
 /// `vec2 * mat2` in the fragment shader, lowp.
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
 fn vec2_mat2_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec2_mat2_mul_lp");

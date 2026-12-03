@@ -12845,6 +12845,38 @@ fn split_op(f: &Fs<'_>, a: Val, b: Val, want: Alu) -> Result<bool, MaliError> {
     Ok(true)
 }
 
+/// Lanes `a` and `b`, the colour's first word, are the same operation of
+/// two IR instructions of two lanes, each on a lane of a matrix varying's
+/// column (a mediump `mat2`'s `res[0][0], res[1][0]`): a sum, product or
+/// `ffma` ([`Fs::pair_lane`]; a column whose other lane nothing reads is an
+/// operation of one lane, deqp_fcr4_mat2_float_mul_lp's `FMA.v2f16 r3,
+/// r0.h00, r2.h00, 0x0.neg` beside the factored sum of the other two), or a
+/// negation. `nir_opt_vectorize` pairs the lanes of each column's
+/// operation on the column's own `f2fmp` pair, never a lane of one column
+/// with a lane of the other ([`vectorise`]). A `mat3` or `mat4` column, a
+/// highp matrix, or such a pair as an operation's operand has no reference
+/// here.
+fn column_lanes(f: &Fs<'_>, a: Val, b: Val) -> bool {
+    let (Val::Lane(na, _), Val::Lane(nb, _)) = (a, b) else { return false };
+    let mat = |l: u8| f.mat_col.checked_shr(u32::from(l)).is_some_and(|m| m & 3 != 0);
+    let two = |v: Val| matches!(v, Val::Lane(n, _) if f.ir_comps.get(f.origin[n as usize] as usize) == Some(&2));
+    let lane = |v: Val| {
+        two(v)
+            && (f.pair_lane(v, None).filter(|&(_, i, w)| w <= 2 && i < 2).is_some()
+                || (f.wide(v) && matches!(f.alu_of(v), Some((Alu::Fneg, _)))))
+            && f.alu_of(v).is_some_and(|(op, s)| {
+                s[..op.arity()].iter().any(|&x| f.alu_of(x).is_none() && f.input_lane(x).is_some_and(|(l, _)| mat(l)))
+            })
+    };
+    a != b
+        && !f.prec.highp
+        && f.alu_of(a).map(|x| x.0) == f.alu_of(b).map(|x| x.0)
+        && f.colour.is_some_and(|c| (a, b) == (c[0], c[1]))
+        && f.origin[na as usize] != f.origin[nb as usize]
+        && lane(a)
+        && lane(b)
+}
+
 /// One of lanes `a` and `b` is paired by [`mates`] with a lane that is not
 /// the other: the two are no operation of two lanes.
 fn mated_apart(pr: &Pairs, a: Val, b: Val) -> bool {
@@ -12854,8 +12886,10 @@ fn mated_apart(pr: &Pairs, a: Val, b: Val) -> bool {
     other(na, nb) || other(nb, na)
 }
 
-/// Lanes `a` and `b`, one word of the colour, are sums, products and
-/// negations two scalar IR operations made (no lane of a vector operation,
+/// Lanes `a` and `b`, one word of the colour, are sums, products, `ffma`s
+/// (a dot product's chain: deqp_fcr4_vec2_mat2_mul_lp's `v_coords *
+/// v_mat2`, two `FMA.v2f16` of one lane a column, then `MKVEC.v2i16 r1,
+/// r0.h0, r1^.h0`) and negations two scalar IR operations made (no lane of a vector operation,
 /// [`Fs::is_vector_node`]) that [`mates`] did not pair, each over the lanes
 /// of generic varyings and constants alone: each its own tree
 /// ([`vectorise`]). Another leaf (a uniform, a texel, the position) has
@@ -12866,15 +12900,18 @@ fn scalar_pair(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
     /* Some(a varying's lane among the leaves) */
     fn walk(f: &Fs<'_>, pr: &Pairs, v: Val, depth: u8) -> Option<bool> {
         match (f.alu_of(v), v) {
-            (Some((Alu::Fadd | Alu::Fmul | Alu::Fneg, s)), Val::Lane(n, _)) if depth < 16 => {
+            (Some((op @ (Alu::Fadd | Alu::Fmul | Alu::Fneg | Alu::Ffma), s)), Val::Lane(n, _)) if depth < 16 => {
                 let lone = f.nir.nodes[n as usize].bits == 16
                     && !f.is_vector_node(n)
                     && pr.mate.get(n as usize).copied().flatten().is_none();
                 if !lone {
                     return None;
                 }
-                let x = walk(f, pr, s[0], depth + 1)?;
-                Some(if s[1] == Val::Undef { x } else { x | walk(f, pr, s[1], depth + 1)? })
+                let mut x = false;
+                for &v in &s[..op.arity()] {
+                    x |= walk(f, pr, v, depth + 1)?;
+                }
+                Some(x)
             }
             (Some(_), _) => None,
             (None, Val::Const(_)) => Some(false),
@@ -13125,6 +13162,36 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let v = pr.push(P::Leaf(Leaf::Pack { x, y }), place)?;
             pr.packed_apart[v as usize] = true;
             return Ok(v);
+        }
+        /* the colour's first word, a lane of each of two columns of a
+         * mediump `mat2` varying's operation ([`column_lanes`]): each
+         * column's operation stands on its own conversion pair and the word
+         * is the `vec2` of the two results' halves
+         * (deqp_fcr4_mat2_float_add_mp's `FADD.v2f16 r0, r0^, r2.h00` and
+         * `FADD.v2f16 r1, r1^, r2^.h00`, then `MKVEC.v2i16 r0, r0^.h0,
+         * r1^.h0`). A column's negation is its own operation of two lanes,
+         * which the word reads, though the sum of the other lanes folds the
+         * negations into its sources (deqp_fcr4_mat2_neg_mp: `FADD.v2f16 r2,
+         * r0.neg, 0x0.neg`, `FADD.v2f16 r3, r1.neg, 0x0.neg`, `FADD.v2f16 r0,
+         * r0^.neg.h11, r1^.neg.h11`, then `MKVEC.v2i16 r1, r2^.h0, r3^.h0`) */
+        _ if column_lanes(f, a, b) => {
+            pr.hint = None;
+            let mut lane = |pr: &mut Pairs, v: Val| -> Result<u8, MaliError> {
+                let (Val::Lane(n, _), Some((Alu::Fneg, _))) = (v, f.alu_of(v)) else {
+                    return lane_tree(f, pr, v, pair, ubo);
+                };
+                let o = f.origin[n as usize] as usize;
+                let lanes = f.ir_vals.get(o).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let i = lanes[..2].iter().position(|&x| x == v).ok_or(MaliError::ColourForm)?;
+                let x = pair_node(f, pr, lanes[0], lanes[1], 0, ubo)?;
+                if !matches!(pr.nodes[x as usize], P::Op(Alu::Fneg, _)) {
+                    return Err(MaliError::ColourForm);
+                }
+                lone_node(pr, P::Leaf(Leaf::Part { x, h: i as u8 }), (f.key(v), pair))
+            };
+            let x = lane(pr, a)?;
+            let y = lane(pr, b)?;
+            P::Leaf(Leaf::Pack { x, y })
         }
         _ if scalar_pair(f, pr, a, b) => {
             pr.hint = None;
@@ -15339,7 +15406,17 @@ fn mates(f: &Fs<'_>, mate: &mut [Option<(u16, u16)>; MAX_NODES]) {
         }
         _ => match (f.input_lane(a), f.input_lane(b)) {
             (Some((v, i)), Some((w, j))) => {
-                matches!((index(f, v, i), index(f, w, j)), (Ok((k, c)), Ok((e, d))) if k == e && (!minmax || c / 2 == d / 2))
+                /* a matrix varying's lanes are shared only in one
+                 * aligned pair of its packed components too (the same
+                 * `swizzle[0] & ~1`): the y lanes of a `mat2`'s two columns,
+                 * lanes 1 and 3 of its load, are two operations of one lane
+                 * (deqp_fcr4_vec2_mat2_mul_lp's `FMA.v2f16 r3, r2.h11,
+                 * r0.h11, 0x0.neg` and `FMA.v2f16 r3, r2.h11, r1.h11,
+                 * 0x0.neg`). Any other load keeps the pairing its
+                 * references pin */
+                let mat = |l: u8| f.mat_col.checked_shr(u32::from(l)).is_some_and(|m| m & 3 != 0);
+                let aligned = minmax || mat(v) || mat(w);
+                matches!((index(f, v, i), index(f, w, j)), (Ok((k, c)), Ok((e, d))) if k == e && (!aligned || c / 2 == d / 2))
             }
             _ => false,
         },
@@ -16651,7 +16728,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         if conv_order.at_load[k][0] == NO_LANE && at_store && !raw_read(k) {
             continue;
         }
-        events[ne] = (v.key(), 0, LOAD, k as u8);
+        /* a slot that holds a matrix varying's lanes stands before every
+         * other load and every node, in the slots' order: GLSL's link
+         * unpacks a matrix varying where `main` starts
+         * (`lower_packed_varyings`, as [`select_highp`]'s loads), and its
+         * `f2fmp` there keeps the load from sinking to a later reader
+         * (deqp_fcr4_vec2_mat2_mul_lp's `v_coords * v_mat2`: the matrix's
+         * load at index 0x0 and its two conversions, then `v_coords` at
+         * 0x10, though the product reads `v_coords` first) */
+        events[ne] = if matrix_slot(f, v.location) {
+            (0, (v.offset / 16).min(255) as u8, LOAD, k as u8)
+        } else {
+            (v.key(), 0, LOAD, k as u8)
+        };
         ne += 1;
     }
     /* `pow(a, y)` of two loads' fp32 words ([`Leaf::RawLane`]), each load
