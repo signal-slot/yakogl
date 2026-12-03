@@ -20526,6 +20526,7 @@ static int case_mipchains(void)
 	bool ok = true;
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
 	struct pvr_hwperf_clock hwperf_clk = { 0 };
+	uint32_t drain_ms = 0;
 #endif
 
 	if (es2 && (!ext || !strstr(ext, "GL_OES_texture_npot"))) {
@@ -20600,7 +20601,7 @@ static int case_mipchains(void)
 	 * start mark; the block between the markers is the measured frames */
 	pr_info("pvr-hwperf-case216: begin\n");
 	(void)pvr_fw_hwperf_drain();
-	pr_info("pvr-hwperf-case216: drain begin: k2s source fw-bgstart (the mark only, not measured)\n");
+	pr_info("pvr-hwperf-case216: drain begin: k2s source fw-bgstart (the mark only, not measured); then one drain a frame, each joined to its kicks\n");
 	/* the clock pair for the measured drain, read last before the frames */
 	pvr_fw_hwperf_clock(&hwperf_clk);
 #endif
@@ -20610,6 +20611,11 @@ static int case_mipchains(void)
 	gl_test_perf_read(pc0);
 	t0 = now_ms();
 	for (int f = 0; f < MIPCHAINS_FRAMES; f++) {
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		/* the clock pair of this frame's drain, read last before its kicks */
+		if (f)
+			pvr_fw_hwperf_clock(&hwperf_clk);
+#endif
 		mipchains_pass(prog, fbo[0], size[0][0], size[0][1], src, tex[0]);
 		mipchains_pass(prog, fbo[1], size[1][0], size[1][1], tex[0], tex[1]);
 		mipchains_pass(prog, fbo[0], size[0][0], size[0][1], tex[1], tex[0]);
@@ -20619,17 +20625,28 @@ static int case_mipchains(void)
 		glClear(GL_COLOR_BUFFER_BIT);
 		dst_sample(prog, tex[2]);
 		glFinish();
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		/* one drain a frame, so the post-time ring (PostRing, 64 kicks)
+		 * holds every kick of the frame drained; its console time is taken
+		 * out of the timed span below */
+		{
+			const uint32_t d0 = now_ms();
+
+			(void)pvr_fw_hwperf_drain_join(&hwperf_clk);
+			drain_ms += now_ms() - d0;
+		}
+#endif
 	}
 	t1 = now_ms();
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+	t1 -= drain_ms;
+#endif
 	gl_test_perf_read(pc1);
 	seq1 = gl_test_kicks_done();
 	rp1 = gl_test_reposts();
 	rt1 = gl_test_reposts_total();
 #ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
-	/* outside the timed span (t1 is read): the packets of the frames above */
-	pr_info("pvr-hwperf-case216: drain end: k2s source joined to each kick (pvr_fw_hwperf_drain_join; the "
-		"pvr-hwperf-k2s line says own-kick, fw-bgstart or mixed)\n");
-	(void)pvr_fw_hwperf_drain_join(&hwperf_clk);
+	/* the frames' drains are done (one a frame, inside the loop) */
 	pr_info("pvr-hwperf-case216: end\n");
 #endif
 	/* check 3 */

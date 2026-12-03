@@ -413,7 +413,8 @@ too late by the whole queue time. Each TA and 3D start packet carries
 `seq`.
 
 - `kick_times::PostRing` keeps `(seq, cntvct at post)` for the last
-  `KT_RING` (8) kicks beyond their completion (the stamp ring is cleared
+  `POST_RING` (64, item pvr-hwperf-ring-depth; was `KT_RING` 8, which still
+  sizes the stamp ring; 1 KiB a render, mirrored as `YD_PVR_POST_RING`) kicks beyond their completion (the stamp ring is cleared
   then). `get(seq)` is `None` for ref 0, an unknown kick or one whose slot
   a later kick took (a ring overrun).
 - `hwperf::ClockPair` is the pair of readings of the clock section above
