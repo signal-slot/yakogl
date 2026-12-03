@@ -34,6 +34,8 @@ INPUT_KEYS = {"url", "sha256", "sha256_from"}
 FAMILIES = ("apt", "portage", "brew")
 # Seconds before the second, third and fourth try of a download that was cut.
 FETCH_WAITS = (5, 20, 60)
+# Lines of a failed build's log printed before its 'failed' line.
+TAIL_LINES = 200
 
 
 class FetchError(Exception):
@@ -198,6 +200,36 @@ def fetch(i, deps):
     part.rename(dest)
 
 
+def utc():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def new_log(deps, name):
+    """A new file <layout>/logs/<NAME>-<utc>.log for one build (-2, -3, ... when
+    the same entry is built twice within a second)."""
+    d = deps / "logs"
+    d.mkdir(parents=True, exist_ok=True)
+    stem = f"{name}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+    for n in range(1, 1000):
+        p = d / (f"{stem}.log" if n == 1 else f"{stem}-{n}.log")
+        try:
+            p.touch(exist_ok=False)
+            return p
+        except FileExistsError:
+            continue
+    die(f"{d}: no free log name for {stem}")
+
+
+def print_tail(log, n=TAIL_LINES):
+    """The last n lines of a build's log, framed by its path."""
+    lines = log.read_bytes().decode(errors="replace").splitlines()
+    shown = lines[-n:]
+    print(f"---- last {len(shown)} of {len(lines)} line(s) of {log}")
+    for line in shown:
+        print(line)
+    print(f"---- end of {log}", flush=True)
+
+
 def build(d, by_name, deps, board, done):
     """Make an entry; True when it is usable afterwards. Never touches a present one."""
     name = d["name"]
@@ -224,11 +256,22 @@ def build(d, by_name, deps, board, done):
             print(f"failed   {name}: {i['url']}: {e}")
             return False
     env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board}
-    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env).returncode
+    # The whole output goes to a log in the layout, not to the CI log (a
+    # qemu or dEQP build is thousands of lines); a failed build prints the
+    # log's tail and path, so the CI log says why it failed.
+    log = new_log(deps, name)
+    t0 = time.monotonic()
+    print(f"{utc()} start    {name}  log {log}", flush=True)
+    with open(log, "wb") as f:
+        rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env,
+                            stdout=f, stderr=subprocess.STDOUT).returncode
+    print(f"{utc()} end      {name}  exit {rc}  {time.monotonic() - t0:.0f} s", flush=True)
     if rc != 0:
+        print_tail(log)
         print(f"failed   {name}: the build exited {rc}")
         return False
     if not os.path.exists(marker):
+        print_tail(log)
         print(f"failed   {name}: the build finished but {marker} is not there")
         return False
     print(f"built    {name}  {marker}")
