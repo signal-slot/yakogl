@@ -86,6 +86,17 @@ check "empty directory" 2 0 "$D/empty"
 check "a good record and a bad file: still 2" 2 0 "$T/all-done" "$T/malformed/no-verdict.log"
 check "no argument" 2 0
 
+# 5. board-stage.sh's lossy_check: the stage's exit follows the helper (0 all
+# done and silent, 1 done_lossy with the row line printed, 2 unreadable record)
+stage() { BOARD_STAGE_SOURCE_ONLY=1 bash -c ". '$HERE/board-stage.sh'; lossy_check \"\$1\"; echo STAGE-CONTINUES" _ "$1" > "$D/out" 2> "$D/err"; }
+stage "$T/all-done"; rc=$?
+if [ "$rc" = 0 ] && grep -qx STAGE-CONTINUES "$D/out"; then ok "board-stage.sh: all-done record, stage goes on (exit 0)"; else bad "board-stage.sh all-done: exit $rc"; fi
+stage "$T/mixed"; rc=$?
+if [ "$rc" = 1 ] && ! grep -q STAGE-CONTINUES "$D/out"; then ok "board-stage.sh: done_lossy row stops the stage (exit 1)"; else bad "board-stage.sh mixed: exit $rc"; fi
+has "board-stage.sh: lossy row line printed" "$D/out" "done_lossy: img03-blend lost=5 ("
+stage "$T/malformed/no-verdict.log"; rc=$?
+if [ "$rc" = 2 ]; then ok "board-stage.sh: unreadable record stops the stage (exit 2)"; else bad "board-stage.sh malformed: exit $rc"; fi
+
 # the fixtures stay free of board addresses, UART paths and host:port pairs
 if grep -rEn '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/(tty|serial)|[A-Za-z][A-Za-z0-9.-]*:[0-9]{2,5}\b|@' "$T" > "$D/leak"; then
     bad "fixtures hold an address, UART path or login"; sed 's/^/        /' "$D/leak"

@@ -234,6 +234,14 @@ check_deps() {
     [ -z "$check" ] || printf '%s\n' "$check" >&2
     return 1
 }
+# lossy_check REC...: tools/cts/board-stage-lossy.py over a tree record the stage
+# just ran; exit 1 (a done_lossy row) or 2 (unreadable record) fails the stage
+# with that code. Its row lines go to stdout, its summary to stderr.
+lossy_check() {
+    python3 -I "$(dirname "${BASH_SOURCE[0]}")/board-stage-lossy.py" "$@"
+    local rc=$?
+    [ "$rc" = 0 ] || { echo "board-stage.sh: tree record has done_lossy rows or is unreadable (board-stage-lossy.py exit $rc)" >&2; exit "$rc"; }
+}
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
 usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
@@ -486,17 +494,20 @@ deqp)
             die "dEQP image build failed (build/deqp/am62p-$H8/build.out)" 1
         TREE_IMAGE_DIR=build/deqp/am62p-$H8 TREE_TAG=$H8 \
             run tools/board.sh am62p tree tools/cts/am62p-full-tree.txt "records/am62p/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/am62p/deqp-$H8"
         ;;
     imx8mp)
         run tools/cts/imx8mp-deqp-build.sh "deqp-$H8" 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt ||
             die "dEQP image build failed" 1
         TREE_IMAGE=$IMX8MP_OUT/deqp-$H8/zephyr/zephyr.bin \
             run tools/board.sh imx8mp tree tools/cts/imx8mp-full-tree.txt "records/imx8mp/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/imx8mp/deqp-$H8"
         ;;
     pi4)
         run tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt "build/deqp/pi4-$H8" || die "dEQP image build failed" 1
         TREE_IMAGE_DIR=build/deqp/pi4-$H8 \
             run tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt "records/pi4/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/pi4/deqp-$H8"
         ;;
     esac
     ;;
@@ -507,6 +518,7 @@ ms4)
         die "ms4 image build failed (build/deqp/am62p-ms4-$H8/build.out)" 1
     TREE_IMAGE_DIR=build/deqp/am62p-ms4-$H8 \
         run tools/board.sh am62p tree tools/cts/am62p-ms4-tree.txt "records/am62p/deqp-ms4-$H8" || die "ms4 tree failed" 1
+        lossy_check "records/am62p/deqp-ms4-$H8"
     ;;
 gles3)
     if [ "$board" = x2 ]; then
@@ -559,6 +571,7 @@ gles3)
     fi || die "gles3 image build failed ($G3_BUILD/build.out)" 1
     TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 \
         run tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1
+        lossy_check "$G3_REC"
     ;;
 esac
 echo "board-stage.sh: $board $what at $H8 done"
