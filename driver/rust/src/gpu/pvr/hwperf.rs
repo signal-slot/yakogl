@@ -996,8 +996,42 @@ pub fn drain_log(k: &YdPvrKm, from: u32, core_hz: u32) -> i32 {
     drain_log_with(k, from, core_hz, None)
 }
 
+/// One per-kick log line of [`drain_log_with`], as its `Display`:
+/// `pvr-hwperf kick seq=S lane=L src=ref|fb|none k2s_ns=N gpu_ns=N post_ns=P`.
+/// `post_ns` is the kick's post time on the GPU's CR_TIMER scale in ns (the
+/// CPU post time through the clock pair, [`Task::post`]), or `none` when
+/// the ring has no post time for it. It is the last field.
+struct KickLine<'a> {
+    t: &'a Task,
+    hz: u64,
+}
+
+impl core::fmt::Display for KickLine<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let t = self.t;
+        let (src, k2s) = match t.k2s() {
+            Some(K2s::Ref(v)) => ("ref", v),
+            Some(K2s::Fallback(v)) => ("fb", v),
+            None => ("none", 0),
+        };
+        write!(
+            f,
+            "pvr-hwperf kick seq={} lane={} src={} k2s_ns={} gpu_ns={} post_ns=",
+            t.ext_job_ref,
+            t.lane.name(),
+            src,
+            ticks_to_ns(k2s, self.hz),
+            ticks_to_ns(t.gpu_ticks(), self.hz)
+        )?;
+        match t.post {
+            Some(p) => write!(f, "{}", ticks_to_ns(p, self.hz)),
+            None => f.write_str("none"),
+        }
+    }
+}
+
 /// Per-kick lines [`drain_log_with`] prints at most (one drain's first tasks).
-pub const KICK_LINES: usize = 32;
+pub const KICK_LINES: usize = 80;
 
 /// [`drain_log`] with the kick-to-start joined to each task's own kick when
 /// `join` is given: the same record lines, then the source line and the
@@ -1068,21 +1102,7 @@ pub fn drain_log_with(k: &YdPvrKm, from: u32, core_hz: u32, join: Option<&Join>)
             j.clock.core_hz
         );
         for t in tasks.iter().take(s.tasks.min(KICK_LINES as u32) as usize) {
-            let (src, k2s) = match t.k2s() {
-                Some(K2s::Ref(v)) => ("ref", v),
-                Some(K2s::Fallback(v)) => ("fb", v),
-                None => ("none", 0),
-            };
-            crate::km_log!(
-                k,
-                Inf,
-                "pvr-hwperf kick seq={} lane={} src={} k2s_ns={} gpu_ns={}",
-                t.ext_job_ref,
-                t.lane.name(),
-                src,
-                ticks_to_ns(k2s, hz),
-                ticks_to_ns(t.gpu_ticks(), hz)
-            );
+            crate::km_log!(k, Inf, "{}", KickLine { t, hz });
         }
     }
     d.widx.min(i32::MAX as u32) as i32
@@ -1310,6 +1330,23 @@ mod tests {
         let (s, n) = summarize_with(&b.0, &mut tasks, Some(&j));
         tasks.truncate(n);
         (s, tasks)
+    }
+
+    #[test]
+    fn kick_line_ends_with_the_post_time() {
+        use std::string::ToString;
+        // Kick 2 posted 500 us early; kick 3 has no post time in the ring.
+        let post = |seq: u32| (seq != 3).then_some(5000 + 1000 * u64::from(seq) - if seq == 2 { 500 } else { 10 });
+        let (_, t) = run(&stream(3), &post);
+        let hz = CLK.core_hz.into();
+        let line = |i: usize| KickLine { t: &t[i], hz }.to_string();
+        assert_eq!(t.len(), 6);
+        assert_eq!(line(0), "pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000");
+        assert_eq!(line(2), "pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000");
+        // No post time for kick 3: the marker, and the task falls back.
+        let l = line(4);
+        assert!(l.starts_with("pvr-hwperf kick seq=3 lane=ta src=fb "), "{l}");
+        assert!(l.ends_with(" post_ns=none"), "{l}");
     }
 
     #[test]
