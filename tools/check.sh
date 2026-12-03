@@ -2121,6 +2121,59 @@ tests_row pvr_int_spill
 step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
   knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
 
+# The other four-target host tests of plan #368 (RC14). They set the count
+# through v3d_debug_set_draw_targets / pvr_debug_set_draw_targets, so each
+# file's crate cfg requires test-knobs: the whole-suite rows (V3D_CONFIG
+# --tests, the CONFIGS rows) build them empty and run none of their tests.
+# One row per feature set its header names; the five shared GL-core files
+# (es3_mrt4_{fragdata,glsl,indexed,queries,scissor}) run on both GPUs. Some
+# keep #[ignore]d defect pins, so these rows run cargo_test, not
+# tests_as_declared. A row's `--test`s are its targets for --changed.
+MRT4_KNOB_V3D_TESTS=(
+  es3_four_rt_v3d es3_fragment_out_v3d es3_mrt4_blend_v3d es3_mrt4_blit_v3d
+  es3_mrt4_clear_v3d es3_mrt4_copytex_v3d es3_mrt4_coverage_v3d es3_mrt4_cube_v3d
+  es3_mrt4_ds_v3d es3_mrt4_fbswitch_v3d es3_mrt4_formats_v3d es3_mrt4_gaps_v3d
+  es3_mrt4_gl_v3d es3_mrt4_instanced_v3d es3_mrt4_invalidate_v3d es3_mrt4_layers_v3d
+  es3_mrt4_mipgen_v3d es3_mrt4_msaa_v3d es3_mrt4_pbo_v3d es3_mrt4_rbo_v3d
+  es3_mrt4_rdiscard_v3d es3_mrt4_readbuf_v3d es3_mrt4_rebind_v3d es3_mrt4_rgb_v3d
+  es3_mrt4_sample_v3d es3_mrt4_sizes_v3d es3_mrt4_srgb_v3d es3_mrt4_texdel_v3d
+  es3_mrt4_texsub_v3d es3_mrt4_tf_v3d es3_mrt_blend_v3d es3_narrow_int_rt_v3d
+  es3_readback4_v3d es3_rt_masks_v3d es3_s03a_output_locations_v3d
+)
+MRT4_KNOB_PVR_TESTS=(
+  es3_mrt4_blend_pvr es3_mrt4_blit_pvr es3_mrt4_budget_pvr es3_mrt4_clear_pvr
+  es3_mrt4_copytex_pvr es3_mrt4_coverage_pvr es3_mrt4_cube_pvr es3_mrt4_discard_pvr
+  es3_mrt4_ds_pvr es3_mrt4_fbswitch_pvr es3_mrt4_formats_pvr es3_mrt4_gaps_pvr
+  es3_mrt4_gl_pvr es3_mrt4_instanced_pvr es3_mrt4_invalidate_pvr es3_mrt4_layers_pvr
+  es3_mrt4_mipgen_pvr es3_mrt4_msaa_pvr es3_mrt4_pbo_pvr es3_mrt4_rbo_pvr
+  es3_mrt4_rdiscard_pvr es3_mrt4_readbuf_pvr es3_mrt4_rebind_pvr es3_mrt4_rg16f_pvr
+  es3_mrt4_rgb_pvr es3_mrt4_sample_pvr es3_mrt4_sizes_pvr es3_mrt4_spill_pvr
+  es3_mrt4_srgb_pvr es3_mrt4_texdel_pvr es3_mrt4_texsub_pvr es3_mrt4_tf_pvr
+  es3_mrt4_tiles_pvr es3_pvr_float_mix_gl es3_pvr_int_mixed_gl es3_pvr_mrt_load
+  es3_readback4_pvr pvr_backend_rt4 pvr_eot_words_pin pvr_f16_mrt_gl
+  pvr_mat4_precision pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe
+)
+MRT4_KNOB_SHARED_TESTS=(es3_mrt4_fragdata es3_mrt4_glsl es3_mrt4_indexed es3_mrt4_queries es3_mrt4_scissor)
+# Those headers that also name a second feature set: es3_fragment_out_v3d
+# with color-buffer-float, the pvr_pr_* files with msaa-fbo.
+MRT4_KNOB_PVR_MSAA_TESTS=(pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe)
+# mrt4_knob_row <features> <target>...: one step running those targets.
+mrt4_knob_row() {
+  local f=$1 t list
+  local -a args=()
+  shift
+  list=$(IFS=,; echo "$*")
+  for t in "$@"; do args+=(--test "$t"); done
+  step "test    $f (tests/{$list}.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$f" "${args[@]}"
+}
+scope v3d
+mrt4_knob_row "$KNOBS_V3D_CONFIG" "${MRT4_KNOB_V3D_TESTS[@]}" "${MRT4_KNOB_SHARED_TESTS[@]}"
+mrt4_knob_row "$KNOBS_V3D_CONFIG,color-buffer-float" es3_fragment_out_v3d
+scope pvr
+mrt4_knob_row "$KNOBS_POWERVR_CONFIG" "${MRT4_KNOB_PVR_TESTS[@]}" "${MRT4_KNOB_SHARED_TESTS[@]}"
+mrt4_knob_row "$KNOBS_POWERVR_CONFIG,msaa-fbo" "${MRT4_KNOB_PVR_MSAA_TESTS[@]}"
+
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
 # above has the feature, so they test the i.MX8MP's build; these lint it,
@@ -2852,6 +2905,12 @@ step "test    $V3D_ES2_CONFIG (tests/es3_occlusion_gl.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_occlusion_gl
 step "test    $V3D_ES2_CONFIG (tests/es3_mrt_gl.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_mrt_gl
+# A report-es2 build keeps answering three draw targets on the V3D (plan
+# #368 RC14, the fourth feature set tests/es3_draw_targets_default.rs's
+# header names; the CONFIGS rows run its PowerVR builds, the V3D_CONFIG
+# --tests row its V3D default build).
+step "test    $V3D_ES2_CONFIG (tests/es3_draw_targets_default.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_draw_targets_default
 # The ES 2.0 state next to each refusal b7c1484e moved to -ENOTSUP is
 # accepted (GL_NO_ERROR, no refused draw), through the report-es2 GL core.
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_refusals.rs)" \
