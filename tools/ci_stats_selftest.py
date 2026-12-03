@@ -94,11 +94,70 @@ check("environment failure", fr[1003]["env_failed"], ["HOST_DEQP_CTS: the build 
 check("named row", rep["rows"]["host-test,gpu-vivante"]["max"], 2001)
 check("named row n", rep["rows"]["host-test,gpu-powervr"]["n"], 2)
 env = rep["environment"]
-check("env max", env["secs"]["max"], 2340.0)
+check("env max (45 min step)", env["secs"]["max"], 2700.0)
+check("env over 10 min", sorted(e["run"] for e in env["over_10min"]), [1003, 1005])
 check("env built", sorted(b["run"] for b in env["built_entries_runs"]), [1003, 1005])
 check("runner", [r["runner"] for r in rep["runners"]][:2], ["ci-vm-01", "ci-vm-02"])
 check("per day", rep["per_day"]["2026-12-01"]["runs"], 5)
 check("percentile", cs.pct([1, 2, 3, 4], 50), 2.5)
+
+# the five acceptance measures
+check("timeout counted (job at the limit)", [t["run"] for t in rep["timeout_runs"]], [1004])
+check("full-scope share", rep["scope"]["share_all"], 0.4)
+check("no unknown scope with logs", rep["scope"]["unknown"], 0)
+check("scoped runs are not full scope", rep["scope"]["runs_with_scope_line"] - rep["scope"]["scopes_all"], 3)
+check("merged per day (fixture pull request in the window)", m["merged_prs_per_day"], 2.0)
+check("verdict split", sorted(k for k in v if k in ("success", "failure")), ["failure", "success"])
+al = dict(cs.accept_lines(rep))
+check("(a) text", al["(a) runs cancelled by the 300-minute timeout"], "1 of 1 cancelled")
+check("(c) text", "2 of 5 runs > 10 min" in al["(c) environment step"], True)
+# no log: scope unknown, never guessed
+logs2 = {k: t for k, t in logs.items() if k != 2001}
+rep_nl = cs.analyze(runs, jobs, pulls, logs2, SINCE, UNTIL)
+check("unknown without a log", rep_nl["scope"]["unknown"], 1)
+check("share over known only", rep_nl["scope"]["share_all"], 0.5)
+rep_none = cs.analyze(runs, jobs, pulls, {}, SINCE, UNTIL)
+check("all unknown", (rep_none["scope"]["share_all"], rep_none["scope"]["unknown"]), (None, 5))
+check("all-unknown text", "unknown (no scope line" in dict(cs.accept_lines(rep_none))["(b) runs with 'scopes: all'"], True)
+# a cancelled job shorter than the limit but with a step that reached it
+import copy
+jobs3 = copy.deepcopy(jobs)
+j3 = [j for j in jobs3[1004] if j["name"] == "check"][0]
+j3["completed_at"] = "2026-12-01T01:00:00Z"
+j3["steps"][1]["started_at"], j3["steps"][1]["completed_at"] = "2026-12-01T00:00:00Z", "2026-12-01T05:00:00Z"
+check("timeout by step duration", len(cs.analyze(runs, jobs3, pulls, logs, SINCE, UNTIL)["timeout_runs"]), 1)
+j3["steps"][1]["completed_at"] = "2026-12-01T00:30:00Z"
+check("short cancel is no timeout", len(cs.analyze(runs, jobs3, pulls, {}, SINCE, UNTIL)["timeout_runs"]), 0)
+# before / after: two windows with their run ids
+wt = cs.windows_text(rep, rep_nl)
+check("windows show run ids", "run ids, before: 1001 1002 1003 1004 1005" in wt, True)
+check("windows show measures", "(d) merged pull requests per day" in wt and "(b) runs" in wt, True)
+# no token: logs refuse, JSON is not refused (it would use the unauthenticated API)
+with tempfile.TemporaryDirectory() as td0:
+    nt = cs.Api(td0, token=None)
+    try:
+        nt.get_log(9)
+        check("log without token refuses", False, True)
+    except cs.NoRequest:
+        check("log without token refuses", True, True)
+    out, err = io.StringIO(), io.StringIO()
+    _gj, _gl = cs.Api.get_json, cs.Api.get_log
+    cs.Api.get_json = lambda self, path, params=None: FixtureApi().get_json(path, params)
+    cs.Api.get_log = lambda self, jid: (_ for _ in ()).throw(cs.NoRequest("no token"))
+    os.environ.pop("GH_TOKEN", None)
+    os.environ.pop("GITHUB_TOKEN", None)
+    with contextlib.redirect_stdout(out):
+        rc = cs.main(["--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z",
+                      "--cache", td0])
+    check("no token still reports", rc, 0)
+    check("no token names what is left out", "measures left out:" in out.getvalue()
+          and "5 run(s)" in out.getvalue() and "unknown (no scope line" in out.getvalue(), True)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        cs.main(["--before", "2026-12-01T00:00:00Z..2026-12-02T00:00:00Z",
+                 "--after", "2026-12-01T00:00:00Z..2026-12-02T00:00:00Z", "--cache", td0])
+    check("before/after via main", "run ids, after:" in out.getvalue(), True)
+    cs.Api.get_json, cs.Api.get_log = _gj, _gl
 
 # the text and --compare
 txt = cs.report_text(rep)
@@ -122,10 +181,5 @@ with tempfile.TemporaryDirectory() as td:
     with open(ca._path("log", f"{cs.API}/repos/{ca.repo}/actions/jobs/7/logs", "txt"), "w") as f:
         f.write("cached")
     check("cached log read", ca.get_log(7), "cached")
-    try:
-        ca.get_json("/y")
-        check("uncached without token refuses", False, True)
-    except cs.NoRequest:
-        check("uncached without token refuses", True, True)
 
 sys.exit(1 if fails else 0)
