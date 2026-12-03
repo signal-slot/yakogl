@@ -14209,8 +14209,11 @@ mod tests {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, tex, 0);
             }
         }
-        /* both attachments are drawn until glDrawBuffers says otherwise
+        /* a new object draws to attachment 0 alone: both are named
          * (`framebuffer::fb_target_n`) */
+        let both = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, both.as_ptr()) };
         assert_eq!(current_blend_key(gl.ctx()), SHC_BLEND_KEY_SRGB_ENCODED);
         let one = SHC_BLEND_KEY_REPLACE | shc_blend_key_target(SHC_RT_SRGB, 0);
         // SAFETY: one draw buffer.
@@ -14350,6 +14353,9 @@ mod tests {
         unsafe {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, t1, 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, t2, 0);
+            /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+            let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+            glDrawBuffers(3, all.as_ptr());
         }
         basic(&gl);
         let d = draw_tri(&gl).draw;
@@ -14377,6 +14383,11 @@ mod tests {
             }
         }
         assert_eq!(gl.error(), GL_NO_ERROR, "GL_COLOR_ATTACHMENT3 is a point");
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
+        // SAFETY: four readable enums.
+        unsafe { glDrawBuffers(4, all.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR, "four draw buffers");
         basic(&gl);
         let d = draw_tri(&gl).draw;
         let gpu = |t: GLuint| gl.ctx().objs().textures[t as usize].mem.gpu;
@@ -14669,6 +14680,10 @@ mod tests {
             assert!(gl.draws().is_empty());
             return;
         }
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        let both = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, both.as_ptr()) };
         let d = draw_tri(&gl).draw;
         let gpu = |t: GLuint| gl.ctx().objs().textures[t as usize].mem.gpu;
         assert_eq!((d.target_gpu, d.target_w, d.target_h), (gpu(t0), 8, 8));
