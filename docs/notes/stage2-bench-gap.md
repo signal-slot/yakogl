@@ -338,8 +338,9 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
   knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
   W7-W9 (tile status and fast clear, which wait for the tile-status probe with
-  the MMU off), and W11 (a tiled mipmap chain, `gc_tiled_chain`, not on main:
-  only its pure pieces, `71f861def`, are). The X2 figures are development
+  the MMU off), and W11 (a tiled mipmap chain: landed in `8ba73f258` behind the
+  knob `gc_tiled_chain`, default off, which needs `gc_tiled_rt` and
+  `gc_tiled_sample`; its pure pieces are `71f861def`; no X2 figure yet). The X2 figures are development
   measurements, not RESULTS.md rows.
 - AM62P display: a camera look at the panel for torn frames in a light
   scene, the line-buffer read-ahead question, and whether to wire
