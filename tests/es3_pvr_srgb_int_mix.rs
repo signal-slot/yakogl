@@ -9,6 +9,8 @@
 //! and reads the PBE state of each render target of the kick.
 //!
 //! cargo test --no-default-features --features host-test,test-knobs,gpu-powervr,shaderc-online --test es3_pvr_srgb_int_mix
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(
     feature = "host-test",
