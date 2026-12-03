@@ -5,10 +5,13 @@
 Date 2026-12-03, main `f47c42e559`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board yet.
 
+The board in view is the **LattePanda Mu Kit with DFR1146**: the Mu module
+with the N100 (DFR1146) on the Lite Carrier Board (section 1).
+
 **Verdict: an open route exists for the whole path, and nothing found
-forbids it. The port is not scheduled.** For the LattePanda Mu with the
-N100 or N305 (Alder Lake-N), every part has a reference that was read on
-disk and may be mixed with this project's Apache-2.0:
+forbids it. The port is not scheduled.** For the Mu with the N100
+(Alder Lake-N), every part has a reference that was read on disk and may be
+mixed with this project's Apache-2.0:
 
 - **Shader compiler and command stream:** Mesa's Intel compiler, state
   tables and `iris` driver are MIT.
@@ -42,12 +45,21 @@ Read on disk:
 Read through the GitHub API: **Zephyr** `main` on 2026-12-03, `boards/intel`,
 `boards/intel/adl/doc/index.rst` and the names in `drivers/display`.
 
-From one web search only, not confirmed: the LattePanda product list
-(section 1).
+Read as web pages on 2026-12-03 (text taken from the HTML, not word for
+word): **LattePanda's documentation** for the Mu
+(`docs.lattepanda.com/content/mu_edition/`: `specification`, `lite_carrier`,
+`dev_status`, `bios_setup`, `module_carrier_compatibility`) and the vendor's
+repository `LattePandaTeam/LattePanda-Mu` (MIT; its README, directory names
+and `Softwares/BIOS/README.md`).
 
-**Not read:** any LattePanda document (schematic, carrier, firmware setup),
-Intel's hardware manuals, and the code of `i915` and `iris` beyond the lines
-cited. Items that need them are marked **UNREAD**.
+From web searches only, not confirmed: the other boards of the family, and
+that the kit pairs DFR1146 with the Lite Carrier Board and a cooler
+(retailers' listings).
+
+**Not read:** the carrier's KiCad files and the edge-connector pinout, the
+firmware's setup screens, Intel's hardware manuals, and the code of `i915`
+and `iris` beyond the lines cited. Items that need them are marked
+**UNREAD**.
 
 ## 1. The boards
 
@@ -61,8 +73,22 @@ integrated GPU. From the search (not confirmed against the vendor's pages):
 | Mu Ultra | Core Ultra 5 226V / 7 256V (Lunar Lake) | Xe2 | `xe` only |
 | 3 Delta | Celeron N5105 (Jasper Lake) | Gen 11 | `i915` |
 
-This note studies the **Mu with the N100**: it is the current low-cost
-module, and Zephyr and Mesa both name its processor line. Mesa's id table has
+**The kit.** From the vendor's pages:
+
+| Part | What the pages say |
+|---|---|
+| Module, DFR1146 | Intel N100, 4 cores; 8 GB LPDDR5; 64 GB eMMC 5.1 on the module; one eDP 1.4 connector on the module; AMI UEFI firmware in a 128 Mbit SPI flash |
+| Lite Carrier Board, DFR1142 (V1 and V2) | HDMI 2.0; `SIO-UART` header, 3.3 V, "can be used as a serial port terminal"; a second UART and an I2C header; Gigabit Ethernet (RTL8111); two USB 3.2 and two USB 2.0; M.2 M-Key for a 2230 NVMe SSD; M.2 E-Key; PCIe x4 slot (12 V supply only); power 12 to 20 V or USB PD |
+| Firmware status | "Serial Console", "UART" and "HDMI" are marked available from the first firmware release (`dev_status`) |
+| Design files | the carriers' KiCad projects and the module's pinout are in the vendor's repository under `Electricals/` |
+
+So the three things a bring-up needs are on the kit as sold: a console
+(the SIO-UART header, with a 3.3 V USB serial adapter), a display output
+(HDMI, or a panel on the module's eDP) and storage of its own (the eMMC, or
+an NVMe SSD).
+
+This note studies the **Mu with the N100**, the kit's module: Zephyr and
+Mesa both name its processor line. Mesa's id table has
 `CHIPSET(0x46d1, adl_gt1, "ADL-N", ...)` (`include/pci_ids/iris_pci_ids.h:188`)
 and Linux lists `0x46D0` to `0x46D4` as Alder Lake-N
 (`include/drm/intel/pciids.h:690`). Which id the N100 and the N305 report is
@@ -148,15 +174,23 @@ read. A Mu Ultra port would start from that question.
   names the N100, N200, N300 and N305, and says the build makes a
   `zephyr.efi` that the board's UEFI firmware starts. So the standalone boot
   of `docs/standalone-boot.md` has a plain form here: an EFI file on the
-  board's own storage. Whether the LattePanda's firmware starts an unsigned
-  EFI file as shipped (secure boot off) is UNREAD; on PC firmware this is a
-  setup option.
+  module's eMMC. The firmware is AMI's; its setup is entered with the Del
+  key (`bios_setup`). Whether it starts an unsigned EFI file as shipped is
+  UNREAD: the vendor's firmware notes speak of Secure Boot keys
+  (`Softwares/BIOS/README.md`), and no page read says whether Secure Boot is
+  on or how to switch it; on PC firmware this is a setup option. The DFR1146
+  is sold without a Windows licence, so what is on the eMMC as shipped is
+  UNREAD too.
+- **Console.** Zephyr's Alder Lake boards use a 16550 UART; which UART of
+  the processor the carrier's SIO-UART header is, and its address, is
+  UNREAD (the pinout file and the KiCad project answer it).
 - **Display.** Zephyr has one Intel display driver,
   `display_intel_multibootfb.c`, a framebuffer handed over by the boot
   loader. The likely first form is the same idea: the UEFI firmware lights
   the panel, and our image points the display plane at our own buffer. The
-  register reference is `i915/display` (MIT). UNREAD: the Mu carrier's
-  outputs, and whether the firmware's mode can be kept.
+  register reference is `i915/display` (MIT). The kit's output is the
+  carrier's HDMI 2.0 (or eDP on the module). UNREAD: whether the firmware's
+  mode can be kept.
 - **New: x86-64.** All four back ends build for arm64 only:
   `tools/check.sh` names `aarch64-unknown-none` in 20 places and no x86-64
   target. The driver's Zephyr module, the OSAL and the gate rows need an
@@ -179,7 +213,8 @@ read. A Mu Ultra port would start from that question.
    switch interrupt.)
 3. Can the display plane be pointed at our buffer while the firmware's mode
    stays, on the output the carrier has?
-4. The PCI id and stepping of the N100 and of the N305.
+4. The PCI id and stepping of the N100.
+5. Which UART the SIO-UART header is, and that a banner comes out of it.
 
 ## 6. A proposed item list
 
@@ -187,7 +222,7 @@ Sizes are against the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
 
 | # | Item | Size, against the done ports |
 |---|---|---|
-| 0 | The UNREAD items and questions 1 to 4 of section 5 on a board (a note, no code of ours beyond probes) | small; decides the rest |
+| 0 | The UNREAD items and questions 1 to 5 of section 5 on a board (a note, no code of ours beyond probes) | small; decides the rest |
 | 1 | x86-64 build of the driver module, OSAL and gate rows; Zephyr board definition from `intel_adl_crb` | new kind of work; no earlier port did it |
 | 2 | Host reference tool from Mesa's Intel compiler, and its gate row | as `pan_shc` |
 | 3 | `src/intel` power-up, page tables, one engine by execlists, one clear | as the "first light" of Mali / PowerVR |
