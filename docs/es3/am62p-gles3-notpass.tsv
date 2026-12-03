@@ -5,7 +5,9 @@
 # <outcome> <case> <first message line>. NoResult: the case never ran
 # (no status in any source). Written by gles3-notpass.py --splice; the build and
 # the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
-# rows 0-10: build b25997e4, run 2026-11-22
+# rows 0-6: build b25997e4, run 2026-11-22
+# rows 7-7: build ab961f4e, run 2026-12-03
+# rows 8-10: build b25997e4, run 2026-11-22
 # rows 11-21: build b25997e4, run 2026-11-27
 # rows 22-38: build b25997e4, run 2026-11-29
 # rows 39-39: build b25997e4, run 2026-11-28
@@ -829,54 +831,54 @@ Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_fragm
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_vertex	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_fragment	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_vertex	Result comparison failed	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
 QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
 QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
