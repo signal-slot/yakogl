@@ -2532,6 +2532,13 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_vertex_arrays.rs)"
 # arithmetic run in the byte model. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_2darray
+# A NPOT PowerVR 2D array with a mip chain (dEQP-GLES3 texture.specification
+# *_2d_array 57x44x5 and 57x63x5, family gl-npot-2darray-levels): the GL core
+# holds the chain packed (texture.rs packed_npot_array), every level lands
+# where the native array's descriptor points, and a stacked-array program
+# samples level 0 alone. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
 # PowerVR shadow samplers (docs/es3/pvr-2darray.md section 7): every ES 3.00
 # shadow look-up form compiles, the compare and the per-texel (PCF) path run
 # in the byte model. Compiles to nothing under report-es2.
