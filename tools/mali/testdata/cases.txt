@@ -387,6 +387,13 @@ gm2_l6dot_1  gm2_l6dot_1.vert gm2_l6dot_1.frag triangles vs.position=differs:mat
 gm2_l6dot_2  gm2_l6dot_2.vert gm2_l6dot_2.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:36:baff76129cd5
 gm2_l6dot_3  gm2_l6dot_3.vert gm2_l6dot_3.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:48:278e6b1b0944
 gm2_l6dot_4  gm2_l6dot_4.vert gm2_l6dot_4.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:48:278e6b1b0944
+# #367 lower-train-6 step 2: reflect()'s -2.0 * dot(N, I) as fadd(d, d) under a negation, whatever the dot's
+# operands (docs/notes/mali-lower6-reflect.md). Our compiler is byte-equal to all four
+# (tests/mali_lower6_reflect.rs). pan_shc: as the gm2_l6dot cases above.
+gm2_l6refl_1  gm2_l6refl_1.vert gm2_l6refl_1.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:45:03ac4cd850fc
+gm2_l6refl_2  gm2_l6refl_2.vert gm2_l6refl_2.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:50:979ea27d40ea
+gm2_l6refl_3  gm2_l6refl_3.vert gm2_l6refl_3.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:40:a8a56b1df5e3
+gm2_l6refl_4  gm2_l6refl_4.vert gm2_l6refl_4.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:36:7907d6cb1f96
 # #367 lower-train-3 step 4 (proto-scene11-77c5): TEX_MULTI at a highp computed coordinate (bump fs 77c5;
 # docs/notes/mali-tex-multi.md section 5), drawn with --uniform-values. Our compiler is byte-equal to both
 # (tests/mali_77c5.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).

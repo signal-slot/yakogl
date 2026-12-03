@@ -15014,7 +15014,7 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
         /* `reflect`'s `d * -2.0` is `fneg(fadd(d, d))`, the fneg a source
          * modifier of its reader (fsvec_reflect_mediump: `FADD.v2f16 r2,
          * r2^.h00, r2^.h00`, then `FMA.v2f16 .., r2.neg.h00, ..`) */
-        (Some((Alu::Fmul, [d, Val::Const(F32_MINUS_TWO), _])), ..) if vec_tree(f, v) => {
+        (Some((Alu::Fmul, [d, Val::Const(F32_MINUS_TWO), _])), ..) if vec_tree(f, v) || reflect_scale(f, v) => {
             let x = lane_tree(f, pr, d, pair, ubo)?;
             P::Op(Alu::Fneg, [lone_node(pr, P::Op(Alu::Fadd, [x, x, 0]), place)?, 0, 0])
         }
@@ -15519,6 +15519,27 @@ fn vector_mated_apart(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
         && lanes[..w].contains(&b)
         && pr.apart.get(na as usize).copied().unwrap_or(false)
         && pr.mate.get(na as usize).copied().flatten() != Some((na, nb))
+}
+
+/// Lane `v`, a product by -2.0, is `reflect`'s `-2.0 * dot(N, I)`: read
+/// only as the first source of an `ffma` (`reflect` is `I - 2.0 * dot(N,
+/// I) * N`, which the front end lowers to `ffma(-2.0 * d, N, I)`). Mesa makes
+/// `2.0 * d` `fadd(d, d)` (nir_opt_algebraic.py:274) and the negation a
+/// modifier of each reader, whatever `d`'s operands are (gm2_l6refl_1,
+/// `I` a negation with a constant under it: `FADD.v2f16 r5, r5^.h00,
+/// r5^.h00`, then `FMA.v2f16 r2, r5.neg.h00, r3.h00, r2^.h00`), as
+/// [`vec_tree`]'s forms have it (fsvec_reflect_mediump).
+fn reflect_scale(f: &Fs<'_>, v: Val) -> bool {
+    let Val::Lane(n, _) = v else { return false };
+    let mut read = false;
+    for (u, _) in f.nir.uses(n) {
+        let nd = f.nir.nodes[u as usize];
+        if nd.kind != Kind::Alu(Alu::Ffma) || nd.src[0] != v {
+            return false;
+        }
+        read = true;
+    }
+    read
 }
 
 /// Lane `v` is the `fneg` that `fmul(fneg(a), b)`'s rule makes of a vector
