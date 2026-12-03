@@ -715,6 +715,7 @@ reference. Section 10.1 is the measure the tree order of F2C-1 stands on.
 |---|---|---|---|
 | F2C-1 | yes, in `nir_fs.rs`. (a, b) `Fs::chain_fold` (from `Fs::op`'s `fmul(b2f(a), b)` arm, the varying kept: the shader object and the `_both` programs) and `Fs::chain_product` (the walk's compare-product arm, once the link folded the varying to 1.0: `Fs::link_one`, the chain started at the identity product, `Fs::chain_start`) keep the chain's masks in source order (`Fs::sel_chain`, `MAX_SEL_CHAIN` chains of `MAX_SEL_LEAVES` = 5 links) and build the whole tree again at each link: `Fs::chain_mask`, one `flt(fmax tree, 0.05)` in the association of 10.1. A link is `Fs::chain_leaf`: `abs(u - K) < k` of a float uniform (bare `fabs(u)` when `K` is 0.0, else `fabs(fadd(u, -K))`) or a `vec4`'s tree of four such lanes, every link of one kind and one bound. (c) Nothing new: the linked `_fragment` program is `bool_colour`'s route, the `_both` one the pair graph's `Bcsel` arm. (d) `mates` shares two uniform lanes only when they are components of one load: the elements of a float array are each a load of its own. Also `load`: a one-component varying load has no `SPLIT` (Mesa's `MOV.i32` there is copy-propagated before `bi_pressure_schedule`), so the scheduler takes the load before the compare as Mesa's does (`FCMP_OR`, `LD_VAR_BUF_IMM`, `FADD.f32 .h0`, `MUX`) | `fcf2c`: `arr_float_initial_fs`, `arr_vec4_fs`; `fclane`: `bcast_compare_array`; `unif2`: `vs_mediump_array`; `uniarray`: `api_float` | a chain of more than five links, of mixed kinds or bounds, or whose link is none of `chain_leaf`'s (a struct member's `F2f16(W)`: F2C-3; a `mat4`'s columns: F2C-2; texels: F2C-4; an int or bool mask: F2C-5) keeps its nested selects and the old text |
 | F2C-4 | yes: `Fs::chain_leaf` takes a link whose four lanes are a look-up's fp16 texels (`fabs(fadd(t, -K))`, or `fabs(t)` where `K` is 0.0), a kind of its own, plain 2D look-ups only (a chain of `vec4` uniforms and look-ups mixed, or of a cube map's look-ups, `deqp_texcoord_uapi_struct_cube`, stays refused with its text). The tree is F2C-1's; the look-ups stand where the walk has them, each before its element's tree, which is Mesa's order with the tree right (9.3's "placement" was the throwaway fold's wrong association). Measured as 10.1: constructed `sampler2D u_var[N]` programs, `N` = 1 to 4, `_fragment` and `_both` (the `_both` vertex look-ups are train 5h-v's TV1), and `N` = 3 with a 0.0 lane: all ten byte-equal | `fcf2c`: `arr_sampler2d_fs` | none of the step |
+| F2C-2 | in part, the arrays compared with 0.0 ("initial"): `Fs::cmp_product` gives each product a level (`Fs::cmp_level`: 1 a product of compares, 2 a product of those; `MAX_CMP_CHAIN` 64, a `mat4` array of three is 45 products) and a product of products times one more product folds as the chain of compares does one level down, `iand(iand(c3, c2), iand(c0, c1))`: a `mat4` is `fmax(fmax(c3, c2), fmax(c0, c1))` of its columns' trees. The join of the first two columns stands where the last column's tree ends (its node's origin and place in `Nir::order` moved there, with the shorter chain's nodes that still read it). `Fs::chain_leaf` takes such an element as a link (kind 4) only when every `K` is 0.0. Measured as 10.1 (10.2) | `fcf2c`: `arr_mat4_initial_fs` | `fsunif` `arr_mat4` (the assigned array): same text as before, by `chain_leaf`'s gate. Without the gate it stops at `FragmentTooLarge` (NT1), and one assigned element alone already compiles to other words than Mesa's (10.2), so NT1 alone would not make it byte-equal. `fsunif3` `random_80` (a chain of `mat3`, `mat3`, `mat2`, `vec2`, `mat3` links): with every tree taken as a link it compiles to 39 words against Mesa's 41, so links other than `chain_leaf`'s stay refused |
 
 ### 10.1 The tree order, measured (F2C-1)
 
@@ -744,3 +745,21 @@ changes (`N` = 6, `K` = 0.0: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
 fmax(e1, e0))`; `N` = 7: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
 fmax(fmax(e1, e0), e6))`; assigned `N` = 7 pairs `(e2, e1)` and joins `e0`
 before the other pairs): not lowered, dEQP's arrays have three elements.
+
+### 10.2 `mat4` arrays, measured (F2C-2)
+
+The same constructed programs with `mat4 u_var[N]` and `compare_mat4`:
+
+| program | N = 1 | N = 2 | N = 3 |
+|---|---|---|---|
+| `K` = 0.0, `_fragment` | byte-equal | byte-equal | byte-equal (the reference) |
+| `K` = 0.0, `_both` | byte-equal | byte-equal | byte-equal |
+| other `K`, `_fragment` | differs, 30 words against 32 | (refused, the gate) | (refused; `FragmentTooLarge` without the gate) |
+| other `K`, `_both` | byte-equal | (refused, the gate) | (refused; `FragmentTooLarge` without the gate) |
+
+The one assigned element that differs (`N` = 1, `_fragment`, no chain: it
+compiled before this train too) has Mesa's tree and other placements:
+Mesa makes the sums of two columns (`FADD_IMM.v2f16` x4) before their
+`FMAX`es and starts with columns 0 and 1 where the walk starts with column
+2. That is the next step for the assigned `mat4` arrays (12 cases), with
+NT1; `chain_leaf` keeps their chain refused until then.
