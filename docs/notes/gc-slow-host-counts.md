@@ -649,11 +649,22 @@ W9 pay off as wired**: 1.92 MB of colour (800x600x4, unpadded and padded) and
 2.13 MB of depth (832x640x4 padded; 1.92 MB unpadded, the figure used above)
 a frame are removed, 4.05 MB of the 11.07 MB of terrain's fills. Shadow and
 refract: **0 B** as wired. Their offscreen depth, 1600x1216, **7.78 MB** a
-frame padded (7.68 MB unpadded; the "7.68 MB" above), is a depth texture, which
-`tiled_rt::spec_of` refuses, so it is reachable **only through W12** (a
-super-tiled depth surface with a TS and a TS-aware CPU depth resolve). Refract's
-7.68 MB colour fill needs W10 to W12 as well. Where a row below says "after
-W12" or "with W10 to W12", it is this dependency.
+frame padded (7.68 MB unpadded; the "7.68 MB" above), is a depth texture, so
+it is not a PE-private surface (`ds_cache::pe_private` refuses a texture
+plane, `src/vivante/ds_cache.rs:273-280`; `tiled_rt_spec` refuses on it,
+`src/vivante/backend.rs:993-1001`), and W7 to W9 do not reach it. With
+`gc_tiled_rt` **off** that surface stays `Linear`. With it **on**, shadow's
+depth-only pass (no colour target) takes W12a's no-colour arm
+(`depth_only_tiled`, `src/vivante/backend.rs:1020-1029`, with
+`ds_cache::depth_only_tiled_ok`, `src/vivante/ds_cache.rs:296-303`; header of
+`tests/gc_scene_kicks_tiled.rs`, lines 59-65): the depth texture's own surface
+is super-tiled with early depth (`tiled_ez`, `backend.rs:1055-1066`) and no RS
+copy, and no colour shadow exists for W8 to fast-clear. W9 would reach that
+surface only once it gets a TS buffer and a TS-aware reader (W12b, unwired), so
+it is still **0 B** until then. Refract's 1600x1200 pass has a colour target
+and a depth texture and is refused in both states (its fills need W10 to W12).
+Where a row below says "after W12" or "with W10 to W12", it is this
+dependency.
 
 ### Across the three scenes
 
@@ -719,9 +730,15 @@ carry this section's byte-priced rows (item stale-figures).
 - What W7 to W9 reach: W8 and W9 apply to a **W4 shadow** (one 4-byte colour
   target, `w % 16 == 0`, `h % 4 == 0`, depth test on with a depth
   **renderbuffer**) and to a PE-private `ds_cache` depth surface
-  (`gc-tiled-wire.md` W8, W9). In the harness that is terrain's 800x600 pass
-  only (the tables above: shadow's and refract's 1600x1200 passes have a depth
-  **texture**). A depth texture needs W12 (a TS-aware CPU depth resolve), a
+  (`gc-tiled-wire.md` W8, W9; `ds_cache::pe_private`,
+  `src/vivante/ds_cache.rs:273-280`). In the harness that is terrain's
+  800x600 pass only: shadow's and refract's 1600x1200 passes have a depth
+  **texture**. Shadow's depth pass, knob off: a `Linear` depth texture, not
+  reached. Knob on: `depth_only_tiled` (`src/vivante/backend.rs:1020-1029`)
+  makes that texture's surface super-tiled with early depth and no RS copy
+  (`tests/gc_scene_kicks_tiled.rs` header, lines 59-65), but with no TS and no
+  colour shadow, so W7 to W9 still reach nothing of it until a depth TS and
+  W12b's TS-aware read exist. Refract's pass is refused in both states. A
   mipmapped or sampled colour texture needs W10 and W11.
 
 ### The clears of one frame, from the harness
