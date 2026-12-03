@@ -24,7 +24,8 @@
 //! ```
 //!
 //! Since plan #402's `lower-mixprec3`, `lt_vec3` is byte-equal
-//! ([`MATCHED`]) and `length_vec3` meets the MIX text past its varying load.
+//! ([`MATCHED`]) and `length_vec3` meets the MIX text past its varying load;
+//! since plan #377's `lower-mixprec2-4c` it is byte-equal too.
 //! Since plan #402's `lower-mixprec5`, `mulasg_vec3_float` and
 //! `div_vec2_float` are byte-equal, and `refract_vec2` and `mod_vec2_float`
 //! meet the gl_FragColor lane text past their varying loads.
@@ -40,24 +41,23 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references byte-equal now: `lt_vec3` since plan #402's
 /// lower-mixprec3 (its highp compare kept fp32, `FCMP_OR.f32`, nir_fs.rs
 /// `walk_nodes`); `mulasg_vec3_float` and `div_vec2_float` since plan
 /// #402's lower-mixprec5 (the whole highp `v_in0` beside the read `v_in1.x`
-/// packed in one slot as Mesa's link does, nir_fs.rs `layout`).
-const MATCHED: &[&str] = &["lt_vec3", "mulasg_vec3_float", "div_vec2_float"];
+/// packed in one slot as Mesa's link does, nir_fs.rs `layout`);
+/// `length_vec3` since plan #377's lower-mixprec2-4c (M2-4c: `sqrt` of the
+/// highp sum of squares stays fp32, `FRSQ.f32` then `FRCP.f32`, nir_fs.rs
+/// `hp32_op`).
+const MATCHED: &[&str] = &["lt_vec3", "mulasg_vec3_float", "div_vec2_float", "length_vec3"];
 
 /// Every refused reference with its whole refusal text.
 const REFUSED: &[(&str, &str)] = &[
     /* its varying load lowered since plan #402's lower-mixprec5: the
      * highp result's lanes into the mediump colour's `* 0.5 + 0.5` are next */
     ("refract_vec2", FORM),
-    /* its varying load lowered since plan #402's lower-mixprec3: the highp
-     * `length` beside the mediump colour is next */
-    ("length_vec3", MIX),
     /* as refract_vec2 */
     ("mod_vec2_float", FORM),
 ];
@@ -101,7 +101,6 @@ fn refract_vec2() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16); pinned by refusals_pinned"]
 fn length_vec3() {
     mali_ref::assert_matches("deqp_mixprec5_length_vec3");
 }
