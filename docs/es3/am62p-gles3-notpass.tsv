@@ -6,8 +6,8 @@
 # (no status in any source). Written by gles3-notpass.py --splice; the build and
 # the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
 # rows 0-6: build b25997e4, run 2026-11-22
-# rows 7-8: build ab961f4e, run 2026-12-03
-# rows 9-10: build b25997e4, run 2026-11-22
+# rows 7-9: build ab961f4e, run 2026-12-03
+# rows 10-10: build b25997e4, run 2026-11-22
 # rows 11-21: build b25997e4, run 2026-11-27
 # rows 22-38: build b25997e4, run 2026-11-29
 # rows 39-39: build b25997e4, run 2026-11-28
@@ -927,62 +927,54 @@ Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.medi
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.scalar	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.vec2	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.vec3	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.vec4	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.scalar	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.vec2	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.vec3	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.vec4	Shader output 0 has low-quality shader precision	shaderc-sign-tanh-values
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Shader output 0 has low-quality shader precision	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.float_highp	Fail	gl-rgba32f-stored-as-halves
 Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.vec2_highp	Fail	gl-rgba32f-stored-as-halves
 Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_highp	Fail	gl-rgba32f-stored-as-halves
