@@ -69,7 +69,7 @@ depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 
 | Board | Score |
 | --- | --- |
-| AM62P | 467 (main `86d0b482`, 2026-10-28; 461 at `445c5653`, 2026-10-20) |
+| AM62P | 489 (main `61b58efb`, 2026-12-03; 467 at `86d0b482`) |
 | Raspberry Pi 4 | 193 (`445c5653`, 2026-10-20) |
 | i.MX8MP | 42 (`445c5653`, 2026-10-20) |
 
