@@ -46,19 +46,18 @@ const LOWERED: &[&str] = &[
     "multi_nsa27",
     "rnd64",
     "rnd76",
+    "rnd90",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["rnd71"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
 const REFUSED: &[(&str, &str)] = &[
-    ("rnd71", TEXT_LANE),
     ("rnd75", TEXT_LANE),
     ("rnd82", TEXT_INT),
-    ("rnd90", TEXT_LANE),
     ("rnd94", TEXT_INT),
     ("tex_ais8", TEXT_INT),
     ("tex_nsa9", TEXT_INT),
@@ -67,9 +66,10 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 
-/// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
-/// IVS3: to Mesa's words, compared with a pass-through fragment shader)
-/// and the pair stops at the fragment shader's own chain.
+/// The vertex shader compiles (rnd75 since IVS1: to Mesa's words,
+/// compared with a pass-through fragment shader) and the pair stops at the
+/// fragment shader's own chain. rnd71 and rnd90 (vertex shaders since IVS3)
+/// left it with plan #377 lower-vsuniarr2-rest.
 const TEXT_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
@@ -182,9 +182,10 @@ fn rnd64() {
 }
 
 /// `uniform_api.random.71`: three `compare_mat4` of an array then
-/// `compare_bool(.., true)` (MX).
+/// `compare_bool(.., true)` (MX). Compiles since plan #377
+/// lower-vsuniarr2-rest, with other words than Mesa's.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs; pinned by refusals_pinned"]
 fn rnd71() {
     mali_ref::assert_matches("deqp_intvalvs_rnd71");
 }
@@ -215,9 +216,10 @@ fn rnd82() {
 }
 
 /// `uniform_api.random.90`: `compare_mat3` then `compare_bvec4` (MV, two
-/// factors).
+/// factors). Byte-equal since plan #377 lower-vsuniarr2-rest: the fragment
+/// shader's 16-bit compare select times the 32-bit boolean (nir_fs.rs
+/// `Fs::op`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd90() {
     mali_ref::assert_matches("deqp_intvalvs_rnd90");
 }

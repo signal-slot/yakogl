@@ -70,7 +70,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("random_34", COLOUR_LANE),
     ("random_62", COLOUR_LANE),
     ("random_80", COLOUR_LANE),
-    ("random_81", TOO_LARGE),
+    ("random_81", COLOUR_LANE),
 ];
 
 /// The references that compile but differ from their reference (plan #402

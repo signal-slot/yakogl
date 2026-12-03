@@ -720,6 +720,72 @@ refused (measured by spike-uniarr-dynloop on pair texts rebuilt from the
 existing references; this item did not measure them again). They need the same rule in the vertex walk's kept-loop path
 (nir.rs), and none of them has a reference yet.
 
+## 16. Fragment compare selects times a 32-bit boolean (lower-vsuniarr2-rest)
+
+spike-vsuniarr2-rest's patch was lost, so this item rebuilt the change from
+the reference words. HOST-ONLY: the bytes were compared with the Mesa 26.2.1
+drm-shim references. No board ran them.
+
+- **The shape.** In dEQP's `result *= compare_X(..)` chain of a mediump
+  fragment shader, a float compare (`compare_vec3`, `compare_mat2`) leaves
+  the varying under a 16-bit select, `bcsel(m16, v, 0.0)`. Each later
+  float compare nests another such select. A `bool` / `bvec` compare after
+  them multiplies by a 32-bit boolean's float. `Fs::lane_select_product`
+  took only a 32-bit mask's select, so the `fmul` fell through and the
+  lane tree refused it as 'a gl_FragColor lane'.
+- **Mesa's words** (`deqp_vsuniarr2_bvec3_part`, `mat2_struct`). The
+  selects under the outermost are joined first by
+  `bcsel(a, bcsel(b, c, d), d)` and `Fs::and_masks`: `mat2_struct`'s two
+  `compare_mat2` become one `FCMP_OR.v2f16` of
+  `fmax(u_var0[2], u_var0[0])`. The outermost select's mask stays apart.
+  Each 16-bit mask is widened (`S16_TO_S32`) and becomes a leaf of one
+  32-bit `iand` tree with the booleans, the inner masks first, in
+  `Fs::bool_product`'s balanced order (`Fs::mask_tree`, shared with it
+  now). Then comes one 16-bit select of the narrowed lane:
+  `FADD.f32 r1.h0`, `MUX.v2i16 r0, 0x0, r1^.h00, r0^.h00`.
+- **The code** (nir_fs.rs). `Fs::select16_lane` matches the nested
+  selects. `Fs::select16_inner` joins their masks. `Fs::op` builds the tree
+  and registers the mask in `bool_chain` so a later 32-bit boolean extends
+  it. `bool_colour` takes the 16-bit select of a 32-bit mask as a colour
+  lane.
+- **The column order of a `compare_mat3`.** A product of two products
+  whose first operand is itself a product of two products now puts the
+  new product's mask first, as a leaf is put (`Fs::cmp_joined`;
+  `fmax(col2, fmax(col0, col1))`, `mat2_struct`'s `FMAX.v2f16 r0, r3^.h00,
+  r0^.h00`). This was measured on this reference only. A product of two
+  products alone keeps source order (`deqp_mixprec_cmpmat2`).
+- **Test values.** `mat2_struct` was drawn with its struct members set, so
+  its test compares through `mali_ref::differences_members(.., true)`,
+  local to `tests/mali_deqp_vsuniarr2.rs`. That keeps `tests/mali_ref`
+  unchanged.
+
+Byte-equal now and un-ignored: `vsuniarr2 bvec3_part` and `mat2_struct`,
+and `deqp_intvalvs_rnd90` (moved to `LOWERED`). Pins that moved:
+`intvalvs rnd71` now compiles and differs (`DIFFERS`). `fsunif2 random_13`
+and `fsunif3 random_81` are now refused with 'a gl_FragColor lane' instead
+of 'more than 255 vectorised operations'. `fcf2c random_89` is now refused
+with 'a mediump fragment shader uniform'. Every `tests/mali_deqp_*.rs`,
+`mali_glmark2_corpus` (no verdict moves; the fixture and
+`tools/mali/corpus-verdicts.txt` are unchanged) and `--lib
+shaderc::online::mali` pass.
+
+Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
+
+- `struct_nested`: 'an integer or boolean value', from the vertex shader.
+  `Nir::members16` keeps the boolean worklist model away from a chain that
+  reads a struct's `mat3` member, whose narrowing here is not Mesa's. The
+  spike's one-line nir.rs hunk was meant for this. It was not rebuilt
+  within the time box. After it, the fragment shader's chain (a `bool`,
+  a `mat3` member and an `ivec3` member) is expected to need this
+  section's rule with an `ivec3` compare leaf.
+- `ivec3_part` (`DIFFERS`): Mesa loads the varying first
+  (`LD_VAR_BUF_IMM`, `FADD.f32 .h0`) and then compares the uniform words
+  with `CSEL.u32.gt` (the `umax` of the three words) and one
+  `ICMP_OR.u32.eq`, under a `MUX.v2i16`. Ours compares the words with
+  `ICMP_OR`/`ICMP_AND` and a `CSEL.u32.eq` before the load. That needs
+  the `ivec3 == ivec3(0)` reduction as `umax`, which the vertex walk has
+  (`vs_reduce`) and the fragment walk does not.
+
 ## Open
 
 - ~~The exact generated GLSL of A-F is not read~~. The `indexing` and

@@ -45,7 +45,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("random_42", TEXT_LANE),
     ("random_47", TEXT_LANE),
     ("random_50", TEXT_LANE),
-    ("random_89", TEXT_LANE),
+    ("random_89", TEXT_FSUNIF),
     ("sia_float_vec4_fs", TEXT_LANE),
     ("struct_float_vec4_fs", TEXT_LANE),
     ("struct_mat4_mat2_fs", TEXT_LANE),
@@ -53,6 +53,11 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+
+/// `random_89` since plan #377 lower-vsuniarr2-rest (nir_fs.rs `Fs::op`
+/// takes its chain's nested 16-bit selects times a 32-bit boolean): its
+/// mediump `mat` uniform's lanes come next.
+const TEXT_FSUNIF: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).

@@ -1872,6 +1872,10 @@ pub struct Fs<'s> {
     /// mask of the product the chain started from.
     cmp_chain: [(Val, Val, Val); MAX_CMP_CHAIN],
     ncmp_chain: usize,
+    /// The `b2f` nodes of [`Fs::cmp_chain`] that are a product of two
+    /// products.
+    cmp_joined: [Val; MAX_CMP_CHAIN],
+    ncmp_joined: usize,
     /// The `b2f` nodes the walk made of a product of 32-bit booleans'
     /// floats, each with its two factors: an earlier such node or a leaf
     /// (a mask), so that the product's leaves in source order are its
@@ -2153,9 +2157,43 @@ impl<'s> Fs<'s> {
                 if self.bool32(m) && raw(l) {
                     return Some((c, inv, Some(m), l));
                 }
+                /* a 16-bit mask's select, or such selects nested (a
+                 * mediump chain's `bcsel(m2, bcsel(m1, v, 0.0), 0.0)`) */
+                if let Some(l) = self.select16_lane(v).filter(|&l| raw(l)) {
+                    return Some((c, inv, Some(m), l));
+                }
             }
         }
         None
+    }
+
+    /// `v` is the 16-bit select of a lane by a 16-bit mask, `bcsel(m, l,
+    /// 0.0)`, or such a select of such a select: Some(the innermost `l`).
+    fn select16_lane(&self, v: Val) -> Option<Val> {
+        let mut v = v;
+        let mut n = 0;
+        while let Some((Alu::Bcsel, [m, l, Val::Const(0)])) = self.alu_of(v) {
+            if !self.mask16(m) || !matches!(v, Val::Lane(k, _) if self.nir.nodes[k as usize].bits == 16) {
+                return None;
+            }
+            v = l;
+            n += 1;
+        }
+        (n > 0).then_some(v)
+    }
+
+    /// The masks of [`Fs::select16_lane`]'s selects below the outermost,
+    /// joined as nir_opt_algebraic.py's `bcsel(a, bcsel(b, c, d), d)` rule
+    /// and [`Fs::and_masks`] leave them, the outer select's first
+    /// (`bcsel(m2, bcsel(m1, v, 0.0), 0.0)`: `flt(fmax(x2, x1), c)`);
+    /// None for one select.
+    fn select16_inner(&mut self, v: Val, at: usize) -> Result<Option<Val>, MaliError> {
+        let Some((Alu::Bcsel, [_, l, _])) = self.alu_of(v) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+        let Some((Alu::Bcsel, [m, ..])) = self.alu_of(l) else { return Ok(None) };
+        match self.select16_inner(l, at)? {
+            Some(inner) => self.and_masks(m, inner, at).map(Some),
+            None => Ok(Some(m)),
+        }
     }
 
     /// One lane of `fmul` or `fadd` under the pair's `rule`. `pair`: `None`
@@ -2190,12 +2228,47 @@ impl<'s> Fs<'s> {
                 let Some((c, inv, m, l)) = self.lane_select_product(x, y) else {
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
-                let c = if inv { self.int32(Alu::Inot, [c, Val::Undef, Val::Undef], at)? } else { c };
-                let c = match m {
-                    Some(m) => self.op32(Alu::Iand, [m, c, Val::Undef], at)?,
-                    None => c,
+                let sel = if self.bool_float(x).is_some_and(|(b, i)| (b, i) == (c, inv)) { y } else { x };
+                let inner = match m {
+                    Some(m) if self.mask16(m) => self.select16_inner(sel, at)?,
+                    _ => None,
                 };
-                self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at)
+                let c = if inv { self.int32(Alu::Inot, [c, Val::Undef, Val::Undef], at)? } else { c };
+                let chained = |s: &Self, m: Val| s.bool_chain[..s.nbool_chain].iter().any(|e| e.0 == m);
+                match m {
+                    /* the select of a lane by a mediump compare chain's
+                     * 16-bit mask, times a 32-bit boolean's float: one
+                     * `iand` tree of the 16-bit mask's `i2i32` and the
+                     * booleans in source order ([`Fs::bool_product`]'s
+                     * balanced tree), then the 16-bit select of the lane
+                     * (deqp_vsuniarr2_bvec3_part: `S16_TO_S32` of the
+                     * `FCMP_OR.v2f16`, `LSHIFT_AND.i32 r0, r1^, 0x0.b00,
+                     * r0^` after the two `bvec3` compares' own, then
+                     * `MUX.v2i16` of the narrowed lane) */
+                    Some(m) if self.mask16(m) || chained(self, m) => {
+                        let mut leaves = [Val::Undef; MAX_BOOL_LEAVES];
+                        let mut n = 0usize;
+                        if let Some(inner) = inner {
+                            let w = self.int32(Alu::I2i32, [inner, Val::Undef, Val::Undef], at)?;
+                            self.bool_leaves(w, &mut leaves, &mut n)?;
+                        }
+                        let m =
+                            if self.mask16(m) { self.int32(Alu::I2i32, [m, Val::Undef, Val::Undef], at)? } else { m };
+                        self.bool_leaves(m, &mut leaves, &mut n)?;
+                        self.bool_leaves(c, &mut leaves, &mut n)?;
+                        let mask = self.mask_tree(&leaves[..n], at)?;
+                        if self.nbool_chain < MAX_CMP_CHAIN && !chained(self, mask) {
+                            self.bool_chain[self.nbool_chain] = (mask, m, c);
+                            self.nbool_chain += 1;
+                        }
+                        self.node(Alu::Bcsel, [mask, l, Val::Const(0)], at)
+                    }
+                    Some(m) => {
+                        let c = self.op32(Alu::Iand, [m, c, Val::Undef], at)?;
+                        self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at)
+                    }
+                    None => self.op32(Alu::Bcsel, [c, l, Val::Const(0)], at),
+                }
             }
             /* `fmul(b2f(a), b)` is `bcsel(a, b, 0.0)` (nir_opt_algebraic.py:1695;
              * gm2_fsmisc_8's `step(0.5, x) * y`, `MUX.v2i16 r0, 0x0, r2^, r0^`).
@@ -3250,12 +3323,26 @@ impl<'s> Fs<'s> {
                 };
                 (self.and_masks(leaves, bx, at)?, leaves, bx)
             }
+            /* a product of two products whose first is one of two
+             * products itself: the new one's mask first, as a leaf's
+             * (deqp_vsuniarr2_mat2_struct's `compare_mat3`, its three
+             * columns' `compare_vec3`: `FMAX.v2f16 r0, r3^.h00, r0^.h00`
+             * of column 2, then columns 0 and 1) */
+            (Some(_), Some(_)) if self.cmp_joined[..self.ncmp_joined].contains(&x) => {
+                let m = self.and_masks(b, a, at)?;
+                (m, u, m)
+            }
             _ => {
                 let m = self.and_masks(a, b, at)?;
                 (m, u, m)
             }
         };
+        let joined = entry(self, x).is_some() && entry(self, y).is_some();
         let r = self.node(Alu::B2f, [mask, u, u], at)?;
+        if joined && self.ncmp_joined < MAX_CMP_CHAIN && !self.cmp_joined[..self.ncmp_joined].contains(&r) {
+            self.cmp_joined[self.ncmp_joined] = r;
+            self.ncmp_joined += 1;
+        }
         if self.ncmp_chain < MAX_CMP_CHAIN && entry(self, r).is_none() {
             self.cmp_chain[self.ncmp_chain] = (r, leaves, base);
             self.ncmp_chain += 1;
@@ -3307,22 +3394,25 @@ impl<'s> Fs<'s> {
             };
             self.bool_leaves(factors[i], &mut leaves, &mut n)?;
         }
-        fn tree(f: &mut Fs<'_>, l: &[Val], at: usize) -> Result<Val, MaliError> {
-            if l.len() == 1 {
-                return Ok(l[0]);
-            }
-            let mid = l.len() / 2;
-            let hi = tree(f, &l[mid..], at)?;
-            let lo = tree(f, &l[..mid], at)?;
-            f.op32(Alu::Iand, [hi, lo, Val::Undef], at)
-        }
-        let mask = tree(self, &leaves[..n], at)?;
+        let mask = self.mask_tree(&leaves[..n], at)?;
         let r = self.op32(Alu::B2f, [mask, u, u], at)?;
         if self.nbool_chain < MAX_CMP_CHAIN && !self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == r) {
             self.bool_chain[self.nbool_chain] = (r, factors[0], factors[1]);
             self.nbool_chain += 1;
         }
         Ok(r)
+    }
+
+    /// [`Fs::bool_product`]'s balanced `iand` tree of `l`, each range's
+    /// later half the first operand.
+    fn mask_tree(&mut self, l: &[Val], at: usize) -> Result<Val, MaliError> {
+        if l.len() == 1 {
+            return Ok(l[0]);
+        }
+        let mid = l.len() / 2;
+        let hi = self.mask_tree(&l[mid..], at)?;
+        let lo = self.mask_tree(&l[..mid], at)?;
+        self.op32(Alu::Iand, [hi, lo, Val::Undef], at)
     }
 
     /// Appends the leaves of `v` in source order to `leaves[..*n]`: an
@@ -6225,6 +6315,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         nubo: 0,
         cmp_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         ncmp_chain: 0,
+        cmp_joined: [Val::Undef; MAX_CMP_CHAIN],
+        ncmp_joined: 0,
         bool_chain: [(Val::Undef, Val::Undef, Val::Undef); MAX_CMP_CHAIN],
         nbool_chain: 0,
         prods: 0,
@@ -19199,7 +19291,9 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
     let b2f = |v: Val| match v {
         Val::Lane(n, _) => match f.nir.nodes[n as usize] {
             NirNode { kind: Kind::Alu(Alu::B2f), width: 1, .. } => true,
-            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 32, width: 1, src: [m, l, Val::Const(0)] } => {
+            /* (or its 16-bit select, of a chain that held a 16-bit mask:
+             * [`Fs::op`]'s `iand` tree, deqp_vsuniarr2_bvec3_part) */
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16 | 32, width: 1, src: [m, l, Val::Const(0)] } => {
                 f.bool32(m) && f.alu_of(l).is_none() && f.input_lane(l).is_some()
             }
             /* or the walk's `b2f(inot(m))` folded into the select, a

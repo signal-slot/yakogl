@@ -49,7 +49,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("struct_mat_nested", TOO_LARGE),
     ("multi_basic_array", COLOUR_LANE),
     ("multi_nested", COLOUR_LANE),
-    ("random_13", TOO_LARGE),
+    ("random_13", COLOUR_LANE),
 ];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
