@@ -37,7 +37,8 @@ a done_lossy verdict, a lost=<n> above 0, or a console whose own counters say it
 cases gets one line naming it and its lost-line count. Exit 1 unless every case of
 the image's row in TABLE (matched against the mustpass list) still has a result line in
 its console ("lossy but complete" is exit 0). No lossy image: one ok line, exit 0.
-TABLE is am62p-ms4-tree.txt for a record directory whose name has "ms4", else
+TABLE is am62p-gles3-ms4-tree.txt for a record directory whose name has "gles3" and "ms4",
+am62p-ms4-tree.txt for one whose name has "ms4", else
 am62p-full-tree.txt. Without --lossy nothing above applies.
 """
 import argparse
@@ -120,9 +121,6 @@ def row_of(rows, name):
 
 def lossy_main(a):
     tally = load_tally()
-    mustpass_path = a.mustpass or os.path.join(CTS, "gles2-mustpass.txt")
-    with open(mustpass_path, encoding="utf-8") as f:
-        mustpass = [l.strip() for l in f if l.strip() and not l.startswith("#")]
     images = {}  # name -> {"verdict": ..., "lost": n, "console": text or None}
     unattributed = []
     tables = set()
@@ -151,7 +149,8 @@ def lossy_main(a):
     for path in a.slices:
         base = os.path.basename(os.path.normpath(path))
         if os.path.isdir(path):
-            tables.add("am62p-ms4-tree.txt" if "ms4" in base else "am62p-full-tree.txt")
+            tables.add(("am62p-gles3-ms4-tree.txt" if "gles3" in base else "am62p-ms4-tree.txt")
+                       if "ms4" in base else "am62p-full-tree.txt")
             for entry in sorted(os.listdir(path)):
                 p = os.path.join(path, entry)
                 m = RUNDIR.match(entry)
@@ -184,6 +183,11 @@ def lossy_main(a):
     if not os.path.isfile(table):
         table = os.path.join(CTS, table)
     rows = table_rows(table)
+    # the dEQP-GLES3 ms4 table is judged against the GLES3 list, every other one against GLES2's
+    mustpass_path = a.mustpass or os.path.join(
+        CTS, "gles3-mustpass.txt" if os.path.basename(table) == "am62p-gles3-ms4-tree.txt" else "gles2-mustpass.txt")
+    with open(mustpass_path, encoding="utf-8") as f:
+        mustpass = [l.strip() for l in f if l.strip() and not l.startswith("#")]
 
     bad = list(unattributed)
     notes = []
@@ -227,7 +231,7 @@ def main():
     ap.add_argument("--rows", type=int, default=46)
     ap.add_argument("--lossy", action="store_true", help="the lossy-image check of an AM62P dEQP-GLES2 record")
     ap.add_argument("--tree", help="--lossy: the image table (default by the record name)")
-    ap.add_argument("--mustpass", help="--lossy: the mustpass list (default gles2-mustpass.txt)")
+    ap.add_argument("--mustpass", help="--lossy: the mustpass list (default gles2-mustpass.txt; gles3-mustpass.txt for the gles3 ms4 table)")
     a = ap.parse_args()
     if a.lossy:
         sys.exit(lossy_main(a))

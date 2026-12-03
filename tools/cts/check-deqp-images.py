@@ -32,7 +32,10 @@ Zephyr merges them), the Kconfig files and the tables, and fails when
     textures need, as image T5), or the Verdin iMX95's leaves the GL side
     under 64 MiB beside its window memory, or brings its panel up;
   - a table no longer selects every case of gles2-mustpass.txt, or the AM62P
-    multisample table is not the rgba8888d24s8ms4 image;
+    multisample table is not the rgba8888d24s8ms4 image; the same for the
+    dEQP-GLES3 one (am62p-gles3-ms4-tree.txt, image MS4G3, whose filter must
+    select cases of gles3-mustpass.txt; with --gles3 --ms4 the .config's
+    DEQP_CASE must be that filter too);
   - a dEQP-GLES3 table (am62p-gles3-tree.txt, pi4-gles3-tree.txt) does not
     select every case of gles3-mustpass.txt exactly once (check-gles3-tree.py,
     whose verdict line is printed as a note).
@@ -121,6 +124,9 @@ def kconfig_block(sym):
     return '\n'.join(out)
 
 
+GLES3_MS4_FILTER = 'dEQP-GLES3.functional.multisample.default_framebuffer.*'
+
+
 def conformance_rules(c, name, gles3=False, ms4=None, idiv=None):
     """Rules on one resolved configuration C (dict) -> list of problems.
     idiv: the image was built with (True) or without (False) the
@@ -158,6 +164,9 @@ def conformance_rules(c, name, gles3=False, ms4=None, idiv=None):
 def check_dotconfig(path, ms4, gles3=False, idiv=False):
     c = parse_dotconfig(path)
     bad = conformance_rules(c, path, gles3=gles3, ms4=ms4, idiv=idiv)
+    if gles3 and ms4 and c.get('DEQP_CASE') != GLES3_MS4_FILTER:
+        bad.append("%s: DEQP_CASE is '%s', the dEQP-GLES3 multisample image runs %s"
+                   % (path, c.get('DEQP_CASE', ''), GLES3_MS4_FILTER))
     for s in ('YAKOGL_REPORT_ES2', 'DEQP_REPORT_ES2'):
         if gles3:
             # a dEQP-GLES3 image must report ES 3.0: dEQP's GLES3 context
@@ -399,6 +408,19 @@ def check_repo():
     if len(ms) != 1 or ms[0][0] != 'MS4' or 'DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4' not in ms[0][1] \
             or ms[0][2] != 'dEQP-GLES2.functional.multisample.*':
         bad.append('am62p-ms4-tree.txt: not one MS4 image of multisample.* on rgba8888d24s8ms4')
+    # 5b. the dEQP-GLES3 multisample table: one MS4G3 image of default_framebuffer.*
+    # on rgba8888d24s8ms4, every case of it in gles3-mustpass.txt
+    ms3 = table_lines(os.path.join(HERE, 'am62p-gles3-ms4-tree.txt'))
+    must3 = [l.strip() for l in read(os.path.join(HERE, 'gles3-mustpass.txt')).splitlines()
+             if l.strip() and not l.startswith('#')]
+    if len(ms3) != 1 or ms3[0][0] != 'MS4G3' or 'DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4' not in ms3[0][1] \
+            or ms3[0][2] != GLES3_MS4_FILTER:
+        bad.append('am62p-gles3-ms4-tree.txt: not one MS4G3 image of multisample.default_framebuffer.* '
+                   'on rgba8888d24s8ms4')
+    n_ms3 = len([n for n in must3 if selects(GLES3_MS4_FILTER, n)])
+    if n_ms3 == 0:
+        bad.append('am62p-gles3-ms4-tree.txt: its filter selects no case of gles3-mustpass.txt')
+    notes.append('%d multisample.default_framebuffer.* dEQP-GLES3 mustpass cases run on the gles3 ms4 image' % n_ms3)
     n_ms = len([n for n in must if selects('dEQP-GLES2.functional.multisample.*', n)])
     notes.append('%d multisample.* mustpass cases run on the ms4 image; the 17-image tree covers all %d mustpass cases'
                  % (n_ms, len(must)))
@@ -487,6 +509,20 @@ def self_test():
     rows = table_lines(os.path.join(HERE, 'am62p-ms4-tree.txt'))
     ok(rows == [('MS4', ' multisample.* (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)', 'dEQP-GLES2.functional.multisample.*')],
        'the ms4 table is one labelled row with its render config')
+    # the dEQP-GLES3 ms4 image (rule 5b): good fixture passes with --gles3 --ms4, bad ones are refused
+    f3 = os.path.join(HERE, 'testdata', 'check-deqp-images')
+    ok(check_dotconfig(os.path.join(f3, 'am62p-gles3-ms4.config'), True, gles3=True) == [],
+       'fixture am62p-gles3-ms4.config: the dEQP-GLES3 ms4 image passes with --gles3 --ms4')
+    for f, sym in (('bad-gles3-ms4-name-missing.config', 'DEQP_GL_CONFIG_NAME'),
+                   ('bad-gles3-ms4-case.config', 'DEQP_CASE'),
+                   ('bad-gles3-ms4-es2.config', 'YAKOGL_REPORT_ES2')):
+        ok(any(sym in b for b in check_dotconfig(os.path.join(f3, f), True, gles3=True)),
+           'fixture %s: refused, the message names %s' % (f, sym))
+    ok(any('DEQP_GL_CONFIG_NAME' in b for b in check_dotconfig(os.path.join(f3, 'am62p-gles3-ms4.config'), False, gles3=True)),
+       'the gles3 ms4 image judged as a sweep image is refused')
+    rows3 = table_lines(os.path.join(HERE, 'am62p-gles3-ms4-tree.txt'))
+    ok(rows3 == [('MS4G3', ' multisample.default_framebuffer.* (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)', GLES3_MS4_FILTER)],
+       'the gles3 ms4 table is one labelled row with its render config')
     ok(selects('a.b.*,c.d.*', 'c.d.e') and not selects('a.b.*', 'a.c.d'), 'filters select like dEQP patterns')
     src = ('#if defined(CONFIG_A_MRT4)\nint v3d_debug_set_x(int n);\n#endif\n'
            '#ifdef CONFIG_B\n#if 1\npvr_debug_set_y(4);\n#endif\n#else\ngc_debug_set_z(1);\n#endif\n'

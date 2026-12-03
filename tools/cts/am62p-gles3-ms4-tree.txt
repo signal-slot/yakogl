@@ -1,0 +1,17 @@
+# The AM62P's dEQP-GLES3 multisample image: dEQP-GLES3.functional.multisample.default_framebuffer.*
+# (16 mustpass cases, NS-MSAA-DEFAULT-FB, docs/notes/pvr-msaa-default-fb.md) on YakoGL's
+# 4x multisampled EGL config. am62p-gles3-tree.txt's images run on dEQP's default
+# single-sampled config, where these 16 are NotSupported ("No multisample buffers").
+# It is a second table, not a row of the main tree, for the reason am62p-ms4-tree.txt
+# gives: tools/board.sh (builder_ok) waits for <label>.built when the image directory
+# holds any such file and for build.out's "img<N> rc=" line otherwise, so one table
+# mixing labelled and unlabelled rows would wait for a verdict that is never written.
+# multisample.fbo_* stays in the main tree on the 1x config (they draw into FBOs).
+# The image is built as DEQP_MODULE=gles3 (both REPORT_ES2 symbols off):
+# check-deqp-images.py --config <.config> --gles3 --ms4 checks its resolved configuration.
+#
+#   DEQP_MODULE=gles3 tools/cts/am62p-deqp-images.sh tools/cts/am62p-gles3-ms4-tree.txt <img-dir> > <img-dir>/build.out
+#   TREE_IMAGE_DIR=<img-dir> tools/board.sh am62p tree tools/cts/am62p-gles3-ms4-tree.txt <outdir>
+#
+# image MS4G3: multisample.default_framebuffer.* (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)
+dEQP-GLES3.functional.multisample.default_framebuffer.*
