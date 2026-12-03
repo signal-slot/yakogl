@@ -4141,7 +4141,11 @@ fn vs_uniform16(
                     any = true;
                 }
                 v if vs_lane16(vs, v, narrow).is_some() => {
-                    uni |= vs_is_uniform16(vs, v);
+                    /* an fp16 vertex look-up's texel under the `f2f32` the
+                     * walk reads it through is fp16 like a uniform's lane
+                     * (deqp_texmisc_tv_2d_compare's `texel.y - 0.12`) */
+                    let tex = matches!(vs_lane16(vs, v, false), Some(Val::Lane(t, _)) if vs_is_tex16(vs, t));
+                    uni |= vs_is_uniform16(vs, v) || tex;
                     half &= vs_is_f16(vs, v);
                     any = true;
                 }
@@ -5039,7 +5043,27 @@ fn ir_same(m: &Module<'_>, a: ValueId, b: ValueId, depth: u8) -> bool {
 /// with it ([`ir_same`]; gm2_texvert_4's `v_a` beside `v_b`).
 fn vs_tex_read16(vs: &Nir<'_>, m: &Module<'_>, id: ir::InstrId) -> Result<bool, MaliError> {
     let me = ValueId(id.0);
-    let tex = |v: ValueId| v == me || (matches!(m.def(v), Some(IrOp::Tex { .. })) && ir_same(m, v, me, 8));
+    let is_tex = |v: ValueId| v == me || (matches!(m.def(v), Some(IrOp::Tex { .. })) && ir_same(m, v, me, 8));
+    /* or the load of a local only the look-up is stored to: the mediump
+     * parameter of an inlined function (`compare_float(texture2D(..).x,
+     * ..)` of dEQP's `compare_vec4`, deqp_texmisc_tv_2d_compare); a 2D
+     * look-up's, the cube's is not lowered yet */
+    let cube = matches!(m.def(me), Some(IrOp::Tex { dim: TexDim::Cube, .. }));
+    let tex = |v: ValueId| {
+        is_tex(v)
+            || !cube
+                && match m.def(v) {
+                    Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                        let mut stores = m.instrs.iter().filter_map(|op| match *op {
+                            IrOp::StoreLocal { local: l, index, src, .. } if l == local => Some((index, src)),
+                            _ => None,
+                        });
+                        let first = stores.next();
+                        matches!(first, Some((None, src)) if is_tex(src.val)) && stores.next().is_none()
+                    }
+                    _ => false,
+                }
+    };
     for (i, op) in m.instrs.iter().enumerate() {
         if let IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s) = op {
             if vs_class_of(vs, m, ValueId(i as u32))? == Prec::Medium
@@ -5536,7 +5560,8 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
         Val::Lane(id, 0) => match vs.nodes[id as usize] {
             NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(n, c), Val::Const(k), _], bits: 16, width: 1 }
                 if (matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
-                    || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2)
+                    || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2
+                    || vs_is_tex16(vs, n))
                     && k <= 0xffff =>
             {
                 Some((id, n, c, k, None))
@@ -11519,6 +11544,19 @@ fn walk<'s>(
      * after both sides' arithmetic), `vec4(lessThan(a, b))`'s each before
      * its lane's `CSEL.u32.eq` (deqp_intval_opvs_less_ivec4) */
     let _ = joined;
+    /* `pan_nir_lower_bool_to_bitsize` makes the `i2i32` of a 16-bit
+     * compare that a 32-bit `iand` reads right before that `iand`, where
+     * the first run of `nir_move_comparisons` put the compare
+     * (deqp_texmiscres_tv_rnd_2d_ivec: the texel compare's
+     * `FCMP_OR.v2f16.lt.m1` and `S16_TO_S32` after the `ivecN ==` chain,
+     * before the last `LSHIFT_AND.i32`); the compare then follows it */
+    move_before_users_by(&mut vs, scratch, &|vs, id| {
+        matches!(vs.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::I2i32), src: [Val::Lane(k, _), ..], .. }
+            if matches!(vs.nodes[k as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, .. }))
+            && vs
+                .uses(id)
+                .all(|(u, _)| matches!(vs.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, .. }))
+    })?;
     /* `move_all` has `nir_move_copies` too: a `vec2` of fp16 halves right
      * before the operation that reads it (deqp_intval_opvs_mul_ivec3_mediump:
      * each `MKVEC.v2i16` before its `FMA.v2f16`) */
