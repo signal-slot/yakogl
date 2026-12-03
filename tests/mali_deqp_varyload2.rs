@@ -30,12 +30,13 @@
 //!                                                                                            FRAGCOLOR_LANE text on d819732ed
 //! ```
 //!
-//! 4+1+2+38+2+6 = 53. Both new references are refused at the tip with LOAD,
-//! and on d819732ed too, so their tests are `#[ignore]`d and
-//! [`refusals_pinned`] (running) holds the refusal and checks that every
-//! `deqp_varyload2_*` reference on disk is listed. The lowering that lifts one
-//! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
-//! same commit.
+//! 4+1+2+38+2+6 = 53. Both new references were refused at 37c926741 with
+//! the varying-load text; plan #402's `lower-varyload2` makes both byte-equal
+//! (`conversion_order` in `src/shaderc/online/mali/nir_fs.rs` takes a pair
+//! Mesa converts odd lane low whose odd lane a tree reads first and whose
+//! even lane is a lone colour lane), so both are in [`MATCHED`].
+//! [`refusals_pinned`] checks that every `deqp_varyload2_*` reference on disk
+//! is listed; a reference refused again goes to [`REFUSED`] with its text.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyload2
@@ -43,13 +44,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
+/// The references byte-equal now.
+const MATCHED: &[&str] = &["rnd46", "rnd46_comb"];
 
-/// The references byte-equal now: none yet.
-const MATCHED: &[&str] = &[];
-
-/// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[("rnd46", LOAD), ("rnd46_comb", LOAD)];
+/// Every refused reference with its whole refusal text: none.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -77,7 +76,6 @@ fn refusals_pinned() {
 /// mediump float varyings that Mesa loads as one `v2` f32 pair and converts
 /// with one `V2F32_TO_V2F16`.
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn rnd46() {
     mali_ref::assert_matches("deqp_varyload2_rnd46");
 }
@@ -87,7 +85,6 @@ fn rnd46() {
 /// word (fp16 1.0) and loads `b` alone, converted by an `FADD.f32` into a
 /// half.
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn rnd46_comb() {
     mali_ref::assert_matches("deqp_varyload2_rnd46_comb");
 }
