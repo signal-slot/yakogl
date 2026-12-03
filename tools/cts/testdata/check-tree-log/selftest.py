@@ -81,6 +81,20 @@ try:
     d = record(tmp, "counters-deqp-aaaaaaaa", "done", 0, CASES[:-2], 8)
     rc, out, err = run(*opts, d)
     expect("lost seen only in the console counters is still caught", rc == 1 and "lost 2 console line(s)" in err, out + err)
+
+    # a record directory named gles3 + ms4 is judged against am62p-gles3-ms4-tree.txt
+    # (16 default_framebuffer cases of the real mustpass list); the one named ms4 alone
+    # against the gles2 table, so its gles3 cases are not rows of it
+    g3 = [l.strip() for l in open(os.path.join(os.path.dirname(CHECK), "gles3-mustpass.txt"))
+          if l.startswith("dEQP-GLES3.functional.multisample.default_framebuffer.")]
+    expect("the gles3 ms4 table has 16 cases", len(g3) == 16, str(len(g3)))
+    d = record(tmp, "x-gles3-ms4-deqp-aaaaaaaa", "done_lossy", 1, g3[:-1], 15)
+    os.rename(os.path.join(d, "20261124-1000-img2-aaaaaaaa"), os.path.join(d, "20261124-1000-MS4G3-aaaaaaaa"))
+    with open(os.path.join(d, "stage.log"), "w") as f:
+        f.write(verdict("MS4G3", "done_lossy", 1))
+    rc, out, err = run(d)
+    expect("gles3 ms4 record: lossy with a case missing is judged on the gles3 ms4 table",
+           rc == 1 and "lost 1 console line(s) and 1 of its 16" in err and g3[-1] in err, out + err)
 finally:
     shutil.rmtree(tmp)
 
