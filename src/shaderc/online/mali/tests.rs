@@ -1354,12 +1354,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * deqp_colourpair_ck_lane_highpcolour, and so is the pair as a
          * product's operand, deqp_colourpair_rnd_fs_ck_product) */
         (FS, "precision highp float; varying vec4 v; void main(){ gl_FragColor = vec4(0.5, v.y, v.z, v.w); }", MaliError::ColourPair),
-        /* a pair Mesa makes of a discard's lane and a colour lane, y low
-         * (fsload_disc_col.expect.json) */
+        /* a sum with zeros of both signs, no identity at the link by the
+         * source and no shape that tells its order (fsload_zeros.expect.json) */
         (
             FS,
             "precision mediump float; varying vec4 a; \
-             void main(){ if (a.y > 0.5) discard; gl_FragColor = vec4(a.x, 0.5, 0.0, 1.0); }",
+             void main(){ gl_FragColor = vec4(a.zx + vec2(0.0, -0.0), 0.5, 1.0); }",
             MaliError::FsVaryingLoad,
         ),
         /* a computed lane of a form `vec_tree` does not take and 0.0 (a
@@ -2333,16 +2333,13 @@ fn a_matrix_varying_from_one_vector_is_its_four_components_as_mesa_26_2_1() {
 
 /// Shapes whose load or conversions Mesa makes in a form the selection has
 /// no reference for, each refused by name; each reference holds the load:
-/// a discard's compare of y and the colour's x (Mesa's pair with y low,
-/// `V2F32_TO_V2F16 r0, r1^, r0^`), a sum with zeros of both signs (no
-/// identity at the link by the source, nir_search.c:282-285, and no shape
-/// that tells its order), and
+/// a sum with zeros of both signs (no identity at the link by the source,
+/// nir_search.c:282-285, and no shape that tells its order), and
 /// dFdy of a vec2's second lane (Mesa converts that lane alone, `FADD.f32
 /// r0.h0, r1^`).
 #[test]
 fn a_load_or_conversion_with_no_reference_is_refused() {
     let cases = [
-        (td!("fsload_disc_col.frag"), td!("fsload_disc_col.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_zeros.frag"), td!("fsload_zeros.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_deriv2.frag"), td!("fsload_deriv2.expect.json"), MaliError::FsOperandForm, ".v2"),
     ];
@@ -2351,6 +2348,21 @@ fn a_load_or_conversion_with_no_reference_is_refused() {
         assert!(text(r.words[0]).starts_with(&format!("LD_VAR_BUF_IMM.f32.slot0{width}")), "{}", text(r.words[0]));
         assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), want, "{fs}");
     }
+}
+
+/// A pair Mesa makes of a tree's lane read first and a lone colour lane,
+/// its odd lane low (nir_fs.rs `conversion_order`): fsload_disc_col's
+/// discard compares `a.y`, the colour takes `a.x`, and Mesa converts the two
+/// as one `V2F32_TO_V2F16 r0, r1^, r0^` at the load, y low, x the high half
+/// (the shape of deqp_varyload2_rnd46's `vec4(0, c * b, a, 0)`).
+#[test]
+fn a_tree_lane_and_a_colour_lane_pair_odd_low_as_mesa_26_2_1() {
+    check_linked_for(
+        "fsload_disc_col",
+        td!("fsload_disc_col.vert"),
+        td!("fsload_disc_col.frag"),
+        td!("fsload_disc_col.expect.json"),
+    );
 }
 
 /// The colour's own lanes are converted at the colour's store, after

@@ -13909,11 +13909,14 @@ fn packed_whole(f: &Fs<'_>, v: u8) -> bool {
 /// lanes of an aligned pair of one load one conversion at the first one's
 /// place, that lane low (nir_opt_vectorize.c:166-171 and 559;
 /// intloop_ifloop.expect.json's `(v.z, v.w, v.x, 1.0)`: the pair z,w
-/// first, then x). A pair Mesa makes of a tree's lane and a colour lane
-/// (fsload_disc_col: the compare's y, then the colour's x), or with its odd
-/// lane low (swap_yx's `V2F32_TO_V2F16 r0, r1^,
-/// r0^`), or a load whose fp16 trees read lanes of two varyings (each its
-/// own `f2fmp`, at its own place), has no reference here.
+/// first, then x). A pair Mesa makes with its odd lane low is one
+/// conversion, the even lane the high half, when both lanes are lone colour
+/// lanes (deqp_varyload_rnd31) or the odd one is a tree's read first and
+/// the even one a lone colour lane (fsload_disc_col: the compare's y, then
+/// the colour's x; deqp_varyload2_rnd46); any other pair with its odd lane
+/// low (swap_yx's `V2F32_TO_V2F16 r0, r1^, r0^`), or a load whose fp16
+/// trees read lanes of two varyings (each its own `f2fmp`, at its own
+/// place), has no reference here.
 fn conversion_order(
     f: &Fs<'_>,
     pr: &Pairs,
@@ -14124,7 +14127,13 @@ fn conversion_order(
         for g in &mesa[..nm] {
             let (c, Some(d)) = (g.0, g.1) else { continue };
             let lone = |c: u8| conv_form[k][c as usize] == Some(false) && tree[k] & 1 << c == 0;
-            if c & 1 == 1 && d + 1 == c && lone(c) && lone(d) && !halves {
+            /* or its odd lane a tree's, read first, its even lane a lone
+             * colour lane: the same conversion, at the load
+             * (deqp_varyload2_rnd46's `vec4(0, c * b, a, 0)` of `a`, `b`
+             * packed as x, y: `V2F32_TO_V2F16 r0, r1^, r0^`, `b` for the
+             * product, `a` the high half; fsload_disc_col) */
+            let tree_first = |c: u8| conv_form[k][c as usize] == Some(false) && tree[k] & 1 << c != 0;
+            if c & 1 == 1 && d + 1 == c && (lone(c) || tree_first(c)) && lone(d) && !halves {
                 conv_form[k][c as usize] = Some(true);
                 conv_form[k][d as usize] = Some(true);
                 out.swap[k] |= 1 << d;
