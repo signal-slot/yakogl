@@ -33,6 +33,14 @@
 #            i.MX8MP's gl_test has no list option: refused there. Other
 #            rows (glmark2) are unchanged.
 # --pipe     compile with gcc's -pipe (-DEXTRA_CFLAGS=-pipe) on every row
+# MSAA_FBO=1 (environment): every gl_test row also gets -DEXTRA_CONF_FILE=msaa-fbo.conf
+#            (driver/samples/zephyr/gl_test/msaa-fbo.conf: the crate's msaa-fbo
+#            feature, GL_MAX_SAMPLES 4, BOARD-UNVERIFIED). Unset or 0: the
+#            commands are exactly as without the switch. The argument is part
+#            of the row's args hash, so a directory built without it is not
+#            reused with it. The i.MX8MP rows are built for the Verdin i.MX8MP,
+#            which is away: run i.MX8MP images on the Armadillo-X2 (the x2
+#            names of tools/cts/board-stage.sh).
 # --dry-run  print "<LABEL> <sample> <cmake arguments>" per row and build nothing
 #            (needs none of the environment below). For a row whose build
 #            directory exists it adds "<LABEL>: existing <dir>: reuse|other|
@@ -158,6 +166,7 @@ row_args() {
     case "$1" in
     glmark2) SAMPLE=glmark2; ARGS+=("-DGLMARK2_SRC=${GLMARK2_SRC:-<GLMARK2_SRC>}") ;;
     gl_test) SAMPLE=gl_test
+        [ "${MSAA_FBO:-}" != 1 ] || ARGS+=("-DEXTRA_CONF_FILE=msaa-fbo.conf")
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;

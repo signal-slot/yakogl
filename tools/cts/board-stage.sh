@@ -102,6 +102,19 @@
 #                     4 on the PowerVR; unset: y, the gles3 images' default). Named
 #                     last in the build and record directories (...-msaa0,
 #                     ...-n3d1-idiv1-msaa1) and in stage-notes.txt.
+#   MSAA_FBO          1: every image also gets msaa-fbo.conf (the crate's msaa-fbo
+#                     feature, GL_MAX_SAMPLES 4, BOARD-UNVERIFIED) in its
+#                     -DEXTRA_CONF_FILE list: driver/samples/zephyr/gl_test/ or
+#                     deqp/msaa-fbo.conf, added by the image scripts this stage
+#                     calls (am62p-deqp-images.sh, common-images.sh,
+#                     deqp-tree-images.sh via pi4-deqp-images.sh,
+#                     imx8mp-gltest-build.sh, imx8mp-deqp-build.sh). Unset or 0:
+#                     the commands are the ones without it. Refused for the
+#                     stm32mp257f-dk. Named in a "MSAA_FBO=1" line before the
+#                     first command, not in the directory names. The i.MX8MP's
+#                     images run on the Armadillo-X2 (x2) while the Verdin
+#                     i.MX8MP is away. The multisample dEQP filters:
+#                     tools/cts/msaa-gles3-tree.txt.
 #   BOARD_STAGE_DRY_RUN=1  print the commands, the rows and the directories,
 #                     build and run nothing (needs no deps layout or board);
 #                     it also names the directory a killed run's stale
@@ -262,6 +275,13 @@ fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
+
+case "${MSAA_FBO:-}" in
+'' | 0) ;;
+1) [ "$board" != stm32mp257f-dk ] || die "MSAA_FBO=1 is not wired for the stm32mp257f-dk's images"
+   echo "board-stage.sh: MSAA_FBO=1: the image scripts add msaa-fbo.conf to -DEXTRA_CONF_FILE (BOARD-UNVERIFIED)" ;;
+*) die "MSAA_FBO must be 0 or 1, not '$MSAA_FBO'" ;;
+esac
 
 # dry run: name the directory a killed run's stale once-*.bin are looked for,
 # before the layout and the board are read (board_stage_dir's rule is the one
