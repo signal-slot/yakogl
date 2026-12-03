@@ -195,8 +195,9 @@ consumer (record keys, the precompiled table's key list, fixtures) reads
 a key's bits is the subject of the read-only item `survey-keys`; this
 design adds no precompiled rows.
 
-The layout leaves room for RC14's fourth draw buffer: a slot 3 fits at
-[26:30], and the argument above does not use [26:31].
+The 32-bit key has no room for RC14's fourth draw buffer: a slot 3 at
+[26:30] would collide with the tag, and [26:31] must stay zero for this
+argument. The fourth slot lives in the 64-bit multi key of section 2.6.
 
 ### 2.4 Which draws keep their keys
 
@@ -259,9 +260,15 @@ goes through the items above. `const fn` because the GL core's tests
 and the back end compare constants; the bodies need only loops and
 matches.
 
-### 2.6 Four draw buffers: the mixed key past three targets (RC14; design, not built)
+### 2.6 Four draw buffers: the mixed key past three targets (RC14; key built, draw not wired)
 
-Today no mixed key reaches four targets: `SHC_MIXED_MAX_TARGETS` is 3
+State on the integration tip: the 64-bit multi key and its decoder exist
+(`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/target_key.rs:325,347`,
+item `blend-key-multi`, no ABI yet), but no draw uses them. The four-target
+framework (the knob, `PVR_RENDER_MAX_RT` 4, the fourth PBE state, four-output
+EOT, the output-register layout) is described in
+[mrt4-v3d-pvr.md](mrt4-v3d-pvr.md) section 2. Below, "today" is the tip:
+no mixed key reaches four targets: `SHC_MIXED_MAX_TARGETS` is 3
 (`src/target_key.rs:18`) and `shc_blend_key_mixed` returns `None` past it
 (`:118-121`). The 32-bit key has no room for a fourth slot: slot 3 at
 [25:29] would hit the tag, and [26:31] must stay zero for the tag
@@ -339,30 +346,63 @@ bit 63 (its `key >> 26 != 0` test at `:149` already does).
 
 #### 2.6.3 The four-register budget
 
-`register_layout` (`src/pvr/mrt_layout.rs:212`) and section 3's rule
-(`shc_mixed_out_layout`, `src/target_key.rs:90-117`) put a target of two
-or more dwords on an even register and refuse one that ends past register
-3, and registers are never back-filled. Four targets need four registers
-at least, so a four-target list fits **only when every target takes one
-dword**: start `0, 1, 2, 3`, span 4, no hole. (Checked by enumerating
-dword counts 1, 2 and 4 over four targets: `(1, 1, 1, 1)` is the only
-list that fits.) The dword count is `ShcIntRt::dwords`
+A pixel has four 32-bit output registers (`mrt_layout::OUTPUT_REGS`,
+`register_layout`, `src/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
+`register_layout` and section 3's rule (`shc_mixed_out_layout`,
+`src/target_key.rs:90-117`) take a target's dwords in draw-buffer order, put
+one of two or more dwords on an even register, refuse one that ends past
+register 3, and never back-fill. So four RGBA8-class targets (one dword
+each) fit in registers 0-3, and a wider format takes a pair (RGBA16F, RG32,
+RGBA16I/UI) or all four (RGBA32): RGBA16F beside two RGBA8 fits (pair at
+0-1, then 2 and 3), RGBA16F x2 fits, RGBA32F alone fits. Four targets fit
+**only when every target takes one dword**: start `0, 1, 2, 3`, span 4, no
+hole (`(1, 1, 1, 1)` is the only list of four that fits; checked by
+enumerating dword counts 1, 2 and 4). The dword count is `ShcIntRt::dwords`
 (`src/shaderc/mod.rs:253-256`) or 2 for RGBA16F:
 
-| one dword (fits) | two or four dwords (refused, `REFUSE_FOUR_REGISTERS`) |
+| one dword (fits) | two or four dwords (does not fit four targets, `REFUSE_FOUR_REGISTERS`) |
 |---|---|
 | RGBA8 (`0x10`), R16F (`0x18`), R32F (`0x1C`) | RGBA16F (`0x14`, 2) |
 | R8, R16, R32 UI/I | RG32UI/I (2), RGBA16UI/I (2) |
 | RG8, RG16 UI/I | RGBA32UI/I (4) |
 | RGBA8UI/I, RGB10_A2UI | |
 
-Any target of two dwords or more in a four-target mix is refused: it
-adds at least one register to the four. That is the same answer the
-one-layout path and `pvr-budget-note` give; tile buffers would lift it
-(section 7). The back end's refusal order is unchanged
+Over budget is **GL_FRAMEBUFFER_UNSUPPORTED** at
+glCheckFramebufferStatus, not a short draw: `pvr_output_budget_ok`
+(`src/gl/framebuffer.rs`, `gpu-powervr` builds), called from the completeness
+check. It applies only where `backend::draw_targets()` is 4 and the list
+reaches the fourth slot; up to three draw buffers keep the back end's own
+answers. A draw or clear into such a framebuffer is refused as an incomplete
+framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION, no kick). The tests:
+`tests/es3_mrt4_spill_pvr.rs` (over-budget colour sets give
+GL_FRAMEBUFFER_UNSUPPORTED; its pins assert the refusal through
+`assert_refused_over_budget`) and `tests/es3_mrt4_budget_pvr.rs` (the fifteen
+`OVER` rows against `register_layout`). Four attachments of ONE integer
+layout are not held to the budget: `pvr::backend::int_targets_drawn` draws
+them with the later ones stored to tile buffers and loaded back by the
+end-of-tile program (`tests/pvr_int_spill.rs`).
+
+What the budget counts: the code reads the framebuffer's draw-buffer table
+and counts the attachments the draw buffers **write** (a slot is written
+when `i < num_draw_buf`, `draw_buf[i] >= 0` and its attachment is present);
+a slot that writes nothing before a written one, leading ones included,
+takes one register, as the end-of-tile emit's `out_shift` does. Slots after
+the last written one count nothing. That is the tree's fbo-db-default state
+(a fresh framebuffer's table is `COLOR_ATTACHMENT0, NONE, NONE, NONE`); the
+item `budget-db` of plan #368 was still in review when this was written, and
+`tests/es3_mrt4_budget_pvr.rs` does not yet pin a draw-buffer subset of a
+four-attachment framebuffer, so the counting rule above is the code's, not a
+pinned one.
+
+**Spilling is not implemented** for any layout but the one-integer-layout
+case above: the back end's end-of-tile emit stops at the first target past
+register 3 (`eot4_tb2` / `eot4_tb3` are picked by `mrt_layout::layout` but
+the emit does not write every spilled target). The over-budget answer is
+therefore UNSUPPORTED, and tile buffers would lift it (section 7). The
+back end's refusal order for a mixed key is unchanged
 (`src/pvr/target_keys.rs:42-70`): GL_NONE gap, sRGB, the target count
 (this check goes away for four targets), the per-target key, the four
-registers.
+registers. See also `docs/notes/pvr-mrt4-budget.md`.
 
 #### 2.6.4 Consumers that must change
 
