@@ -460,8 +460,15 @@ expect "host rows: the decoder's crate reaches the PERF page row" '^plan  host  
 out=$(plan driver/tools/pvrlab/gl_test.c)
 expect "gl_test: the three images" '^plan  zephyr  imx8mp ' "$out"
 expect "gl_test: its cc arms" '^plan  cc      gl_test.c ' "$out"
+expect "gl_test: the msaa-fbo images" '^plan  zephyr  (am62p|imx8mp|rpi4) gl_test image with msaa-fbo.conf' "$out"
 expect "gl_test: the shader header" '^plan  gen     gl_test_shaders' "$out"
 expect "gl_test: no host suite" '^skip  test    host-test,gpu-powervr$' "$out"
+out=$(plan driver/samples/zephyr/gl_test/msaa-fbo.conf)
+expect "msaa-fbo.conf: the AM62P image" '^plan  zephyr  am62p gl_test image with msaa-fbo.conf' "$out"
+expect "msaa-fbo.conf: the i.MX8MP image" '^plan  zephyr  imx8mp gl_test image with msaa-fbo.conf' "$out"
+expect "msaa-fbo.conf: the Pi 4 image" '^plan  zephyr  rpi4 gl_test image with msaa-fbo.conf' "$out"
+out=$(plan src/gl/framebuffer.rs)
+expect "src/gl: the msaa-fbo images" '^plan  zephyr  (am62p|imx8mp|rpi4) gl_test image with msaa-fbo.conf' "$out"
 out=$(plan "src/gl/draw.rs docs/x.md")
 expect "a shared layer: every row" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*, 0 skipped \(--changed HEAD, scopes: all\)' "$out"
 expect "a shared layer: the path is named" '^      every row: src/gl/draw.rs$' "$out"

@@ -6053,12 +6053,20 @@ if [ "$QUICK" -eq 0 ]; then
     step "zephyr  am62p gl_test image, -Werror on our C files" zephyr_werror_image \
       verdin_am62p/am62p54/a53 gl_test am62p \
       -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
+    # The multisample images (gl_test/msaa-fbo.conf, the msaa-fbo feature):
+    # built only, never run on a board (docs/notes/es3-msaa-renderbuffers.md).
+    needs_pvr_fw_blob
+    step "zephyr  am62p gl_test image with msaa-fbo.conf, -Werror on our C files" zephyr_werror_image \
+      verdin_am62p/am62p54/a53 gl_test am62p-msaa \
+      -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n -DEXTRA_CONF_FILE=msaa-fbo.conf
     needs_pvr_fw_blob
     step "zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror" \
       zephyr_precompiled_only_image
     scope vivante gltest drivers samples
     step "zephyr  imx8mp gl_test image, -Werror on our C files" zephyr_werror_image \
       verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
+    step "zephyr  imx8mp gl_test image with msaa-fbo.conf, -Werror on our C files" zephyr_werror_image \
+      verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp-msaa -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y -DEXTRA_CONF_FILE=msaa-fbo.conf
     # gc_triangle (the three-apex read-back check) for the i.MX8MP and the
     # STM32MP257F-DK, and the DK's gl_test image (its first case runs there).
     step "zephyr  imx8mp gc_triangle image, -Werror on our C files" zephyr_triangle_image \
@@ -6083,6 +6091,8 @@ if [ "$QUICK" -eq 0 ]; then
       stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
     scope v3d gltest drivers samples
     step "zephyr  rpi4 gl_test image, -Werror on our C files" zephyr_werror_image rpi_4b gl_test rpi4
+    step "zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files" zephyr_werror_image \
+      rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
     # The examples (examples/README.md): each one built for the three boards
     # (the NanoPC-T6's triangle is with its Mali images below), its board
     # files the board layer's app.conf and app.overlay.
