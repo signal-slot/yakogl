@@ -32,7 +32,9 @@ use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::*;
+use yakogl::v3d::ffi71::V3dTfu71Job;
 use yakogl::v3d::table71::{self, REFUSAL_PREFIX};
+use yakogl::v3d::table71tex::CopyInfo;
 
 const W: GLsizei = 64;
 
@@ -129,7 +131,9 @@ fn words_of(b: &[u8]) -> [u32; 6] {
     core::array::from_fn(|i| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap()))
 }
 
-fn mip_cube_draw(want_tfu: bool) {
+/// The draw, checked; gives the TFU jobs, the record's layer stride (bytes)
+/// and the one copy the table keeps.
+fn mip_cube_draw() -> (Vec<V3dTfu71Job>, u32, CopyInfo) {
     let g = Gl::new();
     let xml = read("third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml");
     // SAFETY: the context is current.
@@ -167,15 +171,11 @@ fn mip_cube_draw(want_tfu: bool) {
     assert_eq!(unsafe { glGetError() }, GL_NO_ERROR, "{:?}", log_lines());
     assert!(logs_with(REFUSAL_PREFIX).is_empty(), "{:?}", logs_with(REFUSAL_PREFIX));
 
+    // one TFU job per face, each with IOC set
     let jobs = tfu_jobs();
-    if want_tfu {
-        // one TFU job per face, each with IOC set
-        assert_eq!(jobs.len(), 6, "a TFU job per face: {:?}", log_lines());
-        for (i, j) in jobs.iter().enumerate() {
-            assert_ne!(j.ioc, 0, "face {i}: IOC is set");
-        }
-    } else {
-        assert!(jobs.is_empty(), "the table runs no TFU job for a cube: {jobs:?}");
+    assert_eq!(jobs.len(), 6, "a TFU job per face: {:?}", log_lines());
+    for (i, j) in jobs.iter().enumerate() {
+        assert_ne!(j.ioc, 0, "face {i}: IOC is set");
     }
     let copies = table71::texture_copies();
     assert_eq!(copies.len(), 1, "{copies:?}");
@@ -196,20 +196,32 @@ fn mip_cube_draw(want_tfu: bool) {
     assert_eq!(f("Max Level") + 1, 3, "the full level count of 4x4: {tex:x?}");
     assert_ne!(f("Array Stride (64-byte aligned)"), 0, "a cube stride: {tex:x?}");
     assert_eq!(smp[1..], mesa[0].smp[1..], "sampler wraps etc. as Mesa's cube sampler: {smp:x?}");
+    (jobs, f("Array Stride (64-byte aligned)") * 64, copies[0])
 }
 
-/// The state as main has it: `table71tex::generate` serves 2D textures only
-/// (`GlTexBind71::tex2d`), so a cube's chain is the GL core's, no TFU job is
-/// submitted, and the draw's record already carries the full level count,
-/// the cube type and a layer stride.
+/// `glGenerateMipmap` on a cube map: a TFU job per face with IOC set, the
+/// chain kept in the copy the draw samples (one copy), and the draw's record
+/// carrying the full level count, the cube type and a layer stride.
 #[test]
-fn a_mipmapped_cube_draw_today_has_the_cpu_chain_and_the_full_record() {
-    mip_cube_draw(false);
-}
-
-/// What the item asks for: a TFU job per face with IOC set.
-#[test]
-#[ignore = "NEW CAUSE: table71tex::generate is 2D only; glGenerateMipmap on a cube map submits no TFU job (the CPU filters the chain)"]
 fn a_mipmapped_cube_draw_runs_a_tfu_job_per_face() {
-    mip_cube_draw(true);
+    mip_cube_draw();
+}
+
+/// Each face's job reads and writes that face's level 0 in the sampled copy
+/// (IIA = IOA, Mesa's `v3d_layer_offset(base, face)`): the faces lie one
+/// record layer stride apart, and every job is the same but for its address.
+#[test]
+fn each_face_job_makes_the_levels_of_its_own_face() {
+    let (jobs, stride, copy) = mip_cube_draw();
+    assert!(copy.chain && !copy.dead, "the copy holds the TFU's chain: {copy:?}");
+    assert_ne!(stride, 0);
+    let face0 = jobs[0].iia;
+    for (f, j) in jobs.iter().enumerate() {
+        assert_eq!(j.iia, j.ioa, "face {f}: the chain is made in place");
+        assert_eq!(j.iia, face0 + f as u32 * stride, "face {f}: at its layer stride");
+        assert_eq!(V3dTfu71Job { iia: face0, ioa: face0, ..*j }, jobs[0], "face {f}: only the address differs");
+    }
+    // the last face's level 0 lies inside the copy
+    let end = jobs[5].iia - copy.gpu;
+    assert!((end as usize) < copy.bytes, "face 5 at {end:#x} of {:#x} bytes", copy.bytes);
 }
