@@ -176,6 +176,23 @@ Order: **K4 (7) → K5 (66) → K6 highp (12) → K7 highp (6) → K6 lowp/mediu
   `fmares_k6_const_highp_mat4_vec4` and `fmaloc_fma_constmat_vec` are
   byte-equal. The lowp/mediump `const` products stay refused (K6 m).
 
+- **K6c highp**: `is_attr_mat_term` (the column an attribute's or a local
+  copy's, the scale a uniform matrix's lane) and, in `vs_fadd`, Mesa's
+  `fadd(fadd(a, b), c)` reassociation over a two-column product
+  (`nir_opt_algebraic.py:4358`), which `k6_dyn_highp_mat2_mat2`'s
+  `res[0][1] + res[1][1]` needs. Byte-equal: `fmares_k6_dyn_highp_{mat2_mat2,
+  mat3_mat3}`, `fmares_k6_mulassign_highp_mat4`, `fmaloc_fma_attrmat_unimat`,
+  `constprod_fma_mulassign_vs`.
+- **K6b highp is not landed.** With the arm, `constprod_fma_matmul_dynamic_vs`
+  and `fmaloc_fma_attrmat_vec` (highp mat3 * attribute vec3) compile to 23
+  words where Mesa has 26: the references were drawn with `a_coords` on the
+  location of the matrix's second column (Mesa loads locations 2, 3 and 1
+  and never 4; `res.x` is `FMA r3, r0, (r8 + r1), r4 * r2`, the product of a
+  matrix whose column 1 is the vector). `compile_pair` builds the pair with
+  each attribute on its own locations, so the words cannot be equal; the
+  term stays refused until the references are redrawn with the locations
+  dEQP binds (or `mali_ref` applies `gl_ref.py`'s bindings).
+
 ## 6. What this note does not know
 
 - The next refusal of each random K5 case and of the invariance cases after

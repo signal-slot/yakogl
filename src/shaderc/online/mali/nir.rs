@@ -3155,14 +3155,31 @@ fn vs_fadd(vs: &mut Nir<'_>, m: &Module<'_>, srcs: &[ir::Src; 3], x: Val, y: Val
         Some((Alu::Fadd, [p, q, _])) if !matches!(p, Val::Const(_)) && !matches!(q, Val::Const(_)) => Some((p, q, c)),
         _ => None,
     });
-    match sum {
-        Some((p, q, c)) => {
-            let (a, b) = if !vs_is_fmul(vs, q) && vs_is_fmul(vs, p) { (q, p) } else { (p, q) };
-            let s = vs.alu(Alu::Fadd, a, c, Val::Undef)?;
-            vs.alu(Alu::Fadd, s, b, Val::Undef)
-        }
-        None => vs.alu(Alu::Fadd, x, y, Val::Undef),
+    if let Some((p, q, c)) = sum {
+        let (a, b) = if !vs_is_fmul(vs, q) && vs_is_fmul(vs, p) { (q, p) } else { (p, q) };
+        let s = vs.alu(Alu::Fadd, a, c, Val::Undef)?;
+        return vs.alu(Alu::Fadd, s, b, Val::Undef);
     }
+    /* "Try to reassociate fadd to make more adds have a fmul source"
+     * (nir_opt_algebraic.py:4358-4359): `fadd(fadd(a, b), c)`, the inner
+     * sum of two products read once and `c` no product, is `fadd(a,
+     * fadd(b, c))`, which the late fusion makes `ffma(a, ffma(b, c))`. The
+     * inner sum is a two-column matrix product's lane, `ffma(c0, x,
+     * fmul(c1, y))` ([`vs_two_terms`]); deqp_fmares_k6_dyn_highp_mat2_mat2's
+     * `res[0][1] + res[1][1]`: `FMA.f32 r3, r5^, u5.w1, r3^` over the second
+     * lane's sum, then `FMA.f32 r1, r1^, u6.w0, r3^` */
+    for (k, sum, c) in [(0, x, y), (1, y, x)] {
+        let Some([c0, t0, c1, t1]) = vs_two_terms(vs, sum) else { continue };
+        if !once(k) || matches!(c, Val::Const(_) | Val::Undef) || vs_is_fmul(vs, c) {
+            continue;
+        }
+        if [c0, t0, c1, t1].iter().any(|v| !matches!(v, Val::Lane(..))) {
+            continue;
+        }
+        let inner = vs.alu(Alu::Ffma, c0, t0, c)?;
+        return vs.alu(Alu::Ffma, c1, t1, inner);
+    }
+    vs.alu(Alu::Fadd, x, y, Val::Undef)
 }
 
 /// Each source of an IR operation of `width` lanes that NIR's rules on one
@@ -3268,6 +3285,20 @@ pub(super) fn is_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
 fn is_const_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     let col = matches!(m.def(srcs[0].val), Some(IrOp::LoadLocal { .. }))
         && matches!(m.def(srcs[1].val), Some(IrOp::LoadInput { .. }));
+    let splat = srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
+    let acc = matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _)));
+    col && splat && acc
+}
+
+/// A front-end `ffma` is a term of an attribute matrix's product with a
+/// uniform matrix (K6c of docs/notes/mali-fmares-lowering.md): the column
+/// an attribute load (or a local's, `res = a_mat; res *= u`), the scale a
+/// splat lane of a uniform, the addend the product's earlier terms. With an
+/// attribute's lane for the scale (K6b) the term stays refused: its
+/// references were drawn with the vector on a location of the matrix.
+fn is_attr_mat_term(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+    let col = matches!(m.def(srcs[0].val), Some(IrOp::LoadInput { .. } | IrOp::LoadLocal { .. }))
+        && matches!(m.def(srcs[1].val), Some(IrOp::LoadUniform { .. }));
     let splat = srcs[1].swizzle.iter().all(|&s| s == srcs[1].swizzle[0]);
     let acc = matches!(m.def(srcs[2].val), Some(IrOp::Alu(AluOp::Fmul | AluOp::Ffma, _)));
     col && splat && acc
@@ -10331,6 +10362,22 @@ fn walk<'s>(
                             } else {
                                 vs.alu(Alu::Fmul, x(0), x(1), Val::Undef)?
                             }
+                        }
+                        /* K6c, highp: an attribute matrix's column times a
+                         * uniform matrix's lane ([`is_attr_mat_term`]): each
+                         * lane's `FMA.f32` chain, the uniform's words in the
+                         * FAU (deqp_fmares_k6_dyn_highp_mat3_mat3,
+                         * k6_mulassign_highp_mat4) */
+                        AluOp::Ffma
+                            if !medium && is_attr_mat_term(m, &s) && (x(0) == Val::Undef || x(2) == Val::Undef) =>
+                        {
+                            Val::Undef
+                        }
+                        AluOp::Ffma
+                            if !medium && is_attr_mat_term(m, &s) && (0..3).all(|i| matches!(x(i), Val::Lane(..))) =>
+                        {
+                            vs.note(Prod::MatProduct);
+                            vs.alu(Alu::Ffma, x(0), x(1), x(2))?
                         }
                         /* of three constants, the fold of a built-in on
                          * constants ([`Nir::alu`]'s unfused `a * b + c`):
