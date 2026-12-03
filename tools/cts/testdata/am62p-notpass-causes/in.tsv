@@ -1,4 +1,6 @@
 # synthetic not-pass TSV for am62p-notpass-causes-selftest.sh
+# rows 0-10: build b25997e4, run 2026-11-22
+# rows 11-21: build 78a736df, run 2026-12-02
 Fail	dEQP-GLES3.functional.texture.specification.basic_teximage2d.r8ui_cube	Compile failed at sglrGLContext.cpp:863
 Fail	dEQP-GLES3.functional.texture.specification.basic_teximage2d.rgba32f_cube	Image comparison failed
 Fail	dEQP-GLES3.functional.texture.specification.texstorage2d.format.rgba8_cube	Image comparison failed
@@ -19,3 +21,6 @@ Fail	dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_po
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.highp_vertex.vec3	Image comparison failed
 QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mat4_highp_vertex	Low-quality result
 Fail	dEQP-GLES3.functional.shaders.fragdepth.write.fragment.in_if	Image comparison failed
+Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.interp_storage	Image comparison failed
+Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.storage_precision	Image comparison failed
+Fail	dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color_rgb10_a2	mismatch

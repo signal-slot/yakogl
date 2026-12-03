@@ -16,6 +16,7 @@ A cause whose status is 'open' is one the document names but does not explain
 (cause unknown, or no host verdict yet); the line is attributed to that
 documented row, not explained.
 """
+import os
 import re
 import sys
 
@@ -105,7 +106,7 @@ RULES = [
     ("S-D", {F}, r"^uniform_api\.random\.83$", None, "known",
      "backend-caps.md 11.7", "vertex shader did not fit the shader image (fixed a0ee07e3)"),
     ("S-E", {F}, r"^shaders\.qualification_order\.variables\.valid", None, "known",
-     "docs/notes/pvr-centroid-scalar.md", "centroid scalar varyings: a repeated output write over the constant registers"),
+     "docs/notes/pvr-centroid-scalar.md", "vertex shader adjacent constant outputs: a repeated output write over the constant registers (fixed by pvr-vs-const-uvsw)"),
     ("S-F", {NS}, r"^(?:state_query\.indexed\.|negative_api\.fragment\..*i$|draw_buffers_indexed\.)", None, "known",
      "backend-caps.md 11.9", "GL_EXT_draw_buffers_indexed (and advanced blend) not claimed; not ES 3.0"),
 
@@ -183,6 +184,45 @@ RULES = [
      "backend-caps.md 4 (EXT_color_buffer_float)", "float renderbuffer targets"),
 ]
 
+# Optional 'fixed by <commit>' per cause: the commit on origin/main that fixes it,
+# or '' when it is not on origin/main yet. When a build named in the TSV header is
+# not an ancestor of the commit, the cause prints 'fixed after <build>'.
+FIXED_BY = {
+    "S-E": "9273b2dc1",           # pvr-vs-const-uvsw
+    "T-ETC2-SRGBA": "",           # pvr-etc2-srgb-alpha: not on origin/main yet
+    "S-C": "97289c5a3",           # pvr-rgb10a2-rt (RGB10_A2 renderbuffer sizes)
+}
+
+
+def tsv_builds(path):
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            if not raw.startswith("#"):
+                continue
+            m = re.match(r"# rows [^:]*: build ([0-9a-f]{7,40})\b", raw)
+            if m and m.group(1) not in out:
+                out.append(m.group(1))
+    return out
+
+
+def fixed_after(build, commit):
+    """True: the fix commit is newer than build (build is a proper ancestor of it); False: it is not; None: unknown."""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        r = subprocess.run(["git", "-C", here, "merge-base", "--is-ancestor", build, commit],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    if r.returncode == 0:
+        same = subprocess.run(["git", "-C", here, "rev-parse", build + "^{commit}", commit + "^{commit}"],
+                              capture_output=True, text=True).stdout.split()
+        return not (len(same) == 2 and same[0] == same[1])
+    if r.returncode == 1:
+        return False
+    return None
+
 
 def compile_rules():
     out = []
@@ -236,6 +276,7 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     lines = read_tsv(args[0])
+    builds = tsv_builds(args[0])
     by_cause, unattr = attribute(lines)
     meta = {}
     for cid, st, nre, mre, state, ref, text in compile_rules():
@@ -245,6 +286,14 @@ def main(argv):
     for cid in order:
         state, ref, text = meta[cid]
         print("%s\t%d\t%s\t%s\t%s" % (cid, len(by_cause[cid]), state, ref, text))
+        commit = FIXED_BY.get(cid)
+        if commit:
+            for b in builds:
+                fa = fixed_after(b, commit)
+                if fa is True:
+                    print("\tfixed by %s: fixed after %s" % (commit, b))
+                elif fa is None:
+                    print("\tfixed by %s: build %s not compared (no git, or unknown commit)" % (commit, b))
         if listing:
             for o, c in by_cause[cid]:
                 print("\t%s\t%s" % (o, c))
