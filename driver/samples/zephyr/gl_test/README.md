@@ -186,6 +186,17 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   image print `gl_test: FAIL: CONFIG_GL_TEST_MP2_CASES is not a list of
   cases: <value>` and run nothing. Empty: as before.
 
+- `GL_TEST_MP2_LANE_Z_AB` (off by default): the lane-z A/B of plan #426.
+  The selected cases (`GL_TEST_MP2_CASES`, for example `"189"`) run three
+  times on one context under the library's test knob
+  `gc_debug_set_lane_z_literals` (`src/vivante/knobs_lane_z.rs`): every float
+  literal an f20 immediate (arm 1), in the constant file (arm 2), then the
+  ST profile's placement (arm 0, last, so the tally, the last `gl_test: all:`
+  line and the record are the image's own). Each arm starts with
+  `gl_test: lane-z arm <mode> <name>: ...` and ends with
+  `gl_test: lane-z arm <mode> <name>: rc <rc>`; then
+  `gl_test: lane-z A/B: immediate rc R1, constant-file rc R2, profile rc R0`.
+
 A one-case run (`GL_TEST_MP2_CASE` other than 7, a `SET_HEAD` of one case,
 or a one-number `GL_TEST_MP2_CASES`) has no set tally of its own, so the
 image prints the runner's line for it, the same fields as its `all_line`:

@@ -42,6 +42,12 @@
  * case alone, more are walked on one context; it overrides the SET_HEAD.
  * A one-case run prints the "gl_test: all: N of 1" tally itself.
  *
+ * CONFIG_GL_TEST_MP2_LANE_Z_AB (off by default) runs what is selected three
+ * times, under each lane-z literal placement of the test knob
+ * gc_debug_set_lane_z_literals (immediate, constant file, then the
+ * profile's, whose result the tally and the record carry); gl_test.c,
+ * "LANE-Z A/B".
+ *
  * The console has every case's "gl_test: case N <name>: PASS/FAIL" line and
  * "gl_test: all:"; the record (yk-record on USART2) is kind CASE, as the
  * i.MX8MP's SNVS record: one case w1 = case << 16 | first bad check << 8 |
@@ -74,6 +80,7 @@ unsigned gl_test_set_cases(const int **cases);
 void gl_test_shc_stats(unsigned *hits, unsigned *runs);
 
 extern const char *gl_test_skip;
+extern unsigned int gl_test_lane_z_ab;
 extern unsigned int gl_test_passed, gl_test_total, gl_test_skipped;
 extern int gl_test_first_fail, gl_test_second_fail, gl_test_first_skip;
 extern volatile int gl_test_check_no, gl_test_first_bad_check;
@@ -171,6 +178,10 @@ static int run(void)
 	}
 	one = gl_case != 7;
 	gl_test_skip = CONFIG_GL_TEST_MP2_SKIP;
+#ifdef CONFIG_GL_TEST_MP2_LANE_Z_AB
+	/* the lane-z A/B: every case under each literal placement (gl_test.c) */
+	gl_test_lane_z_ab = 1;
+#endif
 
 #ifdef CONFIG_GL_TEST_MP2_SET_HEAD
 	{

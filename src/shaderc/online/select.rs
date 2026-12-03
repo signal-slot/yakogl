@@ -5240,6 +5240,15 @@ impl SelectOptions {
     /// The options of the part this library is built for
     /// (`vivante::profile::ACTIVE`).
     pub const BUILT: SelectOptions = SelectOptions { f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS };
+
+    /// The options a compile takes now: [`Self::BUILT`], unless a test has
+    /// set the lane-z literal knob (`vivante::knobs_lane_z`,
+    /// `gc_debug_set_lane_z_literals`, `test-knobs` builds and host tests
+    /// only), which forces the float literals into f20 immediates or the
+    /// constant file. Without the knob it is [`Self::BUILT`].
+    pub fn now() -> SelectOptions {
+        SelectOptions { f20_literals: crate::vivante::knobs_lane_z::f20_literals() }
+    }
 }
 
 pub fn select<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
@@ -5263,7 +5272,7 @@ pub fn select_keyed<'a>(
 /// allocator's live ranges round a back edge), on shapes short enough that
 /// [`select`] would expand them.
 pub fn select_rolled<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
-    select_from(m, arena, false, &[], SelectOptions::BUILT)
+    select_from(m, arena, false, &[], SelectOptions::now())
 }
 
 /// The longest constant `for` loop selection expands into its passes: Mesa
@@ -5329,7 +5338,7 @@ pub fn select_blocks<'a>(
     front_flipped: bool,
     members: &[(u16, u16)],
 ) -> Result<Selected<'a>, SelectError> {
-    select_with(m, arena, front_flipped, members, SelectOptions::BUILT)
+    select_with(m, arena, front_flipped, members, SelectOptions::now())
 }
 
 /// [`select_blocks`] with the core's [`SelectOptions`] given by the caller

@@ -757,7 +757,8 @@ config YAKOGL_TEST_KNOBS
 	  The crate's `test-knobs` feature: the switches and probes an
 	  on-silicon suite sets to run an experiment's arms -- today the
 	  GC7000's gc_debug_set_msaa and its scratch probes,
-	  gc_debug_set_flip_experiment and gc_debug_set_narrow_la, and the
+	  gc_debug_set_flip_experiment, gc_debug_set_narrow_la and
+	  gc_debug_set_lane_z_literals (the STM32MP257F's lane-z A/B), and the
 	  PowerVR's pvr_debug_set_split_zs, pvr_debug_set_narrow_la and its
 	  bring-up backend options (pvr_backend.h's TEST KNOB ones). Without
 	  it none of the entry points is in the library, a test-knob option
