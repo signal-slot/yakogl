@@ -466,3 +466,35 @@ should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
   r4^.h0`); the operand pair `(v_mat2[0][0], v_mat2[1][0])` of that vector
   sum still stops at `vectorise`'s two-lanes-of-one-load refusal. `STEPS`
   keeps it under FC-R4a.
+- **FC-R4b**: landed for the `mat3` beside a `float` or a `vec3` (four of
+  its seven references), in `nir_fs.rs` only:
+  1. `Fs::pair_lane`: a `vec3` operation of the colour's own product chain
+     on a matrix varying's column has no fourth lane (the front end makes
+     it four wide, the last undefined), so x and y are one pair operation
+     and z its own;
+  2. `select` orders such operations of one key by IR instruction
+     (`Pairs::org`, `column_origin`), each instruction's pair then its lane,
+     as `nir_lower_alu_width` leaves them (`mat3_vec3_mul_mp`);
+  3. `scalar_pair` takes a dot product's chain of three lanes
+     (`dot_chain`: two `ffma`s of one instruction are no vector lanes), so
+     `vec3 * mat3` is three chains of one lane each;
+  4. `conversion_order`: a slot with matrix lanes is converted at its
+     load, not at each variable's first reader (`vec3_mat3_mul_mp`'s third
+     slot);
+  5. `divided_pair` takes the factored sum of the columns by a divisor's
+     reciprocal (`mat3_float_div_lp`).
+
+  Byte-equal: `mat3_float_div_lp`, `mat3_vec3_mul_mp`, `vec3_mat3_mul_mp`
+  (and `mat3_float_mul_mp` since FC-R4a);
+  `deqp_constres_sf_div_dynamic_mediump_mat3`.
+  **Left refused, same text: `mat3_mat3_mul_mp`, `mat3_mat3_mul_lp`,
+  `mat3_mulassign_mp`.** With rule 1 widened to their chains they compile
+  to 36 words against Mesa's 32: Mesa fuses the sum of the three columns
+  into the chains (each later column's first product is an `FMA.v2f16`
+  whose addend is the sum so far: `FMA.v2f16 r6, r5, u2.w0.h11, r6^`), and
+  the walk keeps three chains and two `FADD.v2f16`. That needs the
+  reassociation of a sum of `ffma` chains in the walk (`Fs::reassoc_last`'s
+  rule over a whole chain), not a colour arm; rule 1 is limited to the
+  colour's own chain so they stay refused. The `mat4` control
+  `vec4_mat4_mul_mp` has the same fusion over two dot products of four
+  lanes (`dot_chain` takes three lanes only) and stays refused too.
