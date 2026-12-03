@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# a gate whose plan names no row: the checker cannot tell anything (exit 2)
+scope tools

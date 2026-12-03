@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the pairs the checker names on the forms tree
+unreached: [row scopes: tools] tools   forms reads docs/brace-a.txt [path scopes: docs]
+unreached: [row scopes: tools] tools   forms reads docs/brace-b.txt [path scopes: docs]
+unreached: [row scopes: tools] tools   forms reads docs/globbed/*.txt [path scopes: docs] (1 file(s) unreached, e.g. docs/globbed/x.txt)
+unreached: [row scopes: tools] tools   forms reads docs/own.txt [path scopes: docs]
+unreached: [row scopes: tools] tools   forms reads docs/relative.txt [path scopes: docs]
+unreached: [row scopes: tools] tools   forms reads docs/testdata/ [path scopes: docs] (1 file(s) unreached, e.g. docs/testdata/d.txt)
+unreached: [row scopes: tools] tools   own function reads docs/own.txt [path scopes: docs]

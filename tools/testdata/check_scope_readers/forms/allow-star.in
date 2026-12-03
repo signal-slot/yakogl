@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# one line with `*` on both sides covers every pair of the forms tree
+tools   * reads docs/* -- a resolver

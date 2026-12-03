@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Each way a script names what it reads, and the ways it names a path without
+# reading it: docs/comment.txt is named in this comment.
+here=$(cd "$(dirname "$0")" && pwd)
+cat "$here/../docs/relative.txt"
+cat docs/{brace-a,brace-b}.txt
+cat docs/globbed/*.txt
+ls docs/testdata
+ls docs/notes
+cat tools/data/ok.txt
+echo "docs/message.txt is named in a message"
+python3 -I tools/read.py docs/own.txt # docs/trailing.txt in a trailing comment

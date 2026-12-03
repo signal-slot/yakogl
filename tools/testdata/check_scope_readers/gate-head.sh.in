@@ -1,0 +1,26 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A stand-in for tools/check.sh in the fixture trees of
+# tools/check_scope_readers_selftest.py. The scope map is tools/scopes, one
+# `<glob> <scope>...` per line, the first match wins, `all` when none does
+# (what --scope-of prints); the case's rows follow this head.
+cd "$(dirname "$0")/.." || exit 2
+path_scopes() {
+  local g s
+  while read -r g s; do
+    # shellcheck disable=SC2254  # $g is a pattern on purpose
+    case "$1" in $g) echo "$s"; return ;; esac
+  done < tools/scopes
+  echo all
+}
+if [ "${1-}" = --scope-of ]; then
+  shift
+  for p in "$@"; do echo "$p $(path_scopes "$p")"; done
+  exit 0
+fi
+scope() { :; }
+tests_row() { :; }
+step() { :; }
+selftest_row() { bash "$1"; }

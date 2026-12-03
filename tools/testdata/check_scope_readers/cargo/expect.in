@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the pairs the checker names on the cargo tree
+unreached: [row scopes: pvr tests] test    host-test,gpu-powervr reads docs/notes.txt [path scopes: docs]
+unreached: [row scopes: pvr] test    t_one alone reads docs/notes.txt [path scopes: docs]

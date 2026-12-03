@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A whole-suite test row (every target), a row of one target, and a clippy
+# row (it compiles the targets but runs none of them).
+cargo_test() {
+  cargo test "$@"
+}
+one_test() {
+  cargo test --features host-test,gpu-powervr --test "$1"
+}
+scope pvr tests
+step "test    host-test,gpu-powervr" cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr
+scope pvr
+tests_row t_one
+step "test    t_one alone" one_test t_one
+scope pvr
+step "clippy  host-test,gpu-powervr" cargo clippy --features host-test,gpu-powervr --all-targets

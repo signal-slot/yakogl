@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The row of c35b3702's gate that read the two documents: the loop over
+# tools/check_selftests.py gave the self-test a row of its own under the
+# tools scope (tools/check.sh at c35b3702, about line 4373).
+scope tools
+step "tools   tools/cts/check-gles3-failures-doc-selftest.sh" selftest_row "tools/cts/check-gles3-failures-doc-selftest.sh"

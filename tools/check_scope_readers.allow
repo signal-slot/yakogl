@@ -1,0 +1,491 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The rows of tools/check.sh that read a tracked path their scope does not
+# reach, known on the day tools/check_scope_readers.py was added, with the
+# work item that removes each. One line per pair or group of pairs:
+#
+#   <row label> reads <path> -- <resolver>
+#
+# `*` in the label or the path matches any text. `test    host-test,*` stands
+# for the whole-suite test rows of the feature sets (tools/check.sh CONFIGS,
+# and the V3D and Mali "every tests/ target" rows): a test target they all run
+# reads the path. The checker prints every pair each line covers.
+#
+# Resolvers (items of plan #425 and their issues):
+#   gles3doc-selftest-fixtures  the gles3 failures-doc self-test on fixtures
+#   am62p-tsv-scope (#23219)    the AM62P not-pass TSV and es3-cts-failures.md
+#                               reach the rows that read them
+#   reader-e                    the corpus tests stop pinning the live count
+#                               of tools/shaders and the like
+#   scope-readers-fix           every other pair: a scope-map entry, a `scope`
+#                               word, or a fixture in place of the live file
+#
+# This list only shrinks. A line that covers no pair is stale and fails the
+# checker: delete it in the change that fixes its reader. Do not add a line
+# for a new reader; give the row the path's scope instead.
+cc      boot_stage2.h layout pins reads driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h -- scope-readers-fix
+gen     driver/src/pvr_usc_*_blob.h == tools/pco_shc/usc_blobs.txt reads README.md -- scope-readers-fix
+gen     driver/src/pvr_usc_*_blob.h == tools/pco_shc/usc_blobs.txt reads tools/pco_shc/* -- scope-readers-fix
+gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders reads driver/tools/pvrlab/* -- scope-readers-fix
+gen     src/mali/genxml == tools/mali/gen_pack_rs.py on third_party v10.xml reads tools/mali/* -- scope-readers-fix
+gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds reads README.md -- scope-readers-fix
+run     mali corpus_diff self-test (four committed programs, no Mesa) reads tools/mali/* -- scope-readers-fix
+run     mali route.sh measure on tools/mali/testdata (one row per pair) reads tools/mali/testdata/ -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads driver/boards/toradex/verdin_imx8mp/verdin_imx8mp_mimx8ml8_a53.dts -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads driver/samples/zephyr/glmark2/boards/rpi_4b.conf -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads driver/samples/zephyr/glmark2/boards/verdin_imx8mp_mimx8ml8_a53.overlay -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads tools/hostharness/glmark2/* -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS-mali-allscenes.md -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS-v3d.md -- scope-readers-fix
+test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS.md -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads driver/boards/toradex/verdin_imx8mp/verdin_imx8mp_mimx8ml8_a53.dts -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads driver/samples/zephyr/glmark2/boards/rpi_4b.conf -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads driver/samples/zephyr/glmark2/boards/verdin_imx8mp_mimx8ml8_a53.overlay -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads tools/* -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads tools/hostharness/glmark2/* -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS-mali-allscenes.md -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS-v3d.md -- scope-readers-fix
+test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs) reads tools/hostharness/glmark2/FINDINGS.md -- scope-readers-fix
+test    host-test,* reads docs/es3/gc-formats.md -- scope-readers-fix
+test    host-test,* reads docs/notes/pre-study-rpi5.md -- scope-readers-fix
+test    host-test,* reads driver/boards/toradex/verdin_am62p/Kconfig.verdin_am62p -- scope-readers-fix
+test    host-test,* reads driver/boards/toradex/verdin_am62p/verdin_am62p_am62p54_a53.dts -- scope-readers-fix
+test    host-test,* reads driver/boards/toradex/verdin_am62p/verdin_am62p_am62p54_a53_defconfig -- scope-readers-fix
+test    host-test,* reads driver/boards/toradex/verdin_am62p/verdin_am62p_am62p54_a53_direct_defconfig -- scope-readers-fix
+test    host-test,* reads driver/boards/toradex/verdin_imx8mp/Kconfig.verdin_imx8mp -- scope-readers-fix
+test    host-test,* reads driver/docs/rpi5-v3d71-facts.md -- scope-readers-fix
+test    host-test,* reads driver/dts/arm64/ti/ti_am62p54_a53.dtsi -- scope-readers-fix
+test    host-test,* reads driver/rust/Cargo.toml -- scope-readers-fix
+test    host-test,* reads driver/rust/src/gpu/pvr/render.rs -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/common/sample.cmake -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/CMakeLists.txt -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/Kconfig -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/boards/rpi_5.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/boards/rpi_5.overlay -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/boards/verdin_am62p_am62p54_a53.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/prj.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/src/v3d71_board.c -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/src/v3d_board.c -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/deqp/texture-2048.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/boards/rpi_5.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/boards/rpi_5.overlay -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/boards/verdin_am62p_am62p54_a53.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/prj.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/prj_sweep.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/src/main_rpi4.c -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/gl_test/src/main_rpi5.c -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/CMakeLists.txt -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/boards/rpi_4b.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/boards/rpi_5.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/boards/rpi_5.overlay -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/boards/verdin_am62p_am62p54_a53.conf -- scope-readers-fix
+test    host-test,* reads driver/samples/zephyr/glmark2/prj.conf -- scope-readers-fix
+test    host-test,* reads driver/soc/ti/k3/am62px/Kconfig.soc -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/generated/v3d_packet_v42_pack.h -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/generated/v3d_packet_v71_pack.h -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/v3d_frame71_tri.c -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/v3d_hw.c -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/v3d_regs.h -- scope-readers-fix
+test    host-test,* reads driver/src/v3d/v3d_tex71.h -- scope-readers-fix
+test    host-test,* reads driver/src/vivante/hw/ -- scope-readers-fix
+test    host-test,* reads driver/src/vivante/hw/common_3d.xml.h -- scope-readers-fix
+test    host-test,* reads driver/src/vivante/hw/state_3d.xml.h -- scope-readers-fix
+test    host-test,* reads driver/tools/pvrlab/gl_test.c -- scope-readers-fix
+test    host-test,* reads driver/tools/pvrlab/runner/src/lib.rs -- scope-readers-fix
+test    host-test,* reads driver/zephyr/CMakeLists.txt -- scope-readers-fix
+test    host-test,* reads driver/zephyr/Kconfig -- scope-readers-fix
+test    host-test,* reads driver/zephyr/lib/board/CMakeLists.txt -- scope-readers-fix
+test    host-test,* reads driver/zephyr/lib/board/Kconfig -- scope-readers-fix
+test    host-test,* reads driver/zephyr/lib/board/am62p/board_am62p.c -- scope-readers-fix
+test    host-test,* reads driver/zephyr/lib/board/common/board.c -- scope-readers-fix
+test    host-test,* reads driver/zephyr/lib/board/common/sample_glue.c -- scope-readers-fix
+test    host-test,* reads examples/femtovg/prj.conf -- scope-readers-fix
+test    host-test,* reads examples/slint/prj.conf -- scope-readers-fix
+test    host-test,* reads examples/triangle-rust/prj.conf -- scope-readers-fix
+test    host-test,* reads examples/triangle/prj.conf -- scope-readers-fix
+test    host-test,* reads src/shaderc/online/v3d/select.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/admit71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/attr71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/backend.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/backend71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/backend71tex.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/backend_tests.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/clearplan71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/draw71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/ds_plane.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/ffi.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/ffi71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/fill71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/format71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/frame71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/glue71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/ident71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/limits71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/mip71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/prim71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/record71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/rt71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/sampler71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/state.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texfill71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texglue71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texstate71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texture.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texture71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/texuni71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/tfuplan71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/uniform71.rs -- scope-readers-fix
+test    host-test,* reads src/v3d/zskeep71.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/depth_format.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/layout.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/pe_overwrite.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/pe_zs.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/regs.rs -- scope-readers-fix
+test    host-test,* reads src/vivante/rs_clear.rs -- scope-readers-fix
+test    host-test,* reads tests/fixtures/deqp_random_dead_cube/ -- scope-readers-fix
+test    host-test,* reads tests/gc_depth_format.rs -- scope-readers-fix
+test    host-test,* reads tests/gc_pe_overwrite.rs -- scope-readers-fix
+test    host-test,* reads tests/gc_pe_zs.rs -- scope-readers-fix
+test    host-test,* reads tests/gc_rs_clear.rs -- scope-readers-fix
+test    host-test,* reads tests/gc_unorm24_exhaustive.rs -- scope-readers-fix
+test    host-test,* reads tests/mali_libm_fold.rs -- scope-readers-fix
+test    host-test,* reads tests/reference/vivante_blobs_st.rs -- scope-readers-fix
+test    host-test,* reads tests/v3d_ds_plane.rs -- scope-readers-fix
+test    host-test,* reads tools/* -- scope-readers-fix
+test    host-test,* reads tools/board.sh -- scope-readers-fix
+test    host-test,* reads tools/cts/deqp-uart-tally.py -- scope-readers-fix
+test    host-test,* reads tools/cts/gles2-mustpass.txt -- scope-readers-fix
+test    host-test,* reads tools/cts/gles3-mustpass.txt -- scope-readers-fix
+test    host-test,* reads tools/cts/pi4-full-tree.txt -- scope-readers-fix
+test    host-test,* reads tools/cts/pi5-full-tree.txt -- scope-readers-fix
+test    host-test,* reads tools/cts/pi5-gltest-verdicts.sh -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k20.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k21.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k22.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k23.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k24.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k26.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k28.vert -- scope-readers-fix
+test    host-test,* reads tools/cts/testdata/ladder/n4_k30.vert -- scope-readers-fix
+test    host-test,* reads tools/gen_offarm.py -- scope-readers-fix
+test    host-test,* reads tools/hostharness/glmark2/mali/CMakeLists.txt -- scope-readers-fix
+test    host-test,* reads tools/mali/testdata/ -- scope-readers-fix
+test    host-test,* reads tools/release/redaction-scan.py -- scope-readers-fix
+test    host-test,* reads tools/shaders/ -- reader-e
+test    host-test,* reads tools/shaders/es100/affectand.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/anyall.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/branchlane.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/branchquad.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/contloops.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/databreak.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/deadloop.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/deriv.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/dynvec4.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/fragcoord.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/hdrcolor.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/idiv.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/ifloop.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/ifoutput.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/ifoutput2.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/immneg.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/immneg.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/intlit.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/ioswap.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/loopcarry.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/matattr2.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/matattr3.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/matattr4.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/matvary.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/matvary.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/mvstruct.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/transc.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/uniidx_d.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/uniidx_j.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/varyings15.frag -- reader-e
+test    host-test,* reads tools/shaders/es100/varyings15.vert -- reader-e
+test    host-test,* reads tools/shaders/es100/vtransc.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/divloop.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/divnest.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/idxtex.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/idxtex.vert -- reader-e
+test    host-test,* reads tools/shaders/es300/ishr.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/texfetch.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/texoffset.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/uniloop.frag -- reader-e
+test    host-test,* reads tools/shaders/es300/uops.frag -- reader-e
+test    host-test,* reads tools/shaders/femtovg/fill_color.nodiscard.frag -- reader-e
+test    host-test,* reads tools/shaders/gl_test_es100/color_uv.frag -- reader-e
+test    host-test,* reads tools/shaders/gl_test_es100/color_uv.vert -- reader-e
+test    host-test,* reads tools/shaders/gltest/blendonce_fs.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/es3trunc_fs.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/es3trunc_vsc.vert -- reader-e
+test    host-test,* reads tools/shaders/gltest/fsat_fs_ctrl.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/fsat_fs_folded.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/intrt.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/mulone_fs_half.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/mulone_fs_mods.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/mulone_fs_one.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/predif_fs_coord.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/predif_fs_uni.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/predlive_fs_coord.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/predlive_fs_uni.frag -- reader-e
+test    host-test,* reads tools/shaders/gltest/varyfma_fs.frag -- reader-e
+test    host-test,* reads tools/shaders/internal/es/mipgen3.frag -- reader-e
+test    host-test,* reads tools/shaders/known-uncompilable-v3d71-mali.txt -- reader-e
+test    host-test,* reads tools/shaders/offarm/fill_color.nodiscard.offarm128.frag -- reader-e
+test    host-test,* reads tools/shaders/offarm/fill_color.nodiscard.offarm32.frag -- reader-e
+test    host-test,* reads tools/shaders/offarm/fill_color.nodiscard.offarm8.frag -- reader-e
+test    host-test,* reads tools/v3d/gltest-mesa71-tex/cube.json -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-mesa71-tex/texture.json -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-mesa71/clear.json -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-shaders71/ours_clear.h -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-shaders71/ours_clear.json -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-shaders71/ours_color_uv.h -- scope-readers-fix
+test    host-test,* reads tools/v3d/gltest-shaders71/ours_color_uv.json -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/README.md -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_cube.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_fbods.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_mipgen.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_mipgen.stdout -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_scissor.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_stencilops.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_tex2d.clif -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/gl_texfmt.stdout -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/src/gl_shapes.py -- scope-readers-fix
+test    host-test,* reads tools/v3d/pi5/v3d_ident.txt -- scope-readers-fix
+test    host-test,* reads tools/v3d/tri-shaders71/mesa_passthrough_interp_color.h -- scope-readers-fix
+test    host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_{3d_levels,attr_inactive_loc,attr_records_gl,bool_uniform,depth_in_place,depth_texture,depthonly_gl,depthtex_gl,npot_mip_gl,shadow_pass,vs_cube_edge_gl,vs_tex2d_cube_gl,vsmin_compile}.rs) reads tools/shaders/es300/cube.vert -- reader-e
+test    host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_{3d_levels,attr_inactive_loc,attr_records_gl,bool_uniform,depth_in_place,depth_texture,depthonly_gl,depthtex_gl,npot_mip_gl,shadow_pass,vs_cube_edge_gl,vs_tex2d_cube_gl,vsmin_compile}.rs) reads tools/shaders/es300/vol.frag -- reader-e
+test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_mrt4_pvr.rs) reads driver/src/pvr_render.h -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/samples/zephyr/deqp/boards/rpi_4b.conf -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/samples/zephyr/gl_test/CMakeLists.txt -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/samples/zephyr/gl_test/Kconfig -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/tools/pvrlab/gl_test_shaders_es100.h -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.frag -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.vert -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/deqp_es2_gen_counts_71.tsv -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/deqp_es2_lib_counts_71.tsv -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/interp_color.frag -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/passthrough.vert -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/texture.frag -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/uv.vert -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/glmark2_counts_71.tsv -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d.txt -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d71-deqp-gen.txt -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d71-es2.txt -- reader-e
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/v3d/gltest-shaders71-tex/ -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/v3d/gltest-shaders71-tex/README.md -- scope-readers-fix
+test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/vivante/ -- scope-readers-fix
+tools   am62p netboot TFTP server reads docs/standalone-boot.md -- scope-readers-fix
+tools   board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/* -- scope-readers-fix
+tools   board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/probes/stm32mp257f_dk/verdict/testdata/ -- scope-readers-fix
+tools   board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/testdata/mp2-env-yk-record/ -- scope-readers-fix
+tools   board-sudo-setup.sh --dry-run runs from a clean environment reads driver/tools/kexec-zephyr/board-sudo-setup.sh -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/rust/tests/gm-record/glmark2-pages.txt -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/samples/zephyr/deqp/boards/verdin_am62p_am62p54_a53.conf -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/samples/zephyr/deqp/boards/verdin_imx8mp_mimx8ml8_a53.conf -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/tools/kexec-zephyr/board_lock.sh -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/tools/kexec-zephyr/nanopc-t6.sh -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads driver/tools/kexec-zephyr/testdata/ -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads tools/* -- scope-readers-fix
+tools   board.sh dry-run matrix and replays reads tools/testdata/ -- scope-readers-fix
+tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits reads driver/tools/kexec-zephyr/* -- scope-readers-fix
+tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records) reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones) reads docs/es3-cts-failures.md -- gles3doc-selftest-fixtures
+tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones) reads docs/es3/am62p-gles3-notpass.tsv -- gles3doc-selftest-fixtures
+tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones) reads tools/cts/testdata/check-gles3-results/results-retired-31-image.md -- scope-readers-fix
+tools   check.sh --changed: the path-to-scope map and four plans reads * -- scope-readers-fix (not reads: the self-test hands these paths to check.sh --scope-of and opens none)
+tools   check.sh test cache: record, skip, run again on a new key reads tests/reference/ -- scope-readers-fix
+tools   check.sh test cache: record, skip, run again on a new key reads tests/reference/blobs.rs -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads docs/release/checklist.md -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads tools/cts/* -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads tools/cts/testdata/ -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads tools/cts/testdata/README.md -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads tools/cts/testdata/readme-glmark2/ -- scope-readers-fix
+tools   cts-selftest.sh (the CTS tools' checks, images-selftest included) reads tools/cts/testdata/website-glmark2/ -- scope-readers-fix
+tools   driver/tools/mp2-standalone/selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md -- scope-readers-fix
+tools   driver/tools/mp2-standalone/selftest.sh reads driver/tools/uboot-mp2/mp2-mmc.cmd -- scope-readers-fix
+tools   driver/tools/mp2-standalone/selftest.sh reads tools/uboot_script.py -- scope-readers-fix
+tools   driver/tools/uboot-t6/preflight-selftest.sh reads .gitignore -- scope-readers-fix
+tools   es2-cts-failures.md's Mali block equals the tally of its slices reads tools/cts/log/ -- scope-readers-fix
+tools   fault-record decoder self-test reads driver/tools/kexec-zephyr/board-sudo-setup.sh -- scope-readers-fix
+tools   fault-record decoder self-test reads driver/zephyr/lib/board/imx8mp/gc_sample.c -- scope-readers-fix
+tools   fault-record matches its writer reads driver/tools/kexec-zephyr/board-sudo-setup.sh -- scope-readers-fix
+tools   fault-record matches its writer reads driver/zephyr/lib/board/imx8mp/gc_sample.c -- scope-readers-fix
+tools   glmark2 compare-selftest.sh (before/after profile table) reads tools/hostharness/glmark2/testdata/compare/ -- scope-readers-fix
+tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/cts/testdata/glmark2-mali-e2e/ -- scope-readers-fix
+tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/cts/testdata/mali-glmark2-run/ -- scope-readers-fix
+tools   glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair) reads tools/cts/testdata/glmark2-mali-symbols/ -- scope-readers-fix
+tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees) reads tools/cts/testdata/glmark2-one-commit-acceptance/ -- scope-readers-fix
+tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads README.md -- scope-readers-fix
+tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads ROADMAP.md -- scope-readers-fix
+tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads tools/cts/* -- scope-readers-fix
+tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads tools/cts/log/* -- scope-readers-fix
+tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/ -- scope-readers-fix
+tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map) reads docs/es3/am62p-gles3-notpass.tsv -- am62p-tsv-scope (#23219)
+tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign) reads docs/es3/imx8mp-gles3-notpass.tsv -- scope-readers-fix
+tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign) reads tools/cts/testdata/imx8mp-gles3-e2e/ -- scope-readers-fix
+tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists) reads docs/es3/imx8mp-gles3-compare-9bc82915.tsv -- scope-readers-fix
+tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists) reads docs/es3/imx8mp-gles3-notpass.tsv -- scope-readers-fix
+tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads docs/es3/board-recipe-imx8mp.md -- scope-readers-fix
+tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads docs/notes/gc-ubo-const-limit.md -- scope-readers-fix
+tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads src/vivante/texture.rs -- scope-readers-fix
+tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture) reads README.md -- scope-readers-fix
+tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture) reads tools/cts/testdata/imx8mp-gles3-slice/ -- scope-readers-fix
+tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice) reads README.md -- scope-readers-fix
+tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice) reads tools/cts/log/2026-10-31-pi4-gles3-a/ -- scope-readers-fix
+tools   imx8mp-glmark2-dumps.sh --self-test (i.MX8MP glmark2 frame-dump image builder, dry run) reads tools/cts/* -- scope-readers-fix
+tools   mali-deqp-selftest.sh (NanoPC-T6 dEQP-GLES2 runner, fake board) reads tools/cts/testdata/mali-deqp-run/ -- scope-readers-fix
+tools   mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/cts/testdata/mali-glmark2-build/ -- scope-readers-fix
+tools   mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh) reads tools/mali/panthor/board-profile.sh -- scope-readers-fix
+tools   mali-glmark2-selftest.sh (NanoPC-T6 glmark2-es2 runner, fake board) reads tools/cts/testdata/mali-glmark2-run/ -- scope-readers-fix
+tools   mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board) reads tools/cts/testdata/mali-glmark2-run/ -- scope-readers-fix
+tools   mali-kmsg-selftest.sh (panthor kernel message classifier) reads tools/cts/* -- scope-readers-fix
+tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records) reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records) reads tools/cts/STATUS.md -- scope-readers-fix
+tools   shader-table generator guards reads tools/shaders/precompiled.list -- scope-readers-fix
+tools   shader-table generator guards reads tools/vivante/README.md -- scope-readers-fix
+tools   t6-verdict.sh: the predicted records pass, each altered record is named reads driver/tools/kexec-zephyr/* -- scope-readers-fix
+tools   tools/board_stm32mp2_standalone_selftest.sh reads driver/tools/mp2-standalone/build.sh -- scope-readers-fix
+tools   tools/board_stm32mp2_standalone_selftest.sh reads tools/testdata/mp2s-env/ -- scope-readers-fix
+tools   tools/board_stm32mp2_uboot_selftest.sh reads tools/* -- scope-readers-fix
+tools   tools/board_stm32mp2_uboot_selftest.sh reads tools/testdata/mp2-uboot-yk-record/ -- scope-readers-fix
+tools   tools/check_live_tests_selftest.py reads tools/* -- scope-readers-fix
+tools   tools/check_selftests_selftest.sh reads driver/tools/kexec-zephyr/board_lock_selftest.sh -- scope-readers-fix
+tools   tools/cts/am62p-gles3-acceptance-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv -- am62p-tsv-scope (#23219)
+tools   tools/cts/am62p-gles3-acceptance-selftest.sh reads docs/notes/pvr-3d-mipmap-hang.md -- scope-readers-fix
+tools   tools/cts/am62p-gles3-acceptance-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/am62p-gles3-e2e-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv -- am62p-tsv-scope (#23219)
+tools   tools/cts/am62p-gles3-e2e-selftest.sh reads docs/notes/pvr-3d-mipmap-hang.md -- scope-readers-fix
+tools   tools/cts/am62p-gles3-e2e-selftest.sh reads tools/cts/testdata/am62p-gles3-e2e/ -- scope-readers-fix
+tools   tools/cts/am62p-gles3-e2e-selftest.sh reads tools/cts/testdata/am62p-gles3-e2e/report-expected.md -- scope-readers-fix
+tools   tools/cts/am62p-gles3-preflight-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/check-x2-signoff-selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/check-x2-signoff-selftest.sh reads tools/cts/STATUS.md -- scope-readers-fix
+tools   tools/cts/console-redact-selftest.sh reads README.md -- scope-readers-fix
+tools   tools/cts/console-redact-selftest.sh reads tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/ -- scope-readers-fix
+tools   tools/cts/deqp-limits-tally-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/forcedpr-expected-selftest.sh reads driver/samples/zephyr/gl_test/Kconfig -- scope-readers-fix
+tools   tools/cts/forcedpr-expected-selftest.sh reads driver/tools/pvrlab/gl_test.c -- scope-readers-fix
+tools   tools/cts/gles3-issue-drafts-selftest.sh reads docs/es3-cts-failures.md -- am62p-tsv-scope (#23219)
+tools   tools/cts/gles3-issue-drafts-selftest.sh reads src/pvr/backend.rs -- scope-readers-fix
+tools   tools/cts/gles3-notpass-diff-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv -- am62p-tsv-scope (#23219)
+tools   tools/cts/gles3-results-row-selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/gles3-results-section-selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-accept-selftest.sh reads docs/notes/imx8mp-glmark2-pictures-by-eye.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/STATUS.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/testdata/imx8mp-glmark2-issue-texts/ -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-lookedat-fill-selftest.sh reads docs/notes/imx8mp-glmark2-pictures-by-eye.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-note-fill-selftest.sh reads docs/notes/imx8mp-glmark2-pictures-by-eye.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-session-selftest.sh reads docs/notes/imx8mp-glmark2-pictures-by-eye.md -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-session-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/imx8mp-glmark2-wrongscene-selftest.sh reads docs/notes/imx8mp-glmark2-pictures-by-eye.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads ROADMAP.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads docs/es2-cts-failures.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/README.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/STATUS.md -- scope-readers-fix
+tools   tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/imx95-rows-tsv-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/imx95-t6-diff-selftest.sh reads tools/cts/log/2026-11-24-t6-gles2-S1-8ff01055/ -- scope-readers-fix
+tools   tools/cts/imx95-uart-slice-selftest.sh reads tools/cts/testdata/mali-fail-triage/ -- scope-readers-fix
+tools   tools/cts/imx95-uboot-row-selftest.sh reads driver/samples/zephyr/deqp/verdin_imx95.conf -- scope-readers-fix
+tools   tools/cts/mali-deqp-run-selftest.sh reads tools/cts/testdata/mali-deqp-run/ -- scope-readers-fix
+tools   tools/cts/mali-sweep-record-check-selftest.sh reads README.md -- scope-readers-fix
+tools   tools/cts/mali-sweep-record-check-selftest.sh reads tools/cts/log/2026-11-t6-sweep-1a22bd38/ -- scope-readers-fix
+tools   tools/cts/mp2_deqp_sweep_selftest.sh reads driver/samples/zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf -- scope-readers-fix
+tools   tools/cts/mp2_gltest_diff_selftest.sh reads tools/cts/RESULTS.md -- scope-readers-fix
+tools   tools/cts/mp2_gltest_diff_selftest.sh reads tools/cts/testdata/mp2-p9-gltest/RESULTS-glmark2-quotes-gltest.md -- scope-readers-fix
+tools   tools/cts/mp2_gltest_shards_selftest.sh reads driver/samples/zephyr/gl_test/Kconfig -- scope-readers-fix
+tools   tools/cts/mp2_gltest_shards_selftest.sh reads driver/samples/zephyr/gl_test/src/main_stm32mp2.c -- scope-readers-fix
+tools   tools/cts/mp2_gltest_shards_selftest.sh reads driver/tools/pvrlab/runner/src/lib.rs -- scope-readers-fix
+tools   tools/cts/mp2_group_resplit_selftest.sh reads driver/samples/zephyr/deqp/Kconfig -- scope-readers-fix
+tools   tools/cts/mp2_group_resplit_selftest.sh reads driver/samples/zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf -- scope-readers-fix
+tools   tools/cts/mp2_group_resplit_selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/mp2_p9_notes_check_selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/pi4-abort-causes-selftest.sh reads tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/ -- scope-readers-fix
+tools   tools/cts/pi4-console-file-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/pi4-console-file-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh reads tools/cts/testdata/pi4-gles3-aborts2-acceptance/root/ -- scope-readers-fix
+tools   tools/cts/pi4-session-readme-selftest.sh reads tools/cts/testdata/pi4-session-readme/ -- scope-readers-fix
+tools   tools/cts/pi4-tally-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/pr-c3-check-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/pr-c3-check-selftest.sh reads tools/cts/testdata/pr-c3-check/ -- scope-readers-fix
+tools   tools/cts/pr-c7-check-selftest.sh reads tools/cts/testdata/pr-c7-check/ -- scope-readers-fix
+tools   tools/cts/pr-configs/selftest.sh reads README.md -- scope-readers-fix
+tools   tools/cts/pr-configs/selftest.sh reads driver/samples/zephyr/gl_test/Kconfig -- scope-readers-fix
+tools   tools/cts/pr-configs/selftest.sh reads driver/samples/zephyr/glmark2/Kconfig -- scope-readers-fix
+tools   tools/cts/pr-configs/selftest.sh reads driver/zephyr/Kconfig -- scope-readers-fix
+tools   tools/cts/pr-configs/selftest.sh reads tools/cts/pr-configs/* -- scope-readers-fix
+tools   tools/cts/pr-pin-audit-selftest.sh reads driver/rust/src/gpu/pvr/render.rs -- scope-readers-fix
+tools   tools/cts/pr-verdict-selftest.sh reads docs/notes/pvr-pr-atmax.md -- scope-readers-fix
+tools   tools/cts/pvr-cmd3d-decode-selftest.sh reads tools/cts/testdata/ -- scope-readers-fix
+tools   tools/cts/readme-glmark2-verdicts-selftest.sh reads tools/cts/testdata/readme-glmark2/ -- scope-readers-fix
+tools   tools/cts/t6-deqp-images-selftest.sh reads driver/tools/uboot-t6/preflight.sh -- scope-readers-fix
+tools   tools/cts/t6-lease-transcript-selftest.sh reads tools/cts/testdata/t6-lease-transcript/ -- scope-readers-fix
+tools   tools/cts/t6-uboot-log-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/testdata/am62p-gles3-merge/selftest.py reads README.md -- scope-readers-fix
+tools   tools/cts/x2-common-selftest.sh reads tools/cts/log/ -- scope-readers-fix
+tools   tools/cts/x2-deqp-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/x2-glmark2-pictures-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/cts/x2-glmark2-scenes-selftest.sh reads tools/cts/* -- scope-readers-fix
+tools   tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/draw-steps/ -- scope-readers-fix
+tools   tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/gc-cost/ -- scope-readers-fix
+tools   tools/mali/panthor/run-on-board-cc-selftest.sh reads tools/cts/deps-env.sh -- scope-readers-fix
+tools   tools/mali/sweep-shrink-selftest.py reads tools/cts/log/ -- scope-readers-fix
+tools   tools/mp2_qemu_check_selftest.sh reads tools/*/* -- scope-readers-fix
+tools   tools/mp2_uboot_session_preflight_selftest.sh reads tools/*.sh -- scope-readers-fix
+tools   tools/mp2s_build_repro_selftest.sh reads driver/tools/mp2-standalone/build.sh -- scope-readers-fix
+tools   tools/mp2s_build_repro_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_build_repro_selftest.sh reads tools/* -- scope-readers-fix
+tools   tools/mp2s_fixture_matrix_selftest.sh reads tools/testdata/mp2s-env/ -- scope-readers-fix
+tools   tools/mp2s_guard_selftest.sh reads tools/testdata/mp2s-env/ -- scope-readers-fix
+tools   tools/mp2s_hush_lint_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_model_sim_diff_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_plan_sim_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_redact_check_selftest.sh reads README.md -- scope-readers-fix
+tools   tools/mp2s_redact_check_selftest.sh reads driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt -- scope-readers-fix
+tools   tools/mp2s_selftest_all_selftest.sh reads driver/tools/mp2-standalone/selftest.sh -- scope-readers-fix
+tools   tools/mp2s_session_e2e_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_sim_qemu_diff_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads docs/notes/stm32mp257f-dk-standalone-boot.md -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads docs/notes/stm32mp257f-dk-standalone.md -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/** -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu-card/README.md -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu-product/README.md -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu/README.md -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu/build-uboot.sh -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt -- scope-readers-fix
+tools   tools/mp2s_tree_redact_selftest.py reads tools/testdata/mp2s-*/** -- scope-readers-fix
+tools   tools/mp2s_uimg_check_selftest.sh reads driver/tools/mp2-standalone/build.sh -- scope-readers-fix
+tools   tools/mp2s_uimg_check_selftest.sh reads driver/tools/mp2-standalone/mp2-standalone.cmd -- scope-readers-fix
+tools   tools/mp2s_varname_check_selftest.sh reads tools/* -- scope-readers-fix
+tools   tools/mp2s_wdt_facts_check_selftest.sh reads driver/rust/src/soc/stm32mp2/smc_wdt.rs -- scope-readers-fix
+tools   tools/mp2s_wdt_facts_check_selftest.sh reads driver/rust/src/soc/stm32mp2/smc_wdt_refresh.rs -- scope-readers-fix
+tools   tools/mp2s_wdt_facts_check_selftest.sh reads tools/* -- scope-readers-fix
+tools   tools/mp2s_wdt_facts_check_selftest.sh reads tools/probes/stm32mp257f_dk/mp2_wdt/src/mp2_wdtr.h -- scope-readers-fix
+tools   tools/mp2s_written_vars_selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md -- scope-readers-fix
+tools   tools/mp2s_written_vars_selftest.sh reads driver/tools/mp2-standalone/st-env/stm32mp25-dk-initial-env.txt -- scope-readers-fix
+tools   tools/mp2s_written_vars_selftest.sh reads tools/* -- scope-readers-fix
+tools   tools/probes/rpi5_display/offsets_lint_selftest.sh reads tools/probes/rpi5_display/* -- scope-readers-fix
+tools   tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh reads tools/probes/rpi_5/rpi5_scanout32/* -- scope-readers-fix
+tools   tools/probes/stm32mp257f_dk/env_read/selftest.sh reads README.md -- scope-readers-fix
+tools   tools/probes/stm32mp257f_dk/linux_display_dump/selftest.sh reads driver/docs/stm32mp257f-dk-display-allow.txt -- scope-readers-fix
+tools   tools/probes/stm32mp257f_dk/ramlog/selftest.sh reads tools/board-stm32mp2.sh -- scope-readers-fix
+tools   tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh reads driver/docs/imx95-display-allow.txt -- scope-readers-fix
+tools   tools/vivante/gate_st_selftest.sh (no Mesa tree) reads tools/vivante/* -- scope-readers-fix
+tools   tools/vivante/gate_st_tree_selftest.sh reads tools/check_selftests.py -- scope-readers-fix
+tools   tools/vivante/gate_st_tree_selftest.sh reads tools/cts/deps-env.sh -- scope-readers-fix
+tools   tools/vivante/mesa-etna-build_selftest.sh reads tools/cts/deps-env.sh -- scope-readers-fix
+tools   tools/website_check_selftest.sh reads README.md -- scope-readers-fix
+tools   tools/website_check_selftest.sh reads website/data.js -- scope-readers-fix
+tools   tools/x2_uboot_console_selftest.py reads README.md -- scope-readers-fix
+tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step reads README.md -- scope-readers-fix
+tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step reads driver/boards/st/stm32mp257f_dk/*.dts -- scope-readers-fix
+tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect) reads tools/cts/* -- scope-readers-fix
+zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files reads tools/probes/rpi_5/* -- scope-readers-fix
+zephyr  verdin_imx95 probe images (tools/probes/verdin_imx95/*, built only), -Werror on our C files reads tools/probes/verdin_imx95/* -- scope-readers-fix

@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// A test that reads a document outside tests/ and a fixture of its own;
+// "docs/commented.txt" is named in this comment.
+#[test]
+fn reads() {
+    let doc = std::fs::read_to_string("docs/notes.txt").unwrap();
+    let data = include_str!("data/t_one.txt");
+    assert!(!doc.is_empty() && !data.is_empty(), "see docs/assert.txt");
+}

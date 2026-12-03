@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#[test]
+fn reads_nothing() {
+    assert_eq!(1 + 1, 2, "docs/assert.txt is named in a message");
+}

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# prepended to scopes.in, with the row under `scope tools gles3doc`: the documents reach the row
+docs/es3-cts-failures.md docs gles3doc
+docs/es3/am62p-gles3-notpass.tsv docs gles3doc

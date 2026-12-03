@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The lines of tools/cts/check-gles3-failures-doc-selftest.sh at c35b3702
+# that read today's committed document and table (its fixture cases left out).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+chk="$here/check-gles3-failures-doc.py"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-gles3-failures-doc.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "check-gles3-failures-doc-selftest: FAIL: $*" >&2; exit 1; }
+rc=0
+python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \
+  "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
+if [ "$rc" != 2 ] || ! grep -q "AM62P failures by cause family" "$tmp/out"; then
+  cat "$tmp/out" >&2; fail "current doc: exit $rc"
+fi

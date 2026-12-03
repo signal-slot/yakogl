@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# A row's own function names what it reads; five rows through one function
+# are the gate's machinery, which names no read of a row.
+own_reader() {
+  python3 -I tools/read.py docs/own.txt
+}
+shared_reader() {
+  cat docs/shared.txt >/dev/null
+}
+scope tools
+step "tools   forms" selftest_row tools/forms-self-check.sh
+scope tools
+step "tools   own function" own_reader
+scope tools
+step "tools   machinery 1" shared_reader 1
+step "tools   machinery 2" shared_reader 2
+step "tools   machinery 3" shared_reader 3
+step "tools   machinery 4" shared_reader 4
+step "tools   machinery 5" shared_reader 5

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# the pairs the checker names on the c35b3702 tree, one per line
+unreached: [row scopes: tools] tools   tools/cts/check-gles3-failures-doc-selftest.sh reads docs/es3-cts-failures.md [path scopes: docs]
+unreached: [row scopes: tools] tools   tools/cts/check-gles3-failures-doc-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv [path scopes: docs]

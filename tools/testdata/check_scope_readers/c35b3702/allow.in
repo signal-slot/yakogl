@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# an allowlist that covers both pairs
+tools   tools/cts/check-gles3-failures-doc-selftest.sh reads docs/es3-cts-failures.md -- gles3doc-selftest-fixtures
+tools   tools/cts/check-gles3-failures-* reads docs/es3/* -- gles3doc-selftest-fixtures

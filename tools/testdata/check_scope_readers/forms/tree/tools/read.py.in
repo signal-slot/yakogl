@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""Reads its argument; docs/docstring.txt is named in this docstring."""
+import sys
+
+print("docs/printed.txt is named in a message")
+with open(sys.argv[1], encoding="utf-8") as f:
+    f.read()

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+docs/* docs
+*/*.md docs
+*.md docs
+tools/cts/* tools
+tools/*selftest.sh tools
