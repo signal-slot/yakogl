@@ -64,6 +64,33 @@ def families(tsv, rules_path):
     return out
 
 
+def whole_tree_build(ranges):
+    # The whole-tree run is the build that covers most tree rows; a rerun
+    # splices a few rows of a later build over it (earliest run breaks a tie).
+    rows = collections.Counter()
+    first = {}
+    for a, b, sha, d in ranges:
+        rows[sha] += int(b) - int(a) + 1
+        first[sha] = min(first.get(sha, d), d)
+    return min(rows, key=lambda k: (-rows[k], first[k], k))
+
+
+def self_test():
+    rs = load('gles3-results-section')
+    hdr = ('# rows 0-30: build aaaaaaa1, run 2026-11-22\n'
+           '# rows 31-31: build bbbbbbb2, run 2026-12-01\n'
+           '# rows 32-45: build aaaaaaa1, run 2026-11-28\n'
+           '# rows 46-46: build ccccccc3, run 2026-12-02\n'
+           '# rerun bbbbbbb2: row 31\n# rerun ccccccc3: row 46\n')
+    tsv = hdr + 'Fail\tdEQP-GLES3.a.b\tmsg\n'
+    check_header(tsv)
+    ranges = rs.parse(tsv)[3]
+    got = whole_tree_build(ranges)
+    assert got == 'aaaaaaa1', got
+    print('gles3-status-section self-test ok')
+    return 0
+
+
 def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     rs = load('gles3-results-section')
     check_header(tsv)
@@ -74,7 +101,7 @@ def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     rest = sum(counts.values())
     if commit is None:
         if ranges:
-            commit = max(ranges, key=lambda r: r[3])[2]
+            commit = whole_tree_build(ranges)
         else:
             m = re.search(r'\bbuild\s+`?([0-9a-f]{7,40})\b', '\n'.join(header))
             if not m:
@@ -121,7 +148,10 @@ def main():
     ap.add_argument('--commit')
     ap.add_argument('--top', type=int, default=5)
     ap.add_argument('--expect-total', type=int, default=42810)
+    ap.add_argument('--self-test', action='store_true')
     a = ap.parse_args()
+    if a.self_test:
+        return self_test()
     try:
         def rd(p):
             with open(p, encoding='utf-8') as fh:
