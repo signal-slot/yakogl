@@ -232,7 +232,12 @@ note = "not reproducible"
 name = "D"
 path = "d"
 marker = "d"
-build = 'echo ran >> "\$DEPS/d.runs"; exit 1'
+build = '''
+echo ran >> "\$DEPS/d.runs"
+for i in \$(seq 1 300); do echo "d-filler-\$i"; done
+echo "D-KNOWN-LAST-LINE: compiler said no" >&2
+exit 1
+'''
 
 [[dep]]
 name = "E"
@@ -284,8 +289,29 @@ check "--build C prints the note" "not reproducible" "$out"
 out=$("$ENV_SH" --build D 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a failing build exits 1" || bad "--build D: rc $rc"
 check "a failing build is named" "failed   D" "$out"
+# The failed build's output: its last lines (stderr too) before the 'failed'
+# line, with the log's path; the whole output in the log file.
+case "$out" in
+  *"D-KNOWN-LAST-LINE: compiler said no"*"---- end of $L/logs/D-"*"failed   D: the build exited 1"*)
+    ok "a failed build's last line appears before its 'failed' line" ;;
+  *) bad "a failed build's last line before 'failed': $out" ;;
+esac
+check "the tail is the last 200 lines and names the log" "---- last 200 of 301 line(s) of $L/logs/D-" "$out"
+check "the tail starts 200 lines from the end" "d-filler-102" "$out"
+absent "the tail leaves out the lines before it" "d-filler-101
+" "$out"
+printf '%s\n' "$out" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z start    D  log $L/logs/D-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?\.log\$" &&
+  ok "a build has a timestamped start line naming its log" || bad "no start line: $out"
+printf '%s\n' "$out" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z end      D  exit 1  [0-9]+ s$' &&
+  ok "a build has a timestamped end line with its exit status and seconds" || bad "no end line: $out"
+log=$(printf '%s\n' "$out" | sed -n 's/^.* start    D  log //p')
+[ -f "$log" ] && grep -q '^d-filler-1$' "$log" && grep -q 'D-KNOWN-LAST-LINE' "$log" &&
+  ok "the log file holds the whole output" || bad "the log file '$log' lacks the output"
+out=$("$ENV_SH" --build B 2>&1)
+absent "a build that is not run prints no start line" "start    B" "$out"
 out=$("$ENV_SH" --build E 2>&1); rc=$?
 [ "$rc" -eq 1 ] && check "a build that leaves no marker fails" "build finished but" "$out" || bad "--build E: rc $rc"
+check "a build that leaves no marker prints its log too" "---- end of $L/logs/E-" "$out"
 out=$("$ENV_SH" --build F 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a wrong sha256 exits 1" || bad "--build F: rc $rc"
 check "a wrong sha256 is reported" "expected 0000" "$out"
