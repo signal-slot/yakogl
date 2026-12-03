@@ -718,55 +718,59 @@ areas are 31.5 MiB each.
 
 The 76 rows of `tools/cts/mali-gles2-tree.txt` (the NanoPC-T6's rows), one
 image per row, built by `tools/cts/imx95-deqp-images.sh` from origin/main
-`eea792067` (image build string `eea792067`, `-DYAKOGL_WERROR=ON`, the pinned
+`49dea89a0` (image build string `49dea89a0`, `-DYAKOGL_WERROR=ON`, the pinned
 `MALI_CSFFW`, stage 1 `tools/cts/deps-env.sh --build DEQP_WORK --board
-verdin_imx95`). Each image was staged by the module's Linux as
-`/var/yakogl/row.bin` on the eMMC's root file system (md5 against the host's,
-after dropping the page cache), and the module's U-Boot started it through the
+verdin_imx95`); main then held trains 4, 5a and IVS. Each image was staged by
+the module's Linux as `/var/yakogl/row.bin` on the eMMC's root file system
+(md5 against the host's), and the module's U-Boot started it through the
 installed one-shot hook (`yako_once`, `yako_src=mmc`: `ext4load mmc 0:2
 0xd0000000`, `dcache off; icache flush; go 0xd0000000`). There was one reboot
-per row, and the boot partitions and `bootcmd` were not written. The verdicts
-are from the UART_3 console (the BBM record cannot be read under the module's
-kernel), captured to a file for every row through the serial bridge from
-before the reboot to the Linux login (the Linux shutdown, U-Boot, the image
-and the next boot), redacted with `tools/cts/imx95-redact-check.py --fix`;
-`tools/cts/imx95-rows-tsv.py` and `tools/cts/imx95-uart-slice.py` made the six
-slices (S1a, S1b, S2, S3a, S3b, S4) from those consoles and
-`tools/mali/refusal-rank.py` ranked the refusals. The previous whole tree, at
-`92344e4d` (2026-11-28, read from each row's end lines only), had 12,393 pass,
-4,324 fail, 445 not supported and 3 quality warnings; the one before it, at
-`e63ab28e` (2026-11-24/25), 11,435, 5,233, 494 and 3.
+per row; the boot partitions and `bootcmd` were not written, and the U-Boot
+environment after the session equalled the one before. The verdicts are from
+the UART_3 console (the BBM record cannot be read under the module's kernel),
+saved for every row through the serial bridge from before the reboot to the
+Linux login, read with the leased console's MCP `serial_read` (the task ran
+on a machine with no direct TCP route to the bridge); each row's console was
+cut from U-Boot SPL to the next boot's autoboot line and redacted with
+`tools/cts/imx95-redact-check.py --fix`. `tools/cts/imx95-gles2-analyze.sh`
+made the six slices (S1a, S1b, S2, S3a, S3b, S4) and ran its seven stages
+(all ok), and `tools/mali/refusal-rank.py` ranked the refusals. The previous
+whole tree, at `eea792067` (2026-11-28/29), had 12,545 pass, 4,172 fail, 445
+not supported and 3 quality warnings; the first, at `e63ab28e`
+(2026-11-24/25), 11,435, 5,233, 494 and 3.
 
 | Step | Image | Result | Build | Run | Record |
 |---|---|---|---|---|---|
-| dEQP-GLES2, the whole tree: 76 rows, one image per row | `vi95_deqp` (`driver/samples/zephyr/deqp`, `verdin_imx95/mimx9596/a55`) | **76 of 76 images reached their `deqp: done` line** (`complete=1`, and `deqp: summary: N cases begun, N with a result, 0 without` in every row). Of the must-pass list's 17,165 cases, **12,545 pass, 4,172 fail, 445 are not supported and 3 end in a quality warning** (+152 pass against `92344e4d`). Every row reset the board itself (`verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms`; the longest was T6S2R06 at 60,123 ms of the 600 s lifetime), with `yakogl: draws refused 0`, `osal(mali): restarts 0` and `tiler OOMs 0 grown, 0 with no chunk` in every row. There was no WDOG3 reset and no hang, and the module came back to its Linux each time. T6S3R28's first three runs lost the capture (the bridge dropped during the reboot, no Zephyr line saved); the row was run again once with a capture that reconnects, and that run is the one counted. The filters ran 17,368 cases (12,746 pass, 4,174 fail, 445 not supported, 3 warnings); the 203 cases outside the must-pass list were read this time (201 pass, 2 fail: `random.all_features.fragment.16` and `.56` in T6S3R14) | origin/main `eea792067` | 2026-11-28 17:07 to 19:12 UTC (2026-11-29 02:07 to 04:12 JST) | `records/verdin-imx95/20261128-1710-deqp-gles2-eea79206` (`raw/<label>.raw`: the 76 full consoles; `sessions/*`: the six slices; `refusal-rank.md`) |
+| dEQP-GLES2, the whole tree: 76 rows, one image per row | `vi95_deqp` (`driver/samples/zephyr/deqp`, `verdin_imx95/mimx9596/a55`) | **76 of 76 images reached their `deqp: done` line** (`complete=1`, and `deqp: summary: N cases begun, N with a result, 0 without` in every row; 17,368 begun, 0 without a result). Of the must-pass list's 17,165 cases, **13,908 pass, 2,889 fail, 365 are not supported and 3 end in a quality warning**, 0 lost (+1,363 pass, -1,283 fail, -80 not supported against `eea792067`). Every row reset the board itself (`verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms`; the longest was T6S2R06 at 65,940 ms of the 600 s lifetime), with `yakogl: draws refused 0`, `osal(mali): restarts 0` and `tiler OOMs 0 grown, 0 with no chunk` in every row. There was no WDOG3 reset, no lifetime end and no hang (`LM Boot reason: sw` after every image), and the module came back to its Linux each time. T6S2R06's first capture lost bytes mid-line (285 result lines for a summary of 288); the row was run once more and that run, 288 of 288, is the one counted. The filters ran 17,368 cases (14,109 pass, 2,891 fail, 365 not supported, 3 warnings); the 203 outside the must-pass list: 201 pass, 2 fail (`random.all_features.fragment.16` and `.56`, as before) | origin/main `49dea89a0` | 2026-12-02 21:28 UTC to 2026-12-03 00:31 UTC (2026-12-03 06:28 to 09:31 JST) | `records/verdin-imx95/20261202-2127-deqp-gles2-49dea89a` (`raw/<label>.raw`: the 76 consoles; `sessions/*`: the six sessions; `analysis/`: the analyze chain's output; `refusal-rank.md`) |
 
 Per slice of the filters (pass / fail / not supported / warning of the cases
-run): S1 4,033 / 1,126 / 34 / 3 of 5,196; S2 3,977 / 895 / 0 / 0 of 4,872;
-S3 2,372 / 1,723 / 384 / 0 of 4,479; S4 2,364 / 430 / 27 / 0 of 2,821.
+run): S1 4,551 / 608 / 34 / 3 of 5,196; S2 4,301 / 571 / 0 / 0 of 4,872;
+S3 2,778 / 1,395 / 306 / 0 of 4,479; S4 2,479 / 317 / 25 / 0 of 2,821.
 
 First refusal per must-pass case (`tools/mali/refusal-rank.py` over the six
-slices: 4,571 cases whose first refused compile or link is that text, 250
+slices: 3,213 cases whose first refused compile or link is that text, 227
 texts as the console prints them cut at the OSAL's 256-byte line; the full
-table is `refusal-rank.md` in the record). The top 12, each text shortened
-here (stage vs / fs / both):
+table is `refusal-rank.md` in the record). The top 13, each text shortened
+here (stage vs / fs / both), with the count at `eea792067`:
 
-| Cases | Refusal |
-|--:|---|
-| 1,419 | arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) (both) |
-| 972 | a gl_FragColor lane other than the varying's own lane or a constant (fs) |
-| 256 | a constant product in a shape Mesa's algebraic rules move or fold (vs) |
-| 198 | a texture coordinate other than a vec2 varying read whole or two constants (fs) |
-| 132 | a fragment varying load or conversion of a form no reference draws (fs) |
-| 117 | a loop in a vertex shader (vs) |
-| 116 | a fused multiply-add other than a matrix product's (vs) |
-| 116 | a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int (fs) |
-| 103 | a constant product in a shape Mesa's algebraic rules move or fold (fs) |
-| 103 | control flow (if, a loop, a return before the end) (both) |
-| 83 | a fragment shader that mixes highp and mediump or lowp float values (fs) |
-| 68 | an integer or boolean value (fs) |
+| Cases | At `eea792067` | Refusal |
+|--:|--:|---|
+| 1,067 | 1,419 | arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) (both) |
+| 577 | 972 | a gl_FragColor lane other than the varying's own lane or a constant (fs) |
+| 177 | 256 | a constant product in a shape Mesa's algebraic rules move or fold (vs) |
+| 174 | 198 | a texture coordinate other than a vec2 varying read whole or two constants (fs) |
+| 149 | 116 | a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane (fs; the text at `eea792067` ended at "int") |
+| 110 | 116 | a fused multiply-add other than a matrix product's (vs) |
+| 85 | 132 | a fragment varying load or conversion of a form no reference draws (fs) |
+| 71 | 68 | an integer or boolean value (both; 68 fs at `eea792067`) |
+| 69 | 103 | control flow (if, a loop, a return before the end) (both) |
+| 67 | 59 | a texture look-up other than texture2D(sampler2D, coordinate) (fs) |
+| 63 | 61 | a vertex shader texture look-up other than 2D or cube at a level (vs) |
+| 61 | 117 | a loop in a vertex shader (vs) |
+| 56 | 83 | a fragment shader that mixes highp and mediump or lowp float values (fs) |
 
-Ten texts block 100 or more cases each (the first ten rows; the 83 and the 68 are below 100).
+Six texts block 100 or more cases each (the first six rows; ten at
+`eea792067`). The fragment constant product fell from 103 to 22.
 
 ### Verdin iMX95: the Slint cluster on the X12 panel
 
