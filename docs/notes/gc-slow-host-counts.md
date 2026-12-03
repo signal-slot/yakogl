@@ -930,7 +930,7 @@ Estimated ms a frame (negative is faster), **host-derived**:
   up to 1.1 ms late: 0 to 5.5 ms. At 52 kicks the model's whole "one kick a
   chain" step was 7.1 ms and mip-one-kick took most of it, so nothing above
   6 ms is expected. Of a frame of about 250 ms that is 0.1 to 2.4 %.
-- **Shadow: 0 ms**: no chain, no kick changes.
+- **Shadow: 0 ms** from the chain: no chain, no kick changes (the knob's own W12a depth-only draw is counted separately).
 - **Refract: -0.1 to +2.4 ms, sign not decided.** One kick boundary less is
   -0.03 to -0.08 ms. But the chain's GPU time (about 2.4 ms, above) now sits
   in the same kick as the depth the CPU resolve waits for. Today the chain's
@@ -998,8 +998,11 @@ Estimated ms a frame, **host-derived**:
   modelled: a TILED sampler's cache locality. The order table of
   `gc-tiled-wire.md` gives W10 "terrain 4 to 6 ms, the part tiled-copy-rs
   has not already taken"; these counts leave no such part at `2be14a44`.
-- **Shadow: 0 ms**, **refract: 0 ms**: the knob reaches neither (shadow has no
-  colour target; refract's colour is mipmapped and its depth a texture).
+- **Shadow: 0 ms from W10's copy rule** (it has no colour target to resolve
+  or sample; its depth-only pass takes W12a's no-colour arm, see the draw
+  and RS-job counts under Shadow in the table below, so the knob does change
+  that one draw's target). **Refract: 0 ms**: its colour is mipmapped and its
+  depth a texture, which the tiled rule refuses.
 
 Assumptions: `wanted_vs` is false for a shadowed texture, so the RS copy is
 dropped, not made as well; the maps' passes qualify without depth under the
