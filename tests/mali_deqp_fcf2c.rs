@@ -55,6 +55,11 @@ const LOWERED: &[&str] = &[
      * `Fs::idiv`), so the constant expression is one constant and the
      * colour the float of one integer compare. */
     "const_math_int_fs",
+    /* Plan #387 mali-train-5d, step F2C-6 (in part): one bool word's `==
+     * false` beside one float compare, the compare the first source of a
+     * 16-bit `iand` whichever factor comes first (nir_fs.rs
+     * `Fs::mix_product`). */
+    "random_19",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -63,7 +68,6 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("nested_float_vec4_fs", TEXT_LANE),
-    ("random_19", TEXT_LANE),
     ("random_47", TEXT_LANE),
     ("random_50", TEXT_LANE),
     ("random_89", TEXT_LANE),
@@ -140,7 +144,6 @@ fn nested_float_vec4_fs() {
 
 /// F2C-6: uniform_api.random.19: a bool uniform beside a float compare: `LSHIFT_OR.i32 .not`, `LSHIFT_AND.v2i16`, `MUX.v2i16`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn random_19() {
     mali_ref::assert_matches("deqp_fcf2c_random_19");
 }
