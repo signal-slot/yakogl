@@ -12,6 +12,12 @@
 //! host-test,gpu-vivante,shaderc-online --test vivante_st_profile` (the set
 //! the gate gives tests/vivante_profile.rs), and `--features
 //! host-test,vivante-st,shaderc-online` (tools/check.sh's `vivante-st` row).
+//!
+//! The lane-z literal knob (`vivante::knobs_lane_z`, the test knob
+//! `gc_debug_set_lane_z_literals`): forced to immediates or to the constant
+//! file, a fragment shader with 0.5 and 0.25 literals compiles that way on
+//! either row, and the knob's default is the row's own placement
+//! (`the_lane_z_knob_forces_each_placement`, which needs `shaderc-online`).
 
 #![cfg(feature = "gpu-vivante")]
 
@@ -75,4 +81,98 @@ fn with_the_st_part_active_the_limits_are_its_row() {
     for w in [0.25, 1.0, 5.0, 16.0, 40.0] {
         assert_eq!(programmed_line_width(w), 1.0, "{w}");
     }
+}
+
+/// The lane-z literal knob through the public compile path
+/// (`SHC_ONLINE.compile`, what `glCompileShader` calls): study-alpha's
+/// `mul ..., 0.5` and `mad ..., 0.25` in one fragment shader. Forced to
+/// immediates, 0.5 and 0.25 are f20 sources and no literal is in the constant
+/// file; forced to the constant file, no source is an f20 immediate and both
+/// values are literal constants. The default (mode 0) compiles to the forced
+/// placement of the built row, word for word: the constant file with
+/// `vivante-st`, immediates on the i.MX8MP. The compile cache keys the mode:
+/// the same text compiled again under the other mode is compiled again, not
+/// handed back. The only test of this file that compiles (the cache is
+/// single-threaded by contract; the mode is per thread in the host build),
+/// and it never resets the compiler (`forget_compiled`; src/test_rules.rs):
+/// no other test of the binary compiles this text, so its first compile is
+/// not a cache hit.
+#[cfg(feature = "shaderc-online")]
+#[test]
+fn the_lane_z_knob_forces_each_placement() {
+    use core::ffi::c_char;
+    use yakogl::shaderc::online::vivante::decode;
+    use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_VIV_CONST_LITERAL};
+    use yakogl::vivante::knobs_lane_z::{
+        self as knob, LANE_Z_LITERALS_CONSTANT_FILE, LANE_Z_LITERALS_IMMEDIATE, LANE_Z_LITERALS_PROFILE,
+    };
+
+    const FS: &str = "precision mediump float;\n\
+        varying vec4 v_color;\n\
+        varying vec4 v_uv;\n\
+        void main() { gl_FragColor = v_color * 0.5 + v_uv * 0.25; }\n";
+
+    /// One compile: the program's words, its f20 source values (sorted) and
+    /// its literal constants.
+    struct Out {
+        words: Vec<u32>,
+        f20: Vec<f32>,
+        literals: Vec<u32>,
+    }
+
+    fn compile() -> Out {
+        let (mut sh, mut log) = (ShcShader::ZERO, [0 as c_char; 1024]);
+        let text = format!("{FS}\0");
+        let f = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");
+        // SAFETY: a NUL-terminated source, a real output, and a log of the size announced.
+        let rc = unsafe { f(SHC_STAGE_FRAGMENT, text.as_ptr() as *const c_char, &mut sh, log.as_mut_ptr(), log.len()) };
+        let msg: String = log.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
+        assert_eq!(rc, 0, "compile failed: {msg}");
+        // SAFETY: the compile filled `usc` with `usc_dw` dwords.
+        let words = unsafe { core::slice::from_raw_parts(sh.usc, sh.usc_dw as usize) }.to_vec();
+        let mut f20 = Vec::new();
+        for q in words.chunks(4) {
+            let ins = decode::decode_instr(&q.try_into().expect("four dwords")).expect("decodes");
+            for n in 0..3 {
+                let Some(s) = ins.src(n) else { continue };
+                /* an immediate whose type field is 0 is an f20 */
+                if s.is_immediate() && (s.amode >> 1) & 3 == 0 {
+                    f20.push(f32::from_bits(s.imm_payload_bits().expect("an immediate") << 12));
+                }
+            }
+        }
+        f20.sort_by(f32::total_cmp);
+        f20.dedup();
+        let n = sh.viv.const_count as usize;
+        let mut literals = Vec::new();
+        if n > 0 {
+            // SAFETY: the shader's own count describes both regions.
+            let kinds = unsafe { core::slice::from_raw_parts(sh.viv.const_contents, n) };
+            let data = unsafe { core::slice::from_raw_parts(sh.viv.const_data, n) };
+            literals = (0..n).filter(|&k| kinds[k] == SHC_VIV_CONST_LITERAL).map(|k| data[k]).collect();
+        }
+        Out { words, f20, literals }
+    }
+
+    let (half, quarter) = (0.5f32.to_bits(), 0.25f32.to_bits());
+    assert_eq!(knob::mode(), LANE_Z_LITERALS_PROFILE, "the knob starts at the profile's placement");
+
+    assert_eq!(knob::set_mode(LANE_Z_LITERALS_IMMEDIATE), LANE_Z_LITERALS_PROFILE);
+    let imm = compile();
+    assert_eq!(imm.f20, [0.25, 0.5], "forced immediates: 0.5 and 0.25 are f20 sources");
+    assert!(!imm.literals.contains(&half) && !imm.literals.contains(&quarter), "{:08x?}", imm.literals);
+
+    /* the same text again, the cache not cleared: compiled for the new mode */
+    assert_eq!(knob::set_mode(LANE_Z_LITERALS_CONSTANT_FILE), LANE_Z_LITERALS_IMMEDIATE);
+    let cf = compile();
+    assert!(cf.f20.is_empty(), "forced constant file: f20 sources {:?}", cf.f20);
+    assert!(cf.literals.contains(&half) && cf.literals.contains(&quarter), "{:08x?}", cf.literals);
+    assert_ne!(imm.words, cf.words);
+
+    assert_eq!(knob::set_mode(LANE_Z_LITERALS_PROFILE), LANE_Z_LITERALS_CONSTANT_FILE);
+    let profile = compile();
+    let own = if READS_LANE_Z_LITERALS { &imm } else { &cf };
+    assert_eq!(profile.words, own.words, "the default is the row's own placement");
+    assert_eq!(profile.literals, own.literals);
+    assert_eq!(READS_LANE_Z_LITERALS, !cfg!(feature = "vivante-st"));
 }

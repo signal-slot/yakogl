@@ -72,8 +72,8 @@ struct Compiled {
     stage: u32,
     blend_key: u32,
     /// [`switches_now`] when the record was compiled: the PowerVR's native
-    /// 3D, 2D-array and cube switches change the code, so they are part of
-    /// the key.
+    /// 3D, 2D-array and cube switches and the Vivante's lane-z literal knob
+    /// change the code, so they are part of the key.
     switches: u8,
     /// The source, kept because a blend variant is the same text compiled
     /// again for one blend state.
@@ -285,17 +285,30 @@ pub fn forget_compiled() {
 
 /// The runtime switches the PowerVR instruction selection reads
 /// (`pvr_native_3d` bit 0, `pvr_native_array` bit 1, `pvr_native_cube` bit
-/// 2); 0 without the PowerVR.
+/// 2); 0 without the PowerVR. With the Vivante, bits 3-4 are the lane-z
+/// literal knob's mode (`vivante::knobs_lane_z::mode`, 0 unless a test set
+/// it, so the key is what it was without the knob).
 fn switches_now() -> u8 {
     #[cfg(feature = "gpu-powervr")]
-    {
-        u8::from(crate::shaderc::native_3d_enabled())
-            | (u8::from(crate::shaderc::native_array_enabled()) << 1)
-            | (u8::from(crate::shaderc::native_cube_enabled()) << 2)
-    }
+    let pvr = u8::from(crate::shaderc::native_3d_enabled())
+        | (u8::from(crate::shaderc::native_array_enabled()) << 1)
+        | (u8::from(crate::shaderc::native_cube_enabled()) << 2);
     #[cfg(not(feature = "gpu-powervr"))]
-    {
-        0
+    let pvr = 0u8;
+    #[cfg(feature = "gpu-vivante")]
+    let pvr = pvr | (lane_z_switch() << 3);
+    pvr
+}
+
+/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1 or 2;
+/// any other mode reads as the profile's and keys as 0.
+#[cfg(feature = "gpu-vivante")]
+fn lane_z_switch() -> u8 {
+    use crate::vivante::knobs_lane_z as k;
+    match k::mode() {
+        k::LANE_Z_LITERALS_IMMEDIATE => 1,
+        k::LANE_Z_LITERALS_CONSTANT_FILE => 2,
+        _ => 0,
     }
 }
 
