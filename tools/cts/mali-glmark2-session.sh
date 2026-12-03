@@ -141,8 +141,24 @@ case $have in
     echo "$me: exit 5 (stopped before the runner)"
     exit 5 ;;
 esac
+# The main ref the record is from: MALI_GLMARK2_MAIN_REF, else the first of
+# origin/main and the connected clone's read-only copies that resolves.
+main_ref=${MALI_GLMARK2_MAIN_REF:-}
+if [ -z "$main_ref" ]; then
+  for r in origin/main refs/connected/origin/remotes/origin/main refs/connected/origin/heads/main; do
+    if git -C "$REPO" rev-parse --verify -q "$r^{commit}" > /dev/null; then main_ref=$r; break; fi
+  done
+fi
+main_commit=$(git -C "$REPO" rev-parse --verify -q "${main_ref:-none}^{commit}" 2> /dev/null) || main_commit=
+if [ -z "$main_commit" ]; then
+  echo "$me: no main ref resolves in $REPO (tried origin/main, refs/connected/origin/remotes/origin/main, refs/connected/origin/heads/main); set MALI_GLMARK2_MAIN_REF=<ref>: not starting; nothing was run on the board" >&2
+  exit 2
+fi
+echo "$me: main ref $main_ref = $main_commit"
 {
   echo "# tools/cts/mali-glmark2-session.sh: the GL report glmark2-es2 ran against"
+  echo "main_ref=$main_ref"
+  echo "main_commit=$main_commit"
   echo "gl_report=$have"
   echo "gl_report_expected=$want"
   echo "build_commit=$(sed -n 's/^commit=//p' "$build/BUILD-INFO" 2> /dev/null | head -1)"
