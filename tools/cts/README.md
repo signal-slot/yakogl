@@ -492,7 +492,10 @@ names a scene whose state changed.
     tools/cts/common-tally.py --gm-picture-lines SRC COLUMN
 
 `--gm-pictures` judges one console against a column (exit 1 unless every
-scene matches, 2 with no picture line). `--gm-picture-lines` prints the
+scene matches, 2 with no picture line) and prints a line per scene, a match
+too ("picture match (crc16 X, as the reference)" when the crc16 is the
+reference's), so its scene lines add up to the summary's scenes count.
+`--gm-picture-lines` prints the
 console's pictures as table lines for COLUMN: a board session runs it on a
 console whose pictures were looked at, and adds the lines to the table. Never
 copy a column from another board: a board's reference is its own run.
