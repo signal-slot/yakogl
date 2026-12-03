@@ -10129,6 +10129,8 @@ fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3], 
     let leaf = |v: Val| varying(v) || uniform(v) || matches!(v, Val::Const(_));
     let pair = dir[..2].iter().all(|&v| f.alu_of(v).is_some() && tree(f, v, false, &leaf))
         && (matches!(dir[2], Val::Const(_)) || uniform(dir[2]));
+    /* dEQP's cube faces ([`cube_face`]) */
+    let face = cube_face(f, dir).is_some();
     /* three constants. Mesa folds nothing of the cube rows; they take the
      * constants as operands, inline or a pushed word
      * (deqp_fmaloc_tc_cube_const's `CUBEFACE1 r0, 0x0, 0x0, 0x0`,
@@ -10138,7 +10140,61 @@ fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3], 
      * level only: with a bias no reference draws it. A uniform's lane
      * among them has no reference (Mesa would widen its fp16 half) */
     let words = implicit && dir.iter().all(|&v| matches!(v, Val::Const(_)));
-    raw || pair || words
+    raw || pair || words || face
+}
+
+/// The two computed lanes of a cube face ([`cube_face`]) in the direction's
+/// order: (the lane, its sum, negated).
+type FaceLanes = [(usize, Val, bool); 2];
+
+/// A mediump cube direction that is a face of dEQP's `TexCubeShader`
+/// (es2fTextureSpecificationTests.cpp; `texture.specification.*_cube`):
+/// one lane a constant fp16 holds exactly, the two others `c * k + j` of
+/// two different lanes of one varying with the same constants `k` and
+/// `j`, each as it is or negated (`vec3(-1, -y, +x)` of `x = v.x*2.0 -
+/// 1.0`, `y = v.y*2.0 - 1.0`). Some((the constant's lane, the two other
+/// lanes in the direction's order as (lane, its sum, negated))).
+///
+/// Mesa 26.2.1 pairs the two sums in the direction's order (`FMA.v2f16
+/// r0, r0^.h10, ..` for `(-1, -y, +x)`, fstex_cubeface0, deqp_fmaloc_tc_cube
+/// _face; `r0^` for `(+x, -1, -y)`, fstex_cubeface2). Both lanes negated
+/// are one pair's negation (`FADD.v2f16 r0, r0^.neg, 0x0.neg`,
+/// fstex_cubeface1, fstex_cubeface4), one lane negated the negation of
+/// its half alone (`FADD.v2f16 r1, r0.neg.h00, 0x0.neg`, fstex_cubeface0;
+/// `.h11`, fstex_cubeface2, fstex_cubeface5); each lane is `F16_TO_F32`'d
+/// at the look-up and the constant is a cube row's operand (plan #387
+/// mali-train-5c, step TC-TC1). The six faces are the forms measured; a
+/// sum of another form beside a constant lane has no reference.
+fn cube_face(f: &Fs<'_>, dir: [Val; 3]) -> Option<(usize, FaceLanes)> {
+    let k = dir.iter().position(|v| matches!(v, Val::Const(_)))?;
+    let Val::Const(c) = dir[k] else { return None };
+    f16_exact(c)?;
+    let strip = |i: usize| match f.alu_of(dir[i]) {
+        Some((Alu::Fneg, s)) => (i, s[0], true),
+        _ => (i, dir[i], false),
+    };
+    let lanes = match k {
+        0 => [strip(1), strip(2)],
+        1 => [strip(0), strip(2)],
+        _ => [strip(0), strip(1)],
+    };
+    /* `lane * k + j`: (the varying's location and lane, k, j) */
+    let sum = |v: Val| {
+        let (Alu::Fadd, s) = f.alu_of(v)? else { return None };
+        let (prod, j) = match (s[0], s[1]) {
+            (p, Val::Const(j)) | (Val::Const(j), p) => (p, j),
+            _ => return None,
+        };
+        let (Alu::Fmul, t) = f.alu_of(prod)? else { return None };
+        let (lane, k) = match (t[0], t[1]) {
+            (l, Val::Const(k)) | (Val::Const(k), l) => (l, k),
+            _ => return None,
+        };
+        let (loc, c) = f.input_lane(lane)?;
+        ((loc as usize) < MAX_VARYINGS).then_some((loc, c, k, j))
+    };
+    let (a, b) = (sum(lanes[0].1)?, sum(lanes[1].1)?);
+    (a.0 == b.0 && a.1 != b.1 && a.2 == b.2 && a.3 == b.3).then_some((k, lanes))
 }
 
 /// Sampler binding `b` is an element of a sampler array other than its
@@ -15360,6 +15416,10 @@ enum RawLane {
 enum CubeDir {
     Pair(u8, CubeLane),
     Raw([RawLane; 3]),
+    /// A cube face ([`cube_face`]): one constant lane, the two others
+    /// halves of one fp16 pair, or one of them the negation of its half
+    /// alone.
+    Face([CubeLane; 3]),
 }
 
 impl CubeLane {
@@ -15909,6 +15969,38 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             };
             match (raw(nd.src[0]), raw(nd.src[1]), raw(nd.src[2])) {
                 (Some(x), Some(y), Some(z)) => Some(CubeDir::Raw([x, y, z])),
+                /* a cube face ([`cube_face`]): the two sums one pair in
+                 * the direction's order; both negated or neither, the
+                 * pair's halves; one negated, the negation of its half
+                 * alone, a node of one lane */
+                _ if cube_face(f, nd.src).is_some_and(|(k, l)| k != 2 || l[0].2 != l[1].2) => {
+                    let (k, l) = cube_face(f, nd.src).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let mut lanes = [cube_lane(f, &mut pr, nd.src[k], ubo)?; 3];
+                    let both = l[0].2 == l[1].2;
+                    let xy = if both {
+                        vectorise(f, &mut pr, nd.src[l[0].0], nd.src[l[1].0], 0, ubo)?
+                    } else {
+                        vectorise(f, &mut pr, l[0].1, l[1].1, 0, ubo)?
+                    };
+                    pr.note(xy, Place::Output, &mut f.prods);
+                    if f.prods & !ADMITTED != 0 {
+                        return Err(MaliError::FsOperandForm);
+                    }
+                    for (h, &(i, _, neg)) in l.iter().enumerate() {
+                        let swz = if h == 0 { Swz::H00 } else { Swz::H11 };
+                        lanes[i] = if neg && !both {
+                            let place = (f.key(nd.src[i]), 0);
+                            let part = pr.push(P::Leaf(Leaf::Part { x: xy, h: h as u8 }), place)?;
+                            pr.scalar[part as usize] = true;
+                            let n = pr.push(P::Op(Alu::Fneg, [part, 0, 0]), place)?;
+                            pr.scalar[n as usize] = true;
+                            CubeLane::Node(n, Swz::H00)
+                        } else {
+                            CubeLane::Node(xy, swz)
+                        };
+                    }
+                    Some(CubeDir::Face(lanes))
+                }
                 _ => {
                     let xy = vectorise(f, &mut pr, nd.src[0], nd.src[1], 0, ubo)?;
                     /* the pair's productions are the colour's
@@ -16056,8 +16148,9 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let mut live = [false; MAX_PAIRS];
     let cube_nodes = cube
         .map(|d| match d {
-            CubeDir::Pair(xy, z) => [Some(xy), z.node()],
-            CubeDir::Raw(_) => [None, None],
+            CubeDir::Pair(xy, z) => [Some(xy), z.node(), None],
+            CubeDir::Raw(_) => [None, None, None],
+            CubeDir::Face(l) => l.map(CubeLane::node),
         })
         .into_iter()
         .flatten()
@@ -16354,6 +16447,18 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                                     }
                                 };
                                 [x, y, z]
+                            }
+                            CubeDir::Face(lanes) => {
+                                let mut d = [Src::NULL; 3];
+                                for (s, l) in d.iter_mut().zip(lanes) {
+                                    *s = match l {
+                                        CubeLane::F32(c) => Src::of(Idx::Const(c)),
+                                        CubeLane::Node(x, swz) => {
+                                            f2f32(p, &mut rows, operand(&pr, x, &lv, &val)?.swz(swz))?
+                                        }
+                                    };
+                                }
+                                d
                             }
                             CubeDir::Raw(lanes) => {
                                 let mut d = [Src::NULL; 3];

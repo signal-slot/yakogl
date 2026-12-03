@@ -3724,24 +3724,25 @@ fn a_mediump_texture_cube_at_the_implicit_level_is_byte_equal_to_mesa_26_2_1() {
 /// lane +-1. Face 4's `vec3(-x, -y, -1)` is case 41's form at the computed
 /// level: the pair `FMA.v2f16` then `FADD.v2f16 .neg`, each lane
 /// `F16_TO_F32`, the constant `0x3F800000.neg` an operand of the cube ops,
-/// `TEX_SINGLE.16.cube.computed`; both programs the shim's to the byte. The
-/// other five are refused by name: faces 0-3 have the constant in x or y,
-/// no measured direction shape (TexCoord); face 5's pair has one half
-/// negated (`.neg.h11`), which the cube direction's pair does not take yet
-/// (ColourForm).
+/// `TEX_SINGLE.16.cube.computed`. The other five (plan #387 mali-train-5c,
+/// step TC-TC1, `nir_fs::cube_face`): the constant in x or y with the two
+/// sums paired in the direction's order (faces 0-3, `FMA.v2f16 r0,
+/// r0^.h10` for `(c, y, x)`), and one lane negated as the negation of its
+/// half alone (faces 0, 2 and 5, `FADD.v2f16 r1, r0.neg.h00, 0x0.neg`).
+/// All six programs are the shim's to the byte.
 #[test]
-fn deqp_cube_face_4_is_byte_equal_to_mesa_26_2_1() {
+fn deqp_cube_faces_are_byte_equal_to_mesa_26_2_1() {
     let vs = td!("fstex_cubeface.vert");
     let (_, f) = check_linked(vs, td!("fstex_cubeface4.frag"), td!("fstex_cubeface4.expect.json"));
     assert!(f.info.helper_threads, "a computed level needs the helper invocations");
-    for (fs, e) in [
-        (td!("fstex_cubeface0.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface1.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface2.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface3.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface5.frag"), MaliError::ColourForm),
+    for (fs, json) in [
+        (td!("fstex_cubeface0.frag"), td!("fstex_cubeface0.expect.json")),
+        (td!("fstex_cubeface1.frag"), td!("fstex_cubeface1.expect.json")),
+        (td!("fstex_cubeface2.frag"), td!("fstex_cubeface2.expect.json")),
+        (td!("fstex_cubeface3.frag"), td!("fstex_cubeface3.expect.json")),
+        (td!("fstex_cubeface5.frag"), td!("fstex_cubeface5.expect.json")),
     ] {
-        assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), e, "{fs}");
+        check_linked(vs, fs, json);
     }
 }
 

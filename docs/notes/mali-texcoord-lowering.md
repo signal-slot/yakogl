@@ -270,6 +270,14 @@ not listed here did not land.
   `fstex_cubeno_texcoord_rawtenth` now. The five `uapi_*` references moved to TC2b's texts, as section
   2 forecast: `uapi_struct_cube`, `_struct_cube_both`, `_struct_in_array` to the `gl_FragColor` lane,
   `uapi_array_in_struct`, `_unused_cube_elem` to `TexArrayElement`.
+- **TC1** (landed). `cube_face` (`nir_fs.rs`) names dEQP's face directions: one constant lane fp16 holds
+  exactly and two sums `lane * k + j` of two lanes of one varying, each as it is or negated.
+  `cube_dir_measured` takes them and `select` builds `CubeDir::Face`: the two sums are one pair in the
+  direction's order (`.h10` for `(c, y, x)`); both or neither negated read the pair's halves, one
+  negated is the negation of its half alone (`Leaf::Part` under a one-lane `Fneg`). The cube rows and
+  the scheduler are unchanged. Byte-equal: `deqp_fmaloc_tc_cube_face` and `fstex_cubeface0..5` (face 5
+  was `ColourForm`; unit test `deqp_cube_faces_are_byte_equal_to_mesa_26_2_1`). Sums of another form
+  beside a constant lane stay refused: no reference.
 
 ## 7. Not in this note
 
