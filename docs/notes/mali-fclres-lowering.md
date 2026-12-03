@@ -364,6 +364,15 @@ beside the negated `vec2` and for no other sum. No reference draws the
 shader object's words (Mesa compiles at the link); the linked program is the
 byte-compare.
 
+## 5b. What landed (plan #387 item `mali-train-5d`)
+
+One row per step of the train, as 5a. Each commit's message has the step's
+dEQP groups and forecast.
+
+| Step | Landed | References now byte-equal (`LOWERED`) | Left refused |
+|---|---|---|---|
+| R5 | yes: `walk_nodes`' `Ffma` arm folds an `ffma` of three constants at fp16, `fold_const16` of the product and then of the sum. The front end's `mat * mat` of constants is `fmul(m1, v.y)`, `ffma(m0, v.x, ..)`, `ffma(m2, v.z, ..)`; Mesa's NIR has lower_mat_op_to_vec's 16-bit `fmul`s and `fadd`s, which `nir_opt_constant_folding` folds one by one, each result rounded to fp16. That is not section 3.6's guess of one fp32 fold: `mat3_mul_const_mp`'s y lane is 0x3bad, the fp32 product rounded once would be 0x3bae (and 0x3baf with only the column sum at fp16). The fragment walk already called `mesa_fold.rs` (`fma32`, `fold_glsl`), and this fold needs none of it: `fold_const16` is the existing 16-bit fold | `fclres`: `mat3_mul_const_mp`; `fsopform`: `ob_matmul_const_mat4` (`matrix.mul.const_mediump_mat4_mat4_fragment`, 7 words) | none of the step |
+
 ## 6. Files
 
 - This note; references `tools/mali/testdata/deqp_fclres_*.{vert,frag,expect.json}`

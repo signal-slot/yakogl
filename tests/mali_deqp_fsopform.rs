@@ -31,7 +31,12 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsopform_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* Plan #387 mali-train-5d, step FC-R5: the product of two constant
+     * matrices folded at fp16, each product and sum rounded (nir_fs.rs
+     * `walk_nodes`' `Ffma` arm of three constants). */
+    "ob_matmul_const_mat4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &["two_rnd_tex112"];
@@ -66,7 +71,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ns_matsub_const_mat3", TEXT_FOF),
     ("ns_rnd_expr64", TEXT_FOF),
     ("ob_matadd_highp_mat3", TEXT_FOF),
-    ("ob_matmul_const_mat4", TEXT_FOF),
     ("ob_rnd_expr0", TEXT_FOF),
     ("sa_add_float_vec4", TEXT_FOF),
     ("x2_exp2_vec4", TEXT_FOF),
@@ -358,11 +362,11 @@ fn ob_matadd_highp_mat3() {
 }
 
 /// `shaders.matrix.mul.const_mediump_mat4_mat4_fragment`: the product of two
-/// constant `mat4`s: production `Op@AddB`; Mesa folds the colour to
-/// constants (7 words), ours computes it (44 words with the gate off). Shape
-/// OB, step FO3 (`nir_fs.rs:15454`).
+/// constant `mat4`s: Mesa folds the colour to constants (7 words), and so
+/// does the walk since fclres step FC-R5 (plan #387 mali-train-5d: an
+/// `ffma` of three constants folded at fp16). It was production `Op@AddB`,
+/// shape OB, step FO3.
 #[test]
-#[ignore = "refused (FsOperandForm: `Op@AddB`); pinned by refusals_pinned"]
 fn ob_matmul_const_mat4() {
     assert_matches("ob_matmul_const_mat4");
 }
