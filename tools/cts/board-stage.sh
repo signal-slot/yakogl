@@ -70,8 +70,10 @@
 # that stopped resumes there (board.sh skips a row with a finished run). The
 # common set's build resumes too: a complete image directory is reused, an
 # interrupted one rebuilt (common-images.sh). A killed run can leave a
-# once-*.bin in the board's stage directory (the Verdins' eMMC route); the run
-# removes it before it starts and says so in one line.
+# once-*.bin in the board's stage directory: /var/yakogl, and /boot/yakogl for
+# the Verdin's uboot-mmc route (where tools/board.sh stages, board.sh's own
+# STAGE_DIR, commit fa93db4b). The run removes them before it starts: an UNDO
+# line first, then the names.
 #
 # gles3 on the AM62P builds the 49 images of tools/cts/am62p-gles3-tree.txt
 # (DEQP_MODULE=gles3, REPORT_ES2 off, each image checked with --gles3) into
@@ -101,7 +103,9 @@
 #                     last in the build and record directories (...-msaa0,
 #                     ...-n3d1-idiv1-msaa1) and in stage-notes.txt.
 #   BOARD_STAGE_DRY_RUN=1  print the commands, the rows and the directories,
-#                     build and run nothing (needs no deps layout or board)
+#                     build and run nothing (needs no deps layout or board);
+#                     it also names the directory a killed run's stale
+#                     once-*.bin are looked for (below, board_stage_dir)
 #
 # The board, from the environment (a farm stage gets it from its leases):
 #   BOARD_HOST   user@host of the board's Linux; else RESOURCE_<B>_SSH, the
@@ -119,17 +123,66 @@
 # with them (the generated shader tables are committed).
 set -uo pipefail
 
-# clear_stale_once: remove the one-shot images an earlier, killed run left in
-# the board's stage directory (board.sh would refuse the run, or a later boot
-# could pick one up). One line says what went. Needs BOARD_HOST.
-STAGE_DIR=/var/yakogl
+# board_stage_dir: set STAGE_DIR for this board and route the way
+# tools/board.sh sets its own STAGE_DIR (tools/board.sh lines 2185-2191,
+# commit fa93db4b): imx8mp with BOARD_BOOT=uboot-mmc (unset here: the
+# BOARD_BOOT:-uboot-mmc export further down this file, the export every
+# non-Pi 4 stage runs under)
+# stages the run family's one-shot images under /boot/yakogl; every other
+# board and route keeps /var/yakogl (am62p's uboot-mmc staging too: board.sh
+# keys the /boot choice on imx8mp alone). STAGE_DIR_RUNNER_OWNED mirrors
+# board.sh's STAGE_BOOT there: /boot/yakogl is made by each run and rmdir'd
+# again, and board.sh refuses a run when a /boot/yakogl exists at all (a
+# leftover, board.sh line 2205) -- clearing the wrong directory leaves the
+# run blocked. /var/yakogl is the board's own directory and is never removed.
+board_stage_dir() {
+    STAGE_DIR=/var/yakogl
+    STAGE_DIR_RUNNER_OWNED=0
+    if [ "${board:-}" = imx8mp ] && [ "${BOARD_BOOT:-uboot-mmc}" = uboot-mmc ]; then
+        STAGE_DIR=/boot/yakogl STAGE_DIR_RUNNER_OWNED=1
+    fi
+}
+# clear_stale_once: remove the one-shot images (and their .part halves) an
+# earlier, killed run left in the stage directory board_stage_dir names
+# (board.sh would refuse the run, or a later boot could pick one up). An
+# UNDO line precedes every removal, in tools/board.sh's style (its
+# uboot-mmc:disarm); then one line names what went. In the runner-owned
+# /boot/yakogl case the empty directory goes too: a leftover one, even with
+# nothing in it, is what board.sh's refusal reads. Needs BOARD_HOST; an
+# unreachable board says nothing (as before).
 clear_stale_once() {
-    local gone
-    gone=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
-        "sudo -n sh -c 'ls $STAGE_DIR/once-*.bin 2>/dev/null; rm -f $STAGE_DIR/once-*.bin'" < /dev/null 2>/dev/null |
-        sed 's|.*/||' | paste -sd' ' -)
-    if [ -n "$gone" ]; then
-        echo "board-stage.sh: removed stale one-shot image(s) from $STAGE_DIR: $gone"
+    board_stage_dir
+    local probe line leftovers gone dir_there=0 names=()
+    probe=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+        "sudo -n sh -c 'test -d $STAGE_DIR && echo DIR_PRESENT; ls $STAGE_DIR/once-*.bin $STAGE_DIR/once-*.bin.part 2>/dev/null; :'" < /dev/null 2>/dev/null)
+    while read -r line; do
+        case "$line" in
+        DIR_PRESENT) dir_there=1 ;;
+        '') ;;
+        *) names+=("${line##*/}") ;;
+        esac
+    done <<< "$probe"
+    gone="${names[*]:-}"
+    if [ -z "$gone" ] && { [ "$STAGE_DIR_RUNNER_OWNED" = 0 ] || [ "$dir_there" = 0 ]; }; then
+        return 0   # the runner left nothing here
+    fi
+    leftovers=
+    if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+        echo "UNDO: nothing to undo: this removes the runner's own $STAGE_DIR/once-*.bin (and .part) and (if empty) $STAGE_DIR"
+        leftovers=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+            "sudo -n sh -c 'rm -f $STAGE_DIR/once-*.bin $STAGE_DIR/once-*.bin.part; rmdir $STAGE_DIR 2>/dev/null; ls $STAGE_DIR 2>/dev/null'" < /dev/null 2>/dev/null) || leftovers=
+    else
+        echo "UNDO: nothing to undo: this removes the runner's own $STAGE_DIR/once-*.bin"
+        ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+            "sudo -n sh -c 'rm -f $STAGE_DIR/once-*.bin'" < /dev/null 2>/dev/null || :
+    fi
+    [ -n "$gone" ] && echo "board-stage.sh: removed stale one-shot image(s) from $STAGE_DIR: $gone"
+    if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+        if [ -z "$leftovers" ]; then
+            echo "board-stage.sh: removed the empty leftover stage directory $STAGE_DIR"
+        else
+            echo "board-stage.sh: $STAGE_DIR still holds: $(paste -sd' ' <<<"$leftovers") (not the runner's own files: remove them by hand; tools/board.sh refuses the run while $STAGE_DIR exists)"
+        fi
     fi
     return 0
 }
@@ -201,6 +254,24 @@ fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
+
+# dry run: name the directory a killed run's stale once-*.bin are looked for,
+# before the layout and the board are read (board_stage_dir's rule is the one
+# clear_stale_once uses, derived from tools/board.sh lines 2185-2191). The x2
+# and DK stages clear nothing (they run no board, header); the Pi 4 stages
+# nothing on its eMMC (tryboot).
+if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
+    if [ "$board" = pi4 ]; then
+        echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 4 boots by tryboot, nothing is staged on its eMMC"
+    else
+        board_stage_dir
+        if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+            echo "board-stage.sh: dry run: stale one-shot images would be looked for in $STAGE_DIR (imx8mp with BOARD_BOOT=uboot-mmc: tools/board.sh stages there; an empty leftover $STAGE_DIR is removed too, board.sh refusing the run while it exists)"
+        else
+            echo "board-stage.sh: dry run: stale one-shot images would be looked for in $STAGE_DIR (tools/board.sh's default stage directory, the board's own: it is never removed)"
+        fi
+    fi
+fi
 
 cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
 H8=$(git rev-parse --short=8 HEAD)
