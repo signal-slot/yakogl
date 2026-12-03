@@ -295,6 +295,68 @@ def resolve_commit(given, commits):
     return commits.pop()
 
 
+def slice_header(path):
+    """(lo, hi, build, run) of a not-pass slice TSV (one '# rows AA-BB: build
+    X, run Y' line, outcome-first lines), None for any other file."""
+    if not os.path.isfile(path) or path.endswith(".qpa"):
+        return None
+    found = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            m = RANGE_LINE.match(line.rstrip("\n"))
+            if m:
+                found.append(m)
+    if not found:
+        return None
+    if len(found) > 1 or found[0].group(3):
+        raise NotpassError("%s: a slice names one plain row range, not %d range line(s) or a re-split row"
+                           % (path, len(found)))
+    m = found[0]
+    return int(m.group(1)), int(m.group(2)), m.group(4), m.group(5)
+
+
+def read_notpass_slice(path, hdr, owner, mustpass, into):
+    """A not-pass slice lists only what did not pass: every mustpass case of
+    its rows it does not list is a Pass, one it lists is that outcome."""
+    lo, hi = hdr[:2]
+    listed = set()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for k, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            p = line.split("\t")
+            if len(p) < 3 or p[0] not in COUNTED or p[0] == "Pass" or not p[1].startswith("dEQP-"):
+                raise NotpassError("%s:%d: not <outcome> TAB <case> TAB <message>: %r" % (path, k, line))
+            if not lo <= owner.get(p[1], -1) <= hi:
+                raise NotpassError("%s:%d: %s is not a case of its rows %d-%d" % (path, k, p[1], lo, hi))
+            record(into, p[1], p[0], p[2], "%s:%d" % (path, k))
+            listed.add(p[1])
+    for c in mustpass:
+        if lo <= owner.get(c, -1) <= hi and c not in listed:
+            record(into, c, "Pass", "", path)
+
+
+def slice_rows(slices):
+    """The row spec of slices [(path, (lo, hi, build, run))], disjoint: an
+    overlap is refused, naming both files."""
+    seen = {}
+    for path, (lo, hi, _, _) in slices:
+        for r in range(lo, hi + 1):
+            if r in seen:
+                raise NotpassError("rows overlap: row %d is in %s and in %s" % (r, seen[r], path))
+            seen[r] = path
+    out = []
+    for r in sorted(seen):
+        if out and out[-1][1] == r - 1:
+            out[-1][1] = r
+        else:
+            out.append([r, r])
+    return ",".join("%d-%d" % tuple(x) for x in out), set(seen)
+
+
 def read_mustpass(path):
     with open(path, encoding="utf-8") as f:
         return [l.strip() for l in f if l.strip() and not l.startswith("#")]
@@ -976,7 +1038,7 @@ def main():
     ap.add_argument("sources", nargs="*", metavar="SOURCE")
     ap.add_argument("--commit", help="the build the images were made from")
     ap.add_argument("--board", default=BOARD)
-    ap.add_argument("--date", default=datetime.date.today().isoformat(), metavar="RUN")
+    ap.add_argument("--date", default=None, metavar="RUN")
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles3-mustpass.txt"))
     ap.add_argument("-o", "--output", metavar="OUT")
     ap.add_argument("--pi4", action="store_true", help="session directories of one Pi 4 commit")
@@ -992,14 +1054,37 @@ def main():
     if not a.sources:
         ap.error("at least one SOURCE is required")
     if a.splice:
-        if not a.rows:
-            ap.error("--splice needs --rows")
         results = {}
         try:
             with open(a.splice, encoding="utf-8") as f:
                 old = f.read()
             resplit = parse_resplit_arg(a.resplit)
-            if resplit or header_resplits([l for l in old.splitlines() if l.startswith("#")]):
+            slices = [(p, h) for p in a.sources for h in [slice_header(p)] if h]
+            if slices and len(slices) != len(a.sources):
+                raise NotpassError("not-pass slice TSVs cannot be mixed with other sources")
+            if not slices and not a.rows:
+                raise NotpassError("--splice needs --rows (unless every SOURCE is a not-pass slice TSV)")
+            if slices:
+                rows_spec, covered = slice_rows(slices)
+                if a.rows:
+                    want = set(parse_rows(a.rows, 1 << 30))
+                    if want != covered:
+                        raise NotpassError("--rows %s, but the slices hold rows %s: missing %s, not asked for %s"
+                                           % (a.rows, rows_spec, sorted(want - covered) or "none",
+                                              sorted(covered - want) or "none"))
+                a.rows = rows_spec
+                if not a.date:
+                    a.date = join_dates([h[3] for _, h in slices])
+                tree = a.tree
+                if tree == os.path.join(HERE, "pi4-gles3-tree.txt"):
+                    tree = os.path.join(HERE, "am62p-gles3-tree.txt")
+                must = read_mustpass(a.mustpass)
+                with open(tree, encoding="utf-8") as f:
+                    owner, _ = case_rows(f.read(), must)
+                for p, h in slices:
+                    read_notpass_slice(p, h, owner, must, results)
+                commits = {h[2] for _, h in slices}
+            elif resplit or header_resplits([l for l in old.splitlines() if l.startswith("#")]):
                 # re-split rows: a later SOURCE overrides an earlier one
                 commits = set()
                 for src in a.sources:
@@ -1011,6 +1096,7 @@ def main():
             commit = resolve_commit(a.commit, commits)
             if not results:
                 raise NotpassError("no per-case result read from any source")
+            a.date = a.date or datetime.date.today().isoformat()
             tree = a.tree
             if tree == os.path.join(HERE, "pi4-gles3-tree.txt"):
                 tree = os.path.join(HERE, "am62p-gles3-tree.txt")
@@ -1028,6 +1114,9 @@ def main():
         else:
             sys.stdout.write(text)
         sys.stderr.write("commit %s, rows %s: %d mustpass case(s) replaced\n" % (commit, a.rows, n))
+        nores = sum(1 for l in text.splitlines() if l.startswith("NoResult\t"))
+        if nores:
+            sys.stderr.write("gles3-notpass: %d NoResult case(s) in the table: they never ran\n" % nores)
         if stats.get("unfamilied"):
             sys.stderr.write("gles3-notpass: %d spliced case(s) have an empty family, to re-triage\n"
                              % stats["unfamilied"])
@@ -1045,6 +1134,7 @@ def main():
             sys.stdout.write(text)
         sys.stderr.write("%d image(s) run, %d stopped early\n" % (len(run), len(stopped)))
         return 0
+    a.date = a.date or datetime.date.today().isoformat()
     results = {}
     try:
         commits = collect(a.sources, results)

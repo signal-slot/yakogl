@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rows 6-10: build 78a736df, run 2026-12-03
+QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.add.highp_fragment.scalar	
