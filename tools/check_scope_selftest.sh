@@ -867,5 +867,29 @@ out=$(plan tests/es3_pvr_3d_rt.rs)
 expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
 out=$(plan tests/pvr_array_rt.rs)
 expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_edges.rs)
+expect "msaa: depth_resolve_pvr_edges reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_edges.rs)
+expect "msaa: depth_resolve_pvr_edges reaches its report-es2 row" '^plan  test    host-test,gpu-powervr,shaderc-online,report-es2 \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_edges.rs)
+expect "msaa: depth_resolve_pvr_edges reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_rows.rs)
+expect "msaa: depth_resolve_pvr_rows reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_rows.rs)
+expect "msaa: depth_resolve_pvr_rows reaches its report-es2 row" '^plan  test    host-test,gpu-powervr,shaderc-online,report-es2 \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
+out=$(plan tests/depth_resolve_pvr_rows.rs)
+expect "msaa: depth_resolve_pvr_rows reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
+out=$(plan tests/pvr_msaa_ds_blit.rs)
+expect "msaa: pvr_msaa_ds_blit reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/pvr_msaa_ds_blit.rs\)$' "$out"
+out=$(plan tests/pvr_invalidate_unbind_blit_msaa.rs)
+expect "msaa: pvr_invalidate_unbind_blit_msaa reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_invalidate_unbind_blit_msaa.rs\)$' "$out"
+out=$(plan tests/es3_rgb10a2_msaa_v3d.rs)
+expect "msaa: es3_rgb10a2_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_rgb10a2_msaa_v3d.rs\)$' "$out"
+out=$(plan tests/es3_v3d_int_rg_msaa.rs)
+expect "msaa: es3_v3d_int_rg_msaa reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_v3d_int_rg_msaa.rs\)$' "$out"
+out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
+expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its gc7000ul row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
+expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its report-es2 row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
