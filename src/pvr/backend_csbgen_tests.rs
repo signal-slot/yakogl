@@ -76,6 +76,8 @@ fn old_build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
             TEX_IMAGE_WORD0_ETC2_RGB
         } else if t.format == GLES_TEXFMT_ETC2_RGBA {
             TEX_IMAGE_WORD0_ETC2_RGBA
+        } else if t.format == GLES_TEXFMT_ETC2_SRGB_RGBA {
+            TEX_IMAGE_WORD0_ETC2_RGBA | 1 << 3 /* the TPU gamma */
         } else {
             TEX_IMAGE_WORD0_ETC2_PT
         };
@@ -89,7 +91,11 @@ fn old_build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
          * level_block_grid), which is the TPU's walk (Mesa
          * pvr_image_plane_setup_mip_levels: max(1, (POT(W)/4) >> l)
          * blocks), NPOT sizes included. */
-        iw1 = TEX_IMAGE_WORD1_COMPRESSED_TPU | (levels as u64 & 0xf); /* twiddled: no stride, no alpha_msb */
+        /* twiddled: no stride; alpha_msb [59] only for the sRGB RGBA class
+         * (Mesa vk_format_is_alpha_on_msb, pvr_arch_tex_state.c:308) */
+        iw1 = TEX_IMAGE_WORD1_COMPRESSED_TPU
+            | (levels as u64 & 0xf)
+            | (u64::from(t.format == GLES_TEXFMT_ETC2_SRGB_RGBA) << 59);
         w[4] = t.bytes;
         w[7] = TEX_PCK_INFO_COMPRESSED_UNORM;
     }
@@ -134,8 +140,12 @@ fn old_build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
          * out as the block grids the TPU walks. Step C's default sent ETC1
          * cubes here with the copy refusing them: filtering.cube.*_etc1 and
          * format.etc1_cube_pot failed on the AM62P (15550645). */
-        let etc = matches!(t.format, GLES_TEXFMT_ETC2_RGB | GLES_TEXFMT_ETC2_RGBA | GLES_TEXFMT_ETC2_RGB_PT);
+        let etc = matches!(
+            t.format,
+            GLES_TEXFMT_ETC2_RGB | GLES_TEXFMT_ETC2_RGBA | GLES_TEXFMT_ETC2_RGB_PT | GLES_TEXFMT_ETC2_SRGB_RGBA
+        );
         iw1 = (if etc { TEX_IMAGE_WORD1_COMPRESSED_TPU } else { TEX_IMAGE_WORD1_BASE })
+            | (u64::from(t.format == GLES_TEXFMT_ETC2_SRGB_RGBA) << 59)
             | (chain.min(15) as u64)
             | (5u64 << 4)
             | (if chain > 1 { 1u64 << 15 } else { 0 })
@@ -163,7 +173,10 @@ fn old_build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
     iw0 |= ((t.width.wrapping_sub(1) as u64) << 34) | ((t.height.wrapping_sub(1) as u64) << 48);
     /* STRIDE_IMAGE_WORD1.num_mip_levels is [60:63]; in the twiddled word
      * (the ETC formats, set above) that is baselevel, 0 */
-    let twiddled = matches!(t.format, GLES_TEXFMT_ETC2_RGB | GLES_TEXFMT_ETC2_RGBA | GLES_TEXFMT_ETC2_RGB_PT);
+    let twiddled = matches!(
+        t.format,
+        GLES_TEXFMT_ETC2_RGB | GLES_TEXFMT_ETC2_RGBA | GLES_TEXFMT_ETC2_RGB_PT | GLES_TEXFMT_ETC2_SRGB_RGBA
+    );
     iw1 |= (if twiddled { 0 } else { (levels as u64) << 60 })
         | (if levels > 1 { 1u64 << 15 } else { 0 })
         | (((t.base_gpu >> 2) & 0x3F_FFFF_FFFF) << 16);
@@ -439,6 +452,7 @@ fn csbgen_texture_descriptors_equal_the_hand_packed_ones() {
         GLES_TEXFMT_ETC2_RGB,
         GLES_TEXFMT_ETC2_RGBA,
         GLES_TEXFMT_ETC2_RGB_PT,
+        GLES_TEXFMT_ETC2_SRGB_RGBA,
         GLES_TEXFMT_RGB565,
         GLES_TEXFMT_RGBA16F,
         GLES_TEXFMT_R16F,
