@@ -23,6 +23,23 @@ pub const SHC_BLEND_KEY_MIXED_TAG: u32 = 1 << 25;
 /// Pixel output registers of a pixel (`PVR_BACKEND_MAX_OUT_REGS`).
 const MAX_OUT_REGS: u32 = 4;
 
+/// The per-target key of an RGB10_A2 attachment on the PowerVR (item
+/// rgb10a2-mrt), slot code [`RGB10A2_CODE`]: RGBA16F's class key with bit
+/// 10 set. Bits [10:24] are blend fields, which no key with src_rgb [0:4]
+/// zero carries, so the value is no other key; its class bits [30:31] are
+/// what the online compiler packs (`chain::mixed_key_targets`): four halves
+/// in two dwords, RGBA16F's output, as Mesa writes R10G10B10A2_UNORM
+/// (`to_pbe_format`, pco_nir_pvfio.c:103-104: R16G16B16A16_FLOAT, no
+/// `fsat`), which the PBE packs A2R10B10G10. A list of RGB10_A2 attachments
+/// alone is a mix too ([`shc_blend_key_mixed`]): the GL core's one-class key
+/// of several targets is the RGBA8 class's, one dword of bytes.
+pub const SHC_TARGET_KEY_RGB10A2: u32 = shc_blend_key_rt(SHC_RT_F16X4) | 1 << 10;
+
+/// The slot code of [`SHC_TARGET_KEY_RGB10A2`] in a mixed key (one of the
+/// codes a multi key keeps unused, [`multi_slot_ok`]; 0x04 stays reserved
+/// for an sRGB class).
+const RGB10A2_CODE: u32 = 0x08;
+
 /// Slot code of a valid per-target key; `None` for any other value.
 const fn slot_code(t: u32) -> Option<u32> {
     if let Some(rt) = ShcIntRt::of_key(t) {
@@ -34,6 +51,7 @@ const fn slot_code(t: u32) -> Option<u32> {
     }
     match t {
         0 | 0x4000_0000 | 0x8000_0000 | 0xC000_0000 => Some(0x10 | ((t >> 30) << 2)),
+        SHC_TARGET_KEY_RGB10A2 => Some(RGB10A2_CODE),
         _ => None,
     }
 }
@@ -53,6 +71,7 @@ const fn slot_key(code: u32) -> Option<u32> {
     }
     match code {
         0x10 | 0x14 | 0x18 | 0x1C => Some(((code >> 2) & 3) << 30),
+        RGB10A2_CODE => Some(SHC_TARGET_KEY_RGB10A2),
         _ => None,
     }
 }
@@ -60,10 +79,15 @@ const fn slot_key(code: u32) -> Option<u32> {
 /// The per-target key of a colour surface format (`GLES_SURF_*`), section
 /// 2.1: the one-target key the GL core gives the attachment alone with no
 /// blend and no colour mask. `None` for the sRGB surface (refused in a mix)
-/// and for any format that is not a colour surface.
+/// and for any format that is not a colour surface. RGB10_A2 has its own
+/// key on the PowerVR ([`SHC_TARGET_KEY_RGB10A2`]); elsewhere it keeps the
+/// core's RGBA8 class.
 pub const fn gles_surf_target_key(fmt: u8) -> Option<u32> {
     if gles_surf_is_srgb(fmt) || fmt > GLES_SURF_RGB10_A2 {
         return None;
+    }
+    if fmt == GLES_SURF_RGB10_A2 && cfg!(feature = "gpu-powervr") {
+        return Some(SHC_TARGET_KEY_RGB10A2);
     }
     if let Some(l) = gles_surf_int_layout(fmt) {
         return Some(shc_blend_key_int_rt(ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed }));
@@ -80,7 +104,7 @@ pub const fn shc_target_key_dwords(t: u32) -> Option<u32> {
     if let Some(rt) = ShcIntRt::of_key(t) {
         return Some(rt.dwords());
     }
-    Some(if t == shc_blend_key_rt(SHC_RT_F16X4) { 2 } else { 1 })
+    Some(if t == shc_blend_key_rt(SHC_RT_F16X4) || t == SHC_TARGET_KEY_RGB10A2 { 2 } else { 1 })
 }
 
 /// Where the targets of a per-target list take their colour
@@ -162,7 +186,8 @@ pub const fn shc_mixed_out_layout(targets: &[u32]) -> Option<([u8; SHC_MIXED_MAX
 /// `None` when the list is not a mix (section 2.2, conditions 2-5). A list
 /// of differing classes is a mix with or without an integer layout: RGBA8
 /// beside RGBA16F or R16F gets its key too; one class everywhere keeps its
-/// own key.
+/// own key, but RGB10_A2 ([`SHC_TARGET_KEY_RGB10A2`]), which no one-class
+/// key of several targets carries.
 pub const fn shc_blend_key_mixed(targets: &[u32]) -> Option<u32> {
     if targets.len() < 2 || targets.len() > SHC_MIXED_MAX_TARGETS {
         return None;
@@ -181,7 +206,7 @@ pub const fn shc_blend_key_mixed(targets: &[u32]) -> Option<u32> {
         key |= code << (10 + 5 * i);
         i += 1;
     }
-    if all_same || shc_mixed_layout(targets).is_none() {
+    if (all_same && targets[0] != SHC_TARGET_KEY_RGB10A2) || shc_mixed_layout(targets).is_none() {
         return None;
     }
     Some(key)
@@ -267,7 +292,8 @@ const fn multi_slot_ok(slot: u32, canonical: bool) -> Option<(u32, u32)> {
     }
     let code = slot & 0x1f;
     let mask = slot >> 5;
-    if code != 0 && slot_key(code).is_none() {
+    /* RGB10A2_CODE is a mixed key's only: a multi key keeps it reserved */
+    if code != 0 && (code == RGB10A2_CODE || slot_key(code).is_none()) {
         return None;
     }
     let has = slot_channels(code);
@@ -421,7 +447,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let mut pool = vec![RGBA8, F16X4, 0x8000_0000, 0xC000_0000];
+        let mut pool = vec![RGBA8, F16X4, 0x8000_0000, 0xC000_0000, SHC_TARGET_KEY_RGB10A2];
         for f in GLES_SURF_INT_FIRST..=GLES_SURF_INT_LAST {
             pool.push(tk(f));
         }
@@ -451,6 +477,35 @@ mod tests {
         }
     }
 
+    /// RGB10_A2's own key (item rgb10a2-mrt): two dwords on an even
+    /// register, slot code 0x08, a mix beside any other target and with
+    /// itself alone, the key the PowerVR gives the format.
+    #[test]
+    fn rgb10a2_key() {
+        let k = SHC_TARGET_KEY_RGB10A2;
+        assert_eq!(k, 0x4000_0400);
+        assert_eq!(ShcIntRt::of_key(k), None);
+        assert_eq!(k >> SHC_BLEND_KEY_RT_SHIFT, SHC_RT_F16X4, "the compiler packs RGBA16F's halves");
+        if cfg!(feature = "gpu-powervr") {
+            assert_eq!(tk(GLES_SURF_RGB10_A2), k);
+        } else {
+            assert_eq!(tk(GLES_SURF_RGB10_A2), RGBA8);
+        }
+        assert_eq!((slot_code(k), slot_key(RGB10A2_CODE)), (Some(RGB10A2_CODE), Some(k)));
+        assert_eq!(shc_target_key_dwords(k), Some(2));
+        let tag = SHC_BLEND_KEY_MIXED_TAG;
+        assert_eq!(shc_blend_key_mixed(&[RGBA8, k]), Some(tag | 0x10 << 10 | 0x08 << 15));
+        assert_eq!(shc_blend_key_mixed(&[k, F16X4]), Some(tag | 0x08 << 10 | 0x14 << 15));
+        assert_eq!(shc_blend_key_mixed(&[k, k]), Some(tag | 0x08 << 10 | 0x08 << 15));
+        let three = shc_blend_key_mixed(&[k, k, k]).expect("the last spills (eot3_tb)");
+        assert_eq!(shc_blend_key_mixed_targets(three), Some(([k, k, k], 3)));
+        assert_eq!(shc_mixed_layout(&[k, k, k]), Some(ShcMixedLayout { start: [0, 2, 0], span: 4, spilled: 1 }));
+        assert_eq!(shc_mixed_out_layout(&[RGBA8, k]), Some(([0, 2, 0], 4)));
+        assert_eq!(shc_blend_key_mixed(&[k]), None, "one target keeps its one-target key");
+        // a multi key keeps the code reserved
+        assert_eq!(shc_blend_key_multi(0, [0x10, RGB10A2_CODE, 0, 0]), None);
+    }
+
     #[test]
     fn none_cases() {
         let u = tk(GLES_SURF_R32UI);
@@ -478,6 +533,7 @@ mod tests {
         assert!(!shc_blend_key_is_mixed(0x0204_C000 | 1));
         assert!(!shc_blend_key_is_mixed(0x0204_C000 | 1 << 26));
         assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x04 << 15));
+        assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x0C << 15));
         assert!(!shc_blend_key_is_mixed(tag | 0x10 << 10 | 0x10 << 15));
     }
 
@@ -565,6 +621,10 @@ mod tests {
                 continue;
             }
             let k = gles_surf_target_key(f).unwrap();
+            if f == GLES_SURF_RGB10_A2 && cfg!(feature = "gpu-powervr") {
+                assert_eq!((k, shc_target_key_dwords(k)), (SHC_TARGET_KEY_RGB10A2, Some(2)));
+                continue;
+            }
             let want = if let Some(l) = gles_surf_int_layout(f) {
                 let rt = ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed };
                 assert_eq!(k, shc_blend_key_int_rt(rt));
@@ -590,7 +650,8 @@ mod tests {
     fn valid_codes() -> Vec<u32> {
         let mut v = vec![0u32];
         for c in 1..0x20u32 {
-            if slot_key(c).is_some() {
+            // RGB10A2_CODE is a mixed key's only
+            if c != RGB10A2_CODE && slot_key(c).is_some() {
                 v.push(c);
             }
         }
@@ -655,7 +716,7 @@ mod tests {
         assert_eq!(shc_blend_key_multi_slots(ok | SHC_BLEND_KEY_MULTI_RESERVED), None);
         // Reserved sRGB codes and every other invalid code, in every slot.
         for code in 0..0x20u32 {
-            let valid = code == 0 || slot_key(code).is_some();
+            let valid = code == 0 || (code != RGB10A2_CODE && slot_key(code).is_some());
             for i in 0..4 {
                 let mut s = [0x10u32; 4];
                 s[i] = code;

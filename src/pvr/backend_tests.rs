@@ -6312,19 +6312,15 @@ fn integer_targets_refuse_partial_masks_and_company() {
 /// (`shc_mixed_out_layout`, the compiler's walk) are the ones the
 /// end-of-tile emit and the frame load use for each attachment
 /// ([`attachment_out_reg`], [`surf_out_dwords`]): every colour format that
-/// has a per-target key takes as many registers either way -- but RGB10_A2,
-/// which `target_key` keys as an RGBA8 slot while the PowerVR accumulates it
-/// in two dwords of halves: never drawn in a mix ([`REFUSE_RGB10A2_MRT`]).
+/// has a per-target key takes as many registers either way, RGB10_A2's own
+/// key (`target_key::SHC_TARGET_KEY_RGB10A2`, two dwords of halves)
+/// included.
 #[test]
 fn a_mixs_target_keys_take_the_emits_registers() {
-    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords};
+    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords, SHC_TARGET_KEY_RGB10A2};
+    assert_eq!(gles_surf_target_key(GLES_SURF_RGB10_A2), Some(SHC_TARGET_KEY_RGB10A2));
     let mut keyed = 0;
     for fmt in 0..=u8::MAX {
-        if fmt == GLES_SURF_RGB10_A2 {
-            assert_eq!(gles_surf_target_key(fmt).and_then(shc_target_key_dwords), Some(1));
-            assert_eq!(surf_out_dwords(fmt), 2);
-            continue;
-        }
         if let Some(k) = gles_surf_target_key(fmt) {
             keyed += 1;
             assert_eq!(shc_target_key_dwords(k), Some(surf_out_dwords(fmt)), "{}", gles_surf_name(fmt));
@@ -7011,8 +7007,11 @@ fn an_rgb10a2_frame_clears_halves_and_the_pbe_packs_a2r10b10g10() {
 
 /// A frame into an RGB10_A2 target that does not clear it loads the pixels
 /// through the RGBA16F load program from a texture of the RGB10A2 class
-/// (the TPU's A2R10B10G10 decode); an RGB10_A2 attachment beside another is
-/// refused by name ([`REFUSE_RGB10A2_MRT`]).
+/// (the TPU's A2R10B10G10 decode). Beside another attachment it is drawn
+/// only by the program of the draw's mixed key (`int_targets_drawn`; the
+/// rig's program is not one, so the draw is refused as not a mix), and
+/// beside an sRGB attachment, which has no per-target key, it is refused by
+/// name ([`REFUSE_RGB10A2_MRT`]).
 #[test]
 fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     let rig = Rig::new();
@@ -7032,6 +7031,10 @@ fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     m.num_targets = 2;
     m.targets[1] =
         GlesDrawTarget { gpu: d.target_gpu + 0x10_0000, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
+    assert_eq!(draw(&m), -util::ENOTSUP);
+    assert!(rig.logs().iter().any(|l| l == crate::pvr::target_keys::REFUSE_NOT_A_MIX), "{:?}", rig.logs());
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
+    m.targets[1].format = GLES_SURF_SRGB8_A8;
     assert_eq!(draw(&m), -util::ENOTSUP);
     assert!(rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
 }
