@@ -13556,6 +13556,18 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             (Some((t, i)), Some((u, j))) if t == u && j % 2 == 0 && i == j + 1 && f.tex_f16(t) => {
                 P::Leaf(Leaf::TexSwapped(t as u8, j / 2))
             }
+            /* two texels of one fp16 look-up from its two words, one a
+             * first half and one a second: each a lane alone, the word
+             * their `vec2` (deqp_newtext_texlanes_tex44's `texture2D(a,
+             * b).qspt`: `MKVEC.v2i16 r2, r1.h1, r0.h0` and `MKVEC.v2i16 r1,
+             * r1^.h0, r0^.h1`; texlanes_tex55's `.sqtp`). Two first or two
+             * second halves (`.xzyw`), one texel twice and a texel beside
+             * a lane that is none have no reference */
+            (Some((t, i)), Some((u, j))) if t == u && f.tex_f16(t) && i / 2 != j / 2 && i % 2 != j % 2 => {
+                let x = lane_tree(f, pr, a, pair, ubo)?;
+                let y = lane_tree(f, pr, b, pair, ubo)?;
+                P::Leaf(Leaf::Pack { x, y })
+            }
             _ => return Err(MaliError::TexLanes),
         },
         /* the indexed element's words in their own pairs, in order (a lane

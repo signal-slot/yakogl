@@ -56,6 +56,11 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-5e (VR2): a store of local lanes nothing reads
      * is no store, so the link reads no `g` (nir_fs.rs `live_values`) */
     "link_cond41",
+    /* plan #377 lower-texlanes (NT4): two texels of one fp16 look-up from
+     * different words are each a lane, the word their `MKVEC.v2i16`
+     * (nir_fs.rs `vectorise`'s texel arm) */
+    "texlanes_tex44",
+    "texlanes_tex55",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -91,9 +96,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
+    /* still TexLanes after plan #377 lower-texlanes: its word is a texel
+     * beside `float(s.c)`, a lane that is no texel (Mesa's `S32_TO_F32`
+     * then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`); behind it the computed
+     * coordinate's struct members paired out of order are FsUniform */
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
-    ("texlanes_tex44", TEXT_TEXLANES),
-    ("texlanes_tex55", TEXT_TEXLANES),
     ("ubo_light_10omni", TEXT_UBO),
     ("ubo_light_12omni", TEXT_UBO),
     ("ubo_light_14omni", TEXT_UBO),
@@ -330,14 +337,12 @@ fn texlanes_struct_sampler_nested() {
 /// `shaders.random.texture.fragment.44`: `texture2D(a, b).qspt`, Mesa's
 /// `MKVEC.v2i16` of the halves.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn texlanes_tex44() {
     assert_matches("texlanes_tex44");
 }
 
 /// `shaders.random.texture.fragment.55`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn texlanes_tex55() {
     assert_matches("texlanes_tex55");
 }
