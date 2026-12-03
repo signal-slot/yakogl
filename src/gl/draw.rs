@@ -5215,6 +5215,16 @@ fn build_common(
             if tb.type_ == GLES_TEXTYPE_CUBE && super::texture::packed_npot_cube_of(t) {
                 (tb.mip_filter, tb.mip_levels) = (0, 1);
             }
+            /* The same for a PowerVR NPOT 2D array (texture.rs
+             * packed_npot_array): only the native array's copy re-lays its
+             * packed chain for the TPU (the bind is then
+             * GLES_TEXTYPE_2D_ARRAY_TWIDDLED, untouched here). A stacked-array
+             * program, or a draw with no copy, walks the stacked image by
+             * the power-of-two step of its height and would not find the
+             * packed levels: level 0 alone, as before the chain was held. */
+            if tb.type_ == GLES_TEXTYPE_2D_ARRAY && super::texture::packed_npot_array_of(t) {
+                (tb.mip_filter, tb.mip_levels) = (0, 1);
+            }
             /* The Mali's 3D texture: its back end copies every level of the
              * grid the GL core holds after level 0 (`volume_of`,
              * `grid_level_at`; docs/notes/mali-3d-levels.md section 4), so it
