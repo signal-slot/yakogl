@@ -1400,7 +1400,10 @@ const TEXF_ETC2_RGBA: TexFormat = tex_etc(csb::ROGUE_TEXSTATE_FORMAT_COMPRESSED_
 /* the sRGB blocks: the same TPU formats with the gamma decode on
  * (pvr_arch_tex_state.c:226, docs/es3/pvr-formats.md:406) */
 const TEXF_ETC2_SRGB_RGB: TexFormat = TexFormat { gamma: true, ..TEXF_ETC2_RGB };
-const TEXF_ETC2_SRGB_RGBA: TexFormat = TexFormat { gamma: true, ..TEXF_ETC2_RGBA };
+/* Mesa sets alpha_msb for a format with alpha on the MSB (vk_format_is_alpha_on_msb,
+ * pvr_arch_tex_state.c:308); with gamma on, the TPU then leaves channel 0 linear
+ * and decodes alpha (docs/notes/pvr-etc2-eac.md 6.1). */
+const TEXF_ETC2_SRGB_RGBA: TexFormat = TexFormat { gamma: true, alpha_msb: true, ..TEXF_ETC2_RGBA };
 /// Is the texel class ETC2 blocks, laid out as the twiddled block grid?
 fn is_etc2(f: u8) -> bool {
     matches!(
@@ -1569,22 +1572,11 @@ fn tex_stride_image_word1(stride_texels: u32, levels: u32, base_gpu: u64, alpha_
 /// TEXSTATE_IMAGE_WORD1 of a twiddled image (texstate.xml:292-312: not the
 /// stride word): `num_mip_levels` at [0:3], `depth` (array layers - 1),
 /// `mipmaps_present`, the image address, baselevel 0. An ETC image is
-/// decoded by the TPU (compression mode TPU) and has no alpha_msb; the
-/// others have alpha_msb as their stride word.
+/// decoded by the TPU (compression mode TPU); `alpha_msb` is as the format
+/// says (Mesa sets it from `vk_format_is_alpha_on_msb` in either word,
+/// pvr_arch_tex_state.c:253-254 and :308-309): clear for the ETC2 RGB
+/// classes, set for SRGB8_ALPHA8_ETC2_EAC and the non-ETC formats.
 fn tex_twiddled_image_word1(
-    etc: bool,
-    num_mip_levels: u32,
-    depth: u32,
-    mipmaps_present: bool,
-    base_gpu: u64,
-) -> [u32; 2] {
-    tex_twiddled_image_word1_msb(etc, !etc, num_mip_levels, depth, mipmaps_present, base_gpu)
-}
-
-/// [`tex_twiddled_image_word1`] with `alpha_msb` as the format says (Mesa
-/// sets it from `vk_format_is_alpha_on_msb` in either word,
-/// pvr_arch_tex_state.c:253-254 and :308-309).
-fn tex_twiddled_image_word1_msb(
     etc: bool,
     alpha_msb: bool,
     num_mip_levels: u32,
@@ -7206,7 +7198,7 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
          * cubes here with the copy refusing them: filtering.cube.*_etc1 and
          * format.etc1_cube_pot failed on the AM62P (15550645). */
         let etc = is_etc2(t.format);
-        let iw1 = tex_twiddled_image_word1(etc, chain.min(15), 5, chain > 1, t.base_gpu);
+        let iw1 = tex_twiddled_image_word1(etc, !etc || fmt.alpha_msb, chain.min(15), 5, chain > 1, t.base_gpu);
         w[4] = t.bytes / 6; /* one face, 4 KiB aligned (gl::native_cube) */
         w[0..2].copy_from_slice(&iw0);
         w[2..4].copy_from_slice(&iw1);
@@ -7274,7 +7266,14 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         let (pw, ph) = (t.width.max(1).next_power_of_two(), t.height.max(1).next_power_of_two());
         let chain = if single { 1 } else { 32 - pw.max(ph).leading_zeros() };
         let etc = is_etc2(t.format);
-        let iw1 = tex_twiddled_image_word1(etc, chain.min(15), (layers - 1).min(2047), chain > 1, t.base_gpu);
+        let iw1 = tex_twiddled_image_word1(
+            etc,
+            !etc || fmt.alpha_msb,
+            chain.min(15),
+            (layers - 1).min(2047),
+            chain > 1,
+            t.base_gpu,
+        );
         w[0..2].copy_from_slice(&iw0);
         w[2..4].copy_from_slice(&iw1);
         w[4] = t.bytes / layers; /* one layer, its full chain, 4 KiB aligned (gl::native_array) */
@@ -7329,7 +7328,7 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         let t = &vt;
         let iw0 = tex_image_word0(fmt, csb::ROGUE_TEXSTATE_TEXTYPE_3D, t.width, t.height);
         let depth = u32::from(t.layers).max(1);
-        let iw1 = tex_twiddled_image_word1_msb(
+        let iw1 = tex_twiddled_image_word1(
             false,
             fmt.alpha_msb,
             levels.min(15),
@@ -7367,7 +7366,8 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
          * count from there, mipmaps_present whether the image holds a chain
          * (pvr_arch_image.c `image->vk.mip_levels > 1`), which a base level
          * past 0 says it does */
-        let mut iw1 = tex_twiddled_image_word1(true, levels & 0xf, 0, levels > 1 || base > 0, t.base_gpu);
+        let mut iw1 =
+            tex_twiddled_image_word1(true, fmt.alpha_msb, levels & 0xf, 0, levels > 1 || base > 0, t.base_gpu);
         tex_lod::set_image_word1_baselevel(&mut iw1, base);
         iw1
     } else {
@@ -12383,7 +12383,14 @@ mod tests {
                 let l = desc(&GlesTextureBind { format: linear, ..base });
                 assert_eq!(s[0], l[0] | 1 << 3, "format {srgb}, {mip_levels} level(s): word 0 gamma");
                 assert_eq!(l[0] & 1 << 3, 0, "format {linear}: no gamma");
-                assert_eq!(s[1..], l[1..], "format {srgb}: the twiddled word, the meta and the sampler");
+                if srgb == GLES_TEXFMT_ETC2_SRGB_RGBA {
+                    /* Mesa's alpha_msb for a format with alpha (docs/notes/pvr-etc2-eac.md 6.2) */
+                    assert_eq!(s[3], l[3] | 1 << 27, "format {srgb}: alpha_msb");
+                    assert_eq!(s[1..3], l[1..3]);
+                    assert_eq!(s[4..], l[4..]);
+                } else {
+                    assert_eq!(s[1..], l[1..], "format {srgb}: the twiddled word, the meta and the sampler");
+                }
             }
         }
     }

@@ -2563,6 +2563,13 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)"
 # Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_cube.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_cube
+# ETC2 alpha formats on the PowerVR: SRGB8_ALPHA8_ETC2_EAC states the
+# twiddled IMAGE_WORD1's alpha_msb as Mesa does (2D, native cube, native
+# array), the other four ETC2 classes keep it clear (dEQP texture.wrap and
+# texture.format.compressed etc2_eac_srgb8_alpha8, 40 cases). Compiles to
+# nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_etc2_alpha_msb.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_etc2_alpha_msb
 # PowerVR textureSize (the 38 dEQP shaders.texture_functions.texturesize
 # cases): every sampler kind in both stages, with the TPU's own cube, array
 # and volume on and off, run in the byte model over the descriptor words the
