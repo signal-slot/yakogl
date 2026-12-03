@@ -5098,23 +5098,23 @@ fn vs_tex_read16(vs: &Nir<'_>, m: &Module<'_>, id: ir::InstrId) -> Result<bool, 
     let is_tex = |v: ValueId| v == me || (matches!(m.def(v), Some(IrOp::Tex { .. })) && ir_same(m, v, me, 8));
     /* or the load of a local only the look-up is stored to: the mediump
      * parameter of an inlined function (`compare_float(texture2D(..).x,
-     * ..)` of dEQP's `compare_vec4`, deqp_texmisc_tv_2d_compare); a 2D
-     * look-up's, the cube's is not lowered yet */
-    let cube = matches!(m.def(me), Some(IrOp::Tex { dim: TexDim::Cube, .. }));
+     * ..)` of dEQP's `compare_vec4`, deqp_texmisc_tv_2d_compare; a cube's
+     * at its constant direction, whose sequence the look-up arm builds
+     * unfolded: deqp_texmisc_tv_cube_compare's `CUBEFACE1 r0, 0x0, 0x0,
+     * 0x0` .. `TEX_SINGLE...16.cube.zero`) */
     let tex = |v: ValueId| {
         is_tex(v)
-            || !cube
-                && match m.def(v) {
-                    Some(&IrOp::LoadLocal { local, index: None, .. }) => {
-                        let mut stores = m.instrs.iter().filter_map(|op| match *op {
-                            IrOp::StoreLocal { local: l, index, src, .. } if l == local => Some((index, src)),
-                            _ => None,
-                        });
-                        let first = stores.next();
-                        matches!(first, Some((None, src)) if is_tex(src.val)) && stores.next().is_none()
-                    }
-                    _ => false,
+            || match m.def(v) {
+                Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                    let mut stores = m.instrs.iter().filter_map(|op| match *op {
+                        IrOp::StoreLocal { local: l, index, src, .. } if l == local => Some((index, src)),
+                        _ => None,
+                    });
+                    let first = stores.next();
+                    matches!(first, Some((None, src)) if is_tex(src.val)) && stores.next().is_none()
                 }
+                _ => false,
+            }
     };
     for (i, op) in m.instrs.iter().enumerate() {
         if let IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s) = op {

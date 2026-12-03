@@ -29,8 +29,9 @@
 //! What is pinned: the files' shape (the two look-ups, the handle words,
 //! the vertex stage's sampler and texture descriptors and the resource
 //! table they sit in), and what the compiler does with each text at the tip:
-//! the plain-uniform text is refused, dEQP's own compiles with other words
-//! than Mesa's and the same two handle words. A change of either moves its
+//! the plain-uniform text is byte-equal (since plan #387's mali-train-5h-v),
+//! dEQP's own compiles with other words than Mesa's and the same two handle
+//! words. A change of either moves its
 //! pin in the same commit.
 //!
 //! gl_ref.py's textures are not dEQP's: a 2x2 RGBA8 texture and a 16x16
@@ -61,9 +62,6 @@ const HANDLE_2D: u32 = 0x2000_1800;
 /// Mesa's handle word of the samplerCube (`u6.w1`): texture 1 of table 4,
 /// sampler 1 of table 3.
 const HANDLE_CUBE: u32 = 0x2001_1801;
-
-/// The refusal of the plain-uniform text at the tip (`MaliError::message`).
-const REFUSAL: &str = "a vertex shader texture look-up other than 2D or cube look-ups at a level";
 
 /// `text` from the first line containing `from` up to the first later line
 /// containing `to`.
@@ -183,16 +181,16 @@ fn trace_descriptors() {
     assert_eq!(values(entry(frag, 4), "Contains descriptors"), ["false"]);
 }
 
-/// The drawn pair, byte for byte.
+/// The drawn pair, byte for byte (since plan #387's mali-train-5h-v, steps
+/// TV1 and TV1c: the fp16 texel compares of the 2D and the cube look-up).
 #[test]
-#[ignore = "the pair is refused; pinned by compiler_pinned"]
 fn vs_tex2d_cube() {
     mali_ref::assert_matches("vs_tex2d_cube");
 }
 
-/// At the tip the plain-uniform text is refused (its fp16 texels go to a
-/// compare), and dEQP's own text compiles with other words than Mesa's
-/// (the struct's members read as fp32) around the same two handle words.
+/// At the tip the plain-uniform text is byte-equal (`vs_tex2d_cube`), and
+/// dEQP's own text compiles with other words than Mesa's (the struct's
+/// members read as fp32) around the same two handle words.
 #[test]
 #[cfg_attr(
     feature = "report-es2",
@@ -200,7 +198,6 @@ fn vs_tex2d_cube() {
 )]
 fn compiler_pinned() {
     let mut changed = Vec::new();
-    changed.extend(mali_ref::refusal_change("vs_tex2d_cube", REFUSAL));
     let r = mali_ref::Reference { vs: DEQP_VS.to_string(), ..mali_ref::Reference::load("vs_tex2d_cube") };
     match mali_ref::compile_pair(&r.vs, &r.fs) {
         Ok(pair) => {
