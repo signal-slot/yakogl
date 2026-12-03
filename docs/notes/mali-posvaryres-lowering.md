@@ -219,6 +219,10 @@ changed, the pair compiles **byte-equal** to `posvaryres_rnd_scalar37`. The
 table's size also sizes a cache key (`backend.rs` `key`, `6 * MAX_CONSTS`
 bytes). An ES 2 program has at most `4 * MAX_VARYINGS` constant lanes.
 
+**Landed** (plan #387, `mali-train-5f`, PV5): `link::MAX_CONSTS` is 32, the
+record key's constant-lane bytes (`backend.rs` `key`) grow with it, and
+`rnd_scalar37` is byte-equal (`LOWERED`).
+
 ### 3.4 PV6: a refusal of the stand-alone compile only
 
 `compile_pair`, like `glCompileShader`, first compiles the vertex shader
