@@ -613,6 +613,9 @@ imx95)
     # with the board layer carries "board: watchdog armed" too
     MARKER='verdin_imx95: WDOG3 armed'
     NB_WATCHDOG=WDOG3
+    # root logs in over ssh and the stock Linux (Toradex Reference Multimedia
+    # Image, Yocto) has no sudo: no prefix; the shared helpers say ${SU}
+    SU=
     REC_SINK=bbm
     REC_FILE=bbm.txt
     NO_CONSOLE_WHY="BOARD_UART was not set"
@@ -1683,7 +1686,7 @@ common_prechecks() {
 $who"
     meta who_sessions "$(grep -c . <<<"$who")"
     if [ -n "$GPU_DEV" ]; then
-        bget holders "sudo -n fuser $GPU_DEV 2>/dev/null   # must print nothing" ''
+        bget holders "${SU}fuser $GPU_DEV 2>/dev/null   # must print nothing" ''
         [ -z "$holders" ] || die "the board is in use: $GPU_DEV is held by pid(s)$holders"
     fi
 }
@@ -1847,7 +1850,7 @@ snvs_read() { b "sudo -n od -A n -t x4 $NV" 2>/dev/null | xargs; }
 # BBM_OFF=1: this kernel has no raw interface and the console (BOARD_UART) is
 # the run's record instead.
 BBM_OFF=0
-bbm_sh() { b "sudo -n sh -s -- $1   # stdin: tools/imx95_bbm_record.sh" < "$HERE/imx95_bbm_record.sh"; }
+bbm_sh() { b "${SU}sh -s -- $1   # stdin: tools/imx95_bbm_record.sh" < "$HERE/imx95_bbm_record.sh"; }
 # bbm_clear: the record zeroed (w0 first) and read back; without the raw
 # interface, the console stands in when BOARD_UART is set, else a refusal
 bbm_clear() {
@@ -2236,7 +2239,7 @@ uboot_on_exit() {
     fi
     # an eMMC copy staged for a boot that never came is removed again
     if [ -n "${MMC_STAGED:-}" ] && [ "${REBOOTED:-0}" = 0 ]; then
-        b "sudo -n rm -f $MMC_STAGED $MMC_STAGED.part" && note "removed $MMC_STAGED (no reboot)" >&2
+        b "${SU}rm -f $MMC_STAGED $MMC_STAGED.part" && note "removed $MMC_STAGED (no reboot)" >&2
     fi
     # the directory made under /boot goes whenever it was made (a failed copy too)
     if [ "${REBOOTED:-0}" = 0 ]; then stage_dir_rm; fi
@@ -2295,7 +2298,7 @@ fi
 # mmc_where: sets UB_DIR (STAGE_DIR as U-Boot names it) after checking that
 # STAGE_DIR is on MMC_PART, the partition NB_MMC names; and MMC_FREE.
 mmc_where() {
-    local m src tgt root rel at=$STAGE_DIR mk="sudo -n mkdir -p $STAGE_DIR && "
+    local m src tgt root rel at=$STAGE_DIR mk="${SU}mkdir -p $STAGE_DIR && "
     if [ "$STAGE_BOOT" = 1 ]; then
         # nothing is written here: the mount is read at /boot (the directory
         # is made later, by mmc_stage), and a /boot/yakogl that exists is a
@@ -2327,7 +2330,7 @@ mmc_where() {
 MMC_DIR_MADE=0
 stage_dir_rm() {
     [ "$MMC_DIR_MADE" = 1 ] || return 0
-    b "sudo -n rmdir $STAGE_DIR" && MMC_DIR_MADE=0
+    b "${SU}rmdir $STAGE_DIR" && MMC_DIR_MADE=0
 }
 
 # arm_undo VAR...: before the runner writes its own variables, the line that
@@ -2348,20 +2351,20 @@ mmc_stage() {
     if [ "$STAGE_BOOT" = 1 ]; then
         # the directory is the runner's own: undo printed, then made (no -p:
         # an existing one is a refusal); uboot_on_exit and the cleanup remove it
-        echo "UNDO: sudo -n rm -f $dst.part $dst; sudo -n rmdir $STAGE_DIR"
+        echo "UNDO: ${SU}rm -f $dst.part $dst; ${SU}rmdir $STAGE_DIR"
         MMC_DIR_MADE=1
-        b "sudo -n mkdir $STAGE_DIR" || { MMC_DIR_MADE=0; die "cannot make $STAGE_DIR (nothing staged)"; }
+        b "${SU}mkdir $STAGE_DIR" || { MMC_DIR_MADE=0; die "cannot make $STAGE_DIR (nothing staged)"; }
     fi
     if [ "$DRY" = 1 ]; then
-        echo "DRY board\$ sudo -n sh -c 'cat > $dst.part && sync && mv $dst.part $dst && sync' < $IMG"
+        echo "DRY board\$ ${SU}sh -c 'cat > $dst.part && sync && mv $dst.part $dst && sync' < $IMG"
     else
-        timeout 900 ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "sudo -n sh -c 'cat > $dst.part && sync && mv $dst.part $dst && sync'" < "$IMG" ||
-            { b "sudo -n rm -f $dst.part $dst"; stage_dir_rm; die "copying the image to $dst failed"; }
+        timeout 900 ssh "${SSH_OPTS[@]}" "$BOARD_HOST" "${SU}sh -c 'cat > $dst.part && sync && mv $dst.part $dst && sync'" < "$IMG" ||
+            { b "${SU}rm -f $dst.part $dst"; stage_dir_rm; die "copying the image to $dst failed"; }
     fi
     MMC_STAGED=$dst
-    bget got "echo 3 | sudo -n tee /proc/sys/vm/drop_caches >/dev/null && sha256sum $dst" "$IMG_SHA  $dst"
+    bget got "echo 3 | ${SU}tee /proc/sys/vm/drop_caches >/dev/null && sha256sum $dst" "$IMG_SHA  $dst"
     got=${got%% *}
-    [ "$got" = "$IMG_SHA" ] || { b "sudo -n rm -f $dst"; MMC_STAGED=; stage_dir_rm; die "the eMMC copy $dst reads back as '$got', not $IMG_SHA (removed)"; }
+    [ "$got" = "$IMG_SHA" ] || { b "${SU}rm -f $dst"; MMC_STAGED=; stage_dir_rm; die "the eMMC copy $dst reads back as '$got', not $IMG_SHA (removed)"; }
     meta staged "$dst on the eMMC, read back equal"
 }
 
@@ -2673,7 +2676,7 @@ run_uboot() {
     if [ -n "${MMC_STAGED:-}" ]; then
         if [ "$rcc" = 5 ]; then
             meta cleanup "not done: Linux not back ($MMC_STAGED left on the eMMC)"
-        elif b "sudo -n rm -f $MMC_STAGED && ! test -e $MMC_STAGED" && { [ "$STAGE_BOOT" = 0 ] || b "sudo -n rmdir $STAGE_DIR && ! test -e $STAGE_DIR"; }; then
+        elif b "${SU}rm -f $MMC_STAGED && ! test -e $MMC_STAGED" && { [ "$STAGE_BOOT" = 0 ] || b "${SU}rmdir $STAGE_DIR && ! test -e $STAGE_DIR"; }; then
             meta cleanup "$MMC_STAGED removed (read back)"
         else
             meta cleanup "$MMC_STAGED NOT removed"
@@ -2830,7 +2833,7 @@ run_imx95_typed() {
     meta t_arm "$(date +%s)"
 
     # 6. reboot; the ssh session ends with it
-    b 'sync; sudo -n systemctl reboot' || true
+    b "sync; ${SU}systemctl reboot" || true
     REBOOTED=1
     T_REBOOT=$(date +%s)
     meta t_reboot "$T_REBOOT"
@@ -2839,7 +2842,7 @@ run_imx95_typed() {
         echo "DRY host\$ kill -TERM <the helper>   # the capture ends"
         bbm_sh read
         echo "    (into <rundir>/bbm.txt: the record read back after the cycle)"
-        [ "$PROBE" = 0 ] && b "sudo -n rm -f $STAGE_DIR/$file"
+        [ "$PROBE" = 0 ] && b "${SU}rm -f $STAGE_DIR/$file"
         echo "DRY host\$ python3 -I tools/imx95_uboot_console.py scan <rundir>/console.ts${er:+ --end-re '$er'}   # the boot verdict; the record (bbm.txt, else the console's yk-record: lines) the result"
         exit 0
     fi
@@ -2870,7 +2873,7 @@ run_imx95_typed() {
     if [ -n "${MMC_STAGED:-}" ]; then
         if [ "$rcc" = 5 ]; then
             meta cleanup "not done: Linux not back ($MMC_STAGED left on the eMMC)"
-        elif b "sudo -n rm -f $MMC_STAGED && ! test -e $MMC_STAGED"; then
+        elif b "${SU}rm -f $MMC_STAGED && ! test -e $MMC_STAGED"; then
             meta cleanup "$MMC_STAGED removed (read back)"
         else
             meta cleanup "$MMC_STAGED NOT removed"

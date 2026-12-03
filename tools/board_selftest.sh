@@ -272,8 +272,8 @@ for boot in uboot-tftp uboot-mmc; do
     out=$(BOARD_BOOT=$boot dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
     rc=$?
     check "imx95 $boot run: rc 0, the BBM record cleared before the stage and the reboot, read after the cycle" \
-        eval '[ "$rc" = 0 ] && grep -qF "sudo -n sh -s -- clear   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
-              grep -qF "sudo -n sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+        eval '[ "$rc" = 0 ] && grep -qF "sh -s -- clear   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+              grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
               [ "$(grep -n -- "-- clear" <<<"$out" | cut -d: -f1)" -lt "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" ] &&
               [ "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" -lt "$(grep -n -- "-- read" <<<"$out" | cut -d: -f1)" ] &&
               ! grep -q "/sys/bus/nvmem\|snvs" <<<"$out"'
@@ -367,6 +367,9 @@ out=$(dry imx95 run "$S/img/imx95-huge.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx95 run of an image past 0xd0000000 + 256 MiB (zephyr,sram): rc 3, refused before the board" \
     eval '[ "$rc" = 3 ] && grep -q "does not fit 0xd0000000..0xe0000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+check "imx95 uboot-mmc run: root logs in on the board's Linux (no sudo): no 'sudo' in any command, the stage made and removed as root" \
+    eval '! grep -q "sudo" <<<"$out" && grep -qF "mkdir -p /var/yakogl" <<<"$out" && grep -q "rm -f /var/yakogl/once-" <<<"$out"'
 out=$(dry imx95 run "$S/img/imx8mp.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx95 run of an image without WDOG3's armed line: rc 3, REFUSED naming WDOG3" \
@@ -378,11 +381,11 @@ out=$(BOARD_BOOT=uboot-mmc dry imx95 status 2>&1)
 rc=$?
 check "imx95 uboot-mmc status: rc 0, the staging directory on /dev/mmcblk0p2's mount, then the raw interface and the BBM record; no env read (no hook)" \
     eval '[ "$rc" = 0 ] && ! grep -q "fw_printenv" <<<"$out" && grep -q "ls -l /var/yakogl" <<<"$out" &&
-          grep -qF "sudo -n sh -s -- probe   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
-          grep -qF "sudo -n sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
+          grep -qF "sh -s -- probe   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+          grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
 out=$(BOARD_BOOT=uboot-tftp dry imx95 status 2>&1)
 check "imx95 uboot-tftp status: the hook (fw_printenv), then the BBM record" \
-    eval 'grep -q "fw_printenv" <<<"$out" && grep -qF "sudo -n sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
+    eval 'grep -q "fw_printenv" <<<"$out" && grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
 out=$(BOARD_BOOT=uboot-tftp dry imx95 install 2>&1)
 check "imx95 uboot-tftp install: yako_addr 0xd0000000, the hook's ext4load from mmc 0:2 (the root, /dev/mmcblk0p2), go at the load address with the caches off" \
     eval 'grep -q "^    yako_addr=0xd0000000$" <<<"$out" &&
