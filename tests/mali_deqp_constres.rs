@@ -36,22 +36,20 @@ mod mali_ref;
 /// lower-constop-fdot (nir_fs.rs `fold_fdot16`).
 /// CR-4's `sf_div_dynamic_mediump_mat3` since plan #387 mali-train-5d, step
 /// FC-R4b (the factored sum of a `mat3` varying's columns over a float).
-const LOWERED: &[&str] = &["cdot_cse0_highp", "sf_div_dynamic_mediump_mat3"];
+/// CR-4's `sf_mul_dynamic_mediump_mat2` since step FC-R4a of the same train
+/// (the lanes of a `mat2` varying's columns; the mediump twin of
+/// `deqp_fcr4_mat2_float_mul_lp`). Its reference was drawn again with
+/// `--mat-columns` there: the first draw aliased the float attribute with
+/// the matrix's second column, one `LD_ATTR_IMM` short in `vs.varying`
+/// (docs/notes/mali-fcr4-lowering.md section 8).
+const LOWERED: &[&str] = &["cdot_cse0_highp", "sf_div_dynamic_mediump_mat3", "sf_mul_dynamic_mediump_mat2"];
 
 /// The references that compile with other words than Mesa's (hazards).
 /// CR-1's mediump case: its fragment program is byte-equal since
 /// lower-constop-fdot (tests/mali_deqp_constfdot.rs `fragment`); its mediump
 /// vertex shader is built at fp32 where Mesa builds fp16 (`V2F32_TO_V2F16`,
 /// `FMA.v2f16`), the vertex precision work (M3), not this shape.
-/// CR-4's `sf_mul_dynamic_mediump_mat2`: its fragment program is byte-equal
-/// since plan #387 mali-train-5d, step FC-R4a (the lanes of a `mat2`
-/// varying's columns; the same shape as `deqp_fcr4_mat2_float_mul_lp`, which
-/// is byte-equal in every region); its `vs.varying` is one word longer than
-/// the reference's, which was drawn without `--mat-columns` and so reads the
-/// matrix's second column for the attribute after it
-/// (docs/notes/mali-fcr4-lowering.md section 8: a redraw, not a compiler
-/// difference).
-const DIFFERS: &[&str] = &["cdot_cse3_mediump", "sf_mul_dynamic_mediump_mat2"];
+const DIFFERS: &[&str] = &["cdot_cse3_mediump"];
 
 /// An alternative outcome of [`REFUSED`]: the pair compiles byte-equal.
 const EQUAL: &str = "(compiles byte-equal)";
@@ -263,7 +261,6 @@ fn sf_div_dynamic_mediump_mat3() {
 /// CR-4: `v_mat2 * v_coords` with `res[0][1] + res[1][1]` summed: Mesa adds
 /// the columns first and multiplies once.
 #[test]
-#[ignore = "differs in vs.varying only (the reference was drawn without --mat-columns); pinned by refusals_pinned"]
 fn sf_mul_dynamic_mediump_mat2() {
     mali_ref::assert_matches("deqp_constres_sf_mul_dynamic_mediump_mat2");
 }
