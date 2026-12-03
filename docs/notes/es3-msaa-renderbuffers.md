@@ -1054,7 +1054,7 @@ host facts.
 
 ## Host test coverage (HOST-ONLY)
 
-State on the tip `7aeaa9dcb5c5` (2026-12-02). The table is built from the
+State on the tip `8ebe4fc8e` (2026-12-03). The table is built from the
 files `ls tests/ | grep msaa` lists, each file's header read. **Nothing in
 this section was run on hardware**: every file is a host test (stand-in back
 end for the GL core, the real back end over a mock OSAL and GPU model for the
@@ -1167,6 +1167,7 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_msaa_gc_formats.rs` | `srgb_red_reads_back_as_red` | GL core reads an sRGB renderbuffer as R,G,B,A while the GC PE and RS store A8R8G8B8 (gl/blit.rs renderbuffer arm: bgra only for GLES_SURF_RGBA8888); red reads blue |
 | `es3_msaa_gc_mrt.rs` | `two_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
 | `es3_msaa_gc_mrt.rs` | `the_most_4x_targets_have_their_own_slots_and_resolve_their_own_colour` | src/vivante/msaa_fbo.rs `unsupported`: a draw with more than one colour target is drawn single-sampled (the 8-RT bank is drawn in place, never through a scratch): no slot per target, no 4x draw, no resolve of a kept scratch |
+| `es3_msaa_gc_region.rs` | `the_resolve_window_is_the_rectangle` | defect: the RS resolve covers the whole 4x surface for every rectangle blit; only the GL core copy is clipped |
 | `es3_msaa_gl_counts.rs` | `list_is_led_by_the_maximum_and_storage_keeps_the_request` | owner: GL core (src/gl/msaa.rs), the sample list and the stored count are 1 below max_samples 4 |
 | `es3_msaa_gl_counts2.rs` | `internalformat_samples_lists_two` | owner: GL core (src/gl), GL_SAMPLES lists 1 when max_samples is below 4 |
 | `es3_msaa_gl_counts2.rs` | `storage_keeps_at_least_the_request` | owner: GL core (src/gl), glRenderbufferStorageMultisample stores 1 for a request of 2 when max_samples is below 4 |
@@ -1191,9 +1192,15 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
 | `es3_msaa_pvr_mrt.rs` | `two_4x_targets_resolve_each_to_its_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
 | `es3_msaa_pvr_mrt.rs` | `four_4x_targets_resolve_each_to_their_own_image` | src/pvr (plan #325): several colour attachments of a 4x framebuffer are refused (ENOTSUP) |
 | `es3_msaa_v3d_coverage.rs` | `alpha_to_coverage_on_a_4x_fbo_is_drawn` | V3D defect: alpha-to-coverage on a 4x target is refused (-ENOTSUP, src/v3d/state.rs unsupported); issue draft in the item report |
+| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_depth_only::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_stencil_only::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_v3d_ds_resolve.rs` | `d24s8_both::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_v3d_ds_resolve.rs` | `d16_depth::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
+| `es3_msaa_v3d_ds_resolve.rs` | `d32f_depth::expected_case` | owner src/v3d (plan #330): no sample-0 store of the 4x depth/stencil for v3d_depth_resolve/v3d_stencil_resolve (note (f1) point 3) |
 | `es3_msaa_v3d_formats.rs` | `resolved_clear_colour_per_format` | V3D (src/v3d, driver/src/v3d/v3d_job.c): the host job builder draws no pixels; board-only (BOARD-UNVERIFIED, no Pi 4 run) |
 | `es3_msaa_v3d_mixed_size.rs` | `frame_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
 | `es3_msaa_v3d_mixed_size.rs` | `resolve_is_limited_by_a_smaller_depth_stencil` | V3D defect: the 4x job frame ignores a smaller depth/stencil attachment (ds_w/h), so the frame is the colour size instead of the intersection; docs/notes/v3d-mrt-sizes.md (e) 4, src/v3d owner |
+| `es3_msaa_v3d_readbuf.rs` | `draw_into_attachment_1_alone_resolves` | src/v3d (plan #330): `yakogl/v3d: draw refused: 4x multisampling with no colour target` for draw buffers {NONE, COLOR_ATTACHMENT1} |
 
 ## (e) Open points and the RC8 row draft
 
@@ -1253,10 +1260,15 @@ renderbuffers: `fbo.msaa` 34, ... no item yet.")
 
 ### Status
 
-State on the integration tip `f354a5bff` (2026-11-30), shas from `git log`.
-**Nothing here has been verified on a board.** Every back-end result is a host
-test or the HOST-ONLY dEQP rerun of (d2): the host OSAL keeps the command
-stream and reads back black, so no pixel verdict exists yet. The four board
+State on the tip `8ebe4fc8e` (2026-12-03), shas from `git log`. Done: the GL
+core, all four back ends behind `msaa-fbo`, the host tests (the coverage
+section above) and three HOST-ONLY dEQP reruns ((d2), (d4), (d5)). **No board
+run yet, and nothing here has been verified on a board.** Every back-end result
+is a host test or a HOST-ONLY dEQP rerun: the host OSAL keeps the command
+stream and reads back black, so no pixel verdict exists yet. The table and the
+lists below were written at `f354a5bff` (2026-11-30); where they say open,
+running or in review, the plan's item list and the ignored-tests table above
+are the authority. The four board
 checks are issue drafts and `gl_test` case 223 `msaarbo` (`080b6f9ee`, built,
 not run).
 
