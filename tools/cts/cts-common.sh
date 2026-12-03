@@ -10,7 +10,7 @@
 #   tools/cts/cts-common.sh [--dry-run] <board> run <img-dir> <outdir> [<earlier outdir>]
 #   tools/cts/cts-common.sh <board> tally <outdir> [<earlier outdir>]
 #
-# <board>  am62p | pi4 | imx8mp, as tools/board.sh names them. The boot is
+# <board>  am62p | pi4 | pi5 | imx8mp, as tools/board.sh names them. The boot is
 #          board.sh's default for the board (am62p uboot-tftp, pi4 tryboot,
 #          imx8mp uboot-tftp); BOARD_BOOT=kexec-dev picks the development
 #          route (the i.MX8MP's crash route), whose runs are never rows.
@@ -38,13 +38,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 TABLE=$HERE/common-tree.txt
 die() { echo "cts-common: $*" >&2; exit 2; }
-usage="usage: $0 [--dry-run] <am62p|pi4|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
+usage="usage: $0 [--dry-run] <am62p|pi4|pi5|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
 
 DRY=()
 [ "${1:-}" = --dry-run ] && { DRY=(--dry-run); shift; }
 [ $# -ge 3 ] || die "$usage"
 board=$1 verb=$2
-case "$board" in am62p | pi4 | imx8mp) ;; *) die "board must be am62p, pi4 or imx8mp, not '$board'" ;; esac
+case "$board" in am62p | pi4 | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, pi5 or imx8mp, not '$board'" ;; esac
 [ -f "$TABLE" ] || die "no $TABLE"
 
 tally() { # tally OUTDIR [PREV]
@@ -72,6 +72,10 @@ run)
     rc=$?
     [ ${#DRY[@]} -gt 0 ] && exit "$rc"
     echo "cts-common: board.sh tree rc=$rc"
+    if [ "$board" = pi5 ]; then   # common-tally.py has no pi5 arm yet: the records are the result
+        echo "cts-common: pi5: no tally (common-tally.py reads am62p, pi4, imx8mp and x2); the rows are in $out"
+        exit "$rc"
+    fi
     tally "$out" "$prev"
     trc=$?
     [ "$rc" = 0 ] || exit "$rc"

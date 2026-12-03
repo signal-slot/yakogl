@@ -64,7 +64,7 @@
 # Verdin), not the layout's DEQP_STAGE1; a missing one stops the stage (exit 2)
 # before any build. ms4 has no X2 tree and is refused (exit 2).
 #
-# <board> is am62p, imx8mp, pi4, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
+# <board> is am62p, imx8mp, pi4, pi5, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
 # are built from HEAD (build/common/<board>-<sha8>, build/deqp/<board>-<sha8>)
 # and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>; a
 # common run that succeeded also leaves records/<board>/<YYYYMMDD-HHMM>-common-<sha8>/,
@@ -214,7 +214,7 @@ clear_stale_once() {
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
 #                 the DK: its image goes under build/common/)
-#   deqp, ms4     stage 1: DEQP_WORK (am62p, pi4) or DEQP_STAGE1 (imx8mp, x2)
+#   deqp, ms4     stage 1: DEQP_WORK (am62p, pi4, pi5) or DEQP_STAGE1 (imx8mp, x2)
 #   gles3         DEQP_WORK on the am62p (its gles3 stage 1 sits beside it);
 #                 not board x2: its stage 1 is DEQP_STAGE1_GLES3, no deps.toml
 #                 entry (default under IMX8MP_OUT), checked by the stage itself
@@ -280,7 +280,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -288,6 +288,7 @@ case "$board" in
 am62p) layout=am62p key=AM62P ;;
 imx8mp) layout=imx8mp key=IMX8MP ;;
 pi4) layout=rpi_4b key=RPI4 ;;
+pi5) layout=rpi_5 key=RPI5 ;;   # V3D 7.1: tryboot like the Pi 4; images tools/cts/pi5-full-tree.txt
 x2) layout=imx8mp key=X2 ;;   # same host dependency layout as the Verdin (imx8mp-env.sh)
 stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (needed_deps); build only, like x2
 *) usage ;;
@@ -307,6 +308,8 @@ case "$what" in common | deqp) ;; ms4 | gles3)
 if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
     if [ "$board" = pi4 ]; then
         echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 4 boots by tryboot, nothing is staged on its eMMC"
+    elif [ "$board" = pi5 ]; then
+        echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 5 boots by tryboot, nothing is staged on its eMMC"
     else
         board_stage_dir
         if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
@@ -375,6 +378,27 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
         g3_board_line
         exit 0
     fi
+fi
+
+# pi5: its dry run lists the images and the board.sh commands before the
+# layout is read (as the x2 one below): nothing is built, no board is touched,
+# no deps needed. common is the glmark2 and gl_test images of
+# tools/cts/common-tree.txt, deqp the dEQP-GLES2 images of
+# tools/cts/pi5-full-tree.txt (stage 1: DEQP_WORK of the rpi_5 layout).
+if [ "$board" = pi5 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
+    echo "board-stage.sh: pi5 $what at $H8 (dry run: nothing is built or run)"
+    case "$what" in
+    common)
+        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 build build/common/pi5-$H8"
+        tools/cts/cts-common.sh --dry-run pi5 build "build/common/pi5-$H8" | sed 's/^/  /' || exit $?
+        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 run build/common/pi5-$H8 records/pi5/common-$H8"
+        echo "  -> tools/board.sh pi5 tree tools/cts/common-tree.txt (the tally is not run: common-tally.py has no pi5 arm)" ;;
+    deqp)
+        echo "board-stage.sh\$ tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt build/deqp/pi5-$H8"
+        tools/cts/pi5-deqp-images.sh --dry-run tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" | sed 's/^/  /' || exit $?
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/pi5-$H8 tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt records/pi5/deqp-$H8" ;;
+    esac
+    exit 0
 fi
 
 # x2: its dry run names the X2 outputs before the layout is read (as the
@@ -484,11 +508,11 @@ else
         export BOARD_UART=${BOARD_UART:-}
         [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)"
     fi
-    [ "$board" = pi4 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
+    [ "$board" = pi4 ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
     if [ "$board" = pi4 ] && [ -z "${BOARD_HDMI_TIMINGS:-}" ]; then
         die "set BOARD_HDMI_TIMINGS (the panel's hdmi_timings, tools/board.sh)"
     fi
-    [ "$board" = pi4 ] || clear_stale_once   # the Pi 4 boots by tryboot: nothing is staged on its eMMC
+    [ "$board" = pi4 ] || [ "$board" = pi5 ] || clear_stale_once   # the Pi 4 and the Pi 5 boot by tryboot: nothing is staged on its eMMC
 fi
 # dk_build: west build of driver/samples/zephyr/$DK_SAMPLE for the DK into
 # $DK_BUILD (the common and the deqp stage); running it is
@@ -575,6 +599,12 @@ deqp)
         run tools/cts/imx8mp-deqp-build.sh "deqp-$H8" 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt ||
             die "X2 dEQP image build failed ($IMX8MP_OUT/x2/deqp-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/deqp-$H8/zephyr/zephyr.bin"
+        ;;
+    pi5)
+        run tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" || die "dEQP image build failed" 1
+        TREE_IMAGE_DIR=build/deqp/pi5-$H8 \
+            run tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt "records/pi5/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/pi5/deqp-$H8"
         ;;
     am62p)
         mkdir -p "build/deqp/am62p-$H8"
