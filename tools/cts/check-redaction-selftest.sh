@@ -65,6 +65,13 @@ QS7="ssh pi${AT}\$'made-up-box6'"           # ANSI-C quoting, $'...'
 QS8="ssh root\\${AT}made-up-box7"            # an escaped @
 QS9="ssh \$USER${AT}made-up-box8"            # a placeholder user, literal host
 QS10="ssh -p 2222 -l root ${E}made-up-box9" # the login as -l, not user@
+# Raspberry Pi board serial forms and a MAC address, assembled at run time.
+H16="10000000${E}abcdef12"
+PS1="Serial		: ${H16}"                   # /proc/cpuinfo
+PS2="28:${H16:0:8}"                         # vcgencmd otp_dump serial row
+PS3="console=tty1 serialno=${H16}"          # kernel command line
+PS4="bcm2709.serial=0x${H16:8}"             # kernel command line, 0x form
+MACB="smsc95xx.macaddr=dc:a6:${E}32:01:02:03" # the CM4's MAC on the command line
 USR="us""er"; PWK="pass""word"
 
 g() { git -C "$T/repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
@@ -94,6 +101,11 @@ g update-ref refs/remotes/origin/main HEAD
   echo "$QS8"                                # 17 ssh-host
   echo "$QS9"                                # 18 ssh-host
   echo "$QS10"                               # 19 ssh-host
+  echo "$PS1"                                # 20 pi-serial
+  echo "$PS2"                                # 21 pi-serial
+  echo "$PS3"                                # 22 pi-serial
+  echo "$PS4"                                # 23 pi-serial
+  echo "$MACB"                               # 24 mac
 } > "$T/repo/g.txt"
 g add -A; g commit -q -m hits
 
@@ -112,11 +124,13 @@ chk 8 ssh-host; chk 9 ssh-host
 chk 10 ssh-host; chk 11 ssh-host; chk 12 ssh-host; chk 13 ssh-host
 chk 14 ipv4; chk 15 usb-serial
 chk 16 ssh-host; chk 17 ssh-host; chk 18 ssh-host; chk 19 ssh-host
+chk 20 pi-serial; chk 21 pi-serial; chk 22 pi-serial; chk 23 pi-serial
+grep -q "^g.txt:24: " <<<"$out" && ok "g.txt:24 MAC address" || { bad "g.txt:24 MAC missing"; echo "$out"; }
 grep -q "^g.txt:1:" <<<"$out" && bad "clean line flagged" || ok "clean line passes"
 
 # 2. Nothing is printed in full.
 leak=0
-for v in "$PRIV4" "$V6" "$LL6" A1B2C3D4E5 FAKE0123456 "$ULINK" host-1.lab.invalid2 made-up-box \
+for v in "$PRIV4" "$V6" "$LL6" A1B2C3D4E5 FAKE0123456 "$ULINK" "$H16" "${H16:8}" "dc:a6:${E}32:01:02:03" host-1.lab.invalid2 made-up-box \
          made-up-box2 made-up-box3 made-up-box4 made-up-box5 made-up-box6 \
          made-up-box7 made-up-box8 made-up-box9 C3D4E5; do
   case "$out" in *"$v"*) leak=1 ;; esac
@@ -140,6 +154,13 @@ ssh git@github.com
 addr 192.0.2.5 and 2001:db8::1 and ::1 and std::vector::new
 token=$TOKEN
 ID_SERIAL_SHORT=$SERIAL
+ssh pi@$RETERMINAL_HOST
+ssh "pi"@"${RETERMINAL_HOST}" 'uname -a'
+RETERMINAL_UART=$RETERMINAL_UART RETERMINAL_CONSOLE_LOG=$RETERMINAL_CONSOLE_LOG
+Serial		: 0000000000000000
+Serial		: <serial>
+28:00000000
+console=tty1 serialno=<serial> serial=0x00000000
 EOT
 # The three placeholder lines this file must not hold as literals (a
 # credential key with a value of its own, twice, and a login at a dotted
