@@ -65,10 +65,13 @@ const VS: &str = "attribute vec4 a_pos; attribute vec2 a_uv; varying vec2 v_uv; 
                   void main() { v_uv = a_uv; gl_Position = a_pos; }";
 
 /// The shapes past what the references draw stay refused: a swapped word
-/// read by an operation (a swizzle on an operation's source), a pair of
-/// two texels that are neither in order nor swapped, a texel before a
-/// computed lane, and fp16 arithmetic on a highp shader's texels other
-/// than one lane by a constant.
+/// read by an operation (a swizzle on an operation's source), a texel
+/// paired with an int uniform's lane, a texel before a computed lane, and
+/// fp16 arithmetic on a highp shader's texels other than one lane by a
+/// constant. (Two texels of one look-up that are neither in order nor
+/// swapped, `vec4(t.xz, t.yw)`, are each a lane alone since plan #377's
+/// lower-texlanes: `deqp_newtext_texlanes_tex44`/`_tex55` in
+/// tests/mali_deqp_newtext.rs.)
 #[test]
 fn the_shapes_no_reference_draws_stay_refused() {
     let fs = |body: &str| {
@@ -79,7 +82,12 @@ fn the_shapes_no_reference_draws_stay_refused() {
     };
     let lanes = "a texture result's lanes other than its own pairs in order";
     mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.yx * 2.0, 0.0, 1.0);"), lanes);
-    mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.xz, t.yw);"), lanes);
+    mali_ref::assert_refused(
+        VS,
+        "precision mediump float; varying vec2 v_uv; uniform sampler2D u_s0; uniform int u_i; \
+         void main() { gl_FragColor = vec4(texture2D(u_s0, v_uv).rgb, float(u_i)); }",
+        lanes,
+    );
     mali_ref::assert_refused(VS, &fs("gl_FragColor = vec4(t.r, t.r * 0.5, 0.0, 1.0);"), lanes);
     mali_ref::assert_refused(
         VS,

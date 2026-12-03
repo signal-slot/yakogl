@@ -48,7 +48,11 @@ stays (`tests/mali_tex_swizzle.rs`
   swizzle on the operation's source; no reference, `TexLanes` (checked in
   `select` after the pair graph is built);
 - a pair of texels neither in order nor swapped (`t.xz`, `t.xzyw`):
-  `TexLanes`;
+  `TexLanes` until plan #377's lower-texlanes, which builds each lane
+  alone and the word as their `MKVEC.v2i16` (Mesa's form,
+  `deqp_newtext_texlanes_tex44`/`_tex55`); a texel paired with an int
+  uniform's lane (`vec4(t.rgb, float(i))`) takes its place in the pins,
+  still `TexLanes`;
 - a texel before a computed lane in a word (`vec4(t.r, t.r * 0.5, ..)`):
   only the computed lane first is drawn (case 6), `TexLanes`;
 - fp16 arithmetic on a highp shader's texels other than one texel by a
