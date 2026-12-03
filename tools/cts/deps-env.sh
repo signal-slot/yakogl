@@ -58,11 +58,35 @@
 # tools/vivante/mesa-etna-build.sh under <layout>/mesa-etna-26.2.1. The
 # printing forms add it only when that script's --check says the tree is
 # complete, so a host without it sees it unset (a gap), and --check, --build
-# and the gate workflow's refusal of a missing entry do not count it.
+# and the gate workflow's refusal of a missing entry do not count it. --check
+# still prints a line for it after the table ("ok" with the tree, or
+# "missing" with the marker it lacks and why), so a host is told before a
+# run; that line never changes --check's exit status. Without the tree, the
+# three ST tree rows (tools/vivante/gate_st_tree.sh) build it themselves,
+# network once and about 10 minutes, and are a gap only when that fails.
 set -euo pipefail
 HERE=$(dirname "${BASH_SOURCE[0]}")
+etna_check_line() {
+  local dir out why
+  dir=$(python3 -I "$HERE/deps_env.py" --layout 2>/dev/null)/mesa-etna-26.2.1 || return 0
+  # --check: exit 0 and MESA_ETNA_TREE=<tree> on stdout, else one `gap:` line
+  if out=$("$HERE/../vivante/mesa-etna-build.sh" --check "$dir" 2>&1); then
+    printf 'ok       MESA_ETNA_TREE  %s\n' "${out#MESA_ETNA_TREE=}"
+  else
+    why=${out%%$'\n'*}
+    why=${why#gap: MESA_ETNA_TREE: }
+    printf 'missing  MESA_ETNA_TREE  %s (%s; tools/vivante/mesa-etna-build.sh builds it, tools/vivante/README.md "Building it"; outside deps.toml: not counted in this exit status)\n' \
+      "$dir/mesa-etna-build.done" "${why:-not built}"
+  fi
+}
 for a in "$@"; do
-  case $a in --check | --layout | --build | --build-missing | --packages)
+  case $a in
+  --check)
+    rc=0
+    python3 -I "$HERE/deps_env.py" "$@" || rc=$?
+    etna_check_line
+    exit "$rc" ;;
+  --layout | --build | --build-missing | --packages)
     exec python3 -I "$HERE/deps_env.py" "$@" ;;
   esac
 done
