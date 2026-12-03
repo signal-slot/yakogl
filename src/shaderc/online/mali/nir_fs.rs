@@ -1741,6 +1741,11 @@ pub struct Fs<'s> {
     /// and the chain's last, for [`dot_forms`].
     neg_dots: [(u16, u16); MAX_NEG_DOTS],
     n_neg_dots: usize,
+    /// A dot's negated lane took the order of a product the walk made
+    /// before it, the negated operand not first ([`Fs::dot_operands`]):
+    /// Mesa's order of the two dots may be the other one, so [`select`]
+    /// makes no late negation at its reader for such a shader.
+    dot_read: bool,
     /// The guard being walked ([`walk_guard`]) is that of the pass past a
     /// read array's end ([`read_trips`]): its continue side's float lanes
     /// are the undefined read's, and no pass follows.
@@ -2088,8 +2093,10 @@ impl<'s> Fs<'s> {
     /// reads `l` first, gm2_l6dot_1's `FMA.v2f16 r1, r2.h11, r0.h11,
     /// r1^.neg.h00`). The walk's order stands for Mesa's here; where
     /// grafting moves a later statement's dot before an earlier one's it
-    /// does not (docs/notes/mali-lower6-dot.md, "Not lowered").
-    fn dot_operands(&self, p: Val, q: Val, second: bool) -> (Val, Val) {
+    /// does not (docs/notes/mali-lower6-dot.md, "Not lowered"), and a
+    /// negated lane that took an earlier product's order says so
+    /// ([`Self::dot_read`]).
+    fn dot_operands(&mut self, p: Val, q: Val, second: bool) -> (Val, Val) {
         let inner = |v: Val| match self.alu_of(v) {
             Some((Alu::Fneg, [a, ..])) => (a, true),
             _ => (v, false),
@@ -2103,10 +2110,11 @@ impl<'s> Fs<'s> {
             }
             _ => None,
         });
-        let swap = match earlier {
-            None => (second && !np) || (nq && !np),
-            Some(first_b) => first_b,
-        };
+        let negated_first = (second && !np) || (nq && !np);
+        let swap = earlier.unwrap_or(negated_first);
+        /* a negated lane in an earlier product's order, not its own
+         * ([`Self::dot_read`]) */
+        self.dot_read |= (second || np != nq) && swap != negated_first;
         if swap {
             (q, p)
         } else {
@@ -6207,6 +6215,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         sel16: false,
         neg_dots: [(0, 0); MAX_NEG_DOTS],
         n_neg_dots: 0,
+        dot_read: false,
         past_end: false,
         /* a mediump loop reading a local array by its counter under a
          * run-time bound ([`read_trips`]), which [`kept_loop`] unrolls */
@@ -17021,14 +17030,37 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 p.push(Ins::new(Op::DiscardB32, &[], &[Src::ssa(mask).swz(Swz::H00)]))?;
             }
             _ => {
-                /* an operation whose source operation is not emitted yet:
-                 * its place stands after the reader's (a divisor's
-                 * reciprocal, [`splat_rcp`], under `normalize(k - v.xyz /
-                 * v.w)`, phong 8a64 and gm2_cprod_2: Mesa loads the second
-                 * varying first and places the `FRCP` after it). No
-                 * reference draws that order here: refused, not a defect
-                 * (docs/notes/mali-vec-div.md) */
+                /* a negation made at its reader (below) has its value */
+                if val[x as usize].is_some() {
+                    continue;
+                }
                 if let P::Op(o, s) = pr.nodes[x as usize] {
+                    /* a late negation ([`late_neg`]: after every pair's
+                     * product of its instruction) whose reader stands at
+                     * the same statement, before it: the negation is a
+                     * source modifier of that reader, so it is made here,
+                     * once its own source is (`normalize(-p)` read by a
+                     * `dot` grafted into the same expression, phong 8a64
+                     * and gm2_l6late_1: Mesa's `fneg %41.yx` stands right
+                     * before the `ffma` that reads it, `FMA.v2f16 r1,
+                     * r2.neg.h11, r3.h11, r1^.neg.h00`) */
+                    for &y in &s[..o.arity()] {
+                        if let P::Op(Alu::Fneg, [z, ..]) = pr.nodes[y as usize] {
+                            let made = !matches!(pr.nodes[z as usize], P::Op(..)) || val[z as usize].is_some();
+                            /* not beside a negated dot in an earlier
+                             * dot's order ([`Fs::dot_read`]: the diffuse
+                             * dot written before `reflect(-l, n)`, which
+                             * Mesa grafts after it): refused below, as
+                             * before */
+                            if val[y as usize].is_none() && made && !f.dot_read {
+                                op(p, &pr, y, &lv, &mut val, &mut rows)?;
+                            }
+                        }
+                    }
+                    /* any other operation whose source operation is not
+                     * emitted yet: its place stands after the reader's. No
+                     * reference draws that order here: refused, not a
+                     * defect (docs/notes/mali-vec-div.md) */
                     let pending = |y: u8| matches!(pr.nodes[y as usize], P::Op(..)) && val[y as usize].is_none();
                     if s[..o.arity()].iter().any(|&y| pending(y)) {
                         return Err(MaliError::FsOperandForm);

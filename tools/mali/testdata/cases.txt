@@ -394,6 +394,12 @@ gm2_l6refl_1  gm2_l6refl_1.vert gm2_l6refl_1.frag triangles vs.position=differs:
 gm2_l6refl_2  gm2_l6refl_2.vert gm2_l6refl_2.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:50:979ea27d40ea
 gm2_l6refl_3  gm2_l6refl_3.vert gm2_l6refl_3.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:40:a8a56b1df5e3
 gm2_l6refl_4  gm2_l6refl_4.vert gm2_l6refl_4.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:36:7907d6cb1f96
+# #367 lower-train-6 step 3: phong's lighting (glmark2 shading fs 8a64 reduced), the late negations of
+# normalize(-p) made at the dot that reads them (docs/notes/mali-lower6-late.md). Our compiler is byte-equal
+# to all three (tests/mali_lower6_late.rs). pan_shc: as the gm2_l6dot cases above.
+gm2_l6late_1  gm2_l6late_1.vert gm2_l6late_1.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:59:47456c4ca1c4
+gm2_l6late_2  gm2_l6late_2.vert gm2_l6late_2.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:59:47456c4ca1c4
+gm2_l6late_3  gm2_l6late_3.vert gm2_l6late_3.frag triangles vs.position=differs:mat-order:18:0d8873f7ea5b vs.varying=differs:unanalysed:19:7f88c0bc62d4 fs.fragment=differs:mediump:52:544400df45da
 # #367 lower-train-3 step 4 (proto-scene11-77c5): TEX_MULTI at a highp computed coordinate (bump fs 77c5;
 # docs/notes/mali-tex-multi.md section 5), drawn with --uniform-values. Our compiler is byte-equal to both
 # (tests/mali_77c5.rs). pan_shc's SPIR-V path has no lower_precision (`mediump`).
