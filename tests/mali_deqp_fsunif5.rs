@@ -25,7 +25,7 @@
 //! | A1-A6: a uniform half beside a constant or a lane (operand, colour x,y) | `nir_fs.rs:13289` | 71 | `shaders.random.basic_expression.fragment.14` | `deqp_fsunires_*`, `deqp_fsunif4_*`, `deqp_unifmp_rsg_expr10`, `deqp_unif2_fs_other`, ... | `FS_UNIFORM` |
 //! | **N1**: bool/bvec4 struct members in the `bool_colour` route, words read apart | `mod.rs:1838` | 46 | `uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment` | **`struct_in_array_fs`, `struct_in_array_both`, `nested_fs`, `nested_both`, `array_in_struct_both`, `array_in_struct_initial`**; `deqp_unif2_fs_struct_uniform` (7) | `FS_UNIFORM` |
 //! | B1-B4: halves of two words of one matrix or vector | `nir_fs.rs:13250` | 30 | `shaders.matrix.mul.uniform_lowp_mat4_mat4_fragment` | `deqp_fsunires_*`, `deqp_fsunif_*`, `deqp_unifmp_*`, `deqp_constres_sf_mul_uniform_lowp_mat4` | `FS_UNIFORM` |
-//! | **N2**: a `mat2`/`mat4` uniform divided by a float uniform | `nir_fs.rs:13250` | 4 | `shaders.matrix.div.uniform_mediump_mat2_float_fragment` | **`mat2_div_float`, `mat4_div_float`** | `FS_UNIFORM` |
+//! | **N2**: a `mat2`/`mat4` uniform divided by a float uniform (mat2 lowered by plan #377 lower-fsunif-mat) | `nir_fs.rs:13250` | 4 | `shaders.matrix.div.uniform_mediump_mat2_float_fragment` | **`mat2_div_float`, `mat4_div_float`** | `FS_UNIFORM` |
 //! | C1/C2: fp32 words not consecutive (highp mat3, struct members) | `nir_fs.rs:12518` | 8 | `shaders.matrix.mul_assign.dynamic_highp_mat3_fragment` | `deqp_fsunires_*`, `deqp_unifmp_*` | `FS_UNIFORM` |
 //! | D: an fp32 member beside a sampler struct's lane | `nir_fs.rs:12535` | 2 | `shaders.struct.uniform.sampler_fragment` | `deqp_fsunires_struct_sampler_array`, `deqp_unifmp_struct_sampler` | `FS_UNIFORM` |
 //! | F: a float uniform past the 64th row | `mod.rs:1757` | 1 | `uniform_api.random.23` | none (no Mesa draw) | `FS_UNIFORM` |
@@ -51,10 +51,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal: none yet.
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal. `mat2_div_float` since
+/// plan #377 lower-fsunif-mat (nir_fs.rs `matrix_halves`).
+const MATCHED: &[&str] = &["mat2_div_float"];
 
-/// The refusal of all eight, without the `Valhall: ` prefix and the ` is
+/// The refusal of every refused one, without the `Valhall: ` prefix and the ` is
 /// not lowered yet` suffix.
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
@@ -66,7 +67,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("nested_both", FS_UNIFORM),
     ("array_in_struct_both", FS_UNIFORM),
     ("array_in_struct_initial", FS_UNIFORM),
-    ("mat2_div_float", FS_UNIFORM),
     ("mat4_div_float", FS_UNIFORM),
 ];
 
@@ -140,16 +140,20 @@ fn array_in_struct_initial() {
 }
 
 /// N2: `mediump mat2 u_in0 / float u_in1`: `FRCP.f16` of the float's half,
-/// then `FMA.v2f16` of the matrix's single halves (`.h00`, `.h11`).
+/// then `FMA.v2f16` of the matrix's single halves (`.h00`, `.h11`): each
+/// product a lane alone, the colour's word packed (plan #377
+/// lower-fsunif-mat, nir_fs.rs `matrix_halves`).
 #[test]
-#[ignore = "refused: FsUniform (halves of two words of one matrix, nir_fs.rs:13250)"]
 fn mat2_div_float() {
     mali_ref::assert_matches("deqp_fsunif5_mat2_div_float");
 }
 
 /// N2: `mediump mat4 u_in0 / float u_in1`, the same over four columns.
+/// Mesa factors `a * r + b * r` into `(a + b) * r` and pairs some column
+/// lanes again (`FMA.v2f16 r1, u4.w1, r0.h00, r1^`); a sum of two halves of
+/// one column's two words is still refused (group B, `nir_fs.rs:13704`).
 #[test]
-#[ignore = "refused: FsUniform (halves of two words of one matrix, nir_fs.rs:13250)"]
+#[ignore = "refused: FsUniform (halves of two words of one matrix, nir_fs.rs:13704)"]
 fn mat4_div_float() {
     mali_ref::assert_matches("deqp_fsunif5_mat4_div_float");
 }

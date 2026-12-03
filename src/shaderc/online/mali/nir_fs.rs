@@ -12805,6 +12805,22 @@ fn split_op(f: &Fs<'_>, a: Val, b: Val, want: Alu) -> Result<bool, MaliError> {
     Ok(true)
 }
 
+/// Lanes `x` and `y` are halves of two different words of Mesa's fp16
+/// uniform block, one of them a matrix's (or vector's) row: two loads
+/// (`load_ubo` of each column) that `nir_opt_vectorize` does not share
+/// (`alu_srcs_equal`: one definition), so an operation over them is a lane
+/// alone each ([`vectorise`]'s product arm). Two one-component rows are
+/// packed by [`vectorise`]'s group B arm instead (deqp_unif2_fs_other).
+fn matrix_halves(f: &Fs<'_>, ubo: &UboLayout, x: Val, y: Val) -> bool {
+    let (Some(d), Some(e)) = (f.uniform_dword(x), f.uniform_dword(y)) else { return false };
+    match (ubo.half(d), ubo.half(e)) {
+        (Some((w, _, _)), Some((v, _, _))) => {
+            w != v && (ubo.row_comps(d).is_some_and(|n| n > 1) || ubo.row_comps(e).is_some_and(|n| n > 1))
+        }
+        _ => false,
+    }
+}
+
 /// One of lanes `a` and `b` is paired by [`mates`] with a lane that is not
 /// the other: the two are no operation of two lanes.
 fn mated_apart(pr: &Pairs, a: Val, b: Val) -> bool {
@@ -13445,6 +13461,27 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * in1` of `v_in0.wy` and `v_in1.yx`: `FMA.v2f16 r1, r1^.h00, r2.h11,
          * 0x0.neg` per lane) */
         (Some((Alu::Fmul, _)), Some((Alu::Fmul, _))) if split_product(f, a, b)? => {
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
+        /* two products of a matrix's halves in two words (its two columns'
+         * loads, [`matrix_halves`]) by one value or another computed lane:
+         * nir_opt_vectorize shares no source of the two loads, so each
+         * product is a lane alone and the word their `vec2`
+         * (deqp_fsunif5_mat2_div_float's `u_in0 / u_in1`: `FMA.v2f16 r2,
+         * u2.w1.h00, r1.h00, 0x0.neg` and `FMA.v2f16 r1, u2.w0.h00,
+         * r1^.h00, 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`;
+         * deqp_fsunires_mat2_div_mat2). Beside a varying's lane
+         * (deqp_fsunires_mat4_compmult_dyn) Mesa draws other words, so the
+         * uniform's refusal stays */
+        (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb)))
+            if (0..2).any(|k| {
+                matrix_halves(f, ubo, sa[k], sb[k])
+                    && f.input_lane(sa[1 - k]).is_none()
+                    && f.input_lane(sb[1 - k]).is_none()
+            }) =>
+        {
             let x = lane_tree(f, pr, a, pair, ubo)?;
             let y = lane_tree(f, pr, b, pair, ubo)?;
             P::Leaf(Leaf::Pack { x, y })
