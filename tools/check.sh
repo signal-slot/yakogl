@@ -2034,6 +2034,16 @@ step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every de
 # it. Every #[test] must pass.
 tests_row gc_tiled_chain_wire
 step "test    $KNOBS_CONFIG (tests/gc_tiled_chain_wire.rs, every declared test)" knobs_file_tests gc_tiled_chain_wire
+# Four depth-view files that need test-knobs, so no other row compiles them
+# (gate-coverage-audit, plan #395). Every #[test] of each must pass.
+tests_row gc_depth_copy_knob
+step "test    $KNOBS_CONFIG (tests/gc_depth_copy_knob.rs, every declared test)" knobs_file_tests gc_depth_copy_knob
+tests_row gc_depth_flush_scenes
+step "test    $KNOBS_CONFIG (tests/gc_depth_flush_scenes.rs, every declared test)" knobs_file_tests gc_depth_flush_scenes
+tests_row gc_depth_view_flush_mode
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_flush_mode.rs, every declared test)" knobs_file_tests gc_depth_view_flush_mode
+tests_row gc_depth_view_golden
+step "test    $KNOBS_CONFIG (tests/gc_depth_view_golden.rs, every declared test)" knobs_file_tests gc_depth_view_golden
 # Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
 # register words, tiled chain), no knob: every #[test] of each must pass.
 # gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented
@@ -2792,6 +2802,14 @@ step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_ds_gc.rs)" \
 step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo" \
     --test es3_msaa_mali_formats --test es3_msaa_mali_invalidate --test es3_msaa_mali_invalidate_ds --test es3_msaa_mali_life --test es3_msaa_mali_region --test es3_msaa_mali_switch
+# The V3D's and the GC7000UL's msaa-fbo files that the two lists above leave
+# out (gate-coverage-audit, plan #395): each compiles only with msaa-fbo.
+step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d_{blit_errors,coverage,ds_resolve,mixed_size,readbuf,scissor,texdst}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" \
+    --test es3_msaa_v3d_blit_errors --test es3_msaa_v3d_coverage --test es3_msaa_v3d_ds_resolve --test es3_msaa_v3d_mixed_size --test es3_msaa_v3d_readbuf --test es3_msaa_v3d_scissor --test es3_msaa_v3d_texdst
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc_{blit_errors,coverage,ds_resolve,mixed_size,readbuf,scissor,texdst}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online,msaa-fbo" \
+    --test es3_msaa_gc_blit_errors --test es3_msaa_gc_coverage --test es3_msaa_gc_ds_resolve --test es3_msaa_gc_mixed_size --test es3_msaa_gc_readbuf --test es3_msaa_gc_scissor --test es3_msaa_gc_texdst
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
@@ -3009,6 +3027,10 @@ step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniform_words.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniform_words
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_t5_mem.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_t5_mem
+# The V3D's uniform answers under report-es2 (gate-coverage-audit, plan #395:
+# no row named it, and the bulk V3D row has no report-es2).
+step "test    $V3D_ES2_CONFIG (tests/es2_report_v3d_uniforms.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_report_v3d_uniforms
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
 # (src/osal/mali.rs; on the host, a mock of it), and its shader back end
@@ -4727,9 +4749,15 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/probes/stm32mp257f_dk/verdict/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/verdict/selftest.sh
   step "tools   tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh" selftest_row tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh
   step "tools   tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh" selftest_row tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh
+  # Two test scripts not named *selftest*, so no row ran them
+  # (gate-coverage-audit, plan #395): the ramlog writer against its decoder
+  # (needs the host C compiler; "16 checks, 0 failed") and, below, the dEQP
+  # host-measure crash resume test (fake deqp-gles2, 5 tests).
+  step "tools   tools/probes/stm32mp257f_dk/ramlog/crosscheck/run.sh" selftest_row tools/probes/stm32mp257f_dk/ramlog/crosscheck/run.sh
   scope mali
   step "tools   tools/mali/c4-check-selftest.sh" selftest_row tools/mali/c4-check-selftest.sh
   step "tools   tools/mali/deqp-host-measure-selftest.sh" selftest_row tools/mali/deqp-host-measure-selftest.sh
+  step "tools   tools/mali/test_deqp_host_measure.py" selftest_row tools/mali/test_deqp_host_measure.py
   step "tools   tools/mali/panthor/board-profile-selftest.sh" selftest_row tools/mali/panthor/board-profile-selftest.sh
   step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
   step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
