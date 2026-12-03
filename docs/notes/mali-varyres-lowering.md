@@ -195,6 +195,40 @@ tools/mali/nir_refs.sh 'deqp_varyres_*'
 cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyres
 ```
 
+## 8. Train 5e (plan #387 item `mali-train-5e`): what landed
+
+HOST-ONLY, measured at `5708331f6` (main after train 5c). Plan #402's
+`lower-mixprec3` and `lower-mixprec5` had already landed there: the VR1a and
+VR1b references and `st_clamp_vec{2,3}` were byte-equal, `rnd_cmp15` and
+`rnd_swz47` too, so VR1a and VR1b needed no commit in 5e.
+
+- **VR3** (this train's first commit, `conversion_order`): an aligned pair
+  of two variables that is one conversion is converted with its odd lane
+  low when the fp16 trees read the odd lane's variable first
+  (`V2F32_TO_V2F16 r0, r1^, r0^`, the readers without a swizzle). It was
+  taken only for a pair read beside a uniform's half
+  (`deqp_fsunires_rsg_expr12`). Byte-equal now: `rnd_basic71`,
+  `rnd_sconv65` (VR3) and `rnd_cmp6`, `rnd_sconv6` (`varyload-lower-1`'s,
+  which differed by the same swizzle).
+- **VR3, still `DIFFERS`** (6 references, 7 cases; each is its own
+  mechanism, none is the conversion's lane order alone):
+
+| Reference | Differing words | What Mesa does that the walk does not |
+|---|---|---|
+| `rnd_basic30` | `fs.fragment` 14/14 | the `vec4` product's two `FMA.v2f16` and `d`'s two conversions in lane order (x, y first); ours takes the z, w word first |
+| `rnd_sconv42` | 13/12 | `d * vec4(c, -1, int(b), a)` with an `int` argument: the w lane is `FMA.v2f16 r0, r0^.h11, 0x0, 0x0.neg` and ATEST reads the constant 0 |
+| `rnd_swz15` | 11/18 | the swizzled sum `(k - f + v * b).zywx * a`: Mesa keeps the lanes apart (four one-lane `FMA.v2f16` and two `MKVEC.v2i16`) |
+| `rnd_swz36`, `varyload_cond36` | 11/9 | `vec4(-0.75, int(e), -0.75, float(d)) * vec4(c, b, 0, a)`: the constructor has `int` arguments, so the product stays at fp32 (`FMA.f32 r0, r1^, r0^, 0x0.neg`, then `FADD.f32 r0.h0`), and the lanes times 0 are +0.0 |
+| `varyload_basic8` | 18/19 | Mesa splits the z, w word of the last sum and fuses each lane alone (`FMA.v2f16 r1, r2.h00, 0x34000000.h11, u4.w1`) |
+
+- **VR1c**: `st_mix_vec2`, `st_mix_vec3` and `st_smooth_vec2` are past
+  their varying loads (`layout`) and meet `MixedPrecision`,
+  `FsOperandForm` and `ColourForm`: other steps' texts, not 5e's.
+- **VR2**: `ret_never` is past `colour_keeps_whole` (cf-dead removed its
+  `if (false) return`) and meets `FsOperandForm`;
+  `gaps_mixprec_fs_varying_other` is byte-equal; `varyload_swz41` is still
+  refused with `FsVaryingLoad`.
+
 ## Appendix A. Every `FsVaryingLoad` first-refusal case, its site and step
 
 | # | Case (`dEQP-GLES2.functional.`) | Site at `349f989f` | Step | Reference (`deqp_`) | With `81b3ce19` applied (HOST-ONLY) |

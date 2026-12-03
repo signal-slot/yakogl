@@ -13921,8 +13921,19 @@ fn conversion_order(
                 .find(|&l| f.lane_of[l].iter().flatten().any(|&(s, lane)| s == slot && lane == c))
                 .map_or(u32::MAX, |l| f.var_live_key[l])
         };
+        /* and so is any aligned pair of two variables that [`convert`]
+         * makes one conversion, when the fp16 trees read the odd lane's
+         * variable first: each variable's `f2fmp` stands at its first
+         * live read and `nir_opt_vectorize` keeps the first one's lane
+         * low (deqp_varyres_rnd_cmp6's `d - vec4(c, b, a, 1.5)` of `b`,
+         * `c` packed as x, y: `V2F32_TO_V2F16 r0, r1^, r0^`, then
+         * `FADD.v2f16 r0, r1^, r0^.neg` with no swizzle;
+         * deqp_varyres_rnd_basic71, _sconv6, _sconv65). Lanes converted
+         * alone stay alone (deqp_varyres_rnd_cmp15) */
+        let form0 = conv_form[k];
+        let paired = |c: u8| half_lane || form0[c as usize] == Some(true);
         let odd_first =
-            |c: u8| out.lazy[k] && half_lane && c & 1 == 0 && tree[k] >> c & 3 == 3 && live_key(c + 1) < live_key(c);
+            |c: u8| out.lazy[k] && c & 1 == 0 && paired(c) && tree[k] >> c & 3 == 3 && live_key(c + 1) < live_key(c);
         for c in (0..4).filter(|&c| tree[k] & 1 << c != 0) {
             if odd_first(c) {
                 push(c + 1, &mut order);
