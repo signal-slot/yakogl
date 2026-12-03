@@ -3670,6 +3670,68 @@ fn a_spilled_output_takes_the_tile_buffer_end_of_tile_program() {
     assert_eq!(k.frag.event_pixel_pds_info, 0x73, "the tile-buffer end-of-tile program");
 }
 
+/// Four attachments of a float-class mix past the four output registers
+/// (RGBA16F, RGBA16F, RGBA8, RGBA8: registers 0-1 and 2-3, the last two in
+/// tile buffers 0 and 1, `eot4_tb2`) with a program that stores both:
+/// every attachment is emitted, the spilled ones from dword 0 through the
+/// four-target program of two spilled (plan #325 item mrt4-mix-backend,
+/// inv-mrt4-budget step 3). The GL core gives such a list no mixed key until
+/// the budget lift (step 4), so the program here is the rig's. Four
+/// RGBA16F of one class are emitted as before: up to the registers.
+#[test]
+fn a_four_target_float_mix_emits_both_spilled_attachments_from_tile_buffers() {
+    use super::super::mrt_layout::{layout, EotProgram};
+    assert_eq!(layout(&[2, 2, 1, 1]).map(|l| l.program), Ok(EotProgram::Eot4Tb { spilled: 2 }));
+    for (fmts, want_rt) in [
+        ([GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888], 4),
+        ([GLES_SURF_RGBA16F; 4], 2),
+    ] {
+        let rig = Rig::new();
+        rig.gl.backend_draws_targets(4);
+        restart_with_arenas(4, 1024, 768);
+        assert_eq!(rig.b().eot_pairs, 4, "the backend's pairs");
+        let mut ffs = *rig.ffs;
+        ffs.num_outputs = 4;
+        ffs.num_tile_buffers = 2;
+        ffs.tile_buffer_sh = 40;
+        let mut d = rig.draw(3);
+        d.do_clear = false;
+        d.fs = &ffs;
+        d.num_targets = 4;
+        for (i, &f) in fmts.iter().enumerate() {
+            d.targets[i] = GlesDrawTarget {
+                gpu: HEAP_GENERAL_BASE + 0x2000_0000 + i as u64 * 0x10_0000,
+                w: 64,
+                h: 64,
+                format: f,
+                out_shift: 0,
+            };
+        }
+        d.target_gpu = d.targets[0].gpu;
+        d.target_format = fmts[0];
+        assert_eq!(draw(&d), 0, "{fmts:?}: {:?}", rig.logs());
+        assert_eq!(pvr_backend_flush(), 0);
+        let (k, _) = rig.kicks()[0];
+        assert_eq!(k.frag.num_rt, want_rt, "{fmts:?}: {:?}", rig.logs());
+        let e = rig.eot_emits().last().cloned().expect("an end-of-tile program");
+        if want_rt == 4 {
+            assert!(frame_spills_per_target(rig.b()), "a mix of float classes is drawn per target");
+            for (i, (&f, spos)) in fmts.iter().zip([0, 2, 0, 0]).enumerate() {
+                assert_eq!(
+                    e[2 * i..2 * i + 2],
+                    pbe_emit_words(d.targets[i].gpu, f, spos, i as u32),
+                    "attachment {i}: {e:x?}"
+                );
+            }
+            assert_eq!(rig.eot_doutus().last(), Some(&0x3002), "eot4_tb2 (tb4_k[2])");
+            assert_eq!(k.frag.event_pixel_pds_info, 0x74, "the four-target tile-buffer program's");
+        } else {
+            assert!(!frame_spills_per_target(rig.b()), "one float class");
+            assert!(rig.logs().iter().any(|l| l.contains("needs output register 4 of 4")), "{:?}", rig.logs());
+        }
+    }
+}
+
 #[test]
 fn the_vertex_stage_gets_texture_descriptors_of_its_own() {
     /* upstream 0a57cc6: Qt Quick 3D reads bone matrices from a texture in the
