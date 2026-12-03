@@ -143,6 +143,7 @@ design the code follows; there are no run logs or session diaries.
 | `notes/mali-fs-operand.md` | Mali: a uniform first in `mix` (plan #367 lower-nonfinite-const, step fsoperand): jellyfish fs `8ee5` (glmark2's gradient, `mix(color1, color2, uv.x * uv.y)` of two vec3 uniforms in a mediump shader) was refused at FS_OPERAND: "a fragment shader operand of a form or in a place no reference draws". |
 | `notes/mali-fs-refract.md` | Mali: a fragment `refract()` (plan #367 lower-train-2, FS_REFRACT): Refract (scene 24) calls `refract(eye, normal, 1.2)` in its mediump fragment shader. |
 | `notes/mali-fs-vector-builtins.md` | Mali (Valhall): fragment pow, normalize, reflect, length and fract: issue #33; see "Implementation order"). |
+| `notes/mali-fsarx-lowering.md` | Mali (Valhall, v10): fsarx, the fragment `Arithmetic` residue after trains 5a-5h-v (644 cases), clusters, Mesa references and steps FX1-FX10: Plan #387, item `fsarx-refs`. |
 | `notes/mali-fsintres-lowering.md` | Mali (Valhall, v10): fsintres, the fragment integer/boolean residue, a lowering design: Plan #387, item `fsintres-design`. |
 | `notes/mali-fsopform-lowering.md` | Mali (Valhall, v10): fsopform, the fragment operand-form (`FsOperandForm`) residue after train 5a, a lowering design: Plan #387, item `fsopform-refs`. |
 | `notes/mali-fsunires-lowering.md` | Mali (Valhall, v10): fsunires, the mediump fragment uniform (`FsUniform`) residue after train 3c, a lowering design: Plan #387, item `fsunires-refs`. |
