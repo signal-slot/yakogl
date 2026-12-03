@@ -5,8 +5,8 @@
 # <outcome> <case> <first message line>. NoResult: the case never ran
 # (no status in any source). Written by gles3-notpass.py --splice; the build and
 # the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
-# rows 0-1: build b25997e4, run 2026-11-22
-# rows 2-2: build ab961f4e, run 2026-12-03
+# rows 0-0: build b25997e4, run 2026-11-22
+# rows 1-2: build ab961f4e, run 2026-12-03
 # rows 3-3: build b25997e4, run 2026-11-22
 # rows 4-4: build ab961f4e, run 2026-12-03
 # rows 5-6: build b25997e4, run 2026-11-22
@@ -219,9 +219,6 @@ NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_to_default	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_from_default	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_to_default	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default	Image comparison failed	pvr-narrow-target-lanes
-Fail	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default	Image comparison failed	pvr-narrow-target-lanes
-Fail	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_from_default	Image comparison failed	pvr-narrow-target-lanes
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_from_default	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_to_default	Format not supported	legit-notsupported-color-buffer-float
@@ -245,8 +242,6 @@ NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_ste
 NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_scale	Separate depth and stencil buffers not supported	legit-notsupported-separate-depth-stencil
 NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_stencil_only	Separate depth and stencil buffers not supported	legit-notsupported-separate-depth-stencil
 NotSupported	dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.blend.r8_src_over	Image comparison failed	pvr-narrow-target-lanes
-Fail	dEQP-GLES3.functional.fbo.color.blend.rg8_src_over	Image comparison failed	pvr-narrow-target-lanes
 NotSupported	dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.clear.r32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.clear.rg32f	Format not supported	legit-notsupported-color-buffer-float
@@ -264,101 +259,21 @@ NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f	Fo
 NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.r32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.r8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.rg32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2d.rg8ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.rgba32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.r32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.r8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.rg32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f	Format not supported	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.r32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r8	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.r8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg16f	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.rg32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg8	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rg8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgb10_a2	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgb16f	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgb565	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgb5_a1	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgb8	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgba16f	Image comparison failed	pvr-rt-volume-sample
 NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.rgba32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgba4	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.rgba8	Image comparison failed	pvr-rt-volume-sample
-Fail	dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8	Image comparison failed	pvr-rt-volume-sample
 NotSupported	dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r16f	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.texcube.r32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r8	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.r8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg16f	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg16i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg16ui	Image comparison failed	gl-rint-stored-as-rgba
 NotSupported	dEQP-GLES3.functional.fbo.color.texcube.rg32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg32i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg32ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg8	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg8i	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rg8ui	Image comparison failed	gl-rint-stored-as-rgba
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb10_a2ui	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb16f	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb565	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb5_a1	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgb8	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba16f	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba16i	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba16ui	Image comparison failed	pvr-rt-cube-sample
 NotSupported	dEQP-GLES3.functional.fbo.color.texcube.rgba32f	Format not supported	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba32i	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba32ui	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba4	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba8	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba8i	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.rgba8ui	Image comparison failed	pvr-rt-cube-sample
-Fail	dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8	Image comparison failed	pvr-rt-cube-sample
 Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth24_stencil8	Image comparison failed	pvr-fragdepth-olchk
 Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth32f_stencil8	Image comparison failed	pvr-fragdepth-olchk
 Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component16	Image comparison failed	pvr-fragdepth-olchk
