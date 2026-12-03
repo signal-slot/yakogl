@@ -226,7 +226,7 @@ note = "not reproducible"
 name = "D"
 path = "d"
 marker = "d"
-build = 'echo ran >> "\$DEPS/d.runs"; exit 1'
+build = 'echo ran >> "\$DEPS/d.runs"; echo "KNOWN-BUILD-LINE-7f3a" >&2; exit 1'
 
 [[dep]]
 name = "E"
@@ -278,6 +278,12 @@ check "--build C prints the note" "not reproducible" "$out"
 out=$("$ENV_SH" --build D 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a failing build exits 1" || bad "--build D: rc $rc"
 check "a failing build is named" "failed   D" "$out"
+check "a failing build's output appears before the failed line" "KNOWN-BUILD-LINE-7f3a" "$out"
+case "$out" in *KNOWN-BUILD-LINE-7f3a*failed\ \ \ D*) ok "the output precedes the failed line" ;; *) bad "output order: $out" ;; esac
+grep -q KNOWN-BUILD-LINE-7f3a "$L"/logs/D-*.log && ok "the whole output is in the log file" || bad "no log file"
+check "a failing build prints the path of its log" "$L/logs/D-" "$out"
+check "a failing build prints a start line with a timestamp" "Z start    D" "$out"
+check "a failing build prints an end line with its duration" "end      D  exit 1  0 s" "$out"
 out=$("$ENV_SH" --build E 2>&1); rc=$?
 [ "$rc" -eq 1 ] && check "a build that leaves no marker fails" "build finished but" "$out" || bad "--build E: rc $rc"
 out=$("$ENV_SH" --build F 2>&1); rc=$?

@@ -222,6 +222,11 @@ path_scopes() {
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
   docs/notes/imx8mp-glmark2-pictures-by-eye.md) echo "docs gmverdicts" ;;
+  # The AM62P failures table of docs/es3-cts-failures.md and the not-pass TSV it
+  # counts: the row "es3-cts-failures.md agrees with the triage" reads both as
+  # they are, so an edit of either reaches it (c35b3702 changed both and no row
+  # that read them ran, 2026-11-30: main was red for 15 h).
+  docs/es3-cts-failures.md | docs/es3/am62p-gles3-notpass.tsv) echo "docs gles3doc" ;;
   # tools/cts/one-commit-rehearsal-selftest.sh copies these four documents
   # (and tools/cts/RESULTS.md, STATUS.md, tools/website-check.sh, which are
   # in `tools` already) and runs the one-commit docs edit and the website
@@ -4425,6 +4430,13 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  # The live document is checked here, by the checker's own row, and not by
+  # the self-test above (which runs on fixtures only). Reached by an edit of
+  # the document or of the TSV alone (scope gles3doc, scope_of_path).
+  scope tools gles3doc
+  step "tools   es3-cts-failures.md's AM62P family table agrees with the triage (the live document)" \
+    python3 -I tools/cts/check-gles3-failures-doc.py docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv tools/cts/am62p-gles3-families.txt
+  scope tools
   step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh

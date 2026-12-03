@@ -254,6 +254,9 @@ want website/data.js "docs onecommit"
 want docs/release/checklist.md "docs onecommit"
 want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
+# c35b3702 changed these two: the row that reads them as they are must be reached
+want docs/es3-cts-failures.md "docs gles3doc"
+want docs/es3/am62p-gles3-notpass.tsv "docs gles3doc"
 # the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
@@ -288,6 +291,10 @@ same() {
 }
 # rows <kinds> <plan output>: the names of the rows printed as one of <kinds>
 rows() { printf '%s\n' "$2" | grep -E "^($1) " | cut -c7-; }
+# The pull request of c35b3702 changed exactly these two paths: its own plan
+# must hold the row that reads them as they are (it passed its gate without it).
+out=$(plan "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")
+expect "c35b3702: its diff reaches the live-document row" "^plan +tools +es3-cts-failures.md's AM62P family table agrees with the triage" "$out"
 out=$(plan docs/standalone-boot.md)
 docs_plan=$out
 expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, 0 gap\(s\).*skipped \(--changed HEAD, scopes: docs' "$out"

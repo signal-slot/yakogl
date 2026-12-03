@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of check-gles3-failures-doc.py: a passing doc, a wrong count, a
-# missing family, a family with no rows, an absent section (exit 2), and
-# today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
-# c35b3702, agrees with the triage).
+# missing family, a family with no rows and an absent section (exit 2), all on
+# fixtures. The live docs/es3-cts-failures.md is checked by its own row in
+# tools/check.sh (scope gles3doc), not here: a self-test that pins today's
+# document fails on a change its own scope does not reach (c35b3702).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
@@ -51,12 +52,6 @@ run nosite 1 "has no file:line site"
 run noissue 1 "has no #NNN"
 run absent 2 "section '## AM62P failures by cause family' is absent"
 
-rc=0
-python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \
-  "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
-if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
-  cat "$tmp/out" >&2; fail "current doc: exit $rc"
-fi
 # no arguments: the defaults run and print a verdict (0, 1 or 2, never a crash)
 rc=0
 python3 -I "$chk" >"$tmp/out" 2>&1 || rc=$?
