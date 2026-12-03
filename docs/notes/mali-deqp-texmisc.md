@@ -318,3 +318,33 @@ TV-R4 1), all in `uniform_api.value`, `uniform_api.random` and
 partner (`basic_array.sampler2D_both` and `random.0`, the `gl_FragColor`
 lane text), and `random.55` is refused there now. Those cases move to the
 fragment refusal; about 30 compile whole.
+
+**TV1c (cube look-ups at a constant direction).** `vs_tex_read16` takes the
+cube look-up's inlined parameter as well. The cube sequence needed no new
+code: the vertex look-up arm (`Nir::cube_desc`) already builds Mesa's
+unfolded sequence for `vec3(0.0)` (`CUBEFACE1 r0, 0x0, 0x0, 0x0`, `FRCP.f32`,
+`CUBEFACE2_V9`, `CUBE_SSEL`/`CUBE_TSEL`, two `FMA.f32.clamp_0_1`,
+`MUX.i32.bit`) and the 16-bit `TEX_SINGLE...cube.zero`. What was missing was
+the fp16 texels, so the sequence is now reached.
+
+Byte-equal: `tv_cube_compare` (TV-C), and `vs_tex2d_cube`
+(`tests/mali_vs_tex2d_cube.rs`, plan #406's plain-uniform text of
+`basic_struct.sampler2D_samplerCube_vertex`; `src/mali/backend.rs` still
+refuses a vertex shader with two textures at the draw, issue #11308). The
+vertex shader is byte-equal, and the pair still refused by its fragment
+shader's cube coordinate (the `TexCoord` text, the `tc_cube_const` shape),
+for `tv_rnd_cube_array` (TV-R2) and `deqp_texmiscres_tv_rnd_cube_ivec2`
+(TV-R4, cube). `deqp_texmiscres_tv_rnd_cube_mixed` (TV-R3) is past its
+texels. Its vertex shader is now refused with the `IntValue` text by its
+int / `bvec4` / struct-member compares: the same shader without the look-up
+gives the same refusal, so that is the vertex `IntValue` family's, not this
+step's.
+
+Forecast (as for TV1): TV1c removes `TexVertex` as the first refusal of
+the other 18 cases (TV-C 14, TV-R2 2, TV-R3 1, TV-R4 1), the last of the
+61. Of the 14 TV-C cases, `samplerCube_both` (6 at `ca7cdc52`) waits for
+its fragment shader's cube coordinate. TV-R2, TV-R3 and TV-R4 wait for
+their fragment shader or for `IntValue`, so about 8 compile whole.
+The latest host ranking (`mali-deqp-families.md`, after trains 5a and IVS)
+counts 63 `TexVertex` cases, 2 more than the 61 the references here cover.
+Whether those 2 leave too is for the next host measure to show.

@@ -60,8 +60,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("tk_rnd_proj_mul", TEXT_TK),
     /* past its vertex shader since mali-train-5h-v TV1 ([`VS_LOWERED`]) */
     ("tv_rnd_2d_ivec", TEXT_FCL),
-    ("tv_rnd_cube_ivec2", TEXT_TV),
-    ("tv_rnd_cube_mixed", TEXT_TV),
+    /* past its vertex shader since mali-train-5h-v TV1c ([`VS_LOWERED`]) */
+    ("tv_rnd_cube_ivec2", TEXT_TC),
+    /* past its cube texels since TV1c: its uniform compares (the same
+     * shader without the look-up is refused with this text) */
+    ("tv_rnd_cube_mixed", TEXT_INT),
     /* drawn at f7b9a2229 (the note's section 2.2: the inflow after train 3c) */
     ("tk_rnd_proj_sub_int", TEXT_TK),
     ("tk_allf_proj_atan", TEXT_TK),
@@ -69,10 +72,12 @@ const REFUSED: &[(&str, &str)] = &[
     ("fcm_rnd_exp_int_lanes", TEXT_FCM),
 ];
 
-const TEXT_TV: &str = "Valhall: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum, is not lowered yet";
 const TEXT_TK: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
 const TEXT_FCL: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const TEXT_TC: &str =
+    "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
+const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const TEXT_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 const TEXT_FCM: &str = "Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet";
 
@@ -84,6 +89,9 @@ const VS_LOWERED: &[&str] = &[
     /* mali-train-5h-v, TV1 (TV-R4: the texel compare beside the `ivecN ==`
      * chain) */
     "tv_rnd_2d_ivec",
+    /* mali-train-5h-v, TV1c (TV-R4: the cube compare beside an `ivec2 ==`
+     * and a float compare) */
+    "tv_rnd_cube_ivec2",
 ];
 
 /// A fragment shader that reads the harness's varying alone: the link
@@ -270,14 +278,14 @@ fn tv_rnd_2d_ivec() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_2d_ivec");
 }
 
-/// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4).
+/// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4). Its vertex shader is byte-equal since TV1c (`vertex_words_lowered`); the fragment shader's cube coordinate refuses the pair.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_cube_ivec2() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_ivec2");
 }
 
-/// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1).
+/// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1). Past its texels since TV1c; its uniform compares refuse the vertex shader (`IntValue`, with or without the look-up).
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_cube_mixed() {
