@@ -7,6 +7,7 @@
         --record 20261124-1200-glmark2-0ee17984 \\
         --verdicts <common-tally.py GM lines> --ms <glmark2-ms.py output> \\
         [--pictures '<summary line>'] [--prior '<text>'] [--allow-no-console]
+        [--record-dir <dir>]
 
 Prints the board's 'glmark2-es2' cell for tools/cts/RESULTS.md ('Common set'
 table) to stdout, in the style of the existing Pi 4 and AM62P rows:
@@ -26,8 +27,18 @@ records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ directly under records/<board>/
 at that commit (--record is the directory name; anything else, e.g. a run
 inside a tree outdir, is refused so the row cites the path the checker reads).
 
+The Armadillo-X2 (--board x2, records/x2/...) is its own board: its cell is
+made only from a run in Atmark's U-Boot boot form (uboot-mmc, the support
+gate's condition 1) and says so after the date ("<date>, boot uboot-mmc").
+kexec-dev X2 runs are development runs and never become rows. The boot form is
+read from the record: a 'boot: <form>' line (the record's board.txt, written by
+x2-common.sh --own, or its meta.txt / INDEX.txt) or the boot=<form> of a
+board.sh verdict line ('verdict: board.sh x2 ... boot=<form>', in INDEX.txt or
+in --verdicts). Every form found must be uboot-mmc, and at least one must be
+found. The other boards' cells are unchanged.
+
 Inputs:
-  --board    am62p, pi4 or imx8mp (the records/<board>/ directory name).
+  --board    am62p, pi4, imx8mp or x2 (the records/<board>/ directory name).
   --commit   the main commit the run was built from, as a sha8.
   --record   the run directory name <YYYYMMDD-HHMM>-<name>-<sha8>; its sha8
              must equal --commit, and its date becomes the cell's date.
@@ -50,6 +61,9 @@ Inputs:
              outside common-tally.py.
   --prior    text appended to the cell (the previous-commit comparison, e.g.
              "195 also at `c4af4917`"); it may hold no '|' or newline.
+  --record-dir  the record's directory on disk, read for the X2's boot form
+             (default: --record when it is a directory); its name must be the
+             --record name. Only read for --board x2.
   --allow-no-console  accept a GM row without a console: the cell then says
              GL errors and out-of-memory scenes were not read, naming the
              tally cell, instead of claiming 0.
@@ -63,7 +77,8 @@ other known-bad line (an amber cell), a terrain/shadow/refract time is
 missing, the --ms table does not have 33 timed scenes, the --ms score and the
 record score disagree, the picture summary is absent, has a black scene, or
 does not name every not-match scene it counts, --prior holds a '|' or a
-newline, or --allow-no-console was not passed for a console-less row.
+newline, --allow-no-console was not passed for a console-less row, or (the
+X2) the record's boot form is not recorded, is not uboot-mmc, or disagrees.
 Exit 0: the cell printed, one line. Stdlib only.
 """
 import argparse
@@ -74,7 +89,8 @@ import sys
 SCENES = ("terrain", "shadow", "refract")
 PIC_SCENES = ("terrain", "refract")
 WANT_RAN = 33
-BOARDS = ("am62p", "pi4", "imx8mp")
+BOARDS = ("am62p", "pi4", "imx8mp", "x2")
+X2_BOOT = "uboot-mmc"  # the only boot form an X2 row may come from (the support gate); kexec-dev is development
 
 VERDICT_RE = re.compile(r"^\s*GM(?:#\d+)? \S+ rc=(\S+) verdict=(\S+) result=\S+ record=([^;]*); ([^;]*);")
 SCORE_RE = re.compile(r"glmark2 score (\d+); scenes ran (\d+), failed (\d+), unsupported (\d+)")
@@ -90,6 +106,8 @@ PIC_SCENE_RE = re.compile(r"^\s*scene (\[[\w-]+\] .*?): picture (.+?) \((.*)\)\s
 CELLS_RE = re.compile(r"\b(%s) (\d+(?:\.\d+)?) ms \((\d+) FPS\)" % "|".join(SCENES))
 TABLE_RE = re.compile(r"^\|\s*(\[[\w-]+\] [^|]*?)\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|\s*$")
 MS_SCORE_RE = re.compile(r"glmark2 Score: (\d+|-)")
+BOOT_MARK_RE = re.compile(r"^boot: (\S+)", re.M)
+BOOT_VERDICT_RE = re.compile(r"^\s*verdict: board\.sh .*?\bboot=(\S+)", re.M)
 RECORD_RE = re.compile(r"^(?:records/([a-z0-9]+)/)?(\d{4})(\d\d)(\d\d)-\d{4}-[A-Za-z0-9._-]+-([0-9a-f]{8})/?$")
 
 
@@ -264,6 +282,35 @@ def picture_text(v, override):
     return "%s; %s" % (head, ", ".join(out))
 
 
+def x2_boot(a, rec, verdicts_text):
+    """the X2's boot form, read from the record (board.txt / meta.txt /
+    INDEX.txt: 'boot: <form>' or a board.sh verdict line's boot=<form>) and from
+    board.sh verdict lines in --verdicts; refuses anything but uboot-mmc"""
+    d = a.record_dir or (rec if os.path.isdir(rec) else None)
+    found = []  # (where, form)
+    if d is not None:
+        d = d.rstrip("/")
+        if not os.path.isdir(d):
+            raise Refuse("--record-dir %s is not a directory" % a.record_dir)
+        if os.path.basename(d) != os.path.basename(rec):
+            raise Refuse("--record-dir %s is not the record %s" % (d, os.path.basename(rec)))
+        for n in ("board.txt", "meta.txt", "INDEX.txt"):
+            p = os.path.join(d, n)
+            if os.path.isfile(p):
+                t = read(p, "the record's")
+                found += [(n, f) for f in BOOT_MARK_RE.findall(t) + BOOT_VERDICT_RE.findall(t)]
+    found += [("--verdicts", f) for f in BOOT_VERDICT_RE.findall(verdicts_text)]
+    if not found:
+        raise Refuse("no row for the Armadillo-X2: the record's boot form is not recorded (no 'boot: <form>' "
+                     "line and no board.sh verdict line with boot=; pass --record-dir); only %s gives a row"
+                     % X2_BOOT)
+    other = sorted(set("%s in %s" % (f, w) for w, f in found if f != X2_BOOT))
+    if other:
+        raise Refuse("no row for the Armadillo-X2: the record's boot is %s, only %s gives a row "
+                     "(kexec-dev runs are development runs, never rows)" % (", ".join(other), X2_BOOT))
+    return X2_BOOT
+
+
 def make_cell(a):
     if a.board not in BOARDS:
         raise Refuse("--board %s, want one of %s" % (a.board, ", ".join(BOARDS)))
@@ -284,7 +331,11 @@ def make_cell(a):
             if badch in a.prior:
                 raise Refuse("--prior contains %r, which would split the table cell" % badch)
 
-    v = parse_verdicts(read(a.verdicts, "--verdicts"), a.allow_no_console)
+    vtext = read(a.verdicts, "--verdicts")
+    boot = x2_boot(a, rec, vtext) if a.board == "x2" else None
+    if boot:
+        date += ", boot %s" % boot
+    v = parse_verdicts(vtext, a.allow_no_console)
     cells, timed, ms_score = parse_ms(read(a.ms, "--ms"))
     if timed is not None and timed != WANT_RAN:
         raise Refuse("--ms table has %d timed scenes, want %d" % (timed, WANT_RAN))
@@ -323,6 +374,7 @@ def main(argv):
     ap.add_argument("--pictures")
     ap.add_argument("--prior")
     ap.add_argument("--allow-no-console", action="store_true")
+    ap.add_argument("--record-dir")
     a = ap.parse_args(argv)  # a missing required option exits 2 by argparse
     try:
         print(make_cell(a))
