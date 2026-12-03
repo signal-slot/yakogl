@@ -64,7 +64,12 @@ const LOWERED: &[&str] = &[
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[];
+const REFUSED: &[(&str, &str)] = &[
+    ("uniapi_mixm16", "Valhall: an integer or boolean value is not lowered yet"),
+    ("uniapi_mixm16odd", "Valhall: an integer or boolean value is not lowered yet"),
+    ("uniapi_mixvec", "Valhall: an integer or boolean value is not lowered yet"),
+    ("uniapi_texmixed", "Valhall: an integer or boolean value is not lowered yet"),
+];
 
 #[test]
 fn opfs_add_int_mediump() {
@@ -202,6 +207,34 @@ fn uniapi_bool_initial_vs() {
 #[test]
 fn uniapi_bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
+}
+
+/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+#[test]
+#[ignore = "an integer or boolean value is not lowered yet"]
+fn uniapi_mixm16() {
+    mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
+}
+
+/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+#[test]
+#[ignore = "an integer or boolean value is not lowered yet"]
+fn uniapi_mixm16odd() {
+    mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
+}
+
+/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+#[test]
+#[ignore = "an integer or boolean value is not lowered yet"]
+fn uniapi_mixvec() {
+    mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
+}
+
+/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+#[test]
+#[ignore = "an integer or boolean value is not lowered yet"]
+fn uniapi_texmixed() {
+    mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
 
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
