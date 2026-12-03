@@ -2889,6 +2889,59 @@ step "test    host-test,gpu-vivante,report-es2 (tests/es3_cbf_report_es2.rs)" \
 scope v3d
 step "test    $V3D_ES2_CONFIG (tests/es3_cbf_report_es2.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_cbf_report_es2
+# Test files that compile only with a feature the bulk rows above leave out,
+# found by the full-gate coverage audit (plan #395): each ran green on the tip
+# with its header's feature set and ran in no row. A row names its files as
+# `--test` arguments (cargo_test_files), so a file dropped from a list is a
+# row that no longer runs it.
+cargo_test_files() {
+  local f="$1" t a=()
+  shift
+  for t in "$@"; do a+=(--test "$t"); done
+  cargo_test --no-fail-fast --no-default-features --features "$f" "${a[@]}"
+}
+# The V3D's four-target and draw-target proofs under `test-knobs` (the
+# neighbours of tests/es3_mrt4_v3d.rs above).
+V3D_KNOBS_FILES=(
+  es3_four_rt_v3d es3_fragment_out_v3d es3_mrt4_blend_v3d es3_mrt4_blit_v3d
+  es3_mrt4_clear_v3d es3_mrt4_copytex_v3d es3_mrt4_coverage_v3d
+  es3_mrt4_cube_v3d es3_mrt4_ds_v3d es3_mrt4_fbswitch_v3d
+  es3_mrt4_formats_v3d es3_mrt4_gaps_v3d es3_mrt4_gl_v3d
+  es3_mrt4_instanced_v3d es3_mrt4_invalidate_v3d es3_mrt4_layers_v3d
+  es3_mrt4_mipgen_v3d es3_mrt4_msaa_v3d es3_mrt4_pbo_v3d es3_mrt4_rbo_v3d
+  es3_mrt4_rdiscard_v3d es3_mrt4_readbuf_v3d es3_mrt4_rebind_v3d
+  es3_mrt4_rgb_v3d es3_mrt4_sample_v3d es3_mrt4_sizes_v3d es3_mrt4_srgb_v3d
+  es3_mrt4_texdel_v3d es3_mrt4_texsub_v3d es3_mrt4_tf_v3d es3_mrt_blend_v3d
+  es3_narrow_int_rt_v3d es3_readback4_v3d es3_rt_masks_v3d
+  es3_s03a_output_locations_v3d
+)
+scope v3d
+tests_row "${V3D_KNOBS_FILES[@]}"
+step "test    $KNOBS_V3D_CONFIG (${#V3D_KNOBS_FILES[@]} tests/ files that need test-knobs)" \
+  cargo_test_files "$KNOBS_V3D_CONFIG" "${V3D_KNOBS_FILES[@]}"
+# The V3D's uniform answers under `report-es2`.
+scope v3d
+step "test    $V3D_ES2_CONFIG (tests/es2_report_v3d_uniforms.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_report_v3d_uniforms
+# The GC7000UL's depth-view files under `test-knobs`.
+GC_KNOBS_FILES=(
+  gc_depth_copy_knob gc_depth_exact_readers gc_depth_flush_scenes
+  gc_depth_sample_lifetime gc_depth_view_flush_mode gc_depth_view_flushes
+  gc_depth_view_golden gc_depth_view_tiled_rt
+)
+scope vivante
+tests_row "${GC_KNOBS_FILES[@]}"
+step "test    $KNOBS_CONFIG (${#GC_KNOBS_FILES[@]} tests/gc_depth_* files that need test-knobs)" \
+  cargo_test_files "$KNOBS_CONFIG" "${GC_KNOBS_FILES[@]}"
+# Two scripts that are not named *selftest.*: the dEQP host-measure crash
+# resume test (fake deqp-gles2, 5 tests) and the ramlog writer's host
+# cross-check (ramlog.c against ramlog_decode.py; ends "N checks, 0 failed").
+scope tools
+step "tools   tools/mali/test_deqp_host_measure.py (crash resume, fake deqp-gles2)" \
+  env PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_deqp_host_measure.py
+scope tools
+step "tools   ramlog crosscheck: ramlog.c against ramlog_decode.py" \
+  bash tools/probes/stm32mp257f_dk/ramlog/crosscheck/run.sh
 # The ES 2.0 answers of a report-es2 build, pinned against the specification
 # (item es2-guard-redo); the PowerVR report-es2 rows run it with the rest of
 # tests/. Named here for the compiler rows, which need the online compiler
