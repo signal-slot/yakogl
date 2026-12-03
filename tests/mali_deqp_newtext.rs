@@ -53,6 +53,9 @@ const LOWERED: &[&str] = &[
     "link_conv53",
     "link_seq_side_highp_vec4",
     "link_tex4",
+    /* plan #387 mali-train-5e (VR2): a store of local lanes nothing reads
+     * is no store, so the link reads no `g` (nir_fs.rs `live_values`) */
+    "link_cond41",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -84,7 +87,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_cond41", concat!(link!(), " ('g')")),
     ("link_conv17", concat!(link!(), " ('c')")),
     ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
@@ -248,9 +250,8 @@ fn link_cmp45() {
     assert_matches("link_cmp45");
 }
 
-/// `shaders.random.conditionals.fragment.41`.
+/// `shaders.random.conditionals.fragment.41` (byte-equal with mali-train-5e's VR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cond41() {
     assert_matches("link_cond41");
 }

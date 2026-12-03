@@ -5951,6 +5951,55 @@ pub(super) fn live_values<'s>(
     let replaced = scratch.alloc_filled(m.instrs.len(), false).ok()?;
     replaced.copy_from_slice(super::overwritten_stores(m, scratch).ok()?);
     let pending = scratch.alloc_filled(m.locals.len(), None::<u32>).ok()?;
+    /* the lanes of each local that anything reads: a load's lanes through
+     * the swizzle of the store that takes it, every lane for any other
+     * reader. A store of lanes nothing reads is no store and reads nothing
+     * (deqp_varyload_swz41's `vec3(c, b, a).b`: the constructor's `c` and
+     * `b` lanes; copy propagation leaves the constant `a`, `nir_opt_dce`
+     * drops the load of `b` and the link gives the varying no slot) */
+    let read = scratch.alloc_filled(m.locals.len(), 0u8).ok()?;
+    let load_of = |v: ir::ValueId| match m.def(v) {
+        Some(&ir::Op::LoadLocal { local, .. }) => Some(local.0 as usize),
+        _ => None,
+    };
+    for op in m.instrs {
+        match *op {
+            ir::Op::StoreLocal { index, src, write_mask, .. } => {
+                if let Some(l) = load_of(src.val) {
+                    let lanes =
+                        (0..4).filter(|&c| write_mask & 1 << c != 0).fold(0u8, |r, c| r | 1 << (src.swizzle[c] & 3));
+                    if let Some(r) = read.get_mut(l) {
+                        *r |= lanes;
+                    }
+                }
+                if let Some(l) = index.and_then(|i| load_of(i.val)) {
+                    if let Some(r) = read.get_mut(l) {
+                        *r = 0xf;
+                    }
+                }
+            }
+            _ => op.for_each_src(|s| {
+                if let Some(r) = load_of(s.val).and_then(|l| read.get_mut(l)) {
+                    *r = 0xf;
+                }
+            }),
+        }
+    }
+    /* an indexed load reads every lane; a local never loaded keeps its
+     * stores as they were (nothing marks them) */
+    for op in m.instrs {
+        if let ir::Op::LoadLocal { local, index: Some(_), .. } = *op {
+            if let Some(r) = read.get_mut(local.0 as usize) {
+                *r = 0xf;
+            }
+        }
+    }
+    let unread = |i: usize| match m.instrs.get(i) {
+        Some(&ir::Op::StoreLocal { local, index: None, write_mask, .. }) => {
+            read.get(local.0 as usize).is_some_and(|&r| r != 0 && r & write_mask == 0)
+        }
+        _ => false,
+    };
     /* each round but the last finds one replaced store or more */
     for _ in 0..=m.instrs.len() {
         for ((l, op), r) in live.iter_mut().zip(m.instrs).zip(replaced.iter()) {
@@ -5964,11 +6013,14 @@ pub(super) fn live_values<'s>(
             }
         }
         live_local.fill(false);
-        super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i));
+        super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i) || unread(i));
         /* a replaced store is marked with its local's other stores and
          * read nothing (the `folded` closure above): it is no store */
         for (l, r) in live.iter_mut().zip(replaced.iter()) {
             *l &= !*r;
+        }
+        for (i, l) in live.iter_mut().enumerate() {
+            *l &= !unread(i);
         }
         if !replaced_stores(m, live, pending, replaced) {
             break;
@@ -11501,7 +11553,7 @@ fn kept_whole(
         /* a lowered colour: the lane keeps its varying whole through a
          * value whose `f2fmp` the link keeps, not through ones it undoes
          * ([`colour_keeps_whole`]) */
-        (false, false) => colour_keeps_whole(m, loc, all_read),
+        (false, false) => colour_keeps_whole(m, f.ir_live, loc, all_read),
     }
 }
 
@@ -11530,10 +11582,17 @@ fn kept_whole(
 ///
 /// A store that writes no lane of it is not followed, so a dead tree reads
 /// nothing (fsload_cancel9).
-fn colour_keeps_whole(m: &Module<'_>, loc: u8, all_read: bool) -> Result<bool, MaliError> {
+fn colour_keeps_whole(m: &Module<'_>, live: &[bool], loc: u8, all_read: bool) -> Result<bool, MaliError> {
     use ir::Op;
     let (mut whole, mut unsure) = (false, false);
-    for op in m.instrs {
+    for (i, op) in m.instrs.iter().enumerate() {
+        /* a store that a later one replaces is gone before the link
+         * ([`ir_live`]; deqp_varyload_swz41's first two `gl_FragColor`s,
+         * `i.qtsp * vec4(..)` and `vec4(c, b, bool(g), c)`: the last one's
+         * `f.b` beside constants keeps `f` whole) */
+        if live.get(i) == Some(&false) {
+            continue;
+        }
         let (src, mask) = match *op {
             Op::StoreOutput { slot: IoSlot::FragColor(_), src } => (src, 0xf),
             Op::StoreLocal { local, index: None, src, write_mask } if ir_colour_local(m, local) => (src, write_mask),
@@ -11612,6 +11671,15 @@ fn ir_colour_lane(m: &Module<'_>, v: ir::ValueId, c: u8, depth: u8) -> ColourLan
         Some(&ir::Op::LoadInput { slot: IoSlot::Varying(l), .. }) => ColourLane::Varying(l),
         Some(&ir::Op::LoadInput { slot: IoSlot::PointCoord, .. }) => ColourLane::PointCoord,
         Some(&ir::Op::ConstF32(_)) => ColourLane::Const,
+        /* a constant expression of ints and bools, whatever its other
+         * lanes read (deqp_varyload_swz41's `vec3(c, b, a).b`, the
+         * constant `a`, and its `int(d)` of a `const bool`): GLSL's
+         * front end makes it a constant */
+        Some(&ir::Op::Alu(..) | &ir::Op::ConstI32(_) | &ir::Op::ConstBool(_))
+            if super::nir::ir_const_lane(m, v, usize::from(c & 3), 0).is_some() =>
+        {
+            ColourLane::Const
+        }
         Some(&ir::Op::LoadUniformIdx { .. }) => ColourLane::UniformIdx(c),
         Some(&ir::Op::LoadLocal { local, index: None, .. }) if !ir_colour_local(m, local) => {
             let mut stores = m.instrs.iter().filter_map(|op| match *op {
