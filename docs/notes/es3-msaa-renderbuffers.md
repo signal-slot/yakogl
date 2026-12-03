@@ -706,6 +706,25 @@ log line.** Not a board result: nothing here belongs in `tools/cts/RESULTS.md`.
 - Not run here: `gc-ds-write-scale2` (the scale-2 plane write and parked
   clear of the GC7000UL) was not in the tip; Mali has no host dEQP library.
 
+### (d5) HOST-ONLY rerun 3 with `msaa-fbo` on `45cc999e7` (2026-12-03)
+
+rerun 3, HOST-ONLY, 2026-12-03, commit `45cc999e7`. **Unchanged from (d4)**:
+with `msaa-fbo` on, `GPU=vivante`, `GPU=powervr` and `GPU=v3d` each give the
+same Pass / Fail / NotSupported counts as (d4) in all three groups,
+`dEQP-GLES3.functional.fbo.msaa`, `multisample.fbo_max_samples` and
+`rasterization.fbo.rbo_multisample_max`. The tables are not repeated; read
+them in (d4). The cause table (h) stays as it is, since no cause changed.
+
+- The PowerVR sample-store re-key (`tests/es3_msaa_pvr_store_keys.rs`) and
+  the host test files added since `e95dff970` moved no host dEQP count.
+- On v3d the only meaningful Fail is the 4 alpha-to-coverage cases.
+- Host only: nothing here is measured on a board.
+
+Practical: run host reruns of different back ends one after another, not in
+parallel. They share the `build/host-deqp` library builds, and a parallel run
+failed on a libEGL symlink race. `HOST_DEQP_CTS` can point at a built CTS
+tree, so the CTS build is skipped.
+
 ### (d3) What each group compares, and the depth/stencil resolve destination
 
 Read from VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`; every
