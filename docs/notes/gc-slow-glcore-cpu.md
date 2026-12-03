@@ -3,7 +3,9 @@
 # GC7000: the GL core's CPU instructions in glmark2 terrain, shadow and refract (callgrind)
 
 Plan #328 (issues #1204, #1106), item `glcore-cpu-profile`. Investigation only:
-no code changed, no board used. `gc-slow-terrain.md`,
+no code changed, no board used. (The figures are at `d0f5813e`, before
+plan #355's default-off knobs `gc_tiled_rt`, `gc_tiled_sample` and
+`gc_tiled_chain`; what is landed is in `gc-tiled-wire.md`'s status table.) `gc-slow-terrain.md`,
 `gc-slow-shadow-refract.md` and `imx8mp-glmark2-cpu.md` estimated the CPU time
 of the GL core (`src/gl`) in these three scenes from host wall times. This note
 counts the instructions, per frame and per function, with callgrind on the
