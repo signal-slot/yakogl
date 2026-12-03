@@ -4209,6 +4209,22 @@ impl<'s> Fs<'s> {
         }
     }
 
+    /// The front-end dwords of the two int uniform words whose sum `v`
+    /// converts, in the sum's order, when `v` is the `i2f32` of the `iadd`
+    /// of two (a mediump shader's `float(s.b.a + s.c)`).
+    fn int_sum_float(&self, v: Val) -> Option<(u16, u16)> {
+        let (Alu::I2f, [s, ..]) = self.alu_of(v)? else { return None };
+        let (Alu::Iadd, [x, y, _]) = self.alu_of(s)? else { return None };
+        let word = |v: Val| match v {
+            Val::Lane(n, _) => match self.nir.nodes[n as usize] {
+                NirNode { kind: Kind::Uniform { dword, comps: 1 }, bits: 32, .. } if !self.prec.highp => Some(dword),
+                _ => None,
+            },
+            _ => None,
+        };
+        Some((word(x)?, word(y)?))
+    }
+
     /// `v` is an fp32 operation of a mediump shader on a float uniform Mesa
     /// keeps fp32 and constants (the walk's highp arm over
     /// [`Fs::narrowed_uniform`]): `ffma(u, a, b)` (the late fusion of
@@ -12433,6 +12449,14 @@ enum Leaf {
         c: u8,
         base: u16,
         comp: u8,
+        /// The int is the sum of that word and this one (its load's first
+        /// word and component), added before the conversion; the sum's
+        /// narrowing then stands before the lane's and the word before
+        /// ATEST: deqp_fclres_struct_local_int's `vec4(s.a, s.b.b, s.b.a +
+        /// s.c)`, `IADD.s32 r1, u2.w0, u2.w1`, `S32_TO_F32 r1, r1^`,
+        /// `FADD.f32 r1.h0, r1^, 0x0.neg`, `FADD.f32 r2.h0, r2^, 0x0.neg`,
+        /// `MKVEC.v2i16 r2, r2^.h0, r1.h0`, then `ATEST .. r1^.h0`.
+        add: Option<(u16, u8)>,
     },
     /// Word `comp` of the fp32 uniform load at word `base` narrowed alone,
     /// then word `icomp` of an int uniform's load at word `ibase`, converted
@@ -12992,7 +13016,38 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             let (k, c) = index(f, v, i)?;
             let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
             let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
-            P::Leaf(Leaf::MkInt { k, c, base, comp: (w - base) as u8 })
+            P::Leaf(Leaf::MkInt { k, c, base, comp: (w - base) as u8, add: None })
+        }
+        /* the same of the float of two int uniforms' sum, the varying's
+         * third lane after its first pair as the colour's first word
+         * ([`Leaf::MkInt`]'s `add`; deqp_fclres_struct_local_int). Another
+         * integer expression, or another place, has no reference */
+        _ if f.int_sum_float(b).is_some()
+            && f.alu_of(a).is_none()
+            && f.input_lane(a).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+            && f.colour.is_some_and(|c| {
+                (a, b) == (c[2], c[3])
+                    && f.alu_of(c[0]).is_none()
+                    && f.alu_of(c[1]).is_none()
+                    && f.input_lane(a).and_then(|(v, i)| index(f, v, i).ok()).is_some_and(|(k, l)| {
+                        l == 2
+                            && [c[0], c[1]].iter().enumerate().all(|(n, &x)| {
+                                f.input_lane(x).and_then(|(p, j)| index(f, p, j).ok()) == Some((k, n as u8))
+                            })
+                    })
+            }) =>
+        {
+            let (Some((v, i)), Some((d, e))) = (f.input_lane(a), f.int_sum_float(b)) else {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            };
+            let (k, c) = index(f, v, i)?;
+            let word = |d: u16| {
+                let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+                let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+                Ok::<_, MaliError>((base, (w - base) as u8))
+            };
+            let ((base, comp), add) = (word(d)?, word(e)?);
+            P::Leaf(Leaf::MkInt { k, c, base, comp, add: Some(add) })
         }
         /* two lanes of an int uniform's float, in order ([`Leaf::IntWide`]) */
         _ if f.int_uniform_float(a).is_some() && f.int_uniform_float(b).is_some() => {
@@ -13679,6 +13734,39 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             {
                 let ((k, i), (e, j)) = (index(f, v, i)?, index(f, w, j)?);
                 P::Leaf(Leaf::Lanes { k, c: i, e, d: j })
+            }
+            /* the varying's own lanes as the colour, the second word a lane
+             * of the first word's pair again and the constant alpha (the
+             * vertex shader stores one value in two lanes, which the link
+             * merges, and a constant the link propagates): the lane is
+             * the half of the pair's conversion, not converted alone
+             * again (deqp_fclres_link_conv_random's `v_color = vec4(b, a,
+             * float(a), 1.0)`: `V2F32_TO_V2F16 r0, r0^, r1^`, ATEST, then
+             * `MKVEC.v2i16 r1, r0.h1, u2.w0.h0`). Another reader of the
+             * lane keeps the refusal of [`select`]'s conversion forms */
+            (Some((v, i)), None, _, Val::Const(c))
+                if !f.prec.highp
+                    && (v as usize) < MAX_VARYINGS
+                    && f.alu_of(a).is_none()
+                    && index(f, v, i)?.1 < 2
+                    && f.colour.is_some_and(|w| {
+                        (a, b) == (w[2], w[3])
+                            && f.alu_of(w[0]).is_none()
+                            && f.alu_of(w[1]).is_none()
+                            && [w[0], w[1]].iter().enumerate().all(|(l, &x)| {
+                                f.input_lane(x).and_then(|(p, j)| index(f, p, j).ok())
+                                    == index(f, v, i).ok().map(|(k, _)| (k, l as u8))
+                            })
+                    }) =>
+            {
+                let half = f16(c)?;
+                let (k, c) = index(f, v, i)?;
+                let x = lone_node(
+                    pr,
+                    P::Leaf(Leaf::Half { k, h: 0, swz: if c == 0 { Swz::H00 } else { Swz::H11 } }),
+                    place,
+                )?;
+                P::Leaf(Leaf::Lane { x, half, first: false })
             }
             (Some((v, i)), None, _, Val::Const(c)) => {
                 let half = f16(c)?;
@@ -16771,6 +16859,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         Ok::<(), MaliError>(())
     };
+    let late_conv = roots.iter().find_map(|&r| match pr.nodes[r as usize] {
+        P::Leaf(Leaf::MkInt { k, c, add: Some(_), .. }) => Some((k, c)),
+        _ => None,
+    });
     for &(_, _, what, x) in events.iter() {
         /* a lazy conversion before the first operation that reads it, and
          * every one left before any other event that reads lanes (a
@@ -17016,6 +17108,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * included (fsconv_discw), each load made before its first */
     flush(p, &mut lv, &mut rows, &|_, _| true)?;
     for &(k, c) in &conv_order.at_store[..conv_order.n] {
+        /* the lane beside an int sum's float is converted after the
+         * sum's ([`Leaf::MkInt`]'s `add`) */
+        if late_conv == Some((k, c)) {
+            continue;
+        }
         conversion(p, f, k as usize, c, &conv_form, &mut lv, &mut rows)?;
     }
     if ubo_at_store && (0..pr.n).any(ubo_leaf) {
@@ -17068,7 +17165,24 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     /* an int uniform's float beside a varying's lane ([`Leaf::MkInt`]):
      * converted and narrowed in place, after the store's conversions */
     let mut int_lane = [None::<Src>; 2];
+    let mut early_word = [None::<Src>; 2];
     for (j, r) in roots.iter().enumerate() {
+        /* the float of two int uniforms' sum ([`Leaf::MkInt`]'s `add`):
+         * the sum, its conversion and its narrowing, then the lane's own
+         * conversion, kept for here, and the word, before ATEST */
+        if let P::Leaf(Leaf::MkInt { k, c, base, comp, add: Some((b2, c2)) }) = pr.nodes[*r as usize] {
+            let s = [Src::of(Idx::Ubo { base, comp }), Src::of(Idx::Ubo { base: b2, comp: c2 })];
+            let i = Src::ssa(row(p, &mut rows, Row { op: Alu::Iadd, bits: 32, width: 1 }, &s)?);
+            let i = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &[i])?);
+            let n = Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[i])?).swz(Swz::H00);
+            int_lane[j] = Some(n);
+            if lv.conv[k as usize][c as usize & 3].is_none() {
+                conversion(p, f, k as usize, c, &conv_form, &mut lv, &mut rows)?;
+            }
+            let s = [conv_lane(&lv, k, c)?, n];
+            early_word[j] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
+            continue;
+        }
         if let P::Leaf(Leaf::MkInt { base, comp, .. } | Leaf::IntSplat { base, comp }) = pr.nodes[*r as usize] {
             let s = [Src::of(Idx::Ubo { base, comp })];
             let i = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?);
@@ -17143,6 +17257,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         *w = match pr.nodes[roots[k] as usize] {
             P::Leaf(Leaf::Mk { k: v, c, half, first }) => Src::ssa(mkvec(p, &lv, v, c, half, first, &mut rows)?),
             P::Leaf(Leaf::Lanes { k: v, c, e, d }) => Src::ssa(mkvec_lanes(p, &lv, [(v, c), (e, d)], &mut rows)?),
+            P::Leaf(Leaf::MkInt { add: Some(_), .. }) => early_word[k].ok_or(MaliError::Defect(Defect::IrIndex))?,
             P::Leaf(Leaf::MkInt { k: v, c, .. }) => {
                 let s = [conv_lane(&lv, v, c)?, int_lane[k].ok_or(MaliError::Defect(Defect::IrIndex))?];
                 Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)
@@ -21388,6 +21503,10 @@ fn lane_srcs(
          * (deqp_highpfs_pt_min_vec3_float's z, the high lane of y and z's
          * `FMIN.v2f16`: `MKVEC.v2i16 r1, r1^.h1, u2.w0.h0`) */
         P::Leaf(Leaf::Part { .. }) => v,
+        /* a half of a load's pair conversion, its own half
+         * (deqp_fclres_link_conv_random's `MKVEC.v2i16 r1, r0.h1,
+         * u2.w0.h0`) */
+        P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => v.swz(half_swz(lv, k, h, s)),
         _ => v.swz(Swz::H00),
     };
     let k = Src::of(Idx::Const(half as u32)).swz(Swz::H00);
