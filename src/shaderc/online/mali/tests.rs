@@ -1318,9 +1318,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 3.0); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec4 v; void main(){ gl_FragColor = texture2D(s, v.xy); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(s, v).xy, v); }", MaliError::TexCoordShared),
-        /* a texel pair neither in order nor swapped (`.yx` is lowered:
-         * gm2_texswz_3) */
-        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
+        /* a texel paired with an int uniform's lane (`.yx` is lowered:
+         * gm2_texswz_3; `.xzyw`, two texels in no pair of their own, is
+         * each lane alone since lower-texlanes) */
+        (FS, "precision mediump float; uniform sampler2D s; uniform int i; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(s, v).rgb, float(i)); }", MaliError::TexLanes),
         (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
         /* the discard forms no reference draws: unconditional (here a
          * mediump shader's, whose `if (a < b) discard;` is refused at its

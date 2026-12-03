@@ -13380,6 +13380,14 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
             (Some((t, i)), Some((u, j))) if t == u && j % 2 == 0 && i == j + 1 && f.tex_f16(t) => {
                 P::Leaf(Leaf::TexSwapped(t as u8, j / 2))
             }
+            /* two texels of one look-up in no pair of its own (texlanes_tex44's
+             * `.qspt`, tex55's `.sqtp`): each lane alone, the word their
+             * `vec2` (`MKVEC.v2i16` of the halves) */
+            (Some((t, _)), Some((u, _))) if t == u => {
+                let x = lane_tree(f, pr, a, pair, ubo)?;
+                let y = lane_tree(f, pr, b, pair, ubo)?;
+                P::Leaf(Leaf::Pack { x, y })
+            }
             _ => return Err(MaliError::TexLanes),
         },
         /* the indexed element's words in their own pairs, in order (a lane

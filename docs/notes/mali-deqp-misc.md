@@ -727,3 +727,34 @@ refuse elsewhere:
 - **Byte-equal, 2 cases:** the mediump and lowp uniform mat3.
 
 Sub-shapes B and C have no study yet.
+
+## `texture_lanes`: two texels in no pair of their own (`lower-texlanes`, 2026-12-03)
+
+The three `TexLanes` cases of families-refresh-5 (spike-res2-2) have their
+references in `tests/mali_deqp_newtext.rs` (plan #387's newtexts-refs,
+`deqp_newtext_texlanes_*`). All three were refused at one site, the texel
+arm of `vectorise` (`nir_fs.rs`).
+
+**Lowered (2).** `shaders.random.texture.fragment.44` (`texture2D(a, b).qspt`)
+and `.55` (`.sqtp`). Each pairs two texels of one look-up that are not
+its own pair `2k, 2k+1` in order or swapped. Mesa's `nir_opt_vectorize`
+leaves each lane alone, and `bi_make_vec_to` collects the word from the
+halves (`MKVEC.v2i16`). The texel arm now does the same when both lanes
+are texels of one look-up: each lane goes through `lane_tree`, and the
+word is their `Leaf::Pack`. `texlanes_tex44` and `texlanes_tex55` are
+byte-equal and in `LOWERED`. No glmark2 verdict moved (`mali_glmark2_corpus`).
+The gap case of `tests.rs` (`gap_cases`) that read `.xzyw` now compiles,
+so it reads `vec4(t.rgb, float(i))` instead: a texel paired with an int
+uniform's lane, which still refuses `TexLanes`.
+
+**Still refused (1).** `shaders.struct.uniform.sampler_nested_fragment`,
+`vec4(texture2D(s.b.a, v_coords.xy * s.b.b + s.a).rgb, s.c)`. Its second
+word pairs the texel `b` with the int member `s.c` converted, and the
+arm keeps that refusal. Letting a texel with a lane of no look-up through
+as a `Pack` of two `lane_tree`s moves it to `FragColorLane` ("a gl_FragColor
+lane other than the varying's own lane or a constant"). spike-res2-2's
+part B (a `Leaf::TexInt`) is designed for this word, but the case cannot
+be checked until the fsunif shape behind it is lowered. That shape is the
+computed coordinate's fp32 struct members paired out of order
+(`V2F32_TO_V2F16 r1, u2.w1, u2.w0`, `wide_uniform` arm, `FsUniform`), and
+no item holds it yet. The reference stays pinned with `TEXT_TEXLANES`.
