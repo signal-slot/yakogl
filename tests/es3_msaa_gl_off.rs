@@ -263,6 +263,13 @@ fn framebuffer(samples: GLsizei, formats: &[GLenum]) -> Result<Fbo, GLenum> {
         // SAFETY: a renderbuffer this test made.
         unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, rb) };
     }
+    /* a new object draws to attachment 0 alone (ES 3.0 4.2.1): every colour
+     * attachment made here is named a draw buffer */
+    if formats.len() > 1 {
+        let bufs: Vec<GLenum> = (0..formats.len() as GLenum).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        // SAFETY: `bufs.len()` readable enums.
+        unsafe { glDrawBuffers(bufs.len() as GLsizei, bufs.as_ptr()) };
+    }
     assert_eq!(err(), GL_NO_ERROR);
     Ok(fbo)
 }

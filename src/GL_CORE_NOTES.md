@@ -550,13 +550,12 @@ entry keeps its ES 3.0 rules for whoever resolves it anyway.
   not change). `GL_NONE` writes and clears no colour: the draw and the
   clear take a colour mask of zero, so depth and stencil still happen.
 - On a framebuffer object the whole table is recorded, the buffers past n
-  set to `GL_NONE`; n = 0 sets every one to `GL_NONE`. `num_draw_buf` 0
-  means glDrawBuffers was never called on the object, and then output i
-  writes attachment i (gl_test 55 es3mrt draws two attachments that way). ES 3.0
-  says the initial value past buffer 0 is `GL_NONE`; that difference is
-  kept for the draw and the blit (`framebuffer::draw_buffer`), while
-  `GL_DRAW_BUFFERi` answers ES 3.0's initial state, `GL_COLOR_ATTACHMENT0`
-  then `GL_NONE` (`framebuffer::draw_buffer_state`).
+  set to `GL_NONE`; n = 0 sets every one to `GL_NONE`. A new object holds
+  ES 3.0's initial state, a table of one (`num_draw_buf` 1):
+  `GL_COLOR_ATTACHMENT0` for buffer 0 and `GL_NONE` after it, so a draw or a
+  clear reaches attachments 1 and up only after glDrawBuffers named them
+  (gl_test 55 es3mrt calls it for its two). Until 2026-12-03 an object
+  glDrawBuffers never touched wrote output i to attachment i.
 - A draw's colour targets are built from the table (`draw::resolve_targets`):
   slot i is draw buffer i, which writes attachment i or nothing (ES 3.0 makes
   buffer i `GL_COLOR_ATTACHMENTi` or `GL_NONE`, so a fragment output keeps its

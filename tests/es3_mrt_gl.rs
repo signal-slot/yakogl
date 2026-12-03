@@ -281,11 +281,22 @@ fn mixed_framebuffer(formats: &[GLenum]) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
+/// glDrawBuffers of colour attachments 0..n of the bound framebuffer object,
+/// where n is more than one: a new object draws to attachment 0 alone (ES 3.0
+/// 4.2.1), so a clear or a draw reaches the others only once they are named.
+fn draw_every_attachment(n: usize) {
+    if n > 1 {
+        let bufs: Vec<GLenum> = (0..n as GLenum).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        assert_eq!(draw_buffers(&bufs), GL_NO_ERROR, "glDrawBuffers of {n} attachments");
+    }
+}
+
 /// A bound framebuffer with an 8x8 RGBA8 renderbuffer on each of colour
-/// attachments 0..n.
+/// attachments 0..n, each of them a draw buffer.
 fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
     let rbs: Vec<GLuint> = (0..n).map(|_| renderbuffer(8, 8)).collect();
     let mut fb = 0;
@@ -297,6 +308,7 @@ fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
@@ -428,7 +440,7 @@ mod es3 {
         let _g = context();
         let (fb, rbs) = framebuffer(4);
         let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
-        assert_eq!(draw_buffer_state(), [all[0], GL_NONE, GL_NONE, GL_NONE], "the initial state (ES 3.0 4.2.1)");
+        assert_eq!(draw_buffer_state(), all, "what `framebuffer` named");
         assert_eq!(draw_buffers(&[all[0], GL_NONE, all[2], GL_NONE]), GL_NO_ERROR);
         let kept = [all[0], GL_NONE, all[2], GL_NONE];
         assert_eq!(draw_buffer_state(), kept);
@@ -555,6 +567,9 @@ mod es3 {
             }
         }
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "ES 3.0 asks nothing of attachment 0");
+        /* a new object draws to attachment 0 alone: all three are named */
+        let named = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+        assert_eq!(draw_buffers(&named), GL_NO_ERROR);
 
         /* glClear touches the written draw buffers; buffer 0 names an
          * attachment with no image, and writes nothing (ES 3.0 4.2.1) */
