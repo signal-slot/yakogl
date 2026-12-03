@@ -26,6 +26,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_shadow_gather
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::backend::*;
 use yakogl::pvr::backend::texture_descriptor;
