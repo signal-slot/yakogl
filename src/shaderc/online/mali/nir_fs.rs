@@ -3288,6 +3288,15 @@ impl<'s> Fs<'s> {
             return None;
         }
         let (Alu::Fcmp(Cmpf::Lt), [x, k @ Val::Const(_), _]) = self.alu_of(m)? else { return None };
+        /* (a cube map's look-ups compared this way have no reference:
+         * deqp_texcoord_uapi_struct_cube keeps its text) */
+        let tex2d = |v: Val| {
+            self.texel16(v)
+                && self
+                    .texel(v)
+                    .and_then(|(j, _)| self.look_ups.get(j as usize))
+                    .is_some_and(|t| t.cube.is_none() && !t.fetch && !t.array && !t.d3 && !t.shadow)
+        };
         let lane = |v: Val| match self.alu_of(v) {
             Some((Alu::Fabs, [y, ..])) => match self.alu_of(y) {
                 None if self.uniform_dword(y).is_some() => Some(0),
@@ -3296,19 +3305,26 @@ impl<'s> Fs<'s> {
                 {
                     Some(1)
                 }
+                /* a 2D look-up's fp16 texel, with or without its `K` */
+                None if tex2d(y) => Some(3),
+                Some((Alu::Fadd, [t, Val::Const(_), _])) if self.alu_of(t).is_none() && tex2d(t) => Some(3),
                 _ => None,
             },
             _ => None,
         };
         let kind = match self.alu_of(x)? {
-            (Alu::Fabs, _) => lane(x)?,
+            (Alu::Fabs, _) => lane(x).filter(|&k| k != 3)?,
             (Alu::Fmax, [p, q, _]) => {
+                let mut texels = 0;
                 for h in [p, q] {
                     let (Alu::Fmax, [a, b, _]) = self.alu_of(h)? else { return None };
-                    lane(a)?;
-                    lane(b)?;
+                    texels += usize::from(lane(a)? == 3) + usize::from(lane(b)? == 3);
                 }
-                2
+                match texels {
+                    0 => 2,
+                    4 => 3,
+                    _ => return None,
+                }
             }
             _ => return None,
         };
