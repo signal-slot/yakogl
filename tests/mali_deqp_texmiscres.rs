@@ -439,6 +439,10 @@ fn refusals_pinned() {
 /// its vertex shader, linked to [`PASS_FS`], is byte-equal to the
 /// reference's vertex regions (their words, FAU words and facts).
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of these vertex shaders with other words than the ES 3.0 build's (the varying two to four words longer), whose references this test pins; the ES 3.0 rows pin them"
+)]
 fn vertex_words_lowered() {
     let mut bad = Vec::new();
     for name in VS_LOWERED {

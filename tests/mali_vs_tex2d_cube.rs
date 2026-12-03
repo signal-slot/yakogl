@@ -184,6 +184,10 @@ fn trace_descriptors() {
 /// The drawn pair, byte for byte (since plan #387's mali-train-5h-v, steps
 /// TV1 and TV1c: the fp16 texel compares of the 2D and the cube look-up).
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-up of this vertex shader with other words than the ES 3.0 build's (the varying two words longer), whose reference this test pins; the ES 3.0 rows pin it"
+)]
 fn vs_tex2d_cube() {
     mali_ref::assert_matches("vs_tex2d_cube");
 }
