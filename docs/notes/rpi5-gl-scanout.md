@@ -401,13 +401,24 @@ entry as `hvs6w_write_plane` writes it (no flip,
 has run at 1920x1080; G4's orientation line (section 8) is where that gets
 proven.
 
-## 8. Verification: registers and bytes only
+## 8. Verification: registers and bytes, with a KVM screenshot to confirm
 
 The Pi 5 has no camera the farm can lease, and nothing is judged by a
 picture (`docs/notes/rpi5-display.md:155-164`; the s32 statement,
 `tools/probes/rpi_5/rpi5_scanout32/README.md:222-228`). A monitor frame, if
 someone takes one, confirms and never proves
 (`docs/notes/rpi5-display.md:160-162`).
+
+The G4 board session (`rpi5_gl_scanout`) leases `target:rpi5-display` (the
+NanoKVM on the Pi 5's HDMI output, 1920x1080 screenshots) together with
+`target:rpi5`, as `docs/notes/rpi5-display.md` section 3 ("Observation")
+says. It takes the screenshots there: one under Linux (reference), one while
+the image holds a rendered frame (after the `u3 plane:` line, before the
+watchdog), one after the return to Linux, and attaches them to the record.
+They are confirmation only (something scans out, the sink kept sync, the
+picture returns); the verdict stays the registers and byte read-backs below.
+No address of the KVM goes in a file; `target:rpi5-console` stays for
+observing or recovering.
 
 The proof is: the placement lines; the per-swap `u3 swap` and `u3 vblank`
 lines with `FRCNT` advancing through each swap and `DL.LACT` picking the new
