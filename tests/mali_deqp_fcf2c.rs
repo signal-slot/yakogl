@@ -27,17 +27,23 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fcf2c_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* Plan #387 mali-train-5d, step F2C-1: the chain of selects of dEQP's
+     * uniform check, `result *= compare(u_var[i], K)` over the elements of
+     * a `float` or `vec4` array, folded to one compare of one `fmax` tree
+     * in Mesa's association (nir_fs.rs `Fs::chain_fold`, `chain_product`,
+     * `chain_mask`). */
+    "arr_float_initial_fs",
+    "arr_vec4_fs",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arr_float_initial_fs", TEXT_LANE),
     ("arr_mat4_initial_fs", TEXT_LANE),
     ("arr_sampler2d_fs", TEXT_LANE),
-    ("arr_vec4_fs", TEXT_LANE),
     ("const_math_int_fs", TEXT_LANE),
     ("multi_basic_fs", TEXT_LANE),
     ("nested_float_vec4_fs", TEXT_LANE),
@@ -76,7 +82,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// F2C-1: uniform_api.value.initial.render.basic_array.float_fragment: `float u_var[3]` against 0.0, the chain of three `abs(u) < 0.05` folded to one `FMAX` tree and `FCMP_OR.v2f16.lt.f1`, then the broadcast colour.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_float_initial_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_float_initial_fs");
 }
@@ -97,7 +102,6 @@ fn arr_sampler2d_fs() {
 
 /// F2C-1: uniform_api.value.assigned.by_value.render.basic_array.vec4_fragment: `vec4 u_var[3]`, three `FMAX` reductions of `FADD_IMM.v2f16` pairs, one compare.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_vec4_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_vec4_fs");
 }

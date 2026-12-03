@@ -704,3 +704,42 @@ shader has the step's shape.
 **F2C-7, first refusal at the tip (2):**
 
 - `shaders.constant_expressions.operators.{math_int_fragment,math_ivec_fragment}`
+
+## 10. What landed (plan #387 item `mali-train-5d`)
+
+One row per step; each commit's message has the step's dEQP groups and
+forecast. "Byte-equal" is `tests/mali_ref`'s compare with the Mesa 26.2.1
+reference. Section 10.1 is the measure the tree order of F2C-1 stands on.
+
+| Step | Landed | References now byte-equal | Left refused |
+|---|---|---|---|
+| F2C-1 | yes, in `nir_fs.rs`. (a, b) `Fs::chain_fold` (from `Fs::op`'s `fmul(b2f(a), b)` arm, the varying kept: the shader object and the `_both` programs) and `Fs::chain_product` (the walk's compare-product arm, once the link folded the varying to 1.0: `Fs::link_one`, the chain started at the identity product, `Fs::chain_start`) keep the chain's masks in source order (`Fs::sel_chain`, `MAX_SEL_CHAIN` chains of `MAX_SEL_LEAVES` = 5 links) and build the whole tree again at each link: `Fs::chain_mask`, one `flt(fmax tree, 0.05)` in the association of 10.1. A link is `Fs::chain_leaf`: `abs(u - K) < k` of a float uniform (bare `fabs(u)` when `K` is 0.0, else `fabs(fadd(u, -K))`) or a `vec4`'s tree of four such lanes, every link of one kind and one bound. (c) Nothing new: the linked `_fragment` program is `bool_colour`'s route, the `_both` one the pair graph's `Bcsel` arm. (d) `mates` shares two uniform lanes only when they are components of one load: the elements of a float array are each a load of its own. Also `load`: a one-component varying load has no `SPLIT` (Mesa's `MOV.i32` there is copy-propagated before `bi_pressure_schedule`), so the scheduler takes the load before the compare as Mesa's does (`FCMP_OR`, `LD_VAR_BUF_IMM`, `FADD.f32 .h0`, `MUX`) | `fcf2c`: `arr_float_initial_fs`, `arr_vec4_fs`; `fclane`: `bcast_compare_array`; `unif2`: `vs_mediump_array`; `uniarray`: `api_float` | a chain of more than five links, of mixed kinds or bounds, or whose link is none of `chain_leaf`'s (a struct member's `F2f16(W)`: F2C-3; a `mat4`'s columns: F2C-2; texels: F2C-4; an int or bool mask: F2C-5) keeps its nested selects and the old text |
+
+### 10.1 The tree order, measured (F2C-1)
+
+Mesa 26.2.1's G610 drm-shim (`tools/mali/drm_shim_ref.sh run .. --prim
+triangles --uniform-values`, `pan_ref_diff.py extract --draw`) on
+constructed pairs of dEQP's shape, `result = v_vtxOut; result *=
+compare_T(u_var[i], K_i);` for `i` in `0..N`, `gl_FragColor = vec4(result,
+result, result, 1.0)`: `float u_var[N]` with every `K` 0.0 ("initial") and
+with distinct `K` ("assigned"), `vec4 u_var[N]` the same two ways, each as
+a `_fragment` program (the vertex shader writes `v_vtxOut = 1.0`) and as a
+`_both` program (the vertex shader runs the same chain), `N` = 1 to 5 (40
+programs), and the float ones as `_fragment` for `N` = 6 to 9. The probes
+are not in the tree; the five references above are the `N` = 3 ones of
+them. `eI` is element `I`'s operand (`fabs(..)` or the `vec4`'s tree).
+
+| elements | N = 2 | N = 3 | N = 4 | N = 5 |
+|---|---|---|---|---|
+| float, `K` = 0.0 | `fmax(e1, e0)` | `fmax(fmax(e1, e0), e2)` | `fmax(fmax(e3, e2), fmax(e1, e0))` | `fmax(fmax(fmax(e3, e2), fmax(e1, e0)), e4)` |
+| float, other `K`; `vec4`, any `K` | `fmax(e1, e0)` | `fmax(fmax(e2, e1), e0)` | `fmax(fmax(e3, e2), fmax(e1, e0))` | `fmax(fmax(fmax(e4, e3), fmax(e2, e1)), e0)` |
+
+The same tree in the `_fragment` and the `_both` program (the link's 1.0
+arrives after the shader object's rules made the tree). With these trees
+all 40 programs compile byte-equal, fragment program and FAU (the `_both`
+float programs of one element differ in their **vertex** program only, the
+vertex mediump compare, not this family). Past five elements the rule
+changes (`N` = 6, `K` = 0.0: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
+fmax(e1, e0))`; `N` = 7: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
+fmax(fmax(e1, e0), e6))`; assigned `N` = 7 pairs `(e2, e1)` and joins `e0`
+before the other pairs): not lowered, dEQP's arrays have three elements.

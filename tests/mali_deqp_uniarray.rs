@@ -20,8 +20,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+/// Byte-equal since plan #387 mali-train-5d, step F2C-1: `compare_float`'s
+/// select chain over the three elements, Mesa's `FMAX` of the three `abs`
+/// and one `FCMP_OR.v2f16.lt.m1`, each element's sum its own lane (nir_fs.rs
+/// `Fs::chain_fold`, `mates`).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (compare_float's abs and ?: on the elements, Mesa's FMAX of the three abs and one FCMP), owned by constop"]
 fn api_float() {
     mali_ref::assert_matches("deqp_uniarray_api_float");
 }
@@ -152,9 +155,6 @@ fn vec4_const_vs() {
 
 /// Each ignored reference's refusal at the tip.
 const REFUSALS: &[(&str, &str)] = &[
-    /* the elements' halves of two words are one pair since plan #377
-     * spike-uniform-rest3 (nir_fs.rs `vectorise`); the colour next */
-    ("api_float", "a gl_FragColor lane other than the varying's own lane or a constant"),
     /* the vertex shader's product chain of eight factors, four of them
      * `compare_vec4`'s own products, compiles since plan #387
      * mali-train-ivs IVS1 (the worklist model of andtree.rs; its varying
