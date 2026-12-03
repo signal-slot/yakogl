@@ -178,10 +178,6 @@ fn points_capture_the_inputs_interleaved() {
 /// outputs, separate buffers, with a uniform and gl_VertexID. Integers are
 /// their bits, a matrix is column-major, `arr[1]` is the second element.
 #[test]
-#[cfg_attr(
-    feature = "gpu-mali",
-    ignore = "Mali refuses the vertex shader: a varying lane left unwritten (not lowered yet)"
-)]
 fn separate_buffers_take_every_type() {
     let (gl, _be) = fresh();
     let vs = "#version 300 es\nin vec2 a;\nuniform float u;\nflat out highp ivec2 iv;\nflat out highp uint uu;\n\

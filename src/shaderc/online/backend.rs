@@ -4292,10 +4292,6 @@ void main (void)
     /* the V3D compiles programs whole at link: no variants (sensitivity_of) */
     #[cfg(not(feature = "gpu-v3d"))]
     #[test]
-    #[cfg_attr(
-        feature = "gpu-mali",
-        ignore = "Mali refuses the vertex shader at the link's attribute locations (MaliError::LinkedVertexNotLowered)"
-    )]
     fn a_mag_switch_variant_remaps_the_level_and_keeps_the_layout() {
         let _serial = test_lock();
         let vs = compile_out(SHC_STAGE_VERTEX, VS_CUBE_LOD);
