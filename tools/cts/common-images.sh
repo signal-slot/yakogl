@@ -5,7 +5,7 @@
 # The common set's images for one board: one Zephyr image per row of
 # tools/cts/common-tree.txt, from this checkout as it is.
 #
-#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]
+#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]
 #
 # <table>    common-tree.txt's form: "# image <LABEL>: ..." and then one line
 #            naming what to build (glmark2, gl_test).
@@ -50,7 +50,8 @@
 #           board .conf turns the inherited feeder on, which the self-arm excludes)
 #   imx8mp  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
 #           the board layer, not by gl_test)
-#   pi4     nothing ("board: PM watchdog resets", rpi_wdog.c, always built)
+#   pi4, pi5  nothing ("board: PM watchdog resets", rpi_wdog.c, always built;
+#           the Pi 5's gl_test case list is V3D_GL_TEST_CASES, as the Pi 4's)
 # An image that has neither its board's arm line nor the board layer's
 # ("board: watchdog armed", tools/board.sh NEW_MARKER) is reported rc=no_marker:
 # board.sh would refuse it at the board. On the AM62P and the Pi 4 an image
@@ -110,7 +111,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
-[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]"
+[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
 case "$BOARD" in
@@ -126,7 +127,11 @@ pi4)
     ZBOARD=rpi_4b
     ARM=()
     MARKER='board: PM watchdog resets' ;;
-*) die "board must be am62p, pi4 or imx8mp, not '$BOARD'" ;;
+pi5)
+    ZBOARD=rpi_5
+    ARM=()
+    MARKER='board: PM watchdog resets' ;;   # rpi_wdog.c, shared with the Pi 4
+*) die "board must be am62p, pi4, pi5 or imx8mp, not '$BOARD'" ;;
 esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
 NEW_MARKER='board: watchdog armed'
@@ -161,7 +166,7 @@ row_args() {
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
-            pi4) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
+            pi4 | pi5) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
                  else ARGS+=("-DCONFIG_V3D_GL_TEST_CASE=$CASES"); fi ;;
             esac
         fi ;;
