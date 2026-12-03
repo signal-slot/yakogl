@@ -24,7 +24,12 @@
 //!   record (`pvr::backend::int_targets_drawn`);
 //! - a four-target mix past the pixel's four output registers still has no
 //!   key. The back end refuses it by name (`REFUSE_FOUR_REGISTERS`) until
-//!   the budget lift (inv-mrt4-budget step 4) wires the four-target spill.
+//!   the budget lift (inv-mrt4-budget step 4) wires the four-target spill;
+//! - for such a list (dEQP `fragment_out.random.21`, `.29`, `.41`, `.56`,
+//!   `.72`, `.90` and a float-class mix) the compiler already stores every
+//!   target past the registers to its own tile buffer as its own format's
+//!   dwords, in the layout `pvr::mrt_layout::layout` gives (`eot4_tb`,
+//!   `eot4_tb2`, `eot4_tb3`; plan #325 item mrt4-mix-backend, step 2).
 //!
 //! The whole draw (glDrawArrays to four PBE states) is
 //! `es3_mrt4_formats_pvr::integer_attachment_3_beside_rgba8_draws`.
@@ -366,4 +371,230 @@ fn the_gl_core_keys_four_draw_buffers() {
     let key = yakogl::gl::target_keys::draw_mixed_key(c).expect("a mixed key");
     let want = [tk(GLES_SURF_R32UI), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_RGBA8888)];
     assert_eq!(shc_blend_key_mixed_targets(key), Some((want, 4)));
+}
+
+/* ---- the compiler's spill of four-target mixes (inv-mrt4-budget step 2) ---- */
+
+/* Past the four output registers a four-target mix has no key yet (the
+ * budget lift, step 4, gives it one), so its program is compiled here for
+ * the per-target list itself (`chain::compile_fragment_targets`, the list
+ * a mixed key decodes to, `mixed_key_targets`). What the compiler does
+ * with it is pinned: the targets that fit go to their registers, the first
+ * that does not and every one after it are stored to tile buffers 0.., each
+ * as its own format's dwords (`st.tiled`, one store a dword, at the
+ * pixel's `tiled_st_comp` offsets 58..), the buffer's address from the
+ * shared pair the record names -- the layout `pvr::mrt_layout::layout`
+ * gives and the end-of-tile programs `eot4_tb`, `eot4_tb2`, `eot4_tb3`
+ * read back. */
+
+use yakogl::pvr::mrt_layout::{layout, EotProgram, Place};
+use yakogl::shaderc::online::powervr::chain::{compile_fragment_targets, target_layout, TargetSlot};
+use yakogl::shaderc::online::powervr::decode::{decode_group, Group};
+use yakogl::shaderc::online::powervr::isa::ops_for;
+use yakogl::shaderc::online::powervr::operands::{dsts, srcs, Operand};
+
+/// The compiler's view of a target of surface format `fmt`: its own
+/// per-target key, decoded as `chain::mixed_key_targets` decodes a slot.
+fn pack_of(fmt: u8) -> TargetPack {
+    let k = tk(fmt);
+    match ShcIntRt::of_key(k) {
+        Some(rt) => TargetPack::Int(rt),
+        None => TargetPack::Class(k >> yakogl::shaderc::SHC_BLEND_KEY_RT_SHIFT),
+    }
+}
+
+/// The program image of `src` compiled for the per-target list `t`, and
+/// its record's (num_outputs, num_tile_buffers, tile_buffer_sh).
+fn compile_targets(src: &str, t: &[TargetPack]) -> (Vec<u8>, (u8, u8, u16)) {
+    let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
+    store::with_scratch(|a| {
+        let _keep = store::begin_keep().expect("keep");
+        let text = a.alloc_str(src).unwrap();
+        let l = lower::compile_to_ir(a, Stage::Fragment, text).unwrap_or_else(|e| panic!("front end: {}", e.msg));
+        let rec = compile_fragment_targets(&l.module, &l.reflection, a, t).unwrap_or_else(|e| panic!("{t:?}: {e:?}"));
+        // SAFETY: the record's code lives in `keep`, `usc_dw` dwords.
+        let code = unsafe { core::slice::from_raw_parts(rec.usc, rec.usc_dw as usize) };
+        (
+            code.iter().flat_map(|w| w.to_le_bytes()).collect(),
+            (rec.num_outputs, rec.num_tile_buffers, rec.tile_buffer_sh),
+        )
+    })
+    .expect("scratch")
+}
+
+fn groups(image: &[u8]) -> Vec<Group> {
+    let mut off = 0usize;
+    let mut out = Vec::new();
+    while off < image.len() {
+        let g = decode_group(image, off).expect("decodes");
+        off += g.total;
+        out.push(g);
+    }
+    out
+}
+
+fn names(g: &Group) -> Vec<&'static str> {
+    g.instrs().filter_map(|(_, ph, r)| ops_for(r, ph).next().map(|o| o.name)).collect()
+}
+
+fn group_srcs(g: &Group) -> [Option<Operand>; 6] {
+    let mut out = [None; 6];
+    for r in [g.lower.as_ref(), g.upper.as_ref()].into_iter().flatten() {
+        for (o, s) in out.iter_mut().zip(srcs(r)) {
+            if s.is_some() {
+                *o = s;
+            }
+        }
+    }
+    out
+}
+
+fn group_dsts(g: &Group) -> [Option<Operand>; 2] {
+    g.dst.as_ref().map(dsts).unwrap_or([None; 2])
+}
+
+/* `regbank` (isa_tables.rs ENUMS) */
+const SPECIAL: u32 = 0;
+const SHARED: u32 = 4;
+
+/// Every tile-buffer store of the program, in order: the shared pair its
+/// address was made from (`add64_32` of the pair's low dword and the
+/// offset) and the `tiled_st_comp` offset (a special register).
+fn tile_stores(image: &[u8]) -> Vec<(u32, u32)> {
+    let gs = groups(image);
+    let mut out = Vec::new();
+    for (i, g) in gs.iter().enumerate() {
+        if names(g) != ["st.tiled"] {
+            continue;
+        }
+        let addr = group_srcs(g)[3].expect("the address in s3");
+        let add = gs[..i]
+            .iter()
+            .rev()
+            .find(|g| names(g) == ["add64_32"] && group_dsts(g)[0] == Some(addr))
+            .expect("the address's add64_32");
+        let a = group_srcs(add);
+        let (lo, off) = (a[0].unwrap(), a[2].unwrap());
+        assert_eq!((lo.bank, off.bank), (SHARED, SPECIAL));
+        out.push((lo.index, off.index));
+    }
+    out
+}
+
+/// The pixel output registers the program writes (`mbyp` to o0..o3).
+fn pixout_regs(image: &[u8]) -> Vec<u32> {
+    groups(image)
+        .iter()
+        .filter(|g| names(g) == ["mbyp"])
+        .filter_map(|g| group_dsts(g)[0].filter(|d| d.bank == SPECIAL && (32..36).contains(&d.index)))
+        .map(|d| d.index - 32)
+        .collect()
+}
+
+/// A fragment shader writing output `i` of the type its target `fmts[i]`
+/// takes (uvec4, ivec4 or vec4).
+fn outputs_for(fmts: &[u8]) -> String {
+    let mut s = String::from("#version 300 es\nprecision highp float;\nprecision highp int;\n");
+    let ty = |f: u8| match gles_surf_int_layout(f) {
+        Some(l) if l.signed => "ivec4",
+        Some(_) => "uvec4",
+        None => "vec4",
+    };
+    for (i, &f) in fmts.iter().enumerate() {
+        s += &format!("layout(location = {i}) out highp {} o{i};\n", ty(f));
+    }
+    s += "void main() {\n";
+    for (i, &f) in fmts.iter().enumerate() {
+        let t = ty(f);
+        s += &format!("  o{i} = {t}({});\n", if t == "vec4" { "0.25, 0.5, 0.75, 1.0" } else { "1, 2, 3, 4" });
+    }
+    s + "}\n"
+}
+
+/// Four-target mixes past the four output registers: dEQP-GLES3
+/// `fragment_out.random.<n>` lists without an sRGB or RGB10_A2 slot
+/// (tests/es3_pvr_int_beside.rs FOUR_IN_A_MIX), and a float-class mix.
+const OVER_BUDGET: &[(&str, [u8; 4], EotProgram)] = &[
+    (
+        "random.21",
+        [GLES_SURF_RG8I, GLES_SURF_RG32I, GLES_SURF_RG16I, GLES_SURF_RG16I],
+        EotProgram::Eot4Tb { spilled: 2 },
+    ),
+    (
+        "random.29",
+        [GLES_SURF_R16UI, GLES_SURF_RGBA32UI, GLES_SURF_RG32UI, GLES_SURF_RGBA16UI],
+        EotProgram::Eot4Tb { spilled: 3 },
+    ),
+    (
+        "random.41",
+        [GLES_SURF_RG8UI, GLES_SURF_RGBA8UI, GLES_SURF_RGBA16I, GLES_SURF_R32I],
+        EotProgram::Eot4Tb { spilled: 1 },
+    ),
+    (
+        "random.56",
+        [GLES_SURF_RGBA8UI, GLES_SURF_RG8UI, GLES_SURF_RG8UI, GLES_SURF_RG32I],
+        EotProgram::Eot4Tb { spilled: 1 },
+    ),
+    (
+        "random.72",
+        [GLES_SURF_RG16I, GLES_SURF_RGBA16I, GLES_SURF_RG32I, GLES_SURF_R16I],
+        EotProgram::Eot4Tb { spilled: 2 },
+    ),
+    (
+        "random.90",
+        [GLES_SURF_R16I, GLES_SURF_RGBA32UI, GLES_SURF_R16I, GLES_SURF_RGBA16I],
+        EotProgram::Eot4Tb { spilled: 3 },
+    ),
+    (
+        "RGBA16F, RGBA16F, RGBA8, RGBA8",
+        [GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888],
+        EotProgram::Eot4Tb { spilled: 2 },
+    ),
+];
+
+/// The compiler stores each spilled target of a four-target mix to its own
+/// tile buffer as its own format's dwords, where the end-of-tile program of
+/// the layout reads it back.
+#[test]
+fn four_target_mixes_spill_each_target_to_its_tile_buffer_in_its_own_format() {
+    for &(name, fmts, program) in OVER_BUDGET {
+        let t = fmts.map(pack_of);
+        let dw: Vec<u8> = t.iter().map(|p| p.dwords() as u8).collect();
+        let l = layout(&dw).unwrap_or_else(|e| panic!("{name}: {dw:?}: {e:?}"));
+        assert_eq!(l.program, program, "{name}: {dw:?}");
+        /* the compiler's walk is the back end's */
+        let c = target_layout(&t).expect("a layout");
+        for (i, (&place, &d)) in l.place.iter().zip(&dw).enumerate() {
+            let want = match place {
+                Place::Register { first } => TargetSlot::Register { first },
+                Place::TileBuffer { index } => TargetSlot::TileBuffer { index },
+            };
+            assert_eq!(c.place[i], (want, d), "{name}: target {i}");
+        }
+        /* still no mixed key: the budget lift's */
+        assert_eq!(shc_blend_key_mixed(&fmts.map(tk)), None, "{name}");
+
+        let (image, (outs, tbs, sh)) = compile_targets(&outputs_for(&fmts), &t);
+        assert_eq!((outs, tbs), (l.output_regs, l.tile_buffers), "{name}: the record");
+        /* the targets that fit: their own registers (an odd one before a
+         * pair is left unwritten) */
+        let mut in_regs = Vec::new();
+        for (&place, &d) in l.place.iter().zip(&dw) {
+            if let Place::Register { first } = place {
+                in_regs.extend(u32::from(first)..u32::from(first) + u32::from(d));
+            }
+        }
+        let mut regs = pixout_regs(&image);
+        regs.sort_unstable();
+        assert_eq!(regs, in_regs, "{name}: the registers written");
+        /* each spilled target: its own dwords, to its own buffer's pair */
+        let mut want = Vec::new();
+        for (&place, &d) in l.place.iter().zip(&dw) {
+            if let Place::TileBuffer { index } = place {
+                let pair = u32::from(sh) + 2 * u32::from(index);
+                want.extend((0..u32::from(d)).map(|k| (pair, 58 + k)));
+            }
+        }
+        assert_eq!(tile_stores(&image), want, "{name}: (shared pair, tiled_st_comp) per stored dword");
+    }
 }
