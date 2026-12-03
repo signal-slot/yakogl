@@ -337,6 +337,23 @@ checks=$((checks + 1))
 expect "--no-clippy: the v3d clippy row is left out" '^left  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table ' "$out"
 expect "--no-clippy: its test row stays" '^plan  test +host-test,gpu-v3d' "$out"
 expect "--no-clippy: counted apart" ', [1-9][0-9]* clippy rows left to the nightly,' "$out"
+# --only <ERE>: a matching row is planned, the others are left out and counted
+# apart; without it nothing is counted or left out that way.
+only_plan() {
+  ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
+    YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=src/v3d/job.rs tools/check.sh "$@" 2>&1 |
+    sed 's/\x1b\[[0-9;]*m//g'
+}
+out=$(only_plan --only 'v3d job_check' --no-clippy --changed HEAD)
+expect "--only: a matching row is planned" '^plan  run     v3d job_check' "$out"
+expect "--only: another row is left out" '^left  test +host-test,gpu-v3d.*--only' "$out"
+expect "--only: counted apart" ', [1-9][0-9]* rows left out by --only, ' "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -qE '^plan  (clippy|zephyr)' || { echo "FAIL --only: a non-matching row is planned"; fails=$((fails + 1)); }
+out=$(only_plan --no-clippy --changed HEAD)
+expect "no --only: the row is still planned" '^plan  test +host-test,gpu-v3d' "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$out" | grep -q -- '--only' || { echo "FAIL no --only: output mentions --only"; fails=$((fails + 1)); }
 # A MESA_V3D_TREE that is not a Mesa tree (no build-v3d) is a missing input:
 # one gap naming it, not three failing rows.
 mkdir -p build/check/plan-notmesa
