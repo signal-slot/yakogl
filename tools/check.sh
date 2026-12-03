@@ -2253,6 +2253,21 @@ step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
 step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
+# Every tests/v3d71_*.rs target with the 7.1 feature set, as the 4.2 row
+# "every tests/ target" above does for gpu-v3d: the files whose crate cfg
+# needs gpu-v3d71 hold no code in any other row. Spelled `--test 'v3d71_*'`,
+# not `--tests`, and the lint beside it `--lib --test 'v3d71_*'`, not
+# `--all-targets`: both of those also build the library's unit tests, which do
+# not compile with gpu-v3d71 (src/v3d/backend_tests.rs names
+# `yakogl_backend_v3d`, the 4.2 table a 7.1 build leaves out; measured on
+# 19d8693dc, 11 errors E0425). Widen both rows when they do. tests_row names
+# the files so a change confined to one of them reaches the row (step reads
+# only the pattern, which no changed target equals).
+tests_row "$(for t in tests/v3d71_*.rs; do t=${t#tests/}; printf '%s ' "${t%.rs}"; done)"
+step "test    $V3D71_CONFIG (every tests/v3d71_* target)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test 'v3d71_*'
+step "clippy  $V3D71_CONFIG (the library and every tests/v3d71_* target)" \
+  cargo clippy --no-default-features --features "$V3D71_CONFIG" --lib --test 'v3d71_*'
 scope v3d
 # The V3D compiler (src/shaderc/online/v3d) and the Mesa QPU packer build.rs
 # compiles for it exist only in `gpu-v3d` builds (docs/source-form.md, F1),
@@ -6273,6 +6288,13 @@ if [ "$QUICK" -eq 0 ]; then
     fi
     step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
       zephyr_verdin_imx95_glmark2_image "$mali_csffw"
+    # N6 of docs/notes/rpi5-gate-rows.md: the Raspberry Pi 5's gl_test image
+    # (boards/rpi_5.conf sets CONFIG_YAKOGL_GPU_V3D71, so no -D; main_rpi5.c,
+    # the 7.1 OSAL and table). It has no board layer (CONFIG_YAKOGL_BOARD off)
+    # and no present hook: the check at the end of zephyr_werror_image reads 0
+    # and 0. Built only, never run here.
+    scope v3d v3d71 gltest drivers samples
+    step "zephyr  rpi5 gl_test image, -Werror on our C files" zephyr_werror_image rpi_5 gl_test rpi5
     scope drivers samples
     step "zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files" \
       zephyr_rpi5_probe_images

@@ -276,6 +276,12 @@ west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr
 #   west build -p always -b rpi_5 driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
 ```
 
+The gate builds the image this way in its row `zephyr  rpi5 gl_test image,
+-Werror on our C files` (`tools/check.sh`, into `build/zephyr-werror/rpi5`;
+a gap without `ZEPHYR_WS`): `-DYAKOGL_WERROR=ON` turns a warning in
+`main_rpi5.c`, `gl_test.c` or the 7.1 OSAL into an error. The image is built
+there, never run.
+
 Result of the six cases on the board (2026-12-02, image built from
 origin/main `49dea89a`, run through `tools/board.sh pi5`): **6 of 6 PASS**,
 cases 5, 58, 59, 66, 67 and 102, `v3d_gl_test: 6 of 6 cases passed (1245
