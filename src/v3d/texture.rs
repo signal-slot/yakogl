@@ -556,12 +556,12 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
         GLES_TEXFMT_RGB10A2 => (V3D_TEXTURE_DATA_FORMAT_RGB10_A2, XYZW),
         GLES_TEXFMT_RGB10A2UI => (V3D_TEXTURE_DATA_FORMAT_RGB10_A2UI, XYZW),
         GLES_TEXFMT_RGBA8_SNORM => (V3D_TEXTURE_DATA_FORMAT_RGBA8_SNORM, XYZW),
-        GLES_TEXFMT_RGBA8UI => (V3D_TEXTURE_DATA_FORMAT_RGBA8UI, XYZW),
-        GLES_TEXFMT_RGBA8I => (V3D_TEXTURE_DATA_FORMAT_RGBA8I, XYZW),
-        GLES_TEXFMT_RGBA16UI => (V3D_TEXTURE_DATA_FORMAT_RGBA16UI, XYZW),
-        GLES_TEXFMT_RGBA16I => (V3D_TEXTURE_DATA_FORMAT_RGBA16I, XYZW),
-        GLES_TEXFMT_RGBA32UI => (V3D_TEXTURE_DATA_FORMAT_RGBA32UI, XYZW),
-        GLES_TEXFMT_RGBA32I => (V3D_TEXTURE_DATA_FORMAT_RGBA32I, XYZW),
+        GLES_TEXFMT_RGBA8UI => (V3D_TEXTURE_DATA_FORMAT_RGBA8UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA8I => (V3D_TEXTURE_DATA_FORMAT_RGBA8I, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA16UI => (V3D_TEXTURE_DATA_FORMAT_RGBA16UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA16I => (V3D_TEXTURE_DATA_FORMAT_RGBA16I, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA32UI => (V3D_TEXTURE_DATA_FORMAT_RGBA32UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA32I => (V3D_TEXTURE_DATA_FORMAT_RGBA32I, int_store_swizzle(b)),
         _ if b.bgra != 0 => (V3D_TEXTURE_DATA_FORMAT_RGBA8, [V3D_SWIZZLE_BLUE, V3D_SWIZZLE_GREEN, R, V3D_SWIZZLE_ONE]),
         _ => (V3D_TEXTURE_DATA_FORMAT_RGBA8, XYZW),
     }
@@ -569,6 +569,30 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
 
 const XYZW: [u8; 4] = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ALPHA];
 const XYZ1: [u8; 4] = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ONE];
+
+/// The swizzle of a four-channel integer class (RGBA8I .. RGBA32UI) bound
+/// as `b`. The GL core holds GL_R8I .. GL_RG32UI (and the RGB integer
+/// formats) in the four-channel class of the same width and sign, and the
+/// V3D draws such a texture as that class's surface with the format's
+/// channels as the write mask (`WIDE_INT_RT`, src/gl/framebuffer.rs). The
+/// store's alpha lane is then not GL's 1: glTexImage2D(..., NULL) leaves it
+/// 0 and the masked draw keeps it, so an `isampler*` / `usampler*` read
+/// (r, 0, 0, 0) where ES 3.0.6 3.8.15 and table 3.24 give (r, 0, 0, 1)
+/// (dEQP-GLES3 fbo.color.{tex2d,texcube,tex2darray,tex3d}.{r,rg}{8,16,32}{i,ui}
+/// on the Pi 4 at 87881c78). A bind whose GL format has no alpha
+/// (`GlesTextureBind::no_alpha`: GL_RED_INTEGER, GL_RG_INTEGER,
+/// GL_RGB_INTEGER) reads alpha 1, an integer 1 at every return size, as
+/// Mesa's R8I .. RG32UI rows (SWIZ_X001, SWIZ_XY01) read it. The PowerVR
+/// does the same (`int_store_alpha`, src/pvr/backend.rs). Green and blue
+/// stay the store's: an upload stores 0 there and the draw's write mask
+/// keeps them.
+fn int_store_swizzle(b: &GlesTextureBind) -> [u8; 4] {
+    if b.no_alpha != 0 {
+        XYZ1
+    } else {
+        XYZW
+    }
+}
 
 /// Does a look-up of `b` need the TMU's 32-bit output (TMU Config
 /// Parameter 1, "Output Type 32-bit", v3d_packet.xml)? Mesa's return size
