@@ -896,5 +896,23 @@ out=$(plan tests/pvr_rgba32f_rt.rs)
 expect "pvr: pvr_rgba32f_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_rgba32f_rt.rs\)$' "$out"
 out=$(plan tests/pvr_npot_cube.rs)
 expect "pvr: pvr_npot_cube reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_npot_cube.rs\)$' "$out"
+out=$(plan tests/gc_depth_view_precision.rs)
+expect "vivante: gc_depth_view_precision reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/gc_depth_view_precision.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_resolve_shader.rs)
+expect "vivante: gc_depth_resolve_shader reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/gc_depth_resolve_shader.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_copy_rs.rs)
+expect "vivante: gc_depth_copy_rs reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/gc_depth_copy_rs.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_resolve_bytes_counter.rs)
+expect "vivante: gc_resolve_bytes_counter reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_resolve_bytes_counter.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_sample_default.rs)
+expect "vivante: gc_depth_sample_default reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_depth_sample_default.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_view_tiled_rt.rs)
+expect "vivante: gc_depth_view_tiled_rt reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_depth_view_tiled_rt.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_view_flushes.rs)
+expect "vivante: gc_depth_view_flushes reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_depth_view_flushes.rs, every declared test\)$' "$out"
+out=$(plan tests/gc_depth_sample_lifetime.rs)
+expect "vivante: gc_depth_sample_lifetime reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_depth_sample_lifetime.rs, its ignored defect pin left out\)$' "$out"
+out=$(plan tests/gc_depth_exact_readers.rs)
+expect "vivante: gc_depth_exact_readers reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_depth_exact_readers.rs, its ignored defect pin left out\)$' "$out"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
