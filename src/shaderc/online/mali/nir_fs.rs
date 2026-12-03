@@ -9799,7 +9799,7 @@ fn walk_nodes(
             } if !prec.highp => {
                 let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
                 let bias = lane(vals, bias, 0);
-                if !cube_dir_measured(f, m, coord, dir) {
+                if !cube_dir_measured(f, m, coord, dir, false) {
                     return Err(MaliError::TexCoord);
                 }
                 if sampler_array_element(m, sampler) {
@@ -9836,7 +9836,7 @@ fn walk_nodes(
                 offset: None,
             } if !prec.highp => {
                 let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
-                if !cube_dir_measured(f, m, coord, dir) {
+                if !cube_dir_measured(f, m, coord, dir, true) {
                     return Err(MaliError::TexCoord);
                 }
                 if sampler_array_element(m, sampler) {
@@ -10094,7 +10094,7 @@ fn walk_nodes(
 ///   `FADD.v2f16 r0, r0^, r0^` (bifrost_nir_algebraic.py:31), which the
 ///   pair here does not. Under an add it is the fused `FMA` (dEQP's
 ///   `v.x*2.0 - 1.0`), measured equal.
-fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3]) -> bool {
+fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3], implicit: bool) -> bool {
     /* a varying's lane; gl_PointCoord's ([`POINT_COORD`]) is none */
     let varying = |v: Val| f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
     /* ours loads the lanes read. Mesa's load of a direction built of
@@ -10144,7 +10144,16 @@ fn cube_dir_measured(f: &Fs<'_>, m: &Module<'_>, coord: ir::Src, dir: [Val; 3]) 
     let leaf = |v: Val| varying(v) || uniform(v) || matches!(v, Val::Const(_));
     let pair = dir[..2].iter().all(|&v| f.alu_of(v).is_some() && tree(f, v, false, &leaf))
         && (matches!(dir[2], Val::Const(_)) || uniform(dir[2]));
-    raw || pair
+    /* three constants. Mesa folds nothing of the cube rows; they take the
+     * constants as operands, inline or a pushed word
+     * (deqp_fmaloc_tc_cube_const's `CUBEFACE1 r0, 0x0, 0x0, 0x0`,
+     * deqp_texcoord_rnd_swizzle_const's `CUBEFACE1 r0, u2.w0, 0x3F800000,
+     * 0x3F800000` of -3.0, deqp_texcoord_rnd_add_const's `IADD_IMM.i32`
+     * constant; plan #387 mali-train-5c, step TC-TC2). At the implicit
+     * level only: with a bias no reference draws it. A uniform's lane
+     * among them has no reference (Mesa would widen its fp16 half) */
+    let words = implicit && dir.iter().all(|&v| matches!(v, Val::Const(_)));
+    raw || pair || words
 }
 
 /// Sampler binding `b` is an element of a sampler array other than its

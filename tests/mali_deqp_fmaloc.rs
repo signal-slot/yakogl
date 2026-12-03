@@ -123,8 +123,9 @@ fn fmaloc_tc_cube_face() {
 }
 
 /// `textureCube(u, vec3(0.0))` in the `uniform_api` compare harness.
+/// Byte-equal since plan #387 mali-train-5c, step TC-TC2 (a direction of
+/// three constants, nir_fs.rs `cube_dir_measured`).
 #[test]
-#[ignore = "refused: a texture coordinate other than a vec2 varying read whole or two constants"]
 fn fmaloc_tc_cube_const() {
     mali_ref::assert_matches("deqp_fmaloc_tc_cube_const");
 }
@@ -206,7 +207,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_atan2", FMA),
     ("deqp_fmaloc_fma_reflect_float", FMA),
     ("deqp_fmaloc_tc_cube_face", TEX_COORD),
-    ("deqp_fmaloc_tc_cube_const", TEX_COORD),
     ("deqp_fmaloc_tc_cube_rnd_sub", TEX_COORD),
     ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
     ("deqp_fmaloc_tk_bias_uniform", TEX_KIND),

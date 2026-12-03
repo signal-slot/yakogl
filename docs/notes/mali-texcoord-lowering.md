@@ -255,6 +255,22 @@ ten with the in-tree `deqp_ref.sh`, the five `uapi_*` with the same kind of scra
 both unit orders. Every `.vert`, `.frag` and `.expect.json` is byte-identical to the committed file.
 The `.nir.sha` files were not regenerated in that pass.
 
+## 6a. What landed (plan #387, item `mali-train-5c`)
+
+Train 4's commit 12 landed none of TC1-TC4, so train 5c starts at TC2. One commit per step; a step
+not listed here did not land.
+
+- **TC2** (landed). `cube_dir_measured` takes a direction of three constants (Mesa's operands: inline
+  or a pushed FAU word), at the implicit level only (the bias arm passes `implicit = false`: no reference
+  draws it there; a real uniform's lane among them has no reference either). Byte-equal: `deqp_fmaloc_tc_cube_const`, `deqp_texcoord_rnd_swizzle_const`,
+  `deqp_texcoord_rnd_add_const` (its `vs.varying` difference of section 2 is gone at this tip) and the
+  hand-written `fstex_cubeno_texcoord_allconst`, which keeps its file name and is byte-compared by
+  `cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference`
+  (`src/shaderc/online/mali/tests.rs`); the three users of it as "a refused program" read
+  `fstex_cubeno_texcoord_rawtenth` now. The five `uapi_*` references moved to TC2b's texts, as section
+  2 forecast: `uapi_struct_cube`, `_struct_cube_both`, `_struct_in_array` to the `gl_FragColor` lane,
+  `uapi_array_in_struct`, `_unused_cube_elem` to `TexArrayElement`.
+
 ## 7. Not in this note
 
 - The `TexKind`, `TexArrayElement` and `gl_FragColor`-lane texts that TC2b, TC4 and TC5 lead

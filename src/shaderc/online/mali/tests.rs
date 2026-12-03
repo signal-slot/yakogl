@@ -3814,18 +3814,27 @@ fn mediump_texture_cube_directions_of_the_measured_shapes_are_byte_equal_to_mesa
 ///   with a bias): in these Mesa loads the varying's whole width (`.v2`
 ///   for `a2.x`), ours the lanes read (docs/notes/mali-cube-textures.md
 ///   (h), "The raw load's width");
-/// - an all-constant direction, a varying z beside the pair, a sum of two
-///   products one of which is `* 2.0` (which one Mesa fuses is not
-///   measured);
+/// - a varying z beside the pair, a sum of two products one of which is
+///   `* 2.0` (which one Mesa fuses is not measured);
 /// - an element of a sampler array other than the first: Mesa numbers the
 ///   array's elements together (`sa[1]` is index 1), ours by the elements
 ///   read (index 0, the texture of `sa[0]`).
+///
+/// One of them is lifted and keeps its file name: the all-constant
+/// direction (`fstex_cubeno_texcoord_allconst`, `vec3(1.0, 0.0, 0.0)`) is
+/// the shim's words to the byte since plan #387 mali-train-5c, step TC-TC2
+/// (`nir_fs::cube_dir_measured`'s three constants).
 #[test]
 fn cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference() {
     use MaliError as E;
     let refs = testdata_references("fstex_cubeno_");
     assert!(!refs.is_empty());
-    for (name, vs, fs, _) in &refs {
+    for (name, vs, fs, json) in &refs {
+        if name == "fstex_cubeno_texcoord_allconst" {
+            let r = std::panic::catch_unwind(|| check_linked(vs, fs, json));
+            assert!(r.is_ok(), "{name}: not the shim's words");
+            continue;
+        }
         let want = match name.strip_prefix("fstex_cubeno_").and_then(|r| r.split('_').next()) {
             Some("texcoord") => E::TexCoord,
             Some("operandform") => E::FsOperandForm,
@@ -11577,9 +11586,9 @@ fn the_product_route_is_measured_against_the_references() {
     assert!(matches!(noref, RouteVerdict::NoRef), "{noref:?}");
     assert_ne!(tri, digest, "two programs, two digests");
     let (vs, fs, json) = (
-        td!("fstex_cubeno_texcoord_allconst.vert"),
-        td!("fstex_cubeno_texcoord_allconst.frag"),
-        td!("fstex_cubeno_texcoord_allconst.expect.json"),
+        td!("fstex_cubeno_texcoord_rawtenth.vert"),
+        td!("fstex_cubeno_texcoord_rawtenth.frag"),
+        td!("fstex_cubeno_texcoord_rawtenth.expect.json"),
     );
     let (refused, none) = route_verdict(vs, fs, Some(json));
     match &refused {
