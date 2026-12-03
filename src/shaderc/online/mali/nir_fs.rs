@@ -941,10 +941,10 @@ fn is_ternary(m: &Module<'_>, i: usize) -> bool {
 /// ([`grafted_locals`]): the value it stands for is another expression
 /// tree of GLSL IR, so its rules saw the two apart and NIR's see them
 /// together.
-fn kept_local(m: &Module<'_>, s: ir::Src) -> bool {
+/// `grafted` is the module's [`grafted_locals`] ([`Fs::grafted`]).
+fn kept_local(m: &Module<'_>, grafted: &[Option<ir::ValueId>], s: ir::Src) -> bool {
     match m.def(s.val) {
         Some(ir::Op::LoadLocal { local, index: None, .. }) => {
-            let grafted = grafted_locals(m, m.instrs.len().min(MAX_VALUES));
             grafted.get(local.0 as usize).is_some_and(|g| g.is_none())
         }
         _ => false,
@@ -1963,6 +1963,12 @@ pub struct Fs<'s> {
     /// Each local's place in `nir_lower_vars_to_ssa`'s registration
     /// ([`nir::registration_order`]): the order of a loop header's phis.
     reg: [u16; MAX_LOCALS],
+    /// The module's [`grafted_locals`], made once before the walk and in the
+    /// scratch arena: its search keeps a stack of [`MAX_VALUES`] entries,
+    /// which [`kept_local`] would otherwise put on top of the walk's
+    /// deepest nesting (fvg_filter_image's 24 guarded passes,
+    /// tests/mali_locals.rs's stack survey).
+    grafted: &'s [Option<ir::ValueId>],
 }
 
 /// The `break`s a kept loop may take ([`BreakEdge`]).
@@ -4929,12 +4935,14 @@ impl<'s> Fs<'s> {
              * left of one tree GLSL IR makes `b * (a * c)`, the other
              * order: the vertex stage's refusal ([`Nir::alu`]) */
             AluOp::Fmul
-                if self.loops > 0 || matches!(y, Val::Const(_)) || [0, 1].iter().any(|&k| kept_local(m, srcs[k])) =>
+                if self.loops > 0
+                    || matches!(y, Val::Const(_))
+                    || [0, 1].iter().any(|&k| kept_local(m, self.grafted, srcs[k])) =>
             {
                 /* the counter's conversion (`float(i + 1)`), not a constant
                  * of the source (a constructor's reach through a temporary) */
                 let computed = |k: usize| matches!(m.def(srcs[k].val), Some(ir::Op::Alu(..)));
-                let local = |k: usize| kept_local(m, srcs[k]);
+                let local = |k: usize| kept_local(m, self.grafted, srcs[k]);
                 let outer = match (x, y) {
                     (Val::Const(c), o) if computed(0) || local(1) => Some((c, o)),
                     (o, Val::Const(c)) => Some((c, o)),
@@ -6137,6 +6145,14 @@ pub(super) fn replaced_stores(
     grew
 }
 
+/// A table of every local's lanes ([`MAX_LOCALS`] of them, all
+/// [`Val::Undef`]) in the scratch arena rather than on the stack (both
+/// walks' tables, `nir.rs` `Walk::locals` too).
+pub(super) fn local_table<'s>(scratch: &Arena<'s>) -> Result<&'s mut [[Val; 4]; MAX_LOCALS], MaliError> {
+    let t = scratch.alloc_filled(MAX_LOCALS, [Val::Undef; 4]).map_err(|_| MaliError::OutOfScratch)?;
+    t.try_into().map_err(|_| MaliError::OutOfScratch)
+}
+
 pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Result<Fs<'s>, MaliError> {
     if m.instrs.len() > MAX_VALUES {
         return Err(MaliError::TooManyValues);
@@ -6237,12 +6253,20 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         pool: scratch.alloc_filled((MAX_BREAKS + POOL_IF_TABLES) * m.locals.len(), [Val::Undef; 4]).map_err(oom)?,
         ptop: MAX_BREAKS,
         reg: nir::registration_order(m),
+        grafted: {
+            let g = grafted_locals(m, m.instrs.len().min(MAX_VALUES));
+            let t = scratch.alloc_filled(MAX_LOCALS, None).map_err(oom)?;
+            t.copy_from_slice(&g);
+            t
+        },
     };
     let vals = scratch.alloc_filled(MAX_VALUES, [Val::Undef; 4]).map_err(oom)?;
-    let mut locals = [[Val::Undef; 4]; MAX_LOCALS];
+    /* every local's lanes, in the scratch arena: at [`MAX_LOCALS`] the
+     * table would add to the stack of the walk's deepest nesting */
+    let locals = local_table(scratch)?;
     /* an `if` that ends `main` joins at the end of the program */
     let end = m.instrs.len().min(MAX_VALUES - 1);
-    if walk_nodes(&mut f, m, m.nodes_of(m.body), vals, &mut locals, prec, true, end, None)? != Flow::Next {
+    if walk_nodes(&mut f, m, m.nodes_of(m.body), vals, locals, prec, true, end, None)? != Flow::Next {
         return Err(MaliError::ControlFlow);
     }
     /* the highp locals copy gl_FragCoord alone; a read beside the copy
@@ -20030,7 +20054,8 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 && f.nir.uses(id as u16).count() > 0
                 && f.nir.uses(id as u16).all(|(u, _)| store_select(u as usize)))
     };
-    let mut late = [(0u16, Val::Undef); MAX_LOCALS * 4];
+    /* in the scratch arena: at [`MAX_LOCALS`] the table is 24 KiB */
+    let late = scratch.alloc_filled(MAX_LOCALS * 4, (0u16, Val::Undef)).map_err(|_| MaliError::OutOfScratch)?;
     let mut nlate = 0;
     let mut block = 0u8;
     for &(b, _, what, x) in events.iter() {

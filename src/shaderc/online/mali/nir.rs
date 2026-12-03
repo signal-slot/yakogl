@@ -61,17 +61,24 @@ use crate::shaderc::online::ir::{
 /// offarm256) 611 (docs/notes/mali-int-and-size.md).
 pub const MAX_NODES: usize = 1536;
 /// The IR values the walk keeps lanes for (the fragment walk's too).
-/// offarm256 takes 1658, about six per arm.
-pub const MAX_VALUES: usize = 2048;
+/// offarm256 takes 1658, about six per arm; dEQP's uniform_api.random.79
+/// vertex shader 3272 (plan #377 lower-irvalues). Every table of this
+/// many entries is in the scratch arena or out of the walk's nesting
+/// (`nir_fs.rs` `Fs::grafted`); `MaliError::TooManyValues`'s text keeps
+/// 2048, the key of the board logs' refusals.
+pub const MAX_VALUES: usize = 4608;
 /// The local variables the walk keeps lanes for (the fragment walk's too).
 /// Mesa has no such count (a local is SSA values by then); 256 holds
 /// glmark2's terrain noise (fs 1637: 195 locals out of the front end, its
 /// inlined calls' parameters among them) and dEQP tmp_array's 40-element
-/// arrays (docs/notes/mali-local-arrays.md section 7). One table of every
-/// local's lanes is on the walk's stack (8 KiB at 256); the copies the walk
-/// nests are `nir_fs.rs` `Fs::pool`'s, in the scratch arena and as wide as
-/// the module's own count.
-pub const MAX_LOCALS: usize = 256;
+/// arrays (docs/notes/mali-local-arrays.md section 7); uniform_api.random.79
+/// 391 (plan #377 lower-irvalues: the cap was 256). Each walk's table of
+/// every local's lanes (16 KiB at 512) is in the scratch arena (`nir_fs.rs`
+/// `local_table`); the copies the walk nests are `nir_fs.rs` `Fs::pool`'s,
+/// in the scratch arena and as wide as the module's own count.
+/// `MaliError::TooManyLocals`'s text keeps 256, the key of the board logs'
+/// refusals.
+pub const MAX_LOCALS: usize = 512;
 /// The `if`s one shader may hold ([`IfRegion`]): gl_test's databreak (case
 /// 87) has nine, the eight guarded passes of its unrolled loop and the
 /// `continue` of one of them; femtovg's filter_image 27, the 24 guards of
@@ -3016,7 +3023,9 @@ impl NirNode {
 /// compiling thread's stack.
 struct Walk<'s> {
     vals: &'s mut [[Val; 4]],
-    locals: [[Val; 4]; MAX_LOCALS],
+    /// Every local's lanes, in the scratch arena too: at [`MAX_LOCALS`]
+    /// the table is 16 KiB.
+    locals: &'s mut [[Val; 4]; MAX_LOCALS],
 }
 
 fn lane(w: &Walk<'_>, s: ir::Src, i: usize) -> Val {
@@ -8123,7 +8132,7 @@ struct KeptLoop {
     pre: u8,
     header: u8,
     /// The header's phis: (node, local, lane).
-    phis: [(u16, u8, u8); MAX_LOCALS],
+    phis: [(u16, u16, u8); MAX_LOCALS],
     nphi: usize,
     /// The pass counter's phi and its next value, set by the head test
     /// ([`vs_kept_head`]).
@@ -8138,7 +8147,7 @@ struct KeptLoop {
     /// Per local carried as 16-bit pairs ([`VS_PAIR`]), at most
     /// [`VS_PAIR_LOCALS`]: the local, and the place in the order right
     /// after the body's last store to it, where its pairs' `vec2`s stand.
-    pair_at: [(u8, u16); VS_PAIR_LOCALS],
+    pair_at: [(u16, u16); VS_PAIR_LOCALS],
     npair: usize,
 }
 
@@ -8297,7 +8306,7 @@ fn vs_kept_begin(
             if s.npair == VS_PAIR_LOCALS {
                 return Err(MaliError::LoopVertex);
             }
-            s.pair_at[s.npair] = (l as u8, u16::MAX);
+            s.pair_at[s.npair] = (l as u16, u16::MAX);
             s.npair += 1;
             /* the pairs' narrowing in the pre-header, then their phis */
             for c in (0..4).step_by(2) {
@@ -8314,7 +8323,7 @@ fn vs_kept_begin(
                 let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits: 16, width: 2 })?;
                 locals[l][c] = Val::Lane(id, 0);
                 locals[l][c + 1] = Val::Lane(id, 1);
-                s.phis[s.nphi] = (id, l as u8, c as u8 | VS_PAIR);
+                s.phis[s.nphi] = (id, l as u16, c as u8 | VS_PAIR);
                 s.nphi += 1;
             }
             continue;
@@ -8357,7 +8366,7 @@ fn vs_kept_begin(
             };
             let id = vs.push_node(NirNode { kind: Kind::Phi, src: [v, Val::Undef, Val::Undef], bits, width: 1 })?;
             locals[l][c] = Val::Lane(id, 0);
-            s.phis[s.nphi] = (id, l as u8, c as u8);
+            s.phis[s.nphi] = (id, l as u16, c as u8);
             s.nphi += 1;
         }
     }
@@ -9206,7 +9215,7 @@ fn walk<'s>(
     let mut vs = Nir::new(scratch)?;
     vs.numbering_walk = numbering;
     let vals = scratch.alloc_filled(MAX_VALUES, [Val::Undef; 4]).map_err(|_| MaliError::OutOfScratch)?;
-    let w = &mut Walk { vals, locals: [[Val::Undef; 4]; MAX_LOCALS] };
+    let w = &mut Walk { vals, locals: super::nir_fs::local_table(scratch)? };
     let mut position: Option<[Val; 4]> = None;
     let mut point_size: Option<Val> = None;
     let mut varyings: [Option<[Val; 4]>; MAX_VARYINGS] = [None; MAX_VARYINGS];
@@ -9285,7 +9294,7 @@ fn walk<'s>(
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
                 let guess = super::nir_fs::guessed_trips(m, m.nodes_of(body));
-                let mut counted = super::nir_fs::ir_folds(m, head.val, &w.locals, 0) || guess.is_some();
+                let mut counted = super::nir_fs::ir_folds(m, head.val, w.locals, 0) || guess.is_some();
                 let mut past_limit = false;
                 /* a counted loop past `max_unroll_iterations` passes, its
                  * carried mediump vector in 16-bit pairs: Mesa keeps it
@@ -9329,7 +9338,7 @@ fn walk<'s>(
                 lp = if counted {
                     VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess }
                 } else {
-                    vs_kept_begin(&mut vs, m, body, &mut w.locals, false, &mut kept_loop)?;
+                    vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
                     /* a counted loop kept past the limit with no fp16 pair
                      * carried (a highp one) has no vertex reference
                      * (mali_int_loops.rs `a_counted_loop_of_33_passes_stays_refused`) */
@@ -9368,7 +9377,7 @@ fn walk<'s>(
                         k = end + 1;
                     }
                     (VsLoop::Unroll { .. }, _) if matches!(c, Val::Const(_)) => {}
-                    (VsLoop::Kept, Some(s)) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, &w.locals)?,
+                    (VsLoop::Kept, Some(s)) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, w.locals)?,
                     /* a test that does not fold in a pass of an unrolled
                      * loop (`complex_unroll`) has no vertex reference */
                     _ => return Err(MaliError::LoopVertex),
@@ -9379,8 +9388,8 @@ fn walk<'s>(
              * pass, each jump's condition folded, until a `break` leaves it */
             /* one whose first jump no pass folds is a loop Mesa keeps
              * ([`vs_jloop_kept`], [`Kj`]; plan #402 lower-vsloop2) */
-            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, &w.locals) => {
-                vs_kept_begin(&mut vs, m, body, &mut w.locals, true, &mut kept_loop)?;
+            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, w.locals) => {
+                vs_kept_begin(&mut vs, m, body, w.locals, true, &mut kept_loop)?;
                 lp = VsLoop::Kept;
                 let nl = m.locals.len().max(1);
                 kj = Some(Kj {
@@ -9446,7 +9455,7 @@ fn walk<'s>(
                         if j.npend == j.pend.len() || s.next != Val::Undef {
                             return Err(MaliError::LoopVertex);
                         }
-                        j.pend((c, on, Val::Undef), vs.len, &w.locals);
+                        j.pend((c, on, Val::Undef), vs.len, w.locals);
                         continue;
                     };
                     let unstored = j.row(1 + 2 * fi) == &w.locals[..nl];
@@ -9459,7 +9468,7 @@ fn walk<'s>(
                         let ne = vs_inverse_test(&mut vs, f.cond)?;
                         (f.cond, f.swap) = (ne, true);
                         let len = if npend == 0 { f.len0 } else { vs.len };
-                        j.pend((c, on, ne), len, &w.locals);
+                        j.pend((c, on, ne), len, w.locals);
                         continue;
                     }
                     /* a test that ends the side (the `do .. while`'s, which
@@ -9482,7 +9491,7 @@ fn walk<'s>(
                 {
                     return Err(MaliError::LoopVertex);
                 }
-                j.set_row(1 + 2 * j.nframes, &w.locals);
+                j.set_row(1 + 2 * j.nframes, w.locals);
                 j.frames[j.nframes] = Some(KjFrame {
                     cond: c,
                     swap: false,
@@ -9521,18 +9530,18 @@ fn walk<'s>(
                         f.in_then = true;
                         k = f.then.0;
                         let nl = j.nl;
-                        j.set_row(2 + 2 * fi, &w.locals);
+                        j.set_row(2 + 2 * fi, w.locals);
                         w.locals[..nl].copy_from_slice(j.row(1 + 2 * fi));
                         again = true;
                         break;
                     }
-                    vs_kj_close(&mut vs, s, j, &mut w.locals)?;
+                    vs_kj_close(&mut vs, s, j, w.locals)?;
                 }
                 if again {
                     continue;
                 }
                 vs_kj_flush(&mut vs, s, j)?;
-                vs_kept_end(&mut vs, s, &mut w.locals, false)?;
+                vs_kept_end(&mut vs, s, w.locals, false)?;
                 kept_loop = None;
                 lp = VsLoop::None;
                 kj = None;
@@ -9584,7 +9593,7 @@ fn walk<'s>(
                     }
                     VsLoop::Kept => {
                         let mut s = kept_loop.take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        vs_kept_end(&mut vs, &mut s, &mut w.locals, true)?;
+                        vs_kept_end(&mut vs, &mut s, w.locals, true)?;
                         lp = VsLoop::None;
                     }
                     VsLoop::None => return Err(MaliError::Defect(Defect::IrIndex)),
@@ -9597,7 +9606,7 @@ fn walk<'s>(
                 let f = ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?;
                 *f = Some(VsIf {
                     cond,
-                    pre: VsState { locals: w.locals, position, point_size, varyings },
+                    pre: VsState { locals: *w.locals, position, point_size, varyings },
                     then: None,
                     alu: [0; 2],
                 });
@@ -9606,16 +9615,16 @@ fn walk<'s>(
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                f.then = Some(VsState { locals: w.locals, position, point_size, varyings });
+                f.then = Some(VsState { locals: *w.locals, position, point_size, varyings });
                 let p = f.pre;
-                (w.locals, position, point_size, varyings) = (p.locals, p.position, p.point_size, p.varyings);
+                (*w.locals, position, point_size, varyings) = (p.locals, p.position, p.point_size, p.varyings);
                 continue;
             }
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let f = ifs[nifs].take().ok_or(MaliError::Defect(Defect::IrIndex))?;
                 let (p, t) = (&f.pre, f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?);
-                let mut e = VsState { locals: w.locals, position, point_size, varyings };
+                let mut e = VsState { locals: *w.locals, position, point_size, varyings };
                 /* the operations this `if` leaves in its parent's side */
                 let left = match f.cond {
                     /* a folded condition: the side it picks */
@@ -9660,7 +9669,7 @@ fn walk<'s>(
                 if let Some(o) = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()) {
                     o.alu[usize::from(o.then.is_some())] += left;
                 }
-                (w.locals, position, point_size, varyings) = (e.locals, e.position, e.point_size, e.varyings);
+                (*w.locals, position, point_size, varyings) = (e.locals, e.position, e.point_size, e.varyings);
                 continue;
             }
         };
