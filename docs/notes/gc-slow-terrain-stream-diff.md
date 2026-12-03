@@ -320,11 +320,11 @@ cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
 
 The first passes and prints the knob-off and knob-on tallies below (the
 harness is `tests/common/gc_scenes.rs`, 800x600 terrain, a warm frame, every
-counted frame equal). The second, at this commit, passes for shadow and
-refract, but its terrain test fails on a stale knob-off pin before it runs the
-knob-on side: it expects 11 RS "other" jobs and gets 9 (`rs_tile_in` 2 and
-`draws` 51 agree). That pin belongs to another item (accept-precheck); the
-figures here are the first file's.
+counted frame equal). The second was re-pinned later (9 RS "other" jobs, as the
+first file's off column) and now passes too; its header table is the current
+record, and also holds the `gc_tiled_sample` and `gc_chain_open_kick` columns.
+`gc-tiled-wire.md`'s status table (landed W10 to W12a, C5, `gc_tiled_chain`)
+says which knobs exist: this section is `gc_tiled_rt` alone, as of `4d6bfcec`.
 
 | a terrain frame | knob off | knob on | change |
 |---|---:|---:|---:|
@@ -343,9 +343,12 @@ vertex-stage maps (`tiled_copy.rs`). The knob adds one tile-in (the overlay
 blends into the terrain target in a later pass; the terrain pass opens with a
 whole colour clear, so it needs none) and one copy back at the end of each of
 the two passes, before the chain reads the target. All are jobs in the stream
-being recorded: no kick, wait or CPU copy is added. Shadow and refract are
-identical off and on (3 and 4 RS jobs, 3 and 12 draws, 0 early-depth draws,
-2 and 3 kicks), as `gc-slow-host-counts.md` says.
+being recorded: no kick, wait or CPU copy is added. Refract is
+identical off and on (4 RS jobs, 12 draws, 0 early-depth draws, 3 kicks). At
+`4d6bfcec` shadow was too; since W12a's no-colour arm, shadow's depth-only pass
+takes a super-tiled depth surface and early depth with the knob on (1 draw in
+each column, same kicks and RS jobs: `gc_scene_kicks_tiled.rs`, `gc-tiled-wire.md`
+status).
 
 The words that change on the two draws (`tests/gc_tiled_rt.rs`,
 `knob_on_the_shadow_draw_takes_early_depth`, Mesa's golden mode 8; read from
@@ -375,7 +378,9 @@ Against Mesa's stream, by the rank numbers above:
   +3 ms a frame at an unmeasured 2 to 8 GB/s (`gc-slow-host-counts.md`; the
   CPU copy of the same 1.92 MB took 12.3 to 12.9 ms). Mesa renders the
   target tiled with TS and has no copy; W7-W9 would remove them and need
-  session A's verdict on TS with the MMU off.
+  the TS-with-MMU-off probe. With `gc_tiled_sample` and `gc_tiled_chain` on
+  as well (landed, default off) the copy backs go to 0 on the host
+  (`gc-tiled-wire.md` status table; `tests/gc_tiled_chain_wire.rs`).
 - Unchanged and still open: rank 1 (shader length), rank 2 (11 kicks; the
   knob adds none), rank 4 (clears as RS fills against TS fills), rank 5 (the
   vertex-stage maps still take RS copies), ranks 6 to 9 (depth16 stored as
