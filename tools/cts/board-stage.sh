@@ -66,7 +66,11 @@
 #
 # <board> is am62p, imx8mp, pi4, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
 # are built from HEAD (build/common/<board>-<sha8>, build/deqp/<board>-<sha8>)
-# and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>; a run
+# and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>;
+# after a successful common run the stage also leaves a hard-linked copy
+# records/<board>/<YYYYMMDD-HHMM>-common-<sha8>/ (dated_record: the stamp of the
+# run's GM rundir, else the finish time; an existing one is kept), the name
+# readme-glmark2-check.py accepts as a citation; a run
 # that stopped resumes there (board.sh skips a row with a finished run). The
 # common set's build resumes too: a complete image directory is reused, an
 # interrupted one rebuilt (common-images.sh). A killed run can leave a
@@ -241,6 +245,27 @@ lossy_check() {
     python3 -I "$(dirname "${BASH_SOURCE[0]}")/board-stage-lossy.py" "$@"
     local rc=$?
     [ "$rc" = 0 ] || { echo "board-stage.sh: tree record has done_lossy rows or is unreadable (board-stage-lossy.py exit $rc)" >&2; exit "$rc"; }
+}
+# dated_record REC: after a successful common run, REC (records/<board>/common-<H8>)
+# gets a hard-linked twin records/<board>/<YYYYMMDD-HHMM>-common-<H8>/, the form
+# readme-glmark2-check.py accepts as a citation. The stamp is the run's GM rundir
+# name (<YYYYMMDD-HHMM>-GM-<x>, the oldest one), else the time now (DATED_NOW
+# overrides it, for the selftest). An existing twin is left alone. Prints one
+# line naming the directory.
+dated_record() {
+    local rec=${1%/} base parent h8 stamp d
+    base=$(basename "$rec") parent=$(dirname "$rec")
+    h8=${base#common-}
+    stamp=$(find "$rec" -maxdepth 2 -type d -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]-GM-*' -printf '%f\n' 2>/dev/null |
+        sort | head -n1 | cut -c1-13)
+    [ -n "$stamp" ] || stamp=${DATED_NOW:-$(date +%Y%m%d-%H%M)}
+    d=$parent/$stamp-common-$h8
+    if [ -e "$d" ]; then
+        echo "board-stage.sh: dated record exists, left alone: $d"
+    else
+        cp -al "$rec" "$d" || return 1
+        echo "board-stage.sh: dated record: $d"
+    fi
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
@@ -464,6 +489,7 @@ common)
     else
         run tools/cts/cts-common.sh "$board" build "build/common/$board-$H8" || die "common build failed" 1
         run tools/cts/cts-common.sh "$board" run "build/common/$board-$H8" "records/$board/common-$H8" || die "common run failed" 1
+        dated_record "records/$board/common-$H8" || die "dated record failed" 1
     fi
     ;;
 deqp)
