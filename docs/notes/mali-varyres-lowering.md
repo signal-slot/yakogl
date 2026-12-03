@@ -224,10 +224,19 @@ VR1b references and `st_clamp_vec{2,3}` were byte-equal, `rnd_cmp15` and
 - **VR1c**: `st_mix_vec2`, `st_mix_vec3` and `st_smooth_vec2` are past
   their varying loads (`layout`) and meet `MixedPrecision`,
   `FsOperandForm` and `ColourForm`: other steps' texts, not 5e's.
-- **VR2**: `ret_never` is past `colour_keeps_whole` (cf-dead removed its
-  `if (false) return`) and meets `FsOperandForm`;
-  `gaps_mixprec_fs_varying_other` is byte-equal; `varyload_swz41` is still
-  refused with `FsVaryingLoad`.
+- **VR2** (`colour_keeps_whole`, `ir_colour_lane`, `live_values`):
+  `varyload_swz41` is byte-equal. Three things: a colour store that a later
+  one replaces is not looked at (`ir_live`); a colour lane that is a
+  constant expression of ints and bools is a constant
+  (`nir::ir_const_lane`: `int(d)` of a `const bool`, `vec3(c, b, a).b`);
+  and a store of a local's lanes that nothing reads (the constructor's `c`
+  and `b` lanes under `.b`) is no store, so the fragment shader does not
+  read `b` and the vertex shader stores no `b`. The last one also makes
+  `deqp_newtext_link_cond41` byte-equal and moves
+  `deqp_ctrlflow_vs_nested_combined` from `ControlFlow` to
+  `VaryingNotFromAttribute`. `ret_never` was already past
+  `colour_keeps_whole` (cf-dead removed its `if (false) return`) and meets
+  `FsOperandForm`; `gaps_mixprec_fs_varying_other` was byte-equal.
 
 ## Appendix A. Every `FsVaryingLoad` first-refusal case, its site and step
 
