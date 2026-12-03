@@ -4237,14 +4237,17 @@ if command -v python3 >/dev/null 2>&1; then
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
   # of tools/vivante/gate_st.sh, which needs no Mesa tree. The checks on a
   # Mesa 26.2.1 etnaviv tree (hwdb, golden and the ST shader table) are the
-  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, run by
-  # the loop over self-tests no row names below: they take MESA_ETNA_TREE
-  # (exported above when tools/cts/deps-env.sh --present finds the layout's
-  # tree complete) or make the layout's tree with mesa-etna-build.sh, and gap
-  # only when no tree can be made (tools/vivante/gate_st_tree.sh). They have
-  # no named row here on purpose: a row in this file would make the pull
-  # request that adds it plan every row of the gate (tools/vivante/README.md,
-  # "The gate rows of the ST checks").
+  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, named
+  # with the other self-tests of the vivante scope further down: they take
+  # MESA_ETNA_TREE (exported above when tools/cts/deps-env.sh --present finds
+  # the layout's tree complete) or make the layout's tree with
+  # mesa-etna-build.sh, and gap only when no tree can be made
+  # (tools/vivante/gate_st_tree.sh). Until 2026-12-03 the loop over
+  # self-tests no row names ran them, so that the pull request that added
+  # them did not change this file and plan every row of the gate
+  # (tools/vivante/README.md, "The gate rows of the ST checks"); they got
+  # their named rows in a change of this file that named four others (plan
+  # #386, selftest-rows), same scope and same runner (selftest_row).
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
@@ -4498,7 +4501,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope samples pvr vivante v3d
   step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
   # The self-tests that take no argument, each named in a row of its own (plan
-  # #386, selftest-rows): until 2026-12-01 the 228 below ran only through the
+  # #386, selftest-rows): until 2026-12-01 the 228 tracked then ran only through the
   # loop further down, as rows nobody could find by name in this file. Each
   # stands under the scope of its own path (`tools/check.sh --scope-of`),
   # grouped by that scope and sorted by path, so a change of the self-test
@@ -4525,6 +4528,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
   step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
   step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
+  step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
   step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
   step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
   step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
@@ -4624,6 +4628,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
   step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
   step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  step "tools   tools/env/gate_probe_selftest.sh" selftest_row tools/env/gate_probe_selftest.sh
   step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
   step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
   step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh
@@ -4685,6 +4690,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
   step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
   step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  step "tools   tools/x2_uboot_console_selftest.py" selftest_row tools/x2_uboot_console_selftest.py
   scope drivers
   step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh
   step "tools   driver/tools/uboot-t6/console-check-selftest.sh" selftest_row driver/tools/uboot-t6/console-check-selftest.sh
@@ -4734,8 +4740,12 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
   step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
   step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  step "tools   tools/mali/sweep-shrink-selftest.py" selftest_row tools/mali/sweep-shrink-selftest.py
   scope vivante
+  step "tools   tools/vivante/gate_st_golden_tree_selftest.sh" selftest_row tools/vivante/gate_st_golden_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_hwdb_tree_selftest.sh" selftest_row tools/vivante/gate_st_hwdb_tree_selftest.sh
   step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
+  step "tools   tools/vivante/gate_st_table_tree_selftest.sh" selftest_row tools/vivante/gate_st_table_tree_selftest.sh
   step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
   step "tools   tools/vivante/mesa-etna-build_selftest.sh" selftest_row tools/vivante/mesa-etna-build_selftest.sh
   step "tools   tools/vivante/resolve-asm-check-selftest.sh" selftest_row tools/vivante/resolve-asm-check-selftest.sh
@@ -4751,10 +4761,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope of its own path (the tools scope where the path reaches every row),
   # so a self-test is in the gate from the commit that adds it. One that needs
   # an argument has a row of its own, which names it (host-replay above).
-  # The rows above name most tracked self-tests; this loop runs the rest: one
-  # added later, until it gets a named row of its own, and the three ST tree
-  # rows (tools/vivante/gate_st_*_tree_selftest.sh), which keep no named row
-  # (the ST row's comment above says why).
+  # The rows above name every self-test tracked on 2026-12-03, so the tool
+  # prints nothing on that tree: this loop runs a self-test added later until
+  # it gets a named row of its own.
   if selftests=$(python3 -I tools/check_selftests.py); then
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue
