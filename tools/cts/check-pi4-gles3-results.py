@@ -30,7 +30,14 @@ tools/cts/RESULTS.md that starts "**Pi 4, whole tree**", and checks:
      NoResult row counts equal b, c and e, all other statuses
      (QualityWarning, ResourceError, ...) together equal d, and the commit
      in its header line, when it has one, is the build commit;
-  5. the Pi 4 sentence of STATUS.md (from "Pi 4 は全ツリー") and the ROADMAP.md
+  5. the board note: an entry may carry a parenthesised note that names the
+     board it was measured on, e.g. "(measured on the reTerminal (CM4), same
+     BCM2711 / V3D 4.2)" or "（reTerminal (CM4) で測定）", before or after the
+     commit. The note (balanced brackets, ASCII or full-width, may nest) is
+     cut out before the commit and the counts are read, so it cannot be taken
+     for either; if one of the three entries names the reTerminal, all three
+     must;
+  6. the Pi 4 sentence of STATUS.md (from "Pi 4 は全ツリー") and the ROADMAP.md
      bullet "- Raspberry Pi 4: the whole tree" name the same commit and the
      same five numbers, and their "<N> rows" / "<N> images" obey rule 2.
 
@@ -116,6 +123,39 @@ def entry(text, mark, stop):
     return s[:i] if i > 0 else s
 
 
+BOARDS = {'reterminal': 'reTerminal (CM4)'}
+OPEN, CLOSE = '(（', ')）'
+
+
+def split_notes(text):
+    """(text without board notes, board or None): every balanced bracket
+    group that names a known board (and holds no backticked word, so no
+    commit) is cut out; a board named anywhere in the entry is its board."""
+    out, board, i = [], None, 0
+    board = next((b for b in BOARDS if b in text.lower()), None)
+    while i < len(text):
+        if text[i] in OPEN:
+            depth, j = 0, i
+            while j < len(text):
+                if text[j] in OPEN:
+                    depth += 1
+                elif text[j] in CLOSE:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            if j < len(text):
+                grp = text[i:j + 1]
+                hit = [b for b in BOARDS if b in grp.lower()]
+                if hit and '`' not in grp:
+                    out.append(' ')
+                    i = j + 1
+                    continue
+        out.append(text[i])
+        i += 1
+    return ''.join(out), board
+
+
 def counts(text, rx):
     m = rx.search(text)
     return [int(x.replace(',', '')) for x in m.groups()] if m else None
@@ -193,6 +233,16 @@ def check(results, status, roadmap, tree, mustpass, tsv=None, git_ref=None, root
         return ['ROADMAP.md has no bullet "%s"' % ROADMAP_MARK], True
     rows = len(load_tree_module().read_table(tree))
     total = len([l for l in mustpass.splitlines() if l.strip()])
+    block, b_res = split_notes(block)
+    st, b_st = split_notes(st)
+    rm, b_rm = split_notes(rm)
+    boards = {'RESULTS.md': b_res, 'STATUS.md': b_st, 'ROADMAP.md': b_rm}
+    want = b_res or b_st or b_rm
+    if want:
+        for what, b in boards.items():
+            if b != want:
+                P.append('%s Pi 4 entry names board %s, another entry names %s' % (
+                    what, BOARDS.get(b, 'none'), BOARDS[want]))
     sha = commit_of(block.split(MARK, 1)[1], True)
     if not sha:
         P.append('RESULTS.md Pi 4 paragraph names no build commit (a backticked hex sha)')
