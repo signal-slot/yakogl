@@ -2816,7 +2816,48 @@ impl<'s> Fs<'s> {
     /// `demote`'s `DISCARD.f32 0, 0 .eq`, forms no reference draws
     /// ([`MaliError::DiscardForm`]).
     fn discard(&mut self, c: Val, at: usize) -> Result<(), MaliError> {
+        /* a condition that is the constant `true` (an unconditional
+         * `discard;`, or `if (i > 0) discard;` in an unrolled loop's
+         * second pass, deqp_ctrlflow_disc_function_static_loop_always):
+         * `demote`, a [`Kind::Discard`] of the constant, which a mediump
+         * shader's selection makes `DISCARD.f32.eq 0x0, 0x0` ([`select`]).
+         * A highp shader's has no reference */
+        if c == Val::Const(0) && !self.prec.highp {
+            /* the constant `false` (the same loop's first pass): nothing */
+            return Ok(());
+        }
+        if c == Val::Const(u32::MAX) && !self.prec.highp {
+            if self.discards as usize >= MAX_DISCARDS {
+                return Err(MaliError::BlockTableFull);
+            }
+            let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
+            let id = self.nir.push_node(nd)?;
+            self.origin[id as usize] = at as u16;
+            self.discards += 1;
+            return Ok(());
+        }
         let Val::Lane(cn, _) = c else { return Err(MaliError::DiscardForm) };
+        /* a mediump shader's integer compare of an int uniform's word and
+         * a constant (`if (ui_one > 0) discard;`): its 32-bit mask, which
+         * no fusion takes: `ICMP_OR.s32.lt.m1 r0, 0x0, u2.w0, 0x0`, then
+         * `DISCARD.f32.ne r0^, 0x0` (`bi_lower_opt_instructions`;
+         * deqp_ctrlflow_disc_basic_uniform). [`select`] takes these
+         * operands alone */
+        let nd = self.nir.nodes[cn as usize];
+        if !self.prec.highp && matches!(nd.kind, Kind::Alu(Alu::Icmp(_))) && nd.bits == 32 && nd.width == 1 {
+            let operand = |v: Val| matches!(v, Val::Const(_)) || self.int_word(v);
+            if !operand(nd.src[0]) || !operand(nd.src[1]) || self.kept.is_some() {
+                return Err(MaliError::DiscardForm);
+            }
+            if self.discards as usize >= MAX_DISCARDS {
+                return Err(MaliError::BlockTableFull);
+            }
+            let nd = NirNode { kind: Kind::Discard, src: [c, Val::Undef, Val::Undef], bits: 32, width: 1 };
+            let id = self.nir.push_node(nd)?;
+            self.origin[id as usize] = at as u16;
+            self.discards += 1;
+            return Ok(());
+        }
         if !matches!(self.nir.nodes[cn as usize].kind, Kind::Alu(Alu::Fcmp(_))) {
             return Err(MaliError::DiscardForm);
         }
@@ -10106,9 +10147,15 @@ fn walk_nodes(
                     *o = Val::Lane(n, c as u8);
                 }
             }
-            /* a `discard` outside `if (c) discard;` (unconditional, or in a
-             * block with other statements): `demote`'s `DISCARD.f32 0, 0
-             * .eq`, which no reference draws */
+            /* a `discard` outside `if (c) discard;`: `demote`, which
+             * `bi_emit_intrinsic` makes `DISCARD.f32 0, 0 .eq`
+             * (bifrost_compile.c:1974-1977). As a statement of `main`
+             * itself (deqp_ctrlflow_disc_basic_always, after the colour's
+             * store); one in a block under a run-time `if` or in a kept
+             * loop has no reference */
+            ir::Op::Discard if top && lp.is_none() && f.kept.is_none() => {
+                f.discard(Val::Const(u32::MAX), id.0 as usize)?;
+            }
             ir::Op::Discard => return Err(MaliError::DiscardForm),
         }
         vals[id.0 as usize] = out;
@@ -16239,14 +16286,74 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * of one lane (a uniform's half, a constant, [`cmp_leaf`]), in
      * program order */
     let mut discards = [(0u32, Cmpf::Lt, [(0u8, Swz::H00); 2]); MAX_DISCARDS];
+    /* per discard, `demote`: no compare ([`Fs::discard`]'s constant) */
+    let mut demote = [false; MAX_DISCARDS];
+    /* per discard, its compare's first operand negated */
+    let mut neg_first = [false; MAX_DISCARDS];
+    /* per discard, the sources of its 32-bit integer compare */
+    let mut icmp = [None::<[Src; 2]>; MAX_DISCARDS];
     let mut nd = 0;
     for id in 0..f.nir.n {
         if f.nir.nodes[id].kind != Kind::Discard {
             continue;
         }
+        if f.nir.nodes[id].src[0] == Val::Const(u32::MAX) {
+            let zero = cmp_leaf(f, &mut pr, Val::Const(0), ubo)?;
+            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
+                (f.keys[f.origin[id] as usize], Cmpf::Eq, [zero, zero]);
+            demote[nd] = true;
+            nd += 1;
+            continue;
+        }
         let Val::Lane(cn, _) = f.nir.nodes[id].src[0] else { return Err(MaliError::DiscardForm) };
         let cmp = f.nir.nodes[cn as usize];
+        /* an integer compare of uniform words and constants
+         * ([`Fs::discard`]): its sources, read as they are */
+        if let (Kind::Alu(Alu::Icmp(cmpf)), 32) = (cmp.kind, cmp.bits) {
+            let mut s = [Src::NULL; 2];
+            for (x, &v) in s.iter_mut().zip(&cmp.src[..2]) {
+                *x = match v {
+                    Val::Const(k) => Src::of(Idx::Const(k)),
+                    Val::Lane(n, c) if f.int_word(v) => {
+                        let Kind::Uniform { dword, .. } = f.nir.nodes[n as usize].kind else {
+                            return Err(MaliError::Defect(Defect::IrIndex));
+                        };
+                        let w = ubo.word(dword + u16::from(c)).ok_or(MaliError::FsUniform)?;
+                        let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+                        Src::of(Idx::Ubo { base, comp: (w - base) as u8 })
+                    }
+                    _ => return Err(MaliError::DiscardForm),
+                };
+            }
+            let zero = cmp_leaf(f, &mut pr, Val::Const(0), ubo)?;
+            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
+                (f.keys[f.origin[id] as usize], cmpf, [zero, zero]);
+            *icmp.get_mut(nd).ok_or(MaliError::BlockTableFull)? = Some(s);
+            nd += 1;
+            continue;
+        }
         let Kind::Alu(Alu::Fcmp(cmpf)) = cmp.kind else { return Err(MaliError::DiscardForm) };
+        /* `0.0 < x + y` of the two lanes of one aligned pair of a load:
+         * `-x < y` (nir_opt_algebraic.py's `('flt', 0.0, ('fadd', a, b))`
+         * to `('flt', ('fneg', a), b)`), the pair's conversion read by its
+         * halves, the `fneg` a modifier (deqp_ctrlflow_disc_basic_dynamic:
+         * `V2F32_TO_V2F16 r0, r0^, r1^`, `DISCARD.f32.lt r0.neg.h0, r0.h1`) */
+        if let (Cmpf::Lt, Val::Const(0), Some((Alu::Fadd, [x, y, _]))) = (cmpf, cmp.src[0], f.alu_of(cmp.src[1])) {
+            let lane = |v: Val| match (f.alu_of(v), f.input_lane(v)) {
+                (None, Some((loc, c))) if (loc as usize) < MAX_VARYINGS => index(f, loc, c).ok(),
+                _ => None,
+            };
+            let (Some((k, c)), Some((j, d))) = (lane(x), lane(y)) else { return Err(MaliError::DiscardForm) };
+            if j != k || c % 2 != 0 || d != c + 1 {
+                return Err(MaliError::DiscardForm);
+            }
+            let leaf = pr.push(P::Leaf(Leaf::Half { k, h: c / 2, swz: Swz::H01 }), (f.key(cmp.src[1]), 0))?;
+            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
+                (f.keys[f.origin[id] as usize], cmpf, [(leaf, Swz::H00), (leaf, Swz::H11)]);
+            neg_first[nd] = true;
+            nd += 1;
+            continue;
+        }
         let a = cmp_leaf(f, &mut pr, cmp.src[0], ubo)?;
         let b = cmp_leaf(f, &mut pr, cmp.src[1], ubo)?;
         *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? = (f.keys[f.origin[id] as usize], cmpf, [a, b]);
@@ -16775,12 +16882,27 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             UBO => ubo_fetch(p, f, x as usize, &mut lv)?,
             /* `demote_if`: `DISCARD.b32` of the 16-bit mask's low half
              * (bifrost_compile.c:1979-1987), fused by opt.rs */
+            /* `demote`: `DISCARD.f32 0, 0 .eq` (bifrost_compile.c:1974-1977;
+             * deqp_ctrlflow_disc_basic_always) */
+            DISCARD if demote[x as usize] => {
+                let zero = Src::of(Idx::Const(0));
+                p.push(Ins::new(Op::DiscardF32 { cmpf: Cmpf::Eq }, &[], &[zero, zero]))?;
+            }
+            /* an integer compare's 32-bit mask, unfused: `DISCARD.f32.ne
+             * mask, 0` (opt.rs `lower_opt_instructions`) */
+            DISCARD if icmp[x as usize].is_some() => {
+                let (_, cmpf, _) = discards[x as usize];
+                let s = icmp[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let mask = row(p, &mut rows, Row { op: Alu::Icmp(cmpf), bits: 32, width: 1 }, &s)?;
+                p.push(Ins::new(Op::DiscardB32, &[], &[Src::ssa(mask)]))?;
+            }
             DISCARD => {
                 let (_, cmpf, ops) = discards[x as usize];
                 let mut s = [Src::NULL; 2];
                 for (y, (n, swz)) in s.iter_mut().zip(ops) {
                     *y = operand(&pr, n, &lv, &val)?.swz(swz);
                 }
+                s[0].neg ^= neg_first[x as usize];
                 let mask = row(p, &mut rows, Row { op: Alu::Fcmp(cmpf), bits: 16, width: 1 }, &s)?;
                 p.push(Ins::new(Op::DiscardB32, &[], &[Src::ssa(mask).swz(Swz::H00)]))?;
             }
@@ -19978,6 +20100,12 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 /* `demote_if`: `DISCARD.b32` of the compare's mask
                  * (bifrost_compile.c:1979-1987), fused by opt.rs */
                 if nd.kind == Kind::Discard {
+                    /* `demote` and an integer compare's discard are drawn
+                     * on the fp16 pairs' route alone ([`select`];
+                     * deqp_ctrlflow_disc_basic_{always,uniform}) */
+                    if !matches!(f.alu_of(nd.src[0]), Some((Alu::Fcmp(_), _))) {
+                        return Err(MaliError::DiscardForm);
+                    }
                     let s = src32(f, &lv, val, nd.src[0])?;
                     p.push(Ins::new(Op::DiscardB32, &[], &[s]))?;
                     continue;

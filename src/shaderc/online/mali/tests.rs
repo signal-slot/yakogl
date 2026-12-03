@@ -1322,12 +1322,13 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * gm2_texswz_3) */
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
         (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
-        /* the discard forms no reference draws: unconditional (here a
-         * mediump shader's, whose `if (a < b) discard;` is refused at its
-         * compare first); in a block with another statement; behind an
-         * integer compare; a side of nothing but a discard under another
-         * `if` (the GL front end folds the two conditions into one `iand`) */
-        (FS, "precision mediump float; void main(){ discard; }", MaliError::DiscardForm),
+        /* the discard forms no reference draws: a highp shader's
+         * unconditional one (a mediump shader's is lowered:
+         * deqp_ctrlflow_disc_basic_always); in a block with another
+         * statement; behind an integer compare of a computed value; a side
+         * of nothing but a discard under another `if` (the GL front end
+         * folds the two conditions into one `iand`) */
+        (FS, "precision highp float; void main(){ discard; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ vec4 c = v; if (v.x < 0.5) { c = v.yyyy; discard; } gl_FragColor = c; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ if (int(v.x) < 2) discard; gl_FragColor = v; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; uniform float u; void main(){ bool b = v.y < u; if (v.x < 0.5) { if (b) discard; } gl_FragColor = v; }", MaliError::DiscardForm),
