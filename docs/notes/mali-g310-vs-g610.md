@@ -660,6 +660,32 @@ differ, 0 skipped); `verdicts.txt` and `counts.tsv` are that rerun.
 Data: `tools/mali/g310_equiv4/verdicts.txt`, `counts.tsv` and `run.sh` (the
 rerun; needs `CONNECTED_DEPS_DIR`).
 
+## Fifth extension: fcf2c, fcr4, ar4dyn, fr6u, tc5, vlx, irx, vrinflow and intval uniapi
+
+Plan #387 items `g310-equiv-5a` and `g310-equiv-5`, tip `c2881b0d9`. Same
+method: `tools/mali/g310_check.sh` on Mesa 26.2.1's unmodified drm-shim, over
+explicit glob lists (not `--since`: references merged in parallel fall
+before the merge commit of the earlier run).
+
+| Run | Prefixes (`deqp_<prefix>_*`) | Compared | Equal | Differ | Skipped |
+| --- | --- | --- | --- | --- | --- |
+| `g310_equiv5a` | fcf2c, fcr4, ar4dyn, fr6u, tc5, vlx, irx | 71 | 71 | 0 | 0 |
+| `g310_equiv5` | vrinflow (10), intval_uniapi (6: the four new `texmixed`, `mixvec`, `mixm16`, `mixm16odd` and two older `bool_*`) | 14 | 14 | 0 | 2 |
+| **Total** | | **85** | **85** | **0** | **2** |
+
+`85 identical, 0 differ, 2 skipped`. The two skipped are
+`deqp_intval_uniapi_mixm16` and `_mixm16odd`: `g310_check.py` finds no option
+set that reproduces their G610 reference (`NO-OPTION-SET`), so they are not
+decided here. The 83 others are equal; no difference needs explaining. The
+`--struct-samplers` option set of `g310_check.py` is in the tree and was
+available to both runs. Covered: every Mali reference in
+`tools/mali/testdata` up to `c2881b0d9` that an earlier extension or these two
+runs name; not covered: later references, and the two skipped.
+
+Data: `tools/mali/g310_equiv5a/` and `tools/mali/g310_equiv5/` (`run.sh` and
+`verdicts.txt` each; needs `CONNECTED_DEPS_DIR`; `g310_equiv5` takes about 8
+minutes with the shim built).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
