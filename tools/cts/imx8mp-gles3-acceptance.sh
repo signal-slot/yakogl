@@ -49,7 +49,7 @@
 #       driver/src/pvr/generated, driver/src/fw/pvr_fw_blob.h. FAIL when any
 #       is touched, or when git cannot tell.
 #
-# One line per check on stdout, 'c<N> ok|FAIL <detail>', then a summary.
+# One line per check on stdout, 'c<N> ok|FAIL <detail>', then 'summary: <ok> ok, <FAIL> FAIL of 8'.
 # Exit 0 only when all pass, 1 otherwise, 2 on a usage error.
 # Self-test: tools/cts/imx8mp-gles3-acceptance-selftest.sh.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
@@ -104,17 +104,17 @@ done
 ROOT=$(cd "$ROOT" && pwd)
 CTS="$ROOT/tools/cts"
 LOG="$CTS/log"
-FAILS=0
+OKS=0
 TOTAL=0
 
-pres() { # pres <ok|FAIL> <detail>: the protected-path check, named p1
-	TOTAL=$((TOTAL + 1))
-	[ "$1" = ok ] || FAILS=$((FAILS + 1))
+PFAILS=0
+pres() { # pres <ok|FAIL> <detail>: the protected-path check p1, beside the eight c checks
+	[ "$1" = ok ] || PFAILS=$((PFAILS + 1))
 	printf 'p1 %s %s\n' "$1" "$2"
 }
 res() { # res <n> <ok|FAIL> <detail>
 	TOTAL=$((TOTAL + 1))
-	[ "$2" = ok ] || FAILS=$((FAILS + 1))
+	[ "$2" = ok ] && OKS=$((OKS + 1))
 	printf 'c%s %s %s\n' "$1" "$2" "$3"
 }
 tool() { # tool <script> args... : python3 -I of a tool under the root
@@ -321,5 +321,8 @@ else
 	pres ok "protected paths untouched since $SINCE"
 fi
 
-echo "summary: $((TOTAL - FAILS)) ok, $FAILS FAIL of $TOTAL"
-[ $FAILS -eq 0 ]
+# 'summary: <ok> ok, <FAIL> FAIL of 8': every c check that is not ok counts as
+# FAIL (a failed p1 adds one), so an unfinished campaign never prints 0 FAIL.
+FAILS=$((TOTAL - OKS + PFAILS))
+echo "summary: $OKS ok, $FAILS FAIL of 8"
+[ $FAILS -eq 0 ] && [ $OKS -eq 8 ]
