@@ -134,3 +134,62 @@ which win), and the board names are `reterminal` with the alias `cm4`.
   session, only if a check wants HDMI.
 - The firmware stage's time to the kernel: not visible from Linux; the console
   log of a first watchdog run shows it.
+
+## Runner procedure: findings of the read-only sessions
+
+2026-12-04. Plan #427 item `rt-note-run`, from the handoffs of `rt-console`,
+`rt-row-times` and `rt-images` as the plan reported them, and from the
+repository (`tools/board.sh pi4`, `tools/cts/pi4-gles3-tree.txt`,
+`docs/es3/board-recipe-pi4.md`). Anything the repository cannot show is marked
+**unconfirmed**. Measured on the reTerminal (CM4) where a device was involved.
+No address, port, UART path or credential is in this section.
+
+### Console route (`rt-console`)
+
+Linux writes to the mini UART and the farm's `reterminal-console` reads it: one
+wire for both (see "Console" above). The console is a farm serial server with
+one exclusive client, so `board.sh` cannot open it as a device. Two routes were
+found:
+
+1. **File route (the one to use).** `board.sh reterminal` reads
+   `BOARD_UART=file:<path>` (planned env `RETERMINAL_CONSOLE_LOG`; the file form
+   exists since ab961f4e). The agent fills the file: it loops `serial_read` /
+   `serial_expect` on `target:reterminal-console` with `since=<next_offset>`,
+   appends each chunk to the file and passes the returned `next_offset` into the
+   next call, until the run's end line (`END_RE`) or the bound. Linux login
+   text and the image's `verdict=` lines arrive through the same loop. The
+   file must be written while `board.sh` reads it: `rt-console-file` checks
+   that `board.sh` follows a growing file.
+2. **Device route.** `RETERMINAL_UART` as `PI4_UART` on pi4-elegance, for a
+   host that holds the serial adapter itself. The farm's console does not hand
+   the port over, so this route is not available to an agent session.
+   (**unconfirmed** beyond the resource description.)
+
+The tailnet name, port and adapter stay in the farm's environment.
+
+### Row times (`rt-row-times`)
+
+The Pi 4 dEQP-GLES3 tree has **151 rows** by the item's count (the planner's
+reading; `tools/cts/pi4-gles3-tree.txt` has 152 non-comment lines at this
+commit, so one of them is not a row or the file moved: recount before slicing
+sessions). The time of a row is the **watchdog window** the image runs under
+(`RUN_BOUND_DEFAULT=420` s plus the return to Linux, `RETURN_BOUND_DEFAULT=300`
+s), not the length of the tests inside it. Sessions of **16 rows fit two
+hours**: 16 rows x about 7 min is about 112 min; that is the rows' slicing of
+`rt-g3-a` .. `rt-g3-j` (0-15, 16-31, ..., 144 to the last row). The exact
+per-row seconds of past sessions are **unconfirmed** here (the handoff's
+table is not in the repository).
+
+### Images (`rt-images`)
+
+- The deqp stage-1 work directory is `$CONNECTED_DEPS_DIR/deqp-stage1-rpi_4b-gles3`
+  (the variable, not a machine path; the machine's cache holds it between
+  tasks). The images of the tree are built there from current origin/main.
+- The probe images (watchdog, `v3d_clear`, triangle, `gl_test`) and the deqp
+  tree images fit the pi4 window `YAKO_ADDR=0x200000` .. `LOAD_END=0x10200000`
+  (256 MiB). `board.sh` refuses an image that does not (`nb_check_image
+  "$img" "$LOAD_END"`), so a row that does not fit stops before the board is
+  touched. The per-image byte sizes are **unconfirmed** here; the load check
+  is the authority.
+- The CM4 has 4 GB of RAM and the window lies inside System RAM: no change to
+  the window (see the facts table).

@@ -373,6 +373,15 @@
 #                    that is back into not_back; wait_bound in meta.txt
 #                    carries the extended value, hold_s the hold. The verdict
 #                    line is the same.
+#   MP2_LIVE         opt-in, unset = output unchanged: 1 prints the record
+#                    directory and the live console file when the run starts
+#                    (not only at its end), for an observer that tails it:
+#                    console.ts with a serial bridge (rows "<epoch s> <line>",
+#                    written per line, whole, no size limit; console.txt is
+#                    derived from it when the run ends), console.txt with a
+#                    serial device (rows "HH:MM:SS <line>"). A long run
+#                    (glmark2, 33 scenes, about 7 min, image lifetime 900 s)
+#                    needs RUN_BOUND=960; HOLD_MAX follows from the bounds
 #   BOARD_END_RE     extended regex of the image's end line (the layer's)
 #   MP2_KNOWN_HOSTS  a known_hosts file of its own for the board's host key
 #                    (read only; default ssh's own files, read only too)
@@ -1811,6 +1820,10 @@ cmd_run() {
     meta footprint "${footprint:-none}"; meta image_zephyr "$IMG_ZEPHYR"
     meta started "$(date '+%F %T')"
     [ "$EXPECT_WDOG" = 1 ] && meta expect_wdog 1
+    if [ "${MP2_LIVE:-}" = 1 ]; then
+        note "live: record $RD"
+        note "live: console $RD/console.ts (epoch-stamped rows, flushed per line; a serial device: console.txt, HH:MM:SS)"
+    fi
     note "$NAME: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown) boot $BOOT image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
     [ "$BLIND" = 1 ] || console_check
     take_lock

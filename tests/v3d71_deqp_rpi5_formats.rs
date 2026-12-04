@@ -10,7 +10,7 @@
 //! std only; the sources are read with `include_str!`.
 //!
 //! ```text
-//! cargo test --test v3d71_deqp_rpi5_formats
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_deqp_rpi5_formats
 //! ```
 
 const BOARD71: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d71_board.c");

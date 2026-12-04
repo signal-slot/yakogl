@@ -39,17 +39,32 @@ const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a 
 const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
-const LOWERED: &[&str] =
-    &["arr_mat_array", "arr_struct_array", "fs_bool_uniform", "fs_int_uniform", "fs_mat_uniform", "vs_mat_uniform"];
+/// `vs_mediump_array` since plan #387 mali-train-5d, step F2C-1 (the select
+/// chain over a `vec4` array's elements with the varying kept, nir_fs.rs
+/// `Fs::chain_fold`). `arr_bool_array` and `arr_int_array` since plan #402
+/// lower-fsunif5 (the 32-bit masks' chain times the kept varying paired
+/// as `Fs::mix_product`'s, the narrowed lane's `MUX.v2i16`).
+const LOWERED: &[&str] = &[
+    "arr_bool_array",
+    "arr_int_array",
+    "arr_mat_array",
+    "arr_struct_array",
+    "fs_bool_uniform",
+    "fs_int_uniform",
+    "fs_mat_uniform",
+    "vs_mat_uniform",
+    "vs_mediump_array",
+];
 
 /// The references that compile with other words than Mesa's (plan #402
 /// item lower-fsunif-rest, the colour of a 32-bit boolean's float times a
 /// varying's lane): Mesa narrows the varying first (`FADD.f32 r0.h0`) and
 /// selects with `MUX.v2i16 r0, 0x0, r0^.h00, mask.h00` where ours is a
 /// 32-bit `CSEL.u32` then `FADD.f32 .h0`; `arr_int_array` also orders its
-/// `ICMP_OR`/`ICMP_AND` pair differently, `vs_struct_uniform`'s fragment
-/// program is a word longer.
-const DIFFERS: &[&str] = &["arr_bool_array", "arr_int_array", "vs_bool_uniform", "vs_struct_uniform"];
+/// `ICMP_OR`/`ICMP_AND` pair differently (`arr_bool_array` and
+/// `arr_int_array` byte-equal since lower-fsunif5), `vs_struct_uniform`'s
+/// fragment program is a word longer.
+const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
 
 /// The references that compile with other words than Mesa's since plan
 /// #377 lower-dynwrite (a select with one undef arm folded to its other
@@ -63,7 +78,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
      * at its struct-member guard (mod.rs `reads_member_words_apart`) */
     ("fs_struct_uniform", FS_OTHER),
-    ("vs_mediump_array", LANE),
     ("vs_mediump_struct", LANE),
 ];
 
@@ -160,6 +174,30 @@ fn fs_int_uniform() {
     mali_ref::assert_matches("deqp_unif2_fs_int_uniform");
 }
 
+/// `uniform mediump vec4 u_var[3]` compared element after element in both
+/// stages: the fragment shader's select chain is one compare of one `fmax`
+/// tree, `fmax(fmax(e2, e1), e0)`, and one `MUX.v2i16` of the varying's
+/// lane (plan #387 mali-train-5d, step F2C-1; nir_fs.rs `Fs::chain_fold`).
+#[test]
+fn vs_mediump_array() {
+    mali_ref::assert_matches("deqp_unif2_vs_mediump_array");
+}
+
+/// `uniform bool u_var[3]` and `uniform mediump int u_var[3]` compared in
+/// both stages: the fragment shader's 32-bit masks paired as
+/// `Fs::mix_product`'s, then `MUX.v2i16` of the narrowed varying (plan #402
+/// lower-fsunif5).
+#[test]
+fn arr_bool_array() {
+    mali_ref::assert_matches("deqp_unif2_arr_bool_array");
+}
+
+/// The `int` array of [`arr_bool_array`].
+#[test]
+fn arr_int_array() {
+    mali_ref::assert_matches("deqp_unif2_arr_int_array");
+}
+
 /// An ignored test per reference that compiles with other words than Mesa's.
 macro_rules! differs {
     ($($name:ident),* $(,)?) => {$(
@@ -171,7 +209,7 @@ macro_rules! differs {
     )*};
 }
 
-differs!(arr_bool_array, arr_int_array, vs_bool_uniform, vs_struct_uniform);
+differs!(vs_bool_uniform, vs_struct_uniform);
 differs!(vs_int_uniform);
 
 /// An ignored test per refused reference: the byte-compare the lowering enables.
@@ -185,4 +223,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(fs_other, fs_struct_uniform, vs_mediump_array, vs_mediump_struct);
+refused!(fs_other, fs_struct_uniform, vs_mediump_struct);
