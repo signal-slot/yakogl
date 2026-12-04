@@ -4675,6 +4675,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/am62p-gltest-es3-verdicts-selftest.sh" selftest_row tools/cts/am62p-gltest-es3-verdicts-selftest.sh
   step "tools   tools/cts/am62p-notpass-causes-selftest.sh" selftest_row tools/cts/am62p-notpass-causes-selftest.sh
   step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
+  step "tools   tools/cts/board-stage-dated-selftest.sh" selftest_row tools/cts/board-stage-dated-selftest.sh
   step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
   step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
   step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
