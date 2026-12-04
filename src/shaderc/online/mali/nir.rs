@@ -1673,8 +1673,13 @@ impl<'s> Nir<'s> {
     /// is a `CSEL` (pan_shc-out/s5_peep_big.json), and so is one of one
     /// operation over uniforms read in its side (s5_peep_small's sibling
     /// in pan_shc-out, the first `if` of s5_if_nested).
-    fn allowed(&self, b: u8, uniforms: bool) -> Option<u32> {
+    fn allowed(&self, b: u8, uniforms: bool, groups: Option<(&[u16], &[u8])>) -> Option<u32> {
         let mut count = 0u32;
+        /* [`Nir::peephole_select`]'s `groups`: the counted operations'
+         * (group, pass, operation) keys seen so far in the block, each
+         * with its lanes counted */
+        let mut seen = [((u16::MAX, 0u8, Kind::Phi), 0u8); 64];
+        let mut nseen = 0usize;
         for k in 0..self.len {
             let id = self.order[k];
             if self.block[id as usize] != b {
@@ -1684,6 +1689,18 @@ impl<'s> Nir<'s> {
             match nd.kind {
                 Kind::Alu(op) => {
                     for s in nd.src.iter().take(op.arity()) {
+                        /* a word of an fp16 uniform's two lanes (the vertex
+                         * walk's `vs_pair16`; [`super::nir::VsLadder`]):
+                         * the load it is, as a lane's */
+                        if let Val::Pair(u, _) = *s {
+                            if !uniforms
+                                && matches!(self.nodes[u as usize].kind, Kind::Uniform { .. })
+                                && !self.load_read_above(u, b)
+                            {
+                                return None;
+                            }
+                            continue;
+                        }
                         let Val::Lane(u, c) = *s else { continue };
                         let (ub, uk) = (self.block[u as usize], self.nodes[u as usize].kind);
                         if uk == Kind::Tex && ub == b {
@@ -1702,7 +1719,28 @@ impl<'s> Nir<'s> {
                         Alu::Fmul => self.only_used_by_fadd_or_ffma(id),
                         _ => false,
                     };
-                    if !free {
+                    /* a vector operation counts once a pair of fp16 lanes
+                     * (`groups`): a pair is one vec2 instruction, whether
+                     * one node of two lanes or two of one (the fragment
+                     * walk's lanes; the vertex walk's `vec3` is a pair
+                     * node and a lane node) */
+                    let key = groups.and_then(|(o, p)| Some((*o.get(id as usize)?, *p.get(id as usize)?, nd.kind)));
+                    let at = key.and_then(|k| seen[..nseen].iter().position(|s| s.0 == k));
+                    let lanes = nd.width.max(1);
+                    let paired = match (at, key) {
+                        (Some(i), _) => {
+                            let before = seen[i].1;
+                            seen[i].1 += lanes;
+                            seen[i].1.div_ceil(2) == before.div_ceil(2)
+                        }
+                        (None, Some(k)) if nseen < seen.len() => {
+                            seen[nseen] = (k, lanes);
+                            nseen += 1;
+                            false
+                        }
+                        _ => false,
+                    };
+                    if !free && !paired {
                         count += 1;
                     }
                 }
@@ -1798,7 +1836,13 @@ impl<'s> Nir<'s> {
     /// its call ([`Nir::inverted_guards`]): each one's `inot` stands in the
     /// block before it, one more counted operation of the side that holds
     /// it (:286-306, an `inot` is no move).
-    pub fn peephole_select(&mut self, limit: u32, uniforms: bool, inots: &[bool; MAX_IFS]) {
+    pub fn peephole_select(
+        &mut self,
+        limit: u32,
+        uniforms: bool,
+        inots: &[bool; MAX_IFS],
+        groups: Option<(&[u16], &[u8])>,
+    ) {
         let mut progress = true;
         while progress {
             progress = false;
@@ -1807,7 +1851,8 @@ impl<'s> Nir<'s> {
                 if !r.live || r.then_first != r.then_last || r.else_first != r.else_last || r.brk.is_some() {
                     continue;
                 }
-                let (Some(a), Some(b)) = (self.allowed(r.then_first, uniforms), self.allowed(r.else_first, uniforms))
+                let (Some(a), Some(b)) =
+                    (self.allowed(r.then_first, uniforms, groups), self.allowed(r.else_first, uniforms, groups))
                 else {
                     continue;
                 };
@@ -2144,7 +2189,11 @@ impl<'s> Nir<'s> {
     /// uniarray_vs.expect.json and unitype_116v.expect.json load
     /// `.src_flat32`).
     fn convergent(&self, n: u16) -> bool {
-        !self.reads(n, |k| matches!(k, Kind::Input { .. } | Kind::Preload { .. } | Kind::Phi))
+        /* a [`VsLadder`]'s join is as convergent as its sources: its `if`
+         * tests a compare of a uniform */
+        !self.reads_node(n, |x, k| {
+            matches!(k, Kind::Input { .. } | Kind::Preload { .. }) || (k == Kind::Phi && !ladder_join(self, x))
+        })
     }
 
     /// Node `n` is, or reads through its sources, a node of a kind `f`
@@ -3804,15 +3853,23 @@ fn vs_identity16(op: Alu, x: &[[Val; 4]], width: usize) -> Option<usize> {
 }
 
 /// Node `n` is the `f2f32` of a [`uniform_sum16`] that reads an fp16 array
+/// element at a run-time index, or that is a [`VsLadder`]'s join
 /// element at a run-time index ([`uniform_idx16`]): a varying lane of
 /// uniforms alone, convergent, which Mesa's link makes flat.
 fn widened_sum16(vs: &Nir<'_>, n: u16) -> bool {
     match vs.nodes[n as usize] {
         NirNode { kind: Kind::Alu(Alu::F2f32), src: [Val::Lane(x, _), ..], .. } => {
-            uniform_sum16(vs, x) && vs.reads_indexed(x) && !vs.reads_attribute(x)
+            uniform_sum16(vs, x) && (vs.reads_indexed(x) || ladder_join(vs, x)) && !vs.reads_attribute(x)
         }
         _ => false,
     }
+}
+
+/// Node `n` is a phi in the join of a [`VsLadder`]'s `if` (a region with
+/// no `break`; a kept loop's are a header's or have one).
+fn ladder_join(vs: &Nir<'_>, n: u16) -> bool {
+    vs.nodes[n as usize].kind == Kind::Phi
+        && vs.ifs[..vs.nifs].iter().any(|r| r.live && r.brk.is_none() && r.after == vs.block[n as usize])
 }
 
 /// Node `n` is fp16 arithmetic of fp16 uniform loads alone (a mediump
@@ -3838,6 +3895,9 @@ fn uniform_sum16(vs: &Nir<'_>, n: u16) -> bool {
          * (deqp_uniarray_dyn_vec*_vs's `res += u_arr[ui_one]`,
          * [`uniform_idx16`]) */
         Kind::Uniform { .. } | Kind::UniformIdx { .. } => true,
+        /* a [`VsLadder`]'s join of such sums (the phi of an `if` with no
+         * `break`, on a compare of a uniform: convergent) */
+        Kind::Phi if ladder_join(vs, n) => nd.src[..2].iter().all(of),
         Kind::Alu(op @ (Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg | Alu::Vec2)) => {
             nd.src[..op.arity()].iter().all(of) && nd.src[..op.arity()].iter().any(|v| !matches!(v, Val::Const(_)))
         }
@@ -8240,6 +8300,216 @@ enum VsLoop {
     Kept,
 }
 
+/// The passes of a guarded unroll the vertex walk is in: a mediump loop
+/// that reads a uniform array by its counter under a run-time bound
+/// (nir_fs.rs `uniform_read_trips`; `for (int i = 0; i < ui_four; i++) res
+/// += u_arr[i];` of `shaders.indexing.uniform_array.*_dynamic_loop_read_vertex`).
+/// `find_array_access_via_induction` takes the array's length as the trip
+/// guess (nir_loop_analyze.c:400-427), so `partial_unroll` makes that many
+/// passes and one past the end, each behind an `if` on its test of the
+/// bound (`complex_unroll`, nir_opt_loop_unroll.c:338), each `if` nested in
+/// the one before; nothing of the loop is left after the last. The pass
+/// past the end reads past the array, Mesa's undefined read, so the lanes
+/// it stores are the fp16 NaN (nir_fs.rs `past_end_lanes`). The front end's
+/// `nir_opt_peephole_select` then flattens the inner `if`s
+/// ([`vs_ladder_flatten`]); the outer ones stay branches, their phis
+/// paired as fp16 `vec2`s (deqp_res_runtime_index_vec2_dyn_vs).
+pub(super) struct VsLadder<'s> {
+    /// The array's length: the passes it guards, the one past the end
+    /// last.
+    trips: u32,
+    /// The head tests walked so far.
+    pass: u32,
+    /// Each open `if`: its condition, the block before it and its then
+    /// side's first block; its locals at entry are row `i` of `rows`.
+    frames: [(Val, u8, u8); super::nir_fs::MAX_UNROLL_ITERATIONS + 1],
+    nframes: usize,
+    rows: &'s mut [[Val; 4]],
+    nl: usize,
+    /// The IR instruction being walked, and the first node it may have
+    /// made ([`vs_ladder_flatten`]'s groups).
+    last: Option<u16>,
+    marked: usize,
+}
+
+/// Every float local the body `nodes` of a [`VsLadder`] loop stores is
+/// mediump: Mesa carries it at fp16 (the references' `FADD.v2f16`); a
+/// highp one has no reference.
+fn vs_ladder_medium(m: &Module<'_>, nodes: &[IrNode]) -> bool {
+    nodes.iter().all(|n| match *n {
+        IrNode::Instr(id) => match m.instr(id) {
+            Some(&IrOp::StoreLocal { local, .. }) => {
+                m.locals.get(local.0 as usize).is_none_or(|d| d.ty.scalar != ir::ScalarType::F32)
+                    || m.local_prec_of(local) == Prec::Medium
+            }
+            _ => true,
+        },
+        _ => true,
+    })
+}
+
+/// The uniform array the body `nodes` of a [`VsLadder`] loop reads is
+/// read one component at a time (a `float` array).
+fn vs_ladder_scalar(m: &Module<'_>, nodes: &[IrNode]) -> bool {
+    nodes
+        .iter()
+        .any(|n| matches!(*n, IrNode::Instr(id) if matches!(m.instr(id), Some(IrOp::LoadUniformIdx { comps: 1, .. }))))
+}
+
+/// The end of a [`VsLadder`]: each open `if` closes, the innermost first.
+/// The float lanes the pass past the array's end stored are the fp16 NaN
+/// ([`super::select::PAST_END_NAN`]); the then side ends where the walk
+/// is, an empty else side and the join follow, and each local lane the
+/// `if` changed gets a phi of its then and else values there (`group_of`
+/// and `pass_of`: the phi's own group). The phis of an aligned pair of
+/// fp16 lanes are one `vec2` phi ([`vs_ladder_phi`]).
+fn vs_ladder_close(
+    m: &Module<'_>,
+    vs: &mut Nir<'_>,
+    ld: &mut VsLadder<'_>,
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    group_of: &mut [u16],
+    pass_of: &mut [u8],
+) -> Result<(), MaliError> {
+    let nl = ld.nl;
+    while let Some(i) = ld.nframes.checked_sub(1) {
+        ld.nframes = i;
+        let (cond, before, then_first) = ld.frames[i];
+        let entry = &ld.rows[i * nl..(i + 1) * nl];
+        if i as u32 == ld.trips {
+            for (l, lanes) in locals.iter_mut().enumerate().take(nl) {
+                if m.locals.get(l).is_none_or(|d| d.ty.scalar != ir::ScalarType::F32) {
+                    continue;
+                }
+                for (c, v) in lanes.iter_mut().enumerate() {
+                    if *v != entry[l][c] {
+                        *v = Val::Const(super::select::PAST_END_NAN);
+                    }
+                }
+            }
+        }
+        let then_last = vs.cur;
+        let else_first = vs.new_block(before)?;
+        let after = vs.new_block(before)?;
+        vs.cur = after;
+        let first = vs.n;
+        for l in 0..nl {
+            let mut c = 0;
+            while c < 4 {
+                let (t, e) = (locals[l][c], entry[l][c]);
+                if t == e {
+                    c += 1;
+                    continue;
+                }
+                let pair = c % 2 == 0 && c + 1 < 4 && locals[l][c + 1] != entry[l][c + 1];
+                let made = if pair { vs_ladder_phi(vs, [t, locals[l][c + 1]], [e, entry[l][c + 1]])? } else { None };
+                match made {
+                    Some(id) => {
+                        locals[l][c] = Val::Lane(id, 0);
+                        locals[l][c + 1] = Val::Lane(id, 1);
+                        c += 2;
+                    }
+                    None => {
+                        let bits = [t, e].iter().find_map(|v| match *v {
+                            Val::Lane(n, _) => Some(vs.nodes[n as usize]),
+                            _ => None,
+                        });
+                        /* one lane of a pair's node: a phi of one lane
+                         * reads its register whole, no reference */
+                        let (bits, wide) = bits.map_or((32, false), |nd| (nd.bits, nd.width == 2));
+                        if bits == 16 && wide {
+                            return Err(MaliError::LoopVertex);
+                        }
+                        let src = [vs_ladder_const(t, bits)?, vs_ladder_const(e, bits)?, Val::Undef];
+                        let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits, width: 1 })?;
+                        locals[l][c] = Val::Lane(id, 0);
+                        c += 1;
+                    }
+                }
+            }
+        }
+        for n in first..vs.n {
+            group_of[n] = 0xF000 | i as u16;
+            pass_of[n] = i as u8;
+        }
+        let seq = vs.nseq;
+        vs.nseq += 1;
+        if vs.nifs == MAX_IFS {
+            return Err(MaliError::LoopVertex);
+        }
+        vs.ifs[vs.nifs] = IfRegion {
+            cond,
+            before,
+            then_first,
+            then_last,
+            else_first,
+            else_last: else_first,
+            after,
+            live: true,
+            guard: false,
+            brk: None,
+            seq,
+            single: false,
+            inot: false,
+        };
+        vs.nifs += 1;
+    }
+    Ok(())
+}
+
+/// A walk constant as a phi of `bits` takes it: an fp16 phi's constant is
+/// its half (the NaN of the pass past the end, `0x7E00`).
+fn vs_ladder_const(v: Val, bits: u8) -> Result<Val, MaliError> {
+    match v {
+        Val::Const(c) if bits == 16 => {
+            select::f16_exact(c).map(|h| Val::Const(u32::from(h))).ok_or(MaliError::Fp16Inexact)
+        }
+        v => Ok(v),
+    }
+}
+
+/// The `vec2` phi of two fp16 lanes whose then values `t` and else values
+/// `e` are each the low and high half of one value (a two-lane node, an
+/// fp16 uniform's word) or two constants, or None.
+fn vs_ladder_phi(vs: &mut Nir<'_>, t: [Val; 2], e: [Val; 2]) -> Result<Option<u16>, MaliError> {
+    let word = |vs: &Nir<'_>, v: [Val; 2]| -> Result<Option<Val>, MaliError> {
+        Ok(match v {
+            [Val::Const(a), Val::Const(b)] => {
+                let h = |c| select::f16_exact(c).map(u32::from).ok_or(MaliError::Fp16Inexact);
+                Some(Val::Const(h(a)? | h(b)? << 16))
+            }
+            /* a two-lane node's lanes, or an fp16 uniform's two lanes of
+             * one word (an array element's first two) */
+            [Val::Lane(n, c), Val::Lane(m, d)] if n == m && c % 2 == 0 && d == c + 1 => match vs.nodes[n as usize] {
+                NirNode { kind: Kind::Alu(_) | Kind::Phi, bits: 16, width: 2, .. } if c == 0 => Some(Val::Lane(n, 0)),
+                NirNode { kind: Kind::Uniform { .. }, bits: 16, .. } => Some(Val::Lane(n, c)),
+                _ => None,
+            },
+            _ => None,
+        })
+    };
+    let (Some(a), Some(b)) = (word(vs, t)?, word(vs, e)?) else { return Ok(None) };
+    Ok(Some(vs.push_node(NirNode { kind: Kind::Phi, src: [a, b, Val::Undef], bits: 16, width: 2 })?))
+}
+
+/// The GL front end's `nir_opt_peephole_select` over a [`VsLadder`]'s
+/// `if`s (gl_nir_linker.c:94-99, [`PEEPHOLE_LIMIT_GL`], uniform reads
+/// allowed), counting a vector operation once a pair of fp16 lanes
+/// (`group_of` and `pass_of`, as the fragment walk's `uni_vec16`), then
+/// bifrost's, which takes no uniform read. Measured: the vec2 ladder of
+/// deqp_res_runtime_index_vec2_dyn_vs flattens its last two passes and
+/// the one past the end; the first two keep their branches. A `float`
+/// array's ladder (`scalar`) takes no uniform read in the front end's call
+/// either, as the fragment walk's `uni_read16`: only the pass past the end
+/// flattens, in bifrost's (deqp_res_runtime_index_float_loopdyn_vs).
+fn vs_ladder_flatten(vs: &mut Nir<'_>, group_of: &[u16], pass_of: &[u8], scalar: bool) {
+    /* the walk's dead nodes (each fp16 element's `f2f32`) are gone by
+     * then (`nir_opt_dce` in the same loop, gl_nir_linker.c:81) */
+    dce(vs, None);
+    vs.peephole_select(PEEPHOLE_LIMIT_GL, !scalar, &[false; MAX_IFS], Some((group_of, pass_of)));
+    vs.peephole_select(PEEPHOLE_LIMIT, false, &[false; MAX_IFS], None);
+}
+
 /// The halves `v0` and `v1` as the pair a kept loop's phi takes from the
 /// latch ([`vs_kept_end`]): the two-lane node they are, else their `vec2`
 /// put at `at` in the order (the place after the body's last store to
@@ -9421,6 +9691,15 @@ fn walk<'s>(
     let mut kj: Option<Kj> = None;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
     let mut mask_chains = [MaskChain::NONE; MAX_MASK_CHAINS];
+    /* a guarded unroll ([`VsLadder`]), and each node's IR instruction and
+     * pass in it (the front end's count of vector operations,
+     * [`vs_ladder_flatten`]) */
+    let mut ladder: Option<VsLadder<'_>> = None;
+    let mut laddered = false;
+    /* the array a ladder reads is of `float`s ([`vs_ladder_flatten`]) */
+    let mut ladder_scalar = false;
+    let group_of = scratch.alloc_filled(MAX_NODES, u16::MAX).map_err(|_| MaliError::OutOfScratch)?;
+    let pass_of = scratch.alloc_filled(MAX_NODES, 0u8).map_err(|_| MaliError::OutOfScratch)?;
     let steps = vs_steps(m, scratch)?;
     vs_ir_dead(m, steps, scratch, vs.ir_dead)?;
     let exact_values = invariant_values(m, scratch)?;
@@ -9430,6 +9709,18 @@ fn walk<'s>(
     while k < steps.len() {
         let step = steps[k];
         k += 1;
+        if let Some(ld) = ladder.as_mut() {
+            if let Some(id) = ld.last.take() {
+                for n in ld.marked..vs.n {
+                    group_of[n] = id;
+                    pass_of[n] = ld.pass as u8;
+                }
+            }
+            ld.marked = vs.n;
+            if let Step::Instr(id) = step {
+                ld.last = Some(id.0 as u16);
+            }
+        }
         let id = match step {
             Step::Instr(id) => {
                 vs.exact_build = exact_values.get(id.0 as usize).copied().unwrap_or(false);
@@ -9455,6 +9746,37 @@ fn walk<'s>(
                 }) else {
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
+                /* a mediump loop reading a uniform array by its counter
+                 * under a run-time bound: unrolled behind its guards
+                 * ([`VsLadder`]) */
+                if let (VsLoop::None, None, false, Some(trips)) = (
+                    lp,
+                    kept_loop.as_ref(),
+                    super::nir_fs::ir_folds(m, head.val, w.locals, 0),
+                    super::nir_fs::uniform_read_trips(m, m.nodes_of(body)),
+                ) {
+                    if !vs_ladder_medium(m, m.nodes_of(body)) {
+                        return Err(MaliError::LoopVertex);
+                    }
+                    let nl = m.locals.len().max(1);
+                    let rows = scratch
+                        .alloc_filled((trips as usize + 1) * nl, [Val::Undef; 4])
+                        .map_err(|_| MaliError::OutOfScratch)?;
+                    ladder = Some(VsLadder {
+                        trips,
+                        pass: 0,
+                        frames: [(Val::Undef, 0, 0); super::nir_fs::MAX_UNROLL_ITERATIONS + 1],
+                        nframes: 0,
+                        rows,
+                        nl,
+                        last: None,
+                        marked: vs.n,
+                    });
+                    laddered = true;
+                    ladder_scalar = vs_ladder_scalar(m, m.nodes_of(body));
+                    lp = VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess: None };
+                    continue;
+                }
                 let guess = super::nir_fs::guessed_trips(m, m.nodes_of(body));
                 let mut counted = super::nir_fs::ir_folds(m, head.val, w.locals, 0) || guess.is_some();
                 let mut past_limit = false;
@@ -9523,6 +9845,31 @@ fn walk<'s>(
                     if let Val::Const(i) = lane(w, a, 0) {
                         c = Val::Const(if (i as i32) < trips as i32 { u32::MAX } else { 0 });
                     }
+                }
+                if let (Some(ld), VsLoop::Unroll { end, .. }) = (ladder.as_mut(), lp) {
+                    let p = ld.pass;
+                    ld.pass += 1;
+                    /* past the pass after the array's end: the `if`s
+                     * close, innermost first, and the loop is left */
+                    if p > ld.trips {
+                        vs_ladder_close(m, &mut vs, ld, w.locals, group_of, pass_of)?;
+                        ladder = None;
+                        lp = VsLoop::None;
+                        k = end + 1;
+                        continue;
+                    }
+                    if !vs_is_icmp32(&vs, c) || ld.nframes == ld.frames.len() {
+                        return Err(MaliError::LoopVertex);
+                    }
+                    let nl = ld.nl;
+                    let i = ld.nframes;
+                    ld.rows[i * nl..(i + 1) * nl].copy_from_slice(&w.locals[..nl]);
+                    let before = vs.cur;
+                    let then_first = vs.new_block(before)?;
+                    vs.cur = then_first;
+                    ld.frames[i] = (c, before, then_first);
+                    ld.nframes += 1;
+                    continue;
                 }
                 match (lp, kept_loop.as_mut()) {
                     /* the counter's test, folded: past the last pass the
@@ -11829,6 +12176,9 @@ fn walk<'s>(
         }
         vs.mark_exact(&roots[..nroots]);
     }
+    if laddered {
+        vs_ladder_flatten(&mut vs, group_of, pass_of, ladder_scalar);
+    }
     fuse(&mut vs);
     late_rules(&mut vs);
     dce(&mut vs, None);
@@ -12576,6 +12926,34 @@ pub fn dce(vs: &mut Nir<'_>, only: Option<u8>) {
 /// varying program, where the loop feeds only the position). A variant
 /// that needs one loop and not another has no reference.
 pub fn variant_dce(vs: &mut Nir<'_>, out: u8) -> Result<bool, MaliError> {
+    /* a [`VsLadder`]'s kept `if`s: the variant keeps them when it needs a
+     * node of theirs (a side's or a join's phi); else it is one block, the
+     * `if`s dead (`nir_opt_dead_cf`; the position program of
+     * deqp_res_runtime_index_vec2_dyn_vs) */
+    if vs.nloops == 0 && vs.live_ifs().next().is_some() {
+        let saved = vs.ifs;
+        for r in vs.ifs[..vs.nifs].iter_mut() {
+            r.live = false;
+        }
+        dce(vs, Some(out));
+        vs.ifs = saved;
+        let needed = vs.live_ifs().any(|r| {
+            vs.order[..vs.len].iter().any(|&id| {
+                let b = vs.block[id as usize];
+                vs.live[id as usize] && (vs.inside(r, b) || (b == r.after && vs.nodes[id as usize].kind == Kind::Phi))
+            })
+        });
+        if !needed {
+            for r in vs.ifs[..vs.nifs].iter_mut() {
+                r.live = false;
+            }
+            dce(vs, Some(out));
+            vs.ifs = saved;
+            return Ok(false);
+        }
+        dce(vs, Some(out));
+        return Ok(true);
+    }
     if vs.nloops == 0 {
         dce(vs, Some(out));
         return Ok(false);

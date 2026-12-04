@@ -41,8 +41,6 @@ const LOOP_VERTEX: &str = "a loop in a vertex shader";
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 /// A gl_FragColor lane that is not the varying's own or a constant.
 const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-/// A uniform read at a run-time index of another form.
-const UNIFORM_INDEXED: &str = "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,";
 /// Control flow.
 const CTRL: &str = "control flow (if, a loop, a return before the end)";
 /// A loop past Mesa's unroll limits.
@@ -63,7 +61,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_struct_nested_loop_assign", CTRL),
     ("fs_struct_uni_nested_array", LOOP_MEDIUMP),
     ("fs_tmp_float_cd", LOOP_MEDIUMP),
-    ("fs_uni_vec3", UNIFORM_INDEXED),
     ("fs_var_float_sd", ARITH),
     ("fs_var_vec3_sd", ARITH),
     ("fs_vec2_dl_static", UNROLL),
@@ -82,7 +79,11 @@ const REFUSALS: &[(&str, &str)] = &[
 /// operands in the other order until the pair's `fmul(#a, fmul(b, #c))` was
 /// reassociated as nir_opt_algebraic.py:2406 does, the folded constant
 /// first (nir_fs.rs `walk_nodes`; plan #387 mali-train-fsunires, step FR1).
-const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl"];
+/// `fs_uni_vec3`: a mediump `vec3` uniform array read by the counter, its
+/// last two passes and the one past the end flattened by Mesa's count of
+/// vector operations (nir_fs.rs `Fs::uni_vec16`;
+/// docs/notes/mali-deqp-uniarray.md section 17).
+const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl", "fs_uni_vec3"];
 
 fn refusal(name: &str) -> Result<(), String> {
     let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));
