@@ -1349,6 +1349,47 @@ fn mix_k_srgb_first_beside_r32ui_draws() {
     check_srgb(&MIX_K);
 }
 
+/// L: RGBA8I, SRGB8_ALPHA8 and RGB10_A2 (the three attachments of dEQP
+/// `fragment_out.random.1`). Rule A: the shape is accepted -- no GL error,
+/// nothing refused -- and drawn by the program of its mixed key, the sRGB
+/// attachment through its own slot (code 0x04, `gamma` on it alone) and the
+/// RGB10_A2 one through `SHC_TARGET_KEY_RGB10A2` (slot code 0x08).
+/// `REFUSE_RGB10A2_MRT` is left for the lists the mixed key does not carry.
+#[test]
+fn mix_l_srgb_beside_rgba8i_and_rgb10a2_draws_through_the_srgb_slot() {
+    let formats = [GL_RGBA8I, GL_SRGB8_ALPHA8, GL_RGB10_A2];
+    let fs = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) out ivec4 o0;
+layout(location = 1) out vec4 o1;
+layout(location = 2) out vec4 o2;
+void main() {
+    o0 = ivec4(1, -2, 3, -4);
+    o1 = vec4(2.0, 0.5, -1.0, 1.0);
+    o2 = vec4(0.25, 0.5, 0.75, 1.0);
+}
+";
+    let _g = rig();
+    let _f = Fbo::new(&formats);
+    let targets: Vec<u32> =
+        (0..3).map(|i| gles_surf_mixed_target_key(fb_target_format_n(ctx(), i as u8)).unwrap()).collect();
+    assert_eq!(targets[1], SHC_TARGET_KEY_SRGB, "the sRGB attachment's key");
+    assert_eq!(targets[2], yakogl::target_key::SHC_TARGET_KEY_RGB10A2, "the RGB10_A2 attachment's key");
+    let key = shc_blend_key_mixed(&targets).expect("a mixed key");
+    assert_eq!((key >> (10 + 5)) & 0x1f, 0x04, "the sRGB slot code");
+    assert_eq!((key >> (10 + 10)) & 0x1f, 0x08, "the RGB10_A2 slot code");
+    assert_eq!(yakogl::gl::target_keys::draw_mixed_key(ctx()), Some(key), "the GL core's key");
+
+    let frame = drawn(fs).unwrap_or_else(|e| panic!("draw error {e:#x}: {:?}", logs()));
+    assert_eq!(frame.num_rt, 3, "kick num_rt");
+    assert_eq!(frame.emits[0], emit(S8S8S8S8, 0, SOURCE_8, 0, 0), "the RGBA8I attachment's PBE state");
+    assert_eq!(frame.emits[1], emit(U8U8U8U8, 1, SOURCE_F16, 2, 1), "the sRGB attachment's PBE state");
+    assert_eq!((kick_gamma(0), kick_gamma(1), kick_gamma(2)), (0, 1, 0), "gamma on the sRGB attachment alone");
+    let bad = ["refused", "no fragment shader variant", "not emitted"];
+    assert!(!logs().iter().any(|l| bad.iter().any(|b| l.contains(b))), "{:?}", logs());
+}
+
 /// J's list cleared per draw buffer (glClearBufferiv on the RGBA8I
 /// attachment, glClearBufferfv on the sRGB one), alone and then with a draw
 /// after it: no error, nothing refused or left uncleared, one frame of both

@@ -903,9 +903,11 @@ fn ppp_ctrl(pretransform: bool) -> u32 {
 
 /// A draw or clear of several colour attachments one of which is RGB10_A2
 /// that is not drawn as a mix of its per-target keys
-/// (`target_key::SHC_TARGET_KEY_RGB10A2`): a blend, a colour mask, an sRGB
-/// attachment beside it, more draw buffers than a mixed key carries, or a
-/// clear alone.
+/// (`target_key::SHC_TARGET_KEY_RGB10A2`): a blend, a colour mask, more draw
+/// buffers than a mixed key carries, or a clear alone. An sRGB attachment
+/// beside it is not a reason: it takes its own slot of the mixed key
+/// (`SHC_TARGET_KEY_SRGB`) and the list draws (pinned by
+/// `tests/es3_pvr_int_mixed_gl.rs`, `mix_l_*`).
 pub const REFUSE_RGB10A2_MRT: &str =
     "yakogl/pvr: draw refused: an RGB10_A2 colour attachment beside another (not built)";
 
