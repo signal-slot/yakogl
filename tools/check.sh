@@ -214,6 +214,11 @@ tree_key_scope() {
 # The scopes of <path> in the map, before the tree key scan's.
 path_scopes() {
   case "$1" in
+  # The AM62P family table of this document is checked against the not-pass
+  # triage by the row that runs check-gles3-failures-doc.py on it (es3doc); an
+  # edit of the document alone reaches that row. c35b3702 edited it with the
+  # docs scope alone, its own gate passed and main stayed red for 15.5 h.
+  docs/es3-cts-failures.md) echo "docs es3doc" ;;
   # Its section M holds the block tools/cts/mali-deqp-tally.py generates from
   # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
   # reached by an edit of the document alone, and no other tools row is.
@@ -4596,6 +4601,13 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope tools ctsdoc
   step "tools   es2-cts-failures.md's Mali block equals the tally of its slices" \
     python3 -I tools/cts/mali-deqp-tally.py --check-doc docs/es2-cts-failures.md --log tools/cts/log
+  # The AM62P family table of docs/es3-cts-failures.md against the triage of
+  # docs/es3/am62p-gles3-notpass.tsv (the checker's defaults): its self-test
+  # runs on fixtures only, so this is the row that checks the live document. An
+  # edit of the document alone reaches it (scope es3doc, scope_of_path).
+  scope tools es3doc
+  step "tools   es3-cts-failures.md's AM62P family table agrees with the not-pass triage" \
+    python3 -I tools/cts/check-gles3-failures-doc.py
   scope tools
   # The Mali glmark2 build recipe (--dry-run on stubs), the tally of a run
   # directory and the symbol check of glmark2-es2 against the panthor-gles
