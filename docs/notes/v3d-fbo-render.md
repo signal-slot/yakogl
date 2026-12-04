@@ -2,7 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the Pi 4 `fbo.render.*` and `fbo.color.*` rows, by cause
 
-Research, no code change. `docs/es3/pi4-gles3-fails.tsv` lists 511 not-pass
+Research, with one fix since (section 7.1, cause F2: an R8, RG8 or RG16F
+texture is drawn and cleared with its own channels only). HOST-ONLY: nothing
+in this note after section 7's board facts was measured on a board.
+`docs/es3/pi4-gles3-fails.tsv` lists 511 not-pass
 rows in `dEQP-GLES3.functional.fbo.render.*` (305) and `fbo.color.*` (206).
 This note puts every one of them in exactly one set, says which note or
 layer explains the set, and designs the `src/v3d` part of each cause that is
@@ -84,6 +87,8 @@ the Pi 4 board run of `fad0558a` (`tools/cts/log/2026-11-pi4-gles3-fad0558a-reru
 image FB4: `fbo.invalidate`, `fbo.msaa`, `fbo.render`) has put numbers on E4b
 (section 7): 275 `fbo.render` Fails, of which 251 are `Image comparison
 failed` and 24 are the incomplete attachment of the E2a texture formats.
+The run of `87881c78` (section 7.1) has the same 275, all `Image comparison
+failed`; its grouping and the one cause fixed since are there.
 
 What the groups are, from the sources (`es3fFboColorbufferTests.cpp`,
 `es3fFboRenderTest.cpp`; both compare with `tcu::bilinearCompare`, threshold
@@ -360,6 +365,24 @@ alternative is zeroing the missing channels of the TLB clear colour and
 keeping the whole-tile clear, which is right while nothing masks. GL-core
 change first, V3D second.
 
+**What was done (the texture half; section 7.1, F2).** No new `GlesDraw`
+field was needed: `GlesDraw::color_mask` already reaches COLOR_WRITE_MASKS
+(`state.rs` `job_state`, `st.colormask = d.color_mask & 0xf`), and the GL
+core already narrows it and the clear value for the R and RG integer
+textures. `framebuffer::fb_target_channel_mask_n` now answers the format's
+channels for an R8, RG8 or RG16F **texture** held as RGBA8888 or RGBA16F on
+the V3D build (`NARROW_COLOR_RT`, `narrow_color_channels`), so the draw's
+mask is 0b0001 or 0b0011 and `draw::clear_channel_groups` hands the clear 0
+in the green and blue the format lacks; the whole-buffer clear stays the
+TLB's. A **renderbuffer** of the three formats is left as it was (mask
+0b0111, the application's clear colour): nothing samples it, glReadPixels
+has filled its absent channels since `e52410070` (after the board runs
+above, so the three `color.blend` rows of E4a and the `rbo_{r8,rg8,rg16f}`
+rows are expected to have moved through that commit, not this one), and
+`tests/es3_mrt4_formats_v3d.rs` (plan #368's) pins its clear words.
+`glBlitFramebuffer` and `glCopyTexImage2D` from such a renderbuffer were not
+looked at.
+
 ## 7. E4b. The `fbo.render` rows nothing explains (207 at `925dbca9`, 251 at `fad0558a`)
 
 **The board run of `fad0558a`** (FB4, `tools/cts/log/2026-11-pi4-gles3-fad0558a-rerun/FB4.console.txt`
@@ -467,6 +490,101 @@ depth: the smallest), `resize.rbo_rgba8`, `recreate_color.tex2d_rgba8_depth_sten
 picture says which of 1-3 it is within minutes; "Got unexpected error" says
 a GL error the replay does not issue.
 
+### 7.1 The 275 at `87881c78`, by subgroup, and what was fixed (HOST-ONLY)
+
+The board run of `87881c78` (Raspberry Pi 4, image FB4,
+`tools/cts/log/2026-11-pi4-gles3-87881c78-fbo/FB4.console.txt`, the record
+`docs/es3/pi4-gles3-fails.tsv` takes these rows from) ran the 308
+`fbo.render` cases: 3 pass, 30
+`NotSupported` (`GL_EXT_color_buffer_float`, set A), **275 `Fail`, every one
+`Image comparison failed`**. No case reports a GL error, an incomplete
+framebuffer or a refused draw (`r0` in every `v3d_deqp: case` line; the
+`k`/`c` fields of that line are the keep region and the carve-out in KiB,
+not kicks, and say nothing per case). The 24 incomplete E2a textures of
+`fad0558a` are complete here and fail the comparison like the rest.
+
+Each row is in one set, tested in the order F2, UI, F1, U:
+
+| subgroup | Fail | rbo / tex2d | F2 | UI | F1 | U |
+|---|---|---|---|---|---|---|
+| `recreate_color` | 61 | 29 / 32 | 3 | 36 | 4 | 18 |
+| `recreate_depth_stencil` | 11 | 0 / 11 | | | | 11 |
+| `resize` | 86 | 32 / 54 | 3 | 38 | 4 | 41 |
+| `shared_colorbuffer` | 78 | 39 / 39 | 9 | | 12 | 57 |
+| `shared_colorbuffer_clear` | 26 | 13 / 13 | 3 | | 4 | 19 |
+| `shared_depth_stencil` | 10 | 0 / 10 | | | | 10 |
+| `stencil_clear` | 3 | 0 / 3 | | | | 3 |
+| **all** | **275** | 113 / 162 | **18** | **74** | **24** | **159** |
+
+- **F2 (18 rows, fixed on the host in this change): `tex2d_{r8,rg8,rg16f}`.**
+  The texture is held as RGBA8888 (R8, RG8) or RGBA16F (RG16F) and the V3D's
+  TMU reads that store as it is. The draw into it had COLOR_WRITE_MASKS
+  0b0111 (alpha alone out) and a clear wrote the application's green and
+  blue, so the window draw that samples the texture got the green and blue
+  the format does not have, where ES 3.0 reads 0. Twelve rows write plain
+  colours (`shared_colorbuffer` 9: the flat green quad and the RGB
+  textures; `shared_colorbuffer_clear` 3: glClearColor blue, green and
+  magenta), six write the RGB textures scaled by the format's range
+  (`recreate_color` 3, `resize` 3; scale 1 for these formats). Fix: section
+  6, "What was done". Test: `tests/es3_fbo_render_pi4_v3d.rs` (the draw's
+  `colormask`, the clear's colour and `state::clear_words`, the five clears
+  of `SharedColorbufferClearsTest` through three framebuffers); five of its
+  tests failed before the change. **This does not make the 18 rows pass by
+  itself**: their `rgba8` neighbours, which F2 cannot touch, fail too (U
+  below), so F2 was a second defect under these rows, not the reason the
+  group fails.
+- **UI (74 rows): the integer formats** (`r8i` .. `rgba32ui`, `rgb10_a2ui`;
+  `recreate_color` and `resize` only, the other subgroups have none). No
+  cause is known that is theirs alone; they are apart because their path is
+  (integer outputs, `glClearBuffer{i,ui}v`, `GL_RGBA_INTEGER` read-back, the
+  wide store of section 3 for the 24 R/RG textures), and a fix of U need not
+  move them.
+- **F1 (24 rows): `srgb8_alpha8` 12 and `rgb10_a2` 12**, the formats of
+  `docs/es3/srgb.md` and `v3d-rgb10a2.md` (sets B and C). The console cannot
+  tell them from U.
+- **U (159 rows): everything else, no cause found.** It includes `rgba8` in
+  all seven subgroups and the smallest case of the group,
+  `shared_colorbuffer_clear.rbo_rgba8` (five clears, one read-back, no draw,
+  no texture, no depth).
+
+What the console adds about U, and what it cannot say:
+
+- The three passes are `recreate_color.rbo_{r16f,r16i,r16ui}_depth_stencil_
+  rbo_depth24_stencil8`, cases #202 to #204 of the image. They are at once
+  **the first three `fbo.render` cases that render anything** (#201 and
+  #205 are `NotSupported`) and **the only single-channel 16-bit
+  renderbuffers of `recreate_color`**; in `resize` the same three formats
+  fail. So either the group fails from its fourth rendering case on (state
+  the back end keeps: hypothesis 4 of the list above), or the red channel
+  alone is right in `recreate_color` (the flat blue quad drawn after the
+  renderbuffer is made again, or alpha, would then be what is wrong). One
+  board run tells them apart: `fbo.render.*` as an image of its own in
+  reverse order, or `recreate_color.rbo_rgba8_*` as the first case.
+- The same three, and only they, pass at `fad0558a` (the facts above), so
+  the answer does not depend on the changes between the two commits.
+- The host cannot settle it: the GL core hands the back end what the test
+  means for the smallest case (the test above sees five clears on one
+  target, the first the TLB's and four scissored quads, for the `tex2d`
+  form), `fbo.color.clear` and `fbo.color.tex2d` pass on the board with the
+  same clears, draws and read-back, and the host OSAL reads black.
+  What `fbo.render` has and `fbo.color` has not is in the list above
+  (the window clear that opens every case, which the GL core parks and
+  emits at the first attachment change, `draw::park_pending_clear`; objects
+  named 1, 2, 3 without glGen*; 128x128 targets, which are whole 64x64
+  tiles, where `fbo.color` uses 129x117).
+
+**Not this item's rows.** None of the 275 is plan #368's or plan #339's:
+`es3fFboRenderTest.cpp` never calls `glDrawBuffers`, attaches nothing past
+`COLOR_ATTACHMENT0` and makes no multisample storage (set D of section 1).
+The eight `fbo.invalidate.{sub,whole}.unbind_blit_msaa_*` Fails of the same
+image are plan #339's.
+
+**Board.** Image to rerun: FB4 (`fbo.invalidate`, `fbo.msaa`, `fbo.render`).
+Expected from this change alone: 0 rows move (see F2). Asked of the run: the
+order experiment above, and the QPA pictures of
+`shared_colorbuffer_clear.rbo_rgba8` and `recreate_color.rbo_rgba8_depth_
+stencil_rbo_depth24_stencil8`.
+
 ## 8. What each fix moves
 
 | fix | rows | needs |
@@ -475,7 +593,7 @@ a GL error the replay does not issue.
 | D1 wide store (`379438ee`, `ab0222cf`, `48f6017c`, landed on the host, not on a board) | up to 96 (then 24 meet D2 and 14 meet E4b); at `fad0558a` 24 `fbo.render` and 12 `fbo.invalidate.format` Fails of FB4 | a Pi 4 rerun of FB4 |
 | D2 array / 3D sampling | 34 now, 58 with D1 | `src/shaderc` look-ups, then `src/v3d` refusal |
 | D5 `rgb16f` texture | 12 | `src/gl`, one condition |
-| D4 missing channels | 3 certain, 21 exposed | `src/gl` field, then `src/v3d` mask |
+| D4 missing channels | 3 certain, 21 exposed | textures: done on the host (section 7.1 F2, 18 `fbo.render` rows exposed at `87881c78`, none expected to pass through it alone); renderbuffers: read-back fill `e52410070` |
 | B, C | 35 | `srgb.md`, `v3d-rgb10a2.md` |
 | E4b | 207 at `925dbca9`; 251 `fbo.render` Image comparison Fails at `fad0558a` | a cause (section 7: back-end state between cases first) |
 | A | 63 `NotSupported` | a decision on `GL_EXT_color_buffer_float`; the V3D has rows for `R32F` only (`state.rs:471`): `RG32F` (32F, 64 bpp), `RGBA32F` (32F, 128 bpp) and `R11F_G11F_B10F` (16F, 64 bpp) are Mesa's (`v3dx_format_table.c:310-330`, `:250-262`) and would be three `rt_format` arms and three `GLES_SURF_*` values; the GL core stores `GL_RGBA32F` as halves (`sized_format`), so claiming the extension needs a real 32-bit store first |

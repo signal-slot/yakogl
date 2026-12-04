@@ -3110,8 +3110,13 @@ fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
         if t.gpu == 0 || (mask != 0 && mask & (1u8 << i.min(7)) == 0) {
             continue;
         }
-        let own =
-            if gles_surf_is_integer(t.format) { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
+        /* ...and an R8, RG8 or RG16F texture held as RGBA8888 or RGBA16F
+         * (`framebuffer::narrow_color_channels`): green and blue alone are
+         * narrowed there, and 0 is the same word as a float and as a raw
+         * integer. (An RG32F texture's mask lacks alpha, whose 1 is a raw
+         * integer below: it is left as it was.) */
+        let narrows = gles_surf_is_integer(t.format) || matches!(t.format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F);
+        let own = if narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
         match g[..n].iter().position(|&(m, _)| m == own) {
             Some(k) => g[k].1 |= 1u8 << i,
             None => {

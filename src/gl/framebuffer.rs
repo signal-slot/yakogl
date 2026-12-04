@@ -1248,16 +1248,56 @@ pub fn fb_target_format_n(c: &GlContext, n: u8) -> u8 {
     GLES_SURF_RGBA8888
 }
 
+/// Does the back end draw a non-integer texture whose format has no green
+/// or no blue (`GL_R8`, `GL_RG8`, `GL_RG16F`) with only the format's
+/// channels, where the surface that holds it has all four
+/// (`GLES_SURF_RGBA8888`, `GLES_SURF_RGBA16F`)?
+///
+/// The V3D does. Its TMU reads the store as it is: green and blue of such a
+/// texture are 0 only because the uploads wrote 0 there (`texture.rs`,
+/// "a RED texture reads (r, 0, 0, 1)"), so a draw or a clear that wrote the
+/// channels the format lacks showed them in the next look-up, where ES 3.0
+/// 3.8.13 (table 3.11) reads 0. dEQP-GLES3 fbo.render.shared_colorbuffer*.
+/// tex2d_{r8,rg8,rg16f} draw and clear such a texture with plain colours and
+/// sample it (docs/notes/v3d-fbo-render.md, cause F2). The mask reaches the
+/// job as `GlesDraw::color_mask` (COLOR_WRITE_MASKS, `v3d::state::job_state`)
+/// and the clear as 0 in `GlesDraw::clear_rgba` (`draw::
+/// clear_channel_groups`), the way the R and RG integer textures' do
+/// ([`WIDE_INT_RT`]). A renderbuffer of these formats is the same store, but
+/// nothing samples it and glReadPixels fills what it lacks (`absent_bits`):
+/// it is drawn and cleared as before. The PowerVR keeps the channels in its
+/// PBE (f764ee206) and the other back ends are as they were.
+const NARROW_COLOR_RT: bool = cfg!(feature = "gpu-v3d");
+
+/// The channels of a non-integer texture attachment that has red but lacks
+/// green or blue in a four-channel surface ([`NARROW_COLOR_RT`]): bit 0 R,
+/// bit 1 G and bit 2 B as the format has them, and bit 3 always. Alpha is
+/// not narrowed here: a format without alpha is `fb_target_alpha_bits_n`'s
+/// 0, which every back end already takes out of the write mask and clears
+/// to 1. `None`: every other attachment.
+fn narrow_color_channels(c: &GlContext, a: &GlAttachment, surf: u8) -> Option<u8> {
+    if !NARROW_COLOR_RT || a.type_ != GL_TEXTURE || !matches!(surf, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F) {
+        return None;
+    }
+    let [r, g, b, _] = texture_bits(c.texture_ref(a.name)?).rgba.map(|n| n != 0);
+    (r && !(g && b)).then_some(0x9 | u8::from(g) << 1 | u8::from(b) << 2)
+}
+
 /// The channels (bit 0 R .. bit 3 A) colour attachment `n` of the bound
 /// framebuffer has in a surface with more: those of an R or RG integer
 /// texture drawn as the four-channel surface of its store
-/// ([`integer_texture_internalformat`]), 0xf for every other target. A draw
-/// writes only these; the others read 0, 0, 1 (ES 3.0 4.3.2).
+/// ([`integer_texture_internalformat`]), those of an R8, RG8 or RG16F
+/// texture held as RGBA8888 or RGBA16F on a back end that narrows them
+/// ([`narrow_color_channels`]; alpha stays set), 0xf for every other target.
+/// A draw writes only these; the others read 0, 0, 1 (ES 3.0 4.3.2).
 pub fn fb_target_channel_mask_n(c: &GlContext, n: u8) -> u8 {
     if c.bound_framebuffer == 0 {
         return 0xf;
     }
     let Some(a) = c.framebuffer_ref(c.bound_framebuffer).and_then(|fb| color_attachment(fb, n)) else { return 0xf };
+    if let Some(own) = narrow_color_channels(c, a, fb_target_format_n(c, n)) {
+        return own;
+    }
     if a.type_ != GL_TEXTURE {
         return 0xf;
     }

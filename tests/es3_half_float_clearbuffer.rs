@@ -178,6 +178,14 @@ const GPU: &str = if cfg!(feature = "gpu-powervr") {
 const FORMATS: [(GLenum, GLenum, &str); 3] =
     [(GL_R16F, GL_RED, "R16F"), (GL_RG16F, GL_RG, "RG16F"), (GL_RGBA16F, GL_RGBA, "RGBA16F")];
 
+/// The V3D build of the GL core clears the blue an RG16F texture lacks to 0:
+/// the texture is held as RGBA16F, whose blue the sampler would read back
+/// (`framebuffer::fb_target_channel_mask_n`, tests/es3_fbo_render_pi4_v3d.rs).
+/// The other back ends get the application's value, as before.
+fn narrowed(internalformat: GLenum) -> bool {
+    cfg!(feature = "gpu-v3d") && internalformat == GL_RG16F
+}
+
 /// A complete framebuffer with a 16 x 16 `internalformat` texture as colour 0,
 /// bound; returns (framebuffer, texture).
 fn target(internalformat: GLenum, format: GLenum, label: &str) -> (GLuint, GLuint) {
@@ -227,8 +235,9 @@ fn glclear_on_16f_targets_is_no_error() {
         assert_eq!(err(), GL_NO_ERROR, "{GPU}: glClear on {label}");
         let seen = flushed();
         assert_eq!(err(), GL_NO_ERROR, "{GPU}: flush of the {label} clear");
+        let want = [0.25, 0.5, if narrowed(ifmt) { 0.0 } else { 0.75 }, 1.0];
         assert!(
-            seen.iter().any(|(rgba, _)| *rgba == [0.25, 0.5, 0.75, 1.0]),
+            seen.iter().any(|(rgba, _)| *rgba == want),
             "{GPU}: {label} clear colour reaches the back end: {seen:?}"
         );
         release(fb, t);
@@ -252,10 +261,13 @@ fn clearbufferfv_on_16f_targets_is_no_error() {
         // glClearBuffer* leaves the context's clear colour alone. Tip: a
         // format with no alpha channel (R16F, RG16F) gets alpha 1 in the
         // record, on every GPU; blue is passed on as it is. Draw buffer 0 is
-        // target mask 1.
+        // target mask 1. (The V3D build clears RG16F's blue to 0, `narrowed`.)
         let mut want = v;
         if ifmt != GL_RGBA16F {
             want[3] = 1.0;
+        }
+        if narrowed(ifmt) {
+            want[2] = 0.0;
         }
         assert!(
             seen.iter().any(|(rgba, mask)| *rgba == want && *mask == 1),
