@@ -46,7 +46,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("fs_int_uniform_colours", CONTROL_FLOW),
     ("fs_int_uniform_dead_bvec", CONTROL_FLOW),
     ("fs_ivec4_eq_else_colour", CONTROL_FLOW),
-    ("fs_ivec_nested", CONTROL_FLOW),
+    /* past its dead `if`s (plan #402 lower-fsint3: an `if` whose sides
+     * hold nothing live, nir_fs.rs `if_keeps`) */
+    ("fs_ivec_nested", OPERAND),
     ("fs_ivec_uniform_eq", CONTROL_FLOW),
     ("fs_struct_nested_select", CONTROL_FLOW),
     ("vs_nested_bool", CONTROL_FLOW),

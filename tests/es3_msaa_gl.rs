@@ -1,21 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! ES 3.0 multisample renderbuffers, the GL core's half, on the host
-//! (docs/notes/es3-msaa-renderbuffers.md (a), (b); docs/notes/v3d-msaa-es3.md (4)).
+//! (docs/notes/es3-msaa-renderbuffers.md section (4); docs/notes/v3d-msaa-es3.md (4)).
 //!
-//! The GL core is driven through the API into a stand-in back end. Today it
-//! keeps no samples for a framebuffer object: GL_MAX_SAMPLES is the constant
-//! 1, `glRenderbufferStorageMultisample` refuses 2 or more samples with
-//! GL_INVALID_OPERATION and stores 1 as plain storage, `GlesDraw::samples` of
-//! an FBO draw is 1. The passing tests pin that (the capability off).
+//! The GL core is driven through the API into a stand-in back end, with no
+//! real GPU. Two stand-in tables are used:
 //!
-//! The capability-on half runs on a second stand-in table that says
-//! `max_samples` 4 (`context_ms4`): GL_MAX_SAMPLES 4, renderbuffers stored
-//! with 4, completeness on the real counts, FBO draws of 4 samples
-//! (gl-msaa-cap), and the resolve blit (gl-msaa-resolve). That table's
-//! `finish` stands in for the job-end resolve of note (b)7: it writes the
-//! resolved colour into the renderbuffer's memory then, and not before, so a
-//! blit that copied without waiting for the job would read zeros.
+//! - The capability off (`max_samples` 0, the default of every back end): the
+//!   passing "today" tests pin GL_MAX_SAMPLES 1, glGetInternalformativ
+//!   GL_NUM_SAMPLE_COUNTS / GL_SAMPLES, glRenderbufferStorageMultisample
+//!   (samples above 1 give GL_INVALID_OPERATION, 1 is plain storage), the
+//!   refusal of integer formats with samples, an incomplete one-sample
+//!   renderbuffer with a texture, `GlesDraw::samples` 1 for an FBO draw, and
+//!   glReadPixels from a one-sample FBO.
+//! - The capability on (`max_samples` 4, `context_ms4`): GL_MAX_SAMPLES 4;
+//!   glGetInternalformativ GL_NUM_SAMPLE_COUNTS / GL_SAMPLES; the renderbuffer
+//!   keeps the requested sample count, and a count over the cap is
+//!   GL_OUT_OF_MEMORY; GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE with real
+//!   counts; `GlesDraw::samples` 4 for a 4x FBO; a whole glInvalidateFramebuffer
+//!   of a 4x attachment; and the resolve blit (4x to 1x) with its ES 3.0 errors
+//!   (scaled, format-mismatched and region-mismatched resolves, and a blit
+//!   into a 4x draw framebuffer are GL_INVALID_OPERATION), plus the
+//!   depth/stencil resolve through `ds_write`. That table's `finish` stands
+//!   in for the job-end resolve: it writes the resolved colour into the
+//!   renderbuffer's memory then, and not before, so a blit that copied
+//!   without waiting for the job would read zeros.
+//!
+//! The per-back-end halves (drawing into a 4x FBO and resolving it on each
+//! back end) are in tests/es3_msaa_pvr*.rs, tests/es3_msaa_v3d*.rs,
+//! tests/es3_msaa_gc*.rs and tests/es3_msaa_mali*.rs; the other GL-core
+//! stand-in files are tests/es3_msaa_gl_*.rs.
+//!
+//! Feature set (the file's row in tools/check.sh):
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl

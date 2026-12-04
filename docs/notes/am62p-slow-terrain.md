@@ -303,6 +303,17 @@ reported strings (`tests/es2_report_guard.rs`).
      - Pictures: the same 27 / 6 split; terrain's mean `119 129 44` on
        both arms.
      - `verdict=done`, 0 resets and 0 GL errors on both arms.
+     - glmark2 verdict lines, copied from `pvr-mip-three-levels.md` (its
+       lines 618 and 620):
+       arm A `02a2ed23`, terrain 80.011 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0`;
+       arm E `074492c5`, terrain 74.189 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0`.
+       Records, named as that note names them (a session build tree, not
+       kept, so there is no `records/am62p/` path):
+       `build/pr/three-a-02a2ed23/run-glmark2/20261127-1443-pr-three-a-glmark2-1acac1c8`
+       and
+       `build/pr/three-e-074492c5/run-glmark2/20261127-1459-pr-three-e-glmark2-fac00eed`.
 
      The prediction missed by 4.65 ms on case 216 (19c - 2 at c = 0.35).
      Terrain met 23c - 3 = 5.05 ms at the measured c, by 0.77 ms. It falls

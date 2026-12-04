@@ -43,19 +43,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusals, without the `Valhall: ` prefix. `bvec3_part`: `compare_vec3`'s product of three compares beside two
-/// `compare_bvec3` in one product chain, which nir.rs `vs_chain_step`
-/// refuses (the product is one condition in a later run of Mesa's passes;
-/// no model of that order).
+/// The refusal, without the `Valhall: ` prefix. `struct_nested` keeps it:
+/// its vertex chain reads a struct's `mat3` member, whose narrowing here
+/// is not Mesa's, so the boolean model does not take the chain (nir.rs
+/// `Nir::members16`).
 const INT_VALUE: &str = "an integer or boolean value is not lowered yet";
-/// The fragment shader's own product chain, which stops the pair once the
-/// vertex shader's compiles (plan #387 mali-train-ivs IVS3, nir.rs
-/// `vs_model_mixed`). The vertex shaders of `mat2_struct` and `bvec3_part`
-/// are Mesa's words (compared with a pass-through fragment shader, not a
-/// committed test). `struct_nested` keeps [`INT_VALUE`]: its chain reads a
-/// struct's `mat3` member, whose narrowing here is not Mesa's, so the
-/// chain is not taken.
-const FS_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references the compiler makes byte-equal: `mat3_part`, plan #387
 /// mali-train-3b step VA2 (a plain mediump matrix array, nir.rs
@@ -68,8 +60,16 @@ const FS_LANE: &str = "a gl_FragColor lane other than the varying's own lane or 
 /// `V2F32_TO_V2F16` of words 20 and 21), a word alone is `FADD.f32 .h0`,
 /// and `MKVEC.v2i16` rebuilds the column's pairs (nir.rs
 /// `rebuild_together`). Both are drawn with their struct members set
-/// (mali_ref `STRUCT_VALUES`).
-const MATCHED: &[&str] = &["mat3_part", "mat4_mixed", "struct_mat4_arr", "struct_vec3_mat2"];
+/// (mali_ref `STRUCT_VALUES`). `bvec3_part` and `mat2_struct`, plan #377
+/// lower-vsuniarr2-rest: the fragment shader's product of 16-bit compares
+/// and 32-bit booleans is plan #387 F2C-5's mixed product (nir_fs.rs
+/// `Fs::mix_product`); their two arrangements (a `vec3` compare then two
+/// `bvec3` masks; two `mat2` and a `mat3` compared with zeros then a
+/// `bvec2` mask) are let through by `Fs::mix_measured`, measured on these
+/// two references only. `mat2_struct` was drawn with its struct members
+/// set ([`assert_matches_members`]).
+const MATCHED: &[&str] =
+    &["bvec3_part", "mat2_struct", "mat3_part", "mat4_mixed", "struct_mat4_arr", "struct_vec3_mat2"];
 
 /// The references that compile with other words than Mesa's: `ivec3_part`,
 /// its vertex shader compiling since plan #387 mali-train-3b (nir.rs
@@ -79,7 +79,17 @@ const MATCHED: &[&str] = &["mat3_part", "mat4_mixed", "struct_mat4_arr", "struct
 const DIFFERS: &[&str] = &["ivec3_part"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("mat2_struct", FS_LANE), ("bvec3_part", FS_LANE), ("struct_nested", INT_VALUE)];
+const REFUSED: &[(&str, &str)] = &[("struct_nested", INT_VALUE)];
+
+/// [`mali_ref::assert_matches`] with the struct members set as gl_ref.py's
+/// `--uniform-values` set them (the reference was drawn so; it is not in
+/// `mali_ref::STRUCT_VALUES`).
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 #[test]
 fn refusals_pinned() {
@@ -127,9 +137,8 @@ fn struct_mat4_arr() {
 
 /// `uniform mediump mat2 u_var0[4]`: elements 0 and 2 are read.
 #[test]
-#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS3)"]
 fn mat2_struct() {
-    mali_ref::assert_matches("deqp_vsuniarr2_mat2_struct");
+    assert_matches_members("deqp_vsuniarr2_mat2_struct");
 }
 
 /// `uniform mediump mat4 u_var0[3]`, every element compared, beside scalars.
@@ -153,7 +162,6 @@ fn ivec3_part() {
 
 /// `uniform bvec3 u_var1[5]`: elements 1 and 3 are read.
 #[test]
-#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS3)"]
 fn bvec3_part() {
     mali_ref::assert_matches("deqp_vsuniarr2_bvec3_part");
 }
