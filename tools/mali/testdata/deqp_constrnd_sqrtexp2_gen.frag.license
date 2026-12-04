@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+The fragment shader paired with the vertex shader of deqp_constrnd_sqrtexp2_gen: it writes the varying.

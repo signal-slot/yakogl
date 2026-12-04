@@ -65,6 +65,12 @@ fn constrnd_sqrt_zero_vs() {
 }
 
 #[test]
+#[ignore = "differs: vs.varying word 0, LD_ATTR_IMM carries .wait0 in ours and not in the reference (27 words against 29; ours then issues the attribute-driven FMA before the uniform MOV)"]
+fn constrnd_sqrtexp2_gen() {
+    mali_ref::assert_matches("deqp_constrnd_sqrtexp2_gen");
+}
+
+#[test]
 fn constrnd_atan_zero_lanes_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_zero_lanes_vs");
 }
