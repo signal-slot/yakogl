@@ -1,0 +1,6 @@
+2026-12-01T00:00:00.1234567Z check.sh: --changed 4444444: 5 path(s), scopes: all
+2026-12-01T00:00:01.1234567Z       every row: src/gl/mod.rs
+2026-12-01T00:00:02.1234567Z       every row: tools/check.sh
+2026-12-01T00:00:03.1234567Z [32mok    host-test,gpu-powervr,shaderc-online [793s][0m
+2026-12-01T00:00:04.1234567Z [32mok    host-test,gpu-vivante,shaderc-online [2001s][0m
+2026-12-01T00:00:05.1234567Z Error: The job running on runner ci-vm-04 has exceeded the maximum execution time of 300 minutes.

@@ -1401,18 +1401,40 @@ fn npot_mip_chains(layers: u32) -> bool {
     backend::native_layered_textures() || layers <= 1
 }
 
-/// A non-power-of-two 2D array of a decoded ETC2/EAC name on a back end that
-/// does not walk layers itself ([`npot_mip_chains`] false). Its GL levels all
-/// have texels (a decoded name's uploads must land somewhere): the chain is
-/// laid out packed, level i of `layers` images of max(w >> i, 1) x max(h >> i,
-/// 1), and the array copy (`native_array::copy`) puts it layer-major for the
-/// TPU. Uncompressed arrays keep one level there ([`npot_mip_chains`]).
-fn stacked_decoded_array(t: &GlTexture) -> bool {
-    t.target == GL_TEXTURE_2D_ARRAY
-        && t.decoded_from != 0
-        && t.layers > 1
+/// A non-power-of-two 2D array of `w x h` layers on a back end that does
+/// not walk layers itself and packs its levels ([`npot_mip_chains`] false
+/// for `layers` > 1: the PowerVR). Its chain is laid out packed, level i the
+/// `layers` images of max(w >> i, 1) x max(h >> i, 1) stacked: the TPU never
+/// walks this storage's chain itself. The array copy (`native_array::copy`)
+/// re-lays every level from `level_off` into the layer-major twiddled chain
+/// of the power-of-two extent the TPU walks (Mesa 26.2.1
+/// pvr_image_plane_setup_mip_levels), and a stacked-array program samples
+/// level 0 alone (`gl::draw`, [`packed_npot_array_of`]). Until this held
+/// the chain of an uncompressed array (it held a decoded ETC2/EAC one's
+/// only), such an array kept one level, its levels >= 1 recorded and
+/// dropped, and every LOD read level 0 (dEQP-GLES3 texture.specification
+/// *_2d_array 57x44x5 and 57x63x5, AM62P; tests/pvr_npot_array_chain.rs).
+fn packed_npot_array(target: GLenum, w: u32, h: u32, layers: u32) -> bool {
+    target == GL_TEXTURE_2D_ARRAY
+        && layers > 1
+        && !(is_pot(w) && is_pot(h))
+        && (w > 1 || h > 1)
         && !backend::native_layered_textures()
         && backend::mip_level_align() == 0
+}
+
+/// [`packed_npot_array`] of texture `t`, uncompressed (a decoded ETC2/EAC
+/// array included: its storage is the decoded texels). The name is the one
+/// the decoded array had alone, kept so the callers read as before.
+fn stacked_decoded_array(t: &GlTexture) -> bool {
+    t.block_bytes == 0 && packed_npot_array(t.target, t.width, t.height, u32::from(t.layers))
+}
+
+/// [`stacked_decoded_array`] of texture `t` as it is laid out now (a chain
+/// of more than one level): the draw keeps a stacked-array bind of it to
+/// level 0.
+pub(crate) fn packed_npot_array_of(t: &GlTexture) -> bool {
+    t.chain_levels > 1 && stacked_decoded_array(t)
 }
 
 /// A non-power-of-two cube map of `w x h` faces on a back end that does not
@@ -2085,8 +2107,9 @@ fn texture_alloc_storage_ex(
     one_level: bool,
     npot_chain: bool,
 ) -> i32 {
-    /* glTexStorage2D of a NPOT cube with levels: packed (packed_npot_cube) */
-    let stacked = npot_chain && packed_npot_cube(t.target, w, h, layers);
+    /* glTexStorage2D of a NPOT cube, glTexStorage3D of a NPOT 2D array,
+     * with levels: packed (packed_npot_cube, packed_npot_array) */
+    let stacked = npot_chain && (packed_npot_cube(t.target, w, h, layers) || packed_npot_array(t.target, w, h, layers));
     let Some(layout) = storage_layout(w, h, layers, texfmt, one_level, NpotChain::from(npot_chain, stacked)) else {
         return -1;
     };
@@ -2666,9 +2689,9 @@ pub(crate) fn level_size(t: &GlTexture, level: u32) -> (u32, u32) {
 }
 
 /// A level GL has (glTexStorage*, or a glTexImage* that fit its chain) but
-/// the backend is not told of: a chain the backend cannot hold (a NPOT array
-/// or cube on the PowerVR, `npot_mip_chains`), whose sub-images are checked
-/// and then dropped, as its images are; or a level above 0 of a 3D grid,
+/// the backend is not told of: a chain the backend cannot hold (storage that
+/// could not grow), whose sub-images are checked and then dropped, as its
+/// images are; or a level above 0 of a 3D grid,
 /// which the store does hold ([`grid_level_held`]).
 fn recorded_unheld(t: &GlTexture, level: GLint) -> bool {
     level as u32 >= t.levels as u32
@@ -6036,9 +6059,9 @@ unsafe fn tex_image_3d(
         /* A level of a non-power-of-two array's chain (ES 3.0 3.8.14: floor
          * sizes down to 1x1, the layer count the same at every level). The
          * store has one level of such an array until a backend that holds
-         * the chain is asked for it (grow_npot_chain); one that cannot (the
-         * PowerVR's stacked NPOT layers, npot_mip_chains) records the level
-         * as GL has it and keeps no texels, as for a NPOT cube. */
+         * the chain is asked for it (grow_npot_chain; the PowerVR's stacked
+         * NPOT layers packed, packed_npot_array). Storage that cannot grow
+         * records the level as GL has it and keeps no texels. */
         let npot_level = t.level_defined & 1 != 0
             && t.level_bad & 1 == 0
             && t.chain_levels == 1
@@ -6060,13 +6083,10 @@ unsafe fn tex_image_3d(
             }
         }
         let t = &mut c.objs().textures[ti];
-        /* Only the PowerVR's tall stacked storage gets here (npot_mip_chains
-         * false: layers > 1, no native layers): a stacked NPOT array cannot
-         * hold its chain, so the level is recorded and its texels dropped,
-         * and draws sample level 0. Left as it is on purpose: plan item
-         * pvr-2darray (docs/es3/pvr-2darray.md) lays PowerVR arrays out
-         * layer-major, and their levels >= 1 get storage there. Every other
-         * array keeps the texels of each level (grown above, or a
+        /* Storage that could not grow above (no CPU view, an external
+         * image): the level is recorded and its texels dropped, and draws
+         * sample level 0. Every other array keeps the texels of each level
+         * (grown above, packed on the PowerVR (packed_npot_array), or a
          * power-of-two chain). */
         if npot_level && t.chain_levels == 1 {
             t.level_defined |= 1u16 << (level as u32).min(15);
@@ -6177,8 +6197,8 @@ unsafe fn tex_sub_image_3d(
     }
     let t = &c.objs_ref().textures[ti];
     let grid_cols = t.grid_cols as u32;
-    /* a level the store keeps no texels for (a PowerVR NPOT array's above
-     * 0, see glTexImage3D); a 3D grid's levels above 0 are held after level
+    /* a level the store keeps no texels for (storage that could not grow,
+     * see glTexImage3D); a 3D grid's levels above 0 are held after level
      * 0's grid though the backend is told of level 0 alone */
     let unheld = recorded_unheld(t, level) && !grid_level_held(t, level as u32);
     let (lw, lh) = level_size(t, level as u32);

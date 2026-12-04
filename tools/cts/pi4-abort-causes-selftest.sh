@@ -21,6 +21,11 @@
 #     record's cause list only, with time stamps (E2), "no empty job" without
 #     a memory line (E3, unknown), a refusal of no known class (E4, unknown),
 #     no case begun (E5), a console that stops without a ResourceError (E6)
+#   - a synthetic reTerminal session dir (testdata/pi4-abort-causes/reterminal/
+#     <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/: CRLF, time stamps, the
+#     Linux boot after the reset, a board.sh console.txt and a console.raw
+#     that must not be read): RT1 texel-format refused draw, RT2 DONE; its
+#     --refuse-list is 'RT1 <case>' only
 #   - bad input: a missing file and no arguments exit 2
 set -u
 # The reverse-order check sorts with sort(1) and a glob: byte order, whatever
@@ -89,6 +94,20 @@ if python3 "$TOOL" "$FIX/edge" > "$WORK/edge.txt" 2> "$WORK/err" &&
     ok "edge consoles E1-E6"
 else
     bad "edge consoles"; cat "$WORK/err"
+fi
+
+RT=$(ls -d "$FIX"/reterminal/*-reterminal-pi4-gles3-*-rows*)
+printf 'RT1\tdEQP-GLES3.functional.rt.b\ttexel-format\t6: yakogl/v3d: draw refused: a texel format the V3D does not sample (ETC2)\nRT2\tDONE\n' > "$WORK/rt.expected"
+if python3 "$TOOL" "$RT" > "$WORK/rt.txt" 2> "$WORK/err" && diff -u "$WORK/rt.expected" "$WORK/rt.txt"; then
+    ok "reterminal session dir: RT1 texel-format, RT2 DONE"
+else
+    bad "reterminal session dir"; cat "$WORK/err"
+fi
+if python3 "$TOOL" --refuse-list "$RT" > "$WORK/rt-refuse.txt" &&
+   [ "$(cat "$WORK/rt-refuse.txt")" = "RT1 dEQP-GLES3.functional.rt.b" ]; then
+    ok "reterminal --refuse-list: RT1 only"
+else
+    bad "reterminal --refuse-list"
 fi
 
 python3 "$TOOL" "$WORK/no-such.console.txt" > /dev/null 2>&1

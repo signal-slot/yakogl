@@ -2120,6 +2120,30 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)
 tests_row pvr_int_spill
 step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
   knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
+# Its neighbours, the other PowerVR MRT host tests that set the draw-target
+# count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
+# crate-level cfg needs test-knobs since then, so the whole-suite rows compile
+# it to nothing and these rows are the only ones that run it.
+# tests/es3_pvr_int_mixed_gl.rs and tests/pvr_mat4_precision.rs are the
+# spill's mixed layouts and its 54 dEQP programs, tests/pvr_f16_mrt_gl.rs and
+# tests/es3_pvr_float_mix_gl.rs the float half, tests/es3_pvr_mrt_load.rs and
+# tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
+# layout. Every #[test] of each must pass (tests_as_declared).
+for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
+  es3_pvr_mrt_load pvr_eot_words_pin; do
+  tests_row "$t"
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
+    knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
+done
+# The partial-render files of the same change declare tests under msaa-fbo
+# and under its absence, so no one feature set runs every declared test:
+# each runs with the knobs alone and with msaa-fbo beside them.
+for t in pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe; do
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test "$t"
+  step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" --test "$t"
+done
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
@@ -2508,6 +2532,13 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_vertex_arrays.rs)"
 # arithmetic run in the byte model. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_2darray
+# A NPOT PowerVR 2D array with a mip chain (dEQP-GLES3 texture.specification
+# *_2d_array 57x44x5 and 57x63x5, family gl-npot-2darray-levels): the GL core
+# holds the chain packed (texture.rs packed_npot_array), every level lands
+# where the native array's descriptor points, and a stacked-array program
+# samples level 0 alone. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
 # PowerVR shadow samplers (docs/es3/pvr-2darray.md section 7): every ES 3.00
 # shadow look-up form compiles, the compare and the per-texel (PCF) path run
 # in the byte model. Compiles to nothing under report-es2.
@@ -2715,6 +2746,10 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
 # sizes, the clear and draw handed over, the read-back round trip.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgb10a2_rb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgb10a2_rb
+# A GL_RGBA32F colour attachment on the PowerVR is a 128-bit render target of
+# full 32-bit floats (fix-rgba32f-render): draw, clear, read-back, blit.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
 # Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
 # regression guard that pins the provoking vertex (the last), the flat flags
 # and the native primitive of every mode. Compiles to nothing under report-es2.
@@ -3061,9 +3096,101 @@ mali_lib_tests() {
   printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
     { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
 }
+# mali_known_failures <set> <cargo_test argument>...: run cargo_test (libtest)
+# and compare the tests that failed with the lines of <set> in
+# MALI_KNOWN_FAILURES (tools/mali/known-failures.txt): green when they are the
+# same, test for test. A failure the list does not have is red; so is a listed
+# test that passed, was ignored or did not run (the list cannot go stale), a
+# binary that failed with no failing test named (a crash, a build failure), and
+# a list line without its issue. A test outside what the Mali does today is not
+# listed: it says so itself (`cfg_attr(feature = "gpu-mali", ignore = ...)`).
+# The sets `tests` and `tests-es2` judge the tests/ targets only: with
+# YAKOGL_CHECK_EMPTY_TARGETS=prove a `--tests` row builds the library's own
+# tests too (live_test_targets leaves the row as it is), and those are the
+# `lib` row's.
+mali_known_failures() {
+  local set=$1 out listed got bad=0 b
+  shift
+  [ -r "${MALI_KNOWN_FAILURES-}" ] ||
+    { echo "no MALI_KNOWN_FAILURES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
+  listed=$(awk -v set="$set" '
+    /^[ \t]*(#|$)/ { next }
+    $1 != "lib" && $1 != "tests" && $1 != "tests-es2" { print "BAD " FILENAME ":" NR ": no set " $1 ": " $0; next }
+    NF != 4 || $4 !~ /^#[0-9]+$/ { print "BAD " FILENAME ":" NR ": not <set> <target> <test> #<issue>: " $0; next }
+    $1 == set { print $2 " " $3 }' "$MALI_KNOWN_FAILURES") || return 1
+  if printf '%s\n' "$listed" | grep -q '^BAD '; then
+    printf '%s\n' "$listed" | sed -n 's/^BAD //p'
+    return 1
+  fi
+  out=$(cargo_test --libtest "$@" 2>&1)
+  # "<target> <test> <outcome>" for every test that ran; "<target> CRASHED"
+  # for a binary cargo_test names as failed. cargo_test's lines are
+  # "     Running <target> (<kind>)" and "  FAILED binary <target> (<kind>): ..."
+  got=$(printf '%s\n' "$out" | awk -v set="$set" '
+    function mine(kind) { return set == "lib" ? kind != "(test)" : kind == "(test)" }
+    /^     Running / { k = $3; sub(/:$/, "", k); t = mine(k) ? $2 : ""; next }
+    /^test [^ ]+ (- should panic )?\.\.\. (ok|FAILED|ignored)/ && t != "" {
+      o = $0; sub(/^test [^ ]+ (- should panic )?\.\.\. /, "", o); sub(/[ ,].*/, "", o); print t " " $2 " " o }
+    /^  FAILED binary / { k = $4; sub(/:$/, "", k); if (mine(k)) print $3 " CRASHED" }')
+  if ! printf '%s\n' "$got" | grep -q ' ok$'; then
+    echo "no test passed: the build failed, or cargo_test's lines are not read any more"
+    printf '%s\n' "$out" | tail -20
+    return 1
+  fi
+  local failed ran
+  failed=$(printf '%s\n' "$got" | awk '$3 == "FAILED" { print $1 " " $2 }' | LC_ALL=C sort -u)
+  ran=$(printf '%s\n' "$got" | awk 'NF == 3 { print $1 " " $2 " " $3 }')
+  # a binary that failed with no failing test of its own
+  for b in $(printf '%s\n' "$got" | awk '$2 == "CRASHED" { print $1 }' | LC_ALL=C sort -u); do
+    printf '%s\n' "$failed" | grep -q "^$b " ||
+      { echo "binary $b failed with no failing test named (see its log above)"; bad=1; }
+  done
+  local new stale l
+  new=$(LC_ALL=C comm -23 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  stale=$(LC_ALL=C comm -13 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  if [ -n "$new" ]; then
+    printf '%s\n' "$new" | sed 's/^/failed, not in the list: /'
+    bad=1
+  fi
+  if [ -n "$stale" ]; then
+    while IFS= read -r l; do
+      echo "listed, $(printf '%s\n' "$ran" | awk -v k="$l" '$1 " " $2 == k { o = $3 } END { print (o == "" ? "did not run" : o == "ok" ? "passed" : o) }'): $l ($MALI_KNOWN_FAILURES)"
+    done <<< "$stale"
+    bad=1
+  fi
+  [ "$bad" -eq 0 ] || { printf '%s\n' "$out" | grep -E '^test result: F|panicked|^cargo_test:|^  FAILED binary' | head -40; return 1; }
+  printf '%s\n' "$got" | awk -v n="$(printf '%s\n' "$listed" | grep -c .)" '
+    $3 == "ok" { p++ } $3 == "FAILED" { f++ } $3 == "ignored" { i++ } { b[$1] = 1 }
+    END { for (k in b) nb++; print p + 0 " passed, " f + 0 " failed (the " n " listed), " i + 0 " ignored, in " nb + 0 " binaries" }'
+}
 scope mali local
 step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
+# The rest of the library in the Mali feature set: the GL core's tests on the
+# Mali back end and the shader compiler's. The `mali::` tests and the triangle
+# sample's Mali test are left to the row above, so none runs twice (libtest's
+# --skip is the same substring match as that row's filters).
+step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures lib --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
+    -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
+# Every integration test target of tests/ in the Mali feature set and in its
+# report-es2 twin, as the V3D's row: a tests/ file that holds code in these
+# sets runs with no row of its own, and the tests of the other back ends'
+# files that the Mali builds run on it too (issue #11376). The rows below
+# that name files stay: they say what each group pins, and their binaries
+# are these rows' (built once). A file that needs one more feature
+# (`msaa-fbo`) is not reached here and keeps its own row. The
+# tests/mali_deqp_*.rs files #[ignore] the references the compiler still
+# refuses and pin the refusal text in one test of each file, so these rows
+# compare failures, not the ignored count (tests_as_declared wants none
+# ignored). A change confined to tests/ (scope `tests`) reaches them too;
+# whole directory, so they do not narrow to TEST_TARGETS.
+scope mali local tests
+step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests --no-fail-fast --no-default-features --features "$MALI_CONFIG" --tests
+step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
+scope mali local
 # tools/mali/route.sh measure over the reference directory: the tool runs
 # and gives one row per pair (it compares the two counts itself). The rows
 # are not judged here: the landing rules are `compare` of two trees.
@@ -3147,6 +3274,15 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fc
     --test mali_deqp_texcoord --test mali_deqp_texmiscres --test mali_deqp_varydup \
     --test mali_deqp_varyres --test mali_deqp_vsconst2 --test mali_deqp_vscprod \
     --test mali_deqp_vsloop3 --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
+# The fourth part (plan #377's check-rows-now): the family pins that came
+# after the three steps above, same feature set (each file's header) and form.
+# With it every tests/mali_deqp_*.rs has a row.
+step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,ar4dyn,constfdot,fcf2c,fcr4,fr6u,fsunires,intvalvs,irx,tc5,uniarr_dyn,vlx}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_algrewrite --test mali_deqp_ar4dyn --test mali_deqp_constfdot \
+    --test mali_deqp_fcf2c --test mali_deqp_fcr4 --test mali_deqp_fr6u \
+    --test mali_deqp_fsunires --test mali_deqp_intvalvs --test mali_deqp_irx \
+    --test mali_deqp_tc5 --test mali_deqp_uniarr_dyn --test mali_deqp_vlx
 step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
   cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
@@ -3244,6 +3380,10 @@ step "test    $MALI_CONFIG (tests/mali_glmark2_{attribs,buffer_draw,bump_draw,cf
     --test mali_glmark2_shading_draw --test mali_glmark2_startup_queries --test mali_glmark2_tex_upload \
     --test mali_glmark2_texture_filters --test mali_glmark2_two_unit_draw --test mali_glmark2_uniforms \
     --test mali_glmark2_vertex_texture
+step "test    $MALI_CONFIG (tests/mali_glmark2_{desktop_draw,ideas_draw,jellyfish_draw,pulsar_draw,terrain_draw}.rs, tests/mali_sweep_shrink.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw --test mali_glmark2_jellyfish_draw \
+    --test mali_glmark2_pulsar_draw --test mali_glmark2_terrain_draw --test mali_sweep_shrink
 step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_window_mali,depth_image_switch_mali}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
@@ -3962,6 +4102,14 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | tail -4
     printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
   }
+  # sweep-shrink-selftest.py (the --delta records ordered by run date, so
+  # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
+  sweep_shrink_selftest() {
+    local out
+    out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
+    printf '%s\n' "$out" | tail -4
+    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
+  }
   # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
   # test compares bir.rs with) on small tables written in the test: it reads
   # the table's layout in full or fails naming the line; 7 planned tests.
@@ -4019,6 +4167,7 @@ if command -v cc >/dev/null 2>&1; then
   step "run     mali route_cells self-test" route_cells_selftest
   step "run     mali nir_refs self-test" nir_refs_selftest
   step "run     mali sweep_passsets self-test" sweep_passsets_selftest
+  step "run     mali sweep_shrink self-test" sweep_shrink_selftest
   step "run     mali valhall_src_info self-test" valhall_src_info_selftest
   if [ -n "${MESA_PAN_TREE:-}" ]; then
     step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
@@ -4237,14 +4386,17 @@ if command -v python3 >/dev/null 2>&1; then
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
   # of tools/vivante/gate_st.sh, which needs no Mesa tree. The checks on a
   # Mesa 26.2.1 etnaviv tree (hwdb, golden and the ST shader table) are the
-  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, run by
-  # the loop over self-tests no row names below: they take MESA_ETNA_TREE
-  # (exported above when tools/cts/deps-env.sh --present finds the layout's
-  # tree complete) or make the layout's tree with mesa-etna-build.sh, and gap
-  # only when no tree can be made (tools/vivante/gate_st_tree.sh). They have
-  # no named row here on purpose: a row in this file would make the pull
-  # request that adds it plan every row of the gate (tools/vivante/README.md,
-  # "The gate rows of the ST checks").
+  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, named
+  # with the other self-tests of the vivante scope further down: they take
+  # MESA_ETNA_TREE (exported above when tools/cts/deps-env.sh --present finds
+  # the layout's tree complete) or make the layout's tree with
+  # mesa-etna-build.sh, and gap only when no tree can be made
+  # (tools/vivante/gate_st_tree.sh). Until 2026-12-03 the loop over
+  # self-tests no row names ran them, so that the pull request that added
+  # them did not change this file and plan every row of the gate
+  # (tools/vivante/README.md, "The gate rows of the ST checks"); they got
+  # their named rows in a change of this file that named four others (plan
+  # #386, selftest-rows), same scope and same runner (selftest_row).
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
@@ -4498,7 +4650,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope samples pvr vivante v3d
   step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
   # The self-tests that take no argument, each named in a row of its own (plan
-  # #386, selftest-rows): until 2026-12-01 the 228 below ran only through the
+  # #386, selftest-rows): until 2026-12-01 the 228 tracked then ran only through the
   # loop further down, as rows nobody could find by name in this file. Each
   # stands under the scope of its own path (`tools/check.sh --scope-of`),
   # grouped by that scope and sorted by path, so a change of the self-test
@@ -4525,6 +4677,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
   step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
   step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
+  step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
   step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
   step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
   step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
@@ -4593,6 +4746,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/mp2_p9_record_check_selftest.sh" selftest_row tools/cts/mp2_p9_record_check_selftest.sh
   step "tools   tools/cts/mrt4-verdict-selftest.sh" selftest_row tools/cts/mrt4-verdict-selftest.sh
   step "tools   tools/cts/pi4-abort-causes-selftest.sh" selftest_row tools/cts/pi4-abort-causes-selftest.sh
+  step "tools   tools/cts/pi4-console-file-selftest.sh" selftest_row tools/cts/pi4-console-file-selftest.sh
   step "tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh" selftest_row tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh
   step "tools   tools/cts/pi4-gles3-resplit-selftest.sh" selftest_row tools/cts/pi4-gles3-resplit-selftest.sh
   step "tools   tools/cts/pi4-session-readme-selftest.sh" selftest_row tools/cts/pi4-session-readme-selftest.sh
@@ -4624,6 +4778,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
   step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
   step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  step "tools   tools/env/gate_probe_selftest.sh" selftest_row tools/env/gate_probe_selftest.sh
   step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
   step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
   step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh
@@ -4685,6 +4840,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
   step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
   step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  step "tools   tools/x2_uboot_console_selftest.py" selftest_row tools/x2_uboot_console_selftest.py
   scope drivers
   step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh
   step "tools   driver/tools/uboot-t6/console-check-selftest.sh" selftest_row driver/tools/uboot-t6/console-check-selftest.sh
@@ -4734,8 +4890,12 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
   step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
   step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  step "tools   tools/mali/sweep-shrink-selftest.py" selftest_row tools/mali/sweep-shrink-selftest.py
   scope vivante
+  step "tools   tools/vivante/gate_st_golden_tree_selftest.sh" selftest_row tools/vivante/gate_st_golden_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_hwdb_tree_selftest.sh" selftest_row tools/vivante/gate_st_hwdb_tree_selftest.sh
   step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
+  step "tools   tools/vivante/gate_st_table_tree_selftest.sh" selftest_row tools/vivante/gate_st_table_tree_selftest.sh
   step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
   step "tools   tools/vivante/mesa-etna-build_selftest.sh" selftest_row tools/vivante/mesa-etna-build_selftest.sh
   step "tools   tools/vivante/resolve-asm-check-selftest.sh" selftest_row tools/vivante/resolve-asm-check-selftest.sh
@@ -4751,10 +4911,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope of its own path (the tools scope where the path reaches every row),
   # so a self-test is in the gate from the commit that adds it. One that needs
   # an argument has a row of its own, which names it (host-replay above).
-  # The rows above name most tracked self-tests; this loop runs the rest: one
-  # added later, until it gets a named row of its own, and the three ST tree
-  # rows (tools/vivante/gate_st_*_tree_selftest.sh), which keep no named row
-  # (the ST row's comment above says why).
+  # The rows above name every self-test tracked on 2026-12-03, so the tool
+  # prints nothing on that tree: this loop runs a self-test added later until
+  # it gets a named row of its own.
   if selftests=$(python3 -I tools/check_selftests.py); then
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue

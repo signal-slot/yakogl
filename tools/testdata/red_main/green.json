@@ -1,0 +1,51 @@
+{
+ "job_status": "success",
+ "calls": [],
+ "log": [
+  "\u001b[32mok    fmt [10s]\u001b[0m",
+  "check.sh: 1 ok, 0 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 10s; test binaries: 0 run, 0 skipped (passed on main); runner: cargo-nextest 0.9",
+  "\u001b[32mcheck.sh: clean\u001b[0m",
+  ""
+ ],
+ "api": {
+  "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs": {
+   "workflow_runs": [
+    {
+     "event": "schedule",
+     "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/900",
+     "id": 900
+    },
+    {
+     "event": "schedule",
+     "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/800",
+     "id": 800
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc": {
+   "commits": [
+    {
+     "commit": {
+      "message": "docs: the AM62P family table in es3-cts-failures.md\n\nbody"
+     },
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "commit": {
+      "message": "tests: bump @types/node pin (cc @someone)"
+     },
+     "sha": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/labels/nightly-red": null,
+  "POST /repos/signal-slot/yakogl/issues": {
+   "number": 101
+  },
+  "POST /repos/signal-slot/yakogl/labels": {
+   "name": "nightly-red"
+  }
+ }
+}

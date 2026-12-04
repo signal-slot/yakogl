@@ -61,6 +61,13 @@ static WARNED: Global<Warned> = Global::zeroed();
 
 const NO_ATTACHMENT: GlAttachment = GlAttachment { type_: GL_NONE, name: 0, level: 0, layer: 0 };
 
+/// The draw buffers of a framebuffer object glDrawBuffers has not touched.
+const FRESH_DRAW_BUF: [i8; CAP_COLOR_ATTACHMENTS] = {
+    let mut t = [-1; CAP_COLOR_ATTACHMENTS];
+    t[0] = 0;
+    t
+};
+
 const FRAMEBUFFER_ZERO: GlFramebuffer = GlFramebuffer {
     used: false,
     bound: false,
@@ -68,8 +75,10 @@ const FRAMEBUFFER_ZERO: GlFramebuffer = GlFramebuffer {
     color_n: [NO_ATTACHMENT; CAP_COLOR_ATTACHMENTS - 1],
     depth: NO_ATTACHMENT,
     stencil: NO_ATTACHMENT,
-    draw_buf: [0; CAP_COLOR_ATTACHMENTS],
-    num_draw_buf: 0,
+    /* ES 3.0 4.2.1: a new object draws to GL_COLOR_ATTACHMENT0 alone, the
+     * draw buffers after it are GL_NONE (a table of one) */
+    draw_buf: FRESH_DRAW_BUF,
+    num_draw_buf: 1,
     read_none: false,
     read_index: 0,
 };
@@ -168,39 +177,25 @@ pub fn draw_buffer0_none(c: &GlContext) -> bool {
         && c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| fb.num_draw_buf != 0 && fb.draw_buf[0] < 0)
 }
 
-/// GL_DRAW_BUFFERi of the bound draw framebuffer as glGetIntegerv answers it
-/// (ES 3.0 4.2.1), `i` below GL_MAX_DRAW_BUFFERS.
-///
-/// As [`draw_buffer`], except that a framebuffer object glDrawBuffers never
-/// touched answers its initial state: GL_COLOR_ATTACHMENT0, then GL_NONE.
-/// (Such an object is still drawn with output `i` to attachment `i`, see
-/// GL_CORE_NOTES.md, "Draw buffers".)
-pub fn draw_buffer_state(c: &GlContext, i: usize) -> GLenum {
-    let fresh =
-        c.bound_framebuffer != 0 && c.framebuffer_ref(c.bound_framebuffer).is_none_or(|fb| fb.num_draw_buf == 0);
-    if fresh && i != 0 {
-        return GL_NONE;
-    }
-    draw_buffer(c, i)
-}
-
-/// What draw buffer `i` of the bound draw framebuffer writes, `i` below
-/// GL_MAX_DRAW_BUFFERS (the draw's and the blit's mapping).
+/// GL_DRAW_BUFFERi of the bound draw framebuffer (ES 3.0 4.2.1), `i` below
+/// GL_MAX_DRAW_BUFFERS: what glGetIntegerv answers, and what the draw and the
+/// blit write.
 ///
 /// The default framebuffer: GL_BACK or GL_NONE for buffer 0, GL_NONE after.
-/// A framebuffer object after glDrawBuffers: what it recorded. A framebuffer
-/// object glDrawBuffers never touched writes output `i` to attachment `i`
-/// ([`fb_target_n`]); the query answers ES 3.0's initial state instead
-/// ([`draw_buffer_state`]).
+/// A framebuffer object: what its table holds, which is glDrawBuffers' last
+/// list or, on an object glDrawBuffers never touched, the initial state:
+/// GL_COLOR_ATTACHMENT0 for buffer 0 and GL_NONE after it (see
+/// GL_CORE_NOTES.md, "Draw buffers").
 pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
     if c.bound_framebuffer == 0 {
         return if i == 0 && !default_draw_none(c) { GL_BACK } else { GL_NONE };
     }
-    /* an object with no state of its own yet answers the initial mapping */
-    let fb = c.framebuffer_ref(c.bound_framebuffer).filter(|fb| fb.num_draw_buf != 0);
-    let Some(fb) = fb else { return GL_COLOR_ATTACHMENT0 + i as GLenum };
+    /* no object behind the name: the initial state */
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else {
+        return if i == 0 { GL_COLOR_ATTACHMENT0 } else { GL_NONE };
+    };
     match fb.draw_buf.get(i) {
-        Some(&b) if b >= 0 => GL_COLOR_ATTACHMENT0 + b as GLenum,
+        Some(&b) if b >= 0 && i < fb.num_draw_buf as usize => GL_COLOR_ATTACHMENT0 + b as GLenum,
         _ => GL_NONE,
     }
 }
@@ -1065,7 +1060,7 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     let mut surfs = [None; mrt_layout::MAX_TARGETS];
     let mut used = 0usize;
     for (i, d) in dwords.iter_mut().enumerate().take(slots) {
-        let writes = fb.num_draw_buf == 0 || (i < fb.num_draw_buf as usize && fb.draw_buf[i] >= 0);
+        let writes = i < fb.num_draw_buf as usize && fb.draw_buf[i] >= 0;
         let Some(a) = color_attachment(fb, i as u8).filter(|a| writes && a.type_ != GL_NONE) else { continue };
         let Some(st) = attachment_storage(c, a) else { continue };
         let surf = renderbuffer_surf_format(st.internalformat);
@@ -1172,7 +1167,7 @@ pub fn fb_depth_stencil_only_size(c: &GlContext) -> Option<(u32, u32)> {
 /// read buffer's own image (past the framebuffer is undefined). None with
 /// nothing that counts attached.
 pub(super) fn fb_extent(c: &GlContext, fb: &GlFramebuffer) -> Option<(u32, u32)> {
-    let written = |n: usize| fb.num_draw_buf == 0 || (n < fb.num_draw_buf as usize && fb.draw_buf[n] >= 0);
+    let written = |n: usize| n < fb.num_draw_buf as usize && fb.draw_buf[n] >= 0;
     let colours = core::iter::once(&fb.color).chain(fb.color_n.iter()).enumerate();
     colours
         .filter(|&(n, _)| written(n))
@@ -1404,7 +1399,7 @@ pub fn draw_buffer_image_format(c: &GlContext, i: usize) -> Option<GLenum> {
         return (i == 0).then_some(GL_RGBA8);
     }
     let fb = c.framebuffer_ref(c.bound_framebuffer)?;
-    let att = if fb.num_draw_buf == 0 { i as i8 } else { *fb.draw_buf.get(i)? };
+    let att = if i < fb.num_draw_buf as usize { *fb.draw_buf.get(i)? } else { -1 };
     let a = match att {
         0 => &fb.color,
         n if n > 0 && (n as usize) < CAP_COLOR_ATTACHMENTS => &fb.color_n[n as usize - 1],
@@ -1576,8 +1571,9 @@ pub fn fb_target_pitched_n(c: &GlContext, n: u8) -> Option<(OsalGpuMem, u32, u32
 /// size and `GLES_SURF_*` format, or `None` when there is none. Attachment 0
 /// is [`fb_target`].
 ///
-/// Which attachment an output writes is what glDrawBuffers said; the default
-/// is output `i` to attachment `i`.
+/// Which attachment an output writes is what glDrawBuffers said; an object
+/// it never touched writes attachment 0 alone (ES 3.0 4.2.1), so this is
+/// `None` for every `n` until glDrawBuffers names attachment `n`.
 pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
     /* a slot past what the back end draws is never handed to it (no point
      * past it can be attached either: `is_color_point`) */
@@ -1586,7 +1582,7 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
     }
     let fb = c.framebuffer_ref(c.bound_framebuffer)?;
 
-    if fb.num_draw_buf != 0 && (n >= fb.num_draw_buf || fb.draw_buf[n as usize] < 0) {
+    if n >= fb.num_draw_buf || fb.draw_buf[n as usize] < 0 {
         return None;
     }
     let a = &fb.color_n[n as usize - 1];
@@ -4276,10 +4272,11 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
 
     /* "The draw buffer for fragment colors beyond n is set to NONE", and
      * n == 0 "is equivalent to setting all the draw buffers to NONE" (ES 3.0
-     * 4.2.1). `num_draw_buf` 0 means glDrawBuffers was never called (output
-     * i to attachment i), so the count kept is the whole table: n was kept
-     * until 2026-09-29, and glDrawBuffers(0, ...) then read as "never
-     * called" and every attachment was written. */
+     * 4.2.1). The count kept is the whole table (a new object's is 1,
+     * GL_COLOR_ATTACHMENT0 alone: `FRAMEBUFFER_ZERO`): n was kept until
+     * 2026-09-29, when `num_draw_buf` 0 meant "glDrawBuffers was never
+     * called" and wrote output i to attachment i, so glDrawBuffers(0, ...)
+     * wrote every attachment. */
     fb.draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
     for i in 0..n {
         fb.draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
@@ -7222,7 +7219,7 @@ mod tests {
     /// the glGetIntegerv query is ES 3.0's and an ES 2.0 report refuses it
     /// (state.rs), while the draw buffers are state in both.
     fn draw_buffer_q(i: GLenum) -> GLenum {
-        draw_buffer_state(context::current().expect("a context"), i as usize)
+        draw_buffer(context::current().expect("a context"), i as usize)
     }
 
     /// n > 0 with no array, and n < 0 (review R-22): GL_INVALID_VALUE, and
@@ -7259,7 +7256,9 @@ mod tests {
 
     /// ES 3.0 4.2.1: "Calling DrawBuffers with 0 as the value of n is
     /// equivalent to setting all the draw buffers to NONE." It read as "never
-    /// called" (output i to attachment i), so every attachment was written.
+    /// called" (then output i to attachment i), so every attachment was
+    /// written. A new object's draw buffers are GL_COLOR_ATTACHMENT0 and then
+    /// GL_NONE (the same section).
     #[test]
     fn draw_buffers_with_n_zero_sets_every_draw_buffer_to_none() {
         let gl = TestGl::new(8, 8);
@@ -7270,10 +7269,17 @@ mod tests {
          * (every GPU here) */
         let two = context::max_draw_buffers() >= 2;
         assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
-        assert!(fb_target_n(gl.ctx(), 1).is_some(), "never set: output 1 writes attachment 1");
+        assert!(fb_target_n(gl.ctx(), 1).is_none(), "never set: output 1 writes nothing");
         if two {
-            assert_eq!(draw_buffer_q(1), GL_NONE, "the initial state (ES 3.0 4.2.1)");
-            assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1, "what it writes");
+            assert_eq!(draw_buffer_q(1), GL_NONE, "the initial state past buffer 0");
+        }
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
+        assert!(fb_target_n(gl.ctx(), 1).is_some(), "named: output 1 writes attachment 1");
+        if two {
+            assert_eq!(draw_buffer_q(1), GL_COLOR_ATTACHMENT1);
         }
         // SAFETY: n = 0 reads nothing.
         unsafe { glDrawBuffers(0, core::ptr::null()) };
@@ -8411,6 +8417,10 @@ mod tests {
         // SAFETY: plain GL call.
         unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t, 0, 1) };
         assert_eq!(status(), GL_FRAMEBUFFER_UNSUPPORTED);
+        /* a draw buffer, so the slice is what keeps the slot back */
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1);
         assert!(fb_target_n(gl.ctx(), 1).is_none(), "the slot is not handed to the back end");
         let _ = gl.error();
     }
@@ -8457,6 +8467,12 @@ mod tests {
         assert_eq!((f.color.name, f.color_n[0].name, f.color_n[1].name), (t0, t1, t2));
         // SAFETY: plain GL call.
         assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        assert!(fb_target_n(gl.ctx(), 1).is_none() && fb_target_n(gl.ctx(), 2).is_none());
+        let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+        // SAFETY: three readable enums.
+        unsafe { glDrawBuffers(3, all.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
         let c = gl.ctx();
         assert_eq!(fb_target_n(c, 1).map(|t| (t.1, t.2, t.3)), Some((8, 8, GLES_SURF_RGBA8888)));
         assert_eq!(fb_target_n(c, 2).map(|t| (t.1, t.2, t.3)), Some((8, 8, GLES_SURF_RGBA8888)));
@@ -8682,6 +8698,10 @@ mod tests {
         assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT);
         attach_tex(GL_COLOR_ATTACHMENT0, tex_with_storage(8, 8));
         attach_tex(GL_COLOR_ATTACHMENT1, dt);
+        /* a draw buffer, so the depth format is what keeps the slot back */
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1);
         assert!(fb_target_n(gl.ctx(), 1).is_none(), "attachment 1 is not a colour surface either");
     }
 
@@ -8977,9 +8997,12 @@ mod tests {
             GL_UNSIGNED_NORMALIZED as GLint
         );
         assert_eq!(fb_target_format(gl.ctx()), GLES_SURF_SRGB8_A8);
-        /* as a second attachment too */
-        // SAFETY: plain GL call.
-        unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex, 0) };
+        /* as a second attachment too, once it is a draw buffer */
+        // SAFETY: plain GL calls; two readable enums.
+        unsafe {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex, 0);
+            glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr());
+        }
         assert_eq!(fb_target_n(gl.ctx(), 1).map(|t| t.3), Some(GLES_SURF_SRGB8_A8));
         // SAFETY: plain GL call.
         unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0) };

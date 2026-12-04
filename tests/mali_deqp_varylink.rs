@@ -19,8 +19,9 @@ fn swz_xx() {
     mali_ref::assert_matches("deqp_varylink_swz_xx");
 }
 
+/// Byte-equal since plan #387 mali-train-5e's CT-2: the mediump discard
+/// under `0.0 < x + y` (the words of `deqp_ctrlflow_disc_basic_dynamic`).
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (the fragment shader's mediump discard, another family); pinned by refusals_pinned"]
 fn discard() {
     mali_ref::assert_matches("deqp_varylink_discard");
 }
@@ -77,11 +78,11 @@ fn gm2_ideas_equal_uniform_lanes() {
     mali_ref::assert_matches("gm2_varylink_dup_uniform");
 }
 
-/// The refusal each ignored reference meets at the tip.
+/// The refusal each ignored reference meets at the tip (none is left:
+/// `discard` compiles byte-equal since plan #387 mali-train-5e's CT-2).
 #[test]
 fn refusals_pinned() {
-    const DISCARD: &str = "Valhall: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet";
-    let pins = [("discard", DISCARD)];
+    let pins: [(&str, &str); 0] = [];
     for (name, text) in pins {
         mali_ref::assert_refused_ref(&format!("deqp_varylink_{name}"), text);
     }

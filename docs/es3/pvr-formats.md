@@ -857,8 +857,9 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
   glGenerateMipmap is the GL core's field-by-field box filter (the GPU chain
   takes RGBA8 only). The GL draw key of a single RGB10_A2 target is the back
   end's class (`gl::draw::target_rt_class`, from `pvr::backend::rt_class`);
-  beside other targets it keeps the core's one-dword class and the back end
-  refuses the draw by name (below). Pinned by `tests/pvr_rgb10a2_rb.rs`.
+  beside other targets the draw takes the mixed key of the per-target
+  keys, RGB10_A2's own among them (below). Pinned by
+  `tests/pvr_rgb10a2_rb.rs`.
 - **The render-target class (item rgb10a2-rt).** For `GLES_SURF_RGB10_A2`:
   - PBE (`pbe_emit_words`): packmode A2R10B10G10 (14), `norm` 1,
     `source_format` F16_PER_CHANNEL (Mesa `FORMAT(R10G10B10A2_UNORM,
@@ -878,21 +879,24 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
     by quad with the clamped colour as halves (`clear_uniform`), the
     two-dword background program, and the frame load samples the
     `GLES_TEXFMT_RGB10A2` class (`gles_surf_texfmt`).
-  - Drawn alone only: an RGB10_A2 attachment beside another is refused by
-    name (`REFUSE_RGB10A2_MRT`), since `src/target_key.rs` keys the format
-    as a one-dword RGBA8 slot of a mix.
+  - Beside other attachments (item rgb10a2-mrt): its own per-target key
+    `SHC_TARGET_KEY_RGB10A2` (slot code 0x08, `src/target_key.rs`, PowerVR
+    builds only) makes every list with it a mix, RGB10_A2 alone included;
+    the mixed key's program writes its halves at two registers on an even
+    one (RGBA16F's output, no clamp, as Mesa), and three of them spill the
+    third to a tile buffer (`eot3_tb`). Still refused by name
+    (`REFUSE_RGB10A2_MRT`): what the mixed key does not carry -- blending,
+    a partial colour mask, an sRGB attachment beside it, more than three
+    draw buffers, and a clear quad. Pinned by
+    `tests/es3_pvr_rgb10a2_mrt.rs` and `tests/pvr_eot_words_pin.rs`.
   - Pinned by `tests/es3_pvr_rgb10a2_rt.rs` (the PBE words, the layout, the
     clear, and the compiled output run through the host byte model) and by
     the rig tests `an_rgb10a2_frame_*` in `src/pvr/backend_tests.rs`. Not
     checked on silicon.
 
-  What is left: RGB10_A2 beside another attachment (which drew as RGBA8
-  before the class was turned on, and is refused by name now: dEQP
-  `fragment_out.array.fixed.rgb10_a2_*` and the `fragment_out.random`
-  cases that pick it) needs a per-target key for the halves in
-  `src/target_key.rs`; then a host dEQP run of `fbo.color.*rgb10_a2*`,
-  `fragment_ops.blend.*`, `fragment_out.*rgb10_a2*` and
-  `texture.format.sized.*rgb10_a2*` and an AM62P single-case check.
+  What is left: an AM62P single-case check of
+  `fragment_out.array.fixed.rgb10_a2_*` (pixels; the host checks the API
+  verdict only), and blending into RGB10_A2 beside another attachment.
 - The texture state is `es3_tex_format` (`src/pvr/backend.rs`): the TPU
   formats and swizzles of §2.1-§2.3 (the GL core's classes are four
   components wide, so the swizzle is the identity but for the packed floats'

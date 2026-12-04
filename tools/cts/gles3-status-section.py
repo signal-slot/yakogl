@@ -6,11 +6,12 @@
   python3 -I tools/cts/gles3-status-section.py [--tsv docs/es3/am62p-gles3-notpass.tsv]
       [--tree tools/cts/am62p-gles3-tree.txt] [--mustpass FILE]
       [--families tools/cts/am62p-gles3-families.txt] [--commit SHA] [--top N]
-      [--expect-total 42810]
+      [--expect-total 42810] | --self-test
 
 The sibling of gles3-results-section.py (RESULTS.md, English): the TSV reader
 (parse, lines_of) is imported from it, the family rules from gles3-triage.py.
-Prints the "ES 3.0（段階 4）" bullet: build commit, image count, the five counts
+Prints the "ES 3.0（段階 4）" bullet: build commit (by default the build
+that covers the most rows of the TSV header, not the newest rerun; --commit overrides), image count, the five counts
 (Pass is the mustpass count minus the TSV rows) and their sum, the per-range
 and rerun commits named in the TSV header, and the largest cause families (the
 TSV's fourth column, else the rule file). Exit 0; 1 when the counts do not add
@@ -64,6 +65,16 @@ def families(tsv, rules_path):
     return out
 
 
+def whole_tree_build(ranges):
+    """The build that covers the most tree rows (the whole-tree run); the
+    shorter per-row-range reruns on other builds do not decide it. A tie in
+    rows goes to the newer run."""
+    rows = collections.Counter()
+    for a, b, sha, _ in ranges:
+        rows[sha] += int(b) - int(a) + 1
+    return max(ranges, key=lambda r: (rows[r[2]], r[3]))[2]
+
+
 def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     rs = load('gles3-results-section')
     check_header(tsv)
@@ -74,7 +85,7 @@ def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     rest = sum(counts.values())
     if commit is None:
         if ranges:
-            commit = max(ranges, key=lambda r: r[3])[2]
+            commit = whole_tree_build(ranges)
         else:
             m = re.search(r'\bbuild\s+`?([0-9a-f]{7,40})\b', '\n'.join(header))
             if not m:
@@ -112,16 +123,43 @@ def build(tsv, tree, mustpass, rules_path, commit=None, top=5, expect=42810):
     return text + '\n', problems
 
 
+SELF_TSV = '''# rows 0-9: build aaaaaaa1, run 2026-11-22
+# rows 10-11: build bbbbbbb2, run 2026-12-01
+# rows 12-19: build aaaaaaa1, run 2026-11-28
+# rerun ccccccc3: two rows
+# rerun ddddddd4: one row
+NotSupported\tdEQP-GLES3.a\tx\tlegit-notsupported-a
+'''
+
+
+def self_test():
+    rs = load('gles3-results-section')
+    _, _, _, ranges = rs.parse(SELF_TSV)
+    got = whole_tree_build(ranges)
+    assert got == 'aaaaaaa1', got
+    tree = '\n'.join('t%d' % i for i in range(20)) + '\n'
+    text, _ = build(SELF_TSV, tree, 'dEQP-GLES3.a\n', None, expect=1)
+    assert text.count('ccccccc3') == 1 and text.count('ddddddd4') == 1, text
+    assert 'bbbbbbb2' in text and text.index('aaaaaaa1') < text.index('ccccccc3')
+    text, _ = build(SELF_TSV, tree, 'dEQP-GLES3.a\n', None, commit='eeeeeee5', expect=1)
+    assert 'eeeeeee5' in text.split('行ごとの')[0]
+    print('self-test ok')
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--tsv', default=os.path.join(ROOT, 'docs/es3/am62p-gles3-notpass.tsv'))
     ap.add_argument('--tree', default=os.path.join(HERE, 'am62p-gles3-tree.txt'))
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--families', default=os.path.join(HERE, 'am62p-gles3-families.txt'))
-    ap.add_argument('--commit')
+    ap.add_argument('--commit', help='override the whole-tree build sha')
+    ap.add_argument('--self-test', action='store_true')
     ap.add_argument('--top', type=int, default=5)
     ap.add_argument('--expect-total', type=int, default=42810)
     a = ap.parse_args()
+    if a.self_test:
+        return self_test()
     try:
         def rd(p):
             with open(p, encoding='utf-8') as fh:

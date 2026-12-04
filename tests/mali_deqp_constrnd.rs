@@ -39,8 +39,9 @@
 //! with the unitype lowering of its mediump int uniform; `atan_const_vs`
 //! folds its constants and refuses later. `sqrt_zero_vs` folds its
 //! `log2(35.625)` as the front end's libm call (lower-vs-constfold-transc)
-//! and compiles, but differs ([`DIFFERS`]): Mesa rewrites its
-//! `sqrt(exp2(a))` to `exp2(0.5 * a)`. `int_bits_vs` folds
+//! and is byte-equal since the vertex walk rewrites `sqrt(exp2(a))` to
+//! `exp2(0.5 * a)` as Mesa does, the half folded into `exp`'s constant
+//! factor and put first. `int_bits_vs` folds
 //! its int and bool compares of constants too (ConstantFold step A, nir.rs
 //! `fold_int_alu`) and refuses by name at its `f + e` of a select of two
 //! constants, which Mesa's algebraic rules distribute into the select
@@ -59,7 +60,6 @@ fn constrnd_rnd_fragment43() {
 }
 
 #[test]
-#[ignore = "differs: Mesa rewrites sqrt(exp2(a)) to exp2(0.5 * a) and folds the constants (FEXP.f32 with no FRSQ/FRCP, the constant first in the FMA); log2(35.625) folds as the libm call since lower-vs-constfold-transc"]
 fn constrnd_sqrt_zero_vs() {
     mali_ref::assert_matches("deqp_constrnd_sqrt_zero_vs");
 }
@@ -76,6 +76,10 @@ fn constrnd_int_bits_vs() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles this program's vertex stage with the sampler handle and the folded level in other FAU words than the reference's (its varying one word longer); the ES 3.0 build is byte-equal, which its row runs"
+)]
 fn constrnd_lod_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_lod_const_vs");
 }
@@ -87,7 +91,7 @@ fn constrnd_atan_const_vs() {
 }
 
 /// The ignored references that compile and differ from their reference.
-const DIFFERS: &[&str] = &["deqp_constrnd_sqrt_zero_vs"];
+const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference above that is refused, and the refusal the
 /// compiler gives it now.

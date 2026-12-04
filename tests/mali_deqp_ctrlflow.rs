@@ -68,13 +68,11 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_basic_always() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_basic_always");
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_basic_dynamic() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_basic_dynamic");
 }
@@ -85,25 +83,21 @@ fn ctrlflow_disc_basic_never() {
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_basic_uniform() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_basic_uniform");
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_function_dynamic() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_function_dynamic");
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_function_static_loop_always() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_function_static_loop_always");
 }
 
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's)"]
 fn ctrlflow_disc_static_loop_uniform() {
     mali_ref::assert_matches("deqp_ctrlflow_disc_static_loop_uniform");
 }
@@ -192,7 +186,7 @@ fn ctrlflow_vs_nested() {
 }
 
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end)"]
+#[ignore = "refused: a varying lane computed from no attribute (past the fragment shader's unread constructor lanes, nir_fs.rs `live_values`)"]
 fn ctrlflow_vs_nested_combined() {
     mali_ref::assert_matches("deqp_ctrlflow_vs_nested_combined");
 }
@@ -227,20 +221,17 @@ fn ctrlflow_vs_varying_select() {
 
 /// `MaliError::ControlFlow`.
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end) is not lowered yet";
-/// `MaliError::DiscardForm`.
-const DISCARD_FORM: &str = "a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet";
-
 /// `MaliError::NegZeroShared`: `fs_int_cond_colour` past its dead `if` (cfdead.rs).
 const NEG_ZERO: &str = "a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
 
+/// `MaliError::VaryingNotFromAttribute`: `vs_nested_combined`, whose fragment
+/// shader reads fewer varyings since plan #387 mali-train-5e's VR2 (a store
+/// of constructor lanes nothing reads is no read), so the vertex shader is
+/// relinked past its `if` and meets the next refusal.
+const NOT_FROM_ATTRIBUTE: &str = "a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet";
+
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_ctrlflow_disc_basic_always", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_basic_dynamic", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_basic_uniform", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_function_dynamic", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_function_static_loop_always", DISCARD_FORM),
-    ("deqp_ctrlflow_disc_static_loop_uniform", DISCARD_FORM),
     ("deqp_ctrlflow_fs_float_cond_varying", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_frontfacing", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_int_cond_colour", NEG_ZERO),
@@ -252,7 +243,7 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_fs_struct_select", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_vec_cond", CONTROL_FLOW),
     ("deqp_ctrlflow_vs_elseif", CONTROL_FLOW),
-    ("deqp_ctrlflow_vs_nested_combined", CONTROL_FLOW),
+    ("deqp_ctrlflow_vs_nested_combined", NOT_FROM_ATTRIBUTE),
     ("deqp_ctrlflow_vs_nested_hsl", CONTROL_FLOW),
 ];
 
@@ -272,6 +263,16 @@ const MATCHED: &[&str] = &[
     "deqp_ctrlflow_vs_varying_else_side",
     "deqp_ctrlflow_vs_varying_one_side",
     "deqp_ctrlflow_vs_varying_select",
+    /* CT-2 disc-forms (plan #387 mali-train-5e): `demote`'s `DISCARD.f32.eq
+     * 0x0, 0x0`, the unfused `DISCARD.f32.ne` of an integer compare's mask
+     * and `DISCARD.f32.lt r0.neg.h0, r0.h1` of `0.0 < x + y` (nir_fs.rs
+     * `Fs::discard`, `select`) */
+    "deqp_ctrlflow_disc_basic_always",
+    "deqp_ctrlflow_disc_basic_dynamic",
+    "deqp_ctrlflow_disc_basic_uniform",
+    "deqp_ctrlflow_disc_function_dynamic",
+    "deqp_ctrlflow_disc_function_static_loop_always",
+    "deqp_ctrlflow_disc_static_loop_uniform",
 ];
 
 #[test]

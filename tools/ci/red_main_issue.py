@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""A red gate run on main becomes a fix issue (docs/ci.md, "The nightly: a red
+one is a fix task").
+
+usage: python3 -I tools/ci/red_main_issue.py --job-status <status> --log <gate-ci.log>
+
+Run by the `red-main` job of .github/workflows/gate.yml after a failed run on
+main, with the workflow's token in GITHUB_TOKEN and the run's facts in the
+variables GitHub sets (GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SHA,
+GITHUB_SERVER_URL, GITHUB_API_URL). It
+
+1. reads the failed rows from tools/check.sh's log: the `FAIL  <label> [Ns]`
+   and `FAIL  <label>: N warning(s) [Ns]` lines of report_row, and the `gap`
+   lines (a gap is not a pass and turns the run red too); with no row in the
+   log (the job failed before or after check.sh), the failed steps of the run;
+2. finds the last green run of the gate on main and lists the commits between
+   its commit and this one;
+3. comments on the open issue labelled LABEL when there is one (the red
+   episode already has its issue), and opens one titled `main red: <rows>`,
+   labelled LABEL and `bug` (the farm takes an open `bug` issue as a fix task,
+   CONTRIBUTING.md), otherwise.
+
+One notice per red episode: the new issue is it. A comment names nobody, and
+every `@` taken from a commit or a log is defused, so no text of a run
+mentions anyone. The episode ends when the fix closes the issue.
+
+Every network call goes through Api.http(), which the self-test replaces
+(tools/ci/red_main_issue_selftest.sh); nothing else here reaches the network.
+A job status other than `failure` does nothing.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+LABEL = "nightly-red"
+LABELS = (LABEL, "bug")
+WORKFLOW = "gate.yml"
+BRANCH = "main"
+TITLE_ROWS = 3  # rows named in the title; the body names them all
+MAX_COMMITS = 100
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# report_row of tools/check.sh: a failed row, a row with warnings, a gap.
+FAIL = re.compile(r"^FAIL  (?P<label>.+?)(?P<warn>: \d+ warning\(s\))? \[[0-9?]+s\]$")
+GAP = re.compile(r"^gap   (?P<label>.+?): an input is missing")
+WHOLE = re.compile(r"^\(whole output: build/check-fail/(?P<pid>\d+)/\d+\.log\)$")
+SUMMARY = re.compile(r"^check\.sh: \d+ ok, (?P<failed>\d+) failed, (?P<gaps>\d+) gap\(s\)")
+
+
+def failed_rows(text):
+    """The rows check.sh reported as failed and as gaps, in log order, and its
+    summary line (None when the log has none).
+
+    A failed row's report is followed by the row's own output (its errors and
+    last 40 lines) and closed by `(whole output: build/check-fail/<pid>/<n>.log)`,
+    where <pid> is check.sh's own. A row that runs a check.sh of its own (a
+    self-test) can carry that inner run's FAIL lines in its output, with
+    another pid: they are not rows of this run. So the outer pid is the one of
+    the last such line, and a FAIL line's report runs to the next line with
+    it. A gap's report is its line and up to 5 lines of the row's output.
+    """
+    lines = [ANSI.sub("", ln).rstrip("\r\n") for ln in text.splitlines()]
+    pid = None
+    gap_tail = 0
+    for ln in lines:
+        if GAP.match(ln):
+            gap_tail = 5
+            continue
+        m = WHOLE.match(ln)
+        if m and gap_tail == 0:
+            pid = m.group("pid")
+        gap_tail = max(gap_tail - 1, 0)
+    fails, gaps, summary = [], [], None
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = FAIL.match(ln)
+        if m:
+            label = m.group("label")
+            if m.group("warn"):
+                fails.append(f"{label}{m.group('warn')}")
+            else:
+                fails.append(label)
+                # skip the row's output up to this run's "(whole output" line
+                j = i + 1
+                while j < len(lines):
+                    w = WHOLE.match(lines[j])
+                    if w and (pid is None or w.group("pid") == pid):
+                        break
+                    j += 1
+                i = j if j < len(lines) else i
+            i += 1
+            continue
+        m = GAP.match(ln)
+        if m:
+            gaps.append(m.group("label"))
+            i += 6
+            continue
+        if SUMMARY.match(ln):
+            summary = ln
+        i += 1
+    return fails, gaps, summary
+
+
+def quiet(text):
+    """`text` with every `@` defused, so that it mentions nobody."""
+    return text.replace("@", "@​")
+
+
+class Api:
+    """The GitHub REST API with the workflow's token. http() is the only
+    function that reaches the network."""
+
+    def __init__(self, url, repo, token):
+        self.url, self.repo, self.token = url.rstrip("/"), repo, token
+
+    def http(self, method, path, query=None, body=None):
+        url = self.url + path
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("X-GitHub-Api-Version", "2022-11-28")
+        if self.token:
+            req.add_header("Authorization", f"Bearer {self.token}")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise SystemExit(f"red_main_issue: {method} {path}: HTTP {e.code}: {e.read()[:500]!r}")
+        return json.loads(raw) if raw else {}
+
+    def r(self, rest):
+        return f"/repos/{self.repo}{rest}"
+
+    def last_green(self, run_id):
+        """The newest successful run of the gate on main other than this one:
+        (sha, run URL), or None."""
+        got = self.http("GET", self.r(f"/actions/workflows/{WORKFLOW}/runs"),
+                        {"branch": BRANCH, "status": "success", "per_page": 30})
+        for run in (got or {}).get("workflow" "_runs", []):
+            if str(run.get("id")) != str(run_id) and run.get("event") != "pull_request":
+                return run["head_sha"], run.get("html_url", "")
+        return None
+
+    def commits_between(self, base, head):
+        """The commits after `base` up to `head`, oldest first: (sha, subject)."""
+        got = self.http("GET", self.r(f"/compare/{base}...{head}")) or {}
+        return [(c["sha"], c["commit"]["message"].splitlines()[0] if c["commit"]["message"] else "")
+                for c in got.get("commits", [])]
+
+    def failed_steps(self, run_id):
+        """The failed jobs' failed steps of this run, as `job: step`."""
+        got = self.http("GET", self.r(f"/actions/runs/{run_id}/jobs"), {"per_page": 100}) or {}
+        out = []
+        for job in got.get("jobs", []):
+            for step in job.get("steps") or []:
+                if step.get("conclusion") == "failure":
+                    out.append(f"{job.get('name', '?')}: {step.get('name', '?')}")
+        return out
+
+    def open_issue(self):
+        """The number of the open issue labelled LABEL (the oldest), or None."""
+        got = self.http("GET", self.r("/issues"),
+                        {"labels": LABEL, "state": "open", "per_page": 100,
+                         "sort": "created", "direction": "asc"}) or []
+        issues = [i for i in got if "pull_request" not in i]
+        return issues[0]["number"] if issues else None
+
+    def ensure_label(self):
+        if self.http("GET", self.r(f"/labels/{LABEL}")) is None:
+            self.http("POST", self.r("/labels"), body={
+                "name": LABEL, "color": "b60205",
+                "description": "the gate is red on main (tools/ci/red_main_issue.py)"})
+
+    def create_issue(self, title, body):
+        got = self.http("POST", self.r("/issues"), body={"title": title, "body": body, "labels": list(LABELS)})
+        return (got or {}).get("number")
+
+    def comment(self, number, body):
+        self.http("POST", self.r(f"/issues/{number}/comments"), body={"body": body})
+
+
+def title_of(fails, gaps, steps):
+    names = fails + [f"gap {g}" for g in gaps]
+    if not names:
+        names = [f"step {s}" for s in steps] or ["no failed row or step found"]
+    shown = ", ".join(names[:TITLE_ROWS])
+    if len(names) > TITLE_ROWS:
+        shown += f" (+{len(names) - TITLE_ROWS} more)"
+    title = f"main red: {shown}"
+    return quiet(title if len(title) <= 240 else title[:237] + "...")
+
+
+def body_of(env, fails, gaps, summary, steps, green, commits, log_found):
+    run_url = f"{env['server']}/{env['repo']}/actions/runs/{env['run_id']}"
+    out = [f"The gate failed on main at {env['sha']}.", "", f"Run: {run_url}",
+           f"Artifact: gate-{env['sha']} (build/gate-ci.log and the whole output of each failed row in build/check-fail/)", ""]
+    if fails:
+        out.append("Failed rows:")
+        out += [f"- `{f}`" for f in fails]
+        out.append("")
+    if gaps:
+        out.append("Gaps (an input was missing; a gap is not a pass):")
+        out += [f"- `{g}`" for g in gaps]
+        out.append("")
+    if not fails and not gaps:
+        out.append("check.sh's log names no failed row" if log_found else "No check.sh log reached this job")
+        out.append("(the job failed before or after check.sh's rows). Failed steps:")
+        out += [f"- {s}" for s in steps] or ["- none found"]
+        out.append("")
+    if summary:
+        out += ["check.sh's summary:", "", "```", summary, "```", ""]
+    if green is None:
+        out.append("No green run of the gate on main was found: the commits that made it red are not listed.")
+    else:
+        gsha, gurl = green
+        if not commits:
+            out.append(f"The last green run on main ({gurl}) was on this same commit {gsha[:12]}: "
+                       "nothing changed since, the failure is the runner's or a flaky row's.")
+        else:
+            out.append(f"Commits since the last green run on main ({gurl}, {gsha[:12]}), oldest first:")
+            out += [f"- {s[:12]} {subj}" for s, subj in commits[-MAX_COMMITS:]]
+            if len(commits) > MAX_COMMITS:
+                out.append(f"- ... and {len(commits) - MAX_COMMITS} older ones")
+    out += ["", "The fix lands as a pull request that closes this issue; the next run on main proves it "
+            "(docs/ci.md, \"The nightly: a red one is a fix task\")."]
+    return quiet("\n".join(out))
+
+
+def run(api, env, job_status, log_path):
+    """What the step does; returns a line saying what it did."""
+    if job_status != "failure":
+        return f"the run is {job_status or 'unknown'}, not failure: nothing to do"
+    log_found = bool(log_path) and os.path.isfile(log_path)
+    text = open(log_path, encoding="utf-8", errors="replace").read() if log_found else ""
+    fails, gaps, summary = failed_rows(text)
+    steps = [] if fails or gaps else api.failed_steps(env["run_id"])
+    green = api.last_green(env["run_id"])
+    commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
+    body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
+    number = api.open_issue()
+    if number is not None:
+        api.comment(number, body)
+        return f"commented on the open {LABEL} issue #{number}"
+    api.ensure_label()
+    title = title_of(fails, gaps, steps)
+    number = api.create_issue(title, body)
+    return f"opened issue #{number}: {title}"
+
+
+def env_of():
+    need = {"repo": "GITHUB_REPOSITORY", "run_id": "GITHUB_RUN_ID", "sha": "GITHUB_SHA"}
+    env = {k: os.environ.get(v, "") for k, v in need.items()}
+    missing = [need[k] for k, v in env.items() if not v]
+    if missing:
+        sys.exit(f"red_main_issue: {', '.join(missing)} not set")
+    env["server"] = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    env["api"] = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    return env
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="A red gate run on main becomes a fix issue.")
+    ap.add_argument("--job-status", required=True, help="the gate job's result (failure, success, cancelled)")
+    ap.add_argument("--log", default="", help="tools/check.sh's log (build/gate-ci.log); may be missing")
+    a = ap.parse_args(argv)
+    if a.job_status != "failure":
+        print(f"red_main_issue: the run is {a.job_status}, not failure: nothing to do")
+        return 0
+    env = env_of()
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        sys.exit("red_main_issue: GITHUB_TOKEN not set")
+    print("red_main_issue: " + run(Api(env["api"], env["repo"], token), env, a.job_status, a.log))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -303,6 +303,17 @@ reported strings (`tests/es2_report_guard.rs`).
      - Pictures: the same 27 / 6 split; terrain's mean `119 129 44` on
        both arms.
      - `verdict=done`, 0 resets and 0 GL errors on both arms.
+     - glmark2 verdict lines, copied from `pvr-mip-three-levels.md` (its
+       lines 618 and 620):
+       arm A `02a2ed23`, terrain 80.011 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0`;
+       arm E `074492c5`, terrain 74.189 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0`.
+       Records, named as that note names them (a session build tree, not
+       kept, so there is no `records/am62p/` path):
+       `build/pr/three-a-02a2ed23/run-glmark2/20261127-1443-pr-three-a-glmark2-1acac1c8`
+       and
+       `build/pr/three-e-074492c5/run-glmark2/20261127-1459-pr-three-e-glmark2-fac00eed`.
 
      The prediction missed by 4.65 ms on case 216 (19c - 2 at c = 0.35).
      Terrain met 23c - 3 = 5.05 ms at the measured c, by 0.77 ms. It falls
@@ -620,6 +631,57 @@ levels a render took 23 kicks off but gave only 5.82 ms (0.25 ms a kick,
 what the firmware does in the ~0.9 ms between a queued kick's post and its
 geometry fence is still not measured (the HWPerf arm, item
 `am62p-hwperf-board`).
+
+**HWPerf split of a mip kick (item `am62p-hwperf-board2`, 2026-12-03,
+origin/main `f47c42e55`, gl_test case 216; full record in `pvr-hwperf.md`,
+"Board run with the fixed reader").** Knob off:
+`board.sh am62p zephyr rc=4 verdict=no_linux boot=uboot-mmc row boot_verdict=no_linux result=none resets=0 record=absent back_after=426s`
+(the case ran to `gl_test: OK (rc=0)`. `no_linux` comes from the console capture
+stalling during the Linux boot afterwards), `records/am62p/hw2-A1/20261203-0541-zephyr-14d4596a/`,
+**44.20 ms** a frame. Knob on:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=65s`,
+`records/am62p/hw2-H1/20261203-0548-zephyr-9ea7458d/`, **50.05 ms**. The knob
+costs 5.85 ms a frame (0.146 ms a kick). Both runs have 40.00 kicks and 0
+reposts. The measured drain has **tasks=1600** (800 TA, 800 3D = the kicks),
+`fw_drops=0`, `err=None`. Per kick, GPU time is TA **80.3 us** and 3D
+**246.1 us** (at 320 ns a tick), 0.33 ms of the 1.105 ms knob-off kick (30 %).
+Inside a chain, kicks start every ~0.47 ms, of which ~0.3 ms is GPU idle
+at the TA-to-3D and 3D-to-next-TA hand-offs. The rest falls between groups of
+kicks with the GPU idle. So the per-kick price is **mostly the wait before
+start, not GPU time**. Kick-to-start from each kick's own post is still not
+measured: the 8-slot post ring joined only the last 8 kicks (`ref_n=16` of
+1600). CR_TIMER at 800 MHz / 256 is confirmed against the ARM timer (wall
+50026 us against 50.05 ms). The HWPerf packet stamp spans 0.907 of the timed
+stretch, so its unit stays open.
+
+**HWPerf split with every kick joined to its own post (item
+`am62p-hwperf-board3`, 2026-12-03, origin/main `f1792efde` with
+`pvr-hwperf-k2s-wire` and `pvr-hwperf-ring-depth`, gl_test case 216; full
+record and the per-kick table in `pvr-hwperf.md`, "Board run with every kick
+joined").** Knob off:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=69s`,
+`records/am62p/hw3-A1/20261203-1225-zephyr-91025a04/`, **44.15 ms** a frame.
+Knob on:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=83s`,
+`records/am62p/hw3-H1/20261203-1227-zephyr-1aa65e06/`, **50.00 ms** (the knob
+costs 5.85 ms, as before). Both have 40.00 kicks, 0 reposts, PASS. All 20
+per-frame drains read `source=own-kick ref_n=80 fb_n=0 neg_n=0`, `fw_drops=0`,
+`err=None`: 1600 of 1600 tasks are timed from their own kick's post. Per kick:
+GPU TA **80.2 us** and 3D **246.5 us**. Post to TA start is **129 us** on an
+idle GPU (the frame's first kick, every frame) and 0.5 to 1.4 ms for a queued
+kick (mean 1.10 ms). TA end to 3D start is **155 us** on every kick whose 3D
+lane is free (13 of the 16 printed positions). A small level kick runs TA
+55 us + 3D 60 to 100 us. The queue holds 1.55 kicks on average and does not
+grow along a chain. Split of the 1.25 ms (knob on) kick: GPU execution
+0.33 ms (26 %), firmware latency about 0.37 ms (30 %: the 155 us hand-off,
+the next TA's take-up, 129 us on an idle GPU), and **at least 0.56 ms (45 %)
+CPU time between posts**. That last share is a bound: the log has post to
+start but not post to post. So of the price of a mip kick, the CPU side
+(submission and what the backend does between two level kicks) is the largest
+part, then the firmware's fixed hand-offs, then the GPU. Fewer renders a
+chain (candidate 2) removes all three parts for each kick it saves. One
+submit for a chain (candidate 4) can move only the CPU part. Terrain itself
+was not run with HWPerf.
 
 ## Open
 

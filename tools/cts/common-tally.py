@@ -60,7 +60,8 @@ the fields above (glmark2 score, cell and each scene's known-bad line counts,
 gl_test failing cases added and removed).
 
 --gm-pictures judges the pictures of one console against a column (exit 1 unless
-every scene matches); --gm-picture-lines prints the console's pictures as table
+every scene matches), a line per scene, a match too (its crc16 named, the
+reference's when it differs); --gm-picture-lines prints the console's pictures as table
 lines for that column, to review and paste into glmark2-pictures.txt.
 
 --gm-table and --gm-diff read speed, not a verdict (tools/cts/README.md): per
@@ -423,9 +424,11 @@ def picture_states(judged):
     return counts
 
 
-def picture_lines(judged):
+def picture_lines(judged, pictures=None):
     """the printed picture verdict of a GM row: a summary, then each scene that is not a match;
-    nothing when the console has no picture line"""
+    nothing when the console has no picture line. With pictures (glmark2_pictures() of the same
+    console: the --gm-pictures listing) every scene has a line, so the lines add up to the
+    scenes count; a match whose crc16 equals the reference says so"""
     if judged is None:
         return []  # a console from before the picture value: nothing to say
     counts = picture_states(judged)
@@ -435,8 +438,11 @@ def picture_lines(judged):
                       if k in counts))]
     for s in judged["order"]:
         state, why = judged["scenes"][s]
-        if state != "match" or why:
-            out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
+        if state == "match" and not why:
+            if pictures is None:
+                continue
+            why = "crc16 %s, as the reference" % pictures["scenes"][s]["crc16"]
+        out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
     return out
 
 
@@ -476,7 +482,7 @@ def gm_pictures_main(argv):
                 print("%s | %s | %s" % (column, s, pictures["raw"][s]))
         return 0
     judged = judge_pictures(pictures, read_picture_table(table_path), column)
-    print("\n".join(picture_lines(judged)))
+    print("\n".join(picture_lines(judged, pictures)))
     return 0 if picture_cell(judged) is None else 1
 
 

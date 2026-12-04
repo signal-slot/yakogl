@@ -1,0 +1,6 @@
+2026-12-01T00:00:00.1234567Z built    MP2_QEMU  /deps/qemu/done
+2026-12-01T00:00:01.1234567Z failed   HOST_DEQP_CTS: the build exited 1
+2026-12-01T00:00:02.1234567Z check.sh: --changed 3333333: 2 path(s), scopes: tools tests
+2026-12-01T00:00:03.1234567Z [31mFAIL  tools,check-gles3-failures-doc-selftest [5s][0m
+2026-12-01T00:00:04.1234567Z [31mFAIL  test,es3_foo: 1 warning(s) [77s][0m
+2026-12-01T00:00:05.1234567Z 10 ok, 2 failed, 0 gap(s)

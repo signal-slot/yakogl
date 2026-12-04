@@ -1,0 +1,33 @@
+{
+ "total_count": 2,
+ "jobs": [
+  {
+   "id": 1,
+   "name": "outside",
+   "conclusion": "skipped",
+   "started_at": null,
+   "completed_at": null
+  },
+  {
+   "id": 2005,
+   "run_id": 1005,
+   "name": "check",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-01T06:00:00Z",
+   "completed_at": "2026-12-01T07:00:00Z",
+   "runner_name": "ci-vm-01",
+   "steps": [
+    {
+     "name": "Set up job"
+    },
+    {
+     "name": "the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)",
+     "started_at": "2026-12-01T06:01:00Z",
+     "completed_at": "2026-12-01T06:40:00Z",
+     "conclusion": "success"
+    }
+   ]
+  }
+ ]
+}
