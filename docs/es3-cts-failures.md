@@ -128,7 +128,8 @@ Every row of `docs/es3/am62p-gles3-notpass.tsv` (whole tree on `b25997e4`,
 the commit P of this section) carries its family in the 4th column;
 `python3 tools/cts/gles3-triage.py docs/es3/am62p-gles3-notpass.tsv --check`
 prints the counts below and `tools/cts/check-gles3-failures-doc.py` compares
-them with this table. Sites: the outcomes, the layer (**PowerVR** =
+them with this table (with `--write` it first sets the Count column and the
+total from the TSV and removes the rows of families with no rows left). Sites: the outcomes, the layer (**PowerVR** =
 `src/pvr/**`, `src/shaderc/online/powervr/**` or the PowerVR arm of a shared
 constant; **shared** = `src/gl/**` and the other shared files), the
 `file:line` at `b25997e4` that decides the outcome, and what it does there.
