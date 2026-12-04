@@ -789,3 +789,56 @@ integer uniform has no lane leaf beside a texel), and behind it the
 computed coordinate's fp32 struct members pair out of order
 (`V2F32_TO_V2F16 r1, u2.w1, u2.w0`), which `wide_uniform` refuses as
 `FsUniform`. Neither step has a lowering yet.
+
+## `NegZeroShared`: the exact fold (`lower-negzero-r`, 2026-12-04)
+
+Plan #377, item `lower-negzero-r` (a time-boxed redo of `lower-negzero`),
+lands spike `negzero2`'s diff for "a -0.0 that a comparison reads through a
+variable" (`MaliError::NegZeroShared`). The -0.0 rule's fold (glsl.rs
+`Tree::fold_value`) now:
+
+- computes NIR's constant folding on constant lanes (`Tree::exact_lane`):
+  `ffma` (`mesa_fold::fma32`), `fmin`/`fmax`, `fabs`, `fsign`, `frcp`, the
+  rounding ops, `ffract`, the float, int and bool compares, the int and bool
+  operations and conversions (`i2f`, `b2f`, `f2i`, `f2b`, `i2b`, ...), and a
+  select whose condition is known. Int and bool constants are now lanes of
+  their bits (`Lane::K`), no longer an unknown constant. Results whose zero
+  sign NIR's folding may give otherwise (`fmin`/`fmax` of two zeros,
+  `fsign(-0.0)`, an `ffma` that gives a zero, `rcp(0.0)`), a NaN, and in a
+  mediump fragment shader a result fp16 may round to a zero, stay a constant
+  of unknown sign;
+- tracks per lane whether it may fold to a zero (`Lane::Var { zero }`): a
+  negated value is -0.0 only if it may be a zero, and a product is -0.0 only
+  with a factor that may be a zero. A product of a negative constant and a
+  constant that no fold makes zero no longer counts as a possible -0.0.
+
+References: `tools/mali/testdata/deqp_negzero_fold_{c1,c2,c4,c5,c7,c8,c9}`
+(Mesa 26.2.1, `tools/mali/deqp_ref.sh ... --instrument shim`; the shim was
+built from the pinned `mesa-26.2.1.tar.xz` with `tools/mali/drm_shim_ref.sh
+build`). Each compares an attribute with `-1.5 * <a constant>` or
+`-0.5 * <a constant>` (`float(2 + 1)`, `abs(-2.0)`, a `const int` product,
+`sign(2.0)`, `max(2.0, 3.0)`, `floor(2.5)`), as `?:` and, in c9, as an `if`.
+The seven `.expect.json` files are byte-identical to the spike's (same
+sha256). All seven compile byte-equal and are in `MATCHED` of
+`tests/mali_deqp_negzero.rs` (10 tests run, 7 ignored and pinned as before).
+`negzero_abs`, `negzero_min` and `negzero_int` of the lib tests are now
+Mesa's words (`a_negated_operand_the_zero_rule_folds_exactly_is_mesa_s`);
+`negzero_loop_store` stays refused. `tests/fixtures/mali_glmark2_verdicts.txt`
+and `tools/mali/corpus-verdicts.txt` did not move.
+
+**Not measured here:** the HOST-ONLY dEQP measure was not rerun (building
+deqp-gles2 takes about 40 minutes; the item was time-boxed). The spike measured
+`NegZeroShared` at 8 or fewer first refusals with this diff; a later
+families refresh confirms the count.
+
+**What is left** (from spike `negzero2`; no owner yet, a possible item
+`negzero-N5`):
+
+- a local stored more than once outside `main`'s straight-line block (about
+  6 cases, and `shaders.random.conditionals.combined.70`): its value is the
+  union of its stores, which tells the fold only "a constant of unknown
+  sign". Tracking the sign through the union, or following stores through
+  `if` blocks, would clear them; `negzero_loop_store` is the lib test's case;
+- `rcp(0.0)` (`shaders.random.all_features.fragment.37`-like), a non-finite
+  constant: overlaps constop's non-finite family;
+- `0.0 * <varying>`: Mesa's inexact `fmul(a, 0.0)` -> 0.0 rule.
