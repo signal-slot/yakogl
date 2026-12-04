@@ -238,7 +238,7 @@ fn rb_samples(rb: GLuint) -> GLint {
     v
 }
 
-/// A bound 8x8 framebuffer with a renderbuffer of `samples` on each of
+// A bound 8x8 framebuffer with a renderbuffer of `samples` on each of
 
 fn rb_param(rb: GLuint, pname: GLenum) -> GLint {
     let mut v: GLint = -777;
