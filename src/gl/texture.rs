@@ -5016,17 +5016,25 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * would have made. */
     let mut first = 1usize;
     let t = &c.objs_ref().textures[ti];
-    if t.target == GL_TEXTURE_2D
+    /* The V3D 7.1 table also makes a cube map's chain, one TFU job a face
+     * (src/v3d/table71tex.rs `try_generate`); its bind says cube. Every
+     * other build offers 2D textures alone, as before. */
+    let cube = cfg!(feature = "gpu-v3d71") && t.target == GL_TEXTURE_CUBE_MAP && t.layers == 6;
+    if ((t.target == GL_TEXTURE_2D && t.layers <= 1) || cube)
         && t.texfmt == GLES_TEXFMT_RGBA8
         && t.es3_fmt == 0
-        && t.layers <= 1
         && t.chain_levels >= 2
         && !t.bgra
         && !framebuffer::level_above_zero_attached(c, ti)
     {
         flush_clear_into(c, ti);
         let t = &c.objs_ref().textures[ti];
-        match backend::generate_mipmap(&draw::texture_bind_2d(t), t.chain_levels as u32) {
+        let mut bind = draw::texture_bind_2d(t);
+        if cube {
+            bind.type_ = backend::GLES_TEXTYPE_CUBE;
+            bind.layers = 6;
+        }
+        match backend::generate_mipmap(&bind, t.chain_levels as u32) {
             backend::MipChain::Whole => {
                 let t = &mut c.objs().textures[ti];
                 t.chain_in_backend = true;
