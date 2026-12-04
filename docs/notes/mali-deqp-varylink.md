@@ -990,27 +990,34 @@ undefs. They are the same program unless the vertex shader also stores a
 constant lane that the fragment shader reads. That case is not handled
 here, as it was not before for a zero-list compile that needs no undef.
 
-**E1, `discard`: refused, unchanged.** Mesa rewrites `0.0 < x + y` to
-`-x < y` (nir_opt_algebraic.py:3663, `fadd(is_used_once)`). The compare's
-operands are then the two halves of the colour's own `V2F32_TO_V2F16 r0`
-of `v_coords.xy` (v_color.xyz is merged into v_coords by the link):
-`DISCARD.f32.lt r0.neg.h0, r0.h1`, before z is narrowed. With the rewrite
-done by hand in the source, it is still refused, so three pieces are
-missing:
+**E1, `discard`: compiles byte-equal (checked at 238dd53e9).** The
+refusal this section once described is gone: `deqp_varylink_discard`
+matches its Mesa 26.2.1 reference through CT-2 (plan #387 mali-train-5e,
+`a3c292973`, `docs/notes/mali-ctrlres-lowering.md` section 6), the words
+of `deqp_ctrlflow_disc_basic_dynamic`. Mesa rewrites `0.0 < x + y` to
+`-x < y` (nir_opt_algebraic.py:3663); the compare reads the two halves of
+the colour's own `V2F32_TO_V2F16 r0` of `v_coords.xy` (v_color.xyz is
+merged into v_coords by the link): `DISCARD.f32.lt r0.neg.h0, r0.h1`.
+`Fs::discard` and `select` in `nir_fs.rs` now take that form (a sum of the
+two lanes of one aligned pair), so the three pieces listed before (the
+rewrite, the negated varying lane, the halves as compare operands) are
+not missing. Run at 238dd53e9 with `--no-default-features --features
+host-test,gpu-mali,shaderc-online,no-shader-table`:
+`tests/mali_deqp_varylink.rs` 10 passed, 0 ignored (`discard` among them,
+`refusals_pinned` has no pin left); `tests/mali_deqp_varylink2.rs` 10
+passed, 6 ignored (none is a discard case). The spike patch to `nir_fs.rs`
+was not needed.
 
-1. the rewrite, after liveness, on a discard's compare;
-2. a `cmp_leaf` operand that is a negated varying lane;
-3. compare operands that are halves of a pair the colour converts
-   (`Leaf::Half`), which `Fs::discard` refuses today as "two varying
-   lanes" (`discard16_two_lanes`, where Mesa compares at fp32 because
-   `flt(f2fmp a, f2fmp b)` goes back to fp32; the `fneg` stops that rule
-   here).
+Still refused through `DiscardForm`, none with a varylink reference: a
+highp shader's unconditional discard, these forms on the 32-bit route
+(`select_highp`), an integer compare of a computed value, and a sum of
+lanes that are not one aligned pair. The `discard.*` vertex shaders (25
+cases) need only the equal-lane link, which `varymerge_equal` and `swz_xx`
+pin.
 
-Moved beside them: no glmark2 verdict (69 shaders, 42 compiled, 14 of 33
-scenes compile-clean, as before) and no `tools/mali/corpus-verdicts.txt`
-line. The unit test `each_mali_link_outcome_is_its_own_line` now asserts
-that an unwritten varying has no stored slot, where it used to assert a
-refusal.
+Moved beside it: no glmark2 verdict and no `tools/mali/corpus-verdicts.txt`
+line. The unit test `each_mali_link_outcome_is_its_own_line` asserts that
+an unwritten varying has no stored slot, where it used to assert a refusal.
 
 ## Lowering: a varying lane computed from no attribute (item lower-noattr, 2026-11-27)
 
