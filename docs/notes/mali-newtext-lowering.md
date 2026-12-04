@@ -165,6 +165,12 @@ Still refused at the link: `link_cmp17`, `link_cond41`, `link_cond47`,
 `gl_FragColor` store of `main`'s own statements: an `if`, or a local) and
 `link_seq_side_highp_vec4`.
 
+Since plan #402 lower-fsint3 (`e482e21d2`), `link_cmp17`, `link_conv17` and
+`link_swz17` are byte-equal. A store after every load of its local is no
+store (`nir_fs.rs` `late_stores`), so `d = gl_FragColor` reads no `e`, and
+the link places `c` at offset 0 as Mesa does. `link_cond47` still compiles
+with other words than Mesa's.
+
 ### 3.3 `Defect(LaneCycle)` (11), owned by fix C
 
 Owner: fix C of `docs/notes/mali-deqp-defects.md` sections 3, 4 and 4.1,
@@ -181,7 +187,8 @@ The cases fix C covers, and the earlier reference of each fragment shader:
 - `scalar_conversion.fragment.74` and `.combined.74`: `deqp_kfold_c_conv74_fs`.
 - `texture.fragment.83`: no earlier reference. It is drawn here as
   `deqp_newtext_lanecycle_tex83` (10 fragment words: the cycle next to a
-  `TEX_SINGLE`).
+  `TEX_SINGLE`). It is byte-equal since plan #402 lower-fsint3
+  (`e482e21d2`): `a = c.s * ..` after the last read of `a` is no store.
 
 ### 3.4 NT3, `UboFallback` (5)
 
