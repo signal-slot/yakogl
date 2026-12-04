@@ -2,8 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: glmark2-es2 on the HDMI panel (layout, build and run length)
 
-Status: **checked on the host at 5b557b96d (main), nothing has run on the
-board yet.** The overlay, the board DTS, the board layer's `app.overlay` and
+Status: **the first board runs are in section 6.** All 33 default scenes ran
+at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
+score 18, no failed or refused scene, no GL error, no GPU reset or fault, GPU
+memory high-water 94.9 MB of the 240 MiB pool. 32 of 33 pictures differ
+from the interim am62p reference; the by-eye check is **pending** (no KVM
+screenshot was taken). Sections 1 to 5 were checked on the host at 5b557b96d
+(main) before the run. The overlay, the board DTS, the board layer's `app.overlay` and
 the runner's go window were compared region by region (section 1); the DK
 glmark2 image builds with `-Werror` in the default and the `-b build`
 variants and fits the go window (section 2). One defect was found and fixed
@@ -166,8 +171,11 @@ The glmark2 side:
   mode's frame (section 3). The comparable-results choice stands; the first
   run shows whether the copy costs.
 - The GPU renders to the window as the board gives it; `board_show()` shows
-  it after each swap and waits one frame.
-- Open until a board run: the RISAF4 and RIF reads of section 1.
+  it after each swap and waits for the LTDC (the reload in `set_fb`, then
+  `wait_frame`). On the board this holds every scene at about 50 ms a frame,
+  not the 33.3 ms read from the code (section 6.3).
+- The RISAF4 and RIF reads of section 1 were answered by the first run
+  (section 6.6): the carve-out and `ltdc_fb` are reachable.
 
 ## 5. Follow-ups, in order
 
@@ -175,9 +183,250 @@ The glmark2 side:
 | --- | --- | --- | --- |
 | 1 | The double claim, the display chain in the glmark2 DK overlay and a layout that holds | `driver/samples/zephyr/glmark2/boards/stm32mp257f_dk_*` | done (448e4b6ad, 110080eb1; the VM window fixed here) |
 | 2 | `board_window()` / `board_show()` over the LTDC | `driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c` | done (in the tree) |
-| 3 | The runner holds a long run (`RUN_BOUND=900`) and keeps the whole console log | `tools/board-stm32mp2.sh` | item runner-glmark2 |
-| 4 | The first run: `-b build`, then a few scenes, then all 33, with a KVM picture per scene | board session | open (the RISAF4 questions of section 1 are answered there) |
-| 5 | The per-scene table, score and causes | this note | after the run |
+| 3 | The runner holds a long run (`RUN_BOUND=900`) and keeps the whole console log | `tools/board-stm32mp2.sh` | done (item runner-glmark2) |
+| 4 | The first run: `-b build`, then a few scenes, then all 33, with a KVM picture per scene | board session | runs done (section 6); the KVM pictures are **open** (no screenshot in either session) |
+| 5 | The per-scene table, score and causes | this note | done (section 6); the by-eye column is pending |
 | 6 | One shared display overlay for gl_test, gc_triangle and glmark2 instead of three copies | `driver/zephyr/lib/board/stm32mp2/**` | open |
 | 7 | A build-time check that fails on overlapping or VM-window-crossing `reserved-memory` nodes | a test or `BUILD_ASSERT` | open |
 | 8 | A window of the mode's width (scan in place, no copy) if the copy limits the frame time | `board_stm32mp2.c`, the glmark2 conf | open |
+
+## 6. The first glmark2-es2 run on the board
+
+### 6.1 Runs, image and score
+
+Two board sessions ran images built `-Werror` with the command of section 2,
+started from ST's U-Boot by `tools/board-stm32mp2.sh` (`MP2_LIVE=1`, the
+console read through the leased serial console and judged afterwards with
+`tools/board-stm32mp2.sh judge`). Both runs ended on their own; the runner
+restored the U-Boot environment and the board came back in ST's Linux.
+
+- **All 33 scenes (the result of this section).** Image from origin/main
+  `77956ef0d460799c2e351fe0de275e77a3506b66`, no local changes, no Kconfig
+  override (`CONFIG_GLMARK2_ARGS=""`, 800x600, lifetime 900 s), `RUN_BOUND=960`.
+  Record `20261204-0808-glmark2-all33-77956ef0` (gitignored, under
+  `records/stm32mp257f-dk/`). The board's PSCI reset came at 344758 ms, so
+  the 33 scenes take about 6 minutes; the runner's own work adds about 7.
+
+  **Score line: `glmark2 Score: 18` — 33 scenes ran, 0 failed, 0 unsupported;
+  GPU resets 0, GL errors recorded 0, GL errors raised 0, draws that sampled
+  an incomplete texture 0, draws refused 0; `glmark2: PASS`. Image
+  77956ef0d460799c2e351fe0de275e77a3506b66, record
+  20261204-0808-glmark2-all33-77956ef0.**
+- **The first session.** Image from origin/main
+  `e7d92d56c33bec777cc64cbed74ce2026c759e9a`, record
+  `20261204-0735-glmark2-first-e7d92d56`: `-b build` alone (score 19,
+  51.0 ms a frame) and then five scenes (`build:use-vbo=false`,
+  `texture:texture-filter=nearest`, `shading:shading=phong`, `terrain`,
+  `jellyfish`; score 16). Its results agree with the 33-scene run; the
+  numbers below are from the 33-scene run unless said otherwise.
+
+**Source of the numbers.** The record directories are not on the machine
+this section was written on. The table is taken from the 33-scene session's
+report (its per-scene table, built from the record's `scenes.tsv`,
+`console.txt` and `gm-pictures-vs-am62p.txt`), and the `-b build` and
+terrain detail from the first session's report. Nothing was re-judged here.
+
+**No screenshots.** The KVM's tool server did not connect in either session,
+so no scene was looked at. The by-eye column says `pending board-eye33` in
+every row; until it is filled, every picture verdict below rests on the
+probe values alone.
+
+### 6.2 Per-scene table
+
+Default benchmark order, numbered from 0 as in `tools/cts/glmark2-pictures.txt`.
+*Frame* is glmark2's frame time. *crc16/crc16q* is from the `glmark2-picture:`
+line. *Tally* is `tools/cts/common-tally.py --gm-pictures <console> am62p`:
+**the am62p column is an interim reference** (the DK has no column of its
+own; a DK picture line goes into `glmark2-pictures.txt` only after it was
+looked at). A cell passes when every probe and the mean are within 8 levels
+of the reference, the size is the same and the picture is not black; crc16
+differences are not judged, since the boards' readbacks differ. The
+probe that decides each mismatch is given in brackets. *Lane z* is the
+exposure to the f20 lane-z literal fault (6.4). *Cause* names the group of
+6.7 (and, for slow scenes, the performance finding of 6.3). No scene
+logged a GL error, a refused draw, a GPU fault or an out-of-memory line, so
+every non-passing row is a picture mismatch.
+
+| # | scene | frame ms | crc16/crc16q | tally vs am62p (interim) | by eye | lane z | cause |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | build use-vbo=false | 51.035 | 3c67/8809 | mismatch (c ffffff vs a4a4a4) | pending board-eye33 | possibly (vertex) | G3 |
+| 1 | build use-vbo=true | 49.939 | ffb3/a1d6 | mismatch (c ffffff vs a4a4a4) | pending board-eye33 | possibly (vertex) | G3 |
+| 2 | texture nearest | 50.003 | bd84/63cf | mismatch (c, tl, bl off 17-26) | pending board-eye33 | possibly (vertex) | G4 |
+| 3 | texture linear | 49.926 | 4f44/7e18 | mismatch (tl off 28) | pending board-eye33 | possibly (vertex) | G4 |
+| 4 | texture mipmap | 49.990 | 2185/ea2d | mismatch (tl off 29) | pending board-eye33 | possibly (vertex) | G4 |
+| 5 | shading gouraud | 50.018 | a8dd/daab | mismatch (bl, br off 12-18) | pending board-eye33 | possibly (vertex) | G4 |
+| 6 | shading blinn-phong-inf | 49.979 | 5924/fad3 | mismatch (br ffffff vs 1a1a8b) | pending board-eye33 | possibly (vertex) | G3 |
+| 7 | shading phong | 49.960 | 4359/4869 | mismatch (c ffffff vs 0505a2) | pending board-eye33 | possibly (vertex, lighting) | G2 |
+| 8 | shading cel | 50.052 | c915/8fa6 | mismatch (c b2e0ff vs 009900) | pending board-eye33 | **likely** | G1 |
+| 9 | bump high-poly | 50.097 | 5122/3115 | mismatch (c off 58) | pending board-eye33 | possibly (vertex) | G3 |
+| 10 | bump normals | 49.979 | aa58/6f67 | mismatch (c ffffff vs ababab) | pending board-eye33 | **likely** | G1 |
+| 11 | bump height | 49.963 | d765/3c87 | mismatch (c ffffff vs 989898) | pending board-eye33 | possibly (vertex) | G3 |
+| 12 | effect2d 3x3 edge | 49.990 | 5b4f/c72f | mismatch (c 0000e2 vs 000000) | pending board-eye33 | **likely** | G1 |
+| 13 | effect2d 5x5 blur | 50.126 | 193d/11bc | mismatch (mean blue off 11) | pending board-eye33 | not | G4 |
+| 14 | pulsar | 49.688 | 3b24/078e | mismatch (probes off 30-114) | pending board-eye33 | possibly (vertex) | G4 |
+| 15 | desktop blur | 50.027 | ee91/d1ee | mismatch (tr, bl c0c0c0 vs ffffff) | pending board-eye33 | not | G4 |
+| 16 | desktop shadow | 50.013 | 51db/f945 | mismatch (tr ffd133 vs c0c0c0) | pending board-eye33 | not | G4 |
+| 17 | buffer map, not interleaved | 66.636 | 8b4c/f862 | mismatch (c off 107) | pending board-eye33 | possibly (vertex) | G4; P1 |
+| 18 | buffer subdata | 50.170 | 301e/7817 | **match** | pending board-eye33 | possibly (vertex) | (passes the tally) |
+| 19 | buffer map, interleaved | 66.683 | 6558/ea18 | mismatch (c off 35) | pending board-eye33 | possibly (vertex) | G4; P1 |
+| 20 | ideas | 50.054 | 4346/07b3 | mismatch (c off 53) | pending board-eye33 | **likely** | G1 |
+| 21 | jellyfish | 50.022 | 898f/984d | mismatch (mean off 17) | pending board-eye33 | possibly (vertex, sensitive) | G2 |
+| 22 | terrain | 148.039 | d198/7e5f | mismatch (all probes, mean off 102) | pending board-eye33 | **likely** | G1; P2 |
+| 23 | shadow | 50.010 | c921/458b | mismatch (br 4c4c78 vs 4c4c4c) | pending board-eye33 | possibly (vertex, sensitive) | G2 |
+| 24 | refract | 181.414 | e500/033f | mismatch (c ffffff vs 3f1c1a) | pending board-eye33 | **likely** | G1; P3 |
+| 25 | conditionals fs0 vs0 | 50.006 | bb6f/c548 | mismatch (mean 42 vs 57) | pending board-eye33 | probe (vertex only) | G2 |
+| 26 | conditionals fs5 vs0 | 49.969 | bd48/535b | mismatch (br e2 vs 47) | pending board-eye33 | **likely** | G1 |
+| 27 | conditionals fs0 vs5 | 49.968 | e4d1/77d4 | mismatch (br 000000 vs f9f9f9) | pending board-eye33 | possibly (vertex) | G2 |
+| 28 | function low | 49.970 | da94/1bb3 | mismatch (mean 40 vs 55) | pending board-eye33 | possibly (vertex) | G2 |
+| 29 | function medium | 49.957 | 4cda/612c | mismatch (tr off 52) | pending board-eye33 | **likely** | G1 |
+| 30 | loop fragment-loop=false | 49.956 | a135/6d88 | mismatch (mean 41 vs 54) | pending board-eye33 | probe (vertex only) | G2 |
+| 31 | loop fragment-uniform=false | 49.948 | a4f5/32dd | mismatch (mean 41 vs 55) | pending board-eye33 | probe (vertex only) | G2 |
+| 32 | loop fragment-uniform=true | 49.944 | 1905/3aee | mismatch (bl 23 vs 63, mean 29 vs 55) | pending board-eye33 | probe (vertex only) | G2 |
+
+Totals: 33 attempted, 33 ran; 1 matches the interim reference, 32 mismatch;
+0 failed, 0 refused, 0 GL errors, 0 out of GPU memory. The 33 picture lines
+the run printed (`--gm-picture-lines <console> stm32mp257f-dk`) are in the
+record; they go into `tools/cts/glmark2-pictures.txt` only after the eye check.
+
+### 6.3 The display ceiling and the slow scenes
+
+Every frame of a 800x600 window is copied into `ltdc_fb` (the console says
+`board_show copies the 800x600 window`; the mode is 1920x1080, so the
+picture is the top-left 800x600 of the screen) and then waits for the LTDC
+twice: the reload in `stm32_ltdc_set_fb` and one period in
+`stm32_ltdc_wait_frame`. Reading the code, the display-cost study put the
+floor at about 33.3 ms (about 30 fps), with steps of one 60 Hz period
+(16.7 ms) above it. **The board shows about 50 ms instead**: 29 of the 33
+scenes sit at 49.7-51.0 ms (20-21 fps), and the `swap` column of the
+`glmark2-frame:` lines, where `eglSwapBuffers` presents through
+`board_show()`, holds about 49.8 ms of it, with `gl` well under 1 ms for the
+simple scenes (`-b build`: gl 0.061 ms, swap 50.897 ms). So the ceiling is
+three periods, one more than the code reading predicts, and the cause is in
+`board_show()`'s waits (P1). Below the ceiling the steps are one period:
+66.7 ms (15 fps) is the next.
+
+- At the ceiling a scene's FPS says nothing about the GPU: 29 scenes read
+  20 or 21 fps whatever they draw. The score of 18 is mostly the display.
+- Scenes 17 and 19 (buffer map) land on the next step, 66.6 ms, with
+  12-15 ms of GL time: the map path pushes the CPU's part over one period.
+- Terrain (22): 148.0 ms a frame, of which 104.6 ms is GL time and 95.6 ms
+  the `gc frame` step (the first session: 206 ms, `gc frame` 150.3 ms,
+  `program` 10.4 ms). It is the only scene limited by the GPU side (P2).
+- Refract (24): 181.4 ms a frame with only 39.7 ms of GL time and
+  **136.5 ms in `swap`**, nearly three times the ceiling. Something in the
+  present path waits much longer for this scene (P3).
+
+### 6.4 The lane-z literal fault
+
+The DK's own dEQP-GLES2 failures come from an f20 lane-z literal fault (a
+float literal encoded in the instruction reads wrong in lane z for about half
+the threads; `stm32mp257f-dk-p9.md`). Plan #426's fix (lane-z-gate) is **not
+on main**, so the image of this run has the fault. The *lane z* column
+classifies each scene by exposure, read from main's listings of the glmark2
+shaders compiled with `vivante-st` (an exposure table, not a prediction; the
+same construct both passes and fails in dEQP, e.g. vec3 `ceil` passes and
+`sign` fails with the same lane-z `0.5:f20` add):
+
+- **likely** (8 scenes: 8, 10, 12, 20, 22, 24, 26, 29): a lane-z f20 literal
+  in the fragment shader on the colour or coordinate path. All 8 mismatch.
+  Two match the predicted symptom closely: effect2d edge (12) has a blue
+  centre (`0000e2`, a blue cast where black is expected) and cel (8) reads
+  `b2e0ff` in the highlight, blue clamped to full.
+- **probe (vertex only)** (25, 30, 31, 32): the grid scenes, whose fragment
+  shaders have no lane-z literal. The vertex stage's `mul tN, u3.xyzw,
+  1.0:f20` moves `gl_Position.z` past the far plane if the fault fires there,
+  which makes holes in the grid. All four read a mean about 13-15 levels
+  darker than am62p (41-42 against 54-57), and 32's bottom-left probe is 23
+  against 63. Darker everywhere fits missing triangles over the black clear;
+  the eye check decides whether these are holes or a difference in the
+  grid's aliasing. If they are holes, the fault reaches the vertex stage in
+  glmark2 too.
+- **possibly (vertex)** (the other 18 scenes): a lane-z literal only in the
+  vertex shader. Phong (7: the ModelView product moves
+  `vertex_position.z`, so the lighting changes), jellyfish (21: the
+  background quad's z/w and the wobble) and shadow (23: the shadow-map depth
+  and `ShadowCoord.z`) are the sensitive ones.
+- **not** (13, 15, 16): no lane-z literal. All three still mismatch, so a
+  difference there has another cause (G4).
+
+The 33-scene session marked its own suspects from the picture symptom
+(saturated lighting: 0, 1, 6, 7, 8, 9, 10, 11, 21, 24); the column above
+follows the exposure table instead, and G3 holds the saturating scenes that
+the exposure table does not explain. **Rerun scenes 0, 1, 6-12 and 20-32
+once lane-z-gate is on main** (the G1, G2 and G3 scenes of 6.7); a scene
+that then matches was the fault.
+
+### 6.5 What the host forecast
+
+- The glmark2 shader corpus (69 shader texts) compiles and links with the ST
+  profile with no refusal.
+- The host harness ran all 33 scenes through the Vivante back end with the ST
+  profile and the DK's 240 MiB pool: no GL error, no refused program, no
+  pool exhaustion (terrain and refract peak at about 50 MB). Its crc is the
+  black frame's (the harness draws nothing), so it is no picture reference.
+
+The board agrees on everything the host models: no refusal, no GL error, the
+pool peaked at 94.9 MB of 240 MiB (the first session: 62.5 MB, nothing held
+back or dropped). So every board difference is something the host does not
+model: the lane-z fault, the real GPU's execution, or the display path.
+
+### 6.6 The layout on the board (the open items of section 1)
+
+From the first session's console: the carve-out is mapped (`carveout:
+0xb0000000 (240 MiB) at 0xafe00000`), the GPU MMU is on with its page table
+at 0xb0001000, the window is at 0xb0060000 and `ltdc_fb` at 0xbf000000, both
+`risaf4 region 9 verdict 0`, and no MMU fault was logged. So the VM window of
+section 1 holds, and both the GPU and the LTDC reach their memory. Lines
+seen that did no visible harm: `E: invalid file name!!`, a `gc_irq: ...
+bit23=0 expect=1 mismatch`, and an AHB_CONTROL read of 0xdeaddeac.
+
+### 6.7 Findings by cause
+
+No scene failed, was refused, raised a GL error or ran out of GPU memory.
+The non-passing rows are wrong pictures by the interim reference, grouped
+here; none is confirmed by eye yet.
+
+- **G1. Wrong picture where a fragment shader has a lane-z f20 literal on its
+  colour path** (8, 10, 12, 20, 22, 24, 26, 29). The lane-z fault of plan
+  #426. Rerun after lane-z-gate lands.
+- **G2. Wrong picture where only the vertex stage is exposed** (7, 21, 23,
+  25, 27, 28, 30, 31, 32): the grid scenes darker by 13-15 levels, scene 27
+  black at the bottom-right probe where f9f9f9 is expected, phong's centre
+  white, jellyfish's body apparently missing (the first session: the centre
+  shows the background blue while the corners match am62p exactly), shadow's
+  ground with a blue cast (4c4c78 vs 4c4c4c). Suspected: the lane-z fault in
+  the vertex stage, which dEQP shows less often (about 4 % of vec3/vec4
+  vertex operator cases against 24 % in the fragment stage).
+- **G3. Lit surfaces saturate to white with no lane-z literal on their
+  colour path** (0, 1, 6, 9, 11): build's centre ffffff against a4a4a4,
+  blinn-phong-inf's bottom-right ffffff against 1a1a8b, bump height ffffff
+  against 989898, bump high-poly's centre off 58. The exposure table finds
+  only `gl_Position.z` (and the harmless NormalMatrix column) in these
+  shaders, so the known rule does not explain them. Either a second lane-z
+  cause (`rcp`/`rsq`-type instructions writing lane z in the lighting's
+  `normalize`) or another fault of the ST part. The first session's
+  background matched am62p exactly, so a readback-format or display cause is
+  unlikely.
+- **G4. Differences with no lane-z colour path, judged only against another
+  board** (2, 3, 4, 5, 13, 14, 15, 16, 17, 19): the texture scenes' dark
+  corner where dark grey is expected, gouraud's lower corners off 12-18,
+  blur's mean blue off 11, pulsar's probes off 30-114, desktop's window
+  colours, buffer map's centre off 35-107. Scenes 13, 15 and 16 have no
+  lane-z literal at all. Some may be differences between the DK and the
+  am62p (readback, aliasing, animation phase) rather than faults; the eye
+  check and a DK reference column decide.
+- **P1. The display ceiling is 50 ms, not 33.3 ms** (all scenes; 17 and 19 at
+  66.6 ms): `board_show()` waits three 60 Hz periods a frame. With the
+  800x600 copy (follow-up 8) it bounds the DK's score far below the GPU.
+- **P2. Terrain's `gc frame` step costs 95.6-150 ms a frame** (22).
+- **P3. Refract spends 136.5 ms a frame in `swap`** (24), not the ~50 ms of
+  every other scene.
+- **R1. glmark2's header reports `GL_RENDERER: Vivante GC7000UL (YakoGL)` on
+  the DK**: the string is fixed in `src/gl/state.rs`, while the `vivante-st`
+  profile has the ST part's own name. Not a picture fault, but the record
+  names the wrong GPU.
+
+What is left: the eye check of all 33 pictures (board-eye33 and the
+writeup-eye item fill the by-eye column), a DK column in
+`tools/cts/glmark2-pictures.txt` from the looked-at lines, and the rerun of
+the lane-z scenes once lane-z-gate is on main.
