@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The refusals a product gpu-v3d71 build (the Raspberry Pi 5, V3D 7.1.10) is
+# expected to give on the images of tools/cts/pi5-full-tree.txt, one line
+# each, TAB separated: <image><TAB><family><TAB><text><TAB><cases>
+#
+#   image   an image label of pi5-full-tree.txt, or an fnmatch pattern of one
+#           ("T*", "*" for every image)
+#   family  the cause's name (docs/notes/v3d71-refusals.md has the code)
+#   text    a piece of the refusal's text that occurs in src/ at the tip this
+#           file was written on (pi5-refusals-selftest.sh checks it with git
+#           grep); a refusal line of a record belongs to the first line whose
+#           image matches and whose text it contains
+#   cases   the expected cases: comma-separated fnmatch globs of the case
+#           path, or "*" (any case of the image: the family is expected, its
+#           cases are not listed), or "N" (a count: N cases, not named)
+#
+# pi5-refusals.py reads it. A glob or count that matches nothing in a record
+# is reported "expected, did not appear": the table moved or the image did
+# not run. A refusal whose text matches no line, or whose text matches but
+# whose case is outside the line's cases, is a new cause.
+#
+# Not here, on purpose: refusals that only a defect of the caller reaches
+# (frame71, prim71, rt71 size and count limits) and the texture path's
+# table71tex refusals (REF_NO_CPU and the like), which exist only where the
+# texture path is built; the texture images carry the "texture state" line
+# below with "*" until the P10 wiring is on main and the real set is known.
+# Where deqp-reach71 put the 16 multisample cases in SMALL, pi5-full-tree.txt
+# has them in MISC (multisample.*); the line follows the tree file.
+SMALL	DepthScaleTooSmall	a depth range whose Z scale is under 0.01	dEQP-GLES2.functional.depth_range.compare.half_to_half,dEQP-GLES2.functional.depth_range.compare.one_to_one,dEQP-GLES2.functional.depth_range.compare.zero_to_zero,dEQP-GLES2.functional.depth_range.write.half_to_half,dEQP-GLES2.functional.depth_range.write.one_to_one,dEQP-GLES2.functional.depth_range.write.zero_to_zero
+MISC	Multisample	multisampled drawing (the 7.1 table has no 4x oversample state yet)	dEQP-GLES2.functional.multisample.*
+D	NoTextures	the table samples no texture in this build	dEQP-GLES2.functional.shaders.discard.basic_texture,dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture,dEQP-GLES2.functional.shaders.discard.function_static_loop_texture,dEQP-GLES2.functional.shaders.discard.function_texture,dEQP-GLES2.functional.shaders.discard.static_loop_texture
+D	FragCoordY	gl_FragCoord/gl_PointCoord y transform	dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz,dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+T*	TextureState	the 7.1 texture state is not written yet	*
+T*	NoTextures	the table samples no texture in this build	*

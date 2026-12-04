@@ -1481,6 +1481,21 @@ af17c0c8 ran that way (the mailbox replies were taken by Zephyr's ISR;
 
 A leftover `/boot/firmware/yakogl-*.bin` or a non-empty `tryboot.txt` refuses the next run; `tools/board.sh pi4 status` shows both. `BOARD_HDMI_TIMINGS` must be the lab's 17 fields (never `1920x720`; `board.sh` refuses anything that is not 17 integers, #905). If the cube rows of the GLES2 tree (T3, T4) fail, read `docs/v3d-noseamless-cube.md`.
 
+### Raspberry Pi 5: the expected refusals of a dEQP image
+
+`pi5-family-refusals.txt` lists, per image of `pi5-full-tree.txt`, the
+refusals a product gpu-v3d71 build is expected to give: image, cause name, a
+piece of the refusal text (it must occur in `src/`) and the cases (globs,
+`*` or a count). `python3 -I pi5-refusals.py [--families FILE] LABEL=FILE...`
+reads a record's refusal lines (`case<TAB>reason`, the `refusals.tsv` form, or
+the product's `draw refused: <reason>` log line) and prints per image the
+expected refusals by family, the NEW causes (unknown text, or a known text on
+a case outside its cases) and the MISSING expected cases; exit 1 if any is
+new or missing, 2 on a usage error. A new cause gets a line in the file (or an
+issue), an expected one that stopped appearing is a table that moved.
+`pi5-refusals-selftest.sh` (synthetic records, no board) checks it and that
+every text exists in `src/`.
+
 ## 6. NanoPC-T6 (Mali-G610 over panthor, Armbian)
 
 The NanoPC-T6 (RK3588) runs dEQP-GLES2 as a Linux process on the board's own
