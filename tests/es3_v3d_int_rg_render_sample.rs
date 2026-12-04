@@ -13,7 +13,8 @@
 //! (`texture::tmu_format`, `tmu_swizzle`, `layout`, `state`, `image_offset`):
 //!
 //! - the binding is the wide store's texel format (RGBA8I .. RGBA32UI), the
-//!   TMU type and the identity swizzle R G B A of Mesa's rows, the texel
+//!   TMU type of Mesa's rows with the swizzle R G B 1 (alpha One: the bind
+//!   says `no_alpha`, src/v3d/texture.rs `int_store_swizzle`), the texel
 //!   size of the store (4, 8 or 16 bytes), the 32-bit TMU output for the
 //!   32-bit classes only, and nothing is refused;
 //! - the record's size, depth (layers), levels, base and array stride, and
@@ -21,12 +22,14 @@
 //! - the render's target is this texture's storage at the attached layer
 //!   (one image after layer 0) or level (right after level 0's image): the
 //!   image sampled is the image rendered;
-//! - the absent channels: the swizzle is the identity, so an `isampler` reads
-//!   what the store holds in G, B and A of an R format and B and A of an RG
-//!   format. After a clear of 5, 6, 7, 8 the store holds 0, 0, 1 there (the
-//!   clear narrowing, tests/es3_v3d_int_rg_clear.rs), which is what the
-//!   sampler returns. A draw writes only the format's channels (per-RT
-//!   colour mask), so the same holds after a draw.
+//! - the absent channels: an `isampler` reads what the store holds in G and
+//!   B of an R format and B of an RG format, and alpha 1 from the swizzle.
+//!   After a clear of 5, 6, 7, 8 the store holds 0, 0, 1 there (the clear
+//!   narrowing, tests/es3_v3d_int_rg_clear.rs). A draw writes only the
+//!   format's channels (per-RT colour mask), so a texture made with NULL
+//!   and drawn into without a clear keeps the upload's 0 in its alpha lane:
+//!   the swizzle's One is what reads 1 then (dEQP fbo.color.tex2d.r8i ..,
+//!   tests/es3_fbo_color_pi4_v3d.rs).
 //!
 //! HOST STAND-IN ONLY: the back end here records each draw and stores a
 //! clear in the target's memory; no draw is rasterized and no picture is
@@ -640,12 +643,16 @@ fn check_state(r: &Row, kind: Kind, mip: bool, p: &Pair) {
     let arr = matches!(kind, Kind::ArrayLayer);
     assert_eq!(texture::layers(b), if arr { 3 } else { 1 }, "{what}: layers");
 
-    /* the format the TMU reads: the store's type, the identity swizzle R G B A:
-     * the absent channels are what the store holds there (0, 0, 1, see
-     * `the_absent_channels_of_the_store_hold_0_0_1`), not a swizzle constant */
-    let xyzw = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ALPHA];
-    assert_eq!(texture::tmu_format(b), (type_, xyzw), "{what}");
-    assert_eq!(texture::tmu_swizzle(b), xyzw, "{what}");
+    /* the format the TMU reads: the store's type, the swizzle R G B 1: green
+     * and blue are what the store holds there (0, see
+     * `the_absent_channels_of_the_store_hold_0_0_1`), alpha is the constant
+     * One, as the bind has no alpha (a store drawn into without a clear
+     * holds the upload's 0 in that lane; src/v3d/texture.rs
+     * `int_store_swizzle`) */
+    assert_eq!(b.no_alpha, 1, "{what}: the GL format has no alpha");
+    let xyz1 = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ONE];
+    assert_eq!(texture::tmu_format(b), (type_, xyz1), "{what}");
+    assert_eq!(texture::tmu_swizzle(b), xyz1, "{what}");
     assert_eq!(texture::texel_bytes(b), texel, "{what}: texel bytes of the wide store");
     let ret32 = texel == 16;
     assert_eq!(texture::return_32(b), ret32, "{what}: TMU output width");
@@ -661,7 +668,7 @@ fn check_state(r: &Row, kind: Kind, mip: bool, p: &Pair) {
     assert_eq!((l.cpp, l.levels, l.width, l.height), (texel, levels, 8, 8), "{what}: layout");
     let gpu = 0x0010_0000u32;
     let st = texture::state(b, &l, gpu);
-    assert_eq!((st.type_, st.swizzle), (type_, xyzw), "{what}: record type and swizzle");
+    assert_eq!((st.type_, st.swizzle), (type_, xyz1), "{what}: record type and swizzle");
     assert_eq!((st.width, st.height), (8, 8), "{what}: record size");
     assert_eq!(st.depth, if arr { 3 } else { 1 }, "{what}: record depth");
     assert_eq!((st.base_level, st.max_level), (0, levels - 1), "{what}: record levels");
@@ -716,8 +723,8 @@ fn a_rendered_level_1_is_sampled_through_the_mip_chain() {
 }
 
 /// The texel of the store the sampler reads where the render wrote: after a
-/// clear of 5, 6, 7, 8 the absent channels hold 0, 0, 1 (the swizzle is the
-/// identity, so these words are what an `isampler` / `usampler` returns).
+/// clear of 5, 6, 7, 8 the absent channels hold 0, 0, 1 (green and blue are
+/// what an `isampler` / `usampler` returns; alpha reads the swizzle's One).
 #[test]
 fn the_absent_channels_of_the_store_hold_0_0_1() {
     let _g = context();

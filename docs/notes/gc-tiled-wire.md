@@ -295,8 +295,8 @@ Board checks are on the Armadillo-X2 only, under plan #323's rules
 item x2-gm-after; no item here runs the board.
 
 The host tests take Mesa's words from the golden modes, by number. The tree
-keeps no golden fixtures: tests such as `backend_tests.rs:2608`, `:2936` and
-`:3136` copy the golden mode's words into their asserts, with the mode named.
+keeps no golden fixtures: tests such as `backend_tests.rs:2611`, `:2939` and
+`:3139` copy the golden mode's words into their asserts, with the mode named.
 Where the stand-in OSAL cannot run the GPU, a test runs a small **RS
 interpreter** over the captured stream instead. The interpreter is a test
 helper with Mesa's semantics for the subset used: a linear or tiled source and
@@ -1380,7 +1380,7 @@ X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
 
 W7 to W9 write the `TS_COLOR_*` and `TS_DEPTH_*` registers from
 `emit_pe_state`, so they sit in `Group::Pe` (`dedup.rs`, `enum Group`), the group that
-`dedup::group_keyed` skips when its key is equal (`backend.rs:3083`). Two
+`dedup::group_keyed` skips when its key is equal (`backend.rs:3081`). Two
 consequences, both checked by the W7 host test:
 
 - `pe_key` (`backend.rs:2868`) must key every input of those words: the TS
