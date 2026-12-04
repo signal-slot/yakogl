@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! GL_RGBA32F is stored as RGBA16F halves on the V3D path (plan #380, issue
+//! GL_RGBA32F was stored as RGBA16F halves on the V3D path (plan #380, issue
 //! #1261; images T05a and T06 of tools/cts/pi4-gles3-tree.txt). Eight dEQP-GLES3
-//! cases fail on that:
+//! cases failed on that:
 //!
 //! * T05a `texture.format.sized.2d.rgba32f_pot`, `rgba32f_npot`;
 //! * T06 `texture.format.sized.2d_array.rgba32f_pot`, `rgba32f_npot`,
@@ -26,11 +26,12 @@
 //! end (the rig of tests/es3_tex_filtering.rs; the GL core's own store, the
 //! bind a draw hands the back end, and the texels in the back end's memory):
 //! the bind's format, the texels as stored, and what the V3D's own predicates
-//! say about that bind. The tests whose names end
-//! `_flip_when_rgba32f_is_32_bit` are what the fix flips: GL_RGBA32F stored as
-//! `GLES_TEXFMT_RGBA32F`, four 32-bit words a texel, the bits of the uploaded
-//! floats, `return_32` true. The controls (GL_RGBA16F, values a half holds)
-//! stay. What it does not show: the picture dEQP compares with its reference.
+//! say about that bind. The fix (plan #428 item fix-tex-spec: the V3D opts
+//! into `rgba32f_own_class`, tests/es3_tex_spec_pi4_v3d.rs) flipped the tests
+//! that pinned the halves: GL_RGBA32F is now stored as `GLES_TEXFMT_RGBA32F`,
+//! four 32-bit words a texel, the bits of the uploaded floats, `return_32`
+//! true. The controls (GL_RGBA16F) stay. What it does not show: the picture
+//! dEQP compares with its reference.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_rgba32f_v3d
@@ -43,7 +44,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
-use yakogl::gl::es3_formats::{f32_to_half, half_to_f32};
+use yakogl::gl::es3_formats::f32_to_half;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -246,10 +247,6 @@ fn draw_sampling(sampler: &str) {
 /// a third, and a tenth.
 const VALUES: [f32; 4] = [1.0e-8, 65520.0, 1.0 / 3.0, 0.1];
 
-/// What the GL core stores of `VALUES` as GL_RGBA32F: the upload clamps to the
-/// largest half (65520.0 is 0x7bff, not the infinity `f32_to_half` makes).
-const STORED: [u16; 4] = [0x0000, 0x7bff, 0x3555, 0x2e66];
-
 const SIDE: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
@@ -325,6 +322,10 @@ fn drawn(shape: Shape, internalformat: GLenum, values: [f32; 4]) -> (GlesTexture
     (b, texel)
 }
 
+fn floats(texel: &[u8]) -> [f32; 4] {
+    core::array::from_fn(|i| f32::from_ne_bytes(texel[i * 4..i * 4 + 4].try_into().unwrap()))
+}
+
 fn halves(texel: &[u8]) -> [u16; 4] {
     core::array::from_fn(|i| u16::from_ne_bytes([texel[i * 2], texel[i * 2 + 1]]))
 }
@@ -333,54 +334,48 @@ const SHAPES: [Shape; 4] = [Shape::D2, Shape::Array, Shape::D3, Shape::Cube];
 
 /* ------------------------------------------------------------------------ */
 
-/// The other half of the cause: the V3D samples the 32-bit class (RGBA32F is
-/// in `V3D_SAMPLED_TEXFMTS`) and reads it at the 32-bit output, so the store
-/// could have used it; it is the GL core's `sized_format` that does not.
+/// The V3D samples the 32-bit class (RGBA32F is in `V3D_SAMPLED_TEXFMTS`)
+/// and reads it at the 32-bit output.
 #[test]
-fn the_v3d_samples_the_32_bit_class_the_core_does_not_pick() {
+fn the_v3d_samples_the_32_bit_class() {
     assert_ne!(sampled_texfmts() & (1 << GLES_TEXFMT_RGBA32F), 0);
     assert!(texture::return_32(&GlesTextureBind { format: GLES_TEXFMT_RGBA32F, ..GlesTextureBind::ZERO }));
 }
 
-/// The bind of a GL_RGBA32F texture of every target is the RGBA16F class,
-/// which the V3D reads at the 16-bit output.
+/// The bind of a GL_RGBA32F texture of every target is the RGBA32F class,
+/// which the V3D reads at the 32-bit output (it was the RGBA16F class, read
+/// at the 16-bit one, before fix-tex-spec).
 #[test]
-fn rgba32f_is_bound_as_the_half_float_class_flip_when_rgba32f_is_32_bit() {
+fn rgba32f_is_bound_as_the_32_bit_class() {
     let _g = context();
     for shape in SHAPES {
         let (b, _) = drawn(shape, GL_RGBA32F, VALUES);
-        assert_eq!(b.format, GLES_TEXFMT_RGBA16F, "{shape:?}: flip to GLES_TEXFMT_RGBA32F");
-        assert!(!texture::return_32(&b), "{shape:?}: the 16-bit TMU output; flip to true");
+        assert_eq!(b.format, GLES_TEXFMT_RGBA32F, "{shape:?}");
+        assert!(texture::return_32(&b), "{shape:?}: the 32-bit TMU output");
         if !matches!(shape, Shape::Cube) {
             /* the stand-in's cube layout (faces stacked) is not the V3D's */
-            assert_eq!(texture::refusal_for(&b, false), None, "{shape:?}: the 16-bit key takes it");
+            assert_eq!(texture::refusal_for(&b, true), None, "{shape:?}: the 32-bit key takes it");
         }
         assert_eq!(b.incomplete, 0, "{shape:?}: complete");
     }
 }
 
-/// The texels as stored: each value rounded to half precision. 1.0e-8 is
-/// below the smallest half (it rounds to 0), 65520.0 is past the largest
-/// (65504: it saturates to 0x7bff), 1/3 is 0x3555, 0.1 is 0x2e66. The fix stores the
-/// floats' own bits (four 32-bit words a texel).
+/// The texels as stored: the floats' own bits, four 32-bit words a texel.
+/// As halves (before fix-tex-spec) 1.0e-8 was lost (0), 65520.0 saturated to
+/// 65504 (0x7bff), 1/3 was 0x3555 and 0.1 0x2e66.
 #[test]
-fn rgba32f_texels_are_stored_rounded_to_half_flip_when_rgba32f_is_32_bit() {
+fn rgba32f_texels_are_stored_as_the_uploaded_floats() {
     let _g = context();
-    let want = STORED;
-    assert_eq!(half_to_f32(want[2]), 0.333_251_95);
     for shape in SHAPES {
         let (b, texel) = drawn(shape, GL_RGBA32F, VALUES);
-        assert_eq!(b.format, GLES_TEXFMT_RGBA16F, "{shape:?}");
-        assert_eq!(halves(&texel), want, "{shape:?}: halves; flip to the f32 bit patterns of VALUES");
-        let back = halves(&texel).map(half_to_f32);
-        assert_eq!(back[0], 0.0, "{shape:?}: 1.0e-8 is lost");
-        assert_eq!(back[1], 65504.0, "{shape:?}: 65520.0 saturates to the largest half");
-        assert_ne!(back[2], VALUES[2], "{shape:?}: 1/3 is not itself any more");
+        assert_eq!(b.format, GLES_TEXFMT_RGBA32F, "{shape:?}");
+        assert_eq!(floats(&texel).map(f32::to_bits), VALUES.map(f32::to_bits), "{shape:?}: the floats' bits");
     }
 }
 
 /// The control: GL_RGBA16F is the half class by definition, bound and stored
-/// the way GL_RGBA32F is now, but for the clamp (the fix changes only the RGBA32F row).
+/// the way GL_RGBA32F was before the fix but for the clamp (the fix changes
+/// only the RGBA32F row).
 #[test]
 fn rgba16f_is_the_same_class_and_bytes_control() {
     let _g = context();
@@ -393,13 +388,11 @@ fn rgba16f_is_the_same_class_and_bytes_control() {
     }
 }
 
-/// The narrowness: values a half holds are stored exactly, which is why only
-/// the cases whose reference values need more than a half fail. After the
-/// fix the same values are stored as 32-bit words; flip the texel read.
+/// Values a half holds are stored exactly too, now as 32-bit words.
 #[test]
-fn values_a_half_holds_are_stored_exactly_flip_when_rgba32f_is_32_bit() {
+fn values_a_half_holds_are_stored_exactly() {
     let _g = context();
     let exact = [0.0f32, 0.5, 1.0, 2048.0];
     let (_, texel) = drawn(Shape::D2, GL_RGBA32F, exact);
-    assert_eq!(halves(&texel).map(half_to_f32), exact);
+    assert_eq!(floats(&texel), exact);
 }

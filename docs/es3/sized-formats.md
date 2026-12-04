@@ -25,11 +25,11 @@ hold: `R8/RG8/RGB8/RGBA8_SNORM`, `R11F_G11F_B10F`, `RGB9_E5`, `RGB16F`,
 (`R8`, `RG8`, `RGB8`, `RGBA8`, `SRGB8`, `SRGB8_ALPHA8`, `RGB565`, `RGBA4`,
 `RGB5_A1`, `R16F`, `RG16F`, `RGBA16F`, `R32F`, `RGBA32F`) behave as before
 (the sRGB pair in its own class, `docs/es3/srgb.md`; `RGBA32F` in
-`GLES_TEXFMT_RGBA32F` on the GC7000UL, whose mask holds that class
-(`texture.rs` `rgba32f_own_class`), under the row `es3_formats::RGBA32F_OWN`
+`GLES_TEXFMT_RGBA32F` on the GC7000UL, the PowerVR and the V3D, whose masks
+hold that class (`texture.rs` `rgba32f_own_class`), under the row `es3_formats::RGBA32F_OWN`
 that `find` never returns, so it follows the ES 3.0 rules there: not
-filterable, no `glGenerateMipmap`, table 3.2's one pair; as halves on every
-other back end);
+filterable, no `glGenerateMipmap`, table 3.2's one pair; as halves on the
+Mali, which samples no class of its own yet);
 `sized_format()` / `texfmt_of()` consult `es3_formats` only for a name they
 do not know.
 
