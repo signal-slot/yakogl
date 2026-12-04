@@ -1,19 +1,13 @@
 # Lease-route fixture for prompt-reads.py --self-test (next, record).
 # SYNTHETIC: a made-up console transcript, not a measurement. The plan's
-# first four commands are answered, then the PMU's PWR_GATE read (the first
-# md.l, before any large-output command) is answered by an error: the plan
-# stops and reset is the next command.
+# first command (version) is answered, then the PMU's PWR_GATE read (the first
+# md.l, before any other answer) is answered by an error: the plan stops and
+# reset is the next command.
 # expect next=3 record=3
 U-Boot 2026.07
 
 => version
 U-Boot 2026.07
-=> help
-version   - print monitor, compiler and linker version
-=> printenv
-bootcmd=bootflow scan -lb
-=> bdinfo
-boot_params = 0x0000000000000000
 => md.l 0xfd8d814c 1
 Unknown command 'md.l' - try 'help'
 => 
