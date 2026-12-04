@@ -524,43 +524,73 @@ fn place_caps(
     }
 }
 
-/// `bi_iterator_schedule` (bi_iterator_schedule.c:44-97), before the
-/// pressure scheduler: a loop's iterator, the one-destination non-phi
-/// instruction that writes a phi's source and reads the phi
-/// (`phi_src_is_simple_iterator`, :13-27), moves down its block to just
-/// before its first reader or the block's branch, whichever comes first
-/// (`get_new_iterator_position`, :29-42). The iterators are collected
-/// first, phi by phi in program order and source by source, then moved
-/// in that order.
+/// `bi_iterator_schedule` (bi_iterator_schedule.c:58-108), which Mesa runs
+/// right before `bi_pressure_schedule`: a phi's source whose writer reads
+/// the phi (a loop's iterator, `i + 1` of `i = phi(.., i + 1)`) moves down
+/// its block to just before the first instruction that reads it or the
+/// block's branch, so that the phi and its step can share a register
+/// (`while (i++ < n)`: Mesa's `ICMP_OR.s32.ge.m1 r2, r3, r2^, 0x0` then
+/// `IADD_IMM.i32 r3, r3^, #0x1`, deqp_vsloop3_wh_dyn_sequence). The
+/// iterators are listed first, phi by phi, each source in order, then
+/// moved in that order.
+///
+/// The kept-loop cap's words (nir_fs.rs `loop_cap_limit`, a DELIBERATE
+/// deviation: Mesa has no pass counter) are not in Mesa's block: its step
+/// is no iterator, and an iterator moves past Mesa's instructions alone,
+/// to after the last of them before its reader (a `do .. while (++i <
+/// n)`'s step does not move past the cap's words before its test).
+///
+/// A 16-bit `vec2` is no iterator here: Mesa makes it a `MKVEC.v2i16` into
+/// a temporary and a `MOV.i32` of that (`bi_make_vec_to`'s one-source
+/// collect), so the phi's source is written by the move, which does not
+/// read the phi (phi_src_is_simple_iterator); this back end writes the
+/// `MKVEC.v2i16` straight into the value. More than 64 iterators are
+/// refused (the list is on the stack).
 pub fn iterator_schedule(p: &mut Prog<'_>) -> Result<(), MaliError> {
-    const MAX_ITERATORS: usize = 64;
-    let mut iterators = [0u16; MAX_ITERATORS];
-    let mut n = 0;
-    for phi in p.as_slice().iter().filter(|i| i.op == Op::Phi && i.nd == 1) {
-        let Idx::Ssa(dest, _) = phi.dest[0].idx else { continue };
-        for (_, v) in ssa_srcs(phi) {
-            let Some(w) = p.as_slice().iter().find(|i| ssa_dests(i).any(|(_, d)| d == v)) else { continue };
-            if w.nd != 1 || w.op == Op::Phi || !ssa_srcs(w).any(|(_, s)| s == dest) {
+    let writer = |p: &Prog<'_>, v: u16| (0..p.n).find(|&j| ssa_dests(&p.ins[j]).any(|(_, d)| d == v));
+    let mut its = [0u16; 64];
+    let mut ni = 0usize;
+    for k in 0..p.n {
+        let phi = p.ins[k];
+        if phi.op != Op::Phi || phi.nd != 1 {
+            continue;
+        }
+        let Idx::Ssa(pv, _) = phi.dest[0].idx else { continue };
+        for (_, v) in ssa_srcs(&phi) {
+            let Some(w) = writer(p, v) else { continue };
+            let i = &p.ins[w];
+            if i.nd != 1 || i.op == Op::Phi || i.op == Op::MkvecV2i16 || of_cap(i, &p.cap_words) {
                 continue;
             }
-            *iterators.get_mut(n).ok_or(MaliError::TooManyValues)? = v;
-            n += 1;
+            if !i.srcs().iter().any(|s| s.ssa_value() == Some(pv)) {
+                continue;
+            }
+            if ni == its.len() {
+                return Err(MaliError::Defect(super::Defect::ScheduleTable));
+            }
+            its[ni] = v;
+            ni += 1;
         }
     }
-    for &v in &iterators[..n] {
-        let Some(k) = (0..p.n).find(|&k| ssa_dests(&p.ins[k]).any(|(_, d)| d == v)) else { continue };
-        let block = p.ins[k].block;
-        let mut prev = k;
-        for j in k + 1..p.block_end(block) {
-            if props(p.ins[j].op).branch || ssa_srcs(&p.ins[j]).any(|(_, s)| s == v) {
+    for &v in &its[..ni] {
+        let Some(at) = writer(p, v) else { continue };
+        let end = p.block_end(p.ins[at].block);
+        /* get_new_iterator_position: the last instruction before the
+         * first reader or the branch, from the iterator on */
+        let mut prev = None;
+        for j in at..end {
+            let i = &p.ins[j];
+            if props(i.op).branch || i.srcs().iter().any(|s| s.ssa_value() == Some(v)) {
                 break;
             }
-            prev = j;
+            if !of_cap(i, &p.cap_words) {
+                prev = Some(j);
+            }
         }
-        if prev != k {
-            let i = p.ins[k];
-            p.remove(k);
-            p.insert_in(prev, i, block)?;
+        if let Some(to) = prev.filter(|&to| to != at) {
+            let i = p.ins[at];
+            p.ins.copy_within(at + 1..=to, at);
+            p.ins[to] = i;
         }
     }
     Ok(())
