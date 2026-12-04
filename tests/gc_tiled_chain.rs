@@ -54,8 +54,8 @@ fn chain_levels_agree_with_tex_words() {
                         assert_eq!(lv.offset + lv.bytes, words.size);
                     }
                 }
-                for l in n as usize..MAX_LEVELS {
-                    assert_eq!(c.level[l].bytes, 0);
+                for lv in c.level.iter().take(MAX_LEVELS).skip(n as usize) {
+                    assert_eq!(lv.bytes, 0);
                 }
             }
         }
