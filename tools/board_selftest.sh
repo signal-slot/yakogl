@@ -159,6 +159,8 @@ unset BOARD_HOST BOARD_UART BOARD_BOOT PI4_HOST PI4_UART PI5_HOST PI5_UART UART_
     TREE_PREV LOCK BOARD_LOCK RUN_BOUND RETURN_BOUND BOARD_END_RE PI4_END_RE PI4_HDMI_TIMINGS BOARD_HDMI_TIMINGS \
     DEQP_CASELIST T6_UART T6_HAND T6_CRASH T6_RUNNER T6_RECORD_DIR T6_POOL_PA T6_BACKING_PA \
     MP2_SUDO MP2_KNOWN_HOSTS MP2_NO_WATCHDOG MP2_REBOOT_GRACE MP2U_CONSOLE MP2U_POLL MP2_RUNNER MP2S_STANDALONE_RUNNER
+# the reTerminal's (reterminal, alias cm4) names too
+unset RETERMINAL_HOST RETERMINAL_UART RETERMINAL_CONSOLE_LOG RETERMINAL_END_RE RETERMINAL_HDMI_TIMINGS BOARD_CONSOLE_LOG
 
 # ---- fake images: the AArch64 Image header, image_size, a marker ------------
 mkimg() { # mkimg FILE FOOTPRINT MARKER
@@ -175,6 +177,9 @@ mkimg() { # mkimg FILE FOOTPRINT MARKER
 }
 mkdir -p "$S/img"
 mkimg "$S/img/pi4.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot'
+# the reTerminal (CM4) runs the rpi_4b images: the same image under its two names
+cp "$S/img/pi4.bin" "$S/img/reterminal.bin"
+cp "$S/img/pi4.bin" "$S/img/cm4.bin"
 mkimg "$S/img/pi5.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot'
 mkimg "$S/img/pi5-glmark2.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot glmark2: upstream'
 mkimg "$S/img/pi5-288.bin" $((288 * 1024 * 1024)) 'board: PM watchdog resets the SoC ~50 s after boot glmark2: upstream'
@@ -205,6 +210,8 @@ untouched() { [ ! -s "$S/touched" ]; }
 echo "== 1. every verb on every board under --dry-run (stubs record any board, TFTP or bridge access)"
 # board:backend:the backend's boot command, as the dry run prints it
 COMBOS='pi4:tryboot:sudo reboot "0 tryboot"
+reterminal:tryboot:sudo reboot "0 tryboot"
+cm4:tryboot:sudo reboot "0 tryboot"
 am62p:uboot-tftp:sync; sudo -n systemctl reboot
 am62p:uboot-mmc:sync; sudo -n systemctl reboot
 am62p:kexec-dev:kexec_run.sh
@@ -610,6 +617,79 @@ check "pi4 BOARD_UART=/dev/...: stty and the fd scan as before, no bridge captur
     eval 'grep -qF "stty -F /dev/ttyACM9 115200 cs8 -cstopb -parenb raw -echo" <<<"$out" && grep -q "scan every /proc/<pid>/fd for /dev/ttyACM9" <<<"$out" &&
           ! grep -q "am62p_netboot_uart.py" <<<"$out"'
 check "pi4 bridge and device runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
+
+# the reTerminal (reterminal, alias cm4; docs/notes/reterminal-cm4.md): the
+# pi4 tryboot path with its own facts: no stock tryboot.txt (the run's own is
+# removed, no backup), no USB disk, the pi4's bounds, its env names, every
+# record measured on the reTerminal (CM4), and no host, address or console
+# path in its output (scrubbed as the pi5's)
+out=$(dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal run: rc 0, the pi4 tryboot path with the reTerminal's facts (no stock tryboot.txt: the rm -f undo, no backup; the USB-disk check; 420/300 s; tryboot.txt printed; board_measured)" \
+    eval '[ "$rc" = 0 ] && grep -qF "UNDO, from Linux (if the run stops before its clean-up): sudo rm -f /boot/firmware/yakogl-reterminal.bin /boot/firmware/tryboot.txt" <<<"$out" &&
+          ! grep -q "tryboot.txt.yk-orig /boot/firmware/tryboot.txt &&" <<<"$out" && ! grep -qF "sudo cp -p /boot/firmware/tryboot.txt" <<<"$out" &&
+          grep -qF "DRY board\$ lsblk -dnro TRAN 2>/dev/null | grep -cx usb; true" <<<"$out" && grep -q "df -B1 --output=avail /boot/firmware" <<<"$out" &&
+          grep -qF "    kernel=yakogl-reterminal.bin" <<<"$out" && grep -qF "    arm_64bit=1" <<<"$out" && ! grep -q "hdmi_timings" <<<"$out" &&
+          grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && grep -q "<= 420 s; then 5 s more" <<<"$out" && grep -q "<= 300 s more" <<<"$out" &&
+          grep -qF "meta.txt: board_measured=reTerminal (CM4: Compute Module 4, BCM2711, V3D 4.2)" <<<"$out" &&
+          grep -q "^board.sh reterminal: reterminal: measured on the reTerminal (CM4" <<<"$out" &&
+          grep -qF "stty -F <BOARD_UART>" <<<"$out" && ! grep -q "RETERMINAL_UART" <<<"$out" &&
+          grep -qF "sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out" && [ ! -e "$S/logs" ] && untouched'
+out2=$(dry cm4 run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "cm4 run: rc 0, the reTerminal's run under its other name (board.sh reterminal, the same lines)" \
+    eval '[ "$rc" = 0 ] && ! grep -q "board.sh cm4" <<<"$out2" &&
+          [ "$(sed -E "s/[0-9]{8}-[0-9]{4}/T/g" <<<"$out2")" = "$(sed -E "s/[0-9]{8}-[0-9]{4}/T/g" <<<"$out")" ]'
+out=$(dry reterminal probe "$S/logs" 2>&1); rc=$?
+check "reterminal probe: rc 0, the pi4 pre-checks (lsblk, df, leftovers), no image, no reboot" \
+    eval '[ "$rc" = 0 ] && grep -qF "lsblk -dnro TRAN" <<<"$out" && grep -q "test ! -e /boot/firmware/yakogl-probe.bin" <<<"$out" &&
+          grep -q "test ! -e /boot/firmware/config-linux.txt" <<<"$out" && grep -q "probe: the pre-checks passed" <<<"$out" &&
+          ! grep -q "0 tryboot" <<<"$out" && untouched'
+out=$(dry cm4 status 2>&1); rc=$?
+check "cm4 status: rc 0, the pi4's tryboot status read (boot_id, who, /boot/firmware, tryboot.txt)" \
+    eval '[ "$rc" = 0 ] && grep -qF "cat /proc/sys/kernel/random/boot_id; who; df -B1 --output=avail /boot/firmware" <<<"$out" && untouched'
+# its consoles: a bridge, rfc2217, a device and the file, each named <BOARD_UART>
+out=$(RETERMINAL_UART=rt-bridge.invalid:40001 RETERMINAL_HOST=tester@rt-fake.example dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal RETERMINAL_UART=host:port: rc 0, the bridge probe and capture, no stty, no fd scan; neither the bridge nor the host printed" \
+    eval '[ "$rc" = 0 ] && grep -qF "am62p_netboot_uart.py probe <BOARD_UART>" <<<"$out" &&
+          grep -qF "am62p_netboot_uart.py capture <BOARD_UART> <rundir>/console.raw <rundir>/console.ts" <<<"$out" &&
+          ! grep -q "stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "rt-bridge\|rt-fake\|tester@\|40001" <<<"$out" && untouched'
+out=$(BOARD_UART=rfc2217://rt-adapter.invalid:4001 dry cm4 run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "cm4 BOARD_UART=rfc2217://: rc 0, tools/uart_rfc2217.py probe and capture, the address never printed" \
+    eval '[ "$rc" = 0 ] && grep -qF "uart_rfc2217.py probe <BOARD_UART>" <<<"$out" && grep -qF "uart_rfc2217.py capture <BOARD_UART>" <<<"$out" &&
+          ! grep -q "rt-adapter\|4001" <<<"$out" && ! grep -q stty <<<"$out" && untouched'
+out=$(RETERMINAL_UART=/dev/ttyFAKE7 dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal RETERMINAL_UART=/dev/...: rc 0, the fd scan and stty as the pi4's, the device path never printed" \
+    eval '[ "$rc" = 0 ] && grep -qF "scan every /proc/<pid>/fd for <BOARD_UART>" <<<"$out" && grep -qF "stty -F <BOARD_UART>" <<<"$out" &&
+          ! grep -q "ttyFAKE7" <<<"$out" && ! grep -q "am62p_netboot_uart.py" <<<"$out" && untouched'
+out=$(BOARD_UART="file:$S/rtcon/feed.console" dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal BOARD_UART=file:: rc 0, the console file checked and followed, no probe, capture, stty or fd scan, the path never printed" \
+    eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|uart_rfc2217.py\|stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "rtcon\|feed.console" <<<"$out" && untouched'
+out=$(RETERMINAL_CONSOLE_LOG="$S/rtcon/log.console" RETERMINAL_UART=/dev/ttyFAKE7 dry cm4 probe "$S/logs" 2>&1); rc=$?
+check "cm4 RETERMINAL_CONSOLE_LOG: the file mode, winning over RETERMINAL_UART (no stty, no fd scan, neither path printed)" \
+    eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && ! grep -q "stty\|/proc/<pid>/fd" <<<"$out" &&
+          ! grep -q "rtcon\|ttyFAKE7" <<<"$out" && untouched'
+out=$(RETERMINAL_END_RE='^rt: end' RETERMINAL_HDMI_TIMINGS="1920 1 88 44 148 1080 1 4 5 36 0 0 0 60 0 148500000 3" dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal RETERMINAL_END_RE and RETERMINAL_HDMI_TIMINGS: the end line waited for, the hdmi lines in tryboot.txt" \
+    eval '[ "$rc" = 0 ] && grep -qF "wait for the end line (^rt: end)" <<<"$out" && grep -qF "    hdmi_timings=1920 1 88 44 148 1080 1 4 5 36 0 0 0 60 0 148500000 3" <<<"$out"'
+out=$(RETERMINAL_HDMI_TIMINGS=1920x1080 dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal RETERMINAL_HDMI_TIMINGS=1920x1080: rc 3, refused before anything is staged" \
+    eval '[ "$rc" = 3 ] && grep -q "takes 17 integers" <<<"$out" && ! grep -q "tee /boot/firmware/tryboot.txt" <<<"$out"'
+# no console: refused (rc 3) before any board command and before a run directory
+for v in run probe; do
+    if [ "$v" = run ]; then a=("$S/img/reterminal.bin" "$S/logs"); else a=("$S/logs"); fi
+    out=$(RETERMINAL_HOST=tester@rt-fake.example PATH="$S/stub:$PATH" "$B" cm4 "$v" "${a[@]}" 2>&1); rc=$?
+    check "reterminal $v without BOARD_UART or a console file: rc 3, names RETERMINAL_UART and RETERMINAL_CONSOLE_LOG, no run directory, no stub ran, the host not printed" \
+        eval '[ "$rc" = 3 ] && grep -q "board.sh reterminal: no console: set BOARD_UART (or RETERMINAL_UART)" <<<"$out" && grep -q RETERMINAL_CONSOLE_LOG <<<"$out" &&
+              [ ! -e "$S/logs" ] && untouched && ! grep -q "rt-fake\|tester@" <<<"$out"'
+done
+out=$(dry reterminal default "$S/img/reterminal.bin" 2 2>&1); rc=$?
+check "reterminal default with a boot count: rc 2 (the firmware has none), as the pi4's" eval '[ "$rc" = 2 ] && grep -q "forever. only" <<<"$out"'
+out=$(BOARD_PERSON_PRESENT=1 dry cm4 default "$S/img/reterminal.bin" forever 2>&1); rc=$?
+check "cm4 default forever: rc 0, the eMMC undo (rpiboot) printed, config.txt kept as config-linux.txt, no reboot" \
+    eval '[ "$rc" = 0 ] && grep -q "USB boot mode (rpiboot)" <<<"$out" && grep -q "config-linux.txt" <<<"$out" && ! grep -q "sudo reboot" <<<"$out" && untouched'
+out=$(dry reterminal nodefault 2>&1); rc=$?
+check "reterminal nodefault: rc 0, config-linux.txt put back as config.txt" \
+    eval '[ "$rc" = 0 ] && grep -qF "sudo mv /boot/firmware/config-linux.txt /boot/firmware/config.txt" <<<"$out"'
 out=$(NETBOOT_ROUTE=typed dry am62p run "$S/img/am62p.bin" "$S/logs" 2>&1)
 check "am62p typed route: nothing written to the env, the line typed" \
     eval 'grep -q "am62p_netboot_uart.py typed" <<<"$out" && ! grep -q "fw_setenv -s" <<<"$out"'
@@ -1081,6 +1161,11 @@ out=$(TREE_IMAGE_DIR=$S/pi4img dry pi4 tree "$S/pi4.txt" "$S/tree" 2>&1)
 rc=$?
 check "pi4 tree (# image labels): rc 0, rows AA and BB each booted" \
     eval '[ "$rc" = 0 ] && grep -q "^=== AA " <<<"$out" && grep -q "^=== BB " <<<"$out" && [ "$(grep -c "0 tryboot\"$" <<<"$out")" = 2 ]'
+out=$(RETERMINAL_UART=rt-bridge.invalid:1 TREE_IMAGE_DIR=$S/pi4img dry cm4 tree "$S/pi4.txt" "$S/tree" 2>&1)
+rc=$?
+check "reterminal (cm4) tree (# image labels): rc 0, rows AA and BB each booted by tryboot through the bridge, records measured on the reTerminal, the bridge never printed" \
+    eval '[ "$rc" = 0 ] && grep -q "^=== AA " <<<"$out" && grep -q "^=== BB " <<<"$out" && [ "$(grep -c "0 tryboot\"$" <<<"$out")" = 2 ] &&
+          [ "$(grep -c "board_measured=reTerminal (CM4" <<<"$out")" = 2 ] && ! grep -q "rt-bridge" <<<"$out"'
 out=$(BOARD_UART=/dev/ttyUSB9 TREE_IMAGE_DIR=$S/pi4img dry pi4 tree "$S/pi4.txt" "$S/tree" 2>&1)
 rc=$?
 check "pi4 tree, BOARD_UART a device: the /proc scan and the stty reader, no bridge command" \
@@ -1708,6 +1793,9 @@ EOF
 RD=$d TZ=UTC console_from_ts
 same "pi4 bridge capture: console.txt derived from console.ts equals the device capture's" "$TD/pi4-tryboot-GT21-29460f96.console.txt" "$d/console.txt"
 check "pi4 bridge capture: the same verdict as the device capture (done rc 0)" says pi4 "$d" "rc=0 verdict=done"
+check "reterminal (and cm4) tally of the same record: the pi4's verdict, the line names the board and measured_on=reTerminal(CM4)" \
+    eval 'says reterminal "$d" "^board.sh reterminal GT21 rc=0 verdict=done .* measured_on=reTerminal(CM4)$" &&
+          says cm4 "$d" "^board.sh reterminal GT21 rc=0 verdict=done .* measured_on=reTerminal(CM4)$"'
 # a bridge capture holds the Linux shutdown and the lines after the end line:
 # row E of the a27d69c0 tree (2026-10-10), whose live verdict was no_end_line
 # though its console has both end lines ("plain | grep -q" under pipefail,
