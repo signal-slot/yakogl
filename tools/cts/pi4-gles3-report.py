@@ -136,6 +136,30 @@ def commit_of(d):
     return m.group(1) if m else None
 
 
+def board_of(d):
+    """'reterminal' for a <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB directory, else 'pi4'."""
+    return 'reterminal' if re.search(r'-reterminal-pi4-gles3-', os.path.basename(os.path.normpath(d))) else 'pi4'
+
+
+def board_notes(dirs):
+    """(English, Japanese) texts naming the board when any directory is a reTerminal one; None for Pi 4 only."""
+    by = {'reterminal': [], 'pi4': []}
+    for d in dirs:
+        m = re.search(r'-rows(\d+)-(\d+)/?$', os.path.basename(os.path.normpath(d)))
+        by[board_of(d)].append('%s-%s' % m.groups() if m else os.path.basename(os.path.normpath(d)))
+    if not by['reterminal']:
+        return None
+    names = {'reterminal': 'the reTerminal (CM4)', 'pi4': 'the Pi 4'}
+    if not by['pi4']:
+        return ('All rows measured on the reTerminal (CM4) (a Compute Module 4, the same BCM2711 / V3D 4.2 as the Pi 4), '
+                'not on the Pi 4 board.', 'reTerminal (CM4) 上で')
+    en = 'Measured on two boards: ' + '; '.join(
+        'rows %s measured on %s' % (', '.join(by[b]), names[b]) for b in ('reterminal', 'pi4') if by[b]) + '.'
+    ja = '（' + '、'.join('行 %s は %s' % (', '.join(by[b]), 'reTerminal (CM4)' if b == 'reterminal' else 'Pi 4')
+                         for b in ('reterminal', 'pi4') if by[b]) + '）'
+    return en, ja
+
+
 def expand(c):
     """A short hash as the full one when this checkout knows it."""
     if c and len(c) < 40:
@@ -547,6 +571,9 @@ def report(args, out):
         'mustpass cases of %s in them, %s pass / %s fail / %s NotSupported / %s other / %s without a result, %s; %s. '
         'Records: %s. Every case that is not Pass: `docs/es3/pi4-gles3-fails.tsv`.' % (
             partial, on_full, img_all, args.date, imgs, n(in_run), n(mustpass), *five, ab_txt, rec_txt, dirs_txt))
+    bn = board_notes(dirs)
+    if bn:
+        results_txt += ' ' + bn[0]
     results_txt += ' Console scan (`tools/cts/pi4-console-scan.py`): %s.' % fig_en
     if mixed and mixed['replaced']:
         results_txt += ' Superseded records (the later session replaces the earlier): %s.' % replaced_txt(mixed)
@@ -557,9 +584,9 @@ def report(args, out):
     P(results_txt)
     P()
     P('--- STATUS.md (Japanese, current state only) ---')
-    status_txt = ('Pi 4 は%s全 %d 画像のうち %d 画像を %s（%s）で実行し（全ツリー）、これらの画像の必須 %s 件中 合格 %s / 失敗 %s / 未対応 %s / その他 %s / 結果なし %s、%s、'
+    status_txt = ('Pi 4 は%s全 %d 画像のうち %d 画像を %s（%s）で%s実行し（全ツリー）、これらの画像の必須 %s 件中 合格 %s / 失敗 %s / 未対応 %s / その他 %s / 結果なし %s、%s、'
                   '%s（失敗の一覧は docs/es3/pi4-gles3-fails.tsv）。' % (
-                      '（途中、記録が不完全）' if not ok else '', img_all, img_run, short_ja, args.date, n(in_run), *five, ab_ja,
+                      '（途中、記録が不完全）' if not ok else '', img_all, img_run, short_ja, args.date, bn[1] if bn else '', n(in_run), *five, ab_ja,
                       'GPU 復旧 %d' % rec if rec is not None else 'GPU 復旧は README に記載なし'))
     status_txt += fig_ja + '。'
     P(status_txt)
@@ -576,6 +603,8 @@ def report(args, out):
     P('- %s' % commit_line)
     P('- Images run: %s (table `tools/cts/pi4-gles3-tree.txt`); %s.' % (imgs, ab_txt))
     P('- Records: %s.' % dirs_txt)
+    if bn:
+        P('- Board: %s' % bn[0])
     P('- %s.' % rec_txt)
     P('- Console scan: %s.' % fig_en)
     P('- Totals (mustpass %s; %s in the images run): %s Pass / %s Fail / %s NotSupported / %s other / %s without a result.'
@@ -808,6 +837,21 @@ def self_test():
                p.returncode == 0 and '4 mustpass cases of 4 in them' in out
                and '2 pass / 1 fail / 0 NotSupported / 1 other / 0 without a result' in out and 'PARTIAL' not in out, out)
         expect('no absolute path in the output', td not in out and '/home/' not in out, out)
+
+        # the board: Pi 4 dirs unchanged, reTerminal dirs named, a mix says which rows came from which board
+        rc, pi_out = rep(td, s1, s2)
+        sr1 = session('2026-12-04-reterminal-pi4-gles3-aaaaaaaa-rows0-1', ['A1', 'B1'], con, '2 GPU recoveries\n')
+        sr2 = session('2026-12-04-reterminal-pi4-gles3-aaaaaaaa-rows2-2', ['C1'], con)
+        sp2 = session('2026-12-04-pi4-gles3-aaaaaaaa-rows2-2', ['C1'], con)
+        rc, out = rep(td, sr1, sr2)
+        expect('reTerminal dirs: exit 0, board named in RESULTS, STATUS and issue drafts',
+               rc == 0 and out.count('measured on the reTerminal (CM4)') >= 2 and 'reTerminal (CM4) 上で実行し' in out
+               and 'Pi 4 は全 3 画像のうち 3 画像' in out and 'PARTIAL' not in out, out)
+        expect('Pi 4 dirs: no board text', 'reTerminal' not in pi_out, pi_out)
+        rc, out = rep(td, sr1, sp2)
+        expect('mixed Pi 4 and reTerminal dirs: rows per board',
+               rc == 0 and 'rows 0-1 measured on the reTerminal (CM4); rows 2-2 measured on the Pi 4' in out
+               and '行 0-1 は reTerminal (CM4)、行 2-2 は Pi 4' in out and 'All rows measured' not in out, out)
 
         os.remove(os.path.join(s2, 'C1.tally.txt'))
         rc, out = rep(td, s1, s2)
