@@ -33,7 +33,8 @@ not the Verdin panel. The X2 scans the 800x600 glmark2 window at (0,0) of a
 docs/notes/x2-lcdif-1080.md, board_imx8mp.c scanout code), so the window is
 cropped at (0,0,800,600) of the 1920x1080 frame. Because a crop of the window
 alone reads plausible probes from a wrong framing, the area OUTSIDE the window
-is checked too: it must be black (every sampled pixel <= BLACK_LEVEL, at most
+is checked too: it must be black (every sampled pixel <= OUTSIDE_LEVEL (40: the KVM's
+limited-range black is 16 and JPEG noise lifts it), at most
 OUTSIDE_BAD_FRACTION of the samples allowed above it for JPEG noise, a margin of
 OUTSIDE_MARGIN frame pixels around the window left out for edge blur). If it is
 not (a shifted window, a wrong frame, a desktop behind), no probes are printed
@@ -113,6 +114,8 @@ OUTSIDE_BAD_FRACTION = 0.005  # of the samples may be above BLACK_LEVEL (JPEG no
 WINDOW = (0, 0, 800, 600)  # board_imx8mp.c:310-355, 403-410: the panel's top-left
 NAMES = ("c", "tl", "tr", "bl", "br")
 BLACK_LEVEL = 16
+OUTSIDE_LEVEL = 40  # x2-kvm outside: the NanoKVM's HDMI limited-range black is 16 16 16 and JPEG
+#                     noise lifts it by a few steps; only brighter than this is "not black"
 TOLERANCE = 48
 HALF = 3  # probe patch half-width, panel pixels
 KVM_STEP = 2  # --kvm detection: sample every 2nd capture pixel
@@ -271,7 +274,7 @@ def outside_check(photo, win):
                     and y0 - OUTSIDE_MARGIN <= y < y0 + h + OUTSIDE_MARGIN):
                 continue
             n += 1
-            if max(photo.median(x, y, 1)) > BLACK_LEVEL:
+            if max(photo.median(x, y, 1)) > OUTSIDE_LEVEL:
                 bad += 1
                 if first is None:
                     first = (x, y)

@@ -485,6 +485,44 @@ t6_cold, t6_gpu, t6_fw and t6_submit were still staged under /boot/yakogl
 (`stage.sh undo` once Armbian is back), and the lease still reported the
 line connected. uboot-s2d did not start (section 4 (d)).
 
+Update, session uboot-s1e (2026-12-01, images at main 95f312f6, the lease
+route; log `tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/`; measured on the
+NanoPC-T6): lease-route step 3 stopped U-Boot's autoboot on the first try and
+`version` and `help` answered (help's answer ended at stream offset 11404).
+The console then stalled after 11404 stream bytes, on the write of
+`printenv` (written without CR): no echo and no byte for 5 min 30 s, the
+lease still reporting the line connected at 1500000, and the lease's tools
+have no reattach, so the run ended with prompt-reads exit 5 (stall). Cause:
+the adapter's stream stopped passing bytes after a long answer, as in s1d
+(there during `dm tree`, issue #11874); the plan had put `printenv`, a
+large answer, before the `md.l` words, and the stop is attributed to the
+cumulative answer size, which the record does not prove. The fix is item
+reads-output-budget, landed as f85f45512 (`md.l` words first, `printenv`
+in the bounded large-output set, a total answer-byte budget for `next`);
+it has not been run on the board. Measured by s1e: only `version` and
+`help`. Nothing of sections 1, 2, 6 and 7 was measured (0 of 18 hand-over
+`md.l` words, no image started: t6_cold, t6_gpu, t6_fw and t6_submit did
+not run), so clock keep/move/refuse, the supply read, PD_GPU and the WDT0
+gates stay unmeasured. The board was left at U-Boot's prompt with
+`/boot/yakogl` staged and needed a person's power cycle; staging is undone
+with `stage.sh undo` once Armbian is back. uboot-s2e repeats the session.
+
+Board state after s1e (read over ssh only, nothing written to the board or its
+console; from commit 901d277b7, whose message and `record.txt` in the s1e log
+hold it): checked on 2026-12-01 20:15 UTC and again on 2026-12-02 10:40 UTC.
+The board answered both times and was back in Armbian (kernel 6.18.55,
+up 18 min, then 5 h 22 min). `/boot/yakogl` still held the four s1e images
+(t6_cold, t6_gpu, t6_fw, t6_submit, sha256 equal to the log's `SHA256SUMS`), so
+the staging was not undone and the session was not run again. The second check
+found no `t6-boot.fingerprint` of s1e on the task host that made it; the record
+does not say whether `T6_RECORD_DIR` was set there, and the first check says the
+fingerprint stayed on the s1e run's own task host. So `stage.sh undo` had no
+fingerprint to work from on that host, and the staging had to be cleared by a
+person (undo where the fingerprint is, or removing `/boot/yakogl` by hand).
+Also seen: `/boot/armbianEnv.txt` rewritten 2026-12-02 02:00 UTC, not by
+`stage.sh`, still with `verbosity=7`. No later check is recorded; this is the
+last known state, and uboot-s2e's first step checks it again.
+
 Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
 for the first time and behaved as documented: exit 6 (slot busy), the board
 read correctly as a NanoPC-T6 with `/dev/ttyS2` at 1500000. Nothing was

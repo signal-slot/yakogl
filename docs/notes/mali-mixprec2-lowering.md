@@ -453,3 +453,39 @@ this train's `replaced_stores` (nir_fs.rs) are the same rule and will meet
 in `ir_live` and `live_varying_loads` when both land: keep
 `replaced_stores` (it also takes whole stores of any local, M2-3) and drop
 the other.
+
+## 7. M2-4c landed for `fract`, `sqrt` and `length` (plan #377, item `lower-mixprec2-4c`)
+
+HOST-ONLY: byte-compares against the references, no board run.
+
+`fract`, `sqrt` and `length` of a highp varying's value in a mediump
+fragment shader took the fp16 arms, whose `fp16_operand` set the mixed
+flag (the highp varying's own lane, or a value of its fp32 island,
+`hp32_float`). The change in `nir_fs.rs`:
+
+- `hp32_op` takes `Fsqrt` and `Ffract`, so `walk_nodes`' highp-varying
+  arm (the island at fp32, every other operand a constant) takes them
+  as it already took `Frsq`, `Ffloor` and the dot products. `length` is
+  `fsqrt(fdot)` and needs no own case. The value is narrowed once, at the
+  mediump colour (`FADD.f32 rN.h0, r^, 0x0.neg`), as before.
+- `Fsqrt` in that arm is `lower_fsqrt` on the vector before its lanes are
+  split: every lane's `FRSQ.f32`, then every lane's `FRCP.f32`
+  (`hp_sqrt_vec3`: three `FRSQ.f32`, then three `FRCP.f32`). `Fs::alu32`
+  would give each lane's pair in turn.
+
+Results:
+
+- Byte-equal: `deqp_mixprec2_hp_fract`, `hp_length_vec2`, `hp_sqrt_vec3`;
+  `deqp_mixprec5_length_vec3`; `deqp_mixres_hp_sqrt_float` and
+  `hp_sqrt_vec4`; `deqp_irindex_sqrt_op_value`.
+- Compile with other words than Mesa's (pinned `Differs` in
+  `tests/mali_deqp_mixres.rs`):
+  - `deqp_mixres_hp_fract_vec3` (`fract(v_in0.zxy)`): the same 18 words,
+    in another order. Mesa takes the lanes r0, r2, r1, ours r2, r0, r1
+    (the swizzle's order).
+  - `deqp_mixres_hp_distance` (`distance` of two highp floats): Mesa folds
+    `sqrt(d * d)` to `|d|` (`FADD.f32 r0.h0, r0^.abs, 0x0.neg`, 10 words,
+    ours 13 with `FMA`, `FRSQ`, `FRCP`). Mesa's vertex shader also
+    stores only the one difference lane (5 `vs.varying` words, ours 21).
+- No glmark2 verdict moves (`mali_glmark2_corpus` with the corpus, and
+  `MALI_GLMARK2_WRITE=1` leaves the fixture as it is).

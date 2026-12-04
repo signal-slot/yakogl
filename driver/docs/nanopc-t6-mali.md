@@ -2947,6 +2947,12 @@ What is left needs a run from U-Boot or a job from Zephyr:
   UART2 reads, the WDT0 arm and feed and `CNTFRQ_EL0` remain unrecorded
   from an image start (docs/notes/nanopc-t6-uboot-handover.md, section 4
   (d)).
+- **Session uboot-s1e (2026-12-01; `tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/`).**
+  Ran `version` and `help` at the U-Boot prompt, then the console stalled after
+  11404 stream bytes on the write of `printenv` (adapter stream stopped after long
+  answers, as in s1d; fix f85f45512: `md.l` words first, bounded `printenv`, total
+  answer-byte budget, not yet run on the board). No hand-over value was measured;
+  the board needed a person's power cycle afterwards; uboot-s2e repeats it.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
