@@ -291,7 +291,7 @@ NotSupported	dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	Format not supp
 Fail	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Image comparison failed	pvr-msaa-ds-resolve-blit
 Fail	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Image comparison failed	pvr-msaa-ds-resolve-blit
 Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Image comparison failed	pvr-msaa-ds-resolve-blit
-Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Image comparison failed	
+Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Image comparison failed	pvr-msaa-ds-resolve-blit
 Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Image comparison failed	pvr-msaa-ds-resolve-blit
 Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Image comparison failed	pvr-msaa-ds-resolve-blit
 Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Image comparison failed	pvr-msaa-ds-resolve-blit
@@ -369,18 +369,18 @@ NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r11
 NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r32f	Format not supported, requires GL_EXT_color_buffer_float	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg32f	Format not supported, requires GL_EXT_color_buffer_float	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba32f	Format not supported, requires GL_EXT_color_buffer_float	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
-Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec2	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec3	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec4	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
 NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_float	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_vec2	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_vec3	Unsupported attachment format	legit-notsupported-color-buffer-float
@@ -573,29 +573,29 @@ NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_floa
 NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec2	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec3	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec4	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.0	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.0	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.1	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-srgb-beside-int
 Fail	dEQP-GLES3.functional.fragment_out.random.11	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.17	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.17	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.18	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.21	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.21	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.24	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-draw-targets-3
-NotSupported	dEQP-GLES3.functional.fragment_out.random.25	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.25	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.26	Unsupported attachment format	legit-notsupported-color-buffer-float
-Fail	dEQP-GLES3.functional.fragment_out.random.27	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
+Fail	dEQP-GLES3.functional.fragment_out.random.27	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-int-mix-past-4-regs
 NotSupported	dEQP-GLES3.functional.fragment_out.random.28	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.29	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.29	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.31	Image comparison failed	pvr-int-mix-past-4-regs
 NotSupported	dEQP-GLES3.functional.fragment_out.random.32	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.33	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-Fail	dEQP-GLES3.functional.fragment_out.random.34	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.33	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+Fail	dEQP-GLES3.functional.fragment_out.random.34	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-int-mix-past-4-regs
 NotSupported	dEQP-GLES3.functional.fragment_out.random.37	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.39	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.40	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.41	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.41	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.42	Image comparison failed	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.43	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.45	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.45	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.46	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.48	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.5	Unsupported attachment format	legit-notsupported-color-buffer-float
@@ -603,37 +603,37 @@ Fail	dEQP-GLES3.functional.fragment_out.random.50	Image comparison failed	pvr-in
 NotSupported	dEQP-GLES3.functional.fragment_out.random.51	Unsupported attachment format	legit-notsupported-color-buffer-float
 Fail	dEQP-GLES3.functional.fragment_out.random.52	Image comparison failed	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.53	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.55	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-NotSupported	dEQP-GLES3.functional.fragment_out.random.56	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.55	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.56	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.59	Unsupported attachment format	legit-notsupported-color-buffer-float
 Fail	dEQP-GLES3.functional.fragment_out.random.6	Image comparison failed	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.62	Image comparison failed	pvr-int-mix-past-4-regs
 NotSupported	dEQP-GLES3.functional.fragment_out.random.63	Unsupported attachment format	legit-notsupported-color-buffer-float
 Fail	dEQP-GLES3.functional.fragment_out.random.64	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-srgb-beside-int
-NotSupported	dEQP-GLES3.functional.fragment_out.random.66	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.66	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.67	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.fragment_out.random.69	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-srgb-beside-int
 NotSupported	dEQP-GLES3.functional.fragment_out.random.7	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.70	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-NotSupported	dEQP-GLES3.functional.fragment_out.random.71	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-NotSupported	dEQP-GLES3.functional.fragment_out.random.72	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.70	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.71	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.72	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.73	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.74	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.75	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.75	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.76	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.78	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-NotSupported	dEQP-GLES3.functional.fragment_out.random.79	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
-NotSupported	dEQP-GLES3.functional.fragment_out.random.8	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.78	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.79	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.8	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 NotSupported	dEQP-GLES3.functional.fragment_out.random.80	Unsupported attachment format	legit-notsupported-color-buffer-float
 NotSupported	dEQP-GLES3.functional.fragment_out.random.81	Unsupported attachment format	legit-notsupported-color-buffer-float
-NotSupported	dEQP-GLES3.functional.fragment_out.random.82	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.82	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.85	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.86	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.86	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.87	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.88	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.88	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.89	Image comparison failed	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.9	Image comparison failed	pvr-int-mix-past-4-regs
-NotSupported	dEQP-GLES3.functional.fragment_out.random.90	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.90	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
 Fail	dEQP-GLES3.functional.fragment_out.random.92	Image comparison failed	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.93	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-int-mix-past-4-regs
 Fail	dEQP-GLES3.functional.fragment_out.random.94	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-draw-targets-3
@@ -704,147 +704,147 @@ Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_fragm
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_vertex	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_fragment	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_vertex	Result comparison failed	pvr-int-outputs-past-4-regs
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	
-Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
@@ -2018,62 +2018,62 @@ Fail	dEQP-GLES3.functional.texture.units.all_units.mixed.0	Image comparison fail
 Fail	dEQP-GLES3.functional.texture.units.all_units.mixed.8	Image comparison failed	pvr-units-mixed-array-3d
 Fail	dEQP-GLES3.functional.texture.units.all_units.only_3d.0	Image comparison failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.units.all_units.only_3d.1	Image comparison failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_repeat	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_clamp	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_mirror	Image comparison failed	
-Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_repeat	Image comparison failed	
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_linear_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_linear_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_linear_nearest_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_linear_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_linear_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_linear_nearest_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_linear_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_mipmap_nearest_nearest_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.nearest_nearest_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_clamp_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_mirror_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_clamp_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_mirror_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.mirror_repeat_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_clamp_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_mirror_repeat	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_clamp	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.repeat_repeat_repeat	Image comparison failed	RC15-3d
 NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible	ASTC not supported	legit-notsupported-astc
 NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible	ASTC not supported	legit-notsupported-astc
 NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible	ASTC not supported	legit-notsupported-astc
