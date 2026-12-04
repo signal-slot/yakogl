@@ -2,12 +2,21 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 4.2: shadow look-ups (sampler compare and compiler)
 
-Design, for item `v3d-qpu-shadow`. Today the V3D online compiler refuses every
-shadow look-up by name (`src/shaderc/online/v3d/prepare.rs:1335-1337`,
-`NotYet("a shadow look-up")`), although the GL core already hands the compare
-state to the back end (`GlesTextureBind::compare_op`, `src/backend.rs:863-871`).
-The hardware needs two things, and they are independent: a compare function in
-the sampler record, and one extra TMU write (the reference) in the look-up.
+Design, for item `v3d-qpu-shadow`. When it was written the V3D online
+compiler refused every shadow look-up by name (`NotYet("a shadow look-up")`),
+although the GL core already handed the compare state to the back end
+(`GlesTextureBind::compare_op`). The hardware needs three things: a compare
+function in the sampler record, one extra TMU write (the reference) in the
+look-up, and a texture record of a depth type, since the TMU compares on
+nothing else.
+
+State (2026-12-04, HOST-ONLY). All three are in: the sampler's compare field
+((a), (b)), the compiler's TMUDREF write with Mesa's order and the
+fixed-point reference clamp ((c), (d), `35ea14d6`, `LodKey::fixed_depth`),
+and, since item `fix-shadow` of plan #428, the record's type DEPTH_COMP32F
+for a compared depth binding ((d), (g)). The Pi 4 run at `87881c78` failed
+all 432 `dEQP-GLES3.functional.texture.shadow.*` cases because of the last
+one; no board has run the fix yet (images T08 and T09 to rerun, (g)).
 This note gives the words, the size question, the operands, the formats that
 may be compared and the tests. The TMU words of the other ES 3.0 look-ups are in
 the Pi 4 ES 3.0 notes and the memory layouts in
@@ -251,12 +260,14 @@ are two bindings to make comparable, and they are different TMU types:
 | binding | TMU type today | compare? |
 |---|---|---|
 | depth buffer of a rendered texture (`depth_id != 0`) | DEPTH24_X8, value 24 (`texture.rs:317-325`; `v3d_packet.xml:357`) | yes: Mesa's row for a depth format (`v3dx_format_table.c:149-150`) |
-| R32F texels (CPU-written, or resolved) | R32F (`texture.rs:167-178`) | not established: R32F is a colour format; Mesa never compares on it |
+| R32F texels (CPU-written, or resolved) | R32F with the compare off; DEPTH_COMP32F, value 23, with it on (`texture::depth_type`, since `fix-shadow`) | yes as DEPTH_COMP32F; R32F is a colour type and does not compare (the Pi 4 at `87881c78`, (g)) |
 
 Mesa compares only on its depth types: DEPTH_COMP16 (21), DEPTH_COMP24 (22),
 DEPTH_COMP32F (23) and DEPTH24_X8 (24) (`v3d_packet.xml:354-357`;
-`v3dx_format_table.c:149-156`). Nothing in the sources says the TMU compares on
-an R32F type, so the design does not rely on it: for a binding whose sampler is
+`v3dx_format_table.c:149-156`). The design did not rely on an R32F compare, but
+the first version shipped with R32F anyway, and the Pi 4 showed that the TMU
+does not compare on it ((g)). The plan below is what `fix-shadow` landed, with
+the choices it made noted after the list: for a binding whose sampler is
 a shadow sampler (`compare_op & 16 == 0`, or any depth binding), `tmu_format`
 returns DEPTH_COMP32F for R32F depth texels. DEPTH_COMP32F is 32 bits of
 float per texel, the same bytes as R32F, and Mesa's own row for `Z32_FLOAT` is
@@ -276,6 +287,29 @@ layout of R32F (`v3dx_format_table.c:91`). Changes:
 - The swizzle stays the GL core's `(d, 0, 0, 1)` / luminance, as
   `depth_buffer_state` already keeps it for DEPTH24_X8 (`texture.rs:317-325`).
   The compiler reads lane 0 only.
+
+As landed (`fix-shadow`): the type is keyed by the binding's `compare_op`
+(bit 4 clear: the compare is on), not by a new "is depth" byte and not by the
+program's key. `GlesTextureBind` did not grow. `texture::compare_op` already
+treats every R32F binding as a depth binding. The GL core sets the compare
+from GL_TEXTURE_COMPARE_MODE at every draw (`gl::draw::compare_op`, 16 when
+off), so a compare-off draw keeps R32F. A shadow sampler then always meets a
+DEPTH_COMP32F record, and a plain sampler an R32F one. A plain look-up of a
+compared texture (undefined in GLSL ES 3.00) reads the depth through
+DEPTH_COMP32F, as Mesa reads every depth texture. Changed together:
+`V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F` in `src/v3d/ffi.rs` and
+`driver/src/v3d/v3d_tex.h`, the C row `V3D_TEX_FORMAT_Z32F` (Mesa's Z32_FLOAT
+row: type 23, 4 bytes, XXXX, return 32; `v3d_tex_pack_state` refuses a type
+no row has), and `tools/v3d/tex_check.c`, whose DEPTH_COMP32F gap check is now
+a `state_case` that packs the same bytes as Mesa (DEPTH_COMP16 is still a
+gap: the GL core keeps D16 as R32F). The job's record cache key
+(`TexKey::tmu_type`, `src/v3d/backend.rs`) carries the type, so compare off
+and on in one job get two records over one tiled copy (`TexKey::image`
+leaves the type out). The incomplete-texture stand-in (`black_typed_state`)
+takes the binding's compare too. A ZERO-built bind (`GlesTextureBind::ZERO`)
+has `compare_op` 0, which is NEVER with the compare on, so it is
+DEPTH_COMP32F. No draw path packs such a bind; host tests that want the
+colour type set 16.
 
 D16 and D24 need no type of their own: the GL core stores them as R32F (or in
 the D24S8 buffer), which is why `compare_op` bit 3 exists. That bit asks for
@@ -597,6 +631,36 @@ What it means for the V3D on the Pi 4.
 - `uvwBits` (7, or 4 on the second try) govern the texture coordinate
   precision, which is a sampling-position tolerance, not the depth compare;
   they are not affected by the clamp.
+## (g) The Pi 4 at `87881c78`: no compare on an R32F record
+
+Board record: `tools/cts/log/2026-11-pi4-gles3-87881c78-tex2` (Raspberry Pi
+4, 2026-11-26). Image T08 (`texture.shadow.2d.*`, `2d_array.*`) has 288 Fail
+and T09 (`texture.shadow.cube.*`) 144 Fail. All 432 say "Image verification
+failed": every compare function (`always` and `never` too), every filter
+(`nearest` too) and every format (`depth_component32f` too). An `always`
+case expects 1.0 at every pixel whatever the texel or the reference, so no
+reference value, clamp, PCF weight or compare-direction error explains it.
+The look-up did not compare at all. The sampler records were already right
+(pinned by `es3_shadow_v3d_draw.rs`), and so were the TMUDREF write and its
+order (`chain.rs`, `a_shadow_look_up_is_mesas_sequence_with_dref_before_s`).
+The texture record was the gap: `tmu_format` gave every depth binding the
+colour type R32F, and Mesa compares only on its depth types (above).
+`tests/es3_shadow_type_v3d.rs` pinned that as a bug (`pin-shadow-type`).
+
+Fix (`fix-shadow`, HOST-ONLY): see "As landed" in (d). Host tests:
+`tests/es3_shadow_v3d_draw.rs`
+`a_shadow_draw_of_each_deqp_format_and_target_reads_depth_comp32f` draws
+with each of the group's three formats on each of its three targets (2D,
+2D array, cube; LINEAR, GL_LESS) through the GL core, the V3D back end and
+the real `v3d_tex.c`, and reads the packed record: type 23, swizzle (R, 0, 0,
+1). `compare_off_and_on_in_one_job_get_their_own_record_types` checks the
+cache key. `tests/es3_shadow_type_v3d.rs`'s two `_flip_when_` pins are
+flipped. The host cannot show that the TMU compares on DEPTH_COMP32F. That
+rests on Mesa, which samples every depth texture this way. T08 and T09 are
+the images that show it (on the reTerminal per plan #428). If they still
+fail, look next at the PCF of the `linear*` filters on 32-bit depth and at
+the cube's `seamlessCubeMap` edges ((c), (f)), not at the compare.
+
 ## What the item must not forget
 
 - Struct, C struct, asserts and the zero literal move together ((b)); a
@@ -610,3 +674,6 @@ What it means for the V3D on the Pi 4.
   `grep -rn 'V3dSampler {' src tests` again against the current main.
 - Regenerate whatever a new `v3d_tex.h` row moves in the same commit
   (`tests/reference/*.rs`, `tests/fixtures/`).
+- The texture record's type is part of the job's record cache key
+  (`TexKey::tmu_type`); a binding whose type depends on its sampler state
+  must not share a record with one of the other type.

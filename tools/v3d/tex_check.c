@@ -514,11 +514,12 @@ static void part_records(void)
 	state_case("16x16 RGBA16UI", 16, 16, 1, 0x00800000u, V3D_TEX_FORMAT_RGBA16UI);
 	state_case("64x64 x7 RGBA32F", 64, 64, 7, 0x00810000u, V3D_TEX_FORMAT_RGBA32F);
 	state_case("13x7 RGBA32I", 13, 7, 1, 0x00900000u, V3D_TEX_FORMAT_RGBA32I);
-	/* the depth types of a shadow look-up (docs/notes/v3d-shadow.md (d)):
-	 * DEPTH24_X8 is the D24S8 row; DEPTH_COMP32F and DEPTH_COMP16 have no row
-	 * in our C reference, which the gap check names */
+	/* the depth types of a shadow look-up (docs/notes/v3d-shadow.md (d),
+	 * (g)): DEPTH24_X8 is the D24S8 row, DEPTH_COMP32F the Z32F row (the
+	 * R32F texels of a compared binding); DEPTH_COMP16 has no row in our C
+	 * reference (the GL core keeps D16 as R32F), which the gap check names */
 	state_case("16x16 DEPTH24_X8 (D24S8)", 16, 16, 1, 0x00910000u, V3D_TEX_FORMAT_D24S8);
-	depth_gap_case("16x16 DEPTH_COMP32F", "Z32F", 23, 4, 32, V3D_TEX_FORMAT_R32F);
+	state_case("16x16 DEPTH_COMP32F (Z32F)", 16, 16, 1, 0x00920000u, V3D_TEX_FORMAT_Z32F);
 	depth_gap_case("16x16 DEPTH_COMP16", "Z16", 21, 2, 32, V3D_TEX_FORMAT_R16F);
 
 	/* GL's defaults: min_lod -1000, max_lod 1000, no bias
@@ -2064,7 +2065,8 @@ int main(void)
 	 * 1 control + 1 level-2 grid + 1 block-1 equality + 10 formats x 3
 	 * sizes tiled + 4 box cases x 2 (store, load) + 10 records + 4 layout
 	 * refusals + 1 layout + 8 texel/block refusals + 1 TFU refusal;
-	 * the depth records (1 DEPTH24_X8 state + 2 formats x 2 gap checks);
+	 * the depth records (DEPTH24_X8 and DEPTH_COMP32F states + 1 format x 2
+	 * gap checks);
 	 * the 4 population checks below; and the sampler compare (2 filters x
 	 * (8 functions + off + bit 3 + Mesa's word 0) + 1 refusal) */
 	const int part1 = (3 + 3 + 3 + 3 + 3 + 3) + (2 + 9) + (2 + 2) + (2 + 3) + (3 + 3) + 4 + 5;
@@ -2073,7 +2075,7 @@ int main(void)
 			   8 + 1;
 	const int planned = part1 + (1 + 13 * 5) + (1 + 15 + 3) + (9 * 5 * 2 + 8 * 2) +
 			    (V3D_TEX_FORMAT_COUNT * 2 + 2) + (108 + 4) + 5 +
-			    (1 + 12 + 2 + 9 + 2 + 3) + (3 + 4 + 1 + 4) + (6 * 4 + 5) + part11 + part12 + (1 + 2 * 2) + 4 + (2 * (8 + 3) + 1);
+			    (1 + 12 + 2 + 9 + 2 + 3) + (3 + 4 + 1 + 4) + (6 * 4 + 5) + part11 + part12 + (2 + 1 * 2) + 4 + (2 * (8 + 3) + 1);
 	/* the boxes part 4 must have stored: levels 1+1+3+6+1+1+9+2+2 = 26 of
 	 * the 9 sizes, x 5 cpp, x (7 fixed + 16 random) boxes a level */
 	const unsigned planned_boxes = 26 * 5 * (FIXED_BOXES + RANDOM_BOXES);
@@ -2098,10 +2100,10 @@ int main(void)
 		 planned_boxes);
 	check(boxes_stored == planned_boxes, what);
 	snprintf(what, sizeof(what),
-		 "population: %u formats supported, planned 32 (RGBA8, BGRA8, L8, A8, L8A8, RGB565, "
-		 "R32F, D24S8, the 14 ES 3.0 classes and the 10 ETC2/EAC formats)",
+		 "population: %u formats supported, planned 33 (RGBA8, BGRA8, L8, A8, L8A8, RGB565, "
+		 "R32F, D24S8, the 14 ES 3.0 classes, the 10 ETC2/EAC formats and Z32F)",
 		 formats_supported);
-	check(formats_supported == 32, what);
+	check(formats_supported == 33, what);
 	snprintf(what, sizeof(what), "population: %u compressed boxes stored, planned %u", cboxes_stored,
 		 planned_cboxes);
 	check(cboxes_stored == planned_cboxes, what);
@@ -2111,8 +2113,8 @@ int main(void)
 
 	printf("tex_check: %u sub-image boxes stored, %llu image bytes compared with Mesa's\n",
 	       boxes_stored, (unsigned long long)box_bytes_compared);
-	printf("tex_check: depth formats: DEPTH24_X8 record checked; DEPTH_COMP32F and DEPTH_COMP16 "
-	       "GAP (Mesa's rows pinned, our C reference has none)\n");
+	printf("tex_check: depth formats: DEPTH24_X8 and DEPTH_COMP32F records checked; DEPTH_COMP16 "
+	       "GAP (Mesa's row pinned, our C reference has none)\n");
 	printf("tex_check: %d checks run (planned %d), %d failed\n", checks, planned, failures);
 	return (failures == 0 && checks == planned) ? 0 : 1;
 }
