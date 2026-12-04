@@ -440,6 +440,10 @@ mod rec {
     #[derive(Clone, Copy)]
     struct ZsBuf71 {
         id: u32,
+        /// `GlesDraw::depth_id` and `stencil_id` of the draw that made it
+        /// (0: that half's object is gone): what [`attachment_gone`] names.
+        depth_id: u32,
+        stencil_id: u32,
         w: u32,
         h: u32,
         mem: OsalGpuMem,
@@ -449,6 +453,8 @@ mod rec {
     impl ZsBuf71 {
         const NONE: ZsBuf71 = ZsBuf71 {
             id: 0,
+            depth_id: 0,
+            stencil_id: 0,
             w: 0,
             h: 0,
             mem: OsalGpuMem::ZERO,
@@ -983,10 +989,57 @@ mod rec {
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
             height_in_ub,
         };
-        g.zs[i] = ZsBuf71 { id, w, h, mem, place };
+        g.zs[i] = ZsBuf71 { id, depth_id: d.depth_id, stencil_id: d.stencil_id, w, h, mem, place };
         /* a new buffer holds nothing GL defines */
         set_history(g, id, Known71::Untouched, Known71::Untouched);
         Ok(place)
+    }
+
+    /// The GL core says object `id`'s depth/stencil contents are gone (the
+    /// renderbuffer or texture was deleted or respecified, a surface was
+    /// destroyed). A kept buffer left with no object is freed and its slot
+    /// is free again; one whose other half's object lives keeps that half.
+    /// The queue and the job in flight may name the buffer, so they go first.
+    pub fn attachment_gone(id: u32) {
+        let g = g();
+        if !g.inited || id == 0 || !g.zs.iter().any(|b| b.live() && (b.depth_id == id || b.stencil_id == id)) {
+            return;
+        }
+        let s = store();
+        if flush_for_draw(g, s).is_err() {
+            glog_once!("yakogl/v3d71: a kept depth/stencil buffer is not freed: its jobs did not go");
+            return;
+        }
+        g.open = None;
+        if wait_in_flight(g) < 0 {
+            glog_once!("yakogl/v3d71: a kept depth/stencil buffer is not freed: a job did not complete");
+            return;
+        }
+        for i in 0..g.zs.len() {
+            let b = g.zs[i];
+            if !b.live() || (b.depth_id != id && b.stencil_id != id) {
+                continue;
+            }
+            let depth_id = if b.depth_id == id { 0 } else { b.depth_id };
+            let stencil_id = if b.stencil_id == id { 0 } else { b.stencil_id };
+            if depth_id == 0 && stencil_id == 0 {
+                osal::gpu_free(&mut g.zs[i].mem);
+                g.zs[i] = ZsBuf71::NONE;
+                set_history(g, b.id, Known71::Untouched, Known71::Untouched);
+            } else {
+                g.zs[i].depth_id = depth_id;
+                g.zs[i].stencil_id = stencil_id;
+                let at = g.ds[..g.nds].iter().position(|e| e.0 == b.id);
+                let (z, st) = at.map_or((Known71::Untouched, Known71::Untouched), |a| (g.ds[a].1, g.ds[a].2));
+                let z = if depth_id == 0 { Known71::Untouched } else { z };
+                let st = if stencil_id == 0 { Known71::Untouched } else { st };
+                set_history(g, b.id, z, st);
+            }
+        }
+    }
+
+    pub fn kept_zs() -> usize {
+        g().zs.iter().filter(|b| b.live()).count()
     }
 
     /* ---- GlesDraw to a queue entry ------------------------------------------------------ */
@@ -2746,6 +2799,18 @@ pub extern "C" fn v3d71_texture_released(base_gpu: u64, bytes: u64) {
     rec::texture_released(base_gpu, bytes);
 }
 
+/// The GL core says the depth/stencil contents of object `id` are gone: the
+/// kept buffer of it is freed and its slot can be used again.
+pub extern "C" fn v3d71_attachment_gone(id: u32) {
+    rec::attachment_gone(id);
+}
+
+/// The kept depth/stencil buffers live (a host test's view).
+#[cfg(feature = "host-test")]
+pub fn kept_zs() -> usize {
+    rec::kept_zs()
+}
+
 /// The tiled copies the table holds (a host test's view).
 #[cfg(feature = "host-test")]
 pub fn texture_copies() -> Vec<crate::v3d::table71tex::CopyInfo> {
@@ -2825,7 +2890,7 @@ pub static yakogl_backend_v3d71: YakoglBackend = YakoglBackend {
     wait_kick: Some(v3d71_wait_kick),
     /* a draw samples a copy made when it was recorded (table71tex) */
     samples_texel_copies: true,
-    attachment_gone: None,
+    attachment_gone: Some(v3d71_attachment_gone),
     depth_resolve: None,
     query_begin: None,
     query_end: None,

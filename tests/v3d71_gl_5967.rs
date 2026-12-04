@@ -59,8 +59,8 @@ unsafe fn passes_here(n: u32, case: CaseFn, jobs: usize) {
 }
 
 /// 59 and 67 again after the whole list, on the same context: the kept
-/// buffers of the first run (still held, `attachment_gone` is not hooked on
-/// 7.1) leave the second run its slots. (The list alone on one context is
+/// buffers of the first run (a context still holding them: no renderbuffer was
+/// deleted) leave the second run its slots. (The list alone on one context is
 /// tests/v3d71_table_cases.rs's `the_six_cases_in_the_boards_order_are_all_recorded`.)
 #[test]
 fn cases_59_and_67_pass_again_after_the_list_on_the_same_context() {

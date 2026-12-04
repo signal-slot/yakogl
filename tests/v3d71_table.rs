@@ -85,6 +85,7 @@ fn the_tables_answers_are_the_design_notes() {
         ("counters", t.counters.is_some()),
         ("wait_kick", t.wait_kick.is_some()),
         ("texture_released", t.texture_released.is_some()),
+        ("attachment_gone", t.attachment_gone.is_some()),
         ("generate_mipmap", t.generate_mipmap.is_some()),
         ("return_mipmap_chain", t.return_mipmap_chain.is_some()),
     ] {
@@ -93,7 +94,6 @@ fn the_tables_answers_are_the_design_notes() {
     for (hook, set) in [
         ("surface_swapped", t.surface_swapped.is_some()),
         ("texture_uploaded", t.texture_uploaded.is_some()),
-        ("attachment_gone", t.attachment_gone.is_some()),
         ("depth_resolve", t.depth_resolve.is_some()),
         ("stencil_resolve", t.stencil_resolve.is_some()),
         ("ds_write", t.ds_write.is_some()),
