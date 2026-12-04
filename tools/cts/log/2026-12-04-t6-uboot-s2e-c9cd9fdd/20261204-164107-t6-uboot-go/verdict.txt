@@ -1,0 +1,8 @@
+missing  expected T6:A with SCTLR_EL2's M, C and I clear; seen nothing after line 0
+missing  expected T6:G: SCTLR_EL2 found with M, C or I set, left with all three clear and equal to T6:A's; seen nothing after line 0
+missing  expected one "gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...; 0 skipped ...)" line; seen nothing after line 0
+missing  expected "t6: gl_test done: PSCI SYSTEM_RESET at N ms (F feeds)"; seen nothing after line 0
+route: psci
+feeder: no first-feed line
+return: no PSCI SYSTEM_RESET line in image.log (WDT0 expiry or another reset: the image printed none)
+VERDICT gl_test FAIL (4 of 4)
