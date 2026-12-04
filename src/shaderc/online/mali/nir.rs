@@ -6090,13 +6090,12 @@ fn vs_chain_step(
      * kind of leaf ([`vs_model_mixed`]) */
     /* not beside a struct's mediump matrix member ([`member16`]): its
      * words are narrowed and paired by load pieces ([`pair_narrowings`]),
-     * but this model's order of them beside the boolean leaves has no
-     * reference (deqp_vsuniarr2_struct_nested's `mat3 m3[4]` with
-     * `compare_bool` and `compare_ivec3`, still refused) */
+     * and this model's order of them beside the boolean leaves has one
+     * reference only, the arrangement [`vs_member16_measured`] names */
     let boolean = model.is_none()
         && c.stmt
         && !c.pairwise
-        && !vs.members16
+        && (!vs.members16 || vs_member16_measured(vs, &c.leaf[..n], c.simple, c.nested))
         && (0..n).all(|k| match c.leaf[k] {
             Mask::Cmp16(..) => vs_model_ok(vs, &c.leaf[k..k + 1]),
             Mask::Zero(_) => c.simple & (1 << k) != 0,
@@ -6193,6 +6192,21 @@ fn mask_eq(a: &[Mask], b: &[Mask]) -> bool {
 /// The expression product whose `fmax` tree has root `root`, the latest.
 fn vs_expr_of(vs: &Nir<'_>, root: u16) -> Option<ExprProd> {
     (0..vs.nexpr.min(MAX_EXPRS)).map(|k| vs.exprs[(vs.nexpr - 1 - k) % MAX_EXPRS]).find(|e| e.root == root)
+}
+
+/// The one statement chain beside a struct's mediump matrix member
+/// ([`member16`]) that [`vs_model_mixed`] is measured on, byte-equal to
+/// Mesa 26.2.1's words (deqp_vsuniarr2_struct_nested, dEQP's
+/// uniform_api.random.74; docs/notes/mali-deqp-intval.md section 12): a
+/// float's compare, a bool word's `== false`, the product of the member's
+/// compares and an integer vector's `== 0`, in this order. Any other
+/// arrangement beside such a member has no reference and stays refused.
+fn vs_member16_measured(vs: &Nir<'_>, leaf: &[Mask], simple: u32, nested: u32) -> bool {
+    let word = |v: Val| matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize].kind, Kind::Uniform { .. }));
+    simple == 0b1011
+        && nested == 0b0100
+        && matches!(*leaf, [Mask::Cmp16(_, true, a), Mask::Neg(w), Mask::Cmp16(_, false, b), Mask::Zero(_)]
+            if a == b && word(w))
 }
 
 /// The leaves [`vs_model_tree`] takes: those of `compare_mat4` products in

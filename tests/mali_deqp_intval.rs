@@ -66,7 +66,12 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("uniapi_mixm16", "Valhall: an integer or boolean value is not lowered yet"),
-    ("uniapi_mixm16odd", "Valhall: an integer or boolean value is not lowered yet"),
+    /* its vertex shader compiles since plan #377 lower-intval-uniapi
+     * (tests/mali_deqp_intval_uniapi.rs); the fragment shader refuses */
+    (
+        "uniapi_mixm16odd",
+        "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet",
+    ),
     ("uniapi_mixvec", "Valhall: an integer or boolean value is not lowered yet"),
     ("uniapi_texmixed", "Valhall: an integer or boolean value is not lowered yet"),
 ];
@@ -218,7 +223,7 @@ fn uniapi_mixm16() {
 
 /// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
 fn uniapi_mixm16odd() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
 }
