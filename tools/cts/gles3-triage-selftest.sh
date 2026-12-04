@@ -180,6 +180,47 @@ op=$(sed -n 's/^- open: \([0-9]*\)$/\1/p' "$tmp/real_s.md" | head -n1)
 [ $((st + op)) = "$rows" ] || fail "real list: stale $st + open $op != $rows"
 grep -qx -- "- total: $rows" "$tmp/real_s.md" || fail "real list: total line"
 
+# 6b. a TSV numbered against the old 46-row tree: its rows 39+ map onto the 49-row
+#     tree. Old 39 = new 39-41 (shadow), old 40 = new 42-43 (vertex), old 41 = new 44
+#     (wrap). Old 40 is built after the fix (open), old 39 and 41 before it (stale).
+fc=3333333333333333333333333333333333333333
+printf 'S-shadow\tdEQP-GLES3.functional.texture.shadow.*\t-\t%s@2026-11-27\nS-vertex\tdEQP-GLES3.functional.texture.vertex.*\t-\t%s@2026-11-27\nS-wrap\tdEQP-GLES3.functional.texture.wrap.*\t-\t%s@2026-11-27\n' "$fb" "$fb" "$fb" >"$tmp/r46stale.txt"
+r46() {  # $1: extra header line
+  {
+    printf '# h\n%s\n' "$1"
+    printf '# rows 0-38: build %s, run 2026-10-01\n# rows 39-39: build %s, run 2026-10-01\n' "$fa" "$fa"
+    printf '# rows 40-40: build %s, run 2026-12-03\n# rows 41-41: build %s, run 2026-10-01\n' "$fc" "$fa"
+    printf '# rows 42-45: build %s, run 2026-10-01\n' "$fa"
+    printf 'Fail\tdEQP-GLES3.functional.texture.shadow.2d.a\tm\nFail\tdEQP-GLES3.functional.texture.vertex.2d.b\tm\n'
+    printf 'Fail\tdEQP-GLES3.functional.texture.wrap.repeat.c\tm\n'
+  }
+}
+r46 '# numbering: 46 rows' >"$tmp/r46.tsv"
+python3 -I "$tri" "$tmp/r46.tsv" --stale "$tmp/r46stale.txt" --depth 4 >"$tmp/r46.md" || fail "46-row numbering: tool failed"
+grep -qx -- '- stale: 2' "$tmp/r46.md" || fail "46-row numbering: shadow and wrap are stale, vertex is not"
+grep -q 'S-vertex' "$tmp/r46.md" && fail "46-row numbering: vertex row read as the old build"
+# undeclared, a whole 0..45 run is the 46-row tree; the same ranges declared 49 rows do not fit
+r46 '' >"$tmp/r46u.tsv"
+python3 -I "$tri" "$tmp/r46u.tsv" --stale "$tmp/r46stale.txt" --depth 4 >"$tmp/r46u.md" || fail "46-row inferred: tool failed"
+diff <(grep -v "^Input:" "$tmp/r46.md") <(grep -v "^Input:" "$tmp/r46u.md") >/dev/null || fail "46-row inferred differs from declared"
+r46 '# numbering: 49 rows' | sed 's/^# rows 42-45:/# rows 42-48:/' >"$tmp/r49.tsv"
+python3 -I "$tri" "$tmp/r49.tsv" --stale "$tmp/r46stale.txt" --depth 4 >"$tmp/r49.md" || fail "49-row numbering: tool failed"
+grep -q 'S-vertex' "$tmp/r49.md" || fail "49-row numbering was mapped as the 46-row one"
+# ranges that fit both numberings, undeclared: fail loudly
+printf '# h\n# rows 40-42: build %s, run 2026-10-01\nFail\tdEQP-GLES3.functional.texture.wrap.repeat.c\tm\n' "$fa" >"$tmp/amb.tsv"
+if python3 -I "$tri" "$tmp/amb.tsv" --stale "$tmp/r46stale.txt" >"$tmp/amb.txt" 2>&1; then fail "ambiguous numbering accepted"; fi
+grep -q 'numbering' "$tmp/amb.txt" || fail "ambiguous numbering: error does not name numbering"
+# a declaration that does not fit the ranges
+sed 's/^# numbering: 46 rows/# numbering: 46 rows/; s/^# rows 42-45:/# rows 42-48:/' "$tmp/r46.tsv" >"$tmp/bad46.tsv"
+if python3 -I "$tri" "$tmp/bad46.tsv" --stale "$tmp/r46stale.txt" >/dev/null 2>&1; then fail "46-row declaration with row 48 accepted"; fi
+# the native-3D default is merged (00d2b81d1), no longer pending: an old build's 3D row is stale
+printf '# h\n# rows 22-22: build %s, run 2026-10-01\nFail\tdEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest\tm\n' "$fa" >"$tmp/d3.tsv"
+python3 -I "$tri" "$tmp/d3.tsv" --depth 4 >"$tmp/d3.md" || fail "3d default: tool failed"
+grep -qx -- '- stale: 1' "$tmp/d3.md" || fail "3d default: still pending, not stale"
+grep -q 'pending' "$tmp/d3.md" && fail "3d default: output says pending"
+# the real list reads rows 39+ as its header's builds name them: tree row 43 (vertex) is df957890's
+python3 -I "$tri" "$np" >/dev/null || fail "real list: tool failed"
+
 # 7. output-budget NotSupported: the message names the refusal, a Fail row keeps RC14-mrt.
 printf '# h\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.8\tFramebuffer not supported at es3fFragmentOutputTests.cpp:1\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.9\tFramebuffer not supported\nFail\tdEQP-GLES3.functional.fragment_out.random.24\tImage comparison failed\n' >"$tmp/ob.tsv"
 python3 -I "$tri" "$tmp/ob.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/ob4.tsv"
