@@ -12,8 +12,8 @@
 # rows 10-10: build 5b557b96, run 2026-12-04
 # rows 11-19: build b25997e4, run 2026-11-27
 # rows 20-20: build ab961f4e, run 2026-12-03
-# rows 21-28: build 5b557b96, run 2026-12-04
-# rows 29-38: build b25997e4, run 2026-11-29
+# rows 21-29: build 5b557b96, run 2026-12-04
+# rows 30-38: build b25997e4, run 2026-11-29
 # rows 39-39: build b25997e4, run 2026-11-28
 # rows 40-40: build df957890, run 2026-12-01
 # rows 41-45: build b25997e4, run 2026-11-28
@@ -1181,7 +1181,6 @@ NotSupported	dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_n
 NotSupported	dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_nearest_mipmap_nearest	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78	legit-notsupported-srgb-r8-rg8
 Fail	dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_linear	Image verification failed	pvr-2darray-stacked-default
 Fail	dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_linear	Image verification failed	pvr-2darray-stacked-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
 NotSupported	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
