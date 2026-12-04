@@ -146,5 +146,31 @@ want "tally: the stage-1 block is printed with the cases seen (Pass 4 of the two
 echo "== 3. no address, host name or console path in the output or the records"
 want "path, host and user appear nowhere" \
     '! grep -rqF "$feed" "$D/tree.out" "$D/rec" && ! grep -rq "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec"' "$(grep -rl "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec")"
+echo "== 4. pi4-console-scan.py reads a reTerminal (CM4) console transcript"
+S=$HERE/pi4-console-scan.py
+want "scanner: its own self-test passes (incl. the reTerminal transcript case)" 'python3 "$S" --self-test >/dev/null 2>&1' "$(python3 "$S" --self-test 2>&1)"
+RD=$D/2026-12-05-reterminal-pi4-gles3-abcd1234-rows00-01
+mkdir -p "$RD"
+# CRLF, Linux login noise before and between the images, no firmware banner,
+# the last three lines of a read written twice (overlapping serial_read offsets)
+{
+    printf 'raspberrypi login: \r\nPassword: \r\n'
+    printf "deqp: case filter 'dEQP-GLES3.a.*'\r\ndeqp: Pass dEQP-GLES3.a.one\r\n"
+    printf 'osal(v3d): job 3: GPU reset (recovery 1)\r\ndeqp: Pass dEQP-GLES3.a.two\r\ndeqp: Pass dEQP-GLES3.a.three\r\n'
+    printf 'osal(v3d): job 3: GPU reset (recovery 1)\r\ndeqp: Pass dEQP-GLES3.a.two\r\ndeqp: Pass dEQP-GLES3.a.three\r\n'
+    printf 'deqp: summary: 3 cases begun, 3 with a result, 0 without\r\n'
+} > "$RD/A.console.txt"
+{
+    printf '[    0.000000] Linux version 6.6.0\r\nraspberrypi login: \r\n'
+    printf "deqp: case filter 'dEQP-GLES3.b.*'\r\ndeqp: Pass dEQP-GLES3.b.one\r\n"
+    printf '[    0.000000] Booting Linux on physical CPU 0x0\r\nraspberrypi login: \r\n'
+} > "$RD/B.console.txt"
+out=$(python3 "$S" "$RD" 2>&1); rc=$?
+want "scanner: a <date>-reterminal-pi4-gles3-* dir reads both consoles; the unfinished one gives rc 1" \
+    '[ "$rc" = 1 ] && grep -q "A.console.txt (" <<<"$out" && grep -q "B.console.txt (" <<<"$out"' "$out"
+want "scanner: the doubled tail is counted once (A: 3 cases, 1 recovery, finished)" \
+    'grep -Eq "^A +start .*cases +3 +recoveries 1 .*finish +deqp: summary" <<<"$out"' "$out"
+want "scanner: Linux up with the run open is a reset (B: NO FINISH, reset)" \
+    'grep -q "^!! NO FINISH B (reset)" <<<"$out" && ! grep -q "NO FINISH A" <<<"$out"' "$out"
 echo "pi4-console-file-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]

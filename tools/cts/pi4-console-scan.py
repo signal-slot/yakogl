@@ -135,8 +135,45 @@ STAMP_HMS = re.compile(r'^(\d\d):(\d\d):(\d\d) (.*)$')
 STAMP_UNIX = re.compile(r'^(\d{9,}(?:\.\d+)?) (.*)$')
 
 
+ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+
+
 def clean(b):
-    return b.replace(b'\r', b'').replace(b'\0', b'').decode('utf-8', 'replace')
+    return ANSI.sub('', b.replace(b'\r', b'').replace(b'\0', b'').decode('utf-8', 'replace'))
+
+
+# serial_read offsets of a copied console can overlap: the tail of one read is
+# written again at the start of the next. A block of at least DUP_MIN lines that
+# repeats the lines right before it, exactly, is dropped once.
+DUP_MIN = 3
+DUP_MAX = 400
+
+
+def drop_overlap(lines):
+    """The lines without a block that repeats the block just before it."""
+    out, last_at = [], {}   # last_at: text -> positions in out (recent last)
+    i, n = 0, len(lines)
+    while i < n:
+        text = lines[i][1]
+        skip = 0
+        if text.strip():
+            for j in reversed(last_at.get(text, ())):
+                k = len(out) - j
+                if k > DUP_MAX:
+                    break
+                if k < DUP_MIN or i + k > n:
+                    continue
+                if all(lines[i + m][1] == out[j + m][1] for m in range(k)) and \
+                        any(re.search(r'[A-Za-z]', out[j + m][1]) for m in range(k)):
+                    skip = k
+                    break
+        if skip:
+            i += skip
+            continue
+        last_at.setdefault(text, []).append(len(out))
+        out.append(lines[i])
+        i += 1
+    return out
 
 
 def inputs(path):
@@ -177,7 +214,7 @@ def read_lines(raw_lines):
                 t = float(m.group(1))
                 line = m.group(2)
         out.append((t, line))
-    return out
+    return drop_overlap(out)
 
 
 def read_log(path):
@@ -294,6 +331,18 @@ def scan(label, lines, out):
             tag = 'BOOT '
         elif LINUX_BOOT.search(text):
             tag = 'BOOT '
+            in_record = False
+            # a console copied from the farm may lack the firmware's banner
+            # (reTerminal): Linux up with the run open is the reset it followed
+            if last is not None and last.how is None:
+                last.resets += 1
+                how = 'watchdog reset' if last.wdog else 'reset'
+                if last.ending.startswith('FATAL') or last.faults:
+                    how = 'fatal, then reset'
+                elif last.ending.startswith('INCOMPLETE'):
+                    how = 'photo deadline'
+                cur = last
+                stop(how, t)
         elif in_record:
             # the record repeats the run's lines: its own figures only
             r = last
@@ -552,6 +601,20 @@ def self_test():
     cut = [i for i, (_, s) in enumerate(wd) if FW_BOOT.search(s)][1]
     rr, _, _ = scan('cut', wd[:cut], [])
     check('a console that stops open: hang', rr and rr[0].how == 'hang' and rr[0].resets == 0)
+    # a reTerminal transcript: CRLF, Linux login noise between the images, the
+    # tail of a read written twice, no firmware banner before Linux
+    rt = [b'raspberrypi login: \x1b[0m\r\n', b"deqp: case filter 'x'\r\n",
+          b'deqp: Pass dEQP-GLES3.a\r\n', b'osal(v3d): job 1: GPU reset (recovery 1)\r\n',
+          b'deqp: Pass dEQP-GLES3.b\r\n', b'deqp: Pass dEQP-GLES3.c\r\n',
+          b'osal(v3d): job 1: GPU reset (recovery 1)\r\n', b'deqp: Pass dEQP-GLES3.b\r\n',
+          b'deqp: Pass dEQP-GLES3.c\r\n', b'deqp: Pass dEQP-GLES3.d\r\n',
+          b'[    0.000000] Linux version 6.6.0\r\n', b'raspberrypi login: \r\n',
+          b"deqp: case filter 'y'\r\n",
+          b'deqp: summary: 1 cases begun, 1 with a result, 0 without\r\n']
+    rr, _, _ = scan('rt', read_lines(rt), [])
+    check('reterminal: overlap dropped (one recovery, 4 results), Linux closes the open run, 2nd finishes',
+          len(rr) == 2 and rr[0].n_recoveries() == 1 and rr[0].results == 4 and rr[0].how == 'reset' and
+          rr[0].resets == 1 and rr[1].how == 'finish')
     # a failed reset, then the record's "hung: job N (the GPU reset failed)":
     # one hung job, one timeout
     hl = read_lines([b"deqp: case filter 'x'\n",
