@@ -1007,3 +1007,119 @@ Left for session A to be green:
 2. A `verdict=done` for each run, and the PERF pages: both need ssh after
    the reset, which a lent machine does not get. A farm node whose key the
    board keeps runs the whole run sheet in one session.
+
+## Session A, gl_test knob off/on at the tip, 2026-12-03 (plan #355, item x2-gltest-knob-on): measured on the Armadillo-X2; stop after one jump
+
+**session A not green, 2026-12-03: the first run, gl_test case 3 with
+`gc_tiled_rt` off, passed on the console and ended `verdict=not_back`. The
+run sheet's stop rule ends the session at a `not_back`, so no `gc_tiled_rt`
+on run was made. The cause is the one of 2026-11-29 to 2026-12-02: the lent
+machine's ssh key lives only in the board's tmpfs `/root`, so it is gone after
+the reset. `board.sh`'s return check then cannot log in.**
+
+That line replaces the verdict of 2026-12-02 for `w6-default`. W6 stays
+undecided and W7 to W9 stay closed.
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP. This is a kexec-dev development run, never a row of
+`tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
+Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
+`records/x2/20261203-0925-gt-case3-off-caf96099/` (gitignored, redacted; the
+stamp is the worker's UTC clock and the `<sha8>` is the image's).
+
+- Leases: `target:x2` and `target:x2-console`. The console was only read: no
+  character was sent, and no break or line pulse. `target:x2-display` was
+  not taken. Reachability was checked first, from the leased worker:
+  `ssh -o BatchMode=yes` ran `true` and answered `up 27 min`. Before the jump
+  the board read runlevel `default`, `kexec_crash_loaded 0`, crash window
+  `268435456`, no container, and HDMI-A-1 at 1920x1080. It was not mid-boot.
+- Commit: origin/main `9cb29324` (the tip of 2026-12-03, fetched over HTTPS).
+  It contains `44d81e41` (W12a: with the knob on, a depth-only pass gets a
+  super-tiled depth surface and early depth) and `8ba73f25`
+  (`gc_tiled_chain`, default off), so the knob-on glmark2 rows of 2026-12-02
+  at `5ebda616` do not stand for this tip. Shadow's depth pass now takes the
+  knob.
+- Images, built from a `git worktree add --detach` of `9cb29324` with
+  `IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh` (`armadillo_x2/mimx8ml8/a53`,
+  Zephyr `af17c0c8aa2a`). Every image carries `gc_wdog_arm: armed`, and only
+  the on images carry the `gc_tiled_rt=1` line:
+
+  | image | first case | knob | sha256 (16) | marker | `gc_tiled_rt=1` string |
+  |---|---:|---|---|---|---|
+  | gt0-off | 0 | off | `caf960992b8dc834` | yes | no |
+  | gt0-on | 0 | `-DCONFIG_GL_TEST_GC_TILED_RT=y` | `f24a71eb29c2a257` | yes | yes |
+  | gt144-off | 144 | off | `ab39f272677f8a0a` | yes | no |
+  | gt144-on | 144 | `-DCONFIG_GL_TEST_GC_TILED_RT=y` | `712fd3042bb4aa2b` | yes | yes |
+
+  The loader (`kexec_zephyr`, `snvs_lpgpr`) was built from the same commit
+  with `clang --target=aarch64-none-elf` and the Zephyr SDK's `ld.bfd`. No
+  glmark2 image was built: the session stopped before the glmark2 arms.
+- Command: `env -u NETBOOT_NO_WATCHDOG -u BOARD_UART SEL=3 X2_CONSOLE_LOG=<file>
+  tools/board.sh x2 run <gt0-off image> <logdir> gt-case3-off`. `tools/cts/x2-ping`
+  was first in `PATH` and `BOARD_HOST` came from the lease. The dry run
+  printed every step first. The console file was filled from the lease's
+  serial tool after the image's lines had arrived and before the runner's
+  wait ended. Readiness: `board_state=openrc settled uptime 2203s kexec=0
+  containers=0 crash_window=268435456 crash_loaded=0`, `rec0=00000000
+  53450003 00000000`, `sel=3`, `jump=ok`.
+- Console: `gl_test: case 3 depth: PASS`, all 11 checks `ok`, `I:
+  gc_gl_test: 1 of 1 cases passed`, `I: gc_gl_test: PASS`, `I: resetting the
+  SoC`, then U-Boot `reset cause: watchdog` and Linux at `armadillo login:`.
+  The console showed no `gc_tiled_rt=1` line, as expected for an off arm.
+  Record words, as decoded by `board.sh` from the console:
+  `594b0502 000000a1 0000003f 00000002` (PROGRESS, kernel_up),
+  `594b0701 00000040 00000000 00000000` (SWEEP, 1 case finished), and
+  `594b010e 0003ff01 0000000b 00000000`
+  (`CASE (1) seq 14: case 3 check 255 status 1 (pass) got 0x0000000b want 0x00000000`).
+- board.sh, after the runner's 1500 s wait:
+  `board.sh x2 gt-case3-off rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
+  ssh after the reset first closed during the key exchange and then said
+  `Permission denied (publickey,password,keyboard-interactive)`.
+  `tools/board.sh x2 status` afterwards gave the same `Permission denied`.
+  The board does not need a person: the console shows it booted back to
+  `armadillo login:`. Nothing was installed or persisted, and no second
+  jump was made.
+
+### Session A gl_test and glmark2 rows at `9cb29324` (`gc_tiled_rt` off and on)
+
+| run | gc_tiled_rt | commit | result | record words | verdict= line | trust |
+|---|---|---|---|---|---|---|
+| gl_test case 3 (`SEL=3`, gt0) | gc_tiled_rt off | 9cb29324 | PASS, 11/11 checks | `594b010e 0003ff01 0000000b` (CASE case 3 pass) | `board.sh x2 gt-case3-off rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | console only, no `verdict=done` |
+| gl_test case 3 (`SEL=3`, gt0) | gc_tiled_rt on | 9cb29324 | not run (stop rule after `not_back`) | - | verdict= none, no jump | - |
+| gl_test case 44 (`SEL=44`, gt0) | gc_tiled_rt off | 9cb29324 | not run | - | verdict= none, no jump | - |
+| gl_test case 44 (`SEL=44`, gt0) | gc_tiled_rt on | 9cb29324 | not run | - | verdict= none, no jump | - |
+| gl_test case 169 (`SEL=25`, gt144) | gc_tiled_rt off | 9cb29324 | not run | - | verdict= none, no jump | - |
+| gl_test case 169 (`SEL=25`, gt144) | gc_tiled_rt on | 9cb29324 | not run | - | verdict= none, no jump | - |
+| glmark2 terrain, shadow, refract | gc_tiled_rt off | 9cb29324 | not run | - | verdict= none, no jump | - |
+| glmark2 terrain, shadow, refract | gc_tiled_rt on | 9cb29324 | not run | - | verdict= none, no jump | - |
+
+The last one-commit glmark2 pair is the console reading at `5ebda616`
+(2026-12-02, above): on minus off is -0.074, -0.001 and -0.066 ms for
+terrain, shadow and refract. All of its runs ended `verdict=not_back`, and
+it predates `44d81e41`.
+
+### Why no turn from a lent machine can make session A green
+
+Session A is green only when every run ends `verdict=done`
+(`gc-tiled-wire.md`, "Green, and a picture match"). That needs ssh after the
+reset. A `not_back` stops the session (`gc-tiled-wire.md`, "The stop rules").
+A lent task machine's key is put into the board's tmpfs `/root/.ssh` for one
+lease and is lost at the first reset, so its first run always ends
+`not_back`. This has happened in every turn since 2026-11-29 (2026-11-29,
+2026-12-01, 2026-12-02 and this one). The rule "persist nothing" forbids the one remedy
+the scripts offer (`X2_KEEP_KEY`, `persist_file`). Only these routes can
+make session A green, and each needs the planner or the owner:
+
+1. A session from a worker whose key is already persisted on the board (the
+   farm nodes' keys, persisted on 2026-11-06), running the whole run sheet
+   in one lease: 8 jumps with three-scene glmark2 images, or more with the
+   PERF pages.
+2. An owner decision allowing `X2_KEEP_KEY` for one session (persist, then
+   restore byte for byte, as `tools/cts/imx8mp-gles3-board.sh` does), or
+   connected installing the lease key again after each reset.
+3. A changed green rule for the X2 that accepts the console's verdict record
+   (the `CASE ... status 1 (pass)` line and the `PASS` line) in place of
+   `verdict=done`. That rule would belong in `gc-tiled-wire.md`, which this
+   item does not touch.
+
+Until then, each turn adds one console reading.
