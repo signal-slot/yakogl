@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-rgb10a2-fragout: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: fragment_out.array.fixed.rgb10_a2_* (GL_RGB10_A2 targets, not
+# sRGB) refused at es3fFragmentOutputTests.cpp:810: the RGB10_A2 mix, whose fix
+# b29babc3 came after their build (ab961f4e). Code site: src/pvr/backend.rs
+# int_targets_drawn. Issue #313.
+dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_*	GL_INVALID_OPERATION at es3fFragmentOutputTests\.cpp:810$

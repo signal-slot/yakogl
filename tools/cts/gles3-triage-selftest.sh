@@ -122,4 +122,17 @@ printf '\tdEQP-GLES3.functional.a.x\tm\tRCx-a\n' >"$tmp/eo.tsv"
 if python3 -I "$tri" "$tmp/eo.tsv" --check >"$tmp/o.txt" 2>"$tmp/e.txt"; then fail "check passed with empty outcome"; fi
 grep -q 'empty outcome' "$tmp/e.txt" || fail "check does not name the empty outcome"
 
+# 7. fragment_out fixed rgb10_a2 is its own family; only sRGB formats are RC7-srgb.
+{
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4\tImage comparison failed\n'
+} >"$tmp/r10.tsv"
+{
+  printf 'pvr-rgb10a2-fragout\tdEQP-GLES3.functional.fragment_out.*.fixed.rgb10_a2_*\n'
+  printf 'RC7-srgb\tdEQP-GLES3.functional.fragment_out.*.fixed.srgb*\n'
+} >"$tmp/r10.rules"
+python3 -I "$tri" "$tmp/r10.tsv" --families "$tmp/r10.rules" --apply "$tmp/r10o.tsv" >/dev/null
+[ "$(awk -F'\t' '$2 ~ /rgb10_a2/ {print $4}' "$tmp/r10o.tsv")" = pvr-rgb10a2-fragout ] || fail "rgb10_a2 fixed row is not pvr-rgb10a2-fragout"
+[ "$(awk -F'\t' '$2 ~ /srgb8_alpha8/ {print $4}' "$tmp/r10o.tsv")" = RC7-srgb ] || fail "srgb8_alpha8 fixed row is not RC7-srgb"
+
 echo "gles3-triage-selftest: ok"
