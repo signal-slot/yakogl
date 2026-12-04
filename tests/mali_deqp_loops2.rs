@@ -173,7 +173,10 @@ const REFUSALS: &[(&str, &str)] = &[
 /// parameter gives the carried pair back unchanged (nir.rs `vs_kept_end`)
 /// and `while (i++ < n)`'s counter is split as Mesa's
 /// `opt_split_alu_of_phi` splits it (`vs_split_alu_of_phi`); all three are
-/// Mesa's words with the cap's.
+/// Mesa's words with the cap's. The three vertex `sequence` loops (LP7)
+/// compile since plan #402 `lower-vsloop-seq`: the second loop enters on
+/// the first loop's fp16 pairs (nir.rs `vs_pair_groups`); all three are
+/// Mesa's words with the cap's, each loop's.
 const COMPILED: &[(&str, bool)] = &[
     ("fs_disc_texture", false),
     ("fs_do_con_select_iteration_count", true),
@@ -204,15 +207,18 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_wh_uni_double_continue", false),
     ("vs_do_con_101_iterations", true),
     ("vs_do_dyn_basic_highp_float", false),
+    ("vs_do_dyn_sequence", true),
     ("vs_do_uni_basic_highp_float", true),
     ("vs_do_uni_basic_mediump_float", true),
     ("vs_do_uni_function_call_inout", true),
     ("vs_for_dyn_basic_mediump_float", true),
+    ("vs_for_dyn_sequence", true),
     ("vs_for_uni_basic_lowp_float", true),
     ("vs_for_uni_function_call_inout", true),
     ("vs_wh_con_101_iterations", false),
     ("vs_wh_dyn_basic_highp_float", true),
     ("vs_wh_dyn_function_call_inout", true),
+    ("vs_wh_uni_sequence", true),
 ];
 
 /// The vertex loops plan #402's `lower-vsloop` (step 1, `nir.rs`
@@ -395,7 +401,8 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// no loop in Mesa's words) left this table for [`MATCHED`] and
 /// [`DIFFERS`] with plan #402's `lower-vsloop`; the LP6 vertex
 /// `function_call_inout` ones left it for [`COMPILED`] with
-/// `lower-vsloop3`.
+/// `lower-vsloop3`, the LP7 vertex `sequence` ones (not the nested ones)
+/// with `lower-vsloop-seq`.
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
@@ -423,9 +430,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_do_uni_nested_tricky_dataflow_1", "LP3", CONTROL_FLOW),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
-    ("vs_for_dyn_sequence", "LP7", LOOP_VERTEX),
-    ("vs_wh_uni_sequence", "LP7", LOOP_VERTEX),
-    ("vs_do_dyn_sequence", "LP7", LOOP_VERTEX),
     ("vs_for_dyn_nested_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_uni_nested_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_dyn_nested", "LP7", LOOP_VERTEX),
@@ -518,7 +522,10 @@ fn references_listed() {
 /// `false` one is a `while (i++ < n)` loop: it compiles to other words than
 /// Mesa's, whose counter is two phis there (`i` and `i + 1`,
 /// `nir_opt_loop`'s `opt_split_alu_of_phi`) where ours is one and a copy,
-/// as [`COMPILED`]'s `vs_wh_con_101_iterations`.
+/// as [`COMPILED`]'s `vs_wh_con_101_iterations`. Since plan #402
+/// `lower-vsloop-seq` (sched.rs `iterator_schedule`, Mesa's
+/// `bi_iterator_schedule`) their `i + 1` stands after the head test and
+/// shares the counter's register: one copy fewer each.
 const KEPT_JUMPS: &[(&str, usize, usize, bool)] = &[
     ("vs_do_dyn_conditional_body", 37, 34, true),
     ("vs_do_dyn_conditional_continue", 37, 34, true),
@@ -535,18 +542,18 @@ const KEPT_JUMPS: &[(&str, usize, usize, bool)] = &[
     ("vs_for_uni_double_continue", 31, 28, true),
     ("vs_for_uni_mixed_break_continue", 33, 30, true),
     ("vs_for_uni_unconditional_continue", 27, 24, true),
-    ("vs_wh_dyn_conditional_body", 37, 36, false),
-    ("vs_wh_dyn_conditional_break", 35, 31, false),
-    ("vs_wh_dyn_conditional_continue", 38, 37, false),
-    ("vs_wh_dyn_double_continue", 38, 37, false),
+    ("vs_wh_dyn_conditional_body", 36, 36, false),
+    ("vs_wh_dyn_conditional_break", 34, 31, false),
+    ("vs_wh_dyn_conditional_continue", 37, 37, false),
+    ("vs_wh_dyn_double_continue", 37, 37, false),
     ("vs_wh_dyn_unconditional_continue", 32, 29, true),
-    ("vs_wh_uni_conditional_body", 32, 31, false),
-    ("vs_wh_uni_conditional_break", 30, 26, false),
-    ("vs_wh_uni_conditional_continue", 32, 31, false),
-    ("vs_wh_uni_double_continue", 32, 31, false),
+    ("vs_wh_uni_conditional_body", 31, 31, false),
+    ("vs_wh_uni_conditional_break", 29, 26, false),
+    ("vs_wh_uni_conditional_continue", 31, 31, false),
+    ("vs_wh_uni_double_continue", 31, 31, false),
     ("vs_wh_uni_infinite_with_conditional_break", 28, 24, true),
     ("vs_wh_uni_mixed_break_continue", 34, 33, false),
-    ("vs_wh_uni_unconditional_continue", 28, 24, false),
+    ("vs_wh_uni_unconditional_continue", 27, 24, false),
 ];
 
 /// Each of [`KEPT_JUMPS`] compiles, and its `vs.varying` is the one region

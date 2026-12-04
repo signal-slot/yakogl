@@ -728,6 +728,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         blk!(c.reads);
         blk!(c.early);
     }
+    blk!(m.local_init);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -888,6 +889,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         uniform_word: moved_slice(m.uniform_word, &map),
         mesa_prec: moved_slice(m.mesa_prec, &map),
         aggregates,
+        local_init: moved_slice(m.local_init, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -1031,6 +1033,7 @@ fn lower_ordered<'a>(
         origin: AVec::new(),
         origin_args: AVec::new(),
         splat: AVec::new(),
+        local_init: AVec::new(),
         cur: Prec::High,
         cur_class: Prec::None,
         slot_prec: None,
@@ -1124,6 +1127,7 @@ fn lower_ordered<'a>(
         uniform_word,
         mesa_prec: l.mesa_prec.into_slice(),
         aggregates: l.aggregates.into_slice(),
+        local_init: a.alloc_copy(l.local_init.as_slice())?,
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1225,6 +1229,9 @@ struct Lower<'x, 'a> {
     /// The [`ir::Splat`] of each instruction, in step with
     /// [`Lower::origin`].
     splat: AVec<'a, ir::Splat>,
+    /// Whether each local was declared with an initialiser, in step with
+    /// [`Lower::locals`]. See [`ir::Module::local_init`].
+    local_init: AVec<'a, bool>,
     /// The [`Prec`] the instructions of the expression being lowered
     /// record ([`Precs::instr`]); High outside any expression (a copy the
     /// lowering makes is read at full width).
@@ -8605,6 +8612,13 @@ impl<'a> Lower<'_, 'a> {
         self.slot_word = ir::GlslPrecision::None;
         let l = l?;
         let run = l.run;
+        if init.is_some() {
+            for k in l.id.0 as usize..self.locals.len() {
+                if let Some(x) = self.local_init.as_mut_slice().get_mut(k) {
+                    *x = true;
+                }
+            }
+        }
         /* Declared before the initialiser is lowered would let `float x = x;`
          * read itself; ES 1.00 section 4.3 says the declared name is not in
          * scope until after its initialiser, and the checker enforces it, so
@@ -10265,6 +10279,7 @@ impl<'a> Lower<'_, 'a> {
         if self.origins {
             self.local_word.push(self.a, self.slot_word)?;
         }
+        self.local_init.push(self.a, false)?;
         Ok(())
     }
 
