@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq'..
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)
+Test case 'dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq'..
+  NotSupported (Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245)

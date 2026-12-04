@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4'..
+  Fail (Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967)
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2'..
+  Fail (Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967)

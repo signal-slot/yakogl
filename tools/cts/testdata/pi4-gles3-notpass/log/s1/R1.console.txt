@@ -1,0 +1,16 @@
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter'..
+  Fail (Failed to compile shaders at glsSamplerObjectTest.cpp:763)
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod'..
+  Fail (Failed to compile shaders at glsSamplerObjectTest.cpp:763)
+Test case 'dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad'..
+  NotSupported (Test requires 4x msaa rbo)
+Test case 'dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.fill_rules.basic_quad_reverse'..
+  NotSupported (Test requires 4x msaa rbo)
+Test case 'dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.delete_shader_fragment'..
+  NotSupported (Not supported)
+Test case 'dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.delete_shader_vertex'..
+  NotSupported (Not supported)
+Test case 'dEQP-GLES3.functional.rasterization.fbo.rbo_singlesample.interpolation.lines'..
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+Test case 'dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.lines'..
+  QualityWarning (Interpolation was calculated using projected coordinateds)

@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.implementation_limits.max_color_attachments'..
+  Fail (Requirement not satisfied)
+Test case 'dEQP-GLES3.functional.implementation_limits.max_draw_buffers'..
+  Fail (Requirement not satisfied)

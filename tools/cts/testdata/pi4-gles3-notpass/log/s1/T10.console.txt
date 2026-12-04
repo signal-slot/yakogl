@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.specification.basic_teximage2d.rgba32f_2d'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.texture.specification.basic_teximage2d.rgba32f_cube'..
+  Fail (Image comparison failed)

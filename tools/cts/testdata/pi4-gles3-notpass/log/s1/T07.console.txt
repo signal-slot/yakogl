@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.mipmap.2d.base_level.linear_linear'..
+  Fail (Image verification failed)
+Test case 'dEQP-GLES3.functional.texture.mipmap.2d.base_level.linear_nearest'..
+  Fail (Image verification failed)

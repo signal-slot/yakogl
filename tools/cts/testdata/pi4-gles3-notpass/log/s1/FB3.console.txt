@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.fbo.multiview.samples_1'..
+  NotSupported (Multiview is not supported at es3fMultiviewTests.cpp:158)
+Test case 'dEQP-GLES3.functional.fbo.multiview.samples_2'..
+  NotSupported (Multiview is not supported at es3fMultiviewTests.cpp:158)

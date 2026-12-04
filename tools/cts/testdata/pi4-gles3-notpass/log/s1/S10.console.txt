@@ -1,0 +1,8 @@
+Test case 'dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.float_highp'..
+  Fail (Fail)
+Test case 'dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.float_mediump'..
+  Fail (Fail)
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.const'..
+  Fail (Compile failed at es3fFragDepthTests.cpp:196)
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic'..
+  Fail (Compile failed at es3fFragDepthTests.cpp:196)

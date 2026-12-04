@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.units.2_units.mixed.5'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.texture.units.4_units.mixed.5'..
+  Fail (Image comparison failed)

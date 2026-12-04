@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.format.sized.2d.rgba32f_npot'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.texture.format.sized.2d.rgba32f_pot'..
+  Fail (Image comparison failed)

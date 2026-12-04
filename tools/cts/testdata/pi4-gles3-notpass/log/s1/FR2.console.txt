@@ -1,0 +1,8 @@
+Test case 'dEQP-GLES3.functional.fragment_out.random.0'..
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+Test case 'dEQP-GLES3.functional.fragment_out.random.17'..
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+Test case 'dEQP-GLES3.functional.fragment_out.random.11'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fragment_out.random.27'..
+  Fail (Image comparison failed)

@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment'..
+  Fail (Got unexpected texture size)
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex'..
+  Fail (Got unexpected texture size)

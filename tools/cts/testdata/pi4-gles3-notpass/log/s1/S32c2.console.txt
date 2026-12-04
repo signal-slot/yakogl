@@ -1,0 +1,2 @@
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2dshadow_vertex'..
+  ResourceError (Failed to allocate texture, got GL_OUT_OF_MEMORY.: 'TexStorageXD' at es3fShaderTextureFunctionTests.cpp:1594)
