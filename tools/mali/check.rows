@@ -2,3 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: mali
+
+# The dEQP host-measure crash resume test (a fake deqp-gles2); a test script
+# not named *selftest*, so check_selftests.py does not list it
+# (gate-coverage-audit, plan #395).
+row: tools   tools/mali/test_deqp_host_measure.py
+run: selftest_row tools/mali/test_deqp_host_measure.py

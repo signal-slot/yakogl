@@ -2,3 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: samples
+
+# The ramlog writer against its decoder (needs the host C compiler); a test
+# script not named *selftest*, so check_selftests.py does not list it
+# (gate-coverage-audit, plan #395).
+row: tools   tools/probes/stm32mp257f_dk/ramlog/crosscheck/run.sh
+run: selftest_row tools/probes/stm32mp257f_dk/ramlog/crosscheck/run.sh
