@@ -5,7 +5,7 @@
 # The common set's images for one board: one Zephyr image per row of
 # tools/cts/common-tree.txt, from this checkout as it is.
 #
-#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]
+#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]
 #
 # <table>    common-tree.txt's form: "# image <LABEL>: ..." and then one line
 #            naming what to build (glmark2, gl_test).
@@ -51,6 +51,9 @@
 #   imx8mp  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
 #           the board layer, not by gl_test)
 #   pi4     nothing ("board: PM watchdog resets", rpi_wdog.c, always built)
+#   pi5     -DYAKOGL_WERROR=ON (the gate's rpi_5 gl_test row); the watchdog line is
+#           the Pi 4's ("board: PM watchdog resets"). Only the gl_test row: the
+#           glmark2 row is listed as "no glmark2 image for pi5" (a named gap)
 # An image that has neither its board's arm line nor the board layer's
 # ("board: watchdog armed", tools/board.sh NEW_MARKER) is reported rc=no_marker:
 # board.sh would refuse it at the board. On the AM62P and the Pi 4 an image
@@ -110,7 +113,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
-[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]"
+[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
 case "$BOARD" in
@@ -126,9 +129,17 @@ pi4)
     ZBOARD=rpi_4b
     ARM=()
     MARKER='board: PM watchdog resets' ;;
-*) die "board must be am62p, pi4 or imx8mp, not '$BOARD'" ;;
+pi5)
+    # the Raspberry Pi 5 (V3D 7.1): the gl_test image only, -Werror as the gate's
+    # rpi_5 gl_test row and the board71 record build it; the board layer's PM
+    # watchdog prints the Pi 4's literal. glmark2 has no rpi_5 build here yet.
+    ZBOARD=rpi_5
+    ARM=(-DYAKOGL_WERROR=ON)
+    MARKER='board: PM watchdog resets' ;;
+*) die "board must be am62p, pi4, pi5 or imx8mp, not '$BOARD'" ;;
 esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
+PI5_GM_GAP="no glmark2 image for pi5 in this builder yet (gap: the glmark2 rpi_5 image, plan #430 item glm71); not built"
 NEW_MARKER='board: watchdog armed'
 # the printf format of the build line the image prints first ("sample: build
 # tree=%s ..." from the board layer's sample_glue.c, "v3d_gl_test: build %s", a log prefix the Pi 4 sample keeps),
@@ -161,6 +172,8 @@ row_args() {
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
+            pi5) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
+                 else ARGS+=("-DCONFIG_V3D_GL_TEST_CASE=$CASES"); fi ;;
             pi4) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
                  else ARGS+=("-DCONFIG_V3D_GL_TEST_CASE=$CASES"); fi ;;
             esac
@@ -190,6 +203,7 @@ existing_state() {
 rows > /dev/null || exit 2
 if [ "$DRY" = 1 ]; then
     selected "$@" | while IFS=$'\t' read -r l w; do
+        [ "$BOARD:$w" = pi5:glmark2 ] && { echo "$l: $PI5_GM_GAP"; continue; }
         row_args "$w" || { echo "$l: '$w' is not glmark2 or gl_test"; continue; }
         echo "$l $SAMPLE -b $ZBOARD ${ARGS[*]}"
         # an existing build directory: what a real run would do with it
@@ -220,6 +234,11 @@ echo "common-images: build $(git -C "$REPO" describe --always --dirty 2>/dev/nul
 fails=0
 while IFS=$'\t' read -r l w; do
     B=$OUT/$l
+    if [ "$BOARD:$w" = pi5:glmark2 ]; then   # a named gap, not a failure and not a silent skip
+        echo "common-images: $l: $PI5_GM_GAP"
+        echo "$l rc=gap_no_glmark2_image sha256=none build=none" | tee "$OUT/$l.built"
+        continue
+    fi
     if ! row_args "$w"; then
         echo "$l rc=unknown_row sha256=none build=none" | tee "$OUT/$l.built"
         fails=$((fails + 1)); continue

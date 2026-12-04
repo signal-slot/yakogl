@@ -790,5 +790,25 @@ check "board-stage arm 1: the dry run prints the arm" "msaa-fbo: 1" "$out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 YAKOGL_MSAA_FBO=2 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
 [ "$rc" = 2 ] && check "board-stage refuses msaa arm 2 (rc 2)" "YAKOGL_MSAA_FBO must be 0 or 1" "$out" || bad "board-stage msaa 2: rc=$rc: $out"
 
+# board-stage.sh pi5 common|deqp: the dry runs, the refusals, the deps it reads
+echo "== board-stage.sh pi5: common (gl_test, GM a named gap), deqp (the 32-image tree), ms4 and gles3 refused"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "pi5 common dry run: rc 0" || bad "pi5 common dry run: rc=$rc: $out"
+check "pi5 common: GT builds for rpi_5 with -Werror" "GT gl_test -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON" "$out"
+check "pi5 common: GM is a named gap" "GM: no glmark2 image for pi5" "$out"
+check "pi5 common: the board command runs row 2 through board.sh pi5 tree" "TREE_ROWS=2 TREE_IMAGE_DIR=build/common/pi5-" "$out"
+check "pi5 common: the record goes under records/pi5" "records/pi5/common-" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 deqp 2>&1); rc=$?
+n=$(printf '%s\n' "$out" | grep -c '^  [A-Za-z0-9]* dEQP-'); m=$(grep -c '^# image ' "$HERE/pi5-full-tree.txt")
+[ "$rc" = 0 ] && [ "$n" = "$m" ] && ok "pi5 deqp dry run: rc 0, one build line per image ($n)" || bad "pi5 deqp dry run: rc=$rc, $n lines for $m images"
+check "pi5 deqp: the board command is board.sh pi5 tree over pi5-full-tree.txt" "tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt records/pi5/deqp-" "$out"
+for w in ms4 gles3; do
+    out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 $w 2>&1); rc=$?
+    [ "$rc" = 2 ] && check "pi5 $w is refused (rc 2)" "is not staged for the pi5" "$out" || bad "pi5 $w: rc=$rc: $out"
+done
+check "pi5 common needs no GLMARK2_SRC" "ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR" "$(nd rpi_5 common pi5)"
+check "pi5 deqp needs DEQP_WORK" "DEQP_WORK" "$(nd rpi_5 deqp pi5)"
+out=$(nd rpi_5 common pi5); case "$out" in *GLMARK2_SRC*) bad "pi5 common lists GLMARK2_SRC: $out" ;; *) ok "pi5 common does not list GLMARK2_SRC" ;; esac
+
 echo
 if [ "$fail" = 0 ]; then echo "images-selftest: all checks passed"; else echo "images-selftest: $fail check(s) FAILED"; exit 1; fi
