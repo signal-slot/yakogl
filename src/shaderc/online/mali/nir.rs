@@ -12845,6 +12845,37 @@ pub(super) fn move_compares(vs: &mut Nir<'_>, scratch: &Arena<'_>, copies: bool)
     }
 }
 
+/// [`move_compares`]'s second run, the compile's (bifrost_nir.c:380-381),
+/// after `pan_nir_lower_bool_to_bitsize`: a 32-bit compare that a 16-bit
+/// mask operation reads second is read through the `i2i16` that pass puts
+/// right before the operation (`make_sources_canonical`, the first
+/// source's width), not a comparison, so the compare's first user is no
+/// comparison's and it keeps its place, while the 16-bit compares sink to
+/// the operation (deqp_fsintres_vcomb_int_bool_bvec2: `ICMP_OR.u32.eq.m1`
+/// of `bvec2(int, ..).x`, then `FCMP_OR.v2f16.ne.m1` and `ICMP_OR.v2u16.eq
+/// .m1` of `.y`, then `LSHIFT_AND.v2i16`).
+pub(super) fn move_compares_late(vs: &mut Nir<'_>, scratch: &Arena<'_>, copies: bool) -> Result<(), MaliError> {
+    move_before_users_by(vs, scratch, &|vs, id| {
+        let nd = vs.nodes[id as usize];
+        let kind = match nd.kind {
+            Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_) | Alu::B2i) => true,
+            Kind::Alu(Alu::Vec2) => copies,
+            _ => false,
+        };
+        let narrowed = nd.bits == 32
+            && matches!(nd.kind, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ucmp(_)))
+            && vs.uses(id).next().is_some()
+            && vs.uses(id).all(|(u, _)| {
+                let r = vs.nodes[u as usize];
+                matches!(r.kind, Kind::Alu(Alu::Iand | Alu::Ior | Alu::Ixor))
+                    && r.bits == 16
+                    && r.src[1] == Val::Lane(id, 0)
+                    && r.src[0] != Val::Lane(id, 0)
+            });
+        kind && !narrowed
+    })
+}
+
 /// `nir_opt_move_block` of the instructions `movable` takes ([`opt_move`]).
 fn move_before_users(vs: &mut Nir<'_>, scratch: &Arena<'_>, movable: fn(Kind) -> bool) -> Result<(), MaliError> {
     move_before_users_by(vs, scratch, &|vs, id| movable(vs.nodes[id as usize].kind))

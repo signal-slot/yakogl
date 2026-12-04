@@ -33,15 +33,16 @@ mod mali_ref;
 /// drawn), without the `deqp_fsintres_` prefix.
 /// `fn_arr_int` (`-1 * ivec4(arr)`: `imul(a, -1)` is `ineg(a)`) and
 /// `inter_96` (its int and bool values all dead) since plan #377 item
-/// report-draft-2.
-const LOWERED: &[&str] = &["fn_arr_int", "inter_96"];
+/// report-draft-2; `fn_arr_bool` (a kept `fneu` and its 16-bit `inot`)
+/// and `vcomb_int_bool_bvec2` (two scalar varyings converted as one pair)
+/// since plan #402 item lower-fsint-next.
+const LOWERED: &[&str] = &["fn_arr_bool", "fn_arr_int", "inter_96", "vcomb_int_bool_bvec2"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("fn_arr_bool", TEXT_INT),
     ("idx_float_dyn_dyn", TEXT_ARITH),
     ("idx_mat4_dyn_static", TEXT_ARITH),
     ("idx_vec2_static_loop", TEXT_ARITH),
@@ -52,10 +53,8 @@ const REFUSED: &[(&str, &str)] = &[
      * mixprec2 M2-1, nir_fs.rs `replaced_stores`): the last store's
      * lanes */
     ("rnd_sconv68", TEXT_FRAGCOLOR),
-    ("vcomb_int_bool_bvec2", TEXT_INT),
 ];
 
-const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 /// The `idx_*` references past their integer values (plan #377 item
 /// report-draft-2): the dynamic index's selects.
 const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
@@ -83,7 +82,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `functions.array_arguments.global_in_bool_fragment`: a global `bool[4]`
 /// of `!bvec4(v)` lanes passed by value, compared with a `uniform bvec4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn fn_arr_bool() {
     mali_ref::assert_matches("deqp_fsintres_fn_arr_bool");
 }
@@ -165,7 +163,6 @@ fn rnd_sconv68() {
 /// `conversions.vector_combine.int_bool_to_bvec2_fragment`: `bvec2(int,
 /// bool)` of two scalar varyings compared with a `uniform bvec2`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vcomb_int_bool_bvec2() {
     mali_ref::assert_matches("deqp_fsintres_vcomb_int_bool_bvec2");
 }

@@ -340,6 +340,19 @@ The fragment int/bool steps of plan #377 item report-draft-2
   `fneu` and its `.not` here, so `Fs::cmp16_other_lane` refuses that fold
   when another lane of the load is compared too.
 
+## 6b. Status after plan #402 lower-fsint-next
+
+- `fn_arr_bool` (form C) is byte-equal. The kept `fneu` and its `inot` are a
+  16-bit `inot` node (`nir_fs.rs` `int_lane`). It is placed at its reader and
+  paired in reader order (`sink_kept_inots`), then drawn as `LSHIFT_OR.v2i16
+  #0, a.not, #0`, with a pair read the other way round moved first with
+  `IADD.v2u16 .h10` (`emit.rs`).
+- `vcomb_int_bool_bvec2` (form D) is byte-equal. Its two scalar varyings,
+  which the link packs into one load, are one `V2F32_TO_V2F16`
+  (`convert_inputs16`). `mask_op` takes the 16-bit mask with the 32-bit
+  `bvec2(int, ..).x == ref.x` compare as a 16-bit `iand`, and the compile's
+  late compare move leaves that compare in place (`nir::move_compares_late`).
+
 ## 7. Reproducing
 
 ```sh
