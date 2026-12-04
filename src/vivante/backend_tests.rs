@@ -2171,7 +2171,40 @@ fn bind(gpu: u64, w: u32, h: u32, levels: u8) -> GlesTextureBind {
     t.bytes = w * h * 4;
     t.mip_levels = levels;
     t.mip_filter = u8::from(levels > 1);
+    /* no depth compare (GL_NONE): ZERO's 0 would be GL_NEVER under
+     * COMPARE_REF_TO_TEXTURE (an RGBA8 bind does not compare either way) */
+    t.compare_op = 16;
     t
+}
+
+/// The depth compare reaches SAMP_CTRL0 through a draw
+/// (docs/notes/gc-shadow-compare.md 4.1, cases 5-6 on the back end's side):
+/// a depth (R32F) binding under COMPARE_REF_TO_TEXTURE with GL_GREATER sets
+/// COMPARE_ENABLE and GREATER (3); GL_NONE sets neither; and an incomplete
+/// depth binding built from `ZERO` (compare_op 0, which would read as
+/// GL_NEVER) samples the stand-in, which compares nothing.
+#[test]
+fn shadow_compare_reaches_the_sampler_word_and_spares_the_stand_in() {
+    let rig = Rig::new();
+    const BITS: u32 = GC_SAMP_COMPARE_ENABLE | 0x7 << 18;
+    let ctrl0 = |t: GlesTextureBind| {
+        let mut d = rig.draw(3);
+        d.num_textures = 1;
+        d.textures[0] = t;
+        rig.submit(&d).reg(nte_descriptor_samp_ctrl0(0))
+    };
+    let depth = GlesTextureBind { format: GLES_TEXFMT_R32F, bytes: 4 * 4 * 4, ..bind(rig.vbo.gpu, 4, 4, 1) };
+    let greater = ctrl0(GlesTextureBind { compare_op: 4 | 8, ..depth });
+    assert_eq!(
+        greater & BITS,
+        GC_SAMP_COMPARE_ENABLE | samp_compare_func(3),
+        "GL_GREATER -> TEXTURE_COMPARE_FUNC_GREATER"
+    );
+    let none = ctrl0(GlesTextureBind { compare_op: 16 | 8, ..depth });
+    assert_eq!(none & BITS, 0, "GL_NONE");
+    assert_eq!(greater & !BITS, none, "only the compare bits differ");
+    let stand_in = ctrl0(GlesTextureBind { unit: 0, format: GLES_TEXFMT_R32F, incomplete: 1, ..GlesTextureBind::ZERO });
+    assert_eq!(stand_in & BITS, 0, "the incomplete texture's stand-in");
 }
 
 #[test]

@@ -776,6 +776,23 @@ pub const fn samp_mip(x: u32) -> u32 {
 pub const fn samp_mag(x: u32) -> u32 {
     (x & 0x3) << 13
 }
+/// The texture engine compares the look-up's reference with the texel
+/// (`VIVS_NTE_DESCRIPTOR_SAMP_CTRL0_COMPARE_ENABLE`, Mesa 26.2.1
+/// src/etnaviv/hw/state_3d.xml.h:1974; set from the sampler's compare mode,
+/// etnaviv_texture_desc.c:112). docs/notes/gc-shadow-compare.md 4.1.
+pub const GC_SAMP_COMPARE_ENABLE: u32 = 0x00020000;
+/// SAMP_CTRL0 `COMPARE_FUNC`, bits 18-20 (state_3d.xml.h:1975-1977), a
+/// `TEXTURE_COMPARE_FUNC_*` value ([`GC_COMPARE_FUNC`]).
+pub const fn samp_compare_func(x: u32) -> u32 {
+    (x & 0x7) << 18
+}
+/// The hardware's compare function for `GlesTextureBind::compare_op & 7`
+/// (GL's function less GL_NEVER: 0 NEVER, 1 LESS, 2 EQUAL, 3 LEQUAL,
+/// 4 GREATER, 5 NOTEQUAL, 6 GEQUAL, 7 ALWAYS), by name as Mesa's
+/// `translate_texture_compare` maps it (etnaviv_translate.h:549-571) onto
+/// `TEXTURE_COMPARE_FUNC_*` (common_3d.xml.h:132-139: LEQUAL 0, GEQUAL 1,
+/// LESS 2, GREATER 3, EQUAL 4, NOTEQUAL 5, ALWAYS 6, NEVER 7).
+pub const GC_COMPARE_FUNC: [u32; 8] = [7, 2, 4, 0, 3, 5, 1, 6];
 pub const GC_SAMP_CTRL0_UNK21: u32 = 0x00200000;
 pub const GC_SAMP_INT_FILTER: u32 = 0x00800000;
 pub const fn nte_descriptor_samp_ctrl1(i: u32) -> u32 {
