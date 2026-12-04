@@ -68,6 +68,8 @@ const LOWERED: &[&str] = &["ck_scale", "ck_sum", "lz_scale"];
 /// fp32 (`FCMP_OR.f32`, nir_fs.rs `walk_nodes`); `lz_rnd_other`, a slot of
 /// two variables converted where they are first read, the pair with its
 /// odd lane low when that lane is read first (nir_fs.rs `select`'s flush).
+///
+/// Since plan #377's lower-mixprec2-g1: `int_uniform_struct`.
 const MATCHED: &[&str] = &[
     "hp_mat",
     "hp_loop",
@@ -79,6 +81,7 @@ const MATCHED: &[&str] = &[
     "hp_seq",
     "hp_bool",
     "lz_rnd_other",
+    "int_uniform_struct",
 ];
 
 /// The references that compile with other words than Mesa's: `f2i_dead`'s
@@ -92,9 +95,6 @@ const REFUSALS: &[(&str, &str)] = &[
     /* mixprec, declared highp: Mesa computes the highp values at fp32 and
      * narrows each where it meets a mediump value (FADD.f32 .h0) */
     ("hp_param", MIX),
-    /* mixprec, an int read as a float beside two mediump float members
-     * Mesa widens (`F16_TO_F32 r, u.w0.h0`) */
-    ("int_uniform_struct", MIX),
     /* colourpair, the pair as an operand past its pair: the random
      * shaders' other lanes */
     ("ck_rnd_other", FORM),
@@ -140,8 +140,11 @@ fn mixcol_int_uniform() {
     mali_ref::assert_matches("deqp_mixcol_int_uniform");
 }
 
+/// Byte-equal since plan #377's lower-mixprec2-g1 (mixprec2 G1): an int
+/// read as a float beside two mediump float members Mesa widens
+/// (`F16_TO_F32 r, u.w0.h0`), the sum fp32 and narrowed at the mediump
+/// local's store (nir_fs.rs `int_sum_colour16`).
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) (int_uniform_struct)"]
 fn mixcol_int_uniform_struct() {
     mali_ref::assert_matches("deqp_mixcol_int_uniform_struct");
 }

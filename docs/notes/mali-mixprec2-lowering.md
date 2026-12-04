@@ -397,6 +397,10 @@ reference can show the widening's words until those land, so the change
 is not in the tree: land M2-2 with or after FM2/FM3. `struct_nested`
 stays refused with the mixed-precision text.
 
+(Landed later for `struct_nested` and `int_uniform_struct` as group G1,
+section 8. The stop was the colour pair in `vectorise`, and a route of
+its own lifts it.)
+
 ### M2-3 (landed for `seq_side`)
 
 Three changes in `nir_fs.rs`, all needed for `seq_side`, and a fourth for
@@ -489,3 +493,69 @@ Results:
     stores only the one difference lane (5 `vs.varying` words, ours 21).
 - No glmark2 verdict moves (`mali_glmark2_corpus` with the corpus, and
   `MALI_GLMARK2_WRITE=1` leaves the fixture as it is).
+
+## 8. G1 landed: M2-2 for the int sum of a struct local (plan #377, item `lower-mixprec2-g1`)
+
+HOST-ONLY: byte-compares against the references, no board run.
+
+spike-mixprec2-pieces put `deqp_mixprec2_struct_nested` and
+`deqp_mixcol_int_uniform_struct` (one shader pair,
+`struct.local.nested_struct_array_fragment`) into group G1. Its two steps
+had to land together: step 1 alone moves both references from the mixed
+text to the `gl_FragColor` lane text (`ColourForm`, in `vectorise`), and
+no reference shows step 1's words without step 2. That is the stop
+section 6's "M2-2 (left out)" saw, there reported as `FsUniform`. Both
+references are byte-equal now (22 `fs.fragment` words).
+
+The shader's colour alpha is `float(s[0].c) + s[1].b[2].a - s[1].b[1].a`.
+A struct member is not lowered (lower_precision.cpp:1029-1031), so Mesa
+keeps the sum at fp32: `S32_TO_F32` of the int uniform, `F16_TO_F32` of
+each mediump uniform's FAU half, two `FADD.f32` (the subtraction's
+negation a source modifier), then `FADD.f32 r1.h0` at the mediump local's
+store. The other three lanes are fp16 on the varying that Mesa loads at
+fp32 and converts (`FADD.f32 r0.h0` for x, `V2F32_TO_V2F16` for z and w).
+
+Step 1, the walk (`nir_fs.rs` `walk_nodes`, the fp32 `Fmul`/`Fadd` arm):
+
+- The arm's `ok` takes a 16-bit `Kind::Uniform` lane, but only beside an
+  integer's float or an fp32 sum over one (`Fs::int_sum32`). The lane is
+  widened with `widen_any` (`F16_TO_F32` of the FAU half).
+- The walk's `a - u` is `fadd(a, fneg(u))` with the `fneg` made at fp16 on
+  the uniform. Beside such an integer sum, it is rebuilt as
+  `fneg(f2f32(u))` at fp32, so the negation is the sum's `.neg` modifier.
+  Without this, the code is `F16_TO_F32` of a negated half.
+- The sum is narrowed where a mediump local takes it (`narrow_stored`,
+  through `Fs::int_sum`). `Fs::narrowed` counts the narrowing too.
+
+The guard is narrow on purpose. A plain `fp32_lane` there, and an
+unconditional 16-bit uniform in `ok`, moved five pins in other files from
+the mixed text to later refusals: fclres `f2f32_swizzle`, mixprec6
+`rnd_cond84`, `rnd_tex116` and `rnd_tex137`, and mixres `rnd_cond1`.
+Those are the M2-2 random cases this section leaves to their own groups.
+
+Step 2, the route (`mod.rs`, `nir_fs.rs` `int_sum_colour16`): a mediump
+shader with no look-up, branch, loop or discard. Each colour lane is a
+constant or an fp16 operation's lane, and at least one is the narrowing
+of such an integer sum. The live nodes are uniforms, fp32 varying loads,
+the sum's fp32 nodes (`I2f`/`U2f`, `Fadd`, `Fneg`, `F2f32` of a 16-bit
+uniform) and fp16 `F2f16`/`Fadd`/`Fmul`/`Ffma`/`Fneg`. The route sits
+after `int_colour16`, and in order:
+
+1. `fuse16_lanes`: the late `fadd(fmul(a, b), c)` to `ffma` on one-lane
+   fp16 nodes. This is `fuse16`'s loop without its 2D-array gate, and
+   `fuse16` now calls it. `w + w + w` is the walk's `w * 2.0 + w`, Mesa's
+   `FMA.v2f16 r2, r2^.h11, 0x40000000.h11, r2^.h11`. Without the fusion
+   our pairing makes `(2z, 2w)` one `FADD.v2f16`.
+2. `int_sum_order`: the uniforms' widenings go first in `nir.order`, by
+   uniform dword. Mesa widens a mediump uniform where it is stored to the
+   (unlowered) struct member, ahead of the colour's arithmetic. The
+   pressure scheduler (`sched.rs`) then gives Mesa's order (`F16_TO_F32 r1,
+   u3.w0.h0` first). Dword order equals store order in this shader. A
+   shader that stores the uniforms out of declaration order has no
+   reference, and this is a guess for it.
+3. `convert_inputs16`, the fp16 uniform block, then `select_highp`, as the
+   `multi16` route does.
+
+No other reference moves. Every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus`
+and the in-crate `the_corpus_verdicts_are_pinned` pass, and the glmark2
+fixture and `tools/mali/corpus-verdicts.txt` are unchanged.
