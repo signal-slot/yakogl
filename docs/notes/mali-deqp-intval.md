@@ -1227,3 +1227,99 @@ Left (the integer/boolean text, or the colour lanes past it):
   `deqp_fsintres_fn_arr_bool`, as section 10 left them.
 - fclane's `float(mask32) * varying` colour lanes (the 22 intval4/intval5
   references of report-draft-2).
+
+## 12. The `uniform_api` sub-shapes (lower-intval-uniapi): one vertex chain lowered, the references' state
+
+Plan #377 item lower-intval-uniapi (HOST-ONLY, at 543777a5, time-boxed).
+families-refresh-5 counted two new intval shapes, `float_compare` (75) and
+`bvec_relational` (58); spike-intval-uniapi corrected them (41
+`float_compare`, all `uniform_api` vertex texture chains; 0
+`bvec_relational`) and ref-intval-uniapi (261a751e) made four references,
+`deqp_intval_uniapi_{texmixed,mixvec,mixm16,mixm16odd}`. `texchain` could
+not be drawn. `tests/mali_deqp_intval_uniapi.rs` compares all six
+`deqp_intval_uniapi_*` references (the two `bool_*` ones of section 8 are
+byte-equal as before).
+
+### Where they refuse
+
+All four refused in the vertex shader at one site, `vs_chain_step`
+(nir.rs): the statement chain `v_vtxOut *= compare_T(..)` whose factors no
+model takes (`model` and `boolean` both empty) turns pairwise, and a
+pairwise chain of more than three factors, or one with a vector's `==`, is
+the integer/boolean refusal.
+
+| Reference | Case (`uniform_api.`) | Why no model takes the chain |
+|---|---|---|
+| `mixm16odd` | `random.74` | a struct's mediump `mat3` member (`Nir::members16`) beside boolean leaves: the boolean model was shut for every such chain |
+| `mixm16` | `random.8` | the same, in a chain of 13 factors (`mat2` and `mat3` members, `ivecN` and `bvecN` compares) |
+| `texmixed` | `random.51` | `compare_vec4(textureCube(..), ..)`: the texture's lanes are no fp16 compare of a uniform (`vs_model_ok`) |
+| `mixvec` | `random.41` | the same, beside `bvecN`/`ivec2` compares and a `mat4` member |
+
+### What was lowered
+
+`mixm16odd`'s vertex shader. Its chain is four factors: a float's compare
+(`Mask::Cmp16`), a bool word's `== false` (`Mask::Neg` of a uniform word),
+the product of the `mat3` member's nine compares (`Mask::Cmp16` of an
+`ExprProd`) and `ivec3 == ivec3(0)` (`Mask::Zero`). `vs_model_mixed`
+already builds it in Mesa's order, with the member's words narrowed and
+paired by load pieces (`pair_narrowings`, lower-vsuniarr2-struct); only the
+guard `!vs.members16` kept it out. The guard now lets exactly this
+arrangement through (`vs_member16_measured`: four leaves of these kinds in
+this order, `simple == 0b1011`, `nested == 0b0100`, one compare constant).
+The position and varying programs, their facts and FAU words are byte-equal
+to Mesa 26.2.1's drm-shim draw of the same shaders,
+`deqp_vsuniarr2_struct_nested` (35 words of varying program:
+`V2F32_TO_V2F16` of the member's word pairs, the `FMAX.v2f16` tree, one
+`FCMP_OR.v2f16.lt.m1`, `LSHIFT_OR.i32 .. u11.w0.not`, the `CSEL.u32.gt`
+pair and `ICMP_OR.u32.eq.m1` of the `ivec3`, three `LSHIFT_AND.i32`).
+`mixm16odd_vertex_matches_shim` holds it. Lifting the guard for every chain
+is not safe: `mixm16`'s 13 factors then end in the back end's `IrIndex`
+defect, so every other arrangement beside a matrix member stays refused
+with the integer/boolean text.
+
+The pair still refuses, now in the fragment shader with the gl_FragColor
+lane text: `Fs::mix_product` builds no product of more than two masks when
+one is a bool word's `inot` (`compare_bool(u, false)`; nir_fs.rs, "With
+more masks it pairs otherwise"). The pins of `deqp_vsuniarr2_struct_nested`
+(tests/mali_deqp_vsuniarr2.rs) and `uniapi_mixm16odd`
+(tests/mali_deqp_intval.rs) moved to that text.
+
+### The two pan_shc references are fp32 programs
+
+`mixm16` and `mixm16odd` were made with `--instrument pan_shc`. pan_shc's
+SPIR-V path has no lower_precision (`tools/mali/deqp_ref.sh`'s header; the
+default instrument for a mediump shader is the shim for that reason), and
+both shaders are mediump: the references are fp32 programs (`mixm16odd`'s
+varying program: 25 words, `FCMP_OR.f32.lt.m1 r1, u6.w1.abs, r0, 0x0`
+against the fp32 constant `3d4ccccd`), not what Mesa's GL path compiles
+(35 words at fp16 against the pair `2a662a66`, the drm-shim reference
+above). A compiler that is right for the GL path cannot be byte-equal to
+them. `mixm16odd_pan_shc_reference_is_fp32` holds the difference between
+the two references of the same shaders, so a remake on drm-shim shows up
+there. Both stay `#[ignore]`d; they need remaking on drm-shim before a
+lowering can be compared to them (`mixm16odd`'s remake would be
+`deqp_vsuniarr2_struct_nested`'s words).
+
+### Left
+
+- `mixm16odd` / `deqp_vsuniarr2_struct_nested`: the fragment shader's
+  product of four masks with a bool word's `inot` (36 words in the
+  drm-shim reference). Not the integer/boolean refusal any more.
+- `mixm16` (`random.8`): the 13-factor chain beside matrix members; needs
+  a drm-shim reference first, then `vs_model_mixed` with members among
+  more leaves (today: `IrIndex` when let through).
+- `texmixed`, `mixvec` and the 41 `float_compare` cases: a texture
+  look-up's lanes as fp16 compare leaves in a vertex chain. The
+  references' varying program draws the cube look-up with constant
+  coordinates in the vertex shader (`CUBEFACE1`, `CUBE_SSEL`,
+  `TEX_SINGLE .. cube.zero`) and joins its four compares into the chain's
+  `FMAX.v2f16` tree; past the chain the vertex texture forms (`TexVertex`)
+  gate them, and their fragment shaders refuse too (`texmixed`: the
+  gl_FragColor lane text; `mixvec`: a cube look-up through a sampler array
+  element other than the first).
+
+`tools/mali/corpus-verdicts.txt` and
+`tests/fixtures/mali_glmark2_verdicts.txt` do not move (`mali_glmark2_corpus`
+on a corpus generated from `$GLMARK2_SRC`: 60 of 69 shaders compile, 27 of
+33 scenes compile-clean, no verdict changed): no glmark2 shader has a
+struct's matrix member.

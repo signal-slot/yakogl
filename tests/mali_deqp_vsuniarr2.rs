@@ -43,11 +43,12 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix. `struct_nested` keeps it:
-/// its vertex chain reads a struct's `mat3` member, whose narrowing here
-/// is not Mesa's, so the boolean model does not take the chain (nir.rs
-/// `Nir::members16`).
-const INT_VALUE: &str = "an integer or boolean value is not lowered yet";
+/// `struct_nested`'s refusal, without the `Valhall: ` prefix: the fragment
+/// shader's. Its vertex chain (a struct's `mat3` member beside boolean
+/// leaves) is byte-equal since plan #377 lower-intval-uniapi (nir.rs
+/// `vs_member16_measured`; tests/mali_deqp_intval_uniapi.rs compares the
+/// vertex regions).
+const FRAG_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references the compiler makes byte-equal: `mat3_part`, plan #387
 /// mali-train-3b step VA2 (a plain mediump matrix array, nir.rs
@@ -79,7 +80,7 @@ const MATCHED: &[&str] =
 const DIFFERS: &[&str] = &["ivec3_part"];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("struct_nested", INT_VALUE)];
+const REFUSED: &[(&str, &str)] = &[("struct_nested", FRAG_LANE)];
 
 /// [`mali_ref::assert_matches`] with the struct members set as gl_ref.py's
 /// `--uniform-values` set them (the reference was drawn so; it is not in
@@ -168,7 +169,7 @@ fn bvec3_part() {
 
 /// A struct array holding `bvec4 m2[2]`, `mat3 m3[4]`: three members are read.
 #[test]
-#[ignore = "refused: an integer or boolean value (compare_bool and compare_ivec3 of the struct array's members beside compare_float and compare_mat3 in one product chain)"]
+#[ignore = "refused in the fragment shader: a gl_FragColor lane (the product of compare_float, compare_bool, compare_mat3 and compare_ivec3); the vertex shader is byte-equal"]
 fn struct_nested() {
     mali_ref::assert_matches("deqp_vsuniarr2_struct_nested");
 }
