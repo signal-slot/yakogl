@@ -218,6 +218,11 @@ path_scopes() {
   # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
   # reached by an edit of the document alone, and no other tools row is.
   docs/es2-cts-failures.md) echo "docs ctsdoc" ;;
+  # tools/cts/check-gles3-failures-doc-selftest.sh reads docs/es3-cts-failures.md
+  # and the AM62P not-pass TSV as they are (a passing document, exit 0): an
+  # edit of either alone can break that row (c35b3702 did, and main stayed red
+  # for 15 h), so each reaches the row (gles3doc) and no other tools row.
+  docs/es3-cts-failures.md | docs/es3/am62p-gles3-notpass.tsv) echo "docs gles3doc" ;;
   # The i.MX8MP glmark2 by-eye note's verdict table (the 33 verdicts) is linted
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
@@ -4576,7 +4581,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
   step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  scope tools gles3doc
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  scope tools
   step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh

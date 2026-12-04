@@ -266,6 +266,9 @@ want website/data.js "docs onecommit"
 want docs/release/checklist.md "docs onecommit"
 want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
+# the live AM62P family table and its TSV are read by the failures-doc self-test (c35b3702)
+want docs/es3-cts-failures.md "docs gles3doc"
+want docs/es3/am62p-gles3-notpass.tsv "docs gles3doc"
 # the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
