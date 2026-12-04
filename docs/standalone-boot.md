@@ -529,6 +529,63 @@ ran `rpi5_wdog` and `rpi5_dtb` through `tools/board.sh pi5`:
 | the time from the tryboot reboot to Linux | about 3 min to the login prompt after `rpi5_wdog` (30 s fed, then the reset); `board.sh` reads `back_after` 218 s and 221 s after `rpi5_dtb` (the watchdog resets ~40 s after boot) and 446 s after `rpi5_wdog`, whose run waits out the 420 s bound first |
 | staging | copying the 45 KB image, writing `tryboot.txt` and reading both back took 3 to 6 min of the run (the card's slow writes and `sync`) |
 
+### Standalone boot from the SD card (no host): what is needed and what exists
+
+Nothing below was run on a board; this is a plan, written 2026-12-04 from
+`docs/notes/rpi5-deqp-glmark2.md`, `docs/notes/rpi5-gl-scanout.md` and the
+`pi5` arm of `tools/board.sh` (read only). Every step is marked **done**
+(exists and was measured on the Pi 5), **untested** (code or facts exist, no
+Pi 5 run of this step) or **todo** (nothing exists). The tryboot runs above
+are measured; a boot with no host is not.
+
+**The firmware files on the boot partition.** The Pi 5 has no `start4.elf`,
+`fixup4.dat` or `bootcode.bin`: the boot loader is in the SPI EEPROM and the
+VideoCore firmware and the TF-A BL31 come with it (BL31 enters the image at
+EL2, see the table above). The card needs only what the firmware reads from
+its first FAT partition, which a Raspberry Pi OS Lite (64-bit) card already
+has: `config.txt`, the Pi 5's DTB (`bcm2712-rpi-5-b.dtb`) with
+`overlays/`, and `cmdline.txt` (left as it is; Zephyr ignores it). No
+`armstub8-2712.bin` and no `kernel_2712.img` is needed for our image.
+
+**`config.txt` and the kernel name.** The same three lines as `tryboot.txt`
+above, now in `config.txt` itself (`[all]`):
+
+```ini
+[all]
+kernel=yakogl-default.bin
+enable_uart=1
+uart_2ndstage=1
+```
+
+`kernel=` must name our file because the Pi 5's default is `kernel_2712.img`;
+there is no `arm_64bit` line. The image is `zephyr.bin` of the `rpi_5` build,
+linked at 0x200000 and loaded there by the firmware (measured, U6).
+
+| step | state |
+|---|---|
+| Tryboot run of an `rpi_5` image from the SD card (`board.sh pi5 run`), end line read on the UART, Linux back | **done** (2026-11-19 `rpi5_wdog`, `rpi5_dtb`; gl_test 6 of 6 at `cf5b732e1`) |
+| Boot loader reads `kernel=` from `tryboot.txt`, loads at 0x200000, passes the DTB in x0 | **done** (measured above) |
+| Same `kernel=` line in `config.txt`, boot at power-on with no `tryboot` flag | **untested** (`board.sh pi5 default <image> forever` is meant to write it, with a person at the board; never run on the Pi 5) |
+| The image arms the BCM2712 `pm` watchdog first, so a hung image resets the SoC | **done** (`rpi5_wdog`: reset 30 s after boot, loader restarted within 10 s) |
+| What the reset boots when `config.txt` names our image: the same image again (a boot loop of one run per `RPI_WDOG_HOLD_S`) | **untested**; a product image needs a watchdog fed only while healthy, as on the Pi 4 ("Default: forever only, with a person") |
+| A reset that returns to Linux for recovery (the `tryboot` flag surviving the watchdog reset) | **todo**: no code, and whether the flag survives is unmeasured |
+| `gl_test` as the standalone image (96 MiB window, `uart10` record, no screen) | **untested** (passes through tryboot; the end line is the verdict) |
+| A dEQP image (`pi5-deqp-images.sh`, 256 MiB window, 240 s lifetime tied to the watchdog hold) | **untested** as standalone; the images link `-Werror`; board runs are plan #430's items 10 to 12 and are not recorded here. One image is one `kernel=` file, so the 32-image tree is 32 boots with a changed `kernel=` line each |
+| glmark2 image (288 MiB window, to 0x12200000, 9.4 MB of data linked in) | **untested**: builds `-Werror` with the board layer's BCM2712 arm; no board run; the boot partition must hold the image (`board.sh` checks twice its size free) |
+| A rendered frame on HDMI by the image itself (`rpi5_gl_scanout`) | **todo**: status plan, G1 to G5 not built on a board; the images above have no screen |
+| Reading the result with no host: `uart10` (3-pin debug connector, 115200 8N1) on a serial console | **done** for `board.sh` (it reads the console); **untested** as a boot with no `board.sh` |
+| HDMI via the NanoKVM (1920x1080 screenshots) | confirmation only, never proof: **untested**, and no current image draws a verdict on HDMI |
+| Restoring Linux (remove `yakogl-default.bin`, `nodefault` / put back `config-linux.txt`) | **untested** on the Pi 5; the Pi 4's flow is the model |
+| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **todo** |
+
+How the result is read when there is no host: the images print their record
+and end line (`v3d_clear: PASS`/`FAIL`, the deqp and gl_test end lines, a
+`yk-record:` line) over `uart10`, and that console is the verdict. The Pi 5
+has no remote power or reset, and nothing here changes that: a hung image
+without a watchdog needs a person. The NanoKVM can show that the board
+reached a display state, never that a test passed. Registers and byte
+read-backs are the verdict for scanout (`rpi5-gl-scanout.md`).
+
 ## NanoPC-T6
 
 The NanoPC-T6 (RK3588, Mali-G610) has no boot loader step of ours: its
