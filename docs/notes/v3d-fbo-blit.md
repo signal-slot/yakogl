@@ -264,6 +264,24 @@ Not done by this entry, still `GL_INVALID_OPERATION` as
 array depth source, stencil into or out of a texture. None of the 194 rows
 needs them.
 
+Status (2026-12-04): done. Both entries landed in `582b201c` (`v3d_ds_write`,
+`v3d_stencil_resolve` in `src/v3d/backend.rs`, the plane helpers in
+`src/v3d/ds_plane.rs`), so the table rows above that say `ds_write: None` are
+history. The host dEQP-GLES3 run at `26d1c4a2` had all 16 G6 rows as
+`GL_INVALID_OPERATION at es3fFboTestCase.cpp:90` (RC8, HOST-ONLY). A filtered
+run at `7a91313b` (`MODULE=gles3 GPU=v3d tools/cts/host-deqp-run.sh
+fbo.blit.depth_stencil`) has 0 `GL_INVALID_OPERATION`. The 16 rows end in
+"Image comparison failed", which is a render verdict and means nothing on the
+Linux OSAL: dEQP draws the depth and stencil into colour and reads that
+with `glReadPixels`, and the OSAL keeps the command stream instead of
+running it, so the image reads black. The 12 G7 rows are still NotSupported (HOST-ONLY). Tests:
+`tests/es3_blit_ds_v3d.rs` (no OSAL setting, `split_zs` off) and
+`tests/es3_blit_ds_v3d_host.rs` (the host run's settings from
+`src/osal/linux.c`: `split_zs` on, `s8_stencil` off) cover the 16 shapes
+through the GL API and read the planes back on the CPU. The S8 layout is
+covered by `src/v3d/backend_tests.rs`. Nothing has been measured on a Pi 4
+yet.
+
 ### 3.5 G7: separate depth and stencil renderbuffers (12 rows)
 
 Allowed by the spec as NotSupported. Making them run means exposing
