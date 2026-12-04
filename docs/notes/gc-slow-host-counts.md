@@ -649,11 +649,22 @@ W9 pay off as wired**: 1.92 MB of colour (800x600x4, unpadded and padded) and
 2.13 MB of depth (832x640x4 padded; 1.92 MB unpadded, the figure used above)
 a frame are removed, 4.05 MB of the 11.07 MB of terrain's fills. Shadow and
 refract: **0 B** as wired. Their offscreen depth, 1600x1216, **7.78 MB** a
-frame padded (7.68 MB unpadded; the "7.68 MB" above), is a depth texture, which
-`tiled_rt::spec_of` refuses, so it is reachable **only through W12** (a
-super-tiled depth surface with a TS and a TS-aware CPU depth resolve). Refract's
-7.68 MB colour fill needs W10 to W12 as well. Where a row below says "after
-W12" or "with W10 to W12", it is this dependency.
+frame padded (7.68 MB unpadded; the "7.68 MB" above), is a depth texture, so
+it is not a PE-private surface (`ds_cache::pe_private` refuses a texture
+plane, `src/vivante/ds_cache.rs:273-280`; `tiled_rt_spec` refuses on it,
+`src/vivante/backend.rs:993-1001`), and W7 to W9 do not reach it. With
+`gc_tiled_rt` **off** that surface stays `Linear`. With it **on**, shadow's
+depth-only pass (no colour target) takes W12a's no-colour arm
+(`depth_only_tiled`, `src/vivante/backend.rs:1020-1029`, with
+`ds_cache::depth_only_tiled_ok`, `src/vivante/ds_cache.rs:296-303`; header of
+`tests/gc_scene_kicks_tiled.rs`, lines 59-65): the depth texture's own surface
+is super-tiled with early depth (`tiled_ez`, `backend.rs:1055-1066`) and no RS
+copy, and no colour shadow exists for W8 to fast-clear. W9 would reach that
+surface only once it gets a TS buffer and a TS-aware reader (W12b, unwired), so
+it is still **0 B** until then. Refract's 1600x1200 pass has a colour target
+and a depth texture and is refused in both states (its fills need W10 to W12).
+Where a row below says "after W12" or "with W10 to W12", it is this
+dependency.
 
 ### Across the three scenes
 
@@ -719,9 +730,15 @@ carry this section's byte-priced rows (item stale-figures).
 - What W7 to W9 reach: W8 and W9 apply to a **W4 shadow** (one 4-byte colour
   target, `w % 16 == 0`, `h % 4 == 0`, depth test on with a depth
   **renderbuffer**) and to a PE-private `ds_cache` depth surface
-  (`gc-tiled-wire.md` W8, W9). In the harness that is terrain's 800x600 pass
-  only (the tables above: shadow's and refract's 1600x1200 passes have a depth
-  **texture**). A depth texture needs W12 (a TS-aware CPU depth resolve), a
+  (`gc-tiled-wire.md` W8, W9; `ds_cache::pe_private`,
+  `src/vivante/ds_cache.rs:273-280`). In the harness that is terrain's
+  800x600 pass only: shadow's and refract's 1600x1200 passes have a depth
+  **texture**. Shadow's depth pass, knob off: a `Linear` depth texture, not
+  reached. Knob on: `depth_only_tiled` (`src/vivante/backend.rs:1020-1029`)
+  makes that texture's surface super-tiled with early depth and no RS copy
+  (`tests/gc_scene_kicks_tiled.rs` header, lines 59-65), but with no TS and no
+  colour shadow, so W7 to W9 still reach nothing of it until a depth TS and
+  W12b's TS-aware read exist. Refract's pass is refused in both states. A
   mipmapped or sampled colour texture needs W10 and W11.
 
 ### The clears of one frame, from the harness
@@ -735,7 +752,7 @@ carry this section's byte-priced rows (item stale-figures).
 | terrain | tilt_h (no depth) | 800x600 | none | 1 | 1.92 MB |
 | terrain | tilt_v (window, `onscreen`, fused) | 800x600 | 800x600 | 2 | 3.84 MB |
 | terrain | total | | | 11 (9 fills + 2 maps' tile-ins measured at 00a07796; the per-pass rows above are not re-attributed, the 14.5 MB is that older total) | 14.5 MB |
-| shadow | depth pass (depth texture, depth only) | none | 1600x1200 | 1 | 7.68 MB |
+| shadow | depth pass (depth texture with gc_tiled_rt off; no-colour arm on, depth only) | none | 1600x1200 | 1 | 7.68 MB |
 | shadow | canvas clear | 800x600 | 800x600 | 2 | 3.84 MB |
 | shadow | total | | | 3 (3 measured) | 11.5 MB |
 | refract | distance target (textures, fused) | 1600x1200 | 1600x1200 | 2 | 15.36 MB |
@@ -781,9 +798,13 @@ W7 to W9 as wired reach the terrain pass only.
 ### Shadow
 
 - As wired W7 to W9 remove **nothing**: its only non-window clear is the depth
-  texture (7.68 MB, 1 job), neither a W4 shadow nor a PE-private surface.
+  texture (7.68 MB, 1 job; with `gc_tiled_rt` off a `Linear` texture, with it
+  on the no-colour arm's super-tiled surface), neither a W4 shadow nor a
+  PE-private surface.
   Prediction **0 ms**, 0 jobs, 0 bytes.
-- With W12 (the depth texture gets a TS, the CPU resolve reads through it) W9's
+- With W12 (the depth texture, `Linear` with `gc_tiled_rt` off and the
+  no-colour arm's super-tiled surface with it on, gets a TS, the CPU resolve
+  reads through it) W9's
   fill reaches it: 7.68 MB becomes a 30 KB TS fill, **0.96 to 3.84 ms**
   removed. That is the table's "fast clear of depth: shadow 7.5 ms" at the
   quad's 3.9 ns a pixel. Against a shadow frame of 350 to 1000 ms of CPU depth
@@ -939,7 +960,7 @@ Estimated ms a frame (negative is faster), **host-derived**:
   up to 1.1 ms late: 0 to 5.5 ms. At 52 kicks the model's whole "one kick a
   chain" step was 7.1 ms and mip-one-kick took most of it, so nothing above
   6 ms is expected. Of a frame of about 250 ms that is 0.1 to 2.4 %.
-- **Shadow: 0 ms**: no chain, no kick changes.
+- **Shadow: 0 ms** from the chain: no chain, no kick changes (the knob's own W12a depth-only draw is counted separately).
 - **Refract: -0.1 to +2.4 ms, sign not decided.** One kick boundary less is
   -0.03 to -0.08 ms. But the chain's GPU time (about 2.4 ms, above) now sits
   in the same kick as the depth the CPU resolve waits for. Today the chain's
@@ -985,7 +1006,8 @@ against `gc_tiled_rt` on, not off.
 
 Which textures it reaches in the harness: terrain's `height_map` and
 `normal_map` (single level, 256x256). Not terrain, bloom_h, bloom_v and
-tilt_h (mipmapped: W11b), not shadow's depth texture and not refract's depth
+tilt_h (mipmapped: W11b), not shadow's depth texture (with `gc_tiled_rt` on, the no-colour arm's
+surface) and not refract's depth
 and mipmapped colour (W12, W11b).
 
 | a frame, predicted, against `gc_tiled_rt` on | terrain | shadow | refract |
@@ -1007,8 +1029,11 @@ Estimated ms a frame, **host-derived**:
   modelled: a TILED sampler's cache locality. The order table of
   `gc-tiled-wire.md` gives W10 "terrain 4 to 6 ms, the part tiled-copy-rs
   has not already taken"; these counts leave no such part at `2be14a44`.
-- **Shadow: 0 ms**, **refract: 0 ms**: the knob reaches neither (shadow has no
-  colour target; refract's colour is mipmapped and its depth a texture).
+- **Shadow: 0 ms from W10's copy rule** (it has no colour target to resolve
+  or sample; its depth-only pass takes W12a's no-colour arm, see the draw
+  and RS-job counts under Shadow in the table below, so the knob does change
+  that one draw's target). **Refract: 0 ms**: its colour is mipmapped and its
+  depth a texture, which the tiled rule refuses.
 
 Assumptions: `wanted_vs` is false for a shadowed texture, so the RS copy is
 dropped, not made as well; the maps' passes qualify without depth under the

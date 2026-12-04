@@ -132,8 +132,9 @@ bad2() { "$@" >/dev/null 2>&1; [ $? -eq 2 ] && ok "exit 2: $NAME" || bad "exit 2
 # x2-kvm: a 1920x1080 whole-frame capture, the window at (0,0), black elsewhere
 cat > "$T/genx.py" <<'PY'
 import struct, sys, zlib
-# genx.py <out> <w> <h> <window dx> <junk 0|1: grey patch outside the window>
+# genx.py <out> <w> <h> <window dx> <junk 0|1: grey patch outside the window> [bg: 16 = HDMI limited-range black plus noise]
 out, W, H, dx, junk = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == "1"
+BG = int(sys.argv[6]) if len(sys.argv) > 6 else 0
 FW, FH = 1920, 1080
 COL = {"c": (200, 160, 40), "tl": (24, 28, 24), "tr": (30, 80, 220),
        "bl": (220, 30, 30), "br": (40, 200, 90)}
@@ -147,6 +148,9 @@ def frame(x, y):
         return (60, 70, 80)
     if junk and 1200 <= x < 1500 and 300 <= y < 700:
         return (90, 90, 90)
+    if BG:  # limited-range black with a little deterministic noise (JPEG-like): BG .. BG+9
+        n = BG + (x * 7 + y * 13) % 10
+        return (n, n, n)
     return (0, 0, 0)
 rows = b"".join(b"\0" + bytes(v for x in range(W) for v in frame(x * FW // W, y * FH // H))
                 for y in range(H))
@@ -165,6 +169,13 @@ check_probes "x2-kvm scaled to 960x540" "$T/xs.png" $X
 python3 -I "$PROBES" "$T/x.png" $X | grep -q "black no" && ok "x2-kvm: black no" || bad "x2-kvm: black no"
 python3 -I "$PROBES" "$T/x.png" $X --compare "$T/pictures.txt" imx8mp "[test] scene=ref" >/dev/null \
     && ok "x2-kvm compare: exit 0" || bad "x2-kvm compare"
+# the NanoKVM's real capture: background at HDMI limited-range black 16 plus noise, window at (0,0)
+genx "$T/xlim.png" 1920 1080 0 0 16
+python3 -I "$PROBES" "$T/xlim.png" $X >"$T/o" 2>"$T/e"; rc=$?
+[ $rc -eq 0 ] && grep -q "black no" "$T/o" && ok "x2-kvm limited-range black (16..25) outside: exit 0, window read" || bad "x2-kvm limited black rc=$rc: $(cat "$T/e")"
+python3 -I "$PROBES" "$T/xlim.png" $X | sed 's/ *\[.*//' >"$T/o1"
+python3 -I "$PROBES" "$T/xlim.png" --kvm --rect 0,0,800,600 | sed 's/ *\[.*//' >"$T/o2"
+diff -q "$T/o1" "$T/o2" >/dev/null && ok "x2-kvm reads what --kvm --rect 0,0,800,600 reads" || bad "x2-kvm vs --kvm --rect differ: $(cat "$T/o1") / $(cat "$T/o2")"
 # window shifted right by 100: the crop alone would read wrong probes, the outside check refuses
 genx "$T/xshift.png" 1920 1080 100 0
 python3 -I "$PROBES" "$T/xshift.png" $X >"$T/o" 2>"$T/e"; rc=$?
