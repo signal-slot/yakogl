@@ -653,6 +653,24 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Touches**: the knob's default in `backend.rs`.
 - **Host test**: `tests/gc_tiled_rt.rs` without the knob set. The glmark2 host
   harness's 33 entries keep their GL errors and fallback counts.
+- **W6: not taken (2026-12-04, plan #355 item w6-default, at `3e5216d1`).**
+  `gc_tiled_rt` stays default off and no code changed. The cause is that
+  session A is not green. `x2-glmark2-slow-scenes.md`'s latest verdict,
+  "Session A, gl_test knob off/on at the tip, 2026-12-03", measured on the
+  Armadillo-X2 at `9cb29324`, says: "session A not green". No run has ended
+  `verdict=done`: the lent machine's ssh key is lost at the board's reset, so
+  every first jump ends `not_back` and the stop rule ends the session. gl_test
+  cases 3, 44 and 169 have no knob-on run. No glmark2 off/on pair exists at a
+  commit that carries `44d81e41` (W12a, shadow's depth pass takes the knob).
+  The only one-commit pair, `5ebda616` (2026-12-02), predates that commit. Its
+  picture means match and every scene moved by less than 0.1 ms, but none of
+  its runs ended `verdict=done`. So the "Green, and a picture match" rule
+  below is not met. W6 can be taken again once a session A ends green, by one
+  of the routes `x2-glmark2-slow-scenes.md` lists under "Why no turn from a
+  lent machine can make session A green". The edit lists of w6-prep-c and
+  w6-rehearsal still apply then (form A: the static's initial value 1, a
+  default-restore used by every test epilogue that sets the knob to 0, and
+  the pins those items listed).
 
 ### W7. TS buffers for shadow colour surfaces, programmed but never valid (about 1.5 h; after the probe)
 
