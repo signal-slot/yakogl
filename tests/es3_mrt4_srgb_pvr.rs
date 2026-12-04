@@ -347,8 +347,8 @@ fn clear_of_slot_3_reaches_render_target_3_linear() {
     assert_eq!(last.rgba, [0.5, 0.5, 0.5, 0.5], "the clear colour stays linear");
     assert_eq!(last.formats.len(), 4, "four targets");
     assert!(backend::gles_surf_is_srgb(last.formats[3]), "target 3 is the sRGB surface: {:?}", last.formats);
-    for k in 0..3 {
-        assert_eq!(last.formats[k], backend::GLES_SURF_RGBA8888, "target {k} format");
+    for (k, format) in last.formats[..3].iter().enumerate() {
+        assert_eq!(*format, backend::GLES_SURF_RGBA8888, "target {k} format");
     }
     release(fb, texs);
 }

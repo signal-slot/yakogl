@@ -876,8 +876,8 @@ fn out_regs(image: &[u8]) -> Vec<u32> {
 /// (register -> value), and whether it ran any pixel-output write.
 fn run(image: &[u8], x: f32) -> std::collections::BTreeMap<u32, u32> {
     let mut inp = usc_exec::sentinel_inputs(1.0e30);
-    for c in 0..4 {
-        inp.coeff[c] = x.to_bits();
+    for c in inp.coeff[..4].iter_mut() {
+        *c = x.to_bits();
     }
     let _ = usc_exec::take_pixout_writes();
     let out = usc_exec::run_binary(image, &inp, true).expect("runs");

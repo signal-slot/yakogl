@@ -157,9 +157,9 @@ fn clamps_to_0_1_are_one_fmov_sat_and_max0_another() {
     assert_eq!(r.imm_clamps, 0, "no FMAX/FMIN with 0.0 or 1.0 left\n{text}");
     assert_eq!(r.sat, 3, "three clamps to [0, 1]\n{text}");
     assert_eq!(r.max0, 1, "one max(x, 0.0)\n{text}");
-    for l in 0..LANES {
+    for (l, colour) in r.colour[..LANES].iter().enumerate() {
         let want = [sat(value(l, 0)), sat(value(l, 1)), value(l, 2).max(0.0), sat(value(l, 3))];
-        assert_eq!(r.colour[l], want, "lane {l}\n{text}");
+        assert_eq!(*colour, want, "lane {l}\n{text}");
     }
     /* four varyings at two words each, the four FMOVs paired, the two TLB
      * writes and the thread end: a moved count is a decision */
@@ -178,9 +178,9 @@ fn a_clamp_whose_inner_result_is_read_again_keeps_both_halves() {
     assert_eq!(r.sat, 0, "{text}");
     assert_eq!(r.max0, 1, "{text}");
     assert_eq!(r.imm_clamps, 1, "the FMIN with 1.0 stays\n{text}");
-    for l in 0..LANES {
+    for (l, colour) in r.colour[..LANES].iter().enumerate() {
         let m = value(l, 0).max(0.0);
         let want = [m.min(1.0), m * value(l, 1), value(l, 2), value(l, 3)];
-        assert_eq!(r.colour[l], want, "lane {l}\n{text}");
+        assert_eq!(*colour, want, "lane {l}\n{text}");
     }
 }

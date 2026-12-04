@@ -722,8 +722,8 @@ fn color_write_masks(st: &V3dJobState) -> u32 {
         rt_format: [V3D_OUTPUT_IMAGE_FORMAT_RGBA8; 4],
         ..Default::default()
     };
-    for n in 0..3 {
-        t.rt[n] = V3dJobRt { address: 0x2100_0000 + 0x10_0000 * n as u32, stride: 256, ..Default::default() };
+    for (n, rt) in t.rt[..3].iter_mut().enumerate() {
+        *rt = V3dJobRt { address: 0x2100_0000 + 0x10_0000 * n as u32, stride: 256, ..Default::default() };
     }
     let mut job = V3dJob::ZERO;
     // SAFETY: the C signatures of v3d_job.h; the lists, the programs and the
