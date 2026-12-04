@@ -12,8 +12,8 @@
 # rows 10-10: build 5b557b96, run 2026-12-04
 # rows 11-19: build b25997e4, run 2026-11-27
 # rows 20-20: build ab961f4e, run 2026-12-03
-# rows 21-33: build 5b557b96, run 2026-12-04
-# rows 34-38: build b25997e4, run 2026-11-29
+# rows 21-34: build 5b557b96, run 2026-12-04
+# rows 35-38: build b25997e4, run 2026-11-29
 # rows 39-39: build b25997e4, run 2026-11-28
 # rows 40-40: build df957890, run 2026-12-01
 # rows 41-45: build b25997e4, run 2026-11-28
@@ -1193,32 +1193,10 @@ NotSupported	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_
 NotSupported	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78	legit-notsupported-srgb-r8-rg8
 NotSupported	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78	legit-notsupported-srgb-r8-rg8
 NotSupported	dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78	legit-notsupported-srgb-r8-rg8
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear	Image verification failed	pvr-3d-slice-grid-default
 Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_nearest	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_linear	Image verification failed	pvr-3d-slice-grid-default
-Fail	dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_nearest	Image verification failed	pvr-3d-slice-grid-default
 NotSupported	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
 NotSupported	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear_mipmap_linear	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
 NotSupported	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear_mipmap_nearest	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
