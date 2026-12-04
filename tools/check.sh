@@ -232,7 +232,15 @@ path_scopes() {
   # in `tools` already) and runs the one-commit docs edit and the website
   # comparison on them: an edit of one alone can make that row fail, so it
   # reaches the row (onecommit) and no other tools row.
-  README.md | ROADMAP.md | website/data.js | docs/release/checklist.md) echo "docs onecommit" ;;
+  # tools/website-check.sh compares README.md's glmark2 table with
+  # website/data.js and reads the pages of website/ as they are; the row that
+  # runs it on the tree (website: the 'unmodified tree' case of
+  # tools/website_check_selftest.sh) is reached by an edit of one of them
+  # alone. faef8099 changed the AM62P score in README.md, the docs and
+  # onecommit scopes did not select that row and main went red on 2026-12-03.
+  README.md | website/data.js) echo "docs onecommit website" ;;
+  ROADMAP.md | docs/release/checklist.md) echo "docs onecommit" ;;
+  website/*) echo "docs website" ;;
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo docs ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -4853,7 +4861,12 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/setup-gate-host_selftest.sh" selftest_row tools/setup-gate-host_selftest.sh
   step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
   step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
+  # Its first case runs tools/website-check.sh on the tree as it is: an edit of
+  # README.md or of a file under website/ alone reaches this row (scope
+  # website, path_scopes).
+  scope tools website
   step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  scope tools
   step "tools   tools/x2_uboot_console_selftest.py" selftest_row tools/x2_uboot_console_selftest.py
   scope drivers
   step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh

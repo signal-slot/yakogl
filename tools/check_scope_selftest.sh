@@ -258,11 +258,11 @@ want tools/pvr-hwperf/decode_selftest.sh tools
 want tools/pvr-hwperf/some_tool.sh tools
 want tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt tools
 want docs/standalone-boot.md docs
-want website/index.html docs
+want website/index.html "docs website"
 # the four documents the one-commit rehearsal reads reach its row and no other tools row
-want README.md "docs onecommit"
+want README.md "docs onecommit website"
 want ROADMAP.md "docs onecommit"
-want website/data.js "docs onecommit"
+want website/data.js "docs onecommit website"
 want docs/release/checklist.md "docs onecommit"
 want docs/notes/x.md docs
 want docs/es2-cts-failures.md "docs ctsdoc"
@@ -326,6 +326,11 @@ for p in docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv; do
   out=$(plan "$p")
   expect "#23219: $p reaches the doc check's self-test" "^plan  tools   check-gles3-failures-doc-selftest.sh " "$out"
   expect "#23219: $p reaches the not-pass diff self-test" "^plan  tools   tools/cts/gles3-notpass-diff-selftest.sh" "$out"
+done
+# faef8099: README.md's glmark2 table, website/data.js and the pages each reach
+# the row that runs tools/website-check.sh on the tree as it is.
+for p in README.md website/data.js website/index.html; do
+  expect "website: $p reaches the website check's self-test" '^plan  tools   tools/website_check_selftest.sh$' "$(plan "$p")"
 done
 out=$(plan src/v3d/job.rs)
 expect "v3d: its clippy row" '^plan  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
