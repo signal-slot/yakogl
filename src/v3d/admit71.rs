@@ -133,18 +133,162 @@ impl PartialEq<&str> for FixedReason71 {
     }
 }
 
-/// The refusal text of the product build: the fixed buffer. With host-test
-/// it is a `String`, so the tests' `Refusal { reason: x.to_string() }` still
-/// compiles (P2); both are made by [`reason`].
+/// The refusal text of the product build: a `&'static str` kept in
+/// [`store`] (16 bytes, so a [`Refusal`] is 32 and a `Result` carrying one
+/// stays small). With host-test it is a `String`, so the tests'
+/// `Refusal { reason: x.to_string() }` still compiles (P2); both are made by
+/// [`reason`].
 #[cfg(not(feature = "host-test"))]
-pub type Reason71 = FixedReason71;
+pub type Reason71 = StoredReason71;
 #[cfg(feature = "host-test")]
 pub type Reason71 = String;
 
 /// A reason from format arguments: `reason(format_args!("{n} bytes"))`.
+/// The text is the [`fixed_reason`] of `args` (cut and marked past
+/// [`REASON_CAP`], as before), kept in [`store`].
 #[cfg(not(feature = "host-test"))]
 pub fn reason(args: core::fmt::Arguments<'_>) -> Reason71 {
-    fixed_reason(args)
+    StoredReason71(store::keep(fixed_reason(args).as_str()))
+}
+
+/// A refusal text of the product build: the text [`store`] keeps for the
+/// program's life. It reads as [`FixedReason71`] does (`as_str`, `Deref`,
+/// `Display`, `Debug`, the comparisons).
+#[cfg(not(feature = "host-test"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct StoredReason71(&'static str);
+
+#[cfg(not(feature = "host-test"))]
+impl StoredReason71 {
+    /// The text.
+    pub const fn as_str(&self) -> &'static str {
+        self.0
+    }
+}
+
+#[cfg(not(feature = "host-test"))]
+impl core::ops::Deref for StoredReason71 {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.0
+    }
+}
+
+#[cfg(not(feature = "host-test"))]
+impl core::fmt::Display for StoredReason71 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+#[cfg(not(feature = "host-test"))]
+impl core::fmt::Debug for StoredReason71 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self.0, f)
+    }
+}
+
+#[cfg(not(feature = "host-test"))]
+impl PartialEq<str> for StoredReason71 {
+    fn eq(&self, o: &str) -> bool {
+        self.0 == o
+    }
+}
+
+#[cfg(not(feature = "host-test"))]
+impl PartialEq<&str> for StoredReason71 {
+    fn eq(&self, o: &&str) -> bool {
+        self.0 == *o
+    }
+}
+
+/// The product build's refusal texts: an append-only byte store with no
+/// allocator. Each distinct text is copied in once and lent as
+/// `&'static str` for the program's life; a text already kept is found and
+/// lent again, so a draw refused each frame does not fill it. The texts are
+/// the tables' strings and their formatted numbers (a few hundred bytes in
+/// a run); past [`store::BYTES`] a new text is lent as [`store::FULL`].
+///
+/// Bytes are claimed with a compare-exchange on `USED`, written once by the
+/// claimer and never again; an index entry is published with `Release` and
+/// read with `Acquire`, so a text is read only after its bytes are written.
+/// Two callers keeping the same new text at once may keep it twice; that
+/// costs bytes, not correctness.
+#[cfg(not(feature = "host-test"))]
+pub mod store {
+    use core::cell::UnsafeCell;
+    use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+
+    /// The store's size in bytes.
+    pub const BYTES: usize = 16 * 1024;
+    /// The number of texts indexed for reuse.
+    pub const TEXTS: usize = 256;
+    /// The text lent once the store cannot take a new one.
+    pub const FULL: &str = "V3D 7.1: the refusal text store is full";
+
+    struct Bytes(UnsafeCell<[u8; BYTES]>);
+    // SAFETY: each byte range is written once, by the caller that claimed
+    // it, before it is published; published ranges are only read.
+    unsafe impl Sync for Bytes {}
+
+    static STORE: Bytes = Bytes(UnsafeCell::new([0; BYTES]));
+    static USED: AtomicUsize = AtomicUsize::new(0);
+    /// `offset << 8 | len` of each kept text (len 1..=192 < 256, offset <
+    /// 16 Ki); 0 is a free entry.
+    static INDEX: [AtomicU32; TEXTS] = [const { AtomicU32::new(0) }; TEXTS];
+    static NINDEX: AtomicUsize = AtomicUsize::new(0);
+
+    const _: () = assert!(super::REASON_CAP < 256 && BYTES <= (u32::MAX >> 8) as usize);
+
+    fn text(off: usize, len: usize) -> &'static str {
+        // SAFETY: `off..off + len` lies in STORE, was written before its
+        // index entry was published (or by this caller) and is never
+        // written again; it holds a whole `&str`'s bytes.
+        unsafe {
+            let p = STORE.0.get().cast::<u8>().add(off);
+            core::str::from_utf8_unchecked(core::slice::from_raw_parts(p, len))
+        }
+    }
+
+    /// Move `a` from its value `v` to `next(v)` and give `v`; `None` (and no
+    /// change) when `next` refuses.
+    fn claim(a: &AtomicUsize, next: impl Fn(usize) -> Option<usize>) -> Option<usize> {
+        let mut v = a.load(Ordering::Relaxed);
+        loop {
+            match a.compare_exchange_weak(v, next(v)?, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return Some(v),
+                Err(now) => v = now,
+            }
+        }
+    }
+
+    /// `s` kept for the program's life.
+    pub fn keep(s: &str) -> &'static str {
+        if s.is_empty() {
+            return "";
+        }
+        let published = NINDEX.load(Ordering::Acquire).min(TEXTS);
+        for e in &INDEX[..published] {
+            let e = e.load(Ordering::Acquire) as usize;
+            if e != 0 && text(e >> 8, e & 0xff) == s {
+                return text(e >> 8, e & 0xff);
+            }
+        }
+        let len = s.len();
+        let Some(off) = claim(&USED, |u| u.checked_add(len).filter(|&e| e <= BYTES)) else {
+            return FULL;
+        };
+        // SAFETY: `off..off + len` was claimed above by this caller alone.
+        unsafe {
+            core::ptr::copy_nonoverlapping(s.as_ptr(), STORE.0.get().cast::<u8>().add(off), len);
+        }
+        // a text longer than 255 bytes is not indexed (reason() gives none:
+        // REASON_CAP < 256)
+        if let Some(i) = claim(&NINDEX, |n| (n < TEXTS && len <= 0xff).then_some(n + 1)) {
+            INDEX[i].store(((off << 8) | len) as u32, Ordering::Release);
+        }
+        text(off, len)
+    }
 }
 
 /// A reason from format arguments (host-test: a `String`).
@@ -159,6 +303,11 @@ pub struct Refusal {
     pub module: &'static str,
     pub reason: Reason71,
 }
+
+// The product build's refusal is small enough to return in a `Result`
+// (clippy's result_large_err limit is 128 bytes).
+#[cfg(not(feature = "host-test"))]
+const _: () = assert!(core::mem::size_of::<Refusal>() < 128);
 
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

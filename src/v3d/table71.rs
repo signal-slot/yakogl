@@ -251,12 +251,12 @@ pub fn inited() -> bool {
     INITED.load(Ordering::Relaxed)
 }
 
-/// The recording path (module docs). A refusal is a
-/// fixed 192-byte `Reason71` in the product build and the clear program is
-/// held inline: there is no allocator to box either
-/// (docs/notes/v3d71-nostd.md), so `Fail`, the results that carry it and
-/// `ClearProgram` are large by design.
-#[allow(clippy::result_large_err, clippy::large_enum_variant)]
+/// The recording path (module docs). The clear program is held inline:
+/// there is no allocator to box it (docs/notes/v3d71-nostd.md), so
+/// `ClearProgram` is large by design. A refusal is a 16-byte stored
+/// `Reason71` in the product build (admit71), so `Fail` and the results
+/// that carry it are small.
+#[allow(clippy::large_enum_variant)]
 mod rec {
     use core::ffi::c_void;
     use core::mem::MaybeUninit;
@@ -565,6 +565,9 @@ mod rec {
         /// draws (fill71's scratch).
         programs: [MaybeUninit<fill71::Program<'static>>; QUEUE_CAP],
         ops: [MaybeUninit<fill71::Op<'static>>; OPS_CAP],
+        /// The draws the operations borrow (`fill71::lend`): one per queue
+        /// entry at most.
+        draws: [MaybeUninit<fill71::DrawIn<'static>>; QUEUE_CAP],
         views: [MaybeUninit<fill71::DrawView<'static>>; JOB_DRAWS],
         /// One job's predicted streams, plans and layouts (backend71's
         /// `Lent71`).
@@ -1038,6 +1041,7 @@ mod rec {
         }
     }
 
+    #[cfg(feature = "host-test")]
     pub fn kept_zs() -> usize {
         g().zs.iter().filter(|b| b.live()).count()
     }
@@ -1401,7 +1405,7 @@ mod rec {
             &mut backend71::Lent71<'_>,
         ) -> R,
     ) -> Result<R, fill71::Refusal> {
-        let Store { queue, words, lists, programs, ops, views, streams, plans, layouts, quad } = s;
+        let Store { queue, words, lists, programs, ops, draws, views, streams, plans, layouts, quad } = s;
         // SAFETY: the first `n` entries are the queue (and the draw being
         // admitted), written by `stage_entry`.
         let queue = unsafe { written(&queue[..], n) };
@@ -1416,6 +1420,9 @@ mod rec {
         let progs: &[MaybeUninit<fill71::Program<'_>>] = pslots;
         // SAFETY: as above, the borrow of the programs.
         let oslots = unsafe { relife::<fill71::Op<'static>, fill71::Op<'_>>(&mut ops[..]) };
+        // SAFETY: as above; a draw slot is written by `fill71::lend` before
+        // the operation that borrows it, and a `DrawIn` has nothing to drop.
+        let mut dslots = unsafe { relife::<fill71::DrawIn<'static>, fill71::DrawIn<'_>>(&mut draws[..]) }.iter_mut();
         let mut nops = 0;
         let mut refusal = None;
         'queue: for (i, q) in queue.iter().enumerate() {
@@ -1431,7 +1438,9 @@ mod rec {
             });
             match glue71::ops_inline(&q.d, frame, input.as_ref()) {
                 Ok(o) => {
-                    for op in o.into_iter() {
+                    /* each entry lends its own draw slot (QUEUE_CAP slots) */
+                    let Some(dslot) = dslots.next() else { break 'queue };
+                    for op in o.lend(dslot) {
                         /* a queue of QUEUE_CAP entries has OPS_CAP ops at most */
                         let Some(slot) = oslots.get_mut(nops) else { break 'queue };
                         slot.write(op);

@@ -656,38 +656,44 @@ pub struct DrawInputs<'a> {
     pub indices: Option<IndexPlace>,
 }
 
-/// One GlesDraw's operations: at most a clear and a draw, in GL order.
+/// One GlesDraw's operations: at most a clear and a draw, in GL order (the
+/// clear first). The draw is held by value until [`Ops71::lend`] makes it an
+/// [`fill71::Op::Draw`] (fill71's `DrawBox`).
 #[derive(Clone, Debug)]
 pub struct Ops71<'a> {
-    items: [Option<fill71::Op<'a>>; 2],
+    clear: Option<fill71::ClearReq>,
+    draw: Option<fill71::DrawIn<'a>>,
 }
 
 impl<'a> Ops71<'a> {
-    fn push(&mut self, op: fill71::Op<'a>) {
-        let slot = if self.items[0].is_none() { 0 } else { 1 };
-        self.items[slot] = Some(op);
-    }
-
     pub fn len(&self) -> usize {
-        self.items.iter().flatten().count()
+        usize::from(self.clear.is_some()) + usize::from(self.draw.is_some())
     }
 
     pub fn is_empty(&self) -> bool {
-        self.items[0].is_none()
+        self.clear.is_none() && self.draw.is_none()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &fill71::Op<'a>> {
-        self.items.iter().flatten()
+    /// The operations in GL order, the draw's written into `slot`
+    /// (`fill71::lend`).
+    pub fn lend(
+        self,
+        slot: &'a mut core::mem::MaybeUninit<fill71::DrawIn<'a>>,
+    ) -> core::iter::Chain<core::option::IntoIter<fill71::Op<'a>>, core::option::IntoIter<fill71::Op<'a>>> {
+        let draw = self.draw.map(|d| fill71::Op::Draw(fill71::lend(d, slot)));
+        self.clear.map(fill71::Op::Clear).into_iter().chain(draw)
     }
 }
 
+#[cfg(feature = "host-test")]
 impl<'a> IntoIterator for Ops71<'a> {
     type Item = fill71::Op<'a>;
     type IntoIter = core::iter::Chain<core::option::IntoIter<fill71::Op<'a>>, core::option::IntoIter<fill71::Op<'a>>>;
 
+    /// The operations in GL order, the draw boxed.
     fn into_iter(self) -> Self::IntoIter {
-        let [a, b] = self.items;
-        a.into_iter().chain(b)
+        let draw = self.draw.map(|d| fill71::Op::Draw(fill71::boxed(d)));
+        self.clear.map(fill71::Op::Clear).into_iter().chain(draw)
     }
 }
 
@@ -709,15 +715,12 @@ pub fn ops<'a>(d: &GlesDraw, fr: &Frame71, input: Option<&DrawInputs<'a>>) -> Re
 
 /// The operations of a GlesDraw [`refusal_of`] let through.
 fn mapped<'a>(d: &GlesDraw, fr: &Frame71, input: Option<&DrawInputs<'a>>) -> Result<Ops71<'a>, Refusal> {
-    let mut out = Ops71 { items: [None, None] };
-    if let Some(c) = clear(d) {
-        out.push(fill71::Op::Clear(c));
-    }
+    let mut out = Ops71 { clear: clear(d), draw: None };
     if d.index_count != 0 {
         let Some(i) = input else {
             return Err(refuse(REF_NO_PROGRAM));
         };
-        out.push(fill71::Op::Draw(fill71::boxed(fill71::DrawIn {
+        out.draw = Some(fill71::DrawIn {
             state: draw_state(d, fr)?,
             line_width: d.line_width,
             blend_color: d.blend_color.map(|c| c.clamp(0.0, 1.0)),
@@ -728,7 +731,7 @@ fn mapped<'a>(d: &GlesDraw, fr: &Frame71, input: Option<&DrawInputs<'a>>) -> Res
             vs_words: i.vs_words,
             fs_words: i.fs_words,
             oq_addr: i.oq_addr,
-        })));
+        });
     }
     Ok(out)
 }
