@@ -6437,7 +6437,7 @@ mod tests {
             (GL_DEPTH32F_STENCIL8, 32, 8),
         ] {
             if !renderbuffer_format_advertised(format) {
-                continue; /* refused in an ES 2.0 report without GL_OES_depth24 */
+                continue; /* refused in an ES 2.0 report (the float depth formats; GL_OES_depth24 is listed) */
             }
             rb_with_storage(format, 4, 4);
             assert_eq!(rb_param(GL_RENDERBUFFER_DEPTH_SIZE), depth, "0x{format:x}");
@@ -8851,8 +8851,9 @@ mod tests {
     /// on it has the status of any depth-only one: complete where the back
     /// end draws without colour (backend::DEPTH_ONLY_TARGETS), unsupported
     /// where it does not (the Mali), never an incomplete attachment. The
-    /// decision reads the list, not the GPU: no GPU claims GL_OES_depth24
-    /// here, so every ES 2.0 build refuses.
+    /// decision reads the list, not the GPU: every ES 2.0 build lists
+    /// GL_OES_depth24 (state.rs ALL_EXTENSION_NAMES says why each back end
+    /// stores 24 bits), so every build takes it.
     #[test]
     fn depth_component24_renderbuffer_follows_the_extension_list() {
         let gl = TestGl::new(8, 8);
