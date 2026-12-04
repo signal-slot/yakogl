@@ -1,0 +1,11 @@
+commit=ba265ea8ad4970e102d7332888bb61aed79bb8ce
+session=adhoc
+rows=1-2
+replaces=2026-11-26-t6-gles2-R406-c8fbf34e
+tree=build/r373b/tree.txt
+boot_id_before=74198714-ab60-44eb-b3ca-bbaf15eff1a9
+boot_id_after=74198714-ab60-44eb-b3ca-bbaf15eff1a9
+kernel=6.18.55-current-rockchip64
+lib=libGLESv2.so.2:8149d63d5cae,libEGL.so.1:b7cb2d36423e
+started=2026-12-04T17:26:21Z
+ended=2026-12-04T17:26:47Z

@@ -1,0 +1,3 @@
+row	label	cases	status	seconds	kmsg	resets	ssh_after	boot_same	exit_line
+1	T6S1R17	90	done	10	0	0	yes	yes	yakogl-mali-exit: draws=1260 refused=0 first_refused=- gpu_faults=0 job_timeouts=0
+2	T6S4R08	119	done	7	0	0	yes	yes	yakogl-mali-exit: draws=66 refused=53 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is
