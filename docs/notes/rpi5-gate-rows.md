@@ -313,3 +313,84 @@ tree, not for `mod71open`.
   Pi 5 change that reaches only `scope v3d71` leaves N6 unrun and vice versa; the
   nightly runs all. A PR that adds N6 reaches `gltest drivers samples v3d`
   itself, so its first run shows the row.
+
+## 6. Where the rows stand at 5dde124aa, and the rows that remain
+
+Sections 1 to 5 were written before `stage71`, `glm71b` and the dEQP image
+work merged. This section is read against `tools/check.sh` at 5dde124aa (line
+numbers are that file's; the main-green check of this item could not be run
+from the work machine, `gh` being refused, so main's state is the plan's:
+green after `glm71b`). It is design only: no row is added by this note, and
+`tools/check.sh` belongs to plan #384.
+
+**Costs.** No CI log of a Pi 5 row was available to this item, so every cost
+below is an **estimate**, built from `docs/ci.md`'s measured figures (four
+Zephyr images: 75 s on runner A, 112 s on runner B, about 20 to 30 s each
+with a warm cargo and west cache; a cold `gpu-v3d71` cargo build of the
+library is the larger part of the first image). Replace each with the `[Ns]`
+the row prints in the first nightly after it lands.
+
+### 6.1 Already in `check.sh` (no new row needed)
+
+| Row | Line | Reach (`scope`) | Cost | Gap without `ZEPHYR_WS`? |
+|---|---|---|---|---|
+| `test host-test,gpu-v3d71,... (tests/v3d71_gl_table.rs)` and `(tests/v3d71_table_tex.rs)` | 2250-2255 | `v3d v3d71` | estimate 1 to 3 min each (cargo build of the 7.1 set, plus a host C tiler build) | No |
+| `run v3d71 host checks (tools/v3d/check71.sh)` | 4001-4012 | `v3d71` | measured 55 s (2026-11-24) | No, but exit 77 (no aarch64 C compiler) is one gap (E1) |
+| `tools   tools/cts/pi5-images-selftest.sh` | 4760 | `tools` (`tools/cts/*`, line 289) | estimate under 10 s: a dry run over `pi5-full-tree.txt`, builds nothing | No: it unsets `ZEPHYR_WS` itself |
+| `tools   tools/cts/pi5-gltest-verdicts-selftest.sh` | 4759 | `tools` | estimate under 10 s | No |
+| `tools   cts-selftest.sh` (carries `images-selftest.sh` 7h, the `rpi_5` builder, and its `board-stage.sh pi5 common\|deqp` dry-run checks, `images-selftest.sh:620-650`) | 4532 | `tools` | already in the row's time; the Pi 5 checks add seconds | No |
+| `zephyr  rpi_5 probe images` | 6286 | `drivers samples` | 13+ images, estimate 5 to 8 min cold | **Yes**: the block's one `ZEPHYR_WS` gap (6295) |
+| `test    rpi_5 fdt_walk host test` | 6303 | `drivers samples` | seconds | gap only without `dtc` |
+
+So the **selftests of `pi5-deqp-images.sh` and `board-stage.sh pi5` need no
+further row**: the first has its own, the second rides `cts-selftest.sh`. A
+separate row for the second would run the same file twice and reach only
+`tools`, which it already reaches. Do not add one.
+
+### 6.2 Rows still missing, one pull request each
+
+Reach: `scope_of_path` sends `driver/src/v3d/*`, `src/shaderc/online/v3d/*`
+and `tools/v3d/*` to `v3d v3d71` (line 240), `src/v3d/*` to `v3d`,
+`driver/samples/*` and `tools/probes/*` to `samples`, `driver/*` to `drivers`
+(lines 253-254), `tools/cts/*` to `tools`, and `src/gl/*`, `src/osal/*`,
+`Cargo.toml` to `all`. Every path that reaches `v3d71` also reaches `v3d`, so
+a row that names `v3d71` beside `v3d` gains nothing: **section 3's N6 scope
+`v3d v3d71 gltest drivers samples` should read `v3d gltest drivers samples`**,
+the Pi 4 row's own (6185). The new image rows therefore add no reach beyond
+the Pi 4 rows already beside them; an `all` path runs the whole gate whatever
+is added.
+
+| Row | Concern, command | Scope paths that should reach it | Cost (estimate) | Gap on a host without `ZEPHYR_WS`? |
+|---|---|---|---|---|
+| R1 (N6) `zephyr  rpi5 gl_test image, -Werror on our C files` | `zephyr_werror_image rpi_5 gl_test rpi5`, after 6186. The image builds `-Werror` (`85afd0cf`); the `yakogl_zephyr_present` check is expected to read 0 and 0 (section 3.1) and is unmeasured | `scope v3d gltest drivers samples`: `src/v3d/*`, `driver/src/v3d/*`, `src/shaderc/online/v3d/*`, `tools/v3d/*`, `driver/tools/pvrlab/*`, `driver/samples/*`, `driver/zephyr/*` | 1 to 3 min (first, cold 7.1 library) | **Yes**, the block's single gap; no new gap line |
+| R2 `zephyr  rpi5 glmark2 image, -Werror on our C files` | `zephyr_werror_image rpi_5 glmark2 rpi5-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"`, with the `needs GLMARK2_SRC/src/default-benchmarks.h` guard the imx95 glmark2 row uses (6280-6282). `glm71b` proved the image builds `-Werror` | `scope v3d drivers samples` (no `gltest`: the glmark2 sample is not `pvrlab`) | 1 to 3 min | **Yes**, and a second gap without `GLMARK2_SRC` (the glmark2 tree wins, as at 6276) |
+| R3 (N6b) `zephyr  rpi5 deqp image (dEQP-GLES2), -Werror on our C files` | one image of `pi5-full-tree.txt` (the smallest block, e.g. SMALL), through `zephyr_werror_image rpi_5 deqp rpi5-deqp -DDEQP_SRC=... -DDEQP_BUILD=...` | `scope v3d drivers samples` | 2 to 4 min (dEQP's code compiles beside the library) | **Yes**, and a gap without the rpi_5 stage-1 tree (`DEQP_WORK`, about 1.9 GB). **Decide before adding**: the runner's layout carries no such tree, so R3 turns the nightly red until it does. Leave it out and let the board-stage path build the 32 images (the Pi 4's deqp image is not in the gate either) unless the planner adds the tree to the runner |
+| R4 (N1, N2) `clippy` and `--lib` of `$V3D71_CONFIG` | one `V3D71_CONFIG` entry in the clippy and `--lib` rows near 1895-1897 (cargo only) | `v3d` (via `config_scopes`, `*gpu-v3d*`); clippy is nightly-only on pull requests | clippy estimate 1 to 2 min, nightly only; `--lib` 1 to 2 min | No |
+| R5 (N5a) clippy of `osal-zephyr,gpu-v3d71,...` on `aarch64-unknown-none` | one `TARGET_CONFIGS` entry (3915-3920), no new `step` | `v3d`; nightly only | under 1 min, nightly only | No (red only if the aarch64 target is missing, as for every row of that block) |
+| R6 (N5b) knob list `v3d71` | one `knob_sets v3d71` line in `check_knobs_absent` (about 4676-4680), inside the existing `no test knob in the artefact` row | `pvr vivante v3d` (that row's own scope; no new reach) | adds two release builds of the 7.1 archive to a row that already takes minutes: estimate 2 to 4 min | No |
+| R7 host check lines | `setup-gate-host.sh --check` names the aarch64 C compiler, `dtc`, and (optional) `V3D_SHC` as Pi 5 inputs | `tools` (`tools/setup-gate-host.sh`) | seconds | No |
+| R8 runner environment | an aarch64 C compiler on the runner closes E1's one measured gap (`xbuild71`); not a repository change | none | none | n/a |
+
+### 6.3 Order of the pull requests
+
+Each step is one `check.sh` (or script) change of a few lines, so each is
+reviewable alone and each later step can be reverted without the others.
+
+1. **R7** (`tools/setup-gate-host.sh` only; reaches `tools`, runs no cargo or
+   Zephyr row) and **R8** (environment): make E1 reach 0 gaps first, so a
+   later red is not a gap in disguise.
+2. **R1**: the first Pi 5 image row. It is the cheapest and proves the
+   `present` check (0 and 0) once; if that check reads otherwise, fix it here.
+3. **R2**: the glmark2 image row, same shape as R1 plus the `GLMARK2_SRC`
+   guard.
+4. **R4**: the 7.1 clippy and `--lib` rows, once `table71`/`backend71` are in
+   `src/v3d/mod.rs` (plan #384); a cargo-only change, nightly for clippy.
+5. **R5** then **R6**: the aarch64 clippy entry, then the knob line; the knob
+   line last because it is the costliest and its expected symbol sets are
+   unmeasured (section 3.1, N5b).
+6. **R3**, only on a planner decision about the stage-1 tree on the runner.
+
+No step adds a `full`-scope path or an `all` path; none touches `.github/**`.
+After each step, the next nightly's `[Ns]` figures replace the estimates
+above, and a nightly with "0 failed, 0 gap(s)" on a runner that has
+`ZEPHYR_WS`, `GLMARK2_SRC`, `dtc` and an aarch64 compiler is P12's close.
