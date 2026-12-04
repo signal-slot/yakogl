@@ -12,7 +12,7 @@ outcome and our info log, the text of a `MaliError`
 (`src/shaderc/online/mali/mod.rs`). A board status quoted here (Fail,
 NotSupported) is the NanoPC-T6's own, from the slices, never the host's.
 
-- Section 0c is the newest refresh (tip `faef80990`), 0b the one before (`c71bf452d`), 0a the one before that; section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
+- Section 0d is the newest refresh (tip `f85f45512`), 0c the one before (`faef80990`), 0b the one before that (`c71bf452d`), 0a the one before that; section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
   keeps the earlier measure's counts.
 - Tip of the earlier measure: `abcc9013` (plan #377's integration tip at the time of the run, a
   descendant of origin/main `1f051a7b` with the merged items of plans #373
@@ -43,6 +43,36 @@ refusal, its family, its shape and both shader sources (`measure.tsv`,
 `src/<case>.vert|.frag`), per shape one representative pair (`shapes/`), and
 `summary.md` with the tables below. The per-case list (2.6 MB) is not
 committed: rerun the command to get it.
+
+## 0d. Refresh at the tip `f85f45512` (HOST-ONLY), against `37305608`
+
+Item `families-refresh-8`. **HOST-ONLY**, same method and command as section
+0 (CTS `93bca018`, 3 jobs, 100-case chunks, no local change to the tree). The
+measured commit is **`f85f45512`** (`f85f455124eef7aba93f174e1fa031a7605d17e0f`
+as `git rev-parse HEAD` printed it: plan #377's integration tip, with
+`lower-vsuniarr2-rest`, `lower-mixprec2-4c`, `lower-texlanes` and
+`lower-irvalues` merged on top of 0c's). This section and
+`tools/mali/testdata/deqp_shapes/index.tsv` hold the counts at that commit;
+sections 0c (`faef80990`) and earlier keep the earlier measures. Counts only:
+the 76 rows of `index.tsv` are the same shapes (no new shape appeared in a
+taken family), every row re-measured, `held` column unchanged.
+
+Result: all 10,597 cases began; 2,641 have a first refusal on the host (2,818
+at `faef80990`), 9,790 are not reproduced; 106 process exits with code 1, no
+crash row. Cases per taken family (HOST-ONLY first refusal; Fail / NS by the
+board's status): intval 74 / 0, varylink 3 / 15, unitype 154 / 1, uniarray
+0 / 7, constop 42 / 0, mixprec 39 / 6, loops 2 / 122, misc 2 / 0.
+Rows that moved from 0c: unitype `fs_struct_uniform` 59 to 68 (Fail 58 to 67);
+mixprec `fs_highp_declared` 49 to 36; misc `texture_lanes` 3 to 1 (example now
+`shaders.struct.uniform.sampler_nested_fragment`). Every other row of the 76 is
+unchanged. `fs_struct_uniform` grew by cases whose first refusal moved on to
+it from a shape that shrank, not by new cases.
+
+Largest shapes marked `unheld` in `index.tsv` (cases): unitype
+`fs_struct_uniform` 68 (the `0x8B59` acceptance of `lower-fsunif5-n1` is
+planned for it), intval `float_compare` 41, unitype `fs_other` 34 and
+`fs_int_uniform` 23, loops `fs_past_limits` 21, `vs_for_index` 18 and
+`vs_do_while` 14, varylink `equal_lanes_broadcast` 12.
 
 ## 0c. Refresh at the tip `faef80990` (HOST-ONLY), against `37305608`
 
