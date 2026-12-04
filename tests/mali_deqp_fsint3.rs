@@ -40,17 +40,18 @@ mod mali_ref;
 /// `MaliError::IntegerValue`.
 const INT_VALUE: &str = "an integer or boolean value";
 
-/// Every reference with its refusal at the tip (all refused), without the
+/// The references a lowering made byte-equal (plan #402 item
+/// `lower-fsint3`): each has a plain byte-compare test below.
+const MATCHED: &[&str] = &["rnd_cond76", "seqcond", "seqstmt"];
+
+/// Every other reference with its refusal at the tip, without the
 /// `Valhall: ` prefix and the ` is not lowered yet` suffix.
 const REFUSED: &[(&str, &str)] = &[
     ("basic91", INT_VALUE),
-    ("seqcond", INT_VALUE),
-    ("seqstmt", INT_VALUE),
     ("vc_bfib_bvec4", INT_VALUE),
     ("vc_bfiv2_bvec4", INT_VALUE),
     ("fn_arr_local_bool", INT_VALUE),
     ("rnd_cond24", INT_VALUE),
-    ("rnd_cond76", INT_VALUE),
 ];
 
 #[test]
@@ -64,7 +65,8 @@ fn refusals_pinned() {
         })
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = REFUSED.iter().map(|(n, _)| n.to_string()).collect();
+    let mut listed: Vec<String> =
+        REFUSED.iter().map(|(n, _)| n.to_string()).chain(MATCHED.iter().map(|n| n.to_string())).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_fsint3_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -83,13 +85,11 @@ fn basic91() {
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn seqcond() {
     mali_ref::assert_matches("deqp_fsint3_seqcond");
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn seqstmt() {
     mali_ref::assert_matches("deqp_fsint3_seqstmt");
 }
@@ -119,7 +119,6 @@ fn rnd_cond24() {
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn rnd_cond76() {
     mali_ref::assert_matches("deqp_fsint3_rnd_cond76");
 }
