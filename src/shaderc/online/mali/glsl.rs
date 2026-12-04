@@ -141,6 +141,11 @@ pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shape<'s> {
     pub comps: &'s [u8],
+    /// The exact widths ([`Module::lanes_of`]) of a vertex shader's
+    /// instructions the passes left as they were, 0 for one they rewrote;
+    /// empty for a fragment shader, whose walk reads them everywhere
+    /// (nir_fs.rs `width_of`) and is built against none after the passes.
+    pub lanes: &'s [u8],
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
@@ -156,14 +161,15 @@ impl<'s> Shape<'s> {
         /* The passes carry the precision tables entry for entry (ir.rs
          * `Module::prec`): each rewrite stays inside one tree, and a new
          * or moved instruction takes its tree's class. They add no local.
-         * The exact widths (`lanes`) are not carried: a reader that needs
-         * one refuses. */
+         * The exact widths (`lanes`) are carried for a vertex shader's
+         * instructions the passes did not rewrite ([`Shape::lanes`]); a
+         * reader that needs one elsewhere refuses. */
         Module {
             instrs,
             comps: self.comps,
             nodes,
             body,
-            lanes: &[],
+            lanes: self.lanes,
             prec: self.prec,
             local_prec: self.local_prec,
             ..*m
@@ -236,7 +242,19 @@ pub(super) fn passes<'s>(
     }
     let Tree { instrs, comps, prec, .. } = t;
     let local_prec = if prec.is_empty() { &[] } else { &*local_prec };
-    Ok(Some((&*instrs, Shape { comps: &*comps, nodes: trees.map(|t| (t.nodes, t.body)), prec: &*prec, local_prec })))
+    /* a vertex shader keeps the exact width of every instruction the passes
+     * left alone (same op, same sources, same width): the walk's constant
+     * folds ask it of a built-in's result (nir.rs, the libm fold of a lane
+     * past a `log` of a constant `vec2`) */
+    let keep = m.stage == crate::shaderc::SHC_STAGE_VERTEX && trees.is_none() && m.lanes.len() == n;
+    let lanes = scratch.alloc_filled(if keep { n } else { 0 }, 0u8).map_err(oom)?;
+    for (i, l) in lanes.iter_mut().enumerate() {
+        if instrs[i] == m.instrs[i] && comps[i] == m.comps_of(ValueId(i as u32)) {
+            *l = m.lanes[i];
+        }
+    }
+    let nodes = trees.map(|t| (t.nodes, t.body));
+    Ok(Some((&*instrs, Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec })))
 }
 
 /// Locals `a` and `b` (`a < b`) are slots of one variable: the front end
