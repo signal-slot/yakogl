@@ -33,8 +33,10 @@
  * either (0xa0000000 + 256 MiB = 0xb0000000) nor in ST's LTDC secure-layer
  * areas (0xfe800000). It is System RAM inside RISAF4 region 9
  * (0x84000000-0xfa7fffff, non-secure, CID0/1 r/w), below 4 GiB for the
- * LTDC's 32-bit CFBAR, and holds two 1080p XRGB8888 frames
- * (2 x 8294400 bytes < 16 MiB). */
+ * LTDC's 32-bit CFBAR. The LTDC node's fb-size (8 MiB) is what the driver
+ * uses: one 1080p XRGB8888 frame, 8294400 bytes. The second 8 MiB of the
+ * region stays unused. The conf's KERNEL_VM_SIZE ends the kernel's virtual
+ * window at this address, as the driver maps the buffer 1:1. */
 / {
 	chosen {
 		yakogl,ltdc-fb = &ltdc_fb;

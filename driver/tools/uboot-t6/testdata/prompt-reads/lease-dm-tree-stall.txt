@@ -14,14 +14,6 @@ Model: made up
 Hit any key to stop autoboot:  1 
 => version
 answer to version
-=> help
-answer to help
-=> printenv
-bootcmd=bootflow scan -lb
-ps1==> 
-x=a => b
-=> bdinfo
-answer to bdinfo
 => md.l 0xfd8d814c 1
 fd8d814c: 0000fff9                             ....
 => md.l 0xfd8d810c 1
@@ -60,6 +52,8 @@ feb5007c: 00000006                             ....
 fd7c03ac: 00000090 00010003 00000001           ............
 => md.l 0xfd7c0830 2
 fd7c0830: 00000000 00000000                    ........
+=> bdinfo
+answer to bdinfo
 => wdt list
 answer to wdt list
 => mmc list
@@ -74,6 +68,12 @@ answer to mmc part
 answer to ext4ls mmc 0:1 /
 => ext4ls mmc 0:1 /boot
 answer to ext4ls mmc 0:1 /boot
+=> help
+answer to help
+=> printenv
+bootcmd=bootflow scan -lb
+ps1==> 
+x=a => b
 => clk dump
 answer to clk dump
 => dm tree
