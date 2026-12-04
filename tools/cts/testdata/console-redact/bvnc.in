@@ -1,0 +1,6 @@
+pvr: GPU ID 36.53.104.796 firmware ready
+gl_test: BVNC 36.53.104.796 GPU recovery 0
+gl_test: bvnc 33.15.11.3 at boot
+rgx: gpu_id=4.40.2.51 core clock up
+GPU on host 192.0.2.7 answered
+peer 10.20.30.40

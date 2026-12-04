@@ -15,7 +15,9 @@ dotted quad (the CTS version, or the TEST-NET form left behind by the older reda
 tools/board.sh), so it matches the address alternative. The rewrite rules, in order:
   a) the dEQP version token  vulkan-cts-X.Y.Z.W-N-g<sha>  ->  vulkan-cts-<X.Y.Z-W>-N-g<sha>
      (the field is bracketed and its last dot becomes a '-': same information, no longer a quad)
-  b) any other dotted quad -> <addr>
+  b) any other dotted quad -> <addr>, except a BVNC GPU ID: a quad with an octet above 255, or one
+     right after 'BVNC', 'GPU ID', 'gpu_id' or 'pvr' (case-blind), is kept. Any real IPv4 address
+     (octets 0-255, not in that context) is still blanked; the word GPU alone is no context.
   c) a UART device path -> <uart>
   d) a home path -> <home>
   e) a MAC address (aa:bb:cc:dd:ee:ff or aa-bb-..) -> <mac>   (added for the AM62P's U-Boot ethaddr)
@@ -44,6 +46,10 @@ import sys
 
 # The acceptance grep's address alternative, kept identical on purpose.
 ADDR = re.compile(rb"\b([0-9]{1,3}\.){3}[0-9]{1,3}\b")
+# A PowerVR GPU ID is a four-part BVNC (a PVR GPU ID), also a dotted quad to the grep. Rule b) leaves
+# a quad alone when an octet is above 255 (never an address) or when the text right before it names
+# a BVNC: 'BVNC', 'GPU ID', 'gpu_id' or 'pvr', then up to three separator characters.
+BVNC_CTX = re.compile(rb"(?:bvnc|gpu[ _-]?id|pvr)[^0-9A-Za-z]{0,3}$", re.I)
 # The UART and home alternatives are written by concatenation so this file's own text stays
 # clean under the acceptance grep, the way the selftests build their samples.
 UART = re.compile(rb"/dev/(?:tty" + rb"|serial/)\S*")
@@ -109,6 +115,16 @@ def bracket(m):
     return b"vulkan-cts-<" + x + b"." + y + b"." + z + b"-" + w + b">-" + n + b"-g" + sha
 
 
+def addr(m):
+    """Rule b): <addr> for an IPv4 address, the quad itself for a BVNC GPU ID."""
+    if any(int(o) > 255 for o in m.group(0).split(b".")):
+        return m.group(0)
+    start = m.string.rfind(b"\n", 0, m.start()) + 1
+    if BVNC_CTX.search(m.string[start:m.start()]):
+        return m.group(0)
+    return b"<addr>"
+
+
 def step(data, name, rx, rep, tally):
     data, n = rx.subn(rep, data)
     if n:
@@ -120,7 +136,7 @@ def redact(data, tally=None, user=None):
     """Apply the rules in order; tally (if given) collects the per-rule replacement counts."""
     tally = {} if tally is None else tally
     data = step(data, VERSION_RULE, VERSION, bracket, tally)
-    data = step(data, ADDR_RULE, ADDR, b"<addr>", tally)
+    data = step(data, ADDR_RULE, ADDR, addr, tally)
     data = step(data, UART_RULE, UART, b"<uart>", tally)
     data = step(data, HOME_RULE, HOME, b"<home>", tally)
     data = step(data, MAC_RULE, MAC, b"<mac>", tally)
