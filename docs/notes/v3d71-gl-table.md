@@ -235,8 +235,16 @@ all of Mesa's jobs of `gl_writemask.clif` and `gl_fbods.clif`;
 `tests/v3d71_gl_table.rs` test is now
 `the_six_cases_in_the_boards_order_are_all_recorded`). The read-lost
 stencil string is still the refusal of a target that gets no kept buffer
-(every slot taken, or no memory; `tests/v3d71_table_draw.rs`). The rest of
-this section is the expectation before that change.
+(every slot taken, or no memory; `tests/v3d71_table_draw.rs`). A kept buffer
+is freed when the GL core says its object's contents are gone:
+`attachment_gone` is hooked on 7.1 (`src/v3d/table71.rs:2893` ->
+`v3d71_attachment_gone` `:2804` -> `rec::attachment_gone` `:1003`; it flushes
+and waits for the jobs that name the buffer, frees it once neither half's
+object lives, and frees the slot). All kept buffers are freed when the
+context is destroyed (`shutdown` `:827` -> `free_all` `:702-712`;
+`tests/v3d71_gl_zs_free.rs`). The limit that remains: at most `ZS_BUFS` (16,
+`:238`) buffers are held at once; a draw needing a 17th gets the read-lost
+refusal. The rest of this section is the expectation before that change.
 
 Expectation on the 7.1 host table: **4 of 6 pass (5, 58, 66, 102), 59 and 67
 refused by the 4.2 stencil name** ("the draw reads stencil an earlier job
