@@ -224,6 +224,16 @@ jobs:
         # build tools their entries name (setup-gate-host.sh: the packages
         # first, then deps-env.sh's builds).
         run: tools/setup-gate-host.sh --install-packages
+      # A machine whose image did not prepare the dependency layout (a cold
+      # one) built every entry from nothing in the step below for 28-63
+      # minutes and then failed (7 of 200 runs, plan #425). That is the
+      # image's fault, not the change's: this check names each entry the
+      # image should have prepared and is missing, in a second, and stops
+      # the job. It builds nothing; the entries the step below makes in
+      # about a minute at most are not counted (tools/env/gate-warm-check.sh).
+      - name: the machine is warm (its image prepared the dependency layout)
+        if: steps.seen.outputs.run == 'true'
+        run: tools/env/gate-warm-check.sh
       - name: the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
         # The Mali CSF firmware is one file pinned by sha256 in deps.toml

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Fixture of tools/env/gate_warm_check_selftest.sh: a deps.toml in the form of
+# tools/cts/deps.toml. warm/ is a layout where every entry the image prepares
+# is present.
+
+[[dep]]
+name = "ALPHA"
+path = "alpha"
+marker = "alpha/ready"
+
+[[dep]]
+name = "BETA"
+path = "beta/bin/beta"
+marker = "beta/bin/beta"
+
+[[dep]]
+name = "SHELL"
+command = "sh"
+
+[[dep]]
+name = "SCRATCH"
+path = "scratch"
+marker = "."
+
+# Made by the gate's environment step itself: not counted, absent from warm/.
+[[dep]]
+name = "MALI_CSFFW"
+path = "mali-csffw/mali_csffw.bin"
+marker = "mali-csffw/mali_csffw.bin"
+
+# A board's entry: not in the image's set, absent from warm/.
+[[dep]]
+name = "BOARD_ONLY"
+path = "board-only-missing"
+marker = "board-only-missing/ready"
+board = "*"
