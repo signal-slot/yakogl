@@ -147,7 +147,7 @@ early-Z is enabled (section 2.4).
 | `Z Clamp Mode` | **71 only**: `depth_clamp` (`E:402`) | none | bit 10 (`X:858`) | 0 (GL ES has no `GL_DEPTH_CLAMP`) |
 | `Direct3D Wireframe` / `Point-fill` | polygon mode (`E:374-393`) | bits 11, 20 | bits 11, 20 | 0 (GL ES has no polygon mode) |
 | `Depth-Test Function` | `depth_func` when the depth test is on, else `ALWAYS` (`E:350-361`) | 3 bits at 12 | 3 bits at 12 | the same |
-| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, `3f499a50`). **C: `depth_test && depth_write`** (`src/v3d/fill71.rs:1052`, used at `driver/src/v3d/v3d_job71.c:490`). The C job writes 1 for `GL_EQUAL` with the depth mask on, where Mesa writes 0. gl_depthfuncs' EQUAL draw has the mask on. No test compares the C job's `CFG_BITS` with that reference, so this is not pinned (section 3, item G1) |
+| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, `3f499a50`). C: `pk.cfg.z_updates_enable`, draw71's value (`src/v3d/fill71.rs:1052`, used at `driver/src/v3d/v3d_job71.c:490`), so the C job writes 0 under `GL_EQUAL` as Mesa does. Fixed at `a6719ad9b` (section 3, item G1); `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads, at the state level only (it does not compare the C job's output bytes) |
 | `Early Z enable`, `Early Z updates enable` | **42 only** (`E:346-348` and `E:353-356`: `job->ez_state`) | bits 16, 17 (`X:836-837`) | **gone** | not in `CfgBits`. At 7.1 early-Z is only the render list's `Early-Z disable` and direction (`X:1044`, also at 4.2 `X:1002`; Mesa `R:729-748` from `first_ez_state`) and the shader record's `Turn off early-z test` (`X:1268`, Mesa `D:574-575`). yakogl keeps early-Z off (`EarlyZ71`, `early_z` `src/v3d/draw71.rs:1281`) |
 | `Stencil enable` | `stencil[0].enabled` (`E:363-364`) | bit 18 | bit 18 | the same |
 | `Blend enable` | `blend_enables && !framebuffer_soft_blend && !use_software` (`E:339-341`) | bit 19 | bit 19 | RT 0's enable, or "any target" with independent blend (`src/v3d/fill71.rs:1071-1072`) |
@@ -263,16 +263,14 @@ Rust's `StatePackets71` (`src/v3d/draw71.rs:1294-1310`) holds `CLIP_WINDOW`,
 `TRANSFORM_FEEDBACK_SPECS` and `OCCLUSION_QUERY_COUNTER`. In order of
 weight, what differs from Mesa:
 
-* **G1 (closed). `Z updates enable` under `GL_EQUAL` in the C job.** fill71
-  handed `depth_writemask = depth_test && depth_write`
-  instead of draw71's `cfg.z_updates_enable`; it now takes the latter
-  (`tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads). Under `GL_EQUAL` the C job
-  writes 1 where Mesa and `draw71::translate` write 0. Writing a Z equal to
-  the stored Z changes no pixel, so the picture is the same. The packet bytes
-  differ from Mesa's, and Z updates under EQUAL would have to be revisited
-  before early-Z is enabled. The fix is one line in a 7.1 file: take
-  `pk.cfg.z_updates_enable` in fill71. It needs a test that compares the C
-  job's `CFG_BITS` with gl_depthfuncs (section 4).
+* **G1 (fixed at `a6719ad9b`). `Z updates enable` under `GL_EQUAL` in the C job.**
+  fill71 used to hand the C builder `depth_writemask = depth_test && depth_write`
+  instead of draw71's `cfg.z_updates_enable`, so the C job wrote 1 under
+  `GL_EQUAL` with the depth mask on where Mesa and `draw71::translate` write 0.
+  It now takes `pk.cfg.z_updates_enable` (`src/v3d/fill71.rs:1052`), as Mesa
+  does, and the C job's `Z updates enable` is the same as Mesa's.
+  `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads (a
+  state-level pin).
 * **G2. Mixed alpha MRT without independent blend.** Mesa writes two
   `BLEND_CFG` packets (`E:540-558`). yakogl rewrites the factors from the
   draw framebuffer's alpha bits (`dst_alpha_one`, `src/v3d/glue71.rs:441`, the
@@ -359,7 +357,7 @@ Next to it, tests/v3d71_job71_fixed.rs (`03d3a80e9`) compares the C builder's
 packets with the same dumps, and its `PINNED` value-difference list is empty:
 at every draw of those three shapes the C job's values are Mesa's.
 tests/v3d71_stencilops.rs compares `STENCIL_CFG` per draw. compose71d does
-not reach the C job's copies of the draw71 packets: G1 is in that hole.
+not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned at state level by tests/v3d71_job71_cfgbits.rs.
 
 Each follow-up item should touch one side: a reference item adds a dump and
 changes no code, and a composition item changes fill71 or the C builder and
@@ -368,7 +366,7 @@ adds the test that pins it against the dump. Each new pin is a new
 
 | test | what it pins | needs |
 |---|---|---|
-| `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It fails on G1 until fill71 takes `pk.cfg.z_updates_enable` | no new reference |
+| `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads, not the packet bytes the C job emits | no new reference |
 | `tests/v3d71_blend_dstalpha.rs` | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
 | `tests/v3d71_depthoffset.rs` | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
 | `tests/v3d71_blendcolor.rs` | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
@@ -381,7 +379,7 @@ adds the test that pins it against the dump. Each new pin is a new
   three in this group (`E:432-443`, `E:587-598`).
 * Whether early-Z is enabled at 7.1. That needs `ez_state` (`S:189-218`),
   `v3d_update_job_ez` (`D:918`) and the render list's direction (`R:729-748`),
-  plus G1 fixed first.
+  plus G1, which is fixed at `a6719ad9b`.
 * Whether the four Gallium driver files are vendored under `third_party/`
   (the owner's call, section 0).
 
@@ -397,7 +395,7 @@ What this note leaves unanswered:
   covers it.
 * What the 7.1 `Z updates enable` bit does under early-Z is not known; Mesa
   clears it under `GL_EQUAL` for the Z-update reason in `SD:90`, not for a
-  documented hardware one (G1).
+  documented hardware one (G1, fixed at `a6719ad9b`).
 * Whether Mesa's `E:540-558` two-`BLEND_CFG` case has the same pixels as
   yakogl's rewritten single packet for a mixed alpha MRT is not known (G2,
   R-a).
