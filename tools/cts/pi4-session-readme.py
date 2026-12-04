@@ -49,6 +49,7 @@ import glob
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -158,6 +159,8 @@ def cuts(sessdir, commit, tree, have, others, mustpass):
         return {}
     own = os.path.realpath(sessdir)
     dirs = [sessdir]
+    # '*-pi4-gles3-<sha8>-*' also matches <date>-reterminal-pi4-gles3-<sha8>-*:
+    # Pi 4 and reTerminal sessions of one commit are searched together.
     sib = os.path.join(os.path.dirname(own), "*-pi4-gles3-%s-*" % commit[:8])
     for d in sorted(glob.glob(sib)) + list(others):
         if os.path.isdir(d) and os.path.realpath(d) not in map(os.path.realpath, dirs):
@@ -183,7 +186,19 @@ def cuts(sessdir, commit, tree, have, others, mustpass):
     return out
 
 
-def build(sessdir, commit, tree, times, notes, others=(), mustpass=None, causes=()):
+RT_LINE = "Measured on the reTerminal (CM4), BCM2711 / V3D 4.2, not on the Raspberry Pi 4."
+
+
+def is_reterminal(sessdir, board=None):
+    """A session of the reTerminal: --board reterminal (or cm4), or a dir named
+    <date>-reterminal-pi4-gles3-<sha8>-..."""
+    if board in ("reterminal", "cm4"):
+        return True
+    return "-reterminal-pi4-gles3-" in os.path.basename(os.path.normpath(sessdir))
+
+
+def build(sessdir, commit, tree, times, notes, others=(), mustpass=None, causes=(),
+          board=None):
     labels = tree_labels(tree)
     if not labels:
         raise SystemExit("%s: no '# image <LABEL>:' lines" % tree)
@@ -210,6 +225,10 @@ def build(sessdir, commit, tree, times, notes, others=(), mustpass=None, causes=
         "Per-image files, relative to this directory: `<LABEL>.console.txt`, "
         "`<LABEL>.tally.txt`. Counts are the mustpass view of the tally's TOTAL "
         "line; '-' is unknown.",
+    ]
+    if is_reterminal(sessdir, board):
+        out.append(RT_LINE)
+    out += [
         "",
         "| row | image | Pass | Fail | NotSupported | other | run | GPU recoveries | hangs | verdict |",
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -353,6 +372,30 @@ def self_test():
         text = build(d1, sha, ctree, ctimes, [], [os.path.join(td, "elsewhere")], cmp)
         check("cut: --with DIR finds the remainder outside the siblings",
               "moved to K2" in text and "`../elsewhere/K2.tally.txt`" in text)
+    # reTerminal (CM4): the dir name or --board names the board; a cut is found
+    # across a Pi 4 and a reTerminal session of the same commit; Pi 4 text has
+    # no such line.
+    with tempfile.TemporaryDirectory() as td:
+        rt = os.path.join(td, "2026-12-reterminal-pi4-gles3-abababab-rows1-2")
+        p4 = os.path.join(td, "2026-12-pi4-gles3-abababab-rows3-3")
+        os.makedirs(rt)
+        os.makedirs(p4)
+        for f in ("K.tally.txt", "K.console.txt", "L1.tally.txt"):
+            shutil.copy(os.path.join(s1, f), rt)
+        shutil.copy(os.path.join(s2, "K2.tally.txt"), p4)
+        text = build(rt, sha, ctree, ctimes, [], (), cmp)
+        check("reterminal dir: README names the reTerminal (CM4)", RT_LINE in text)
+        check("reterminal dir: cut found in a Pi 4 sibling of the same commit",
+              "moved to K2" in text and "`../2026-12-pi4-gles3-abababab-rows3-3/K2.tally.txt`" in text)
+        check("reterminal dir: no private detail", PRIVATE.search(text) is None)
+        ptext = build(s1, sha, ctree, ctimes, [], (), cmp)
+        check("pi4 dir: no reTerminal line", "reTerminal" not in ptext)
+        check("--board reterminal on a pi4-named dir",
+              RT_LINE in build(s1, sha, ctree, ctimes, [], (), cmp, board="cm4"))
+        check("reterminal line only adds one line to the Pi 4 text",
+              text.replace(RT_LINE + "\n", "").count("\n") > 0
+              and build(s1, sha, ctree, ctimes, [], (), cmp, board="reterminal")
+              .replace(RT_LINE + "\n", "") == ptext)
     print("pi4-session-readme self-test: %d failed" % len(fails))
     return 1 if fails else 0
 
@@ -371,6 +414,9 @@ def main():
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles3-mustpass.txt"),
                     help="mustpass list the tree globs expand against (for cuts)")
     ap.add_argument("-o", "--output", help="README path (default SESSION_DIR/README.md; - = stdout)")
+    ap.add_argument("--board", choices=("pi4", "reterminal", "cm4"),
+                    help="board of the session (default: from the dir name; "
+                    "reterminal/cm4 name the reTerminal (CM4) in the README)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("dir", nargs="?")
     a = ap.parse_args()
@@ -382,7 +428,7 @@ def main():
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         ap.error("--commit needs a full 40-digit sha")
     text = build(a.dir, sha, a.tree, read_times(a.times), a.note, a.others, a.mustpass,
-                 read_causes(a.causes, tree_labels(a.tree)))
+                 read_causes(a.causes, tree_labels(a.tree)), board=a.board)
     if a.output == "-":
         sys.stdout.write(text)
     else:

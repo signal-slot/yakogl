@@ -28,6 +28,9 @@
 //!   `compiler/qpu_schedule.c:2973-2984` (`uniform_data = (successor
 //!   start_uniform - (branch_uniform + 1)) * 4`), `qpu/qpu_instr.h:420-432`
 //!   (`ub`, `bdu`).
+//!
+//! Run: `cargo test --no-default-features --features
+//! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_sim_branch`
 
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test"))]
 

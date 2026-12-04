@@ -679,8 +679,13 @@ impl<'a> Ops71<'a> {
     pub fn iter(&self) -> impl Iterator<Item = &fill71::Op<'a>> {
         self.items.iter().flatten()
     }
+}
 
-    pub fn into_iter(self) -> impl Iterator<Item = fill71::Op<'a>> {
+impl<'a> IntoIterator for Ops71<'a> {
+    type Item = fill71::Op<'a>;
+    type IntoIter = core::iter::Chain<core::option::IntoIter<fill71::Op<'a>>, core::option::IntoIter<fill71::Op<'a>>>;
+
+    fn into_iter(self) -> Self::IntoIter {
         let [a, b] = self.items;
         a.into_iter().chain(b)
     }
