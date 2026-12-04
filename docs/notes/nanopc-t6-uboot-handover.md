@@ -507,6 +507,22 @@ gates stay unmeasured. The board was left at U-Boot's prompt with
 `/boot/yakogl` staged and needed a person's power cycle; staging is undone
 with `stage.sh undo` once Armbian is back. uboot-s2e repeats the session.
 
+Board state after s1e (read over ssh only, nothing written to the board or its
+console; from commit 901d277b7, whose message and `record.txt` in the s1e log
+hold it): checked on 2026-12-01 20:15 UTC and again on 2026-12-02 10:40 UTC.
+The board answered both times and was back in Armbian (kernel 6.18.55,
+up 18 min, then 5 h 22 min). `/boot/yakogl` still held the four s1e images
+(t6_cold, t6_gpu, t6_fw, t6_submit, sha256 equal to the log's `SHA256SUMS`), so
+the staging was not undone and the session was not run again. The second check
+found no `t6-boot.fingerprint` of s1e on the task host that made it; the record
+does not say whether `T6_RECORD_DIR` was set there, and the first check says the
+fingerprint stayed on the s1e run's own task host. So `stage.sh undo` had no
+fingerprint to work from on that host, and the staging had to be cleared by a
+person (undo where the fingerprint is, or removing `/boot/yakogl` by hand).
+Also seen: `/boot/armbianEnv.txt` rewritten 2026-12-02 02:00 UTC, not by
+`stage.sh`, still with `verbosity=7`. No later check is recorded; this is the
+last known state, and uboot-s2e's first step checks it again.
+
 Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
 for the first time and behaved as documented: exit 6 (slot busy), the board
 read correctly as a NanoPC-T6 with `/dev/ttyS2` at 1500000. Nothing was
