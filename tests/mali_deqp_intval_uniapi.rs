@@ -10,8 +10,8 @@
 //! |---|---|---|---|
 //! | `bool_vs` | `value.assigned.by_value.render.basic.bool_vertex` | drm-shim | byte-equal (lower-intval-2) |
 //! | `bool_initial_vs` | `value.initial.render.basic.bool_vertex` | drm-shim | byte-equal (lower-intval-2) |
-//! | `mixm16odd` | `random.74` | pan_shc | vertex shader lowered (below); the pair is refused in the fragment shader |
-//! | `mixm16` | `random.8` | pan_shc | refused, vertex shader |
+//! | `mixm16odd` | `random.74` | drm-shim | vertex shader lowered (below); the pair is refused in the fragment shader |
+//! | `mixm16` | `random.8` | drm-shim | refused, vertex shader |
 //! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (`textureCube` in it) |
 //! | `texmixed` | `random.51` | drm-shim | refused, vertex shader (`textureCube` in it) |
 //!
@@ -19,17 +19,18 @@
 //! pinned ([`REFUSED`], `refusals_pinned`): the lowering that lifts one
 //! moves it in the same commit.
 //!
-//! `mixm16odd` and `mixm16` were made with `--instrument pan_shc`, whose
-//! SPIR-V path does not lower mediump to fp16 (`tools/mali/deqp_ref.sh`'s
-//! header): their words are fp32 programs, not what Mesa's GL path compiles
-//! for these mediump shaders, so this compiler cannot be byte-equal to them
-//! and be right. `mixm16odd`'s shaders are those of
+//! `mixm16odd` and `mixm16` were first made with `--instrument pan_shc`
+//! (fp32 programs, not what Mesa's GL path compiles for mediump shaders) and
+//! remade on the Mesa 26.2.1 drm-shim (`deqp_ref.sh --instrument shim
+//! --zero-uniforms`: struct members, so every uniform word is 0). Both are
+//! refused at the tip: `mixm16` in the vertex shader, `mixm16odd` in the
+//! fragment shader. `mixm16odd`'s shaders are those of
 //! `deqp_vsuniarr2_struct_nested`, drawn on drm-shim:
 //! `mixm16odd_vertex_matches_shim` compares the vertex shader against that
 //! reference's vertex regions (byte-equal since plan #377
 //! lower-intval-uniapi, nir.rs `vs_member16_measured`), and
-//! `mixm16odd_pan_shc_reference_is_fp32` holds the difference of the two
-//! references, so that remaking `mixm16odd` on drm-shim is noticed here.
+//! `mixm16odd_words_equal_shim_twin` pins that the remade words are the
+//! twin's.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval_uniapi
@@ -73,7 +74,7 @@ fn mixm16() {
 }
 
 /// Refused today in the fragment shader (see [`REFUSED`]); its reference
-/// is pan_shc's fp32 program (the module's header).
+/// is a drm-shim one (the module's header).
 #[test]
 #[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
 fn mixm16odd() {
@@ -120,19 +121,17 @@ fn words<'a>(json: &'a str, region: &str) -> &'a str {
     &w[..w.find(']').expect("the list's end")]
 }
 
-/// `mixm16odd`'s pan_shc reference is not the drm-shim reference of the
-/// same shaders: the position program is the same, the varying program is
-/// pan_shc's fp32 one (25 words of `FCMP.f32` against the drm-shim draw's
-/// 35 of `V2F32_TO_V2F16` and `FMAX.v2f16`). When this fails the reference
-/// was remade on drm-shim: compare it with `assert_matches` then.
+/// `mixm16odd`'s drm-shim reference has the words of its twin's, region by
+/// region (the position, varying and fragment programs). Drawn with
+/// `--zero-uniforms`, so the FAU words are not compared.
 #[test]
-fn mixm16odd_pan_shc_reference_is_fp32() {
+fn mixm16odd_words_equal_shim_twin() {
     let own = mali_ref::Reference::load("deqp_intval_uniapi_mixm16odd");
     let shim = mali_ref::Reference::load(SHIM_TWIN);
     assert_eq!((own.vs == shim.vs, own.fs == shim.fs), (true, true), "{SHIM_TWIN} has other shaders now");
-    assert_eq!(words(&own.json, "vs.position"), words(&shim.json, "vs.position"));
-    assert_ne!(words(&own.json, "vs.varying"), words(&shim.json, "vs.varying"));
-    assert_ne!(words(&own.json, "fs.fragment"), words(&shim.json, "fs.fragment"));
+    for region in ["vs.position", "vs.varying", "fs.fragment"] {
+        assert_eq!(words(&own.json, region), words(&shim.json, region), "{region}");
+    }
 }
 
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
