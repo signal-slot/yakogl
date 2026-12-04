@@ -30,7 +30,9 @@ unset CCFARM_DEPS_DIR
 fails=0
 checks=0
 # every scope a path below maps to; a row's `scope` line may name only these
-selectable=" all local licence "
+# (`slow` is not a scope a path maps to: it takes a tools row out of the set
+# every changed path reaches, see wanted() of tools/check.sh)
+selectable=" all local licence slow "
 want() {
   local path=$1 scope=$2 got
   checks=$((checks + 1))
@@ -309,17 +311,24 @@ docs_plan=$out
 expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, 0 gap\(s\).*skipped \(--changed HEAD, scopes: docs' "$out"
 # A docs change reaches the rows every change reaches and no other: the
 # shared rows (scope all), the licence audit and the redaction scan (scope
-# licence, any path).
-same "docs: only the shared rows" "cargo fmt --check
-sha256  third_party files are the upstream files (UPSTREAM)
-tools   licence audit (SPDX header or allowlist row for every tracked file)
-tools   redaction scan (self-test, then public classes over HEAD)" "$(rows 'plan|gap' "$out")"
+# licence, any path) and every tools row not marked `slow` (any path: such a
+# row may read the changed file as it is, and the map cannot know).
+same "docs: beyond the tools rows, only the shared rows" "cargo fmt --check
+sha256  third_party files are the upstream files (UPSTREAM)" "$(rows 'plan|gap' "$out" | grep -v '^tools ')"
+expect "docs: the licence audit" '^plan  tools   licence audit \(SPDX header or allowlist row for every tracked file\)$' "$out"
+expect "docs: the redaction scan" '^plan  tools   redaction scan \(self-test, then public classes over HEAD\)$' "$out"
+expect "docs: a tools row that is not slow (the es3-cts-failures.md check)" '^plan  tools   check-gles3-failures-doc-selftest.sh ' "$out"
+expect "docs: a tools row that is not slow (a tool's self-test)" '^plan  tools   tools/check_selftests_selftest.sh$' "$out"
+expect "docs: no slow tools row (this self-test)" '^skip  tools   check.sh --changed: the path-to-scope map and four plans$' "$out"
+expect "docs: no slow tools row (cts-selftest.sh)" '^skip  tools   cts-selftest.sh ' "$out"
+expect "docs: no slow tools row (the web site check)" '^skip  tools   tools/website_check_selftest.sh$' "$out"
 # docs/es2-cts-failures.md holds a block generated from the slices under
-# tools/cts/log/: its own edit reaches the row that compares the two, and no
-# other row beyond the shared ones.
+# tools/cts/log/: its own edit reaches the row that compares the two (a tools
+# row that is not slow, so every docs plan has it), and no other row beyond a
+# docs plan's.
 out=$(plan docs/es2-cts-failures.md)
-same "es2-cts-failures.md: the shared rows and its block check" "$(rows 'plan|gap' "$docs_plan")
-tools   es2-cts-failures.md's Mali block equals the tally of its slices" "$(rows 'plan|gap' "$out")"
+same "es2-cts-failures.md: the rows of a docs plan" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+expect "es2-cts-failures.md: its block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 for p in docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv; do
@@ -647,14 +656,17 @@ expect "tests: no table proof" '^skip  gen     precompiled table gpu-powervr:' "
 expect "tests: fmt and the licence audit run" '^plan  cargo fmt --check$' "$tests_plan"
 expect "tests: the licence audit" '^plan  tools   licence audit' "$tests_plan"
 # The rows a change confined to tests/ never plans: an image, a driver, cc, run
-# or check row, a check.sh or board tool. `+` after a kind, not a count of
-# spaces: a label pads its kind to eight columns (`tools   check.sh ...`), and
-# a pattern with one space too few matches no row at all.
-not_for_tests='^plan +((zephyr|cc|run|check) |tools +(tools/)?(check|board)|clippy +yakogl-)'
+# or check row, a slow tools row (the tools rows that are not slow run for any
+# path). `+` after a kind, not a count of spaces: a label pads its kind to
+# eight columns (`tools   check.sh ...`), and a pattern with one space too few
+# matches no row at all.
+not_for_tests='^plan +((zephyr|cc|run|check) |tools +(check\.sh --changed|cts-selftest\.sh|board\.sh dry-run)|clippy +yakogl-)'
 if printf '%s\n' "$tests_plan" | grep -qE "$not_for_tests"; then
-  echo "FAIL tests: an image, driver, cc, run, check or tool row is planned"; fails=$((fails + 1))
+  echo "FAIL tests: an image, driver, cc, run, check or slow tools row is planned"; fails=$((fails + 1))
 fi
 checks=$((checks + 1))
+expect "tests: the slow tools rows are skipped" '^skip  tools   check.sh --changed: the path-to-scope map and four plans$' "$tests_plan"
+expect "tests: a tools row that is not slow runs" '^plan  tools   check-gles3-failures-doc-selftest.sh ' "$tests_plan"
 # the tree-wide redaction scan runs whatever test file changed
 expect "tests: redaction_scan is a target of every narrowed run" 'targets .*redaction_scan' "$(plan tests/es3_srgb.rs)"
 # a shared module reaches the targets that use it, and a mix with src/ is every row
@@ -664,8 +676,8 @@ expect "tests: a tests/ and src/ mix is every row" 'scopes: all' "$mix_plan"
 # The control of the check above: in a plan of every row the pattern names a
 # row of each kind, so a tests-only plan that held one would be refused.
 refused=$(printf '%s\n' "$mix_plan" | grep -E "$not_for_tests")
-for kind in 'zephyr  ' 'cc      ' 'run     ' 'check   ' 'tools   check\.sh ' 'tools   board\.sh ' \
-  'tools   tools/check_' 'tools   tools/board_' 'clippy  yakogl-'; do
+for kind in 'zephyr  ' 'cc      ' 'run     ' 'check   ' 'tools   check\.sh --changed' 'tools   cts-selftest\.sh' \
+  'tools   board\.sh dry-run' 'clippy  yakogl-'; do
   expect "tests: the pattern refuses a '$kind' row" "^plan  $kind" "$refused"
 done
 # a fixture a tool outside tests/ reads is every row
