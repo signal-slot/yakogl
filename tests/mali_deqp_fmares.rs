@@ -31,21 +31,18 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fmares_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] =
+    &["k6_const_highp_mat4_vec4", "k6_dyn_highp_mat2_mat2", "k6_dyn_highp_mat3_mat3", "k6_mulassign_highp_mat4"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("k6_const_highp_mat4_vec4", TEXT_FMA),
     ("k6_const_lowp_mat4_vec4", TEXT_FMA),
     ("k6_const_mediump_mat2_vec2", TEXT_FMA),
-    ("k6_dyn_highp_mat2_mat2", TEXT_FMA),
-    ("k6_dyn_highp_mat3_mat3", TEXT_FMA),
     ("k6_dyn_lowp_mat2_vec2", TEXT_FMA),
     ("k6_dyn_mediump_mat4_vec4", TEXT_FMA),
-    ("k6_mulassign_highp_mat4", TEXT_FMA),
     ("k7_inv_highp_lowp", TEXT_FMA),
     ("k7_inv_lowp_lowp", TEXT_FMA),
     ("k7_inv_mediump_mediump", TEXT_FMA),
@@ -79,7 +76,6 @@ const WORDS: &[(&str, usize, usize)] = &[
 
 /// `const highp mat4 * attribute vec4` (K6a; Mesa: `FMA.f32` with the zero entries folded out).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_const_highp_mat4_vec4() {
     mali_ref::assert_matches("deqp_fmares_k6_const_highp_mat4_vec4");
 }
@@ -100,14 +96,12 @@ fn k6_const_mediump_mat2_vec2() {
 
 /// `attribute highp mat2 * uniform mat2` (K6c: attribute times uniform matrix; Mesa: `FMA.f32` x8).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_dyn_highp_mat2_mat2() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_highp_mat2_mat2");
 }
 
 /// `attribute highp mat3 * uniform mat3` (K6c; Mesa: 27 `FMA.f32`, 6 `FADD.f32`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_dyn_highp_mat3_mat3() {
     mali_ref::assert_matches("deqp_fmares_k6_dyn_highp_mat3_mat3");
 }
@@ -128,7 +122,6 @@ fn k6_dyn_mediump_mat4_vec4() {
 
 /// `res = a_mat4; res *= u_in1` of highp mat4 (K6c through a local; Mesa: 48 `FMA.f32`, 9 `FADD.f32`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn k6_mulassign_highp_mat4() {
     mali_ref::assert_matches("deqp_fmares_k6_mulassign_highp_mat4");
 }

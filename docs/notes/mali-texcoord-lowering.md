@@ -255,6 +255,59 @@ ten with the in-tree `deqp_ref.sh`, the five `uapi_*` with the same kind of scra
 both unit orders. Every `.vert`, `.frag` and `.expect.json` is byte-identical to the committed file.
 The `.nir.sha` files were not regenerated in that pass.
 
+## 6a. What landed (plan #387, item `mali-train-5c`)
+
+Train 4's commit 12 landed none of TC1-TC4, so train 5c starts at TC2. One commit per step; a step
+not listed here did not land.
+
+- **TC2** (landed). `cube_dir_measured` takes a direction of three constants (Mesa's operands: inline
+  or a pushed FAU word), at the implicit level only (the bias arm passes `implicit = false`: no reference
+  draws it there; a real uniform's lane among them has no reference either). Byte-equal: `deqp_fmaloc_tc_cube_const`, `deqp_texcoord_rnd_swizzle_const`,
+  `deqp_texcoord_rnd_add_const` (its `vs.varying` difference of section 2 is gone at this tip) and the
+  hand-written `fstex_cubeno_texcoord_allconst`, which keeps its file name and is byte-compared by
+  `cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference`
+  (`src/shaderc/online/mali/tests.rs`); the three users of it as "a refused program" read
+  `fstex_cubeno_texcoord_rawtenth` now. The five `uapi_*` references moved to TC2b's texts, as section
+  2 forecast: `uapi_struct_cube`, `_struct_cube_both`, `_struct_in_array` to the `gl_FragColor` lane,
+  `uapi_array_in_struct`, `_unused_cube_elem` to `TexArrayElement`.
+- **TC1** (landed). `cube_face` (`nir_fs.rs`) names dEQP's face directions: one constant lane fp16 holds
+  exactly and two sums `lane * k + j` of two lanes of one varying, each as it is or negated.
+  `cube_dir_measured` takes them and `select` builds `CubeDir::Face`: the two sums are one pair in the
+  direction's order (`.h10` for `(c, y, x)`); both or neither negated read the pair's halves, one
+  negated is the negation of its half alone (`Leaf::Part` under a one-lane `Fneg`). The cube rows and
+  the scheduler are unchanged. Byte-equal: `deqp_fmaloc_tc_cube_face` and `fstex_cubeface0..5` (face 5
+  was `ColourForm`; unit test `deqp_cube_faces_are_byte_equal_to_mesa_26_2_1`). Sums of another form
+  beside a constant lane stay refused: no reference.
+- **TC4** (landed in part). `cube_difference` (`nir_fs.rs`): the direction `a - b` of two `vec3`
+  varyings, the shader's only two, at the implicit level. `vectorise` pairs x and y and `lane_tree`
+  gives z; the only thing that refused it was the production gate: the re-paired lanes under the
+  negation (`Mk` at `NegSrc`) are admitted for this direction alone, not in `ADMITTED`. Byte-equal:
+  `deqp_fmaloc_tc_cube_rnd_sub`. **Left out:** `deqp_texcoord_rnd_int_lane` (`vec3(d, c, int(b))`,
+  still refused with this text). Its three lanes are fp32 values (`S32_TO_F32` of an int uniform, a raw
+  varying word, `FROUND.f32.rtz` of a raw varying word) and Mesa's `S32_TO_F32` stands before the
+  varying load; `CubeDir::Raw` takes only load words and constants and builds its lanes at the
+  look-up, after the loads. It needs fp32 direction lanes that are rows of their own with their own
+  place in `select`'s events. The other F3 cases (sums of other widths, `gl_FragColor` lanes) are not
+  the measured shape and stay refused too.
+- **TC3** (landed in part). `varying_coord_sum` (`nir_fs.rs`), beside `varying_coord_tree` in `select`'s
+  lone computed 2D coordinate: over a varying whose load nothing else reads, a constant pair minus a
+  whole `vec2` varying, that pair times 2.0 (rewritten `fadd(a, a)` at the coordinate: `late_rules`
+  goes over the colour's roots only), and a float varying's lane and a constant as a word plus a
+  constant pair (the word first in a sum, `Mk` at `AddA`, admitted for this coordinate alone).
+  Byte-equal: `deqp_texcoord_rnd_2d_const_sub`, `_rnd_2d_splat_mul`, `_rnd_2d_vec_sub`. **Left out**,
+  both still refused with this text:
+  - `deqp_texcoord_disc_texture`: the colour reads the coordinate's load. With the check bypassed the
+    words are Mesa's but one is out of place: the colour's `FADD.f32 r1.h0, r2^, 0x0.neg` (lane z
+    narrowed) stands at the store here and right after the pair's conversion in Mesa. That is the
+    conversion order of the varying-load steps (train 5e, `conversion_order`), not the coordinate.
+  - `deqp_fmaloc_tc_2d_scalar` (`vec2(true, b)`): Mesa keeps both lanes fp32 (`MOV.i32 r2,
+    0x3F800000`, `MOV.i32 r3, r0^` of the raw load word). `vectorise` makes it a `Leaf::Mk` word,
+    and bypassing the check ends in `Defect(IrIndex)`. It needs a raw fp32 form of the 2D computed
+    coordinate (a constant and a load's word, as `CubeDir::Raw` is for a cube), which no step designs.
+
+After this train the references still refused with the text are `rnd_int_lane` (TC4), `disc_texture`
+and `tc_2d_scalar` (TC3) and the three `rnd_bias_*` (TC5, not in this train).
+
 ## 7. Not in this note
 
 - The `TexKind`, `TexArrayElement` and `gl_FragColor`-lane texts that TC2b, TC4 and TC5 lead

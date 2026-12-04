@@ -62,8 +62,6 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     /* reordered gl_FragColor lanes: nir_fs.rs:11390 `vectorise` */
     // `-v_in0.yzwx`
     ("rl_minus_vec4", "shaders.operator.unary_operator.minus.mediump_vec4_fragment", COLOUR_FORM),
-    // `res[0][0], res[1][0]` of a mat2 varying: lanes 0 and 2 of one load
-    ("rl_mat2_sub", "shaders.matrix.sub.dynamic_mediump_mat2_mat2_fragment", COLOUR_FORM),
 ];
 
 /// References whose pair compiles and matches Mesa's words byte for byte
@@ -84,6 +82,10 @@ const MATCHED: &[&str] = &[
     "rl_add_vec4",
     // two float varyings of one packed load, (b, a) (the same step)
     "rl_swizzle",
+    // `res[0][0], res[1][0]` of a mat2 varying's difference: a lane of each
+    // column's sum (plan #387 mali-train-5d, step FC-R4a: nir_fs.rs
+    // `column_lanes`)
+    "rl_mat2_sub",
 ];
 
 fn name(short: &str) -> String {

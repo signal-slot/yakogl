@@ -3317,6 +3317,7 @@ mod gl {
     /// themselves are Mesa's, `case_55s_draw_into_two_targets_is_mesa_s_frame`).
     #[test]
     fn case_55s_draw_writes_both_attachments() {
+        use crate::gl::framebuffer::glDrawBuffers;
         use crate::gl::program::{glGetUniformLocation, glUniform4f};
         use crate::gl::state::glFinish;
         use crate::mali::genxml::v10::{DcdFlags1, FramebufferParameters};
@@ -3346,6 +3347,8 @@ mod gl {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[0], 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex[1], 0);
+            /* as case 55 does: a new object draws to attachment 0 alone */
+            glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr());
             assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
             glUseProgram(p);
             glEnableVertexAttribArray(0);

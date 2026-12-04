@@ -4,20 +4,19 @@
 //! pin-lod, issue #1261; the dEQP-GLES3 `texture.mipmap` min_lod / max_lod
 //! cases of T07).
 //!
-//! `sampler()` in src/v3d/texture.rs always hands the packer
-//! `min_lod -1000.0` and `max_lod 1000.0`, whatever the texture's
-//! GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD say. The packer
-//! (`v3d_tex_pack_sampler`, driver/src/v3d/v3d_tex.c, Mesa's
-//! `v3d_upload_sampler_state_variant`) clamps those to [0, 15] and stores
-//! them as u4.8 in the record's first word: "Min Level-of-Detail" bits 8..19
-//! and "Max Level-of-Detail" bits 20..31 (v3d_packet.xml SAMPLER_STATE, start
-//! 8 and 20, size 12), so today's record always holds min 0.0 (0x000) and
-//! max 15.0 (0xF00).
+//! `sampler()` in src/v3d/texture.rs hands the packer the binding's
+//! GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD (`GlesTextureBind::lod_range`;
+//! plan #428 item fix-tex-mipmap, until which it always handed -1000 and
+//! 1000). The packer (`v3d_tex_pack_sampler`, driver/src/v3d/v3d_tex.c,
+//! Mesa's `v3d_upload_sampler_state_variant`) clamps those to [0, 15] and
+//! stores them as u4.8 in the record's first word: "Min Level-of-Detail"
+//! bits 8..19 and "Max Level-of-Detail" bits 20..31 (v3d_packet.xml
+//! SAMPLER_STATE, start 8 and 20, size 12).
 //!
-//! The control test asserts that for the default LODs. The
-//! `..._flip_when_lod_is_applied` test asserts today's record with MIN_LOD
-//! 1.0 and MAX_LOD 2.0 (the same one); its doc comment gives the value after
-//! the fix, which the commit that applies the LODs flips it to.
+//! The control test asserts min 0.0 (0x000) and max 15.0 (0xF00) for the
+//! default LODs; the other asserts (0x100, 0x200) for MIN_LOD 1.0 and
+//! MAX_LOD 2.0 (it was a `_flip_when_lod_is_applied` pin of the default
+//! record).
 //!
 //! The texture is a 16x16 `GL_RGBA8` with the whole mip chain given level by
 //! level, NEAREST_MIPMAP_LINEAR (so `mip_none` does not collapse the range).
@@ -583,16 +582,15 @@ fn the_default_lods_give_the_clamped_default_range() {
     assert_eq!(lod_fields(None), DEFAULT_FIELDS);
 }
 
-/// Pins today's behaviour: with GL_TEXTURE_MIN_LOD 1.0 and
-/// GL_TEXTURE_MAX_LOD 2.0 the sampler record is still the default one,
-/// min 0.0 and max 15.0 (`sampler()` hardcodes -1000/1000). Mesa's
-/// `v3d_upload_sampler_state_variant` (v3dx_state.c) packs the texture's
-/// clamped LODs: min_lod = clamp(1.0, 0, 15), max_lod = clamp(max(2.0, min), 0,
-/// 15), so the record's u4.8 fields are (1 * 256, 2 * 256) = (0x100, 0x200).
-/// Flip the assert to (256, 512) when the LODs are applied (T07's
-/// texture.mipmap min_lod / max_lod cases).
+/// With GL_TEXTURE_MIN_LOD 1.0 and GL_TEXTURE_MAX_LOD 2.0 the record
+/// carries them, as Mesa's `v3d_upload_sampler_state_variant`
+/// (v3dx_state.c) packs the texture's clamped LODs: min_lod = clamp(1.0, 0,
+/// 15), max_lod = clamp(max(2.0, min), 0, 15), so the u4.8 fields are
+/// (1 * 256, 2 * 256) = (0x100, 0x200) (T07's texture.mipmap min_lod /
+/// max_lod cases). Until plan #428 item fix-tex-mipmap they were the
+/// default record's (0, 0xF00).
 #[test]
-fn min_lod_1_and_max_lod_2_still_give_the_default_range_flip_when_lod_is_applied() {
+fn min_lod_1_and_max_lod_2_give_their_range() {
     let _g = rig();
-    assert_eq!(lod_fields(Some((1.0, 2.0))), DEFAULT_FIELDS);
+    assert_eq!(lod_fields(Some((1.0, 2.0))), (256, 512));
 }

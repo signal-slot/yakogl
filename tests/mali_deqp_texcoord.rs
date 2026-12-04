@@ -30,7 +30,18 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_texcoord_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* TC-TC2 (plan #387 mali-train-5c): a cube direction of three
+     * constants at the implicit level, the cube rows on those words
+     * (nir_fs.rs `cube_dir_measured`) */
+    "rnd_add_const",
+    "rnd_swizzle_const",
+    /* TC-TC3 (plan #387 mali-train-5c): a 2D coordinate that is a sum over
+     * a varying nothing else reads (nir_fs.rs `varying_coord_sum`) */
+    "rnd_2d_const_sub",
+    "rnd_2d_splat_mul",
+    "rnd_2d_vec_sub",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -38,21 +49,24 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("disc_texture", TEXT_TC),
-    ("rnd_2d_const_sub", TEXT_TC),
-    ("rnd_2d_splat_mul", TEXT_TC),
-    ("rnd_2d_vec_sub", TEXT_TC),
-    ("rnd_add_const", TEXT_TC),
     ("rnd_bias_const", TEXT_TC),
     ("rnd_bias_ivec", TEXT_TC),
     ("rnd_bias_mul", TEXT_TC),
     ("rnd_int_lane", TEXT_TC),
-    ("rnd_swizzle_const", TEXT_TC),
-    ("uapi_array_in_struct", TEXT_TC),
-    ("uapi_struct_cube", TEXT_TC),
-    ("uapi_struct_cube_both", TEXT_TC),
-    ("uapi_struct_in_array", TEXT_TC),
-    ("uapi_unused_cube_elem", TEXT_TC),
+    ("uapi_array_in_struct", TEXT_ARRAY_ELEMENT),
+    ("uapi_struct_cube", TEXT_FRAGCOLOR),
+    ("uapi_struct_cube_both", TEXT_FRAGCOLOR),
+    ("uapi_struct_in_array", TEXT_FRAGCOLOR),
+    ("uapi_unused_cube_elem", TEXT_ARRAY_ELEMENT),
 ];
+
+/// The five `uapi_*` references past the coordinate since TC-TC2 (the
+/// note's TC2b, other families' texts): the compare harness over two or
+/// more look-ups, and a cube array element other than the first.
+const TEXT_FRAGCOLOR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const TEXT_ARRAY_ELEMENT: &str =
+    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
 
 const TEXT_TC: &str =
     "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
@@ -86,28 +100,24 @@ fn disc_texture() {
 
 /// `texture2D(a, vec2(false, true) - b)`, `b` a mediump vec2 varying: one `FADD.v2f16` of the constant pair minus the converted pair (`shaders.random.texture.fragment.43`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_const_sub() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_const_sub");
 }
 
 /// `texture2D(k, vec2(g, g) * l)` with `g` the constant 2: Mesa's `FADD.v2f16 r0, r0^, r0^` of the converted pair (`shaders.random.texture.fragment.85`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_splat_mul() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_splat_mul");
 }
 
 /// `texture2D(a, vec2(d, c) - vec2(false, b))`: a scalar varying and a constant int lane paired by `MKVEC.v2i16` with a pushed fp16 word, then `FADD_IMM.v2f16` (`shaders.random.texture.fragment.11`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_2d_vec_sub() {
     mali_ref::assert_matches("deqp_texcoord_rnd_2d_vec_sub");
 }
 
 /// `textureCube(a, b + vec3(4.75, 0, 1.5))` whose direction folds to constants and one uniform lane: `CUBEFACE1` of an `IADD_IMM` constant, `-1.0` and `u2.w0` (`shaders.random.texture.fragment.134`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_add_const() {
     mali_ref::assert_matches("deqp_texcoord_rnd_add_const");
 }
@@ -142,7 +152,6 @@ fn rnd_int_lane() {
 
 /// `textureCube(a, vec4(e, d, c, b).arg)` of constants and int globals: the direction is constant words and one pushed word (`shaders.random.texture.fragment.22`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd_swizzle_const() {
     mali_ref::assert_matches("deqp_texcoord_rnd_swizzle_const");
 }

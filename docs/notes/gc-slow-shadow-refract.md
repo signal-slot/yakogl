@@ -411,40 +411,67 @@ Written at `a54d9357`. Every figure is a host count or cited from a note;
 ### What landed
 
 - `9cdeff6d` (W1-W5: `src/vivante/tiled_rt.rs`, `early_z.rs`) behind the knob
-  `gc_tiled_rt`, default off (`src/vivante/backend.rs:455`); `342c286a` and
-  `ad0e070e` after it (see `gc-slow-terrain.md`, same section).
-- `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene.
-- Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:742-777`
+  `gc_tiled_rt`, default off (`gc_debug_tiled_rt`, `src/vivante/backend.rs:483`);
+  `342c286a` and `ad0e070e` after it (see `gc-slow-terrain.md`, same
+  section). Since then: W12a's no-colour arm (`backend::depth_only_tiled`,
+  `44d81e41f`; test `36d69654f`), and the knobs `gc_tiled_sample` (W10),
+  `gc_chain_open_kick` (C5) and `gc_tiled_chain` (W11), all default off.
+  Their host counts are in the section "gc_tiled_chain on the host" below
+  and in `gc-slow-host-counts.md`, "Knob combinations".
+- `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene (header
+  table); `tests/gc_scene_kicks_chain.rs` adds the chain columns.
+- Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:1230-1260`
   (`resolve_row`, `as_chunks::<4>` with `from_ne_bytes`). The 350 to 1000 ms
   of cause 1 above was estimated for the byte loads before them; the host
   cannot say what remains. That is the first X2 number to read.
 
 ### The measured cause, as the host gives it
 
-- **The knob takes refract's passes and shadow's colour passes not at all; shadow's
-  depth-only pass takes W12a's no-colour arm.** `tiled_rt_spec`
-  (`src/vivante/backend.rs:736-750`) and `tiled_rt.rs:140-147` accept a
-  4-byte colour target with the depth test on; refract's passes (1600x1200)
-  render with a depth **texture**, which `ds_cache::pe_private`
-  (`src/vivante/ds_cache.rs:263-270`) refuses. Shadow's depth-only pass has no
-  colour target and gets a super-tiled depth surface with early depth
-  (`backend::depth_only_tiled`, commit `44d81e41f`): 1 draw with early depth and
-  no RS copy, pinned by `tests/gc_scene_kicks_tiled.rs` (header and the
-  depth-only test, commit `36d69654f`).
-- **Counts, a frame, knob off and on, identical** (`:26-42`, `Lag`): shadow
-  2 kicks, 1 wait outside the swap, 1 CPU depth resolve, RS other 3, 3 draws;
-  refract 3 kicks, 1 wait, 1 resolve, RS other 4, 12 draws; RS tile-in, copy
-  back and early-depth draws 0 in both. The ceilings are 3 and 4 kicks
-  (`:80-87`).
+- **With the knob on, refract's passes are not taken; shadow's depth-only
+  pass is.** Earlier text of this section said the knob took neither
+  scene's passes; that held until W12a's no-colour arm (`44d81e41f`) and is
+  stated as the header of `tests/gc_scene_kicks_tiled.rs` states it now.
+  `tiled_rt_spec` (`src/vivante/backend.rs:993-1011`) and
+  `tiled_rt::spec_of` (`src/vivante/tiled_rt.rs:156`) accept a 4-byte colour
+  target with the depth test on; refract's 1600x1200 pass has a colour
+  target and a depth **texture**, which `ds_cache::pe_private`
+  (`src/vivante/ds_cache.rs:273-280`) refuses, and it is not a depth-only
+  pass, so its stream is the knob-off one in count. Shadow's depth pass has
+  no colour target, so it is not a colour shadow at all; it is the no-colour
+  arm (`backend::depth_only_tiled`, `backend.rs:1020`): a 32-bit TILED
+  depth-only surface, super-tiled under SINGLE_BUFFER(2), with early depth.
+  It is pinned as 1 draw with a tiled shadow and 1 with early depth, with no
+  RS tile-in or copy back (`shadow_depth_only_pass_takes_the_tiled_arm`
+  and `shadow_with_gc_tiled_rt_on_beside_off`,
+  `tests/gc_scene_kicks_tiled.rs`; the window's two draws stay linear).
+  The depth texture is then sampled from the surface in place (dtpu mode 4,
+  `depth_sample::tiled_view_binding`). The RS resolve of the tiled colour
+  targets the first version of this bullet had in mind belongs to terrain
+  only (2 tile-in and 2 copy backs there).
+- **Counts, a frame, `Lag`, knob off and on, the same in kicks and RS jobs**
+  (`tests/gc_scene_kicks_tiled.rs` header table, `:35-48`): shadow 2 kicks,
+  RS other 3, 3 draws, RS tile-in and copy back 0; refract 3 kicks, RS other
+  4, 12 draws. What moves is shadow's draws with a tiled shadow and with early
+  depth, 0 to 1 each; refract 0 to 0. The ceilings are 3 and 4 kicks
+  (`OFF_SHADOW_LAG` and `OFF_REFRACT_LAG`, `:100-107`). The older counts of this section
+  (1 wait and 1 CPU depth resolve in each scene) are mode 0's; under the
+  depth-sample product default (dtpu mode 4) the pins are 0 CPU depth
+  resolves (shadow: 0 waits outside the swap, 1 in it; refract: 2 outside, 1
+  in it), the same knob off and on. The chain, C5 and `gc_tiled_sample` change
+  neither scene's shadow counts and only C5 moves refract (3 kicks to 2);
+  see "gc_tiled_chain on the host" below, not repeated here.
 - **What dominates stays:** the CPU depth resolve of a 1600x1200 depth
-  texture (cause 1, above; 1.92 M texels), and the GPU work of 10 to 25 ms
-  (shadow) and 15 to 40 ms (refract), neither moved by W4/W5. The lever is
-  depth-sample-gc (`gc-depth-sample-wire.md`; `gc-depth-sample.md`).
+  texture where the dtpu default is off (cause 1, above; 1.92 M texels), and
+  the GPU work of 10 to 25 ms (shadow) and 15 to 40 ms (refract), which
+  neither W4/W5 nor the no-colour arm moved on the board (session A section
+  below). The lever is depth-sample-gc (`gc-depth-sample-wire.md`;
+  `gc-depth-sample.md`).
 
 ### Predicted gain
 
-`gc-slow-host-counts.md:541-601`: **0 ms** for both. Even if early depth took
-the depth pass, the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
+`gc-slow-host-counts.md`, "Shadow" and "Refract" under "Predicted effect of
+gc_tiled_rt": **0 ms** for both. Early depth does take shadow's depth pass
+with the knob on; the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
 (refract). Reading rule: a difference within the spread of repeated runs is
 the prediction; a slowdown of 0.2 to 1 ms (800x600) or 1 to 4 ms (1600x1200)
 a job would be a tiled shadow the host does not show.
@@ -546,11 +573,11 @@ today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
 | scene | when | origin/main commit | image sha256 | records/x2/ directory | page 0 v0 | page 4 v3 KiB (CPU mip and tiled copy; not the resolve) | page 0 v2 (gl; shows the resolve) | page 0 v5 | page 1 v4 | ms a frame |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|
 | shadow | before | `02c5c9af` | `2247c47eedb058d23f7a6fd3570af75134487835c6597d50d5d6238d64589c15` | `records/x2/20261127-0538-gm-before-shadow-02c5c9af/` | — | — | — | — | — | no figure: the jump was refused |
-| shadow | after | — | — | records/x2/— | — | — | — | — | — | — |
-| refract | before | `02c5c9af` | `8feb2585a44db698171221bdaedee6d1726433952eeae393bbb3d35e2ebfd1fb` | none (dry run only) | — | — | — | — | — | no figure: not reached |
-| refract | after | — | — | records/x2/— | — | — | — | — | — | — |
-| terrain (control) | before | `02c5c9af` | `b2057bb8cb2d09b65d5164a3e3b6731c23e6eadf35f261ce561154a2fdb24658` | none (dry run only) | — | — | — | — | — | no figure: not reached |
-| terrain (control) | after | — | — | records/x2/— | — | — | — | — | — | — |
+| shadow | after (page 4 only) | `be85dabb` | `fcd5a6f3…` (sha256 prefix) | `records/x2/20261130-1159-gm-shadow-p4-fcd5a6f3/` (Armadillo-X2) | page 0 record pending (gm-x2-shadow-p0f, then slow-after-shadow-p0) | 0 KiB (v0..v3 = 0/0/0/0) | — | — | — | page 0 record pending (gm-x2-shadow-p0f); console figure 33.329 ms elsewhere in this note |
+| refract | before | `02c5c9af` | `8feb2585a44db698171221bdaedee6d1726433952eeae393bbb3d35e2ebfd1fb` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
+| refract | after (mode 4) | `0b7f92af` (page 0), `02e515b1` (page 4) | `b6a25bc9…709d43` (page 4 image) | page 4 `records/x2/20261129-0925-gm-refract-p4-02e515b1/` (Armadillo-X2); page 0 records/x2/ name pending (gm-x2-refract-p0c's handoff, not named in this note) | console figure 46.083 ms a frame (217 frames, 21.7 FPS) | 0 KiB | — | — | — | 46.083 (console figure) |
+| terrain (control) | before | `02c5c9af` | `b2057bb8cb2d09b65d5164a3e3b6731c23e6eadf35f261ce561154a2fdb24658` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
+| terrain (control) | after (mode 4) | `bd489c01` | image sha256 not recorded in this note | `records/x2/20261128-1816-gm-terrain-p0-bd489c01/` (Armadillo-X2) | 61 frames, 163.934 ms a frame (console figure) | 0 KiB at `bd489c01` (console figure) | — | — | — | 163.934 (console figure) |
 
 Stop, 2026-11-27 (item gm-before-x2, measured on the Armadillo-X2 in place
 of the Verdin iMX8MP): shadow's one run (`shadow/20261127-0540-shadow-nosel-2247c47e/`
@@ -582,7 +609,7 @@ code 3 of `gc-depth-sample-wire.md`).
 | scene | before ms a frame | after ms a frame | page 4 v3 before, KiB a frame | page 4 v3 after, KiB a frame | origin/main commit | record directory under `records/x2/` |
 |---|---:|---:|---:|---:|---|---|
 | shadow | about 500 (the 2 FPS i.MX8MP record `a917d123`, this note's first section; no X2 before figure was ever measured) | 33.329 ms (31 FPS; console figure, session A below, `7183f671`; page 0 v0 of the `bd489c01` image `9be06df115d785f343d68ec466d0beec376d8d63ef7c2bc0d72ee05ca8aa69de` is in the slow-after-table block, if that has landed) | never measured (the `02c5c9af` run was refused) | **0 KiB** (page 4 words v0..v3 = 0/0/0/0; console figure) | before `02c5c9af` (not run); after page 4 `be85dabb`, image sha256 `fcd5a6f3b14592d2c256f4562d54e60879fd3abd4f1ab03b70133a28568a3e4a` | before `20261127-0538-gm-before-shadow-02c5c9af/` (no figures); after `20261130-1159-gm-shadow-p4-fcd5a6f3/` |
-| refract | 117.69 ms (X2, `dfabc888`; the earlier i.MX8MP record `a917d123` read about 500 ms) | **46.083 ms** (217 frames, 21.7 FPS, glmark2 FrameTime 46.692 ms; page 0, console figure) | never measured | **0 KiB** (v0 = 100, v1 = 0, v2 = 0, v3 = 0; console figure) | before `dfabc888`; after page 0 `0b7f92af`, page 4 `02e515b1` (image `b6a25bc9…709d43`) | after page 4 `20261129-0925-gm-refract-p4-02e515b1/`; page 0 record as named in the gm-x2-refract-p0c session; before record not named here |
+| refract | 117.69 ms (X2, `dfabc888`; the earlier i.MX8MP record `a917d123` read about 500 ms) | **46.083 ms** (217 frames, 21.7 FPS, glmark2 FrameTime 46.692 ms; page 0, console figure) | never measured | **0 KiB** (v0 = 100, v1 = 0, v2 = 0, v3 = 0; console figure) | before `dfabc888`; after page 0 `0b7f92af`, page 4 `02e515b1` (image `b6a25bc9…709d43`) | after page 4 `20261129-0925-gm-refract-p4-02e515b1/`; page 0 records/x2/ name pending (gm-x2-refract-p0c handoff); before: no records/x2/ directory for `dfabc888` named in this note (pending, none supplied) |
 | terrain (control) | no X2 before figure at this commit set: the console-only figure at `72972ba4` was 246.797 ms (41 frames), an older commit, so not a clean before; the 4 FPS reading (250 to 333 ms) is the i.MX8MP's | **163.934 ms** (61 frames; console frame 164.539 ms, 7 FPS; page 0 v0, console figure, `not_back` verdict) | never measured | **0 KiB**, v1 = 0 (console figure) | after `bd489c01` | after page 0 `20261128-1816-gm-terrain-p0-bd489c01/` |
 
 Every figure in this table was **measured on the Armadillo-X2 in place of the
@@ -687,3 +714,45 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
   (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
 - **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
   run: session A is not green, and the figures are not judged.
+
+## gc_tiled_chain on the host (W11, `8ba73f258`)
+
+`gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
+landed in `8ba73f258`. Its host counts are pinned in
+`tests/gc_scene_kicks_chain.rs`. Both of that file's columns, "chain off" and
+"chain on", already have `gc_tiled_rt` and `gc_tiled_sample` on
+(`tests/gc_scene_kicks_chain.rs:5-8`, `:30-35`), so its "chain off" column is
+not `gc_tiled_rt`'s off column. `Lag` counts, `Done` in brackets (kicks,
+waits outside the swap, waits in the swap):
+
+| scene | chain off and on, C5 off | chain off and on, C5 on | RS tile-in / copy back / other, draws, tiled shadow, early depth |
+|---|---|---|---|
+| shadow | 2, 0, 1 (`Done` 2, 0, 0) | the same | 0 / 0 / 3, 3, 1, 1 |
+| refract | 3, 2, 1 (`Done` 3, 0, 0) | 2, 0, 1 (`Done` 2, 0, 0) | 0 / 0 / 4, 12, 0, 0 |
+
+Lines: shadow `tests/gc_scene_kicks_chain.rs:102-104` (counts) and `:109-112` (the
+four columns); refract `:120-122` (counts) and `:127-130` (the four
+columns), C5 off at `:127` and `:129`, C5 on at `:128` and `:130`.
+
+Beside them, `tests/gc_scene_kicks_tiled.rs` pins `gc_tiled_rt` off and on:
+shadow off 2 kicks, 0 waits, 1 swap wait, stream 0 / 0 / 3, 3 draws, 0 tiled,
+0 early depth (`:273`); on the same with 1 tiled-shadow draw and 1 early-depth
+draw (`:274`); with `gc_tiled_sample` on the same as on (`:275`). Refract off,
+on and on with sample: 3 kicks, 2 waits outside the swap, 1 in it, stream
+0 / 0 / 4, 12 draws, 0 tiled, 0 early depth (`:297-299`). So the chain
+columns equal the `gc_tiled_rt`-on pins (shadow `:274`, refract `:298`)
+count for count; only C5 moves refract (to 2 kicks and no wait outside the
+swap, `tests/gc_scene_kicks_tiled.rs:300`).
+
+What the knob changes, in the test headers' words:
+
+- **shadow:** "the chain changes nothing (no chain of a shadowed texture); the
+  depth-only pass is tiled with early depth in every column"
+  (`tests/gc_scene_kicks_chain.rs:98-99`).
+- **refract:** "the chain changes nothing; only C5 does (3 kicks to 2)"
+  (`tests/gc_scene_kicks_chain.rs:117`); the file header says the same for
+  both scenes, "Shadow and refract do not move" (`:15`).
+
+The only scene the chain moves is terrain (its 2 RS copy backs go,
+`tests/gc_scene_kicks_chain.rs:12-15`, `:92-93`); see `gc-slow-terrain.md`.
+These are host counts; no X2 millisecond exists for the chain.

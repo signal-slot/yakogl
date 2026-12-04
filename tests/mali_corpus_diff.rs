@@ -76,7 +76,7 @@ fn the_corpus_programs_are_measured_against_mesa() {
     }
     let td = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     assert_eq!(measure(&td, "tri_varying"), ("EQUAL", "-".to_string()));
-    let (word, _) = measure(&td, "fstex_cubeno_texcoord_allconst");
+    let (word, _) = measure(&td, "fstex_cubeno_texcoord_rawtenth");
     assert_eq!(word, "REFUSED");
     /* a program against another program's reference, and one with none */
     let tmp = std::env::temp_dir().join(format!("mali_corpus_diff.{}", std::process::id()));

@@ -29,7 +29,7 @@ mod v3d71_table_rig;
 
 use std::ffi::c_void;
 
-use v3d71_clif::{bits, read, tex_field};
+use v3d71_clif::{bits, draws_from, read, tex_field};
 use v3d71_table_rig::{kicks, live_allocs, log_lines, logs_with, rig, Rig};
 use yakogl::backend;
 use yakogl::gl::buffer::*;
@@ -315,19 +315,6 @@ fn each_format_has_mesas_type_swizzle_transfer_and_no_rb_swap() {
     }
 }
 
-/// The two jobs of Mesa's gl_texfmt reference: the texture record and the
-/// words of the fragment uniform stream, read with the shared CLIF reader.
-fn mesa_texfmt() -> Vec<[u32; 6]> {
-    let mut v = Vec::new();
-    for job in v3d71_clif::jobs(&read("tools/v3d/pi5/gl_texfmt.clif")) {
-        for s in &job.streams {
-            let ta = s[0] & !0xf;
-            v.push(core::array::from_fn(|k| job.mem[&(ta + 4 * k as u32)]));
-        }
-    }
-    v
-}
-
 /// Swizzle R, G, B, A and Texture type of a record.
 fn fmt_fields(w: &[u32; 6]) -> [u32; 5] {
     let xml = read("third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml");
@@ -342,7 +329,7 @@ fn fmt_fields(w: &[u32; 6]) -> [u32; 5] {
 #[test]
 fn the_srgb_record_equals_mesas_gl_texfmt_job_1() {
     let g = Gl::new();
-    let mesa = mesa_texfmt();
+    let mesa = draws_from("tools/v3d/pi5/gl_texfmt.clif");
     assert_eq!(mesa.len(), 2, "gl_texfmt has two draws");
     // SAFETY: the context is current.
     let w = unsafe {
@@ -354,10 +341,10 @@ fn the_srgb_record_equals_mesas_gl_texfmt_job_1() {
     assert_eq!(copies.len(), 1, "{copies:?}");
     // the 4x4 texture is not the reference's 64x64, so the size words differ:
     // compare the flag bits, transfer func and the format fields
-    assert_eq!(w[0] & 0x3f, mesa[0][0] & 0x3f, "word 0 flag bits and transfer func (1 = sRGB)");
+    assert_eq!(w[0] & 0x3f, mesa[0].tex[0] & 0x3f, "word 0 flag bits and transfer func (1 = sRGB)");
     assert_eq!(w[0] & 0x3c, 0x4, "bits 2..4 = transfer func 1");
     assert_eq!(w[0] & !0x3f, copies[0].gpu, "base pointer is the copy");
-    assert_eq!(fmt_fields(&w), fmt_fields(&mesa[0]), "swizzles R G B A and texture type");
+    assert_eq!(fmt_fields(&w), fmt_fields(&mesa[0].tex), "swizzles R G B A and texture type");
 }
 
 /// GL_RGB565 (gl_texfmt job 2): Mesa's record has type 6 (RGB565, 2 bytes a
@@ -369,14 +356,14 @@ fn the_srgb_record_equals_mesas_gl_texfmt_job_1() {
 #[ignore = "the GL core stores RGB565 as RGBA8, so the record names type 4 where Mesa's gl_texfmt job 2 has type 6"]
 fn the_rgb565_record_equals_mesas_gl_texfmt_job_2() {
     let g = Gl::new();
-    let mesa = mesa_texfmt();
+    let mesa = draws_from("tools/v3d/pi5/gl_texfmt.clif");
     // SAFETY: the context is current.
     let w = unsafe {
         program();
         quad();
         draw_format(&g, &CASES[2])
     };
-    assert_eq!(fmt_fields(&w), fmt_fields(&mesa[1]), "swizzles and type 6");
+    assert_eq!(fmt_fields(&w), fmt_fields(&mesa[1].tex), "swizzles and type 6");
 }
 
 /// RGBA4 and RGB5_A1 have Mesa types 7 and 8 (v3d_packet.xml:340-341) in the

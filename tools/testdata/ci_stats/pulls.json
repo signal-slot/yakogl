@@ -1,0 +1,34 @@
+[
+ {
+  "number": 11,
+  "merged_at": "2026-12-01T03:10:00Z",
+  "updated_at": "2026-12-01T03:10:00Z",
+  "base": {
+   "ref": "main"
+  }
+ },
+ {
+  "number": 12,
+  "merged_at": null,
+  "updated_at": "2026-12-01T12:00:00Z",
+  "base": {
+   "ref": "main"
+  }
+ },
+ {
+  "number": 13,
+  "merged_at": "2026-12-01T07:10:00Z",
+  "updated_at": "2026-12-01T07:10:00Z",
+  "base": {
+   "ref": "main"
+  }
+ },
+ {
+  "number": 10,
+  "merged_at": "2026-11-30T20:00:00Z",
+  "updated_at": "2026-11-30T20:00:00Z",
+  "base": {
+   "ref": "main"
+  }
+ }
+]

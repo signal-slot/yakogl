@@ -443,7 +443,7 @@ redacted `records/x2/`.
 |---|---|---:|---:|---|---|
 | before | `72972ba4` | 247.588 | 5 | `records/x2/20261127-0954-before-72972ba4/` | console PASS; `board.sh` ended `not_back` (the task machine's ssh key was lost at the reset) |
 | before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.544** | 7 | the X2 record of `85afd0cf` under `records/x2/` (2026-12-01 session) | console PASS; measured on the X2 |
-| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.745** | 7 | `records/x2/20261128-2106-terrain-7183f671/` | console PASS; `board.sh` `not_back` (the task machine's ssh key was lost at the reset); `gc frame` 122.0 ms of the frame |
+| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.745** | 7 | `records/x2/20261202-0018-terrain-7183f671/` | console PASS, picture mean 119 129 45; `gc frame` 122.0 ms of the frame; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2. An earlier after run of the same image, `records/x2/20261128-2106-terrain-7183f671/`, read 153.265 ms |
 | D (after minus before `85afd0cf`) | | **-8.8** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.8 ms, about 38 % of the model |
 | `gc_tiled_rt` on (session A) | `0951039c`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.017** | 7 | `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` | console PASS, picture mean 119 129 45 as off; `gc frame` 121.1 ms; `board.sh` `not_back` (key lost at the reset). Against off at `7183f671` in a three-scene image, 153.233: -0.2 ms. The prediction was 0.75 to 1.6 ms (`gc-terrain-overdraw.md`), and the result is not judged (`x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29") |
 | `gc_tiled_rt` off at the tip (session A) | `5ebda616` (contains `25fa1a96`), three-scene image, no knob | **153.335** | 7 | `records/x2/20261130-2358-srt-off-1ced3f69/` | console PASS, picture mean 120 130 45; `gc frame` 122.3 ms, `gc tiled copy` 98 us with the knob off; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
@@ -610,3 +610,32 @@ table above and in `x2-glmark2-slow-scenes.md`. Pointers, not copies.
   the lent key is lost at the reset) and gl_test 3, 44 and 169 were not run,
   so session A is not green. The terrain frame is the GPU's fragment shading
   (about 122 ms of 153); the knob does not move it.
+
+## gc_tiled_chain on the host
+
+Host counts of one warm terrain frame (`Lag` counts; the `Done` run differs
+only in the waits), read from the test pins. Knob `gc_tiled_chain` landed in
+`8ba73f258` (W11, "vivante: W11, a tiled mip chain behind knob
+gc_tiled_chain (default off)"). Chain-test columns have `gc_tiled_rt` and
+`gc_tiled_sample` on (`tests/gc_scene_kicks_chain.rs:5-7`).
+
+| count | `gc_tiled_rt` off (`gc_scene_kicks_tiled.rs:245`) | chain off (`gc_scene_kicks_chain.rs:90`) | chain on (`gc_scene_kicks_chain.rs:92`) |
+|---|---:|---:|---:|
+| kicks | 11 | 11 | 11 |
+| waits outside the swap | 11 | 11 | 11 |
+| RS tile-in | 2 | 3 | 2 |
+| RS copy back | 0 | 2 | **0** |
+| RS other | 9 | 9 | 9 |
+| draws | 51 | 51 | 51 |
+| draws, tiled shadow | 0 | 2 | 2 |
+| draws, early depth | 0 | 2 | 2 |
+
+With C5 (`gc_chain_open_kick`) on, chain on is 1 kick, 0 waits outside the
+swap, 1 in the swap, RS tile-in 2, copy back 0 (`gc_scene_kicks_chain.rs:93`);
+chain off with C5 on keeps 2 copy backs (`gc_scene_kicks_chain.rs:91`). Counts
+of the other columns: `gc_scene_kicks_tiled.rs:246` (`gc_tiled_rt` on).
+
+What the knob changes for terrain: its 2 RS copy backs, the ends of the two
+tiled colour shadows' spans, go away, because the shadow's storage is then
+sampled in place and no copy back is owed
+(`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stays.

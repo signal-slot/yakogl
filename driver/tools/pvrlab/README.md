@@ -120,7 +120,11 @@ measurement, not in the default list: run it by number
 
 With `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y` (default n, docs/notes/pvr-hwperf.md)
 case 216 calls `pvr_fw_hwperf_drain()` outside its timed span: once before the
-first measured frame and once after the last. Read the lines between
+first measured frame (the mark), then `pvr_fw_hwperf_drain_join()` once after
+each measured frame (20 drains inside the one begin/end block, each with a
+fresh clock pair, so the 64-kick post-time ring holds every kick drained; the
+drains' console time is taken out of `ms a frame`, but the `per frame: ... wall`
+counter line still spans them). With the knob off the case makes no HWPerf call. Read the lines between
 `pvr-hwperf-case216: begin` and `pvr-hwperf-case216: end`: `pvr-hwperf: from=...
 widx=... fw_drops=... err=...` and `pvr-hwperf lane=ta|3d tasks=... gpu_ns=...
 k2s_ns=...`. The first call only moves the drain's start mark.

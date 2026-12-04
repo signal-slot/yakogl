@@ -219,6 +219,10 @@ changed, the pair compiles **byte-equal** to `posvaryres_rnd_scalar37`. The
 table's size also sizes a cache key (`backend.rs` `key`, `6 * MAX_CONSTS`
 bytes). An ES 2 program has at most `4 * MAX_VARYINGS` constant lanes.
 
+**Landed** (plan #387, `mali-train-5f`, PV5): `link::MAX_CONSTS` is 32, the
+record key's constant-lane bytes (`backend.rs` `key`) grow with it, and
+`rnd_scalar37` is byte-equal (`LOWERED`).
+
 ### 3.4 PV6: a refusal of the stand-alone compile only
 
 `compile_pair`, like `glCompileShader`, first compiles the vertex shader
@@ -244,6 +248,14 @@ stand-alone compile, to take the build "for a fragment shader that reads
 nothing" (as `lowered_vs_constants` does) or defer to the link. A reference
 of a fragment shader that reads both lanes is not a dEQP case of this list
 and was not drawn.
+
+**Landed** (plan #387, `mali-train-5f`, PV6): `nir.rs` `build` asks whether
+the pair check is a lone shader's only refusal (`walk`'s `pair`) and, when it
+is, records the shader as the build for a fragment shader that reads nothing;
+the linked build (`compile_vs_for_reads`) keeps the check. `rnd_scalar15` is
+byte-equal (`LOWERED`); `rnd_basic70`'s vertex shader compiles and its
+fragment shader is refused next, with `FsOperandForm` at this tip (not
+`ArithConstant` as measured at `7183f671`).
 
 ### 3.5 P5
 

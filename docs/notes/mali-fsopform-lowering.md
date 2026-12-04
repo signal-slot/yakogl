@@ -358,7 +358,11 @@ loads, `BLEND` and the blend branch are left out.
   `MKVEC.v2i16 r3, r0.h0, u2.w0.h0` and `MKVEC.v2i16 r0, r0^.h1, u2.w1.h0`,
   after a swapped `V2F32_TO_V2F16.discard r0, r1^, r0^`. Then come
   `FADD.v2f16 r1, r1^, r3^.neg` and an `FMA.v2f16` by the uniform per
-  pair.
+  pair. At 877ee2aee ours compiles it, in 19 words
+  (`DIFFERS` in `tests/mali_deqp_fsopform.rs`): the conversion is not
+  swapped (`V2F32_TO_V2F16.discard r0, r0^, r1^`), the lanes are negated
+  apart (`FADD.v2f16 r3, r0.neg.h00, 0x0.neg`) and the constants are
+  added later than Mesa's two `FADD_IMM.v2f16`.
 - **X2 (FO9).** `exp2` of `v_in0.yzwx` is computed at fp32 per lane
   (`FMA_RSCALE.f32`, `F32_TO_S32`, `FEXP.f32`, four times), then narrowed
   in pairs (`V2F32_TO_V2F16 r0, r1^, r0^`). The swizzle is undone by

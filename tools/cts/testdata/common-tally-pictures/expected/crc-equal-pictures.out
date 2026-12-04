@@ -1,0 +1,5 @@
+rc 0
+glmark2 pictures against column pi4: 3 scenes, match 3
+scene [jellyfish] <default>: picture match (crc16 a1b2, as the reference)
+scene [terrain] <default>: picture match (crc16 4321, reference 1234)
+scene [shadow] <default>: picture match (crc16 9abc, as the reference)

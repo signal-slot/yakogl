@@ -42,16 +42,19 @@ mod mali_ref;
 /// `hp_out_param` since lower-mixprec2-4a (plan #377): a named highp
 /// parameter of a mediump ES 1.00 shader is judged as a highp local
 /// (`FsPrecision::highp_locals`), and its value folds.
-const LOWERED: &[&str] = &["hp_mat2_add", "hp_out_param", "rnd_sconv36", "seq_side"];
+/// `hp_fract`, `hp_length_vec2` and `hp_sqrt_vec3` since lower-mixprec2-4c
+/// (plan #377, M2-4c): `fract`, `sqrt` and `length` of a highp varying's
+/// value stay fp32 in a mediump shader (nir_fs.rs `hp32_op` takes `Fsqrt`
+/// and `Ffract`; `sqrt` is every lane's `FRSQ.f32`, then every lane's
+/// `FRCP.f32`), narrowed once at the mediump colour.
+const LOWERED: &[&str] =
+    &["hp_fract", "hp_length_vec2", "hp_mat2_add", "hp_out_param", "hp_sqrt_vec3", "rnd_sconv36", "seq_side"];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("hp_fract", MIX),
-    ("hp_length_vec2", MIX),
-    ("hp_sqrt_vec3", MIX),
     /* past their replaced stores (M2-1): the last store's own forms */
     ("rnd_swz4", OPERAND),
     ("rnd_tex140", FRAGCOLOR),
@@ -82,7 +85,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (`operator.common_functions.fract.highp_float_fragment`): Mesa's
 /// `FROUND.f32.rtn`, `FADD.f32` at fp32, narrowed once into the colour.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_fract() {
     mali_ref::assert_matches("deqp_mixprec2_hp_fract");
 }
@@ -90,7 +92,6 @@ fn hp_fract() {
 /// `length(in0)` of a highp vec2 (`operator.geometric.length.highp_vec2_fragment`):
 /// `FMA.f32` sum of squares, `FRSQ.f32`, `FRCP.f32`, one narrowing.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_length_vec2() {
     mali_ref::assert_matches("deqp_mixprec2_hp_length_vec2");
 }
@@ -114,7 +115,6 @@ fn hp_out_param() {
 /// `sqrt(in0)` of a highp vec3 (`operator.exponential.sqrt.highp_vec3_fragment`):
 /// per lane `FRSQ.f32` then `FRCP.f32`, each lane narrowed alone.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sqrt_vec3() {
     mali_ref::assert_matches("deqp_mixprec2_hp_sqrt_vec3");
 }

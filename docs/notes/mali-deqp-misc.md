@@ -15,7 +15,7 @@ Mesa paths are relative to `src/` of the 26.2.1 tree (`$MESA_PAN_TREE`).
 |---|---|---|
 | an invariant output (`Invariant`) | 12 | later: every case refuses again in another family |
 | more than the split file's 32 work registers (`Spill`) | 2 | **lower now**, once the reference shows whether the fix is the full file or where the widenings go |
-| more than 2048 IR values (`TooManyValues`) | 3 (VS 2, FS 1) | later |
+| more than 2048 IR values (`TooManyValues`) | 3 (VS 2, FS 1) | later; the tables raised by `lower-irvalues` (section 3, "Result") |
 | a comparison other than `<`, `<=`, `>`, `>=`, `==` (`CompareForm`) | 3 | **lower now**: highp `!=` |
 | a texture result's lanes other than its own pairs (`TexLanes`) | 2 | later: waits on #367's TEX_COORD |
 | a built-in input (`SpecialInput`) | 1 | **lower now**: mediump `gl_FragCoord.z` |
@@ -218,6 +218,43 @@ also dense in the shapes the unitype, uniarray and intval families refuse
 larger table alone would only move them to another refusal. Reconsider once
 those families are lowered, with the `measure` item's sizes for these three
 pairs.
+
+**Result (plan #377 `lower-irvalues`, from `spike-res2-3`).** At the tip
+the shape is 2 vertex cases, `uniform_api.random.3` and `.79`
+(`random.23` refuses `fs_struct_uniform` first now). random.79's vertex
+shader takes 3272 IR values and 391 locals. `MAX_VALUES` is now 4608 and
+`MAX_LOCALS` 512 (`nir.rs`). The refusal texts still say 2048 and 256:
+they are the keys of the board logs' refusals and of
+`tools/cts/mali-family-refusals.txt`.
+
+Raising the tables alone put the deepest compile stack over
+`tests/mali_locals.rs`'s 240 KiB bound (265 KiB; 236 KiB before). That
+bound guards the 256 KiB a compiling thread gets on Zephyr. The deepest
+chain was the fragment walk's 24 nested guarded passes of
+`fvg_filter_image`. At the top of that chain, `kept_local` rebuilt
+`grafted_locals`, whose search stack holds `MAX_VALUES` entries. The fix:
+
+- `Fs::grafted` holds that table, made once before the walk, in the
+  scratch arena.
+- Both walks' tables of every local's lanes are in the scratch arena
+  (`nir_fs.rs` `local_table`, `Walk::locals`).
+- `select_highp`'s `late` table is in the scratch arena too.
+
+The survey now measures 228 KiB (`fvg_filter_image`). The scratch arena
+(4 MiB) takes the tables at their new sizes. Raising `MAX_LOCALS` past 256
+also widened the vertex kept loop's local index from `u8` to `u16`
+(`KeptLoop::phis`, `pair_at`). Otherwise a local past 255 would have been
+cut short.
+
+Neither case compiles yet. random.79 refuses next with "an integer or
+boolean value" (the vertex compare chain, `lower-vsuniarr2-rest`'s
+shape). `tests/mali_deqp_irvalues.rs` pins that, and
+`tests/mali_deqp_newtext.rs` re-pins `values_random79`. The test also
+checks the tables with made shaders: 400 unread locals of about eight
+values each compile, and 512 locals compile in both stages while 513 are
+refused. random.3 has no pair in the tree and no reference:
+`gl_ref.py` cannot draw its struct sampler members. No glmark2 verdict
+moved.
 
 ## 4. `CompareForm`: "a comparison other than <, <=, >, >= and == of floats and < of ints"
 
@@ -727,3 +764,28 @@ refuse elsewhere:
 - **Byte-equal, 2 cases:** the mediump and lowp uniform mat3.
 
 Sub-shapes B and C have no study yet.
+
+## `texture_lanes`: two texels of different words (`lower-texlanes`, 2026-12-03)
+
+The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
+cases at one site, the texel arm of `vectorise` (`nir_fs.rs`). The
+references are plan #387's `deqp_newtext_texlanes_{tex44,tex55,struct_sampler_nested}`
+(`tests/mali_deqp_newtext.rs`, NT4 of `mali-newtext-lowering.md`).
+
+Lowered (2, byte-equal): `shaders.random.texture.fragment.44` (`.qspt`) and
+`.55` (`.sqtp`). Two texels of one fp16 look-up from its two words, one a
+first half and one a second, are each a lane alone (`Leaf::TexLane`), and
+the colour word is their `Leaf::Pack`: Mesa's `MKVEC.v2i16 r2, r1.h1, r0.h0`
+and `MKVEC.v2i16 r1, r1^.h0, r0^.h1`. Two first or two second halves
+(`.xzyw`) and one texel twice have no reference and stay refused. No
+glmark2 verdict moved.
+
+Still pinned (1): `shaders.struct.uniform.sampler_nested_fragment`. Its
+second colour word is a texel beside `float(s.c)`, a lane that is no texel
+(Mesa: `S32_TO_F32 r2, u3.w1`, `FADD.f32 r2.h0, r2, 0x0.neg`, then
+`MKVEC.v2i16 r1, r1^.h0, r2^.h0`), so it stays `TexLanes`. Admitting that
+pair in the same arm moves the refusal to `FragColorLane` (the converted
+integer uniform has no lane leaf beside a texel), and behind it the
+computed coordinate's fp32 struct members pair out of order
+(`V2F32_TO_V2F16 r1, u2.w1, u2.w0`), which `wide_uniform` refuses as
+`FsUniform`. Neither step has a lowering yet.

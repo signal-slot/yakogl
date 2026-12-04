@@ -466,3 +466,40 @@ jobs:
             build/check-fail/
             build/gate-probe/
           if-no-files-found: ignore
+  # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
+  # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
+  # log check.sh left in the artifact, the commits since the last green run
+  # on main, and opens an issue labelled nightly-red and bug, titled
+  # "main red: <rows>", or comments on the one already open (one notice per
+  # red episode: the new issue). Only on main: a pull request's ref is
+  # refs/pull/N/merge, so its runs never reach this job, and the event is
+  # checked as well. A job of its own, not a step of `check`: the token's
+  # `issues: write` is given to this job alone, which runs no code of the
+  # tree but the script, on a GitHub-hosted runner, so no self-hosted runner
+  # waits for it and no pull request's run ever holds that token.
+  red-main:
+    needs: check
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout of the script
+      actions: read # the artifact, the earlier runs of this workflow and this run's failed steps
+      issues: write # the issue, its comment and its label
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      # The log is missing when the job failed before check.sh ran: the
+      # script then names the failed steps.
+      - name: the gate log of the failed run
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.sha }}
+          path: build
+      - name: open or comment on the main-red issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ needs.check.result }}
+        run: python3 -I tools/ci/red_main_issue.py --job-status "$JOB_STATUS" --log build/gate-ci.log

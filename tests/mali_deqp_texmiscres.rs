@@ -58,9 +58,13 @@ const REFUSED: &[(&str, &str)] = &[
     ("tk_rnd_proj_bias_whole", TEXT_TK),
     ("tk_rnd_proj_const_lane", TEXT_TK),
     ("tk_rnd_proj_mul", TEXT_TK),
-    ("tv_rnd_2d_ivec", TEXT_TV),
-    ("tv_rnd_cube_ivec2", TEXT_TV),
-    ("tv_rnd_cube_mixed", TEXT_TV),
+    /* past its vertex shader since mali-train-5h-v TV1 ([`VS_LOWERED`]) */
+    ("tv_rnd_2d_ivec", TEXT_FCL),
+    /* past its vertex shader since mali-train-5h-v TV1c ([`VS_LOWERED`]) */
+    ("tv_rnd_cube_ivec2", TEXT_FCL),
+    /* past its cube texels since TV1c: its uniform compares (the same
+     * shader without the look-up is refused with this text) */
+    ("tv_rnd_cube_mixed", TEXT_INT),
     /* drawn at f7b9a2229 (the note's section 2.2: the inflow after train 3c) */
     ("tk_rnd_proj_sub_int", TEXT_TK),
     ("tk_allf_proj_atan", TEXT_TK),
@@ -68,10 +72,30 @@ const REFUSED: &[(&str, &str)] = &[
     ("fcm_rnd_exp_int_lanes", TEXT_FCM),
 ];
 
-const TEXT_TV: &str = "Valhall: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum, is not lowered yet";
 const TEXT_TK: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
+const TEXT_FCL: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
+const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 const TEXT_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 const TEXT_FCM: &str = "Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet";
+
+/// The references whose vertex shader a lowering step made byte-equal while
+/// the pair is still refused by its fragment shader ([`REFUSED`]): their
+/// `vs.position` and `vs.varying` regions are compared with the vertex
+/// shader linked to [`PASS_FS`] (`vertex_words_lowered`).
+const VS_LOWERED: &[&str] = &[
+    /* mali-train-5h-v, TV1 (TV-R4: the texel compare beside the `ivecN ==`
+     * chain) */
+    "tv_rnd_2d_ivec",
+    /* mali-train-5h-v, TV1c (TV-R4: the cube compare beside an `ivec2 ==`
+     * and a float compare) */
+    "tv_rnd_cube_ivec2",
+];
+
+/// A fragment shader that reads the harness's varying alone: the link
+/// [`VS_LOWERED`]'s vertex shaders are compiled against (the varying's
+/// store and layout are those of the reference's own pair).
+const PASS_FS: &str = "varying mediump float v_vtxOut;\nvoid main()\n{\n    gl_FragColor = vec4(v_vtxOut);\n}\n";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -245,21 +269,21 @@ fn tk_rnd_proj_mul() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_mul");
 }
 
-/// `uniform_api.random.55`: one 2D `compare_vec4` beside `ivec4`, `ivec3` and `ivec2` `==` compares, Mesa's `ICMP_OR`/`ICMP_AND` chain joined to the fp16 texel compare (step 1, TV-R4).
+/// `uniform_api.random.55`: one 2D `compare_vec4` beside `ivec4`, `ivec3` and `ivec2` `==` compares, Mesa's `ICMP_OR`/`ICMP_AND` chain joined to the fp16 texel compare (step 1, TV-R4). Its vertex shader is byte-equal since TV1 (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lane refuses the pair.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_2d_ivec() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_2d_ivec");
 }
 
-/// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4).
+/// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4). Its vertex shader is byte-equal since TV1c (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lanes refuse the pair.
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_cube_ivec2() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_ivec2");
 }
 
-/// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1).
+/// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1). Past its texels since TV1c; its uniform compares refuse the vertex shader (`IntValue`, with or without the look-up).
 #[test]
 #[ignore = "refused; pinned by refusals_pinned"]
 fn tv_rnd_cube_mixed() {
@@ -409,4 +433,33 @@ fn refusals_pinned() {
         }
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
+}
+
+/// Each of [`VS_LOWERED`] is refused as a pair ([`REFUSED`] holds why) and
+/// its vertex shader, linked to [`PASS_FS`], is byte-equal to the
+/// reference's vertex regions (their words, FAU words and facts).
+#[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles the cube look-ups of these vertex shaders with other words than the ES 3.0 build's (the varying two to four words longer), whose references this test pins; the ES 3.0 rows pin them"
+)]
+fn vertex_words_lowered() {
+    let mut bad = Vec::new();
+    for name in VS_LOWERED {
+        if !REFUSED.iter().any(|(n, _)| n == name) {
+            bad.push(format!("{name}: not in REFUSED; a pair that compiles is pinned whole"));
+        }
+        let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
+        match mali_ref::compile_pair(&r.vs, PASS_FS) {
+            Ok(pair) => {
+                for d in mali_ref::differences(&r, &pair) {
+                    if !d.starts_with("fs") {
+                        bad.push(format!("{name}: {d}"));
+                    }
+                }
+            }
+            Err(e) => bad.push(format!("{name}: the vertex shader is refused: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

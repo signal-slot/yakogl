@@ -33,9 +33,9 @@
 //! of the item already have references of other items' tests, or no Mesa
 //! reference could be drawn here: the note says which and why.
 //!
-//! `invariant_posonly` and `invariant_cse` compile (byte-equal;
-//! `misc2_invariant_cse_vertex` compares the latter's vertex shader beside
-//! a plain fragment shader); each other test is ignored with its refusal quoted;
+//! `invariant_posonly`, `invariant_cse` and `algebraic_random46` compile
+//! (byte-equal; `misc2_invariant_cse_vertex` compares `invariant_cse`'s
+//! vertex shader beside a plain fragment shader); each other test is ignored with its refusal quoted;
 //! the lowering removes the `ignore` and the reference's entry in
 //! `REFUSALS` together. `refusals_pinned` runs now: it asserts each ignored
 //! reference's exact current refusal and names every one that moved.
@@ -92,7 +92,6 @@ fn misc2_algebraic_random13() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn misc2_algebraic_random46() {
     mali_ref::assert_matches("deqp_misc2_algebraic_random46");
 }
@@ -135,11 +134,10 @@ const REBALANCE: &str =
 /// to their next refusal: the operand form of `random13` (its straddling
 /// constant pair, which gave the pair of a computed lane then a constant
 /// asked for again of mali-deqp-defects.md fix C, is one pair since plan
-/// #387 mali-train-3c, mixprec2 M2-1); `random46`'s is [`VARYING_LOAD`].
+/// #387 mali-train-3c, mixprec2 M2-1). `random46` compiles byte-equal
+/// since plan #402 lower-varyload2 (its two varyings' pair converted odd
+/// lane low, `V2F32_TO_V2F16 r0, r1^, r0^`).
 const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
-/// `random46` past its `vec2(0.0, c * b)` (plan #387 mali-train-5a, step
-/// FC-R1): Mesa converts the two varyings' pair swapped.
-const VARYING_LOAD: &str = "a fragment varying load or conversion of a form no reference draws";
 const ATTRNUM: &str =
     "a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations";
 
@@ -150,15 +148,16 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_misc2_rebalance_random_fs", REBALANCE),
     ("deqp_misc2_rebalance_random_vs", REBALANCE),
     ("deqp_misc2_algebraic_random13", FS_OPERAND),
-    ("deqp_misc2_algebraic_random46", VARYING_LOAD),
     ("deqp_misc2_attrnum_zero_lanes", ATTRNUM),
     ("deqp_misc2_attrnum_dead_attrs", ATTRNUM),
 ];
 
 /// The references that compile byte-equal (their tests run): the exact
 /// build of an invariant output whose program has no other arithmetic
-/// (nir.rs `build`, `Nir::exact`).
-const MATCHED: &[&str] = &["deqp_misc2_invariant_posonly", "deqp_misc2_invariant_cse"];
+/// (nir.rs `build`, `Nir::exact`); `algebraic_random46`'s pair of two
+/// varyings converted odd lane low (nir_fs.rs `conversion_order`, plan #402
+/// lower-varyload2).
+const MATCHED: &[&str] = &["deqp_misc2_invariant_posonly", "deqp_misc2_invariant_cse", "deqp_misc2_algebraic_random46"];
 
 #[test]
 fn refusals_pinned() {
