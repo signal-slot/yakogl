@@ -1147,6 +1147,7 @@ same "imx8mp gm-lines: the fixture's records decode to its glmark2-pages.txt" \
 
 # The baseline (tools/cts/cts-baseline.sh, tools/cts/baseline-tree.txt): the
 # five labelled rows on every board, through the same tree runner.
+# The tables the dry runs read are copies in tools/testdata/board_selftest/ (the live ones grow).
 CB="$HERE/cts/cts-baseline.sh"
 for lab in BI BP BN BQ BF; do
     # each board's own image (its watchdog marker), in a labelled directory
@@ -1159,13 +1160,13 @@ for lab in BI BP BN BQ BF; do
     echo "$lab rc=0 sha256=0 build=none" > "$S/pib/$lab.built"
 done
 mkdir -p "$S/imb/baseline/zephyr" && cp "$S/img/imx8mp.bin" "$S/imb/baseline/zephyr/zephyr.bin"
-out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$HERE/cts/baseline-tree.txt" "$S/amb" t 2>&1)
+out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$TD/board_selftest/baseline-tree.txt" "$S/amb" t 2>&1)
 check "baseline table: the AM62P builder names the five rows by label (BI BP BN BQ BF)" \
     eval '[ "$(cut -d" " -f2 <<<"$out" | tr "\n" " ")" = "BI BP BN BQ BF " ]'
-out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$HERE/cts/am62p-full-tree.txt" "$S/amb" t 2>&1)
+out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$TD/board_selftest/am62p-full-tree.txt" "$S/amb" t 2>&1)
 check "an unlabelled table keeps img<N>-<tag> (am62p-full-tree.txt, 17 rows)" \
     eval '[ "$(wc -l <<<"$out")" = 17 ] && [ "$(head -1 <<<"$out" | cut -d" " -f2)" = img1-t ] && [ "$(tail -1 <<<"$out" | cut -d" " -f2)" = img17-t ]'
-out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$HERE/cts/am62p-ms4-tree.txt" "$S/amb" t 2>&1)
+out=$("$HERE/cts/am62p-deqp-images.sh" --dry-run "$TD/board_selftest/am62p-ms4-tree.txt" "$S/amb" t 2>&1)
 check "the AM62P multisample table: one MS4 image carrying the rgba8888d24s8ms4 render config" \
     eval '[ "$out" = "1 MS4 dEQP-GLES2.functional.multisample.* [DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4]" ]'
 check "dEQP image recipes: symbols, conformance options, carve-outs, tables (check-deqp-images.py)" \
@@ -1187,7 +1188,7 @@ check "the baseline dry runs wrote nothing on the host" [ ! -e "$S/tree" ]
 # The common set (tools/cts/cts-common.sh, tools/cts/common-tree.txt): five
 # labelled rows, one image each, on every board through the same tree runner.
 CC="$HERE/cts/cts-common.sh"
-CT="$HERE/cts/common-tree.txt"
+CT="$TD/board_selftest/common-tree.txt"
 for b in am62p pi4 imx8mp; do
     for lab in GM GT; do
         mkdir -p "$S/cm-$b/$lab/zephyr"
