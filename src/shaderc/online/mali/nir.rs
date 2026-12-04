@@ -7862,6 +7862,90 @@ fn vs_if_slot(slot: &mut Option<VsIf>, cond: Val) -> &mut VsIf {
     f
 }
 
+/// The `if` step of the vertex [`walk`]: makes the [`VsIf`] of an `if` on
+/// `cond` in `slot` and saves the live state as its `pre`. A function of
+/// its own because every [`VsState`] copy is a frame slot in an unoptimised
+/// build, and clippy's `large_unopt_stack_frames` counts them in `walk`.
+fn vs_if_begin(slot: &mut Option<VsIf>, cond: Val, live: &VsLive<'_>) {
+    let f = vs_if_slot(slot, cond);
+    live.save(&mut f.pre);
+}
+
+/// The `else` step of the vertex [`walk`]: the live state is the then side's
+/// (kept in `f`), the else side starts from the state before the `if`.
+fn vs_if_else(f: &mut VsIf, mut live: VsLive<'_>) {
+    live.save(vs_state_slot(&mut f.then));
+    live.restore(&f.pre);
+}
+
+/// The `endif` step of the vertex [`walk`], with `nifs` the depth after the
+/// `if` left (its slot stays; the next `if` at this depth remakes it,
+/// [`vs_if_slot`]). Returns whether a kept `if` was joined and, for one
+/// under another kept `if`, the node range of its selects. Its own function
+/// for the frame size reason of [`vs_if_begin`].
+fn vs_if_end(
+    vs: &mut Nir<'_>,
+    ifs: &mut [Option<VsIf>],
+    nifs: usize,
+    mut live: VsLive<'_>,
+    join: &mut Option<VsState>,
+    phis: &mut u64,
+    kept_loop: Option<&mut KeptLoop>,
+) -> Result<(bool, Option<(u16, u16)>), MaliError> {
+    /* the `if` left stays in its slot; those around it are `around` */
+    let (around, rest) = ifs.split_at_mut(nifs);
+    let f = rest.first_mut().and_then(Option::as_mut).ok_or(MaliError::Defect(Defect::IrIndex))?;
+    let t = f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?;
+    let mut joined = false;
+    let mut nested = None;
+    /* the operations this `if` leaves in its parent's side */
+    let left = match f.cond {
+        /* a folded condition: the side it picks */
+        Val::Const(c) => {
+            /* the live state is the else side's */
+            if c != 0 {
+                live.restore(t);
+            }
+            f.alu[usize::from(c == 0)]
+        }
+        _ => {
+            /* a side over the peephole limit stays an `if` Mesa keeps, as
+             * does one under another kept `if` (no reference flattens two) */
+            if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL) {
+                return Err(MaliError::ControlFlow);
+            }
+            /* one under another kept `if`: its selects are noted, and
+             * refused at the end of the walk when an output reads one */
+            let under = around.iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
+            let first = vs.n;
+            let e = vs_state_slot(join);
+            live.save(e);
+            vs_join(vs, f.cond, &f.pre, t, e, phis)?;
+            if under && vs.n > first {
+                nested = Some((first as u16, vs.n as u16));
+            }
+            joined = true;
+            /* a pair of a kept loop the `if` stored: its latch `vec2`
+             * stands after the selects, not after the side's store
+             * ([`vs_latch_vec16`]) */
+            if let Some(kl) = kept_loop.filter(|kl| kl.next != Val::Undef) {
+                let n = kl.npair;
+                for q in kl.pair_at[..n].iter_mut() {
+                    if e.locals[usize::from(q.0)] != f.pre.locals[usize::from(q.0)] {
+                        q.1 = vs.len as u16;
+                    }
+                }
+            }
+            live.restore(e);
+            f.alu[0] + f.alu[1] + 1
+        }
+    };
+    if let Some(o) = around.last_mut().and_then(Option::as_mut) {
+        o.alu[usize::from(o.then.is_some())] += left;
+    }
+    Ok((joined, nested))
+}
+
 /// An empty [`VsState`], built in the arena slot it fills (never on the
 /// walk's frame).
 fn vs_state_slot(slot: &mut Option<VsState>) -> &mut VsState {
@@ -9667,91 +9751,41 @@ fn walk<'s>(
             Step::If(c) => {
                 /* a 16-bit mask as its 32-bit `i2i32` ([`vs_widen`]) */
                 let cond = vs_widen(&mut vs, lane(w, c, 0))?;
-                let f = vs_if_slot(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond);
                 let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
-                live.save(&mut f.pre);
+                vs_if_begin(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond, &live);
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let mut live = VsLive {
+                let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
-                live.save(vs_state_slot(&mut f.then));
-                live.restore(&f.pre);
+                vs_if_else(f, live);
                 continue;
             }
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                /* the `if` left stays in its slot (the next `if` at this
-                 * depth remakes it, [`vs_if_slot`]); those around it are
-                 * `around` */
-                let (around, rest) = ifs.split_at_mut(nifs);
-                let f = rest.first_mut().and_then(Option::as_mut).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let t = f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                /* the live state is the else side's */
-                let mut live = VsLive {
+                let live = VsLive {
                     locals: w.locals,
                     position: &mut position,
                     point_size: &mut point_size,
                     varyings: &mut varyings,
                 };
-                /* the operations this `if` leaves in its parent's side */
-                let left = match f.cond {
-                    /* a folded condition: the side it picks */
-                    Val::Const(c) => {
-                        if c != 0 {
-                            live.restore(t);
-                        }
-                        f.alu[usize::from(c == 0)]
-                    }
-                    _ => {
-                        /* a side over the peephole limit stays an `if`
-                         * Mesa keeps, as does one under another kept `if`
-                         * (no reference flattens two) */
-                        if f.alu.iter().any(|&a| a > PEEPHOLE_LIMIT_GL) {
-                            return Err(MaliError::ControlFlow);
-                        }
-                        /* one under another kept `if`: its selects are
-                         * noted, and refused at the end of the walk when an
-                         * output reads one (`nested`, below) */
-                        let under = around.iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
-                        let first = vs.n;
-                        let e = vs_state_slot(join);
-                        live.save(e);
-                        vs_join(&mut vs, f.cond, &f.pre, t, e, &mut phis)?;
-                        if under && vs.n > first {
-                            *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = (first as u16, vs.n as u16);
-                            nnested += 1;
-                        }
-                        joined = true;
-                        /* a pair of a kept loop the `if` stored: its latch
-                         * `vec2` stands after the selects, not after the
-                         * side's store ([`vs_latch_vec16`]) */
-                        if let Some(kl) = kept_loop.as_mut().filter(|kl| kl.next != Val::Undef) {
-                            let n = kl.npair;
-                            for q in kl.pair_at[..n].iter_mut() {
-                                if e.locals[usize::from(q.0)] != f.pre.locals[usize::from(q.0)] {
-                                    q.1 = vs.len as u16;
-                                }
-                            }
-                        }
-                        live.restore(e);
-                        f.alu[0] + f.alu[1] + 1
-                    }
-                };
-                if let Some(o) = around.last_mut().and_then(Option::as_mut) {
-                    o.alu[usize::from(o.then.is_some())] += left;
+                let (j, n) = vs_if_end(&mut vs, ifs, nifs, live, join, &mut phis, kept_loop.as_mut())?;
+                if let Some(n) = n {
+                    *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = n;
+                    nnested += 1;
                 }
+                joined |= j;
                 continue;
             }
         };
