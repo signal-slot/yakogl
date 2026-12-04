@@ -147,7 +147,7 @@ early-Z is enabled (section 2.4).
 | `Z Clamp Mode` | **71 only**: `depth_clamp` (`E:402`) | none | bit 10 (`X:858`) | 0 (GL ES has no `GL_DEPTH_CLAMP`) |
 | `Direct3D Wireframe` / `Point-fill` | polygon mode (`E:374-393`) | bits 11, 20 | bits 11, 20 | 0 (GL ES has no polygon mode) |
 | `Depth-Test Function` | `depth_func` when the depth test is on, else `ALWAYS` (`E:350-361`) | 3 bits at 12 | 3 bits at 12 | the same |
-| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, `3f499a50`). C: `pk.cfg.z_updates_enable`, draw71's value (`src/v3d/fill71.rs:1052`, used at `driver/src/v3d/v3d_job71.c:490`), so the C job writes 0 under `GL_EQUAL` as Mesa does. Fixed at `a6719ad9b` (section 3, item G1); `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads, at the state level only (it does not compare the C job's output bytes) |
+| `Z updates enable` | `depth_writemask` when the depth test is on (`E:350-352`). The state tracker leaves `depth_writemask` 0 under `GL_EQUAL` (`SD:90-91`; `depth_enabled` is `SD:88`) | bit 15 | bit 15 | Rust: off under `GL_EQUAL` (`src/v3d/draw71.rs:1457`, `3f499a50`). C: `pk.cfg.z_updates_enable`, draw71's value (`src/v3d/fill71.rs:1052`, used at `driver/src/v3d/v3d_job71.c:490`), so the C job writes 0 under `GL_EQUAL` as Mesa does. Fixed at `a6719ad9b` (section 3, item G1); `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads, and `tests/v3d71_cjob_fragstate.rs` (`depth_equal`, `depth_less`) pins the bytes the C job writes: its `CFG_BITS` `Z updates enable` is compared with Mesa's `gl_depthfuncs.clif` (GL_EQUAL with the mask on: 0) |
 | `Early Z enable`, `Early Z updates enable` | **42 only** (`E:346-348` and `E:353-356`: `job->ez_state`) | bits 16, 17 (`X:836-837`) | **gone** | not in `CfgBits`. At 7.1 early-Z is only the render list's `Early-Z disable` and direction (`X:1044`, also at 4.2 `X:1002`; Mesa `R:729-748` from `first_ez_state`) and the shader record's `Turn off early-z test` (`X:1268`, Mesa `D:574-575`). yakogl keeps early-Z off (`EarlyZ71`, `early_z` `src/v3d/draw71.rs:1281`) |
 | `Stencil enable` | `stencil[0].enabled` (`E:363-364`) | bit 18 | bit 18 | the same |
 | `Blend enable` | `blend_enables && !framebuffer_soft_blend && !use_software` (`E:339-341`) | bit 19 | bit 19 | RT 0's enable, or "any target" with independent blend (`src/v3d/fill71.rs:1071-1072`) |
@@ -269,8 +269,9 @@ weight, what differs from Mesa:
   `GL_EQUAL` with the depth mask on where Mesa and `draw71::translate` write 0.
   It now takes `pk.cfg.z_updates_enable` (`src/v3d/fill71.rs:1052`), as Mesa
   does, and the C job's `Z updates enable` is the same as Mesa's.
-  `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads (a
-  state-level pin).
+  `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads, and
+  `tests/v3d71_cjob_fragstate.rs::depth_equal` and `::depth_less` pin the C
+  job's output bytes (`CFG_BITS`) against Mesa's `gl_depthfuncs.clif`.
 * **G2. Mixed alpha MRT without independent blend.** Mesa writes two
   `BLEND_CFG` packets (`E:540-558`). yakogl rewrites the factors from the
   draw framebuffer's alpha bits (`dst_alpha_one`, `src/v3d/glue71.rs:441`, the
@@ -357,7 +358,7 @@ Next to it, tests/v3d71_job71_fixed.rs (`03d3a80e9`) compares the C builder's
 packets with the same dumps, and its `PINNED` value-difference list is empty:
 at every draw of those three shapes the C job's values are Mesa's.
 tests/v3d71_stencilops.rs compares `STENCIL_CFG` per draw. compose71d does
-not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned at state level by tests/v3d71_job71_cfgbits.rs.
+not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned by tests/v3d71_job71_cfgbits.rs (the state the C builder reads) and byte for byte by tests/v3d71_cjob_fragstate.rs (`depth_equal`, `depth_less`; also `gl_defaults`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha` for `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`). It asserts no gap other than G1: G2 to G5, G7 and G8 still have no byte pin.
 
 Each follow-up item should touch one side: a reference item adds a dump and
 changes no code, and a composition item changes fill71 or the C builder and
@@ -366,7 +367,8 @@ adds the test that pins it against the dump. Each new pin is a new
 
 | test | what it pins | needs |
 |---|---|---|
-| `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads, not the packet bytes the C job emits | no new reference |
+| `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads; the packet bytes the C job emits are pinned by `tests/v3d71_cjob_fragstate.rs` | no new reference |
+| `tests/v3d71_cjob_fragstate.rs` | the bytes the C job writes for `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS` at one draw, decoded from the binning list and compared with Mesa's dumps or draw71's packed bytes: `gl_defaults`, `depth_less`, `depth_equal`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha`. It is the byte pin of G1 (fixed at `a6719ad9b`); G2 to G5, G7 and G8 are not asserted | no new reference |
 | `tests/v3d71_blend_dstalpha.rs` | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
 | `tests/v3d71_depthoffset.rs` | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
 | `tests/v3d71_blendcolor.rs` | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
