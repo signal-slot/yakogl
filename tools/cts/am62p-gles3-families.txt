@@ -12,13 +12,23 @@
 # and pinned on the host, awaiting the board rerun. No rule is a guess: a
 # group no document names is 'uninvestigated-<group>'.
 #
+# ---- precision matrix (tree rows 7-9: matrixcompmult, outerproduct, transpose) ----
+# dEQP's executor writes each matrix column to its own RG32UI/RGBA32UI target, so
+# every size past mat2 needs more than the pixel's four output registers
+# (docs/notes/pvr-precision-matrix.md 3.1). A case that ran and read back a wrong
+# value ("outside acceptable range" since the reruns on ab961f4e, "low-quality
+# shader precision" before) had its draw refused past four registers
+# (REFUSE_ONE_LAYOUT_PAST_FOUR), mat4* included: ab961f4e has c72c90f8
+# (DRAW_TARGETS 4), so they link. Only a mat4* link refusal ("Shader compilation
+# failed", builds before c72c90f8) is the three-draw-buffer family.
+pvr-int-outputs-past-4-regs	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	outside acceptable range|low-quality shader precision
+pvr-draw-targets-3	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*mat4*	Shader compilation failed
 # ---- NoResult (the case never ran) ----
-# image 7's ResourceError on a large draw; passes since ffee428a (RC16).
-# Its mat4/mat4x2/mat4x3 matrixcompmult/outerproduct/transpose cases are meant
-# to fail later with the tile-buffer spill family below (inv-matprec); on the
-# ad2b5ed list they never ran, so they stay here.
-tilebuf-spill-int-targets	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*mat4*	.
-RC16-resourceerror-image7	dEQP-GLES3.functional.shaders.builtin_functions.precision.*
+# image 7's ResourceError on a large draw; passes since ffee428a (RC16). Only a
+# precision row with no message (a case that never ran) is this family; a
+# precision row with a result that no rule above names has no documented cause.
+RC16-resourceerror-image7	dEQP-GLES3.functional.shaders.builtin_functions.precision.*	^$
+uninvestigated-shaders-builtin-precision	dEQP-GLES3.functional.shaders.builtin_functions.precision.*
 # the 11 texture.filtering.3d cases that did not start: the watchdog of #1285.
 #1285-watchdog	dEQP-GLES3.functional.texture.filtering.3d.*	^$
 #
@@ -65,11 +75,17 @@ RC13-compile	dEQP-GLES3.functional.shaders.*	ompile|link
 RC7-srgb	dEQP-GLES3.functional.fragment_out.*.fixed.*
 RC1-int-mix	dEQP-GLES3.functional.fragment_out.*.int.*,dEQP-GLES3.functional.fragment_out.*.uint.*
 RC1-float-target	dEQP-GLES3.functional.fragment_out.*.float.*
+# a random seed whose draw is refused (GL_INVALID_OPERATION at :810): the mixed
+# key gives an RGBA32I/UI target beside another layout none (docs/es3-cts-failures.md,
+# pvr-int-mix-past-4-regs; per seed not proven, seeds with a family keep theirs).
+pvr-int-mix-past-4-regs	dEQP-GLES3.functional.fragment_out.random.*	GL_INVALID_OPERATION at es3fFragmentOutputTests\.cpp:810
 RC14-mrt	dEQP-GLES3.functional.fragment_out.random.*
 # ---- fbo ----
 RC7-srgb	dEQP-GLES3.*srgb8_alpha8*
 RC17-fbo-completeness	dEQP-GLES3.functional.fbo.completeness.*
 RC8-blit-msaa	dEQP-GLES3.functional.fbo.blit.*,dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*
+# the 4x resolve blit of fbo.invalidate (the family of its four sibling rows in the TSV)
+pvr-msaa-ds-resolve-blit	dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*
 RC1-int-mix	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.render.*,dEQP-GLES3.functional.fbo.invalidate.*,dEQP-GLES3.functional.fbo.depth.*
 # ---- texture ----
 RC15-3d	dEQP-GLES3.functional.texture.mipmap.3d.*,dEQP-GLES3.functional.texture.vertex.3d.*

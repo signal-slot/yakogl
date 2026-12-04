@@ -187,4 +187,37 @@ grep -q "$(printf 'random.8\tFramebuffer.*\tlegit-notsupported-pvr-output-budget
 grep -q "$(printf 'random.9\tFramebuffer not supported\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: other seed"
 grep -q "$(printf 'random.24\tImage comparison failed\tRC14-mrt$')" "$tmp/ob4.tsv" || fail "output budget: Fail seed 24 keeps RC14-mrt"
 
+# 8. tree rows 7-9 (the precision matrix reruns on ab961f4e): a case with a result is
+# never RC16-resourceerror-image7, which is only for a precision case that never ran.
+PM=dEQP-GLES3.functional.shaders.builtin_functions.precision
+OR='Shader output 0 is outside acceptable range'
+{ printf '# h\n'
+  printf 'Fail\t%s.transpose.highp_fragment.mat3\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.outerproduct.lowp_vertex.mat2x4\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.matrixcompmult.mediump_fragment.mat3x2\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.transpose.highp_fragment.mat4x3\t%s\n' "$PM" "$OR"
+  printf 'QualityWarning\t%s.outerproduct.highp_vertex.mat2x3\tShader output 0 has low-quality shader precision\n' "$PM"
+  printf 'Fail\t%s.matrixcompmult.lowp_fragment.mat4\tShader compilation failed at glsBuiltinPrecisionTests.cpp:4967\n' "$PM"
+  printf 'NoResult\t%s.transpose.lowp_vertex.mat3\n' "$PM"
+  printf 'Fail\t%s.sinh.highp_fragment.vec2\twrong\n' "$PM"
+  printf 'Fail\tdEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.random.27\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
+} >"$tmp/r79.tsv"
+python3 -I "$tri" "$tmp/r79.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79o.tsv" >/dev/null
+fam() { awk -F'\t' -v c="$1" '$2==c {print $4}' "$tmp/r79o.tsv"; }
+for c in transpose.highp_fragment.mat3 outerproduct.lowp_vertex.mat2x4 matrixcompmult.mediump_fragment.mat3x2 \
+    transpose.highp_fragment.mat4x3 outerproduct.highp_vertex.mat2x3; do
+  [ "$(fam "$PM.$c")" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: $c is $(fam "$PM.$c")"
+done
+[ "$(fam "$PM.matrixcompmult.lowp_fragment.mat4")" = pvr-draw-targets-3 ] || fail "rows 7-9: mat4 link refusal"
+[ "$(fam "$PM.transpose.lowp_vertex.mat3")" = RC16-resourceerror-image7 ] || fail "rows 7-9: NoResult is RC16"
+[ "$(fam "$PM.sinh.highp_fragment.vec2")" = uninvestigated-shaders-builtin-precision ] || fail "precision with a result: not RC16"
+[ "$(fam dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth)" = pvr-msaa-ds-resolve-blit ] || fail "row 2: msaa depth resolve blit"
+[ "$(fam dEQP-GLES3.functional.fragment_out.random.27)" = pvr-int-mix-past-4-regs ] || fail "row 4: random seed refused at :810"
+# the real list with its family column cleared: no precision matrix row is RC16
+awk -F'\t' 'BEGIN{OFS="\t"} /^#/{print;next} NF{print $1,$2,$3}' "$np" >"$tmp/r79real.tsv"
+python3 -I "$tri" "$tmp/r79real.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79real4.tsv" >/dev/null
+n=$(awk -F'\t' '$2 ~ /precision\.(matrixcompmult|outerproduct|transpose)\./ && $4 == "RC16-resourceerror-image7"' "$tmp/r79real4.tsv" | wc -l)
+[ "$n" = 0 ] || fail "real list: $n precision matrix row(s) map to RC16"
+
 echo "gles3-triage-selftest: ok"
