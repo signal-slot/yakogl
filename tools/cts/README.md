@@ -1209,6 +1209,19 @@ TREE_IMAGE_DIR=build/img tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt rec
 tools/board.sh pi4 diff records/pi4/<earlier tree> records/pi4/<tree>
 ```
 
+**reTerminal (CM4), a second V3D 4.2 runner.** The reTerminal is a Compute
+Module 4 (BCM2711, the same V3D 4.2): it runs the same `rpi_4b` images and the
+same tables (`pi4-full-tree.txt`, `pi4-gles3-tree.txt`) through
+`tools/board.sh reterminal` (alias `cm4`), on the pi4 tryboot path. Its console
+is the farm's `reterminal-console`: the agent copies that transcript into a
+file and `BOARD_UART=file:<path>` reads it (the facts, with the board's boot
+partition, RAM and console route, are in `docs/notes/reterminal-cm4.md`).
+It has no power control: an image that strands the board is a stop, not a
+retry; report it. A session's directory under `tools/cts/log/` is
+`<date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB`, and its records go under
+`records/reterminal/`, each saying it was measured on the reTerminal (CM4).
+Host and console names stay in the environment, never in a file.
+
 The NanoPC-T6's Zephyr tree is built the same way, by the same builder
 (`t6-deqp-images.sh` is `deqp-tree-images.sh nanopc_t6`: `-DYAKOGL_WERROR=ON`,
 and it refuses to start without `driver/src/fw/mali_csffw_blob.h`):

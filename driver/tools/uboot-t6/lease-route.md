@@ -340,7 +340,13 @@ slot). A new connection to the adapter works again (README, "When the
 UART stream stops"). The bytes sent during the stall are lost. The
 prompt-reads plan therefore reads the `md.l` words first and puts the
 large-output commands last, bounded (item reads-order-stall): a stall
-then costs only the answer it hit.
+then costs only the answer it hit. `printenv` is a large-output command too
+(s1e stalled on it, the third command, before any `md.l`); the lease route
+skips it, `clk dump` and `dm tree` by default (`T6_READS_LARGE=last` adds
+them), and keeps a total answer-byte budget, `T6_READS_BUDGET` (default
+6000, 0 none): past it `prompt-reads.py next` offers no more optional
+command, says so in one line and goes on to `reset`; then go on to the
+probes.
 
 A stall means: the last command's CR was sent, no fresh `=> ` came, and
 `serial_read` from the last `next_offset` returns no new byte for 60 s.

@@ -3,10 +3,17 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Check the AM62P family table of docs/es3-cts-failures.md against the triage totals.
 
-  check-gles3-failures-doc.py [DOC.md NOTPASS.tsv FAMILIES.txt]
+  check-gles3-failures-doc.py [--write] [DOC.md NOTPASS.tsv FAMILIES.txt]
 
 With no arguments the three defaults below are used (paths from the repo root
 this script sits in).
+
+--write first brings the table to the triage totals, then checks it: each
+family row's Count becomes the triage count, a row of a family with no rows is
+removed, and the 'total' row's count becomes the TSV row count. Nothing else
+in DOC.md changes. A change of the TSV is one command away from a table that
+agrees; what a person still writes is the prose of a row (Sites, Issue), so a
+family with rows and no table row stays an error after --write.
 
 DOC.md   docs/es3-cts-failures.md
 NOTPASS.tsv  docs/es3/am62p-gles3-notpass.tsv
@@ -96,16 +103,65 @@ SITE_RE = re.compile(r"[\w./+-]+\.\w+:\d+")
 ISSUE_RE = re.compile(r"#\d+")
 
 
+def write_counts(doc, want, total):
+    """Rewrite the Count cells of the section's table in DOC.md from `want`
+    ({family: rows}) and `total`; drop the rows of families with no rows.
+    Returns (counts changed, rows removed)."""
+    with open(doc, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    out, on, header, changed, removed = [], False, False, 0, 0
+    for ln in lines:
+        if ln.rstrip() == HEADING:
+            on = True
+        elif on and ln.startswith("## "):
+            on = False
+        s = ln.strip()
+        if not (on and s.startswith("|")):
+            out.append(ln)
+            continue
+        cells = s.strip("|").split("|")
+        names = [c.strip() for c in cells]
+        if not header:
+            header = [c.lower() for c in names[:4]] == ["family", "count", "sites", "issue"]
+            out.append(ln)
+            continue
+        if len(cells) != 4 or all(re.fullmatch(r":?-+:?", c) for c in names if c):
+            out.append(ln)
+            continue
+        famid = names[0].strip("`").strip()
+        if famid.lower() == "total":
+            n = total
+        elif famid in want:
+            n = want[famid]
+        else:
+            removed += 1
+            continue
+        text = f"{n:,}"
+        if names[1] != text:
+            cells[1] = f" {text} "
+            ln = ln[:len(ln) - len(ln.lstrip())] + "|" + "|".join(cells) + "|"
+            changed += 1
+        out.append(ln)
+    if changed or removed:
+        with open(doc, "w", encoding="utf-8") as f:
+            f.write("\n".join(out))
+    return changed, removed
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if len(sys.argv) == 1:
+    args = sys.argv[1:]
+    write = bool(args) and args[0] == "--write"
+    if write:
+        args = args[1:]
+    if not args:
         doc = os.path.join(root, "docs/es3-cts-failures.md")
         tsv = os.path.join(root, "docs/es3/am62p-gles3-notpass.tsv")
         fam = os.path.join(root, "tools/cts/am62p-gles3-families.txt")
-    elif len(sys.argv) == 4:
-        doc, tsv, fam = sys.argv[1:]
+    elif len(args) == 3:
+        doc, tsv, fam = args
     else:
-        print("usage: check-gles3-failures-doc.py [DOC.md NOTPASS.tsv FAMILIES.txt]",
+        print("usage: check-gles3-failures-doc.py [--write] [DOC.md NOTPASS.tsv FAMILIES.txt]",
               file=sys.stderr)
         return 2
     try:
@@ -127,6 +183,11 @@ def main():
         return 2
 
     want = collections.Counter(r[3] or tri.family_of(rules, r[1], r[2]) for r in rows)
+    if write:
+        changed, removed = write_counts(doc, want, len(rows))
+        print(f"check-gles3-failures-doc: --write: {changed} count(s) changed, "
+              f"{removed} row(s) of families with no rows removed")
+        table = table_rows(section(doc))
     errs, seen, total_row, got_sum = [], set(), None, 0
     for famid, cnt, sites, issue in table:
         famid = famid.strip("`").strip()
@@ -163,6 +224,11 @@ def main():
     if errs:
         for e in errs:
             print(f"check-gles3-failures-doc: {e}", file=sys.stderr)
+        if not write and any("table says" in e or "no rows in" in e or "table sums" in e
+                             or "total row says" in e for e in errs):
+            print("check-gles3-failures-doc: `tools/cts/check-gles3-failures-doc.py --write` "
+                  "brings the counts and the total to the TSV and removes the rows of "
+                  "families with no rows", file=sys.stderr)
         return 1
     print(f"check-gles3-failures-doc: ok, {len(want)} families, {len(rows)} rows")
     return 0

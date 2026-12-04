@@ -52,8 +52,13 @@
         md.l words: complete, N reads answered", or "incomplete" and which),
         so a record that stopped later, or skipped the large commands, is
         still judged on its hand-over words; stderr says the same.
+    T6_READS_BUDGET=<bytes> (environment, for next and record; default 6000,
+        0 none)
+        The total answer bytes of the session. Past it `next` offers no
+        further large or optional command (only md.l words still owed, then
+        reset) and says so in one line. `run` has no budget.
     T6_READS_LARGE=skip|last (environment, for run, next and record)
-        Where the large-output commands (`clk dump`, `dm tree`, then the pmic
+        Where the large-output commands (`printenv`, `clk dump`, `dm tree`, then the pmic
         reads `dm tree` decides) go. The leased adapter's stream stopped for
         good after `dm tree` on session uboot-s1d (issue #11874), so every
         md.l read and every small fact comes first in either mode. last:
@@ -80,7 +85,7 @@ each held by the self-test:
     line that U-Boot received damaged is therefore never entered.
 
 Reads only. allowed() is the whole list of what can be entered: `md.l`,
-`printenv`, `bdinfo`, `dm tree`, `clk dump`, the mmc and ext4 listings,
+`printenv` (bare, or a named variable), `bdinfo`, `dm tree`, `clk dump`, the mmc and ext4 listings,
 `pmic dump` and `reset`. There is no memory write, no boot command, no `go`,
 no environment save, no storage write and no regulator command in it, and
 allowed() takes one command per line (no `;`, no `&&`).
@@ -170,7 +175,7 @@ UART2_SEL = 0xFD7C0000 + 0x300 + 4 * 43       # CLKSEL_CON(43), (44), (45) follo
 UART2_GATE12 = 0xFD7C0000 + 0x800 + 4 * 12    # CLKGATE_CON(12), (13) follow
 
 ALLOWED = re.compile(
-    r"(?:version|help|printenv|bdinfo|dm tree|clk dump|wdt list"
+    r"(?:version|help|printenv(?: [A-Za-z0-9_]+)?|bdinfo|dm tree|clk dump|wdt list"
     r"|mmc list|mmc dev 0|mmc info|mmc part"
     r"|ext4ls mmc 0:1 /(?:[A-Za-z0-9._-]+/?)*"
     r"|ext4size mmc 0:1 /(?:[A-Za-z0-9._-]+/?)+"
@@ -197,7 +202,24 @@ def md(addr, count=1):
 # T6_READS_LARGE=last types them at the end (then `pmic dump`, which waits on
 # `dm tree`), T6_READS_LARGE=skip leaves them out. The default is skip for the
 # lease route (`next`, `record`) and last for run. answers.txt names the mode.
-LARGE_COMMANDS = ("clk dump", "dm tree")
+#
+# s1e (tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/record.txt) stalled on
+# the write of `printenv`, the third command, after `help`'s 4942-byte answer
+# and about 11 kB in the session, before any md.l word. `printenv` (the whole
+# environment, long) is therefore a large-output command too: it goes with
+# them, after every md.l read, and is left out by default on the lease route.
+# A few variables, if ever needed, are `printenv <name>` (allowed()).
+LARGE_COMMANDS = ("printenv", "clk dump", "dm tree")
+
+# The lease route's total answer-byte budget (T6_READS_BUDGET, 0 = none; run
+# has none). Both stalls (s1d on dm tree, s1e on printenv) came after the
+# console had carried 11 kB or more, so the tool stops asking for anything
+# optional well under that: 6000 bytes leaves about half of the smallest
+# stall point for the required md.l words (a few hundred bytes in all) and
+# the small facts, and the one `help` (~5 kB) is the last of them. Past the
+# budget `next` offers no further large or optional command (only md.l words
+# still owed, then reset) and says so in one line.
+READS_BUDGET = 6000
 LARGE_MODES = ("skip", "last")
 
 
@@ -208,13 +230,11 @@ def large_mode(default):
 
 
 def first_commands():
-    """The small commands that depend on nothing read before them, in order:
-    every md.l word the hand-over needs comes before any large answer."""
+    """The md.l words that depend on nothing read before them, in order,
+    after `version`: every md.l word the hand-over needs comes before any
+    other answer (small_commands, then the large ones)."""
     return [
         "version",
-        "help",
-        "printenv",
-        "bdinfo",
         # The PMU: is PD_GPU on, and what the idle handshake reads.
         md(PMU + PWR_GATE),
         md(PMU + IDLE_REQ),
@@ -239,6 +259,14 @@ def first_commands():
         md(UART2_USR),
         md(UART2_SEL, 3),
         md(UART2_GATE12, 2),
+    ]
+
+
+def small_commands():
+    """The small facts (optional: not offered past the answer-byte budget),
+    after every md.l read; `help` last, its answer is the longest."""
+    return [
+        "bdinfo",
         "wdt list",
         # The eMMC is mmc 0 (U-Boot's own "MMC:" line; `mmc list` shows it
         # again). `mmc dev` selects and writes nothing.
@@ -248,6 +276,7 @@ def first_commands():
         "mmc part",
         "ext4ls mmc 0:1 /",
         "ext4ls mmc 0:1 /boot",
+        "help",
     ]
 
 
@@ -310,6 +339,12 @@ def large_commands(large):
                 "command is entered" % ", ".join(LARGE_COMMANDS)]
 
 
+def optional(cmd):
+    """True for the commands the answer-byte budget may cut: everything but
+    version, the md.l words and reset."""
+    return cmd not in ("version", "reset") and not cmd.startswith("md.l ")
+
+
 def pmic_commands(answers, large):
     """The pmic reads `dm tree`'s answer allows, and why/why not."""
     if large != "last":
@@ -327,20 +362,34 @@ class Plan:
     at(n, answers) is the command at step n (n commands answered); the notes
     of each stage are handed out by take_notes() once the stage is decided."""
 
-    def __init__(self, large):
+    def __init__(self, large, budget=0):
         self.large = large
+        self.budget, self.used, self.over = budget, 0, False
         self.cmds, self.fresh = [], []
         self.stages = [lambda a: (first_commands(), []),
                        later_commands,
+                       lambda a: (small_commands(), []),
                        lambda a: large_commands(self.large),
                        lambda a: pmic_commands(a, self.large),
                        lambda a: ([], uart2_decode(a))]
 
     def at(self, n, answers):
-        while n >= len(self.cmds) and self.stages:
-            cmds, notes = self.stages.pop(0)(answers)
-            self.cmds += cmds
-            self.fresh += notes
+        while True:
+            while n >= len(self.cmds) and self.stages:
+                cmds, notes = self.stages.pop(0)(answers)
+                self.cmds += cmds
+                self.fresh += notes
+            if self.budget and self.used > self.budget and not self.over:
+                self.over = True
+                self.fresh.append("answer-byte budget %d passed (%d bytes answered): no further large or "
+                                  "optional command is offered; end the reads here (T6_READS_BUDGET)"
+                                  % (self.budget, self.used))
+            if self.over:
+                # What is owed stays (md.l words, uart2 notes); optional ones go.
+                self.cmds = self.cmds[:n] + [c for c in self.cmds[n:] if not optional(c)]
+            if n >= len(self.cmds) and self.stages:
+                continue
+            break
         return self.cmds[n] if n < len(self.cmds) else "reset"
 
     def take_notes(self):
@@ -736,7 +785,8 @@ class LeaseWalk:
     complete, or reset already entered. why says which. log is answers.txt
     as run writes it for the commands answered; notes are the decisions."""
 
-    def __init__(self, text, large="skip"):
+    def __init__(self, text, large="skip", budget=0):
+        self.budget = budget
         self.answers, self.log, self.notes = {}, [], []
         self.code, self.cmd, self.why = 0, None, ""
         self.entered = []           # the commands entered, in order
@@ -773,7 +823,7 @@ class LeaseWalk:
         # them last: walk it so, whatever T6_READS_LARGE says now.
         if any(e[0] in LARGE_COMMANDS for e in entries):
             self.large = "last"
-        self.plan = Plan(self.large)
+        self.plan = Plan(self.large, self.budget)
         err = None
         for i, (cmd, lines, complete) in enumerate(entries):
             out = "\n".join(lines).lstrip("\n") + ("\n" if lines else "")
@@ -783,6 +833,7 @@ class LeaseWalk:
                     return self.stop(4, "an empty line was entered and answered (U-Boot repeats a command on an "
                                         "empty line): not the plan")
                 continue                    # a prompt where nothing was entered
+            self.plan.used = sum(len(a) for a in self.answers.values())
             want = self.expected(err)
             if cmd != want:
                 return self.stop(4, "%r was entered where the plan's next is %r: not the plan, nothing more may "
@@ -800,6 +851,7 @@ class LeaseWalk:
             self.answers[cmd] = out
             self.log.append("## %s\n%s" % (cmd, out if out.endswith("\n") or not out else out + "\n"))
             err = err or answer_problem(cmd, out)
+        self.plan.used = sum(len(a) for a in self.answers.values())
         want = self.expected(err)
         if not allowed(want):
             return self.stop(4, "the plan's next %r is not in the allowed list: nothing may be typed" % want)
@@ -808,9 +860,9 @@ class LeaseWalk:
         return self.stop(0, "", want)
 
 
-def lease_next(path, large="skip"):
+def lease_next(path, large="skip", budget=0):
     """`next`: the one command to type next, on stdout; why on stderr."""
-    w = LeaseWalk(read_transcript(path), large)
+    w = LeaseWalk(read_transcript(path), large, budget)
     for note in w.notes:
         sys.stderr.write("prompt-reads: %s\n" % note)
     if w.why:
@@ -820,7 +872,7 @@ def lease_next(path, large="skip"):
     return w.code
 
 
-def lease_record(path, rec, large="skip"):
+def lease_record(path, rec, large="skip", budget=0):
     """`record`: answers.txt in run's form and uart.log, from a transcript.
 
     Exit 0 the plan through reset with Linux's login after it; 6 reset but
@@ -828,7 +880,7 @@ def lease_record(path, rec, large="skip"):
     command without a complete answer is not written); 3 an answer was an
     error (written as read); 4 refused, nothing written."""
     text = read_transcript(path)
-    w = LeaseWalk(text, large)
+    w = LeaseWalk(text, large, budget)
     if w.code == 4 and not w.reset and w.incomplete is None:
         sys.stderr.write("prompt-reads: record refused, nothing written: %s\n" % w.why)
         return 4
@@ -1154,14 +1206,14 @@ def self_test():
     # 1. The whole run, PD_GPU off, the pmic probed.
     rc, f, files = case()
     wdt = [md(WDT0, 2), md(WDT0 + 0xF4, 3)]
-    want = first_commands() + wdt + list(LARGE_COMMANDS) + ["pmic list", "pmic dev pmic@0", "pmic dump", "reset"]
+    want = first_commands() + wdt + small_commands() + list(LARGE_COMMANDS) + ["pmic list", "pmic dev pmic@0", "pmic dump", "reset"]
     check(rc == 0, "ok: exit 0 (got %d)" % rc)
     check(f.entered == want, "ok: U-Boot was given exactly the plan, reset last (%r)" % f.entered[-4:])
     check(f.got.startswith(b" version\r"), "ok: the first byte written is the one space")
     check(f.shell == b"", "ok: nothing reached the Linux shell after reset (%r)" % f.shell)
     check(not any(c.startswith("md.l 0xfdf35") for c in f.entered), "ok: PD_GPU off, no QoS word read")
     ans = files["answers.txt"].decode()
-    check("## printenv\nbootcmd=bootflow scan -lb\nps1==> \nx=a => b\n## bdinfo\n" in ans,
+    check("## printenv\nbootcmd=bootflow scan -lb\nps1==> \nx=a => b\n## clk dump\n" in ans,
           "ok: an answer that holds the prompt's text is kept whole")
     check(b"Hit any key" in files["uart.log"] and b"wrote b' '" in files["typed.log"],
           "ok: uart.log and typed.log hold the read and the written bytes")
@@ -1169,21 +1221,21 @@ def self_test():
     # Issue A (#11874): every md.l is asked before the first large-output
     # command, and answers.txt ends saying the hand-over words are complete.
     big = min(f.entered.index(c) for c in LARGE_COMMANDS)
-    check(all(i < big for i, c in enumerate(f.entered) if c.startswith("md.l ")) and f.entered[-6:-4] == list(LARGE_COMMANDS),
-          "ok: every md.l is entered before clk dump and dm tree, which come last before the pmic reads")
+    check(all(i < big for i, c in enumerate(f.entered) if c.startswith("md.l ")) and f.entered[-7:-4] == list(LARGE_COMMANDS),
+          "ok: every md.l is entered before printenv, clk dump and dm tree, which come last before the pmic reads")
     # The fake lacks UART2's words ("not in fixture"): exactly those four are
     # named not read; a complete record is 13a's.
     u2cmds = [md(UART2_LCR), md(UART2_USR), md(UART2_SEL, 3), md(UART2_GATE12, 2)]
     check(ans.endswith("## reset\n# hand-over md.l words: incomplete, %d of %d read; not read: %s\n"
                        % (N_MD - 4 + 2, N_MD + 2, ", ".join(u2cmds)))
-          and "# large-output commands (clk dump, dm tree): last" in ans,
+          and "# large-output commands (printenv, clk dump, dm tree): last" in ans,
           "ok: answers.txt names the large mode and ends with the hand-over line (%r)" % ans[-120:])
 
     # 1a. T6_READS_LARGE=skip: no clk dump, no dm tree, so no pmic command;
     # still exit 0 and every hand-over word read.
     rc, f, files = case(large="skip")
     ans = files["answers.txt"].decode()
-    check(rc == 0 and f.entered == first_commands() + wdt + ["reset"]
+    check(rc == 0 and f.entered == first_commands() + wdt + small_commands() + ["reset"]
           and "skipped (T6_READS_LARGE=skip)" in ans and "## dm tree" not in ans and "## clk dump" not in ans
           and ans.endswith("## reset\n# hand-over md.l words: incomplete, %d of %d read; not read: %s\n"
                            % (N_MD - 4 + 2, N_MD + 2, ", ".join(u2cmds))),
@@ -1285,7 +1337,7 @@ def self_test():
           "fault: exit 7, nothing written after the command (%r)" % f.got[-12:])
 
     # 9. The allowed list.
-    for c in first_commands() + [md(b + 8, 5) for b in QOS_BLOCKS] + ["pmic dev pmic@0", "pmic dump", "reset"]:
+    for c in first_commands() + small_commands() + list(LARGE_COMMANDS) + [md(b + 8, 5) for b in QOS_BLOCKS] + ["pmic dev pmic@0", "pmic dump", "reset"]:
         check(allowed(c), "allowed: %s" % c)
     for c in ["mw.l 0xfd7c0578 0", "mw 0xfd7c0578 0", "go 0x10000000", "booti 0x10000000", "bootm", "boot",
               "bootflow scan -lb", "run bootcmd", "saveenv", "env save", "setenv a b", "env default -a",
@@ -1314,7 +1366,7 @@ def self_test():
     # 11. Replay of captured prompt sessions: every command of a fixture is
     # one the tool enters, and the decoded decisions are the expected ones.
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "prompt-reads")
-    plan_cmds = set(first_commands())
+    plan_cmds = set(first_commands()) | set(small_commands()) | set(LARGE_COMMANDS)
     expect = {"section4-2026-11-12.txt": ("move", False, 0xa003, False),
               "synthetic-keep-pd-on.txt": ("keep", True, 0xa000, True)}
     for name, (clock, pd_on, gate15, open_) in expect.items():
@@ -1470,9 +1522,9 @@ def self_test():
         # Issue A: next asks every md.l address before any large command.
         mds = [i for i, s_ in enumerate(steps) if s_[1].startswith("md.l ")]
         bigs = [i for i, s_ in enumerate(steps) if s_[1] in LARGE_COMMANDS]
-        check(len(bigs) == (2 if large == "last" else 0) and (not bigs or max(mds) < min(bigs))
+        check(len(bigs) == (len(LARGE_COMMANDS) if large == "last" else 0) and (not bigs or max(mds) < min(bigs))
               and [steps[i][1] for i in bigs] == list(LARGE_COMMANDS)[:len(bigs)],
-              tag + " every md.l is asked before clk dump and dm tree, which are asked only with last (%r)" % bigs)
+              tag + " every md.l is asked before printenv, clk dump and dm tree, which are asked only with last (%r)" % bigs)
         rc, out, err = next_of(text, env)
         check(rc == 4 and out == "" and "reset was entered" in err, tag + " after reset, next prints nothing (4)")
         # record: answers.txt is run's, byte for byte; uart.log the transcript.
@@ -1541,21 +1593,109 @@ def self_test():
             with open(os.path.join(here, name)) as fh:
                 lease[name] = fh.read()
     check(set(lease) == {"lease-foreign-command.txt", "lease-error-answer.txt", "lease-past-kernel.txt",
-                         "lease-interrupt.txt", "lease-dm-tree-stall.txt"},
-          "lease fixtures: the five are there (%r)" % sorted(lease))
+                         "lease-interrupt.txt", "lease-dm-tree-stall.txt", "lease-s1e-order.txt",
+                         "lease-budget-cutoff.txt", "lease-printenv-skipped.txt"},
+          "lease fixtures: the eight are there (%r)" % sorted(lease))
     for name, text in lease.items():
         check("SYNTHETIC" in text and "# expect next=" in text, name + ": marked synthetic, with its expectation")
         check(not re.search(r"(?i)/dev/|tty|serial|ethaddr|[0-9a-f]{2}(:[0-9a-f]{2}){5}|\.(local|lan)\b", text),
               name + ": no tty path, serial or MAC in the fixture")
 
+    # 13b'. Session s1e's order (tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6):
+    # version, help, printenv. The plan now asks the md.l words straight after
+    # version, so help is refused as not the plan's next, and printenv is
+    # never offered by default; with T6_READS_LARGE=last it comes after every
+    # md.l read and the small facts, before clk dump and dm tree.
+    rc, out, err = next_of(lease["lease-s1e-order.txt"])
+    check(rc == 4 and out == "" and "'help' was entered where the plan's next is 'md.l 0xfd8d814c 1'" in err,
+          "s1e order: help right after version is not the plan's next, nothing is typed (rc %d)" % rc)
+    fb = FakeBoard(None)
+    fb.words.update({a_: 0 for a_ in (UART2_LCR, UART2_USR) + tuple(UART2_SEL + 4 * i for i in range(3))
+                     + tuple(UART2_GATE12 + 4 * i for i in range(2))})
+    hdr = "Hit any key to stop autoboot:  1 \n"
+
+    def drive(large=None, budget=None):
+        """The commands `next` offers, one per prompt, on a made-up U-Boot."""
+        env = os.environ.pop("T6_READS_BUDGET", None)
+        if budget is not None:
+            os.environ["T6_READS_BUDGET"] = str(budget)
+        try:
+            body, offered = "", []
+            while True:
+                rc, out, err = next_of(hdr + body + "=> ", large)
+                cmd = out.strip()
+                if rc != 0 or not cmd:
+                    return offered, err
+                offered.append(cmd)
+                body += "=> %s\n%s" % (cmd, fb.answer(cmd).replace("\r\n", "\n"))
+                if cmd == "reset":
+                    return offered, err
+        finally:
+            os.environ.pop("T6_READS_BUDGET", None)
+            if env is not None:
+                os.environ["T6_READS_BUDGET"] = env
+
+    offered, _ = drive()
+    check(offered[0] == "version" and offered[1].startswith("md.l ") and "printenv" not in offered
+          and not any(c in offered for c in LARGE_COMMANDS) and offered[-1] == "reset",
+          "s1e order: by default the plan is version, then md.l words, and no printenv (%r)" % offered[:3])
+    offered, _ = drive("last")
+    mds = [i for i, c in enumerate(offered) if c.startswith("md.l ")]
+    check(offered.index("printenv") > max(mds) and offered.index("printenv") > offered.index("help")
+          and offered[offered.index("printenv"):][:3] == list(LARGE_COMMANDS),
+          "s1e order: with T6_READS_LARGE=last printenv follows every md.l read and the small facts")
+    fx = lease["lease-printenv-skipped.txt"]
+    check("printenv" not in re.findall(r"(?m)^=> (.*)$", fx) and "=> md.l 0xfd8d814c 1" in fx,
+          "printenv skipped: the fixture holds the default plan, no printenv")
+    rc, out, err = next_of(fx)
+    check(rc == 4 and out == "" and "reset was entered" in err, "printenv skipped: next after reset prints nothing")
+    rc, out, err = cli("record", tpath, os.path.join(tmp, "rec-skipped"))
+    with open(os.path.join(tmp, "rec-skipped", "answers.txt")) as fh:
+        a = fh.read()
+    check(rc == 0 and "## printenv" not in a and "printenv, clk dump, dm tree): skipped (T6_READS_LARGE=skip)" in a
+          and "hand-over md.l words: complete" in err,
+          "printenv skipped: record exits 0, no printenv answer, the note names it (rc %d)" % rc)
+
+    # 13b''. The answer-byte budget: the fixture's bdinfo answer takes the
+    # session past 6000 bytes with every md.l word answered; next then offers
+    # reset, not wdt list, and says so in one line. T6_READS_BUDGET=0 lifts it.
+    bt = lease["lease-budget-cutoff.txt"]
+    rc, out, err = next_of(bt)
+    cut = [l for l in err.splitlines() if "answer-byte budget 6000 passed" in l]
+    check(rc == 0 and out == "reset\n" and len(cut) == 1, "budget: past 6000 bytes next offers only reset, one line says so (%r)" % err)
+    old = os.environ.get("T6_READS_BUDGET")
+    os.environ["T6_READS_BUDGET"] = "0"
+    rc, out, err = next_of(bt)
+    check(rc == 0 and out == "wdt list\n" and "budget" not in err, "budget: T6_READS_BUDGET=0 lifts it (%r)" % out)
+    os.environ["T6_READS_BUDGET"] = "20000"
+    rc, out, err = next_of(bt)
+    check(rc == 0 and out == "wdt list\n", "budget: a larger budget is not passed yet")
+    os.environ["T6_READS_BUDGET"] = "many"
+    check(next_of(bt)[0] == 2, "budget: a value that is no number is usage (2)")
+    os.environ.pop("T6_READS_BUDGET")
+    if old is not None:
+        os.environ["T6_READS_BUDGET"] = old
+    # Over a full budget the large commands go too, even with last, but every
+    # md.l word still owed is asked first.
+    rc, out, err = next_of(bt, "last")
+    check(rc == 0 and out == "reset\n", "budget: T6_READS_LARGE=last does not override the budget (%r)" % out)
+    first_md = bt[:bt.index("=> md.l 0xfd7c0578")]
+    rc, out, err = next_of(first_md + "=> bdinfo\n" + "x" * 6100 + "\n=> ")
+    check(rc == 4 and "'bdinfo' was entered where the plan's next is" in err,
+          "budget: a transcript in the plan's own order is judged by it (bdinfo before the md.l words is refused)")
+    short = Plan("last", 10)
+    short.used = 11
+    check(short.at(0, {}) == "version" and short.at(1, {}).startswith("md.l "),
+          "budget: version and the md.l words are never cut")
+
     # 13c. A foreign command: next prints nothing, record writes nothing.
     rc, out, err = next_of(lease["lease-foreign-command.txt"])
-    check(rc == 4 and out == "" and "'mw.l 0xfd7c0578 0' was entered where the plan's next is 'help'" in err,
+    check(rc == 4 and out == "" and "'mw.l 0xfd7c0578 0' was entered where the plan's next is 'md.l 0xfd8d814c 1'" in err,
           "lease foreign: next exits 4, no command (%r)" % err)
     rc, out, err = cli("record", tpath, os.path.join(tmp, "rec-foreign"))
     check(rc == 4 and not os.path.exists(os.path.join(tmp, "rec-foreign")) and "refused" in err,
           "lease foreign: record refuses with 4, nothing written")
-    rc, out, err = next_of("=> help\n=> ")
+    rc, out, err = next_of("=> bdinfo\n=> ")
     check(rc == 4 and out == "", "lease: a plan command out of order is refused too")
 
     # 13d. An error answer: next says why and prints reset (3); record writes
@@ -1566,9 +1706,9 @@ def self_test():
     rc, out, err = cli("record", tpath, os.path.join(tmp, "rec-error"))
     with open(os.path.join(tmp, "rec-error", "answers.txt")) as fh:
         a = fh.read()
-    check(rc == 3 and a.count("## ") == 5 and "## md.l 0xfd8d814c 1\nUnknown command" in a
+    check(rc == 3 and a.count("## ") == 2 and "## md.l 0xfd8d814c 1\nUnknown command" in a
           and "hand-over md.l words: incomplete" in a,
-          "lease error: record writes the five answers, the hand-over incomplete, and exits 3 (rc %d)" % rc)
+          "lease error: record writes the two answers, the hand-over incomplete, and exits 3 (rc %d)" % rc)
     rc, out, err = next_of(text + "reset\nresetting ...\n")
     check(rc == 4 and out == "", "lease error: after the reset it asked for, next prints nothing")
     rc, out, err = next_of(text + "help\n=> ")
@@ -1599,7 +1739,7 @@ def self_test():
     rc, out, err = next_of("=> version\nU-Boot 2026.07\n=> \nU-Boot 2026.07\n=> ")
     check(rc == 4 and out == "" and "empty line" in err, "lease: an empty line that was answered is refused")
     rc, out, err = next_of(lease["lease-interrupt.txt"])
-    check(rc == 0 and out == "help\n", "lease interrupt: a dropped line and an empty prompt are passed over (%r)" % out)
+    check(rc == 0 and out == "md.l 0xfd8d814c 1\n", "lease interrupt: a dropped line and an empty prompt are passed over (%r)" % out)
     rc, out, err = cli("record", tpath, os.path.join(tmp, "rec-int"))
     with open(os.path.join(tmp, "rec-int", "answers.txt")) as fh:
         a = fh.read()
@@ -1622,6 +1762,7 @@ def main(argv):
         print("\n".join(first_commands()))
         print("# then, if CLKGATE_CON(15) reads both WDT0 gates open: %s; %s" % (md(WDT0, 2), md(WDT0 + 0xF4, 3)))
         print("# then, if PD_GPU reads on: " + "; ".join(md(b + 8, 5) for b in QOS_BLOCKS))
+        print("\n".join(small_commands()))
         print("# then, with T6_READS_LARGE=last (run's default; next/record default to skip): "
               + "; ".join(LARGE_COMMANDS))
         print("# then, if dm tree shows the pmic probed: pmic list; pmic dev <its name>; pmic dump")
@@ -1634,11 +1775,20 @@ def main(argv):
         if large is None:
             sys.stderr.write("prompt-reads: T6_READS_LARGE must be one of %s\n" % ", ".join(LARGE_MODES))
             return 2
+    budget = 0
+    if lease:
+        try:
+            budget = int(os.environ.get("T6_READS_BUDGET", "") or READS_BUDGET)
+            if budget < 0:
+                raise ValueError(budget)
+        except ValueError:
+            sys.stderr.write("prompt-reads: T6_READS_BUDGET must be a number of bytes (0: none)\n")
+            return 2
     try:
         if lease and argv[1] == "next":
-            return lease_next(argv[2], large)
+            return lease_next(argv[2], large, budget)
         if lease:
-            return lease_record(argv[2], argv[3], large)
+            return lease_record(argv[2], argv[3], large, budget)
     except OSError as e:
         sys.stderr.write("prompt-reads: %s\n" % e)
         return 2
