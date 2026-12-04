@@ -894,3 +894,7 @@ docs/notes/mali-mixprec2-lowering.md).
   `hp_sqrt_vec3` and `struct_nested`; `mixcol` `hp_param` and
   `int_uniform_struct`; the `mixres` `hp_*` shapes still pinned to the text
   (M2-4c, M2-2).
+  Since then, `hp_fract`, `hp_length_vec2` and `hp_sqrt_vec3` are
+  byte-equal (lower-mixprec2-4c). `struct_nested` and mixcol's
+  `int_uniform_struct` are byte-equal since lower-mixprec2-g1 (group G1,
+  `mali-mixprec2-lowering.md` section 9).
