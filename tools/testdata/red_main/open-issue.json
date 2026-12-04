@@ -1,0 +1,70 @@
+{
+ "job_status": "failure",
+ "calls": [
+  "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs",
+  "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc",
+  "GET /repos/signal-slot/yakogl/issues",
+  "POST /repos/signal-slot/yakogl/issues/42/comments"
+ ],
+ "log": [
+  "check.sh: 15 rows at once",
+  "\u001b[32mok    fmt [10s]\u001b[0m",
+  "\u001b[31mFAIL  tools/check-gles3-failures-doc-selftest.sh [4s]\u001b[0m",
+  "check-gles3-failures-doc-selftest: FAIL: current doc: exit 0",
+  "(whole output: build/check-fail/4242/1.log)",
+  "\u001b[32mok    host-test,gpu-vivante [793s]\u001b[0m",
+  "",
+  "check.sh: 2 ok, 1 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 900s; test binaries: 1 run, 0 skipped (passed on main); runner: cargo-nextest 0.9",
+  "\u001b[31mcheck.sh: fix the above before pushing\u001b[0m",
+  ""
+ ],
+ "api": {
+  "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs": {
+   "workflow_runs": [
+    {
+     "event": "schedule",
+     "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/900",
+     "id": 900
+    },
+    {
+     "event": "schedule",
+     "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/800",
+     "id": 800
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc": {
+   "commits": [
+    {
+     "commit": {
+      "message": "docs: the AM62P family table in es3-cts-failures.md\n\nbody"
+     },
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "commit": {
+      "message": "tests: bump @types/node pin (cc @someone)"
+     },
+     "sha": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/issues": [
+   {
+    "number": 42
+   }
+  ],
+  "GET /repos/signal-slot/yakogl/labels/nightly-red": null,
+  "POST /repos/signal-slot/yakogl/issues": {
+   "number": 101
+  },
+  "POST /repos/signal-slot/yakogl/issues/42/comments": {
+   "id": 1
+  },
+  "POST /repos/signal-slot/yakogl/labels": {
+   "name": "nightly-red"
+  }
+ }
+}

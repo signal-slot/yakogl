@@ -13,7 +13,8 @@
 //! 26.2.1's G610 drm-shim). Every reference was drawn twice with the same
 //! bytes.
 //!
-//! At the tip every reference is refused, so each byte-compare is
+//! `dead_ivec_uniform_fs` is byte-equal since plan #402 lower-varyload2
+//! ([`LOWERED`]). Every other reference is refused, so each byte-compare is
 //! `#[ignore]`d and `refusals_pinned` holds the refusal ([`REFUSED`]): the
 //! integer/boolean text, or for the three `dead_*` references the next one,
 //! since the walk builds nothing for the dead int and bool values
@@ -39,7 +40,10 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_intrnd_` prefix: each has a byte-compare test below.
-const LOWERED: &[&str] = &[];
+/// `dead_ivec_uniform_fs`: its two varyings' pair converted odd lane low
+/// (`V2F32_TO_V2F16 r0, r1^, r0^`; nir_fs.rs `conversion_order`, plan #402
+/// lower-varyload2).
+const LOWERED: &[&str] = &["dead_ivec_uniform_fs"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -50,10 +54,6 @@ const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `dead_ivec_uniform_fs` past its `vec2(0.0, c * b)` (plan #387
-/// mali-train-5a, step FC-R1: nir_fs.rs `const_then_lane`): Mesa converts
-/// the two varyings' pair swapped (`V2F32_TO_V2F16 r0, r1^, r0^`).
-const VARYING_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 /// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint) and its
 /// `atan`, in a replaced `gl_FragColor` store.
 const CONSTANT_FOLD: &str =
@@ -79,7 +79,6 @@ const REFUSED: &[(&str, &str)] = &[
      * nir_fs.rs `walk_nodes`' `straddles`), its form is next */
     ("dead_bool_cmp_fs", FS_OPERAND),
     ("dead_cond_fs", FS_OPERAND),
-    ("dead_ivec_uniform_fs", VARYING_LOAD),
     ("int_uniform_lanes_fs", INT_VALUE),
     /* its `atan` is in a `gl_FragColor` store a later one replaces (the
      * same step, `replaced_stores`): the last store's constant */
@@ -145,7 +144,6 @@ fn dead_cond_fs() {
 /// colour is `vec4(0, c * b, a, 0)` (`FMA.v2f16`, `U16_TO_U32` of the lane
 /// beside 0.0).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn dead_ivec_uniform_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_ivec_uniform_fs");
 }

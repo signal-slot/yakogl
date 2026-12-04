@@ -877,7 +877,8 @@ pub struct GlFramebuffer {
     pub depth: GlAttachment,
     pub stencil: GlAttachment,
     /// glDrawBuffers: which attachment the fragment shader's output `i`
-    /// writes (-1 = GL_NONE). The default is output `i` to attachment `i`.
+    /// writes (-1 = GL_NONE), for the first `num_draw_buf` outputs; the ones
+    /// after them are GL_NONE. A new object's is attachment 0 alone.
     pub draw_buf: [i8; CAP_COLOR_ATTACHMENTS],
     pub num_draw_buf: u8,
     /// glReadBuffer(GL_NONE): nothing to read from.

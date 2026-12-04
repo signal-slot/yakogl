@@ -28,8 +28,12 @@ else
 fi
 env -i PATH="$PATH" HOME="${HOME:-/}" TMPDIR="${TMPDIR:-/tmp}" bash "$S" --self-test || fail=1
 
+# console_only_case OWN: OWN=0 the stand-in record (records/imx8mp, kexec-dev),
+# OWN=1 the X2's own (records/x2, --boot uboot-mmc --own)
 console_only_case() {
-    local T R sha s8 rec out rc n0 d bad=0
+    local own=$1 T R sha s8 rec out rc n0 d bad=0 rd=imx8mp boot=kexec-dev
+    local -a F=()
+    if [ "$own" = 1 ]; then rd=x2 boot=uboot-mmc F=(--boot uboot-mmc --own); fi
     ok() { printf '  ok    %s\n' "$1"; }
     no() { printf '  FAIL  %s\n' "$1"; bad=1; }
     T=$(mktemp -d "${TMPDIR:-/tmp}/x2common-con.XXXXXX") || return 1
@@ -59,8 +63,8 @@ for l in GM GT; do
     if ls -d "$out"/*-$l-* > /dev/null 2>&1; then echo "skip $l" >> "$STUB_LOG"; continue; fi
     echo "row $l" >> "$STUB_LOG"
     d=$out/20261202-1200-$l-$(sha256sum "$TREE_IMAGE_DIR/$l/zephyr/zephyr.bin" | cut -c1-8); mkdir -p "$d"
-    printf 'name=%s\nboot=kexec-dev\nt_reboot=1\njump=ok\nlost=4\nrc_cycle=5\n' $l > "$d/meta.txt"
-    printf 'board: x2\nverdict: board.sh x2 %s rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=0 record=absent back_after=s\nrecords:\n' $l > "$d/INDEX.txt"
+    printf 'name=%s\nboot=%s\nt_reboot=1\njump=ok\nlost=4\nrc_cycle=5\n' $l "${STUB_BOOT:-${BOARD_BOOT:-kexec-dev}}" > "$d/meta.txt"
+    printf 'board: x2\nverdict: board.sh x2 %s rc=5 verdict=not_back boot=%s DEV boot_verdict=not_back result=none resets=0 record=absent back_after=s\nrecords:\n' $l "${STUB_BOOT:-${BOARD_BOOT:-kexec-dev}}" > "$d/INDEX.txt"
     cp "$STUB_CON/$l.txt" "$d/console.txt"
     exit 5
 done
@@ -78,21 +82,46 @@ EOF
         X2C_REPO="$R" X2C_WORK="$T/work" X2C_RECORDS="$T/records" X2C_WEST="$T/stub/west"
         X2C_MODULES_SH="$T/stub/modules.sh" X2C_BOARD_SH="$T/stub/board.sh" X2_TOOLS="$T"
         ZEPHYR_WS="$T/ws" GLMARK2_SRC="$T/gm" BOARD_HOST=user@host.invalid BOARD_UART=uart.invalid:1)
-    rec=$T/records/imx8mp/common-$s8
+    rec=$T/records/$rd/common-$s8
+    # a verdict (not_back, console-only) that does not name the boot: exit 3, redacted, no marker, no dated copy
+    if [ "$own" = 1 ]; then
+        out=$("${E[@]}" STUB_BOOT=kexec-dev bash "$S" --commit "$sha" "${F[@]}" 2>&1); rc=$?
+        { [ $rc = 3 ] && [ -d "$rec" ] && [ ! -e "$rec/board.txt" ] && [ ! -e "$rec/measured-on" ] && ! ls -d "$T"/records/*/*-x2-common-"$s8" > /dev/null 2>&1; } &&
+            ok "console-only row naming another boot: exit 3, no marker, no dated copy" || no "console-only boot mismatch: rc $rc: $out"
+        ! grep -rqE 'host\.invalid|uart\.invalid' "$rec" && ok "console-only boot mismatch: record redacted" || no "mismatch record not redacted"
+        rm -rf "$T/records" "$T/work"
+    fi
     : > "$T/log"
 
-    out=$("${E[@]}" bash "$S" --commit "$sha" --continue 2>&1); rc=$?
+    out=$("${E[@]}" bash "$S" --commit "$sha" "${F[@]}" --continue 2>&1); rc=$?
     { [ $rc = 2 ] && [[ $out == *"no earlier record"* ]]; } && ok "--continue without an earlier record: exit 2" || no "--continue first: rc $rc: $out"
-    out=$("${E[@]}" bash "$S" --commit "$sha" 2>&1); rc=$?
+    out=$("${E[@]}" bash "$S" --commit "$sha" "${F[@]}" 2>&1); rc=$?
     { [ $rc = 5 ] && [[ $out == *"--continue"* ]]; } && ok "GM finished from the console, GT not run: exit 5, --continue named" || no "first run: rc $rc: $out"
     d=$(ls -d "$rec"/*-GM-* 2> /dev/null | head -1)
     grep -qx 'snvs=not read, ssh did not return after reset' "$d/meta.txt" 2> /dev/null && grep -q '^console_only=1 ' "$d/meta.txt" &&
         ok "GM meta.txt: snvs not read, console_only=1" || no "GM meta.txt: $(cat "$d/meta.txt" 2> /dev/null)"
-    ! ls -d "$T"/records/imx8mp/*-x2-common-"$s8" > /dev/null 2>&1 && ok "no dated copy of a record without GT" || no "a dated copy of the GM-only record"
-    out=$("${E[@]}" bash "$S" --commit "$sha" 2>&1); rc=$?
+    ! ls -d "$T"/records/*/*-x2-common-"$s8" > /dev/null 2>&1 && ok "no dated copy of a record without GT" || no "a dated copy of the GM-only record"
+    out=$("${E[@]}" bash "$S" --commit "$sha" "${F[@]}" 2>&1); rc=$?
     { [ $rc = 2 ] && [[ $out == *exists* ]]; } && ok "without --continue the kept record is never overwritten" || no "rerun: rc $rc: $out"
+    grep -q "boot=$boot " "$d/INDEX.txt" && ok "the kept record's INDEX names boot=$boot" || no "kept INDEX: $(cat "$d/INDEX.txt")"
+    if [ "$own" = 1 ]; then
+        { grep -qx 'board: armadillo-x2' "$rec/board.txt" && grep -qx 'boot: uboot-mmc' "$rec/board.txt" && [ ! -e "$rec/measured-on" ]; } &&
+            ok "the exit-5 kept record has the own marker" || no "kept record marker"
+        out=$("${E[@]}" bash "$S" --commit "$sha" --continue 2>&1); rc=$?
+        { [ $rc = 2 ] && [[ $out == *"--own"* ]]; } && ok "--continue without --own refuses an own record" || no "--continue w/o --own: rc $rc: $out"
+        sed -i 's/^boot: .*/boot: kexec-dev/' "$rec/board.txt"
+        out=$("${E[@]}" bash "$S" --commit "$sha" "${F[@]}" --continue 2>&1); rc=$?
+        { [ $rc = 2 ] && [[ $out == *"another --boot"* ]]; } && ok "--continue refuses an own record marked with another boot" || no "--continue other boot marker: rc $rc: $out"
+        printf 'board: armadillo-x2\nboot: uboot-mmc\n' > "$rec/board.txt"
+    else
+        grep -qx 'measured-on: armadillo-x2' "$rec/measured-on" && ok "the exit-5 kept record has the stand-in marker" || no "kept record marker"
+        out=$("${E[@]}" bash "$S" --commit "$sha" --boot uboot-mmc --continue 2>&1); rc=$?
+        { [ $rc = 2 ] && [[ $out == *"another --boot"* ]]; } && ok "--continue refuses a record made with another --boot" || no "--continue other boot: rc $rc: $out"
+        out=$("${E[@]}" bash "$S" --commit "$sha" --boot uboot-mmc --own --continue 2>&1); rc=$?
+        { [ $rc = 2 ] && [[ $out == *"--own setting"* ]]; } && ok "--continue --own refuses a record made without --own" || no "--continue --own: rc $rc: $out"
+    fi
     n0=$(grep -c '^west ' "$T/log")
-    out=$("${E[@]}" bash "$S" --commit "$sha" --continue 2>&1); rc=$?
+    out=$("${E[@]}" bash "$S" --commit "$sha" "${F[@]}" --continue 2>&1); rc=$?
     [ $rc = 0 ] && ok "--continue: GT finished from the console, exit 0" || no "--continue: rc $rc: $out"
     [ "$(grep -c '^west ' "$T/log")" = "$n0" ] && ok "--continue builds nothing (the same images)" || no "--continue rebuilt"
     { grep -qx 'skip GM' "$T/log" && [ "$(grep -c '^row GM' "$T/log")" = 1 ] && grep -qx 'row GT' "$T/log"; } &&
@@ -106,8 +135,10 @@ EOF
         ok "tally.txt: the console-only rows with score, counts and gl_test pass/total" || no "tally.txt: $(cat "$rec/tally.txt" 2> /dev/null)"
     [ "$(grep -c 'FrameTime\|^\[' "$rec/ms-per-scene.tsv" 2> /dev/null)" = 33 ] && grep -q '^# score 468, 33 scenes' "$rec/ms-per-scene.tsv" &&
         ok "ms-per-scene.tsv: 33 scenes from the console" || no "ms table: $(cat "$rec/ms-per-scene.tsv" 2> /dev/null)"
-    ls -d "$T"/records/imx8mp/*-x2-common-"$s8" > /dev/null 2>&1 && grep -qx 'measured-on: armadillo-x2' "$rec/measured-on" &&
-        ok "dated copy and measured-on marker" || no "dated copy or marker"
+    ls -d "$T"/records/"$rd"/*-x2-common-"$s8" > /dev/null 2>&1 &&
+        if [ "$own" = 1 ]; then grep -qx 'board: armadillo-x2' "$rec/board.txt" && [ ! -e "$rec/measured-on" ] && [ ! -e "$T/records/imx8mp" ]
+        else grep -qx 'measured-on: armadillo-x2' "$rec/measured-on" && [ ! -e "$T/records/x2" ]; fi &&
+        ok "dated copy and marker in $rd" || no "dated copy or marker"
     out=$(python3 -I "$HERE/common-row.py" "$rec" 2>&1); rc=$?
     { [ $rc = 0 ] && [[ $out == *"VERDICT: pass"* ]] && [[ $out == *"console-only GM run"* ]] && [[ $out == *"console-only GT run"* ]] &&
         [[ $out == *"verdict=not_back (console-only)"* ]]; } && ok "common-row.py accepts the console-only record and says so" || no "common-row.py: rc $rc: $out"
@@ -115,6 +146,8 @@ EOF
     [ $bad = 0 ]
 }
 echo "x2-common-selftest: console-only record (ssh does not return after the reset)"
-console_only_case || fail=1
+console_only_case 0 || fail=1
+echo "x2-common-selftest: the same, the X2's own record (--boot uboot-mmc --own)"
+console_only_case 1 || fail=1
 [ "$fail" = 0 ] && echo "x2-common-selftest: all ok" || echo "x2-common-selftest: FAILED"
 exit "$fail"

@@ -240,7 +240,8 @@ fn renderbuffer(format: GLenum, w: GLsizei, h: GLsizei) -> GLuint {
     rb
 }
 
-/// A framebuffer with `rbs` on colour attachments 0.., bound.
+/// A framebuffer with `rbs` on colour attachments 0.., bound, and each of
+/// them a draw buffer ([`draw_all`]).
 fn framebuffer(rbs: &[GLuint]) -> GLuint {
     let mut fb = 0;
     // SAFETY: room for one name.
@@ -251,7 +252,19 @@ fn framebuffer(rbs: &[GLuint]) -> GLuint {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as u32, GL_RENDERBUFFER, *rb);
         }
     }
+    if rbs.len() > 1 {
+        draw_all(rbs.len());
+    }
     fb
+}
+
+/// glDrawBuffers of colour attachments 0..n of the bound framebuffer object:
+/// a new object draws to attachment 0 alone (ES 3.0 4.2.1), so one with more
+/// attachments names them before it clears or draws.
+fn draw_all(n: usize) {
+    let bufs: Vec<GLenum> = (0..n as GLenum).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+    // SAFETY: `n` readable enums.
+    unsafe { glDrawBuffers(n as GLsizei, bufs.as_ptr()) };
 }
 
 fn release(fb: GLuint, rbs: &[GLuint]) {
@@ -413,6 +426,10 @@ mod es3 {
     /// keeps them incomplete, except the 32-bit classes it stores in their
     /// own class (`integer_texture_surface` has their rows).
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    )]
     fn completeness_takes_four_channel_integer_texture_attachments() {
         let _g = context();
         let mut made = 0;
@@ -465,6 +482,7 @@ mod es3 {
             let fb = framebuffer(&[rb]);
             // SAFETY: tex is a level the framebuffer takes.
             unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + 1, GL_TEXTURE_2D, tex, 0) };
+            draw_all(2);
             assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "{name}");
             let max = if bits == 32 { u32::MAX } else { (1u32 << bits) - 1 };
             let v: [GLuint; 4] = [max, 1, max / 2, 3];

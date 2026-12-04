@@ -1,0 +1,5 @@
+2026-12-01T00:00:00.1234567Z check.sh: --changed 5555555: 3 path(s), scopes: all
+2026-12-01T00:00:01.1234567Z       every row: tools/check.sh
+2026-12-01T00:00:02.1234567Z built    LZ4  /deps/lz4/done
+2026-12-01T00:00:03.1234567Z [32mok    host-test,gpu-powervr,shaderc-online [800s][0m
+2026-12-01T00:00:04.1234567Z 200 ok, 0 failed, 0 gap(s)

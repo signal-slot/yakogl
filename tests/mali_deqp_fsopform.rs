@@ -31,10 +31,15 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fsopform_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* Plan #387 mali-train-5d, step FC-R5: the product of two constant
+     * matrices folded at fp16, each product and sum rounded (nir_fs.rs
+     * `walk_nodes`' `Ffma` arm of three constants). */
+    "ob_matmul_const_mat4",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["two_rnd_tex112"];
 
 /// Every ignored reference with its whole `MaliError` message. The step of
 /// `docs/notes/mali-fsopform-lowering.md` section 5 that owns each is in
@@ -66,10 +71,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("ns_matsub_const_mat3", TEXT_FOF),
     ("ns_rnd_expr64", TEXT_FOF),
     ("ob_matadd_highp_mat3", TEXT_FOF),
-    ("ob_matmul_const_mat4", TEXT_FOF),
     ("ob_rnd_expr0", TEXT_FOF),
     ("sa_add_float_vec4", TEXT_FOF),
-    ("two_rnd_tex112", TEXT_FOF),
     ("x2_exp2_vec4", TEXT_FOF),
 ];
 
@@ -359,11 +362,11 @@ fn ob_matadd_highp_mat3() {
 }
 
 /// `shaders.matrix.mul.const_mediump_mat4_mat4_fragment`: the product of two
-/// constant `mat4`s: production `Op@AddB`; Mesa folds the colour to
-/// constants (7 words), ours computes it (44 words with the gate off). Shape
-/// OB, step FO3 (`nir_fs.rs:15454`).
+/// constant `mat4`s: Mesa folds the colour to constants (7 words), and so
+/// does the walk since fclres step FC-R5 (plan #387 mali-train-5d: an
+/// `ffma` of three constants folded at fp16). It was production `Op@AddB`,
+/// shape OB, step FO3.
 #[test]
-#[ignore = "refused (FsOperandForm: `Op@AddB`); pinned by refusals_pinned"]
 fn ob_matmul_const_mat4() {
     assert_matches("ob_matmul_const_mat4");
 }
@@ -389,8 +392,12 @@ fn sa_add_float_vec4() {
 /// `shaders.random.texture.fragment.112`: `l - vec4(k, 2.0, c, j) + i` then
 /// products: two varyings' lanes taken apart by `vector_mates` with two
 /// loads (`two_loads && pr.apart`). Shape TV, step FO8 (`nir_fs.rs:15344`).
+/// It compiles at 877ee2aee (no row ran this file before), in
+/// 19 fragment words to Mesa's 20: the pair is converted unswapped, its
+/// lanes are negated apart, and the constants are added later than Mesa's
+/// two `FADD_IMM`.
 #[test]
-#[ignore = "refused (FsOperandForm: two varyings' lanes taken apart (`vector_mates`)); pinned by refusals_pinned"]
+#[ignore = "differs: conversion order, lanes negated apart, constants added late (19 words, Mesa 20); pinned by refusals_pinned"]
 fn two_rnd_tex112() {
     assert_matches("two_rnd_tex112");
 }

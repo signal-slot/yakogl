@@ -61,17 +61,24 @@ use crate::shaderc::online::ir::{
 /// offarm256) 611 (docs/notes/mali-int-and-size.md).
 pub const MAX_NODES: usize = 1536;
 /// The IR values the walk keeps lanes for (the fragment walk's too).
-/// offarm256 takes 1658, about six per arm.
-pub const MAX_VALUES: usize = 2048;
+/// offarm256 takes 1658, about six per arm; dEQP's uniform_api.random.79
+/// vertex shader 3272 (plan #377 lower-irvalues). Every table of this
+/// many entries is in the scratch arena or out of the walk's nesting
+/// (`nir_fs.rs` `Fs::grafted`); `MaliError::TooManyValues`'s text keeps
+/// 2048, the key of the board logs' refusals.
+pub const MAX_VALUES: usize = 4608;
 /// The local variables the walk keeps lanes for (the fragment walk's too).
 /// Mesa has no such count (a local is SSA values by then); 256 holds
 /// glmark2's terrain noise (fs 1637: 195 locals out of the front end, its
 /// inlined calls' parameters among them) and dEQP tmp_array's 40-element
-/// arrays (docs/notes/mali-local-arrays.md section 7). One table of every
-/// local's lanes is on the walk's stack (8 KiB at 256); the copies the walk
-/// nests are `nir_fs.rs` `Fs::pool`'s, in the scratch arena and as wide as
-/// the module's own count.
-pub const MAX_LOCALS: usize = 256;
+/// arrays (docs/notes/mali-local-arrays.md section 7); uniform_api.random.79
+/// 391 (plan #377 lower-irvalues: the cap was 256). Each walk's table of
+/// every local's lanes (16 KiB at 512) is in the scratch arena (`nir_fs.rs`
+/// `local_table`); the copies the walk nests are `nir_fs.rs` `Fs::pool`'s,
+/// in the scratch arena and as wide as the module's own count.
+/// `MaliError::TooManyLocals`'s text keeps 256, the key of the board logs'
+/// refusals.
+pub const MAX_LOCALS: usize = 512;
 /// The `if`s one shader may hold ([`IfRegion`]): gl_test's databreak (case
 /// 87) has nine, the eight guarded passes of its unrolled loop and the
 /// `continue` of one of them; femtovg's filter_image 27, the 24 guards of
@@ -3016,7 +3023,9 @@ impl NirNode {
 /// compiling thread's stack.
 struct Walk<'s> {
     vals: &'s mut [[Val; 4]],
-    locals: [[Val; 4]; MAX_LOCALS],
+    /// Every local's lanes, in the scratch arena too: at [`MAX_LOCALS`]
+    /// the table is 16 KiB.
+    locals: &'s mut [[Val; 4]; MAX_LOCALS],
 }
 
 fn lane(w: &Walk<'_>, s: ir::Src, i: usize) -> Val {
@@ -4193,7 +4202,11 @@ fn vs_uniform16(
                     any = true;
                 }
                 v if vs_lane16(vs, v, narrow).is_some() => {
-                    uni |= vs_is_uniform16(vs, v);
+                    /* an fp16 vertex look-up's texel under the `f2f32` the
+                     * walk reads it through is fp16 like a uniform's lane
+                     * (deqp_texmisc_tv_2d_compare's `texel.y - 0.12`) */
+                    let tex = matches!(vs_lane16(vs, v, false), Some(Val::Lane(t, _)) if vs_is_tex16(vs, t));
+                    uni |= vs_is_uniform16(vs, v) || tex;
                     half &= vs_is_f16(vs, v);
                     any = true;
                 }
@@ -5091,7 +5104,27 @@ fn ir_same(m: &Module<'_>, a: ValueId, b: ValueId, depth: u8) -> bool {
 /// with it ([`ir_same`]; gm2_texvert_4's `v_a` beside `v_b`).
 fn vs_tex_read16(vs: &Nir<'_>, m: &Module<'_>, id: ir::InstrId) -> Result<bool, MaliError> {
     let me = ValueId(id.0);
-    let tex = |v: ValueId| v == me || (matches!(m.def(v), Some(IrOp::Tex { .. })) && ir_same(m, v, me, 8));
+    let is_tex = |v: ValueId| v == me || (matches!(m.def(v), Some(IrOp::Tex { .. })) && ir_same(m, v, me, 8));
+    /* or the load of a local only the look-up is stored to: the mediump
+     * parameter of an inlined function (`compare_float(texture2D(..).x,
+     * ..)` of dEQP's `compare_vec4`, deqp_texmisc_tv_2d_compare; a cube's
+     * at its constant direction, whose sequence the look-up arm builds
+     * unfolded: deqp_texmisc_tv_cube_compare's `CUBEFACE1 r0, 0x0, 0x0,
+     * 0x0` .. `TEX_SINGLE...16.cube.zero`) */
+    let tex = |v: ValueId| {
+        is_tex(v)
+            || match m.def(v) {
+                Some(&IrOp::LoadLocal { local, index: None, .. }) => {
+                    let mut stores = m.instrs.iter().filter_map(|op| match *op {
+                        IrOp::StoreLocal { local: l, index, src, .. } if l == local => Some((index, src)),
+                        _ => None,
+                    });
+                    let first = stores.next();
+                    matches!(first, Some((None, src)) if is_tex(src.val)) && stores.next().is_none()
+                }
+                _ => false,
+            }
+    };
     for (i, op) in m.instrs.iter().enumerate() {
         if let IrOp::Alu(a @ (AluOp::Fmul | AluOp::Fadd | AluOp::Ffma | AluOp::Fneg), s) = op {
             if vs_class_of(vs, m, ValueId(i as u32))? == Prec::Medium
@@ -5588,7 +5621,8 @@ fn vs_vectorize16(vs: &mut Nir<'_>, x: Val, y: Val) -> Result<(Val, Val), MaliEr
         Val::Lane(id, 0) => match vs.nodes[id as usize] {
             NirNode { kind: Kind::Alu(Alu::Fadd), src: [Val::Lane(n, c), Val::Const(k), _], bits: 16, width: 1 }
                 if (matches!(vs.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
-                    || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2)
+                    || vs_is_member16(vs, n) && vs.nodes[n as usize].width == 2
+                    || vs_is_tex16(vs, n))
                     && k <= 0xffff =>
             {
                 Some((id, n, c, k, None))
@@ -7778,6 +7812,67 @@ struct VsState {
     varyings: [Option<[Val; 4]>; MAX_VARYINGS],
 }
 
+/// The walk's live state ([`walk`]): its locals (in the scratch arena) and
+/// its outputs. [`VsState`] is 16 kB at [`MAX_LOCALS`], so the walk saves
+/// and restores it in place, through these, rather than in temporaries on
+/// its own frame (clippy's `large_unopt_stack_frames`).
+struct VsLive<'a> {
+    locals: &'a mut [[Val; 4]; MAX_LOCALS],
+    position: &'a mut Option<[Val; 4]>,
+    point_size: &'a mut Option<Val>,
+    varyings: &'a mut [Option<[Val; 4]>; MAX_VARYINGS],
+}
+
+impl VsLive<'_> {
+    /// Copies the live state into `s`.
+    fn save(&self, s: &mut VsState) {
+        s.locals.copy_from_slice(&self.locals[..]);
+        s.position = *self.position;
+        s.point_size = *self.point_size;
+        s.varyings.copy_from_slice(&self.varyings[..]);
+    }
+
+    /// Makes `s` the live state.
+    fn restore(&mut self, s: &VsState) {
+        self.locals.copy_from_slice(&s.locals);
+        *self.position = s.position;
+        *self.point_size = s.point_size;
+        self.varyings.copy_from_slice(&s.varyings);
+    }
+}
+
+/// The [`VsIf`] of an `if` the walk enters, on condition `cond`, made in
+/// its arena slot: no then side yet, no operations walked. Its `pre` is
+/// for the caller to fill ([`VsLive::save`]).
+fn vs_if_slot(slot: &mut Option<VsIf>, cond: Val) -> &mut VsIf {
+    let f = slot.get_or_insert_with(|| VsIf {
+        cond,
+        pre: VsState {
+            locals: [[Val::Undef; 4]; MAX_LOCALS],
+            position: None,
+            point_size: None,
+            varyings: [None; MAX_VARYINGS],
+        },
+        then: None,
+        alu: [0; 2],
+    });
+    f.cond = cond;
+    f.then = None;
+    f.alu = [0; 2];
+    f
+}
+
+/// An empty [`VsState`], built in the arena slot it fills (never on the
+/// walk's frame).
+fn vs_state_slot(slot: &mut Option<VsState>) -> &mut VsState {
+    slot.get_or_insert_with(|| VsState {
+        locals: [[Val::Undef; 4]; MAX_LOCALS],
+        position: None,
+        point_size: None,
+        varyings: [None; MAX_VARYINGS],
+    })
+}
+
 /// The join of a flattened `if` (`nir_opt_peephole_select`): a value both
 /// sides leave equal is kept, another is `bcsel(c, then, else)`, the
 /// `CSEL.u32.eq` of va_lower_isel (vsarith_188_predif: one per differing
@@ -8098,7 +8193,7 @@ struct KeptLoop {
     pre: u8,
     header: u8,
     /// The header's phis: (node, local, lane).
-    phis: [(u16, u8, u8); MAX_LOCALS],
+    phis: [(u16, u16, u8); MAX_LOCALS],
     nphi: usize,
     /// The pass counter's phi and its next value, set by the head test
     /// ([`vs_kept_head`]).
@@ -8113,7 +8208,7 @@ struct KeptLoop {
     /// Per local carried as 16-bit pairs ([`VS_PAIR`]), at most
     /// [`VS_PAIR_LOCALS`]: the local, and the place in the order right
     /// after the body's last store to it, where its pairs' `vec2`s stand.
-    pair_at: [(u8, u16); VS_PAIR_LOCALS],
+    pair_at: [(u16, u16); VS_PAIR_LOCALS],
     npair: usize,
 }
 
@@ -8272,7 +8367,7 @@ fn vs_kept_begin(
             if s.npair == VS_PAIR_LOCALS {
                 return Err(MaliError::LoopVertex);
             }
-            s.pair_at[s.npair] = (l as u8, u16::MAX);
+            s.pair_at[s.npair] = (l as u16, u16::MAX);
             s.npair += 1;
             /* the pairs' narrowing in the pre-header, then their phis */
             for c in (0..4).step_by(2) {
@@ -8289,7 +8384,7 @@ fn vs_kept_begin(
                 let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits: 16, width: 2 })?;
                 locals[l][c] = Val::Lane(id, 0);
                 locals[l][c + 1] = Val::Lane(id, 1);
-                s.phis[s.nphi] = (id, l as u8, c as u8 | VS_PAIR);
+                s.phis[s.nphi] = (id, l as u16, c as u8 | VS_PAIR);
                 s.nphi += 1;
             }
             continue;
@@ -8332,7 +8427,7 @@ fn vs_kept_begin(
             };
             let id = vs.push_node(NirNode { kind: Kind::Phi, src: [v, Val::Undef, Val::Undef], bits, width: 1 })?;
             locals[l][c] = Val::Lane(id, 0);
-            s.phis[s.nphi] = (id, l as u8, c as u8);
+            s.phis[s.nphi] = (id, l as u16, c as u8);
             s.nphi += 1;
         }
     }
@@ -9181,7 +9276,7 @@ fn walk<'s>(
     let mut vs = Nir::new(scratch)?;
     vs.numbering_walk = numbering;
     let vals = scratch.alloc_filled(MAX_VALUES, [Val::Undef; 4]).map_err(|_| MaliError::OutOfScratch)?;
-    let w = &mut Walk { vals, locals: [[Val::Undef; 4]; MAX_LOCALS] };
+    let w = &mut Walk { vals, locals: super::nir_fs::local_table(scratch)? };
     let mut position: Option<[Val; 4]> = None;
     let mut point_size: Option<Val> = None;
     let mut varyings: [Option<[Val; 4]>; MAX_VARYINGS] = [None; MAX_VARYINGS];
@@ -9189,6 +9284,9 @@ fn walk<'s>(
      * stack threshold) a flattened `if` ([`vs_steps`]): its condition, the state before it
      * and its then side's; `phis`, the varying lanes it wrote ([`vs_join`]) */
     let ifs = scratch.alloc_filled(VS_IF_DEPTH, None::<VsIf>).map_err(|_| MaliError::OutOfScratch)?;
+    /* the else side's state as an `if` is joined ([`vs_join`]), in the
+     * arena for the same reason */
+    let join = &mut scratch.alloc_filled(1, None::<VsState>).map_err(|_| MaliError::OutOfScratch)?[0];
     let mut nifs = 0usize;
     let mut phis = 0u64;
     /* the constant lanes of a mediump vector stored beside computed ones,
@@ -9260,7 +9358,7 @@ fn walk<'s>(
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
                 let guess = super::nir_fs::guessed_trips(m, m.nodes_of(body));
-                let mut counted = super::nir_fs::ir_folds(m, head.val, &w.locals, 0) || guess.is_some();
+                let mut counted = super::nir_fs::ir_folds(m, head.val, w.locals, 0) || guess.is_some();
                 let mut past_limit = false;
                 /* a counted loop past `max_unroll_iterations` passes, its
                  * carried mediump vector in 16-bit pairs: Mesa keeps it
@@ -9304,7 +9402,7 @@ fn walk<'s>(
                 lp = if counted {
                     VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess }
                 } else {
-                    vs_kept_begin(&mut vs, m, body, &mut w.locals, false, &mut kept_loop)?;
+                    vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
                     /* a counted loop kept past the limit with no fp16 pair
                      * carried (a highp one) has no vertex reference
                      * (mali_int_loops.rs `a_counted_loop_of_33_passes_stays_refused`) */
@@ -9343,7 +9441,7 @@ fn walk<'s>(
                         k = end + 1;
                     }
                     (VsLoop::Unroll { .. }, _) if matches!(c, Val::Const(_)) => {}
-                    (VsLoop::Kept, Some(s)) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, &w.locals)?,
+                    (VsLoop::Kept, Some(s)) if s.next == Val::Undef => vs_kept_head(&mut vs, s, c, w.locals)?,
                     /* a test that does not fold in a pass of an unrolled
                      * loop (`complex_unroll`) has no vertex reference */
                     _ => return Err(MaliError::LoopVertex),
@@ -9354,8 +9452,8 @@ fn walk<'s>(
              * pass, each jump's condition folded, until a `break` leaves it */
             /* one whose first jump no pass folds is a loop Mesa keeps
              * ([`vs_jloop_kept`], [`Kj`]; plan #402 lower-vsloop2) */
-            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, &w.locals) => {
-                vs_kept_begin(&mut vs, m, body, &mut w.locals, true, &mut kept_loop)?;
+            Step::JLoop(end, body) if matches!(lp, VsLoop::None) && vs_jloop_kept(m, steps, k, body, w.locals) => {
+                vs_kept_begin(&mut vs, m, body, w.locals, true, &mut kept_loop)?;
                 lp = VsLoop::Kept;
                 let nl = m.locals.len().max(1);
                 kj = Some(Kj {
@@ -9421,7 +9519,7 @@ fn walk<'s>(
                         if j.npend == j.pend.len() || s.next != Val::Undef {
                             return Err(MaliError::LoopVertex);
                         }
-                        j.pend((c, on, Val::Undef), vs.len, &w.locals);
+                        j.pend((c, on, Val::Undef), vs.len, w.locals);
                         continue;
                     };
                     let unstored = j.row(1 + 2 * fi) == &w.locals[..nl];
@@ -9434,7 +9532,7 @@ fn walk<'s>(
                         let ne = vs_inverse_test(&mut vs, f.cond)?;
                         (f.cond, f.swap) = (ne, true);
                         let len = if npend == 0 { f.len0 } else { vs.len };
-                        j.pend((c, on, ne), len, &w.locals);
+                        j.pend((c, on, ne), len, w.locals);
                         continue;
                     }
                     /* a test that ends the side (the `do .. while`'s, which
@@ -9457,7 +9555,7 @@ fn walk<'s>(
                 {
                     return Err(MaliError::LoopVertex);
                 }
-                j.set_row(1 + 2 * j.nframes, &w.locals);
+                j.set_row(1 + 2 * j.nframes, w.locals);
                 j.frames[j.nframes] = Some(KjFrame {
                     cond: c,
                     swap: false,
@@ -9496,18 +9594,18 @@ fn walk<'s>(
                         f.in_then = true;
                         k = f.then.0;
                         let nl = j.nl;
-                        j.set_row(2 + 2 * fi, &w.locals);
+                        j.set_row(2 + 2 * fi, w.locals);
                         w.locals[..nl].copy_from_slice(j.row(1 + 2 * fi));
                         again = true;
                         break;
                     }
-                    vs_kj_close(&mut vs, s, j, &mut w.locals)?;
+                    vs_kj_close(&mut vs, s, j, w.locals)?;
                 }
                 if again {
                     continue;
                 }
                 vs_kj_flush(&mut vs, s, j)?;
-                vs_kept_end(&mut vs, s, &mut w.locals, false)?;
+                vs_kept_end(&mut vs, s, w.locals, false)?;
                 kept_loop = None;
                 lp = VsLoop::None;
                 kj = None;
@@ -9559,7 +9657,7 @@ fn walk<'s>(
                     }
                     VsLoop::Kept => {
                         let mut s = kept_loop.take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        vs_kept_end(&mut vs, &mut s, &mut w.locals, true)?;
+                        vs_kept_end(&mut vs, &mut s, w.locals, true)?;
                         lp = VsLoop::None;
                     }
                     VsLoop::None => return Err(MaliError::Defect(Defect::IrIndex)),
@@ -9569,34 +9667,50 @@ fn walk<'s>(
             Step::If(c) => {
                 /* a 16-bit mask as its 32-bit `i2i32` ([`vs_widen`]) */
                 let cond = vs_widen(&mut vs, lane(w, c, 0))?;
-                let f = ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?;
-                *f = Some(VsIf {
-                    cond,
-                    pre: VsState { locals: w.locals, position, point_size, varyings },
-                    then: None,
-                    alu: [0; 2],
-                });
+                let f = vs_if_slot(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond);
+                let live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
+                live.save(&mut f.pre);
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                f.then = Some(VsState { locals: w.locals, position, point_size, varyings });
-                let p = f.pre;
-                (w.locals, position, point_size, varyings) = (p.locals, p.position, p.point_size, p.varyings);
+                let mut live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
+                live.save(vs_state_slot(&mut f.then));
+                live.restore(&f.pre);
                 continue;
             }
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let f = ifs[nifs].take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let (p, t) = (&f.pre, f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?);
-                let mut e = VsState { locals: w.locals, position, point_size, varyings };
+                /* the `if` left stays in its slot (the next `if` at this
+                 * depth remakes it, [`vs_if_slot`]); those around it are
+                 * `around` */
+                let (around, rest) = ifs.split_at_mut(nifs);
+                let f = rest.first_mut().and_then(Option::as_mut).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let t = f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?;
+                /* the live state is the else side's */
+                let mut live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
                 /* the operations this `if` leaves in its parent's side */
                 let left = match f.cond {
                     /* a folded condition: the side it picks */
                     Val::Const(c) => {
                         if c != 0 {
-                            e = *t;
+                            live.restore(t);
                         }
                         f.alu[usize::from(c == 0)]
                     }
@@ -9610,9 +9724,11 @@ fn walk<'s>(
                         /* one under another kept `if`: its selects are
                          * noted, and refused at the end of the walk when an
                          * output reads one (`nested`, below) */
-                        let under = ifs[..nifs].iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
+                        let under = around.iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
                         let first = vs.n;
-                        vs_join(&mut vs, f.cond, p, t, &mut e, &mut phis)?;
+                        let e = vs_state_slot(join);
+                        live.save(e);
+                        vs_join(&mut vs, f.cond, &f.pre, t, e, &mut phis)?;
                         if under && vs.n > first {
                             *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = (first as u16, vs.n as u16);
                             nnested += 1;
@@ -9624,18 +9740,18 @@ fn walk<'s>(
                         if let Some(kl) = kept_loop.as_mut().filter(|kl| kl.next != Val::Undef) {
                             let n = kl.npair;
                             for q in kl.pair_at[..n].iter_mut() {
-                                if e.locals[usize::from(q.0)] != p.locals[usize::from(q.0)] {
+                                if e.locals[usize::from(q.0)] != f.pre.locals[usize::from(q.0)] {
                                     q.1 = vs.len as u16;
                                 }
                             }
                         }
+                        live.restore(e);
                         f.alu[0] + f.alu[1] + 1
                     }
                 };
-                if let Some(o) = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()) {
+                if let Some(o) = around.last_mut().and_then(Option::as_mut) {
                     o.alu[usize::from(o.then.is_some())] += left;
                 }
-                (w.locals, position, point_size, varyings) = (e.locals, e.position, e.point_size, e.varyings);
                 continue;
             }
         };
@@ -10669,6 +10785,29 @@ fn walk<'s>(
                             vs.note_user(Prod::Folded);
                             Val::Const(fold::fold_float(AluOp::Fsqrt, c, 0, 0).ok_or(MaliError::ConstantFold)?)
                         }
+                        /* `sqrt(exp2(a))` is `exp2(0.5 * a)`
+                         * (nir_opt_algebraic.py's `('fsqrt', ('fexp2',
+                         * a))`), and the half folds into a constant
+                         * factor of `a` (`exp`'s `a * log2 e`), the
+                         * constant first (deqp_constrnd_sqrt_zero_vs:
+                         * `FMA.f32 r0, u.w, r0^, 0x0.neg` of log2 e / 2,
+                         * one `FEXP.f32` and no `FRSQ`/`FRCP`) */
+                        AluOp::Fsqrt if vs.is_alu(x(0), Alu::Fexp2) => {
+                            let e = vs_alu_of(&vs, x(0)).map(|(_, s)| s[0]).unwrap_or(Val::Undef);
+                            let half = |k: u32| {
+                                let h = f32::from_bits(k) * 0.5;
+                                (h.is_normal() && h * 2.0 == f32::from_bits(k)).then(|| h.to_bits())
+                            };
+                            let m = match vs_alu_of(&vs, e) {
+                                Some((Alu::Fmul, [Val::Const(k), b, _])) | Some((Alu::Fmul, [b, Val::Const(k), _]))
+                                    if !matches!(b, Val::Const(_)) && half(k).is_some() =>
+                                {
+                                    vs.alu(Alu::Fmul, Val::Const(half(k).unwrap_or(k)), b, Val::Undef)?
+                                }
+                                _ => vs.alu(Alu::Fmul, Val::Const(F32_HALF), e, Val::Undef)?,
+                            };
+                            vs.alu(Alu::Fexp2, m, Val::Undef, Val::Undef)?
+                        }
                         AluOp::Fsqrt => {
                             let r = vs.alu(Alu::Frsq, x(0), Val::Undef, Val::Undef)?;
                             vs.alu(Alu::Frcp, r, Val::Undef, Val::Undef)?
@@ -11670,6 +11809,19 @@ fn walk<'s>(
      * after both sides' arithmetic), `vec4(lessThan(a, b))`'s each before
      * its lane's `CSEL.u32.eq` (deqp_intval_opvs_less_ivec4) */
     let _ = joined;
+    /* `pan_nir_lower_bool_to_bitsize` makes the `i2i32` of a 16-bit
+     * compare that a 32-bit `iand` reads right before that `iand`, where
+     * the first run of `nir_move_comparisons` put the compare
+     * (deqp_texmiscres_tv_rnd_2d_ivec: the texel compare's
+     * `FCMP_OR.v2f16.lt.m1` and `S16_TO_S32` after the `ivecN ==` chain,
+     * before the last `LSHIFT_AND.i32`); the compare then follows it */
+    move_before_users_by(&mut vs, scratch, &|vs, id| {
+        matches!(vs.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::I2i32), src: [Val::Lane(k, _), ..], .. }
+            if matches!(vs.nodes[k as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, .. }))
+            && vs
+                .uses(id)
+                .all(|(u, _)| matches!(vs.nodes[u as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, .. }))
+    })?;
     /* `move_all` has `nir_move_copies` too: a `vec2` of fp16 halves right
      * before the operation that reads it (deqp_intval_opvs_mul_ivec3_mediump:
      * each `MKVEC.v2i16` before its `FMA.v2f16`) */

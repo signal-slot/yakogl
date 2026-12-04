@@ -1,0 +1,6 @@
+2026-12-01T00:00:00.1234567Z the project environment
+2026-12-01T00:00:01.1234567Z present  MALI_CSFFW  /deps/x
+2026-12-01T00:00:02.1234567Z check.sh: --changed 2222222: 1 path(s), scopes: tools
+2026-12-01T00:00:03.1234567Z [31mFAIL  tools,check-gles3-failures-doc-selftest [5s][0m
+2026-12-01T00:00:04.1234567Z check-gles3-failures-doc-selftest: FAIL: current doc: exit 0
+2026-12-01T00:00:05.1234567Z 11 ok, 1 failed, 0 gap(s)

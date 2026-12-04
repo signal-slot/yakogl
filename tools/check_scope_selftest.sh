@@ -345,12 +345,20 @@ expect "v3d: a MESA_V3D_TREE without build-v3d is a gap" "^gap   v3d tex_check, 
 out=$(plan src/mali/genxml/pack.rs)
 expect "mali: its clippy row" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "mali: its tests" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(--lib mali' "$out"
+mali_lib='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt\)$'
+expect "mali: the rest of the library" "$mali_lib" "$out"
+mali_all='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(every tests/ target, failures as tools/mali/known-failures.txt\)$'
+mali_all_es2='^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 \(every tests/ target, failures as tools/mali/known-failures.txt\)$'
+expect "mali: every tests/ target" "$mali_all" "$out"
+expect "mali: every tests/ target, report-es2" "$mali_all_es2" "$out"
 expect "mali: the generated packers" '^plan  gen     src/mali/genxml == tools/mali/gen_pack_rs.py' "$out"
 expect "mali: the generated ISA table" '^plan  gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py' "$out"
 expect "mali: no V3D row" '^skip  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 # a dEQP byte-compare test: its row (and the rest of the mali scope), nothing else
 out=$(plan tests/mali_deqp_intval.rs)
 expect "mali: the deqp byte-compare row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"
+expect "mali: a deqp test runs in every tests/ target too" "$mali_all" "$out"
+expect "mali: and in its report-es2 twin" "$mali_all_es2" "$out"
 expect "mali: a deqp test change, the mali rows and the tree key row only" '^check.sh: .*\(--changed HEAD, scopes: mali treekey \)' "$out"
 out=$(plan tests/mali_deqp_vsconst.rs)
 expect "mali: the plan-402 deqp test reaches the same row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"
@@ -615,6 +623,8 @@ expect "tests: the target's own row (V3D)" '^plan  test    host-test,gpu-v3d,sha
 expect "tests: no other target's row" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_srgb.rs\)$' "$tests_plan"
 v3d_all='^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(every tests/ target\)$'
 expect "tests: the whole-directory V3D row" "$v3d_all" "$tests_plan"
+expect "tests: the whole-directory Mali row" "$mali_all" "$tests_plan"
+expect "tests: the whole-directory Mali row, report-es2" "$mali_all_es2" "$tests_plan"
 v3d_plan=$(plan src/v3d/job.rs)
 expect "v3d: the whole-directory tests row" "$v3d_all" "$v3d_plan"
 count "v3d: the whole-directory tests row, once" "$v3d_all" 1 "$v3d_plan"
@@ -680,11 +690,19 @@ expect "local: the tree key row" "$treekey" "$out"
 expect "local: no report-es2 pair" '^skip  test    host-test,gpu-powervr,shaderc-online,report-es2$' "$out"
 expect "local: no image" '^skip  zephyr  am62p gl_test image, -Werror' "$out"
 expect "local: no table proof" '^skip  gen     precompiled table gpu-powervr:' "$out"
-# the local set is small, about twenty to thirty rows (20 with the gl_test.c arm with
-# the test knobs); the bound says --local trimmed the plan, not the exact count.
 # One gap: its shaderc-online rows compile tests/es3_shaderc_corpus.rs, and the
 # plans here run without the dEQP corpus (DEQP_GLES3_TEST_DIR unset above).
-expect "local: the summary says so" '^check.sh: (9|[123][0-9]) ok, 0 failed, 1 gap\(s\).*skipped \(--local HEAD, scopes: all\)' "$out"
+expect "local: the summary says so" '^check.sh: [0-9]+ ok, 0 failed, 1 gap\(s\).*skipped \(--local HEAD, scopes: all\)' "$out"
+# The local set is small beside the whole plan (40 of 807 rows on 2026-12-03).
+# The bound says --local trimmed the plan: at most a tenth of the rows, never
+# a count of rows, which every new local row would move (the old bound, 9 to
+# 39 rows, made main red when the Mali rows brought the set to 40).
+local_ok=$(printf '%s\n' "$out" | sed -nE 's/^check\.sh: ([0-9]+) ok, .*$/\1/p' | tail -n 1)
+local_skip=$(printf '%s\n' "$out" | sed -nE 's/^check\.sh: [0-9]+ ok, .* ([0-9]+) skipped \(--local HEAD.*$/\1/p' | tail -n 1)
+checks=$((checks + 1))
+if [ -n "$local_ok" ] && [ -n "$local_skip" ] && [ "$local_ok" -ge 9 ] && [ $((local_ok * 10)) -le $((local_ok + local_skip)) ]; then :; else
+  echo "FAIL local: the set is at least 9 rows and at most a tenth of the plan: ${local_ok:-?} ok, ${local_skip:-?} skipped"; fails=$((fails + 1))
+fi
 expect "local: the corpus gap" '^gap   es3_shaderc_corpus: no dEQP GLES3 corpus at' "$out"
 out=$(local_plan src/v3d/job.rs)
 expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out"
@@ -881,5 +899,9 @@ out=$(plan tests/es3_pvr_3d_rt.rs)
 expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
 out=$(plan tests/pvr_array_rt.rs)
 expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
+out=$(plan tests/pvr_rgba32f_rt.rs)
+expect "pvr: pvr_rgba32f_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_rgba32f_rt.rs\)$' "$out"
+out=$(plan tests/pvr_npot_cube.rs)
+expect "pvr: pvr_npot_cube reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_npot_cube.rs\)$' "$out"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]

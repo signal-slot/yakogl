@@ -1106,3 +1106,44 @@ Shape without a reference: the nested `_vertex` pair of
 of `deqp_fclane2_struct_nested_float` with its compares moved into the
 vertex shader on `v_vtxOut`). It now stops at "an integer or boolean value
 is not lowered yet", after this rule.
+
+## lower-fsunif-mat (at f1792efd)
+
+Group B of the fragment `FsUniform` shapes, from spike-fsunif-mat:
+operations on the halves of two words of one mediump matrix. A matrix
+column is its own `load_ubo`, and `nir_opt_vectorize` shares a source
+between two instructions only when it is one definition
+(`alu_srcs_equal`). So two products over the halves of two columns (`u_in0[0].x`
+and `u_in0[1].x`) cannot be one `.v2f16` operation of the pair. Each
+product is a lane alone, read in place (`uN.wM.h00` or `.h11`), and the
+colour's word packs them with `MKVEC.v2i16`. In `nir_fs.rs`, `vectorise`'s
+product arm checks `matrix_halves` and builds each lane with
+`lane_tree`, then a `Leaf::Pack`, before it tries to vectorise the
+operands. The arm only fires when the other factor of each product is not
+a varying's lane: `deqp_fsunires_mat4_compmult_dyn` (a varying matrix
+times a uniform one) would compile there with other words than Mesa's, so
+it keeps its `FsUniform` refusal. The group B arm itself (two halves of
+different words packed as one operand) still takes only one-component
+rows.
+
+Byte-equal now: `deqp_fsunif5_mat2_div_float` and
+`deqp_fsunires_mat2_div_mat2` (`shaders.matrix.div.uniform_{lowp,mediump}_mat2_{float,mat2}_fragment`).
+The other matrix references stay refused:
+
+- `deqp_fsunif_mat2_mul_mat2` (`FsUniform`). Mesa vectorises each column of
+  the product (`FMA.v2f16 r0, u3.w0, r0^.h11, ..`, then `FMA.v2f16 r0,
+  u2.w0, u2.w1.h00, r0^`) and reads the colour's word from the two columns'
+  low halves (`MKVEC.v2i16 r0, r0^.h0, r1^.h0`). Our `vectorise` pairs
+  the colour's lanes, not the columns, so it would need a column-first
+  pairing.
+- `deqp_fsunif5_mat4_div_float` (`FsUniform`). Mesa factors `a * r + b * r`
+  into `(a + b) * r`, and pairs some column lanes again (`FMA.v2f16 r1,
+  u4.w1, r0.h00, r1^`), mixed with sums of lone halves.
+- `deqp_fsunires_mat4_div_mat4` now stops at `FsOperandForm` ("a lane
+  alone first in a sum, a uniform first"). The products are lanes alone
+  now, and the column sums over them are of a form no reference draws.
+- `deqp_fsunif_mat4_add_float` was already byte-equal at the tip.
+
+No glmark2 verdict moves: `mali_glmark2_corpus` and `--lib
+shaderc::online::mali` pass, so the fixture and the corpus verdicts are
+unchanged.

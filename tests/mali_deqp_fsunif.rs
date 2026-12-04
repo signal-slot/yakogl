@@ -152,7 +152,7 @@ fn mat4_add_float() {
 /// `u_in0` with one half of `u_in1`'s (`u2.w1.h00`, `r0.h11` of a `MOV.i32`
 /// of the word).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a mat2's halves across its fp16 pairs, nir_fs.rs:10089)"]
+#[ignore = "refused: a mediump fragment shader uniform other than ... (a mat2's halves across its fp16 pairs, nir_fs.rs:13704; Mesa pairs the columns, then reads the products' halves)"]
 fn mat2_mul_mat2() {
     mali_ref::assert_matches("deqp_fsunif_mat2_mul_mat2");
 }

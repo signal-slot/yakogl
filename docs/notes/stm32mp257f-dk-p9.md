@@ -849,3 +849,187 @@ If the rule is right, 189 passes and so do the colour-texture and arithmetic
 names; 47 and 182 will show whether the vertex stage is hit. Anything that
 still fails (the state-B alpha excess is the first candidate) is a second
 cause.
+
+## Hand-off to plan #392
+
+Plan #392 owns `tools/cts/RESULTS.md`, `tools/cts/STATUS.md`, `README.md` and
+`ROADMAP.md`; agents never run `gh`. The texts below are for #392 to apply.
+Every number comes from the committed sources: `mp2-p9-diff.py --report-only`
+over the shard logs, `mp2-deqp-results.py`, `times.tsv` (shard times against
+the 600 s lifetime), `mp2-gltest-diff` (14.4 s of 100 s) and the bring-up
+note's "Board verdicts". All of it was measured on the STM32MP257F-DK.
+
+### 3.1 Comment for issue #1281
+
+> STM32MP257F-DK P9 (plan #405) is done on the board; details in
+> `docs/notes/stm32mp257f-dk-p9.md` section 6, "The full sweep".
+>
+> - gl_test regression set (50 cases, 1 shard): 44 PASS, 5 FAIL (cases 6, 11,
+>   47, 182, 189), 1 SKIP (case 16). `mp2-gltest-diff: new 5, flaky 0,
+>   expected 0, missing 0`. 14.4 s of the 100 s lifetime (`gl_test: the suite
+>   took 11431 ms`, `PSCI SYSTEM_RESET at 14407 ms`); `draws refused 0`,
+>   fences 173 of 173. Records `20261124-1044-gl_test_all-a5f1dc8e` and
+>   `20261125-1325-gltest-set-670913e1`; the set was run again at `dd6cfa02`
+>   (3 or 5 failures, two states, same cases).
+> - dEQP-GLES2, 17,144 cases (83 groups less the 21 Q11 names) in 138 shards,
+>   image `66fcaa3a` (shard 116 rerun from an `aeb05c1e` image), 2026-11-25
+>   to 2026-12-01: Pass 15,717, Fail 1,360, NotSupported 34 (the i.MX8MP's
+>   accepted 34), QualityWarning 33, 0 without a result.
+>   `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`.
+>   New = shader arithmetic 874 + colour texture 460 + `fragment_ops.interaction`
+>   14. The 5 "fixed" are warnings on both boards.
+> - No hang, no refusal in the Vivante back end (`draws refused 0` and `0
+>   without` a result in all 138 logs, no `mp2: lifetime` line). Image time
+>   1,901.9 s in all, 2.7 to 413.3 s a shard; the longest is shard 117
+>   (`texture.filtering.2d`), 68.9 % of the 600 s lifetime.
+> - Q11: option A, the range is 1 to 16, measured (record
+>   `20261125-1540-q11-be8802a9`). The `src/gl/state.rs` and ST-profile
+>   follow-up is a new issue (3.8).
+> - New causes: see the issues named in 3.3.
+>
+> Left: P10 (direct boot, sign-off through `tools/board.sh`), then P8's display.
+
+### 3.2 Comment for issue #7
+
+> STM32MP257F-DK: the gl_test regression set and the whole dEQP-GLES2 list
+> now ran on the board from origin/main images, one-shot from the DK's own
+> U-Boot, returning to ST's Linux by PSCI reset (plan #405, P9; see
+> `docs/notes/stm32mp257f-dk-p9.md` section 6). gl_test: 44 of 50 pass
+> (6, 11, 47, 182, 189 fail, case 16 skipped), 14.4 s of the 100 s lifetime.
+> dEQP-GLES2: Pass 15,717, Fail 1,360, NotSupported 34, QualityWarning 33 over
+> 17,144 cases; no hang, no refusal. The one-case gl_test image now prints
+> `gl_test: all: 0 of 1 cases failed` (record
+> `20261126-0118-gl_test_case1_tally-d3a5c59e`). Q11 line width: option A,
+> range 1 to 16. The failures are arithmetic and colour-texture sampling on
+> this Vivante core and are filed as separate issues (3.3). This is a
+> bring-up result under Zephyr, not the sign-off through `tools/board.sh`
+> (P10).
+
+### 3.3 New cause issues
+
+No hang and no refusal was found, so no issue is needed for one: the logs
+show 0 of each. The causes below are failures; the root cause of 1 is a
+source study and not confirmed on the board.
+
+1. **Title:** `DK (GC8000): dEQP-GLES2 shader arithmetic fails, 874 cases, and gl_test 6, 11, 47, 182, 189`
+   **Body:** On the STM32MP257F-DK (GCNANOULTRA31_VIP2, model 0x8000
+   revision 0x6205) 874 dEQP-GLES2 cases fail that pass on the i.MX8MP: the
+   `shaders.*` groups, mostly fragment (`random` 359 of them, `binary_operator`
+   102, `indexing` 70, `common_functions` 65, `swizzles` 63, `unary_operator`
+   58, `constant_expressions` 40, `matrix` 30, `exponential` 22, `sequence` 21,
+   `geometric` 14, `angle_and_trigonometry` 14, `functions` 13, `conversions`
+   9, `selection` 3, `struct` 2, `builtin_variable` 1, `algorithm` 1, less the
+   13 `random.texture` names counted in issue 2). gl_test cases 6 `fbo`, 11
+   `persist`, 47 `es3inst`, 182 `fsat` and 189 `mulone` fail with blue-lane
+   errors; 6 and 11 depend on the run (two states). Likely cause (source study,
+   `docs/notes/stm32mp257f-dk-p9.md` "Cause of the DK-only failures"): an f20
+   immediate literal in an instruction source is read wrong in lane z, so 0.5
+   reads as 0.9375 and 1.0 as 1.875; case 189 matches to the byte. Proposed
+   fix: a `ChipProfile` field (`reads_lane_z_literals`) that moves such
+   literals to a uniform; it reaches the DK only with a `gpu-vivante-st`
+   image. Confirming run: cases 6, 11, 47, 182, 189 alone, then a few
+   arithmetic names. Records: shard logs in `tools/cts/log/2026-11-mp2-gles2-p9/`,
+   gl_test `20261125-1325-gltest-set-670913e1`.
+2. **Title:** `DK (GC8000): every colour-texture dEQP-GLES2 case fails, 460 cases`
+   **Body:** `texture.filtering` 248, `texture.size` 74, `texture.mipmap` 66,
+   `texture.format` 32, `texture.wrap` 15, `fbo.render.color.mix_*` 12 and
+   `shaders.random.texture.fragment.*` 13: 460 new Fail against the i.MX8MP;
+   only the `a8` cases pass. 30 mipmap cases are QualityWarning. The cause is
+   not found (not shown to be the same fault as issue 1). Time: the slice
+   with these groups is the long one, shard 117 (125 of 125 Fail) took 413.3 s
+   of the 600 s lifetime, so a slower failure path would end the shard at the
+   lifetime.
+3. **Title:** `DK (GC8000): dEQP-GLES2.functional.fragment_ops.interaction.basic_shader fails, 14 cases`
+   **Body:** 14 new Fail in shards 26 and 27 (slice 2). Not root-caused; the
+   `a5f1dc8e` sweep had 10 and the list sweep 14. Check whether it is issue
+   1's fault in the fragment-ops shader.
+4. **Title:** `DK: MP2_RAMLOG ring does not come back after a one-shot run`
+   **Body:** Not a Vivante defect. The RAM ring is lost because the warm reset
+   loses DDR (`driver/samples/zephyr/ramlog/README.md`; c465a879), so blind
+   runs must be judged on the serial console. Open: whether a retained region
+   exists on this board.
+
+### 3.4 Replacement DK row for `tools/cts/RESULTS.md`
+
+Same columns as the i.MX8MP dEQP-GLES2 row (Board, Pass, Fail,
+NotSupported, QualityWarning / CompatibilityWarning, GPU resets):
+
+```
+| STM32MP257F-DK, 138 shards (list run at `66fcaa3a`, 2026-11-25 to 2026-12-01, shard 116 again at `aeb05c1e`, `records/stm32mp257f-dk/`, 17,144 cases begun: the list less the 21 Q11 names; measured on the DK, Zephyr one-shot, not the sign-off) | 15,717 | 1,360 | 34 | 33 / 0 | — |
+```
+
+With it: 1,360 Fail = 12 shared with the i.MX8MP's 19 other plus 1,348 new
+(`mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`); 34
+NotSupported are the accepted 34; no hang, no refusal; the shard times are
+2.7 to 413.3 s of the 600 s lifetime. The gl_test column for the DK: 44 of 50
+(6, 11, 47, 182, 189 fail, 16 skipped), 14.4 s of 100 s.
+
+### 3.5 Summary for `tools/cts/STATUS.md` (Japanese)
+
+- **STM32MP257F-DK（GC8000、Vivante）の P9: gl_test の回帰セットと dEQP-GLES2 の全リストを DK 自身の U-Boot から 1 回ずつ起動して実行（開発段階の結果、tools/board.sh での確認は P10）。** gl_test は 50 件中 44 合格、失敗 5（6 fbo、11 persist、47 es3inst、182 fsat、189 mulone）、スキップ 1（16）で、実行は 100 秒の寿命のうち 14.4 秒。dEQP-GLES2 は 83 グループから Q11 の 21 件を除いた 17,144 件を 138 シャードで走らせ（origin/main 66fcaa3a のイメージ、シャード 116 は aeb05c1e で再実行、2026-11-25〜12-01）、合格 15,717、失敗 1,360、未対応 34（i.MX8MP と同じ許容の 34）、品質警告 33、結果の無いケース 0。i.MX8MP との差は mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21。新しい 1,348 件は シェーダ演算 874、カラーテクスチャ 460、fragment_ops.interaction 14 で、fixed の 5 件は両ボードで警告。Vivante バックエンドのハングも拒否も無し（draws refused 0）。イメージ時間は 1 シャード 2.7〜413.3 秒、合計 1,901.9 秒、最長はシャード 117（texture.filtering.2d）で 600 秒の寿命の 68.9 %。Q11 の線幅は選択肢 A、範囲は 1 から 16（記録 20261125-1540-q11-be8802a9）。原因（レーン z のリテラル読み取りが有力、ソース調査のみ）は別 issue。
+
+### 3.6 `ROADMAP.md` stage 5, DK paragraph
+
+STM32MP257F-DK (issues #7 and #1281): P9 is done on the board. The
+gl_test regression set ran in one 14.4 s shard of the 100 s lifetime (44 of
+50 pass; 6, 11, 47, 182 and 189 fail). The dEQP-GLES2 list (17,144 cases, 83
+groups less the 21 Q11 names) ran in 138 shards from origin/main `66fcaa3a`:
+Pass 15,717, Fail 1,360, NotSupported 34, QualityWarning 33, no hang and no
+refusal, 1,901.9 s of image time in all and 68.9 % of the 600 s lifetime at
+most. Against the i.MX8MP the diff is `shared 12, new 1348, fixed 5, missing
+0, excluded 21`: shader arithmetic (874), colour texture (460) and
+`fragment_ops.interaction` (14). The line-width question Q11 is decided as
+option A, range 1 to 16. Next are P10 (direct boot and sign-off through
+`tools/board.sh`) and P8's display.
+
+### 3.7 Replacement for the pre-study P9 row
+
+```
+| P9 | `gl_test` regression set, then the dEQP-GLES2 sweep, diffed against the i.MX8MP's failures; the line-width decision (Q11) | RESULTS rows | L, board. **Done 2026-11-24 to 2026-12-01** (details: `docs/notes/stm32mp257f-dk-p9.md`): gl_test (built from origin/main `dd6cfa02` and earlier) 44 of 50 pass, `mp2-gltest-diff: new 5, flaky 0, expected 0, missing 0`, 14.4 s of 100 s; dEQP-GLES2 17,144 cases in 138 shards from origin/main `66fcaa3a`: Pass 15,717, Fail 1,360, NotSupported 34, QualityWarning 33, `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, no hang, no refusal, longest shard 413.3 s of the 600 s lifetime; Q11 decided (option A, range 1 to 16, record 20261125-1540-q11-be8802a9) |
+```
+
+### 3.8 Follow-up issue draft: option A, `src/gl/state.rs` line width
+
+**Title:** `GL core: report the profile's line width range and clamp glLineWidth to it (Q11 option A)`
+
+**Body:** Q11 of the STM32MP257F-DK pre-study is decided as option A: the
+build reports the hardware's range, no emulation. The measured range is 1 to
+16 (record `20261125-1540-q11-be8802a9`, gl_test case 249: a line drawn at
+`glLineWidth` 16 is 16 px wide, and at 1, 2, 3, 4, 5, 6 and 8 as wide as
+requested). Open:
+
+- the ST row's `line_width_range: [1.0, 1.0]` (`src/vivante/profile.rs:165`)
+  is wrong for this hardware and should be the i.MX8MP's `[1.0, 16.0]`;
+- `glLineWidth` (`src/gl/state.rs:789`) stores any positive width and does
+  not clamp to the reported range (`state.rs:197-202`); under A it clamps to
+  the profile's range;
+- the DK build's `ACTIVE` profile is still the i.MX8MP row, so the ST row is
+  unreachable until the `gpu-vivante-st` build exists;
+- the 21 names in `tools/cts/mp2-deqp-gles2-exclude.txt` stay listed until
+  the change lands, then the exclude list shrinks, and `src/gl` owners (#397)
+  decide the tests it needs.
+
+Not landed in plan #405: the change belongs to `src/gl` and `src/vivante`.
+
+### Acceptance evidence (c6/c8)
+
+Run at this item's HEAD: `bash tools/cts/mp2-c6-hits.sh`, exit 0.
+
+Final line:
+
+`mp2-c6-hits: plan 598 hits, 598 classified, 0 unclassified; outside 464 hits in 200 files`
+
+Plan-path hits per class (598): `testnet-doc-addr` 306 (RFC 5737 placeholder
+addresses in prose and fixtures), `binutils-version` 114 and `galcore-version`
+113 (version strings), `redact-check-fixture` 39, `checker-self` 25,
+`sweep-selftest-fixture` 1. Unclassified: 0. Fixture list:
+`tools/cts/mp2-c6-fixtures.txt`.
+
+Outside the plan's paths (464 hits in 200 files, reported only):
+`outside-redaction-fixture` 291, `outside-version-string` 67,
+`outside-cts-release` 61, `outside-testnet-doc-addr` 34,
+`outside-redaction-doc` 9, `outside-board-soc-uart` 2. These belong to
+other plans (for example the NanoPC-T6 U-Boot hand-over note,
+`docs/notes/nanopc-t6-uboot-handover.md`, which names a console device of
+that board, and the AM62P, T6 and Pi 5 redaction fixtures) and are not
+judged here.
