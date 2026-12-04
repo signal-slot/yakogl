@@ -91,6 +91,11 @@
 #                     library's default). The arm is named in the build and
 #                     record directories (...-n3d0, ...-n3d1) and in
 #                     <records>/stage-notes.txt, so two arms never mix.
+#   DEQP_PVR_NATIVE_ARRAY  0|1: -DCONFIG_DEQP_PVR_NATIVE_ARRAY=<v> for every image
+#                     (am62p-deqp-images.sh's arm; unset: the library's default).
+#                     Named in the build and record directories (...-narr0,
+#                     ...-narr1) after any -n3d and before any -idiv, and in
+#                     stage-notes.txt (...-n3d1-narr1-idiv1).
 #   DEQP_PVR_INSTANCE_DIVISOR  0|1: -DCONFIG_YAKOGL_PVR_INSTANCE_DIVISOR=y/n for
 #                     every image (zephyr/Kconfig, the crate's
 #                     pvr-instance-divisor feature; unset: n, the software
@@ -305,6 +310,11 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     0 | 1) arm=-n3d$DEQP_PVR_NATIVE_3D ;;
     *) die "DEQP_PVR_NATIVE_3D must be 0 or 1, not '$DEQP_PVR_NATIVE_3D'" ;;
     esac
+    case "${DEQP_PVR_NATIVE_ARRAY:-}" in
+    '') ;;
+    0 | 1) arm=$arm-narr$DEQP_PVR_NATIVE_ARRAY ;;
+    *) die "DEQP_PVR_NATIVE_ARRAY must be 0 or 1, not '$DEQP_PVR_NATIVE_ARRAY'" ;;
+    esac
     case "${DEQP_PVR_INSTANCE_DIVISOR:-}" in
     '') ;;
     0) arm=$arm-idiv0 ;;
@@ -331,6 +341,7 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     # (the arms always, empty when unset: am62p-deqp-images.sh reads empty as unset)
     G3_IMG_ENV=(DEQP_MODULE=gles3 "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-}" "DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-}"
         "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-}")
+    [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || G3_IMG_ENV+=("DEQP_PVR_NATIVE_ARRAY=$DEQP_PVR_NATIVE_ARRAY")
     [ -z "${TREE_ROWS:-}" ] || G3_IMG_ENV+=("TREE_ROWS=$TREE_ROWS")
     G3_BOARD_ENV=("BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}" "BOARD_MUSTPASS=$G3_MUSTPASS"
         "RUN_BOUND=$G3_RUN_BOUND" "RETURN_BOUND=$G3_RETURN_BOUND" "TREE_IMAGE_DIR=$G3_BUILD" "TREE_TAG=$H8")
@@ -343,6 +354,7 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "board-stage.sh: am62p gles3 at $H8 (dry run: nothing is built or run)"
         echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  msaa-fbo: ${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}  rows: ${TREE_ROWS:-all}"
+        [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || echo "native array: $DEQP_PVR_NATIVE_ARRAY"
         echo "run bound: $G3_RUN_BOUND s  return bound: $G3_RETURN_BOUND s  mustpass: $G3_MUSTPASS"
         g3_img_line "${GLES3_WORK:-<DEQP_WORK>-gles3}"
         # the listing scopes each row to the mustpass as the build does; a row
@@ -620,6 +632,7 @@ gles3)
     {
         echo "commit $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
         echo "DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}"
+        [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || echo "DEQP_PVR_NATIVE_ARRAY=$DEQP_PVR_NATIVE_ARRAY"
         echo "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}"
         echo "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}"
         echo "TREE_ROWS=${TREE_ROWS:-all}"
