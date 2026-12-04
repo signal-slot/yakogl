@@ -55,7 +55,7 @@
         otherwise `none`); 5 `none`: no prompt yet, the last answer not
         closed by a prompt, or `go` or `reset` already entered; 7 `none`:
         U-Boot started Linux ("Starting kernel"); 2 usage.
-    prompt-go.py judge TRANSCRIPT RECORD_DIR NAME SIZE CRC PROBE
+    prompt-go.py judge TRANSCRIPT RECORD_DIR NAME SIZE CRC PROBE [--linux-back]
         The lease route's record. TRANSCRIPT runs from the autoboot line to
         Linux's login or the end of capture (the same plain text). Writes
         answers.txt, image.log and verdict.txt as run does (image.log from
@@ -71,6 +71,12 @@
         command not in go_allowed or out of order, no reset after a
         refusal); 6 refused and reset, no login in the transcript; 10 the
         image started, no login in it. Nothing of this is typed anywhere.
+        --linux-back (passed only when the route found a new boot_id after
+        the run): a capture with neither the probe's end line nor a login
+        scores each expected line not seen as `unread`, not `missing`. A
+        seen line that fails keeps VERDICT FAIL and exit 11; with none
+        failing, `VERDICT <probe> UNREAD (console lost N bytes after go)`
+        and exit 13. Without the flag, exit 10 as before.
     prompt-go.py --self-test
         The same code against a made-up U-Boot and image on a pty. No board.
 
@@ -109,7 +115,9 @@ came): nothing more was written. 10 the image started, its verdict was
 taken, no Linux login on the UART in time. 11 Linux's login came back
 and the verdict is FAIL (verdict.txt names the lines; for gl_test that is
 also a case failed or timed out, for a dEQP row no "deqp: done:" or no
-"deqp: summary:" line).
+"deqp: summary:" line). 13 the image started, Linux is back by boot_id
+(the runner's BACK file), its output was not captured: UNREAD, not a
+verdict (a seen line that fails is 11 as before).
 """
 
 import importlib.util
@@ -231,7 +239,13 @@ RESET_PFX = re.compile(r"t6: [^:]+: PSCI SYSTEM_RESET at ")
 BANNER_RE = re.compile(r"(DDR[ \t]V[0-9]|U-Boot[ \t][0-9])")
 
 
-def judge_sample(probe, log, out):
+# Exit 13: the image started, Linux is back by boot_id, its output was not
+# captured (UNREAD); not a verdict. No other exit of this file or of
+# prompt-reads.py is 13.
+UNREAD_RC = 13
+
+
+def judge_sample(probe, log, out, linux_back=False):
     """gl_test or deqp: image.log judged by the go route's two boot lines,
     the sample's own summary lines and the board glue's reset line, in that
     order, into out in t6-verdict.sh's form: one line per expected line
@@ -245,12 +259,23 @@ def judge_sample(probe, log, out):
     failed, 0 timed out and at least one case; a dEQP row needs "deqp: done:"
     and then "deqp: summary:" (its cases' outcomes are tallied later from
     image.log, not here). Last the reset line "t6: <probe> done: PSCI
-    SYSTEM_RESET at N ms (F feeds)", which the sample's own end calls."""
+    SYSTEM_RESET at N ms (F feeds)", which the sample's own end calls.
+
+    linux_back: the caller found Linux back (a new boot_id) although image.log
+    holds no login line. When the capture also lacks the probe's end line
+    (the reset line, or the WDT0 route's banner), an expected line not seen
+    is "unread" (the console was lost, not the image), not "missing". A line
+    seen that fails its check stays "differs": FAIL. No such line but some
+    unread: "VERDICT <probe> UNREAD (console lost N bytes after go)" and rc
+    UNREAD_RC (13), which is not a verdict."""
     with open(log, "rb") as f:
         lines = f.read().replace(b"\r", b"").replace(b"\0", b"").decode("latin-1").split("\n")
     res = []
     cur = [0]
     v = {}
+    # the capture ends without the probe's end line (and, by the caller's
+    # contract, without a login): what is not in it was lost, not missing
+    lost = linux_back and not any(RESET_PFX.match(l) or BANNER_RE.match(l) for l in lines)
 
     def step(what, pfx, full, test=None):
         """The first line at or after cur that starts with pfx (a string, or
@@ -265,7 +290,8 @@ def judge_sample(probe, log, out):
                 res.append((ok, '%s expected %s; seen "%s" (line %d)' % (
                     "ok      " if ok else "differs ", what, l, j + 1)))
                 return
-        res.append((False, "missing  expected %s; seen nothing after line %d" % (what, cur[0])))
+        res.append((False, "%sexpected %s; seen nothing after line %d" % (
+            "unread   " if lost else "missing  ", what, cur[0])))
 
     def t6a(m):
         v["SA"] = m.group(1)
@@ -305,18 +331,25 @@ def judge_sample(probe, log, out):
         step('"t6: %s done: PSCI SYSTEM_RESET at N ms (F feeds)"' % probe, RESET_PFX,
              re.compile(r"t6: %s done: PSCI SYSTEM_RESET at \d+ ms \(\d+ feeds\)" % probe))
     seen = "route: " + route
-    bad = sum(1 for ok, _ in res if not ok)
-    last = "VERDICT %s PASS" % probe if bad == 0 else "VERDICT %s FAIL (%d of %d)" % (probe, bad, len(res))
+    unread = sum(1 for ok, t in res if not ok and t.startswith("unread"))
+    bad = sum(1 for ok, _ in res if not ok) - unread
+    if bad:
+        last, rc = "VERDICT %s FAIL (%d of %d)" % (probe, bad + unread, len(res)), 1
+    elif unread:
+        last, rc = "VERDICT %s UNREAD (console lost %d bytes after go)" % (probe, len(b"\n".join(
+            l.encode("latin-1") for l in lines))), UNREAD_RC
+    else:
+        last, rc = "VERDICT %s PASS" % probe, 0
     with open(out, "w") as f:
         f.write("".join(t + "\n" for _, t in res) + seen + "\n" + last + "\n")
-    return (0 if bad == 0 else 1), last
+    return rc, last
 
 
-def judge(probe, log, out):
+def judge(probe, log, out, linux_back=False):
     """t6-verdict.sh PROBE LOG with T6_ROUTE=uboot into out: (rc, last line).
-    gl_test and deqp are judge_sample's."""
+    gl_test and deqp are judge_sample's (the only ones that can be UNREAD)."""
     if probe in SAMPLE_TYPES:
-        return judge_sample(probe, log, out)
+        return judge_sample(probe, log, out, linux_back)
     env = dict(os.environ, T6_ROUTE="uboot", LC_ALL="C")
     r = subprocess.run(["bash", VERDICT, probe, log], env=env, capture_output=True, text=True)
     with open(out, "w") as f:
@@ -437,10 +470,18 @@ def run(fd, rec, name, size, crc, probe, image_wait, boot_wait=240, login_wait=1
             if not started:
                 say("STOP (9): U-Boot did not answer %s in %d s; nothing more was written" % (go, 10 * scale))
                 return 9
-            vrc, vline = judge(probe, log, os.path.join(rec, "verdict.txt"))
+            vrc, vline = judge(probe, log, os.path.join(rec, "verdict.txt"), linux_back=(not back and con.told))
             vrc, vline = note_cause(log, os.path.join(rec, "verdict.txt"), vrc, vline)
             note_return(log, os.path.join(rec, "verdict.txt"))
             say("verdict: %s" % vline)
+            if not back and con.told:
+                # the runner's BACK file: Linux is back by boot_id
+                if vrc == UNREAD_RC:
+                    say("STOP (13): the image started, Linux is back, its output was not captured (UNREAD)")
+                    return UNREAD_RC
+                if vrc != 0:
+                    say("STOP (11): Linux is back, the verdict is not PASS (verdict.txt)")
+                    return 11
             if not back:
                 # Not "the board needs a hand": the UART may have stopped in
                 # the kernel's output; prompt-go.sh asks the board over ssh.
@@ -563,7 +604,7 @@ def lease_check(data, name, size, crc):
     return 0, [cmds[len(entries)]]
 
 
-def lease_judge(data, rec, name, size, crc, probe, say=None):
+def lease_judge(data, rec, name, size, crc, probe, say=None, linux_back=False):
     """judge: the record and run's exit code from a transcript that runs from
     the autoboot line to Linux's login or the end of capture."""
     if say is None:
@@ -662,12 +703,16 @@ def lease_judge(data, rec, name, size, crc, probe, say=None):
             if not back:
                 hole()
             return stop(9, "U-Boot did not answer %s in the transcript; nothing more was written" % go)
-        vrc, vline = judge(probe, log, os.path.join(rec, "verdict.txt"))
+        vrc, vline = judge(probe, log, os.path.join(rec, "verdict.txt"), linux_back=(linux_back and not back))
         vrc, vline = note_cause(log, os.path.join(rec, "verdict.txt"), vrc, vline)
         note_return(log, os.path.join(rec, "verdict.txt"))
         say("verdict: %s" % vline)
         if not back:
             hole()
+            if linux_back and vrc == UNREAD_RC:
+                return stop(13, "the image started, Linux is back by boot_id, its output was not captured (UNREAD)")
+            if linux_back and vrc != 0:
+                return stop(11, "Linux is back, the verdict is not PASS (verdict.txt)")
             return stop(10, "the image started, no Linux login in the transcript")
         if vrc != 0:
             return stop(11, "Linux's login came back, the verdict is not PASS (verdict.txt)")
@@ -1101,12 +1146,12 @@ def self_test():
     # the autoboot line on, CR and NUL removed, run's own "####" lines
     # dropped), judged again: the same exit, answers.txt, image.log's
     # verdict and verdict.txt.
-    def judged_lease(transcript, probe="t6_hello"):
+    def judged_lease(transcript, probe="t6_hello", linux_back=False, nm=name, sz=size, cr=crc):
         with tempfile.TemporaryDirectory() as d:
             out = sys.stdout
             sys.stdout = open(os.devnull, "w")
             try:
-                rc = lease_judge(transcript, d, name, size, crc, probe)
+                rc = lease_judge(transcript, d, nm, sz, cr, probe, linux_back=linux_back)
             finally:
                 sys.stdout.close()
                 sys.stdout = out
@@ -1151,6 +1196,26 @@ def self_test():
     rc, lf = judged_lease(fixture("lease-judge-t6_hello-pass.txt"))
     check(rc == 0 and lf.get("verdict.txt", b"").rstrip().endswith(b"VERDICT t6_hello PASS"),
           "lease judge, fixture: exit 0, VERDICT t6_hello PASS (rc %d)" % rc)
+
+    # 6i'. Exit 13 (prompt-go-codes): the image started, Linux is back by
+    # boot_id, its output was not captured: UNREAD, not a verdict. Only with
+    # --linux-back; without it the same transcript stays exit 10.
+    gl = ("gl_test.bin", 5296856, 0x3a92d3b0)
+    for fx, lb, want, last in (("lease-judge-gl_test-lost-after-go.txt", True, 13, "VERDICT gl_test UNREAD ("),
+                               ("lease-judge-gl_test-lost-after-go.txt", False, 10, "VERDICT gl_test FAIL ("),
+                               ("lease-judge-gl_test-mid-run.txt", True, 13, "VERDICT gl_test UNREAD ("),
+                               ("lease-judge-gl_test-mid-run-fail.txt", True, 11, "VERDICT gl_test FAIL (")):
+        rc, lf = judged_lease(fixture(fx), "gl_test", lb, *gl)
+        v = lf.get("verdict.txt", b"").decode().rstrip().split("\n")
+        check(rc == want and v[-1].startswith(last) and (lb and want == 13) == (b"missing " not in lf["verdict.txt"] and want == 13) ,
+              "lease judge, %s%s: exit %d, %s (rc %d, %r)" % (fx, " --linux-back" if lb else "", want, last, rc, v[-1]))
+    rc, lf = judged_lease(fixture("lease-judge-gl_test-lost-after-go.txt"), "gl_test", True, *gl)
+    check(rc == 13 and b"missing" not in lf["verdict.txt"] and b"unread" in lf["verdict.txt"],
+          "exit 13 (UNREAD): no line says missing, the lines not seen say unread")
+    rc, lf = judged_lease(fixture("lease-judge-t6_hello-pass.txt"), "t6_hello", True)
+    check(rc == 0, "lease judge, t6_hello pass fixture with --linux-back: still exit 0 (rc %d)" % rc)
+    check(UNREAD_RC == 13 and UNREAD_RC not in (0, 1, 2) + tuple(range(4, 13)) + (40, 41),
+          "exit 13 has one meaning: UNREAD_RC is 13 and no other code of prompt-go is")
 
     # 6j. The lease route's check: the route's next command after each
     # matched answer, go only after the five, reset on an answer that
@@ -1245,6 +1310,9 @@ def main(argv):
             return 2
         print(plan(argv[2], int(argv[3]), int(argv[4], 16)))
         return 0
+    linux_back = False
+    if len(argv) == 9 and argv[1] == "judge" and argv[8] == "--linux-back":
+        linux_back, argv = True, argv[:8]
     if len(argv) in (6, 8) and argv[1] in ("check", "judge"):
         if argv[1] == "check" and len(argv) == 6:
             tr, name, size, crc = argv[2:6]
@@ -1265,7 +1333,7 @@ def main(argv):
             sys.stderr.write("prompt-go.py: %s\n" % why)
             return 2
         if argv[1] == "judge":
-            return lease_judge(data, rec, name, int(size), int(crc, 16), probe)
+            return lease_judge(data, rec, name, int(size), int(crc, 16), probe, linux_back=linux_back)
         rc, out = lease_check(data, name, int(size), int(crc, 16))
         print("\n".join(out))
         return rc

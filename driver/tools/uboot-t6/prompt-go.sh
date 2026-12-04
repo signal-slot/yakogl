@@ -62,11 +62,14 @@
 # `reset` entered, Armbian back; 9 `go` not answered; 10 the image
 # started, and no sign of Linux: the board needs T6_HAND; 11 the verdict
 # FAIL, Armbian back: for gl_test also a case failed or timed out, for
-# deqp no "deqp: done:" or "deqp: summary:" line). "No sign of Linux" is
+# deqp no "deqp: done:" or "deqp: summary:" line; 13 the image started and
+# Linux is back by boot_id (the UART's BACK sign, or ssh), and the image's
+# output was not captured: the verdict is UNREAD, not FAIL and not PASS, and
+# no line seen failed). "No sign of Linux" is
 # no login on the UART and no new boot_id over ssh: when the UART shows no login (its stream can stop in
 # the kernel's output, issue #11874) but ssh finds Armbian with a new
 # boot_id, the exit is the code of the login seen (6 becomes 8; 10 becomes
-# 0 or 11 by the verdict) and record.txt says so. 1 when the board did
+# 0, 13 or 11 by the verdict) and record.txt says so. 1 when the board did
 # not come back into Armbian otherwise, 2 usage or a missing tool, 3
 # refused before anything was changed (the board was not rebooted: 3 has
 # only this meaning here). With T6_UART=rfc2217://<host>:<port>: 40 when
@@ -264,6 +267,8 @@ rec "prompt-go.py exit $py_rc, $(( $(date +%s) - t0 )) s after the reboot comman
 # ssh gives the code of the login seen: 8 after a refusal, and after the
 # image 0 or 11 by its verdict (t6-verdict.sh's or, for gl_test and deqp,
 # judge_sample's last line, "VERDICT <probe> PASS" exactly on a PASS).
+# 13 on a "VERDICT <probe> UNREAD" line: the image ran, its output was lost.
 seen=11
 [ "$(tail -n 1 "$REC/verdict.txt" 2>/dev/null)" != "VERDICT $PROBE PASS" ] || seen=0
+case "$(tail -n 1 "$REC/verdict.txt" 2>/dev/null)" in "VERDICT $PROBE UNREAD"*) seen=13 ;; esac
 exit_when_back 6:8 10:$seen

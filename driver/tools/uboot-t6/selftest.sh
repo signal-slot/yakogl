@@ -386,7 +386,28 @@ check "prompt-go exit 41 has no case here: prompt-go.sh execs t6-uart-rfc2217.py
 check "prompt-go.sh and prompt-reads.sh call exit_when_back with their no-login codes" \
 	"$(grep -qx 'exit_when_back 6:8 10:$seen' "$here/prompt-go.sh" &&
 		grep -qxF '[ "$(tail -n 1 "$REC/verdict.txt" 2>/dev/null)" != "VERDICT $PROBE PASS" ] || seen=0' "$here/prompt-go.sh" &&
+		grep -qF 'seen=13' "$here/prompt-go.sh" &&
 		grep -qx 'exit_when_back 6:0' "$here/prompt-reads.sh"; echo $?)"
+
+# Exit 13 (the image started, Linux is back by boot_id, its output was not
+# captured): prompt-go.sh turns a "VERDICT <probe> UNREAD" last line into 13
+# (and PASS into 0, anything else into 11), and exit_when_back hands it out
+# when Armbian is back with a new boot_id. The `seen` lines are run here as
+# prompt-go.sh has them, on a verdict.txt of each kind.
+for v in "UNREAD (console lost 44 bytes after go):13" "PASS:0" "FAIL (4 of 4):11"; do
+	rm -rf "$tmp/seen"
+	mkdir "$tmp/seen"
+	printf 'VERDICT gl_test %s\n' "${v%:*}" >"$tmp/seen/verdict.txt"
+	got=$(REC=$tmp/seen PROBE=gl_test bash -c "$(sed -n '/^seen=11$/,/^case .* seen=13/p' "$here/prompt-go.sh"); echo \$seen")
+	check "prompt-go.sh: a verdict '${v%:*}' gives seen=${v##*:} (got $got)" "$([ "$got" = "${v##*:}" ]; echo $?)"
+done
+back 10 new 6:8 10:13
+rc=$?
+check "prompt-go exit 13: the image ran, UNREAD, Armbian back with a new boot_id: exit 13, said in the record (rc $rc)" \
+	"$([ "$rc" = 13 ] && grep -qF 'Linux is back; exit 13' "$tmp/back/record.txt"; echo $?)"
+back 13 new 6:8 10:13
+rc=$?
+check "prompt-go exit 13: the tool's own 13 passes through with Armbian back (rc $rc)" "$([ "$rc" = 13 ]; echo $?)"
 
 # prompt-lib.sh's reboot_and_wait_tool (issue #11943). While the tool
 # listens, the runner asks the board over ssh for its boot_id, and makes
