@@ -635,25 +635,28 @@ const HALF_MORE: [f32; 4] = [1.000_488_3, 3.0e-6, -0.0, f32::NEG_INFINITY];
 /// `util_pack_color` makes of the clamped float colour. A format without
 /// alpha reads it as 1 (the GL core hands 1.0), and the formats with fewer
 /// alpha bits get the alpha the store keeps (the GL core quantises it: 4 bits
-/// 0x33 steps, 1 bit 0 or 0xff).
+/// 0x33 steps, 1 bit 0 or 0xff). R8 and RG8 keep 0 in the colour channels
+/// they lack (`framebuffer::fb_target_color_channel_mask_n`: the store is
+/// sampled as it is, ES 3.0 4.3.2 reads them 0): the word's green and blue
+/// bytes (R8), blue byte (RG8) are 0.
 #[test]
 fn fixed_point_formats_clear_as_the_rgba8_word() {
     let _g = rig();
     type AlphaOf = fn(f32) -> u32;
-    let formats: [(GLenum, &str, AlphaOf); 7] = [
-        (GL_R8, "R8", |_| 255),
-        (GL_RG8, "RG8", |_| 255),
-        (GL_RGB8, "RGB8", |_| 255),
-        (GL_RGB565, "RGB565", |_| 255),
-        (GL_RGBA4, "RGBA4", |a| (ubyte(a) * 15 + 127) / 255 * 17),
-        (GL_RGB5_A1, "RGB5_A1", |a| if ubyte(a) >= 128 { 255 } else { 0 }),
-        (GL_RGBA8, "RGBA8", ubyte),
+    let formats: [(GLenum, &str, AlphaOf, u32); 7] = [
+        (GL_R8, "R8", |_| 255, 0x0000_00ff),
+        (GL_RG8, "RG8", |_| 255, 0x0000_ffff),
+        (GL_RGB8, "RGB8", |_| 255, 0x00ff_ffff),
+        (GL_RGB565, "RGB565", |_| 255, 0x00ff_ffff),
+        (GL_RGBA4, "RGBA4", |a| (ubyte(a) * 15 + 127) / 255 * 17, 0x00ff_ffff),
+        (GL_RGB5_A1, "RGB5_A1", |a| if ubyte(a) >= 128 { 255 } else { 0 }, 0x00ff_ffff),
+        (GL_RGBA8, "RGBA8", ubyte, 0x00ff_ffff),
     ];
-    for (f, name, alpha) in formats {
+    for (f, name, alpha, colour) in formats {
         for v in [EDGE, MID] {
             let s = clear(f, Call::Fv, bits(v)).unwrap_or_else(|e| panic!("{name}: {e:?}"));
             assert_tlb(&s, name, false);
-            let mut want = pack(Tile::U8, bits(v))[0] & 0x00ff_ffff;
+            let mut want = pack(Tile::U8, bits(v))[0] & colour;
             want |= alpha(v[3]) << 24;
             assert_eq!(s.clears[0].rgba8, want, "{name} {v:?}");
             assert_eq!(s.clears[0].clear_rt[0][0], want, "{name} {v:?}: RT 0's word");
@@ -687,7 +690,9 @@ fn srgb_and_rgb10_a2_clear_as_clamped_halves() {
 
 /// The float formats are not clamped (`v3d_tlb_clear`: "clamping is not
 /// performed on the clear color"): R16F, RG16F, RGB16F and RGBA16F as
-/// halves, R32F as the word. A format without alpha reads it as 1.
+/// halves, R32F as the word. A format without alpha reads it as 1. RG16F,
+/// held in the RGBA16F store, keeps 0 in the blue it lacks
+/// (`framebuffer::fb_target_color_channel_mask_n`).
 #[test]
 fn float_formats_clear_unclamped() {
     let _g = rig();
@@ -711,6 +716,9 @@ fn float_formats_clear_unclamped() {
             assert_eq!(s.jobs[0].rt_format[0], out, "{name}");
             if !has_alpha {
                 v[3] = 1.0;
+            }
+            if f == GL_RG16F {
+                v[2] = 0.0;
             }
             assert_eq!(s.clears[0].clear_rt[0], pack(tile, bits(v)), "{name} {v:?}");
         }

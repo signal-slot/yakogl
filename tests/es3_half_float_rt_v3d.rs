@@ -741,6 +741,11 @@ fn the_job_target_and_the_clear_words_per_format() {
             if r.gl != GL_RGBA16F {
                 v[3] = 1.0;
             }
+            /* RG16F, held in the RGBA16F surface: the blue it lacks is 0
+             * (`fb_target_color_channel_mask_n`) */
+            if r.gl == GL_RG16F {
+                v[2] = 0.0;
+            }
             let tile = if r.gl == GL_R32F { Tile::W32 } else { Tile::F16 };
             assert_eq!(s.clears[0].clear_rt[0], pack(tile, bits(v)), "{} {v:?}", r.name);
             assert_eq!(state::clear_words(r.surf, v), s.clears[0].clear_rt[0], "{}: state::clear_words", r.name);

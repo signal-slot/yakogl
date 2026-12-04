@@ -1272,6 +1272,50 @@ pub fn fb_target_channel_mask_n(c: &GlContext, n: u8) -> u8 {
         .map_or(0xf, |l| (1u8 << l.channels.min(4)) - 1)
 }
 
+/// Does this build keep the colour channels an R or RG fixed-point or float
+/// colour image lacks out of the draw's write mask, and give them 0 in a
+/// clear ([`fb_target_color_channel_mask_n`])? The V3D does: its texture
+/// unit samples a `GL_R8` / `GL_RG8` texture as the RGBA8 store and a
+/// `GL_RG16F` one as the RGBA16F store, whose green and blue read 0 only
+/// while nothing writes them (`v3d/texture.rs` `tmu_format`, the XYZW row),
+/// and the back end sees such a target as RGBA8888 / RGBA16F with no alpha,
+/// the same as `GL_RGB8` / `GL_RGB16F` (`GlesDraw::target_format`,
+/// `target_alpha_bits`), so only the GL core can tell it which channels are
+/// the format's. It writes the mask into COLOR_WRITE_MASKS
+/// (`v3d/state.rs` `job_state`).
+const NARROW_COLOR_RT: bool = cfg!(feature = "gpu-v3d");
+
+/// The colour channels (bit 0 R .. bit 2 B; bit 3 A always set, alpha is
+/// [`fb_target_alpha_bits_n`]'s) a non-integer colour attachment `n` of the
+/// bound framebuffer has, where it is drawn as a four-channel RGBA8888 or
+/// RGBA16F surface and its format has fewer colour channels: `GL_R8` 0x9,
+/// `GL_RG8` and `GL_RG16F` 0xb (`GL_R16F` and `GL_R32F` have surfaces of
+/// their own, `GL_RGB8` .. lack alpha only), as a texture
+/// ([`texture_bits`]) or a renderbuffer ([`renderbuffer_bits`]). 0xf for
+/// every other target, and everywhere where [`NARROW_COLOR_RT`] is off. A
+/// draw writes only these ([`super::draw`]'s colour mask) and a clear gives
+/// the others 0 (ES 3.0 4.3.2: a channel the format lacks reads 0), so the
+/// store the texture is later sampled from keeps them at 0.
+pub fn fb_target_color_channel_mask_n(c: &GlContext, n: u8) -> u8 {
+    if !NARROW_COLOR_RT || c.bound_framebuffer == 0 {
+        return 0xf;
+    }
+    if !matches!(fb_target_format_n(c, n), GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F) {
+        return 0xf;
+    }
+    let Some(a) = c.framebuffer_ref(c.bound_framebuffer).and_then(|fb| color_attachment(fb, n)) else { return 0xf };
+    let rgba = match a.type_ {
+        GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat).rgba),
+        GL_TEXTURE => c.texture_ref(a.name).map(|t| texture_bits(t).rgba),
+        _ => None,
+    };
+    match rgba {
+        /* a format with red: its green and blue as it has them */
+        Some(rgba) if rgba[0] > 0 => (1..3).fold(0x9, |m, k| if rgba[k] > 0 { m | 1 << k } else { m }),
+        _ => 0xf,
+    }
+}
+
 /// How many alpha bits the bound colour target really has.
 ///
 /// The storage behind every colour attachment is RGBA8 whatever the format

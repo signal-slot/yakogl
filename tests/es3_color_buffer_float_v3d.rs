@@ -731,9 +731,12 @@ mod trampolines {
     };
 
     /// The exact half of a value of the clear colours below (a normal number,
-    /// its mantissa fitting ten bits).
+    /// its mantissa fitting ten bits, or zero).
     pub fn half(x: f32) -> u32 {
         let b = x.to_bits();
+        if b & 0x7fff_ffff == 0 {
+            return b >> 16;
+        }
         let e = ((b >> 23) & 0xff) as i32 - 127 + 15;
         assert!((1..31).contains(&e) && b & 0x1fff == 0, "{x} is not an exact half");
         (b >> 16 & 0x8000) | (e as u32) << 10 | (b >> 13 & 0x3ff)
@@ -772,11 +775,16 @@ mod trampolines {
 
         /// The colour the GL core hands the back end for the clear: the
         /// clear's, with the alpha of a format without one forced to 1
-        /// (`fb_target_alpha_bits`).
+        /// (`fb_target_alpha_bits`), and the blue of RG16F, held in the
+        /// RGBA16F surface, 0 (`fb_target_color_channel_mask_n`: the store
+        /// keeps 0 in the channels the format lacks).
         pub fn job_color(&self) -> [f32; 4] {
             let mut c = self.clear_color();
             if self.channels < 4 {
                 c[3] = 1.0;
+            }
+            if self.gl == GL_RG16F {
+                c[2] = 0.0;
             }
             c
         }

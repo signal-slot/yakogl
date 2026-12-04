@@ -227,8 +227,11 @@ fn glclear_on_16f_targets_is_no_error() {
         assert_eq!(err(), GL_NO_ERROR, "{GPU}: glClear on {label}");
         let seen = flushed();
         assert_eq!(err(), GL_NO_ERROR, "{GPU}: flush of the {label} clear");
+        /* the V3D: RG16F, held in the RGBA16F store, keeps the blue it
+         * lacks at 0 (`fb_target_color_channel_mask_n`) */
+        let want = if GPU == "v3d" && ifmt == GL_RG16F { [0.25, 0.5, 0.0, 1.0] } else { [0.25, 0.5, 0.75, 1.0] };
         assert!(
-            seen.iter().any(|(rgba, _)| *rgba == [0.25, 0.5, 0.75, 1.0]),
+            seen.iter().any(|(rgba, _)| *rgba == want),
             "{GPU}: {label} clear colour reaches the back end: {seen:?}"
         );
         release(fb, t);
@@ -251,11 +254,15 @@ fn clearbufferfv_on_16f_targets_is_no_error() {
         // The values reach the back end whole (no clamp in the GL core), and
         // glClearBuffer* leaves the context's clear colour alone. Tip: a
         // format with no alpha channel (R16F, RG16F) gets alpha 1 in the
-        // record, on every GPU; blue is passed on as it is. Draw buffer 0 is
-        // target mask 1.
+        // record, on every GPU; blue is passed on as it is, but for RG16F on
+        // the V3D, whose RGBA16F store keeps the blue RG16F lacks at 0
+        // (`fb_target_color_channel_mask_n`). Draw buffer 0 is target mask 1.
         let mut want = v;
         if ifmt != GL_RGBA16F {
             want[3] = 1.0;
+        }
+        if GPU == "v3d" && ifmt == GL_RG16F {
+            want[2] = 0.0;
         }
         assert!(
             seen.iter().any(|(rgba, mask)| *rgba == want && *mask == 1),

@@ -2814,6 +2814,17 @@ fn draw_blends_a_target(d: &GlesDraw) -> bool {
         || d.targets[1..n].iter().any(|t| t.gpu != 0 && !gles_surf_is_integer(t.format))
 }
 
+/// The channels (bit 0 R .. bit 3 A) colour attachment `n` of the bound
+/// framebuffer is written in: an R or RG integer texture drawn as the
+/// four-channel surface of its store has its format's
+/// ([`framebuffer::fb_target_channel_mask_n`]), an R or RG fixed-point or
+/// float image drawn as an RGBA8888 / RGBA16F surface its format's colour
+/// channels and alpha ([`framebuffer::fb_target_color_channel_mask_n`], the
+/// V3D), every other target all four.
+fn target_own_channels(c: &GlContext, n: u8) -> u8 {
+    framebuffer::fb_target_channel_mask_n(c, n) & framebuffer::fb_target_color_channel_mask_n(c, n)
+}
+
 /// [`per_target_masks`] has logged its refusal (one line, not one per
 /// draw).
 static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
@@ -2822,8 +2833,9 @@ static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
 /// a mask per target ([`PER_TARGET_MASK`]). Each target writes the
 /// application's mask `app` limited to its own channels: an R or RG integer
 /// texture drawn as the four-channel surface of its store has only the
-/// format's ([`framebuffer::fb_target_channel_mask_n`]), every other target
-/// all four. `d.color_mask` is the frame target's (target 0). Where another
+/// format's, an R8 / RG8 / RG16F image its colour channels and alpha
+/// ([`target_own_channels`]), every other target all four. `d.color_mask` is
+/// the frame target's (target 0). Where another
 /// written target's mask differs (an R8I texture beside an RGBA8
 /// renderbuffer, every channel on), the draw carries every target's own mask
 /// (`per_target_mask`, `target_color_mask`); where all agree, nothing is set
@@ -2856,7 +2868,7 @@ fn per_target_masks(c: &GlContext, d: &mut GlesDraw, app: u8) -> Result<(), Draw
         if i == 0 {
             continue;
         }
-        masks[i] = app & framebuffer::fb_target_channel_mask_n(c, lead + i as u8);
+        masks[i] = app & target_own_channels(c, lead + i as u8);
         uneven |= masks[i] != d.color_mask;
     }
     if !uneven {
@@ -3085,9 +3097,14 @@ type ClearGroups = ([(u8, u8); GLES_MAX_TARGETS], usize);
 /// targets of the draw's dense list (0: every target).
 ///
 /// Every cleared integer target takes the format's channels of its
-/// attachment ([`framebuffer::fb_target_channel_mask_n`]), every other target
-/// all four; the channels outside them are given 0 (G, B) and 1 (A)
-/// ([`apply_clear_plan`]).
+/// attachment ([`framebuffer::fb_target_channel_mask_n`]), an R or RG
+/// fixed-point or float image held in an RGBA8888 / RGBA16F surface its
+/// format's colour channels and alpha
+/// ([`framebuffer::fb_target_color_channel_mask_n`]: 0x9, 0xb), every other
+/// target all four; the channels outside them are given 0 (G, B) and 1 (A)
+/// ([`apply_clear_plan`]). The two kinds never share a group (an integer
+/// set has no alpha bit unless it is all four), so a group's 0 is either
+/// the integer 0 or the float 0.0, the same bits.
 ///
 /// One group (every target agrees, no R or RG integer texture is cleared, or
 /// the back end does not narrow) is `(channels, mask)`, the clear's own mask
@@ -3096,8 +3113,8 @@ type ClearGroups = ([(u8, u8); GLES_MAX_TARGETS], usize);
 /// texture beside an RGBA8 renderbuffer under glClear) are several groups,
 /// each with the dense target mask of its own targets: the clear is emitted
 /// once per group ([`emit_pending_clear`]), as a run of glClearBuffer calls
-/// would be. Channel sets are 0x1, 0x3 and 0xf, so there are at most three
-/// groups, and never more than [`GLES_MAX_TARGETS`].
+/// would be. Channel sets are 0x1, 0x3, 0x9, 0xb and 0xf, and there are
+/// never more groups than [`GLES_MAX_TARGETS`].
 fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
     let mut g = [(0xf, mask); GLES_MAX_TARGETS];
     if !NARROW_INT_CLEAR {
@@ -3110,8 +3127,11 @@ fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
         if t.gpu == 0 || (mask != 0 && mask & (1u8 << i.min(7)) == 0) {
             continue;
         }
-        let own =
-            if gles_surf_is_integer(t.format) { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
+        let own = if gles_surf_is_integer(t.format) {
+            framebuffer::fb_target_channel_mask_n(c, lead + i as u8)
+        } else {
+            framebuffer::fb_target_color_channel_mask_n(c, lead + i as u8)
+        };
         match g[..n].iter().position(|&(m, _)| m == own) {
             Some(k) => g[k].1 |= 1u8 << i,
             None => {
@@ -3141,7 +3161,10 @@ fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, cha
     d.clear_target_mask = if cp.color { target_mask } else { 0 };
     d.clear_rgba = if cp.color { pc.rgba } else { [0.0; 4] };
     /* an R or RG integer texture in a four-channel store: the channels its
-     * format lacks hold 0, 0, 1 (ES 3.0 4.3.2), as raw integer bits */
+     * format lacks hold 0, 0, 1 (ES 3.0 4.3.2), as raw integer bits; an R8,
+     * RG8 or RG16F image in an RGBA8888 / RGBA16F store: green and
+     * blue 0 (0.0 has the integer 0's bits; its alpha bit is set, alpha is
+     * the alpha-width rule's below) */
     if cp.color && channels & 0xf != 0xf {
         for (k, v) in d.clear_rgba.iter_mut().enumerate() {
             if channels & (1u8 << k) == 0 {
@@ -5399,10 +5422,11 @@ fn build_common(
     d.color_write = disabled_channels(c) != 0xf || stencil_only_variant;
     /* and the mask itself, for a backend that masks in hardware */
     d.color_mask = (!disabled_channels(c) & 0xf) as u8;
-    /* an R or RG integer texture drawn as its four-channel surface: only the
+    /* an R or RG integer texture drawn as its four-channel surface, or (the
+     * V3D) an R8 / RG8 / RG16F image in an RGBA8888 / RGBA16F one: only the
      * format's channels (the others read 0, 0, 1) */
     let app_mask = d.color_mask;
-    d.color_mask &= framebuffer::fb_target_channel_mask_n(c, framebuffer::frame_attachment(c));
+    d.color_mask &= target_own_channels(c, framebuffer::frame_attachment(c));
     (d.per_target_mask, d.target_color_mask) = (false, [0; GLES_MAX_TARGETS]);
     if PER_TARGET_MASK && d.target_gpu != 0 {
         per_target_masks(c, d, app_mask)?;
