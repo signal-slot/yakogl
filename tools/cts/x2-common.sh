@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-#   tools/cts/x2-common.sh --commit <rev> [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue]
+#   tools/cts/x2-common.sh --commit <rev> [--rows gm|gt|gm,gt] [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue]
 #   tools/cts/x2-common.sh --self-test
 #
 # The i.MX8MP common set (GM = glmark2-es2 800x600, 33 scenes; GT = gl_test,
@@ -71,7 +71,7 @@
 #
 # Environment (nothing defaults to a machine, address or device):
 #   ZEPHYR_WS     the west workspace (required)
-#   GLMARK2_SRC   the glmark2 checkout of the sample (required)
+#   GLMARK2_SRC   the glmark2 checkout of the sample (required when gm is a row)
 #   BOARD_HOST    user@host of the X2 (required; read by board.sh)
 #   BOARD_UART    the X2's console, as board.sh reads it (required: the record
 #                 carries the console log and the per-scene figures from it)
@@ -104,8 +104,32 @@
 # --boot or another --own setting: its marker file (board.txt / measured-on) and
 # the boot= of its INDEX.txt files must agree with the options of the call.
 #
+#
+# --rows ROWS   gm, gt or gm,gt (the default, everything above). With one row
+#               (one board session per row): only that row's image is built
+#               (img-<sha8>-<row> under X2C_WORK), board.sh's tree gets a one-row
+#               copy of the worktree's tools/cts/common-tree.txt
+#               (X2C_WORK/common-tree-<sha8>-<row>.txt) and the records are
+#                 records/imx8mp/common-<sha8>-<row>/                (e.g. common-dfabc888-gt)
+#                 records/imx8mp/<YYYYMMDD-HHMM>-x2-<row>-<sha8>/    its dated copy
+#               (records/x2/... with --own), each with measured-on (or board.txt),
+#               tally.txt, x2-common.log and, for gm, ms-per-scene.tsv. The row
+#               finishes as above: done, or from the console when ssh does not
+#               come back after its reset (exit 0 either way); there is no
+#               second row to wait for, so a one-row run never asks for
+#               --continue (--continue needs gm,gt; exit 2). The board's
+#               RESULTS row is then made from the two one-row records:
+#                 tools/cts/common-row.py --gm-dir records/imx8mp/<...>-x2-gm-<sha8>/ \
+#                                         --gt-dir records/imx8mp/<...>-x2-gt-<sha8>/
+#               Two board sessions, one lease each, ssh answering at each start:
+#                 session 1: tools/cts/x2-common.sh --commit <rev> --rows gt
+#                 session 2: tools/cts/x2-common.sh --commit <rev> --rows gm
+#               (either order; each needs ZEPHYR_WS, BOARD_HOST, BOARD_UART,
+#               GLMARK2_SRC for gm and, for a board.sh without them, X2_TOOLS).
+#
 # --dry-run builds nothing and touches no board: it prints the commit, the
-# directories and the commands. --self-test needs no board and no environment.
+# directories and the commands (a missing environment variable is named, not
+# fatal). --self-test needs no board and no environment.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -115,7 +139,7 @@ ZBOARD=armadillo_x2/mimx8ml8/a53
 MARKER='gc_wdog_arm: armed'
 
 die() { echo "x2-common: $1" >&2; exit "${2:-2}"; }
-usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue] | --self-test"; }
+usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--rows gm|gt|gm,gt] [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue] | --self-test"; }
 
 # ---- the record steps (also what the self-test runs against stubs) -------------
 # write_marker DIR
@@ -251,14 +275,19 @@ continue_check() {
     done
 }
 # finish_record REC DATED: marker, redaction, ms table, tally, dated copy (none for an empty DATED)
+# (the rows of LABELS: a one-row record has no GM run and no ms-per-scene.tsv with --rows gt)
 finish_record() {
-    local rec=$1 dated=$2 gm
-    gm=$(find "$rec" -maxdepth 1 -type d -name '*-GM-*' | sort | tail -1)
-    [ -n "$gm" ] || die "no GM run directory in $rec" 4
-    [ -f "$gm/console.txt" ] || die "the GM run has no console.txt (BOARD_UART): the per-scene figures need it" 4
+    local rec=$1 dated=$2 gm=
+    if [[ " ${LABELS:-GM GT} " == *" GM "* ]]; then
+        gm=$(find "$rec" -maxdepth 1 -type d -name '*-GM-*' | sort | tail -1)
+        [ -n "$gm" ] || die "no GM run directory in $rec" 4
+        [ -f "$gm/console.txt" ] || die "the GM run has no console.txt (BOARD_UART): the per-scene figures need it" 4
+    else
+        [ -n "$(last_run "$rec" GT)" ] || die "no GT run directory in $rec" 4
+    fi
     redact_rec "$rec"
     write_marker "$rec"
-    ms_table "$gm" > "$rec/ms-per-scene.tsv" || die "cannot make the per-scene table" 4
+    if [ -n "$gm" ]; then ms_table "$gm" > "$rec/ms-per-scene.tsv" || die "cannot make the per-scene table" 4; fi
     python3 -I "$HERE/common-tally.py" imx8mp "$rec" > "$rec/tally.txt" 2>&1
     echo "x2-common: tally rc=$? (tally.txt)"
     console_tally "$rec" >> "$rec/tally.txt" || die "cannot write the console-only rows into tally.txt" 4
@@ -293,7 +322,7 @@ self_test() {
     mkdir -p "$S" "$R/tools/cts"
     # the repo: a main with one commit and a side branch commit not on main
     git -C "$R" init -q -b main && git -C "$R" config user.email t@t && git -C "$R" config user.name t
-    cp "$HERE/common-tally.py" "$HERE/console-redact.py" "$R/tools/cts/"
+    cp "$HERE/common-tally.py" "$HERE/console-redact.py" "$HERE/common-tree.txt" "$R/tools/cts/"
     echo a > "$R/a"; git -C "$R" add -A; git -C "$R" commit -q -m one
     git -C "$R" update-ref refs/remotes/origin/main HEAD
     sha=$(git -C "$R" rev-parse HEAD)
@@ -307,7 +336,9 @@ echo "board.sh $*" >> "$STUB_LOG"
 echo "boot-env ${BOARD_BOOT-unset}" >> "$STUB_LOG"
 echo "ping-seen $(head -2 "$(command -v ping)" | tail -1) ssh-to=$X2C_PING_SSH" >> "$STUB_LOG"
 out=$4; mkdir -p "$out"; echo rows > "$out/tree.txt"
-for l in GM GT; do
+echo "table-rows $(sed -n 's/^# image \([A-Za-z0-9]*\):.*/\1/p' "$3" | tr '\n' ' ')" >> "$STUB_LOG"
+echo "image-dir ${TREE_IMAGE_DIR##*/} $(ls "$TREE_IMAGE_DIR" | tr '\n' ' ')" >> "$STUB_LOG"
+for l in $(sed -n 's/^# image \([A-Za-z0-9]*\):.*/\1/p' "$3"); do
     d=$out/20261128-1200-$l-abcd1234; mkdir -p "$d"
     echo "board=x2 board_measured=Armadillo-X2" > "$d/meta.txt"
     printf 'board: x2\nverdict: board.sh x2 %s rc=0 verdict=done boot=%s row boot_verdict=complete\nrecords:\n' $l "${STUB_BOOT:-${BOARD_BOOT:-kexec-dev}}" > "$d/INDEX.txt"
@@ -415,18 +446,76 @@ EOF
     out=$("${E[@]}" STUB_BOOT=uboot-mmc bash "$HERE/x2-common.sh" --commit "$sha" 2>&1); rc=$?
     { [ $rc = 3 ] && [ ! -e "$T/records/imx8mp/common-$s8/measured-on" ]; } && ok "default boot, verdict naming uboot-mmc: exit 3, no marker" || bad "default mismatch: rc $rc"
     rm -rf "$T/records" "$T/work"
+
+    # --rows: one row per board session, each its own record and dated copy
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows 2>&1); rc=$?
+    [ $rc = 2 ] && ok "--rows without a value: exit 2" || bad "--rows without a value: rc $rc"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows gx 2>&1); rc=$?
+    [ $rc = 2 ] && ok "--rows with another value: exit 2" || bad "--rows gx: rc $rc"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows gt --continue 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"--continue needs --rows gm,gt"* ]]; } && ok "--rows gt --continue: exit 2" || bad "--rows gt --continue: rc $rc: $out"
+    : > "$T/log"
+    out=$("${E[@]}" GLMARK2_SRC= ZEPHYR_WS= bash "$HERE/x2-common.sh" --commit "$sha" --rows gt --dry-run 2>&1); rc=$?
+    { [ $rc = 0 ] && [[ $out == *"rows: GT"* ]] && [[ $out == *"gl_test (GT"* ]] && [[ $out != *glmark2* ]] && [[ $out != *"/GM"* ]] &&
+        [[ $out == *"record $T/records/imx8mp/common-$s8-gt"$'\n'* ]] && [[ $out =~ dated\ copy\ $T/records/imx8mp/[0-9]{8}-[0-9]{4}-x2-gt-$s8 ]] &&
+        [[ $out == *"img-$s8-gt/GT"* ]] && [[ $out == *"not set (a real run needs them): ZEPHYR_WS"* ]] && [[ $out != *GLMARK2_SRC* ]] && [ ! -s "$T/log" ] && [ ! -e "$T/work" ]; } &&
+        ok "--rows gt --dry-run: only the GT build and row, the one-row record paths, nothing run" || bad "--rows gt dry run: rc $rc: $out"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows gm --dry-run 2>&1); rc=$?
+    { [ $rc = 0 ] && [[ $out == *"rows: GM"* ]] && [[ $out == *"glmark2 (GM"* ]] && [[ $out != *gl_test* ]] &&
+        [[ $out == *"common-$s8-gm"* ]] && [[ $out == *"-x2-gm-$s8"* ]]; } && ok "--rows gm --dry-run: only the GM build and row" || bad "--rows gm dry run: rc $rc: $out"
+    out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --dry-run 2>&1); rc=$?
+    { [ $rc = 0 ] && [[ $out == *"rows: GM GT"* ]] && [[ $out == *"common-$s8"$'\n'* ]] && [[ $out == *"-x2-common-$s8"* ]] &&
+        [[ $out == *"tools/cts/common-tree.txt"* ]]; } && ok "default --dry-run: both rows, common-<sha8>, x2-common" || bad "default dry run: rc $rc: $out"
+    for r in gt gm; do
+        local R8=${r^^} rrec=$T/records/imx8mp/common-$s8-$r rdated other=GT
+        [ "$r" = gt ] && other=GM
+        : > "$T/log"
+        out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows "$r" 2>&1); rc=$?
+        [ $rc = 0 ] || bad "--rows $r run: rc $rc: $out"
+        rdated=$(compgen -G "$T/records/imx8mp/*-x2-$r-$s8" | head -1)
+        [ -d "$rrec" ] && [[ $rdated =~ /[0-9]{8}-[0-9]{4}-x2-$r-$s8$ ]] && ok "--rows $r: common-<sha8>-$r and <YYYYMMDD-HHMM>-x2-$r-<sha8>" || bad "--rows $r dirs: $rrec $rdated"
+        { grep -q "table-rows $R8 \$" "$T/log" && grep -q "image-dir img-$s8-$r $R8 $R8.built $R8.log \$" "$T/log"; } &&
+            ok "--rows $r: board.sh gets a one-row table and only the $R8 image" || bad "--rows $r board.sh: $(grep -E 'table|image-dir' "$T/log")"
+        [ "$(grep -c '^west ' "$T/log")" = 1 ] && ok "--rows $r: one west build" || bad "--rows $r builds: $(grep '^west' "$T/log")"
+        { ls -d "$rrec"/*-"$R8"-* > /dev/null 2>&1 && ! ls -d "$rrec"/*-"$other"-* > /dev/null 2>&1; } && ok "--rows $r: only the $R8 run directory" || bad "--rows $r runs: $(ls "$rrec")"
+        for d in "$rrec" "$rdated"; do
+            { grep -qx 'measured-on: armadillo-x2' "$d/measured-on" && [ -s "$d/tally.txt" ] && [ -f "$d/x2-common.log" ]; } 2> /dev/null &&
+                ok "--rows $r: measured-on, tally.txt, x2-common.log in ${d##*/}" || bad "--rows $r files in ${d##*/}: $(ls "$d" 2> /dev/null)"
+            if [ "$r" = gm ]; then grep -q 20.00 "$d/ms-per-scene.tsv" 2> /dev/null && ok "--rows gm: ms-per-scene.tsv in ${d##*/}" || bad "--rows gm: no ms table in ${d##*/}"
+            else [ ! -e "$d/ms-per-scene.tsv" ] && ok "--rows gt: no ms-per-scene.tsv in ${d##*/}" || bad "--rows gt wrote an ms table"; fi
+        done
+        ! grep -rqE '192\.0\.2|ttyUSB' "$rrec" && ok "--rows $r: redacted" || bad "--rows $r not redacted"
+        out=$("${E[@]}" bash "$HERE/x2-common.sh" --commit "$sha" --rows "$r" 2>&1); rc=$?
+        { [ $rc = 2 ] && [[ $out == *exists* ]]; } && ok "--rows $r: an existing record is never overwritten" || bad "--rows $r overwrite: rc $rc"
+    done
+    [ ! -e "$T/records/imx8mp/common-$s8" ] && ok "one-row runs write no common-<sha8> record" || bad "one-row run wrote common-<sha8>"
+    rm -rf "$T/records" "$T/work"
     if grep -rqE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' "$HERE/x2-common.sh"; then bad "an address-like token in the script"; else ok "no address in the script"; fi
     [ $fail = 0 ] && echo "x2-common --self-test: all ok" || echo "x2-common --self-test: $fail failed"
     [ $fail = 0 ]
     exit $?
 }
 
+# one_row_table TABLE LABEL > table: TABLE's comment-free form with only the row LABEL
+# (its '# image LABEL:' line and the line under it)
+one_row_table() {
+    awk -v want="$2" '
+        /^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); keep = (l == want); if (keep) { print; n++ } next }
+        /^[[:space:]]*(#|$)/ { next }
+        keep { print; keep = 0 }
+        END { exit n == 1 ? 0 : 1 }' "$1"
+}
+
 # ---- arguments --------------------------------------------------------------------
-COMMIT= DRY=0 CONT=0 BOOT=kexec-dev OWN=0
+COMMIT= DRY=0 CONT=0 BOOT=kexec-dev OWN=0 ROWS=gm,gt
 while [ $# -gt 0 ]; do
     case $1 in
     --self-test) [ $# -eq 1 ] || usage; self_test ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
+    --rows)
+        [ $# -ge 2 ] || die "--rows needs gm, gt or gm,gt"
+        case $2 in gm | gt) ROWS=$2 ;; gm,gt | gt,gm) ROWS=gm,gt ;; *) die "--rows: '$2' is not gm, gt or gm,gt" ;; esac
+        shift 2 ;;
     --boot)
         [ $# -ge 2 ] || die "--boot needs kexec-dev or uboot-mmc"
         case $2 in kexec-dev | uboot-mmc) BOOT=$2 ;; *) die "--boot: '$2' is not kexec-dev or uboot-mmc" ;; esac
@@ -434,15 +523,24 @@ while [ $# -gt 0 ]; do
     --own) OWN=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --continue) CONT=1; shift ;;
-    -h | --help) sed -n '5,108p' "$0"; exit 0 ;;
+    -h | --help) sed -n '5,/^set -uo pipefail/p' "$0" | sed '$d'; exit 0 ;;
     *) usage ;;
     esac
 done
 [ -n "$COMMIT" ] || usage
 [ "$OWN" = 0 ] || [ "$BOOT" = uboot-mmc ] ||
     die "--own needs --boot uboot-mmc: kexec-dev is a development form and makes no own rows"
-for v in ZEPHYR_WS GLMARK2_SRC BOARD_HOST BOARD_UART; do
-    [ -n "${!v:-}" ] || die "set $v (the environment names the machine; see the header)"
+# LABELS: the rows of this run; ROW: the one row's name (gm or gt), empty for both
+case $ROWS in gm) LABELS=GM ROW=gm ;; gt) LABELS=GT ROW=gt ;; *) LABELS="GM GT" ROW= ;; esac
+[ "$CONT" = 0 ] || [ -z "$ROW" ] ||
+    die "--continue needs --rows gm,gt: a one-row run has no second row to continue (move its record away and run the row again)"
+NEED="ZEPHYR_WS BOARD_HOST BOARD_UART"
+[ "$ROW" = gt ] || NEED="ZEPHYR_WS GLMARK2_SRC BOARD_HOST BOARD_UART"
+MISSING=
+for v in $NEED; do
+    [ -n "${!v:-}" ] && continue
+    [ "$DRY" = 1 ] || die "set $v (the environment names the machine; see the header)"
+    MISSING="$MISSING $v"
 done
 
 # ---- the commit: an ancestor of origin/main, or refused -----------------------------
@@ -455,18 +553,30 @@ S8=$(git -C "$REPO" rev-parse --short=8 "$SHA")
 WORK=${X2C_WORK:-$REPO/build/x2-common}
 RECS=${X2C_RECORDS:-$REPO/records}
 if [ "$OWN" = 1 ]; then RD=$RECS/x2; else RD=$RECS/imx8mp; fi
-REC=$RD/common-$S8
-DATED=$RD/$(date +%Y%m%d-%H%M)-x2-common-$S8
+REC=$RD/common-$S8${ROW:+-$ROW}
+DATED=$RD/$(date +%Y%m%d-%H%M)-x2-${ROW:-common}-$S8
 WT=$WORK/tree-$S8
-IMGS=$WORK/img-$S8
+IMGS=$WORK/img-$S8${ROW:+-$ROW}
+# board.sh's table: the worktree's common-tree.txt, or a one-row copy of it
+TABLE=$WT/tools/cts/common-tree.txt
+[ -z "$ROW" ] || TABLE=$WORK/common-tree-$S8-$ROW.txt
 BOARD_SH=${X2C_BOARD_SH:-$WT/tools/board.sh}
 WEST=${X2C_WEST:-west}
 
 if [ "$DRY" = 1 ]; then
     echo "x2-common: dry run: $S8 ($SHA) is on $MAIN_REF"
-    echo "  worktree $WT; images $IMGS/{GM,GT}; record $REC; dated copy $DATED"
-    echo "  west build -b $ZBOARD glmark2 / gl_test (CONFIG_GC_BOARD_WDOG_SELF_ARM=y)"
-    echo "  BOARD_BOOT=$BOOT TREE_IMAGE_DIR=$IMGS board.sh x2 tree tools/cts/common-tree.txt $REC"
+    echo "  rows: $LABELS"
+    echo "  worktree $WT"
+    for l in $LABELS; do echo "  image $IMGS/$l"; done
+    echo "  record $REC"
+    echo "  dated copy $DATED"
+    for l in $LABELS; do
+        if [ $l = GM ]; then echo "  west build -b $ZBOARD glmark2 (GM; CONFIG_GC_BOARD_WDOG_SELF_ARM=y)"
+        else echo "  west build -b $ZBOARD gl_test (GT; CONFIG_GC_BOARD_WDOG_SELF_ARM=y)"; fi
+    done
+    [ -z "$ROW" ] || echo "  table $TABLE: the $LABELS row of tools/cts/common-tree.txt only"
+    echo "  BOARD_BOOT=$BOOT TREE_IMAGE_DIR=$IMGS board.sh x2 tree ${TABLE#"$WT"/} $REC"
+    [ -z "$MISSING" ] || echo "  not set (a real run needs them):$MISSING"
     [ "$CONT" = 0 ] || echo "  --continue: the images and the record of the earlier run are reused, its finished rows skipped"
     exit 0
 fi
@@ -485,7 +595,7 @@ else
     [ ! -e "$REC" ] || die "$REC exists: a run never overwrites a record, move it away (or --continue a console-only one)"
 fi
 
-# ---- the worktree and the two images -----------------------------------------------
+# ---- the worktree and the images (one per row) -----------------------------------------------
 mkdir -p "$WORK" || die "cannot create $WORK"
 git -C "$REPO" worktree prune
 if [ ! -e "$WT" ]; then
@@ -513,8 +623,13 @@ build() { # LABEL SAMPLE
     grep -aqF "$MARKER" "$b/zephyr/zephyr.bin" || die "refused: the $1 image has no watchdog marker '$MARKER'" 3
     echo "$1 rc=0 sha256=$(sha256sum "$b/zephyr/zephyr.bin" | cut -d' ' -f1) build=none" > "$b.built"
 }
-build GM glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"
-build GT gl_test
+for l in $LABELS; do
+    if [ $l = GM ]; then build GM glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"; else build GT gl_test; fi
+done
+if [ -n "$ROW" ]; then
+    one_row_table "$WT/tools/cts/common-tree.txt" "$LABELS" > "$TABLE" ||
+        die "the worktree's tools/cts/common-tree.txt has no single '# image $LABELS:' row"
+fi
 
 # ---- the run -----------------------------------------------------------------------
 # board.sh of the commit's own worktree; no stale selector, no tree diff, no
@@ -528,9 +643,9 @@ if [ "$TOOLS" != "$WT/driver/tools/kexec-zephyr" ]; then
 fi
 mkdir -p "$RD" || die "cannot create $RD"
 ping_shim "$WORK/ping-shim"
-echo "x2-common: board.sh x2 tree common-tree.txt $REC (BOARD_BOOT=$BOOT)"
-env -u TREE_PREV -u TREE_IMAGE -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
-    "$BOARD_SH" x2 tree "$WT/tools/cts/common-tree.txt" "$REC" < /dev/null 2>&1 | tee "$RD/.x2-common-$S8.log"
+echo "x2-common: board.sh x2 tree ${TABLE##*/} $REC (rows $LABELS, BOARD_BOOT=$BOOT)"
+env -u TREE_PREV -u TREE_IMAGE -u TREE_ROWS -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
+    "$BOARD_SH" x2 tree "$TABLE" "$REC" < /dev/null 2>&1 | tee "$RD/.x2-common-$S8.log"
 rc=${PIPESTATUS[0]}
 if [ -d "$REC" ]; then
     if [ "$CONT" = 1 ] && [ -f "$REC/x2-common.log" ]; then
@@ -548,7 +663,10 @@ if [ -d "$REC" ]; then
     fi
 fi
 # ssh gone after a reset (rc 5): the record from the console when it has every row
-if [ "$rc" = 5 ] && row_ok "$REC" GM; then
+if [ "$rc" = 5 ] && [ -n "$ROW" ] && row_ok "$REC" "$LABELS"; then
+    rc=0
+    echo "x2-common: board.sh rc=5 (ssh did not return after the reset); the $LABELS row is done or finished from the console"
+elif [ "$rc" = 5 ] && [ -z "$ROW" ] && row_ok "$REC" GM; then
     if row_ok "$REC" GT; then
         rc=0
         echo "x2-common: board.sh rc=5 (ssh did not return after a reset); every row is done or finished from the console"
