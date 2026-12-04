@@ -6278,6 +6278,11 @@ if [ "$QUICK" -eq 0 ]; then
     fi
     step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
       zephyr_verdin_imx95_glmark2_image "$mali_csffw"
+    # gl_test on the Raspberry Pi 5's V3D 7.1 (boards/rpi_5.conf: the 7.1
+    # table, the GL core, the online compiler and the OSAL's 7.1 submit path
+    # in one image).
+    scope v3d gltest drivers samples
+    step "zephyr  rpi_5 gl_test image, -Werror on our C files" zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
     scope drivers samples
     step "zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files" \
       zephyr_rpi5_probe_images
