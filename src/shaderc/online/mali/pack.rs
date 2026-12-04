@@ -797,11 +797,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
              * a byte pair (`shift_bitwise_i16_lanes_m`: b00 4, as the
              * 32-bit b0) */
             f.put("src0", src_byte(&i.src[0])?)?.put("swz0", swz16(i.src[0].swz)?)?;
-            /* no 16-bit `inot` is selected: the `not` is packed as clear */
-            if i.src[1].neg {
-                return Err(MaliError::Defect(Defect::Operand));
-            }
-            f.put("src2", src_byte(&i.src[1])?)?.put("not2", 0)?;
+            /* `bi_not` of the or-value (a 16-bit `nir_op_inot`, emit.rs) */
+            f.put("src2", src_byte(&i.src[1])?)?.put("not2", u32::from(i.src[1].neg))?;
             f.put("src1", src_byte(&i.src[2])?)?.put("lanes1", byte_lane(i.src[2].swz)?)?;
             f.put("not_result", 0)?;
             alu_dest(&mut f, i, "dest_width")?;

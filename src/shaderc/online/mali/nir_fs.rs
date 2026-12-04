@@ -3240,11 +3240,18 @@ impl<'s> Fs<'s> {
 
     /// `v` is a 16-bit boolean of a mediump shader: an fp16 compare's mask,
     /// the `ior` / `iand` / `ixor` of such masks ([`Fs::mask_op`],
-    /// [`Fs::int_lane`]), or the equality of two (`bvec == bvec`).
+    /// [`Fs::int_lane`]), the equality of two (`bvec == bvec`), or the
+    /// `inot` of a compare Mesa keeps ([`Fs::int_lane`]'s `fneu` of a load
+    /// whose other lanes are compared too).
     fn mask16(&self, v: Val) -> bool {
         matches!(v, Val::Lane(n, 0) if matches!(
             self.nir.nodes[n as usize],
-            NirNode { kind: Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ior | Alu::Iand | Alu::Ixor), bits: 16, width: 1, .. }
+            NirNode {
+                kind: Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_) | Alu::Ior | Alu::Iand | Alu::Ixor | Alu::Inot),
+                bits: 16,
+                width: 1,
+                ..
+            }
         )) && !self.prec.highp
     }
 
@@ -4302,28 +4309,6 @@ impl<'s> Fs<'s> {
         self.node(Alu::Iand, [p, q, u], at)
     }
 
-    /// The graph's fp16 compares read lanes of two or more loads (dEQP's
-    /// scalar varyings, which the link packs into one load).
-    fn cmp16_of_loads(&self) -> bool {
-        let mut first = None;
-        for nd in &self.nir.nodes[..self.nir.n] {
-            let NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, src, .. } = *nd else { continue };
-            for s in &src[..2] {
-                let Val::Lane(n, _) = *s else { continue };
-                if !matches!(self.nir.nodes[n as usize].kind, Kind::Input { loc, .. } if (loc as usize) < MAX_VARYINGS)
-                {
-                    continue;
-                }
-                match first {
-                    None => first = Some(n),
-                    Some(x) if x != n => return true,
-                    _ => {}
-                }
-            }
-        }
-        false
-    }
-
     /// `op` (`ior`, `iand`) of two booleans of `any` / `all`: two constants
     /// folded, two 32-bit masks a 32-bit node, two 16-bit masks a 16-bit
     /// one (`pan_nir_lower_bool_to_bitsize` gives a bool its compare's
@@ -4368,26 +4353,31 @@ impl<'s> Fs<'s> {
              * ivec2_to_bvec4's `bvec4(in0, in1) == ref_out0`: `ICMP_OR.v2u16
              * .eq.m1 r2, r0.h11, u2.w1.h00, 0x0`, `S16_TO_S32 r2, r2^.h0`,
              * `LSHIFT_AND.i32 r1, r1^, 0x0.b00, r2^`) */
-            /* (not when the fp16 compares read two or more loads, dEQP's
-             * scalar varyings: Mesa's `nir_opt_vectorize` pairs the
-             * compares of the lanes the link packed into one load, lanes
-             * swapped, which these nodes do not draw;
+            /* (so when the fp16 compares read two or more loads, dEQP's
+             * scalar varyings: the link packs their lanes into one load,
+             * which [`convert_inputs16`] converts by pairs of the slot and
+             * [`select_highp`] pairs after the link's move of the compares,
+             * lanes swapped where their users come so, [`beside16`];
              * deqp_fsint_conv_bool_float_int_to_bvec3's `FCMP_OR.v2f16.ne.m1
-             * r0, r0^.h10, 0x0, 0x0`) */
-            _ if self.bool32(a) && self.mask16(b) && self.cmp16_of_loads() => Err(MaliError::IntValue),
+             * r0, r0^.h10, 0x0, 0x0`, deqp_fsint3_vc_bfiv2_bvec4) */
             _ if self.bool32(a) && self.mask16(b) => {
                 let w = self.int32(Alu::I2i32, [b, u, u], at)?;
                 self.int32(op, [a, w, u], at)
             }
             /* a 16-bit mask with a 32-bit compare of two ints: a 16-bit
              * node, the 16-bit mask first (deqp_intval5_mask1632's `(v.x >
-             * 0.0) && (i < 1)`: `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^`).
-             * A 32-bit mask of another kind (a compare of booleans, a bool
-             * word: deqp_fsint_conv_bool_float_int_to_bvec3's `bvec3(..) ==
-             * ref`) has other words in Mesa's program: refused. A 32-bit
-             * mask first is the `i2i32` arm above (deqp_fsint_conv_vec2_ivec2_
-             * to_bvec4) */
-            _ if op == Alu::Iand && self.mask16(a) && self.int_compare(b) => self.node(op, [a, b, u], at),
+             * 0.0) && (i < 1)`: `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^`),
+             * or with another 32-bit mask (the equality of an int's boolean
+             * and a bool word: deqp_fsintres_vcomb_int_bool_bvec2's
+             * `bvec2(int, bool) == ref`, `ICMP_OR.u32.eq.m1 r1, r1^, u2.w0`
+             * then `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^`): the
+             * `i2i16` `make_sources_canonical` puts before the operation is
+             * no instruction, but it keeps the compare in place
+             * ([`nir::move_compares_late`]). A 32-bit mask first is the
+             * `i2i32` arm above (deqp_fsint_conv_vec2_ivec2_to_bvec4) */
+            _ if op == Alu::Iand && self.mask16(a) && (self.int_compare(b) || self.bool32(b)) => {
+                self.node(op, [a, b, u], at)
+            }
             _ => Err(MaliError::IntValue),
         }
     }
@@ -4552,11 +4542,12 @@ impl<'s> Fs<'s> {
                  * `!bool(v_in0)`: `FCMP_OR.v2f16.eq.m1 r0, r0^.h00, 0x0,
                  * 0x0`). When fp16 compares read other lanes of the load too,
                  * Mesa keeps the `fneu` and its `inot` (deqp_fsintres_fn_arr_
-                 * bool's `!bvec4(v)`
-                 * lanes: `FCMP_OR.v2f16.ne.m1`, then `LSHIFT_OR.v2i16 r1,
-                 * 0x0, 0x0.b00, r1^.not`), which these nodes do not draw:
-                 * refused */
-                Some((Alu::Fcmp(Cmpf::Ne | Cmpf::Eq), [a, ..])) if self.cmp16_other_lane(a) => Err(MaliError::IntValue),
+                 * bool's `!bvec4(v)` lanes: `FCMP_OR.v2f16.ne.m1`, then
+                 * `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`): a 16-bit
+                 * `inot` node, placed and paired as Mesa's ([`sink_kept_inots`]) */
+                Some((Alu::Fcmp(Cmpf::Ne | Cmpf::Eq), [a, ..])) if self.cmp16_other_lane(a) => {
+                    self.node(Alu::Inot, [p, u, u], at)
+                }
                 Some((Alu::Fcmp(Cmpf::Ne), [a, b, _])) => self.node(Alu::Fcmp(Cmpf::Eq), [a, b, u], at),
                 Some((Alu::Fcmp(Cmpf::Eq), [a, b, _])) => self.node(Alu::Fcmp(Cmpf::Ne), [a, b, u], at),
                 _ => Err(MaliError::IntValue),
@@ -20176,6 +20167,140 @@ fn lane_half(f: &Fs<'_>, v: Val) -> Option<u8> {
     }
 }
 
+/// An fp16 compare of `f` reads a conversion of two lanes of two loads
+/// the link packed into one slot ([`convert_inputs16`]: dEQP's scalar
+/// varyings). Each such compare is a scalar one in Mesa's NIR, which the
+/// link's `nir_opt_move` (bifrost_nir.c:889-890) puts right before its
+/// first user before `nir_opt_vectorize` runs: the compares then pair in
+/// the order their users come (deqp_fsint3_vc_bfib_bvec4: `fneu_pan %4`
+/// of `.y` before `fneu_pan %3` of `.x`, after the pairing `fneu_pan
+/// %3.yx`, `FCMP_OR.v2f16.ne.m1 r0, r0^.h10, 0x0, 0x0`).
+fn beside16(f: &Fs<'_>) -> bool {
+    let beside = |v: Val| match v {
+        Val::Lane(n, _) => matches!(f.nir.nodes[n as usize],
+            NirNode { kind: Kind::Alu(Alu::F2f16), width: 2, src: [Val::Lane(a, _), Val::Lane(b, _), _], .. } if a != b),
+        _ => false,
+    };
+    !f.prec.highp
+        && f.nir.order[..f.nir.len].iter().any(|&id| {
+            matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, width: 1, src, .. } if beside(src[0]))
+        })
+}
+
+/// The 16-bit `inot`s of fp16 `fneu`s Mesa keeps ([`Fs::int_lane`]: a
+/// load's lanes compared, `!bvec4(v)`) as they stand when `nir_opt_vectorize`
+/// runs: each `inot` of one lane right before the first node that reads it
+/// (the `ieq` of `bvec4 == ref` in `lower_reduction`'s order), and the
+/// compares of one aligned pair of lanes, which `nir_lower_alu_width` made
+/// one `vec2` operation of the vector compare, right before the first of
+/// their `inot`s, in lane order. So the pairing makes the compares one
+/// operation in lane order and the `inot`s one in the order their readers
+/// come, a pair read the other way round (Mesa 26.2.1's NIR of
+/// deqp_fsint3_fn_arr_local_bool after `pan_nir_lower_bool_to_bitsize`:
+/// `fneu_pan %13` of `.zw` right before `inot %15.x`, `inot %15.y`, then
+/// `fneu_pan %12` of `.xy` before `inot %23.y`, `inot %23.x`; after
+/// `nir_opt_vectorize`, `inot %20.yx`).
+///
+/// Mesa vectorises after the link's `nir_opt_move` (bifrost_nir.c:889-890),
+/// whose order of two compares that share a user is the other one: that
+/// run is made here, before the `inot`s are placed, and the caller makes
+/// only the compile's later (true).
+fn sink_kept_inots(f: &mut Fs<'_>, scratch: &Arena<'_>) -> Result<bool, MaliError> {
+    if !masks16(f) {
+        return Ok(false);
+    }
+    let kept = |f: &Fs<'_>, id: usize| {
+        matches!(f.nir.nodes[id], NirNode { kind: Kind::Alu(Alu::Inot), bits: 16, width: 1, src: [Val::Lane(m, 0), ..] }
+            if matches!(f.nir.nodes[m as usize], NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, width: 1, .. }))
+    };
+    let pos = |f: &Fs<'_>, id: u16| f.nir.order[..f.nir.len].iter().position(|&x| x == id);
+    /* move node `id` to right before position `to` of the order */
+    let move_to = |f: &mut Fs<'_>, id: u16, to: usize| -> Result<(), MaliError> {
+        let from = pos(f, id).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        if from < to {
+            f.nir.order.copy_within(from + 1..to, from);
+            f.nir.order[to - 1] = id;
+        } else if from > to {
+            f.nir.order.copy_within(to..from, to + 1);
+            f.nir.order[to] = id;
+        }
+        Ok(())
+    };
+    let first_reader = |f: &Fs<'_>, id: u16| f.nir.uses(id).filter_map(|(u, _)| pos(f, u)).min();
+    let mut inots = [0u16; 16];
+    let mut ni = 0;
+    for &id in &f.nir.order[..f.nir.len] {
+        if kept(f, id as usize) && ni < inots.len() {
+            inots[ni] = id;
+            ni += 1;
+        }
+    }
+    if ni == 0 {
+        return Ok(false);
+    }
+    let ints = int_colour16(f);
+    nir::move_compares(&mut f.nir, scratch, ints)?;
+    for &id in &inots[..ni] {
+        if let Some(r) = first_reader(f, id) {
+            let at = f.nir.order[r] as usize;
+            if f.nir.block[id as usize] == f.nir.block[at] {
+                move_to(f, id, r)?;
+                /* and where the reader stands in [`select_highp`]'s events: a
+                 * compare at its own first user (`nir_move_comparisons`) */
+                let mut o = at;
+                for _ in 0..8 {
+                    if !matches!(f.nir.nodes[o].kind, Kind::Alu(Alu::Fcmp(_) | Alu::Icmp(_))) {
+                        break;
+                    }
+                    match f.nir.uses(o as u16).filter_map(|(u, _)| pos(f, u).map(|q| (q, u))).min() {
+                        Some((_, u)) => o = u as usize,
+                        None => break,
+                    }
+                }
+                f.origin[id as usize] = f.origin[o];
+            }
+        }
+    }
+    /* the compares the `inot`s read, by aligned pair of their lanes */
+    let mut cmps = [(0u16, None::<LaneKey>); 16];
+    let mut nc = 0;
+    for &id in &f.nir.order[..f.nir.len] {
+        let nd = f.nir.nodes[id as usize];
+        if !matches!(nd, NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, width: 1, .. }) {
+            continue;
+        }
+        let read = f.nir.uses(id).next().is_some();
+        if !read || !f.nir.uses(id).all(|(u, _)| kept(f, u as usize)) || nc == cmps.len() {
+            continue;
+        }
+        cmps[nc] = (id, lane_key(f, nd.src[0]));
+        nc += 1;
+    }
+    let mut done = [false; 16];
+    for i in 0..nc {
+        if done[i] {
+            continue;
+        }
+        let key = cmps[i].1;
+        let group = |j: usize| j == i || (key.is_some() && cmps[j].1 == key);
+        let Some(to) = (0..nc).filter(|&j| group(j)).filter_map(|j| first_reader(f, cmps[j].0)).min() else {
+            continue;
+        };
+        let at = f.nir.order[to];
+        /* in lane order (their order now), right before the first reader */
+        for j in (0..nc).filter(|&j| group(j)) {
+            done[j] = true;
+            if f.nir.block[cmps[j].0 as usize] != f.nir.block[at as usize] {
+                continue;
+            }
+            let to = pos(f, at).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            move_to(f, cmps[j].0, to)?;
+            f.origin[cmps[j].0 as usize] = f.origin[at as usize];
+        }
+    }
+    Ok(true)
+}
+
 /// `nir_opt_vectorize` (nir_opt_vectorize.c:650-710) with
 /// `bi_vectorize_filter`'s width 2 at 16 bits (bifrost_nir.c:106-179) over
 /// the fp16 operations of a mediump shader [`select_highp`] flattens
@@ -20899,6 +21024,10 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
      * there, the lane's conversion */
     let mut places = [((0u8, 0u8), 0usize, 0u8, Val::Undef); 4 * MAX_VARYINGS];
     let mut nplaces = 0;
+    /* a lane already converted with a lane of another load the link packed
+     * into the same slot beside it: (input node, lane, its conversion) */
+    let mut ext = [(usize::MAX, 0u8, Val::Undef); 4 * MAX_VARYINGS];
+    let mut next = 0;
     for n in 0..f.nir.n {
         if read[n] == 0 {
             continue;
@@ -20943,6 +21072,11 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
          * `in0.grg`, lanes 0 and 1 converted as a pair, lane 2 read from
          * lane 0's conversion; deqp_varylink2_mediump_vec4_abba, `in0.abba`:
          * lanes 0 and 1 one pair, 3 and 2 read from them) */
+        for &(m, c, v) in &ext[..next] {
+            if m == n {
+                other[c as usize & 3] = v;
+            }
+        }
         let elsewhere = (0..4).filter(|&c| other[c] != Val::Undef).fold(0u8, |b, c| b | 1 << c);
         let lanes = read[n] & !merged & !elsewhere;
         let mut at = f.origin[n];
@@ -20986,9 +21120,30 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                 continue;
             }
             let pair = partner(c);
-            let (src, width) = match pair {
-                Some(d) => ([Val::Lane(n as u16, c as u8), Val::Lane(n as u16, d as u8), Val::Undef], 2),
-                None => ([Val::Lane(n as u16, c as u8), Val::Undef, Val::Undef], 1),
+            /* a lane alone in its load beside a lane of another load the
+             * link packed into the same slot (dEQP's scalar varyings
+             * `v_in0`, `v_in1`: one `.v2` load, `V2F32_TO_V2F16 r0, r0^,
+             * r1^`, deqp_fsintres_vcomb_int_bool_bvec2): the two are one
+             * conversion, the slot's even lane low */
+            let beside = if pair.is_none() && merged == 0 {
+                of[c].and_then(|(slot, l)| {
+                    (0..f.nir.n).filter(|&m| m != n && read[m] != 0).find_map(|m| {
+                        let Kind::Input { loc: lm, .. } = f.nir.nodes[m].kind else { return None };
+                        let om = f.lane_of.get(lm as usize)?;
+                        let d = (0..4).find(|&d| read[m] & 1 << d != 0 && om[d] == Some((slot, l ^ 1)))?;
+                        let taken = ext[..next].iter().any(|x| x.0 == m && x.1 == d as u8)
+                            || places[..nplaces].iter().any(|x| x.1 == m);
+                        (!taken).then_some((m, d as u8, l % 2 == 0))
+                    })
+                })
+            } else {
+                None
+            };
+            let (src, width) = match (pair, beside) {
+                (Some(d), _) => ([Val::Lane(n as u16, c as u8), Val::Lane(n as u16, d as u8), Val::Undef], 2),
+                (None, Some((m, d, true))) => ([Val::Lane(n as u16, c as u8), Val::Lane(m as u16, d), Val::Undef], 2),
+                (None, Some((m, d, false))) => ([Val::Lane(m as u16, d), Val::Lane(n as u16, c as u8), Val::Undef], 2),
+                (None, None) => ([Val::Lane(n as u16, c as u8), Val::Undef, Val::Undef], 1),
             };
             let nd = NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width };
             let id = match f.nir.nodes[..f.nir.n].iter().position(|x| *x == nd) {
@@ -21002,6 +21157,11 @@ pub fn convert_inputs16(f: &mut Fs<'_>, matrix: u32) -> Result<(), MaliError> {
                 }
             };
             conv[c] = Val::Lane(id, 0);
+            if let Some((m, d, low)) = beside {
+                conv[c] = Val::Lane(id, u8::from(!low));
+                *ext.get_mut(next).ok_or(defect)? = (m, d, Val::Lane(id, u8::from(low)));
+                next += 1;
+            }
             done |= 1 << c;
             if let Some(d) = pair {
                 conv[d] = Val::Lane(id, 1);
@@ -21145,8 +21305,17 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * float_fs's `isOk` of a vec4, each operation one `.v2f16` of two lanes) */
     let masks = masks16(f) || inputs16(f);
     let pairs16 = ladder || masks;
+    /* the link's move of the compares, made before the pairing when it
+     * places kept `inot`s ([`sink_kept_inots`]) */
+    let mut linked = false;
     if pairs16 {
         let before: [Val; 4] = core::array::from_fn(|k| f.nir.nodes[store0 + k].src[0]);
+        linked = sink_kept_inots(f, scratch)?;
+        if !linked && beside16(f) {
+            let ints = int_colour16(f);
+            nir::move_compares(&mut f.nir, scratch, ints)?;
+            linked = true;
+        }
         vectorize16(f)?;
         /* a colour lane the pairing moved to its pair's high half, as the
          * stores' sources moved (`vec3(not(bvec3))`'s `float(b)` lanes, one
@@ -21202,8 +21371,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * (nir.rs [`nir::move_compares`]) */
     let ints = int_colour16(f);
     if (ladder && f.nir.live_ifs().next().is_none()) || masks || ints {
-        nir::move_compares(&mut f.nir, scratch, ints)?;
-        nir::move_compares(&mut f.nir, scratch, ints)?;
+        if !linked {
+            nir::move_compares(&mut f.nir, scratch, ints)?;
+        }
+        nir::move_compares_late(&mut f.nir, scratch, ints)?;
         resized_and_order(f);
     }
     if bool_colour(f) {

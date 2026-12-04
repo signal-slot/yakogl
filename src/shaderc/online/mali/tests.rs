@@ -2782,6 +2782,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
     srcs.extend([td!("algfold_192_predlive.frag"), td!("mixprec_hello.frag")]);
     /* integer and boolean values, run-time vec4 array reads (#33) */
     srcs.extend(INTBOOL_POPULATION.iter().map(|c| c.2));
+    /* `!bvec4(v)` of mediump lanes, the 16-bit `inot` of two lanes (plan
+     * #402 proto-fsint3b) */
+    srcs.push(td!("deqp_fsint3_fn_arr_local_bool.frag"));
     srcs.extend(UNITYPE_POPULATION.iter().map(|c| c.2));
     /* the loops Mesa keeps (#33) */
     srcs.extend(LOOP_POPULATION.iter().map(|c| c.2));

@@ -36,7 +36,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 101] = [
+pub const ROWS: [(Row, &str); 102] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -227,6 +227,11 @@ pub const ROWS: [(Row, &str); 101] = [
     /* a mediump `step(0.5, x)` of a pair (tools/mali/testdata/gm2_fsmisc_8:
      * `FCMP_OR.v2f16.ge.m1 r0, r0^, 0x38000000.h11, 0x0`) */
     (row(Alu::Fcmp(Cmpf::Ge), 16, 2), "nir_op_fge_pan of two 16-bit lanes: FCMP.v2f16.ge.m1"),
+    /* `!bvec4(v)` of mediump lanes (tools/mali/testdata/
+     * deqp_fsint3_fn_arr_local_bool: `FCMP_OR.v2f16.ne.m1 r1, r1^, 0x0,
+     * 0x0`, `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`; the pair the other
+     * way round moved first, `IADD.v2u16 r0, r0^.h10, 0x0`) */
+    (row(Alu::Inot, 16, 2), "nir_op_inot of two 16-bit lanes: LSHIFT_OR.v2i16 #0, a.not, #0"),
 ];
 
 /// A source of a one-lane 16-bit operation: its lane's half in both
@@ -504,6 +509,17 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
          * 836-848): the lane's half (the caller's swizzle) and `bi_imm_u16(0)`,
          * the zero's low half */
         (Alu::Mov, 16, 1) => ins(p, Op::MkvecV2i16, &[s[0], ZERO.swz(Swz::H00)])?,
+        /* `bi_lshift_or_to(b, 16, dst, bi_zero(), bi_not(s0), bi_imm_u8(0))`
+         * (bifrost_compile.c:3387-3388), then `bi_lower_swizzle`: the `.not`
+         * source takes no swizzle, so a pair read the other way round is
+         * moved first (`IADD.v2u16 x.h10, 0`) */
+        (Alu::Inot, 16, 2) => {
+            let a = match s[0].swz {
+                Swz::H01 => s[0],
+                _ => Src::ssa(ins(p, Op::IaddV2u16, &[s[0], ZERO])?),
+            };
+            ins(p, Op::LshiftOrV2i16, &[ZERO, Src { neg: true, ..a }, ZERO])?
+        }
         /* `bi_lshift_or_to` / `bi_lshift_and_to(b, 16, dst, s0, s1,
          * bi_imm_u8(0))` of one lane, then `bi_lower_swizzle`
          * (bi_lower_swizzle.c `lower_swizzle`): the second source takes no

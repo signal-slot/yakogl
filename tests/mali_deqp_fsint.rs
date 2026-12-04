@@ -29,11 +29,11 @@
 //! the decrements' `iadd(x, -1)`, the lowp `step`'s fp32 compare of two
 //! varyings' lanes and the `bvec4` of an fp16 pair beside int lanes, the
 //! 16-bit masks widened by `S16_TO_S32` into the 32-bit `LSHIFT_AND`
-//! chain). The others are `#[ignore]`d and `refusals_pinned` holds the
-//! refusal ([`REFUSED`]): the integer/boolean text for
-//! `conv_bool_float_int_to_bvec3` (Mesa pairs the compares of its two
-//! scalar varyings, lanes swapped, which the lowering does not draw), and
-//! for `sequence_bool_vec2_highp` the next one (its `in0 && in1` is dead, as
+//! chain; since plan #402 item lower-fsint-next
+//! `conv_bool_float_int_to_bvec3`, its two scalar varyings converted as
+//! one pair and their compares paired lanes swapped, as Mesa's). The
+//! others are `#[ignore]`d and `refusals_pinned` holds the refusal
+//! ([`REFUSED`]): for `sequence_bool_vec2_highp` the next one (its `in0 && in1` is dead, as
 //! in `intval3_opfs_sequence_bool_vec2_mediump`; since plan #402's
 //! lower-mixprec5, past its varying load, the colour lane's text,
 //! [`COLOUR_FORM`]).
@@ -48,11 +48,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-
 /// The references the lowering makes byte-equal, without the `deqp_fsint_`
 /// prefix: each has a running byte-compare test below.
 const MATCHED: &[&str] = &[
+    "conv_bool_float_int_to_bvec3",
     "conv_vec2_ivec2_to_bvec4",
     "ne_ivec4_highp",
     "notequal_ivec4_highp",
@@ -71,8 +70,7 @@ const COLOUR_FORM: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] =
-    &[("conv_bool_float_int_to_bvec3", INT_VALUE), ("sequence_bool_vec2_highp", COLOUR_FORM)];
+const REFUSED: &[(&str, &str)] = &[("sequence_bool_vec2_highp", COLOUR_FORM)];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -189,7 +187,6 @@ fn conv_vec2_ivec2_to_bvec4() {
 /// Drawn with `--uniform-values`: the `uniform bvec3 ref_out0` is true,
 /// false, true.
 #[test]
-#[ignore = "refused: an integer or boolean value (a bool and a float lane of two scalar varyings in one fp16 compare); pinned by refusals_pinned"]
 fn conv_bool_float_int_to_bvec3() {
     mali_ref::assert_matches("deqp_fsint_conv_bool_float_int_to_bvec3");
 }
