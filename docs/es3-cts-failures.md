@@ -157,14 +157,13 @@ after P' has its commit on main and waits for the board rerun
 | `legit-notsupported-multiview` | 3 | NS 3; shared; `src/gl/state.rs:43`: GL_OVR_multiview not claimed; not ES 3.0 | #313; allowed by ES 3.0; fix none |
 | `pvr-srgb-beside-int` | 3 | Fail 3; PowerVR; `src/pvr/backend.rs:6694`: `int_targets_drawn` refuses SRGB8_ALPHA8 in an integer mix (`fragment_out.random` 1, 64, 69) | #313; fixed after P: `240dd87a`; fix S (done) |
 | `gl-cube-max-level-copy-rewrite` | 1 | Fail 1; shared; `src/gl/draw.rs:4903`: a MAX_LEVEL 0 cell rewrites the native cube's full-chain copy in place while earlier draws of the frame still read it (`texture.mipmap.cube.max_level.linear_linear`; M4) | new (under #313); open; fix M |
-| `pvr-shader-image-64k` | 1 | Fail 1; PowerVR; `src/shaderc/online/powervr/chain.rs:268`: `MAX_IMAGE_BYTES` 64 KiB: the vertex shader of `uniform_api.random.83` does not fit | #313; fixed after P: `a0ee07e3`; fix S (done) |
 | `RC7-srgb` | 12 | Fail 12; PowerVR; `src/pvr/backend.rs:4792`: `srgb_beside_other_as_rgba8` and `int_targets_drawn` (`:7658`) name the sRGB-beside-another-attachment cases of RC7 ("Left" of the RC7 section); the 12 rows are `fragment_out.array.fixed.rgb10_a2_*` (`glDrawElements` GL_INVALID_OPERATION at `es3fFragmentOutputTests.cpp:810`), put in this family by the rule `RC7-srgb` of `tools/cts/am62p-gles3-families.txt` (`fragment_out.*.fixed.*`), not by an sRGB format: the RGB10_A2 mix is the one `pvr-rgb10a2-rb-as-rgba8` row's fix `b29babc3` | #313; fixed after P: `b29babc3`; fix S (done) |
 | `legit-notsupported-pvr-output-budget` | 22 | NS 22; shared; `src/gl/framebuffer.rs:1013`: `pvr_output_budget_ok` (`:1051`) makes a four-target framebuffer past the pixel's four 32-bit output registers GL_FRAMEBUFFER_UNSUPPORTED since `8b372cd5` ("Framebuffer not supported"); ES 3.0 4.4.4.2 allows an implementation-dependent unsupported (`fragment_out.random` four-target seeds; `docs/notes/pvr-mrt4-budget.md`) | #313; allowed by ES 3.0; fix none |
 | `RC16-resourceerror-image7` | 90 | Fail 90; PowerVR; `src/backend.rs:912` (`DRAW_TARGETS`, 4 since `c72c90f8`, which lets these executors draw; per case not proven): the 90 `shaders.builtin_functions.precision` `matrixcompmult`, `outerproduct` and `transpose` rows (`mat2x3`, `mat2x4`, `mat3`, `mat3x2`, `mat3x4`, 18 each) that were QualityWarning in `pvr-int-outputs-past-4-regs` at P and fail with "Shader output 0 is outside acceptable range" in the reruns of rows 7-9 on `ab961f4e`; their 4th column is empty, so the rule `RC16-resourceerror-image7` of `tools/cts/am62p-gles3-families.txt` (`shaders.builtin_functions.precision.*`) names them, not an image-7 ResourceError; per case not proven | #313; open; fix unknown (family to be named) |
 | `RC14-mrt` | 2 | Fail 2; PowerVR; `src/target_key.rs:90`: `fragment_out.random.27` and `.34`, `glDrawElements` GL_INVALID_OPERATION at `es3fFragmentOutputTests.cpp:810`, their 4th column was already empty before the reruns on `ab961f4e`, so the rule `RC14-mrt` (`fragment_out.random.*`) names them; the site is `pvr-int-mix-past-4-regs`'s, per case not proven | #313; open; fix unknown |
 | `RC1-int-mix` | 1 | Fail 1; PowerVR; `src/pvr/backend.rs:5875`: `fbo.invalidate.whole.unbind_blit_msaa_depth` ("Image comparison failed"); its 4th column was already empty before the reruns on `ab961f4e`, so the rule `RC1-int-mix` (`fbo.invalidate.*`) names it, not an integer target; the site is `pvr-msaa-ds-resolve-blit`'s, per case not proven | #313; open; fix unknown |
 | `uninvestigated-samplers-3d-lod` | 4 | Fail 4; PowerVR; `src/pvr/backend.rs:7220` (`tex_desc_sampler_lod`, where a sampler's LOD range enters the texture state; per case not proven): `samplers.single_tex_3d` and `samplers.multi_tex_3d`, `diff_min_lod` and `diff_max_lod` ("Fail"), first seen in the rerun on `5b557b96` with native 3D on; the other 10 3D sampler cases pass there | #313; open; not investigated |
-| total | 2,839 | | |
+| total | 2,838 | | |
 
 By outcome (after the reruns of rows 1-4, 7-9 and 20 on `ab961f4e`): Fail
 1,236 in 25 families, NotSupported 1,849 in the 9 `legit-notsupported-*`
@@ -767,9 +766,11 @@ unowned): 304 `shaders.texture_functions` ("Failed to compile shader
 program": `textureGrad`, `textureProj*`, offsets, `texelFetchOffset`,
 `textureLod*`), 26 `shaders.random.{texture,all_features}` and
 `uniform_api.random.{21,83}`; 2 `transform_feedback.random_full_array_capture`
-rows are RC4. The V3D and PowerVR libraries refuse one or two programs each
-(`uniform_api.random.83`, V3D `shaders.metamorphic.synthetic.variant_3`: a
-code-generator refusal, `Select(OutOfScratch)`). The
+rows are RC4. The V3D library refuses one program
+(`shaders.metamorphic.synthetic.variant_3`: a code-generator refusal,
+`Select(OutOfScratch)`). The PowerVR library no longer refuses
+`uniform_api.random.83`: it passes on the AM62P at `77956ef0` (fixed after
+`a0ee07e3`). The
 reflection names of 63 characters or more are fixed (block members by
 `06840143`, default-block uniforms by `83644bb2`; `docs/notes/reflection-long-names.md`).
 
