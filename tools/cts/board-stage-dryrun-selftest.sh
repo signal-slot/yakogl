@@ -48,7 +48,7 @@ stub() { # stub PATH NAME: a script that logs its name, the environment it was g
     cat > "$1" <<EOF
 #!/bin/bash
 { printf '%s' "$2"
-  for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
+  for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_NATIVE_ARRAY DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
       BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG; do
       [ -z "\${!v+x}" ] || printf ' %s=%s' "\$v" "\${!v}"
   done
@@ -147,6 +147,15 @@ rm -rf "$R/build" "$R/records" "$R/driver"
 # 4. a bad row spec fails the dry run
 stage BOARD_STAGE_DRY_RUN=1 TREE_ROWS=x am62p gles3
 check "4 TREE_ROWS=x fails the dry run" '[ "$RC" != 0 ] && grep -q "not like 3,5-9" <<< "$OUT"'
+
+# 4b. the native-array arm: named, passed and printed; unset changes nothing
+stage BOARD_STAGE_DRY_RUN=1 TREE_ROWS=39-45 DEQP_PVR_NATIVE_3D=1 DEQP_PVR_NATIVE_ARRAY=1 DEQP_PVR_INSTANCE_DIVISOR=1 "${BOARD[@]}" am62p gles3
+check "4b native-array dry run prints the arm and the -n3d1-narr1-idiv1 directory" \
+    '[ "$RC" = 0 ] && grep -qxF "native array: 1" <<< "$OUT" && grep -qF "DEQP_PVR_NATIVE_ARRAY=1 TREE_ROWS=39-45" <<< "$OUT" && grep -qF "records/am62p/deqp-gles3-$H8-n3d1-narr1-idiv1" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 DEQP_PVR_NATIVE_ARRAY=2 "${BOARD[@]}" am62p gles3
+check "4b DEQP_PVR_NATIVE_ARRAY=2 is refused" '[ "$RC" != 0 ] && grep -q "must be 0 or 1" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" am62p gles3
+check "4b unset: no native-array word anywhere in the dry run" '[ "$RC" = 0 ] && ! grep -qi "narr\|native.array" <<< "$OUT"'
 
 # 5. the other sets' dry runs stop before anything real
 for bw in "am62p common" "am62p deqp" "am62p ms4" "imx8mp common" "imx8mp deqp" "pi4 common" "pi4 deqp"; do
