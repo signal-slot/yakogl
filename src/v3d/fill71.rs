@@ -398,7 +398,7 @@ pub struct DrawIn<'a> {
     pub oq_addr: u32,
 }
 
-/// One operation of a flush, in GL order (a draw is boxed: it is many
+/// One operation of a flush, in GL order (a draw is held apart: it is many
 /// times a clear's size).
 #[derive(Clone, Debug)]
 pub enum Op<'a> {
@@ -407,20 +407,28 @@ pub enum Op<'a> {
 }
 
 /// A draw inside an [`Op`]: boxed under host-test (the tests build
-/// `Op::Draw(Box::new(..))`), inline in the product build (no allocator).
+/// `Op::Draw(Box::new(..))`), borrowed from a slot the caller lends in the
+/// product build (no allocator; [`lend`]).
 #[cfg(feature = "host-test")]
 pub type DrawBox<'a> = Box<DrawIn<'a>>;
 #[cfg(not(feature = "host-test"))]
-pub type DrawBox<'a> = DrawIn<'a>;
+pub type DrawBox<'a> = &'a DrawIn<'a>;
 
-/// The one constructor of a [`DrawBox`].
+/// The host tests' constructor of a [`DrawBox`].
 #[cfg(feature = "host-test")]
 pub fn boxed(d: DrawIn<'_>) -> DrawBox<'_> {
     Box::new(d)
 }
+
+/// `d` as a [`DrawBox`]: written into `slot` and borrowed from it in the
+/// product build, boxed under host-test (`slot` is then left unwritten).
+#[cfg(feature = "host-test")]
+pub fn lend<'a>(d: DrawIn<'a>, _slot: &'a mut core::mem::MaybeUninit<DrawIn<'a>>) -> DrawBox<'a> {
+    Box::new(d)
+}
 #[cfg(not(feature = "host-test"))]
-pub fn boxed(d: DrawIn<'_>) -> DrawBox<'_> {
-    d
+pub fn lend<'a>(d: DrawIn<'a>, slot: &'a mut core::mem::MaybeUninit<DrawIn<'a>>) -> DrawBox<'a> {
+    slot.write(d)
 }
 
 /* ---- the result ------------------------------------------------------------ */
