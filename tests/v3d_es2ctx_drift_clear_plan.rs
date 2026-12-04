@@ -779,8 +779,8 @@ fn whole_clears_keep_the_tlb_path_and_the_packing() {
                                 /* no draw-buffer list in ES 2.0: the colour clear gives every RT
                                  * slot of the job the one word (slots 1..3 are inert), as before
                                  * 949f0bef */
-                                for n in 0..4 {
-                                    assert_eq!(e.clear_rt[n], [w, 0, 0, 0], "{what}: RT {n}'s words");
+                                for (n, clear) in e.clear_rt.iter().enumerate() {
+                                    assert_eq!(*clear, [w, 0, 0, 0], "{what}: RT {n}'s words");
                                 }
                                 assert_eq!(e.load_rt, [false; 3], "{what}: RT 1..3 not loaded");
                                 assert_eq!(e.rgba8_rt, [w; 3], "{what}: RT 1..3 words");
