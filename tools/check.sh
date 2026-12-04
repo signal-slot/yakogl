@@ -333,6 +333,14 @@ fi
 CHANGED_BASE=
 LOCAL=0
 [ "${1-}" = "--local" ] && { LOCAL=1; set -- --changed "${2-}"; }
+# --main-push: the rows every changed path reaches and no other (the rows of
+# scope all, the licence audit and the redaction scan, the tools rows without
+# `slow`: wanted() below), on the tree as it is. The gate runs it for each
+# push to main (.github/workflows/gate.yml): two pull requests that are each
+# green can make main red together, and these rows, a few minutes in all, say
+# so at the merge and not at the next nightly run.
+MAIN_PUSH=0
+[ "${1-}" = "--main-push" ] && { MAIN_PUSH=1; set -- --changed HEAD; }
 if [ "${1-}" = "--changed" ]; then
   CHANGED_BASE=${2:?usage: tools/check.sh --changed <base-commit>}
   git rev-parse --verify "$CHANGED_BASE^{commit}" >/dev/null 2>&1 ||
@@ -520,13 +528,20 @@ TEST_TARGETS=
 TESTS_NARROW=0
 if [ -n "$CHANGED_BASE" ]; then
   # YAKOGL_CHECK_PATHS="<path> ..." stands in for the diff (the self-test).
-  if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    # no diff and no scope: a name that is no path stands for "any path"
+    changed_paths="(--main-push)"
+  elif [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
     changed_paths=$(printf '%s\n' $YAKOGL_CHECK_PATHS)
   else
     changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
       git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
   fi
-  SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    SCOPES=
+  else
+    SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  fi
   case " $SCOPES " in *" all "*) SCOPES=all ;; esac
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
@@ -542,7 +557,11 @@ if [ -n "$CHANGED_BASE" ]; then
     *) TEST_TARGETS=$(printf '%s\n' $TEST_TARGETS redaction_scan | sort -u | tr '\n' ' '); TESTS_NARROW=1 ;;
     esac ;;
   esac
-  echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    echo "check.sh: --main-push: the rows every change reaches, on the tree as it is"
+  else
+    echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
+  fi
   if [ "$SCOPES" = all ]; then
     for cp in $changed_paths; do
       case " $(scope_of_path "$cp") " in *" all "*) echo "      every row: $cp" ;; *" tests "*) echo "      every row: $cp (read outside tests/)" ;; esac
@@ -1702,6 +1721,7 @@ summary() {
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
   [ "$LOCAL" -eq 1 ] && mode="--local $CHANGED_BASE, scopes: $SCOPES"
+  [ "$MAIN_PUSH" -eq 1 ] && mode="--main-push"
   # The test binaries the rows ran and the ones they did not run because the
   # same binary passed on main (cargo_test), apart from the rows `--changed`
   # skipped.

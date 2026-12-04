@@ -336,6 +336,12 @@ for p in docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv; do
   expect "#23219: $p reaches the doc check's self-test" "^plan  tools   check-gles3-failures-doc-selftest.sh " "$out"
   expect "#23219: $p reaches the not-pass diff self-test" "^plan  tools   tools/cts/gles3-notpass-diff-selftest.sh" "$out"
 done
+# --main-push (the gate's run for each push to main): the rows of a docs plan,
+# which are the rows every change reaches, with no diff read.
+out=$(ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE=${PLAN_V3D_TREE:-} \
+  YAKOGL_CHECK_PLAN=1 tools/check.sh --no-clippy --main-push 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+same "main-push: the rows of a docs plan" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+expect "main-push: the summary names the mode" '^check.sh: [0-9]+ ok, 0 failed, 0 gap\(s\).*skipped \(--main-push\)' "$out"
 # faef8099: README.md's glmark2 table, website/data.js and the pages each reach
 # the row that runs tools/website-check.sh on the tree as it is.
 for p in README.md website/data.js website/index.html; do

@@ -2,10 +2,20 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The gate: tools/check.sh on every pull request (to main or
-# ccfarm/integration), nightly and by hand. main is not run on every merge:
-# a full run takes over an hour and main moves faster, so a run for each
-# merge was cancelled by the next one before it ended and only held a
+# ccfarm/integration), nightly and by hand. Every row is not run on every
+# merge: a full run takes over an hour and main moves faster, so a run for
+# each merge was cancelled by the next one before it ended and only held a
 # runner the pull requests needed (the owner, 2026-10-25: main once a day).
+#
+# A push to main runs `check.sh --no-clippy --main-push`: the rows every
+# change reaches (fmt, the licence audit, the redaction scan and the tools
+# rows of at most 10 s, about five minutes of rows). Two pull requests that
+# are each green can make main red together, and on 2026-12-02 and 12-03 a
+# main red on such a row was found only by the nightly run, after about 200
+# more pull requests had met the same red row (the owner, 2026-12-04). One
+# such run at a time, never cancelled: while one runs, GitHub keeps only the
+# newest push waiting, so each run ends and the next one is of main's tip.
+# A red one opens the main-red issue like a red nightly (job `red-main`).
 #
 # A pull request runs the rows its diff reaches: `check.sh --no-clippy
 # --changed <merge base>`, where the merge base is that of the base branch
@@ -60,6 +70,8 @@
 name: gate
 
 on:
+  push:
+    branches: [main]
   pull_request:
     # ccfarm's result pull requests target ccfarm/integration; they get the
     # same gate, so the review there is reading, not checking.
@@ -74,9 +86,11 @@ permissions:
   pull-requests: read # and whether a pull request is still open
 
 # A pull request's run is replaced by the next push to it. The nightly and a
-# dispatched run are one per commit and never cancelled.
+# dispatched run are one per commit and never cancelled. The runs for pushes
+# to main share one group and are never cancelled either: one runs, the
+# newest push waits (header).
 concurrency:
-  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  group: gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'push' && 'main-push' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -407,8 +421,14 @@ jobs:
       # ~/.cache/yakogl/test-ok beside the target directory; a later run
       # skips a binary whose key is recorded. A pull request's run only
       # reads the record, so it reuses only passes of what is on main.
+      - name: tools/check.sh --no-clippy --main-push (a push to main, the rows every change reaches)
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'push'
+        run: |
+          mkdir -p build
+          "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --main-push 2>&1 | tee build/gate-ci.log
+          test "${PIPESTATUS[0]}" -eq 0
       - name: tools/check.sh (every row, main, nightly or by hand)
-        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request'
+        if: steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.event_name != 'push'
         # A pull request's whole-suite test rows build only the test targets
         # that hold code in the row's feature set (tools/check.sh,
         # live_test_targets). This run builds and runs every target and
