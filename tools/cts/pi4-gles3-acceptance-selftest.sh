@@ -18,7 +18,9 @@
 # plus the old 9-of-91 ROADMAP claim (c5). Two cut cases on top: an aborted
 # image X cut after its trigger, the rest in a new label Xb (c1 passes), and
 # the same record with the tree still giving X those cases (c1 fails); their
-# tallies are pi4-session-tally.sh's over synthetic consoles. Nothing
+# tallies are pi4-session-tally.sh's over synthetic consoles. Five reterminal
+# cases (session dirs <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB, alone and
+# mixed with a Pi 4 dir; a missing tally and a foreign commit fail c1). Nothing
 # outside $TMPDIR is read or written; the acceptance script itself stays
 # read-only.
 set -u
@@ -286,6 +288,48 @@ gitc "$W/c1-uncut" add -A
 gitc "$W/c1-uncut" commit -q -m variant
 run_acc c1-uncut
 check c1-uncut 1 "FAIL PASS PASS PASS PASS" "aborted, no complete deqp summary (1): X"
+
+# reterminal: the session directories of a reTerminal (CM4) run are named
+# <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB and the c1 glob must take them
+# alone (rt-only), beside a Pi 4 directory at the same sha (rt-mixed), and a
+# missing row must still fail c1 (rt-missing, rt-mixed-missing).
+LOG=tools/cts/log
+mrt_only() { # both images in two reterminal dirs, no Pi 4 dir
+	local r=$1 old="$1/$LOG/2026-11-pi4-gles3-$SHA8-rows1-2"
+	local a="$r/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows0-0" b="$r/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows1-1"
+	mkdir -p "$a" "$b"
+	cp "$old/README.md" "$a/README.md"
+	cp "$old/README.md" "$b/README.md"
+	mv "$old/A1.tally.txt" "$a/"
+	mv "$old/B2.tally.txt" "$b/"
+	rm -r "$old"
+}
+mrt_mixed() { # A1 from the Pi 4 dir, B2 from a reterminal dir
+	local r=$1 old="$1/$LOG/2026-11-pi4-gles3-$SHA8-rows1-2"
+	local b="$r/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows1-1"
+	mkdir -p "$b"
+	cp "$old/README.md" "$b/README.md"
+	mv "$old/B2.tally.txt" "$b/"
+}
+mrt_missing() { mrt_only "$1"; rm "$1/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows1-1/B2.tally.txt"; }
+mrt_mixed_missing() { mrt_mixed "$1"; rm "$1/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows1-1/B2.tally.txt"; }
+mrt_other() { mrt_only "$1"; printf 'commit: %s\n' "$OTHER" > "$1/$LOG/2026-12-reterminal-pi4-gles3-$SHA8-rows1-1/README.md"; }
+
+variant rt-only mrt_only
+run_acc rt-only
+check rt-only 0 "PASS PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+variant rt-mixed mrt_mixed
+run_acc rt-mixed
+check rt-mixed 0 "PASS PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+variant rt-missing mrt_missing
+run_acc rt-missing
+check rt-missing 1 "FAIL PASS PASS PASS PASS" "missing (1): B2"
+variant rt-mixed-missing mrt_mixed_missing
+run_acc rt-mixed-missing
+check rt-mixed-missing 1 "FAIL PASS PASS PASS PASS" "missing (1): B2"
+variant rt-other-commit mrt_other
+run_acc rt-other-commit
+check rt-other-commit 1 "FAIL PASS PASS PASS PASS" "names commit $OTHER"
 
 if [ $fails -eq 0 ]; then
 	echo "pi4-gles3-acceptance-selftest: all checks passed"
