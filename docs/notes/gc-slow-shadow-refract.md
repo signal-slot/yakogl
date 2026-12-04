@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 shadow's and refract's frames go (host breakdown)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The i.MX8MP record at main `a917d123` reads glmark2 `shadow` and `refract` at
 2 FPS each, written down as "500 ms a frame" (`tools/cts/RESULTS.md`, i.MX8MP
 row). On the host their GL calls take about 0.3 ms a frame. This note is the

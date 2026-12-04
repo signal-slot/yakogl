@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The PowerVR USC back end, built: the record from 2026-09-23
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6b5e8e0`, `3beded7`, `63b50b3`, `30899c1f`, `88eba1f1`, `88ebacf1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status (2026-10-11): finished record, moved from section 8 of
 `docs/online-shaderc/usc-seam.md`. It is the build diary of the PowerVR back
 end of the online compiler (item usc-backend and after). The design it rests on

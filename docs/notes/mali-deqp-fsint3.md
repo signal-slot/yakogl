@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the eight `deqp_fsint3_*` references (fragment-shader integer/boolean values)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #402 item `ref-fsint-next`. References and a test, no
 compiler change. Measured with `tools/mali/deqp-host-measure.sh` at `8ebe4fc8e`
 over the slices `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055`: 17 cases

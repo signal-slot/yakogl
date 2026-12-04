@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: where glmark2 terrain's GPU time goes on the Pi 4 once the CPU copies are gone (study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `c4af4917`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code change (plan #329, item `v3d-terrain-gpu-study`; #1209).
 `pi4-slow-terrain.md` finds that about 130 ms of terrain's 161.8 ms frame is
 a render-image table that thrashes, and expects about 30 ms after the fix.

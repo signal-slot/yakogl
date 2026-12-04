@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Qualcomm Dragonwing IQ-9075 EVK (QCS9075, Adreno 663)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e4499`, `d0039fd797d7`, `3d00000`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-10-28, before the board (EVK-IQ9075M-STARTER-1.2) arrives. It
 answers the eight questions of the pre-study request. It is a design note:
 code and later notes will cite it, so each claim says where it was read.
@@ -489,13 +491,13 @@ Each item has its check. The checks reuse the Mali instruments
 6. **A host-harness row in `tools/check.sh`:** a new `adreno` scope next to
    `mali` (`tools/check.sh:159-166`, the `scope mali local` block at `:1685`),
    running the `--lib adreno::` tests of `host-test,gpu-adreno,shaderc-online`
-   checked against the tests its sources declare (`tools/adreno/gate.env`,
+   checked against the tests its sources declare (`tools/adreno/gate.env` (not in the tree: removed or never committed),
    as the Mali row), the two regenerations
    and an `aarch64` check build. The PR that adds the scope also adds the
-   `tools/check.sh` path mapping so a change in `tools/adreno` reaches only
+   `tools/check.sh` path mapping so a change in `tools/adreno` (not in the tree: removed or never committed) reaches only
    its row.
 7. **The Zephyr SoC and board definition, built, not run:** `driver/soc/
-   qcom/`, `driver/boards/qualcomm/iq9075_evk/` (names: our choice), with
+   qcom/`, `driver/boards/qualcomm/iq9075_evk/` (not in the tree: removed or never committed) (names: our choice), with
    the device tree from the memory map and interrupt numbers of the Linux
    `lemans.dtsi` (read, Section 1 and 2; its CPUs, GICv3, timer and `uart10`
    are the first nodes), and a `hello` image that only builds. The GENI
@@ -608,7 +610,7 @@ GitHub issue; an item the board is needed for says so.
 | # | Item | Needs | Check at the end |
 | --- | --- | --- | --- |
 | A0 | Read the unread sources (Q1 to Q10, Q14), file the issue, update this note | network, Linux tree | **done by the second pass**: Sections 1 and 7 have no "not read" left except the five sources listed under "not read" in the read-marks section at the top |
-| A1 | Host reference build with the 663 shim entry (`tools/adreno/drm_shim_ref.sh`) and a one-triangle program | A0 optional | renderer `FD663`; disassembly printed; `.rd` file decoded |
+| A1 | Host reference build with the 663 shim entry (`tools/adreno/drm_shim_ref.sh` (not in the tree: removed or never committed)) and a one-triangle program | A0 optional | renderer `FD663`; disassembly printed; `.rd` file decoded |
 | A2 | `a6xx.xml` and `adreno_pm4.xml` packers, generated, with C reference and gate row | A1 | the gate row, byte-equal |
 | A3 | ir3 ISA table, encoder, decoder from `isa/*.xml` | A1 | decode and encode round trip against `ir3_disasm` on the A1 shader |
 | A4 | `ir3_shc` and the corpus verdicts | A1, A3 | its bytes equal the shim driver's on the corpus |

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 multisample renderbuffers on all four back ends
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `e9901869a`, `aed962e2`, `93bca01861b0e3ef3c387027a9791e6d065f900c`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, no code. `docs/notes/v3d-msaa-es3.md` (the V3D note) says what the GL
 core makes of a multisample renderbuffer (1), how Mesa's v3d keeps four
 samples (2), the V3D part (3), the GL-core part (4) and the dEQP rows (5). It

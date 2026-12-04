@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: a depth texture sampled from its depth buffer (glmark2 shadow, #40)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0b11111`, `c999f2f7`, `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 What the code relies on when a draw samples a depth texture a kick rendered
 into: the TPU reads the ISP's depth/stencil buffer itself, and the CPU
 resolve of that buffer into the texture's R32F texels (`src/gl/texture.rs`

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Raspberry Pi Zero 2 W (BCM2710A1 / RP3A0, VideoCore IV)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `f7b88edb52c8`, `7d0a66e4bb90`, `4a6cdf2f2840`, `1b3f4f14ad20`, `4f2d5263e2`, `af17c0c8`, `40222de576`, `ee3207193d`, `4f2d5263e21e`, `fddb97c939d`, `d7c5d598635`, `967b76a1a16`, `e242dcfea46`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status 2026-10-28, written before the board arrives. Nothing here has run on
 silicon. This note says what an ES 2.0 port to the Zero 2 W costs, what it
 brings, what can be done on the host first, and what is still unknown.
@@ -357,7 +359,7 @@ Each item has its check. None needs the board or a vendor SDK.
    program (CS, VS, FS) through `vc4_shader_ntq` (`vc4_program.c:2180`),
    emitting QPU words and uniform stream descriptions. Check: runs on the
    gl_test corpus, byte-identical on a second run.
-3. **ISA model, encoder, decoder** (`src/shaderc/online/vc4/`, as
+3. **ISA model, encoder, decoder** (`src/shaderc/online/vc4/` (not in the tree: removed or never committed), as
    `src/shaderc/online/v3d/isa.rs`, `encode.rs`, `decode.rs`). Check: a byte-exact decode/encode
    round trip over every word `vc4_shc` produces, plus `vc4_qpu_disasm.c`
    vectors (`repo:docs/online-shaderc/v3d-backend.md`). A host `cargo test` row.
@@ -717,7 +719,7 @@ week or more in units of that port, not calendar promises.
 |---|---|---|---|
 | 0 | Read the Linux files at the tag, the Broadcom guide and the Raspberry Pi sources raw; update the unknowns (done, second pass; the guide pages not read fall inside items 2 and 3) | S | each Q has a cited answer or a named board test |
 | 1 | `tools/vc4/`: Mesa vc4 + drm-shim build script, `vc4_shc`, a list recorder. **Done 2026-11-21**: `drm_shim_ref.py` (build, run, the recorder in the shim, Q9), `vc4_submit.py` (reads and checks a record), `vc4_shc.py` (QPU words and uniform streams of a shader pair, compiled by the driver in a draw on the shim: Mesa has no entry to `vc4_shader_ntq` outside the gallium context, so there is no standalone `vc4_shc.c`), `vc4_selftest.py` (in the gate), and the data of a clear and a triangle in `tools/testdata/vc4/`. The scripts are Python and the data is under `tools/testdata/` because those paths are in the gate's `tools` scope without an edit of `tools/check.sh` | M | clean build; stored reference words and lists: two clean builds, byte-identical runs, the lists decode (`repo:tools/vc4/README.md`, "What was checked") |
-| 2 | QPU ISA model, encoder, decoder, round trip (`src/shaderc/online/vc4/`) | M | round trip over the corpus and `vc4_qpu_disasm.c` vectors |
+| 2 | QPU ISA model, encoder, decoder, round trip (`src/shaderc/online/vc4/` (not in the tree: removed or never committed)) | M | round trip over the corpus and `vc4_qpu_disasm.c` vectors |
 | 3 | Packet and record encoders for binner and render lists; golden test | M | byte equality with item 1 |
 | 4 | Zephyr SoC `bcm2837`, custom interrupt controller shell, board `rpi_zero_2w`, build-only. **2026-11-20: upstream Zephyr has both (section 9); the item is now how our workspace gets them. Done 2026-11-21, carried out of tree (9.2): upstream `1b3f4f14ad20`'s SoC `bcm2710`, board and interrupt controllers in `driver/`, three patches for the pin; `hello_world` builds with the pin (gate row `zephyr  rpi_zero_2w hello_world image`); not run** | S | image builds in a gate row |
 | 5 | Driver: mailbox clock and power (the Pi 4's `rpi_mbox.c` with base `0x3f00b880`, Q6), reset, list start, interrupts (Q4), overflow memory, hang reset, mock test | M | host mock test; day-one checks 1 and 2 |

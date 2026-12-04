@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex compare/reduce and clamp lowerings (cases 86 and 182)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3f4ccccd`, `3e4ccccd`, `bf8ccccd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design, implementation in vs-cmp-clamp** (plan #336, issue #33). This
 note changes no code. It reads the Mesa 26.2.1 / drm-shim references of the two
 vertex shaders that still stop at `MaliError::Arithmetic` for a compare, a

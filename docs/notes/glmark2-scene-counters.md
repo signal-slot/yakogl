@@ -4,6 +4,8 @@ Implemented in 47e786a9 (V3D and PowerVR; see "As built" at the end).
 
 # glmark2 GM image: the per-scene counter line (design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `47e786a9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The need is in
 `pi4-slow-terrain.md` ("Counters a board run needs"), `am62p-slow-terrain.md`
 (same heading), `pvr-waited-kick.md` (step 3, "Print the counters") and

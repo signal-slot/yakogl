@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): a local array of more than 8 elements, the `TooManyLocals` refusal (row 13 of `mali-corpus-families.md`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: the count is lifted (plan #367 lower-locals, section 7): up to 256
 locals compile and the copies of their lanes no longer sit on the stack. The
 scratch array of sections 2-6 is still design, nothing of it implemented**

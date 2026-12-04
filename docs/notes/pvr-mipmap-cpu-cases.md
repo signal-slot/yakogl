@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the glGenerateMipmap cases that stay on the CPU filter, and why
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `51f10a7b`, `d3b8d4b2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 State at main `51f10a7b`. `d3b8d4b2` draws a 2D RGBA8 chain on the GPU, one
 quad per level (`src/pvr/backend.rs` `pvr_generate_mipmap`, offered from
 `src/gl/texture.rs` `glGenerateMipmap`). glmark2 calls glGenerateMipmap only

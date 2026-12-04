@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: the tile-status probe with the MMU off, and the depth-layout dump — designed for one X2 session
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0b01010101`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #355, item ts-probe-design (the board probe `gt-tiled-probe` of
 `gc-tiled-targets.md` step 0, parts (ii) and (iii)). **Design only: no code was
 changed and no board was run.** It gives the two gl_test cases word by word,

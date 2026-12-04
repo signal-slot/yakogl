@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the `ControlFlow` and `DiscardForm` residue at `349f989f`: steps, Mesa references and order
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY design** (plan #387, item `ctrlres-refs`; issues #7, #20).
 Nothing under `src/` changed. Every dEQP-GLES2 case whose first refusal at the
 integration tip **`349f989f5392`** (2026-11-28) is `MaliError::ControlFlow`

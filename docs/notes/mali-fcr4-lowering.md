@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): step FC-R4, the varying layout of `mat2`/`mat3` columns and of a duplicated vertex output
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY design.** Plan #387 item `fcr4-refs` (issue #7, ROADMAP stage 5).
 No change under `src/` is part of it. It makes step FC-R4 of
 [`mali-fclres-lowering.md`](mali-fclres-lowering.md) (section 5, step 5; schedule

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: the fp16 reciprocal of a constant (CONST_RCP16, plan #367)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3aaa3aaa`, `3f555555`, `3aab3aab`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Refract's fragment shader `3fae` calls `refract(.., 1.0 / RefractiveIndex)`
 with `const float RefractiveIndex = 1.2`. The mediump walk
 (`src/shaderc/online/mali/nir_fs.rs`, the `AluOp::Frcp` arm) folded the

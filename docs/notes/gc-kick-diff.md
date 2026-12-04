@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # KICK_DIFF: the second read-back for i.MX8MP gl_test #5 and #10
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `af9767d5b`, `01a12497`, `ab43a20c5`, `e40e3835`, `aed962e2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-12): wired into gl_test, not yet run on a board.**
 The instrument was re-landed from integration (`af9767d5b`, ccfarm
 `01a12497-6bbf-7511-9885-19689ca6bd93`). gl_test cases 2 and 10 now call it

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): one constant-fold helper for built-ins that gives Mesa's bits (CF1, N1/N2, K4)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `bc46c6a5`, `3d5be101`, `bdf0555d`, `3e468bc1`, `beaa5476`, `3f7ffea5`, `3f490fa4`, `bec4cfa7`, `3e1081c3`, `bf7f903f`, `42cfefc4`, `40d49a78`, `3f8db70d`, `40ccfc0f`, `3f5ac132`, `bc996e30`, `3d981627`, `be593484`, `3fb8aa3b`, `3f317218`, `4374b122`, `4374b121`, `406f64b9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `libm-fold-design`; issue #7). Nothing
 under `src/`, `tests/` or `tools/` changed, no reference was redrawn. The
 measurements below come from scratch programs outside the tree (a Python

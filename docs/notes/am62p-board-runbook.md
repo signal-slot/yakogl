@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: one board session, every terrain arm and the camera tear look
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `074492c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `am62p-board-runbook` (#1199). Written on the host, from merged
 notes and code only. **Nothing here ran on a board and no code changed.** It
 is the checklist for the one lease (`target:am62p`, `target:am62p-console`,
@@ -91,7 +93,7 @@ Drop from the bottom of this list up; keep the top.
 ## The commands
 
 Environment as `tools/cts/common-images.sh` lists (`ZEPHYR_WS`, `WEST_VENV`,
-`GLMARK2_SRC`, the firmware blob `driver/src/fw/pvr_fw_blob.h`, never
+`GLMARK2_SRC`, the firmware blob `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed), never
 committed). The board address, boot backend and UART come from the
 environment (`tools/board.sh` header), not from here. `--dry-run` prints every
 command first.
@@ -487,7 +489,7 @@ write them into a file. A tool marked "(when present)" is not on main at
    and `tools/cts/check-gles3-tree.py tools/cts/am62p-gles3-tree.txt` (its
    verdict line must say 49 images and 0 not matched, 0 matched more than
    once, 0 empty images).
-3. The firmware header: `driver/src/fw/pvr_fw_blob.h`, copied from
+3. The firmware header: `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed), copied from
    `$PVR_FW_BLOB` (`export $(tools/cts/deps-env.sh am62p | xargs)`), never
    committed.
 4. A stale one-shot: `tools/board.sh am62p disarm`. `board-stage.sh` removes

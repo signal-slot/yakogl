@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: which glmark2 glGenerateMipmap calls take the CPU filter, and why
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dc033dc4`, `6a157ddd`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Measured on 2026-10-20 with the host harness, GC7000 build. The library
 sources are those of main `dc033dc4` (#1106: the GL core offers the
 GC7000's chains to the back end). They are the same at the main tip

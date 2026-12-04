@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Train 3: the Mesa 26.2.1 reference of every schedule 5.4 step
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387 item `train3-refgaps`, 2026-11-27, integration tip `7e648113`. The
 lowering schedule (`docs/notes/mali-lowering-schedule.md` 5.4) orders Train 3's
 commits. This note checks that each step has at least one Mesa 26.2.1

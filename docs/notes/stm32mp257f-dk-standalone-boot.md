@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: the standalone boot from the board's own storage (design, 2026-11-13)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `f8917a01b48e0f3bc4595cb39e2d5431774004d5`, `f8917a01b48e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: **design, written on the host from ST's source. Nothing here has run on
 the board and nothing was read from it.** Every fact that only the board can
 give is a `TODO(board)` marker with one line saying what to read (index in

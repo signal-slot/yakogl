@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 2.0 error rules: what a `report-es2` build still accepts
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a14f341`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-25): every row with an enum rule is gated** (see the
 tranche table at the end); no dEQP-GLES2 case reaches them (finding 3 below).
 The proposed rules module was never committed. #1246 tracks it.

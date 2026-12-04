@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: shadow's and refract's shaders, our instruction count against Mesa etnaviv's
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item sr-shaders-count (issues #1204, #1106). Once the CPU depth
 resolve is gone, the frames of glmark2 `shadow` and `refract` are GPU work
 (`gc-slow-shadow-refract.md`). This note counts every shader the two scenes

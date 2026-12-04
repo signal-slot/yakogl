@@ -2,16 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali refusal texts at 100 or more first-refusal cases without a design (none at `9dd0be67`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `f9ed0d8a`, `ea869b33`, `cbb6b45b`, `e8b9caec`, `e8327e42`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `unowned-refs`. The question: which refusal texts of the
 Mali online compiler (`MaliError`, `src/shaderc/online/mali/`) are the
 first refusal of 100 or more must-pass dEQP-GLES2 cases at the integration
 tip and have no design in `docs/notes/`? For each such text the item would
 draw Mesa 26.2.1 references (`deqp_unowned_*`) and pin them in
-`tests/mali_deqp_unowned.rs`.
+`tests/mali_deqp_unowned.rs` (not in the tree: removed or never committed).
 
 **Result: no text qualifies.** All 12 texts at or above the line have an
 owning design (section 2). So there are no `deqp_unowned_*` references and no
-`tests/mali_deqp_unowned.rs`. This note and the ranking it rests on are the
+`tests/mali_deqp_unowned.rs` (not in the tree: removed or never committed). This note and the ranking it rests on are the
 whole delivery. No compiler change.
 
 HOST-ONLY: these are compile and link outcomes of the host library, not

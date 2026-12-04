@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: wiring the depth sample, the code for each answer of the dtpu board session
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 A design note, written for plan #328 (item depth-sample-gc, issue #1204)
 and now carried by plan #417 (its item wire-verdict implements the outcome in
 `src/vivante/**`; `src/gl` belongs to #397). Its (c) section states what

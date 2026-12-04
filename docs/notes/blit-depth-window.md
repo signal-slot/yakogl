@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glBlitFramebuffer depth: what is open (the window, cube and array sources)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `src/gl/blit.rs` copies depth and stencil on the CPU. It reads and writes a
 renderbuffer's plane through `backend::depth_resolve`, `stencil_resolve` and
 `ds_write` (the PowerVR implements all three: `pvr_backend_ds_write`,

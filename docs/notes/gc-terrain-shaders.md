@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: glmark2 terrain's shaders, our instruction counts against Mesa etnaviv's
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `da14d65e4499`, `c9845f2b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item noise-shader-count (issues #1204, #1106; ROADMAP.md stage 2,
 "Slow scenes"). It answers `gc-slow-terrain.md` rank 1 (b): "compare the noise
 shader's 840 instructions with Mesa etnaviv's count for the same text". Host

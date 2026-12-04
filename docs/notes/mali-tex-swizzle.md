@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): a fragment texture result read in a swizzle or a lane alone (TEX_SWIZZLE)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: gm2_texswz_1..6 byte-equal; terrain fs d697 compiles and links**
 (plan #367 lower-tex-swizzle, issues #32/#33). The TEX_SWIZZLE family of
 docs/notes/mali-glmark2-forecast.md: the Mali online compiler

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: the 7.8 ms a frame in "uniforms"
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dcbfb30b`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `pi4-glmark2-cpu.md` ("On the board: glmark2 from main `dcbfb30b`") has
 terrain at 178.9 ms a frame on the Pi 4 and a `glmark2-steps` line with
 7.8 ms a frame in uniforms, while the host with `YAKOGL_V3D_TFU=1` shows

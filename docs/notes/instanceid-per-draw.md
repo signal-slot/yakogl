@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # gl_InstanceID per draw on the PowerVR and the GC7000UL (design note)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6730b25`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-14): investigation only, host-checked on 2026-10-14 (before the 2026-10-27 history restart; that commit is not on main). No
 source was changed.** Plan #144 item `instanceid-design`, a follow-up to
 `es3-instanced` (`6730b25` and its hand-over note,

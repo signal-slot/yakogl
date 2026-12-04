@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: the first board record with each job's bin and prep
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6c5b8a70`, `b0c4b045`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 One board run of glmark2 terrain on the Pi 4 (#1209), from the first image
 whose `glmark2-jobs` line prints each job's `bin` and `prep` (`3becc843`).
 It reads the values that `pi4-terrain-cpu-left.md` ("Fix candidates, ranked",

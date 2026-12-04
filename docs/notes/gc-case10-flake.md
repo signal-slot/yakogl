@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP: gl_test cases 10 and 2 pass or fail at random (#5, #10)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ab43a20c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-11): open.** The first part of the board recipe ran twice
 (section "Board results"). The failure rate fell from 14 of 30 to about 1 in
 10 or less, and neither knob (page alignment, no pool reuse) removes it, so

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): host forecast of the train 5 / residue lowering steps, per step, at `d207ede50`
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387 item `train5-forecast` (ROADMAP stage 5, issue #7). For each step
 of the merged residue designs ([`mali-fclres-lowering.md`](mali-fclres-lowering.md),
 [`mali-ctrlres-lowering.md`](mali-ctrlres-lowering.md),

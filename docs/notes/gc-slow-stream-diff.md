@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: shadow's, refract's and terrain's streams against Mesa etnaviv's, kick by kick
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item stream-diff, issue #1204. The breakdowns
 (`gc-slow-shadow-refract.md` "The frames", `gc-slow-terrain.md` "The 52
 kicks") count our kicks. This note puts each frame's command stream beside

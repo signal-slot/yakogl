@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Indexed element as an out/inout argument (RC13), 2026-10-14
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `cd738b1ae7cf`, `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Measured at the integration tip `cd738b1ae7cf`, on the host, with
 `tests/es3_shaderc_corpus.rs` and the pinned dEQP corpus
 (VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`,

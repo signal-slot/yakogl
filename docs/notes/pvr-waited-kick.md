@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: why four waited-for kicks take about 15 ms
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-07 from the code alone (no board run). It follows one
 waited-for prefix chain of path B (`docs/notes/am62p-pvr-mipmap-kicks.md`,
 "Measured") from the back end to the render service, says what moves each

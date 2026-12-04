@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The Vivante GC7000UL driver: what is written, where each number came from,
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `469e79b2f91d`, `d3be989`, `5f1b0dc`, `469e79b2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. The C kernel side and the gclab Linux harness it describes were deleted on 2026-10-03. The hardware findings that still hold are driver/docs/vivante-kernel-rust.md, Hardware findings that still hold.
 # and what only the hardware can answer
 
@@ -9,7 +11,7 @@ Status 2026-09-22: milestones 1 to 5 of `imx8mp-gc-bringup.md` **run on
 silicon**, both ways this code is built. As Zephyr samples on the board
 (`gc_identify`, `gc_fence`, `gc_clear`, `gc_triangle`, `gc_gl_triangle`, all
 PASS, 2026-09-20), and compiled a second time as an out-of-tree Linux module
-(`tools/gclab/`) where `gl_triangle_user` draws through `/dev/gcgpu` and
+(`tools/gclab/` (not in the tree: removed or never committed)) where `gl_triangle_user` draws through `/dev/gcgpu` and
 passes by CPU read-back (2026-09-22). Where a claim below is still a
 prediction it says so; the measured ones now say what was measured.
 
@@ -18,7 +20,7 @@ Rust now and the C is deleted: `gpu::vivante` in driver/rust, rewritten from
 permissive sources only -- rnndb, NXP's galcore (MIT) and the reference
 manual -- and run on the board with records byte-identical to the C's
 (`driver/docs/vivante-kernel-rust.md`). The out-of-tree Linux module
-(`tools/gclab/`) was built from that C and is retired with it. The etnaviv
+(`tools/gclab/` (not in the tree: removed or never committed)) was built from that C and is retired with it. The etnaviv
 references and the C file names below describe how the C was written and
 what it measured; the Rust does not rely on them.
 

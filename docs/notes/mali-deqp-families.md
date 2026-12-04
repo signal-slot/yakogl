@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the dEQP-GLES2 compile refusals by family and shape, measured on the host
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `93bca018`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #377 item `measure` (issue #20, ROADMAP stage 5, issue
 #7). Every count in this note comes from `deqp-gles2` run on a host against
 the Mali back end's C pair on the Linux OSAL, which keeps the command stream

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 flat shading: the provoking vertex on the PowerVR, V3D and GC7000UL
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, no code. The rows are the nine
 `dEQP-GLES3.functional.rasterization.flatshading.*` cases: `lines`,
 `line_strip`, `line_loop`, their `_wide` forms, `triangles`,

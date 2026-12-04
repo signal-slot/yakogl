@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the dEQP-GLES2 vertex-shader `sequence` and `function_call_inout` loops
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `05ca62d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-vsloop3` (issue #20, ROADMAP stage 5). This item adds
 references only. It changes no compiler code. The refusal is
 `MaliError::LoopVertex`, "Valhall: a loop in a vertex shader is not lowered

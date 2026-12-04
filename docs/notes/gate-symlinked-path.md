@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # `tools/check.sh` from a symlinked path: the release-key rows fail, and the `cd -P` fix (not applied)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5d8fec066`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Run from a path whose `pwd` differs from `pwd -P`, `tools/check.sh` fails the
 rows that compare cargo's dep-info with the repository root. The fix is one
 word. It is **not applied**: `tools/check.sh` belongs to plan #193, which

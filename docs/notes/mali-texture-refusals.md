@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the texture refusals, Mesa's design per case
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `445c5653`, `a0aff40b6`, `da18ff68`, `b75d518c`, `b914d5699`, `71c586bc`, `dc82c41c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The texture refusals of issue #32 (the NanoPC-T6's `gpu-mali` backend), one
 section per item: `tex-vs` (vertex-shader look-ups, gl_test cases 113 and
 197), `tex-coord-122` (the coordinate form of case 122) and `tex-depth-169`

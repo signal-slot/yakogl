@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: W13, the window tiled and resolved at the swap (design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `faee8812`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design only, no code and no board access (plan #355, item w13-window-design).
 It works out `gc-tiled-wire.md` W13 and `gc-tiled-targets.md` step 6 against
 the W4 code that landed (`src/vivante/tiled_rt.rs`, `backend.rs`) and

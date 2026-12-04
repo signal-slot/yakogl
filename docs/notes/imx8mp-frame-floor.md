@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP: why glmark2 frames take "about 24 ms" (host investigation)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `faee8812`, `22c527cb`, `ab43a20c5`, `78c4c208`, `af17c0c8`, `b421b447`, `499b946e`, `befdd331`, `c854e0ae`, `cc1fcac8`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `45dc44a8`, `bebce725`, `a19927f3`, `a1bccdd6`, `a4bf254b`, `06194f82`, `36ca882d`, `509837a0`, `0247ac66`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-17): F1 and F2 are in the tree a second time, as a
 latch thread whose default keeps the old timing; not yet run on a board.
 F2 is wired in (item imx8mp-wait-vblank): the GC7000's OSAL has
@@ -453,7 +455,7 @@ The effect on each application:
   with the view (SV) is scanned in place: paced by the show's latch wait,
   as before, whatever the value.
 - The cluster (CL) shows two panel-sized halves in place
-  (`driver/samples/zephyr/cluster/boards/verdin_imx8mp_mimx8ml8_a53.conf`):
+  (`driver/samples/zephyr/cluster/boards/verdin_imx8mp_mimx8ml8_a53.conf` (not in the tree: removed or never committed)):
   each show latches the other half and waits, as before. Unchanged.
 - gl_test (GT, `gc_gl_test`) keeps EGL's default interval 1
   (`src/gl/egl.rs:283`); its result does not depend on pacing.
@@ -508,7 +510,7 @@ the draw shorter than a period. An application at the panel's rate is 1;
 
 - Slint (`examples/slint/src/main.c`, EGL_SINGLE_BUFFER,
   interval 1): draw, swap, show.
-- The cluster (`driver/samples/zephyr/cluster/src/main.c`, two halves,
+- The cluster (`driver/samples/zephyr/cluster/src/main.c` (not in the tree: removed or never committed), two halves,
   EGL_SINGLE_BUFFER and PIPELINED, interval 1): draw N+1 (recorded), show
   N, swap N+1.
 - glmark2 (EGL_BACK_BUFFER, interval 0): draw, swap (shows the frame before

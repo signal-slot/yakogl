@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: a byte-count model of glmark2 terrain's CPU work on non-cacheable memory (Pi 4)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `8e05a17e`, `dcbfb30b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code change (#1209). For each place in `src/v3d`, `src/gl` and the
 Zephyr V3D OSAL where the CPU reads or writes GPU-visible memory during a
 terrain frame, this note gives the calls and bytes a frame, turns the bytes

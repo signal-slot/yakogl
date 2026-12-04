@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # NanoPC-T6: the GPU hand-over from U-Boot (decisions, 2026-11-11)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3a92d3b0`, `ece349ad`, `fc874938`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: design note. The clock, power and QoS decisions (sections 1, 2 and 7)
 are merged code with host tests. The U-Boot and eMMC facts (section 4) were
 measured read-only under Armbian and, on 2026-11-12, at the U-Boot prompt with

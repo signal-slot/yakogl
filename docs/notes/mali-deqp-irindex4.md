@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the `Defect(IrIndex)` shapes U1 and U2 and their `deqp_irindex4` references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `05ca62d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #402 item `ref-irindex4`. The tip is **`c28470db`** and
 every line number below is that commit's. The item adds no compiler change. It
 adds the references `tools/mali/testdata/deqp_irindex4_*` and

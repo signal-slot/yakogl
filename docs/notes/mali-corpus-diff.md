@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the corpus differential, our words against Mesa's per program, and its first table at `92b2601d5`
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Issue #11252, the first item of #11251
 (`mali-compiler-road-to-es2.md` section 4.4 item 1). The tool is
 `tools/mali/corpus_diff.py`; its header is the manual. This note says what

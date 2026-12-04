@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the Pi 4 `fbo.render.*` and `fbo.color.*` rows, by cause
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`, `c9835145`, `93bca01`, `46f93767`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Research, with one fix since (section 7.1, cause F2: an R8, RG8 or RG16F
 texture is drawn and cleared with its own channels only). HOST-ONLY: nothing
 in this note after section 7's board facts was measured on a board.

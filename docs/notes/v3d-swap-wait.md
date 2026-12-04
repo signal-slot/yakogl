@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: why a frame with more than one job waits at the swap, and how Mesa avoids it
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a7d3aea4`, `dcbfb30b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study for the Pi 4 item "v3d-swap-wait-study". Read at main `a7d3aea4`
 (line numbers are that tree's). Read-only: no code is changed and nothing
 here is measured on a board. The Mesa side is from knowledge of

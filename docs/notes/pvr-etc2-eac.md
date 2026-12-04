@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ETC2/EAC on the PowerVR: the 320 AM62P NS-ETC cases, 280 pass, 40 sRGB8_ALPHA8 fail (Mesa sets alpha_msb)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design note, plan #400 item design-etc2 (roadmap stage 4). It covers the 320
 dEQP-GLES3 cases that `tools/cts/am62p-notpass-causes.py` sorted into cause
 `NS-ETC` (NotSupported) on the AM62P's PowerVR BXS-4-64 at build `ad2b5ed`. It

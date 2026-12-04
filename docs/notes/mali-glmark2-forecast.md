@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the expected glmark2-es2 refusals, by scene
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Forecast of the glmark2-es2 run of the `gpu-mali` back end on the
 NanoPC-T6 (issues #20, #7, #33), made on the host from the compiler's
 verdicts, current at plan #367 lower-train-5 (`b8ce3f0a4`, 2026-12-01) plus
@@ -243,7 +245,7 @@ same list; only frame times and memory differ.
    board's `app.overlay` into `EXTRA_DTC_OVERLAY_FILE`, and stops with
    `FATAL_ERROR` if the sample has no `verdin_imx95.conf`. Without the
    include the image has no Mali board layer and no overlay.
-2. **`driver/samples/zephyr/glmark2/verdin_imx95.conf`** (new, beside the
+2. **`driver/samples/zephyr/glmark2/verdin_imx95.conf` (not in the tree: removed or never committed)** (new, beside the
    `CMakeLists.txt`, modelled on `driver/samples/zephyr/deqp/verdin_imx95.conf`).
    It is not a `boards/verdin_imx95*.conf`: Zephyr merges that before
    `app.conf`, which would win over it (`common/verdin_imx95.cmake`). It

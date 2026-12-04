@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The PowerVR render pool
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5398fb14`, `22c527cb`, `0db1c28f`, `a0f234a0`, `228b2d4e`, `9618a370`, `779f4eee`, `d693a1f5`, `f5da97d0`, `7a50f555`, `3f1d2dab`, `8ad48683`, `01e9a5e1`, `c7fcade8`, `60d2e073`, `dcaafa41`, `6ee6f0b3`, `e3eb14cb`, `7886cf07`, `70de7796`, `475d8bed`, `96405f03`, `4c55b0cd`, `21251d51`, `da84b8f3`, `0efa0642`, `76e7d58d`, `5d4061c2`, `ed1b5754`, `91bde95d`, `b0c21799`, `e55ac0ab`, `2515408a`, `4c25118c`, `be707e64`, `ebb5a080`, `a71c9b8b`, `3e40f66f`, `ea9fb532`, `d93acfad`, `8092f756`, `8b53557f`, `c108abcb`, `92305d73`, `1d7cc188`, `df02c7d1`, `157b76e3`, `344e2493`, `ba9183cc`, `69dad921`, `b06e00b0`, `daeef13c`, `97ddb7ac`, `9a7d992d`, `d2da87fc`, `4c6334a5`, `1f9ff20e`, `0a9e68ea`, `c18f9bfd`, `678661c1`, `1b50e97a`, `e3e2e39d`, `70b79a74`, `d320c8a5`, `2613f5c9`, `16fbdb40`, `ae18b42d`, `615b0839`, `552b474e`, `57547c34`, `b05b8008`, `67f54d8a`, `5609117d`, `3689e47f`, `09f06230`, `15701a95`, `04cca45d`, `c023c8f9`, `55fb6660`, `70b86b80`, `52be99c3`, `6004d8b3`, `a842cffd`, `eb965d8a`, `cbbc5616`, `147d27f8`, `3246c6fe`, `050b5be3`, `4e90d1c4`, `73686a91`, `0fb9fbee`, `8dad3d71`, `0ea4c598`, `c20524c5`, `cb8a30c9`, `b11d0eec`, `60f885c5`, `95a03be9`, `892cf5fe`, `c3b3b742`, `2b4b3dc6`, `a6cd74e9`, `050efebf`, `e64aeeef`, `c805d874`, `5cacabc6`, `a70aafc2`, `27c75b70`, `28b5b3d8`, `2534fd2c`, `a21eeb88`, `22d50a4c`, `20e430f7`, `01caef79`, `e58330b8`, `e893a03a`, `be42a690`, `1d63dec4`, `520a6c0f`, `82c9612a`, `6242497b`, `8c6c4a67`, `c4c31346`, `bcde4b51`, `0759bafc`, `2beb8b56`, `8e7257f8`, `a9427b05`, `5cd3d961`, `5af1f031`, `9921f676`, `a651ffa1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. Runs and designs of 2026-10-03 to 10-05 on the AM62P. The pool's policy as it is now (free lists in gpu::pvr::pool, the top region, reclaim, frame sets) is driver/docs/pvr-render.md. The files its opening cites, driver/src/pvr_render_pool.h and tools/pvr/render_pool_check.c, are gone; the pool is driver/rust/src/gpu/pvr/pool.rs.
 
 Account of the render pool on the AM62P at 5398fb14. It was written for the
@@ -50,7 +52,7 @@ have not been measured are labelled as hypotheses.
    (`zephyr.c:398`, `:415`). Then `pvr_render_free` returns the block.
    The board run printed no "a free refused" line, so the queue never
    overflowed.
-3. **The pool keeps a free list per heap** (`driver/src/pvr_render_pool.h`):
+3. **The pool keeps a free list per heap** (`driver/src/pvr_render_pool.h` (not in the tree: removed or never committed)):
    best-fit allocation (`:282-294`) and merging with both neighbours on free
    (`:337`, `:429`). Two blocks merge only when they are adjacent in **both**
    VA and CPU space. Giving a block back to the bump (`bo_rollback`,
@@ -91,7 +93,7 @@ hypothesis until a board run measures it.
    HWRT MList) therefore splits the GENERAL free space for good, even after
    both sides are freed. A request larger than every split piece (4.6 MiB,
    7.5 MiB) goes to the bump. The host check of the pool models
-   `cpu = heap_mem[heap] + hb` (`tools/pvr/render_pool_check.c:92`), so it
+   `cpu = heap_mem[heap] + hb` (`tools/pvr/render_pool_check.c:92` (not in the tree: removed or never committed)), so it
    cannot see this either. Its
    reproduction comes with the pool's port to Rust, which runs on the
    driver's own shared cursor.

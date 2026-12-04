@@ -3,6 +3,8 @@
 
 # X2 board session: terrain, shadow and refract (plan #328, 2026-11-10)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `9698dd11`, `9301a7d3`, `0a20645a`, `fe72e2a9`, `f1eb2730`, `1ced3f69`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Development measurements on the Armadillo-X2 (kexec-dev, never a row of
 `tools/cts/RESULTS.md`). Tool: `tools/cts/x2-glmark2-scenes.sh`, images
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker

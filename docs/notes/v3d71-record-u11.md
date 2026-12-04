@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1.10: the draw-index shader record and FEP depth writes (U11, host part)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e4499`, `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Answers the host-readable part of `docs/notes/pre-study-rpi5.md` U11 (row at
 line 580): (1) how the 7.1.10 record `GL Shader State Record Draw Index` fits
 our fixed three programs (coordinate, vertex, fragment) per GL program;

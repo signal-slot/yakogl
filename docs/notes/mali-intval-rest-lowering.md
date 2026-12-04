@@ -454,7 +454,7 @@ not for size. If `fclane-lower` C lands before step 3, step 3's net becomes its
 nominal at once. Each step is one session: one `Fs` arm set, one layout
 change, 2-5 references, one new test file.
 
-**Per-step contract.** Tests: `tests/mali_deqp_intrest.rs` (new; the
+**Per-step contract.** Tests: `tests/mali_deqp_intrest.rs` (not in the tree: removed or never committed) (new; the
 `mali_deqp_*` name the CI step runs, the `deqp_intrest_` prefix keeps the
 references apart from `deqp_intval_*`), `LOWERED` / `REFUSED` pinned as the
 other `mali_deqp_*` tests, header:

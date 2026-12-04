@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex-shader uniform-array refusal at 8ff01055, its shapes and Mesa 26.2.1 references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `2a662a66`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #402, item `ref-vsuniarr`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_vsuniarr_*`, and
 `tests/mali_deqp_vsuniarr.rs` pins them. Measured HOST-ONLY at the integration

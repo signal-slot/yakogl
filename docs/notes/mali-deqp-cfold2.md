@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the `ConstantFold` refusals left at the tip, their shapes and Mesa 26.2.1 references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `3fd9999a`, `3f333333`, `3f99999a`, `3f555555`, `3d4ccccd`, `3f8db716`, `3f8db70d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #387, item `cfold-ref`; issues #20, #7). Nothing
 under `src/` changed. The references are `tools/mali/testdata/deqp_cfold2_*`,
 pinned by `tests/mali_deqp_cfold2.rs`. Measured at the integration tip

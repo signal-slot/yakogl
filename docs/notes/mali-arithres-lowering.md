@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the `Arithmetic` residue after trains 2, 3a and 3b: owners, Mesa references and the five unowned forms (plan #387, item arithres-refs)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design and references, no compiler change.** The Verdin iMX95 (G310)
 rerun gave the text `MaliError::Arithmetic` ("arithmetic other than +, -, * and
 a dot or matrix product ...") 886 fragment and 623 vertex refusal lines. This

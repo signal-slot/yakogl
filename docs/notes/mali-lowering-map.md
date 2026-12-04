@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Valhall general lowering: Mesa pass map (S2-S6) and the femtovg per-program needs
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `db5701fb1`, `b75d518c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-20, tip `db5701fb1`. Plan #152 item `notes-lowering`, for issue
 #31 (`gh` was not readable from the worker; the scope is
 `driver/docs/nanopc-t6-mali.md`, "The general lowering (approved 2026-10-19)").

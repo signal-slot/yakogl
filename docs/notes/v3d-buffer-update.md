@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D host: glmark2's buffer scenes cost what the other back ends cost, attributed
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e951696810`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `4b057224`, `41e95169`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `gl-buffer-update.md` ("Per-call breakdown", fix 6) listed the V3D build's
 buffer-update calls at 0.29 to 0.78 ms a frame against 0.05 to 0.13 ms on the
 PowerVR and the GC7000, and suspected the host OSAL's allocator (bitmap search,

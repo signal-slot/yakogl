@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glmark2's buffer scenes: where the CPU time of a buffer update goes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `b9130d64d878`, `8f0643c20f69`, `4b057224`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `cb382015`, `41e95169`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 glmark2-es2's three `buffer` scenes (`update-fraction=0.5`,
 `update-dispersion=0.9`, `columns=200`, `update-method` subdata or map,
 `interleave` false or true) cost 0.28 to 0.33 ms a frame of host CPU on the

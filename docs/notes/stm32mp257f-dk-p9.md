@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK P9: the gl_test and dEQP-GLES2 procedure, and the Q11 line-width decision
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `93bca01861b0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Roadmap item P9 (`docs/notes/pre-study-stm32mp257f-dk.md:979`): the DK's
 `gl_test` regression set, then its dEQP-GLES2 sweep diffed against the
 i.MX8MP's failures, and the line-width decision Q11 (`:890`). The DK's first
@@ -945,7 +947,7 @@ source study and not confirmed on the board.
    1's fault in the fragment-ops shader.
 4. **Title:** `DK: MP2_RAMLOG ring does not come back after a one-shot run`
    **Body:** Not a Vivante defect. The RAM ring is lost because the warm reset
-   loses DDR (`driver/samples/zephyr/ramlog/README.md`; c465a879), so blind
+   loses DDR (`driver/samples/zephyr/ramlog/README.md` (not in the tree: removed or never committed); c465a879), so blind
    runs must be judged on the serial console. Open: whether a retained region
    exists on this board.
 

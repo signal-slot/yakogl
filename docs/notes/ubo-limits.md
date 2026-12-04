@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 uniform-block size and combined uniform components, per GPU
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-16, tip `cb2f0ffb`. Written 2026-11-13 as plan #359 item
 `ubo-design-note` (from the read-only study `design-ubo-limits`); brought to
 the tree's state by plan #375 item `ubo-note-update`: **the V3D raise is

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: deferring the R32F storage of a sampled depth texture
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `459a570e`, `3b3f7ad8`, `552ac8e4`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, pin, and (section "Done") the change. `docs/notes/v3d-sampled-copies.md` ("Ranked
 fix proposals", 2) found that a depth texture whose depth is only ever
 sampled from its D24S8 buffer still allocates a full R32F backing store that

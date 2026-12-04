@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # textureGather on a two-plane RGBA32 unit (GC7000UL): design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d471344f`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: design only, nothing built, nothing measured on a board. Read with
 `gc-128bit-texture-sampling.md` ("The shader join", "What is left" 1) and
 `gc-128bit-swizzle.md` (sections 5.2 and 7 item 3). Citations are to Mesa

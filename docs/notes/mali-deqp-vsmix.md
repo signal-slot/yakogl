@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the dEQP-GLES2 vertex-shader loops that unrolling unmasks
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `05ca62dc`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-vsmix3` (issue #20, ROADMAP stage 5). This item adds
 references only and changes no compiler code. Plan #402 `unmask-forecast`
 said that the loop lowering (`lower-vsloop`) would raise two refusals. One

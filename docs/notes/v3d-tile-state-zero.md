@@ -250,13 +250,13 @@ So a host test can pin the OSAL's decision and the sizes, but not the
 binner's behaviour. That stays the board's poison run. The shape, after
 `tools/osal/pending_frees_check.c` and `tools/v3d/osal_frees_check.c`:
 
-1. Move the decision into a header, `src/osal/v3d_tile_state.h`, the way
+1. Move the decision into a header, `src/osal/v3d_tile_state.h` (not in the tree: removed or never committed), the way
    `v3d_frees.h` is shared (`zephyr_v3d.c:82`). It would be one function
    `v3d_tile_state_prepare(uint8_t *ts, uint32_t bytes, int mode)` with
    mode zero (as now), skip, or poison (`0xA5`). `start_job` calls it
    (`zephyr_v3d.c:1431`), and a build-time `CONFIG_`/`-D` knob picks the
    mode. Zero is the default until the board poison run passes.
-2. `tools/osal/v3d_tile_state_check.c` (`tools/osal/*`, the `osal` scope of
+2. `tools/osal/v3d_tile_state_check.c` (not in the tree: removed or never committed) (`tools/osal/*`, the `osal` scope of
    `tools/check.sh:252`) pins:
    - zero mode writes exactly `bytes` zeros and not a byte past them (a
      guard canary after the area);

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The cost of glmark2's cheap GL state calls: the profile shim or the library?
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e951696810`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `tools/hostharness/glmark2/FINDINGS-gc-allscenes.md` shows
 `desktop:windows=4:effect=shadow` spending 0.60 ms a frame of GL time over
 about 360 calls on the vivante host build: `glUseProgram` 0.077 ms (52

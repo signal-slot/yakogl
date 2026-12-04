@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the debug switches and the test knobs (design clean-up 3)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a60104c2`, `f9f4896f`, `27ebd89a`, `cece5c23`, `a53c0122`, `f963dee5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The PowerVR backend has no debug or experiment switch in product code since
 design clean-up 3 (2026-10-26), the PowerVR's turn after the GC7000's
 clean-ups 1 and 2 (`src/vivante/VIVANTE_NOTES.md`, "The debug switches and

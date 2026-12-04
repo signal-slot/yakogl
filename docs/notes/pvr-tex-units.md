@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 120 `dEQP-GLES3.functional.texture.units` fails (T-UNITS)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item `cause-units`. Investigation only: no file under `src/`,
 `tests/` or `tools/` changes. Everything here is **HOST-ONLY**: no board
 was touched, and the host library renders nothing (the Linux OSAL keeps the

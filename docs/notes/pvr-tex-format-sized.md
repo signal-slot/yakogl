@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The 158 AM62P `texture.format` fails (T-FORMAT): groups, causes, fixes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Cause row T-FORMAT of `tools/cts/am62p-notpass-causes.py` takes every `Fail`
 line of `docs/es3/am62p-gles3-notpass.tsv` under `texture.format.` (`python3
 -I tools/cts/am62p-notpass-causes.py --list docs/es3/am62p-gles3-notpass.tsv`).

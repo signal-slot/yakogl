@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR integer cube, 2D-array and 3D samplers (AM62P K1, K1b)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Causes K1 and K1b of `docs/es3/am62p-gles3-notpass.tsv` (texture-failure-map.md
 section 2.2.1): 204 dEQP-GLES3 `texture.specification` cases that failed
 with "Compile failed at sglrGLContext.cpp:863" because the PowerVR online
@@ -204,7 +206,7 @@ the host test below extended to the failing shape.
 
 ## 5. Host test to add
 
-**`tests/pvr_int_layered.rs`** (features
+**`tests/pvr_int_layered.rs` (not in the tree: removed or never committed)** (features
 `host-test,gpu-powervr,shaderc-online`, the `pvr_int_cube.rs` pattern):
 integer 2D-array and 3D textures in dEQP's K1 shapes, for R8UI, R32UI,
 RG16I, RGBA8I, RGBA16UI, RGBA32I and RGB10_A2UI.

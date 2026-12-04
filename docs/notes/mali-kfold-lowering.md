@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the open constant-fold steps K2, K4's rest, K5 and fix C, measured, with Mesa 26.2.1 references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `bc996e30`, `3d981627`, `be593484`, `bc46c6a5`, `3d5be101`, `bdf0555d`, `3e468bc1`, `beaa5476`, `3f7ffea5`, `3f490fa4`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `kfold-refs`; issue #7). Nothing under
 `src/` changed. Measured at the integration tip **`4d8a0b40`** (2026-11-27).
 The references are `tools/mali/testdata/deqp_kfold_*` (24), pinned by

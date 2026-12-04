@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): dEQP-GLES2 uniform array refusals, study
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5bb4c7e8`, `93bca01`, `01a23cd7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377 item `study-uniarray` (phase 1, study only: no code, no reference);
 section 7 and the settled points of sections 3, 4 and "Open" are the item
 `ref-uniarray`'s references.

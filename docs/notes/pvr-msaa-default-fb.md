@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # A 4x default framebuffer for the AM62P dEQP-GLES3 run (NS-MSAA-DEFAULT-FB)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `e9901869a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, no code. The 16 cases of `dEQP-GLES3.functional.multisample.default_framebuffer.*`
 (`tools/cts/gles3-mustpass.txt:8398-8413`: common_edge_{big_quad,small_quads,
 viewport_quad}, constancy_{alpha_to_coverage,both,both_inverted,
@@ -27,7 +29,7 @@ its blobs; the lines are read, not copied. Nothing here was run on a board.
 This note replaces an earlier, shorter version of the same design
 (`dfd2b04d6`); the design and its outcome are the same, the dEQP lines and
 the PowerVR path are now cited, and the host test has one name,
-`tests/pvr_msaa_default_fb.rs`.
+`tests/pvr_msaa_default_fb.rs` (not in the tree: removed or never committed).
 
 ## 1. The cause
 
@@ -234,7 +236,7 @@ combined into the not-pass TSV in place of the 16 NotSupported lines of row
 
 ## 6. The host test to add
 
-**`tests/pvr_msaa_default_fb.rs`**, features
+**`tests/pvr_msaa_default_fb.rs` (not in the tree: removed or never committed)**, features
 `host-test,gpu-powervr,shaderc-online` with and without `msaa-fbo` (both
 runs in the header, `not(feature = "report-es2")`). The rig is
 `tests/es3_msaa_pvr.rs`'s `msaa-fbo` arm (the REAL `yakogl_backend_pvr` on

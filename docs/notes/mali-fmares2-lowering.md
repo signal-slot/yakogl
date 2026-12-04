@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the 67 `FusedMultiplyAdd` cases no step covers, measured, with Mesa 26.2.1 references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `fmares2-refs`; issue #7). Nothing under
 `src/` changed. Measured at the integration tip
 **`ccc1dc05fe8fc083c23f1fdcd43a1236f9a991c7`** (2026-12-02). The new

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the `FusedMultiplyAdd` residue at the integration tip, measured, with Mesa 26.2.1 references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `6579a1d0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `fmares-refs`; issue #7). Nothing under
 `src/` changed. Measured at the integration tip **`349f989f5392bea65c20e7663289e86481e521e0`**
 (2026-11-28). The new references are `tools/mali/testdata/deqp_fmares_*`

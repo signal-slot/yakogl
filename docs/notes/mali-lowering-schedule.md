@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): one schedule of every lowering step, with case forecasts (plan #387, items lower-schedule, schedule-refresh)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `224cc3f7`, `224cc3f77f4a`, `e24a0d1d`, `cbb6b45b`, `81b3ce19`, `ae2fe717c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: planning note, no code.** Plan #387 has many lowering items that all edit
 `src/shaderc/online/mali/**` and so run one at a time. This note puts the steps of every
 merged lowering design into one table (section 2), proposes one serial order (section 3), and

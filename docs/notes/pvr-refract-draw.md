@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR host: where glmark2 refract's (and shadow's) glDrawArrays time goes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e95169`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-11-27): fixes 1 and 2 are on main.** The measurement below
 (`41e95169`) was made before fix 1. Fix 1 landed in main `21099fcd`; fix 2
 (the row resolve) in `f67df7b4` and `006e44a3`, measured in "Measured after

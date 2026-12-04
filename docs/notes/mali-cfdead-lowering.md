@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): cf-dead and the reordered `gl_FragColor` lanes: design and Mesa references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY design** (plan #387, item `cfdead-refs`; issues #7, #20). This
 note covers the two steps that train 2 (`arith-lower-2`) left open with no
 description: **cf-dead** and **the reordered lanes**

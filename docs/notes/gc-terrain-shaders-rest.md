@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: terrain's other shaders, our instruction count against Mesa etnaviv's
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item terrain-shaders-rest (issues #1204, #1106; ROADMAP.md
 stage 2, "Slow scenes"). Host only: nothing ran on a board and no code
 changed. Code is cited at `723a75c8`; glmark2 at the pinned `22c527cb`;

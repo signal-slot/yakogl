@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall v10): lowering the vertex-loop refusal, shape by shape
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `cbb6b45b`, `93bca01861b0`, `c47e81bd`, `cbb6b45`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #387 item `vsloop-refs` (issue #7, ROADMAP stage 5).
 This is a design with references. Nothing under `src/` changed. The refusal
 is `MaliError::LoopVertex`, "Valhall: a loop in a vertex shader is not

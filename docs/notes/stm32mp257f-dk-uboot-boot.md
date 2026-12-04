@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: boot Zephyr from ST's U-Boot (design, 2026-11-13)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `2aa6e59e`, `814f707a`, `f80048b0`, `f80747f0`, `2a5b1d12`, `af17c0c8aa2a`, `979256b1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: **design, written on the host from ST's source. Nothing here has run on
 the board.** The facts that only the board can give were read
 read-only on 2026-11-16 (each cited "board read 2026-11-16, <command>"); what

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the highp fragment shapes, step 4a's pair trees, `mat4_pair_unread` and `load_mat3`: design and Mesa references (plan #387, item highpfs-refs)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Train 2 (`arith-lower-2`) left four groups of steps undone, and their
 prototype diffs are lost. Only the notes describe them:
 

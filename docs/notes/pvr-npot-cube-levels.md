@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The src/gl change that keeps every level of a NPOT PowerVR cube texture
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `2d215408`, `a28d10dc`, `5a2aadb1`, `127c4782`, `4ad5bf934fe6`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item k3-cube-design. This note names the change behind cause K3 of
 `docs/es3/texture-failure-map.md` section 2.2.1: 56 AM62P
 `texture.specification` fails, which are NPOT cube maps that keep only level 0

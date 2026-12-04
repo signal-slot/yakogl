@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D refusals by name, against the Pi 4 dEQP-GLES3 not-pass rows
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Every string the V3D back end (`src/v3d`) can refuse a draw with, where it
 is, the ES 3.0 feature behind it, who works on it, and the dEQP-GLES3 rows
 of `docs/es3/pi4-gles3-fails.tsv` it most likely costs. Read at `a8e79b52`

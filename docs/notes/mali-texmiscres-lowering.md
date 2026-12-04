@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): TexVertex, TexKind and FragCoordMediump residue at `f7b9a2229`: steps and Mesa references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `e8327e42`, `81b3ce19`, `ae2fe717c`, `d5c762215`, `9ce264f3b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #387 item `texmiscres-refs` (issue #7, ROADMAP stage 5;
 issue #32 for the texture look-up kinds). No change under `src/`. The item
 measures the three texts again at the integration tip, puts every

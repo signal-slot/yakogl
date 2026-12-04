@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): a uniform read at a run-time index, Mesa's design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c9a8dd77`, `da18ff68`, `b75d518c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Issue #32, plan #152 item `notes-uniform-index`, for the follow-up item
 `uniform-index-122`: the fragment shader of gl_test case 122 (`uniidxi`) reads
 `fcols[fidx + int(t.w * 0.0)]` after its texture look-up

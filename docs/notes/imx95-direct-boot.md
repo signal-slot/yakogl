@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Direct boot on the Verdin iMX95: our image in place of U-Boot proper
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `81fca643`, `b7c747d8`, `7e374c5f`, `b0b9f0fd`, `44fb1b89`, `3aa8a77a`, `450ef665`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Goal: the Verdin iMX95 on the Mallow powers on into our Zephyr image from
 the eMMC, with no U-Boot proper and no Linux, and a lab board can always be
 brought back to Toradex's boot. This is item H5 and board step B7 of

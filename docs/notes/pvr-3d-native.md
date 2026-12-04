@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: 3D textures as the TPU's own type (`pvr_native_3d`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3b634e98`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Roadmap stage 4 (ES 3.0, host first), plans #147 and #748. Code:
 `src/gl/native_vol.rs`, the `Sample`/`SampleZ { vol }` arms in
 `src/shaderc/online/powervr/select.rs`, `src/pvr/backend.rs` (the

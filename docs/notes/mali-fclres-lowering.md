@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the `gl_FragColor` lane refusal residue after fclane-lower-1: shapes, Mesa references, lowering steps
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `3dc53dc5`, `3bad3d71`, `3c003a67`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY design.** Plan #387 item `fclres-refs` (issue #7, ROADMAP stage 5).
 No change under `src/` is part of it. It continues
 [`mali-fclane-lowering.md`](mali-fclane-lowering.md) (mechanisms A to E, the

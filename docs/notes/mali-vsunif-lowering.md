@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2: what is left behind the vertex "uniform type" refusal (vsunif-lowering)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `224cc3f7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387 item `vsuniftype-design`. It designs the lowering for the cases the
 Verdin iMX95 (Mali-G310) whole-tree dEQP-GLES2 run refused with the vertex
 shader's

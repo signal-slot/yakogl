@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glmark2 terrain: which record line confirms each ranked fix, Pi 4 and AM62P
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `6a7021ec`, `e4819b69`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item terrain-board-readout, for the board sessions
 (`pi4-board-before`, `pi4-board-after`, `am62p-board-before`,
 `am62p-board-after`, `pvr-mip-tail-e1-board`). Read at main `d254d172`

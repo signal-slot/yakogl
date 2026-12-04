@@ -3,6 +3,8 @@
 
 # dEQP-GLES2 fragment varying-load references, set 2 (`deqp_varyload2_*`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `d819732ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-varyload2` (stage 5, issue #20, NanoPC-T6 Mali-G610).
 Test: `tests/mali_deqp_varyload2.rs`. It adds two references and changes no
 code. Everything here is HOST-ONLY: nothing ran on the board.

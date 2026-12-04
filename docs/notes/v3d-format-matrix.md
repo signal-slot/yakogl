@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: what the Pi 4 back end does with each ES 3.0 colour format
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d319c89c`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Research note, item `v3d-format-matrix-note` of plan #330. One table per
 question, one row per ES 3.0 sized colour format, every cell with the
 `file:line` that decides it. Nothing here is measured on a board: it is what
@@ -460,7 +462,7 @@ same samples through `XYZW`.
     near `:516`), `tests/es3_v3d_int_rg_mrt_mask_layers.rs` and
     `tests/es3_mrt_blend_v3d.rs` (the unit test of the job state is in
     `state.rs`, `:1094-1102`); `job_check` part 22 checks the packet. There
-    is no `tests/es3_v3d_int_rg_blend.rs`; the blend cases live in those
+    is no `tests/es3_v3d_int_rg_blend.rs` (not in the tree: removed or never committed); the blend cases live in those
     files. Host only, no picture is compared.
   Still refused or open:
   - A blend factor reading the destination alpha (DST_ALPHA,

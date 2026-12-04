@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GL-core texture classes for R32I/UI, RG32I/UI and the narrow ES 3.0 formats
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The design for three items of plan #186 (GC7000UL ES 3.0 host work):
 
 * **mask-u64**: widen the sampled-class masks (`*_SAMPLED_TEXFMTS`,

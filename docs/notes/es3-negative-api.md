@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 negative_api: the first wrong error of five dEQP-GLES3 cases
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #343, item `an-negapi`, written 2026-11-10 at `dfae7366`. The five cases
 fail with "Got invalid error" on the AM62P (`docs/es3/am62p-gles3-notpass.tsv`)
 and on the Pi 4 (`docs/es3/pi4-gles3-fails.tsv`, image M1). Two GPUs with two

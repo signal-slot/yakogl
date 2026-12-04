@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Direct boot on the Verdin AM62P: Zephyr in place of U-Boot proper
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `af17c0c8`, `568081bd`, `f05edda0`, `4a8437c0`, `3b11de84`, `34eea049`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Goal (2026-10-02): the same power-on -> Zephyr -> cluster form as on the
 i.MX8MP, for the Toradex Verdin AM62P on the Dahlia carrier, which boots
 Torizon from its eMMC today.
@@ -214,7 +216,7 @@ The board files and samples are in this repository. Build from the workspace
 that holds Zephyr (af17c0c8 was used), with the module list given explicitly
 when that workspace also carries another checkout
 (`tools/cts/zephyr-modules.sh`), and with the PowerVR firmware header in
-`driver/src/fw/` (never committed):
+`driver/src/fw/` (gitignored, never committed):
 
 ```sh
 west build -p always -b verdin_am62p/am62p54/a53/direct -d build/am62p/triangle_direct \

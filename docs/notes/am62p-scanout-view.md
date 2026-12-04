@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: a scan-out view for Slint and the cluster?
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `81bffb65`, `432cd2c9`, `ab43a20c5`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #2, item am62p-view. Design only; this note changes no code. Line
 numbers were first taken on the integration tree at `fdff1147`. Every
 file:line below was checked again by hand on `81bffb65` and moved where the
@@ -19,7 +21,7 @@ needs no scan-out view for Slint or the cluster.
 The opposite claim comes from three lines that use "copy path" to mean "not
 a view". On the Pi 4 those two things are the same. On the AM62P they are not:
 
-- `docs/benchmarks.md:88` (at `fdff1147`): "The board layer has no scan-out
+- `docs/benchmarks.md:88` (not in the tree: removed or never committed) (at `fdff1147`): "The board layer has no scan-out
   view, so the view row is the copy path again". The file was deleted in
   `432cd2c9` and is no longer in the tree.
 - `tools/cts/common-tree.txt:9-13` (before this note's follow-up corrected
@@ -58,7 +60,7 @@ cost about 8.6 ms of a 15 ms frame. The AM62P has no such cost to remove.
 | count | the first copy prints "board: board_show copies the WxH window ..."; `board_show_copies()` counts | `driver/zephyr/lib/board/common/board.c:48-61` |
 | APP bit 16 | `board_finish()` writes kind APP with `YK_RECORD_APP_SHOWN_BY_COPY` (0x10000) only when the run stored no result record of its own | `driver/zephyr/lib/board/common/board.c:171-179`, `driver/rust/src/board/record.rs:97-102`, `:306` |
 | Slint | hands `stride` to EGL as is; the check walks rows at `stride` | `examples/slint/src/main.c:172-214`, `:242` |
-| cluster | the knob is on in `prj.conf`; the cluster writes its own APP record with `board_show_copies() != 0` | `driver/samples/zephyr/cluster/prj.conf:18-23`, `cluster/src/main.c:1024`, `cluster/rust/src/board.rs:289-324` |
+| cluster | the knob is on in `prj.conf`; the cluster writes its own APP record with `board_show_copies() != 0` | `driver/samples/zephyr/cluster/prj.conf:18-23` (not in the tree: removed or never committed), `cluster/src/main.c:1024`, `cluster/rust/src/board.rs:289-324` |
 
 Note on bit 16: Slint stores PROBES as its result, so `board_finish()` writes
 no APP record for Slint (`driver/zephyr/lib/board/common/board.c:174`). For Slint, the proof of "no
@@ -138,8 +140,8 @@ is a copy.
 
 | file | change |
 |---|---|
-| `docs/benchmarks.md:88` | replace "The board layer has no scan-out view, so the view row is the copy path again" with: "no copy on this board: board_show() flips the DSS plane to the window (yakogl_board.h:114-118); SO and SV are the same image" |
-| `docs/benchmarks.md:90` (and the gaps list) | keep the Pi 4 numbers; add nothing for the AM62P |
+| `docs/benchmarks.md:88` (not in the tree: removed or never committed) | replace "The board layer has no scan-out view, so the view row is the copy path again" with: "no copy on this board: board_show() flips the DSS plane to the window (yakogl_board.h:114-118); SO and SV are the same image" |
+| `docs/benchmarks.md:90` (not in the tree: removed or never committed) (and the gaps list) | keep the Pi 4 numbers; add nothing for the AM62P |
 | `tools/cts/common-tree.txt:9-13` | "slint: the window copied to the screen" -> "shown by a copy where the board copies (Pi 4, i.MX8MP); scanned in place on the AM62P"; "there the row is the copy path again" -> "there the row is the same copy-free image as SO" |
 | `driver/zephyr/lib/board/Kconfig:101-116` (help) | add: "AM62P: no effect; its window is already scanned in place" |
 | `tools/cts/STATUS.md:110` | "クラスタのブランチとビューの板レイヤーの統合" is done: the cluster is on the view (`cluster/prj.conf:23`) and in the common set (`common-tree.txt:31-32`) |
@@ -157,9 +159,9 @@ fits there.
 - Done: `tools/cts/STATUS.md`. The 残り list of line 110 is now in the dated
   diary `ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:106`, which is left as
   history. Instead STATUS.md has a 済み bullet: the cluster uses the view
-  (`driver/samples/zephyr/cluster/prj.conf:23`) and is the CL row of the
+  (`driver/samples/zephyr/cluster/prj.conf:23` (not in the tree: removed or never committed)) and is the CL row of the
   common set (`tools/cts/common-tree.txt:31-32`).
-- Dropped: the two `docs/benchmarks.md` rows. `432cd2c9` deleted that file
+- Dropped: the two `docs/benchmarks.md` (not in the tree: removed or never committed) rows. `432cd2c9` deleted that file
   (plan #2's inventory, kept in git history), so there is nothing to
   correct. It was not brought back. Its sentence lived on in the build
   recipe, `docs/release/building.md:394` ("the AM62P has no view; there the
@@ -243,7 +245,7 @@ It needs a decision first, because it changes the frame counts.
 
 This needs the board, `ZEPHYR_WS`, `WEST_VENV`, `SLINT_NOSTD_DIR`,
 `NOSTD_PATCH_DIR`, `AGL_SLINT_CLUSTER_DIR`, `NOTO_SANS_DIR`, and
-`driver/src/fw/pvr_fw_blob.h` (`tools/cts/common-images.sh:47-59`), and
+`driver/src/fw/pvr_fw_blob.h` (gitignored, never committed) (`tools/cts/common-images.sh:47-59`), and
 `BOARD_HOST` for `tools/board.sh` (`tools/board.sh:133`). It was
 not run by this item.
 

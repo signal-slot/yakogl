@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the 85 AM62P dEQP-GLES3 `texture.mipmap` fails (T-MIPMAP)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Roadmap stage 4 (ES 3.0), plan #400. This note splits cause T-MIPMAP of
 `docs/es3/am62p-gles3-notpass.tsv` into sub-causes. For each one it says
 whether origin/main fixes it, and gives a fix design with a host test for
@@ -180,7 +182,7 @@ in-place rewrite. No `texture.mipmap` case reaches it (there is no
 2D-array mipmap group), so it is not counted here. It belongs with the same
 change.
 
-**Host test** (new, `tests/pvr_native_cube_frame.rs`, features
+**Host test** (new, `tests/pvr_native_cube_frame.rs` (not in the tree: removed or never committed), features
 `host-test,gpu-powervr,shaderc-online`, with the stand-in back end and the
 PowerVR's kick numbering that `tests/es3_pvr_3d_lod.rs` uses):
 

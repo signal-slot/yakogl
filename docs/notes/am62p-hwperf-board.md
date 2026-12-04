@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: HWPerf per-kick timings of gl_test case 216 (the mip chains), knob on against knob off
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6c5b8a70`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `am62p-hwperf-board` (#1199). This is the board run of the HWPerf arm
 of `am62p-board-runbook.md` ("HWPerf arm"). It ran on the Verdin AM62P
 (`target:am62p`, `target:am62p-console`) on 2026-12-01, from origin/main

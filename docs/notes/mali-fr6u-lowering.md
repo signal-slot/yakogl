@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): FS-FR6's undrawn cases and FS-FR4, Mesa references and ordered steps
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `fr6u-refs`. **HOST-ONLY**: Mesa 26.2.1 references and a design.
 No compiler change, nothing run on a board. Four references
 (`tools/mali/testdata/deqp_fr6u_*`) are pinned by `tests/mali_deqp_fr6u.rs`.

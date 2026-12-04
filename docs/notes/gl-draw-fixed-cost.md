@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The fixed cost of a glDrawElements (glmark2 `ideas:speed=duration`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad1724cc`, `22c527cb0556`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `b9130d64d878`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Where the microseconds of each `glDrawElements` of glmark2
 `ideas:speed=duration` go on the host harness, per step and back end, and
 which fix to build first. Host microseconds, never the boards' (the A53 and

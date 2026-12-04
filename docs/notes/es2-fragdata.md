@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # dEQP-GLES2 `shaders.fragdata.*`: what the cases check, what yakogl does, the board results
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `667e90a8`, `fa4751b`, `4fa00f0a`, `a1189436`, `53fe3973`, `46d0c715`, `ab43a20c5`, `63efed8e`, `c345ab74`, `d56e79e5`, `835cf9cc`, `20a48791`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Item `es2-fragdata-guard` of plan #20, roadmap stage 1. Host reading and host tests only. No file
 under `src/`, `tools/` or `Cargo.toml` is changed by this item. Every claim is marked:
 

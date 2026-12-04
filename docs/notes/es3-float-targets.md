@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 float colour targets: the decision, its options and the rows each moves
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #343, item `an-float2`, written 2026-11-10 at `b385c667` (origin/main
 `52662e6a` adds only a tools/v3d change). Read-only: no dEQP run for this
 note, no code change. Facts from code carry `file:line` of that commit.

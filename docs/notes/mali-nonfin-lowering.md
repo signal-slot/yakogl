@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex non-finite constant refusal of the G310 run, what is left after the train, and Mesa's NaN word
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `224cc3f77f4a`, `93bca018`, `e24a0d1d`, `224cc3f7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `nonfinite-design`; issue #20). Nothing
 under `src/` changed. The references are
 `tools/mali/testdata/deqp_nonfin_*` (seven pairs) and are pinned by

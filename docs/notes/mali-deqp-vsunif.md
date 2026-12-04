@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2: the vertex shader's "uniform other than a float, vec2, vec3, vec4 or mat4" (vsunif)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-vsunif` (issue #20). It takes one compile refusal from
 the whole-tree NanoPC-T6 run at `8ff01055` (`docs/es2-cts-failures.md`
 section M), `MaliError::UniformType`:

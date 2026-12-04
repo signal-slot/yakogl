@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): what is left of the mixed-precision refusal, and how to lower it (HOST-ONLY design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `224cc3f7`, `9ce264f3b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item mixprec2-design. This is a design note. Nothing under
 `src/` changes. It adds ten Mesa 26.2.1 references
 (`tools/mali/testdata/deqp_mixprec2_*`), pinned refused by

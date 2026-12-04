@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: terrain's streams against Mesa etnaviv's, pass by pass and state by state
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item terrain-stream-diff, issue #1204. `gc-slow-terrain.md` counts
 terrain's 52 kicks and prices them. `gc-slow-stream-diff.md` (item
 stream-diff, on main at `31869a4c`) puts shadow's and refract's streams beside

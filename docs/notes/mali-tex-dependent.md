@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): a look-up at a coordinate computed from another's texel (TEX_DEPENDENT)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: gm2_nbshrf_8 and gm2_nbshrf_9 are byte-equal** (plan #367
 lower-train-2, from proto-tex-dependent; issues #32/#33). This is the
 TEX_DEPENDENT family of docs/notes/mali-glmark2-forecast.md. The Mali online

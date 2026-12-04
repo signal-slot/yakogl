@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P terrain: the PowerVR frame-set depth at 4, 6 and 8 (a host study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-23 from the code at `cc702671`. The files cited
 (`src/pvr/backend.rs`, `driver/rust/src/gpu/pvr/render.rs`,
 `zephyr/Kconfig`, `driver/src/pvr_render.c`, `driver/samples/zephyr/glmark2/src/main.cpp`)

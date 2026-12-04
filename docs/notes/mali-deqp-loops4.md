@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali loops: Mesa references for the unreferenced S8 siblings (plan #387 item arith-lower-1)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Step S8 of `docs/notes/mali-loops-lowering.md` (vertex kept loops with float
 counters, `LOOP_CAP`) had Mesa references for only six of the
 `functional.shaders.loops.*_vertex` `basic_*_float` shapes. This item draws the

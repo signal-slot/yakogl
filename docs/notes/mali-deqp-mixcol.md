@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the mixprec and colourpair refusals left at the tip, dEQP-GLES2 shapes and Mesa references (HOST-ONLY)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item mixcol-ref. This note is a study with references. It makes no
 compiler change. Read `docs/notes/mali-deqp-mixprec.md` and
 `docs/notes/mali-deqp-colourpair.md` first: they hold the shapes these

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): fsunires, the mediump fragment uniform (`FsUniform`) residue after train 3c, a lowering design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ae2fe717`, `d5c76221`, `9ce264f3`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `fsunires-refs`. **HOST-ONLY**: a design and Mesa references.
 Sections 0 to 7 are the design as written at `9ff4131a`, when the compiler
 was not changed; section 8 records what plan #387 item `mali-train-fsunires`

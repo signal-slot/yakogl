@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the `Defect(IrIndex)` cases of the Verdin iMX95 run, at the integration tip
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #387 item `irdefect-design` (issue #7, ROADMAP stage 5).
 Host measure at **`6e9e515c`**; the eleven pinned shapes rechecked at the
 integration tip **`bb51b3aa`** (same refusal each, `refusals_pinned`), and

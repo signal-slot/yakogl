@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: a flip that never scans the buffer being drawn
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3adf39e3`, `e9f562d8`, `2483a146`, `2483a1469ae6074b66505a2be4e2a22385b54e3c`, `cd738b1a`, `1d54a4eb`, `1eb9783d`, `bc43ea09`, `6c5b8a70`, `e80f9aea`, `464d5908`, `b4088f60`, `67d472f5`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 2026-10-18. Plan #150 item `am62p-flip-latch-design`, read at main
 `3adf39e3`. The then hand-over ("New: the AM62P DSS flip does not
 wait"; board run now #1211) asks for a choice between a fourth buffer and a `present` that

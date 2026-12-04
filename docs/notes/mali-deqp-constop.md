@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: dEQP-GLES2 constant operations (constop): constant built-in calls, constant colour lanes, -0.0 through a variable, fp16 constants
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `93bca01861b0`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Study, plan #377 item study-constop** (issue #20; nothing under `src/`
 changed). It covers three refusals of `src/shaderc/online/mali/mod.rs` that
 the Mali-G610 tree at `37305608` (docs/es2-cts-failures.md section M, slices

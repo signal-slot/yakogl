@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: the vertex "constant product", a matrix product with a constant `w` (glmark2's largest refusal family)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Design** (plan #336, issue #33); S1 was implemented by 7810e44a, and S2
 with the rest of glmark2's ARITH_CONST shapes by plan #367 (section 5).
 Sections 1-4 are the design as written. This is the vertex twin of

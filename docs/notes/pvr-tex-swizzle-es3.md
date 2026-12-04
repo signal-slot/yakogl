@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 80 dEQP-GLES3 `texture.swizzle` fails (cause T-SWIZZLE)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item `cause-swizzle`. Investigation only: no file under `src/`,
 `tests/` or `tools/` changed, and nothing ran on a board. Checked at
 origin/main `e382b06b35cc` (2026-11-29); the 83-case host run of section 4.1

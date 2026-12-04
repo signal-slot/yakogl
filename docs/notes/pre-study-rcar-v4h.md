@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Renesas R-Car V4H (R8A779G0) on the Sparrow Hawk board
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `65ba8f34ec886ec72b2c07ddc8cf3d815c32869d`, `d0039fd`, `da14d65e4499e66468094be52bff9ea0915a695e`, `af17c0c8aa2a82a0b714a423915ad3610063ee68`, `7ab92b1f0`, `bf593eb0`, `384ce6d8`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-29, main `f157ae15`. Host research only: no board was
 touched, and this board is not a farm resource yet. Board access is a
 separate, later step. Everything below was read from public sources at
@@ -626,7 +628,7 @@ Each item with its check. None needs the board.
 
 | # | Item | Check |
 | --- | --- | --- |
-| H1 | drm-shim BVNC matrix: build Mesa 26.2.1 with `-Dvulkan-drivers=imagination -Dtools=drm-shim` (M: §2.3) and dump the compiler's output for every BVNC in Mesa's device-info headers through `PVR_SHIM_DEVICE_BVNC`; record how packets/USC words differ across 33.15.11.3, 36.52/53/56 | a host command sequence written to `tools/pvr/README.md` and, if kept, one new `tools/check.sh` row; the dumps land under `tools/pvr/` like the Mali method (repo: `docs/notes/mali-*.md`) |
+| H1 | drm-shim BVNC matrix: build Mesa 26.2.1 with `-Dvulkan-drivers=imagination -Dtools=drm-shim` (M: §2.3) and dump the compiler's output for every BVNC in Mesa's device-info headers through `PVR_SHIM_DEVICE_BVNC`; record how packets/USC words differ across 33.15.11.3, 36.52/53/56 | a host command sequence written to `tools/pvr/README.md` (not in the tree: removed or never committed) and, if kept, one new `tools/check.sh` row; the dumps land under `tools/pvr/` like the Mali method (repo: `docs/notes/mali-*.md`) |
 | H2 | read the BSP kernel-module tarball `gfxdrv/GSX_KM_V4H_SparrowHawk.tar.bz2` (2,097,403 B, R:) **after** checking the licence position (U11): list its hwdefs/csbgen XMLs, its device-info, its firmware file names, and how its module finds the GPU without a DT node (U4) | the file list and the answers to U4/U6 recorded as a comment on the board issue; diff against Mesa's `csbgen/rogue` XMLs, byte names only — upstream code is read, not copied |
 | H3 | list the closed user-module tarball's files (names, sizes, hashes only — the 21,966,659 B `opengl/...gsx_binaries_gles` tarball, R:): its `usr/lib/firmware/*` names answer "which firmware image does the vendor stack run" (U3) | file list in the issue; no contents into the tree, never |
 | H4 | a build-not-run gate row: `zephyr_werror_image()` (repo: `tools/check.sh:3244`) building our sample app for `sparrowhawk_rcar_v4h` | the row passes; it is the model of the verdin_am62p rows (:3282-3311) with no board step |

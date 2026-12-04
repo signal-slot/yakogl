@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the frame-side refusals, Mesa's design per case
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `db5701fb`, `7ffffffc7000`, `7ffffffc3000`, `7fffffffc000`, `7ffffffd0000`, `7ffffffc8000`, `7ffffffcb000`, `5638abc5`, `6e52a585`, `25387b85`, `066327c5`, `d65d3105`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The six refusals of issue #33 (the NanoPC-T6's `gpu-mali` backend) and how
 Mesa 26.2.1's panfrost builds each one on v10: the code it runs, the
 descriptor fields and program bytes that differ from what `src/mali` packs

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex constant-product refusal at the tip, and the design of its open step K3
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `cbb6b45b`, `8180095c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `vsconstprod-design`; issue #7). Nothing
 under `src/` changed. Measured at the integration tip **`6e9e515c`**
 (2026-11-28). The new references are `tools/mali/testdata/deqp_vscprod_*`

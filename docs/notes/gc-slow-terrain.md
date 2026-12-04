@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: where glmark2 terrain's 250 ms a frame go (host breakdown)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `dc033dc4`, `45dc44a8`, `445c5653`, `c5f10ea9`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item bd-terrain (issues #1204, #1106; ROADMAP.md stage 2, "Slow
 scenes"). Host only: nothing ran on a board, no code changed. Code is cited
 at `964f50f0`; glmark2 at the pinned `22c527cb` (`$GLMARK2_SRC`).

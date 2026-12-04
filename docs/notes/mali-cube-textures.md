@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): cube-map textures, Mesa's design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `fc2f48f3`, `5c0844cb`, `7fffffffd000`, `7ffffffcb000`, `71c586bc`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Issue #32, plan #152 item `notes-cube`, for the follow-up item
 `tex-cube-113`: gl_test case 113 (`cubemap`) samples a cube map from the
 vertex shader, `v_col = textureCubeLod(u_s, u_dir, u_lod)`
