@@ -11,7 +11,9 @@
 //! differences (T1 -> T1 + TV, MISC -> MISC + PO) are listed below and their
 //! reasons are checked to be stated in the Pi 5 file's own comments.
 //!
-//! Run: `cargo test --test v3d71_pi5_tree`
+//! Run (check.sh's V3D_CONFIG, the V3D 4.2 set `gpu-v3d` (S42); the test uses
+//! no crate feature, but the default set does not build the library):
+//! `cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_pi5_tree`
 
 use std::collections::{BTreeMap, BTreeSet};
 

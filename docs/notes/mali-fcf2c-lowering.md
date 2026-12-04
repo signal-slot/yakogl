@@ -793,6 +793,8 @@ program of which is byte-equal, both variants:
 | `float`, int mask, `mat3`, bool mask (dEQP's `multiple_basic`) | the references `multi_basic_fs`, `deqp_fclane_bcast_compare_float`, `deqp_unitype_fsmulti`; 6 programs (initial and assigned values, a `bvec` of mixed trues) |
 | three `float`s, then six int and bool masks (`multiple_basic_array`) | `deqp_fsunif2_multi_basic_array`; 6 programs |
 | int mask, `mat4` with zeros, int mask | `random_42`; 6 programs |
+| `vec3` with constants, then two int or bool masks | `deqp_vsuniarr2_bvec3_part` only (plan #377 lower-vsuniarr2-rest) |
+| two `mat2` and a `mat3` with zeros, then an int or bool mask | `deqp_vsuniarr2_mat2_struct` only (plan #377 lower-vsuniarr2-rest) |
 
 An int or bool mask is a compare or the logic of compares and words
 (`ivec ==`, `bvec ==` of two or more lanes, `int ==`); one bool uniform's

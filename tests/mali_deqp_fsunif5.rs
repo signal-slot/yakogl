@@ -4,10 +4,20 @@
 //! 26.2.1 on drm-shim, plan #402 item `ref-fsunif5`,
 //! `docs/notes/mali-deqp-fsunif5.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
-//! FsUniform`) that no earlier reference covers at the tip. None is taken by
-//! a lowering yet: every reference is `#[ignore]`d, and `refusals_pinned`
-//! runs now and holds each one's exact refusal text (the fragment shader's),
-//! so a lowering must move its pin.
+//! FsUniform`) that no earlier reference covers at the tip. The matched ones
+//! run in `MATCHED`; each refused one is `#[ignore]`d, and `refusals_pinned`
+//! holds its exact refusal text (the fragment shader's), so a lowering must
+//! move its pin.
+//!
+//! Plan #402 item `lower-fsunif5` takes five N1 references: a bool or bvec
+//! struct member's words are no fp32 words to pair (`mod.rs`
+//! `reads_member_words_apart`), the product's leaves pair in
+//! `mix_product`'s rounds (`nir_fs.rs` `bool_product`; a bool word's `inot`
+//! the second operand, standing right before its `iand`, `word_not_order`),
+//! and with a varying the link keeps (`_both`) the chain is `mix_product`'s
+//! with the 16-bit select of the narrowed lane. `array_in_struct_initial`
+//! (every member `== false`) is Mesa's De Morgan `inot(ior(..))` of all the
+//! words, not built: still `FS_UNIFORM`, now from `word_not_order`.
 //!
 //! HOST-ONLY at 37c92674: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -52,23 +62,33 @@
 mod mali_ref;
 
 /// The references the compiler makes byte-equal. `mat2_div_float` since
-/// plan #377 lower-fsunif-mat (nir_fs.rs `matrix_halves`).
-const MATCHED: &[&str] = &["mat2_div_float"];
+/// plan #377 lower-fsunif-mat (nir_fs.rs `matrix_halves`); the five N1 ones
+/// since plan #402 lower-fsunif5.
+const MATCHED: &[&str] = &[
+    "mat2_div_float",
+    "struct_in_array_fs",
+    "struct_in_array_both",
+    "nested_fs",
+    "nested_both",
+    "array_in_struct_both",
+];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the ` is
 /// not lowered yet` suffix.
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("struct_in_array_fs", FS_UNIFORM),
-    ("struct_in_array_both", FS_UNIFORM),
-    ("nested_fs", FS_UNIFORM),
-    ("nested_both", FS_UNIFORM),
-    ("array_in_struct_both", FS_UNIFORM),
-    ("array_in_struct_initial", FS_UNIFORM),
-    ("mat4_div_float", FS_UNIFORM),
-];
+const REFUSED: &[(&str, &str)] = &[("array_in_struct_initial", FS_UNIFORM), ("mat4_div_float", FS_UNIFORM)];
+
+/// [`mali_ref::assert_matches`] of a reference whose struct members
+/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
+/// members' values (`mali_ref::differences_members`).
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 #[test]
 fn refusals_pinned() {
@@ -95,48 +115,43 @@ fn refusals_pinned() {
 /// N1: `uniform structType u_var[3]` of `{ bool m0; bvec4 m1; }`, every
 /// member compared with a constant; the varying is the vertex shader's 1.0.
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
 fn struct_in_array_fs() {
-    mali_ref::assert_matches("deqp_fsunif5_struct_in_array_fs");
+    assert_matches_members("deqp_fsunif5_struct_in_array_fs");
 }
 
 /// N1: the same struct array, read by both stages; the varying is the
 /// vertex shader's product of its own compares.
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
 fn struct_in_array_both() {
-    mali_ref::assert_matches("deqp_fsunif5_struct_in_array_both");
+    assert_matches_members("deqp_fsunif5_struct_in_array_both");
 }
 
 /// N1: a struct of a bool, a struct (bvec4, bool[2], struct[2] of bool and
 /// bvec4) and a bvec4, every leaf compared with a constant.
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
 fn nested_fs() {
-    mali_ref::assert_matches("deqp_fsunif5_nested_fs");
+    assert_matches_members("deqp_fsunif5_nested_fs");
 }
 
 /// N1: the nested struct, read by both stages.
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
 fn nested_both() {
-    mali_ref::assert_matches("deqp_fsunif5_nested_both");
+    assert_matches_members("deqp_fsunif5_nested_both");
 }
 
 /// N1: `{ bool m0; bvec4 m1; bool m2[3]; bvec4 m3[3]; }`, read by both
 /// stages (its fragment-only twin is `deqp_unif2_fs_struct_uniform`).
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
 fn array_in_struct_both() {
-    mali_ref::assert_matches("deqp_fsunif5_array_in_struct_both");
+    assert_matches_members("deqp_fsunif5_array_in_struct_both");
 }
 
 /// N1: the `initial` form: every member compared with `false`, so Mesa ORs
 /// the words and selects 0.0 or 1.0 once.
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1838)"]
+#[ignore = "refused: FsUniform (De Morgan of every member's word not built, nir_fs.rs word_not_order)"]
 fn array_in_struct_initial() {
-    mali_ref::assert_matches("deqp_fsunif5_array_in_struct_initial");
+    assert_matches_members("deqp_fsunif5_array_in_struct_initial");
 }
 
 /// N2: `mediump mat2 u_in0 / float u_in1`: `FRCP.f16` of the float's half,
