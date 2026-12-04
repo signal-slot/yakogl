@@ -11,9 +11,10 @@
 //! struct shapes (`arr_struct_array`, `fs_struct_uniform`,
 //! `vs_mediump_struct`, `vs_struct_uniform`) were first drawn when `gl_ref.py`
 //! could not set struct members (every uniform 0) and were redrawn with member
-//! values (note, section 4a: only FAU data moved); `arr_struct_array` compiles
-//! and is compared with those values, `vs_struct_uniform` compiles with
-//! other words than Mesa's, the other two are refused.
+//! values (note, section 4a: only FAU data moved); `arr_struct_array` and
+//! `fs_struct_uniform` compile and are compared with those values,
+//! `vs_struct_uniform` compiles with other words than Mesa's,
+//! `vs_mediump_struct` is refused.
 //!
 //! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
 //! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest
@@ -44,7 +45,10 @@ const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 /// `Fs::chain_fold`). `arr_bool_array` and `arr_int_array` since plan #402
 /// lower-fsunif5 (the 32-bit masks' chain times the kept varying paired
 /// as `Fs::mix_product`'s, the narrowed lane's `MUX.v2i16`).
+/// `fs_struct_uniform` since plan #402 lower-fsunif6 (`Fs::bool_product`'s
+/// De Morgan pairs of member words).
 const LOWERED: &[&str] = &[
+    "fs_struct_uniform",
     "arr_bool_array",
     "arr_int_array",
     "arr_mat_array",
@@ -73,13 +77,7 @@ const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
 const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("fs_other", FS_OTHER),
-    /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
-     * at its struct-member guard (mod.rs `reads_member_words_apart`) */
-    ("fs_struct_uniform", FS_OTHER),
-    ("vs_mediump_struct", LANE),
-];
+const REFUSED: &[(&str, &str)] = &[("fs_other", FS_OTHER), ("vs_mediump_struct", LANE)];
 
 #[test]
 fn refusals_pinned() {
@@ -158,6 +156,18 @@ fn arr_struct_array() {
     assert!(d.is_empty(), "deqp_unif2_arr_struct_array: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// `{ bool m0; bvec4 m1; bool m2[3]; bvec4 m3[3]; }` compared member after
+/// member in the fragment shader: the words' masks paired in
+/// `Fs::bool_product`'s rounds, two `inot`s as the `inot` of their `ior`
+/// (plan #402 lower-fsunif6). Compared with gl_ref.py's member values.
+#[test]
+fn fs_struct_uniform() {
+    let r = mali_ref::Reference::load("deqp_unif2_fs_struct_uniform");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "deqp_unif2_fs_struct_uniform: differs from its reference:\n{}", d.join("\n"));
+}
+
 /// `uniform bool u_var[3]`, `result *= compare_bool(u_var[i], true)` of
 /// each element times the varying: the three 32-bit words' compares one
 /// `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
@@ -223,4 +233,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(fs_other, fs_struct_uniform, vs_mediump_struct);
+refused!(fs_other, vs_mediump_struct);

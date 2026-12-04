@@ -17,7 +17,8 @@
 //! and with a varying the link keeps (`_both`) the chain is `mix_product`'s
 //! with the 16-bit select of the narrowed lane. `array_in_struct_initial`
 //! (every member `== false`) is Mesa's De Morgan `inot(ior(..))` of all the
-//! words, not built: still `FS_UNIFORM`, now from `word_not_order`.
+//! words, built since plan #402 lower-fsunif6 (`bool_product` pairs two
+//! `inot`s as the `inot` of their `ior`, the `b2f` of it a swapped select).
 //!
 //! HOST-ONLY at 37c92674: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -63,7 +64,8 @@ mod mali_ref;
 
 /// The references the compiler makes byte-equal. `mat2_div_float` since
 /// plan #377 lower-fsunif-mat (nir_fs.rs `matrix_halves`); the five N1 ones
-/// since plan #402 lower-fsunif5.
+/// since plan #402 lower-fsunif5; `array_in_struct_initial` since plan
+/// #402 lower-fsunif6.
 const MATCHED: &[&str] = &[
     "mat2_div_float",
     "struct_in_array_fs",
@@ -71,6 +73,7 @@ const MATCHED: &[&str] = &[
     "nested_fs",
     "nested_both",
     "array_in_struct_both",
+    "array_in_struct_initial",
 ];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the ` is
@@ -78,7 +81,7 @@ const MATCHED: &[&str] = &[
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("array_in_struct_initial", FS_UNIFORM), ("mat4_div_float", FS_UNIFORM)];
+const REFUSED: &[(&str, &str)] = &[("mat4_div_float", FS_UNIFORM)];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -147,9 +150,8 @@ fn array_in_struct_both() {
 }
 
 /// N1: the `initial` form: every member compared with `false`, so Mesa ORs
-/// the words and selects 0.0 or 1.0 once.
+/// the words and selects 0.0 or 1.0 once (plan #402 lower-fsunif6).
 #[test]
-#[ignore = "refused: FsUniform (De Morgan of every member's word not built, nir_fs.rs word_not_order)"]
 fn array_in_struct_initial() {
     assert_matches_members("deqp_fsunif5_array_in_struct_initial");
 }
