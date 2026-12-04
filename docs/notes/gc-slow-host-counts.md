@@ -752,7 +752,7 @@ carry this section's byte-priced rows (item stale-figures).
 | terrain | tilt_h (no depth) | 800x600 | none | 1 | 1.92 MB |
 | terrain | tilt_v (window, `onscreen`, fused) | 800x600 | 800x600 | 2 | 3.84 MB |
 | terrain | total | | | 11 (9 fills + 2 maps' tile-ins measured at 00a07796; the per-pass rows above are not re-attributed, the 14.5 MB is that older total) | 14.5 MB |
-| shadow | depth pass (depth texture, depth only) | none | 1600x1200 | 1 | 7.68 MB |
+| shadow | depth pass (depth texture with gc_tiled_rt off; no-colour arm on, depth only) | none | 1600x1200 | 1 | 7.68 MB |
 | shadow | canvas clear | 800x600 | 800x600 | 2 | 3.84 MB |
 | shadow | total | | | 3 (3 measured) | 11.5 MB |
 | refract | distance target (textures, fused) | 1600x1200 | 1600x1200 | 2 | 15.36 MB |
@@ -798,9 +798,13 @@ W7 to W9 as wired reach the terrain pass only.
 ### Shadow
 
 - As wired W7 to W9 remove **nothing**: its only non-window clear is the depth
-  texture (7.68 MB, 1 job), neither a W4 shadow nor a PE-private surface.
+  texture (7.68 MB, 1 job; with `gc_tiled_rt` off a `Linear` texture, with it
+  on the no-colour arm's super-tiled surface), neither a W4 shadow nor a
+  PE-private surface.
   Prediction **0 ms**, 0 jobs, 0 bytes.
-- With W12 (the depth texture gets a TS, the CPU resolve reads through it) W9's
+- With W12 (the depth texture, `Linear` with `gc_tiled_rt` off and the
+  no-colour arm's super-tiled surface with it on, gets a TS, the CPU resolve
+  reads through it) W9's
   fill reaches it: 7.68 MB becomes a 30 KB TS fill, **0.96 to 3.84 ms**
   removed. That is the table's "fast clear of depth: shadow 7.5 ms" at the
   quad's 3.9 ns a pixel. Against a shadow frame of 350 to 1000 ms of CPU depth
@@ -1002,7 +1006,8 @@ against `gc_tiled_rt` on, not off.
 
 Which textures it reaches in the harness: terrain's `height_map` and
 `normal_map` (single level, 256x256). Not terrain, bloom_h, bloom_v and
-tilt_h (mipmapped: W11b), not shadow's depth texture and not refract's depth
+tilt_h (mipmapped: W11b), not shadow's depth texture (with `gc_tiled_rt` on, the no-colour arm's
+surface) and not refract's depth
 and mipmapped colour (W12, W11b).
 
 | a frame, predicted, against `gc_tiled_rt` on | terrain | shadow | refract |
