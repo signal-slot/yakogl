@@ -716,6 +716,88 @@ NB_RECORDS="records/$BOARD/netboot"
 # shellcheck source=tools/board-session-lib.sh
 . "$HERE/board-session-lib.sh"
 
+# ---- x2: every blocking command is bounded and every step logged ------------------
+# A board session once hung for hours at an unknown step. On x2 each ssh, scp,
+# console probe, the jump and the wait for ssh from a new boot run under
+# `timeout` (TERM at the limit, KILL 10 s later), and each writes
+#   <UTC ISO time> board.sh step=<name> start|ok|fail rc=<n>
+# to stderr and to $BOARD_STEP_LOG when set. A limit that runs out (rc 124, or
+# 137 after the KILL) says "step=<name> timed out" on stderr; the caller then
+# refuses with its own message and a non-zero exit (die, or the record's
+# not_back). Limits (whole seconds, > 0), overridable from the environment:
+#   X2_SSH_TIMEOUT 60       one command on the board (b)
+#   X2_SCP_TIMEOUT 300      one copy to the board (below, with x2_stage_tools)
+#   X2_KEXEC_TIMEOUT 120    the jump (kexec_x2)
+#   X2_CONSOLE_TIMEOUT 30   one probe of the console bridge
+#   X2_PROBE_TIMEOUT 10     one ssh/boot_id probe while waiting for the board
+#   X2_WAIT_BACK_MAX 1500   the wait for ssh from a new boot, in seconds ...
+#   X2_WAIT_BACK_TRIES 1000 ... and in tries (whichever ends first)
+#   X2_ACT_TIMEOUT 120      another host command with an effect (act)
+# ssh on these paths also has ServerAliveInterval=15 and ServerAliveCountMax=4
+# (X2_SSH_ALIVE; SSH_OPTS has ConnectTimeout=10). The jump and scp keep their
+# own, tighter keepalives (SSH_OPTS has none, so theirs are the first given).
+if [ "$BOARD" = x2 ]; then
+    for v in X2_SSH_TIMEOUT X2_KEXEC_TIMEOUT X2_CONSOLE_TIMEOUT X2_PROBE_TIMEOUT X2_WAIT_BACK_MAX X2_WAIT_BACK_TRIES X2_ACT_TIMEOUT; do
+        case ${!v-1} in '' | *[!0-9]* | 0) echo "board.sh: $v='${!v}': whole seconds (tries), not 0" >&2; exit 2 ;; esac
+    done
+    X2_SSH_ALIVE=(-o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+    # x2_step_log STEP start|ok|fail RC: one step line, stderr and BOARD_STEP_LOG
+    x2_step_log() {
+        local l
+        l="$(date -u +%Y-%m-%dT%H:%M:%SZ) board.sh step=$1 $2 rc=$3"
+        echo "$l" >&2
+        [ -z "${BOARD_STEP_LOG:-}" ] || echo "$l" >> "$BOARD_STEP_LOG" 2>/dev/null || true
+    }
+    # x2_timed STEP SECONDS CMD...: CMD under timeout, logged; its exit status
+    # (124 or 137: the limit ran out, said on stderr with the step's name)
+    x2_timed() {
+        local step=$1 lim=$2 rc=0
+        shift 2
+        x2_step_log "$step" start 0
+        timeout -k 10 "$lim" "$@" || rc=$?
+        if [ "$rc" = 0 ]; then
+            x2_step_log "$step" ok 0
+        else
+            x2_step_log "$step" fail "$rc"
+            case $rc in 124 | 137) echo "board.sh x2: step=$step timed out after ${lim}s" >&2 ;; esac
+        fi
+        return "$rc"
+    }
+    # x2_cmd_step COMMAND: a step's name from a board command, ssh-<first word's
+    # file name> (no path, so no directory of the board is named)
+    x2_cmd_step() {
+        local w=${1#"${1%%[![:space:]]*}"}
+        w=${w%%[[:space:]]*}
+        w=${w##*/}
+        w=$(printf '%s' "$w" | tr -c 'A-Za-z0-9_.-' '_')
+        echo "ssh-${w:0:24}"
+    }
+    # the library's b and act (tools/uboot-netboot-lib.sh), bounded and logged
+    b() {
+        if [ "$DRY" = 1 ]; then echo "DRY board\$ $*"; return 0; fi
+        x2_timed "$(x2_cmd_step "$1")" "${X2_SSH_TIMEOUT:-60}" ssh "${SSH_OPTS[@]}" "${X2_SSH_ALIVE[@]}" "$BOARD_HOST" "$@"
+    }
+    # act: a command that bounds itself (`timeout [-k S] N CMD...`, the scp
+    # copies) is named after CMD and given 30 s past its own limit; another
+    # gets X2_ACT_TIMEOUT
+    act() {
+        if [ "$DRY" = 1 ]; then echo "DRY host\$ $*"; return 0; fi
+        local lim=${X2_ACT_TIMEOUT:-120} step=$1 a=("$@") i=1
+        if [ "$1" = timeout ]; then
+            while [ "$i" -lt "${#a[@]}" ]; do
+                case ${a[i]} in
+                -k | -s) i=$((i + 2)) ;;
+                -*) i=$((i + 1)) ;;
+                *) break ;;
+                esac
+            done
+            case ${a[i]:-} in [0-9]*) lim=$((${a[i]%%[!0-9]*} + 30)) ;; esac
+            step=${a[i + 1]:-timeout}
+        fi
+        x2_timed "${step##*/}" "$lim" "$@"
+    }
+fi
+
 note() {
     if [ "$BOARD" = pi5 ] || uart_is_rfc2217; then echo "board.sh $BOARD: $*" | scrub; else echo "board.sh $BOARD: $*"; fi
 }
@@ -3040,14 +3122,22 @@ kexec_imx8mp() {
 # KW_LOST, KW_PB and KW_SB, seconds after T0 (empty: it never happened), and
 # writes the run's lost and timeline facts.
 kexec_wait_back() {
-    local t0=$1 t ip=${BOARD_HOST#*@} bid noping=
+    local t0=$1 t ip=${BOARD_HOST#*@} bid noping= wmax=1500 plim=10 tries=0 tmax= pkill=()
+    # x2: the limits come from the environment (X2_WAIT_BACK_MAX, X2_PROBE_TIMEOUT),
+    # the tries are counted too (X2_WAIT_BACK_TRIES), and a probe that ignores
+    # TERM is killed 5 s later
+    if [ "$BOARD" = x2 ]; then wmax=${X2_WAIT_BACK_MAX:-1500}; plim=${X2_PROBE_TIMEOUT:-10}; tmax=${X2_WAIT_BACK_TRIES:-1000}; pkill=(-k 5); fi
     KW_LOST=; KW_PB=; KW_SB=
     while :; do
         t=$(($(date +%s) - t0))
-        if [ "$t" -gt 1500 ]; then break; fi
+        if [ "$t" -gt "$wmax" ]; then break; fi
+        if [ -n "$tmax" ]; then
+            [ "$tries" -lt "$tmax" ] || break
+            tries=$((tries + 1))
+        fi
         if ping -c1 -W1 "$ip" > /dev/null 2>&1; then
             [ -n "$KW_LOST" ] && [ -z "$KW_PB" ] && KW_PB=$t
-            if [ -n "$KW_PB" ] && timeout 10 ssh -o BatchMode=yes -o ConnectTimeout=5 "$BOARD_HOST" true < /dev/null 2>/dev/null; then
+            if [ -n "$KW_PB" ] && timeout "${pkill[@]}" "$plim" ssh -o BatchMode=yes -o ConnectTimeout=5 "$BOARD_HOST" true < /dev/null 2>/dev/null; then
                 KW_SB=$t
                 break
             fi
@@ -3058,7 +3148,7 @@ kexec_wait_back() {
             # other than the one read before the jump (BOOT0) over ssh is the
             # return: "ping n/a" in the timeline, unless a ping now answers too
             if [ "$BOARD" = x2 ] && [ -z "$KW_PB" ]; then
-                bid=$(timeout 10 ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null) || bid=
+                bid=$(timeout "${pkill[@]}" "$plim" ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cat /proc/sys/kernel/random/boot_id' < /dev/null 2>/dev/null) || bid=
                 if [ -n "$bid" ] && [ "$bid" != "$BOOT0" ]; then
                     KW_SB=$t
                     if ping -c1 -W1 "$ip" > /dev/null 2>&1; then KW_PB=$t; else noping=1; fi
@@ -3246,8 +3336,8 @@ x2_console_prepare() {
         fi
         while :; do
             rc=0
-            if uart_is_rfc2217; then "${UART_CLI[@]}" probe "$BOARD_UART" "${UART_TAIL[@]}" 2> >(scrub >&2) || rc=$?
-            else "${UART_CLI[@]}" probe "$BOARD_UART" 2> >(scrub >&2) || rc=$?; fi
+            if uart_is_rfc2217; then x2_timed console-probe "${X2_CONSOLE_TIMEOUT:-30}" "${UART_CLI[@]}" probe "$BOARD_UART" "${UART_TAIL[@]}" 2> >(scrub >&2) || rc=$?
+            else x2_timed console-probe "${X2_CONSOLE_TIMEOUT:-30}" "${UART_CLI[@]}" probe "$BOARD_UART" 2> >(scrub >&2) || rc=$?; fi
             [ "$rc" = 0 ] && { UCAP=1; return 0; }
             [ "$waited" -ge "$wait" ] && break
             sleep 3; waited=$((waited + 3))
@@ -3310,8 +3400,8 @@ kexec_x2() {
         exit 0
     fi
     rc=0
-    out=$(timeout 120 ssh "${SSH_OPTS[@]}" -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "$BOARD_HOST" \
-        "sync; sync; $X2_DIR/kexec_zephyr $X2_DIR/zephyr.bin $YAKO_ADDR --crash" < /dev/null 2>&1) || rc=$?
+    out=$(x2_timed kexec-jump "${X2_KEXEC_TIMEOUT:-120}" bash -c 'exec ssh "$@" 2>&1' ssh "${SSH_OPTS[@]}" -o ServerAliveInterval=3 -o ServerAliveCountMax=2 "$BOARD_HOST" \
+        "sync; sync; $X2_DIR/kexec_zephyr $X2_DIR/zephyr.bin $YAKO_ADDR --crash" < /dev/null) || rc=$?
     [ -z "$out" ] || printf '%s\n' "$out" >> "$RD/kexec.log"
     # the loader's refusal (kexec_zephyr.c: exit 1, or 3 when its undo failed):
     # the board did not jump, so no wait and no not_back; t_reboot stays
@@ -3333,7 +3423,13 @@ kexec_x2() {
     meta t_reboot "$t0"
     meta jump ok
     # 7. Linux: ping lost, ping back, ssh back
+    x2_step_log wait-back start 0
     kexec_wait_back "$t0"
+    if [ -n "$KW_SB" ]; then x2_step_log wait-back ok 0
+    else
+        x2_step_log wait-back fail 124
+        echo "board.sh x2: step=wait-back timed out (X2_WAIT_BACK_MAX=${X2_WAIT_BACK_MAX:-1500} s, X2_WAIT_BACK_TRIES=${X2_WAIT_BACK_TRIES:-1000}): no ssh from a new boot" >&2
+    fi
     if [ -n "$KW_SB" ]; then
         meta back 1
         meta t_back "$(date +%s)"
