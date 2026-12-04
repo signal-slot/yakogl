@@ -1,4 +1,4 @@
-# host-gles3-part commit=9390b7d2 gpu=powervr module=gles3 cases=42810
+# host-gles3-part commit=63e18b57c gpu=powervr module=gles3 cases=42810
 # section tip
 powervr	functional.attribute_location	274	0	0	0	0
 powervr	functional.buffer	168	527	0	0	0
@@ -14,7 +14,7 @@ powervr	functional.fbo	580	1201	247	0	0
 powervr	functional.fence_sync	10	0	0	0	0
 powervr	functional.fragment_ops	91	3079	0	0	0
 powervr	functional.fragment_out	0	825	115	0	0
-powervr	functional.implementation_limits	46	3	0	0	0
+powervr	functional.implementation_limits	49	0	0	0	0
 powervr	functional.instanced	0	45	0	0	0
 powervr	functional.lifetime	56	0	0	0	0
 powervr	functional.multisample	18	14	32	0	0
@@ -29,8 +29,8 @@ powervr	functional.rasterizer_discard	0	51	0	0	0
 powervr	functional.read_pixels	0	48	0	0	0
 powervr	functional.samplers	42	0	0	0	0
 powervr	functional.shader_api	52	0	0	0	0
-powervr	functional.shaders	2499	17162	0	0	955
-powervr	functional.state_query	930	7	9	0	0
+powervr	functional.shaders	2499	17108	0	0	1009
+powervr	functional.state_query	937	0	9	0	0
 powervr	functional.texture	22	3745	1338	0	0
 powervr	functional.transform_feedback	882	0	0	0	0
 powervr	functional.ubo	0	2355	0	0	0
@@ -303,27 +303,15 @@ powervr	dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f	NotSupported	
 powervr	dEQP-GLES3.functional.fbo.invalidate.format.r32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.invalidate.format.rg32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	NotSupported	refusal	Format not supported		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.r32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	NotSupported	refusal	Sample count not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f	NotSupported	refusal	Format not supported		
-powervr	dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.r32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f	NotSupported	refusal	Format not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f	NotSupported	refusal	Format not supported		
-powervr	dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 powervr	dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8	NotSupported	refusal	Sample count not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8	NotSupported	refusal	Sample count not supported		
 powervr	dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16	NotSupported	refusal	Sample count not supported		
@@ -475,66 +463,51 @@ powervr	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_float	Not
 powervr	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec2	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec3	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec4	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.0	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.1	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.11	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.17	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.18	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.21	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.24	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.25	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.0	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.17	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.21	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.24	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.25	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.26	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.28	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.29	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.31	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.29	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.32	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.33	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.33	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.37	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.39	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.40	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.41	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.45	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.41	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.45	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.46	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.48	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.5	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.50	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.51	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.53	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.55	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.56	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.55	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.56	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.59	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.62	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.63	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.64	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.65	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.66	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.67	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.69	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.66	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.67	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.7	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.70	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.71	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.72	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.70	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.71	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.72	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.73	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.74	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.75	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.75	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.76	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.78	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.79	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.8	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.78	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.79	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.8	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.80	NotSupported	refusal	Unsupported attachment format		
 powervr	dEQP-GLES3.functional.fragment_out.random.81	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.82	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.85	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.86	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.88	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.89	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.9	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.90	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.92	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-powervr	dEQP-GLES3.functional.fragment_out.random.94	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+powervr	dEQP-GLES3.functional.fragment_out.random.82	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.86	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.88	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.90	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_FRAMEBUFFER_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.94	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.fragment_out.random.95	NotSupported	refusal	Unsupported attachment format		
-powervr	dEQP-GLES3.functional.fragment_out.random.96	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
-powervr	dEQP-GLES3.functional.fragment_out.random.97	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
+powervr	dEQP-GLES3.functional.fragment_out.random.96	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 powervr	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_big_quad	NotSupported	refusal	No multisample buffers		
 powervr	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_small_quads	NotSupported	refusal	No multisample buffers		
 powervr	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_viewport_quad	NotSupported	refusal	No multisample buffers		
