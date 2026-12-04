@@ -55,6 +55,9 @@ const LOWERED: &[&str] = &[
     "fma_foldcall_refract_vs",
     "fma_matmul_const_vs",
     "fma_matmul_mat_vs",
+    /* plan #387 mali-train-5f, FM-K6c h: an attribute matrix (a local copy
+     * of one) times a uniform matrix */
+    "fma_mulassign_vs",
     /* its `ffma`s of three constants fold, a product by 1.0 or -1.0 among
      * them (plan #377 lower-constfold-transc, nir_fs.rs `all_const`) */
     "foldcall_reflect_fs",
@@ -91,10 +94,6 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     (
         "fma_matmul_dynamic_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
-        "fma_mulassign_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
@@ -219,8 +218,8 @@ fn fma_matmul_mat_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_matmul_mat_vs");
 }
 
+/// matrix.mul_assign.dynamic_highp_mat2_vertex: byte-equal since K6c highp (plan #387 mali-train-5f).
 #[test]
-#[ignore = "refused: matrix.mul_assign.dynamic_highp_mat2_vertex (pinned by refusals_pinned)"]
 fn fma_mulassign_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_mulassign_vs");
 }

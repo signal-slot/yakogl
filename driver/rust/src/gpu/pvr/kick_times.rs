@@ -30,6 +30,12 @@ use crate::errno;
 /// Kicks tracked at once (indexed by sequence modulo this).
 pub const KT_RING: usize = 8;
 
+/// Kicks the post-time ring ([`PostRing`]) keeps: one frame of glmark2
+/// terrain (about 5 mip chains of 9 kicks plus the scene's, about 50) with
+/// room. A separate constant from [`KT_RING`]: it sizes only [`PostRing`]
+/// (64 x 16 bytes = 1 KiB a render), not the stamp ring.
+pub const POST_RING: usize = 64;
+
 /// One kick's stamps, in counter ticks (0: not yet).
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -280,15 +286,15 @@ pub fn poll(k: &YdPvrKm, r: &mut YdPvrRender) {
 
 // ---- post times that outlive the kick (HWPerf's join) -----------------------
 
-/// The post time of each of the last [`KT_RING`] kicks, kept after the kick
+/// The post time of each of the last [`POST_RING`] kicks, kept after the kick
 /// completes (the stamp ring above is cleared then), for the HWPerf reader's
 /// join through `ext_job_ref` = `seq` ([`super::hwperf::Join`]). Slot
-/// `seq % KT_RING`; a later kick on the same slot overwrites it, and
+/// `seq % POST_RING`; a later kick on the same slot overwrites it, and
 /// [`PostRing::get`] then answers `None` for the older `seq`.
 #[repr(C)]
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PostRing {
-    pub slot: [PostSlot; KT_RING],
+    pub slot: [PostSlot; POST_RING],
 }
 
 /// `struct yd_pvr_post_slot`: one kick's post time (`seq` 0: free).
@@ -302,21 +308,27 @@ pub struct PostSlot {
 
 const _: () = {
     assert!(core::mem::size_of::<PostSlot>() == 16);
-    assert!(core::mem::size_of::<PostRing>() == 16 * KT_RING);
+    assert!(core::mem::size_of::<PostRing>() == 16 * POST_RING);
 };
+
+impl Default for PostRing {
+    fn default() -> Self {
+        Self { slot: [PostSlot::default(); POST_RING] }
+    }
+}
 
 impl PostRing {
     /// Kick `seq` was posted at counter value `t` (`seq` 0 is no kick).
     pub fn record(&mut self, seq: u32, t: u64) {
         if seq != 0 {
-            self.slot[seq as usize % KT_RING] = PostSlot { t, seq, pad: 0 };
+            self.slot[seq as usize % POST_RING] = PostSlot { t, seq, pad: 0 };
         }
     }
 
     /// The post time of kick `seq`, or `None` for ref 0, a kick never
     /// recorded or one whose slot a later kick took.
     pub fn get(&self, seq: u32) -> Option<u64> {
-        let e = self.slot[seq as usize % KT_RING];
+        let e = self.slot[seq as usize % POST_RING];
         (seq != 0 && e.seq == seq).then_some(e.t)
     }
 }

@@ -5,7 +5,7 @@
 //! Mesa 26.2.1 drm-shim references `tools/mali/testdata/gm2_locals_*`,
 //! byte for byte (docs/notes/mali-local-arrays.md section 7). Mesa has no
 //! count of locals (they are SSA values by then); the walk keeps lanes for
-//! up to `MAX_LOCALS` = 256 of them, and the copies of those lanes it nests
+//! up to `MAX_LOCALS` = 512 of them, and the copies of those lanes it nests
 //! per `if` and per `break` are in the scratch arena, so the stack a compile
 //! takes does not grow with the cap (the survey below).
 //!
@@ -60,9 +60,11 @@ fn chain(n: usize, first: &str) -> String {
         .collect()
 }
 
-/// 256 locals compile in both stages, the 257th is the refusal.
+/// 512 locals compile in both stages, the 513th is the refusal (its text
+/// still names 256, the board logs' and tools/cts/mali-family-refusals.txt's
+/// key; plan #377 lower-irvalues raised the cap for uniform_api.random.79).
 #[test]
-fn the_cap_is_256_locals_in_both_stages() {
+fn the_cap_is_512_locals_in_both_stages() {
     let vs =
         |n: usize| format!("attribute vec4 p; void main() {{ {} gl_Position = vec4(a{}); }}", chain(n, "p.x"), n - 1);
     let fs = |n: usize| {
@@ -74,11 +76,11 @@ fn the_cap_is_256_locals_in_both_stages() {
     };
     const VS: &str = "attribute vec4 p; varying float v; void main() { v = p.x; gl_Position = p; }";
     const FS: &str = "precision highp float; void main() { gl_FragColor = vec4(1.0); }";
-    mali_ref::compile_pair(&vs(256), FS).unwrap_or_else(|e| panic!("256 vertex locals: {e}"));
-    mali_ref::compile_pair(VS, &fs(256)).unwrap_or_else(|e| panic!("256 fragment locals: {e}"));
+    mali_ref::compile_pair(&vs(512), FS).unwrap_or_else(|e| panic!("512 vertex locals: {e}"));
+    mali_ref::compile_pair(VS, &fs(512)).unwrap_or_else(|e| panic!("512 fragment locals: {e}"));
     let text = "a shader with more than 256 local variables";
-    mali_ref::assert_refused(&vs(257), FS, text);
-    mali_ref::assert_refused(VS, &fs(257), text);
+    mali_ref::assert_refused(&vs(513), FS, text);
+    mali_ref::assert_refused(VS, &fs(513), text);
 }
 
 /// `src` with `n` locals no one reads declared first in `main`.
@@ -94,10 +96,15 @@ fn padded(src: &str, n: usize) -> String {
 /// with nested `if`s, kept loops with `break`s and unrolled guarded passes
 /// compile to the same words with 190 more locals declared (each table
 /// then 190 entries wider), so the copies are whole at any width.
+/// `intloop_divnest` is GLSL ES 3.00, which a `report-es2` build refuses
+/// at the front end: that build checks the other four.
 #[test]
 fn many_locals_leave_branches_and_loops_as_they_were() {
     for name in ["case87_databreak", "intloop_divnest", "cflow_148_texbranch", "fvg_filter_image", "gm2_locals_noise"] {
         let r = mali_ref::Reference::load_unset(name);
+        if cfg!(feature = "report-es2") && r.vs.starts_with("#version 300 es") {
+            continue;
+        }
         let a = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: {e}"));
         let b = mali_ref::compile_pair(&padded(&r.vs, 190), &padded(&r.fs, 190))
             .unwrap_or_else(|e| panic!("{name} with 190 more locals: {e}"));
@@ -140,8 +147,12 @@ fn depth_of<R>(f: impl FnOnce() -> R) -> (R, usize) {
 }
 
 /// The deepest stack any reference pair's compile and link takes stays
-/// under 240 KiB with the cap at 256 locals. HOST-ONLY, x86_64, this
-/// profile: measured 220 KiB on 152eebf4c, 20 KiB under the bound (deqp_loops2_vs_for_dyn_nested; it was 172 KiB
+/// under 240 KiB with the cap at 512 locals and 4608 IR values. HOST-ONLY,
+/// x86_64, this profile: measured 228 KiB with those caps (plan #377
+/// lower-irvalues, fvg_filter_image; 236 KiB at 256 and 2048 just before,
+/// deqp_loops2_vs_do_dyn_conditional_continue: the guarded passes' graft
+/// table and both walks' tables of the locals moved to the scratch arena);
+/// 220 KiB on 152eebf4c (deqp_loops2_vs_for_dyn_nested; it was 172 KiB
 /// at fvg_filter_image, its 24 guarded passes
 /// nested), where the walk with its copies on the stack took 282 KiB at 32
 /// locals and 1187 KiB at 256 (docs/notes/mali-local-arrays.md section 7).

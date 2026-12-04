@@ -28,8 +28,10 @@
 mod mali_ref;
 
 /// The references that compile byte-equal at the tip, without the
-/// `deqp_ctrlres_` prefix (none yet).
-const LOWERED: &[&str] = &[];
+/// `deqp_ctrlres_` prefix. `vs_nested_long` (CT-4, plan #387 mali-train-5f):
+/// its nested `if` writes only values a later store overwrites, so its
+/// selects are dead and the flat `if` after it is the shader's only one.
+const LOWERED: &[&str] = &["vs_nested_long"];
 
 /// The references that compile with other words than Mesa's (none yet).
 const DIFFERS: &[&str] = &[];
@@ -44,12 +46,13 @@ const REFUSED: &[(&str, &str)] = &[
     ("fs_int_uniform_colours", CONTROL_FLOW),
     ("fs_int_uniform_dead_bvec", CONTROL_FLOW),
     ("fs_ivec4_eq_else_colour", CONTROL_FLOW),
-    ("fs_ivec_nested", CONTROL_FLOW),
+    /* past its dead `if`s (plan #402 lower-fsint3: an `if` whose sides
+     * hold nothing live, nir_fs.rs `if_keeps`) */
+    ("fs_ivec_nested", OPERAND),
     ("fs_ivec_uniform_eq", CONTROL_FLOW),
     ("fs_struct_nested_select", CONTROL_FLOW),
     ("vs_nested_bool", CONTROL_FLOW),
     ("vs_nested_int_bool", NEG_ZERO),
-    ("vs_nested_long", CONTROL_FLOW),
     ("vs_one_side_lane", OPERAND),
     ("vs_side_over_limit", CONTROL_FLOW),
 ];
@@ -165,9 +168,8 @@ fn vs_nested_int_bool() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_int_bool");
 }
 
-/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.82` (CT1 step 4; refused at `nir.rs:6220`).
+/// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.82` (CT1 step 4: the nested `if` is dead).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vs_nested_long() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_long");
 }

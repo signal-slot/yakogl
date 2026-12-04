@@ -5,13 +5,14 @@
 //! reads the draw's formats and gives the key or the refusal line the back
 //! end logs.
 
-use crate::backend::{gles_surf_is_srgb, GlesDraw};
-use crate::target_key::{gles_surf_target_key, shc_blend_key_mixed, shc_mixed_layout, SHC_MIXED_MAX_TARGETS};
+use crate::backend::GlesDraw;
+use crate::target_key::{gles_surf_mixed_target_key, shc_blend_key_mixed, shc_mixed_layout, SHC_MIXED_MAX_TARGETS};
 
 /// A slot with no target (`gpu` 0) before the last present one.
 pub const REFUSE_GL_NONE: &str =
     "yakogl/pvr: draw refused: a GL_NONE draw buffer between an integer colour attachment and another (not built)";
-/// An SRGB8_ALPHA8 attachment in the list.
+/// No longer returned: an SRGB8_ALPHA8 attachment in a mix is keyed as RGBA8
+/// and stored with the PBE's gamma. The name stays for the log match.
 pub const REFUSE_SRGB: &str =
     "yakogl/pvr: draw refused: an SRGB8_ALPHA8 colour attachment beside an integer one (not built)";
 /// More targets than a mixed key carries (`SHC_MIXED_MAX_TARGETS`).
@@ -56,15 +57,12 @@ pub fn draw_target_keys(d: &GlesDraw) -> Result<([u32; SHC_MIXED_MAX_TARGETS], u
     if (0..last).any(|i| slot(i).0 == 0) {
         return Err(REFUSE_GL_NONE);
     }
-    if (0..=last).any(|i| gles_surf_is_srgb(slot(i).1)) {
-        return Err(REFUSE_SRGB);
-    }
     if last + 1 > SHC_MIXED_MAX_TARGETS {
         return Err(REFUSE_MIX_TARGETS);
     }
     let mut keys = [0u32; SHC_MIXED_MAX_TARGETS];
     for (i, k) in keys.iter_mut().enumerate().take(last + 1) {
-        let Some(t) = gles_surf_target_key(slot(i).1) else {
+        let Some(t) = gles_surf_mixed_target_key(slot(i).1) else {
             return Err(REFUSE_NOT_A_MIX);
         };
         *k = t;
@@ -137,9 +135,11 @@ mod tests {
     }
 
     #[test]
-    fn srgb_refused() {
+    fn srgb_is_keyed_as_rgba8() {
         let d = draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_SRGB));
+        let e = draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32UI]);
+        assert_eq!(draw_target_keys(&d), draw_target_keys(&e));
+        assert!(draw_mixed_key(&d).is_ok());
     }
 
     #[test]

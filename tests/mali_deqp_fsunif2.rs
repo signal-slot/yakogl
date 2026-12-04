@@ -31,8 +31,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal: none yet.
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal: `multi_basic_array` since
+/// plan #387 mali-train-5d, step F2C-5 (the product of three float
+/// compares and six int and bool masks, nir_fs.rs `Fs::mix_product`).
+const MATCHED: &[&str] = &["multi_basic_array"];
 
 /// The broadcast colour (tests/mali_deqp_fclane.rs), where the int and bool
 /// arrays stand since plan #377 spike-uniform-rest3 laid their rows.
@@ -43,13 +45,21 @@ const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane
 /// chain of every element is more than the pair graph holds.
 const TOO_LARGE: &str = "a fragment colour of more than 255 vectorised operations and operands";
 
+/// Where `multi_nested` stands once its product is built: its struct
+/// members' fp32 words read apart.
+const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane";
+
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("struct_mat_array", TOO_LARGE),
     ("struct_mat_nested", TOO_LARGE),
-    ("multi_basic_array", COLOUR_LANE),
-    ("multi_nested", COLOUR_LANE),
-    ("random_13", TOO_LARGE),
+    /* past the colour's lanes since F2C-5 (its product of mixed masks is
+     * built); its struct members' words are the next refusal (fsunires
+     * FR5-FR7) */
+    ("multi_nested", FS_UNIFORM),
+    /* a product of mixed masks in no measured arrangement (F2C-5's
+     * `Fs::mix_measured`), refused before the pair graph is filled */
+    ("random_13", COLOUR_LANE),
 ];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
@@ -101,14 +111,13 @@ fn struct_mat_nested() {
 
 /// `float[3]`, `ivec3[3]` and `bvec2[3]` in one program.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (ivec3 and bvec2 arrays; its rows are laid, unifmp U1)"]
 fn multi_basic_array() {
     mali_ref::assert_matches("deqp_fsunif2_multi_basic_array");
 }
 
 /// Three nested structs of float and vec4 arrays.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (nested structs of arrays; its rows are laid, unifmp U1)"]
+#[ignore = "refused: a mediump fragment shader uniform read apart (nested structs of arrays: fsunires FR5-FR7; its product is built since F2C-5)"]
 fn multi_nested() {
     assert_matches_members("deqp_fsunif2_multi_nested");
 }
@@ -116,7 +125,7 @@ fn multi_nested() {
 /// `uniform_api.random.13`: structs of bool, mat, sampler and arrays; every
 /// uniform word is 0 (the reference was drawn with `--zero-uniforms`).
 #[test]
-#[ignore = "refused: a fragment colour of more than 255 vectorised operations and operands (random structs with arrays, matrices and a sampler; its rows are laid, unifmp U1)"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a product of mixed masks in no measured arrangement, F2C-5)"]
 fn random_13() {
     mali_ref::assert_matches("deqp_fsunif2_random_13");
 }

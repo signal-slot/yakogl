@@ -2007,14 +2007,15 @@ struct yd_pvr_grow_scene {
 	uint64_t t0;
 };
 
-/* Each kick's post time (CPU counter) by seq % YD_PVR_KT_RING, filled with
+#define YD_PVR_POST_RING 64
+/* Each kick's post time (CPU counter) by seq % YD_PVR_POST_RING, filled with
  * pvr-hwperf (gpu::pvr::kick_times::PostRing); seq 0: free slot. */
 struct yd_pvr_post_slot {
 	uint64_t t;
 	uint32_t seq, pad;
 };
 struct yd_pvr_post_ring {
-	struct yd_pvr_post_slot slot[YD_PVR_KT_RING];
+	struct yd_pvr_post_slot slot[YD_PVR_POST_RING];
 };
 
 /* The last completed kick in microseconds (yd_pvr_render_last_kick_us). */
@@ -2965,7 +2966,7 @@ _Static_assert(sizeof(struct yd_pvr_render) ==
 	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16 +
 		       sizeof(struct yd_pvr_post_ring),
 	       "struct yd_pvr_render");
-_Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_KT_RING, "struct yd_pvr_post_ring");
+_Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_POST_RING, "struct yd_pvr_post_ring");
 _Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
 		       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
 	       "yd_pvr_render.post_ring");

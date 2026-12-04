@@ -33,6 +33,10 @@ ns-pbo-renderbuffer-float-formats	dEQP-GLES3.functional.pbo.renderbuffer.*	not s
 ns-ext-color-buffer-float	dEQP-GLES3.*	Unsupported attachment format|requires GL_EXT_color_buffer_float
 ns-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_framebuffer.*	No multisample buffers
 ns-samples-above-max-samples	dEQP-GLES3.functional.multisample.fbo_4_samples.*,dEQP-GLES3.functional.multisample.fbo_8_samples.*,dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.fbo.completeness.samples.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.*	Maximum sample count|Sample count not supported|Unsupported number of samples|requires 4x msaa
+# 8b372cd54: the PowerVR refuses some four-target framebuffers ('Framebuffer not
+# supported'); a NotSupported the spec allows. Matched on the message, not a seed
+# list; a Fail of a random seed carries another message and stays RC14-mrt.
+legit-notsupported-pvr-output-budget	dEQP-GLES3.functional.fragment_out.random.*	Framebuffer not supported
 # ---- 3D textures (#1285) ----
 #1285-watchdog	dEQP-GLES3.functional.texture.filtering.3d.*
 # ---- the sglr compile refusal, fixed on the host ----

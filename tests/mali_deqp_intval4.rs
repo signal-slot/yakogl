@@ -38,6 +38,7 @@ const LOWERED: &[&str] = &[
     "uapi_bool_fs",
     "uapi_bvec2_fs",
     "uapi_bvec3_fs",
+    "uapi_bvec4_fs",
     "uapi_int_fs",
     "uapi_ivec2_fs",
     "uapi_ivec3_fs",
@@ -46,7 +47,9 @@ const LOWERED: &[&str] = &[
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &["uapi_bvec4_fs"];
+/// `uapi_bvec4_fs` is byte-equal since plan #402 item lower-fsunif5 (the
+/// word `inot`s placed and paired as Mesa's, nir_fs.rs `word_not_order`).
+const DIFFERS: &[&str] = &[];
 
 const TEXT0: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
 const TEXT3: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
@@ -161,7 +164,6 @@ fn uapi_bvec3_fs() {
 
 /// `uniform_api` `compare_bvec4` harness of a scalar `u_var` of type bvec4 (fragment stage).
 #[test]
-#[ignore = "differs: compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn uapi_bvec4_fs() {
     mali_ref::assert_matches("deqp_intval4_uapi_bvec4_fs");
 }

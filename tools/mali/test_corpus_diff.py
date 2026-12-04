@@ -172,7 +172,7 @@ class Command(unittest.TestCase):
             pairs, cache, out = (os.path.join(td, x) for x in ("in", "cache", "out"))
             os.makedirs(pairs)
             os.makedirs(cache)
-            progs = {"eq": ("tri_varying", "tri_varying"), "rf": ("fstex_cubeno_texcoord_allconst",) * 2,
+            progs = {"eq": ("tri_varying", "tri_varying"), "rf": ("fstex_cubeno_texcoord_rawtenth",) * 2,
                      "df": ("tri_varying", "tri"), "nr": ("tri_varying", None)}
             for name, (src, ref) in progs.items():
                 vs = cd.read(os.path.join(TESTDATA, src + ".vert"))

@@ -174,6 +174,21 @@ choice belongs to `schedule-refresh-4`. The 46 are under the 100-case line
 on their own. Together with cf-dead's 52 and the loops' 24 they are
 `ControlFlow`'s 102 and `DiscardForm`'s 20.
 
+### 4a. Landed (plan #387, `mali-train-5f`): the dead part of step 4
+
+`nir.rs` `walk` no longer refuses an `if` under another kept `if` at its
+join. It notes the join's selects and refuses at the end of the walk when a
+stored output reads one. `vs_nested_long` (`random.conditionals.vertex.82`)
+is byte-equal: its nested `if` writes only values a later store overwrites.
+The other nine cases of step 4 stay refused. With the nested selects live,
+`deqp_ctrlflow_vs_elseif` compiles to 10 words against Mesa's 9 (Mesa pairs
+the two compares in one `FCMP_OR.v2f16.ge` of the narrowed attribute against
+a two-constant FAU word) and `vs_nested_bool` to 34 against 28
+(`LSHIFT_AND.i32` of the masks), so they are refused, not compiled to other
+words. `vs_nested_int_bool` is refused earlier with `NegZeroShared`,
+`vs_one_side_lane` by its fragment shader (`FsOperandForm`), and
+`vs_side_over_limit` and `deqp_ctrlflow_vs_nested_hsl` at the peephole limit.
+
 ## 5. Caveats
 
 - HOST-ONLY: a case that compiles on the host is not a board pass.
@@ -187,6 +202,63 @@ on their own. Together with cf-dead's 52 and the loops' 24 they are
   removes them, these two may need only the flat `if` the walks already
   take. The lowering commit should recheck them right after cf-dead.
 - Site line numbers are `349f989f`'s.
+
+## 6. Train 5e (plan #387 item `mali-train-5e`): what landed
+
+HOST-ONLY, at `5708331f6` (main after train 5c).
+
+- **Step 2, disc-forms (CT-2): landed.** All six references are byte-equal
+  (`tests/mali_deqp_ctrlflow.rs` `MATCHED`), and so is
+  `deqp_varylink_discard` (the words of `disc_basic_dynamic`). Three forms,
+  all on the fp16 pairs' route (`nir_fs.rs` `Fs::discard`, `select`):
+  - `discard;` as a statement of `main`, or under a condition that folds to
+    `true` (`if (i > 0) discard;` in the second pass of an unrolled loop):
+    `demote`, `DISCARD.f32.eq 0x0, 0x0`. A condition that folds to `false`
+    is nothing.
+  - `if (ui_one > 0) discard;`, an integer compare of int uniform words and
+    constants: its 32-bit mask stays unfused, `ICMP_OR.s32.lt.m1 r0, 0x0,
+    u2.w0, 0x0` then `DISCARD.f32.ne r0^, 0x0`.
+  - `if (x + y > 0.0) discard;` of the two lanes of one aligned pair of a
+    load: `nir_opt_algebraic`'s `-x < y`, the pair's one conversion read by
+    its halves, `DISCARD.f32.lt r0.neg.h0, r0.h1`.
+
+  Still refused with `DiscardForm`: a highp shader's unconditional discard,
+  these forms on the 32-bit route (`select_highp`: a colour of masks or
+  booleans, a kept loop), an integer compare of a computed value, and a sum
+  of lanes that are not one aligned pair.
+
+- **Steps 3, CR1 and 5 (CT-3, CT-CR1, CT-5): not landed in 5e.** The
+  fragment integer compares they wait for are in the tree (5c). What is
+  missing is the select itself, measured at this tip:
+  - Refusing sites in `walk_if16`: the condition is no mask the walk knows
+    (`fs_ivec4_eq_else_colour`, `fs_ivec_uniform_eq`, `fs_ivec_nested`,
+    `fs_int_elseif_nested`: an `ivec ==` or a nested condition); the sides'
+    colours differ under an integer compare (`fs_int_uniform_colours`,
+    `fs_int_nested_bool`, `fs_frontfacing`, `fs_return_static_loop`); a
+    side holds a varying's load or more than the peephole's limit
+    (`fs_vec_cond`, `fs_float_cond_varying`, `fs_float_cond_bvec_else`,
+    `fs_shaderlib_and`); a lane the select has no arm for
+    (`fs_struct_select`, `fs_struct_nested_select`,
+    `fs_int_uniform_dead_bvec`, `fs_side_effect_or`).
+  - Mesa selects the colour at 32 bits wherever a side's value is not an
+    fp16 tree: `gl_FragColor` and a struct local are 32-bit variables, so
+    the join is `CSEL.u32.eq` of the raw varying lanes, the int uniform
+    words and the `F16_TO_F32` of an fp16 side, on the fp16 compare's mask
+    widened once (`S16_TO_S32 r, m.h0`); each lane is then narrowed alone
+    (`FADD.f32 r.h0`, `MKVEC.v2i16`), not as a `V2F32_TO_V2F16` pair. Only
+    lanes whose two sides are constants, or that an fp16 operation reads
+    after the join (`gl_FragColor * a`), are `MUX.v2i16` on the mask's low
+    half. `walk_if16` builds 16-bit selects of varying lanes
+    (cflow_68_armselect's form), which would compile these to other words
+    than Mesa's, so the step needs the 32-bit join as a route of its own
+    (the colour of `mask_colour`'s kind: `select_highp`, not the pairs).
+  - `fs_shaderlib_and` (5 of step 5's 7 cases) compiles once a side may
+    hold a varying's load and `bcsel(a, b, a)` of two fp16 masks is their
+    `iand` (`LSHIFT_AND.v2i16`), but with other words than Mesa's: Mesa
+    converts the two varyings' lanes as one pair at the first one's place
+    (`V2F32_TO_V2F16 r0, r0^, r1^`; `convert_inputs16` converts each
+    variable alone) and places the side's `a - b` after its `eps * abs(b)
+    + eps`. Not landed for that reason.
 
 ## Appendix: every case, its step
 

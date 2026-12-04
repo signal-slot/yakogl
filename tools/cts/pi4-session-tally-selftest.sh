@@ -57,6 +57,23 @@ out=$(bash "$HERE/pi4-session-tally.sh" "$U" 2>&1); rc=$?
 case "$out" in *ZZ99*) ok "message names ZZ99" ;; *) bad "no label in: $out" ;; esac
 [ ! -e "$U/A1.tally.txt" ] && [ ! -e "$U/ZZ99.tally.txt" ] && ok "nothing written on refusal" || bad "tally written on refusal"
 
+# ---- reTerminal (CM4) session dirs: month-only and day dates name the board;
+# a Pi 4 dir does not, and no host, address or UART path reaches the tally
+for nm in 2026-12-reterminal-pi4-gles3-81a89030-rows00-15 2026-12-03-reterminal-pi4-gles3-81a89030-rows00-15; do
+    R=$T/$nm
+    mkdir "$R"
+    cp "$SRC/A1.console.txt" "$R/"
+    cp "$S/B1.console.txt" "$R/"
+    out=$(bash "$HERE/pi4-session-tally.sh" "$R" 2>&1); rc=$?
+    [ $rc -eq 0 ] && ok "$nm tallied" || bad "$nm rc=$rc: $out"
+    case "$out" in *"measured on the reTerminal (CM4)"*) ok "$nm: output names the reTerminal (CM4)" ;; *) bad "$nm: no board in: $out" ;; esac
+    grep -q 'measured on the reTerminal (CM4)' "$R/B1.tally.txt" && ok "$nm: tally header names the board" || bad "$nm: tally lacks the board"
+    if grep -Eqi '/dev/|tty|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|@' "$R/B1.tally.txt" "$R/A1.tally.txt" 2>/dev/null; then
+        bad "$nm: a host, address or UART path in a tally"
+    else ok "$nm: no host, address or UART path"; fi
+done
+grep -q 'measured on the reTerminal' "$S/B1.tally.txt" && bad "Pi 4 dir names the reTerminal" || ok "Pi 4 dir output unchanged (no board named)"
+
 # ---- a session built from several split rounds (testdata/pi4-session-tally-rounds)
 # mustpass: shaders.g.c1-c4, texture.t.c1-c2. Round 1: S01 (all of shaders.g)
 # passes c1, c2 is refused and dEQP stops. Round 2: S01a is c2 alone (refused,

@@ -5648,9 +5648,9 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     d.samples = 4;
     assert_eq!(draw(&d), 0);
     assert_eq!(pvr_backend_flush(), 0);
-    let store = rig.b().ms.mem.gpu;
+    let store = rig.b().ms.slot[0].mem.gpu;
     assert_ne!(store, 0, "the sample store was allocated");
-    assert_eq!(rig.b().ms.mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
+    assert_eq!(rig.b().ms.slot[0].mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
     let (k, _) = rig.kicks()[0].clone();
     assert_eq!(k.frag.num_rt, 2, "the resolved target and the samples");
     let e = rig.eot_emits()[0].clone();
@@ -5663,7 +5663,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(k.frag.pbe_word[1][0] & PBE_WORD0_DOWNSCALE, 0, "the store takes every sample");
     assert_eq!(k.frag.pbe_word[1][0], k.frag.pbe_word[0][0] & !PBE_WORD0_DOWNSCALE, "the same stride and layout");
     assert_eq!(k.frag.pbe_word[1][1], k.frag.pbe_word[0][1], "over the target's extent");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
     /* the owner report claims the store's bytes too */
     let _ = rig.logs();
     let kib = pvr_backend_pool_owners();
@@ -5683,7 +5683,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL], "each instance its own sample");
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 2, "stored again: the frame may go on once more");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
 
     /* a frame that clears does not read them, and holds them when it ends */
     let mut c = d;
@@ -5691,7 +5691,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(draw(&c), 0);
     assert_eq!(rig.b().frame_quads, 0, "no load quad");
     assert_eq!(pvr_backend_flush(), 0);
-    assert!(rig.b().ms.holds(&d), "the clear's kick stored its samples too");
+    assert!(rig.b().ms.holding(&d).is_some(), "the clear's kick stored its samples too");
 }
 
 /// A swap ends the frame: its kick stores the resolved colour only (the
@@ -5706,11 +5706,11 @@ fn a_swap_kick_keeps_no_samples_and_the_next_frame_reloads_the_resolved_colour()
     assert_eq!(pvr_backend_flush(), 0);
     d.do_clear = false;
     assert_eq!(draw(&d), 0);
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu, "the split's reload");
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu, "the split's reload");
     pvr_backend_surface_swapped(d.target_gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 1, "the swap's kick: the resolved colour alone");
-    assert!(!rig.b().ms.holds(&d), "the samples are stale");
+    assert!(rig.b().ms.holding(&d).is_none(), "the samples are stale");
     with_platform(|p| p.kick_usc_rates.clear());
     assert_eq!(draw(&d), 0);
     assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, d.target_gpu, "the resolved colour");
@@ -5740,7 +5740,7 @@ fn a_4x_frame_split_at_the_draw_cap_or_a_full_arena_keeps_its_samples() {
     }
     assert_eq!(rig.kicks().len(), 1, "the draw past the cap split the frame");
     assert_eq!(rig.kicks()[0].0.frag.num_rt, 2, "the first kick stored its samples");
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu);
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL]);
 
@@ -6258,14 +6258,6 @@ fn integer_targets_refuse_partial_masks_and_company() {
     /* every channel off is the ISP's: nothing of the mask reaches the program */
     let off = GlesDraw { color_write: false, color_mask: 0, ..m };
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
-    {
-        let (why, formats) = (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]);
-        let mut w = m;
-        two_targets(&mut w, formats);
-        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
-        assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
-        assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
-    }
     /* a mix past the pixel's four registers (RGBA8 beside RGBA32UI): the
      * second attachment is stored to tile buffer 0 (`eot2_tb1`). Under
      * another list's program the draw is refused; the program of its own
@@ -6312,19 +6304,15 @@ fn integer_targets_refuse_partial_masks_and_company() {
 /// (`shc_mixed_out_layout`, the compiler's walk) are the ones the
 /// end-of-tile emit and the frame load use for each attachment
 /// ([`attachment_out_reg`], [`surf_out_dwords`]): every colour format that
-/// has a per-target key takes as many registers either way -- but RGB10_A2,
-/// which `target_key` keys as an RGBA8 slot while the PowerVR accumulates it
-/// in two dwords of halves: never drawn in a mix ([`REFUSE_RGB10A2_MRT`]).
+/// has a per-target key takes as many registers either way, RGB10_A2's own
+/// key (`target_key::SHC_TARGET_KEY_RGB10A2`, two dwords of halves)
+/// included.
 #[test]
 fn a_mixs_target_keys_take_the_emits_registers() {
-    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords};
+    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords, SHC_TARGET_KEY_RGB10A2};
+    assert_eq!(gles_surf_target_key(GLES_SURF_RGB10_A2), Some(SHC_TARGET_KEY_RGB10A2));
     let mut keyed = 0;
     for fmt in 0..=u8::MAX {
-        if fmt == GLES_SURF_RGB10_A2 {
-            assert_eq!(gles_surf_target_key(fmt).and_then(shc_target_key_dwords), Some(1));
-            assert_eq!(surf_out_dwords(fmt), 2);
-            continue;
-        }
         if let Some(k) = gles_surf_target_key(fmt) {
             keyed += 1;
             assert_eq!(shc_target_key_dwords(k), Some(surf_out_dwords(fmt)), "{}", gles_surf_name(fmt));
@@ -7011,8 +6999,13 @@ fn an_rgb10a2_frame_clears_halves_and_the_pbe_packs_a2r10b10g10() {
 
 /// A frame into an RGB10_A2 target that does not clear it loads the pixels
 /// through the RGBA16F load program from a texture of the RGB10A2 class
-/// (the TPU's A2R10B10G10 decode); an RGB10_A2 attachment beside another is
-/// refused by name ([`REFUSE_RGB10A2_MRT`]).
+/// (the TPU's A2R10B10G10 decode). Beside another attachment it is drawn
+/// only by the program of the draw's mixed key (`int_targets_drawn`; the
+/// rig's program is not one, so the draw is refused as not a mix). Beside
+/// an sRGB attachment it is the same mix: the sRGB slot is keyed as RGBA8
+/// (`target_key::gles_surf_mixed_target_key`), so the list has a mixed key
+/// and the rig's program is refused the same way, not as
+/// [`REFUSE_RGB10A2_MRT`].
 #[test]
 fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     let rig = Rig::new();
@@ -7033,7 +7026,12 @@ fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
     m.targets[1] =
         GlesDrawTarget { gpu: d.target_gpu + 0x10_0000, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
     assert_eq!(draw(&m), -util::ENOTSUP);
-    assert!(rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
+    assert!(rig.logs().iter().any(|l| l == crate::pvr::target_keys::REFUSE_NOT_A_MIX), "{:?}", rig.logs());
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
+    m.targets[1].format = GLES_SURF_SRGB8_A8;
+    assert!(crate::pvr::target_keys::draw_mixed_key(&m).is_ok(), "sRGB is keyed as RGBA8 in a mix");
+    assert_eq!(draw(&m), -util::ENOTSUP);
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
 }
 
 /// A frame into an sRGB target that does not clear it loads the pixels

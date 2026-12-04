@@ -25,6 +25,10 @@ enum Class {
     Rgba16f,
     R16f,
     R32f,
+    /// RGB10_A2 on the PowerVR (item rgb10a2-mrt): four halves in two
+    /// dwords, slot code 0x08, a mix even beside itself (the GL core's
+    /// one-class key of several targets is RGBA8's bytes).
+    Rgb10a2,
     /// An integer layout: channels 1, 2 or 4; bits 8, 16, 32 or 10
     /// (RGB10_A2UI); signed.
     Int(u32, u32, bool),
@@ -38,9 +42,10 @@ const RG32UI: Class = Int(2, 32, false);
 const RG32I: Class = Int(2, 32, true);
 const RGBA32UI: Class = Int(4, 32, false);
 
-/// The note's 19 integer formats plus the four float/unorm classes.
+/// The note's 19 integer formats plus the four float/unorm classes and
+/// RGB10_A2's.
 fn classes() -> Vec<Class> {
-    let mut v = vec![Rgba8, Rgba16f, R16f, R32f];
+    let mut v = vec![Rgba8, Rgba16f, R16f, R32f, Rgb10a2];
     for ch in [1, 2, 4] {
         for bits in [8, 16, 32] {
             for s in [false, true] {
@@ -63,6 +68,7 @@ fn slot_code(c: Class) -> u32 {
         Rgba16f => 0x14,
         R16f => 0x18,
         R32f => 0x1C,
+        Rgb10a2 => 0x08,
         Int(ch, bits, s) => {
             let chc = match ch {
                 1 => 1,
@@ -84,7 +90,7 @@ fn slot_code(c: Class) -> u32 {
 fn dwords(c: Class) -> u8 {
     match c {
         Rgba8 | R16f | R32f => 1,
-        Rgba16f => 2,
+        Rgba16f | Rgb10a2 => 2,
         Int(_, 10, _) => 1,
         Int(ch, bits, _) => (ch * bits).div_ceil(32) as u8,
     }
@@ -135,7 +141,7 @@ fn encode(t: &[Class]) -> Option<u32> {
     if !(2..=3).contains(&t.len()) {
         return None;
     }
-    if t.iter().all(|&c| c == t[0]) {
+    if t.iter().all(|&c| c == t[0]) && t[0] != Rgb10a2 {
         return None; // one class everywhere keeps today's key (2.4)
     }
     model_spill(t)?;
@@ -266,7 +272,7 @@ fn registers_match_mrt_layout_for_every_list() {
         }
         n += 1;
     }
-    assert_eq!(n, 23 + 23 * 23 + 23 * 23 * 23 + 23 * 23 * 23 * 23);
+    assert_eq!(n, 24 + 24 * 24 + 24 * 24 * 24 + 24 * 24 * 24 * 24);
 }
 
 /// The existing key shapes of section 2.3 never have a mixed key's bits.
@@ -296,7 +302,7 @@ fn mixed_keys_collide_with_no_existing_tag() {
     keys.sort_unstable();
     keys.dedup();
     assert_eq!(keys.len(), count);
-    // an integer slot code never equals a float one (low two bits)
+    // an integer slot code never equals a float or RGB10_A2 one (low two bits)
     for c in classes() {
         assert_eq!(slot_code(c) & 3 != 0, is_int(c), "{c:?}");
     }
@@ -313,6 +319,7 @@ fn target_key(c: Class) -> u32 {
         Rgba16f => 0x4000_0000,
         R16f => 0x8000_0000,
         R32f => 0xC000_0000,
+        Rgb10a2 => 0x4000_0400,
         Int(..) => slot_code(c) << 5,
     }
 }
@@ -458,7 +465,8 @@ fn signed_rgb10_a2_is_not_a_valid_target_ignored() {
 fn class_of_format(fmt: u8) -> Option<Class> {
     use yakogl::backend::*;
     Some(match fmt {
-        GLES_SURF_RGBA8888 | GLES_SURF_XRGB8888 | GLES_SURF_RGB565 | GLES_SURF_RGB10_A2 => Rgba8,
+        GLES_SURF_RGBA8888 | GLES_SURF_XRGB8888 | GLES_SURF_RGB565 => Rgba8,
+        GLES_SURF_RGB10_A2 => Rgb10a2,
         GLES_SURF_RGBA16F => Rgba16f,
         GLES_SURF_R16F => R16f,
         GLES_SURF_R32F => R32f,

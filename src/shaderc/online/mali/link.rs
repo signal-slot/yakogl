@@ -105,8 +105,12 @@ impl VaryingOrder {
     }
 }
 
-/// The constant lanes one program's vertex shader may propagate.
-pub const MAX_CONSTS: usize = 16;
+/// The constant lanes one program's vertex shader may propagate: an ES 2
+/// program has at most 4 * `MAX_VARYINGS` of them, and dEQP's
+/// random.scalar_conversion.combined.37 stores 19 in seven varyings
+/// (deqp_posvaryres_rnd_scalar37: Mesa propagates every one, no varying
+/// program is left).
+pub const MAX_CONSTS: usize = 32;
 
 /// The component tag of a flat lane in [`VaryingConsts`]
 /// ([`VaryingConsts::push_flat`]).

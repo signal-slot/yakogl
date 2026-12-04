@@ -448,25 +448,51 @@ test row stay on pull requests.
 
 #### The nightly: a red one is a fix task
 
-Today the repository has **no automatic path** from a red nightly to a task:
-`gate.yml` only uploads the log and the whole output of each failed row
-(artifact `gate-<sha>`: `build/gate-ci.log`, `build/check-fail/`), and no document,
-workflow or label in the tree turns a red run on main into an issue. Clippy
-now lands on main unchecked, so a red nightly is how a warning is found, and
-it must not wait for someone to look at the Actions page. What is needed
-(not built here, it needs a decision on the token and the label):
+Built (2026-12-02): a red gate run on main opens a fix issue by itself.
+Clippy lands on main unchecked, rows that a pull request's `--changed` did
+not reach run only on main, and a red run there must not wait for someone to
+look at the Actions page.
 
-1. A last step of the nightly job, `if: failure() && github.event_name ==
-   'schedule'`, with `issues: write` permission, that opens (or comments on
-   the one open) issue titled `nightly gate red on <short sha>`, labelled
-   `bug` and `nightly-red` (the farm reads open `bug` issues as fix tasks,
-   CONTRIBUTING.md), whose body names each failed row and its warnings,
-   taken from `build/gate-ci.log` (the `FAIL clippy  ...` rows and the
-   `warning:` lines under them), the run URL and the commit.
-2. The fix lands as a pull request that comments on and closes the issue;
-   the next nightly (a red run is run again, step `seen`) proves it.
+1. `gate.yml`, job `red-main`: `needs: check`, `if: failure() &&
+   github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
+   It runs after any failed run on main: the nightly, a dispatch on main, a
+   later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
+   no pull request's run reaches it. It is a job of its own, not a step of
+   `check`, because GitHub grants a token's permissions per job: `issues:
+   write` (with `actions: read` and `contents: read`) is given to this job
+   alone, which runs only the script, on a GitHub-hosted runner, so the
+   `check` job of a pull request never holds a token that writes issues, and
+   no self-hosted runner waits for it.
+2. `tools/ci/red_main_issue.py` (run with `python3 -I`) reads the artifact's
+   `build/gate-ci.log`: the rows `report_row` of `tools/check.sh` printed as
+   `FAIL  <label> [Ns]` or `FAIL  <label>: N warning(s) [Ns]`, and its `gap`
+   rows (a gap is not a pass); a `FAIL` line inside a failed row's output
+   (a self-test's own check.sh) is not a row. With no row in the log (the
+   job failed before check.sh), it names the run's failed steps. It finds
+   the last green run of `gate.yml` on main and lists the commits from that
+   run's commit to the failing one.
+3. If an issue labelled `nightly-red` is open, it comments on it with the
+   run URL, the rows and the commits. Otherwise it opens one titled `main
+   red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
+   issues as fix tasks, CONTRIBUTING.md), and makes the label if the
+   repository lacks it.
+4. One notice per red episode: the new issue. Nobody is named to be
+   notified, so neither the issue nor a comment mentions anyone, and an `@`
+   taken from a commit subject or the log is defused. The episode ends when
+   the fix's pull request closes the issue; the next run on main proves it
+   (a red run is run again, step `seen`), and the next red run after that
+   opens a new issue.
 
-Until then, whoever reads the nightly's result opens that issue by hand.
+Every network call of the script goes through one function (`Api.http`);
+`tools/ci/red_main_issue_selftest.sh` replaces it and runs the cases under
+`tools/testdata/red_main/`: no open issue (one is opened), an open issue
+(a comment, no second issue), a green run (no call), and a log with two
+failed rows (both named, an inner check.sh's FAIL line not). Each case is
+one JSON file (its job status, gate log, API responses and expected calls):
+JSON needs no licence header, and every path of the change is in the
+`tools` scope of `tools/check.sh`, so a change to the script or its cases
+reaches the tools rows (the self-test's row among them, through
+`tools/check_selftests.py`) and not every row.
 
 The nightly full run on main stays the proof of the whole; it is also the
 run that writes the caches, so the next day's pull requests start from it.
@@ -619,6 +645,39 @@ compiler and some host tools. When it prints `run.sh: skip: <why>` the row is
 a gap, not a pass, and a gap keeps the summary from reading "0 gap(s)". For a
 full walk build the pinned binary and export it first: `tools/cts/deps-env.sh
 --build MP2_QEMU`, then export what `tools/cts/deps-env.sh --present` prints.
+
+#### The Vivante ST rows' tree and the dEQP-GLES2 corpora
+
+Three inputs that a host often lacks. A row whose input cannot be had is a
+gap, never a pass:
+
+- `MESA_ETNA_TREE`: the Mesa 26.2.1 etnaviv tree that the rows
+  `tools/vivante/gate_st_hwdb_tree_selftest.sh`,
+  `tools/vivante/gate_st_golden_tree_selftest.sh` and
+  `tools/vivante/gate_st_table_tree_selftest.sh` use (the STM32MP257F's
+  GC8000 hwdb, golden stream and ST shader table; through
+  `tools/vivante/gate_st_tree.sh`). It is not a `deps.toml` entry. Build it
+  once with `tools/vivante/mesa-etna-build.sh` into
+  `<layout>/mesa-etna-26.2.1` (`tools/vivante/README.md`, "Building it":
+  network once; the packages it needs are in the script's header).
+  `deps-env.sh --present` then exports it as
+  `<layout>/mesa-etna-26.2.1/mesa-26.2.1`. When it is unset, each of the three
+  rows tries to build it first (about 10 minutes with 2 jobs) and is a gap
+  (exit 77) only when that fails. `deps-env.sh --check` names it in one
+  `note` line (where the tree goes and what builds it); the line does not
+  count in the exit status and is the same text whether the tree is built or
+  not, because `tools/check.sh`'s test cache key reads every line of
+  `--check` and a row may build the tree during a run. Its state is what
+  `tools/vivante/mesa-etna-build.sh --check` and `setup-gate-host.sh --check`
+  print (`warn` while it is missing).
+- `DEQP_GLES2_TEST_DIR` and `DEQP_ES2_PROGRAMS`: the dEQP-GLES2 shader
+  library and the harvested dEQP-GLES2 programs of the V3D 7.1 corpus rows
+  `shaderc71_es2_corpus` and `shaderc71_deqp_programs` (each is a gap without
+  its input). Both are `deps.toml` entries: `tools/cts/deps-env.sh --build
+  DEQP_GLES2_TEST_DIR` (a sparse VK-GL-CTS checkout, a few seconds) and
+  `--build DEQP_ES2_PROGRAMS` (it builds `HOST_DEQP_CTS` first, then one host
+  mustpass run of minutes). `deps-env.sh --check` counts them, and
+  `setup-gate-host.sh --check` checks the marker of a value that is set.
 
 ### 3.8 Free disk check
 

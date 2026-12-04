@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The shared pass-through fragment shader of the vertex cases (dEQP-GLES2.functional.shaders.indexing.uniform_array.vec4_dynamic_loop_read_vertex pair).

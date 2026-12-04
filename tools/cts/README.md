@@ -492,7 +492,10 @@ names a scene whose state changed.
     tools/cts/common-tally.py --gm-picture-lines SRC COLUMN
 
 `--gm-pictures` judges one console against a column (exit 1 unless every
-scene matches, 2 with no picture line). `--gm-picture-lines` prints the
+scene matches, 2 with no picture line) and prints a line per scene, a match
+too ("picture match (crc16 X, as the reference)" when the crc16 is the
+reference's), so its scene lines add up to the summary's scenes count.
+`--gm-picture-lines` prints the
 console's pictures as table lines for COLUMN: a board session runs it on a
 console whose pictures were looked at, and adds the lines to the table. Never
 copy a column from another board: a board's reference is its own run.
@@ -1205,6 +1208,19 @@ tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt build/img
 TREE_IMAGE_DIR=build/img tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt records/pi4/<tree>
 tools/board.sh pi4 diff records/pi4/<earlier tree> records/pi4/<tree>
 ```
+
+**reTerminal (CM4), a second V3D 4.2 runner.** The reTerminal is a Compute
+Module 4 (BCM2711, the same V3D 4.2): it runs the same `rpi_4b` images and the
+same tables (`pi4-full-tree.txt`, `pi4-gles3-tree.txt`) through
+`tools/board.sh reterminal` (alias `cm4`), on the pi4 tryboot path. Its console
+is the farm's `reterminal-console`: the agent copies that transcript into a
+file and `BOARD_UART=file:<path>` reads it (the facts, with the board's boot
+partition, RAM and console route, are in `docs/notes/reterminal-cm4.md`).
+It has no power control: an image that strands the board is a stop, not a
+retry; report it. A session's directory under `tools/cts/log/` is
+`<date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB`, and its records go under
+`records/reterminal/`, each saying it was measured on the reTerminal (CM4).
+Host and console names stay in the environment, never in a file.
 
 The NanoPC-T6's Zephyr tree is built the same way, by the same builder
 (`t6-deqp-images.sh` is `deqp-tree-images.sh nanopc_t6`: `-DYAKOGL_WERROR=ON`,

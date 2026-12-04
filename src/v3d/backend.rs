@@ -5017,10 +5017,17 @@ fn tiled_copy(
     }
     /* the OSAL's granule is smaller than a page: room to align level 0 */
     let bytes = image_bytes + 4096;
-    if bytes > g.tiled_budget {
+    /* a copy over the budget that the texture arena cannot take either (dEQP
+     * texture.size 2048x2048, 8-22 MiB tiled, against the 8 MiB default) is
+     * the only way such a legal texture is drawn: it is kept alone, every
+     * other copy given up for it (the loop below) */
+    let alone = image_bytes + 4096 + 64 > TEX_BYTES;
+    if bytes > g.tiled_budget && !alone {
         return Err(KeptMiss::OverBudget);
     }
-    while g.tiled_live_bytes + bytes > g.tiled_budget || g.tiled.iter().all(|t| t.live()) {
+    while (g.tiled_live_bytes + bytes > g.tiled_budget && !(alone && g.tiled_live_bytes == 0))
+        || g.tiled.iter().all(|t| t.live())
+    {
         let cause = usize::from(g.tiled_live_bytes + bytes > g.tiled_budget);
         let victim = tiled_victim(g, now).ok_or(KeptMiss::NoSlot)?;
         /* sampled by the previous job or the open one: the working set.

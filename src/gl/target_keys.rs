@@ -9,12 +9,11 @@
 use super::context::GlContext;
 use super::framebuffer;
 use crate::backend::GLES_MAX_TARGETS;
-use crate::target_key::{gles_surf_target_key, shc_blend_key_mixed, SHC_MIXED_MAX_TARGETS};
+use crate::target_key::{gles_surf_mixed_target_key, shc_blend_key_mixed, SHC_MIXED_MAX_TARGETS};
 
 /// The per-target keys of the context's draw buffers, 0.. of the dense list,
 /// and how many. `None` when the list is not dense (a `GL_NONE` or empty
-/// slot before a later present one), when a target has no per-target key
-/// (sRGB), or when there are more than [`SHC_MIXED_MAX_TARGETS`]. A single
+/// slot before a later present one), when a target has no per-target key, or when there are more than [`SHC_MIXED_MAX_TARGETS`]. A single
 /// target gives a list of one.
 pub fn draw_target_keys(c: &GlContext) -> Option<([u32; SHC_MIXED_MAX_TARGETS], usize)> {
     let lead = framebuffer::frame_attachment(c);
@@ -42,7 +41,7 @@ pub fn draw_target_keys(c: &GlContext) -> Option<([u32; SHC_MIXED_MAX_TARGETS], 
         if n == SHC_MIXED_MAX_TARGETS {
             return None;
         }
-        keys[n] = gles_surf_target_key(fmt)?;
+        keys[n] = gles_surf_mixed_target_key(fmt)?;
         n += 1;
     }
     if n == 0 {
@@ -105,7 +104,7 @@ mod tests {
         assert_eq!(draw_mixed_key(gl.ctx()), Some(0x0204_C000));
         let (keys, n) = draw_target_keys(gl.ctx()).unwrap();
         assert_eq!(n, 2);
-        assert_eq!(keys[0], gles_surf_target_key(crate::backend::GLES_SURF_RGBA8888).unwrap());
+        assert_eq!(keys[0], crate::target_key::gles_surf_target_key(crate::backend::GLES_SURF_RGBA8888).unwrap());
     }
 
     #[test]
@@ -154,9 +153,12 @@ mod tests {
     }
 
     #[test]
-    fn an_srgb_target_has_no_list() {
+    fn an_srgb_target_is_keyed_as_rgba8() {
         let gl = TestGl::new(8, 8);
         fbo(&[GL_SRGB8_ALPHA8, GL_R32UI], &[A0, A1]);
-        assert_eq!(draw_target_keys(gl.ctx()), None);
+        let (keys, n) = draw_target_keys(gl.ctx()).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(keys[0], crate::target_key::gles_surf_target_key(crate::backend::GLES_SURF_RGBA8888).unwrap());
+        assert!(draw_mixed_key(gl.ctx()).is_some());
     }
 }

@@ -1178,7 +1178,8 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
 fn gap_cases() -> Vec<(u32, String, MaliError)> {
     const FS: u32 = SHC_STAGE_FRAGMENT;
     const VS: u32 = SHC_STAGE_VERTEX;
-    let locals: String = (0..257)
+    /* one past nir.rs MAX_LOCALS (512) */
+    let locals: String = (0..513)
         .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
         .collect();
     let varyings: String = (0..17).map(|i| format!("varying float v{i}; ")).collect();
@@ -1312,20 +1313,23 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * look-up: no reference draws it (texmore_2's two read a varying) */
         (FS, "precision mediump float; uniform sampler2D s; uniform sampler2D t; uniform vec4 u; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) + texture2D(t, vec2(u.w * 0.5)); }", MaliError::TexCount),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v.yx); }", MaliError::TexCoord),
-        /* a computed coordinate (a constant one is lowered: tex_coord_const) */
-        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 2.0); }", MaliError::TexCoord),
+        /* a computed coordinate (a constant one is lowered: tex_coord_const;
+         * `v * 2.0` too, the late rules' `v + v`: deqp_texcoord_rnd_2d_splat_mul,
+         * `nir_fs::varying_coord_sum`) */
+        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 3.0); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec4 v; void main(){ gl_FragColor = texture2D(s, v.xy); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(s, v).xy, v); }", MaliError::TexCoordShared),
         /* a texel pair neither in order nor swapped (`.yx` is lowered:
          * gm2_texswz_3) */
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
         (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
-        /* the discard forms no reference draws: unconditional (here a
-         * mediump shader's, whose `if (a < b) discard;` is refused at its
-         * compare first); in a block with another statement; behind an
-         * integer compare; a side of nothing but a discard under another
-         * `if` (the GL front end folds the two conditions into one `iand`) */
-        (FS, "precision mediump float; void main(){ discard; }", MaliError::DiscardForm),
+        /* the discard forms no reference draws: a highp shader's
+         * unconditional one (a mediump shader's is lowered:
+         * deqp_ctrlflow_disc_basic_always); in a block with another
+         * statement; behind an integer compare of a computed value; a side
+         * of nothing but a discard under another `if` (the GL front end
+         * folds the two conditions into one `iand`) */
+        (FS, "precision highp float; void main(){ discard; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ vec4 c = v; if (v.x < 0.5) { c = v.yyyy; discard; } gl_FragColor = c; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ if (int(v.x) < 2) discard; gl_FragColor = v; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; uniform float u; void main(){ bool b = v.y < u; if (v.x < 0.5) { if (b) discard; } gl_FragColor = v; }", MaliError::DiscardForm),
@@ -1351,12 +1355,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * deqp_colourpair_ck_lane_highpcolour, and so is the pair as a
          * product's operand, deqp_colourpair_rnd_fs_ck_product) */
         (FS, "precision highp float; varying vec4 v; void main(){ gl_FragColor = vec4(0.5, v.y, v.z, v.w); }", MaliError::ColourPair),
-        /* a pair Mesa makes of a discard's lane and a colour lane, y low
-         * (fsload_disc_col.expect.json) */
+        /* a sum with zeros of both signs, no identity at the link by the
+         * source and no shape that tells its order (fsload_zeros.expect.json) */
         (
             FS,
             "precision mediump float; varying vec4 a; \
-             void main(){ if (a.y > 0.5) discard; gl_FragColor = vec4(a.x, 0.5, 0.0, 1.0); }",
+             void main(){ gl_FragColor = vec4(a.zx + vec2(0.0, -0.0), 0.5, 1.0); }",
             MaliError::FsVaryingLoad,
         ),
         /* a computed lane of a form `vec_tree` does not take and 0.0 (a
@@ -1375,10 +1379,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
     .into_iter()
     .map(|(st, src, e)| (st, src.to_string(), e))
     .collect();
-    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a256; }}"), MaliError::TooManyLocals));
+    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a512; }}"), MaliError::TooManyLocals));
     v.push((
         VS,
-        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(1100)),
+        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(2400)),
         MaliError::TooManyValues,
     ));
     v.push((
@@ -2330,16 +2334,13 @@ fn a_matrix_varying_from_one_vector_is_its_four_components_as_mesa_26_2_1() {
 
 /// Shapes whose load or conversions Mesa makes in a form the selection has
 /// no reference for, each refused by name; each reference holds the load:
-/// a discard's compare of y and the colour's x (Mesa's pair with y low,
-/// `V2F32_TO_V2F16 r0, r1^, r0^`), a sum with zeros of both signs (no
-/// identity at the link by the source, nir_search.c:282-285, and no shape
-/// that tells its order), and
+/// a sum with zeros of both signs (no identity at the link by the source,
+/// nir_search.c:282-285, and no shape that tells its order), and
 /// dFdy of a vec2's second lane (Mesa converts that lane alone, `FADD.f32
 /// r0.h0, r1^`).
 #[test]
 fn a_load_or_conversion_with_no_reference_is_refused() {
     let cases = [
-        (td!("fsload_disc_col.frag"), td!("fsload_disc_col.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_zeros.frag"), td!("fsload_zeros.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_deriv2.frag"), td!("fsload_deriv2.expect.json"), MaliError::FsOperandForm, ".v2"),
     ];
@@ -2348,6 +2349,21 @@ fn a_load_or_conversion_with_no_reference_is_refused() {
         assert!(text(r.words[0]).starts_with(&format!("LD_VAR_BUF_IMM.f32.slot0{width}")), "{}", text(r.words[0]));
         assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), want, "{fs}");
     }
+}
+
+/// A pair Mesa makes of a tree's lane read first and a lone colour lane,
+/// its odd lane low (nir_fs.rs `conversion_order`): fsload_disc_col's
+/// discard compares `a.y`, the colour takes `a.x`, and Mesa converts the two
+/// as one `V2F32_TO_V2F16 r0, r1^, r0^` at the load, y low, x the high half
+/// (the shape of deqp_varyload2_rnd46's `vec4(0, c * b, a, 0)`).
+#[test]
+fn a_tree_lane_and_a_colour_lane_pair_odd_low_as_mesa_26_2_1() {
+    check_linked_for(
+        "fsload_disc_col",
+        td!("fsload_disc_col.vert"),
+        td!("fsload_disc_col.frag"),
+        td!("fsload_disc_col.expect.json"),
+    );
 }
 
 /// The colour's own lanes are converted at the colour's store, after
@@ -3724,24 +3740,25 @@ fn a_mediump_texture_cube_at_the_implicit_level_is_byte_equal_to_mesa_26_2_1() {
 /// lane +-1. Face 4's `vec3(-x, -y, -1)` is case 41's form at the computed
 /// level: the pair `FMA.v2f16` then `FADD.v2f16 .neg`, each lane
 /// `F16_TO_F32`, the constant `0x3F800000.neg` an operand of the cube ops,
-/// `TEX_SINGLE.16.cube.computed`; both programs the shim's to the byte. The
-/// other five are refused by name: faces 0-3 have the constant in x or y,
-/// no measured direction shape (TexCoord); face 5's pair has one half
-/// negated (`.neg.h11`), which the cube direction's pair does not take yet
-/// (ColourForm).
+/// `TEX_SINGLE.16.cube.computed`. The other five (plan #387 mali-train-5c,
+/// step TC-TC1, `nir_fs::cube_face`): the constant in x or y with the two
+/// sums paired in the direction's order (faces 0-3, `FMA.v2f16 r0,
+/// r0^.h10` for `(c, y, x)`), and one lane negated as the negation of its
+/// half alone (faces 0, 2 and 5, `FADD.v2f16 r1, r0.neg.h00, 0x0.neg`).
+/// All six programs are the shim's to the byte.
 #[test]
-fn deqp_cube_face_4_is_byte_equal_to_mesa_26_2_1() {
+fn deqp_cube_faces_are_byte_equal_to_mesa_26_2_1() {
     let vs = td!("fstex_cubeface.vert");
     let (_, f) = check_linked(vs, td!("fstex_cubeface4.frag"), td!("fstex_cubeface4.expect.json"));
     assert!(f.info.helper_threads, "a computed level needs the helper invocations");
-    for (fs, e) in [
-        (td!("fstex_cubeface0.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface1.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface2.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface3.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface5.frag"), MaliError::ColourForm),
+    for (fs, json) in [
+        (td!("fstex_cubeface0.frag"), td!("fstex_cubeface0.expect.json")),
+        (td!("fstex_cubeface1.frag"), td!("fstex_cubeface1.expect.json")),
+        (td!("fstex_cubeface2.frag"), td!("fstex_cubeface2.expect.json")),
+        (td!("fstex_cubeface3.frag"), td!("fstex_cubeface3.expect.json")),
+        (td!("fstex_cubeface5.frag"), td!("fstex_cubeface5.expect.json")),
     ] {
-        assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), e, "{fs}");
+        check_linked(vs, fs, json);
     }
 }
 
@@ -3814,18 +3831,27 @@ fn mediump_texture_cube_directions_of_the_measured_shapes_are_byte_equal_to_mesa
 ///   with a bias): in these Mesa loads the varying's whole width (`.v2`
 ///   for `a2.x`), ours the lanes read (docs/notes/mali-cube-textures.md
 ///   (h), "The raw load's width");
-/// - an all-constant direction, a varying z beside the pair, a sum of two
-///   products one of which is `* 2.0` (which one Mesa fuses is not
-///   measured);
+/// - a varying z beside the pair, a sum of two products one of which is
+///   `* 2.0` (which one Mesa fuses is not measured);
 /// - an element of a sampler array other than the first: Mesa numbers the
 ///   array's elements together (`sa[1]` is index 1), ours by the elements
 ///   read (index 0, the texture of `sa[0]`).
+///
+/// One of them is lifted and keeps its file name: the all-constant
+/// direction (`fstex_cubeno_texcoord_allconst`, `vec3(1.0, 0.0, 0.0)`) is
+/// the shim's words to the byte since plan #387 mali-train-5c, step TC-TC2
+/// (`nir_fs::cube_dir_measured`'s three constants).
 #[test]
 fn cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference() {
     use MaliError as E;
     let refs = testdata_references("fstex_cubeno_");
     assert!(!refs.is_empty());
-    for (name, vs, fs, _) in &refs {
+    for (name, vs, fs, json) in &refs {
+        if name == "fstex_cubeno_texcoord_allconst" {
+            let r = std::panic::catch_unwind(|| check_linked(vs, fs, json));
+            assert!(r.is_ok(), "{name}: not the shim's words");
+            continue;
+        }
         let want = match name.strip_prefix("fstex_cubeno_").and_then(|r| r.split('_').next()) {
             Some("texcoord") => E::TexCoord,
             Some("operandform") => E::FsOperandForm,
@@ -4317,8 +4343,8 @@ fn the_tables_high_water_marks_are_measured() {
     assert_eq!(
         got,
         [
-            ("IR values", 118, 2048),
-            ("locals", 2, 256),
+            ("IR values", 118, 4608),
+            ("locals", 2, 512),
             ("NIR instructions", 156, 1536),
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
@@ -6906,7 +6932,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(
         got,
         [
-            ("IR values", 1658, 2048),
+            ("IR values", 1658, 4608),
             ("NIR instructions", 611, 1536),
             ("BIR instructions", 329, 1536),
             ("BIR values", 330, 1536)
@@ -11577,9 +11603,9 @@ fn the_product_route_is_measured_against_the_references() {
     assert!(matches!(noref, RouteVerdict::NoRef), "{noref:?}");
     assert_ne!(tri, digest, "two programs, two digests");
     let (vs, fs, json) = (
-        td!("fstex_cubeno_texcoord_allconst.vert"),
-        td!("fstex_cubeno_texcoord_allconst.frag"),
-        td!("fstex_cubeno_texcoord_allconst.expect.json"),
+        td!("fstex_cubeno_texcoord_rawtenth.vert"),
+        td!("fstex_cubeno_texcoord_rawtenth.frag"),
+        td!("fstex_cubeno_texcoord_rawtenth.expect.json"),
     );
     let (refused, none) = route_verdict(vs, fs, Some(json));
     match &refused {

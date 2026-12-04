@@ -180,4 +180,11 @@ op=$(sed -n 's/^- open: \([0-9]*\)$/\1/p' "$tmp/real_s.md" | head -n1)
 [ $((st + op)) = "$rows" ] || fail "real list: stale $st + open $op != $rows"
 grep -qx -- "- total: $rows" "$tmp/real_s.md" || fail "real list: total line"
 
+# 7. output-budget NotSupported: the message names the refusal, a Fail row keeps RC14-mrt.
+printf '# h\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.8\tFramebuffer not supported at es3fFragmentOutputTests.cpp:1\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.9\tFramebuffer not supported\nFail\tdEQP-GLES3.functional.fragment_out.random.24\tImage comparison failed\n' >"$tmp/ob.tsv"
+python3 -I "$tri" "$tmp/ob.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/ob4.tsv"
+grep -q "$(printf 'random.8\tFramebuffer.*\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: seed 8"
+grep -q "$(printf 'random.9\tFramebuffer not supported\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: other seed"
+grep -q "$(printf 'random.24\tImage comparison failed\tRC14-mrt$')" "$tmp/ob4.tsv" || fail "output budget: Fail seed 24 keeps RC14-mrt"
+
 echo "gles3-triage-selftest: ok"

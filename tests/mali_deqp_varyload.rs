@@ -28,7 +28,8 @@
 //! eight shapes above are the cap. Since plan #402's `lower-mixprec3`,
 //! `rnd57`, `rnd31`, `basic33`, `cond19` and `tex110` are byte-equal
 //! ([`MATCHED`]); `cond36` and `basic8` compile with other words than
-//! Mesa's ([`DIFFERS`], held by [`differences_pinned`]), `swz41` is refused.
+//! Mesa's ([`DIFFERS`], held by [`differences_pinned`]); `swz41` is byte-equal
+//! since plan #387's mali-train-5e (VR2).
 //! A refused or differing test is `#[ignore]`d and [`refusals_pinned`]
 //! (running) holds its refusal and checks that every `deqp_varyload_*`
 //! reference on disk is listed. The lowering that lifts one removes its
@@ -40,8 +41,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
-
 /// The references byte-equal now, their tests running (plan #402's
 /// lower-mixprec3): `rnd57`, `-0.0 * b` folded to `-0.0` before the link
 /// (nir_fs.rs `walk_nodes`); `rnd31`, the pair (b, a) converted with its
@@ -49,7 +48,12 @@ const LOAD: &str = "Valhall: a fragment varying load or conversion of a form no 
 /// two variables converted at their first reader and the dead colour
 /// stores dropped (mod.rs `overwritten_stores`); `cond19` and `tex110`,
 /// overwritten `gl_FragColor` stores dropped, so their varyings are none.
-const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110"];
+/// `swz41` since plan #387 mali-train-5e's VR2: the colour's replaced
+/// stores and its constant-expression lanes are no unknown lanes
+/// (`colour_keeps_whole`, `ir_colour_lane`), and the store of the
+/// `vec3(c, b, a).b` constructor's unread lanes is no read of `b`
+/// (`live_values`), so the vertex shader stores no `b`.
+const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110", "swz41"];
 
 /// The references that compile with other words than Mesa's: `cond36`
 /// (Mesa's product at fp32 of lanes the front end folded to constants,
@@ -57,12 +61,8 @@ const MATCHED: &[&str] = &["rnd57", "rnd31", "basic33", "cond19", "tex110"];
 /// the z, w pair and fuses each lane alone: 18 fragment words, 19 Mesa's).
 const DIFFERS: &[&str] = &["cond36", "basic8"];
 
-/// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[
-    /* the vertex shader's store of `b`, which only an unselected lane of
-     * `vec3(c, b, a).b` reads (proto-varyload) */
-    ("swz41", LOAD),
-];
+/// Every refused reference with its whole refusal text (none is left).
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -128,7 +128,6 @@ fn cond19() {
 }
 
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn swz41() {
     mali_ref::assert_matches("deqp_varyload_swz41");
 }

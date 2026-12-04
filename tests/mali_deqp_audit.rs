@@ -60,6 +60,9 @@ const LOWERED: &[&str] = &[
     "l1_matrix_sub_uniform_mediump_mat3_vs",
     /* plan #387 mali-train-3b: `compare_vec4`'s and `compare_mat4`'s
      * products as Mesa's selects join them (nir.rs `vs_chain_step`) */
+    /* plan #387 mali-train-5f, FM-K6c h: `fadd(fadd(a, b), c)` over a
+     * two-column product is `ffma(a, ffma(b, c))` (nir.rs `vs_fadd`) */
+    "m1_matrix_mul_uniform_highp_mat2_vs",
     "m1_uniform_initial_mat4_vs",
     /* plan #402 lower-fsunif-rest: the bvec's `== false` lanes as De
      * Morgan's `inot(ior(..))`, its colour one `MUX.v2i16` (nir_fs.rs
@@ -96,7 +99,6 @@ const DIFFERS: &[&str] = &[
     "f1_swz_mediump_vec4_wwwy_fs",
     "f1_uniform_info_mat4_fs",
     "l1_op_greaterthan_mediump_ivec2_fs",
-    "m1_matrix_mul_uniform_highp_mat2_vs",
     "o_fragdata_valid_dynamic_index",
     "r1_idx_vec2_static_loop_write_component_read_fs",
     "r1_swz_mediump_vec4_qpts_vs",
@@ -329,10 +331,10 @@ fn m1_cexpr_greaterthan_ivec2_vs() {
     mali_ref::assert_matches("deqp_audit_m1_cexpr_greaterthan_ivec2_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex` (cause M1): two FMA chains and an `FADD` where Mesa has one chain of four FMAs.
+/// `dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex` (cause M1): one chain of four FMAs,
+/// byte-equal since `vs_fadd`'s reassociation over a two-column product (plan #387 mali-train-5f, FM-K6c h).
 /// Rebuilt from es2fShaderMatrixTests.cpp `ShaderMatrixCase::init`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn m1_matrix_mul_uniform_highp_mat2_vs() {
     mali_ref::assert_matches("deqp_audit_m1_matrix_mul_uniform_highp_mat2_vs");
 }

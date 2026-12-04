@@ -17,9 +17,13 @@
 #   ordinary   neither: a later parsed line replaces an earlier one, a parsed line
 #              replaces an unparseable one, absent and unreadable stay, and a
 #              "board: record screen, " line does not stop reading (as before the fix)
+#   crc-equal  three matches: two whose crc16 equals the reference, one within the
+#              tolerance with another crc16; each has its scene line
 # Each console runs through --gm-pictures and --gm-picture-lines; the exit code and
 # output (the "build" line, which names the checkout, left out) are compared with
-# expected/<case>-<mode>.out. Needs only python3 (no yakogl-tools, no board).
+# expected/<case>-<mode>.out. --gm-pictures prints a line per scene, a match too:
+# its scene lines are counted against the summary's "N scenes". Needs only python3
+# (no yakogl-tools, no board).
 # COMMON_TALLY_PY names another common-tally.py to test (default: the one beside this).
 #
 #   --update   rewrite the expected files from the output (review the diff)
@@ -47,12 +51,27 @@ check() {  # check <name> <args...>: run common-tally.py from tools/cts, compare
     fi
 }
 
+count() {  # count <name>: the scene lines of expected/<name>.out against its "N scenes"
+    local exp=$D/expected/$1.out want got
+    want=$(sed -n 's/^glmark2 pictures against column [^:]*: \([0-9]*\) scenes.*/\1/p' "$exp")
+    got=$(grep -c '^scene \[' "$exp")
+    if [ -n "$want" ] && [ "$got" = "$want" ]; then
+        echo "  ok    $1: $got scene lines, $want scenes"
+    else
+        echo "  FAIL  $1: ${got:-0} scene lines, ${want:-no} scenes"
+        fail=$((fail + 1))
+    fi
+}
+
 echo "common-tally-pictures-selftest: $SCRIPT"
-for c in post-hold marker ordinary; do
+for c in post-hold marker ordinary crc-equal; do
     check "$c-pictures" --gm-pictures "$R/$c.txt" pi4 --table "$R/table.txt"
     check "$c-lines" --gm-picture-lines "$R/$c.txt" pi4
 done
 [ "$update" = 1 ] && exit 0
+for c in post-hold marker ordinary crc-equal; do
+    count "$c-pictures"
+done
 if [ "$fail" = 0 ]; then
     echo "common-tally-pictures-selftest: ok"
     exit 0
