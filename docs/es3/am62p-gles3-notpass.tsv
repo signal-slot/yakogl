@@ -7,7 +7,8 @@
 # the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
 # rows 0-0: build 5b557b96, run 2026-12-04
 # rows 1-4: build ab961f4e, run 2026-12-03
-# rows 5-6: build b25997e4, run 2026-11-22
+# rows 5-5: build 5b557b96, run 2026-12-04
+# rows 6-6: build b25997e4, run 2026-11-22
 # rows 7-9: build ab961f4e, run 2026-12-03
 # rows 10-10: build b25997e4, run 2026-11-22
 # rows 11-19: build b25997e4, run 2026-11-27
@@ -692,6 +693,10 @@ QualityWarning	dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.
 QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip	Interpolation was calculated using projected coordinateds	qw-rasterization-line-rules
 QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.basic.lines	Interpolation was calculated using projected coordinateds	qw-rasterization-line-rules
 QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.projected.lines	Interpolation was calculated using projected coordinateds	qw-rasterization-line-rules
+Fail	dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod	Fail	
+Fail	dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod	Fail	
+Fail	dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod	Fail	
+Fail	dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod	Fail	
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_highp_fragment	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_highp_vertex	Result comparison failed	pvr-int-outputs-past-4-regs
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_lowp_fragment	Result comparison failed	pvr-int-outputs-past-4-regs
