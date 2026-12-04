@@ -30,8 +30,18 @@ mod mali_ref;
 /// prefix: each has a byte-compare test below that is not ignored.
 /// `load_vec3_cmp` since plan #402's lower-mixprec3: the compare of the
 /// highp varying's lanes kept fp32 (nir_fs.rs `walk_nodes`).
-const LOWERED: &[&str] =
-    &["b2f16_pair", "load_vec3_cmp", "mat3_uniform_conv", "pair_hi_unread", "pair_lo_unread", "val16_abs_fold"];
+/// `sqrt_op_value` since plan #377's lower-mixprec2-4c (M2-4c): `sqrt` of
+/// a highp varying's value stays fp32 in a mediump shader (nir_fs.rs
+/// `hp32_op`).
+const LOWERED: &[&str] = &[
+    "b2f16_pair",
+    "load_vec3_cmp",
+    "mat3_uniform_conv",
+    "pair_hi_unread",
+    "pair_lo_unread",
+    "sqrt_op_value",
+    "val16_abs_fold",
+];
 
 /// The references that compile with other words than Mesa's.
 /// `load_mat3` since plan #402's fix-irindex: the second compacted load of
@@ -46,15 +56,10 @@ const DIFFERS: &[&str] = &["load_mat3"];
 /// lane): the column sums' operand forms, which no reference draws.
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 
-/// `sqrt_op_value` past its defect (the two lanes alone as an operand,
-/// `nir_fs.rs` `op`'s `Leaf::Pack`): its highp locals in a mediump shader.
-const MIXED: &str =
-    "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-
 /// Every ignored reference with its whole `MaliError` message: all nine
 /// references met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
 /// site of each); none does now.
-const REFUSED: &[(&str, &str)] = &[("mat4_pair_unread", FS_OPERAND), ("sqrt_op_value", MIXED)];
+const REFUSED: &[(&str, &str)] = &[("mat4_pair_unread", FS_OPERAND)];
 
 /// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
 /// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
@@ -102,7 +107,6 @@ fn pair_lo_unread() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (its highp sqrt of a swizzled highp varying; the operand defect of nir_fs.rs `operand` is gone)"]
 fn sqrt_op_value() {
     mali_ref::assert_matches("deqp_irindex_sqrt_op_value");
 }

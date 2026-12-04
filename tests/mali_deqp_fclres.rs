@@ -47,6 +47,25 @@ const LOWERED: &[&str] = &[
     "swz_add_vec4_lp",
     "swz_inc_vec4_mp",
     "div_vec3_lp",
+    /* Plan #387 mali-train-5d, step FC-R5: an `ffma` of three constants is
+     * folded at fp16, the product and the sum each rounded (nir_fs.rs
+     * `walk_nodes`' `Ffma` arm, `fold_const16`): the product of two constant
+     * matrices and its column sum are two FAU words. */
+    "mat3_mul_const_mp",
+    /* Plan #387 mali-train-5d, step FC-R6: a varying's lane, then the float
+     * of two int uniforms' sum, as the colour's second word (nir_fs.rs
+     * `Leaf::MkInt`'s `add`); and the colour's second word a lane of the
+     * first word's pair again and the constant alpha, the lane read as the
+     * pair conversion's half (`vectorise`, `lane_srcs`). */
+    "link_conv_random",
+    "struct_local_int",
+    /* Plan #387 mali-train-5d, step FC-R4a (docs/notes/mali-fcr4-lowering.md
+     * 10.3): the lanes of a mediump `mat2` varying's two columns, each
+     * column's operation on its own conversion pair and the colour's word
+     * the `vec2` of the results' halves (nir_fs.rs `column_lanes`,
+     * `scalar_pair`, `mates`). */
+    "mat2_add_mp",
+    "vec2_mat2_mul_mp",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -57,16 +76,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("ceil_vec4_mp", TEXT_LANE),
     ("exp_vec4_mp", TEXT_LANE),
     ("f2f32_swizzle", TEXT_LANE),
-    ("link_conv_random", TEXT_LANE),
     ("link_dup_mat2", TEXT_LANE),
-    ("mat2_add_mp", TEXT_LANE),
     ("mat3_add_hp", TEXT_LANE),
-    ("mat3_mul_const_mp", TEXT_LANE),
     ("matsub_loop", TEXT_LANE),
     ("mod_vec3_mp", TEXT_LANE),
     ("sign_vec4_mp", TEXT_LANE),
-    ("struct_local_int", TEXT_LANE),
-    ("vec2_mat2_mul_mp", TEXT_LANE),
     ("vecsub_loop", TEXT_LANE),
 ];
 
@@ -152,11 +166,10 @@ fn kneg_random() {
 }
 
 /// shaders.random.*.vertex.16: `v_color = vec4(b, a, float(a), 1.0)` and a
-/// plain `gl_FragColor = v_color`, refused when the program relinks the
-/// fragment shader (S14b: Mesa's z is the pair's `.h1`, `MKVEC.v2i16 r1,
-/// r0.h1, u2.w0.h0`).
+/// plain `gl_FragColor = v_color`, the fragment shader the program relinks
+/// (S14b, step FC-R6: z is the pair's `.h1`, `MKVEC.v2i16 r1, r0.h1,
+/// u2.w0.h0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv_random() {
     mali_ref::assert_matches("deqp_fclres_link_conv_random");
 }
@@ -170,9 +183,8 @@ fn link_dup_mat2() {
     mali_ref::assert_matches("deqp_fclres_link_dup_mat2");
 }
 
-/// `m0 + m1` of dynamic mediump mat2s: the colour pair reads lanes of two loads (S2).
+/// `m0 + m1` of dynamic mediump mat2s: the colour pair reads a lane of each column's sum (S2, step FC-R4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mat2_add_mp() {
     mali_ref::assert_matches("deqp_fclres_mat2_add_mp");
 }
@@ -184,9 +196,8 @@ fn mat3_add_hp() {
     mali_ref::assert_matches("deqp_fclres_mat3_add_hp");
 }
 
-/// `in0 * in1` of two constant mediump mat3s: the product is not folded (S11 `Ffma`/`Undef`; Mesa folds it to two FAU words).
+/// `in0 * in1` of two constant mediump mat3s: the product and the column sum folded at fp16 to two FAU words (S11a, step FC-R5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mat3_mul_const_mp() {
     mali_ref::assert_matches("deqp_fclres_mat3_mul_const_mp");
 }
@@ -212,9 +223,8 @@ fn sign_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_sign_vec4_mp");
 }
 
-/// struct.local return_nested: (a varying lane, `float(int + int)` of uniforms) (S11 lane/`I2f`).
+/// struct.local return_nested: (a varying lane, `float(int + int)` of uniforms) (S11c, step FC-R6: `IADD.s32`, `S32_TO_F32`, the two narrowings, `MKVEC.v2i16` before ATEST).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn struct_local_int() {
     mali_ref::assert_matches("deqp_fclres_struct_local_int");
 }
@@ -237,9 +247,8 @@ fn swz_max_vec4_mp() {
     mali_ref::assert_matches("deqp_fclres_swz_max_vec4_mp");
 }
 
-/// `v * m` of a dynamic mediump vec2 and mat2: the colour pair reads lanes of two loads (S2).
+/// `v * m` of a dynamic mediump vec2 and mat2: the colour pair is two dot products, each one lane (S2, step FC-R4a).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn vec2_mat2_mul_mp() {
     mali_ref::assert_matches("deqp_fclres_vec2_mat2_mul_mp");
 }

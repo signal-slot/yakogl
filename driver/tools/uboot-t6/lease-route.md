@@ -44,7 +44,7 @@ Paths are from the checkout's root.
 | `<img>` | the image directory, built from one origin/main commit (`COMMIT`, `SHA256SUMS`) |
 | `<probe>` | `t6_cold`, `t6_gpu`, `t6_fw`, `t6_submit`, `gl_test`, `triangle`, or `deqp` for a dEQP row |
 | `<name>.bin` | the staged file: a build's `zephyr.bin` copied to `<probe>.bin`, or to `<LABEL>.bin` for a row |
-| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` refuses (exit 4) without it. Export `T6_RECORD_DIR=<session>` once at the start of the session and use the same directory for stage, the go runs and undo. Passing `<fp>` as an argument is the fallback only. |
+| `<fp>` | the `/boot` fingerprint file: `$T6_RECORD_DIR/t6-boot.fingerprint` (or `$T6_FINGERPRINT`), in `<session>`, so the next item's `undo` finds it; `undo` refuses (exit 4) without it. Export `T6_RECORD_DIR=<session>` once at the start of the session and leave the argument out: stage, the go runs and undo all find the file there. An explicit `<fp>` argument and `$T6_FINGERPRINT` still override it (the argument first). |
 | `<session>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>/` (gitignored) |
 | `<rec>` | one run's record: `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-reads` or `<session>/<YYYYMMDD-HHMMSS>-t6-uboot-go`, one per run |
 | `<raw>` | `records/nanopc-t6/<YYYYMMDD-HHMM>-<name>-<sha8>-raw/<run>/`: the saved `serial_read` results, one JSON file per read. It sits beside `<session>`, not in it, so step 6's log copy never takes it. |
@@ -340,7 +340,13 @@ slot). A new connection to the adapter works again (README, "When the
 UART stream stops"). The bytes sent during the stall are lost. The
 prompt-reads plan therefore reads the `md.l` words first and puts the
 large-output commands last, bounded (item reads-order-stall): a stall
-then costs only the answer it hit.
+then costs only the answer it hit. `printenv` is a large-output command too
+(s1e stalled on it, the third command, before any `md.l`); the lease route
+skips it, `clk dump` and `dm tree` by default (`T6_READS_LARGE=last` adds
+them), and keeps a total answer-byte budget, `T6_READS_BUDGET` (default
+6000, 0 none): past it `prompt-reads.py next` offers no more optional
+command, says so in one line and goes on to `reset`; then go on to the
+probes.
 
 A stall means: the last command's CR was sent, no fresh `=> ` came, and
 `serial_read` from the last `next_offset` returns no new byte for 60 s.

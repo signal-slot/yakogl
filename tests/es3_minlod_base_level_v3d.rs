@@ -13,10 +13,11 @@
 //! Level of Detail (u4.8 fields at bits 8-19 and 20-31 of the record's first
 //! word, v3d_packet.xml SAMPLER_STATE):
 //!
-//! * The back end does not carry GL's LOD range: `texture::sampler`
-//!   (src/v3d/texture.rs) builds every record from (-1000, 1000), which
-//!   `v3d_tex_pack_sampler` clamps to [0, 15]: Min LOD 0, Max LOD 15,
-//!   whatever GL_TEXTURE_MIN_LOD / MAX_LOD say (also MIN_LOD > MAX_LOD).
+//! * GL's LOD range reaches the sampler (plan #428 item fix-tex-mipmap):
+//!   `texture::sampler` (src/v3d/texture.rs) takes the binding's
+//!   GL_TEXTURE_MIN_LOD / MAX_LOD, which `v3d_tex_pack_sampler` clamps to
+//!   [0, 15] with max not below min (MIN_LOD 3 > MAX_LOD 1 gives (3, 3)).
+//!   Until then every record had Min LOD 0, Max LOD 15.
 //! * `GL_TEXTURE_BASE_LEVEL` is applied (items basefield and basefix): the
 //!   texture record has Base Level = the base level and Max Level 4, and
 //!   words 44-47 are the base level's sizes.
@@ -35,9 +36,9 @@
 //! here) and words 44-47 are the base level's sizes; the sampler's LOD
 //! fields need no re-basing.
 //!
-//! The LOD range itself (MIN_LOD / MAX_LOD reaching the sampler) is a gap
-//! apart from the base level: its asserts are the `_flip_when_the_lod_range_is_applied`
-//! ones and the base-level fix does not touch them.
+//! The LOD range itself (MIN_LOD / MAX_LOD reaching the sampler) was fixed
+//! apart from the base level: its asserts are the `_has_the_gl_lod_range_in_the_sampler`
+//! ones (they were `_flip_when_the_lod_range_is_applied` pins of (0, 15)).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_minlod_base_level_v3d
@@ -680,8 +681,7 @@ fn level_1_sizes(kind: Kind) -> (u32, u32, u32, u32) {
     }
 }
 
-/// The LOD fields of a sampler whose GL range is not carried: (-1000, 1000)
-/// clamped to [0, 15].
+/// The LOD fields of GL's default range (-1000, 1000), clamped to [0, 15].
 const LOD_UNRANGED: (f32, f32) = (0.0, 15.0);
 
 /* ---- BASE_LEVEL 0: the controls, correct today and after the fix ---- */
@@ -710,17 +710,16 @@ fn base_level_0_with_a_lod_range_has_level_0_words_and_levels() {
     }
 }
 
-/// Pins today's behaviour: MIN_LOD 0.5 / MAX_LOD 2.0 do not reach the
-/// sampler record (`texture::sampler` builds (-1000, 1000) for every
-/// binding): its LOD fields are (0, 15). Mesa's
-/// `v3d_upload_sampler_state_variant` writes the GL range as is, clamped to
-/// [0, 15] with max not below min: after the LOD range is applied (not part
-/// of the base-level fix) the fields are (0.5, 2.0), at BASE_LEVEL 0 as at 1.
+/// MIN_LOD 0.5 / MAX_LOD 2.0 reach the sampler record as Mesa's
+/// `v3d_upload_sampler_state_variant` writes the GL range, as is, clamped
+/// to [0, 15] with max not below min: the fields are (0.5, 2.0), at
+/// BASE_LEVEL 0 as at 1. They were (0, 15) until the LOD range was applied
+/// (plan #428 item fix-tex-mipmap).
 #[test]
-fn base_level_0_with_a_lod_range_has_the_unranged_sampler_flip_when_the_lod_range_is_applied() {
+fn base_level_0_with_a_lod_range_has_the_gl_lod_range_in_the_sampler() {
     let _g = rig();
     for kind in KINDS {
-        assert_eq!(unit0(kind, 0, Some((0.5, 2.0))).lod, LOD_UNRANGED, "{kind:?}");
+        assert_eq!(unit0(kind, 0, Some((0.5, 2.0))).lod, (0.5, 2.0), "{kind:?}");
     }
 }
 
@@ -759,33 +758,30 @@ fn base_level_1_with_min_lod_above_max_lod_hands_level_1_words_and_levels_1_to_4
     }
 }
 
-/// Pins today's behaviour: with BASE_LEVEL 1 and MIN_LOD 0.5 / MAX_LOD 2.0
-/// the sampler's LOD fields are (0, 15). Mesa's state tracker hands the
-/// sampler the GL LOD range as it is, relative to the base level, and the
-/// V3D driver does not re-base it (v3dx_state.c
-/// `v3d_upload_sampler_state_variant`; the texture record's Base Level and
-/// Max Level clamp the levels): the base-level fix leaves these fields at
-/// (0, 15), and only the LOD range fix flips them to (0.5, 2.0). A MAX_LOD
+/// With BASE_LEVEL 1 and MIN_LOD 0.5 / MAX_LOD 2.0 the sampler's LOD
+/// fields are (0.5, 2.0). Mesa's state tracker hands the sampler the GL LOD
+/// range as it is, relative to the base level, and the V3D driver does not
+/// re-base it (v3dx_state.c `v3d_upload_sampler_state_variant`; the
+/// texture record's Base Level and Max Level clamp the levels). A MAX_LOD
 /// past the levels in effect needs no clamp here: the TMU stops at its Max
-/// Level (4).
+/// Level (4). They were (0, 15) until the LOD range was applied.
 #[test]
-fn base_level_1_with_a_lod_range_has_the_unranged_sampler_flip_when_the_lod_range_is_applied() {
+fn base_level_1_with_a_lod_range_has_the_gl_lod_range_in_the_sampler() {
     let _g = rig();
     for kind in KINDS {
-        assert_eq!(unit0(kind, 1, Some((0.5, 2.0))).lod, LOD_UNRANGED, "{kind:?}");
+        assert_eq!(unit0(kind, 1, Some((0.5, 2.0))).lod, (0.5, 2.0), "{kind:?}");
     }
 }
 
-/// Pins today's behaviour: with BASE_LEVEL 1 and MIN_LOD 3.0 > MAX_LOD 1.0
-/// the sampler's LOD fields are (0, 15). After the LOD range is applied
-/// they are (3.0, 3.0): Mesa takes max = max(max_lod, min_lod) before
+/// With BASE_LEVEL 1 and MIN_LOD 3.0 > MAX_LOD 1.0 the sampler's LOD
+/// fields are (3.0, 3.0): Mesa takes max = max(max_lod, min_lod) before
 /// clamping both to [0, 15] (`v3d_upload_sampler_state_variant`; this
 /// back end's `pack_sampler` in driver/src/v3d/v3d_tex.c does the same).
-/// The base-level fix leaves them alone.
+/// They were (0, 15) until the LOD range was applied.
 #[test]
-fn base_level_1_with_min_lod_above_max_lod_has_the_unranged_sampler_flip_when_the_lod_range_is_applied() {
+fn base_level_1_with_min_lod_above_max_lod_has_the_gl_lod_range_in_the_sampler() {
     let _g = rig();
     for kind in KINDS {
-        assert_eq!(unit0(kind, 1, Some((3.0, 1.0))).lod, LOD_UNRANGED, "{kind:?}");
+        assert_eq!(unit0(kind, 1, Some((3.0, 1.0))).lod, (3.0, 3.0), "{kind:?}");
     }
 }

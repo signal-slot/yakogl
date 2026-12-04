@@ -17,7 +17,9 @@
 # The criteria, as plan #320 states them:
 #
 #   c1  every '# image <LABEL>:' of tools/cts/pi4-gles3-tree.txt has
-#       <LABEL>.tally.txt in a tools/cts/log/*-pi4-gles3-<sha8>-* directory,
+#       <LABEL>.tally.txt in a tools/cts/log/*-pi4-gles3-<sha8>-* directory
+#       (Pi 4 sessions <date>-pi4-gles3-..., reTerminal (CM4) sessions
+#       <date>-reterminal-pi4-gles3-...: the glob takes both, mixed too),
 #       and the '^commit' lines of those READMEs name only that sha:
 #       check-pi4-gles3-log.py --commit <sha> over those directories.
 #   c2  tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt ends

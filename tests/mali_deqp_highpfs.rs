@@ -98,7 +98,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_smoothstep_vec3", FORM),
     ("hp_tan_vec3", ARITH),
     ("m4_add_lowp_float", OPERAND),
-    ("m4_mul_float", LANE_CYCLE),
+    ("m4_mul_float", OPERAND),
     ("m4_postdec", OPERAND),
     ("m4_postinc", OPERAND),
     ("m4_sub_float", OPERAND),
@@ -116,10 +116,6 @@ const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or 
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 /// `MaliError::FsOperandForm`.
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-/// `MaliError::Defect(LaneCycle)`: `m4_mul_float` past its factored
-/// column sums (`Fs::shared_factor`, docs/notes/mali-deqp-misc.md
-/// "algebraic_rewrite"), a lane pair of the mat4 products in a cycle.
-const LANE_CYCLE: &str = "Valhall back end defect: an invariant of the pipeline did not hold (LaneCycle)";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
