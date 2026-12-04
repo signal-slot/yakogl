@@ -834,8 +834,8 @@ fn assert_layout_emitted(formats: &[GLenum], f: &Frame) {
     assert_eq!(f.kicks.len(), 1, "{formats:x?}: {:?}", logs());
     let k = &f.kicks[0];
     assert_eq!(k.frag.num_rt as usize, n, "{formats:x?}: one PBE state per target: {:?}", logs());
-    for rt in 0..n {
-        assert_ne!(k.frag.pbe_word[rt], [0, 0], "{formats:x?}: render target {rt}: its PBE words");
+    for (rt, word) in k.frag.pbe_word.iter().enumerate().take(n) {
+        assert_ne!(*word, [0, 0], "{formats:x?}: render target {rt}: its PBE words");
     }
     assert_eq!(k.frag.event_pixel_pds_info, tb_info(l.program), "{formats:x?}: {:?}", l.program);
     assert_eq!(f.eot.len(), 1, "{formats:x?}");
