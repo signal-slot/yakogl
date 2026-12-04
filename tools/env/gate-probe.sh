@@ -167,6 +167,12 @@ case "$cmd" in
       case "$tpid" in ''|*[!0-9]*) ;; *) pkill -TERM -P "$tpid" 2>/dev/null; kill "$tpid" 2>/dev/null ;; esac
       rm -f "$dir/trim.pid"
     fi
+    # A job that failed before the start step (it was skipped) has no
+    # directory: say so, and do not add a red step of its own to that job.
+    if [ ! -d "$dir" ]; then
+      echo "gate-probe: not started (no $dir): nothing sampled"
+      exit 0
+    fi
     summary "$dir" | tee "$dir/summary.txt"
     ;;
   summary)

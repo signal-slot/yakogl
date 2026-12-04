@@ -258,6 +258,16 @@ path = "w-{board}"
 marker = "w-{board}/done"
 board = "*"
 build = 'mkdir -p "\$DEPS/w-\$BOARD_NAME" && touch "\$DEPS/w-\$BOARD_NAME/done"'
+
+[[dep]]
+name = "H"
+path = "h"
+marker = "h/done"
+build = '''
+mkdir -p "\$DEPS/h.part"
+(cd "\$DEPS/h.part" && grep -q never-there /dev/null)
+touch "\$DEPS/h/done"
+'''
 EOF
 export DEPS_TOML=$T/deps.toml
 
@@ -278,6 +288,10 @@ check "--build C prints the note" "not reproducible" "$out"
 out=$("$ENV_SH" --build D 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a failing build exits 1" || bad "--build D: rc $rc"
 check "a failing build is named" "failed   D" "$out"
+out=$("$ENV_SH" --build H 2>&1); rc=$?
+[ "$rc" -eq 1 ] && ok "a build failing in a subshell exits 1" || bad "--build H: rc $rc"
+check "a failing build names its command and its line" \
+  "deps-env.sh: H: line 2 of its recipe exited 1: grep -q never-there /dev/null" "$out"
 out=$("$ENV_SH" --build E 2>&1); rc=$?
 [ "$rc" -eq 1 ] && check "a build that leaves no marker fails" "build finished but" "$out" || bad "--build E: rc $rc"
 out=$("$ENV_SH" --build F 2>&1); rc=$?
@@ -294,7 +308,7 @@ out=$("$ENV_SH" --build W 2>&1); rc=$?
 out=$(BOARD_NAME=am62p "$ENV_SH" --build-missing am62p 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "--build-missing exits 1 while an entry cannot be made" || bad "--build-missing: rc $rc"
 check "--build-missing makes the board's entry" "built    W  $L/w-am62p/done" "$out"
-check "--build-missing names what it could not make" "not made: C D E F" "$out"
+check "--build-missing names what it could not make" "not made: C D E F H" "$out"
 [ "$(wc -l < "$L/d.runs")" -eq 2 ] && ok "--build-missing retried D (still missing)" || bad "D's runs: $(cat "$L/d.runs")"
 
 # The gate workflow builds MALI_CSFFW on a runner without it: the real

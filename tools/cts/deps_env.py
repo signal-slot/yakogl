@@ -223,8 +223,19 @@ def build(d, by_name, deps, board, done):
         except (OSError, FetchError) as e:
             print(f"failed   {name}: {i['url']}: {e}")
             return False
-    env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board}
-    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", d["build"]], cwd=ROOT, env=env).returncode
+    env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board,
+           "DEPS_ENV_ENTRY": name}
+    # A failed recipe names the command that failed and its line in the
+    # recipe: in 7 gate runs of 2026-11-30 - 2026-12-01 the log said only
+    # "failed   HOST_DEQP_CTS: the build exited 1" after an hour of output, and
+    # which step of the recipe had failed was not to be found (plan #425).
+    # The trap is one line before the recipe, hence LINENO - 1; set -E carries
+    # it into the recipe's subshells, so the innermost failing command is the
+    # first such line.
+    trap = ("set -E; trap 'echo \"deps-env.sh: $DEPS_ENV_ENTRY: line $((LINENO - 1)) of its "
+            "recipe exited $?: $BASH_COMMAND\" >&2' ERR\n")
+    rc = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", trap + d["build"]], cwd=ROOT,
+                        env=env).returncode
     if rc != 0:
         print(f"failed   {name}: the build exited {rc}")
         return False
