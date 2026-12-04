@@ -5,8 +5,12 @@
 //! `docs/notes/mali-deqp-fsunif6.md`) against the Mali online compiler:
 //! shapes of the mediump fragment-shader uniform refusal that neither
 //! `deqp_fsunif5` nor any older `deqp_*` reference covers. `mat2_div_float_lowp` is taken now (byte-equal at the tip, the
-//! first refusal moved on); the other seven are `#[ignore]`d, and `refusals_pinned` runs
-//! now and holds each one's exact refusal text.
+//! first refusal moved on). Plan #402 item `lower-fsunif6` takes the two N1i
+//! `initial` references (`nir_fs.rs` `Fs::bool_product`: two `inot`s paired
+//! are the `inot` of their `ior`, De Morgan, the operand of more words first
+//! (`Fs::mask_words`), and the `b2f` of an `inot` is the select with its arms
+//! swapped). The other five are `#[ignore]`d, and `refusals_pinned` runs now
+//! and holds each one's exact refusal text.
 //!
 //! HOST-ONLY at 45cc999e7: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -32,8 +36,9 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal: `mat2_div_float_lowp` since the tip moved past 45cc999e7.
-const MATCHED: &[&str] = &["mat2_div_float_lowp"];
+/// The references the compiler makes byte-equal: `mat2_div_float_lowp` since the tip moved past 45cc999e7;
+/// the two N1i `initial` ones since plan #402 lower-fsunif6.
+const MATCHED: &[&str] = &["mat2_div_float_lowp", "initial_struct_in_array_fs", "initial_nested_fs"];
 
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
@@ -41,14 +46,22 @@ const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a p
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
-    ("initial_struct_in_array_fs", FS_UNIFORM),
-    ("initial_nested_fs", FS_UNIFORM),
     ("mat2_add_float_lowp", FS_UNIFORM),
     ("mat2_sub_float", FS_UNIFORM),
     ("mat4_mul_float", FS_UNIFORM),
     ("mat4_div_mat4_lowp", FS_OPERAND),
     ("rsg_basic_expr14", FS_UNIFORM),
 ];
+
+/// [`mali_ref::assert_matches`] of a reference whose struct members
+/// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
+/// members' values (`mali_ref::differences_members`).
+fn assert_matches_members(name: &str) {
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
+}
 
 #[test]
 fn refusals_pinned() {
@@ -73,17 +86,16 @@ fn refusals_pinned() {
 }
 
 /// N1i: `initial` struct_in_array fragment/both and get_uniform: every compare `false`.
+/// Mesa ORs the words (De Morgan) and selects 0.0 or 1.0 once.
 #[test]
-#[ignore = "refused: FsUniform"]
 fn initial_struct_in_array_fs() {
-    mali_ref::assert_matches("deqp_fsunif6_initial_struct_in_array_fs");
+    assert_matches_members("deqp_fsunif6_initial_struct_in_array_fs");
 }
 
 /// N1i: `initial` nested_structs_arrays, same.
 #[test]
-#[ignore = "refused: FsUniform"]
 fn initial_nested_fs() {
-    mali_ref::assert_matches("deqp_fsunif6_initial_nested_fs");
+    assert_matches_members("deqp_fsunif6_initial_nested_fs");
 }
 
 /// M1: lowp mat2 + float.
