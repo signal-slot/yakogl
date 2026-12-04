@@ -1100,3 +1100,32 @@ the constant operand comes first. That rewrite is a separate item.
 corpus from `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb, powervr
 run). `MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
 byte-identical.
+
+## 16. `sqrt(exp2(a))` as `exp2(0.5 * a)` in the vertex walk (lower-constrnd-sqrtzero)
+
+**Item lower-constrnd-sqrtzero, plan #377** (from spike-constrnd-sqrtzero).
+This is the rewrite that section 15 left. Mesa's `nir_opt_algebraic.py` turns
+`('fsqrt', ('fexp2', a))` into `('fexp2', ('fmul', 0.5, a))`. The vertex walk
+(`nir.rs`, the `AluOp::Fsqrt` arms) now has an arm for an `fsqrt` whose
+operand is an `Fexp2`, placed after the arm for a constant operand. If the
+exponent is an `Fmul` of a constant `k` and a non-constant `b` (for `exp`,
+that is `a * log2 e`), and `k / 2` is a normal float that doubles back to `k`
+exactly, the half folds into the constant. The result is
+`exp2(Fmul(k / 2, b))`, the constant operand first, as in Mesa's `FMA`. Any
+other exponent becomes `exp2(Fmul(0.5, a))`. Either way the shader has one
+`FEXP.f32` and no `FRSQ`/`FRCP` pair.
+
+**Tests moved.** `tests/mali_deqp_constrnd.rs`: `sqrt_zero_vs`
+(`exponential.vertex.99`) is byte-equal. Its `#[ignore]` and its `DIFFERS`
+entry are gone. Every `tests/mali_deqp_*.rs` and `mali_glmark2_corpus` pass.
+
+**glmark2 verdicts: none moved.** `mali_glmark2_corpus` passes against a
+corpus from `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb, powervr
+run). `MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
+byte-identical.
+
+**Not covered.** No reference checks the general branch (`fmul(0.5, a)`).
+The arm also ignores `medium` and `vs.medium_build`, so a mediump vertex
+`sqrt(exp(...))` that Mesa computes at 16 bits would take this fp32 form.
+The fragment walk has no such rewrite. If a fragment reference needs it, it
+belongs beside the `exp`/`log` handling in `nir_fs.rs`.

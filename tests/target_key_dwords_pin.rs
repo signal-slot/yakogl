@@ -12,13 +12,15 @@
 //! derived by reading `surf_out_dwords`: an integer layout gives
 //! `DIV_ROUND_UP(channels * bits, 32)` with the 10-bit RGB10_A2UI word as
 //! one (R8/R16/R32 and RG8/RG16, RGBA8 and RGB10_A2UI: 1; RG32 and RGBA16:
-//! 2; RGBA32: 4), RGBA16F and the sRGB surface 2, everything else 1. The
+//! 2; RGBA32: 4), RGBA16F and the sRGB surface 2, RGB10_A2 2 in a PowerVR
+//! build (its own key, `SHC_TARGET_KEY_RGB10A2`), everything else 1. The
 //! sRGB surface has no target key (refused in a mix), so its row is `None`.
 //! The back end's own cross-check of these counts against `surf_out_dwords`
 //! (private to backend.rs) is a later item (pvr-accept).
 //!
-//! Nothing here is GPU-specific (src/target_key.rs is ungated const code),
-//! so the file names no cfg, like tests/gles_surf_class_pin.rs. Feature set:
+//! Only RGB10_A2's row is GPU-specific (src/target_key.rs is ungated const
+//! code but for that key), so the file names no cfg, like
+//! tests/gles_surf_class_pin.rs. Feature set:
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test target_key_dwords_pin
@@ -61,7 +63,9 @@ const KEYED: &[(u8, u32)] = &[
     (GLES_SURF_RGBA32I, 4),
     (GLES_SURF_RGBA32UI, 4),
     (GLES_SURF_RGB10_A2UI, 1),
-    (GLES_SURF_RGB10_A2, 1),
+    /* its own key, two dwords of halves, on the PowerVR (item rgb10a2-mrt,
+     * `SHC_TARGET_KEY_RGB10A2`); the core's RGBA8 class elsewhere */
+    (GLES_SURF_RGB10_A2, if cfg!(feature = "gpu-powervr") { 2 } else { 1 }),
 ];
 
 /// Formats that are named colour surfaces but have no key (the three extension

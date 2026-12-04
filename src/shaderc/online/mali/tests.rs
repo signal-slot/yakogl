@@ -1178,7 +1178,8 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
 fn gap_cases() -> Vec<(u32, String, MaliError)> {
     const FS: u32 = SHC_STAGE_FRAGMENT;
     const VS: u32 = SHC_STAGE_VERTEX;
-    let locals: String = (0..257)
+    /* one past nir.rs MAX_LOCALS (512) */
+    let locals: String = (0..513)
         .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
         .collect();
     let varyings: String = (0..17).map(|i| format!("varying float v{i}; ")).collect();
@@ -1322,12 +1323,13 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * gm2_texswz_3) */
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
         (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
-        /* the discard forms no reference draws: unconditional (here a
-         * mediump shader's, whose `if (a < b) discard;` is refused at its
-         * compare first); in a block with another statement; behind an
-         * integer compare; a side of nothing but a discard under another
-         * `if` (the GL front end folds the two conditions into one `iand`) */
-        (FS, "precision mediump float; void main(){ discard; }", MaliError::DiscardForm),
+        /* the discard forms no reference draws: a highp shader's
+         * unconditional one (a mediump shader's is lowered:
+         * deqp_ctrlflow_disc_basic_always); in a block with another
+         * statement; behind an integer compare of a computed value; a side
+         * of nothing but a discard under another `if` (the GL front end
+         * folds the two conditions into one `iand`) */
+        (FS, "precision highp float; void main(){ discard; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ vec4 c = v; if (v.x < 0.5) { c = v.yyyy; discard; } gl_FragColor = c; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ if (int(v.x) < 2) discard; gl_FragColor = v; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; uniform float u; void main(){ bool b = v.y < u; if (v.x < 0.5) { if (b) discard; } gl_FragColor = v; }", MaliError::DiscardForm),
@@ -1353,12 +1355,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * deqp_colourpair_ck_lane_highpcolour, and so is the pair as a
          * product's operand, deqp_colourpair_rnd_fs_ck_product) */
         (FS, "precision highp float; varying vec4 v; void main(){ gl_FragColor = vec4(0.5, v.y, v.z, v.w); }", MaliError::ColourPair),
-        /* a pair Mesa makes of a discard's lane and a colour lane, y low
-         * (fsload_disc_col.expect.json) */
+        /* a sum with zeros of both signs, no identity at the link by the
+         * source and no shape that tells its order (fsload_zeros.expect.json) */
         (
             FS,
             "precision mediump float; varying vec4 a; \
-             void main(){ if (a.y > 0.5) discard; gl_FragColor = vec4(a.x, 0.5, 0.0, 1.0); }",
+             void main(){ gl_FragColor = vec4(a.zx + vec2(0.0, -0.0), 0.5, 1.0); }",
             MaliError::FsVaryingLoad,
         ),
         /* a computed lane of a form `vec_tree` does not take and 0.0 (a
@@ -1377,10 +1379,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
     .into_iter()
     .map(|(st, src, e)| (st, src.to_string(), e))
     .collect();
-    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a256; }}"), MaliError::TooManyLocals));
+    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a512; }}"), MaliError::TooManyLocals));
     v.push((
         VS,
-        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(1100)),
+        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(2400)),
         MaliError::TooManyValues,
     ));
     v.push((
@@ -2332,16 +2334,13 @@ fn a_matrix_varying_from_one_vector_is_its_four_components_as_mesa_26_2_1() {
 
 /// Shapes whose load or conversions Mesa makes in a form the selection has
 /// no reference for, each refused by name; each reference holds the load:
-/// a discard's compare of y and the colour's x (Mesa's pair with y low,
-/// `V2F32_TO_V2F16 r0, r1^, r0^`), a sum with zeros of both signs (no
-/// identity at the link by the source, nir_search.c:282-285, and no shape
-/// that tells its order), and
+/// a sum with zeros of both signs (no identity at the link by the source,
+/// nir_search.c:282-285, and no shape that tells its order), and
 /// dFdy of a vec2's second lane (Mesa converts that lane alone, `FADD.f32
 /// r0.h0, r1^`).
 #[test]
 fn a_load_or_conversion_with_no_reference_is_refused() {
     let cases = [
-        (td!("fsload_disc_col.frag"), td!("fsload_disc_col.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_zeros.frag"), td!("fsload_zeros.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_deriv2.frag"), td!("fsload_deriv2.expect.json"), MaliError::FsOperandForm, ".v2"),
     ];
@@ -2350,6 +2349,21 @@ fn a_load_or_conversion_with_no_reference_is_refused() {
         assert!(text(r.words[0]).starts_with(&format!("LD_VAR_BUF_IMM.f32.slot0{width}")), "{}", text(r.words[0]));
         assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), want, "{fs}");
     }
+}
+
+/// A pair Mesa makes of a tree's lane read first and a lone colour lane,
+/// its odd lane low (nir_fs.rs `conversion_order`): fsload_disc_col's
+/// discard compares `a.y`, the colour takes `a.x`, and Mesa converts the two
+/// as one `V2F32_TO_V2F16 r0, r1^, r0^` at the load, y low, x the high half
+/// (the shape of deqp_varyload2_rnd46's `vec4(0, c * b, a, 0)`).
+#[test]
+fn a_tree_lane_and_a_colour_lane_pair_odd_low_as_mesa_26_2_1() {
+    check_linked_for(
+        "fsload_disc_col",
+        td!("fsload_disc_col.vert"),
+        td!("fsload_disc_col.frag"),
+        td!("fsload_disc_col.expect.json"),
+    );
 }
 
 /// The colour's own lanes are converted at the colour's store, after
@@ -4329,8 +4343,8 @@ fn the_tables_high_water_marks_are_measured() {
     assert_eq!(
         got,
         [
-            ("IR values", 118, 2048),
-            ("locals", 2, 256),
+            ("IR values", 118, 4608),
+            ("locals", 2, 512),
             ("NIR instructions", 156, 1536),
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
@@ -6918,7 +6932,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(
         got,
         [
-            ("IR values", 1658, 2048),
+            ("IR values", 1658, 4608),
             ("NIR instructions", 611, 1536),
             ("BIR instructions", 329, 1536),
             ("BIR values", 330, 1536)

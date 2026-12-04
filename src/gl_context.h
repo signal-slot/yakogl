@@ -208,7 +208,8 @@ struct gl_framebuffer {
 	/* color is attachment 0; color_n[i] is attachment i + 1 */
 	struct gl_attachment color, color_n[GL_CAP_COLOR_ATTACHMENTS - 1], depth, stencil;
 	/* glDrawBuffers: which attachment the fragment shader's output i writes
-	 * (-1 = GL_NONE). The default is output i to attachment i. */
+	 * (-1 = GL_NONE), for the first num_draw_buf outputs; the ones after
+	 * them are GL_NONE. A new object's is attachment 0 alone. */
 	int8_t draw_buf[GL_CAP_COLOR_ATTACHMENTS];
 	uint8_t num_draw_buf;
 	bool read_none;  /* glReadBuffer(GL_NONE) */

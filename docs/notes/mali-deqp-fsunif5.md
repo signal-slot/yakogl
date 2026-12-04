@@ -139,6 +139,32 @@ A lowering that takes a reference removes its `#[ignore]`, moves its entry
 from `REFUSED` to `MATCHED` in `tests/mali_deqp_fsunif5.rs`, and moves the
 pin.
 
+### 4.1 N1 as lowered (plan #402 `lower-fsunif5`)
+
+Five of the six N1 references are byte-equal; Plan #387's FR7 had not
+landed, so the lowering stands on this tip's route:
+
+- `reads_member_words_apart` (`mod.rs`) skips bool and bvec members: Mesa
+  reads their words whole, with no narrowing to pair. (`is_float_uniform`'s
+  range ends at `bvec3`, so a `bvec4` member counted as a float before.)
+- `Fs::bool_product` (`nir_fs.rs`, the folded-varying `_fs` form) pairs the
+  leaves in `mix_product`'s rounds instead of a balanced split: the same
+  tree for 3 and 8 leaves, Mesa's for 6 (`iand(iand(P54, P32), P10)`) and
+  9. A bool word's `inot` is the second operand of its pair.
+- `word_not_order` (`nir_fs.rs`, after the DCE on the `bool_colour` route)
+  puts a bool word's `inot` right before the one `iand` that reads it,
+  with that `iand`'s origin: Mesa's rules make it there, and the pressure
+  scheduler then keeps the order.
+- With a varying the link keeps (`_both`, the vertex shader's product),
+  `mix_product` takes a chain of 32-bit masks alone too: the same rounds,
+  then the 16-bit select of the narrowed lane.
+
+`array_in_struct_initial` (every member compared with `false`) stays
+refused with the same text, now raised by `word_not_order`: Mesa folds each
+`iand` of two `inot`s into `inot(ior(..))` (De Morgan) and ends in one
+`ior` chain of all the words and a select with its sides swapped. That
+lowering is left open.
+
 ## 5. Caveats
 
 - HOST-ONLY: the host library reads black pixels, so only compile and link

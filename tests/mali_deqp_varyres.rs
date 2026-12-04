@@ -50,13 +50,18 @@ const LOWERED: &[&str] = &[
     "st_ivec3_int",
     "st_vec2_float",
     "st_vec3_float",
+    /* VR3 (plan #387 mali-train-5e): the pair of two variables converted
+     * with its odd lane low when the fp16 tree reads that variable first */
+    "rnd_basic71",
+    "rnd_cmp6",
+    "rnd_sconv6",
+    "rnd_sconv65",
 ];
 
-/// The references that compile with other words than Mesa's (hazards).
-/// `rnd_cmp6` and `rnd_sconv6` since plan #402's lower-mixprec3 on the tip
-/// after mali-train-3c: the link's offsets of `b` now agree.
-const DIFFERS: &[&str] =
-    &["rnd_basic30", "rnd_basic71", "rnd_cmp6", "rnd_sconv6", "rnd_sconv42", "rnd_sconv65", "rnd_swz15", "rnd_swz36"];
+/// The references that compile with other words than Mesa's (hazards):
+/// what VR3 of mali-train-5e left (`docs/notes/mali-varyres-lowering.md`
+/// section 8 names the differing words of each).
+const DIFFERS: &[&str] = &["rnd_basic30", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -136,9 +141,8 @@ fn rnd_basic30() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic30");
 }
 
-/// `shaders.random.basic_expression.fragment.71` (VR3, compiles with lower-mixprec3 but differs).
+/// `shaders.random.basic_expression.fragment.71` (VR3, byte-equal with mali-train-5e).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_basic71() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic71");
 }
@@ -149,9 +153,8 @@ fn rnd_cmp15() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp15");
 }
 
-/// `shaders.random.comparison_ops.fragment.6` (varyload-lower-1; compiles with lower-mixprec3 but differs).
+/// `shaders.random.comparison_ops.fragment.6` (varyload-lower-1; byte-equal with mali-train-5e's VR3).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_cmp6() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp6");
 }
@@ -170,16 +173,14 @@ fn rnd_sconv42() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv42");
 }
 
-/// `shaders.random.scalar_conversion.fragment.6` (varyload-lower-1; compiles with lower-mixprec3 but differs).
+/// `shaders.random.scalar_conversion.fragment.6` (varyload-lower-1; byte-equal with mali-train-5e's VR3).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_sconv6() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv6");
 }
 
-/// `shaders.random.scalar_conversion.fragment.65` (VR3, compiles with lower-mixprec3 but differs).
+/// `shaders.random.scalar_conversion.fragment.65` (VR3, byte-equal with mali-train-5e).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn rnd_sconv65() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv65");
 }

@@ -46,6 +46,10 @@ const LOWERED: &[&str] = &[
     "multi_nsa27",
     "rnd64",
     "rnd76",
+    /* Plan #387 mali-train-5d, step F2C-5: the fragment shader's product
+     * of a `mat3` compare and a `bvec4` mask (nir_fs.rs
+     * `Fs::mix_product`, two masks). */
+    "rnd90",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -58,7 +62,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("rnd71", TEXT_LANE),
     ("rnd75", TEXT_LANE),
     ("rnd82", TEXT_INT),
-    ("rnd90", TEXT_LANE),
     ("rnd94", TEXT_INT),
     ("tex_ais8", TEXT_INT),
     ("tex_nsa9", TEXT_INT),
@@ -67,6 +70,7 @@ const REFUSED: &[(&str, &str)] = &[
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
 
+/// (rnd90's fragment chain is lowered since F2C-5, [`LOWERED`].)
 /// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
 /// IVS3: to Mesa's words, compared with a pass-through fragment shader)
 /// and the pair stops at the fragment shader's own chain.
@@ -217,7 +221,6 @@ fn rnd82() {
 /// `uniform_api.random.90`: `compare_mat3` then `compare_bvec4` (MV, two
 /// factors).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn rnd90() {
     mali_ref::assert_matches("deqp_intvalvs_rnd90");
 }

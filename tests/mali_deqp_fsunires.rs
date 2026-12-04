@@ -54,6 +54,10 @@ const LOWERED: &[&str] = &[
      * with the varying's pair; two float varyings of one slot are one
      * conversion, the lane read first low (nir_fs.rs `conversion_order`) */
     "rsg_expr12",
+    /* plan #377 lower-fsunif-mat: a product of a matrix's halves in two
+     * words, each lane alone and the word packed (nir_fs.rs
+     * `matrix_halves`), byte-equal */
+    "mat2_div_mat2",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -67,9 +71,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("lk_struct_fo_vec4_vec3", TEXT_FSU),
     ("lk_struct_vec4_float", TEXT_FSU),
     ("mat2_add_float", TEXT_FSU),
-    ("mat2_div_mat2", TEXT_FSU),
     ("mat4_compmult_dyn", TEXT_FSU),
-    ("mat4_div_mat4", TEXT_FSU),
+    ("mat4_div_mat4", TEXT_FORM),
     ("rsg_cmp40", TEXT_FSU),
     ("rsg_cond61", TEXT_FSU),
     ("rsg_tex65", TEXT_FSU),
@@ -78,6 +81,10 @@ const REFUSED: &[(&str, &str)] = &[
     ("vec3_mat3_mul", TEXT_FSU),
 ];
 
+/// The refusal after plan #377 lower-fsunif-mat: the products of the
+/// halves are lanes alone now, and the column sums over them are of a form
+/// no reference draws.
+const TEXT_FORM: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const TEXT_FSU: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// Another text a reference of [`REFUSED`] may refuse with on finished work
@@ -200,9 +207,9 @@ fn mat2_add_float() {
 
 /// `shaders.matrix.div.uniform_mediump_mat2_mat2_fragment`: `u_in0 /
 /// u_in1` (`FRCP.f16` of each half of `u_in1`, read in place as `.h00` and
-/// `.h11`). Shape B2, step FR4 (`nir_fs.rs:12375`).
+/// `.h11`). Shape B2: each product a lane alone, the colour's word packed
+/// (plan #377 lower-fsunif-mat, nir_fs.rs `matrix_halves`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
 fn mat2_div_mat2() {
     assert_matches("mat2_div_mat2");
 }
@@ -227,9 +234,11 @@ fn mat4_compmult_dyn() {
 
 /// `shaders.matrix.div.uniform_mediump_mat4_mat4_fragment`: `u_in0 /
 /// u_in1` of two `mediump mat4`s (`FRCP.f16` per half).
-/// Shape B1, step FR4 (`nir_fs.rs:12375`).
+/// Shape B1, step FR4 (`nir_fs.rs:12375`). Since plan #377
+/// lower-fsunif-mat the products are lanes alone and the refusal is the
+/// column sums' operand form ([`TEXT_FORM`]).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
+#[ignore = "refused (FsOperandForm: column sums over lanes alone); pinned by refusals_pinned"]
 fn mat4_div_mat4() {
     assert_matches("mat4_div_mat4");
 }

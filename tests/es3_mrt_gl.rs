@@ -281,11 +281,22 @@ fn mixed_framebuffer(formats: &[GLenum]) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
+/// glDrawBuffers of colour attachments 0..n of the bound framebuffer object,
+/// where n is more than one: a new object draws to attachment 0 alone (ES 3.0
+/// 4.2.1), so a clear or a draw reaches the others only once they are named.
+fn draw_every_attachment(n: usize) {
+    if n > 1 {
+        let bufs: Vec<GLenum> = (0..n as GLenum).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        assert_eq!(draw_buffers(&bufs), GL_NO_ERROR, "glDrawBuffers of {n} attachments");
+    }
+}
+
 /// A bound framebuffer with an 8x8 RGBA8 renderbuffer on each of colour
-/// attachments 0..n.
+/// attachments 0..n, each of them a draw buffer.
 fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
     let rbs: Vec<GLuint> = (0..n).map(|_| renderbuffer(8, 8)).collect();
     let mut fb = 0;
@@ -297,6 +308,7 @@ fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
@@ -342,6 +354,10 @@ fn target_addresses(n: usize) -> Vec<u64> {
 /// count, 3 for the build's own.
 #[cfg(feature = "report-es2")]
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+)]
 fn es2_build_keeps_its_answers() {
     let _g = context_with(0);
     assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Err(GL_INVALID_ENUM));
@@ -366,6 +382,10 @@ mod es3 {
     /// build's own count without one (4 on the PowerVR, 3 on the GC7000 and
     /// the V3D), and 3 with a three-target one.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn the_limits_follow_the_back_end() {
         let _g = context();
         assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(4));
@@ -428,7 +448,7 @@ mod es3 {
         let _g = context();
         let (fb, rbs) = framebuffer(4);
         let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
-        assert_eq!(draw_buffer_state(), [all[0], GL_NONE, GL_NONE, GL_NONE], "the initial state (ES 3.0 4.2.1)");
+        assert_eq!(draw_buffer_state(), all, "what `framebuffer` named");
         assert_eq!(draw_buffers(&[all[0], GL_NONE, all[2], GL_NONE]), GL_NO_ERROR);
         let kept = [all[0], GL_NONE, all[2], GL_NONE];
         assert_eq!(draw_buffer_state(), kept);
@@ -555,6 +575,9 @@ mod es3 {
             }
         }
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "ES 3.0 asks nothing of attachment 0");
+        /* a new object draws to attachment 0 alone: all three are named */
+        let named = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+        assert_eq!(draw_buffers(&named), GL_NO_ERROR);
 
         /* glClear touches the written draw buffers; buffer 0 names an
          * attachment with no image, and writes nothing (ES 3.0 4.2.1) */
@@ -634,6 +657,10 @@ mod es3 {
     /// their own formats: float, unsigned, signed and half-float (sRGB on
     /// the PowerVR, `MIXED`) classes.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn mixed_attachments_keep_their_formats() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -654,6 +681,10 @@ mod es3 {
     /// all four mixed targets; a box holding the whole target is no scissor;
     /// an empty box clears nothing; the colour is the float glClearColor.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn a_scissored_glclear_of_mixed_attachments() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -700,6 +731,10 @@ mod es3 {
     /// handed once, in `clear_color_mask`; with a scissor the box and the
     /// mask travel together; an all-off mask clears nothing.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn a_masked_glclear_of_mixed_attachments() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -742,6 +777,10 @@ mod es3 {
     /// integer target gets the integers' bit patterns, two's complement for
     /// the signed one).
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn single_buffer_clears_of_mixed_attachments_with_scissor_and_mask() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);

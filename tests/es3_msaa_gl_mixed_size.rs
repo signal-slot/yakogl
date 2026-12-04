@@ -433,6 +433,15 @@ fn status() -> GLenum {
 const C0: GLenum = GL_COLOR_ATTACHMENT0;
 const C1: GLenum = GL_COLOR_ATTACHMENT1;
 
+/// glDrawBuffers of colour attachments 0 and 1: a new framebuffer object
+/// draws to attachment 0 alone (ES 3.0 4.2.1).
+fn draw_both() {
+    let bufs = [C0, C1];
+    // SAFETY: two readable enums.
+    unsafe { glDrawBuffers(2, bufs.as_ptr()) };
+    assert_eq!(err(), GL_NO_ERROR, "glDrawBuffers of both attachments");
+}
+
 /// 4x colour of 64x64 on attachment 0 and 32x48 on attachment 1, drawn; the
 /// framebuffer is left bound. `first` is attachment 0's size, `second`
 /// attachment 1's.
@@ -440,6 +449,7 @@ fn two_colours(first: (GLsizei, GLsizei), second: (GLsizei, GLsizei)) -> (Fb, Se
     let mut f = Fb::new();
     f.rb(C0, 4, GL_RGBA8, first.0, first.1);
     f.rb(C1, 4, GL_RGBA8, second.0, second.1);
+    draw_both();
     assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "sizes are no completeness rule in ES 3.0");
     program();
     let s = draw();
@@ -451,6 +461,7 @@ fn drawn_mixed() -> Fb {
     let mut f = Fb::new();
     f.rb(C0, 4, GL_RGBA8, 64, 64);
     f.rb(C1, 4, GL_RGBA8, 32, 48);
+    draw_both();
     program();
     draw_unfinished();
     assert_eq!(err(), GL_NO_ERROR);

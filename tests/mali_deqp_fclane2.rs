@@ -45,9 +45,8 @@
 //! struct references were drawn without values); these references need it
 //! to compute gl_ref.py's member values before a byte-compare can pass.
 //!
-//! `struct_basic_int` is byte-equal since plan #402 item lower-fsunif-rest
-//! (`MATCHED`); `struct_basic_bool` compiles with other words than Mesa's
-//! (`DIFFERS`). The others are refused: each test is ignored with its
+//! `struct_basic_int` is byte-equal since plan #402 item lower-fsunif-rest,
+//! `struct_basic_bool` since item lower-fsunif5 (`MATCHED`). The others are refused: each test is ignored with its
 //! refusal quoted; the lowering removes the `ignore` and moves the
 //! reference from `REFUSALS` to `MATCHED` together. `refusals_pinned` runs now: it asserts
 //! each ignored reference's exact current refusal and names every one that
@@ -71,7 +70,6 @@ fn fclane2_struct_basic_int() {
 }
 
 #[test]
-#[ignore = "differs: compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn fclane2_struct_basic_bool() {
     mali_ref::assert_matches("deqp_fclane2_struct_basic_bool");
 }
@@ -107,12 +105,12 @@ const REFUSALS: &[(&str, &str)] = &[
 
 /// The references that compile byte-equal (their tests run): the int
 /// struct's compares as one `iand` tree (plan #402 item lower-fsunif-rest,
-/// nir_fs.rs `Fs::bool_product`).
-const MATCHED: &[&str] = &["deqp_fclane2_struct_basic_int"];
+/// nir_fs.rs `Fs::bool_product`), and the bool struct's since item
+/// lower-fsunif5 (its leaves paired in `mix_product`'s rounds).
+const MATCHED: &[&str] = &["deqp_fclane2_struct_basic_int", "deqp_fclane2_struct_basic_bool"];
 
-/// The references that compile with other words than Mesa's (plan #402
-/// item lower-fsunif-rest).
-const DIFFERS: &[&str] = &["deqp_fclane2_struct_basic_bool"];
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] = &[];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");

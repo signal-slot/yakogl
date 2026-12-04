@@ -45,6 +45,7 @@ Every directory below holds a slice; each is named here and no other exists.
   `2026-10-27-frameboard`, `2026-10-28-boardref`, `2026-10-28-final`,
   `2026-10-28-mid`, `2026-10-28-splitref`, `2026-10-28-tip`,
   `2026-11-01-final3`, `2026-11-02-pr-217probe`, `2026-11-07-t6-step4a`.
+- AM62P gl_test ES 3.0: `2026-12-am62p-gles3-78a736df`.
 - AM62P partial-render negatives: `2026-10-31-pr-negative`,
   `2026-10-31-pr-neg175`.
 - Pi 4 dEQP-GLES3: `2026-10-31-pi4-gles3-a`, `2026-11-pi4-gles3-b`,
