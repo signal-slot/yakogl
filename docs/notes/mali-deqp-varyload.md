@@ -72,3 +72,22 @@ cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no
 
 `lower-mixprec3` lifts these: when one is byte-equal, remove its `ignore`
 and move it from `REFUSED` to `MATCHED` in the same commit.
+
+## 5. State at 3e5216d1b
+
+`rnd57`, `rnd31`, `basic33`, `cond19` and `tex110` are byte-equal since plan
+#402's lower-mixprec3, `swz41` since plan #387 mali-train-5e's VR2
+(b2429bdfd); `cond36` and `basic8` compile with other words than Mesa's
+(`DIFFERS`, `differences_pinned`). `REFUSED` is empty.
+
+`swz41` was refused in nir_fs.rs `colour_keeps_whole`: three lanes of the
+last `gl_FragColor` store are constants built from bool and int values
+(`e`, `int(d)`, `vec3(c, b, a).b`, which is `a`), and `ir_colour_lane` only
+knew float constants, so they were unknown lanes. b2429bdfd makes a lane
+that `nir::ir_const_lane` folds a constant, skips colour stores a later one
+replaces, and stops counting the constructor's unread lanes as a read of
+`b` (`live_values`), so the vertex shader stores only `f`, as Mesa's does.
+Plan #402's proto-mixlen prototyped the same fix (with a link-side
+`unread_lane_stores` in mod.rs instead); the tip reached Mesa's words
+without it, so that diff is not applied. HOST-ONLY; nothing ran on the
+board.
