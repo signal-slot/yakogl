@@ -113,9 +113,16 @@ pub struct Draw {
     pub mem: HashMap<u32, u32>,
 }
 
+/// The draws of Mesa's gl_cube reference.
 pub fn draws() -> Vec<Draw> {
+    draws_from("tools/v3d/pi5/gl_cube.clif")
+}
+
+/// The draws of a Mesa 7.1 CLIF reference (path from the repository root):
+/// one per fragment uniform stream (P0, P1) of each job.
+pub fn draws_from(file: &str) -> Vec<Draw> {
     let mut v = Vec::new();
-    for job in jobs(&read("tools/v3d/pi5/gl_cube.clif")) {
+    for job in jobs(&read(file)) {
         for s in &job.streams {
             assert_eq!(s.len(), 2, "the stream is P0, P1");
             let (ta, sa) = (s[0] & !0xf, s[1] & !7);

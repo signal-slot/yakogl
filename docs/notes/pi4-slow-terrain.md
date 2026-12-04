@@ -865,6 +865,20 @@ parent `92f35267`) gave 34.713 against 34.77 ms: **no gain** (-0.057 ms),
 as `v3d-pending-start.md` row 6 above. What is left is "What is left,
 ranked" above.
 
+Their commits, records paths and verdict lines, copied verbatim from
+`pi4-terrain-board-jobs.md` (its lines 23, 26 and 164 to 178; the same board
+and runner):
+
+- `a4b9c551`, `records/pi4/20261122-2039-glmark2-a4b9c551-afffb41d/`, terrain
+  **34.722 ms** a frame:
+  `board.sh pi4 glmark2-a4b9c551 rc=0 verdict=done boot=tryboot row boot_verdict=complete result=record:GLMARK2 resets=0 record=594b1201,fc3f00c3,6184003f,00258320 back_after=430s unsupported=0`
+- `92f35267`, `records/pi4/20261123-0449-glmark2-92f35267-5afd6197/`, terrain
+  34.77 ms a frame:
+  `board.sh pi4 glmark2-92f35267 rc=0 verdict=done boot=tryboot row boot_verdict=complete result=record:GLMARK2 resets=0 record=594b1201,fc3f00c3,6184003f,00258320 back_after=430s unsupported=0`
+- `e9410974`, `records/pi4/20261123-0457-glmark2-e9410974-d3865791/`, terrain
+  34.713 ms a frame:
+  `board.sh pi4 glmark2-e9410974 rc=0 verdict=done boot=tryboot row boot_verdict=complete result=record:GLMARK2 resets=0 record=594b1201,fc3f00c3,6184003f,00258320 back_after=427s unsupported=0`
+
 ### Scheduler change (`ce73e98e` -> `3e950f0f`, plan #419)
 
 One Pi 4 under connected's leases, glmark2 terrain, images built from
@@ -891,8 +905,12 @@ tilt-shift V (entry 1) 4443 -> 4445 us; the model holds. Frame 34.745 ->
 Records (gitignored, redacted, on the runner host; one image each, built at
 its commit, both commits ancestors of origin/main):
 
-- before: `records/pi4/20261128-0119-glmark2-ce73e98e-7770c817/`
-- after: `records/pi4/20261128-0126-glmark2-3e950f0f-6b9aa4fb/`
+- before: `ce73e98e`, `records/pi4/20261128-0119-glmark2-ce73e98e-7770c817/`, terrain 34.745 ms a frame
+- after: `3e950f0f`, `records/pi4/20261128-0126-glmark2-3e950f0f-6b9aa4fb/`, terrain 31.899 ms a frame
+
+The full `board.sh` verdict line of these two runs is not in the tree or its
+git history (no note, commit message or file quotes it); only `rc` and
+verdict as a word are recorded, and the figures above.
 
 Rows 2 and 3 were not run: nothing was built (they wait on `src/gl`).
 
@@ -923,8 +941,11 @@ TFU 5 jobs, 2633 -> 2639 us; `mip.queued` 4.987 -> 4.988 a frame. The
 `glmark2-jobs` sums of the after record: render 23748 us, bin 3688 us, prep
 25233 us, idle 91 us. Records:
 
-- before: `records/pi4/20261201-0554-terrain-before-3e950f0f-2900ea6b/`
-- after: `records/pi4/20261201-0545-terrain-final-b0bf7175-032bf336/`
+- before: `3e950f0f`, `records/pi4/20261201-0554-terrain-before-3e950f0f-2900ea6b/`, terrain 31.900 ms a frame
+- after: `b0bf7175`, `records/pi4/20261201-0545-terrain-final-b0bf7175-032bf336/`, terrain 31.057 ms a frame
+
+The full `board.sh` verdict line of these two runs is not in the tree or its
+git history; only `verdict=done` (above) is recorded.
 
 Two earlier attempts at `b0bf7175` (`20261201-0528-...`, `no_end_line`;
 `20261201-0537-...`, stopped) are not measurements. The console was passed
