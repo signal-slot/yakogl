@@ -853,6 +853,14 @@ milestones (Zephyr booted by U-Boot), as on every board.
   `20261124-105135-t6-uboot-go`). gl_test and dEQP-GLES2 have not run
   from U-Boot (plan #408's uboot-s2c and uboot-s2d left no t6-uboot log;
   s2d waits for session 1 to pass from U-Boot).
+  Session uboot-s2e (2026-12-04, NanoPC-T6, images at main c9cd9fdd2;
+  `tools/cts/log/2026-12-04-t6-uboot-s2e-c9cd9fdd/`, go records
+  `20261204-163732-t6-uboot-go` and `20261204-164107-t6-uboot-go`): from
+  U-Boot, gl_test loaded, its magic and CRC checked and `go` started it;
+  the board returned to Linux by itself within 17 s. No T6:A, gl_test or
+  reset line was captured (the lease's adapter stream stopped after `go`,
+  issues #11874, #11686), so gl_test's result and the PSCI-or-WDT0 return
+  are open; triangle and the dEQP-GLES2 rows did not run.
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -2953,6 +2961,14 @@ What is left needs a run from U-Boot or a job from Zephyr:
   answers, as in s1d; fix f85f45512: `md.l` words first, bounded `printenv`, total
   answer-byte budget, not yet run on the board). No hand-over value was measured;
   the board needed a person's power cycle afterwards; uboot-s2e repeats it.
+- **Session uboot-s2e (2026-12-04; `tools/cts/log/2026-12-04-t6-uboot-s2e-c9cd9fdd/`).**
+  Ran gl_test only (go record `20261204-164107-t6-uboot-go`; try 1,
+  `20261204-163732-t6-uboot-go`, missed autoboot because the stream stopped
+  before it). No hand-over value was measured: the WDT0 gates
+  (`CLKGATE_CON(15)`, `GLB_RST_CON`), keep/move/refuse, the supply read and
+  PD_GPU stay unmeasured from U-Boot; the prompt-reads order fix (f85f45512)
+  has not run on the board. Next session needs a console stream that holds
+  through `go` (lease reattach or expect-and-write), then t6_cold first.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the

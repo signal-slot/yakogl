@@ -369,6 +369,82 @@ the ones the tree names:
   are reads records. No `t6-uboot-go` record was made: t6_cold, t6_gpu,
   t6_fw and t6_submit were staged under /boot/yakogl and not started.
 - uboot-s2d: not started, no log slice.
+- `tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/` (item uboot-s1e,
+  2026-12-01): `20261201-113400-t6-uboot-reads`, `version` and `help` only,
+  stall after 11404 stream bytes, exit 5. No go record.
+- `tools/cts/log/2026-12-04-t6-uboot-s2e-c9cd9fdd/` (item uboot-s2e,
+  2026-12-04, measured on the NanoPC-T6, images at main c9cd9fdd2):
+  `20261204-163732-t6-uboot-go` (gl_test try 1: autoboot missed, code 4,
+  Linux booted; record.txt only) and `20261204-164107-t6-uboot-go`
+  (gl_test try 2: prompt reached, `go` started the image, nothing of its
+  output captured; judge code 10, `VERDICT gl_test FAIL (4 of 4)` with all
+  four lines "missing", i.e. unread, not a failure the image printed).
+  These are the first `t6-uboot-go` directories of plan #408 under a log
+  slice, and they carry no hand-over line: the session was gl_test, not
+  t6_cold, and the stream stopped right after `go`.
+
+Hand-over state as of s2e (2026-12-04), per item, so a reader does not hunt:
+every hand-over measurement of sections 1, 2, 6 and 7 is still **open**.
+The WDT0 gate words (`CLKGATE_CON(15)` 0xfd7c083c, `GLB_RST_CON` 0xfd7c0c10,
+`GLB_RST_ST` 0xfd7c0c04, WDT0 `WDT_CR`/`WDT_TORR`/`COMP_*`) were not read as
+hex words in any session: s1d and s1e stopped before the first `md.l`, and
+s2e ran gl_test, which reads none. `gpu_clock_set` keep/move/refuse,
+the supply read (`POWER_EN0`), PD_GPU before `gpu_up`, `CNTFRQ_EL0` at
+entry and the WDT0 arm line did not run from U-Boot (no t6_cold,
+t6_gpu, t6_fw or t6_submit was started in any session of plan #408; the
+predictions of the table above stand). `GLB_RST_*` after a WDT0 return is
+open too: the s2e image's return route (PSCI `SYSTEM_RESET` or WDT0) is
+not visible.
+
+Session uboot-s2e (2026-12-04, measured on the NanoPC-T6; log slice above).
+Step 0: Armbian answered over ssh, `/boot/yakogl` was already absent
+(s1e's staging had been cleared by a person; no s1e fingerprint on the task
+machine, so nothing to undo). gl_test was staged (5296856 bytes, crc32
+3a92d3b0) and the route run twice:
+
+- Try 1 (code 4): the lease's stream stopped at offset 5859, right after
+  U-Boot proper's `Model:` line, before the autoboot line. Two
+  `serial_expect` calls ended with the lease tool's own error "The operation
+  timed out." (see below) and the three ctrl-u went out into the stopped
+  stream; U-Boot autoboot ran and Linux booted (new boot_id). A line
+  written over ssh afterwards arrived: the stream passes bytes again.
+- Try 2: the autoboot route of lease-route.md step 3 worked again: `uclasses`
+  matched at 11610, the key went out 31 bytes after the autoboot line
+  and `=> ` followed at 11942. The five answers were as expected:
+  `ext4size` (filesize 0x50d2d8), `ext4load` ("5296856 bytes read in 56 ms
+  (90.2 MiB/s)"), `md.l 0x10000038` = 0x644d5241 (`ARMd`), `crc32` 3a92d3b0
+  equals the host's. `go 0x10000000` printed `## Starting application at
+  0x10000000 ...` at stream offset 12293-12335; no byte arrived after 12336.
+  The board was back in Linux about 16:43:12 UTC, at most 17 s after `go`
+  (boot_id new), far inside WDT0's 300 s lifetime: the image ended within
+  seconds by a reset it caused itself. Whether that was PSCI SYSTEM_RESET
+  or WDT0 is not visible. After the run the stream stayed stopped: a line
+  written over ssh did not arrive and `serial_status` still said connected;
+  the lease tools have no reattach.
+
+So measured from U-Boot, for the first time: the route's load, magic and
+CRC checks pass for gl_test and `go` starts the image, which returns to
+Linux by itself. Not measured: any T6:A, gl_test or reset line, gl_test's
+result, triangle and the dEQP-GLES2 rows (not run: the session stops at
+the first failure, and no row image was built). `stage.sh undo` exit 0,
+`/boot` matches the fingerprint
+(`records/nanopc-t6/20261204-1637-s2e-c9cd9fdd/t6-boot.fingerprint`, on the
+task machine that ran s2e).
+
+Causes found by s2e: (1) the lease's adapter stream stops on bursts and does
+not come back (stopped after U-Boot's banner in try 1 and right after
+`go` in try 2; issues #11874, #11686): a gl_test console from U-Boot
+cannot be captured on the lease route, which needs a lease reattach or an
+expect-and-write call, as lease-route.md already says. (2) The lease tool's
+`serial_expect` fails with "The operation timed out." well before its
+120 s cap (also at 60 s); step 3's block should wait 25 s or less, repeated.
+Issues A (reads-order stall), C (marker grep) and the autoboot route are
+fixed by commits f85f45512 and the items reads-output-budget,
+marker-uboot and autoboot-route (the autoboot route worked in s1e and s2e
+try 2, the marker fix is host-tested); the `md.l`-first reads order and
+total byte budget have still not run on the board, since s2e ran gl_test
+only. Issue A stays open until a reads run passes `dm tree`'s position on
+the board.
 
 ## 5. The proposed ext4load route
 
