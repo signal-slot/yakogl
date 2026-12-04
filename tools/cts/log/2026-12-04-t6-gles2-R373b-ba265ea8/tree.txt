@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Session R373b (plan #373 board-r373b): the 2 rows of tools/cts/mali-gles2-tree.txt that hold dEQP-GLES2.functional.texture.vertex.* and dEQP-GLES2.functional.shaders.texture_functions.* (section M.1 rows 5 and 11 of docs/es2-cts-failures.md), labels and filters unchanged, in tree order.
+# image T6S1R17: 90
+dEQP-GLES2.functional.texture.vertex.*
+# image T6S4R08: 119
+dEQP-GLES2.functional.shaders.struct.*,dEQP-GLES2.functional.shaders.texture_functions.*
