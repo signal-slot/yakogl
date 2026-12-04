@@ -276,13 +276,13 @@ west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr
 #   west build -p always -b rpi_5 driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
 ```
 
-Result of the six cases on the board (2026-12-02, image built from
-origin/main `49dea89a`, run through `tools/board.sh pi5`): **6 of 6 PASS**,
+Result of the six cases on the board (2026-12-04, image built from
+origin/main `279e34a58`, run through `tools/board.sh pi5`): **6 of 6 PASS**,
 cases 5, 58, 59, 66, 67 and 102, `v3d_gl_test: 6 of 6 cases passed (1245
 ms)`. Cases 59 and 67 are not refused: the 7.1 table keeps a D24S8 buffer
 for them (`docs/notes/v3d71-gl-table.md`, section 5). The OSAL line reads
 `jobs 27 submitted, 27 completed (last rc 0)`, failed 0, MMU faults 0, hung
-none, and the run ends `v3d_gl_test RECORD end, build 49dea89a0`. Any
+none, and the run ends `v3d_gl_test RECORD end` (build `279e34a58`). Any
 further refusal must carry a name.
 
 The PM watchdog is armed for the run: `YAKOGL_RPI5_WDOG_HOLD_S` takes
@@ -291,7 +291,7 @@ then brings Linux back, about 210 to 230 s after the image started. That is
 the watchdog reset itself. `back_after` in `board.sh pi5`'s verdict line is
 a different number: the time from the tryboot reboot to ssh answering, which
 includes the firmware and boot time before the image starts: about 380 s on
-this board (375 s in the 2026-12-02 run, 374 s in the first run).
+this board (369 s in the 2026-12-04 run, 375 s on 2026-12-02).
 
 The record is UART only (no file, no screen). A run ends with the line
 `v3d_gl_test RECORD end`, which `tools/board.sh pi5` waits for
@@ -322,14 +322,17 @@ redacted in the record.
 
 On the board:
 
-- 2026-12-02, image built from origin/main `49dea89a` (`west build -p
-  always -b rpi_5`, `-DYAKOGL_WERROR=ON`, 93.11% of sram0), run in console-file
-  mode: 6 of 6 PASS as above; verdict line `board.sh pi5 gltest-49dea89a
-  rc=0 verdict=done boot=tryboot row boot_verdict=complete
-  result=legacy:gl_test_record_end resets=0 record=absent back_after=375s`.
-  Record `records/rpi5/20261202-2103-gltest-49dea89a-17dcff80` (gitignored,
-  redacted); the run replays in `tools/board_selftest.sh` row N8 (commit
-  `cf5b732e1`; its testdata and meta fields change together with any new run).
+- 2026-12-04, image built from origin/main `279e34a58` (`west build -p
+  always -b rpi_5`, `-DYAKOGL_WERROR=ON`, 2889376 bytes, 93.11% of sram0,
+  sha256 `30d0f2d5…0fb5`), run in console-file mode: 6 of 6 PASS as above
+  (27 of 27 jobs, 0 failed, 0 MMU faults, no refusals); verdict line
+  `rc=0 verdict=done ... result=legacy:gl_test_record_end resets=0
+  record=absent back_after=369s`. Record
+  `records/rpi5/20261204-0458-gltest-279e34a5-30d0f2d5` (gitignored,
+  redacted). Its console copy lacks the px and check lines, so
+  `tools/board_selftest.sh` row N8 keeps the 2026-12-02 run's testdata
+  (`49dea89a`, record `20261202-2103-gltest-49dea89a-17dcff80`, commit
+  `cf5b732e1`).
 - 2026-11-27, `d2dbaa7e`, image `85afd0cf`: all six cases FAIL for one named
   cause, logged once before case 5, `V3D 7.1: the table records no draw or
   clear in this build (the 7.1 modules are host-test only)`: the product
