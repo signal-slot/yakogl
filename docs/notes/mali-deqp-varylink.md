@@ -871,7 +871,7 @@ rename would move section M's rows.
 | `deqp_varylink_va_multi3` (C) | byte-equal |
 | `deqp_varylink_draw_multi` (C) | byte-equal |
 | `deqp_varylink_op_abs_vec2` (P) | compiles; the fragment program is Mesa's, the vertex program is fp32 where Mesa's is fp16 (mixprec's vertex side). Pinned as a difference |
-| `deqp_varylink_discard` (E1) | refused by the fragment shader's mediump discard (another family) |
+| `deqp_varylink_discard` (E1) | byte-equal (the mediump discard compiles since CT-2; see the E1 section below) |
 | `deqp_varylink_unwritten` (U) | refused, `a varying lane left unwritten`: left to lower-misc |
 | `varymerge_structsampler` (C, struct arm) | refused, `a varying lane computed from no attribute`: the texel's lanes beside a uniform that is a scalar of its own. This is the study's step 6 proper, which no dEQP row of the measure needs |
 
@@ -980,8 +980,8 @@ online back end (`backend.rs`) is unchanged:
 
 What else moved: no glmark2 verdict (`tests/mali_glmark2_corpus.rs`
 passes unchanged), no `tools/mali/corpus-verdicts.txt` line, and no other
-`mali_deqp_*` reference's result or pin. `deqp_varylink_discard` stays
-ignored.
+`mali_deqp_*` reference's result or pin. (`deqp_varylink_discard` was
+ignored at that time; it is byte-equal now, see the E1 section below.)
 
 A limit this inherits from the zero-list link: the program's vertex shader
 is built for the fragment shader compiled with all of the vertex shader's
