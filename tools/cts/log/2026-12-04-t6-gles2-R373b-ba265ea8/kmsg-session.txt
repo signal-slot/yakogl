@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Session R373b: the board's kernel log before and after the run, and each chunk's, classified by tools/cts/mali-kmsg.py.
+before time=2026-12-04T17:26:15Z boot_id=74198714-ab60-44eb-b3ca-bbaf15eff1a9 dmesg_lines=887 kmsg: resets=0 timeouts=0 mmu_faults=0 fw_faults=0 gpu_faults=0 cs_faults=0 other_panthor=3 first=panthor fb000000.gpu: [drm] Features: L2:0x7120306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+after time=2026-12-04T17:26:52Z boot_id=74198714-ab60-44eb-b3ca-bbaf15eff1a9 dmesg_lines=891 kmsg: resets=0 timeouts=0 mmu_faults=0 fw_faults=0 gpu_faults=0 cs_faults=0 other_panthor=3 first=panthor fb000000.gpu: [drm] Features: L2:0x7120306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+new lines between the two captures: 4, of which 4 are the runner's yakogl-run-start/end markers
+chunk T6S1R17 kmsg: resets=0 timeouts=0 mmu_faults=0 fw_faults=0 gpu_faults=0 cs_faults=0 other_panthor=0 first=-
+chunk T6S4R08 kmsg: resets=0 timeouts=0 mmu_faults=0 fw_faults=0 gpu_faults=0 cs_faults=0 other_panthor=0 first=-
